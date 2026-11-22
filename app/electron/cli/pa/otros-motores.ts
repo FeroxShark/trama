@@ -62,6 +62,7 @@ export function llamadaDe(l: Lanzamiento): Llamada {
     hb: l.hb,
     mapaProy: mapaDe(pa, c.slug),
     leer: c.leer,
+    sinGit: true,
     actualizar: Boolean(c.actualizar),
     maxTurns: c.maxTurns,
     ocEffort: c.ocEffort,

@@ -44,6 +44,7 @@ import {
   type Solapamiento,
 } from "./resultado-lanzar.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
+import { commitearCambiosWorker } from "./commit-worker.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import type { Local } from "./motores/chequeo.ts";
@@ -988,6 +989,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       process.off("SIGINT", matar);
     }
     o.senal?.removeEventListener("abort", matar);
+    // codex no puede commitear desde su sandbox: pa deja en la rama lo que quedó en el árbol (si falla, avisa y el rc no cambia)
+    if (c.motor === "codex" && !c.leer && c.usaWorktree && rc !== 130) await commitearCambiosWorker({ wt: c.rutaTrabajo, id: c.ts, state: pa.state, env: pa.env, err: io.err });
     await alSalir(l, rc, g);
     return rc;
   };

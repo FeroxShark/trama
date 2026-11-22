@@ -52,6 +52,8 @@ export interface DatosLlamada {
   hb: string;
   mapaProy: string;
   leer?: boolean;
+  /** codex sin --leer: suma al prompt que no commitee (su sandbox no deja) porque `pa` lo hace al terminar. Opt-in: la paridad con el bash no lo pide. */
+  sinGit?: boolean;
   /** --actualizar (rebase). */
   actualizar?: boolean;
   maxTurns?: string;
@@ -105,6 +107,12 @@ function conShims(env: Env, plat: Plataforma): Env {
   return { ...env, PATH: `${codexShims(env)}${delimitadorDe(plat)}${env.PATH ?? ""}` };
 }
 
+/** Lo que se le agrega al contrato de un worker de codex que escribe: su sandbox no deja escribir en git ni abrir sockets locales. */
+export const TXT_CODEX_SIN_GIT =
+  "SANDBOX DE CODEX (esto pisa lo de commitear de arriba): no corras `git add` ni `git commit`, tu sandbox no deja escribir en git. " +
+  "Dejá los cambios en el árbol: `pa` los commitea al terminar. Los tests que abren sockets locales no corren en tu sandbox: " +
+  "corré con `node scripts/test.mjs <archivo>` los que tocaste y decí en VERIFICACION cuáles no pudiste correr.";
+
 /** Arma la llamada de agy, codex o dsh/opencode. */
 export function armarLlamada(d: DatosLlamada): Llamada {
   const plat = d.plat ?? plataformaActual();
@@ -146,7 +154,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
 
   if (d.motor === "codex") {
     // Sandbox de codex: workspace-write (el worktree y el .git común, donde commitea un worktree; sin red) o read-only en --leer.
-    const p = promptCon([claudeMdDueno(d.env, home)]);
+    const p = promptOtroMotor({ contrato: d.leer || !d.sinGit ? d.contrato : `${d.contrato}\n${TXT_CODEX_SIN_GIT}`, mds: [claudeMdDueno(d.env, home)], carpetas, tarea: d.prompt, env: d.env, io: d.io });
     const base = d.modelo.startsWith("codex:") ? d.modelo.slice(6) : d.modelo;
     const ultimo = path.join(d.dir, `${d.ts}.codex-ultimo`);
     const args = [
