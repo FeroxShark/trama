@@ -253,6 +253,10 @@ const raizN = lex(env.PA_AGY_RAIZ || "/nonexistent");
 const homeN = lex(posix(HOME));
 const tempN = tempCand && normCmp(tempCand) !== normCmp(homeN) && !/^(?:\/|[a-z]:\/)$/.test(normCmp(tempCand)) ? tempCand : "";
 const mapaN = env.PA_AGY_MAPA ? lex(env.PA_AGY_MAPA) : "";
+const raizReal = realpathM(raizN);
+const tempReal = tempN ? realpathM(tempN) : "";
+const mapaReal = mapaN ? realpathM(mapaN) : "";
+const unirCwd = (base, rel) => (win && !(base.startsWith("/") && !base.startsWith("//")) ? posix(path.win32.resolve(base, rel)) : path.posix.resolve(base, rel));
 const raicesProhibidas = [homeN, "/home", "/root", "/etc", "/var", "/mnt", "/media", "/run", "/srv", "/boot", "/sys", "/proc", "/opt", "/dev"];
 const WIN_RAICES = ["users", "documents and settings", "windows", "programdata", "recovery", "system volume information", "$recycle.bin"];
 const WIN_PROHIBIDAS = new RegExp(`^(?:[a-z]:/(?:${WIN_RAICES.map(escRe).join("|")})(?:/|$)|[a-z]:/$|//)`);
@@ -269,11 +273,18 @@ const dentro = (a, b) => {
   return x === y || x.startsWith(y.endsWith("/") ? y : `${y}/`);
 };
 function permitida(p) {
-  if (dentro(p, raizN)) return true;
+  if (dentro(p, raizN) || (raizReal && dentro(p, raizReal))) return true;
   if (p === "/tmp" || p.startsWith("/tmp/")) return true;
-  if (tempN && dentro(p, tempN)) return true;
-  if (mapaN && igual(p, mapaN)) return true;
+  if (tempN && (dentro(p, tempN) || (tempReal && dentro(p, tempReal)))) return true;
+  if (mapaN && (igual(p, mapaN) || (mapaReal && igual(p, mapaReal)))) return true;
   return ["/dev/null", "/dev/zero", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/urandom", "/dev/random"].includes(p) || (win && normCmp(p) === "nul");
+}
+/** True si `abs` arranca dentro del worktree pero un enlace simbólico/junction lo saca de `raizReal`. */
+function escapaEnlace(abs, real) {
+  if (!(dentro(abs, raizN) || (raizReal && dentro(abs, raizReal)))) return false;
+  if (dentro(real, raizReal) || (raizN && dentro(real, raizN))) return false;
+  if (mapaN && (igual(real, mapaN) || (mapaReal && igual(real, mapaReal)))) return false;
+  return true;
 }
 function prohibida(p) {
   if (permitida(p)) return false;
@@ -297,7 +308,7 @@ function expandirWin(s, cwd) {
     .replace(/\$env:([A-Za-z_][A-Za-z0-9_]*)/gi, (m, v) => mapear(v, m));
 }
 /** t = token tal como lo escribió el modelo, cwd = el directorio de trabajo. true si toca algo fuera del worktree. */
-function tokenSale(t, cwd) {
+function tokenSale(t, cwd, { exigirPermitida = false } = {}) {
   t = t.replaceAll("${HOME}", "$HOME");
   const casa = posix(HOME);
   if (win) {
@@ -312,22 +323,28 @@ function tokenSale(t, cwd) {
   else if (t === "$PWD" || t.startsWith("$PWD/")) t = cwd + t.slice("$PWD".length);
   else if (t === "$TMPDIR" || t.startsWith("$TMPDIR/")) return win && `/${t}/`.includes("/../");
   else if (/^\$[A-Za-z_][\s\S]*\/[\s\S]*$/.test(t)) return true; // $LO_QUE_SEA/… : no se sabe adónde apunta
-  let p;
-  if (esAbsoluta(t)) {
-    // con glob: se mira el tramo fijo; si algún prohibido empieza igual, se niega
-    if (/[*?]/.test(t)) {
-      const pre = t.slice(0, t.search(/[*?]/));
+  if (/[*?]/.test(t)) {
+    const pre = t.slice(0, t.search(/[*?]/));
+    const sepDir = pre.lastIndexOf("/");
+    const dirTexto = sepDir >= 0 ? pre.slice(0, sepDir + 1) : ".";
+    if (esAbsoluta(t)) {
       let preNorm = pre;
       if (win) {
-        const sep = pre.lastIndexOf("/");
-        if (sep >= 0) {
-          const d = lex(pre.slice(0, sep + 1));
-          preNorm = `${d}${d.endsWith("/") ? "" : "/"}${pre.slice(sep + 1)}`;
+        if (sepDir >= 0) {
+          const d = lex(pre.slice(0, sepDir + 1));
+          preNorm = `${d}${d.endsWith("/") ? "" : "/"}${pre.slice(sepDir + 1)}`;
         }
         if (preNorm.startsWith("//")) return true;
       }
+      if (sepDir >= 0) {
+        const absDir = lex(dirTexto);
+        const realDir = realpathM(absDir);
+        if (escapaEnlace(absDir, realDir)) return true;
+        if (exigirPermitida && !permitida(realDir)) return true;
+        if (prohibida(realDir)) return true;
+      }
       const preSin = /^[A-Za-z]:\/$/.test(preNorm) ? preNorm : preNorm.replace(/\/$/, "");
-      if (dentro(preSin, raizN)) return false;
+      if (dentro(preSin, raizN) || (raizReal && dentro(preSin, raizReal))) return false;
       if (preNorm.startsWith("/tmp/")) return false;
       if (tempN && dentro(preSin, tempN) && normCmp(preNorm).startsWith(`${normCmp(tempN)}/`)) return false;
       const raices = [...raicesProhibidas, "/"];
@@ -341,12 +358,17 @@ function tokenSale(t, cwd) {
         const rBarra = rn.endsWith("/") ? rn : `${rn}/`;
         if (rBarra.startsWith(pn) || pn.startsWith(rBarra) || pn === rn) return true;
       }
-      return false;
+      return exigirPermitida;
     }
-    p = t;
-  } else if (`/${t}/`.includes("/../")) p = `${cwd}/${t}`;
-  else return false;
-  return prohibida(lex(p));
+    const absDir = lex(unirCwd(cwd, dirTexto));
+    const realDir = realpathM(absDir);
+    if (escapaEnlace(absDir, realDir)) return true;
+    return exigirPermitida ? !permitida(realDir) : prohibida(realDir);
+  }
+  const abs = esAbsoluta(t) ? lex(t) : lex(unirCwd(cwd, t));
+  const real = realpathM(abs);
+  if (escapaEnlace(abs, real)) return true;
+  return exigirPermitida ? !permitida(real) : prohibida(real);
 }
 /**
  * Tokens que por sí solos no nombran nada sensible: "/", "//", "/**" (división, comentarios, JSX, prosa), "~", "~algo" (markdown,
@@ -416,14 +438,11 @@ if (worker) {
   let cwd = raizN;
   const msgFuera = (x) =>
     `BLOQUEADO (privacidad): '${x}' está fuera de tu worktree (${env.PA_AGY_RAIZ || "?"}). Un worker Gemini no lee, lista, busca ni ejecuta nada fuera de su worktree (ni ~/.ssh, ~/.config, ~/.gemini, ~/.claude, /etc, otros proyectos, $HOME): lo que lee viaja a Google. Si hace falta, decilo en DECISION.`;
-  const sospechosa = (v) => {
-    const s = win ? posix(v) : v;
-    return s.startsWith("/") || (win && (/^[A-Za-z]:/.test(s) || s.startsWith("%"))) || s.startsWith("~") || s.startsWith("$") || `/${s}/`.includes("/../");
-  };
   if (cwdPedido) {
-    if (sospechosa(cwdPedido) && tokenSale(cwdPedido, raizN)) negar(msgFuera(cwdPedido));
+    if (tokenSale(cwdPedido, raizN, { exigirPermitida: true })) negar(msgFuera(cwdPedido));
     const cwdExp = win ? expandirWin(posix(cwdPedido), raizN) : cwdPedido;
-    if (esAbsoluta(cwdExp)) cwd = lex(cwdExp);
+    const cwdAbs = esAbsoluta(cwdExp) ? lex(cwdExp) : lex(unirCwd(raizN, cwdExp));
+    cwd = realpathM(cwdAbs);
   }
   const args = (() => {
     try {
@@ -443,7 +462,7 @@ if (worker) {
             if (v.startsWith('"')) v = v.slice(1);
             if (v.endsWith('"')) v = v.slice(0, -1);
             if (!v) continue;
-            if (sospechosa(v) && tokenSale(v, cwd)) negar(msgFuera(v));
+            if (tokenSale(v, cwd, { exigirPermitida: true })) negar(msgFuera(v));
           }
         }
       }
@@ -487,12 +506,16 @@ if (worker) {
 if (nombre === "Write" || nombre === "Edit") {
   const raiz = env.PA_AGY_RAIZ || "";
   if (!archivo) negar(`BLOQUEADO: no se pudo saber qué archivo escribe '${herramientaCruda}'.`);
-  const real = realpathM(win ? expandirWin(posix(archivo), raizN) : archivo);
+  const exp = win ? expandirWin(posix(archivo), raizN) : archivo;
+  const abs = esAbsoluta(exp) ? lex(exp) : lex(unirCwd(raizN, exp));
+  const real = realpathM(exp);
   let ok = false;
-  if (raiz && dentro(real, realpathM(raiz))) ok = true;
-  if (real.startsWith("/tmp/")) ok = true;
-  if (tempN && dentro(real, tempN) && !igual(real, tempN)) ok = true;
-  if (env.PA_AGY_MAPA && igual(real, realpathM(env.PA_AGY_MAPA))) ok = true;
+  if (!escapaEnlace(abs, real)) {
+    if (raiz && dentro(real, realpathM(raiz))) ok = true;
+    if (real.startsWith("/tmp/")) ok = true;
+    if (tempN && dentro(real, tempN) && !igual(real, tempN)) ok = true;
+    if (env.PA_AGY_MAPA && igual(real, realpathM(env.PA_AGY_MAPA))) ok = true;
+  }
   if (!ok) negar(`BLOQUEADO: '${archivo}' está fuera de tu worktree (${raiz}). Un worker escribe sólo ahí (y en /tmp); el tree principal y el resto de la máquina los toca el jefe.`);
 }
 

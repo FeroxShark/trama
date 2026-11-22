@@ -3,10 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { soloPosix } from "./plataforma.ts";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 const hook = (nombre: string) => path.join(HOOKS, `${nombre}.mjs`);
@@ -430,5 +431,52 @@ test("agy-pa: PostInvocation avisa cerca del tope y termina pasado el tope", () 
     assert.deepEqual(inv(3), {});
     assert.match(inv(27).injectSteps[0].ephemeralMessage, /te quedan como mucho 3 turnos/);
     assert.deepEqual(inv(31), { terminationBehavior: "terminate" });
+  });
+});
+
+test("agy-pa: bloquea symlinks que salen del worktree al leer, en Cwd y en comandos, pero deja symlinks internos", () => {
+  conTemporal((dir) => {
+    const work = path.join(dir, "work");
+    const sub = path.join(work, "sub");
+    const fueraDir = path.join(dir, "fuera");
+    const fuera = path.join(dir, "fuera.txt");
+    mkdirSync(sub, { recursive: true });
+    mkdirSync(fueraDir, { recursive: true });
+    writeFileSync(path.join(sub, "interno.txt"), "ok");
+    writeFileSync(fuera, "secreto");
+    writeFileSync(path.join(fueraDir, "secreto.txt"), "secreto");
+    if (process.platform === "win32") {
+      symlinkSync(fueraDir, path.join(work, "junc-fuera"), "junction");
+      symlinkSync(sub, path.join(work, "junc-dentro"), "junction");
+    } else {
+      symlinkSync(fuera, path.join(work, "link-fuera.txt"));
+      symlinkSync(fueraDir, path.join(work, "dir-fuera"));
+      symlinkSync(path.join(sub, "interno.txt"), path.join(work, "link-interno.txt"));
+      symlinkSync(sub, path.join(work, "dir-interno"));
+    }
+    const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_AGY_RAIZ: work, PA_AGY_RAMA: "rama-x" });
+    const pre = (obj: unknown) => {
+      const r = correr("agy-pa", ["pre"], obj, env);
+      assert.equal(r.rc, 0, r.stderr);
+      return r.stdout ? (JSON.parse(r.stdout) as { decision?: string; reason?: string }) : null;
+    };
+    if (process.platform === "win32") {
+      assert.match(pre(llamada("read_file", { Path: path.join(work, "junc-fuera", "secreto.txt") }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("read_file", { Path: path.join("junc-fuera", "secreto.txt") }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("run_command", { CommandLine: "dir", Cwd: path.join(work, "junc-fuera") }))?.reason ?? "", /privacidad/);
+      assert.equal(pre(llamada("read_file", { Path: path.join(work, "junc-dentro", "interno.txt") })), null);
+    } else {
+      assert.match(pre(llamada("read_file", { Path: path.join(work, "link-fuera.txt") }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("read_file", { Path: "link-fuera.txt" }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("list_dir", { DirectoryPath: path.join(work, "dir-fuera") }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("run_command", { CommandLine: "ls", Cwd: path.join(work, "dir-fuera") }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("run_command", { CommandLine: "ls", Cwd: "dir-fuera" }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("run_command", { CommandLine: `cat ${path.join(work, "link-fuera.txt")}` }))?.reason ?? "", /privacidad/);
+      assert.match(pre(llamada("run_command", { CommandLine: "cat link-fuera.txt" }))?.reason ?? "", /privacidad/);
+      assert.equal(pre(llamada("read_file", { Path: path.join(work, "link-interno.txt") })), null);
+      assert.equal(pre(llamada("read_file", { Path: "link-interno.txt" })), null);
+      assert.equal(pre(llamada("list_dir", { DirectoryPath: path.join(work, "dir-interno") })), null);
+      assert.equal(pre(llamada("run_command", { CommandLine: "cat link-interno.txt" })), null);
+    }
   });
 });
