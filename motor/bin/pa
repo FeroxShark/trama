@@ -4250,6 +4250,16 @@ gemini_secreto_en() {   # $1 = texto
   done < <(grep -oE '[A-Za-z0-9_+=]{32,}' <<<"$t")
   return 0
 }
+# Nombre de secretos con extensión de código (secrets.py, credentials.ts): cuenta sólo si el contenido del HEAD
+# (hasta 64 KB) pinta de secreto. No se puede leer -> cuenta (un falso positivo sólo cuesta cupo). 0 = pinta de secreto.
+gemini_contenido_secreto() {   # $1 = ruta del repo, $2 = ruta del archivo en el HEAD
+  local t
+  t="$(git -C "$1" show "HEAD:$2" 2>/dev/null)" || return 0
+  t="${t:0:65536}"
+  grep -qE '(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{4,}|sk_live_[A-Za-z0-9]{4,}|gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|AIza[0-9A-Za-z_-]{8,}|xox[abp]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{12,}|-----BEGIN[A-Z ]*PRIVATE KEY' <<<"$t" && return 0
+  grep -qiE "(key|token|secret|password|pass)[A-Za-z0-9_]*[\"'\`]?[[:space:]]*[:=][[:space:]]*[\"'\`][A-Za-z0-9+/=_-]{32,}[\"'\`]" <<<"$t" && return 0
+  return 1
+}
 # Archivos de secretos trackeados (HEAD del tree: de ahí sale el worktree) -> el primero, o nada.
 gemini_secreto_trackeado() {   # $1 = ruta del repo
   local f b
@@ -4257,7 +4267,14 @@ gemini_secreto_trackeado() {   # $1 = ruta del repo
     b="${f##*/}"
     case "$b" in
       *.example|*.sample|*.template|*.dist|*.pub) continue ;;
-      .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.kdbx|*.keystore|.netrc|id_rsa*|id_dsa*|id_ecdsa*|id_ed25519*|credentials*|secrets*) echo "$f"; return ;;
+      secrets*|credentials*)
+        # Con extensión de código, el contenido decide; sin ella, el nombre alcanza.
+        if [[ "$b" =~ \.(py|ts|js|mjs|rs|go|rb|java|kt|sh|qml)$ ]]; then
+          gemini_contenido_secreto "$1" "$f" && { echo "$f"; return; }
+          continue
+        fi
+        echo "$f"; return ;;
+      .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.kdbx|*.keystore|.netrc|id_rsa*|id_dsa*|id_ecdsa*|id_ed25519*) echo "$f"; return ;;
       id_*) [[ "$b" != *.* ]] && { echo "$f"; return; } ;;
     esac
   done < <(git -C "$1" ls-tree -r --name-only HEAD 2>/dev/null)

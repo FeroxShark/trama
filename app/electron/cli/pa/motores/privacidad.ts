@@ -36,13 +36,30 @@ export function esArchivoSecreto(nombre: string): boolean {
   return nombre.startsWith("id_") && !nombre.includes(".");
 }
 
+// Nombre de secretos con extensión de código (`secrets.py`, `credentials.ts`): ahí el nombre no alcanza, mira el contenido.
+const EXT_CODIGO = /\.(py|ts|tsx|js|jsx|mjs|cjs|rs|go|rb|java|kt|sh|qml)$/;
+const PREFIJO_SECRETO_CODIGO = /(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{4,}|sk_live_[A-Za-z0-9]{4,}|gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|AIza[0-9A-Za-z_-]{8,}|xox[abp]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{12,}|-----BEGIN[A-Z ]*PRIVATE KEY/;
+const ASIGNA_SECRETO = /(key|token|secret|password|pass)[A-Za-z0-9_]*["'`]?\s*[:=]\s*["'`][A-Za-z0-9+/=_-]{32,}["'`]/i;
+const BYTES_LEIDOS = 64 * 1024;
+
+/** ¿El contenido del HEAD de un archivo de código con nombre de secretos pinta de secreto? No se puede leer → sí (sólo cuesta cupo). */
+function contenidoParecidoASecreto(repo: string, ruta: string): boolean {
+  const r = spawnSync("git", ["-C", repo, "show", `HEAD:${ruta}`], { maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+  if (r.error || r.status !== 0) return true;
+  const t = (r.stdout ?? Buffer.alloc(0)).subarray(0, BYTES_LEIDOS).toString("utf8");
+  return PREFIJO_SECRETO_CODIGO.test(t) || ASIGNA_SECRETO.test(t);
+}
+
 /** El primer archivo de secretos trackeado en el HEAD del repo (de ahí sale el worktree), o "". */
 export function secretoTrackeado(repo: string): string {
   const r = spawnSync("git", ["-C", repo, "ls-tree", "-r", "--name-only", "HEAD"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   if (r.error) return "";
   for (const f of (r.stdout ?? "").split("\n")) {
     if (!f) continue;
-    if (esArchivoSecreto(f.slice(f.lastIndexOf("/") + 1))) return f;
+    const nombre = f.slice(f.lastIndexOf("/") + 1);
+    if (!esArchivoSecreto(nombre)) continue;
+    if (/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre) && !contenidoParecidoASecreto(repo, f)) continue;
+    return f;
   }
   return "";
 }

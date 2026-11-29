@@ -172,6 +172,22 @@ const casosPrivacidad: Caso[] = [
       spawnSync("git", ["-C", c.proyecto, "-c", "user.email=a@b", "-c", "user.name=x", "commit", "-qm", "f"]);
     },
   }),
+  ...[
+    ["secrets.py solo con SERVICE no es secreto", { "secrets.py": 'SERVICE = "shark"\nACCOUNT = "openai-api-key"\n' }],
+    ["secrets.py con clave sk- sí", { "secrets.py": 'API_KEY = "sk-abcd1234efgh5678"\n' }],
+    ["secrets.py con token largo asignado sí", { "secrets.py": 'token = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"\n' }],
+    ["credentials.ts con PASSWORD largo sí", { "credentials.ts": 'export const PASSWORD = "Zq8vXw2LmN4pRt6yUi9oPa1sDf3gHj5k"\n' }],
+    ["secrets.yaml sí por el nombre", { "secrets.yaml": "x: 1\n" }],
+    [".env sí por el nombre", { ".env": "X=1\n" }],
+  ].map(([nombre, archivos]) =>
+    mo(`secreto trackeado (contenido): ${nombre}`, (c) => ["secreto-trackeado", c.proyecto], {
+      preparar: (c) => {
+        for (const [f, t] of Object.entries(archivos as Record<string, string>)) escribir(path.join(c.proyecto, f), t);
+        spawnSync("git", ["-C", c.proyecto, "add", "."]);
+        spawnSync("git", ["-C", c.proyecto, "-c", "user.email=a@b", "-c", "user.name=x", "commit", "-qm", "f"]);
+      },
+    }),
+  ),
   mo("secreto trackeado: repo limpio", (c) => ["secreto-trackeado", c.proyecto]),
   mo("privacidad: el pedido manda", (c) => ["privacidad", c.proyecto, "mi clave es sk-1234567"]),
   ...afuera,
