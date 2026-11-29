@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.36
+
+- Linux (AppImage): el primer arranque deja `pa`, `tablero`, `trama-estado` y los demás comandos de Trama en `~/.local/bin`, apuntando a la versión instalada; no pisa un comando del mismo nombre que no sea de Trama. Si `~/.local/bin` no está en el PATH, la ventana lo avisa una sola vez con la línea para agregarlo.
+
 ## 0.3.35
 
 - README nuevo, en español y en inglés: arriba la descarga de la release (AppImage de Linux y `.exe` nativo de Windows); la instalación desde el código queda en una sección aparte.

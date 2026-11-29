@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.36
+
+- Linux (AppImage): first launch puts `pa`, `tablero`, `trama-estado` and the other Trama commands in `~/.local/bin`, pointing at the installed version; it never overwrites a same-named command that is not Trama's. If `~/.local/bin` is not on the PATH, the window says so once, with the line to add it.
+
 ## 0.3.35
 
 - New README, in Spanish and English: release downloads first (Linux AppImage and native Windows `.exe`); installing from source moves to its own section.
