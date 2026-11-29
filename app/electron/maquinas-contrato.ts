@@ -299,6 +299,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "trama:anterior": "local",
   "trama:volverAnterior": "local",
   "trama:avisoVuelta": "local",
+  "trama:avisoPath": "local",
   "setup:estado": "local",
   "cuentas:estado": "local",
   "cuentas:lista": "local",
