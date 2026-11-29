@@ -27,7 +27,7 @@ if d.get("tool_name") != "Bash":
 cmd = (d.get("tool_input", {}) or {}).get("command", "") or ""
 
 patterns = [
-    r"(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s(/|~|\$HOME|\.config|\.claude)",
+    r"(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s[\"\x27]?(/|~|\$\{?HOME\}?|\.config|\.claude)",
     r"(?<![\w-])rm\s+-[a-zA-Z]*r[a-zA-Z]*f|(?<![\w-])rm\s+-[a-zA-Z]*f[a-zA-Z]*r",
     r"(?<![\w-])rm\s+-[rf]{1,2}\s+/",
     r"\bdd\b.*\bof=/dev/",
@@ -242,7 +242,102 @@ guardia_externa("docker-guard.py", r"docker|podman")
 #   `kill -9 -1` (todos los procesos del usuario) no esta en esta lista todavia.
 # ---------------------------------------------------------------------------
 SESION_NOMBRES = r"(?:hyprland|sway|wayfire|river|gnome-shell|plasmashell|kwin(?:_wayland|_x11)?|xorg|xwayland|sddm|gdm3?|lightdm|pipewire|wireplumber|caelestia|quickshell)"
-cmd_min = cmd.lower()  # Sway y sway dan lo mismo
+# ---------------------------------------------------------------------------
+# TEXTO QUE NO SE EJECUTA (2026-11-29). Falsos positivos: un patron aparecia dentro de un
+# argumento citado de grep/echo/printf/awk, o en el cuerpo de un heredoc que cat/tee escriben
+# a un archivo. Eso no corre, asi que se quita antes de buscar patrones. Si el comando tiene
+# barra invertida o backtick no se toca nada. Un destino citado de redireccion (> "x") no se
+# quita: sigue en el string. Los mensajes siguen mostrando el comando crudo.
+# `git rm` con cualquier flag solo toca el indice: se neutraliza la palabra rm.
+# `rm` cuyos destinos son todos /tmp/..., $TMPDIR/... o $VAR de mktemp (sin ..) pasa.
+# ---------------------------------------------------------------------------
+HEREDOC_TEXTO = re.compile(r"^[ \t]*(?:cat|tee)\b[^|\n]*<<-?[ \t]*([\x27\"])(\w+)\1[^|\n]*\n(?:(.*?)\n)?[ \t]*\2[ \t]*(?=\n|$)", re.M | re.S)
+TEXTO_SIN_EJEC = ("grep", "egrep", "fgrep", "echo", "printf", "awk", "gawk")
+VACIO_CITA = "\x27\x27"
+
+def _sin_cuerpo(m):
+    cab = m.group(0).split("\n", 1)[0]
+    return cab if ">" in cab else m.group(0)
+
+def quitar_citas_de_texto(c):
+    out = []
+    i = 0
+    inicio = True
+    palabra = ""
+    while i < len(c):
+        ch = c[i]
+        if ch in "\\\x60":
+            return c
+        if ch in "|;&\n":
+            out.append(ch)
+            i += 1
+            inicio = True
+            palabra = ""
+            continue
+        if inicio and not ch.isspace():
+            m = re.match(r"[^\s|;&\x27\"\\\x60]+", c[i:])
+            palabra = m.group(0) if m else ch
+            out.append(palabra)
+            i += len(palabra)
+            inicio = False
+            continue
+        if ch in "\x27\"":
+            j = c.find(ch, i + 1)
+            if j < 0:
+                out.append(c[i:])
+                break
+            span = c[i:j + 1]
+            if ch == "\"" and "\\" in span:
+                return c
+            antes = "".join(out).rstrip()
+            awk = palabra in ("awk", "gawk")
+            inerte = (palabra in TEXTO_SIN_EJEC and not antes.endswith((">", "<"))
+                      and not (ch == "\"" and re.search(r"[$`]", span))
+                      and not (awk and re.search(r"system|getline|[|>]", span)))
+            out.append(VACIO_CITA if inerte else span)
+            i = j + 1
+            inicio = False
+            continue
+        out.append(ch)
+        i += 1
+        if not ch.isspace():
+            inicio = False
+    return "".join(out)
+
+RM_ARGS = re.compile(r"(?<![\w-])rm\b([^|;&\n]*)")
+
+def destino_temporal(t, asignados):
+    if ".." in t:
+        return False
+    m = re.match(r"^\$\{?(\w+)\}?(.*)$", t)
+    if m:
+        var, resto = m.group(1), m.group(2)
+        if "$" in resto or "`" in resto:
+            return False
+        if var == "TMPDIR":
+            return resto.startswith("/") and len(resto) > 1
+        return var in asignados and (resto == "" or (resto.startswith("/") and len(resto) > 1))
+    return t.startswith("/tmp/") and len(t) > 5 and "$" not in t and "`" not in t
+
+def rm_solo_temporal(c):
+    invocaciones = RM_ARGS.findall(c)
+    if not invocaciones:
+        return False
+    asignados = set(re.findall(r"(?<!\w)([A-Za-z_]\w*)=[\x27\"]?\s*(?:\$\(|`)\s*mktemp\b", c))
+    for args in invocaciones:
+        if re.search(r"[()`]", args):
+            return False
+        args = re.sub(r"\d*[<>]+&?\s*\S*", " ", args)
+        dests = [t.replace("\"", "").replace("\x27", "") for t in re.findall(r"(?:\"[^\"]*\"|\x27[^\x27]*\x27|[^\s\"\x27])+", args)]
+        dests = [t for t in dests if t and not t.startswith("-")]
+        if not dests or not all(destino_temporal(t, asignados) for t in dests):
+            return False
+    return True
+
+cmd_t = re.sub(r"(?<![\w-])git\s+rm\b", "git_rm", quitar_citas_de_texto(HEREDOC_TEXTO.sub(_sin_cuerpo, cmd)))
+rm_exento = rm_solo_temporal(cmd_t)
+RM_GENERICOS = set(patterns[:3])
+cmd_min = cmd_t.lower()  # Sway y sway dan lo mismo
 sesion_patterns = [
     # pkill / killall con un patron que nombra la sesion
     r"(?<![\w-])(?:pkill|killall)\b[^|;&]*" + SESION_NOMBRES,
@@ -271,7 +366,9 @@ for p in sesion_patterns:
         sys.exit(2)
 
 for p in patterns:
-    if re.search(p, cmd):
+    if rm_exento and p in RM_GENERICOS:
+        continue
+    if re.search(p, cmd_t):
         sys.stderr.write(
             "GUARD: comando potencialmente destructivo bloqueado por seguridad "
             "(modo asistente sin prompts). Confirma EXPLICITAMENTE con el usuario "
