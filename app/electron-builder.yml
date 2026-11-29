@@ -14,6 +14,8 @@ files:
 asar: true
 # Arma build-comandos/ (scripts/preparar-comandos-linux.mjs).
 beforePack: ./scripts/preparar-comandos-linux.mjs
+# Envuelve el binario de Linux para pasar --no-sandbox sólo si el sandbox no puede usarse (Ubuntu 24.04 AppArmor, etc.).
+afterPack: ./scripts/envolver-appimage-linux.mjs
 linux:
   # Lo que el primer arranque copia fuera de la AppImage para dejar `pa`, `tablero` y `trama-estado` (electron/comandos-instalar.ts).
   extraResources:

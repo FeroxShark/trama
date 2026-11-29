@@ -16,11 +16,12 @@ test("app/electron-builder.yml: appId, productName y AppImage para Linux", () =>
   assert.match(contenido, new RegExp("^executableName:\\s*trama$", "m"));
   assert.match(contenido, new RegExp("output:\\s*dist-appimage"));
   assert.match(contenido, new RegExp("target:\\s*AppImage"));
+  assert.match(contenido, new RegExp("^afterPack:\\s*\\./scripts/envolver-appimage-linux\\.mjs$", "m"));
   assert.match(contenido, new RegExp("provider:\\s*github"));
 });
 
 test("scripts del AppImage: sintaxis válida (verificar-appimage.mjs no se rompe)", () => {
-  for (const script of ["construir-appimage.mjs", "verificar-appimage.mjs"]) {
+  for (const script of ["construir-appimage.mjs", "verificar-appimage.mjs", "envolver-appimage-linux.mjs"]) {
     const r = spawnSync(process.execPath, ["--check", path.join(aqui, "scripts", script)], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
   }
