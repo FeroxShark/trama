@@ -53,6 +53,7 @@ import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { VAR_CORRIDA, avisoQuedaron, quedaronAlTerminar } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker } from "./worktrees.ts";
+import { codexAgotadoHasta } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import type { Local } from "./motores/chequeo.ts";
@@ -159,6 +160,8 @@ export interface Ganchos {
    * (si es el límite gratis de la cuenta — "Free usage limit" o el "usage limit" crudo de OpenCode — agota el grupo entero; el
    * mensaje de pa solo no alcanza: también sale por un 429 de un modelo). */
   enfriar?: (modelo: string, salida?: string) => Promise<void>;
+  /** `reparto --agotar`: marca agotado el grupo de ese modelo (Codex: `codex`, de la cuenta) hasta `hasta` (ISO). Nunca rompe. */
+  agotar?: (modelo: string, o?: { hasta?: string; cuenta?: string }) => Promise<void>;
   /** `-m a,b,c` con --async: tras un corte de OpenCode (97) sin trabajo hecho, cambia la corrida al siguiente de la lista (mismo id). true si cambió y hay que correr de nuevo. */
   relanzarPorFallback?: (l: Lanzamiento) => Promise<boolean>;
   /** Relanzar con otro modelo por falta de cupo (reparto): true si cambió la corrida y hay que correr de nuevo (hasta 3 veces). */
@@ -209,6 +212,8 @@ export interface Lanzamiento {
   /** El JSON de la corrida que se quedó sin turnos (lo suma `medir`). */
   jsonPrevio: string;
   eventoInicio: boolean;
+  /** Cortó por cupo del plan (Codex): `medir` no lo cuenta como fallo del modelo (la fila queda sin `is_error`). */
+  cupoCorte?: boolean;
 }
 
 // ---------------------------------------------------------------- rutas y nombres
@@ -1175,6 +1180,14 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
 
   if (fallo(rc)) {
     const texto = res();
+    // 00. Codex cortó por cupo del plan: se marca el grupo agotado hasta el reset (reparto lo saltea y `-m codex:*` no arranca) y la
+    // corrida no cuenta como fallo del modelo en medicion.tsv. La salida sigue como cualquier fallo.
+    const hastaCodex = c.motor === "codex" ? codexAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
+    if (hastaCodex !== null) {
+      l.cupoCorte = true;
+      await g.agotar?.(c.modelo, { cuenta: c.cuenta || undefined, hasta: new Date(hastaCodex * 1000).toISOString() }).catch(() => {});
+      io.err(`pa: Codex cortó por cupo con ${c.modelo}: lo marco agotado hasta ${new Date(hastaCodex * 1000).toISOString()} en reparto; no se lanzan más corridas a Codex hasta entonces.\n`);
+    }
     // 0. OpenCode cortó por límite de uso (los gratis lo hacen seguido): código propio, y ESE modelo queda enfriado en reparto.
     if (c.motor === "dsh" && esOpencode(c.modelo) && dshSinCupo(l.err, texto)) {
       await g.enfriar?.(c.modelo, colaDe(l.err) + texto).catch(() => {});
