@@ -236,16 +236,19 @@ test("las novedades siguen el idioma de la interfaz, no el LANG del sistema", as
   process.env.LANG = "en_US.UTF-8";
   try {
     await prefs.guardarIdioma("es");
+    // Sin texto de una versión puntual: el CHANGELOG cambia en cada release y un dist/ viejo puede ir delante del repo.
     const esSolo = await lector.leerCambios();
     assert.equal(esSolo, await lector.leerCambios("es"), "sin argumento sigue el idioma guardado (es), no LANG");
-    assert.ok(esSolo.includes("el primer arranque"), "texto en español");
-    assert.ok(!esSolo.includes("first launch"), "no sale en inglés");
+    assert.ok(esSolo.startsWith("# Cambios"), "texto en español");
+    const vinetaEs = nov.parsearCambios(esSolo)[0].items[0];
 
     await prefs.guardarIdioma("en");
     const en = await lector.leerNovedades("en");
-    assert.ok(en.texto.includes("first launch"), "idioma en → texto en inglés");
+    const vinetaEn = nov.parsearCambios(en.texto)[0].items[0];
+    assert.notEqual(vinetaEn, vinetaEs, "idioma en → texto en inglés");
+    assert.ok(!esSolo.includes(vinetaEn), "con es no sale el inglés");
     const esPedido = await lector.leerNovedades("es");
-    assert.ok(esPedido.texto.includes("el primer arranque"), "el idioma que pide la interfaz (es) manda sobre el guardado");
+    assert.equal(esPedido.texto, esSolo, "el idioma que pide la interfaz (es) manda sobre el guardado");
   } finally {
     await prefs.guardarIdioma("es");
     if (lang === undefined) delete process.env.LANG;
