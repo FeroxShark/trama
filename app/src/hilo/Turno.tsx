@@ -141,10 +141,11 @@ const textosDe = (x: PropsTurno["t"]) => x.orden?.reduce((n, p) => n + (p.texto 
 /**
  * Un turno del worker o del líder. Con un solo texto (el que contesta): el trabajo colapsado ("Trabajó 12 m") y lo que contestó. Con
  * textos entre las herramientas ("Respondió tal cosa, ahora miro X"): cada uno queda en la conversación, en orden, y el trabajo se
- * pliega en un grupo entre texto y texto. Un motor que muestra su razonamiento (`razon`) lleva el trabajo en su tarjeta.
+ * pliega en un grupo entre texto y texto. Un motor que muestra su razonamiento (`razon`) lleva el trabajo en su tarjeta, pero sus textos
+ * intermedios también quedan: Claude con razonamiento visible prende `razon` y antes sólo se veía el último texto del turno.
  */
 export const Turno = memo(function Turno(p: PropsTurno) {
-  return !p.razon && textosDe(p.t) > 1 ? <Intercalado {...p} /> : <Lineal {...p} />;
+  return textosDe(p.t) > 1 ? <Intercalado {...p} /> : <Lineal {...p} />;
 }, igual);
 
 /** Un turno con un solo texto: el trabajo colapsado ("Trabajó 12 m") y lo que contestó. */
@@ -294,6 +295,7 @@ function CuerpoTexto({
 const igualGrupo = (a: PropsGrupo, b: PropsGrupo) =>
   a.reloj === b.reloj &&
   a.enCurso === b.enCurso &&
+  a.estado === b.estado &&
   a.fin?.estado === b.fin?.estado &&
   a.fin?.dura === b.fin?.dura &&
   a.semilla === b.semilla &&
@@ -312,10 +314,12 @@ type PropsGrupo = {
   /** Es el último trabajo de un turno que acaba de terminar: la tarjeta se plegó acá. */
   fin?: FinVisto;
   enCurso?: boolean;
+  /** El turno es de un motor que deja ver su trabajo (`razon`): cada llamada dice cómo va (`vivo`: sigue corriendo). */
+  estado?: "vivo" | "fin";
 };
 
 /** Las herramientas que usó el modelo entre dos textos: una línea plegada ("Corrió 2 comandos, leyó un archivo") que se abre a la lista. */
-const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso = false }: PropsGrupo) {
+const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso = false, estado }: PropsGrupo) {
   const [abierto, setAbierto] = useState(MODO.captura === "herramientas" || MODO.captura === "herramientas-resultados");
   useIdioma();
   const volvieron = enCurso && !reloj ? usos.filter(yaVolvio) : usos;
@@ -351,7 +355,7 @@ const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso =
           <ul ref={lista} onScroll={(e) => alScroll(e.currentTarget, seg)}>
             {agrupar(usos).map((g, k) => (
               <li key={k}>
-                <Llamada g={g} />
+                <Llamada g={g} estado={estado} />
               </li>
             ))}
           </ul>
@@ -376,16 +380,18 @@ const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso =
  * después), en orden, y las herramientas de entre uno y otro, plegadas en su grupo. Cada texto y cada grupo es hijo directo de la
  * conversación: la lista larga no pinta ni mide lo que no se ve (`content-visibility`, src/index.css).
  */
-function Intercalado({ t: turno, vivo, enCurso = false, semilla, pensando = false, fin }: PropsTurno) {
+function Intercalado({ t: turno, vivo, enCurso = false, semilla, pensando = false, razon = false, fin }: PropsTurno) {
   useIdioma();
   const orden = turno.orden as Paso[];
-  const tierno = useTiernos();
+  const tierno = useTiernos() && !razon;
+  // Un motor que muestra su razonamiento: mientras corre, los pensamientos los lleva la tarjeta de abajo (como en `Lineal`).
+  const estado = razon ? (enCurso ? "vivo" : "fin") : undefined;
   const corre = useMemo(
     () => (vivo && turno.desde !== null ? pintorDura(turno.desde, tierno ? "" : () => `${t("estado.trabajando")} `) : null),
     [vivo, turno.desde, tierno],
   );
   const dura = turno.desde !== null && turno.hasta !== null ? turno.hasta - turno.desde : null;
-  const pens = pensamientosDe(turno);
+  const pens = razon && enCurso ? [] : pensamientosDe(turno);
   const sem = semilla ?? turno.key;
   const ultimo = orden.length - 1;
   // La tarjeta se pliega sobre el último grupo de herramientas del turno.
@@ -403,7 +409,7 @@ function Intercalado({ t: turno, vivo, enCurso = false, semilla, pensando = fals
               intermedio={i < ultimo || p.usos.length ? "" : undefined}
             />
           ) : null}
-          {p.usos.length ? <Grupo usos={p.usos} reloj={i === ultimo ? corre : null} semilla={sem} tierno={tierno} fin={i === ultimoGrupo ? fin : undefined} enCurso={enCurso && i === ultimo} /> : null}
+          {p.usos.length ? <Grupo usos={p.usos} reloj={i === ultimo ? corre : null} semilla={sem} tierno={tierno} fin={i === ultimoGrupo ? fin : undefined} enCurso={enCurso && i === ultimo} estado={estado} /> : null}
         </Fragment>
       ))}
       {/* Terminó de escribir y todavía no usó nada: igual se ve que sigue trabajando. */}
