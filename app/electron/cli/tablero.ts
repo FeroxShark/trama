@@ -38,6 +38,12 @@ const VISTA_VERSION = 1;
 const VISTA_HECHO_MAX = 50; // cerrados recientes que lleva la vista
 const TITULO_MAX = 120; // tope del título de una integrada sacado del RESULTADO
 const TIPOS = ["pregunta", "prueba"];
+// `agregar`: el título tiene que decir algo (un #2287 entró titulado "nada."). Se cuentan letras.
+const TITULO_MIN_LETRAS = 8;
+// Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
+// opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
+// reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
+const ORIGENES_TEXTO_LIBRE = ["pa", "reparto", "repos-empujar"];
 const LETRAS = "abcdefghijklmnopqrstuvwxyz"; // ids de las opciones, en orden
 
 // ------------------------------------------------------------------------------------------------ utilidades al estilo Python
@@ -911,9 +917,22 @@ export class Tablero {
     this.print(this.dir);
   }
 
+  /** Una pregunta (tipo pregunta) a espera-dueno necesita de 2 a 4 opciones y un defecto. Antes de escribir (un morir no guarda nada). */
+  validarPreguntaEspera(it: Item, a: Item) {
+    if (it.columna !== "espera-dueno" || tipoDe(it) !== "pregunta" || ORIGENES_TEXTO_LIBRE.includes(a.origen)) return;
+    const ops: unknown[] = Array.isArray(it.opciones) ? it.opciones : [];
+    if (ops.length < 2 || ops.length > 4 || (it.por_defecto ?? null) === null)
+      this.morir("agregar: una pregunta a espera-dueno necesita de 2 a 4 --opcion y un --defecto (su id o su número). " +
+        "Ej.: tablero agregar \"Publicar v0.3.34\" --columna espera-dueno --tipo pregunta --simple \"¿Publicamos la v0.3.34?\" " +
+        "--opcion \"Sí, publicar\" --opcion \"No, esperar\" --defecto a. Si es sólo un aviso y no una pregunta, " +
+        "anotalo en --columna ideas o sin columna", 2);
+  }
+
   async cmdAgregar(a: Item) {
     const titulo = strip(a.titulo);
     if (!titulo) this.morir("agregar: el título está vacío", 2);
+    if ([...titulo].filter((c) => /\p{L}/u.test(c)).length < TITULO_MIN_LETRAS)
+      this.morir(`agregar: el título es muy corto (${reprPy(titulo)}): tiene que tener al menos ${TITULO_MIN_LETRAS} letras y decir qué hay que hacer o decidir`, 2);
     const proy = a.proyecto !== null ? this.canon(this.registro(), a.proyecto) : null;
     const hasta = a.hasta !== null ? this.fechaArg(a.hasta) : null;
     a.detalle = this.textoOArchivo(a, "detalle");
@@ -941,6 +960,7 @@ export class Tablero {
         if (a.hasta !== null) it.hasta = hasta;
         it.tocado = ts;
       }
+      this.validarPreguntaEspera(it, a);
       tx.cambio = true;
       return it;
     });

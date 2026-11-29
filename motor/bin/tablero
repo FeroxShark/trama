@@ -40,6 +40,12 @@ VISTA_VERSION = 1
 VISTA_HECHO_MAX = 50  # cerrados recientes que lleva la vista (Trama no los pide en cada refresco)
 TITULO_MAX = 120      # tope del título de una integrada sacado del RESULTADO
 TIPOS = ("pregunta", "prueba")
+# `agregar`: el título tiene que decir algo (un #2287 entró titulado "nada."). Se cuentan letras.
+TITULO_MIN_LETRAS = 8
+# Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
+# opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
+# reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
+ORIGENES_TEXTO_LIBRE = ("pa", "reparto", "repos-empujar")
 LETRAS = "abcdefghijklmnopqrstuvwxyz"  # ids de las opciones, en orden
 
 HOME = os.path.expanduser("~")
@@ -896,10 +902,26 @@ def cmd_init(a):
     print(DIR)
 
 
+def validar_pregunta_espera(it, a):
+    """Una pregunta (tipo pregunta) a espera-dueno necesita de 2 a 4 opciones y un defecto: sin eso
+    el dueño no tiene con qué contestar con un toque. Antes de escribir (un morir no guarda nada)."""
+    if it.get("columna") != "espera-dueno" or tipo_de(it) != "pregunta" or a.origen in ORIGENES_TEXTO_LIBRE:
+        return
+    ops = it.get("opciones") or []
+    if not 2 <= len(ops) <= 4 or it.get("por_defecto") is None:
+        morir("agregar: una pregunta a espera-dueno necesita de 2 a 4 --opcion y un --defecto (su id o su número). "
+              "Ej.: tablero agregar \"Publicar v0.3.34\" --columna espera-dueno --tipo pregunta --simple \"¿Publicamos la v0.3.34?\" "
+              "--opcion \"Sí, publicar\" --opcion \"No, esperar\" --defecto a. Si es sólo un aviso y no una pregunta, "
+              "anotalo en --columna ideas o sin columna", 2)
+
+
 def cmd_agregar(a):
     titulo = a.titulo.strip()
     if not titulo:
         morir("agregar: el título está vacío", 2)
+    if sum(c.isalpha() for c in titulo) < TITULO_MIN_LETRAS:
+        morir(f"agregar: el título es muy corto ({titulo!r}): tiene que tener al menos {TITULO_MIN_LETRAS} letras "
+              "y decir qué hay que hacer o decidir", 2)
     proy = Registro().canon(a.proyecto) if a.proyecto is not None else None
     hasta = fecha_arg(a.hasta) if a.hasta is not None else None
     a.detalle, a.prueba = texto_o_archivo(a, "detalle"), texto_o_archivo(a, "prueba")
@@ -934,6 +956,7 @@ def cmd_agregar(a):
             if a.hasta is not None:
                 it["hasta"] = hasta
             it["tocado"] = ts
+        validar_pregunta_espera(it, a)
         tx.cambio = True
     print(it["id"])
 
