@@ -230,3 +230,25 @@ test("combinarCambios: si a una versión le falta la traducción, cae al españo
   assert.equal(parsed[1].version, "0.2.57");
   assert.equal(parsed[1].items[0], "viñeta en es 57");
 });
+
+test("las novedades siguen el idioma de la interfaz, no el LANG del sistema", async () => {
+  const lang = process.env.LANG;
+  process.env.LANG = "en_US.UTF-8";
+  try {
+    await prefs.guardarIdioma("es");
+    const esSolo = await lector.leerCambios();
+    assert.equal(esSolo, await lector.leerCambios("es"), "sin argumento sigue el idioma guardado (es), no LANG");
+    assert.ok(esSolo.includes("el primer arranque"), "texto en español");
+    assert.ok(!esSolo.includes("first launch"), "no sale en inglés");
+
+    await prefs.guardarIdioma("en");
+    const en = await lector.leerNovedades("en");
+    assert.ok(en.texto.includes("first launch"), "idioma en → texto en inglés");
+    const esPedido = await lector.leerNovedades("es");
+    assert.ok(esPedido.texto.includes("el primer arranque"), "el idioma que pide la interfaz (es) manda sobre el guardado");
+  } finally {
+    await prefs.guardarIdioma("es");
+    if (lang === undefined) delete process.env.LANG;
+    else process.env.LANG = lang;
+  }
+});
