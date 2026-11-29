@@ -4239,6 +4239,8 @@ export async function main(argv: string[]): Promise<number> {
     let hasta = leerEnfriados(stateDir(), now)[mid];
     // el límite gratis es de toda la cuenta: un gratis de OpenCode figura enfriado por el grupo
     if (!hasta && grupoDeModelo(mid) === "opencode-free") hasta = leerAgotados(stateDir(), now)["opencode-free"];
+    // Codex cortó por cupo del plan: el grupo `codex` agotado vale para todo `codex:*` (pa -m no lo lanza hasta el reset)
+    if (!hasta && grupoDeModelo(mid) === "codex") hasta = leerAgotados(stateDir(), now)["codex"];
     if (hasta) console.log(hasta);
     return hasta ? 0 : 1;
   }
