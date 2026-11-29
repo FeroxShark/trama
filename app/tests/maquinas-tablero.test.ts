@@ -95,7 +95,7 @@ test("dos tableros: items de ambos con el mismo número, cada acción al tablero
   // Cada máquina con su tablero: el item 1 existe en las dos.
   cli(PC, "init");
   cli(DELL, "init");
-  // `espera-dueno` es una pregunta para Ferox: el CLI pide opciones y un defecto.
+  // `espera-dueno` es una pregunta para el dueño: el CLI pide opciones y un defecto.
   const pregunta = (simple: string) => ["--columna", "espera-dueno", "--tipo", "pregunta", "--simple", simple, "--opcion", "Sí", "--opcion", "No", "--defecto", "a", "--proyecto", "atlas"];
   const aPC = Number(cli(PC, "agregar", "De la PC: revisar el arranque", ...pregunta("¿Revisamos el arranque de la PC?")));
   const aDell = Number(cli(DELL, "agregar", "Del Dell: probar la exportación", ...pregunta("¿Probamos la exportación del Dell?")));

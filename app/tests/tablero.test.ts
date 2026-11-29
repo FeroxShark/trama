@@ -470,7 +470,7 @@ test("un item cargado por afuera (la voz) avisa solo: sin polling", { skip: !hay
 });
 
 test("responder: el CLI guarda la respuesta en el item sin cerrarlo ni moverlo; la app la lee y la cuenta aparte; --borrar la saca", { skip: !hayCli }, async () => {
-  const q = Number(tablero("agregar", "--columna", "espera-dueno", "--tipo", "pregunta", "--simple", "¿Archivo o base?", "--contexto", "ctx", "--opcion", "Un archivo", "--opcion", "Una base", "--defecto", "1", "--proyecto", "atlas", "--origen", "trama", "Decidir").trim().split("\n").at(-1));
+  const q = Number(tablero("agregar", "--columna", "espera-dueno", "--tipo", "pregunta", "--simple", "¿Archivo o base?", "--contexto", "ctx", "--opcion", "Un archivo", "--opcion", "Una base", "--defecto", "1", "--proyecto", "atlas", "--origen", "trama", "Decidir si el archivo va en una base").trim().split("\n").at(-1));
   const u = Number(tablero("agregar", "--columna", "espera-dueno", "--tipo", "prueba", "--prueba", "npm test", "--proyecto", "atlas", "--origen", "trama", "Que pasen").trim().split("\n").at(-1));
   const esperan = async () => (await cli.contarEsperan()) as number;
   const antes = await esperan();
