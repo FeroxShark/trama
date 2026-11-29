@@ -1,5 +1,7 @@
 // "Recientes": el orden por lo último que se usó. Un proyecto vale por lo más reciente de cualquiera de sus conversaciones
-// (los líderes de la barra, sus workers y las "De Claude Code"); un líder, por su última actividad o la de sus workers.
+// (los líderes de la barra y las "De Claude Code"); un líder, por su última actividad o la de sus workers. Un worker con
+// líder (`jefe_id`) sube sólo a su líder (y con él a la carpeta del líder), no a la carpeta de su worktree; sólo un worker
+// lanzado a mano sube su propia carpeta.
 // Es una "foto" (`Recientes`) que quien arma la barra congela mientras el usuario la mira (`useRecientes.ts`): la
 // actividad cambia con cada mensaje y, sin congelarla, la lista se reacomodaría bajo el mouse. Puro: lo prueba `tests/recientes.test.ts`.
 import type { ConvClaudeCode, Hilo, Lider } from "../datos/contrato.ts";
@@ -18,16 +20,14 @@ export function fotoRecientes(lideres: readonly Pick<Lider, "id" | "actividad" |
   const sube = (m: Map<string, number>, k: string, v: number) => {
     if (v > (m.get(k) ?? -Infinity)) m.set(k, v);
   };
-  // El líder también mueve su carpeta: un chat usado hace un rato la sube aunque no haya lanzado workers.
-  for (const l of lideres) {
-    porLider.set(l.id, l.actividad);
-    if (l.proyecto) sube(porCarpeta, l.proyecto, l.actividad);
-  }
+  for (const l of lideres) porLider.set(l.id, l.actividad);
   for (const h of hilos) {
     const v = deWorker(h);
     if (h.jefe_id) sube(porLider, h.jefe_id, v);
-    sube(porCarpeta, h.proyecto, v);
+    else sube(porCarpeta, h.proyecto, v);
   }
+  // El líder también mueve su carpeta, con lo último que se le sumó (su chat o sus workers): un chat usado hace un rato la sube aunque no haya lanzado workers.
+  for (const l of lideres) if (l.proyecto) sube(porCarpeta, l.proyecto, porLider.get(l.id) ?? l.actividad);
   for (const c of convs) sube(porCarpeta, carpetaDe(c), c.ms / 1000);
   return { lideres: porLider, carpetas: porCarpeta };
 }

@@ -146,10 +146,24 @@ test("fotoRecientes: lo más reciente de cada líder y de cada carpeta; igualRec
   assert.ok(!igualRecientes(f, fotoRecientes(ls, [], [])));
 });
 
+test("fotoRecientes: un worker con líder sube a su líder y no a la carpeta del worktree; uno a mano sí sube su carpeta", () => {
+  // Líder "a" de shark, quieto hace 1000 s. Su worker, corrido en dotfiles, se movió hace 100 s.
+  const ls = [L("a", "shark", 1000)];
+  const f = fotoRecientes(ls, [worker("a", "dotfiles", 100)], []);
+  assert.equal(f.lideres.get("a"), AHORA - 100);
+  assert.equal(f.carpetas.get("shark"), AHORA - 100);
+  assert.equal(f.carpetas.get("dotfiles"), undefined);
+  // Worker sin jefe_id (lanzado a mano) en dotfiles: sube su carpeta.
+  const suelto: Hilo = { ...worker("a", "dotfiles", 100), jefe_id: null, jefe: null } as Hilo;
+  const g = fotoRecientes(ls, [suelto], []);
+  assert.equal(g.carpetas.get("dotfiles"), AHORA - 100);
+});
+
 test("fotoRecientes: un líder usado hace poco sube su carpeta aunque no tenga workers recientes", () => {
   const f = fotoRecientes([L("c", "canto", 14 * 60)], [worker("d", "dotfiles", 2 * 86400)], []);
   assert.equal(f.carpetas.get("canto"), AHORA - 14 * 60);
-  assert.ok(f.carpetas.get("canto")! > f.carpetas.get("dotfiles")!);
+  // El worker de dotfiles es de un líder que no está en la barra: no mueve dotfiles (sólo a su líder, que no está).
+  assert.equal(f.carpetas.get("dotfiles"), undefined);
 });
 
 test("el modo se guarda: lo desconocido se descarta", () => {
