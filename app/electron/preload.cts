@@ -365,6 +365,7 @@ contextBridge.exposeInMainWorld("hilos", {
     anterior: (): Promise<unknown> => invocar("trama:anterior"),
     volverAnterior: (): Promise<unknown> => invocar("trama:volverAnterior"),
     avisoVuelta: (): Promise<unknown> => invocar("trama:avisoVuelta"),
+    avisoPath: (): Promise<unknown> => invocar("trama:avisoPath"),
     alCambiar: oir("trama:version"),
     alCambiarActualizacion: oir("trama:actualizacion"),
   },

@@ -125,6 +125,7 @@ import { Menu, Renombre, type ItemMenu } from "./Menu";
 import { armarTips } from "./tooltip";
 import { AvisoClaude } from "./AvisoClaude";
 import { AvisoNovedades } from "./AvisoNovedades";
+import { AvisoPath } from "./AvisoPath";
 import { AvisoVuelta } from "./AvisoVuelta";
 import { AvisoSetup } from "./AvisoSetup";
 import { AvisoWorkers } from "./AvisoWorkers";
@@ -2394,6 +2395,7 @@ export function Barra() {
   <AvisoWorkers />
   <AvisoProgramados />
   <AvisoVuelta />
+  <AvisoPath />
   <AvisoSetup />
   </div>
   );

@@ -1545,6 +1545,18 @@ img.logo {
   font-weight: 500;
   color: var(--texto-1);
 }
+/* Una línea de comando para copiar (AvisoPath.tsx): se puede seleccionar y parte donde haga falta. */
+.avc-c {
+  padding: var(--esp-1-5) var(--esp-2);
+  border-radius: var(--radio-2);
+  background: var(--sup-2);
+  color: var(--txt-1);
+  font-family: var(--font-mono);
+  font-size: var(--letra-3);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .avc-n {
   color: var(--txt-3);
   font-size: var(--letra-3);

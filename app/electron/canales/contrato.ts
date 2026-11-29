@@ -271,6 +271,7 @@ export const CANALES = [
   ["trama:anterior", "invoke", "ventana"],
   ["trama:volverAnterior", "invoke", "ventana"],
   ["trama:avisoVuelta", "invoke", "ventana"],
+  ["trama:avisoPath", "invoke", "ventana"],
   ["trama:version", "on"],
   ["trama:actualizacion", "on"],
   ["setup:estado", "invoke"],

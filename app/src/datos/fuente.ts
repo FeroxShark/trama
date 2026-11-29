@@ -417,6 +417,8 @@ export interface Fuente {
   volverAVersionAnterior(): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Lo que pasó si Trama volvió sola a la anterior (o con el botón) y todavía no se avisó; se gasta al leerlo. */
   avisoVuelta(): Promise<AvisoVuelta | null>;
+  /** Si la AppImage dejó `pa` en una carpeta que no está en el PATH: qué agregar y dónde; se gasta al leerlo. */
+  avisoPath(): Promise<AvisoPath | null>;
   /** Lo mismo para Antigravity CLI (`agy`): `null` también si no está instalado. */
   avisoAgy(): Promise<AvisoClaude | null>;
   alCambiarAvisoAgy(fn: (a: AvisoClaude | null) => void): () => void;
@@ -478,6 +480,13 @@ const avisoVueltaValido = (x: unknown): AvisoVuelta | null => {
   const o = (x ?? {}) as Partial<AvisoVuelta>;
   const v = (s: unknown): s is string => typeof s === "string" && /^\d+\.\d+\.\d+$/.test(s);
   return v(o.de) && v(o.a) && (o.motivo === "lento" || o.motivo === "cierres" || o.motivo === "manual") ? { de: o.de, a: o.a, motivo: o.motivo } : null;
+};
+
+/** La línea que suma ~/.local/bin al PATH (electron/comandos-instalar.ts); `archivo: null`, se corre en una terminal (fish). */
+export type AvisoPath = { linea: string; archivo: string | null };
+const avisoPathValido = (x: unknown): AvisoPath | null => {
+  const o = (x ?? {}) as Partial<AvisoPath>;
+  return typeof o.linea === "string" && o.linea && (o.archivo === null || typeof o.archivo === "string") ? { linea: o.linea, archivo: o.archivo } : null;
 };
 
 /** Una cuenta de un CLI: `cuenta` es con quién está conectada; `error`, por qué no se pudo saber. */
@@ -1857,6 +1866,9 @@ const fija: Fuente = {
   async avisoVuelta() {
     return MODO.variante === "volver-aviso" ? { de: "0.2.26", a: "0.2.25", motivo: "cierres" as const } : null;
   },
+  async avisoPath() {
+    return MODO.variante === "path-aviso" ? { linea: 'export PATH="$HOME/.local/bin:$PATH"', archivo: "~/.bashrc" } : null;
+  },
   // Con fixtures sólo sale en la captura `setup` (las demás quedan como estaban).
   async faltasSetup() {
     return MODO.captura === "setup" || MODO.captura === "setup-abierto" ? SETUP_FIJO : [];
@@ -2664,6 +2676,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async avisoVuelta() {
     return avisoVueltaValido(await m.trama.avisoVuelta?.());
+  },
+  async avisoPath() {
+    return avisoPathValido(await m.trama.avisoPath?.());
   },
   async faltasSetup() {
     return faltasValidas(await m.setup.estado().catch(() => null));

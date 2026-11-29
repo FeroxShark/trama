@@ -63,3 +63,11 @@ Nada de `path.join(…, "..", "motor")` suelto. Si un worker sale siempre con el
 - **`corregirDespertar`** (`cli/pa/despertar.ts`, lo llama `correr()` de `lanzar.ts` apenas sale el claude): con el transcript pone los turnos y la duración de la corrida entera (los originales quedan en `despertar`), y si el último RESULTADO no trae verificación y uno anterior sí, vuelve el anterior con una línea al final que cuenta lo que dijo al despertar. Sin transcript no toca nada. Lo cubre `tests/despertar.test.ts`.
 - **DECISION «nada»:** una sola función (`cli/pa/decision-nada.ts`) para lanzar, hilos y tablero. Vale «nada», «nada que decidir» y eso seguido sólo de oraciones que niegan («No hay cambios…», «Ningún trabajo quedó…»). Con un supuesto, algo a confirmar o algo sin terminar sigue siendo pendiente.
 - **Guardia de borrado en el contrato:** `FRASE_GUARDIA` (`cli/pa/contrato.ts`) le dice al worker qué borrado pasa y que no reintente (85 corridas frenadas en 30 días). La guardia no cambió. El bash congelado no la lleva: `tests/cli-pa.test.ts` y `tests/paridad/normalizar.ts` la sacan al comparar.
+
+## Comandos de la AppImage
+
+La AppImage deja `pa`, `tablero`, `trama-estado` (y `reparto`, `cuentas`, `workers`, `proyecto-ruta`) en `~/.local/bin` al primer
+arranque y con cada versión (`app/electron/comandos-instalar.ts`): copia app, motor y un node propio a `~/.local/share/trama/comandos/` y
+escribe lanzadores con la marca `# trama-comando-appimage`. Sólo reescribe los que tienen esa marca; no toca un comando ajeno ni el enlace
+de `instalar-producto.sh`. Qué viaja en la AppImage: `extraResources` de `app/electron-builder.yml` y `scripts/preparar-comandos-linux.mjs`.
+En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`). Prueba: `motor/scripts/probar-appimage-limpia.sh`.

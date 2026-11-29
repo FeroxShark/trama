@@ -18,6 +18,7 @@ import { textoDelPortapapeles } from "./portapapeles.js";
 import { marcar } from "./reinicio-marcas.js";
 import { registro } from "./registro.js";
 import type { VersionAnterior } from "./version-anterior.js";
+import { leerAvisoPath } from "./comandos-instalar.js";
 import { irA, ubicar } from "./terminal.js";
 import { textosValidos, type Textos } from "./bandeja.js";
 import { anunciar, avisoValido, estadoValido, type AvisoEspera, type EstadoEspera } from "./espera-aviso.js";
@@ -223,6 +224,7 @@ export function armarCanalesVentana(salir: (x: { modo: "seguir" | "parar"; forza
   ipcMain.handle("trama:anterior", async () => (await versionAnterior?.disponible()) ?? null);
   ipcMain.handle("trama:volverAnterior", () => versionAnterior?.volverManual() ?? { ok: false, error: "esta instalación no guarda versiones anteriores" });
   ipcMain.handle("trama:avisoVuelta", () => versionAnterior?.leerAviso() ?? null);
+  ipcMain.handle("trama:avisoPath", () => leerAvisoPath());
   // Las notas del aviso de "Trama nueva": la URL la pone el frontend, así que sólo sale si es de github.com (enlace.ts).
   ipcMain.handle("trama:notas", (_e, url: unknown) => {
     if (typeof url === "string" && notasDeGithub(url)) abrirEnlace(url, (u) => void shell.openExternal(u).catch(silencio("ventana")));

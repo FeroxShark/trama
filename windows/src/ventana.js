@@ -256,6 +256,8 @@ function crearCanalesVentana(o) {
     "trama:anterior": async () => (await o.versionAnterior?.disponible()) ?? null,
     "trama:volverAnterior": async () => (o.versionAnterior ? o.versionAnterior.volverManual() : { ok: false, error: "esta instalación no guarda versiones anteriores" }),
     "trama:avisoVuelta": () => o.versionAnterior?.leerAviso() ?? null,
+    // El aviso del PATH es de la AppImage: acá el paso «sistema» del asistente ya sumó bin\ al PATH del usuario.
+    "trama:avisoPath": () => null,
     "volver:leer": () => null,
     "volver:guardar": () => undefined,
     "volver:anotar": () => undefined,

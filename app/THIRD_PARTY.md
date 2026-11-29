@@ -62,3 +62,10 @@ el texto de la licencia de cada una, con su copyright, está al lado.
 | Source Sans 3 | <https://github.com/adobe-fonts/source-sans> | `SourceSans3-Variable.woff2` (subconjunto latino de Fontsource) | `OFL-SourceSans3.txt` |
 | JetBrains Mono | <https://github.com/JetBrains/JetBrainsMono> | `JetBrainsMono-Variable.woff2` (el `.ttf` variable pasado a woff2 con `woff2_compress`) | `OFL-JetBrainsMono.txt` |
 | Fira Code | <https://github.com/tonsky/FiraCode> (5.2) | `FiraCode-Variable.woff2` | `OFL-FiraCode.txt` |
+
+## Node.js
+
+- Origen: <https://nodejs.org> (binario oficial de linux-x64, fijado por versión y sha256 en `scripts/preparar-comandos-linux.mjs`), licencia MIT y las
+  de sus dependencias.
+- Qué se tomó: el ejecutable, para que `pa`, `tablero` y `trama-estado` corran en una máquina sin node.
+- Dónde vive acá: no está en el repo; viaja en la AppImage (`resources/comandos/node/`, con su `LICENSE`) y en el payload de Windows.

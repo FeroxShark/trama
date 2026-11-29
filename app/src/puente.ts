@@ -502,6 +502,8 @@ type Main = {
     anterior?(): Promise<unknown>;
     volverAnterior?(): Promise<unknown>;
     avisoVuelta?(): Promise<unknown>;
+    /** El aviso de que `pa` quedó fuera del PATH (AppImage), que se gasta al leerlo. Sin validar. */
+    avisoPath?(): Promise<unknown>;
     alCambiar(fn: (a: unknown) => void): Soltar;
     alCambiarActualizacion(fn: (e: unknown) => void): Soltar;
   };
