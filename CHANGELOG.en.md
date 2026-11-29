@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.35
+
+- New README, in Spanish and English: release downloads first (Linux AppImage and native Windows `.exe`); installing from source moves to its own section.
+- Dangerous-command guard: no longer blocks text that is not executed (quoted, inside awk or a message), `git rm`, or `rm` inside `/tmp`; catastrophic commands are still blocked.
+- `tablero agregar` rejects titles under 8 letters and owner questions without 2 to 4 options and a default.
+- `reparto` uses measured results: with 10 or more runs of a type, model and effort, its success rate weighs in the choice, and anything under 25 % is left out when another model has quota.
+- Faster session start: the model summary reads the quota cache and refreshes it separately.
+- CI: AppImage test on a clean machine.
+
 ## 0.3.34
 
 - Leader chat: messages the model writes between tools no longer disappear when the next one arrives; they all stay in the conversation, in order, each with its collapsed tool group below, while it works and after it finishes (also with visible reasoning).

@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.3.35
+
+- README nuevo, en español y en inglés: arriba la descarga de la release (AppImage de Linux y `.exe` nativo de Windows); la instalación desde el código queda en una sección aparte.
+- Protección de comandos peligrosos: ya no frena texto que no se ejecuta (entre comillas, dentro de awk o un mensaje), `git rm` ni `rm` dentro de `/tmp`; lo catastrófico sigue bloqueado.
+- `tablero agregar` rechaza títulos de menos de 8 letras y preguntas al dueño sin 2 a 4 opciones y un defecto.
+- `reparto` usa lo medido: con 10 corridas o más de un tipo, modelo y effort, su porcentaje de éxito pesa en la elección, y lo que rinde menos del 25 % queda fuera si hay otro con cupo.
+- Arranque más rápido de cada sesión: el resumen de modelos lee la caché de cupo y la refresca aparte.
+- CI: prueba de la AppImage en una máquina limpia.
+
 ## 0.3.34
 
 - Chat del líder: los mensajes que el modelo escribe entre herramientas ya no desaparecen cuando llega el siguiente; quedan todos en la conversación, en orden, cada uno con su grupo plegado de herramientas debajo, mientras trabaja y al terminar (también con el razonamiento visible).
