@@ -4,53 +4,37 @@ Trama es una app de escritorio para trabajar con varios agentes de Claude Code (
 un líder que reparte tareas y workers que las hacen, cada uno en su propio worktree de git, y un
 tablero donde quedan las preguntas que necesitan tu respuesta.
 
+🇬🇧 [English version](README.en.md)
+
 Tiene dos partes:
 
 - **app/**: la interfaz, en Electron y en el navegador.
 - **motor/**: `pa` (delegar trabajo a un worker), `tablero` (pendientes y preguntas), `trama-motor`
   (el servidor sin ventana, en `127.0.0.1:8791`) y los hooks que protegen a los workers.
 
+## Descargar
+
+Todo está en la página de la última versión: <https://github.com/FeroxShark/trama/releases/latest>
+
+- **Windows 11:** bajá `Trama-Nativo-Setup-<versión>.exe` y ejecutalo. No necesita WSL.
+- **Linux:** bajá `Trama-<versión>.AppImage`, dale permiso de ejecución y abrilo:
+
+  ```bash
+  chmod +x Trama-<versión>.AppImage
+  ./Trama-<versión>.AppImage
+  ```
+
+Si no hay un motor corriendo, Trama arranca con el motor adentro de la ventana. Si ya hay uno
+(instalado desde el código, ver abajo), se conecta a ese.
+
 ## Requisitos
 
 - Claude Code (`claude`) con tu cuenta, o `agy` (Gemini) con la tuya.
-- Git. El instalador de Linux baja Node.js 22 o más nuevo, `claude` y `agy` si faltan.
+- Git. Los workers trabajan en worktrees de git.
 - Opcional: [Ollama](https://ollama.com), para modelos locales.
 - Opcional: `opencode` (`npm i -g opencode-ai`), para líderes y workers con los modelos gratis de OpenCode.
 - Opcional: `dsh` (DeepSeek Harness, `npm i -g --prefix ~/.local @deepseek-ai/dsh`; el instalador de Linux lo baja si hay
   `npm`), para modelos de Ollama o DeepSeek. Ver [Usar Trama gratis](#usar-trama-gratis-opencode--ollama).
-
-## Instalar en Windows 11
-
-1. Bajá `Trama-Setup-<versión>.exe` de la página de Releases del repositorio y ejecutalo.
-2. El asistente prepara WSL2 con Ubuntu 24.04 (puede pedir reiniciar), instala el motor adentro de
-   Ubuntu, conecta tu cuenta y ofrece configurar Ollama.
-3. Abrí Trama desde el menú Inicio.
-
-## Instalar en Linux (Ubuntu, Debian o WSL2 con systemd)
-
-Desde la raíz de este árbol:
-
-```bash
-cd app && npm ci && npm run build && cd ..                 # compila la interfaz y el motor (dist-electron/)
-sudo bash motor/scripts/instalar-producto.sh --solo-apt    # paquetes del sistema, una vez
-bash motor/scripts/instalar-producto.sh                    # instalación de usuario
-```
-
-Deja `pa`, `tablero`, `trama-estado` y `trama-motor` en `~/.local/bin`, el motor como servicio de usuario
-(`trama-motor.service`), los hooks de Claude Code y el plugin de Gemini si hay `agy`. Es idempotente: si
-algo no se puede hacer, lo dice como aviso, y `trama-estado --json` muestra qué quedó.
-
-Si hay sesión gráfica (o pasás `--escritorio`; `--sin-escritorio` lo evita) también deja al día la app de escritorio:
-baja Electron a `~/.local/share/trama/app`, instala el lanzador `trama` y reinicia la ventana si estaba abierta.
-
-**Actualizar** es un solo comando:
-
-```bash
-cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh
-```
-
-Los comandos son enlaces a esta carpeta: no la muevas ni la borres. Al terminar, corré
-`trama-motor abrir` (abre `http://localhost:8791` con la clave de esta instalación).
 
 ## Cómo se trabaja
 
@@ -62,7 +46,8 @@ trabajan. Cuando termina, te deja la rama lista y vos decidís si entra o no.
 
 ### La app
 
-Corré `trama-motor abrir` (o abrí Trama desde el menú, en Windows).
+Abrí Trama desde el menú (Windows) o desde el AppImage (Linux). Si instalaste desde el código, también
+podés correr `trama-motor abrir`.
 
 - **La barra de la izquierda** es el árbol: una fila por líder, y colgando de cada uno sus workers.
   Un punto de color dice en qué anda cada uno: trabajando, terminó, te necesita, trabado.
@@ -237,13 +222,37 @@ OpenCode o a DeepSeek sale de tu máquina (pa no manda el `CLAUDE.md` personal n
 el pedido o el repo parecen traer secretos); con Ollama todo queda local. Un worker de dsh o de opencode no retoma
 sesiones (`--seguir`), ni `--leer`, `--mcp`, `--aca` ni `--max-budget-usd`.
 
-## Correr el motor sin WSL
+## Instalar desde el código (desarrolladores)
 
-En Windows el motor corre hoy adentro de WSL2. El port a Node para que corra nativo está en marcha, y su
-diseño está en `motor/docs/port-windows.md`: qué partes son contrato con la app (códigos de salida, stdout,
-archivos de estado, JSON) y las trampas de la plataforma que hacen fallar un port que parece andar (no hay
-SIGTERM, los locks de bash y los de Node no se ven entre sí, `MAX_PATH`, junctions, pid reusados). Leelo
-antes de portar una pieza.
+Para quien quiere correr Trama desde este repositorio (Ubuntu, Debian o derivados con systemd).
+El instalador de Linux baja Node.js 22 o más nuevo, `claude` y `agy` si faltan.
+
+Desde la raíz de este árbol:
+
+```bash
+cd app && npm ci && npm run build && cd ..                 # compila la interfaz y el motor (dist-electron/)
+sudo bash motor/scripts/instalar-producto.sh --solo-apt    # paquetes del sistema, una vez
+bash motor/scripts/instalar-producto.sh                    # instalación de usuario
+```
+
+Deja `pa`, `tablero`, `trama-estado` y `trama-motor` en `~/.local/bin`, el motor como servicio de usuario
+(`trama-motor.service`), los hooks de Claude Code y el plugin de Gemini si hay `agy`. Es idempotente: si
+algo no se puede hacer, lo dice como aviso, y `trama-estado --json` muestra qué quedó.
+
+Si hay sesión gráfica (o pasás `--escritorio`; `--sin-escritorio` lo evita) también deja al día la app de escritorio:
+baja Electron a `~/.local/share/trama/app`, instala el lanzador `trama` y reinicia la ventana si estaba abierta.
+
+**Actualizar** es un solo comando:
+
+```bash
+cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh
+```
+
+Los comandos son enlaces a esta carpeta: no la muevas ni la borres. Al terminar, corré
+`trama-motor abrir` (abre `http://localhost:8791` con la clave de esta instalación).
+
+En Windows el motor corre nativo. Su diseño, con lo que es contrato con la app y las trampas de
+la plataforma, está en `motor/docs/port-windows.md`; leelo antes de portar una pieza.
 
 ## Licencia
 
