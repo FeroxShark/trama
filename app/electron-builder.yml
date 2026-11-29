@@ -12,7 +12,17 @@ files:
   - dist-electron/**/*
   - public/icon.png
 asar: true
+# Arma build-comandos/ (scripts/preparar-comandos-linux.mjs).
+beforePack: ./scripts/preparar-comandos-linux.mjs
 linux:
+  # Lo que el primer arranque copia fuera de la AppImage para dejar `pa`, `tablero` y `trama-estado` (electron/comandos-instalar.ts).
+  extraResources:
+    - from: build-comandos
+      to: comandos
+      filter: ["app/**/*", "node/**/*"]
+    - from: ../motor
+      to: comandos/motor
+      filter: ["{bin,hooks,skills,plantillas,datos,codex,dsh,opencode,agy}/**/*", "!**/__pycache__/**"]
   target:
     - target: AppImage
       arch: [x64]

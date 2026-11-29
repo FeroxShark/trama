@@ -126,6 +126,8 @@ fi
 enlazar() {
   local origen="$1" ruta="$2/${3:-$(basename "$1")}"
   if [[ ! -e "$origen" ]]; then aviso "falta $origen"; mal=1; return; fi
+  # El lanzador que dejó una Trama en AppImage (app/electron/comandos-instalar.ts) es nuestro: se reemplaza por el enlace.
+  [[ -f "$ruta" && ! -L "$ruta" ]] && grep -qs '^# trama-comando-appimage' "$ruta" && rm -f "$ruta"
   if [[ -e "$ruta" && ! -L "$ruta" ]]; then aviso "no toco $ruta (no es un symlink; movelo a mano)"; mal=1; return; fi
   if [[ -L "$ruta" && "$(readlink -f "$ruta")" == "$(readlink -f "$origen")" ]]; then ok "$ruta"; return; fi
   ln -sfn "$origen" "$ruta" && hecho "enlace $ruta -> $origen"

@@ -4,7 +4,7 @@
 # vacíos en ese tmp y un PATH mínimo (nada del HOME real, ni `pa`/`tablero` instalados).
 # Chequeos: `trama --version`; el motor headless (dist-electron/motor.js) vivo por su socket; `trama-estado --json`
 # lo ve; la ventana (AppRun bajo xvfb-run, si está; si no, se omite); y que `pa`, `tablero` y `trama-estado`
-# estén en el PATH (la AppImage no los pone: los pone motor/scripts/instalar-producto.sh).
+# queden en ~/.local/bin y anden (los instala el primer arranque: alcanza con el del motor headless del paso 3).
 # Sale 0 si todo pasa; 1 si algún chequeo falla (cada falla dice qué falta); 2 por uso o si no pudo extraer.
 set -uo pipefail
 
@@ -98,12 +98,18 @@ else
   echo "omitido ventana: no hay xvfb-run (instalá xvfb para este chequeo)"
 fi
 
-# 6. Lo que la AppImage no trae: comandos en el PATH de la instalación limpia.
+# 6. Los comandos que dejó el primer arranque en ~/.local/bin. El PATH mínimo no incluye esa carpeta (la app avisa cómo agregarla):
+# acá se agrega como lo haría quien sigue el aviso. Cada uno se corre de verdad, con el motor ya apagado.
+CON_BIN=("${LIMPIO[@]}" PATH="$T/home/.local/bin:/usr/bin:/bin")
 for c in pa tablero trama-estado; do
-  if "${LIMPIO[@]}" sh -c "command -v $c" >/dev/null 2>&1; then
-    ok "$c en el PATH"
+  case "$c" in pa) args=(--estado) ;; tablero) args=(listar) ;; *) args=(--json) ;; esac
+  r="$("${CON_BIN[@]}" sh -c 'command -v "$0"' "$c" 2>/dev/null)"
+  if [[ "$r" != "$T/home/.local/bin/$c" ]]; then
+    falla "$c no quedó en ~/.local/bin tras el primer arranque (resuelve a '${r:-nada}')"
+  elif (cd "$T/home" && "${CON_BIN[@]}" "$c" "${args[@]}" >"$T/$c.log" 2>&1); then
+    ok "$c instalado y anda (${args[*]}): $(head -n 1 "$T/$c.log" | head -c 120)"
   else
-    falla "$c no está en el PATH: la AppImage no lo trae (lo instala motor/scripts/instalar-producto.sh)"
+    falla "$c ${args[*]} falló: $(tail -c 400 "$T/$c.log" | tr '\n' ' ')"
   fi
 done
 

@@ -33,6 +33,7 @@ test("instala, el lanzador anda, es idempotente y se actualiza con la versión",
   const uno = instalarComandos({ recursos: recursos(d, "1.0.0"), home, env });
   assert.deepEqual(uno.escritos.map((f) => path.basename(f)).sort(), ["pa", "tablero", "trama-estado"]);
   assert.deepEqual(uno.ajenos, []);
+  assert.equal(readFileSync(path.join(home, ".config", "proyectos", "registry.json"), "utf8"), '{"projects":[]}\n');
   const pa = path.join(home, ".local", "bin", "pa");
   const js = path.join(home, ".local", "share", "trama", "comandos", "1.0.0", "app", "dist-electron", "cli", "pa.js");
   assert.equal(execFileSync(pa, ["a b"], { env, encoding: "utf8" }), `${js} a b\n`);

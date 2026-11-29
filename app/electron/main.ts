@@ -29,6 +29,7 @@ import { acomodar, crearGuardadoVolver, guardarVolver, leerVolver, lugarDeVentan
 import { silencio } from "./log.js";
 import { empezar, enMarcha, marcar, type Corrida } from "./reinicio-marcas.js";
 import { aplicarWayland } from "./wayland.js";
+import { prepararComandos } from "./comandos-instalar.js";
 import { reiniciarVentana } from "./reiniciar-ventana.js";
 
 // `trama --version`: imprime la versión y sale antes de abrir nada (Electron no la maneja solo; el AppImage de CI lo usa).
@@ -496,6 +497,8 @@ async function arrancar() {
       v.focus();
     });
   armarBench();
+  // En una AppImage: `pa`, `tablero` y `trama-estado` en ~/.local/bin, la primera vez y con cada versión.
+  if (residente) prepararComandos(aqui, (m) => log.escribir("aviso", "comandos", m));
   // Electron arranca mientras se decide lo demás: nada espera a nadie de más.
   const electronListo = app.whenReady().then(() => void marcar("ventana", "electron-listo"));
   // ¿Viene de un reinicio por un build nuevo? Entonces la ventana nace con el cartel, y si lo reinició el motor se lo espera.

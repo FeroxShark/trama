@@ -8,6 +8,7 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { registroProyectos } from "./rutas.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -141,6 +142,13 @@ export function instalarComandos(o: Opciones): Instalacion {
     chmodSync(tmp, 0o755);
     renameSync(tmp, ruta);
     escritos.push(ruta);
+  }
+
+  // Sin registry, `pa` no arranca: vacío si falta, como instalar-producto.sh.
+  const registro = registroProyectos(o.env, o.home, "linux");
+  if (!existsSync(registro)) {
+    mkdirSync(path.dirname(registro), { recursive: true });
+    writeFileSync(registro, '{"projects":[]}\n');
   }
 
   podar(base, version, /^\d/);

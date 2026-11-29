@@ -15,6 +15,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { baseConsulta, crearConsulta } from "./consulta.js";
 import { vigilarProceso } from "./contencion.js";
+import { prepararComandos } from "./comandos-instalar.js";
 import { abrirLocal, arranqueDe } from "./local.js";
 import { log, silencio } from "./log.js";
 import { armarNucleo, contarClientes, correrSalida, escuchar, esperarSalida, llamarLocal, soltarLocal, TOPE_SALIDA_MS } from "./nucleo.js";
@@ -50,6 +51,8 @@ async function arrancar() {
   marcar("motor", "motor-arranco", undefined, Math.round(Date.now() - process.uptime() * 1000));
   vigilarProceso(log);
   process.title = "trama-motor";
+  // En una AppImage: `pa`, `tablero` y `trama-estado` en ~/.local/bin (antes del socket: quien ve al motor vivo ya los tiene).
+  prepararComandos(aqui, (m) => log.escribir("aviso", "comandos", m));
   // Lo que dejó un motor anterior (SIGKILL, crash, o el relanzo con KillMode=process): sus líderes ya no están, así que sus
   // herramientas (un watcher con `pactl subscribe`) se barren por la etiqueta que heredaron (electron/huerfanos.ts).
   barrerDeMotoresMuertos((pid, arranque) => {

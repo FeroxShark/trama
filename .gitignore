@@ -11,6 +11,7 @@ windows/.cache/
 windows/dist/
 windows/dist-nativo/
 app/dist-appimage/
+app/build-comandos/
 
 # Worktrees de subagentes nativos de Claude Code
 .claude/
