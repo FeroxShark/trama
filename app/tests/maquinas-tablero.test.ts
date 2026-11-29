@@ -2,7 +2,7 @@
 // y otro es el Dell (tests/fixtures/motor-otra.ts), cada uno con SU tablero temporal (el CLI `tablero` de verdad, con
 // `TABLERO_DIR` en un tmp). Los números de item se repiten en los dos: los de allá llegan como `dell:N` con su
 // máquina y cada acción corre el CLI de la máquina del item. Con el Dell caído sus items no están y se avisa.
-// Sin el CLI `tablero` instalado se saltea. Nunca toca el tablero de verdad.
+// Usa el `tablero` del repo (motor/bin/tablero), no el del PATH ni ~/.local/bin. Nunca toca el tablero de verdad.
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
@@ -24,7 +24,9 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const bin = process.env.HILOS_TABLERO ?? [...(process.env.PATH ?? "").split(":"), path.join(os.homedir(), ".local/bin")].map((d) => path.join(d, "tablero")).find((f) => existsSync(f));
+// El `tablero` del repo (motor/bin/tablero), nunca el instalado en la máquina: scripts/test.mjs pone HILOS_TABLERO con el
+// del PATH, así que no se lee. `TRAMA_TABLERO_MOTOR` lo puede cambiar.
+const bin = process.env.TRAMA_TABLERO_MOTOR || path.join(raiz, "..", "motor", "bin", "tablero");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maq-tablero-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const entorno = (quien: string) => ({
@@ -93,8 +95,10 @@ test("dos tableros: items de ambos con el mismo número, cada acción al tablero
   // Cada máquina con su tablero: el item 1 existe en las dos.
   cli(PC, "init");
   cli(DELL, "init");
-  const aPC = Number(cli(PC, "agregar", "--columna=espera-dueno", "--proyecto=atlas", "--", "De la PC: revisar el arranque"));
-  const aDell = Number(cli(DELL, "agregar", "--columna=espera-dueno", "--proyecto=atlas", "--", "Del Dell: probar la exportación"));
+  // `espera-dueno` es una pregunta para Ferox: el CLI pide opciones y un defecto.
+  const pregunta = (simple: string) => ["--columna", "espera-dueno", "--tipo", "pregunta", "--simple", simple, "--opcion", "Sí", "--opcion", "No", "--defecto", "a", "--proyecto", "atlas"];
+  const aPC = Number(cli(PC, "agregar", "De la PC: revisar el arranque", ...pregunta("¿Revisamos el arranque de la PC?")));
+  const aDell = Number(cli(DELL, "agregar", "Del Dell: probar la exportación", ...pregunta("¿Probamos la exportación del Dell?")));
   const bDell = Number(cli(DELL, "agregar", "--columna=sigue", "--proyecto=atlas", "--", "Del Dell: ordenar la cola"));
   assert.equal(aPC, aDell, "el número de item se repite en las dos máquinas");
 
