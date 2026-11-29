@@ -1,0 +1,41 @@
+name: AppImage en máquina limpia
+
+# Construye la AppImage de Linux y la prueba sola (motor/scripts/probar-appimage-limpia.sh): HOME y PATH vacíos,
+# sin pa/tablero instalados. Falla si la AppImage no alcanza para dejar Trama andando.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  appimage-limpia:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: xvfb (para la prueba de ventana)
+        run: sudo apt-get install -y --no-install-recommends xvfb xauth
+      - name: app - dependencias
+        working-directory: app
+        run: npm ci
+      - name: app - build (interfaz + electron)
+        working-directory: app
+        run: npm run build
+      - name: windows - dependencias (provee electron-builder)
+        working-directory: windows
+        run: npm ci
+      - name: electron-builder (AppImage x64)
+        working-directory: app
+        env:
+          TRAMA_GH_OWNER: ${{ github.repository_owner }}
+          TRAMA_GH_REPO: ${{ github.event.repository.name }}
+        run: ../windows/node_modules/.bin/electron-builder --config electron-builder.yml --linux AppImage --x64 --publish never
+      - name: prueba de la AppImage en máquina limpia
+        run: |
+          AI=$(ls app/dist-appimage/Trama-*.AppImage)
+          bash motor/scripts/probar-appimage-limpia.sh "$AI"
