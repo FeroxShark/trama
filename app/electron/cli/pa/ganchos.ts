@@ -77,7 +77,8 @@ export async function medir(pa: Pa, l: Lanzamiento, d: DatosFila = {}): Promise<
   let cache = "\t\t\t";
   if (js.length) {
     const ultimo = js[js.length - 1]!;
-    const ie = ultimo.is_error;
+    // un corte por cupo del plan (Codex) no es un fallo del modelo: la columna is_error queda vacía (sin dato)
+    const ie = l.cupoCorte ? undefined : ultimo.is_error;
     const dur = js.every((j) => j.duration_ms === undefined || j.duration_ms === null) ? "" : String(Math.floor(js.reduce((a, j) => a + n0(j.duration_ms), 0) / 1000));
     nums = [
       ie === undefined || ie === null ? "" : String(ie),
