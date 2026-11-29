@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.34
+
+- Leader chat: messages the model writes between tools no longer disappear when the next one arrives; they all stay in the conversation, in order, each with its collapsed tool group below, while it works and after it finishes (also with visible reasoning).
+- Chats sidebar in «Recent»: a worker launched by a leader no longer bumps its project folder; it only moves its leader, so the list no longer reorders itself when a leader works in another folder.
+
 ## 0.3.33
 
 - Collapsible previous models: in the chat model picker, board, Settings, and the «Continue with another model», «Review with another model», and «Debate» dialogs, previous generations are now hidden by default under an expandable **Previous** toggle with a counter, and auto-expand while searching or when the active model is in that group.

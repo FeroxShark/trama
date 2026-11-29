@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.34
+
+- Chat del líder: los mensajes que el modelo escribe entre herramientas ya no desaparecen cuando llega el siguiente; quedan todos en la conversación, en orden, cada uno con su grupo plegado de herramientas debajo, mientras trabaja y al terminar (también con el razonamiento visible).
+- Barra de chats en «Recientes»: un worker lanzado por un líder ya no sube la carpeta de su proyecto; sólo mueve a su líder, así la lista no se reacomoda sola cuando un líder trabaja en otra carpeta.
+
 ## 0.3.33
 
 - Modelos anteriores plegables: en el selector de modelos del chat, el tablero, Ajustes y los diálogos de «Seguir con otro modelo», «Revisar con otro modelo» y «Debate», las generaciones anteriores ahora quedan ocultas por defecto bajo un botón desplegable **Anteriores** con contador, y se abren solas al buscar o si el modelo actual pertenece a ese grupo.
