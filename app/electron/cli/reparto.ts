@@ -3051,6 +3051,8 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
         const llena = sus !== "claude" ? ventanaLlena(cfg, sus, gid, w) : (rw === null || rw === undefined) && libre < cfg.llena;
         if (llena && sus !== "claude" && verdad(get(grupos.get(gid) || {}, "agotado"))) {
           cand.descartado_por = `ventana ${w.id} llena: ${sus === "openai" ? "codex" : "agy (429)"} dijo que se acabó el cupo, vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`;
+          // Codex agotado por corte de cupo: duro (ni de último recurso lo elige reparto hasta el reset)
+          if (sus === "openai") cand.duro = true;
           break;
         }
         if (llena) {
