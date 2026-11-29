@@ -22,17 +22,21 @@ const arch = (txt: string) => {
   writeFileSync(f, txt);
   return f;
 };
-const vent = (u: number) => [{ id: "5h", usado: 0.1, vuelve: en(3) }, { id: "7d", usado: u, vuelve: en(96) }];
-const cupos = arch(
-  JSON.stringify({
-    version: 1,
-    leido: AHORA,
-    suscripciones: [
-      { id: "claude", nombre: "Claude", proveedor: "claude", cuenta: "claude", ventanas: vent(0.45) },
-      { id: "google", nombre: "Google AI Pro", grupos: [{ id: "gemini", nombre: "Gemini", ventanas: vent(0.1) }] },
-    ],
-  }),
-);
+const vent = (u: number, vuelve7 = 96) => [{ id: "5h", usado: 0.1, vuelve: en(3) }, { id: "7d", usado: u, vuelve: en(vuelve7) }];
+const cuposCon = (claude: object[]) =>
+  arch(
+    JSON.stringify({
+      version: 1,
+      leido: AHORA,
+      suscripciones: [
+        { id: "claude", nombre: "Claude", proveedor: "claude", cuenta: "claude", ventanas: claude },
+        { id: "google", nombre: "Google AI Pro", grupos: [{ id: "gemini", nombre: "Gemini", ventanas: vent(0.1) }] },
+      ],
+    }),
+  );
+const CUPOS = cuposCon(vent(0.45));
+// la semana de Claude va por debajo del ritmo y vuelve mañana: sin medición, Sonnet le gana a Hydrogen por el cupo que se perdería
+const CUPOS_CLAUDE_SOBRA = cuposCon(vent(0.2, 24));
 
 /** medicion.tsv de escrituras integradas: por fila [modelo, effort, tipo, corridas, ok]. */
 type Fila = [string, string, string, number, number];
@@ -47,13 +51,14 @@ const SIN = medicion([]);
 
 type Cand = { modelo: string; effort: string | null; descartado_por: string | null; medido?: { n: number; ok_pct: number } };
 type Sal = { modelo: string; motivo: string; candidatos: Cand[] };
-function reparto(tipo: string, med: string, modelos: object = {}): Sal {
+function reparto(tipo: string, med: string, modelos: object = {}, cupos = CUPOS): Sal {
   const r = spawnSync(path.join(BIN, "reparto"), ["--tipo", tipo, "--json"], {
     encoding: "utf8",
     env: {
       ...process.env, TZ: "UTC", TRAMA_REPARTO: "ts", REPARTO_CUPOS_FIJOS: cupos, REPARTO_AGY: "1", REPARTO_AHORA: AHORA,
       REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":false}', REPARTO_OPENCODE_FIJO: "[]",
       REPARTO_STATE: path.join(tmp, `estado${n++}`), REPARTO_CARGA_FIJA: "{}", REPARTO_MEDICION: med,
+      REPARTO_AA: "0", REPARTO_AA_FOTO: "0", // la calidad de siempre, sin la foto de Artificial Analysis del repo
       TRAMA_MODELOS: arch(JSON.stringify({ version: 1, ...modelos })),
     },
   });
@@ -66,37 +71,41 @@ test("opus high con 15 % en 13 corridas no sale elegido en codigo-multi; en debu
   const med = medicion([["claude-opus-5-5", "high", "codigo-multi", 13, 2], ["claude-opus-5-5", "high", "debug", 13, 2]]);
   assert.notEqual(reparto("codigo-multi", med).modelo, "claude-opus-5-5");
   // debug no tiene la regla a mano de Opus: lo saca la regla general
-  const sinNeon = { excluir: ["neon", "argon"] };
-  assert.equal(reparto("debug", SIN, sinNeon).modelo, "claude-opus-5-5");
-  const d = reparto("debug", med, sinNeon);
+  const soloOpus = { excluir: ["neon", "argon", "hydrogen", "sonnet", "fable"] };
+  assert.equal(reparto("debug", SIN, soloOpus).modelo, "claude-opus-5-5");
+  const d = reparto("debug", med, soloOpus);
   assert.notEqual(d.modelo, "claude-opus-5-5");
   assert.match(cand(d, "claude-opus-5-5").descartado_por ?? "", /rinde poco en debug: .*15 % de 13 corridas/);
 });
 
 test("hydrogen con 69 % le gana a sonnet con 42 % en frontend", () => {
   const med = medicion([["gemini-4-hydrogen", "high", "frontend", 13, 9], ["claude-sonnet-5-5", "high", "frontend", 50, 21]]);
-  const r = reparto("frontend", med);
+  const sinNeon = { excluir: ["neon", "fable"] };
+  assert.equal(reparto("frontend", SIN, sinNeon, CUPOS_CLAUDE_SOBRA).modelo, "claude-sonnet-5-5");
+  const r = reparto("frontend", med, sinNeon, CUPOS_CLAUDE_SOBRA);
   assert.equal(r.modelo, "gemini-4-hydrogen-high");
   assert.deepEqual(cand(r, "gemini-4-hydrogen-high").medido, { n: 13, ok_pct: 69, pts: 5.7 });
   assert.match(r.motivo, /no compiten: Claude Sonnet 5\.5 \(42 %\)/);
-  // también contra la banda de Neon en ahorro (Hydrogen es más barato y rinde medido)
+  // con Neon (preferido de frontend, sin medir) y perfil ahorro: lo medido que rinde bien entra a su banda y Hydrogen es más barato
+  assert.equal(reparto("frontend", SIN, { perfil: "ahorro" }).modelo, "gemini-4-neon-high");
   assert.equal(reparto("frontend", med, { perfil: "ahorro" }).modelo, "gemini-4-hydrogen-high");
 });
 
 test("con menos de 10 corridas nada cambia", () => {
-  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 5, 4], ["claude-sonnet-5-5", "high", "frontend", 5, 2], ["claude-opus-5-5", "high", "debug", 5, 0]]);
-  for (const [tipo, x] of [["frontend", {}], ["debug", { excluir: ["neon", "argon"] }]] as const) {
-    const a = reparto(tipo, SIN, x);
-    const b = reparto(tipo, med, x);
+  // con ok% de 50 o más: el historial por modelo de siempre (5 corridas, menos de 50 % resta) no entra y se ve sólo la regla nueva
+  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 5, 4], ["claude-sonnet-5-5", "high", "frontend", 9, 5], ["claude-opus-5-5", "high", "debug", 9, 5]]);
+  for (const [tipo, x, c] of [["frontend", { excluir: ["neon", "fable"] }, CUPOS_CLAUDE_SOBRA], ["frontend", {}, CUPOS], ["debug", { excluir: ["neon", "argon", "hydrogen", "sonnet", "fable"] }, CUPOS]] as const) {
+    const a = reparto(tipo, SIN, x, c);
+    const b = reparto(tipo, med, x, c);
     assert.equal(b.modelo, a.modelo, tipo);
     assert.ok(b.candidatos.every((c) => c.medido === undefined && !/rinde poco/.test(c.descartado_por ?? "")), tipo);
   }
 });
 
 test("con el mismo ok% medido, lo que no gasta cupo de Claude gana el empate", () => {
-  const sinNeon = { excluir: ["neon"] };
-  assert.equal(reparto("debug", SIN, sinNeon).modelo, "claude-opus-5-5"); // por puntaje ganaría Opus
-  const r = reparto("debug", medicion([["claude-opus-5-5", "high", "debug", 20, 12], ["gemini-4-argon", "high", "debug", 20, 12]]), sinNeon);
+  const x = { excluir: ["neon", "hydrogen", "sonnet", "fable"] };
+  assert.equal(reparto("debug", SIN, x).modelo, "claude-opus-5-5"); // por puntaje ganaría Opus
+  const r = reparto("debug", medicion([["claude-opus-5-5", "high", "debug", 20, 12], ["gemini-4-argon", "high", "debug", 20, 12]]), x);
   assert.equal(r.modelo, "gemini-4-argon-high");
   assert.match(r.motivo, /no gasta cupo de Claude/);
 });
@@ -104,7 +113,7 @@ test("con el mismo ok% medido, lo que no gasta cupo de Claude gana el empate", (
 test("un modelo apagado en modelos.json nunca sale, aunque rinda mejor y lo demás quede fuera", () => {
   const med = medicion([
     ["gemini-4-hydrogen", "high", "frontend", 20, 20],
-    ...(["claude-sonnet-5-5", "gemini-4-neon", "gemini-4-argon", "claude-fable-5-2"].map((m) => [m, "high", "frontend", 20, 0]) as Fila[]),
+    ...(["claude-sonnet-5-5", "agy:claude-sonnet-5-5", "gemini-4-neon", "gemini-4-argon", "claude-fable-5-2"].map((m) => [m, "high", "frontend", 20, 0]) as Fila[]),
   ]);
   const r = reparto("frontend", med, { excluir: ["hydrogen"] });
   assert.notEqual(r.modelo, "gemini-4-hydrogen-high");
