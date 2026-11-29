@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.37
+
+- Codex sin cupo: cuando corta por límite de uso, Trama lo marca agotado hasta el reinicio del cupo y no le lanza más tareas, ni siquiera como último recurso. Ese corte no cuenta como fallo en el rendimiento de Codex.
+- Las novedades siguen el idioma de la interfaz, no el del sistema.
+
 ## 0.3.36
 
 - Linux (AppImage): el primer arranque deja `pa`, `tablero`, `trama-estado` y los demás comandos de Trama en `~/.local/bin`, apuntando a la versión instalada; no pisa un comando del mismo nombre que no sea de Trama. Si `~/.local/bin` no está en el PATH, la ventana lo avisa una sola vez con la línea para agregarlo.

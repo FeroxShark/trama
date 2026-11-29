@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.37
+
+- Codex out of quota: when it stops on a usage limit, Trama marks it exhausted until the quota resets and stops sending it tasks, not even as a last resort. That stop no longer counts as a failure in Codex's track record.
+- What's new follows the interface language, not the system's.
+
 ## 0.3.36
 
 - Linux (AppImage): first launch puts `pa`, `tablero`, `trama-estado` and the other Trama commands in `~/.local/bin`, pointing at the installed version; it never overwrites a same-named command that is not Trama's. If `~/.local/bin` is not on the PATH, the window says so once, with the line to add it.
