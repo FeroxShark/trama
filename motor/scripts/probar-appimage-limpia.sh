@@ -40,12 +40,12 @@ if [[ ! -x "$BIN" || ! -f "$ASAR" ]]; then
 fi
 ok "extraída: trama + resources/app.asar"
 
-# 2. Versión (sin ventana).
-V="$("${LIMPIO[@]}" "$BIN" --version 2>"$T/version.err")"; rc=$?
+# 2. Versión (sin ventana): por AppRun como un doble clic, sin --no-sandbox.
+V="$("${LIMPIO[@]}" "$APPDIR/AppRun" --version 2>"$T/version.err")"; rc=$?
 if (( rc == 0 )) && [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-  ok "trama --version: $V"
+  ok "AppRun --version: $V"
 else
-  falla "trama --version falló (rc $rc): $(head -c 300 "$T/version.err")"
+  falla "AppRun --version falló (rc $rc): $(head -c 300 "$T/version.err")"
 fi
 
 # 3. Motor headless: el mismo código que el primer arranque levanta sin ventana.
@@ -86,9 +86,9 @@ if [[ -n "$MPID" ]] && kill -0 "$MPID" 2>/dev/null; then
 fi
 wait "$MPID" 2>/dev/null; MPID=""
 
-# 5. Ventana: el AppRun de la AppImage bajo Xvfb; 124 = siguió corriendo (como en windows-exe.yml).
+# 5. Ventana: el AppRun de la AppImage bajo Xvfb, sin --no-sandbox (como un doble clic); 124 = siguió corriendo.
 if command -v xvfb-run >/dev/null 2>&1; then
-  "${LIMPIO[@]}" timeout -k 5 30 xvfb-run -a "$APPDIR/AppRun" --no-sandbox >"$T/ventana.log" 2>&1; rc=$?
+  "${LIMPIO[@]}" timeout -k 5 30 xvfb-run -a "$APPDIR/AppRun" >"$T/ventana.log" 2>&1; rc=$?
   if (( rc == 124 )); then
     ok "ventana: AppRun siguió corriendo 30 s bajo xvfb"
   else
