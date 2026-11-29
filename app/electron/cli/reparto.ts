@@ -1427,9 +1427,25 @@ function cacheQuota(state: string, cuenta: Obj | null, now: Date): { fresca: Obj
   }
 }
 
+/** `reparto --resumen --corto` (el hook de arranque): nunca llama a agy; sólo la caché, con su edad si venció (ver textoResumenCorto). */
+let soloCaché = false;
+const EDAD_CUPO: { min: number | null; vencida: boolean } = { min: null, vencida: false };
+
 function quotaAgy(state: string, _now: Date, cuenta: Obj | null = null): Obj | null {
   const cid = get(cuenta, "id");
   const cache = path.join(state, `quota${suf(cid)}.json`);
+  if (soloCaché) {
+    try {
+      const c = leerJson(readFileSync(cache, "utf8"));
+      if (!verdad(c.json)) return null;
+      const edad = ahoraS() - c.leido;
+      EDAD_CUPO.min = Math.max(EDAD_CUPO.min ?? 0, edad / 60);
+      EDAD_CUPO.vencida = EDAD_CUPO.vencida || edad > ttlCache(c.json);
+      return c.json;
+    } catch {
+      return null;
+    }
+  }
   const { fresca, respaldo } = cacheQuota(state, cuenta, _now);
   if (fresca) return fresca;
   if (agyPausado(state, cuenta)) return respaldo;
@@ -1477,6 +1493,7 @@ function modelosAgy(state: string, cuenta: Obj | null = null, refrescar = false)
   const cache = path.join(state, `agy-modelos${suf(get(cuenta, "id"))}.json`);
   const { vieja, fresca } = cacheAgyModelos(state, cuenta);
   if (vieja && fresca && !refrescar) return vieja;
+  if (soloCaché) return vieja;
   if (agyPausado(state, cuenta)) return vieja;
   let ms: { id: string; nombre: string }[] = [];
   try {
@@ -3936,6 +3953,27 @@ function textoResumen(filas: Obj[], now: Date, caminos = ""): string {
   return L.join("\n");
 }
 
+/** `reparto --resumen --corto` (hook de arranque, < 1,5 KB): el camino de hoy, los 5 modelos libres de más calidad (con su cupo) y «más: reparto --resumen».
+ * Cupo de Google sin caché: «cupo sin medir»; con caché vencida: el cupo viejo con «(cupo de hace N min)». */
+function textoResumenCorto(filas: Obj[], caminos = ""): string {
+  const L = caminos ? [caminos] : [];
+  for (const r of filas.filter((f) => !f.agotado).slice(0, 5)) {
+    let efs: string;
+    if (Object.keys(r.intel).length) efs = RESUMEN_EFFORTS.filter(([e]) => e in r.intel).map(([e, c]) => `${c} ${fn(r.intel[e][0])}`).join(" ");
+    else efs = fn(r.calidad);
+    const precio = r.gratis ? "gratis" : verdad(get(r, "plan")) ? "plan Go" : `pago x${fmtG(pyRound(r.costo, 2))}`;
+    let cupo: string;
+    if (r.cupo_libre === null) cupo = r.proveedor === "google" ? "cupo sin medir" : "cupo sin límite";
+    else {
+      cupo = `cupo ${pct(r.cupo_libre)}`;
+      if (r.proveedor === "google" && EDAD_CUPO.vencida) cupo += ` (cupo de hace ${Math.round(EDAD_CUPO.min ?? 0)} min)`;
+    }
+    L.push(`-m ${r.id} · int. ${efs} · ${precio} · ${cupo}`);
+  }
+  L.push("más: reparto --resumen");
+  return L.join("\n");
+}
+
 function aaDiag(cfg: Obj, filas: Obj[]): Obj {
   const aa: IndiceAA | null = cfg.aa;
   const out: Obj = { aa_fecha: aa ? aa.fecha : null, unidades: "Índice de inteligencia de AA (sin calibrar)", modelos: [] };
@@ -4124,6 +4162,13 @@ export async function main(argv: string[]): Promise<number> {
     if (!d) return 1;
     const filas = tabla(cfg, d, now);
     console.log(jsonOut ? jsonPy({ version: VERSION, leido: get(d, "leido"), modelos: filas }) : textoTabla(filas, now));
+    return 0;
+  }
+  if (a[0] === "--resumen" && a.length === 2 && a[1] === "--corto") {
+    soloCaché = true;
+    const d = cupos();
+    if (!d) return 1;
+    console.log(textoResumenCorto(resumen(cfg, d, now), caminosHoy(cfg, d, now)));
     return 0;
   }
   if (a[0] === "--resumen" && a.length === 1) {
