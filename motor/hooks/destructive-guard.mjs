@@ -181,7 +181,7 @@ async function main() {
   const corto = () => [...redactarCmd(cmd)].slice(0, 300).join("");
 
   const patrones = [
-    R`(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s["']?(/|~|\$\{?HOME\}?|\.config|\.claude)`,
+    R`(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s[\"\x27]?(/|~|\$\{?HOME\}?|\.config|\.claude)`,
     R`(?<![\w-])rm\s+-[a-zA-Z]*r[a-zA-Z]*f|(?<![\w-])rm\s+-[a-zA-Z]*f[a-zA-Z]*r`,
     R`(?<![\w-])rm\s+-[rf]{1,2}\s+/`,
     R`\bdd\b.*\bof=/dev/`,
