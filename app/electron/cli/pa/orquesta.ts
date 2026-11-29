@@ -585,6 +585,10 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         if (salida !== undefined && !esNvidia(m)) await repartoProceso(pa).opencodeLimite?.(salida);
         await repartoProceso(pa).enfriar?.(m, horasEnfriar(m, env));
       },
+      // Codex cortó por cupo: el grupo `codex` agotado en reparto hasta el reset (nunca rompe)
+      agotar: async (m, o) => {
+        await repartoProceso(pa).agotar?.(m, o);
+      },
       // un relanzamiento por cupo o por fallback cambia el modelo (y quizá la cuenta): el lugar del tope pasa al grupo nuevo
       relanzarPorCupo: async (lz, intento) => {
         const r = await relanzarPorCupo(pa, l)(lz, intento);
