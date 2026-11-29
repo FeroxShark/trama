@@ -73,6 +73,98 @@ function configGuard() {
 }
 const listaCfg = (c, clave) => (Array.isArray(c[clave]) ? c[clave].filter((x) => typeof x === "string" && x) : []);
 
+// TEXTO QUE NO SE EJECUTA (2026-11-29): mismo criterio que el .sh (los porqués están allá). Cuerpo de heredoc de cat/tee con
+// delimitador citado y `>` en la línea; argumento citado de grep/echo/printf/awk; `git rm` con cualquier flag; `rm` sólo sobre
+// /tmp, $TMPDIR o $VAR de mktemp (sin ..). Con barra invertida o backtick no se toca nada.
+const HEREDOC_TEXTO = /^[ \t]*(?:cat|tee)\b[^|\n]*<<-?[ \t]*(['"])(\w+)\1[^|\n]*\n(?:([\s\S]*?)\n)?[ \t]*\2[ \t]*(?=\n|$)/gm;
+const TEXTO_SIN_EJEC = new Set(["grep", "egrep", "fgrep", "echo", "printf", "awk", "gawk"]);
+const RM_ARGS = /(?<![\w-])rm\b([^|;&\n]*)/g;
+
+function quitarCitasDeTexto(c) {
+  const out = [];
+  let i = 0;
+  let inicio = true;
+  let palabra = "";
+  while (i < c.length) {
+    const ch = c[i];
+    if (ch === "\\" || ch === "`") return c;
+    if ("|;&\n".includes(ch)) {
+      out.push(ch);
+      i++;
+      inicio = true;
+      palabra = "";
+      continue;
+    }
+    if (inicio && !/\s/.test(ch)) {
+      const m = /^[^\s|;&'"\\`]+/.exec(c.slice(i));
+      palabra = m ? m[0] : ch;
+      out.push(palabra);
+      i += palabra.length;
+      inicio = false;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const j = c.indexOf(ch, i + 1);
+      if (j < 0) {
+        out.push(c.slice(i));
+        break;
+      }
+      const span = c.slice(i, j + 1);
+      if (ch === '"' && span.includes("\\")) return c;
+      const antes = out.join("").trimEnd();
+      const awk = palabra === "awk" || palabra === "gawk";
+      const inerte =
+        TEXTO_SIN_EJEC.has(palabra) &&
+        !/[<>]$/.test(antes) &&
+        !(ch === '"' && /[$`]/.test(span)) &&
+        !(awk && /system|getline|[|>]/.test(span));
+      out.push(inerte ? "''" : span);
+      i = j + 1;
+      inicio = false;
+      continue;
+    }
+    out.push(ch);
+    i++;
+    if (!/\s/.test(ch)) inicio = false;
+  }
+  return out.join("");
+}
+
+function destinoTemporal(t, asignados) {
+  if (t.includes("..")) return false;
+  const m = /^\$\{?(\w+)\}?(.*)$/.exec(t);
+  if (m) {
+    const [, variable, resto] = m;
+    if (resto.includes("$") || resto.includes("`")) return false;
+    if (variable === "TMPDIR") return resto.startsWith("/") && resto.length > 1;
+    return asignados.has(variable) && (resto === "" || (resto.startsWith("/") && resto.length > 1));
+  }
+  return t.startsWith("/tmp/") && t.length > 5 && !t.includes("$") && !t.includes("`");
+}
+
+function rmSoloTemporal(c) {
+  const invocaciones = [...c.matchAll(RM_ARGS)].map((m) => m[1]);
+  if (invocaciones.length === 0) return false;
+  const asignados = new Set([...c.matchAll(/(?<!\w)([A-Za-z_]\w*)=['"]?\s*(?:\$\(|`)\s*mktemp\b/g)].map((m) => m[1]));
+  for (let args of invocaciones) {
+    if (/[()`]/.test(args)) return false;
+    args = args.replace(/\d*[<>]+&?\s*\S*/g, " ");
+    const dests = (args.match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || [])
+      .map((t) => t.replace(/["']/g, ""))
+      .filter((t) => t && !t.startsWith("-"));
+    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, asignados))) return false;
+  }
+  return true;
+}
+
+function normalizarTexto(cmd) {
+  const sinCuerpos = cmd.replace(HEREDOC_TEXTO, (m) => {
+    const cab = m.split("\n", 1)[0];
+    return cab.includes(">") ? cab : m;
+  });
+  return quitarCitasDeTexto(sinCuerpos).replace(/(?<![\w-])git\s+rm\b/g, "git_rm");
+}
+
 async function main() {
   let d;
   try {
@@ -89,7 +181,7 @@ async function main() {
   const corto = () => [...redactarCmd(cmd)].slice(0, 300).join("");
 
   const patrones = [
-    R`(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s(/|~|\$HOME|\.config|\.claude)`,
+    R`(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s["']?(/|~|\$\{?HOME\}?|\.config|\.claude)`,
     R`(?<![\w-])rm\s+-[a-zA-Z]*r[a-zA-Z]*f|(?<![\w-])rm\s+-[a-zA-Z]*f[a-zA-Z]*r`,
     R`(?<![\w-])rm\s+-[rf]{1,2}\s+/`,
     R`\bdd\b.*\bof=/dev/`,
@@ -108,6 +200,10 @@ async function main() {
     R`\bchown\s+-R\b.*\s/(\s|$)`,
     R`:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:`,
   ];
+  // Los tres primeros son el rm genérico: se saltean si todos los destinos del rm son temporales (ver normalizarTexto).
+  const RM_GENERICOS = new Set(patrones.slice(0, 3));
+  const cmdT = normalizarTexto(cmd);
+  const rmExento = rmSoloTemporal(cmdT);
 
   // BACKUPS: cualquier VERBO destructivo cuyo objetivo caiga en un destino de backup. Leer pasa siempre. Lo propio de cada
   // instalación (etiquetas de los USB, montajes, el congelado) sale de ~/.config/trama/guard.json (TRAMA_GUARD_CONFIG).
@@ -195,7 +291,7 @@ async function main() {
   // SESION GRAFICA: matar o cortar la sesión gráfica (compositor, login manager, audio). Un worker mata sólo los PIDs que
   // lanzó él mismo, con kill $PID. Pasan: kill 12345, pkill -f "^mpv ..." y todo lo de LEER.
   const SESION_NOMBRES = R`(?:hyprland|sway|wayfire|river|gnome-shell|plasmashell|kwin(?:_wayland|_x11)?|xorg|xwayland|sddm|gdm3?|lightdm|pipewire|wireplumber|caelestia|quickshell)`;
-  const cmdMin = cmd.toLowerCase(); // Sway y sway dan lo mismo
+  const cmdMin = cmdT.toLowerCase(); // Sway y sway dan lo mismo
   const sesionPatrones = [
     // pkill / killall con un patron que nombra la sesion
     R`(?<![\w-])(?:pkill|killall)\b[^|;&]*` + SESION_NOMBRES,
@@ -242,7 +338,8 @@ async function main() {
     } catch {
       continue; // un patrón de la config que JavaScript no entiende: no frena nada por eso
     }
-    if (re.test(cmd)) {
+    if (rmExento && RM_GENERICOS.has(p)) continue;
+    if (re.test(patronesPS.includes(p) ? cmd : cmdT)) {
       escribirErr(
         `GUARD: comando potencialmente destructivo bloqueado por seguridad (modo asistente sin prompts). Confirma EXPLICITAMENTE con el usuario en voz/texto antes de ejecutarlo. Patron: ${p} | cmd: ${corto()}`,
       );
