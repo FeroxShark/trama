@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../src/barra/arbol.ts";
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, carpetaViva, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, itemsRiel, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
-import { arosVisibles, bloquesMotores, cuentasClaude, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, masApretados, nivelCupo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
+import { arosEnContexto, arosVisibles, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, masApretados, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
 import { normalizarAros } from "../src/barra/cupos-aros.ts";
 import { PALETA_RIEL, tonoRiel } from "../src/barra/logo-logica.ts";
 import { pintorHace } from "../src/tiempo.ts";
@@ -453,4 +453,95 @@ test("lineasModelos: cada modelo de Claude con su ventana semanal; agotado dice 
   assert.deepEqual(ls.map((l) => [l.nombre, l.pct, l.estado, l.vuelve]), [["Fable", 100, "lleno", AHORA + 3600], ["Opus", 12, "ok", null]]);
   assert.deepEqual(ls[0].ventanas, [{ clave: "7d", nombre: "Semana", pct: 100, hasta: AHORA + 3600 }]);
   assert.deepEqual(lineasModelos(null), []);
+});
+
+// --- Cupo en contexto en el riel ---
+
+test("proveedorDeModelo: mapea Claude, Google (incluidos · por Google), ChatGPT/Codex y OpenCode", () => {
+  assert.equal(proveedorDeModelo("claude-sonnet-5-5"), "claude");
+  assert.equal(proveedorDeModelo("Sonnet 5.5"), "claude");
+  assert.equal(proveedorDeModelo("claude-fable-5-1"), "claude");
+  assert.equal(proveedorDeModelo("gemini-4-hydrogen-high"), "google");
+  assert.equal(proveedorDeModelo("Gemini Hydrogen"), "google");
+  assert.equal(proveedorDeModelo("agy:claude-opus-5-5"), "google");
+  assert.equal(proveedorDeModelo("Claude Opus 5.5 · por Google"), "google");
+  assert.equal(proveedorDeModelo("GPT-OSS 120B · por Google"), "google");
+  assert.equal(proveedorDeModelo("codex:gpt-6.1-sol"), "chatgpt");
+  assert.equal(proveedorDeModelo("GPT-6.1 Sol · OpenAI"), "chatgpt");
+  assert.equal(proveedorDeModelo("opencode:opencode/big-pickle"), "opencode");
+  assert.equal(proveedorDeModelo("opencode:opencode/deepseek-v4.1-flash-free"), "opencode");
+  assert.equal(proveedorDeModelo("ollama:qwen3"), null);
+  assert.equal(proveedorDeModelo("dsh:deepseek/deepseek-v4-flash"), null);
+});
+
+test("elegirContextoCupo: líder seleccionado, worker seleccionado y último uso sin selección", () => {
+  const lSonnet = lider("l1", "atlas", { modelo: "claude-sonnet-5-5", actividad: AHORA - 100 });
+  const lCodex = lider("l2", "atlas", { modelo: "codex:gpt-6.1-sol", actividad: AHORA - 20 });
+  const wGemini = hilo({ proyecto: "atlas", estado: "trabajando", modelo: "gemini-4-hydrogen-high", inicio: AHORA - 50 });
+  const wCodex = hilo({ proyecto: "atlas", estado: "trabajando", modelo: "codex:gpt-6-sol-high", inicio: AHORA - 5 });
+
+  // 1. Líder seleccionado gana sobre último worker más reciente.
+  assert.equal(elegirContextoCupo({ liderActivo: lSonnet, lideres: [lSonnet, lCodex], workers: [wCodex] }).proveedor, "claude");
+  // 2. Worker seleccionado gana sobre último turno.
+  assert.equal(elegirContextoCupo({ workerActivo: wGemini, lideres: [lCodex], workers: [wGemini, wCodex] }).proveedor, "google");
+  // 3. Sin selección: el último turno o worker que arrancó.
+  assert.equal(elegirContextoCupo({ lideres: [lSonnet], workers: [wCodex] }).proveedor, "chatgpt");
+  assert.equal(elegirContextoCupo({ lideres: [lCodex], workers: [wGemini] }).proveedor, "chatgpt");
+  // Sin datos: respaldo Claude.
+  assert.equal(elegirContextoCupo({}).proveedor, "claude");
+});
+
+test("arosEnContexto: cada proveedor muestra sus ventanas reales (hasta AROS_MAX) y OpenCode gratis queda sin anillos", () => {
+  cambiarIdioma("es");
+  const uso = usoClaude({
+    five_hour: { pct: 15, resets_at: AHORA + 3600 },
+    seven_day: { pct: 40, resets_at: AHORA + 5 * 86400 },
+    por_modelo: [
+      { modelo: "Fable", pct: 91, resets_at: AHORA + 2 * 86400 },
+      { modelo: "Opus", pct: 24, resets_at: AHORA + 2 * 86400 },
+    ],
+  });
+  const google = fila("google", "google", {
+    grupos: [
+      { id: "gemini", nombre: "Gemini", ventanas: [{ id: "5h", pct: 6, vuelve: AHORA + 600 }, { id: "7d", pct: 5, vuelve: AHORA + 86400 }] },
+      { id: "gemini-4-hydrogen", nombre: "Gemini Hydrogen", ventanas: [{ id: "5h", pct: 88, vuelve: AHORA + 1800 }] },
+      { id: "claude-gpt", nombre: "Claude y GPT por Google", ventanas: [{ id: "7d", pct: 100, vuelve: AHORA + 86400 }] },
+    ],
+  }, "Google AI Pro");
+  const codex = { ...fila("chatgpt", "chatgpt", { ventanas: [{ id: "5h", pct: 42, vuelve: AHORA + 600 }, { id: "7d", pct: 18, vuelve: AHORA + 86400 }] }, "ChatGPT"), nombre: "ChatGPT" };
+  const ocLibre = fila("opencode", "opencode", { ventanas: [{ id: "5h", pct: null, vuelve: null, pedidos: 12 }] }, "OpenCode");
+  const filas = [google, codex, ocLibre];
+  const cuentas = cuentasClaude(uso, filas, "Claude", null);
+
+  // Líder Sonnet → Claude (5 h, semana, y por_modelo respetando AROS_MAX = 3).
+  const resClaude = arosEnContexto(uso, cuentas, filas, { liderActivo: lider("l1", "atlas", { modelo: "claude-sonnet-5-5" }) });
+  assert.equal(resClaude.proveedor, "claude");
+  assert.equal(resClaude.sinLimites, false);
+  assert.deepEqual(claves(resClaude.aros), ["claude:claude:5h", "claude:claude:7d", "claude:modelo:Fable"]);
+
+  // Worker Gemini Hydrogen → Google (5 h y semana de Gemini + Hydrogen 5 h, tope 3).
+  const resGoogle = arosEnContexto(uso, cuentas, filas, { workerActivo: hilo({ proyecto: "atlas", estado: "trabajando", modelo: "gemini-4-hydrogen-high" }) });
+  assert.equal(resGoogle.proveedor, "google");
+  assert.equal(resGoogle.sinLimites, false);
+  assert.deepEqual(claves(resGoogle.aros), ["google:gemini:5h", "google:gemini:7d", "google:gemini-4-hydrogen:5h"]);
+
+  // Sin selección con último uso Codex → ChatGPT (5 h y semana).
+  const resCodex = arosEnContexto(uso, cuentas, filas, {
+    lideres: [lider("l1", "atlas", { modelo: "claude-sonnet-5-5", actividad: AHORA - 100 })],
+    workers: [hilo({ proyecto: "atlas", estado: "trabajando", modelo: "codex:gpt-6.1-sol", inicio: AHORA - 10 })],
+  });
+  assert.equal(resCodex.proveedor, "chatgpt");
+  assert.equal(resCodex.sinLimites, false);
+  assert.deepEqual(claves(resCodex.aros), ["chatgpt::5h", "chatgpt::7d"]);
+
+  // OpenCode gratis → sin anillos (sinLimites: true).
+  const resOc = arosEnContexto(uso, cuentas, filas, { liderActivo: lider("l3", "atlas", { modelo: "opencode:opencode/big-pickle" }) });
+  assert.equal(resOc.proveedor, "opencode");
+  assert.equal(resOc.sinLimites, true);
+  assert.deepEqual(resOc.aros, []);
+
+  // Preferencia manual fijada en Ajustes sigue respetándose.
+  const resFijo = arosEnContexto(uso, cuentas, filas, { workerActivo: hilo({ proyecto: "atlas", estado: "trabajando", modelo: "gemini-4-hydrogen-high" }) }, ["chatgpt::7d"]);
+  assert.equal(resFijo.proveedor, "chatgpt");
+  assert.deepEqual(claves(resFijo.aros), ["chatgpt::7d"]);
 });

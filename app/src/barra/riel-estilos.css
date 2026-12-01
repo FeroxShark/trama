@@ -264,6 +264,42 @@
 .anillos[aria-expanded="true"] {
   background: var(--capa-hover);
 }
+/* Rótulo chico arriba de los anillos: ícono y nombre del proveedor en contexto. */
+.an-prov {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-0-5);
+  color: var(--apagado);
+  font-size: var(--letra-2);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.an-prov .logo,
+.an-prov svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex: none;
+  border-radius: 0;
+  color: inherit;
+}
+.an-prov-n {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Proveedor sin límites medidos (OpenCode gratis): «Free» sin anillos. */
+.an-free {
+  padding: var(--esp-0-5) var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  line-height: 1.2;
+}
 .an {
   position: relative;
   display: grid;

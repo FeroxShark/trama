@@ -8,7 +8,7 @@
 // `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado, nunca como si fuera de ahora.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
-import { cuentaParaElegir, filasDeCupos, type ListaCuentas } from "../datos/cuentas";
+import { cuentaParaElegir, filasDeCupos, MARCA, type ListaCuentas } from "../datos/cuentas";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -17,8 +17,9 @@ import { abrirAjustes } from "../paneles/ajustes-nav";
 import type { Pintor } from "../reloj";
 import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
 import { IcAtencion, IcCerrar, IcOk } from "../ui/iconos";
+import { LogoProveedor } from "../ui/logos";
 import { useAros } from "./cupos-aros";
-import { AMBAR_DESDE, arosVisibles, bloquesMotores, cuentasClaude, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, nivelCupo, type FilaVentana, type LimiteRiel, type LineaRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica";
+import { AMBAR_DESDE, arosEnContexto, bloquesMotores, cuentasClaude, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LimiteRiel, type LineaRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import { PerfilRiel } from "./PerfilRiel";
@@ -231,7 +232,7 @@ function Linea({ l, cuentas, alCambiar, titulo }: { l: LineaRiel; cuentas: Lista
   );
 }
 
-export function CuposRiel() {
+export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {}) {
   useIdioma();
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
@@ -269,12 +270,21 @@ export function CuposRiel() {
   const otras = lineasCuentas(todas);
   const modelos = lineasModelos(datos);
   const pref = useAros();
-  const aros = arosVisibles(limitesRiel(datos, todas, cupos.filas), pref);
+  const limitesTodos = limitesRiel(datos, todas, cupos.filas);
+  const { proveedor, aros, sinLimites } = arosEnContexto(datos, todas, cupos.filas, contexto ?? {}, pref, limitesTodos);
   const bloques = bloquesMotores(cupos.filas, Date.now() / 1000);
   // «Trama no cambia de cuenta sola» sólo dice algo cuando hay una cuenta para cambiar.
   const hayCuentas = varias || cupos.filas.some((f, i, todas) => todas.findIndex((x) => x.proveedor === f.proveedor) !== i);
   const actualizado = useMemo(() => pintorActualizado(datos?.ts ?? 0, fallo), [datos?.ts, fallo]);
   const dice = (l: LimiteRiel) => (l.v.pct === null ? t("riel.anilloSinDato", { ventana: l.nombre }) : t("riel.anilloTipSolo", { ventana: l.nombre, pct: Math.round(l.v.pct) }));
+  const marcaProv = proveedor ? MARCA[proveedor] : null;
+  const aria =
+    sinLimites && marcaProv
+      ? t("riel.freeAria", { proveedor: marcaProv })
+      : marcaProv
+        ? t("riel.cuposProvAria", { proveedor: marcaProv, lista: aros.map(dice).join("; ") })
+        : t("riel.cuposAria", { lista: aros.map(dice).join("; ") });
+  const tipBoton = abierto ? undefined : sinLimites && marcaProv ? t("riel.freeTip", { proveedor: marcaProv }) : t("cupos.titulo");
   const verPlan = () => {
     setAbierto(false);
     abrirAjustes("cupos");
@@ -289,13 +299,23 @@ export function CuposRiel() {
         data-guia="uso"
         aria-expanded={abierto}
         aria-haspopup="dialog"
-        aria-label={t("riel.cuposAria", { lista: aros.map(dice).join("; ") })}
-        data-tip={abierto ? undefined : t("cupos.titulo")}
+        aria-label={aria}
+        data-tip={tipBoton}
         onClick={() => setAbierto((x) => !x)}
       >
-        {aros.map((l) => (
-          <Anillo key={l.clave} v={l.v} quien={l.quien} corta={l.ventana} ventana={l.nombre} ts={l.ts} semanal={l.semanal} />
-        ))}
+        {proveedor ? (
+          <span className="an-prov" data-proveedor={proveedor} aria-hidden="true">
+            <LogoProveedor id={proveedor} />
+            <span className="an-prov-n">{marcaProv}</span>
+          </span>
+        ) : null}
+        {sinLimites ? (
+          <span className="an-free">{t("riel.free")}</span>
+        ) : (
+          aros.map((l) => (
+            <Anillo key={l.clave} v={l.v} quien={l.quien} corta={l.ventana} ventana={l.nombre} ts={l.ts} semanal={l.semanal} />
+          ))
+        )}
       </button>
       <PerfilRiel alAbrir={() => setAbierto(false)} />
       {abierto ? (

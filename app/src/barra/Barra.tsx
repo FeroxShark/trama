@@ -146,6 +146,7 @@ import { huboCambio } from "../hilo/cambios";
 import { alLeerVista, vueltaInicial } from "../volver";
 import { copiarConAviso } from "../copiar";
 import { CuposRiel } from "./CuposRiel";
+import type { EntradaContextoCupo } from "./cupos-riel-logica";
 import { PanelCupo } from "./PanelCupo";
 import { PanelTablero } from "../paneles/PanelTablero";
 import { contadorPanel } from "../paneles/panel-tablero-logica";
@@ -1585,6 +1586,26 @@ export function Barra() {
     [activa, uSub, arbol.lideres, fantasmas],
   );
   const subAbierto = useMemo(() => ({ abierta: deSub ? activa : null, abrir: abrirSub }), [activa, abrirSub]);
+  const liderParaCupos = liderActivo ?? (subActivo ? (subActivo.lider ?? (subActivo.u ? { modelo: subActivo.u.modelo, titulo: "", actividad: subActivo.u.ultimo_en } : null)) : null);
+  const workerParaCupos = useMemo(
+    () =>
+      hiloActivo
+        ? {
+            modelo: hiloActivo.modelo || (hiloActivo.jefe_id ? (arbol.lideres.get(hiloActivo.jefe_id)?.modelo ?? "") : ""),
+            inicio: hiloActivo.inicio,
+          }
+        : null,
+    [hiloActivo, arbol.lideres],
+  );
+  const contextoCupos = useMemo<EntradaContextoCupo>(
+    () => ({
+      liderActivo: liderParaCupos,
+      workerActivo: workerParaCupos,
+      lideres: lideresVistos,
+      workers: todos,
+    }),
+    [liderParaCupos, workerParaCupos, lideresVistos, todos],
+  );
   // El panel de contexto mira al líder abierto, o al de lo abierto (un worker o un subagente), y a sus workers sin cerrar: los vivos primero.
   const liderContexto = liderActivo ?? subActivo?.lider ?? (hiloActivo?.jefe_id ? (arbol.lideres.get(hiloActivo.jefe_id) ?? fantasmas.get(hiloActivo.jefe_id) ?? null) : null);
   const workersContexto = useMemo(() => {
@@ -2160,7 +2181,7 @@ export function Barra() {
     alFiltrar={setFiltroProy}
     alMenu={menuDeRiel}
     alOcultar={alternarBarra}
-    cupos={<CuposRiel />}
+    cupos={<CuposRiel contexto={contextoCupos} />}
     pie={
       <footer className="pie" data-guia="pie">
         {/* Cada botón abre su panel a la derecha; otro clic (o Esc) lo cierra. */}

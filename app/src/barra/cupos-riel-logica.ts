@@ -1,9 +1,9 @@
 // Los cupos del riel (rediseño 0.4), sin React: la cuenta de Claude en uso (sus dos anillos) y las líneas del detalle que se abre
 // al tocarlos: las otras cuentas de Claude y los otros motores. Nada de acá supone qué grupos hay: salen como vienen de `reparto`.
 // Puro: lo prueba `tests/riel.test.ts`.
-import type { Uso, VentanaCupo } from "../datos/contrato";
+import type { Hilo, Lider, Uso, VentanaCupo } from "../datos/contrato";
 import { t } from "../i18n/index.ts";
-import { MARCA, type FilaSusc, type ListaCuentas } from "../datos/cuentas.ts";
+import { MARCA, type FilaSusc, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas.ts";
 import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, type EstadoGrupo } from "./cuposVista.ts";
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
 import { nombreGrupo, nombreGrupoCorto, nombreGrupoDetalle } from "./cuposNombres.ts";
@@ -382,4 +382,195 @@ export function arosVisibles(limites: readonly LimiteRiel[], pref: PrefAros): Li
   const solos = masApretados(limites);
   // Sin ningún dato (nada conectado todavía) quedan los dos de siempre, con «—»: el riel no cambia de forma.
   return solos.length ? solos : limites.slice(0, AROS_AUTO);
+}
+
+// --- Cupo en contexto: qué proveedor y qué ventanas muestran los anillos del riel ---
+
+export type LiderContexto = Pick<Lider, "modelo" | "titulo" | "actividad"> & { cuenta?: string | null; creado?: number };
+export type WorkerContexto = Pick<Hilo, "modelo" | "inicio">;
+
+export type EntradaContextoCupo = {
+  liderActivo?: LiderContexto | null;
+  workerActivo?: WorkerContexto | null;
+  lideres?: readonly LiderContexto[];
+  workers?: readonly WorkerContexto[];
+};
+
+export type ContextoCupo = {
+  proveedor: ProveedorCuenta;
+  modelo: string | null;
+  cuenta: string | null;
+};
+
+export type ResultadoAros = {
+  proveedor: ProveedorCuenta | null;
+  aros: LimiteRiel[];
+  sinLimites: boolean;
+};
+
+/**
+ * Proveedor de cupo que corresponde a un modelo (id de pa/claude o nombre de la barra).
+ * «agy:*» y «· por Google» siempre van a Google antes de mirar si el nombre dice Claude o GPT.
+ */
+export function proveedorDeModelo(modelo: string | null | undefined): ProveedorCuenta | null {
+  const m = modelo?.trim().toLowerCase();
+  if (!m) return null;
+  if (m.startsWith("agy:") || m.includes("por google") || m.includes("by google") || m.startsWith("gemini-") || /\bgemini\b/.test(m)) return "google";
+  if (m.startsWith("opencode:") || /\bopencode\b/.test(m)) return "opencode";
+  if (m.startsWith("dsh:") || m.startsWith("ollama:") || m.startsWith("local:") || m.startsWith("modelo-local-") || /\bollama\b/.test(m)) return null;
+  if (m.startsWith("codex:") || /\b(?:codex|chatgpt|openai)\b/.test(m) || /(?:^|[^a-z])gpt(?:[^a-z]|$)/.test(m)) return "chatgpt";
+  if (m.startsWith("claude-") || /(?:^|[^a-z])(?:claude|opus|sonnet|haiku|fable)(?:[^a-z]|$)/.test(m)) return "claude";
+  return null;
+}
+
+/**
+ * Elige qué proveedor mostrar en los anillos del riel según la selección actual:
+ * 1) líder seleccionado, 2) worker seleccionado, 3) último turno o worker que arrancó (y Claude como respaldo).
+ */
+export function elegirContextoCupo(entrada: EntradaContextoCupo): ContextoCupo {
+  if (entrada.liderActivo) {
+    const m = entrada.liderActivo.modelo || entrada.liderActivo.titulo || null;
+    const p = proveedorDeModelo(m);
+    if (p) return { proveedor: p, modelo: m, cuenta: entrada.liderActivo.cuenta ?? null };
+  }
+  if (entrada.workerActivo) {
+    const m = entrada.workerActivo.modelo || null;
+    const p = proveedorDeModelo(m);
+    if (p) return { proveedor: p, modelo: m, cuenta: null };
+  }
+  let mejorTs = -Infinity;
+  let mejor: ContextoCupo | null = null;
+  for (const l of entrada.lideres ?? []) {
+    const m = l.modelo || l.titulo || null;
+    const p = proveedorDeModelo(m);
+    const ts = l.actividad || l.creado || 0;
+    if (p && ts >= mejorTs) {
+      mejorTs = ts;
+      mejor = { proveedor: p, modelo: m, cuenta: l.cuenta ?? null };
+    }
+  }
+  for (const w of entrada.workers ?? []) {
+    const m = w.modelo || null;
+    const p = proveedorDeModelo(m);
+    const ts = w.inicio || 0;
+    if (p && ts > mejorTs) {
+      mejorTs = ts;
+      mejor = { proveedor: p, modelo: m, cuenta: null };
+    }
+  }
+  return mejor ?? { proveedor: "claude", modelo: null, cuenta: null };
+}
+
+const esGratisOpencodeId = (modelo: string | null | undefined): boolean => {
+  if (!modelo) return false;
+  const sin = modelo.trim().toLowerCase().replace(/^opencode:/, "");
+  return sin.endsWith("-free") || sin === "opencode/big-pickle" || sin === "big-pickle";
+};
+
+const ordenVentana = (clave: string): number => (clave.endsWith(":5h") ? 0 : clave.endsWith(":7d") ? 1 : 2);
+
+const grupoModeloGoogle = (modelo: string | null | undefined): string | null => {
+  const m = modelo?.trim().toLowerCase() ?? "";
+  if (!m) return null;
+  if (m.includes("argon")) return ":gemini-4-argon:";
+  if (m.includes("hydrogen")) return ":gemini-4-hydrogen:";
+  if (m.startsWith("agy:") || m.includes("claude") || m.includes("gpt")) return ":claude-gpt:";
+  return null;
+};
+
+const sinDatoProveedor = (proveedor: "google" | "chatgpt", ts: number): LimiteRiel[] => {
+  const quien = proveedor === "chatgpt" ? t("cu.gc.codex") : "Google";
+  const marca = MARCA[proveedor];
+  const prefix = proveedor === "chatgpt" ? "chatgpt:" : "google:gemini";
+  return (["5h", "7d"] as const).map((id) => ({
+    clave: `${prefix}:${id}`,
+    proveedor,
+    nombre: `${marca} · ${nombreVentanaRiel(id, true)}`,
+    quien,
+    ventana: nombreVentanaRiel(id),
+    v: { pct: null, hasta: 0 },
+    semanal: id === "7d",
+    ts,
+  }));
+};
+
+/**
+ * Los anillos que muestra el riel: si la persona fijó límites a mano en Ajustes, respeta esos límites;
+ * en automático muestra todas las ventanas del proveedor en contexto (empezando por 5 h y semanal),
+ * respetando el tope `max` (`AROS_MAX`), o «Free» sin anillos para OpenCode sin límites medidos.
+ */
+export function arosEnContexto(
+  uso: UsoLimites | null | undefined,
+  cuentas: readonly CuentaRiel[],
+  filas: readonly FilaSusc[],
+  entrada: EntradaContextoCupo,
+  pref: PrefAros = "auto",
+  limitesTodos: readonly LimiteRiel[] = limitesRiel(uso, cuentas, filas),
+  max = AROS_MAX,
+): ResultadoAros {
+  if (pref !== "auto") {
+    const fijados = pref.flatMap((k) => limitesTodos.filter((l) => l.clave === k)).slice(0, max);
+    if (fijados.length) {
+      const provs = new Set(fijados.map((l) => l.proveedor));
+      const prov = provs.size === 1 ? (fijados[0].proveedor as ProveedorCuenta) : null;
+      return { proveedor: prov, aros: fijados, sinLimites: false };
+    }
+  }
+
+  const ctx = elegirContextoCupo(entrada);
+  const p = ctx.proveedor;
+
+  if (p === "opencode") {
+    const conDato = limitesTodos
+      .filter((l) => l.proveedor === "opencode" && l.v.pct !== null && !l.clave.endsWith(":marca"))
+      .sort((a, b) => ordenVentana(a.clave) - ordenVentana(b.clave));
+    if (esGratisOpencodeId(ctx.modelo) || conDato.length === 0) {
+      return { proveedor: "opencode", aros: [], sinLimites: true };
+    }
+    return { proveedor: "opencode", aros: conDato.slice(0, max), sinLimites: false };
+  }
+
+  if (p === "claude") {
+    const cuenta = (ctx.cuenta ? cuentas.find((c) => c.id === ctx.cuenta) : undefined) ?? cuentas[0];
+    if (!cuenta) return { proveedor: "claude", aros: limitesTodos.filter((l) => l.proveedor === "claude").slice(0, max), sinLimites: false };
+    const base = [
+      ...limitesTodos.filter((l) => l.clave === `claude:${cuenta.id}:5h`),
+      ...limitesTodos.filter((l) => l.clave === `claude:${cuenta.id}:7d`),
+    ];
+    if (cuenta.id === "claude") {
+      const mNorm = ctx.modelo?.toLowerCase() ?? "";
+      const modelos = limitesTodos
+        .filter((l) => l.clave.startsWith("claude:modelo:"))
+        .sort((a, b) => {
+          const aMatch = mNorm && mNorm.includes(a.quien.toLowerCase()) ? 1 : 0;
+          const bMatch = mNorm && mNorm.includes(b.quien.toLowerCase()) ? 1 : 0;
+          return bMatch - aMatch || (b.v.pct ?? -1) - (a.v.pct ?? -1);
+        });
+      base.push(...modelos);
+    }
+    return { proveedor: "claude", aros: base.slice(0, max), sinLimites: false };
+  }
+
+  const delProv = limitesTodos.filter((l) => l.proveedor === p);
+  const conDato = delProv.filter((l) => l.v.pct !== null);
+  const base = conDato.length ? conDato : delProv.length ? delProv.slice(0, AROS_AUTO) : sinDatoProveedor(p, uso?.ts ?? 0);
+  if (p === "chatgpt") {
+    const ordenados = [...base].sort((a, b) => ordenVentana(a.clave) - ordenVentana(b.clave));
+    return { proveedor: "chatgpt", aros: ordenados.slice(0, max), sinLimites: false };
+  }
+
+  // Google: 5 h y semanal de Gemini primero; luego el grupo específico del modelo seleccionado (o el más usado).
+  const grupo = grupoModeloGoogle(ctx.modelo);
+  const pesoGoogle = (l: LimiteRiel) => {
+    if (l.clave.includes(":gemini:")) return 0;
+    if (grupo && l.clave.includes(grupo)) return 1;
+    return 2;
+  };
+  const ordenados = [...base].sort(
+    (a, b) =>
+      pesoGoogle(a) - pesoGoogle(b) ||
+      ordenVentana(a.clave) - ordenVentana(b.clave) ||
+      (b.v.pct ?? -1) - (a.v.pct ?? -1),
+  );
+  return { proveedor: "google", aros: ordenados.slice(0, max), sinLimites: false };
 }
