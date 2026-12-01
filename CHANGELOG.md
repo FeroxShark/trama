@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.38
+
+- Los anillos de cupo muestran la suscripción que estás usando: la del líder o el worker que tenés abierto o, sin nada abierto, la de lo último que arrancó. Muestran sus ventanas reales, primero la de 5 horas y la semanal, con un rótulo del proveedor. OpenCode gratis dice «Free», sin anillos.
+- `pa`: un archivo `secrets.*` o `credentials.*` con extensión de código cuenta como secreto sólo si su contenido lo parece.
+
 ## 0.3.37
 
 - Codex sin cupo: cuando corta por límite de uso, Trama lo marca agotado hasta el reinicio del cupo y no le lanza más tareas, ni siquiera como último recurso. Ese corte no cuenta como fallo en el rendimiento de Codex.

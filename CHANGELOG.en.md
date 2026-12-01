@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.38
+
+- Quota rings show the subscription you're using: that of the open leader or worker or, with nothing open, of whatever started last. They show its real windows, 5-hour and weekly first, with a provider label. Free OpenCode shows "Free", with no rings.
+- `pa`: a `secrets.*` or `credentials.*` file with a code extension counts as a secret only if its content looks like one.
+
 ## 0.3.37
 
 - Codex out of quota: when it stops on a usage limit, Trama marks it exhausted until the quota resets and stops sending it tasks, not even as a last resort. That stop no longer counts as a failure in Codex's track record.
