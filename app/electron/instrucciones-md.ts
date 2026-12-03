@@ -41,6 +41,38 @@ export function esStub(texto: string): boolean {
 
 const FENCE = /^\s*(```|~~~)/;
 const IMPORTA = /^\s*@(\S+)\s*$/;
+const ES_IMPORT_AGENTS = /^\s*@(?:\.\/)?AGENTS\.md\s*$/;
+
+/** ¿El texto tiene al menos un import `@AGENTS.md` fuera de bloques de código? */
+export function importaAgents(texto: string): boolean {
+  let enCodigo = false;
+  for (const l of texto.replace(/\r/g, "").split("\n")) {
+    if (FENCE.test(l)) enCodigo = !enCodigo;
+    else if (!enCodigo && ES_IMPORT_AGENTS.test(l)) return true;
+  }
+  return false;
+}
+
+/**
+ * Quita las líneas `@AGENTS.md` fuera de bloques de código. Si lo que queda son sólo comentarios HTML y blancos
+ * (un stub), devuelve `""` para no inyectar comentarios huérfanos ni un bloque vacío.
+ */
+export function sinImportAgents(texto: string): string {
+  const salida: string[] = [];
+  let enCodigo = false;
+  let tieneCodigo = false;
+  for (const l of texto.replace(/\r/g, "").split("\n")) {
+    if (FENCE.test(l)) {
+      enCodigo = !enCodigo;
+      tieneCodigo = true;
+    }
+    if (!enCodigo && ES_IMPORT_AGENTS.test(l)) continue;
+    salida.push(l);
+  }
+  const resto = salida.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!tieneCodigo && !resto.replace(/<!--[\s\S]*?-->/g, "").trim()) return "";
+  return resto;
+}
 
 /**
  * El texto con cada línea que es un `@ruta` solo reemplazada por el contenido de ese archivo: un nivel (lo importado no se

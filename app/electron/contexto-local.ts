@@ -8,22 +8,32 @@ import path from "node:path";
 import { entornoLider } from "./lider-arma.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { shellDe } from "./procesos.ts";
-import { resolverImports } from "./instrucciones-md.ts";
+import { importaAgents, resolverImports, sinImportAgents } from "./instrucciones-md.ts";
 import { CHARS_POR_TOKEN, tokensAprox } from "./contexto-sesion.ts";
 import { secretoEn } from "./cli/pa/motores/privacidad.ts";
-import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaCache, lineaChat } from "./terminal-agentes.ts";
+import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaCache, lineaChat, lineaTerminalAgentes, TERMINAL_AGENTES_DEFAULT } from "./terminal-agentes.ts";
 
 /** Los encabezados que no le tocan a un local: él no delega (no hay `pa`) ni elige workers. */
 export const ENCABEZADOS_FUERA = /^(jefe|modelos)\b/i;
 
 export { CHARS_POR_TOKEN, tokensAprox as tokensDe } from "./contexto-sesion.ts";
 
-/** Tope de todo el contexto: ~15k tokens, y nunca más de un cuarto de lo que el local tiene cargado (`-c`). */
+/** Tope de todo el contexto: ~15k tokens para locales (y nunca más de un cuarto de `-c`), ~20k para líderes cloud (`perfil: "gemini"`). */
 export const TOPE_TOKENS = 15000;
-export const topeParaCtx = (ctx: number) => Math.max(1000, Math.min(TOPE_TOKENS, Math.floor(ctx / 4)));
+export const TOPE_TOKENS_CLOUD = 20000;
+export const topeParaCtx = (ctx: number, perfil?: "gemini") =>
+  Math.max(1000, Math.min(perfil === "gemini" ? TOPE_TOKENS_CLOUD : TOPE_TOKENS, Math.floor(ctx / 4)));
 
 /** Lo que más importa va primero y se recorta al final: trato + seguridad (CLAUDE.md del usuario), tablero (hook), memoria, proyecto. */
 const TOPE_PARTE = { usuario: 1500, hook: 2500, memoria: 2000 };
+
+/** Módulo `path` para operar sobre rutas de otra plataforma en tests o Windows real (unidad `C:\` o UNC `\\`). */
+const esRutaWin = (p: string) => /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith("\\\\");
+function pathDe(plat: string | undefined, ...rutas: string[]): typeof path {
+  if (plat === "win32") return path.win32;
+  if (plat === "linux" || plat === "darwin") return path.posix;
+  return rutas.some(esRutaWin) ? path.win32 : path;
+}
 
 /** El texto sin las secciones cuyo encabezado (cualquier nivel) es de `fuera`, hasta el próximo encabezado del mismo nivel o mayor. */
 export function sinSecciones(md: string, fuera: RegExp = ENCABEZADOS_FUERA): string {
@@ -52,18 +62,25 @@ export function recortar(texto: string, tokens: number, donde: string): string {
 }
 
 /** La carpeta de configuración de Claude Code: `CLAUDE_CONFIG_DIR` (del `env` dado) o `~/.claude`. */
-export const claudeDe = (home: string, env?: Record<string, string | undefined>): string => env?.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
+export const claudeDe = (home: string, env?: Record<string, string | undefined>, plat?: string): string => {
+  const P = pathDe(plat, home);
+  return env?.CLAUDE_CONFIG_DIR || P.join(home, ".claude");
+};
 
 /** La carpeta de memoria de Claude Code para un cwd: todo lo que no es letra o número, un guión. */
-export const memoriaDe = (home: string, cwd: string, env?: Record<string, string | undefined>) => path.join(claudeDe(home, env), "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), "memory", "MEMORY.md");
+export const memoriaDe = (home: string, cwd: string, env?: Record<string, string | undefined>, plat?: string) => {
+  const P = pathDe(plat, home, cwd);
+  return P.join(claudeDe(home, env, plat), "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), "memory", "MEMORY.md");
+};
 
 /** Los CLAUDE.md que Claude Code cargaría: de `~` hacia el cwd (si el cwd está bajo `~`; si no, sólo el del cwd). */
-export function carpetasDe(home: string, cwd: string): string[] {
-  const rel = path.relative(home, cwd);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return [cwd];
+export function carpetasDe(home: string, cwd: string, plat?: string): string[] {
+  const P = pathDe(plat, home, cwd);
+  const rel = P.relative(home, cwd);
+  if (rel === ".." || rel.startsWith(".." + P.sep) || P.isAbsolute(rel)) return [cwd];
   const out = [home];
   let d = home;
-  for (const p of rel.split(path.sep).filter(Boolean)) out.push((d = path.join(d, p)));
+  for (const p of rel.split(P.sep).filter(Boolean)) out.push((d = P.join(d, p)));
   return out;
 }
 
@@ -96,8 +113,9 @@ export function textoDeHook(salida: string): string {
 }
 
 /** Los comandos de SessionStart de `~/.claude/settings.json` (los que aplican a un arranque: sin matcher, o `startup`). */
-export async function hooksDeArranque(home: string, leer: (ruta: string) => Promise<string | null>, env?: Record<string, string | undefined>): Promise<string[]> {
-  const t = await leer(path.join(claudeDe(home, env), "settings.json"));
+export async function hooksDeArranque(home: string, leer: (ruta: string) => Promise<string | null>, env?: Record<string, string | undefined>, plat?: string): Promise<string[]> {
+  const P = pathDe(plat, home);
+  const t = await leer(P.join(claudeDe(home, env, plat), "settings.json"));
   if (!t) return [];
   try {
     const grupos = JSON.parse(t)?.hooks?.SessionStart;
@@ -142,72 +160,156 @@ export async function armarContexto(x: {
    * manda llega al proveedor de ese motor. Apagado, esas dos partes no salen de la máquina por este camino.
    */
   compartir?: boolean;
+  /**
+   * `true` para motores que ya leen `AGENTS.md` del proyecto nativamente (`agy` y `codex`): omite stubs `@AGENTS.md`, quita esa línea si
+   * `CLAUDE.md` trae contenido propio y no agrega `AGENTS.md` aparte. `false` por defecto (local, dsh, opencode).
+   */
+  leeAgentsNativo?: boolean;
+  /** Plataforma para armar rutas (`path.win32` en `"win32"`). Por defecto, la del proceso (o `win32` si las rutas tienen unidad). */
+  plat?: string;
 }): Promise<Contexto> {
   const home = x.home;
   const cwd = x.cwd || home;
+  const P = pathDe(x.plat, home, cwd);
   const leer = x.deps?.leer ?? leerODejar;
   const hook = x.deps?.hook ?? ((c: string, d: string) => correrHook(c, d, home, entornoLider(x.env ?? process.env, home), 5000));
   const gemini = x.perfil === "gemini";
   const compartir = x.compartir !== false;
+  const leeAgentsNativo = x.leeAgentsNativo === true;
   const fuera = gemini ? /(?!)/ : ENCABEZADOS_FUERA;
-  let libre = topeParaCtx(x.ctx);
+  const total = topeParaCtx(x.ctx, x.perfil);
+  let libre = total;
   const partes: Contexto["partes"] = [];
   const bloques: string[] = [];
   /** Agrega la parte y devuelve el texto que quedó de verdad (recortado si hizo falta; `""` si no entró). */
-  const poner = (titulo: string, cuerpo: string, tope: number, donde: string): string => {
-    if (!cuerpo.trim()) return "";
-    // Sin lugar: no entra, pero se anota (con todo lo que se cortó) para que el panel lo diga.
-    if (libre <= 0) {
-      partes.push({ titulo, tokens: 0, recortado: true, cortados: tokensAprox(cuerpo.trim()) });
+  const poner = (titulo: string, cuerpo: string, tope: number, donde: string, reservado = 0): string => {
+    const limpio = cuerpo.trim();
+    if (!limpio) return "";
+    const disponible = Math.max(0, libre - reservado);
+    const cupo = Math.min(tope, disponible);
+    const tokensOrig = tokensAprox(limpio);
+    const avisoMin = tokensAprox(`\n[recortado por el tamaño; el archivo entero: ${donde}]`);
+    // Sin lugar (o no entra ni un renglón además del aviso): no entra, pero se anota todo lo cortado para que el panel lo diga.
+    if (cupo <= 0 || (tokensOrig > cupo && cupo <= avisoMin)) {
+      partes.push({ titulo, tokens: 0, recortado: true, cortados: tokensOrig });
       return "";
     }
-    const t = recortar(cuerpo.trim(), Math.min(tope, libre), donde);
+    const t = recortar(limpio, cupo, donde);
     const tokens = tokensAprox(t);
-    libre -= tokens;
-    const recortado = t !== cuerpo.trim();
-    partes.push({ titulo, tokens, recortado, cortados: recortado ? Math.max(0, tokensAprox(cuerpo.trim()) - tokens) : 0 });
+    libre = Math.max(0, libre - tokens);
+    const recortado = t !== limpio;
+    partes.push({ titulo, tokens, recortado, cortados: recortado ? Math.max(0, tokensOrig - tokens) : 0 });
     bloques.push(`## ${titulo}\n${t}`);
     return t;
   };
 
   // Un `@archivo` suelto en su línea (el import de Claude Code: CLAUDE.md que sólo dice `@AGENTS.md`) se reemplaza por el contenido del archivo,
   // un nivel y dentro de su carpeta: un modelo que no sigue imports no puede quedar sin las instrucciones del proyecto.
-  const conImports = async (ruta: string, texto: string | null) => (texto ? await resolverImports(texto, path.dirname(ruta)).catch(() => texto) : (texto ?? ""));
+  const conImports = async (ruta: string, texto: string | null) => (texto ? await resolverImports(texto, P.dirname(ruta)).catch(() => texto) : (texto ?? ""));
 
-  const global = path.join(claudeDe(home, x.env), "CLAUDE.md");
-  poner(`Reglas globales ${deDueno()}`, sinSecciones(await conImports(global, await leer(global)), fuera), TOPE_PARTE.usuario, global);
+  type BloqueProyecto = { titulo: string; cuerpo: string; donde: string };
+  type PlanDir = {
+    archivos: BloqueProyecto[];
+    agents?: BloqueProyecto & { crudo: string; forzado: boolean };
+  };
 
-  // `~/CLAUDE.md` y los de las carpetas hasta el cwd: los de arriba primero, como Claude Code.
-  const archivos = carpetasDe(home, cwd).map((d) => path.join(d, "CLAUDE.md"));
-  const textos = await Promise.all(archivos.map(async (f) => [f, await leer(f)] as const));
-  // Primero lo de `~` (trato, seguridad, tablero), después tablero y memoria, y al final los de proyecto, con lo que quede.
-  // Un cwd fuera de `~` no tiene carpetas intermedias: su CLAUDE.md es del proyecto (con lo que quede), no el «primero» de tope fijo.
-  const [primero, ...proyecto] = textos[0] && path.dirname(textos[0][0]) === home ? textos : [undefined, ...textos];
-  if (primero) poner(`CLAUDE.md de ${path.dirname(primero[0]) === home ? "~" : path.dirname(primero[0])}`, sinSecciones(await conImports(primero[0], primero[1]), fuera), 4000, primero[0]);
+  // Carpetas del proyecto (de `~` hacia `cwd` sin repetir `~`; si `cwd` está fuera de `~`, sólo `cwd`). Se leen antes para reservar su cupo.
+  const proyectoDirs = carpetasDe(home, cwd, x.plat).filter((d) => P.relative(home, d) !== "");
+  const planesProyecto: PlanDir[] = await Promise.all(
+    proyectoDirs.map(async (dir) => {
+      const claudeRuta = P.join(dir, "CLAUDE.md");
+      const claudeDotRuta = P.join(dir, ".claude", "CLAUDE.md");
+      const claudeLocalRuta = P.join(dir, "CLAUDE.local.md");
+      const agentsRuta = P.join(dir, "AGENTS.md");
+      const [claudeRaw, claudeDotRaw, claudeLocalRaw, agentsRaw] = await Promise.all([
+        leer(claudeRuta),
+        leer(claudeDotRuta),
+        leer(claudeLocalRuta),
+        leer(agentsRuta),
+      ]);
+      const hayAgents = Boolean(agentsRaw?.trim());
+      let huboImportAgents = false;
+      const archivos: BloqueProyecto[] = [];
+      const entradas: Array<readonly [string, string, string | null, boolean]> = [
+        [claudeRuta, `CLAUDE.md de ${dir}`, claudeRaw, true],
+        [claudeDotRuta, `.claude/CLAUDE.md de ${dir}`, claudeDotRaw, false],
+        [claudeLocalRuta, `CLAUDE.local.md de ${dir}`, claudeLocalRaw, true],
+      ];
+      for (const [ruta, titulo, raw, enRaizDir] of entradas) {
+        if (raw === null) continue;
+        let fuente = raw;
+        if (enRaizDir && hayAgents && importaAgents(raw)) {
+          huboImportAgents = true;
+          // Si existe AGENTS.md, sacamos el `@AGENTS.md` del CLAUDE.md: con `leeAgentsNativo` el motor ya lo lee solo (si era stub se omite);
+          // sin `leeAgentsNativo`, AGENTS.md se inyecta aparte una sola vez (con sus propios imports resueltos, evitando duplicados).
+          fuente = sinImportAgents(raw);
+          if (!fuente) continue;
+        }
+        const cuerpo = sinSecciones(await conImports(ruta, fuente), fuera);
+        if (cuerpo.trim()) archivos.push({ titulo, cuerpo, donde: ruta });
+      }
+      let agents: PlanDir["agents"];
+      if (!leeAgentsNativo && hayAgents) {
+        const cuerpo = sinSecciones(await conImports(agentsRuta, agentsRaw), fuera);
+        const crudo = sinSecciones(agentsRaw!, fuera).trim();
+        if (cuerpo.trim()) {
+          const yaCubierto =
+            !huboImportAgents &&
+            archivos.some((a) => a.cuerpo.includes(cuerpo.trim()) || (crudo !== "" && a.cuerpo.includes(crudo)));
+          agents = {
+            titulo: `AGENTS.md de ${dir} (instrucciones del proyecto para todos los modelos)`,
+            cuerpo,
+            crudo,
+            donde: agentsRuta,
+            forzado: huboImportAgents || !yaCubierto,
+          };
+        }
+      }
+      return { archivos, agents };
+    }),
+  );
 
-  const salidas = !compartir ? [] : await Promise.all((await hooksDeArranque(home, leer, x.env)).map((c) => hook(c, cwd).then(textoDeHook, () => "")));
-  poner("Tablero y estado al arrancar (salida de los hooks de arranque)", salidas.filter(Boolean).join("\n"), TOPE_PARTE.hook, "`tablero resumen`");
+  // Reservamos cupo para las instrucciones del proyecto para que global + home + hooks + memoria nunca lo dejen en 0 tokens.
+  const necesitaProyecto = planesProyecto.reduce(
+    (s, p) => s + p.archivos.reduce((a, f) => a + tokensAprox(f.cuerpo.trim()), 0) + (p.agents?.forzado ? tokensAprox(p.agents.cuerpo.trim()) : 0),
+    0,
+  );
+  const pisoProyecto = gemini ? Math.max(Math.floor(total * 0.4), Math.min(6000, Math.floor(total * 0.5))) : Math.floor(total * 0.4);
+  const reservaProyecto = Math.min(necesitaProyecto, pisoProyecto);
 
-  const mem = memoriaDe(home, cwd, x.env);
+  const global = P.join(claudeDe(home, x.env, x.plat), "CLAUDE.md");
+  poner(`Reglas globales ${deDueno()}`, sinSecciones(await conImports(global, await leer(global)), fuera), TOPE_PARTE.usuario, global, reservaProyecto);
+
+  // El `CLAUDE.md` de `~` (trato, seguridad, tablero) va siempre, incluso si `cwd` está fuera de `~` (p. ej. otro disco en Windows).
+  const homeClaude = P.join(home, "CLAUDE.md");
+  poner("CLAUDE.md de ~", sinSecciones(await conImports(homeClaude, await leer(homeClaude)), fuera), 4000, homeClaude, reservaProyecto);
+  const homeLocal = P.join(home, "CLAUDE.local.md");
+  poner("CLAUDE.local.md de ~", sinSecciones(await conImports(homeLocal, await leer(homeLocal)), fuera), 2000, homeLocal, reservaProyecto);
+
+  const salidas = !compartir ? [] : await Promise.all((await hooksDeArranque(home, leer, x.env, x.plat)).map((c) => hook(c, cwd).then(textoDeHook, () => "")));
+  poner("Tablero y estado al arrancar (salida de los hooks de arranque)", salidas.filter(Boolean).join("\n"), TOPE_PARTE.hook, "`tablero resumen`", reservaProyecto);
+
+  const mem = memoriaDe(home, cwd, x.env, x.plat);
   const memoria = !compartir ? "" : ((await leer(mem)) ?? "");
   // Una línea con pinta de clave, mail o teléfono no sale de la máquina (el mismo filtro que la memoria de los workers, `cli/pa/motores/prompt.ts`).
-  poner(`Memoria sobre ${dueno()} (índice; cada archivo está en ${path.dirname(mem)}/, léelo con Read si hace falta)`, memoria.split("\n").slice(0, 200).filter((l) => secretoEn(l) === "").join("\n"), TOPE_PARTE.memoria, mem);
+  poner(`Memoria sobre ${dueno()} (índice; cada archivo está en ${P.dirname(mem)}${P.sep}, leelo si hace falta)`, memoria.split("\n").slice(0, 200).filter((l) => secretoEn(l) === "").join("\n"), TOPE_PARTE.memoria, mem, reservaProyecto);
 
-  // AGENTS.md es la fuente única de las instrucciones del proyecto (`pa <proy> --unificar-md`): si el CLAUDE.md no lo trae (por un import),
-  // va aparte, así un líder que no es Claude sabe lo mismo que uno que sí.
-  const agentsAparte = async (dir: string, claude: string) => {
-    const agentsRuta = path.join(dir, "AGENTS.md");
-    const agents = sinSecciones(await conImports(agentsRuta, await leer(agentsRuta)), fuera);
-    if (agents.trim() && !claude.includes(agents.trim())) poner(`AGENTS.md de ${dir} (instrucciones del proyecto para todos los modelos)`, agents, libre, agentsRuta);
-  };
-  for (const [f, t] of proyecto as Array<readonly [string, string | null]>) {
-    const claude = sinSecciones(await conImports(f, t), fuera);
-    // Lo que se compara con AGENTS.md es lo que quedó en el contexto: si el recorte cortó antes de sus reglas, van aparte.
-    const incluido = poner(`CLAUDE.md de ${path.dirname(f)}`, claude, libre, f);
-    await agentsAparte(path.dirname(f), incluido);
+  for (const plan of planesProyecto) {
+    const incluidos: string[] = [];
+    for (const a of plan.archivos) {
+      const inc = poner(a.titulo, a.cuerpo, libre, a.donde);
+      if (inc) incluidos.push(inc);
+    }
+    if (plan.agents) {
+      // Lo que se compara con AGENTS.md es lo que quedó de verdad: si un CLAUDE.md sin `@AGENTS.md` se recortó antes de sus reglas, va aparte.
+      const yaEsta =
+        !plan.agents.forzado &&
+        incluidos.some((t) => t.includes(plan.agents!.cuerpo.trim()) || (plan.agents!.crudo !== "" && t.includes(plan.agents!.crudo)));
+      if (!yaEsta) poner(plan.agents.titulo, plan.agents.cuerpo, libre, plan.agents.donde);
+    }
   }
 
-  return { texto: bloques.length ? `# Contexto ${deDueno()} (cargado al arrancar este líder)\n\n${bloques.join("\n\n")}` : "", partes, tokens: topeParaCtx(x.ctx) - libre };
+  return { texto: bloques.length ? `# Contexto ${deDueno()} (cargado al arrancar este líder)\n\n${bloques.join("\n\n")}` : "", partes, tokens: total - libre };
 }
 
 /**
@@ -275,15 +377,21 @@ type EntradaPrefacio = {
 export const PARTE_INSTRUCCIONES = "Instrucciones de Trama para este motor";
 
 /** El prefacio y sus partes: lo mismo que se le manda al motor, medido pieza por pieza (el prompt fijo y cada parte de `armarContexto`). */
-async function armarPrefacio(prompt: string, x: EntradaPrefacio): Promise<{ texto: string; partes: Parte[] }> {
-  const c = await armarContexto({ home: x.home, cwd: x.cwd, ctx: 40000, perfil: "gemini", compartir: x.compartir, env: x.env, deps: x.deps }).catch(() => null);
+async function armarPrefacio(prompt: string, x: EntradaPrefacio, leeAgentsNativo = false): Promise<{ texto: string; partes: Parte[] }> {
+  const plat = x.plat ?? process.platform;
+  const c = await armarContexto({ home: x.home, cwd: x.cwd, ctx: 80000, perfil: "gemini", compartir: x.compartir, env: x.env, deps: x.deps, leeAgentsNativo, plat: x.plat }).catch(() => null);
   const skill = await skillOrquestar(x.home, x.env);
   const base = skill === SKILL_GENERICA ? prompt : prompt.replaceAll(SKILL_GENERICA, skill);
   const conPa = x.pa && path.isAbsolute(x.pa) ? `${base}\nSi un comando dice "pa: command not found", \`pa\` está en \`${x.pa}\`: llamalo con esa ruta.` : base;
-  // Las reglas de Trama para todo líder que no es Claude: formato del chat, cuidado de caché, avances (por defecto) y modo orquestador (si está).
-  const plat = x.plat ?? process.platform;
+  // Las reglas de Trama para todo líder que no es Claude: formato del chat, cuidado de caché, avances (por defecto), modo orquestador (si está) y PowerShell en Windows.
   // La guía de `lineaCache` es de la skill genérica: si la persona tiene la suya, se nombra esa (como en el resto del prompt).
-  const reglas = [lineaChat(plat), lineaCache(plat), x.avances !== false ? LINEA_AVANCES : "", x.orquestador === true ? LINEA_ORQUESTADOR : ""]
+  const reglas = [
+    lineaChat(plat),
+    lineaCache(plat),
+    x.avances !== false ? LINEA_AVANCES : "",
+    x.orquestador === true ? LINEA_ORQUESTADOR : "",
+    lineaTerminalAgentes(plat, TERMINAL_AGENTES_DEFAULT),
+  ]
     .filter(Boolean)
     .join(" ")
     .replaceAll(SKILL_GENERICA, skill);
@@ -294,14 +402,14 @@ async function armarPrefacio(prompt: string, x: EntradaPrefacio): Promise<{ text
   };
 }
 
-const prefacioCon = async (prompt: string, x: EntradaPrefacio): Promise<string> => (await armarPrefacio(prompt, x)).texto;
+const prefacioCon = async (prompt: string, x: EntradaPrefacio, leeAgentsNativo = false): Promise<string> => (await armarPrefacio(prompt, x, leeAgentsNativo)).texto;
 
 /**
  * El prefacio completo de un líder de Gemini en `cwd`: lo de arriba más sus CLAUDE.md. Un archivo ilegible no lo tira.
  * `pa`: dónde está el binario si se encontró con ruta absoluta; se lo dice por si el PATH de la herramienta de comandos de
  * agy no lo trae (la unidad de systemd y el menú de apps arrancan sin `~/.local/bin`), así nunca queda en "pa: command not found".
  */
-export const prefacioGemini = (x: EntradaPrefacio): Promise<string> => prefacioCon(PROMPT_GEMINI, x);
+export const prefacioGemini = (x: EntradaPrefacio): Promise<string> => prefacioCon(PROMPT_GEMINI, x, true);
 
 /** Lo mismo para un líder de `opencode acp` (los modelos de OpenCode): que no se crea DeepSeek ni Claude. */
 export const PROMPT_OPENCODE = PROMPT_DSH.replace(
@@ -322,7 +430,7 @@ export const PROMPT_CODEX = PROMPT_DSH.replace(
  */
 export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | "codex"; modelo?: string }): Promise<string> => {
   const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : PROMPT_DSH;
-  return prefacioCon(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x);
+  return prefacioCon(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x, x.motor === "codex");
 };
 
 /**
@@ -331,8 +439,8 @@ export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | 
  * llama-server (`ctx`), que es lo que lleva su `--system-prompt`. Sin leer nada nuevo ni lanzar nada: sólo archivos y el hook del usuario.
  */
 export async function partesDePrefacio(x: EntradaPrefacio & { motor: "gemini" | "dsh" | "opencode" | "codex" | "local"; modelo?: string; ctx?: number }): Promise<Parte[]> {
-  if (x.motor === "local") return (await armarContexto({ home: x.home, cwd: x.cwd, ctx: x.ctx ?? 8192, compartir: x.compartir, env: x.env, deps: x.deps }).catch(() => null))?.partes ?? [];
-  if (x.motor === "gemini") return (await armarPrefacio(PROMPT_GEMINI, x)).partes;
+  if (x.motor === "local") return (await armarContexto({ home: x.home, cwd: x.cwd, ctx: x.ctx ?? 8192, compartir: x.compartir, env: x.env, deps: x.deps, plat: x.plat }).catch(() => null))?.partes ?? [];
+  if (x.motor === "gemini") return (await armarPrefacio(PROMPT_GEMINI, x, true)).partes;
   const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : PROMPT_DSH;
-  return (await armarPrefacio(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x)).partes;
+  return (await armarPrefacio(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x, x.motor === "codex")).partes;
 }

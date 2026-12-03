@@ -444,31 +444,38 @@ test("pa: después de unificar, el motor que no es Claude recibe lo mismo que te
 
 // --- El líder que no es Claude ---------------------------------------------------------------------------------------------
 
-test("el prefacio de un líder de Gemini / dsh / opencode lleva el AGENTS.md del proyecto (con los imports resueltos), sin repetirlo", async () => {
+test("el prefacio de un líder de dsh / opencode lleva el AGENTS.md del proyecto sin repetirlo; Gemini y Codex lo leen nativamente", async () => {
   const casa = path.join(tmp, "casa-lider");
   const p = crear(casa, "mi-proyecto", { "AGENTS.md": "AGENTS-DEL-LIDER: usar pnpm\n", "CLAUDE.md": imp.MD_STUB + "\n" });
   mkdirSync(path.join(casa, ".claude"), { recursive: true });
   const g = await ctx.prefacioGemini({ home: casa, cwd: p });
   assert.ok(g.startsWith(ctx.PROMPT_GEMINI.split("\n")[0]!));
-  assert.equal(g.split("AGENTS-DEL-LIDER: usar pnpm").length - 1, 1, "una sola vez (el CLAUDE.md lo trae por el import)");
+  assert.equal(g.split("AGENTS-DEL-LIDER: usar pnpm").length - 1, 0, "agy lee AGENTS.md nativamente: el stub no lo duplica en el prefacio");
+  const cx = await ctx.prefacioDsh({ home: casa, cwd: p, motor: "codex", modelo: "gpt-6" });
+  assert.equal(cx.split("AGENTS-DEL-LIDER: usar pnpm").length - 1, 0, "codex lee AGENTS.md nativamente: el stub no lo duplica en el prefacio");
   for (const motor of ["dsh", "opencode"] as const) {
     const d = await ctx.prefacioDsh({ home: casa, cwd: p, motor, modelo: "x/y" });
-    assert.match(d, /AGENTS-DEL-LIDER: usar pnpm/, motor);
+    assert.equal(d.split("AGENTS-DEL-LIDER: usar pnpm").length - 1, 1, `${motor}: una sola vez`);
   }
-  // sin unificar: el CLAUDE.md y el AGENTS.md aparte, los dos
+  // sin unificar: dsh lleva el CLAUDE.md y el AGENTS.md aparte; Gemini lleva sólo CLAUDE-PROPIO (AGENTS.md lo lee nativo)
   const p2 = crear(casa, "otro", { "AGENTS.md": "AGENTS-APARTE\n", "CLAUDE.md": "CLAUDE-PROPIO\n" });
+  const d2 = await ctx.prefacioDsh({ home: casa, cwd: p2, motor: "dsh" });
+  assert.match(d2, /CLAUDE-PROPIO/);
+  assert.match(d2, /AGENTS\.md de .*otro.*\n.*AGENTS-APARTE|AGENTS-APARTE/);
   const g2 = await ctx.prefacioGemini({ home: casa, cwd: p2 });
   assert.match(g2, /CLAUDE-PROPIO/);
-  assert.match(g2, /AGENTS\.md de .*otro.*\n.*AGENTS-APARTE|AGENTS-APARTE/);
+  assert.doesNotMatch(g2, /AGENTS-APARTE/);
   // un stub sin su AGENTS.md no rompe ni inventa nada
   const p3 = crear(casa, "huerfano", { "CLAUDE.md": imp.MD_STUB + "\n" });
   assert.doesNotMatch(await ctx.prefacioGemini({ home: casa, cwd: p3 }), /AGENTS-DEL-LIDER/);
   // un import desde el CLAUDE.md del proyecto (otro archivo en su carpeta)
   const p4 = crear(casa, "con-import", { "CLAUDE.md": "# C\n@reglas.md\n", "reglas.md": "REGLAS-IMPORTADAS\n" });
   assert.match(await ctx.prefacioDsh({ home: casa, cwd: p4, motor: "dsh" }), /REGLAS-IMPORTADAS/);
-  // cwd fuera de ~: su CLAUDE.md es el único, y también lleva su AGENTS.md
+  assert.match(await ctx.prefacioGemini({ home: casa, cwd: p4 }), /REGLAS-IMPORTADAS/);
+  // cwd fuera de ~: dsh lleva su AGENTS.md; Gemini no lo duplica porque lo lee nativo
   const fuera = crear(path.join(tmp, "fuera-de-casa"), "p", { "AGENTS.md": "AGENTS-FUERA\n" });
-  assert.match(await ctx.prefacioGemini({ home: casa, cwd: fuera }), /AGENTS-FUERA/);
+  assert.match(await ctx.prefacioDsh({ home: casa, cwd: fuera, motor: "dsh" }), /AGENTS-FUERA/);
+  assert.doesNotMatch(await ctx.prefacioGemini({ home: casa, cwd: fuera }), /AGENTS-FUERA/);
 });
 
 // --- Los canales de la app ---------------------------------------------------------------------------------------------------

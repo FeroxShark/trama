@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { argvLider } from "../electron/lider-arma.ts";
 import { armarContexto, carpetasDe, hooksDeArranque, memoriaDe, prefacioDsh, prefacioGemini, PROMPT_DSH, PROMPT_GEMINI, recortar, sinSecciones, skillOrquestar, textoDeHook, tokensDe, topeParaCtx } from "../electron/contexto-local.ts";
-import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaCache, lineaChat } from "../electron/terminal-agentes.ts";
+import { LINEA_AVANCES, LINEA_ORQUESTADOR, LINEA_POWERSHELL, lineaCache, lineaChat } from "../electron/terminal-agentes.ts";
 import { tokensAprox } from "../electron/contexto-sesion.ts";
 process.env.TRAMA_DUENO = "Ana"; // los títulos del contexto nombran al dueño: aquí es siempre el mismo
 
@@ -339,4 +339,147 @@ test("PROMPT_GEMINI y PROMPT_DSH: el líder se dice de Trama aunque su sesión e
   assert.match(PROMPT_GEMINI, /lanzar_worker/);
   assert.match(PROMPT_DSH, /Sos un líder de Trama \(una app/, "la primera línea de dsh sigue igual");
   assert.doesNotMatch(PROMPT_DSH, /home de la persona/);
+});
+
+test("presupuesto lleno en global + home + hooks + memoria no deja en 0 tokens el CLAUDE.md del proyecto", async () => {
+  const home = "/fake-home";
+  const proy = "/fake-home/proy";
+  const env = { CLAUDE_CONFIG_DIR: undefined };
+  const llenar = (tag: string, n: number) => Array.from({ length: n }, (_, i) => `${tag} regla larga número ${i}`).join("\n");
+  const archivos: Record<string, string> = {
+    [path.posix.join(home, ".claude", "CLAUDE.md")]: llenar("GLOBAL", 500),
+    [path.posix.join(home, "CLAUDE.md")]: llenar("HOME", 1500),
+    [path.posix.join(home, ".claude", "settings.json")]: JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "tablero" }] }] } }),
+    [memoriaDe(home, proy, env, "linux")]: llenar("MEM", 190),
+    [path.posix.join(proy, "CLAUDE.md")]: "# Proyecto\nREGLA-CRITICA-PROYECTO\n" + llenar("PROY", 300),
+  };
+  const deps = { leer: async (f: string) => archivos[f] ?? null, hook: async () => llenar("HOOK", 1000) };
+  // Incluso con ctx=40000 (tope 10000), la reserva garantiza cupo para el proyecto y nunca queda en 0 tokens.
+  const c = await armarContexto({ home, cwd: proy, ctx: 40000, perfil: "gemini", env, deps, plat: "linux" });
+  const parteProy = c.partes.find((p) => p.titulo === `CLAUDE.md de ${proy}`);
+  assert.ok(parteProy && parteProy.tokens > 0, `el proyecto quedó sin tokens: ${JSON.stringify(c.partes)}`);
+  assert.match(c.texto, /REGLA-CRITICA-PROYECTO/);
+  assert.ok(c.tokens <= topeParaCtx(40000, "gemini"), `${c.tokens} > ${topeParaCtx(40000, "gemini")}`);
+  assert.doesNotMatch(c.texto, /léelo con Read/, "la línea de memoria sirve para cualquier motor");
+  assert.match(c.texto, /leelo si hace falta/);
+  // Y en prefacioGemini / prefacioDsh(codex) el presupuesto ampliado (20k) entra entero junto con global/home/hooks/memoria.
+  for (const p of [
+    await prefacioGemini({ home, cwd: proy, env, deps, plat: "linux" }),
+    await prefacioDsh({ home, cwd: proy, motor: "codex", env, deps, plat: "linux" }),
+  ]) {
+    assert.match(p, /REGLA-CRITICA-PROYECTO/);
+    assert.match(p, /GLOBAL regla larga/);
+    assert.match(p, /HOME regla larga/);
+  }
+});
+
+test("proyecto con .claude/CLAUDE.md, CLAUDE.local.md o sólo CLAUDE.md sin AGENTS.md llega completo a Gemini y Codex", async () => {
+  const home = "/fake-home";
+  const proy = "/fake-home/mi-app";
+  const env = { CLAUDE_CONFIG_DIR: undefined };
+  const archivos: Record<string, string> = {
+    [path.posix.join(proy, "CLAUDE.md")]: "REGLA-RAIZ-CLAUDE\n",
+    [path.posix.join(proy, ".claude", "CLAUDE.md")]: "REGLA-DOT-CLAUDE\n",
+    [path.posix.join(proy, "CLAUDE.local.md")]: "REGLA-LOCAL-CLAUDE\n",
+  };
+  const deps = { leer: async (f: string) => archivos[f] ?? null, hook: async () => "" };
+  for (const p of [
+    await prefacioGemini({ home, cwd: proy, env, deps, plat: "linux" }),
+    await prefacioDsh({ home, cwd: proy, motor: "codex", env, deps, plat: "linux" }),
+  ]) {
+    assert.match(p, /REGLA-RAIZ-CLAUDE/);
+    assert.match(p, /REGLA-DOT-CLAUDE/);
+    assert.match(p, /REGLA-LOCAL-CLAUDE/);
+  }
+});
+
+test("proyecto fuera de home (Linux y otro disco D:\\app en Windows) conserva CLAUDE.md de home y lee los del proyecto", async () => {
+  const env = { CLAUDE_CONFIG_DIR: undefined };
+  // Caso Windows: home en C:\Users\u, proyecto en D:\app
+  const archivosWin: Record<string, string> = {
+    "C:\\Users\\u\\CLAUDE.md": "REGLAS-PERSONALES-HOME\n",
+    "D:\\app\\CLAUDE.md": "REGLAS-PROYECTO-D\n",
+    "D:\\app\\.claude\\CLAUDE.md": "REGLAS-DOT-D\n",
+    "D:\\app\\CLAUDE.local.md": "REGLAS-LOCAL-D\n",
+  };
+  const depsWin = { leer: async (f: string) => archivosWin[f] ?? null, hook: async () => "" };
+  const win = await prefacioGemini({ home: "C:\\Users\\u", cwd: "D:\\app", env, deps: depsWin, plat: "win32" });
+  assert.match(win, /REGLAS-PERSONALES-HOME/);
+  assert.match(win, /REGLAS-PROYECTO-D/);
+  assert.match(win, /REGLAS-DOT-D/);
+  assert.match(win, /REGLAS-LOCAL-D/);
+  // Caso Linux: cwd fuera de /home/ana
+  const archivosLin: Record<string, string> = {
+    "/home/ana/CLAUDE.md": "REGLAS-HOME-LIN\n",
+    "/srv/proyecto/CLAUDE.md": "REGLAS-SRV-LIN\n",
+  };
+  const depsLin = { leer: async (f: string) => archivosLin[f] ?? null, hook: async () => "" };
+  const lin = await prefacioDsh({ home: "/home/ana", cwd: "/srv/proyecto", motor: "codex", env, deps: depsLin, plat: "linux" });
+  assert.match(lin, /REGLAS-HOME-LIN/);
+  assert.match(lin, /REGLAS-SRV-LIN/);
+});
+
+test("leeAgentsNativo (Gemini y Codex): omite stub @AGENTS.md y conserva reglas propias sin repetir AGENTS.md", async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "ctx-nativo-"));
+  try {
+    const proyStub = path.join(home, "stub");
+    const proyMixto = path.join(home, "mixto");
+    await mkdir(proyStub, { recursive: true });
+    await mkdir(proyMixto, { recursive: true });
+    await writeFile(path.join(proyStub, "AGENTS.md"), "CONTENIDO-AGENTS-STUB\n");
+    await writeFile(path.join(proyStub, "CLAUDE.md"), "<!-- Editá AGENTS.md -->\n@AGENTS.md\n");
+    await writeFile(path.join(proyMixto, "AGENTS.md"), "CONTENIDO-AGENTS-MIXTO\n");
+    await writeFile(path.join(proyMixto, "CLAUDE.md"), "<!-- nota -->\n@AGENTS.md\n\n## Propio\nREGLA-SOLO-CLAUDE\n");
+
+    for (const p of [
+      await prefacioGemini({ home, cwd: proyStub }),
+      await prefacioDsh({ home, cwd: proyStub, motor: "codex" }),
+    ]) {
+      assert.doesNotMatch(p, /CONTENIDO-AGENTS-STUB/, "el stub no duplica AGENTS.md");
+      assert.doesNotMatch(p, /Editá AGENTS\.md/, "no deja el comentario HTML huérfano del stub");
+    }
+    for (const p of [
+      await prefacioGemini({ home, cwd: proyMixto }),
+      await prefacioDsh({ home, cwd: proyMixto, motor: "codex" }),
+    ]) {
+      assert.match(p, /REGLA-SOLO-CLAUDE/, "llegan las reglas propias de CLAUDE.md");
+      assert.doesNotMatch(p, /CONTENIDO-AGENTS-MIXTO/, "no repite AGENTS.md");
+      assert.doesNotMatch(p, /@AGENTS\.md/, "quita la línea @AGENTS.md");
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("sin leeAgentsNativo: un AGENTS.md con @sub.md no se inyecta dos veces", async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "ctx-sub-"));
+  try {
+    const proy = path.join(home, "proy");
+    await mkdir(proy, { recursive: true });
+    await writeFile(path.join(proy, "sub.md"), "CONTENIDO-SUB-ANIDADO\n");
+    await writeFile(path.join(proy, "AGENTS.md"), "ENCABEZADO-AGENTS-UNICO\n@sub.md\n");
+    await writeFile(path.join(proy, "CLAUDE.md"), "<!-- stub -->\n@AGENTS.md\n");
+
+    const c = await armarContexto({ home, cwd: proy, ctx: 40000, perfil: "gemini" });
+    assert.equal(c.texto.split("ENCABEZADO-AGENTS-UNICO").length - 1, 1, "AGENTS.md aparece exactamente una vez");
+    assert.equal(c.texto.split("CONTENIDO-SUB-ANIDADO").length - 1, 1, "@sub.md resuelto una sola vez");
+
+    const dsh = await prefacioDsh({ home, cwd: proy, motor: "dsh" });
+    assert.equal(dsh.split("ENCABEZADO-AGENTS-UNICO").length - 1, 1, "dsh recibe AGENTS.md una sola vez");
+    assert.equal(dsh.split("CONTENIDO-SUB-ANIDADO").length - 1, 1, "dsh recibe @sub.md una sola vez");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("plat win32: prefacioGemini y prefacioDsh(codex) incluyen la instrucción de PowerShell (y linux no)", async () => {
+  const deps = { leer: async () => null, hook: async () => "" };
+  const gemWin = await prefacioGemini({ home: "C:\\Users\\u", plat: "win32", deps });
+  const codexWin = await prefacioDsh({ home: "C:\\Users\\u", plat: "win32", motor: "codex", deps });
+  assert.ok(gemWin.includes(LINEA_POWERSHELL), "Gemini en win32 incluye PowerShell");
+  assert.ok(codexWin.includes(LINEA_POWERSHELL), "Codex en win32 incluye PowerShell");
+  const gemLin = await prefacioGemini({ home: "/home/u", plat: "linux", deps });
+  const codexLin = await prefacioDsh({ home: "/home/u", plat: "linux", motor: "codex", deps });
+  assert.ok(!gemLin.includes(LINEA_POWERSHELL), "Gemini en linux no incluye PowerShell");
+  assert.ok(!codexLin.includes(LINEA_POWERSHELL), "Codex en linux no incluye PowerShell");
 });
