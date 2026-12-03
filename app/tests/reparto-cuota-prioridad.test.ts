@@ -243,3 +243,19 @@ test("reparto --resumen ya no dice 'pa todavía no lo lanza' para modelos de Cod
   assert.match(out, /cupo de Codex/);
   assert.doesNotMatch(out, /todavía no lo lanza/);
 });
+
+// Con la semana recién reiniciada, un 14 % usado ya daba 1,4× el ritmo (el esperado mínimo es 10 %) y le restaba puntos a lo que más cupo tenía.
+test("una semana recién reiniciada con 14 % usado no resta por ritmo; a mitad de semana el exceso sí resta", () => {
+  const ritmoPts = (codex: VentCfg) => {
+    const r = elegir("codigo-acotado", cupos({ claude: { u5: 0.2, u7: 0.5 }, codex }), { perfil: "ahorro" });
+    return (r.candidatos.find((c) => c.modelo.startsWith("codex:") && !c.descartado_por) as Cand & { ritmo_pts?: number }).ritmo_pts ?? 0;
+  };
+  assert.equal(Math.abs(ritmoPts({ u5: 0.1, u7: 0.14, h7: 163 })), 0);
+  assert.ok(ritmoPts({ u5: 0.1, u7: 0.8, h7: 72 }) < -10);
+});
+
+test("la ventana de 5 h apretada pesa menos si vuelve en minutos", () => {
+  const puntaje = (h5: number) =>
+    elegir("codigo-acotado", cupos({ claude: { u5: 0.2, u7: 0.5 }, codex: { u5: 0.72, u7: 0.12, h5, h7: 163 } }), { perfil: "ahorro" }).candidatos.find((c) => c.modelo.startsWith("codex:") && !c.descartado_por)!.puntaje!;
+  assert.ok(puntaje(0.4) > puntaje(4));
+});

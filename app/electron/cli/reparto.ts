@@ -146,6 +146,12 @@ const PESO_CARGA = 12.0;
 const ESCALA_HOLGURA = 0.75;
 const PESO_PRESION_5H = 20.0;
 const UMBRAL_5H_APRETADA = 0.5;
+// Una ventana de 5 h que vuelve enseguida pesa poco: la penalidad crece hasta la hora, y con 20 % libre no cuenta como apretada en la última media hora.
+const CINCO_H_VUELVE_YA = 0.5;
+const CINCO_H_LIBRE_MIN = 0.2;
+// Al empezar la semana un 12 % usado no es pasarse del ritmo: el exceso vale 0 hasta 15 % usado y entero desde 40 %.
+const EXCESO_DESDE_USADO = 0.15;
+const EXCESO_ENTERO_USADO = 0.4;
 const UMBRAL_7D_APRETADO = 0.25;
 const UMBRAL_RITMO_SANO = 1.05;
 const MARGEN_HOLGURA_BANDA = 0.25;
@@ -2570,9 +2576,16 @@ function ritmoVentana(v: Obj, now: Date, plan: Plan, reserva = 0.0): Obj | null 
   return r;
 }
 
+/** El ratio que cuenta para el puntaje y la salud: sin castigar una semana recién reiniciada (ver EXCESO_DESDE_USADO). */
+function ratioEfectivo(rt: Obj): number {
+  if (rt.ratio <= 1 || rt.forzado === "ahorrar") return rt.ratio;
+  const peso = Math.max(0.0, Math.min(1.0, (rt.usado_w - EXCESO_DESDE_USADO) / (EXCESO_ENTERO_USADO - EXCESO_DESDE_USADO)));
+  return 1 + (rt.ratio - 1) * peso;
+}
+
 function puntosRitmo(rt: Obj, urg7: number, pesoRitmo: number, pesoBono: number, mult: number): [number, number] {
   const r = rt.ratio;
-  if (r > 1) return [-pesoRitmo * mult * Math.min(r - 1, TOPE_EXCESO), 0.0];
+  if (r > 1) return [-pesoRitmo * mult * Math.min(ratioEfectivo(rt) - 1, TOPE_EXCESO), 0.0];
   const e = rt.esperado;
   const presion = (1 - r * e) / Math.max(1 - e, 0.02);
   const atras = Math.max(0.0, Math.min(1.0, presion - 1.0));
@@ -2816,17 +2829,19 @@ const tieneGrupos = (s: Obj): boolean => provDe(s) === "google" || provDe(s) ===
 /** Holgura efectiva de una suscripción (la menor de sus ventanas conocidas; null si no hay dato). */
 const holguraDe = (c: Obj): number | null => (typeof c._holgura === "number" ? (c._holgura as number) : null);
 /** Penalidad progresiva cuando la ventana de 5 h está apretada (< 50 % libre): suave arriba, fuerte cerca de 0 %. */
-const presion5hDe = (libre5: number | null): number =>
-  libre5 !== null && libre5 < UMBRAL_5H_APRETADA ? PESO_PRESION_5H * Math.pow((UMBRAL_5H_APRETADA - libre5) / UMBRAL_5H_APRETADA, 2) : 0.0;
+const presion5hDe = (libre5: number | null, h5: number | null): number =>
+  libre5 !== null && libre5 < UMBRAL_5H_APRETADA ? PESO_PRESION_5H * Math.pow((UMBRAL_5H_APRETADA - libre5) / UMBRAL_5H_APRETADA, 2) * Math.max(0.0, Math.min(1.0, h5 ?? 1.0)) : 0.0;
 /** ¿La ventana semanal (7d) está sana? Sin exceso de ritmo (ratio <= 1,05) y con al menos 25 % libre. */
 function semanalSano(c: Obj): boolean {
   if (!esSuscripcion(c)) return true;
   if (typeof c._libre7 === "number" && (c._libre7 as number) < UMBRAL_7D_APRETADO) return false;
-  if (c.ritmo && typeof c.ritmo.ratio === "number" && (c.ritmo.ratio as number) > UMBRAL_RITMO_SANO) return false;
+  if (c.ritmo && typeof c.ritmo.ratio === "number" && ratioEfectivo(c.ritmo) > UMBRAL_RITMO_SANO) return false;
   return true;
 }
 /** ¿La ventana de 5 h está apretada (< 50 % libre)? */
-const cincoHApretada = (c: Obj): boolean => typeof c._libre5 === "number" && (c._libre5 as number) < UMBRAL_5H_APRETADA;
+const cincoHApretada = (c: Obj): boolean =>
+  typeof c._libre5 === "number" && (c._libre5 as number) < UMBRAL_5H_APRETADA &&
+  !(typeof c._h5 === "number" && (c._h5 as number) <= CINCO_H_VUELVE_YA && (c._libre5 as number) >= CINCO_H_LIBRE_MIN);
 /** ¿La suscripción está holgada en ambas ventanas (7d sano y 5h >= 50 % o sin dato)? */
 const suscripcionHolgada = (c: Obj): boolean => esSuscripcion(c) && semanalSano(c) && !cincoHApretada(c);
 /** Nivel de salud de cupo para el perfil `ahorro`: 0 gratis, 1 holgada, 2 7d sano + 5h apretada, 3 7d apretado/encima del ritmo. */
@@ -3116,6 +3131,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     let rt: Obj | null = null;
     let urg7: number | null = null;
     let libre5: number | null = null;
+    let h5: number | null = null;
     let libre7: number | null = null;
     for (const w of vents) {
       let topeW = topeH;
@@ -3125,7 +3141,10 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       }
       if (get(w, "usado") !== null) {
         const libre = 1 - w.usado;
-        if (w.id === "5h") libre5 = libre;
+        if (w.id === "5h") {
+          libre5 = libre;
+          h5 = verdad(get(w, "vuelve")) ? horasHasta(w.vuelve, now) : null;
+        }
         else if (w.id === "7d") {
           libre7 = libre;
           urg7 = urgenciaVentana(w, now, topeW);
@@ -3134,12 +3153,13 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     }
     const holguraMin = libre5 !== null && libre7 !== null ? Math.min(libre5, libre7) : (libre5 ?? libre7);
     oculto(cand, "_libre5", libre5);
+    oculto(cand, "_h5", h5);
     oculto(cand, "_libre7", libre7);
     oculto(cand, "_holgura", holguraMin);
     // 7d es primera prioridad y 5h segunda; la semana recién reiniciada no se aplasta por quedar 168 h.
     const holguraScore = libre7 !== null && libre5 !== null ? 0.95 * libre7 + 0.05 * libre5 : (libre7 ?? libre5 ?? 0.0);
     const urg = ESCALA_HOLGURA * holguraScore;
-    const presion5h = presion5hDe(libre5);
+    const presion5h = presion5hDe(libre5, h5);
     cand.urgencia = pyRound(urg, 3);
     cand.carga = get(carga, cand.clave, 0);
     const multCosto = sinRitmo ? 1.0 : perfil.costo;
