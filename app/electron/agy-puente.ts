@@ -4,7 +4,7 @@
 //
 //   node agy-puente.js --sid <uuid> --nombre <n> --modelo <gemini-…-low|medium|high> --cwd <carpeta>
 //   HILOS_AGY=<binario>                       el `agy` (default: `agy`; las pruebas ponen scripts/agy-falso.mjs)
-//   TRAMA_AGY_PREFACIO=<texto>                lo que se le dice antes del primer mensaje (agy no lee CLAUDE.md)
+//   TRAMA_AGY_PREFACIO_ARCHIVO=<archivo>  lo que se le dice antes del primer mensaje (acepta TRAMA_AGY_PREFACIO como respaldo)
 //   TRAMA_AGY_RELEVO=<archivo>                lo hablado con otro motor, si la conversación venía de uno (cambio de motor): va después del prefacio
 //
 // Continuidad: `agy --conversation <id>` retoma su conversación; el id queda en `$HILOS_STATE/gemini/<sid>.json`.
@@ -29,7 +29,7 @@ import { cortesDeEntorno, sinCortadas } from "./cortes.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { avisoDestrabo, REINTENTOS_MAX, Vigilante, type Bucle, type Senal } from "./destrabar.ts";
 import { cerrarDestrabo, registrarDestrabo } from "./destrabar-registro.ts";
-import { destrabarModelo, modeloAgy, notaCompactarGuardado } from "./modelos-config.ts";
+import { avancesVivoGuardado, destrabarModelo, modeloAgy, notaCompactarGuardado, orquestacionGuardada } from "./modelos-config.ts";
 import { carpetaHooksNota } from "./cierre-cupo-texto.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { ESTADO } from "./estado.ts";
@@ -42,7 +42,10 @@ const AGY = resolverAgy(process.env, os.homedir());
 /** Con `~/.local/bin` y la carpeta del `pa` en el PATH: es donde el líder de Gemini lo llama para delegar. */
 // Sin CLAUDE_CONFIG_DIR: el líder lo hereda para que Claude escriba donde la app lee, pero agy no es Claude.
 // TRAMA_LIDER_AGY: `pa` lo ve y lanza sus workers en --async (la herramienta de comandos de agy mata lo que queda vivo al terminar la llamada o el turno).
-const ENTORNO = { ...entornoAgy(Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CLAUDE_CONFIG_DIR")), os.homedir()), TRAMA_LIDER_AGY: "1" };
+const envHijo = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+  k !== "CLAUDE_CONFIG_DIR" && !/^TRAMA_(?:AGY|CODEX)_(?:PREFACIO(?:_ARCHIVO)?|RELEVO)$/i.test(k),
+));
+const ENTORNO = { ...entornoAgy(envHijo, os.homedir()), TRAMA_LIDER_AGY: "1" };
 /** Lo máximo que agy puede tardar en un turno (`--print-timeout`): un líder que delega espera a sus workers. */
 const TIMEOUT_TURNO = process.env.TRAMA_AGY_TIMEOUT ?? "6h";
 /** Cuánto de lo hablado se repite si hay que empezar una conversación nueva (caracteres). */
@@ -79,19 +82,33 @@ const sid = arg("sid") ?? "";
 const nombre = arg("nombre") ?? "";
 const modelo = arg("modelo") ?? "gemini-4-hydrogen-low";
 const cwd = arg("cwd") || process.cwd();
-// Si la conversación venía de otro motor, lider.ts deja lo hablado en un archivo (es largo: no entra en el entorno): va después del prefacio.
-const relevo = (() => {
-  try {
-    return process.env.TRAMA_AGY_RELEVO ? readFileSync(process.env.TRAMA_AGY_RELEVO, "utf8").trim() : "";
-  } catch {
-    return "";
-  }
-})();
-const prefacio = [process.env.TRAMA_AGY_PREFACIO ?? "", relevo].filter(Boolean).join("\n\n---\n\n");
 
-/** Lo que se descartó al volver atrás (lider.ts, `Guardado.cortes`): no se repite en una sesión nueva. Y si el relevo es de una vuelta atrás, ya trae todo. */
+function leerArchivo(archivo: string | undefined): string | undefined {
+  try {
+    return archivo ? readFileSync(archivo, "utf8") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const prefacioBase = leerArchivo(process.env.TRAMA_AGY_PREFACIO_ARCHIVO) ?? process.env.TRAMA_AGY_PREFACIO ?? "";
+const archivoRelevo = process.env.TRAMA_AGY_RELEVO;
+let relevoPendiente = leerArchivo(archivoRelevo)?.trim() ?? "";
+
+function consumirRelevo() {
+  if (!relevoPendiente || !archivoRelevo) return;
+  const usado = relevoPendiente;
+  relevoPendiente = "";
+  try {
+    // Un cierre por cupo puede haber escrito su propio resumen en ese archivo durante el turno.
+    if (leerArchivo(archivoRelevo)?.trim() === usado) rmSync(archivoRelevo, { force: true });
+  } catch {
+    /* el turno ya recibió el relevo */
+  }
+}
+
+/** Lo descartado al volver atrás queda fuera de lo hablado que se recupera. */
 const CORTES = cortesDeEntorno(process.env.TRAMA_CORTES);
-const SIN_REPETIR = process.env.TRAMA_SIN_REPETIR === "1";
 
 const DIR = path.join(ESTADO, "gemini");
 const TRANSCRIPT = path.join(DIR, `${sid}.jsonl`);
@@ -184,8 +201,6 @@ function guardarLado(id: string, contexto: number | null = leerLado().contexto, 
 
 /** Lo hablado, del transcript propio, en texto: para empezar en una conversación nueva de agy sin perder el hilo. */
 function hablado(): string {
-  // El relevo ya trae toda la conversación hasta el punto al que se volvió: no se repite en la sesión nueva.
-  if (SIN_REPETIR && !leerLado().conversation_id) return "";
   let texto = "";
   try {
     texto = readFileSync(TRANSCRIPT, "utf8");
@@ -197,6 +212,7 @@ function hablado(): string {
     if (!l) continue;
     try {
       const o = JSON.parse(l);
+      if (o.isMeta) continue;
       const c = o?.message?.content;
       if (o.type === "user" && typeof c === "string") partes.push(`${dueno()}: ${c}`);
       else if (o.type === "user" && Array.isArray(c)) {
@@ -270,6 +286,11 @@ function textoConImagenes(m: Mensaje): string {
     lineas.push(`[${dueno()} adjuntó ${m.imagenes.length} imagen(es), pero no se pudieron guardar para que las veas (${(e as Error).message}); pedile que las describa.]`);
   }
   return [m.texto, ...lineas].filter((x) => x.trim()).join("\n");
+}
+
+/** Las rutas de las imágenes sólo sirven mientras corre el turno. */
+function textoParaTranscript(m: Mensaje): string {
+  return m.imagenes.length ? `${m.texto}\n[${m.imagenes.length} imagen(es) adjunta(s)]`.trim() : m.texto;
 }
 
 /** «Mandar ya» pendientes: se entregan en el próximo límite de paso de agy (o a los `MS_DIRECTO`). */
@@ -369,6 +390,7 @@ function correrAgy(prompt: string, conversacion: string | null, tr: Traductor): 
       if (resto.trim()) emitir(resto, tr, v);
       hijo = null;
       if (actual?.v === v) actual = null;
+      if (!conversacion && tr.conversacion) consumirRelevo();
       if (v.corte) {
         for (const o of tr.cerrarAbiertas("El mensaje que mandaste a mitad del turno cortó este paso.")) escribir(o);
         return ok(v);
@@ -457,12 +479,13 @@ function escribir(o: Record<string, any>) {
 
 /** Lo que se le manda a agy: el prefacio, lo hablado si la conversación es nueva y el mensaje. */
 function conPrefacio(t: string, repetir: string) {
-  const partes = [prefacio];
-  if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
+  const partes = [prefacioBase];
+  if (relevoPendiente) partes.push(relevoPendiente);
+  else if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
   partes.push(`Mensaje ${deDueno()}:\n${t}`);
   const cuerpo = partes.filter(Boolean).join("\n\n---\n\n");
   const cmd = /^\/(\S+)/.exec(t.trim())?.[1];
-  return cmd && (prefacio || repetir) ? `/${cmd}\n\n${cuerpo}` : cuerpo;
+  return cmd && (prefacioBase || relevoPendiente || repetir) ? `/${cmd}\n\n${cuerpo}` : cuerpo;
 }
 
 /**
@@ -474,10 +497,10 @@ async function conDirectos(v: Vuelta, tr: Traductor): Promise<{ v: Vuelta; tr: T
     const conversacion = tr.conversacion ?? leerLado().conversation_id;
     const lote = directos.splice(0);
     if (!lote.length) break;
-    const previo = conversacion ? "" : hablado();
+    const previo = conversacion || relevoPendiente ? "" : hablado();
     for (const m of lote) eco(m.texto);
     const t = `${NOTA_DIRECTO()}\n${lote.map(textoConImagenes).join("\n\n")}`;
-    anotar({ type: "user", message: { role: "user", content: t } });
+    anotar({ type: "user", message: { role: "user", content: `${NOTA_DIRECTO()}\n${lote.map(textoParaTranscript).join("\n\n")}` } });
     tr = new Traductor({ sid, modelo, contextoPrevio: leerLado().contexto, pensamiento: razonamiento });
     tr.conversacion = conversacion;
     v = await correrAgy(conversacion ? t : conPrefacio(t, previo), conversacion, tr);
@@ -495,10 +518,11 @@ async function turno(m: Mensaje) {
   const texto = textoConImagenes(m);
   const lado = leerLado();
   // Lo hablado hasta ahora, antes de anotar este mensaje (por si hay que empezar una conversación nueva).
-  const previo = hablado();
-  anotar({ type: "user", message: { role: "user", content: texto } });
+  const previo = relevoPendiente ? "" : hablado();
   // `/compact` solo (o con un mensaje detrás): agy compacta de verdad la conversación. Sin conversación no hay qué compactar.
   const compactar = /^\/compact(?:\s|$)/i.test(texto.trim());
+  const soloCompactar = !m.imagenes.length && /^\/compact$/i.test(m.texto.trim());
+  anotar({ type: "user", ...(soloCompactar ? { isMeta: true } : {}), message: { role: "user", content: textoParaTranscript(m) } });
   let textoAgy = texto;
   if (!compactar && lado.pendienteNota) {
     if (lado.conversation_id) guardarLado(lado.conversation_id, lado.contexto, false);
@@ -515,11 +539,12 @@ async function turno(m: Mensaje) {
           : dev.nota;
       }
     }
-    textoAgy = [enc, recordatorioLiderPostCompact(process.platform, { avances: true }), texto].filter(Boolean).join("\n\n");
+    const recordatorio = recordatorioLiderPostCompact(process.platform, { avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo });
+    textoAgy = [enc, recordatorio, texto].filter(Boolean).join("\n\n");
   }
   const tr = new Traductor({ sid, modelo, compactar, contextoPrevio: lado.contexto, pensamiento: razonamiento });
   tr.conversacion = lado.conversation_id;
-  if (compactar && !lado.conversation_id && texto.trim().toLowerCase() === "/compact") {
+  if (soloCompactar && !lado.conversation_id) {
     for (const o of tr.fin(null)) escribir(o);
     return cerrarTurno();
   }

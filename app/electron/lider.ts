@@ -12,7 +12,7 @@ import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -102,7 +102,7 @@ import { log, silencio } from "./log.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
 import { temaDe, tituloLider } from "./tema.js";
 import { titulosFijos } from "./titulo-fijo.js";
-import { resumenDeTranscript } from "./resumen-traspaso.ts";
+import { resumenDeMensajes, resumenDeTranscript } from "./resumen-traspaso.ts";
 import { terminalAgentesGuardada } from "./preferencias.js";
 import { envTerminalAgentes, lineaChat, lineaSistemaLider } from "./terminal-agentes.ts";
 import { anotarCarpeta, anotarCarpetas } from "./proyectos-auto.ts";
@@ -581,7 +581,7 @@ async function extraDe(modelo: string, cwd: string | undefined): Promise<Extra> 
     return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("opencode"), pa: resolverPa(process.env, HOME), env: process.env, motor: "opencode", modelo: modelo.replace(/^opencode:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-opencode")(e), "")) };
   }
   // ChatGPT (codex-puente.ts): codex lee AGENTS.md pero no los CLAUDE.md de la persona: el mismo prefacio que dsh, con lo de codex.
-  if (clase === "codex") return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("codex"), pa: resolverPa(process.env, HOME), env: process.env, motor: "codex", modelo, avances, orquestador, plat }).catch((e) => (silencio("contexto-codex")(e), "")) };
+  if (clase === "codex") return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("codex"), pa: resolverPa(process.env, HOME), env: process.env, motor: "codex", modelo: modelo.replace(/^codex:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-codex")(e), "")) };
   return {};
 }
 
@@ -595,21 +595,18 @@ function normalizar(modelo: string, effort: string): { modelo: string; effort: s
   return c === "gemini" ? partirGemini(modelo, effort) : { modelo, effort };
 }
 
-/** El entorno de un puente (agy / dsh / opencode) sobre los cortes del líder (`electron/cortes.ts`). */
+/** El entorno de los puentes sobre los cortes del líder (`electron/cortes.ts`). */
 function cortesParaPuente(g: Guardado, clase: Clase, relevo: string | undefined): NodeJS.ProcessEnv {
-  if (!g.cortes?.length && !g.heredado) return {};
+  const cortes = g.cortes?.length ? { TRAMA_CORTES: JSON.stringify(g.cortes.slice(-50)) } : {};
+  // Dsh y OpenCode necesitan el aviso explícito de que el relevo ya trae todo lo hablado.
+  if (!relevo || (clase !== "dsh" && clase !== "opencode") || existsSync(lado(g.sid, clase))) return cortes;
   let completo = false;
   try {
-    // Un relevo de una vuelta atrás o de una rama es la conversación entera hasta el punto; el de un cambio de motor, sólo lo que le falta al motor.
-    completo = !!relevo && /^# Historial de esta conversación \((?:se volvió atrás|rama)\)/.test(readFileSync(relevo, "utf8").slice(0, 200));
+    completo = /^# Historial de esta conversación \((?:se volvió atrás|rama|cambio de motor)\)/.test(readFileSync(relevo, "utf8").slice(0, 200));
   } catch {
     /* sin relevo legible */
   }
-  const fam: Familia = clase === "gemini" ? "gemini" : clase === "dsh" ? "dsh" : clase === "codex" ? "codex" : "opencode";
-  return {
-    ...(g.cortes?.length ? { TRAMA_CORTES: JSON.stringify(g.cortes.slice(-50)) } : {}),
-    ...(completo && !existsSync(lado(g.sid, fam)) ? { TRAMA_SIN_REPETIR: "1" } : {}),
-  };
+  return completo ? { ...cortes, TRAMA_SIN_REPETIR: "1" } : cortes;
 }
 
 /** La cuenta agregada de Claude con que corre ese líder (`g.cuenta`), si sigue existiendo; `undefined`: la de siempre. */
@@ -697,8 +694,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   // Si la conversación venía de otro motor, lo hablado va aparte de los mensajes (prompt de sistema o prefacio): no ensucia el transcript.
   // (También el de una rama hecha con relevo o una vuelta atrás en un motor sin `--resume-session-at`: el archivo sólo existe si hace falta.)
   const relevo = existsSync(archivoRelevo(g.sid)) ? archivoRelevo(g.sid) : undefined;
-  // Los puentes de agy / dsh / opencode no repiten en una sesión nueva lo que se descartó al volver atrás; y si el relevo es de una vuelta atrás o
-  // de una rama (trae toda la conversación hasta el punto), tampoco repiten lo suyo: ya está en el relevo.
+  // En una sesión nueva los puentes respetan los cortes y no vuelven a agregar lo hablado si el relevo ya lo trae.
   const cortesPuente: NodeJS.ProcessEnv = clase === "gemini" || clase === "dsh" || clase === "opencode" || clase === "codex" ? cortesParaPuente(g, clase, relevo) : {};
   // Los servidores MCP propios de Trama (Ajustes > Conectores), sólo a líderes. Un archivo 0600 / el entorno del puente, nunca el argv; un fallo no impide lanzar.
   let mcpClaude: string | undefined;
@@ -757,6 +753,13 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   }
   const chat = lineaChat(plat);
   const prefacioPuente = extra.prefacio ? (extra.prefacio.includes(chat) ? extra.prefacio : `${chat}\n\n${extra.prefacio}`) : chat;
+  let prefacioArchivo: string | undefined;
+  if (clase === "gemini" || clase === "codex") {
+    // En Windows el prefacio puede superar el tope de una variable de entorno.
+    prefacioArchivo = path.join(ESTADO, "prefacios", `${g.sid}.md`);
+    mkdirSync(path.dirname(prefacioArchivo), { recursive: true, mode: 0o700 });
+    writeFileSync(prefacioArchivo, prefacioPuente, { mode: 0o600 });
+  }
   const lineaSistema =
     !local && !extra.ollama
       ? lineaSistemaLider(plat, terminal, { delegar: true, avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo })
@@ -767,8 +770,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
       ? spawn(
           process.execPath,
           [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
-          // Como el de Gemini: el Electron del motor como Node pelado. codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY); el prefacio va por el entorno.
-          { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: prefacioPuente, ...(relevo ? { TRAMA_CODEX_RELEVO: relevo } : {}) } },
+          // Como el de Gemini: el Electron del motor como Node pelado. Codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY).
+          { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: undefined, TRAMA_CODEX_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_CODEX_RELEVO: relevo } },
         )
       : clase === "opencode"
       ? spawn(
@@ -789,8 +792,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
       ? spawn(
           process.execPath,
           [PUENTE_AGY, "--sid", g.sid, "--nombre", g.nombre, "--modelo", idAgy(g.modelo, g.effort), "--cwd", base.cwd],
-          // El mismo Electron/Node que el motor, como Node pelado; el prefacio (agy no lee CLAUDE.md) va por el entorno.
-          { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: prefacioPuente, ...(relevo ? { TRAMA_AGY_RELEVO: relevo } : {}) } },
+          // El mismo Electron/Node que el motor, como Node pelado. Agy no lee CLAUDE.md: lo recibe en el prefacio.
+          { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } });
   const x: Proc = { p, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
@@ -1669,9 +1672,8 @@ async function haySesionClaude(g: Guardado): Promise<boolean> {
 /**
  * La conversación sigue con un modelo de otro motor (`modelo`): se anota el cambio (la vista pone una raya, y statusline / la barra
  * saben qué transcript leer) y se arma el relevo, que el motor nuevo lee al abrir su sesión. Sin nada hablado todavía no hay qué
- * relevar ni qué marcar. Si el motor nuevo ya tuvo una sesión en este líder (Claude → Gemini → Claude), su transcript sigue siendo
- * suyo: Claude retoma la suya y el relevo trae sólo lo que pasó después; un puente abre una sesión de agy / dsh nueva (la anterior
- * se aparta) y repite lo suyo de antes, como cuando agy pierde una conversación.
+ * relevar ni qué marcar. Claude puede retomar su sesión y recibir sólo lo que pasó después. Los puentes abren una sesión nueva
+ * con el historial unificado, en orden y con los cortes aplicados.
  */
 async function cambiarDeMotor(g: Guardado, modelo: string): Promise<string | undefined> {
   const antes = familiaDeModelo(g.modelo);
@@ -1682,9 +1684,10 @@ async function cambiarDeMotor(g: Guardado, modelo: string): Promise<string | und
   const resumen = resumenDelModelo(await readFile(archivo, "utf8").catch(() => null));
   const nota = leerNotaGuardada(ESTADO, g.sid);
   await rm(archivo, { force: true });
-  // Una rama con relevo (`heredado`) todavía sin transcript propio también tiene qué relevar: lo heredado.
-  if (!hubo && !g.heredado) {
-    const solo = sumarAlRelevo("", { resumen, nota });
+  const tope = localDe(modelo) || claseDeModelo(modelo) === "ollama" || modelo.startsWith("dsh:ollama/") ? 12_000 : undefined;
+  // Un líder sin transcript del motor actual puede tener historial de otros motores o de una rama.
+  if (!hubo && !conVista(g)) {
+    const solo = sumarAlRelevo("", { resumen, nota, tope });
     if (solo) {
       await mkdir(path.dirname(archivo), { recursive: true });
       await writeFile(archivo, solo + "\n", { mode: 0o600 });
@@ -1692,33 +1695,43 @@ async function cambiarDeMotor(g: Guardado, modelo: string): Promise<string | und
     return;
   }
   const todo = conVista(g) ? await convUnida(g) : await convDe(`${g.sid}#${antes}`, hubo);
-  // Lo que el motor nuevo ya tiene en su propia sesión: sólo se le cuenta lo posterior.
-  const propio = await transcriptFamilia(g.sid, ahora, g.cwd);
+  const propio = ahora === "claude" ? await transcriptFamilia(g.sid, ahora, g.cwd) : null;
+  let claudeCortado: string | undefined;
   let desde: number | undefined;
   let retomaEn: string | undefined;
   if (propio) {
-    const suya = await convDe(`${g.sid}#${ahora}`, propio);
-    const horas = suya.todos.map(msDe).filter((h): h is number => h !== null);
-    if (horas.length) desde = Math.max(...horas);
-    // Tras volver atrás con un corte, lo que la vista ya no muestra sigue en el archivo de Claude: retoma en su último mensaje visible.
-    if (ahora === "claude" && g.cortes?.length) {
-      const visible = todo.todos.findLast((m) => m.motor === "claude" && m.uuid);
-      const ultimo = suya.todos.findLast((m) => m.uuid);
-      const cad = visible?.uuid && ultimo && ultimo.uuid !== visible.uuid ? await cadenaHasta(propio, visible.uuid) : null;
-      if (visible?.uuid && cad && !cad.previa) {
-        retomaEn = visible.uuid;
-        desde = msDe(visible) ?? desde;
+    const visible = g.cortes?.length ? todo.todos.findLast((m) => m.motor === "claude" && m.uuid) : undefined;
+    if (g.cortes?.length && !visible) {
+      claudeCortado = propio;
+    } else {
+      const suya = await convDe(`${g.sid}#claude`, propio);
+      const horas = suya.todos.map(msDe).filter((h): h is number => h !== null);
+      if (horas.length) desde = Math.max(...horas);
+      // Lo descartado sigue en el archivo de Claude. Retomá en el último mensaje visible si todavía lo puede cargar.
+      if (visible?.uuid && suya.todos.findLast((m) => m.uuid)?.uuid !== visible.uuid) {
+        const cad = await cadenaHasta(propio, visible.uuid);
+        if (cad && !cad.previa) {
+          retomaEn = visible.uuid;
+          desde = msDe(visible) ?? desde;
+        }
       }
     }
   }
-  const relevo = armarRelevo(todo.todos, { de: g.modelo, a: modelo, ...(desde !== undefined ? { desde } : {}) });
-  const texto = sumarAlRelevo(relevo.texto, { resumen, nota });
+  const relevo = armarRelevo(todo.todos, { de: g.modelo, a: modelo, desde, tope });
+  const texto = sumarAlRelevo(relevo.texto, { resumen, nota, tope });
   if (texto) {
     await mkdir(path.dirname(archivo), { recursive: true });
     await writeFile(archivo, texto + "\n", { mode: 0o600 });
   }
-  // Un puente sólo abre su sesión de agy / dsh con el prefacio si no hay una anotada: la anterior se aparta (su transcript queda).
-  if (ahora !== "claude" && propio) await rename(lado(g.sid, ahora), `${lado(g.sid, ahora)}.previa`).catch(() => {});
+  if (claudeCortado) {
+    // Se cortaron todos sus mensajes. Apartá el archivo para abrir con --session-id y conservar una copia de la sesión anterior.
+    await rename(claudeCortado, `${claudeCortado}.previa-${randomUUID()}`);
+  } else if (ahora !== "claude") {
+    const sesion = lado(g.sid, ahora);
+    await rename(sesion, `${sesion}.previa`).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+  }
   (g.cambios ??= []).push({ ts: Date.now(), de: g.modelo, a: modelo });
   log.escribir("info", "lider", `cambio de motor: "${g.nombre}" (${g.sid}) ${g.modelo} → ${modelo}; relevo de ${relevo.incluidos} mensajes${relevo.omitidos ? ` (${relevo.omitidos} omitidos)` : ""}`);
   return retomaEn;
@@ -2014,8 +2027,8 @@ export async function ramificar(x: { sid: string; uuid: string; modelo: string; 
 }
 
 /**
- * «Seguir con otro modelo» (#1791, parte 3): un líder NUEVO, en la misma carpeta y con el mismo modo y cuenta, cuyo primer mensaje es el
- * resumen de traspaso de la conversación de `sid` (electron/resumen-traspaso.ts). La anterior no se toca. Sin nada hablado que resumir
+ * «Seguir con otro modelo» (#1791, parte 3): un líder nuevo en la misma carpeta y modo (misma cuenta si es de su familia)
+ * cuyo primer mensaje es el resumen de traspaso de la conversación de `sid` (electron/resumen-traspaso.ts). Sin nada hablado que resumir
  * (sin transcript, o vacío) tira `main.traspasoVacio`. Devuelve el sid del nuevo.
  */
 export async function seguirCon(x: { sid: string; modelo: string; effort: string; pedido?: string }): Promise<string> {
@@ -2023,10 +2036,31 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
   const origen = (await lideresApp()).find((l) => l.sid === sid);
   const t = await transcriptDe(sid, origen?.cwd);
-  const resumen = t ? await resumenDeTranscript(t, { modeloAnterior: origen?.modelo, motivo: "seguís con otro modelo", pedido: x.pedido }) : null;
-  if (!resumen) throw errorT("main.traspasoVacio");
   const cwd = origen?.cwd ?? (t ? await cwdDe(t) : undefined);
-  return nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, ...(origen?.cuenta ? { cuenta: origen.cuenta } : {}) });
+  const opciones = { modeloAnterior: origen?.modelo, motivo: "seguís con otro modelo", pedido: x.pedido, enGit: await carpetaEnGit(cwd ?? HOME) };
+  let resumen: string | null = null;
+  if (origen) {
+    const todo = conVista(origen) ? await convUnida(origen) : await convDe(`${sid}#${familiaDeModelo(origen.modelo)}`, t);
+    if (todo.todos.some((m) => !m.marcas.meta && (m.texto || m.det.length || m.imagenes?.length))) {
+      resumen = resumenDeMensajes(todo.todos, opciones);
+    }
+  } else if (t) resumen = await resumenDeTranscript(t, opciones);
+  if (!resumen) throw errorT("main.traspasoVacio");
+  const cuenta = origen && familiaDeModelo(origen.modelo) === familiaDeModelo(x.modelo) ? origen.cuenta : undefined;
+  return nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
+}
+
+/** Busca también un `.git` de worktree (archivo) en las carpetas padre, hasta home o la raíz. */
+async function carpetaEnGit(cwd: string): Promise<boolean> {
+  if (!(await stat(cwd).catch(() => null))?.isDirectory()) return false;
+  const home = path.resolve(HOME);
+  let dir = path.resolve(cwd);
+  for (;;) {
+    if (await access(path.join(dir, ".git")).then(() => true, () => false)) return true;
+    const padre = path.dirname(dir);
+    if (padre === dir || path.relative(home, dir) === "") return false;
+    dir = padre;
+  }
 }
 
 /** El `cwd` de un transcript, de su principio. */

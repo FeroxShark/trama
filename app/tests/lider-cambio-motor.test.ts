@@ -4,11 +4,12 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { esperarHasta } from "./esperar.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -32,6 +33,7 @@ process.env.TRAMA_MODELOS = path.join(tmp, "no-existe.json");
 process.env.TRAMA_DUENO = "Ana";
 process.env.HILOS_CLAUDE = path.join(import.meta.dirname, "..", "scripts", "claude-falso.mjs");
 process.env.HILOS_AGY = path.join(import.meta.dirname, "..", "scripts", "agy-falso.mjs");
+process.env.HILOS_CODEX = path.join(import.meta.dirname, "..", "scripts", "codex-falso.mjs");
 process.env.TRAMA_FALSO_LOG = path.join(tmp, "falso.log");
 process.env.HILOS_PA = path.join(tmp, "fuera-del-path", "pa");
 process.env.PATH = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
@@ -47,27 +49,20 @@ after(async () => {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function hasta(f: () => boolean, ms = 20_000) {
-  const t0 = Date.now();
-  while (!f()) {
-    if (Date.now() - t0 > ms) throw new Error("no pasó a tiempo");
-    await espera(20);
-  }
-}
+const hasta = (f: () => boolean, ms = 20_000) => esperarHasta(f, { tope: ms });
 const de = (sid: string, tipo: string) => eventos.filter((x) => x.sid === sid && x.e.tipo === tipo).map((x) => x.e);
 const log = () => (existsSync(process.env.TRAMA_FALSO_LOG!) ? readFileSync(process.env.TRAMA_FALSO_LOG!, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
-const llamadasAgy = () => log().filter((l) => "prompt" in l);
+const llamadasAgy = () => log().filter((l) => "prompt" in l && !l.codex);
 
 /** Un transcript de Claude escrito a mano (el claude falso no escribe ninguno): turnos de texto, un Bash, un resultado y una imagen. */
-function escribirTranscriptClaude(sid: string, turnos: { rol: "user" | "assistant"; texto: string; cmd?: string; imagen?: boolean }[], t0 = Date.now() - 3_600_000) {
+function escribirTranscriptClaude(sid: string, turnos: { rol: "user" | "assistant"; texto: string; cmd?: string; imagen?: boolean; ts?: number }[], t0 = Date.now() - 3_600_000) {
   const dir = path.join(process.env.CLAUDE_CONFIG_DIR!, "projects", dirProyecto(home));
   mkdirSync(dir, { recursive: true });
   let padre: string | null = null;
   const lineas: string[] = [];
   turnos.forEach((t, k) => {
     const uuid = `00000000-0000-4000-8000-${String(k + 1).padStart(12, "0")}`;
-    const base = { uuid, parentUuid: padre, sessionId: sid, cwd: home, isSidechain: false, timestamp: new Date(t0 + k * 1000).toISOString() };
+    const base = { uuid, parentUuid: padre, sessionId: sid, cwd: home, isSidechain: false, timestamp: new Date(t.ts ?? t0 + k * 1000).toISOString() };
     if (t.rol === "user") {
       const content: unknown[] = [{ type: "text", text: t.texto }];
       if (t.imagen) content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } });
@@ -267,4 +262,129 @@ test("retomar un líder cerrado de Gemini eligiendo un modelo de Claude ya no fa
   await hasta(() => de(sid, "fin").length === 2);
   assert.equal((await lider.lideresApp()).find((x) => x.sid === sid)!.modelo, "claude-opus-5-5");
   assert.equal((await lider.lideresApp()).find((x) => x.sid === sid)!.cambios?.length, 1);
+});
+
+const modelos = { Claude: "claude-opus-5-5", Gemini: "gemini-4-argon", Codex: "codex:gpt-6.1-sol" };
+for (const motores of [
+  ["Claude", "Codex"],
+  ["Gemini", "Codex"],
+  ["Gemini", "Claude", "Gemini"],
+  ["Claude", "Gemini", "Claude", "Gemini"],
+  ["Codex", "Claude", "Codex"],
+] as const) {
+  test(`${motores.join(" → ")} conserva los turnos en orden y sin duplicados en el relevo`, { timeout: 90_000 }, async () => {
+    const turnos = motores.map((_, i) => `turno de prueba T${i + 1}`);
+    const sid = await lider.nuevo({ modelo: modelos[motores[0]], effort: "high", texto: turnos[0] });
+    const deClaude: { rol: "user"; texto: string; ts: number }[] = [];
+    for (const [i, motor] of motores.entries()) {
+      const antes = log().length;
+      if (i) await lider.mandar({ sid, modelo: modelos[motor], effort: "high", texto: turnos[i] });
+      await hasta(() => de(sid, "fin").length === i + 1);
+      assert.equal(de(sid, "fin")[i].error, null);
+      if (motor === "Claude") {
+        // Claude falso habla por el stream pero no escribe su transcript.
+        deClaude.push({ rol: "user", texto: turnos[i], ts: Date.now() });
+        escribirTranscriptClaude(sid, deClaude);
+        if (i) {
+          const c = log().slice(antes).find((l) => l.args.includes("--output-format"))!;
+          assert.equal(c.args.includes("--resume"), deClaude.length > 1);
+          const relevo = readFileSync(lider.archivoRelevo(sid), "utf8");
+          assert.match(relevo, new RegExp(`Ana: ${turnos[i - 1]}`));
+          if (deClaude.length > 1) assert.ok(!relevo.includes(`Ana: ${deClaude[0].texto}`));
+        }
+      } else if (i) {
+        const { args, prompt } = log().slice(antes).find((l) => typeof l.prompt === "string")!;
+        assert.ok(!args.includes("--conversation") && !args.includes("resume"));
+        assert.doesNotMatch(prompt, /Lo que ya hablaron antes de que se perdiera/);
+        assert.deepEqual([...prompt.matchAll(/^Ana: (turno de prueba T\d+)$/gm)].map((m) => m[1]), turnos.slice(0, i));
+        assert.match(prompt, new RegExp(`Mensaje de Ana:\n${turnos[i]}$`));
+        await hasta(() => !existsSync(lider.archivoRelevo(sid)));
+      }
+    }
+    const pag = await lider.conversacionLider({ sid, n: 100 });
+    assert.deepEqual(pag.mensajes.filter((m) => m.rol === "user").map((m) => m.texto), turnos);
+
+    if (motores[0] === "Codex") {
+      const antes = log().length;
+      await lider.mandar({ sid, modelo: modelos.Codex, effort: "high", texto: "/compact" });
+      await hasta(() => de(sid, "fin").length === motores.length + 1);
+      await lider.mandar({ sid, modelo: modelos.Codex, effort: "high", texto: "después de compactar" });
+      await hasta(() => de(sid, "fin").length === motores.length + 2);
+      const vista = log().slice(antes).filter((l) => l.codex);
+      assert.equal(vista.length, 1);
+      assert.doesNotMatch(vista[0].prompt, /Historial de esta conversación|turno de prueba|\/compact/);
+      const transcript = readFileSync((await lider.transcriptDe(sid))!, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      assert.equal(transcript.find((l) => l.message?.content === "/compact")?.isMeta, true);
+    }
+  });
+}
+
+test("si un corte dejó a Claude sin mensajes visibles, abre una sesión fresca al volver", { timeout: 60_000 }, async () => {
+  const sid = await lider.nuevo({ modelo: modelos.Gemini, effort: "high", texto: "antes del corte total" });
+  await hasta(() => de(sid, "fin").length === 1);
+  const pag = await lider.conversacionLider({ sid, n: 100 });
+  const uuid = pag.mensajes.find((m) => m.rol === "user")!.uuid!;
+  await lider.mandar({ sid, modelo: modelos.Claude, effort: "high", texto: "Claude cortado" });
+  await hasta(() => de(sid, "fin").length === 2);
+  escribirTranscriptClaude(sid, [{ rol: "user", texto: "Claude cortado", ts: Date.now() }]);
+  await lider.mandar({ sid, modelo: modelos.Gemini, effort: "high", texto: "Gemini cortado" });
+  await hasta(() => de(sid, "fin").length === 3);
+  await lider.rebobinar({ sid, uuid, modelo: modelos.Gemini, effort: "high", texto: "después del corte total" });
+  await hasta(() => de(sid, "fin").length === 4);
+  const antes = log().length;
+  await lider.mandar({ sid, modelo: modelos.Claude, effort: "high", texto: "Claude vuelve" });
+  await hasta(() => de(sid, "fin").length === 5);
+  const c = log().slice(antes).find((l) => l.args.includes("--output-format"))!;
+  assert.ok(c.args.includes("--session-id") && !c.args.includes("--resume"));
+  const relevo = readFileSync(lider.archivoRelevo(sid), "utf8");
+  assert.match(relevo, /Ana: antes del corte total[\s\S]*Ana: después del corte total/);
+  assert.doesNotMatch(relevo, /Claude cortado|Gemini cortado/);
+});
+
+test("Gemini y Codex reciben el prefacio por archivo y sus binarios no heredan las variables privadas", { timeout: 60_000 }, async (t) => {
+  const variables = ["AGY", "CODEX"].flatMap((motor) => ["PREFACIO", "PREFACIO_ARCHIVO", "RELEVO"].map((dato) => `TRAMA_${motor}_${dato}`));
+  for (const v of variables) process.env[v] = "MARCA-INLINE";
+  t.after(() => { for (const v of variables) delete process.env[v]; });
+  for (const [motor, bin] of [["Gemini", "AGY"], ["Codex", "CODEX"]] as const) {
+    const clave = `HILOS_${bin}`;
+    const falso = process.env[clave]!;
+    const envoltorio = path.join(tmp, `entorno-${bin}.mjs`);
+    writeFileSync(envoltorio, [
+      "#!/usr/bin/env node",
+      `const privadas = ${JSON.stringify(variables)}.filter((v) => v in process.env);`,
+      'if (privadas.length) throw new Error(privadas.join(", "));',
+      `await import(${JSON.stringify(falso)});`,
+    ].join("\n"), { mode: 0o700 });
+    process.env[clave] = envoltorio;
+    try {
+      const texto = "turno con prefacio de archivo";
+      const sid = await lider.nuevo({ modelo: modelos[motor], effort: "high", texto });
+      await hasta(() => de(sid, "fin").length === 1);
+      assert.equal(de(sid, "fin")[0].error, null);
+      const archivo = path.join(process.env.HILOS_STATE!, "prefacios", `${sid}.md`);
+      assert.equal(statSync(archivo).mode & 0o777, 0o600);
+      const prefacio = readFileSync(archivo, "utf8");
+      assert.match(prefacio, /MARCA-CLAUDE-MD/);
+      assert.ok(log().at(-1)!.prompt.startsWith(prefacio));
+      assert.doesNotMatch(log().at(-1)!.prompt, /MARCA-INLINE|El modelo con el que corrés es `codex:/);
+    } finally {
+      process.env[clave] = falso;
+    }
+  }
+});
+
+test("Gemini recibe la ruta de la imagen en el turno y guarda el adjunto y /compact sin datos transitorios", { timeout: 60_000 }, async () => {
+  const sid = await lider.nuevo({ modelo: modelos.Gemini, effort: "high", texto: "", imagenes: [{ tipo: "image/png", datos: "AAAA" }] });
+  await hasta(() => de(sid, "fin").length === 1);
+  const imagen = path.join(process.env.HILOS_STATE!, "gemini", sid, "img-1.png");
+  assert.ok(llamadasAgy().at(-1)!.prompt.includes(imagen));
+  assert.ok(existsSync(imagen));
+  await lider.mandar({ sid, modelo: modelos.Gemini, effort: "high", texto: "/compact" });
+  await hasta(() => de(sid, "fin").length === 2);
+  const usuarios = readFileSync((await lider.transcriptDe(sid))!, "utf8").trim()
+    .split("\n").map((l) => JSON.parse(l)).filter((l) => l.type === "user");
+  assert.equal(usuarios[0].message.content, "[1 imagen(es) adjunta(s)]");
+  assert.equal(usuarios[1].message.content, "/compact");
+  assert.equal(usuarios[1].isMeta, true);
+  assert.ok(!existsSync(imagen));
 });

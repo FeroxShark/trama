@@ -5,7 +5,7 @@
 //
 //   node codex-puente.js --sid <uuid> --nombre <n> --modelo <codex:gpt-6.1-sol> --effort <low|medium|high> --cwd <carpeta> --modo <modo>
 //   HILOS_CODEX=<binario>         el `codex` (default: el que encuentra `resolverCodex`; las pruebas ponen scripts/codex-falso.mjs)
-//   TRAMA_CODEX_PREFACIO=<texto>  lo que se le dice antes del primer mensaje (codex lee AGENTS.md, no los CLAUDE.md de la persona)
+//   TRAMA_CODEX_PREFACIO_ARCHIVO=<archivo>  lo que se le dice antes del primer mensaje (acepta TRAMA_CODEX_PREFACIO como respaldo)
 //   TRAMA_CODEX_RELEVO=<archivo>  lo hablado con otro motor, si la conversación venía de uno: va después del prefacio
 //
 // La cuenta: el login de ChatGPT de `codex` (`codex login`). Nunca `OPENAI_API_KEY` ni `CODEX_API_KEY`: se sacan del entorno.
@@ -46,7 +46,10 @@ function arg(nombre: string): string | null {
 
 const sid = arg("sid") ?? "";
 const nombre = arg("nombre") ?? "";
-const ENTORNO = entornoCodexLider(process.env, os.homedir(), { sid, nombre });
+const envHijo = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+  !/^TRAMA_(?:AGY|CODEX)_(?:PREFACIO(?:_ARCHIVO)?|RELEVO)$/i.test(k),
+));
+const ENTORNO = entornoCodexLider(envHijo, os.homedir(), { sid, nombre });
 function modeloCodexPorDefecto(): string {
   const modelos = leerCodexModelos();
   return aliasMasNuevosCodex(modelos).sol?.id ?? modelos[0]!.id;
@@ -59,16 +62,31 @@ const modelo = `codex:${modeloCodex}`;
 const cwd = arg("cwd") || process.cwd();
 let modo = arg("modo") ?? "bypassPermissions";
 
-const relevo = (() => {
+function leerArchivo(archivo: string | undefined): string | undefined {
   try {
-    return process.env.TRAMA_CODEX_RELEVO ? readFileSync(process.env.TRAMA_CODEX_RELEVO, "utf8").trim() : "";
+    return archivo ? readFileSync(archivo, "utf8") : undefined;
   } catch {
-    return "";
+    return undefined;
   }
-})();
-const prefacio = [process.env.TRAMA_CODEX_PREFACIO ?? "", relevo].filter(Boolean).join("\n\n---\n\n");
+}
+
+const prefacioBase = leerArchivo(process.env.TRAMA_CODEX_PREFACIO_ARCHIVO) ?? process.env.TRAMA_CODEX_PREFACIO ?? "";
+const archivoRelevo = process.env.TRAMA_CODEX_RELEVO;
+let relevoPendiente = leerArchivo(archivoRelevo)?.trim() ?? "";
+
+function consumirRelevo() {
+  if (!relevoPendiente || !archivoRelevo) return;
+  const usado = relevoPendiente;
+  relevoPendiente = "";
+  try {
+    // Un cierre por cupo puede haber escrito su propio resumen en ese archivo durante el turno.
+    if (leerArchivo(archivoRelevo)?.trim() === usado) rmSync(archivoRelevo, { force: true });
+  } catch {
+    /* el turno ya recibió el relevo */
+  }
+}
+
 const CORTES = cortesDeEntorno(process.env.TRAMA_CORTES);
-const SIN_REPETIR = process.env.TRAMA_SIN_REPETIR === "1";
 
 const DIR = path.join(ESTADO, "codex");
 const TRANSCRIPT = path.join(DIR, `${sid}.jsonl`);
@@ -173,7 +191,6 @@ function guardarLado(
 
 /** Lo hablado, del transcript propio, en texto: para empezar en una conversación nueva de codex sin perder el hilo. */
 function hablado(): string {
-  if (SIN_REPETIR && !leerLado().thread_id) return "";
   let texto = "";
   try {
     texto = readFileSync(TRANSCRIPT, "utf8");
@@ -185,6 +202,7 @@ function hablado(): string {
     if (!l) continue;
     try {
       const o = JSON.parse(l);
+      if (o.isMeta) continue;
       const c = o?.message?.content;
       if (o.type === "user" && typeof c === "string") partes.push(`${dueno()}: ${c}`);
       else if (o.type === "assistant" && Array.isArray(c)) {
@@ -322,6 +340,7 @@ function correrCodex(prompt: string, thread: string | null, imagenes: string[], 
         v.sinConversacion = true;
         return ok(v);
       }
+      if (!thread && tr.conversacion) consumirRelevo();
       const dijo = stderr.trim().split("\n").slice(-2).join(" · ");
       const error = interrumpido ? null : (motivo ?? (codigo ? `codex salió con el código ${codigo}${dijo ? `: ${dijo}` : ""}` : null));
       for (const o of tr.fin(error)) escribir(o);
@@ -364,13 +383,16 @@ async function consumirEncabezadoNota(): Promise<string> {
 
 /** Lo que se le manda a codex en una conversación nueva: el prefacio, recordatorio/nota si corresponde, lo hablado si se perdió la anterior y el mensaje. */
 function conPrefacio(t: string, repetir: string, opts?: { recordatorio?: boolean; nota?: string }) {
-  const partes = [prefacio];
-  if (opts?.recordatorio) {
-    const rec = recordatorioPostCompact();
-    if (!prefacio.includes(rec)) partes.push(rec);
+  const partes = [prefacioBase];
+  if (relevoPendiente) partes.push(relevoPendiente);
+  else {
+    if (opts?.recordatorio) {
+      const rec = recordatorioPostCompact();
+      if (!prefacioBase.includes(rec)) partes.push(rec);
+    }
+    if (opts?.nota) partes.push(opts.nota);
+    if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
   }
-  if (opts?.nota) partes.push(opts.nota);
-  if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
   partes.push(`Mensaje ${deDueno()}:\n${t}`);
   return partes.filter(Boolean).join("\n\n---\n\n");
 }
@@ -383,9 +405,10 @@ async function turno(m: Mensaje) {
   limpiarImagenes();
   const imagenes = guardarImagenes(m);
   const lado = leerLado();
-  const previo = hablado();
+  const previo = relevoPendiente ? "" : hablado();
+  const soloCompactar = !m.imagenes.length && /^\/compact$/i.test(m.texto.trim());
   // Sin esto un mensaje de sólo imágenes quedaba vacío en el transcript (y en lo hablado que se repite).
-  anotar({ type: "user", message: { role: "user", content: m.imagenes.length ? `${m.texto}\n[${m.imagenes.length} imagen(es) adjunta(s)]`.trim() : m.texto } });
+  anotar({ type: "user", ...(soloCompactar ? { isMeta: true } : {}), message: { role: "user", content: m.imagenes.length ? `${m.texto}\n[${m.imagenes.length} imagen(es) adjunta(s)]`.trim() : m.texto } });
   // Si alguna imagen no se pudo guardar, codex lo sabe (si no, contestaría como si no hubiera venido nada).
   const textoCodex = imagenes.length < m.imagenes.length ? `${m.texto}\n[${dueno()} adjuntó ${m.imagenes.length} imagen(es), pero no se pudieron guardar para que las veas; pedile que las describa.]`.trim() : m.texto;
   // `/compact`: reinicia la sesión limpia de codex y marca `pendiente_nota` para re-inyectar la nota y el recordatorio de Trama en el próximo turno.

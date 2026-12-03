@@ -4,7 +4,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -28,14 +28,22 @@ process.env.CLAUDE_CONFIG_DIR = path.join(tmp, "claude");
 process.env.PA_STATE = path.join(tmp, "pa");
 process.env.PROYECTOS_REGISTRY = path.join(tmp, "sin-registry.json");
 process.env.HILOS_CLAUDE = path.join(import.meta.dirname, "..", "scripts", "claude-falso.mjs");
+process.env.HILOS_AGY = path.join(import.meta.dirname, "..", "scripts", "agy-falso.mjs");
+process.env.HILOS_CODEX = path.join(import.meta.dirname, "..", "scripts", "codex-falso.mjs");
 process.env.HILOS_PA = path.join(import.meta.dirname, "..", "scripts", "pa-falso.sh");
 const dicho = path.join(tmp, "dicho.jsonl");
+const log = path.join(tmp, "falso.log");
 process.env.TRAMA_FALSO_DICHO = dicho;
+process.env.TRAMA_FALSO_LOG = log;
+process.env.TRAMA_FALSO_MS = "10";
 
 const lider = await import("../electron/lider.ts");
 const { dirProyecto } = await import("../electron/lider-arma.ts");
 const { argvSeguirCon, MODELO_SEGUIR } = await import("../electron/paneles.ts");
-after(() => lider.cerrarTodos(true));
+after(async () => {
+  await lider.cerrarTodos(true);
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 const ID = "20261101-130000-2191095";
 const motivo = (e: unknown) => String((e as Error).message);
@@ -78,6 +86,54 @@ test("líder: arranca uno nuevo en la misma carpeta y con el mismo modo, y su pr
   const texto = dijo().find((d) => d.sid === nuevo)!.texto;
   assert.match(texto, /Arreglá el login de la tienda demo\./);
   assert.match(texto, /test del caso vacío/);
+  assert.doesNotMatch(texto, /git status|git log/);
+});
+
+test("líder: seguir desde Claude y Gemini resume la vista con cortes y no pasa la cuenta al otro proveedor", { timeout: 60_000 }, async () => {
+  const repo = path.join(tmp, "repo");
+  const carpeta = path.join(repo, "subcarpeta");
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(path.join(repo, ".git"), "gitdir: ../git-del-worktree\n");
+  const claude = "claude-opus-5-5";
+  const gemini = "gemini-4-argon";
+  const codex = "codex:gpt-6.1-sol";
+  const fin: string[] = [];
+  lider.alEvento((sid, e) => { if (e.tipo === "fin") fin.push(sid); });
+  const esperarTurno = (sid: string, n: number) => esperarHasta(() => fin.filter((s) => s === sid).length >= n, { tope: 25_000 });
+  const esfuerzo = { effort: "high" };
+  const sid = await lider.nuevo({ modelo: claude, texto: "pedido original en Claude", carpeta, ...esfuerzo });
+  await esperarTurno(sid, 1);
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR!, "projects", dirProyecto(carpeta));
+  mkdirSync(dir, { recursive: true });
+  const timestamp = new Date(Date.now() - 1000).toISOString();
+  writeFileSync(path.join(dir, `${sid}.jsonl`), JSON.stringify({ type: "user", cwd: carpeta, timestamp, message: { role: "user", content: "pedido original en Claude" } }) + "\n");
+
+  await lider.mandar({ sid, modelo: gemini, texto: "pedido inicial de Gemini", ...esfuerzo });
+  await esperarTurno(sid, 2);
+  const pag = await lider.conversacionLider({ sid, n: 100 });
+  const uuid = pag.mensajes.find((m) => m.texto === "pedido inicial de Gemini")!.uuid!;
+  await lider.mandar({ sid, modelo: gemini, texto: "pedido que se descartó", ...esfuerzo });
+  await esperarTurno(sid, 3);
+  await lider.rebobinar({ sid, uuid, modelo: gemini, texto: "pedido vigente de Gemini", ...esfuerzo });
+  await esperarTurno(sid, 4);
+
+  const origen = (await lider.lideresApp()).find((g) => g.sid === sid)!;
+  origen.cuenta = "cuenta-de-claude-ya-borrada";
+  const nuevo = await lider.seguirCon({ sid, modelo: codex, pedido: "agregá una prueba", ...esfuerzo });
+  await esperarTurno(nuevo, 1);
+  const nuevoGuardado = (await lider.lideresApp()).find((g) => g.sid === nuevo)!;
+  assert.equal(nuevoGuardado.cuenta, undefined);
+  assert.equal(nuevoGuardado.cwd, carpeta);
+  assert.equal(origen.cuenta, "cuenta-de-claude-ya-borrada");
+
+  const { prompt } = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)).findLast((l) => l.codex)!;
+  const resumen = prompt.slice(prompt.indexOf("# Traspaso:"));
+  assert.match(resumen, /pedido original en Claude/);
+  assert.match(resumen, /pedido inicial de Gemini/);
+  assert.match(resumen, /pedido vigente de Gemini/);
+  assert.match(resumen, /agregá una prueba/);
+  assert.match(resumen, /`git status` y `git log`/);
+  assert.doesNotMatch(resumen, /pedido que se descartó/);
 });
 
 test("líder: sin transcript no hay qué resumir y no nace ninguno; un sid raro se rechaza", { timeout: 20_000 }, async () => {

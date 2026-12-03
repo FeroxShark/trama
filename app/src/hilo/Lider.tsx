@@ -939,7 +939,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const rebobinarA = (uuid: string, n: number, t: string, imagenes: Imagen[] | undefined, alFallar?: (msg: string) => void, previa = false) => {
     if (!l || enviando) return;
     // Volver/Editar no cambia de motor: con otro motor elegido en la caja sigue con el modelo del líder.
-    const mismoMotor = !datosCambio(modelo);
+    const mismoMotor = !l || familiaDe(modelo) === familiaDe(l.modelo);
     const mod = mismoMotor ? modelo : (modeloDe(l.modelo) ?? modelo);
     const ef = mismoMotor ? effort : (effortDe(l.effort, mod) ?? effort);
     const e: EnvioLider = { texto: t, modelo: mod, effort: ef, ...(imagenes ? { imagenes } : {}) };
