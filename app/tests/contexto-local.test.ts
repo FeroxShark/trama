@@ -361,7 +361,6 @@ test("presupuesto lleno en global + home + hooks + memoria no deja en 0 tokens e
   assert.match(c.texto, /REGLA-CRITICA-PROYECTO/);
   assert.ok(c.tokens <= topeParaCtx(40000, "gemini"), `${c.tokens} > ${topeParaCtx(40000, "gemini")}`);
   assert.doesNotMatch(c.texto, /léelo con Read/, "la línea de memoria sirve para cualquier motor");
-  assert.match(c.texto, /leelo si hace falta/);
   // Y en prefacioGemini / prefacioDsh(codex) el presupuesto ampliado (20k) entra entero junto con global/home/hooks/memoria.
   for (const p of [
     await prefacioGemini({ home, cwd: proy, env, deps, plat: "linux" }),
@@ -370,6 +369,8 @@ test("presupuesto lleno en global + home + hooks + memoria no deja en 0 tokens e
     assert.match(p, /REGLA-CRITICA-PROYECTO/);
     assert.match(p, /GLOBAL regla larga/);
     assert.match(p, /HOME regla larga/);
+    assert.match(p, /leelo si hace falta/);
+    assert.doesNotMatch(p, /léelo con Read/);
   }
 });
 
