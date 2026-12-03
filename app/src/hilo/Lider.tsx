@@ -42,7 +42,7 @@ import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
-import { effortsDe, esAgy, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
+import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
 import { t as tr } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
@@ -530,7 +530,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const agy = esAgy(modelo);
   // El motor del líder deja ver su razonamiento y sus comandos (Gemini; o cualquiera que ya mandó razonamiento): la tarjeta y el turno
   // los muestran en vez de la frase tierna. Claude y los que no lo traen siguen como siempre.
-  const piensa = esAgy(modeloDe(l?.modelo) ?? modelo) || esDsh(modeloDe(l?.modelo) ?? modelo) || esOpencode(modeloDe(l?.modelo) ?? modelo) || vivo.razona;
+  const piensa = esAgy(modeloDe(l?.modelo) ?? modelo) || esDsh(modeloDe(l?.modelo) ?? modelo) || esOpencode(modeloDe(l?.modelo) ?? modelo) || esCodex(modeloDe(l?.modelo) ?? modelo) || vivo.razona;
   const comandos = useSyncExternalStore(suscribirComandos, agy ? comandosAgy : comandosClaude);
   // Los del otro proveedor: la búsqueda del menú también los muestra (marcados, sin poder usarse con este modelo).
   const deOtro = useSyncExternalStore(suscribirComandos, agy ? comandosClaude : comandosAgy);
@@ -547,7 +547,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         actual: modelos.find((m) => m.id === modelo)?.clave ?? null,
       },
       effort: { lista: effortsOpciones(modelo).map((e) => ({ valor: e.id, desc: e.desc })), actual: effort },
-      ...(agy || esDsh(modelo) || esOpencode(modelo) ? {} : { "output-style": { lista: listaEstilos.map((x) => ({ valor: x, desc: null })), actual: estilos.actual } }),
+      ...(agy || esDsh(modelo) || esOpencode(modelo) || esCodex(modelo) ? {} : { "output-style": { lista: listaEstilos.map((x) => ({ valor: x, desc: null })), actual: estilos.actual } }),
     }),
     [agy, modelo, effort, listaEstilos, estilos.actual, modelos],
   );
@@ -1055,7 +1055,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
       {
         modelo: l?.modelo ?? modelo,
         local: esLocal(l?.modelo ?? modelo),
-        cruza: !!datosCambio(modelo),
+        cruza: !!(l && familiaDe(modelo) !== familiaDe(l.modelo)),
         vence: l?.cache_vence ?? null,
         ttl: l?.cache_ttl_s ?? null,
         actividad: l?.actividad ?? 0,

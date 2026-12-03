@@ -114,4 +114,100 @@ test("sumarAlRelevo: con resumen y nota los trae bajo su título; sin ninguno de
   assert.equal(sumarAlRelevo("", { nota: "sola" }), "## Nota del modelo antes de compactar\nsola");
   const largo = sumarAlRelevo(base, { nota: "a".repeat(100) + "FINAL", tope: 20 });
   assert.ok(largo.includes("FINAL") && largo.includes("[recortado]") && !largo.includes("a".repeat(30)));
+  const ambos = sumarAlRelevo(base, { resumen: "r".repeat(100) + "FINR", nota: "n".repeat(100) + "FINN", tope: 30 });
+  assert.ok(ambos.includes("FINR") && ambos.includes("FINN") && !ambos.includes("r".repeat(40)) && !ambos.includes("n".repeat(40)));
+});
+
+test("armarRelevo: filtra /compact solo, nota-compactar, prefijo NOTA_DIRECTO y rutas temporales de imagen de Gemini", () => {
+  const todos = [
+    m("user", "/compact", "2026-01-01T10:00:00Z"),
+    m(
+      "user",
+      "[Trama · contexto] Te queda poco espacio antes de compactar. En tu PRÓXIMA respuesta, escribí una nota entre `[[nota-compactar]]` y `[[/nota-compactar]]`.",
+      "2026-01-01T10:00:01Z",
+    ),
+    m(
+      "user",
+      "[Trama · context] You are running low on context before compaction.",
+      "2026-01-01T10:00:02Z",
+    ),
+    m(
+      "user",
+      "[Mensaje de Ana a mitad del turno, mientras trabajabas: tenelo en cuenta y seguí con lo que estabas haciendo si no dice otra cosa.]\nRevisá también el login",
+      "2026-01-01T10:00:03Z",
+    ),
+    m(
+      "user",
+      "Mirá esta captura\n[Ana adjuntó una imagen: /home/ana/.local/state/hilos/gemini/abc/img-1.png — abrila con tu herramienta para leer archivos (view_file) para verla.]",
+      "2026-01-01T10:00:04Z",
+    ),
+    m(
+      "user",
+      "[Ana adjuntó una imagen: /tmp/img-2.png — abrila con view_file]",
+      "2026-01-01T10:00:05Z",
+    ),
+    m("user", "/compact enfocá en las pruebas", "2026-01-01T10:00:06Z"),
+  ];
+  const r = armarRelevo(todos, { de: "gemini-4-argon", a: "claude-opus-5-5" });
+  assert.equal(r.incluidos, 4, "los 3 mensajes internos no se cuentan ni se incluyen");
+  assert.equal(r.omitidos, 0);
+  assert.ok(!r.texto.includes("Te queda poco espacio"));
+  assert.ok(!r.texto.includes("running low on context"));
+  assert.ok(!r.texto.includes("mientras trabajabas"));
+  assert.ok(!r.texto.includes("img-1.png") && !r.texto.includes("img-2.png") && !r.texto.includes("view_file"));
+  assert.match(r.texto, /Ana: Revisá también el login/);
+  assert.match(r.texto, /Ana: Mirá esta captura\n\[imagen\]/);
+  assert.match(r.texto, /Ana: \[imagen\]/);
+  assert.match(r.texto, /Ana: \/compact enfocá en las pruebas/);
+});
+
+test("armarRelevo: preserva ExitPlanMode y AskUserQuestion (con respuestas) incluso tras muchas herramientas", () => {
+  const planLargo = `# Plan\n1. Cambiar motor\n2. ${"detalle ".repeat(120)}`;
+  const herr = (cmd: string) =>
+    m("assistant", "", null, { herramientas: ["Bash: " + cmd], det: [{ nombre: "Bash", entrada: { command: cmd }, id: cmd }] });
+  const todos = [
+    m("user", "armá un plan y preguntame qué base usamos", null),
+    ...Array.from({ length: 10 }, (_, k) => herr(`cat archivo-${k}.ts`)),
+    m("assistant", "", null, {
+      herramientas: ["AskUserQuestion"],
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          entrada: { questions: [{ question: "¿Qué base usamos?", options: [{ label: "SQLite" }, { label: "Postgres" }] }] },
+          id: "q1",
+          resultado: { texto: 'User has answered your questions: "¿Qué base usamos?"="SQLite".', error: false },
+        },
+      ],
+    }),
+    m("assistant", "", null, {
+      herramientas: ["ExitPlanMode"],
+      det: [
+        {
+          nombre: "ExitPlanMode",
+          entrada: { plan: planLargo },
+          id: "p1",
+          resultado: { texto: "Cambiar paso 2 por SQLite", error: true },
+        },
+      ],
+    }),
+  ];
+  const r = armarRelevo(todos, { de: "claude-opus-5-5", a: "codex:gpt-6.1-sol" });
+  assert.match(r.texto, /\[… y 2 herramientas más\]/);
+  assert.match(r.texto, /\[preguntó al usuario: ¿Qué base usamos\? — respuesta: User has answered your questions: "¿Qué base usamos\?"="SQLite"\.\]/);
+  assert.match(r.texto, /\[propuso un plan: # Plan 1\. Cambiar motor 2\. .*… — rechazado: Cambiar paso 2 por SQLite\]/);
+  // El plan queda acotado (no entra el texto entero de ~980 chars).
+  const lineaPlan = r.texto.split("\n").find((l) => l.startsWith("[propuso un plan:"))!;
+  assert.ok(lineaPlan.length < 700, `la línea del plan se pasó: ${lineaPlan.length}`);
+});
+
+test("armarRelevo: tope chico (modelo local) acota incluso un mensaje muy largo", () => {
+  const todos = [
+    m("user", "primero " + "a".repeat(3_000), null),
+    m("assistant", "segundo " + "b".repeat(3_000), null),
+  ];
+  const r = armarRelevo(todos, { de: "claude-opus-5-5", a: "local:qwen", tope: 1_000 });
+  assert.equal(r.incluidos, 1);
+  assert.equal(r.omitidos, 1);
+  assert.ok(r.texto.includes("[recortado]"));
+  assert.ok(r.texto.length < 1_700, `relevo local demasiado largo: ${r.texto.length}`);
 });

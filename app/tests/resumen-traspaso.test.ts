@@ -5,7 +5,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { extraerDatos, resumenDeTranscript, resumenTraspaso, TOPE_RESUMEN } from "../electron/resumen-traspaso.ts";
+import { extraerDatos, extraerDatosDeMensajes, resumenDeMensajes, resumenDeTranscript, resumenTraspaso, TOPE_RESUMEN } from "../electron/resumen-traspaso.ts";
+import { aplicarCortes, unirConvs } from "../electron/relevo-motor.ts";
+import { convNueva } from "../electron/lider-arma.ts";
 
 const usuario = (content: unknown, extra: object = {}) => JSON.stringify({ type: "user", message: { role: "user", content }, ...extra });
 const asistente = (content: unknown[], extra: object = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content }, ...extra });
@@ -107,4 +109,145 @@ test("PUENTES-14: una rama descartada al rebobinar y el error sintético de la A
     r({ type: "assistant", uuid: "a1", parentUuid: "u1", message: { role: "assistant", content: [uso("Edit", { file_path: "x.ts" })] } }),
   ];
   assert.deepEqual(extraerDatos(lineal).archivos, ["x.ts"]);
+});
+
+test("extraerDatos y resumenTraspaso: soporta queued_command, limpia [trama]/ruido de puentes e incluye ExitPlanMode y AskUserQuestion", () => {
+  const r = (o: object) => JSON.stringify(o);
+  const lineas = [
+    r({
+      type: "user",
+      uuid: "u1",
+      message: { role: "user", content: "[trama] Te trajeron de una terminal a Trama y se cortaron tus esperas.\n\nArmá el módulo de pagos." },
+    }),
+    r({ type: "user", uuid: "u2", parentUuid: "u1", message: { role: "user", content: "/compact" } }),
+    r({
+      type: "user",
+      uuid: "u3",
+      parentUuid: "u2",
+      message: { role: "user", content: "[Trama · contexto] Te queda poco espacio antes de compactar." },
+    }),
+    r({
+      type: "assistant",
+      uuid: "a1",
+      parentUuid: "u3",
+      message: {
+        role: "assistant",
+        content: [
+          { type: "tool_use", id: "tq", name: "AskUserQuestion", input: { questions: [{ question: "¿Moneda por defecto?" }] } },
+        ],
+      },
+    }),
+    r({
+      type: "user",
+      uuid: "u4",
+      parentUuid: "a1",
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tq", content: 'User has answered: "¿Moneda por defecto?"="ARS"' }] },
+    }),
+    r({
+      type: "assistant",
+      uuid: "a2",
+      parentUuid: "u4",
+      message: {
+        role: "assistant",
+        content: [{ type: "tool_use", id: "tp", name: "ExitPlanMode", input: { plan: "1. Crear servicio\n2. Agregar tests" } }],
+      },
+    }),
+    r({
+      type: "user",
+      uuid: "u5",
+      parentUuid: "a2",
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tp", content: "Plan aprobado" }] },
+    }),
+    r({
+      type: "attachment",
+      uuid: "q1",
+      parentUuid: "u5",
+      attachment: { type: "queued_command", commandMode: "prompt", prompt: "Sumá validación de CUIT." },
+    }),
+    r({
+      type: "attachment",
+      uuid: "q2",
+      parentUuid: "q1",
+      attachment: { type: "queued_command", commandMode: "task-notification", prompt: "<task-id>bg-1</task-id>" },
+    }),
+    r({
+      type: "user",
+      uuid: "u6",
+      parentUuid: "q1",
+      message: {
+        role: "user",
+        content:
+          "[Mensaje de Ana a mitad del turno, mientras trabajabas: tenelo en cuenta.]\nRevisá [Ana adjuntó una imagen: /tmp/gemini/s/img-1.png — abrila con view_file]",
+      },
+    }),
+  ];
+  const d = extraerDatos(lineas);
+  assert.equal(d.objetivo, "Armá el módulo de pagos.");
+  assert.deepEqual(d.pedidos, ["Sumá validación de CUIT.", "Revisá [imagen]"]);
+  assert.equal(d.planes.length, 1);
+  assert.match(d.planes[0]!, /1\. Crear servicio 2\. Agregar tests — respuesta: Plan aprobado/);
+  assert.equal(d.preguntas.length, 1);
+  assert.match(d.preguntas[0]!, /¿Moneda por defecto\? — respuesta: User has answered/);
+  const txt = resumenTraspaso(lineas);
+  assert.ok(txt.includes("## Plan propuesto") && txt.includes("1. Crear servicio"));
+  assert.ok(txt.includes("## Preguntas y respuestas") && txt.includes("¿Moneda por defecto?"));
+  assert.ok(!txt.includes("[trama]") && !txt.includes("view_file") && !txt.includes("Te queda poco espacio") && !txt.includes("bg-1"));
+});
+
+test("resumenDeMensajes: unifica varios motores con cortes aplicados, limpia ruido y respeta enGit: false", () => {
+  const msg = (rol: "user" | "assistant", texto: string, ts: string, extra: object = {}) =>
+    ({ rol, texto, herramientas: [], det: [], ts, modelo: rol === "assistant" ? "claude-opus-5-5" : null, mid: null, usage: null, uuid: "u-" + texto.slice(0, 6), marcas: {}, ...extra }) as any;
+  const est = (todos: any[]) => ({ ...convNueva(), todos });
+
+  const claude = est([
+    msg("user", "Ordená las notas del proyecto", "2026-01-01T10:00:00Z"),
+    msg("assistant", "Decisión: separar por fecha.", "2026-01-01T10:01:00Z", {
+      det: [{ nombre: "Edit", entrada: { file_path: "/home/ana/notas/a.md" }, id: "e1" }],
+    }),
+    msg("assistant", "Texto que luego se descarta por corte", "2026-01-01T10:02:00Z", {
+      uuid: "u-descartado",
+      det: [{ nombre: "Edit", entrada: { file_path: "/home/ana/notas/descartado.md" }, id: "e2" }],
+    }),
+  ]);
+  const gemini = est([
+    msg("user", "/compact", "2026-01-01T10:05:00Z"),
+    msg(
+      "user",
+      "[Mensaje de Ana a mitad del turno, mientras trabajabas: tenelo en cuenta.]\nAgregá el índice",
+      "2026-01-01T10:06:00Z",
+    ),
+    msg("assistant", "Listo el índice en Gemini.", "2026-01-01T10:07:00Z", {
+      modelo: "gemini-4-argon",
+      det: [
+        { nombre: "Write", entrada: { file_path: "/home/ana/notas/indice.md" }, id: "w1" },
+        { nombre: "ExitPlanMode", entrada: { plan: "Publicar resumen semanal" }, id: "p1" },
+      ],
+    }),
+    msg("assistant", "API Error: 529", "2026-01-01T10:08:00Z", { modelo: "<synthetic>", marcas: { error: "529" } }),
+  ]);
+
+  const unido = unirConvs(new Map([["claude" as const, claude], ["gemini" as const, gemini]]), "claude", [
+    { cambio: { ts: Date.parse("2026-01-01T10:04:00Z"), de: "claude-opus-5-5", a: "gemini-4-argon" }, a: "gemini" },
+  ]);
+  // Corte sobre el primer asistente de Claude a las 10:03: descarta `u-descartado` (10:02) y conserva lo de Gemini (10:05+).
+  const cortados = aplicarCortes(unido.todos, [{ ts: Date.parse("2026-01-01T10:03:00Z"), uuid: "u-Decisi" }]);
+
+  const d = extraerDatosDeMensajes(cortados);
+  assert.equal(d.objetivo, "Ordená las notas del proyecto");
+  assert.deepEqual(d.pedidos, ["Agregá el índice"]);
+  assert.deepEqual(d.archivos, ["/home/ana/notas/a.md", "/home/ana/notas/indice.md"]);
+  assert.equal(d.estado, "Listo el índice en Gemini.");
+  assert.deepEqual(d.planes, ["Publicar resumen semanal"]);
+
+  const sinGit = resumenDeMensajes(cortados, { modeloAnterior: "gemini-4-argon", motivo: "cambio de motor", enGit: false });
+  assert.ok(sinGit.includes("## Objetivo") && sinGit.includes("Ordená las notas del proyecto"));
+  assert.ok(sinGit.includes("/home/ana/notas/indice.md"));
+  assert.ok(sinGit.includes("## Plan propuesto") && sinGit.includes("Publicar resumen semanal"));
+  assert.ok(!sinGit.includes("descartado.md") && !sinGit.includes("API Error") && !sinGit.includes("/compact"));
+  assert.ok(!sinGit.includes("git status") && !sinGit.includes("git log") && !sinGit.includes("repositorio"), "con enGit: false no menciona git");
+  assert.ok(sinGit.includes("la carpeta de trabajo está como la dejó"));
+
+  // Con enGit por defecto (true) mantiene la indicación de git.
+  const conGit = resumenDeMensajes(cortados);
+  assert.ok(conGit.includes("git status") && conGit.includes("git log"));
 });
