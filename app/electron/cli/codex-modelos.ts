@@ -8,7 +8,7 @@ import { caminoDe, homeDe, plataformaActual, type Plataforma } from "../rutas.ts
 export const VENTANA_CODEX_DEFECTO = 400_000;
 
 /** Niveles de razonamiento que `pa` y los puentes saben pasar a `codex exec`. */
-export const EFFORTS_CODEX_PA = ["low", "medium", "high"] as const;
+export const EFFORTS_CODEX_PA = ["low", "medium", "high", "xhigh"] as const;
 
 export type CodexModelo = {
   /** Slug crudo de Codex (ej. `"gpt-6.2-sol"`). */
@@ -131,6 +131,9 @@ export const CODEX_RESPALDO: readonly CodexModelo[] = [
 /** Alias históricos aceptados por `pa` en respaldo cuando no hay `models_cache.json`. */
 export const CODEX_SLUGS_EXTRA_RESPALDO = ["gpt-6-sol"] as const;
 
+/** Patrón de ids de respaldo, con el esfuerzo pegado al nombre. */
+export const CODEX_MODELOS = `codex:(${[...CODEX_RESPALDO.map((m) => m.slug), ...CODEX_SLUGS_EXTRA_RESPALDO].map((s) => s.replace(/\./g, "\\.")).join("|")})-(${EFFORTS_CODEX_PA.join("|")})`;
+
 const clonar = (m: CodexModelo): CodexModelo => ({ ...m, versionPartes: [...m.versionPartes], efforts: [...m.efforts] });
 
 /** Ruta de `models_cache.json` de Codex (`$CODEX_HOME` o `<home>/.codex`). */
@@ -224,7 +227,7 @@ export function leerCodexModelos(opc?: string | OpcionesCodexCache): CodexModelo
   return leerCatalogoCodex(opc).modelos;
 }
 
-/** Recorta los efforts de un modelo a lo que `pa` sabe pasar a `codex exec` (`low`, `medium`, `high`). */
+/** Recorta los efforts de un modelo a los que admite `pa` (hasta `xhigh`). */
 export function effortsCodexSoportados(m: Pick<CodexModelo, "efforts">): string[] {
   if (!m.efforts.length) return [...EFFORTS_CODEX_PA];
   return m.efforts.filter((e) => (EFFORTS_CODEX_PA as readonly string[]).includes(e));
@@ -291,7 +294,7 @@ export function familiaCodexDeId(modelo: string): string {
   return familiaCodexDeSlug(sin);
 }
 
-/** Lista formateada para mensajes de error de `pa`: `codex:{slug1,slug2,...}-{low,medium,high}`. */
+/** Lista formateada para mensajes de error de `pa`: `codex:{slug1,slug2,...}-{low,medium,high,xhigh}`. */
 export function resumenCodexAceptados(opc?: OpcionesCodexCache): string {
   const { modelos, fallback } = leerCatalogoCodex(opc);
   const slugs = modelos.filter((m) => effortsCodexSoportados(m).length > 0).map((m) => m.slug);

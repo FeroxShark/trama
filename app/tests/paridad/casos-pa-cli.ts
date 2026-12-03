@@ -138,7 +138,7 @@ export const casosPaCli: Caso[] = [
   cli("agy: --effort aparte", ["demo", "-m", "gemini-4-argon-high", "--effort", "high", "x"], 2),
   cli("agy: --seguir", ["demo", "-m", "gemini-4-argon-high", "--seguir", "x"], 2),
   cli("agy: --max-budget-usd", ["demo", "-m", "agy:gpt-oss-120b-medium", "--max-budget-usd", "1", "x"], 2),
-  cli("codex: modelo que no existe", ["demo", "-m", "codex:gpt-5", "x"], 2),
+  cli("codex: modelo que no existe", ["demo", "-m", "codex:gpt-5", "x"], 2, { divergenciaSalida: "El catálogo de Codex del TS admite xhigh. El bash congelado lista hasta high." }),
   cli("codex: --mcp", ["demo", "-m", "codex:gpt-6-sol-high", "--mcp", "x"], 2),
   cli("opencode: mal armado", ["demo", "-m", "opencode:suelto", "x"], 2),
   cli("dsh: mal armado", ["demo", "-m", "DSH:Otro/x", "x"], 2),

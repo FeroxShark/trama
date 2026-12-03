@@ -231,9 +231,9 @@ test("rutaCodexCache resuelve CODEX_HOME y USERPROFILE en Windows", () => {
   assert.equal(rutaCodexCache({ CODEX_HOME: codexConCache }, homeAislado), path.join(codexConCache, "models_cache.json"));
 });
 
-test("pa acepta codex:gpt-6.2-sol-{low,medium,high}, rechaza ultra/xhigh y usa respaldo sin caché ni codex instalado", () => {
+test("pa acepta low a xhigh, rechaza max y ultra, y usa respaldo sin caché ni codex instalado", () => {
   const envOk = envAislado(codexConCache);
-  for (const ef of ["low", "medium", "high"]) {
+  for (const ef of ["low", "medium", "high", "xhigh"]) {
     assert.deepEqual(validarOtroMotor(`codex:gpt-6.2-sol-${ef}`, {}, envOk, homeAislado), {
       ok: true,
       modelo: `codex:gpt-6.2-sol-${ef}`,
@@ -245,7 +245,12 @@ test("pa acepta codex:gpt-6.2-sol-{low,medium,high}, rechaza ultra/xhigh y usa r
     modelo: "codex:gpt-6.2-sol-high",
     motor: "codex",
   });
-  for (const mal of ["codex:gpt-6.2-sol-ultra", "codex:gpt-6.2-sol-xhigh", "codex:gpt-6.2-sol-max", "codex:gpt-reserve-high"]) {
+  assert.deepEqual(validarOtroMotor("codex:gpt-6.2-astra-xhigh", {}, envOk, homeAislado), {
+    ok: true,
+    modelo: "codex:gpt-6.2-astra-xhigh",
+    motor: "codex",
+  });
+  for (const mal of ["codex:gpt-6.2-sol-ultra", "codex:gpt-6.1-terra-xhigh", "codex:gpt-6.2-sol-max", "codex:gpt-reserve-high"]) {
     const v = validarOtroMotor(mal, {}, envOk, homeAislado);
     assert.ok(v && !v.ok, `debería rechazar ${mal}`);
   }
@@ -259,6 +264,25 @@ test("pa acepta codex:gpt-6.2-sol-{low,medium,high}, rechaza ultra/xhigh y usa r
   });
   const fueraFallback = validarOtroMotor("codex:gpt-6.2-sol-high", {}, envFallback, homeAislado);
   assert.ok(fueraFallback && !fueraFallback.ok);
+});
+
+testPosix("pa -m acepta Astra xhigh y rechaza Terra medium si el dueño apagó Terra high", () => {
+  const conf = path.join(tmp, "politica-codex.json");
+  const registro = path.join(tmp, "proyectos.json");
+  writeFileSync(registro, JSON.stringify({ projects: [{ name: "demo", path: tmp }] }));
+  writeFileSync(conf, JSON.stringify({
+    version: 1, excluir: ["codex:gpt-6.1-terra-high"], efforts_permitidos: { astra: ["xhigh", "max"] },
+  }));
+  const env = { ...envAislado(codexConCache), TRAMA_MODELOS: conf, PROYECTOS_REGISTRY: registro, PATH: conCodexDir };
+  const correr = (id: string) => spawnSync(process.execPath, [PA_TS, "demo", "--sin-jefe", "-m", id], { encoding: "utf8", env });
+  const astra = correr("codex:gpt-6.2-astra-xhigh");
+  assert.ifError(astra.error);
+  assert.equal(astra.status, 2, astra.stderr);
+  assert.match(astra.stderr, /falta la tarea/);
+  const terra = correr("codex:gpt-6.1-terra-medium");
+  assert.ifError(terra.error);
+  assert.equal(terra.status, 98, terra.stderr);
+  assert.match(terra.stderr, /excluir: codex:gpt-6\.1-terra-high/);
 });
 
 test("codex-stream usa context_window del catálogo y resuelve alias en partirCodex", () => {
@@ -309,6 +333,8 @@ test("reparto --tabla --json y --cupos --json listan codex:gpt-6.2-sol con cach�
     assert.equal(resSol?.modelo, "gpt-6.2-sol");
     const resPref = resolver("codex:sol-high");
     assert.equal(resPref?.id, "codex:gpt-6.2-sol-high");
+    assert.equal(resolver("codex:gpt-6.2-astra-xhigh")?.effort, "xhigh");
+    assert.equal(resolver("codex:gpt-6.2-astra-max"), null);
   } finally {
     if (prev === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = prev;
@@ -338,7 +364,8 @@ testPosix("reparto --cupos --json usa el catálogo dinámico para modelos y reco
   assert.ok(codexGrupo, `falta grupo codex en --cupos: ${rCupos.stdout}`);
   assert.ok(codexGrupo.modelos.includes("codex:gpt-6.2-sol-high"));
   assert.ok(!codexGrupo.modelos.includes("codex:gpt-6.2-sol-ultra"));
-  assert.ok(!codexGrupo.modelos.includes("codex:gpt-6.2-sol-xhigh"));
+  assert.ok(codexGrupo.modelos.includes("codex:gpt-6.2-sol-xhigh"));
+  assert.ok(!codexGrupo.modelos.includes("codex:gpt-6.2-sol-max"));
   assert.ok(!codexGrupo.modelos.includes("codex:gpt-6.1-terra-low"));
 
   const rCuposFb = spawnSync(process.execPath, [REPARTO_TS, "--cupos", "--json"], {

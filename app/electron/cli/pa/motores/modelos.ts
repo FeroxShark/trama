@@ -4,7 +4,7 @@
 // dsh_modelo_de, dsh_gratis, opencode_gratis, es_local, proveedor_de_modelo, proveedor_cuenta_de y los rechazos del armado).
 
 import { homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
-import { CODEX_RESPALDO, CODEX_SLUGS_EXTRA_RESPALDO, familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../../codex-modelos.ts";
+import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../../codex-modelos.ts";
 import type { Env } from "../entorno.ts";
 
 /** El programa que corre al worker. `dsh` cubre también a opencode (runner node, stream NDJSON, sin --seguir). */
@@ -12,7 +12,7 @@ export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
 export type Proveedor = "claude" | "google" | "chatgpt" | "opencode" | "";
 
 export const GEMINI_MODELOS = "gemini-4-neon-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
-export const CODEX_MODELOS = `codex:(${[...CODEX_RESPALDO.map((m) => m.slug), ...CODEX_SLUGS_EXTRA_RESPALDO].map((s) => s.replace(/\./g, "\\.")).join("|")})-(low|medium|high)`;
+export { CODEX_MODELOS } from "../../codex-modelos.ts";
 /** `[^[:space:]]` del bash: sin blancos ASCII. */
 const NO_BLANCO = "[^ \\t\\n\\v\\f\\r]";
 export const DSH_MODELOS = `dsh:(ollama|opencode|deepseek)/${NO_BLANCO}+`;

@@ -1,8 +1,8 @@
 // Ajustes > Modelos > «Modelos para workers»: la lógica de la tabla sin React. Cada fila sale de `reparto --tabla --json`
-// (electron/reparto-tabla.ts); lo que se edita es el borrador de modelos.json: `excluir` por id exacto (el interruptor) y `calidad`
-// (la inteligencia). Una regla de `excluir` por familia o patrón sigue valiendo y se ve aparte: el interruptor de un modelo que
-// saca una de esas reglas se puede prender igual, y al prenderlo se saca esa regla (lo demás que ella sacaba sigue afuera).
+// (electron/reparto-tabla.ts); el borrador de modelos.json guarda `excluir` por id de modelo (el interruptor) y `calidad`
+// (la inteligencia). Las reglas por familia o patrón se ven aparte y también se quitan al prender un modelo al que afecten.
 import { EFFORTS_CALIDAD, type EffortCalidad } from "../../electron/efforts-calidad";
+import { baseDeExclusion, reglaDeExcluir } from "../../electron/reparto-claude";
 import type { FilaTabla } from "../../electron/reparto-tabla";
 import type { Empresa } from "../hilo/modelos";
 import { EXCLUIR_MAX, type Borrador } from "./modelos-borrador";
@@ -50,24 +50,23 @@ export function filasUnicas(filas: FilaTabla[]): FilaTabla[] {
 
 /** La regla de `excluir` que saca a ese id (misma cuenta que `reparto`: familia, id exacto, id sin el sufijo de esfuerzo o prefijo con `*`). */
 export function reglaQueExcluye(f: FilaTabla, excluir: string[]): string | null {
-  const m = f.id.toLowerCase();
-  for (const p of excluir) if (p === f.familiaExcluir || p === m || m.startsWith(`${p}-`) || (p.endsWith("*") && m.startsWith(p.slice(0, -1)))) return p;
-  return null;
+  return reglaDeExcluir(excluir, f.id, f.familiaExcluir);
 }
 
 export type Estado = { permitido: boolean; /** La regla que lo saca, si no es la de su propio id. */ regla: string | null };
 export function estadoDe(f: FilaTabla, b: Borrador): Estado {
   const r = reglaQueExcluye(f, b.excluir);
-  return { permitido: r === null, regla: r !== null && r !== f.id.toLowerCase() ? r : null };
+  const id = baseDeExclusion(f.id.toLowerCase());
+  return { permitido: r === null, regla: r !== null && baseDeExclusion(r.trim().toLowerCase()) !== id ? r : null };
 }
 
-/** Prender o apagar un modelo: apagar anota su id exacto en `excluir`; prender saca lo que lo deja afuera (su id o la regla que lo saca: una familia o un patrón). */
+/** Apagar anota el id del modelo sin esfuerzo. Prender quita todas las reglas que lo dejan afuera. */
 export function ponerPermitido(b: Borrador, f: FilaTabla, on: boolean): Borrador {
-  const id = f.id.toLowerCase();
   if (on) {
-    const regla = reglaQueExcluye(f, b.excluir);
-    return regla === null ? b : { ...b, excluir: b.excluir.filter((x) => x !== regla) };
+    const excluir = b.excluir.filter((x) => reglaQueExcluye(f, [x]) === null);
+    return excluir.length === b.excluir.length ? b : { ...b, excluir };
   }
+  const id = baseDeExclusion(f.id.toLowerCase());
   return b.excluir.includes(id) || b.excluir.length >= EXCLUIR_MAX ? b : { ...b, excluir: [...b.excluir, id] };
 }
 
@@ -191,8 +190,8 @@ export function ponerInteligencia(b: Borrador, f: FilaTabla, n: number | null): 
 
 /** Las reglas de `excluir` que no son el id de ninguna fila (familias como `opus`, patrones con `*`): siguen valiendo y se ven aparte. */
 export function reglasSueltas(excluir: string[], filas: FilaTabla[]): string[] {
-  const ids = new Set(filas.map((f) => f.id.toLowerCase()));
-  return excluir.filter((x) => !ids.has(x));
+  const ids = new Set(filas.map((f) => baseDeExclusion(f.id.toLowerCase())));
+  return excluir.filter((x) => !ids.has(baseDeExclusion(x.trim().toLowerCase())));
 }
 
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

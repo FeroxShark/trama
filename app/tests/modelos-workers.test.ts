@@ -21,7 +21,9 @@ registerHooks({
 });
 
 const { parsearTabla } = await import("../electron/reparto-tabla.ts");
-const { sumarClaudeCuenta } = await import("../electron/reparto-claude.ts");
+const { reglaDeExcluir, sumarClaudeCuenta } = await import("../electron/reparto-claude.ts");
+const { excluidoPor } = await import("../electron/cli/reparto.ts");
+const { Modelos } = await import("../electron/cli/pa/modelos.ts");
 const { fechaCorta, fechaCortaIdioma, procedenciaAA, nombreVisible, origenDe, agrupar, calidadEscrita, claveCalidad, estadoDe, filasUnicas, filtrar, inteligenciaDe, ponerInteligencia, ponerPermitido, reglasSueltas } = await import("../src/paneles/modelos-workers.ts");
 const { borradorDe, configDe, sucio } = await import("../src/paneles/modelos-borrador.ts");
 const { guardarModelos, leerModelos } = await import("../electron/modelos-config.ts");
@@ -86,6 +88,33 @@ test("el interruptor de un modelo que una regla deja afuera se puede prender (no
   const src = readFileSync(path.join(import.meta.dirname, "..", "src", "paneles", "AjustesWorkers.tsx"), "utf8");
   assert.doesNotMatch(src, /disabled=\{est\.regla/, "el interruptor no se bloquea: al prenderlo se saca la regla");
   assert.match(src, /ponerPermitido\(b, f, v\)/);
+});
+
+test("excluir un id con esfuerzo apaga el modelo entero y Ajustes guarda su id base", () => {
+  const ids = ["codex:gpt-6.1-terra", "agy:claude-sonnet-5-5", "gemini-4-neon"];
+  const excluir = ids.map((id) => `${id}-high`);
+  const ruta = path.join(tmp, "exclusiones-anteriores.json");
+  writeFileSync(ruta, JSON.stringify({ version: 1, excluir }));
+  const modelos = new Modelos({ TRAMA_MODELOS: ruta }, { out: () => {}, err: () => {} });
+  for (const [i, id] of ids.entries()) {
+    const vieja = excluir[i]!;
+    const familiaExcluir = ["terra", "sonnet", "neon"][i]!;
+    const fila = { ...filas()[0]!, id: `${id}-medium`, familiaExcluir };
+    for (const variante of [id, ...["low", "medium", "high", "xhigh", "max"].map((e) => `${id}-${e}`)]) {
+      assert.equal(excluidoPor(variante, excluir), vieja);
+      assert.equal(modelos.excluidoPor(variante), vieja);
+      assert.equal(reglaDeExcluir(excluir, variante, ""), vieja);
+      assert.deepEqual(estadoDe({ ...fila, id: variante }, borrador({ excluir })), { permitido: false, regla: null });
+    }
+    const apagado = ponerPermitido(borrador(), fila, false);
+    assert.deepEqual(apagado.excluir, [id]);
+    assert.deepEqual(reglasSueltas([id, vieja], [fila]), []);
+    const ajena = `${id}2-high`;
+    const patron = `${id}*`;
+    const prendido = ponerPermitido(borrador({ excluir: [id, vieja, `${id}-max`, patron, familiaExcluir, ajena] }), fila, true);
+    assert.deepEqual(prendido.excluir, [ajena]);
+    assert.equal(estadoDe(fila, prendido).permitido, true);
+  }
 });
 
 test("inteligencia: se fija en calidad por familia (Claude) o por id (OpenCode), 'estimada' hasta que se fija, y vaciar la devuelve a la estimada", () => {

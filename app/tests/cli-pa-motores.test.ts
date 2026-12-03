@@ -49,7 +49,8 @@ for (const [m, f, flags] of RECHAZOS) {
     assert.ok(v && !v.ok, `debería rechazar ${m}`);
     const a = correr({ nombre: m, args: ["demo", "--sin-jefe", "-m", m, ...flags, "x"] }, comandoOriginal("pa"));
     assert.equal(a.pasos[0]!.rc, 2);
-    const normCodex = (s: string) => s.replace(/codex:\{[^}]+\}/, "codex:{<lista>}");
+    // El bash congelado tampoco lista xhigh en el catálogo de Codex.
+    const normCodex = (s: string) => s.replace(/codex:\{[^}]+\}-\{low,medium,high(?:,xhigh)?\}/, "codex:{<lista>}-{low,medium,high}");
     const stderrBash = normCodex(a.pasos[0]!.stderr.trim().split("\n").pop()!.replace("gemini-{4-argon,3.8-flash}-{low,medium,high}", "gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh}").replace("en pa: gemini-4-argon", "en pa: gemini-4-neon-{low,medium,high,xhigh}, gemini-4-argon")); // Neon sólo en el TS: el bash está congelado
     assert.equal(stderrBash, normCodex(v.error));
   });
@@ -202,7 +203,8 @@ test("armarLlamada codex: shims primeros en el PATH (en Windows, los .cmd con ; 
   assert.ok(l.borrarAntes[0]!.endsWith(".codex-ultimo"));
   assert.deepEqual(l.args.slice(0, 6), ["exec", "--json", "-m", "gpt-6-luna", "-c", 'model_reasoning_effort="medium"']);
   assert.ok(l.args.includes("/repo/.git"));
-  const w = armarLlamada(datos("codex", "codex:gpt-6-sol-high", { plat: "win32" }));
+  const w = armarLlamada(datos("codex", "codex:gpt-6.2-astra-xhigh", { plat: "win32" }));
+  assert.deepEqual(w.args.slice(0, 6), ["exec", "--json", "-m", "gpt-6.2-astra", "-c", 'model_reasoning_effort="xhigh"']);
   assert.equal(w.env.PATH, "/shims;/usr/bin");
   assert.equal(w.env.PA_NODE, process.execPath);
   assert.equal(l.env.PA_NODE, undefined);

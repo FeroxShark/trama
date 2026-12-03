@@ -9,7 +9,8 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
-import { CODEX_RESPALDO, CODEX_SLUGS_EXTRA_RESPALDO, familiaCodexDeSlug, leerCodexModelos, resolverCodexPedido } from "../codex-modelos.ts";
+import { baseDeExclusion } from "../../reparto-claude.ts";
+import { familiaCodexDeSlug, leerCodexModelos, resolverCodexPedido } from "../codex-modelos.ts";
 import {
   NOTA_PCT_DEFECTO,
   NOTA_PCT_MAX,
@@ -25,7 +26,7 @@ import type { Env, Io } from "./entorno.ts";
 export const TIPOS_VALIDOS = "mecanico|lectura|codigo-acotado|codigo-multi|frontend|diseno|debug|final";
 export const GEMINI_MODELOS =
   "gemini-4-neon-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
-export const CODEX_MODELOS = `codex:(${[...CODEX_RESPALDO.map((m) => m.slug), ...CODEX_SLUGS_EXTRA_RESPALDO].map((s) => s.replace(/\./g, "\\.")).join("|")})-(low|medium|high)`;
+export { CODEX_MODELOS } from "../codex-modelos.ts";
 export const DSH_MODELOS = "dsh:(ollama|opencode|deepseek)/\\S+";
 export const OC_MODELOS = "opencode:[A-Za-z0-9][A-Za-z0-9._-]*/\\S+";
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -277,7 +278,8 @@ export class Modelos {
       if (typeof p !== "string") continue;
       const q = asciiMinus(p).replace(/^\s+|\s+$/g, "");
       if (!q) continue;
-      const atrapa = q.endsWith("*") ? m.startsWith(q.slice(0, -1)) : familiasCodex(this.env, this.home, this.plat).includes(q) ? m.includes(q) : m === q || m.startsWith(`${q}-`);
+      const base = baseDeExclusion(q);
+      const atrapa = q.endsWith("*") ? m.startsWith(q.slice(0, -1)) : familiasCodex(this.env, this.home, this.plat).includes(q) ? m.includes(q) : m === base || m.startsWith(`${base}-`);
       if (atrapa) return p;
     }
     return null;

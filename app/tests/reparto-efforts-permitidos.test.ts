@@ -1,6 +1,6 @@
 // `efforts_permitidos` de modelos.json en `reparto` (motor/bin/reparto): si el effort del tipo no está permitido va el más cercano
 // (primero el siguiente más alto, si no el más alto de los de abajo) con su calidad; lista vacía = modelo excluido; el motivo nombra el effort.
-import { after } from "node:test";
+import { after, test as testNativo } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -93,6 +93,39 @@ function corrida(args: string[], mod: object) {
   return JSON.parse(r.stdout);
 }
 const cand = (r: { candidatos: Cand[] }, id: string) => r.candidatos.find((c) => c.modelo === id)!;
+
+testNativo("reparto elige Astra xhigh y descarta todos los esfuerzos de Terra con su exclusión anterior", () => {
+  const terra = "gpt-6.1-terra";
+  const astra = "gpt-6.2-astra";
+  const regla = `codex:${terra}-high`;
+  writeFileSync(path.join(tmp, "models_cache.json"), JSON.stringify({ models: [
+    { slug: terra, visibility: "list", supported_reasoning_levels: ["low", "medium", "high"].map((effort) => ({ effort })) },
+    { slug: astra, visibility: "list", supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max"].map((effort) => ({ effort })) },
+  ] }));
+  const cupos = arch({ version: 1, leido: AHORA, suscripciones: [{
+    id: "openai", proveedor: "openai", cuenta: "chatgpt",
+    grupos: [{ id: "codex", ventanas: [{ id: "7d", usado: 0.1, vuelve: "2026-10-29T00:00:00Z" }] }],
+  }] });
+  for (const effort of ["low", "medium", "high"]) {
+    const modelos = arch({
+      version: 1, calidad_unidades: "aa", calidad: { astra: 100, terra: 100 }, excluir: [regla],
+      effort_por_tipo: { "codigo-acotado": effort }, efforts_permitidos: { astra: ["xhigh", "max"] },
+    });
+    const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "../electron/cli/reparto.ts"), "--tipo", "codigo-acotado", "--json"], {
+      encoding: "utf8", windowsHide: true,
+      env: { ...process.env, CODEX_HOME: tmp, REPARTO_AHORA: AHORA, REPARTO_CUPOS_FIJOS: cupos,
+        REPARTO_AA: AA_EF, REPARTO_AGY: "0", REPARTO_CLAUDE: "0", REPARTO_DSH: "0", REPARTO_OPENCODE: "0",
+        REPARTO_STATE: path.join(tmp, "estado-codex"), TRAMA_MODELOS: modelos },
+    });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    const salida = JSON.parse(r.stdout);
+    const elegido = `codex:${astra}-xhigh`;
+    assert.equal(salida.modelo, elegido);
+    assert.equal(cand(salida, elegido).descartado_por, null);
+    assert.equal(cand(salida, `codex:${terra}-${effort}`).descartado_por, `excluido en modelos.json (excluir: ${regla})`);
+  }
+});
 
 test("--tipo: el puntaje de Sonnet es el de high (50), no el del max (62) ni el 'mejor'; el mínimo 'sonnet' se mide al mismo esfuerzo", () => {
   const r = corrida(["--tipo", "codigo-multi", "--json"], { excluir: ["opus", "haiku"] });

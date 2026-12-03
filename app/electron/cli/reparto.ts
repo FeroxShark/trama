@@ -38,6 +38,7 @@ import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { carpetaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
+import { reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
 import {
   conFloat,
@@ -1123,11 +1124,9 @@ export function noDisponibles(env: Record<string, string | undefined> = process.
 }
 
 /** La regla de `excluir` que saca a ese id, o null. */
-export function excluidoPor(mid: unknown, excl: string[] | null | undefined, fam: string | null = null): string | null {
+export function excluidoPor(mid: unknown, excl: string[] | null | undefined, fam: string | null = null, modeloEntero = true): string | null {
   const m = pyStr(mid || "").toLowerCase();
-  const f = fam || familiaDe(m);
-  for (const p of excl || []) if (p === f || p === m || m.startsWith(p + "-") || (p.endsWith("*") && m.startsWith(p.slice(0, -1)))) return p;
-  return null;
+  return reglaDeExcluir(excl || [], m, fam || familiaDe(m) || "", modeloEntero);
 }
 
 function effortsDe(cfg: Obj, mid: string, fam: string | null = null): string[] | null {
@@ -1151,7 +1150,8 @@ function effortPermitido(cfg: Obj, mid: string, fam: string | null, effort: stri
 }
 
 function usoDe(mid: string, uso: [string, string][], fam: string | null = null): [string, string | null] {
-  for (const [p, v] of uso || []) if (excluidoPor(mid, [p], fam)) return [v, p];
+  // Una regla de uso_por_modelo todavía puede apuntar a un id con esfuerzo.
+  for (const [p, v] of uso || []) if (excluidoPor(mid, [p], fam, false)) return [v, p];
   return ["libre", null];
 }
 
@@ -3680,7 +3680,7 @@ export function resolver(mid: string): Obj | null {
   const aliases = aliasMasNuevosCodex(modelosCodexCatalogo());
   const soloAlias = aliases[mid.toLowerCase()];
   if (soloAlias) return { motor: "codex", modelo: soloAlias.slug, id: soloAlias.id, nota: `codex exec -m ${soloAlias.slug}` };
-  let m = /^codex:(.+)-(low|medium|high)$/s.exec(mid);
+  let m = new RegExp(`^codex:(.+)-(${EFFORTS_CODEX.join("|")})$`, "s").exec(mid);
   if (m) {
     const slug = aliases[m[1]!.toLowerCase()]?.slug ?? m[1]!;
     const idResuelto = `codex:${slug}-${m[2]}`;

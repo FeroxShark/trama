@@ -21,13 +21,19 @@ export function familiaClaude(id: string): string {
   return "";
 }
 
-/** La regla de `excluir` que saca a ese id (familia, id exacto, prefijo o patrón con `*`): la misma que la vista. */
-export function reglaDeExcluir(excluir: readonly string[], id: string, familia: string): string | null {
+/** En `excluir`, los ids que llevan esfuerzo apuntan al modelo entero. */
+export function baseDeExclusion(id: string): string {
+  return id.replace(/^((?:codex:|agy:|gemini-).+)-(?:low|medium|high|xhigh|max)$/, "$1");
+}
+
+/** La regla de `excluir` que saca a ese id (familia, id, prefijo o patrón con `*`). */
+export function reglaDeExcluir(excluir: readonly string[], id: string, familia: string, modeloEntero = true): string | null {
   const m = id.toLowerCase();
   for (const p of excluir) {
     const q = p.trim().toLowerCase();
     if (!q) continue;
-    if (q === familia || q === m || m.startsWith(`${q}-`) || (q.endsWith("*") && m.startsWith(q.slice(0, -1)))) return p;
+    const base = modeloEntero ? baseDeExclusion(q) : q;
+    if (q === familia || base === m || m.startsWith(`${base}-`) || (q.endsWith("*") && m.startsWith(q.slice(0, -1)))) return p;
   }
   return null;
 }
