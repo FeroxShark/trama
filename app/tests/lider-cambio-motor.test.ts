@@ -382,7 +382,8 @@ test("Gemini recibe la ruta de la imagen en el turno y guarda el adjunto y /comp
   await lider.mandar({ sid, modelo: modelos.Gemini, effort: "high", texto: "/compact" });
   await hasta(() => de(sid, "fin").length === 2);
   const usuarios = readFileSync((await lider.transcriptDe(sid))!, "utf8").trim()
-    .split("\n").map((l) => JSON.parse(l)).filter((l) => l.type === "user");
+    .split("\n").map((l) => JSON.parse(l))
+    .filter((l) => l.type === "user" && typeof l.message?.content === "string");
   assert.equal(usuarios[0].message.content, "[1 imagen(es) adjunta(s)]");
   assert.equal(usuarios[1].message.content, "/compact");
   assert.equal(usuarios[1].isMeta, true);

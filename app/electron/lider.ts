@@ -2056,7 +2056,10 @@ async function carpetaEnGit(cwd: string): Promise<boolean> {
   const home = path.resolve(HOME);
   let dir = path.resolve(cwd);
   for (;;) {
-    if (await access(path.join(dir, ".git")).then(() => true, () => false)) return true;
+    const git = path.join(dir, ".git");
+    const st = await stat(git).catch(() => null);
+    if (st?.isFile()) return true;
+    if (st?.isDirectory() && await access(path.join(git, "HEAD")).then(() => true, () => false)) return true;
     const padre = path.dirname(dir);
     if (padre === dir || path.relative(home, dir) === "") return false;
     dir = padre;
