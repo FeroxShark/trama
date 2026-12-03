@@ -561,12 +561,49 @@ const DIVERGEN_2026_11_19 = new Map<string, string>([
   ["modelos.json (no es un objeto): --resumen", DIVERGE_FABLE_RESUMEN],
 ]);
 
+/** Sólo en el TS (2026-12-03): priorización por cuota (holgura 7d primero + presión progresiva 5h, sin aplastar semana recién reiniciada) y ChatGPT/Codex en ritmo y avisos. */
+const DIVERGE_CUOTA_PRIORIDAD = "priorización por cuota (holgura real 7d/5h, presión 5h y ChatGPT/Codex en ritmo/avisos; sólo en el TS, python congelado)";
+const DIVERGEN_2026_12_03 = new Set<string>([
+  "--tipo debug --json",
+  "--tipo final --json",
+  "--tipo codigo-acotado --json",
+  "--tipo lectura --json",
+  "--tipo mecanico --json",
+  "REPARTO_NO_DISPONIBLE: agy y gemini fuera (--tipo codigo-acotado --json)",
+  "REPARTO_NO_DISPONIBLE: dsh y locales fuera (--tipo lectura --json)",
+  "--tipo desconocido",
+  "--tipo --mismo-proveedor google",
+  "preferida: --tipo --cuenta pisa la elegida",
+  "plan Go de OpenCode",
+  "REPARTO_RESERVAR anota la asignación y la siguiente la cuenta como carga",
+  "--tipo con agy sin cupo de Claude por Google",
+  "--tipo lectura con chequeo y --mismo-proveedor no cambia",
+  "modelos.json (perfil agresivo): --tipo lectura --json",
+  "modelos.json (perfil rendimiento y reserva): --tipo lectura --json",
+  "modelos.json (reserva por ventana y reserva_lider): --tipo lectura --json",
+  "modelos.json (topes_uso): --tipo lectura --json",
+  "modelos.json (excluir y efforts_permitidos): --tipo lectura --json",
+  "modelos.json (efforts_permitidos vacío): --tipo lectura --json",
+  "modelos.json (uso_por_modelo, tipos_finales y sin_cupo): --tipo lectura --json",
+  "modelos.json (calidad, mínimos y calidad_effort): --tipo lectura --json",
+  "modelos.json (calidad en unidades de AA): --tipo lectura --json",
+  "modelos.json (locales, llena, peso_costo y agy_min_libre_5h): --tipo lectura --json",
+  "modelos.json (agy_min_libre_tipos y preferido_por_tipo): --tipo lectura --json",
+  "modelos.json (grupo vencido y gemini.sin_claude): --tipo lectura --json",
+  "modelos.json (inválido: reserva): --tipo lectura --json",
+  "modelos.json (inválido: topes_uso con float): --tipo lectura --json",
+  "modelos.json (inválido: perfil): --tipo lectura --json",
+  "modelos.json (inválido: effort desconocido): --tipo lectura --json",
+  "modelos.json (no es un objeto): --tipo lectura --json",
+]);
+
 /** Sólo en el TS (2026-11-11): `--tabla` suma a Fable 5.2 (`FAMILIAS`; no se elige solo, pero Ajustes lo muestra). El python congelado no lo conoce: los casos con `--tabla` no comparan stdout. */
 const DIVERGE_FABLE = "--tabla suma claude-fable-5-2 (sólo en el TS; reparto de python congelado)";
 const conTabla = (c: Caso): boolean => [c.args ?? [], ...(c.pasos ?? []).map((p) => p.args)].some((a) => a.includes("--tabla"));
 export const casosReparto: Caso[] = casosReparto0.map((c) => {
   if (c.divergenciaSalida) return c;
   if (conTabla(c)) return { ...c, divergenciaSalida: DIVERGE_FABLE };
-  const d = DIVERGEN_2026_11_19.get(c.nombre.replace(/^reparto: /, ""));
+  const nombre = c.nombre.replace(/^reparto: /, "");
+  const d = DIVERGEN_2026_11_19.get(nombre) ?? (DIVERGEN_2026_12_03.has(nombre) ? DIVERGE_CUOTA_PRIORIDAD : undefined);
   return d ? { ...c, divergenciaSalida: d } : c;
 });

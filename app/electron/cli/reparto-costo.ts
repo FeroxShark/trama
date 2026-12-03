@@ -13,7 +13,7 @@ export const MIN_N_EXITO = 10;
 
 /** Los pesos corregidos por lo medido (relativos a Opus): lo que se usa cuando un modelo no tiene medida. */
 export const PESOS: Record<string, number> = {
-  opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, sonnet: 0.29, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.054, astra: 1.0, sol: 0.6, luna: 0.08,
+  opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, sonnet: 0.29, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.054, astra: 1.0, sol: 0.6, terra: 0.3, luna: 0.08,
 };
 
 /** El peso corregido de una familia (Opus = 1); 0,3 si no se conoce (como el reparto). */
@@ -102,7 +102,8 @@ export function muestra(filas: Fila[], q: { tipo: string; modelo: string; effort
     if (effort !== null && f.effort !== effort) continue;
     // una corrida de sólo lectura no cuenta, salvo en las tareas de lectura
     if (f.leer && q.tipo !== "lectura") continue;
-    if (f.costo !== null) {
+    // agy y codex anotan costo_usd = 0 cuando no informan facturación en USD: no es un costo real medido ($0.00)
+    if (f.costo !== null && f.costo > 0) {
       m.n++;
       m.usd += f.costo;
     }
@@ -122,7 +123,7 @@ export function muestraModelo(filas: Fila[], modelos: string[], desde: string): 
   for (const f of filas) {
     if (f.fecha < desde) continue;
     if (!ids.has(f.modelo.toLowerCase())) continue;
-    if (f.costo !== null) {
+    if (f.costo !== null && f.costo > 0) {
       m.n++;
       m.usd += f.costo;
     }
@@ -143,7 +144,7 @@ export function muestraTipo(filas: Fila[], tipo: string, modelos: string[], desd
     if (f.fecha < desde) continue;
     if (f.tipo !== tipo) continue;
     if (!ids.has(f.modelo.toLowerCase())) continue;
-    if (f.costo !== null) {
+    if (f.costo !== null && f.costo > 0) {
       m.n++;
       m.usd += f.costo;
     }

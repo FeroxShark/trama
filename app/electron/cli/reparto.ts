@@ -127,7 +127,7 @@ const EFFORT_POR_TIPO: Obj = {
   debug: "high", diseno: "high", "codigo-multi": "high", frontend: "high", final: "high",
   "codigo-acotado": "medium", lectura: "medium", mecanico: "high",
 };
-const COSTO: Obj = { opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, sonnet: 0.35, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.12, astra: 1.0, sol: 0.6, luna: 0.08 };
+const COSTO: Obj = { opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, sonnet: 0.35, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.12, astra: 1.0, sol: 0.6, terra: 0.3, luna: 0.08 };
 const COSTO_FLOAT = ["opus", "astra"]; // los 1.0 de COSTO (en JS no se distinguen de un 1)
 const RESERVA = null;
 const AVISO_USO = 0.85;
@@ -140,6 +140,15 @@ const PTS_POR_AA = 3.0;
 const PESO_URGENCIA = 20.0;
 const PESO_COSTO = 15.0;
 const PESO_CARGA = 12.0;
+// Prioridad por cupo (7d primero, 5h segunda prioridad): la holgura real entra escalada (sin aplastar una semana recién reiniciada),
+// y una 5h apretada (< 50 %) suma presión progresiva (suave cerca del 50 %, fuerte cerca de 0 %).
+const ESCALA_HOLGURA = 0.75;
+const PESO_PRESION_5H = 20.0;
+const UMBRAL_5H_APRETADA = 0.5;
+const UMBRAL_7D_APRETADO = 0.25;
+const UMBRAL_RITMO_SANO = 1.05;
+const MARGEN_HOLGURA_BANDA = 0.25;
+const MARGEN_HOLGURA_AHORRO = 0.2;
 type Perfil = { ritmo: number; sesgo: number; costo: number; reserva_lider: number; relaja: boolean; costo_primero: boolean };
 const PERFILES: Record<string, Perfil> = {
   equilibrado: { ritmo: 1.0, sesgo: 0.0, costo: 1.0, reserva_lider: 0.0, relaja: false, costo_primero: false },
@@ -2800,6 +2809,34 @@ function oculto(o: Obj, k: string, v: unknown): void {
 
 /** El costo base de un candidato (relativo a Opus): el de su familia o el medido por corrida; lo gratis, 0. */
 const costoBase = (c: Obj, cfg: Obj): number => (typeof c._costo_base === "number" ? (c._costo_base as number) : costoRelativo(c, cfg));
+/** ¿Es candidato de una suscripción paga con ventanas de cupo (Claude, Google/agy o OpenAI/Codex)? */
+const esSuscripcion = (c: Obj): boolean => ["claude", "google", "openai"].includes(c.proveedor);
+/** ¿La suscripción expone sus ventanas dentro de `grupos` (Google, OpenAI/Codex o cualquiera que traiga grupos)? */
+const tieneGrupos = (s: Obj): boolean => provDe(s) === "google" || provDe(s) === "openai" || verdad(get(s, "grupos"));
+/** Holgura efectiva de una suscripción (la menor de sus ventanas conocidas; null si no hay dato). */
+const holguraDe = (c: Obj): number | null => (typeof c._holgura === "number" ? (c._holgura as number) : null);
+/** Penalidad progresiva cuando la ventana de 5 h está apretada (< 50 % libre): suave arriba, fuerte cerca de 0 %. */
+const presion5hDe = (libre5: number | null): number =>
+  libre5 !== null && libre5 < UMBRAL_5H_APRETADA ? PESO_PRESION_5H * Math.pow((UMBRAL_5H_APRETADA - libre5) / UMBRAL_5H_APRETADA, 2) : 0.0;
+/** ¿La ventana semanal (7d) está sana? Sin exceso de ritmo (ratio <= 1,05) y con al menos 25 % libre. */
+function semanalSano(c: Obj): boolean {
+  if (!esSuscripcion(c)) return true;
+  if (typeof c._libre7 === "number" && (c._libre7 as number) < UMBRAL_7D_APRETADO) return false;
+  if (c.ritmo && typeof c.ritmo.ratio === "number" && (c.ritmo.ratio as number) > UMBRAL_RITMO_SANO) return false;
+  return true;
+}
+/** ¿La ventana de 5 h está apretada (< 50 % libre)? */
+const cincoHApretada = (c: Obj): boolean => typeof c._libre5 === "number" && (c._libre5 as number) < UMBRAL_5H_APRETADA;
+/** ¿La suscripción está holgada en ambas ventanas (7d sano y 5h >= 50 % o sin dato)? */
+const suscripcionHolgada = (c: Obj): boolean => esSuscripcion(c) && semanalSano(c) && !cincoHApretada(c);
+/** Nivel de salud de cupo para el perfil `ahorro`: 0 gratis, 1 holgada, 2 7d sano + 5h apretada, 3 7d apretado/encima del ritmo. */
+function nivelCuotaAhorro(c: Obj, cfg: Obj): number {
+  if (costoBase(c, cfg) === 0) return 0;
+  if (!esSuscripcion(c)) return 1;
+  if (!semanalSano(c)) return 3;
+  if (cincoHApretada(c)) return 2;
+  return 1;
+}
 
 /**
  * El cupo semanal que se pierde (bono del ritmo) empuja a gastar ESE cupo, pero hacia el más barato de su grupo que alcance, nunca hacia
@@ -2808,10 +2845,10 @@ const costoBase = (c: Obj, cfg: Obj): number => (typeof c._costo_base === "numbe
  * Pasaba que, con el ritmo semanal de Claude bajo, Fable (x2,5) le ganaba a Neon (x0,35) por el bono que en realidad era para Sonnet.
  * El de un grupo con cupo aparte (GRUPOS_CUPO_APARTE: Argon) suma además PESO_PIERDE × lo que se pierde.
  */
-function cupoQueSePierde(out: Obj[], cfg: Obj): void {
+function cupoQueSePierde(out: Obj[], cfg: Obj, aplicarBonos = true): void {
   const grupos = new Map<string, Obj[]>();
   for (const c of out) {
-    if (c.descartado_por || !["claude", "google", "openai"].includes(c.proveedor)) continue;
+    if (c.descartado_por || !esSuscripcion(c)) continue;
     const l = grupos.get(c.clave) ?? [];
     l.push(c);
     grupos.set(c.clave, l);
@@ -2822,6 +2859,7 @@ function cupoQueSePierde(out: Obj[], cfg: Obj): void {
       const costo = costoBase(c, cfg);
       const barato = costo <= min + 1e-9;
       oculto(c, "_mas_barato", barato);
+      if (!aplicarBonos) continue;
       if (barato) {
         if (GRUPOS_CUPO_APARTE.includes(c.grupo) && (c._pierde as number) > 0) {
           const extra = PESO_PIERDE * (c._pierde as number);
@@ -2868,7 +2906,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   let googles = subs.filter((s) => provDe(s) === "google");
   if (!googles.length) googles = [{ id: "google" }];
   if (!agyDisponible()) googles = [];
-  const openais = subs.filter((s) => get(s, "id") === "openai");
+  const openais = subs.filter((s) => get(s, "id") === "openai" || provDe(s) === "openai");
 
   const ofertasDsh = dshOfertas(cfg, now);
   if (!claudeInstalado()) claudes = [];
@@ -3071,39 +3109,49 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     const [hd, hok] = rinde.get(`${tipo}\t${canonico(modelo, effortC).modelo}`) ?? [0, 0];
     if (hd) cand.historial = { n: hd, ok_pct: pyRound((100 * hok) / hd, 0) };
     const malHistorial = hd >= RINDE_MIN_N && 100 * hok < RINDE_MIN_OK * hd;
-    const util = utilDe(cand.estimada || malHistorial ? Math.min(Number(calidad), minimo) : Number(calidad), minimo);
+    const utilBase = utilDe(Number(calidad), minimo);
+    const util = cand.estimada || malHistorial ? Math.min(utilBase, utilDe(minimo, minimo)) : utilBase;
     let castigo = cand.estimada ? PESO_ESTIMADA : 0.0;
     if (malHistorial) castigo += PESO_HISTORIAL * (1 - (100 * hok) / hd / RINDE_MIN_OK);
-    const us: number[] = [];
     let rt: Obj | null = null;
     let urg7: number | null = null;
+    let libre5: number | null = null;
+    let libre7: number | null = null;
     for (const w of vents) {
-      // Ninguna ventana se salta: la urgencia es el MÍNIMO entre ventanas (manda la que más limita), así que sacar una sólo puede subirla.
-      // Antes la 5 h del Claude oficial se salteaba cuando había Claude por agy ("no gasta su 5h por urgencia"); con la 5 h al 90 % y la
-      // semana por reiniciar eso le regalaba puntos justo sobre la ventana de las sesiones de la persona. El python congelado la sigue saltando.
       let topeW = topeH;
       if (w.id === "7d" && !sinRitmo) {
         rt = ritmoVentana(w, now, plan, sus === "claude" ? resLider || 0.0 : 0.0);
         if (rt && rt.h_activas < rt.h) topeW = topeH === null ? rt.h_activas : Math.min(topeH, rt.h_activas);
       }
-      const uu = urgenciaVentana(w, now, topeW);
-      if (uu !== null) {
-        us.push(uu);
-        if (w.id === "7d") urg7 = uu;
+      if (get(w, "usado") !== null) {
+        const libre = 1 - w.usado;
+        if (w.id === "5h") libre5 = libre;
+        else if (w.id === "7d") {
+          libre7 = libre;
+          urg7 = urgenciaVentana(w, now, topeW);
+        }
       }
     }
-    const urg = us.length ? Math.min(...us) : 0.0;
+    const holguraMin = libre5 !== null && libre7 !== null ? Math.min(libre5, libre7) : (libre5 ?? libre7);
+    oculto(cand, "_libre5", libre5);
+    oculto(cand, "_libre7", libre7);
+    oculto(cand, "_holgura", holguraMin);
+    // 7d es primera prioridad y 5h segunda; la semana recién reiniciada no se aplasta por quedar 168 h.
+    const holguraScore = libre7 !== null && libre5 !== null ? 0.95 * libre7 + 0.05 * libre5 : (libre7 ?? libre5 ?? 0.0);
+    const urg = ESCALA_HOLGURA * holguraScore;
+    const presion5h = presion5hDe(libre5);
     cand.urgencia = pyRound(urg, 3);
     cand.carga = get(carga, cand.clave, 0);
     const multCosto = sinRitmo ? 1.0 : perfil.costo;
     // El costo que entra en el puntaje: el real medido por corrida (relativo a Opus, la escala de los pesos) si lo hay;
     // si no, el de la familia (los pesos corregidos sólo cuando hay medición).
     const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : get(cfg.costo, fam, 0.3);
-    let pts = pyRound(util + cfg.peso_urgencia * urg - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
+    let pts = pyRound(util + cfg.peso_urgencia * urg - presion5h - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
     oculto(cand, "_costo_base", costoPuntaje);
     oculto(cand, "_pierde", 0.0);
     if (rt) {
-      let [pR, sR] = puntosRitmo(rt, urg7 || 0.0, cfg.peso_ritmo, cfg.peso_bono_ritmo, perfil.ritmo);
+      const baseRitmo = urg7 !== null ? Math.min(urg, urg7) : urg;
+      let [pR, sR] = puntosRitmo(rt, baseRitmo, cfg.peso_ritmo, cfg.peso_bono_ritmo, perfil.ritmo);
       pts += pR;
       if (rt.ratio <= 1) oculto(cand, "_pierde", sR);
       oculto(cand, "_bono_ritmo", Math.max(0.0, pR));
@@ -3225,7 +3273,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   if (perfil.costo_primero) aplicarAgresivo(out, tipo, cfg, now);
   else if (cfg.perfil === "ahorro") aplicarAhorro(out, tipo, now);
   sinOpusDeCero(out, tipo);
-  if (!sinRitmo) cupoQueSePierde(out, cfg);
+  cupoQueSePierde(out, cfg, !sinRitmo);
   return [out, minimo, minimoFam];
 }
 
@@ -3336,7 +3384,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
       const q0 = calidadEnEffort(mapaEfforts(cfg, pref), ePref === "max" ? "xhigh" : ePref, cfg.calidad[pref]);
       // la banda es de calidad Y de costo: uno más caro que el preferido no entra mientras el preferido o uno de su banda tenga cupo
       // (Fable x2,5 entraba en la banda de Neon x0,35 por calidad y le ganaba)
-      const costoPref = Math.min(...vivos.filter((c) => c.modelo === pref || c.familia === pref).map((c) => costoBase(c, cfg)));
+      const prefs = vivos.filter((c) => c.modelo === pref || c.familia === pref);
+      const costoPref = Math.min(...prefs.map((c) => costoBase(c, cfg)));
       const en = vivos.filter((c) => q0 <= c.calidad && c.calidad <= q0 + MARGEN && costoBase(c, cfg) <= costoPref + 1e-9);
       if (en.length && en.length < vivos.length) {
         [pool, banda] = [en, pref];
@@ -3344,6 +3393,20 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
         // barato de su grupo: el preferido ya no manda solo y decide el puntaje (o el costo, en ahorro)
         const pierden = vivos.filter((c) => !en.includes(c) && seVaAPerder(c));
         if (pierden.length) [pool, banda] = [[...en, ...pierden], null];
+        // si el preferido está apretado (5h < 50 % o semana por encima del ritmo), ya tiene carga o hay otra suscripción holgada con
+        // mucha más cuota libre, suma el candidato más barato de cada otra suscripción holgada (Fable/Opus nunca entran sobre Sonnet)
+        const prefApretado = prefs.every((c) => cincoHApretada(c) || !semanalSano(c));
+        const prefCargado = prefs.every((c) => Number(c.carga ?? 0) > 0);
+        const holguraPref = Math.max(...prefs.map((c) => holguraDe(c) ?? 0));
+        const clavesPref = new Set(prefs.map((c) => c.clave));
+        const alternativas = vivos.filter((c) => {
+          if (pool.includes(c) || !suscripcionHolgada(c) || clavesPref.has(c.clave) || c._mas_barato !== true) return false;
+          if (prefApretado) return true;
+          if (prefCargado && Number(c.carga ?? 0) === 0) return true;
+          const hc = holguraDe(c);
+          return hc !== null && hc >= holguraPref + MARGEN_HOLGURA_BANDA && (!c.ritmo || Number(c.ritmo.ratio) <= 1.0) && (typeof c._libre5 !== "number" || (c._libre5 as number) >= 0.7);
+        });
+        if (alternativas.length) [pool, banda] = [[...pool, ...alternativas], null];
         // lo medido que rinde bien (RINDE_MIN_OK o más y no menos que lo medido de la banda) entra junto a ella: el índice externo no le gana a lo medido
         const okBanda = Math.max(RINDE_MIN_OK, ...en.map((c) => okMedido(c) ?? -1));
         const rindenBien = vivos.filter((c) => !pool.includes(c) && (okMedido(c) ?? -1) >= okBanda);
@@ -3366,11 +3429,27 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     const vs = pool.filter((c) => parseIso(get(c, "vuelve"))).map((c) => parseIso(c.vuelve)!);
     extra.vuelve_antes = vs.length ? iso(new Date(Math.min(...vs.map((d) => d.getTime())))) : null;
   } else {
-    gana = PERFILES[cfg.perfil]!.costo_primero
-      ? minPor(pool, (c) => [c.costo, -c.puntaje, -c.calidad])
-      : cfg.perfil === "ahorro"
-        ? minPor(pool, (c) => [costoAhorro(c, cfg), -c.puntaje, -c.calidad])
-        : maxPor(pool, (c) => [c.puntaje, c.calidad]);
+    if (PERFILES[cfg.perfil]!.costo_primero) {
+      gana = minPor(pool, (c) => [c.costo, -c.puntaje, -c.calidad]);
+    } else if (cfg.perfil === "ahorro") {
+      // En ahorro: gratis primero (Nivel 0), luego suscripciones holgadas (Nivel 1), 7d sano + 5h apretada (Nivel 2) y 7d apretado (Nivel 3).
+      // Dentro de cada suscripción nunca gana uno caro sobre el más barato de su grupo; entre Nivel 1 con mucha diferencia de holgura
+      // (MARGEN_HOLGURA_AHORRO), la suscripción que sobra no queda tapada por el peso de API.
+      const holgurasN1 = pool
+        .filter((c) => nivelCuotaAhorro(c, cfg) === 1 && esSuscripcion(c) && c._mas_barato !== false && holguraDe(c) !== null)
+        .map((c) => holguraDe(c)!);
+      const maxHolguraN1 = holgurasN1.length ? Math.max(...holgurasN1) : null;
+      gana = minPor(pool, (c) => {
+        const nivel = nivelCuotaAhorro(c, cfg);
+        const caroEnGrupo = esSuscripcion(c) && c._mas_barato === false ? 1 : 0;
+        const hc = holguraDe(c);
+        const relegado =
+          nivel === 1 && caroEnGrupo === 0 && esSuscripcion(c) && !seVaAPerder(c) && maxHolguraN1 !== null && hc !== null && maxHolguraN1 - hc >= MARGEN_HOLGURA_AHORRO ? 1 : 0;
+        return [nivel, caroEnGrupo, relegado, costoAhorro(c, cfg), -c.puntaje, -c.calidad];
+      });
+    } else {
+      gana = maxPor(pool, (c) => [c.puntaje, c.calidad]);
+    }
     // empate por lo medido: si gana Claude con ok% medido, uno que no gasta cupo de Claude con ok% medido igual o mayor gana
     const okG = okMedido(gana);
     if (gana.proveedor === "claude" && okG !== null) {
@@ -3398,7 +3477,20 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   if (cfg.perfil === "ahorro" && !todoLleno && pool.length > 1) {
     const ca = costoAhorro(gana, cfg);
     const cb = costoBase(gana, cfg);
-    motivo += ` Perfil ahorro: de los que pasan el piso de ${tipo}, el más barato (costo relativo ${fmtG(ca)}${ca < cb ? `, ${fmtG(cb)} menos el cupo que se pierde si no se usa` : ""}).`;
+    const masBaratoPool = minPor(pool, (c) => [costoAhorro(c, cfg), -c.puntaje, -c.calidad]);
+    if (ca <= costoAhorro(masBaratoPool, cfg) + 1e-9) {
+      motivo += ` Perfil ahorro: de los que pasan el piso de ${tipo}, el más barato (costo relativo ${fmtG(ca)}${ca < cb ? `, ${fmtG(cb)} menos el cupo que se pierde si no se usa` : ""}).`;
+    } else {
+      const nGana = nivelCuotaAhorro(gana, cfg);
+      const nBarato = nivelCuotaAhorro(masBaratoPool, cfg);
+      if (nBarato === 3 && nGana < 3) {
+        motivo += ` Perfil ahorro: prioriza el cupo semanal holgado de ${gana.nombre} (costo relativo ${fmtG(ca)}) antes que ${masBaratoPool.nombre}, que va apretado en la semana.`;
+      } else if (nBarato === 2 && nGana < 2) {
+        motivo += ` Perfil ahorro: cuida la ventana de 5 h de ${masBaratoPool.nombre} (${pct(masBaratoPool._libre5)} libre) y elige ${gana.nombre}, que tiene cupo holgado (costo relativo ${fmtG(ca)}).`;
+      } else {
+        motivo += ` Perfil ahorro: prioriza ${gana.nombre} porque le sobra mucha más cuota libre (${pct(holguraDe(gana) ?? 0)} contra ${pct(holguraDe(masBaratoPool) ?? 0)} de ${masBaratoPool.nombre}; costo relativo ${fmtG(ca)}).`;
+      }
+    }
   }
   if (gana._empate_medido) {
     const cl = gana._empate_medido as Obj;
@@ -3427,7 +3519,7 @@ function resumenRitmo(cfg: Obj, cupos: Obj, now: Date): Obj[] {
   const out: Obj[] = [];
   for (const s of get(cupos, "suscripciones", [])) {
     const filas: [unknown, unknown, Obj[]][] =
-      provDe(s) !== "google" ? [[get(s, "nombre", get(s, "id")), null, get(s, "ventanas", [])]] : (get(s, "grupos", []) || []).map((g: Obj) => [get(s, "nombre", get(s, "id")), get(g, "id"), get(g, "ventanas", [])]);
+      !tieneGrupos(s) ? [[get(s, "nombre", get(s, "id")), null, get(s, "ventanas", [])]] : (get(s, "grupos", []) || []).map((g: Obj) => [get(s, "nombre", get(s, "id")), get(g, "id"), get(g, "ventanas", [])]);
     for (const [nombre, gid, vs] of filas) {
       for (const w of vs) {
         const r = provDe(s) === "claude" ? res : 0.0;
@@ -3444,6 +3536,13 @@ function resumenRitmo(cfg: Obj, cupos: Obj, now: Date): Obj[] {
 }
 
 const veces = (x: number) => fmtF(x, 1).replace(".", ",") + "×";
+
+function textoUsadoRitmo(rt: Obj): string {
+  const base = `${pyRound(rt.usado * 100)} %`;
+  const res = typeof rt.reserva_lider === "number" && rt.reserva_lider > 0 ? (rt.reserva_lider as number) : 0;
+  if (!res || rt.usado_w === rt.usado) return base;
+  return `${base} (${pyRound(rt.usado_w * 100)} % del cupo de workers, reserva líder ${pyRound(res * 100)} %)`;
+}
 
 function cambioPorRitmo(tipo: string, cfg: Obj, cupos: Obj, now: Date, gana: Obj, cands: Obj[], mismoProveedor: string | null, soloCuenta: string | null): string {
   const plan = planDe(cfg, now);
@@ -3469,7 +3568,7 @@ function cambioPorRitmo(tipo: string, cfg: Obj, cupos: Obj, now: Date, gana: Obj
 function avisosDeUso(cupos: Obj, now: Date): string[] {
   const out: string[] = [];
   for (const s of get(cupos, "suscripciones", [])) {
-    const filas: [unknown, Obj[]][] = provDe(s) !== "google" ? [[get(s, "nombre", get(s, "id")), get(s, "ventanas", [])]] : (get(s, "grupos", []) || []).map((g: Obj) => [get(g, "nombre", get(g, "id")), get(g, "ventanas", [])]);
+    const filas: [unknown, Obj[]][] = !tieneGrupos(s) ? [[get(s, "nombre", get(s, "id")), get(s, "ventanas", [])]] : (get(s, "grupos", []) || []).map((g: Obj) => [get(g, "nombre", get(g, "id")), get(g, "ventanas", [])]);
     for (const [nombre, vs] of filas) {
       for (const w of vs) {
         if (get(w, "usado") !== null && w.usado >= AVISO_USO) {
@@ -3515,7 +3614,7 @@ function explicar(r: Obj, now: Date, cupos: Obj, cfg: Obj): string {
   L.push(`Reserva del Claude oficial: ${resT}. Excluidos: ${cfg.excluir.join(", ") || "ninguno"}. Si no hay cupo: ${cfg.sin_cupo}${cfg.sin_cupo_de !== "gemini.sin_claude" ? "" : " (de gemini.sin_claude)"}.`);
   const plan = planDe(cfg, now);
   L.push(`Perfil: ${cfg.perfil}. Reserva para el líder (semanal de Claude): ${reservaLiderDe(cfg) ? pct(reservaLiderDe(cfg)) : "ninguna"}. Plan: ausente ${plan.ausente.join(", ") || "ningún día"}; hoy ${plan.hoy === "gastar" ? "gastar" : plan.hoy === "ahorrar" ? "ahorrar" : "sin pista"}.`);
-  for (const rt of get(r, "ritmo", [])) L.push(`  Ritmo ${pyStr(rt.nombre) + (verdad(get(rt, "grupo")) ? ` – ${rt.grupo}` : "")} semanal: usado ${pct(rt.usado)}, esperado ${pct(rt.esperado)} -> ${veces(rt.ratio)}`);
+  for (const rt of get(r, "ritmo", [])) L.push(`  Ritmo ${pyStr(rt.nombre) + (verdad(get(rt, "grupo")) ? ` – ${rt.grupo}` : "")} semanal: usado ${textoUsadoRitmo(rt)}, esperado ${pct(rt.esperado)} -> ${veces(rt.ratio)}`);
   const reglas = (cfg.uso_por_modelo as [string, string][]).filter(([, v]) => v !== "libre");
   if (reglas.length) {
     L.push(`Uso por modelo: ${reglas.map(([k, v]) => `${k} → ${v.replace(/_/g, " ")}`).join("; ")}. Tareas poco importantes: ${cfg.tipos_poco_importantes.join(", ") || "ninguna"}. Tareas finales: ${cfg.tipos_finales.join(", ") || "ninguna"}.`);
@@ -3524,7 +3623,7 @@ function explicar(r: Obj, now: Date, cupos: Obj, cfg: Obj): string {
   L.push("");
   L.push("Cupos que mira:");
   for (const s of get(cupos, "suscripciones", [])) {
-    if (provDe(s) !== "google") {
+    if (!tieneGrupos(s)) {
       L.push(`  ${s.nombre}: ${ventanasTxt(get(s, "ventanas", []), now)}`);
       if (provDe(s) === "claude") for (const m of get(s, "modelos", []) || []) L.push(`  ${s.nombre} – ${get(m, "nombre", get(m, "id"))}: ${ventanasTxt(get(m, "ventanas", []), now)}`);
     } else {
@@ -3762,7 +3861,7 @@ function caminosHoy(cfg: Obj, cupos: Obj, now: Date): string {
 function textoCupos(d: Obj, now: Date): string {
   const L = [`Cupos leídos ${pyStr(get(d, "leido", "?"))}`];
   for (const s of get(d, "suscripciones", [])) {
-    if (provDe(s) !== "google" && provDe(s) !== "openai" && !verdad(get(s, "grupos"))) {
+    if (!tieneGrupos(s)) {
       L.push(`${s.nombre}: ${ventanasTxt(get(s, "ventanas", []), now)}${verdad(get(s, "nota")) ? `  (${s.nota})` : ""}`);
       for (const m of get(s, "modelos", []) || []) L.push(`  ${get(m, "nombre", get(m, "id"))}: ${ventanasTxt(get(m, "ventanas", []), now)}`);
     } else {
@@ -3861,9 +3960,10 @@ function paraQueSirve(f: Obj): string {
     argon: "diseño y segunda opinión; contexto largo (1M)",
     hydrogen: "código e interfaz al nivel de Sonnet; cupo de Gemini",
     "gpt-oss": "mecánico simple; sigue poco el contrato",
-    astra: "tareas grandes (ChatGPT); pa todavía no lo lanza", sol: "código medio (ChatGPT); pa todavía no lo lanza",
-    terra: "tareas grandes de investigación y datos (ChatGPT); pa todavía no lo lanza",
-    luna: "tareas chicas (ChatGPT); pa todavía no lo lanza",
+    astra: "tareas grandes (ChatGPT, cupo de Codex)",
+    sol: "código medio (ChatGPT, cupo de Codex)",
+    terra: "tareas grandes de investigación y datos (ChatGPT, cupo de Codex)",
+    luna: "tareas chicas (ChatGPT, cupo de Codex)",
   };
   if (fam in porFamilia) return porFamilia[fam];
   if (f.proveedor === "local" || mid.toLowerCase().startsWith("ollama:") || mid.toLowerCase().startsWith("dsh:ollama")) return "mecánico y lectura; lento y usa la GPU del dueño";
@@ -4035,7 +4135,7 @@ function textoPlan(plan: Plan, ritmo: Obj[]): string {
   for (const r of ritmo) {
     const quien = pyStr(r.nombre) + (verdad(get(r, "grupo")) ? ` – ${r.grupo}` : "");
     const nota = r.nivel === "encima" ? " (por encima: los workers usan más modelos gratis)" : r.nivel === "debajo" ? " (por debajo: se aprovecha antes del reinicio)" : " (al ritmo)";
-    L.push(`Ritmo ${quien} semanal: usado ${pyRound(r.usado * 100)} %, esperado ${pyRound(r.esperado * 100)} % -> ${veces(r.ratio)}${nota}`);
+    L.push(`Ritmo ${quien} semanal: usado ${textoUsadoRitmo(r)}, esperado ${pyRound(r.esperado * 100)} % -> ${veces(r.ratio)}${nota}`);
   }
   return L.join("\n");
 }
