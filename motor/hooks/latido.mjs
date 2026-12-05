@@ -366,10 +366,11 @@ function renombrar(de, a) {
   }
 }
 
-// --- guardia de --leer (va antes que las otras: acá todo lo que no es git de lectura muere) ---
-if (modo === "leer" && fase === "pre" && esShell && !gitDeLectura(cmd)) {
+// Las consultas de pa pasan como un único comando y con argumentos literales.
+const consultaPa = /^[ \t]*pa[ \t]+(?:--hilos|--hilo[ \t]+[A-Za-z0-9._][A-Za-z0-9._-]*)[ \t]*(?![\s\S])/;
+if (modo === "leer" && fase === "pre" && esShell && !consultaPa.test(cmd) && !gitDeLectura(cmd)) {
   bloquear(
-    "BLOQUEADO: estás en modo LECTURA (pa --leer). Bash sólo acepta git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob.",
+    "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe de git a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob.",
   );
 }
 

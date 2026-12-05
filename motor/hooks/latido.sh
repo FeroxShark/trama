@@ -39,7 +39,7 @@ nombre_dueno() {
   printf '%s' "${n:-el usuario}"
 }
 
-# 3. GUARDIA DE --leer. `pa --leer` le da Bash al worker SÓLO para git de lectura: sin Bash no hay
+# 3. GUARDIA DE --leer. `pa --leer` le da Bash al worker para consultar hilos y para git de lectura: sin Bash no hay
 #    `git log/diff/show`, los objetos de git están comprimidos, y Read/Grep no los tocan (el
 #    2026-09-14 tres auditorías de rama volvieron diciendo que no pudieron hacer nada). Es una
 #    ALLOWLIST: lo que no está acá se bloquea, incluido todo lo que no se reconoce. Una denylist
@@ -143,9 +143,10 @@ if [[ -n "$hb" ]]; then
   }
 fi
 
-# --- guardia de --leer (va antes que las otras: acá todo lo que no es git de lectura muere) ---
-if [[ "$modo" == "leer" && "$fase" == "pre" && "$herramienta" == "Bash" ]] && ! git_de_lectura "$cmd"; then
-  echo "BLOQUEADO: estás en modo LECTURA (pa --leer). Bash sólo acepta git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, \$(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob." >&2
+# Las consultas de pa pasan como un único comando y con argumentos literales.
+consulta_pa='^[[:blank:]]*pa[[:blank:]]+(--hilos|--hilo[[:blank:]]+[A-Za-z0-9._][A-Za-z0-9._-]*)[[:blank:]]*$'
+if [[ "$modo" == "leer" && "$fase" == "pre" && "$herramienta" == "Bash" && ! "$cmd" =~ $consulta_pa ]] && ! git_de_lectura "$cmd"; then
+  echo "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe de git a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, \$(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob." >&2
   exit 2
 fi
 

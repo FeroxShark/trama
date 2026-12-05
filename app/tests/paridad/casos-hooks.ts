@@ -104,7 +104,10 @@ const casosLatido: Caso[] = [
   la("recorte: encadenado no se toca", bash("npm test && echo listo", { timeout: 300000 }), 0, { env: { PA_RECORTE: "150" } }),
   la("recorte: no es un runner de tests", bash("ls", { timeout: 300000 }), 0, { env: { PA_RECORTE: "150" } }),
   la("recorte: en modo leer no corre (y bloquea por no ser git)", bash("npm test", { timeout: 300000 }), 2, { modo: "leer", env: { PA_RECORTE: "150" } }),
-  // --- --leer: allowlist de git de lectura ---
+  // --- --leer: allowlist de consultas de pa y git de lectura ---
+  la("leer: pa --hilos pasa", bash("pa --hilos"), 0, { modo: "leer" }),
+  la("leer: pa --hilo pasa", bash("pa --hilo 20261205-170352-2728055"), 0, { modo: "leer" }),
+  la("leer: pa --hilos con otro comando se bloquea", bash("pa --hilos; pa demo tarea"), 2, { modo: "leer" }),
   la("leer: git log pasa", bash("git log --oneline -5"), 0, { modo: "leer" }),
   la("leer: git -C x diff con pipe a head", bash("git -C /x diff HEAD | head -50"), 0, { modo: "leer" }),
   la("leer: git --no-pager show", bash("git --no-pager show HEAD"), 0, { modo: "leer" }),

@@ -243,7 +243,9 @@ test("CTX-48 latido: PowerShell recibe las mismas guardias que Bash (leer, backg
     const env = entorno(dir);
     const rc = (modo: string[], doc: unknown) => correr("latido", [hb, "pre", ...modo], doc, env).rc;
     assert.equal(rc(["leer"], powershell("git -C . log --oneline")), 0);
-    assert.equal(rc(["leer"], powershell("Remove-Item x")), 2, "un lector no ejecuta nada que no sea git de lectura");
+    assert.equal(rc(["leer"], powershell("pa --hilo 20261205-170352-2728055")), 0);
+    assert.equal(rc(["leer"], powershell("pa --hilos")), 0);
+    assert.equal(rc(["leer"], powershell("Remove-Item x")), 2);
     assert.equal(rc(["leer"], powershell("git status; git push")), 2);
     assert.equal(rc([], powershell("git stash")), 2);
     assert.equal(rc([], powershell("git add -A")), 2);
@@ -293,12 +295,14 @@ test("CTX-48 recortar-salida: deja las últimas N líneas con el aviso y devuelv
   assert.equal(run("0", "echo x").status, 2);
 });
 
-test("latido: --leer sólo deja pasar git de lectura", () => {
+test("latido: --leer sólo deja pasar consultas de pa y git de lectura", () => {
   conTemporal((dir) => {
     const hb = path.join(dir, "w1.heartbeat");
     const env = entorno(dir);
     const rc = (cmd: string) => correr("latido", [hb, "pre", "leer"], bash(cmd), env).rc;
     for (const ok of [
+      "pa --hilos",
+      "pa --hilo 20261205-170352-2728055",
       "git log --oneline",
       "git -C /x diff HEAD | head -50",
       'git -C "carpeta con espacios" status',
@@ -317,6 +321,9 @@ test("latido: --leer sólo deja pasar git de lectura", () => {
       assert.equal(rc(ok), 0, ok);
     }
     for (const mal of ["ls", "git log; ls", "git log > x", "git log $(x)", "git diff --output=x", "git grep -Oless x", "git branch nueva", "git branch -d x", "git worktree add x", "git stash pop", "git commit -m x", "git log | sort -o x", "git log || ls", 'git -C "sin cerrar status']) {
+      assert.equal(rc(mal), 2, mal);
+    }
+    for (const mal of ["pa demo --integrar x", "pa demo --descartar x", "pa demo --matar", "pa demo tarea", "pa --hilo --archivar", "pa --hilos; pa demo tarea", "pa --hilos\npa demo tarea", "pa --hilos > x", "pa --hilo $(echo x)"]) {
       assert.equal(rc(mal), 2, mal);
     }
     assert.equal(correr("latido", [hb, "pre", "leer"], { tool_name: "Read", tool_input: {} }, env).rc, 0);
