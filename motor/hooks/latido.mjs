@@ -169,6 +169,28 @@ function palabras(s) {
   if (hay) res.push(cur);
   return res;
 }
+function paDeLectura(t) {
+  if (t[1] === "--hilos") {
+    for (let i = 2; i < t.length; i++) {
+      if (t[i] !== "--json" && t[i] !== "--todo") return false;
+    }
+    return true;
+  }
+  if (t[1] === "--hilo") {
+    if (!t[2] || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(t[2])) return false;
+    for (let i = 3; i < t.length; i++) {
+      if (t[i] === "--json") continue;
+      if (t[i] === "-n" || t[i] === "--antes" || t[i] === "--tope") {
+        if (!t[i + 1] || !/^[0-9]+$/.test(t[i + 1])) return false;
+        i++;
+        continue;
+      }
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
 function gitDeLectura(c) {
   if (!c || c.includes("\n") || c.includes("||") || c.includes("$(")) return false;
   // nada de encadenar, redirigir ni sustituir. Sobre-bloquea un `;` entre comillas: aceptable.
@@ -186,6 +208,10 @@ function gitDeLectura(c) {
       return false;
     }
     primero = false;
+    if (t[0] === "pa") {
+      if (!paDeLectura(t)) return false;
+      continue;
+    }
     if (t[0] !== "git") return false;
     let i = 1;
     while (t[i] === "-C" || t[i] === "--no-pager") {
@@ -366,11 +392,10 @@ function renombrar(de, a) {
   }
 }
 
-// Las consultas de pa pasan como un único comando y con argumentos literales.
-const consultaPa = /^[ \t]*pa[ \t]+(?:--hilos|--hilo[ \t]+[A-Za-z0-9._][A-Za-z0-9._-]*)[ \t]*(?![\s\S])/;
-if (modo === "leer" && fase === "pre" && esShell && !consultaPa.test(cmd) && !gitDeLectura(cmd)) {
+// --- guardia de --leer (va antes que las otras: acá todo lo que no es consulta de pa ni git de lectura muere) ---
+if (modo === "leer" && fase === "pre" && esShell && !gitDeLectura(cmd)) {
   bloquear(
-    "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe de git a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob.",
+    "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob.",
   );
 }
 

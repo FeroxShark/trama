@@ -44,7 +44,37 @@ nombre_dueno() {
 #    2026-09-14 tres auditorías de rama volvieron diciendo que no pudieron hacer nada). Es una
 #    ALLOWLIST: lo que no está acá se bloquea, incluido todo lo que no se reconoce. Una denylist
 #    reabría la puerta trasera de escritura que --leer existe para cerrar.
-git_de_lectura() {   # $1 = comando; 0 sólo si es git de lectura, con pipes opcionales a filtros
+pa_de_lectura() {   # "$@" = tokens del segmento (ya sabemos que $1 == pa)
+  local sub="${2:-}" id a v
+  if [[ "$sub" == --hilos ]]; then
+    shift 2
+    for a in "$@"; do
+      [[ "$a" == --json || "$a" == --todo ]] || return 1
+    done
+    return 0
+  fi
+  if [[ "$sub" == --hilo ]]; then
+    id="${3:-}"
+    if [[ "$id" =~ ^\'([^\']+)\'$ ]]; then id="${BASH_REMATCH[1]}"
+    elif [[ "$id" =~ ^\"([^\"]+)\"$ ]]; then id="${BASH_REMATCH[1]}"
+    fi
+    [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
+    shift 3
+    while (( $# )); do
+      case "$1" in
+        --json) shift ;;
+        -n|--antes|--tope)
+          v="${2:-}"
+          [[ "$v" =~ ^[0-9]+$ ]] || return 1
+          shift 2 ;;
+        *) return 1 ;;
+      esac
+    done
+    return 0
+  fi
+  return 1
+}
+git_de_lectura() {   # $1 = comando; 0 sólo si es consulta de pa o git de lectura, con pipes opcionales a filtros
   local c="$1" seg sub a primero=1 i
   local -a segs t resto
   [[ -n "$c" && "$c" != *$'\n'* && "$c" != *'||'* && "$c" != *'$('* ]] || return 1
@@ -60,6 +90,10 @@ git_de_lectura() {   # $1 = comando; 0 sólo si es git de lectura, con pipes opc
       case "${t[0]}" in head|tail|grep|wc|cut) continue ;; *) return 1 ;; esac
     fi
     primero=0
+    if [[ "${t[0]}" == pa ]]; then
+      pa_de_lectura "${t[@]}" || return 1
+      continue
+    fi
     [[ "${t[0]}" == git ]] || return 1
     i=1
     while [[ "${t[$i]:-}" == -C || "${t[$i]:-}" == --no-pager ]]; do
@@ -143,10 +177,9 @@ if [[ -n "$hb" ]]; then
   }
 fi
 
-# Las consultas de pa pasan como un único comando y con argumentos literales.
-consulta_pa='^[[:blank:]]*pa[[:blank:]]+(--hilos|--hilo[[:blank:]]+[A-Za-z0-9._][A-Za-z0-9._-]*)[[:blank:]]*$'
-if [[ "$modo" == "leer" && "$fase" == "pre" && "$herramienta" == "Bash" && ! "$cmd" =~ $consulta_pa ]] && ! git_de_lectura "$cmd"; then
-  echo "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe de git a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, \$(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob." >&2
+# --- guardia de --leer (va antes que las otras: acá todo lo que no es consulta de pa ni git de lectura muere) ---
+if [[ "$modo" == "leer" && "$fase" == "pre" && "$herramienta" == "Bash" ]] && ! git_de_lectura "$cmd"; then
+  echo "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, \$(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob." >&2
   exit 2
 fi
 

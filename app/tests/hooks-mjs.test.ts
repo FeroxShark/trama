@@ -244,7 +244,9 @@ test("CTX-48 latido: PowerShell recibe las mismas guardias que Bash (leer, backg
     const rc = (modo: string[], doc: unknown) => correr("latido", [hb, "pre", ...modo], doc, env).rc;
     assert.equal(rc(["leer"], powershell("git -C . log --oneline")), 0);
     assert.equal(rc(["leer"], powershell("pa --hilo 20261205-170352-2728055")), 0);
-    assert.equal(rc(["leer"], powershell("pa --hilos")), 0);
+    assert.equal(rc(["leer"], powershell("pa --hilo 20261205-170352-2728055 --json --antes 10 -n 20")), 0);
+    assert.equal(rc(["leer"], powershell("pa --hilos --json --todo")), 0);
+    assert.equal(rc(["leer"], powershell("pa demo --integrar 20261205-170352-2728055")), 2);
     assert.equal(rc(["leer"], powershell("Remove-Item x")), 2);
     assert.equal(rc(["leer"], powershell("git status; git push")), 2);
     assert.equal(rc([], powershell("git stash")), 2);
@@ -302,7 +304,11 @@ test("latido: --leer sólo deja pasar consultas de pa y git de lectura", () => {
     const rc = (cmd: string) => correr("latido", [hb, "pre", "leer"], bash(cmd), env).rc;
     for (const ok of [
       "pa --hilos",
+      "pa --hilos --json --todo",
+      "pa --hilos | grep demo | head -5",
       "pa --hilo 20261205-170352-2728055",
+      "pa --hilo '20261205-170352-2728055' --json --antes 10 -n 20 --tope 0",
+      "pa --hilo 20261205-170352-2728055 | head -40",
       "git log --oneline",
       "git -C /x diff HEAD | head -50",
       'git -C "carpeta con espacios" status',
@@ -323,7 +329,24 @@ test("latido: --leer sólo deja pasar consultas de pa y git de lectura", () => {
     for (const mal of ["ls", "git log; ls", "git log > x", "git log $(x)", "git diff --output=x", "git grep -Oless x", "git branch nueva", "git branch -d x", "git worktree add x", "git stash pop", "git commit -m x", "git log | sort -o x", "git log || ls", 'git -C "sin cerrar status']) {
       assert.equal(rc(mal), 2, mal);
     }
-    for (const mal of ["pa demo --integrar x", "pa demo --descartar x", "pa demo --matar", "pa demo tarea", "pa --hilo --archivar", "pa --hilos; pa demo tarea", "pa --hilos\npa demo tarea", "pa --hilos > x", "pa --hilo $(echo x)"]) {
+    for (const mal of [
+      "pa demo --integrar x",
+      "pa demo --descartar x",
+      "pa demo --matar",
+      "pa demo tarea",
+      "pa --hilo",
+      "pa --hilo --archivar",
+      "pa --hilo ..",
+      "pa --hilo 20261205-170352-2728055 --integrar",
+      "pa --hilo 20261205-170352-2728055 -n abc",
+      "pa --hilo 20261205-170352-2728055 -n",
+      "pa --hilos --archivar",
+      "pa --hilos; pa demo tarea",
+      "pa --hilos\npa demo tarea",
+      "pa --hilos > x",
+      "pa --hilos | sort -o x",
+      "pa --hilo $(echo x)",
+    ]) {
       assert.equal(rc(mal), 2, mal);
     }
     assert.equal(correr("latido", [hb, "pre", "leer"], { tool_name: "Read", tool_input: {} }, env).rc, 0);
@@ -663,6 +686,9 @@ test("agy-pa: en un worker aplica privacidad, allowlist, git y las guardias de l
     const rec = pre(llamada("run_command", { CommandLine: "npm test" }), { PA_RECORTE: "100" });
     assert.equal(rec.decision, "allow");
     assert.match(rec.overwrite.CommandLine, /^set -o pipefail; \( npm test \)/);
+    assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilo 20261205-170352-2728055 --json -n 20" }), { PA_AGY_MODO: "leer" }), null);
+    assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilos --todo" }), { PA_AGY_MODO: "leer" }), null);
+    assert.match(razon(llamada("run_command", { CommandLine: "pa demo --integrar 20261205-170352-2728055" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
     assert.match(razon(llamada("run_command", { CommandLine: "ls" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
     assert.match(razon(llamada("write_to_file", { TargetFile: `${raiz}/a` }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
   });

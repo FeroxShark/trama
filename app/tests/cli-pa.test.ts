@@ -98,12 +98,15 @@ async function probarConsultasDeWorker(ejecutar: (args: string[], env: Env) => P
   }) + "\n");
   const correr = (...args: string[]) => ejecutar(args, { ...env, PA_PROJ: proyectosClaude });
 
-  const hilo = await correr("--hilo", id);
+  const hilo = await correr("--hilo", id, "--json", "-n", "1");
   assert.equal(hilo.rc, 0, hilo.e);
   assert.equal(JSON.parse(hilo.o).mensajes[0]?.texto, "Respuesta de prueba");
   const hilos = await correr("--hilos");
   assert.equal(hilos.rc, 0, hilos.e);
   assert.match(hilos.o, new RegExp(`^${id}\\t`, "m"));
+  const hilosJson = await correr("--hilos", "--json", "--todo");
+  assert.equal(hilosJson.rc, 0, hilosJson.e);
+  assert.equal(JSON.parse(hilosJson.o).hilos[0]?.id, id);
 
   for (const args of [
     ["demo", "--integrar", id], ["demo", "--descartar", id], ["demo", "--matar"],
