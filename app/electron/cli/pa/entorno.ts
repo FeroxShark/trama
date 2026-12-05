@@ -239,7 +239,15 @@ export function prologo(argv: string[], env: Env, io: Io, plat: Plataforma = pla
   const home = homeDe(env, plat);
   const state = estadoPa(env, home, plat);
   const lockdir = path.join(state, "lock");
-  mkdirSync(lockdir, { recursive: true });
+  if (env.PA_WORKER) {
+    // El primer argumento despacha a una consulta. Sólo el jefe puede operar sobre las corridas.
+    if (argv[0] !== "--hilo" && argv[0] !== "--hilos") {
+      io.err("pa: sos un worker delegado y sólo podés consultar corridas con pa --hilo y pa --hilos.\n");
+      salir(1);
+    }
+  } else {
+    mkdirSync(lockdir, { recursive: true });
+  }
   const plan = planDe(env, state, io, home);
 
   let autocompact: number | "nativo" | null = null;
@@ -278,10 +286,6 @@ export function prologo(argv: string[], env: Env, io: Io, plat: Plataforma = pla
     ram[k] = Number(x);
   }
 
-  if (env.PA_WORKER) {
-    io.err("pa: sos un worker delegado, no podés delegar de nuevo. Hacé la tarea vos.\n");
-    salir(1);
-  }
   if (modeloLocal(env) && !pasaConModeloLocal(argv)) {
     io.err(
       `pa: esta sesión corre contra un modelo LOCAL (CLAUDE_LOCAL=${env.CLAUDE_LOCAL ?? ""} ANTHROPIC_BASE_URL=${env.ANTHROPIC_BASE_URL ?? ""}); no delego. La GPU no entra dos modelos locales a la vez, y el worker heredaría el BASE_URL local o pediría otro modelo. Delegá desde una sesión normal de claude. (Pasan sólo pa --estado, pa --plan, pa --hilos/--hilo, pa <proy> --ramas.)\n`,

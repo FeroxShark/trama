@@ -85,7 +85,7 @@ const CONTRATO_L = [
   "`timeout 540 <cmd>` del SHELL no alcanza: el tool corta a los 120s igual y te manda el",
   "comando a background. `run_in_background` está BLOQUEADO por un hook, no lo intentes: en",
   "headless nadie te despierta cuando termina y morís polleando la salida.",
-  "Vos sos el worker: no delegues a nadie. No llames a `pa` ni a `p`. El trabajo lo hacés vos.",
+  "Vos sos el worker: no delegues a nadie. El trabajo lo hacés vos. Usá `pa` sólo para consultar corridas con `pa --hilo <id>` o `pa --hilos`. No llames a `p`.",
   "No uses `git stash` ni `git add -A`: puede haber otra sesión trabajando en el mismo repo sin",
   "commitear. Agregá los archivos que tocaste, uno por uno. (Hay un hook que lo bloquea igual.)",
   "No compiles release ni instales nada (`tauri build`, `cargo <sub> --release`, `cargo install`): lo",

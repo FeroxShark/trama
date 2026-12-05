@@ -268,7 +268,17 @@ limite_de() {   # $1 = id de cuenta (vacío = la de siempre) -> archivo del lím
 _HOOKS="$(dirname "$_BIN")/hooks"
 LATIDO="$_HOOKS/latido.sh"
 GUARD="$_HOOKS/destructive-guard.sh"
-mkdir -p "$STATE" "$LOCKDIR"
+
+# Candado anti-recursión: un worker podría delegar y esperar el lock de su propio padre.
+# Sólo puede consultar hilos, sin inicializar el estado ni tomar puestos.
+if [[ -n "${PA_WORKER:-}" ]]; then
+  case "${1:-}" in
+    --hilo|--hilos) ;;
+    *) echo "pa: sos un worker delegado y sólo podés consultar corridas con pa --hilo y pa --hilos." >&2; exit 1 ;;
+  esac
+else
+  mkdir -p "$STATE" "$LOCKDIR"
+fi
 
 # --- puestos ------------------------------------------------------------------------------
 # Cuántos workers que ESCRIBEN pueden correr a la vez en un mismo proyecto. Cada puesto es un
@@ -334,16 +344,6 @@ for _v in RAM_WORKER_MB RAM_RESERVA_MB RAM_RECIEN_MIN; do
   [[ "${!_v}" =~ ^[0-9]+$ ]] || { echo "pa: PA_${_v} tiene que ser un número >= 0 (vino '${!_v}')." >&2; exit 2; }
 done
 unset _v
-
-# --- candado anti-recursión -------------------------------------------------------------
-# ~/CLAUDE.md se carga tambien dentro del worker (Claude busca CLAUDE.md hacia arriba desde
-# el cwd, y los proyectos cuelgan de ~). Ahí dice "delegá con pa", así que un worker podría
-# llamarse a sí mismo y quedar esperando el lock que tiene su propio padre. El env var corta
-# eso de raíz; el contrato de abajo se lo dice ademas en castellano, y el flock es -n.
-if [[ -n "${PA_WORKER:-}" ]]; then
-  echo "pa: sos un worker delegado, no podés delegar de nuevo. Hacé la tarea vos." >&2
-  exit 1
-fi
 
 # --- candado de modelo local (2026-10-02) -----------------------------------------------
 # Una sesión de Claude Code apuntada a un modelo LOCAL (claude-local exporta CLAUDE_LOCAL=1 y un
@@ -431,7 +431,7 @@ parámetro `timeout` en MILISEGUNDOS (ej. timeout: 600000 = 10 min, que es el m�
 `timeout 540 <cmd>` del SHELL no alcanza: el tool corta a los 120s igual y te manda el
 comando a background. `run_in_background` está BLOQUEADO por un hook, no lo intentes: en
 headless nadie te despierta cuando termina y morís polleando la salida.
-Vos sos el worker: no delegues a nadie. No llames a `pa` ni a `p`. El trabajo lo hacés vos.
+Vos sos el worker: no delegues a nadie. El trabajo lo hacés vos. Usá `pa` sólo para consultar corridas con `pa --hilo <id>` o `pa --hilos`. No llames a `p`.
 No uses `git stash` ni `git add -A`: puede haber otra sesión trabajando en el mismo repo sin
 commitear. Agregá los archivos que tocaste, uno por uno. (Hay un hook que lo bloquea igual.)
 No compiles release ni instales nada (`tauri build`, `cargo <sub> --release`, `cargo install`): lo

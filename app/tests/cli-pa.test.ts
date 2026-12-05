@@ -3,11 +3,12 @@
 // bash en tests/paridad/casos-pa-cli.ts.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
+import { deps as depsNativas } from "../electron/cli/pa.ts";
 import { AYUDA } from "../electron/cli/pa/ayuda.ts";
 import { CIERRE_TAREA, CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_COMPACTA, FRASE_GUARDIA, LINEAS_OPCIONALES, SIN_JEFE } from "../electron/cli/pa/contrato.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -80,6 +81,51 @@ async function pa(argv: string[], env: Env, deps: Deps = {}): Promise<{ rc: numb
   });
   return { rc, o: io.o, e: io.e, l };
 }
+
+async function probarConsultasDeWorker(ejecutar: (args: string[], env: Env) => Promise<{ rc: number | null; o: string; e: string }>) {
+  const { env, raiz, estado } = sandbox({ PA_WORKER: "1" });
+  const dia = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  const id = `${dia}-000000-123`;
+  const dir = path.join(estado, "demo");
+  const proyectosClaude = path.join(raiz, "transcripts");
+  const transcript = path.join(proyectosClaude, "demo");
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(transcript, { recursive: true });
+  writeFileSync(path.join(dir, `${id}.hilo`), "tarea=Consulta de prueba\n");
+  writeFileSync(path.join(dir, `${id}.sid`), "sesion-prueba\n");
+  writeFileSync(path.join(transcript, "sesion-prueba.jsonl"), JSON.stringify({
+    type: "assistant", message: { content: [{ type: "text", text: "Respuesta de prueba" }] },
+  }) + "\n");
+  const correr = (...args: string[]) => ejecutar(args, { ...env, PA_PROJ: proyectosClaude });
+
+  const hilo = await correr("--hilo", id);
+  assert.equal(hilo.rc, 0, hilo.e);
+  assert.equal(JSON.parse(hilo.o).mensajes[0]?.texto, "Respuesta de prueba");
+  const hilos = await correr("--hilos");
+  assert.equal(hilos.rc, 0, hilos.e);
+  assert.match(hilos.o, new RegExp(`^${id}\\t`, "m"));
+
+  for (const args of [
+    ["demo", "--integrar", id], ["demo", "--descartar", id], ["demo", "--matar"],
+    ["demo", "Lanzar otra tarea"], ["--descartar", id], ["--parar", id], ["--archivar", id],
+  ]) {
+    const r = await correr(...args);
+    assert.equal(r.rc, 1, `${args.join(" ")}: ${r.e}`);
+    assert.match(r.e, /sos un worker delegado/);
+  }
+  assert.equal((await correr("--hilos", "--archivar", id)).rc, 2);
+  assert.deepEqual(readdirSync(estado), ["demo"]);
+  assert.deepEqual(readdirSync(dir).sort(), [`${id}.hilo`, `${id}.sid`]);
+}
+
+test("un worker consulta hilos en el CLI nativo y no modifica corridas", () =>
+  probarConsultasDeWorker((args, env) => pa(args, env, { globales: depsNativas.globales })));
+
+testPosix("un worker consulta hilos en el CLI de respaldo y no modifica corridas", () =>
+  probarConsultasDeWorker(async (args, env) => {
+    const r = spawnSync("bash", [PA_BASH, ...args], { encoding: "utf8", env: { ...env, TRAMA_PA: "bash" } });
+    return { rc: r.status, o: r.stdout, e: r.stderr };
+  }));
 
 // ------------------------------------------------------------------------------------------- textos del bash
 
