@@ -224,7 +224,13 @@ export function CuerpoMaquinas({ m }: { m: Maquinas }) {
                     {e.url === null ? <Chip>{t("maq.sinIp")}</Chip> : null}
                   </div>
                   <Boton disabled={e.url === null} onClick={() => cambiar((f) => alternarEquipo(f, e))}>
-                    {en ? t("maq.agregada") : t("maq.agregar")}
+                    {en ? (
+                      <>
+                        <IcOk size={14} strokeWidth={2.4} aria-hidden="true" /> {t("maq.agregada")}
+                      </>
+                    ) : (
+                      t("maq.agregar")
+                    )}
                   </Boton>
                 </li>
               );

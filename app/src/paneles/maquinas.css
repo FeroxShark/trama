@@ -23,14 +23,14 @@
 .mq-equipo-n { font-size: var(--letra-5); color: var(--txt-1); overflow-wrap: anywhere; }
 .mq-equipo-d { font-size: var(--letra-3); color: var(--txt-3); }
 .mq-chips { display: flex; flex-wrap: wrap; gap: var(--esp-1); grid-column: 1; }
-.mq-equipo .ui-btn { grid-column: 2; grid-row: 1 / span 2; }
+.mq-equipo .ui-btn { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: var(--esp-1); }
 .mq-aMano { justify-self: start; padding: 0; font: inherit; color: var(--acento); background: none; border: 0; cursor: pointer; }
 .mq-nota { margin: 0; font-size: var(--letra-4); color: var(--txt-3); }
 .mq-err { font-size: var(--letra-4); color: var(--critico); }
 .mq-aviso { margin: 0; font-size: var(--letra-4); color: var(--aviso); }
 .mq-caja { width: min(42rem, 92vw); }
 .mq-cab { display: flex; align-items: center; justify-content: space-between; }
-.mq-h { margin: 0; font-size: var(--letra-7); }
+.mq-h { margin: 0; font-size: var(--letra-7); font-weight: 600; color: var(--txt-1); }
 .mq-x { background: none; border: 0; color: var(--txt-2); cursor: pointer; }
 .mq-cuerpo { max-height: 70vh; overflow: auto; padding-block: var(--esp-2); }
 .mq-pie { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); }
