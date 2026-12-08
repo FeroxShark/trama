@@ -44,7 +44,7 @@ import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
 import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
-import { t as tr } from "../i18n";
+import { idioma, t as tr } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { useIdioma } from "../i18n/react";
 import { contextoGasto, GastoSubagentesCtx, useGastoSubagentes } from "./gasto-sub";
@@ -585,13 +585,32 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     b.dataset.nivel = String(n);
     setNivel(n);
   }, []);
-  useLayoutEffect(ajustarBarra);
+  // Se mide de nuevo cuando cambia algo de lo que la barra muestra, no en cada render: con un turno llegando el chat se dibuja ~24
+  // veces por segundo y medir fuerza un layout de toda la ventana cada vez (scripts/prueba-chat-activo.mjs: ~23 ms por segundo).
+  // `barraLlena` cambia de tamaño (lo de adentro) y el ResizeObserver de abajo cubre lo demás: el ancho de la fila y los chips que
+  // cambian solos (un componente hijo que se dibuja sin que se dibuje éste).
+  const barraLlena = [puede, l?.id, app, ocupado, vivo.parando, enviando, modo, l?.modelo, modelo, effort, ultracode, fast, pend.modelo, pend.effort, turnoModelo, l?.effort, l?.cuenta, cuentaNueva, maquinas, maquinaNueva, maquinaDe, idioma()];
+  useLayoutEffect(ajustarBarra, barraLlena);
   useEffect(() => {
     const b = barra.current;
     if (!b || typeof ResizeObserver === "undefined") return;
+    // La fila entera: otro ancho de ventana o de panel. Se mide ya (antes de pintar), como siempre.
     const ro = new ResizeObserver(ajustarBarra);
     ro.observe(b);
-    return () => ro.disconnect();
+    // El espacio libre del medio (`.esp`, flex 1 y base 0): cambia de ancho si algún chip crece o se achica, sea por lo que sea.
+    // Va al cuadro siguiente: medir acá cambia el ancho de lo observado y, en el mismo ciclo, el navegador lo daría por bucle.
+    let cuadro = 0;
+    const esp = b.querySelector(":scope > .esp");
+    const roEsp = new ResizeObserver(() => {
+      cancelAnimationFrame(cuadro);
+      cuadro = requestAnimationFrame(ajustarBarra);
+    });
+    if (esp) roEsp.observe(esp);
+    return () => {
+      ro.disconnect();
+      roEsp.disconnect();
+      cancelAnimationFrame(cuadro);
+    };
   }, [ajustarBarra, puede]);
   const menuCmd = useRef<HTMLDivElement>(null);
   // Tras elegir una fila, el cursor va al final de lo puesto: se aplica al pintar la caja con el texto nuevo.
