@@ -263,8 +263,15 @@ let maquinas: Maquinas | null = null;
 /** La PC que se prende desde acá (sólo en la otra máquina: `prender` en su entrada de `maquinas.json`; pc-estado.ts); en la PC, null. */
 let pc: Pc | null = null;
 
+/**
+ * Cómo se difunde algo. `junto`: nació de lo de otra máquina (un evento suyo que se reenvía, o lo junto que cambió porque
+ * cambió allá). Eso no vuelve a las otras máquinas (remoto.ts no se lo manda a un motor par): con dos máquinas que se
+ * apuntan, cada una se lo devolvía a la otra con un prefijo más y no paraba nunca (v0.3.39: `laptop:pc:laptop:…`, cientos
+ * de `tablero:cambio` por minuto y tres `tablero` por cada uno).
+ */
+export type ComoDifundir = { junto?: boolean };
 /** Quien recibe lo que cambia (canal y dato): la ventana, los clientes por red. */
-export type Oyente = (canal: string, dato: unknown) => void;
+export type Oyente = (canal: string, dato: unknown, como?: ComoDifundir) => void;
 const oyentes = new Set<Oyente>();
 /** Suma un oyente; devuelve con qué quitarlo. */
 export function escuchar(fn: Oyente): () => void {
@@ -272,16 +279,18 @@ export function escuchar(fn: Oyente): () => void {
   return () => void oyentes.delete(fn);
 }
 /** Le avisa a cada oyente, en el orden en que llegaron; uno que falla no les saca el aviso a los demás. */
-export function difundir(canal: string, dato: unknown) {
+export function difundir(canal: string, dato: unknown, como?: ComoDifundir) {
   for (const o of [...oyentes]) {
     try {
-      o(canal, dato);
+      o(canal, dato, como);
     } catch (e) {
       silencio("nucleo")(e);
     }
   }
 }
 const enviar = difundir;
+/** Lo que sale de lo de otra máquina: a la ventana y al celular sí, a otro motor no (ver `ComoDifundir`). */
+const enviarJunto = (canal: string, dato: unknown) => difundir(canal, dato, { junto: true });
 
 /**
  * Quién cuenta cuántos clientes están mirando (la ventana, el socket local, la tailnet): los trabajos de fondo que sólo sirven
@@ -981,20 +990,21 @@ function armarMaquinas() {
   if (prendible) pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });
   maquinas = crearMaquinas({
     config: { ...cfg, maquinas: cfg.maquinas.filter((m) => !m.prender) },
-    alEvento: enviar,
+    // Todo lo que nace de allá sale `junto`: a otro motor no vuelve (si no, ida y vuelta sin fin entre las dos).
+    alEvento: enviarJunto,
     alEstado: avisarMaquinas,
     alCambio(que) {
       const m = maquinas!;
       if (que === "hilos") {
         const l = m.ultimaHilos();
-        if (l) enviar("hilos:cambio", hilosEmisor.siguiente(m.hilos(l)));
+        if (l) enviarJunto("hilos:cambio", hilosEmisor.siguiente(m.hilos(l)));
       } else if (que === "statusline") {
         const s = m.ultimo("sl");
-        if (s) enviar("statusline:cambio", m.statusline(s));
+        if (s) enviarJunto("statusline:cambio", m.statusline(s));
       } else if (que === "compactando") {
         const c = m.ultimo("comp");
-        if (c) enviar("compactando:cambio", m.compactando(c));
-      } else if (que === "tablero") enviar("tablero:cambio", null);
+        if (c) enviarJunto("compactando:cambio", m.compactando(c));
+      } else if (que === "tablero") enviarJunto("tablero:cambio", null);
     },
   });
 }
@@ -1852,33 +1862,41 @@ export function armarNucleo() {
 
   // El tablero de pendientes (tablero.ts): se mira su vista desde la primera vez que se pide.
   // Si su carpeta todavía no existe no hay qué mirar: se prueba de nuevo la próxima vez que se pida.
+  // Una sola lectura en vuelo para todos los que piden a la vez (la ventana, el celular, la otra máquina) y un rato de
+  // memoria: N pedidos no lanzan 3N `tablero`. La vista que cambia (el watcher) y cada escritura de acá la invalidan.
+  const lectorTb = tablero.crearLectorTablero(tablero.leerTablero);
   let mirandoTb = false;
   const mirarVista = () => {
     if (!mirandoTb && existsSync(path.dirname(tablero.VISTA))) {
       mirandoTb = true;
-      tablero.mirarTablero(() => enviar("tablero:cambio", null));
+      tablero.mirarTablero(() => {
+        lectorTb.invalidar();
+        enviar("tablero:cambio", null);
+      });
     }
   };
   manejar("tablero:leer", () => {
     mirarVista();
-    return tablero.leerTablero();
+    return lectorTb.leer();
   });
   // El número del botón del pie (cuántos esperan al usuario): sólo lee la vista, sin correr el CLI.
   manejar("tablero:esperan", () => {
     mirarVista();
     return tablero.contarEsperan();
   });
-  manejar("tablero:responder", (_e, id: unknown, r: unknown) => tablero.responder(id, r));
+  /** Una escritura del CLI: al terminar (bien o mal), lo leído antes ya no vale. */
+  const escribe = <T>(p: Promise<T>): Promise<T> => p.finally(() => lectorTb.invalidar());
+  manejar("tablero:responder", (_e, id: unknown, r: unknown) => escribe(tablero.responder(id, r)));
   // Lo que el usuario tocó en el tablero nuevo y no mandó (pendientes.json): sobrevive a un reinicio.
   const pendientes = almacenPendientes(path.join(ESTADO, "pendientes.json"), escribirAtomico);
   manejar("pendientes:leer", () => pendientes.leer());
   manejar("pendientes:guardar", (_e, x: unknown) => pendientes.guardar(x));
-  manejar("tablero:mover", (_e, id: unknown, columna: unknown) => tablero.mover(id, columna));
-  manejar("tablero:cerrar", (_e, id: unknown) => tablero.cerrar(id));
-  manejar("tablero:tirar", (_e, id: unknown) => tablero.tirar(id));
-  manejar("tablero:tildar", (_e, id: unknown, numeros: unknown, hecho: unknown) => tablero.tildar(id, numeros, hecho));
-  manejar("tablero:posponer", (_e, id: unknown, hasta: unknown) => tablero.posponer(id, hasta));
-  manejar("tablero:agregar", (_e, texto: unknown, proyecto: unknown) => tablero.agregar(texto, proyecto));
+  manejar("tablero:mover", (_e, id: unknown, columna: unknown) => escribe(tablero.mover(id, columna)));
+  manejar("tablero:cerrar", (_e, id: unknown) => escribe(tablero.cerrar(id)));
+  manejar("tablero:tirar", (_e, id: unknown) => escribe(tablero.tirar(id)));
+  manejar("tablero:tildar", (_e, id: unknown, numeros: unknown, hecho: unknown) => escribe(tablero.tildar(id, numeros, hecho)));
+  manejar("tablero:posponer", (_e, id: unknown, hasta: unknown) => escribe(tablero.posponer(id, hasta)));
+  manejar("tablero:agregar", (_e, texto: unknown, proyecto: unknown) => escribe(tablero.agregar(texto, proyecto)));
   // Quién está compactando (compactando.ts): las marcas que deja el hook, miradas desde que se piden.
   const compactando = crearCompactando(path.join(ESTADO, "compactando"), (c) => enviar("compactando:cambio", maquinas ? maquinas.compactando(c) : c));
   manejar("compactando:leer", () => {

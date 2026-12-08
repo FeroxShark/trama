@@ -240,10 +240,11 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
     if (!cerrado && fase === "conectada") cambiar("conectada", v);
   }
 
+  // `par=1`: es otro motor, no una ventana; el de allá no le manda lo que juntó de las otras máquinas (remoto.ts `pares`).
   function conectar() {
     if (cerrado) return;
     const req = http.get(
-      { host: o.ip, port: o.puerto, path: `/eventos?c=${id}${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, agent: agente, headers: cabeceras() },
+      { host: o.ip, port: o.puerto, path: `/eventos?c=${id}&par=1${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, agent: agente, headers: cabeceras() },
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();

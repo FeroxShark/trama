@@ -137,9 +137,11 @@ export function crearCanal(o: OpcionesCanal) {
   let n = 0;
   /** El último número que ya no está en la cola. */
   let piso = 0;
-  let cola: { n: number; canal: string; dato: unknown }[] = [];
+  let cola: { n: number; canal: string; dato: unknown; junto?: boolean }[] = [];
   const clientes = new Map<string, { flujos: Set<ServerResponse>; adios: NodeJS.Timeout | null }>();
   const flujos = new Set<ServerResponse>();
+  /** Los flujos de otro motor (`maquina-cliente.ts`, `&par=1`): no reciben lo que se juntó de otra máquina (`junto`). */
+  const pares = new WeakSet<ServerResponse>();
   let latido: NodeJS.Timeout | null = null;
 
   /** El cliente dio señales: mientras no tenga un flujo abierto, corre su despedida. */
@@ -162,19 +164,23 @@ export function crearCanal(o: OpcionesCanal) {
     return x;
   }
 
-  const linea = (e: { n: number; canal: string; dato: unknown }) => `id: ${epoca}-${e.n}\ndata: ${JSON.stringify({ c: e.canal, d: e.dato })}\n\n`;
+  const linea = (e: { n: number; canal: string; dato: unknown; junto?: boolean }) => `id: ${epoca}-${e.n}\ndata: ${JSON.stringify({ c: e.canal, d: e.dato })}\n\n`;
 
   function escribir(res: ServerResponse, texto: string) {
     if (res.writableLength > ATRASO_MAX) return void res.destroy();
     res.write(texto);
   }
 
-  /** Lo que el main le avisa a la ventana, también a los que están por red. */
-  function difundir(canal: string, dato: unknown) {
+  /**
+   * Lo que el main le avisa a la ventana, también a los que están por red. Lo `junto` (nació de otra máquina) no va a
+   * otro motor: él ya lo tiene de primera mano y, si se lo devolviera, lo volvería a mandar acá (nucleo.ts `ComoDifundir`).
+   */
+  function difundir(canal: string, dato: unknown, como?: { junto?: boolean }) {
     if (!clientes.size) return;
-    const e = { n: ++n, canal, dato };
+    const e = { n: ++n, canal, dato, ...(como?.junto ? { junto: true } : {}) };
     if (ESTADOS.has(canal)) {
-      const k = cola.findIndex((x) => x.canal === canal);
+      // El último estado propio no lo pisa uno junto: un motor par que vuelve tiene que recibir el propio.
+      const k = cola.findIndex((x) => x.canal === canal && !!x.junto === !!e.junto);
       if (k >= 0) cola.splice(k, 1);
     }
     cola.push(e);
@@ -186,7 +192,7 @@ export function crearCanal(o: OpcionesCanal) {
     } catch {
       return;
     }
-    for (const f of flujos) escribir(f, texto);
+    for (const f of flujos) if (!(e.junto && pares.has(f))) escribir(f, texto);
   }
 
   function eventos(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -198,6 +204,8 @@ export function crearCanal(o: OpcionesCanal) {
     x.adios = null;
     x.flujos.add(res);
     flujos.add(res);
+    const par = url.searchParams.get("par") === "1";
+    if (par) pares.add(res);
     if (!latido) {
       latido = setInterval(() => {
         for (const f of flujos) escribir(f, "event: latido\ndata: 1\n\n");
@@ -222,7 +230,7 @@ export function crearCanal(o: OpcionesCanal) {
       const k = Number(num);
       if (ep !== epoca || !Number.isInteger(k) || k < piso || k > n) return void res.write("event: resinc\ndata: 1\n\n");
       try {
-        texto = `retry: 3000\n\n${cola.filter((e) => e.n > k).map(linea).join("")}event: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
+        texto = `retry: 3000\n\n${cola.filter((e) => e.n > k && !(par && e.junto)).map(linea).join("")}event: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
       } catch {
         return void res.write("event: resinc\ndata: 1\n\n");
       }

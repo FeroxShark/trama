@@ -174,9 +174,18 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     return true;
   }
 
+  /** Su tablero cambió: se relee una vez. Si ya hay una lectura en vuelo, la vuelve a pedir al terminar y avisa una sola vez. */
+  function releerTablero(x: Otra) {
+    if (x.leyendoTb) return void (x.otraTb = true);
+    void leerTablero(x).then(() => cambio("tablero"));
+  }
+
   function alEvento(x: Otra, canal: string, d: unknown) {
     if (EVENTOS[canal] !== "reenviar" || !visible(x)) return;
     const m = x.m.id;
+    // Lo que allá ya venía de otra máquina (id con prefijo, `esPropia`) no se reenvía: era nuestro (o de una tercera) y
+    // devuelto; reenviarlo armaba el eco `laptop:pc:laptop:…` con un motor que todavía no distingue lo junto.
+    const propio = (id: unknown) => typeof id === "string" && !id.includes(":");
     switch (canal) {
       case "hilos:cambio":
         x.empuje++;
@@ -190,27 +199,33 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         return;
       case "lider:cola": {
         const a = d as Cola;
-        if (typeof a?.sid !== "string") return;
+        if (!propio(a?.sid)) return;
         // Lo que ya salió y espera entrar también está en la bandeja: se pasa tal cual, con el error y de quién es.
         x.colas = [...(x.colas ?? []).filter((c) => c.sid !== a.sid), ...((a.lista && (a.lista as unknown[]).length) || (a.camino && (a.camino as unknown[]).length) ? [{ sid: a.sid, lista: a.lista, error: a.error ?? null, ...(a.errorId !== undefined ? { errorId: a.errorId } : {}), ...(a.camino ? { camino: a.camino } : {}) }] : [])];
         return o.alEvento(canal, { ...a, sid: pre(m, a.sid) });
       }
       case "eventos:ids":
-        if (Array.isArray(d)) o.alEvento(canal, d.map((id) => pre(m, id)));
+        if (Array.isArray(d)) {
+          const ids = d.filter(propio);
+          if (ids.length) o.alEvento(canal, ids.map((id) => pre(m, id)));
+        }
         return;
       case "eventos:pa":
-        if (Array.isArray(d)) o.alEvento(canal, d.map((e) => (esObjeto(e) ? { ...(e as object), id: pre(m, (e as { id?: unknown }).id) } : e)));
+        if (Array.isArray(d)) {
+          const es = d.filter((e) => esObjeto(e) && !("maquina" in e) && propio(e.id));
+          if (es.length) o.alEvento(canal, es.map((e) => ({ ...(e as object), id: pre(m, (e as { id?: unknown }).id) })));
+        }
         return;
       case "lider:evento": {
         const v = d as { sid?: unknown; e?: unknown };
-        if (typeof v?.sid === "string") o.alEvento(canal, { ...v, sid: pre(m, v.sid) });
+        if (propio(v?.sid)) o.alEvento(canal, { ...v, sid: pre(m, v.sid) });
         return;
       }
       case "lider:transcript":
-        if (typeof d === "string") o.alEvento(canal, pre(m, d));
+        if (propio(d)) o.alEvento(canal, pre(m, d));
         return;
       case "tablero:cambio":
-        void leerTablero(x).then(() => cambio("tablero"));
+        releerTablero(x);
         return;
     }
   }

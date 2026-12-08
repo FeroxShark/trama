@@ -180,6 +180,43 @@ export async function leerTablero(): Promise<TableroCrudo> {
   return { version: 1, vista, hecho: recientes(hecho, Date.now()), proyectos, pospuestosLista: Array.isArray(pospuestosLista) ? pospuestosLista : [], aviso };
 }
 
+/** Cuánto vale una lectura del tablero sin que nadie la invalide (lo que el watcher no ve: los proyectos del registro). */
+export const MEMORIA_TABLERO_MS = 3000;
+
+/**
+ * `leerTablero` compartido: los pedidos que llegan mientras hay una lectura en vuelo se suman a ésa, y lo leído se
+ * reusa `memoriaMs`. `invalidar` (la vista cambió, o una escritura de acá terminó) hace que el próximo pedido lea de
+ * nuevo, aunque haya una lectura en vuelo empezada antes: ésa puede traer lo viejo. Una lectura que falla no se guarda.
+ */
+export function crearLectorTablero<T>(leer: () => Promise<T>, o: { memoriaMs?: number; ahora?: () => number } = {}) {
+  const memoriaMs = o.memoriaMs ?? MEMORIA_TABLERO_MS;
+  const ahora = o.ahora ?? Date.now;
+  let vuelta = 0;
+  let enVuelo: { vuelta: number; p: Promise<T> } | null = null;
+  let leido: { vuelta: number; cuando: number; valor: T } | null = null;
+  return {
+    leer(): Promise<T> {
+      if (leido && leido.vuelta === vuelta && ahora() - leido.cuando < memoriaMs) return Promise.resolve(leido.valor);
+      if (enVuelo && enVuelo.vuelta === vuelta) return enVuelo.p;
+      const mia = vuelta;
+      const p = leer().then(
+        (valor) => {
+          if (mia === vuelta) leido = { vuelta: mia, cuando: ahora(), valor };
+          return valor;
+        },
+      ).finally(() => {
+        if (enVuelo?.p === p) enVuelo = null;
+      });
+      enVuelo = { vuelta: mia, p };
+      return p;
+    },
+    invalidar() {
+      vuelta++;
+      leido = null;
+    },
+  };
+}
+
 /**
  * Avisa (con debounce) cada vez que el CLI reescribe la vista: un item cargado por voz aparece
  * sin recargar. Se mira el directorio y no el archivo: el CLI escribe un temporal y lo renombra.
