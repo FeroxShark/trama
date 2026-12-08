@@ -14,6 +14,8 @@ import os from "node:os";
 import path from "node:path";
 
 const raiz = path.resolve(import.meta.dirname, "..");
+// Sin DISPLAY ni WAYLAND_DISPLAY (una máquina sin xvfb) la app va sin pantalla, como scripts/prueba-reposo.mjs.
+const SIN_PANTALLA = process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"];
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-stream-")));
 const puerto = 9300 + Math.floor(Math.random() * 600);
 const falso = path.join(raiz, "scripts/claude-falso.mjs");
@@ -55,7 +57,7 @@ const NOVELA = await novela();
 const PALABRAS = NOVELA.match(/\s*\S+/g).length;
 
 const logClaude = path.join(tmp, "claude-falso.log");
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, ...SIN_PANTALLA], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",

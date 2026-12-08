@@ -13,6 +13,8 @@ import os from "node:os";
 import path from "node:path";
 
 const raiz = path.resolve(import.meta.dirname, "..");
+// Sin DISPLAY ni WAYLAND_DISPLAY (una máquina sin xvfb) la app va sin pantalla, como scripts/prueba-reposo.mjs.
+const SIN_PANTALLA = process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"];
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 if (fotos) mkdirSync(fotos, { recursive: true });
 /** El blanco del dedo: 2.75rem (44 px), con un px de gracia por el redondeo. */
@@ -30,7 +32,7 @@ async function abrir(variante) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-formato-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
   const abiertos = path.join(tmp, "abiertos");
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, ...SIN_PANTALLA], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "60",
