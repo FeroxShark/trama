@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.40
+
+- Machines: what comes from the other machine is no longer sent back to it. With the PC and the laptop connected both ways, events bounced endlessly between them and left both with high CPU and running hot.
+- The board is read once even when many ask for it at the same time.
+- Sidebar: each worker that starts shows up once, and "Starting…" rows without a live worker go away.
+
 ## 0.3.39
 
 - Machines both ways: the PC also sees the laptop (its chats in the sidebar and on the phone), and a new chat can pick where it runs from either one.

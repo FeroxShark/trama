@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.40
+
+- Máquinas: lo que llega de la otra máquina ya no se le devuelve. Con la PC y la laptop conectadas en los dos sentidos, los avisos rebotaban sin parar entre las dos y las dejaban con la CPU alta y calientes.
+- El tablero se lee una sola vez aunque lo pidan muchos al mismo tiempo.
+- Barra: cada worker que arranca aparece una sola vez, y las filas «Arrancando…» sin un worker vivo se van.
+
 ## 0.3.39
 
 - Máquinas en los dos sentidos: la PC también ve la laptop (sus chats en la barra y en el celular) y el chat nuevo deja elegir dónde corre desde cualquiera de las dos.
