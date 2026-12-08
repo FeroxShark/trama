@@ -12,7 +12,7 @@
 .mq-colores { margin: 0; padding: 0; border: 0; display: grid; gap: var(--esp-1); }
 .mq-colores legend { padding: 0; }
 .mq-sw-lista { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
-.mq-sw { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; color: #000; border: 2px solid transparent; border-radius: 999px; cursor: pointer; }
+.mq-sw { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; color: var(--negro); border: 2px solid transparent; border-radius: 999px; cursor: pointer; }
 .mq-sw[aria-checked="true"] { border-color: var(--txt-1); }
 .mq-filas, .mq-equipos { display: grid; gap: var(--esp-2); margin: 0; padding: 0; list-style: none; }
 .mq-fila { display: grid; gap: var(--esp-1); padding: var(--esp-2); background: var(--sup-1); border-radius: var(--r-sm); }
