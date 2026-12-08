@@ -23,7 +23,9 @@ import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 /** Pasos por segundo con la ventana enfocada y a la vista sin foco (ver arriba). */
 export const PASOS_FOCO = 24;
 export const PASOS_SIN_FOCO = 10;
-const pasoMs = () => 1000 / (document.hasFocus() ? PASOS_FOCO : PASOS_SIN_FOCO);
+/** Si la ventana tiene el foco (los tests sin DOM entero no traen `hasFocus`: cuentan como enfocada). */
+const enfocada = () => typeof document.hasFocus !== "function" || document.hasFocus();
+const pasoMs = () => 1000 / (enfocada() ? PASOS_FOCO : PASOS_SIN_FOCO);
 
 const de = (clase: string) => document.getElementsByClassName(clase) as HTMLCollectionOf<HTMLElement>;
 
@@ -152,11 +154,11 @@ document.addEventListener("visibilitychange", () => !document.hidden && latir())
 quieto.addEventListener("change", latir);
 // Sin foco, las pocas animaciones CSS infinitas que quedan (el chip de ultracode, la barra de avance sin porcentaje) se
 // pausan desde index.css con `[data-sin-foco]`: con la ventana oculta Chromium ya no las pinta.
-const marcarFoco = () => document.documentElement.toggleAttribute("data-sin-foco", !document.hasFocus());
+const marcarFoco = () => document.documentElement.toggleAttribute?.("data-sin-foco", !enfocada());
 marcarFoco();
-window.addEventListener("blur", marcarFoco);
+window.addEventListener?.("blur", marcarFoco);
 // Al volver el foco no se espera el paso lento que quedó programado: el próximo va ya, al ritmo enfocado.
-window.addEventListener("focus", () => {
+window.addEventListener?.("focus", () => {
   marcarFoco();
   if (!timer) return latir();
   clearTimeout(timer);
