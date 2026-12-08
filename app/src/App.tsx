@@ -6,6 +6,7 @@ import { Atajos } from "./paneles/Atajos";
 import { PasoLanzar } from "./paneles/PasoLanzar";
 import { Salir } from "./paneles/Salir";
 import { Bienvenida } from "./paneles/Bienvenida";
+import { MaquinasDialogo } from "./paneles/Maquinas";
 import { Guia } from "./guia/Guia";
 import { BarraCupoDemo } from "./ui/BarraCupoDemo";
 import { MODO } from "./modo";
@@ -41,6 +42,7 @@ export function App() {
       <Atajos />
       <Salir />
       <Bienvenida />
+      <MaquinasDialogo />
       <Guia />
       <PasoLanzar />
     </>

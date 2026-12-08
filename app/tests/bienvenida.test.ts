@@ -33,7 +33,7 @@ const prefs = await import("../electron/preferencias.ts");
 const tipos = await import("../electron/modelos-tipos.ts");
 
 test("los pasos: el del celular sólo donde se puede editar", () => {
-  assert.deepEqual(pasos.pasosVisibles(true), ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "celular"]);
+  assert.deepEqual(pasos.pasosVisibles(true), ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "maquinas", "celular"]);
   assert.deepEqual(pasos.pasosVisibles(false), ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion"]);
 });
 

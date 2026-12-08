@@ -19,6 +19,7 @@ import { LogoCaja } from "../ui/logos";
 import type { ResultadoDeteccion } from "../../electron/locales-deteccion";
 import { cuentasDe, AgregarCuenta, CuentaFila, useCuentas } from "./CuentasVarias";
 import { UmbralCompactar } from "./UmbralCompactar";
+import { CuerpoMaquinas, useMaquinas } from "./Maquinas";
 import {
   automaticoPrendido,
   COMPACTACION_SUGERIDA,
@@ -86,6 +87,7 @@ const TITULOS: Record<Paso, ClaveSola> = {
   excluir: "bv.exclT",
   max: "bv.maxT",
   compactacion: "bv.compT",
+  maquinas: "bv.maquinasT",
   celular: "bv.celT",
 };
 
@@ -166,6 +168,7 @@ function Dialogo() {
           {paso === "excluir" ? <PasoExcluir ctx={ctx} /> : null}
           {paso === "max" ? <PasoMax ctx={ctx} /> : null}
           {paso === "compactacion" ? <PasoCompactacion ctx={ctx} /> : null}
+          {paso === "maquinas" ? <PasoMaquinas ctx={ctx} /> : null}
           {paso === "celular" ? <PasoCelular ctx={ctx} /> : null}
         </div>
       </div>
@@ -183,6 +186,7 @@ function Hoja({ paso, children }: { paso: Paso; children: ReactNode }) {
     excluir: "bv.exclD",
     max: "bv.maxD",
     compactacion: "bv.compD",
+    maquinas: "bv.maquinasD",
     celular: "bv.celD",
   };
   return (
@@ -511,6 +515,19 @@ function PasoCompactacion({ ctx }: { ctx: Ctx }) {
         </FilaAjuste>
       </Tarjeta>
       <Pie nav={ctx.nav} guarda alPrimario={guardar} ocupado={ocupado} error={error ?? fallo} deshabilitado={!a || valor === null || malo} />
+    </Hoja>
+  );
+}
+
+/** Las otras máquinas de la tailnet: el mismo formulario que en Ajustes > Otras máquinas (Maquinas.tsx). */
+function PasoMaquinas({ ctx }: { ctx: Ctx }) {
+  useIdioma();
+  const m = useMaquinas(true);
+  const { ocupado, error, correr } = useCorrer(ctx.nav);
+  return (
+    <Hoja paso="maquinas">
+      <CuerpoMaquinas m={m} />
+      <Pie nav={ctx.nav} guarda alPrimario={() => void correr(() => m.guardar())} ocupado={ocupado || m.ocupado} error={error} deshabilitado={!m.form} />
     </Hoja>
   );
 }

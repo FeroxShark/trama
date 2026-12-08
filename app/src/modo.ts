@@ -288,6 +288,8 @@ const CAPTURAS = [
   "subagente-vista",
   // La bienvenida del primer arranque (src/paneles/Bienvenida.tsx); `HILOS_VARIANTE=<paso>` abre en ese paso.
   "bienvenida",
+  // Las otras máquinas (src/paneles/Maquinas.tsx), el diálogo desde Ajustes > General.
+  "maquinas-config",
   // Las guías de pantalla (src/guia): `guia-<id>` muestra esa guía en su pantalla; `HILOS_VARIANTE=nuevo`, como si ya hubiera visto la anterior (sólo lo nuevo, con su marca).
   "guia-principal",
   "guia-lider",

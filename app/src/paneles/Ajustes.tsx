@@ -13,6 +13,7 @@ import { MODO } from "../modo";
 import { cambiarIdioma, esIdioma, idioma, t, textoMain, type ClaveSola } from "../i18n";
 import { abrirAtajos } from "./Atajos";
 import { abrirBienvenida } from "./Bienvenida";
+import { abrirMaquinas } from "./Maquinas";
 import { BarraGuardar, Celular } from "./AjustesEditar";
 import { AjustesCuentas } from "./AjustesCuentas";
 import { AjustesModelos } from "./AjustesModelos";
@@ -335,6 +336,11 @@ export function Ajustes() {
         </button>
       </Dato>
       <VolverVersion Dato={Dato} />
+      <Dato nombre="ajustes.maquinas" que="ajustes.maquinasQue">
+        <button type="button" className="btn2" onClick={abrirMaquinas}>
+          <Fijo k="maq.abrir" />
+        </button>
+      </Dato>
       <Dato nombre="ajustes.bienvenida" que="ajustes.bienvenidaQue">
         <button type="button" className="btn2" onClick={abrirBienvenida}>
           <Fijo k="bv.ajustesVer" />

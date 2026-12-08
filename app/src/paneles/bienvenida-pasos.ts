@@ -3,7 +3,7 @@
 import { validarRed } from "../../electron/valida-ajustes";
 import type { ResultadoDeteccion } from "../../electron/locales-deteccion";
 
-export const PASOS = ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "celular"] as const;
+export const PASOS = ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "maquinas", "celular"] as const;
 export type Paso = (typeof PASOS)[number];
 
 /** Los pasos que se muestran: el del celular sólo existe donde se puede editar (no por la tailnet; en modo local sí, con Tailscale). */

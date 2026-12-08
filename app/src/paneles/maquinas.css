@@ -1,0 +1,39 @@
+/* Las máquinas de trama (Maquinas.tsx): el formulario y el diálogo. Sólo los tokens de tokens.css. */
+.mq { display: grid; gap: var(--esp-3); }
+.mq-sec { display: grid; gap: var(--esp-2); }
+.mq-sub { margin: 0; font-size: var(--letra-5); font-weight: 600; color: var(--txt-1); }
+.mq-sub-2 { margin-top: var(--esp-2); }
+.mq-campos { display: grid; grid-template-columns: 1fr 8rem; gap: var(--esp-2); align-items: end; }
+.mq-fila-campos { display: grid; grid-template-columns: 1fr 8rem 1.6fr auto; gap: var(--esp-2); align-items: end; }
+.mq-lab { display: grid; gap: var(--esp-1); font-size: var(--letra-4); color: var(--txt-2); }
+.mq-campo { box-sizing: border-box; width: 100%; min-height: var(--alto-boton); padding: var(--esp-1) var(--esp-2); font: inherit; font-size: var(--letra-5); color: var(--txt-1); background: var(--sup-1); border: 1px solid var(--borde-2); border-radius: var(--r-sm); }
+.mq-campo[aria-invalid="true"] { border-color: var(--critico); }
+.mq-id { font-variant-numeric: tabular-nums; }
+.mq-colores { margin: 0; padding: 0; border: 0; display: grid; gap: var(--esp-1); }
+.mq-colores legend { padding: 0; }
+.mq-sw-lista { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+.mq-sw { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; color: #000; border: 2px solid transparent; border-radius: 999px; cursor: pointer; }
+.mq-sw[aria-checked="true"] { border-color: var(--txt-1); }
+.mq-filas, .mq-equipos { display: grid; gap: var(--esp-2); margin: 0; padding: 0; list-style: none; }
+.mq-fila { display: grid; gap: var(--esp-1); padding: var(--esp-2); background: var(--sup-1); border-radius: var(--r-sm); }
+.mq-quitar { min-width: var(--alto-boton); min-height: var(--alto-boton); background: none; border: 0; color: var(--txt-2); cursor: pointer; }
+.mq-equipo { display: grid; grid-template-columns: 1fr auto; gap: var(--esp-1) var(--esp-2); align-items: center; padding: var(--esp-2); background: var(--sup-1); border-radius: var(--r-sm); }
+.mq-equipo[data-en-lista] { background: var(--sup-2); }
+.mq-equipo-txt { display: grid; min-width: 0; }
+.mq-equipo-n { font-size: var(--letra-5); color: var(--txt-1); overflow-wrap: anywhere; }
+.mq-equipo-d { font-size: var(--letra-3); color: var(--txt-3); }
+.mq-chips { display: flex; flex-wrap: wrap; gap: var(--esp-1); grid-column: 1; }
+.mq-equipo .ui-btn { grid-column: 2; grid-row: 1 / span 2; }
+.mq-aMano { justify-self: start; padding: 0; font: inherit; color: var(--acento); background: none; border: 0; cursor: pointer; }
+.mq-nota { margin: 0; font-size: var(--letra-4); color: var(--txt-3); }
+.mq-err { font-size: var(--letra-4); color: var(--critico); }
+.mq-aviso { margin: 0; font-size: var(--letra-4); color: var(--aviso); }
+.mq-caja { width: min(42rem, 92vw); }
+.mq-cab { display: flex; align-items: center; justify-content: space-between; }
+.mq-h { margin: 0; font-size: var(--letra-7); }
+.mq-x { background: none; border: 0; color: var(--txt-2); cursor: pointer; }
+.mq-cuerpo { max-height: 70vh; overflow: auto; padding-block: var(--esp-2); }
+.mq-pie { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); }
+.mq-est { font-size: var(--letra-4); color: var(--txt-2); }
+.mq-est[data-ok] { color: var(--ok); }
+.mq-est[role="alert"] { color: var(--critico); }

@@ -26,7 +26,7 @@ export type Equipo = {
 };
 
 /** `ok`: esta máquina anda y `equipos` son sus pares. `sinTailscale`: no hay CLI o no contesta. `apagado`: está, pero desconectada. */
-export type Equipos = { estado: "ok"; equipos: Equipo[] } | { estado: "sinTailscale" | "apagado" };
+export type Equipos = { estado: "ok"; equipos: Equipo[] } | { estado: "sinTailscale" } | { estado: "apagado" };
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" ? (x as Record<string, unknown>) : null);
 const texto = (x: unknown): string => (typeof x === "string" ? x : "");

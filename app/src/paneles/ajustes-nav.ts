@@ -113,6 +113,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "general", nombre: "ajustes.aplicarAuto", que: "ajustes.aplicarAutoQue", sin: "ramas branches veredictos verdicts analista analyst aplicar apply automatico automatic integrar descartar" },
   { cat: "general", nombre: "ajustes.volverVersion", que: "ajustes.volverVersionQue", sin: "volver anterior version rollback revertir downgrade deshacer actualizacion update previous undo back restaurar restore" },
   { cat: "general", nombre: "ajustes.bienvenida", que: "ajustes.bienvenidaQue", sin: "welcome bienvenida primer arranque first start setup asistente configurar inicio" },
+  { cat: "general", nombre: "ajustes.maquinas", que: "ajustes.maquinasQue", sin: "maquinas maquina machines tailnet tailscale equipos otra pc laptop servidor red nombre color remoto remote" },
 
   { cat: "guia", nombre: "tour.mostrar", que: "tour.mostrarQue", sin: "guias tour recorrido tutorial ayuda onboarding coach marks globos pistas help guides show hide apagar desactivar disable" },
   { cat: "guia", nombre: "tour.reiniciar", que: "tour.reiniciarQue", sin: "guias tour recorrido reiniciar resetear volver a mostrar reset show again guides" },
