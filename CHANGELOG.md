@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.3.39
+
+- Máquinas en los dos sentidos: la PC también ve la laptop (sus chats en la barra y en el celular) y el chat nuevo deja elegir dónde corre desde cualquiera de las dos.
+- Paso «Tus máquinas» en la bienvenida y en Ajustes > General: nombre y color de esta máquina y las otras de tu tailnet para sumar con un toque, sin editar `maquinas.json`. Se aplica al guardar, sin reiniciar Trama.
+- Reparto: prioriza el cupo semanal y el de 5 horas, y no castiga una semana recién reiniciada.
+- Líderes: mejor relevo del historial al cambiar de motor.
+
 ## 0.3.38
 
 - Los anillos de cupo muestran la suscripción que estás usando: la del líder o el worker que tenés abierto o, sin nada abierto, la de lo último que arrancó. Muestran sus ventanas reales, primero la de 5 horas y la semanal, con un rótulo del proveedor. OpenCode gratis dice «Free», sin anillos.

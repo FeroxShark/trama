@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.39
+
+- Machines both ways: the PC also sees the laptop (its chats in the sidebar and on the phone), and a new chat can pick where it runs from either one.
+- "Your machines" step in the welcome flow and in Settings > General: this machine's name and color, plus the other machines on your tailnet to add with one tap, without editing `maquinas.json`. Applied on save, no Trama restart.
+- Routing: weekly and 5-hour quotas come first, and a freshly reset week is no longer penalized.
+- Leaders: better history hand-off when switching engines.
+
 ## 0.3.38
 
 - Quota rings show the subscription you're using: that of the open leader or worker or, with nothing open, of whatever started last. They show its real windows, 5-hour and weekly first, with a provider label. Free OpenCode shows "Free", with no rings.
