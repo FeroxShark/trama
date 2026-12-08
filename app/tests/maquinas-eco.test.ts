@@ -45,6 +45,10 @@ const PC = entorno("pc");
 Object.assign(process.env, PC);
 for (const e of [DELL, PC]) for (const d of [e.HILOS_STATE, e.PA_STATE]) mkdirSync(d, { recursive: true });
 writeFileSync(path.join(DELL.HILOS_STATE, "preload.cjs"), "");
+// Un líder de la app que recuerda cada máquina (sin proceso): sale en el statusline de la suya.
+const liderDe = (sid: string) => JSON.stringify({ version: 1, lideres: [{ sid, nombre: sid, modelo: "sonnet", effort: "medium", creado: 1, ultimo: 0, cache_ttl_s: null, modo: "default" }] });
+writeFileSync(path.join(DELL.HILOS_STATE, "lideres.json"), liderDe("5ec0d311-0000-4000-8000-00000000000d"));
+writeFileSync(path.join(PC.HILOS_STATE, "lideres.json"), liderDe("5ec0d311-0000-4000-8000-00000000000c"));
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function hasta<T>(f: () => Promise<T | null | false> | T | null | false, ms = 20_000): Promise<T> {
@@ -150,7 +154,7 @@ test("dos motores que se apuntan: cada fila de allá sale una sola vez, con un p
   const l = await lideres();
   const lLocal = l.filter((x) => !x.maquina);
   const lDell = l.filter((x) => x.maquina === "dell");
-  assert.ok(lLocal.length > 0, "tiene que haber líderes propios");
+  assert.ok(lLocal.length > 0, "tiene que haber líderes propios ");
   assert.equal(lDell.length, lLocal.length, `líderes del Dell ${lDell.length} != propios ${lLocal.length}`);
   assert.ok(lDell.every((x) => !x.id.slice("dell:".length).includes(":")), "líderes sin doble prefijo");
 });

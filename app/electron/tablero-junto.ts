@@ -17,6 +17,29 @@ function estampar(m: TableroOtra, x: unknown): unknown {
 const estamparTodos = (m: TableroOtra, lista: unknown): unknown[] => (Array.isArray(lista) ? lista.map((x) => estampar(m, x)) : []);
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/**
+ * Una fila que es propia de su máquina: sin `maquina` y con un id sin «:». Lo que ya trae `maquina` (o un id con prefijo)
+ * vino junto de otra máquina; volverlo a prefijar lo duplica. Los ids de acá nunca llevan «:» (hilos, líderes, colas, tablero).
+ */
+export function esPropia(f: unknown, clave = "id"): boolean {
+  if (!esObjeto(f)) return false;
+  const v = f[clave];
+  return !("maquina" in f) && !(typeof v === "string" && v.includes(":"));
+}
+
+/** Sólo lo propio de una lista (ver `esPropia`). Lo que no es lista sale vacío. */
+export function propias<T>(l: unknown, clave = "id"): T[] {
+  return (Array.isArray(l) ? l : []).filter((f) => esPropia(f, clave)) as T[];
+}
+
+/** El tablero de otra máquina sin lo que ya es de una máquina junta (la vista, lo hecho y lo pospuesto). */
+function propioTablero(tb: TableroCrudo | null): TableroCrudo | null {
+  if (!tb) return tb;
+  const v = esObjeto(tb.vista) ? tb.vista : null;
+  const columnas = v && esObjeto(v.columnas) ? Object.fromEntries(Object.entries(v.columnas).map(([k, c]) => [k, propias(c)])) : null;
+  return { ...tb, vista: v && columnas ? { ...v, columnas } : tb.vista, hecho: propias(tb.hecho), pospuestosLista: propias(tb.pospuestosLista) };
+}
+
 /** Las columnas de la vista de acá con los items de allá al final de cada una; los contadores numéricos se suman. */
 function juntarVista(local: unknown, otras: TableroOtra[]): unknown {
   if (!esObjeto(local)) return local;
@@ -66,7 +89,7 @@ const cuando = (x: unknown) => Date.parse(String((x as { cerrado?: unknown })?.c
  * ventana lo dice en una línea). Sin otras máquinas con tablero ni caídas, el mismo objeto de acá.
  */
 export function juntarTableros(local: TableroCrudo, otras: TableroOtra[], caidas: string[]): TableroCrudo & { caidas: string[] } {
-  const con = otras.filter((m) => m.tb);
+  const con = otras.filter((m) => m.tb).map((m) => ({ ...m, tb: propioTablero(m.tb) }));
   if (!con.length) return { ...local, caidas };
   const hecho = [...lista(local.hecho), ...con.flatMap((m) => estamparTodos(m, m.tb!.hecho))].sort((a, b) => cuando(b) - cuando(a));
   // Un aviso de acá manda; si no, el primero de allá, con el nombre de su máquina.
@@ -84,7 +107,7 @@ export function juntarTableros(local: TableroCrudo, otras: TableroOtra[], caidas
 
 /** El número del botón del pie: lo que espera al usuario acá más lo de allá. Sin vista acá y sin nada de allá sigue siendo null. */
 export function esperanJuntas(local: number | null, otras: TableroOtra[]): number | null {
-  const con = otras.filter((m) => m.tb);
+  const con = otras.filter((m) => m.tb).map((m) => ({ ...m, tb: propioTablero(m.tb) }));
   if (!con.length) return local;
   return (local ?? 0) + con.reduce((a, m) => a + esperanEnVista(m.tb!.vista), 0);
 }

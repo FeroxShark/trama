@@ -14,7 +14,7 @@ import type { ConfigMaquinas, Maquina } from "./maquinas-config.ts";
 import { EVENTOS } from "./maquinas-contrato.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
 import type { TableroCrudo } from "./tablero.ts";
-import { esperanJuntas, juntarTableros } from "./tablero-junto.ts";
+import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
 import { log, silencio } from "./log.ts";
 
@@ -361,7 +361,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (!("datos" in l)) sale = { n: ++n, error: l.error };
       else {
         const d = l.datos as { hilos?: unknown } | null;
-        const otrasFilas = visibles().flatMap((x) => (x.hilos?.lista ?? []).map((h) => fila(x.m.id, h)));
+        const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
         sale = { n: ++n, datos: d && Array.isArray(d.hilos) ? { ...d, hilos: [...d.hilos, ...otrasFilas] } : d };
       }
       junto = { de: l, vuelta, l: sale };
@@ -371,7 +371,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     ultimaHilos: () => local.hilos,
     /** La lista guardada de acá (para pintar al abrir) con lo que se tenga de allá. */
     guardados(d: unknown): unknown {
-      const otrasFilas = visibles().flatMap((x) => (x.hilos?.lista ?? []).map((h) => fila(x.m.id, h)));
+      const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
       if (!otrasFilas.length) return d;
       const g = (esObjeto(d) ? d : { version: 1, hilos: [] }) as { hilos?: unknown };
       return { ...g, hilos: [...(Array.isArray(g.hilos) ? g.hilos : []), ...otrasFilas] };
@@ -385,8 +385,9 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       for (const x of visibles()) {
         if (!x.sl) continue;
         // Su pid es de allá: acá no sirve para nada (ni Ir a la ventana).
-        lideres = [...lideres, ...x.sl.lideres.lideres.map((l) => ({ ...fila(x.m.id, l), pid: null }))];
-        if (x.sl.lideres.caidos?.length) caidos = [...(caidos ?? []), ...x.sl.lideres.caidos.map((c) => fila(x.m.id, c))];
+        lideres = [...lideres, ...propias<Fila>(x.sl.lideres.lideres).map((l) => ({ ...fila(x.m.id, l), pid: null }))];
+        const cs = propias<Fila>(x.sl.lideres.caidos);
+        if (cs.length) caidos = [...(caidos ?? []), ...cs.map((c) => fila(x.m.id, c))];
       }
       return { ...s, lideres: { ...s.lideres, lideres, ...(caidos ? { caidos } : {}) } };
     },
@@ -395,14 +396,14 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (!esObjeto(c)) return c;
       local.comp = c as Record<string, number>;
       const sale: Record<string, unknown> = { ...(c as object) };
-      for (const x of visibles()) for (const [id, v] of Object.entries(x.comp ?? {})) sale[`${x.m.id}:${id}`] = v;
+      for (const x of visibles()) for (const [id, v] of Object.entries(x.comp ?? {})) if (esPropia({ id })) sale[`${x.m.id}:${id}`] = v;
       return sale;
     },
     /** Las colas de los líderes de acá y de allá. */
     colas(c: unknown): unknown {
       if (!Array.isArray(c)) return c;
       local.colas = c as Cola[];
-      return [...c, ...visibles().flatMap((x) => (x.colas ?? []).map((k) => ({ ...k, sid: `${x.m.id}:${k.sid}` })))];
+      return [...c, ...visibles().flatMap((x) => propias<Cola>(x.colas, "sid").map((k) => ({ ...k, sid: `${x.m.id}:${k.sid}` })))];
     },
     /** El tablero de acá con el de cada otra máquina; con una caída, sus items no aparecen y `caidas` trae su nombre. */
     tablero(local: unknown): unknown {
