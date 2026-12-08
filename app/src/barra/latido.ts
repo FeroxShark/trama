@@ -17,6 +17,7 @@
 // Cada pieza se anota con una clase; la fase sale del reloj, no de un contador,
 // así todas las filas laten juntas aunque hayan aparecido en momentos distintos.
 
+import { correrPendientes, pasoEn } from "../cuadro";
 import { MODO } from "../modo";
 import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 
@@ -86,9 +87,20 @@ function limpiar() {
   limpiarEscenas();
 }
 
+/** Programa el próximo paso y le avisa a src/cuadro.ts cuándo cae (lo que cambia seguido, como el texto de un turno, va en él). */
+function programar(ms: number) {
+  timer = window.setTimeout(tic, ms);
+  pasoEn(performance.now() + ms);
+}
+
 function tic() {
   timer = 0;
-  if (document.hidden || quieto.matches || (todas.every((c) => c.length === 0) && !hayEscenas())) return limpiar();
+  // Lo que esperaba este paso (src/cuadro.ts) va primero: sale en el mismo cuadro que lo que se mueve acá.
+  correrPendientes();
+  if (document.hidden || quieto.matches || (todas.every((c) => c.length === 0) && !hayEscenas())) {
+    pasoEn(0);
+    return limpiar();
+  }
   // Con el reloj quieto de las capturas comparadas (src/reloj-fijo.ts) la fase es siempre la misma.
   const t = MODO.quieto ? 0 : performance.now();
   pintarEscenas(t);
@@ -142,12 +154,12 @@ function tic() {
     n.style.opacity = la < 1 ? "1" : "0";
   }
 
-  timer = window.setTimeout(tic, pasoMs());
+  programar(pasoMs());
 }
 
 /** Lo llama cada pieza animada al montarse. Si ya está corriendo, no hace nada. */
 export function latir() {
-  if (!timer) timer = window.setTimeout(tic, pasoMs());
+  if (!timer) programar(pasoMs());
 }
 
 document.addEventListener("visibilitychange", () => !document.hidden && latir());
@@ -162,5 +174,5 @@ window.addEventListener?.("focus", () => {
   marcarFoco();
   if (!timer) return latir();
   clearTimeout(timer);
-  timer = window.setTimeout(tic, 0);
+  programar(0);
 });

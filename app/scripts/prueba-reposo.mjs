@@ -116,19 +116,26 @@ function cpuPorTipo() {
   const r = {};
   if (!existsSync("/proc/self/stat")) return r;
   const hz = 100;
+  // Primero quiénes son (tres vueltas: hijos de hijos), después la CPU de cada uno una sola vez (antes se sumaba en cada
+  // vuelta y daba el triple).
+  const stat = new Map();
+  for (const d of readdirSync("/proc")) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const st = readFileSync(`/proc/${d}/stat`, "utf8");
+      stat.set(Number(d), st.slice(st.lastIndexOf(")") + 2).split(" "));
+    } catch {}
+  }
   const hijos = new Set([app.pid]);
-  for (let vuelta = 0; vuelta < 3; vuelta++)
-    for (const d of readdirSync("/proc")) {
-      if (!/^\d+$/.test(d)) continue;
-      try {
-        const st = readFileSync(`/proc/${d}/stat`, "utf8");
-        const c = st.slice(st.lastIndexOf(")") + 2).split(" ");
-        if (!hijos.has(Number(c[1])) && Number(d) !== app.pid) continue;
-        hijos.add(Number(d));
-        const tipo = /--type=([\w-]+)/.exec(readFileSync(`/proc/${d}/cmdline`, "utf8").replaceAll("\0", " "))?.[1] ?? "main";
-        r[tipo] = (r[tipo] ?? 0) + ((Number(c[11]) + Number(c[12])) * 1000) / hz;
-      } catch {}
-    }
+  for (let vuelta = 0; vuelta < 3; vuelta++) for (const [pid, c] of stat) if (hijos.has(Number(c[1]))) hijos.add(pid);
+  for (const pid of hijos) {
+    const c = stat.get(pid);
+    if (!c) continue;
+    try {
+      const tipo = /--type=([\w-]+)/.exec(readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " "))?.[1] ?? "main";
+      r[tipo] = (r[tipo] ?? 0) + ((Number(c[11]) + Number(c[12])) * 1000) / hz;
+    } catch {}
+  }
   return r;
 }
 /** Una medición de SEG segundos: el trazado (cuadros, dibujos, capas), las métricas y la CPU. */

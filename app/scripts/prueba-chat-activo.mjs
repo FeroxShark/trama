@@ -12,7 +12,7 @@
 // Sale con 1 si pasa un techo (TECHOS). Sin ventanas ni nada de la persona: HOME, estado y perfil temporales.
 //   npm run build && xvfb-run -a node scripts/prueba-chat-activo.mjs
 //   JSON=1: el resultado en una línea; FOTO=<png>: la captura al final; VISTA=<html>: el HTML de la conversación;
-//   TECHOS=0: sólo mide; PERFIL=<archivo.cpuprofile>: perfila el renderer (CDP Profiler) e imprime las 15 funciones con
+//   HILOS=1: la CPU de cada hilo del renderer; TECHOS=0: sólo mide; EXPERIMENTO=<js>: corre eso antes del turno; PERFIL=<archivo.cpuprofile>: perfila el renderer (CDP Profiler) e imprime las 15 funciones con
 //   más tiempo propio.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -115,19 +115,55 @@ function cpuPorTipo() {
   const r = {};
   if (!existsSync("/proc/self/stat")) return r;
   const hz = 100;
+  // Primero quiénes son (tres vueltas: hijos de hijos), después la CPU de cada uno una sola vez (antes se sumaba en cada
+  // vuelta y daba el triple).
+  const stat = new Map();
+  for (const d of readdirSync("/proc")) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const st = readFileSync(`/proc/${d}/stat`, "utf8");
+      stat.set(Number(d), st.slice(st.lastIndexOf(")") + 2).split(" "));
+    } catch {}
+  }
   const hijos = new Set([app.pid]);
-  for (let vuelta = 0; vuelta < 3; vuelta++)
-    for (const d of readdirSync("/proc")) {
-      if (!/^\d+$/.test(d)) continue;
-      try {
-        const st = readFileSync(`/proc/${d}/stat`, "utf8");
+  for (let vuelta = 0; vuelta < 3; vuelta++) for (const [pid, c] of stat) if (hijos.has(Number(c[1]))) hijos.add(pid);
+  for (const pid of hijos) {
+    const c = stat.get(pid);
+    if (!c) continue;
+    try {
+      const tipo = /--type=([\w-]+)/.exec(readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " "))?.[1] ?? "main";
+      r[tipo] = (r[tipo] ?? 0) + ((Number(c[11]) + Number(c[12])) * 1000) / hz;
+    } catch {}
+  }
+  return r;
+}
+/** Si el proceso `pid` desciende del de la app. */
+function esDeLaApp(pid) {
+  for (let p = pid, n = 0; p > 1 && n < 10; n++) {
+    if (p === app.pid) return true;
+    const st = readFileSync(`/proc/${p}/stat`, "utf8");
+    p = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]);
+  }
+  return false;
+}
+/** CPU (ms) de cada hilo del renderer, por nombre (CrRendererMain, Compositor, los de raster…): HILOS=1, sólo Linux. */
+function cpuHilosRenderer() {
+  const r = {};
+  if (!existsSync("/proc/self/stat")) return r;
+  for (const d of readdirSync("/proc")) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const cl = readFileSync(`/proc/${d}/cmdline`, "utf8");
+      if (!cl.includes("--type=renderer")) continue;
+      if (!esDeLaApp(Number(d))) continue;
+      for (const h of readdirSync(`/proc/${d}/task`)) {
+        const st = readFileSync(`/proc/${d}/task/${h}/stat`, "utf8");
+        const nombre = `${d}:` + st.slice(st.indexOf("(") + 1, st.lastIndexOf(")")).replace(/\d+$/, "#");
         const c = st.slice(st.lastIndexOf(")") + 2).split(" ");
-        if (!hijos.has(Number(c[1])) && Number(d) !== app.pid) continue;
-        hijos.add(Number(d));
-        const tipo = /--type=([\w-]+)/.exec(readFileSync(`/proc/${d}/cmdline`, "utf8").replaceAll("\0", " "))?.[1] ?? "main";
-        r[tipo] = (r[tipo] ?? 0) + ((Number(c[11]) + Number(c[12])) * 1000) / hz;
-      } catch {}
-    }
+        r[nombre] = (r[nombre] ?? 0) + (Number(c[11]) + Number(c[12])) * 10;
+      }
+    } catch {}
+  }
   return r;
 }
 /** Una medición de SEG segundos: el trazado (cuadros, dibujos, capas), las métricas y la CPU. */
@@ -139,6 +175,7 @@ async function medir() {
     transferMode: "ReportEvents",
   });
   const cpu0 = cpuPorTipo();
+  const hilos0 = process.env.HILOS ? cpuHilosRenderer() : {};
   const a = await metricas();
   const t0 = performance.now();
   if (process.env.PERFIL) {
@@ -150,11 +187,13 @@ async function medir() {
   if (process.env.PERFIL) perfil = (await cdp("Profiler.stop")).result.profile;
   const b = await metricas();
   const cpu1 = cpuPorTipo();
+  const hilos1 = process.env.HILOS ? cpuHilosRenderer() : {};
   const seg = (performance.now() - t0) / 1000;
   await new Promise((r) => {
     trazadoListo = r;
     void cdp("Tracing.end");
   });
+  if (process.env.TRAZA) writeFileSync(process.env.TRAZA, JSON.stringify(trazado));
   const cuenta = (nombre) => trazado.filter((e) => e.name === nombre && ["X", "B", "b", "I", "i", "n"].includes(e.ph)).length;
   const porSeg = (k, f = 1) => +((((b[k] ?? 0) - (a[k] ?? 0)) * f) / seg).toFixed(2);
   return {
@@ -168,6 +207,7 @@ async function medir() {
     layout_ms_s: porSeg("LayoutDuration", 1000),
     estilo_s: porSeg("RecalcStyleCount"),
     estilo_ms_s: porSeg("RecalcStyleDuration", 1000),
+    ...(process.env.HILOS ? { hilos_pct: Object.fromEntries(Object.keys(hilos1).map((k) => [k, +((hilos1[k] - (hilos0[k] ?? 0)) / 10 / seg).toFixed(1)]).filter(([, v]) => v > 0.5)) } : {}),
     cpu_pct: Object.fromEntries(Object.keys(cpu1).filter((k) => cpu1[k] - (cpu0[k] ?? 0) > 0).map((k) => [k, +((cpu1[k] - (cpu0[k] ?? 0)) / 10 / seg).toFixed(1)])),
   };
 }
@@ -284,6 +324,7 @@ try {
     console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
     if (!cond) codigo = 1;
   };
+  if (process.env.EXPERIMENTO) console.error(JSON.stringify(await en(new Function(process.env.EXPERIMENTO))));
   // Como quien mira el chat mientras trabaja: al fondo, así la vista sigue lo que llega (src/hilo/seguir.ts).
   const abajoAntes = await en(async () => {
     const z = document.querySelector(".conv-zona");

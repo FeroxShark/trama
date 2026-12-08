@@ -11,6 +11,7 @@
 // mitad de un turno espera en el main y sale al quedar libre; acá llega lo que salió.
 import type { ComandoClaude, Estilos, EventoLider, HaceLider, Mensaje } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
+import { enElCuadro } from "../cuadro";
 import { sinReintento, sumarAviso, type AvisoVisto } from "./avisos";
 import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, type Salida } from "./actividad-logica";
 import { lineaDeTiempo, paralelasDe, type LineaTiempo } from "./linea-tiempo";
@@ -130,19 +131,19 @@ const VACIO: EnCurso = {
 const estados = new Map<string, EnCurso>();
 const oyentes = new Map<string, Set<() => void>>();
 const sucios = new Set<string>();
-let cuadro = 0;
 
 const ahora = () => Math.floor(Date.now() / 1000);
 
+/** Los oyentes de lo que cambió, una vez por cuadro: el del latido si cae pronto (src/cuadro.ts), así el texto que llega no suma cuadros. */
+function avisarSucios() {
+  const ss = [...sucios];
+  sucios.clear();
+  for (const s of ss) oyentes.get(s)?.forEach((f) => f());
+}
+
 function avisar(sid: string) {
   sucios.add(sid);
-  if (cuadro) return;
-  cuadro = requestAnimationFrame(() => {
-    cuadro = 0;
-    const ss = [...sucios];
-    sucios.clear();
-    for (const s of ss) oyentes.get(s)?.forEach((f) => f());
-  });
+  enElCuadro(avisarSucios);
 }
 
 function cambiar(sid: string, f: (e: EnCurso) => EnCurso) {
