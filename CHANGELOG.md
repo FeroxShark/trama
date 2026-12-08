@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.43
+
+- Ventana más liviana con un chat trabajando: lo que llega del turno se dibuja junto con el latido (un cuadro en vez de dos), el scroll del chat se compone en la GPU y la fila de abajo de la caja ya no se mide en cada cambio. Con un turno llegando, la ventana pasa de unos 29 % de un núcleo a 19 %, y de 40 a 27 cuadros por segundo, sin cambios en lo que se ve.
+
 ## 0.3.42
 
 - Barra: los workers lanzados sin líder (por ejemplo con `pa` por ssh desde la otra máquina) van a su propio grupo «sin líder» dentro de la carpeta; antes aparecían colgados del líder de otra sesión del mismo proyecto.

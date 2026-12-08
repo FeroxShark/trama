@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.43
+
+- Lighter window while a chat is working: what arrives from the turn is drawn together with the heartbeat (one frame instead of two), the chat scroll is composited on the GPU and the bottom row of the input box is no longer measured on every change. With a turn streaming in, the window drops from about 29% of a core to 19%, and from 40 to 27 frames per second, with no visible changes.
+
 ## 0.3.42
 
 - Sidebar: workers launched without a leader (for example with `pa` over ssh from the other machine) go to their own «no leader» group inside the folder; they used to show up under another session's leader of the same project.
