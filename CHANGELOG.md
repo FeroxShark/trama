@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.42
+
+- Barra: los workers lanzados sin líder (por ejemplo con `pa` por ssh desde la otra máquina) van a su propio grupo «sin líder» dentro de la carpeta; antes aparecían colgados del líder de otra sesión del mismo proyecto.
+
 ## 0.3.41
 
 - Ventana más liviana: los íconos de lo que está en marcha se mueven a 24 cuadros por segundo con la ventana enfocada, a 10 sin foco y nada con la ventana oculta; antes eran 60 siempre. Con algo corriendo y nadie escribiendo, la ventana pasa de unos 60 % de un núcleo a 13-25 %, y la GPU de 20 % a 5-8 %.

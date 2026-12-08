@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.42
+
+- Sidebar: workers launched without a leader (for example with `pa` over ssh from the other machine) go to their own «no leader» group inside the folder; they used to show up under another session's leader of the same project.
+
 ## 0.3.41
 
 - Lighter window: the icons for things in progress move at 24 frames per second with the window focused, 10 when unfocused and not at all when hidden; it used to be 60 all the time. With something running and nobody typing, the window drops from about 60% of a core to 13-25%, and the GPU from 20% to 5-8%.
