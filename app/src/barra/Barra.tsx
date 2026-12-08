@@ -37,6 +37,7 @@ import { dondeSeVe, mapaQuitados, mapaReemplazos } from "../../electron/reemplaz
 import { fantasma, MODELO_DEFAULT, MODELOS, MODELOS_WORKER, modeloDe, primeraLinea, useModelosVivos } from "../hilo/opciones";
 import { SeguirCon } from "../hilo/SeguirCon";
 import { ClaudeCode } from "./ClaudeCode";
+import { GRACIA_LLEGADO_S, llegadoDeEvento, reconciliarLlegados, unirHilos } from "./llegados-logica";
 import { carpetaCorta, carpetasExtra, claveClaude, OTRAS, repartirClaude } from "./claude-code";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
@@ -249,39 +250,6 @@ function settleDe(r: Rama | null): number | null {
 const NOVEDAD: ReadonlySet<Estado> = new Set(["decision", "falta-info", "listo", "murio"]);
 const novedad = (h: Hilo, estado: Estado, leidos: Leidos) =>
   !deLider(h) && NOVEDAD.has(estado) && h.frenado_en == null && !((leidos[h.id] ?? 0) >= fin(h));
-
-/** Cuánto vale un arranque que la lista no confirmó: pasado esto no se pinta (el evento era de un worker que no llegó a existir). */
-const LLEGADO_S = 600;
-
-/** El worker que `pa` acaba de lanzar, pintado desde su evento `inicio` sin esperar la lista: sin tarea ni rama todavía; su líder, el que trae el evento (`jefeDeCorrida`). */
-const llegado = (e: EventoPa): Hilo => ({
-  id: e.id,
-  proyecto: e.proyecto,
-  tarea: "",
-  modelo: "",
-  effort: "",
-  origen: "app",
-  jefe: e.jefe ?? null,
-  jefe_id: e.jefe_id ?? null,
-  sigue_de: null,
-  estado: "trabajando",
-  en_cola: false,
-  inicio: e.ts,
-  duracion_s: null,
-  puesto: null,
-  rama: null,
-  commits: 0,
-  decision: null,
-  decision_nada: null,
-  resultado: null,
-  archivado: null,
-  leer: false,
-  cache_ttl_s: null,
-  cache_vence: null,
-  cache_frio: null,
-  cache_modelo: null,
-  arrancando: true,
-});
 
 /** Cómo queda la rama si la acción del panel de Ramas sale bien. */
 const TRAS: Record<AccionRama, Estado> = { integrar: "integrado", descartar: "descartado", revertir: "revertido" };
@@ -498,9 +466,9 @@ export function Barra() {
           setErrorDatos(null);
           setListosPa(true);
           setHilos(r.hilos);
-          // Lo que la lista ya trae deja de ser de los eventos.
+          // Lo que la lista ya trae deja de ser de los eventos; lo que pasó su gracia sin aparecer no tiene worker vivo.
           const ids = new Set(r.hilos.map((h) => h.id));
-          setLlegados((m) => (r.hilos.some((h) => m.has(h.id)) ? new Map([...m].filter(([id]) => !ids.has(id))) : m));
+          setLlegados((m) => reconciliarLlegados(m, ids, Math.floor(Date.now() / 1000)));
           const yaFrenados = new Set(r.hilos.filter((h) => h.frenado_en != null || !["trabajando", "colgado", "murio"].includes(h.estado)).map((h) => h.id));
           setFrenos((m) => ([...m.keys()].some((id) => yaFrenados.has(id)) ? new Map([...m].filter(([id]) => !yaFrenados.has(id))) : m));
           // Lo que `pa` ya da por cerrado deja de ser optimista.
@@ -513,11 +481,19 @@ export function Barra() {
     };
     leer();
     const soltar = fuente.alCambiarHilos(leer);
+    // Un arranque que la lista todavía no nombra se revisa con la próxima lista leída después de su gracia (una sola lectura por
+    // tanda: cada arranque corre el plazo). Así un worker que nunca llegó a existir deja de pintarse aunque no pase nada más.
+    let repaso: number | undefined;
+    const repasarArranques = () => {
+      window.clearTimeout(repaso);
+      repaso = window.setTimeout(leer, (GRACIA_LLEGADO_S + 1) * 1000);
+    };
     const soltarEventos = fuente.alEventoPa((es) => {
       for (const e of es) {
-        if (e.tipo === "inicio")
-          setLlegados((m) => (m.has(e.id) ? m : new Map(m).set(e.id, llegado(e))));
-        else if (e.tipo === "parar") setFrenos((m) => (m.get(e.id) === e.ts ? m : new Map(m).set(e.id, e.ts)));
+        if (e.tipo === "inicio") {
+          setLlegados((m) => (m.has(e.id) ? m : new Map(m).set(e.id, llegadoDeEvento(e))));
+          repasarArranques();
+        } else if (e.tipo === "parar") setFrenos((m) => (m.get(e.id) === e.ts ? m : new Map(m).set(e.id, e.ts)));
       }
     });
     // Líderes: del statusline, que avisa solo cuando cambia.
@@ -534,6 +510,7 @@ export function Barra() {
     const soltarLideres = fuente.alCambiarLideres(ponerLideres);
     return () => {
       vivo = false;
+      window.clearTimeout(repaso);
       soltar();
       soltarEventos();
       soltarLideres();
@@ -551,9 +528,7 @@ export function Barra() {
   const vistos = useMemo(() => {
     if (!hilos) return hilos;
     const ahora = Math.floor(Date.now() / 1000);
-    const propios = new Set(hilos.map((h) => h.id));
-    const vivos = [...llegados.values()].filter((h) => !propios.has(h.id) && ahora - h.inicio < LLEGADO_S);
-    return [...hilos, ...vivos].map((h) => {
+    return unirHilos(hilos, llegados, ahora).map((h) => {
       const t = frenos.get(h.id);
       // Frenar lo deja `murio` en la lista; hasta que llega, el evento ya lo dijo.
       if (t !== undefined && h.frenado_en == null && (h.estado === "trabajando" || h.estado === "colgado" || h.estado === "murio"))
