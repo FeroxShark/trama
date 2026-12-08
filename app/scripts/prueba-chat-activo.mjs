@@ -284,6 +284,15 @@ try {
     console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
     if (!cond) codigo = 1;
   };
+  // Como quien mira el chat mientras trabaja: al fondo, así la vista sigue lo que llega (src/hilo/seguir.ts).
+  const abajoAntes = await en(async () => {
+    const z = document.querySelector(".conv-zona");
+    if (!z) return null;
+    z.scrollTop = z.scrollHeight;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return Math.round(z.scrollHeight - z.scrollTop - z.clientHeight);
+  });
+  ok(abajoAntes !== null && abajoAntes <= 4, `la vista arranca al fondo (falta ${abajoAntes} px)`);
   // Un segundo de turno antes de medir y uno después: la medición cae entera con el turno andando.
   const pasos = (SEG + 2) * 20;
   const hay = await cdp("Runtime.evaluate", { expression: `(${turnoEnPagina})(${pasos})`, returnByValue: true });
@@ -300,10 +309,12 @@ try {
     const c = document.querySelector(".conv")?.cloneNode(true);
     if (!c) return null;
     c.querySelectorAll(".tv").forEach((x) => x.remove());
-    return { html: c.innerHTML, letras: c.textContent.length };
+    const z = document.querySelector(".conv-zona");
+    return { html: c.innerHTML, letras: c.textContent.length, abajo: z ? Math.round(z.scrollHeight - z.scrollTop - z.clientHeight) : null };
   });
   r.huella = vista ? createHash("sha256").update(vista.html).digest("hex").slice(0, 12) : null;
   r.letras = vista?.letras ?? 0;
+  r.abajo = vista?.abajo ?? null;
   if (process.env.FOTO) writeFileSync(process.env.FOTO, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   if (process.env.VISTA) writeFileSync(process.env.VISTA, vista?.html ?? "");
   console.log(process.env.JSON ? JSON.stringify(r) : `con foco: ${JSON.stringify(r)}`);
@@ -312,6 +323,7 @@ try {
     console.log(masCaras(perfil).join("\n"));
   }
   ok(r.foco === true, `document.hasFocus() da ${r.foco}`);
+  ok(r.abajo !== null && r.abajo <= 4, `la vista sigue el turno al fondo (falta ${r.abajo} px)`);
   ok(r.letras > 5000, `la conversación muestra el turno (${r.letras} letras)`);
   if (process.env.TECHOS !== "0") {
     ok(r.cuadros_s <= TECHOS.cuadros, `${r.cuadros_s} cuadros/s (techo ${TECHOS.cuadros})`);
