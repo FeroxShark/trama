@@ -964,40 +964,58 @@ export async function cerrarLiderConCola(sid: string, motivo: unknown, d: { cerr
 
 // --- Armado ---------------------------------------------------------------------
 
+/** El emisor de la lista de hilos (lo juntado de las otras máquinas y lo propio): lo usan armarMaquinas y armarNucleo. */
+const hilosEmisor = crearEmisor();
+
+/** Arma las otras máquinas de `maquinas.json` (y la PC que se prende). Sin el archivo, o sin otras, no arma nada: todo es como siempre. */
+function armarMaquinas() {
+  const cfg = leerMaquinas(ARCHIVO_MAQUINAS);
+  if ("error" in cfg) {
+    log.escribir("error", "maquinas", cfg.error);
+    return;
+  }
+  for (const m of cfg.malas) log.escribir("error", "maquinas", m);
+  esta = { id: cfg.esta, nombre: identidadDe(cfg).nombre };
+  // Una máquina con `prender` es sólo para prenderla: nunca se conecta a su motor (la otra máquina no manda en la PC).
+  const prendible = cfg.maquinas.find((m) => m.prender);
+  if (prendible) pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });
+  maquinas = crearMaquinas({
+    config: { ...cfg, maquinas: cfg.maquinas.filter((m) => !m.prender) },
+    alEvento: enviar,
+    alEstado: avisarMaquinas,
+    alCambio(que) {
+      const m = maquinas!;
+      if (que === "hilos") {
+        const l = m.ultimaHilos();
+        if (l) enviar("hilos:cambio", hilosEmisor.siguiente(m.hilos(l)));
+      } else if (que === "statusline") {
+        const s = m.ultimo("sl");
+        if (s) enviar("statusline:cambio", m.statusline(s));
+      } else if (que === "compactando") {
+        const c = m.ultimo("comp");
+        if (c) enviar("compactando:cambio", m.compactando(c));
+      } else if (que === "tablero") enviar("tablero:cambio", null);
+    },
+  });
+}
+
+/** Lo guardado en `maquinas.json` se aplica ya, sin reiniciar Trama: se cierra lo armado y se arma de nuevo desde el archivo. */
+export function recargarMaquinas() {
+  maquinas?.cerrar();
+  maquinas = null;
+  pc?.cerrar();
+  pc = null;
+  armarMaquinas();
+  avisarMaquinas();
+}
+
 /** Anota los manejadores de todos los canales del núcleo y arranca lo que corre solo (la cola). Una vez. */
 export function armarNucleo() {
-  // Las otras máquinas: se lee una vez. Sin el archivo, nada se arma y todo es como siempre.
-  const cfg = leerMaquinas(ARCHIVO_MAQUINAS);
-  if ("error" in cfg) log.escribir("error", "maquinas", cfg.error);
-  else {
-    for (const m of cfg.malas) log.escribir("error", "maquinas", m);
-    esta = { id: cfg.esta, nombre: identidadDe(cfg).nombre };
-    // Una máquina con `prender` es sólo para prenderla: nunca se conecta a su motor (la otra máquina no manda en la PC).
-    const prendible = cfg.maquinas.find((m) => m.prender);
-    if (prendible) {
-      pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });
-      alSalir(() => pc?.cerrar());
-    }
-    maquinas = crearMaquinas({
-      config: { ...cfg, maquinas: cfg.maquinas.filter((m) => !m.prender) },
-      alEvento: enviar,
-      alEstado: avisarMaquinas,
-      alCambio(que) {
-        const m = maquinas!;
-        if (que === "hilos") {
-          const l = m.ultimaHilos();
-          if (l) enviar("hilos:cambio", hilosEmisor.siguiente(m.hilos(l)));
-        } else if (que === "statusline") {
-          const s = m.ultimo("sl");
-          if (s) enviar("statusline:cambio", m.statusline(s));
-        } else if (que === "compactando") {
-          const c = m.ultimo("comp");
-          if (c) enviar("compactando:cambio", m.compactando(c));
-        } else if (que === "tablero") enviar("tablero:cambio", null);
-      },
-    });
-    if (maquinas) alSalir(() => maquinas?.cerrar());
-  }
+  armarMaquinas();
+  alSalir(() => {
+    maquinas?.cerrar();
+    pc?.cerrar();
+  });
   alSalir(() => subagentes.cerrar());
   soltarOrquestador?.();
   soltarOrquestador = orquestador.alCambiar((lista) => enviar("orquestador:cambio", lista));
@@ -1072,6 +1090,7 @@ export function armarNucleo() {
   manejar("maquinas:guardar", (e, entrada: unknown) => {
     if (!esPc(e)) throw errorT("main.maquinasSoloPc");
     escribirMaquinas(ARCHIVO_MAQUINAS, entrada);
+    recargarMaquinas();
     return vistaMaquinas(ARCHIVO_MAQUINAS, os.hostname());
   });
   manejar("maquinas:equipos", (e) => {
@@ -1100,7 +1119,6 @@ export function armarNucleo() {
   let respaldo: NodeJS.Timeout | null = null;
   let hayVivos = false;
   // A la ventana y al celular la lista va por diferencias (hilos-dif.ts); quien pierde el hilo pide la entera.
-  const hilosEmisor = crearEmisor();
   /** La lectura de acá con las filas de las otras máquinas (si hay). */
   const juntas = (l: Awaited<ReturnType<typeof leerHilos>>) => (maquinas ? maquinas.hilos(l) : l);
   alLeerHilos((l) => {

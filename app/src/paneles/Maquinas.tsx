@@ -241,7 +241,6 @@ export function CuerpoMaquinas({ m }: { m: Maquinas }) {
           {t("maq.roto", { motivo: vista.roto })}
         </p>
       ) : null}
-      <p className="mq-nota">{t("maq.reinicio")}</p>
       <p className="mq-nota">{t("maq.celular")}</p>
     </div>
   );
