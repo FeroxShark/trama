@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
 import { resolverTailscale } from "./binario.ts";
+import { idDe } from "./maquinas-config.ts";
 
 /** El puerto del motor de trama (el de `remoto` y el de `maquinas.json`). */
 export const PUERTO_MOTOR = 8791;
@@ -30,20 +31,6 @@ export type Equipos = { estado: "ok"; equipos: Equipo[] } | { estado: "sinTailsc
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" ? (x as Record<string, unknown>) : null);
 const texto = (x: unknown): string => (typeof x === "string" ? x : "");
 const sinPunto = (s: string) => s.replace(/\.$/, "").toLowerCase();
-
-/** Un id válido para `maquinas.json` a partir de un nombre: sin tildes, minúsculas, letra al principio, máximo 16. */
-export function idDe(nombre: string): string {
-  const s = nombre
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 16)
-    .replace(/-+$/, "");
-  if (!s) return "maquina";
-  return /^[a-z]/.test(s) ? s : `m${s}`.slice(0, 16).replace(/-+$/, "");
-}
 
 /** `tailscale status --json` → los equipos, o por qué no hay. */
 export function equiposDe(json: unknown): Equipos {

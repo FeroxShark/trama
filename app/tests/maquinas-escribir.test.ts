@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { leerMaquinas } from "../electron/maquinas-config.ts";
-import { escribirMaquinas, validarMaquinas } from "../electron/maquinas-escribir.ts";
+import { escribirMaquinas, validarMaquinas, vistaMaquinas } from "../electron/maquinas-escribir.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maquinas-escribir-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -84,4 +84,21 @@ test("archivo que no se entiende: se guarda una copia como .roto antes de reempl
   escribirMaquinas(f, { esta: "laptop", maquinas: [] });
   assert.equal(readFileSync(`${f}.roto`, "utf8"), "{");
   assert.deepEqual(leerMaquinas(f), { esta: "laptop", maquinas: [], malas: [] });
+});
+
+test("lo que muestra la pantalla: sin archivo sugiere el equipo; con archivo roto lo dice; con uno bueno lo trae", () => {
+  const d = dirDe("vista");
+  mkdirSync(d, { recursive: true });
+  const f = path.join(d, "maquinas.json");
+  assert.deepEqual(vistaMaquinas(f, "Laptop de Ferox"), { esta: "laptop-de-ferox", nombre: "Laptop de Ferox", maquinas: [], nueva: true });
+  writeFileSync(f, "{");
+  assert.equal(vistaMaquinas(f, "Laptop").roto, "maquinas.json: JSON roto");
+  escribirMaquinas(f, { esta: "laptop", nombre: "Laptop", color: "#d9a441", maquinas: [{ id: "pc", nombre: "PC", url: "http://100.64.0.10:8791", prender: true }] });
+  assert.deepEqual(vistaMaquinas(f, "Laptop"), {
+    esta: "laptop",
+    nombre: "Laptop",
+    color: "#d9a441",
+    maquinas: [{ id: "pc", nombre: "PC", url: "http://100.64.0.10:8791", prender: "~/.local/bin/prender-pc" }],
+    nueva: false,
+  });
 });

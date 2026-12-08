@@ -99,3 +99,17 @@ export function leerMaquinas(archivo: string): ConfigMaquinas | { error: string 
     return { error: "maquinas.json: JSON roto" };
   }
 }
+
+/** Un id válido para `maquinas.json` a partir de un nombre: sin tildes, minúsculas, letra al principio, máximo 16. */
+export function idDe(nombre: string): string {
+  const s = nombre
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 16)
+    .replace(/-+$/, "");
+  if (!s) return "maquina";
+  return /^[a-z]/.test(s) ? s : `m${s}`.slice(0, 16).replace(/-+$/, "");
+}

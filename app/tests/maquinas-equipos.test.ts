@@ -2,8 +2,8 @@
 // correr Tailscale): quién está, de quién es, qué URL del motor le toca y que un id sugerido siempre sea válido para maquinas.json.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { equiposDe, idDe, PUERTO_MOTOR } from "../electron/maquinas-equipos.ts";
-import { parsearMaquinas } from "../electron/maquinas-config.ts";
+import { equiposDe, PUERTO_MOTOR } from "../electron/maquinas-equipos.ts";
+import { idDe, parsearMaquinas } from "../electron/maquinas-config.ts";
 
 const estado = (extra: Record<string, unknown> = {}) => ({
   BackendState: "Running",
