@@ -2870,7 +2870,7 @@ type PropsArbol = {
  * Lo que lanzó el usuario sin líder cuelga directo de la carpeta.
  */
 function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados }: PropsArbol) {
-  // Los terminados no se ven (ni su «N terminados»): salen buscando y en el chat del líder. Tampoco hay cabecera «sin líder»: lo vivo cuelga de la carpeta.
+  // Los terminados no se ven (ni su «N terminados»): salen buscando y en el chat del líder. Lo de «sin líder» cuelga de la carpeta sin cabecera; lo «sin jefe» (lanzado sin líder) tiene la suya.
   const viejas = terminadosVisibles(r, conTerminados);
   const n = viejas.length;
   const vivos = useMemo(() => r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola })).length, [r.vivas]);
@@ -2903,6 +2903,7 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
         />
       ) : null}
       {r.lider ? <Subagentes sid={r.lider.id} conTerminados={conTerminados} /> : null}
+      {r.tipo === "sinjefe" ? <p className="sin-lider">{tr("barra.sinJefe")}</p> : null}
       <ul className="ramas">
         <Filas items={r.vivas} virtual={virtual} fila={fila} />
         {/* El "N terminados" va antes de lo terminado, no al final: es el mismo botón que lo despliega y el que lo

@@ -77,6 +77,7 @@ export const en = {
   "barra.espera1": "{n} idle leader",
   "barra.esperaN": "{n} idle leaders",
   "barra.sinLider": "no leader",
+  "barra.sinJefe": "no leader",
   "barra.terminada1": "{n} done",
   "barra.terminadaN": "{n} done",
   "barra.ocultarTerminadas": "Hide done",

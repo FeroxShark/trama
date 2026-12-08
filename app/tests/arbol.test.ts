@@ -385,6 +385,29 @@ test("huérfanos de las últimas 24 h van plegados en 'sin líder'; los viejos n
   assert.deepEqual(ids(a.cerrados), [viejoCerrado.id]);
 });
 
+test("un worker sin jefe (jefe vacío, p. ej. lanzado por ssh) va a su grupo «sin jefe», no bajo un líder del mismo proyecto", () => {
+  // Sin `jefe_id` (ni nombre): `pa` lo lanzó sin sesión de líder. Mismo proyecto que un líder vivo.
+  const sinJefe = hilo({ proyecto: "atlas", estado: "trabajando" });
+  const delLider = hilo({ proyecto: "atlas", estado: "trabajando", ...deL("a") });
+  // Jefe con id que no conocemos y sin nombre: también «sin jefe».
+  const idRaro = hilo({ proyecto: "atlas", estado: "trabajando", jefe_id: "zz-no-existe", jefe: null });
+  // Jefe que ya no está pero tiene nombre: sigue como hoy, «sin líder» de su proyecto.
+  const cerro = hilo({ proyecto: "atlas", estado: "trabajando", ...deL("muerto") });
+  const a = armarArbol([sinJefe, delLider, idRaro, cerro], { lideres: [lider("a")], ahora: AHORA });
+  const c = a.carpetas[0];
+  const l = c.ramas.find((r) => r.tipo === "lider")!;
+  assert.deepEqual(ids(l.vivas), [delLider.id], "el líder sólo tiene sus propios workers");
+  const s = c.ramas.find((r) => r.tipo === "sinjefe");
+  assert.ok(s, "hay un grupo «sin jefe» en la carpeta");
+  assert.deepEqual(s!.lider, null);
+  assert.deepEqual(ids(s!.vivas), [sinJefe.id, idRaro.id]);
+  assert.deepEqual(ids(c.ramas.find((r) => r.tipo === "huerfanos")!.vivas), [cerro.id]);
+  // Sólo el grupo «sin jefe» hace visible una carpeta sin líderes (lo que trabaja no se pliega).
+  const solo = armarArbol([hilo({ proyecto: "solo", estado: "trabajando" })], { lideres: [], ahora: AHORA });
+  assert.deepEqual(nombres(solo), ["solo"]);
+  assert.deepEqual(solo.carpetas[0].ramas.map((r) => r.tipo), ["sinjefe"]);
+});
+
 test("el buscador encuentra lo escondido: huérfanos viejos y carpetas quietas", () => {
   const viejo = hilo({ proyecto: "duna", estado: "listo", tarea: "Migrar YAML", inicio: AHORA - 3 * 86400 });
   const otro = hilo({ proyecto: "duna", estado: "listo", tarea: "Otra cosa", inicio: AHORA - 3 * 86400 });

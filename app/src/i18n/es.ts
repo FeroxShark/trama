@@ -74,6 +74,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "barra.espera1": "{n} líder en espera",
   "barra.esperaN": "{n} líderes en espera",
   "barra.sinLider": "sin líder",
+  "barra.sinJefe": "sin jefe",
   "barra.terminada1": "{n} terminada",
   "barra.terminadaN": "{n} terminadas",
   "barra.ocultarTerminadas": "Ocultar terminadas",

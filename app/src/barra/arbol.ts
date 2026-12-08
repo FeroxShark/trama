@@ -32,7 +32,11 @@ export type Item = { h: Hilo; estado: Estado };
  */
 export type Rama = {
   clave: string;
-  tipo: "lider" | "huerfanos" | "sueltas";
+  /**
+   * "sinjefe": lo que `pa` lanzó sin jefe (jefe vacío, o un id que no es de nadie que conozcamos ni tenga nombre). Va en su propio
+   * grupo «sin jefe», nunca colgado de un líder del mismo proyecto. "huerfanos": su líder ya no está (con nombre).
+   */
+  tipo: "lider" | "huerfanos" | "sueltas" | "sinjefe";
   lider: Lider | null;
   vivas: Item[];
   viejas: Item[];
@@ -550,7 +554,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   }
 
   const caido = new Map((caidos ?? []).filter((c) => !vivos.has(c.id)).map((c) => [c.id, c]));
-  type Armando = { lideres: Map<string, Rama>; huerfanos: Rama; sueltas: Rama };
+  type Armando = { lideres: Map<string, Rama>; huerfanos: Rama; sueltas: Rama; sinJefe: Rama };
   const carpetas = new Map<string, Armando>();
   const carpeta = (p: string) => {
     let c = carpetas.get(p);
@@ -561,6 +565,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
           lideres: new Map(),
           huerfanos: { clave: `huerfanos:${p}`, tipo: "huerfanos", lider: null, vivas: [], viejas: [] },
           sueltas: { clave: `sueltas:${p}`, tipo: "sueltas", lider: null, vivas: [], viejas: [] },
+          sinJefe: { clave: `sinjefe:${p}`, tipo: "sinjefe", lider: null, vivas: [], viejas: [] },
         }),
       );
     return c;
@@ -587,6 +592,10 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   const plegar = (it: Item, p: string, conLider: boolean) =>
     (ocultos?.has(p) && !activo(it)) || seOculta(it, conLider, ahora) || (buscando && !activo(it) && (it.estado === "murio" || cerrado(it.estado)));
 
+  // Sin jefe: `pa` lo lanzó sin sesión de líder (jefe vacío, p. ej. por ssh), o con un id que no es de nadie que conozcamos
+  // (ni líder caído con nombre). Con nombre y su líder ya no está, sigue en "sin líder" (`huerfanos`), como siempre.
+  const sinJefe = (h: Hilo) => !h.jefe_id || (!h.jefe && !caido.has(h.jefe_id));
+
   const sueltos: Item[] = [];
   for (const h of hilos) {
     const it: Item = { h, estado: estadoVisto(h, optimista?.get(h.id)) };
@@ -607,7 +616,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
         sueltos.push(it);
         continue;
       }
-      const r = carpeta(deHilo(h)).huerfanos;
+      const r = sinJefe(h) ? carpeta(deHilo(h)).sinJefe : carpeta(deHilo(h)).huerfanos;
       (plegar(it, deHilo(h), false) ? r.viejas : r.vivas).push(it);
     } else if (cerrado(it.estado) && !buscando) sueltos.push(it);
     else {
@@ -638,7 +647,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
       !buscando && !enCalor(r) && !r.lider!.vivo && !r.lider!.ocupado && r.vivas.length + r.viejas.length === 0 && r.lider!.actividad < ahora - MUERTO_S;
     const dormidos = frios.filter(dormido);
     const espera = frios.filter((r) => !dormido(r) && ocioso(r));
-    const ramas = [...frios.filter((r) => !dormido(r) && !ocioso(r)), a.sueltas, a.huerfanos].filter(
+    const ramas = [...frios.filter((r) => !dormido(r) && !ocioso(r)), a.sueltas, a.huerfanos, a.sinJefe].filter(
       (r) => r.tipo === "lider" || r.vivas.length + r.viejas.length > 0,
     );
     for (const r of [...ramas, ...arriba.map((x) => x.r)]) {
@@ -657,7 +666,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
     a.huerfanos.idos = [...idos];
     const items = ramas.flatMap((r) => [...r.vivas, ...r.viejas]);
     // Lo del usuario, aunque esté plegado, y lo huérfano que trabaja o pide algo.
-    const visible = buscando || frios.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0;
+    const visible = buscando || frios.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0 || a.sinJefe.vivas.length > 0;
     if (!visible) {
       // Carpeta quieta: no se ve; lo cerrado de ella sigue en "Cerrados".
       for (const it of items) if (cerrado(it.estado)) cerrados.push(it);
