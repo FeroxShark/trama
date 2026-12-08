@@ -39,18 +39,9 @@
 .bgt-p[aria-expanded="true"] > .bgt-v {
   transform: rotate(180deg);
 }
+/* El ícono de carga lo gira src/barra/latido.ts (clase `gira-arco`, sólo transform): nada de animaciones CSS infinitas. */
 .bgt-gira {
-  animation: bgt-gira 1.4s linear infinite;
-}
-@keyframes bgt-gira {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bgt-gira {
-    animation: none;
-  }
+  flex: none;
 }
 .bgt-l {
   display: grid;

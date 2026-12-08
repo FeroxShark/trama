@@ -980,7 +980,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1026,9 +1026,14 @@ function charlaImagenes(sid: string): Mensaje[] {
     ts,
     modelo: c[0]?.modelo ?? null,
   };
-  // HILOS_VARIANTE=fondo: dos tareas siguen corriendo de fondo (src/hilo/Fondo.tsx).
+  return [yo, ...c, veo, ...((MODO.variante ?? "").startsWith("fondo") ? [mensajeFondo(c)] : [])].map((m, i) => ({ ...m, i }));
+}
+
+/** HILOS_VARIANTE=fondo: dos tareas siguen corriendo de fondo (src/hilo/Fondo.tsx). En `lider-imagenes` y en `lider-trabajando` (el reposo con
+ * cosas en marcha que mide scripts/medir-reposo.mjs). */
+function mensajeFondo(c: Mensaje[]): Mensaje {
   const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-  const fondo: Mensaje = {
+  return {
     i: 0,
     rol: "assistant",
     texto: "Dejé los tests y el build corriendo.",
@@ -1040,8 +1045,13 @@ function charlaImagenes(sid: string): Mensaje[] {
       { nombre: "Bash", entrada: { command: "npx vite build", run_in_background: true }, resultado: { texto: "Command running in background with ID: b2. Output is being written to: /tmp/claude-1000/-home-ana-trama/s1/tasks/b2.output", error: false } },
     ],
   };
-  return [yo, ...c, veo, ...((MODO.variante ?? "").startsWith("fondo") ? [fondo] : [])].map((m, i) => ({ ...m, i }));
 }
+
+/** Captura `lider-trabajando` con `HILOS_VARIANTE=fondo`: la charla de siempre y dos tareas de fondo. */
+const charlaConFondo = (sid: string): Mensaje[] => {
+  const c = charlaLider(sid);
+  return [...c, mensajeFondo(c)].map((m, i) => ({ ...m, i }));
+};
 
 /** Captura `lider-editar`: el pedido de siempre con dos capturas y un archivo (el de `lider-imagenes`, con ruta inventada). */
 function charlaEditar(sid: string): Mensaje[] {

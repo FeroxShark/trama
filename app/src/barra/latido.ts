@@ -3,10 +3,16 @@
 // de sus puntos y el fulgor de la corona de un líder que responde y las escenas de la tarjeta de actividad (latido-escenas.ts). En la maqueta son animaciones CSS infinitas; acá las mueve un
 // timer en escalones, porque con una animación corriendo Chromium compone en
 // cada vblank (13 % de CPU en reposo a 200 Hz, medido en B1) aunque no cambie
-// nada. Así son PASOS_S frames por segundo, sólo mientras haya algo que
-// animar y la ventana esté a la vista. Cada paso cuesta: con las fixtures, 10
-// por segundo eran ~3 % de CPU en reposo, 30 son ~7 % y 60 ~11 %. El usuario prefiere
-// fluidez a CPU: a 10 se veía a saltos.
+// nada. Así son unos pocos pasos por segundo, sólo mientras haya algo que
+// animar y la ventana esté a la vista.
+//
+// Cada paso es un cuadro entero (estilo, commit, composición de toda la ventana): lo que cuesta es la cantidad de pasos, no
+// lo que mueve cada uno. A 60 por segundo, con un comando corriendo y workers en marcha, el renderer gastaba 45-50 % de un
+// núcleo y la GPU 22 % sin que nadie escribiera (laptop, 2026-12-08; `scripts/medir-reposo.mjs`: 60 cuadros/s). Por eso:
+//   - con la ventana enfocada, PASOS_FOCO (24: fluido para íconos de 10-40 px, como el cine);
+//   - a la vista pero sin foco (la persona trabaja en otra ventana y la mira de reojo), PASOS_SIN_FOCO: sigue viva, a saltos;
+//   - oculta o minimizada (`document.hidden`), nada.
+// Los contadores de 1 Hz no pasan por acá: actualizan sólo su texto.
 //
 // Cada pieza se anota con una clase; la fase sale del reloj, no de un contador,
 // así todas las filas laten juntas aunque hayan aparecido en momentos distintos.
@@ -14,8 +20,10 @@
 import { MODO } from "../modo";
 import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 
-const PASOS_S = 60;
-const PASO_MS = 1000 / PASOS_S;
+/** Pasos por segundo con la ventana enfocada y a la vista sin foco (ver arriba). */
+export const PASOS_FOCO = 24;
+export const PASOS_SIN_FOCO = 10;
+const pasoMs = () => 1000 / (document.hasFocus() ? PASOS_FOCO : PASOS_SIN_FOCO);
 
 const de = (clase: string) => document.getElementsByClassName(clase) as HTMLCollectionOf<HTMLElement>;
 
@@ -132,13 +140,25 @@ function tic() {
     n.style.opacity = la < 1 ? "1" : "0";
   }
 
-  timer = window.setTimeout(tic, PASO_MS);
+  timer = window.setTimeout(tic, pasoMs());
 }
 
 /** Lo llama cada pieza animada al montarse. Si ya está corriendo, no hace nada. */
 export function latir() {
-  if (!timer) timer = window.setTimeout(tic, PASO_MS);
+  if (!timer) timer = window.setTimeout(tic, pasoMs());
 }
 
 document.addEventListener("visibilitychange", () => !document.hidden && latir());
 quieto.addEventListener("change", latir);
+// Sin foco, las pocas animaciones CSS infinitas que quedan (el chip de ultracode, la barra de avance sin porcentaje) se
+// pausan desde index.css con `[data-sin-foco]`: con la ventana oculta Chromium ya no las pinta.
+const marcarFoco = () => document.documentElement.toggleAttribute("data-sin-foco", !document.hasFocus());
+marcarFoco();
+window.addEventListener("blur", marcarFoco);
+// Al volver el foco no se espera el paso lento que quedó programado: el próximo va ya, al ritmo enfocado.
+window.addEventListener("focus", () => {
+  marcarFoco();
+  if (!timer) return latir();
+  clearTimeout(timer);
+  timer = window.setTimeout(tic, 0);
+});

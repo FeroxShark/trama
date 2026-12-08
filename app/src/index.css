@@ -2373,6 +2373,10 @@ html[data-titulo-nativo] #root::after {
     ultra-color 4s linear infinite alternate,
     ultra-pixeles 2.4s steps(8) infinite;
 }
+/* Sin foco de la ventana, quieta (src/barra/latido.ts marca `data-sin-foco`): una animación infinita compone en cada vblank. */
+[data-sin-foco] :is(.esf-chip, .menu.esf-pop)[data-ultra]::before {
+  animation-play-state: paused;
+}
 .esf-chip[data-ultra]::before {
   opacity: 0.6;
   -webkit-mask-size: 2rem 2rem;
@@ -5971,6 +5975,9 @@ summary.sis-div-t:hover,
   width: 40%;
   transform: none;
   animation: avz-va 1.6s ease-in-out infinite alternate;
+}
+[data-sin-foco] .avz-b[data-solo] i {
+  animation-play-state: paused;
 }
 @keyframes avz-va {
   from {

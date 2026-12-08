@@ -42,6 +42,12 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
         run: xvfb-run -a node scripts/prueba-acciones.mjs
+      - name: app - reposo con cosas en marcha (cuadros y script por segundo, la app offscreen manejada por CDP)
+        working-directory: app
+        timeout-minutes: 3
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-reposo.mjs
       - name: windows - dependencias
         working-directory: windows
         run: npm ci

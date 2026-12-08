@@ -8,6 +8,7 @@ import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { duracion } from "../tiempo";
+import { latir } from "../barra/latido";
 import { tareasDeFondo, type SalidaTarea, type TareaFondo } from "./fondo-logica";
 import { alScroll, bajar, seguidor, seguir } from "./seguir";
 import "./fondo-pastilla.css";
@@ -93,6 +94,10 @@ export const Fondo = memo(function Fondo({ mensajes }: { mensajes: readonly Mens
   const [abierta, setAbierta] = useState(() => MODO.variante === "fondo-abierto");
   const [ahora, setAhora] = useState(() => Date.now());
   const hay = tareas.length > 0;
+  // El ícono gira con latido.ts (clase `gira-arco`), en escalones: una animación CSS infinita hacía componer la ventana en cada vblank.
+  useEffect(() => {
+    if (hay) latir();
+  }, [hay]);
   useEffect(() => {
     if (!hay) return;
     setAhora(Date.now());
@@ -105,7 +110,7 @@ export const Fondo = memo(function Fondo({ mensajes }: { mensajes: readonly Mens
   return (
     <div className="bgt" data-guia="fondo">
       <button type="button" className="bgt-p" aria-expanded={abierta} onClick={() => setAbierta((x) => !x)}>
-        <LoaderCircle className="bgt-gira" size={13} strokeWidth={2} aria-hidden="true" />
+        <LoaderCircle className="bgt-gira gira-arco" size={13} strokeWidth={2} aria-hidden="true" />
         <span className="bgt-n">{t("fondo.cuantas", { n: tareas.length })}</span>
         <span className="bgt-que">{primera.que}</span>
         {tiempo ? <span className="bgt-t">{tiempo}</span> : null}
