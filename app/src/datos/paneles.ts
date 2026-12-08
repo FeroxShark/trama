@@ -36,6 +36,8 @@ import type { EstadoNim, PruebaNim } from "../../electron/nvidia-nim";
 import type { TablaReparto } from "../../electron/reparto-tabla";
 import type { EstadoAA, ResultadoAA } from "../../electron/artificial-analysis";
 import type { DatosAgentsMd, LeccionesPendiente } from "../../electron/orquestacion";
+import type { EntradaMaquinas, VistaMaquinas } from "../../electron/maquinas-escribir";
+import type { Equipos } from "../../electron/maquinas-equipos";
 
 export type { TablaReparto, EstadoAA, ResultadoAA };
 export type { DatosAgentsMd, LeccionesPendiente };
@@ -248,6 +250,12 @@ export interface FuentePaneles {
   remoto(): Promise<EstadoRemoto>;
   /** Guarda el acceso desde el celular (el servidor queda como dice); rechaza con el motivo sin haber escrito nada. */
   guardarRemoto(config: { activo: boolean; puerto: number; dispositivos: string[] }): Promise<EstadoRemoto>;
+  /** Las otras máquinas de maquinas.json para editar (la vista de electron/maquinas-escribir.ts). */
+  maquinasConfig(): Promise<VistaMaquinas>;
+  /** Guarda maquinas.json: el main lo valida y rechaza con el motivo sin haber escrito nada. */
+  guardarMaquinas(config: EntradaMaquinas): Promise<VistaMaquinas>;
+  /** Los equipos de la tailnet para elegir otra máquina (`tailscale status`, electron/maquinas-equipos.ts). */
+  equiposTailnet(): Promise<Equipos>;
   /** El primer mensaje del analista de Ramas (B22) o, con `actualizar`, el que le repasa la lista. */
   brief(hs: Hilo[], actualizar: boolean): Promise<string>;
   /** El primer mensaje del líder que retoma una corrida caída (B22). */
@@ -345,6 +353,20 @@ function avisarBajada(b: Bajada) {
   bajadasFalsas.set(b.modelo, b);
   for (const fn of oyentesBajada) fn({ ...b });
 }
+
+/** Las otras máquinas y los equipos de la tailnet de las capturas (Ajustes > Máquinas y el paso «Tus máquinas» de la bienvenida). */
+const MAQUINAS_FIJAS: VistaMaquinas = { esta: "laptop", nombre: "Laptop", color: "#d9a441", maquinas: [{ id: "dell", nombre: "Dell", url: "http://100.64.0.10:8791" }], nueva: false };
+const EQUIPOS_FIJOS: Equipos = {
+  estado: "ok",
+  equipos: [
+    { nombre: "dell", id: "dell", url: "http://100.64.0.10:8791", sistema: "windows", enLinea: true, mismoUsuario: true, etiquetado: false },
+    { nombre: "servidor", id: "servidor", url: "http://100.64.0.11:8791", sistema: "linux", enLinea: true, mismoUsuario: true, etiquetado: false },
+    { nombre: "notebook-casa", id: "notebook-casa", url: "http://100.64.0.12:8791", sistema: "linux", enLinea: false, mismoUsuario: true, etiquetado: false },
+    { nombre: "celu", id: "celu", url: "http://100.64.0.13:8791", sistema: "android", enLinea: true, mismoUsuario: true, etiquetado: false },
+    { nombre: "ajeno", id: "ajeno", url: "http://100.64.0.14:8791", sistema: "linux", enLinea: true, mismoUsuario: false, etiquetado: false },
+    { nombre: "etiquetada", id: "etiquetada", url: null, sistema: "linux", enLinea: true, mismoUsuario: true, etiquetado: true },
+  ],
+};
 
 const fija: FuentePaneles = {
   async ajustes() {
@@ -628,6 +650,23 @@ const fija: FuentePaneles = {
   alBajar(fn) {
     oyentesBajada.add(fn);
     return () => void oyentesBajada.delete(fn);
+  },
+  async maquinasConfig() {
+    return { ...MAQUINAS_FIJAS, maquinas: MAQUINAS_FIJAS.maquinas.map((m) => ({ ...m })) };
+  },
+  async guardarMaquinas(entrada) {
+    await espera(150);
+    Object.assign(MAQUINAS_FIJAS, {
+      esta: entrada.esta,
+      nombre: entrada.nombre,
+      color: entrada.color,
+      maquinas: (entrada.maquinas ?? []).map((m) => ({ id: m.id, nombre: m.nombre ?? m.id, url: m.url })),
+    });
+    return this.maquinasConfig();
+  },
+  async equiposTailnet() {
+    await espera(150);
+    return EQUIPOS_FIJOS;
   },
   async remoto() {
     if (MODO.variante === "cargando") return new Promise(() => {});
@@ -1004,6 +1043,15 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async guardarAjustes(cambio) {
     return (await m.paneles.guardarAjustes(cambio).catch(fallar)) as Ajustes;
+  },
+  async maquinasConfig() {
+    return (await m.paneles.maquinasConfig().catch(fallar)) as VistaMaquinas;
+  },
+  async guardarMaquinas(config) {
+    return (await m.paneles.guardarMaquinas(config).catch(fallar)) as VistaMaquinas;
+  },
+  async equiposTailnet() {
+    return (await m.paneles.equiposTailnet().catch(fallar)) as Equipos;
   },
   async remoto() {
     return (await m.paneles.remoto().catch(fallar)) as EstadoRemoto;

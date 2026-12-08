@@ -119,6 +119,8 @@ import { log, silencio } from "./log.js";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
 import { identidadDe } from "./identidad.ts";
 import { leerMaquinas, SOLA } from "./maquinas-config.ts";
+import { escribirMaquinas, vistaMaquinas } from "./maquinas-escribir.ts";
+import { listarEquipos } from "./maquinas-equipos.ts";
 import { HUELLA, PROTOCOLO, RUTAS, type Saludo } from "./maquinas-contrato.ts";
 import { SOLO_VENTANA as SOLO_VENTANA_CONTRATO, SOLO_VENTANA_LOCAL as SOLO_VENTANA_LOCAL_CONTRATO } from "./canales/contrato.ts";
 import { crearMaquinas, type Maquinas } from "./maquinas.ts";
@@ -1062,6 +1064,20 @@ export function armarNucleo() {
   manejar("reporte:enviar", (e, x: unknown) => (tailnet(e) ? { ok: false, error: "main.soloPc" } : enviarReporte(x)));
   manejar("maquina:saludo", () => saludo());
   manejar("maquinas:leer", () => estadoMaquinas());
+  // Las otras máquinas (maquinas.json) se editan desde Ajustes y el primer arranque: sólo en la PC (no por la tailnet). El cambio se aplica al reiniciar Trama.
+  manejar("maquinas:config", (e) => {
+    if (!esPc(e)) throw errorT("main.maquinasSoloPc");
+    return vistaMaquinas(ARCHIVO_MAQUINAS, os.hostname());
+  });
+  manejar("maquinas:guardar", (e, entrada: unknown) => {
+    if (!esPc(e)) throw errorT("main.maquinasSoloPc");
+    escribirMaquinas(ARCHIVO_MAQUINAS, entrada);
+    return vistaMaquinas(ARCHIVO_MAQUINAS, os.hostname());
+  });
+  manejar("maquinas:equipos", (e) => {
+    if (!esPc(e)) throw errorT("main.maquinasSoloPc");
+    return listarEquipos();
+  });
   // "Actualizar límites": antes de releer, el uso como lo dice claude.ai (`get_usage`, por `claude`
   // mismo). Si no contesta queda lo que había, con su "visto hace". Las otras vistas se enteran.
   manejar("statusline:sincronizar", async () => {

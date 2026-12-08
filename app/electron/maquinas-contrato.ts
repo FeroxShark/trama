@@ -127,6 +127,10 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "maquina:saludo": "local",
   // Qué máquinas hay y cómo están, para el ícono y el "sin conexión" de la barra (M3): lo que ve esta trama.
   "maquinas:leer": "local",
+  // Las otras máquinas de maquinas.json (Ajustes y el primer arranque): el archivo es de esta máquina, y la lista de la tailnet también.
+  "maquinas:config": "local",
+  "maquinas:guardar": "local",
+  "maquinas:equipos": "local",
   // Los modelos que agrega modelos.json (Gemini, Ollama, el líder por defecto): el archivo es de esta máquina.
   "modelos:config": "local",
   // El nombre del dueño sale del perfil de esta máquina.

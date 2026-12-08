@@ -407,6 +407,12 @@ type Main = {
     remoto(): Promise<unknown>;
     /** Guarda el acceso desde el celular y deja el servidor como dice; rechaza con el motivo (nada se escribe). */
     guardarRemoto(config: { activo: boolean; puerto: number; dispositivos: string[] }): Promise<unknown>;
+    /** Las otras máquinas de maquinas.json para editar (electron/maquinas-escribir.ts `vistaMaquinas`), sin validar. */
+    maquinasConfig(): Promise<unknown>;
+    /** Guarda maquinas.json (lo valida el main; rechaza con el motivo sin escribir). */
+    guardarMaquinas(config: unknown): Promise<unknown>;
+    /** Los equipos de la tailnet para elegir otra máquina (electron/maquinas-equipos.ts), sin validar. */
+    equiposTailnet(): Promise<unknown>;
     /** El brief del analista de Ramas (B22): commits, archivos, edad y líder de cada rama; el texto lo arma src/datos/analista.ts. */
     brief(
       hs: {
