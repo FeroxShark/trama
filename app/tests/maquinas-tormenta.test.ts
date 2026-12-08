@@ -139,8 +139,8 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
   assert.ok(despues.dell <= 6, `\`tablero\` corridos en el Dell: ${despues.dell} (a lo sumo dos tandas de 3)`);
   assert.ok(despues.pc <= 6, `\`tablero\` corridos en la PC: ${despues.pc}`);
   // Y se apagó: un rato más sin nada.
-  // espera-justificada: igual que arriba, la ausencia de rebote.
   const quieto = { pc: corridas(PC), dell: corridas(DELL), cambios: cambios.length };
+  // espera-justificada: igual que arriba, la ausencia de rebote.
   await new Promise((ok) => setTimeout(ok, 1500));
   assert.deepEqual({ pc: corridas(PC), dell: corridas(DELL), cambios: cambios.length }, quieto, "nada sigue rebotando");
 
