@@ -66,7 +66,7 @@ export function unirHilos(lista: readonly Hilo[], llegados: ReadonlyMap<string, 
  * Lo que una lista leída en `leidaEn` (epoch s) dice de los arranques pintados por evento: los que la lista nombra ya no hacen
  * falta; los que no nombra, pasada su gracia, no tienen worker vivo y se borran. Devuelve el mismo mapa si no cambió nada.
  */
-export function reconciliarLlegados(m: ReadonlyMap<string, Hilo>, ids: ReadonlySet<string>, leidaEn: number): ReadonlyMap<string, Hilo> {
+export function reconciliarLlegados(m: Map<string, Hilo>, ids: ReadonlySet<string>, leidaEn: number): Map<string, Hilo> {
   let out: Map<string, Hilo> | null = null;
   for (const [id, h] of m) {
     if (!ids.has(id) && leidaEn - h.inicio < GRACIA_LLEGADO_S) continue;
