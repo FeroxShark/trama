@@ -86,9 +86,17 @@ export function cuando(epoch: number, ahora = Date.now() / 1000): string {
   return `${fecha} ${hora}`;
 }
 
+/** El formato de `cuandoLargo`, uno por idioma: armarlo cuesta (`toLocaleString` lo arma en cada llamada) y la hora de cada
+ * mensaje se vuelve a dibujar mientras llega un turno (scripts/prueba-chat-activo.mjs: 15 ms de script por segundo). */
+const formatosLargos = new Map<string, Intl.DateTimeFormat>();
+
 /** Fecha y hora enteras, para el tooltip: "jueves, 2 de octubre de 2026, 22:41". */
-export const cuandoLargo = (epoch: number) =>
-  new Date(epoch * 1000).toLocaleString(locale(), { dateStyle: "full", timeStyle: "short", hour12: false });
+export const cuandoLargo = (epoch: number) => {
+  const l = locale();
+  let f = formatosLargos.get(l);
+  if (!f) formatosLargos.set(l, (f = new Intl.DateTimeFormat(l, { dateStyle: "full", timeStyle: "short", hour12: false })));
+  return f.format(new Date(epoch * 1000));
+};
 
 /** Lo que falta, con unidades que se leen: "16 min", "13 h 25 min", "3 d 5 h". */
 function falta(r: number): { texto: string; en: number } {

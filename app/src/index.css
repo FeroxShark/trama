@@ -1789,6 +1789,13 @@ img.logo {
   background: transparent;
   box-shadow: none;
 }
+/* El scroll del chat con fondo opaco, el mismo de `.acople-centro` que se ve detrás (no cambia nada a la vista): así Chromium
+   lo compone en la GPU y, mientras llega un turno, bajar al fondo con cada pedazo mueve una capa en vez de volver a pintar
+   todo lo visible del chat. Sin fondo opaco no lo compone (por el texto con LCD) con escala < 1,5, la de la laptop
+   (scripts/prueba-chat-activo.mjs: el renderer gastaba un 20 % más). */
+.app[data-acople] .acople-centro > .hilo .conv-zona {
+  background: var(--sup-0);
+}
 .app[data-acople] .acople-centro > .ctx-boton {
   position: absolute;
   top: 1rem;
