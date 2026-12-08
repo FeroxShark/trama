@@ -472,8 +472,8 @@ try {
   ok(await hasta(() => document.querySelectorAll(".vuelo .v-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
   let cab = await en(cabecera);
   ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y los dos anillos de uso en un botón: ${JSON.stringify(cab)}`);
-  // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo; el aro más apretado va primero. 93 % en ámbar, 74 % va bien.
-  ok(cab.niveles === "ambar,ok", `93 % en ámbar primero y 74 % va bien: ${cab.niveles}`);
+  // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo. Los anillos van en orden de ventana (0.3.38): 5 h primero, después la semanal. 74 % en 5 h va bien; 93 % en la semanal va en ámbar.
+  ok(cab.niveles === "ok,ambar", `74 % en 5 h va bien y 93 % en la semana en ámbar: ${cab.niveles}`);
   ok(!cab.desborda.length && /23 h (49|50) min/.test(cab.texto), `a 18 px el uso entra entero: ${JSON.stringify(cab)}`);
   await teclaTirador("ArrowLeft", 40); // el divisor de la zona izquierda del acople (el `.tirador` es sólo del modo angosto)
   await espera(100);
@@ -489,7 +489,7 @@ try {
     );
     ok(await hasta(() => document.querySelectorAll('.cupos-riel .an[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
     cab = await en(cabecera);
-    ok(cab.niveles === "rojo,ok" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
+    ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
     ok(!cab.desborda.length, `sin cupo tampoco desborda con la barra en su mínimo: ${JSON.stringify(cab.desborda)}`);
   }
   await teclaTirador("ArrowRight", 40);
