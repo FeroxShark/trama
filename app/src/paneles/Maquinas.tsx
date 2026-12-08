@@ -29,7 +29,7 @@ import {
   type Errores,
   type Form,
 } from "./maquinas-logica";
-import "./maquinas.css";
+import "./maquinas-panel.css";
 
 /** El estado del formulario y lo que pasa con él (la carga, el guardado). `guardar` lanza con el motivo si no se puede. */
 export type Maquinas = {

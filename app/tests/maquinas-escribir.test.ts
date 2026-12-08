@@ -90,7 +90,7 @@ test("lo que muestra la pantalla: sin archivo sugiere el equipo; con archivo rot
   const d = dirDe("vista");
   mkdirSync(d, { recursive: true });
   const f = path.join(d, "maquinas.json");
-  assert.deepEqual(vistaMaquinas(f, "Laptop de Ferox"), { esta: "laptop-de-ferox", nombre: "Laptop de Ferox", maquinas: [], nueva: true });
+  assert.deepEqual(vistaMaquinas(f, "Laptop de Ana"), { esta: "laptop-de-ana", nombre: "Laptop de Ana", maquinas: [], nueva: true });
   writeFileSync(f, "{");
   assert.equal(vistaMaquinas(f, "Laptop").roto, "maquinas.json: JSON roto");
   escribirMaquinas(f, { esta: "laptop", nombre: "Laptop", color: "#d9a441", maquinas: [{ id: "pc", nombre: "PC", url: "http://100.64.0.10:8791", prender: true }] });
