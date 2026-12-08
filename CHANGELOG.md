@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.41
+
+- Ventana más liviana: los íconos de lo que está en marcha se mueven a 24 cuadros por segundo con la ventana enfocada, a 10 sin foco y nada con la ventana oculta; antes eran 60 siempre. Con algo corriendo y nadie escribiendo, la ventana pasa de unos 60 % de un núcleo a 13-25 %, y la GPU de 20 % a 5-8 %.
+
 ## 0.3.40
 
 - Máquinas: lo que llega de la otra máquina ya no se le devuelve. Con la PC y la laptop conectadas en los dos sentidos, los avisos rebotaban sin parar entre las dos y las dejaban con la CPU alta y calientes.

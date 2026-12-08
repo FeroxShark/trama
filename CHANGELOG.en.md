@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.41
+
+- Lighter window: the icons for things in progress move at 24 frames per second with the window focused, 10 when unfocused and not at all when hidden; it used to be 60 all the time. With something running and nobody typing, the window drops from about 60% of a core to 13-25%, and the GPU from 20% to 5-8%.
+
 ## 0.3.40
 
 - Machines: what comes from the other machine is no longer sent back to it. With the PC and the laptop connected both ways, events bounced endlessly between them and left both with high CPU and running hot.
