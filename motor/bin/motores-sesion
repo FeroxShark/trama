@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""motores-sesion — dice si cada motor de Trama instalado tiene sesión iniciada, sin gastar cupo.
+
+  motores-sesion            una línea por motor (claude, agy, codex, opencode)
+  motores-sesion --json     salida JSON para máquinas
+  motores-sesion --avisar   manda notify-send -u critical si algún motor instalado está sin-sesion o vence-pronto
+
+Estados por motor:
+  no-instalado   el binario no está en el sistema
+  ok             sesión activa (y no vence en los próximos 3 días, si se conoce el vencimiento)
+  vence-pronto   sesión activa, pero el vencimiento legible es en menos de 3 días
+  sin-sesion     instalado pero sin sesión válida o vencida
+
+Sale con código 1 si algún motor instalado está en `sin-sesion`; si no, 0.
+Nunca imprime tokens ni secretos.
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+MOTORES = ("claude", "agy", "codex", "opencode")
+UMBRAL_VENCE_S = 3 * 86400
+
+RELOGUEAR = {
+    "claude": "claude /login",
+    "agy": "agy y aceptar",
+    "codex": "codex login",
+    "opencode": "opencode auth login",
+}
+
+# `agy models`: una línea por modelo ("id<TAB>nombre" o sólo el id). Sin sesión no hay ninguna.
+MODELO_AGY = re.compile(r"^\s*(?:[a-z0-9][a-z0-9.-]*\t|(?:gemini|claude|gpt)[-\w.]*\s*$)", re.I)
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def ahora_ts():
+    fijo = os.environ.get("TRAMA_AHORA")
+    if fijo:
+        ts = parsear_ts(fijo)
+        if ts is not None:
+            return ts
+    return datetime.datetime.now(datetime.timezone.utc).timestamp()
+
+
+def home_dir():
+    return os.path.expanduser("~")
+
+
+def en_path(nombre, extra=()):
+    if os.path.isabs(nombre) or os.sep in nombre:
+        if os.path.isfile(nombre) and os.access(nombre, os.X_OK):
+            return nombre
+        return None
+    ruta = shutil.which(nombre)
+    if ruta:
+        return ruta
+    for d in [os.path.join(home_dir(), ".local", "bin"), *extra]:
+        local = os.path.join(d, nombre)
+        if os.path.isfile(local) and os.access(local, os.X_OK):
+            return local
+    return None
+
+
+def dirs_npm():
+    d = [os.path.join(os.environ["npm_config_prefix"], "bin")] if os.environ.get("npm_config_prefix") else []
+    return d + [os.path.join(home_dir(), ".npm-global", "bin"), "/usr/local/bin"]
+
+
+def dirs_agy():
+    return ["/usr/local/bin"] + sorted(glob.glob(os.path.join(home_dir(), ".antigravity*", "bin")))
+
+
+def salida(cmd, espera=10, env=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=espera, stdin=subprocess.DEVNULL, env=env)
+        return p.returncode, p.stdout, p.stderr
+    except Exception:
+        return 1, "", ""
+
+
+def leer_json(ruta):
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def parsear_ts(valor):
+    """Convierte epoch (s o ms) o ISO-8601 a timestamp UTC en segundos; None si no se entiende."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, (int, float)):
+        v = float(valor)
+        if v <= 0:
+            return None
+        # Valores >= 1e12 están en milisegundos (como expiresAt / refreshTokenExpiresAt de Claude).
+        return v / 1000.0 if v >= 1e12 else v
+    if isinstance(valor, str):
+        s = valor.strip()
+        if not s:
+            return None
+        if s.isdigit():
+            return parsear_ts(int(s))
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        # Python < 3.11 puede fallar con 7 dígitos fraccionarios (ej: .2868471-03:00).
+        s = re.sub(r"\.(\d{6})\d+", r".\1", s)
+        try:
+            dt = datetime.datetime.fromisoformat(s)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=datetime.timezone.utc)
+            return dt.timestamp()
+        except Exception:
+            return None
+    return None
+
+
+def estado_por_expiry(exp_ts, ahora):
+    """Devuelve (estado, vence_iso) dado un timestamp de vencimiento en segundos."""
+    if exp_ts is None:
+        return "ok", None
+    vence_iso = datetime.datetime.fromtimestamp(exp_ts, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    restante = exp_ts - ahora
+    if restante <= 0:
+        return "sin-sesion", vence_iso
+    if restante < UMBRAL_VENCE_S:
+        return "vence-pronto", vence_iso
+    return "ok", vence_iso
+
+
+def chequear_claude(ahora):
+    override = os.environ.get("TRAMA_CLAUDE")
+    ruta = en_path(override, dirs_npm()) if override else en_path("claude", dirs_npm())
+    if not ruta:
+        return {"estado": "no-instalado"}
+
+    cred_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home_dir(), ".claude")
+    cred_path = os.path.join(cred_dir, ".credentials.json")
+    cred = leer_json(cred_path)
+    oauth = cred.get("claudeAiOauth") if isinstance(cred, dict) and isinstance(cred.get("claudeAiOauth"), dict) else None
+
+    rc, out, _ = salida([ruta, "auth", "status", "--json"], espera=10)
+    try:
+        info = json.loads(out)
+    except Exception:
+        info = None
+
+    if isinstance(info, dict) and isinstance(info.get("loggedIn"), bool):
+        if not info["loggedIn"]:
+            return {"estado": "sin-sesion", "ruta": ruta}
+        exp_ts = parsear_ts(info.get("loginExpiresAt"))
+        if exp_ts is None and oauth:
+            exp_ts = parsear_ts(oauth.get("refreshTokenExpiresAt"))
+            if exp_ts is None and not oauth.get("refreshToken"):
+                exp_ts = parsear_ts(oauth.get("expiresAt"))
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    # Fallback para claude viejo sin `auth status --json`: mirar .credentials.json.
+    if oauth and (oauth.get("accessToken") or oauth.get("refreshToken")):
+        exp_ts = parsear_ts(oauth.get("refreshTokenExpiresAt"))
+        if exp_ts is None and not oauth.get("refreshToken"):
+            exp_ts = parsear_ts(oauth.get("expiresAt"))
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    return {"estado": "sin-sesion", "ruta": ruta}
+
+
+def env_sin_navegador():
+    e = dict(os.environ)
+    if os.name != "nt":
+        for v in (
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "WAYLAND_SOCKET",
+            "XDG_CURRENT_DESKTOP",
+            "DESKTOP_SESSION",
+            "KDE_FULL_SESSION",
+            "GNOME_DESKTOP_SESSION_ID",
+        ):
+            e.pop(v, None)
+        e["BROWSER"] = "/bin/false"
+    return e
+
+
+def agy_log_sin_sesion(agy_dir):
+    """Detecta si el último log de agy reporta 'You are not logged into Antigravity' sin un 'Auth succeeded' posterior."""
+    logs = sorted(glob.glob(os.path.join(agy_dir, "log", "cli-*.log")))
+    if not logs:
+        cli_log = os.path.join(agy_dir, "cli.log")
+        if os.path.isfile(cli_log):
+            logs = [cli_log]
+    if not logs:
+        return False
+    try:
+        with open(logs[-1], errors="replace") as f:
+            texto = f.read()
+    except OSError:
+        return False
+    idx_err = texto.rfind("You are not logged into Antigravity")
+    if idx_err < 0:
+        return False
+    idx_ok = texto.rfind("Auth succeeded")
+    return idx_ok < idx_err
+
+
+def chequear_agy(ahora):
+    override = os.environ.get("TRAMA_AGY")
+    ruta = en_path(override, dirs_agy()) if override else en_path("agy", dirs_agy())
+    if not ruta:
+        return {"estado": "no-instalado"}
+
+    agy_dir = os.environ.get("TRAMA_AGY_DIR") or os.path.join(home_dir(), ".gemini", "antigravity-cli")
+    token_path = os.path.join(agy_dir, "antigravity-oauth-token")
+    token_data = leer_json(token_path)
+    token_obj = token_data.get("token") if isinstance(token_data, dict) and isinstance(token_data.get("token"), dict) else None
+
+    rc, out, _ = salida([ruta, "models"], espera=15, env=env_sin_navegador())
+    tiene_modelos = any(MODELO_AGY.match(l) for l in out.splitlines())
+
+    if tiene_modelos:
+        # Si hay refresh_token, token.expiry es sólo el access token (~1 h), no el vencimiento de la sesión.
+        exp_ts = None
+        if token_obj:
+            exp_ts = parsear_ts(token_obj.get("refresh_token_expiry"))
+            if exp_ts is None and not token_obj.get("refresh_token"):
+                exp_ts = parsear_ts(token_obj.get("expiry"))
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    # Sin modelos: si el log dice explícitamente que no hay sesión o no hay token válido, es sin-sesion.
+    if agy_log_sin_sesion(agy_dir) or not token_obj or rc != 0:
+        return {"estado": "sin-sesion", "ruta": ruta}
+
+    return {"estado": "sin-sesion", "ruta": ruta}
+
+
+def chequear_codex(ahora):
+    override = os.environ.get("TRAMA_CODEX")
+    ruta = en_path(override, dirs_npm()) if override else en_path("codex", dirs_npm())
+    if not ruta:
+        return {"estado": "no-instalado"}
+
+    codex_home = os.environ.get("CODEX_HOME") or os.path.join(home_dir(), ".codex")
+    auth_path = os.path.join(codex_home, "auth.json")
+    auth = leer_json(auth_path)
+
+    rc, out, err = salida([ruta, "login", "status"], espera=10)
+    dicho = f"{out}\n{err}"
+    if re.search(r"not logged in", dicho, re.I):
+        return {"estado": "sin-sesion", "ruta": ruta}
+
+    exp_ts = None
+    if isinstance(auth, dict):
+        for k in ("expires_at", "expiresAt", "expiry"):
+            exp_ts = parsear_ts(auth.get(k))
+            if exp_ts is not None:
+                break
+
+    if rc == 0 and (re.search(r"logged in", dicho, re.I) or isinstance(auth, dict)):
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    if rc == 0 and not dicho.strip():
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    return {"estado": "sin-sesion", "ruta": ruta}
+
+
+def chequear_opencode(ahora):
+    override = os.environ.get("HILOS_OPENCODE")
+    if override:
+        ruta = override if os.path.isfile(override) and os.access(override, os.X_OK) else None
+    else:
+        ruta = en_path("opencode", [os.path.join(home_dir(), ".opencode", "bin"), os.path.join(home_dir(), ".local", "bin")] + dirs_npm())
+    if not ruta:
+        return {"estado": "no-instalado"}
+
+    datos = os.environ.get("XDG_DATA_HOME") or os.path.join(home_dir(), ".local", "share")
+    auth = leer_json(os.path.join(datos, "opencode", "auth.json"))
+    if isinstance(auth, dict) and len(auth) > 0:
+        exp_ts = None
+        for v in auth.values():
+            if isinstance(v, dict):
+                for k in ("expires", "expiresAt", "expires_at", "expiry"):
+                    exp_ts = parsear_ts(v.get(k))
+                    if exp_ts is not None:
+                        break
+            if exp_ts is not None:
+                break
+        est, vence_iso = estado_por_expiry(exp_ts, ahora)
+        res = {"estado": est, "ruta": ruta}
+        if vence_iso:
+            res["vence"] = vence_iso
+        return res
+
+    for subcmd in (["auth", "list"], ["providers", "list"]):
+        rc, out, err = salida([ruta, *subcmd], espera=10)
+        limpio = ANSI_RE.sub("", f"{out}\n{err}")
+        m_cred = re.search(r"(\d+)\s+credentials?", limpio, re.I)
+        if re.search(r"opencode console[^\n]*\bstored\b", limpio, re.I) or (m_cred and int(m_cred.group(1)) > 0):
+            return {"estado": "ok", "ruta": ruta}
+        if re.search(r"\bstored\b", limpio, re.I) and rc == 0:
+            return {"estado": "ok", "ruta": ruta}
+
+    return {"estado": "sin-sesion", "ruta": ruta}
+
+
+def recolectar():
+    ahora = ahora_ts()
+    chequeos = {
+        "claude": chequear_claude(ahora),
+        "agy": chequear_agy(ahora),
+        "codex": chequear_codex(ahora),
+        "opencode": chequear_opencode(ahora),
+    }
+    problemas = [m for m in MOTORES if chequeos[m]["estado"] in ("sin-sesion", "vence-pronto")]
+    return {"version": 1, "motores": chequeos, "problemas": problemas}, ahora
+
+
+def avisar(resultado):
+    motores = resultado["motores"]
+    mal = [(m, motores[m]["estado"]) for m in MOTORES if motores[m]["estado"] in ("sin-sesion", "vence-pronto")]
+    if not mal:
+        return
+    ns = shutil.which(os.environ.get("TRAMA_NOTIFY_SEND", "notify-send"))
+    if not ns:
+        return
+    lineas = [f"{m} ({est}): {RELOGUEAR[m]}" for m, est in mal]
+    titulo = "Trama: sesión de motores"
+    cuerpo = "\n".join(lineas)
+    try:
+        subprocess.run([ns, "-u", "critical", titulo, cuerpo], capture_output=True, timeout=5, stdin=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def formatear_linea(motor, info, ahora):
+    est = info["estado"]
+    extras = []
+    if info.get("vence"):
+        ts = parsear_ts(info["vence"])
+        fecha = info["vence"][:10]
+        if ts is not None and ts > ahora:
+            dias = max(0, int((ts - ahora) // 86400))
+            extras.append(f"vence en {dias}d ({fecha})")
+        else:
+            extras.append(f"venció ({fecha})")
+    if est in ("sin-sesion", "vence-pronto"):
+        extras.append(f"reloguear: {RELOGUEAR[motor]}")
+    sufijo = f"  {' — '.join(extras)}" if extras else ""
+    return f"{motor:<9} {est:<12}{sufijo}".rstrip()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="motores-sesion",
+        description="Estado de sesión de los motores de Trama (claude, agy, codex, opencode), sin gastar cupo.",
+    )
+    ap.add_argument("--json", action="store_true", help="Salida JSON para máquinas")
+    ap.add_argument("--avisar", action="store_true", help="Manda notify-send -u critical si algún motor está sin-sesion o vence-pronto")
+    args = ap.parse_args(argv)
+
+    resultado, ahora = recolectar()
+    if args.avisar:
+        avisar(resultado)
+
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False))
+    else:
+        for m in MOTORES:
+            print(formatear_linea(m, resultado["motores"][m], ahora))
+
+    hay_sin_sesion = any(resultado["motores"][m]["estado"] == "sin-sesion" for m in MOTORES)
+    return 1 if hay_sin_sesion else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
