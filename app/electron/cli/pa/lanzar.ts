@@ -56,6 +56,7 @@ import { commitearCambiosDelWorker } from "./worktrees.ts";
 import { codexAgotadoHasta } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
+import { conBajaPrioridad } from "./prioridad.ts";
 import type { Local } from "./motores/chequeo.ts";
 import { esNvidia, esOpencode, minutosEnfriarNvidia, type Motor } from "./motores/modelos.ts";
 
@@ -945,7 +946,9 @@ export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: 
       // un guion de node (el claude falso de las pruebas) no se ejecuta solo en Windows: se corre con este node
       const guion = /\.m?js$/i.test(bin);
       const lanz = guion ? { file: process.execPath, args: [bin, ...l.args], verbatim: false } : paraLanzar(bin, l.args, env, l.pa.plat);
-      const h = spawn(lanz.file, lanz.args, { cwd: l.c.rutaTrabajo, env: env as NodeJS.ProcessEnv, stdio: ["ignore", fo, fe], windowsHide: true, ...(lanz.verbatim ? { windowsVerbatimArguments: true } : {}) });
+      // en Linux, dentro de trama-workers.slice con prioridad baja (prioridad.ts)
+      const baja = conBajaPrioridad(lanz.file, lanz.args, env, l.pa.plat);
+      const h = spawn(baja.cmd, baja.args, { cwd: l.c.rutaTrabajo, env: env as NodeJS.ProcessEnv, stdio: ["ignore", fo, fe], windowsHide: true, ...(lanz.verbatim ? { windowsVerbatimArguments: true } : {}) });
       h.on("error", (e) => {
         try {
           writeFileSync(l.err, `pa: no pude lanzar ${bin}: ${e.message}\n`, { flag: "a" });

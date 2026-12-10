@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# trama-tope-juego — con un juego o una sesión de Moonlight activos, trama-workers.slice (donde pa lanza a
+# los workers, con prioridad baja) además tiene un tope de CPU; sin juego, el tope se saca.
+#
+#   trama-tope-juego            aplica lo que corresponde; idempotente y sin salida si no cambia nada
+#   trama-tope-juego --estado   imprime si hay juego (y por qué) y qué tope quedó aplicado
+#
+# Lo corre un timer de usuario cada 30 s (trama-tope-juego.timer; lo instala el líder, no este script).
+#
+# Cómo sabe si hay juego, en orden:
+#   TRAMA_JUEGO_FORZAR=1 / =0       lo fuerza (pruebas)
+#   `modo estado --json`            si existe el comando `modo` (la PC): modo juego o sesión de Moonlight/Sunshine
+#   un juego de Steam               ejecutable en steamapps/common, el reaper o SteamLaunch (sirve también en la laptop)
+#   Sunshine con cliente conectado  proceso sunshine + una conexión TCP establecida en sus puertos (47984/47989/48010)
+#
+# El tope: TRAMA_TOPE_PCT % de los núcleos (25 por defecto; con 8 núcleos, CPUQuota=200%).
+# Linux solamente: en Windows pa no usa slices.
+set -uo pipefail
+
+SLICE=trama-workers.slice
+PCT="${TRAMA_TOPE_PCT:-25}"
+[[ "$PCT" =~ ^[0-9]+$ ]] && (( PCT > 0 && PCT <= 100 )) || PCT=25
+
+estado=0
+case "${1:-}" in
+  --estado) estado=1 ;;
+  "") ;;
+  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "trama-tope-juego: no entiendo '$1' (sólo --estado)." >&2; exit 2 ;;
+esac
+
+motivo=""
+# Un juego de Steam: el ejecutable (argv[0], nunca el resto: un `pgrep -f` también encontraba cualquier
+# proceso con ese texto en los argumentos) vive en steamapps/common (Proton lo da con barras de Windows)
+# o es el reaper de Steam, o algún argumento es exactamente SteamLaunch (`reaper SteamLaunch AppId=…`).
+juego_steam() {
+  local c a0 tok
+  for c in /proc/[0-9]*/cmdline; do
+    a0=""
+    while IFS= read -r -d '' tok; do
+      if [[ -z "$a0" ]]; then
+        a0="$tok"
+        [[ "${a0,,}" =~ steamapps[/\\]common[/\\] || "${a0##*/}" == reaper ]] && return 0
+      elif [[ "$tok" == SteamLaunch ]]; then
+        return 0
+      fi
+    done <"$c" 2>/dev/null
+  done
+  return 1
+}
+hay_juego() {
+  case "${TRAMA_JUEGO_FORZAR:-}" in
+    1) motivo="TRAMA_JUEGO_FORZAR=1"; return 0 ;;
+    0) return 1 ;;
+  esac
+  if command -v modo >/dev/null 2>&1; then
+    local j
+    j="$(timeout 5 modo estado --json 2>/dev/null)" || j=""
+    # La forma exacta del JSON de `modo` puede cambiar: vale `modo: "juego"` o cualquier clave de juego,
+    # Moonlight, Sunshine o streaming que esté en true / "si" / "activo".
+    if [[ -n "$j" ]] && jq -e '
+        def si: (. == true) or ((type == "string") and test("^(si|sí|on|activo|activa|true|juego|conectado)$"; "i"));
+        (.modo? // "" | tostring | test("juego|game"; "i"))
+        or ([.. | objects | to_entries[] | select((.key | test("juego|game|moonlight|sunshine|stream"; "i")) and (.value | si))] | length > 0)
+      ' >/dev/null 2>&1 <<<"$j"; then
+      motivo="modo estado"; return 0
+    fi
+  fi
+  if juego_steam; then motivo="juego de Steam"; return 0; fi
+  if pgrep -x sunshine >/dev/null 2>&1 && command -v ss >/dev/null 2>&1 \
+     && [[ -n "$(ss -Htn state established '( sport = :47984 or sport = :47989 or sport = :48010 )' 2>/dev/null)" ]]; then
+    motivo="Sunshine con cliente conectado"; return 0
+  fi
+  return 1
+}
+
+# CPUQuotaPerSecUSec actual en microsegundos ("" = infinity / sin tope).
+tope_actual_us() {
+  local v
+  v="$(systemctl --user show "$SLICE" -p CPUQuotaPerSecUSec --value 2>/dev/null)" || v=""
+  [[ -z "$v" || "$v" == infinity ]] && return 0
+  # "2s", "1.500000s", "500ms", "250us"
+  awk -v v="$v" 'BEGIN {
+    n = v + 0; u = v; sub(/^[0-9.]+/, "", u)
+    if (u == "s") n *= 1000000; else if (u == "ms") n *= 1000; else if (u == "min") n *= 60000000
+    printf "%d\n", n
+  }'
+}
+
+nucleos="$(nproc 2>/dev/null || echo 1)"
+cuota=$(( nucleos * PCT ))                 # en % de un núcleo (CPUQuota=)
+cuota_us=$(( cuota * 10000 ))              # en µs por segundo (CPUQuotaPerSecUSec)
+
+if hay_juego; then quiero="$cuota_us"; else quiero=""; fi
+actual="$(tope_actual_us)"
+
+cambio=0
+if [[ "$actual" != "$quiero" ]]; then
+  if [[ -n "$quiero" ]]; then
+    systemctl --user set-property --runtime "$SLICE" "CPUQuota=${cuota}%" || { echo "trama-tope-juego: no pude ponerle el tope a $SLICE." >&2; exit 1; }
+  else
+    systemctl --user set-property --runtime "$SLICE" "CPUQuota=" || { echo "trama-tope-juego: no pude sacarle el tope a $SLICE." >&2; exit 1; }
+  fi
+  cambio=1
+fi
+
+if (( estado )); then
+  if [[ -n "$quiero" ]]; then
+    echo "juego: sí ($motivo)"
+    echo "tope: CPUQuota=${cuota}% ($PCT % de $nucleos núcleos) en $SLICE$( (( cambio )) && echo ' (recién aplicado)')"
+  else
+    echo "juego: no"
+    echo "tope: ninguno en $SLICE$( (( cambio )) && echo ' (recién sacado)')"
+  fi
+fi
+exit 0

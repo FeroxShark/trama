@@ -7086,6 +7086,17 @@ escribir_running
 evento inicio "$ts" "$slug"; evento_inicio=1
 
 
+# --- prioridad baja (2026-12-10): los workers nunca le sacan CPU a un juego ----------------------
+# En Linux todo proceso del worker corre en trama-workers.slice (CPUWeight/IOWeight 20) con nice 10 e
+# ionice idle; motor/bin/trama-tope-juego le pone además un CPUQuota al slice con un juego o Moonlight.
+# systemd-run, nice e ionice hacen exec: $! sigue siendo el pid del worker. Sin `systemd-run --user`
+# andando se lanza como siempre; PA_SIN_SLICE=1 lo apaga. El gemelo de TS: app/electron/cli/pa/prioridad.ts.
+baja_prio=()
+if [[ "${PA_SIN_SLICE:-}" != 1 ]] && command -v systemd-run >/dev/null 2>&1 \
+   && timeout 5 systemd-run --user --scope --quiet --slice=trama-workers.slice true </dev/null >/dev/null 2>&1; then
+  baja_prio=(systemd-run --user --scope --slice=trama-workers.slice -p CPUWeight=20 -p IOWeight=20 --quiet nice -n 10 ionice -c 3)
+fi
+
 correr() {
   # 9>&- cierra el fd del lock del puesto en el hijo (y 8>&- el del candado de git, por las dudas;
   # 6>&- el del lugar del tope global, por lo mismo que el 9). El flock se suelta cuando se cierra el ÚLTIMO fd que
@@ -7096,12 +7107,12 @@ correr() {
   # merge sin -m) abría un editor que nadie iba a cerrar: el worker quedaba colgado hasta el timeout.
   if [[ "$motor" == agy ]]; then
     # El stream crudo va aparte (es el "transcript" de la corrida); el .json se arma al terminar.
-    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true && exec "${cuenta_env[@]}" agy "${args[@]}" ) \
+    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true && exec "${baja_prio[@]}" "${cuenta_env[@]}" agy "${args[@]}" ) \
         </dev/null >"$transcript" 2>"$err" 9>&- 8>&- 6>&- 5>&- &
   elif [[ "$motor" == codex ]]; then
     # Los shims de codex/bin van primeros en el PATH: son las guardias de git y cargo (codex no tiene hooks).
     rm -f "$dir/$ts.codex-ultimo"
-    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true PATH="$CODEX_SHIMS:$PATH" && exec "${cuenta_env[@]}" codex "${args[@]}" ) \
+    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true PATH="$CODEX_SHIMS:$PATH" && exec "${baja_prio[@]}" "${cuenta_env[@]}" codex "${args[@]}" ) \
         </dev/null >"$transcript" 2>"$err" 9>&- 8>&- 6>&- 5>&- &
   elif [[ "$motor" == dsh ]]; then
     # correr.mjs escribe el stream y el .json (con la forma de codex_a_json) y sale 0 / 1 / 127. La tarea va por archivo
@@ -7115,7 +7126,7 @@ correr() {
         export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true PATH="$CODEX_SHIMS:$PATH" HILOS_OPENCODE="$(opencode_bin)"
         # NVIDIA NIM: la key de claves.env viaja sólo a este proceso (opencode la toma de NVIDIA_API_KEY); nunca se imprime.
         if es_nvidia "$modelo"; then k_nv="$(dsh_clave NVIDIA_API_KEY)"; [[ -n "$k_nv" ]] && export NVIDIA_API_KEY="$k_nv"; unset k_nv; fi
-        exec "${cuenta_env[@]}" node "$OC_CORRER" "${args[@]}" --tarea-archivo "$dsh_tarea" ) \
+        exec "${baja_prio[@]}" "${cuenta_env[@]}" node "$OC_CORRER" "${args[@]}" --tarea-archivo "$dsh_tarea" ) \
           </dev/null >/dev/null 2>"$err" 9>&- 8>&- 6>&- 5>&- &
     else
     ( cd "$ruta_trabajo" || exit 1
@@ -7125,7 +7136,7 @@ correr() {
         deepseek) k_ds="$(dsh_clave DEEPSEEK_API_KEY)"; [[ -n "$k_ds" ]] && export DEEPSEEK_API_KEY="$k_ds" ;;
       esac
       unset k_ds
-      exec node "$DSH_CORRER" "${args[@]}" --tarea-archivo "$dsh_tarea" ) \
+      exec "${baja_prio[@]}" node "$DSH_CORRER" "${args[@]}" --tarea-archivo "$dsh_tarea" ) \
         </dev/null >/dev/null 2>"$err" 9>&- 8>&- 6>&- 5>&- &
     fi
   elif [[ "$motor" == ollama ]]; then
@@ -7135,11 +7146,11 @@ correr() {
     ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true \
         ANTHROPIC_BASE_URL="$local_url" ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY="" \
         ANTHROPIC_DEFAULT_OPUS_MODEL="$local_modelo" ANTHROPIC_DEFAULT_SONNET_MODEL="$local_modelo" \
-        ANTHROPIC_DEFAULT_HAIKU_MODEL="$local_modelo" CLAUDE_CODE_SUBAGENT_MODEL="$local_modelo" && exec claude "${args[@]}" ) \
+        ANTHROPIC_DEFAULT_HAIKU_MODEL="$local_modelo" CLAUDE_CODE_SUBAGENT_MODEL="$local_modelo" && exec "${baja_prio[@]}" claude "${args[@]}" ) \
         </dev/null >"$out" 2>"$err" 9>&- 8>&- 6>&- 5>&- &
   else
     # La cuenta (cuenta_env: `env -u ANTHROPIC_API_KEY … CLAUDE_CONFIG_DIR=…`) va SÓLO en este proceso.
-    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true && exec "${cuenta_env[@]}" claude "${args[@]}" ) \
+    ( cd "$ruta_trabajo" && export PA_WORKER=1 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true && exec "${baja_prio[@]}" "${cuenta_env[@]}" claude "${args[@]}" ) \
         </dev/null >"$out" 2>"$err" 9>&- 8>&- 6>&- 5>&- &
   fi
   hijo=$!

@@ -21,6 +21,7 @@ import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./mot
 import { esOpencode, Modelos } from "./modelos.ts";
 import { motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
+import { conBajaPrioridad } from "./prioridad.ts";
 import { escribirAgyJson, escribirCodexJson, latir, pasosDeCodex } from "./motores/salida.ts";
 import { type MotorSkills, sincronizarSkills, sincronizarSkillsParaMotor, skillsClaude } from "./skills-motores.ts";
 import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts";
@@ -258,7 +259,10 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = (l, o) => {
       resolve(rc);
     };
     try {
-      const { cmd, args, verbatim } = programaDe(ll, pa.plat);
+      const prog = programaDe(ll, pa.plat);
+      const verbatim = prog.verbatim;
+      // en Linux, dentro de trama-workers.slice con prioridad baja (prioridad.ts)
+      const { cmd, args } = conBajaPrioridad(prog.cmd, prog.args, entorno, pa.plat);
       const h = spawn(cmd, args, { cwd: ll.cwd, env: limpio(entorno), stdio: [ll.stdin === undefined ? "ignore" : "pipe", fo ?? "ignore", fe], windowsHide: true, windowsVerbatimArguments: verbatim });
       h.on("error", (e) => {
         aErr(ll.stderr, `pa: no pude lanzar ${ll.cmd}: ${e.message}\n`);
