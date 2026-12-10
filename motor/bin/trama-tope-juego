@@ -37,14 +37,15 @@ juego_steam() {
   local c a0 tok
   for c in /proc/[0-9]*/cmdline; do
     a0=""
-    while IFS= read -r -d '' tok; do
+    # un proceso que termina entre el glob y la lectura: sin aviso
+    { while IFS= read -r -d '' tok; do
       if [[ -z "$a0" ]]; then
         a0="$tok"
         [[ "${a0,,}" =~ steamapps[/\\]common[/\\] || "${a0##*/}" == reaper ]] && return 0
       elif [[ "$tok" == SteamLaunch ]]; then
         return 0
       fi
-    done <"$c" 2>/dev/null
+    done <"$c"; } 2>/dev/null
   done
   return 1
 }
