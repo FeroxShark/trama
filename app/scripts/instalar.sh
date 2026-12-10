@@ -12,6 +12,9 @@
 # y se instala como archivo con la ruta ya puesta (si movés el checkout, volvé a correr este script).
 # Y registra el hook que dice quién compacta en `~/.claude/settings.json` (`scripts/registrar-hook.mjs`).
 #
+# Con o sin motor, instala y activa ahora dos timers: trama-tope-juego (cada 30 s) y trama-motores-sesion (diario, 10:00).
+# Sus .service corren los guiones de ~/.local/share/trama/fuente/motor/bin (la copia del producto).
+#
 # uso: scripts/instalar.sh [--raiz DIR] [--sin-motor]
 #   --raiz DIR    instala el lanzador y la unidad para la app de DIR (la copia estable del producto,
 #                 ~/.local/share/trama/app) en vez de este checkout. Con --raiz no se chequea el worktree.
@@ -145,6 +148,13 @@ if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/nu
     echo "unidades: $unidades/trama.service (habilitada; arranca con la sesión gráfica o al abrir trama)"
     echo "          $unidades/trama-motor.service (habilitada, sin arrancar; sin sesión gráfica pide: loginctl enable-linger $USER)"
   fi
+  # Los timers: éstos sí arrancan ya (no le cruzan nada a una trama abierta).
+  for u in trama-tope-juego.service trama-tope-juego.timer trama-motores-sesion.service trama-motores-sesion.timer; do
+    ln -sfn "$raiz/systemd/$u" "$unidades/$u"
+  done
+  systemctl --user daemon-reload
+  systemctl --user enable --now trama-tope-juego.timer trama-motores-sesion.timer
+  echo "timers: trama-tope-juego (cada 30 s) y trama-motores-sesion (diario, 10:00), activos"
 else
   echo "instalar.sh: sin systemd de usuario; la unidad no se instaló (trama se abre a mano)" >&2
 fi

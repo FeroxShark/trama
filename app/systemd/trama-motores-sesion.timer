@@ -1,0 +1,7 @@
+[Unit]
+Description=Trama: chequear las sesiones de los motores todos los días a las 10
+[Timer]
+OnCalendar=*-*-* 10:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target

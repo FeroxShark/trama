@@ -1,0 +1,8 @@
+[Unit]
+Description=Trama: revisar cada 30 s si hay un juego
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

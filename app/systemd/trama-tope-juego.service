@@ -1,0 +1,5 @@
+[Unit]
+Description=Trama: tope de CPU a los workers mientras hay un juego
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/trama/fuente/motor/bin/trama-tope-juego

@@ -42,7 +42,8 @@ function casa(nombre: string) {
 // --- app/scripts/instalar.sh -----------------------------------------------------------------------------
 /** Una app mínima ya "compilada" para que instalar.sh no corra npm. */
 function appFalsa(raiz: string) {
-  for (const f of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd/trama.service", "systemd/trama-motor.service", "public/favicon.svg", "public/icon.png"]) {
+  for (const f of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd/trama.service", "systemd/trama-motor.service",
+    "systemd/trama-tope-juego.service", "systemd/trama-tope-juego.timer", "systemd/trama-motores-sesion.service", "systemd/trama-motores-sesion.timer", "public/favicon.svg", "public/icon.png"]) {
     mkdirSync(path.dirname(path.join(raiz, f)), { recursive: true });
     copyFileSync(path.join(repo, f), path.join(raiz, f));
   }
@@ -97,7 +98,10 @@ test("instalar.sh --sin-motor no escribe trama-motor.service; sin la opción sí
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(path.join(unidad, "trama.service")));
   assert.ok(!existsSync(path.join(unidad, "trama-motor.service")));
-  assert.ok(!/trama-motor/.test(readFileSync(c.log, "utf8")), readFileSync(c.log, "utf8"));
+  // Los timers van también sin motor (así los instala el instalador del producto).
+  for (const u of ["trama-tope-juego", "trama-motores-sesion"]) for (const t of ["service", "timer"]) assert.ok(existsSync(path.join(unidad, `${u}.${t}`)), `${u}.${t}`);
+  assert.match(readFileSync(c.log, "utf8"), /--user enable --now trama-tope-juego\.timer trama-motores-sesion\.timer/);
+  assert.ok(!/trama-motor\.service/.test(readFileSync(c.log, "utf8")), readFileSync(c.log, "utf8"));
   r = spawnSync("bash", [path.join(wt, "scripts", "instalar.sh"), "--raiz", wt], { encoding: "utf8", env: c.env });
   assert.equal(r.status, 0, r.stderr);
   const u = readFileSync(path.join(unidad, "trama-motor.service"), "utf8");

@@ -1,0 +1,9 @@
+[Unit]
+Description=Trama: avisar si algún motor quedó sin sesión
+[Service]
+Type=oneshot
+# Los clientes (claude, agy, codex, opencode) viven en ~/.local/bin; sin él en el PATH saldrían "no-instalado".
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/share/trama/fuente/motor/bin/motores-sesion --avisar
+# Sale 1 cuando algún motor está sin sesión: ya avisó, no es una falla de la unidad.
+SuccessExitStatus=1
