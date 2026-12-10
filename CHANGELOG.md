@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.3.47
+
+- Guardias de workers en una sola tabla (`motor/hooks/reglas-worker.json`): Claude, agy y Codex aplican las mismas reglas desde el mismo archivo, y se suman tres: commits sin líneas de firma, nada de modelos o esfuerzos apagados en Ajustes y nada de leer archivos señuelo. El instalador registra la guardia de Codex y comprueba que quedó puesta.
+- Verificación sin modelo: al cerrar una corrida, `pa` vuelve a correr el comando de «Cómo verificar» del brief y anota debajo del RESULTADO si la salida coincide. No gasta cupo y nunca cambia el código de salida.
+- Preguntas antes de editar: con el líder vivo, el worker manda en un solo mensaje (empieza con `FALTA:`, con las opciones y la que recomienda) las dudas que cambian el resultado. Si la respuesta no llega en tres consultas de lectura, sigue con la recomendada y lo cuenta en el RESULTADO.
+- agy: el chequeo de sesión pasa a cada 30 minutos.
+- `AGENTS.md` del repo vuelve a estar por debajo de 8 KB.
+
 ## 0.3.46
 
 - Workers con prioridad baja: todo worker que lanza `pa` corre en `trama-workers.slice` (peso de CPU y disco 20, `nice` 10, disco en reposo), y con un juego abierto o una sesión de Moonlight el slice tiene un tope del 25 % del CPU (timer `trama-tope-juego`, cada 30 s). `PA_SIN_SLICE=1` lo apaga.
