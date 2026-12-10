@@ -20,6 +20,7 @@ import { registroProyectos } from "../../rutas.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pidCorridaVivo } from "./corridas.ts";
 import { decisionEsNada } from "./decision-nada.ts";
+import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
 import {
   adoptarHuerfanas,
@@ -706,6 +707,12 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   await solapamiento(x, t, [entraron, tocados].join("\n"), "entró a main");
   await empujarMain(x, x.ruta);
   await recompilarDistElectron(x.ruta);
+  // lo que corre puede ser una copia de lo instalado: se reinstala desde el tree principal y se dice qué cambió (instalar.ts)
+  try {
+    await instalarTrasIntegrar(pa, x.ruta, tocados.split("\n"), path.join(x.dir, `${t}.instalar.log`), correrTests);
+  } catch (e) {
+    io.err(`pa: OJO: integré, pero el paso de instalar falló: ${(e as Error).message}\n`);
+  }
   return 0;
 }
 

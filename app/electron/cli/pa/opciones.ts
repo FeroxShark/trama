@@ -46,6 +46,8 @@ export interface Opciones {
   integrarTests: boolean;
   descartar: string;
   ramas: boolean;
+  /** `--instalado`: copias instaladas distintas del repo. */
+  instalado: boolean;
   actualizar: string;
   /** --seguir-con <modelo> --id <id>: la misma conversación en otro modelo (el modelo pedido; el id va en `runId`). */
   seguirCon: string;
@@ -146,6 +148,7 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     integrarTests: false,
     descartar: "",
     ramas: false,
+    instalado: false,
     actualizar: "",
     seguirCon: "",
     preset: "",
@@ -420,6 +423,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
         break;
       case "--integrar-si-pasa": o.integrarSiPasa = true; i++; break;
       case "--ramas": o.ramas = true; i++; break;
+      case "--instalado": o.instalado = true; i++; break;
       case "--force": o.force = true; i++; break;
       case "--nota": ctx.anotar(valor); dos(); break; // la nota del jefe va pegada a esta llamada
       case "--max-budget-usd":

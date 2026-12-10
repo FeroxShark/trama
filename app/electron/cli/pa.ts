@@ -21,6 +21,7 @@ import { motoresDe } from "./pa/otros-motores.ts";
 import { cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
 import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdRamas } from "./pa/ramas.ts";
 import { fijarProyecto } from "./pa/ramas-base.ts";
+import { cmdInstalado } from "./pa/instalar.ts";
 import { cmdRevertir } from "./pa/revertir.ts";
 import { cmdTraspaso } from "./pa/traspaso.ts";
 import { cmdRinde } from "./pa/rinde.ts";
@@ -68,6 +69,7 @@ export const deps: Deps = {
     integrar: (l, pa, p) => cmdIntegrar(fijarProyecto(pa, l.proyecto, p.ruta), l.integrar, { tests: l.integrarTests }),
     descartar: (l, pa, p) => cmdDescartar(fijarProyecto(pa, l.proyecto, p.ruta), l.descartar),
     ramas: (l, pa, p) => cmdRamas(fijarProyecto(pa, l.proyecto, p.ruta)),
+    instalado: async (l, pa, p) => cmdInstalado(pa, l.proyecto, p.ruta),
     leccion: (l, pa, p) => cmdLeccion(fijarProyecto(pa, l.proyecto, p.ruta), l.leccion),
     lecciones: async (l, pa, p) => cmdLecciones(fijarProyecto(pa, l.proyecto, p.ruta)),
     leccionesPodar: async (l, pa, p) => cmdLeccionesPodar(fijarProyecto(pa, l.proyecto, p.ruta)),
