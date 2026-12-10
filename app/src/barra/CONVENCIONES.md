@@ -37,6 +37,7 @@ Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**,
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
 | **`⚡ 21m`** | La conversación está caliente: el caché dura 21 min más; retomarla ahora sale barato. El tooltip lo dice en palabras. | Decide si conviene seguir ahora o dejarla. Es el dato que el dueño mira para no gastar. | **recuperada**: el Riel lo escondió hasta pasar el mouse, y sin mouse no había ninguna señal. Va siempre a la vista, en su píldora y antes del tiempo. |
+| **Tira «Calientes»** (arriba de la lista, bajo los chips) | Los líderes con el caché de Claude caliente, el que se enfría primero arriba: un `⚡ 21m` en cada uno, y `te espera` en ámbar si espera. Plegable (`⚡` y el número en el encabezado; plegada, el `⚡` del primero). Es un índice: el líder sigue en su proyecto y tocarlo abre su chat. Sin calientes no se dibuja. Con subagentes corriendo no entra (su fila no muestra el caché). | Ubicar de un vistazo lo que retomar sale barato, sin buscarlo fila por fila. | nueva |
 | Texto blanco con un pulso | Quedan menos de 10 min (o 1/6 de un TTL corto): el pulso una sola vez. | Avisar sin molestar. | igual |
 | Anillo vacío (el rayo sin carga), sin píldora | `Uncached`: venció o no va a pegar; el próximo mensaje relee todo y gasta más cupo. La palabra vive en el tooltip y el lector de pantalla la sigue leyendo. | Va apagado: no pide nada, y la fila gana ancho para el título (#1919, pedido del dueño). | cambió: antes la palabra `Uncached` a la vista. Sigue sin depender del color: tiene forma (anillo vacío ≠ rayo), el nombre se apaga y el tooltip lo dice con palabras. |
 | **`⚡ ?`** (líder Codex o Gemini activo) | Caché de ChatGPT o Gemini sin vencimiento informado (el stream no entrega TTL). El tooltip lo explica y nunca marca el hilo frío por TTL inexistente. | Saber que el motor maneja el caché solo sin inventar un reloj ni confundir con un motor sin caché. | nueva |
@@ -45,7 +46,7 @@ Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**,
 | Con `te espera` | Se ve igual: es cuando más importa el caché. | | igual |
 | En un worker | Sólo si terminó (no corriendo ni pidiendo atención). | Retomarlo también sale barato o caro. | recuperada |
 
-La sección `⚡ Activas` de arriba ya no existe (cambió en `0c98b24`: un solo agrupado, por proyecto): lo caliente flota con su proyecto (`prioridad`, `sinActivas`), no se pliega entre los quietos, y el rayito de la fila dice lo mismo que el de la sección.
+La sección `⚡ Activas` ya no existe (cambió en `0c98b24`: un solo agrupado, por proyecto): lo caliente flota con su proyecto (`prioridad`, `sinActivas`) y no se pliega entre los quietos. Lo que hay que ubicar de un vistazo va en la tira «Calientes», arriba de la lista (`Calientes.tsx`): un índice que repite a los líderes calientes sin sacarlos de su proyecto. Su rayito dice lo mismo que el de la fila.
 
 ## El tiempo y la antigüedad
 
