@@ -1,9 +1,7 @@
 # Trama
 
-App de escritorio para manejar los workers de `pa` (Electron + motor). El traspaso completo, con lo que
-falta y datos útiles, está en `motor/docs/traspaso.md`.
-
-Las reglas de cada área están en `docs/reglas/` (van enteras, sin resumir); la tabla de abajo dice cuál leer.
+App de escritorio para manejar los workers de `pa`. Traspaso completo: `motor/docs/traspaso.md`.
+Leé las reglas completas del área según la tabla de abajo.
 
 ## Cómo se trabaja
 
@@ -13,23 +11,22 @@ Las reglas de cada área están en `docs/reglas/` (van enteras, sin resumir); la
 mismas claves y las mismas `{variables}`.
 - **Claves y secretos:** nunca se pegan ni se loguean. Viven sólo en `~/.config/trama/claves.env`.
 - **Windows:** nada de bash, WSL ni Git Bash, ni siquiera de respaldo (ver `motor/docs/port-windows-plan.md`).
-- **Linux y Windows siempre juntos:** todo cambio vale para las dos (app en `app/`, carcasa nativa en `windows/`). Si tocás
-algo de una (instalador, servicio, ventana, canales, rutas, binarios), hacelo también en la otra o, si no se puede en esta
-tarea, decilo en el RESULTADO con "FALTA EN <Linux|Windows>: …" para que el jefe lo anote. Un canal nuevo de la ventana
-va también en la carcasa (lo controla `tests/nucleo.test.ts`).
+- **Linux y Windows:** aplicá cada cambio a las dos plataformas (instalador, servicio, ventana, canales, rutas, binarios).
+  Si queda una pendiente, indicá en RESULTADO "FALTA EN <Linux|Windows>: …". Todo canal nuevo de la ventana va también
+  en la carcasa nativa (`tests/nucleo.test.ts`).
 - **Sin consolas ni programas ajenos en Windows:** todo `spawn`/`execFile`/`fork` lleva `windowsHide: true` (en `app/electron`, `windows/src` y
 `motor/**/*.mjs`; lo controla `tests/rutas.test.ts`, con la lista `aPropósito` de excepciones). Y Trama nunca ejecuta `ollama`
 en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se sondea el puerto y se mira `where`.
 - **Binarios de terceros en Windows (`agy`, `claude`):** buscalos con `resolverAgy`/`resolverClaude` (PATH, `%USERPROFILE%\.local\bin`, prefijo de npm; puede ser `.exe` o `.cmd`) y lanzalos con `paraLanzar`, nunca `execFile`/`spawn` directo. Para detectar: `hallarAgy`/`hallarClaude` (null si no está); nada de `enPath("agy")` a secas (no ve el prefijo de npm ni `%LOCALAPPDATA%\Programs\Antigravity\bin`). En Linux el resolvedor también mira `/usr/bin/agy`: un test que quiera «agy ausente» inyecta el buscador. Ningún texto de la interfaz nombra Ubuntu ni WSL (la carcasa es siempre nativa). Lo controla `tests/cuentas-windows.test.ts`.
 - **Cuentas:** no rotar cuentas de Claude ni de OpenCode para esquivar límites.
 - **PR:** no se abren salvo que el dueño lo pida. Sin nombres de modelos de IA en commits ni en PR.
-- **Novedades y CHANGELOG:** cada versión nueva va en los dos CHANGELOG (`CHANGELOG.md` y `CHANGELOG.en.md`), con las mismas viñetas y el mismo markdown.
+- **CHANGELOG:** cada versión va en `CHANGELOG.md` y `CHANGELOG.en.md`, con las mismas viñetas y el mismo markdown.
 - **Antes de cada commit**, desde `app/`: `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.electron.json --noEmit`,
 `npx vite build`, `npm test`. Si se toca el motor que se está portando: `npm run test:paridad`.
-- **Chequeo rápido para workers:** desde `app/`, `npm run check:changed` (`app/scripts/check-changed.mjs`). Compara contra main
-(o contra `HEAD~1` si la rama es main) y corre sólo lo afectado: tsc, los tests que importan lo cambiado y la paridad de las
-herramientas tocadas (nunca toda: eso es `--paridad-completa`). Imprime al empezar cuántos archivos corre y una estimación;
-un archivo colgado sale con 124. Un solo test: `node scripts/test.mjs tests/x.test.ts`. Detalle: `docs/reglas/tests.md`.
+- **Chequeo rápido para workers:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre
+  tsc, tests y paridad según lo afectado. Muestra cantidad y estimación al arrancar, y sale 124 si un archivo se cuelga.
+  Paridad completa: `--paridad-completa` o cambios en `tests/paridad/`. Un test: `node scripts/test.mjs tests/x.test.ts`.
+  Detalles: `docs/reglas/tests.md`.
 
 - **Motor congelado:** el `pa` de bash (`motor/bin/pa`) y el `reparto` de python (`motor/bin/reparto`) están congelados
   desde 2026-11-10: sin funciones nuevas; corre el TS (`app/electron/cli`). `test:paridad` vale para lo ya portado.
@@ -62,13 +59,12 @@ un archivo colgado sale con 124. Un solo test: `node scripts/test.mjs tests/x.te
 
 ## Mapa rápido
 
-- `app/`: Electron + React 19 + Vite + TS. `app/electron/`: el proceso principal. IPC en `nucleo.ts`, `preload.cts` y `src/puente.ts`. `app/src/`: la interfaz. Barra lateral en `src/barra/`, ajustes en `src/paneles/`, hilos en `src/hilo/`. Tests con `node --test` (`app/scripts/test.mjs`, archivos en `app/tests/`). Capturas sin abrir ventanas: `app/scripts/captura.sh <estado>` (estados en `Captura`, `src/modo.ts`; pide el build).
-- `motor/`: `bin/pa` (bash, delega tareas a workers en worktrees), `bin/reparto` (python, elige modelo según calidad y
-cupo), `bin/tablero`, `bin/cuentas`, `bin/trama-estado`, hooks (`motor/hooks/*.mjs`), runner de OpenCode
-(`motor/opencode/`).
+- `app/`: Electron + React 19 + Vite + TS. Main en `electron/`; IPC en `nucleo.ts`, `preload.cts` y `src/puente.ts`.
+  Interfaz en `src/` (barra lateral `barra/`, ajustes `paneles/`, hilos `hilo/`). Tests con `node --test` vía `scripts/test.mjs`.
+  Capturas sin ventana: `app/scripts/captura.sh <estado>` (requiere build; estados en `Captura`, `src/modo.ts`).
+- `motor/`: `bin/{pa,reparto,tablero,cuentas,trama-estado}`, hooks en `hooks/*.mjs`, runner en `opencode/`.
 - `windows/`: carcasa nativa (instalador, servicio, ventana, canales, rutas, binarios).
-- `docs/reglas/`: una regla por área, enteras: `docs/reglas/<área>.md`.
-- CI: `.github/workflows/ci.yml`, trabajos `linux` y `windows`.
+- CI en `.github/workflows/ci.yml` (`linux` y `windows`).
 
 ## Trampas conocidas
 

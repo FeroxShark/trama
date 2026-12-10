@@ -70,6 +70,13 @@ export function normalizar(texto: string, raices: Raices): string {
       // El aviso del plan: el texto del tope de turnos cambió (ahora sale del tipo).
       .replace(/tope 100 turnos/g, "tope de turnos hasta 100")
       .replace(/tope 150\)/g, "tope de turnos por tipo: 30 a 120)")
+      // El aviso del verificador es propio de TS. Sale en stdout y en el resultado guardado como JSON.
+      .replace(/\nsin comando verificable(?: \(corrida sin worktree\))?(?=\n|$)/g, "")
+      .replace(/\nverificado por pa: (?:ok \(rc 0\) · [^\n]*|FALLA rc \d+ · [^\n]*(?:\n    │ [^\n]*){0,3})(?=\n|$)/g, "")
+      .replace(/\\nsin comando verificable(?: \(corrida sin worktree\))?(?=(?:\\r)?\\n|")/g, "")
+      .replace(/\\nverificado por pa: (?:ok \(rc 0\) · [^"\\\n]*|FALLA rc \d+ · [^"\\\n]*(?:\\n    │ (?:[^"\\\n]|\\(?!n|r\\n)[^\n])*){0,3})(?=(?:\\r)?\\n|")/g, "")
+      // Al guardar el aviso se reescribe el JSON compacto sin el salto final del worker.
+      .replace(/^(\{"type":"result",[^\n]*\})\n$/, "$1")
       // pids
       .replace(/\b(pid[= :]+)\d+/gi, "$1<PID>")
       // el pid del claude que baja --matar/--parar («matado (claude 1234 y su árbol)»)
