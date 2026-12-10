@@ -14,7 +14,9 @@ export type LineaPlugin = { tipo: "ok" | "hecho" | "aviso"; texto: string };
 export const MARCA_PLUGIN = ".de-trama";
 const NOMBRE_PLUGIN = "pa-worker";
 /** Las guardias que `agy-pa.mjs` llama desde su propia carpeta (y lo que ellas cargan). */
-const GUARDIAS = ["destructive-guard", "latido"] as const;
+const GUARDIAS = [
+  "destructive-guard.mjs", "latido.mjs", "reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs",
+];
 
 /** `~/.gemini/config/plugins/pa-worker`. */
 export const carpetaPluginAgy = (home: string): string => path.join(home, ".gemini", "config", "plugins", NOMBRE_PLUGIN);
@@ -70,7 +72,7 @@ export function instalarPluginAgy(o: { hooks: string; home: string }): LineaPlug
   cambio = escribirSiCambia(path.join(plug, "hooks.json"), `${JSON.stringify(hooksJsonAgy("mjs"), null, 2)}\n`) || cambio;
   cambio = copiarSiCambia(agyPa, path.join(plug, archivoHook(HOOK_DE_AGY, "mjs"))) || cambio;
   const faltan: string[] = [];
-  for (const g of [...GUARDIAS.map((n) => `${n}.mjs`), ...apoyoDeHooks("mjs")]) {
+  for (const g of [...GUARDIAS, ...apoyoDeHooks("mjs")]) {
     const de = path.join(o.hooks, g);
     if (existsSync(de)) cambio = copiarSiCambia(de, path.join(plug, g)) || cambio;
     else faltan.push(g);

@@ -14,7 +14,7 @@ function conSandbox(f: (hooks: string, home: string, dir: string) => void) {
   try {
     const hooks = path.join(dir, "app", "hooks");
     mkdirSync(hooks, { recursive: true });
-    for (const h of ["agy-pa.mjs", "destructive-guard.mjs", "latido.mjs", "docker-guard.mjs"]) writeFileSync(path.join(hooks, h), readFileSync(path.join(MOTOR, "hooks", h)));
+    for (const h of ["agy-pa.mjs", "destructive-guard.mjs", "latido.mjs", "docker-guard.mjs", "reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs"]) writeFileSync(path.join(hooks, h), readFileSync(path.join(MOTOR, "hooks", h)));
     const home = path.join(dir, "home");
     mkdirSync(home);
     f(hooks, home, dir);
@@ -32,7 +32,7 @@ test("instala el plugin con copias y hooks de node, sin .sh ni bash; la segunda 
     const h = readFileSync(path.join(plug, "hooks.json"), "utf8");
     assert.match(h, /node \.\/agy-pa\.mjs pre/);
     assert.doesNotMatch(h, /bash|\.sh/);
-    for (const a of ["agy-pa.mjs", "destructive-guard.mjs", "latido.mjs", "docker-guard.mjs", MARCA_PLUGIN]) assert.ok(existsSync(path.join(plug, a)), a);
+    for (const a of ["agy-pa.mjs", "destructive-guard.mjs", "latido.mjs", "docker-guard.mjs", "reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs", MARCA_PLUGIN]) assert.ok(existsSync(path.join(plug, a)), a);
     assert.deepEqual(instalarPluginAgy({ hooks, home }).map((x) => x.tipo), ["ok"]);
   });
 });

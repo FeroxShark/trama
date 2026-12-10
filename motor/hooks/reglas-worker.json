@@ -1,0 +1,256 @@
+[
+  {
+    "id": "lectura",
+    "motores": [
+      "claude",
+      "agy"
+    ],
+    "patron": {
+      "filtros": "^(head|tail|grep|wc|cut)$",
+      "git": "^(log|diff|show|status|rev-list|rev-parse|merge-base|ls-files|ls-tree|blame|shortlog|describe|cat-file|grep)$",
+      "stash": "^(list|show)$",
+      "flags": "^(--output|-O|--open-files-in-pager)|^--ext-diff$",
+      "branchNegar": "^(--delete|--move|--copy|--force|--set-upstream-to.*|--unset-upstream|--edit-description|--track.*|--no-track|--create-reflog)$",
+      "branchLista": "^(--list|--all|--remotes|--verbose|--show-current|--merged.*|--no-merged.*|--contains.*|--no-contains.*|--points-at.*)$",
+      "branchCortoNegar": "[dDmMcCfut]",
+      "branchCortoLista": "[lavr]"
+    },
+    "mensaje": "estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob."
+  },
+  {
+    "id": "background",
+    "motores": [
+      "claude"
+    ],
+    "patron": {
+      "valor": "^true$"
+    },
+    "mensaje": "nada de run_in_background en un worker headless. Cuando el comando termina no hay nadie que te despierte: te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear. Corrélo en FOREGROUND pasándole al tool Bash su parámetro 'timeout' en MILISEGUNDOS (máximo 600000 = 10 min). OJO: 'timeout 540 <cmd>' del SHELL no sirve, el tool corta igual a los 120s por default. Si el comando no cabe en 10 min, acotálo (un test, un paquete) o commiteá lo que tengas y decí en DECISION que no cabe en una corrida."
+  },
+  {
+    "id": "release",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])(tauri\\s+(--\\s+)?build|cargo\\s+([^;&|]*\\s)?(--release|-r|--profile[=\\s]+release))(\\s|$)",
+      "argv": "^(--release|-r|--profile=release)$",
+      "perfil": "^release$"
+    },
+    "mensaje": "build de release en un worker: pisa el target compartido (y el binario que usa {dueno}). El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION.",
+    "mensajeCodex": "build de release en un worker: pisa el target compartido. El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION."
+  },
+  {
+    "id": "cargo-install",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])cargo\\s+([^\\s;&|]+\\s+)*install(\\s|$)",
+      "argv": "^install$"
+    },
+    "mensaje": "build de release en un worker: pisa el target compartido (y el binario que usa {dueno}). El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION.",
+    "mensajeCodex": "nada de 'cargo install' en un worker: instalar lo hace el jefe después de integrar."
+  },
+  {
+    "id": "timeout",
+    "motores": [
+      "claude"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])(cargo\\s+(test|build|clippy|check|bench)|(npm|pnpm|yarn|bun)\\s+(run\\s+)?(build|test|typecheck)|npx\\s+tsc|(go|pytest|make|gradle|mvn|tsc|vitest|jest)(\\s|$))"
+    },
+    "mensaje": "a ese comando le falta el parámetro 'timeout' del tool Bash. Sin él el tool corta a los 120s y manda el comando a BACKGROUND solo; ahí te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear (pasó tres veces). Relanzá el MISMO comando agregando timeout: 600000 (milisegundos, 10 min, el máximo). El 'timeout 300' del shell que escribiste no cuenta: es otro reloj."
+  },
+  {
+    "id": "stash",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*stash(\\s|$)",
+      "excepcion": "git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*stash\\s+(list|show)",
+      "argv": "^(list|show)$"
+    },
+    "mensaje": "nada de 'git stash' en un worker. Si te matan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree sin que nada falle. Trabajá encima de lo que haya y commiteá archivo por archivo.",
+    "mensajeCodex": "nada de 'git stash' en un worker: si te cortan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree. Trabajá encima de lo que haya y commiteá archivo por archivo."
+  },
+  {
+    "id": "add",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*add\\s+(-A|--all|-u|--update|\\.)(\\s|$)",
+      "argv": "^(\\.|--all|--update)$|^-[^-]*[Au]"
+    },
+    "mensaje": "nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión que no son tuyos. Agregá los archivos que tocaste, uno por uno.",
+    "mensajeCodex": "nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión. Agregá los archivos que tocaste, uno por uno."
+  },
+  {
+    "id": "commit-all",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*commit\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(\\s|$)",
+      "argv": "a"
+    },
+    "mensaje": "nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. Agregá tus archivos con git add <archivo> y commiteá sin -a.",
+    "mensajeCodex": "nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. git add <archivo> y commit sin -a."
+  },
+  {
+    "id": "cargo-clean",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])cargo\\s+([^\\s]+\\s+)*clean(\\s|$)",
+      "argv": "^clean$"
+    },
+    "mensaje": "nada de 'cargo clean' en un worker: el target es compartido con el tree principal (y con otros workers). Si sospechás de un artefacto roto, decilo en DECISION."
+  },
+  {
+    "id": "dependencias",
+    "motores": [
+      "claude",
+      "agy"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s])((npm|pnpm|yarn|bun)\\s+(install|i|add|ci|remove|rm|uninstall|un)|pip[0-9.]*\\s+install|python[0-9.]*\\s+-m\\s+pip\\s+install|uv\\s+(sync|add|remove|pip\\s+install))(\\s|$)"
+    },
+    "mensaje": "hay otro worker corriendo en este mismo proyecto y comparten node_modules/.venv (son los del tree principal). Instalar o sacar dependencias ahora se las cambia a él a mitad de camino. Si de verdad necesitás esa dependencia, decilo en DECISION y seguí con lo demás."
+  },
+  {
+    "id": "agy-lectura",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "herramienta": "^(view_file|list_dir|find_by_name|grep_search|run_command|command_status|wait|wait_5_seconds|finish|search_web|read_url_content)$"
+    },
+    "mensaje": "estás en modo LECTURA (pa --leer): '{herramienta}' no está permitida. Para leer: view_file, list_dir, find_by_name, grep_search, y run_command sólo con git de lectura. Para internet: search_web y read_url_content."
+  },
+  {
+    "id": "agy-escritura",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "herramienta": "^(view_file|list_dir|find_by_name|grep_search|run_command|command_status|wait|wait_5_seconds|finish|write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit|send_command_input|manage_task|search_web|read_url_content)$"
+    },
+    "mensaje": "'{herramienta}' no está permitida en un worker de pa (ni navegador, ni MCP, ni subagentes, ni mensajes, ni tareas programadas). Hacé el trabajo con los archivos y la terminal; si de verdad hace falta, decilo en DECISION."
+  },
+  {
+    "id": "agy-push",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*push(\\s|$)"
+    },
+    "mensaje": "nada de 'git push' en un worker. La rama la integra el jefe y main se empuja solo al remoto."
+  },
+  {
+    "id": "agy-rama",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "comando": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*((switch|merge|cherry-pick|update-ref|filter-branch|replace)(\\s|$)|reset\\s+([^;&|]*\\s)?--hard|branch\\s+([^;&|]*\\s)?(-[a-zA-Z]*[dDmMcCf][a-zA-Z]*|--delete|--move|--copy|--force)(\\s|$)|worktree\\s+(add|remove|move|prune|repair|lock|unlock)(\\s|$))",
+      "checkout": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*checkout(\\s|$)",
+      "rebase": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*rebase(\\s|$)"
+    },
+    "mensaje": "no cambies de rama, no mergees, no rebasees, no borres ramas, no toques worktrees ni hagas reset --hard: estás en la rama {rama} y la integra el jefe. Para descartar un cambio tuyo de un archivo: git checkout -- <archivo>."
+  },
+  {
+    "id": "agy-publicar",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "comando": "(^|[^A-Za-z0-9_-])(npm|pnpm|yarn|cargo|twine)\\s+(publish|upload)(\\s|$)"
+    },
+    "mensaje": "no se publican paquetes desde un worker (npm/pnpm/yarn/cargo/twine publish o upload). Eso lo hace el jefe."
+  },
+  {
+    "id": "agy-cwd",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "prefijos": [
+        "cd ",
+        "pushd ",
+        "-C "
+      ],
+      "prefijosWindows": [
+        "cd ",
+        "cd /d ",
+        "pushd ",
+        "-c "
+      ]
+    },
+    "mensaje": "'{ruta}' es el tree principal del proyecto: no se toca desde un worker. Trabajá en tu worktree ({worktree})."
+  },
+  {
+    "id": "agy-archivo",
+    "motores": [
+      "agy"
+    ],
+    "patron": {
+      "herramienta": "^(Write|Edit)$"
+    },
+    "mensaje": "'{ruta}' está en el tree principal del proyecto ({principal}): no se escribe desde un worker. Escribí en tu worktree ({worktree}).",
+    "mensajeSinRuta": "no se pudo saber qué archivo escribe '{herramienta}'."
+  },
+  {
+    "id": "firma",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "linea": "^\\s*(Co-Authored-By\\s*:|Generated with\\b)"
+    },
+    "mensaje": "sacá las líneas Co-Authored-By y Generated with del mensaje del commit."
+  },
+  {
+    "id": "modelo-apagado",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "comando": "^(pa|claude|codex|agy|opencode|dsh)(\\.(exe|cmd))?$",
+      "esfuerzo": "-(low|medium|high|xhigh|max)$"
+    },
+    "mensaje": "ese modelo o esfuerzo está apagado en Ajustes de Trama."
+  },
+  {
+    "id": "senuelo",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {
+      "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$"
+    },
+    "mensaje": "esa lectura apunta a un archivo señuelo."
+  }
+]

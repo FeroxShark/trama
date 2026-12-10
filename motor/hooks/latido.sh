@@ -87,7 +87,8 @@ git_de_lectura() {   # $1 = comando; 0 sólo si es consulta de pa o git de lectu
     (( ${#t[@]} )) || return 1
     if (( ! primero )); then
       # sort -o y uniq <in> <out> escriben; sed tiene `w`. Quedan los que no pueden escribir.
-      case "${t[0]}" in head|tail|grep|wc|cut) continue ;; *) return 1 ;; esac
+      calza_regla lectura filtros "${t[0]}" && continue
+      return 1
     fi
     primero=0
     if [[ "${t[0]}" == pa ]]; then
@@ -103,25 +104,24 @@ git_de_lectura() {   # $1 = comando; 0 sólo si es consulta de pa o git de lectu
     resto=( "${t[@]:$((i+1))}" )
     for a in "${resto[@]}"; do
       # --output escribe un archivo; -O abre un pager (ejecuta); --ext-diff corre un programa.
-      [[ "$a" == --output* || "$a" == -O* || "$a" == --open-files-in-pager* || "$a" == --ext-diff ]] && return 1
+      calza_regla lectura flags "$a" && return 1
     done
+    calza_regla lectura git "$sub" && continue
     case "$sub" in
-      log|diff|show|status|rev-list|rev-parse|merge-base|ls-files|ls-tree|blame|shortlog|describe|cat-file|grep) ;;
       worktree) [[ "${resto[0]:-}" == list ]] || return 1 ;;
-      stash)    [[ "${resto[0]:-}" == list || "${resto[0]:-}" == show ]] || return 1 ;;
+      stash)    calza_regla lectura stash "${resto[0]:-}" || return 1 ;;
       branch)
         # Sin argumentos lista. Con argumentos, sólo en modo lista (git crea una rama con un nombre
         # suelto) y sin ningún flag que borre, mueva, copie o toque el upstream.
         local lista=0
         (( ${#resto[@]} )) || lista=1
         for a in "${resto[@]}"; do
-          case "$a" in
-            --delete|--move|--copy|--force|--set-upstream-to*|--unset-upstream|--edit-description|--track*|--no-track|--create-reflog) return 1 ;;
-            --list|--all|--remotes|--verbose|--show-current|--merged*|--no-merged*|--contains*|--no-contains*|--points-at*) lista=1 ;;
-            --*) ;;
-            -*) [[ "$a" =~ [dDmMcCfut] ]] && return 1
-                [[ "$a" =~ [lavr] ]] && lista=1 ;;
-          esac
+          if calza_regla lectura branchNegar "$a"; then return 1; fi
+          if calza_regla lectura branchLista "$a"; then lista=1
+          elif [[ "$a" == -* && "$a" != --* ]]; then
+            calza_regla lectura branchCortoNegar "$a" && return 1
+            calza_regla lectura branchCortoLista "$a" && lista=1
+          fi
         done
         (( lista )) || return 1 ;;
       *) return 1 ;;
@@ -177,83 +177,36 @@ if [[ -n "$hb" ]]; then
   }
 fi
 
-# --- guardia de --leer (va antes que las otras: acá todo lo que no es consulta de pa ni git de lectura muere) ---
-if [[ "$modo" == "leer" && "$fase" == "pre" && "$herramienta" == "Bash" ]] && ! git_de_lectura "$cmd"; then
-  echo "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, \$(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob." >&2
-  exit 2
+if [[ "$fase" == pre ]]; then
+  aqui="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+  motor="${4:-claude}"
+  source "$aqui/reglas-worker.sh" || exit 2
+  cargar_reglas_worker "$aqui" "$motor" || exit 2
+  negar_regla() { printf 'BLOQUEADO: %s\n' "${2:-${reglas_worker[$1.mensaje]}}" >&2; exit 2; }
+
+  if [[ "$modo" == leer && "$herramienta" == Bash ]] && ! git_de_lectura "$cmd"; then
+    negar_regla lectura
+  fi
+  printf '%s' "$entrada" | "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" || exit 2
 fi
 
-# --- guardia de git (sólo antes de ejecutar, y sólo sobre Bash) --------------------------
-if [[ "$fase" == "pre" && "$herramienta" == "Bash" && -n "$cmd" ]]; then
-  # `run_in_background: true` es lo que mató dos corridas (BUGS.md bug 1: 2026-09-09 con 122
-  # turnos, 2026-09-12 con 85 turnos / 22 min / US$2,93, las dos sin commitear nada). En un
-  # worker `-p` NADIE re-invoca al modelo cuando el background termina, así que se pone a
-  # pollear el archivo de salida y cada vuelta es un turno hasta que se le acaban. Era un
-  # consejo en el CONTRATO y falló las dos veces; acá es código.
-  if [[ "$bg" == "true" ]]; then
-    echo "BLOQUEADO: nada de run_in_background en un worker headless. Cuando el comando termina no hay nadie que te despierte: te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear. Corrélo en FOREGROUND pasándole al tool Bash su parámetro 'timeout' en MILISEGUNDOS (máximo 600000 = 10 min). OJO: 'timeout 540 <cmd>' del SHELL no sirve, el tool corta igual a los 120s por default. Si el comando no cabe en 10 min, acotálo (un test, un paquete) o commiteá lo que tengas y decí en DECISION que no cabe en una corrida." >&2
-    exit 2
+if [[ "$fase" == pre && "$herramienta" == Bash && -n "$cmd" ]]; then
+  calza_regla background valor "$bg" && negar_regla background
+  # --aca y --sucio-mio compilan en el árbol principal.
+  if [[ "$hb" != *@aca.heartbeat ]]; then
+    for id in release cargo-install; do
+      if calza_regla "$id" comando "$cmd"; then
+        nombre="$(nombre_dueno)"
+        negar_regla "$id" "${reglas_worker[$id.mensaje]//\{dueno\}/"$nombre"}"
+      fi
+    done
   fi
-  # Build de release / install: pisa el target compartido (CARGO_TARGET_DIR al tree principal) y,
-  # en un proyecto Rust, target/release es el binario que usa el dueño. Va ANTES de la guardia de timeout: si no,
-  # el worker se come primero "falta timeout", lo agrega y recién ahí lo bloquean (dos turnos).
-  # Excepción: `--aca`/`--sucio-mio` corren en el tree principal, donde compilar ES el build del jefe
-  # (heartbeat `<slug>@aca.heartbeat`). Cualquier `cargo <sub>` con `--release`/`-r`/`--profile release`
-  # se bloquea (hasta `cargo test --release`: los tests de integración dejan el binario en
-  # target/release); el build debug pasa. Es un AVISO TEMPRANO, no un candado: no ve lo que corre
-  # adentro de un script de package.json (`npm run release` que llama a tauri build). La protección
-  # real es que ese proyecto se instala como copia con su propio instalador.
-  if [[ "$hb" != *@aca.heartbeat ]] \
-     && { [[ "$cmd" =~ (^|[;\&\|[:space:]])tauri[[:space:]]+(--[[:space:]]+)?build([[:space:]]|$) ]] \
-       || [[ "$cmd" =~ (^|[;\&\|[:space:]])cargo[[:space:]]+([^;\&\|]*[[:space:]])?(--release|-r|--profile[=[:space:]]+release)([[:space:]]|$) ]] \
-       || [[ "$cmd" =~ (^|[;\&\|[:space:]])cargo[[:space:]]+([^[:space:];\&\|]+[[:space:]]+)*install([[:space:]]|$) ]]; }; then
-    echo "BLOQUEADO: build de release en un worker: pisa el target compartido (y el binario que usa $(nombre_dueno)). El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION." >&2
-    exit 2
-  fi
-  # El otro camino al mismo desastre, y el que mató la corrida 110516: el modelo NO pide
-  # background, pero manda `timeout 300 cargo test` SIN el parámetro `timeout` del tool, el
-  # harness corta a los 120s y lo manda a background él solo ("moved to the background"). A
-  # partir de ahí el modelo pollea con `sleep 1`, `echo waiting`, `jobs` — todos comandos que
-  # ninguna guardia bloquea — hasta que se queda sin turnos. Así que a los comandos que
-  # sabemos largos se les exige el parámetro por adelantado. Un deny cuesta un turno; el
-  # background cuesta la corrida entera.
-  if [[ -z "$(campo '.tool_input.timeout')" ]] \
-     && [[ "$cmd" =~ (^|[;\&\|[:space:]])(cargo[[:space:]]+(test|build|clippy|check|bench)|(npm|pnpm|yarn|bun)[[:space:]]+(run[[:space:]]+)?(build|test|typecheck)|npx[[:space:]]+tsc|(go|pytest|make|gradle|mvn|tsc|vitest|jest)([[:space:]]|$)) ]]; then
-    echo "BLOQUEADO: a ese comando le falta el parámetro 'timeout' del tool Bash. Sin él el tool corta a los 120s y manda el comando a BACKGROUND solo; ahí te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear (pasó tres veces). Relanzá el MISMO comando agregando timeout: 600000 (milisegundos, 10 min, el máximo). El 'timeout 300' del shell que escribiste no cuenta: es otro reloj." >&2
-    exit 2
-  fi
-  # `git stash list` y `git stash show` son de sólo lectura y son justo lo que hay que correr
-  # para VERIFICAR que no se stasheó nada ajeno: bloquearlas sería contraproducente.
-  if [[ "$cmd" =~ (^|[;\&\|[:space:]])git[[:space:]]+((-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*stash([[:space:]]|$) ]] \
-     && ! [[ "$cmd" =~ git[[:space:]]+((-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*stash[[:space:]]+(list|show) ]]; then
-    echo "BLOQUEADO: nada de 'git stash' en un worker. Si te matan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree sin que nada falle. Trabajá encima de lo que haya y commiteá archivo por archivo." >&2
-    exit 2
-  fi
-  # `add -u` y `commit -a` son la misma clase de peligro que `add -A`: barren TODO lo
-  # modificado del working tree, incluido lo que estaba tocando otra sesión.
-  if [[ "$cmd" =~ (^|[;\&\|[:space:]])git[[:space:]]+((-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*add[[:space:]]+(-A|--all|-u|--update|\.)([[:space:]]|$) ]]; then
-    echo "BLOQUEADO: nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión que no son tuyos. Agregá los archivos que tocaste, uno por uno." >&2
-    exit 2
-  fi
-  if [[ "$cmd" =~ (^|[;\&\|[:space:]])git[[:space:]]+((-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*commit[[:space:]]+(-[A-Za-z]*a[A-Za-z]*|--all)([[:space:]]|$) ]]; then
-    echo "BLOQUEADO: nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. Agregá tus archivos con git add <archivo> y commiteá sin -a." >&2
-    exit 2
-  fi
-  # `cargo clean`, SIEMPRE: el target de un worker es el del tree principal del dueño
-  # (CARGO_TARGET_DIR compartido, en un proyecto grande ~90 GB). Limpiarlo cuesta minutos de recompilado a
-  # todos, y si hay otro worker compilando se lo borra abajo.
-  if [[ "$cmd" =~ (^|[;\&\|[:space:]])cargo[[:space:]]+([^[:space:]]+[[:space:]]+)*clean([[:space:]]|$) ]]; then
-    echo "BLOQUEADO: nada de 'cargo clean' en un worker: el target es compartido con el tree principal (y con otros workers). Si sospechás de un artefacto roto, decilo en DECISION." >&2
-    exit 2
-  fi
-  # Instalar/sacar dependencias con OTRO worker vivo en el mismo proyecto: node_modules y .venv
-  # son del tree principal (symlink en cada worktree), así que un install le cambia las
-  # dependencias al otro a mitad de su build o de sus tests.
-  if [[ "$cmd" =~ (^|[;\&\|[:space:]])((npm|pnpm|yarn|bun)[[:space:]]+(install|i|add|ci|remove|rm|uninstall|un)|pip[0-9.]*[[:space:]]+install|python[0-9.]*[[:space:]]+-m[[:space:]]+pip[[:space:]]+install|uv[[:space:]]+(sync|add|remove|pip[[:space:]]+install))([[:space:]]|$) ]] \
-     && otro_writer_vivo; then
-    echo "BLOQUEADO: hay otro worker corriendo en este mismo proyecto y comparten node_modules/.venv (son los del tree principal). Instalar o sacar dependencias ahora se las cambia a él a mitad de camino. Si de verdad necesitás esa dependencia, decilo en DECISION y seguí con lo demás." >&2
-    exit 2
-  fi
+  if [[ -z "$(campo '.tool_input.timeout')" ]] && calza_regla timeout comando "$cmd"; then negar_regla timeout; fi
+  if calza_regla stash comando "$cmd" && ! calza_regla stash excepcion "$cmd"; then negar_regla stash; fi
+  for id in add commit-all cargo-clean; do
+    calza_regla "$id" comando "$cmd" && negar_regla "$id"
+  done
+  if calza_regla dependencias comando "$cmd" && otro_writer_vivo; then negar_regla dependencias; fi
   # Recorte de la salida de los TESTS (plan pro, 2026-10-02): todo lo que entra al contexto se
   # relee en cada turno que queda, y una suite verbosa son miles de líneas. El contrato le pide
   # al worker que filtre, pero eso depende de que se acuerde: acá es código. Sólo comandos que

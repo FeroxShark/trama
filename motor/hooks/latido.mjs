@@ -18,6 +18,8 @@ import { homedir, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { coincide, mensaje } from "./reglas-worker.mjs";
+import { guardiasWorker } from "./guardias-worker.mjs";
 
 const env = process.env;
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -204,7 +206,7 @@ function gitDeLectura(c) {
     if (t.length === 0) return false;
     if (!primero) {
       // sort -o y uniq <in> <out> escriben; sed tiene `w`. Quedan los que no pueden escribir.
-      if (["head", "tail", "grep", "wc", "cut"].includes(t[0])) continue;
+      if (calza("lectura", "filtros", t[0])) continue;
       return false;
     }
     primero = false;
@@ -222,28 +224,26 @@ function gitDeLectura(c) {
     const resto = t.slice(i + 1);
     for (const a of resto) {
       // --output escribe un archivo; -O abre un pager (ejecuta); --ext-diff corre un programa.
-      if (a.startsWith("--output") || a.startsWith("-O") || a.startsWith("--open-files-in-pager") || a === "--ext-diff") return false;
+      if (calza("lectura", "flags", a)) return false;
     }
+    if (calza("lectura", "git", sub)) continue;
     switch (sub) {
-      case "log": case "diff": case "show": case "status": case "rev-list": case "rev-parse": case "merge-base":
-      case "ls-files": case "ls-tree": case "blame": case "shortlog": case "describe": case "cat-file": case "grep":
-        break;
       case "worktree":
         if (resto[0] !== "list") return false;
         break;
       case "stash":
-        if (resto[0] !== "list" && resto[0] !== "show") return false;
+        if (!calza("lectura", "stash", resto[0] ?? "")) return false;
         break;
       case "branch": {
         // Sin argumentos lista. Con argumentos, sólo en modo lista y sin ningún flag que borre, mueva, copie o toque el upstream.
         let lista = resto.length === 0;
         for (const a of resto) {
-          if (/^(--delete|--move|--copy|--force|--set-upstream-to.*|--unset-upstream|--edit-description|--track.*|--no-track|--create-reflog)$/s.test(a)) return false;
-          if (/^(--list|--all|--remotes|--verbose|--show-current|--merged.*|--no-merged.*|--contains.*|--no-contains.*|--points-at.*)$/s.test(a)) lista = true;
+          if (calza("lectura", "branchNegar", a)) return false;
+          if (calza("lectura", "branchLista", a)) lista = true;
           else if (a.startsWith("--")) continue;
           else if (a.startsWith("-")) {
-            if (/[dDmMcCfut]/.test(a)) return false;
-            if (/[lavr]/.test(a)) lista = true;
+            if (calza("lectura", "branchCortoNegar", a)) return false;
+            if (calza("lectura", "branchCortoLista", a)) lista = true;
           }
         }
         if (!lista) return false;
@@ -392,81 +392,31 @@ function renombrar(de, a) {
   }
 }
 
-// --- guardia de --leer (va antes que las otras: acá todo lo que no es consulta de pa ni git de lectura muere) ---
-if (modo === "leer" && fase === "pre" && esShell && !gitDeLectura(cmd)) {
-  bloquear(
-    "BLOQUEADO: estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob.",
-  );
+const motor = process.argv[5] === "agy" ? "agy" : "claude";
+const calza = (id, campo, texto = cmd) => coincide(motor, id, campo, texto);
+const negar = (id, variables) => bloquear(`BLOQUEADO: ${mensaje(motor, id, variables)}`);
+
+// El latido se escribe aunque la herramienta quede bloqueada.
+if (fase === "pre") {
+  if (modo === "leer" && esShell && !gitDeLectura(cmd)) negar("lectura");
+  const motivo = guardiasWorker(motor, doc);
+  if (motivo) bloquear(`BLOQUEADO: ${motivo}`);
 }
 
-// `[;\&\|[:space:]]` de bash: ; & | y espacios (la barra invertida NO está en el conjunto).
-const INI = "(^|[;&|\\s])";
-const GIT_OPS = "git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*";
-
-// --- guardia de git (sólo antes de ejecutar, y sólo sobre Bash) --------------------------
 if (fase === "pre" && esShell && cmd) {
-  // run_in_background: en un worker `-p` NADIE re-invoca al modelo cuando el background termina (BUGS.md bug 1).
-  if (bg === "true") {
-    bloquear(
-      "BLOQUEADO: nada de run_in_background en un worker headless. Cuando el comando termina no hay nadie que te despierte: te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear. Corrélo en FOREGROUND pasándole al tool Bash su parámetro 'timeout' en MILISEGUNDOS (máximo 600000 = 10 min). OJO: 'timeout 540 <cmd>' del SHELL no sirve, el tool corta igual a los 120s por default. Si el comando no cabe en 10 min, acotálo (un test, un paquete) o commiteá lo que tengas y decí en DECISION que no cabe en una corrida.",
-    );
+  if (calza("background", "valor", bg)) negar("background");
+  // --aca y --sucio-mio compilan en el árbol principal.
+  if (!hb.endsWith("@aca.heartbeat")) {
+    for (const id of ["release", "cargo-install"]) {
+      if (calza(id, "comando")) negar(id, { dueno: nombreDueno() });
+    }
   }
-  // Build de release / install. Excepción: `--aca`/`--sucio-mio` (heartbeat `<slug>@aca.heartbeat`).
-  if (
-    !hb.endsWith("@aca.heartbeat") &&
-    (new RegExp(`${INI}tauri\\s+(--\\s+)?build(\\s|$)`).test(cmd) ||
-      new RegExp(`${INI}cargo\\s+([^;&|]*\\s)?(--release|-r|--profile[=\\s]+release)(\\s|$)`).test(cmd) ||
-      new RegExp(`${INI}cargo\\s+([^\\s;&|]+\\s+)*install(\\s|$)`).test(cmd))
-  ) {
-    bloquear(
-      `BLOQUEADO: build de release en un worker: pisa el target compartido (y el binario que usa ${nombreDueno()}). El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION.`,
-    );
+  if (!campo("tool_input", "timeout") && calza("timeout", "comando")) negar("timeout");
+  if (calza("stash", "comando") && !calza("stash", "excepcion")) negar("stash");
+  for (const id of ["add", "commit-all", "cargo-clean"]) {
+    if (calza(id, "comando")) negar(id);
   }
-  // Comandos largos sin el parámetro `timeout` del tool: el harness los manda a background solo.
-  if (
-    !campo("tool_input", "timeout") &&
-    new RegExp(
-      `${INI}(cargo\\s+(test|build|clippy|check|bench)|(npm|pnpm|yarn|bun)\\s+(run\\s+)?(build|test|typecheck)|npx\\s+tsc|(go|pytest|make|gradle|mvn|tsc|vitest|jest)(\\s|$))`,
-    ).test(cmd)
-  ) {
-    bloquear(
-      "BLOQUEADO: a ese comando le falta el parámetro 'timeout' del tool Bash. Sin él el tool corta a los 120s y manda el comando a BACKGROUND solo; ahí te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear (pasó tres veces). Relanzá el MISMO comando agregando timeout: 600000 (milisegundos, 10 min, el máximo). El 'timeout 300' del shell que escribiste no cuenta: es otro reloj.",
-    );
-  }
-  // `git stash list` y `git stash show` son de sólo lectura: no se bloquean.
-  if (new RegExp(`${INI}${GIT_OPS}stash(\\s|$)`).test(cmd) && !new RegExp(`${GIT_OPS}stash\\s+(list|show)`).test(cmd)) {
-    bloquear(
-      "BLOQUEADO: nada de 'git stash' en un worker. Si te matan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree sin que nada falle. Trabajá encima de lo que haya y commiteá archivo por archivo.",
-    );
-  }
-  // `add -u` y `commit -a` barren TODO lo modificado del working tree, incluido lo de otra sesión.
-  if (new RegExp(`${INI}${GIT_OPS}add\\s+(-A|--all|-u|--update|\\.)(\\s|$)`).test(cmd)) {
-    bloquear(
-      "BLOQUEADO: nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión que no son tuyos. Agregá los archivos que tocaste, uno por uno.",
-    );
-  }
-  if (new RegExp(`${INI}${GIT_OPS}commit\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(\\s|$)`).test(cmd)) {
-    bloquear(
-      "BLOQUEADO: nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. Agregá tus archivos con git add <archivo> y commiteá sin -a.",
-    );
-  }
-  // `cargo clean`, SIEMPRE: el target de un worker es el del tree principal del dueño.
-  if (new RegExp(`${INI}cargo\\s+([^\\s]+\\s+)*clean(\\s|$)`).test(cmd)) {
-    bloquear(
-      "BLOQUEADO: nada de 'cargo clean' en un worker: el target es compartido con el tree principal (y con otros workers). Si sospechás de un artefacto roto, decilo en DECISION.",
-    );
-  }
-  // Instalar/sacar dependencias con OTRO worker vivo en el mismo proyecto.
-  if (
-    new RegExp(
-      `${INI}((npm|pnpm|yarn|bun)\\s+(install|i|add|ci|remove|rm|uninstall|un)|pip[0-9.]*\\s+install|python[0-9.]*\\s+-m\\s+pip\\s+install|uv\\s+(sync|add|remove|pip\\s+install))(\\s|$)`,
-    ).test(cmd) &&
-    otroWriterVivo()
-  ) {
-    bloquear(
-      "BLOQUEADO: hay otro worker corriendo en este mismo proyecto y comparten node_modules/.venv (son los del tree principal). Instalar o sacar dependencias ahora se las cambia a él a mitad de camino. Si de verdad necesitás esa dependencia, decilo en DECISION y seguí con lo demás.",
-    );
-  }
+  if (calza("dependencias", "comando") && otroWriterVivo()) negar("dependencias");
   // Recorte de la salida de los TESTS (plan pro). PA_RECORTE lo exporta `pa`: 150 en plan pro, 0 (apagado) en max.
   const recorte = env.PA_RECORTE || "0";
   if (

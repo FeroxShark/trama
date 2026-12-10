@@ -14,6 +14,8 @@ import { readFileSync, realpathSync, writeSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { coincide, mensaje, patron } from "./reglas-worker.mjs";
+
 const env = process.env;
 const fase = process.argv[2] || "pre";
 const aqui = path.dirname(fileURLToPath(import.meta.url));
@@ -168,16 +170,10 @@ const leer = env.PA_AGY_MODO === "leer";
 
 // Allowlist de herramientas: lo que no está acá no corre. Internet (search_web = WebSearch, read_url_content = WebFetch) vale en
 // --leer y en un escritor, igual que en un worker Claude.
-const lectura = "view_file|list_dir|find_by_name|grep_search|run_command|command_status|wait|wait_5_seconds|finish";
-const escritura = "write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit|send_command_input|manage_task";
-const web = "search_web|read_url_content";
-if (leer) {
-  if (!new RegExp(`^(${lectura}|${web})$`).test(herramienta)) {
-    negar(`BLOQUEADO: estás en modo LECTURA (pa --leer): '${herramientaCruda}' no está permitida. Para leer: view_file, list_dir, find_by_name, grep_search, y run_command sólo con git de lectura. Para internet: search_web y read_url_content.`);
-  }
-} else if (!new RegExp(`^(${lectura}|${escritura}|${web})$`).test(herramienta)) {
-  negar(`BLOQUEADO: '${herramientaCruda}' no está permitida en un worker de pa (ni navegador, ni MCP, ni subagentes, ni mensajes, ni tareas programadas). Hacé el trabajo con los archivos y la terminal; si de verdad hace falta, decilo en DECISION.`);
-}
+const calza = (id, campo, texto = cmd) => coincide("agy", id, campo, texto);
+const negarRegla = (id, variables, campo) => negar(`BLOQUEADO: ${mensaje("agy", id, variables, campo)}`);
+const modoAgy = leer ? "agy-lectura" : "agy-escritura";
+if (!calza(modoAgy, "herramienta", herramienta)) negarRegla(modoAgy, { herramienta: herramientaCruda });
 
 // --- Árbol principal: un worker no lo toca (ni escribe en él ni lo usa como Cwd) --------------
 const posix = (p) => p.replaceAll("\\", "/");
@@ -274,54 +270,44 @@ if (worker) {
   if (cwdPedido) {
     const x = win ? expandirWin(posix(cwdPedido)) : cwdPedido;
     cwd = lex(esAbsoluta(x) ? x : `${raizN}/${x}`);
-    if (enPpal(realpathM(cwd))) negar(`BLOQUEADO: '${cwdPedido}' es el tree principal del proyecto: no se toca desde un worker. Trabajá en tu worktree (${env.PA_AGY_RAIZ || ""}).`);
+    if (enPpal(realpathM(cwd))) negarRegla("agy-cwd", { ruta: cwdPedido, worktree: env.PA_AGY_RAIZ || "" });
   }
 }
 
 // Escrituras: no al árbol principal. Dentro del worktree, /tmp y fuera de él sí.
-if (nombre === "Write" || nombre === "Edit") {
-  if (!archivo) negar(`BLOQUEADO: no se pudo saber qué archivo escribe '${herramientaCruda}'.`);
+if (calza("agy-archivo", "herramienta", nombre)) {
+  if (!archivo) negarRegla("agy-archivo", { herramienta: herramientaCruda }, "mensajeSinRuta");
   if (hayPpal) {
     const archExp = win ? expandirWin(posix(archivo)) : archivo;
     const archAbs = esAbsoluta(archExp) ? archExp : `${cwd}/${archExp}`;
     if (enPpal(realpathM(archAbs))) {
-      negar(`BLOQUEADO: '${archivo}' está en el tree principal del proyecto (${ppal}): no se escribe desde un worker. Escribí en tu worktree (${env.PA_AGY_RAIZ || ""}).`);
+      negarRegla("agy-archivo", { ruta: archivo, principal: ppal, worktree: env.PA_AGY_RAIZ || "" });
     }
   }
 }
 
 if (herramienta === "run_command" && cmd) {
-  // Guardia de git que en Claude es sólo contrato: acá no hay forma de saber si el modelo la leyó.
-  const g = String.raw`(^|[;&|\s(])git\s+((-C\s+[^\s]+|-c\s+[^\s]+|-[^\s]+)\s+)*`;
-  const t = (resto) => new RegExp(g + resto).test(cmd);
-  if (t(String.raw`push(\s|$)`)) negar("BLOQUEADO: nada de 'git push' en un worker. La rama la integra el jefe y main se empuja solo al remoto.");
+  if (calza("agy-push", "comando")) negarRegla("agy-push");
   if (
-    t(String.raw`(switch|merge|cherry-pick|update-ref|filter-branch|replace)(\s|$)`) ||
-    (t(String.raw`checkout(\s|$)`) && !cmd.includes(" -- ")) ||
-    t(String.raw`reset\s+([^;&|]*\s)?--hard`) ||
-    t(String.raw`branch\s+([^;&|]*\s)?(-[a-zA-Z]*[dDmMcCf][a-zA-Z]*|--delete|--move|--copy|--force)(\s|$)`) ||
-    t(String.raw`worktree\s+(add|remove|move|prune|repair|lock|unlock)(\s|$)`) ||
-    (t(String.raw`rebase(\s|$)`) && (env.PA_AGY_REBASE ?? "0") !== "1")
-  ) {
-    negar(`BLOQUEADO: no cambies de rama, no mergees, no rebasees, no borres ramas, no toques worktrees ni hagas reset --hard: estás en la rama ${env.PA_AGY_RAMA || "de tu worktree"} y la integra el jefe. Para descartar un cambio tuyo de un archivo: git checkout -- <archivo>.`);
-  }
-  // Publicar paquetes: no sale desde un worker (el jefe integra y publica).
-  const rePub = /(^|[^A-Za-z0-9_-])(npm|pnpm|yarn|cargo|twine)\s+(publish|upload)(\s|$)/;
-  if (rePub.test(cmd)) negar("BLOQUEADO: no se publican paquetes desde un worker (npm/pnpm/yarn/cargo/twine publish o upload). Eso lo hace el jefe.");
+    calza("agy-rama", "comando") ||
+    (calza("agy-rama", "checkout") && !cmd.includes(" -- ")) ||
+    (calza("agy-rama", "rebase") && (env.PA_AGY_REBASE ?? "0") !== "1")
+  ) negarRegla("agy-rama", { rama: env.PA_AGY_RAMA || "de tu worktree" });
+  if (calza("agy-publicar", "comando")) negarRegla("agy-publicar");
   let ppalTocado = false;
   if (hayPpal) {
     const cmdC = win ? posix(cmd).toLowerCase() : cmd;
     const ppalC = win ? posix(ppal).toLowerCase() : ppal;
-    const pres = win ? ["cd ", "cd /d ", "pushd ", "-c "] : ["cd ", "pushd ", "-C "];
+    const pres = patron("agy-cwd", win ? "prefijosWindows" : "prefijos");
     for (const pre of pres) for (const q of ["", '"', "'"]) if (cmdC.includes(pre + q + ppalC)) ppalTocado = true;
   }
-  if (ppalTocado) negar(`BLOQUEADO: '${ppal}' es el tree principal del proyecto: no se toca desde un worker. Trabajá en tu worktree (${env.PA_AGY_RAIZ || ""}).`);
+  if (ppalTocado) negarRegla("agy-cwd", { ruta: ppal, worktree: env.PA_AGY_RAIZ || "" });
 }
 
 // latido: el latido, y todas las guardias de un worker Claude (stash, add -A, commit -a, release, cargo clean, dependencias con
 // otro writer, allowlist de --leer, recorte de tests).
-const argsLatido = [env.PA_AGY_HB, "pre", ...(leer ? ["leer"] : [])];
-const l = correrHook(LATIDO, argsLatido, claudeJson);
+const argsLatido = [env.PA_AGY_HB, "pre", leer ? "leer" : "", "agy"];
+const l = correrHook(LATIDO, argsLatido, JSON.stringify({ ...JSON.parse(claudeJson), cwd }));
 if (l.status === 2) negar(sinFinales(l.stderr) || "BLOQUEADO por latido.sh.");
 if (l.error || l.signal || l.status !== 0) {
   const det = sinFinales(l.stderr) || l.error?.message || (l.signal ? `señal ${l.signal}` : `código ${l.status}`);

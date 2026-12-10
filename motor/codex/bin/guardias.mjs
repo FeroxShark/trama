@@ -6,35 +6,23 @@ import { realpathSync, statSync, accessSync, constants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SIN_A = "nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. git add <archivo> y commit sin -a.";
-const SIN_STASH = "nada de 'git stash' en un worker: si te cortan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree. Trabajá encima de lo que haya y commiteá archivo por archivo.";
-const SIN_ADD = "nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión. Agregá los archivos que tocaste, uno por uno.";
+import { coincide, mensaje } from "../../hooks/reglas-worker.mjs";
+import { firmaEnCommit, subcomandoGit } from "../../hooks/guardias-worker.mjs";
 
-/** Opciones globales de git que llevan el valor en el argumento siguiente. */
-const GLOBALES_CON_VALOR = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
-
-/** El subcomando de git (el primer argumento que no es una opción global) y lo que le sigue. */
-export function subcomandoGit(args) {
-  let i = 0;
-  while (i < args.length) {
-    const a = args[i];
-    if (GLOBALES_CON_VALOR.has(a)) i += 2;
-    else if (a.startsWith("-")) i += 1;
-    else break;
-  }
-  return { sub: args[i] ?? "", resto: args.slice(i + 1) };
-}
+export { subcomandoGit };
+const calza = (id, campo, texto) => coincide("codex", id, campo, texto);
+const motivo = (id) => mensaje("codex", id);
 
 /** null si git puede correr, o el motivo del bloqueo. */
 export function guardiaGit(args) {
   const { sub, resto } = subcomandoGit(args);
   if (sub === "stash") {
-    return resto[0] === "list" || resto[0] === "show" ? null : SIN_STASH;
+    return calza("stash", "argv", resto[0] ?? "") ? null : motivo("stash");
   }
   if (sub === "add") {
     for (const a of resto) {
       if (a === "--") continue;
-      if (a === "." || a === "--all" || a === "--update" || /^-[^-]*[Au]/.test(a)) return SIN_ADD;
+      if (calza("add", "argv", a)) return motivo("add");
     }
     return null;
   }
@@ -44,14 +32,15 @@ export function guardiaGit(args) {
       if (salta) { salta = false; continue; }
       if (a === "--") break;
       if (["-m", "-F", "-C", "-c", "--author", "--date", "--fixup", "--squash", "-t", "--template"].includes(a)) salta = true;
-      else if (a === "--all") return SIN_A;
+      else if (a === "--all") return motivo("commit-all");
       else if (a.startsWith("--")) continue;
       else if (a.startsWith("-")) {
         const antes = a.split(/[mFCct]/)[0]; // lo que queda antes de la primera letra que lleva valor
-        if (antes.includes("a")) return SIN_A;
+        if (calza("commit-all", "argv", antes)) return motivo("commit-all");
         if (/[mFCct]$/.test(a)) salta = true;
       }
     }
+    if (firmaEnCommit(args)) return motivo("firma");
   }
   return null;
 }
@@ -62,14 +51,14 @@ export function guardiaCargo(args) {
   let prev = "";
   for (const a of args) {
     if (a === "--") break;
-    if (a === "--release" || a === "-r" || a === "--profile=release" || (prev === "--profile" && a === "release")) {
-      return "build de release en un worker: pisa el target compartido. El build lo hace el jefe después de integrar. Probá con cargo test/check o build debug; si de verdad hace falta release, decilo en DECISION.";
+    if (calza("release", "argv", a) || (prev === "--profile" && calza("release", "perfil", a))) {
+      return motivo("release");
     }
     if (!sub && !a.startsWith("-") && !a.startsWith("+")) sub = a;
     prev = a;
   }
-  if (sub === "install") return "nada de 'cargo install' en un worker: instalar lo hace el jefe después de integrar.";
-  if (sub === "clean") return "nada de 'cargo clean' en un worker: el target es compartido con el tree principal (y con otros workers). Si sospechás de un artefacto roto, decilo en DECISION.";
+  if (calza("cargo-install", "argv", sub)) return motivo("cargo-install");
+  if (calza("cargo-clean", "argv", sub)) return motivo("cargo-clean");
   return null;
 }
 
@@ -105,16 +94,16 @@ export function buscarReal(nombre, o = {}) {
 
 /** Corre la guardia y, si pasa, el binario de verdad con el mismo código de salida. Devuelve el código. */
 export function ejecutar(nombre, guardia, args, o = {}) {
+  // Los shims de Linux siempre comprobaban primero que el binario real existiera.
+  const realPrimero = o.realPrimero ? buscarReal(nombre, o) : null;
+  if (o.realPrimero && !realPrimero) return sinBinario(nombre);
   const motivo = guardia(args);
   if (motivo) {
     process.stderr.write(`BLOQUEADO: ${motivo}\n`);
     return 2;
   }
-  const bin = buscarReal(nombre, o);
-  if (!bin) {
-    process.stderr.write(`${nombre}: no encuentro el ${nombre} de verdad en el PATH\n`);
-    return 127;
-  }
+  const bin = realPrimero ?? buscarReal(nombre, o);
+  if (!bin) return sinBinario(nombre);
   // un .cmd/.bat (no un .exe) sólo corre por el shell de Windows
   const viaShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
   const r = viaShell
@@ -125,4 +114,9 @@ export function ejecutar(nombre, guardia, args, o = {}) {
     return 127;
   }
   return r.status ?? 128;
+}
+
+function sinBinario(nombre) {
+  process.stderr.write(`${nombre}: no encuentro el ${nombre} de verdad en el PATH\n`);
+  return 127;
 }

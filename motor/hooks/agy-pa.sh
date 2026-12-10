@@ -102,16 +102,19 @@ leer=0; [[ "${PA_AGY_MODO:-}" == leer ]] && leer=1
 
 # Allowlist de herramientas: lo que no está acá no corre. Internet (search_web = WebSearch,
 # read_url_content = WebFetch) vale en --leer y en un escritor, igual que en un worker Claude.
-lectura='view_file|list_dir|find_by_name|grep_search|run_command|command_status|wait|wait_5_seconds|finish'
-escritura='write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit|send_command_input|manage_task'
-web='search_web|read_url_content'
-if (( leer )); then
-  [[ "$herramienta" =~ ^($lectura|$web)$ ]] \
-    || negar "BLOQUEADO: estás en modo LECTURA (pa --leer): '$herramienta_cruda' no está permitida. Para leer: view_file, list_dir, find_by_name, grep_search, y run_command sólo con git de lectura. Para internet: search_web y read_url_content."
-else
-  [[ "$herramienta" =~ ^($lectura|$escritura|$web)$ ]] \
-    || negar "BLOQUEADO: '$herramienta_cruda' no está permitida en un worker de pa (ni navegador, ni MCP, ni subagentes, ni mensajes, ni tareas programadas). Hacé el trabajo con los archivos y la terminal; si de verdad hace falta, decilo en DECISION."
-fi
+source "$aqui/reglas-worker.sh" || exit 2
+cargar_reglas_worker "$aqui" agy || exit 2
+negar_regla() { negar "BLOQUEADO: ${2:-${reglas_worker[$1.mensaje]}}"; }
+modo_agy=agy-escritura; (( leer )) && modo_agy=agy-lectura
+calza_regla "$modo_agy" herramienta "$herramienta" ||
+  negar_regla "$modo_agy" "${reglas_worker[$modo_agy.mensaje]//\{herramienta\}/"$herramienta_cruda"}"
+
+negar_ruta() {
+  local id="$1" ruta="$2" mensaje="${reglas_worker[$1.mensaje]}" worktree="${PA_AGY_RAIZ:-}" principal="${PA_AGY_PPAL:-}"
+  mensaje="${mensaje//\{worktree\}/"$worktree"}"
+  mensaje="${mensaje//\{principal\}/"$principal"}"
+  negar_regla "$id" "${mensaje//\{ruta\}/"$ruta"}"
+}
 
 # --- Árbol principal: un worker no lo toca (ni escribe en él ni lo usa como Cwd) --------------
 raiz_n="$(realpath -ms -- "${PA_AGY_RAIZ:-/nonexistent}")"
@@ -137,49 +140,39 @@ if (( worker )); then
     if [[ "$cwd_pedido" == /* ]]; then cwd_abs="$cwd_pedido"; else cwd_abs="$raiz_n/$cwd_pedido"; fi
     cwd="$(realpath -ms -- "$cwd_abs")"
     en_ppal "$(realpath -m -- "$cwd" 2>/dev/null)" \
-      && negar "BLOQUEADO: '$cwd_pedido' es el tree principal del proyecto: no se toca desde un worker. Trabajá en tu worktree (${PA_AGY_RAIZ:-})."
+      && negar_ruta agy-cwd "$cwd_pedido"
   fi
 fi
 
 # Escrituras: no al árbol principal. Dentro del worktree, /tmp y fuera de él sí.
-if [[ "$nombre" == Write || "$nombre" == Edit ]]; then
-  [[ -n "$archivo" ]] || negar "BLOQUEADO: no se pudo saber qué archivo escribe '$herramienta_cruda'."
+if calza_regla agy-archivo herramienta "$nombre"; then
+  [[ -n "$archivo" ]] || negar_regla agy-archivo "${reglas_worker[agy-archivo.mensajeSinRuta]//\{herramienta\}/"$herramienta_cruda"}"
   if (( hay_ppal )); then
     if [[ "$archivo" == /* ]]; then abs_w="$archivo"; else abs_w="$cwd/$archivo"; fi
     real="$(realpath -m -- "$abs_w" 2>/dev/null)"
-    en_ppal "$real" && negar "BLOQUEADO: '$archivo' está en el tree principal del proyecto (${PA_AGY_PPAL}): no se escribe desde un worker. Escribí en tu worktree (${PA_AGY_RAIZ:-})."
+    en_ppal "$real" && negar_ruta agy-archivo "$archivo"
   fi
 fi
 
 if [[ "$herramienta" == run_command && -n "$cmd" ]]; then
-  # Guardia de git que en Claude es sólo contrato: acá no hay forma de saber si el modelo la leyó.
-  g='(^|[;&|[:space:](])git[[:space:]]+((-C[[:space:]]+[^[:space:]]+|-c[[:space:]]+[^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*'
-  if [[ "$cmd" =~ ${g}push([[:space:]]|$) ]]; then
-    negar "BLOQUEADO: nada de 'git push' en un worker. La rama la integra el jefe y main se empuja solo al remoto."
+  calza_regla agy-push comando "$cmd" && negar_regla agy-push
+  if calza_regla agy-rama comando "$cmd" \
+     || { calza_regla agy-rama checkout "$cmd" && [[ "$cmd" != *" -- "* ]]; } \
+     || { calza_regla agy-rama rebase "$cmd" && [[ "${PA_AGY_REBASE:-0}" != 1 ]]; }; then
+    rama="${PA_AGY_RAMA:-de tu worktree}"
+    negar_regla agy-rama "${reglas_worker[agy-rama.mensaje]//\{rama\}/"$rama"}"
   fi
-  if [[ "$cmd" =~ ${g}(switch|merge|cherry-pick|update-ref|filter-branch|replace)([[:space:]]|$) ]] \
-     || { [[ "$cmd" =~ ${g}checkout([[:space:]]|$) ]] && [[ "$cmd" != *" -- "* ]]; } \
-     || [[ "$cmd" =~ ${g}reset[[:space:]]+([^;&|]*[[:space:]])?--hard ]] \
-     || [[ "$cmd" =~ ${g}branch[[:space:]]+([^;&|]*[[:space:]])?(-[a-zA-Z]*[dDmMcCf][a-zA-Z]*|--delete|--move|--copy|--force)([[:space:]]|$) ]] \
-     || [[ "$cmd" =~ ${g}worktree[[:space:]]+(add|remove|move|prune|repair|lock|unlock)([[:space:]]|$) ]] \
-     || { [[ "$cmd" =~ ${g}rebase([[:space:]]|$) ]] && [[ "${PA_AGY_REBASE:-0}" != 1 ]]; }; then
-    negar "BLOQUEADO: no cambies de rama, no mergees, no rebasees, no borres ramas, no toques worktrees ni hagas reset --hard: estás en la rama ${PA_AGY_RAMA:-de tu worktree} y la integra el jefe. Para descartar un cambio tuyo de un archivo: git checkout -- <archivo>."
-  fi
-  # Publicar paquetes: no sale desde un worker (el jefe integra y publica).
-  re_pub='(^|[^[:alnum:]_-])(npm|pnpm|yarn|cargo|twine)[[:space:]]+(publish|upload)([[:space:]]|$)'
-  if [[ "$cmd" =~ $re_pub ]]; then
-    negar "BLOQUEADO: no se publican paquetes desde un worker (npm/pnpm/yarn/cargo/twine publish o upload). Eso lo hace el jefe."
-  fi
+  calza_regla agy-publicar comando "$cmd" && negar_regla agy-publicar
   ppal_tocado=""
   if (( hay_ppal )); then
-    for pre in "cd " "pushd " "-C "; do
+    while IFS= read -r pre; do
       for q in "" '"' "'"; do
         [[ "$cmd" == *"$pre$q$ppal"* ]] && ppal_tocado=1
       done
-    done
+    done < <(jq -r '.[] | select(.id == "agy-cwd") | .patron.prefijos[]' "$aqui/reglas-worker.json")
   fi
   if [[ -n "$ppal_tocado" ]]; then
-    negar "BLOQUEADO: '$ppal' es el tree principal del proyecto: no se toca desde un worker. Trabajá en tu worktree (${PA_AGY_RAIZ:-})."
+    negar_ruta agy-cwd "$ppal"
   fi
 fi
 
@@ -188,7 +181,7 @@ fi
 modo=""; (( leer )) && modo=leer
 # stderr de latido.sh en un temporal propio (mktemp): un /tmp/agy-pa.$$.err predecible se podía pre-crear como symlink
 err_lat="$(mktemp "${TMPDIR:-/tmp}/agy-pa.XXXXXX" 2>/dev/null || true)"
-salida="$(printf '%s' "$claude_json" | bash "$LATIDO" "$PA_AGY_HB" pre $modo 2>"${err_lat:-/dev/null}")"; rc=$?
+salida="$(printf '%s' "$claude_json" | jq --arg cwd "$cwd" '. + {cwd:$cwd}' | bash "$LATIDO" "$PA_AGY_HB" pre "$modo" agy 2>"${err_lat:-/dev/null}")"; rc=$?
 motivo=""; [[ -n "$err_lat" ]] && { motivo="$(cat "$err_lat" 2>/dev/null)"; rm -f "$err_lat"; }
 (( rc == 2 )) && negar "${motivo:-BLOQUEADO por latido.sh.}"
 nuevo="$(printf '%s' "$salida" | jq -r '.hookSpecificOutput.updatedInput.command // empty' 2>/dev/null)"

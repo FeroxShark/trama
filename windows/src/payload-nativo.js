@@ -33,7 +33,7 @@ const HERRAMIENTAS = ["pa", "trama-estado", "proyecto-ruta", "workers", "tablero
 const COPIAS = [
   ["app/dist", "app/dist", () => true],
   ["app/dist-electron", "app/dist-electron", (f) => !f.endsWith(".map") && path.basename(f) !== ".listo"],
-  ["motor/hooks", "app/hooks", (f) => f.endsWith(".mjs")],
+  ["motor/hooks", "app/hooks", (f) => f.endsWith(".mjs") || f === "reglas-worker.json"],
   // las guardias de git y cargo de los workers de codex, dsh y opencode: git.cmd/cargo.cmd llaman a git.mjs/cargo.mjs (sin los scripts de bash)
   ["motor/codex/bin", "app/codex/bin", (f) => /\.(mjs|cmd)$/.test(f)],
   // los runners de los workers de DeepSeek (dsh) y OpenCode: pa los busca en app\dsh y app\opencode

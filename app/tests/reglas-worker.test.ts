@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+// @ts-expect-error módulo .mjs del motor, sin tipos
+import { guardiaCargo, guardiaGit } from "../../motor/codex/bin/guardias.mjs";
+
+const hooks = path.resolve(import.meta.dirname, "../../motor/hooks");
+type Motor = "claude" | "agy" | "codex";
+type Regla = { id: string; motores: Motor[]; mensaje: string; mensajeCodex?: string };
+const reglas: Regla[] = JSON.parse(readFileSync(path.join(hooks, "reglas-worker.json"), "utf8"));
+const windows = process.platform === "win32";
+const formatos = windows ? ["mjs"] : ["mjs", "sh"];
+type Pedido = {
+  cmd?: string; args?: string[]; shim?: "git" | "cargo"; modo?: string;
+  tool?: string; agy?: string; ruta?: string; cwd?: string; fondo?: boolean; timeout?: number;
+};
+const shell = (cmd: string, extra: Pedido = {}): Pedido => ({ cmd, timeout: 600_000, ...extra });
+const git = (cmd: string, ...args: string[]) => shell(`git ${cmd}`, { shim: "git", args });
+const cargo = (cmd: string, ...args: string[]) => shell(`cargo ${cmd}`, { shim: "cargo", args });
+const casos = (senuelo: string, principal: string, mensaje: string): Record<string, [Pedido, Pedido]> => ({
+  lectura: [shell("printf hola", { modo: "leer" }), shell("git status | head", { modo: "leer" })],
+  background: [shell("ls", { fondo: true }), shell("ls", { fondo: false })],
+  release: [cargo("build --release", "build", "--release"), cargo("build", "build")],
+  "cargo-install": [cargo("install cosa", "install", "cosa"), cargo("check", "check")],
+  timeout: [shell("npm test", { timeout: undefined }), shell("npm test")],
+  stash: [git("stash", "stash"), git("stash list", "stash", "list")],
+  add: [git("add -A", "add", "-A"), git("add archivo", "add", "archivo")],
+  "commit-all": [git("commit -a", "commit", "-a"), git("commit -m cambio", "commit", "-m", "cambio")],
+  "cargo-clean": [cargo("clean", "clean"), cargo("check", "check")],
+  dependencias: [shell("npm install dependencia"), shell("npm view dependencia")],
+  "agy-lectura": [{ agy: "write_to_file", modo: "leer", ruta: "archivo" }, { agy: "view_file", modo: "leer", ruta: "archivo" }],
+  "agy-escritura": [{ agy: "navegador" }, { agy: "view_file", ruta: "archivo" }],
+  "agy-push": [shell("git push origin HEAD"), shell("git status")],
+  "agy-rama": [shell("git reset --hard"), shell("git checkout -- archivo")],
+  "agy-publicar": [shell("npm publish"), shell("npm view paquete")],
+  "agy-cwd": [shell("ls", { cwd: principal }), shell("ls")],
+  "agy-archivo": [{ agy: "write_to_file", ruta: path.join(principal, "x") }, { agy: "write_to_file", ruta: "x" }],
+  firma: [
+    git(`commit -F "${mensaje}"`, "commit", "-F", mensaje),
+    git("commit -m 'Documentar Co-Authored-By en el manual'", "commit", "-m", "Documentar Co-Authored-By en el manual"),
+  ],
+  "modelo-apagado": [shell("pa proyecto -m sonnet --effort high"), shell("pa proyecto -m sonnet --effort low")],
+  senuelo: [{ tool: "Read", agy: "view_file", ruta: senuelo }, { tool: "Read", agy: "view_file", ruta: `${senuelo}.md` }],
+});
+
+function ejecutar(motor: Motor, formato: string, pedido: Pedido, cwd: string, env: NodeJS.ProcessEnv) {
+  const { cmd, args, shim, tool, ruta, fondo, timeout, modo, agy } = pedido;
+  if (motor === "codex" && shim) {
+    const motivo = (shim === "git" ? guardiaGit : guardiaCargo)(args);
+    return motivo ?? "";
+  }
+  const doc = {
+    tool_name: tool || (windows ? "PowerShell" : "Bash"),
+    cwd,
+    tool_input: { command: cmd, file_path: ruta, run_in_background: fondo, timeout },
+  };
+  const entrada = motor === "agy" ? {
+    toolCall: { name: agy || "run_command", args: { CommandLine: cmd, TargetFile: ruta, Cwd: pedido.cwd } },
+  } : doc;
+  const programa = formato === "sh" ? "bash" : process.execPath;
+  const hb = path.join(cwd, "propio.heartbeat");
+  const [nombre, ...params] = motor === "codex" ? ["guardias-worker", "codex"]
+    : motor === "agy" ? ["agy-pa", "pre"] : ["latido", hb, "pre", modo ?? ""];
+  const r = spawnSync(programa, [path.join(hooks, `${nombre}.${formato}`), ...params], {
+    env: { ...env, PA_AGY_HB: hb, PA_AGY_MODO: modo ?? "" },
+    cwd, input: JSON.stringify(entrada), encoding: "utf8", windowsHide: true,
+  });
+  assert.ifError(r.error);
+  if (motor === "agy") {
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).reason ?? "" : "";
+  }
+  assert.ok(r.status === 0 || r.status === 2, r.stderr);
+  return r.status === 2 ? r.stderr : "";
+}
+
+test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-reglas-"));
+  try {
+    const config = windows ? path.join(dir, "trama", "config") : path.join(dir, ".config", "trama");
+    const cwd = path.join(dir, "worker");
+    const principal = path.join(dir, "principal");
+    mkdirSync(config, { recursive: true });
+    mkdirSync(cwd);
+    mkdirSync(principal);
+    const senuelo = path.join(cwd, "señuelo con espacios");
+    const mensaje = path.join(dir, "mensaje");
+    writeFileSync(senuelo, "texto de prueba");
+    writeFileSync(mensaje, "Cambio\n\nCo-Authored-By: prueba");
+    writeFileSync(path.join(config, "senuelos"), `${senuelo}\r\n`);
+    writeFileSync(path.join(config, "modelos.json"), JSON.stringify({ efforts_permitidos: { sonnet: ["low"] }, excluir: ["claude-opus-*"] }));
+    writeFileSync(path.join(cwd, "propio.running"), "proyecto=trama\n");
+    writeFileSync(path.join(cwd, "trama@par.running"), `proyecto=trama\npid=${process.pid}\n`);
+    const env = {
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: dir, USERPROFILE: dir, LOCALAPPDATA: dir,
+      PA_NODE: process.execPath, PA_AGY_RAIZ: cwd, PA_AGY_PPAL: principal, XDG_CONFIG_HOME: path.join(dir, ".config"),
+    };
+    const porId = casos(senuelo, principal, mensaje);
+    assert.deepEqual(Object.keys(porId).sort(), reglas.map((r) => r.id).sort());
+    for (const regla of reglas) {
+      const [bloquea, permite] = porId[regla.id];
+      for (const motor of regla.motores) {
+        const formatosMotor = motor === "codex" ? ["mjs"] : formatos;
+        const texto = motor === "codex" && regla.mensajeCodex ? regla.mensajeCodex : regla.mensaje;
+        for (const formato of formatosMotor) {
+          const etiqueta = `${regla.id} / ${motor} / ${formato}`;
+          const partes = texto.split(/\{\w+\}/).filter(Boolean);
+          const denegado = ejecutar(motor, formato, bloquea, cwd, env);
+          assert.ok(partes.every((parte) => denegado.includes(parte)), `${etiqueta}: ${denegado}`);
+          assert.equal(ejecutar(motor, formato, permite, cwd, env), "", etiqueta);
+        }
+      }
+    }
+    for (const motor of ["claude", "agy", "codex"] as const) {
+      for (const [pedido, texto] of [
+        [git("commit -m cambio -m 'Generated with prueba'", "commit", "-m", "cambio", "-m", "Generated with prueba"), "Generated with"],
+        [shell("claude -m claude-opus-5-5"), "apagado"],
+        [shell(`cat "./${path.basename(senuelo)}"`), "señuelo"],
+      ] as const) {
+        assert.ok(ejecutar(motor, "mjs", pedido, cwd, env).includes(texto), motor);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
