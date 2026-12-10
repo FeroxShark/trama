@@ -1,5 +1,5 @@
 // Guardias que necesitan los argumentos de la herramienta o la configuración local.
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -84,9 +84,9 @@ function conGitCwd(args, cwd) {
 }
 
 /** Mensajes entregados a git con -m/--message y archivos de mensaje con -F/--file/--template. */
-export function firmaEnCommit(args, cwd = process.cwd()) {
-  const { sub, resto } = subcomandoGit(args);
-  if (sub !== "commit") return false;
+function mensajesDeCommit(resto) {
+  const mensajes = [];
+  const archivos = [];
   for (let i = 0; i < resto.length && resto[i] !== "--"; i++) {
     const a = resto[i];
     const largo = /^(--message|--file|--template)(?:=(.*))?$/s.exec(a);
@@ -98,10 +98,35 @@ export function firmaEnCommit(args, cwd = process.cwd()) {
     const esMensaje = largo ? largo[1] === "--message" : corto[1] === "m";
     const valor = largo ? largo[2] ?? resto[++i] : corto[2] || resto[++i];
     if (!valor) continue;
-    const texto = esMensaje ? valor : valor === "-" ? "" : leer(path.resolve(conGitCwd(args, cwd), valor));
-    if (texto.split(/\r?\n/).some((linea) => coincide("codex", "firma", "linea", linea))) return true;
+    if (esMensaje) mensajes.push(valor);
+    else if (valor !== "-") archivos.push(valor);
   }
-  return false;
+  return { mensajes, archivos };
+}
+
+function leerMensaje(archivo) {
+  try {
+    return statSync(archivo).isFile() ? leer(archivo) : "";
+  } catch {
+    return "";
+  }
+}
+
+export function guardiaGitWorker(motor, args, cwd = process.cwd(), env = process.env) {
+  const { sub, resto } = subcomandoGit(args);
+  const dir = conGitCwd(args, cwd);
+  const listado = path.join(configTrama(env), "senuelos");
+  if (sub === "commit") {
+    const { mensajes, archivos } = mensajesDeCommit(resto);
+    if (esSenuelo(archivos, dir, env, listado)) return mensaje(motor, "senuelo");
+    const textos = [...mensajes, ...archivos.map((f) => leerMensaje(path.resolve(dir, f)))];
+    if (textos.some((t) => t.split(/\r?\n/).some((linea) => coincide(motor, "firma", "linea", linea)))) {
+      return mensaje(motor, "firma");
+    }
+  } else if (coincide(motor, "senuelo", "git", sub) && esSenuelo(resto, dir, env, listado)) {
+    return mensaje(motor, "senuelo");
+  }
+  return null;
 }
 
 function pedidoModelo(programa, args, env) {
@@ -125,7 +150,7 @@ function pedidoModelo(programa, args, env) {
   });
 }
 
-const FAMILIAS = ["haiku", "sonnet", "opus", "fable", "flash", "pro", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
+const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
 
 function modeloApagado(config, modelo, esfuerzo) {
   const sufijo = new RegExp(patron("modelo-apagado", "esfuerzo"));
@@ -147,12 +172,10 @@ function modeloApagado(config, modelo, esfuerzo) {
   return !!clave && Array.isArray(permitidos[clave]) && !permitidos[clave].includes(esfuerzo);
 }
 
-function rutasLeidas(args) {
+function rutasLeidas(motor, args) {
   if (args.length === 0) return [];
   const programa = binario(args[0]);
-  const lee = /^(cat|bat|head|tail|less|more|sed|awk|rg|grep|type|get-content|gc|select-string|sls)$/.test(programa);
-  const git = programa === "git" && /^(show|diff|log|grep|blame|cat-file)$/.test(subcomandoGit(args.slice(1)).sub);
-  const rutas = lee || git ? args.slice(1) : [];
+  const rutas = coincide(motor, "senuelo", "lector", programa) ? args.slice(1) : [];
   for (let i = 1; i < args.length - 1; i++) {
     if (args[i] === "<" && args[i + 1] !== "<") rutas.push(args[i + 1]);
   }
@@ -174,14 +197,15 @@ function esSenuelo(rutas, cwd, env, archivoSenuelos) {
 
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
 export function guardiasWorker(motor, doc, env = process.env) {
-  const herramienta = doc?.tool_name ?? "";
+  const nombre = doc?.tool_name ?? "";
+  const herramienta = motor === "codex" && ["shell_command", "exec_command"].includes(nombre) ? "Bash" : nombre;
   const entrada = doc?.tool_input ?? {};
-  const cwd = doc?.cwd || process.cwd();
+  const cwd = entrada.workdir || doc?.cwd || process.cwd();
   const config = configTrama(env);
   const grupos = typeof entrada.command === "string" ? comandos(entrada.command) : [];
 
   if (coincide(motor, "senuelo", "herramienta", herramienta)) {
-    const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap(rutasLeidas)].filter((r) => typeof r === "string" && r);
+    const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap((args) => rutasLeidas(motor, args))].filter((r) => typeof r === "string" && r);
     if (esSenuelo(rutas, cwd, env, path.join(config, "senuelos"))) return mensaje(motor, "senuelo");
   }
 
@@ -196,18 +220,24 @@ export function guardiasWorker(motor, doc, env = process.env) {
   }
 
   for (const [programa, ...args] of grupos) {
-    if (binario(programa) === "git" && firmaEnCommit(args, cwd)) return mensaje(motor, "firma");
+    if (binario(programa) !== "git") continue;
+    const motivo = guardiaGitWorker(motor, args, cwd, env);
+    if (motivo) return motivo;
   }
   return null;
 }
 
 // Entrada de los hooks de shell y de PreToolUse de Codex: JSON por stdin, código 2 y motivo por stderr.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const motor = process.argv[2];
+  if (motor === "codex" && process.env.PA_WORKER !== "1") process.exit(0);
   let doc;
   try { doc = JSON.parse(leer(0)); } catch {}
-  const motor = process.argv[2];
   const motivo = guardiasWorker(motor, doc);
-  if (motivo) {
+  if (motivo && motor === "codex") {
+    const hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `BLOQUEADO: ${motivo}` };
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
+  } else if (motivo) {
     process.stderr.write(`BLOQUEADO: ${motivo}\n`);
     process.exitCode = 2;
   }

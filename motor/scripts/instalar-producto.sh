@@ -244,6 +244,14 @@ if command -v agy >/dev/null 2>&1 && [[ -d "$MOTOR/agy/pa-worker" && -e "$MOTOR/
   else ln -sfn "$SKILLS" "$PLUG/skills" && hecho "enlace $PLUG/skills -> $SKILLS"; fi
 fi
 
+# Guardia de PreToolUse de Codex. La confianza la guarda Codex desde /hooks.
+codex_home="${CODEX_HOME:-$HOME/.codex}"
+if [[ -n "$NODE" && -d "$codex_home" && -f "$MOTOR/hooks/registrar-guardia-codex.mjs" ]]; then
+  if alta_codex="$("$NODE" "$MOTOR/hooks/registrar-guardia-codex.mjs" "$codex_home" "$NODE" 2>&1)"; then
+    [[ -z "$alta_codex" ]] || hecho "$alta_codex"
+  else aviso "$alta_codex"; mal=1; fi
+fi
+
 # --- ~/.claude/settings.json: se agrega, nunca se pisa ---------------------------------------------------
 CFG="$HOME/.claude/settings.json"
 registrar_hooks() {

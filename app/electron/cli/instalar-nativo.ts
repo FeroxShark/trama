@@ -8,6 +8,7 @@
 // Las líneas son las del instalador de Linux (`ok`, `hecho`, `AVISO`). Sale con 1 si algo quedó con aviso (como `mal=1` allá).
 // En Windows la skill se COPIA (un symlink pide privilegios); la copia lleva una marca (`.de-trama`) y una carpeta sin la marca
 // no se toca. Lo prueba tests/cli-instalar-nativo.test.ts con las carpetas inyectadas.
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { carpetaApp, configTrama, homeDe, nodeWindows, plataformaActual, registroProyectos } from "../rutas.ts";
@@ -34,6 +35,8 @@ export type OpcionesInstalar = {
   modelos?: string;
   /** ¿Hay agy (Antigravity CLI) en esta máquina? Si sí, se deja su plugin pa-worker (sin él pa no lanza workers de agy). */
   agy?: boolean;
+  /** La carpeta de la cuenta de Codex, si ya existe. */
+  codex?: string;
 };
 
 export const MARCA_SKILL = ".de-trama";
@@ -49,6 +52,7 @@ export function opcionesDe(env: Env = process.env): OpcionesInstalar {
     node: plat === "win32" ? nodeWindows(env, home) : process.execPath,
     registro: registroProyectos(env, home, plat),
     plataforma: plat,
+    codex: env.CODEX_HOME || path.join(home, ".codex"),
     agy: hallarAgy(env, home, (f) => esEjecutable(f, plat), plat) !== null || existsSync(path.join(home, ".gemini")),
   };
 }
@@ -123,6 +127,14 @@ export function instalar(o: OpcionesInstalar): { lineas: Linea[]; mal: boolean }
 
   // --- plugin pa-worker de agy: sólo si agy está (como el `command -v agy` de instalar-producto.sh) ---
   if (o.agy) out.push(...instalarPluginAgy({ hooks, home: o.home }));
+
+  // --- guardia de Codex: agregada al archivo de la cuenta, con revisión de confianza de Codex ---
+  const registrarCodex = path.join(hooks, "registrar-guardia-codex.mjs");
+  if (o.codex && existsSync(o.codex) && existsSync(registrarCodex)) {
+    const r = spawnSync(process.execPath, [registrarCodex, o.codex, o.node], { encoding: "utf8", windowsHide: true });
+    if (r.status !== 0) out.push({ tipo: "aviso", texto: r.stderr?.trim() || "no pude registrar la guardia de Codex" });
+    else if (r.stdout?.trim()) out.push({ tipo: "hecho", texto: r.stdout.trim() });
+  }
 
   // --- home: líder genérico (sólo si no existen) ---
   for (const p of PLANTILLAS) {

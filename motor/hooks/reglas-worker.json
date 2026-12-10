@@ -249,7 +249,9 @@
       "codex"
     ],
     "patron": {
-      "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$"
+      "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$",
+      "lector": "^(cat|bat|head|tail|less|more|sed|awk|rg|grep|type|get-content|gc|select-string|sls)$",
+      "git": "^(show|diff|log|grep|blame|cat-file)$"
     },
     "mensaje": "esa lectura apunta a un archivo señuelo."
   }

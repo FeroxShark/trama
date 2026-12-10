@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { coincide, mensaje } from "../../hooks/reglas-worker.mjs";
-import { firmaEnCommit, subcomandoGit } from "../../hooks/guardias-worker.mjs";
+import { guardiaGitWorker, subcomandoGit } from "../../hooks/guardias-worker.mjs";
 
 export { subcomandoGit };
 const calza = (id, campo, texto) => coincide("codex", id, campo, texto);
@@ -40,9 +40,8 @@ export function guardiaGit(args) {
         if (/[mFCct]$/.test(a)) salta = true;
       }
     }
-    if (firmaEnCommit(args)) return motivo("firma");
   }
-  return null;
+  return guardiaGitWorker("codex", args);
 }
 
 /** null si cargo puede correr, o el motivo del bloqueo. */

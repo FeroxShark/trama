@@ -69,6 +69,10 @@ function ejecutar(motor: Motor, formato: string, pedido: Pedido, cwd: string, en
     cwd, input: JSON.stringify(entrada), encoding: "utf8", windowsHide: true,
   });
   assert.ifError(r.error);
+  if (motor === "codex") {
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : "";
+  }
   if (motor === "agy") {
     assert.equal(r.status, 0, r.stderr);
     return r.stdout ? JSON.parse(r.stdout).reason ?? "" : "";
@@ -96,7 +100,7 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
     writeFileSync(path.join(cwd, "trama@par.running"), `proyecto=trama\npid=${process.pid}\n`);
     const env = {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: dir, USERPROFILE: dir, LOCALAPPDATA: dir,
-      PA_NODE: process.execPath, PA_AGY_RAIZ: cwd, PA_AGY_PPAL: principal, XDG_CONFIG_HOME: path.join(dir, ".config"),
+      PA_WORKER: "1", PA_NODE: process.execPath, PA_AGY_RAIZ: cwd, PA_AGY_PPAL: principal, XDG_CONFIG_HOME: path.join(dir, ".config"),
     };
     const porId = casos(senuelo, principal, mensaje);
     assert.deepEqual(Object.keys(porId).sort(), reglas.map((r) => r.id).sort());
@@ -123,6 +127,33 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
         assert.ok(ejecutar(motor, "mjs", pedido, cwd, env).includes(texto), motor);
       }
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("el registro de Codex agrega un hook de worker y conserva los que ya existen", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-registro-codex-"));
+  try {
+    const archivo = path.join(dir, "hooks.json");
+    const ajeno = { matcher: "Bash", hooks: [{ type: "command", command: "echo anterior" }] };
+    writeFileSync(archivo, JSON.stringify({ hooks: { PreToolUse: [ajeno] } }));
+    const instalar = () => spawnSync(process.execPath, [path.join(hooks, "registrar-guardia-codex.mjs"), dir, process.execPath], {
+      cwd: dir, encoding: "utf8", windowsHide: true,
+    });
+    const primero = instalar();
+    assert.equal(primero.status, 0, primero.stderr);
+    assert.match(primero.stdout, /\/hooks/);
+    const instalado = readFileSync(archivo, "utf8");
+    const grupos = JSON.parse(instalado).hooks.PreToolUse;
+    assert.deepEqual(grupos[0], ajeno);
+    assert.match(grupos[1].hooks[0].command, /guardias-worker\.mjs' codex$/);
+    assert.equal(instalar().stdout, "");
+    assert.equal(readFileSync(archivo, "utf8"), instalado);
+    const roto = "{roto";
+    writeFileSync(archivo, roto);
+    assert.equal(instalar().status, 1);
+    assert.equal(readFileSync(archivo, "utf8"), roto);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
