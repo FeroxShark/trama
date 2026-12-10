@@ -35,6 +35,8 @@ function repoFalso(dir) {
   escribir(path.join(r, "app", "scripts", "asegurar-cli.mjs"), "// helper\n");
   escribir(path.join(r, "motor", "hooks", "latido.mjs"), "// ok\n");
   escribir(path.join(r, "motor", "hooks", "latido.sh"), "#!/usr/bin/env bash\n");
+  escribir(path.join(r, "motor", "hooks", "reglas-worker.json"), "[]");
+  escribir(path.join(r, "motor", "hooks", "otro.json"), "{}");
   escribir(path.join(r, "motor", "hooks", "docker-guard.py"), "print()");
   escribir(path.join(r, "motor", "codex", "bin", "git"), "#!/usr/bin/env bash\n");
   escribir(path.join(r, "motor", "codex", "bin", "git.mjs"), "// ok\n");
@@ -73,6 +75,7 @@ test("arma el payload por lista permitida: sólo la app compilada, hooks .mjs, s
       "app/dist/index.html",
       "app/dsh/correr.mjs",
       "app/hooks/latido.mjs",
+      "app/hooks/reglas-worker.json",
       "app/opencode/correr.mjs",
       "app/opencode/go-topes.json",
       "app/package.json",

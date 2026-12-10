@@ -42,7 +42,7 @@ const MARCA_DIR = ".trama-cuenta"; // la deja `agregar`/`login`: sólo se borra 
 const LINKS: Record<string, [string, string][]> = {
   claude: ["settings.json", "CLAUDE.md", "hooks", "skills", "agents", "commands", "plugins", "projects", "sessions", "output-styles", "keybindings.json"].map((n) => [".claude/" + n, n]),
   google: [".gemini/config", ".gemini/GEMINI.md", ".gitconfig", ".config/git", ".config/trama", ".local/bin", ".local/state", ".claude"].map((n) => [n, n]),
-  chatgpt: ["config.toml", "AGENTS.md", "prompts"].map((n) => [".codex/" + n, n]),
+  chatgpt: ["config.toml", "hooks.json", "AGENTS.md", "prompts"].map((n) => [".codex/" + n, n]),
   opencode: [[".local/share/opencode/bin", "data/opencode/bin"]], // sus LSP bajados (en 2.x no existe: no se enlaza nada)
 };
 // `agy models`: el id solo, o "id<TAB>nombre" (mismo patrón que bin/trama-estado)

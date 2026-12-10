@@ -10,7 +10,7 @@ export function patron(id, campo) {
 
 export function coincide(motor, id, campo, texto) {
   const regla = porId.get(id);
-  return regla.motores.includes(motor) && new RegExp(regla.patron[campo]).test(texto);
+  return regla.motores.includes(motor) && new RegExp(regla.patron[campo], regla.banderas?.[campo]).test(texto);
 }
 
 export function mensaje(motor, id, variables = {}, campo) {

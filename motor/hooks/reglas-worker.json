@@ -224,9 +224,12 @@
       "codex"
     ],
     "patron": {
-      "linea": "^\\s*(Co-Authored-By\\s*:|Generated with\\b)"
+      "linea": "^\\s*(Co-Authored-By\\s*:|(🤖\\s*)?Generated with\\b)"
     },
-    "mensaje": "sacá las líneas Co-Authored-By y Generated with del mensaje del commit."
+    "mensaje": "sacá las líneas Co-Authored-By y Generated with del mensaje del commit.",
+    "banderas": {
+      "linea": "i"
+    }
   },
   {
     "id": "modelo-apagado",

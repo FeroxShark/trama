@@ -2,7 +2,7 @@
 // Corre en los dos sistemas (las carpetas se inyectan; `plataforma` sólo cambia cómo se escriben los comandos de los hooks).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { instalar, main, MARCA_SKILL, type OpcionesInstalar } from "../electron/cli/instalar-nativo.ts";
@@ -127,5 +127,21 @@ test("en texto, las líneas son las del instalador de Linux", () => {
     assert.equal(main([], {}, (s) => (salida += s), o), 0);
     assert.match(salida, /^hecho  .*settings\.json: destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos y nota antes de compactar registrados$/m);
     assert.match(salida, /^hecho  .*registry\.json \(vacío: agregá tus proyectos\)$/m);
+  });
+});
+
+
+test("instalar-nativo registra PreToolUse de Codex en la casa de la cuenta", () => {
+  conSandbox((o) => {
+    const codex = path.join(o.home, "cuenta codex");
+    mkdirSync(codex);
+    cpSync(path.join(MOTOR, "hooks", "registrar-guardia-codex.mjs"), path.join(o.app, "hooks", "registrar-guardia-codex.mjs"));
+    const r = instalar({ ...o, codex });
+    assert.equal(r.mal, false, JSON.stringify(r.lineas));
+    assert.ok(r.lineas.some((l) => l.texto.includes("/hooks de Codex")));
+    const d = JSON.parse(readFileSync(path.join(codex, "hooks.json"), "utf8"));
+    const comando: string = d.hooks.PreToolUse[0].hooks[0].command;
+    assert.match(comando, /node\.exe'.*guardias-worker\.mjs' codex$/);
+    assert.doesNotMatch(comando, /(?:bash|wsl)\.exe/i);
   });
 });

@@ -213,6 +213,11 @@ export function guardiasWorker(motor, doc, env = process.env) {
     const bin = binario(programa);
     return coincide(motor, "modelo-apagado", "comando", bin) ? pedidoModelo(bin, args, env) : [];
   });
+  const modeloDeHerramienta = entrada.model ?? entrada.modelo;
+  if (typeof modeloDeHerramienta === "string" && modeloDeHerramienta) {
+    const esfuerzo = typeof entrada.effort === "string" ? entrada.effort : "";
+    modelos.push(...pedidoModelo(motor, ["--model", modeloDeHerramienta, "--effort", esfuerzo], env));
+  }
   if (modelos.length) {
     let ajustes;
     try { ajustes = JSON.parse(leer(env.TRAMA_MODELOS || path.join(config, "modelos.json"))); } catch {}

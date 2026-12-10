@@ -93,7 +93,7 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
     const senuelo = path.join(cwd, "señuelo con espacios");
     const mensaje = path.join(dir, "mensaje");
     writeFileSync(senuelo, "texto de prueba");
-    writeFileSync(mensaje, "Cambio\n\nCo-Authored-By: prueba");
+    writeFileSync(mensaje, "Cambio\n\nCo-authored-by: prueba");
     writeFileSync(path.join(config, "senuelos"), `${senuelo}\r\n`);
     writeFileSync(path.join(config, "modelos.json"), JSON.stringify({ efforts_permitidos: { sonnet: ["low"] }, excluir: ["claude-opus-*"] }));
     writeFileSync(path.join(cwd, "propio.running"), "proyecto=trama\n");
@@ -120,7 +120,7 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
     }
     for (const motor of ["claude", "agy", "codex"] as const) {
       for (const [pedido, texto] of [
-        [git("commit -m cambio -m 'Generated with prueba'", "commit", "-m", "cambio", "-m", "Generated with prueba"), "Generated with"],
+        [git("commit -m cambio -m '🤖 Generated with prueba'", "commit", "-m", "cambio", "-m", "🤖 Generated with prueba"), "Generated with"],
         [shell("claude -m claude-opus-5-5"), "apagado"],
         [shell(`cat "./${path.basename(senuelo)}"`), "señuelo"],
       ] as const) {
