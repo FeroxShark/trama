@@ -132,6 +132,7 @@ import { AvisoSetup } from "./AvisoSetup";
 import { AvisoWorkers } from "./AvisoWorkers";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Pc } from "./Pc";
+import { Calientes } from "./Calientes";
 import { useAlAbrirEspera, useEspera } from "./useEspera";
 import { AvisoProgramados } from "./AvisoProgramados";
 import { useProgramados } from "../programados";
@@ -174,6 +175,8 @@ const Vista = lazy(() => import("../hilo/Vista").then((m) => ({ default: m.Vista
 const PanelContexto = lazy(() => import("../paneles/PanelContexto").then((m) => ({ default: m.PanelContexto })));
 
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
+/** La tira «Calientes» plegada: va en `colapsados` como un proyecto, con su propia clave (no es un proyecto, no puede chocar con un slug). */
+const CALIENTES = "\u0002calientes";
 const CLAVE_ANCHO = "hilos:barra:ancho";
 const CLAVE_ABIERTA = "hilos:barra:abierta";
 
@@ -636,6 +639,12 @@ export function Barra() {
     () => itemsRiel(arbolSinBuscar.carpetas, buscando ? new Set(arbol.carpetas.map((g) => g.proyecto)) : null, resueltos, extrasRiel),
     [arbolSinBuscar, buscando, arbol, resueltos, extrasRiel],
   );
+  // La tira «Calientes» (arriba de la lista): cada líder caliente con la carpeta donde la lista lo muestra, sacada del mismo árbol.
+  const carpetaDeTira = useMemo(
+    () => new Map(arbol.carpetas.flatMap((g) => [...g.ramas, ...g.espera, ...g.dormidos].flatMap((r) => (r.lider ? [[r.lider.id, g.proyecto] as const] : [])))),
+    [arbol],
+  );
+  const nombreDeTira = useCallback((p: string) => (p === OTRAS ? tr("barra.otrasCarpetas") : nombreCarpeta(p, MODO.usuario, tr("barra.home"), titulos.get(p))), [titulos]);
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy !== null && itemsDelRiel.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
@@ -1470,6 +1479,7 @@ export function Barra() {
       }, 500);
     }
     if (c === "activas" && MODO.variante === "plegada") setColapsados(new Set([ACTIVAS]));
+    if (c === "calientes" && MODO.variante === "plegada") setColapsados(new Set([CALIENTES]));
     if (c === "activas" && MODO.variante === "fijo") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: false } }));
     if (c === "orden-prioridad") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: true } }));
     if (c === "mover-menu") {
@@ -2253,6 +2263,15 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
+    <Calientes
+      lideres={lideresVistos}
+      carpetaDe={carpetaDeTira}
+      nombreDe={nombreDeTira}
+      abierto={activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null}
+      plegada={colapsados.has(CALIENTES)}
+      alPlegar={() => alternar(CALIENTES)}
+      alAbrir={abrirLider}
+    />
   </div>
 
   <motion.div

@@ -256,6 +256,9 @@ const CAPTURAS = [
   // "Activas": la sección de arriba con líderes calientes de tres proyectos (te necesita, responde, workers vivos, caché caliente) y los fríos en su proyecto, con los proyectos calientes arriba.
   // `HILOS_VARIANTE=plegada` la deja plegada; `fijo` apaga la sección (cada líder en su proyecto).
   "activas",
+  // La tira «Calientes» arriba de la lista: cuatro líderes con el caché de Claude caliente (ana-c7 con 8 min, cauce-e9 con 21, ana-a3 con 43 y te espera,
+  // inicio-k4 con 54), con un frío, uno caído con caché y uno de Codex que no entran. `HILOS_VARIANTE=plegada` la deja plegada.
+  "calientes",
   // "Mover a proyecto…" de un líder, con la lista larga: el buscador, Automático aparte, el marcado y el dónde está ahora.
   "mover-menu",
   // Trama en dos máquinas: con la otra máquina conectada, la barra con su líder y sus workers y el ícono de máquina en cada líder;

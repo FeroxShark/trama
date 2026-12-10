@@ -547,6 +547,31 @@ export const HILOS_ATENCION: RespuestaHilos = {
 };
 
 /**
+ * La captura `calientes` (la tira «Calientes» arriba de la lista): cuatro líderes con el caché de Claude caliente, el que se enfría
+ * primero arriba (ana-c7 con 8 min, cauce-e9 con 21, ana-a3 con 43 y te espera, inicio-k4 con 54), mezclados con uno frío, uno caído
+ * con caché que todavía cuenta (no entra) y uno de Codex (no tiene caché de Claude: no entra).
+ */
+export const LIDERES_CALIENTES: Lider[] = [
+  deActivas("c7", "ana-c7", "atlas", { actividad: AHORA - 12 * MIN, cache_vence: AHORA + 8 * MIN + COLCHON }),
+  deActivas("e9", "cauce-e9", "cauce", { actividad: AHORA - 25 * MIN, cache_vence: AHORA + 21 * MIN + COLCHON, modelo: "claude-sonnet-5-5" }),
+  deActivas("a3", "ana-a3", "atlas", { actividad: AHORA - 40 * MIN, cache_vence: AHORA + 43 * MIN + COLCHON, espera: { motivo: "listo", desde: 3 } }),
+  deActivas("k4", "inicio-k4", "general", { actividad: AHORA - 6 * MIN, cache_vence: AHORA + 54 * MIN + COLCHON, modelo: "claude-fable-5-2", effort: "high" }),
+  deActivas("b2", "cauce-b2", "cauce", { actividad: AHORA - 5 * HORA, cache_vence: AHORA - 5 * MIN, modelo: "claude-sonnet-5-5" }),
+  deActivas("f1", "ana-f1", "atlas", { actividad: AHORA - 2 * HORA, cache_vence: AHORA - 5 * MIN }),
+  deActivas("d2", "ana-d2", "brote", { actividad: AHORA - 22 * MIN, cache_vence: AHORA + 30 * MIN + COLCHON, caido: "cerro", vivo: false }),
+  deActivas("x1", "ana-x1", "atlas", { actividad: AHORA - 3 * MIN, cache_vence: null, modelo: "codex:gpt-6.2-sol", effort: "high" }),
+];
+/** Los workers de `LIDERES_CALIENTES`: dos de ana-c7 corriendo (su rayito sigue a la vista) y uno terminado de cauce-e9. */
+export const HILOS_CALIENTES: RespuestaHilos = {
+  version: 1,
+  hilos: [
+    hilo({ id: "20261208-100101-91001", jefe: "ana-c7", jefe_id: "s-act-c7", proyecto: "atlas", tarea: "Medir el plan de cuotas", estado: "trabajando", inicio: AHORA - 1 * MIN, puesto: "1", ...cache(HORA, 8 * MIN) }),
+    hilo({ id: "20261208-100202-91002", jefe: "ana-c7", jefe_id: "s-act-c7", proyecto: "atlas", tarea: "Auditar los índices de la base", estado: "trabajando", inicio: AHORA - 4 * MIN, puesto: "2", ...cache(HORA, 8 * MIN) }),
+    hilo({ id: "20261208-100303-91003", jefe: "cauce-e9", jefe_id: "s-act-e9", proyecto: "cauce", tarea: "Encontrar el motivo del corte", estado: "listo", inicio: AHORA - 2 * HORA, duracion_s: 11 * MIN, rama: "pa/cauce/20261208-100303-91003", commits: 1, resultado: "Corte por timeout del proveedor." }),
+  ],
+};
+
+/**
  * La captura `riel-pulido`: la barra con mucho encima. Varios líderes en varios proyectos, trabajo en curso, lo que pide atención y una
  * montaña de terminados (37 "Actualizá tu rama" lanzados sin líder) que tienen que quedar plegados. `HILOS_VARIANTE=calma`: nada corre.
  */
