@@ -59,7 +59,7 @@ function systemdFalso(t: TestContext): { env: NodeJS.ProcessEnv; llamadas: () =>
 case "$*" in
   "--user show trama-workers.slice -p CPUQuotaPerSecUSec --value") cat "${estado}" ;;
   "--user set-property --runtime trama-workers.slice CPUQuota=") echo "$*" >>"${log}"; echo infinity >"${estado}" ;;
-  "--user set-property --runtime trama-workers.slice CPUQuota="*%) echo "$*" >>"${log}"; q="\${4#CPUQuota=}"; q="\${q%\\%}"; echo "$(( q / 100 )).$(printf %02d $(( q % 100 )))0000s" >"${estado}" ;;
+  "--user set-property --runtime trama-workers.slice CPUQuota="*%) echo "$*" >>"${log}"; q="\${5#CPUQuota=}"; q="\${q%\\%}"; echo "$(( q / 100 )).$(printf %02d $(( q % 100 )))0000s" >"${estado}" ;;
   *) echo "systemctl falso: $*" >&2; exit 9 ;;
 esac
 `);
