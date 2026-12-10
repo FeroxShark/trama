@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.45
+
+- Workers de cualquier empresa con las mismas capacidades que uno de Claude: Gemini (agy), ChatGPT (codex), OpenCode y dsh leen y escriben fuera del proyecto, usan la red (curl, ssh, `git fetch`) e instalan paquetes. `pa` ya no manda esos pedidos a Claude ni sale con error, y los de ChatGPT ahora pueden commitear y abrir sockets. Sigue igual el candado de secretos: un pedido con pinta de clave, o un repo que guarda claves, va sólo a Claude.
+
 ## 0.3.44
 
 - Barra: arriba de la lista, debajo de «falló» y «esperan», la tira «Calientes» junta los chats de Claude con el caché vigente, el que se enfría primero arriba, con cuánto le queda y si te espera. Un toque abre ese chat, que sigue también en su proyecto. Se pliega a una línea con el primero que vence, y se acuerda plegada.

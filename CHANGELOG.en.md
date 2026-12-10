@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.45
+
+- Workers from any company get the same capabilities as a Claude one: Gemini (agy), ChatGPT (codex), OpenCode and dsh read and write outside the project, use the network (curl, ssh, `git fetch`) and install packages. `pa` no longer sends those requests to Claude or exits with an error, and ChatGPT workers can now commit and open sockets. The secrets lock stays: a request that looks like it carries a key, or a repo that stores keys, still goes only to Claude.
+
 ## 0.3.44
 
 - Sidebar: at the top of the list, below «failed» and «waiting», the «Warm» strip gathers the Claude chats whose cache is still live, the one that cools first on top, with how long it has left and whether it is waiting for you. One click opens that chat, which also stays in its project. It folds to a single line showing the first to expire, and remembers being folded.
