@@ -1,0 +1,227 @@
+// Decisión del dueño (2026-12-09): todos los motores (agy/Gemini, codex, opencode, dsh) tienen las mismas capacidades que un worker
+// Claude. Sólo quedan los candados de secretos (pedido con pinta de clave, repo que trackea secretos) y los cierres que valen para
+// todos (git push, cambiar de rama, árbol principal, destructive-guard).
+// Si este test falla, no lo ajustes: preguntá al dueño.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { privacidad } from "../electron/cli/pa/motores/privacidad.ts";
+import { armarLlamada, type DatosLlamada } from "../electron/cli/pa/motores/llamada.ts";
+// @ts-expect-error: modulo .mjs sin tipos (el runner de pa no tiene TypeScript)
+import * as cfg from "../../motor/opencode/config.mjs";
+import { testPosix } from "./plataforma.ts";
+
+const HOOK = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "agy-pa.mjs");
+
+/** Un repo git vacío y real (sin archivos de secretos trackeados). */
+function repoLimpio(): { dir: string; limpiar: () => void } {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-iguales-")));
+  spawnSync("git", ["-C", dir, "init", "-q", "-b", "main"]);
+  mkdirSync(path.join(dir, "src"), { recursive: true });
+  writeFileSync(path.join(dir, "src", "index.ts"), "export {};\n");
+  spawnSync("git", ["-C", dir, "add", "."]);
+  spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]);
+  return { dir, limpiar: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+// ---------------------------------------------------------------- privacidad: sólo el candado de secretos
+
+test("privacidad: agy/Gemini lee ~/orquestador/CLAUDE.md sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "leé ~/orquestador/CLAUDE.md"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: un worker usa la red (curl) sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "hacé curl https://example.com"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: un worker usa ssh a un servidor sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "ssh server 'uptime'"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: un worker hace git fetch sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "git fetch origin"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: un worker instala paquetes (npm install) sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "npm install left-pad"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: un worker lee rutas de afuera del proyecto (/etc/hosts) sin candado", () => {
+  const r = repoLimpio();
+  try {
+    assert.equal(privacidad(r.dir, "mirá /etc/hosts"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
+test("privacidad: el candado de secretos sigue: un pedido con una clave falsa sale con candado", () => {
+  const r = repoLimpio();
+  try {
+    const clave = "sk-ant-" + "a".repeat(40); // clave falsa a propósito
+    const motivo = privacidad(r.dir, `usá esta clave ${clave} para llamar`, "Google");
+    assert.match(motivo, /parece traer una clave de API/);
+  } finally {
+    r.limpiar();
+  }
+});
+
+// ---------------------------------------------------------------- agy-pa (escritor): mismas capacidades que Claude
+
+const llamada = (name: string, args: Record<string, unknown> = {}) => ({ toolCall: { name, args } });
+
+/** Corre el hook con un JSON de entrada y devuelve la decisión (o "" si no dijo nada). */
+function hookPre(env: NodeJS.ProcessEnv, entrada: unknown): { rc: number | null; decision: string; stdout: string } {
+  const r = spawnSync(process.execPath, [HOOK, "pre"], { input: JSON.stringify(entrada), encoding: "utf8", env });
+  const out = (r.stdout ?? "").trim();
+  const decision = out && out !== "{}" ? String(JSON.parse(out).decision ?? "") : "";
+  return { rc: r.status, decision, stdout: out };
+}
+
+function entornoEscritor(dir: string): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|CLAUDE)/.test(k)) base[k] = v;
+  return {
+    ...base,
+    HOME: dir,
+    USERPROFILE: dir,
+    PA_STATE: path.join(dir, "estado"),
+    XDG_CONFIG_HOME: path.join(dir, "config"),
+    PA_AGY_PLAT: "linux",
+    PA_AGY_RAIZ: "/work/wt",
+    PA_AGY_RAMA: "rama-x",
+    PA_AGY_HB: path.join(dir, "agy.heartbeat"),
+    PA_MAX_TURNS: "30",
+  };
+}
+
+testPosix("agy escritor usa la terminal (curl, git fetch, cat) como Claude", () => {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  try {
+    const env = entornoEscritor(dir);
+    for (const cmd of ["curl -s https://example.com", "git fetch origin", "cat ~/.bashrc"]) {
+      const r = hookPre(env, llamada("run_command", { CommandLine: cmd, Cwd: "/work/wt" }));
+      assert.notEqual(r.decision, "deny", `${cmd}: ${r.stdout}`);
+      assert.equal(r.rc, 0);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+testPosix("agy escritor escribe fuera del worktree (/tmp y $HOME) como Claude", () => {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  try {
+    const env = entornoEscritor(dir);
+    // Sólo se pide la decisión del hook: no se crea el archivo.
+    for (const archivo of ["/tmp/x", path.join(dir, "algo-fuera.txt")]) {
+      const r = hookPre(env, llamada("write_to_file", { TargetFile: archivo, Cwd: "/work/wt" }));
+      assert.notEqual(r.decision, "deny", `${archivo}: ${r.stdout}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+testPosix("agy escritor usa la búsqueda y la lectura web como Claude", () => {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  try {
+    const env = entornoEscritor(dir);
+    const buscar = hookPre(env, llamada("search_web", { query: "trama" }));
+    assert.notEqual(buscar.decision, "deny", buscar.stdout);
+    const leer = hookPre(env, llamada("read_url_content", { Url: "https://example.com" }));
+    assert.notEqual(leer.decision, "deny", leer.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+testPosix("agy escritor sigue sin poder hacer git push (cierre que vale para todos)", () => {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  try {
+    const env = entornoEscritor(dir);
+    const r = hookPre(env, llamada("run_command", { CommandLine: "git push origin main", Cwd: "/work/wt" }));
+    assert.equal(r.decision, "deny");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- codex (escritor y lector): sandbox y red
+
+const DATOS_CODEX = (leer: boolean): DatosLlamada => ({
+  motor: "codex",
+  modelo: "codex:gpt-6-sol-high",
+  contrato: "C",
+  prompt: "Tarea de prueba",
+  leer,
+  compartir: false,
+  rutaTrabajo: "/work/wt",
+  ruta: "/work/wt",
+  rama: "pa/demo/1",
+  dir: "/work/state",
+  ts: "1",
+  hb: "",
+  mapaProy: "",
+  env: { HOME: "/home/ana", PATH: "/usr/bin" },
+  io: { err: () => {} },
+  plat: "linux",
+} as unknown as DatosLlamada);
+
+test("codex escritor tiene acceso completo al sandbox como Claude", () => {
+  const { args } = armarLlamada(DATOS_CODEX(false));
+  const i = args.indexOf("--sandbox");
+  assert.equal(args[i + 1], "danger-full-access");
+  assert.ok(!args.includes("web_search=live"), "el escritor no lleva la búsqueda web de lectura");
+});
+
+test("codex lector (--leer) tiene sandbox de sólo lectura con búsqueda web", () => {
+  const { args } = armarLlamada(DATOS_CODEX(true));
+  const i = args.indexOf("--sandbox");
+  assert.equal(args[i + 1], "read-only");
+  assert.ok(args.includes("web_search=live"));
+});
+
+test("codex: el prompt del escritor no trae las prohibiciones de git add ni de sockets", () => {
+  const { stdin } = armarLlamada(DATOS_CODEX(false));
+  assert.ok(!stdin.includes("No corras `git add`"), "no debe prohibir git add");
+  assert.ok(!stdin.includes("sockets"), "no debe prohibir sockets");
+});
+
+// ---------------------------------------------------------------- opencode: permiso de salir del worktree
+
+test("opencode worker: external_directory queda en allow (salir del worktree como Claude)", () => {
+  const sinArchivos = (_f: string): string => {
+    throw new Error("ENOENT");
+  };
+  const env = cfg.conPermisoFuera({}, "allow", path.join(os.tmpdir(), "motores-oc-home"), sinArchivos);
+  assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT), { permission: { external_directory: "allow" } });
+});
