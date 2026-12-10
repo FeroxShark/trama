@@ -180,11 +180,11 @@ export function conModeloChico(env = process.env, home = os.homedir(), leer = (f
 }
 
 /**
- * Espejo de conPermisoFuera de app/electron/opencode.ts (duplicado a propósito): `permission.external_directory` en la config de opencode, `deny` en el
- * runner `run` (sin ACP nadie contesta un permiso). Si la persona ya fijó external_directory (en OPENCODE_CONFIG_CONTENT o su config global) o un
+ * Espejo de conPermisoFuera de app/electron/opencode.ts (duplicado a propósito): `permission.external_directory` en la config de opencode, `allow` para
+ * los workers. Si la persona ya fijó external_directory (en OPENCODE_CONFIG_CONTENT o su config global) o un
  * `permission` que no es objeto, no se toca.
  */
-export function conPermisoFuera(env = process.env, valor = "deny", home = os.homedir(), leer = (f) => readFileSync(f, "utf8")) {
+export function conPermisoFuera(env = process.env, valor = "allow", home = os.homedir(), leer = (f) => readFileSync(f, "utf8")) {
   let previo = {};
   if (env.OPENCODE_CONFIG_CONTENT) {
     try {

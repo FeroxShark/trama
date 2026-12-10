@@ -7,7 +7,7 @@
 //
 //   --effort   nivel de razonamiento del modelo (se pasa como `--variant` a opencode); sin él, el del modelo
 //   --modelo   opencode:<proveedor>/<modelo> (lo que imprime `opencode models`, con el prefijo)
-//   --cwd      el worktree (opencode rechaza solo lo que sale de ahí: `run` rechaza los permisos que no están permitidos)
+//   --cwd      el worktree (el acceso fuera de él sigue el permiso external_directory de OpenCode)
 //   --stream   acá se copia el NDJSON de opencode a medida que sale (el «transcript» de la corrida)
 //   --salida   acá queda el JSON final (se escribe siempre, también si falla)
 //   --max-pasos N         tope de pasos del modelo (el equivalente de --max-turns de pa): al arrancar el N+1 se corta a opencode y el .json
@@ -177,7 +177,7 @@ async function main() {
   mkdirSync(path.dirname(a.stream), { recursive: true });
   writeFileSync(a.stream, "");
   // Sin Go, el modelo chico de opencode (título, resumen) va a uno gratis: ver conModeloChico en config.mjs.
-  const env = { ...conPermisoFuera(conModeloChico(process.env, os.homedir()), "deny") };
+  const env = { ...conPermisoFuera(conModeloChico(process.env, os.homedir()), "allow") };
   delete env.CLAUDE_CONFIG_DIR;
   // Con plan Go, los topes por modelo (go-topes.mjs → caché en el estado de trama; los lee también reparto y la app) se mantienen al día: aparte, sin esperar ni fallar.
   if (planOpencode(process.env, os.homedir()) !== "gratis" && process.env.TRAMA_GO_SIN_RED !== "1") {
@@ -204,8 +204,7 @@ async function main() {
   const variante = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/.test(a.effort ?? "") && tiene("--variant") ? ["--variant", a.effort] : [];
   const pensar = tiene("--thinking") ? ["--thinking"] : [];
   // Siempre un servidor propio (--standalone), también con la cuenta de siempre: el servicio de fondo de la persona no aplica la config de este
-  // proceso (el `permission.external_directory` de conPermisoFuera); con él, un worker escribía fuera de su carpeta. Sin ese flag (opencode 1.x,
-  // sin servicio) no hace falta.
+  // proceso (incluido `permission.external_directory`). OpenCode 1.x corre sin servicio y no necesita el flag.
   const aparte = tiene("--standalone") ? ["--standalone"] : [];
   const lRun = paraLanzar(bin, ["run", "--format", "json", ...aparte, ...pensar, "-m", prov.valor, ...variante], env);
   const hijo = spawn(lRun.file, lRun.args, { cwd: a.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(lRun.verbatim ? { windowsVerbatimArguments: true } : {}) });

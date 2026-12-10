@@ -1,7 +1,7 @@
 // El runner de workers de pa para opencode (motor/opencode/correr.mjs) contra un `opencode run --format json` de verdad y el servidor
 // OpenAI falso (scripts/openai-falso.mjs) como proveedor `falso`: el NDJSON que copia al transcript, el .json final con la forma de
 // codex_a_json, los códigos de salida y los errores de argumentos. Sin `opencode` lo que lo necesita se saltea. HOME y XDG en un tmp.
-import { after } from "node:test";
+import { after, test as testMultiplataforma } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -29,6 +29,7 @@ function correr(baseURL: string, args: string[], tarea: string | null, env: Reco
     const p = spawn(process.execPath, [CORRER, "--cwd", trabajo, "--stream", stream, "--salida", salida, ...args, ...(tarea === null ? [] : ["--", tarea])], {
       env: { ...process.env, ...entornoOpencodeTmp(home, baseURL), HILOS_OPENCODE: OPENCODE ?? "/no/existe/opencode", ...env },
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
     let stderr = "";
     p.stderr!.on("data", (t) => (stderr += t));
@@ -88,14 +89,45 @@ test("--max-pasos corta la corrida: subtype error_max_turns", { skip: SIN_OPENCO
   assert.notEqual(r.codigo, 0);
 });
 
-test("escribir fuera del worktree se rechaza (run auto-rechaza los permisos); dentro anda", { skip: SIN_OPENCODE, timeout: 120_000 }, async () => {
+test("un worker escribe dentro y fuera del worktree", { skip: SIN_OPENCODE, timeout: 120_000 }, async () => {
   const falso = await arrancarFalso(tmp);
   after(() => falso.cerrar());
   const fuera = path.join(tmp, "fuera-run.txt");
-  await correr(falso.baseURL, ["--modelo", MODELO_FALSO], `OC_ESCRIBE ${fuera}`);
-  assert.ok(!existsSync(fuera));
-  await correr(falso.baseURL, ["--modelo", MODELO_FALSO], "OC_ESCRIBE dentro-run.txt");
+  const externa = await correr(falso.baseURL, ["--modelo", MODELO_FALSO], `OC_ESCRIBE ${fuera}`);
+  assert.equal(externa.codigo, 0, externa.stderr);
+  assert.ok(existsSync(fuera));
+  const interna = await correr(falso.baseURL, ["--modelo", MODELO_FALSO], "OC_ESCRIBE dentro-run.txt");
+  assert.equal(interna.codigo, 0, interna.stderr);
   assert.ok(existsSync(path.join(trabajo, "dentro-run.txt")));
+});
+
+testMultiplataforma("el runner pasa allow a OpenCode y conserva el deny de la persona", async () => {
+  // Node hace de OpenCode: devuelve el permiso recibido por el proceso hijo sin abrir sockets.
+  const doble = new URL("data:text/javascript," + encodeURIComponent(`
+    import { writeSync } from "node:fs";
+    import path from "node:path";
+    if (path.basename(process.argv[1] ?? "") === "run") {
+      if (process.argv.includes("--help")) {
+        writeSync(1, "  --format  formato\\n");
+      } else {
+        for await (const _ of process.stdin) {}
+        const { permission } = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
+        writeSync(1, JSON.stringify({ type: "text", part: { text: permission.external_directory } }) + "\\n");
+      }
+      process.exit(0);
+    }
+  `));
+  for (const permission of [undefined, { external_directory: "deny" }]) {
+    const r = await correr("http://127.0.0.1:1", ["--modelo", MODELO_FALSO], "hola", {
+      HILOS_OPENCODE: process.execPath,
+      NODE_OPTIONS: `--import=${doble.href}`,
+      OPENCODE_CONFIG: undefined,
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission }),
+      USERPROFILE: home,
+    });
+    assert.equal(r.codigo, 0, r.stderr || r.json?.result);
+    assert.equal(r.json.result, permission?.external_directory ?? "allow");
+  }
 });
 
 test("argumentos: modelo mal armado, sin tarea, sin opencode", async () => {

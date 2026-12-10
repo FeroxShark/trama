@@ -210,10 +210,10 @@ export function conModeloChico(env: Env = process.env, home: string = os.homedir
 
 /**
  * opencode 2.x ya no pregunta por defecto lo que sale de la carpeta de trabajo (`external_directory`): sin esta clave ni la política de dsh ni el runner
- * ven el pedido. `ask` en el líder (ACP: politicaOpencode contesta); `deny` en el runner `run`. Se mezcla con lo que ya puso la persona: si ya fijó
+ * ven el pedido. El líder usa `ask` (ACP: politicaOpencode contesta) y el runner de workers usa `allow`. Si la persona ya fijó
  * external_directory (en OPENCODE_CONFIG_CONTENT o en su config global) o un `permission` que no es objeto, no se toca. Ver conModeloChico.
  */
-export function conPermisoFuera(env: Env = process.env, valor: "ask" | "deny", home: string = os.homedir(), leer: (f: string) => string = (f) => readFileSync(f, "utf8")): Env {
+export function conPermisoFuera(env: Env = process.env, valor: "ask" | "deny" | "allow", home: string = os.homedir(), leer: (f: string) => string = (f) => readFileSync(f, "utf8")): Env {
   let previo: Record<string, unknown> = {};
   if (env.OPENCODE_CONFIG_CONTENT) {
     try {

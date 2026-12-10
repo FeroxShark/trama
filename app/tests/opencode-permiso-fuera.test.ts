@@ -147,8 +147,8 @@ test("config que ya trae external_directory en archivos globales del disco: no l
   for (const { desc, env, ruta } of archivosPrueba) {
     for (const { nombre, fn } of implementaciones) {
       const leerConDoble = (f: string) =>
-        f === ruta ? "{\n  \"permission\": {\n    \"external_directory\": \"allow\"\n  }\n}" : sinArchivos(f);
-      const rDoble = fn(env, "deny", DUMMY_HOME, leerConDoble);
+        f === ruta ? "{\n  \"permission\": {\n    \"external_directory\": \"deny\"\n  }\n}" : sinArchivos(f);
+      const rDoble = fn(env, "allow", DUMMY_HOME, leerConDoble);
       assert.deepEqual(rDoble, env, `${nombre} (${desc} comillas dobles): no debe pisar external_directory del archivo`);
 
       const leerConSimple = (f: string) =>
@@ -169,12 +169,12 @@ test("config que ya trae external_directory en archivos globales del disco: no l
   }
 });
 
-test("motor/opencode/config.mjs usa deny como valor por defecto", () => {
+test("el runner de workers usa allow como valor por defecto", () => {
   const resDefault = cfg.conPermisoFuera({}, undefined, DUMMY_HOME, sinArchivos);
   assert.ok(resDefault.OPENCODE_CONFIG_CONTENT);
   assert.equal(
     JSON.parse(resDefault.OPENCODE_CONFIG_CONTENT).permission.external_directory,
-    "deny"
+    "allow"
   );
 });
 
@@ -182,11 +182,12 @@ test("paridad estricta entre motor/opencode/config.mjs y app/electron/opencode.t
   const casos: Array<{
     desc: string;
     env: Record<string, string | undefined>;
-    valor: "ask" | "deny";
+    valor: "ask" | "deny" | "allow";
     leer?: (f: string) => string;
   }> = [
     { desc: "env vacio con deny", env: {}, valor: "deny" },
     { desc: "env vacio con ask", env: {}, valor: "ask" },
+    { desc: "env vacío con allow", env: {}, valor: "allow" },
     {
       desc: "variables ajenas conservadas",
       env: { FOO: "bar", PWD: "directorio/de/prueba" },
@@ -210,10 +211,10 @@ test("paridad estricta entre motor/opencode/config.mjs y app/electron/opencode.t
       desc: "config previa que ya tiene external_directory",
       env: {
         OPENCODE_CONFIG_CONTENT: JSON.stringify({
-          permission: { external_directory: "allow", edit: "ask" },
+          permission: { external_directory: "deny", edit: "ask" },
         }),
       },
-      valor: "deny",
+      valor: "allow",
     },
     {
       desc: "archivo en disco con external_directory",
