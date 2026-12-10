@@ -1,7 +1,6 @@
 // La llamada a un worker de otro motor: programa, argv, entorno y a dónde va su salida. Copia del armado de agy, codex y dsh
 // (armar_llamada) y de `correr` (los `exec` de cada motor) de motor/bin/pa. dsh y opencode corren por su runner node, que ya es
 // node (motor/dsh/correr.mjs, motor/opencode/correr.mjs): se lanza ese mismo archivo, no hay copia en TS.
-import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { llamadaAgy } from "../../../agy-llamada.ts";
@@ -70,8 +69,6 @@ export interface DatosLlamada {
   env: Env;
   io: Pick<Io, "err">;
   plat?: Plataforma;
-  /** `git rev-parse --git-common-dir` (codex): para los tests; default, el git de verdad. */
-  gitComun?: (rutaTrabajo: string) => string;
 }
 
 export interface Llamada {
@@ -104,10 +101,6 @@ const BASE_WORKER: Env = { PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDIT
 /** Lo de todo worker más la etiqueta de la corrida: lo que deje vivo se encuentra por ella (procesos-corrida.ts). */
 const baseDe = (ts: string): Env => (ts ? { ...BASE_WORKER, [VAR_CORRIDA]: ts } : BASE_WORKER);
 
-function gitComunReal(rutaTrabajo: string): string {
-  const r = spawnSync("git", ["-C", rutaTrabajo, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", windowsHide: true });
-  return r.status === 0 ? (r.stdout ?? "").replace(/\n+$/, "") : "";
-}
 const segundos = (x: string | undefined, d: number) => (x && /^[0-9]+$/.test(x) && Number(x) > 0 ? Number(x) : d);
 
 /**
@@ -178,40 +171,33 @@ export function armarLlamada(d: DatosLlamada): Llamada {
   }
 
   if (d.motor === "codex") {
-    // El sandbox protege el .git del worktree aun con --add-dir. El commit lo hace pa al cerrar.
-    const p = promptCon() + (d.leer ? "" :
-      "\n\nPara esta corrida de Codex, este párrafo tiene prioridad sobre las indicaciones anteriores sobre commits y tests. " +
-      "No corras `git add` ni `git commit`: el sandbox no deja escribir en git. Dejá los cambios en el árbol y, si estás en un worktree de la corrida, pa los commitea al terminar. " +
-      "Los tests que abren sockets locales no corren en el sandbox. Corré los archivos de prueba que tocaste con `node scripts/test.mjs <archivo>` y decí en VERIFICACION cuáles no pudiste correr.");
     const base = d.modelo.startsWith("codex:") ? d.modelo.slice(6) : d.modelo;
     const ultimo = path.join(d.dir, `${d.ts}.codex-ultimo`);
+    // codex.cmd necesita valores sin comillas internas. Codex los interpreta como texto.
+    const q = plat === "win32" ? "" : '"';
     const args = [
       "exec",
       "--json",
       "-m",
       base.includes("-") ? base.slice(0, base.lastIndexOf("-")) : base,
       "-c",
-      `model_reasoning_effort="${d.modelo.slice(d.modelo.lastIndexOf("-") + 1)}"`,
+      `model_reasoning_effort=${q}${d.modelo.slice(d.modelo.lastIndexOf("-") + 1)}${q}`,
       "-c",
-      'approval_policy="never"',
+      `approval_policy=${q}never${q}`,
       "--sandbox",
-      d.leer ? "read-only" : "workspace-write",
+      d.leer ? "read-only" : "danger-full-access",
+      // La búsqueda web de Codex funciona aunque la terminal de sólo lectura no tenga red.
+      ...(d.leer ? ["-c", "web_search=live"] : []),
       "-C",
       d.rutaTrabajo,
       "--output-last-message",
       ultimo,
+      "-",
     ];
-    if (!d.leer) {
-      const g = (d.gitComun ?? gitComunReal)(d.rutaTrabajo);
-      if (g) args.push("--add-dir", g);
-      if (d.env.CARGO_TARGET_DIR) args.push("--add-dir", d.env.CARGO_TARGET_DIR);
-      if (existeArchivo(d.mapaProy)) args.push("--add-dir", path.dirname(d.mapaProy));
-    }
-    args.push("-");
     return {
       cmd: "codex",
       args,
-      stdin: p,
+      stdin: promptCon(),
       cwd: d.rutaTrabajo,
       env: conCuenta(conShims({ ...d.env, ...baseDe(d.ts) }, plat), d.cuenta),
       exporta: {},

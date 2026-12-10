@@ -6,8 +6,8 @@ import { test, type TestContext } from "node:test";
 import { enlazarDir } from "../electron/cli/base/enlaces.ts";
 import { gitOk } from "../electron/cli/base/git.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
-import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
-import { armarLlamada, type DatosLlamada, type Llamada } from "../electron/cli/pa/motores/llamada.ts";
+import { contratoClaude, lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { armarLlamada, contratoBase, type DatosLlamada, type Llamada } from "../electron/cli/pa/motores/llamada.ts";
 import { rutasParaCommit } from "../electron/cli/pa/worktrees.ts";
 
 function carpeta(t: TestContext): string {
@@ -22,9 +22,9 @@ const textoPrompt = (l: Llamada): string => l.json === "agy"
 
 function datosLlamada(raiz: string): DatosLlamada {
   return {
-    motor: "codex", modelo: "codex:gpt-6-sol-high", contrato: "Commiteá antes del test.", prompt: "Hacé el cambio.",
+    motor: "codex", modelo: "codex:gpt-6-sol-high", contrato: contratoBase("codex"), prompt: "Hacé el cambio.",
     rutaTrabajo: raiz, ruta: raiz, rama: "pa/demo/1", dir: raiz, ts: "1", hb: path.join(raiz, "hb"),
-    mapaProy: path.join(raiz, "mapa"), gitComun: () => "", env: { CLAUDE_CONFIG_DIR: raiz }, io: { err: () => {} },
+    mapaProy: path.join(raiz, "mapa"), env: { CLAUDE_CONFIG_DIR: raiz }, io: { err: () => {} },
   };
 }
 
@@ -37,24 +37,18 @@ test("elige rutas literales de altas, bajas y cambios, sin cachés ni directorio
   ]);
 });
 
-test("sólo el prompt de Codex escritor explica el commit de pa y el límite de los tests", (t) => {
-  const datos = datosLlamada(carpeta(t));
-  const motores: [DatosLlamada["motor"], string][] = [
-    ["codex", datos.modelo], ["agy", "gemini-4-neon-high"], ["dsh", "dsh:ollama/qwen3"], ["opencode", "opencode:opencode/big-pickle"],
-  ];
-  for (const [motor, modelo] of motores) {
-    for (const leer of [false, true]) {
-      const llamada = armarLlamada({ ...datos, motor, modelo, leer });
-      const prompt = textoPrompt(llamada);
-      if (motor === "codex" && !leer) {
-        assert.match(prompt, /No corras `git add` ni `git commit`/);
-        assert.match(prompt, /pa los commitea al terminar/);
-        assert.match(prompt, /sockets locales.*node scripts\/test\.mjs <archivo>.*VERIFICACION/);
-      } else {
-        assert.doesNotMatch(prompt, /pa los commitea al terminar|sockets locales/);
-      }
-    }
-  }
+test("el contrato de Codex conserva la instrucción de commit y distingue el modo lectura", async (t) => {
+  const { pa, c } = await repo(t);
+  const datos = datosLlamada(c.rutaTrabajo);
+  const prompt = textoPrompt(armarLlamada({ ...datos, contrato: contratoClaude(pa, c) }));
+  const instruccion = /Commiteá ANTES de cualquier comando largo \(tests, builds\), no al final/;
+  assert.match(contratoBase("claude"), instruccion);
+  assert.match(prompt, instruccion);
+  assert.match(prompt, /Agregá los archivos que tocaste, uno por uno/);
+  assert.doesNotMatch(prompt, /No corras `git add` ni `git commit`|pa los commitea al terminar|sockets locales/);
+  const lectura = contratoClaude(pa, { ...c, leer: true });
+  assert.match(lectura, /Modo LECTURA:.*No escribís nada.*web_search/);
+  assert.doesNotMatch(lectura, /WebSearch y WebFetch/);
 });
 
 test("Codex y agy pasan 40 000 caracteres por stdin también para Windows", () => {

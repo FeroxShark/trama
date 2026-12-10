@@ -38,7 +38,7 @@ function escenario(t: TestContext, memoria: string | null = "- [Gusto](gusto.md)
   }
   const datos: DatosLlamada = {
     motor: "dsh", modelo: "dsh:deepseek/v4", contrato: "C", prompt: "Hacé el cambio.", rutaTrabajo, ruta, rama: "pa/demo/1", dir: raiz, ts: "1",
-    hb: path.join(raiz, "hb"), mapaProy: path.join(raiz, "mapa"), gitComun: () => "", env, io, plat,
+    hb: path.join(raiz, "hb"), mapaProy: path.join(raiz, "mapa"), env, io, plat,
   };
   return { raiz, claude, mem, datos };
 }

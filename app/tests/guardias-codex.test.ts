@@ -105,6 +105,9 @@ test("git.mjs: lo bloqueado sale con 2 y BLOQUEADO por stderr; lo permitido lleg
     assert.equal(ok.status, 7);
     // en Windows el git falso es un .cmd: va por el shell con cada argumento entre comillas dobles (el git real es un .exe, sin shell)
     assert.match(ok.stdout, /FALSO-git "?add"? "?a\.ts"?/);
+    const commit = correrMjs("git", ["commit", "-m", "cambio"], d);
+    assert.equal(commit.status, 7);
+    assert.match(commit.stdout, /FALSO-git "?commit"? "?-m"? "?cambio"?/);
   }));
 
 test("cargo.mjs: lo bloqueado sale con 2; lo permitido llega al cargo de verdad con su código", () =>

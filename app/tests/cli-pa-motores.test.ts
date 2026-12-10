@@ -175,7 +175,6 @@ function datos(motor: DatosLlamada["motor"], modelo: string, extra: Partial<Dato
     mapaProy: path.join(r, "mapa.md"),
     env: { HOME: path.join(r, "home"), PATH: "/usr/bin", TRAMA_CLAVES: path.join(r, "claves.env"), PA_CODEX_SHIMS: "/shims", OPENCODE_API_KEY: "" },
     io,
-    gitComun: () => "",
     plat: "linux",
     ...extra,
   };
@@ -197,14 +196,20 @@ test("armarLlamada agy: stdout al stream, PA_AGY_* exportadas y la cuenta sólo 
 });
 
 test("armarLlamada codex: shims primeros en el PATH (en Windows, los .cmd con ; y PA_NODE), latido y el último mensaje a borrar", () => {
-  const l = armarLlamada(datos("codex", "codex:gpt-6-luna-medium", { gitComun: () => "/repo/.git", env: { ...datos("codex", "x").env, PA_CODEX_LATIDO_S: "5" } }));
+  const d = datos("codex", "codex:gpt-6-luna-medium");
+  d.env.PA_CODEX_LATIDO_S = "5";
+  d.env.CARGO_TARGET_DIR = "/target";
+  const l = armarLlamada(d);
   assert.equal(l.env.PATH, "/shims:/usr/bin");
   assert.deepEqual(l.latido, { tool: "codex", cadaS: 5 });
   assert.ok(l.borrarAntes[0]!.endsWith(".codex-ultimo"));
   assert.deepEqual(l.args.slice(0, 6), ["exec", "--json", "-m", "gpt-6-luna", "-c", 'model_reasoning_effort="medium"']);
-  assert.ok(l.args.includes("/repo/.git"));
+  assert.deepEqual(l.args.slice(l.args.indexOf("--sandbox"), l.args.indexOf("-C")), ["--sandbox", "danger-full-access"]);
+  assert.ok(!l.args.includes("--add-dir"));
+  const lector = armarLlamada({ ...d, leer: true });
+  assert.deepEqual(lector.args.slice(lector.args.indexOf("--sandbox"), lector.args.indexOf("-C")), ["--sandbox", "read-only", "-c", "web_search=live"]);
   const w = armarLlamada(datos("codex", "codex:gpt-6.2-astra-xhigh", { plat: "win32" }));
-  assert.deepEqual(w.args.slice(0, 6), ["exec", "--json", "-m", "gpt-6.2-astra", "-c", 'model_reasoning_effort="xhigh"']);
+  assert.deepEqual(w.args.slice(0, 8), ["exec", "--json", "-m", "gpt-6.2-astra", "-c", "model_reasoning_effort=xhigh", "-c", "approval_policy=never"]);
   assert.equal(w.env.PATH, "/shims;/usr/bin");
   assert.equal(w.env.PA_NODE, process.execPath);
   assert.equal(l.env.PA_NODE, undefined);

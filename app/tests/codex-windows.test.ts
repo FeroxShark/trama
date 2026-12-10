@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { hallarCodex } from "../electron/binario.ts";
+import { hallarCodex, paraLanzar } from "../electron/binario.ts";
+import { armarLlamada } from "../electron/cli/pa/motores/llamada.ts";
 
 const home = "C:\\Users\\gonza";
 const env = { APPDATA: "C:\\Users\\gonza\\AppData\\Roaming", PATH: "C:\\Windows\\System32" };
@@ -32,7 +33,6 @@ test("Windows: el codex.exe de la app de escritorio (la versión más nueva de ~
 
 test("Windows: los argumentos de codex.cmd no llevan comillas dobles y paraLanzar no tira", async () => {
   const { argsCodex } = await import("../electron/codex-stream.ts");
-  const { paraLanzar } = await import("../electron/binario.ts");
   const x = { modelo: "gpt-5.4", effort: "medium", sandbox: "workspace-write", cwd: "C:\\proj", imagenes: [], thread: null };
   const args = argsCodex(x, "win32");
   assert.ok(args.includes("model_reasoning_effort=medium"));
@@ -45,4 +45,21 @@ test("Windows: los argumentos de codex.cmd no llevan comillas dobles y paraLanza
   assert.doesNotThrow(() => paraLanzar("C:\\Users\\gonza\\AppData\\Roaming\\npm\\codex.cmd", retomaImgs, {}, "win32"));
   // Linux conserva las comillas TOML
   assert.ok(argsCodex(x, "linux").includes('model_reasoning_effort="medium"'));
+});
+
+test("Windows: el escritor de Codex tiene acceso completo y el lector tiene búsqueda web", () => {
+  const ruta = "C:\\Mi proyecto";
+  for (const leer of [false, true]) {
+    const { args } = armarLlamada({
+      motor: "codex", modelo: "codex:gpt-6-sol-high", contrato: "C", prompt: "T", leer, compartir: false,
+      rutaTrabajo: ruta, ruta, rama: "pa/demo/1", dir: ruta, ts: "1", hb: "", mapaProy: "",
+      env: { ...env, CARGO_TARGET_DIR: "C:\\target" }, io: { err: () => {} }, plat: "win32",
+    });
+    assert.deepEqual(args.slice(args.indexOf("--sandbox"), args.indexOf("-C")), leer
+      ? ["--sandbox", "read-only", "-c", "web_search=live"]
+      : ["--sandbox", "danger-full-access"]);
+    assert.ok(!args.includes("--add-dir"));
+    assert.equal(args.at(-1), "-");
+    assert.doesNotThrow(() => paraLanzar("C:\\Trama\\codex.cmd", args, env, "win32"));
+  }
 });

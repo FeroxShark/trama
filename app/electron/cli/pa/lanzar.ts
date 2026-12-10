@@ -408,8 +408,11 @@ export function leccionesBloque(dir: string): string {
 
 const TXT_FLOJO =
   'Trabajá en pasos chicos: un cambio por vez, corré la verificación después de CADA cambio y commiteá cuando pase antes de seguir con el próximo. Si algo falla, arreglalo antes de tocar otra cosa. Quedate en los archivos de la tarea: nada de refactors ni de "ya que estoy". Si la tarea es más grande de lo que pinta, hacé la parte que cierra, commiteala y decí en DECISION cómo partir el resto.';
-/** El contrato de `--leer`. La terminal se llama Bash en Claude y run_command en agy; la búsqueda, WebSearch/WebFetch o search_web/read_url_content. */
+/** El contrato de `--leer` menciona las herramientas que tiene cada motor. */
 const txtLeer = (motor: string): string => {
+  if (motor === "codex") {
+    return "Modo LECTURA: podés leer archivos y correr comandos de lectura. No escribís nada. Para buscar en internet usá web_search. Si una herramienta te bloquea el acceso, decilo en DECISION. Sólo afirmá lo que pudiste comprobar.";
+  }
   const agy = motor === "agy";
   const terminal = agy ? "run_command" : "Bash";
   const web = agy ? "search_web y read_url_content" : "WebSearch y WebFetch";
