@@ -6,6 +6,10 @@
 /** Sólo-TS (el bash está congelado): tareas chicas. Va como última línea del contrato; tests/cli-pa.test.ts y la paridad la sacan para comparar. */
 export const FRASE_COMPACTA = "Si tu contexto se compacta, cerrá el pedazo que estás haciendo, hacé commit y terminá con SIGUE: lo que falta.";
 
+/** Sólo-TS: pruebas contra la sesión real y procesos que quedan. Una sola línea; se saca para comparar con el bash, como las otras. */
+export const FRASE_PRUEBAS =
+  "Tests que peguen texto, toquen audio, ventanas o datos del dueño: nunca contra la sesión real; corrélos con `python3 \"$PA_GUARDIA\" -- <comando>` (HOME y XDG_RUNTIME_DIR de prueba) o hacé que llamen a `guardia_pruebas.exigir()`. Lo que dejes corriendo, pa lo baja al terminar.";
+
 /**
  * Sólo-TS (el bash está congelado): lo que la guardia de borrado (motor/hooks/destructive-guard) frena y lo que deja pasar. Medido
  * el 2026-11-25: 244 de 1282 corridas perdieron turnos contra un hook, 85 por un `rm` de temporales. Va antes de FRASE_COMPACTA;
@@ -91,6 +95,7 @@ const CONTRATO_L = [
   "No compiles release ni instales nada (`tauri build`, `cargo <sub> --release`, `cargo install`): lo",
   "hace el jefe después de integrar (un hook lo bloquea). Probá con cargo test/check o build debug.",
   FRASE_GUARDIA,
+  FRASE_PRUEBAS,
   FRASE_COMPACTA,
 ];
 const CIERRE_TAREA_PRIMERA = "Te quedaste sin turnos. NO sigas con la tarea: cerrá.";

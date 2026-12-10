@@ -32,7 +32,7 @@ import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
-import { avisarFalta, conDueno, type Env, type Pa } from "./entorno.ts";
+import { avisarFalta, conDueno, v, type Env, type Pa } from "./entorno.ts";
 import {
   campoJson,
   decisionDe,
@@ -50,7 +50,7 @@ import {
   type Solapamiento,
 } from "./resultado-lanzar.ts";
 import { corregirDespertar, esDespertar } from "./despertar.ts";
-import { VAR_CORRIDA, avisoQuedaron, quedaronAlTerminar } from "./procesos-corrida.ts";
+import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker } from "./worktrees.ts";
 import { codexAgotadoHasta } from "./cupo-codex.ts";
@@ -886,10 +886,18 @@ export function guardarSesion(l: Lanzamiento, sid: string): void {
 
 // ---------------------------------------------------------------- correr
 
+/** La guardia de pruebas del motor (motor/scripts/guardia_pruebas.py), si está. */
+export function rutaGuardia(pa: { bin?: string }): string {
+  const f = pa.bin ? path.join(path.dirname(pa.bin), "scripts", "guardia_pruebas.py") : "";
+  return f && existsSync(f) ? f : "";
+}
+
 /** El env del claude: el de pa, más PA_WORKER y los editores de git apagados, más la cuenta (sólo en este proceso). */
 export function entornoClaude(l: Lanzamiento): Env {
   // La terminal de los agentes (Ajustes > General, Windows): PowerShell por defecto; en Linux no suma nada (terminal-agentes.ts).
   const e: Env = { ...l.pa.env, ...envTerminalAgentes(l.pa.plat, terminalAgentesGuardada()), ...l.envClaude, PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" };
+  const guardia = rutaGuardia(l.pa);
+  if (guardia) e.PA_GUARDIA = guardia;
   // la etiqueta de la corrida: lo que el worker deje vivo se encuentra por ella (procesos-corrida.ts)
   if (l.c.ts) e[VAR_CORRIDA] = l.c.ts;
   // un local: las ANTHROPIC_* del servidor van SÓLO en este proceso (regla de facturación)
@@ -1116,9 +1124,15 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     }
     o.senal?.removeEventListener("abort", matar);
     await guardarCambios();
-    // Lo que el worker dejó corriendo (un servidor de prueba, un script de espera) se avisa; no se baja. Nunca rompe a pa.
+    // Lo que el worker dejó corriendo (un servidor de prueba, un script de espera) se baja si está en el cgroup de pa; lo que no se
+    // puede bajar se avisa (procesos-corrida.ts). Nunca rompe a pa.
     try {
-      io.err(avisoQuedaron(c.ts, await quedaronAlTerminar(c.ts, { plat: pa.plat, graciaMs: o.graciaProcesosMs })));
+      const q = await quedaronAlTerminar(c.ts, { plat: pa.plat, graciaMs: o.graciaProcesosMs });
+      if (q.length && v(pa.env, "PA_DEJAR_PROCESOS", "") !== "1") {
+        const bajados = await bajarDeCorrida(c.ts, { plat: pa.plat });
+        io.err(avisoBajados(c.ts, bajados));
+        io.err(avisoQuedaron(c.ts, procesosDeCorrida(c.ts, { plat: pa.plat }).filter((p) => !bajados.some((b) => b.pid === p.pid))));
+      } else io.err(avisoQuedaron(c.ts, q));
     } catch {
       /* sin aviso */
     }

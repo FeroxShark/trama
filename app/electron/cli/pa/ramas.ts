@@ -7,7 +7,8 @@
 // Los candados son los de base/lock.ts con las mismas rutas de `lock/` que el bash como clave: interoperan entre `pa` de TS, no con
 // el flock del bash (la etapa 11 cambia todo junto).
 import { spawn } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { agregarLinea } from "../base/archivo.ts";
 import { esEjecutable, enPath } from "../base/buscar.ts";
@@ -446,6 +447,29 @@ function ultimasLineas(archivo: string, n: number): string[] {
   }
 }
 
+/** El entorno de `--integrar --tests`: HOME y XDG_* de prueba adentro de `base`, sin camino a la sesión real. Lo de compilar sigue. */
+export function aislarEnv(env: Env, base: string): Env {
+  const real = env.HOME ?? "";
+  const e: Env = { ...env };
+  for (const k of Object.keys(e)) if (/^(PIPEWIRE_|PULSE_|HYPRLAND_)|^(WAYLAND_DISPLAY|DISPLAY|SWAYSOCK)$/.test(k)) delete e[k];
+  const home = path.join(base, "home");
+  const run = path.join(base, "run");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  for (const [k, rel] of [["CARGO_HOME", ".cargo"], ["RUSTUP_HOME", ".rustup"], ["GIT_CONFIG_GLOBAL", ".gitconfig"]] as const)
+    if (real && !e[k] && existsSync(path.join(real, rel))) e[k] = path.join(real, rel);
+  return {
+    ...e,
+    HOME: home,
+    XDG_RUNTIME_DIR: run,
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${run}/sin-bus`,
+    XDG_CONFIG_HOME: path.join(home, ".config"),
+    XDG_DATA_HOME: path.join(home, ".local", "share"),
+    XDG_STATE_HOME: path.join(home, ".local", "state"),
+    XDG_CACHE_HOME: path.join(home, ".cache"),
+  };
+}
+
 /** `cmd_integrar`. */
 /**
  * Un repo con app/ (Trama) recompila su dist-electron al integrar: así los pa de la línea de comandos (motor/bin/pa, reparto, tablero,
@@ -660,9 +684,18 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     await soltar(l7, lg);
     l7 = lg = null;
     const tope = Number(v(pa.env, "PA_TESTS_MAX", "1800")) || 1800;
-    const envT: Env = { ...pa.env };
+    // los tests no ven la sesión real (HOME, XDG_RUNTIME_DIR, Hyprland, PipeWire, DBus): aislarEnv
+    const casa = pa.plat === "linux" && v(pa.env, "PA_TESTS_AISLAR", "") !== "0" ? mkdtempSync(path.join(os.tmpdir(), "pa-prueba-")) : "";
+    const envT: Env = casa ? aislarEnv(pa.env, casa) : { ...pa.env };
     if (existsSync(path.join(x.ruta, "Cargo.toml"))) envT.CARGO_TARGET_DIR = path.join(x.ruta, "target");
     const rcT = await correrTests(cmdTests, wt, logT, tope, envT, pa.plat);
+    if (casa) {
+      try {
+        rmSync(casa, { recursive: true, force: true });
+      } catch {
+        /* un resto en /tmp no frena nada */
+      }
+    }
     lg = await tomarGit(x, 60_000);
     if (!lg) {
       await soltar(l9);
@@ -674,6 +707,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
       await finIntegrar();
       io.err(`pa: NO integro: los tests de '${x.slug}' dieron rojo (rc ${rcT}${rcT === 124 ? `, se pasaron de ${v(pa.env, "PA_TESTS_MAX", "1800")}s` : ""}) sobre ${r}. ${ramaPpal} no se tocó. Log: ${logT}\n`);
       for (const l of ultimasLineas(logT, 15)) io.err(`    ${l}\n`);
+      if (casa) io.err("    Corrieron con HOME y XDG_RUNTIME_DIR de prueba; si de verdad necesitan los reales: PA_TESTS_AISLAR=0.\n");
       io.err(`    Que lo arregle el worker: pa '${x.proyecto}' --seguir --id ${t} 'los tests dan rojo: <qué>' (y después --integrar ${t} --tests).\n`);
       return 93;
     }

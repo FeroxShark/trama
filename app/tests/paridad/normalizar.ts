@@ -51,6 +51,7 @@ export function normalizar(texto: string, raices: Raices): string {
       .replace(/\nSi tu contexto se compacta, cerrá el pedazo[^\n]*/g, "")
       // El contrato: la frase de la guardia de borrado existe sólo en el pa de TypeScript: se borra de los dos.
       .replace(/\nBorrar: un hook frena siempre[^\n]*/g, "")
+      .replace(/\nTests que peguen texto, toquen audio[^\n]*/g, "")
       // El contrato: HALLAZGO y FALTA (opcionales) existen sólo en el pa de TypeScript: se borran de los dos.
       .replace(/\n(?:HALLAZGO|FALTA): \(opcional\)[^\n]*/g, "")
       // La ayuda: --indivisible existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.

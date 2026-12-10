@@ -51,10 +51,10 @@ Nada de `path.join(…, "..", "motor")` suelto. Si un worker sale siempre con el
 
 - **Además de worktrees, ramas y builds**, `pa --limpiar` (`cli/pa/limpiar.ts`; sin `--si` sólo muestra, `--json` suma `huerfanos` y `muertas`) cierra lo que `pa --estado` lista como HUÉRFANO y MURIÓ EN COLA, de más de 1 día (fijo, no depende de `--dias`): un `.running` sin proceso vivo (como `pa --parar` sobre un rastro muerto: `cerrarRunningMuerto` en `cli/pa/matar.ts`, `fin=` y fuera el `.running` y sus `.heartbeat*`; el pid sólo por `runningVivo`, a nadie se le manda señal) y una corrida `--async` muerta sin puesto (`corridasSinPuesto` en `cli/pa/async.ts`, la misma definición que usa `--estado`; se archiva con `fin=` y `archivado=` en su `.hilo`, que `--estado` ya no lista; los `.log` no se borran). Lo cubre `tests/limpiar-restos.test.ts`. Un hijo de `--async` que sale con error de uso (2) antes de tomar puesto borra su `.pid`/`.jefe`/`.leer` (`cerrarRastroRechazado` en `cli/pa/cli.ts`): no queda «MURIÓ EN COLA». El bash congelado no hace nada de esto.
 
-## Lo que un worker deja corriendo se avisa, no se baja (2026-11-25, sólo en el TS)
+## Lo que un worker deja corriendo se baja (2026-12-09, antes sólo se avisaba; sólo en el TS)
 
 - **Todo worker sale con `PA_CORRIDA=<id>` en el entorno** (`entornoClaude` en `cli/pa/lanzar.ts`; `baseDe` en `cli/pa/motores/llamada.ts` para agy, codex y opencode). El Bash de Claude corre cada comando con setsid, así que lo que el worker lanza en segundo plano (un servidor de prueba, un script de espera) no cuelga de su árbol; el entorno sí se hereda. Medido: dos `vigilar.py` de un worker seguían vivos dos días después.
-- **`pa` avisa y no mata** (`cli/pa/procesos-corrida.ts`): al terminar la corrida, por stderr, «la corrida X terminó y dejó N procesos corriendo: pid cmd…; si sobran: kill …» (lo que está saliendo tiene 2 s de gracia; sin nada vivo no espera); y `pa --estado` lista «QUEDÓ VIVO» por cada corrida de ESE estado que ya no corre y tiene procesos con su etiqueta. No se baja nada solo: puede ser a propósito (el worker que reinicia un servicio del dueño). Una corrida que no es del estado no se nombra: así los tests que corre un worker no ven al worker.
+- **`pa` baja lo de la corrida** (`bajarDeCorrida`, `cli/pa/procesos-corrida.ts`): al terminar, TERM y a los 3 s KILL a los procesos que tienen `PA_CORRIDA=<id>` **y** están en el mismo cgroup que `pa` (nunca `pa` ni sus padres). Lo que está en otro cgroup (un servicio reiniciado con `systemctl`, `systemd-run`) no se toca y se avisa; sin cgroup legible, sólo se avisa. `PA_DEJAR_PROCESOS=1` vuelve a sólo avisar. `pa --estado` sigue listando «QUEDÓ VIVO».
 - Sólo Linux (lee `/proc/<pid>/environ`, con `entornos` de `electron/huerfanos.ts`). FALTA EN Windows: no hay cómo leer el entorno de otro proceso sin un binario propio; ahí devuelve vacío. Lo cubre `tests/procesos-corrida.test.ts`.
 
 ## El worker que despierta después de su respuesta final (2026-11-25, sólo en el TS)
@@ -71,3 +71,13 @@ arranque y con cada versión (`app/electron/comandos-instalar.ts`): copia app, m
 escribe lanzadores con la marca `# trama-comando-appimage`. Sólo reescribe los que tienen esa marca; no toca un comando ajeno ni el enlace
 de `instalar-producto.sh`. Qué viaja en la AppImage: `extraResources` de `app/electron-builder.yml` y `scripts/preparar-comandos-linux.mjs`.
 En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`). Prueba: `motor/scripts/probar-appimage-limpia.sh`.
+
+## Pruebas contra la sesión real (2026-12-09)
+
+- **Guardia** `motor/scripts/guardia_pruebas.py` (el worker la tiene en `$PA_GUARDIA`): `python3 "$PA_GUARDIA" -- <comando>` corre con HOME/XDG_RUNTIME_DIR de prueba y sin Hyprland, Wayland, PipeWire ni DBus reales; `guardia_pruebas.exigir()` (o `python3 "$PA_GUARDIA" || exit`) corta con 97 si el entorno es el real.
+- **`--integrar --tests`** corre los tests ya aislados (`aislarEnv`, `cli/pa/ramas.ts`; Linux). `PA_TESTS_AISLAR=0` lo apaga.
+
+## Instalar al integrar (2026-12-09)
+
+- `cli/pa/instalar.ts`: tras el ff-only, si `proyecto.toml` declara `[instalar] instalar`, el host coincide y lo integrado toca algo instalable, `--integrar` lo corre desde el tree principal (nunca un worktree, nunca con sudo, no en Windows), lista las copias que cambiaron, las que siguen distintas y las units a reiniciar. Reinicia solas únicamente las de `[integrar] reiniciar = [...]`. `PA_INSTALAR=0` lo apaga. Log: `<id>.instalar.log`.
+- `pa <proyecto> --instalado` sale 1 si hay copias instaladas distintas del repo. Pruebas: `tests/cli-pa-instalar.test.ts`.
