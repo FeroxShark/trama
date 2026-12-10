@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
+import { probar } from "../electron/cli/base/lock.ts";
 import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
-import { Admision, describirPuestos, grupoDeTope, memDisponibleMb, otrosWriters, puestoLibre, ramAlcanza, ramReservadaMb, workersSueltos } from "../electron/cli/pa/puestos.ts";
+import { Admision, describirPuestos, grupoDeTope, lockDePuesto, memDisponibleMb, otrosWriters, puestoLibre, ramAlcanza, ramReservadaMb, workersSueltos } from "../electron/cli/pa/puestos.ts";
 import { Modelos, problemaModelos, topeDeGrupo, type TopeVivos } from "../electron/cli/pa/modelos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 
@@ -102,7 +103,36 @@ test("puestos: un .running con el hijo vivo (murió su pa, sobrevive el worker) 
   await sale(() => a.tomarPuesto(), 75);
   assert.equal(existsSync(run), true, "el .running del worker vivo se conserva");
   assert.equal(existsSync(path.join(s.state, "demo", "t1.puesto")), false, "no tomó el puesto");
-  assert.equal(await puestoLibre(s.proy("x"), "1"), true, "soltó el lock del puesto");
+  assert.equal(await puestoLibre(s.proy("x"), "1"), false, "puestoLibre ve el puesto ocupado por el hijo vivo");
+  assert.equal(await probar(lockDePuesto(s.proy("x"), "1"), { plat: s.pa.plat, env: s.pa.env }), false, "soltó el lock del puesto");
+});
+
+test("puestos: puestoLibre ve ocupado un puesto cuyo hijo sigue vivo; con otro puesto libre lo saltea; al soltar se reutiliza (#2495)", async () => {
+  // Murió el pa pero el hijo sigue vivo: puestoLibre debe decir false y otra corrida con 2 puestos saltea al 2 sin tocar el .running del 1
+  const s = armar({ PA_PUESTOS: "2", PA_TOPE: "4" });
+  mkdirSync(s.state, { recursive: true });
+  const run1 = path.join(s.state, "demo.running");
+  writeFileSync(run1, `id=w-vivo\npid=${process.pid}\npa_pid=999999999\njefe=jefa\ntarea=worker suelto\n`);
+  assert.equal(await puestoLibre(s.proy("x"), "1"), false, "el puesto con hijo vivo no está libre");
+  const b = new Admision(s.proy("t2"));
+  await b.tomarPuesto();
+  assert.equal(b.puesto, "2");
+  assert.equal(existsSync(run1), true, "preservó el .running del puesto 1");
+  await b.soltarTodo();
+
+  // Al soltar normalmente un puesto con .running propio (aunque el pid siga vivo en el test), el puesto queda libre y se reutiliza
+  const s2 = armar({ PA_PUESTOS: "1", PA_TOPE: "4" });
+  const c = new Admision(s2.proy("c1"));
+  await c.tomarPuesto();
+  writeFileSync(c.run, `id=c1\npid=${process.pid}\njefe=jefa\ntarea=termina bien\n`);
+  await c.soltarPuesto();
+  assert.equal(existsSync(c.run), false, "soltarPuesto limpió su propio .running");
+  assert.equal(await puestoLibre(s2.proy("x"), "1"), true, "el puesto soltado queda libre");
+  await c.soltarTodo();
+  const d = new Admision(s2.proy("c2"));
+  await d.tomarPuesto();
+  assert.equal(d.puesto, "1");
+  await d.soltarTodo();
 });
 
 test("tope global: con PA_TOPE=1 y un worker vivo, el segundo sale 75 con el motivo y los vivos; al soltar entra", async () => {
@@ -117,7 +147,7 @@ test("tope global: con PA_TOPE=1 y un worker vivo, el segundo sale 75 con el mot
   await sale(() => b.tomarPuesto(), 75);
   assert.match(s.err(), /tope global: ya hay 1 worker\(s\) vivos entre todos los proyectos y el tope es 1 \(PA_TOPE\):\n    demo \(puesto 1\): id t1 · jefe j · algo\n/);
   await a.soltarTodo();
-  rmSync(path.join(s.state, "demo.running")); // el worker terminó y limpió su .running
+  assert.equal(existsSync(path.join(s.state, "demo.running")), false, "soltarTodo limpió el .running propio");
   const c = new Admision(s.proy("t3"));
   await c.tomarPuesto();
   assert.equal(c.puesto, "1");

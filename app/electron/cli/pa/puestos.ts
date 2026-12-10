@@ -70,8 +70,12 @@ function runnings(state: string, filtro: (nombre: string) => boolean = () => tru
 /** `lock_de_puesto`: el lock del puesto k (`lock/<slug>`, `lock/<slug>@k`, `lock/<slug>@aca`). */
 export const lockDePuesto = (x: Proyecto, k: string) => path.join(x.pa.lockdir, `${x.slug}${sufPuesto(k)}`);
 
-/** `puesto_libre`: nadie tiene el lock del puesto (sondeo que no toma nada ni estorba a otro sondeo). */
-export const puestoLibre = async (x: Proyecto, k: string) => !(await probar(lockDePuesto(x, k), { plat: x.pa.plat, env: x.pa.env }));
+/** `.running` del puesto k (`<slug>.running`, `<slug>@k.running`, `<slug>@aca.running`). */
+const runDePuesto = (x: Proyecto, k: string) => path.join(x.pa.state, `${x.slug}${sufPuesto(k)}.running`);
+
+/** `puesto_libre`: nadie tiene el lock del puesto ni un proceso vivo en su `.running` (sondeo que no toma nada ni estorba a otro sondeo). */
+export const puestoLibre = async (x: Proyecto, k: string) =>
+  !(await probar(lockDePuesto(x, k), { plat: x.pa.plat, env: x.pa.env })) && !runningVivo(runDePuesto(x, k));
 
 /** `otros_writers`: los otros writers vivos del proyecto (`<slug>.running` y `<slug>@*.running`), sin la corrida propia. */
 export function otrosWriters(x: Proyecto, tsPropio: string): { id: string; puesto: string; jefe: string; tarea: string }[] {
@@ -368,6 +372,13 @@ export class Admision {
   async soltarPuesto(): Promise<void> {
     const l = this.puestoLock;
     this.puestoLock = null;
+    // Borra su propio `.running` antes de liberar el lock: así un puesto soltado limpiamente queda libre para `puestoLibre` y para
+    // la siguiente corrida, mientras que un `pa` muerto a lo bruto conserva el `.running` de su hijo vivo.
+    if (l && this.puesto && existsSync(this.run) && leerCampo(this.run, "id") === this.x.ts) {
+      rmSync(this.run, { force: true });
+      rmSync(this.hb, { force: true });
+      rmSync(`${this.hb}.turnos`, { force: true });
+    }
     await l?.liberar();
   }
   /** `exec 9>&- 6>&-` (y el candado del tope si quedó): al salir. */
@@ -523,7 +534,7 @@ export class Admision {
           if (!l) continue;
           // Con el lock tomado pero un `.running` cuyo hijo sigue vivo: murió el `pa` que lo lanzó y sobrevive su worker. Ese puesto
           // sigue ocupado (otro `pa` le cambiaría la rama y borraría el `.running` con el que se lo encuentra): se suelta y se sigue.
-          const run = path.join(x.pa.state, `${x.slug}${sufPuesto(k)}.running`);
+          const run = runDePuesto(x, k);
           if (existsSync(run) && runningVivo(run)) {
             await l.liberar();
             continue;
