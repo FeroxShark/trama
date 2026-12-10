@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.44
+
+- Sidebar: at the top of the list, below «failed» and «waiting», the «Warm» strip gathers the Claude chats whose cache is still live, the one that cools first on top, with how long it has left and whether it is waiting for you. One click opens that chat, which also stays in its project. It folds to a single line showing the first to expire, and remembers being folded.
+
 ## 0.3.43
 
 - Lighter window while a chat is working: what arrives from the turn is drawn together with the heartbeat (one frame instead of two), the chat scroll is composited on the GPU and the bottom row of the input box is no longer measured on every change. With a turn streaming in, the window drops from about 29% of a core to 19%, and from 40 to 27 frames per second, with no visible changes.

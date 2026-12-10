@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.44
+
+- Barra: arriba de la lista, debajo de «falló» y «esperan», la tira «Calientes» junta los chats de Claude con el caché vigente, el que se enfría primero arriba, con cuánto le queda y si te espera. Un toque abre ese chat, que sigue también en su proyecto. Se pliega a una línea con el primero que vence, y se acuerda plegada.
+
 ## 0.3.43
 
 - Ventana más liviana con un chat trabajando: lo que llega del turno se dibuja junto con el latido (un cuadro en vez de dos), el scroll del chat se compone en la GPU y la fila de abajo de la caja ya no se mide en cada cambio. Con un turno llegando, la ventana pasa de unos 29 % de un núcleo a 19 %, y de 40 a 27 cuadros por segundo, sin cambios en lo que se ve.

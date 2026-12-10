@@ -11,7 +11,7 @@ import { proximoVencimiento } from "./activas";
 import { calientesDe, type Caliente } from "./calientes-logica";
 import { tonoRiel } from "./logo-logica";
 import { Reloj } from "./piezas";
-import "./calientes.css";
+import "./calientes-tira.css";
 
 type Props = {
   /** Los líderes que la barra conoce (con su nombre y sus subagentes); la tira filtra. */
