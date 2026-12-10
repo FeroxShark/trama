@@ -32,7 +32,7 @@ import { crearSubagentes } from "./subagentes.js";
 import { crearConsumo, TRANSCRIPTS } from "./consumo.ts";
 import { crearPasos } from "./pasos-worker.ts";
 import { crearArranque } from "./arranque.ts";
-import { resolverClaude } from "./binario.ts";
+import { fijarAlmacenAgy, resolverClaude } from "./binario.ts";
 import { crearHistorial } from "./historial.ts";
 import { crearIndiceClaudeCode, sidsDePa, vistaConvs } from "./claude-code.ts";
 import { armarHistorial, borrarDelHistorial, crearRegistroCierres, papeleraArchivoReal, rutaDeHistorial } from "./historial-chats.ts";
@@ -840,8 +840,11 @@ function mirarSl() {
   // Sin directorio no hay nada que mirar (y no se reintenta: sería polling); si el watcher cae, se rearma.
   for (const dir of [DIR, SESIONES]) mirarCarpeta(dir, avisar, { donde: "statusline", alRearmar: avisar });
   alCambiarCupos(avisar);
+  // agy lee la sesión siempre del archivo del token (binario.ts): se mira al arrancar y cada minuto, por si el login es de recién.
+  fijarAlmacenAgy();
   // Los cupos de las demás suscripciones (reparto): se releen cada minuto desde acá, no desde la vista.
   setInterval(() => {
+    fijarAlmacenAgy();
     if (hayClientes()) {
       sondeoDeFondo(() => lider.pedirUsoCuentas());
       avisar(); // el uso gratis de OpenCode lo anota el puente (otro proceso) en agotado.json: se relee acá

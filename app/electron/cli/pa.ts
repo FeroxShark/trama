@@ -3,6 +3,7 @@
 // vive sólo en motor/bin/pa (otros motores…) explica eso por stderr y sale 70 SIN haber hecho nada: el
 // envoltorio de motor/bin/pa (TRAMA_PA=ts) vuelve entonces al bash.
 import { spawnSync } from "node:child_process";
+import { fijarAlmacenAgy } from "../binario.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { cmdArchivar } from "./pa/archivar.ts";
 import { prepararAuditar } from "./pa/auditar.ts";
@@ -90,6 +91,7 @@ export const deps: Deps = {
 };
 
 if (esPrincipal(import.meta.url)) {
+  fijarAlmacenAgy(); // agy lee la sesión siempre del archivo (ver binario.ts)
   const io = { out: (s: string) => void process.stdout.write(s), err: (s: string) => void process.stderr.write(s) };
   main(process.argv.slice(2), process.env, io, deps).then(
     (rc) => {

@@ -20,7 +20,7 @@ import http from "node:http";
 import https from "node:https";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { carpetasNpm, envSinNavegador, hallarAgy, hallarClaude, paraLanzar } from "../binario.ts";
+import { carpetasNpm, envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, paraLanzar } from "../binario.ts";
 import { prefijoDsh } from "../dsh.ts";
 import { hayMotor } from "../motor-socket.ts";
 import { carpetaMotor, configTrama, esWindows, estadoHilos, homeDe, socketMotor } from "../rutas.ts";
@@ -307,4 +307,7 @@ export async function main(argv: string[], env: Env = process.env, out: (s: stri
   return 0;
 }
 
-if (esPrincipal(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (esPrincipal(import.meta.url)) {
+  fijarAlmacenAgy(); // agy lee la sesión siempre del archivo (ver binario.ts)
+  process.exitCode = await main(process.argv.slice(2));
+}

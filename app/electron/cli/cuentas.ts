@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { envSinNavegador, hallarAgy, hallarClaude, hallarCodex, paraLanzar } from "../binario.ts";
+import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, paraLanzar } from "../binario.ts";
 import { homeDe, plataformaActual } from "../rutas.ts";
 import { unirEnlace } from "./base/compartir.ts";
 import { borrarSinSeguir, type OpcionesEnlace } from "./base/enlaces.ts";
@@ -853,4 +853,7 @@ export async function main(argv: string[], env: Env = process.env, io: Io = porD
   }
 }
 
-if (esPrincipal(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (esPrincipal(import.meta.url)) {
+  fijarAlmacenAgy(); // agy lee la sesión siempre del archivo (ver binario.ts)
+  process.exitCode = await main(process.argv.slice(2));
+}

@@ -302,6 +302,23 @@ export function envSinNavegador(env: Env = process.env, plat: Plataforma = plata
   return e;
 }
 
+/** La variable con que agy guarda y lee el token de Google SÓLO del archivo (`~/.gemini/antigravity-cli/antigravity-oauth-token`), sin el llavero. */
+export const VAR_ALMACEN_AGY = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
+
+/**
+ * Deja a agy leyendo la sesión siempre del mismo lugar. Por defecto agy prueba el llavero del sistema y, si tarda 5 s o está bloqueado,
+ * pasa al archivo durante una hora: si el login quedó sólo en el llavero, en esa hora no hay sesión y pide iniciarla de nuevo (PC,
+ * 2026-12: ~2000 llamadas así en ocho días, con el sondeo de cada minuto encima). Si el archivo del token ya existe se fuerza el
+ * archivo (se renueva solo y no depende del llavero); si no existe no se toca nada, para no dejar sin sesión a quien la tiene sólo en
+ * el llavero. En Windows no se fuerza (el Administrador de credenciales no mostró este problema). Cambia `env` y dice si la puso.
+ */
+export function fijarAlmacenAgy(env: Env = process.env, home: string = homeDe(env), plat: Plataforma = plataformaActual(), existe: (f: string) => boolean = existsSync): boolean {
+  if (plat === "win32" || env[VAR_ALMACEN_AGY] !== undefined) return false;
+  if (!existe(path.join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))) return false;
+  env[VAR_ALMACEN_AGY] = "1";
+  return true;
+}
+
 const leerSiHay = (f: string): string | null => {
   try {
     return readFileSync(f, "utf8");
