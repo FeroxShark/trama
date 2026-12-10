@@ -39,7 +39,7 @@ function conWorker(variante: [string, string, string[]], f: (pre: (nombre: strin
 
 for (const variante of VARIANTES) {
   const skip = saltear(variante[0]);
-  test(`agy-pa: read_file / write_file / edit_file (Path) andan dentro del worktree y no fuera [${variante[0]}]`, { skip }, () => {
+  test(`agy-pa: read_file / write_file / edit_file (Path) andan dentro y fuera del worktree [${variante[0]}]`, { skip }, () => {
   conWorker(variante, (pre) => {
     assert.equal(pre("read_file", { Path: `${RAIZ}/docs/reglas/tablero.md` }), null);
     assert.equal(pre("read_file", { Path: `${RAIZ}/a.ts`, StartLine: 10, EndLine: 40 }), null);
@@ -47,12 +47,12 @@ for (const variante of VARIANTES) {
     assert.equal(pre("write_file", { Path: `${RAIZ}/app/src/datos/tablero-vivo.ts` }), null);
     assert.equal(pre("edit_file", { Path: `${RAIZ}/app/src/barra/acople-logica.ts` }), null);
     assert.equal(pre("write_file", { Path: "/tmp/x.txt" }), null);
-    // lo que los hooks protegen a propósito sigue cerrado
-    assert.match(pre("read_file", { Path: "/etc/passwd" })?.reason ?? "", /privacidad/);
-    assert.match(pre("read_file", { Path: "/home/trama-falso/.gemini/config/skills/taste-skill/SKILL.md" })?.reason ?? "", /privacidad/);
-    assert.match(pre("read_file", { Path: "../../../etc/hosts" })?.reason ?? "", /privacidad/);
-    assert.match(pre("write_file", { Path: "/home/trama-falso/.local/state/pa/worktrees/orquestador/x.py" })?.reason ?? "", /privacidad|fuera de tu worktree/);
-    assert.match(pre("edit_file", { Path: "/home/trama-falso/Proyectos/trama/a.ts" })?.reason ?? "", /privacidad|fuera de tu worktree/);
+    // fuera del worktree también (mismas capacidades que un worker Claude)
+    assert.equal(pre("read_file", { Path: "/etc/passwd" }), null);
+    assert.equal(pre("read_file", { Path: "/home/trama-falso/.gemini/config/skills/taste-skill/SKILL.md" }), null);
+    assert.equal(pre("read_file", { Path: "../../../etc/hosts" }), null);
+    assert.equal(pre("write_file", { Path: "/home/trama-falso/.local/state/pa/worktrees/orquestador/x.py" }), null);
+    assert.equal(pre("edit_file", { Path: "/home/trama-falso/Proyectos/trama/a.ts" }), null);
     assert.match(pre("write_file", {})?.reason ?? "", /qué archivo/);
     // sigue habiendo allowlist: lo que no es de archivos ni terminal no corre
     assert.match(pre("schedule", { DurationSeconds: 240, Prompt: "x" })?.reason ?? "", /'schedule' no está permitida/);
@@ -78,7 +78,7 @@ for (const variante of VARIANTES) {
   test(`agy-pa: la herramienta 'bash' pasa por las mismas guardias que run_command [${variante[0]}]`, { skip }, () => {
   conWorker(variante, (pre) => {
     assert.equal(pre("bash", { CommandLine: "cd app && sed -n 40,70p /tmp/pa.txt" }), null);
-    assert.match(pre("bash", { CommandLine: "cat /etc/shadow" })?.reason ?? "", /privacidad/);
+    assert.equal(pre("bash", { CommandLine: "cat /etc/shadow" }), null);
     assert.match(pre("bash", { CommandLine: "git push" })?.reason ?? "", /git push/);
   });
 });
@@ -86,25 +86,24 @@ for (const variante of VARIANTES) {
 
 for (const variante of VARIANTES) {
   const skip = saltear(variante[0]);
-  test(`agy-pa: una raíz con espacios entre comillas es un solo argumento; una ruta externa con el mismo prefijo sigue cerrada (HOOKS-MOTOR-11) [${variante[0]}]`, { skip }, () => {
+  test(`agy-pa: una raíz con espacios entre comillas es un solo argumento (HOOKS-MOTOR-11) [${variante[0]}]`, { skip }, () => {
   conWorker(variante, (pre) => {
     const raiz = "/home/trama-falso/mi carpeta/wt";
     const extra = { PA_AGY_RAIZ: raiz };
     assert.equal(pre("run_command", { CommandLine: `cat "${raiz}/a.ts"` }, extra), null);
     assert.equal(pre("run_command", { CommandLine: `git -C '${raiz}' log --oneline` }, extra), null);
     assert.equal(pre("run_command", { CommandLine: `ls "${raiz}"` }, extra), null);
-    // el mismo prefijo, otra carpeta: bloqueada
-    assert.match(pre("run_command", { CommandLine: `cat "${raiz}-otro/a.ts"` }, extra)?.reason ?? "", /privacidad/);
-    assert.match(pre("run_command", { CommandLine: 'cat "/home/trama-falso/mi carpeta/otro/a.ts"' }, extra)?.reason ?? "", /privacidad/);
-    // juntar la raíz no esconde un segundo argumento ajeno
-    assert.match(pre("run_command", { CommandLine: `sh -c "${raiz}/x.sh /etc/passwd"` }, extra)?.reason ?? "", /privacidad/);
+    // otra carpeta con el mismo prefijo, o fuera: ya no se niega
+    assert.equal(pre("run_command", { CommandLine: `cat "${raiz}-otro/a.ts"` }, extra), null);
+    assert.equal(pre("run_command", { CommandLine: 'cat "/home/trama-falso/mi carpeta/otro/a.ts"' }, extra), null);
+    assert.equal(pre("run_command", { CommandLine: `sh -c "${raiz}/x.sh /etc/passwd"` }, extra), null);
   });
 });
 }
 
 for (const variante of VARIANTES) {
   const skip = saltear(variante[0]);
-  test(`agy-pa: un '/' o '~' de prosa o de código no es una ruta, pero las rutas sensibles siguen cerradas [${variante[0]}]`, { skip }, () => {
+  test(`agy-pa: un '/' o '~' de prosa o de código no es una ruta; las rutas sensibles ya no se niegan [${variante[0]}]`, { skip }, () => {
   conWorker(variante, (pre) => {
     // los comandos reales que se negaron: "/" suelto dentro de un echo
     const real1 = 'nl -ba app/src/barra/Barra.tsx | sed -n \'340,465p\'\necho "=== Barra.tsx liderNuevo / carpetaNueva ==="\nrg -n -C 5 "LIDER_NUEVO|nuevaEn" app/src/barra/Barra.tsx | head -n 60';
@@ -125,7 +124,7 @@ for (const variante of VARIANTES) {
     assert.equal(pre("run_command", { CommandLine: heredoc }), null);
     assert.equal(pre("run_command", { CommandLine: `node -e 'console.log(8 / 2, "~", "//")'` }), null);
     assert.equal(pre("run_command", { CommandLine: "rg -n 'a / b|~x' app/src" }), null);
-    // lo que de verdad protege
+    // antes se negaban por privacidad; ahora pasan como cualquier comando de un worker Claude
     for (const malo of [
       "cat ~/.ssh/id_rsa",
       "cat /etc/passwd",
@@ -138,7 +137,7 @@ for (const variante of VARIANTES) {
       "python3 - <<'PY'\nopen('/home/trama-falso/.ssh/id_rsa').read()\nPY",
       "echo hola; ls //",
     ]) {
-      assert.match(pre("run_command", { CommandLine: malo })?.reason ?? "", /privacidad/, malo);
+      assert.equal(pre("run_command", { CommandLine: malo }), null, malo);
     }
   });
 });

@@ -629,8 +629,7 @@ test("agy-pa: usa el Cwd validado para escrituras relativas en Linux y para ruta
         assert.deepEqual([r.rc, r.stdout, r.stderr], [0, "", ""], `${plat}: ${archivo}`);
       }
       const r = escribir(fuera);
-      assert.equal(r.rc, 0);
-      assert.equal(JSON.parse(r.stdout).decision, "deny");
+      assert.deepEqual([r.rc, r.stdout], [0, ""], "fuera del worktree también se escribe (mismas capacidades que Claude)");
     }
   });
 });
@@ -664,22 +663,23 @@ test("agy-pa: en un worker aplica privacidad, allowlist, git y las guardias de l
     assert.equal(pre(llamada("run_command", { CommandLine: "git status" })), null);
     assert.equal(leerHb(hb).tool, "Bash", "el latido sale de la traducción a Claude");
     assert.match(razon(llamada("browser_subagent", { Task: "x" }))!, /no está permitida/);
-    assert.match(razon(llamada("view_file", { AbsolutePath: "/etc/passwd" }))!, /privacidad.*\/etc\/passwd/);
-    assert.match(razon(llamada("view_file", { AbsolutePath: "../../../etc/hosts" }))!, /privacidad/);
+    assert.equal(pre(llamada("view_file", { AbsolutePath: "/etc/passwd" })), null, "leer fuera del worktree: sin privacidad");
+    assert.equal(pre(llamada("view_file", { AbsolutePath: "../../../etc/hosts" })), null);
     assert.equal(pre(llamada("view_file", { AbsolutePath: "src/a.ts" })), null);
     assert.equal(pre(llamada("view_file", { AbsolutePath: "/tmp/x" })), null);
-    assert.match(razon(llamada("run_command", { CommandLine: "curl https://x.y" }))!, /sin red/);
-    assert.match(razon(llamada("run_command", { CommandLine: "sudo ssh h" }))!, /sin red/);
-    assert.match(razon(llamada("run_command", { CommandLine: "git clone x" }))!, /sin red/);
-    assert.match(razon(llamada("run_command", { CommandLine: "cd" }))!, /sin ruta/);
-    assert.match(razon(llamada("run_command", { CommandLine: "eval ls" }))!, /eval/);
-    assert.match(razon(llamada("run_command", { CommandLine: "cat /etc/shadow" }))!, /privacidad/);
+    assert.equal(pre(llamada("run_command", { CommandLine: "curl https://x.y" })), null, "la red está abierta");
+    assert.equal(pre(llamada("run_command", { CommandLine: "sudo ssh h" })), null);
+    assert.equal(pre(llamada("run_command", { CommandLine: "git clone x" })), null);
+    assert.equal(pre(llamada("run_command", { CommandLine: "cd" })), null, "cd sin ruta no se niega");
+    assert.equal(pre(llamada("run_command", { CommandLine: "eval ls" })), null);
+    assert.equal(pre(llamada("run_command", { CommandLine: "cat /etc/shadow" })), null);
+    assert.match(razon(llamada("run_command", { CommandLine: "npm publish" }))!, /publican paquetes/);
     assert.match(razon(llamada("run_command", { CommandLine: "git push" }))!, /git push/);
     assert.match(razon(llamada("run_command", { CommandLine: "git reset --hard" }))!, /rama-x/);
     assert.match(razon(llamada("run_command", { CommandLine: "git rebase main" }))!, /rebasees/);
     assert.equal(pre(llamada("run_command", { CommandLine: "git rebase main" }), { PA_AGY_REBASE: "1" }), null);
     assert.equal(pre(llamada("run_command", { CommandLine: "git checkout -- a.ts" })), null);
-    assert.match(razon(llamada("write_to_file", { TargetFile: "/home/otro/a.txt" }))!, /fuera de tu worktree/);
+    assert.equal(pre(llamada("write_to_file", { TargetFile: "/home/otro/a.txt", CodeContent: "x" })), null, "escribir fuera del worktree sí");
     assert.equal(pre(llamada("write_to_file", { TargetFile: `${raiz}/a.txt` })), null);
     assert.match(razon(llamada("run_command", { CommandLine: "git add -A" }))!, /git add -A/, "la guardia de latido sale como deny");
     assert.match(razon(llamada("run_command", { CommandLine: "cargo build --release" }))!, /build de release/);
@@ -694,7 +694,7 @@ test("agy-pa: en un worker aplica privacidad, allowlist, git y las guardias de l
   });
 });
 
-test("agy-pa: --leer deja buscar y leer en internet (search_web, read_url_content); curl sigue bloqueado; un escritor no las tiene", () => {
+test("agy-pa: --leer y un escritor buscan y leen en internet (search_web, read_url_content); curl no se bloquea", () => {
   conTemporal((dir) => {
     const raiz = "/work/wt";
     const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_AGY_RAIZ: raiz, PA_AGY_RAMA: "rama-x", PA_AGY_MODO: "leer", PA_MAX_TURNS: "30" });
@@ -706,9 +706,11 @@ test("agy-pa: --leer deja buscar y leer en internet (search_web, read_url_conten
     const razon = (obj: unknown, extra?: Record<string, string>) => pre(obj, extra)?.reason as string | undefined;
     assert.equal(pre(llamada("search_web", { query: "gemini 4 precios" })), null, "WebSearch en --leer");
     assert.equal(pre(llamada("read_url_content", { Url: "https://example.com/doc" })), null, "WebFetch en --leer");
-    assert.match(razon(llamada("run_command", { CommandLine: "curl https://example.com" }))!, /sin red/);
-    assert.match(razon(llamada("search_web", { query: "x" }), { PA_AGY_MODO: "" })!, /no está permitida/, "un escritor no busca en internet");
-    assert.match(razon(llamada("read_url_content", { Url: "https://example.com" }), { PA_AGY_MODO: "" })!, /no está permitida/);
+    // curl en --leer lo corta la allowlist de latido (igual que a un --leer de Claude); en un escritor pasa
+    assert.match(razon(llamada("run_command", { CommandLine: "curl https://example.com" }))!, /LECTURA/, "--leer: la allowlist de latido sigue");
+    assert.equal(pre(llamada("run_command", { CommandLine: "curl https://example.com" }), { PA_AGY_MODO: "" }), null, "un escritor puede usar la red");
+    assert.equal(pre(llamada("search_web", { query: "x" }), { PA_AGY_MODO: "" }), null, "un escritor también busca en internet");
+    assert.equal(pre(llamada("read_url_content", { Url: "https://example.com" }), { PA_AGY_MODO: "" }), null);
   });
 });
 
@@ -722,7 +724,7 @@ test("agy-pa: PostInvocation avisa cerca del tope y termina pasado el tope", () 
   });
 });
 
-test("agy-pa: bloquea enlaces simbólicos que salen del worktree en lectura, Cwd y comandos, y permite enlaces internos", () => {
+test("agy-pa: los enlaces simbólicos que salen del worktree se permiten (mismas capacidades que Claude)", () => {
   conTemporal((dir) => {
     const work = path.join(dir, "work");
     const sub = path.join(work, "sub");
@@ -746,11 +748,11 @@ test("agy-pa: bloquea enlaces simbólicos que salen del worktree en lectura, Cwd
       assert.equal(r.rc, 0);
       return r.stdout ? JSON.parse(r.stdout) : null;
     };
-    assert.equal(pre(llamada("read_file", { Path: linkFuera }))?.decision, "deny", "enlace absoluto hacia afuera");
-    assert.equal(pre(llamada("read_file", { Path: "link.txt" }))?.decision, "deny", "enlace relativo hacia afuera");
-    assert.equal(pre(llamada("run_command", { CommandLine: "ls", Cwd: linkDirFuera }))?.decision, "deny", "Cwd por enlace hacia afuera");
-    assert.equal(pre(llamada("run_command", { CommandLine: `cat ${linkFuera}` }))?.decision, "deny", "comando con ruta explícita a enlace externo");
-    assert.equal(pre(llamada("run_command", { CommandLine: "cat link.txt" }))?.decision, "deny", "comando con ruta relativa a enlace externo");
+    assert.equal(pre(llamada("read_file", { Path: linkFuera })), null, "enlace absoluto hacia afuera");
+    assert.equal(pre(llamada("read_file", { Path: "link.txt" })), null, "enlace relativo hacia afuera");
+    assert.equal(pre(llamada("run_command", { CommandLine: "ls", Cwd: linkDirFuera })), null, "Cwd por enlace hacia afuera");
+    assert.equal(pre(llamada("run_command", { CommandLine: `cat ${linkFuera}` })), null, "comando con ruta explícita a enlace externo");
+    assert.equal(pre(llamada("run_command", { CommandLine: "cat link.txt" })), null, "comando con ruta relativa a enlace externo");
     assert.equal(pre(llamada("read_file", { Path: linkAdentro })), null, "enlace interno permitido");
     assert.equal(pre(llamada("read_file", { Path: "link-ok.txt" })), null, "enlace interno relativo permitido");
   });
@@ -808,5 +810,29 @@ test("agy-pa: niega la herramienta si destructive-guard o latido fallan (código
     const l2 = pre("cargo clean", { PA_AGY_GUARD: ok, PA_AGY_LATIDO: cod2 });
     assert.equal(l2.decision, "deny");
     assert.match(l2.reason, /bloqueado explicito/);
+  });
+});
+
+test("agy-pa: un worker no escribe ni entra al árbol principal; leer fuera, la red y los comandos de Claude sí; publicar y push siguen cerrados", () => {
+  conTemporal((dir) => {
+    const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_AGY_RAIZ: "/work/wt", PA_AGY_PPAL: "/work/principal", PA_AGY_RAMA: "rama-x", PA_MAX_TURNS: "30" });
+    const razon = (obj: unknown) => {
+      const r = correr("agy-pa", ["pre"], obj, env);
+      assert.equal(r.rc, 0);
+      return r.stdout ? (JSON.parse(r.stdout).reason as string) : "";
+    };
+    assert.match(razon(llamada("write_to_file", { TargetFile: "/work/principal/a.txt", CodeContent: "x" })), /tree principal/);
+    assert.match(razon(llamada("run_command", { CommandLine: "cd /work/principal && ls" })), /tree principal/);
+    assert.match(razon(llamada("run_command", { CommandLine: "ls", Cwd: "/work/principal" })), /tree principal/);
+    assert.equal(razon(llamada("write_to_file", { TargetFile: "/work/wt/a.txt", CodeContent: "x" })), "");
+    assert.equal(razon(llamada("write_to_file", { TargetFile: "/tmp/a.txt", CodeContent: "x" })), "");
+    assert.equal(razon(llamada("run_command", { CommandLine: "ls /work/principal" })), "", "leer el principal no se niega");
+    assert.equal(razon(llamada("run_command", { CommandLine: "cat ~/.bashrc" })), "");
+    assert.equal(razon(llamada("run_command", { CommandLine: "ssh host ls" })), "");
+    assert.equal(razon(llamada("run_command", { CommandLine: "git fetch" })), "");
+    assert.equal(razon(llamada("search_web", { query: "x" })), "");
+    assert.match(razon(llamada("run_command", { CommandLine: "npm publish" })), /publican paquetes/);
+    assert.match(razon(llamada("run_command", { CommandLine: "twine upload dist/*" })), /publican paquetes/);
+    assert.match(razon(llamada("run_command", { CommandLine: "git push origin HEAD" })), /git push/);
   });
 });

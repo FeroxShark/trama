@@ -415,7 +415,7 @@ const txtLeer = (motor: string): string => {
   const web = agy ? "search_web y read_url_content" : "WebSearch y WebFetch";
   return (
     `Modo LECTURA: no escribís nada. ${terminal} existe SOLO para git de lectura (log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show), con -C <ruta> en vez de cd, y a lo sumo un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones ni $(...): un hook bloquea todo lo demás. ` +
-    `Para buscar en internet tenés ${web} (nada de curl ni wget). ` +
+    `Para buscar en internet tenés ${web}. ` +
     "Si una herramienta te la bloquea un hook, decilo en DECISION: no afirmes que abriste, leíste o comprobaste lo que no pudiste abrir (nada de «URLs comprobadas» sin haberlas leído)."
   );
 };
