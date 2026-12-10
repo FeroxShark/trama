@@ -1,0 +1,172 @@
+/* La tira «Calientes» (Calientes.tsx), arriba de la lista. Sólo tokens de tokens.css. Lo que dice cada señal: CONVENCIONES.md.
+   Nada se mueve en bucle: el único movimiento es el pulso de los 10 min, una vez, y la flecha del pliegue. */
+.calientes {
+  margin: 0 var(--esp-2) var(--esp-2);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+  box-shadow: inset 0 0 0 1px var(--borde-1);
+}
+.cal-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  width: 100%;
+  min-height: 1.75rem;
+  padding: var(--esp-1) var(--esp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ok);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cal-ico {
+  flex: none;
+}
+.cal-tit {
+  flex: none;
+}
+.cal-n {
+  color: var(--txt-4);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.cal-cab .cal-rayo {
+  margin-left: auto;
+}
+.cal-chev {
+  flex: none;
+  margin-left: auto;
+  color: var(--txt-4);
+  transition: transform var(--t-snappy) ease;
+}
+.cal-rayo + .cal-chev {
+  margin-left: var(--esp-1);
+}
+.calientes[data-plegada] .cal-chev {
+  transform: rotate(-90deg);
+}
+.cal-lista {
+  margin: 0;
+  padding: 0 var(--esp-1) var(--esp-1);
+  list-style: none;
+}
+.cal-lista[hidden] {
+  display: none;
+}
+.cal-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  width: 100%;
+  min-width: 0;
+  min-height: 1.75rem;
+  padding: var(--esp-1) var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--txt-1);
+  font: inherit;
+  font-size: var(--letra-5);
+  text-align: left;
+  cursor: pointer;
+}
+.cal-cab:focus-visible,
+.cal-fila:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.cal-fila:hover {
+  background: var(--sup-2);
+}
+/* El líder abierto: su fila marcada como en la lista (el color del proyecto en el borde). */
+.cal-fila[data-activa] {
+  background: color-mix(in srgb, var(--h, var(--texto)) 16%, var(--capa-tile));
+  box-shadow:
+    inset 0.1875rem 0 0 var(--h, var(--texto)),
+    inset 0 0 0 1px color-mix(in srgb, var(--h, var(--texto)) 55%, transparent);
+}
+.cal-punto {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--h, var(--texto));
+}
+/* Cede en este orden: primero el nombre del proyecto (se corta, luego se va del todo), después el título. */
+.cal-nom {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-p {
+  flex: 0 1000 auto;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-espera {
+  flex: none;
+  color: var(--aviso);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* El ⚡ y los minutos, como el rayito de la fila: con menos de 10 min pasa a blanco y pulsa una vez (`data-senal`, lo pone `pintorCache`). */
+.cal-rayo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  height: 1rem;
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cal-rayo::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.cal-rayo[data-senal] {
+  color: var(--texto-1);
+}
+.cal-rayo[data-senal="pulso"] {
+  animation: cal-senal 1.4s ease-out 1;
+}
+@keyframes cal-senal {
+  0%,
+  55%,
+  100% {
+    opacity: 1;
+  }
+  25% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-rayo[data-senal="pulso"],
+  .cal-chev {
+    animation: none;
+    transition: none;
+  }
+}
