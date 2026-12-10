@@ -13,6 +13,7 @@ import { alSalir, argsCierre, argsClaude, armarLanzamiento, configClaudeDe, cont
 import { plataformaActual } from "../electron/rutas.ts";
 import { anotarTablero, faltaParaLider, medir } from "../electron/cli/pa/ganchos.ts";
 import { campoDe, decisionEsNada, epochReset, verificadoDe } from "../electron/cli/pa/resultado-lanzar.ts";
+import { avisoVerificacion, comandoDelBrief } from "../electron/cli/pa/objetivo.ts";
 
 const PA = path.join(import.meta.dirname, "..", "..", "motor", "bin", "pa");
 
@@ -65,6 +66,28 @@ test("epochReset: la próxima vez que sea esa hora, en la zona del texto", () =>
   assert.equal(epochReset("sin hora", { TZ: "UTC" }, ahora), null);
 });
 
+test("extrae el primer comando de Cómo verificar y se queda dentro de esa sección", () => {
+  assert.equal(comandoDelBrief("Objetivo: npm start\nCómo verificar: cd app && npm test\nNo tocar: git status"), "cd app && npm test");
+  assert.equal(comandoDelBrief("**Cómo verificar:** Corré `npm test` y revisá la salida"), "npm test");
+  assert.equal(comandoDelBrief("### Cómo verificar:\r\n```sh\r\n$ CI=1 pnpm test\r\nnpm run lint\r\n```"), "CI=1 pnpm test");
+  assert.equal(comandoDelBrief('Cómo verificar: "C:\\Mi carpeta\\prueba.cmd" /q'), '"C:\\Mi carpeta\\prueba.cmd" /q');
+  assert.equal(comandoDelBrief("Cómo verificar: mirar el test y su salida\n- verificar-proyecto --breve", (n) => n === "verificar-proyecto"), "verificar-proyecto --breve");
+  assert.equal(comandoDelBrief("Cómo verificar: mirar el formulario\nNo tocar: `npm test`"), null);
+  assert.equal(comandoDelBrief("No tocar: npm test"), null);
+});
+
+test("arma el aviso con el código, el cotejo de la evidencia y la cola de un fallo", () => {
+  const reporte = "RESULTADO: listo\nVERIFICACION: `npm test`\n```text\nprimero\ntercero\n```\nDECISION: nada";
+  assert.equal(avisoVerificacion(null, reporte), "sin comando verificable");
+  assert.equal(avisoVerificacion({ rc: 0, salida: "\x1b[32mprimero\x1b[0m\r\nsegundo\r\n  tercero\r\n" }, reporte),
+    "verificado por pa: ok (rc 0) · coincide con VERIFICACION");
+  assert.equal(avisoVerificacion({ rc: 0, salida: "tercero\nprimero" }, reporte),
+    "verificado por pa: ok (rc 0) · no coincide con VERIFICACION");
+  assert.equal(avisoVerificacion({ rc: 3, salida: "primero\nsegundo\ntercero\ncuarto\n" }, reporte),
+    "verificado por pa: FALLA rc 3 · coincide con VERIFICACION\n    │ segundo\n    │ tercero\n    │ cuarto");
+  assert.match(avisoVerificacion({ rc: 0, salida: "algo" }, "VERIFICACION: ninguna"), /sin salida reportada para comparar/);
+});
+
 function paFalso(raiz: string, plat: Pa["plat"] = "linux"): Pa {
   return {
     env: { PATH: "" },
@@ -89,6 +112,42 @@ const corrida = (raiz: string, o: Partial<Corrida> = {}): Corrida => ({
   puesto: "aca", leer: false, usaWorktree: false, tengoLock: true, modelo: "claude-sonnet-5-5", esfuerzo: "high", cuenta: "claude", tarea: "x", tareaJefe: "x",
   lanzo: "jefe", sid: "00000000-0000-4000-8000-000000000001", resume: false, conMcp: false, maxTurns: "100", maxBudget: "", autocompact: "", baseDelta: [],
   jefe: "", jefeId: "", async: false, ...o,
+});
+
+test("el aviso de la verificación del worktree queda en la salida y en el resultado entregable", async (t) => {
+  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-verificar-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const trabajo = path.join(raiz, "otro puesto");
+  mkdirSync(trabajo);
+  writeFileSync(path.join(trabajo, "verificar.mjs"), 'console.log("salida del worktree"); process.exitCode = 3;');
+  const pa = paFalso(raiz, plataformaActual());
+  if (pa.plat === "win32") Object.assign(pa.env, { ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot });
+  const cmd = `"${process.execPath}" verificar.mjs`;
+  const tarea = `Objetivo: probar\nCómo verificar: ${cmd}`;
+  const c = corrida(raiz, { rutaTrabajo: trabajo, usaWorktree: true, async: true, tarea, tareaJefe: tarea });
+  const verificacion = `VERIFICACION: ${cmd}\nsalida del worktree\nDECISION: nada`;
+  let salida = "";
+  pa.io.out = (s) => { salida += s; };
+  const opciones = {
+    senalesProceso: false,
+    ejecutar: async (l: ReturnType<typeof armarLanzamiento>) => {
+      writeFileSync(l.out, JSON.stringify({ result: `RESULTADO: hecho\n${verificacion}` }));
+      return 0;
+    },
+  };
+  assert.equal(await lanzarClaude(pa, c, opciones), 0);
+  const aviso = "verificado por pa: FALLA rc 3 · coincide con VERIFICACION";
+  assert.ok(salida.includes(aviso), salida);
+  const listo = readFileSync(path.join(pa.state, c.slug, `${c.ts}.listo`), "utf8");
+  const archivo = /^salida=(.+)$/m.exec(listo)![1]!;
+  assert.match(listo, /^rc=0$/m);
+  assert.equal(JSON.parse(readFileSync(archivo, "utf8")).result,
+    `RESULTADO: hecho\n${aviso}\n    │ salida del worktree\n${verificacion}`);
+
+  salida = "";
+  pa.env.PA_INTENTO_OBJETIVO = "1";
+  assert.equal(await lanzarClaude(pa, { ...c, ts: "20261028-000001-1" }, opciones), 0);
+  assert.doesNotMatch(salida, /verificado por pa/);
 });
 
 test("skills de diseño: frontend y diseño cargan las instaladas (en ~/.claude/skills o en un plugin habilitado); otro tipo, --leer u otro motor no", () => {

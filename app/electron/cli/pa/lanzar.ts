@@ -50,6 +50,7 @@ import {
   type Solapamiento,
 } from "./resultado-lanzar.ts";
 import { corregirDespertar, esDespertar } from "./despertar.ts";
+import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker } from "./worktrees.ts";
@@ -1164,6 +1165,28 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       .filter((x, i, a) => x !== "" || i < a.length - 1)
       .map((x) => `pa: ${x}\n`)
       .join("");
+  const mostrar = async () => {
+    if (!pa.env.PA_INTENTO_OBJETIVO) {
+      const j = leerSalida(l.out);
+      if (typeof j?.result === "string") {
+        const cabecera = /^[*#> \t-]*RESULTADO[*]*:[^\r\n]*/m.exec(j.result);
+        if (cabecera) {
+          try {
+            const aviso = c.usaWorktree
+              ? await verificarBrief({ ...pa, env: { ...pa.env, [VAR_CORRIDA]: c.ts } }, c.tareaJefe, c.rutaTrabajo, j.result, rutaGuardia(pa))
+              : "sin comando verificable (corrida sin worktree)";
+            // El RESULTADO viaja también por --esperar y al líder. Conservá el bloque VERIFICACION del worker.
+            const i = cabecera.index + cabecera[0].length;
+            j.result = `${j.result.slice(0, i)}\n${aviso}${j.result.slice(i)}`;
+            escribirAtomicoSync(l.out, JSON.stringify(j));
+          } catch {
+            /* El aviso nunca cambia el código de salida de la corrida. */
+          }
+        }
+      }
+    }
+    io.out(await mostrarResultado(l.out, { proj, env: pa.env, solapamiento: g.solapamiento }));
+  };
 
   let rc = await correr();
   if (matado) {
@@ -1283,7 +1306,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       rc = await correr();
       if (!fallo(rc) && res().includes("RESULTADO:")) {
         io.err("pa: cerrado. (El worker se había quedado sin turnos; esto es el resultado del cierre.)\n");
-        io.out(await mostrarResultado(l.out, { proj, env: pa.env, solapamiento: g.solapamiento }));
+        await guardarCambios();
+        await mostrar();
         const s2 = campoJson(leerSalida(l.out), "session_id");
         if (s2) guardarSesion(l, s2);
         io.err(conPa((await delta()).msg));
@@ -1319,7 +1343,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   // --- salida
   // El resumen de la rama ya tiene que contar el commit antes de anunciar que la corrida terminó.
   await guardarCambios();
-  io.out(await mostrarResultado(l.out, { proj, env: pa.env, solapamiento: g.solapamiento }));
+  await mostrar();
   const nuevoSid = campoJson(leerSalida(l.out), "session_id");
   if (nuevoSid) guardarSesion(l, nuevoSid);
 

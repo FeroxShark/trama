@@ -7,14 +7,19 @@
 // (`Deps.relanzar`). El primero lleva el id de la corrida (PA_TS), así que el log, el .corrida y el .listo de ese id son los del objetivo.
 // Con --async el bucle corre desacoplado como cualquier worker (lanzarAsync) y su stdout es el `<id>.log`; en primer plano el mismo
 // rastro se agrega a `<id>.log`. TypeScript puro: en Windows no hay bash (el verificador va por cmd.exe).
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { escribirAtomico } from "../base/archivo.ts";
+import { enPath } from "../base/buscar.ts";
 import { correr } from "../base/proc.ts";
+import { caminoDe } from "../../rutas.ts";
 import { lanzarAsync } from "./async.ts";
 import { idCorrida } from "./corridas.ts";
 import type { Env, Pa } from "./entorno.ts";
 import { cupoLibreDe, leerCampo, type Llamada } from "./politica.ts";
+import { aislarEnv } from "./ramas.ts";
+import { verificacionDe, verificadoDe } from "./resultado-lanzar.ts";
 import type { Proyecto } from "./cli.ts";
 import type { Reparto } from "./programas.ts";
 
@@ -25,6 +30,9 @@ export const RC_CUPO_BAJO = 99;
 /** Cuántas líneas de la salida del verificador se le pasan al worker (y van al RESULTADO). */
 export const LINEAS_VERIFICADOR = 80;
 const MAX_CHARS = 12_000;
+const TOPE_BRIEF_MS = 5 * 60_000;
+const CABECERA_BRIEF = /^[ \t*#>_-]*(objetivo|archivos|pasos|listo cuando|c[oó]mo verificar|no tocar)[*_]*:[*_]*[ \t]*(.*)$/i;
+const COMANDO_COMUN = /^(?:bun|cargo|cd|cmake|ctest|dir|dotnet|echo|false|git|go|gradlew?|ls|make|mvnw?|node|npm|npx|pnpm|powershell|printf|pwsh|pytest|python[23]?|test|true|uv|yarn)$/i;
 
 export interface DepsObjetivo {
   /** Corre otro `pa` con esos argumentos y variables extra; devuelve su código (el `Deps.relanzar` de cli.ts). */
@@ -44,6 +52,78 @@ export function ultimasLineas(texto: string, n = LINEAS_VERIFICADOR): string {
   let t = ls.slice(-n).join("\n");
   if (t.length > MAX_CHARS) t = `…${t.slice(-MAX_CHARS)}`;
   return t;
+}
+
+/** Sólo toma comandos de «Cómo verificar», nunca de otra sección ni del RESULTADO del worker. */
+export function comandoDelBrief(brief: string, existe = (_: string) => false): string | null {
+  const pareceComando = (linea: string) => {
+    const m = /^(?:[\w]+=(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*(?:"([^"]+)"|'([^']+)'|([^\s;&|<>]+))(?=\s|[;&|<>]|$)/.exec(linea);
+    const nombre = m?.[1] ?? m?.[2] ?? m?.[3];
+    return !!nombre && (COMANDO_COMUN.test(nombre) || /^(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])/i.test(nombre) || existe(nombre));
+  };
+  let enSeccion = false;
+  for (const linea of brief.split(/\r?\n/)) {
+    const cabecera = CABECERA_BRIEF.exec(linea);
+    if (cabecera) {
+      if (enSeccion) break;
+      enSeccion = /^c[oó]mo verificar$/i.test(cabecera[1]!);
+    }
+    if (!enSeccion) continue;
+    const cuerpo = (cabecera?.[2] ?? linea).trim().replace(/^(?:[-*]|\d+[.)]|\$)\s+/, "");
+    if (pareceComando(cuerpo)) return cuerpo;
+    for (const m of cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)) {
+      const cmd = m[1]!.trim();
+      if (pareceComando(cmd)) return cmd;
+    }
+  }
+  return null;
+}
+
+/** El worker pega un recorte. Compara sus líneas en orden y tolera la sangría, el color y CRLF. */
+export function avisoVerificacion(verificado: { rc: number; salida: string } | null, resultado: string): string {
+  if (!verificado) return "sin comando verificable";
+  const { rc, salida } = verificado;
+  const lineas = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const reales = lineas(salida);
+  const evidencia = verificadoDe(resultado) ? lineas(verificacionDe(resultado)).filter((l) => !l.startsWith("```")).slice(1) : [];
+  let desde = 0;
+  const coincide = evidencia.every((linea) => {
+    const i = reales.indexOf(linea, desde);
+    desde = i + 1;
+    return i >= 0;
+  });
+  const cotejo = evidencia.length === 0 ? "sin salida reportada para comparar" : coincide ? "coincide con VERIFICACION" : "no coincide con VERIFICACION";
+  const estado = rc === 0 ? "ok (rc 0)" : `FALLA rc ${rc}`;
+  const ultimas = rc === 0 ? "" : (ultimasLineas(salida, 3) || "(sin salida)").split("\n").map((l) => `\n    │ ${l}`).join("");
+  return `verificado por pa: ${estado} · ${cotejo}${ultimas}`;
+}
+
+/** Usa el mismo intérprete que --objetivo, con un tope fijo y el entorno de pruebas de la integración. */
+export async function verificarBrief(pa: Pa, brief: string, cwd: string, resultado: string, guardia: string): Promise<string> {
+  const cam = caminoDe(pa.plat);
+  const cmd = comandoDelBrief(brief, (nombre) => {
+    const ruta = nombre.includes("/") || (pa.plat === "win32" && nombre.includes("\\"));
+    return Boolean(enPath(ruta ? cam.resolve(cwd, nombre) : nombre, [], pa.env, pa.plat));
+  });
+  if (!cmd) return avisoVerificacion(null, resultado);
+  let casa = "";
+  try {
+    if (pa.plat === "linux") casa = mkdtempSync(path.join(os.tmpdir(), "pa-verificar-"));
+    const env = casa ? aislarEnv(pa.env, casa) : { ...pa.env };
+    if (guardia) env.PA_GUARDIA = guardia;
+    const v = await correrVerificador({ ...pa, env }, cmd, cwd, TOPE_BRIEF_MS);
+    return avisoVerificacion(v, resultado);
+  } catch {
+    return avisoVerificacion({ rc: 1, salida: "pa no pudo preparar la verificación" }, resultado);
+  } finally {
+    if (casa) {
+      try {
+        rmSync(casa, { recursive: true, force: true });
+      } catch {
+        /* un resto temporal no frena el cierre */
+      }
+    }
+  }
 }
 
 /** Los flags de la llamada (sin la tarea ni el modo Objetivo) que se le pasan a cada intento. */
@@ -120,9 +200,8 @@ function argvSeguir(l: Llamada, previo: string, modelo: string, effort: string, 
 }
 
 /** Corre el comando verificador en `cwd` por el intérprete de la plataforma (sh en Linux; cmd.exe en Windows: nada de bash). */
-async function correrVerificador(pa: Pa, cmd: string, cwd: string): Promise<{ rc: number; salida: string }> {
+async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope = Number(pa.env.PA_OBJETIVO_TOPE_S || "1800") * 1000): Promise<{ rc: number; salida: string }> {
   const win = pa.plat === "win32";
-  const tope = Number(pa.env.PA_OBJETIVO_TOPE_S || "1800") * 1000;
   const r = await correr(win ? pa.env.ComSpec || "cmd.exe" : "/bin/sh", win ? ["/d", "/s", "/c", `"${cmd}"`] : ["-c", cmd], {
     cwd,
     env: pa.env,
@@ -198,8 +277,8 @@ export async function correrObjetivo(l: Llamada, pa: Pa, p: Proyecto, d: DepsObj
           [...banderas(l), ...(l.actualizar ? (l.tarea ? ["--", l.tarea] : []) : ["--", tareaDelObjetivo(l)])]
         : argvSeguir(l, intentos[n - 2]!.ts, modelo, effort, mensajeDeFalla(l, ultimo!.rc, ultimaSalida(ultimo!.salida)));
     decir(`— objetivo: intento ${n} de ${l.intentos} (corrida ${ts})\n`);
-    // PA_ASYNC vacío: el intento corre en primer plano dentro de este bucle (el .listo de este id lo deja el bucle, no el intento).
-    const rc = await d.relanzar(argv, { PA_TS: ts, PA_ASYNC: "" });
+    // El bucle deja el .listo y corre el verificador. El intento va en primer plano y omite la verificación normal del brief.
+    const rc = await d.relanzar(argv, { PA_TS: ts, PA_ASYNC: "", PA_INTENTO_OBJETIVO: "1" });
     intentos.push({ ts, rc });
     const hilo = path.join(p.dir, `${ts}.hilo`);
     modelo = leerCampo(hilo, "modelo") || modelo;
