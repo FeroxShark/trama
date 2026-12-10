@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.46
+
+- Workers con prioridad baja: todo worker que lanza `pa` corre en `trama-workers.slice` (peso de CPU y disco 20, `nice` 10, disco en reposo), y con un juego abierto o una sesión de Moonlight el slice tiene un tope del 25 % del CPU (timer `trama-tope-juego`, cada 30 s). `PA_SIN_SLICE=1` lo apaga.
+- `motores-sesion`: dice si Claude, agy, Codex y OpenCode tienen la sesión iniciada, sin gastar cupo; un timer diario avisa si alguno la perdió y con qué comando se vuelve a entrar.
+- agy: la sesión se lee siempre del archivo del token si existe, sin depender del llavero del sistema. Con el llavero lento o bloqueado, agy pedía iniciar sesión otra vez.
+
 ## 0.3.45
 
 - Workers de cualquier empresa con las mismas capacidades que uno de Claude: Gemini (agy), ChatGPT (codex), OpenCode y dsh leen y escriben fuera del proyecto, usan la red (curl, ssh, `git fetch`) e instalan paquetes. `pa` ya no manda esos pedidos a Claude ni sale con error, y los de ChatGPT ahora pueden commitear y abrir sockets. Sigue igual el candado de secretos: un pedido con pinta de clave, o un repo que guarda claves, va sólo a Claude.
