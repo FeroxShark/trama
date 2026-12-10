@@ -4,7 +4,6 @@
   margin: 0 var(--esp-2) var(--esp-2);
   border-radius: var(--r-sm);
   background: var(--sup-1);
-  box-shadow: inset 0 0 0 1px var(--borde-1);
 }
 .cal-cab {
   display: flex;
@@ -58,6 +57,7 @@
   display: none;
 }
 .cal-fila {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--esp-1-5);
@@ -82,12 +82,19 @@
 .cal-fila:hover {
   background: var(--sup-2);
 }
-/* El líder abierto: su fila marcada como en la lista (el color del proyecto en el borde). */
+/* El líder abierto: su fila marcada como en la lista, con la barra del color del proyecto a la izquierda (un tono, no una sombra). */
 .cal-fila[data-activa] {
   background: color-mix(in srgb, var(--h, var(--texto)) 16%, var(--capa-tile));
-  box-shadow:
-    inset 0.1875rem 0 0 var(--h, var(--texto)),
-    inset 0 0 0 1px color-mix(in srgb, var(--h, var(--texto)) 55%, transparent);
+}
+.cal-fila[data-activa]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.1875rem;
+  border-radius: 0.1875rem 0 0 0.1875rem;
+  background: var(--h, var(--texto));
 }
 .cal-punto {
   flex: none;
