@@ -591,7 +591,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     }
   }
 
-  // Un otro motor que el candado de contenido no deja salir (secreto, repo con secretos, red o ruta de afuera). Con un -m explícito NO se pasa
+  // Un otro motor que el candado de contenido no deja salir (secreto en el pedido o repo con secretos). Con un -m explícito NO se pasa
   // a Claude (sale 96): el pedido era de otro motor y sin_cupo no decide acá. Si el modelo lo eligió reparto, modelos.json o una
   // sustitución, sigue cayendo a Claude (el aviso trae lo que lo disparó) pero sólo si Claude está instalado y con sesión.
   const caeAClaudePorCandado = (modelo: string, motivo: string): void => {

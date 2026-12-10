@@ -563,14 +563,25 @@ test("lo que no está portado sale 70 sin hacer nada", async () => {
   assert.equal(t.rc, 0);
 });
 
-test("política: reparto elige Gemini pero el pedido necesita red (ssh): cae sola al equivalente Claude", async () => {
+test("política: reparto elige Gemini y el pedido trae ssh: va con Gemini (sin candado de red)", async () => {
+  const d = sandbox();
+  const rep = repartoFalso({ elegir: { rc: 0, salida: JSON.stringify({ modelo: "gemini-4-argon-low", effort: "low", motivo: "el que alcanza" }) } });
+  const chequearGemini = async () => "";
+  const r = await pa(["demo", "--tipo", "codigo-acotado", "apagá n8n por ssh servidor"], d.env, { reparto: () => rep, motores: { chequearGemini } });
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "gemini-4-argon-low");
+  assert.doesNotMatch(r.e, /fuera del worktree|necesita red/);
+});
+
+test("política: reparto elige Gemini y el pedido trae una clave: cae sola al equivalente Claude", async () => {
   const d = sandbox();
   const rep = repartoFalso({ elegir: { rc: 0, salida: JSON.stringify({ modelo: "gemini-4-argon-low", effort: "low", motivo: "el que alcanza" }) } });
   // el chequeo de agy de verdad (privacidad primero): no hace falta agy instalado para que el candado salte
   const chequearGemini = async (_m: string, l: Llamada) => chequearAgy({ proyecto: l.proyecto, tarea: l.tarea, env: d.env, plat: "linux" });
-  const r = await pa(["demo", "--tipo", "codigo-acotado", "apagá n8n por ssh servidor"], d.env, { reparto: () => rep, motores: { chequearGemini } });
+  const r = await pa(["demo", "--tipo", "codigo-acotado", "usá la key sk-abcd1234 para probar"], d.env, { reparto: () => rep, motores: { chequearGemini } });
   assert.equal(r.rc, 0, r.e);
   assert.match(r.l?.modelo ?? "", /^claude-/);
   assert.equal(r.l?.geminiPedido, "gemini-4-argon-low");
-  assert.match(r.e, /el pedido necesita red o leer fuera del worktree \(ssh\/curl\/rsync\)/);
+  assert.match(r.e, /el pedido parece traer una clave de API/);
 });
+

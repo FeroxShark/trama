@@ -1,4 +1,6 @@
-// B152 / NOCHE-11: el candado de contenido (secreto, repo con secretos, red o ruta de afuera) con un otro motor.
+// B152 / NOCHE-11: el candado de contenido (secreto en el pedido, repo que trackea secretos) con un otro motor.
+// Desde 2026-12-09 (decisión del dueño) los motores tienen las mismas capacidades que Claude: red, URLs, rutas de afuera e instalar
+// paquetes ya NO son candado; sólo los secretos.
 // Un -m explícito a otro motor NO cae a Claude (sale 96, diga lo que lo disparó y las dos salidas); un modelo que eligió reparto (o una
 // sustitución) sí cae, pero sólo con Claude instalado y con sesión. Un motivo que no es el candado se queda como siempre.
 import assert from "node:assert/strict";
@@ -9,7 +11,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
-import { chequeoAgy, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
+import { chequeoAgy, chequeoCodex, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 
@@ -38,7 +40,7 @@ function sandbox(extra: Env = {}): Env {
   return env;
 }
 
-const CANDADO: ResultadoChequeo = { texto: "el pedido necesita red o leer fuera del worktree (una URL)", candado: true };
+const CANDADO: ResultadoChequeo = { texto: "el pedido parece traer una clave de API (no se manda a Google)", candado: true };
 const OTRO: ResultadoChequeo = "agy no está en el PATH";
 
 function repartoDe(modelo: string): Reparto {
@@ -61,6 +63,8 @@ interface Caso {
   /** Claude instalado y con sesión (por defecto sí). */
   claude?: "si" | "sin-instalar" | "sin-sesion";
   env?: Env;
+  /** La tarea (por defecto, una neutra). */
+  tarea?: string;
 }
 
 async function correr(c: Caso): Promise<{ rc: number; e: string; l: Llamada | null }> {
@@ -76,7 +80,8 @@ async function correr(c: Caso): Promise<{ rc: number; e: string; l: Llamada | nu
     claudeConSesion: () => claude === "si",
     proyecto: { lanzar: (x) => ((l = x), 0) },
   };
-  const argv = c.via === "explicito" ? ["demo", "-m", c.modelo, "hacé algo"] : ["demo", "--tipo", "codigo-acotado", "hacé algo"];
+  const tarea = c.tarea ?? "hacé algo";
+  const argv = c.via === "explicito" ? ["demo", "-m", c.modelo, tarea] : ["demo", "--tipo", "codigo-acotado", tarea];
   const rc = await main(argv, sandbox(c.env), io, deps);
   return { rc, e, l };
 }
@@ -92,7 +97,7 @@ for (const [motor, modelo] of MODELOS) {
     const r = await correr({ via: "explicito", modelo, motivo: CANDADO });
     assert.equal(r.rc, 96, r.e);
     assert.equal(r.l, null);
-    assert.match(r.e, /el pedido necesita red o leer fuera del worktree \(una URL\)/);
+    assert.match(r.e, /el pedido parece traer una clave de API/);
     assert.match(r.e, /Sacá eso del brief, o relanzá con -m claude-…/);
   });
 
@@ -118,7 +123,7 @@ for (const [motor, modelo] of MODELOS) {
     assert.equal(r.rc, 0, r.e);
     assert.match(r.l?.modelo ?? "", /^claude-/);
     assert.equal(r.l?.geminiPedido, modelo);
-    assert.match(r.e, /el pedido necesita red o leer fuera del worktree \(una URL\)/);
+    assert.match(r.e, /el pedido parece traer una clave de API/);
   });
 
   test(`candado + reparto eligió ${motor} sin Claude instalado o sin sesión: 96`, async () => {
@@ -130,6 +135,41 @@ for (const [motor, modelo] of MODELOS) {
     }
   });
 }
+
+// Red, URLs, rutas de afuera e instalar paquetes: ya no son candado. Un pedido así lanza con el motor pedido (sin Claude de por medio).
+const PEDIDOS_SIN_CANDADO = [
+  "apagá n8n por ssh servidor",
+  "bajá https://ejemplo.com/api/data.json y resumilo",
+  "leé ~/.claude/skills/x/SKILL.md y seguila",
+  "copiá /home/otro/notas.md al repo",
+  "corré " + "npm " + "install y después los tests",
+];
+for (const [motor, modelo] of MODELOS) {
+  for (const tarea of PEDIDOS_SIN_CANDADO) {
+    test(`${motor} con -m explícito lanza con su motor (sin candado) para: ${tarea}`, async () => {
+      const r = await correr({ via: "explicito", modelo, motivo: "", tarea });
+      assert.equal(r.rc, 0, r.e);
+      assert.equal(r.l?.modelo, modelo);
+    });
+  }
+}
+
+test("el chequeo de agy y codex no miran red ni rutas de afuera (sólo secretos)", () => {
+  const env = sandbox();
+  for (const tarea of PEDIDOS_SIN_CANDADO) {
+    for (const r of [chequeoAgy({ proyecto: "demo", tarea, env, plat: "linux" }), chequeoCodex({ proyecto: "demo", tarea, env, plat: "linux" })]) {
+      assert.equal(esCandado(r), false, `${tarea}: ${textoDe(r)}`);
+      assert.doesNotMatch(textoDe(r), /red|fuera del/);
+    }
+  }
+});
+
+test("el chequeo de agy sigue cortando un pedido con una clave (candado)", () => {
+  const env = sandbox();
+  const r = chequeoAgy({ proyecto: "demo", tarea: "usá la key sk-abcd1234 para probar", env, plat: "linux" });
+  assert.equal(esCandado(r), true);
+  assert.match(textoDe(r), /una clave de API/);
+});
 
 test("otro motivo (no el candado) + -m explícito a gemini: sigue como siempre (sin_cupo=otro cae a Claude, sin mirar si hay Claude)", async () => {
   const r = await correr({ via: "explicito", modelo: "gemini-4-argon-low", motivo: OTRO, claude: "sin-instalar" });
@@ -157,17 +197,17 @@ test("otro motivo + -m dsh explícito: 95 como siempre (no es del candado)", asy
   assert.equal(r.rc, 95, r.e);
 });
 
-test("el chequeo de verdad: un brief con URL y -m gemini explícito sale 96 (sin agy instalado, el candado va primero)", async () => {
+test("el chequeo de verdad: un brief con una clave y -m gemini explícito sale 96 (sin agy instalado, el candado va primero)", async () => {
   let e = "";
   const env = sandbox();
   const io: Io = { out: () => {}, err: (s) => void (e += s) };
-  const rc = await main(["demo", "-m", "gemini-4-argon-low", "mirá https://ejemplo.com/x"], env, io, {
+  const rc = await main(["demo", "-m", "gemini-4-argon-low", "mirá sk-abcd1234efgh"], env, io, {
     motores: { chequearGemini: async (_m, l) => chequeoAgy({ proyecto: l.proyecto, tarea: l.tarea, env, plat: "linux" }) },
     esEjecutable: (f) => /claude/i.test(f),
     claudeConSesion: () => true,
     proyecto: { lanzar: () => 0 },
   });
   assert.equal(rc, 96, e);
-  assert.match(e, /una URL/);
+  assert.match(e, /una clave de API/);
   assert.match(e, /Pediste ese modelo con -m/);
 });

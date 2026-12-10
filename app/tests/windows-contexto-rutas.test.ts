@@ -11,7 +11,6 @@ import { mismaCarpeta } from "../electron/cli/pa/hilos.ts";
 import { carpetaProyectosClaude } from "../electron/cli/pa/worktrees.ts";
 import { excluida } from "../electron/contexto-desglose.ts";
 import { claudeDe, hooksDeArranque, memoriaDe, skillOrquestar } from "../electron/contexto-local.ts";
-import { afueraEn } from "../electron/cli/pa/motores/privacidad.ts";
 import { chequearDsh, chequearOpencode } from "../electron/cli/pa/motores/chequeo.ts";
 import { promptOtroMotor } from "../electron/cli/pa/motores/prompt.ts";
 import { leccionesBloque } from "../electron/cli/pa/lecciones.ts";
@@ -65,18 +64,6 @@ test("CTX-55: el deny de --espejo en Windows usa rutas de Windows y cubre PowerS
   assert.ok(dw.some((r) => r.startsWith("Bash(*") && r.includes("C:/Users/Ana/proy/espejos/1")));
   assert.ok(dw.some((r) => r.includes("~/proy/espejos/1")), "la forma con ~ también");
   assert.deepEqual(denyEspejo("/home/ana/p/espejos/1/x.md", "/home/ana", "linux"), ["Read(//home/ana/p/espejos/1/**)", "Bash(*/home/ana/p/espejos/1*)", "Bash(*~/p/espejos/1*)"]);
-});
-
-test("CTX-55: privacidad detecta rutas de Windows fuera del proyecto y deja pasar las de adentro (sin mayúsculas ni barras)", () => {
-  const proy = "C:\\Users\\Ana\\proy";
-  assert.match(afueraEn("leé C:\\Users\\Ana\\.ssh\\config", proy, HOME_W), /una ruta fuera del proyecto: C:\\Users\\Ana\\.ssh\\config/);
-  assert.match(afueraEn("mirá \\\\srv\\share\\datos.csv", proy, HOME_W), /fuera del proyecto: \\\\srv\\share/);
-  assert.match(afueraEn("mirá %APPDATA%\\x", proy, HOME_W), /fuera del proyecto: %APPDATA%\\x/);
-  assert.match(afueraEn("mirá D:/datos/a.txt", proy, HOME_W), /fuera del proyecto: D:\/datos\/a.txt/);
-  assert.equal(afueraEn("tocá c:/users/ana/PROY/src/a.ts y C:\\Users\\Ana\\proy", proy, HOME_W), "");
-  assert.match(afueraEn("tocá C:\\Users\\Ana\\proy-otro\\a.ts", proy, HOME_W), /fuera del proyecto/);
-  // con un proyecto de Linux, el texto con una ruta de Windows no cambia (paridad con el bash)
-  assert.equal(afueraEn("tocá C:\\Users\\Ana\\x", "/home/ana/p", "/home/ana"), "");
 });
 
 test("CTX-58: dsh y opencode en Windows no piden node en el PATH (Trama corre los runners con el suyo)", async () => {

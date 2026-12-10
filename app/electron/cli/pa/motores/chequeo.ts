@@ -148,7 +148,7 @@ export async function localEstado(url: string, modelo: string, env: Env): Promis
 // ---------------------------------------------------------------- privacidad + programa
 
 /**
- * Por qué un motor no va, con su clase: `candado` = el candado de contenido (secreto, repo con secretos, red o ruta de afuera), que ningún
+ * Por qué un motor no va, con su clase: `candado` = el candado de contenido (secreto en el pedido, repo con secretos), que ningún
  * otro motor remoto resuelve y que un `-m` explícito no debe esquivar mandando el pedido a Claude. Lo demás (agy sin sesión, sin
  * programa, sin key…) es un string pelado: se arregla del lado de la máquina. Un chequeo devuelve "" si va.
  */
@@ -171,7 +171,7 @@ function rutaProyecto(proyecto: string, env: Env): string {
 }
 const privacidadDe = (proyecto: string, tarea: string, destino: string, env: Env): Motivo | "" => {
   const r = rutaProyecto(proyecto, env);
-  const t = r ? privacidad(r, tarea, destino, homeDe(env)) : "";
+  const t = r ? privacidad(r, tarea, destino) : "";
   return t ? { texto: t, candado: true } : "";
 };
 
