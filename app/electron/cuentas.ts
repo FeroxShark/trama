@@ -5,12 +5,14 @@
 // - agy: `agy models`. Sin sesión no trae nada ("Auth mode is unspecified, skipping fetchAvailableModels"); con sesión,
 //   un renglón por modelo. Es una consulta al servicio, no un turno: no gasta cupo. Sin red tampoco trae nada, y eso se dice
 //   como error (no como "sin conectar") cuando el CLI sale con código ≠ 0 o no contesta a tiempo.
-// Cada vez que se pregunta se mira de nuevo (sin caché); el binario se busca en el PATH, en `~/.local/bin` y donde lo dejan
+// La app guarda el último sondeo de agy. El binario se busca en el PATH, en `~/.local/bin` y donde lo dejan
 // sus instaladores (`resolverAgy`; en Windows también `.cmd` de npm): bajo systemd el PATH viene pelado. Sin `electron`: lo prueba tests/cuentas.test.ts.
 import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
+import path from "node:path";
 import { agyParsearModelos } from "./agy-modelos.ts";
-import { paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
+import { envSinNavegador, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
 import { resolverClaude } from "./plugins-claude.ts";
 import { type Plataforma } from "./rutas.ts";
 
@@ -32,7 +34,7 @@ export type Deps = {
   esEjecutable?: (f: string) => boolean;
   /** La plataforma (para probar Windows desde Linux); por defecto la real. */
   plat?: Plataforma;
-  correr: (bin: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<Salida>;
+  correr: (bin: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number, cwd?: string) => Promise<Salida>;
 };
 
 const TOPE_CLAUDE = 10_000;
@@ -43,7 +45,10 @@ const ultimaLinea = (t: string) => t.trim().split(/\r?\n/).filter(Boolean).slice
 
 export async function sondearAgy(d: Deps): Promise<Cuenta> {
   const bin = resolverAgy(d.env, d.home, d.esEjecutable, d.plat);
-  const r = await d.correr(bin, ["models"], { ...d.env, PATH: pathConLocal(d.env, d.home, d.plat) }, TOPE_AGY);
+  const env = envSinNavegador({ ...d.env, PATH: pathConLocal(d.env, d.home, d.plat) }, d.plat);
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "trama-agy-"));
+  const r = await d.correr(bin, ["models"], env, TOPE_AGY, cwd)
+    .finally(() => rm(cwd, { recursive: true, force: true }).catch(() => {}));
   if (r.noExiste) return sin(false);
   if (r.tiempo) return sin(true, "agy no contestó a tiempo");
   // El mismo parser que usa el reparto: id solo, id con tabulación o nombre legible.
@@ -84,16 +89,16 @@ export async function sondearCodex(d: Deps): Promise<Cuenta> {
   return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || "codex no dijo si hay sesión");
 }
 
-export async function estadoCuentas(d: Deps): Promise<EstadoCuentas> {
-  const [claude, agy, codex] = await Promise.all([sondearClaude(d), sondearAgy(d), sondearCodex(d)]);
+export async function estadoCuentas(d: Deps, leerAgy = () => sondearAgy(d)): Promise<EstadoCuentas> {
+  const [claude, agy, codex] = await Promise.all([sondearClaude(d), leerAgy(), sondearCodex(d)]);
   return { version: 1, claude, agy, codex };
 }
 
-export const correrReal: Deps["correr"] = (bin, args, env, timeout) =>
+export const correrReal: Deps["correr"] = (bin, args, env, timeout, cwd) =>
   new Promise((ok) => {
     // Windows: un `.cmd` de npm (agy, claude) no se lanza directo; `paraLanzar` lo pasa por cmd.exe. En Linux no cambia nada.
     const l = paraLanzar(bin, args, env);
-    const hijo = execFile(l.file, l.args, { env, timeout, maxBuffer: 1 << 20, windowsHide: true, windowsVerbatimArguments: l.verbatim }, (e, stdout, stderr) => {
+    const hijo = execFile(l.file, l.args, { env, timeout, cwd, maxBuffer: 1 << 20, windowsHide: true, windowsVerbatimArguments: l.verbatim }, (e, stdout, stderr) => {
       const err = e as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
       ok({
         code: err ? (typeof err.code === "number" ? err.code : null) : 0,
@@ -106,7 +111,23 @@ export const correrReal: Deps["correr"] = (bin, args, env, timeout) =>
     hijo.stdin?.end();
   });
 
-export const cuentasDeEstaMaquina = () => estadoCuentas({ env: process.env, home: os.homedir(), correr: correrReal });
+export function crearSondeoAgy(sondear: () => Promise<Cuenta>) {
+  let ultima: Promise<Cuenta> | undefined;
+  const refrescar = () => ultima = sondear().catch(() => sin(true, "no se pudo consultar agy"));
+  return {
+    leer: () => ultima ?? refrescar(),
+    programar() {
+      void (ultima ?? refrescar());
+      const timer = setInterval(refrescar, 30 * 60_000).unref();
+      return () => clearInterval(timer);
+    },
+  };
+}
+
+const depsReales = (): Deps => ({ env: process.env, home: os.homedir(), correr: correrReal });
+const sondeoAgy = crearSondeoAgy(() => sondearAgy(depsReales()));
+export const programarSondeoAgy = sondeoAgy.programar;
+export const cuentasDeEstaMaquina = () => estadoCuentas(depsReales(), sondeoAgy.leer);
 
 /** Lo que llega del main, validado en el renderer o en la carcasa: sólo estas formas. */
 export const cuentaValida = (x: unknown): Cuenta => {

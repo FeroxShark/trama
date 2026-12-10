@@ -103,7 +103,7 @@ import { fijarPlanDia, leerPlanDia } from "./plan-dia.ts";
 import { guardarClave, leerClaves } from "./claves.ts";
 import { estadoAA, refrescarAA } from "./artificial-analysis.ts";
 import { descartarSetup, setupDeEstaMaquina } from "./setup.ts";
-import { cuentasDeEstaMaquina } from "./cuentas.ts";
+import { cuentasDeEstaMaquina, programarSondeoAgy } from "./cuentas.ts";
 import { conexionDe, cuentasConCache, olvidarConexion } from "./conexion-modelos.ts";
 import { enTerminal } from "./actualizador.ts";
 import { armarReporte } from "./reporte.ts";
@@ -842,6 +842,7 @@ function mirarSl() {
   alCambiarCupos(avisar);
   // agy lee la sesión siempre del archivo del token (binario.ts): se mira al arrancar y cada minuto, por si el login es de recién.
   fijarAlmacenAgy();
+  alSalir(programarSondeoAgy());
   // Los cupos de las demás suscripciones (reparto): se releen cada minuto desde acá, no desde la vista.
   setInterval(() => {
     fijarAlmacenAgy();
@@ -1850,7 +1851,7 @@ export function armarNucleo() {
   // "Falta algo del setup" (Handy, agy, Ollama, el login): se mira al pedirlo, no hay reloj. Descartar anota una falta aparte.
   manejar("setup:estado", () => setupDeEstaMaquina());
   manejar("setup:descartar", (_e, id: unknown) => descartarSetup(id));
-  // Ajustes > Cuentas: ¿están conectados Claude y Gemini? Se les pregunta a los CLI al pedirlo (sin reloj ni caché).
+  // Ajustes > Cuentas: Claude y Codex se preguntan al pedirlo, agy usa el último sondeo.
   manejar("cuentas:estado", () => {
     // Ajustes mira las sesiones al conectar o desconectar: el selector de modelos no se queda con lo de hace unos segundos.
     olvidarConexion();

@@ -3,11 +3,11 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { correrReal, cuentaValida, estadoCuentas, sondearAgy, sondearClaude, sondearCodex, type Deps, type Salida } from "../electron/cuentas.ts";
+import { correrReal, crearSondeoAgy, cuentaValida, estadoCuentas, sondearAgy, sondearClaude, sondearCodex, type Deps, type Salida } from "../electron/cuentas.ts";
 import { hayAgy } from "../electron/capacidades.ts";
 import { resolverAgy } from "../electron/binario.ts";
 
@@ -31,6 +31,53 @@ const reales = (env: Record<string, string | undefined>, home: string): Deps => 
 test("agy conectado: `agy models` trae modelos", async () => {
   const c = await sondearAgy(reales({ HILOS_AGY: FALSO, PATH: BASICO }, tmp));
   assert.deepEqual(c, { instalado: true, logueado: true, cuenta: null, error: null });
+});
+
+test("agy se sondea al abrir y cada 30 minutos, aunque se consulte su estado entre medio", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let llamadas = 0;
+  const sondeo = crearSondeoAgy(async () => {
+    llamadas++;
+    return { instalado: true, logueado: true, cuenta: null, error: null };
+  });
+  const parar = sondeo.programar();
+  try {
+    assert.equal(llamadas, 1);
+    t.mock.timers.tick(60_000);
+    await sondeo.leer();
+    t.mock.timers.tick(29 * 60_000 - 1);
+    assert.equal(llamadas, 1);
+    t.mock.timers.tick(1);
+    assert.equal(llamadas, 2);
+  } finally {
+    parar();
+  }
+});
+
+test("agy models corre en una carpeta temporal que se borra y sin acceso a la pantalla", async () => {
+  const falso = path.join(tmp, "agy-cwd");
+  writeFileSync(falso, '#!/bin/sh\nprintf "%s\\n" "$PWD" "gemini-4-argon-high"\n', { mode: 0o755 });
+  let carpeta = "";
+  const home = path.join(tmp, "casa-cwd");
+  await sondearAgy({
+    env: { HILOS_AGY: falso, HOME: home, DISPLAY: ":1", WAYLAND_DISPLAY: "wayland-0" },
+    home,
+    correr: async (bin, args, env, tope, cwd) => {
+      assert.ok(cwd);
+      carpeta = cwd;
+      assert.equal(path.dirname(cwd), os.tmpdir());
+      assert.notEqual(cwd, home);
+      assert.equal(env.HOME, home);
+      assert.equal(env.DISPLAY, undefined);
+      assert.equal(env.WAYLAND_DISPLAY, undefined);
+      assert.equal(env.BROWSER, "/bin/false");
+      const salida = await correrReal(bin, args, env, tope, cwd);
+      assert.equal(salida.stdout.split("\n")[0], realpathSync(cwd));
+      return salida;
+    },
+  });
+  assert.ok(carpeta);
+  assert.equal(existsSync(carpeta), false);
 });
 
 test("agy sin conectar: no trae nada y no es un error", async () => {
