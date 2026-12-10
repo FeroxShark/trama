@@ -54,6 +54,9 @@ export function normalizar(texto: string, raices: Raices): string {
       .replace(/\nTests que peguen texto, toquen audio[^\n]*/g, "")
       // El contrato: HALLAZGO y FALTA (opcionales) existen sólo en el pa de TypeScript: se borran de los dos.
       .replace(/\n(?:HALLAZGO|FALTA): \(opcional\)[^\n]*/g, "")
+      // El contrato: sólo el TS adelanta las consultas y reporta los supuestos en RESULTADO.
+      .replace(/(Si te falta información,\n)tomá la (?:suposición|opción por defecto) más razonable,[^\n]*/g, "$1<SUPUESTO>")
+      .replace(/(SendMessage: tu respuesta final con el bloque RESULTADO\/ARCHIVOS\/DECISION\/SIGUE ya le llega sola\.)(?: Si\nte trabás[^\n]*|\nAntes de editar:[^\n]*)(?:\n[^\n]*)*?\bde "terminé"\./g, "$1<CONSULTA>")
       // La ayuda: --indivisible existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.
       .replace(/^ *pa <proyecto> --indivisible[^\n]*\n/gm, "")
       // La ayuda: --integrar-si-pasa (en --objetivo) existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.

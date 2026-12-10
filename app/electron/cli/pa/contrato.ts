@@ -1,7 +1,7 @@
 // El texto del contrato del worker (lo que `pa` le pasa a `claude -p` y a los otros motores) y sus variantes. Contrato del port
-// (motor/docs/port-windows.md, «Lo que es contrato» 5): si cambia el texto cambia lo que el worker responde, así que es copia
-// literal de motor/bin/pa (CONTRATO, CIERRE_TAREA, SIN_JEFE, CONTRATO_AGY, CONTRATO_CODEX, con_jefe) y tests/cli-pa.test.ts lo
-// compara con el del bash. `@DUENO@` se reemplaza al armar la llamada (`conDueno`, el `D` del bash).
+// (motor/docs/port-windows.md, «Lo que es contrato» 5): si cambia el texto cambia lo que el worker responde. La base viene de
+// motor/bin/pa y tests/cli-pa.test.ts la compara con el bash congelado. `@DUENO@` se reemplaza al armar la llamada (`conDueno`,
+// el `D` del bash).
 
 /** Sólo-TS (el bash está congelado): tareas chicas. Va como última línea del contrato; tests/cli-pa.test.ts y la paridad la sacan para comparar. */
 export const FRASE_COMPACTA = "Si tu contexto se compacta, cerrá el pedazo que estás haciendo, hacé commit y terminá con SIGUE: lo que falta.";
@@ -108,7 +108,7 @@ const CIERRE_PASOS_L = [
 const CIERRE_TAREA_L = [CIERRE_TAREA_PRIMERA, ...CIERRE_PASOS_L];
 const SIN_JEFE_L = [
   "No hagas preguntas: no hay nadie del otro lado para contestarlas. Si te falta información,",
-  "tomá la suposición más razonable, seguí, y decí cuál tomaste en DECISION.",
+  "tomá la opción por defecto más razonable, seguí y contá el supuesto en RESULTADO.",
 ];
 
 /** El contrato base (worker de Claude), con `@DUENO@` sin reemplazar. */
@@ -146,8 +146,10 @@ export const CONTRATO_CODEX =
 /** Con jefe (una sesión de Claude viva): el canal por SendMessage, sólo para preguntas. */
 export const conJefe = (jefe: string): string =>
   `Tu jefe es la sesión de Claude llamada "${jefe}". NO le mandes el resultado por\n` +
-  "SendMessage: tu respuesta final con el bloque RESULTADO/ARCHIVOS/DECISION/SIGUE ya le llega sola. Si\n" +
-  "te trabás en algo que sólo él puede decidir (no lo técnico que podés resolver), preguntale con SendMessage\n" +
-  `(to: "${jefe}"; no hace falta ListAgents) y seguí con lo demás: la respuesta llega entre herramientas. Si después de 3\n` +
-  "herramientas no llegó, tomá la suposición más razonable y decila en DECISION. Nada de avisos de\n" +
-  'progreso ni de "terminé".';
+  "SendMessage: tu respuesta final con el bloque RESULTADO/ARCHIVOS/DECISION/SIGUE ya le llega sola.\n" +
+  "Antes de editar: si el brief tiene una ambigüedad que cambia el resultado, preguntala en un solo mensaje\n" +
+  `con SendMessage (to: "${jefe}"), empezando con FALTA: e incluyendo las opciones y cuál recomendás por defecto.\n` +
+  "Si no hay una ambigüedad así, arrancá directo. Resolvé las dudas técnicas por tu cuenta.\n" +
+  "La respuesta llega entre herramientas. Si después de tres consultas de sólo lectura no llegó, seguí con\n" +
+  "la opción por defecto y contá el supuesto en RESULTADO. Si aparece otra duda durante el trabajo,\n" +
+  'elegí también un default y contalo en RESULTADO. Nada de avisos de progreso ni de "terminé".';

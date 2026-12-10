@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import { deps as depsNativas } from "../electron/cli/pa.ts";
 import { AYUDA } from "../electron/cli/pa/ayuda.ts";
-import { CIERRE_TAREA, CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_COMPACTA, FRASE_GUARDIA, FRASE_PRUEBAS, LINEAS_OPCIONALES, SIN_JEFE } from "../electron/cli/pa/contrato.ts";
+import { CIERRE_TAREA, CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_COMPACTA, FRASE_GUARDIA, FRASE_PRUEBAS, LINEAS_OPCIONALES, SIN_JEFE, conJefe } from "../electron/cli/pa/contrato.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
@@ -150,7 +150,7 @@ testPosix("la ayuda es la del encabezado de motor/bin/pa (salvo el tope de turno
   assert.deepEqual(sinTestsPorShell(sinBloque(`${AYUDA.join("\n")}\n`.split("\n"))), sinTestsPorShell(sinBloque(r.stdout.split("\n"))));
 });
 
-testPosix("el contrato y sus variantes son copia literal del bash", () => {
+testPosix("el contrato y sus variantes coinciden con el bash salvo los cambios del TS", () => {
   // Las asignaciones del bash, desde CONTRATO hasta antes de con_jefe, evaluadas en un bash aparte.
   const src = readFileSync(PA_BASH, "utf8");
   const bloque = src.slice(src.indexOf("\nCONTRATO='") + 1, src.indexOf("\ncon_jefe()"));
@@ -162,9 +162,22 @@ testPosix("el contrato y sus variantes son copia literal del bash", () => {
   const sinFrase = (t: string) => t.replace(`\n${FRASE_COMPACTA}`, "").replace(`\n${FRASE_GUARDIA}`, "").replace(`\n${FRASE_PRUEBAS}`, "").replace(`\n${LINEAS_OPCIONALES}`, "");
   assert.equal(sinFrase(CONTRATO), contrato);
   assert.equal(CIERRE_TAREA, cierre);
-  assert.equal(SIN_JEFE, sinJefe);
+  assert.equal(SIN_JEFE.split("\n")[0], sinJefe!.split("\n")[0]);
   assert.equal(sinFrase(CONTRATO_AGY), agy);
   assert.equal(sinFrase(CONTRATO_CODEX), codex);
+});
+
+test("con jefe vivo, consulta una sola vez antes de editar si la duda cambia el resultado", () => {
+  const texto = conJefe("jefe-prueba");
+  assert.match(texto, /Antes de editar: si el brief tiene una ambigüedad que cambia el resultado, preguntala en un solo mensaje\ncon SendMessage \(to: "jefe-prueba"\), empezando con FALTA: e incluyendo las opciones y cuál recomendás por defecto\./);
+  assert.match(texto, /Si no hay una ambigüedad así, arrancá directo\./);
+  assert.match(texto, /Si aparece otra duda durante el trabajo,\nelegí también un default y contalo en RESULTADO\./);
+});
+
+test("sin jefe, sigue con la opción por defecto y la informa en RESULTADO", () => {
+  assert.match(SIN_JEFE, /^No hagas preguntas:/);
+  assert.match(SIN_JEFE, /tomá la opción por defecto más razonable, seguí y contá el supuesto en RESULTADO\./);
+  assert.doesNotMatch(SIN_JEFE, /SendMessage|FALTA:|DECISION/);
 });
 
 for (const [nombre, texto] of [["claude", CONTRATO], ["agy", CONTRATO_AGY], ["codex", CONTRATO_CODEX]] as const)
