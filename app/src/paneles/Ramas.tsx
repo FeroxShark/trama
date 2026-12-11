@@ -32,9 +32,10 @@ import { pasoAuditar, pasoLider, pasoWorker } from "./PasoLanzar";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
 import { conTexto, type Eleccion } from "./lanzar";
-import { analisisVigente, ramas, conCuenta, correrLote, cuentas, filtroVigente, leerAnalisis, pasa, pasosDe, planAplicar, resumenLote, type Analisis, type FiltroRama, type PasoLote, type PlanLote } from "./ramas-vista";
+import { analisisVigente, avisoMaquina, ramas, conCuenta, correrLote, cuentas, filtroVigente, leerAnalisis, pasa, pasosDe, planAplicar, resumenLote, type Analisis, type FiltroRama, type PasoLote, type PlanLote } from "./ramas-vista";
 import { alCambiarAplicarAuto, aplicarAuto, cambiarAplicarAuto } from "./aplicar-auto";
 import { useNombreProyecto } from "../datos/proyectos";
+import { useMaquinas } from "../maquinas";
 import { LimpiezaPa } from "./AjustesLimpieza";
 import "./ramas-tarjetas.css";
 
@@ -127,6 +128,8 @@ function useSalud(): EstadoSalud | null {
 
 export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, alRetomar, alArreglar, alActualizar, conflictos, analista }: PropsRamas) {
   const nombreProy = useNombreProyecto();
+  // Un worker en una máquina sin conexión (o con otra versión): sin acciones, con su aviso (mismo criterio que la barra).
+  const maquinas = useMaquinas();
   const { pendientes, integradas } = useMemo(() => ramas(hilos ?? [], optimista), [hilos, optimista]);
   // Descartar: el primer clic lo arma, el segundo sobre el mismo botón descarta.
   const [armado, setArmado] = useState<string | null>(() =>
@@ -197,14 +200,14 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
       pendientes.flatMap((g) =>
         g.filas.map(({ h, estado }) => ({
           id: h.id,
-          libre: !VIVO.has(estado) && estado !== "integrado" && !enCurso.has(h.id) && !(h.rama && (auto?.enCurso ?? []).some((e) => e.rama === h.rama)),
+          libre: !VIVO.has(estado) && estado !== "integrado" && !enCurso.has(h.id) && !avisoMaquina(h, maquinas) && !(h.rama && (auto?.enCurso ?? []).some((e) => e.rama === h.rama)),
           choco: conflictos.has(h.id) || (auto?.fallas ?? []).some((f) => f.id === h.id && f.rc === 80),
           conError: errores.has(h.id),
           murio: estado === "murio",
           sinVerificar: h.verificado === false,
         })),
       ),
-    [pendientes, enCurso, auto, conflictos, errores],
+    [pendientes, enCurso, auto, conflictos, errores, maquinas],
   );
   const plan = useMemo(() => planAplicar(ramasPlan, juicios), [ramasPlan, juicios]);
   const [confirmando, setConfirmando] = useState<PlanLote | null>(null);
@@ -347,6 +350,7 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
         alActualizar={alActualizar}
         alAuditar={auditar}
         auditor={auditorDe(h)}
+        aviso={avisoMaquina(h, maquinas)}
         choco={conflictos.has(h.id) || f?.rc === 80}
         alVerAnalisis={analisisVigente(analisis, h.id, an?.id) ? verAnalisis : null}
       />
@@ -657,9 +661,11 @@ type PropsFila = {
   choco: boolean;
   /** El análisis de esta rama sigue abierto en Ramas: el enlace "Ver el análisis" (`null`: no hay). */
   alVerAnalisis: (() => void) | null;
+  /** Su máquina no está conectada (o tiene otra versión): sin acciones, con este aviso en vez de ellas. */
+  aviso: { maquina: string; soloLectura: boolean } | null;
 };
 
-function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, auditor, choco, alVerAnalisis }: PropsFila) {
+function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, auditor, choco, alVerAnalisis, aviso }: PropsFila) {
   const vivo = VIVO.has(estado);
   const nombreProy = useNombreProyecto();
   // Retomar, Arreglar y Actualizar no lanzan al tocarlos: abren el paso previo (modelo, esfuerzo y un texto) y lanza "Lanzar".
@@ -718,7 +724,7 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
   // Un primario por rama (el del veredicto, o el que toca según cómo terminó); lo demás, en el menú "más".
   const M = "pn-mas-it";
   const P = "mini pn-primario";
-  const libre = !vivo && !integrada && !enCurso && !auto;
+  const libre = !vivo && !integrada && !enCurso && !auto && !aviso;
   const [primario, secundarias]: [ReactNode, ReactNode[]] = !libre
     ? [null, []]
     : juicio
@@ -828,6 +834,8 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
         <span className="pn-espera">{tr(auto === "integrando" ? "ramas.autoIntegrando" : "ramas.autoActualizando")}</span>
       ) : enCurso ? (
         <span className="pn-espera">{integrada ? tr("ramas.integrando") : "…"}</span>
+      ) : aviso ? (
+        <span className="pn-espera" data-sin-maquina>{tr(aviso.soloLectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: aviso.maquina })}</span>
       ) : salud ? (
         <div className="pn-acc">
           {rojo ? (
