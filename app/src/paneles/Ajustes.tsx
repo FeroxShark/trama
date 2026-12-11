@@ -41,6 +41,7 @@ import { alCambiarAvisarWorkers, alCambiarAvisoLider, avisarWorkers, avisoLider,
 import { alCambiarTerminalAgentes, cambiarTerminalAgentes, esWindowsTerminal, terminalAgentes } from "../terminal-agentes";
 import { mensaje } from "../puente";
 import { AjustesTema } from "./AjustesTema";
+import { MemoriaBuscable } from "./AjustesMemoriaBuscable";
 import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, type Fuente } from "../tipografia";
 
 /** Cada idioma con su nombre en ese idioma (así lo encuentra quien no lee el otro). */
@@ -373,6 +374,9 @@ export function Ajustes() {
         ) : (
           <Numeros a={a} />
         )}
+        <Cat id="general" orden={3}>
+          <MemoriaBuscable Dato={Dato} />
+        </Cat>
         <Cat id="modelos" orden={3}>
           <Dictado />
         </Cat>
