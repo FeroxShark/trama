@@ -218,6 +218,10 @@ export interface Lanzamiento {
   eventoInicio: boolean;
   /** Cortó por cupo del plan (Codex): `medir` no lo cuenta como fallo del modelo (la fila queda sin `is_error`). */
   cupoCorte?: boolean;
+  /** Por qué Qwen 4 no levantó ya admitido (lo pone `ejecutarOtro`; `relanzarPorCupo` pasa la corrida a Claude). */
+  qwen4Caido?: string;
+  /** Ya se relanzó con Claude por Qwen 4: no se repite en la misma corrida. */
+  qwen4Relanzado?: boolean;
 }
 
 // ---------------------------------------------------------------- rutas y nombres

@@ -33,9 +33,9 @@ import { avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
-import { grupoDeModelo } from "../reparto.ts";
+import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
 import { Admision, avisarParalelo, grupoDeTope, otrosWriters, runningVivo } from "./puestos.ts";
-import { esperarCupo, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
+import { esperarCupo, qwen4AClaude, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
 import { ganchosDe } from "./ganchos.ts";
 import { cacheDeSesion } from "./hilos.ts";
 import { fijarProyecto as fijarProy } from "./ramas-base.ts";
@@ -47,8 +47,8 @@ import { ORDEN_PARAR } from "./matar.ts";
 import { Modelos } from "./modelos.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
-import type { OpcionesJuego } from "./juego-worker.ts";
-import { cuentaEnvDe, ejecutarOtro, esMotorOtro, localesDe } from "./otros-motores.ts";
+import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
+import { cuentaEnvDe, ejecutarOtro, esMotorOtro, juegoEnCurso, localesDe } from "./otros-motores.ts";
 
 
 /** `ejecutar` de todos los motores: decide por el motor DE AHORA, porque `relanzarPorCupo` puede pasar una corrida de agy a Claude (otro camino) o de Claude a agy, codex o dsh. */
@@ -474,6 +474,26 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=${sinCupo}\nsid=${sid}\nmotivo=sin cupo: venció la espera de cupo (sin_cupo=esperar), no corrió nada\n`).catch(() => {});
     return sinCupo;
   }
+  // Qwen 4 con un juego abierto no toma puesto para después rechazarse: si lo eligió reparto va a Claude; si no, hace cola (o sale 75).
+  let enCola = false;
+  while (l.modelo === QWEN4_DSH) {
+    const juego = await juegoEnCurso(pa);
+    if (!juego) break;
+    if (!(await qwen4AClaude(pa, l))) {
+      io.err(`pa: ${juego}: va con ${l.modelo}.\n`);
+      break;
+    }
+    if (!env.PA_ASYNC) {
+      io.err(`pa: ${juego}. No lanzo; con --async queda en cola hasta que se pueda.\n`);
+      return 75;
+    }
+    mkdirSync(dir, { recursive: true });
+    if (!enCola) io.err(`pa: ${juego}: queda en cola hasta que se cierre.\n`);
+    enCola = true;
+    adm.escribirCola(`juego: ${juego}`);
+    await new Promise((r) => setTimeout(r, o.juego?.pausaMs ?? PAUSA_JUEGO_MS));
+  }
+  if (enCola) rmSync(path.join(dir, `${ts}.cola`), { force: true });
   // la espera pudo cambiar el modelo y con él el motor y la cuenta: lo que sigue (ficha, autocompact, la llamada) lo usa
   motor = l.motor;
   conClaude = motor === "claude" || motor === "ollama";

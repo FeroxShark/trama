@@ -189,12 +189,14 @@ export function aislarSkills(motor: "codex" | "opencode", pa: Pa, env: Env, pres
 export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
   const ll = llamadaDe(l);
   const { pa, c } = l;
-  // Qwen 4 se arranca acá, ya admitido (el puesto está tomado): antes de la admisión no se toca la GPU. Si no levanta, no se lanza.
+  // Qwen 4 se arranca acá, ya admitido (el puesto está tomado): antes de la admisión no se toca la GPU. Si no levanta, no se lanza:
+  // queda anotado en `l.qwen4Caido` y, si lo había elegido reparto, `relanzarPorCupo` sigue la corrida con Claude.
   if (c.modelo === QWEN4_DSH) {
     const modelos = new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat);
     const qwen = localesDe(modelos)?.find(esQwen4Local);
-    const motivo = !qwen ? "Qwen 4 no está declarado como modelo local" : chequearQwen4(pa, modelos) || (await levantarQwen4(pa, qwen));
+    const motivo = !qwen ? "Qwen 4 no está declarado como modelo local" : chequearQwen4(pa, modelos) || (await juegoEnCurso(pa)) || (await levantarQwen4(pa, qwen));
     if (motivo) {
+      l.qwen4Caido = motivo;
       aErr(ll.stderr, `pa: no lanzo '${c.modelo}': ${motivo}.\n`);
       return 95;
     }
@@ -359,6 +361,43 @@ function gpuEnUso(estado: unknown): boolean {
     (activo(v) || (v !== null && typeof v === "object" && activo((v as Record<string, unknown>).activo)))) || gpuEnUso(v));
 }
 
+const GPU_OCUPADA = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
+
+/** Lo que dicen `modo` y `viaje` sobre la GPU: libre (motivo ""), ocupada por un juego o Moonlight, o no se pudo saber. */
+async function estadoGpu(pa: Pa): Promise<{ ocupada: boolean; motivo: string }> {
+  const sinSaber = (motivo = "no pude comprobar con modo si hay un juego o una sesión de Moonlight") => ({ ocupada: false, motivo });
+  const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
+  const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
+  if (!modoBin) return sinSaber();
+  const modo = await correr(modoBin, ["estado", "--json"], opciones);
+  let estado: unknown;
+  let dirModo: string;
+  try {
+    estado = modo.codigo === 0 ? JSON.parse(modo.salida) : null;
+    dirModo = path.dirname(realpathSync(modoBin));
+  } catch {
+    return sinSaber();
+  }
+  if (!estado || typeof estado !== "object") return sinSaber();
+  const ocupada = { ocupada: true, motivo: GPU_OCUPADA };
+  if (gpuEnUso(estado)) return ocupada;
+  // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
+  const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
+  if (viaje) {
+    const cliente = await correr(viaje, ["cliente"], opciones);
+    if (cliente.codigo === 0) return ocupada;
+    if (cliente.codigo !== 1) return sinSaber("no pude comprobar si Moonlight está conectado");
+  }
+  return { ocupada: false, motivo: "" };
+}
+
+/** "" salvo que se vea un juego o Moonlight en curso. No carga la GPU: se puede mirar antes de admitir. */
+export async function juegoEnCurso(pa: Pa): Promise<string> {
+  if (pa.plat !== "linux") return "";
+  const g = await estadoGpu(pa);
+  return g.ocupada ? g.motivo : "";
+}
+
 /** Lo que se mira ANTES de admitir: nada que cargue la GPU. "" = sin objeción por ahora. */
 function chequearQwen4(pa: Pa, modelos: Modelos): string {
   const excluir = JSON.parse(modelos.clave("excluir") || "[]") as string[];
@@ -388,28 +427,8 @@ export async function levantarQwen4(pa: Pa, local: Local): Promise<string> {
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
   const servicio = await correr("systemctl", ["--user", "is-active", UNIT_QWEN4], opciones);
   if (!["active", "activating"].includes(servicio.salida.trim())) {
-    const sinEstado = "no pude comprobar con modo si hay un juego o una sesión de Moonlight";
-    const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
-    if (!modoBin) return sinEstado;
-    const modo = await correr(modoBin, ["estado", "--json"], opciones);
-    let estado: unknown;
-    let dirModo: string;
-    try {
-      estado = modo.codigo === 0 ? JSON.parse(modo.salida) : null;
-      dirModo = path.dirname(realpathSync(modoBin));
-    } catch {
-      return sinEstado;
-    }
-    if (!estado || typeof estado !== "object") return sinEstado;
-    const gpuOcupada = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
-    if (gpuEnUso(estado)) return gpuOcupada;
-    // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
-    const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
-    if (viaje) {
-      const cliente = await correr(viaje, ["cliente"], opciones);
-      if (cliente.codigo === 0) return gpuOcupada;
-      if (cliente.codigo !== 1) return "no pude comprobar si Moonlight está conectado";
-    }
+    const gpu = await estadoGpu(pa);
+    if (gpu.motivo) return gpu.motivo;
     const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: 60_000 });
     if (arranque.codigo !== 0) return `no pude arrancar ${UNIT_QWEN4}`;
   }

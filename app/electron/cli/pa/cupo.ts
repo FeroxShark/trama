@@ -19,6 +19,7 @@ import type { Admision } from "./puestos.ts";
 import { cuentasProceso, prefijoDe, repartoProceso, topeReparto } from "./programas.ts";
 import { localesDe, motoresDe } from "./otros-motores.ts";
 import { leerSalida, epochReset, textoResultado } from "./resultado-lanzar.ts";
+import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 
 const dormirMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const num = (s: string | undefined, def: number) => (s !== undefined && s !== "" && Number.isFinite(Number(s)) ? Number(s) : def);
@@ -33,10 +34,10 @@ function comandoReparto(pa: Pa): string[] | null {
 }
 
 /** `reparto <args>` con REPARTO_STATE y PA_STATE; `tope` = el `timeout ${PA_REPARTO_TIMEOUT_S:-15}`. Nunca tira: una falla vuelve como código. */
-async function reparto(pa: Pa, args: string[], tope: boolean): Promise<{ rc: number; salida: string }> {
+async function reparto(pa: Pa, args: string[], tope: boolean, extra: Record<string, string> = {}): Promise<{ rc: number; salida: string }> {
   const prefijo = comandoReparto(pa);
   if (!prefijo) return { rc: 127, salida: "" };
-  const env = { ...pa.env, REPARTO_STATE: pa.env.REPARTO_STATE || path.join(pa.state, "reparto"), PA_STATE: pa.state };
+  const env = { ...pa.env, REPARTO_STATE: pa.env.REPARTO_STATE || path.join(pa.state, "reparto"), PA_STATE: pa.state, ...extra };
   const r = await correr(prefijo[0]!, [...prefijo.slice(1), ...args], {
     env: entornoCmd(prefijo, env),
     timeoutMs: tope ? Number(topeReparto(pa.env)) * 1000 : undefined,
@@ -89,6 +90,51 @@ async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Parti
   l.cuentaEnv = cuentaEnvArgs(cuenta.env);
   l.flojo = (await modeloFlojo(pa, { reparto: repartoProceso(pa) } as DepsPolitica, mRep)) !== null;
   return "";
+}
+
+/** Todo lo que no es Claude, con la sintaxis de `excluir` (REPARTO_NO_DISPONIBLE). */
+const SOLO_CLAUDE = "dsh:*,ollama:*,agy:*,codex:*,gemini-*,opencode:*";
+
+/**
+ * El Claude que reparto habría elegido sin Qwen 4, o por qué no se puede usar (string). Sólo para un Qwen 4 que eligió reparto: con -m,
+ * pa no lo pasa a Claude por su cuenta. Si reparto no contesta un Claude, va el equivalente de siempre (sonnet, high).
+ */
+async function claudeSinQwen4(pa: Pa, l: Llamada): Promise<Candidato | string> {
+  const tipo = l.repartoTipoRelanzable;
+  if (!tipo) return "Qwen 4 se pidió con -m";
+  const noDisponible = [pa.env.REPARTO_NO_DISPONIBLE, SOLO_CLAUDE].filter(Boolean).join(",");
+  const r = await reparto(pa, ["--tipo", tipo, "--json", ...(l.cuenta ? ["--cuenta", l.cuenta] : [])], true, { REPARTO_NO_DISPONIBLE: noDisponible });
+  let c = candidatoDe(r.rc === 0 ? r.salida : "");
+  if (!c.modelo.startsWith("claude-")) c = { modelo: "claude-sonnet-5-5", effort: "high", motivo: "reparto no ofreció otro", cuenta: "", todoLleno: false };
+  if (c.todoLleno && l.politica.sinCupo !== "otro") return `no hay cupo en Claude y modelos.json dice sin_cupo=${l.politica.sinCupo}`;
+  const cierre = cierreDeModelo(cierresVigentes(pa.state), c.modelo, c.cuenta || null);
+  return cierre ? textoSinCupo(cierre) : c;
+}
+
+/** Qwen 4 elegido por reparto y la GPU ocupada, ANTES de admitir: la llamada pasa a Claude. "" = quedó cambiada; si no, por qué no. */
+export async function qwen4AClaude(pa: Pa, l: Llamada): Promise<string> {
+  const c = await claudeSinQwen4(pa, l);
+  return typeof c === "string" ? c : aplicarCandidato(pa, l, c, {});
+}
+
+/** Qwen 4 no levantó ya admitido: la corrida sigue, una sola vez y en el mismo puesto, con Claude. null = no es este caso. */
+async function relanzarPorQwen4(pa: Pa, l: Llamada, lz: Lanzamiento): Promise<boolean | null> {
+  const motivo = lz.qwen4Caido;
+  if (!motivo) return null;
+  lz.qwen4Caido = "";
+  if (lz.qwen4Relanzado) return false;
+  const no = (porque: string) => {
+    pa.io.err(`pa: Qwen 4 no levantó (${motivo}) y no lo paso a Claude: ${porque}.\n`);
+    return false;
+  };
+  const c = await claudeSinQwen4(pa, l);
+  if (typeof c === "string") return no(c);
+  const cuenta = await prepararCuenta(pa, c.cuenta && cuentaProveedor(c.cuenta, pa) === "claude" ? c.cuenta : "claude", "claude");
+  if (!cuenta) return no("no hay una cuenta de claude para correrlo");
+  pa.io.err(`pa: Qwen 4 no levantó (${motivo}): relanzo con ${c.modelo}${c.effort ? ` effort ${c.effort}` : ""}: ${c.motivo}\n`);
+  lz.qwen4Relanzado = true;
+  await pasarAClaude(pa, lz, c.modelo, c.effort, cuenta);
+  return true;
 }
 
 /**
@@ -355,6 +401,8 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
  */
 export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = motoresDe(pa)): NonNullable<Ganchos["relanzarPorCupo"]> {
   return async (lz: Lanzamiento) => {
+    const sinQwen = await relanzarPorQwen4(pa, l, lz);
+    if (sinQwen !== null) return sinQwen;
     const rechazo = await relanzarPorModeloAgy(pa, l, lz);
     if (rechazo !== null) return rechazo;
     const otroCamino = await relanzarPorOtroCamino(pa, l, lz);
