@@ -1,0 +1,252 @@
+/* Búsqueda en la memoria (BuscarMemoria.tsx), sobre el diálogo de «Seguir con otro modelo» (.seg-*, seguir-dialogo.css). Va anclado arriba y
+   con alto fijo: el buscador no salta mientras cambian los resultados. El acierto marcado lleva fondo celeste y la flecha de Enter; el modo y
+   las máquinas caídas van con ícono y palabra. Sólo tokens de tokens.css. */
+.bm-fondo {
+  align-items: flex-start;
+  padding-top: min(10vh, 5rem);
+}
+.seg.bm {
+  width: min(40rem, 100%);
+  height: min(36rem, 100%);
+  max-height: 100%;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-3) var(--esp-2);
+}
+/* El nombre del diálogo: lo lee el lector de pantalla; a la vista ya lo dice el buscador. */
+.bm-titulo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bm-cab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.bm-buscar {
+  min-width: 0;
+  height: 2.5rem;
+  flex: 1;
+}
+.seg-buscar.bm-buscar:focus-within {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.bm-buscar input {
+  font-size: var(--letra-6);
+}
+.bm-x {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--inactivo);
+  cursor: pointer;
+}
+.bm-x:hover {
+  background: var(--capa-hover);
+  color: var(--texto);
+}
+
+.bm-chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.bm-chip {
+  min-height: 2rem;
+  padding: 0 var(--esp-3);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  color: var(--apagado);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  transition:
+    background-color var(--t-snappy),
+    color var(--t-snappy);
+}
+.bm-chip:hover {
+  color: var(--texto);
+}
+.bm-chip[aria-checked="true"] {
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-weight: 600;
+}
+.bm-x:focus-visible,
+.bm-chip:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.bm-cuerpo {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.bm-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bm-op {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.bm-op[aria-selected="true"] {
+  background: var(--acento-tinte);
+}
+.bm-ico {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--inactivo);
+}
+.bm-enter {
+  flex: none;
+  align-self: center;
+  visibility: hidden;
+  color: var(--apagado);
+}
+.bm-op[aria-selected="true"] .bm-enter {
+  visibility: visible;
+}
+.bm-op[aria-selected="true"] .bm-ico,
+.bm-op[aria-selected="true"] .bm-meta,
+.bm-op[aria-selected="true"] .bm-hace {
+  color: var(--apagado);
+}
+.bm-txt {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-0-5);
+}
+.bm-linea {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-2);
+}
+.bm-nombre {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bm-hace {
+  flex: none;
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+}
+.bm-frag {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.bm-meta {
+  display: flex;
+  min-width: 0;
+  gap: var(--esp-3);
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.bm-ruta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-aviso {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: var(--esp-8) var(--esp-4);
+  color: var(--apagado);
+  font-size: var(--letra-5);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.bm-aviso svg {
+  flex: none;
+}
+.bm-aviso[data-error] {
+  color: var(--fallo-texto);
+}
+
+.bm-pie {
+  display: flex;
+  min-height: 1.25rem;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-4);
+  padding: 0 var(--esp-1);
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.bm-pie p {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+}
+.bm-pie svg {
+  flex: none;
+}
+.bm-pie .bm-caida {
+  width: 100%;
+  color: var(--decision-texto);
+}
+.bm-modo[data-palabras] {
+  color: var(--decision-texto);
+}
+.bm-pie .bm-cargando {
+  margin-left: auto;
+}
+
+@media (pointer: coarse) {
+  .bm-chip,
+  .bm-x {
+    min-height: 2.75rem;
+  }
+  .bm-x {
+    min-width: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bm-chip {
+    transition: none;
+  }
+}
