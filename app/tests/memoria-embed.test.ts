@@ -1,0 +1,278 @@
+// Cliente de embeddings (electron/memoria-embed.ts) y guardia GPU (electron/memoria-gpu.ts) con HTTP, comandos y temporizador
+// FALSOS: nunca se lanza llama-server, ollama ni `vram`/`trama-tope-juego` de verdad, y nada espera por reloj.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+
+// Los imports `.js` de electron/ se llevan al `.ts`.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/")) {
+      const ts = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec.slice(0, -3) + ".ts");
+      if (existsSync(ts)) return next(spec.slice(0, -3) + ".ts", ctx);
+    }
+    return next(spec, ctx);
+  },
+});
+
+const { decidirGpu, evaluarGuardiaGpu, LOTE_MASIVO, VRAM_MIN_MIB } = await import("../electron/memoria-gpu.ts");
+const { crearClienteEmbed, normalizar } = await import("../electron/memoria-embed.ts");
+
+// ---------- guardia GPU ----------
+
+const VRAM = (libre: number) => JSON.stringify({ gpu: { total_mib: 24576, usado_mib: 24576 - libre, libre_mib: libre }, consumidores: [] });
+const TOPE = (estado: string) => JSON.stringify({ estado, motivo: "", slice: "trama-workers.slice", cuota_pct: null, pct: 25, nucleos: 4, aplicado: true, cambio: false });
+const COMANDOS = { tope: "trama-tope-juego", vram: "vram" };
+
+function depsGpu(o: { tope?: string; vram?: string; fallaTope?: boolean; fallaVram?: boolean }) {
+  const llamados: string[] = [];
+  return {
+    llamados,
+    deps: {
+      ejecutar: async (bin: string) => {
+        llamados.push(bin);
+        if (bin === COMANDOS.tope) {
+          if (o.fallaTope) throw new Error("no está");
+          return o.tope ?? TOPE("no");
+        }
+        if (o.fallaVram) throw new Error("no está");
+        return o.vram ?? VRAM(4000);
+      },
+    },
+  };
+}
+
+test("constantes de la guardia: lote masivo desde 50 fragmentos y 2 048 MiB libres", () => {
+  assert.equal(LOTE_MASIVO, 50);
+  assert.equal(VRAM_MIN_MIB, 2048);
+});
+
+test("GPU sólo si hay lote masivo, sin juego, con VRAM libre y en Linux", async () => {
+  const { deps, llamados } = depsGpu({});
+  const r = await evaluarGuardiaGpu({ ...deps, plataforma: "linux", lote: 200, comandos: COMANDOS });
+  assert.equal(r.gpu, true);
+  assert.equal(llamados.length, 2);
+});
+
+test("lote chico: CPU sin consultar nada", async () => {
+  const { deps, llamados } = depsGpu({});
+  const r = await evaluarGuardiaGpu({ ...deps, plataforma: "linux", lote: 49, comandos: COMANDOS });
+  assert.equal(r.gpu, false);
+  assert.match(r.motivo, /lote/);
+  assert.equal(llamados.length, 0);
+});
+
+test("juego activo o estado desconocido: falla cerrado a CPU", async () => {
+  for (const tope of [TOPE("si"), TOPE("desconocido")]) {
+    const { deps } = depsGpu({ tope });
+    const r = await evaluarGuardiaGpu({ ...deps, plataforma: "linux", lote: 500, comandos: COMANDOS });
+    assert.equal(r.gpu, false);
+    assert.match(r.motivo, /juego/);
+  }
+});
+
+test("salida de trama-tope-juego ilegible o falla: CPU", async () => {
+  const basura = await evaluarGuardiaGpu({ ...depsGpu({ tope: "no es json" }).deps, plataforma: "linux", lote: 500, comandos: COMANDOS });
+  const falla = await evaluarGuardiaGpu({ ...depsGpu({ fallaTope: true }).deps, plataforma: "linux", lote: 500, comandos: COMANDOS });
+  assert.equal(basura.gpu, false);
+  assert.equal(falla.gpu, false);
+});
+
+test("VRAM libre por debajo de 2 048 MiB, o `vram` que falla: CPU", async () => {
+  const poca = await evaluarGuardiaGpu({ ...depsGpu({ vram: VRAM(2047) }).deps, plataforma: "linux", lote: 500, comandos: COMANDOS });
+  const falla = await evaluarGuardiaGpu({ ...depsGpu({ fallaVram: true }).deps, plataforma: "linux", lote: 500, comandos: COMANDOS });
+  assert.equal(poca.gpu, false);
+  assert.equal(falla.gpu, false);
+});
+
+test("Windows: nunca GPU y ni siquiera consulta los comandos", async () => {
+  const { deps, llamados } = depsGpu({});
+  const r = await evaluarGuardiaGpu({ ...deps, plataforma: "win32", lote: 5000, comandos: COMANDOS });
+  assert.equal(r.gpu, false);
+  assert.equal(llamados.length, 0);
+});
+
+test("decidirGpu es puro: con datos explícitos decide igual", () => {
+  const ok = decidirGpu({ plataforma: "linux", lote: 100, juego: "no", vram: { libreMiB: 5000 } });
+  assert.equal(ok.gpu, true);
+  const sinDato = decidirGpu({ plataforma: "linux", lote: 100, juego: null, vram: null });
+  assert.equal(sinDato.gpu, false);
+});
+
+// ---------- normalización ----------
+
+test("normalizar recorta a las dimensiones pedidas y deja norma 1", () => {
+  const v = normalizar([3, 4, 99], 2);
+  assert.equal(v.length, 2);
+  assert.ok(Math.abs(v[0]! - 0.6) < 1e-9);
+  assert.ok(Math.abs(v[1]! - 0.8) < 1e-9);
+  const largo = normalizar(Array.from({ length: 768 }, (_, i) => i + 1), 512);
+  assert.equal(largo.length, 512);
+  assert.ok(Math.abs(largo.reduce((s, x) => s + x * x, 0) - 1) < 1e-9);
+});
+
+// ---------- cliente de embeddings (HTTP y procesos falsos) ----------
+
+type Pedido = { url: string; cuerpo: unknown | null };
+
+function fakeEmbed(opts: {
+  plataforma?: string;
+  existe?: boolean;
+  ruta?: (url: string, cuerpo: unknown | null, lanzados: number) => unknown | null;
+}) {
+  const pedidos: Pedido[] = [];
+  const lanzados: { cmd: string; args: string[]; matados: number; alSalir?: () => void }[] = [];
+  let disparar: (() => void) | null = null;
+  let cancelado = false;
+  const deps = {
+    plataforma: opts.plataforma ?? "linux",
+    existe: async () => opts.existe ?? true,
+    http: async (url: string, cuerpo: unknown | null) => {
+      pedidos.push({ url, cuerpo });
+      return opts.ruta ? opts.ruta(url, cuerpo, lanzados.length) : null;
+    },
+    lanzar: (cmd: string, args: string[], alSalir: () => void) => {
+      const p = { cmd, args, matados: 0, alSalir };
+      lanzados.push(p);
+      return { matar: () => void p.matados++ };
+    },
+    dormir: async () => {},
+    temporizador: {
+      poner: (_ms: number, fn: () => void) => {
+        cancelado = false;
+        disparar = () => {
+          if (!cancelado) fn();
+        };
+        return () => {
+          cancelado = true;
+        };
+      },
+    },
+  };
+  return {
+    deps,
+    pedidos,
+    lanzados,
+    apagarPorInactividad: () => disparar?.(),
+  };
+}
+
+const OPC = { url: "http://127.0.0.1:9999", modelo: "embeddinggemma", dims: 512, binario: "llama-server", archivoModelo: "/tmp/m.gguf", hilos: 2 };
+const VECTOR = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+test("servidor OpenAI externo (/health): embeber usa /v1/embeddings y no lanza nada", async () => {
+  const f = fakeEmbed({
+    ruta: (url, cuerpo) => {
+      if (url.endsWith("/health")) return { status: "ok" };
+      if (url.endsWith("/v1/embeddings")) return { data: (cuerpo as { input: string[] }).input.map((_, i) => ({ index: i, embedding: VECTOR(600) })) };
+      return null;
+    },
+  });
+  const c = crearClienteEmbed(OPC, f.deps);
+  const r = await c.embeber(["uno", "dos"]);
+  assert.equal(r.ok, true);
+  if (r.ok) {
+    assert.equal(r.vectores.length, 2);
+    assert.equal(r.vectores[0]!.length, 512);
+  }
+  assert.equal(f.lanzados.length, 0);
+});
+
+test("ollama externo (/api/tags con el modelo): usa /api/embed con num_gpu 0 y keep_alive 2m", async () => {
+  const f = fakeEmbed({
+    ruta: (url, cuerpo) => {
+      if (url === "http://127.0.0.1:9999/api/tags") return { models: [{ name: "embeddinggemma:latest" }] };
+      if (url.endsWith("/api/embed")) return { embeddings: [VECTOR(8)] };
+      return null;
+    },
+  });
+  const c = crearClienteEmbed(OPC, f.deps);
+  const r = await c.embeber(["hola"]);
+  assert.equal(r.ok, true);
+  const pedido = f.pedidos.find((p) => p.url.endsWith("/api/embed"));
+  assert.ok(pedido);
+  const cuerpo = pedido!.cuerpo as { options: { num_gpu: number }; keep_alive: string };
+  assert.equal(cuerpo.options.num_gpu, 0);
+  assert.equal(cuerpo.keep_alive, "2m");
+  assert.equal(f.lanzados.length, 0);
+});
+
+test("Windows sin servidor: no lanza nada ni sondea 11434; queda sin-servidor", async () => {
+  const f = fakeEmbed({ plataforma: "win32", existe: false, ruta: () => null });
+  const c = crearClienteEmbed({ ...OPC, url: "", binario: "C:\\llama\\llama-server.exe" }, f.deps);
+  const r = await c.embeber(["x"]);
+  assert.deepEqual(r, { ok: false, motivo: "sin-servidor" });
+  assert.equal(f.lanzados.length, 0);
+  assert.equal(f.pedidos.some((p) => p.url.includes("11434")), false);
+  assert.equal(f.pedidos.some((p) => p.url.toLowerCase().includes("ollama")), false);
+});
+
+test("Linux sin servidor: lanza llama-server en CPU dentro de trama-workers.slice y lo apaga por inactividad", async () => {
+  let sano = false;
+  const f = fakeEmbed({
+    ruta: (url, cuerpo) => {
+      if (url.endsWith("/health")) return sano ? { status: "ok" } : null;
+      if (url.endsWith("/v1/embeddings")) return { data: [{ index: 0, embedding: VECTOR(16) }] };
+      return null;
+    },
+  });
+  // Cuando se lanza, el health empieza a contestar.
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  const c = crearClienteEmbed({ ...OPC, url: "" }, f.deps);
+  const r = await c.embeber(["texto"]);
+  assert.equal(r.ok, true);
+  assert.equal(f.lanzados.length, 1);
+  const { cmd, args } = f.lanzados[0]!;
+  assert.equal(cmd, "systemd-run");
+  assert.ok(args.includes("--slice=trama-workers.slice"));
+  assert.ok(args.includes("llama-server"));
+  assert.ok(args.includes("--embedding"));
+  assert.equal(args[args.indexOf("-ngl") + 1], "0");
+  assert.equal(args[args.indexOf("--threads") + 1], "2");
+  assert.equal(args.some((a) => a.includes("ollama")), false);
+
+  f.apagarPorInactividad();
+  assert.equal(f.lanzados[0]!.matados, 1);
+  // Tras apagarse, el siguiente pedido vuelve a lanzarlo.
+  await c.embeber(["otra vez"]);
+  assert.equal(f.lanzados.length, 2);
+  await c.cerrar();
+  assert.equal(f.lanzados[1]!.matados, 1);
+});
+
+test("sin binario ni modelo en Linux no se lanza: sin-servidor, no falla", async () => {
+  const f = fakeEmbed({ existe: false, ruta: () => null });
+  const c = crearClienteEmbed({ ...OPC, url: "", archivoModelo: "/no/existe.gguf" }, f.deps);
+  const r = await c.embeber(["x"]);
+  assert.deepEqual(r, { ok: false, motivo: "sin-servidor" });
+  assert.equal(f.lanzados.length, 0);
+});
+
+test("respuesta que no cuadra con los textos: respuesta-rara; error de HTTP: fallo", async () => {
+  const f = fakeEmbed({
+    ruta: (url) => {
+      if (url.endsWith("/health")) return { status: "ok" };
+      return { data: [] };
+    },
+  });
+  const c = crearClienteEmbed(OPC, f.deps);
+  assert.deepEqual(await c.embeber(["a", "b"]), { ok: false, motivo: "respuesta-rara" });
+
+  const g = fakeEmbed({ ruta: (url) => (url.endsWith("/health") ? { status: "ok" } : null) });
+  const d = crearClienteEmbed(OPC, g.deps);
+  assert.deepEqual(await d.embeber(["a"]), { ok: false, motivo: "fallo" });
+});
+
+test("lista vacía no toca ningún servidor", async () => {
+  const f = fakeEmbed({ ruta: () => null });
+  const c = crearClienteEmbed(OPC, f.deps);
+  assert.deepEqual(await c.embeber([]), { ok: true, vectores: [], origen: "vacio" });
+  assert.equal(f.pedidos.length, 0);
+});
