@@ -308,6 +308,10 @@ export function settingsWorker(
   const modo = o.leer ? " leer" : "";
   // Cierre por cupo (motor/hooks/cierre-cupo.mjs): le avisa al worker, una vez por ventana, que cierre. Sin el archivo no se registra.
   const cierreCupo = existsSync(cam.join(hooks, "cierre-cupo.mjs")) ? [{ hooks: [{ type: "command", command: comandoCierreCupo(hooks, opc), timeout: 10 }] }] : [];
+  const filtroInyecciones = existsSync(cam.join(hooks, "filtro-inyecciones.mjs")) ? [{
+    matcher: `WebFetch|WebSearch|Read|${matcherShell(pa.plat)}|mcp__.*`,
+    hooks: [{ type: "command", command: comandoHook("filtro-inyecciones", "mjs", hooks, opc), timeout: 10 }],
+  }] : [];
   // Nota antes de compactar (motor/hooks/nota-compactar.mjs): pide la nota al llegar al umbral configurado y la devuelve tras compactar.
   // Sólo para el `claude` oficial (no Ollama) y si `nota_compactar` en modelos.json está prendida (default: true).
   const mod = new Modelos(pa.env, pa.io, pa.home, pa.plat);
@@ -360,7 +364,12 @@ export function settingsWorker(
         ...(guardOtro ? [] : [{ matcher: matcherShell(pa.plat), hooks: [{ type: "command", command: guard }] }]),
         { hooks: [{ type: "command", command: `${latido} ${hb} pre${modo}` }] },
       ],
-      PostToolUse: [{ hooks: [{ type: "command", command: `${latido} ${hb} post` }] }, ...cierreCupo, ...(porEventoNota.PostToolUse ?? [])],
+      PostToolUse: [
+        { hooks: [{ type: "command", command: `${latido} ${hb} post` }] },
+        ...filtroInyecciones,
+        ...cierreCupo,
+        ...(porEventoNota.PostToolUse ?? []),
+      ],
       UserPromptSubmit: [...cierreCupo, ...(porEventoNota.UserPromptSubmit ?? [])],
       ...(porEventoNota.PreCompact ? { PreCompact: porEventoNota.PreCompact } : {}),
       ...(porEventoNota.SessionStart ? { SessionStart: porEventoNota.SessionStart } : {}),

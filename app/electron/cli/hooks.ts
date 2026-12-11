@@ -14,7 +14,7 @@ import path from "node:path";
 import { escribirAtomicoSync } from "./base/archivo.ts";
 
 export type VarianteHook = "sh" | "mjs";
-export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos";
+export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos" | "filtro-inyecciones";
 
 /** Los hooks que `instalar-producto.sh` enlaza en `~/.claude/hooks`. */
 export const HOOKS_DE_CLAUDE: readonly NombreHook[] = ["latido", "destructive-guard", "statusline-espejo"];
