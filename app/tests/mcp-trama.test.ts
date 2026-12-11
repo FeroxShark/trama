@@ -9,6 +9,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { atender, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
+import { encargosRemotos } from "../electron/cli/pa/traspaso.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
 
@@ -282,4 +283,76 @@ test("estado_workers y buscar_hilos: JSON sin sangría y tope total; al cortar d
   assert.match(aviso, new RegExp(`${60 - quedan} filas más quedaron afuera`));
   assert.match(aviso, /`limite`/);
   assert.equal(JSON.parse(json)[0].id, muchas[0].id, "quedan las primeras (las más nuevas)");
+});
+
+// Pedido 12 (workers en otra máquina): `maquina` sale por el canal interno del motor propio; sin TRAMA_WORKERS_REMOTOS=1 no sale nada.
+const PRENDIDO = { TRAMA_WORKERS_REMOTOS: "1", PA_JEFE_ID: SID };
+const CORR = "20261212-100000-7";
+const encargo = { maquina: "pc", pedido: "9f1c2d3e-0000-4000-8000-000000000001", proyecto: "demo", jefe_id: SID, corrida: CORR, estado: "confirmacion-pendiente", actualizado: 5 };
+type Llamada = [string, unknown[]];
+const llamada = (name: string, arguments_: Record<string, unknown>) => ({ id: 1, method: "tools/call", params: { name, arguments: arguments_ } });
+const sinPa = async () => {
+  throw new Error("no debe correr pa para una máquina remota");
+};
+
+test("lanzar_worker con maquina sin TRAMA_WORKERS_REMOTOS=1: error claro, sin pa ni motor", async () => {
+  const llamadas: Llamada[] = [];
+  const d = { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), null) };
+  const r = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, { PA_JEFE_ID: SID })) as any;
+  assert.equal(r.result.isError, true);
+  assert.match(r.result.content[0].text, /TRAMA_WORKERS_REMOTOS=1/);
+  assert.equal(llamadas.length, 0);
+});
+
+test("lanzar_worker con maquina: el encargo va al motor con el líder; con id sigue ese worker en la PC (respuesta a un FALTA)", async () => {
+  const llamadas: Llamada[] = [];
+  const d = {
+    pa: sinPa,
+    motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), { ok: true, valor: encargo }),
+  };
+  const r = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "Ya tenés Chrome: seguí", maquina: "pc", id: CORR, modelo: "m1" }), d, PRENDIDO)) as any;
+  assert.equal(r.result.isError, undefined, r.result.content[0].text);
+  assert.match(r.result.content[0].text, new RegExp(`pc.*${CORR}`));
+  assert.equal(llamadas.length, 1);
+  assert.equal(llamadas[0]![0], "workers:entreMaquinas");
+  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { proyecto: "demo", tarea: "Ya tenés Chrome: seguí", jefe: { sid: SID }, modelo: "m1", seguir: CORR } }]);
+
+  const rechazo = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc", preset: "codigo" }), d, PRENDIDO)) as any;
+  assert.equal(rechazo.result.isError, true, "con maquina sólo viajan tarea, modelo, effort e id");
+  const sinLider = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, { TRAMA_WORKERS_REMOTOS: "1" })) as any;
+  assert.equal(sinLider.result.isError, true, "sin PA_JEFE_ID no hay líder que lo pida");
+  const no = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), { pa: sinPa, motor: async () => ({ ok: false, motivo: "no-es-lider" }) }, PRENDIDO)) as any;
+  assert.equal(no.result.isError, true);
+  assert.match(no.result.content[0].text, /no-es-lider/);
+});
+
+test("estado_workers con maquina: con id muestra lo guardado aunque la PC esté caída; sin id lista los encargos de este líder", async () => {
+  const llamadas: Llamada[] = [];
+  const d = {
+    pa: sinPa,
+    motor: async (c: string, a: unknown[]) => {
+      llamadas.push([c, a]);
+      const o = a[0] as { op: string };
+      return o.op === "estado" ? { ok: true, valor: encargo } : { ok: true, valor: [encargo, { ...encargo, maquina: "otra", corrida: "" }] };
+    },
+  };
+  const uno = (await atender(llamada("estado_workers", { maquina: "pc", id: encargo.pedido }), d, PRENDIDO)) as any;
+  assert.equal(uno.result.isError, undefined, uno.result.content[0].text);
+  assert.match(uno.result.content[0].text, /confirmacion-pendiente/);
+  assert.deepEqual(llamadas[0]![1], [{ op: "estado", maquina: "pc", pedido: encargo.pedido }]);
+  const todos = (await atender(llamada("estado_workers", { maquina: "pc" }), d, PRENDIDO)) as any;
+  const filas = JSON.parse(todos.result.content[0].text);
+  assert.deepEqual(filas.map((f: { maquina: string }) => f.maquina), ["pc"], "sólo las de esa máquina");
+  assert.deepEqual(llamadas.at(-1)![1], [{ op: "encargos", jefe: SID }]);
+  const apagado = (await atender(llamada("estado_workers", { maquina: "pc" }), { pa: sinPa, motor: sinPa }, {})) as any;
+  assert.equal(apagado.result.isError, true);
+});
+
+test("traspaso: los encargos remotos salen con su id; sin Trama abierta lo dice y no tira", async () => {
+  const bien = await encargosRemotos(SID, async () => ({ ok: true, valor: [encargo] }));
+  assert.match(bien.join("\n"), new RegExp(`en pc · demo · id ${CORR}`));
+  const sin = await encargosRemotos(SID, async () => {
+    throw new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió");
+  });
+  assert.match(sin.join("\n"), /no se pueden ver ahora/);
 });
