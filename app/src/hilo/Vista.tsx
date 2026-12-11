@@ -13,13 +13,13 @@ import { Lado } from "./Lado";
 import { effortsDe } from "./modelos";
 import { PildoraTrabajando } from "./PildoraTrabajando";
 import "./cabecera-composer.css";
-import { MaquinaMigas } from "../barra/Maquina";
+import { IconoMaquina, MaquinaMigas } from "../barra/Maquina";
 import { arrancando, nombreCarpeta } from "../barra/arbol";
 import { useTitulos } from "../barra/titulos";
 import { MODO } from "../modo";
 import { latir } from "../barra/latido";
 import type { Como, Salida } from "../barra/arbol";
-import { AccionesWorker, CerrarLider, SettleLider } from "../barra/Fila";
+import { AccionesWorker, CerrarLider, SettleLider, useRemoto } from "../barra/Fila";
 import { cierre, ChipFalta, Reloj, tareaDe, textoEstado, tipoDe } from "../barra/piezas";
 import { lineaCabeceraWorker } from "./cabecera-worker";
 import { Leyendo } from "./Leyendo";
@@ -150,6 +150,8 @@ export function Vista({
 }: Props) {
   const lado = barraAbierta ? tr("comun.ocultarBarra") : tr("comun.mostrarBarra");
   const titulos = useTitulos();
+  // Encargo en otra máquina sin poder mandarle nada: se dice en la cabecera, como en la fila.
+  const remoto = useRemoto(h);
   const t = estado && h ? tipoDe(h, estado) : undefined;
   // Los pasos de un worker (src/hilo/Worker.tsx): `undefined` leyendo, `null` o sin transcript, la vista de siempre.
   const pasos = usePasos(h && estado ? h.id : sub && !lider ? sub.clave : null);
@@ -222,7 +224,14 @@ export function Vista({
                 })}
               </span>
             </div>
-            <MaquinaMigas maquina={h.maquina} />
+            {remoto && !remoto.manda ? (
+              <span className="maq-m" data-maquina-estado={remoto.estado} role="status" data-tip={remoto.estado === "soloLectura" ? tr("maquina.soloLecturaTip", { maquina: remoto.nombre }) : undefined}>
+                <IconoMaquina maquina={remoto.id} />
+                {tr(remoto.estado === "sinConexion" ? "maquina.estadoCaida" : remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
+              </span>
+            ) : (
+              <MaquinaMigas maquina={h.maquina} />
+            )}
             {t?.tipo === "falta" ? (
               <ChipFalta className="chip-falta-cab" />
             ) : (
@@ -425,8 +434,12 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   const vive = estado === "trabajando" || estado === "colgado";
   // En cola: se la puede Parar, pero todavía no trabaja: sin el "turno en curso" de la frase que rota.
   const espera = estado === "trabajando" && h.en_cola;
+  // En otra máquina: sin conexión queda lo guardado (sin animarlo como si corriera) y no se ofrece pedirle nada.
+  const remoto = useRemoto(h);
+  const manda = remoto?.manda ?? true;
+  const enVivo = vive && (remoto?.abre ?? true);
   // Compactando su contexto (la marca del hook): la figurita al final de la conversación.
-  const compacta = useCompactando(vive ? h.id : null);
+  const compacta = useCompactando(enVivo ? h.id : null);
 
   // Cada relectura de la lista trae un `h` nuevo: la conversación depende sólo del id.
   const actual = useRef(h);
@@ -592,7 +605,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
             ) : (
               <Fragment key={x.key}>
                 <Marca k={x.key} />
-                <Turno t={partida && i === ultimoTurno ? { ...x, texto: partida.antes || null } : x} vivo={vive && i === ultimoTurno} semilla={h.id} />
+                <Turno t={partida && i === ultimoTurno ? { ...x, texto: partida.antes || null } : x} vivo={enVivo && i === ultimoTurno} semilla={h.id} />
               </Fragment>
             ),
           )}
@@ -613,13 +626,13 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
 
       <div className="caja-zona solo-lectura" data-desliza>
         {/* Vivo, Parar al medio; terminado, cómo terminó y su Settle (o Quitar). */}
-        <div className="pie-worker" data-fin={vive || decide ? undefined : ""}>
-          {vive ? (
+        <div className="pie-worker" data-fin={manda && (vive || decide) ? undefined : ""}>
+          {manda && vive ? (
             <button type="button" className="prim" data-texto="" data-parar disabled={parando} onClick={parar}>
               <Square size={12} strokeWidth={2.4} fill="currentColor" />
               {parando ? tr("accion.parando") : tr("accion.parar")}
             </button>
-          ) : decide ? (
+          ) : manda && decide ? (
             <button type="button" className="prim" data-texto="" data-pasar data-tip={tr("vista.pasarTip")} disabled={pasando} onClick={pasar}>
               {pasando ? tr("vista.pasando") : tr("vista.pasar")}
             </button>
@@ -633,7 +646,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
               </span>
             )
           )}
-          {settle && !vive ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
+          {settle && !vive && manda ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
         </div>
         {errorPie ? <div className="caja-error" role="alert">{errorPie}</div> : null}
         <div className="meta">

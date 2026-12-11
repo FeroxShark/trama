@@ -9,7 +9,7 @@ import { fuente } from "../datos/fuente";
 import type { Detalle, Paso, TipoPaso, VistaPasos } from "../datos/pasos";
 import { useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
-import { AccionesWorker } from "../barra/Fila";
+import { AccionesWorker, useRemoto } from "../barra/Fila";
 import type { Como, Salida as SalidaSettle } from "../barra/arbol";
 import { Reloj } from "../barra/piezas";
 import { copiar } from "../copiar";
@@ -1094,7 +1094,10 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   const murio = estado === "murio";
   const frenado = murio && h.frenado_en != null;
   const falla = murio && !frenado;
-  const compacta = useCompactando(vive ? h.id : null);
+  // En otra máquina: sin conexión queda lo guardado y no se ofrece pedirle nada (el aviso está en la cabecera, Vista.tsx).
+  const remoto = useRemoto(h);
+  const manda = remoto?.manda ?? true;
+  const compacta = useCompactando(vive && (remoto?.abre ?? true) ? h.id : null);
   const r = useRecorrido(vista, vive, falla);
 
   const [parando, setParando] = useState(false);
@@ -1202,7 +1205,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
               <div className="wk-pie-caja">
                 <Chips resultado={h.resultado} vista={vista} pasos={r.pasos} vive={vive} alElegir={r.alElegir} />
                 <div className="wk-acc">
-                  {vive ? (
+                  {!manda ? null : vive ? (
                     <Boton className="wk-parar" data-parar disabled={parando} onClick={parar}>
                       <Square size={12} strokeWidth={2.4} fill="currentColor" />
                       {parando ? t("accion.parando") : t("accion.parar")}
@@ -1217,14 +1220,14 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
                       {t("aviso.seguir")}
                     </Boton>
                   ) : null}
-                  {settle && !vive ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
+                  {settle && !vive && manda ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
                 </div>
               </div>
             </section>
           }
         />
       </div>
-      {seguir ? (
+      {seguir && manda ? (
         <SeguirCon
           de="worker"
           opciones={MODELOS_WORKER}
