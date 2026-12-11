@@ -143,12 +143,14 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           <span className="t" data-nuevo={nuevo ? "" : undefined}>
             <Resalte texto={titulo} />
           </span>
-          {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
           {enVivo && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
         </span>
         {/* Con qué modelo, dónde corre y lo demás: en el tooltip (`ficha`). */}
         <span className="l2" data-tip={[titulo, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n")}>
-          <ChipMod c={chip} />
+          {/* La máquina va acá y no con el título: con la frase tierna, `.l1` baja lo que sigue a una línea recortada. */}
+          {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
+          {/* Sin poder mandarle nada, el lugar del modelo (queda en el tooltip) es del aviso: el título no se aplasta. */}
+          {remoto && !remoto.manda ? null : <ChipMod c={chip} />}
           {cache && t && !corre && !at ? <Reloj pintor={cache} className="cache" /> : null}
           {at ? (
             <span className="chip-at" data-at={at} data-tip={at === "fallo" ? textoEstado(h, estado) : tr("fila.chipDecision")}>
@@ -161,8 +163,9 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
               {textoError(error)}
             </span>
           ) : remoto && !remoto.manda ? (
-            <span className="pal" data-maquina-estado={remoto.estado}>
-              {remoto.estado === "sinConexion" ? tr("maquina.sinConexion", { maquina: remoto.nombre }) : tr(remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
+            <span className="pal" data-maquina-estado={remoto.estado} data-tip={remoto.estado === "soloLectura" ? tr("maquina.soloLecturaTip", { maquina: remoto.nombre }) : undefined}>
+              {/* Cuál es la máquina lo dice su ícono, al lado. */}
+              {tr(remoto.estado === "sinConexion" ? "maquina.estadoCaida" : remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
             </span>
           ) : duraCompacta ? (
             <span className="pal" data-compactando>

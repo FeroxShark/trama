@@ -92,19 +92,22 @@ test("conectada: la fila y el detalle dicen en qué máquina corre y conservan s
   assert.match(f, /class="maq" role="img" aria-label="Corre en PC"/);
   assert.match(f, /Máquina: local \(PC\)/, "el tooltip no puede decir que es de acá");
   assert.match(f, ACCIONES_FILA);
-  assert.doesNotMatch(f, /sin conexión/);
+  assert.doesNotMatch(f, /sin conexión/i);
+  // En `.l2`: en `.l1`, con la frase tierna de lo que corre, el ícono bajaba a la línea recortada y no se veía.
+  assert.match(fila(hilo()), /class="l2"[^>]*><span class="maq"/);
 
   const d = detalle(hilo(), "run");
   assert.match(d, /class="maq-m" data-maquina="pc">.*?PC<\/span>/);
   assert.deepEqual(botones(d), ["Parar", "Abrir hilo completo"]);
-  assert.doesNotMatch(d, /sin conexión/);
+  assert.doesNotMatch(d, /sin conexión/i);
 });
 
 test("sin conexión: queda el estado guardado, lo dice con texto e ícono y no ofrece acciones", () => {
   pc("sinConexion");
   const corre = fila(hilo());
   assert.match(corre, /data-maquina="pc"/);
-  assert.match(corre, /class="pal" data-maquina-estado="sinConexion">PC sin conexión</);
+  assert.match(corre, /class="pal" data-maquina-estado="sinConexion">Sin conexión</);
+  assert.doesNotMatch(corre, /data-chip-mod/, "el aviso toma el lugar del modelo");
   assert.match(corre, /class="cuando/, "el tiempo guardado sigue");
   assert.doesNotMatch(corre, /hilo-vivo/, "sin noticias no se anima como si corriera");
   for (const [estado, settle] of [["listo", "settle"], ["murio", "elegir"]] as const) assert.doesNotMatch(fila(hilo(), estado, settle), ACCIONES_FILA);
@@ -138,10 +141,10 @@ test("sin `maquina` en la fila (corrida local) y sin encargo remoto, la vista qu
     pc(estado);
     for (const x of [local(), local({ jefe_maquina: "laptop" }), hilo({ jefe_maquina: undefined })]) {
       const f = fila(x, "listo");
-      assert.doesNotMatch(f, /class="maq|data-maquina|sin conexión/);
+      assert.doesNotMatch(f, /class="maq|data-maquina|sin conexión/i);
       assert.match(f, ACCIONES_FILA);
       const d = detalle(x, "run");
-      assert.doesNotMatch(d, /class="maq|data-maquina|sin conexión/);
+      assert.doesNotMatch(d, /class="maq|data-maquina|sin conexión/i);
       assert.deepEqual(botones(d), ["Parar", "Abrir hilo completo"]);
     }
   }
