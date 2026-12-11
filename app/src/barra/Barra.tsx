@@ -167,6 +167,7 @@ import { pintorHace } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
+import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
 import "../hilo/flujo/flujo.css";
 
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
@@ -1610,9 +1611,10 @@ export function Barra() {
   const [flujoMaximizado, setFlujoMaximizado] = useState(false);
 
   const workersFlujo = useMemo(() => {
-    if (!liderActivo) return [];
-    return todos.filter((h) => h.jefe_id === liderActivo.id && !["archivado", "descartado", "revertido"].includes(h.estado));
-  }, [todos, liderActivo?.id]);
+    // Los del líder y los lanzados sin jefe en su carpeta (`ssh pc pa …`, `pa` sin líder), como en la barra.
+    const conocidos = new Set([...lideresVistos.map((l) => l.id), ...caidos.map((c) => c.id)]);
+    return workersDelFlujo(todos, liderActivo, conocidos, (h) => dondeSeVe(h.proyecto, reemplazos));
+  }, [todos, liderActivo, lideresVistos, caidos, reemplazos]);
   const subsFlujo = useMemo(() => (liderActivo ? (subagentes[liderActivo.id] ?? []) : []), [subagentes, liderActivo?.id]);
   const estadoWorkerFlujo = useCallback((h: Hilo) => estadoVisto(h, optimista.get(h.id)), [optimista]);
   const grafoLider = useGrafoLider({

@@ -22,6 +22,8 @@ export type NodoFlujo = {
   /** Datos de origen para acciones directas en el inspector. */
   hilo?: Hilo;
   estadoHilo?: Estado;
+  /** Worker lanzado sin líder de esta sesión (sin jefe, o con jefe en otra máquina): cuelga del proyecto, sin arista al líder. */
+  sinLider?: boolean;
   subagente?: Subagente;
   claveSub?: string;
   encargo?: EncargoOrquestador;
@@ -82,6 +84,32 @@ export type GrafoFlujo = {
   /** Nodos terminados o fallidos que ya expiraron, del más reciente al más viejo. */
   ocultos: NodoHistorial[];
 };
+
+const FUERA_DEL_FLUJO: readonly Estado[] = ["archivado", "descartado", "revertido"];
+
+/**
+ * Un worker sin jefe: `pa` lo lanzó sin sesión de líder (jefe vacío, p. ej. por ssh a otra máquina), o con un jefe que no es de
+ * nadie conocido ni tiene nombre. Es el mismo criterio que usa la barra (`sinJefe` en `armarArbol`).
+ */
+export function sinJefeFlujo(h: Hilo, conocidos: { has(id: string): boolean }): boolean {
+  return !h.jefe_id || (!h.jefe && !conocidos.has(h.jefe_id));
+}
+
+/**
+ * Los workers que dibuja el flujo de un líder: los suyos y, además, los lanzados sin jefe en la carpeta de su proyecto
+ * (`carpetaDe` da la carpeta donde se ve cada worker; por defecto su `proyecto`).
+ */
+export function workersDelFlujo(
+  todos: readonly Hilo[],
+  lider: Lider | null,
+  conocidos: { has(id: string): boolean },
+  carpetaDe: (h: Hilo) => string = (h) => h.proyecto,
+): Hilo[] {
+  if (!lider) return [];
+  return todos.filter(
+    (h) => !FUERA_DEL_FLUJO.includes(h.estado) && (h.jefe_id === lider.id || (sinJefeFlujo(h, conocidos) && carpetaDe(h) === lider.proyecto)),
+  );
+}
 
 export type ParamsGrafo = {
   /** Epoch en segundos. Sin él no expira ningún nodo y `ocultos` queda vacío. */
@@ -409,9 +437,12 @@ export function armarGrafo(p: ParamsGrafo): GrafoFlujo {
     contarEstado(resumen, est);
     const nid = `w:${h.id}`;
     const nodo = construirNodoWorker(h, estHilo, est, xWorkersRaiz, yWorker, p);
+    // Un worker de otro jefe (o sin jefe) está en el mapa por su proyecto: nodo propio, sin arista que diga que lo lanzó este líder.
+    const ajeno = p.lider != null && h.jefe_id !== p.lider.id;
+    if (ajeno) nodo.sinLider = true;
     nodos.push(nodo);
     mapaPos.set(h.id, { x: xWorkersRaiz, y: yWorker });
-    aristas.push(construirArista(idLider, nid, est, false));
+    if (!ajeno) aristas.push(construirArista(idLider, nid, est, false));
     yWorker += PASO_Y;
   }
 

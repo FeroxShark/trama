@@ -15,6 +15,7 @@ import {
   estadoDeSubagente,
   estadoDeWorker,
   type ParamsGrafo,
+  workersDelFlujo,
 } from "../src/hilo/flujo/flujo-logica.ts";
 
 const TEXTOS: ParamsGrafo["textos"] = {
@@ -418,4 +419,34 @@ test("un worker activo cuyo padre expiró queda colgado del líder sin aristas h
 
   const ids = new Set(g.nodos.map((n) => n.id));
   for (const a of [...g.aristas, ...g2.aristas]) assert.ok(a.de.startsWith("lider:") || ids.has(a.de) || g2.nodos.some((n) => n.id === a.de));
+});
+
+test("el flujo de un líder también dibuja los workers lanzados sin jefe en su proyecto, como nodo propio y sin arista", () => {
+  const l = lider();
+  const conLider = hilo("a");
+  const sinJefe = hilo("b", { jefe: null, jefe_id: null });
+  const deOtroProyecto = hilo("c", { jefe: null, jefe_id: null, proyecto: "otro" });
+  const deOtroLider = hilo("d", { jefe: "otro-lider", jefe_id: "sid-2" });
+  const archivado = hilo("e", { jefe: null, jefe_id: null, estado: "archivado" });
+  const todos = [conLider, sinJefe, deOtroProyecto, deOtroLider, archivado];
+  const workers = workersDelFlujo(todos, l, new Set(["sid-1"]));
+  assert.deepEqual(workers.map((h) => h.id), ["a", "b"]);
+
+  const g = armarGrafo({
+    lider: l,
+    subagentes: [],
+    workers,
+    estadoWorker: () => "trabajando",
+    tituloWorker: (h) => h.tarea,
+    tiempoWorker: () => "",
+    modeloCorto: (m) => m ?? "",
+    textos: TEXTOS,
+  });
+  const nodoSin = g.nodos.find((n) => n.id === "w:b");
+  assert.ok(nodoSin, "el worker sin jefe es un nodo del mapa");
+  assert.equal(nodoSin.estado, "run");
+  assert.equal(nodoSin.sinLider, true);
+  assert.equal(g.nodos.find((n) => n.id === "w:a")?.sinLider, undefined);
+  assert.ok(g.aristas.some((a) => a.a === "w:a" && a.de === "lider:sid-1"), "el del líder sigue colgando de él");
+  assert.ok(!g.aristas.some((a) => a.a === "w:b"), "el sin jefe no cuelga del líder");
 });
