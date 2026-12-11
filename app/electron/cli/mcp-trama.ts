@@ -109,18 +109,21 @@ export const HERRAMIENTAS = [
         mcp: { type: "boolean", description: "Opcional: darle los MCP de la persona (Chrome, Gmail, Notion…) con --mcp. Por defecto el worker va sin ellos." },
         preset: { type: "string", description: "Opcional: preset de skills del worker (--preset: minimo, codigo, diseno, orquestador, todo)." },
         advisor: { type: "string", description: "Opcional: familia del asesor de Claude (--advisor: sonnet, opus, fable). Sin él, el worker corre sin advisor." },
+        maquina: { type: "string", description: "Opcional: otra máquina de Trama donde correr el worker (p. ej. «pc»). Sólo con TRAMA_WORKERS_REMOTOS=1; con ella viajan tarea, modelo, effort e id." },
       },
       required: ["proyecto", "tarea"],
     },
   },
   {
     name: "estado_workers",
-    description: "Los workers de pa (corridas recientes) con su estado, modelo, rama y resultado. Por defecto sólo los que siguen trabajando o en cola.",
+    description: "Los workers de pa (corridas recientes) con su estado, modelo, rama y resultado. Por defecto sólo los que siguen trabajando o en cola. Con `maquina`, los encargos que este líder mandó a esa otra máquina (con `id`, uno solo).",
     inputSchema: {
       type: "object",
       properties: {
         proyecto: { type: "string", description: "Opcional: sólo los de este proyecto." },
         todos: { type: "boolean", description: "También los que ya terminaron (de los últimos días)." },
+        maquina: { type: "string", description: "Opcional: los encargos enviados a esa otra máquina. Sólo con TRAMA_WORKERS_REMOTOS=1." },
+        id: { type: "string", description: "Opcional, con `maquina`: el id del encargo a consultar. Si la otra máquina no responde, muestra lo último guardado." },
       },
     },
   },
@@ -168,6 +171,15 @@ export const HERRAMIENTAS = [
     },
   },
 ] as const;
+
+/** Campos de lanzar_worker que una máquina remota no lleva (el encargo remoto sólo tiene tarea, modelo, effort y seguir). */
+const SOLO_LOCAL = ["preset", "advisor", "tipo"] as const;
+const MAQUINA = /^[A-Za-z0-9._-]{1,60}$/;
+const REMOTOS_ON = (env: Env) => env.TRAMA_WORKERS_REMOTOS === "1";
+const APAGADO = "las otras máquinas están apagadas: falta TRAMA_WORKERS_REMOTOS=1 en Trama (sin `maquina` todo corre aquí)";
+
+/** Motivos de `workers:entreMaquinas` que se muestran tal cual al modelo. */
+const motivoRemoto = (m: unknown) => (typeof m === "string" && m ? m : "motivo desconocido");
 
 class ErrorHerramienta extends Error {}
 const falla = (m: string): never => {
@@ -230,6 +242,39 @@ async function hilos(d: Deps, todo: boolean): Promise<J[]> {
 
 const ACTIVOS = new Set(["trabajando", "colgado"]);
 
+/** `lanzar_worker` con `maquina`: el encargo va al motor propio, que lo manda a la otra máquina (canal `workers:entreMaquinas`). */
+async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env): Promise<string> {
+  if (!REMOTOS_ON(env)) falla(APAGADO);
+  if (!MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
+  const usados = SOLO_LOCAL.filter((k) => texto(a[k]));
+  if (usados.length || a.mcp === true) falla(`con maquina no van ${[...usados, ...(a.mcp === true ? ["mcp"] : [])].join(", ")}: sólo tarea, modelo, effort e id`);
+  const sid = texto(env.PA_JEFE_ID);
+  if (!SID.test(sid)) falla("falta el líder: PA_JEFE_ID no es el id de sesión de este líder");
+  const proyecto = texto(a.proyecto);
+  const tarea = typeof a.tarea === "string" ? a.tarea.trim() : "";
+  const modelo = texto(a.modelo);
+  const effort = texto(a.effort);
+  for (const [k, v] of [["modelo", modelo], ["effort", effort]] as const) if (v && !SUELTO.test(v)) falla(`${k} inválido: ${corto(v, 40)}`);
+  const id = texto(a.id);
+  const pedido = {
+    proyecto,
+    tarea,
+    jefe: { sid },
+    ...(modelo ? { modelo } : {}),
+    ...(effort ? { effort } : {}),
+    ...(id ? { seguir: id } : {}),
+  };
+  const r = (await d.motor("workers:entreMaquinas", [{ op: "enviar", maquina, pedido }])) as { ok?: boolean; valor?: J; motivo?: unknown };
+  if (!r?.ok || !r.valor) falla(`no se pudo en ${maquina}: ${motivoRemoto(r?.motivo)}`);
+  return textoEncargo(r.valor as J);
+}
+
+/** Una línea por encargo remoto: máquina, id de la corrida (o pendiente) y estado guardado. */
+export function textoEncargo(e: J): string {
+  const corrida = typeof e.corrida === "string" && e.corrida ? e.corrida : "pendiente de confirmar";
+  return `en ${String(e.maquina)} · ${String(e.proyecto ?? "")} · id ${corrida} · ${String(e.estado)}`;
+}
+
 /** Corre una herramienta; devuelve el texto para el modelo (o tira con el motivo). */
 export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env = process.env): Promise<string> {
   if (nombre === "lanzar_worker") {
@@ -247,11 +292,28 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     }
     const id = texto(a.id);
     if (id && !CORRIDA.test(id)) falla(`id inválido: ${corto(id, 40)}`);
+    const maquina = texto(a.maquina);
+    if (maquina) return lanzarEnMaquina(a, maquina, d, env);
     const seguir = id ? ["--seguir", "--id", id] : [];
     const r = await d.pa([proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...extra, "--", tarea], 120_000);
     const salida = [r.out.trim(), r.err.trim()].filter(Boolean).join("\n");
     if (r.rc !== 0) falla(`pa salió con ${r.rc}${salida ? `:\n${salida}` : ""}`);
     return salida || "lanzado";
+  }
+  if (nombre === "estado_workers" && texto(a.maquina)) {
+    const maquina = texto(a.maquina);
+    if (!REMOTOS_ON(env)) falla(APAGADO);
+    if (!MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
+    const id = texto(a.id);
+    if (id) {
+      const r = (await d.motor("workers:entreMaquinas", [{ op: "estado", maquina, pedido: id }])) as { ok?: boolean; valor?: J; motivo?: unknown };
+      if (!r?.ok || !r.valor) falla(`no hay encargo ${corto(id, 60)} en ${maquina}: ${motivoRemoto(r?.motivo)}`);
+      return JSON.stringify(r.valor);
+    }
+    const sid = texto(env.PA_JEFE_ID);
+    const r = (await d.motor("workers:entreMaquinas", [{ op: "encargos", ...(SID.test(sid) ? { jefe: sid } : {}) }])) as { ok?: boolean; valor?: J[] };
+    const filas = r?.ok && Array.isArray(r.valor) ? r.valor.filter((e) => e.maquina === maquina) : [];
+    return respuestaConTope(filas, "no hay más encargos de esa máquina en el motor.");
   }
   if (nombre === "estado_workers") {
     const proyecto = texto(a.proyecto);
