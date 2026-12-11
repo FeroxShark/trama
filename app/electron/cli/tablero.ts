@@ -8,7 +8,8 @@
 // Diferencia con el Python: el lock es el de base/lock.ts (socket abstracto / named pipe), no `flock` sobre `.lock`; mientras convivan
 // los dos `tablero` (hasta el cambio de la etapa 11) no se excluyen entre sí.
 // Entorno: TABLERO_DIR, TABLERO_VISTA, PA_STATE, PROYECTOS_REGISTRY, BARRENDERO_DIR, TRAMA_DUENO, TRAMA_PERFIL.
-import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { caminoDe, configTrama, estadoPa, homeDe, plataformaActual, registroProyectos, vistaTablero, type Plataforma } from "../rutas.ts";
 import { conReintentoSync } from "./base/archivo.ts";
@@ -45,6 +46,11 @@ const TITULO_MIN_LETRAS = 8;
 // reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
 const ORIGENES_TEXTO_LIBRE = ["pa", "reparto", "repos-empujar"];
 const LETRAS = "abcdefghijklmnopqrstuvwxyz"; // ids de las opciones, en orden
+// Panel del Dell: cada llamada corta a PANEL_TIMEOUT_MS; resumen y listar esperan PANEL_TIMEOUT_LECTURA_MS y, con la marca
+// `panel-caido` de hace menos de PANEL_VENTANA_MS, ni llaman (mismo criterio que el Python).
+const PANEL_TIMEOUT_MS = 3000;
+const PANEL_TIMEOUT_LECTURA_MS = 1500;
+const PANEL_VENTANA_MS = 10 * 60 * 1000;
 
 // ------------------------------------------------------------------------------------------------ utilidades al estilo Python
 
@@ -910,6 +916,143 @@ export class Tablero {
     }
   }
 
+  // ------------------------------------------------------------------------------------------ panel del Dell
+
+  /** Panel del Dell (panel-casa): las decisiones con opciones llegan al celular con botones. Igual que el Python. */
+  private get panelOn(): boolean {
+    return this.env.TABLERO_PANEL !== "0";
+  }
+  private get panelUrl(): string {
+    return (this.env.TABLERO_PANEL_URL || "http://100.112.210.22:8787").replace(/\/+$/, "");
+  }
+  /** Marca de «el panel no contesta»: vive junto a la vista (~/.local/state/tablero/panel-caido por defecto). */
+  private get marca(): string {
+    return path.join(path.dirname(this.vista), "panel-caido");
+  }
+  private panelCaidoReciente(): boolean {
+    try {
+      return statSync(this.marca).mtimeMs > Date.now() - PANEL_VENTANA_MS;
+    } catch {
+      return false;
+    }
+  }
+  private marcarCaido() {
+    try {
+      mkdirSync(path.dirname(this.marca), { recursive: true });
+      writeFileSync(this.marca, isoLocal() + "\n");
+    } catch {
+      /* sin marca el tablero sigue igual: sólo se pierde el atajo */
+    }
+  }
+  private borrarMarca() {
+    try {
+      rmSync(this.marca, { force: true });
+    } catch {
+      /* idem */
+    }
+  }
+
+  /** Una llamada al panel. null si está apagado, no contesta en `timeoutMs` o falla la red (o responde 5xx: se marca
+   *  como caído). Un 2xx borra la marca. Nunca tira error. */
+  private async panelLlamar(metodo: string, ruta: string, cuerpo?: unknown, timeoutMs = PANEL_TIMEOUT_MS): Promise<{ status: number; json: unknown } | null> {
+    if (!this.panelOn) return null;
+    let res: { status: number; json: unknown } | null = null;
+    try {
+      const r = await fetch(this.panelUrl + ruta, {
+        method: metodo,
+        headers: { "Content-Type": "application/json" },
+        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const raw = await r.text();
+      let json: unknown = null;
+      try {
+        json = raw.trim() ? JSON.parse(raw) : null;
+      } catch {
+        json = null;
+      }
+      res = { status: r.status, json };
+    } catch {
+      res = null;
+    }
+    if (res === null || res.status >= 500) this.marcarCaido();
+    else if (res.status >= 200 && res.status < 300) this.borrarMarca();
+    return res;
+  }
+
+  private origenPanel(): string {
+    return os.hostname().toLowerCase().includes("laptop") ? "laptop" : "pc";
+  }
+
+  /** Una decisión real: pregunta con opciones en espera-dueno, y que todavía no fue al panel. */
+  private decisionDebeIr(it: Item): boolean {
+    return this.panelOn && it.columna === "espera-dueno" && tipoDe(it) === "pregunta" && Array.isArray(it.opciones) && it.opciones.length > 0 && it.panel !== "enviado";
+  }
+
+  /** POST de la decisión. Fuera del lock (puede tardar hasta 3 s). Con 200 queda `panel: enviado`. */
+  async mandarAlPanel(it: Item) {
+    if (!this.decisionDebeIr(it)) return;
+    const r = await this.panelLlamar("POST", "/api/decisiones", {
+      origen: this.origenPanel(),
+      id: it.id,
+      titulo: verdad(it.titulo_simple) ? it.titulo_simple : it.titulo,
+      opciones: (it.opciones as Item[]).map((o) => o.texto),
+    });
+    if (r?.status === 200) {
+      await this.escritura((tx) => {
+        const x = tx.items.find((y) => y.id === it.id);
+        if (x) {
+          x.panel = "enviado";
+          tx.cambio = true;
+        }
+      });
+    }
+  }
+
+  /** GET de lo que Ferox tocó en el panel. `lectura` (resumen, listar): 1,5 s y no llama si la marca es reciente.
+   *  Cada respuesta se guarda como `responder <id> <opción>` si el item sigue abierto y sin respuesta; después se retira
+   *  del panel (también las que ya no aplican). Devuelve los ids guardados, o null si el panel no contestó. */
+  async traerRespuestas(lectura = false): Promise<number[] | null> {
+    if (lectura && this.panelCaidoReciente()) return null;
+    const origen = this.origenPanel();
+    const r = await this.panelLlamar("GET", "/api/decisiones?" + new URLSearchParams({ origen, respondidas: "1" }), undefined, lectura ? PANEL_TIMEOUT_LECTURA_MS : PANEL_TIMEOUT_MS);
+    if (r === null || r.status !== 200 || !Array.isArray(r.json)) return null;
+    const recibidas: [number, string][] = [];
+    for (const x of r.json) {
+      if (!esObjeto(x)) continue;
+      const id = Number(x.id);
+      if (!Number.isInteger(id)) continue;
+      recibidas.push([id, x.opcion === null || x.opcion === undefined ? "" : String(x.opcion)]);
+    }
+    const guardadas: number[] = [];
+    if (recibidas.length) {
+      await this.escritura((tx) => {
+        for (const [rid, opcion] of recibidas) {
+          const it = tx.items.find((x) => x.id === rid);
+          if (!it || !abierto(it) || "respuesta" in it) continue;
+          const oid = idOpcion(it.opciones, opcion);
+          if (oid === null) continue;
+          const ts = isoLocal();
+          it.respuesta = { texto: "", opcion: oid, opcion_texto: (it.opciones as Item[]).find((o) => o.id === oid)?.texto, fecha: ts };
+          it.tocado = ts;
+          tx.cambio = true;
+          guardadas.push(rid);
+        }
+      });
+    }
+    for (const [rid] of recibidas) await this.panelLlamar("POST", `/api/decisiones/${origen}/${rid}/retirar`);
+    return guardadas;
+  }
+
+  async cmdRespuestas() {
+    const ids = await this.traerRespuestas();
+    if (ids === null) this.morir("respuestas: el panel no contesta (o está apagado con TABLERO_PANEL=0)");
+    if (!ids!.length) return this.print("sin respuestas nuevas");
+    for (const it of this.leerItems()) {
+      if (ids!.includes(it.id)) this.print(linea(it) + `  respuesta: ${textoRespuesta(it.respuesta)}`);
+    }
+  }
+
   // ------------------------------------------------------------------------------------------ comandos que escriben
 
   async cmdInit() {
@@ -965,6 +1108,7 @@ export class Tablero {
       return it;
     });
     this.print(String(it.id));
+    await this.mandarAlPanel(it);
   }
 
   async cmdMover(a: Item) {
@@ -982,6 +1126,7 @@ export class Tablero {
       return it;
     });
     this.print(linea(it));
+    await this.mandarAlPanel(it);
   }
 
   async cmdPosponer(a: Item) {
@@ -1023,6 +1168,7 @@ export class Tablero {
       return it;
     });
     this.print(linea(it));
+    await this.mandarAlPanel(it);
   }
 
   /** La respuesta del dueño queda en el item; no lo cierra ni lo mueve (eso lo hace el que la lee). */
@@ -1231,7 +1377,8 @@ export class Tablero {
 
   // ------------------------------------------------------------------------------------------ comandos que leen
 
-  cmdListar(a: Item) {
+  async cmdListar(a: Item) {
+    await this.traerRespuestas(true);
     const items = this.leerItems();
     let cols: string[] | null = null;
     if (a.columna) {
@@ -1418,6 +1565,7 @@ export class Tablero {
   }
 
   async cmdResumen(a: Item) {
+    await this.traerRespuestas(true);
     const reg = this.registro();
     const hoy = hoyStr();
     const vis = this.leerItems().filter((it) => visible(it, hoy));
@@ -1557,6 +1705,7 @@ function parsers(t: Tablero): Record<string, Parser> {
     ver: ajuste("ver", [json(), pos("id", "id", { conv: conv.id })]),
     mover: ajuste("mover", [pos("id", "id", { conv: conv.id }), col("--columna"), val("--proyecto"), val("--hasta")]),
     editar: ajuste("editar", [pos("id", "id", { conv: conv.id }), val("--titulo"), val("--detalle"), val("--detalle-archivo"), val("--prueba"), val("--prueba-archivo"), val("--sumar"), val("--sumar-archivo"), ...preguntas(), bandera("--sin-opciones")]),
+    respuestas: ajuste("respuestas", []),
     responder: ajuste("responder", [
       pos("id", "id", { conv: conv.id }),
       pos("texto", "texto", { nargs: "?" }),
@@ -1595,7 +1744,7 @@ export async function main(argv: string[], env: Env = process.env, io: Io = porD
     const f: Record<string, (a: Item) => void | Promise<void>> = {
       agregar: (x) => t.cmdAgregar(x), listar: (x) => t.cmdListar(x), ver: (x) => t.cmdVer(x), mover: (x) => t.cmdMover(x), editar: (x) => t.cmdEditar(x), responder: (x) => t.cmdResponder(x),
       posponer: (x) => t.cmdPosponer(x), cerrar: (x) => t.cmdCerrar(x), tirar: (x) => t.cmdTirar(x), sigue: (x) => t.cmdSigue(x), probar: (x) => t.cmdProbar(x), tildar: (x) => t.cmdTildar(x), ficha: (x) => t.cmdFicha(x), proyectos: (x) => t.cmdProyectos(x),
-      hoy: (x) => t.cmdHoy(x), resumen: (x) => t.cmdResumen(x), archivar: (x) => t.cmdArchivar(x), init: () => t.cmdInit(),
+      hoy: (x) => t.cmdHoy(x), resumen: (x) => t.cmdResumen(x), archivar: (x) => t.cmdArchivar(x), init: () => t.cmdInit(), respuestas: () => t.cmdRespuestas(),
     };
     await f[r.cmd]!(a);
     return 0;

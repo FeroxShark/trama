@@ -55,6 +55,8 @@ LETRAS = "abcdefghijklmnopqrstuvwxyz"  # ids de las opciones, en orden
 # (caído, TABLERO_PANEL=0) el tablero anda igual; cada llamada corta a los PANEL_TIMEOUT segundos.
 PANEL_URL = os.environ.get("TABLERO_PANEL_URL") or "http://100.112.210.22:8787"
 PANEL_TIMEOUT = 3
+PANEL_TIMEOUT_LECTURA = 1.5  # resumen y listar: no esperan más que esto
+PANEL_VENTANA = 600         # s: con la marca panel-caido de hace menos, resumen y listar no llaman
 PANEL_ON = os.environ.get("TABLERO_PANEL", "1") != "0"
 
 HOME = os.path.expanduser("~")
@@ -916,21 +918,53 @@ def origen_panel():
     return "laptop" if "laptop" in socket.gethostname().lower() else "pc"
 
 
-def panel_llamar(metodo, ruta, cuerpo=None):
+def marca_caido_path():
+    """Marca «el panel no contesta»: junto a la vista (~/.local/state/tablero/panel-caido por defecto)."""
+    return os.path.join(os.path.dirname(VISTA), "panel-caido")
+
+
+def panel_caido_reciente():
+    try:
+        return os.path.getmtime(marca_caido_path()) > time.time() - PANEL_VENTANA
+    except OSError:
+        return False
+
+
+def marcar_caido():
+    try:
+        os.makedirs(os.path.dirname(marca_caido_path()), exist_ok=True)
+        with open(marca_caido_path(), "w", encoding="utf-8") as f:
+            f.write(ahora() + "\n")
+    except OSError:
+        pass  # sin marca el tablero sigue igual: sólo se pierde el atajo
+
+
+def borrar_marca():
+    with contextlib.suppress(OSError):
+        os.unlink(marca_caido_path())
+
+
+def panel_llamar(metodo, ruta, cuerpo=None, timeout=None):
     """Una llamada al panel. Devuelve (status, json o None). Devuelve None si el panel está apagado
-    (TABLERO_PANEL=0), no contesta en PANEL_TIMEOUT s o falla la red: nunca tira error."""
+    (TABLERO_PANEL=0), no contesta en `timeout` s (PANEL_TIMEOUT por defecto) o falla la red: nunca tira
+    error. Sin respuesta o 5xx marca el panel como caído; un 2xx borra la marca."""
     if not PANEL_ON:
         return None
     datos = json.dumps(cuerpo).encode("utf-8") if cuerpo is not None else None
     req = urllib.request.Request(PANEL_URL.rstrip("/") + ruta, data=datos, method=metodo,
                                  headers={"Content-Type": "application/json"})
     try:
-        with _ABRIR_PANEL.open(req, timeout=PANEL_TIMEOUT) as r:
+        with _ABRIR_PANEL.open(req, timeout=timeout or PANEL_TIMEOUT) as r:
             estado, raw = r.status, r.read(1 << 20)
     except urllib.error.HTTPError as e:
-        return e.code, None
+        estado, raw = e.code, b""
     except Exception:  # sin red, timeout o panel caído: el tablero sigue igual
+        marcar_caido()
         return None
+    if estado >= 500:
+        marcar_caido()
+    elif 200 <= estado < 300:
+        borrar_marca()
     try:
         return estado, (json.loads(raw.decode("utf-8")) if raw.strip() else None)
     except ValueError:
@@ -959,12 +993,16 @@ def mandar_al_panel(it):
                     tx.cambio = True
 
 
-def traer_respuestas():
-    """GET de las respuestas que {D} tocó en el panel. Cada una se guarda como `tablero responder <id>
-    <opción>` si el item sigue abierto y sin respuesta; después se retira del panel (también las que
-    ya no aplican, para que no vuelvan). Devuelve los ids guardados, o None si el panel no contestó."""
+def traer_respuestas(lectura=False):
+    """GET de las respuestas que {D} tocó en el panel. `lectura` (resumen, listar): 1,5 s, y no llama si la
+    marca panel-caido es reciente. Cada una se guarda como `tablero responder <id> <opción>` si el item sigue
+    abierto y sin respuesta; después se retira del panel (también las que ya no aplican, para que no vuelvan).
+    Devuelve los ids guardados, o None si el panel no contestó."""
+    if lectura and panel_caido_reciente():
+        return None
     origen = origen_panel()
-    r = panel_llamar("GET", "/api/decisiones?" + urllib.parse.urlencode({"origen": origen, "respondidas": 1}))
+    r = panel_llamar("GET", "/api/decisiones?" + urllib.parse.urlencode({"origen": origen, "respondidas": 1}),
+                     timeout=PANEL_TIMEOUT_LECTURA if lectura else PANEL_TIMEOUT)
     if r is None or r[0] != 200 or not isinstance(r[1], list):
         return None
     recibidas = []
@@ -1364,7 +1402,7 @@ def cmd_archivar(a):
 # ---- comandos que leen ----
 
 def cmd_listar(a):
-    traer_respuestas()
+    traer_respuestas(lectura=True)
     items = leer_items()
     cols = None
     if a.columna:
@@ -1624,7 +1662,7 @@ def linea_barrendero(inf):
 
 
 def cmd_resumen(a):
-    traer_respuestas()
+    traer_respuestas(lectura=True)
     reg = Registro()
     hoy = hoy_str()
     vis = [it for it in leer_items() if visible(it, hoy)]
