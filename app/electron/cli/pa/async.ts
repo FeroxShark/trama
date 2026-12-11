@@ -9,7 +9,7 @@
 //
 // Corre suelto (`node async.ts --estado`, `--esperar …`, `--esperar-todos …`, `--parar <id>`, `<proyecto> --parar <id>`,
 // `<proyecto> --matar [--leer] [--id ID]`) hasta que el despachador de `pa` en TS llame a estas funciones.
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { probar } from "../base/lock.ts";
 import { lanzarSuelto } from "../base/proc.ts";
@@ -44,6 +44,151 @@ import { claudeFalla, mostrarResultado } from "./resultado.ts";
 
 /** Interno entre `--esperar-todos` y su `--esperar --id`: el resultado ya lo entregó otra espera. Nunca sale de pa. */
 export const OTRA_ESPERA = 94;
+
+/** Interruptor de la capacidad de workers en otra máquina: apagada por defecto hasta completar todos los pedazos. */
+export const ENV_WORKERS_REMOTOS = "TRAMA_WORKERS_REMOTOS";
+/** Variable de entorno con la máquina de origen del jefe remoto (ej. `laptop`). */
+export const ENV_JEFE_MAQUINA = "PA_JEFE_MAQUINA";
+/** Variable de entorno con el id de corrida reservado antes del fork (sólo con la capacidad encendida). */
+export const ENV_ID_RESERVADO = "PA_ID_RESERVADO";
+/** Código de salida cuando un id de corrida reservado ya fue reclamado antes: no se lanza un segundo hijo. */
+export const ID_RECLAMADO = 89;
+
+const MAQUINA_ID_RE = /^[a-z][a-z0-9-]{0,15}$/;
+const ID_RESERVADO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const JEFE_ID_REMOTO_RE = /^[A-Za-z0-9._-]{1,128}$/;
+const RASTROS_CORRIDA = ["reclamo", "pid", "log", "jefe", "leer", "cola", "puesto", "corrida", "hilo", "listo", "entregado", "sid", "json"] as const;
+
+const planoLinea = (t: string, max = 2000) => t.replace(/[\r\n]+/g, " ").slice(0, max);
+
+/** ¿Está encendida la capacidad de workers en otra máquina? Apagada por defecto. */
+export const workersRemotosActivos = (env: Env): boolean => env[ENV_WORKERS_REMOTOS] === "1";
+
+export const maquinaRemotaValida = (m: string): boolean => MAQUINA_ID_RE.test(m);
+export const idReservadoValido = (id: string): boolean => ID_RESERVADO_RE.test(id) && !id.includes("..");
+export const jefeIdRemotoValido = (id: string): boolean => JEFE_ID_REMOTO_RE.test(id);
+
+export type ContextoRemoto =
+  | { ok: true; jefe: string; jefeId: string; jefeMaquina: string; idReservado: string }
+  | { ok: false; codigo: number; mensaje: string };
+
+/**
+ * Resuelve y valida el jefe (local o remoto) y el id reservado.
+ * Falla cerrado (código 2) si se pide jefe remoto o id reservado con la capacidad apagada, si algún identificador es
+ * inválido o si hay conflicto entre fuentes. Con jefe remoto nunca cae al árbol de procesos local.
+ */
+export function resolverContextoRemoto(pa: Pa, idReservadoPedido?: string): ContextoRemoto {
+  const maq = pa.env[ENV_JEFE_MAQUINA] ?? "";
+  const idEnv = pa.env[ENV_ID_RESERVADO] ?? "";
+  const idPed = idReservadoPedido ?? "";
+  if (idPed && idEnv && idPed !== idEnv) {
+    return { ok: false, codigo: 2, mensaje: "pa: el id reservado del pedido no coincide con PA_ID_RESERVADO.\n" };
+  }
+  const idReservado = idPed || idEnv;
+  if (!maq && !idReservado) {
+    return { ok: true, jefe: jefeNombre(pa), jefeId: jefeId(pa), jefeMaquina: "", idReservado: "" };
+  }
+  if (!workersRemotosActivos(pa.env)) {
+    return { ok: false, codigo: 2, mensaje: `pa: la capacidad de workers en otra máquina está apagada por defecto (${ENV_WORKERS_REMOTOS}=1).\n` };
+  }
+  if (idReservado) {
+    if (!idReservadoValido(idReservado)) {
+      return { ok: false, codigo: 2, mensaje: `pa: id de corrida reservado inválido: '${planoLinea(idReservado, 80)}'.\n` };
+    }
+    if (pa.env.PA_TS && pa.env.PA_TS !== idReservado) {
+      return { ok: false, codigo: 2, mensaje: "pa: PA_TS y el id de corrida reservado no coinciden.\n" };
+    }
+  }
+  if (maq) {
+    if (!maquinaRemotaValida(maq)) {
+      return { ok: false, codigo: 2, mensaje: `pa: ${ENV_JEFE_MAQUINA} inválido: '${planoLinea(maq, 80)}'.\n` };
+    }
+    const sid = pa.env.PA_JEFE_ID ?? "";
+    if (!jefeIdRemotoValido(sid)) {
+      return { ok: false, codigo: 2, mensaje: "pa: un jefe remoto requiere un PA_JEFE_ID válido.\n" };
+    }
+    const nombre = planoLinea(pa.env.PA_JEFE ?? "", 200);
+    return { ok: true, jefe: nombre, jefeId: sid, jefeMaquina: maq, idReservado };
+  }
+  return { ok: true, jefe: jefeNombre(pa), jefeId: jefeId(pa), jefeMaquina: "", idReservado };
+}
+
+/** ¿Ese id ya fue reclamado o ya tiene rastros en `dir`? */
+export function estaReclamado(dir: string, id: string): boolean {
+  if (!idReservadoValido(id)) return false;
+  return RASTROS_CORRIDA.some((e) => existsSync(path.join(dir, `${id}.${e}`)));
+}
+
+export interface MetaReclamo {
+  leer: boolean;
+  jefe: string;
+  jefeId: string;
+  jefeMaquina: string;
+}
+
+export type ResultadoReclamo = { ok: true; archivo: string } | { ok: false; motivo: "ya-reclamado" | "rastro-existente" };
+
+/**
+ * Reclama un id de corrida reservado UNA sola vez de forma atómica (`wx` / `O_CREAT|O_EXCL`) antes del fork.
+ * El archivo `<id>.reclamo` nunca se borra: si el lanzador cae o se repite el pedido, un segundo intento falla cerrado
+ * sin crear otro hijo ni pisar los rastros del primero.
+ */
+export function reclamarIdReservado(dir: string, id: string, meta: MetaReclamo): ResultadoReclamo {
+  mkdirSync(dir, { recursive: true });
+  for (const e of RASTROS_CORRIDA) {
+    if (e === "reclamo") continue;
+    if (existsSync(path.join(dir, `${id}.${e}`))) return { ok: false, motivo: "rastro-existente" };
+  }
+  const archivo = path.join(dir, `${id}.reclamo`);
+  const contenido =
+    `id=${id}\n` +
+    `reclamado_en=${ahoraS()}\n` +
+    `pid_lanzador=${process.pid}\n` +
+    `leer=${meta.leer ? "1" : "0"}\n` +
+    `jefe=${planoLinea(meta.jefe, 200)}\n` +
+    `jefe_id=${planoLinea(meta.jefeId, 200)}\n` +
+    (meta.jefeMaquina ? `jefe_maquina=${meta.jefeMaquina}\n` : "");
+  try {
+    writeFileSync(archivo, contenido, { flag: "wx" });
+    return { ok: true, archivo };
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return { ok: false, motivo: "ya-reclamado" };
+    throw e;
+  }
+}
+
+/** Escribe `<id>.jefe` con los campos del jefe (y `jefe_maquina` si es remoto) más el pedido opcional. */
+export function escribirArchivoJefe(
+  archivo: string,
+  datos: { jefe: string; jefeId: string; jefeMaquina?: string; pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string } },
+): void {
+  const q = datos.pedido;
+  const pedido = q ? `tarea=${planoLinea(q.tarea)}\nmodelo=${planoLinea(q.modelo)}\neffort=${planoLinea(q.effort ?? "")}\ncuenta=${planoLinea(q.cuenta ?? "")}\n` : "";
+  const maq = datos.jefeMaquina ? `jefe_maquina=${datos.jefeMaquina}\n` : "";
+  writeFileSync(archivo, `jefe=${planoLinea(datos.jefe, 200)}\njefe_id=${datos.jefeId}\n${maq}${pedido}`);
+}
+
+/**
+ * ¿Una corrida con `(jefeCorrida, maqCorrida)` pertenece al jefe `(yo, yoMaquina)` que espera?
+ * Una espera local (`yoMaquina === ""`) nunca coincide con una corrida de jefe remoto, aun con el mismo SID.
+ */
+export function mismoJefeEspera(yo: string, yoMaquina: string, jefeCorrida: string, maqCorrida: string): boolean {
+  if (maqCorrida !== yoMaquina) return false;
+  if (yoMaquina) return Boolean(yo) && jefeCorrida === yo;
+  return !yo || !jefeCorrida || jefeCorrida === yo;
+}
+
+/** Jefe para `--esperar` / `--esperar-todos`: valida `PA_JEFE_MAQUINA` si vino (falla cerrado con capacidad apagada). */
+function jefeParaEspera(pa: Pa): { yo: string; yoMaquina: string } {
+  const maq = pa.env[ENV_JEFE_MAQUINA] ?? "";
+  if (!maq) return { yo: jefeId(pa), yoMaquina: "" };
+  const r = resolverContextoRemoto(pa);
+  if (!r.ok) {
+    pa.io.err(r.mensaje);
+    return salir(r.codigo);
+  }
+  return { yo: r.jefeId, yoMaquina: r.jefeMaquina };
+}
 
 const pad = (s: string, n: number) => s + " ".repeat(Math.max(0, n - [...s].length));
 
@@ -265,6 +410,7 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     io.err("uso: pa --esperar <proyecto> [--timeout SEGUNDOS] [--id <id-de-corrida>]\n");
     salir(2);
   }
+  const { yo, yoMaquina } = jefeParaEspera(pa);
 
   // El slug es el basename de la ruta REAL y no siempre un nombre del registry: como `pa --async` imprime el slug, se acepta tal
   // cual si ya corrió algo con ese nombre. Con el bash eso lo decía el archivo de lock (flock lo crea); los locks de TS no dejan
@@ -286,17 +432,13 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
 
   // Cada corrida deja su `<slug>/<ts>.listo` y acá se entrega el más viejo sin entregar, renombrándolo a `.entregado`: dos
   // --esperar seguidos traen dos resultados distintos, en orden. Sin --id: sólo los del que ESCRIBE (no los --leer), sólo los de
-  // MI jefe, y los de más de un día se saltean (`--id` los trae igual).
+  // MI jefe (distinguiendo jefe remoto de un SID local igual), y los de más de un día se saltean (`--id` los trae igual).
   const d = path.join(state, slug);
-  const yo = jefeId(pa);
   let f = "";
   let vencidos = 0;
   const jefeDe = (t: string) => leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
-  const esMia = (t: string) => {
-    if (!yo) return true;
-    const j = jefeDe(t);
-    return !j || j === yo;
-  };
+  const jefeMaquinaDe = (t: string) => leerCampo(path.join(d, `${t}.corrida`), "jefe_maquina") || leerCampo(path.join(d, `${t}.jefe`), "jefe_maquina");
+  const esMia = (t: string) => mismoJefeEspera(yo, yoMaquina, jefeDe(t), jefeMaquinaDe(t));
   const pendiente = (): boolean => {
     if (id) {
       f = path.join(d, `${id}.listo`);
@@ -358,6 +500,10 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
   pendiente();
   avisoVencidos();
   if (id) {
+    if (yoMaquina && !esMia(id)) {
+      io.err(`pa: la corrida ${id} de '${slug}' no pertenece al jefe remoto ${yo}@${yoMaquina}.\n`);
+      salir(2);
+    }
     if (existsSync(path.join(d, `${id}.entregado`))) yaEntregada(id);
     if (!["log", "corrida", "puesto"].some((e) => existsSync(path.join(d, `${id}.${e}`)))) {
       io.err(`pa: no existe la corrida ${id} de '${slug}' (sin ${path.join(d, `${id}.log`)}).\n`);
@@ -369,11 +515,17 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     const ids: string[] = [];
     for (const n of listar(d, (x) => x.endsWith(".listo"))) {
       const t = n.slice(0, -".listo".length);
-      if (existsSync(path.join(d, `${t}.leer`))) ids.push(`${t} (terminada)`);
+      if (!existsSync(path.join(d, `${t}.leer`))) continue;
+      if (jefeMaquinaDe(t) !== yoMaquina) continue;
+      ids.push(`${t} (terminada)`);
     }
     for (const n of listar(state, (x) => x.startsWith(`${slug}.leer-`) && x.endsWith(".running"))) {
       const r = path.join(state, n);
-      if (runningVivo(r)) ids.push(`${leerCampo(r, "id")} (corriendo)`);
+      if (!runningVivo(r)) continue;
+      const tid = leerCampo(r, "id");
+      const m = leerCampo(r, "jefe_maquina") || (tid ? jefeMaquinaDe(tid) : "");
+      if (m !== yoMaquina) continue;
+      ids.push(`${tid} (corriendo)`);
     }
     if (!ids.length) return;
     io.err(`pa: '${slug}' tiene ${ids.length} corrida(s) --leer que \`--esperar\` sin --id no entrega (es del que escribe):\n`);
@@ -393,10 +545,10 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
   const hayWritersMios = () => {
     for (const r of runnings(false)) {
       if (!esArchivo(r) || !runningVivo(r)) continue;
-      if (yo) {
-        const j = leerCampo(r, "jefe_id") || jefeDe(leerCampo(r, "id"));
-        if (j && j !== yo) continue;
-      }
+      const tid = leerCampo(r, "id");
+      const j = leerCampo(r, "jefe_id") || (tid ? jefeDe(tid) : "");
+      const m = leerCampo(r, "jefe_maquina") || (tid ? jefeMaquinaDe(tid) : "");
+      if (!mismoJefeEspera(yo, yoMaquina, j, m)) continue;
       return true;
     }
     for (const n of listar(d, (x) => x.endsWith(".pid"))) {
@@ -474,7 +626,7 @@ export async function cmdEsperarTodos(pa: Pa, args: string[], oe: OpcionesEspera
       salir(2);
     }
   }
-  const yo = jefeId(pa);
+  const { yo, yoMaquina } = jefeParaEspera(pa);
   const fin = timeout > 0 ? ahoraS() + timeout : 0;
   const cola: [string, string][] = [];
   for (const slug of carpetasDeProyecto(state)) {
@@ -488,10 +640,9 @@ export async function cmdEsperarTodos(pa: Pa, args: string[], oe: OpcionesEspera
       if (existsSync(listo)) {
         if (masViejoQue(listo, 1440)) continue; // vencido
       } else if (pidCorridaVivo(p) === null) continue; // ni resultado ni vivo
-      if (yo) {
-        const j = leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
-        if (j && j !== yo) continue;
-      }
+      const j = leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
+      const m = leerCampo(path.join(d, `${t}.corrida`), "jefe_maquina") || leerCampo(path.join(d, `${t}.jefe`), "jefe_maquina");
+      if (!mismoJefeEspera(yo, yoMaquina, j, m)) continue;
       cola.push([slug, t]);
     }
   }
@@ -625,36 +776,64 @@ export interface PedidoAsync {
   /** Cuántas veces mirar (cada `pausaMs`) si el hijo ya tomó puesto. El bash: 100 × 100 ms. */
   vueltas?: number;
   pausaMs?: number;
+  /** Id de corrida reservado antes del fork (requiere `TRAMA_WORKERS_REMOTOS=1`; se reclama una sola vez con `wx`). */
+  idReservado?: string;
 }
 
 /**
  * `--async`: relanzarse desacoplado (setsid + nohup en Linux, `detached` sin consola en Windows) y volver. El Bash tool del
  * orquestador tiene tope de 10 min; con --async el pa real vive fuera de esa sesión y el resultado se recoge con `--esperar`.
- * Antes del fork quedan `.leer`, `.log` y `.jefe`; después, `.pid`. No vuelve hasta que el hijo tomó puesto, hizo cola o terminó
- * (si no, un `--esperar` pegado atrás podría no ver nada vivo). Devuelve el id de la corrida; tira `Salida(1)` si el hijo murió
- * antes de tomar puesto.
+ * Antes del fork quedan `.leer`, `.log` y `.jefe` (con jefe remoto también en `--leer`); después, `.pid`. Si viene un id reservado,
+ * se reclama una sola vez con `wx` antes de crear ningún otro archivo ni forkar. No vuelve hasta que el hijo tomó puesto, hizo cola
+ * o terminó (si no, un `--esperar` pegado atrás podría no ver nada vivo). Devuelve el id de la corrida; tira `Salida(1)` si el hijo
+ * murió antes de tomar puesto, `Salida(ID_RECLAMADO)` si el id reservado ya estaba reclamado.
  */
 export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   const { io, state } = pa;
-  // el pid va en el id: dos corridas del mismo proyecto en el mismo segundo no comparten archivos
-  const ts = idCorrida();
+  const ctx = resolverContextoRemoto(pa, p.idReservado);
+  if (!ctx.ok) {
+    io.err(ctx.mensaje);
+    return salir(ctx.codigo);
+  }
+  const jefe = ctx.jefe;
+  const jefeIdV = ctx.jefeId;
+  const jefeMaquinaV = ctx.jefeMaquina;
+  // Si viene id reservado, se reclama atómicamente ANTES de tocar archivos o forkar; si no, el pid va en el id.
+  let ts: string;
+  if (ctx.idReservado) {
+    const rec = reclamarIdReservado(p.dir, ctx.idReservado, { leer: p.leer, jefe, jefeId: jefeIdV, jefeMaquina: jefeMaquinaV });
+    if (!rec.ok) {
+      io.err(`pa: la corrida reservada '${ctx.idReservado}' de '${p.slug}' ya fue reclamada (${rec.motivo}); no lanzo un segundo proceso.\n`);
+      salir(ID_RECLAMADO);
+    }
+    ts = ctx.idReservado;
+  } else {
+    ts = idCorrida();
+  }
   const x = (e: string) => path.join(p.dir, `${ts}.${e}`);
   const log = x("log");
+  mkdirSync(p.dir, { recursive: true });
   // la marca de --leer y el .log van ANTES del fork: `--esperar --id` los mira y puede llegar antes que el hijo
   if (p.leer) writeFileSync(x("leer"), "");
   writeFileSync(log, "");
-  // de quién es la corrida, ANTES del fork: mientras espera en cola no tiene `.corrida`
-  const jefe = jefeNombre(pa);
-  const jefeIdV = jefeId(pa);
-  if (!p.leer) {
-    const q = p.pedido;
-    const plano = (t: string) => t.replace(/[\r\n]+/g, " ").slice(0, 2000);
-    // la tarea y el modelo van acá porque en cola no hay `.hilo` ni `.running` de dónde sacarlos (y en Windows no hay /proc para recuperarlos)
-    const pedido = q ? `tarea=${plano(q.tarea)}\nmodelo=${plano(q.modelo)}\neffort=${plano(q.effort ?? "")}\ncuenta=${plano(q.cuenta ?? "")}\n` : "";
-    writeFileSync(x("jefe"), `jefe=${jefe}\njefe_id=${jefeIdV}\n${pedido}`);
+  // de quién es la corrida, ANTES del fork: mientras espera en cola no tiene `.corrida` (con jefe remoto, también en `--leer`)
+  if (!p.leer || jefeMaquinaV) {
+    escribirArchivoJefe(x("jefe"), { jefe, jefeId: jefeIdV, jefeMaquina: jefeMaquinaV, pedido: p.pedido });
   }
   const cmd = p.comando ?? [process.execPath, process.argv[1]!];
-  const env: Env = { ...pa.env, TRAMA_LIDER_ETIQUETA: "", PA_TS: ts, PA_JEFE: jefe, PA_JEFE_ID: jefeIdV, PA_ASYNC: "1", PA_REPARTO_TIPO: p.repartoTipo ?? "", PA_REPARTO_FALLO: p.repartoFallo ?? "", PA_FALLBACK_RESTO: p.fallbackResto ?? "" };
+  const env: Env = {
+    ...pa.env,
+    TRAMA_LIDER_ETIQUETA: "",
+    PA_TS: ts,
+    PA_JEFE: jefe,
+    PA_JEFE_ID: jefeIdV,
+    PA_ASYNC: "1",
+    PA_REPARTO_TIPO: p.repartoTipo ?? "",
+    PA_REPARTO_FALLO: p.repartoFallo ?? "",
+    PA_FALLBACK_RESTO: p.fallbackResto ?? "",
+  };
+  if (jefeMaquinaV) env[ENV_JEFE_MAQUINA] = jefeMaquinaV;
+  delete env[ENV_ID_RESERVADO];
   let lanzado: number | undefined;
   try {
     lanzado = lanzarSuelto(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { env, log, plat: pa.plat });

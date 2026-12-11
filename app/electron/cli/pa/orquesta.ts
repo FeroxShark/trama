@@ -8,18 +8,28 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { escribirAtomico } from "../base/archivo.ts";
+import { escribirAtomico, escribirAtomicoSync } from "../base/archivo.ts";
 import { enlazarArchivo } from "../base/enlaces.ts";
 import { correr } from "../base/proc.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { entornoCmd, paraLanzar, resolverClaude } from "../../binario.ts";
 import { prefijoDe, repartoProceso } from "./programas.ts";
 import { type DeProyecto, type Proyecto as ProyectoCli } from "./cli.ts";
-import { argsHijo, lanzarAsync } from "./async.ts";
+import {
+  argsHijo,
+  ENV_ID_RESERVADO,
+  ENV_JEFE_MAQUINA,
+  escribirArchivoJefe,
+  estaReclamado,
+  ID_RECLAMADO,
+  lanzarAsync,
+  reclamarIdReservado,
+  resolverContextoRemoto,
+} from "./async.ts";
 import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
-import { avisarFalta, jefeId, jefeNombre, type Env, type Pa } from "./entorno.ts";
+import { avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
@@ -163,9 +173,26 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   let motor = l.motor;
   let conClaude = motor === "claude" || motor === "ollama";
 
+  // --- jefe remoto e id reservado (capacidad apagada por defecto; falla cerrado)
+  if (env.PA_ASYNC && env[ENV_ID_RESERVADO]) {
+    io.err(`pa: ${ENV_ID_RESERVADO} no va en el hijo de --async (el padre ya reclama el id).\n`);
+    return 2;
+  }
+  const remoto = resolverContextoRemoto(pa);
+  if (!remoto.ok) {
+    io.err(remoto.mensaje);
+    return remoto.codigo;
+  }
+
   // --- dueño del estado: dos carpetas con el mismo nombre comparten `$STATE/<slug>` (también con --leer y --aca, que no pasan por el
   // worktree). Va acá y no en un helper común: `--hilos` consulta el mismo estado y no puede salir 87.
   if (!(await guardarDuenoDelEstado({ pa, proyecto: l.proyecto, ruta, slug, dir, ts: "", motor }))) return 87;
+
+  // Corte temprano si un id reservado ya fue reclamado antes (el reclamo atómico definitivo corre antes del fork).
+  if (remoto.idReservado && estaReclamado(dir, remoto.idReservado)) {
+    io.err(`pa: la corrida reservada '${remoto.idReservado}' de '${slug}' ya fue reclamada; no lanzo un segundo proceso.\n`);
+    return ID_RECLAMADO;
+  }
 
   // --- --leer --seguir
   if (leer && l.seguir) {
@@ -194,17 +221,31 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       }
     }
   }
-  // El casillero `<slug>.session` es del último writer que terminó bien; si es de otro jefe se pide --id.
+  // El casillero `<slug>.session` es del último writer que terminó bien; si es de otro jefe (o de otra máquina) se pide --id.
   if (l.seguir && !leer && !l.runId && esArch(`${sfile}.ts`)) {
     const tsCas = leerTexto(`${sfile}.ts`);
     const cc = path.join(dir, `${tsCas}.corrida`);
     if (tsCas && esArch(cc)) {
       const jCas = leerCampo(cc, "jefe_id");
-      const yo = jefeId(pa);
-      if (jCas && yo && jCas !== yo) {
-        io.err(`pa: la última sesión guardada de '${slug}' (corrida ${tsCas}) es de otro jefe (${leerCampo(cc, "jefe")}). No la retomo sin --id: pa '${l.proyecto}' --seguir --id <tu corrida> '...'\n`);
+      const mCas = leerCampo(cc, "jefe_maquina") || leerCampo(path.join(dir, `${tsCas}.jefe`), "jefe_maquina");
+      const yo = remoto.jefeId;
+      const yoMaq = remoto.jefeMaquina;
+      if (mCas !== yoMaq || (jCas && yo && jCas !== yo)) {
+        const quien = mCas ? `${leerCampo(cc, "jefe") || jCas}@${mCas}` : leerCampo(cc, "jefe");
+        io.err(`pa: la última sesión guardada de '${slug}' (corrida ${tsCas}) es de otro jefe (${quien}). No la retomo sin --id: pa '${l.proyecto}' --seguir --id <tu corrida> '...'\n`);
         return 2;
       }
+    }
+  }
+  // Con jefe remoto, `--seguir --id` sólo puede retomar una corrida del mismo jefe y la misma máquina.
+  if (l.seguir && l.runId && remoto.jefeMaquina) {
+    const cc = path.join(dir, `${l.runId}.corrida`);
+    const jf = path.join(dir, `${l.runId}.jefe`);
+    const jOrig = leerCampo(cc, "jefe_id") || leerCampo(jf, "jefe_id");
+    const mOrig = leerCampo(cc, "jefe_maquina") || leerCampo(jf, "jefe_maquina");
+    if (jOrig !== remoto.jefeId || mOrig !== remoto.jefeMaquina) {
+      io.err(`pa: la corrida '${l.runId}' de '${slug}' no pertenece al jefe remoto ${remoto.jefeId}@${remoto.jefeMaquina}.\n`);
+      return 2;
     }
   }
 
@@ -357,12 +398,44 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       avisarParalelo: (ts) => avisarParalelo({ ...x0, ts }, ts),
       vueltas: o.vueltasAsync,
       pausaMs: o.pausaAsyncMs,
+      idReservado: remoto.idReservado || undefined,
     });
     return 0;
   }
 
   // --- puesto
-  const ts = env.PA_TS || idCorrida();
+  let ts = env.PA_TS || idCorrida();
+  if (remoto.idReservado) {
+    const rec = reclamarIdReservado(dir, remoto.idReservado, {
+      leer,
+      jefe: remoto.jefe,
+      jefeId: remoto.jefeId,
+      jefeMaquina: remoto.jefeMaquina,
+    });
+    if (!rec.ok) {
+      io.err(`pa: la corrida reservada '${remoto.idReservado}' de '${slug}' ya fue reclamada (${rec.motivo}); no lanzo un segundo proceso.\n`);
+      return ID_RECLAMADO;
+    }
+    ts = remoto.idReservado;
+  }
+  // Si el lanzador de `--async` cayó antes de anotar `<ts>.pid`, el hijo desacoplado deja su propio pid con el mismo id.
+  if (env.PA_ASYNC && env.PA_TS) {
+    const pidF = path.join(dir, `${ts}.pid`);
+    if (!leerTexto(pidF)) {
+      mkdirSync(dir, { recursive: true });
+      escribirAtomicoSync(pidF, String(process.pid));
+    }
+  }
+  // Con jefe remoto en primer plano (o si faltó el `.jefe` previo), la relación queda en `.jefe` también en `--leer`.
+  if (remoto.jefeMaquina && !esArch(path.join(dir, `${ts}.jefe`))) {
+    mkdirSync(dir, { recursive: true });
+    escribirArchivoJefe(path.join(dir, `${ts}.jefe`), {
+      jefe: remoto.jefe,
+      jefeId: remoto.jefeId,
+      jefeMaquina: remoto.jefeMaquina,
+      pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta },
+    });
+  }
   // reparto no eligió (falló): queda anotado junto a la corrida y el resultado lo muestra; el default no es una elección de reparto
   const falloReparto = l.repartoFallo || env.PA_REPARTO_FALLO || "";
   delete env.PA_REPARTO_FALLO;
@@ -566,8 +639,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       paralelos,
       baseDelta,
       edadH,
-      jefe: jefeNombre(pa),
-      jefeId: jefeId(pa),
+      jefe: remoto.jefe,
+      jefeId: remoto.jefeId,
       async: Boolean(env.PA_ASYNC),
       motor,
       local: motor === "ollama" ? { url: l.localUrl, modelo: l.localModelo } : undefined,
@@ -578,7 +651,11 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     if (l.autocompactPedido) pa.autocompact = l.autocompactPedido === "nativo" ? "nativo" : Number(l.autocompactPedido);
     if (preset && !presetDe(pa, { preset })) io.err(`pa: el preset '${preset}' no existe en presets.json: va sin preset (sólo el apagado global).\n`);
     if (c.advisor && conClaude && !advisorDe(pa, c)) io.err(`pa: --advisor ${c.advisor} no se pasa: el par con '${c.modelo}' no vale o algo del entorno lo apaga.\n`);
-    const paRun: Pa = t.cargoTargetDir ? { ...pa, env: { ...env, CARGO_TARGET_DIR: t.cargoTargetDir } as Env } : pa;
+    const envRun: Env = { ...env };
+    if (remoto.jefeMaquina) envRun[ENV_JEFE_MAQUINA] = remoto.jefeMaquina;
+    delete envRun[ENV_ID_RESERVADO];
+    if (t.cargoTargetDir) envRun.CARGO_TARGET_DIR = t.cargoTargetDir;
+    const paRun: Pa = t.cargoTargetDir || env[ENV_ID_RESERVADO] ? { ...pa, env: envRun } : pa;
     const g: Ganchos = ganchosDe(pa, l, {
       enfriar: async (m, salida) => {
         // enfriar_modelo: lo que dijo OpenCode va a --opencode-limite (agota el grupo gratis si era su límite); NVIDIA no comparte ese límite
