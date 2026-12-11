@@ -4,41 +4,111 @@
 #
 #   trama-tope-juego            aplica lo que corresponde; idempotente y sin salida si no cambia nada
 #   trama-tope-juego --estado   imprime si hay juego (y por qué) y qué tope quedó aplicado
+#   trama-tope-juego --json     aplica lo que corresponde e imprime el estado y la cuota en JSON
 #
 # Lo corre un timer de usuario cada 30 s (trama-tope-juego.timer; lo instala el líder, no este script).
 #
 # Cómo sabe si hay juego, en orden:
 #   TRAMA_JUEGO_FORZAR=1 / =0       lo fuerza (pruebas)
-#   `modo estado --json`            si existe el comando `modo` (la PC): modo juego o sesión de Moonlight/Sunshine
+#   `modo estado --json`            si existe el comando `modo` (la PC): `modos[].gaming.activo` o streaming activo
 #   un juego de Steam               ejecutable en steamapps/common, el reaper o SteamLaunch (sirve también en la laptop)
 #   Sunshine con cliente conectado  proceso sunshine + una conexión TCP establecida en sus puertos (47984/47989/48010)
 #
+# Si no se puede verificar el estado o `systemctl --user`, no saca un tope ya puesto y sale 1 (política desconocida).
 # El tope: TRAMA_TOPE_PCT % de los núcleos (25 por defecto; con 8 núcleos, CPUQuota=200%).
 # Linux solamente: en Windows pa no usa slices.
 set -uo pipefail
 
 SLICE=trama-workers.slice
+PROC_DIR="${TRAMA_PROC_DIR:-/proc}"
 PCT="${TRAMA_TOPE_PCT:-25}"
 [[ "$PCT" =~ ^[0-9]+$ ]] && (( PCT > 0 && PCT <= 100 )) || PCT=25
 
 estado=0
+salida_json=0
 case "${1:-}" in
   --estado) estado=1 ;;
+  --json) salida_json=1 ;;
   "") ;;
-  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  *) echo "trama-tope-juego: no entiendo '$1' (sólo --estado)." >&2; exit 2 ;;
+  -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "trama-tope-juego: no entiendo '$1' (sólo --estado o --json)." >&2; exit 2 ;;
 esac
 
+json_str() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/\\r}"
+  s="${s//$'\t'/\\t}"
+  printf '"%s"' "$s"
+}
+
+imprimir_json() {
+  local est="$1" mot="$2" cuota_json="$3" aplicado="$4" cam="$5"
+  printf '{"estado":%s,"motivo":%s,"slice":%s,"cuota_pct":%s,"pct":%d,"nucleos":%d,"aplicado":%s,"cambio":%s}\n' \
+    "$(json_str "$est")" "$(json_str "$mot")" "$(json_str "$SLICE")" \
+    "$cuota_json" "$PCT" "$nucleos" "$aplicado" "$cam"
+}
+
+estado_juego="no"
 motivo=""
+desconocido=""
+
+# `modo estado --json`: cubre la foto real (`modos[].gaming.activo`, donde `viaje` activo sólo dice
+# "Moonlight listo" y no implica cliente conectado) y formas simples heredadas.
+# Devuelve 0 si hay juego/stream, 1 si no (o no existe `modo`), 2 si `modo` está pero no se pudo verificar.
+modo_juego() {
+  command -v modo >/dev/null 2>&1 || return 1
+  if ! command -v jq >/dev/null 2>&1; then
+    desconocido="modo instalado pero falta jq"
+    return 2
+  fi
+  local j rc
+  j="$(timeout 5 modo estado --json 2>/dev/null)"
+  rc=$?
+  if (( rc != 0 )) || [[ -z "$j" ]] || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$j"; then
+    desconocido="modo estado --json falló"
+    return 2
+  fi
+  if jq -e '
+      def si: (. == true) or ((type == "string") and test("^(si|sí|on|activo|activa|true|juego|conectado)$"; "i"));
+      def obj_juego: (type == "object") and ((.activo? | si) or (.conectado? | si));
+      def obj_stream: (type == "object") and (
+        (.conectado? | si)
+        or (.cliente? | si)
+        or ((.clientes? | type == "number") and .clientes > 0)
+      );
+      ((.modos? | type == "array") and any(.modos[]; (type == "object") and (
+        (.gaming? | obj_juego)
+        or (((.id? // "") | tostring | test("^(juego|gaming)$"; "i")) and (.activo? | si))
+      )))
+      or ((.modo? // "") | tostring | test("juego|gaming|game"; "i"))
+      or ([.. | objects | to_entries[] | select(
+        ((.key | test("juego|gaming|game"; "i")) and ((.value | si) or (.value | obj_juego)))
+        or ((.key | test("moonlight|sunshine|stream"; "i")) and ((.value | si) or (.value | obj_stream)))
+      )] | length > 0)
+    ' >/dev/null 2>&1 <<<"$j"; then
+    motivo="modo estado"
+    return 0
+  fi
+  return 1
+}
+
 # Un juego de Steam: el ejecutable (argv[0], nunca el resto: un `pgrep -f` también encontraba cualquier
 # proceso con ese texto en los argumentos) vive en steamapps/common (Proton lo da con barras de Windows)
 # o es el reaper de Steam, o algún argumento es exactamente SteamLaunch (`reaper SteamLaunch AppId=…`).
 juego_steam() {
+  if [[ ! -d "$PROC_DIR" || ! -r "$PROC_DIR" ]]; then
+    [[ -z "$desconocido" ]] && desconocido="no se puede leer $PROC_DIR"
+    return 2
+  fi
   local c a0 tok
-  for c in /proc/[0-9]*/cmdline; do
+  for c in "$PROC_DIR"/[0-9]*/cmdline; do
+    [[ -r "$c" ]] || continue
     a0=""
     # un proceso que termina entre el glob y la lectura: sin aviso
-    { while IFS= read -r -d '' tok; do
+    { while IFS= read -r -d '' tok || [[ -n "$tok" ]]; do
       if [[ -z "$a0" ]]; then
         a0="$tok"
         [[ "${a0,,}" =~ steamapps[/\\]common[/\\] || "${a0##*/}" == reaper ]] && return 0
@@ -49,63 +119,140 @@ juego_steam() {
   done
   return 1
 }
-hay_juego() {
-  case "${TRAMA_JUEGO_FORZAR:-}" in
-    1) motivo="TRAMA_JUEGO_FORZAR=1"; return 0 ;;
-    0) return 1 ;;
-  esac
-  if command -v modo >/dev/null 2>&1; then
-    local j
-    j="$(timeout 5 modo estado --json 2>/dev/null)" || j=""
-    # La forma exacta del JSON de `modo` puede cambiar: vale `modo: "juego"` o cualquier clave de juego,
-    # Moonlight, Sunshine o streaming que esté en true / "si" / "activo".
-    if [[ -n "$j" ]] && jq -e '
-        def si: (. == true) or ((type == "string") and test("^(si|sí|on|activo|activa|true|juego|conectado)$"; "i"));
-        (.modo? // "" | tostring | test("juego|game"; "i"))
-        or ([.. | objects | to_entries[] | select((.key | test("juego|game|moonlight|sunshine|stream"; "i")) and (.value | si))] | length > 0)
-      ' >/dev/null 2>&1 <<<"$j"; then
-      motivo="modo estado"; return 0
-    fi
+
+# Respaldo de Sunshine: distingue cliente de Moonlight conectado (TCP establecido en sus puertos)
+# de Sunshine sólo escuchando (LISTEN / peer *:*). Si Sunshine corre y no se puede consultar `ss`,
+# la política queda desconocida.
+sunshine_cliente() {
+  pgrep -x sunshine >/dev/null 2>&1 || return 1
+  if ! command -v ss >/dev/null 2>&1; then
+    [[ -z "$desconocido" ]] && desconocido="Sunshine corriendo pero falta ss"
+    return 2
   fi
-  if juego_steam; then motivo="juego de Steam"; return 0; fi
-  if pgrep -x sunshine >/dev/null 2>&1 && command -v ss >/dev/null 2>&1 \
-     && [[ -n "$(ss -Htn state established '( sport = :47984 or sport = :47989 or sport = :48010 )' 2>/dev/null)" ]]; then
-    motivo="Sunshine con cliente conectado"; return 0
+  local out rc
+  out="$(ss -Htn state established '( sport = :47984 or sport = :47989 or sport = :48010 )' 2>/dev/null)"
+  rc=$?
+  if (( rc != 0 )); then
+    [[ -z "$desconocido" ]] && desconocido="Sunshine corriendo pero ss falló"
+    return 2
+  fi
+  out="$(awk 'NF > 0 && $1 != "LISTEN" && $NF !~ /:\*$/ { print }' <<<"$out")"
+  if [[ -n "$out" ]]; then
+    motivo="Sunshine con cliente conectado"
+    return 0
   fi
   return 1
 }
 
+detectar_juego() {
+  case "${TRAMA_JUEGO_FORZAR:-}" in
+    1) estado_juego="si"; motivo="TRAMA_JUEGO_FORZAR=1"; return 0 ;;
+    0) estado_juego="no"; motivo=""; return 0 ;;
+  esac
+  local rc
+  modo_juego; rc=$?
+  if (( rc == 0 )); then estado_juego="si"; return 0; fi
+  juego_steam; rc=$?
+  if (( rc == 0 )); then estado_juego="si"; motivo="juego de Steam"; return 0; fi
+  sunshine_cliente; rc=$?
+  if (( rc == 0 )); then estado_juego="si"; return 0; fi
+  if [[ -n "$desconocido" ]]; then
+    estado_juego="desconocido"
+    motivo="$desconocido"
+  else
+    estado_juego="no"
+    motivo=""
+  fi
+}
+
 # CPUQuotaPerSecUSec actual en microsegundos ("" = infinity / sin tope).
+# Devuelve 1 si `systemctl --user` falla o devuelve un valor no reconocible.
 tope_actual_us() {
   local v
-  v="$(systemctl --user show "$SLICE" -p CPUQuotaPerSecUSec --value 2>/dev/null)" || v=""
+  v="$(systemctl --user show "$SLICE" -p CPUQuotaPerSecUSec --value 2>/dev/null)" || return 1
   [[ -z "$v" || "$v" == infinity ]] && return 0
-  # "2s", "1.500000s", "500ms", "250us"
+  # "2s", "1.500000s", "500ms", "250us", "1min 30s"
   awk -v v="$v" 'BEGIN {
-    n = v + 0; u = v; sub(/^[0-9.]+/, "", u)
-    if (u == "s") n *= 1000000; else if (u == "ms") n *= 1000; else if (u == "min") n *= 60000000
-    printf "%d\n", n
+    n = split(v, a, /[[:space:]]+/)
+    total = 0
+    for (i = 1; i <= n; i++) {
+      if (a[i] == "") continue
+      if (a[i] !~ /^[0-9]+(\.[0-9]+)?(min|s|ms|us)$/) exit 1
+      val = a[i] + 0; u = a[i]; sub(/^[0-9.]+/, "", u)
+      if (u == "min") total += val * 60000000
+      else if (u == "s") total += val * 1000000
+      else if (u == "ms") total += val * 1000
+      else total += val
+    }
+    printf "%.0f\n", total
   }'
 }
 
 nucleos="$(nproc 2>/dev/null || echo 1)"
+[[ "$nucleos" =~ ^[0-9]+$ ]] && (( nucleos > 0 )) || nucleos=1
 cuota=$(( nucleos * PCT ))                 # en % de un núcleo (CPUQuota=)
 cuota_us=$(( cuota * 10000 ))              # en µs por segundo (CPUQuotaPerSecUSec)
 
-if hay_juego; then quiero="$cuota_us"; else quiero=""; fi
-actual="$(tope_actual_us)"
+detectar_juego
+
+if ! actual="$(tope_actual_us)"; then
+  err_motivo="no pude leer la política de $SLICE"
+  echo "trama-tope-juego: $err_motivo." >&2
+  if (( salida_json )); then
+    imprimir_json "desconocido" "$err_motivo" "null" "false" "false"
+  elif (( estado )); then
+    echo "juego: desconocido ($err_motivo)"
+    echo "tope: desconocido en $SLICE"
+  fi
+  exit 1
+fi
+
+if [[ "$estado_juego" == desconocido ]]; then
+  echo "trama-tope-juego: estado de juego desconocido ($motivo)." >&2
+  if (( salida_json )); then
+    if [[ -n "$actual" ]]; then
+      imprimir_json "desconocido" "$motivo" "$(( actual / 10000 ))" "true" "false"
+    else
+      imprimir_json "desconocido" "$motivo" "null" "false" "false"
+    fi
+  elif (( estado )); then
+    echo "juego: desconocido ($motivo)"
+    echo "tope: sin cambios en $SLICE"
+  fi
+  exit 1
+fi
+
+if [[ "$estado_juego" == si ]]; then quiero="$cuota_us"; else quiero=""; fi
 
 cambio=0
 if [[ "$actual" != "$quiero" ]]; then
   if [[ -n "$quiero" ]]; then
-    systemctl --user set-property --runtime "$SLICE" "CPUQuota=${cuota}%" || { echo "trama-tope-juego: no pude ponerle el tope a $SLICE." >&2; exit 1; }
+    if ! systemctl --user set-property --runtime "$SLICE" "CPUQuota=${cuota}%"; then
+      err_motivo="no pude ponerle el tope a $SLICE"
+      echo "trama-tope-juego: $err_motivo." >&2
+      (( salida_json )) && imprimir_json "desconocido" "$err_motivo" "null" "false" "false"
+      exit 1
+    fi
   else
-    systemctl --user set-property --runtime "$SLICE" "CPUQuota=" || { echo "trama-tope-juego: no pude sacarle el tope a $SLICE." >&2; exit 1; }
+    if ! systemctl --user set-property --runtime "$SLICE" "CPUQuota="; then
+      err_motivo="no pude sacarle el tope a $SLICE"
+      echo "trama-tope-juego: $err_motivo." >&2
+      (( salida_json )) && imprimir_json "desconocido" "$err_motivo" "null" "false" "false"
+      exit 1
+    fi
   fi
   cambio=1
 fi
 
-if (( estado )); then
+if (( salida_json )); then
+  cam_json=false
+  (( cambio )) && cam_json=true
+  if [[ -n "$quiero" ]]; then
+    imprimir_json "si" "$motivo" "$cuota" "true" "$cam_json"
+  else
+    imprimir_json "no" "" "null" "false" "$cam_json"
+  fi
+elif (( estado )); then
   if [[ -n "$quiero" ]]; then
     echo "juego: sí ($motivo)"
     echo "tope: CPUQuota=${cuota}% ($PCT % de $nucleos núcleos) en $SLICE$( (( cambio )) && echo ' (recién aplicado)')"

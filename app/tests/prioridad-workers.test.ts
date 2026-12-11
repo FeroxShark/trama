@@ -1,19 +1,70 @@
 // Los workers de pa nunca le sacan CPU a un juego: corren en trama-workers.slice con prioridad baja
 // (electron/cli/pa/prioridad.ts y `baja_prio` en motor/bin/pa), y motor/bin/trama-tope-juego le pone un
-// CPUQuota al slice mientras hay un juego. Las pruebas nunca tocan el systemd de la sesión: un `systemctl` falso.
+// CPUQuota al slice mientras hay un juego o un cliente de Moonlight. Las pruebas nunca tocan el systemd,
+// el `modo` ni el Sunshine reales de la sesión: usan binarios falsos en un PATH aislado.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { conBajaPrioridad, prefijoBajaPrioridad } from "../electron/cli/pa/prioridad.ts";
+import {
+  SLICE_WORKERS,
+  conBajaPrioridad,
+  cuotaCpuPct,
+  parsearCuotaUs,
+  prefijoBajaPrioridad,
+  sanearEntornoPolitica,
+  verificarPoliticaJuegoLinux,
+} from "../electron/cli/pa/prioridad.ts";
 import { esperarHasta } from "./esperar.ts";
 
 const raizRepo = path.resolve(import.meta.dirname, "..", "..");
 const TOPE = path.join(raizRepo, "motor", "bin", "trama-tope-juego");
 const anda = () => true;
 const noAnda = () => false;
+
+/** Foto real de `modo estado --json` en la PC (rendimiento + viaje con Moonlight listo, gaming configurable). */
+function fotoModoReal(gamingActivo: boolean): string {
+  return JSON.stringify({
+    modos: [
+      {
+        id: "rendimiento",
+        nombre: "Rendimiento",
+        detalle: "sin efectos ni blur, TTS en pausa",
+        accion_inmediata: "on",
+        activo: true,
+        bloqueado: false,
+        habilitado: true,
+        perf: true,
+        gaming: { activo: gamingActivo, bloqueado: false, forzado: false },
+      },
+      {
+        id: "ausente",
+        nombre: "Ausente",
+        activo: false,
+        bloqueado: false,
+        habilitado: true,
+        atenuar: false,
+      },
+      {
+        id: "viaje",
+        nombre: "Viaje",
+        detalle: "pantallas apagadas, Moonlight listo",
+        descripcion: "Deja la PC lista para usarla desde la laptop por Moonlight (Sunshine).",
+        accion_inmediata: "on",
+        activo: true,
+        bloqueado: false,
+        habilitado: true,
+        candado: false,
+      },
+    ],
+    vatios: 20.3,
+    vram_libre: 17218,
+    llms: [],
+    ram: { disp_mib: 19674, total_mib: 31159, aviso: "ok" },
+  });
+}
 
 test("en Linux el worker va a trama-workers.slice con nice 10 e ionice idle, y el comando queda al final", () => {
   const r = conBajaPrioridad("/usr/bin/claude", ["-p", "hola"], {}, "linux", anda);
@@ -45,17 +96,114 @@ test("los dos lanzamientos del pa de TS y todos los del bash pasan por la priori
   assert.match(pa, /"\$\{PA_SIN_SLICE:-\}" != 1/);
 });
 
-/** Un PATH con un `systemctl` falso que guarda el CPUQuotaPerSecUSec en un archivo y anota cada set-property. */
-function systemdFalso(t: TestContext): { env: NodeJS.ProcessEnv; llamadas: () => string[]; dir: string } {
+test("cuotaCpuPct, parsearCuotaUs y política protegida en TS: ignora PA_SIN_SLICE en remoto y falla cerrado", () => {
+  assert.equal(cuotaCpuPct(6), 150);
+  assert.equal(cuotaCpuPct(8, 25), 200);
+  assert.equal(cuotaCpuPct(0, 200), 25);
+  assert.deepEqual(parsearCuotaUs("infinity"), { ok: true, us: null });
+  assert.deepEqual(parsearCuotaUs("1.500000s"), { ok: true, us: 1_500_000 });
+  assert.deepEqual(parsearCuotaUs("500ms"), { ok: true, us: 500_000 });
+  assert.deepEqual(parsearCuotaUs("1min 30s"), { ok: true, us: 90_000_000 });
+  assert.deepEqual(parsearCuotaUs("basura"), { ok: false });
+
+  // Con ignorarSinSlice (llamada remota/protegida), PA_SIN_SLICE=1 no desactiva el slice
+  const conSlice = conBajaPrioridad("/usr/bin/claude", ["-p"], { PA_SIN_SLICE: "1" }, "linux", anda, { ignorarSinSlice: true });
+  assert.equal(conSlice.cmd, "systemd-run");
+  assert.ok(conSlice.args.includes(`--slice=${SLICE_WORKERS}`));
+
+  const saneado = sanearEntornoPolitica({ PATH: "/usr/bin", PA_SIN_SLICE: "1", TRAMA_JUEGO_FORZAR: "0", TRAMA_PROC_DIR: "/tmp/x" });
+  assert.deepEqual(saneado, { PATH: "/usr/bin" });
+
+  // Fuera de Linux falla cerrado
+  const enWin = verificarPoliticaJuegoLinux({ env: {}, plat: "win32", scriptTope: "/motor/bin/trama-tope-juego", anda });
+  assert.equal(enWin.ok, false);
+  assert.equal(enWin.juego, "desconocido");
+
+  // Sin systemd-run de usuario o con PA_SIN_SLICE=1 local falla cerrado
+  const sinSlice = verificarPoliticaJuegoLinux({ env: {}, plat: "linux", scriptTope: "/motor/bin/trama-tope-juego", anda: noAnda });
+  assert.equal(sinSlice.ok, false);
+  assert.equal(sinSlice.juego, "desconocido");
+  const apagadoLocal = verificarPoliticaJuegoLinux({ env: { PA_SIN_SLICE: "1" }, plat: "linux", scriptTope: "/motor/bin/trama-tope-juego", anda });
+  assert.equal(apagadoLocal.ok, false);
+  assert.equal(apagadoLocal.juego, "desconocido");
+
+  // En remoto limpia PA_SIN_SLICE, TRAMA_JUEGO_FORZAR y TRAMA_PROC_DIR antes de llamar al detector
+  let envVisto: Record<string, string | undefined> | undefined;
+  const okRemoto = verificarPoliticaJuegoLinux({
+    env: { PATH: "/usr/bin", PA_SIN_SLICE: "1", TRAMA_JUEGO_FORZAR: "0", TRAMA_PROC_DIR: "/tmp/falso" },
+    plat: "linux",
+    scriptTope: "/motor/bin/trama-tope-juego",
+    remoto: true,
+    anda,
+    correr: (_cmd, args, env) => {
+      envVisto = env;
+      assert.deepEqual(args, ["--json"]);
+      return {
+        status: 0,
+        stdout: JSON.stringify({ estado: "si", motivo: "modo estado", slice: SLICE_WORKERS, cuota_pct: 150, pct: 25, nucleos: 6, aplicado: true, cambio: true }),
+        stderr: "",
+      };
+    },
+  });
+  assert.equal(okRemoto.ok, true);
+  assert.equal(okRemoto.juego, "si");
+  assert.equal(okRemoto.cuotaPct, 150);
+  assert.equal(envVisto?.PA_SIN_SLICE, undefined);
+  assert.equal(envVisto?.TRAMA_JUEGO_FORZAR, undefined);
+  assert.equal(envVisto?.TRAMA_PROC_DIR, undefined);
+
+  // Política desconocida o JSON roto -> fallo cerrado
+  const roto = verificarPoliticaJuegoLinux({
+    env: {},
+    plat: "linux",
+    scriptTope: "/motor/bin/trama-tope-juego",
+    anda,
+    correr: () => ({ status: 1, stdout: "", stderr: "trama-tope-juego: estado de juego desconocido (modo falló).\n" }),
+  });
+  assert.equal(roto.ok, false);
+  assert.equal(roto.juego, "desconocido");
+  assert.match(roto.motivo, /desconocido/);
+});
+
+interface EntornoFalso {
+  env: NodeJS.ProcessEnv;
+  dir: string;
+  bin: string;
+  procDir: string;
+  llamadas: () => string[];
+  cuotaActual: () => string;
+  fijarSystemctlFalla: (falla: boolean) => void;
+  fijarModo: (opts: { ausente?: boolean; rc?: number; salida?: string }) => void;
+  fijarSunshine: (vivo: boolean) => void;
+  fijarSs: (opts: { rc?: number; salida?: string }) => void;
+  agregarProc: (pid: number, argv: string[]) => void;
+}
+
+/** PATH aislado (sin `modo` ni `sunshine` reales del host) con `systemctl`, `nproc`, `pgrep` y `ss` falsos. */
+function systemdFalso(t: TestContext, opts: { procReal?: boolean } = {}): EntornoFalso {
   const dir = mkdtempSync(path.join(os.tmpdir(), "tope-juego-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
+  const procDir = path.join(dir, "proc");
   mkdirSync(bin);
+  mkdirSync(procDir);
   const estado = path.join(dir, "cuota");
   const log = path.join(dir, "llamadas");
+  const sysFalla = path.join(dir, "systemctl-falla");
+  const sunshineVivo = path.join(dir, "sunshine-vivo");
+  const ssSalida = path.join(dir, "ss-salida");
+  const ssRc = path.join(dir, "ss-rc");
+  const modoBin = path.join(bin, "modo");
   writeFileSync(estado, "infinity");
   writeFileSync(log, "");
+  writeFileSync(ssSalida, "");
+  writeFileSync(ssRc, "0");
+
   writeFileSync(path.join(bin, "systemctl"), `#!/usr/bin/env bash
+if [ -f "${sysFalla}" ]; then
+  echo "Failed to connect to bus" >&2
+  exit 1
+fi
 case "$*" in
   "--user show trama-workers.slice -p CPUQuotaPerSecUSec --value") cat "${estado}" ;;
   "--user set-property --runtime trama-workers.slice CPUQuota=") echo "$*" >>"${log}"; echo infinity >"${estado}" ;;
@@ -64,15 +212,70 @@ case "$*" in
 esac
 `);
   writeFileSync(path.join(bin, "nproc"), "#!/bin/sh\necho 6\n");
-  chmodSync(path.join(bin, "systemctl"), 0o755);
-  chmodSync(path.join(bin, "nproc"), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  writeFileSync(path.join(bin, "pgrep"), `#!/usr/bin/env bash
+if [ "$1" = "-x" ] && [ "$2" = "sunshine" ]; then
+  [ -f "${sunshineVivo}" ] && exit 0 || exit 1
+fi
+exit 1
+`);
+  writeFileSync(path.join(bin, "ss"), `#!/usr/bin/env bash
+rc="$(cat "${ssRc}")"
+if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+cat "${ssSalida}"
+`);
+  for (const f of ["systemctl", "nproc", "pgrep", "ss"]) chmodSync(path.join(bin, f), 0o755);
+
+  // Saca del PATH cualquier carpeta que contenga el `modo` real del host (p. ej. ~/.local/bin)
+  const pathBase = (process.env.PATH ?? "/usr/bin:/bin")
+    .split(path.delimiter)
+    .filter((d) => d && !existsSync(path.join(d, "modo")))
+    .join(path.delimiter);
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}${path.delimiter}${pathBase}` };
+  delete env.PA_SIN_SLICE;
   delete env.TRAMA_JUEGO_FORZAR;
   delete env.TRAMA_TOPE_PCT;
-  return { env, dir, llamadas: () => readFileSync(log, "utf8").split("\n").filter(Boolean) };
+  if (opts.procReal) delete env.TRAMA_PROC_DIR;
+  else env.TRAMA_PROC_DIR = procDir;
+
+  return {
+    env,
+    dir,
+    bin,
+    procDir,
+    llamadas: () => readFileSync(log, "utf8").split("\n").filter(Boolean),
+    cuotaActual: () => readFileSync(estado, "utf8").trim(),
+    fijarSystemctlFalla: (falla) => {
+      if (falla) writeFileSync(sysFalla, "1");
+      else rmSync(sysFalla, { force: true });
+    },
+    fijarModo: ({ ausente, rc = 0, salida = "" }) => {
+      if (ausente) {
+        rmSync(modoBin, { force: true });
+        return;
+      }
+      const archivo = path.join(dir, "modo-salida");
+      writeFileSync(archivo, salida);
+      writeFileSync(modoBin, `#!/usr/bin/env bash\ncat "${archivo}"\nexit ${rc}\n`);
+      chmodSync(modoBin, 0o755);
+    },
+    fijarSunshine: (vivo) => {
+      if (vivo) writeFileSync(sunshineVivo, "1");
+      else rmSync(sunshineVivo, { force: true });
+    },
+    fijarSs: ({ rc = 0, salida = "" }) => {
+      writeFileSync(ssRc, String(rc));
+      writeFileSync(ssSalida, salida);
+    },
+    agregarProc: (pid, argv) => {
+      const p = path.join(procDir, String(pid));
+      mkdirSync(p, { recursive: true });
+      writeFileSync(path.join(p, "cmdline"), `${argv.join("\0")}\0`);
+    },
+  };
 }
 
-const correrTope = (env: NodeJS.ProcessEnv, ...args: string[]) => spawnSync(TOPE, args, { env, encoding: "utf8" });
+const correrTope = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+  spawnSync(TOPE, args, { env, encoding: "utf8", windowsHide: true });
 
 test("trama-tope-juego: con juego pone el 25 % de los núcleos, no repite y sin juego vuelve a infinity", { skip: process.platform !== "linux" }, (t) => {
   const { env, llamadas } = systemdFalso(t);
@@ -94,23 +297,171 @@ test("trama-tope-juego: con juego pone el 25 % de los núcleos, no repite y sin 
   assert.equal(llamadas().length, 2);
 });
 
+test("trama-tope-juego: entiende la foto real de modo (modos[].gaming.activo) y no confunde viaje activo con cliente conectado", { skip: process.platform !== "linux" }, (t) => {
+  const f = systemdFalso(t);
+  // Viaje activo ("Moonlight listo") y rendimiento activo, pero gaming.activo=false -> sin tope
+  f.fijarModo({ salida: fotoModoReal(false) });
+  let pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.deepEqual(pol, { ok: true, juego: "no", motivo: "", slice: SLICE_WORKERS, cuotaPct: null });
+  assert.deepEqual(f.llamadas(), []);
+
+  // gaming.activo=true -> aplica CPUQuota=150% en trama-workers.slice
+  f.fijarModo({ salida: fotoModoReal(true) });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.deepEqual(pol, { ok: true, juego: "si", motivo: "modo estado", slice: SLICE_WORKERS, cuotaPct: 150 });
+  assert.deepEqual(f.llamadas(), [`--user set-property --runtime ${SLICE_WORKERS} CPUQuota=150%`]);
+
+  // Al salir del juego -> saca el tope (vuelve a infinity)
+  f.fijarModo({ salida: fotoModoReal(false) });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.deepEqual(pol, { ok: true, juego: "no", motivo: "", slice: SLICE_WORKERS, cuotaPct: null });
+  assert.equal(f.llamadas().at(-1), `--user set-property --runtime ${SLICE_WORKERS} CPUQuota=`);
+  assert.equal(f.cuotaActual(), "infinity");
+});
+
+test("trama-tope-juego: distingue cliente de Moonlight conectado de Sunshine sólo escuchando, con el mismo slice y CPUQuota", { skip: process.platform !== "linux" }, (t) => {
+  const f = systemdFalso(t);
+  f.fijarModo({ salida: fotoModoReal(false) });
+  f.fijarSunshine(true);
+
+  // Sunshine sólo escuchando (sin conexiones establecidas) -> sin tope
+  f.fijarSs({ salida: "" });
+  let pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, true);
+  assert.equal(pol.juego, "no");
+  assert.deepEqual(f.llamadas(), []);
+
+  // Incluso si ss devolviera líneas LISTEN (peer *:*), no cuenta como cliente conectado
+  f.fijarSs({ salida: "LISTEN 0 4096 100.120.178.61:48010 0.0.0.0:*\n" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, true);
+  assert.equal(pol.juego, "no");
+  assert.deepEqual(f.llamadas(), []);
+
+  // Cliente conectado en puerto de Sunshine -> mismo slice y mismo CPUQuota=150%
+  f.fijarSs({ salida: "0 0 100.120.178.61:48010 100.77.225.62:54321\n" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.deepEqual(pol, {
+    ok: true,
+    juego: "si",
+    motivo: "Sunshine con cliente conectado",
+    slice: SLICE_WORKERS,
+    cuotaPct: 150,
+  });
+  assert.deepEqual(f.llamadas(), [`--user set-property --runtime ${SLICE_WORKERS} CPUQuota=150%`]);
+
+  // Al desconectar el cliente -> saca el tope
+  f.fijarSs({ salida: "" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.deepEqual(pol, { ok: true, juego: "no", motivo: "", slice: SLICE_WORKERS, cuotaPct: null });
+  assert.equal(f.llamadas().at(-1), `--user set-property --runtime ${SLICE_WORKERS} CPUQuota=`);
+  assert.equal(f.cuotaActual(), "infinity");
+});
+
+test("trama-tope-juego: política desconocida falla cerrado y no quita un tope ya aplicado", { skip: process.platform !== "linux" }, (t) => {
+  const f = systemdFalso(t);
+  // Primero aplica tope con juego real
+  f.fijarModo({ salida: fotoModoReal(true) });
+  let r = correrTope(f.env, "--estado");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(f.cuotaActual(), "1.500000s");
+  assert.equal(f.llamadas().length, 1);
+
+  // 1. `modo` instalado pero falla (rc=1) y sin respaldo positivo -> desconocido y conserva el tope
+  f.fijarModo({ rc: 1, salida: "" });
+  r = correrTope(f.env, "--estado");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /juego: desconocido/);
+  assert.equal(f.cuotaActual(), "1.500000s");
+  assert.equal(f.llamadas().length, 1);
+  let pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, false);
+  assert.equal(pol.juego, "desconocido");
+
+  // 2. `modo` devuelve JSON roto -> desconocido y conserva el tope
+  f.fijarModo({ rc: 0, salida: "{roto" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, false);
+  assert.equal(pol.juego, "desconocido");
+  assert.equal(f.cuotaActual(), "1.500000s");
+
+  // 3. `modo` falla, pero Sunshine sí ve cliente conectado -> respaldo positivo aplica/mantiene el tope
+  f.fijarSunshine(true);
+  f.fijarSs({ salida: "0 0 100.120.178.61:47984 100.77.225.62:50001\n" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, true);
+  assert.equal(pol.juego, "si");
+  assert.equal(pol.cuotaPct, 150);
+
+  // 4. Sin `modo`, con Sunshine vivo pero `ss` roto -> desconocido y conserva el tope
+  f.fijarModo({ ausente: true });
+  f.fijarSs({ rc: 1, salida: "" });
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, false);
+  assert.equal(pol.juego, "desconocido");
+  assert.equal(f.cuotaActual(), "1.500000s");
+
+  // 5. `systemctl --user` no responde -> desconocido
+  f.fijarSunshine(false);
+  f.fijarSystemctlFalla(true);
+  pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
+  assert.equal(pol.ok, false);
+  assert.equal(pol.juego, "desconocido");
+});
+
 test("trama-tope-juego: ve un juego de Proton por su ejecutable, pero no un proceso que sólo nombra steamapps en los argumentos", { skip: process.platform !== "linux" }, async (t) => {
-  const { env, llamadas } = systemdFalso(t);
-  const lanzar = (argv0: string, ...args: string[]) => {
-    const h = spawn("sleep", ["30", ...args], { argv0, stdio: "ignore", windowsHide: true });
-    t.after(() => h.kill("SIGKILL"));
+  // 1. Prueba determinista con /proc falso (cubre ruido, Proton, reaper y SteamLaunch sin carreras)
+  const f = systemdFalso(t);
+  f.agregarProc(1001, ["sleep", "30", "steamapps/common/x"]);
+  let r = correrTope(f.env, "--estado");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /juego: no/);
+  assert.deepEqual(f.llamadas(), []);
+
+  f.agregarProc(1002, ["Z:\\home\\x\\steamapps\\common\\rocketleague\\Binaries\\Win64\\RocketLeague.exe"]);
+  r = correrTope(f.env, "--estado");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /juego: sí \(juego de Steam\)/);
+  assert.equal(f.llamadas().at(-1), "--user set-property --runtime trama-workers.slice CPUQuota=150%");
+
+  // 2. Prueba contra /proc real con procesos que permanecen vivos (`sh -c 'read _'` con stdin abierto;
+  //    antes `sleep 30 steamapps/common/x` salía con error en ~1 ms y generaba ENOENT/timeout bajo carga).
+  const real = systemdFalso(t, { procReal: true });
+  const lanzarVivo = (argv0: string, ...args: string[]) => {
+    const h = spawn("sh", ["-c", "read _", "--", ...args], { argv0, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+    t.after(() => {
+      try {
+        h.stdin?.destroy();
+      } catch {
+        /* nada */
+      }
+      h.kill("SIGKILL");
+    });
     return h;
   };
-  // sólo en los argumentos: no cuenta (antes un `pgrep -f` lo tomaba por juego)
-  const ruido = lanzar("sleep", "steamapps/common/x");
-  await esperarHasta(() => readFileSync(`/proc/${ruido.pid}/cmdline`, "utf8").includes("steamapps"));
-  let r = correrTope({ ...env, TRAMA_JUEGO_FORZAR: "" }, "--estado");
-  // la máquina de prueba podría tener un juego abierto de verdad: sólo se exige que el ruido no lo sea
+  const leerCmdline = (pid: number | undefined): string => {
+    if (!pid) return "";
+    try {
+      return readFileSync(`/proc/${pid}/cmdline`, "utf8");
+    } catch {
+      return "";
+    }
+  };
+
+  const ruido = lanzarVivo("sh", "steamapps/common/x");
+  await esperarHasta(() => ruido.exitCode === null && leerCmdline(ruido.pid).includes("steamapps"));
+  r = correrTope(real.env, "--estado");
+  assert.equal(ruido.exitCode, null, "el proceso de ruido tiene que seguir vivo durante la lectura de /proc");
+  assert.equal(r.status, 0, r.stderr);
+  // la máquina de prueba podría tener un juego de Steam abierto de verdad: sólo se exige que el ruido no lo sea
   if (!/juego de Steam/.test(r.stdout)) assert.match(r.stdout, /juego: no/);
   else t.diagnostic("hay un juego de Steam abierto en esta máquina: no se puede probar el caso sin juego");
-  const juego = lanzar("Z:\\home\\x\\steamapps\\common\\rocketleague\\Binaries\\Win64\\RocketLeague.exe");
-  await esperarHasta(() => readFileSync(`/proc/${juego.pid}/cmdline`, "utf8").includes("RocketLeague"));
-  r = correrTope({ ...env, TRAMA_JUEGO_FORZAR: "" }, "--estado");
+
+  const juego = lanzarVivo("Z:\\home\\x\\steamapps\\common\\rocketleague\\Binaries\\Win64\\RocketLeague.exe");
+  await esperarHasta(() => juego.exitCode === null && leerCmdline(juego.pid).includes("RocketLeague"));
+  r = correrTope(real.env, "--estado");
+  assert.equal(juego.exitCode, null, "el proceso del juego tiene que seguir vivo durante la lectura de /proc");
+  assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /juego: sí \(juego de Steam\)/);
-  assert.equal(llamadas().at(-1), "--user set-property --runtime trama-workers.slice CPUQuota=150%");
+  assert.equal(real.llamadas().at(-1), "--user set-property --runtime trama-workers.slice CPUQuota=150%");
 });
