@@ -50,6 +50,7 @@ import {
   suciosDe,
   tomarGit,
   tomarLock,
+  worktrees,
   wtDePuesto,
   wtDeRama,
   adentroDe,
@@ -191,6 +192,90 @@ export function yaResuelta(pa: Pa, id: string): boolean {
   if (acc === "revertida") pa.io.err(`pa: ${id} se integró y después se revirtió (pa --revertir); no hay rama que integrar.\n`);
   else if (acc === "descartada") pa.io.err(`pa: ${id} se descartó; no hay rama que integrar.\n`);
   return false;
+}
+
+/** Igualdad de dos rutas resolviendo symlinks (y sin distinguir mayúsculas en Windows). */
+function mismaRutaReal(pa: Pa, a: string, b: string): boolean {
+  const ra = realpathM(a);
+  const rb = realpathM(b);
+  return pa.plat === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
+/** Commits marcados como `descartada` en integradas.tsv (para no integrar por error el HEAD suelto que dejó `--descartar`). */
+function commitsDescartados(pa: Pa): Set<string> {
+  const s = new Set<string>();
+  let t: string;
+  try {
+    t = readFileSync(integradasDe(pa), "utf8");
+  } catch {
+    return s;
+  }
+  t.split("\n").forEach((l, i) => {
+    if (i === 0 || !l) return;
+    const c = l.split("\t");
+    if (c[9] === "descartada" && c[6]) s.add(c[6]);
+  });
+  return s;
+}
+
+/** El puesto de `t` leído de `.corrida`, `.hilo` o `.puesto` (aunque `.corrida` ya se haya borrado al integrar); "" si fue `aca` o no se sabe. */
+function puestoConocido(x: Proy, t: string): string {
+  for (const ext of [".corrida", ".hilo"]) {
+    const f = path.join(x.dir, `${t}${ext}`);
+    if (!existsSync(f)) continue;
+    const p = leerCampo(f, "puesto") || puestoDeRuta(x, leerCampo(f, "ruta_trabajo"));
+    if (p && p !== "aca") return p;
+  }
+  const pf = path.join(x.dir, `${t}.puesto`);
+  if (existsSync(pf)) {
+    try {
+      const p = readFileSync(pf, "utf8").trim();
+      if (p && p !== "aca") return p;
+    } catch {
+      /* ilegible */
+    }
+  }
+  return "";
+}
+
+/**
+ * Busca un worktree de `pa` en HEAD suelto con commits que le faltan al tree principal (p. ej. un `--seguir --id <t>` que dejó
+ * commits en el worktree después de que la app ya había integrado la rama). Prioriza el puesto conocido de `t`; si no consta, busca
+ * un puesto suelto cuyo HEAD descienda del commit integrado (`fila[6]`). Descarta commits que ya pertenezcan a otra rama o hayan
+ * sido descartados con `--descartar`.
+ */
+async function buscarWtDetached(x: Proy, t: string, rama: string, fila: string[] | null): Promise<{ wt: string; head: string } | null> {
+  const headPpal = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
+  if (!headPpal) return null;
+  const wts = await worktrees(x, x.ruta);
+  const descartados = commitsDescartados(x.pa);
+  const sirve = async (w: { ruta: string; head?: string; detached: boolean }, exigirAncestro?: string): Promise<boolean> => {
+    if (!w.detached || !w.head) return false;
+    if (puestoDeRuta(x, w.ruta) === "aca") return false;
+    if (descartados.has(w.head)) return false;
+    if ((await contar(x, x.ruta, `${headPpal}..${w.head}`)) <= 0) return false;
+    if (!(await gOk(x, x.ruta, ["merge-base", headPpal, w.head]))) return false;
+    const otras = (await gs(x, x.ruta, ["for-each-ref", "--contains", w.head, "--format=%(refname:short)", "refs/heads"]))
+      .split("\n")
+      .filter((b) => b && b !== rama);
+    if (otras.length > 0) return false;
+    if (exigirAncestro && !(await gOk(x, x.ruta, ["merge-base", "--is-ancestor", exigirAncestro, w.head]))) return false;
+    return true;
+  };
+  const conocido = puestoConocido(x, t);
+  const wtConocido = conocido ? wtDePuesto(x, conocido) : "";
+  if (wtConocido) {
+    const w = wts.find((item) => mismaRutaReal(x.pa, item.ruta, wtConocido));
+    if (w && (await sirve(w))) return { wt: w.ruta, head: w.head! };
+  }
+  const ancestro = fila?.[9] === "integrada" ? (fila[6] ?? "") : "";
+  if (ancestro && (await gOk(x, x.ruta, ["rev-parse", "-q", "--verify", `${ancestro}^{commit}`]))) {
+    for (const w of wts) {
+      if (wtConocido && mismaRutaReal(x.pa, w.ruta, wtConocido)) continue;
+      if (await sirve(w, ancestro)) return { wt: w.ruta, head: w.head! };
+    }
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- tablero y empuje (nunca rompen ni demoran)
@@ -492,21 +577,43 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   const { io } = pa;
   const c = path.join(x.dir, `${t}.corrida`);
   if (t.startsWith("huerfano-")) await adoptarHuerfanas(x);
+  const fila = filaIntegrada(pa, t);
+  const integradaAntes = fila?.[9] === "integrada";
+  const cerradaAntes = fila?.[9] === "descartada" || fila?.[9] === "revertida";
+  let r = "";
+  let detached: { wt: string; head: string } | null = null;
   if (!existsSync(c)) {
-    if (yaResuelta(pa, t)) return 0;
-    io.err(`pa: no hay corrida '${t}' de '${x.slug}' (falta ${c}).\n`);
-    return 1;
-  }
-  const r = leerCampo(c, "rama");
-  if (!r) {
-    io.err(`pa: la corrida '${t}' corrió en el tree principal, no hay rama que integrar.\n`);
-    return 1;
-  }
-  if (!(await existeRama(x, x.ruta, r))) {
-    rmSync(c, { force: true });
-    if (yaResuelta(pa, t)) return 0;
-    io.err(`pa: la rama ${r} ya no existe (¿ya integrada o descartada?).\n`);
-    return 1;
+    if (integradaAntes) {
+      const rAntes = fila?.[3] ?? "";
+      if (rAntes && (await existeRama(x, x.ruta, rAntes)) && (await commitsPendientes(x, x.ruta, rAntes)) > 0) {
+        r = rAntes;
+      } else {
+        detached = await buscarWtDetached(x, t, rAntes, fila);
+        if (detached) r = rAntes || `pa/${x.slug}/${t}`;
+      }
+    }
+    if (!r) {
+      if (yaResuelta(pa, t)) return 0;
+      io.err(`pa: no hay corrida '${t}' de '${x.slug}' (falta ${c}).\n`);
+      return 1;
+    }
+  } else {
+    r = leerCampo(c, "rama");
+    if (!r) {
+      io.err(`pa: la corrida '${t}' corrió en el tree principal, no hay rama que integrar.\n`);
+      return 1;
+    }
+    if (!(await existeRama(x, x.ruta, r))) {
+      if (!cerradaAntes) detached = await buscarWtDetached(x, t, r, fila);
+      if (!detached) {
+        rmSync(c, { force: true });
+        if (yaResuelta(pa, t)) return 0;
+        io.err(`pa: la rama ${r} ya no existe (¿ya integrada o descartada?).\n`);
+        return 1;
+      }
+    } else if (!cerradaAntes && (await commitsPendientes(x, x.ruta, r)) === 0) {
+      detached = await buscarWtDetached(x, t, r, fila);
+    }
   }
   let cmdTests = "";
   if (o.tests) {
@@ -517,10 +624,10 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     }
   }
   // --- el puesto donde rebasear
-  // Si la rama está checkouteada en un worktree, se rebasea ahí (es el de la corrida). Si no está en ninguno, se rebasea en el
-  // PUESTO RESERVADO de integrar (`<slug>@integrar`): uno aparte de los de los workers, para que integrar no compita con ellos
-  // (aunque los N puestos estén ocupados, entra) y con su propio candado, para que dos --integrar no se pisen.
-  const wr = await wtDeRama(x, r);
+  // Si la rama está checkouteada en un worktree (o el worktree quedó detached con commits nuevos), se rebasea ahí (es el de la corrida).
+  // Si no está en ninguno, se rebasea en el PUESTO RESERVADO de integrar (`<slug>@integrar`): uno aparte de los de los workers, para
+  // que integrar no compita con ellos (aunque los N puestos estén ocupados, entra) y con su propio candado, para que dos --integrar no se pisen.
+  const wr = detached ? detached.wt : await wtDeRama(x, r);
   let p = "";
   let l9: Lock | null = null;
   let prestado = false;
@@ -586,15 +693,33 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
 
   const headPpal = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
   const ramaPpal = await gs(x, x.ruta, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const mb = await g(x, x.ruta, ["merge-base", headPpal, r]);
+  let objetivo = r;
+  if (detached) {
+    const refActual = await gs(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    const headActual = refActual === "HEAD" ? await gs(x, wt, ["rev-parse", "HEAD"]) : "";
+    if (!headActual) {
+      await finIntegrar();
+      if (yaResuelta(pa, t)) return 0;
+      io.err(`pa: el worktree ${wt} ya no está en HEAD suelto (${refActual || "desconocido"}).\n`);
+      return 1;
+    }
+    objetivo = headActual;
+  }
+  const mb = await g(x, x.ruta, ["merge-base", headPpal, objetivo]);
   if (mb.codigo !== 0) {
     await finIntegrar();
     io.err(`pa: la rama ${r} no comparte historia con ${ramaPpal}. No la integro.\n`);
     return 1;
   }
   const b = mb.salida.replace(/\n+$/, "");
-  const n = await contar(x, x.ruta, `${b}..${r}`);
+  const n = await contar(x, x.ruta, `${b}..${objetivo}`);
   if (n === 0) {
+    if (detached) {
+      await finIntegrar();
+      if (yaResuelta(pa, t)) return 0;
+      io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
+      return 0;
+    }
     const bc = leerCampo(c, "base");
     if (bc && (await contar(x, x.ruta, `${bc}..${r}`)) !== 0) {
       // tiene commits propios y están todos en main: alguien la integró a mano
@@ -625,7 +750,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     return 86;
   }
   // 1. lo sin commitear del tree principal no puede cruzarse con lo que trae la rama
-  const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, r]);
+  const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, objetivo]);
   const setTocados = new Set(tocados.split("\n"));
   const choque = (await suciosDe(x, x.ruta)).map(rutaPorcelain).filter((s) => setTocados.has(s));
   if (choque.length) {
@@ -636,7 +761,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     return 79;
   }
   // 1b. la rama no puede traer un symlink peligroso
-  const peligrosos = await symlinksPeligrosos(x, x.ruta, b, r);
+  const peligrosos = await symlinksPeligrosos(x, x.ruta, b, objetivo);
   if (peligrosos.length) {
     await finIntegrar();
     io.err(`pa: NO integro: la rama ${r} trae symlink(s) peligrosos:\n`);
@@ -651,7 +776,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
       io.err("pa: NO integro: el trabajo sin commitear del puesto prestado no se pudo guardar.\n");
       return 87;
     }
-    if (!(await gOk(x, wt, ["checkout", "-q", r]))) {
+    if (!detached && !(await gOk(x, wt, ["checkout", "-q", r]))) {
       await finIntegrar();
       io.err(`pa: no pude entrar a ${r} en ${wt}.\n`);
       return 1;
@@ -664,10 +789,11 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
       io.err(`    Que lo resuelva un worker que entienda los dos cambios: pa '${x.proyecto}' --actualizar ${t}   (y después --integrar ${t} de nuevo).\n`);
       return 80;
     }
+    if (detached) objetivo = await gs(x, wt, ["rev-parse", "HEAD"]);
   }
   // 2b. --tests sobre la rama ya rebaseada; mientras corren se sueltan el candado de git y el del tree principal
   if (cmdTests) {
-    if ((await gs(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"])) !== r) {
+    if (!detached && (await gs(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"])) !== r) {
       if (prestado && !(await commitearHuerfano(x, wt))) {
         await finIntegrar();
         io.err("pa: NO integro: el trabajo sin commitear del puesto prestado no se pudo guardar.\n");
@@ -721,7 +847,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     io.out(`pa: tests verdes (${cmdTests}).\n`);
   }
   // 3. ff-only en el tree principal, y la rama se va
-  if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", r]))) {
+  if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", objetivo]))) {
     await detachSiPrestado();
     await finIntegrar();
     io.err(`pa: el merge ff-only de ${r} en ${ramaPpal} falló (¿HEAD se movió mientras tanto?). Nada se tocó.\n`);
@@ -735,8 +861,12 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   await anotarIntegrada(pa, { id: t, proyecto: x.slug, rama: r, ramaPpal, antes: headPpal, despues: headNuevo, commits: n, accion: "integrada" });
   await sigueAlTablero(x, t, headNuevo);
   io.out(`pa: integrada ${r} en ${ramaPpal} de '${x.slug}' (${n} commit(s)).\n`);
-  if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) rmSync(c, { force: true });
-  else io.err(`pa: OJO: \`git branch -d ${r}\` se negó a borrarla (¿quedó algo sin mergear?). No la forcé: git -C '${x.ruta}' log ${ramaPpal}..${r}\n`);
+  if (await existeRama(x, x.ruta, r)) {
+    if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) rmSync(c, { force: true });
+    else io.err(`pa: OJO: \`git branch -d ${r}\` se negó a borrarla (¿quedó algo sin mergear?). No la forcé: git -C '${x.ruta}' log ${ramaPpal}..${r}\n`);
+  } else {
+    rmSync(c, { force: true });
+  }
   const entraron = await gs(x, x.ruta, ["diff", "--name-only", b, headPpal]);
   await solapamiento(x, t, [entraron, tocados].join("\n"), "entró a main");
   await empujarMain(x, x.ruta);

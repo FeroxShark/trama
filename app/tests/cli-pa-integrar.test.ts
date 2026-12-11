@@ -9,8 +9,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import os from "node:os";
 import path from "node:path";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
-import { cmdIntegrar, correrTests, empujarMain, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
-import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, type Proy } from "../electron/cli/pa/ramas-base.ts";
+import { cmdDescartar, cmdIntegrar, correrTests, empujarMain, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
+import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto, type Proy } from "../electron/cli/pa/ramas-base.ts";
 import { probar, tomar, type Lock } from "../electron/cli/base/lock.ts";
 import { testPosix } from "./plataforma.ts";
 
@@ -23,6 +23,8 @@ function armar(extra: Env = {}) {
   mkdirSync(ruta, { recursive: true });
   const git = (...a: string[]) => spawnSync("git", ["-C", ruta, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" });
   git("init", "-q", "-b", "main");
+  git("config", "user.email", "a@b");
+  git("config", "user.name", "x");
   git("commit", "-q", "--allow-empty", "-m", "init");
   let err = "";
   let out = "";
@@ -105,6 +107,114 @@ test("integrar: con el puesto de integrar libre, dos integraciones seguidas entr
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
   assert.match(s.git("log", "--oneline", "main").stdout, /trabajo/);
+});
+
+/** Corrida en su worktree de puesto (como un worker real: la rama queda checkouteada ahí). */
+function corridaEnWorktree(s: ReturnType<typeof armar>, id = ID, puesto = "1", conHilo = true) {
+  const base = s.git("rev-parse", "HEAD").stdout.trim();
+  const wt = wtDePuesto(s.x, puesto);
+  mkdirSync(path.dirname(wt), { recursive: true });
+  const rama = `pa/demo/${id}`;
+  if (existsSync(path.join(wt, ".git"))) {
+    spawnSync("git", ["-C", wt, "checkout", "-qB", rama, base], { encoding: "utf8" });
+  } else {
+    s.git("worktree", "add", "-q", "-b", rama, wt, base);
+  }
+  const gitWt = (...a: string[]) => spawnSync("git", ["-C", wt, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" });
+  writeFileSync(path.join(wt, "a.txt"), `v1-${id}\n`);
+  gitWt("add", "a.txt");
+  gitWt("commit", "-q", "-m", `trabajo-${id}`);
+  mkdirSync(s.x.dir, { recursive: true });
+  writeFileSync(path.join(s.x.dir, `${id}.corrida`), `ruta_trabajo=${wt}\nrama=${rama}\nbase=${base}\nproyecto=demo\norigen=\nleer=0\npuesto=${puesto}\n`);
+  if (conHilo) writeFileSync(path.join(s.x.dir, `${id}.hilo`), `proyecto=demo\nruta_trabajo=${wt}\nrama=${rama}\npuesto=${puesto}\n`);
+  return { wt, base, rama, gitWt };
+}
+
+test("integrar: tras integrar, un commit nuevo en el worktree detached (--seguir) entra a main; sin commits nuevos dice «ya integrada»", async () => {
+  const s = armar();
+  const { wt, gitWt } = corridaEnWorktree(s, ID, "1", true);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.equal(gitWt("rev-parse", "--abbrev-ref", "HEAD").stdout.trim(), "HEAD", "el worktree quedó detached tras integrar");
+  // --seguir deja un commit nuevo sobre ese HEAD suelto
+  writeFileSync(path.join(wt, "a.txt"), "v2-seguir\n");
+  gitWt("add", "a.txt");
+  gitWt("commit", "-q", "-m", "ajuste-seguir");
+
+  const antesOut = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  const salida2 = s.out().slice(antesOut);
+  assert.doesNotMatch(salida2, /ya integrada/);
+  assert.match(salida2, /integrada pa\/demo\//);
+  assert.match(s.git("log", "--oneline", "main").stdout, /ajuste-seguir/);
+  assert.equal(readFileSync(path.join(s.ruta, "a.txt"), "utf8"), "v2-seguir\n");
+
+  // sin commits nuevos vuelve a decir «ya integrada»
+  const antesOut3 = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.match(s.out().slice(antesOut3), /ya integrada/);
+});
+
+test("integrar: tras integrar y avanzar main, un commit nuevo en worktree detached (sin .hilo) se rebasea y entra por ff-only", async () => {
+  const s = armar();
+  const { wt, gitWt } = corridaEnWorktree(s, ID, "1", false);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+
+  // main avanza con otro cambio
+  writeFileSync(path.join(s.ruta, "otro.txt"), "main\n");
+  s.git("add", "otro.txt");
+  s.git("commit", "-q", "-m", "avance-main");
+
+  // el worktree quedó detached en el commit anterior y recibe un commit nuevo
+  writeFileSync(path.join(wt, "seguimiento.txt"), "nuevo\n");
+  gitWt("add", "seguimiento.txt");
+  gitWt("commit", "-q", "-m", "seguir-sobre-viejo");
+
+  const antesOut = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.doesNotMatch(s.out().slice(antesOut), /ya integrada/);
+  const log = s.git("log", "--oneline", "main").stdout;
+  assert.match(log, /avance-main/);
+  assert.match(log, /seguir-sobre-viejo/);
+  assert.equal(readFileSync(path.join(s.ruta, "seguimiento.txt"), "utf8"), "nuevo\n");
+  assert.equal(readFileSync(path.join(s.ruta, "otro.txt"), "utf8"), "main\n");
+
+  // sin commits nuevos dice «ya integrada»
+  const antesOut2 = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.match(s.out().slice(antesOut2), /ya integrada/);
+});
+
+test("integrar: tras integrar, si la rama vuelve a tener commits nuevos en el worktree los integra en vez de decir «ya integrada»", async () => {
+  const s = armar();
+  const { wt, rama, gitWt } = corridaEnWorktree(s, ID, "1", true);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+
+  gitWt("checkout", "-q", "-b", rama);
+  writeFileSync(path.join(wt, "rama2.txt"), "en-rama\n");
+  gitWt("add", "rama2.txt");
+  gitWt("commit", "-q", "-m", "commit-en-rama");
+
+  const antesOut = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.doesNotMatch(s.out().slice(antesOut), /ya integrada/);
+  assert.match(s.git("log", "--oneline", "main").stdout, /commit-en-rama/);
+  assert.equal(s.git("rev-parse", "-q", "--verify", `refs/heads/${rama}`).status, 1, "la rama se borra tras integrar");
+});
+
+test("integrar: no trae un commit detached que otra corrida dejó al descartarse en el mismo puesto", async () => {
+  const s = armar();
+  const ID2 = "20261110-100500-2";
+  corridaEnWorktree(s, ID, "1", true);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+
+  // otra corrida usa el mismo puesto 1 y se descarta (queda detached en su commit descartado)
+  corridaEnWorktree(s, ID2, "1", true);
+  assert.equal(await cmdDescartar(s.x, ID2), 0, s.err());
+
+  const antesOut = s.out().length;
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.match(s.out().slice(antesOut), /ya integrada/);
+  assert.doesNotMatch(s.git("log", "--oneline", "main").stdout, new RegExp(`trabajo-${ID2}`));
 });
 
 test("repos-empujar: si el motor no la tiene, se busca en el PATH", () => {

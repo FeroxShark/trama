@@ -82,7 +82,7 @@ export async function gOk(x: Proy, cwd: string, args: string[]): Promise<boolean
 export const existeRama = (x: Proy, repo: string, rama: string) => gOk(x, repo, ["rev-parse", "-q", "--verify", `refs/heads/${rama}`]);
 
 /** `git worktree list --porcelain` ya parseado (en Windows con `\\`, como las rutas que arma pa). */
-const worktrees = async (x: Proy, repo: string) => parsearWorktrees(await gs(x, repo, ["worktree", "list", "--porcelain"]), x.pa.plat);
+export const worktrees = async (x: Proy, repo: string) => parsearWorktrees(await gs(x, repo, ["worktree", "list", "--porcelain"]), x.pa.plat);
 
 /** `tree_principal`: el primer worktree que lista git. */
 export async function treePrincipal(x: Proy, repo: string): Promise<string> {
