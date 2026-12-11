@@ -4,6 +4,7 @@
 // juego (si hay o no sabe → pausa, falla cerrado) y la guardia GPU. Watchers con debounce de 5 s, barrida de .md a los 30 s y
 // cada 15 min. Todo lo externo entra por `DepsServicio`: los tests lo reemplazan y no lanzan nada. Pedazo 5: todavía no lo
 // arranca nadie (se cablea en el pedazo 6). Apagado por defecto: sin `activada` no vigila ni escribe nada.
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, openSync, closeSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +13,7 @@ import type { ConfigMemoria } from "./memoria-config.ts";
 import { fsReal, recolectar, type Fs, type Fuente, type Plan, type Previo } from "./memoria-fuentes.ts";
 import type { ResultadoEmbed } from "./memoria-embed.ts";
 import type { ResultadoGuardia } from "./memoria-gpu.ts";
+import { trocearMarkdown } from "./memoria-troceo.ts";
 import { mirarCarpeta } from "./mirar.ts";
 import { log } from "./log.ts";
 
@@ -64,6 +66,8 @@ export type ServicioMemoria = {
   detener(): Promise<void>;
   /** Pide una pasada de esa fuente (se encola si ya hay una corriendo). */
   encolar(fuente: Fuente): void;
+  /** Pasada de `.md` acotada a un proyecto (la carpeta `<raíz>/<proyecto>`): al cerrar un worker. */
+  encolarProyecto(proyecto: string): void;
   /** Resuelve cuando la cola quedó vacía. */
   reposo(): Promise<void>;
   estado(): EstadoServicio;
@@ -90,6 +94,9 @@ function cfgDeFuente(cfg: ConfigMemoria, fuente: Fuente, apagado: string): Confi
   }
 }
 
+/** El troceo del pedazo 2, con el hash que usa el recolector. */
+const trocear = (texto: string) => trocearMarkdown(texto).map((f) => ({ ...f, frag_sha256: createHash("sha256").update(f.texto).digest("hex") }));
+
 /** 0600 en la base y en sus `-wal`/`-shm` (los que existan). El archivo principal se crea ya con 0600. */
 function endurecer(ruta: string): void {
   for (const a of [ruta, `${ruta}-wal`, `${ruta}-shm`]) {
@@ -112,6 +119,8 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   let iniciado = false;
   let procesando: Promise<void> | null = null;
   const pendientes = new Set<Fuente>();
+  const proyectos = new Set<string>();
+  let detenido = false;
   const timers: (() => void)[] = [];
   const debounce = new Map<Fuente, () => void>();
   const vigias: { cerrar(): void }[] = [];
@@ -169,13 +178,21 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     return st.pausadoPorJuego;
   }
 
-  /** Una pasada de una fuente. Commit por documento; lanza `Pausa` si hay juego y error si el embedder falla. */
-  async function pasar(fuente: Fuente): Promise<void> {
+  /** Una pasada de una fuente (o de un proyecto, en `doc`). Commit por documento; lanza `Pausa` si hay juego y error si el embedder falla. */
+  async function pasar(fuente: Fuente, proyecto?: string): Promise<void> {
     if (await juegoActivo()) throw new Pausa("juego");
     const { almacen: almc, lector: l } = abrirBase();
-    const cfgF = cfgDeFuente(cfg, fuente, apagado);
-    const reales = previosDe(l, fuente);
-    const plan: Plan = recolectar(cfgF, forzar.has(fuente) ? new Map() : reales, { fs });
+    let cfgF = cfgDeFuente(cfg, fuente, apagado);
+    let reales = previosDe(l, fuente);
+    let disco = fs;
+    if (proyecto !== undefined) {
+      // De cada raíz sólo se mira la carpeta del proyecto, y sólo lo indexado ahí puede borrarse.
+      cfgF = { ...cfgF, carpetasExtra: [] };
+      const dirs = cfgF.raices.map((r) => path.join(r, proyecto) + path.sep);
+      reales = new Map([...reales].filter(([, p]) => dirs.some((d) => p.ruta.startsWith(d))));
+      disco = { ...fs, listar: (d) => (cfgF.raices.includes(d) ? (fs.listar(d)?.filter((n) => n === proyecto) ?? null) : fs.listar(d)) };
+    }
+    const plan: Plan = recolectar(cfgF, forzar.has(fuente) ? new Map() : reales, { fs: disco, trocear });
 
     // Documentos a escribir: los nuevos y los cuyo contenido cambió. Los vectores que ya existen se reusan por hash de fragmento.
     const trabajo = [...plan.nuevos, ...plan.cambiados];
@@ -186,6 +203,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     let restantes = vecs.reduce((n, v) => n + v.filter((x) => x === null).length, 0);
 
     for (let i = 0; i < trabajo.length; i++) {
+      if (detenido) throw new Pausa("detenido");
       const d = trabajo[i];
       const sinVec = d.fragmentos.map((_, j) => j).filter((j) => vecs[i][j] === null);
       for (let k = 0; k < sinVec.length; k += TANDA) {
@@ -225,13 +243,15 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     const vistos = new Set([...plan.nuevos, ...plan.cambiados].map((d) => d.clave).concat(plan.intactos));
     for (const clave of reales.keys()) if (!vistos.has(clave)) almc.borrarDocumento(clave);
 
-    forzar.delete(fuente);
+    if (proyecto === undefined) forzar.delete(fuente);
     st.ultimoError = null;
     st.ultimaPasada = deps.reloj.ahora();
+    almc.marcarBarrida(st.ultimaPasada);
   }
 
   function programarReintento(ms: number) {
     reintento?.();
+    if (detenido) return;
     reintento = poner(ms, () => {
       reintento = null;
       procesar();
@@ -242,13 +262,18 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   function procesar(): Promise<void> {
     if (procesando) return procesando;
     procesando = (async () => {
-      while (pendientes.size > 0) {
-        const fuente = pendientes.values().next().value as Fuente;
-        pendientes.delete(fuente);
+      while (!detenido && (pendientes.size > 0 || proyectos.size > 0)) {
+        // La barrida entera de .md ya cubre cualquier proyecto; y con la base recién reiniciada hay que pasar todo.
+        if (pendientes.has("doc")) proyectos.clear();
+        const proyecto = pendientes.size > 0 ? undefined : (proyectos.values().next().value as string);
+        const fuente = proyecto === undefined ? (pendientes.values().next().value as Fuente) : "doc";
+        if (proyecto === undefined) pendientes.delete(fuente);
+        else proyectos.delete(proyecto);
         try {
-          await pasar(fuente);
+          await pasar(fuente, forzar.has("doc") ? undefined : proyecto);
         } catch (e) {
-          pendientes.add(fuente);
+          if (proyecto === undefined) pendientes.add(fuente);
+          else proyectos.add(proyecto);
           if (e instanceof Pausa) {
             programarReintento(REINTENTO_JUEGO_MS);
           } else {
@@ -297,6 +322,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     iniciar() {
       if (!cfg.activada || iniciado) return;
       iniciado = true;
+      detenido = false;
       const vigiadas: [string, Fuente][] = [
         [cfg.hilosDir, "hilo"],
         [cfg.memoriaDir, "memoria"],
@@ -312,8 +338,16 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
       programarPeriodica();
     },
 
+    encolarProyecto(proyecto: string) {
+      // Sólo un nombre de carpeta: nada de rutas.
+      if (!cfg.activada || detenido || !proyecto || proyecto.startsWith(".") || /[\\/]/.test(proyecto)) return;
+      proyectos.add(proyecto);
+      void procesar();
+    },
+
     async detener() {
       iniciado = false;
+      detenido = true;
       for (const c of timers) c();
       timers.length = 0;
       for (const v of vigias.splice(0)) v.cerrar();

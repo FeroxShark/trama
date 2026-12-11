@@ -16,6 +16,15 @@ import { controlarServidorLocal, detectarLocales } from "./locales-deteccion.ts"
 import { leerVram, liberarVram } from "./vram.ts";
 import { leerEntornoOllama } from "./ollama-entorno.ts";
 import { carpetaLocal } from "./local.ts";
+import { execFile } from "node:child_process";
+import { AlmacenMemoria, type FuenteMemoria } from "./memoria-almacen.ts";
+import { leerConfigMemoria, MODELOS_MEMORIA, rutaConfigMemoria, type ConfigMemoria, type ModeloMemoria } from "./memoria-config.ts";
+import { crearClienteEmbed, depsEmbedDeVerdad } from "./memoria-embed.ts";
+import { admitir, redactar } from "./memoria-filtro.ts";
+import { fsReal } from "./memoria-fuentes.ts";
+import { comandosGpu, estadoJuego, evaluarGuardiaGpu } from "./memoria-gpu.ts";
+import { buscarHibrido } from "./memoria-hibrida.ts";
+import { crearServicioMemoria, type ServicioMemoria } from "./memoria-servicio.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat as statArchivo } from "node:fs/promises";
@@ -33,7 +42,7 @@ import { crearSubagentes } from "./subagentes.js";
 import { crearConsumo, TRANSCRIPTS } from "./consumo.ts";
 import { crearPasos } from "./pasos-worker.ts";
 import { crearArranque } from "./arranque.ts";
-import { fijarAlmacenAgy, resolverClaude } from "./binario.ts";
+import { fijarAlmacenAgy, resolverBinario, resolverClaude } from "./binario.ts";
 import { crearHistorial } from "./historial.ts";
 import { crearIndiceClaudeCode, sidsDePa, vistaConvs } from "./claude-code.ts";
 import { armarHistorial, borrarDelHistorial, crearRegistroCierres, papeleraArchivoReal, rutaDeHistorial } from "./historial-chats.ts";
@@ -83,7 +92,7 @@ import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
 import { destinos, real, registro, rutasDeBarra, slugsPorNombre } from "./registro.js";
-import { estadoHilos, plataformaActual, registroProyectos } from "./rutas.ts";
+import { estadoHilos, homeDe, indiceMemoria, plataformaActual, registroProyectos } from "./rutas.ts";
 import { capacidades, hayAgy, hayDsh } from "./capacidades.js";
 import { estadoDsh, instalarDsh, probarProveedor } from "./dsh-ajustes.ts";
 import { estadoMcp } from "./mcp.ts";
@@ -131,7 +140,7 @@ import { workersRemotosActivos } from "./cli/pa/async.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import { ENV_PROTEGER_JUEGO } from "./cli/pa/juego-worker.ts";
 import { SOLO_VENTANA as SOLO_VENTANA_CONTRATO, SOLO_VENTANA_LOCAL as SOLO_VENTANA_LOCAL_CONTRATO } from "./canales/contrato.ts";
-import { crearMaquinas, type Maquinas } from "./maquinas.ts";
+import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
@@ -168,7 +177,7 @@ const manejadores = new Map<string, Manejador>();
  * Actualizar Trama (`trama:*`) sí se puede por la tailnet: baja el release del tag de GitHub y corre el instalador del checkout,
  * igual que desde la PC (el dueño lo pidió para actualizar la máquina de otro sin estar sentado ahí).
  */
-export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar"]);
+export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
 
 /** Anota (o reemplaza) el manejador de un canal. */
 export function manejar(canal: string, fn: Manejador) {
@@ -1372,6 +1381,250 @@ export function recargarMaquinas() {
   avisarMaquinas();
 }
 
+// --- Memoria buscable (docs/diseno/memoria-buscable.md, pedazo 6) ----------------
+// Apagada por defecto: sin `activada: true` en memoria.json no hay indexador, ni base, ni embebedor, ni relojes.
+
+/** Prefijo de consulta que pide cada modelo. */
+const MODELOS_EMBED: Record<ModeloMemoria, { nombre: string; dims: number; prefijo: string }> = {
+  "embeddinggemma-300m": { nombre: "embeddinggemma", dims: 512, prefijo: "task: search result | query: " },
+  "multilingual-e5-small": { nombre: "multilingual-e5-small", dims: 384, prefijo: "query: " },
+};
+
+type Memoria = {
+  cfg: ConfigMemoria;
+  rutaDb: string;
+  servicio: ServicioMemoria;
+  cliente: ReturnType<typeof crearClienteEmbed>;
+};
+let memoria: Memoria | null = null;
+/** Estado visto de cada worker, para saber cuál acaba de cerrar. */
+let workersVistos = new Map<string, { vivo: boolean; estado: unknown }>();
+
+/** El JSON de memoria.json tal cual (lo que no está en `ConfigMemoria`: `url`, `binario`, `archivoModelo`). */
+function memoriaCruda(): Record<string, unknown> {
+  try {
+    const j = JSON.parse(readFileSync(rutaConfigMemoria(), "utf8")) as unknown;
+    return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Los señuelos y rutas que mira el vigía de secretos (`/etc/vigia-secretos/rutas`), como expresiones. Sin archivo: ninguno extra. */
+function patronesVigia(home: string): RegExp[] {
+  let texto = "";
+  try {
+    texto = readFileSync("/etc/vigia-secretos/rutas", "utf8");
+  } catch {
+    return [];
+  }
+  return texto
+    .split("\n")
+    .map((l) => l.split("#")[0].trim())
+    .filter((l) => l && !l.startsWith("permitir:"))
+    .map((l) => l.replace(/^senuelo:\s*/, "").replace(/^~/, home).replace(/\/+$/, ""))
+    .map((p) => new RegExp(`^${p.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}(/.*)?$`));
+}
+
+/** Saca los secretos de un `.jsonl` campo por campo: un hash en el detalle no se lleva puesto el item entero. */
+function redactarJsonl(texto: string): string {
+  const limpiar = (v: unknown): unknown =>
+    typeof v === "string" ? redactar(v).texto : Array.isArray(v) ? v.map(limpiar) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, limpiar(x)])) : v;
+  return texto
+    .split("\n")
+    .map((l) => {
+      try {
+        return JSON.stringify(limpiar(JSON.parse(l)));
+      } catch {
+        return redactar(l).texto;
+      }
+    })
+    .join("\n");
+}
+
+/** El disco que ve el indexador: nada vedado se lista ni se abre, y todo lo leído sale sin secretos (pedazo 2). */
+function discoMemoria(cfg: ConfigMemoria, home: string) {
+  const vedadas = patronesVigia(home);
+  const vedada = (r: string) => vedadas.some((p) => p.test(r));
+  const raices = [cfg.hilosDir, cfg.memoriaDir, cfg.tableroDir, ...cfg.raices, ...cfg.carpetasExtra];
+  return {
+    listar: (d: string) => (vedada(d) ? null : fsReal.listar(d)),
+    stat: fsReal.stat,
+    leer: (r: string) => {
+      if (vedada(r)) return null;
+      const v = admitir(r, { raices, home });
+      const crudo = v.ok ? fsReal.leer(v.ruta) : null;
+      return crudo === null ? null : r.endsWith(".jsonl") ? redactarJsonl(crudo) : redactar(crudo).texto;
+    },
+  };
+}
+
+function armarMemoria() {
+  const cfg = leerConfigMemoria({});
+  if (!cfg.activada) return;
+  const home = homeDe(process.env, plataformaActual());
+  const modelo = MODELOS_EMBED[cfg.modelo];
+  const extra = memoriaCruda();
+  const texto = (v: unknown) => (typeof v === "string" ? v : "");
+  const cliente = crearClienteEmbed(
+    {
+      url: texto(extra.url).replace(/\/+$/, ""),
+      modelo: modelo.nombre,
+      dims: modelo.dims,
+      binario: texto(extra.binario) || resolverBinario("llama-server", "TRAMA_LLAMA_SERVER", process.env, home),
+      archivoModelo: texto(extra.archivoModelo),
+      hilos: os.cpus().length >= 12 ? 4 : 2,
+    },
+    depsEmbedDeVerdad(),
+  );
+  const comandos = comandosGpu(process.env, home);
+  const ejecutar = (bin: string, args: string[], o: { timeout: number }) =>
+    new Promise<string>((ok, mal) => execFile(bin, args, { ...o, windowsHide: true }, (e, salida) => (e ? mal(e) : ok(String(salida)))));
+  const rutaDb = indiceMemoria();
+  const servicio = crearServicioMemoria({
+    cfg,
+    rutaDb,
+    modeloId: cfg.modelo,
+    dims: modelo.dims,
+    deps: {
+      embeber: (t) => cliente.embeber(t),
+      // Windows no tiene política de juego: indexa igual, siempre en CPU (la guardia GPU ni mira).
+      juego: async () =>
+        process.platform === "win32" ? "no" : ((await ejecutar(comandos.tope, ["--json"], { timeout: 10_000 }).then(estadoJuego, () => null)) ?? "desconocido"),
+      gpu: (lote) => evaluarGuardiaGpu({ plataforma: process.platform, lote, comandos, ejecutar }),
+      reloj: {
+        poner: (ms, fn) => {
+          const t = setTimeout(fn, ms);
+          t.unref();
+          return () => clearTimeout(t);
+        },
+        ahora: () => Date.now(),
+      },
+      fs: discoMemoria(cfg, home),
+    },
+  });
+  memoria = { cfg, rutaDb, servicio, cliente };
+  servicio.iniciar();
+}
+
+function cerrarMemoria(): Promise<void> {
+  const m = memoria;
+  memoria = null;
+  if (!m) return Promise.resolve();
+  const detenido = m.servicio.detener();
+  void m.cliente.cerrar();
+  return detenido;
+}
+
+/** Con cada lista de hilos: el worker que cerró (o se integró) hace pasar los `.md` de su proyecto y los `.hilo`. */
+export function memoriaAlCerrar(hilos: readonly { id?: unknown; estado?: unknown; en_cola?: unknown; proyecto?: unknown }[]) {
+  const antes = workersVistos;
+  workersVistos = new Map();
+  for (const h of hilos) {
+    if (typeof h.id !== "string") continue;
+    const ahora = { vivo: vivoEnPa(h), estado: h.estado };
+    workersVistos.set(h.id, ahora);
+    const previo = antes.get(h.id);
+    if (!memoria || !previo || !((previo.vivo && !ahora.vivo) || (previo.estado !== "integrado" && h.estado === "integrado"))) continue;
+    memoria.servicio.encolar("hilo");
+    if (typeof h.proyecto === "string") memoria.servicio.encolarProyecto(h.proyecto);
+  }
+}
+
+async function buscarEnMemoria(x: unknown): Promise<RespuestaBusqueda> {
+  const q = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const m = memoria;
+  const nada = { activa: !!m, modo: "palabras" as const, resultados: [], sin_respuesta: [] };
+  const consulta = typeof q.consulta === "string" ? q.consulta.trim().slice(0, 2000) : "";
+  if (!m || !consulta || !existsSync(m.rutaDb)) return nada;
+  const fuentes = Array.isArray(q.fuentes) ? q.fuentes.filter((f): f is FuenteMemoria => ["hilo", "memoria", "tablero", "doc"].includes(f)) : [];
+  const almacen = AlmacenMemoria.abrirLectura(m.rutaDb);
+  try {
+    // Vectores de otro modelo (recién cambiado, sin re-embeber): sólo palabras.
+    const mismo = almacen.meta().modelo_id === m.cfg.modelo;
+    const r = await buscarHibrido(almacen, consulta, {
+      filtros: {
+        ...(fuentes.length ? { fuentes } : {}),
+        ...(typeof q.proyecto === "string" && q.proyecto ? { proyecto: q.proyecto } : {}),
+        ...(typeof q.desde === "number" ? { desde: q.desde } : {}),
+      },
+      limite: Math.min(25, Math.max(1, Math.floor(Number(q.limite) || 8))),
+      ...(mismo
+        ? {
+            embedder: async (c: string) => {
+              const v = await m.cliente.embeber([c], MODELOS_EMBED[m.cfg.modelo].prefijo);
+              return v.ok ? v.vectores[0] : null;
+            },
+          }
+        : {}),
+    });
+    return { activa: true, modo: r.modo, resultados: r.resultados.map((h) => ({ ...h, maquina: esta.id })), sin_respuesta: [] };
+  } finally {
+    almacen.cerrar();
+  }
+}
+
+function manejarMemoria() {
+  // Reindexar y guardar la config cierran y rearman el indexador: de a uno.
+  let turno: Promise<unknown> = Promise.resolve();
+  const enTurno = <T>(f: () => Promise<T>): Promise<T> => {
+    const r = turno.then(f);
+    turno = r.catch(silencio("memoria"));
+    return r;
+  };
+  const vistaConfig = () => {
+    const { activada, modelo, carpetasExtra, raices } = leerConfigMemoria({});
+    return { activada, modelo, carpetasExtra, raices };
+  };
+  manejar("memoria:buscar", (_e, x: unknown) => buscarEnMemoria(x));
+  manejar("memoria:estado", () => {
+    const m = memoria;
+    if (!m) return { activa: false, modelo: leerConfigMemoria({}).modelo, indice: null, ultima_barrida: 0, servicio: null, embebedor: "apagado" };
+    let indice = null;
+    let ultima = 0;
+    if (existsSync(m.rutaDb)) {
+      const a = AlmacenMemoria.abrirLectura(m.rutaDb);
+      try {
+        indice = a.resumen();
+        ultima = a.meta().ultima_barrida;
+      } finally {
+        a.cerrar();
+      }
+    }
+    return { activa: true, modelo: m.cfg.modelo, indice, ultima_barrida: ultima, servicio: m.servicio.estado(), embebedor: m.cliente.estado() };
+  });
+  manejar("memoria:reindexar", (_e, x: { completo?: unknown } | undefined) =>
+    enTurno(async () => {
+      if (!memoria) return { ok: false, activa: false };
+      if (x?.completo === true) {
+        const ruta = memoria.rutaDb;
+        await cerrarMemoria();
+        // El índice se reconstruye entero desde los archivos.
+        for (const f of [ruta, `${ruta}-wal`, `${ruta}-shm`]) await rm(f, { force: true });
+        armarMemoria();
+      }
+      for (const f of ["hilo", "memoria", "tablero", "doc"] as const) memoria?.servicio.encolar(f);
+      return { ok: true, activa: true };
+    }),
+  );
+  manejar("memoria:configLeer", () => vistaConfig());
+  manejar("memoria:configGuardar", (_e, x: Record<string, unknown> | undefined) =>
+    enTurno(async () => {
+      const sale = memoriaCruda();
+      if (typeof x?.activada === "boolean") sale.activada = x.activada;
+      if (MODELOS_MEMORIA.includes(x?.modelo as ModeloMemoria)) sale.modelo = x!.modelo;
+      for (const k of ["carpetasExtra", "raices"] as const) {
+        const v = x?.[k];
+        if (Array.isArray(v) && v.every((s) => typeof s === "string" && s.trim() !== "")) sale[k] = v;
+      }
+      await escribirAtomico(rutaConfigMemoria(), `${JSON.stringify(sale, null, 2)}\n`);
+      await cerrarMemoria();
+      armarMemoria();
+      return vistaConfig();
+    }),
+  );
+}
+
 /** Anota los manejadores de todos los canales del núcleo y arranca lo que corre solo (la cola). Una vez. */
 export function armarNucleo() {
   armarMaquinas();
@@ -1380,6 +1633,9 @@ export function armarNucleo() {
     pc?.cerrar();
   });
   alSalir(() => subagentes.cerrar());
+  manejarMemoria();
+  armarMemoria();
+  alSalir(() => void cerrarMemoria().catch(silencio("memoria")));
   soltarOrquestador?.();
   soltarOrquestador = orquestador.alCambiar((lista) => enviar("orquestador:cambio", lista));
   alSalir(() => {
@@ -1502,6 +1758,7 @@ export function armarNucleo() {
     // "Integrar solo lo seguro" (B22): cada lista buena se barre.
     const d = "datos" in l ? (l.datos as { version?: unknown; hilos?: unknown }) : null;
     if (d?.version === 1 && Array.isArray(d.hilos)) {
+      memoriaAlCerrar(d.hilos);
       hayVivos = d.hilos.some(vivoEnPa);
       ultimosHilos = d.hilos;
     }
@@ -2331,6 +2588,7 @@ function juntarMaquinas(m: Maquinas) {
   // El tablero: el de acá con el de cada otra máquina (tablero-junto.ts); sus acciones las enruta `enrutar` por el id del item.
   envolver("tablero:leer", despues((d) => m.tablero(d)));
   envolver("tablero:esperan", despues((d) => m.esperan(typeof d === "number" ? d : null)));
+  envolver("memoria:buscar", (fn) => (e, x: unknown) => m.buscarMemoria(x, async (c) => (await fn(e, c)) as RespuestaBusqueda));
   envolver("hilos:guardados", despues((d) => m.guardados(d)));
   for (const [canal, ruta] of Object.entries(RUTAS))
     if (ruta === "maquina")

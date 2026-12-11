@@ -10,6 +10,7 @@
 // `TRAMA_WORKERS_REMOTOS=1`: las de los encargos de esta máquina (`workers-encargos.json`) quedan, con `sin_conexion`.
 // Sin otra máquina configurada no se arma (`crearMaquinas` da null): ni sockets ni relojes ni nada que recorrer.
 // Sin `electron`: lo prueba tests/maquinas.test.ts con un segundo motor de verdad en 127.0.0.2.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
@@ -18,6 +19,7 @@ import { EVENTOS, type Encargo } from "./maquinas-contrato.ts";
 import type { PedidoRemoto } from "./workers-remotos.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
 import type { TableroCrudo } from "./tablero.ts";
+import type { ResultadoMemoria } from "./memoria-hibrida.ts";
 import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
 import { estadoHilos } from "./rutas.ts";
@@ -29,7 +31,14 @@ type Sl = { uso: unknown; lideres: { version: number; lideres: Fila[]; analista?
 type Cola = { sid: string } & Record<string, unknown>;
 
 /** Lo que se le pide a la otra máquina aunque tenga otro build: sólo lecturas. Lo demás (M4) pide el mismo build. */
-const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas"]);
+const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar"]);
+
+/** Cuánto se espera la búsqueda de la otra máquina antes de contestar sin ella (su primera consulta puede tener que levantar el embebedor). */
+const ESPERA_MEMORIA_MS = 8000;
+
+/** Lo que contesta `memoria:buscar`. `sin_respuesta`: nombres de las máquinas que no contestaron. */
+export type AciertoMemoria = ResultadoMemoria & { maquina: string };
+export type RespuestaBusqueda = { activa: boolean; modo: "hibrido" | "palabras"; resultados: AciertoMemoria[]; sin_respuesta: string[] };
 
 /** Los canales cuya máquina no la dice un id sino el selector (`maquina` en lo que se manda; en `tablero:agregar`, el 3.º argumento). */
 const POR_SELECTOR: ReadonlySet<string> = new Set(["lider:nuevo", "lider:archivo", "tablero:agregar", "proyectos:lista", "proyectos:carpetas"]);
@@ -478,6 +487,53 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (!esObjeto(local) || local.version !== 1) return local;
       const caidas = [...otras.values()].filter((x) => !visible(x)).map((x) => x.m.nombre);
       return juntarTableros(local as TableroCrudo, tablerosVisibles(), caidas);
+    },
+    /**
+     * `memoria:buscar` en esta máquina y en las otras a la vez. `maquina`: "todas" (defecto), "local" o el id de una.
+     * Se intercalan por posición (los puntajes de máquinas distintas no se comparan) y un mismo contenido sale una vez.
+     * A la otra se le pide siempre "local": nunca rebota. Con la memoria apagada acá no se le pregunta nada a nadie.
+     */
+    async buscarMemoria(consulta: unknown, buscarAca: (c: unknown) => Promise<RespuestaBusqueda>): Promise<RespuestaBusqueda> {
+      const q = esObjeto(consulta) ? consulta : {};
+      const cual = typeof q.maquina === "string" && q.maquina ? q.maquina : "todas";
+      const pedido = { ...q, maquina: "local" };
+      if (cual === "local" || cual === o.config.esta) return buscarAca(pedido);
+      const destinos = cual === "todas" ? [...otras.values()] : [dePor(cual)!];
+      const propia = await buscarAca(pedido);
+      if (!propia.activa) return propia;
+      const sin: string[] = [];
+      const allas = await Promise.all(
+        destinos.map(async (x) => {
+          let reloj: NodeJS.Timeout | undefined;
+          try {
+            const tope = new Promise<never>((_, mal) => (reloj = setTimeout(() => mal(new Error("sin respuesta a tiempo")), ESPERA_MEMORIA_MS)));
+            const r = (await Promise.race([pasar(x, "memoria:buscar", [pedido]), tope])) as RespuestaBusqueda;
+            if (!Array.isArray(r?.resultados)) throw new Error("respuesta que no se entiende");
+            return { modo: r.modo, resultados: r.resultados.filter(esObjeto).map((h) => ({ ...(h as unknown as AciertoMemoria), maquina: x.m.id })) };
+          } catch (e) {
+            silencio("maquinas")(e);
+            sin.push(x.m.nombre);
+            return null;
+          } finally {
+            clearTimeout(reloj);
+          }
+        }),
+      );
+      const respondieron = [...(cual === "todas" ? [propia] : []), ...allas.filter((r) => r !== null)];
+      const vistos = new Map<string, number>();
+      const juntos: AciertoMemoria[] = [];
+      const largo = Math.max(0, ...respondieron.map((r) => r.resultados.length));
+      for (let i = 0; i < largo; i++)
+        respondieron.forEach((r, lista) => {
+          const h = r.resultados[i];
+          if (!h) return;
+          const huella = createHash("sha256").update(String(h.fragmento)).digest("hex");
+          if ((vistos.get(huella) ?? lista) !== lista) return;
+          vistos.set(huella, lista);
+          juntos.push({ ...h, puntaje: 1 / (60 + i + 1) });
+        });
+      const limite = Math.min(25, Math.max(1, Math.floor(Number(q.limite) || 8)));
+      return { activa: true, modo: respondieron.some((r) => r.modo === "hibrido") ? "hibrido" : "palabras", resultados: juntos.slice(0, limite), sin_respuesta: sin };
     },
     /** El número del botón del pie con lo que espera de allá. */
     esperan: (local: number | null): number | null => esperanJuntas(local, tablerosVisibles()),

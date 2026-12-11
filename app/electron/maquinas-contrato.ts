@@ -27,6 +27,12 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "lider:colas": "juntar",
   "tablero:leer": "juntar",
   "tablero:esperan": "juntar",
+  // La memoria buscable: se busca en las dos; su índice, su config y reindexar son de cada máquina.
+  "memoria:buscar": "juntar",
+  "memoria:estado": "local",
+  "memoria:reindexar": "local",
+  "memoria:configLeer": "local",
+  "memoria:configGuardar": "local",
   // Lo que se le hace a una fila: a su máquina.
   "lider:nuevo": "maquina",
   "lider:mandar": "maquina",

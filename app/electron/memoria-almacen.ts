@@ -205,6 +205,24 @@ export class AlmacenMemoria {
     return new AlmacenMemoria(db, dims, cambio);
   }
 
+  /** Sólo lectura, con el modelo y las dims que ya tiene la base: abrirla para buscar nunca borra vectores. */
+  static abrirLectura(ruta: string): AlmacenMemoria {
+    const db = new DatabaseSync(ruta, { readOnly: true });
+    const dims = db.prepare("SELECT valor FROM meta WHERE clave = 'dims'").get() as { valor: string } | undefined;
+    return new AlmacenMemoria(db, Number(dims?.valor ?? DIMS_DEFECTO), false);
+  }
+
+  /** Cuántos documentos hay por fuente y cuántos fragmentos (con y sin vector). */
+  resumen(): { documentos: Partial<Record<FuenteMemoria, number>>; fragmentos: number; sinVector: number } {
+    const docs = this.db.prepare("SELECT fuente, COUNT(*) AS n FROM documentos GROUP BY fuente").all() as { fuente: FuenteMemoria; n: number }[];
+    const f = this.db.prepare("SELECT COUNT(*) AS n, COUNT(*) - COUNT(embedding) AS sin FROM fragmentos").get() as { n: number; sin: number };
+    return { documentos: Object.fromEntries(docs.map((d) => [d.fuente, d.n])), fragmentos: f.n, sinVector: f.sin };
+  }
+
+  marcarBarrida(ms: number): void {
+    this.db.prepare("UPDATE meta SET valor = ? WHERE clave = 'ultima_barrida'").run(String(Math.floor(ms)));
+  }
+
   meta(): MetaMemoria {
     const filas = this.db.prepare("SELECT clave, valor FROM meta").all() as { clave: string; valor: string }[];
     const m = Object.fromEntries(filas.map((f) => [f.clave, f.valor]));
