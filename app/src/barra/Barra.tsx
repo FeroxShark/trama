@@ -23,7 +23,8 @@ import {
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
-import { compactarFijo, escenaFija, fuente } from "../datos/fuente";
+import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
+import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
 import { ARRANCANDO, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
 import { agregarAdjuntos } from "../hilo/adjuntos";
 import { fuentePaneles, type AccionRama } from "../datos/paneles";
@@ -272,6 +273,14 @@ const MODOS: [ModoOrden, "orden.recientes" | "orden.az"][] = [
 const SIN_FILAS: Item[] = [];
 
 /** Siempre el último valor, para los manejadores que se registran una sola vez. */
+/** Encargo en otra máquina que no está «conectada» (lo contrario del `manda` de `useRemoto`, Fila.tsx): no se le puede pedir nada. */
+const sinMando = (h: Pick<Hilo, "maquina" | "jefe_maquina">, m: Maquinas) => !!h.maquina && !!h.jefe_maquina && !puedeMaquina(m, h.maquina);
+
+/** Para lo que muestra el motivo del rechazo (Pasárselo, Retomar, Arreglar, Actualizar, Seguir con otro modelo). */
+function exigirMando(h: Hilo, m: Maquinas) {
+  if (sinMando(h, m)) throw new Error(tr(m.otras.find((o) => o.id === h.maquina)?.estado === "soloLectura" ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: nombreMaquina(m, h.maquina) }));
+}
+
 function useUltimo<T>(valor: T) {
   const ref = useRef(valor);
   ref.current = valor;
@@ -662,14 +671,15 @@ export function Barra() {
   const visibles = filasVisibles(arbolVisto, desplegada, verCerrados, buscando);
   const virtual = visibles.length > UMBRAL;
 
-  const ultimo = useUltimo({ hilos, optimista, visibles, grupos, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes });
+  const maquinas = useMaquinas();
+  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes });
 
   // Integrar, Descartar y Deshacer del panel de Ramas: optimistas como Cerrar.
   const actuar = useCallback(
     (id: string, accion: AccionRama) => {
-      const { hilos, enCurso } = ultimo.current;
+      const { hilos, enCurso, maquinas } = ultimo.current;
       const h = hilos?.find((x) => x.id === id);
-      if (!h || enCurso.has(id)) return;
+      if (!h || enCurso.has(id) || sinMando(h, maquinas)) return;
       const sin = <V,>(m: Map<string, V>) => new Map([...m].filter(([k]) => k !== id));
       setOptimista((m) => new Map(m).set(id, TRAS[accion]));
       setErrores((m) => (m.has(id) ? sin(m) : m));
@@ -690,8 +700,9 @@ export function Barra() {
 
   const cerrar = useCallback(
     (id: string, como: Como = "settle") => {
-      const { hilos, optimista, arbol } = ultimo.current;
+      const { hilos, optimista, arbol, maquinas } = ultimo.current;
       const h = hilos?.find((x) => x.id === id);
+      if (h && sinMando(h, maquinas)) return;
       const estado = h && (optimista.get(id) ?? h.estado);
       // Lo de un líder a la vista se va con el Settle del líder.
       if (!h || !estado || !settleWorker(h, estado, arbol.aCargo)) return;
@@ -716,9 +727,9 @@ export function Barra() {
 
   const puedeIntegrarHilo = useCallback(
     (id: string): boolean => {
-      const { hilos, optimista, enCurso, arbol } = ultimo.current;
+      const { hilos, optimista, enCurso, arbol, maquinas } = ultimo.current;
       const h = hilos?.find((x) => x.id === id);
-      if (!h || enCurso.has(id)) return false;
+      if (!h || enCurso.has(id) || sinMando(h, maquinas)) return false;
       const estado = optimista.get(id) ?? h.estado;
       if (estado !== "listo" && estado !== "entregado") return false;
       return settleWorker(h, estado, arbol.aCargo) && salidaDe(h, estado) === "settle" && comoSettle(h) === "integrar";
@@ -749,7 +760,7 @@ export function Barra() {
 
   const integrarAviso = useMemo(
     () => ({ puede: puedeIntegrarHilo, hacer: integrarHilo }),
-    [puedeIntegrarHilo, integrarHilo, hilos, optimista, enCurso, arbol.aCargo],
+    [puedeIntegrarHilo, integrarHilo, hilos, optimista, enCurso, arbol.aCargo, maquinas],
   );
 
   const alternar = useCallback((proyecto: string) => {
@@ -931,20 +942,22 @@ export function Barra() {
    */
   const settleLiderYa = useCallback(
     (sid: string) => {
-      const { hilos, arbol } = ultimo.current;
+      const { hilos, arbol, maquinas } = ultimo.current;
       const r = ramaDe(arbol, sid);
       if (!r?.lider) return;
       const s = settleLider(r.lider, [...r.vivas, ...r.viejas]);
       if (!s.puede) return;
+      // Lo que está en una máquina a la que no se le puede pedir nada queda como está.
+      const archivar = s.archivar.filter((id) => !hilos?.some((h) => h.id === id && sinMando(h, maquinas)));
       const ts = Math.floor(Date.now() / 1000);
       fuente.marcarLeido(SETTLE + sid, ts);
       setLeidos((l) => ({ ...l, [SETTLE + sid]: ts }));
       setOptimista((m) => {
         const n = new Map(m);
-        for (const id of s.archivar) n.set(id, "archivado");
+        for (const id of archivar) n.set(id, "archivado");
         return n;
       });
-      for (const id of s.archivar) {
+      for (const id of archivar) {
         const h = hilos?.find((x) => x.id === id);
         if (!h) continue;
         fuente.cerrar({ ...h, origen: "jefe" }).catch((e) => {
@@ -962,15 +975,17 @@ export function Barra() {
   /** "Pasárselo a un líder": un líder nuevo con la caja llena (id, rama, commits, RESULTADO, DECISION). Rechaza si no se pudo armar. */
   const pasar = useCallback(
     async (h: Hilo) => {
+      exigirMando(h, ultimo.current.maquinas);
       llenarBorrador(BORRADOR_LIDER, await fuentePaneles.pasar(h));
       abrirLiderNuevo();
     },
-    [abrirLiderNuevo],
+    [abrirLiderNuevo, ultimo],
   );
 
   /** Retomar (B22): un líder nuevo con el prompt de src/datos/retomar.ts, y se abre. Rechaza si no se pudo. */
   const retomar = useCallback(
     async (h: Hilo, el: Eleccion) => {
+      exigirMando(h, ultimo.current.maquinas);
       const texto = conTexto(await fuentePaneles.retomar(h), el.texto);
       // El líder nuevo nace en la máquina del worker: ahí corre su `pa`.
       const e = { texto, modelo: el.modelo, effort: el.effort, ...(h.maquina ? { maquina: h.maquina } : {}) };
@@ -988,6 +1003,7 @@ export function Barra() {
    * src/datos/arreglar.ts, en la carpeta del proyecto (como "Nueva tarea aquí"), y se abre.
    */
   const arreglar = useCallback(async (h: Hilo, estado: Estado, el: Eleccion) => {
+    exigirMando(h, ultimo.current.maquinas);
     const texto = conTexto(await fuentePaneles.arreglar(h, estado), el.texto);
     const e = { texto, modelo: el.modelo, effort: el.effort, ...(h.maquina ? { maquina: h.maquina } : {}) };
     const sid = await fuente.liderNuevo(e);
@@ -1004,6 +1020,7 @@ export function Barra() {
    * con el modelo y el esfuerzo del paso previo. Rechaza con lo que dijo `pa`; si sale, la fila deja de ofrecerlo.
    */
   const actualizarRama = useCallback(async (h: Hilo, el: Eleccion) => {
+    exigirMando(h, ultimo.current.maquinas);
     await fuentePaneles.lanzar({ accion: "actualizar", id: h.id, proyecto: h.proyecto, modelo: el.modelo, effort: el.effort, ...(el.texto.trim() ? { texto: el.texto.trim() } : {}), ...(el.verificar?.trim() ? { verificar: el.verificar.trim() } : {}) });
     setConflictos((s) => new Set([...s].filter((k) => k !== h.id)));
     setErrores((m) => (m.has(h.id) ? new Map([...m].filter(([k]) => k !== h.id)) : m));
@@ -1013,7 +1030,7 @@ export function Barra() {
   const retomarId = useCallback(
     (id: string) => {
       const h = ultimo.current.hilos?.find((x) => x.id === id);
-      if (h) pasoLider("retomar", (el) => retomar(h, el));
+      if (h && !sinMando(h, ultimo.current.maquinas)) pasoLider("retomar", (el) => retomar(h, el));
     },
     [retomar, ultimo],
   );
@@ -1335,7 +1352,7 @@ export function Barra() {
         abrir(cursor);
       } else if (es("cerrar", e)) {
         // Lo que murió con commits no se va con una tecla: Integrar o Quitar, a mano.
-        if (!cursor || i < 0 || (salidaWorker(visibles[i].h, visibles[i].estado, arbol.aCargo) ?? "elegir") === "elegir") return;
+        if (!cursor || i < 0 || sinMando(visibles[i].h, ultimo.current.maquinas) || (salidaWorker(visibles[i].h, visibles[i].estado, arbol.aCargo) ?? "elegir") === "elegir") return;
         cerrar(cursor);
         mover(ids[i + 1] ?? ids[i - 1] ?? null);
       } else if (es("consumo", e)) {
@@ -1354,9 +1371,9 @@ export function Barra() {
     control.actual = {
       grupos: () => ultimo.current.grupos.map((g) => g.proyecto),
       cerrables: () => {
-        const { visibles, arbol } = ultimo.current;
+        const { visibles, arbol, maquinas } = ultimo.current;
         // Como la tecla "c": lo que murió con commits no se va sin que el usuario elija.
-        return visibles.filter((f) => (salidaWorker(f.h, f.estado, arbol.aCargo) ?? "elegir") !== "elegir").map((f) => f.h.id);
+        return visibles.filter((f) => !sinMando(f.h, maquinas) && (salidaWorker(f.h, f.estado, arbol.aCargo) ?? "elegir") !== "elegir").map((f) => f.h.id);
       },
       cerrar,
       alternar,
@@ -1954,6 +1971,8 @@ export function Barra() {
         return empezarRenombre(id, `[data-fila="${CSS.escape(id)}"] .l1 .t`, h.tarea, visto.tarea, m.origen);
       }
       listo();
+      // El menú pudo quedar abierto mientras se cortaba la conexión.
+      if (o.a !== "copiar" && sinMando(h, ultimo.current.maquinas)) return;
       if (o.a === "settle") cerrar(id);
       else if (o.a === "parar") fuente.parar(h).catch((e) => setErrores((x) => new Map(x).set(id, mensaje(e))));
       else if (o.a === "seguir") setSeguirDe({ de: "worker", id, modelo: h.modelo });
@@ -2021,6 +2040,8 @@ export function Barra() {
     const s = seguirDe;
     if (!s) return;
     if (s.de === "worker") {
+      const h = ultimo.current.hilos?.find((x) => x.id === s.id);
+      if (h) exigirMando(h, ultimo.current.maquinas);
       await fuente.seguirConWorker(s.id, modelo);
       return setSeguirDe(null);
     }
@@ -2066,6 +2087,8 @@ export function Barra() {
       if (h) {
         const e = estadoVisto(h, optimista.get(h.id));
         ops = accionesWorker(h, e, settleWorker(h, e, arbol.aCargo));
+        // Sin conexión sólo queda lo que es de acá.
+        if (sinMando(h, maquinas)) ops = ops.filter((o) => o.a === "renombrar" || o.a === "copiar");
         como = comoSettle(h);
       }
     } else if (de.tipo === "lider") {
