@@ -12,6 +12,7 @@ import { useIdioma } from "../../i18n/react";
 import { clasificar } from "../actividad-logica";
 import { modeloDe, nombreModelo, useModelosVivos } from "../opciones";
 import { indicador, suscribir } from "../vivo";
+import { etiquetarWorkersSinLider } from "./flujo-etiquetas";
 import { armarGrafo, type GrafoFlujo } from "./flujo-logica";
 import { useResumenContextoLider } from "./ResumenLiderCab";
 
@@ -82,11 +83,12 @@ export function useGrafoLider(params: {
   }, [lider]);
 
   const [tick, setTick] = useState(0);
+  const workerSinLider = tr("barra.sinJefe");
 
   const grafo = useMemo(() => {
     const contextoLider = ctx.textoCorto ? `${ctx.textoCorto} · ${ctx.pct}%` : "";
     const ahora = Date.now() * 0.001;
-    return armarGrafo({
+    const grafo = armarGrafo({
       ahora,
       lider,
       liderNuevo,
@@ -136,7 +138,8 @@ export function useGrafoLider(params: {
         commits: (n) => (n === 1 ? tr("flujo.commit1") : tr("flujo.commits", { n })),
       },
     });
-  }, [lider, liderNuevo, actividadLider, ctx.textoCorto, ctx.pct, cacheLider, workers, estadoWorker, subagentes, orquestadores, tick]);
+    return etiquetarWorkersSinLider(grafo, sid, workerSinLider);
+  }, [lider, liderNuevo, actividadLider, ctx.textoCorto, ctx.pct, cacheLider, workers, estadoWorker, subagentes, orquestadores, tick, sid, workerSinLider]);
 
   // Ticker liviano: sólo corre mientras algún nodo está desvaneciéndose; sin ninguno no queda timer.
   const hayExpirando = grafo.nodos.some((n) => n.expiraEnS != null);

@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 import type { Subagente } from "../electron/subagentes.ts";
 import type { EncargoOrquestador } from "../electron/orquestador-texto.ts";
+import { etiquetarWorkersSinLider } from "../src/hilo/flujo/flujo-etiquetas.ts";
+import { tDe } from "../src/i18n/index.ts";
 import {
   armarGrafo,
   cadenaRelacionada,
@@ -428,9 +430,10 @@ test("el flujo de un líder también dibuja los workers lanzados sin jefe en su 
   const deOtroProyecto = hilo("c", { jefe: null, jefe_id: null, proyecto: "otro" });
   const deOtroLider = hilo("d", { jefe: "otro-lider", jefe_id: "sid-2" });
   const archivado = hilo("e", { jefe: null, jefe_id: null, estado: "archivado" });
-  const todos = [conLider, sinJefe, deOtroProyecto, deOtroLider, archivado];
+  const encadenado = hilo("f", { jefe: null, jefe_id: "sid-remoto", sigue_de: sinJefe.id });
+  const todos = [conLider, sinJefe, deOtroProyecto, deOtroLider, archivado, encadenado];
   const workers = workersDelFlujo(todos, l, new Set(["sid-1"]));
-  assert.deepEqual(workers.map((h) => h.id), ["a", "b"]);
+  assert.deepEqual(workers.map((h) => h.id), ["a", "b", "f"]);
 
   const g = armarGrafo({
     lider: l,
@@ -449,4 +452,12 @@ test("el flujo de un líder también dibuja los workers lanzados sin jefe en su 
   assert.equal(g.nodos.find((n) => n.id === "w:a")?.sinLider, undefined);
   assert.ok(g.aristas.some((a) => a.a === "w:a" && a.de === "lider:sid-1"), "el del líder sigue colgando de él");
   assert.ok(!g.aristas.some((a) => a.a === "w:b"), "el sin jefe no cuelga del líder");
+
+  for (const [idioma, etiqueta] of [["es", "sin líder"], ["en", "no leader"]] as const) {
+    const rotulado = etiquetarWorkersSinLider(g, l.id, tDe(idioma, "barra.sinJefe"));
+    for (const nodo of g.nodos) {
+      const esperado = nodo.id === "w:b" || nodo.id === "w:f" ? `${etiqueta} · ${nodo.subtitulo}` : nodo.subtitulo;
+      assert.equal(rotulado.nodos.find((n) => n.id === nodo.id)?.subtitulo, esperado, `${idioma}: ${nodo.id}`);
+    }
+  }
 });
