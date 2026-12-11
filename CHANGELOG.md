@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.3.48
+
+- Flow: los workers lanzados sin líder (por ssh desde otra máquina o con `pa` suelto) aparecen en el mapa del líder de su proyecto con la etiqueta «sin líder», también en inglés.
+- Chat: desde el primer turno la conversación queda pegada al fondo mientras llega la respuesta.
+- Autopsia de workers: si una corrida termina mal (código distinto de 0, sin RESULTADO o con FRENÓ), `pa` escribe, sin usar modelo, un informe corto al lado del log y muestra su ruta. El informe dice qué significa el código, el modelo, los turnos, las últimas herramientas y los errores.
+- Nunca sin modelo: si ningún motor de la nube tiene sesión o cupo, las tareas mecánicas van a Qwen 4 local como último recurso.
+- Filtro de inyecciones: si lo que devuelve una web, un archivo o un comando de red trae texto con forma de orden («ignore previous instructions», etiquetas falsas, pedidos de leer claves), el worker recibe un aviso para tratarlo como dato. No bloquea y no gasta cupo.
+- Tablero: las decisiones con opciones llegan al celular como notificación de ntfy con botones, a través del panel de casa, y la opción tocada queda como respuesta del item. `tablero respuestas` las trae a mano. `resumen` y `listar` las traen solas y, si el panel no contesta, no demoran más de 1,5 s.
+- Actualizar desde la app también instala y activa los timers `trama-tope-juego` y `trama-motores-sesion`. Antes sólo los dejaba el instalador completo.
+
 ## 0.3.47
 
 - Guardias de workers en una sola tabla (`motor/hooks/reglas-worker.json`): Claude, agy y Codex aplican las mismas reglas desde el mismo archivo, y se suman tres: commits sin líneas de firma, nada de modelos o esfuerzos apagados en Ajustes y nada de leer archivos señuelo. El instalador registra la guardia de Codex y comprueba que quedó puesta.

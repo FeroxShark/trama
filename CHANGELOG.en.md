@@ -1,5 +1,15 @@
 # Changes
 
+## 0.3.48
+
+- Flow: workers launched without a leader (over ssh from another machine, or a standalone `pa`) now show up on their project leader's map with a «no leader» label, in English too.
+- Chat: from the first turn, the conversation stays pinned to the bottom while the reply streams in.
+- Worker post-mortem: when a run ends badly (non-zero exit code, no RESULTADO, or FRENÓ), `pa` writes a short report next to the log without using a model, and prints its path. The report covers what the exit code means, the model, the turns, the last tools used and the errors.
+- Never without a model: if no cloud engine has a session or quota left, mechanical tasks fall back to local Qwen 4.
+- Injection filter: when a web page, a file or a network command returns text shaped like an instruction («ignore previous instructions», fake tags, requests to read keys), the worker gets a warning to treat it as data. It never blocks and uses no quota.
+- Board: decisions with options reach the phone as an ntfy notification with buttons, through the home panel, and the tapped option is saved as the item's answer. `tablero respuestas` fetches them on demand. `resumen` and `listar` fetch them automatically and, if the panel doesn't answer, add at most 1.5 s.
+- Updating from the app also installs and enables the `trama-tope-juego` and `trama-motores-sesion` timers. Before, only the full installer set them up.
+
 ## 0.3.47
 
 - Worker guardrails in one table (`motor/hooks/reglas-worker.json`): Claude, agy and Codex enforce the same rules from the same file, with three additions: no signature lines in commits, no models or effort levels disabled in Settings, and no reading decoy files. The installer registers the Codex guardrail and checks that it's in place.
