@@ -20,6 +20,7 @@ function entorno(t: TestContext, opciones: { sinSystemd?: boolean; uname?: strin
   const fuente = path.join(dir, "fuente");
   mkdirSync(path.join(fuente, "motor", "bin"), { recursive: true });
   writeFileSync(path.join(fuente, "motor", "bin", "pa"), "#!/bin/sh\n");
+  chmodSync(path.join(fuente, "motor", "bin", "pa"), 0o755);
   cpSync(path.join(raizRepo, "app", "systemd"), path.join(fuente, "app", "systemd"), { recursive: true });
   const home = path.join(dir, "home");
   mkdirSync(home);
