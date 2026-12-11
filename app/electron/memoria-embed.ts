@@ -127,7 +127,7 @@ export function crearClienteEmbed(op: OpcionesEmbed, d: DepsEmbed) {
     if (!(await d.existe(op.archivoModelo))) return null;
     if (d.plataforma !== "linux" && !(await d.existe(op.binario))) return null;
     const base = `http://127.0.0.1:${puertoLocal}`;
-    const argsLlama = ["--embedding", "-m", op.archivoModelo, "--host", "127.0.0.1", "--port", String(puertoLocal), "-c", String(CONTEXTO_TOKENS), "-b", String(CONTEXTO_TOKENS), "-ub", String(CONTEXTO_TOKENS), "-ngl", "0", "--threads", String(op.hilos ?? 4)];
+    const argsLlama = ["--embedding", "-m", op.archivoModelo, "--host", "127.0.0.1", "--port", String(puertoLocal), "-c", String(CONTEXTO_TOKENS), "-b", String(CONTEXTO_TOKENS), "-ub", String(CONTEXTO_TOKENS), "-ngl", "0", "-dev", "none", "--threads", String(op.hilos ?? 4)];
     // Linux: el cgroup de los workers (con su tope de CPU). Windows: el binario directo (paraLanzar en el lanzador real).
     const [cmd, args] = d.plataforma === "linux" ? ["systemd-run", ["--user", "--scope", "--quiet", "--slice=trama-workers.slice", op.binario, ...argsLlama]] : [op.binario, argsLlama];
     // Si se cae solo, se olvida el destino (el próximo pedido lo vuelve a lanzar).

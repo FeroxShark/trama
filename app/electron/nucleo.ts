@@ -1474,6 +1474,7 @@ function armarMemoria() {
       binario: texto(extra.binario) || resolverBinario("llama-server", "TRAMA_LLAMA_SERVER", process.env, home),
       archivoModelo: texto(extra.archivoModelo),
       hilos: os.cpus().length >= 12 ? 4 : 2,
+      inactividadMs: cfg.apagarTrasMin * 60_000,
     },
     depsEmbedDeVerdad(),
   );

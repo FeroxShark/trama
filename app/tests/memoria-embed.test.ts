@@ -235,6 +235,8 @@ test("Linux sin servidor: lanza llama-server en CPU dentro de trama-workers.slic
   assert.ok(args.includes("llama-server"));
   assert.ok(args.includes("--embedding"));
   assert.equal(args[args.indexOf("-ngl") + 1], "0");
+  // -ngl 0 igual reserva ~320 MiB de VRAM en builds con CUDA; -dev none deja la GPU sin tocar.
+  assert.equal(args[args.indexOf("-dev") + 1], "none");
   assert.equal(args[args.indexOf("--threads") + 1], "2");
   assert.equal(args.some((a) => a.includes("ollama")), false);
 
