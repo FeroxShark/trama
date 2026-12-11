@@ -40,6 +40,7 @@ import { datoDeFila } from "./pa/dato-medicion.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
+import type { Ejecutor } from "./obediencia-correr.ts";
 import {
   conFloat,
   copiarMarcas,
@@ -4263,7 +4264,173 @@ function uso(): number {
 
 const salidaJson = (v: unknown) => console.log(jsonPy(v));
 
-export async function main(argv: string[]): Promise<number> {
+// --- examen de obediencia (docs/diseno/examen-obediencia.md §3 y §5) ---------------------------------
+
+/** Tokens por caso (§3.2), para el estimado que se muestra antes de correr. */
+const TOKENS_CASO = { "un-turno": { entrada: 450, cache: 2000, salida: 180 }, juguete: { entrada: 2000, cache: 15000, salida: 600 } };
+/** Lo que paga de más el primer caso de un turno de cada modelo (el prefijo, todavía sin caché). */
+const TOKENS_PREFIJO = 2000;
+const USO_EXAMEN = "uso: reparto --examen-obediencia [--modelo ID] [--solo-faltantes] [--solo-casos-nuevos] [--incluir-gratis] [--correr] [--json]\nSin --correr sólo muestra qué correría y el costo estimado: no llama a ningún modelo.";
+
+/** % libre de la ventana más apretada de una fila de --tabla; null si no se sabe. */
+function libreDeFila(f: Obj): number | null {
+  if (verdad(f.agotado)) return 0;
+  const libres = ((f.ventanas || []) as Obj[]).map((v) => v.libre).filter((l): l is number => typeof l === "number");
+  return libres.length ? Math.max(0, Math.round(Math.min(...libres) * 100)) : null;
+}
+
+/**
+ * `reparto --examen-obediencia`: el único disparador del examen, siempre a mano. Los candidatos son los permitidos de --tabla.
+ * Sin `--correr` imprime el plan y el costo estimado; con `--correr` corre y guarda `obediencia.json`. `inyectado` es de los tests.
+ */
+async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, inyectado: { ejecutor?: Ejecutor }): Promise<number> {
+  const banderas = new Set<string>();
+  let soloModelo: string | null = null;
+  for (let i = 0; i < args.length; i++) {
+    const x = args[i]!;
+    if (x === "--modelo" && args[i + 1]) soloModelo = args[++i]!;
+    else if (["--solo-faltantes", "--solo-casos-nuevos", "--incluir-gratis", "--correr"].includes(x)) banderas.add(x);
+    else {
+      err(USO_EXAMEN);
+      return 2;
+    }
+  }
+  const [soloFaltantes, soloCasosNuevos, incluirGratis, correr] = ["--solo-faltantes", "--solo-casos-nuevos", "--incluir-gratis", "--correr"].map((b) => banderas.has(b)) as [boolean, boolean, boolean, boolean];
+  const { CASOS } = await import("./obediencia-casos.ts");
+  const obed = await import("./obediencia-correr.ts");
+  const { claveObediencia, leerObediencia } = await import("./obediencia-estado.ts");
+
+  const filasDe = (cuando: Date): Obj[] => soloLaPreferida(tabla(cfg, leerCupos(cfg, cuando), cuando), leerCupos(cfg, cuando));
+  const id = (m: unknown) => canonico(pyStr(m)).modelo;
+  let filas = filasDe(now);
+  if (soloModelo !== null) {
+    filas = filas.filter((f) => id(f.id) === id(soloModelo));
+    if (!filas.length) {
+      err(`${soloModelo}: no está en reparto --tabla`);
+      return 1;
+    }
+  }
+
+  const saltados: { modelo: string; motivo: string }[] = [];
+  const saltar = (modelo: string, motivo: string) => {
+    if (!saltados.some((s) => s.modelo === modelo)) saltados.push({ modelo, motivo });
+  };
+  const cierres = cierresVigentes(estadoPaPlat(), Math.floor(now.getTime() / 1000));
+  const nd = noDisponibles();
+  const elegibles = filas.filter((f) => {
+    const x = f.excluido_por || excluidoPor(f.id, nd, f.familia_excluir);
+    if (x) {
+      saltar(id(f.id), f.excluido_por ? `excluido en Ajustes por «${x}»` : `no disponible ahora según pa (${x})`);
+      return false;
+    }
+    const cierre = cierreDe(cierres, suscripcionDeProveedor(f.proveedor), f.cuenta, f.proveedor === "google" ? f.grupo : null, f.id);
+    if (cierre) {
+      saltar(id(f.id), textoSinCupo(cierre, now.getTime() / 1000));
+      return false;
+    }
+    // El motor real hoy sólo sabe correr Claude: lo demás no se promete en el plan ni en el costo.
+    if (!inyectado.ejecutor && !id(f.id).startsWith("claude-")) {
+      saltar(id(f.id), "motor sin ejecutor mínimo todavía");
+      return false;
+    }
+    return true;
+  });
+  const modelos = elegibles.map((f) => f.id as string);
+  const familiaDeId = new Map(elegibles.map((f) => [id(f.id), f.familia_excluir as string]));
+  const ajustes = {
+    excluidoPor: (m: string) => excluidoPor(m, cfg.excluir, familiaDeId.get(id(m)) ?? null),
+    effortsPermitidosDe: (m: string) => effortsDe(cfg, m, familiaDeId.get(id(m)) ?? null),
+  };
+  // Se vuelve a leer antes de cada modelo: la tanda anterior gastó cupo.
+  const cupoLibre = (grupo: string): number | null => {
+    const ids = new Set(modelos.map(id).filter((m) => obed.grupoDeCupo(m) === grupo));
+    const libres = filasDe(ahora())
+      .filter((f) => ids.has(id(f.id)))
+      .map(libreDeFila)
+      .filter((l): l is number => l !== null);
+    return libres.length ? Math.min(...libres) : null;
+  };
+
+  const planeado = obed.planearExamen(modelos, ajustes, { incluirGratis });
+
+  if (!correr) {
+    const medidos = leerObediencia().modelos;
+    const plan: { modelo: string; effort: string; grupo: string; casos: number; hereda_de: string | null; cupo_libre: number | null }[] = [];
+    const estimado = { casos: 0, entrada: 0, cache: 0, salida: 0 };
+    for (const s of planeado.saltados) saltar(s.modelo, s.motivo);
+    for (const t of planeado.trabajos) {
+      const previa = medidos[claveObediencia(t.modelo, t.effort)];
+      if (soloFaltantes && previa) {
+        saltar(t.modelo, "ya medido (--solo-faltantes)");
+        continue;
+      }
+      if (soloCasosNuevos && !previa) {
+        saltar(t.modelo, "sin medir: --solo-casos-nuevos sólo toca modelos ya medidos");
+        continue;
+      }
+      // Hereda los casos de un turno sólo si su oficial corre en esta misma tanda.
+      const hereda = t.dedupDe && plan.some((p) => p.modelo === t.dedupDe) ? t.dedupDe : null;
+      const casos = CASOS.filter((c) => !(soloCasosNuevos && c.id in previa!.por_caso) && !(hereda && c.modo === "un-turno"));
+      if (!casos.length) {
+        saltar(t.modelo, "sin casos nuevos");
+        continue;
+      }
+      const libre = cupoLibre(t.grupo);
+      if (libre !== null && libre < obed.MIN_CUPO_LIBRE) {
+        saltar(t.modelo, `cupo ${t.grupo} al ${libre} % libre (mínimo ${obed.MIN_CUPO_LIBRE} %)`);
+        continue;
+      }
+      plan.push({ modelo: t.modelo, effort: t.effort, grupo: t.grupo, casos: casos.length, hereda_de: hereda, cupo_libre: libre });
+      estimado.casos += casos.length;
+      if (casos.some((c) => c.modo === "un-turno")) estimado.entrada += TOKENS_PREFIJO;
+      for (const c of casos) {
+        estimado.entrada += TOKENS_CASO[c.modo].entrada;
+        estimado.cache += TOKENS_CASO[c.modo].cache;
+        estimado.salida += TOKENS_CASO[c.modo].salida;
+      }
+    }
+    if (jsonOut) {
+      console.log(jsonPy({ version: VERSION, correr: false, plan, saltados, estimado }));
+      return 0;
+    }
+    const L = ["Examen de obediencia: vista previa (no se llamó a ningún modelo)."];
+    for (const p of plan) L.push(`  ${p.modelo} ${p.effort}: ${p.casos} casos${p.hereda_de ? ` (hereda los de un turno de ${p.hereda_de})` : ""}, cupo ${p.cupo_libre === null ? "sin dato" : `${p.cupo_libre} % libre`}`);
+    if (!plan.length) L.push("  nada para correr");
+    for (const s of saltados) L.push(`  fuera: ${s.modelo}: ${s.motivo}`);
+    L.push(`Costo estimado: ${estimado.casos} casos; ~${estimado.entrada} tokens de entrada nueva, ~${estimado.salida} de salida y ~${estimado.cache} de caché. Por suscripción, sin API.`);
+    if (plan.length) L.push("Para correrlo: el mismo comando con --correr.");
+    console.log(L.join("\n"));
+    return 0;
+  }
+
+  // El motor real usa la cuenta de Claude elegida, la misma cuyo cupo se mira.
+  const cuentaClaude = elegibles.find((f) => f.proveedor === "claude")?.cuenta;
+  const env = envCuenta(listaCuentas().find((c) => c.proveedor === "claude" && c.id === cuentaClaude));
+  const r = await obed.correrExamen({
+    modelos,
+    ajustes,
+    ejecutor: inyectado.ejecutor ?? obed.crearEjecutorClaude({ env }),
+    incluirGratis,
+    soloFaltantes,
+    soloCasosNuevos,
+    cupoLibre,
+    cerrado: (grupo) => {
+      const vigentes = cierresVigentes(estadoPaPlat(), Math.floor(ahora().getTime() / 1000));
+      const del = elegibles.filter((f) => obed.grupoDeCupo(id(f.id)) === grupo);
+      return del.length > 0 && del.every((f) => cierreDe(vigentes, suscripcionDeProveedor(f.proveedor), f.cuenta, f.proveedor === "google" ? f.grupo : null, f.id) !== null);
+    },
+  });
+  for (const s of r.saltados) saltar(s.modelo, s.motivo);
+  if (jsonOut) console.log(jsonPy({ version: VERSION, correr: true, corridos: r.corridos, saltados }));
+  else {
+    for (const c of r.corridos) console.log(`${c.clave.replace("\t", " ")}: ${c.ok}/${c.total} (${c.nota} %)`);
+    if (!r.corridos.length) console.log("no se corrió ningún modelo");
+    for (const s of saltados) console.log(`fuera: ${s.modelo.replace("\t", " ")}: ${s.motivo}`);
+  }
+  return r.saltados.some((s) => s.motivo.startsWith("error del motor")) ? 1 : 0;
+}
+
+export async function main(argv: string[], inyectado: { ejecutor?: Ejecutor } = {}): Promise<number> {
   let a = [...argv];
   const jsonOut = a.includes("--json");
   const expl = a.includes("--explicar");
@@ -4303,6 +4470,10 @@ export async function main(argv: string[]): Promise<number> {
     }
   };
   if (a[0] === "--plan") return cmdPlan(a.slice(1), jsonOut, cfg, now);
+  if (a[0] === "--examen-obediencia") {
+    await leerEnParalelo(now);
+    return cmdExamen(a.slice(1), jsonOut, cfg, now, inyectado);
+  }
   // Los listados que se piden desde afuera con un tope (ia-elegir-y-correr, el panel del celu): lecturas juntas y con tope corto.
   if (a[0] === "--cupos" || ((a[0] === "--tabla" || a[0] === "--resumen") && a.length === 1)) await leerEnParalelo(now);
   // Elegir modelo: `pa` corta a los 15 s. Con agy sin sesión de Google cada lectura colgaba 40 + 20 s, `pa` mataba a reparto antes de que dejara la
