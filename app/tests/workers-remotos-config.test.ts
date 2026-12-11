@@ -1,19 +1,24 @@
 // Capacidad de workers en otra máquina: la variable `TRAMA_WORKERS_REMOTOS` manda si está definida; si no, cuenta
-// `~/.config/trama/workers-remotos.json` (`{"activada": true}`). Todo en un HOME temporal: nunca la config real.
+// `workers-remotos.json` (`{"activada": true}`) en la carpeta de config de Trama. Todo en un temporal o en disco simulado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { workersRemotosActivos } from "../electron/cli/pa/async.ts";
+import { caminoDe, configTrama, plataformaActual, type Plataforma } from "../electron/rutas.ts";
 
 const hacerHome = () => mkdtempSync(path.join(tmpdir(), "trama-wr-"));
 
-/** Escribe el archivo de config bajo el HOME dado (`~/.config/trama/workers-remotos.json`). */
+function rutaConfig(env: { HOME: string; LOCALAPPDATA?: string }, plat: Plataforma = plataformaActual()) {
+  return caminoDe(plat).join(configTrama(env, undefined, plat), "workers-remotos.json");
+}
+
 function escribirConfig(home: string, contenido: string) {
-  const dir = path.join(home, ".config", "trama");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "workers-remotos.json"), contenido);
+  const ruta = rutaConfig({ HOME: home });
+  mkdirSync(path.dirname(ruta), { recursive: true });
+  writeFileSync(ruta, contenido);
 }
 
 test("apagado sin variable ni archivo", () => {
@@ -41,6 +46,26 @@ test("encendido con el archivo activada: true (sin variable)", () => {
     assert.equal(workersRemotosActivos({ HOME: home }), true);
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Windows: encendido con el archivo en LOCALAPPDATA (disco simulado)", (t) => {
+  const env = { HOME: "C:\\Users\\ana", LOCALAPPDATA: "D:\\Datos locales" };
+  const archivo = rutaConfig(env, "win32");
+  const plataforma = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const leer = t.mock.method(fs, "readFileSync", (ruta: string) => {
+    if (ruta !== archivo) throw new Error("archivo de prueba ausente");
+    return '{"activada": true}';
+  });
+  syncBuiltinESMExports();
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    assert.equal(workersRemotosActivos(env), true);
+    assert.deepEqual(leer.mock.calls.map((c) => c.arguments), [["D:\\Datos locales\\trama\\config\\workers-remotos.json", "utf8"]]);
+  } finally {
+    Object.defineProperty(process, "platform", plataforma);
+    leer.mock.restore();
+    syncBuiltinESMExports();
   }
 });
 

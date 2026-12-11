@@ -134,7 +134,7 @@ test("apagada por defecto: no vigila, no crea la base y no embebe", async () => 
   s.detener();
 });
 
-test("indexa con permisos 0600, debounce de 5 s por watcher y barrida inicial a los 30 s", async () => {
+test("indexa con permisos 0600 en POSIX, debounce de 5 s por watcher y barrida inicial a los 30 s", async (t) => {
   const f = fixture();
   writeFileSync(path.join(f.cfg.raices[0], "a.md"), "# Título\nuno\n## Sec\ndos\n");
   writeFileSync(path.join(f.cfg.hilosDir, "x.hilo"), "hola de hilo\n");
@@ -143,6 +143,7 @@ test("indexa con permisos 0600, debounce de 5 s por watcher y barrida inicial a 
   const r = relojFalso();
   const vig = vigilanciaFalsa();
   const s = crear(f, { emb, r, vig });
+  t.after(() => s.detener());
   s.iniciar();
   assert.equal(vig.cuantas(), 3, "vigila hilos, memoria y tablero (no las raíces .md)");
 
@@ -152,8 +153,11 @@ test("indexa con permisos 0600, debounce de 5 s por watcher y barrida inicial a 
   r.avanzar(1_000);
   await s.reposo();
   assert.equal(contar(f.db, "SELECT COUNT(*) n FROM documentos"), 3);
-  for (const ar of [f.db, `${f.db}-wal`, `${f.db}-shm`].filter((x) => existsSync(x))) {
-    assert.equal(statSync(ar).mode & 0o777, 0o600, `${path.basename(ar)} con 0600`);
+  // Node en Windows sólo aplica el bit de escritura con chmod, sin permisos POSIX por dueño y grupo.
+  if (process.platform !== "win32") {
+    for (const ar of [f.db, `${f.db}-wal`, `${f.db}-shm`].filter((x) => existsSync(x))) {
+      assert.equal(statSync(ar).mode & 0o777, 0o600, `${path.basename(ar)} con 0600`);
+    }
   }
 
   // Un cambio en la carpeta de memoria: nada hasta pasados 5 s, y sólo esa fuente.
@@ -167,7 +171,6 @@ test("indexa con permisos 0600, debounce de 5 s por watcher y barrida inicial a 
   await s.reposo();
   assert.equal(emb.llamadas.length, antes + 1);
   assert.equal(contar(f.db, "SELECT COUNT(*) n FROM documentos"), 4);
-  s.detener();
 });
 
 test("con juego activo pausa sin tocar la base y retoma cuando el juego termina", async () => {
@@ -266,7 +269,7 @@ test.after(() => {
   for (const d of reales) rmSync(d, { recursive: true, force: true });
 });
 
-test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras y busca; al aparecer completa vectores sin reindexar el texto", async () => {
+test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras y busca; al aparecer completa vectores sin reindexar el texto", async (t) => {
   const f = fixture();
   writeFileSync(path.join(f.cfg.memoriaDir, "n.md"), "# Nota\nla palabra clave es frambuesa\n");
   writeFileSync(path.join(f.cfg.hilosDir, "x.hilo"), "hilo de prueba sobre frambuesa\n");
@@ -275,6 +278,7 @@ test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras 
   const r = relojFalso();
   const vig = vigilanciaFalsa();
   const s = crear(f, { emb, r, vig });
+  t.after(() => s.detener());
   s.iniciar();
   r.avanzar(30_000);
   await s.reposo();
@@ -294,15 +298,17 @@ test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras 
 
   // Aparece el embebedor: el próximo pasaje completa los vectores y no toca los textos ni los ids.
   const ids = contar(f.db, "SELECT COUNT(*) n FROM fragmentos");
-  const antesIds = new DatabaseSync(f.db, { readOnly: true }).prepare("SELECT id, texto FROM fragmentos ORDER BY id").all();
+  const db = new DatabaseSync(f.db, { readOnly: true });
+  t.after(() => db.close());
+  const leerIds = db.prepare("SELECT id, texto FROM fragmentos ORDER BY id");
+  const antesIds = leerIds.all();
   emb.st.sinServ = false;
   // El reintento sin embebedor (15 min) encola todas las fuentes y completa los vectores.
   r.avanzar(BARRIDA_MD_MS);
   await s.reposo();
   assert.equal(contar(f.db, "SELECT COUNT(*) n FROM fragmentos WHERE embedding IS NULL"), 0);
   assert.equal(contar(f.db, "SELECT COUNT(*) n FROM fragmentos"), ids);
-  const despues = new DatabaseSync(f.db, { readOnly: true }).prepare("SELECT id, texto FROM fragmentos ORDER BY id").all();
+  const despues = leerIds.all();
   assert.deepEqual(despues, antesIds, "mismos ids y textos: sólo se agregaron vectores");
   assert.equal(s.estado().modo, "hibrido");
-  s.detener();
 });
