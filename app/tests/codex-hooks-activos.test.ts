@@ -52,12 +52,12 @@ test("hashHookCodex coincide exactamente con la huella SHA-256 de Codex 0.171", 
   const hash = hashHookCodex({
     evento: "pre_tool_use",
     matcher: MATCHER_GUARDIA_CODEX,
-    command: "'/usr/bin/node' '/home/ferox/.local/share/trama/fuente/motor/hooks/guardias-worker.mjs' codex",
+    command: "'/usr/bin/node' '/home/usuario/.local/share/trama/fuente/motor/hooks/guardias-worker.mjs' codex",
     timeout: TIMEOUT_GUARDIA_CODEX,
     async: false,
     statusMessage: MENSAJE_GUARDIA_CODEX,
   });
-  assert.equal(hash, "sha256:1a9ad42f6d60b4e8a297176d7e1bca4605dba2b00e627b5f064a353ba5685cd8");
+  assert.equal(hash, "sha256:d45a57ee10a0916f284fe25f3c799e69065ddaa4bf04f67fbb377f011fb3a11a");
 });
 
 test("aplicarConfianzaHookCodex y remapearConfianzaHooksCodex soportan rutas Linux y Windows y conservan el resto", () => {
