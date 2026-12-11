@@ -11,6 +11,7 @@
 // `<proyecto> --matar [--leer] [--id ID]`) hasta que el despachador de `pa` en TS llame a estas funciones.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { caminoDe, configTrama, homeDe, plataformaActual } from "../../rutas.ts";
 import { probar } from "../base/lock.ts";
 import { lanzarSuelto } from "../base/proc.ts";
 import { esPrincipal } from "../base/principal.ts";
@@ -61,8 +62,31 @@ const RASTROS_CORRIDA = ["reclamo", "pid", "log", "jefe", "leer", "cola", "puest
 
 const planoLinea = (t: string, max = 2000) => t.replace(/[\r\n]+/g, " ").slice(0, max);
 
-/** ¿Está encendida la capacidad de workers en otra máquina? Apagada por defecto. */
-export const workersRemotosActivos = (env: Env): boolean => env[ENV_WORKERS_REMOTOS] === "1";
+/** Archivo de config de la capacidad: `~/.config/trama/workers-remotos.json` (en Windows, `%LOCALAPPDATA%\trama\config\`). */
+export const ARCHIVO_WORKERS_REMOTOS = "workers-remotos.json";
+
+/** ¿Dice `{"activada": true}` el archivo de config? Cualquier error (no existe, JSON roto, tipo raro) da falso. */
+function activadaEnArchivo(env: Env): boolean {
+  try {
+    const plat = plataformaActual();
+    const ruta = caminoDe(plat).join(configTrama(env, homeDe(env, plat), plat), ARCHIVO_WORKERS_REMOTOS);
+    const j = JSON.parse(readFileSync(ruta, "utf8")) as unknown;
+    return Boolean(j) && typeof j === "object" && !Array.isArray(j) && (j as Record<string, unknown>).activada === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿Está encendida la capacidad de workers en otra máquina? Apagada por defecto. Manda la variable si está definida
+ * (`1` enciende, cualquier otro valor apaga); si no, cuenta `activada: true` del archivo. Lee el archivo en cada llamada
+ * (es chico: sin caché, así un cambio se ve al toque).
+ */
+export const workersRemotosActivos = (env: Env): boolean => {
+  const v = env[ENV_WORKERS_REMOTOS];
+  if (v !== undefined) return v === "1";
+  return activadaEnArchivo(env);
+};
 
 export const maquinaRemotaValida = (m: string): boolean => MAQUINA_ID_RE.test(m);
 export const idReservadoValido = (id: string): boolean => ID_RESERVADO_RE.test(id) && !id.includes("..");
