@@ -180,11 +180,31 @@ test("juego: los topes de siempre siguen valiendo para un encargo remoto", async
   await a.soltarTodo();
 });
 
+test("juego: un destino win32 comprueba la política inyectada con la ruta de su detector", () => {
+  const s = armar(REMOTO);
+  s.pa.plat = "win32";
+  s.pa.bin = path.win32.join("C:\\Trama", "bin");
+  s.juego.foto = "juego";
+  const o = s.opciones();
+  const correr = o.juego!.correr!;
+  o.juego!.correr = (cmd, args, env) => {
+    assert.equal(cmd, "C:\\Trama\\bin\\trama-tope-juego");
+    return correr(cmd, args, env);
+  };
+  // Sólo consulta la compuerta: ninguna operación de disco usa las rutas simuladas.
+  const a = new Admision(s.proy("t1"), o);
+  assert.equal(a.negativaRelanzo(NUBE), "");
+  s.juego.foto = "juego-sin-cuota";
+  assert.match(a.negativaRelanzo(NUBE), /sin cuota de CPU/);
+  assert.equal(s.juego.consultas, 2);
+});
+
 test("juego: un destino Windows sin política nativa deja el encargo sin admitir", async () => {
   const s = armar(REMOTO);
   s.pa.plat = "win32";
-  await sale75(() => new Admision(s.proy("t1"), s.opciones()).tomarPuesto());
-  await sale75(() => new Admision(s.proy("t2"), s.opciones({ leer: true })).esperarLugar());
+  await sale75(() => new Admision(s.proy("t1"), s.opciones({ juego: undefined })).tomarPuesto());
+  const juegoIncompleto = { anda: () => assert.fail("un detector incompleto no se debe consultar en Windows") };
+  await sale75(() => new Admision(s.proy("t2"), s.opciones({ leer: true, juego: juegoIncompleto })).esperarLugar());
   assert.match(s.err(), /juego: .*política nativa/);
   assert.equal(s.juego.consultas, 0);
   assert.equal(existsSync(path.join(s.state, "demo", "t1.puesto")), false);

@@ -544,7 +544,7 @@ export class Admision {
 
   /** Lo que se sabe sin consultar nada: se mira antes de tomar lugar o puesto. */
   private sinGarantias(): string {
-    return motivoSinGarantias(this.x.pa, this.o.cupo?.actual().modelo ?? "");
+    return motivoSinGarantias(this.x.pa, this.o.cupo?.actual().modelo ?? "", this.o.juego);
   }
 
   /** Un encargo que todavía no arrancó y perdió la autorización: suelta todo, deja el cierre con su motivo y sale 130. */
@@ -576,7 +576,7 @@ export class Admision {
    * compuerta de los encargos remotos: "" o por qué no. No espera: soltar el puesto le daría a otro la rama de esta corrida.
    */
   negativaRelanzo(modelo: string): string {
-    return motivoSinGarantias(this.x.pa, modelo) || motivoPoliticaJuego(this.x.pa, this.o.juego);
+    return motivoSinGarantias(this.x.pa, modelo, this.o.juego) || motivoPoliticaJuego(this.x.pa, this.o.juego);
   }
 
   /** `esperar_lugar`: un --leer no toma puesto pero sí lugar. En primer plano sale 75; con --async hace cola. */
