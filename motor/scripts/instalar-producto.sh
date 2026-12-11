@@ -15,6 +15,7 @@
 #                     gráfica ($WAYLAND_DISPLAY o $DISPLAY): baja el binario de Electron a la copia estable
 #                     (~/.local/share/trama/app), corre app/scripts/instalar.sh --raiz … --sin-motor y reinicia trama.service
 #   --sin-escritorio  no toca la app de escritorio, aunque haya sesión gráfica
+#   --solo-timers     sólo copia y activa los timers de usuario (trama-tope-juego, trama-motores-sesion) y sale
 # Actualizar es un solo comando: `cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh`
 #
 # Qué hace (usuario normal): node LTS en ~/.local si falta · `claude` y `agy` por sus instaladores oficiales si
@@ -29,12 +30,13 @@
 # Entorno (pruebas): TRAMA_INSTALAR_CLI=0 no baja claude/agy/dsh · TRAMA_INSTALAR_DSH=0 no instala dsh · TRAMA_NODE_MAJOR (mínimo, default 22).
 set -uo pipefail
 
-FUENTE="" APP="" SOLO_APT=0 USUARIO="" ESCRITORIO=auto
+FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto
 while (( $# )); do
   case "$1" in
     --fuente)   FUENTE="${2:-}"; shift 2 || { echo "uso: --fuente DIR" >&2; exit 2; } ;;
     --app)      APP="${2:-}"; shift 2 || { echo "uso: --app DIR" >&2; exit 2; } ;;
     --solo-apt) SOLO_APT=1; shift ;;
+    --solo-timers) SOLO_TIMERS=1; shift ;;
     --usuario)  USUARIO="${2:-}"; shift 2 || { echo "uso: --usuario U" >&2; exit 2; } ;;
     --escritorio)     ESCRITORIO=1; shift ;;
     --sin-escritorio) ESCRITORIO=0; shift ;;
@@ -46,6 +48,36 @@ done
 aviso() { echo "AVISO  $*" >&2; }
 ok()    { echo "ok     $*"; }
 hecho() { echo "hecho  $*"; }
+
+# --- timers de usuario (trama-tope-juego, trama-motores-sesion) ------------------------------------------------
+# Copia las 4 units de <fuente>/app/systemd/ a ~/.config/systemd/user, daemon-reload y enable --now de los timers.
+# Lo corre toda instalación y actualización (también la que dispara la app), y `--solo-timers`. Sólo Linux: en
+# Windows y macOS no hace nada. Idempotente. Si systemctl --user no anda, avisa por stderr y sigue (no corta nada).
+TIMERS_UNIDADES=(trama-tope-juego.service trama-tope-juego.timer trama-motores-sesion.service trama-motores-sesion.timer)
+timers_usuario() {
+  [[ "$(uname -s)" == Linux ]] || return 0
+  local u origen="$FUENTE/app/systemd" destino
+  if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user show-environment >/dev/null 2>&1; then
+    aviso "timers: sin systemd de usuario; trama-tope-juego y trama-motores-sesion no quedaron instalados"
+    return 0
+  fi
+  for u in "${TIMERS_UNIDADES[@]}"; do
+    [[ -f "$origen/$u" ]] || { aviso "timers: falta $origen/$u"; return 0; }
+  done
+  for u in "${TIMERS_UNIDADES[@]}"; do
+    destino="$UNITS/$u"
+    # Una copia vieja que es symlink (instalar.sh de un checkout) se reemplaza: cp escribiría dentro del checkout.
+    [[ -L "$destino" ]] && rm -f "$destino"
+    cp -f "$origen/$u" "$destino" || { aviso "timers: no pude copiar $u a $UNITS"; return 0; }
+  done
+  systemctl --user daemon-reload >/dev/null 2>&1 || aviso "timers: systemctl --user daemon-reload falló"
+  if systemctl --user enable --now trama-tope-juego.timer trama-motores-sesion.timer >/dev/null 2>&1; then
+    ok "timers: trama-tope-juego (cada 30 s) y trama-motores-sesion (diario, 10:00), activos"
+  else
+    aviso "timers: systemctl --user enable --now falló (journalctl --user -u trama-tope-juego)"
+  fi
+  return 0
+}
 
 # --- paso apt (root) -------------------------------------------------------------------------------------
 paquetes_apt() {
@@ -111,6 +143,8 @@ UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mal=0
 mkdir -p "$BIN" "$HOOKS" "$SKILLS" "$CONF" "$UNITS"
 export PATH="$BIN:$PATH"
+if (( SOLO_TIMERS )); then timers_usuario; exit 0; fi
+timers_usuario
 
 # De dónde se instaló: la app (aviso de "hay una Trama nueva") lee ~/.config/trama/checkout para saber en qué checkout
 # hacer `git fetch --tags` + checkout del tag + este mismo script. Sólo si la fuente es un checkout git de Trama
