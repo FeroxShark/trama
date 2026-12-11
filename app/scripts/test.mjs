@@ -214,7 +214,7 @@ function correr(archivo) {
     // el vigía de abajo corta el árbol entero, con el archivo vivo.
     const hijo = spawn(process.execPath, ["--import", precarga, "--test", ...(POSIX ? [`--test-timeout=${Math.floor(TOPE_MS * 0.8)}`] : []), "--test-force-exit", ...extra, archivo], {
       cwd: raiz,
-      env: { ...env, [MARCA]: clave },
+      env: { ...env, TABLERO_PANEL: "0", TABLERO_PANEL_URL: "http://127.0.0.1:9", [MARCA]: clave }, // los tests nunca hablan con el panel real del Dell (sólo el de tablero-decisiones, con su servidor falso)
       stdio: ["ignore", "pipe", "pipe"],
       detached: POSIX, // su propio grupo: se corta de un golpe con sus hijos
     });
