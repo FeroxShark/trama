@@ -319,11 +319,30 @@ test("lanzar_worker con maquina: el encargo va al motor con el líder; con id si
 
   const rechazo = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc", preset: "codigo" }), d, PRENDIDO)) as any;
   assert.equal(rechazo.result.isError, true, "con maquina sólo viajan tarea, modelo, effort e id");
-  const sinLider = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, { TRAMA_WORKERS_REMOTOS: "1" })) as any;
-  assert.equal(sinLider.result.isError, true, "sin PA_JEFE_ID no hay líder que lo pida");
+  const casaVacia = path.join(raiz, "casa-sin-sesion");
+  mkdirSync(casaVacia, { recursive: true });
+  const sinLider = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, { TRAMA_WORKERS_REMOTOS: "1", HOME: casaVacia })) as any;
+  assert.equal(sinLider.result.isError, true, "sin PA_JEFE_ID ni sesión de arriba no hay líder que lo pida");
+  assert.match(sinLider.result.content[0].text, /falta el líder/);
   const no = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), { pa: sinPa, motor: async () => ({ ok: false, motivo: "no-es-lider" }) }, PRENDIDO)) as any;
   assert.equal(no.result.isError, true);
   assert.match(no.result.content[0].text, /no-es-lider/);
+});
+
+// El líder lanzado por Trama no tiene PA_JEFE_ID: el id sale de la sesión de Claude que está arriba (~/.claude/sessions/<ppid>.json, como `pa`).
+// Se simula con un HOME temporal y un archivo para el ppid de este proceso; nunca toca la sesión real.
+test("lanzar_worker y estado_workers con maquina sin PA_JEFE_ID: toman el id de la sesión de arriba", async () => {
+  const casa = path.join(raiz, "casa-con-sesion");
+  mkdirSync(path.join(casa, ".claude", "sessions"), { recursive: true });
+  writeFileSync(path.join(casa, ".claude", "sessions", `${process.ppid}.json`), JSON.stringify({ sessionId: SID, name: "lider" }));
+  const env = { TRAMA_WORKERS_REMOTOS: "1", HOME: casa };
+  const llamadas: Llamada[] = [];
+  const d = { pa: sinPa, motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), { ok: true, valor: { ...encargo, corrida: CORR } }) };
+  const lanza = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, env)) as any;
+  assert.notEqual(lanza.result.isError, true, lanza.result.content?.[0]?.text);
+  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { proyecto: "demo", tarea: "t", jefe: { sid: SID } } }]);
+  await atender(llamada("estado_workers", { maquina: "pc" }), { pa: sinPa, motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), { ok: true, valor: [] }) }, env);
+  assert.deepEqual(llamadas.at(-1)![1], [{ op: "encargos", jefe: SID }]);
 });
 
 test("estado_workers con maquina: con id muestra lo guardado aunque la PC esté caída; sin id lista los encargos de este líder", async () => {
