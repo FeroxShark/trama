@@ -20,6 +20,10 @@ import type { EstadoDebate, EventoDebate, LineaDebate } from "../../electron/deb
 import { versionNormal } from "../../electron/novedades-cambios";
 import { topeSano, type TopeConf, type TopeEntorno } from "../../electron/autocompact-tope.ts";
 import { main, mensaje, type Lectura } from "../puente";
+import type { AciertoMemoria, RespuestaBusqueda, ConfigVistaMemoria, ConsultaMemoria, EstadoMemoria, Main } from "../puente";
+import type { FuenteMemoria } from "../../electron/memoria-almacen";
+import type { ModeloMemoria } from "../../electron/memoria-config";
+import type { EstadoServicio } from "../../electron/memoria-servicio";
 import { aplicarDif, esDif } from "./hilos-dif";
 import { MODO } from "../modo";
 import { idioma, t, textoMain } from "../i18n";
@@ -3392,3 +3396,114 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
 });
 
 export const fuente: Fuente = MODO.fixtures || !main ? fija : conPa(main);
+
+// --- Memoria buscable (docs/diseno/memoria-buscable.md, pedazo 9) ---------------
+// El puente (`window.hilos.memoria`) devuelve lo que el main contesta. Acá todo sale normalizado:
+// lo que no tiene la forma se descarta o toma el defecto, y ningún error sale como excepción (vuelve
+// `{ ok: false, error }` con el texto legible). Los modelos se listan acá a mano: `electron/memoria-config.ts`
+// no se importa desde la ventana (trae `node:fs`).
+
+/** Resultado de una llamada a la memoria: lo normalizado o un error legible. */
+export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string };
+
+const MODELOS_MEMORIA_VISTA: readonly ModeloMemoria[] = ["embeddinggemma-300m", "multilingual-e5-small"];
+const FUENTES_MEMORIA: readonly FuenteMemoria[] = ["hilo", "memoria", "tablero", "doc"];
+const SIN_MEMORIA = "La memoria buscable no está disponible en esta ventana.";
+
+const objeto = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+const texto = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string" && s.trim() !== "") : []);
+const numero = (x: unknown, defecto: number) => (typeof x === "number" && Number.isFinite(x) ? x : defecto);
+const modeloDe = (x: unknown): ModeloMemoria => (MODELOS_MEMORIA_VISTA.includes(x as ModeloMemoria) ? (x as ModeloMemoria) : MODELOS_MEMORIA_VISTA[0]);
+
+/** Un acierto con ruta y fragmento de texto; el resto de los campos viene del main tal cual. */
+function aciertoDe(x: unknown): AciertoMemoria | null {
+  const h = objeto(x);
+  if (!h || typeof h.ruta !== "string" || typeof h.fragmento !== "string") return null;
+  return { ...h, maquina: typeof h.maquina === "string" ? h.maquina : "" } as unknown as AciertoMemoria;
+}
+
+/** La respuesta de `memoria:buscar`: modo válido, aciertos con forma y nombres de máquinas que no contestaron. */
+export function respuestaMemoriaDe(x: unknown): RespuestaBusqueda {
+  const r = objeto(x) ?? {};
+  const resultados = Array.isArray(r.resultados) ? r.resultados.map(aciertoDe).filter((h): h is AciertoMemoria => h !== null) : [];
+  return { activa: r.activa === true, modo: r.modo === "hibrido" ? "hibrido" : "palabras", resultados, sin_respuesta: texto(r.sin_respuesta) };
+}
+
+/** Lo que se ve del estado del índice (`memoria:estado`), con el defecto apagado si la forma no cuadra. */
+export function estadoMemoriaDe(x: unknown): EstadoMemoria {
+  const e = objeto(x) ?? {};
+  const i = objeto(e.indice);
+  const s = objeto(e.servicio);
+  return {
+    activa: e.activa === true,
+    modelo: modeloDe(e.modelo),
+    indice: i
+      ? { documentos: objeto(i.documentos) ?? {}, fragmentos: numero(i.fragmentos, 0), sinVector: numero(i.sinVector, 0) }
+      : null,
+    ultima_barrida: numero(e.ultima_barrida, 0),
+    servicio: s ? (s as unknown as EstadoServicio) : null,
+    embebedor: typeof e.embebedor === "string" ? e.embebedor : "apagado",
+  };
+}
+
+/** La config que se ve en la ventana: lo que `memoria:configLeer` contesta, sin los campos que no toca. */
+export function configMemoriaDe(x: unknown): ConfigVistaMemoria {
+  const c = objeto(x) ?? {};
+  return { activada: c.activada === true, modelo: modeloDe(c.modelo), carpetasExtra: texto(c.carpetasExtra), raices: texto(c.raices) };
+}
+
+/** Sólo los campos válidos de un cambio de config: lo demás no sale hacia el main (que los ignora igual). */
+export function cambiosConfigMemoria(x: Partial<ConfigVistaMemoria>): Partial<ConfigVistaMemoria> {
+  const sale: Partial<ConfigVistaMemoria> = {};
+  if (typeof x.activada === "boolean") sale.activada = x.activada;
+  if (MODELOS_MEMORIA_VISTA.includes(x.modelo as ModeloMemoria)) sale.modelo = x.modelo;
+  if (x.carpetasExtra !== undefined) sale.carpetasExtra = texto(x.carpetasExtra);
+  if (x.raices !== undefined) sale.raices = texto(x.raices);
+  return sale;
+}
+
+/** Llama al puente de la memoria: sin el puente o con un error, vuelve `{ ok: false, error }` legible. */
+async function llamarMemoria<T>(f: (m: NonNullable<Main["memoria"]>) => Promise<unknown>, normalizar: (x: unknown) => T): Promise<Resultado<T>> {
+  const m = main?.memoria;
+  if (!m) return { ok: false, error: SIN_MEMORIA };
+  try {
+    return { ok: true, datos: normalizar(await f(m)) };
+  } catch (e) {
+    return { ok: false, error: mensaje(e) };
+  }
+}
+
+/** Busca en la memoria (híbrida si hay vectores; sólo palabras si no). La consulta va recortada y las fuentes sólo si son de las conocidas. */
+export function buscarMemoria(q: { consulta: string; fuentes?: readonly FuenteMemoria[]; proyecto?: string; desde?: number; limite?: number }): Promise<Resultado<RespuestaBusqueda>> {
+  const pedido: ConsultaMemoria = { consulta: q.consulta.trim().slice(0, 2000) };
+  const fuentes = (q.fuentes ?? []).filter((f): f is FuenteMemoria => FUENTES_MEMORIA.includes(f));
+  if (fuentes.length) pedido.fuentes = fuentes;
+  if (q.proyecto) pedido.proyecto = q.proyecto;
+  if (typeof q.desde === "number") pedido.desde = q.desde;
+  if (typeof q.limite === "number") pedido.limite = q.limite;
+  return llamarMemoria((m) => m.buscar(pedido), respuestaMemoriaDe);
+}
+
+export function estadoMemoria(): Promise<Resultado<EstadoMemoria>> {
+  return llamarMemoria((m) => m.estado(), estadoMemoriaDe);
+}
+
+/** Reindexa las fuentes; `completo` borra el índice y lo rehace desde los archivos. */
+export function reindexarMemoria(completo = false): Promise<Resultado<{ ok: boolean; activa: boolean }>> {
+  return llamarMemoria(
+    (m) => m.reindexar(completo ? { completo: true } : undefined),
+    (x) => {
+      const r = objeto(x) ?? {};
+      return { ok: r.ok === true, activa: r.activa === true };
+    },
+  );
+}
+
+export function leerConfigMemoria(): Promise<Resultado<ConfigVistaMemoria>> {
+  return llamarMemoria((m) => m.configLeer(), configMemoriaDe);
+}
+
+/** Guarda sólo los cambios válidos y devuelve la config tal como quedó. */
+export function guardarConfigMemoria(cambios: Partial<ConfigVistaMemoria>): Promise<Resultado<ConfigVistaMemoria>> {
+  return llamarMemoria((m) => m.configGuardar(cambiosConfigMemoria(cambios)), configMemoriaDe);
+}

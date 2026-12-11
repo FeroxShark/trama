@@ -3,6 +3,10 @@
 // se trata como `unknown` hasta que src/datos/fuente.ts le mira la versión.
 import type { Dif } from "./datos/hilos-dif";
 import type { Imagen } from "../electron/imagenes";
+import type { FuenteMemoria } from "../electron/memoria-almacen";
+import type { ModeloMemoria } from "../electron/memoria-config";
+import type { EstadoServicio } from "../electron/memoria-servicio";
+import type { AciertoMemoria, RespuestaBusqueda } from "../electron/maquinas";
 import type { EstadoLocales, ResultadoProbar } from "../electron/locales";
 import type { ResultadoDeteccion } from "../electron/locales-deteccion";
 import type { EstadoVram, ResultadoLiberar } from "../electron/vram";
@@ -25,7 +29,7 @@ export type Lectura = { n: number; datos: unknown } | { n: number; error: string
 /** Lo que llega por `hilos.alCambiar`: la lectura entera o sólo lo que cambió contra la anterior (`src/datos/hilos-dif.ts`). */
 export type Envio = Lectura | { n: number; dif: Dif };
 
-type Main = {
+export type Main = {
   bench: Bench;
   statusline: { leer(): Promise<Statusline>; sincronizar(): Promise<Statusline>; alCambiar(fn: (s: Statusline) => void): Soltar };
   hilos: {
@@ -607,7 +611,32 @@ type Main = {
   volver: { leer(): Promise<unknown>; guardar(vista: unknown): Promise<void>; alPedir(fn: () => void): Soltar; anotar(vista: unknown): Promise<void> };
   /** Lo escrito sin mandar, en disco (sólo la ventana; electron/borradores.ts). */
   borradores: { leer(): Promise<unknown>; guardar(foto: unknown): Promise<void>; imagen(tipo: string, datos: string): Promise<string> };
+  /** La memoria buscable (electron/memoria-*.ts, docs/diseno/memoria-buscable.md). Lo normaliza src/datos/fuente.ts. */
+  memoria: {
+    buscar(x: ConsultaMemoria): Promise<RespuestaBusqueda>;
+    estado(): Promise<EstadoMemoria>;
+    reindexar(x?: { completo?: boolean }): Promise<{ ok: boolean; activa: boolean }>;
+    configLeer(): Promise<ConfigVistaMemoria>;
+    configGuardar(x: Partial<ConfigVistaMemoria>): Promise<ConfigVistaMemoria>;
+  };
 };
+
+/** Lo que pide la ventana para buscar (`memoria:buscar`). Todo opcional salvo `consulta`; el main acota `limite` a 1..25. */
+export type ConsultaMemoria = { consulta: string; fuentes?: FuenteMemoria[]; proyecto?: string; desde?: number; limite?: number };
+/** Lo que se ve de la config (`memoria:configLeer`): la parte que la ventana toca. */
+export type ConfigVistaMemoria = { activada: boolean; modelo: ModeloMemoria; carpetasExtra: string[]; raices: string[] };
+/** Cuántos documentos y fragmentos hay en el índice (electron/memoria-almacen.ts `resumen`). */
+export type IndiceMemoria = { documentos: Partial<Record<FuenteMemoria, number>>; fragmentos: number; sinVector: number };
+/** Lo que contesta `memoria:estado`. `servicio` y `indice` son `null` con la memoria apagada o sin índice aún. */
+export type EstadoMemoria = {
+  activa: boolean;
+  modelo: ModeloMemoria;
+  indice: IndiceMemoria | null;
+  ultima_barrida: number;
+  servicio: EstadoServicio | null;
+  embebedor: string;
+};
+export type { AciertoMemoria, RespuestaBusqueda };
 
 declare global {
   interface Window {
