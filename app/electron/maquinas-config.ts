@@ -14,8 +14,41 @@ export type Maquina = { id: string; nombre: string; url: string; prender?: strin
 export const PRENDER_DEFECTO = "~/.local/bin/prender-pc";
 
 /**
+ * Capacidad de workers en otra máquina: apagada por defecto hasta reunir los pedazos de seguridad,
+ * revocación y admisión (docs/diseno/workers-en-otra-maquina.md, sección 7).
+ */
+export const WORKERS_OTRA_MAQUINA_ACTIVO = false;
+
+/**
+ * Par autorizado en `maquinas.json` (`workers.pares[]`) para encargar, consultar o seguir workers
+ * en esta máquina. La identidad se valida por `nodo` (estable de Tailscale) y `generacion`; el alias
+ * `maquina` sólo nombra al par una vez autenticado.
+ */
+export type ParWorker = {
+  /** Id corto del par (`laptop`), el que esta máquina guarda en `jefe_maquina` al autenticarlo. */
+  maquina: string;
+  /** Nombre para mostrar del par. */
+  nombre: string;
+  /** Identidad estable del nodo en Tailscale (`Node.StableID`), sensible a mayúsculas. */
+  nodo: string;
+  /** Generación de la autorización (entero >= 1); reautorizar desde esta máquina sube este número. */
+  generacion: number;
+  /** Si este par concreto está habilitado; `false` lo suspende sin perder su generación. */
+  habilitado: boolean;
+};
+
+/** Configuración de workers en otra máquina dentro de `maquinas.json`. Por defecto apagada. */
+export type ConfigWorkers = {
+  /** Interruptor explícito en `maquinas.json`; si falta o no es `true`, queda en `false`. */
+  habilitado: boolean;
+  /** Pares configurados con nodo estable y generación, sin repetir `maquina` ni `nodo`. */
+  pares: ParWorker[];
+};
+
+/**
  * `esta`: el id de esta máquina para las demás (lo que ponen en sus filas). `maquinas`: las otras, sin
- * repetir ni ser `esta`. `malas`: lo que no se entendió, una línea por entrada (al log, no rompe al resto).
+ * repetir ni ser `esta`. `workers`: pares autorizados para workers entre máquinas (ausente en una sola máquina).
+ * `malas`: lo que no se entendió, una línea por entrada (al log, no rompe al resto).
  */
 export type ConfigMaquinas = {
   esta: string;
@@ -23,6 +56,8 @@ export type ConfigMaquinas = {
   nombre?: string;
   color?: string;
   maquinas: Maquina[];
+  /** Configuración de workers en otra máquina (`workers` en `maquinas.json`). Ausente si no se configura. */
+  workers?: ConfigWorkers;
   malas: string[];
 };
 
@@ -32,9 +67,103 @@ export const SOLA: ConfigMaquinas = { esta: "pc", maquinas: [], malas: [] };
 /** Un id corto, sin `:` (separa máquina e id) y en minúsculas: va en cada id de fila y en la URL. */
 const ID = /^[a-z][a-z0-9-]{0,15}$/;
 
-/** `{ version: 1, esta, nombre?, color?, maquinas: [{ id, nombre, url }] }`. Versión desconocida o JSON roto: error, no se adivina. */
+/** Comprueba si un valor es un id corto válido de máquina. */
+export const esMaquinaId = (s: unknown): s is string => typeof s === "string" && ID.test(s);
+
+/**
+ * Identidad estable de un nodo de Tailscale (`Self.ID` en `status`, `Node.StableID` en `whois`).
+ * Sensible a mayúsculas; rechaza nombres DNS (llevan punto), IPs, `nodekey:...` (llevan `:`), rutas y espacios.
+ */
+const NODO_ESTABLE = /^[A-Za-z0-9][A-Za-z0-9_-]{3,127}$/;
+
+/** Comprueba si un valor tiene la forma de una identidad estable de nodo de Tailscale. */
+export const esNodoEstable = (s: unknown): s is string => typeof s === "string" && NODO_ESTABLE.test(s);
+
+/** Parsea `workers` dentro de `maquinas.json`, fallando cerrado ante campos mal formados o colisiones. */
+function parsearWorkers(crudo: unknown, esta: string, nombresPorId: ReadonlyMap<string, string>, malas: string[]): ConfigWorkers | undefined {
+  if (crudo === undefined) return undefined;
+  if (typeof crudo !== "object" || crudo === null || Array.isArray(crudo)) {
+    malas.push("workers: debe ser un objeto");
+    return undefined;
+  }
+  const w = crudo as { habilitado?: unknown; pares?: unknown };
+  let habilitado = false;
+  if (w.habilitado === true || w.habilitado === false) habilitado = w.habilitado;
+  else if (w.habilitado !== undefined) malas.push("workers.habilitado: debe ser booleano");
+
+  const candidatos: ParWorker[] = [];
+  if (w.pares !== undefined && !Array.isArray(w.pares)) {
+    malas.push("workers.pares: no es una lista");
+  } else if (Array.isArray(w.pares)) {
+    for (const [i, raw] of w.pares.entries()) {
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        malas.push(`workers.pares[#${i}]: no es un objeto`);
+        continue;
+      }
+      const p = raw as { maquina?: unknown; nombre?: unknown; nodo?: unknown; generacion?: unknown; habilitado?: unknown };
+      if (!esMaquinaId(p.maquina)) {
+        malas.push(`workers.pares[#${i}]: maquina inválida`);
+        continue;
+      }
+      if (p.maquina === esta) {
+        malas.push(`workers.pares[${p.maquina}]: no puede ser esta máquina`);
+        continue;
+      }
+      if (!esNodoEstable(p.nodo) || p.nodo.toLowerCase() === p.maquina || p.nodo.toLowerCase() === esta) {
+        malas.push(`workers.pares[${p.maquina}]: nodo estable inválido`);
+        continue;
+      }
+      if (typeof p.generacion !== "number" || !Number.isSafeInteger(p.generacion) || p.generacion < 1) {
+        malas.push(`workers.pares[${p.maquina}]: generacion inválida`);
+        continue;
+      }
+      let parHabilitado = true;
+      if (p.habilitado === true || p.habilitado === false) parHabilitado = p.habilitado;
+      else if (p.habilitado !== undefined) {
+        malas.push(`workers.pares[${p.maquina}]: habilitado debe ser booleano`);
+        continue;
+      }
+      const n = typeof p.nombre === "string" ? p.nombre.trim().slice(0, 40) : "";
+      candidatos.push({
+        maquina: p.maquina,
+        nombre: n || nombresPorId.get(p.maquina) || p.maquina,
+        nodo: p.nodo,
+        generacion: p.generacion,
+        habilitado: parHabilitado,
+      });
+    }
+  }
+
+  // Ante colisión de `maquina` o de `nodo`, fallamos cerrado descartando las entradas ambiguas.
+  const cuentaMaquina = new Map<string, number>();
+  const cuentaNodo = new Map<string, number>();
+  for (const c of candidatos) {
+    cuentaMaquina.set(c.maquina, (cuentaMaquina.get(c.maquina) ?? 0) + 1);
+    cuentaNodo.set(c.nodo, (cuentaNodo.get(c.nodo) ?? 0) + 1);
+  }
+  const pares: ParWorker[] = [];
+  const reportadosMaquina = new Set<string>();
+  const reportadosNodo = new Set<string>();
+  for (const c of candidatos) {
+    const chocaMaquina = (cuentaMaquina.get(c.maquina) ?? 0) > 1;
+    const chocaNodo = (cuentaNodo.get(c.nodo) ?? 0) > 1;
+    if (chocaMaquina && !reportadosMaquina.has(c.maquina)) {
+      reportadosMaquina.add(c.maquina);
+      malas.push(`workers.pares[${c.maquina}]: maquina repetida`);
+    }
+    if (chocaNodo && !reportadosNodo.has(c.nodo)) {
+      reportadosNodo.add(c.nodo);
+      malas.push(`workers.pares[${c.maquina}]: nodo repetido`);
+    }
+    if (!chocaMaquina && !chocaNodo) pares.push(c);
+  }
+
+  return { habilitado, pares };
+}
+
+/** `{ version: 1, esta, nombre?, color?, maquinas: [{ id, nombre, url }], workers?: { habilitado?, pares? } }`. Versión desconocida o JSON roto: error, no se adivina. */
 export function parsearMaquinas(j: unknown): ConfigMaquinas | { error: string } {
-  const o = (j ?? {}) as { version?: unknown; esta?: unknown; nombre?: unknown; color?: unknown; maquinas?: unknown };
+  const o = (j ?? {}) as { version?: unknown; esta?: unknown; nombre?: unknown; color?: unknown; maquinas?: unknown; workers?: unknown };
   if (typeof j !== "object" || j === null) return { error: "maquinas.json no es un objeto" };
   if (o.version !== 1) return { error: `maquinas.json: versión desconocida ${JSON.stringify(o.version)}` };
   const esta = o.esta === undefined ? SOLA.esta : o.esta;
@@ -43,6 +172,7 @@ export function parsearMaquinas(j: unknown): ConfigMaquinas | { error: string } 
   const maquinas: Maquina[] = [];
   const malas: string[] = [];
   const vistos = new Set([esta]);
+  const nombresPorId = new Map<string, string>();
   for (const [i, m] of ((o.maquinas ?? []) as unknown[]).entries()) {
     const { id, nombre, url, prender } = (m ?? {}) as { id?: unknown; nombre?: unknown; url?: unknown; prender?: unknown };
     if (typeof id !== "string" || !ID.test(id)) {
@@ -73,7 +203,9 @@ export function parsearMaquinas(j: unknown): ConfigMaquinas | { error: string } 
     }
     vistos.add(id);
     const n = typeof nombre === "string" ? nombre.trim().slice(0, 40) : "";
-    maquinas.push({ id, nombre: n || id, url: u.origin, ...(cmd ? { prender: cmd } : {}) });
+    const mostrado = n || id;
+    nombresPorId.set(id, mostrado);
+    maquinas.push({ id, nombre: mostrado, url: u.origin, ...(cmd ? { prender: cmd } : {}) });
   }
   const yo: { nombre?: string; color?: string } = {};
   if (typeof o.nombre === "string" && o.nombre.trim()) yo.nombre = o.nombre.trim().slice(0, 40);
@@ -81,7 +213,32 @@ export function parsearMaquinas(j: unknown): ConfigMaquinas | { error: string } 
     if (typeof o.color === "string" && /^#[0-9a-f]{6}$/i.test(o.color)) yo.color = o.color.toLowerCase();
     else malas.push("color: no es #rrggbb");
   }
-  return { esta, ...yo, maquinas, malas };
+  const workers = parsearWorkers(o.workers, esta, nombresPorId, malas);
+  return { esta, ...yo, maquinas, ...(workers ? { workers } : {}), malas };
+}
+
+/**
+ * Indica si la capacidad de workers en otra máquina está habilitada para esta configuración.
+ * Por defecto permanece apagada (`WORKERS_OTRA_MAQUINA_ACTIVO = false`) hasta integrar todos los pedazos.
+ */
+export function workersOtraMaquinaHabilitados(config: ConfigMaquinas, o: { capacidadActiva?: boolean } = {}): boolean {
+  if (!(o.capacidadActiva ?? WORKERS_OTRA_MAQUINA_ACTIVO)) return false;
+  return config.workers?.habilitado === true;
+}
+
+/**
+ * Busca un par habilitado únicamente por su identidad estable de nodo en Tailscale (comparación exacta).
+ * Nunca busca por alias (`maquina`) ni por nombre, y falla cerrado si la capacidad está apagada.
+ */
+export function parWorkerPorNodo(config: ConfigMaquinas, nodo: string, o: { capacidadActiva?: boolean } = {}): ParWorker | null {
+  if (!workersOtraMaquinaHabilitados(config, o)) return null;
+  if (!esNodoEstable(nodo)) return null;
+  const coincidencias = config.workers?.pares.filter((p) => p.nodo === nodo) ?? [];
+  if (coincidencias.length !== 1) return null;
+  const par = coincidencias[0];
+  if (!par.habilitado || !esMaquinaId(par.maquina) || par.maquina === config.esta) return null;
+  if (!Number.isSafeInteger(par.generacion) || par.generacion < 1) return null;
+  return par;
 }
 
 /** Lee `maquinas.json`; si no está, `SOLA`. */
