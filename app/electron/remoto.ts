@@ -41,7 +41,8 @@ export function leerConfig(archivo: string): ConfigRemoto | null {
 
 /**
  * Los nodos a los que se les cortó el acceso (docs/diseno/workers-en-otra-maquina.md, §5): lo escribe el agente de
- * Panel Casa en el estado propio, `{ version: 1, revocados: { "<StableID>": { maquina, origen, desde } } }`.
+ * Panel Casa en el estado propio, `{ version: 1, nodos: [{ nodo: "<StableID>", maquina, desde, origen }] }`
+ * (o el StableID suelto en la lista).
  */
 export const REVOCADOS_ARCHIVO = "workers-revocados.json";
 
@@ -59,8 +60,9 @@ export function lectorRevocados(archivo: string): (nodo: string | undefined) => 
       const nueva = `${s.mtimeMs}:${s.size}:${s.ino}`;
       if (nueva !== firma || !nodos) {
         const j = JSON.parse(readFileSync(archivo, "utf8"));
-        const r: unknown = j?.revocados;
-        nodos = j?.version === 1 && r && typeof r === "object" && !Array.isArray(r) ? new Set(Object.keys(r)) : null;
+        const ids: unknown[] | null = j?.version === 1 && Array.isArray(j.nodos) ? j.nodos.map((x: unknown) => (typeof x === "string" ? x : (x as { nodo?: unknown } | null)?.nodo)) : null;
+        // Una entrada sin nodo no se saltea: no se sabe a quién quiso cortar.
+        nodos = ids?.every((x) => typeof x === "string") ? new Set(ids as string[]) : null;
         firma = nueva;
       }
     } catch (e) {

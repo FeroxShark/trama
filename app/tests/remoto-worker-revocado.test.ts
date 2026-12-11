@@ -53,10 +53,10 @@ const NODO_CEL = "nCel33333333CNTRL";
 const IP_LAPTOP = "192.0.2.9";
 const IP_CEL = "192.0.2.10";
 
-/** Como lo escribe el agente de Panel Casa: entero, aparte y renombrado. */
-function revocar(archivo: string, ...nodos: string[]) {
-  const revocados = Object.fromEntries(nodos.map((n) => [n, { maquina: "laptop", origen: "panel-casa", desde: 1 }]));
-  writeFileSync(`${archivo}.tmp`, JSON.stringify({ version: 1, revocados }));
+/** Como lo escribe el agente de Panel Casa (`revocar_nodos`): entero, aparte y renombrado. */
+function revocar(archivo: string, ...ids: string[]) {
+  const nodos = ids.map((nodo) => ({ nodo, maquina: "laptop", desde: 1, origen: "panel-casa" }));
+  writeFileSync(`${archivo}.tmp`, JSON.stringify({ version: 1, nodos }));
   renameSync(`${archivo}.tmp`, archivo);
 }
 
@@ -130,7 +130,9 @@ test("el archivo de revocados: sin él nadie está revocado; ilegible o desconoc
   // Con revocaciones, un nodo sin identidad estable no se puede descartar: no pasa.
   assert.equal(revocado(undefined), true);
   assert.equal(lectorRevocados(archivo)(NODO_LAPTOP), true, "se comprueba al arrancar");
-  for (const malo of ["{", JSON.stringify({ version: 2, revocados: {} }), JSON.stringify({ version: 1, revocados: [] })]) {
+  writeFileSync(archivo, JSON.stringify({ version: 1, nodos: [NODO_LAPTOP] }));
+  assert.deepEqual([revocado(NODO_LAPTOP), revocado(NODO_CEL)], [true, false], "el nodo suelto también vale");
+  for (const malo of ["{", '{"version":2,"nodos":[]}', '{"version":1,"nodos":{}}', '{"version":1,"nodos":[{"maquina":"laptop"}]}']) {
     writeFileSync(archivo, malo);
     assert.equal(revocado(NODO_CEL), true, malo);
   }
