@@ -6,6 +6,21 @@ import { notasDeJefe } from "./cli.ts";
 import { esArchivo, fechaHora, pidCorridaVivo, leerCampo, listar, masViejoQue, nombreRegistry, runningVivo, transcurrido, esCarpeta } from "./corridas.ts";
 import { jefeId, jefeNombre, nombreDueno, type Pa } from "./entorno.ts";
 import { commitsPendientes } from "./ramas-base.ts";
+import { motorReal, textoEncargo, type Deps } from "../mcp-trama.ts";
+
+/**
+ * Las líneas de los encargos que este líder mandó a otras máquinas (`workers:entreMaquinas`, por el socket del motor propio).
+ * Sin Trama abierta no tira: dice que no se pueden ver ahora. Lo llama `cmdTraspaso` sólo con TRAMA_WORKERS_REMOTOS=1.
+ */
+export async function encargosRemotos(yo: string, motor: Deps["motor"]): Promise<string[]> {
+  try {
+    const r = (await motor("workers:entreMaquinas", [{ op: "encargos", jefe: yo }])) as { ok?: boolean; valor?: unknown[] };
+    const lista = r?.ok && Array.isArray(r.valor) ? (r.valor as Record<string, unknown>[]) : [];
+    return lista.length ? lista.map((e) => `- ${textoEncargo(e)} · para responder un FALTA: \`lanzar_worker\` con \`maquina\` e \`id\``) : ["(nada)"];
+  } catch (e) {
+    return [`(no se pueden ver ahora los encargos en otras máquinas: ${(e as Error).message})`];
+  }
+}
 
 /** `cut -c1-N` / `substr($0, 1, N)`: los primeros N caracteres. */
 const corte = (s: string, n: number) => [...s].slice(0, n).join("");
@@ -141,6 +156,13 @@ export async function cmdTraspaso(pa: Pa): Promise<number> {
     p(`- ${slug} · id ${t} · ${n} commit(s) · \`pa '${slug}' --integrar ${t}\``);
   }
   if (!hubo) p("(nada)");
+  p();
+  // Sólo con la capacidad prendida: sin ella el traspaso queda igual que antes.
+  if (pa.env.TRAMA_WORKERS_REMOTOS === "1" && yo) {
+    p("## Encargos en otra máquina");
+    for (const l of await encargosRemotos(yo, motorReal(pa.env))) p(l);
+    p();
+  }
   pa.io.out(`${out.join("\n")}\n`);
   return 0;
 }
