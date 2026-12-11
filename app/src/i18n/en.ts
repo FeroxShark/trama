@@ -226,7 +226,7 @@ export const en = {
   "ramas.auditarCruzado": "Adversarial review ({modelo})",
   "ramas.auditarCruzadoQue": "Read by a model from a different family than the one that wrote the branch, enabled in Settings > Models. It reviews the diff against main and reports problems by severity. It changes nothing and runs no tests.",
   "lanzar.auditar.titulo": "Audit the branch",
-  "lanzar.auditar.ayuda": "A read-only reviewer reads the diff against main and reports problems by severity (critical, high, medium, low). It touches nothing and runs no tests. By default, a model from a different family than the one that wrote the branch.",
+  "lanzar.auditar.ayuda": "A read-only reviewer reads the diff against main and reports problems by severity (critical, high, medium, low). It touches nothing and runs no tests. If an enabled model from a different family than the one that wrote the branch exists, it picks that one.",
   "lanzar.auditar.otroMotor": "Audit doesn't work with this engine",
   "lanzar.auditar.desactivado": "Not enabled in Settings > Models",
   "lanzar.podar.titulo": "Prune the lessons with an agent",

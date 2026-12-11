@@ -17,9 +17,15 @@ export function familiaRevisor(modelo: unknown): FamiliaRevisor | null {
   return null;
 }
 
-/** ¿Puede usarse ese id para auditar? Lo que dice la tabla de Ajustes (`permitidos`: id → permitido); un id que la tabla no trae sólo vale si es Claude (lo de siempre). Sin tabla (`null`), sólo Claude. */
+/** El formato que `argvAuditar` (orquestacion.ts, `MODELO`) acepta para un `-m`. Los ids con prefijo (`agy:…`, `codex:…`) todavía no pasan: ver `aceptaArgvAuditar`. */
+const FORMATO_ARGV = /^[A-Za-z0-9][\w.\[\]-]*$/;
+
+/** ¿`argvAuditar` acepta ese id tal cual? Sin esto, la UI no ofrece el modelo: `pa --auditar` lo rechazaría. */
+export const aceptaArgvAuditar = (id: string): boolean => FORMATO_ARGV.test(id);
+
+/** ¿Puede usarse ese id para auditar? Lo que dice la tabla de Ajustes (`permitidos`: id → permitido); un id que la tabla no trae sólo vale si es Claude (lo de siempre). Sin tabla (`null`), sólo Claude. Un id que `argvAuditar` no acepta, no. */
 export function habilitadoParaAuditar(id: string, permitidos: ReadonlyMap<string, boolean> | null): boolean {
-  if (familiaRevisor(id) === null) return false;
+  if (familiaRevisor(id) === null || !aceptaArgvAuditar(id)) return false;
   const p = permitidos?.get(id);
   if (p !== undefined) return p;
   return familiaRevisor(id) === "claude";

@@ -216,7 +216,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ramas.auditarCruzado": "Revisión adversaria ({modelo})",
   "ramas.auditarCruzadoQue": "Lo lee un modelo de otra familia que la que escribió la rama, habilitado en Ajustes > Modelos. Revisa el diff contra main y reporta problemas por severidad. No modifica nada ni corre tests.",
   "lanzar.auditar.titulo": "Auditar la rama",
-  "lanzar.auditar.ayuda": "Un revisor de sólo lectura lee el diff contra main y reporta problemas por severidad (crítico, alto, medio, bajo). No toca nada ni corre tests. Por defecto, un modelo de otra familia que la que escribió la rama.",
+  "lanzar.auditar.ayuda": "Un revisor de sólo lectura lee el diff contra main y reporta problemas por severidad (crítico, alto, medio, bajo). No toca nada ni corre tests. Si hay un modelo de otra familia que la que escribió la rama, habilitado, lo elige solo.",
   "lanzar.auditar.otroMotor": "Auditar no anda con este motor",
   "lanzar.auditar.desactivado": "No está habilitado en Ajustes > Modelos",
   "lanzar.podar.titulo": "Podar las lecciones con un agente",

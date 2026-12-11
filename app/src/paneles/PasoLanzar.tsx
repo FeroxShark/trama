@@ -15,7 +15,7 @@ import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
-import { habilitadoParaAuditar, familiaRevisor } from "../../electron/auditor-cruzado";
+import { aceptaArgvAuditar, familiaRevisor, habilitadoParaAuditar } from "../../electron/auditor-cruzado";
 import { ACTUALIZAR, esfuerzoWorker, type Eleccion } from "./lanzar";
 
 /** Qué acción pide el paso: elige los textos (`lanzar.<clave>.*`). */
@@ -79,7 +79,8 @@ export function pasoWorker(clave: ClaveLanzar, lanzar: PedidoLanzar["lanzar"]) {
 export function pasoAuditar(lanzar: PedidoLanzar["lanzar"], permitidos: ReadonlyMap<string, boolean> | null, preferido?: string | null) {
   const modelos: Opcion[] = MODELOS_WORKER.map((m) => {
     if (habilitadoParaAuditar(m.id, permitidos)) return m;
-    return { ...m, deshabilitada: true, desc: t(familiaRevisor(m.id) ? "lanzar.auditar.desactivado" : "lanzar.auditar.otroMotor") };
+    const motorNo = familiaRevisor(m.id) === null || !aceptaArgvAuditar(m.id);
+    return { ...m, deshabilitada: true, desc: t(motorNo ? "lanzar.auditar.otroMotor" : "lanzar.auditar.desactivado") };
   });
   const elegible = modelos.filter((m) => !m.deshabilitada);
   const modelo = (preferido && elegible.some((m) => m.id === preferido) ? preferido : (elegible.find((m) => /sonnet/.test(m.id)) ?? elegible[0])?.id) ?? MODELO_DEFAULT;
