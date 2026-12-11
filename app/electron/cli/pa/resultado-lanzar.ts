@@ -5,7 +5,10 @@
 // byte a byte con el del bash (tests/paridad).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { escribirAtomico } from "../base/archivo.ts";
 import { git } from "../base/git.ts";
+import { autopsia, camposAutopsia } from "./autopsia.ts";
+import { decisionEsNada } from "./decision-nada.ts";
 import type { Env } from "./entorno.ts";
 
 /** El `.json` de una corrida (lo que dejó claude), o null si no es un objeto. */
@@ -94,7 +97,7 @@ export const hallazgoDe = (texto: string, todo = false) => campoDe("HALLAZGO", t
 export const frenoDe = (texto: string) => campoDe("FREN(O|Ó)", texto).replace(/\t/g, " ");
 
 /** `decision_es_nada`: «nada», o «nada.» seguido sólo de oraciones que niegan (decision-nada.ts; el bash congelado sólo acepta «nada»). */
-export { decisionEsNada } from "./decision-nada.ts";
+export { decisionEsNada };
 
 /** `verificacion_de`: el texto de la sección VERIFICACION (sin distinguir mayúsculas). */
 export function verificacionDe(texto: string): string {
@@ -237,6 +240,41 @@ export async function mostrarResultado(out: string, o: { proj: string; env: Env;
   s += avisoReparto(out.replace(/\.json$/, ""));
   s += await lineaRama(out, o.env, o.solapamiento);
   return s;
+}
+
+export async function guardarAutopsia(out: string, o: {
+  proj: string;
+  rc: number;
+  transcript: string;
+  modelo: string;
+  effort: string;
+  motor: string;
+  topeTurnos: boolean;
+  limiteSesion: boolean;
+}): Promise<string> {
+  const j = leerSalida(out);
+  const { hayResultado, freno } = camposAutopsia(textoResultado(j));
+  if (o.rc === 0 && hayResultado && (!freno || decisionEsNada(freno))) return "";
+
+  const base = out.replace(/\.json$/, "");
+  const ruta = `${base}.autopsia.md`;
+  const leer = (archivo: string) => {
+    try {
+      return readFileSync(archivo, "utf8");
+    } catch {
+      return "";
+    }
+  };
+  const informe = autopsia({
+    proj: path.basename(path.dirname(out)),
+    id: path.basename(base),
+    rc: o.rc,
+    salidaJson: { ...j, modelo: o.modelo, effort: o.effort, motor: o.motor, topeTurnos: o.topeTurnos, limiteSesion: o.limiteSesion },
+    transcript: leer(`${base}.stream.jsonl`) || leer(transcriptDe(j, o.proj)) || leer(o.transcript),
+    log: [leer(`${base}.log`), leer(`${base}.err`)].join("\n"),
+  });
+  await escribirAtomico(ruta, informe, { modo: 0o600 });
+  return ruta;
 }
 
 // ---------------------------------------------------------------- hora de reset de un límite

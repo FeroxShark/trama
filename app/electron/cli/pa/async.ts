@@ -350,6 +350,8 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     if (rc === "81" || rc === "84") claudeFalla(pa, rc);
     // el id va visible: si este resultado ya había llegado por mensaje, acá se nota
     io.out(`— corrida ${path.basename(f).replace(/\.listo$/, "")} · rc=${rc || "0"}\n`);
+    const autopsia = f.replace(/\.listo$/, ".autopsia.md");
+    if (esArchivo(autopsia)) pa.io.out(`autopsia: ${autopsia}\n`);
     return (Number(rc) || 0) & 255;
   };
 

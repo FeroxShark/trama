@@ -38,6 +38,7 @@ import {
   decisionDe,
   decisionEsNada,
   epochReset,
+  guardarAutopsia,
   horaMinuto,
   leerCampo,
   leerSalida,
@@ -1124,6 +1125,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     }
   };
 
+  let topeTurnos = false;
   const salir = async (rc: number) => {
     if (escuchar) {
       process.off("SIGTERM", matar);
@@ -1143,7 +1145,18 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     } catch {
       /* sin aviso */
     }
+    const autopsia = await guardarAutopsia(l.out, {
+      proj,
+      rc,
+      transcript: l.transcript,
+      modelo: c.modelo,
+      effort: c.ocEffort || c.esfuerzo,
+      motor: c.motor || "claude",
+      topeTurnos,
+      limiteSesion: rc === 76 || rc === 97 || l.cupoCorte === true,
+    }).catch(() => "");
     await alSalir(l, rc, g);
+    if (autopsia) io.out(`autopsia: ${autopsia}\n`);
     return rc;
   };
 
@@ -1283,6 +1296,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
 
   // 3b. se quedó sin turnos: auto-cierre con un resume corto, y si no, 78.
   if (campoJson(leerSalida(l.out), "subtype") === "error_max_turns") {
+    topeTurnos = true;
     const nuevoSid = campoJson(leerSalida(l.out), "session_id");
     if (nuevoSid) {
       guardarSesion(l, nuevoSid);
