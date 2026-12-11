@@ -8,9 +8,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
+import { prologo, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
 import { cmdDescartar, cmdIntegrar, correrTests, empujarMain, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto, type Proy } from "../electron/cli/pa/ramas-base.ts";
+import { puestoDeRuta, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { probar, tomar, type Lock } from "../electron/cli/base/lock.ts";
 import { testPosix } from "./plataforma.ts";
 
@@ -266,4 +267,21 @@ testPosix("correrTests: un test que ignora TERM se corta con KILL tras PA_TESTS_
   assert.ok(Date.now() - t0 < 8000, "el cierre está acotado");
   assert.match(readFileSync(log, "utf8"), /arrancó/);
   assert.equal(await correrTests("exit 3", raiz, log, 5, env, "linux"), 3, "sin vencer, el rc del test");
+});
+
+test("integrar en Windows: reconoce los puestos aunque Git liste la ruta larga y el estado use un alias 8.3", () => {
+  const state = "C:\\Users\\RUNNER~1\\estado";
+  const pa = { plat: "win32", state, env: { PA_STATE: state }, home: "C:\\Users\\RUNNER~1" } as Pa;
+  const x = { pa, slug: "demo" } as Proyecto;
+  const real = (r: string) => r.replace(/\\RUNNER~1(?=\\)/i, "\\runneradmin");
+
+  assert.equal(puestoDeRuta(x, "c:/Users/runneradmin/estado/worktrees/DEMO", real), "1");
+  assert.equal(puestoDeRuta(x, "c:/Users/runneradmin/estado/worktrees/DEMO@2", real), "2");
+  assert.equal(puestoDeRuta(x, "c:/Users/runneradmin/estado/worktrees/DEMO@INTEGRAR", real), "integrar");
+  assert.equal(puestoDeRuta(x, "c:/Users/runneradmin/estado/worktrees-otro/demo", real), "aca");
+  assert.equal(puestoDeRuta(x, "c:/Users/runneradmin/estado/worktrees/demo@2/ajeno", real), "aca");
+
+  const local = path.win32.join(pa.home, "AppData", "Local");
+  const corto = { ...x, pa: { ...pa, env: { LOCALAPPDATA: local } } };
+  assert.equal(puestoDeRuta(corto, "c:/Users/runneradmin/AppData/Local/trama/wt/DEMO/2", real), "2");
 });

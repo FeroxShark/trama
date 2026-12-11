@@ -64,24 +64,41 @@ export function wtDePuesto(x: Proyecto, p: string | number): string {
   return camino(x.pa).join(raizWorktrees(x.pa), `${x.slug}${sufPuesto(p)}`);
 }
 
-/** Igualdad de rutas: Windows no distingue mayúsculas ni barras. */
+/** En Windows, realpath nativo expande aliases 8.3 y resuelve junctions. Si la ruta no existe, igual se normalizan barras y mayúsculas. */
+function rutaComparadaWindows(ruta: string, real: (ruta: string) => string = realpathSync.native): string {
+  const resuelta = path.win32.resolve(ruta);
+  try {
+    return path.win32.resolve(real(resuelta)).toLowerCase();
+  } catch {
+    return resuelta.toLowerCase();
+  }
+}
+
+/** Igualdad de rutas: en Windows se comparan sus rutas reales sin distinguir mayúsculas ni barras. */
 export const mismaRuta = (pa: Pa, a: string, b: string) =>
-  pa.plat === "win32" ? path.win32.resolve(a).toLowerCase() === path.win32.resolve(b).toLowerCase() : a === b;
+  pa.plat === "win32" ? rutaComparadaWindows(a) === rutaComparadaWindows(b) : a === b;
 
 /** `puesto_de_ruta`: worktrees/<slug> -> 1, worktrees/<slug>@k -> k, cualquier otra -> aca (el tree principal). */
-export function puestoDeRuta(x: Proyecto, r: string): string {
-  if (wtCorto(x.pa)) {
-    const base = path.win32.join(raizWorktrees(x.pa), x.slug);
-    if (mismaRuta(x.pa, path.win32.dirname(r), base)) {
-      const k = path.win32.basename(r);
-      if (/^[0-9]+$/.test(k) || k === "integrar") return k;
+export function puestoDeRuta(x: Proyecto, r: string, real: (ruta: string) => string = realpathSync.native): string {
+  if (!r) return "aca";
+  if (x.pa.plat === "win32") {
+    const ruta = rutaComparadaWindows(r, real);
+    const nombre = path.win32.basename(ruta);
+    const coincide = (puesto: string) => ruta === rutaComparadaWindows(wtDePuesto(x, puesto), real);
+    if (wtCorto(x.pa)) {
+      return (/^[0-9]+$/.test(nombre) || nombre === "integrar") && coincide(nombre) ? nombre : "aca";
+    }
+    if (coincide("1")) return "1";
+    const prefijo = `${x.slug.toLowerCase()}@`;
+    if (nombre.startsWith(prefijo)) {
+      const puesto = nombre.slice(prefijo.length);
+      if (puesto && coincide(puesto)) return puesto;
     }
     return "aca";
   }
-  const base = camino(x.pa).join(raizWorktrees(x.pa), x.slug);
-  if (mismaRuta(x.pa, r, base)) return "1";
+  const base = wtDePuesto(x, "1");
+  if (r === base) return "1";
   if (r.startsWith(`${base}@`)) return r.slice(r.lastIndexOf("@") + 1);
-  if (x.pa.plat === "win32" && r.toLowerCase().startsWith(`${base}@`.toLowerCase())) return r.slice(r.lastIndexOf("@") + 1);
   return "aca";
 }
 

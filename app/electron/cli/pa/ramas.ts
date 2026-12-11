@@ -23,6 +23,7 @@ import { pidCorridaVivo } from "./corridas.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
+import { mismaRuta } from "./worktrees.ts";
 import {
   adoptarHuerfanas,
   archivosCon,
@@ -196,9 +197,7 @@ export function yaResuelta(pa: Pa, id: string): boolean {
 
 /** Igualdad de dos rutas resolviendo symlinks (y sin distinguir mayúsculas en Windows). */
 function mismaRutaReal(pa: Pa, a: string, b: string): boolean {
-  const ra = realpathM(a);
-  const rb = realpathM(b);
-  return pa.plat === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+  return pa.plat === "win32" ? mismaRuta(pa, a, b) : realpathM(a) === realpathM(b);
 }
 
 /** Commits marcados como `descartada` en integradas.tsv (para no integrar por error el HEAD suelto que dejó `--descartar`). */
