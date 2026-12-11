@@ -9,7 +9,8 @@
 // Quién llama decide qué variante. Esta función NO cambia qué hooks se registran en Linux: `instalar-producto.sh` sigue con los .sh;
 // el cambio a .mjs es la etapa 11 del port (motor/docs/port-windows-plan.md). Si ya hay un hook nuestro de la OTRA variante, se
 // pasa a la pedida (es lo que hace falta para ese cambio); si es de la misma variante, no se toca aunque la ruta sea otra.
-import { copyFileSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { escribirAtomicoSync } from "./base/archivo.ts";
 
@@ -369,4 +370,312 @@ export function registrarEnArchivo(settings: string, o: OpcionesRegistro, ahora:
   }
   escribirAtomicoSync(real, `${JSON.stringify(ajustes, null, 2)}\n`, { modo: existe ? statSync(real).mode & 0o777 : 0o600 });
   return { estado: "registrado", destino: real, copia };
+}
+
+// --- Guardia de Codex (`hooks.json` + confianza en `config.toml`) -----------------------------------------------------------------------
+// En Codex 0.171+, el feature `hooks` viene habilitado por defecto (`stable: true`), pero un hook de usuario (`$CODEX_HOME/hooks.json`)
+// sólo corre si tiene confianza guardada en `$CODEX_HOME/config.toml` bajo `[hooks.state."<ruta-hooks.json>:<evento>:<grupo>:<índice>"]`
+// con `trusted_hash = "sha256:<hex>"` y sin `enabled = false` (`codex-rs/hooks/src/engine/discovery.rs`, `config_rules.rs` y `fingerprint.rs`).
+// La ruta de la clave es la absoluta sin resolver symlinks (`AbsolutePathBuf::from_absolute_path`): si cambia `CODEX_HOME` (preset o cuenta
+// agregada), la clave cambia aunque `hooks.json` sea un enlace.
+
+export const MATCHER_GUARDIA_CODEX = "Bash|PowerShell|shell_command|exec_command";
+export const MENSAJE_GUARDIA_CODEX = "Revisando las reglas del worker de Trama";
+export const TIMEOUT_GUARDIA_CODEX = 10;
+
+const comillasCodex = (s: string, win: boolean) => `'${s.replaceAll("'", win ? "''" : "'\\''")}'`;
+
+/** El comando del hook PreToolUse de Codex (`guardias-worker.mjs codex`). */
+export function comandoGuardiaCodex(guardia: string, o: OpcionesComando = {}): string {
+  const win = (o.plataforma ?? process.platform) === "win32";
+  const node = o.node ?? process.execPath;
+  return `${win ? "& " : ""}${comillasCodex(node, win)} ${comillasCodex(guardia, win)} codex`;
+}
+
+export type DatosHashHookCodex = {
+  /** Etiqueta de evento en `hooks.state` (`pre_tool_use`, `post_tool_use`, etc.). Default: `pre_tool_use`. */
+  evento?: string;
+  matcher?: string | null;
+  command: string;
+  /** Timeout en segundos (Codex normaliza a `timeout ?? 600`, mínimo 1; en `session_end`/`interrupt`, 1..3). */
+  timeout?: number;
+  async?: boolean;
+  statusMessage?: string | null;
+  additionalContextLimit?: number | null;
+};
+
+const ordenarJson = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(ordenarJson);
+  if (esObjeto(v)) {
+    const res: Json = {};
+    for (const k of Object.keys(v).sort()) res[k] = ordenarJson(v[k]);
+    return res;
+  }
+  return v;
+};
+
+/**
+ * Huella `sha256:<hex>` que Codex 0.171+ compara contra `hooks.state."<clave>".trusted_hash`:
+ * serializa `NormalizedHookIdentity` con claves ordenadas y JSON compacto (`version_for_toml`).
+ */
+export function hashHookCodex(o: DatosHashHookCodex): string {
+  const evento = o.evento ?? "pre_tool_use";
+  const timeout =
+    evento === "session_end" || evento === "interrupt"
+      ? Math.min(3, Math.max(1, o.timeout ?? 1))
+      : Math.max(1, o.timeout ?? 600);
+  const handler: Json = {
+    type: "command",
+    command: o.command,
+    timeout,
+    async: Boolean(o.async),
+  };
+  if (typeof o.statusMessage === "string") handler.statusMessage = o.statusMessage;
+  if (typeof o.additionalContextLimit === "number" && o.additionalContextLimit !== 2500) {
+    handler.additionalContextLimit = o.additionalContextLimit;
+  }
+  const identidad: Json = { event_name: evento, hooks: [handler] };
+  if (typeof o.matcher === "string" && o.matcher.trim() !== "") identidad.matcher = o.matcher;
+  const canon = JSON.stringify(ordenarJson(identidad));
+  return `sha256:${createHash("sha256").update(canon, "utf8").digest("hex")}`;
+}
+
+/** Clave de `[hooks.state."<clave>"]` en `config.toml` (`codex-rs/hooks/src/lib.rs`: `hook_key`). */
+export const claveEstadoHookCodex = (archivoHooks: string, evento: string, grupo: number, indice: number): string =>
+  `${archivoHooks}:${evento}:${grupo}:${indice}`;
+
+const RE_ENCABEZADO_HOOK_CODEX = /^\s*\[\s*hooks\s*\.\s*state\s*\.\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*\](\s*(?:#.*)?)$/;
+
+function encabezadoHookCodex(linea: string): { clave: string; cola: string } | null {
+  const m = RE_ENCABEZADO_HOOK_CODEX.exec(linea);
+  if (!m) return null;
+  if (m[2] !== undefined) return { clave: m[2], cola: m[3] ?? "" };
+  try {
+    return { clave: JSON.parse(`"${m[1]}"`) as string, cola: m[3] ?? "" };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deja `[hooks.state."<clave>"]` con `enabled = true` y `trusted_hash = "<hash>"` en un `config.toml`, sin tocar el resto del archivo.
+ * Idempotente: si ya tiene esos valores, devuelve el texto tal cual.
+ */
+export function aplicarConfianzaHookCodex(toml: string, clave: string, hash: string): string {
+  const nl = toml.includes("\r\n") ? "\r\n" : "\n";
+  const lineas = toml === "" ? [] : toml.split(/\r?\n/);
+  const ini = lineas.findIndex((l) => encabezadoHookCodex(l)?.clave === clave);
+  const bloque = [`[hooks.state.${JSON.stringify(clave)}]`, "enabled = true", `trusted_hash = ${JSON.stringify(hash)}`];
+  if (ini < 0) {
+    const cuerpo = `${bloque.join(nl)}${nl}`;
+    if (toml === "") return cuerpo;
+    const sep = toml.endsWith("\n") ? (toml.endsWith("\n\n") || toml.endsWith("\r\n\r\n") ? "" : nl) : `${nl}${nl}`;
+    return `${toml}${sep}${cuerpo}`;
+  }
+  let fin = lineas.findIndex((l, i) => i > ini && /^\s*\[/.test(l));
+  if (fin < 0) fin = lineas.length;
+  let blancas = 0;
+  while (fin - blancas - 1 > ini && lineas[fin - blancas - 1]!.trim() === "") blancas++;
+  const res = [...lineas.slice(0, ini), ...bloque, ...lineas.slice(fin - blancas)].join(nl);
+  return res.endsWith("\n") ? res : `${res}${nl}`;
+}
+
+/**
+ * Reescribe las claves `[hooks.state."<origenHooks>:..."]` de un `config.toml` para que apunten a `<destinoHooks>:...`
+ * (cuando se copia/enlaza `hooks.json` a un `CODEX_HOME` temporal de un preset).
+ */
+export function remapearConfianzaHooksCodex(toml: string, origenHooks: string, destinoHooks: string): string {
+  if (!toml || origenHooks === destinoHooks) return toml;
+  const prefijo = `${origenHooks}:`;
+  const nl = toml.includes("\r\n") ? "\r\n" : "\n";
+  return toml
+    .split(/\r?\n/)
+    .map((linea) => {
+      const enc = encabezadoHookCodex(linea);
+      if (!enc || !enc.clave.startsWith(prefijo)) return linea;
+      const nueva = `${destinoHooks}:${enc.clave.slice(prefijo.length)}`;
+      return `[hooks.state.${JSON.stringify(nueva)}]${enc.cola}`;
+    })
+    .join(nl);
+}
+
+const esHookGuardiaCodex = (h: unknown): h is Json =>
+  esObjeto(h) &&
+  (h.statusMessage === MENSAJE_GUARDIA_CODEX ||
+    (typeof h.command === "string" && /guardias-worker\.mjs['"]?\s+codex(?:\s|$)/.test(h.command)));
+
+function rutaGuardiaDeComando(comando: string): string | null {
+  const tokens = comando.match(/'(?:[^']|'\\''|'')*'|"(?:[^"\\]|\\.)*"|\S+/g) ?? [];
+  for (const t of tokens) {
+    const limpio =
+      t.startsWith("'") && t.endsWith("'")
+        ? t.slice(1, -1).replaceAll("'\\''", "'").replaceAll("''", "'")
+        : t.startsWith('"') && t.endsWith('"')
+          ? t.slice(1, -1).replace(/\\(["\\])/g, "$1")
+          : t;
+    if (limpio.endsWith("guardias-worker.mjs")) return limpio;
+  }
+  return null;
+}
+
+function datosHashDesdeEntradaCodex(grupo: Json, hook: Json): DatosHashHookCodex {
+  return {
+    evento: "pre_tool_use",
+    matcher: typeof grupo.matcher === "string" ? grupo.matcher : null,
+    command: typeof hook.command === "string" ? hook.command : "",
+    timeout: typeof hook.timeout === "number" ? hook.timeout : undefined,
+    async: Boolean(hook.async),
+    statusMessage: typeof hook.statusMessage === "string" ? hook.statusMessage : null,
+    additionalContextLimit: typeof hook.additionalContextLimit === "number" ? hook.additionalContextLimit : null,
+  };
+}
+
+/** Busca el hook de guardias de Trama dentro de un `hooks.json` ya parseado. */
+function ubicarGuardiaCodex(config: Json): { grupo: number; indice: number; entradaGrupo: Json; entradaHook: Json } | null {
+  const hooks = esObjeto(config.hooks) ? config.hooks : config;
+  if (!Array.isArray(hooks.PreToolUse)) return null;
+  for (let g = 0; g < hooks.PreToolUse.length; g++) {
+    const grupo = hooks.PreToolUse[g];
+    if (!esObjeto(grupo) || !Array.isArray(grupo.hooks)) continue;
+    for (let i = 0; i < grupo.hooks.length; i++) {
+      const h = grupo.hooks[i];
+      if (esHookGuardiaCodex(h)) return { grupo: g, indice: i, entradaGrupo: grupo, entradaHook: h };
+    }
+  }
+  return null;
+}
+
+export type OpcionesGuardiaCodex = OpcionesComando & {
+  /** Ruta absoluta a `guardias-worker.mjs`. */
+  guardia: string;
+  /**
+   * Si true y ya hay un hook de `guardias-worker.mjs codex` en `hooks.json` cuyo archivo existe, conserva su comando
+   * (evita pisar la instalación fija con un worktree temporal) y sólo garantiza su confianza en `config.toml`.
+   */
+  conservarExistente?: boolean;
+};
+
+export type ResultadoGuardiaCodex =
+  | { estado: "registrado" | "ya"; archivoHooks: string; archivoConfig: string; clave: string; hash: string }
+  | { estado: "invalido"; motivo: string };
+
+/**
+ * Registra el hook `guardias-worker.mjs codex` en `<carpetaCodex>/hooks.json` y deja su confianza (`enabled = true` + `trusted_hash`)
+ * en `<carpetaCodex>/config.toml`. Conserva los demás hooks y ajustes; si los archivos son enlaces escribe el destino real, usando la
+ * ruta sin resolver de `hooks.json` como clave (igual que Codex 0.171+).
+ */
+export function registrarGuardiaCodex(carpetaCodex: string, o: OpcionesGuardiaCodex): ResultadoGuardiaCodex {
+  const archivoHooks = path.resolve(carpetaCodex, "hooks.json");
+  const archivoConfig = path.resolve(carpetaCodex, "config.toml");
+  const existeHooks = existsSync(archivoHooks);
+  const realHooks = existeHooks ? realpathSync(archivoHooks) : archivoHooks;
+  let config: Json = {};
+  if (existeHooks) {
+    const texto = readFileSync(realHooks, "utf8").replace(/^\uFEFF/, "");
+    if (texto.trim() !== "") {
+      try {
+        const j: unknown = JSON.parse(texto);
+        if (!esObjeto(j)) return { estado: "invalido", motivo: `${archivoHooks} no contiene un objeto JSON` };
+        config = j;
+      } catch {
+        return { estado: "invalido", motivo: `no pude leer ${archivoHooks}` };
+      }
+    }
+  }
+  // Codex 0.171 exige el envoltorio `{ "hooks": { ... } }` (`HooksFile` tiene `deny_unknown_fields`).
+  let hooks: Json;
+  let cambioHooks = false;
+  if (config.hooks !== undefined) {
+    if (!esObjeto(config.hooks)) return { estado: "invalido", motivo: `hooks en ${archivoHooks} no es un objeto` };
+    hooks = config.hooks;
+  } else {
+    const directos = Object.keys(config).filter((k) => /^[A-Z]/.test(k));
+    hooks = {};
+    for (const k of directos) {
+      hooks[k] = config[k];
+      delete config[k];
+      cambioHooks = true;
+    }
+    config.hooks = hooks;
+  }
+  if (hooks.PreToolUse !== undefined && !Array.isArray(hooks.PreToolUse)) {
+    return { estado: "invalido", motivo: `no pude leer PreToolUse de ${archivoHooks}` };
+  }
+  const grupos = (hooks.PreToolUse as unknown[] | undefined) ?? (hooks.PreToolUse = []);
+  const registro: Json = {
+    type: "command",
+    command: comandoGuardiaCodex(o.guardia, o),
+    timeout: TIMEOUT_GUARDIA_CODEX,
+    statusMessage: MENSAJE_GUARDIA_CODEX,
+  };
+  let encontrado = ubicarGuardiaCodex(config);
+  if (encontrado) {
+    const actual = encontrado.entradaHook;
+    const rutaActual = typeof actual.command === "string" ? rutaGuardiaDeComando(actual.command) : null;
+    const conservar = Boolean(o.conservarExistente && rutaActual && existsSync(rutaActual));
+    if (!conservar && JSON.stringify(actual) !== JSON.stringify(registro)) {
+      (encontrado.entradaGrupo.hooks as unknown[])[encontrado.indice] = registro;
+      encontrado.entradaHook = registro;
+      cambioHooks = true;
+    }
+  } else {
+    const nuevoGrupo: Json = { matcher: MATCHER_GUARDIA_CODEX, hooks: [registro] };
+    const idx = grupos.length;
+    grupos.push(nuevoGrupo);
+    encontrado = { grupo: idx, indice: 0, entradaGrupo: nuevoGrupo, entradaHook: registro };
+    cambioHooks = true;
+  }
+  if (cambioHooks) {
+    mkdirSync(path.dirname(realHooks), { recursive: true });
+    escribirAtomicoSync(realHooks, `${JSON.stringify(config, null, 2)}\n`, {
+      modo: existeHooks ? statSync(realHooks).mode & 0o777 : 0o600,
+    });
+  }
+
+  const clave = claveEstadoHookCodex(archivoHooks, "pre_tool_use", encontrado.grupo, encontrado.indice);
+  const hash = hashHookCodex(datosHashDesdeEntradaCodex(encontrado.entradaGrupo, encontrado.entradaHook));
+  const existeConfig = existsSync(archivoConfig);
+  const realConfig = existeConfig ? realpathSync(archivoConfig) : archivoConfig;
+  const tomlAntes = existeConfig ? readFileSync(realConfig, "utf8") : "";
+  const tomlNuevo = aplicarConfianzaHookCodex(tomlAntes, clave, hash);
+  const cambioConfig = tomlNuevo !== tomlAntes;
+  if (cambioConfig) {
+    mkdirSync(path.dirname(realConfig), { recursive: true });
+    escribirAtomicoSync(realConfig, tomlNuevo, {
+      modo: existeConfig ? statSync(realConfig).mode & 0o777 : 0o600,
+    });
+  }
+  return { estado: cambioHooks || cambioConfig ? "registrado" : "ya", archivoHooks, archivoConfig, clave, hash };
+}
+
+/**
+ * Copia `hooks.json` y `config.toml` de `orig` a un `CODEX_HOME` aislado (`tmp`), remapeando las claves `[hooks.state."..."]`
+ * a `<tmp>/hooks.json` y asegurando que la guardia de Trama (si está en `hooks.json`) quede habilitada y confiable sin tocar `orig`.
+ * Devuelve `false` si `orig/hooks.json` no existe (quien llama puede seguir enlazando `config.toml` como antes).
+ */
+export function copiarHooksCodexAislado(orig: string, tmp: string): boolean {
+  const origHooks = path.resolve(orig, "hooks.json");
+  if (!existsSync(origHooks)) return false;
+  const tmpHooks = path.resolve(tmp, "hooks.json");
+  const origConfig = path.resolve(orig, "config.toml");
+  const tmpConfig = path.resolve(tmp, "config.toml");
+  const textoHooks = readFileSync(origHooks, "utf8");
+  writeFileSync(tmpHooks, textoHooks, { mode: 0o600 });
+  const tomlOrig = existsSync(origConfig) ? readFileSync(origConfig, "utf8") : "";
+  let toml = remapearConfianzaHooksCodex(tomlOrig, origHooks, tmpHooks);
+  try {
+    const parsed: unknown = JSON.parse(textoHooks.replace(/^\uFEFF/, ""));
+    if (esObjeto(parsed)) {
+      const guardia = ubicarGuardiaCodex(parsed);
+      if (guardia) {
+        const clave = claveEstadoHookCodex(tmpHooks, "pre_tool_use", guardia.grupo, guardia.indice);
+        const hash = hashHookCodex(datosHashDesdeEntradaCodex(guardia.entradaGrupo, guardia.entradaHook));
+        toml = aplicarConfianzaHookCodex(toml, clave, hash);
+      }
+    }
+  } catch {
+    /* hooks.json inválido: se deja lo remapeado */
+  }
+  writeFileSync(tmpConfig, toml, { mode: 0o600 });
+  return true;
 }

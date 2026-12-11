@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { enPath, esEjecutable } from "../base/buscar.ts";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir } from "../base/enlaces.ts";
 import { correr, matarArbol } from "../base/proc.ts";
+import { copiarHooksCodexAislado, registrarGuardiaCodex } from "../hooks.ts";
 import { esQwen4Local, excluidoPor, QWEN4_DSH, QWEN4_LOCAL } from "../reparto.ts";
 import { hallarCodex, paraLanzar, resolverAgy } from "../../binario.ts";
 import { leerApagadosTrama } from "../../apagados.ts";
@@ -165,7 +166,9 @@ export function aislarSkills(motor: "codex" | "opencode", pa: Pa, env: Env, pres
       const orig = env.CODEX_HOME || path.join(home, ".codex");
       // `sessions` va enlazada: de sus rollouts salen el cupo de ChatGPT y el contexto de la corrida
       mkdirSync(path.join(orig, "sessions"), { recursive: true });
-      for (const f of ["auth.json", "config.toml", "AGENTS.md", "rules", "sessions"]) enlazar(path.join(orig, f), path.join(tmp, f));
+      for (const f of ["auth.json", "AGENTS.md", "rules", "sessions"]) enlazar(path.join(orig, f), path.join(tmp, f));
+      // `hooks.json` y `config.toml` se copian con las claves `[hooks.state."..."]` remapeadas a `tmp`, sin ensuciar `orig`
+      if (!copiarHooksCodexAislado(orig, tmp)) enlazar(path.join(orig, "config.toml"), path.join(tmp, "config.toml"));
       destino = path.join(tmp, "skills");
     } else {
       const orig = env.XDG_CONFIG_HOME || path.join(home, ".config");
@@ -232,7 +235,20 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
   }
   // opencode lee ~/.claude/skills por su cuenta (sin el apagado de Trama y con las de plugins repetidas): que sólo cuente lo enlazado acá
   let entorno: Env = motor === "opencode" ? { ...ll.env, OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1" } : ll.env;
-  // después de anotar el MCP: la config aislada enlaza el archivo ya escrito
+  // Guardia de workers en Codex (`hooks.json` + confianza en `config.toml`): corre siempre antes de aislar el preset
+  if (c.motor === "codex") {
+    const guardia = path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "guardias-worker.mjs");
+    if (existsSync(guardia)) {
+      try {
+        const codexHome = entorno.CODEX_HOME || path.join(homeDe(entorno, pa.plat), ".codex");
+        const r = registrarGuardiaCodex(codexHome, { guardia, node: process.execPath, plataforma: pa.plat, conservarExistente: true });
+        if (r.estado === "invalido") writeSync(fe, `pa: no pude activar la guardia de codex: ${r.motivo}\n`);
+      } catch (e) {
+        writeSync(fe, `pa: no pude activar la guardia de codex: ${(e as Error).message}\n`);
+      }
+    }
+  }
+  // después de anotar el MCP y la guardia: la config aislada enlaza/copia lo ya escrito
   let limpiar = () => {};
   if (aislar) {
     try {
