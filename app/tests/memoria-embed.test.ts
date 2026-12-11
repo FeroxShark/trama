@@ -19,7 +19,7 @@ registerHooks({
 });
 
 const { decidirGpu, evaluarGuardiaGpu, LOTE_MASIVO, VRAM_MIN_MIB } = await import("../electron/memoria-gpu.ts");
-const { crearClienteEmbed, normalizar } = await import("../electron/memoria-embed.ts");
+const { crearClienteEmbed, normalizar, MAX_CARACTERES, CONTEXTO_TOKENS } = await import("../electron/memoria-embed.ts");
 
 // ---------- guardia GPU ----------
 
@@ -275,4 +275,55 @@ test("lista vacía no toca ningún servidor", async () => {
   const c = crearClienteEmbed(OPC, f.deps);
   assert.deepEqual(await c.embeber([]), { ok: true, vectores: [], origen: "vacio" });
   assert.equal(f.pedidos.length, 0);
+});
+
+test("llama-server se lanza con lote físico igual al contexto (-b y -ub) para que un fragmento largo no sea rechazado", async () => {
+  let sano = false;
+  const f = fakeEmbed({ ruta: (url) => (url.endsWith("/health") ? (sano ? { status: "ok" } : null) : null) });
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  const c = crearClienteEmbed({ ...OPC, url: "", hilos: 4 }, f.deps);
+  await c.embeber(["texto"]);
+  const args = f.lanzados[0]!.args;
+  assert.equal(args[args.indexOf("-c") + 1], String(CONTEXTO_TOKENS));
+  assert.equal(args[args.indexOf("-b") + 1], String(CONTEXTO_TOKENS));
+  assert.equal(args[args.indexOf("-ub") + 1], String(CONTEXTO_TOKENS));
+  await c.cerrar();
+});
+
+test("entrada más larga que el contexto: se recorta, se cuenta y el resto del lote llega entero", async () => {
+  const largo = "x".repeat(MAX_CARACTERES + 500);
+  const corto = "fragmento normal";
+  const f = fakeEmbed({
+    ruta: (url, cuerpo) => {
+      if (url.endsWith("/health")) return { status: "ok" };
+      if (url.endsWith("/v1/embeddings")) {
+        const input = (cuerpo as { input: string[] }).input;
+        return { data: input.map((_, i) => ({ index: i, embedding: VECTOR(16) })) };
+      }
+      return null;
+    },
+  });
+  const c = crearClienteEmbed(OPC, f.deps);
+  const r = await c.embeber([largo, corto]);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.vectores.length, 2, "los dos vectores vuelven");
+  assert.equal(r.recortados, 1, "se anota que uno se recortó");
+  const pedido = f.pedidos.find((p) => p.cuerpo !== null)!;
+  const enviado = (pedido.cuerpo as { input: string[] }).input;
+  assert.equal(enviado[0]!.length, MAX_CARACTERES);
+  assert.equal(enviado[1], corto, "el corto va intacto");
+});
+
+test("sin recorte no aparece el contador", async () => {
+  const f = fakeEmbed({
+    ruta: (url) => (url.endsWith("/health") ? { status: "ok" } : url.endsWith("/v1/embeddings") ? { data: [{ index: 0, embedding: VECTOR(16) }] } : null),
+  });
+  const c = crearClienteEmbed(OPC, f.deps);
+  const r = await c.embeber(["hola"]);
+  assert.equal(r.ok && "recortados" in r, false);
 });

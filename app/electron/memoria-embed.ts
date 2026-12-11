@@ -15,6 +15,10 @@ const SONDEO_MS = 1500;
 const ESPERA_ARRANQUE_INTENTOS = 60;
 const ESPERA_ARRANQUE_CADA_MS = 500;
 const PEDIDO_MS = 60_000;
+/** Contexto del servidor (`-c`). El lote físico (`-ub`) va igual a `-b` y al contexto: así un fragmento largo no lo rechaza. */
+export const CONTEXTO_TOKENS = 2048;
+/** Tope de caracteres por entrada: con ~1 carácter por token como peor caso, nunca pasa del contexto. Lo que pasa se recorta y se cuenta. */
+export const MAX_CARACTERES = CONTEXTO_TOKENS;
 
 export type OpcionesEmbed = {
   /** Servidor ya corriendo (`http://127.0.0.1:8080`). Vacío: sólo se prueba Ollama en Linux y, si hay binario, se lanza uno. */
@@ -45,7 +49,7 @@ export type DepsEmbed = {
 };
 
 export type ResultadoEmbed =
-  | { ok: true; vectores: number[][]; origen: "openai" | "ollama" | "lanzado" | "vacio" }
+  | { ok: true; vectores: number[][]; origen: "openai" | "ollama" | "lanzado" | "vacio"; recortados?: number }
   | { ok: false; motivo: "sin-servidor" | "fallo" | "respuesta-rara" };
 
 /** Recorta a `dims` y normaliza L2, así el coseno después es un producto punto. Si el modelo da menos dims, se usa lo que hay. */
@@ -122,7 +126,7 @@ export function crearClienteEmbed(op: OpcionesEmbed, d: DepsEmbed) {
     if (!(await d.existe(op.archivoModelo))) return null;
     if (d.plataforma !== "linux" && !(await d.existe(op.binario))) return null;
     const base = `http://127.0.0.1:${puertoLocal}`;
-    const argsLlama = ["--embedding", "-m", op.archivoModelo, "--host", "127.0.0.1", "--port", String(puertoLocal), "-c", "2048", "-ngl", "0", "--threads", String(op.hilos ?? 4)];
+    const argsLlama = ["--embedding", "-m", op.archivoModelo, "--host", "127.0.0.1", "--port", String(puertoLocal), "-c", String(CONTEXTO_TOKENS), "-b", String(CONTEXTO_TOKENS), "-ub", String(CONTEXTO_TOKENS), "-ngl", "0", "--threads", String(op.hilos ?? 4)];
     // Linux: el cgroup de los workers (con su tope de CPU). Windows: el binario directo (paraLanzar en el lanzador real).
     const [cmd, args] = d.plataforma === "linux" ? ["systemd-run", ["--user", "--scope", "--quiet", "--slice=trama-workers.slice", op.binario, ...argsLlama]] : [op.binario, argsLlama];
     // Si se cae solo, se olvida el destino (el próximo pedido lo vuelve a lanzar).
@@ -158,7 +162,14 @@ export function crearClienteEmbed(op: OpcionesEmbed, d: DepsEmbed) {
     if (textos.length === 0) return { ok: true, vectores: [], origen: "vacio" };
     const dest = await asegurar();
     if (!dest) return { ok: false, motivo: "sin-servidor" };
-    const entradas = textos.map((t) => prefijo + t);
+    // Una entrada que aun así pasa del tope se recorta (sin perder el resto del lote) y se cuenta.
+    let recortados = 0;
+    const entradas = textos.map((t) => {
+      const e = prefijo + t;
+      if (e.length <= MAX_CARACTERES) return e;
+      recortados++;
+      return e.slice(0, MAX_CARACTERES);
+    });
     const pedido =
       dest.formato === "ollama"
         ? { url: `${dest.base}/api/embed`, cuerpo: { model: op.modelo, input: entradas, options: { num_gpu: 0 }, keep_alive: "2m" } }
@@ -168,7 +179,7 @@ export function crearClienteEmbed(op: OpcionesEmbed, d: DepsEmbed) {
     if (r === null) return { ok: false, motivo: "fallo" };
     const crudos = extraer(r, dest.formato, textos.length);
     if (!crudos) return { ok: false, motivo: "respuesta-rara" };
-    return { ok: true, vectores: crudos.map((v) => normalizar(v, dims)), origen: dest.origen };
+    return { ok: true, vectores: crudos.map((v) => normalizar(v, dims)), origen: dest.origen, ...(recortados > 0 ? { recortados } : {}) };
   }
 
   return {
