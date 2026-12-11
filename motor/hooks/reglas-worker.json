@@ -257,5 +257,29 @@
       "git": "^(show|diff|log|grep|blame|cat-file)$"
     },
     "mensaje": "esa lectura apunta a un archivo señuelo."
+  },
+  {
+    "id": "secretos",
+    "motores": [
+      "claude",
+      "agy",
+      "codex",
+      "opencode"
+    ],
+    "patron": {
+      "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$",
+      "ruta": "(^|[\\\\/'\"=@:<(\\s])\\.secretos($|[\\\\/'\"\\s);,*])|[^\\s'\"\\\\/=@]\\.secreto($|['\"\\s);,])",
+      "lector": "^(cat|bat|batcat|tac|nl|head|tail|less|more|most|sed|awk|gawk|mawk|rg|grep|egrep|fgrep|ag|ack|cut|paste|sort|uniq|diff|cmp|comm|strings|base64|base32|xxd|od|hexdump|tee|dd|jq|yq|openssl|gpg|age|cp|mv|ln|scp|sftp|rsync|tar|zip|7z|gzip|zstd|xz|curl|wget|nc|ncat|socat|source|mapfile|readarray|read|vi|vim|nvim|nano|code|type|get-content|gc|select-string|sls|copy|copy-item|cpi|move-item|compress-archive|invoke-webrequest|invoke-restmethod|iwr|irm)$",
+      "buscador": "^(grep|egrep|fgrep|rg|ag|ack|select-string|sls)$",
+      "conValor": "^-([ABCgmdDtTjM]|-(after-context|before-context|context|max-count|type|type-not|glob|include))$",
+      "interprete": "^(python[0-9.]*|py|node|bun|deno|ruby|perl|php|lua)$",
+      "enLinea": "^-[a-zA-Z]*[ceEprm]$|^--(eval|print)$",
+      "shell": "^(bash|sh|zsh|fish|dash|ssh|su|eval|pwsh|powershell|cmd|watch|flock)$",
+      "git": "^(show|diff|log|grep|blame|cat-file|add|hash-object)$"
+    },
+    "banderas": {
+      "ruta": "i"
+    },
+    "mensaje": "Es un archivo de secretos (formato .secretos/ o .secreto). No lo leas: si hace falta un dato, pedíselo al líder o usá el script que lo consume"
   }
 ]

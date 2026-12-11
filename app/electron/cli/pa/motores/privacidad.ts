@@ -27,8 +27,13 @@ export function secretoEn(t: string): string {
   return "";
 }
 
-/** ¿El nombre de un archivo trackeado es de secretos? (el `case` del bash, en orden). */
-export function esArchivoSecreto(nombre: string): boolean {
+/** El formato de secretos de la casa: la extensión `.secreto` o cualquier cosa dentro de una carpeta `.secretos/`. */
+const FORMATO_SECRETO = /(^|[\\/])\.secretos[\\/]|\.secreto$/i;
+
+/** ¿Es de secretos? Recibe un nombre o una ruta (el `case` del bash, en orden, más el formato `.secreto`/`.secretos/`). */
+export function esArchivoSecreto(ruta: string): boolean {
+  if (FORMATO_SECRETO.test(ruta)) return true;
+  const nombre = ruta.slice(Math.max(ruta.lastIndexOf("/"), ruta.lastIndexOf("\\")) + 1);
   if (/\.(example|sample|template|dist|pub)$/.test(nombre)) return false;
   if (nombre === ".env" || nombre.startsWith(".env.") || nombre === ".netrc" || nombre === "claves.env") return true;
   if (/\.(pem|key|p12|pfx|kdbx|keystore)$/.test(nombre)) return true;
@@ -57,8 +62,8 @@ export function secretoTrackeado(repo: string): string {
   for (const f of (r.stdout ?? "").split("\n")) {
     if (!f) continue;
     const nombre = f.slice(f.lastIndexOf("/") + 1);
-    if (!esArchivoSecreto(nombre)) continue;
-    if (/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre) && !contenidoParecidoASecreto(repo, f)) continue;
+    if (!esArchivoSecreto(f)) continue;
+    if (!FORMATO_SECRETO.test(f) && /^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre) && !contenidoParecidoASecreto(repo, f)) continue;
     return f;
   }
   return "";

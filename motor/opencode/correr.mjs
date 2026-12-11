@@ -31,7 +31,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
-import { conModeloChico, conPermisoFuera, esErrorCuota, esGratis, esModeloGo, esNvidia, esWinRuta, mensajeCuotaGo, mensajeCuotaOpencode, paraLanzar, parsearModelo, planOpencode, resolverOpencode, rutaEstadoPa } from "./config.mjs";
+import { conModeloChico, conGuardia, conPermisoFuera, esErrorCuota, esGratis, esModeloGo, esNvidia, esWinRuta, mensajeCuotaGo, mensajeCuotaOpencode, paraLanzar, parsearModelo, planOpencode, resolverOpencode, rutaEstadoPa } from "./config.mjs";
 
 /** ¿Es una cuenta agregada de OpenCode (la que pone `cuentas env`: TRAMA_OPENCODE_CUENTA con un id válido que no es la de siempre)? */
 export const cuentaAgregada = (env = process.env) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(env.TRAMA_OPENCODE_CUENTA ?? "") && env.TRAMA_OPENCODE_CUENTA !== "opencode";
@@ -206,8 +206,10 @@ async function main() {
   // Siempre un servidor propio (--standalone), también con la cuenta de siempre: el servicio de fondo de la persona no aplica la config de este
   // proceso (incluido `permission.external_directory`). OpenCode 1.x corre sin servicio y no necesita el flag.
   const aparte = tiene("--standalone") ? ["--standalone"] : [];
-  const lRun = paraLanzar(bin, ["run", "--format", "json", ...aparte, ...pensar, "-m", prov.valor, ...variante], env);
-  const hijo = spawn(lRun.file, lRun.args, { cwd: a.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(lRun.verbatim ? { windowsVerbatimArguments: true } : {}) });
+  // El candado de archivos de secretos (guardia/): sólo en la corrida, no en el `--help` de arriba.
+  const envRun = conGuardia(env, aparte.length > 0);
+  const lRun = paraLanzar(bin, ["run", "--format", "json", ...aparte, ...pensar, "-m", prov.valor, ...variante], envRun);
+  const hijo = spawn(lRun.file, lRun.args, { cwd: a.cwd, env: envRun, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(lRun.verbatim ? { windowsVerbatimArguments: true } : {}) });
   const eventos = [];
   let resto = "";
   let stderr = "";

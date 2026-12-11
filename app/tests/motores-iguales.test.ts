@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { privacidad } from "../electron/cli/pa/motores/privacidad.ts";
+import { esArchivoSecreto, privacidad } from "../electron/cli/pa/motores/privacidad.ts";
 import { armarLlamada, type DatosLlamada } from "../electron/cli/pa/motores/llamada.ts";
 // @ts-expect-error: modulo .mjs sin tipos (el runner de pa no tiene TypeScript)
 import * as cfg from "../../motor/opencode/config.mjs";
@@ -254,4 +254,19 @@ test("opencode worker: external_directory queda en allow (salir del worktree com
   };
   const env = cfg.conPermisoFuera({}, "allow", path.join(os.tmpdir(), "motores-oc-home"), sinArchivos);
   assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT), { permission: { external_directory: "allow" } });
+});
+
+test("privacidad: .secreto y cualquier ruta dentro de .secretos/ son archivos de secretos", () => {
+  for (const n of ["immich.secreto", "x/y/c.secreto", ".secretos/x", "a/.secretos/notas.md", ".secretos/credentials.py", ".secretos\\clave.pub"]) assert.ok(esArchivoSecreto(n), n);
+  for (const n of ["secretos.md", "docs/secreto-de-cocina.txt", "docs/.secretos.md", "claves.env.example"]) assert.ok(!esArchivoSecreto(n), n);
+});
+
+test("privacidad: un repo que trackea algo en .secretos/ sale con candado", () => {
+  const r = repoLimpio();
+  try {
+    trackear(r.dir, ".secretos/credentials.py", "X = 1\n");
+    assert.equal(privacidad(r.dir, "git status"), "el repo trackea un archivo de secretos (.secretos/credentials.py)");
+  } finally {
+    r.limpiar();
+  }
 });

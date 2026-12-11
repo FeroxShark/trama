@@ -5,6 +5,7 @@
 //
 // Convención de modelo en Trama: `opencode:<proveedor>/<modelo>`, p. ej. `opencode:opencode/deepseek-v4.1-flash-free` (lo que imprime
 // `opencode models`, con el prefijo). El modelo puede llevar `:` y `/` (se parte en la primera `/`).
+import { fileURLToPath } from "node:url";
 import { accessSync, constants, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -207,4 +208,23 @@ export function conPermisoFuera(env = process.env, valor = "allow", home = os.ho
     }
   }
   return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...previo, permission: { ...permiso, external_directory: valor } }) };
+}
+
+/**
+ * Suma el plugin de guardia (`guardia/`, el candado de archivos de secretos) a la config de este proceso: opencode no tiene hooks de
+ * shell. 2.x lee `plugins` (carpetas) y 1.x `plugin` (archivos).
+ */
+export function conGuardia(env = process.env, v2 = true) {
+  let previo = {};
+  try {
+    const p = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
+    if (p && typeof p === "object" && !Array.isArray(p)) previo = p;
+  } catch {
+    /* una config rota no puede dejar al worker sin guardia */
+  }
+  const clave = v2 ? "plugins" : "plugin";
+  const carpeta = new URL("./guardia/", import.meta.url);
+  const ruta = v2 ? fileURLToPath(carpeta).replace(/[\\/]$/, "") : new URL("index.mjs", carpeta).href;
+  const ya = Array.isArray(previo[clave]) ? previo[clave] : [];
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...previo, [clave]: [...ya, ruta] }) };
 }

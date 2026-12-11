@@ -82,8 +82,12 @@ case "$herramienta" in
   read_url_content) nombre=WebFetch ;;
   *) nombre="$herramienta" ;;
 esac
-claude_json="$(jq -cn --arg t "$nombre" --arg c "$cmd" --arg f "$archivo" \
-  '{tool_name:$t, tool_input:({} + (if $c != "" then {command:$c, timeout:600000} else {} end)
+# Dónde buscan grep_search y find_by_name: lo mira el candado de archivos de secretos.
+busca_en="$(campo '.toolCall.args.SearchPath')"
+[[ -z "$busca_en" ]] && busca_en="$(campo '.toolCall.args.SearchDirectory')"
+claude_json="$(jq -cn --arg t "$nombre" --arg c "$cmd" --arg f "$archivo" --arg p "$busca_en" \
+  --arg g "$(campo '.toolCall.args.Includes')" --arg n "$(campo '.toolCall.args.Pattern')" \
+  '{tool_name:$t, tool_input:({path:$p, glob:$g, pattern:$n} + (if $c != "" then {command:$c, timeout:600000} else {} end)
                                  + (if $f != "" then {file_path:$f} else {} end))}')"
 
 if [[ "$fase" == post ]]; then

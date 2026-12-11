@@ -146,7 +146,14 @@ const NOMBRES = {
 const nombre = Object.hasOwn(NOMBRES, herramienta) ? NOMBRES[herramienta] : herramienta;
 const claudeJson = JSON.stringify({
   tool_name: nombre,
-  tool_input: { ...(cmd !== "" ? { command: cmd, timeout: 600000 } : {}), ...(archivo !== "" ? { file_path: archivo } : {}) },
+  tool_input: {
+    ...(cmd !== "" ? { command: cmd, timeout: 600000 } : {}),
+    ...(archivo !== "" ? { file_path: archivo } : {}),
+    // Dónde buscan grep_search y find_by_name: lo mira el candado de archivos de secretos.
+    path: campo("toolCall", "args", "SearchPath") || campo("toolCall", "args", "SearchDirectory"),
+    glob: campo("toolCall", "args", "Includes"),
+    pattern: campo("toolCall", "args", "Pattern"),
+  },
 });
 
 if (fase === "post") {

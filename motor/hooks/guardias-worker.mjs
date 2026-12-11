@@ -30,7 +30,7 @@ function comandos(texto) {
     hayPalabra = false;
   };
   for (const pieza of texto.matchAll(piezas)) {
-    if (pieza.index !== fin) return grupos;
+    if (pieza.index !== fin) return grupos.filter((g) => g.length > 0);
     fin += pieza[0].length;
     const t = pieza[0];
     if (/^[\n;&|()]$/.test(t)) {
@@ -112,17 +112,113 @@ function leerMensaje(archivo) {
   }
 }
 
+// --- Archivos de secretos (`.secretos/` y `*.secreto`): se pueden nombrar y listar, nunca leer, buscar, copiar ni mandar. ---
+
+const canonica = (ruta) => {
+  try { return realpathSync(ruta); } catch { return ruta; }
+};
+
+/** ¿El texto nombra un secreto, o es un enlace que apunta a uno? */
+function esSecreto(motor, texto, cwd, casa) {
+  if (coincide(motor, "secretos", "ruta", texto)) return true;
+  if (texto.startsWith("-") || /[\n*?]/.test(texto)) return false;
+  const local = rutaLocal(texto, cwd, casa);
+  const real = canonica(local);
+  return real !== local && coincide(motor, "secretos", "ruta", real);
+}
+
+/** Los argumentos que un programa podría abrir: sin el patrón de grep/rg, las exclusiones ni el destino de un `>`. */
+function leidos(motor, args) {
+  const gitGrep = args[0] === "git" && args.includes("grep");
+  const buscador = args.findIndex((a) => (gitGrep ? a === "grep" : coincide(motor, "secretos", "buscador", binario(a))));
+  let patronPendiente = buscador >= 0 && !args.some((a) => /^(-[a-zA-Z]*[ef]|--regexp.*|--file.*|-Pattern)$/.test(a));
+  const res = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === ">") { i++; continue; }
+    if (/^(--exclude|--iglob=!|--glob=!|!)/.test(a)) continue;
+    if (patronPendiente && i > buscador && !a.startsWith("-") && a !== "<" && !coincide(motor, "secretos", "conValor", args[i - 1])) {
+      patronPendiente = false;
+      continue;
+    }
+    res.push(a);
+  }
+  return res;
+}
+
+function lecturaDeSecreto(motor, comando, cwd, casa, nivel = 0) {
+  const grupos = comandos(comando);
+  const variables = new Set();
+  let adentro = coincide(motor, "secretos", "ruta", cwd);
+  let porTuberia = false;
+  const nombra = (t) => esSecreto(motor, t, cwd, casa) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
+  const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
+  const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, casa, nivel + 1);
+  for (const args of grupos) {
+    const [programa = "", ...resto] = args;
+    const bin = binario(programa);
+    const asignada = /^([A-Za-z_]\w*)=(.+)$/s.exec(programa === "export" ? resto[0] ?? "" : programa);
+    if (asignada && nombra(asignada[2])) variables.add(asignada[1]);
+    if (bin === "for" && resto.slice(2).some(nombra)) variables.add(resto[0]);
+    if (/^(cd|pushd|set-location)$/.test(bin)) {
+      adentro = resto.some(nombra);
+      continue;
+    }
+    // `$(…)` y las comillas invertidas dentro de comillas dobles también se ejecutan.
+    if (args.some((a) => [...a.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)].some((m) => otroComando(m[1] ?? m[2])))) return true;
+    // Un comando entre comillas para otro shell (`bash -c`, `ssh servidor '…'`).
+    if (args.some((a) => coincide(motor, "secretos", "shell", binario(a))) && args.some((a) => /\s/.test(a) && otroComando(a))) return true;
+
+    const abre = leidos(motor, args);
+    // `.` sólo es `source` como programa: en `find . -name` es una carpeta.
+    const desde = programa === "." ? 0 : abre.findIndex(lector);
+    if (desde >= 0) {
+      if (adentro || abre.slice(desde + 1).some(nombra)) return true;
+      if (args.some((a) => binario(a) === "xargs")) porTuberia = true;
+    }
+    if (args.includes("-exec") && abre.some(lector) && args.some(nombra)) return true;
+    for (let i = 1; i < args.length - 1; i++) {
+      if (args[i] === "<" && args[i - 1] !== "<" && args[i + 1] !== "<" && nombra(args[i + 1])) return true;
+    }
+
+    const i = args.findIndex((a) => coincide(motor, "secretos", "interprete", binario(a)));
+    if (i >= 0) {
+      for (let j = i + 1; j < args.length && args[j].startsWith("-"); j++) {
+        if (coincide(motor, "secretos", "enLinea", args[j]) && args.slice(j + 1).some(nombra)) return true;
+      }
+      // Un programa por heredoc: sus líneas quedan en otros grupos, así que se mira el comando entero.
+      if (args.some((a, j) => a === "<" && args[j + 1] === "<") && coincide(motor, "secretos", "ruta", comando)) return true;
+    }
+  }
+  return porTuberia && grupos.some((g) => g.some(nombra));
+}
+
+function guardiaSecretos(motor, herramienta, entrada, cwd, env) {
+  if (!coincide(motor, "secretos", "herramienta", herramienta)) return null;
+  const casa = env.HOME || env.USERPROFILE || homedir();
+  // En Grep `pattern` es lo que se busca (nombrar vale); en Glob son los archivos.
+  const rutas = [entrada.file_path, entrada.path, entrada.glob, herramienta === "Glob" ? entrada.pattern : ""]
+    .filter((r) => typeof r === "string" && r);
+  const niega = rutas.some((r) => esSecreto(motor, r, cwd, casa)) ||
+    (typeof entrada.command === "string" && lecturaDeSecreto(motor, entrada.command, cwd, casa));
+  return niega ? mensaje(motor, "secretos") : null;
+}
+
 export function guardiaGitWorker(motor, args, cwd = process.cwd(), env = process.env) {
   const { sub, resto } = subcomandoGit(args);
   const dir = conGitCwd(args, cwd);
   const listado = path.join(configTrama(env), "senuelos");
   if (sub === "commit") {
     const { mensajes, archivos } = mensajesDeCommit(resto);
+    if (archivos.some((f) => coincide(motor, "secretos", "ruta", f))) return mensaje(motor, "secretos");
     if (esSenuelo(archivos, dir, env, listado)) return mensaje(motor, "senuelo");
     const textos = [...mensajes, ...archivos.map((f) => leerMensaje(path.resolve(dir, f)))];
     if (textos.some((t) => t.split(/\r?\n/).some((linea) => coincide(motor, "firma", "linea", linea)))) {
       return mensaje(motor, "firma");
     }
+  } else if (coincide(motor, "secretos", "git", sub) && leidos(motor, ["git", sub, ...resto]).slice(2)
+    .some((a) => esSecreto(motor, a, dir, env.HOME || env.USERPROFILE || homedir()))) {
+    return mensaje(motor, "secretos");
   } else if (coincide(motor, "senuelo", "git", sub) && esSenuelo(resto, dir, env, listado)) {
     return mensaje(motor, "senuelo");
   }
@@ -203,6 +299,9 @@ export function guardiasWorker(motor, doc, env = process.env) {
   const cwd = entrada.workdir || doc?.cwd || process.cwd();
   const config = configTrama(env);
   const grupos = typeof entrada.command === "string" ? comandos(entrada.command) : [];
+
+  const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
+  if (secreto) return secreto;
 
   if (coincide(motor, "senuelo", "herramienta", herramienta)) {
     const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap((args) => rutasLeidas(motor, args))].filter((r) => typeof r === "string" && r);
