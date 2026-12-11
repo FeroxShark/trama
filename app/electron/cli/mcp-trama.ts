@@ -128,6 +128,26 @@ export const HERRAMIENTAS = [
     },
   },
   {
+    name: "buscar_memoria",
+    description:
+      "Busca en la memoria de Trama (hilos, notas de memoria del líder, el tablero y los .md de los proyectos) por sentido y por palabras; dice la ruta y las líneas de cada resultado. Con `maquina`, también las otras máquinas.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        consulta: { type: "string", description: "Lo que se busca, en lenguaje natural o con palabras clave." },
+        fuentes: {
+          type: "array",
+          items: { type: "string", enum: ["hilo", "memoria", "tablero", "doc"] },
+          description: "Opcional: sólo estas fuentes (hilo, memoria, tablero, doc).",
+        },
+        proyecto: { type: "string", description: "Opcional: sólo los de este proyecto." },
+        maquina: { type: "string", description: "Opcional: \"local\", \"todas\" o el alias de una máquina de Trama. Sin él, \"todas\" si hay otra máquina conectada." },
+        limite: { type: "number", minimum: 1, maximum: 25, default: 8, description: "Cuántos devolver como mucho (default 8, máximo 25)." },
+      },
+      required: ["consulta"],
+    },
+  },
+  {
     name: "buscar_hilos",
     description: "Busca en el historial de hilos (corridas de pa de todos los proyectos) por palabras en la tarea, el resultado, la decisión o la rama.",
     inputSchema: {
@@ -227,6 +247,67 @@ export function respuestaConTope(filas: J[], comoPedir: string): string {
   return texto + aviso(filas.length - quedan);
 }
 
+const FUENTES_MEMORIA = ["hilo", "memoria", "tablero", "doc"] as const;
+
+/**
+ * `buscar_memoria`: pide `memoria:buscar` al motor y lo devuelve como texto. Arriba van los avisos (modo sólo palabras, máquinas
+ * que no respondieron); después las filas JSON, recortadas para que todo entre en `TOPE_RESPUESTA`.
+ */
+async function buscarMemoria(a: J, d: Deps): Promise<string> {
+  const consulta = texto(a.consulta);
+  if (!consulta) falla("falta la consulta a buscar");
+  const fuentes = Array.isArray(a.fuentes) ? a.fuentes.map((f) => texto(f)) : [];
+  const malas = fuentes.filter((f) => !(FUENTES_MEMORIA as readonly string[]).includes(f));
+  if (malas.length) falla(`fuentes inválidas: ${corto(malas.join(", "), 60)} (sirven ${FUENTES_MEMORIA.join(", ")})`);
+  const proyecto = texto(a.proyecto);
+  if (proyecto && !SLUG.test(proyecto)) falla("proyecto inválido");
+  const maquina = texto(a.maquina);
+  if (maquina && !MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
+  const limite = a.limite === undefined ? 8 : Number(a.limite);
+  if (!Number.isInteger(limite) || limite < 1 || limite > 25) falla("limite inválido: tiene que ser un número entero de 1 a 25");
+
+  const pedido = {
+    consulta,
+    limite,
+    ...(fuentes.length ? { fuentes } : {}),
+    ...(proyecto ? { proyecto } : {}),
+    ...(maquina ? { maquina } : {}),
+  };
+  let r: J | null;
+  try {
+    r = (await d.motor("memoria:buscar", [pedido])) as J | null;
+  } catch (e) {
+    return `no pude consultar la memoria: ${(e as Error).message}`;
+  }
+  if (!r || typeof r !== "object") return "no pude consultar la memoria: Trama no devolvió resultados";
+  if (r.activa === false) return "La memoria buscable está apagada en Trama: no hay índice que consultar.";
+
+  const avisos: string[] = [];
+  if (r.modo === "palabras") avisos.push("Modo sólo por palabras: no hay embebedor activo, así que no se buscó por sentido.");
+  if (Array.isArray(r.sin_respuesta) && r.sin_respuesta.length) avisos.push(`No respondieron las máquinas: ${r.sin_respuesta.map((x: unknown) => corto(x, 40)).join(", ")}. Sus resultados no están.`);
+  const filas: J[] = (Array.isArray(r.resultados) ? r.resultados : [])
+    .filter((h: unknown): h is J => !!h && typeof h === "object")
+    .map((h: J) => ({
+      fuente: h.fuente,
+      titulo: corto(h.titulo, 120),
+      ruta: h.ruta,
+      lineas: `${h.linea_inicio}-${h.linea_fin}`,
+      proyecto: h.proyecto,
+      ...(h.maquina ? { maquina: h.maquina } : {}),
+      fecha: typeof h.fecha === "number" ? new Date(h.fecha).toISOString().slice(0, 10) : null,
+      fragmento: corto(h.fragmento, 350),
+    }));
+  if (!filas.length) avisos.push("Sin resultados.");
+  const cabecera = avisos.join("\n");
+  const cuerpo = (n: number) => JSON.stringify(filas.slice(0, n));
+  const aviso = (afuera: number) => `\n… ${afuera} ${afuera === 1 ? "resultado más quedó afuera" : "resultados más quedaron afuera"} por el tope de ${TOPE_RESPUESTA} caracteres; pedí menos con \`limite\`, o acotá con \`fuentes\` o \`proyecto\`.`;
+  const pre = cabecera ? `${cabecera}\n` : "";
+  let n = filas.length;
+  // Se sacan filas del final hasta que la cabecera, el JSON y el aviso entran; siempre queda la primera.
+  while (n > 1 && pre.length + cuerpo(n).length + aviso(filas.length - n).length > TOPE_RESPUESTA) n--;
+  return pre + (filas.length ? cuerpo(n) : "") + (n < filas.length ? aviso(filas.length - n) : "");
+}
+
 async function hilos(d: Deps, todo: boolean): Promise<J[]> {
   const r = await d.pa(["--hilos", "--json", ...(todo ? ["--todo"] : [])], 60_000);
   if (r.rc !== 0) falla(`pa --hilos salió con ${r.rc}: ${corto(r.err, 400)}`);
@@ -321,6 +402,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const l = (await hilos(d, false)).filter((h) => (!proyecto || h.proyecto === proyecto) && (todos || ACTIVOS.has(String(h.estado)) || h.en_cola === true));
     return respuestaConTope(l.slice(0, 60).map(fila), "pedí menos con `proyecto`, o sin `todos` para ver sólo los que trabajan.");
   }
+  if (nombre === "buscar_memoria") return buscarMemoria(a, d);
   if (nombre === "buscar_hilos") {
     const palabras = texto(a.texto).toLowerCase().split(/\s+/).filter(Boolean);
     if (!palabras.length) falla("falta el texto a buscar");
