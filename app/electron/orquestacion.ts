@@ -4,7 +4,6 @@
 import { execFile } from "node:child_process";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { errorT } from "./errores.ts";
 import { aceptaArgvAuditar, familiaRevisor, revisionSugerida } from "./auditor-cruzado.ts";
 import { ID } from "./pa.js";
@@ -117,7 +116,9 @@ export function argvAuditar(x: PedidoAuditar, nombre: string): string[] {
 export async function medirRama(repo: string, base: string, rama: string): Promise<{ lineas: number; rutas: string[] }> {
   // `--end-of-options`: un nombre con "-" adelante no puede colarse como flag. `-z`: las rutas salen sin comillas ni escapes.
   const args = ["-C", repo, "diff", "--numstat", "-z", "--no-renames", "--end-of-options", `${base}...${rama}`, "--"];
-  const { stdout } = await promisify(execFile)("git", args, { windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+  const stdout = await new Promise<string>((si, no) => {
+    execFile("git", args, { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (e, out) => (e ? no(e) : si(out)));
+  });
   let lineas = 0;
   const rutas: string[] = [];
   for (const registro of stdout.split("\0")) {
