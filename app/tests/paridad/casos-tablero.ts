@@ -65,6 +65,7 @@ const casosDeTablero: Caso[] = [
   tb("ayuda: abreviada (--he)", [p(["--he"], 0)]),
   tb("ayuda: agregar -h", [p(["agregar", "-h"], 0)]),
   tb("ayuda: responder -h", [p(["responder", "-h"], 0)]),
+  tb("ayuda: respuestas -h", [p(["respuestas", "-h"], 0)]),
   tb("uso: comando que no existe", [p(["zz"], 2)]),
   tb("uso: opción suelta antes del comando", [p(["--foo", "listar"], 2)]),
   tb("uso: ver sin id", [p(["ver"], 2)]),
