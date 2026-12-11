@@ -156,9 +156,9 @@ export async function cmdTraspaso(pa: Pa): Promise<number> {
     p(`- ${slug} · id ${t} · ${n} commit(s) · \`pa '${slug}' --integrar ${t}\``);
   }
   if (!hubo) p("(nada)");
-  p();
   // Sólo con la capacidad prendida: sin ella el traspaso queda igual que antes.
   if (pa.env.TRAMA_WORKERS_REMOTOS === "1" && yo) {
+    p();
     p("## Encargos en otra máquina");
     for (const l of await encargosRemotos(yo, motorReal(pa.env))) p(l);
     p();
