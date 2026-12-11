@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import type { Lider } from "../../datos/contrato";
 import type { Como } from "../../barra/arbol";
+import { useRemoto } from "../../barra/Fila";
+import { IconoMaquina, MaquinaMigas } from "../../barra/Maquina";
 import { t as tr } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import { clasificar } from "../actividad-logica";
@@ -114,6 +116,9 @@ export function CajonNodo({
   useIdioma();
   const h = nodo.hilo ?? null;
   const sub = nodo.subagente ?? null;
+  // Encargo en otra máquina: sin conexión queda lo guardado, y sólo se ofrece lo que se le puede pedir.
+  const remoto = useRemoto(h);
+  const manda = remoto?.manda ?? true;
   const orq = nodo.tipo === "orquestador" ? (nodo.encargo ?? null) : null;
   const esLider = nodo.tipo === "lider";
   const idPasos = nodo.tipo === "worker" && h ? h.id : nodo.tipo === "subagente" && nodo.claveSub ? nodo.claveSub : null;
@@ -186,28 +191,38 @@ export function CajonNodo({
           {etiquetaEstado(nodo.estado)}
         </span>
         <span className="flujo-cajon-meta" title={meta}>{meta}</span>
+        {remoto ? (
+          remoto.estado === "conectada" ? (
+            <MaquinaMigas maquina={remoto.id} />
+          ) : (
+            <span className="maq-m" data-maquina-estado={remoto.estado} role="status">
+              <IconoMaquina maquina={remoto.id} />
+              {remoto.estado === "conectando" ? tr("maquina.estadoConectando") : tr(remoto.estado === "soloLectura" ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: remoto.nombre })}
+            </span>
+          )
+        ) : null}
         <div className="flujo-cajon-acciones">
           {h && acciones ? (
             <>
-              {nodo.estado === "run" || nodo.estado === "queue" ? (
+              {manda && (nodo.estado === "run" || nodo.estado === "queue") ? (
                 <button type="button" className="flujo-cajon-btn" data-tono="critico" onClick={() => acciones.alCerrarWorker(h.id)}>
                   <Square size={11} strokeWidth={2} aria-hidden />
                   {tr("accion.parar")}
                 </button>
               ) : null}
-              {nodo.estado === "error" && h.commits > 0 ? (
+              {manda && nodo.estado === "error" && h.commits > 0 ? (
                 <button type="button" className="flujo-cajon-btn" data-tono="acento" onClick={() => acciones.alRetomarWorker(h.id)}>
                   <RotateCcw size={11} strokeWidth={2} aria-hidden />
                   {tr("flujo.retomar")}
                 </button>
               ) : null}
-              {nodo.estado === "ok" && h.rama && !h.leer ? (
+              {manda && nodo.estado === "ok" && h.rama && !h.leer ? (
                 <button type="button" className="flujo-cajon-btn" data-tono="acento" onClick={() => acciones.alCerrarWorker(h.id, "integrar")}>
                   <CheckCircle2 size={11} strokeWidth={2} aria-hidden />
                   {tr("accion.integrar")}
                 </button>
               ) : null}
-              {acciones.alAbrirHilo ? (
+              {(remoto?.abre ?? true) && acciones.alAbrirHilo ? (
                 <button type="button" className="flujo-cajon-btn" data-tono="prim" onClick={() => acciones.alAbrirHilo(h.id)}>
                   <ArrowUpRight size={12} strokeWidth={2} aria-hidden />
                   {tr("flujo.abrirHilo")}

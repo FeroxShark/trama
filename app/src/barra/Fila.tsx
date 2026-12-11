@@ -24,6 +24,7 @@ import { Tierno, useTiernos } from "../hilo/Tierno";
 import { motion } from "motion/react";
 import { RESORTE } from "../movimiento";
 import { IconoMaquina } from "./Maquina";
+import { nombreMaquina, useMaquinas } from "../maquinas";
 import { MarcaFamilia } from "./MarcaFamilia";
 
 // El resorte de las filas vive con el resto del movimiento (src/movimiento.ts); acá se reexporta porque la barra y Ramas lo importan de este archivo.
@@ -31,6 +32,19 @@ export { RESORTE } from "../movimiento";
 
 /** Cuántas veces renderizó una fila: el guion verifica que un tic del reloj no lo mueve. */
 export const renders = { filas: 0 };
+
+/**
+ * Un encargo que corre en otra máquina: la fila trae `maquina` y `jefe_maquina` (lo segundo sólo con `TRAMA_WORKERS_REMOTOS=1`).
+ * `null` en lo demás, que se ve como siempre. `aviso`: qué le pasa a la conexión (`null`, conectada); `abre`: se puede leer;
+ * `manda`: se le puede pedir algo. Lo usan la fila y el detalle del Flow.
+ */
+export function useRemoto(h: Pick<Hilo, "maquina" | "jefe_maquina"> | null) {
+  const m = useMaquinas();
+  if (!h?.maquina || !h.jefe_maquina) return null;
+  const estado = m.otras.find((o) => o.id === h.maquina)?.estado ?? "sinConexion";
+  const nombre = nombreMaquina(m, h.maquina);
+  return { id: h.maquina, nombre, estado, abre: estado === "conectada" || estado === "soloLectura", manda: estado === "conectada" };
+}
 
 type Props = {
   /** Lo pone AnimatePresence (popLayout) para sacar la fila del flujo al irse. */
@@ -61,7 +75,10 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   renders.filas++;
   useIdioma();
   const t = tipoDe(h, estado);
+  const remoto = useRemoto(h);
   const corre = estado === "trabajando" && !h.en_cola;
+  // Sin noticias de su máquina se muestra lo guardado, sin animarlo como si corriera.
+  const enVivo = corre && (remoto?.abre ?? true);
   // Compactando su contexto (la marca del hook): las hojas en vez del glifo, y desde cuándo.
   const compacta = useCompactando(corre ? h.id : null);
   const duraCompacta = useMemo(() => (compacta !== null ? pintorDura(compacta) : null), [compacta]);
@@ -101,7 +118,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
       // Lo cerrado va fuera de su proyecto: lo dice con el color del proyecto (y el nombre, en el tooltip).
       style={t ? undefined : ({ "--h": tonoRiel(h.proyecto) } as CSSProperties)}
     >
-      {corre && !at ? <HiloVivo /> : null}
+      {enVivo && !at ? <HiloVivo /> : null}
       <button
         type="button"
         className="fila wbtn"
@@ -126,10 +143,11 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           <span className="t" data-nuevo={nuevo ? "" : undefined}>
             <Resalte texto={titulo} />
           </span>
-          {corre && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
+          {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
+          {enVivo && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
         </span>
         {/* Con qué modelo, dónde corre y lo demás: en el tooltip (`ficha`). */}
-        <span className="l2" data-tip={[titulo, estadoTip, ficha(h, MODO.maquina)].filter(Boolean).join("\n")}>
+        <span className="l2" data-tip={[titulo, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n")}>
           <ChipMod c={chip} />
           {cache && t && !corre && !at ? <Reloj pintor={cache} className="cache" /> : null}
           {at ? (
@@ -141,6 +159,10 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {error ? (
             <span className="pal error" data-tip={error}>
               {textoError(error)}
+            </span>
+          ) : remoto && !remoto.manda ? (
+            <span className="pal" data-maquina-estado={remoto.estado}>
+              {remoto.estado === "sinConexion" ? tr("maquina.sinConexion", { maquina: remoto.nombre }) : tr(remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
             </span>
           ) : duraCompacta ? (
             <span className="pal" data-compactando>
@@ -154,7 +176,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {sinTiempo ? null : <Reloj pintor={duraCompacta ?? cuando} className="cuando" data-tip={corre && !duraCompacta ? tr("fila.correTip", { cuando: cuandoEpoch(h.inicio) }) : undefined} />}
         </span>
       </button>
-      {settle ? (
+      {settle && (remoto?.manda ?? true) ? (
         <Acciones>
           <AccionesWorker id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="mini" />
         </Acciones>
