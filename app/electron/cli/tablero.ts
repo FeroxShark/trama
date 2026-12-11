@@ -960,7 +960,7 @@ export class Tablero {
     try {
       const r = await fetch(this.panelUrl + ruta, {
         method: metodo,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Panel": "1" },
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
         signal: AbortSignal.timeout(timeoutMs),
       });

@@ -952,7 +952,7 @@ def panel_llamar(metodo, ruta, cuerpo=None, timeout=None):
         return None
     datos = json.dumps(cuerpo).encode("utf-8") if cuerpo is not None else None
     req = urllib.request.Request(PANEL_URL.rstrip("/") + ruta, data=datos, method=metodo,
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", "X-Panel": "1"})
     try:
         with _ABRIR_PANEL.open(req, timeout=timeout or PANEL_TIMEOUT) as r:
             estado, raw = r.status, r.read(1 << 20)
