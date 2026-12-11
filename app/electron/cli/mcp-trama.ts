@@ -12,6 +12,7 @@ import { entornoPa, resolverComando } from "../binario.ts";
 import { carpetaMotor, homeDe, socketMotor } from "../rutas.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { workersRemotosActivos } from "./pa/async.ts";
+import { jefeCampo } from "./pa/entorno.ts";
 
 type Env = Record<string, string | undefined>;
 type J = Record<string, unknown>;
@@ -324,14 +325,20 @@ async function hilos(d: Deps, todo: boolean): Promise<J[]> {
 
 const ACTIVOS = new Set(["trabajando", "colgado"]);
 
+/** El id de sesión del líder, como `pa` (`jefeId`): PA_JEFE_ID, si no PA_JEFE, si no el sessionId de la sesión de Claude de arriba. Sólo vale si es un UUID. */
+export function idLider(env: Env, home = homeDe(env)): string {
+  for (const v of [texto(env.PA_JEFE_ID), texto(env.PA_JEFE), jefeCampo("sessionId", env, home)]) if (SID.test(v)) return v;
+  return "";
+}
+
 /** `lanzar_worker` con `maquina`: el encargo va al motor propio, que lo manda a la otra máquina (canal `workers:entreMaquinas`). */
 async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env): Promise<string> {
   if (!REMOTOS_ON(env)) falla(APAGADO);
   if (!MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
   const usados = SOLO_LOCAL.filter((k) => texto(a[k]));
   if (usados.length || a.mcp === true) falla(`con maquina no van ${[...usados, ...(a.mcp === true ? ["mcp"] : [])].join(", ")}: sólo tarea, modelo, effort e id`);
-  const sid = texto(env.PA_JEFE_ID);
-  if (!SID.test(sid)) falla("falta el líder: PA_JEFE_ID no es el id de sesión de este líder");
+  const sid = idLider(env);
+  if (!SID.test(sid)) falla("falta el líder: no hay id de sesión de este líder (ni PA_JEFE_ID ni la sesión de Claude de arriba)");
   const proyecto = texto(a.proyecto);
   const tarea = typeof a.tarea === "string" ? a.tarea.trim() : "";
   const modelo = texto(a.modelo);
@@ -392,7 +399,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
       if (!r?.ok || !r.valor) falla(`no hay encargo ${corto(id, 60)} en ${maquina}: ${motivoRemoto(r?.motivo)}`);
       return JSON.stringify(r.valor);
     }
-    const sid = texto(env.PA_JEFE_ID);
+    const sid = idLider(env);
     const r = (await d.motor("workers:entreMaquinas", [{ op: "encargos", ...(SID.test(sid) ? { jefe: sid } : {}) }])) as { ok?: boolean; valor?: J[] };
     const filas = r?.ok && Array.isArray(r.valor) ? r.valor.filter((e) => e.maquina === maquina) : [];
     return respuestaConTope(filas, "no hay más encargos de esa máquina en el motor.");
