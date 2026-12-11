@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
 import { carpetaMotor, homeDe, socketMotor } from "../rutas.ts";
 import { esPrincipal } from "./base/principal.ts";
+import { workersRemotosActivos } from "./pa/async.ts";
 
 type Env = Record<string, string | undefined>;
 type J = Record<string, unknown>;
@@ -195,8 +196,8 @@ export const HERRAMIENTAS = [
 /** Campos de lanzar_worker que una máquina remota no lleva (el encargo remoto sólo tiene tarea, modelo, effort y seguir). */
 const SOLO_LOCAL = ["preset", "advisor", "tipo"] as const;
 const MAQUINA = /^[A-Za-z0-9._-]{1,60}$/;
-const REMOTOS_ON = (env: Env) => env.TRAMA_WORKERS_REMOTOS === "1";
-const APAGADO = "las otras máquinas están apagadas: falta TRAMA_WORKERS_REMOTOS=1 en Trama (sin `maquina` todo corre aquí)";
+const REMOTOS_ON = (env: Env) => workersRemotosActivos(env);
+const APAGADO = "las otras máquinas están apagadas: falta encender workers en otra máquina (TRAMA_WORKERS_REMOTOS=1 o `activada: true` en ~/.config/trama/workers-remotos.json); sin `maquina` todo corre aquí";
 
 /** Motivos de `workers:entreMaquinas` que se muestran tal cual al modelo. */
 const motivoRemoto = (m: unknown) => (typeof m === "string" && m ? m : "motivo desconocido");

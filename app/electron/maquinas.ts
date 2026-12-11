@@ -23,6 +23,7 @@ import type { ResultadoMemoria } from "./memoria-hibrida.ts";
 import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
 import { estadoHilos } from "./rutas.ts";
+import { workersRemotosActivos } from "./cli/pa/async.ts";
 import { log, silencio } from "./log.ts";
 
 type Lectura = { n: number; datos: unknown } | { n: number; error: string };
@@ -91,9 +92,9 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   const otras = new Map<string, Otra>();
   const pre = (m: string, id: unknown) => (typeof id === "string" && id ? `${m}:${id}` : id);
   const sinPre = (m: string, id: string) => (id.startsWith(`${m}:`) ? id.slice(m.length + 1) : id);
-  // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1`): sólo con la capacidad encendida se proyecta el jefe remoto.
+  // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1` o `workers-remotos.json`): sólo con la capacidad encendida se proyecta el jefe remoto.
   // Sin ella no cambia nada de lo de siempre y no se mira `jefe_maquina`.
-  const proyectar = process.env.TRAMA_WORKERS_REMOTOS === "1";
+  const proyectar = workersRemotosActivos(process.env);
   /**
    * `jefe_id` en la vista juntada. Con jefe de otra máquina (`jefe_maquina`, el nombre que le da el motor que corre la
    * corrida): va con el prefijo de esa máquina, o sin prefijo si es esta (el líder es de acá). Lo demás, como antes:

@@ -113,7 +113,7 @@ export function resolverContextoRemoto(pa: Pa, idReservadoPedido?: string): Cont
     return { ok: true, jefe: jefeNombre(pa), jefeId: jefeId(pa), jefeMaquina: "", idReservado: "" };
   }
   if (!workersRemotosActivos(pa.env)) {
-    return { ok: false, codigo: 2, mensaje: `pa: la capacidad de workers en otra máquina está apagada por defecto (${ENV_WORKERS_REMOTOS}=1).\n` };
+    return { ok: false, codigo: 2, mensaje: `pa: la capacidad de workers en otra máquina está apagada por defecto (${ENV_WORKERS_REMOTOS}=1, o activada: true en ~/.config/trama/${ARCHIVO_WORKERS_REMOTOS}).\n` };
   }
   if (idReservado) {
     if (!idReservadoValido(idReservado)) {

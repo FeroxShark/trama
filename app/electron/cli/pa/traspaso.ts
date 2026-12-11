@@ -5,6 +5,7 @@ import path from "node:path";
 import { notasDeJefe } from "./cli.ts";
 import { esArchivo, fechaHora, pidCorridaVivo, leerCampo, listar, masViejoQue, nombreRegistry, runningVivo, transcurrido, esCarpeta } from "./corridas.ts";
 import { jefeId, jefeNombre, nombreDueno, type Pa } from "./entorno.ts";
+import { workersRemotosActivos } from "./async.ts";
 import { commitsPendientes } from "./ramas-base.ts";
 import { motorReal, textoEncargo, type Deps } from "../mcp-trama.ts";
 
@@ -156,8 +157,8 @@ export async function cmdTraspaso(pa: Pa): Promise<number> {
     p(`- ${slug} · id ${t} · ${n} commit(s) · \`pa '${slug}' --integrar ${t}\``);
   }
   if (!hubo) p("(nada)");
-  // Sólo con la capacidad prendida: sin ella el traspaso queda igual que antes.
-  if (pa.env.TRAMA_WORKERS_REMOTOS === "1" && yo) {
+  // Sólo con la capacidad prendida (variable o workers-remotos.json): sin ella el traspaso queda igual que antes.
+  if (workersRemotosActivos(pa.env) && yo) {
     p();
     p("## Encargos en otra máquina");
     for (const l of await encargosRemotos(yo, motorReal(pa.env))) p(l);
