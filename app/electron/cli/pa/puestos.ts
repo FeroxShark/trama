@@ -14,6 +14,7 @@ import path from "node:path";
 import { tomar, probar, type AlMensaje, type Lock } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeRunning } from "../base/proc.ts";
 import { salir } from "./entorno.ts";
+import { PAUSA_JUEGO_MS, motivoPoliticaJuego, motivoSinGarantias, type OpcionesJuego } from "./juego-worker.ts";
 import { topeDeGrupo, type TopeVivos } from "./modelos.ts";
 import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, type Proyecto } from "./worktrees.ts";
 
@@ -265,6 +266,8 @@ export interface OpcionesPuesto {
     grupoDe: (modelo: string, cuenta: string) => string | null;
     actual: () => { modelo: string; cuenta: string };
   };
+  /** La política de juego de un encargo de otra máquina (juego-worker.ts); en una corrida local no se mira. */
+  juego?: OpcionesJuego;
 }
 
 /**
@@ -461,6 +464,10 @@ export class Admision {
   /** `tope_lleno_75`: en primer plano con el tope lleno o sin RAM. Sale 75. */
   topeLleno75(): never {
     const io = this.x.pa.io;
+    if (this.motivoTope.startsWith("juego:")) {
+      io.err(`pa: ${this.motivoTope}. No lanzo; con --async queda en cola hasta que se pueda.\n`);
+      return salir(75);
+    }
     if (this.motivoTope.startsWith("cupo:"))
       io.err(`pa: ${this.motivoTope}. Entre todos los proyectos ya están los que ese cupo aguanta a la vez (tope_vivos de modelos.json; 0 lo apaga):\n`);
     else if (this.motivoTope.startsWith("RAM:"))
@@ -500,16 +507,44 @@ export class Admision {
     if (!this.pedidoS) this.pedidoS = segundos();
   }
 
+  /** Lo que se sabe sin consultar nada: se mira antes de tomar lugar o puesto. */
+  private sinGarantias(): string {
+    return motivoSinGarantias(this.x.pa, this.o.cupo?.actual().modelo ?? "");
+  }
+
+  /** Un encargo remoto no entra: en primer plano sale 75; con --async hace cola con el motivo, sin retener lugar ni puesto. */
+  private async esperarJuego(motivo: string): Promise<void> {
+    if (!this.async) {
+      this.motivoTope = motivo;
+      this.topeLleno75();
+    }
+    this.marcarEspera();
+    mkdirSync(this.x.dir, { recursive: true });
+    this.escribirCola(motivo);
+    await dormir(this.o.juego?.pausaMs ?? PAUSA_JUEGO_MS);
+  }
+
   /** `esperar_lugar`: un --leer no toma puesto pero sí lugar. En primer plano sale 75; con --async hace cola. */
   async esperarLugar(): Promise<void> {
-    while (!(await this.tomarLugar())) {
-      if (!this.async) this.topeLleno75();
-      this.marcarEspera();
-      this.escribirCola(this.motivoTope);
-      await dormir(jitterCola());
+    for (;;) {
+      let negativa = this.sinGarantias();
+      if (!negativa) {
+        if (!(await this.tomarLugar())) {
+          if (!this.async) this.topeLleno75();
+          this.marcarEspera();
+          this.escribirCola(this.motivoTope);
+          await dormir(jitterCola());
+          continue;
+        }
+        // el detector corre sin el candado del tope: no frena la admisión de los demás
+        await this.soltarTope();
+        negativa = motivoPoliticaJuego(this.x.pa, this.o.juego);
+        if (!negativa) break;
+        await this.soltarLugar();
+      }
+      await this.esperarJuego(negativa);
     }
     this.espera = this.pedidoS ? segundos() - this.pedidoS : 0;
-    await this.soltarTope();
     this.sacarCola();
   }
 
@@ -527,6 +562,11 @@ export class Admision {
     const cands = pedido ? [pedido] : Array.from({ length: x.pa.puestos }, (_, i) => String(i + 1));
     for (;;) {
       let motivo: string;
+      const previa = this.sinGarantias();
+      if (previa) {
+        await this.esperarJuego(previa);
+        continue;
+      }
       if (await this.tomarLugar()) {
         for (const k of cands) {
           tocar(lockDePuesto(x, k));
@@ -545,7 +585,13 @@ export class Admision {
         }
         if (this.puestoLock) {
           await this.soltarTope();
-          break;
+          const negativa = motivoPoliticaJuego(x.pa, this.o.juego);
+          if (!negativa) break;
+          await this.soltarPuesto();
+          this.puesto = "";
+          await this.soltarLugar();
+          await this.esperarJuego(negativa);
+          continue;
         }
         await this.soltarLugar();
         await this.soltarTope();
