@@ -18,6 +18,8 @@ type Env = Record<string, string | undefined>;
 export interface OpcionesPrioridad {
   /** Ignora `PA_SIN_SLICE=1` y las anulaciones del detector (pedidos remotos o destinos protegidos). */
   ignorarSinSlice?: boolean;
+  /** Nombre del scope (`pa-corrida-<id>.scope`): así `pa` sabe qué procesos dejó la corrida y los baja al terminar (limpiar-scope.ts). */
+  unidad?: string;
 }
 
 export type EstadoJuego = "si" | "no" | "desconocido";
@@ -113,7 +115,7 @@ export function prefijoBajaPrioridad(
   const envUso = o?.ignorarSinSlice ? sanearEntornoPolitica(env) : env;
   if (!anda(envUso)) return [];
   return [
-    "systemd-run", "--user", "--scope", `--slice=${SLICE_WORKERS}`, "-p", "CPUWeight=20", "-p", "IOWeight=20", "--quiet",
+    "systemd-run", "--user", "--scope", `--slice=${SLICE_WORKERS}`, ...(o?.unidad ? [`--unit=${o.unidad}`] : []), "-p", "CPUWeight=20", "-p", "IOWeight=20", "--quiet",
     "nice", "-n", "10", "ionice", "-c", "3",
   ];
 }

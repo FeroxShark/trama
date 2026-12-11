@@ -33,7 +33,7 @@ import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
-import { avisarFalta, conDueno, v, type Env, type Pa } from "./entorno.ts";
+import { avisarFalta, conDueno, type Env, type Pa } from "./entorno.ts";
 import {
   campoJson,
   decisionDe,
@@ -60,6 +60,7 @@ import { codexAgotadoHasta } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import { conBajaPrioridad } from "./prioridad.ts";
+import { avisoLimpiados, dejarVivos, limpiarScope, unidadDeCorrida } from "./limpiar-scope.ts";
 import type { Local } from "./motores/chequeo.ts";
 import { esNvidia, esOpencode, minutosEnfriarNvidia, type Motor } from "./motores/modelos.ts";
 
@@ -977,7 +978,7 @@ export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: 
       const guion = /\.m?js$/i.test(bin);
       const lanz = guion ? { file: process.execPath, args: [bin, ...l.args], verbatim: false } : paraLanzar(bin, l.args, env, l.pa.plat);
       // en Linux, dentro de trama-workers.slice con prioridad baja (prioridad.ts)
-      const baja = conBajaPrioridad(lanz.file, lanz.args, env, l.pa.plat);
+      const baja = conBajaPrioridad(lanz.file, lanz.args, env, l.pa.plat, undefined, { unidad: unidadDeCorrida(l.c.ts) || undefined });
       const h = spawn(baja.cmd, baja.args, { cwd: l.c.rutaTrabajo, env: env as NodeJS.ProcessEnv, stdio: ["ignore", fo, fe], windowsHide: true, ...(lanz.verbatim ? { windowsVerbatimArguments: true } : {}) });
       h.on("error", (e) => {
         try {
@@ -1164,8 +1165,11 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     // Lo que el worker dejó corriendo (un servidor de prueba, un script de espera) se baja si está en el cgroup de pa; lo que no se
     // puede bajar se avisa (procesos-corrida.ts). Nunca rompe a pa.
     try {
+      // lo del scope de la corrida (limpiar-scope.ts) se baja primero; lo que quede con la etiqueta, por el cgroup (procesos-corrida.ts)
+      const dejar = dejarVivos({ ...pa.env, ...l.envClaude });
+      if (!dejar) io.err(avisoLimpiados(await limpiarScope({ plat: pa.plat, unidad: unidadDeCorrida(c.ts), env: { ...pa.env, ...l.envClaude } })));
       const q = await quedaronAlTerminar(c.ts, { plat: pa.plat, graciaMs: o.graciaProcesosMs });
-      if (q.length && v(pa.env, "PA_DEJAR_PROCESOS", "") !== "1") {
+      if (q.length && !dejar) {
         const bajados = await bajarDeCorrida(c.ts, { plat: pa.plat });
         io.err(avisoBajados(c.ts, bajados));
         io.err(avisoQuedaron(c.ts, procesosDeCorrida(c.ts, { plat: pa.plat }).filter((p) => !bajados.some((b) => b.pid === p.pid))));

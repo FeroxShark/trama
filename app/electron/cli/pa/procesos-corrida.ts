@@ -27,7 +27,8 @@ export type OpcionesProc = { procDir?: string; plat?: Plataforma };
 const ID = /^[A-Za-z0-9._-]+$/;
 const LARGO_CMD = 70;
 
-function cmdDe(pid: number, procDir: string): string {
+/** La línea de comando de un pid, en una línea y recortada ("" si no se puede leer). */
+export function cmdDe(pid: number, procDir: string): string {
   try {
     const t = readFileSync(path.join(procDir, String(pid), "cmdline"), "latin1").replace(/\0+$/, "").replace(/\0/g, " ").replace(/\s+/g, " ").trim();
     return t.length > LARGO_CMD ? `${t.slice(0, LARGO_CMD - 1)}…` : t;
