@@ -129,7 +129,7 @@ test("conectando y otra versión: no se le manda nada; con otra versión sí se 
   assert.deepEqual(botones(detalle(hilo(), "run")), []);
 
   pc("soloLectura");
-  assert.match(fila(hilo()), /data-maquina-estado="soloLectura">Otra versión · sólo lectura</);
+  assert.match(fila(hilo()), /data-maquina-estado="soloLectura" data-tip="[^"]+">Otra versión · sólo lectura</);
   assert.doesNotMatch(fila(hilo(), "listo"), ACCIONES_FILA);
   const d = detalle(hilo(), "ok");
   assert.match(d, /PC · otra versión · sólo lectura/);
