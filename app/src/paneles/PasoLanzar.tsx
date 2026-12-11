@@ -15,6 +15,7 @@ import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
+import { habilitadoParaAuditar, familiaRevisor } from "../../electron/auditor-cruzado";
 import { ACTUALIZAR, esfuerzoWorker, type Eleccion } from "./lanzar";
 
 /** Qué acción pide el paso: elige los textos (`lanzar.<clave>.*`). */
@@ -70,13 +71,18 @@ export function pasoWorker(clave: ClaveLanzar, lanzar: PedidoLanzar["lanzar"]) {
 }
 
 /**
- * Auditar una rama (`pa --auditar -m`): sólo anda con la familia Claude. Los modelos de otros motores (DeepSeek Harness, OpenCode,
- * Gemini) se ven pero no se eligen, y dicen por qué. Arranca con Sonnet, que rinde para leer un diff.
+ * Auditar una rama (`pa --auditar -m`): Claude, Gemini o ChatGPT, los que Ajustes > Modelos tiene habilitados (`permitidos`, id →
+ * permitido; `null` si la tabla no se leyó: sólo Claude, como antes). Los que no sirven (DeepSeek Harness, OpenCode) o están
+ * desactivados se ven pero no se eligen, y dicen por qué. Arranca con `preferido` (el auditor de otra familia, si lo hay); si
+ * no, con Sonnet, que rinde para leer un diff.
  */
-export function pasoAuditar(lanzar: PedidoLanzar["lanzar"]) {
-  const modelos: Opcion[] = MODELOS_WORKER.map((m) => (familiaDe(m.id) === "claude" ? m : { ...m, deshabilitada: true, desc: t("lanzar.auditar.soloClaude") }));
+export function pasoAuditar(lanzar: PedidoLanzar["lanzar"], permitidos: ReadonlyMap<string, boolean> | null, preferido?: string | null) {
+  const modelos: Opcion[] = MODELOS_WORKER.map((m) => {
+    if (habilitadoParaAuditar(m.id, permitidos)) return m;
+    return { ...m, deshabilitada: true, desc: t(familiaRevisor(m.id) ? "lanzar.auditar.desactivado" : "lanzar.auditar.otroMotor") };
+  });
   const elegible = modelos.filter((m) => !m.deshabilitada);
-  const modelo = (elegible.find((m) => /sonnet/.test(m.id)) ?? elegible[0])?.id ?? MODELO_DEFAULT;
+  const modelo = (preferido && elegible.some((m) => m.id === preferido) ? preferido : (elegible.find((m) => /sonnet/.test(m.id)) ?? elegible[0])?.id) ?? MODELO_DEFAULT;
   pedirPaso({ clave: "auditar", modelos, modelo, effort: "high", esfuerzoDe: () => "high", soloModelo: true, lanzar });
 }
 

@@ -22,7 +22,8 @@ import { fuentePaneles, type AccionRama, type EstadoAuto, type EstadoSalud } fro
 import { fueSola, salud as saludDe, type Salud } from "../datos/salud";
 import { paraVer, veredictos, type Juicio } from "../datos/analista";
 import { ChatLider } from "../hilo/Lider";
-import { effortDe, fantasma, MODELO_DEFAULT, modeloDe } from "../hilo/opciones";
+import { effortDe, fantasma, MODELO_DEFAULT, MODELOS_WORKER, modeloDe } from "../hilo/opciones";
+import { auditorCruzado, habilitadoParaAuditar } from "../../electron/auditor-cruzado";
 import { MODO } from "../modo";
 import { pintorHace } from "../tiempo";
 import { t as tr } from "../i18n";
@@ -169,8 +170,25 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
   const cuenta = useMemo(() => cuentas(filas.map((h) => h.id), juicios), [filas, juicios]);
   const vigente = filtroVigente(filtro, cuenta);
 
-  // Auditar: el paso previo elige un modelo de Claude y lanza `pa --auditar … --async`.
-  const auditar = (h: Hilo) => pasoAuditar((e) => fuentePaneles.auditar({ id: h.id, proyecto: h.proyecto, modelo: e.modelo }));
+  // Revisión adversaria: qué modelos de Ajustes > Modelos sirven para auditar (la tabla de reparto trae `permitido`). Sin tabla: sólo Claude.
+  const [permitidos, setPermitidos] = useState<Map<string, boolean> | null>(null);
+  useEffect(() => {
+    const cargar = () =>
+      void fuentePaneles.repartoTabla().then(
+        (tb) => setPermitidos(tb ? new Map(tb.modelos.map((f): [string, boolean] => [f.id, f.permitido])) : null),
+        () => setPermitidos(null),
+      );
+    cargar();
+    return fuentePaneles.alTablaNueva(cargar);
+  }, []);
+  const habilitados = useMemo(() => MODELOS_WORKER.map((m) => m.id).filter((id) => habilitadoParaAuditar(id, permitidos)), [permitidos]);
+  // El auditor de una rama: de otra familia que la que la escribió, entre los habilitados. `null`: no hay, y «Auditar» queda como antes.
+  const auditorDe = (h: Hilo) => {
+    const id = auditorCruzado(h.modelo, habilitados);
+    return id ? { id, nombre: MODELOS_WORKER.find((m) => m.id === id)?.nombre ?? id } : null;
+  };
+  // Auditar: el paso previo arranca con ese auditor y lanza `pa --auditar … --async`.
+  const auditar = (h: Hilo) => pasoAuditar((e) => fuentePaneles.auditar({ id: h.id, proyecto: h.proyecto, modelo: e.modelo }), permitidos, auditorDe(h)?.id);
 
   // "Aplicar todos los veredictos": el plan sale de los veredictos y del estado de cada fila; correr = las acciones de cada fila, de a una.
   const aplicarSolo = useSyncExternalStore(alCambiarAplicarAuto, aplicarAuto);
@@ -328,6 +346,7 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
         alRetomar={alRetomar}
         alActualizar={alActualizar}
         alAuditar={auditar}
+        auditor={auditorDe(h)}
         choco={conflictos.has(h.id) || f?.rc === 80}
         alVerAnalisis={analisisVigente(analisis, h.id, an?.id) ? verAnalisis : null}
       />
@@ -632,13 +651,15 @@ type PropsFila = {
   alActualizar: PropsRamas["alActualizar"];
   /** Auditar: abre el paso previo (el modelo de Claude) y lanza el revisor de sólo lectura. */
   alAuditar: (h: Hilo) => void;
+  /** El auditor de otra familia que sugiere la revisión adversaria (se nombra en el botón); `null`: «Auditar» a secas. */
+  auditor: { id: string; nombre: string } | null;
   /** Chocó con main (80): ofrece Actualizar. */
   choco: boolean;
   /** El análisis de esta rama sigue abierto en Ramas: el enlace "Ver el análisis" (`null`: no hay). */
   alVerAnalisis: (() => void) | null;
 };
 
-function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, choco, alVerAnalisis }: PropsFila) {
+function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, auditor, choco, alVerAnalisis }: PropsFila) {
   const vivo = VIVO.has(estado);
   const nombreProy = useNombreProyecto();
   // Retomar, Arreglar y Actualizar no lanzan al tocarlos: abren el paso previo (modelo, esfuerzo y un texto) y lanza "Lanzar".
@@ -690,8 +711,8 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
     </button>
   );
   const botonAuditar = (clase: string) => (
-    <button type="button" className={clase} data-auditar data-tip={tr("ramas.auditarQue")} onClick={() => alAuditar(h)}>
-      {tr("ramas.auditar")}
+    <button type="button" className={clase} data-auditar data-tip={tr(auditor ? "ramas.auditarCruzadoQue" : "ramas.auditarQue")} onClick={() => alAuditar(h)}>
+      {auditor ? tr("ramas.auditarCruzado", { modelo: auditor.nombre }) : tr("ramas.auditar")}
     </button>
   );
   // Un primario por rama (el del veredicto, o el que toca según cómo terminó); lo demás, en el menú "más".

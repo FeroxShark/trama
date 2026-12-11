@@ -4,6 +4,7 @@
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { errorT } from "./errores.ts";
+import { familiaRevisor } from "./auditor-cruzado.ts";
 import { ID } from "./pa.js";
 
 /** Los topes de `pa` (LECCIONES_LINEAS / LECCIONES_CARS): pasados, el proyecto "necesita poda". */
@@ -98,8 +99,8 @@ export async function guardarLecciones(estado: string, slug: unknown, texto: unk
 
 // --- Auditar una rama ---------------------------------------------------------------
 
-/** `--auditar` sólo corre con la familia Claude (alias o id `claude-…`): dsh, opencode y los demás motores no. */
-export const modeloAuditable = (m: unknown): boolean => typeof m === "string" && MODELO.test(m) && (/^claude-/.test(m) || /^(opus|sonnet|haiku)(\[[\w]+\])?$/.test(m));
+/** `--auditar` corre con Claude, Gemini (agy) o ChatGPT (codex): dsh, opencode y los demás motores no (auditor-cruzado.ts). */
+export const modeloAuditable = (m: unknown): boolean => typeof m === "string" && MODELO.test(m) && familiaRevisor(m) !== null;
 
 export type PedidoAuditar = { id: string; proyecto: string; modelo: string };
 
