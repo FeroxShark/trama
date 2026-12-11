@@ -145,6 +145,7 @@ for (const rt of ["ts", "py"] as const) {
 
   test(`[${rt}] listar y resumen con el panel caído: el GET corta a 1,5 s y deja la marca; con la marca reciente no hay ningún pedido`, { skip: !hayCli }, async () => {
     mkdirSync(DIR, { recursive: true });
+    rmSync(MARCA, { force: true });  // la marca de un caso anterior no tiene que contar
     colgado = true;
     try {
       pedidos.length = 0;
