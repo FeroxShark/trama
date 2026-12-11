@@ -340,6 +340,9 @@ function ejecutar(caso: Caso, pa: string[], c: Contexto): Resultado {
 /** `autocompact` de un hilo (`pa --hilos --json`, última clave) sólo lo trae el TS (el bash está congelado; CTX-43): no se compara. */
 const sinAutocompact = (texto: string) => texto.replace(/,\s*"autocompact":\s*[^,\n}]*/g, "");
 
+// El bash congelado no genera autopsias. El archivo y el aviso se prueban en tests/autopsia.test.ts.
+const sinAutopsia = (texto: string) => texto.replace(/^autopsia: <TMP>[\\/][^\n]+\.autopsia\.md\n/gm, "");
+
 /** ¿Son el mismo JSON (sin mirar la sangría)? Lo que no es JSON se compara como texto. */
 function igualJson(a: string, b: string): boolean {
   if (a === b) return true;
@@ -362,8 +365,8 @@ export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" |
       if (!x || !y) { out.push(`paso ${i + 1}: falta en uno de los dos`); continue; }
       if (x.rc !== y.rc) out.push(`paso ${i + 1}: código de salida ${x.rc} vs ${y.rc}`);
       if (ignorar.has("salida")) continue;
-      const sx = sinAutocompact(x.stdout);
-      const sy = sinAutocompact(y.stdout);
+      const sx = sinAutopsia(sinAutocompact(x.stdout));
+      const sy = sinAutopsia(sinAutocompact(y.stdout));
       if (!(o.json ? igualJson(sx, sy) : sx === sy)) out.push(`paso ${i + 1}: stdout\n--- A\n${x.stdout}\n--- B\n${y.stdout}`);
       if (x.stderr !== y.stderr) out.push(`paso ${i + 1}: stderr\n--- A\n${x.stderr}\n--- B\n${y.stderr}`);
     }
@@ -372,6 +375,7 @@ export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" |
   if (!ignorar.has("estado")) {
     const ks = new Set([...Object.keys(a.estado), ...Object.keys(b.estado)]);
     for (const k of [...ks].sort()) {
+      if (/^[^/]+\/<ID>\.autopsia\.md$/.test(k)) continue;
       if (a.estado[k] === undefined) out.push(`estado: ${k} sólo en B`);
       else if (b.estado[k] === undefined) out.push(`estado: ${k} sólo en A`);
       else if (a.estado[k] !== b.estado[k]) out.push(`estado: ${k} difiere\n--- A\n${a.estado[k]}\n--- B\n${b.estado[k]}`);
