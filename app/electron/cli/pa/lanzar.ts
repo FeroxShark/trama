@@ -20,6 +20,7 @@ import { matarArbol } from "../base/proc.ts";
 import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, matcherShell, type VarianteHook } from "../hooks.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conJefe } from "./contrato.ts";
 import { contratoActualizar } from "./auditar.ts";
+import { ENV_JEFE_MAQUINA, maquinaRemotaValida, workersRemotosActivos } from "./async.ts";
 import { caminoDe, configTrama, type Plataforma } from "../../rutas.ts";
 import { leerApagadosTrama, sumarFragmento } from "../../apagados.ts";
 import { archivoPresets, leerPresets } from "../../presets.ts";
@@ -806,6 +807,15 @@ export async function anotarDecision(l: Lanzamiento): Promise<{ decision: string
   return { decision, sigue };
 }
 
+/**
+ * `jefe_maquina` de un jefe remoto, o "" (local o capacidad apagada). Sale del entorno del proceso, donde ya la validó el
+ * arranque (`resolverContextoRemoto`); en los rastros sólo se escribe cuando es remoto, así los locales quedan como estaban.
+ */
+function maquinaDelJefe(l: Lanzamiento): string {
+  const m = l.pa.env[ENV_JEFE_MAQUINA] ?? "";
+  return workersRemotosActivos(l.pa.env) && maquinaRemotaValida(m) ? m : "";
+}
+
 /** El `.hilo` de la corrida (si no existe): el registro durable que lee la app. */
 export function escribirHilo(l: Lanzamiento): void {
   const f = path.join(l.dir, `${l.c.ts}.hilo`);
@@ -837,6 +847,8 @@ export function escribirHilo(l: Lanzamiento): void {
     ["autocompact", c.autocompact],
   ];
   if (c.preset) campos.push(["preset", c.preset]);
+  const maquina = maquinaDelJefe(l);
+  if (maquina) campos.push(["jefe_maquina", maquina]);
   try {
     writeFileSync(f, campos.map(([k, v]) => `${k}=${v}\n`).join(""));
   } catch {
@@ -867,6 +879,8 @@ export function escribirRunning(l: Lanzamiento): void {
     ["transcript", l.transcript],
     ["tarea", plano(c.tarea)],
   ];
+  const maquina = maquinaDelJefe(l);
+  if (maquina) campos.push(["jefe_maquina", maquina]);
   writeFileSync(l.run, campos.map(([k, v]) => `${k}=${v}\n`).join(""));
 }
 
@@ -877,9 +891,10 @@ export function escribirCorrida(l: Lanzamiento): void {
   writeFileSync(path.join(l.dir, `${c.ts}.sid`), c.sid);
   const f = path.join(l.dir, `${c.ts}.corrida`);
   if (existsSync(f)) return;
+  const maquina = maquinaDelJefe(l);
   writeFileSync(
     f,
-    `ruta_trabajo=${c.rutaTrabajo}\nrama=${c.rama}\nbase=${c.base}\nproyecto=${c.proyecto}\norigen=${c.origen}\nleer=${c.leer ? 1 : 0}\npuesto=${c.puesto}\njefe=${c.jefe}\njefe_id=${c.jefeId}\n`,
+    `ruta_trabajo=${c.rutaTrabajo}\nrama=${c.rama}\nbase=${c.base}\nproyecto=${c.proyecto}\norigen=${c.origen}\nleer=${c.leer ? 1 : 0}\npuesto=${c.puesto}\njefe=${c.jefe}\njefe_id=${c.jefeId}\n${maquina ? `jefe_maquina=${maquina}\n` : ""}`,
   );
 }
 

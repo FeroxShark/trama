@@ -260,6 +260,8 @@ interface Hecho {
   tareaRun: string;
   /** Lo que `pa --async` dejó en `<id>.jefe` antes del fork (tarea, modelo, effort, cuenta, jefe): lo único que se sabe de una corrida en cola. */
   pedido: Record<string, string>;
+  /** Los campos de `.running` (si está viva) y de `.jefe`: de ahí sale el jefe remoto cuando no hay `.hilo` ni `.corrida`. */
+  rastros: Record<string, string>[];
   acc: string;
   listo: boolean;
   /** El código de salida del worker que dejó pa en `.listo` (o `.entregado` si ya se cobró); null en las corridas viejas sin él. */
@@ -394,6 +396,7 @@ class Hilos {
       iniRun,
       tareaRun,
       pedido: enCola ? pedidoDeCola(path.join(d, `${id}.jefe`)) : {},
+      rastros: [r ? campos(leerOpt(r) ?? "") : {}, pedidoDeCola(path.join(d, `${id}.jefe`))],
       acc: this.accDe.get(id) ?? "",
       listo: existsSync(path.join(d, `${id}.listo`)),
       rc: rcDurable(d, id),
@@ -445,6 +448,8 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   const jp = contenido(path.join(h.dir, `${h.id}.json`));
   const H = hp ? campos(hp) : {};
   const C = cp ? campos(cp) : {};
+  // Jefe de otra máquina: el primer rastro que lo nombre (`.hilo`, `.corrida`, `.running`, `.jefe`). Uno local no trae `jefe_maquina`.
+  const remoto: Record<string, string> = [H, C, ...h.rastros].find((x) => noVacio(x.jefe_maquina) !== null) ?? {};
   const jj = jp === null ? null : parse(jp);
   const Jo: J | null = esObj(jj) ? jj : null;
   const result = Jo === null ? null : (Jo.result ?? null);
@@ -543,8 +548,10 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     cuenta: noVacio(H.cuenta) ?? noVacio(h.pedido.cuenta),
     origen: noVacio(H.lanzo) ?? "jefe",
     sigue_de: noVacio(H.origen) ?? noVacio(C.origen),
-    jefe: noVacio(H.jefe) ?? noVacio(C.jefe) ?? noVacio(h.pedido.jefe),
-    jefe_id: noVacio(H.jefe_id) ?? noVacio(C.jefe_id) ?? noVacio(h.pedido.jefe_id),
+    jefe: noVacio(H.jefe) ?? noVacio(C.jefe) ?? noVacio(h.pedido.jefe) ?? noVacio(remoto.jefe),
+    jefe_id: noVacio(H.jefe_id) ?? noVacio(C.jefe_id) ?? noVacio(h.pedido.jefe_id) ?? noVacio(remoto.jefe_id),
+    // sólo en las de jefe remoto: la clave no aparece en las locales (mismo contrato que antes)
+    ...(remoto.jefe_maquina ? { jefe_maquina: remoto.jefe_maquina } : {}),
     estado,
     en_cola: h.enCola,
     murio_en: murioEn,
