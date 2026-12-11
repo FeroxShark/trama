@@ -10,7 +10,7 @@ import { Selector, type Opcion } from "../hilo/Selector";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
 import { effortsOpciones, MODELO_DEFAULT, MODELOS, MODELOS_WORKER } from "../hilo/opciones";
-import { effortDeModelo, esOpencode, familiaDe } from "../hilo/modelos";
+import { effortDeModelo, esOpencode } from "../hilo/modelos";
 import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
