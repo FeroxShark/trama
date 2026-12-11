@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.3.49
+
+- Workers en otra máquina: un líder puede pedirle a otra máquina de Trama que corra el worker (`lanzar_worker` con `maquina`, p. ej. «pc»). La otra máquina aplica sus propias reglas (juego abierto, cupo, GPU), los avisos y el resultado vuelven al líder, y un nodo revocado desde Panel Casa queda sin acceso. Se enciende con `~/.config/trama/workers-remotos.json` (`{"activada": true}`) o `TRAMA_WORKERS_REMOTOS=1`; viene apagado.
+- Máquina sin conexión: la barra y el panel de Ramas no ofrecen acciones sobre un worker cuya máquina no contesta y lo dicen («pc sin conexión»).
+- Memoria buscable (apagada por defecto, se enciende en Ajustes > General): `Ctrl+K` busca a la vez en hilos, memoria, tablero y `.md` de proyectos, en esta máquina y en las conectadas, con filtros por fuente. Sin modelo de embeddings busca por palabras y lo dice; con modelo suma búsqueda por significado, en la CPU y sin tocar la placa de video. El modelo carga sólo al buscar o indexar y se apaga a los 2 min sin uso (`apagarTrasMin` en `memoria.json`, de 1 a 30). Los líderes la usan con la herramienta `buscar_memoria`. Nunca indexa secretos ni señuelos.
+- Candado de secretos: los archivos dentro de una carpeta `.secretos/` o con extensión `.secreto` no los lee ningún worker (Claude, agy, Codex y OpenCode). Codex ahora corre siempre con las guardias de Trama: antes su hook podía quedar sin confianza y no correr.
+- Guardias de los workers: si la guardia no puede analizar un comando, igual niega los que nombran un `.secreto` o una llave privada de `~/.ssh`.
+- Examen de obediencia: `reparto --examen-obediencia` muestra el plan y el costo; con `--correr` mide una vez qué modelos respetan las reglas de los workers, cada caso en un HOME aislado. La nota pesa poco al elegir modelo (`peso_obediencia` en `modelos.json`, `0` la apaga).
+- Revisión adversaria: la rama de un worker se puede auditar con un modelo de otra familia (Gemini o ChatGPT), y se sugiere cuando la rama es grande.
+- Qwen 4 local: arranca después de que el worker toma puesto y, si no levanta, la tarea sigue con Claude; con un juego abierto no toma puesto.
+- Workers: al terminar, `pa` baja los procesos que el worker dejó vivos (reproductores, servidores de prueba); antes quedaban corriendo horas. `PA_DEJAR_VIVOS=1` lo evita.
+- `pa --integrar` integra también commits nuevos de un worktree aunque la rama ya figure integrada.
+- `motores-sesion --avisar`: aviso al celular cuando un motor pierde la sesión, como mucho uno cada 12 h por motor.
+
 ## 0.3.48
 
 - Flow: los workers lanzados sin líder (por ssh desde otra máquina o con `pa` suelto) aparecen en el mapa del líder de su proyecto con la etiqueta «sin líder», también en inglés.

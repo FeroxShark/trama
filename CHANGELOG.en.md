@@ -1,5 +1,19 @@
 # Changes
 
+## 0.3.49
+
+- Workers on another machine: a leader can ask another Trama machine to run the worker (`lanzar_worker` with `maquina`, e.g. «pc»). That machine applies its own rules (game running, quota, GPU), notices and the result come back to the leader, and a node revoked from Panel Casa loses access. Turn it on with `~/.config/trama/workers-remotos.json` (`{"activada": true}`) or `TRAMA_WORKERS_REMOTOS=1`; it ships off.
+- Offline machine: the bar and the Branches panel no longer offer actions on a worker whose machine doesn't answer, and they say so («pc offline»).
+- Searchable memory (off by default, turn it on in Settings > General): `Ctrl+K` searches threads, memory, the board and project `.md` files at once, on this machine and on connected ones, with filters by source. Without an embeddings model it searches by words and says so; with one it adds search by meaning, on the CPU and without touching the graphics card. The model loads only when searching or indexing and shuts down after 2 idle minutes (`apagarTrasMin` in `memoria.json`, 1 to 30). Leaders use it through the `buscar_memoria` tool. It never indexes secrets or decoys.
+- Secrets lock: files inside a `.secretos/` folder or with a `.secreto` extension can't be read by any worker (Claude, agy, Codex and OpenCode). Codex now always runs with Trama's guards: before, its hook could end up untrusted and not run.
+- Worker guards: if the guard can't parse a command, it still denies the ones that name a `.secreto` file or a private key in `~/.ssh`.
+- Obedience exam: `reparto --examen-obediencia` shows the plan and the cost; with `--correr` it measures once which models follow the worker rules, each case in an isolated HOME. The score weighs little when choosing a model (`peso_obediencia` in `modelos.json`, `0` turns it off).
+- Adversarial review: a worker's branch can be audited by a model from another family (Gemini or ChatGPT), suggested when the branch is large.
+- Local Qwen 4: it starts after the worker takes a slot and, if it doesn't come up, the task continues with Claude; with a game running it doesn't take a slot.
+- Workers: when they finish, `pa` stops the processes the worker left running (players, test servers); before, they kept running for hours. `PA_DEJAR_VIVOS=1` skips it.
+- `pa --integrar` also integrates new commits from a worktree even if the branch already shows as integrated.
+- `motores-sesion --avisar`: a phone notice when an engine loses its session, at most one every 12 h per engine.
+
 ## 0.3.48
 
 - Flow: workers launched without a leader (over ssh from another machine, or a standalone `pa`) now show up on their project leader's map with a «no leader» label, in English too.
