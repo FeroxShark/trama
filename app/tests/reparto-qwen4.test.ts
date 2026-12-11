@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { prologo, Salida } from "../electron/cli/pa/entorno.ts";
-import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
+import { prologo } from "../electron/cli/pa/entorno.ts";
+import { levantarQwen4, motoresDe } from "../electron/cli/pa/otros-motores.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-qwen4-"));
@@ -101,17 +101,18 @@ for (const [nombre, estado] of [
         return new Response(null, { status: 503 });
       }
     });
-    let aviso = "";
-    const pa = prologo([], env, { out: () => {}, err: (s) => { aviso += s; } });
+    const pa = prologo([], env, { out: () => {}, err: () => {} });
     const l = { modelo: modeloDsh, vinoDeReparto: true } as Llamada;
-    const chequear = motoresDe(pa).chequearDsh!;
+    // Antes de admitir el chequeo no toca el servicio (la GPU queda libre); el arranque y el chequeo de juego van después (ejecutarOtro).
+    assert.equal(await motoresDe(pa).chequearDsh!(modeloDsh, l), "");
+    assert.throws(() => readFileSync(marca), { code: "ENOENT" });
+    const motivo = await levantarQwen4(pa, qwen);
     if (nombre === "libre") {
-      assert.equal(await chequear(modeloDsh, l), "");
+      assert.equal(motivo, "");
       assert.equal(readFileSync(marca, "utf8"), "qwen-llama-server-qwen4.service");
       rmSync(marca);
     } else {
-      await assert.rejects(() => chequear(modeloDsh, l), (e) => e instanceof Salida && e.codigo === 95);
-      assert.match(aviso, /último recurso: local.*juego o una sesión de Moonlight/);
+      assert.match(motivo, /juego o una sesión de Moonlight/);
       assert.throws(() => readFileSync(marca), { code: "ENOENT" });
     }
   });

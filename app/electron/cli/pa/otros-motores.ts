@@ -373,7 +373,7 @@ function chequearQwen4(pa: Pa, modelos: Modelos): string {
  * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Sólo se llama DESPUÉS de la admisión
  * (ejecutarOtro, con el puesto tomado): un worker en cola por juego o rechazado nunca lo toca. "" = listo.
  */
-async function levantarQwen4(pa: Pa, local: Local): Promise<string> {
+export async function levantarQwen4(pa: Pa, local: Local): Promise<string> {
   const url = local.url.replace(/\/$/, "");
   const listo = async () => {
     try {
