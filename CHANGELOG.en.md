@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.47
+
+- Worker guardrails in one table (`motor/hooks/reglas-worker.json`): Claude, agy and Codex enforce the same rules from the same file, with three additions: no signature lines in commits, no models or effort levels disabled in Settings, and no reading decoy files. The installer registers the Codex guardrail and checks that it's in place.
+- Verification without a model: when a run ends, `pa` reruns the brief's «How to verify» command and records below RESULTADO whether the output matches. It uses no model quota and never changes the exit code.
+- Questions before editing: with the leader running, the worker sends any questions that affect the result in a single message (starting with `FALTA:`, including the options and its recommendation). If there's no reply after three checks, it proceeds with the recommendation and records it in RESULTADO.
+- agy: sign-in status is now checked every 30 minutes.
+- The repo's `AGENTS.md` is back under 8 KB.
+
 ## 0.3.46
 
 - Low-priority workers: every worker `pa` launches runs in `trama-workers.slice` (CPU and disk weight 20, `nice` 10, idle disk I/O), and while a game or a Moonlight session is running the slice is capped at 25 % of the CPU (`trama-tope-juego` timer, every 30 s). `PA_SIN_SLICE=1` turns it off.
