@@ -10,11 +10,16 @@
 //    salen ya, aunque esté ocioso (nadie más se entera). Si el líder empieza un turno antes, sale a mitad de ese turno;
 //  - es `entregado` sólo cuando la cola confirma que se mandó (`salida`); si no salió vuelve a pendiente, y al arrancar lo `encolado`
 //    que no está en la cola vuelve a pendiente (`reconciliar`);
+//  - los de un worker que corre en otra máquina entran por `importarRemotos`: recién con el disco confirmado se acusan y se
+//    entregan, y la clave (con la máquina) se recuerda mientras la otra pueda reenviarlos;
 //  - `descubrir` rescata a los workers de un líder que terminaron mientras Trama estaba apagada (nadie los vio terminar).
 // Sin Electron, sin disco propio ni reloj: lo de afuera se inyecta. Lo prueba tests/avisos-pendientes.test.ts.
 
 import { anotar as anotarSalud } from "./salud-eventos.ts";
-import { compactarResultado, motivoDe, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
+import { avisoDeRemoto, compactarResultado, jefeLocal, motivoDe, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
+import { workersRemotosActivos } from "./cli/pa/async.ts";
+import type { Env } from "./cli/pa/entorno.ts";
+import type { AvisoRemoto } from "./workers-remotos.ts";
 
 /** Una fila de `pa --hilos` con lo que hace falta para saber cuándo terminó. */
 export type FilaHilo = FilaWorker & { inicio?: number | null; duracion_s?: number | null; archivado?: boolean | null };
@@ -40,6 +45,15 @@ export type ParaCola = { texto: string; modelo: string; effort: string; aviso: t
 export type Deps = {
   /** Lo que se guarda en disco; falla en silencio (se reintenta en el próximo cambio). */
   guardar: (json: string) => Promise<void> | void;
+  /**
+   * Como `guardar`, pero falla si no quedó escrito (y en el mismo orden que él): sin esto no se importa nada de otra máquina,
+   * porque no se podría acusar.
+   */
+  confirmar?: (json: string) => Promise<void>;
+  /** La notificación de la ventana por un aviso de otra máquina recién importado. */
+  emitir?: (a: AvisoWorker) => void;
+  /** De dónde sale la capacidad de workers en otra máquina (apagada sin `TRAMA_WORKERS_REMOTOS=1`). */
+  env?: Env;
   /** El modelo y el esfuerzo del líder de la app con proceso, o `null` si no tiene (no se lo despierta por un aviso). */
   proceso: (sid: string) => { modelo: string; effort: string } | null;
   /** ¿Está a mitad de un turno, y acepta mensajes ahí? */
@@ -71,6 +85,9 @@ const TERMINADOS = new Set(["listo", "decision", "falta-info", "entregado"]);
 /** Estados que dicen que alguien ya se ocupó del worker (integrarlo, archivarlo, descartarlo): su aviso no tiene sentido. */
 const CERRADOS = new Set(["archivado", "integrado", "descartado", "revertido"]);
 
+/** Los avisos de otra máquina que un cierre (o un cuelgue más nuevo) de la misma corrida deja viejos. */
+const OPERATIVO = /:(colgado(:\d+)?|corte)$/;
+
 const esEntrada = (x: unknown): x is Entrada => {
   const e = x as Entrada;
   return !!e && typeof e.clave === "string" && typeof e.jefe_id === "string" && typeof e.worker === "string" && typeof e.ts === "number" && !!e.aviso && typeof e.estado === "string";
@@ -81,6 +98,10 @@ export function crearAvisosPendientes(d: Deps) {
   let entradas: Entrada[] = [];
   /** epoch s de la última lista que se miró: los workers que terminaron después y nadie anotó se descubren. `null`: primera vez. */
   let ultimaVez: number | null = null;
+  /** Las claves ya recibidas de otra máquina → cuándo (epoch ms): un reenvío no repite el aviso. */
+  let remotos: Record<string, number> = {};
+  /** Importadas que todavía no se confirmaron en disco: no se entregan. */
+  const sinConfirmar = new Map<string, AvisoWorker>();
   const temporizar =
     d.temporizar ??
     ((f: () => void, ms: number) => {
@@ -95,12 +116,15 @@ export function crearAvisosPendientes(d: Deps) {
     relojes.delete(jefe);
   };
 
-  const guardar = () => {
+  const aJson = () => {
     const t = ahora();
     entradas = entradas.filter((e) => (e.estado === "entregado" || e.estado === "descartado" ? t - e.ts < GUARDAR_ENTREGADOS_MS : t - e.ts < VENCE_PENDIENTE_MS));
     if (entradas.length > MAX_ENTRADAS) entradas = entradas.slice(-MAX_ENTRADAS);
+    return JSON.stringify({ version: 1, ultimaVez, entradas, ...(Object.keys(remotos).length ? { remotos } : {}) });
+  };
+  const guardar = () => {
     try {
-      void Promise.resolve(d.guardar(JSON.stringify({ version: 1, ultimaVez, entradas }))).catch(() => {});
+      void Promise.resolve(d.guardar(aJson())).catch(() => {});
     } catch {
       // Se reintenta con el próximo cambio.
     }
@@ -160,9 +184,49 @@ export function crearAvisosPendientes(d: Deps) {
     if (cambiar(claves, "retenido", "pendiente")) guardar();
   }
 
+  /**
+   * La bandeja de `maquina` (lo que todavía no se acusó). Devuelve las claves de ella que se pueden acusar: las que ya están
+   * confirmadas en disco acá. Sin confirmación, ninguna (la próxima vuelta reintenta con las mismas claves).
+   */
+  async function importarRemotos(maquina: string, bandeja: readonly AvisoRemoto[]): Promise<string[]> {
+    if (!d.confirmar || !workersRemotosActivos(d.env ?? (process.env as Env))) return [];
+    const t = ahora();
+    const claves: string[] = [];
+    const presentes = new Set<string>();
+    for (const r of bandeja) {
+      const a = avisoDeRemoto(maquina, r, t);
+      if (!a) continue;
+      claves.push(r.clave);
+      presentes.add(a.clave);
+      if (a.clave in remotos) continue;
+      remotos[a.clave] = t;
+      for (const e of entradas)
+        if (e.worker === a.id && e.estado === "pendiente" && OPERATIVO.test(e.clave)) {
+          e.estado = "descartado";
+          anotarSalud({ tipo: "aviso-descartado", motivo: "revisado" });
+        }
+      entradas.push({ clave: a.clave, jefe_id: a.jefe_id as string, worker: a.id, aviso: a, estado: "pendiente", ts: t });
+      sinConfirmar.set(a.clave, a);
+    }
+    // Se olvida lo que la otra máquina ya no ofrece (el acuse le llegó) y es viejo.
+    for (const [k, ts] of Object.entries(remotos)) if (k.startsWith(`${maquina}:`) && !presentes.has(k) && t - ts > GUARDAR_ENTREGADOS_MS) delete remotos[k];
+    if (!claves.length) return [];
+    try {
+      await d.confirmar(aJson());
+    } catch {
+      return [];
+    }
+    for (const k of presentes) {
+      const a = sinConfirmar.get(k);
+      if (a && sinConfirmar.delete(k)) d.emitir?.(a);
+    }
+    return claves;
+  }
+
   const api = {
     registrar,
     liberar,
+    importarRemotos,
     /** Lo que quedó guardado de la vez anterior. Lo que no se entiende se ignora. */
     cargar(json: string | null) {
       try {
@@ -170,6 +234,7 @@ export function crearAvisosPendientes(d: Deps) {
         if (j?.version !== 1) return;
         if (typeof j.ultimaVez === "number") ultimaVez = j.ultimaVez;
         if (Array.isArray(j.entradas)) entradas = j.entradas.filter(esEntrada);
+        if (j.remotos && typeof j.remotos === "object") remotos = { ...j.remotos };
       } catch {
         // Sin archivo, o roto: nada pendiente.
       }
@@ -180,7 +245,7 @@ export function crearAvisosPendientes(d: Deps) {
      * En la marcha normal la tanda se cierra sola y esto no encuentra nada.
      */
     soltarHuerfanos() {
-      const conVivos = new Set(d.filas().filter(vivo).map((h) => h.jefe_id ?? ""));
+      const conVivos = new Set(d.filas().filter(vivo).map(jefeLocal));
       let cambio = false;
       for (const e of entradas)
         if (e.estado === "retenido" && !conVivos.has(e.jefe_id)) {
@@ -215,10 +280,11 @@ export function crearAvisosPendientes(d: Deps) {
      * ausente: es el resumen al retomarlo), y un simple "terminó" espera `GRUPO_MS` y lo despierta (`ya`: ese rato se cumplió).
      */
     entregar(sid?: string, ya = false) {
-      const jefes = sid !== undefined ? [sid] : [...new Set(entradas.filter((e) => e.estado === "pendiente").map((e) => e.jefe_id))];
+      const listo = (e: Entrada) => e.estado === "pendiente" && !sinConfirmar.has(e.clave);
+      const jefes = sid !== undefined ? [sid] : [...new Set(entradas.filter(listo).map((e) => e.jefe_id))];
       let cambio = false;
       for (const jefe of jefes) {
-        const todos = entradas.filter((e) => e.jefe_id === jefe && e.estado === "pendiente");
+        const todos = entradas.filter((e) => e.jefe_id === jefe && listo(e));
         if (!todos.length) {
           soltarReloj(jefe);
           continue;
@@ -290,7 +356,7 @@ export function crearAvisosPendientes(d: Deps) {
       ultimaVez = t;
       if (desde === null) return void guardar();
       for (const h of lista) {
-        const jefe = h.jefe_id ?? "";
+        const jefe = jefeLocal(h);
         const terminado = TERMINADOS.has(h.estado) || (h.estado === "murio" && !h.frenado_en);
         if (!jefe || !terminado || h.archivado || h.inicio == null || h.duracion_s == null) continue;
         const fin = h.inicio + h.duracion_s;

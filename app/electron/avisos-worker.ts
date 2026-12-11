@@ -6,6 +6,7 @@
 // tests/avisos-worker.test.ts con workers falsos.
 
 import { tituloTarea } from "./titulo-tarea.ts";
+import type { AvisoRemoto } from "./workers-remotos.ts";
 
 /** Lo que se usa de una fila de `pa --hilos`. */
 export type FilaWorker = {
@@ -19,6 +20,8 @@ export type FilaWorker = {
   modelo?: string | null;
   jefe_id?: string | null;
   jefe?: string | null;
+  /** El jefe es un líder de otra máquina (`pa --hilos`): acá no se le avisa a nadie, el aviso viaja por la bandeja. */
+  jefe_maquina?: string | null;
   /** Corrida de sólo lectura (`pa --leer`). */
   leer?: boolean;
   resultado?: string | null;
@@ -44,6 +47,8 @@ export type AvisoWorker = {
   clave: string;
   id: string;
   proyecto: string;
+  /** El worker corre en otra máquina (su nombre en `maquinas.json`): `id` y `clave` llevan ese prefijo. */
+  maquina?: string;
   /** La tarea en pocas palabras. */
   tarea: string;
   modelo: string;
@@ -95,6 +100,8 @@ export const REVISAR_MS = 60_000;
 const MAX_AVISADOS = 2000;
 
 const VIVOS = new Set(["trabajando", "colgado"]);
+/** A qué líder de ESTA máquina se le avisa: un jefe de otra no es ninguno, aunque acá haya un sid igual. */
+export const jefeLocal = (h: Pick<FilaWorker, "jefe_id" | "jefe_maquina">): string => (h.jefe_maquina ? "" : (h.jefe_id ?? ""));
 export const vivo = (h: Pick<FilaWorker, "estado" | "en_cola">) => VIVOS.has(h.estado) || h.en_cola === true;
 /** Terminó él solo (con resultado): lo demás que no es vivo ya lo movió una persona (integrar, archivar…) o murió. */
 const TERMINADOS = new Set(["listo", "decision", "falta-info", "entregado"]);
@@ -254,7 +261,7 @@ export function crearAvisosWorker(d: Deps) {
     proyecto: h.proyecto,
     tarea: h.titulo || tareaCorta(h.tarea),
     modelo: h.modelo ?? "",
-    jefe_id: h.jefe_id || null,
+    jefe_id: jefeLocal(h) || null,
     jefe: h.jefe ?? null,
     ...(h.leer ? { leer: true } : {}),
   });
@@ -316,7 +323,7 @@ export function crearAvisosWorker(d: Deps) {
     for (const h of lista) {
       vistos.add(h.id);
       const prev = antes.get(h.id);
-      const clave = h.jefe_id ?? "";
+      const clave = jefeLocal(h);
       if (vivo(h)) {
         // Volvió a andar (un `--seguir`, un relanzo): lo que le pase de nuevo se avisa.
         avisados.delete(`${h.id}:terminado`);
@@ -413,6 +420,54 @@ function comoTermino(a: AvisoWorker): string {
   return `falló: ${por}.`;
 }
 
+/** El id de la corrida en la máquina que la ejecuta (sin el prefijo con que se la nombra acá). */
+const corridaDe = (a: Pick<AvisoWorker, "id" | "maquina">) => (a.maquina ? a.id.slice(a.maquina.length + 1) : a.id);
+
+const SIN_ESPACIOS = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Un aviso de la bandeja de otra máquina (workers-remotos.ts) como aviso de acá: la máquina va en el id y en la clave, así dos
+ * corridas con el mismo id no se pisan. `null` si no tiene la forma esperada (no se importa ni se acusa).
+ */
+export function avisoDeRemoto(maquina: string, r: AvisoRemoto, ts: number): AvisoWorker | null {
+  const texto = (v: unknown): v is string => typeof v === "string";
+  if (!SIN_ESPACIOS.test(maquina) || !r || !texto(r.corrida) || !SIN_ESPACIOS.test(r.corrida)) return null;
+  if (!texto(r.clave) || !r.clave.startsWith(`${r.corrida}:`) || !texto(r.jefe_id) || !r.jefe_id) return null;
+  if (!texto(r.proyecto) || !texto(r.resultado) || !texto(r.falta) || !texto(r.motivo)) return null;
+  const base = {
+    clave: `${maquina}:${r.clave}`,
+    id: `${maquina}:${r.corrida}`,
+    maquina,
+    proyecto: r.proyecto,
+    tarea: "",
+    modelo: "",
+    jefe_id: r.jefe_id,
+    jefe: null,
+    ts,
+  };
+  const falla = (motivo: string) => ({ ...base, tipo: "falla" as const, motivo: `en ${maquina}, ${motivo}`, ...(r.rc ? { rc: r.rc } : {}) });
+  const detalle = motivoDe(r.motivo || r.resultado);
+  switch (r.tipo) {
+    case "fin":
+    case "falta": {
+      const c = compactarResultado(r.resultado);
+      // Sin bloque RESULTADO (o recortado antes de él), lo que faltó igual tiene que llegar.
+      const resumen = c.texto || (r.tipo === "falta" ? `${FRENO_FALTA}\nFALTA: ${una(r.falta, 290)}` : "");
+      return { ...base, tipo: "fin", motivo: "", ...(r.tipo === "falta" ? { faltaInfo: true } : {}), ...(resumen ? { resumen, ...(c.recortado ? { recortado: true } : {}) } : {}) };
+    }
+    case "falla":
+      return falla(detalle || `salió con código ${r.rc ?? "?"}`);
+    case "corte":
+      return falla("se cortó sin dejar resultado; para repetirlo hay que mandar un pedido nuevo");
+    case "rechazado":
+      return { ...falla(`pa no lo pudo lanzar (código ${r.rc ?? "?"})`), sinArrancar: true };
+    case "colgado":
+      return { ...base, tipo: "colgado", motivo: "", minutos: COLGADO_PA_MS / 60_000 };
+    default:
+      return null;
+  }
+}
+
 /**
  * Cómo empieza todo aviso de Trama al líder. Es la marca que la vista reconoce (src/hilo/sistema-logica.ts) también en el
  * historial, donde no hay metadato: el texto no cambia.
@@ -476,8 +531,16 @@ export function compactarResultado(result: string): { texto: string; recortado: 
  * Qué hace el líder con un worker que frenó por falta de información. Va en el aviso (es una instrucción para un modelo): lo resuelve
  * él y sigue el mismo worker; al dueño sólo le pasa lo que es de verdad suyo, como las preguntas obvias del CLAUDE.md.
  */
-export function comoResolverFalta(a: Pick<AvisoWorker, "id" | "proyecto">): string[] {
+export function comoResolverFalta(a: Pick<AvisoWorker, "id" | "proyecto" | "maquina">): string[] {
   const proy = a.proyecto || "<proyecto>";
+  if (a.maquina) {
+    return [
+      "Resolvelo vos; no se lo pases al dueño. Según lo que falte:",
+      `- un dato que sabés o podés averiguar: sigue el mismo worker en ${a.maquina}, ${seguirEnRemoto(a)};`,
+      "- si con lo que hay alcanza: dalo por terminado.",
+      "Al dueño sólo si es una decisión suya (cambia lo que ve, cuesta plata o no se deshace): `tablero agregar --simple …`.",
+    ];
+  }
   return [
     "Resolvelo vos; no se lo pases al dueño. Según lo que falte:",
     `- un dato que sabés o podés averiguar: contestale y sigue el mismo worker, \`pa ${proy} --async --seguir --id ${a.id} "<la respuesta>"\` (o lanzar_worker con id);`,
@@ -487,18 +550,25 @@ export function comoResolverFalta(a: Pick<AvisoWorker, "id" | "proyecto">): stri
   ];
 }
 
+/** La continuación de una corrida de otra máquina: por la herramienta, con la máquina explícita (`pa` acá no la conoce). */
+const seguirEnRemoto = (a: Pick<AvisoWorker, "id" | "proyecto" | "maquina">) =>
+  `lanzar_worker con maquina: "${a.maquina}", proyecto: "${a.proyecto}", id: "${corridaDe(a)}" y la respuesta en \`tarea\``;
+
 /** Las líneas de más de un aviso `fin` con resultado: su integración y su resultado compacto, con sangría (así no se confunden con la línea del worker). */
 function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): string[] {
   const extra: string[] = [];
   if (a.integracion) extra.push(`Integración: ${a.integracion}`);
   if (a.resumen) extra.push(...a.resumen.split("\n"));
-  if (a.resumen && a.recortado) extra.push(`(recortado; el resto: \`pa --hilo ${a.id}\`)`);
+  if (a.resumen && a.recortado) extra.push(a.maquina ? `(recortado; el resto está en ${a.maquina})` : `(recortado; el resto: \`pa --hilo ${a.id}\`)`);
   // Una lectura no se integra: lo que dice el líder (`bien`) es lo único que le dice al reparto si rindió.
   if (a.leer && a.tipo === "fin") extra.push(`¿Sirvió? \`pa --bien ${a.id} si|no|parcial\``);
   // Frenó por falta de información: lo resuelve el líder que lo lanzó, no el dueño (no entra al tablero: `faltaParaLider`, ganchos.ts).
   // El texto largo va una sola vez por aviso: los demás con FALTA de la tanda lo referencian en una línea.
   if (a.tipo === "fin" && a.faltaInfo) {
-    extra.push(...(yaExplicado ? [`Resolvelo como el de ${yaExplicado.id} (más arriba): \`pa ${a.proyecto || "<proyecto>"} --async --seguir --id ${a.id} "<la respuesta>"\`.`] : comoResolverFalta(a)));
+    const como = a.maquina ? seguirEnRemoto(a) : `\`pa ${a.proyecto || "<proyecto>"} --async --seguir --id ${a.id} "<la respuesta>"\``;
+    // Uno de otra máquina no se explica con las instrucciones de uno de acá, ni al revés.
+    const igual = yaExplicado && !yaExplicado.maquina === !a.maquina;
+    extra.push(...(igual ? [`Resolvelo como el de ${yaExplicado.id} (más arriba): ${como}.`] : comoResolverFalta(a)));
   }
   return extra.map((l) => sangria + l);
 }
@@ -524,9 +594,10 @@ export function textoParaLider(a: AvisoWorker): string {
       if (!explicado && l.tipo === "fin" && l.faltaInfo) explicado = l;
       return [`- «${l.tarea || l.id}» (${l.id}): ${comoTermino(l)}`, ...det];
     });
-    return [cabeza, ...cuerpo, lineas.every((l) => l.resumen) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`."].join("\n");
+    const revisar = lineas.every((l) => l.resumen) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`.";
+    return [cabeza, ...cuerpo, ...(lineas.every((l) => l.maquina) ? [] : [revisar])].join("\n");
   }
-  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
+  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen || a.maquina ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
   return [cabeza, ...detalleDe(a, "    ")].join("\n");
 }
 
@@ -553,7 +624,7 @@ export function avisoDeTexto(texto: string): AvisoTexto | null {
   const t = texto.trim();
   const lineas = [...t.matchAll(new RegExp(`^- «(.*?)» \\(([^)\\s]+)\\): ${DICHO}`, "gm"))].map((m) => ({ tarea: m[1], id: m[2], falla: m[3] === "falló", estado: estadoDe(m[3]) }));
   if (lineas.length) return { tanda: true, falla: lineas.some((l) => l.falla), trabajos: lineas };
-  const uno = t.match(new RegExp(`^\\[Aviso automático de Trama\\] Worker «(.*?)» ${DICHO}[\\s\\S]*? Id: ([^\\s.]+)\\.`));
+  const uno = t.match(new RegExp(`^\\[Aviso automático de Trama\\] Worker «(.*?)» ${DICHO}[\\s\\S]*? Id: (\\S+?)\\.(?=\\s|$)`));
   if (uno) return { tanda: false, falla: uno[2] === "falló", trabajos: [{ tarea: uno[1], id: uno[3], falla: uno[2] === "falló", estado: estadoDe(uno[2]) }] };
   // Un texto con la marca que no se entiende: si dice «falló» o «con falla», cuenta como falla.
   return { tanda: false, falla: /falló|con falla/.test(t), trabajos: [] };
