@@ -19,9 +19,13 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import date, datetime, timedelta
 
 COLUMNAS = ["bandeja", "sigue", "en-curso", "espera-dueno", "espera-externo", "ideas", "hecho", "tirado"]
@@ -47,6 +51,11 @@ TITULO_MIN_LETRAS = 8
 # reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
 ORIGENES_TEXTO_LIBRE = ("pa", "reparto", "repos-empujar")
 LETRAS = "abcdefghijklmnopqrstuvwxyz"  # ids de las opciones, en orden
+# Panel del Dell (panel-casa): las decisiones con opciones llegan al celular con botones. Sin panel
+# (caído, TABLERO_PANEL=0) el tablero anda igual; cada llamada corta a los PANEL_TIMEOUT segundos.
+PANEL_URL = os.environ.get("TABLERO_PANEL_URL") or "http://100.112.210.22:8787"
+PANEL_TIMEOUT = 3
+PANEL_ON = os.environ.get("TABLERO_PANEL", "1") != "0"
 
 HOME = os.path.expanduser("~")
 
@@ -896,6 +905,106 @@ def escribir_vista(items):
 
 # ---- comandos que escriben ----
 
+# ---- panel del Dell: decisiones hacia el celular y respuestas de vuelta ----
+
+# Sin proxy del entorno: el panel vive en la red de Tailscale y no tiene que pasar por un proxy.
+_ABRIR_PANEL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def origen_panel():
+    """Quién manda: `laptop` si el hostname dice laptop; si no, `pc`."""
+    return "laptop" if "laptop" in socket.gethostname().lower() else "pc"
+
+
+def panel_llamar(metodo, ruta, cuerpo=None):
+    """Una llamada al panel. Devuelve (status, json o None). Devuelve None si el panel está apagado
+    (TABLERO_PANEL=0), no contesta en PANEL_TIMEOUT s o falla la red: nunca tira error."""
+    if not PANEL_ON:
+        return None
+    datos = json.dumps(cuerpo).encode("utf-8") if cuerpo is not None else None
+    req = urllib.request.Request(PANEL_URL.rstrip("/") + ruta, data=datos, method=metodo,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with _ABRIR_PANEL.open(req, timeout=PANEL_TIMEOUT) as r:
+            estado, raw = r.status, r.read(1 << 20)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except Exception:  # sin red, timeout o panel caído: el tablero sigue igual
+        return None
+    try:
+        return estado, (json.loads(raw.decode("utf-8")) if raw.strip() else None)
+    except ValueError:
+        return estado, None
+
+
+def decision_debe_ir(it):
+    """Una decisión real: pregunta con opciones en espera-dueno, y que todavía no fue al panel."""
+    return (PANEL_ON and it.get("columna") == "espera-dueno" and tipo_de(it) == "pregunta"
+            and bool(it.get("opciones")) and it.get("panel") != "enviado")
+
+
+def mandar_al_panel(it):
+    """POST de la decisión al panel. Fuera del lock (la llamada puede tardar hasta 3 s). Si el panel
+    contesta 200, el item queda con `panel: enviado` para no reenviarla."""
+    if not decision_debe_ir(it):
+        return
+    r = panel_llamar("POST", "/api/decisiones", {
+        "origen": origen_panel(), "id": it["id"], "titulo": it.get("titulo_simple") or it["titulo"],
+        "opciones": [o["texto"] for o in it["opciones"]]})
+    if r is not None and r[0] == 200:
+        with escritura() as tx:
+            for x in tx.items:
+                if x.get("id") == it["id"]:
+                    x["panel"] = "enviado"
+                    tx.cambio = True
+
+
+def traer_respuestas():
+    """GET de las respuestas que {D} tocó en el panel. Cada una se guarda como `tablero responder <id>
+    <opción>` si el item sigue abierto y sin respuesta; después se retira del panel (también las que
+    ya no aplican, para que no vuelvan). Devuelve los ids guardados, o None si el panel no contestó."""
+    origen = origen_panel()
+    r = panel_llamar("GET", "/api/decisiones?" + urllib.parse.urlencode({"origen": origen, "respondidas": 1}))
+    if r is None or r[0] != 200 or not isinstance(r[1], list):
+        return None
+    recibidas = []
+    for resp in r[1]:
+        try:
+            recibidas.append((int(resp["id"]), str(resp.get("opcion") or "")))
+        except (KeyError, TypeError, ValueError):
+            continue
+    guardadas = []
+    if recibidas:
+        with escritura() as tx:
+            for rid, opcion in recibidas:
+                it = next((x for x in tx.items if x.get("id") == rid), None)
+                if it is None or not abierto(it) or "respuesta" in it:
+                    continue
+                oid = id_opcion(it.get("opciones"), opcion)
+                if oid is None:
+                    continue
+                ts = ahora()
+                texto_op = next(o["texto"] for o in it["opciones"] if o.get("id") == oid)
+                it["respuesta"] = {"texto": "", "opcion": oid, "opcion_texto": texto_op, "fecha": ts}
+                it["tocado"] = ts
+                tx.cambio = True
+                guardadas.append(rid)
+    for rid, _ in recibidas:
+        panel_llamar("POST", f"/api/decisiones/{origen}/{rid}/retirar")
+    return guardadas
+
+
+def cmd_respuestas(a):
+    ids = traer_respuestas()
+    if ids is None:
+        morir("respuestas: el panel no contesta (o está apagado con TABLERO_PANEL=0)")
+    if not ids:
+        return print("sin respuestas nuevas")
+    for it in leer_items():
+        if it.get("id") in ids:
+            print(linea(it) + f"  respuesta: {texto_respuesta(it['respuesta'])}")
+
+
 def cmd_init(a):
     with escritura() as tx:
         tx.cambio = True
@@ -959,6 +1068,7 @@ def cmd_agregar(a):
         validar_pregunta_espera(it, a)
         tx.cambio = True
     print(it["id"])
+    mandar_al_panel(it)
 
 
 def cmd_mover(a):
@@ -978,6 +1088,7 @@ def cmd_mover(a):
         it["tocado"] = ts
         tx.cambio = True
     print(linea(it))
+    mandar_al_panel(it)
 
 
 def cmd_posponer(a):
@@ -1018,6 +1129,7 @@ def cmd_editar(a):
         it["tocado"] = ahora()
         tx.cambio = True
     print(linea(it))
+    mandar_al_panel(it)
 
 
 def cmd_responder(a):
@@ -1252,6 +1364,7 @@ def cmd_archivar(a):
 # ---- comandos que leen ----
 
 def cmd_listar(a):
+    traer_respuestas()
     items = leer_items()
     cols = None
     if a.columna:
@@ -1511,6 +1624,7 @@ def linea_barrendero(inf):
 
 
 def cmd_resumen(a):
+    traer_respuestas()
     reg = Registro()
     hoy = hoy_str()
     vis = [it for it in leer_items() if visible(it, hoy)]
@@ -1589,6 +1703,8 @@ def main():
         if json_:
             p.add_argument("--json", action="store_true", help="salida JSON")
         return p
+
+    cmd("respuestas", cmd_respuestas, "trae las respuestas del panel del Dell y las guarda en sus items")
 
     p = cmd("agregar", cmd_agregar, "agrega un item (a bandeja si no hay --columna) e imprime su id")
     p.add_argument("titulo", metavar="<título>")
