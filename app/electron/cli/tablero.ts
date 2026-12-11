@@ -1009,7 +1009,7 @@ export class Tablero {
     }
   }
 
-  /** GET de lo que Ferox tocó en el panel. `lectura` (resumen, listar): 1,5 s y no llama si la marca es reciente.
+  /** GET de lo que el usuario tocó en el panel. `lectura` (resumen, listar): 1,5 s y no llama si la marca es reciente.
    *  Cada respuesta se guarda como `responder <id> <opción>` si el item sigue abierto y sin respuesta; después se retira
    *  del panel (también las que ya no aplican). Devuelve los ids guardados, o null si el panel no contestó. */
   async traerRespuestas(lectura = false): Promise<number[] | null> {

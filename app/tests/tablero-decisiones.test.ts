@@ -1,5 +1,5 @@
 // `tablero` y el panel del Dell: agregar/mover mandan las decisiones con opciones (POST una vez, marcadas
-// `panel: enviado`), `respuestas` (y resumen/listar) traen lo que Ferox tocó y lo guardan, y un panel
+// `panel: enviado`), `respuestas` (y resumen/listar) traen lo que el usuario tocó y lo guardan, y un panel
 // caído no frena ni cambia la salida. Usa un servidor HTTP falso en 127.0.0.1 y corre el CLI con el runtime
 // TS (por defecto) y con el Python (TRAMA_TABLERO=py): los mismos casos en los dos.
 import { after, before, test } from "node:test";
