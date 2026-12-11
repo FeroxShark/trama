@@ -223,6 +223,8 @@ export interface Lanzamiento {
   qwen4Caido?: string;
   /** Ya se relanzó con Claude por Qwen 4: no se repite en la misma corrida. */
   qwen4Relanzado?: boolean;
+  /** El último claude salió dentro de su scope `pa-corrida-<id>.scope` (correrClaude): sólo entonces se limpia al terminar. */
+  conScope?: boolean;
 }
 
 // ---------------------------------------------------------------- rutas y nombres
@@ -978,7 +980,9 @@ export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: 
       const guion = /\.m?js$/i.test(bin);
       const lanz = guion ? { file: process.execPath, args: [bin, ...l.args], verbatim: false } : paraLanzar(bin, l.args, env, l.pa.plat);
       // en Linux, dentro de trama-workers.slice con prioridad baja (prioridad.ts)
-      const baja = conBajaPrioridad(lanz.file, lanz.args, env, l.pa.plat, undefined, { unidad: unidadDeCorrida(l.c.ts) || undefined });
+      const unidad = unidadDeCorrida(l.c.ts);
+      const baja = conBajaPrioridad(lanz.file, lanz.args, env, l.pa.plat, undefined, { unidad: unidad || undefined });
+      l.conScope = baja.cmd !== lanz.file && unidad !== "";
       const h = spawn(baja.cmd, baja.args, { cwd: l.c.rutaTrabajo, env: env as NodeJS.ProcessEnv, stdio: ["ignore", fo, fe], windowsHide: true, ...(lanz.verbatim ? { windowsVerbatimArguments: true } : {}) });
       h.on("error", (e) => {
         try {
@@ -1167,7 +1171,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     try {
       // lo del scope de la corrida (limpiar-scope.ts) se baja primero; lo que quede con la etiqueta, por el cgroup (procesos-corrida.ts)
       const dejar = dejarVivos({ ...pa.env, ...l.envClaude });
-      if (!dejar) io.err(avisoLimpiados(await limpiarScope({ plat: pa.plat, unidad: unidadDeCorrida(c.ts), env: { ...pa.env, ...l.envClaude } })));
+      if (!dejar && l.conScope) io.err(avisoLimpiados(await limpiarScope({ plat: pa.plat, unidad: unidadDeCorrida(c.ts), env: { ...pa.env, ...l.envClaude } })));
       const q = await quedaronAlTerminar(c.ts, { plat: pa.plat, graciaMs: o.graciaProcesosMs });
       if (q.length && !dejar) {
         const bajados = await bajarDeCorrida(c.ts, { plat: pa.plat });

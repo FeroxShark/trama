@@ -85,7 +85,8 @@ test("sin systemd-run de usuario, con PA_SIN_SLICE=1 o en Windows se lanza como 
 
 test("los dos lanzamientos del pa de TS y todos los del bash pasan por la prioridad baja", () => {
   const ts = (f: string) => readFileSync(path.join(raizRepo, "app", "electron", "cli", "pa", f), "utf8");
-  assert.match(ts("lanzar.ts"), /conBajaPrioridad\(lanz\.file, lanz\.args, env, l\.pa\.plat\)/);
+  // lanzar.ts pasa además `{ unidad }` (el scope de la corrida, pa-corrida-<id>.scope): por eso no cierra el paréntesis acá
+  assert.match(ts("lanzar.ts"), /conBajaPrioridad\(lanz\.file, lanz\.args, env, l\.pa\.plat\b/);
   assert.match(ts("otros-motores.ts"), /conBajaPrioridad\(prog\.cmd, prog\.args, entorno, pa\.plat\)/);
   const pa = readFileSync(path.join(raizRepo, "motor", "bin", "pa"), "utf8");
   const correr = pa.slice(pa.indexOf("\ncorrer() {"), pa.indexOf("\n}\n", pa.indexOf("\ncorrer() {")));
