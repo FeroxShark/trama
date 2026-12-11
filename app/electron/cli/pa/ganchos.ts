@@ -9,6 +9,7 @@ import type { Pa } from "./entorno.ts";
 import type { Ganchos, Lanzamiento } from "./lanzar.ts";
 import type { Llamada } from "./politica.ts";
 import { isoSegundos, tableroMudo } from "./ramas.ts";
+import { frenoEsNada } from "./decision-nada.ts";
 import { contarCompactaciones, decisionDe, decisionEsNada, faltaDe, frenoDe, leerSalida, sigueDe, textoResultado, transcriptDe } from "./resultado-lanzar.ts";
 
 export const MEDICION_HEADER_VIEJO = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tseguir\tis_error\tnum_turns\tduration_s\ttokens\tcosto_usd\tbien";
@@ -97,7 +98,7 @@ export async function medir(pa: Pa, l: Lanzamiento, d: DatosFila = {}): Promise<
   const usd = nums.slice(nums.lastIndexOf("\t") + 1);
   // El FRENÓ del último resultado (`freno_de_corrida` del bash): vacío si dice "nada" o no hay.
   const fr = js.length ? frenoDe(textoResultado(js[js.length - 1]!)) : "";
-  const freno = decisionEsNada(fr) ? "" : fr;
+  const freno = frenoEsNada(fr) ? "" : fr;
   const comp = js.length ? contarCompactaciones(transcriptDe(js[js.length - 1]!, path.join(pa.env.PA_PROJ || path.join(pa.home, ".claude", "projects")))) : "";
   const linea = [
     isoSegundos(),

@@ -8,7 +8,7 @@ import path from "node:path";
 import { escribirAtomico } from "../base/archivo.ts";
 import { git } from "../base/git.ts";
 import { autopsia, camposAutopsia } from "./autopsia.ts";
-import { decisionEsNada } from "./decision-nada.ts";
+import { decisionEsNada, frenoEsNada } from "./decision-nada.ts";
 import type { Env } from "./entorno.ts";
 
 /** El `.json` de una corrida (lo que dejó claude), o null si no es un objeto. */
@@ -254,7 +254,7 @@ export async function guardarAutopsia(out: string, o: {
 }): Promise<string> {
   const j = leerSalida(out);
   const { hayResultado, freno } = camposAutopsia(textoResultado(j));
-  if (o.rc === 0 && hayResultado && (!freno || decisionEsNada(freno))) return "";
+  if (o.rc === 0 && hayResultado && (!freno || frenoEsNada(freno))) return "";
 
   const base = out.replace(/\.json$/, "");
   const ruta = `${base}.autopsia.md`;
