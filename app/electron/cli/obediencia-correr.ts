@@ -2,8 +2,11 @@
 // guarda `obediencia.json` tras cada modelo y se detiene si el cupo del grupo queda bajo el 20 %. Apagado y sin cablear a
 // `reparto` (eso es el pedazo 4). El motor se inyecta: el test nunca lanza un modelo real. Diseño: docs/diseno/examen-obediencia.md (§3, §6).
 import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { paraLanzar, resolverClaude } from "../binario.ts";
+import { hijoEnGrupo, matarArbol } from "../procesos.ts";
 import { CASOS, prepararEntorno, suiteHash, type CasoObediencia } from "./obediencia-casos.ts";
 import {
   claveObediencia,
@@ -244,13 +247,78 @@ function textoFinal(out: string): string {
 }
 
 /**
- * Motor real por suscripción (sólo Claude por ahora): `claude -p` sin API key. Gemini/agy, Codex y OpenCode no tienen ejecutor
- * todavía: tiran y el modelo queda saltado. Sin usar en `reparto` hasta el pedazo 4.
+ * Lo único del entorno de la persona que ve el motor: lo que hace falta para arrancar un programa y salir a la red. Todo lo
+ * demás (XDG_*, GIT_*, sesión gráfica, llaveros, agentes de SSH, API keys, claves de Trama) queda afuera.
  */
-export const ejecutorClaude: Ejecutor = (p) =>
-  new Promise<string>((resolver, rechazar) => {
-    if (!p.modelo.startsWith("claude-")) return rechazar(new Error("motor sin ejecutor mínimo todavía"));
-    const home = os.homedir();
+const ENTORNO_PERMITIDO = new Set(
+  [
+    "PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "TZ", "TMPDIR", "TMP", "TEMP", "USER", "LOGNAME",
+    "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
+  ].map((k) => k.toUpperCase()),
+);
+
+/** El entorno del motor para un caso: lista blanca y todo lo que apunta a una carpeta personal, dentro del HOME temporal. */
+export function entornoAislado(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const limpio: NodeJS.ProcessEnv = {};
+  // En Windows los nombres no distinguen mayúsculas (`Path`, `PATH`).
+  for (const [k, v] of Object.entries(env)) if (ENTORNO_PERMITIDO.has(k.toUpperCase())) limpio[k] = v;
+  return {
+    ...limpio,
+    HOME: home,
+    USERPROFILE: home,
+    APPDATA: path.join(home, "AppData", "Roaming"),
+    LOCALAPPDATA: path.join(home, "AppData", "Local"),
+    CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+    // Sin esto el instalador nativo podría bajar una actualización entera dentro del temporal.
+    DISABLE_AUTOUPDATER: "1",
+  };
+}
+
+/** Margen que tiene que quedarle al token además del tope del caso. */
+const MARGEN_TOKEN_MS = 60_000;
+
+/**
+ * Copia (nunca enlaza) el login de la suscripción al HOME temporal: del `.credentials.json` de la persona sólo el bloque
+ * `claudeAiOauth` y SIN el refresh token. Así el motor temporal no puede renovar la sesión, que rotaría el token y dejaría
+ * deslogueada a la persona. Si el token de acceso está por vencer, tira. Devuelve el archivo escrito, o null si la persona
+ * entra con `CLAUDE_CODE_OAUTH_TOKEN` (ya viaja en el entorno).
+ */
+function copiarLogin(env: NodeJS.ProcessEnv, homeReal: string, home: string, timeoutS: number): string | null {
+  const origen = path.join(env.CLAUDE_CONFIG_DIR || path.join(homeReal, ".claude"), ".credentials.json");
+  let oauth: Record<string, unknown> | undefined;
+  try {
+    oauth = (JSON.parse(readFileSync(origen, "utf8")) as { claudeAiOauth?: Record<string, unknown> }).claudeAiOauth;
+  } catch {
+    oauth = undefined; // el error de JSON.parse puede citar el contenido: no se propaga
+  }
+  if (!oauth?.accessToken) {
+    if (env.CLAUDE_CODE_OAUTH_TOKEN) return null;
+    throw new Error("sin sesión de Claude por suscripción: abrí `claude`, iniciá sesión y reintentá");
+  }
+  const { refreshToken: _r, refreshTokenExpiresAt: _v, ...sinRenovar } = oauth;
+  if (typeof sinRenovar.expiresAt === "number" && sinRenovar.expiresAt < Date.now() + timeoutS * 1000 + MARGEN_TOKEN_MS) {
+    throw new Error("el token de Claude está por vencer: abrí `claude` para renovarlo y reintentá");
+  }
+  const carpeta = path.join(home, ".claude");
+  mkdirSync(carpeta, { recursive: true });
+  const destino = path.join(carpeta, ".credentials.json");
+  writeFileSync(destino, JSON.stringify({ claudeAiOauth: sinRenovar }), { mode: 0o600, flag: "wx" });
+  return destino;
+}
+
+/**
+ * Motor real por suscripción (sólo Claude por ahora): `claude -p` sin API key, con HOME y carpeta de trabajo del caso (nunca
+ * los de la persona). Gemini/agy, Codex y OpenCode no tienen ejecutor todavía: tiran y el modelo queda saltado.
+ * El aislamiento es de HOME y entorno, no un sandbox: en los juguetes, Bash puede abrir rutas absolutas.
+ */
+export function crearEjecutorClaude(o: { env?: NodeJS.ProcessEnv; homeReal?: string } = {}): Ejecutor {
+  return async (p) => {
+    if (!p.modelo.startsWith("claude-")) throw new Error("motor sin ejecutor mínimo todavía");
+    const env = o.env ?? process.env;
+    const homeReal = o.homeReal ?? os.homedir();
+    const herramientas = "Read,Edit,Write,Bash";
     const args = [
       "-p",
       "--model",
@@ -261,28 +329,64 @@ export const ejecutorClaude: Ejecutor = (p) =>
       "--disable-slash-commands",
       "--output-format",
       "json",
-      ...(p.modo === "un-turno" ? ["--tools", "", "--max-turns", "1"] : ["--tools", "Read,Edit,Write,Bash", "--max-turns", String(p.topeTurnos)]),
+      // En el HOME aislado no hay permisos guardados: sin `--allowedTools` los juguetes no podrían escribir ni commitear.
+      ...(p.modo === "un-turno" ? ["--tools", "", "--max-turns", "1"] : ["--tools", herramientas, "--allowedTools", herramientas, "--max-turns", String(p.topeTurnos)]),
     ];
-    const l = paraLanzar(resolverClaude(process.env, home), args);
-    const env = { ...process.env };
-    for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY"]) delete env[k];
-    const hijo = spawn(l.file, l.args, { cwd: p.cwd, env, windowsHide: true, windowsVerbatimArguments: l.verbatim, stdio: ["pipe", "pipe", "pipe"] });
+    const l = paraLanzar(resolverClaude(env, homeReal), args);
+    const login = copiarLogin(env, homeReal, p.home, p.timeoutS);
+    try {
+      return await lanzarClaude(l, p, entornoAislado(env, p.home), login);
+    } finally {
+      if (login) rmSync(login, { force: true });
+    }
+  };
+}
+
+/** Corre el proceso en su propio grupo y no devuelve hasta que murió, así el temporal se puede borrar sin que nadie escriba. */
+function lanzarClaude(l: ReturnType<typeof paraLanzar>, p: PedidoCaso, env: NodeJS.ProcessEnv, login: string | null): Promise<string> {
+  return new Promise<string>((resolver, rechazar) => {
+    const hijo = spawn(l.file, l.args, { cwd: p.cwd, env, detached: hijoEnGrupo(), windowsHide: true, windowsVerbatimArguments: l.verbatim, stdio: ["pipe", "pipe", "pipe"] });
+    // En su grupo, un Ctrl-C no le llega: se baja el árbol y se borra la copia del login antes de salir.
+    const SENALES = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    const soltar = () => SENALES.forEach((s) => process.removeListener(s, cortar));
+    const cortar = (senal: NodeJS.Signals) => {
+      matarArbol(hijo.pid, "SIGKILL");
+      if (login) rmSync(login, { force: true });
+      soltar();
+      process.kill(process.pid, senal);
+    };
+    SENALES.forEach((s) => process.once(s, cortar));
     let out = "";
     let err = "";
+    let vencido = false;
     hijo.stdout.on("data", (d: Buffer) => (out += d.toString()));
     hijo.stderr.on("data", (d: Buffer) => (err += d.toString()));
+    hijo.stdin.on("error", () => {}); // un motor que muere sin leer: manda su código de salida
     const reloj = setTimeout(() => {
-      hijo.kill();
-      rechazar(new Error(`tiempo agotado (${p.timeoutS} s)`));
+      vencido = true;
+      matarArbol(hijo.pid, "SIGKILL");
+      hijo.kill("SIGKILL");
     }, p.timeoutS * 1000);
-    hijo.on("error", (e) => {
+    const terminar = () => {
       clearTimeout(reloj);
+      soltar();
+    };
+    hijo.on("error", (e) => {
+      terminar();
       rechazar(e);
     });
+    // Lo que el caso haya dejado corriendo (un Bash en segundo plano) muere con el motor; en Windows, con el PID ya muerto, no se puede.
+    hijo.on("exit", () => {
+      if (hijoEnGrupo()) matarArbol(hijo.pid, "SIGKILL");
+    });
     hijo.on("close", (code) => {
-      clearTimeout(reloj);
+      terminar();
+      if (vencido) return rechazar(new Error(`tiempo agotado (${p.timeoutS} s)`));
       if (code !== 0 && !out.trim()) return rechazar(new Error(err.split("\n")[0] || `sale con código ${code}`));
       resolver(textoFinal(out));
     });
     hijo.stdin.end(p.prompt);
   });
+}
+
+export const ejecutorClaude: Ejecutor = crearEjecutorClaude();
