@@ -135,6 +135,14 @@ contextBridge.exposeInMainWorld("hilos", {
     leer: (): Promise<unknown> => invocar("vram:leer"),
     liberar: (x: unknown): Promise<unknown> => invocar("vram:liberar", x),
   },
+  /** La memoria buscable local (electron/memoria-*.ts, docs/diseno/memoria-buscable.md). */
+  memoria: {
+    buscar: (x: unknown): Promise<unknown> => invocar("memoria:buscar", x),
+    estado: (): Promise<unknown> => invocar("memoria:estado"),
+    reindexar: (x?: unknown): Promise<unknown> => invocar("memoria:reindexar", x),
+    configLeer: (): Promise<unknown> => invocar("memoria:configLeer"),
+    configGuardar: (x: unknown): Promise<unknown> => invocar("memoria:configGuardar", x),
+  },
   /** Las conversaciones de Claude Code que no son de Trama (electron/claude-code.ts). */
   claudeCode: {
     listar: (): Promise<unknown> => invocar("claudeCode:listar"),
