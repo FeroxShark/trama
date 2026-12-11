@@ -53,7 +53,8 @@ function motivoNombre(abs: string, o: Opciones): string {
   }
   for (const v of VIGILADAS_HOME) if (dentro(abs, path.join(home, v))) return "ruta vigilada";
   const nombre = path.basename(abs);
-  if (esArchivoSecreto(nombre)) return "nombre de secreto";
+  // Pasa la ruta completa: el formato `.secretos/` (carpeta) sólo se ve con los segmentos; el nombre suelto no alcanza.
+  if (esArchivoSecreto(abs)) return "nombre de secreto";
   if (!EXTENSIONES.has(path.extname(nombre).toLowerCase())) return "extensión no indexable";
   const partes = abs.split(path.sep);
   if (partes.some((p) => CARPETAS_IGNORADAS.has(p))) return "carpeta ignorada";

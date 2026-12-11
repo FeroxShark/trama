@@ -106,3 +106,24 @@ test("recolector: edita una línea y sólo cambia ese fragmento; purga borrados 
   assert.deepEqual(p3.borrados, ["doc:" + readme]);
   assert.equal(p3.nuevos.length + p3.cambiados.length, 0);
 });
+
+test("recolector: no entra ni indexa nada dentro de .secretos/ ni .secreto; secretos.md sí", () => {
+  const tmp = temp();
+  const home = path.join(tmp, "home");
+  const env = { PA_STATE: path.join(tmp, "pa"), TABLERO_DIR: path.join(tmp, "tablero") };
+  const cfg = leerConfigMemoria({ env, home, plat: "linux", leer: () => '{"activada": true}' });
+  mkdirSync(cfg.hilosDir, { recursive: true });
+  mkdirSync(cfg.memoriaDir, { recursive: true });
+  mkdirSync(cfg.tableroDir, { recursive: true });
+  const proy = path.join(home, "Proyectos", "trama");
+  mkdirSync(path.join(proy, ".secretos"), { recursive: true });
+  mkdirSync(path.join(home, "Proyectos", ".secretos"), { recursive: true });
+  writeFileSync(path.join(proy, ".secretos", "x.md"), "# x\nhola\n");
+  writeFileSync(path.join(home, "Proyectos", ".secretos", "y.md"), "# y\nhola\n");
+  writeFileSync(path.join(proy, "x.secreto"), "# z\nhola\n");
+  writeFileSync(path.join(proy, "secretos.md"), "# comun\nhola\n");
+  const plan = recolectar(cfg, new Map());
+  const rutas = plan.nuevos.map((d) => d.ruta);
+  assert.ok(!rutas.some((r) => r.includes(".secretos") || r.endsWith(".secreto")), `se indexó: ${rutas}`);
+  assert.ok(rutas.some((r) => r.endsWith(path.join("trama", "secretos.md"))), `falta secretos.md: ${rutas}`);
+});

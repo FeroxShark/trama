@@ -97,7 +97,7 @@ export const fsReal: Fs = {
 const TOPE_BYTES = 2 * 1024 * 1024;
 const PROFUNDIDAD_MAX = 8;
 /** Carpetas que nunca se recorren (el índice no entra a dependencias ni a generados). */
-const CARPETAS_IGNORADAS = new Set([".git", "node_modules", ".venv", "venv", "target", "dist", "build", ".next", "coverage", "__pycache__", "entregas", "worktrees"]);
+const CARPETAS_IGNORADAS = new Set([".git", "node_modules", ".venv", "venv", "target", "dist", "build", ".next", "coverage", "__pycache__", "entregas", "worktrees", ".secretos"]);
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -136,8 +136,8 @@ function archivosDe(cfg: ConfigMemoria, fs: Fs): { ruta: string; fuente: Fuente;
   const out: { ruta: string; fuente: Fuente; proyecto: string }[] = [];
   const soloArchivos = (dir: string, ext: string, fuente: Fuente) => {
     for (const n of fs.listar(dir) ?? []) {
-      if (!n.endsWith(ext) || esArchivoSecreto(n)) continue;
       const r = path.join(dir, n);
+      if (!n.endsWith(ext) || esArchivoSecreto(r)) continue;
       if (fs.stat(r)?.tipo === "archivo") out.push({ ruta: r, fuente, proyecto: "" });
     }
   };
@@ -153,7 +153,7 @@ function archivosDe(cfg: ConfigMemoria, fs: Fs): { ruta: string; fuente: Fuente;
       const s = fs.stat(r);
       if (!s) continue;
       if (s.tipo === "carpeta" && prof < PROFUNDIDAD_MAX) caminar(raiz, r, prof + 1);
-      else if (s.tipo === "archivo" && n.endsWith(".md") && !esArchivoSecreto(n)) {
+      else if (s.tipo === "archivo" && n.endsWith(".md") && !esArchivoSecreto(r)) {
         const rel = path.relative(raiz, r).split(path.sep);
         out.push({ ruta: r, fuente: "doc", proyecto: rel.length > 1 ? rel[0] : "" });
       }

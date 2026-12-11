@@ -197,3 +197,19 @@ test("troceo de líneas (hilos, tablero) no pierde nada y omite vacíos", () => 
   assert.ok(f[0].texto.includes("tres"));
   assert.deepEqual(trocearLineas("   \n\n"), []);
 });
+
+test("nada dentro de una carpeta .secretos/ ni .secreto se abre o indexa; secretos.md común sí", (t) => {
+  const m = montar(t);
+  const enHome = m.escribir(path.join(m.home, ".secretos", "notas.md"), "# nota\nhola\n");
+  const enProyecto = m.escribir(path.join(m.raiz, "trama", ".secretos", "x.md"), "# x\nhola\n");
+  const porExt = m.escribir(path.join(m.raiz, "trama", "x.secreto"), "# x\nhola\n");
+  const comun = m.escribir(path.join(m.raiz, "trama", "secretos.md"), "# comun\nhola\n");
+  const tocados = espiar(t);
+  for (const p of [enHome, enProyecto, porExt]) {
+    assert.equal(admitir(p, m.opts()).ok, false, p);
+    assert.equal(leerPermitido(p, m.opts()).ok, false, p);
+  }
+  assert.ok(!tocados.some((p) => p.includes(".secret")), `se tocó: ${tocados}`);
+  assert.equal(admitir(comun, m.opts()).ok, true);
+  assert.equal(leerPermitido(comun, m.opts()).ok, true);
+});
