@@ -24,7 +24,16 @@ export type ConfigMemoria = {
   memoriaDir: string;
   /** Carpeta del tablero: `items.jsonl` y `hecho/*.jsonl`. */
   tableroDir: string;
+  /** Minutos sin pedidos antes de apagar el servidor de embeddings que Trama lanzó. Entero de 1 a 30; otra cosa cae a 2. */
+  apagarTrasMin: number;
 };
+
+export const APAGAR_TRAS_MIN_DEFECTO = 2;
+
+/** Valida `apagarTrasMin` de `memoria.json`: entero de 1 a 30; cualquier otro valor da el defecto. */
+export function apagarTrasMinDe(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 30 ? v : APAGAR_TRAS_MIN_DEFECTO;
+}
 
 /** Ruta del archivo de config en esta plataforma. */
 export function rutaConfigMemoria(env: Env = process.env, home?: string, plat: Plataforma = plataformaActual()): string {
@@ -61,6 +70,7 @@ export function leerConfigMemoria(x: {
     hilosDir: P.join(estadoPa(env, home, plat), "hilos"),
     memoriaDir: P.join(claudeDir, "projects", porCwd, "memory"),
     tableroDir: env.TABLERO_DIR || P.join(home, "tablero"),
+    apagarTrasMin: APAGAR_TRAS_MIN_DEFECTO,
   };
 
   const crudo = leer(rutaConfigMemoria(env, home, plat));
@@ -87,5 +97,6 @@ export function leerConfigMemoria(x: {
     modelo,
     carpetasExtra: extra ? extra.map(enHome) : defecto.carpetasExtra,
     raices: raices ? raices.map(enHome) : defecto.raices,
+    apagarTrasMin: apagarTrasMinDe(o.apagarTrasMin),
   };
 }

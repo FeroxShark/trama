@@ -10,7 +10,8 @@ import { paraLanzar } from "./binario.ts";
 /** El Matryoshka de EmbeddingGemma: 512 dimensiones (de 768). */
 export const DIMS_DEFECTO = 512;
 const PUERTO_LOCAL_DEFECTO = 8091;
-const INACTIVIDAD_DEFECTO_MS = 3 * 60_000;
+/** Plazo sin pedidos antes de apagar lo lanzado. `memoria.json` → `apagarTrasMin` (1 a 30 min) lo cambia. */
+export const INACTIVIDAD_DEFECTO_MS = 2 * 60_000;
 const SONDEO_MS = 1500;
 const ESPERA_ARRANQUE_INTENTOS = 60;
 const ESPERA_ARRANQUE_CADA_MS = 500;

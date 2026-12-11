@@ -327,3 +327,113 @@ test("sin recorte no aparece el contador", async () => {
   const r = await c.embeber(["hola"]);
   assert.equal(r.ok && "recortados" in r, false);
 });
+
+// ---------- apagado por inactividad (2 min por defecto, configurable en memoria.json) ----------
+
+const { leerConfigMemoria } = await import("../electron/memoria-config.ts");
+
+/** Fake de temporizador que guarda los ms pedidos y deja disparar el último. */
+function fakeReloj(f: ReturnType<typeof fakeEmbed>) {
+  const puestos: number[] = [];
+  const base = f.deps.temporizador.poner;
+  f.deps.temporizador.poner = (ms, fn) => {
+    puestos.push(ms);
+    return base(ms, fn);
+  };
+  return puestos;
+}
+
+test("al crear el cliente no se lanza llama-server: sólo con el primer pedido", async () => {
+  let sano = false;
+  const f = fakeEmbed({ ruta: (url) => (url.endsWith("/health") ? (sano ? { status: "ok" } : null) : null) });
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  crearClienteEmbed({ ...OPC, url: "" }, f.deps);
+  assert.equal(f.lanzados.length, 0, "arrancar el servicio no lanza nada");
+  assert.equal(f.pedidos.length, 0, "ni siquiera sondea");
+  await crearClienteEmbed({ ...OPC, url: "" }, f.deps).cerrar();
+});
+
+test("apagado por defecto a 2 min sin pedidos; un pedido nuevo vuelve a lanzar", async () => {
+  let sano = false;
+  const f = fakeEmbed({
+    ruta: (url) => {
+      if (url.endsWith("/health")) return sano ? { status: "ok" } : null;
+      if (url.endsWith("/v1/embeddings")) return { data: [{ index: 0, embedding: VECTOR(16) }] };
+      return null;
+    },
+  });
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  const puestos = fakeReloj(f);
+  const c = crearClienteEmbed({ ...OPC, url: "" }, f.deps);
+  await c.embeber(["uno"]);
+  assert.equal(f.lanzados.length, 1, "el primer pedido lanza");
+  assert.equal(puestos.at(-1), 2 * 60_000, "el temporizador es de 2 min");
+  f.apagarPorInactividad();
+  assert.equal(f.lanzados[0]!.matados, 1, "tras 2 min sin pedidos se apaga");
+  await c.embeber(["dos"]);
+  assert.equal(f.lanzados.length, 2, "un pedido nuevo lo vuelve a lanzar");
+  await c.cerrar();
+});
+
+test("cada pedido reinicia el plazo de apagado", async () => {
+  let sano = false;
+  const f = fakeEmbed({
+    ruta: (url) => {
+      if (url.endsWith("/health")) return sano ? { status: "ok" } : null;
+      if (url.endsWith("/v1/embeddings")) return { data: [{ index: 0, embedding: VECTOR(16) }] };
+      return null;
+    },
+  });
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  const c = crearClienteEmbed({ ...OPC, url: "" }, f.deps);
+  await c.embeber(["a"]);
+  await c.embeber(["b"]);
+  // El plazo anterior quedó cancelado: sólo el último dispara.
+  f.apagarPorInactividad();
+  assert.equal(f.lanzados[0]!.matados, 1);
+  await c.cerrar();
+});
+
+test("apagarTrasMin de memoria.json cambia el plazo; fuera de rango o inválido vuelve a 2", () => {
+  const cfg = (json: string) => leerConfigMemoria({ env: {}, home: "/home/ana", plat: "linux", leer: () => json });
+  assert.equal(cfg('{"activada": true}').apagarTrasMin, 2, "sin la clave: 2");
+  assert.equal(cfg('{"apagarTrasMin": 5}').apagarTrasMin, 5);
+  assert.equal(cfg('{"apagarTrasMin": 1}').apagarTrasMin, 1, "mínimo 1");
+  assert.equal(cfg('{"apagarTrasMin": 30}').apagarTrasMin, 30, "máximo 30");
+  for (const malo of ['"5"', "0", "31", "-3", "2.5", "null", "true"]) {
+    assert.equal(cfg(`{"apagarTrasMin": ${malo}}`).apagarTrasMin, 2, `inválido ${malo}: 2`);
+  }
+});
+
+test("el plazo configurado llega al temporizador en ms", async () => {
+  let sano = false;
+  const f = fakeEmbed({
+    ruta: (url) => {
+      if (url.endsWith("/health")) return sano ? { status: "ok" } : null;
+      if (url.endsWith("/v1/embeddings")) return { data: [{ index: 0, embedding: VECTOR(16) }] };
+      return null;
+    },
+  });
+  const lanzarOrig = f.deps.lanzar;
+  f.deps.lanzar = (cmd, args, alSalir) => {
+    sano = true;
+    return lanzarOrig(cmd, args, alSalir);
+  };
+  const puestos = fakeReloj(f);
+  const c = crearClienteEmbed({ ...OPC, url: "", inactividadMs: 7 * 60_000 }, f.deps);
+  await c.embeber(["x"]);
+  assert.equal(puestos.at(-1), 7 * 60_000);
+  await c.cerrar();
+});
