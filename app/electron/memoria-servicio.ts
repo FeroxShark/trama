@@ -1,0 +1,347 @@
+// Servicio indexador de la memoria buscable (memoria-buscable.md §1 y §2, pedazo 5). Una sola cola serializada: cada fuente
+// (hilos, notas del líder, tablero, documentación .md) pasa en orden; cada documento se commitea entero en su transacción, así un
+// corte deja la base consistente y la siguiente pasada retoma sólo lo que falta. Antes de cada tanda de 16 fragmentos mira el
+// juego (si hay o no sabe → pausa, falla cerrado) y la guardia GPU. Watchers con debounce de 5 s, barrida de .md a los 30 s y
+// cada 15 min. Todo lo externo entra por `DepsServicio`: los tests lo reemplazan y no lanzan nada. Pedazo 5: todavía no lo
+// arranca nadie (se cablea en el pedazo 6). Apagado por defecto: sin `activada` no vigila ni escribe nada.
+import { chmodSync, existsSync, mkdirSync, openSync, closeSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { AlmacenMemoria, decodificarVector, type DocumentoEntrada, type FragmentoEntrada } from "./memoria-almacen.ts";
+import type { ConfigMemoria } from "./memoria-config.ts";
+import { fsReal, recolectar, type Fs, type Fuente, type Plan, type Previo } from "./memoria-fuentes.ts";
+import type { ResultadoEmbed } from "./memoria-embed.ts";
+import type { ResultadoGuardia } from "./memoria-gpu.ts";
+import { mirarCarpeta } from "./mirar.ts";
+import { log } from "./log.ts";
+
+/** Fragmentos por tanda de embeddings (memoria-buscable.md §1: lotes de 16). */
+export const TANDA = 16;
+export const DEBOUNCE_MS = 5_000;
+export const PRIMERA_BARRIDA_MS = 30_000;
+export const BARRIDA_MD_MS = 15 * 60_000;
+export const REINTENTO_JUEGO_MS = 30_000;
+export const REINTENTO_ERROR_MS = 60_000;
+
+const FUENTES: Fuente[] = ["hilo", "memoria", "tablero", "doc"];
+
+/** Lo que el servicio necesita del equipo. Todo inyectable. */
+export type DepsServicio = {
+  /** Embeddings de una tanda (el cliente real de `memoria-embed.ts`). */
+  embeber: (textos: string[]) => Promise<ResultadoEmbed>;
+  /** Estado del juego: `"si" | "no" | "desconocido"`. Cualquier cosa distinta de `"no"` pausa. */
+  juego: () => Promise<string>;
+  /** Guardia GPU de la tanda (`evaluarGuardiaGpu`). Hoy sólo informa: el embedder corre en CPU. */
+  gpu: (lote: number) => Promise<ResultadoGuardia>;
+  /** Watcher de una carpeta (por defecto `mirarCarpeta`). Devuelve `null` si la carpeta no existe. */
+  vigilar?: (dir: string, alEvento: () => void) => { cerrar(): void } | null;
+  reloj: { poner(ms: number, fn: () => void): () => void; ahora(): number };
+  fs?: Fs;
+  log?: (nivel: "info" | "aviso" | "error", donde: string, detalle: unknown) => void;
+};
+
+export type OpcionesServicio = {
+  cfg: ConfigMemoria;
+  /** Ruta de `memoria.sqlite` (`indiceMemoria()` en la app). */
+  rutaDb: string;
+  modeloId: string;
+  dims: number;
+  deps: DepsServicio;
+};
+
+export type EstadoServicio = {
+  activo: boolean;
+  enCurso: boolean;
+  pausadoPorJuego: boolean;
+  ultimoError: string | null;
+  ultimaPasada: number | null;
+  motivoGpu: string | null;
+  pendientes: Fuente[];
+};
+
+export type ServicioMemoria = {
+  iniciar(): void;
+  detener(): Promise<void>;
+  /** Pide una pasada de esa fuente (se encola si ya hay una corriendo). */
+  encolar(fuente: Fuente): void;
+  /** Resuelve cuando la cola quedó vacía. */
+  reposo(): Promise<void>;
+  estado(): EstadoServicio;
+};
+
+/** Señal interna: la pasada se corta porque hay juego. No es un error: se reintenta. */
+class Pausa extends Error {}
+
+/** Lo que `mirarCarpeta` hace por defecto (los tests lo reemplazan). */
+const vigilarReal = (dir: string, alEvento: () => void) => mirarCarpeta(dir, () => alEvento(), { donde: "memoria buscable" });
+
+/** Pone las rutas de las fuentes que no son la pedida en una carpeta inexistente: el recolector no lee nada de ellas. */
+function cfgDeFuente(cfg: ConfigMemoria, fuente: Fuente, apagado: string): ConfigMemoria {
+  const off = { hilosDir: apagado, memoriaDir: apagado, tableroDir: apagado, raices: [] as string[], carpetasExtra: [] as string[] };
+  switch (fuente) {
+    case "hilo":
+      return { ...cfg, ...off, hilosDir: cfg.hilosDir };
+    case "memoria":
+      return { ...cfg, ...off, memoriaDir: cfg.memoriaDir };
+    case "tablero":
+      return { ...cfg, ...off, tableroDir: cfg.tableroDir };
+    case "doc":
+      return { ...cfg, ...off, raices: cfg.raices, carpetasExtra: cfg.carpetasExtra };
+  }
+}
+
+/** 0600 en la base y en sus `-wal`/`-shm` (los que existan). El archivo principal se crea ya con 0600. */
+function endurecer(ruta: string): void {
+  for (const a of [ruta, `${ruta}-wal`, `${ruta}-shm`]) {
+    if (existsSync(a)) chmodSync(a, 0o600);
+  }
+}
+
+export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
+  const { cfg, rutaDb, modeloId, dims, deps } = o;
+  const fs = deps.fs ?? fsReal;
+  const vigilar = deps.vigilar ?? vigilarReal;
+  const escribir = deps.log ?? ((nivel, donde, detalle) => log.escribir(nivel, donde, detalle));
+  // Un directorio que no existe: las fuentes apagadas de cada pasada apuntan acá.
+  const apagado = path.join(path.dirname(rutaDb), ".apagado");
+
+  let almacen: AlmacenMemoria | null = null;
+  let lector: DatabaseSync | null = null;
+  /** Fuentes que hay que re-embeber desde cero (cambió el modelo al abrir la base). */
+  let forzar = new Set<Fuente>();
+  let iniciado = false;
+  let procesando: Promise<void> | null = null;
+  const pendientes = new Set<Fuente>();
+  const timers: (() => void)[] = [];
+  const debounce = new Map<Fuente, () => void>();
+  const vigias: { cerrar(): void }[] = [];
+  let reintento: (() => void) | null = null;
+  const st: Omit<EstadoServicio, "activo" | "enCurso" | "pendientes"> = {
+    pausadoPorJuego: false,
+    ultimoError: null,
+    ultimaPasada: null,
+    motivoGpu: null,
+  };
+
+  function poner(ms: number, fn: () => void): () => void {
+    const cancelar = deps.reloj.poner(ms, fn);
+    timers.push(cancelar);
+    return cancelar;
+  }
+
+  /** Abre la base una sola vez: archivo 0600 antes de todo, escritor y un lector aparte. */
+  function abrirBase(): { almacen: AlmacenMemoria; lector: DatabaseSync } {
+    if (almacen && lector) return { almacen, lector };
+    mkdirSync(path.dirname(rutaDb), { recursive: true, mode: 0o700 });
+    if (!existsSync(rutaDb)) closeSync(openSync(rutaDb, "a", 0o600));
+    almacen = AlmacenMemoria.abrir(rutaDb, { modeloId, dims });
+    if (almacen.reiniciado) forzar = new Set(FUENTES);
+    lector = new DatabaseSync(rutaDb, { readOnly: true });
+    endurecer(rutaDb);
+    return { almacen, lector };
+  }
+
+  /** Lo que el índice guarda de cada documento de esa fuente (para decidir sin leer). */
+  function previosDe(l: DatabaseSync, fuente: Fuente): Map<string, Previo> {
+    const out = new Map<string, Previo>();
+    const docs = l
+      .prepare("SELECT clave, ruta, mtime_ms, tamano, sha256 FROM documentos WHERE fuente = ?")
+      .all(fuente) as { clave: string; ruta: string; mtime_ms: number; tamano: number; sha256: string }[];
+    for (const d of docs) out.set(d.clave, { ...d, fragmentos: [] });
+    const frags = l.prepare("SELECT doc_clave, frag_sha256 FROM fragmentos ORDER BY doc_clave, orden").all() as { doc_clave: string; frag_sha256: string }[];
+    for (const f of frags) out.get(f.doc_clave)?.fragmentos.push(f.frag_sha256);
+    return out;
+  }
+
+  /** Vectores ya guardados de un documento, por hash de fragmento (los NULL no cuentan). */
+  function vectoresDe(l: DatabaseSync, clave: string): Map<string, Float32Array> {
+    const out = new Map<string, Float32Array>();
+    const filas = l
+      .prepare("SELECT frag_sha256, embedding FROM fragmentos WHERE doc_clave = ? AND embedding IS NOT NULL")
+      .all(clave) as { frag_sha256: string; embedding: Uint8Array }[];
+    for (const f of filas) out.set(f.frag_sha256, decodificarVector(f.embedding));
+    return out;
+  }
+
+  async function juegoActivo(): Promise<boolean> {
+    const j = await deps.juego();
+    st.pausadoPorJuego = j !== "no";
+    return st.pausadoPorJuego;
+  }
+
+  /** Una pasada de una fuente. Commit por documento; lanza `Pausa` si hay juego y error si el embedder falla. */
+  async function pasar(fuente: Fuente): Promise<void> {
+    if (await juegoActivo()) throw new Pausa("juego");
+    const { almacen: almc, lector: l } = abrirBase();
+    const cfgF = cfgDeFuente(cfg, fuente, apagado);
+    const reales = previosDe(l, fuente);
+    const plan: Plan = recolectar(cfgF, forzar.has(fuente) ? new Map() : reales, { fs });
+
+    // Documentos a escribir: los nuevos y los cuyo contenido cambió. Los vectores que ya existen se reusan por hash de fragmento.
+    const trabajo = [...plan.nuevos, ...plan.cambiados];
+    const vecs = trabajo.map((d) => {
+      const viejos = vectoresDe(l, d.clave);
+      return d.fragmentos.map((f) => viejos.get(f.frag_sha256) ?? null);
+    });
+    let restantes = vecs.reduce((n, v) => n + v.filter((x) => x === null).length, 0);
+
+    for (let i = 0; i < trabajo.length; i++) {
+      const d = trabajo[i];
+      const sinVec = d.fragmentos.map((_, j) => j).filter((j) => vecs[i][j] === null);
+      for (let k = 0; k < sinVec.length; k += TANDA) {
+        const tanda = sinVec.slice(k, k + TANDA);
+        const g = await deps.gpu(restantes);
+        st.motivoGpu = g.motivo;
+        if (await juegoActivo()) throw new Pausa("juego");
+        const r = await deps.embeber(tanda.map((j) => d.fragmentos[j].texto));
+        if (!r.ok) throw new Error(`embeber: ${r.motivo}`);
+        tanda.forEach((j, n) => (vecs[i][j] = new Float32Array(r.vectores[n])));
+        restantes -= tanda.length;
+      }
+      const fragmentos: FragmentoEntrada[] = d.fragmentos.map((f, j) => ({
+        encabezado: f.encabezado,
+        linea_inicio: f.linea_inicio,
+        linea_fin: f.linea_fin,
+        texto: f.texto,
+        frag_sha256: f.frag_sha256,
+        vector: vecs[i][j],
+      }));
+      const entrada: DocumentoEntrada = {
+        clave: d.clave,
+        fuente: d.fuente,
+        ruta: d.ruta,
+        proyecto: d.proyecto,
+        titulo: d.titulo,
+        mtime_ms: d.mtime_ms,
+        tamano: d.tamano,
+        sha256: d.sha256,
+        fragmentos,
+      };
+      almc.guardarDocumento(entrada);
+      endurecer(rutaDb);
+    }
+
+    // Lo que estaba en el índice de esta fuente y ya no está en disco se borra.
+    const vistos = new Set([...plan.nuevos, ...plan.cambiados].map((d) => d.clave).concat(plan.intactos));
+    for (const clave of reales.keys()) if (!vistos.has(clave)) almc.borrarDocumento(clave);
+
+    forzar.delete(fuente);
+    st.ultimoError = null;
+    st.ultimaPasada = deps.reloj.ahora();
+  }
+
+  function programarReintento(ms: number) {
+    reintento?.();
+    reintento = poner(ms, () => {
+      reintento = null;
+      procesar();
+    });
+  }
+
+  /** Cola única: una pasada a la vez, en orden de llegada. Un juego o un error corta la cola y programa el reintento. */
+  function procesar(): Promise<void> {
+    if (procesando) return procesando;
+    procesando = (async () => {
+      while (pendientes.size > 0) {
+        const fuente = pendientes.values().next().value as Fuente;
+        pendientes.delete(fuente);
+        try {
+          await pasar(fuente);
+        } catch (e) {
+          pendientes.add(fuente);
+          if (e instanceof Pausa) {
+            programarReintento(REINTENTO_JUEGO_MS);
+          } else {
+            st.ultimoError = e instanceof Error ? e.message : String(e);
+            escribir("aviso", `memoria ${fuente}`, st.ultimoError);
+            programarReintento(REINTENTO_ERROR_MS);
+          }
+          return;
+        }
+      }
+    })().finally(() => {
+      procesando = null;
+    });
+    return procesando;
+  }
+
+  function alCambiar(fuente: Fuente) {
+    debounce.get(fuente)?.();
+    debounce.set(
+      fuente,
+      poner(DEBOUNCE_MS, () => {
+        debounce.delete(fuente);
+        encolar(fuente);
+      }),
+    );
+  }
+
+  function encolar(fuente: Fuente): void {
+    if (!cfg.activada) return;
+    pendientes.add(fuente);
+    void procesar();
+  }
+
+  function programarPeriodica() {
+    poner(BARRIDA_MD_MS, () => {
+      if (!iniciado) return;
+      // Sin juego, la barrida de .md corre; con juego se omite hasta la próxima vuelta.
+      void deps.juego().then((j) => {
+        if (iniciado && j === "no") encolar("doc");
+        if (iniciado) programarPeriodica();
+      });
+    });
+  }
+
+  return {
+    iniciar() {
+      if (!cfg.activada || iniciado) return;
+      iniciado = true;
+      const vigiadas: [string, Fuente][] = [
+        [cfg.hilosDir, "hilo"],
+        [cfg.memoriaDir, "memoria"],
+        [cfg.tableroDir, "tablero"],
+      ];
+      for (const [dir, fuente] of vigiadas) {
+        const v = vigilar(dir, () => alCambiar(fuente));
+        if (v) vigias.push(v);
+      }
+      poner(PRIMERA_BARRIDA_MS, () => {
+        for (const f of FUENTES) encolar(f);
+      });
+      programarPeriodica();
+    },
+
+    async detener() {
+      iniciado = false;
+      for (const c of timers) c();
+      timers.length = 0;
+      for (const v of vigias.splice(0)) v.cerrar();
+      await reposoFn();
+      lector?.close();
+      lector = null;
+      almacen?.cerrar();
+      almacen = null;
+    },
+
+    encolar,
+
+    reposo: () => reposoFn(),
+
+    estado(): EstadoServicio {
+      return {
+        activo: iniciado,
+        enCurso: procesando !== null,
+        pausadoPorJuego: st.pausadoPorJuego,
+        ultimoError: st.ultimoError,
+        ultimaPasada: st.ultimaPasada,
+        motivoGpu: st.motivoGpu,
+        pendientes: [...pendientes],
+      };
+    },
+  };
+
+  async function reposoFn(): Promise<void> {
+    while (procesando) await procesando;
+  }
+}

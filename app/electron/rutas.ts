@@ -123,6 +123,11 @@ export function salirDeLaInstalacion(env: Env = process.env, cwd: () => string =
   }
 }
 
+/** El índice de la memoria buscable (`memoria.sqlite`), en la carpeta de estado de hilos. Local a cada máquina: no se sincroniza. */
+export function indiceMemoria(env: Env = process.env, home?: string, plat: Plataforma = plataformaActual()): string {
+  return caminoDe(plat).join(estadoHilos(env, home, plat), "memoria.sqlite");
+}
+
 /** El `node` propio de Windows (trama no depende del que haya en el PATH). */
 export function nodeWindows(env: Env = process.env, home?: string): string {
   return path.win32.join(raizWindows(env, home ?? homeDe(env, "win32")), "node", "node.exe");
