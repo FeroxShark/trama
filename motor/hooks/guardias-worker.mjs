@@ -54,7 +54,8 @@ function comandos(texto) {
   return grupos.filter((g) => g.length > 0);
 }
 
-const binario = (s) => path.win32.basename(s).toLowerCase().replace(/\.(exe|cmd)$/, "");
+// Sólo texto: un valor ausente o no textual no tira el hook (`path.basename` rechaza `undefined`).
+const binario = (s) => path.win32.basename(typeof s === "string" ? s : "").toLowerCase().replace(/\.(exe|cmd)$/, "");
 
 /** Opciones globales cuyo valor va en el argumento siguiente. */
 const GLOBALES_GIT = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
@@ -293,6 +294,18 @@ function esSenuelo(rutas, cwd, env, archivoSenuelos) {
 
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
 export function guardiasWorker(motor, doc, env = process.env) {
+  try {
+    return evaluarGuardias(motor, doc, env);
+  } catch (error) {
+    // Si la guardia se cae, nunca se deja pasar un comando que nombre un secreto.
+    process.stderr.write(`guardias-worker: error interno: ${error?.message ?? error}\n`);
+    let texto = "";
+    try { texto = String(doc?.tool_input?.command ?? ""); } catch {}
+    return /\.secreto|~\/\.ssh\/id_/.test(texto) ? "error interno de la guardia" : null;
+  }
+}
+
+function evaluarGuardias(motor, doc, env) {
   const nombre = doc?.tool_name ?? "";
   const herramienta = motor === "codex" && ["shell_command", "exec_command"].includes(nombre) ? "Bash" : nombre;
   const entrada = doc?.tool_input ?? {};
