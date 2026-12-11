@@ -2,7 +2,9 @@
 // si NO hay juego ni Moonlight activos y la VRAM libre alcanza. Todo lo demás (consultas, lotes chicos, Windows, juego, estado
 // desconocido, errores de los comandos) cae a CPU: falla cerrado. Lee `trama-tope-juego --json` y `vram --json` por `ejecutar`
 // (inyectado: los tests no corren nada real). Pedazo 4: todavía no lo llama nadie (se cablea en el pedazo 5/6).
+import path from "node:path";
 import { resolverBinario } from "./binario.ts";
+import { resolverMotor } from "./cli/pa/entorno.ts";
 import { parsearVram } from "./vram.ts";
 
 /** Desde cuántos fragmentos un lote se considera masivo (antes, siempre CPU). */
@@ -74,10 +76,14 @@ export async function evaluarGuardiaGpu(d: DepsGuardia): Promise<ResultadoGuardi
   return decidirGpu({ plataforma: d.plataforma, lote: d.lote, juego, vram });
 }
 
-/** Las rutas de `trama-tope-juego` y `vram` (PATH, `~/.local/bin`, o la variable de entorno). Sólo para el uso real. */
+/** El instalador de Linux deja `trama-tope-juego` junto a los binarios del motor, que pueden quedar fuera del PATH. */
 export function comandosGpu(env: NodeJS.ProcessEnv, home: string): ComandosGpu {
+  const nombreTope = "trama-tope-juego";
+  const tope = resolverBinario(nombreTope, "TRAMA_TOPE_JUEGO", env, home);
   return {
-    tope: resolverBinario("trama-tope-juego", "TRAMA_TOPE_JUEGO", env, home),
+    tope: process.platform === "linux" && !env.TRAMA_TOPE_JUEGO && tope === nombreTope
+      ? path.join(resolverMotor(env, { home }).bin, nombreTope)
+      : tope,
     vram: resolverBinario("vram", "HILOS_VRAM", env, home),
   };
 }

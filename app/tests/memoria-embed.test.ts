@@ -2,8 +2,9 @@
 // FALSOS: nunca se lanza llama-server, ollama ni `vram`/`trama-tope-juego` de verdad, y nada espera por reloj.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import os from "node:os";
 import path from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +19,7 @@ registerHooks({
   },
 });
 
-const { decidirGpu, evaluarGuardiaGpu, LOTE_MASIVO, VRAM_MIN_MIB } = await import("../electron/memoria-gpu.ts");
+const { comandosGpu, decidirGpu, evaluarGuardiaGpu, LOTE_MASIVO, VRAM_MIN_MIB } = await import("../electron/memoria-gpu.ts");
 const { crearClienteEmbed, normalizar, MAX_CARACTERES, CONTEXTO_TOKENS } = await import("../electron/memoria-embed.ts");
 
 // ---------- guardia GPU ----------
@@ -26,6 +27,21 @@ const { crearClienteEmbed, normalizar, MAX_CARACTERES, CONTEXTO_TOKENS } = await
 const VRAM = (libre: number) => JSON.stringify({ gpu: { total_mib: 24576, usado_mib: 24576 - libre, libre_mib: libre }, consumidores: [] });
 const TOPE = (estado: string) => JSON.stringify({ estado, motivo: "", slice: "trama-workers.slice", cuota_pct: null, pct: 25, nucleos: 4, aplicado: true, cambio: false });
 const COMANDOS = { tope: "trama-tope-juego", vram: "vram" };
+
+test("Linux: el detector de juego se encuentra en el motor aunque no esté en el PATH", { skip: process.platform !== "linux" }, (t) => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "memoria-tope-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const motor = path.join(home, "fuente", "motor");
+  const bin = path.join(motor, "bin");
+  mkdirSync(bin, { recursive: true });
+  const detector = path.join(bin, COMANDOS.tope);
+  writeFileSync(detector, "", { mode: 0o755 });
+  const env = { PATH: "", TRAMA_MOTOR_DIR: motor };
+
+  assert.equal(comandosGpu(env, home).tope, detector);
+  assert.equal(comandosGpu({ ...env, PATH: bin, TRAMA_MOTOR_DIR: path.join(home, "otro") }, home).tope, detector);
+  assert.equal(comandosGpu({ ...env, TRAMA_TOPE_JUEGO: "detector-propio" }, home).tope, "detector-propio");
+});
 
 function depsGpu(o: { tope?: string; vram?: string; fallaTope?: boolean; fallaVram?: boolean }) {
   const llamados: string[] = [];
