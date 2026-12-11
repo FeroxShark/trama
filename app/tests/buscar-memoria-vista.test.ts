@@ -231,3 +231,11 @@ test("error: queda el motivo; cortar descarta lo pendiente", async () => {
   assert.equal(vistas.length, antes);
   mock.timers.reset();
 });
+
+test("cada resultado dice con texto cómo se lo encontró: por palabras, por significado o por las dos", () => {
+  const rs = [acierto({ origen: "palabras" }), acierto({ origen: "semantico", clave: "k2" }), acierto({ origen: "hibrido", clave: "k3" })];
+  const etiquetas = () => [...html(con(respuesta({ resultados: rs }))).matchAll(/<span class="bm-origen">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(etiquetas(), ["Por palabras", "Por significado", "Palabras y significado"]);
+  cambiarIdioma("en");
+  assert.deepEqual(etiquetas(), ["By words", "By meaning", "Words and meaning"]);
+});

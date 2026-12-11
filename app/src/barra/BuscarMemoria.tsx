@@ -31,6 +31,9 @@ const FILTROS = [
   { id: "doc", clave: "memoria.fuente.documentos", Icono: BookText },
 ] as const;
 
+/** Cómo se encontró cada acierto, siempre en palabras (docs/diseno/memoria-buscable.md, sección 5). */
+const ORIGEN = { hibrido: "memoria.origen.hibrido", palabras: "memoria.origen.palabras", semantico: "memoria.origen.semantico" } as const;
+
 /** Lo que hay para mostrar. `consulta` es la que se contestó (no lo que se está tipeando). */
 export type Busqueda = { consulta: string; cargando: boolean; respuesta: RespuestaBusqueda | null; error: string | null };
 export const SIN_BUSCAR: Busqueda = { consulta: "", cargando: false, respuesta: null, error: null };
@@ -192,6 +195,7 @@ export function VistaMemoria({ id, texto, busqueda, filtro, marcado, ahora, alTe
                   <span className="bm-meta">
                     {/* El nombre de la fuente es el de su filtro, sin la cantidad. */}
                     <span>{t(fuente.clave, { n: 0 }).split(" · ")[0]}</span>
+                    <span className="bm-origen">{t(ORIGEN[r.origen])}</span>
                     {r.proyecto ? <span>{r.proyecto}</span> : null}
                     <span className="bm-ruta" title={r.ruta}>
                       {rutaCorta(r.ruta, r.linea_inicio)}

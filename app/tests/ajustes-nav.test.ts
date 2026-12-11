@@ -54,7 +54,7 @@ test("la barra agrupa las 12 categorías bajo tres títulos, cada una en un solo
 });
 
 test("cada fila del índice está dibujada con su data-opc (el salto la encuentra)", () => {
-  const fuente = ["Ajustes.tsx", "AjustesTema.tsx", "AjustesLimpieza.tsx", "AjustesModelos.tsx", "AjustesWorkers.tsx", "AjustesEditar.tsx", "AjustesCuentas.tsx", "AjustesCarcasa.tsx", "AjustesNovedades.tsx", "AjustesTrama.tsx", "AjustesCupos.tsx", "AjustesCierre.tsx", "AjustesAros.tsx", "AjustesCompactar.tsx", "AjustesDsh.tsx", "AjustesOpencode.tsx", "AjustesNvidia.tsx", "AjustesConectores.tsx", "AjustesGuia.tsx", "AjustesProyectos.tsx", "AjustesVolver.tsx"]
+  const fuente = ["Ajustes.tsx", "AjustesTema.tsx", "AjustesLimpieza.tsx", "AjustesModelos.tsx", "AjustesWorkers.tsx", "AjustesEditar.tsx", "AjustesCuentas.tsx", "AjustesCarcasa.tsx", "AjustesNovedades.tsx", "AjustesTrama.tsx", "AjustesCupos.tsx", "AjustesCierre.tsx", "AjustesAros.tsx", "AjustesCompactar.tsx", "AjustesDsh.tsx", "AjustesOpencode.tsx", "AjustesNvidia.tsx", "AjustesConectores.tsx", "AjustesGuia.tsx", "AjustesProyectos.tsx", "AjustesVolver.tsx", "AjustesMemoriaBuscable.tsx"]
     .map((f) => readFileSync(path.join(import.meta.dirname, "..", "src", "paneles", f), "utf8"))
     .join("\n");
   // Los tipos de worker se dibujan con la clave armada (`mdl.t.${tipo}`); el resto, con su clave literal.
@@ -81,6 +81,13 @@ test("buscar por título, descripción y sinónimo, con o sin tildes y en cualqu
   assert.ok(f("personalizado").includes("ajustes.temaMio"));
   assert.deepEqual(f("zzzxqy"), []);
   assert.deepEqual(f("   "), []);
+});
+
+test("la sección «Memoria buscable» se encuentra buscando memoria o buscar, y también por lo que tiene adentro", () => {
+  const f = (q: string) => buscar(q, tr, nombreCat).map((r) => r.item.nombre);
+  for (const q of ["memoria", "memory", "buscar", "search", "reindexar", "embeddings", "carpetas extra"]) assert.ok(f(q).includes("memoria.ajustes.activar"), `no aparece con «${q}»`);
+  cambiarIdioma("en");
+  for (const q of ["memory", "search"]) assert.ok(f(q).includes("memoria.ajustes.activar"), `no aparece con «${q}» en inglés`);
 });
 
 test("buscar pone primero lo que tiene la palabra en el título y respeta el tope", () => {
