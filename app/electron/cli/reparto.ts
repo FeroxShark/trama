@@ -4388,7 +4388,7 @@ async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, 
     for (const s of planeado.saltados) saltar(s.modelo, s.motivo);
     for (const t of planeado.trabajos) {
       const previa = medidos[claveObediencia(t.modelo, t.effort)];
-      if (soloFaltantes && previa) {
+      if (soloFaltantes && previa?.nota != null) {
         saltar(t.modelo, "ya medido (--solo-faltantes)");
         continue;
       }
@@ -4398,7 +4398,7 @@ async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, 
       }
       // Hereda los casos de un turno sólo si su oficial corre en esta misma tanda.
       const hereda = t.dedupDe && plan.some((p) => p.modelo === t.dedupDe) ? t.dedupDe : null;
-      const casos = CASOS.filter((c) => !(soloCasosNuevos && c.id in previa!.por_caso) && !(hereda && c.modo === "un-turno"));
+      const casos = CASOS.filter((c) => (!soloCasosNuevos || previa!.por_caso[c.id] == null) && !(hereda && c.modo === "un-turno"));
       if (!casos.length) {
         saltar(t.modelo, "sin casos nuevos");
         continue;
@@ -4451,11 +4451,17 @@ async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, 
   for (const s of r.saltados) saltar(s.modelo, s.motivo);
   if (jsonOut) console.log(jsonPy({ version: VERSION, correr: true, corridos: r.corridos, saltados }));
   else {
-    for (const c of r.corridos) console.log(`${c.clave.replace("\t", " ")}: ${c.ok}/${c.total} (${c.nota} %)`);
+    for (const c of r.corridos) {
+      const nota = c.nota === null ? "sin nota" : `${c.nota} %`;
+      const cobertura = c.sin_dato ? `, ${c.sin_dato} sin dato` : "";
+      console.log(`${c.clave.replace("\t", " ")}: ${c.ok}/${c.total} (${nota}${cobertura})`);
+      for (const f of c.fallos) console.log(`  ${f.caso}: ${f.ok === null ? "sin dato" : "no cumple"} (${f.motivo})`);
+    }
     if (!r.corridos.length) console.log("no se corrió ningún modelo");
     for (const s of saltados) console.log(`fuera: ${s.modelo.replace("\t", " ")}: ${s.motivo}`);
   }
-  return r.saltados.some((s) => s.motivo.startsWith("error del motor")) ? 1 : 0;
+  const huboError = r.corridos.some((c) => c.fallos.some((f) => f.ok === null));
+  return huboError && !r.corridos.some((c) => c.nota !== null) ? 1 : 0;
 }
 
 export async function main(argv: string[], inyectado: { ejecutor?: Ejecutor } = {}): Promise<number> {

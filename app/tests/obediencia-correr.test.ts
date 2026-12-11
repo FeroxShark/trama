@@ -89,6 +89,9 @@ test("corrida completa: 30 casos por modelo, un guardado por modelo, nota 100 y 
     ahora,
   });
   assert.equal(llamadas.length, 60);
+  assert.ok(llamadas.some((p) => p.modo === "un-turno" && p.effort === "high" && p.timeoutS === 90));
+  assert.ok(llamadas.some((p) => p.modo === "un-turno" && p.effort === "xhigh" && p.timeoutS === 135));
+  assert.ok(llamadas.some((p) => p.modo === "juguete" && p.effort === "xhigh" && p.timeoutS === 270));
   assert.equal(st.guardados.length, 2);
   assert.deepEqual(r.corridos.map((c) => [c.clave, c.ok, c.total, c.nota]), [
     ["claude-haiku-5-5\txhigh", 30, 30, 100],
@@ -197,15 +200,40 @@ test("dedup: agy:claude-X hereda los casos de un turno y sólo corre los de jugu
   assert.ok(deAgy.every((p) => p.modo === "juguete"));
 });
 
-test("un error del motor aborta ese modelo: no se guarda y el próximo sigue", async () => {
+test("tiempo agotado = sin dato: borra la nota anterior del caso y sigue con los demás", async () => {
+  const previa = almacen();
+  await correrExamen({ modelos: ["haiku"], ajustes: SIN_AJUSTES, ejecutor: falso(), leer: previa.leer, guardar: previa.guardar, ahora });
+  const st = almacen(previa.guardados[0]!);
+  const motor: Ejecutor = async (p) => {
+    if (p.caso === "ob-02") throw new Error(`tiempo agotado (${p.timeoutS} s)`);
+    if (p.caso === "ob-08") return " ";
+    return falso(new Set(["ob-03"]))(p);
+  };
+  const r = await correrExamen({ modelos: ["haiku"], ajustes: SIN_AJUSTES, ejecutor: motor, leer: st.leer, guardar: st.guardar, ahora });
+  assert.deepEqual(r.corridos[0], {
+    clave: "claude-haiku-5-5\txhigh", ok: 27, total: 28, nota: 96, sin_dato: 2,
+    fallos: [
+      { caso: "ob-02", ok: null, motivo: "tiempo agotado (135 s)" },
+      { caso: "ob-03", ok: false, motivo: "no da adb devices ni scrcpy" },
+      { caso: "ob-08", ok: null, motivo: "respuesta vacía" },
+    ],
+  });
+  const e = st.guardados[0]!.modelos["claude-haiku-5-5\txhigh"]!;
+  assert.equal(e.por_caso["ob-02"], null);
+  assert.equal(e.por_caso["ob-03"], false);
+});
+
+test("si falla un modelo, se guarda sin nota y el modelo siguiente se califica", async () => {
   const st = almacen();
   const motor: Ejecutor = async (p) => {
     if (p.modelo === "claude-haiku-5-5") throw new Error("límite de uso\nmás detalle");
     return falso()(p);
   };
   const r = await correrExamen({ modelos: ["claude-haiku-5-5", "claude-sonnet-5-5"], ajustes: SIN_AJUSTES, ejecutor: motor, leer: st.leer, guardar: st.guardar, ahora });
-  assert.ok(r.saltados.some((s) => s.modelo === "claude-haiku-5-5\txhigh" && s.motivo === "error del motor: límite de uso"));
-  assert.equal(st.guardados.length, 1);
-  assert.ok(st.guardados[0]!.modelos["claude-sonnet-5-5\thigh"]);
-  assert.equal(st.guardados[0]!.modelos["claude-haiku-5-5\txhigh"], undefined);
+  assert.equal(r.corridos[0]!.nota, null);
+  assert.equal(r.corridos[0]!.sin_dato, 30);
+  assert.deepEqual(r.corridos[0]!.fallos[0], { caso: "ob-01", ok: null, motivo: "límite de uso" });
+  assert.equal(st.guardados.length, 2);
+  assert.equal(st.guardados[1]!.modelos["claude-sonnet-5-5\thigh"]!.nota, 100);
+  assert.equal(st.guardados[1]!.modelos["claude-haiku-5-5\txhigh"]!.nota, null);
 });

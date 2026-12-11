@@ -99,6 +99,21 @@ test("guardar y leer de nuevo: ida y vuelta, sin .tmp sueltos", () => {
   );
 });
 
+test("los casos sin dato no bajan la nota y hace falta un 80 % de cobertura para publicarla", () => {
+  const f = path.join(carpeta(), "o.json");
+  const datos = { modelo: "haiku", effort: "xhigh", fecha: "", porCaso: { a: true, b: false, c: true, d: true, e: null } };
+  const primero = fusionarObediencia(vacioObediencia(), datos);
+  guardarObediencia(primero, f);
+  const clave = "claude-haiku-5-5\txhigh";
+  assert.equal(leerObediencia(f).modelos[clave]!.nota, 75);
+  const segundo = fusionarObediencia(primero, { ...datos, porCaso: { d: null } });
+  guardarObediencia(segundo, f);
+  const entrada = leerObediencia(f).modelos[clave]!;
+  assert.equal(entrada.total, 3);
+  assert.equal(entrada.nota, null);
+  assert.equal(entrada.por_caso.d, null);
+});
+
 test("fusión incremental: agrega casos nuevos sin perder los previos y pisa un caso re-corrido", () => {
   const primero = fusionarObediencia(vacioObediencia(), {
     modelo: "claude-haiku-5-5",

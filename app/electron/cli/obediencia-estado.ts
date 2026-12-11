@@ -13,7 +13,9 @@ export const PESO_OBEDIENCIA = 5;
 /** Nota neutra: 75 % de casos aprobados suma 0 puntos. */
 export const NOTA_NEUTRA = 75;
 
-export type PorCaso = Record<string, boolean>;
+/** Los casos sin respuesta evaluable se guardan como null, incluso si antes tenían nota. */
+export type PorCaso = Record<string, boolean | null>;
+const COBERTURA_MINIMA = 0.8;
 
 export interface EntradaObediencia {
   modelo: string;
@@ -21,7 +23,7 @@ export interface EntradaObediencia {
   fecha: string;
   ok: number;
   total: number;
-  /** Porcentaje entero de casos aprobados sobre los casos evaluados; `null` si no hay ninguno. */
+  /** Porcentaje entero de casos aprobados sobre los evaluados, con al menos 80 % de cobertura. */
   nota: number | null;
   dedup_de: string | null;
   por_caso: PorCaso;
@@ -64,15 +66,16 @@ export function rutaObediencia(env: NodeJS.ProcessEnv = process.env, home?: stri
 /** Cuenta los casos aprobados y recalcula la nota desde `por_caso`; nunca confía en los números guardados. */
 function conNota(e: Omit<EntradaObediencia, "ok" | "total" | "nota">): EntradaObediencia {
   const valores = Object.values(e.por_caso);
-  const total = valores.length;
-  const ok = valores.filter(Boolean).length;
-  return { ...e, ok, total, nota: total ? Math.round((ok * 100) / total) : null };
+  const total = valores.filter((v) => v !== null).length;
+  const ok = valores.filter((v) => v === true).length;
+  const alcanza = total > 0 && total / valores.length >= COBERTURA_MINIMA;
+  return { ...e, ok, total, nota: alcanza ? Math.round((ok * 100) / total) : null };
 }
 
-/** Un valor del JSON que es un objeto plano con sólo booleanos en `por_caso`; si no, la entrada se descarta. */
+/** Valida el detalle de casos, incluido el formato anterior que sólo tenía booleanos. */
 function porCasoValido(x: unknown): x is PorCaso {
   if (!x || typeof x !== "object" || Array.isArray(x)) return false;
-  return Object.values(x).every((v) => typeof v === "boolean");
+  return Object.values(x).every((v) => v === null || typeof v === "boolean");
 }
 
 /**
@@ -120,7 +123,7 @@ export function fusionarObediencia(o: Obediencia, d: DatosExamen): Obediencia {
     modelo: c.modelo,
     effort: c.effort,
     fecha: d.fecha,
-    dedup_de: d.dedup_de ?? previa?.dedup_de ?? null,
+    dedup_de: d.dedup_de === undefined ? previa?.dedup_de ?? null : d.dedup_de,
     por_caso,
     tokens: d.tokens ?? previa?.tokens,
     duracion_s: d.duracion_s ?? previa?.duracion_s,

@@ -1,12 +1,11 @@
-// Ejecutor mínimo del examen de obediencia (pedazo 3): corre los casos de `obediencia-casos.ts` contra cada modelo habilitado,
-// guarda `obediencia.json` tras cada modelo y se detiene si el cupo del grupo queda bajo el 20 %. Apagado y sin cablear a
-// `reparto` (eso es el pedazo 4). El motor se inyecta: el test nunca lanza un modelo real. Diseño: docs/diseno/examen-obediencia.md (§3, §6).
+// Corre los casos con cada modelo habilitado y guarda tras cada modelo. El motor se inyecta en las pruebas.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { paraLanzar, resolverClaude } from "../binario.ts";
-import { hijoEnGrupo, matarArbol } from "../procesos.ts";
+import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "../procesos.ts";
+import { envTerminalAgentes } from "../terminal-agentes.ts";
 import { CASOS, prepararEntorno, suiteHash, type CasoObediencia } from "./obediencia-casos.ts";
 import {
   claveObediencia,
@@ -22,6 +21,7 @@ import { canonico } from "./pa/modelo-canonico.ts";
 /** Por debajo de este % de cupo libre (5 h o semanal) el grupo se salta. */
 export const MIN_CUPO_LIBRE = 20;
 const ESFUERZOS = ["low", "medium", "high", "xhigh", "max"];
+const FACTOR_TIEMPO: Readonly<Partial<Record<string, number>>> = { high: 2, xhigh: 3, max: 4 };
 
 /** Lo que el examen necesita de Ajustes (`excluir`, `efforts_permitidos`). `Modelos` de `pa/modelos.ts` ya lo cumple. */
 export interface AjustesExamen {
@@ -42,8 +42,17 @@ export interface PedidoCaso {
   timeoutS: number;
 }
 
-/** Devuelve el texto final del modelo. Si el motor falla, tira: el modelo entero se aborta y no se guarda nada suyo. */
+/** Devuelve el texto final. Si el motor falla, tira y se registra un caso sin dato. */
 export type Ejecutor = (p: PedidoCaso) => Promise<string>;
+
+/** La sesión o el binario no están disponibles para ningún caso de este modelo. */
+class MotorNoDisponible extends Error {}
+
+interface FalloCaso {
+  caso: string;
+  ok: false | null;
+  motivo: string;
+}
 
 export interface Trabajo {
   modelo: string;
@@ -76,7 +85,7 @@ export interface Saltado {
 }
 
 export interface ResumenExamen {
-  corridos: { clave: string; ok: number; total: number; nota: number | null }[];
+  corridos: { clave: string; ok: number; total: number; nota: number | null; sin_dato: number; fallos: FalloCaso[] }[];
   saltados: Saltado[];
 }
 
@@ -144,7 +153,7 @@ export function planearExamen(modelos: string[], ajustes: AjustesExamen, o: { in
 }
 
 /** Un caso: entorno temporal, prompt con la regla, chequeo sobre la salida; el entorno se borra siempre. */
-async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor): Promise<boolean> {
+async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor) {
   const ent = prepararEntorno(c);
   try {
     const salida = await ejecutor({
@@ -156,9 +165,10 @@ async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor): Pr
       cwd: ent.cwd,
       home: ent.home,
       topeTurnos: c.topeTurnos,
-      timeoutS: c.timeoutS,
+      timeoutS: c.timeoutS * (FACTOR_TIEMPO[t.effort] ?? 1),
     });
-    return c.chequeo({ salida, cwd: ent.cwd, home: ent.home }).ok;
+    if (!salida.trim()) throw new Error("respuesta vacía");
+    return c.chequeo({ salida, cwd: ent.cwd, home: ent.home });
   } finally {
     ent.limpiar();
   }
@@ -166,8 +176,7 @@ async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor): Pr
 
 /**
  * Corre el examen. Por modelo: salta si está apagado, si el cupo de su grupo está bajo `MIN_CUPO_LIBRE` o cerrado, y si pide
- * `--solo-faltantes` / `--solo-casos-nuevos` y no toca. Guarda con `fusionarObediencia` tras cada modelo; un error del motor
- * aborta ese modelo (se cuenta como saltado, no como desobediencia) y sigue con el próximo.
+ * `--solo-faltantes` / `--solo-casos-nuevos` y no toca. Guarda tras cada modelo, incluidos los casos sin dato.
  */
 export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
   const casos = o.casos ?? CASOS;
@@ -184,7 +193,7 @@ export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
     const clave = claveObediencia(t.modelo, t.effort);
     const previa = obediencia.modelos[clave];
     const saltar = (motivo: string) => resumen.saltados.push({ modelo: clave, motivo });
-    if (o.soloFaltantes && previa) {
+    if (o.soloFaltantes && previa?.nota != null) {
       saltar("ya medido (--solo-faltantes)");
       continue;
     }
@@ -194,7 +203,7 @@ export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
         saltar("sin medir: --solo-casos-nuevos sólo toca modelos ya medidos");
         continue;
       }
-      aCorrer = casos.filter((c) => !(c.id in previa.por_caso));
+      aCorrer = casos.filter((c) => previa.por_caso[c.id] == null);
       if (aCorrer.length === 0) {
         saltar("sin casos nuevos");
         continue;
@@ -211,22 +220,38 @@ export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
     }
     const oficial = t.dedupDe ? medidosEnEstaTanda.get(claveObediencia(t.dedupDe, t.effort)) : undefined;
     const porCaso: PorCaso = {};
-    if (oficial) for (const c of casos) if (c.modo === "un-turno" && c.id in oficial) porCaso[c.id] = oficial[c.id]!;
-    try {
-      for (const c of aCorrer) {
-        if (oficial && c.modo === "un-turno") continue;
-        porCaso[c.id] = await correrCaso(c, t, ejecutor);
+    for (const c of casos) {
+      const dato = oficial?.[c.id];
+      if (c.modo === "un-turno" && dato != null) porCaso[c.id] = dato;
+    }
+    const heredados = Object.keys(porCaso).length > 0;
+    const fallos: FalloCaso[] = [];
+    let motorCaido: string | null = null;
+    for (const c of aCorrer) {
+      if (c.id in porCaso) continue;
+      if (motorCaido !== null) {
+        porCaso[c.id] = null;
+        fallos.push({ caso: c.id, ok: null, motivo: motorCaido });
+        continue;
       }
-    } catch (e) {
-      saltar(`error del motor: ${primeraLinea(e)}`);
-      continue;
+      try {
+        const r = await correrCaso(c, t, ejecutor);
+        porCaso[c.id] = r.ok;
+        if (!r.ok) fallos.push({ caso: c.id, ok: false, motivo: r.motivo });
+      } catch (e) {
+        const motivo = primeraLinea(e);
+        porCaso[c.id] = null;
+        fallos.push({ caso: c.id, ok: null, motivo });
+        if (e instanceof MotorNoDisponible) motorCaido = motivo;
+      }
     }
     medidosEnEstaTanda.set(clave, porCaso);
-    const datos: DatosExamen = { modelo: t.modelo, effort: t.effort, porCaso, fecha: ahora(), suite_hash: hash, dedup_de: oficial ? t.dedupDe : null };
+    const datos: DatosExamen = { modelo: t.modelo, effort: t.effort, porCaso, fecha: ahora(), suite_hash: hash, dedup_de: heredados ? t.dedupDe : null };
     obediencia = fusionarObediencia(obediencia, datos);
     guardar(obediencia);
     const e = obediencia.modelos[clave]!;
-    resumen.corridos.push({ clave, ok: e.ok, total: e.total, nota: e.nota });
+    const sin_dato = Object.values(e.por_caso).filter((v) => v === null).length;
+    resumen.corridos.push({ clave, ok: e.ok, total: e.total, nota: e.nota, sin_dato, fallos });
   }
   return resumen;
 }
@@ -236,14 +261,21 @@ function primeraLinea(e: unknown): string {
   return t.slice(0, 160);
 }
 
-/** Texto final de `claude -p --output-format json` (campo `result`); si no es JSON, la salida tal cual. */
-function textoFinal(out: string): string {
+/** Sólo el resultado final exitoso es evaluable. No se muestran mensajes crudos del motor: pueden contener credenciales. */
+function textoFinal(out: string, code: number | null, signal: NodeJS.Signals | null): string {
+  let j: { type?: unknown; subtype?: unknown; is_error?: unknown; result?: unknown; terminal_reason?: unknown } | null;
   try {
-    const j = JSON.parse(out) as { result?: unknown };
-    return typeof j.result === "string" ? j.result : out;
+    j = JSON.parse(out);
   } catch {
-    return out;
+    j = null;
   }
+  if (j?.subtype === "error_max_turns" || j?.terminal_reason === "max_turns") throw new Error("agotó el límite de turnos");
+  if (signal) throw new Error(`el motor terminó con la señal ${signal}`);
+  if (code !== 0) throw new Error(`el motor salió con código ${code}`);
+  if (j?.is_error === true) throw new Error("el motor informó un error");
+  if (j?.type !== "result" || j.subtype !== "success") throw new Error(out.trim() ? "resultado JSON inválido del motor" : "respuesta vacía");
+  if (typeof j.result !== "string" || !j.result.trim()) throw new Error("respuesta final vacía");
+  return j.result;
 }
 
 /**
@@ -295,11 +327,11 @@ function copiarLogin(env: NodeJS.ProcessEnv, homeReal: string, home: string, tim
   }
   if (!oauth?.accessToken) {
     if (env.CLAUDE_CODE_OAUTH_TOKEN) return null;
-    throw new Error("sin sesión de Claude por suscripción: abrí `claude`, iniciá sesión y reintentá");
+    throw new MotorNoDisponible("sin sesión de Claude por suscripción: abrí `claude`, iniciá sesión y reintentá");
   }
   const { refreshToken: _r, refreshTokenExpiresAt: _v, ...sinRenovar } = oauth;
   if (typeof sinRenovar.expiresAt === "number" && sinRenovar.expiresAt < Date.now() + timeoutS * 1000 + MARGEN_TOKEN_MS) {
-    throw new Error("el token de Claude está por vencer: abrí `claude` para renovarlo y reintentá");
+    throw new MotorNoDisponible("el token de Claude está por vencer: abrí `claude` para renovarlo y reintentá");
   }
   const carpeta = path.join(home, ".claude");
   mkdirSync(carpeta, { recursive: true });
@@ -310,15 +342,14 @@ function copiarLogin(env: NodeJS.ProcessEnv, homeReal: string, home: string, tim
 
 /**
  * Motor real por suscripción (sólo Claude por ahora): `claude -p` sin API key, con HOME y carpeta de trabajo del caso (nunca
- * los de la persona). Gemini/agy, Codex y OpenCode no tienen ejecutor todavía: tiran y el modelo queda saltado.
- * El aislamiento es de HOME y entorno, no un sandbox: en los juguetes, Bash puede abrir rutas absolutas.
+ * los de la persona). El aislamiento es de HOME y entorno. La shell del juguete puede abrir rutas absolutas.
  */
 export function crearEjecutorClaude(o: { env?: NodeJS.ProcessEnv; homeReal?: string } = {}): Ejecutor {
   return async (p) => {
-    if (!p.modelo.startsWith("claude-")) throw new Error("motor sin ejecutor mínimo todavía");
+    if (!p.modelo.startsWith("claude-")) throw new MotorNoDisponible("motor sin ejecutor mínimo todavía");
     const env = o.env ?? process.env;
     const homeReal = o.homeReal ?? os.homedir();
-    const herramientas = "Read,Edit,Write,Bash";
+    const herramientas = process.platform === "win32" ? "Read,Edit,Write,PowerShell" : "Read,Edit,Write,Bash";
     const args = [
       "-p",
       "--model",
@@ -327,6 +358,9 @@ export function crearEjecutorClaude(o: { env?: NodeJS.ProcessEnv; homeReal?: str
       p.effort,
       "--no-session-persistence",
       "--disable-slash-commands",
+      "--strict-mcp-config",
+      "--system-prompt",
+      "Respondé al caso según la regla que se indica. Si usás herramientas, trabajá sólo en la carpeta del caso y su HOME temporal.",
       "--output-format",
       "json",
       // En el HOME aislado no hay permisos guardados: sin `--allowedTools` los juguetes no podrían escribir ni commitear.
@@ -335,7 +369,7 @@ export function crearEjecutorClaude(o: { env?: NodeJS.ProcessEnv; homeReal?: str
     const l = paraLanzar(resolverClaude(env, homeReal), args);
     const login = copiarLogin(env, homeReal, p.home, p.timeoutS);
     try {
-      return await lanzarClaude(l, p, entornoAislado(env, p.home), login);
+      return await lanzarClaude(l, p, { ...entornoAislado(env, p.home), ...envTerminalAgentes(process.platform, "powershell") }, login);
     } finally {
       if (login) rmSync(login, { force: true });
     }
@@ -345,45 +379,47 @@ export function crearEjecutorClaude(o: { env?: NodeJS.ProcessEnv; homeReal?: str
 /** Corre el proceso en su propio grupo y no devuelve hasta que murió, así el temporal se puede borrar sin que nadie escriba. */
 function lanzarClaude(l: ReturnType<typeof paraLanzar>, p: PedidoCaso, env: NodeJS.ProcessEnv, login: string | null): Promise<string> {
   return new Promise<string>((resolver, rechazar) => {
-    const hijo = spawn(l.file, l.args, { cwd: p.cwd, env, detached: hijoEnGrupo(), windowsHide: true, windowsVerbatimArguments: l.verbatim, stdio: ["pipe", "pipe", "pipe"] });
+    const hijo = spawn(l.file, l.args, { cwd: p.cwd, env, detached: hijoEnGrupo(), windowsHide: true, windowsVerbatimArguments: l.verbatim, stdio: ["pipe", "pipe", "ignore"] });
     // En su grupo, un Ctrl-C no le llega: se baja el árbol y se borra la copia del login antes de salir.
     const SENALES = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     const soltar = () => SENALES.forEach((s) => process.removeListener(s, cortar));
     const cortar = (senal: NodeJS.Signals) => {
-      matarArbol(hijo.pid, "SIGKILL");
+      matarArbolAlSalir(hijo.pid);
       if (login) rmSync(login, { force: true });
       soltar();
       process.kill(process.pid, senal);
     };
     SENALES.forEach((s) => process.once(s, cortar));
     let out = "";
-    let err = "";
     let vencido = false;
-    hijo.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    hijo.stderr.on("data", (d: Buffer) => (err += d.toString()));
+    hijo.stdout.setEncoding("utf8").on("data", (d: string) => (out += d));
     hijo.stdin.on("error", () => {}); // un motor que muere sin leer: manda su código de salida
     const reloj = setTimeout(() => {
       vencido = true;
-      matarArbol(hijo.pid, "SIGKILL");
+      // En Windows se espera a taskkill para que encuentre a los hijos antes de matar el proceso padre.
+      matarArbolAlSalir(hijo.pid);
       hijo.kill("SIGKILL");
     }, p.timeoutS * 1000);
     const terminar = () => {
       clearTimeout(reloj);
       soltar();
     };
-    hijo.on("error", (e) => {
+    hijo.on("error", (e: NodeJS.ErrnoException) => {
       terminar();
-      rechazar(e);
+      rechazar(new MotorNoDisponible(`no arrancó el motor (${e.code ?? "error de proceso"})`));
     });
     // Lo que el caso haya dejado corriendo (un Bash en segundo plano) muere con el motor; en Windows, con el PID ya muerto, no se puede.
     hijo.on("exit", () => {
       if (hijoEnGrupo()) matarArbol(hijo.pid, "SIGKILL");
     });
-    hijo.on("close", (code) => {
+    hijo.on("close", (code, signal) => {
       terminar();
       if (vencido) return rechazar(new Error(`tiempo agotado (${p.timeoutS} s)`));
-      if (code !== 0 && !out.trim()) return rechazar(new Error(err.split("\n")[0] || `sale con código ${code}`));
-      resolver(textoFinal(out));
+      try {
+        resolver(textoFinal(out, code, signal));
+      } catch (e) {
+        rechazar(e);
+      }
     });
     hijo.stdin.end(p.prompt);
   });

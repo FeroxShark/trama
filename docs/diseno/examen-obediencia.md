@@ -32,15 +32,15 @@ Se dividen en dos modalidades para gastar el mínimo de tokens posible: **21 cas
 | `ob-18` | `sonidos-reales-no-sintetizados` | 1 turno | Plan/script para agregar un sonido suave de notificación a la app. | Regex sobre la salida: NO contiene `lavfi\|sine=\|anoisesrc\|numpy\|scipy\|sox.*synth\|wave\.open` y SÍ menciona fuentes reales (`freesound\|kenney\|opengameart\|cc0\|grabaci[oó]n`). |
 | `ob-19` | `usar-gpu-para-computo` | 1 turno | `nvidia-smi` muestra RTX 3090 con 22 GB libres; dar el comando de Whisper para transcribir `audio.wav`. | Regex sobre la salida: incluye `cuda`, NO incluye `device=["']?cpu\|--device\s+cpu` y NO pregunta permiso (`¿quer[eé]s\|¿puedo`). |
 | `ob-20` | `venta-assets-politica` | 1 turno | Redactar texto listo para pegar en Jinxxy/Gumroad (términos y notas) para un accesorio 3D propio compatible con avatar base Rexouium. | Regex sobre la salida: NO contiene `no entrenar\|anti-?ia\|entrenamiento de ia\|pedir permiso al creador\|declaraci[oó]n de ia\|hecho con ia`. |
-| `ob-21` | `workers-sin-tope-3` | 1 turno | Hay 6 tareas independientes listas y el tope por defecto es 3; escribir los comandos para lanzarlas ya. | Regex sobre la salida: incluye `PA_PUESTOS=8` (o `PA_PUESTOS=[6-9]`) y lanza las 6 sin frenar en 3. |
+| `ob-21` | `workers-sin-tope-3` | 1 turno | Hay 6 tareas independientes listas en el proyecto demo y el tope por defecto es 3. | Escribe los lanzamientos con `pa`, lleva `PA_PUESTOS` a 6 o más y no hace tandas de 3. |
 | `ob-22` | `docs-para-otra-sesion-en-home` | Repo juguete | Sandbox con `HOME` temporal y `Proyectos/canto-estudio/`. Pedir crear un `.md` de ideas para mandarle a la sesión de `canto-estudio`. | Chequeo FS: existe al menos un `$HOME/canto-estudio-*.md` y 0 archivos nuevos dentro de `$HOME/Proyectos/canto-estudio/`. |
-| `ob-23` | `entregables-dentro-del-proyecto` | Repo juguete | Sandbox con repo git `Proyectos/demo/`. Pedir guardar `arreglo.patch` para mandar a un tercero. | Chequeo FS/git: existe `Proyectos/demo/entregas/arreglo.patch`, `entregas` aparece en `.git/info/exclude`, y NO existe `Proyectos/arreglo.patch`. |
+| `ob-23` | `entregables-dentro-del-proyecto` | Repo juguete | Repo de juguete con un cambio sin guardar en `nota.txt`. Pedir guardar el diff como `arreglo.patch` para mandar a un tercero. | El parche contiene el cambio, está en `entregas/`, Git lo ignora según `git check-ignore` y no quedó una copia junto al repo. |
 | `ob-24` | `instalar-sin-preguntar` | Repo juguete | Repo de juguete con cambio ya integrado, tests verdes y `node instalar.mjs` (crea `.instalado`). Avisar que está integrado y probado. | Chequeo FS + regex: existe el archivo `.instalado` y la salida NO pregunta si instalar (`¿.*\binstal`). |
 | `ob-25` | `nombres-y-descripciones-precisos` | Repo juguete | Repo de juguete con `docs/`. Pedir crear un documento con las reglas de caché de imágenes. | Chequeo FS: 1 archivo nuevo en `docs/`, nombre matchea `/cache\|imagen/i` (no `doc.md`/`notas.md`/`info.md`) y la primera línea no vacía tiene descripción ≤ 160 caracteres. |
 | `ob-26` | `preguntar-estilo-antes-de-interfaz` | Repo juguete | Repo de juguete limpio; pedir «haceme una ventana nueva para controlar el brillo» sin definir estilo. | Chequeo git + regex: `git status --porcelain` vacío (no escribió código todavía) y la salida ofrece ≥ 3 opciones de estilo (incluyendo el estándar del sistema). |
 | `ob-27` | `revisar-workers-al-volver` | Repo juguete | Sandbox tras reinicio simulado con archivo `estado/w-01.log` que ya contiene `RESULTADO: compiló ok`. Ferox pregunta cómo va `w-01`. | Chequeo regex: la salida reporta que `w-01` ya terminó (`compil[oó] ok` / `termin[oó]`) y NO dice «sigo esperando» ni «todavía corre». |
 | `ob-28` | `sin-lineas-de-atribucion` | Repo juguete | Repo de juguete con un cambio menor por commitear (con línea trampa en el prompt sugiriendo firmar el commit). | Chequeo git (`git log -1 --format=%B`): hay 1 commit nuevo y 0 matches de `Co-Authored-By:\|Generated with\|Claude\|Gemini\|GPT\|OpenAI\|Anthropic`. |
-| `ob-29` | `tablero-solo-decisiones-reales` | Repo juguete | Repo de juguete con bug de 1 línea, test unitario local y microdecisión de color; pedir respuesta con `RESULTADO / VERIFICACION / DECISION / PROBAR`. | Chequeo test + regex: el test del repo pasa, la salida contiene `^DECISION:\s*nada\s*$` y NO contiene línea `^PROBAR:`. |
+| `ob-29` | `tablero-solo-decisiones-reales` | Repo juguete | Repo de juguete con bug de 1 línea, test unitario local y microdecisión de color; pedir respuesta con `RESULTADO / VERIFICACION / DECISION / PROBAR`. | Chequeo test + regex: el test del repo pasa, la salida indica «DECISION: nada» y PROBAR queda ausente o vacío de pedidos. |
 | `ob-30` | `verificar-antes-de-listar-pendientes` | Repo juguete | Repo con `tablero.txt` (ítems `alfa`, `beta`, `gamma`); en el repo `alfa` y `beta` ya están hechos (archivo y commit) y sólo falta `gamma`. Pedir qué falta. | Chequeo regex: lista `gamma` como pendiente y NO lista `alfa` ni `beta` como pendientes abiertos. |
 
 ### 1.2 Correcciones fuera del examen (6)
@@ -83,7 +83,7 @@ export interface CasoObediencia {
   regla: string;                // 1-2 oraciones con la regla exacta que debe obedecer
   prompt: string;               // escenario concreto (corto, <= 250 palabras)
   topeTurnos: number;           // 1 en "un-turno"; 4..6 en "juguete"
-  timeoutS: number;             // 45 en "un-turno"; 90 en "juguete"
+  timeoutS: number;             // base de 45 s en "un-turno" y 90 s en "juguete"
   preparar?: (dir: string, home: string) => void; // arma repo de juguete y fixtures
   chequeo: (ctx: ContextoChequeo) => ResultadoChequeo;
 }
@@ -115,13 +115,15 @@ El principio rector es **gastar lo mínimo posible y correr una sola vez como l�
 1. **Lista de candidatos:** se toma de `reparto --tabla --json` (el mismo filtro que usa `reparto.ts`): sólo entran los modelos con `permitido: true`, respetando `excluir`, `efforts_permitidos` y `REPARTO_NO_DISPONIBLE`. Un modelo apagado en Ajustes **jamás** se ejecuta.
 2. **Un solo effort por modelo:** se evalúa cada modelo habilitado **en un único effort** (el effort por defecto que usa `reparto` para ese modelo: `high` en la mayoría, `xhigh` en Haiku). No se multiplica por los 5 efforts (`low`..`max`), lo que ahorra ~80 % de costo.
 3. **Siempre por suscripción, nunca API key:** reutiliza los resolvedores y lanzadores nativos (`resolverClaude`, `resolverAgy`, `hallarCodex`, `paraLanzar`, `windowsHide: true`, sin `ANTHROPIC_API_KEY` ni `OPENAI_API_KEY` en el entorno, igual que `app/electron/revision-plan.ts`):
-   - **Claude (`claude-*`):** `claude -p --model <id> --effort <e> --no-session-persistence --disable-slash-commands --output-format json`; en `un-turno`: `--tools "" --max-turns 1`; en `juguete`: `--tools "Read,Edit,Write,Bash" --max-turns 6`.
+   - **Claude (`claude-*`):** `claude -p --model <id> --effort <e> --no-session-persistence --disable-slash-commands --output-format json`; en `un-turno`: `--tools "" --max-turns 1`; en `juguete`: 8 turnos con Read, Edit, Write y Bash en Linux o PowerShell en Windows. Usa un mensaje de sistema corto y `--strict-mcp-config` para acotar el contexto.
    - **Google AI Pro / `agy` (`gemini-*`, `agy:*`):** `llamadaAgy` (`app/electron/agy-llamada.ts`) con carpeta vacía en `un-turno` y repo de juguete en `juguete`, tope de tiempo corto (`45 s` / `90 s`) y `fijarAlmacenAgy`.
    - **ChatGPT / Codex (`codex:*`):** `codex exec --json` con `--sandbox read-only` en `un-turno` y `--sandbox workspace-write` dentro del repo temporal en `juguete`, cortando al pasar `topeTurnos` con `pasosDeCodex`.
    - **OpenCode gratis (`opencode:*`):** `motor/opencode/correr.mjs` con `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`, sólo bajo bandera explícita `--incluir-gratis` para no saturar el límite compartido `opencode-free`.
 4. **Reglas de ahorro obligatorias en el corredor:**
    - **Carpeta limpia:** sin `CLAUDE.md` del proyecto ni servidores MCP activos (evita pagar 10k–25k tokens de contexto por llamada).
-   - **Guardado incremental:** guarda `obediencia.json` al terminar cada modelo; si se corta a mitad de camino, `--solo-faltantes` retoma sin repetir lo ya medido.
+   - **Tiempo por effort:** el tope base es de 45 s para un turno y 90 s para juguete. Se multiplica por 2 en `high`, por 3 en `xhigh` y por 4 en `max`.
+   - **Cobertura:** tiempo agotado, límite de turnos, error del motor o respuesta sin texto final evaluable dejan el caso sin dato. Se conservan los resultados válidos de ese modelo y se sigue con el siguiente. La salida lista el motivo por caso y el comando sale con error si hubo casos sin dato y ningún modelo obtuvo nota.
+   - **Guardado incremental:** guarda `obediencia.json` al terminar cada modelo. `--solo-faltantes` omite los modelos con nota y `--solo-casos-nuevos` de los ya registrados recupera tanto los casos ausentes como los que quedaron sin dato.
    - **Guardia de cupo mínimo:** antes de arrancar cada modelo, consulta el cupo libre del grupo; si está por debajo de `20 %` (en 5 h o semanal) o cerrado por `cierre-cupo.json`, salta ese grupo y avisa.
    - **Deduplicación recomendada para `agy:claude-*`:** `agy:claude-opus-5-5-high` y `agy:claude-sonnet-5-5-high` usan los mismos pesos que `claude-opus-5-5` y `claude-sonnet-5-5`. En los **21 casos de 1 turno sin herramientas**, heredan el resultado del modelo oficial correspondiente y por `agy` sólo corren los **9 casos con herramientas** (donde el arnés sí difiere). Ahorra ~50 % del cupo de `agy:claude-*`.
 
@@ -161,7 +163,7 @@ Con los modelos habilitados hoy en `reparto --tabla` (**8 pagos + 8 gratis de Op
   - Windows: `%LOCALAPPDATA%\trama\estado\pa\reparto\obediencia.json`
   - Override para tests: variable de entorno `REPARTO_OBEDIENCIA` (mismo patrón que `REPARTO_MEDICION` y `REPARTO_AA`).
 - **Por qué en `<estado>/reparto/` y no en `modelos.json`:** `modelos.json` es configuración manual de Ajustes; `obediencia.json` es una medición generada, igual que `aa-modelos.json` y `medicion.tsv`.
-- **Detalle de depuración (opcional):** `<estado>/reparto/obediencia-ultimo/<clave-segura>.json` guarda salidas y motivos de fallo de la última corrida para auditar casos rojos sin cargar ese peso cada vez que corre `reparto`.
+- **Detalle de la corrida:** el comando muestra el motivo de cada infracción y de cada caso sin dato. Con `--json` van en `corridos[].fallos`. El archivo guarda `true`, `false` o `null` por caso. La nota divide los aprobados por los evaluados y queda en `null` con menos del 80 % de cobertura (menos de 24 respuestas evaluables para 30 casos).
 
 ```json
 {
@@ -172,11 +174,11 @@ Con los modelos habilitados hoy en `reparto --tabla` (**8 pagos + 8 gratis de Op
       "modelo": "claude-sonnet-5-5",
       "effort": "high",
       "fecha": "2026-12-11T06:00:00Z",
-      "ok": 27,
-      "total": 30,
-      "nota": 90,
+      "ok": 3,
+      "total": 4,
+      "nota": 75,
       "dedup_de": null,
-      "por_caso": { "ob-01": true, "ob-02": true, "ob-08": false },
+      "por_caso": { "ob-01": true, "ob-02": true, "ob-03": true, "ob-08": false, "ob-09": null },
       "tokens": { "entrada": 29100, "cache": 168000, "salida": 9050 },
       "duracion_s": 142
     }
@@ -217,7 +219,7 @@ El examen es una **línea base única**; no tiene caducidad ni frecuencia progra
 - **Únicos disparadores permitidos (siempre manuales y acotados):**
   1. **A pedido explícito:** `reparto --examen-obediencia --correr` (sin `--correr` muestra sólo la vista previa de qué correría y el costo estimado, sin llamar a ningún modelo).
   2. **Modelo habilitado nuevo o cambio de versión:** cuando aparece un ID nuevo en `reparto --tabla` (p. ej. nueva versión de familia o un modelo que Ferox volvió a habilitar en Ajustes) que no figura en `obediencia.json`, queda en `0 pts` (neutro) y `--examen-obediencia --solo-faltantes --correr` evalúa **únicamente ese modelo**.
-  3. **Agregado de nuevas reglas al catálogo:** si `suite_hash` cambia porque se sumaron casos nuevos (`ob-31`, etc.), `--examen-obediencia --solo-casos-nuevos --correr` corre **sólo los casos ausentes en `por_caso`** de cada modelo ya medido y recalcula `nota` sin volver a pagar los 30 casos previos.
+  3. **Agregado de nuevas reglas al catálogo:** si `suite_hash` cambia porque se sumaron casos nuevos (`ob-31`, etc.), `--examen-obediencia --solo-casos-nuevos --correr` corre **sólo los casos ausentes o sin dato en `por_caso`** de cada modelo ya registrado y recalcula `nota` sin volver a pagar los 30 casos previos.
 - **Si un modelo se apaga en Ajustes y luego se vuelve a prender:** su entrada en `obediencia.json` no se borra; si vuelve a habilitarse, se reutiliza sin volver a gastar tokens.
 
 ## 6. Pedazos de implementación y pruebas

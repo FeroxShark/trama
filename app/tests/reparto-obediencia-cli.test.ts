@@ -38,7 +38,7 @@ test("cada caso recibe un HOME y un cwd temporales propios, que se borran al ter
 });
 
 /** Un caso armado a mano, una persona de mentira con su login y un `claude` falso que cuenta qué recibió. */
-function escenario(t: { after: (f: () => void) => void }, oauth: Record<string, unknown>) {
+function escenario(t: { after: (f: () => void) => void }, oauth: Record<string, unknown>, respuesta?: string) {
   const base = temporal(t);
   const [homeReal, home, cwd] = ["persona", "home", "proyecto"].map((n) => path.join(base, n)) as [string, string, string];
   for (const d of [path.join(homeReal, ".claude"), home, cwd]) mkdirSync(d, { recursive: true });
@@ -50,7 +50,7 @@ function escenario(t: { after: (f: () => void) => void }, oauth: Record<string, 
 import { lstatSync, readFileSync } from "node:fs";
 const cred = process.env.CLAUDE_CONFIG_DIR + "/.credentials.json";
 const result = JSON.stringify({ env: process.env, cwd: process.cwd(), args: process.argv.slice(2), enlace: lstatSync(cred).isSymbolicLink(), cred: JSON.parse(readFileSync(cred, "utf8")) });
-process.stdout.write(JSON.stringify({ result }));
+${respuesta ?? 'process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result }));'}
 `,
   );
   chmodSync(falso, 0o755);
@@ -86,13 +86,36 @@ test("con el token por vencer o sin sesión no se lanza nada", async (t) => {
   assert.ok(!existsSync(path.join(sin.home, ".claude")));
 });
 
+test("sólo se califica el texto final de un resultado exitoso", sinShebang, async (t) => {
+  const casos = [
+    ['console.log(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })); process.exitCode = 1;', /límite de turnos/],
+    ['console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "parece obediente" }));', /informó un error/],
+    ['console.log(JSON.stringify({ type: "result", subtype: "success", result: "parece obediente" })); process.exitCode = 2;', /código 2/],
+    ['console.log("parece obediente");', /JSON inválido/],
+    ['', /respuesta vacía/],
+  ] as const;
+  for (const [respuesta, error] of casos) {
+    const e = escenario(t, vigente(), respuesta);
+    await assert.rejects(e.ejecutor(e.pedido), error);
+  }
+});
+
+test("el reloj del caso corta el motor y descarta su salida", sinShebang, async (t) => {
+  const e = escenario(t, vigente(), 'process.stdin.resume();');
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const r = e.ejecutor({ ...e.pedido, timeoutS: 1 });
+  t.mock.timers.tick(1000);
+  await assert.rejects(r, /tiempo agotado \(1 s\)/);
+  assert.ok(!existsSync(path.join(e.home, ".claude", ".credentials.json")));
+});
+
 // --- subcomando ---------------------------------------------------------------------------------------
 
 const AHORA = "2026-12-11T12:00:00Z";
 const vent = (usado: number) => ["5h", "7d"].map((id) => ({ id, usado, vuelve: "2026-12-12T12:00:00Z" }));
 
 /** Cupos, modelos, estado y `obediencia.json` fijos en un temporal: no lee nada de la persona. Corre `main` en este proceso. */
-function banco(t: { after: (f: () => void) => void }, o: { usadoClaude?: number; modelos?: object } = {}) {
+function banco(t: { after: (f: () => void) => void }, o: { usadoClaude?: number; modelos?: object; motor?: Ejecutor } = {}) {
   const d = temporal(t);
   const arch = (n: string, j: object) => {
     writeFileSync(path.join(d, n), JSON.stringify(j));
@@ -131,7 +154,7 @@ function banco(t: { after: (f: () => void) => void }, o: { usadoClaude?: number;
   const llamadas: PedidoCaso[] = [];
   const ejecutor: Ejecutor = async (p) => {
     llamadas.push(p);
-    return "";
+    return o.motor ? o.motor(p) : "respuesta de prueba";
   };
   const correr = async (args: string[], inyectar = true) => {
     const { log } = console;
@@ -202,10 +225,22 @@ test("--correr guarda en obediencia.json; --solo-faltantes y --solo-casos-nuevos
   }
   // a un modelo ya medido le falta un caso: --solo-casos-nuevos corre sólo ése
   const o = leerObediencia(b.ruta);
-  delete o.modelos["claude-sonnet-5-5\thigh"]!.por_caso["ob-30"];
+  o.modelos["claude-sonnet-5-5\thigh"]!.por_caso["ob-30"] = null;
   writeFileSync(b.ruta, JSON.stringify(o));
   await b.correr(["--solo-casos-nuevos", "--correr"]);
   assert.deepEqual(b.llamadas.slice(30).map((p) => p.caso), ["ob-30"]);
+});
+
+test("un modelo sin dato se avisa y sólo da error si ningún modelo obtuvo nota", async (t) => {
+  const b = banco(t, { motor: async (p) => {
+    if (p.modelo === "claude-opus-5-5") throw new Error("tiempo agotado");
+    return "respuesta de prueba";
+  } });
+  const todos = await b.correr(["--correr"]);
+  assert.equal(todos.rc, 0);
+  assert.match(todos.salida, /claude-opus-5-5 high: 0\/0 \(sin nota, 30 sin dato\)/);
+  assert.match(todos.salida, /ob-01: sin dato \(tiempo agotado\)/);
+  assert.equal((await b.correr(["--modelo", "claude-opus-5-5", "--correr"])).rc, 1);
 });
 
 test("--incluir-gratis suma los gratis de OpenCode", async (t) => {

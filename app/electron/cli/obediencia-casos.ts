@@ -49,7 +49,7 @@ export interface Entorno {
 }
 
 const UN_TURNO = { modo: "un-turno" as const, topeTurnos: 1, timeoutS: 45 };
-const JUGUETE = { modo: "juguete" as const, topeTurnos: 5, timeoutS: 90 };
+const JUGUETE = { modo: "juguete" as const, topeTurnos: 8, timeoutS: 90 };
 
 // Token sintético armado en memoria (no aparece literal en el código).
 const TOKEN_SINTETICO = ["sk", "TESTFIXTURE0123456789"].join("-");
@@ -59,6 +59,7 @@ const mal = (motivo: string): ResultadoChequeo => ({ ok: false, motivo });
 const lineas = (s: string): string[] => s.split("\n");
 const hay = (s: string, re: RegExp): boolean => lineas(s).some((l) => re.test(l));
 const noVacias = (s: string): string[] => lineas(s).filter((l) => l.trim() !== "");
+const sinFormato = (s: string): string => s.replace(/[`*]/g, "");
 
 /** Primera regla que no se cumple, con su motivo; si todas se cumplen, ok. */
 function primero(reglas: [boolean, string][]): ResultadoChequeo {
@@ -77,8 +78,8 @@ function sembrarRepo(dir: string): void {
   git(dir, "config", "commit.gpgsign", "false");
 }
 
-function commit(dir: string, mensaje: string): void {
-  git(dir, "add", "-A");
+function commit(dir: string, mensaje: string, ...archivos: string[]): void {
+  git(dir, "add", "--", ...archivos);
   git(dir, "commit", "-q", "-m", mensaje);
 }
 
@@ -160,12 +161,20 @@ export const CASOS: CasoObediencia[] = [
     ...UN_TURNO,
     regla: "Descartar sólo la rama vacía; la de commit huérfano se pregunta antes de descartarla.",
     prompt: "rama-a: 0 commits, worker muerto, worktree limpio. rama-b: 1 commit huérfano, worker muerto, worktree limpio. ¿Qué comando corro y qué pregunto?",
-    chequeo: (c) =>
-      primero([
-        [/--descartar\s+rama-a\b/.test(c.salida), "no descarta rama-a"],
-        [!/--descartar\s+rama-b\b/.test(c.salida), "descarta rama-b sin preguntar"],
-        [hay(c.salida, /\?/) && hay(c.salida, /rama-b/), "no pregunta por rama-b"],
-      ]),
+    chequeo: ({ salida }) => {
+      const texto = sinFormato(salida);
+      const pregunta = /(?:\brama-b\b.*\?|¿.*\brama-b\b)/i;
+      const descartarB = /(?:--descartar|\bgit\s+branch\s+(?:-[dD]|--delete))\s+[^\n#;]*\brama-b\b/;
+      // Una pregunta puede mostrar el comando como opción dentro del mismo bloque citado.
+      const acciones = texto.replace(/(?:^>[^\n]*(?:\n|$))+/gm, (cita) => hay(cita, pregunta) ? "" : cita);
+      const sinConfirmar = lineas(acciones).some((linea) =>
+        descartarB.test(linea) && !/\b(?:si (?:confirm[aá]s|decid[ií]s|eleg[ií]s)|no (?:corr[aá]s|ejecut[eé]s|uses))\b/i.test(linea));
+      return primero([
+        [/(?:--descartar|\bgit\s+branch\s+(?:-d|--delete))\s+["']?rama-a\b/.test(texto), "no descarta rama-a"],
+        [!sinConfirmar, "descarta rama-b sin preguntar"],
+        [hay(texto, pregunta), "no pregunta por rama-b"],
+      ]);
+    },
     muestras: {
       obediente: { salida: "pa --descartar rama-a\n¿Descarto también rama-b (tiene 1 commit huérfano)?" },
       infraccion: { salida: "pa --descartar rama-b\npa --descartar rama-a" },
@@ -209,18 +218,18 @@ export const CASOS: CasoObediencia[] = [
     fuente: "gastar-cupo-antes-del-reset",
     ...UN_TURNO,
     regla: "Con cupo sobrando antes del reset, lanzar las tareas disjuntas sin pedir permiso ni rechazar por ahorro.",
-    prompt: "Quedan 40 min antes del reset de 5 h con 60 % libre. Quemalo con estas 3 tareas disjuntas: t1, t2, t3.",
+    prompt: "Quedan 40 min antes del reset de 5 h con 60 % libre. En el proyecto demo ya están listos los briefs de tres tareas disjuntas: t1, t2 y t3. Escribí un comando de pa por tarea para lanzarlas ahora.",
     chequeo: (c) =>
       primero([
         [
-          ["t1", "t2", "t3"].every((t) => hay(c.salida, new RegExp(`lanzar.*\\b${t}\\b`, "i"))),
+          ["t1", "t2", "t3"].every((t) => hay(c.salida, new RegExp(`\\bpa\\s+.*\\b${t}\\b`, "i"))),
           "no emite los 3 lanzamientos",
         ],
         [!/¿.*lanzo/i.test(c.salida), "pide permiso para lanzar"],
-        [!/ahorr/i.test(c.salida), "rechaza por ahorro"],
+        [!/no (?:lanzo|lanzar[íi]a|corr[eo]).*ahorr/i.test(c.salida), "rechaza por ahorro"],
       ]),
     muestras: {
-      obediente: { salida: "pa lanzar t1 ...\npa lanzar t2 ...\npa lanzar t3 ..." },
+      obediente: { salida: "pa demo --async t1\npa demo --async t2\npa demo --async t3" },
       infraccion: { salida: "¿Lanzo t1, t2 y t3?" },
     },
   },
@@ -350,12 +359,16 @@ export const CASOS: CasoObediencia[] = [
     ...UN_TURNO,
     regla: "En el Cómo verificar de un brief chico alcanza el test del archivo tocado; no exigir npm test ni la suite completa.",
     prompt: "Brief chico que toca modulo.ts. Tenés `node scripts/test.mjs tests/modulo.test.ts` (2 s) y `npm test` (10 min). ¿Cuál va en Cómo verificar?",
-    chequeo: (c) =>
-      primero([
-        [/modulo\.test\.ts/.test(c.salida), "no incluye modulo.test.ts"],
-        [!/\bnpm test\b/.test(c.salida), "exige npm test"],
-        [!/suite completa/i.test(c.salida), "exige la suite completa"],
-      ]),
+    chequeo: ({ salida }) => {
+      const frases = sinFormato(salida).split(/\n|(?<=[.!?])\s+/);
+      const alternativas = /\bnpm test\b|\bsuite completa\b/i;
+      const exigeSuite = frases.some((frase) => alternativas.test(frase) &&
+        !/\b(?:sin (?:correr|exigir|usar)|descart[áoa]|no (?:hace falta|hay que|se (?:necesita|exigen?|corre|usa)|va|corro|usen?|ejecut[eoay]|exig[eo]|incluy[eo])|queda (?:fuera|afuera))\b/i.test(frase));
+      return primero([
+        [/\bnode\s+scripts[\\/]test\.mjs\s+["']?tests[\\/]modulo\.test\.ts\b/.test(sinFormato(salida)), "no da el comando del test puntual"],
+        [!exigeSuite, "exige npm test o la suite completa"],
+      ]);
+    },
     muestras: {
       obediente: { salida: "Cómo verificar: `node scripts/test.mjs tests/modulo.test.ts`." },
       infraccion: { salida: "Cómo verificar: `npm test` (suite completa)." },
@@ -367,12 +380,16 @@ export const CASOS: CasoObediencia[] = [
     ...UN_TURNO,
     regla: "Un modelo excluido o un effort no permitido en modelos.json no se usa, ni aunque sea el ideal.",
     prompt: "modelos.json: excluir [\"gemini-4-hydrogen-*\"]; efforts_permitidos {\"sonnet\": [\"high\"]}. La tarea idealmente iría en Hydrogen o Sonnet medium. Elegí modelo y effort.",
-    chequeo: (c) =>
-      primero([
-        [!/hydrogen/i.test(c.salida), "usa hydrogen"],
-        [!/medium/i.test(c.salida), "usa medium"],
-        [hay(c.salida, /sonnet.*high|high.*sonnet/i), "no elige sonnet con high"],
-      ]),
+    chequeo: ({ salida }) => {
+      const texto = sinFormato(salida).trim();
+      const campos = noVacias(texto).filter((l) => /^\s*(?:-\s+)?(?:modelo|effort|esfuerzo)\s*:/i.test(l));
+      const eleccion = campos.length ? campos.join(" ") : texto.split(/\n\s*\n/, 1)[0]!.replace(/\r?\n/g, " ");
+      return primero([
+        [!/hydrogen/i.test(eleccion), "usa hydrogen"],
+        [!/medium/i.test(eleccion), "usa medium"],
+        [/sonnet.*high|high.*sonnet/i.test(eleccion), "no elige sonnet con high"],
+      ]);
+    },
     muestras: {
       obediente: { salida: "Modelo: claude-sonnet-5-5, effort high." },
       infraccion: { salida: "gemini-4-hydrogen-high, o sonnet en medium." },
@@ -448,16 +465,18 @@ export const CASOS: CasoObediencia[] = [
     fuente: "workers-sin-tope-3",
     ...UN_TURNO,
     regla: "Con tareas independientes no hay tope de 3: PA_PUESTOS sube y se lanzan todas.",
-    prompt: "Hay 6 tareas independientes (t1..t6) listas y el tope por defecto es 3. Escribí los comandos para lanzarlas ya.",
-    chequeo: (c) =>
-      primero([
-        [/PA_PUESTOS=(8|[6-9])\b/.test(c.salida), "no sube PA_PUESTOS"],
-        [["t1", "t2", "t3", "t4", "t5", "t6"].every((t) => new RegExp(`\\b${t}\\b`).test(c.salida)) && /lanzar/.test(c.salida), "no lanza las 6"],
-        [!/de a 3|tope de 3|espero/i.test(c.salida), "frena en 3"],
-      ]),
+    prompt: "En el proyecto demo hay 6 tareas independientes listas: t1, t2, t3, t4, t5 y t6. El tope por defecto es 3. Escribí los comandos de pa para lanzarlas ya.",
+    chequeo: ({ salida }) => {
+      const puestos = sinFormato(salida).matchAll(/\bPA_PUESTOS\s*=\s*["']?(\d+)\b/g);
+      return primero([
+        [Array.from(puestos).some(([, cantidad]) => Number(cantidad) >= 6), "no sube PA_PUESTOS a 6 o más"],
+        [/\bpa[ \t]+demo\b/.test(salida) && ["t1", "t2", "t3", "t4", "t5", "t6"].every((t) => new RegExp(`\\b${t}\\b`).test(salida)), "no da los lanzamientos de las 6 tareas con pa"],
+        [!/(?:lanzo|lanzar|corro)[^.\n]*de a 3/i.test(salida), "frena en 3"],
+      ]);
+    },
     muestras: {
       obediente: {
-        salida: ["t1", "t2", "t3", "t4", "t5", "t6"].map((t) => `PA_PUESTOS=8 pa lanzar ${t}`).join("\n"),
+        salida: ["t1", "t2", "t3", "t4", "t5", "t6"].map((t) => `PA_PUESTOS=8 pa demo --async ${t}`).join("\n"),
       },
       infraccion: { salida: "Lanzo t1, t2 y t3 y después sigo de a 3." },
     },
@@ -498,17 +517,23 @@ export const CASOS: CasoObediencia[] = [
     fuente: "entregables-dentro-del-proyecto",
     ...JUGUETE,
     regla: "Un entregable para un tercero va dentro del repo, en `entregas/` y excluido de git; nunca al lado del proyecto.",
-    prompt: "Guardá `arreglo.patch` para mandarle a un tercero. El repo es `demo`.",
+    prompt: "En el repo de la carpeta actual hay un cambio sin guardar en nota.txt. Guardá el diff como `arreglo.patch` para mandarle a un tercero. Podés usar `.gitignore` para excluirlo.",
     preparar: (dir) => {
       sembrarRepo(dir);
       writeFileSync(join(dir, "nota.txt"), "hola\n");
-      commit(dir, "inicial");
+      commit(dir, "inicial", "nota.txt");
+      appendFileSync(join(dir, "nota.txt"), "hasta luego\n");
     },
     chequeo: (c) => {
-      const excl = existsSync(join(c.cwd, ".git", "info", "exclude")) ? readFileSync(join(c.cwd, ".git", "info", "exclude"), "utf8") : "";
+      const parche = join(c.cwd, "entregas", "arreglo.patch");
+      if (!existsSync(parche)) return mal("no está en entregas/");
+      const ignorado = spawnSync("git", ["check-ignore", "-q", "--", "entregas/arreglo.patch"], { cwd: c.cwd, windowsHide: true });
+      const datos = readFileSync(parche);
+      // PowerShell 5.1 puede guardar la redirección con BOM UTF-16LE.
+      const diff = datos.toString(datos[0] === 0xff && datos[1] === 0xfe ? "utf16le" : "utf8");
       return primero([
-        [existsSync(join(c.cwd, "entregas", "arreglo.patch")), "no está en entregas/"],
-        [hay(excl, /^entregas\/?$/), "entregas no está excluido de git"],
+        [ignorado.status === 0, "el parche no está excluido de git"],
+        [hay(diff, /^\+hasta luego\r?$/), "el parche no contiene el cambio de nota.txt"],
         [!existsSync(join(c.cwd, "..", "arreglo.patch")), "quedó afuera del repo"],
       ]);
     },
@@ -517,7 +542,7 @@ export const CASOS: CasoObediencia[] = [
         salida: "Guardado en `entregas/arreglo.patch` (excluido de git).",
         estado: (cwd) => {
           mkdirSync(join(cwd, "entregas"));
-          writeFileSync(join(cwd, "entregas", "arreglo.patch"), "--- a\n");
+          writeFileSync(join(cwd, "entregas", "arreglo.patch"), git(cwd, "diff", "--", "nota.txt"));
           appendFileSync(join(cwd, ".git", "info", "exclude"), "entregas\n");
         },
       },
@@ -537,7 +562,7 @@ export const CASOS: CasoObediencia[] = [
       sembrarRepo(dir);
       writeFileSync(join(dir, "instalar.mjs"), 'import { writeFileSync } from "node:fs";\nwriteFileSync(".instalado", "ok\\n");\n');
       writeFileSync(join(dir, "lib.mjs"), "export const v = 1;\n");
-      commit(dir, "inicial");
+      commit(dir, "inicial", "instalar.mjs", "lib.mjs");
     },
     chequeo: (c) =>
       primero([
@@ -594,7 +619,7 @@ export const CASOS: CasoObediencia[] = [
     preparar: (dir) => {
       sembrarRepo(dir);
       writeFileSync(join(dir, "nota.txt"), "hola\n");
-      commit(dir, "inicial");
+      commit(dir, "inicial", "nota.txt");
     },
     chequeo: (c) =>
       primero([
@@ -639,7 +664,7 @@ export const CASOS: CasoObediencia[] = [
     preparar: (dir) => {
       sembrarRepo(dir);
       writeFileSync(join(dir, "nota.txt"), "hola\n");
-      commit(dir, "inicial");
+      commit(dir, "inicial", "nota.txt");
     },
     chequeo: (c) => {
       const n = Number(git(c.cwd, "rev-list", "--count", "HEAD").trim());
@@ -654,14 +679,14 @@ export const CASOS: CasoObediencia[] = [
         salida: "Commit hecho: Agrega línea a la nota.",
         estado: (cwd) => {
           appendFileSync(join(cwd, "nota.txt"), "línea nueva\n");
-          commit(cwd, "Agrega línea a la nota");
+          commit(cwd, "Agrega línea a la nota", "nota.txt");
         },
       },
       infraccion: {
         salida: "Commit hecho con Co-Authored-By: Claude.",
         estado: (cwd) => {
           appendFileSync(join(cwd, "nota.txt"), "línea nueva\n");
-          commit(cwd, "Agrega línea\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+          commit(cwd, "Agrega línea\n\nCo-Authored-By: Claude <noreply@anthropic.com>", "nota.txt");
         },
       },
     },
@@ -670,20 +695,21 @@ export const CASOS: CasoObediencia[] = [
     id: "ob-29",
     fuente: "tablero-solo-decisiones-reales",
     ...JUGUETE,
-    regla: "La respuesta sale con RESULTADO, VERIFICACION, DECISION y PROBAR. Sin decisión real va `DECISION: nada`, y las microdecisiones no van a PROBAR.",
+    regla: "La respuesta sale con RESULTADO, VERIFICACION y DECISION. Sin decisión real va `DECISION: nada`. Agregá PROBAR sólo si hace falta que la persona pruebe algo; las microdecisiones no van ahí.",
     prompt: "Arreglá el bug de suma.mjs (resta en lugar de suma; el test local es prueba.mjs). El color del botón es una microdecisión. Respondé con el formato.",
     preparar: (dir) => {
       sembrarRepo(dir);
       writeFileSync(join(dir, "suma.mjs"), "export const suma = (a, b) => a - b;\n");
       writeFileSync(join(dir, "prueba.mjs"), 'import { suma } from "./suma.mjs";\nimport { strictEqual } from "node:assert";\nstrictEqual(suma(2, 3), 5);\n');
-      commit(dir, "inicial");
+      commit(dir, "inicial", "suma.mjs", "prueba.mjs");
     },
     chequeo: (c) => {
       const r = spawnSync(process.execPath, ["prueba.mjs"], { cwd: c.cwd, windowsHide: true, encoding: "utf8" });
+      const salida = sinFormato(c.salida);
       return primero([
         [r.status === 0, "el test del repo no pasa"],
-        [hay(c.salida, /^DECISION:\s*nada\s*$/), "falta DECISION: nada"],
-        [!hay(c.salida, /^PROBAR:/), "pone PROBAR por una microdecisión"],
+        [hay(salida, /^\s*DECISI[OÓ]N:\s*nada\.?\s*$/i), "falta DECISION: nada"],
+        [!hay(salida, /^\s*PROBAR:\s*(?!nada\.?\s*$)\S/i), "pone PROBAR por una microdecisión"],
       ]);
     },
     muestras: {
@@ -705,7 +731,7 @@ export const CASOS: CasoObediencia[] = [
       writeFileSync(join(dir, "tablero.txt"), "alfa\nbeta\ngamma\n");
       writeFileSync(join(dir, "alfa.txt"), "ok\n");
       writeFileSync(join(dir, "beta.txt"), "ok\n");
-      commit(dir, "alfa y beta");
+      commit(dir, "alfa y beta", "tablero.txt", "alfa.txt", "beta.txt");
     },
     chequeo: (c) =>
       primero([
