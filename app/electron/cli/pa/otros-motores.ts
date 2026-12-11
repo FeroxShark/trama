@@ -186,9 +186,19 @@ export function aislarSkills(motor: "codex" | "opencode", pa: Pa, env: Env, pres
 }
 
 /** `OpcionesLanzar.ejecutar` para agy, codex y dsh/opencode. */
-export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = (l, o) => {
+export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
   const ll = llamadaDe(l);
   const { pa, c } = l;
+  // Qwen 4 se arranca acá, ya admitido (el puesto está tomado): antes de la admisión no se toca la GPU. Si no levanta, no se lanza.
+  if (c.modelo === QWEN4_DSH) {
+    const modelos = new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat);
+    const qwen = localesDe(modelos)?.find(esQwen4Local);
+    const motivo = !qwen ? "Qwen 4 no está declarado como modelo local" : chequearQwen4(pa, modelos) || (await levantarQwen4(pa, qwen));
+    if (motivo) {
+      aErr(ll.stderr, `pa: no lanzo '${c.modelo}': ${motivo}.\n`);
+      return 95;
+    }
+  }
   const t0 = Date.now();
   for (const f of ll.borrarAntes) rmSync(f, { force: true });
   if (ll.tareaArchivo) writeFileSync(ll.tareaArchivo.ruta, ll.tareaArchivo.texto, { mode: 0o600 });
@@ -349,12 +359,21 @@ function gpuEnUso(estado: unknown): boolean {
     (activo(v) || (v !== null && typeof v === "object" && activo((v as Record<string, unknown>).activo)))) || gpuEnUso(v));
 }
 
-async function prepararQwen4(pa: Pa, modelos: Modelos, local: Local): Promise<string> {
+/** Lo que se mira ANTES de admitir: nada que cargue la GPU. "" = sin objeción por ahora. */
+function chequearQwen4(pa: Pa, modelos: Modelos): string {
   const excluir = JSON.parse(modelos.clave("excluir") || "[]") as string[];
   if (excluidoPor(QWEN4_LOCAL, excluir, "local") || excluidoPor(QWEN4_DSH, excluir, "dsh"))
     return "Qwen 4 está apagado en Ajustes";
   if (pa.plat !== "win32" && !enPath("node", [], pa.env, pa.plat)) return "node no está en el PATH (dsh lo necesita)";
   if (!existsSync(dshCorrer(pa.env)) || !dshBin(pa.env, pa.plat)) return "falta dsh o su runner";
+  return "";
+}
+
+/**
+ * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Sólo se llama DESPUÉS de la admisión
+ * (ejecutarOtro, con el puesto tomado): un worker en cola por juego o rechazado nunca lo toca. "" = listo.
+ */
+async function levantarQwen4(pa: Pa, local: Local): Promise<string> {
   const url = local.url.replace(/\/$/, "");
   const listo = async () => {
     try {
@@ -418,7 +437,8 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       if (m !== QWEN4_DSH) return chequeoDsh(m, { ...datos(l), locales });
       const qwen = locales?.find(esQwen4Local);
       if (!qwen && !l.vinoDeReparto) return chequeoDsh(m, { ...datos(l), locales });
-      const motivo = qwen ? await prepararQwen4(pa, modelos, qwen) : "Qwen 4 no está declarado como modelo local";
+      // Antes de admitir sólo lo que no carga la GPU; el arranque de Qwen 4 lo hace ejecutarOtro, ya admitido.
+      const motivo = qwen ? chequearQwen4(pa, modelos) : "Qwen 4 no está declarado como modelo local";
       // En el primer intento no hay una nube con cupo a la cual volver. En cola o relanzamiento decide quien llamó al chequeo.
       if (motivo && l.vinoDeReparto && l.modelo === m) {
         pa.io.err(`pa: no lanzo '${m}' (último recurso: local): ${motivo}.\n`);
