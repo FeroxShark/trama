@@ -6,16 +6,21 @@
 // a un item de su tablero (M5): una acción sobre una fila de allá falla con un texto claro (las acciones son M4).
 // M4: con el mismo build (`acceso: si`) las acciones (lanzar, escribir, parar, integrar, archivar, retomar, la cola)
 // también van al motor de la fila, con el id de allá; con otro build o caído se rechazan con aviso, nunca se hacen acá.
-// Con la otra máquina caída, o sin saludo que se entienda, sus filas no están y todo queda como hoy.
+// Con la otra máquina caída, o sin saludo que se entienda, sus filas no están y todo queda como hoy. La excepción, con
+// `TRAMA_WORKERS_REMOTOS=1`: las de los encargos de esta máquina (`workers-encargos.json`) quedan, con `sin_conexion`.
 // Sin otra máquina configurada no se arma (`crearMaquinas` da null): ni sockets ni relojes ni nada que recorrer.
 // Sin `electron`: lo prueba tests/maquinas.test.ts con un segundo motor de verdad en 127.0.0.2.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import type { ConfigMaquinas, Maquina } from "./maquinas-config.ts";
-import { EVENTOS } from "./maquinas-contrato.ts";
+import { EVENTOS, type Encargo } from "./maquinas-contrato.ts";
+import type { PedidoRemoto } from "./workers-remotos.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
 import type { TableroCrudo } from "./tablero.ts";
 import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
+import { estadoHilos } from "./rutas.ts";
 import { log, silencio } from "./log.ts";
 
 type Lectura = { n: number; datos: unknown } | { n: number; error: string };
@@ -51,6 +56,8 @@ type Otra = {
   c: ClienteMaquina;
   e: EstadoMaquina;
   hilos: { n: number; lista: Hilo[] } | null;
+  /** La lista que tenía al caerse: de ahí sale el último estado de los encargos de esta máquina. */
+  ultimas: Hilo[];
   sl: Sl | null;
   comp: Record<string, number> | null;
   colas: Cola[] | null;
@@ -95,6 +102,32 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   /** Se ven sus filas: conectada (o reconectando en silencio tras un corte) y con un saludo que se entiende. */
   const visible = (x: Otra) => x.e.fase !== "caida" && x.e.acceso !== "no";
   const visibles = () => [...otras.values()].filter(visible);
+  /** Lo anotado de los encargos a otras máquinas (lo escribe nucleo.ts). Sin archivo, o roto: nada. */
+  const encargos = (): Anotado[] => {
+    try {
+      const j = JSON.parse(readFileSync(path.join(estadoHilos(), "workers-encargos.json"), "utf8")) as { version?: unknown; encargos?: unknown };
+      return j?.version === 1 && Array.isArray(j.encargos) ? (j.encargos as Anotado[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  /**
+   * Las filas de las otras máquinas, ya con prefijo. De una sin lista (caída, o todavía cargando) no queda ninguna,
+   * salvo los encargos de esta: la última fila que se le vio o, sin haberla visto, una armada con lo anotado.
+   */
+  const filasDeOtras = (): Fila[] => {
+    let anotados: Anotado[] | null = null;
+    return [...otras.values()].flatMap((x) => {
+      if (visible(x) && x.hilos) return propias<Fila>(x.hilos.lista).map((h) => fila(x.m.id, h));
+      if (!proyectar) return [];
+      const suyos = (anotados ??= encargos()).filter((e) => e?.maquina === x.m.id && e.corrida && e.estado !== "cancelado");
+      const vistas = new Map(propias<Fila>(x.ultimas).map((h) => [h.id, h]));
+      return suyos.map((e) => {
+        const v = vistas.get(e.corrida);
+        return { ...(v ? fila(x.m.id, v) : anotada(x.m.id, e, o.config.esta)), sin_conexion: true };
+      });
+    });
+  };
   const tablerosVisibles = () => visibles().map((x) => ({ id: x.m.id, nombre: x.m.nombre, tb: x.tb }));
 
   // La última de acá que pasó por la unión: con un cambio de allá se vuelve a juntar con esto.
@@ -262,6 +295,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       c: null as unknown as ClienteMaquina,
       e: { fase: "conectando", saludo: null, acceso: "no" },
       hilos: null,
+      ultimas: [],
       sl: null,
       comp: null,
       colas: null,
@@ -285,9 +319,10 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         const ahora = visible(x);
         if (ahora && (!antes || !x.hilos)) void cargar(x);
         if (antes && !ahora) {
-          // Se cayó (o dejó de entenderse): sus filas se van y la barra queda como hoy.
+          // Se cayó (o dejó de entenderse): sus filas se van y la barra queda como hoy (los encargos de acá, aparte).
+          if (x.hilos) x.ultimas = x.hilos.lista;
           x.hilos = x.sl = x.comp = x.colas = x.tb = null;
-          log.escribir("aviso", "maquinas", `${m.id}: sin conexión (o no se entiende): sus filas y su tablero no aparecen`);
+          log.escribir("aviso", "maquinas", `${m.id}: sin conexión (o no se entiende): sus filas (salvo los encargos de acá) y su tablero no aparecen`);
           for (const q of TODOS) cambio(q);
         }
       },
@@ -373,6 +408,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     return Promise.all([
       locales.length && hacerLocal ? hacerLocal([locales, ...args.slice(1)]) : [],
       ...[...grupos].map(async ([x, hs]) => {
+        // Las filas conservadas de una caída no tienen brief que pedir: no voltean el de las demás.
+        if (proyectar && !visible(x)) return [];
         const r = await pasar(x, "ramas:brief", [hs, ...args.slice(1)]);
         return Array.isArray(r) ? r.map((b) => (esObjeto(b) ? { ...b, id: pre(x.m.id, b.id) } : b)) : r;
       }),
@@ -391,7 +428,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (!("datos" in l)) sale = { n: ++n, error: l.error };
       else {
         const d = l.datos as { hilos?: unknown } | null;
-        const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
+        const otrasFilas = filasDeOtras();
         sale = { n: ++n, datos: d && Array.isArray(d.hilos) ? { ...d, hilos: [...(localesProy(d.hilos) as unknown[]), ...otrasFilas] } : d };
       }
       junto = { de: l, vuelta, l: sale };
@@ -401,7 +438,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     ultimaHilos: () => local.hilos,
     /** La lista guardada de acá (para pintar al abrir) con lo que se tenga de allá. */
     guardados(d: unknown): unknown {
-      const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
+      const otrasFilas = filasDeOtras();
       const proy = esObjeto(d) && Array.isArray(d.hilos) ? { ...d, hilos: localesProy(d.hilos) } : d;
       if (!otrasFilas.length) return proy;
       const g = (esObjeto(proy) ? proy : { version: 1, hilos: [] }) as { hilos?: unknown };
@@ -474,6 +511,44 @@ export function crearMaquinas(o: OpcionesMaquinas) {
 }
 
 export type Maquinas = NonNullable<ReturnType<typeof crearMaquinas>>;
+
+/** Un encargo como está en `workers-encargos.json` (`Anotado` de nucleo.ts), lo que se usa para pintar su fila. */
+type Anotado = Pick<Encargo, "maquina" | "corrida" | "estado" | "actualizado"> & { pedido: PedidoRemoto };
+
+/** La fila de un encargo del que no se llegó a ver ninguna: lo anotado y lo demás vacío. */
+function anotada(m: string, e: Anotado, esta: string): Fila {
+  const p = e.pedido;
+  const estado = e.estado === "terminado" ? "entregado" : e.estado === "cortado" || e.estado === "rechazado" ? "murio" : "trabajando";
+  return {
+    id: `${m}:${e.corrida}`,
+    maquina: m,
+    proyecto: p.proyecto,
+    tarea: p.tarea,
+    modelo: p.modelo ?? "",
+    effort: p.effort ?? "",
+    origen: "jefe",
+    jefe: p.jefe.nombre || null,
+    jefe_id: p.jefe.sid,
+    jefe_maquina: esta,
+    sigue_de: p.seguir ?? null,
+    estado,
+    en_cola: e.estado === "en-cola" || e.estado === "aceptado",
+    inicio: Math.floor(e.actualizado / 1000),
+    duracion_s: null,
+    puesto: null,
+    rama: null,
+    commits: 0,
+    decision: null,
+    decision_nada: null,
+    resultado: null,
+    archivado: null,
+    leer: !!p.leer,
+    cache_ttl_s: null,
+    cache_vence: null,
+    cache_frio: null,
+    cache_modelo: null,
+  };
+}
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 function esSl(v: unknown): v is Sl {
