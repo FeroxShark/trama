@@ -16,7 +16,7 @@ const entrada = (modelo: string, effort: string, nota: number) => ({
   effort,
   fecha: "2026-12-11",
   dedup_de: null,
-  por_caso: {},
+  por_caso: Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`caso-${i}`, i < nota])),
   ok: nota,
   total: 100,
   nota,
@@ -82,7 +82,7 @@ test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", as
     USERPROFILE: d,
     PA_STATE: path.join(d, "pa"),
     REPARTO_STATE: path.join(d, "estado"),
-    REPARTO_OBEDIENCIA: arch("obediencia.json", { version: 1, suite_hash: null, modelos: { "claude-sonnet-5-5\thigh": entrada("claude-sonnet-5-5", "high", 100) } }),
+    REPARTO_OBEDIENCIA: arch("obediencia.json", { version: 1, suite_hash: null, modelos: { "claude-sonnet-5-5\tmedium": entrada("claude-sonnet-5-5", "medium", 100), "claude-sonnet-5-5\thigh": entrada("claude-sonnet-5-5", "high", 100) } }),
     REPARTO_MEDICION: path.join(d, "sin-medicion.tsv"),
     REPARTO_AHORA: ahora,
     REPARTO_AA: "0",
@@ -114,11 +114,22 @@ test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", as
   };
   try {
     const con = await salida({});
-    const sonnet = con.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "high");
-    assert.ok(sonnet, "sonnet high sale entre los candidatos");
+    const sonnet = con.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "medium");
+    assert.ok(sonnet, "sonnet medium sale entre los candidatos");
     assert.equal((sonnet.obediencia as Obj).pts, PESO_OBEDIENCIA);
+    const { log: logT } = console;
+    let tabla = "";
+    console.log = (x: unknown) => void (tabla += `${String(x)}\n`);
+    try {
+      await main(["--tabla", "--json"]);
+    } finally {
+      console.log = logT;
+    }
+    const filasTabla = (JSON.parse(tabla) as { modelos: Obj[] }).modelos.filter((f) => f.id === "claude-sonnet-5-5" && f.obediencia);
+    assert.ok(filasTabla.length >= 1, "--tabla --json trae obediencia en el modelo con examen");
+    assert.equal((filasTabla[0]!.obediencia as Obj).nota, 100);
     const sin = await salida({ peso_obediencia: 0 });
-    const sonnet0 = sin.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "high");
+    const sonnet0 = sin.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "medium");
     assert.ok(sonnet0);
     assert.equal((sonnet0.obediencia as Obj | undefined)?.pts ?? 0, 0);
   } finally {

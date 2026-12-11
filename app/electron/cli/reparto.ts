@@ -41,6 +41,7 @@ import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSopo
 import { reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
 import type { Ejecutor } from "./obediencia-correr.ts";
+import { claveObediencia, leerObediencia, puntosObediencia, type Obediencia } from "./obediencia-estado.ts";
 import {
   conFloat,
   copiarMarcas,
@@ -152,7 +153,7 @@ const LLENA = 0.03;
 const MARGEN = 3.0;
 const PESO_SOBRA = 0.5;
 const PTS_POR_AA = 3.0;
-const PESO_URGENCIA = 20.0;
+export const PESO_URGENCIA = 20.0;
 const PESO_COSTO = 15.0;
 const PESO_CARGA = 12.0;
 // Prioridad por cupo (7d primero, 5h segunda prioridad): la holgura real entra escalada (sin aplastar una semana recién reiniciada),
@@ -192,7 +193,9 @@ const RINDE_DIAS = 60;
 const MEDIDO_MIN_N = 10;
 const MEDIDO_FUERA_OK = 25;
 const MEDIDO_MARGEN_OK = 15;
-const PESO_MEDIDO = 15.0;
+export const PESO_MEDIDO = 15.0;
+/** Obediencia (examen de una sola vez, obediencia.json): peso bajo; 100 % = +5, ≤50 % = -5, sin dato 0; `peso_obediencia` en modelos.json lo cambia (0 lo apaga). */
+export const PESO_OBEDIENCIA = 5.0;
 const PESO_RITMO = 18.0;
 const PESO_BONO_RITMO = 10.0;
 // Lo que pesa una calidad estimada o un mal historial (pa --rinde): no ganan por inteligencia (la calidad que pasa el piso no suma) y restan.
@@ -652,7 +655,7 @@ function cargarConfigBase(): Obj {
     excluir: [], permitir_max: false, efforts_permitidos: {},
     uso_por_modelo: Object.entries(USO_POR_MODELO), tipos_poco_importantes: [...TIPOS_POCO_IMPORTANTES],
     tipos_finales: [...TIPOS_FINALES], sin_cupo: "otro", sin_cupo_de: "default",
-    perfil: PERFIL_DEFECTO, reserva_lider: null, peso_ritmo: PESO_RITMO, peso_bono_ritmo: PESO_BONO_RITMO,
+    perfil: PERFIL_DEFECTO, reserva_lider: null, peso_ritmo: PESO_RITMO, peso_bono_ritmo: PESO_BONO_RITMO, peso_obediencia: PESO_OBEDIENCIA,
     opencode_plan: "gratis", topes_uso: {}, nvidia_modelos: [...NVIDIA_DEFECTO],
   };
   conFloat(cfg, "reserva_lider");
@@ -727,7 +730,7 @@ function cargarConfigBase(): Obj {
   }
   if (esDict(j.workers)) cfg.workers = j.workers;
   if (Array.isArray(j.locales)) cfg.locales = j.locales.filter((x: unknown) => esDict(x) && verdad(x.id));
-  for (const k of ["llena", "peso_urgencia", "peso_costo", "peso_carga", "agy_min_libre_5h", "peso_ritmo", "peso_bono_ritmo"]) if (esNum(j[k])) cfg[k] = j[k];
+  for (const k of ["llena", "peso_urgencia", "peso_costo", "peso_carga", "agy_min_libre_5h", "peso_ritmo", "peso_bono_ritmo", "peso_obediencia"]) if (esNum(j[k])) cfg[k] = j[k];
   if (Array.isArray(j.agy_min_libre_tipos)) cfg.agy_min_libre_tipos = j.agy_min_libre_tipos.map((x: unknown) => pyStr(x));
   return cfg;
 }
@@ -2795,6 +2798,23 @@ function pesarMedido(out: Obj[], tipo: string, rinde: Map<string, [number, numbe
   }
 }
 
+/**
+ * Lo que dice el examen de obediencia pesa poco: a cada candidato con nota en obediencia.json le suma `puntosObediencia(nota, peso)`
+ * (±peso, 0 sin dato) y deja `obediencia = {ok, total, nota, pts}`. Nunca descarta nada ni cambia el orden de los niveles de cupo.
+ */
+export function pesarObediencia(out: Obj[], obediencia: Obediencia, peso: number): void {
+  for (const c of out) {
+    const e = obediencia.modelos[claveObediencia(String(c.modelo ?? ""), (c.effort as string | null) ?? null)];
+    if (!e || typeof e.nota !== "number") continue;
+    const pts = puntosObediencia(e.nota, peso);
+    c.obediencia = { ok: e.ok, total: e.total, nota: e.nota, pts };
+    if (typeof c.puntaje === "number") {
+      c.puntaje = pyRound(c.puntaje + pts, 2);
+      conFloat(c, "puntaje");
+    }
+  }
+}
+
 /** ok% medido de un candidato (null sin MEDIDO_MIN_N corridas). */
 const okMedido = (c: Obj): number | null => (c.medido ? (c.medido.ok_pct as number) : null);
 /** No gasta cupo de Claude: Gemini/agy, Codex, OpenCode/dsh o local. */
@@ -3306,6 +3326,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     out.push(cand);
   }
   pesarMedido(out, tipo, rinde);
+  pesarObediencia(out, leerObediencia(), cfg.peso_obediencia);
   if (perfil.costo_primero) aplicarAgresivo(out, tipo, cfg, now);
   else if (cfg.perfil === "ahorro") aplicarAhorro(out, tipo, now);
   sinOpusDeCero(out, tipo);
@@ -3316,7 +3337,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
 /** El candidato limpio para el JSON (con sus marcas de float). */
 function limpio(c: Obj): Obj {
   const o: Obj = {};
-  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido"]) if (k in c) o[k] = c[k];
+  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido", "obediencia"]) if (k in c) o[k] = c[k];
   return copiarMarcas(c, o);
 }
 
@@ -3958,6 +3979,13 @@ function effortsEstimadosTabla(c: Obj): Obj {
   return { efforts_estimados: est, calidad_estimada_por_effort: q };
 }
 
+/** La obediencia de la fila de `--tabla` (un id, sin effort fijo): la del effort que muestra la tabla (EFFORT_TABLA), si hay examen. */
+function obedienciaDeTabla(c: Obj, cfg: Obj): Obj {
+  const e = leerObediencia().modelos[claveObediencia(String(c.modelo ?? ""), EFFORT_TABLA)];
+  if (!e || typeof e.nota !== "number") return {};
+  return { obediencia: { ok: e.ok, total: e.total, nota: e.nota, pts: puntosObediencia(e.nota, cfg.peso_obediencia) } };
+}
+
 function tabla(cfg: Obj, cupos: Obj, now: Date): Obj[] {
   const [cands] = armarCandidatos("lectura", cfg, cupos, now, EFFORT_TABLA);
   const out: Obj[] = [];
@@ -3975,7 +4003,7 @@ function tabla(cfg: Obj, cupos: Obj, now: Date): Obj[] {
       aa_fecha: get(c, "origen") === "artificial-analysis" && cfg.aa ? cfg.aa.fecha : null,
       ...(get(c, "origen") === "artificial-analysis" && cfg.aa?.foto ? { aa_foto: true } : {}),
       gratis, ...(verdad(get(c, "plan_go")) ? { plan: c.plan_go, go: goTopes(cfg, c.modelo) } : {}),
-      cupo_libre: c.cupo_libre, vuelve: c.vuelve, ventanas: get(c, "ventanas", []),
+      cupo_libre: c.cupo_libre, vuelve: c.vuelve, ventanas: get(c, "ventanas", []), ...obedienciaDeTabla(c, cfg),
       urgencia: get(c, "urgencia", 0.0), permitido: !x, excluido_por: x,
       agotado: verdad(get(c, "agotado_grupo")) || (verdad(c.descartado_por) && ["dijo sin cupo", "Claude dijo", "ventana"].some((p) => c.descartado_por.startsWith(p))),
     };
