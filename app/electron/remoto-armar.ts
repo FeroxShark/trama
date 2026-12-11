@@ -7,15 +7,18 @@
 // `remoto.json` se vuelve a leer con cada revisión y cuando Ajustes lo cambia (`recargar`, por el enlace de
 // nucleo.ts): prender, apagar, otro puerto o quitar un dispositivo (se cortan sus conexiones) no piden reiniciar.
 import { spawn, type ChildProcess } from "node:child_process";
+import { watchFile } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { CHANGELOG } from "./actualizacion.js";
 import { accesos } from "./celular-accesos.js";
+import { workersRemotosActivos } from "./cli/pa/async.js";
+import type { Env } from "./cli/pa/entorno.js";
 import { identidadEsta } from "./consulta.js";
 import { log, silencio } from "./log.js";
 import { contarClientes, escuchar, llamarRemoto, ponerEnlaceRemoto, soltarRemoto } from "./nucleo.js";
 import { ESTADO } from "./pa.js";
-import { crearRemoto, leerConfig } from "./remoto.js";
+import { crearRemoto, leerConfig, lectorRevocados, REVOCADOS_ARCHIVO } from "./remoto.js";
 import { permitido, tailnet } from "./tailnet.js";
 import { crearRemotoLocal, IP_LOCAL, modoLocal, puertoLocal } from "./modo-local.js";
 
@@ -73,13 +76,23 @@ export function armarRemoto(o: OpcionesArmar) {
   armarTailnet(o);
 }
 
+/** La revocación de nodos (remoto.ts): `null` con la capacidad de workers en otra máquina apagada, como viene. */
+export function revocacionDeWorkers(env: Env, estado: string) {
+  if (!workersRemotosActivos(env)) return null;
+  const archivo = path.join(estado, REVOCADOS_ARCHIVO);
+  return { archivo, revocado: lectorRevocados(archivo) };
+}
+
 /** El servidor de la tailnet (el celular): se arma, se rearma y se cierra según `remoto.json` y lo que diga Tailscale. */
 function armarTailnet(o: OpcionesArmar) {
   const archivo = path.join(ESTADO, "remoto.json");
   let cfg = leerConfig(archivo);
   const red = tailnet();
+  const corte = revocacionDeWorkers(process.env, ESTADO);
+  /** El nodo (identidad estable) de cada IP que preguntó: la revocación es por nodo y las conexiones son por IP. */
+  const nodos = new Map<string, string | undefined>();
   /** `faltan`: las IPs de Tailscale en las que no se pudo escuchar (se reintentan en cada vuelta, aunque la firma no cambie). */
-  let actual: { firma: string; urls: string[]; servidores: http.Server[]; quitar: () => void; faltan: string[]; abrir: (ip: string) => Promise<http.Server> } | null = null;
+  let actual: { firma: string; urls: string[]; servidores: http.Server[]; quitar: () => void; faltan: string[]; abrir: (ip: string) => Promise<http.Server>; cortar: () => void } | null = null;
   let intentos = 0;
 
   function desarmar() {
@@ -124,11 +137,13 @@ function armarTailnet(o: OpcionesArmar) {
       propias: yo.ips,
       entra: async (ip) => {
         const nodo = await red.quien(ip);
-        const ok = permitido(yo, nodo, c.dispositivos);
+        if (corte && nodo) nodos.set(ip, nodo.nodo);
+        const ok = permitido(yo, nodo, c.dispositivos) && !corte?.revocado(nodo?.nodo);
         // Quien entró queda anotado para la lista de Ajustes > Celular (sólo nombre, sistema, IP y hora).
         if (ok && nodo) void accesos.anotar(nodo.nombre.slice(0, -(yo.sufijo.length + 1)), nodo.sistema ?? null, nodo.ip ?? null).catch(silencio("remoto"));
         return ok;
       },
+      ...(corte ? { revocado: (ip: string) => corte.revocado(nodos.get(ip)) } : {}),
       // `tailnet`: aun con el motor en modo local, lo que entra por acá es el celular (no puede lo de la PC).
       llamar: (canal, args, cliente, ip) => llamarRemoto(canal, args, cliente, ip, { tailnet: true }),
       consulta: o.consulta,
@@ -144,7 +159,7 @@ function armarTailnet(o: OpcionesArmar) {
     const url = `http://${yo.nombre}:${c.puerto}/`;
     const quitarDifusion = escuchar(remoto.difundir);
     const quitarClientes = contarClientes(remoto.conectados);
-    actual = { firma, urls: [url], servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: (ip) => remoto.escuchar(ip, c.puerto) };
+    actual = { firma, urls: [url], servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: (ip) => remoto.escuchar(ip, c.puerto), cortar: remoto.cortarRevocados };
     console.error(`[remoto] ${url} (sólo tailnet; dispositivos: ${c.dispositivos.join(", ")})`);
     // Con alguna IP sin abrir devuelve false: el ciclo reintenta pronto en vez de esperar el respaldo de 5 min.
     return !faltan.length;
@@ -175,6 +190,9 @@ function armarTailnet(o: OpcionesArmar) {
     })();
     return vuelta;
   }
+
+  // Panel Casa escribió una revocación: se corta lo abierto sin esperar a que haya algo para avisar.
+  if (corte) watchFile(corte.archivo, { interval: 1000, persistent: false }, () => actual?.cortar());
 
   // El aviso del kernel: cada dirección que entra o sale de tailscale0 es una línea.
   let hijo: ChildProcess | null = null;

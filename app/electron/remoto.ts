@@ -10,9 +10,10 @@
 // Server-Sent Events (/eventos), numerado: quien se reconecta recibe lo que se perdió.
 // Sin `electron`: lo prueba tests/remoto.test.ts.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import path from "node:path";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
@@ -38,6 +39,39 @@ export function leerConfig(archivo: string): ConfigRemoto | null {
   return ds.length ? { puerto, dispositivos: ds } : null;
 }
 
+/**
+ * Los nodos a los que se les cortó el acceso (docs/diseno/workers-en-otra-maquina.md, §5): lo escribe el agente de
+ * Panel Casa en el estado propio, `{ version: 1, revocados: { "<StableID>": { maquina, origen, desde } } }`.
+ */
+export const REVOCADOS_ARCHIVO = "workers-revocados.json";
+
+/**
+ * ¿Está revocado ese nodo? Se mira el archivo en cada pregunta (se relee sólo si cambió). Sin archivo, nadie.
+ * Si está y no se entiende, todos (falla cerrado); y habiendo revocados, uno sin identidad estable no se descarta.
+ */
+export function lectorRevocados(archivo: string): (nodo: string | undefined) => boolean {
+  let firma = "";
+  /** `null`: no se pudo leer o no es lo esperado. */
+  let nodos: Set<string> | null = null;
+  return (nodo) => {
+    try {
+      const s = statSync(archivo);
+      const nueva = `${s.mtimeMs}:${s.size}:${s.ino}`;
+      if (nueva !== firma || !nodos) {
+        const j = JSON.parse(readFileSync(archivo, "utf8"));
+        const r: unknown = j?.revocados;
+        nodos = j?.version === 1 && r && typeof r === "object" && !Array.isArray(r) ? new Set(Object.keys(r)) : null;
+        firma = nueva;
+      }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+      return true;
+    }
+    if (!nodos) return true;
+    return nodos.size > 0 && (nodo === undefined || nodos.has(nodo));
+  };
+}
+
 export type OpcionesRemoto = {
   /** La carpeta del frontend compilado (`dist/`). */
   dist: string;
@@ -49,6 +83,8 @@ export type OpcionesRemoto = {
   propias: string[];
   /** Si esa IP es de un dispositivo del usuario. */
   entra(ip: string): Promise<boolean>;
+  /** Si a esa IP (ya admitida por `entra`) le revocaron el acceso. Sin esto no hay revocación. */
+  revocado?(ip: string): boolean;
   /** Corre el manejador de un canal del IPC. `ip` es la dirección real del socket (nunca `X-Forwarded-For`). */
   llamar(canal: string, args: unknown[], cliente: string, ip?: string): Promise<unknown>;
   /** La query de la ventana (se pide en cada carga: el idioma o la letra pudieron cambiar). */
@@ -167,6 +203,7 @@ export function crearCanal(o: OpcionesCanal) {
   const linea = (e: { n: number; canal: string; dato: unknown; junto?: boolean }) => `id: ${epoca}-${e.n}\ndata: ${JSON.stringify({ c: e.canal, d: e.dato })}\n\n`;
 
   function escribir(res: ServerResponse, texto: string) {
+    if (res.socket?.destroyed) return;
     if (res.writableLength > ATRASO_MAX) return void res.destroy();
     res.write(texto);
   }
@@ -254,7 +291,8 @@ export function crearCanal(o: OpcionesCanal) {
     });
   }
 
-  async function rpc(req: IncomingMessage, res: ServerResponse, ip?: string) {
+  /** `vale`: si quien pidió sigue pudiendo; se pregunta antes de despachar y antes de entregar. */
+  async function rpc(req: IncomingMessage, res: ServerResponse, ip?: string, vale?: () => boolean) {
     const c = req.headers["x-trama-cliente"];
     // Con `Origin` (un POST de navegador siempre lo trae) y una cabecera propia: nada de formularios de otro sitio.
     if (req.method !== "POST" || !esCliente(c) || (o.conOrigen && req.headers.origin === undefined)) return negar(res, 403);
@@ -269,6 +307,7 @@ export function crearCanal(o: OpcionesCanal) {
       return negar(res, 400);
     }
     if (typeof canal !== "string" || !Array.isArray(args)) return negar(res, 400);
+    if (vale && !vale()) return negar(res, 403);
     tocar(c);
     let cuerpo: string;
     try {
@@ -276,6 +315,7 @@ export function crearCanal(o: OpcionesCanal) {
     } catch (e) {
       cuerpo = JSON.stringify({ ok: false, error: String((e as Error)?.message ?? e) });
     }
+    if (vale && !vale()) return void res.destroy();
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(cuerpo);
   }
@@ -308,8 +348,25 @@ function sinToken(res: ServerResponse, pagina: boolean) {
 
 export function crearRemoto(o: OpcionesRemoto) {
   const latidoMs = o.latidoMs ?? 20_000;
-  const { difundir, eventos, rpc, conectados } = crearCanal({ llamar: o.llamar, seFue: o.seFue, conOrigen: true, latidoMs, graciaMs: o.graciaMs });
+  const { difundir: avisar, eventos, rpc, conectados } = crearCanal({ llamar: o.llamar, seFue: o.seFue, conOrigen: true, latidoMs, graciaMs: o.graciaMs });
   let preload: string | null = null;
+  /** Cada conexión admitida y de quién fue su último pedido (detrás de `tailscale serve` se reusan). */
+  const sockets = new Map<Socket, string>();
+
+  /** Cierra lo que tengan abierto los revocados (flujos de eventos, pedidos en curso y conexiones ociosas). */
+  function cortarRevocados() {
+    for (const [s, ip] of sockets) {
+      if (!o.revocado?.(ip)) continue;
+      sockets.delete(s);
+      s.destroy();
+    }
+  }
+
+  /** Antes de avisar algo se corta: nada sale hacia un revocado aunque el vigía todavía no haya mirado. */
+  const difundir: typeof avisar = (canal, dato, como) => {
+    cortarRevocados();
+    avisar(canal, dato, como);
+  };
 
   async function archivo(res: ServerResponse, ruta: string) {
     const cual = path.join(o.dist, path.normalize(ruta));
@@ -375,6 +432,13 @@ export function crearRemoto(o: OpcionesRemoto) {
     const reenviado = req.headers["x-forwarded-for"];
     const ip = o.propias.includes(de) && reenviado !== undefined ? ipLimpia(String(reenviado).trim()) : de;
     if (!(await o.entra(ip).catch(() => false))) return negar(res, 403);
+    const vale = () => !o.revocado?.(ip);
+    if (!vale()) return negar(res, 403);
+    if (o.revocado) {
+      const s = req.socket;
+      if (!sockets.has(s)) s.once("close", () => sockets.delete(s));
+      sockets.set(s, ip);
+    }
 
     // Modo local: sin la cookie del token no se entrega nada, salvo la página que explica cómo abrir Trama.
     const token = o.token?.() ?? null;
@@ -387,7 +451,7 @@ export function crearRemoto(o: OpcionesRemoto) {
     }
 
     // Al núcleo va la IP real del socket (`de`), nunca `X-Forwarded-For`: un pedido por la tailnet no puede hacerse pasar por loopback.
-    if (url.pathname === "/rpc") return rpc(req, res, de);
+    if (url.pathname === "/rpc") return rpc(req, res, de, vale);
     if (req.method !== "GET" && req.method !== "HEAD") return negar(res, 405);
     if (url.pathname === "/eventos") return eventos(req, res, url);
     if (pagina) {
@@ -429,5 +493,5 @@ export function crearRemoto(o: OpcionesRemoto) {
     });
   }
 
-  return { atender, difundir, escuchar, conectados };
+  return { atender, difundir, escuchar, conectados, cortarRevocados };
 }
