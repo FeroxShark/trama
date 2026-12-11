@@ -1,10 +1,12 @@
 // La orquestación de `pa` que la app muestra y dispara (motor/bin/pa, "Orquestación 2026-10-26"): las lecciones de un proyecto
 // que pasaron el tope (`lecciones.necesita-poda`), la auditoría de una rama (`--auditar`) y la plantilla de AGENTS.md.
 // Node puro, como paneles.ts. Todo lo que toca disco o corre `pa` recibe sus dependencias, para probarlo con un `pa` falso.
+import { execFile } from "node:child_process";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { errorT } from "./errores.ts";
-import { aceptaArgvAuditar, familiaRevisor } from "./auditor-cruzado.ts";
+import { aceptaArgvAuditar, familiaRevisor, revisionSugerida } from "./auditor-cruzado.ts";
 import { ID } from "./pa.js";
 
 /** Los topes de `pa` (LECCIONES_LINEAS / LECCIONES_CARS): pasados, el proyecto "necesita poda". */
@@ -110,6 +112,25 @@ export function argvAuditar(x: PedidoAuditar, nombre: string): string[] {
   if (!modeloAuditable(x.modelo)) throw errorT("main.auditarModelo", { v: String(x.modelo) });
   return [nombre, "--auditar", x.id, "-m", x.modelo, "--async"];
 }
+
+/** Cuánto cambia `rama` desde que salió de `base`: líneas (agregadas + borradas; un binario cuenta 0) y rutas tocadas. Sin shell. */
+export async function medirRama(repo: string, base: string, rama: string): Promise<{ lineas: number; rutas: string[] }> {
+  // `--end-of-options`: un nombre con "-" adelante no puede colarse como flag. `-z`: las rutas salen sin comillas ni escapes.
+  const args = ["-C", repo, "diff", "--numstat", "-z", "--no-renames", "--end-of-options", `${base}...${rama}`, "--"];
+  const { stdout } = await promisify(execFile)("git", args, { windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+  let lineas = 0;
+  const rutas: string[] = [];
+  for (const registro of stdout.split("\0")) {
+    if (!registro) continue;
+    const [mas, menos, ...ruta] = registro.split("\t");
+    lineas += (Number(mas) || 0) + (Number(menos) || 0);
+    rutas.push(ruta.join("\t"));
+  }
+  return { lineas, rutas };
+}
+
+/** ¿Conviene ofrecer la revisión adversaria de esa rama antes de integrarla? (`revisionSugerida` con el tamaño real). */
+export const sugerirRevision = async (repo: string, base: string, rama: string): Promise<boolean> => revisionSugerida(await medirRama(repo, base, rama));
 
 // --- AGENTS.md ----------------------------------------------------------------------
 

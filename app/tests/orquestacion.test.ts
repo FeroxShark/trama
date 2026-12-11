@@ -3,6 +3,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
@@ -31,7 +32,7 @@ process.env.HILOS_PA = path.join(import.meta.dirname, "..", "scripts", "pa-falso
 
 const { ejecutar } = await import("../electron/paneles.ts");
 const { ENV } = await import("../electron/pa.ts");
-const { argvAuditar, datosAgentsMd, guardarLecciones, leccionesPendientes, leerLecciones, marcaPoda, modeloAuditable, textoPoda } = await import("../electron/orquestacion.ts");
+const { argvAuditar, datosAgentsMd, guardarLecciones, medirRama, leccionesPendientes, leerLecciones, marcaPoda, modeloAuditable, sugerirRevision, textoPoda } = await import("../electron/orquestacion.ts");
 
 const ID = "20261003-100900-13131";
 const estado = path.join(tmp, "estado-pa");
@@ -85,6 +86,36 @@ test("auditar: `--auditar <id> -m <modelo> --async`, con Claude, Gemini o ChatGP
   const r = await ejecutar(argvAuditar({ id: ID, proyecto: "atlas", modelo: "claude-sonnet-5-5" }, "atlas"));
   assert.equal(r.rc, 0, r.dijo);
   assert.match(lineas().at(-1)!, new RegExp(`atlas --auditar ${ID} -m claude-sonnet-5-5 --async$`));
+});
+
+test("revisión sugerida: se mide la rama contra la base; chica no, grande o con rutas sensibles sí", async () => {
+  const repo = mkdtempSync(path.join(tmp, "repo-"));
+  const git = (...a: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { stdio: "pipe" });
+  const rama = (nombre: string, archivo: string, lineas: number) => {
+    git("checkout", "-q", "-b", nombre, "main");
+    mkdirSync(path.dirname(path.join(repo, archivo)), { recursive: true });
+    writeFileSync(path.join(repo, archivo), "x\n".repeat(lineas));
+    git("add", archivo);
+    git("commit", "-qm", nombre);
+  };
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "base");
+  rama("chica", "src/x.ts", 12);
+  rama("grande", "src/y.ts", 301);
+  rama("sensible", "motor/hooks/mi guard.mjs", 3);
+  // Lo que entró a main después de sacar la rama no cuenta (diff de tres puntos).
+  git("checkout", "-q", "main");
+  writeFileSync(path.join(repo, "otro.ts"), "x\n".repeat(500));
+  git("add", "otro.ts");
+  git("commit", "-qm", "main avanza");
+
+  assert.deepEqual(await medirRama(repo, "main", "chica"), { lineas: 12, rutas: ["src/x.ts"] });
+  assert.deepEqual(await medirRama(repo, "main", "sensible"), { lineas: 3, rutas: ["motor/hooks/mi guard.mjs"] });
+  assert.equal(await sugerirRevision(repo, "main", "chica"), false);
+  assert.equal(await sugerirRevision(repo, "main", "grande"), true);
+  assert.equal(await sugerirRevision(repo, "main", "sensible"), true);
+  await assert.rejects(medirRama(repo, "main", "no-existe"));
+  await assert.rejects(medirRama(repo, "--output=/dev/null", "chica"));
 });
 
 test("AGENTS.md: sin archivo trae la plantilla; con archivo, sólo el aviso", async () => {
