@@ -76,3 +76,41 @@ export async function procesoVivoDe(raiz: string, h: { id: string; proyecto: str
   }
   return false;
 }
+
+/** Cómo cerró `h` según pa: el `.listo` (o `.entregado` si ya se cobró) y la salida final; `null` sin ninguno (un `.json` solo no cierra nada). */
+export async function cierreDeWorker(raiz: string, h: { id: string; proyecto: string }): Promise<{ rc: number; motivo: string; resultado: string } | null> {
+  if (!ID.test(h.id) || !SLUG.test(h.proyecto)) return null;
+  const dir = path.join(raiz, h.proyecto);
+  let marca: string | null = null;
+  // `.listo` primero: cobrarlo lo renombra a `.entregado`, así que en ese orden no se escapa entre los dos
+  for (const ext of ["listo", "entregado"]) {
+    marca ??= await readFile(path.join(dir, `${h.id}.${ext}`), "utf8").catch(() => null);
+  }
+  if (marca === null) return null;
+  const campo = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(marca)?.[1]?.trim() ?? "";
+  // la salida que anotó pa, sólo si está en la carpeta de ese proyecto; si no, el `.json` de la corrida
+  const salida = campo("salida");
+  const json = salida && path.dirname(path.resolve(salida)) === path.resolve(dir) ? path.resolve(salida) : path.join(dir, `${h.id}.json`);
+  let resultado = "";
+  if (((await stat(json).catch(() => null))?.size ?? Infinity) <= TOPE_JSON) {
+    try {
+      const j = JSON.parse(await readFile(json, "utf8"));
+      if (typeof j?.result === "string") resultado = j.result;
+    } catch {}
+  }
+  return { rc: Number(campo("rc")) || 0, motivo: campo("motivo"), resultado };
+}
+
+/** El `.running` de `h`, si tiene uno, y la hora (en segundos) de su último latido, si dejó alguno. */
+export async function latidoDeWorker(raiz: string, h: { id: string }): Promise<{ epoch: number | null } | null> {
+  if (!ID.test(h.id)) return null;
+  for (const f of await readdir(raiz).catch(() => [] as string[])) {
+    if (!f.endsWith(".running")) continue;
+    const crudo = await readFile(path.join(raiz, f), "utf8").catch(() => "");
+    if (!new RegExp(`^id=${h.id}\\s*$`, "m").test(crudo)) continue;
+    const latido = await readFile(path.join(raiz, f.replace(/\.running$/, ".heartbeat")), "utf8").catch(() => "");
+    const epoch = /^epoch=(\d+)\s*$/m.exec(latido)?.[1];
+    return { epoch: epoch ? Number(epoch) : null };
+  }
+  return null;
+}
