@@ -524,6 +524,14 @@ export class Admision {
     await dormir(this.o.juego?.pausaMs ?? PAUSA_JUEGO_MS);
   }
 
+  /**
+   * Un relanzamiento dentro de la misma corrida (reintento, otra sesión u otro modelo), con el puesto ya tomado, vuelve a pasar la
+   * compuerta de los encargos remotos: "" o por qué no. No espera: soltar el puesto le daría a otro la rama de esta corrida.
+   */
+  negativaRelanzo(modelo: string): string {
+    return motivoSinGarantias(this.x.pa, modelo) || motivoPoliticaJuego(this.x.pa, this.o.juego);
+  }
+
   /** `esperar_lugar`: un --leer no toma puesto pero sí lugar. En primer plano sale 75; con --async hace cola. */
   async esperarLugar(): Promise<void> {
     for (;;) {

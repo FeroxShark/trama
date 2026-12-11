@@ -47,6 +47,7 @@ import { ORDEN_PARAR } from "./matar.ts";
 import { Modelos } from "./modelos.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
+import type { OpcionesJuego } from "./juego-worker.ts";
 import { cuentaEnvDe, ejecutarOtro, esMotorOtro, localesDe } from "./otros-motores.ts";
 
 
@@ -62,6 +63,8 @@ export interface OpcionesOrquesta extends OpcionesLanzar {
   pausaAsyncMs?: number;
   /** Con qué se relanza `pa` para el hijo de --async (default: este node con este script). */
   comandoAsync?: string[];
+  /** La política de juego de un encargo remoto (inyectable para pruebas). */
+  juego?: OpcionesJuego;
 }
 
 const ahoraS = () => Math.floor(Date.now() / 1000);
@@ -450,6 +453,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const adm = new Admision(xw, {
     leer,
     aca: l.aca,
+    juego: o.juego,
     tsRetomada,
     async: Boolean(env.PA_ASYNC),
     // tope de workers vivos por grupo de cupo (`tope_vivos`): el modelo y la cuenta se leen cada vez, porque la espera de cupo los cambia
@@ -683,8 +687,17 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         await o.ganchos?.soltar?.();
       },
     });
+    // Reintentos, sesión nueva y cambios de modelo pasan todos por `ejecutar`: del segundo en adelante, otra vez por la compuerta.
+    const ejecutar = o.ejecutar ?? ejecutarOtraVez(o.claude);
+    let lanzamientos = 0;
+    const conCompuerta: NonNullable<OpcionesLanzar["ejecutar"]> = (lz, op) => {
+      const negativa = lanzamientos++ ? adm.negativaRelanzo(lz.c.modelo) : "";
+      if (!negativa) return ejecutar(lz, op);
+      io.err(`pa: ${negativa}. No relanzo el worker.\n`);
+      return Promise.resolve(75);
+    };
     // pa --parar / --matar: en Windows por el canal de control del lock; en Linux, SIGTERM
-    const rc = await lanzarClaude(paRun, c, { ...o, ganchos: g, senal: o.senal ?? parar.signal, ejecutar: o.ejecutar ?? ejecutarOtraVez(o.claude) });
+    const rc = await lanzarClaude(paRun, c, { ...o, ganchos: g, senal: o.senal ?? parar.signal, ejecutar: conCompuerta });
     return rc;
   } finally {
     await adm.soltarTodo();
