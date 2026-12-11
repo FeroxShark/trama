@@ -66,7 +66,7 @@ function repoDemo(): { home: string; proy: string; state: string; registry: stri
   const envBase: Env = {
     HOME: home,
     USERPROFILE: home,
-    USER: "ferox",
+    USER: "persona",
     XDG_CONFIG_HOME: path.join(home, ".config"),
     PA_STATE: state,
     PROYECTOS_REGISTRY: registry,
