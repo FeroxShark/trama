@@ -236,7 +236,61 @@
   margin-left: auto;
 }
 
+/* Lo que cuelga la barra (memoria-enganche.tsx): cómo activarla si está apagada, y lo de otra máquina que no se abre acá. */
+.bm-apagada {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-4);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+}
+.bm-apagada p {
+  min-width: 12rem;
+  flex: 1;
+  margin: 0;
+  color: var(--texto);
+  font-size: var(--letra-3);
+}
+.bm-apagada button {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--acento);
+  color: var(--acento-texto);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-3);
+}
+.bm-remoto {
+  position: fixed;
+  z-index: 650;
+  bottom: var(--esp-4);
+  left: 50%;
+  display: flex;
+  max-width: min(36rem, calc(100% - 2rem));
+  align-items: center;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: var(--esp-2) var(--esp-3);
+  transform: translateX(-50%);
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+
 @media (pointer: coarse) {
+  .bm-apagada button {
+    min-height: 2.75rem;
+  }
   .bm-chip,
   .bm-x {
     min-height: 2.75rem;

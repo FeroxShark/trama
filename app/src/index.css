@@ -331,7 +331,7 @@ body,
   color: var(--apagado);
   cursor: text;
 }
-/* Pasar el mouse la aclara; con el foco (clic o Ctrl+K), borde claro y un anillo
+/* Pasar el mouse la aclara; con el foco (clic o Ctrl+F), borde claro y un anillo
    alrededor, como la caja de un líder pero más marcado: se ve dónde se escribe.
    El anillo aparece sin animar; el color funde (y con reduced motion, tampoco). */
 .buscar:hover {

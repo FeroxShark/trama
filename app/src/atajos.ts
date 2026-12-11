@@ -22,7 +22,8 @@ const ctrlLetra = (k: string) => (e: Tecla) => ctrl(e) && e.key.toLowerCase() ==
 const letra = (k: string) => (e: Tecla) => sola(e) && e.key === k;
 
 export const ATAJOS = {
-  buscar: { grupo: "global", teclas: [["Ctrl", "K"]], desc: "atajos.buscar", coincide: ctrlLetra("k") },
+  buscar: { grupo: "global", teclas: [["Ctrl", "K"]], desc: "memoria.atajo", coincide: ctrlLetra("k") },
+  filtrar: { grupo: "global", teclas: [["Ctrl", "F"]], desc: "barra.buscarHilos", coincide: ctrlLetra("f") },
   nuevo: { grupo: "global", teclas: [["Ctrl", "N"]], desc: "atajos.nuevo", coincide: ctrlLetra("n") },
   historial: { grupo: "global", teclas: [["Ctrl", "H"]], desc: "atajos.historial", coincide: ctrlLetra("h") },
   salir: { grupo: "global", teclas: [["Ctrl", "Q"]], desc: "atajos.salir", coincide: ctrlLetra("q") },

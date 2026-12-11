@@ -120,6 +120,7 @@ import { useTitulos } from "./titulos";
 import { BorrarProyecto } from "./BorrarProyecto";
 import { Limpiar } from "./Limpiar";
 import { Historial } from "./Historial";
+import { abreMemoria, BotonMemoria, MemoriaDeLaBarra } from "./memoria-enganche";
 import { Reporte } from "./Reporte";
 import { entradasLimpiar } from "./limpiar-logica";
 import { accionesCarpeta, accionesLider, accionesWorker, type LugarMenu, type Opcion } from "./menu-logica";
@@ -378,6 +379,8 @@ export function Barra() {
   const [limpiando, setLimpiando] = useState<{ proyecto?: string; origen: HTMLElement | null } | null>(null);
   // «Historial de chats»: la ventana abierta (Ctrl+H o el menú de orden). En la captura `historial` nace abierta.
   const [historial, setHistorial] = useState<{ origen: HTMLElement | null } | null>(MODO.captura === "historial" ? { origen: null } : null);
+  // La búsqueda en la memoria (Ctrl+K o la lupa de arriba).
+  const [memoria, setMemoria] = useState(false);
   // «Borrar proyecto…»: el diálogo abierto para un proyecto (slug). En la captura `borrar-proyecto` nace abierto.
   const [borrando, setBorrando] = useState<{ slug: string; origen: HTMLElement | null } | null>(MODO.captura === "borrar-proyecto" ? { slug: "atlas", origen: null } : null);
   const [filtroProy, setFiltroProy] = useState<string | null>(null);
@@ -1294,6 +1297,19 @@ export function Barra() {
         return;
       }
       if (es("buscar", e)) {
+        // La ventana del historial no se apila: se cierra y entra la memoria. Con otro diálogo adelante, la tecla no hace nada.
+        const abre = abreMemoria(e, !!document.querySelector('[aria-modal="true"]:not([data-historial] *)'));
+        e.preventDefault();
+        if (!abre) return;
+        setMenu(null);
+        setMenuOrden(null);
+        setHistorial(null);
+        setMemoria(true);
+        return;
+      }
+      // Con el foco en el modal de la memoria, las teclas son suyas: la barra no actúa por detrás.
+      if (donde.closest?.(".bm-fondo")) return;
+      if (es("filtrar", e)) {
         e.preventDefault();
         abrirChats();
         if (campo.current) {
@@ -2242,8 +2258,9 @@ export function Barra() {
           aria-label={tr("barra.buscarAria")}
           spellCheck={false}
         />
-        <kbd>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl K"}</kbd>
+        <kbd>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
       </label>
+      <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
       <button
         type="button"
         className="nueva"
@@ -2626,6 +2643,16 @@ export function Barra() {
             }}
           />
         ) : null}
+        <MemoriaDeLaBarra
+          abierto={memoria}
+          alCerrar={() => setMemoria(false)}
+          hayHilo={(id) => todos.some((h) => h.id === id)}
+          alAbrirHilo={abrir}
+          alAjustes={() => {
+            alFrente();
+            setPanel("ajustes");
+          }}
+        />
         {reporte ? (
           <Reporte
             captura={reporte.captura}

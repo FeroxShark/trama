@@ -813,6 +813,24 @@
   font-size: var(--letra-3);
   font-weight: 500;
 }
+/* La lupa de la memoria: callada, al lado del buscador (el botón fuerte de la fila es el de nuevo líder). */
+.barra-col .memoria-abrir {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--capa-tile);
+  color: var(--apagado);
+  cursor: pointer;
+}
+.barra-col .memoria-abrir:hover,
+.barra-col .memoria-abrir[aria-expanded="true"] {
+  background: var(--capa-track);
+  color: var(--texto);
+}
 .barra-col .nueva {
   width: 2rem;
   height: 2rem;
