@@ -138,25 +138,42 @@ const CTRL = 2;
 async function mandar(texto) {
   await en(() => {
     window.__obs?.disconnect();
-    window.__m = [];
+    const muestras = window.__m = [];
     // La vista abierta (las otras siguen montadas, escondidas).
     const zona = () => [...document.querySelectorAll(".conv-zona")].find((z) => z.clientHeight > 0);
     window.__zona = zona;
-    window.__obs = new MutationObserver(() => {
+    // El seguimiento también se ajusta en ResizeObserver. Medir después del cuadro evita
+    // contar el movimiento entre el cambio del texto y lo que realmente se pinta.
+    const canal = new MessageChannel();
+    let cuadro = 0;
+    canal.port1.onmessage = () => {
+      cuadro = 0;
       const z = zona();
       if (!z) return;
       const els = z.querySelectorAll(".conv .el");
       const ult = els[els.length - 1];
-      window.__m.push({
+      muestras.push({
         els: els.length,
         yo: z.querySelectorAll(".conv .yo").length,
         largo: ult?.innerText.length ?? 0,
+        parcial: !!ult && !ult.textContent.includes("Fin de la novela."),
         falta: Math.round(z.scrollHeight - z.scrollTop - z.clientHeight),
         desborda: z.scrollHeight > z.clientHeight + 4,
         tope: Math.round(z.scrollTop),
       });
+    };
+    const observador = new MutationObserver(() => {
+      if (!cuadro) cuadro = requestAnimationFrame(() => canal.port2.postMessage(null));
     });
-    window.__obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.__obs = {
+      disconnect() {
+        observador.disconnect();
+        cancelAnimationFrame(cuadro);
+        canal.port1.close();
+        canal.port2.close();
+      },
+    };
     document.querySelector(".caja-zona textarea")?.focus();
   });
   await cdp("Input.insertText", { text: texto });
@@ -227,10 +244,10 @@ try {
   ok(largos.every((l, i) => i === 0 || l >= largos[i - 1] - 2), "siempre creciendo, nunca para atrás");
   ok(largos.length < PALABRAS / 2, `juntado: ${largos.length} repintados para ${PALABRAS} deltas`);
   ok(ms.every((m) => m.els <= 1 && m.yo <= 1), "en todo momento, un solo mensaje del líder");
-  const largas = ms.filter((m) => m.desborda);
-  ok(largas.length > 5, `la respuesta es más alta que la ventana (${largas.length} muestras con scroll)`);
-  const lejos = Math.max(0, ...largas.map((m) => m.falta));
-  ok(lejos < 60, `al fondo, la vista sigue al texto: nunca quedó a más de ${lejos} px`);
+  const enCurso = ms.filter((m) => m.els === 1 && m.desborda && m.parcial);
+  ok(enCurso.length > 5, `el primer turno desborda mientras llega el texto (${enCurso.length} muestras)`);
+  const lejos = Math.max(0, ...enCurso.map((m) => m.falta));
+  ok(lejos < 60, `la vista sigue el primer turno mientras llega: a lo sumo a ${lejos} px del fondo`);
   ok(alLlegar.falta < 2, `y termina al fondo: ${alLlegar.falta} px`);
 
   // Al terminar se relee el transcript (y a los 2 s se suelta lo del stream): queda igual.

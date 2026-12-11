@@ -1918,8 +1918,8 @@ html[data-titulo-nativo] #root::after {
 }
 /* Una conversación larga no pinta ni mide lo que no se ve: cada mensaje fuera de pantalla es una caja del alto que tuvo la última vez
    (`auto`) o, si todavía no se vio, de un alto de mentira. Ni el scroll, ni el bajar al fondo, ni el scroll guardado (que cuenta
-   desde el final) cambian: el navegador mide lo que entra a la vista y ancla el scroll. Los mensajes en cola y lo que llega en vivo
-   (no son hijos de `.conv` con esta forma, o están al final y a la vista) quedan como siempre. */
+   desde el final) cambian: el navegador mide lo que entra a la vista y ancla el scroll. La última respuesta siempre se mide:
+   si su altura estimada se achica mientras llega el texto, el seguidor puede confundir ese movimiento con una subida. */
 .conv > .yo:not(.encolado) {
   content-visibility: auto;
   contain-intrinsic-size: auto 20rem auto 3.5rem;
@@ -1927,6 +1927,9 @@ html[data-titulo-nativo] #root::after {
 .conv > :is(.el, .sis, .trabajo) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 5rem;
+}
+.conv > .el:nth-last-child(1 of .el) {
+  content-visibility: visible;
 }
 .conv > .trabajo {
   contain-intrinsic-block-size: auto 1.25rem;
