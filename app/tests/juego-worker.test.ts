@@ -1,5 +1,5 @@
 // Admisión protegida en destino (docs/diseno/workers-en-otra-maquina.md, §4 y §7, pedazo 10): un encargo de otra máquina sólo
-// entra con la política de juego verificada, y sólo infiere en la nube. El detector es falso (`anda` y `correr` inyectados):
+// infiere en la nube y, en un destino que protege el juego, sólo entra con la política verificada. El detector es falso (`anda` y `correr` inyectados):
 // nunca se toca el systemd, el `modo` ni el Sunshine de la sesión.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { Admision, puestoLibre, type OpcionesPuesto } from "../electron/cli/pa/p
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 import type { CorrerComando } from "../electron/cli/pa/prioridad.ts";
 
-const REMOTO: Env = { TRAMA_WORKERS_REMOTOS: "1", PA_JEFE_MAQUINA: "laptop" };
+const REMOTO: Env = { TRAMA_WORKERS_REMOTOS: "1", PA_JEFE_MAQUINA: "laptop", PA_PROTEGER_JUEGO: "1" };
 const NUBE = "claude-sonnet-5-5";
 
 type Foto = "sin-juego" | "juego" | "juego-sin-cuota" | "desconocido";
@@ -59,7 +59,7 @@ function armar(extra: Env = {}) {
 const sale75 = (f: () => Promise<unknown>) => assert.rejects(f, (e: unknown) => e instanceof Salida && e.codigo === 75);
 
 test("juego: un encargo local, o con la capacidad apagada, entra como siempre y sin consultar la política", async () => {
-  for (const extra of [{}, { PA_JEFE_MAQUINA: "laptop" }, { TRAMA_WORKERS_REMOTOS: "1" }]) {
+  for (const extra of [{}, { PA_JEFE_MAQUINA: "laptop", PA_PROTEGER_JUEGO: "1" }, { TRAMA_WORKERS_REMOTOS: "1", PA_PROTEGER_JUEGO: "1" }]) {
     const s = armar(extra);
     s.juego.foto = "desconocido";
     s.modelo.id = "ollama:qwen4";
@@ -69,6 +69,18 @@ test("juego: un encargo local, o con la capacidad apagada, entra como siempre y 
     assert.equal(s.juego.consultas, 0);
     await a.soltarTodo();
   }
+});
+
+test("juego: un destino que no protege el juego no consulta la política, pero un remoto sigue siendo sólo de nube", async () => {
+  const s = armar({ ...REMOTO, PA_PROTEGER_JUEGO: "" });
+  s.juego.foto = "desconocido";
+  const a = new Admision(s.proy("t1"), s.opciones());
+  await a.tomarPuesto();
+  await a.soltarTodo();
+  assert.equal(s.juego.consultas, 0);
+  s.modelo.id = "ollama:qwen4";
+  await sale75(() => new Admision(s.proy("t2"), s.opciones()).tomarPuesto());
+  assert.match(s.err(), /juego: .*nube/);
 });
 
 test("juego: con juego y cuota verificada entra un modelo de nube, desde Windows también, y sin anulaciones del slice", async () => {
