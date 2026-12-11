@@ -2,6 +2,7 @@
 // cada evento, y el saludo con el que se reconocen. Sin estado ni efectos: lo usan nucleo.ts, quien junta
 // (maquinas.ts) y el transporte (maquina-cliente.ts), y lo prueba tests/nucleo.test.ts.
 import { createHash } from "node:crypto";
+import type { EstadoPedido, Motivo, PedidoRemoto } from "./workers-remotos.ts";
 
 /**
  * Trama en dos máquinas: qué hace con cada canal la trama que junta a las otras.
@@ -392,9 +393,44 @@ export type Saludo = { version: number; protocolo: number; huella: string; maqui
 export const CANAL_SALUDO = "maquina:saludo";
 /** Qué se le puede hacer a otra máquina según su saludo (`compatible`). */
 export type Acceso = "si" | "leer" | "no";
-/** 12 hex del sha256 de las dos tablas: va en el saludo. */
+/**
+ * El canal interno de los workers en otra máquina (docs/diseno/workers-en-otra-maquina.md). No es de la ventana ni se junta ni se
+ * enruta, por eso no está en `RUTAS` ni entre los manejadores del IPC: lo atienden `llamarRemoto` (sólo la tailnet: lanzar,
+ * consultar, bandeja y acusar) y `llamarLocal` (sólo el socket local: lo que el origen le pide a su propio motor). Va en la huella
+ * para que sólo se hable con un motor que lo conoce. Sin `TRAMA_WORKERS_REMOTOS=1` no existe.
+ */
+export const CANAL_WORKERS = "workers:entreMaquinas";
+
+/** Lo que viaja de una máquina a otra: cada pedido lleva el saludo de quien lo manda. */
+export type OpEntreMaquinas = { saludo: Saludo } & (
+  | { op: "lanzar"; pedido: PedidoRemoto }
+  | { op: "consultar"; pedido: string }
+  | { op: "bandeja" }
+  | { op: "acusar"; claves: string[] }
+);
+/** Lo que se le pide al motor propio por su socket local. */
+export type OpLocalWorkers =
+  | { op: "enviar"; maquina: string; pedido: Omit<PedidoRemoto, "id"> & { id?: string } }
+  | { op: "estado"; maquina: string; pedido: string }
+  | { op: "encargos"; jefe?: string };
+
+/** Un encargo como lo guarda la máquina de origen. `confirmacion-pendiente`: la otra todavía no contestó. */
+export type Encargo = {
+  maquina: string;
+  pedido: string;
+  proyecto: string;
+  jefe_id: string;
+  /** `""` hasta que la otra máquina contesta. */
+  corrida: string;
+  estado: EstadoPedido | "confirmacion-pendiente";
+  /** epoch ms de lo último que se supo (o de cuando se anotó). */
+  actualizado: number;
+};
+export type MotivoWorkers = Motivo | "no-autorizado" | "incompatible" | "maquina-desconocida" | "no-es-lider";
+
+/** 12 hex del sha256 de las dos tablas y del canal interno: va en el saludo. */
 export const HUELLA = createHash("sha256")
-  .update(JSON.stringify([Object.entries(RUTAS).sort(), Object.entries(EVENTOS).sort()]))
+  .update(JSON.stringify([Object.entries(RUTAS).sort(), Object.entries(EVENTOS).sort(), CANAL_WORKERS]))
   .digest("hex")
   .slice(0, 12);
 /**

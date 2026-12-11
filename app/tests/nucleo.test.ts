@@ -1,14 +1,18 @@
 // electron/nucleo.ts: el núcleo sin Electron (los canales, lo que se difunde a quienes escuchan y los
 // ganchos de salida). Importa a sus vecinos con `.js` (lo compila tsc): un hook de resolución los lleva
 // al `.ts`. El entorno va antes del import: todo el estado en un tmp y los fakes de `pa` y `claude`.
-import { after } from "node:test";
+import { after, type TestContext } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { createRequire, registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { esperarHasta } from "./esperar.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -537,4 +541,209 @@ test("dictado:transcribir: por el RPC (con los bytes en base64 de la tailnet) pa
     if (local === undefined) delete process.env.HILOS_LOCAL;
     else process.env.HILOS_LOCAL = local;
   }
+});
+
+// --- Workers en otra máquina (pedazo 11 de docs/diseno/workers-en-otra-maquina.md): dos motores de verdad --------------
+
+const SID_LIDER = "11111111-2222-3333-4444-555555555555";
+
+/** Dos motores: la PC detrás del servidor de la tailnet (llega por `llamarRemoto`) y la laptop con su bandeja de líder. */
+async function dosMotores(t: TestContext) {
+  const { crearRemoto } = await import("../electron/remoto.ts");
+  const { crearAvisosPendientes } = await import("../electron/avisos-pendientes.ts");
+  const { armarClienteMaquina } = await import("../electron/maquina-cliente.ts");
+  const { ENV_ID_RESERVADO, reclamarIdReservado } = await import("../electron/cli/pa/async.ts");
+
+  const base = realpathSync(mkdtempSync(path.join(tmp, "motores-")));
+  const proy = path.join(base, "demo");
+  const [pcH, pcPa, lapH] = ["pc-hilos", "pc-pa", "laptop-hilos"].map((d) => path.join(base, d)) as [string, string, string];
+  const dirPa = path.join(pcPa, "demo");
+  for (const d of [proy, dirPa, pcH, lapH]) mkdirSync(d, { recursive: true });
+  const registry = path.join(base, "registry.json");
+  writeFileSync(registry, JSON.stringify({ projects: [{ name: "demo", path: proy }] }));
+
+  const hijos: ChildProcess[] = [];
+  const lanzados: { id: string; argv: string[]; env: Record<string, string | undefined> }[] = [];
+  const pa = async (argv: string[], env: Record<string, string | undefined>) => {
+    const id = env[ENV_ID_RESERVADO]!;
+    if (!reclamarIdReservado(dirPa, id, { leer: false, jefe: "", jefeId: SID_LIDER, jefeMaquina: "laptop" }).ok) return 89;
+    const h = spawn(process.execPath, ["-e", "setInterval(()=>{},1e6)"], { stdio: "ignore", windowsHide: true });
+    hijos.push(h);
+    await once(h, "spawn");
+    writeFileSync(path.join(dirPa, `${id}.pid`), String(h.pid));
+    writeFileSync(path.join(dirPa, `${id}.puesto`), "1");
+    lanzados.push({ id, argv, env });
+    return 0;
+  };
+  const terminar = async (id: string, resultado: string) => {
+    for (const h of hijos) if (h.exitCode === null && h.signalCode === null) (h.kill("SIGKILL"), await once(h, "exit"));
+    const out = path.join(dirPa, `${id}.json`);
+    writeFileSync(out, JSON.stringify({ result: resultado }));
+    writeFileSync(path.join(dirPa, `${id}.listo`), `salida=${out}\nrc=0\nsid=x\n`);
+  };
+
+  // La PC: quién entra lo dice su `tailscale`, no lo que diga el pedido.
+  const NODO = "nLaptop0001";
+  const quien = { nodo: NODO, nombre: "laptop.x.ts.net", usuario: 7, etiquetado: false };
+  writeFileSync(path.join(pcH, "maquinas.json"), JSON.stringify({ version: 1, esta: "pc", workers: { habilitado: true, pares: [{ maquina: "laptop", nodo: NODO, generacion: 1 }] } }));
+  const envComun = { HOME: base, USERPROFILE: base, PROYECTOS_REGISTRY: registry, TRAMA_WORKERS_REMOTOS: "1" };
+  const pc = nucleo.cablearWorkers({
+    env: { ...envComun, HILOS_STATE: pcH, PA_STATE: pcPa },
+    red: { yo: async () => ({ ips: [], nombre: "pc.x.ts.net", sufijo: "x.ts.net", usuario: 7, nodo: "nPc00000001" }), quien: async () => ({ ...quien }) },
+    esLider: async () => false,
+    avisos: { importar: async () => [], entregar: () => {} },
+    pa,
+  })!;
+  nucleo.ponerCableadoWorkers(pc);
+  const motorPc = () =>
+    crearRemoto({
+      dist: base,
+      preload: path.join(base, "no"),
+      nombres: ["127.0.0.1"],
+      propias: [],
+      entra: async () => true,
+      llamar: (canal, args, cliente, ip) => nucleo.llamarRemoto(canal, args, cliente, ip, { tailnet: true }),
+      consulta: () => ({}),
+      seFue: () => {},
+      changelog: "",
+    });
+  let servidor = await motorPc().escuchar("127.0.0.1", 0);
+  const puerto = (servidor.address() as AddressInfo).port;
+  const bajarPc = () => new Promise<void>((ok) => (servidor.close(() => ok()), servidor.closeAllConnections()));
+  const subirPc = async () => void (servidor = await motorPc().escuchar("127.0.0.1", puerto));
+
+  // La laptop: su cola persistente de avisos, la de verdad.
+  writeFileSync(path.join(lapH, "maquinas.json"), JSON.stringify({ version: 1, esta: "laptop", maquinas: [{ id: "pc", nombre: "PC", url: `http://127.0.0.1:${puerto}` }] }));
+  const encolados: { sid: string; texto: string }[] = [];
+  const avisos = crearAvisosPendientes({
+    env: envComun,
+    guardar: () => {},
+    confirmar: async (json) => writeFileSync(path.join(lapH, "avisos-lider.json"), json),
+    proceso: () => ({ modelo: "claude-sonnet", effort: "medium" }),
+    puedeEnTurno: () => true,
+    encolar: (sid, x) => void encolados.push({ sid, texto: x.texto }),
+    filas: () => [],
+  });
+  const clientes: { cerrado: boolean }[] = [];
+  const laptop = (env: Record<string, string | undefined> = { ...envComun, HILOS_STATE: lapH }) =>
+    nucleo.cablearWorkers({
+      env,
+      red: { yo: async () => null, quien: async () => null },
+      esLider: async (sid) => sid === SID_LIDER,
+      avisos: { importar: (m, b) => avisos.importarRemotos(m, b), entregar: () => avisos.entregar() },
+      cliente: (o) => {
+        const c = armarClienteMaquina({ ...o, pausasMs: [20], esperaMs: 100 });
+        const anotado = { cerrado: false };
+        clientes.push(anotado);
+        return { ...c, cerrar: () => ((anotado.cerrado = true), c.cerrar()) };
+      },
+      esperaMs: 3000,
+    });
+  const motores: ReturnType<typeof laptop>[] = [];
+  t.after(async () => {
+    for (const m of motores) m?.cerrar();
+    pc.cerrar();
+    nucleo.ponerCableadoWorkers(null);
+    for (const h of hijos) h.kill("SIGKILL");
+    await bajarPc();
+  });
+  const armar = () => {
+    const m = laptop()!;
+    motores.push(m);
+    return m;
+  };
+  const leer = (f: string) => JSON.parse(readFileSync(f, "utf8"));
+  return { pcH, lapH, quien, laptop, armar, bajarPc, subirPc, terminar, lanzados, encolados, clientes, leer, pc, envComun };
+}
+
+type Cable = NonNullable<ReturnType<typeof nucleo.cablearWorkers>>;
+const enviarDe = (m: Cable, extra: Record<string, unknown> = {}) =>
+  m.local({ op: "enviar", maquina: "pc", pedido: { id: "p-1", proyecto: "demo", tarea: "hacé la tarea", jefe: { sid: SID_LIDER, nombre: "Líder" }, ...extra } }) as Promise<any>;
+
+test("workers entre máquinas: con la capacidad apagada no hay canal, ni cableado, ni conexiones", async () => {
+  assert.equal(nucleo.cablearWorkers({ env: {}, red: { yo: async () => null, quien: async () => null }, esLider: async () => true, avisos: { importar: async () => [], entregar: () => {} } }), null);
+  await assert.rejects(nucleo.llamarLocal(nucleo.CANAL_WORKERS, [{ op: "encargos" }], "prueba"), /canal desconocido/);
+  await assert.rejects(nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [{ op: "bandeja" }], "x", "100.64.0.9", { tailnet: true }), /canal desconocido/);
+});
+
+test("workers entre máquinas: lanzar, cortar la red, reconectar y acusar; cada máquina guarda lo suyo", async (t) => {
+  const d = await dosMotores(t);
+  const m = d.armar();
+  const r = await enviarDe(m);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual({ ...r.valor, corrida: "", actualizado: 0 }, { maquina: "pc", pedido: "p-1", proyecto: "demo", jefe_id: SID_LIDER, corrida: "", estado: "corriendo", actualizado: 0 });
+  const corrida = r.valor.corrida as string;
+  assert.equal(d.lanzados.length, 1);
+  assert.equal(d.lanzados[0]!.env.PA_PROTEGER_JUEGO, "1", "el destino protege el juego");
+  assert.equal(d.lanzados[0]!.env.PA_JEFE_MAQUINA, "laptop", "el origen sale del par autenticado");
+  // repetir el mismo pedido no lanza otra vez
+  assert.equal((await enviarDe(m)).valor.corrida, corrida);
+  assert.equal(d.lanzados.length, 1);
+  assert.equal((await enviarDe(m, { tarea: "otra" })).motivo, "pedido-distinto");
+  assert.equal((await enviarDe(m, { jefe: { sid: "99999999-0000-0000-0000-000000000000" } })).motivo, "no-es-lider");
+  // la PC se cae y el worker termina; la laptop recuerda lo último que supo
+  await d.bajarPc();
+  await d.terminar(corrida, "RESULTADO: listo.\nVERIFICACION: ok\nDECISION: nada\nSIGUE: nada");
+  await m.vuelta();
+  assert.equal(d.encolados.length, 0);
+  m.cerrar();
+  // se reinicia la laptop con la PC todavía caída: el encargo sigue anotado en su estado
+  const n = d.armar();
+  const caida = (await n.local({ op: "encargos" })) as any;
+  assert.deepEqual(caida.valor.map((e: any) => [e.corrida, e.estado]), [[corrida, "corriendo"]]);
+  await d.subirPc();
+  await esperarHasta(async () => (await n.vuelta(), d.encolados.length > 0), { tope: 8000 });
+  assert.equal(d.encolados.length, 1);
+  assert.equal(d.encolados[0]!.sid, SID_LIDER);
+  assert.match(d.encolados[0]!.texto, new RegExp(`pc:${corrida}`));
+  // acusado: la PC ya no lo ofrece y la laptop deja de consultar y cierra su conexión
+  const pedidos = readdirSync(path.join(d.pcH, "workers-remotos")).map((f) => d.leer(path.join(d.pcH, "workers-remotos", f)));
+  assert.deepEqual([pedidos[0].estado, pedidos[0].avisos, pedidos[0].acusados], ["terminado", [], [`${corrida}:fin`]]);
+  await n.vuelta();
+  assert.equal(d.encolados.length, 1);
+  assert.ok(d.clientes.every((c) => c.cerrado));
+  assert.deepEqual(((await n.local({ op: "encargos" })) as any).valor.map((e: any) => e.estado), ["terminado"]);
+  assert.ok(!existsSync(path.join(d.pcH, "workers-encargos.json")), "la PC no guarda encargos propios");
+  assert.ok(!existsSync(path.join(d.lapH, "workers-remotos")), "la laptop no guarda corridas");
+});
+
+test("workers entre máquinas: sin la PC queda «confirmación pendiente» y se despacha al volver, una sola vez", async (t) => {
+  const d = await dosMotores(t);
+  await d.bajarPc();
+  const m = d.armar();
+  const r = await enviarDe(m);
+  assert.equal(r.valor.estado, "confirmacion-pendiente");
+  assert.equal(d.lanzados.length, 0);
+  assert.equal(d.leer(path.join(d.lapH, "workers-encargos.json")).encargos[0].pedido.id, "p-1", "guardado antes de enviar");
+  await d.subirPc();
+  await esperarHasta(async () => (await m.vuelta(), ((await m.local({ op: "estado", maquina: "pc", pedido: "p-1" })) as any).valor.estado === "corriendo"), { tope: 8000 });
+  assert.equal(d.lanzados.length, 1);
+});
+
+test("workers entre máquinas: nodo ajeno, par incompatible y la ventana no entran", async (t) => {
+  const d = await dosMotores(t);
+  const m = d.armar();
+  const saludo = nucleo.saludo();
+  const pedir = (x: unknown) => nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [x], "c", "100.64.0.9", { tailnet: true }) as Promise<any>;
+  const lanzar = { op: "lanzar", saludo, pedido: { id: "p-9", proyecto: "demo", tarea: "x", jefe: { sid: SID_LIDER } } };
+  assert.equal((await pedir({ op: "bandeja", saludo })).ok, true);
+  assert.equal((await pedir({ ...lanzar, saludo: { ...saludo, huella: "000000000000" } })).motivo, "incompatible");
+  assert.equal((await pedir({ ...lanzar, saludo: undefined })).motivo, "incompatible");
+  d.quien.nodo = "nAjeno00001";
+  for (const op of ["lanzar", "consultar", "bandeja", "acusar"]) assert.equal((await pedir({ ...lanzar, op, claves: [] })).motivo, "no-autorizado", op);
+  assert.equal((await enviarDe(m)).motivo, "no-autorizado");
+  assert.deepEqual(((await m.local({ op: "encargos" })) as any).valor, [], "lo rechazado no queda pendiente");
+  assert.equal(d.lanzados.length, 0);
+  d.quien.nodo = "nLaptop0001";
+  // la ventana: ni como canal del IPC, ni en la lista que anota la ventana cliente, ni desde un navegador local
+  assert.ok(!nucleo.manejadoresAnotados().some(([c]) => c === nucleo.CANAL_WORKERS));
+  assert.ok(!((await nucleo.llamarLocal(nucleo.CANALES, [], "ventana")) as string[]).includes(nucleo.CANAL_WORKERS));
+  await assert.rejects(nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [lanzar], "web", "127.0.0.1", { local: true }), /canal desconocido/);
+  await assert.rejects(nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [lanzar], "web", "127.0.0.1"), /canal desconocido/);
+  // el socket local es sólo el origen: no atiende las operaciones entre máquinas
+  assert.equal(((await nucleo.llamarLocal(nucleo.CANAL_WORKERS, [lanzar], "mcp")) as any).motivo, "invalido");
+  // un nodo revocado no entra aunque siga configurado
+  writeFileSync(path.join(d.pcH, "workers-revocados.json"), JSON.stringify({ version: 1, nodos: [{ nodo: "nLaptop0001" }] }));
+  assert.equal((await pedir(lanzar)).motivo, "revocado");
+  assert.equal(d.lanzados.length, 0);
 });

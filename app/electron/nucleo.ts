@@ -16,7 +16,8 @@ import { controlarServidorLocal, detectarLocales } from "./locales-deteccion.ts"
 import { leerVram, liberarVram } from "./vram.ts";
 import { leerEntornoOllama } from "./ollama-entorno.ts";
 import { carpetaLocal } from "./local.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat as statArchivo } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -82,7 +83,7 @@ import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
 import { destinos, real, registro, rutasDeBarra, slugsPorNombre } from "./registro.js";
-import { plataformaActual, registroProyectos } from "./rutas.ts";
+import { estadoHilos, plataformaActual, registroProyectos } from "./rutas.ts";
 import { capacidades, hayAgy, hayDsh } from "./capacidades.js";
 import { estadoDsh, instalarDsh, probarProveedor } from "./dsh-ajustes.ts";
 import { estadoMcp } from "./mcp.ts";
@@ -118,15 +119,22 @@ import { proximoReinicio } from "./uso.ts";
 import { log, silencio } from "./log.js";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
 import { identidadDe } from "./identidad.ts";
-import { leerMaquinas, SOLA } from "./maquinas-config.ts";
+import { leerMaquinas, SOLA, type Maquina } from "./maquinas-config.ts";
 import { escribirMaquinas, vistaMaquinas } from "./maquinas-escribir.ts";
 import { listarEquipos } from "./maquinas-equipos.ts";
-import { HUELLA, PROTOCOLO, RUTAS, type Saludo } from "./maquinas-contrato.ts";
+import { CANAL_WORKERS, compatible, HUELLA, PROTOCOLO, RUTAS, type Encargo, type MotivoWorkers, type Saludo } from "./maquinas-contrato.ts";
+import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
+import { pedidosRemotos, type AvisoRemoto, type OpcionesPedidos, type PedidoRemoto, type Recibo, type Respuesta } from "./workers-remotos.ts";
+import { esParAutorizado, tailnet as redTailscale, type Nodo, type Yo } from "./tailnet.ts";
+import { REVOCADOS_ARCHIVO } from "./remoto.ts";
+import { workersRemotosActivos } from "./cli/pa/async.ts";
+import type { Env } from "./cli/pa/entorno.ts";
+import { ENV_PROTEGER_JUEGO } from "./cli/pa/juego-worker.ts";
 import { SOLO_VENTANA as SOLO_VENTANA_CONTRATO, SOLO_VENTANA_LOCAL as SOLO_VENTANA_LOCAL_CONTRATO } from "./canales/contrato.ts";
 import { crearMaquinas, type Maquinas } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
-export { compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
+export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
 const DEBOUNCE_MS = 150;
 /** Un cambio que sólo mueve los `ts` se reenvía como mucho cada tanto (alcanza para "hace X"). */
@@ -192,6 +200,8 @@ export const SOLO_VENTANA_LOCAL: ReadonlySet<string> = new Set(SOLO_VENTANA_LOCA
  * también cuando el motor está en modo local.
  */
 export async function llamarRemoto(canal: string, args: unknown[], cliente: string, ip?: string, opts?: { local?: boolean; tailnet?: boolean }): Promise<unknown> {
+  // El canal entre máquinas no es un manejador: sólo entra por el servidor de la tailnet, y quién es lo dice Tailscale por la IP.
+  if (canal === CANAL_WORKERS && cableadoWorkers && opts?.tailnet) return cableadoWorkers.deOtraMaquina(ip, args[0]);
   const fn = (opts?.local ? SOLO_VENTANA_LOCAL : SOLO_VENTANA).has(canal) ? undefined : manejadores.get(canal);
   if (!fn) throw new Error(`canal desconocido: ${canal}`);
   return fn({ remoto: cliente, ...(ip !== undefined ? { ip } : {}), ...(opts?.local ? { navegador: true } : {}), ...(opts?.tailnet ? { tailnet: true } : {}) }, ...args);
@@ -223,6 +233,8 @@ export const CANALES = "local:canales";
 export async function llamarLocal(canal: string, args: unknown[], cliente: string): Promise<unknown> {
   // La ventana cliente (ventana-cliente.ts) pregunta qué canales anotar en su IPC.
   if (canal === CANALES) return [...manejadores.keys()];
+  // Tampoco está en la lista de arriba: la ventana cliente no lo anota en su IPC.
+  if (canal === CANAL_WORKERS && cableadoWorkers) return cableadoWorkers.local(args[0]);
   const fn = manejadores.get(canal);
   if (!fn) throw new Error(`canal desconocido: ${canal}`);
   return fn({ local: cliente }, ...args);
@@ -437,6 +449,9 @@ let ultimosHilos: readonly { id?: unknown; estado?: unknown; en_cola?: unknown; 
 const ARCHIVO_AVISOS = path.join(ESTADO, "avisos-lider.json");
 const avisosL = crearAvisosPendientes({
   guardar: (json) => escribirAtomico(ARCHIVO_AVISOS, json).catch(silencio("avisos")),
+  // Los de otra máquina: recién con el disco confirmado se acusan, y la ventana se entera.
+  confirmar: (json) => escribirAtomico(ARCHIVO_AVISOS, json),
+  emitir: (a) => enviar("workers:aviso", a),
   proceso: (sid) => lider.seleccionDe(sid),
   puedeEnTurno: (sid) => lider.puedeEnTurno(sid),
   encolar: (sid, x) => void leerCola().then(() => cola.encolar(sid, x), silencio("cola")),
@@ -975,6 +990,340 @@ export async function cerrarLiderConCola(sid: string, motivo: unknown, d: { cerr
   d.vaciar(sid);
 }
 
+// --- Workers en otra máquina ----------------------------------------------------
+// El cableado entre motores (docs/diseno/workers-en-otra-maquina.md, §1, §2 y §5). Como destino: autentica al par y pasa sus pedidos
+// a workers-remotos.ts. Como origen: anota cada encargo antes de mandarlo, lo reintenta, importa la bandeja, acusa y entrega.
+// Apagado salvo `TRAMA_WORKERS_REMOTOS=1`: sin la variable no se arma nada (ni canal, ni conexiones, ni relojes).
+
+export type DepsWorkers = {
+  env: Env;
+  /** Quién es esta máquina y de quién es cada IP (`tailnet()`). */
+  red: { yo(): Promise<Yo | null>; quien(ip: string): Promise<Nodo | null> };
+  /** ¿Es un líder de este motor? Sólo ellos encargan a otra máquina. */
+  esLider(sid: string): Promise<boolean>;
+  avisos: { importar(maquina: string, bandeja: readonly AvisoRemoto[]): Promise<string[]>; entregar(): void };
+  /** Para probar: el `pa`, el cliente de cada máquina y cuánto se la espera. */
+  pa?: OpcionesPedidos["pa"];
+  cliente?: (o: OpcionesMaquina) => ClienteMaquina;
+  esperaMs?: number;
+};
+
+/** Cada cuánto se consulta la otra máquina con algo pendiente, y se revisan los pedidos recibidos. */
+const CONSULTAR_MS = 15_000;
+const REVISAR_PEDIDOS_MS = 60_000;
+/** Lo cerrado se recuerda este tiempo (repetir el pedido no lo manda de nuevo). */
+const GUARDAR_ENCARGOS_MS = 14 * 24 * 3600_000;
+const ID_ENCARGO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const FINALES: ReadonlySet<string> = new Set(["terminado", "rechazado", "cancelado", "cortado"]);
+/** Con esto la otra máquina no lo va a aceptar nunca: no se reintenta. */
+const SIN_VUELTA: ReadonlySet<string> = new Set(["invalido", "proyecto-desconocido", "pedido-distinto", "no-es-tuyo", "revocado"]);
+
+type Anotado = Omit<Encargo, "pedido" | "proyecto" | "jefe_id"> & { pedido: PedidoRemoto; cerrado: boolean };
+type RespuestaWorkers<T> = { ok: true; valor: T } | { ok: false; motivo: MotivoWorkers };
+
+/** Una sola corrida de `f` a la vez; lo que se pide mientras tanto hace una más al terminar. */
+function deAUna(f: () => Promise<void>): () => Promise<void> {
+  let corriendo: Promise<void> | null = null;
+  let otra = false;
+  return () => {
+    if (corriendo) return ((otra = true), corriendo);
+    return (corriendo = (async () => {
+      try {
+        do {
+          otra = false;
+          await f().catch(silencio("workers"));
+        } while (otra);
+      } finally {
+        corriendo = null;
+      }
+    })());
+  };
+}
+
+export function cablearWorkers(d: DepsWorkers) {
+  if (!workersRemotosActivos(d.env)) return null;
+  const propio = estadoHilos(d.env);
+  const config = () => leerMaquinas(path.join(propio, "maquinas.json"));
+  const miSaludo = (): Saludo => {
+    const c = config();
+    return { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "error" in c ? SOLA.esta : c.esta };
+  };
+  let cerrado = false;
+
+  // --- Destino: lo que encargan otras máquinas -----------------------------------
+  // El destino protege el juego: el `pa` de cada encargo lo hereda.
+  const pedidos = pedidosRemotos({ env: { ...d.env, [ENV_PROTEGER_JUEGO]: "1" }, ...(d.pa ? { pa: d.pa } : {}) });
+
+  async function deOtraMaquina(ip: string | undefined, x: unknown): Promise<RespuestaWorkers<unknown>> {
+    const c = config();
+    const [yo, nodo] = await Promise.all([d.red.yo(), ip ? d.red.quien(ip) : null]);
+    const par = "error" in c ? null : esParAutorizado(yo, nodo, c, { capacidadActiva: true });
+    if (!par) return { ok: false, motivo: "no-autorizado" };
+    const o = (x ?? {}) as { op?: unknown; saludo?: unknown; pedido?: unknown; claves?: unknown };
+    if (compatible(o.saludo) !== "si") return { ok: false, motivo: "incompatible" };
+    if (o.op === "lanzar") return pedidos.lanzar(par, o.pedido);
+    if (o.op === "consultar" && typeof o.pedido === "string") return pedidos.consultar(par, o.pedido);
+    if (o.op === "bandeja") return pedidos.bandeja(par);
+    if (o.op === "acusar" && Array.isArray(o.claves)) return pedidos.acusar(par, o.claves.filter((k): k is string => typeof k === "string"));
+    return { ok: false, motivo: "invalido" };
+  }
+
+  const revisar = deAUna(() => pedidos.revisar());
+  const revocados = path.join(propio, REVOCADOS_ARCHIVO);
+  const alRevocar = () => void revisar();
+  watchFile(revocados, { interval: 1000, persistent: false }, alRevocar);
+  const relojRevisar = setInterval(alRevocar, REVISAR_PEDIDOS_MS);
+  relojRevisar.unref();
+
+  // --- Origen: lo que esta máquina le encarga a otras ----------------------------
+  const archivo = path.join(propio, "workers-encargos.json");
+  const anotados = new Map<string, Anotado>();
+  const claveDe = (maquina: string, pedido: string) => `${maquina}\n${pedido}`;
+  try {
+    const j = JSON.parse(readFileSync(archivo, "utf8")) as { version?: unknown; encargos?: Anotado[] };
+    if (j?.version === 1) for (const e of j.encargos ?? []) anotados.set(claveDe(e.maquina, e.pedido.id), e);
+  } catch {
+    // Sin archivo, o roto: no hay nada anotado.
+  }
+  const guardar = () => {
+    for (const [k, e] of anotados) if (e.cerrado && Date.now() - e.actualizado > GUARDAR_ENCARGOS_MS) anotados.delete(k);
+    return escribirAtomico(archivo, JSON.stringify({ version: 1, encargos: [...anotados.values()] }));
+  };
+  const pendientes = () => [...anotados.values()].filter((e) => !e.cerrado);
+  const vista = (e: Anotado): Encargo => ({
+    maquina: e.maquina,
+    pedido: e.pedido.id,
+    proyecto: e.pedido.proyecto,
+    jefe_id: e.pedido.jefe.sid,
+    corrida: e.corrida,
+    estado: e.estado,
+    actualizado: e.actualizado,
+  });
+
+  /** Las máquinas a las que se les puede encargar: las de `maquinas.json` que no son sólo para prender. */
+  const destino = (id: string): Maquina | undefined => {
+    const c = config();
+    return "error" in c ? undefined : c.maquinas.find((m) => m.id === id && !m.prender && m.url.startsWith("http:"));
+  };
+  type Conexion = { url: string; c: ClienteMaquina; esperan: (() => void)[] };
+  const conexiones = new Map<string, Conexion>();
+  const usable = (e: EstadoMaquina) => e.fase === "conectada" && e.acceso === "si";
+  function desconectar(id: string) {
+    const x = conexiones.get(id);
+    conexiones.delete(id);
+    x?.c.cerrar();
+  }
+  function conectar(m: Maquina): Conexion {
+    const previa = conexiones.get(m.id);
+    if (previa?.url === m.url) return previa;
+    if (previa) desconectar(m.id);
+    const u = new URL(m.url);
+    const x: Conexion = { url: m.url, c: null as unknown as ClienteMaquina, esperan: [] };
+    let antes = false;
+    x.c = (d.cliente ?? armarClienteMaquina)({
+      ip: u.hostname.replace(/^\[|\]$/g, ""),
+      puerto: Number(u.port) || 80,
+      host: u.hostname,
+      alEvento: () => {},
+      alCambiar(e) {
+        const ahora = usable(e);
+        if (e.fase === "caida" || e.saludo) for (const f of x.esperan.splice(0)) f();
+        // Al reconectar se consulta enseguida.
+        if (ahora && !antes) void vuelta();
+        antes = ahora;
+      },
+      alResincronizar: () => void vuelta(),
+    });
+    conexiones.set(m.id, x);
+    return x;
+  }
+  /** Espera (con tope) a saber si la máquina contesta. */
+  const saludada = (x: Conexion) =>
+    new Promise<void>((ok) => {
+      const e = x.c.estado();
+      if (e.fase === "caida" || e.saludo) return ok();
+      const t = setTimeout(ok, d.esperaMs ?? 8000);
+      x.esperan.push(() => (clearTimeout(t), ok()));
+    });
+  const pedir = <T>(x: Conexion, op: Record<string, unknown>) => x.c.pedir(CANAL_WORKERS, [{ ...op, saludo: miSaludo() }]) as Promise<RespuestaWorkers<T>>;
+
+  function anotar(e: Anotado, r: Recibo) {
+    e.corrida = r.corrida;
+    e.estado = r.estado;
+    e.actualizado = Date.now();
+  }
+  /** Los que se están mandando: no los toca otra vuelta. */
+  const enviando = new Set<Anotado>();
+  /** Manda (o reintenta, con la misma clave) un encargo sin recibo. `null`: no se sabe si llegó. */
+  async function despachar(x: Conexion, e: Anotado): Promise<Respuesta<Recibo> | RespuestaWorkers<Recibo> | null> {
+    if (enviando.has(e) || !usable(x.c.estado())) return null;
+    enviando.add(e);
+    try {
+      const r = await pedir<Recibo>(x, { op: "lanzar", pedido: e.pedido });
+      if (r.ok) anotar(e, r.valor);
+      return r;
+    } catch (err) {
+      silencio("workers")(err);
+      return null;
+    } finally {
+      enviando.delete(e);
+    }
+  }
+
+  /** La otra máquina no lo va a lanzar: se le dice al líder una vez y recién después se cierra. */
+  async function rechazado(e: Anotado, motivo: string) {
+    const clave = `${e.pedido.id}:rechazado`;
+    const claves = await d.avisos.importar(e.maquina, [
+      { clave, tipo: "rechazado", corrida: e.pedido.id, pedido: e.pedido.id, proyecto: e.pedido.proyecto, jefe_id: e.pedido.jefe.sid, rc: null, resultado: "", falta: "", motivo, ts: Date.now() },
+    ]);
+    if (!claves.length) return;
+    Object.assign(e, { estado: "rechazado", cerrado: true, actualizado: Date.now() });
+    d.avisos.entregar();
+  }
+
+  async function ponerAlDia(maquina: string, x: Conexion) {
+    const suyos = () => pendientes().filter((e) => e.maquina === maquina && !enviando.has(e));
+    for (const e of suyos()) {
+      if (!e.corrida) {
+        const r = await despachar(x, e);
+        if (r && !r.ok && SIN_VUELTA.has(r.motivo)) await rechazado(e, r.motivo);
+      } else {
+        const r = await pedir<Recibo>(x, { op: "consultar", pedido: e.pedido.id });
+        if (r.ok) anotar(e, r.valor);
+        // Otra autorización (se reautorizó el par): la bandeja anterior no se entrega.
+        else if (r.motivo === "no-existe") Object.assign(e, { estado: "cancelado", cerrado: true, actualizado: Date.now() });
+      }
+    }
+    // Se mira qué terminó antes de leer la bandeja: así su aviso final ya está en ella.
+    const finales = suyos().filter((e) => FINALES.has(e.estado));
+    const b = await pedir<AvisoRemoto[]>(x, { op: "bandeja" });
+    if (!b.ok) return;
+    // Sólo lo de un encargo anotado acá y para el líder que lo encargó: la otra máquina no elige a quién le habla.
+    const mios = b.valor.filter((a) => anotados.get(claveDe(maquina, a?.pedido))?.pedido.jefe.sid === a?.jefe_id);
+    // En este orden: importar (queda en disco), acusar y recién entonces entregar.
+    const claves = mios.length ? await d.avisos.importar(maquina, mios) : [];
+    const acusado = !claves.length || (await pedir<number>(x, { op: "acusar", claves })).ok;
+    d.avisos.entregar();
+    if (!acusado) return;
+    const recibidas = new Set(claves);
+    for (const e of finales) if (!mios.some((a) => a.pedido === e.pedido.id && !recibidas.has(a.clave))) e.cerrado = true;
+  }
+
+  let relojConsultar: NodeJS.Timeout | null = null;
+  /** Con algo pendiente hay reloj y conexión; sin nada, ni una cosa ni la otra. */
+  function vigilar() {
+    const quedan = new Set(pendientes().map((e) => e.maquina));
+    for (const id of [...conexiones.keys()]) if (!quedan.has(id)) desconectar(id);
+    if (quedan.size && !relojConsultar && !cerrado) {
+      relojConsultar = setInterval(() => void vuelta(), CONSULTAR_MS);
+      relojConsultar.unref();
+    } else if (!quedan.size && relojConsultar) {
+      clearInterval(relojConsultar);
+      relojConsultar = null;
+    }
+  }
+  const vuelta: () => Promise<void> = deAUna(async () => {
+    if (cerrado) return;
+    for (const maquina of new Set(pendientes().map((e) => e.maquina))) {
+      const m = destino(maquina);
+      if (!m) continue;
+      const x = conectar(m);
+      await saludada(x);
+      if (cerrado || !usable(x.c.estado())) continue;
+      const antes = JSON.stringify([...anotados.values()]);
+      await ponerAlDia(maquina, x).catch(silencio("workers"));
+      if (JSON.stringify([...anotados.values()]) !== antes) await guardar();
+    }
+    vigilar();
+  });
+
+  async function enviar(maquina: string, crudo: unknown): Promise<RespuestaWorkers<Encargo>> {
+    const m = destino(maquina);
+    if (!m) return { ok: false, motivo: "maquina-desconocida" };
+    const p = (crudo ?? {}) as Partial<PedidoRemoto>;
+    const id = p.id === undefined ? randomUUID() : p.id;
+    const sid = p.jefe?.sid;
+    if (typeof id !== "string" || !ID_ENCARGO.test(id) || typeof p.proyecto !== "string" || typeof p.tarea !== "string" || typeof sid !== "string")
+      return { ok: false, motivo: "invalido" };
+    if (!(await d.esLider(sid))) return { ok: false, motivo: "no-es-lider" };
+    const seguir = typeof p.seguir === "string" ? p.seguir.replace(`${maquina}:`, "") : undefined;
+    const pedido: PedidoRemoto = {
+      id,
+      proyecto: p.proyecto,
+      tarea: p.tarea,
+      jefe: { sid, nombre: typeof p.jefe?.nombre === "string" ? p.jefe.nombre : "" },
+      ...(p.modelo ? { modelo: p.modelo } : {}),
+      ...(p.effort ? { effort: p.effort } : {}),
+      ...(p.leer ? { leer: true } : {}),
+      ...(seguir ? { seguir } : {}),
+    };
+    const igual = (x: PedidoRemoto) => JSON.stringify({ ...x, jefe: x.jefe.sid });
+    const clave = claveDe(maquina, id);
+    const previo = anotados.get(clave);
+    if (previo && igual(previo.pedido) !== igual(pedido)) return { ok: false, motivo: "pedido-distinto" };
+    if (previo && (previo.cerrado || previo.corrida)) return { ok: true, valor: vista(previo) };
+    const e: Anotado = previo ?? { maquina, pedido, corrida: "", estado: "confirmacion-pendiente", actualizado: Date.now(), cerrado: false };
+    anotados.set(clave, e);
+    enviando.add(e);
+    let x: Conexion;
+    try {
+      // Se anota antes de mandar: si se pierde la respuesta, se reintenta con la misma clave.
+      await guardar();
+      x = conectar(m);
+      await saludada(x);
+    } finally {
+      enviando.delete(e);
+    }
+    const s = x.c.estado();
+    const r = s.fase === "conectada" && s.saludo && s.acceso !== "si" ? ({ ok: false, motivo: "incompatible" } as const) : await despachar(x, e);
+    if (r && !r.ok) {
+      // Rechazado al primer intento: la respuesta es para quien lo pidió y no queda nada pendiente.
+      if (!previo) anotados.delete(clave);
+      await guardar();
+      vigilar();
+      return { ok: false, motivo: r.motivo };
+    }
+    await guardar();
+    vigilar();
+    return { ok: true, valor: vista(e) };
+  }
+
+  /** Lo que se le pide a este motor por su socket local (la herramienta MCP y el traspaso). */
+  async function local(x: unknown): Promise<RespuestaWorkers<Encargo | Encargo[]>> {
+    const o = (x ?? {}) as { op?: unknown; maquina?: unknown; pedido?: unknown; jefe?: unknown };
+    if (o.op === "enviar" && typeof o.maquina === "string") return enviar(o.maquina, o.pedido);
+    if (o.op === "encargos") return { ok: true, valor: [...anotados.values()].filter((e) => !o.jefe || e.pedido.jefe.sid === o.jefe).map(vista) };
+    if (o.op === "estado" && typeof o.maquina === "string" && typeof o.pedido === "string") {
+      const clave = claveDe(o.maquina, o.pedido);
+      if (anotados.get(clave)?.cerrado === false) await vuelta();
+      const e = anotados.get(clave);
+      return e ? { ok: true, valor: vista(e) } : { ok: false, motivo: "no-existe" };
+    }
+    return { ok: false, motivo: "invalido" };
+  }
+
+  function cerrar() {
+    cerrado = true;
+    unwatchFile(revocados, alRevocar);
+    clearInterval(relojRevisar);
+    if (relojConsultar) clearInterval(relojConsultar);
+    relojConsultar = null;
+    for (const id of [...conexiones.keys()]) desconectar(id);
+  }
+
+  // Al arrancar: lo que quedó de antes, en las dos puntas.
+  void revisar();
+  void vuelta();
+
+  return { deOtraMaquina, local, vuelta, revisar, cerrar };
+}
+
+/** El cableado armado de este motor; `null` con la capacidad apagada. Lo usan `llamarRemoto` y `llamarLocal`. */
+let cableadoWorkers: ReturnType<typeof cablearWorkers> = null;
+export function ponerCableadoWorkers(w: typeof cableadoWorkers) {
+  cableadoWorkers = w;
+}
+
 // --- Armado ---------------------------------------------------------------------
 
 /** El emisor de la lista de hilos (lo juntado de las otras máquinas y lo propio): lo usan armarMaquinas y armarNucleo. */
@@ -1075,6 +1424,19 @@ export function armarNucleo() {
   alSalir(() => programados.parar());
   void programados.arrancar().catch(silencio("programados"));
   conAvisos(() => avisosL.entregar());
+  cableadoWorkers?.cerrar();
+  ponerCableadoWorkers(
+    cablearWorkers({
+      env: process.env,
+      red: redTailscale(),
+      esLider: async (sid) => !!(await lider.seleccionGuardadaDe(sid)),
+      avisos: {
+        importar: async (maquina, bandeja) => (await leerAvisos(), avisosL.importarRemotos(maquina, bandeja)),
+        entregar: () => conAvisos(() => avisosL.entregar()),
+      },
+    }),
+  );
+  alSalir(() => cableadoWorkers?.cerrar());
   const leerSl = async () => {
     mirarSl();
     // Y al abrir una vista: lo que esperaba a un líder de terminal que ya terminó.
