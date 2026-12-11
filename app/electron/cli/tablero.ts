@@ -1700,12 +1700,12 @@ function parsers(t: Tablero): Record<string, Parser> {
   ];
   const json = (): Accion => bandera("--json");
   return {
+    respuestas: ajuste("respuestas", []),
     agregar: ajuste("agregar", [pos("titulo", "<título>"), col("--columna"), val("--proyecto"), val("--detalle"), val("--detalle-archivo"), val("--prueba"), val("--prueba-archivo"), val("--origen"), val("--clave"), val("--hasta"), ...preguntas()]),
     listar: ajuste("listar", [json(), val("--proyecto"), val("--columna"), bandera("--todo"), bandera("--pospuestos")]),
     ver: ajuste("ver", [json(), pos("id", "id", { conv: conv.id })]),
     mover: ajuste("mover", [pos("id", "id", { conv: conv.id }), col("--columna"), val("--proyecto"), val("--hasta")]),
     editar: ajuste("editar", [pos("id", "id", { conv: conv.id }), val("--titulo"), val("--detalle"), val("--detalle-archivo"), val("--prueba"), val("--prueba-archivo"), val("--sumar"), val("--sumar-archivo"), ...preguntas(), bandera("--sin-opciones")]),
-    respuestas: ajuste("respuestas", []),
     responder: ajuste("responder", [
       pos("id", "id", { conv: conv.id }),
       pos("texto", "texto", { nargs: "?" }),
