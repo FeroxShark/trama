@@ -4,7 +4,7 @@
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { errorT } from "./errores.ts";
-import { familiaRevisor } from "./auditor-cruzado.ts";
+import { aceptaArgvAuditar, familiaRevisor } from "./auditor-cruzado.ts";
 import { ID } from "./pa.js";
 
 /** Los topes de `pa` (LECCIONES_LINEAS / LECCIONES_CARS): pasados, el proyecto "necesita poda". */
@@ -14,7 +14,6 @@ export const LECCIONES_CARS = 3000;
 const LECCIONES_MAX_CARS = 40_000;
 
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const MODELO = /^[A-Za-z0-9][\w.\[\]-]*$/;
 
 export type LeccionesPendiente = { proyecto: string; motivo: string };
 export type Corrida = (args: string[]) => Promise<{ rc: number; out: string; dijo: string }>;
@@ -100,7 +99,7 @@ export async function guardarLecciones(estado: string, slug: unknown, texto: unk
 // --- Auditar una rama ---------------------------------------------------------------
 
 /** `--auditar` corre con Claude, Gemini (agy) o ChatGPT (codex): dsh, opencode y los demás motores no (auditor-cruzado.ts). */
-export const modeloAuditable = (m: unknown): boolean => typeof m === "string" && MODELO.test(m) && familiaRevisor(m) !== null;
+export const modeloAuditable = (m: unknown): boolean => typeof m === "string" && aceptaArgvAuditar(m) && familiaRevisor(m) !== null;
 
 export type PedidoAuditar = { id: string; proyecto: string; modelo: string };
 

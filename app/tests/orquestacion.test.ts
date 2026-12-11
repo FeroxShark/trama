@@ -74,11 +74,11 @@ test("guardar lecciones rechaza un proyecto raro (no sale de la carpeta de estad
   await assert.rejects(leerLecciones(estado, "a/b"));
 });
 
-test("auditar: `--auditar <id> -m <modelo> --async`, con Claude y Gemini sin prefijo, y llega a pa", async () => {
+test("auditar: `--auditar <id> -m <modelo> --async`, con Claude, Gemini o ChatGPT, y llega a pa", async () => {
   assert.deepEqual(argvAuditar({ id: ID, proyecto: "atlas", modelo: "claude-sonnet-5-5" }, "Atlas Web"), ["Atlas Web", "--auditar", ID, "-m", "claude-sonnet-5-5", "--async"]);
-  for (const m of ["claude-opus-5-5", "sonnet", "opus", "gemini-3-pro"]) assert.equal(modeloAuditable(m), true, m);
-  // Pendiente: `agy:…` y `codex:…` todavía no pasan el formato (MODELO no admite `:`), así que quedan fuera hasta que se amplíe.
-  for (const m of ["agy:gemini-4-neon-high", "codex:gpt-6.2-sol-high", "dsh:deepseek-v4", "opencode:big-pickle", "ollama:qwen", "-m", "", "claude x", undefined]) assert.equal(modeloAuditable(m), false, String(m));
+  for (const m of ["claude-opus-5-5", "sonnet", "opus", "gemini-3-pro", "agy:gemini-4-neon-high", "agy:claude-sonnet-5-5-high", "codex:gpt-6.2-sol-high"]) assert.equal(modeloAuditable(m), true, m);
+  for (const m of ["agy:", "codex:", "agy:-x", "codex:;rm", "codex:a b", "codex:a:b", "dsh:deepseek-v4", "opencode:big-pickle", "ollama:qwen", "-m", "", "claude x", undefined]) assert.equal(modeloAuditable(m), false, String(m));
+  assert.deepEqual(argvAuditar({ id: ID, proyecto: "atlas", modelo: "codex:gpt-6.2-sol-high" }, "atlas"), ["atlas", "--auditar", ID, "-m", "codex:gpt-6.2-sol-high", "--async"]);
   assert.throws(() => argvAuditar({ id: ID, proyecto: "atlas", modelo: "dsh:deepseek" }, "atlas"));
   assert.throws(() => argvAuditar({ id: "../1", proyecto: "atlas", modelo: "sonnet" }, "atlas"));
   assert.throws(() => argvAuditar({ id: ID, proyecto: "atlas", modelo: "sonnet" }, "--matar"));

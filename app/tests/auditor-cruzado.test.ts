@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import { aceptaArgvAuditar, auditorCruzado, familiaRevisor, habilitadoParaAuditar, revisionSugerida } from "../electron/auditor-cruzado.ts";
 
 const CLAUDE = "claude-sonnet-5-5";
-// Gemini y ChatGPT: los ids con prefijo de la UI (`agy:…`, `codex:…`) todavía no pasan el formato de argvAuditar; ver el último test.
+// Gemini y ChatGPT con los ids con prefijo de la UI.
 const GEMINI_PREFIJO = "agy:gemini-4-neon-high";
 const CODEX = "codex:gpt-6.2-sol-high";
-// Un id de Gemini que sí pasa el formato de argvAuditar (el que usa `partirGemini`), para probar la elección de punta a punta.
+// Un id de Gemini sin prefijo (el que usa `partirGemini`).
 const GEMINI = "gemini-4-neon-high";
 const DSH = "dsh:deepseek/deepseek-v4";
 const OPENCODE = "opencode:opencode-go/kimi-k2";
@@ -75,11 +75,16 @@ test("la tabla manda sobre la familia: un id que no está en ella sólo vale si 
   assert.equal(habilitadoParaAuditar("claude-opus-5-5", tabla), true);
 });
 
-test("los ids con prefijo (`agy:`, `codex:`) no se ofrecen: argvAuditar todavía los rechaza", () => {
-  // Pendiente: que `MODELO` en orquestacion.ts acepte `prefijo:modelo`. Hasta entonces la UI no los ofrece aunque la tabla diga que sí.
-  assert.equal(aceptaArgvAuditar(GEMINI_PREFIJO), false);
-  assert.equal(aceptaArgvAuditar(CODEX), false);
-  assert.equal(habilitadoParaAuditar(GEMINI_PREFIJO, new Map([[GEMINI_PREFIJO, true]])), false);
+test("los ids con prefijo (`agy:`, `codex:`) se ofrecen si la tabla los habilita; uno mal formado, no", () => {
+  for (const id of [GEMINI_PREFIJO, CODEX]) {
+    assert.equal(aceptaArgvAuditar(id), true, id);
+    assert.equal(habilitadoParaAuditar(id, new Map([[id, true]])), true, id);
+    assert.equal(habilitadoParaAuditar(id, new Map([[id, false]])), false, id);
+  }
+  for (const id of ["agy:", "codex:;rm", "codex:a:b"]) {
+    assert.equal(aceptaArgvAuditar(id), false, id);
+    assert.equal(habilitadoParaAuditar(id, new Map([[id, true]])), false, id);
+  }
   assert.equal(aceptaArgvAuditar(CLAUDE), true);
 });
 

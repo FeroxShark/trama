@@ -17,8 +17,8 @@ export function familiaRevisor(modelo: unknown): FamiliaRevisor | null {
   return null;
 }
 
-/** El formato que `argvAuditar` (orquestacion.ts, `MODELO`) acepta para un `-m`. Los ids con prefijo (`agy:…`, `codex:…`) todavía no pasan: ver `aceptaArgvAuditar`. */
-const FORMATO_ARGV = /^[A-Za-z0-9][\w.\[\]-]*$/;
+/** El formato que `argvAuditar` (orquestacion.ts) acepta para un `-m`: letras, dígitos y `. _ [ ] -`, con `agy:` o `codex:` opcional adelante. */
+const FORMATO_ARGV = /^(?:(?:agy|codex):)?[A-Za-z0-9][\w.\[\]-]*$/;
 
 /** ¿`argvAuditar` acepta ese id tal cual? Sin esto, la UI no ofrece el modelo: `pa --auditar` lo rechazaría. */
 export const aceptaArgvAuditar = (id: string): boolean => FORMATO_ARGV.test(id);
