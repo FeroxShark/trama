@@ -76,6 +76,13 @@ test("rc 1: guarda la autopsia con las últimas herramientas y errores y la anun
   const largo = salida().length;
   assert.equal(await cmdEsperar(pa, [c.slug, "--id", c.ts]), 1);
   assert.ok(salida().slice(largo).endsWith(aviso));
+
+  const codex = autopsia({
+    proj: c.slug, id: c.ts, rc: 1,
+    salidaJson: { modelo: "codex:prueba-xhigh", motor: "codex", subtype: "error_max_turns" },
+  });
+  assert.match(codex, /Effort: xhigh · Motor: codex/);
+  assert.match(codex, /Tope de turnos: sí/);
 });
 
 test("rc 0: con RESULTADO limpio se omite el informe y un FRENÓ real lo activa", async (t) => {

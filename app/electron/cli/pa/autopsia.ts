@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { redactar } from "../../acp.ts";
+import { canonico } from "./modelo-canonico.ts";
 import { eventos } from "./motores/salida.ts";
 
 const CODIGOS: Record<number, string> = {
@@ -92,6 +93,7 @@ export function autopsia(o: { proj: string; id: string; rc: number; salidaJson: 
   const resultado = texto(j?.result);
   const { freno, falta } = camposAutopsia(resultado);
   const modelo = j?.modelo || j?.model || j?.modelo_local || Object.keys(objeto(j?.modelUsage) ?? {}).join(", ");
+  const { effort } = canonico(texto(modelo), texto(j?.effort));
   const duracion = typeof j?.duration_ms === "number" && Number.isFinite(j.duration_ms) ? `${j.duration_ms / 1000} s` : SIN_DATO;
   const tope = j?.topeTurnos === true || j?.subtype === "error_max_turns";
   const sesion = o.rc === 76 || j?.limiteSesion === true || /session limit/i.test(resultado);
@@ -101,7 +103,7 @@ export function autopsia(o: { proj: string; id: string; rc: number; salidaJson: 
     `# Autopsia de ${o.proj}/${o.id}`,
     "",
     `- rc: ${o.rc} (${CODIGOS[o.rc] ?? SIN_DATO})`,
-    `- Modelo: ${dato(modelo)} · Effort: ${dato(j?.effort)} · Motor: ${dato(j?.motor)}`,
+    `- Modelo: ${dato(modelo)} · Effort: ${dato(effort)} · Motor: ${dato(j?.motor)}`,
     `- Turnos: ${dato(j?.num_turns)} · Duración: ${duracion}`,
     `- Tope de turnos: ${tope ? "sí" : j?.topeTurnos === false || j?.subtype ? "no" : SIN_DATO}`,
     `- Límite de sesión: ${sesion ? "sí" : j?.limiteSesion === false || j?.subtype ? "no" : SIN_DATO}`,

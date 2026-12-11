@@ -1151,7 +1151,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       transcript: l.transcript,
       modelo: c.modelo,
       effort: c.ocEffort || c.esfuerzo,
-      motor: c.motor || "claude",
+      motor: c.motor === "dsh" && esOpencode(c.modelo) ? "opencode" : c.motor || "claude",
       topeTurnos,
       limiteSesion: rc === 76 || rc === 97 || l.cupoCorte === true,
     }).catch(() => "");
