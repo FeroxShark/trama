@@ -74,10 +74,10 @@ test("guardar lecciones rechaza un proyecto raro (no sale de la carpeta de estad
   await assert.rejects(leerLecciones(estado, "a/b"));
 });
 
-test("auditar: `--auditar <id> -m <modelo> --async`, sólo con Claude, y llega a pa", async () => {
+test("auditar: `--auditar <id> -m <modelo> --async`, con Claude, Gemini o ChatGPT, y llega a pa", async () => {
   assert.deepEqual(argvAuditar({ id: ID, proyecto: "atlas", modelo: "claude-sonnet-5-5" }, "Atlas Web"), ["Atlas Web", "--auditar", ID, "-m", "claude-sonnet-5-5", "--async"]);
-  for (const m of ["claude-opus-5-5", "sonnet", "opus"]) assert.equal(modeloAuditable(m), true, m);
-  for (const m of ["dsh:deepseek-v4", "opencode:big-pickle", "gemini-3-pro", "-m", "", "claude x", undefined]) assert.equal(modeloAuditable(m), false, String(m));
+  for (const m of ["claude-opus-5-5", "sonnet", "opus", "agy:gemini-4-neon-high", "gemini-3-pro", "codex:gpt-6.2-sol-high"]) assert.equal(modeloAuditable(m), true, m);
+  for (const m of ["dsh:deepseek-v4", "opencode:big-pickle", "ollama:qwen", "-m", "", "claude x", undefined]) assert.equal(modeloAuditable(m), false, String(m));
   assert.throws(() => argvAuditar({ id: ID, proyecto: "atlas", modelo: "dsh:deepseek" }, "atlas"));
   assert.throws(() => argvAuditar({ id: "../1", proyecto: "atlas", modelo: "sonnet" }, "atlas"));
   assert.throws(() => argvAuditar({ id: ID, proyecto: "atlas", modelo: "sonnet" }, "--matar"));
