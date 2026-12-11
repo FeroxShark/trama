@@ -75,8 +75,23 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   const otras = new Map<string, Otra>();
   const pre = (m: string, id: unknown) => (typeof id === "string" && id ? `${m}:${id}` : id);
   const sinPre = (m: string, id: string) => (id.startsWith(`${m}:`) ? id.slice(m.length + 1) : id);
+  // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1`): sólo con la capacidad encendida se proyecta el jefe remoto.
+  // Sin ella no cambia nada de lo de siempre y no se mira `jefe_maquina`.
+  const proyectar = process.env.TRAMA_WORKERS_REMOTOS === "1";
+  /**
+   * `jefe_id` en la vista juntada. Con jefe de otra máquina (`jefe_maquina`, el nombre que le da el motor que corre la
+   * corrida): va con el prefijo de esa máquina, o sin prefijo si es esta (el líder es de acá). Lo demás, como antes:
+   * el id con el prefijo de la fila (`quien`), o el de acá tal cual si `quien` es null.
+   */
+  const jefeEn = (f: Fila, quien: string | null): unknown => {
+    const jm = proyectar && typeof f.jefe_maquina === "string" ? f.jefe_maquina : "";
+    if (jm && typeof f.jefe_id === "string" && f.jefe_id) return jm === o.config.esta ? f.jefe_id : `${jm}:${f.jefe_id}`;
+    return quien ? pre(quien, f.jefe_id) : f.jefe_id;
+  };
+  /** Las filas de acá con su jefe remoto proyectado; el resto, tal cual. */
+  const localesProy = (hs: unknown): unknown => (Array.isArray(hs) ? hs.map((h) => (esObjeto(h) && proyectar && typeof h.jefe_maquina === "string" && h.jefe_maquina ? { ...h, jefe_id: jefeEn(h as Fila, null) } : h)) : hs);
   /** La fila de allá con su máquina y los ids con prefijo. */
-  const fila = (m: string, f: Fila): Fila => ({ ...f, id: pre(m, f.id) as string, ...("jefe_id" in f ? { jefe_id: pre(m, f.jefe_id) } : {}), maquina: m });
+  const fila = (m: string, f: Fila): Fila => ({ ...f, id: pre(m, f.id) as string, ...("jefe_id" in f ? { jefe_id: jefeEn(f, m) } : {}), maquina: m });
   /** Se ven sus filas: conectada (o reconectando en silencio tras un corte) y con un saludo que se entiende. */
   const visible = (x: Otra) => x.e.fase !== "caida" && x.e.acceso !== "no";
   const visibles = () => [...otras.values()].filter(visible);
@@ -377,7 +392,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       else {
         const d = l.datos as { hilos?: unknown } | null;
         const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
-        sale = { n: ++n, datos: d && Array.isArray(d.hilos) ? { ...d, hilos: [...d.hilos, ...otrasFilas] } : d };
+        sale = { n: ++n, datos: d && Array.isArray(d.hilos) ? { ...d, hilos: [...(localesProy(d.hilos) as unknown[]), ...otrasFilas] } : d };
       }
       junto = { de: l, vuelta, l: sale };
       return sale;
@@ -387,8 +402,9 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     /** La lista guardada de acá (para pintar al abrir) con lo que se tenga de allá. */
     guardados(d: unknown): unknown {
       const otrasFilas = visibles().flatMap((x) => propias<Fila>(x.hilos?.lista).map((h) => fila(x.m.id, h)));
-      if (!otrasFilas.length) return d;
-      const g = (esObjeto(d) ? d : { version: 1, hilos: [] }) as { hilos?: unknown };
+      const proy = esObjeto(d) && Array.isArray(d.hilos) ? { ...d, hilos: localesProy(d.hilos) } : d;
+      if (!otrasFilas.length) return proy;
+      const g = (esObjeto(proy) ? proy : { version: 1, hilos: [] }) as { hilos?: unknown };
       return { ...g, hilos: [...(Array.isArray(g.hilos) ? g.hilos : []), ...otrasFilas] };
     },
     /** El statusline de acá con los líderes de allá. El uso es de la misma cuenta: el de acá. */

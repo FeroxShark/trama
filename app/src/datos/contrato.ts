@@ -40,6 +40,8 @@ export type Hilo = {
   /** El líder que la lanzó (nombre de su sesión, p. ej. "ana-e4") y su session_id. Sin líder: `null`. */
   jefe?: string | null;
   jefe_id?: string | null;
+  /** Máquina del jefe si es de otra (`jefe_id` ya con su prefijo en la vista juntada). Ausente en las locales. */
+  jefe_maquina?: string | null;
   /** Id del hilo que retomó (`--seguir`), si retomó uno. */
   sigue_de: string | null;
   estado: Estado;
