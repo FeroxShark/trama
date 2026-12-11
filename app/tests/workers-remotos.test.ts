@@ -279,3 +279,20 @@ test("cuelgue: aviso con revisión propia, que el cierre reemplaza", async () =>
   await c.terminar(corrida, "RESULTADO: listo.");
   assert.deepEqual(ok(await m.bandeja(LAPTOP)).map((a) => a.clave), [`${corrida}:fin`]);
 });
+
+test("cancelado por revocación en el pa: rc 130 con motivo «cancelado:» queda cancelado; un rc 1 sigue terminado con falla", async () => {
+  const c = caja();
+  const m = c.motor();
+  const cancelado = ok(await m.lanzar(LAPTOP, PEDIDO)).corrida;
+  await c.matar(cancelado);
+  const motivoPa = "cancelado: se revocó el acceso de la máquina de origen (laptop) antes de arrancar; no corrió nada";
+  writeFileSync(path.join(c.dir, `${cancelado}.listo`), `salida=\nrc=130\nsid=\nmotivo=${motivoPa}\n`);
+  const avisos = ok(await m.bandeja(LAPTOP));
+  assert.deepEqual(avisos.map((a) => [a.clave, a.tipo, a.rc, a.motivo]), [[`${cancelado}:cancelado`, "cancelado", 130, motivoPa]]);
+  assert.equal(ok(await m.consultar(LAPTOP, "p-1")).estado, "cancelado");
+
+  const fallo = ok(await m.lanzar(LAPTOP, { ...PEDIDO, id: "p-2" })).corrida;
+  await c.terminar(fallo, "RESULTADO: no pude.", 1);
+  assert.equal(ok(await m.consultar(LAPTOP, "p-2")).estado, "terminado");
+  assert.deepEqual(ok(await m.bandeja(LAPTOP)).map((a) => [a.clave, a.tipo, a.rc]).sort(), [[`${cancelado}:cancelado`, "cancelado", 130], [`${fallo}:falla`, "falla", 1]].sort());
+});

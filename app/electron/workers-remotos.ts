@@ -50,7 +50,7 @@ export type Recibo = { pedido: string; maquina: string; proyecto: string; corrid
 export type AvisoRemoto = {
   /** `<corrida>:<tipo>` (el cuelgue suma su revisión): estable entre reenvíos. */
   clave: string;
-  tipo: "fin" | "falla" | "falta" | "corte" | "colgado" | "rechazado";
+  tipo: "fin" | "falla" | "falta" | "corte" | "colgado" | "rechazado" | "cancelado";
   corrida: string;
   pedido: string;
   proyecto: string;
@@ -239,8 +239,11 @@ export function pedidosRemotos(o: OpcionesPedidos = {}) {
         x.estado = "terminado";
         x.despachado = true;
         quitar(x, "corte", "colgado");
-        const falta = faltaParaLider(cierre.resultado, x.pedido.jefe.sid) ? faltaDe(cierre.resultado, true) : "";
-        const tipo = falta ? "falta" : cierre.rc ? "falla" : "fin";
+        // `pa` cancela por revocación con rc 130 y un motivo «cancelado:»: no es una falla
+        const cancelo = cierre.rc === 130 && cierre.motivo.startsWith("cancelado:");
+        if (cancelo) x.estado = "cancelado";
+        const falta = !cancelo && faltaParaLider(cierre.resultado, x.pedido.jefe.sid) ? faltaDe(cierre.resultado, true) : "";
+        const tipo = cancelo ? "cancelado" : falta ? "falta" : cierre.rc ? "falla" : "fin";
         avisar(x, `${x.corrida}:${tipo}`, { tipo, rc: cierre.rc, motivo: cierre.motivo, falta, resultado: cierre.resultado.slice(-TOPE_RESULTADO) });
       } else if (corre) {
         x.estado = enCola ? "en-cola" : "corriendo";
