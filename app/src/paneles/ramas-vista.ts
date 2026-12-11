@@ -4,6 +4,18 @@
 import type { Juicio, Veredicto } from "../datos/analista.ts";
 import { VEREDICTOS } from "../datos/analista.ts";
 import type { Estado, Hilo } from "../datos/contrato.ts";
+import type { Maquinas } from "../datos/fuente.ts";
+import { nombreMaquina, puedeMaquina } from "../maquinas-puras.ts";
+
+/**
+ * Una rama de un encargo en otra máquina que no se le puede mandar nada (caída, conectando o con otra versión): sin
+ * acciones y con el aviso. Mismo criterio que la barra (`puedeMaquina`, de maquinas.ts). `null`: se puede.
+ */
+export function avisoMaquina(h: Pick<Hilo, "maquina" | "jefe_maquina">, m: Maquinas): { maquina: string; soloLectura: boolean } | null {
+  if (!h.maquina || !h.jefe_maquina || puedeMaquina(m, h.maquina)) return null;
+  const otra = m.otras.find((o) => o.id === h.maquina);
+  return { maquina: nombreMaquina(m, h.maquina), soloLectura: otra?.estado === "soloLectura" };
+}
 
 /** Lo que filtran los chips: un veredicto, las que no tienen (todavía) o todas. */
 export type FiltroRama = Veredicto | "sin" | "todas";

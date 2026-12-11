@@ -34,21 +34,12 @@ export const useMaquinas = () => useSyncExternalStore(oir, () => estado);
 /** Hay más de una máquina configurada: sólo entonces las filas y la cabecera dicen de cuál son. */
 export const hayVarias = (m: Maquinas) => m.otras.length > 0;
 
-/** El nombre de una máquina por su id (el del `maquina` de una fila; sin él, la de esta trama). */
-export function nombreMaquina(m: Maquinas, id: string | undefined): string {
-  if (id === undefined || id === m.esta.id) return m.esta.nombre;
-  return m.otras.find((o) => o.id === id)?.nombre ?? id;
-}
 
 /** Las otras que no están del todo bien: cada una con su aviso en la barra. */
 export const conAviso = (m: Maquinas): { id: string; nombre: string; estado: EstadoMaquina }[] =>
   m.otras.filter((o) => o.estado === "sinConexion" || o.estado === "soloLectura");
 
-/**
- * ¿Se le puede mandar algo a esa máquina (`undefined`: esta)? Sólo si está conectada y con el mismo build: en otra
- * versión se ve y nada más; caída o conectando, no hay a quién. Lo de acá, siempre.
- */
-export const puedeMaquina = (m: Maquinas, id: string | undefined) => id === undefined || id === m.esta.id || m.otras.find((o) => o.id === id)?.estado === "conectada";
+export { nombreMaquina, puedeMaquina } from "./maquinas-puras";
 
 const ESTADO: Record<EstadoMaquina, "maquina.estadoConectando" | "maquina.estadoLectura" | "maquina.estadoCaida" | null> = {
   conectando: "maquina.estadoConectando",
