@@ -194,3 +194,44 @@ test("--avisar llama a notify-send -u critical solo cuando hay problemas", () =>
   assert.match(aviso, /claude.*claude \/login/);
   assert.match(aviso, /codex.*codex login/);
 });
+
+test("--avisar manda ntfy por motor vencido y no lo repite antes de 12 h", () => {
+  const s = sandbox();
+  const ntfyLog = path.join(s.raiz, "ntfy.log");
+  const ntfyBin = path.join(s.binDir, "avisar-falso.sh");
+  s.escribir(ntfyBin, `#!/bin/sh\nprintf "%s\\n" "$1" >> "${ntfyLog}"\n`, true);
+  s.env.TRAMA_NTFY = ntfyBin;
+  s.env.XDG_STATE_HOME = path.join(s.raiz, "estado");
+  const codexBin = path.join(s.binDir, "codex");
+  s.env.TRAMA_CODEX = codexBin;
+  s.escribir(codexBin, `#!/bin/sh\necho "Not logged in"\nexit 1\n`, true);
+  const avisos = () => {
+    try {
+      return readFileSync(ntfyLog, "utf8").trim().split("\n").filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+
+  // Primera corrida: un aviso con el motor vencido.
+  let r = correr(["--avisar"], s.env);
+  assert.equal(r.status, 1);
+  assert.equal(avisos().length, 1);
+  assert.match(avisos()[0], /codex \(sin-sesion\): codex login/);
+
+  // Segunda corrida, misma hora: ninguno nuevo.
+  r = correr(["--avisar"], s.env);
+  assert.equal(avisos().length, 1);
+
+  // Pasadas 13 h vuelve a avisar.
+  r = correr(["--avisar"], { ...s.env, TRAMA_AHORA: "2026-12-11T01:00:00Z" });
+  assert.equal(avisos().length, 2);
+
+  // Un ntfy que falla no marca el aviso como dado y no rompe nada.
+  s.escribir(ntfyBin, `#!/bin/sh\nexit 1\n`, true);
+  r = correr(["--avisar"], { ...s.env, TRAMA_AHORA: "2026-12-12T01:00:00Z" });
+  assert.equal(r.status, 1);
+  s.escribir(ntfyBin, `#!/bin/sh\nprintf "%s\\n" "$1" >> "${ntfyLog}"\n`, true);
+  r = correr(["--avisar"], { ...s.env, TRAMA_AHORA: "2026-12-12T01:00:00Z" });
+  assert.equal(avisos().length, 3);
+});

@@ -3,7 +3,8 @@
 
   motores-sesion            una línea por motor (claude, agy, codex, opencode)
   motores-sesion --json     salida JSON para máquinas
-  motores-sesion --avisar   manda notify-send -u critical si algún motor instalado está sin-sesion o vence-pronto
+  motores-sesion --avisar   manda notify-send -u critical y un aviso ntfy al celular (máx. 1 cada 12 h por motor y estado)
+                            si algún motor instalado está sin-sesion o vence-pronto
 
 Estados por motor:
   no-instalado   el binario no está en el sistema
@@ -26,6 +27,7 @@ import sys
 
 MOTORES = ("claude", "agy", "codex", "opencode")
 UMBRAL_VENCE_S = 3 * 86400
+INTERVALO_NTFY_S = 12 * 3600
 
 RELOGUEAR = {
     "claude": "claude /login",
@@ -342,11 +344,54 @@ def recolectar():
     return {"version": 1, "motores": chequeos, "problemas": problemas}, ahora
 
 
-def avisar(resultado):
+def ruta_estado():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(home_dir(), ".local", "state")
+    return os.path.join(base, "trama", "motores-sesion.json")
+
+
+def ruta_ntfy():
+    """Script de aviso al celular: TRAMA_NTFY, o el del servicio ntfy de la máquina; None si no hay."""
+    ruta = os.environ.get("TRAMA_NTFY") or os.path.join(home_dir(), "servicios", "ntfy", "scripts", "avisar.sh")
+    return ruta if os.path.isfile(ruta) and os.access(ruta, os.X_OK) else None
+
+
+def avisar_ntfy(mal, ahora):
+    """Avisa al celular por ntfy, como mucho una vez cada 12 h por motor y estado. Nunca falla."""
+    ntfy = ruta_ntfy()
+    if not ntfy:
+        return
+    estado = leer_json(ruta_estado())
+    if not isinstance(estado, dict):
+        estado = {}
+    avisados = estado.get("avisos_ntfy")
+    if not isinstance(avisados, dict):
+        avisados = {}
+    toca = [(m, est) for m, est in mal if ahora - float(avisados.get(f"{m}:{est}") or 0) >= INTERVALO_NTFY_S]
+    if not toca:
+        return
+    cuerpo = "\n".join(f"{m} ({est}): {RELOGUEAR[m]}" for m, est in toca)
+    try:
+        p = subprocess.run([ntfy, cuerpo, "Trama: sesión de motores", "4", "warning"],
+                           capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+        if p.returncode != 0:
+            return
+        for m, est in toca:
+            avisados[f"{m}:{est}"] = ahora
+        estado["avisos_ntfy"] = avisados
+        ruta = ruta_estado()
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump(estado, f)
+    except Exception:
+        pass
+
+
+def avisar(resultado, ahora):
     motores = resultado["motores"]
     mal = [(m, motores[m]["estado"]) for m in MOTORES if motores[m]["estado"] in ("sin-sesion", "vence-pronto")]
     if not mal:
         return
+    avisar_ntfy(mal, ahora)
     ns = shutil.which(os.environ.get("TRAMA_NOTIFY_SEND", "notify-send"))
     if not ns:
         return
@@ -387,7 +432,7 @@ def main(argv=None):
 
     resultado, ahora = recolectar()
     if args.avisar:
-        avisar(resultado)
+        avisar(resultado, ahora)
 
     if args.json:
         print(json.dumps(resultado, ensure_ascii=False))
