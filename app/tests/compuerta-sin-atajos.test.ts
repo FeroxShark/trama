@@ -137,3 +137,94 @@ test("relanzamiento: un cambio a un modelo local no pasa la compuerta", async ()
   assert.deepEqual(r.modelos, [NUBE], r.err);
   assert.match(r.err, /juego: .*nube.*No relanzo/);
 });
+
+const sale = (codigo: number, f: () => Promise<unknown>) => assert.rejects(f, (e: unknown) => e instanceof Salida && e.codigo === codigo);
+
+/** El encargo `t1` en cola detrás de una corrida local que tiene el único puesto (o el único lugar). */
+async function encolar(extra: Env, o: OpcionesPuesto = {}) {
+  const s = armar({ ...REMOTO, PA_PUESTOS: "1", PA_TOPE: "1", ...extra });
+  const pa = prologo([], s.env, { out: () => {}, err: () => {} });
+  const proy = (ts: string): Proyecto => ({ pa, proyecto: "demo", ruta: path.join(s.base, "demo"), slug: "demo", dir: path.join(s.state, "demo"), ts });
+  const maquina = pa.env.PA_JEFE_MAQUINA;
+  delete pa.env.PA_JEFE_MAQUINA;
+  const previo = new Admision(proy("previo"), { async: false });
+  await previo.tomarPuesto();
+  pa.env.PA_JEFE_MAQUINA = maquina;
+  const cupo = { topes: {}, grupoDe: () => null, actual: () => ({ modelo: NUBE, cuenta: "" }) };
+  const a = new Admision(proy("t1"), { async: true, juego: s.opcionesJuego, cupo, ...o });
+  const de = (ext: string) => path.join(s.state, "demo", `t1.${ext}`);
+  const encolado = () => esperarHasta(() => existsSync(de("cola")), "t1 en cola");
+  return { ...s, pa, proy, previo, a, de, encolado };
+}
+
+const revocar = (hilos: string, ...nodos: string[]) =>
+  writeFileSync(path.join(hilos, "workers-revocados.json"), JSON.stringify({ version: 1, nodos: nodos.map((nodo) => ({ nodo })) }));
+
+/** El pedido como lo guarda el motor de la PC (workers-remotos.ts): de ahí sale el nodo de la corrida. */
+function pedido(hilos: string, corrida: string, nodo: string) {
+  mkdirSync(path.join(hilos, "workers-remotos"), { recursive: true });
+  writeFileSync(path.join(hilos, "workers-remotos", "pedido.json"), JSON.stringify({ version: 1, corrida, slug: "demo", nodo }));
+}
+
+const maquinas = (hilos: string) =>
+  writeFileSync(
+    path.join(hilos, "maquinas.json"),
+    JSON.stringify({ version: 1, esta: "pc", maquinas: [], workers: { pares: [{ maquina: "laptop", nombre: "Laptop", nodo: "nLAPTOP", generacion: 1 }] } }),
+  );
+
+for (const [nombre, preparar] of [
+  ["el pedido guardado", (h: string) => pedido(h, "t1", "nLAPTOP")],
+  ["maquinas.json", maquinas],
+  ["ninguna parte (falla cerrado)", () => {}],
+] as const) {
+  test(`cola: un nodo revocado mientras esperaba no arranca y queda cancelado (nodo según ${nombre})`, async () => {
+    const s = await encolar({});
+    preparar(s.hilos);
+    const espera = sale(130, () => s.a.tomarPuesto());
+    await s.encolado();
+    revocar(s.hilos, "nLAPTOP");
+    await s.previo.soltarTodo();
+    await espera;
+    assert.match(readFileSync(s.de("listo"), "utf8"), /^rc=130$/m);
+    assert.match(readFileSync(s.de("listo"), "utf8"), /^motivo=cancelado: .*revocó.*laptop.*no corrió/m);
+    assert.equal(existsSync(s.de("puesto")), false);
+    assert.equal(existsSync(s.de("cola")), false);
+    assert.equal(await puestoLibre(s.proy("x"), "1"), true);
+  });
+}
+
+test("cola: si lo revocado es otro nodo, o la capacidad está apagada, el encargo arranca", async () => {
+  for (const extra of [{}, { TRAMA_WORKERS_REMOTOS: "" }] as Env[]) {
+    const s = await encolar(extra);
+    pedido(s.hilos, "t1", "nLAPTOP");
+    revocar(s.hilos, extra.TRAMA_WORKERS_REMOTOS === "" ? "nLAPTOP" : "nOTRO");
+    const espera = s.a.tomarPuesto();
+    await s.encolado();
+    await s.previo.soltarTodo();
+    await espera;
+    assert.equal(s.a.puesto, "1");
+    assert.equal(existsSync(s.de("listo")), false);
+    await s.a.soltarTodo();
+  }
+});
+
+test("cola: también un --leer en cola y un encargo que espera por la política de juego", async () => {
+  const leer = await encolar({}, { leer: true });
+  pedido(leer.hilos, "t1", "nLAPTOP");
+  const e1 = sale(130, () => leer.a.esperarLugar());
+  await leer.encolado();
+  revocar(leer.hilos, "nLAPTOP");
+  await e1;
+  assert.match(readFileSync(leer.de("listo"), "utf8"), /^motivo=cancelado/m);
+  await leer.previo.soltarTodo();
+
+  const juego = await encolar({});
+  await juego.previo.soltarTodo();
+  juego.juego.foto = "desconocido";
+  pedido(juego.hilos, "t1", "nLAPTOP");
+  const e2 = sale(130, () => juego.a.tomarPuesto());
+  await juego.encolado();
+  revocar(juego.hilos, "nLAPTOP");
+  await e2;
+  assert.match(readFileSync(juego.de("listo"), "utf8"), /^motivo=cancelado/m);
+});

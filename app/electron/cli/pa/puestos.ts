@@ -14,7 +14,11 @@ import path from "node:path";
 import { tomar, probar, type AlMensaje, type Lock } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeRunning } from "../base/proc.ts";
 import { salir } from "./entorno.ts";
-import { PAUSA_JUEGO_MS, motivoPoliticaJuego, motivoSinGarantias, type OpcionesJuego } from "./juego-worker.ts";
+import { PAUSA_JUEGO_MS, encargoRemoto, motivoPoliticaJuego, motivoSinGarantias, type OpcionesJuego } from "./juego-worker.ts";
+import { ENV_JEFE_MAQUINA } from "./async.ts";
+import { leerMaquinas } from "../../maquinas-config.ts";
+import { lectorRevocados, REVOCADOS_ARCHIVO } from "../../remoto.ts";
+import { estadoHilos } from "../../rutas.ts";
 import { topeDeGrupo, type TopeVivos } from "./modelos.ts";
 import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, type Proyecto } from "./worktrees.ts";
 
@@ -271,6 +275,37 @@ export interface OpcionesPuesto {
 }
 
 /**
+ * ¿Se le cortó el acceso a la máquina que encargó esta corrida? El nodo sale del pedido que guardó el motor de la PC
+ * (workers-remotos.ts) y, si no está, de `maquinas.json`; sin nodo conocido y habiendo revocados, cuenta como revocada. Se mira
+ * desde `pa` porque con el motor apagado nadie cancela lo que está en cola.
+ */
+function origenRevocado(x: Proyecto): boolean {
+  const { env, home, plat } = x.pa;
+  if (!encargoRemoto(env)) return false;
+  const propio = estadoHilos(env, home, plat);
+  const guardados = path.join(propio, "workers-remotos");
+  let nodo: string | undefined;
+  try {
+    for (const n of readdirSync(guardados)) {
+      if (!n.endsWith(".json")) continue;
+      try {
+        const r = JSON.parse(readFileSync(path.join(guardados, n), "utf8")) as { corrida?: unknown; slug?: unknown; nodo?: unknown };
+        if (r.corrida === x.ts && r.slug === x.slug && typeof r.nodo === "string") nodo = r.nodo;
+      } catch {
+        /* otro pedido ilegible no dice nada de éste */
+      }
+    }
+  } catch {
+    /* sin pedidos guardados */
+  }
+  if (!nodo) {
+    const c = leerMaquinas(path.join(propio, "maquinas.json"));
+    if (!("error" in c)) nodo = c.workers?.pares.find((p) => p.maquina === env[ENV_JEFE_MAQUINA])?.nodo;
+  }
+  return lectorRevocados(path.join(propio, REVOCADOS_ARCHIVO))(nodo);
+}
+
+/**
  * La admisión de una corrida: el lugar global (`@tope@k`), el puesto del proyecto y la cola. Guarda lo que el bash tenía en fds y
  * globales (fd 5, 6 y 9; `motivo_tope`, `ocupados_tope`, `cola_clase`).
  */
@@ -512,6 +547,18 @@ export class Admision {
     return motivoSinGarantias(this.x.pa, this.o.cupo?.actual().modelo ?? "");
   }
 
+  /** Un encargo que todavía no arrancó y perdió la autorización: suelta todo, deja el cierre con su motivo y sale 130. */
+  private async cancelarSiRevocado(): Promise<void> {
+    if (!origenRevocado(this.x)) return;
+    const motivo = `cancelado: se revocó el acceso de la máquina de origen (${this.x.pa.env[ENV_JEFE_MAQUINA]}) antes de arrancar; no corrió nada`;
+    await this.soltarTodo();
+    mkdirSync(this.x.dir, { recursive: true });
+    writeFileSync(path.join(this.x.dir, `${this.x.ts}.listo`), `salida=\nrc=130\nsid=\nmotivo=${motivo}\n`);
+    this.sacarCola();
+    this.x.pa.io.err(`pa: ${motivo}.\n`);
+    salir(130);
+  }
+
   /** Un encargo remoto no entra: en primer plano sale 75; con --async hace cola con el motivo, sin retener lugar ni puesto. */
   private async esperarJuego(motivo: string): Promise<void> {
     if (!this.async) {
@@ -535,6 +582,7 @@ export class Admision {
   /** `esperar_lugar`: un --leer no toma puesto pero sí lugar. En primer plano sale 75; con --async hace cola. */
   async esperarLugar(): Promise<void> {
     for (;;) {
+      await this.cancelarSiRevocado();
       let negativa = this.sinGarantias();
       if (!negativa) {
         if (!(await this.tomarLugar())) {
@@ -552,6 +600,7 @@ export class Admision {
       }
       await this.esperarJuego(negativa);
     }
+    await this.cancelarSiRevocado();
     this.espera = this.pedidoS ? segundos() - this.pedidoS : 0;
     this.sacarCola();
   }
@@ -570,6 +619,7 @@ export class Admision {
     const cands = pedido ? [pedido] : Array.from({ length: x.pa.puestos }, (_, i) => String(i + 1));
     for (;;) {
       let motivo: string;
+      await this.cancelarSiRevocado();
       const previa = this.sinGarantias();
       if (previa) {
         await this.esperarJuego(previa);
@@ -622,6 +672,7 @@ export class Admision {
       this.escribirCola(motivo);
       await dormir(jitterCola());
     }
+    await this.cancelarSiRevocado();
     this.espera = this.pedidoS ? segundos() - this.pedidoS : 0;
     mkdirSync(x.dir, { recursive: true });
     writeFileSync(path.join(x.dir, `${x.ts}.puesto`), this.puesto);
