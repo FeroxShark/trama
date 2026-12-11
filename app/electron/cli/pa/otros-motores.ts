@@ -4,19 +4,21 @@
 // el latido de los que no tienen hooks (codex, dsh, opencode) y la conversión del stream a `<ts>.json` (agy y codex; dsh y
 // opencode lo deja su runner node). Sin bash, ps ni /proc: el runner de dsh/opencode se corre con este mismo node.
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as esperar } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { enPath, esEjecutable } from "../base/buscar.ts";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir } from "../base/enlaces.ts";
-import { matarArbol } from "../base/proc.ts";
+import { correr, matarArbol } from "../base/proc.ts";
+import { esQwen4Local, excluidoPor, QWEN4_DSH, QWEN4_LOCAL } from "../reparto.ts";
 import { hallarCodex, paraLanzar, resolverAgy } from "../../binario.ts";
 import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
-import type { Env, Pa } from "./entorno.ts";
+import { salir, type Env, type Pa } from "./entorno.ts";
 import { mapaDe, presetDe, promptDe, usaSkills, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
-import { chequeoAgy, chequeoCodex, chequeoDsh, localEstado, type Local } from "./motores/chequeo.ts";
+import { chequeoAgy, chequeoCodex, chequeoDsh, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
 import { motorMemoria } from "./motores/modelos.ts";
@@ -334,6 +336,72 @@ export function localesDe(modelos: Modelos): Local[] | null {
   }
 }
 
+const UNIT_QWEN4 = "qwen-llama-server-qwen4.service";
+
+/** Formato de `modo estado --json`: gaming cuelga de rendimiento y la conexión figura en el detalle de Viaje. */
+function gpuEnUso(estado: unknown): boolean {
+  if (!estado || typeof estado !== "object") return false;
+  const activo = (x: unknown) => x === true || (typeof x === "string" && /^(si|sí|on|activo|activa|true|juego|conectado)$/i.test(x));
+  const fila = estado as Record<string, unknown>;
+  if (typeof fila.modo === "string" && /^(juego|gaming|moonlight)$/i.test(fila.modo)) return true;
+  if (typeof fila.detalle === "string" && /^Moonlight conectado$/i.test(fila.detalle)) return true;
+  return Object.entries(fila).some(([k, v]) => (/^(juego|gaming|game|moonlight|streaming)$/i.test(k) &&
+    (activo(v) || (v !== null && typeof v === "object" && activo((v as Record<string, unknown>).activo)))) || gpuEnUso(v));
+}
+
+async function prepararQwen4(pa: Pa, modelos: Modelos, local: Local): Promise<string> {
+  const excluir = JSON.parse(modelos.clave("excluir") || "[]") as string[];
+  if (excluidoPor(QWEN4_LOCAL, excluir, "local") || excluidoPor(QWEN4_DSH, excluir, "dsh"))
+    return "Qwen 4 está apagado en Ajustes";
+  if (pa.plat !== "win32" && !enPath("node", [], pa.env, pa.plat)) return "node no está en el PATH (dsh lo necesita)";
+  if (!existsSync(dshCorrer(pa.env)) || !dshBin(pa.env, pa.plat)) return "falta dsh o su runner";
+  const url = local.url.replace(/\/$/, "");
+  const listo = async () => {
+    try {
+      const r = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(3000), redirect: "error" });
+      return r.ok && ((await r.json()) as { data: { id: string }[] }).data.some((m) => m.id === local.modelo);
+    } catch {
+      return false;
+    }
+  };
+  if (await listo()) return "";
+  if (pa.plat !== "linux") return "Qwen 4 no responde y el arranque de su servicio requiere systemd de usuario en Linux";
+  const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
+  const servicio = await correr("systemctl", ["--user", "is-active", UNIT_QWEN4], opciones);
+  if (!["active", "activating"].includes(servicio.salida.trim())) {
+    const sinEstado = "no pude comprobar con modo si hay un juego o una sesión de Moonlight";
+    const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
+    if (!modoBin) return sinEstado;
+    const modo = await correr(modoBin, ["estado", "--json"], opciones);
+    let estado: unknown;
+    let dirModo: string;
+    try {
+      estado = modo.codigo === 0 ? JSON.parse(modo.salida) : null;
+      dirModo = path.dirname(realpathSync(modoBin));
+    } catch {
+      return sinEstado;
+    }
+    if (!estado || typeof estado !== "object") return sinEstado;
+    const gpuOcupada = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
+    if (gpuEnUso(estado)) return gpuOcupada;
+    // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
+    const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
+    if (viaje) {
+      const cliente = await correr(viaje, ["cliente"], opciones);
+      if (cliente.codigo === 0) return gpuOcupada;
+      if (cliente.codigo !== 1) return "no pude comprobar si Moonlight está conectado";
+    }
+    const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: 60_000 });
+    if (arranque.codigo !== 0) return `no pude arrancar ${UNIT_QWEN4}`;
+  }
+  const tope = Date.now() + 60_000;
+  do {
+    if (await listo()) return "";
+    await esperar(500);
+  } while (Date.now() < tope);
+  return "llama-server no llegó a servir Qwen 4";
+}
+
 /** Los chequeos de agy, codex, dsh/opencode y del servidor local: privacidad, el programa, la sesión, la key (motores/chequeo.ts). */
 export function motoresDe(pa: Pa): Partial<Motores> {
   const mudo = { out: () => {}, err: () => {} };
@@ -344,7 +412,20 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
     chequearCodex: async (_m, l) => chequeoCodex(datos(l)),
-    chequearDsh: (m, l) => chequeoDsh(m, { ...datos(l), locales: localesDe(new Modelos(pa.env, mudo, pa.home, pa.plat)) }),
+    chequearDsh: async (m, l) => {
+      const modelos = new Modelos(pa.env, mudo, pa.home, pa.plat);
+      const locales = localesDe(modelos);
+      if (m !== QWEN4_DSH) return chequeoDsh(m, { ...datos(l), locales });
+      const qwen = locales?.find(esQwen4Local);
+      if (!qwen && !l.vinoDeReparto) return chequeoDsh(m, { ...datos(l), locales });
+      const motivo = qwen ? await prepararQwen4(pa, modelos, qwen) : "Qwen 4 no está declarado como modelo local";
+      // En el primer intento no hay una nube con cupo a la cual volver. En cola o relanzamiento decide quien llamó al chequeo.
+      if (motivo && l.vinoDeReparto && l.modelo === m) {
+        pa.io.err(`pa: no lanzo '${m}' (último recurso: local): ${motivo}.\n`);
+        salir(95);
+      }
+      return motivo;
+    },
     estadoLocal: (url, modelo) => localEstado(url, modelo, pa.env),
   };
 }

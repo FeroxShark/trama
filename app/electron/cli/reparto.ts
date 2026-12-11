@@ -75,6 +75,19 @@ type Obj = Record<string, any>;
 const E = process.env;
 
 const VERSION = 1;
+export const QWEN4_DSH = "dsh:ollama/qwen4";
+export const QWEN4_LOCAL = "ollama:qwen4";
+const ULTIMO_RECURSO_LOCAL = "último recurso: local";
+
+export function esQwen4Local(l: { id: unknown; modelo: unknown; url: unknown }): boolean {
+  if (l.id !== QWEN4_LOCAL || l.modelo !== "qwen4" || typeof l.url !== "string") return false;
+  try {
+    const url = new URL(l.url);
+    return ["http:", "https:"].includes(url.protocol) && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 // --- unidades de la inteligencia ----------------------------------------------------------------------
 const AA_REF_VIEJA: [number, number][] = [[60.0, 43.0], [88.0, 51.0], [100.0, 58.0]];
@@ -3204,6 +3217,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     }
   }
   for (const loc of cfg.locales as Obj[]) {
+    if (loc.id === QWEN4_LOCAL) continue; // Qwen 4 sólo entra como último recurso para mecánico.
     let [calidad, origen] = calidadOrigen(cfg, loc.id, false);
     if (origen === "estimada") calidad = viejaAAa(35);
     const cand: Obj = {
@@ -3232,6 +3246,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   const agot = ofertasDsh.length ? leerAgotados(stateDir(), now) : {};
   const enfr = ofertasDsh.length ? leerEnfriados(stateDir(), now) : {};
   for (const [mid, nombre, prov, gratis] of ofertasDsh) {
+    if (mid === QWEN4_DSH) continue;
     let [calidad, origen] = calidadOrigen(cfg, mid);
     const estimada = origen === "estimada";
     const esGo = prov === "opencode-go";
@@ -3365,6 +3380,25 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     volvioMedido = cands.filter((c) => c._fuera_medido === true);
     for (const c of volvioMedido) c.descartado_por = null;
     vivos = volvioMedido;
+  }
+  if (!vivos.length && tipo === "mecanico" && !soloCuenta && E.REPARTO_SIN_DSH !== "1" && E.REPARTO_DSH !== "0") {
+    const qwen = (cfg.locales as { id: unknown; modelo: unknown; url: unknown }[]).find(esQwen4Local);
+    if (qwen && ![cfg.excluir, noDisponibles()].some((reglas) =>
+      excluidoPor(QWEN4_LOCAL, reglas, "local") || excluidoPor(QWEN4_DSH, reglas, "dsh"))) {
+      const [calidad, origen] = calidadOrigen(cfg, QWEN4_LOCAL, false);
+      const local = {
+        modelo: QWEN4_DSH, effort: null, nombre: get(qwen, "nombre", "Qwen 4"),
+        calidad: origen === "estimada" ? viejaAAa(35) : calidad, estimada: origen === "estimada",
+        cupo_libre: 1, vuelve: null, puntaje: null, descartado_por: null, aviso: ULTIMO_RECURSO_LOCAL,
+        grupo: "local", cuenta: null,
+      };
+      return {
+        version: VERSION, modelo: local.modelo, effort: null, cuenta: null, tipo,
+        motivo: `${ULTIMO_RECURSO_LOCAL} (${local.nombre}). No quedó otro candidato con cupo para mecánico.`,
+        candidatos: [...cands.map(limpio), local], avisos: [...avisos, ...avisosDeUso(cupos, now)],
+        todo_lleno: false, sin_cupo: cfg.sin_cupo, vuelve_antes: null,
+      };
+    }
   }
   let todoLleno = false;
   let banda: string | null = null;
