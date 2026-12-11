@@ -30,7 +30,7 @@ export function secretoEn(t: string): string {
 /** ¿El nombre de un archivo trackeado es de secretos? (el `case` del bash, en orden). */
 export function esArchivoSecreto(nombre: string): boolean {
   if (/\.(example|sample|template|dist|pub)$/.test(nombre)) return false;
-  if (nombre === ".env" || nombre.startsWith(".env.") || nombre === ".netrc") return true;
+  if (nombre === ".env" || nombre.startsWith(".env.") || nombre === ".netrc" || nombre === "claves.env") return true;
   if (/\.(pem|key|p12|pfx|kdbx|keystore)$/.test(nombre)) return true;
   if (/^(id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials|secrets)/.test(nombre)) return true;
   return nombre.startsWith("id_") && !nombre.includes(".");

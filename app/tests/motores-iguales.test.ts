@@ -94,6 +94,36 @@ test("privacidad: el candado de secretos sigue: un pedido con una clave falsa sa
   }
 });
 
+/** Trackea un archivo en el repo (commit en HEAD), con su carpeta si la tiene. */
+function trackear(dir: string, ruta: string, texto = "K=v\n"): void {
+  mkdirSync(path.dirname(path.join(dir, ruta)), { recursive: true });
+  writeFileSync(path.join(dir, ruta), texto);
+  spawnSync("git", ["-C", dir, "add", "--", ruta]);
+  spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", `+ ${ruta}`]);
+}
+
+test("privacidad: un repo que trackea claves.env sale con candado (en la raíz y en una carpeta)", () => {
+  for (const ruta of ["claves.env", "x/claves.env"]) {
+    const r = repoLimpio();
+    try {
+      trackear(r.dir, ruta);
+      assert.equal(privacidad(r.dir, "git status"), `el repo trackea un archivo de secretos (${ruta})`);
+    } finally {
+      r.limpiar();
+    }
+  }
+});
+
+test("privacidad: claves.env.example (plantilla) no sale con candado", () => {
+  const r = repoLimpio();
+  try {
+    trackear(r.dir, "claves.env.example", "K=\n");
+    assert.equal(privacidad(r.dir, "git status"), "");
+  } finally {
+    r.limpiar();
+  }
+});
+
 // ---------------------------------------------------------------- agy-pa (escritor): mismas capacidades que Claude
 
 const llamada = (name: string, args: Record<string, unknown> = {}) => ({ toolCall: { name, args } });
