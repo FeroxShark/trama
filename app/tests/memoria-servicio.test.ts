@@ -6,7 +6,8 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { crearServicioMemoria, type DepsServicio } from "../electron/memoria-servicio.ts";
+import { BARRIDA_MD_MS, crearServicioMemoria, type DepsServicio } from "../electron/memoria-servicio.ts";
+import { AlmacenMemoria } from "../electron/memoria-almacen.ts";
 import type { ConfigMemoria } from "../electron/memoria-config.ts";
 import { indiceMemoria } from "../electron/rutas.ts";
 
@@ -81,12 +82,13 @@ function vigilanciaFalsa() {
 /** Embedder falso: cuenta los textos pedidos; `falla` = número de llamada que devuelve error (1-based). */
 function embedderFalso() {
   const llamadas: string[][] = [];
-  const st = { falla: null as number | null };
+  const st = { falla: null as number | null, sinServ: false };
   return {
     llamadas,
     st,
     embeber: async (textos: string[]) => {
       llamadas.push(textos);
+      if (st.sinServ) return { ok: false as const, motivo: "sin-servidor" as const };
       if (st.falla !== null && llamadas.length === st.falla) return { ok: false as const, motivo: "fallo" as const };
       return { ok: true as const, vectores: textos.map((t) => [t.length, 1, 0, 0, 0, 0, 0, 0]), origen: "lanzado" as const };
     },
@@ -262,4 +264,45 @@ test("la ruta de la base sale de la carpeta de estado de hilos", () => {
 
 test.after(() => {
   for (const d of reales) rmSync(d, { recursive: true, force: true });
+});
+
+test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras y busca; al aparecer completa vectores sin reindexar el texto", async () => {
+  const f = fixture();
+  writeFileSync(path.join(f.cfg.memoriaDir, "n.md"), "# Nota\nla palabra clave es frambuesa\n");
+  writeFileSync(path.join(f.cfg.hilosDir, "x.hilo"), "hilo de prueba sobre frambuesa\n");
+  const emb = embedderFalso();
+  emb.st.sinServ = true;
+  const r = relojFalso();
+  const vig = vigilanciaFalsa();
+  const s = crear(f, { emb, r, vig });
+  s.iniciar();
+  r.avanzar(30_000);
+  await s.reposo();
+
+  // Nada se queda pendiente ni en error: el texto entra completo y sin vectores.
+  assert.equal(s.estado().ultimoError, null);
+  assert.deepEqual(s.estado().pendientes, []);
+  assert.equal(s.estado().modo, "palabras");
+  assert.ok(contar(f.db, "SELECT COUNT(*) n FROM fragmentos") >= 2);
+  assert.equal(contar(f.db, "SELECT COUNT(*) n FROM fragmentos WHERE embedding IS NULL"), contar(f.db, "SELECT COUNT(*) n FROM fragmentos"));
+  const lector = AlmacenMemoria.abrirLectura(f.db);
+  try {
+    assert.ok(lector.buscarLexico("frambuesa").length >= 1, "la búsqueda por palabras encuentra resultados");
+  } finally {
+    lector.cerrar();
+  }
+
+  // Aparece el embebedor: el próximo pasaje completa los vectores y no toca los textos ni los ids.
+  const ids = contar(f.db, "SELECT COUNT(*) n FROM fragmentos");
+  const antesIds = new DatabaseSync(f.db, { readOnly: true }).prepare("SELECT id, texto FROM fragmentos ORDER BY id").all();
+  emb.st.sinServ = false;
+  // El reintento sin embebedor (15 min) encola todas las fuentes y completa los vectores.
+  r.avanzar(BARRIDA_MD_MS);
+  await s.reposo();
+  assert.equal(contar(f.db, "SELECT COUNT(*) n FROM fragmentos WHERE embedding IS NULL"), 0);
+  assert.equal(contar(f.db, "SELECT COUNT(*) n FROM fragmentos"), ids);
+  const despues = new DatabaseSync(f.db, { readOnly: true }).prepare("SELECT id, texto FROM fragmentos ORDER BY id").all();
+  assert.deepEqual(despues, antesIds, "mismos ids y textos: sólo se agregaron vectores");
+  assert.equal(s.estado().modo, "hibrido");
+  s.detener();
 });

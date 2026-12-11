@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, openSync, closeSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AlmacenMemoria, decodificarVector, type DocumentoEntrada, type FragmentoEntrada } from "./memoria-almacen.ts";
+import { AlmacenMemoria, codificarVector, decodificarVector, type DocumentoEntrada, type FragmentoEntrada } from "./memoria-almacen.ts";
 import type { ConfigMemoria } from "./memoria-config.ts";
 import { fsReal, recolectar, type Fs, type Fuente, type Plan, type Previo } from "./memoria-fuentes.ts";
 import type { ResultadoEmbed } from "./memoria-embed.ts";
@@ -24,6 +24,8 @@ export const PRIMERA_BARRIDA_MS = 30_000;
 export const BARRIDA_MD_MS = 15 * 60_000;
 export const REINTENTO_JUEGO_MS = 30_000;
 export const REINTENTO_ERROR_MS = 60_000;
+/** Sin embebedor no hay prisa: los vectores que faltan se reintentan cada 15 min (la barrida de .md de siempre). */
+export const REINTENTO_SIN_EMBEBEDOR_MS = BARRIDA_MD_MS;
 
 const FUENTES: Fuente[] = ["hilo", "memoria", "tablero", "doc"];
 
@@ -55,6 +57,8 @@ export type EstadoServicio = {
   activo: boolean;
   enCurso: boolean;
   pausadoPorJuego: boolean;
+  /** `hibrido` si el último embebido anduvo; `palabras` si no hay embebedor (búsqueda sólo FTS5). Arranca en `palabras`. */
+  modo: "hibrido" | "palabras";
   ultimoError: string | null;
   ultimaPasada: number | null;
   motivoGpu: string | null;
@@ -125,8 +129,11 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   const debounce = new Map<Fuente, () => void>();
   const vigias: { cerrar(): void }[] = [];
   let reintento: (() => void) | null = null;
+  /** Hubo una pasada sin embebedor en esta corrida de la cola: hay vectores pendientes de reintentar. */
+  let sinEmbebedor = false;
   const st: Omit<EstadoServicio, "activo" | "enCurso" | "pendientes"> = {
     pausadoPorJuego: false,
+    modo: "palabras",
     ultimoError: null,
     ultimaPasada: null,
     motivoGpu: null,
@@ -162,6 +169,33 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     return out;
   }
 
+  /** Claves de documentos de la fuente que tienen al menos un fragmento sin vector. */
+  function documentosSinVectores(l: DatabaseSync, fuente: Fuente): string[] {
+    const filas = l
+      .prepare("SELECT DISTINCT d.clave AS clave FROM documentos d JOIN fragmentos f ON f.doc_clave = d.clave WHERE d.fuente = ? AND f.embedding IS NULL")
+      .all(fuente) as { clave: string }[];
+    return filas.map((f) => f.clave);
+  }
+
+  /** Completa sólo los vectores NULL de un documento (por `orden`): no toca textos, ids ni metadatos. */
+  function fijarVectores(clave: string, vectores: (Float32Array | null)[]): void {
+    const w = new DatabaseSync(rutaDb);
+    try {
+      w.exec("BEGIN");
+      const upd = w.prepare("UPDATE fragmentos SET embedding = ? WHERE doc_clave = ? AND orden = ? AND embedding IS NULL");
+      vectores.forEach((v, orden) => {
+        if (v) upd.run(codificarVector(v, dims), clave, orden);
+      });
+      w.exec("COMMIT");
+    } catch (e) {
+      w.exec("ROLLBACK");
+      throw e;
+    } finally {
+      w.close();
+    }
+    endurecer(rutaDb);
+  }
+
   /** Vectores ya guardados de un documento, por hash de fragmento (los NULL no cuentan). */
   function vectoresDe(l: DatabaseSync, clave: string): Map<string, Float32Array> {
     const out = new Map<string, Float32Array>();
@@ -192,7 +226,10 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
       reales = new Map([...reales].filter(([, p]) => dirs.some((d) => p.ruta.startsWith(d))));
       disco = { ...fs, listar: (d) => (cfgF.raices.includes(d) ? (fs.listar(d)?.filter((n) => n === proyecto) ?? null) : fs.listar(d)) };
     }
-    const plan: Plan = recolectar(cfgF, forzar.has(fuente) ? new Map() : reales, { fs: disco, trocear });
+    // Documentos guardados sin ningún vector (se indexaron sin embebedor): se releen para que el embebido de hoy los complete.
+    const sinVectores = new Set(documentosSinVectores(l, fuente).filter((c) => reales.has(c)));
+    const previos = forzar.has(fuente) ? new Map<string, Previo>() : new Map([...reales].filter(([c]) => !sinVectores.has(c)));
+    const plan: Plan = recolectar(cfgF, previos, { fs: disco, trocear });
 
     // Documentos a escribir: los nuevos y los cuyo contenido cambió. Los vectores que ya existen se reusan por hash de fragmento.
     const trabajo = [...plan.nuevos, ...plan.cambiados];
@@ -201,20 +238,36 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
       return d.fragmentos.map((f) => viejos.get(f.frag_sha256) ?? null);
     });
     let restantes = vecs.reduce((n, v) => n + v.filter((x) => x === null).length, 0);
+    // Sin embebedor (`sin-servidor`) la pasada no falla: guarda el texto con vector NULL y sigue. Modo `palabras` (FTS5 solo).
+    let sinSrv = false;
+    let embebio = false;
 
     for (let i = 0; i < trabajo.length; i++) {
       if (detenido) throw new Pausa("detenido");
       const d = trabajo[i];
       const sinVec = d.fragmentos.map((_, j) => j).filter((j) => vecs[i][j] === null);
-      for (let k = 0; k < sinVec.length; k += TANDA) {
+      for (let k = 0; k < sinVec.length && !sinSrv; k += TANDA) {
         const tanda = sinVec.slice(k, k + TANDA);
         const g = await deps.gpu(restantes);
         st.motivoGpu = g.motivo;
         if (await juegoActivo()) throw new Pausa("juego");
         const r = await deps.embeber(tanda.map((j) => d.fragmentos[j].texto));
+        if (!r.ok && r.motivo === "sin-servidor") {
+          sinSrv = true;
+          break;
+        }
         if (!r.ok) throw new Error(`embeber: ${r.motivo}`);
+        embebio = true;
+        if ((r.recortados ?? 0) > 0) escribir("aviso", `memoria ${fuente}`, `${r.recortados} fragmento(s) recortados al contexto del embebedor`);
         tanda.forEach((j, n) => (vecs[i][j] = new Float32Array(r.vectores[n])));
         restantes -= tanda.length;
+      }
+      // Un documento que ya estaba (sólo le faltan vectores): se completan los NULL en su sitio, sin reescribir textos ni ids.
+      const soloVectores = sinVectores.has(d.clave) && reales.get(d.clave)?.sha256 === d.sha256;
+      if (soloVectores) {
+        if (vecs[i].some((v) => v === null)) continue;
+        fijarVectores(d.clave, vecs[i]);
+        continue;
       }
       const fragmentos: FragmentoEntrada[] = d.fragmentos.map((f, j) => ({
         encabezado: f.encabezado,
@@ -247,13 +300,17 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     st.ultimoError = null;
     st.ultimaPasada = deps.reloj.ahora();
     almc.marcarBarrida(st.ultimaPasada);
+    if (sinSrv) st.modo = "palabras";
+    else if (embebio) st.modo = "hibrido";
+    if (sinSrv) sinEmbebedor = true;
   }
 
-  function programarReintento(ms: number) {
+  function programarReintento(ms: number, todas = false) {
     reintento?.();
     if (detenido) return;
     reintento = poner(ms, () => {
       reintento = null;
+      if (todas) for (const f of FUENTES) pendientes.add(f);
       procesar();
     });
   }
@@ -262,6 +319,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   function procesar(): Promise<void> {
     if (procesando) return procesando;
     procesando = (async () => {
+      sinEmbebedor = false;
       while (!detenido && (pendientes.size > 0 || proyectos.size > 0)) {
         // La barrida entera de .md ya cubre cualquier proyecto; y con la base recién reiniciada hay que pasar todo.
         if (pendientes.has("doc")) proyectos.clear();
@@ -284,6 +342,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
           return;
         }
       }
+      if (sinEmbebedor && !detenido) programarReintento(REINTENTO_SIN_EMBEBEDOR_MS, true);
     })().finally(() => {
       procesando = null;
     });
@@ -367,6 +426,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
         activo: iniciado,
         enCurso: procesando !== null,
         pausadoPorJuego: st.pausadoPorJuego,
+        modo: st.modo,
         ultimoError: st.ultimoError,
         ultimaPasada: st.ultimaPasada,
         motivoGpu: st.motivoGpu,
