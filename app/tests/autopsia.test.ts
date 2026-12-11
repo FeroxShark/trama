@@ -52,6 +52,7 @@ test("rc 1: guarda la autopsia con las últimas herramientas y errores y la anun
     ejecutar: async (l) => {
       mkdirSync(path.dirname(l.transcript), { recursive: true });
       writeFileSync(l.transcript, transcript);
+      writeFileSync(l.out.replace(/\.json$/, ".stream.jsonl"), "Error de un intento anterior");
       writeFileSync(l.out, JSON.stringify({
         result: "RESULTADO: falló.\n**FRENÓ:** Se cayó el test.\nFALTA: Confirmar la ruta.",
         num_turns: 3,
@@ -70,7 +71,7 @@ test("rc 1: guarda la autopsia con las últimas herramientas y errores y la anun
   assert.match(informe, /    Error de prueba 14\n    permission denied\n/);
   assert.match(informe, /Se cayó el test\./);
   assert.match(informe, /Confirmar la ruta\./);
-  assert.doesNotMatch(informe, /    Read\n|descartado|línea normal/);
+  assert.doesNotMatch(informe, /    Read\n|descartado|línea normal|intento anterior/);
   const aviso = `autopsia: ${archivo()}\n`;
   assert.ok(salida().endsWith(aviso));
   const largo = salida().length;

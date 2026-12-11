@@ -265,12 +265,13 @@ export async function guardarAutopsia(out: string, o: {
       return "";
     }
   };
+  const usaClaude = o.motor === "claude" || o.motor === "ollama";
   const informe = autopsia({
     proj: path.basename(path.dirname(out)),
     id: path.basename(base),
     rc: o.rc,
     salidaJson: { ...j, modelo: o.modelo, effort: o.effort, motor: o.motor, topeTurnos: o.topeTurnos, limiteSesion: o.limiteSesion },
-    transcript: leer(`${base}.stream.jsonl`) || leer(transcriptDe(j, o.proj)) || leer(o.transcript),
+    transcript: usaClaude ? leer(transcriptDe(j, o.proj)) || leer(o.transcript) : leer(`${base}.stream.jsonl`),
     log: [leer(`${base}.log`), leer(`${base}.err`)].join("\n"),
   });
   await escribirAtomico(ruta, informe, { modo: 0o600 });
