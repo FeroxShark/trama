@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.3.50
+
+- Memoria buscable: el motor instalado ahora encuentra el detector de juego, que antes quedaba fuera del PATH. Por eso el índice no se armaba nunca y la búsqueda por significado no arrancaba. Ahora indexa solo, busca «Por significado», corre en la CPU y se apaga a los 2 min sin uso.
+- Workers en otra máquina: `lanzar_worker` y `estado_workers` con `maquina` encuentran el id del líder igual que `pa` (PA_JEFE_ID, PA_JEFE o la sesión de Claude de arriba). Antes fallaban con «falta el líder» en sesiones sin PA_JEFE_ID.
+- Workers: los procesos del worker se limpian sólo si la corrida salió dentro de su scope. Así no se llama a systemctl en vano, por ejemplo con un juego abierto.
+- Examen de obediencia:
+  - Un tiempo agotado, el límite de turnos o un error del motor dejan el caso sin dato, en vez de contarlo como desobediencia.
+  - El tope de tiempo crece con el effort: ×2 en high, ×3 en xhigh, ×4 en max.
+  - La salida dice el motivo de cada falla.
+  - Si un modelo falla, se conservan los resultados de los demás.
+
 ## 0.3.49
 
 - Workers en otra máquina: un líder puede pedirle a otra máquina de Trama que corra el worker (`lanzar_worker` con `maquina`, p. ej. «pc»). La otra máquina aplica sus propias reglas (juego abierto, cupo, GPU), los avisos y el resultado vuelven al líder, y un nodo revocado desde Panel Casa queda sin acceso. Se enciende con `~/.config/trama/workers-remotos.json` (`{"activada": true}`) o `TRAMA_WORKERS_REMOTOS=1`; viene apagado.

@@ -1,5 +1,16 @@
 # Changes
 
+## 0.3.50
+
+- Searchable memory: the installed engine now finds the game detector, which used to be outside its PATH. Because of that the index was never built and search by meaning never started. Now it indexes on its own, searches «By meaning», runs on the CPU and shuts down after 2 idle minutes.
+- Workers on another machine: `lanzar_worker` and `estado_workers` with `maquina` find the leader's id the same way `pa` does (PA_JEFE_ID, PA_JEFE or the Claude session above). Before, they failed with «falta el líder» in sessions without PA_JEFE_ID.
+- Workers: a worker's leftover processes are cleaned up only if the run exited inside its scope. That avoids calling systemctl for nothing, for example with a game running.
+- Obedience exam:
+  - A timeout, the turn limit or an engine error leave the case without data, instead of counting it as disobedience.
+  - The time limit grows with effort: ×2 on high, ×3 on xhigh, ×4 on max.
+  - The output says why each case failed.
+  - If one model fails, the other models' results are kept.
+
 ## 0.3.49
 
 - Workers on another machine: a leader can ask another Trama machine to run the worker (`lanzar_worker` with `maquina`, e.g. «pc»). That machine applies its own rules (game running, quota, GPU), notices and the result come back to the leader, and a node revoked from Panel Casa loses access. Turn it on with `~/.config/trama/workers-remotos.json` (`{"activada": true}`) or `TRAMA_WORKERS_REMOTOS=1`; it ships off.
