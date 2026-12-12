@@ -79,6 +79,12 @@ test("Privado tiene las mismas claves y variables en los dos idiomas", () => {
     "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "modelo-caido", "generico"]) {
     assert.ok(ingles.some((k) => k === `privado.error.${codigo}`), codigo);
   }
+  // Cada texto de error tiene que estar en la lista de la vista; si no, sale «Algo salió mal».
+  const fuente = readFileSync(new URL("../src/privado/ChatPrivado.tsx", import.meta.url), "utf8");
+  const lista = /const ERRORES = \[([^\]]*)\]/.exec(fuente)?.[1] ?? "";
+  for (const clave of ingles.filter((k) => k.startsWith("privado.error.") && k !== "privado.error.generico")) {
+    assert.ok(lista.includes(`"${clave.slice("privado.error.".length)}"`), `${clave} falta en ERRORES`);
+  }
 });
 
 test("los archivos de la vista quedan aislados de los almacenes y canales de chat", () => {
