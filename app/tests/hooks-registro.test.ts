@@ -68,15 +68,15 @@ test("comandoNotaCompactar y EVENTOS_NOTA_COMPACTAR: con y sin --umbral, en Linu
   assert.deepEqual(ARCHIVOS_NOTA_COMPACTAR, ["nota-compactar.mjs", "nota-compactar-textos.mjs"]);
 });
 
-test("CTX-48 registrarEnAjustes: el guard cubre Bash|PowerShell en Windows (también el ya registrado) y Bash en Linux", () => {
+test("CTX-48 registrarEnAjustes: el guard cubre Bash|PowerShell en Windows y Bash|Read|Grep|Glob en Linux (también el ya registrado)", () => {
   const win: OpcionesRegistro = { carpeta: "C:\\Users\\ana\\.claude\\hooks", variante: "mjs", plataforma: "win32" };
   const nuevo: Record<string, any> = {};
   registrarEnAjustes(nuevo, win);
   assert.equal(nuevo.hooks.PreToolUse[0].matcher, "Bash|PowerShell");
   const lin: Record<string, any> = {};
   registrarEnAjustes(lin, { ...mjs, plataforma: "linux" });
-  assert.equal(lin.hooks.PreToolUse[0].matcher, "Bash");
-  // Ya registrado sólo para Bash (instalación anterior): en Windows se amplía una vez; en Linux no se toca. Lo de otros no cambia.
+  assert.equal(lin.hooks.PreToolUse[0].matcher, "Bash|Read|Grep|Glob");
+  // Ya registrado sólo para Bash (instalación anterior): se amplía una vez (PowerShell en Windows, leer y buscar en Linux). Lo de otros no cambia.
   const viejo = () => ({
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node 'C:/h/destructive-guard.mjs'" }] }, { matcher: "Bash", hooks: [{ type: "command", command: "otro" }] }] },
     statusLine: { type: "command", command: "node 'C:/h/statusline-espejo.mjs'" },
@@ -86,8 +86,9 @@ test("CTX-48 registrarEnAjustes: el guard cubre Bash|PowerShell en Windows (tamb
   assert.deepEqual(a.hooks.PreToolUse.map((g: any) => g.matcher), ["Bash|PowerShell", "Bash"]);
   assert.equal(registrarEnAjustes(a, win), false, "idempotente");
   const b: Record<string, any> = viejo();
-  assert.equal(registrarEnAjustes(b, { ...mjs, plataforma: "linux" }), false);
-  assert.deepEqual(b.hooks.PreToolUse.map((g: any) => g.matcher), ["Bash", "Bash"]);
+  assert.equal(registrarEnAjustes(b, { ...mjs, plataforma: "linux" }), true);
+  assert.deepEqual(b.hooks.PreToolUse.map((g: any) => g.matcher), ["Bash|Read|Grep|Glob", "Bash"]);
+  assert.equal(registrarEnAjustes(b, { ...mjs, plataforma: "linux" }), false, "idempotente");
 });
 
 test("CTX-51 comandoHook y statusLine: en Windows comillas dobles y sin bash -c; en Linux, comillas simples y bash -c como siempre", () => {
@@ -151,12 +152,12 @@ test("hooksJsonAgy: la variante sh es exactamente el hooks.json del plugin", () 
   assert.doesNotMatch(JSON.stringify(hooksJsonAgy("mjs")), /bash|\.sh/);
 });
 
-test("registrarEnAjustes: en un settings vacío agrega el guard (PreToolUse/Bash) y el statusline", () => {
+test("registrarEnAjustes: en un settings vacío agrega el guard (PreToolUse/Bash, Read, Grep y Glob) y el statusline", () => {
   for (const [o, interprete, ext] of [[sh, "bash", "sh"], [mjs, "node", "mjs"]] as const) {
     const a: Record<string, unknown> = {};
     assert.equal(registrarEnAjustes(a, o), true);
     assert.deepEqual(a, {
-      hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: `${interprete} '${HOOKS}/destructive-guard.${ext}'` }] }] },
+      hooks: { PreToolUse: [{ matcher: "Bash|Read|Grep|Glob", hooks: [{ type: "command", command: `${interprete} '${HOOKS}/destructive-guard.${ext}'` }] }] },
       statusLine: { type: "command", command: `${interprete} '${HOOKS}/statusline-espejo.${ext}'` },
     });
     assert.equal(registrarEnAjustes(a, o), false, "idempotente");
@@ -228,7 +229,7 @@ test("registrarEnArchivo: crea el settings, es idempotente y no toca un JSON rot
     const texto = readFileSync(settings, "utf8");
     assert.equal(texto.endsWith("}\n"), true);
     assert.equal(texto.includes("\r"), false);
-    assert.equal(JSON.parse(texto).hooks.PreToolUse[0].matcher, process.platform === "win32" ? "Bash|PowerShell" : "Bash");
+    assert.equal(JSON.parse(texto).hooks.PreToolUse[0].matcher, process.platform === "win32" ? "Bash|PowerShell" : "Bash|Read|Grep|Glob");
     assert.equal(registrarEnArchivo(settings, o).estado, "ya");
     assert.equal(readFileSync(settings, "utf8"), texto, "la segunda corrida no reescribe");
     writeFileSync(settings, "{roto");
@@ -309,6 +310,9 @@ test("registrarEnAjustes (sh) da lo mismo que el jq de instalar-producto.sh", { 
     { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "x" }] }], Stop: [] } },
     { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "bash '/otro/destructive-guard.sh'" }] }] } },
     { statusLine: { type: "command", command: "mi-linea --x" } },
+    // Guard registrado antes sólo para Bash (solo y en un grupo con hooks ajenos).
+    { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "bash '/otro/destructive-guard.sh'" }] }] } },
+    { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "x" }, { type: "command", command: "bash '/otro/destructive-guard.sh'" }] }] } },
     { statusLine: { command: "mi-linea 'con comillas'", padding: 2 } },
     { statusLine: { type: "command", command: "bash '/otro/statusline-espejo.sh' bash -c 'x'" } },
     { statusLine: { type: "command", command: "" } },

@@ -294,8 +294,16 @@ registrar_hooks() {
   jq -e 'type == "object"' "$CFG" >/dev/null 2>&1 || { aviso "$CFG no es un JSON válido: no lo toqué (registrá a mano destructive-guard.sh y statusline-espejo.sh)"; return; }
   local guard="$HOOKS/destructive-guard.sh" espejo="$HOOKS/statusline-espejo.sh" nuevo
   nuevo="$(jq --arg guard "$guard" --arg espejo "$espejo" '
+      def esguard: (.command? // "") | tostring | test("destructive-guard\\.(sh|mjs)");
+      def conguard: (.hooks? | if type == "array" then . else [] end) | any(.[]; esguard);
       (if ([.hooks.PreToolUse[]?.hooks[]?.command // empty] | any(test("destructive-guard\\.sh")))
-       then . else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash", hooks: [{type: "command", command: ("bash " + ($guard | @sh))}]}]) end)
+       then . else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash|Read|Grep|Glob", hooks: [{type: "command", command: ("bash " + ($guard | @sh))}]}]) end)
+      # El guard ve también Read, Grep y Glob (candado de Privado), sin cambiarle el matcher a hooks ajenos.
+      | (if any(.hooks.PreToolUse[]?; conguard and ((.matcher // "") | . == "" or . == "*" or test("Read"))) or (any(.hooks.PreToolUse[]?; conguard) | not) then .
+         else ([.hooks.PreToolUse | to_entries[] | select(.value | .matcher == "Bash" and conguard and all(.hooks[]; esguard)) | .key] | first) as $i
+         | if $i != null then .hooks.PreToolUse[$i].matcher = "Bash|Read|Grep|Glob"
+           else ([.hooks.PreToolUse[].hooks[]? | select(esguard) | .command] | first) as $c
+           | .hooks.PreToolUse += [{matcher: "Read|Grep|Glob", hooks: [{type: "command", command: $c}]}] end end)
       | (if ((.statusLine.command // "") | test("statusline-espejo\\.sh")) then .
          elif (.statusLine.type // "command") == "command" and ((.statusLine.command // "") != "")
            then .statusLine.command = ("bash " + ($espejo | @sh) + " bash -c " + (.statusLine.command | @sh))

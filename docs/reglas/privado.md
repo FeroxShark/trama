@@ -10,6 +10,17 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
 - No protege de un agente que entra adrede con el mismo usuario (puede buscar `/proc/<pid>/root`).
 - La frase no se guarda. Sin frase ni clave de rescate se pierde todo.
 
+## Candado para los agentes
+
+- `motor/hooks/privado-guard.mjs` (una sola regla para todos) niega `/proc/<pid>/root` y `cwd`, `nsenter` y la ruta del
+  montaje (`~/.local/share/trama/boveda`) en Bash, Read, Grep y Glob; con la bandera `privado-visible`, además las
+  capturas (`grim`, `obs`, `import`, `ffmpeg -f x11grab`…). Mensaje: «Privado: fuera del alcance de los agentes».
+- Lo cargan `destructive-guard` (.mjs y .sh; líderes y terminales de Claude), `guardias-worker.mjs` (workers, y también
+  Codex que no es worker) y, por ellos, agy y los workers de OpenCode. **No** lo llevan los líderes de OpenCode ni de DSH.
+- El guard se registra con matcher `Bash|Read|Grep|Glob` (`matcherGuard` y el jq de `instalar-producto.sh`): una instalación
+  vieja lo amplía al reinstalar.
+- Es contra accidentes: mira el texto del pedido. Lo cubre `tests/privado-candado.test.ts`.
+
 ## Dónde vive cada cosa
 
 - `app/electron/privado/`: bóveda (`gocryptfs`), guardián (`unshare -Urmnp --fork`), relevo de red, lanzador (`nsenter` +

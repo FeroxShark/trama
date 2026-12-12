@@ -2,7 +2,7 @@
 // Linux) o los de Node (`.mjs`, sin jq ni bash; los de Windows y, desde la etapa 11, los de todos). Port a TypeScript de
 // `registrar_hooks` de motor/scripts/instalar-producto.sh (que usa jq): mismo resultado en el settings, sin pisar lo que haya.
 //
-//   - PreToolUse (matcher Bash; en Windows `Bash|PowerShell`): destructive-guard, una sola vez.
+//   - PreToolUse (matcher `Bash|Read|Grep|Glob`; en Windows `Bash|PowerShell`): destructive-guard.
 //   - statusLine: statusline-espejo envuelve al statusline de la persona (`<espejo> bash -c '<el de antes>'`) o, si no había,
 //     va solo. Si ya lo envuelve, no se toca.
 //
@@ -91,6 +91,13 @@ export type OpcionesComando = {
  */
 export const matcherShell = (plataforma: NodeJS.Platform = process.platform): string => (plataforma === "win32" ? "Bash|PowerShell" : "Bash");
 
+/**
+ * El matcher del guard que se registra en el settings: fuera de Windows suma las herramientas de leer y buscar, para que el candado
+ * de Privado (`privado-guard.mjs`) las vea también en los líderes (los workers ya lo tienen por `latido`).
+ */
+export const matcherGuard = (plataforma: NodeJS.Platform = process.platform): string =>
+  plataforma === "win32" ? matcherShell(plataforma) : `${matcherShell(plataforma)}|Read|Grep|Glob`;
+
 /** `@sh` de jq: siempre entre comillas simples. */
 export const entreComillas = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -155,6 +162,27 @@ function comandosDe(grupos: unknown): Json[] {
   return grupos.flatMap((g) => (esObjeto(g) && Array.isArray(g.hooks) ? g.hooks.filter(esObjeto) : []));
 }
 
+const esGuard = (h: unknown): boolean => esObjeto(h) && typeof h.command === "string" && marca("destructive-guard").test(h.command);
+
+/**
+ * Un guard registrado antes sólo para `Bash` pasa a ver también Read, Grep y Glob. Si su grupo tiene hooks ajenos no se les
+ * cambia el matcher: se agrega otro grupo sólo para el guard.
+ */
+function cubrirLectura(hooks: Json, plataforma: NodeJS.Platform | undefined): boolean {
+  const grupos = hooks.PreToolUse;
+  if (!Array.isArray(grupos)) return false;
+  const conGuard = grupos.filter((g): g is Json & { hooks: unknown[] } => esObjeto(g) && Array.isArray(g.hooks) && g.hooks.some(esGuard));
+  const ve = (matcher: unknown) => !matcher || matcher === "*" || String(matcher).includes("Read");
+  if (conGuard.length === 0 || conGuard.some((g) => ve(g.matcher))) return false;
+  const propio = conGuard.find((g) => g.matcher === "Bash" && g.hooks.every(esGuard));
+  if (propio) propio.matcher = matcherGuard(plataforma);
+  else {
+    const command = (conGuard[0]!.hooks.find(esGuard) as Json).command;
+    hooks.PreToolUse = [...grupos, { matcher: "Read|Grep|Glob", hooks: [{ type: "command", command }] }];
+  }
+  return true;
+}
+
 /**
  * Aplica el registro al objeto de settings (lo muta). Devuelve true si cambió algo. Tira si el settings tiene una forma que no se
  * puede tocar sin adivinar (el llamador avisa y no escribe nada).
@@ -169,7 +197,7 @@ export function registrarEnAjustes(ajustes: Json, o: OpcionesRegistro): boolean 
   const hooks = (ajustes.hooks as Json | undefined) ?? undefined;
   const existentes = comandosDe(hooks?.PreToolUse).filter((h) => typeof h.command === "string" && marca("destructive-guard").test(h.command));
   if (existentes.length === 0) {
-    const nuevoGrupo = { matcher: matcherShell(o.plataforma), hooks: [{ type: "command", command: guard }] };
+    const nuevoGrupo = { matcher: matcherGuard(o.plataforma), hooks: [{ type: "command", command: guard }] };
     const todos = (ajustes.hooks && esObjeto(ajustes.hooks) ? ajustes.hooks : (ajustes.hooks = {})) as Json;
     if (todos.PreToolUse !== undefined && todos.PreToolUse !== null && !Array.isArray(todos.PreToolUse)) throw new Error("hooks.PreToolUse no es una lista");
     todos.PreToolUse = [...((todos.PreToolUse as unknown[] | null | undefined) ?? []), nuevoGrupo];
@@ -192,6 +220,8 @@ export function registrarEnAjustes(ajustes: Json, o: OpcionesRegistro): boolean 
       }
     }
   }
+
+  if (matcherGuard(o.plataforma) !== matcherShell(o.plataforma)) cambio = cubrirLectura(ajustes.hooks as Json, o.plataforma) || cambio;
 
   // statusLine: el espejo envuelve al que haya.
   const sl = ajustes.statusLine;
