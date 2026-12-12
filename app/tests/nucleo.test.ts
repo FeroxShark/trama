@@ -60,6 +60,7 @@ test("armado: los canales del núcleo, sin los de la pantalla de la PC", () => {
   for (const c of ["statusline:leer", "hilos:leer", "lider:mandar", "lider:encolar", "tablero:leer", "tarea:salida", "proyectos:iconos", "borradores:guardar", "consumo:mirar", "reinicio:pedir"])
     assert.ok(canales.has(c), c);
   for (const c of ["app:salir", "app:recargar", "volver:leer", "volver:guardar", "volver:anotar", "lider:ir", "lider:ubicable", "claude:changelog"]) assert.ok(!canales.has(c), c);
+  for (const c of ["codex:version", "codex:descartar", "codex:actualizar"]) assert.ok(canales.has(c), c);
 });
 
 test("la carcasa de Windows atiende cada canal que el motor le niega a la página en local", () => {
@@ -92,8 +93,9 @@ test("manejadores: por red llega con quién pide; lo de la ventana y lo desconoc
 
 test("actualizadores: la tailnet no puede actualizar herramientas; la PC sí", async () => {
   const originales = new Map(nucleo.manejadoresAnotados());
+  const canales = ["claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar"];
   try {
-    for (const canal of ["claude:actualizar", "agy:actualizar", "opencode:actualizar"]) {
+    for (const canal of canales) {
       assert.ok(originales.has(canal), canal);
       nucleo.manejar(canal, () => "actualizado");
       await assert.rejects(nucleo.llamarRemoto(canal, [], "cel", "192.0.2.2"), /main\.soloPc/, canal);
@@ -102,7 +104,7 @@ test("actualizadores: la tailnet no puede actualizar herramientas; la PC sí", a
       assert.equal(await nucleo.llamarRemoto(canal, [], "pc", "127.0.0.1"), "actualizado", canal);
     }
   } finally {
-    for (const canal of ["claude:actualizar", "agy:actualizar", "opencode:actualizar"]) nucleo.manejar(canal, originales.get(canal)!);
+    for (const canal of canales) nucleo.manejar(canal, originales.get(canal)!);
   }
 });
 

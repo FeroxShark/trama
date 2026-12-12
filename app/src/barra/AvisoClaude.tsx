@@ -5,8 +5,7 @@
 // chequea el main (electron/actualizacion.ts) al abrir y cada 6 h. Actualizado,
 // dice qué falta: trama no se reinicia, los líderes nuevos ya usan la nueva y los
 // abiertos siguen con la vieja hasta relanzarse (Reiniciar líderes inactivos).
-// El mismo globito sirve para Antigravity CLI (`cual="agy"`, Actualizar abre una terminal con paru): sin changelog ni
-// líderes que reiniciar, y sin `agy` instalado el main no avisa nada.
+// El mismo globito sirve para Antigravity CLI y Codex CLI. Si Codex se tiene que actualizar a mano, muestra el comando para copiar.
 // Y para una Trama nueva (`cual="trama"`, electron/actualizacion-trama.ts): las notas del release en vez del changelog, "Ahora no" en
 // vez de Ocultar, y Actualizar (git + instalador, en el main) deshabilitado y explicado si el checkout tiene cambios sin commitear.
 // Actualizar reinicia el motor: con líderes trabajando o workers vivos ofrece "Actualizar cuando terminen" (espera y actualiza solo)
@@ -14,6 +13,7 @@
 // sobrevive al reinicio del motor; instalada, ofrece reiniciar la ventana con un toque.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Avance } from "../ui/Avance";
+import { copiarConAviso } from "../copiar";
 import { fuente, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
 import { faseEfectiva, yaEstrenada, type FaseAct as Fase } from "./version-pagina";
 import { useFoco } from "../foco";
@@ -26,8 +26,16 @@ import { MODO } from "../modo";
 const K = {
   claude: { disponible: "claude.disponible", titulo: "claude.titulo", nota: "claude.nota", fallo: "claude.fallo", hecho: "claude.hecho", descartar: "claude.descartar" },
   agy: { disponible: "agy.disponible", titulo: "agy.titulo", nota: "agy.nota", fallo: "agy.fallo", hecho: "agy.hecho", descartar: "agy.descartar" },
+  codex: { disponible: "codex.disponible", titulo: "codex.titulo", nota: "codex.nota", fallo: "codex.fallo", hecho: "codex.hecho", descartar: "codex.descartar" },
   trama: { disponible: "trama.disponible", titulo: "trama.titulo", nota: "trama.nota", fallo: "trama.fallo", hecho: "trama.hecho", descartar: "trama.descartar" },
 } as const;
+
+const ACCIONES = {
+  claude: { leer: fuente.avisoClaude, oir: fuente.alCambiarAvisoClaude, descartar: fuente.descartarAvisoClaude, actualizar: fuente.actualizarClaude },
+  agy: { leer: fuente.avisoAgy, oir: fuente.alCambiarAvisoAgy, descartar: fuente.descartarAvisoAgy, actualizar: fuente.actualizarAgy },
+  codex: { leer: fuente.avisoCodex, oir: fuente.alCambiarAvisoCodex, descartar: fuente.descartarAvisoCodex, actualizar: fuente.actualizarCodex },
+  trama: { leer: fuente.avisoTrama, oir: fuente.alCambiarAvisoTrama, descartar: fuente.descartarAvisoTrama },
+};
 
 /** El primer renglón de un error, recortado (el entero va en el tooltip). */
 const corto = (s: string) => {
@@ -53,10 +61,10 @@ const PREGUNTAR_MS = 30_000;
 /** Lo que se ve en una captura `claude-actualizado`: ya actualizado, con dos líderes abiertos. */
 const faseInicial = (): Fase => (MODO.captura === "claude-actualizado" ? { tipo: "hecho", version: "2.1.300", abiertos: 2 } : { tipo: "nada" });
 
-export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual?: "claude" | "agy" | "trama" }) {
+export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual?: keyof typeof K }) {
   useIdioma();
-  const agy = cual === "agy";
   const trama = cual === "trama";
+  const acciones = ACCIONES[cual];
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [abierto, setAbierto] = useState(MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" || (trama && (MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura?.startsWith("instalando-") === true)));
   const [fase, setFase] = useState<Fase>(faseInicial);
@@ -78,8 +86,8 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
 
   useEffect(() => {
     let vivo = true;
-    void (trama ? fuente.avisoTrama() : agy ? fuente.avisoAgy() : fuente.avisoClaude()).then((a) => vivo && setAviso(a));
-    const soltar = (trama ? fuente.alCambiarAvisoTrama : agy ? fuente.alCambiarAvisoAgy : fuente.alCambiarAvisoClaude)((a) => {
+    void acciones.leer().then((a) => vivo && setAviso(a));
+    const soltar = acciones.oir((a) => {
       setAviso(a);
       if (!a && !enFase.current) setAbierto(false);
     });
@@ -87,7 +95,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
       vivo = false;
       soltar();
     };
-  }, [agy, trama]);
+  }, [acciones]);
 
   // Trama: al enfocar la ventana, al volver la red y al volver a mostrarse se vuelve a preguntar (el motor sólo consulta a GitHub si
   // hace falta). Si salió una versión más nueva, el aviso cambia a esa; si no, queda como estaba.
@@ -178,6 +186,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   const a = aviso ?? (faseEf.tipo !== "nada" ? (visto.current ?? (nueva ? { instalada: nueva, ultima: nueva } : null)) : null);
   // Cerrado tras actualizar (sin aviso nuevo): se va del pie, salvo que haya que reiniciar la ventana.
   if (!a || (!aviso && !abierto && faseEf.tipo !== "instalada")) return null;
+  const comando = cual === "codex" ? a.comando : undefined;
 
   const pedirTrama = (modo: "ya" | "esperar") => {
     setConfirmando(false);
@@ -195,9 +204,9 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     fuente.reiniciarVentana();
   };
   const actualizar = () => {
-    if (trama) return pedirTrama("ya");
+    if (cual === "trama") return pedirTrama("ya");
     setFase({ tipo: "actualizando" });
-    void (agy ? fuente.actualizarAgy() : fuente.actualizarClaude()).then(
+    void ACCIONES[cual].actualizar().then(
       (r) => setFase(r.ok ? { tipo: "hecho", version: r.version, abiertos: r.abiertos } : { tipo: "error", texto: r.error }),
       (e) => setFase({ tipo: "error", texto: e instanceof Error ? e.message : String(e) }),
     );
@@ -243,7 +252,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
                 ? t("trama.confirmaYa", { que: queHay(ocup) })
                 : trama && !a.sucio && hayTrabajo(ocup)
                   ? t("trama.ocupado", { que: queHay(ocup) })
-                  : t(trama && a.sucio ? "trama.sucio" : K[cual].nota)}
+                  : t(comando ? "codex.manual" : trama && a.sucio ? "trama.sucio" : K[cual].nota)}
             </div>
           ) : faseEf.tipo === "error" ? (
             <div className="avc-n avc-e" data-tip={faseEf.texto} role="alert">
@@ -264,6 +273,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
               ) : null}
             </div>
           ) : null}
+          {comando ? <code className="avc-c">{comando}</code> : null}
           <div className="avc-a">
             {faseEf.tipo === "instalada" ? (
               <button type="button" className="avc-u" onClick={reiniciarVentana}>
@@ -297,7 +307,11 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
                   <Fijo k="claude.reiniciar" />
                 </button>
               ) : null
-            ) : faseEf.tipo === "reiniciado" ? null : (
+            ) : faseEf.tipo === "reiniciado" ? null : comando ? (
+              <button type="button" className="avc-u" onClick={() => void copiarConAviso(comando)}>
+                {t("codex.copiar")}
+              </button>
+            ) : (
               <button type="button" className="avc-u" disabled={faseEf.tipo === "actualizando" || (trama && a.sucio === true)} onClick={actualizar}>
                 <Reserva
                   texto={t(faseEf.tipo === "actualizando" ? "claude.actualizando" : "claude.actualizar")}
@@ -313,13 +327,13 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
                   {t("trama.notas")}
                 </button>
               ) : null
-            ) : agy ? null : (
+            ) : cual === "claude" ? (
               <button type="button" className="avc-l" onClick={() => fuente.abrirChangelog()}>
                 {t("claude.changelog")}
               </button>
-            )}
+            ) : null}
             {aviso ? (
-              <button type="button" className="avc-d" onClick={() => (trama ? fuente.descartarAvisoTrama() : agy ? fuente.descartarAvisoAgy() : fuente.descartarAvisoClaude())}>
+              <button type="button" className="avc-d" onClick={acciones.descartar}>
                 {t(K[cual].descartar)}
               </button>
             ) : null}

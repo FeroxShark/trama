@@ -429,6 +429,11 @@ export interface Fuente {
   descartarAvisoAgy(): void;
   /** Actualizar agy (una terminal con paru, hasta que se cierra); `abiertos` es siempre 0. */
   actualizarAgy(): Promise<Actualizado>;
+  /** El aviso de Codex CLI, con un comando para copiar si la app no puede actualizarlo. */
+  avisoCodex(): Promise<AvisoClaude | null>;
+  alCambiarAvisoCodex(fn: (a: AvisoClaude | null) => void): () => void;
+  descartarAvisoCodex(): void;
+  actualizarCodex(): Promise<Actualizado>;
   /** Qué falta del setup (Handy, agy, Ollama, el login); vacío si todo está o no se avisa en esta máquina. */
   faltasSetup(): Promise<FaltaSetup[]>;
   /** No avisar más de esa falta. */
@@ -476,7 +481,7 @@ export type Actualizado = { ok: true; version: string; abiertos: number } | { ok
 export type Umbrales = { autoCompact: number | null; /** «Contexto antes de compactar» (modelos.json y PA_AUTOCOMPACT), para resolver el tope de un líder por su modelo. */ tope?: { conf: TopeConf | null; env: TopeEntorno } };
 
 /** `sucio` (sólo el de Trama): el checkout de donde se instaló tiene cambios sin commitear y Actualizar no tocaría nada. */
-export type AvisoClaude = { instalada: string; ultima: string; sucio?: boolean; notas?: string };
+export type AvisoClaude = { instalada: string; ultima: string; sucio?: boolean; notas?: string; comando?: string };
 export type BuscadaTrama = { ultima: string | null; nueva: boolean };
 /** Trama volvió a una versión anterior: `de` es la que no sirvió, `a` la que quedó; `motivo`, por qué (electron/arranque-seguro.ts). */
 export type AvisoVuelta = { de: string; a: string; motivo: "lento" | "cierres" | "manual" };
@@ -637,15 +642,28 @@ const buscadaValida = (x: unknown): BuscadaTrama => {
 };
 const avisoValido = (x: unknown): AvisoClaude | null => {
   const a = x as AvisoClaude | null;
-  return a && typeof a.instalada === "string" && typeof a.ultima === "string" ? { instalada: a.instalada, ultima: a.ultima, ...(a.sucio === true ? { sucio: true } : {}), ...(typeof a.notas === "string" && a.notas.startsWith("https://github.com/") ? { notas: a.notas } : {}) } : null;
+  if (!a || typeof a.instalada !== "string" || typeof a.ultima !== "string") return null;
+  return {
+    instalada: a.instalada,
+    ultima: a.ultima,
+    ...(a.sucio === true ? { sucio: true } : {}),
+    ...(typeof a.notas === "string" && a.notas.startsWith("https://github.com/") ? { notas: a.notas } : {}),
+    ...(typeof a.comando === "string" && a.comando ? { comando: a.comando } : {}),
+  };
 };
+
+function actualizacionCli(x: unknown): Actualizado {
+  const r = x as Record<string, unknown> | null;
+  if (r?.ok === true && typeof r.version === "string") return { ok: true, version: r.version, abiertos: 0 };
+  return { ok: false, error: typeof r?.error === "string" && r.error ? textoMain(r.error) : "?", abiertos: 0 };
+}
 
 // Con fixtures el aviso sólo sale en sus capturas (las demás quedan como estaban).
 let avisoFijo: AvisoClaude | null =
   MODO.captura === "claude" || MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" ? { instalada: "2.1.287", ultima: "2.1.300" } : null;
 const oyentesAviso = new Set<(a: AvisoClaude | null) => void>();
-// Con fixtures no hay aviso de agy (ninguna captura lo muestra).
-const sinAvisoAgy = async () => null;
+// Con fixtures no hay aviso de agy ni de Codex (ninguna captura los muestra).
+const sinAvisoCli = async () => null;
 // El de Trama sólo sale en sus capturas, forzando una versión vieja (la instalada 0.1.0 contra la última 0.2.0).
 let avisoTramaFijo: AvisoClaude | null =
   MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura?.startsWith("instalando-")
@@ -1833,7 +1851,8 @@ const fija: Fuente = {
     await new Promise((r) => setTimeout(r, 600));
     return { ok: true, version: avisoFijo?.ultima ?? "2.1.300", abiertos: 2 };
   },
-  avisoAgy: sinAvisoAgy,
+  avisoAgy: sinAvisoCli,
+  avisoCodex: sinAvisoCli,
   async avisoTrama() {
     return avisoTramaFijo;
   },
@@ -1907,6 +1926,11 @@ const fija: Fuente = {
   descartarAvisoAgy() {},
   async actualizarAgy() {
     return { ok: true, version: "1.4.3", abiertos: 0 };
+  },
+  alCambiarAvisoCodex: () => () => {},
+  descartarAvisoCodex() {},
+  async actualizarCodex() {
+    return { ok: true, version: "0.177.3", abiertos: 0 };
   },
   async reiniciarLideres() {
     return { reiniciados: 2, ocupados: 0 };
@@ -2638,6 +2662,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async avisoAgy() {
     return avisoValido(await m.agy.version().catch(() => null));
   },
+  async avisoCodex() {
+    return avisoValido(await m.codex.version().catch(() => null));
+  },
   async avisoTrama() {
     return avisoValido(await m.trama.version().catch(() => null));
   },
@@ -2741,10 +2768,16 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     void m.agy.descartar().catch(() => {});
   },
   async actualizarAgy() {
-    const r = (await m.agy.actualizar().catch((e) => ({ ok: false, error: mensaje(e) }))) as Record<string, unknown> | null;
-    if (r?.ok === true && typeof r.version === "string") return { ok: true, version: r.version, abiertos: 0 };
-    // El error puede venir como clave de `main.*` (electron/errores.ts): se traduce acá, antes de que el globito lo corte.
-    return { ok: false, error: typeof r?.error === "string" && r.error ? textoMain(r.error) : "?", abiertos: 0 };
+    return actualizacionCli(await m.agy.actualizar().catch((e) => ({ ok: false, error: mensaje(e) })));
+  },
+  alCambiarAvisoCodex(fn) {
+    return m.codex.alCambiar((a) => fn(avisoValido(a)));
+  },
+  descartarAvisoCodex() {
+    void m.codex.descartar().catch(() => {});
+  },
+  async actualizarCodex() {
+    return actualizacionCli(await m.codex.actualizar().catch((e) => ({ ok: false, error: mensaje(e) })));
   },
   async reiniciarLideres() {
     const r = (await m.claude.reiniciar().catch(() => null)) as { reiniciados?: unknown; ocupados?: unknown } | null;

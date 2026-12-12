@@ -361,6 +361,13 @@ const puente = {
     actualizar: (): Promise<unknown> => invocar("agy:actualizar"),
     alCambiar: oir("agy:version"),
   },
+  /** El aviso de Codex CLI nuevo del pie (electron/actualizacion-codex.ts). */
+  codex: {
+    version: (): Promise<unknown> => invocar("codex:version"),
+    descartar: (): Promise<void> => invocar("codex:descartar"),
+    actualizar: (): Promise<unknown> => invocar("codex:actualizar"),
+    alCambiar: oir("codex:version"),
+  },
   /** El aviso de "hay una Trama nueva" del pie (electron/actualizacion-trama.ts). */
   trama: {
     version: (): Promise<unknown> => invocar("trama:version"),

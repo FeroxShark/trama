@@ -1,4 +1,4 @@
-// El aviso de "hay una versión nueva" de un CLI (Claude Code, Antigravity): la instalada sale de
+// El aviso de "hay una versión nueva" de un CLI (Claude Code, Antigravity, Codex): la instalada sale de
 // `<bin> --version` y la última de lo que diga `cfg.ultima` (npm, el actualizador de agy…); el
 // binario por execFile (sin shell) con timeout corto. Se chequea cuando el frontend lo pide por
 // primera vez (al abrir) y después cada 6 h; a la fuente de la última no se le vuelve a preguntar
@@ -41,7 +41,7 @@ const execLanzable = (bin: string, args: string[], op: ExecFileOptions, fin: (er
 export const versionDe = (bin: string, args: string[], timeout: number) =>
   new Promise<string | null>((listo) => {
     execLanzable(bin, args, { timeout, env: entorno(), maxBuffer: 64 * 1024, windowsHide: true }, (err, stdout) => listo(err ? null : normal(String(stdout))));
-  });
+  }).catch(() => null);
 
 /** Lo que pasó al apretar Actualizar: la versión que quedó, o el error (corto y entero). */
 export type Actualizado = { ok: true; version: string } | { ok: false; error: string };
@@ -106,24 +106,29 @@ export function enTerminal(argv: string[], env: NodeJS.ProcessEnv, cwd?: string)
   });
 }
 
+type Orden = { args: string[]; bin?: string } | { terminal: string[] };
+type AvisoActualizacion = Aviso & { comando?: string };
+
 export type Config = {
   /** Dónde se guarda lo último que se supo. */
   archivo: string;
   /** El binario (`claude`, `agy`). */
-  bin: string;
+  bin: string | (() => string);
   /** Cómo se llama el módulo en el log. */
   nombre: string;
   /** La última versión (x.y.z) o null si no se pudo saber. Sólo se llama si toca (cada 6 h). */
   ultima: () => Promise<string | null>;
   /**
-   * Cómo se actualiza: `{ args }` corre `<bin> <args>` (execFile, sin shell, hasta 5 min); `{ terminal }` abre esa
-   * orden en una terminal y espera a que la cierren (agy: `paru -S antigravity-cli`, que pide la contraseña).
+   * Cómo se actualiza: `{ args, bin? }` corre el CLI u otro binario (hasta 5 min); `{ terminal }` abre una terminal
+   * y la espera. Si depende de la instalación, se arma al apretar el botón y puede devolver un error.
    */
-  actualizar: { args: string[] } | { terminal: string[] };
+  actualizar: Orden | ((bin: string) => Orden | { error: string });
   /** El entorno de Actualizar. */
   entornoActualizar: () => NodeJS.ProcessEnv;
   /** Si Actualizar no se puede hacer en esta máquina, el texto que se le muestra a la persona (y no se lanza nada); `null`: se puede. */
   noSePuedeActualizar?: () => string | null;
+  /** Si hay que actualizar a mano, la orden que se muestra junto a las versiones. */
+  comandoManual?: (bin: string) => string | undefined;
   /** Sin binario no hay aviso (ni se consulta la última): lo que se supo de antes se olvida. */
   olvidarSiFalta?: boolean;
 };
@@ -132,10 +137,12 @@ export const VERSION_ARCHIVO = 1;
 
 export function crearActualizador(cfg: Config) {
   let estado: Chequeo | null = null;
-  let enCurso: Promise<Aviso | null> | null = null;
+  let enCurso: Promise<AvisoActualizacion | null> | null = null;
   let armado = false;
   let actualizando: Promise<Actualizado> | null = null;
-  const oyentes = new Set<(a: Aviso | null) => void>();
+  let publicado: AvisoActualizacion | null | undefined;
+  const oyentes = new Set<(a: AvisoActualizacion | null) => void>();
+  const binario = () => typeof cfg.bin === "string" ? cfg.bin : cfg.bin();
 
   async function cargar(): Promise<Chequeo> {
     if (estado) return estado;
@@ -148,15 +155,28 @@ export function crearActualizador(cfg: Config) {
   }
 
   const guardar = (c: Chequeo) => escribirAtomico(cfg.archivo, JSON.stringify({ version: VERSION_ARCHIVO, ...c })).catch(silencio(cfg.nombre));
-  const mismoAviso = (a: Aviso | null, b: Aviso | null) => a?.instalada === b?.instalada && a?.ultima === b?.ultima;
+  function armarAviso(c: Chequeo, bin: string): AvisoActualizacion | null {
+    const aviso = avisoDe(c);
+    if (!aviso) return null;
+    const comando = cfg.comandoManual?.(bin);
+    return comando ? { ...aviso, comando } : aviso;
+  }
+
+  function publicar(aviso: AvisoActualizacion | null, previo?: AvisoActualizacion | null): void {
+    const antes = publicado === undefined ? previo : publicado;
+    publicado = aviso;
+    if (antes?.instalada === aviso?.instalada && antes?.ultima === aviso?.ultima && antes?.comando === aviso?.comando) return;
+    for (const f of oyentes) f(aviso);
+  }
 
   /** Un chequeo: la instalada siempre (es local y barata), la última sólo si toca. Nunca rechaza. */
-  function chequear(): Promise<Aviso | null> {
+  function chequear(): Promise<AvisoActualizacion | null> {
     enCurso ??= (async () => {
       const c = await cargar();
       const antes = avisoDe(c);
       const sigue: Chequeo = { ...c };
-      const leida = await versionDe(cfg.bin, ["--version"], 5_000);
+      const bin = binario();
+      const leida = await versionDe(bin, ["--version"], 5_000);
       sigue.instalada = leida ?? (cfg.olvidarSiFalta ? null : c.instalada);
       const ahora = Date.now();
       if ((leida || !cfg.olvidarSiFalta) && hayQueConsultar(c.chequeado, ahora)) {
@@ -172,15 +192,15 @@ export function crearActualizador(cfg: Config) {
         estado = sigue;
         await guardar(sigue);
       }
-      const aviso = avisoDe(sigue);
-      if (!mismoAviso(antes, aviso)) for (const f of oyentes) f(aviso);
+      const aviso = armarAviso(sigue, bin);
+      publicar(aviso, antes);
       return aviso;
     })().finally(() => (enCurso = null));
     return enCurso;
   }
 
   /** El aviso de ahora (o null). La primera vez arma el chequeo cada 6 h (la app residente). */
-  function leerAviso(): Promise<Aviso | null> {
+  function leerAviso(): Promise<AvisoActualizacion | null> {
     if (!armado) {
       armado = true;
       // Un minuto de más: que a las 6 h el último chequeo ya haya vencido.
@@ -195,20 +215,19 @@ export function crearActualizador(cfg: Config) {
     if (!c.ultima || c.descartada === c.ultima) return;
     estado = { ...c, descartada: c.ultima };
     await guardar(estado);
-    for (const f of oyentes) f(null);
+    publicar(null, avisoDe(c));
   }
 
-  const alCambiarAviso = (f: (a: Aviso | null) => void) => void oyentes.add(f);
+  const alCambiarAviso = (f: (a: AvisoActualizacion | null) => void) => void oyentes.add(f);
 
   /** Las últimas líneas con algo de lo que dijo el comando (o `null`). */
   const ultimas = (s: string) => s.trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(-6).join("\n") || null;
 
   /** Corre Actualizar: `{ args }` (execFile) o `{ terminal }` (una ventana que se espera). */
-  function correr(): Promise<Corrida> {
-    const a = cfg.actualizar;
+  function correr(a: Orden, bin: string): Promise<Corrida> {
     if ("terminal" in a) return enTerminal(a.terminal, cfg.entornoActualizar());
     return new Promise((listo) =>
-      execLanzable(cfg.bin, a.args, { timeout: 5 * 60_000, env: cfg.entornoActualizar(), maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) =>
+      execLanzable(a.bin ?? bin, a.args, { timeout: 5 * 60_000, env: cfg.entornoActualizar(), maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) =>
         listo({ err: err ? err.message : null, dijo: ultimas(`${String(stderr ?? "")}\n${String(stdout ?? "")}`) }),
       ),
     );
@@ -222,16 +241,21 @@ export function crearActualizador(cfg: Config) {
     const no = cfg.noSePuedeActualizar?.();
     if (no) return Promise.resolve({ ok: false, error: no });
     actualizando ??= (async (): Promise<Actualizado> => {
-      const { err, dijo } = await correr();
-      const version = await versionDe(cfg.bin, ["--version"], 5_000);
+      const bin = binario();
+      const orden = typeof cfg.actualizar === "function" ? cfg.actualizar(bin) : cfg.actualizar;
+      if ("error" in orden) return { ok: false, error: orden.error };
+      const { err, dijo } = await correr(orden, bin);
+      // Si un chequeo leyó la versión antes de la instalación, se guarda primero.
+      await enCurso;
+      const version = await versionDe(bin, ["--version"], 5_000);
       const c = await cargar();
       if (version) {
         estado = { ...c, instalada: version };
         await guardar(estado);
-        for (const f of oyentes) f(avisoDe(estado));
+        publicar(armarAviso(estado, bin), avisoDe(c));
       }
       if (err) return { ok: false, error: dijo ?? err };
-      if (!version) return { ok: false, error: dijo ?? `${path.basename(cfg.bin)} --version` };
+      if (!version) return { ok: false, error: dijo ?? `${path.basename(bin)} --version` };
       if (c.ultima && comparar(version, c.ultima) < 0) return { ok: false, error: dijo ?? version };
       return { ok: true, version };
     })().finally(() => (actualizando = null));

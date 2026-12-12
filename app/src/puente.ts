@@ -491,6 +491,13 @@ export type Main = {
     actualizar(): Promise<unknown>;
     alCambiar(fn: (a: unknown) => void): Soltar;
   };
+  /** El aviso de Codex CLI nuevo, con el comando manual si la app no lo puede actualizar. */
+  codex: {
+    version(): Promise<unknown>;
+    descartar(): Promise<void>;
+    actualizar(): Promise<unknown>;
+    alCambiar(fn: (a: unknown) => void): Soltar;
+  };
   /** El aviso de "hay una Trama nueva": `null` si no hay, no se pudo saber o esta instalación no viene de un checkout. */
   trama: {
     version(): Promise<unknown>;

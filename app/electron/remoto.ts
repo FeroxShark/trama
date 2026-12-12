@@ -104,7 +104,7 @@ export type OpcionesRemoto = {
 };
 
 /** Lo que llevan estado entero: del que se perdió varios, sólo le sirve el último. */
-const ESTADOS = new Set(["statusline:cambio", "hilos:cambio", "salud:cambio", "auto:cambio", "claude:version", "agy:version", "tablero:cambio", "nombres:orden", "reinicio:cambio", "maquinas:cambio", "pc:cambio"]);
+const ESTADOS = new Set(["statusline:cambio", "hilos:cambio", "salud:cambio", "auto:cambio", "claude:version", "agy:version", "codex:version", "tablero:cambio", "nombres:orden", "reinicio:cambio", "maquinas:cambio", "pc:cambio"]);
 /** Cuánto de lo avisado se guarda para quien se reconecta. */
 const COLA_MAX = 5000;
 /** Lo más grande que cabe en un mensaje: todas las imágenes, o un adjunto en base64. */

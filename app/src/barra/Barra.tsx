@@ -2488,6 +2488,7 @@ export function Barra() {
   <Reinicio />
   <AvisoClaude />
   <AvisoClaude cual="agy" />
+  <AvisoClaude cual="codex" />
   {/* En la carcasa de Windows el .exe se actualiza con lo suyo (Ajustes > Trama para Windows): acá no. */}
   {carcasa() || carcasaActualiza ? null : <AvisoClaude cual="trama" />}
   <AvisoNovedades />
