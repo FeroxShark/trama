@@ -22,6 +22,8 @@ import { leerAvisoPath } from "./comandos-instalar.js";
 import { irA, ubicar } from "./terminal.js";
 import { textosValidos, type Textos } from "./bandeja.js";
 import { anunciar, avisoValido, estadoValido, type AvisoEspera, type EstadoEspera } from "./espera-aviso.js";
+import { armarCanalesPrivado } from "./privado-canales.js";
+import { privadoAbierta } from "./privado/estado.js";
 
 let recargarVentana: () => void = () => {};
 /** Lo que hace "Recargar" del cartel de error (src/ErrorBoundary.ts): main.ts vuelve a cargar la ventana. */
@@ -153,6 +155,7 @@ export function pedirSalida() {
  * eligió el usuario en el diálogo: devuelve cuántos líderes responden (y no hizo nada), o 0 y el proceso se va.
  */
 export function armarCanalesVentana(salir: (x: { modo: "seguir" | "parar"; forzar: boolean }) => Promise<number>) {
+  armarCanalesPrivado();
   ipcMain.handle("archivo:elegirLogo", (e) => elegirLogo(e));
   // Un archivo de la actividad con la app del sistema (archivo-abrir.ts): sólo imágenes, PDF, medios y documentos, nunca un programa.
   ipcMain.handle("archivo:abrir", (_e, ruta: unknown) => abrirArchivo(typeof ruta === "string" ? ruta.trim().replace(/^~(?=$|[\\\/])/, homedir()) : ruta, (r) => shell.openPath(r)));
@@ -196,6 +199,8 @@ export function armarCanalesVentana(salir: (x: { modo: "seguir" | "parar"; forza
   });
   // «Reportar un bug»: la ventana tal como se ve (antes de abrir el diálogo), en PNG base64.
   ipcMain.handle("ventana:captura", async (e) => {
+    // Con una bóveda abierta, nada de la ventana sale en una captura (ni al reporte).
+    if (privadoAbierta()) return null;
     try {
       return (await e.sender.capturePage()).toPNG().toString("base64");
     } catch (x) {
