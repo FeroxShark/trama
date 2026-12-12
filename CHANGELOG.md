@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.3.55
+
+- Barra:
+  - En «Calientes» se ven los workers de cada líder debajo de él, con su estado; un toque abre el worker.
+  - Los avisos del pie (otra máquina en sólo lectura, versiones nuevas de Trama, Claude Code o Antigravity) ya no son cajas negras: se ven como parte de la barra, todos iguales.
+- Celular:
+  - Ajustes se puede usar: primero la lista de secciones y, al tocar una, la sección a pantalla completa con botón para volver (el atrás del teléfono también vuelve). Controles al ancho de la pantalla y más fáciles de tocar.
+  - Deslizar a la derecha sobre un chat vuelve a la lista; deslizar a la izquierda sobre la lista vuelve al chat.
+
 ## 0.3.54
 
 - Privado:

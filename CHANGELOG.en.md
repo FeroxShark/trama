@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.55
+
+- Sidebar:
+  - «Warm» shows each leader's workers under it, with their state; a tap opens the worker.
+  - The footer notices (another machine in read-only mode, new versions of Trama, Claude Code or Antigravity) are no longer black boxes: they look like part of the sidebar, all alike.
+- Phone:
+  - Settings is usable: first the list of sections and, on tapping one, the section full screen with a back button (the phone's back also returns). Controls fill the screen width and are easier to tap.
+  - Swiping right on a chat goes back to the list; swiping left on the list returns to the chat.
+
 ## 0.3.54
 
 - Private:
