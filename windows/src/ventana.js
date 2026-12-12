@@ -275,6 +275,7 @@ function crearCanalesVentana(o) {
     "privado:parar": () => undefined,
     "privado:borrar": privadoNoDisponible,
     "privado:adjuntar": privadoNoDisponible,
+    "privado:transcribir": privadoNoDisponible,
     "privado:tocar": () => undefined,
     "privado:ajustes": () => ({ bloqueoMin: 15, pantallaNegra: true, local: null }),
     "privado:ajustar": privadoNoDisponible,

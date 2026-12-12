@@ -521,6 +521,7 @@ const trama = typeof process !== "undefined" && process.type === "renderer" && p
     parar: (id: string): Promise<void> => invocar("privado:parar", id),
     borrar: (id: string) => invocar("privado:borrar", id),
     adjuntar: (id: string, nombre: string, datos: Uint8Array) => invocar("privado:adjuntar", id, nombre, datos),
+    transcribir: (wav: Uint8Array) => invocar("privado:transcribir", wav),
     tocar: () => void invocar("privado:tocar"),
     ajustes: () => invocar("privado:ajustes"),
     ajustar: (x: unknown) => invocar("privado:ajustar", x),

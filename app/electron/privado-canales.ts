@@ -13,6 +13,9 @@ import { resolverClaude } from "./binario.ts";
 import { localesDeclarados } from "./locales-config.ts";
 import { ErrorModelo, modeloPrivado, puertoLoopback } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
+import { MODELO_TURBO } from "./dictado-modelos.ts";
+import { leerPreferencias } from "./preferencias.ts";
+import { transcribirPrivado } from "./privado-dictado.ts";
 import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
 import { crearBloqueo } from "./privado/bloqueo.ts";
@@ -214,6 +217,8 @@ export function armarCanalesPrivado(): void {
     emitir: (e) => {
       if (emisor && !emisor.isDestroyed()) emisor.send("privado:evento", e);
     },
+    // El modelo es el de Ajustes del dictado normal (preferencias.json); sin elegir, Turbo si Handy lo tiene bajado.
+    transcribir: async (wav, raiz) => transcribirPrivado(wav, { raiz, modelo: (await leerPreferencias()).dictadoModelo, porDefecto: MODELO_TURBO }),
     partes: {
       disponible: soporte,
       existe: boveda.existe,

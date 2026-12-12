@@ -23,6 +23,7 @@ export interface PuentePrivado {
   parar(id: string): Promise<void>;
   borrar(id: string): Promise<Res>;
   adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
+  transcribir(wav: Uint8Array): Promise<Res<{ texto: string }>>;
   tocar(): void;
   ajustes(): Promise<AjustesPrivado>;
   ajustar(x: Partial<AjustesPrivado>): Promise<Res>;

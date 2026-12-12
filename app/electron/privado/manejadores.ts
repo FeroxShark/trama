@@ -35,10 +35,12 @@ export type Deps = {
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
   emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string }): void;
+  /** El dictado: el WAV se transcribe dentro de la bóveda abierta en `raiz` (electron/privado-dictado.ts). */
+  transcribir(wav: Uint8Array, raiz: string): Promise<string>;
   partes?: typeof partesReales;
 };
 
-type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta";
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta" | "dictado";
 type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
 const exito = { ok: true } as const;
 type Exito = typeof exito;
@@ -53,7 +55,7 @@ function deError(error: unknown): Fallo {
     if (error && typeof error === "object" && "codigo" in error) {
       const codigo = error.codigo;
       if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre"
-        || codigo === "modelo" || codigo === "slots" || codigo === "lanzar" || codigo === "falta") return fallo(codigo);
+        || codigo === "modelo" || codigo === "slots" || codigo === "lanzar" || codigo === "falta" || codigo === "dictado") return fallo(codigo);
     }
   } catch {
     // Un error ajeno puede incluso fallar al leer su código.
@@ -242,7 +244,7 @@ export function crearManejadores(deps: Deps) {
   function activo() {
     if (!ciclo?.privado || !ciclo.bloqueo || !ciclo.sesion || ciclo.cierre) throw { codigo: "cerrada" };
     ciclo.bloqueo.tocar();
-    return { privado: ciclo.privado, sesion: ciclo.sesion };
+    return { privado: ciclo.privado, sesion: ciclo.sesion, bloqueo: ciclo.bloqueo };
   }
 
   async function modificar<T>(hacer: () => Promise<T>) {
@@ -356,6 +358,17 @@ export function crearManejadores(deps: Deps) {
         return { ...exito, ruta: await guardado };
       } finally {
         adjuntosEnCurso.delete(guardado);
+      }
+    }),
+    "privado:transcribir": (datos: unknown) => intentarAsync(async () => {
+      if (!isUint8Array(datos)) return fallo("falta");
+      const { sesion, bloqueo } = activo();
+      // Mientras Handy transcribe no corre el bloqueo por inactividad: puede tardar más que el minuto mínimo de Ajustes.
+      bloqueo.turnoEmpieza();
+      try {
+        return { ...exito, texto: await deps.transcribir(datos, sesion.raiz) };
+      } finally {
+        bloqueo.turnoTermina();
       }
     }),
     "privado:tocar": () => intentar(() => {
