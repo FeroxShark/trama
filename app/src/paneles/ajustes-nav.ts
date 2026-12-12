@@ -4,7 +4,7 @@
 import type { Clave, ClaveSola } from "../i18n";
 import { TIPOS } from "../../electron/modelos-tipos";
 
-export const CATS = ["cuentas", "modelos", "cupos", "locales", "opencode", "dsh", "conectores", "celular", "actualizaciones", "proyectos", "general", "guia"] as const;
+export const CATS = ["cuentas", "modelos", "cupos", "locales", "opencode", "dsh", "conectores", "celular", "actualizaciones", "proyectos", "privado", "general", "guia"] as const;
 export type CatId = (typeof CATS)[number];
 
 /**
@@ -14,7 +14,7 @@ export type CatId = (typeof CATS)[number];
 export const GRUPOS: readonly { id: "modelos" | "conexiones" | "trama"; titulo: ClaveSola; cats: readonly CatId[] }[] = [
   { id: "modelos", titulo: "aj.grupo.modelos", cats: ["modelos", "cupos", "locales", "opencode", "dsh"] },
   { id: "conexiones", titulo: "aj.grupo.conexiones", cats: ["cuentas", "conectores", "celular"] },
-  { id: "trama", titulo: "aj.grupo.trama", cats: ["proyectos", "actualizaciones", "general", "guia"] },
+  { id: "trama", titulo: "aj.grupo.trama", cats: ["proyectos", "actualizaciones", "privado", "general", "guia"] },
 ];
 
 export const esCat = (x: unknown): x is CatId => typeof x === "string" && (CATS as readonly string[]).includes(x);
@@ -95,6 +95,13 @@ export const ITEMS: readonly Item[] = [
   { cat: "proyectos", nombre: "lmp.titulo", que: "lmp.intro", sin: "limpiar limpieza clean cleanup worktrees puestos ramas branches borrar delete viejas old integradas integrated disco disk espacio space build target node_modules pa" },
   { cat: "proyectos", nombre: "lmp.auto", que: "lmp.autoQue", sin: "limpiar limpieza automatico automatic solo auto clean cleanup worktrees ramas branches apagado prendido off on" },
   { cat: "proyectos", nombre: "lmp.dias", que: null, sin: "dias days antiguedad age viejo old limpiar limpieza clean cleanup worktrees ramas branches" },
+
+  { cat: "privado", nombre: "aj.privado.estado", que: "aj.privado.estadoQue", sin: "privado private boveda vault cifrado encrypted carpeta folder estado status abierta open bloqueado locked crear create" },
+  { cat: "privado", nombre: "aj.privado.bloqueo", que: "aj.privado.bloqueoQue", sin: "privado private bloqueo lock bloquear inactividad inactivity minutos minutes auto tiempo timeout" },
+  { cat: "privado", nombre: "aj.privado.pantalla", que: "aj.privado.pantallaQue", sin: "privado private pantalla screen negro black capturas screenshot compartir share captura sharing" },
+  { cat: "privado", nombre: "aj.privado.modelo", que: "aj.privado.modeloQue", sin: "privado private modelo model local ollama llama gpu chat" },
+  { cat: "privado", nombre: "aj.privado.frase", que: "aj.privado.fraseQue", sin: "privado private frase contraseña contrasena password passphrase cambiar change clave key repetir" },
+  { cat: "privado", nombre: "aj.privado.rescate", que: "aj.privado.rescateQue", sin: "privado private clave rescate recovery key respaldo backup perder lose bóveda vault cifrado" },
 
   { cat: "general", nombre: "ajustes.idioma", que: "ajustes.idiomaQue", sin: "language english espanol ingles spanish traduccion idioma" },
   { cat: "general", nombre: "ajustes.tema", que: "ajustes.temaQue", sin: "theme tema color colores oscuro dark claro light sistema system modo apariencia appearance grafito graphite tinta ink carbon charcoal shell catppuccin tokyo gruvbox nord rosepine dracula contraste contrast daltonismo mio personalizado" },

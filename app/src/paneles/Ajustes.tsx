@@ -29,6 +29,7 @@ import { carcasaActualiza } from "../carcasa";
 import { Carcasa } from "./AjustesCarcasa";
 import { Novedades } from "./AjustesNovedades";
 import { AjustesMarco, Cat } from "./AjustesNav";
+import { AjustesPrivado } from "./AjustesPrivado";
 import { ErrorCarga } from "./ErrorCarga";
 import { useIdioma } from "../i18n/react";
 import { enOtros, Fijo } from "../i18n/Fijo";
@@ -390,6 +391,7 @@ export function Ajustes() {
           <SaludTrama Dato={Dato} />
           <Novedades Dato={Dato} />
         </Cat>
+        <AjustesPrivado Dato={Dato} />
         <Proyectos />
         <Guia />
       </AjustesMarco>
