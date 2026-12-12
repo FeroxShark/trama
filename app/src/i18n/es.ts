@@ -2978,6 +2978,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.carpetaRara": "Esa carpeta no sirve",
   "modelo.agyOpus": "Claude Opus 5.5 por Google (agy) · usa el cupo de Google AI",
   "modelo.agySonnet": "Claude Sonnet 5.5 por Google (agy) · usa el cupo de Google AI",
+  "modelo.gpt63astra": "GPT-6.3 Astra de OpenAI (codex) · usa tu suscripción de ChatGPT",
+  "modelo.gpt62sol": "GPT-6.2 Sol de OpenAI (codex) · usa tu suscripción de ChatGPT",
   "modelo.gpt61sol": "GPT-6.1 Sol de OpenAI (codex) · usa tu suscripción de ChatGPT",
   "modelo.gpt6sol": "GPT-6 Sol de OpenAI (codex) · usa tu suscripción de ChatGPT",
   "modelo.gpt6luna": "GPT-6 Luna de OpenAI (codex) · más liviano · usa tu suscripción de ChatGPT",

@@ -150,6 +150,8 @@ const GEMINI: ModeloDef[] = [
  */
 const codex = (id: string, nombre: string, desc: ModeloDef["desc"]): ModeloDef => ({ id: `codex:${id}`, clave: `codex:${id}`, empresa: "openai", nombre, desc, efforts: EFFORTS_CODEX, effortDefecto: "medium" });
 const OPENAI: ModeloDef[] = [
+  codex("gpt-6.3-astra", "GPT-6.3 Astra · OpenAI", "modelo.gpt63astra"),
+  codex("gpt-6.2-sol", "GPT-6.2 Sol · OpenAI", "modelo.gpt62sol"),
   codex("gpt-6.1-sol", "GPT-6.1 Sol · OpenAI", "modelo.gpt61sol"),
   codex("gpt-6-sol", "GPT-6 Sol · OpenAI", "modelo.gpt6sol"),
   codex("gpt-6-luna", "GPT-6 Luna · OpenAI", "modelo.gpt6luna"),

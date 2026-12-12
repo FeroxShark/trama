@@ -2992,6 +2992,8 @@ export const en = {
   "main.carpetaRara": "That folder is not valid",
   "modelo.agyOpus": "Claude Opus 5.5 through Google (agy) · uses Google AI quota",
   "modelo.agySonnet": "Claude Sonnet 5.5 through Google (agy) · uses Google AI quota",
+  "modelo.gpt63astra": "OpenAI GPT-6.3 Astra (codex) · uses your ChatGPT subscription",
+  "modelo.gpt62sol": "OpenAI GPT-6.2 Sol (codex) · uses your ChatGPT subscription",
   "modelo.gpt61sol": "OpenAI GPT-6.1 Sol (codex) · uses your ChatGPT subscription",
   "modelo.gpt6sol": "OpenAI GPT-6 Sol (codex) · uses your ChatGPT subscription",
   "modelo.gpt6luna": "OpenAI GPT-6 Luna (codex) · lighter · uses your ChatGPT subscription",
