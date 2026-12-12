@@ -32,7 +32,7 @@ import { Leyendo } from "./Leyendo";
 import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
-import { esTactil } from "../angosto";
+import { esAngosto, esTactil } from "../angosto";
 import { pintorCache } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
@@ -568,17 +568,18 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const [cruce, setCruce] = useState<string | null>(null);
   const cruceDatos = cruce ? datosCambio(cruce) : null;
   const caja = useRef<HTMLTextAreaElement>(null);
-  // La fila de abajo de la caja nunca baja a un segundo renglón: si no entra, se compacta de a un paso (0 todo; 1 el modo en ícono;
-  // 2 modelo y esfuerzo en un solo chip; 3 los chips sin adorno y con puntos suspensivos). Se prueba cada paso hasta que no sobre ancho.
+  // En escritorio se compacta de a un paso: 0 todo, 1 modo en ícono, 2 esfuerzo en ícono y 3 chips sin adornos.
+  // En una ventana angosta los selectores tienen su propia fila y conservan el texto.
   const barra = useRef<HTMLDivElement>(null);
   const [nivel, setNivel] = useState(0);
   const ajustarBarra = useCallback(() => {
     const b = barra.current;
     if (!b) return;
     let n = 0;
-    for (; n < 3; n++) {
+    const limite = esAngosto() ? 0 : 3;
+    for (; n < limite; n++) {
       b.dataset.nivel = String(n);
-      // En el celular los chips pueden achicarse (flex-shrink) sin desbordar la fila: un chip recortado también cuenta como que no entra.
+      // Un chip recortado también cuenta como que no entra.
       const recortado = [...b.querySelectorAll<HTMLElement>(".pbtn")].some((p) => p.offsetParent && p.scrollWidth > p.clientWidth + 1);
       if (b.scrollWidth <= b.clientWidth + 1 && !recortado) break;
     }
@@ -1835,7 +1836,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 className="modo"
                 style={{ color: ASPECTO[modo].color }}
                 // Con el dedo no hay Shift+Tab, y en angosto el chip es sólo el símbolo: el tooltip dice el modo.
-                data-tip={modoFijo ? tr(modoFijo) : esTactil() ? tr(ASPECTO[modo].clave) : nivel >= 1 ? `${tr(ASPECTO[modo].clave)} · Shift+Tab` : "Shift+Tab"}
+                data-tip={modoFijo ? tr(modoFijo) : esTactil() ? tr(ASPECTO[modo].clave) : (nivel >= 1 || esAngosto()) ? `${tr(ASPECTO[modo].clave)} · Shift+Tab` : "Shift+Tab"}
                 aria-disabled={modoFijo ? true : undefined}
                 data-fijo={modoFijo ? "" : undefined}
                 aria-label={tr("modo.tip", { modo: tr(ASPECTO[modo].clave) })}
@@ -1845,63 +1846,64 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 <span aria-hidden>{ASPECTO[modo].icono === "avance" ? <FastForward size={13} strokeWidth={2} /> : <Pause size={13} strokeWidth={2} />}</span>
                 <span className="modo-t">{tr(ASPECTO[modo].clave)}</span>
               </button>
-              <Selector
-                etiqueta={tr("comun.modelo")}
-                opciones={modelosEnTurno}
-                senalAbrir={senalModelo}
-                pestana={proveedorLibre(MODELOS, cupos)}
-                cupos={cupos}
-                cuposColumnas={cuposColumnas}
-                valor={modelo}
-                alElegir={elegirModelo}
-                confirmar={datosCambio}
-                confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
-                chip={<span className="chip" />}
-                columnas
-                pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
-                abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}
-              />
-              {/* Un modelo sin niveles (Ollama) no tiene qué elegir acá. */}
-              {effortsDe(modelo).length ? (
-                // El chip con el nivel; abre un deslizador con Ultracode y Fast (sólo en los modelos de Anthropic que los traen). La rueda sobre el chip lo sube o lo baja.
-                <Esfuerzo
-                  modelo={nombreModelo(modelo).split(" · ")[0]!}
-                  niveles={effortsOpciones(modelo)}
-                  valor={effort}
-                  alElegir={elegirEffort}
-                  pendiente={pend.effort ? tr("selector.pendienteTip", { actual: effortDe(l?.effort, turnoModelo) ?? "" }) : undefined}
-                  ultracode={ultracode}
-                  alUltracode={esClaudeOficial(modelo) && !esLocal(modelo) ? (v) => elegirExtra("ultracode", v) : undefined}
-                  fast={fast && soportaFast(modelo)}
-                  alFast={soportaFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
-                  abierto={MODO.captura === "esfuerzo" || MODO.captura === "local-esfuerzo"}
-                  avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
-                />
-              ) : esOpencode(modelo) || esDsh(modelo) ? (
-                // Sin niveles que elegir: la píldora sigue, apagada y diciendo por qué (así no parece que falta algo).
-                <div className="pick" data-tip={tr(esOpencode(modelo) ? "effort.sinNivelesOpencodeTip" : "effort.sinNivelesTip")}>
-                  <button type="button" className="pbtn" data-sin-esfuerzo disabled aria-label={`${tr("comun.esfuerzo")}: ${tr("effort.sinNiveles")}`}>
-                    {tr("effort.sinNiveles")}
-                  </button>
-                </div>
-              ) : null}
-              {!l && hayVarias(maquinas) ? (
+              <div className="barra-selectores">
                 <Selector
-                  etiqueta={tr("maquina.elegir")}
-                  opciones={opcionesMaquina(maquinas)}
-                  valor={maquinaNueva ?? maquinas.esta.id}
-                  alElegir={setMaquinaNueva}
-                  disabled={enviando}
-                  abierto={MODO.captura?.startsWith("maquinas-selector")}
+                  etiqueta={tr("comun.modelo")}
+                  opciones={modelosEnTurno}
+                  senalAbrir={senalModelo}
+                  pestana={proveedorLibre(MODELOS, cupos)}
+                  cupos={cupos}
+                  cuposColumnas={cuposColumnas}
+                  valor={modelo}
+                  alElegir={elegirModelo}
+                  confirmar={datosCambio}
+                  confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
+                  chip={<span className="chip" />}
+                  columnas
+                  pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
+                  abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}
                 />
-              ) : null}
-              {/* Sólo Claude de esta máquina y con más de una cuenta de Claude; con un turno en curso no se cambia (vale desde el próximo mensaje). */}
-              {!maquinaDe && familiaDe(modelo) === "claude" && !esLocal(modelo) ? (
-                <CuentaLider valor={l ? (l.cuenta ?? "claude") : cuentaNueva} alElegir={elegirCuenta} disabled={enviando || (!!l && (ocupado || !app))} abierto={MODO.captura === "cuenta-lider"} />
-              ) : null}
-              {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
+                {/* Un modelo sin niveles (Ollama) no tiene qué elegir acá. */}
+                {effortsDe(modelo).length ? (
+                  // El chip con el nivel; abre un deslizador con Ultracode y Fast (sólo en los modelos de Anthropic que los traen). La rueda sobre el chip lo sube o lo baja.
+                  <Esfuerzo
+                    modelo={nombreModelo(modelo).split(" · ")[0]!}
+                    niveles={effortsOpciones(modelo)}
+                    valor={effort}
+                    alElegir={elegirEffort}
+                    pendiente={pend.effort ? tr("selector.pendienteTip", { actual: effortDe(l?.effort, turnoModelo) ?? "" }) : undefined}
+                    ultracode={ultracode}
+                    alUltracode={esClaudeOficial(modelo) && !esLocal(modelo) ? (v) => elegirExtra("ultracode", v) : undefined}
+                    fast={fast && soportaFast(modelo)}
+                    alFast={soportaFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
+                    abierto={MODO.captura === "esfuerzo" || MODO.captura === "local-esfuerzo"}
+                    avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
+                  />
+                ) : esOpencode(modelo) || esDsh(modelo) ? (
+                  // Sin niveles que elegir: la píldora sigue, apagada y diciendo por qué (así no parece que falta algo).
+                  <div className="pick" data-tip={tr(esOpencode(modelo) ? "effort.sinNivelesOpencodeTip" : "effort.sinNivelesTip")}>
+                    <button type="button" className="pbtn" data-sin-esfuerzo disabled aria-label={`${tr("comun.esfuerzo")}: ${tr("effort.sinNiveles")}`}>
+                      {tr("effort.sinNiveles")}
+                    </button>
+                  </div>
+                ) : null}
+                {!l && hayVarias(maquinas) ? (
+                  <Selector
+                    etiqueta={tr("maquina.elegir")}
+                    opciones={opcionesMaquina(maquinas)}
+                    valor={maquinaNueva ?? maquinas.esta.id}
+                    alElegir={setMaquinaNueva}
+                    disabled={enviando}
+                    abierto={MODO.captura?.startsWith("maquinas-selector")}
+                  />
+                ) : null}
+                {/* Sólo Claude de esta máquina y con más de una cuenta de Claude; con un turno en curso no se cambia (vale desde el próximo mensaje). */}
+                {!maquinaDe && familiaDe(modelo) === "claude" && !esLocal(modelo) ? (
+                  <CuentaLider valor={l ? (l.cuenta ?? "claude") : cuentaNueva} alElegir={elegirCuenta} disabled={enviando || (!!l && (ocupado || !app))} abierto={MODO.captura === "cuenta-lider"} />
+                ) : null}
+                {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
+              </div>
               <span className="esp" />
-              {/* Lo de la derecha va junto: si la fila no entra, se parte lo de la izquierda y esto queda a la derecha de la última línea. */}
               <div className="barra-der">
               <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />
               {app && ocupado ? (

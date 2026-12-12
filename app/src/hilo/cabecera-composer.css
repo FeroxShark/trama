@@ -199,3 +199,67 @@
 .hilo .caja .barra-c[data-nivel="3"] .pbtn {
   overflow: hidden;
 }
+
+@media (max-width: 35rem) {
+  .hilo .caja:has(.barra-c) {
+    padding-inline: var(--esp-3);
+  }
+  .hilo .caja .barra-c {
+    flex-wrap: wrap;
+    gap: var(--esp-1);
+    reading-flow: flex-visual;
+  }
+  /* Los selectores pasan arriba. Si hay más de los que entran, bajan de a un chip entero. */
+  .barra-c .barra-selectores {
+    display: flex;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--esp-1);
+    order: -1;
+  }
+  .barra-selectores > .pick {
+    max-width: 100%;
+  }
+  .hilo .caja .barra-selectores .pbtn {
+    max-width: 100%;
+    height: auto;
+    padding: var(--esp-1) var(--esp-2);
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: normal;
+  }
+  .barra-selectores .pbtn :is(.chev, .chip),
+  .barra-selectores .cl-chip svg,
+  .barra-c .modo-t {
+    display: none;
+  }
+  .hilo .caja .barra-der {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--esp-1);
+  }
+  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .prim) {
+    width: 44px;
+    height: 44px;
+  }
+  .hilo .caja .barra-c .modo {
+    justify-content: center;
+    margin-right: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 23rem) {
+  .hilo .caja .barra-selectores .pbtn {
+    padding-inline: var(--esp-1-5);
+  }
+  .barra-selectores .esf-chip .nivel {
+    display: none;
+  }
+}

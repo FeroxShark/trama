@@ -2209,14 +2209,18 @@ html[data-titulo-nativo] #root::after {
 .caja textarea:disabled {
   cursor: not-allowed;
 }
-/* Una sola fila a cualquier ancho: Lider.tsx la compacta por pasos (data-nivel) hasta que no sobre. Nunca baja a un segundo renglón. */
+/* En escritorio, Lider.tsx compacta la fila por pasos (data-nivel) para que entre. */
 .barra-c {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--esp-1);
 }
-.barra-c > * {
+.barra-selectores {
+  display: contents;
+}
+.barra-c > *,
+.barra-selectores > * {
   flex: none;
 }
 .barra-c > .esp {
@@ -2254,7 +2258,7 @@ html[data-titulo-nativo] #root::after {
 .barra-c[data-nivel="3"] .pbtn :is(.chev, .chip) {
   display: none;
 }
-.barra-c[data-nivel="3"] > .pick:has(> .pbtn) {
+.barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .pbtn) {
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -2262,7 +2266,7 @@ html[data-titulo-nativo] #root::after {
   max-width: 100%;
   padding: 0 var(--esp-2);
 }
-/* El grupo de la derecha (contexto, Parar, micrófono, enviar) nunca se separa ni queda solo a la izquierda: pegado al borde derecho de la última línea. */
+/* Contexto, Parar, programar, micrófono y enviar se alinean a la derecha. */
 .barra-der {
   display: flex;
   flex: none;
@@ -2270,7 +2274,7 @@ html[data-titulo-nativo] #root::after {
   gap: var(--esp-1);
   margin-left: auto;
 }
-.barra-c > .pick:has(> .pbtn) {
+.barra-selectores > .pick:has(> .pbtn) {
   min-width: 0;
 }
 .pick {
@@ -2356,7 +2360,7 @@ html[data-titulo-nativo] #root::after {
 .barra-c:is([data-nivel="2"], [data-nivel="3"]) .esf-chip-n {
   display: none;
 }
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) > .pick:has([data-sin-esfuerzo]) {
+.barra-c:is([data-nivel="2"], [data-nivel="3"]) .barra-selectores > .pick:has([data-sin-esfuerzo]) {
   display: none;
 }
 /* Ultracode prendido: «máximo poder». Un campo de cuadraditos pixelados violeta, rosa y rojo que se corre y cambia de color
@@ -6100,6 +6104,8 @@ summary.sis-div-t:hover,
   /* En el celular los paneles de vidrio ocupan la pantalla entera: sin marco, sin radio ni sombra. */
   .app {
     position: relative;
+    /* La letra agrandada no puede empujar el borde de la app fuera de la pantalla. */
+    min-width: 0;
     padding: 0;
   }
   .barra-cuerpo,
@@ -6158,62 +6164,8 @@ summary.sis-div-t:hover,
     grid-template-columns: 1.0625rem minmax(0, 1fr) auto;
     grid-template-areas: "m n s" ". d d";
   }
-  /* La fila de abajo de la caja, siempre una sola y con el enviar a la derecha, también a 360 px:
-     el chip del modo queda en su símbolo, con su color (el nombre largo, "bypass permissions on",
-     tiraba el enviar a otra fila); los selectores conservan su texto y pierden el adorno. */
-  .barra-c {
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-  .barra-c > * {
-    flex: none;
-  }
-  .barra-c > .esp {
-    flex: 1;
-  }
-  .barra-c :is(.clip, .ctx) {
-    width: 2rem;
-  }
-  /* Dictar a 360 px: en reposo sólo el micrófono; grabando, el contador; transcribiendo, el aro (el texto sale en la nota de abajo). */
-  .barra-c .dic-b {
-    min-width: 2rem;
-    padding: 0 var(--esp-1-5);
-  }
+  /* Dictar: en reposo sólo el micrófono; grabando, el contador; transcribiendo, el aro (el texto sale en la nota de abajo). */
   .dic-b:not([data-fase="grabando"]) .dic-t {
-    display: none;
-  }
-  .barra-c .pbtn {
-    gap: var(--esp-1-5);
-    padding: 0 var(--esp-1-5);
-    font-size: var(--letra-3);
-  }
-  .barra-c .pbtn :is(.chev, .chip) {
-    display: none;
-  }
-  .modo {
-    justify-content: center;
-    min-width: 2rem;
-    margin-right: 0;
-    padding: 0 var(--esp-1-5);
-  }
-  .modo-t {
-    display: none;
-  }
-  /* Si igual no entrara (un nombre de modelo más largo), lo que cede es el selector, nunca el enviar. */
-  .barra-c > .pick:has(> .pbtn) {
-    min-width: 0;
-    flex-shrink: 1;
-  }
-  .barra-c .pbtn {
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  /* El contexto del modelo local (32K) no cede: son tres caracteres, y sin el ícono. */
-  .barra-c > .pick:has(> .cl-chip) {
-    flex-shrink: 0;
-  }
-  .barra-c .cl-chip svg {
     display: none;
   }
   /* Los menús de la caja (modelo, esfuerzo, contexto): del ancho de la caja y arriba de ella, no del botón. */
@@ -6486,15 +6438,6 @@ summary.sis-div-t:hover,
   /* En una tabla, lo que no tiene espacios se parte antes: la pantalla es la mitad. */
   .tabla :is(th, td) {
     max-width: 13rem;
-  }
-}
-@media (max-width: 23rem) {
-  .barra-c .nivel {
-    display: none;
-  }
-  /* Respondiendo en 360 px no entran Parar y el micrófono sin cortar el nombre del modelo: el micrófono espera (si ya graba, se queda). */
-  .barra-c:has(.barra-der > .btn2) .dic:is([data-fase="libre"], [data-fase="error"]) {
-    display: none;
   }
 }
 @media (pointer: coarse) {
