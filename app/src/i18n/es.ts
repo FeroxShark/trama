@@ -4844,4 +4844,13 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.error.lanzar": "No se pudo iniciar el chat.",
   "privado.error.falta": "Falta un requisito para usar Privado.",
   "privado.error.generico": "Algo salió mal. Intentá de nuevo.",
+  "privado.dictado.dictar": "Dictar",
+  "privado.dictado.parar": "Parar dictado",
+  "privado.dictado.grabando": "Grabando",
+  "privado.dictado.transcribiendo": "Transcribiendo…",
+  "privado.dictado.nota": "Este micrófono no guarda lo dictado. Alt+E sí queda en el historial de Handy.",
+  "privado.dictado.error.dictado": "No se pudo transcribir lo dictado. Probá de nuevo.",
+  "privado.dictado.error.falta": "Falta un requisito para dictar.",
+  "privado.dictado.error.cerrada": "La carpeta está bloqueada. Abrila para dictar.",
+  "privado.dictado.error.generico": "No se pudo dictar. Probá de nuevo.",
 };

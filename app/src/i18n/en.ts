@@ -4858,4 +4858,13 @@ export const en = {
   "privado.error.lanzar": "Couldn’t start the chat.",
   "privado.error.falta": "A requirement for using Private is missing.",
   "privado.error.generico": "Something went wrong. Try again.",
+  "privado.dictado.dictar": "Dictate",
+  "privado.dictado.parar": "Stop dictation",
+  "privado.dictado.grabando": "Recording",
+  "privado.dictado.transcribiendo": "Transcribing…",
+  "privado.dictado.nota": "This microphone does not keep what you dictate. Alt+E is kept in Handy's history.",
+  "privado.dictado.error.dictado": "Couldn't transcribe what you dictated. Try again.",
+  "privado.dictado.error.falta": "A requirement for dictation is missing.",
+  "privado.dictado.error.cerrada": "The folder is locked. Open it to dictate.",
+  "privado.dictado.error.generico": "Couldn't dictate. Try again.",
 } as const;
