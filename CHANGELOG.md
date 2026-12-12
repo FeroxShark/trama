@@ -1,5 +1,21 @@
 # Cambios
 
+## 0.3.52
+
+- Privado (nuevo, sólo Linux): una sección aparte para trabajo privado. Vive en una carpeta cifrada que se abre con una frase que no se guarda, y la atiende sólo un modelo local, sin internet. Ningún otro líder ni worker la ve, y nada del chat va a registros, títulos, notificaciones ni reportes. Se entra por el candado del pie de la barra; Ajustes > Privado crea la carpeta, cambia la frase, muestra la clave de rescate y elige el modelo. Necesita `gocryptfs` y `bwrap`.
+  - Se bloquea sola a los 15 min sin uso (ajustable), al ocultar o cerrar la ventana y con «Bloquear». Un turno en curso lo pospone 30 min como máximo.
+  - En Hyprland, la ventana sale en negro en capturas y al compartir pantalla mientras Privado está abierto.
+  - «Dictar» transcribe con Handy dentro de la carpeta cifrada y no guarda la transcripción. El dictado con Alt+E no cambia.
+  - Usa el primer modelo local declarado que tenga sus archivos o, si no, Qwen 4. No lo usa si el servidor deja ver lo que se le manda (`/slots`) o si puede volcar su memoria al disco; lo revisa antes de cada turno.
+  - `pa` no lanza workers desde la carpeta de Privado.
+  - Protege de accidentes, no de alguien que entra adrede con tu usuario. Sin la frase ni la clave de rescate no se recupera nada.
+- Debate entre modelos: informe de contexto. Antes de la primera ronda, hasta 3 lectores (un modelo chico con cupo libre) revisan el proyecto en sólo lectura y les pasan un informe a los que debaten. Viene prendido, se apaga en el diálogo y la estimación de llamadas lo cuenta. Al prender «Debate» se sugieren Fable 5.2 y GPT-6.3 Astra si los dos se pueden elegir.
+- ChatGPT: GPT-6.3 Astra y GPT-6.2 Sol entran en la lista de modelos del debate y de «Revisar con otro modelo». El reparto no elige Astra por su cuenta para workers.
+- Codex CLI: el pie de la barra avisa cuando hay una versión nueva y la instala con un clic, igual que con Claude Code y Antigravity. Si Codex no se instaló con npm, muestra el comando para copiar.
+- Qwen 4 local: la espera de carga pasa de 60 s a 5 min. La carga en frío tarda más de un minuto y el worker caía a otro modelo.
+- Celular: HTTPS automático con Tailscale Serve, para poder instalar la app. Si falta habilitarlo, Ajustes dice qué hacer.
+- Celular: la cabecera del hilo y el compositor tienen sus propios estilos, separados del resto.
+
 ## 0.3.51
 
 - Workers en otra máquina: el proyecto se acepta igual que en `pa` local, por el slug de la carpeta (`bootstrap`) o por el nombre con espacios (`Bootstrap NAS`). Antes la otra máquina respondía «proyecto-desconocido» y la herramienta, «proyecto inválido».

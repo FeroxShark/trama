@@ -1,5 +1,21 @@
 # Changes
 
+## 0.3.52
+
+- Private (new, Linux only): a separate section for private work. It lives in an encrypted folder opened with a passphrase that is never stored, and only a local model serves it, with no internet. No other leader or worker sees it, and nothing from the chat goes to logs, titles, notifications or reports. You enter through the lock at the bottom of the sidebar; Settings > Private creates the folder, changes the passphrase, shows the recovery key and picks the model. Needs `gocryptfs` and `bwrap`.
+  - It locks itself after 15 min of no use (adjustable), when the window is hidden or closed, and with "Lock". A running turn postpones it 30 min at most.
+  - On Hyprland, the window comes out black in screenshots and screen sharing while Private is open.
+  - "Dictate" transcribes with Handy inside the encrypted folder and does not keep the transcription. Dictation with Alt+E does not change.
+  - It uses the first declared local model that has its files or, failing that, Qwen 4. It does not use it if the server exposes what it receives (`/slots`) or can dump its memory to disk; it checks before every turn.
+  - `pa` does not launch workers from the Private folder.
+  - It protects from accidents, not from someone who gets in on purpose with your user. Without the passphrase or the recovery key nothing can be recovered.
+- Debate between models: context report. Before the first round, up to 3 readers (a small model with free quota) go through the project read-only and hand a report to the debaters. It is on by default, can be turned off in the dialog, and the call estimate counts it. Turning "Debate" on suggests Fable 5.2 and GPT-6.3 Astra if both can be picked.
+- ChatGPT: GPT-6.3 Astra and GPT-6.2 Sol join the model list of the debate and of "Review with another model". Reparto does not pick Astra on its own for workers.
+- Codex CLI: the bottom of the sidebar tells you when a new version is out and installs it with one click, the same as Claude Code and Antigravity. If Codex was not installed with npm, it shows the command to copy.
+- Local Qwen 4: the load wait goes from 60 s to 5 min. A cold load takes more than a minute and the worker fell back to another model.
+- Phone: automatic HTTPS with Tailscale Serve, so the app can be installed. If it still needs enabling, Settings says what to do.
+- Phone: the thread header and the composer have their own styles, separate from the rest.
+
 ## 0.3.51
 
 - Workers on another machine: the project is accepted the same way local `pa` does, by the folder slug (`bootstrap`) or by a name with spaces (`Bootstrap NAS`). Before, the other machine answered "proyecto-desconocido" and the tool, "proyecto inválido".
