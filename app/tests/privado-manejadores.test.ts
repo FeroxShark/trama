@@ -261,11 +261,21 @@ test("ajustes usan defectos y recortan los minutos al guardar sólo las claves c
   assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: 999, pantallaNegra: false, local: "local", otra: 1 }), ok);
   assert.deepEqual(JSON.parse(readFileSync(deps.rutaAjustes, "utf8")), { bloqueoMin: 120, pantallaNegra: false, local: "local" });
   assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: -1 }), ok);
-  assert.deepEqual(m["privado:ajustes"](), { ...porDefecto, bloqueoMin: 1 });
+  // Un parcial deja lo guardado en las claves que no vinieron: el minuto recorta, lo demás sigue como estaba.
+  assert.deepEqual(m["privado:ajustes"](), { bloqueoMin: 1, pantallaNegra: false, local: "local" });
   writeFileSync(deps.rutaAjustes, '{"bloqueoMin":0,"pantallaNegra":"no","local":[]}');
   assert.deepEqual(m["privado:ajustes"](), porDefecto);
   writeFileSync(deps.rutaAjustes, "{");
   assert.deepEqual(m["privado:ajustes"](), porDefecto);
+});
+
+test("ajustar con un parcial cambia sólo esa clave y conserva lo guardado", async (t) => {
+  const { m, deps } = preparar(t);
+  assert.deepEqual(await m["privado:ajustar"]({ pantallaNegra: false, local: "equipo" }), ok);
+  assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: 30 }), ok);
+  const esperado = { bloqueoMin: 30, pantallaNegra: false, local: "equipo" };
+  assert.deepEqual(m["privado:ajustes"](), esperado);
+  assert.deepEqual(JSON.parse(readFileSync(deps.rutaAjustes, "utf8")), esperado);
 });
 
 test("pedir bloqueo sin turno, al terminarlo o al alcanzar el tope", async (t) => {

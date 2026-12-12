@@ -38,7 +38,7 @@ export type Deps = {
   partes?: typeof partesReales;
 };
 
-type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "lanzar" | "falta";
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta";
 type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
 const exito = { ok: true } as const;
 type Exito = typeof exito;
@@ -53,7 +53,7 @@ function deError(error: unknown): Fallo {
     if (error && typeof error === "object" && "codigo" in error) {
       const codigo = error.codigo;
       if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre"
-        || codigo === "modelo" || codigo === "lanzar" || codigo === "falta") return fallo(codigo);
+        || codigo === "modelo" || codigo === "slots" || codigo === "lanzar" || codigo === "falta") return fallo(codigo);
     }
   } catch {
     // Un error ajeno puede incluso fallar al leer su código.
@@ -368,7 +368,8 @@ export function crearManejadores(deps: Deps) {
         || ("bloqueoMin" in x && typeof x.bloqueoMin !== "number")
         || ("pantallaNegra" in x && typeof x.pantallaNegra !== "boolean")
         || ("local" in x && x.local !== null && typeof x.local !== "string")) return fallo("falta");
-      await guardarAjustes(deps.rutaAjustes, normalizarAjustes(x, true));
+      // Un parcial (sólo `bloqueoMin`, p. ej.) cambia esa clave y deja lo guardado en lo demás.
+      await guardarAjustes(deps.rutaAjustes, normalizarAjustes({ ...leerAjustes(deps.rutaAjustes), ...x }, true));
       return exito;
     }),
     "privado:cambiarFrase": (vieja: unknown, nueva: unknown) => intentarAsync(async () => {

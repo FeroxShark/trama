@@ -222,6 +222,22 @@ test("parar espera el fin y cerrar fuerza sólo al hijo que sigue vivo", async (
   assert.deepEqual(ultimo.senales, ["SIGKILL"]);
 });
 
+test("un modelo que no se puede usar llega como su código, sin lanzar nada", async (t) => {
+  const { privado, procesos } = doble(t, async () => { throw new Error("texto interno"); });
+  t.after(() => privado.cerrar());
+  const a = privado.nuevo("general").id;
+  await assert.rejects(privado.enviar(a, "hola"), { codigo: "modelo" });
+  assert.equal(procesos.length, 0);
+});
+
+test("si el servidor expone sus prompts, el error llega como slots y no se lanza nada", async (t) => {
+  const { privado, procesos } = doble(t, async () => { throw Object.assign(new Error("slots"), { codigo: "slots" }); });
+  t.after(() => privado.cerrar());
+  const a = privado.nuevo("general").id;
+  await assert.rejects(privado.enviar(a, "hola"), { codigo: "slots" });
+  assert.equal(procesos.length, 0);
+});
+
 test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t) => {
   const modeloPendiente = Promise.withResolvers<typeof modelo>();
   const { privado, procesos } = doble(t, () => modeloPendiente.promise);

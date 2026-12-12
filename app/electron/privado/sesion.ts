@@ -6,13 +6,22 @@ import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvEncierro, entornoPrivado, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
 
-type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "lanzar" | "falta";
+type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta";
 class ErrorPrivado extends Error {
   readonly codigo: Codigo;
 
   constructor(codigo: Codigo) {
     super(codigo);
     this.codigo = codigo;
+  }
+}
+
+/** `slots` si el modelo no se usó porque el servidor expone sus prompts (electron/privado-modelo.ts); si no, `modelo`. */
+function codigoDeModelo(error: unknown): "modelo" | "slots" {
+  try {
+    return error && typeof error === "object" && "codigo" in error && error.codigo === "slots" ? "slots" : "modelo";
+  } catch {
+    return "modelo";
   }
 }
 
@@ -122,9 +131,9 @@ export function crearPrivado(deps: Deps) {
     let m: Awaited<ReturnType<Deps["modelo"]>>;
     try {
       m = await deps.modelo();
-    } catch {
+    } catch (error) {
       verificarAbierta();
-      throw new ErrorPrivado("modelo");
+      throw new ErrorPrivado(codigoDeModelo(error));
     }
     verificarAbierta();
     let env: Record<string, string>;
