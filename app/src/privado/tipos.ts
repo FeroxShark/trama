@@ -25,7 +25,7 @@ export interface PuentePrivado {
   adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
   transcribir(wav: Uint8Array): Promise<Res<{ texto: string }>>;
   tocar(): void;
-  ajustes(): Promise<AjustesPrivado>;
+  ajustes(): Promise<AjustesPrivado & { locales?: { id: string; nombre: string }[] }>;
   ajustar(x: Partial<AjustesPrivado>): Promise<Res>;
   cambiarFrase(vieja: string, nueva: string): Promise<Res>;
   alEvento(fn: (e: EventoPrivado) => void): () => void;

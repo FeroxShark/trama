@@ -10,8 +10,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
 import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
-import { localesDeclarados } from "./locales-config.ts";
-import { ErrorModelo, modeloPrivado, puertoLoopback } from "./privado-modelo.ts";
+import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
@@ -64,10 +63,9 @@ export function sitioDe(env: NodeJS.ProcessEnv, home: string, x: { puerto: numbe
   };
 }
 
-/** El puerto del modelo elegido (o del primero declarado): su url, o `HILOS_LLAMA_URL`, o 127.0.0.1:8080. */
-export function puertoDe(env: NodeJS.ProcessEnv, local: string | null, declarados: readonly { id: string; url?: string }[]): number {
-  const id = local ?? declarados[0]?.id;
-  const url = declarados.find((l) => l.id === id)?.url || env.HILOS_LLAMA_URL || "http://127.0.0.1:8080";
+/** El puerto del modelo que usaría Privado. Si falta la URL, rige `HILOS_LLAMA_URL` o 127.0.0.1:8080. */
+export function puertoDe(env: NodeJS.ProcessEnv, local: string | null, deps: DepsSeleccion): number {
+  const url = elegirModeloPrivado(local, deps)?.local.url || env.HILOS_LLAMA_URL || "http://127.0.0.1:8080";
   return puertoLoopback(url) ?? 8080;
 }
 
@@ -139,7 +137,7 @@ function claudeReal(): string | null {
 }
 
 /** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
-export function armarCanalesPrivado(): void {
+export function armarCanalesPrivado(modelos?: DepsModelo): void {
   const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
   if (process.platform !== "linux") {
     for (const canal of canales) registrar(canal, () => respuestaSinLinux(canal));
@@ -148,6 +146,7 @@ export function armarCanalesPrivado(): void {
 
   const env = process.env;
   const home = homedir();
+  const modelosPrivado = modelos ?? depsModeloDeVerdad(env, home);
   const guion = join(import.meta.dirname, "privado", "guardian.js");
   const claude = claudeReal();
   const runtime = env.XDG_RUNTIME_DIR ?? "";
@@ -171,7 +170,7 @@ export function armarCanalesPrivado(): void {
 
   // El puerto se lee de nuevo en cada uso: un cambio del modelo local en Ajustes rige sin reiniciar.
   const sitio = (): Sitio => sitioDe(env, home, {
-    puerto: puertoDe(env, localDeAjustes(leerTexto(rutaAjustes)), localesDeclarados(env, home)),
+    puerto: puertoDe(env, localDeAjustes(leerTexto(rutaAjustes)), modelosPrivado),
     guion,
     nodo: process.execPath,
   });
@@ -198,7 +197,7 @@ export function armarCanalesPrivado(): void {
     claude: claude ?? "",
     sistema: sistemaDe(lstatSync, readlinkSync),
     modelo: async (local) => {
-      const m = await modeloPrivado(local);
+      const m = await modeloPrivado(local, modelosPrivado);
       // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.
       if (puertoLoopback(m.url) !== deps.sitio.puerto) throw new ErrorModelo("modelo");
       return m;
@@ -233,7 +232,9 @@ export function armarCanalesPrivado(): void {
   const manejadores = crearManejadores(deps);
   for (const canal of Object.keys(manejadores) as (keyof typeof manejadores & string)[]) {
     if (!canal.startsWith("privado:")) continue;
-    const fn = manejadores[canal] as unknown as Atender;
+    const fn: Atender = canal === "privado:ajustes"
+      ? () => ({ ...manejadores[canal](), locales: opcionesModeloPrivado(modelosPrivado) })
+      : manejadores[canal] as unknown as Atender;
     registrar(canal, fn, canal === "privado:abrir" ? (e) => { emisor = e.sender; } : undefined);
   }
 

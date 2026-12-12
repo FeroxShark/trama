@@ -380,7 +380,7 @@ function gpuEnUso(estado: unknown): boolean {
 const GPU_OCUPADA = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
 
 /** Lo que dicen `modo` y `viaje` sobre la GPU: libre (motivo ""), ocupada por un juego o Moonlight, o no se pudo saber. */
-async function estadoGpu(pa: Pa): Promise<{ ocupada: boolean; motivo: string }> {
+async function estadoGpu(pa: Pick<Pa, "env" | "home" | "plat">): Promise<{ ocupada: boolean; motivo: string }> {
   const sinSaber = (motivo = "no pude comprobar con modo si hay un juego o una sesión de Moonlight") => ({ ocupada: false, motivo });
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
   const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
@@ -425,10 +425,10 @@ function chequearQwen4(pa: Pa, modelos: Modelos): string {
 }
 
 /**
- * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Sólo se llama DESPUÉS de la admisión
- * (ejecutarOtro, con el puesto tomado): un worker en cola por juego o rechazado nunca lo toca. "" = listo.
+ * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Los workers lo llaman DESPUÉS de
+ * la admisión (ejecutarOtro, con el puesto tomado), y Privado al usar el modelo. "" = listo.
  */
-export async function levantarQwen4(pa: Pa, local: Local): Promise<string> {
+export async function levantarQwen4(pa: Pick<Pa, "env" | "home" | "plat">, local: Pick<Local, "url" | "modelo">): Promise<string> {
   const url = local.url.replace(/\/$/, "");
   const listo = async () => {
     try {

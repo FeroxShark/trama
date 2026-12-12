@@ -39,21 +39,23 @@ test("puedeCambiarFrase: hay carpeta, está bloqueada, la actual no está vacía
   assert.equal(puedeCambiarFrase({ ...base, repetida: "frase nueva larg" }), false, "repetida distinta");
 });
 
-test("opcionesLocal: «El primero disponible» (id vacío) y los locales; uno guardado que ya no está se ofrece marcado", () => {
+test("opcionesLocal: «El primero disponible» y los locales; uno guardado que ya no está queda deshabilitado", () => {
   const etiquetas = { primero: "El primero disponible", noEsta: "No está entre los locales" };
-  const locales = [{ id: "ollama:llama3", nombre: "Llama 3" }];
+  const locales = [{ id: "llama3", nombre: "Llama 3" }, { id: "ollama:qwen4", nombre: "Qwen 4" }];
   const sinElegir = opcionesLocal(locales, null, etiquetas);
   assert.deepEqual(
     sinElegir.map((o) => o.id),
-    ["", "ollama:llama3"],
+    ["", "llama3", "ollama:qwen4"],
   );
   assert.equal(sinElegir[0].nombre, "El primero disponible");
   const quitado = opcionesLocal(locales, "ollama:viejo", etiquetas);
   assert.deepEqual(
     quitado.map((o) => o.id),
-    ["", "ollama:llama3", "ollama:viejo"],
+    ["", "llama3", "ollama:qwen4", "ollama:viejo"],
   );
-  assert.equal(quitado[2].desc, "No está entre los locales");
+  assert.deepEqual(quitado[3], {
+    id: "ollama:viejo", nombre: "ollama:viejo", desc: "No está entre los locales", deshabilitada: true,
+  });
 });
 
 test("localDe e idDeLocal: «el primero disponible» es null en Trama y vacío en el selector", () => {

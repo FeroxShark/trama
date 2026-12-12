@@ -4,7 +4,6 @@
 // frase, opciones del modelo) está en ajustes-privado.ts. Donde no hay puente (Windows, celular) sólo se muestra por qué no anda.
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleAlert, Lock, LockOpen } from "lucide-react";
-import { fuentePaneles } from "../datos/paneles";
 import { Selector } from "../hilo/Selector";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -59,18 +58,12 @@ export function AjustesPrivado({ Dato }: { Dato: FilaDato }) {
         if (!vivo.current) return;
         setEstado(e);
         setValores(a);
+        setLocales(a.locales ?? []);
         setMinTxt(String(a.bloqueoMin));
       },
       () => {
         if (vivo.current) setFalla(t("aj.privado.noLeer"));
       },
-    );
-    // Los locales son los mismos que lista la categoría Locales (un solo origen: la configuración de modelos).
-    void fuentePaneles.modelos().then(
-      (r) => {
-        if (vivo.current) setLocales(r.config.locales.map((l) => ({ id: l.id, nombre: l.nombre })));
-      },
-      () => undefined,
     );
     // Si el bloqueo llega solo (inactividad, ventana oculta, recarga), el estado se vuelve a leer.
     return p.alEvento((ev) => {

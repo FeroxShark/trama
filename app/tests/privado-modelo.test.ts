@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { depsModeloDeVerdad, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo } from "../electron/privado-modelo.ts";
+
+const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
+
+/** Los archivos, la carga y las consultas se reemplazan; `usados` anota las llamadas al servidor. */
+function dobles(opciones: {
+  declarados?: string[];
+  faltantes?: string[];
+  qwen?: typeof qwen4;
+  url?: string;
+  cargar?: () => Promise<void>;
+  estado?: number | null;
+  ctx?: number;
+} = {}) {
+  const usados: string[] = [];
+  const d: DepsModelo = {
+    declarados: () => (opciones.declarados ?? ["local-a", "local-b"]).map((id) => ({
+      id, nombre: id, archivos: [`modelos/${id}.gguf`, `modelos/${id}-mtp.gguf`],
+    })),
+    existe: (ruta) => !opciones.faltantes?.includes(ruta),
+    qwen4: () => opciones.qwen ?? null,
+    async asegurar(id) {
+      usados.push(`asegurar:${id}`);
+      await opciones.cargar?.();
+      return { url: opciones.url ?? "http://127.0.0.1:8080", ctx: 8192 };
+    },
+    async levantarQwen4(local) {
+      usados.push(`levantar:${local.modelo}`);
+      await opciones.cargar?.();
+    },
+    async sondear(url) {
+      usados.push(`sondear:${url}`);
+      return opciones.estado === undefined ? 404 : opciones.estado;
+    },
+    async leerCtx(url) {
+      usados.push(`leerCtx:${url}`);
+      return opciones.ctx ?? null;
+    },
+  };
+  return { d, usados };
+}
+
+test("sin locales declarados, o con uno que no está declarado, no hay modelo y no se carga nada", async () => {
+  const sinNada = dobles({ declarados: [] });
+  await assert.rejects(modeloPrivado(null, sinNada.d), { codigo: "modelo" });
+  assert.deepEqual(sinNada.usados, []);
+  const otro = dobles();
+  await assert.rejects(modeloPrivado("no-declarado", otro.d), { codigo: "modelo" });
+  assert.deepEqual(otro.usados, []);
+});
+
+test("sin elección usa el primer local con todos sus archivos; la elección explícita no depende de los archivos", async () => {
+  const primero = dobles({ faltantes: ["modelos/local-a-mtp.gguf"], qwen: qwen4 });
+  assert.deepEqual(await modeloPrivado(null, primero.d), {
+    url: "http://127.0.0.1:8080", ctx: 8192, modelo: "local-b", effort: "medium",
+  });
+  assert.deepEqual(primero.usados, ["asegurar:local-b", "sondear:http://127.0.0.1:8080/slots"]);
+  const elegido = dobles({ faltantes: ["modelos/local-a-mtp.gguf"], qwen: qwen4 });
+  assert.equal((await modeloPrivado("local-a", elegido.d)).modelo, "local-a");
+  assert.deepEqual(elegido.usados, ["asegurar:local-a", "sondear:http://127.0.0.1:8080/slots"]);
+});
+
+test("Qwen 4 se puede elegir y también sirve de respaldo cuando faltan los archivos de todos los locales", async () => {
+  const casos = [
+    { local: "ollama:qwen4", faltantes: [] },
+    { local: null, faltantes: ["modelos/local-a.gguf", "modelos/local-b.gguf"] },
+  ];
+  for (const { local, faltantes } of casos) {
+    const { d, usados } = dobles({ faltantes, qwen: qwen4, estado: 501, ctx: 131072 });
+    assert.deepEqual(await modeloPrivado(local, d), { ...qwen4, ctx: 131072, effort: "medium" });
+    assert.deepEqual(usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`, `leerCtx:${qwen4.url}/props`]);
+  }
+});
+
+test("sin Qwen 4 declarado ni archivos disponibles, o con una elección desconocida, falla con modelo", async () => {
+  const sinArchivos = dobles({ faltantes: ["modelos/local-a.gguf", "modelos/local-b.gguf"] });
+  await assert.rejects(modeloPrivado(null, sinArchivos.d), { codigo: "modelo", message: "modelo" });
+  await assert.rejects(modeloPrivado("ollama:qwen4", sinArchivos.d), { codigo: "modelo", message: "modelo" });
+  assert.deepEqual(sinArchivos.usados, []);
+  const conQwen = dobles({ qwen: qwen4 });
+  await assert.rejects(modeloPrivado("ollama:otro", conQwen.d), { codigo: "modelo", message: "modelo" });
+  assert.deepEqual(conQwen.usados, []);
+});
+
+test("Qwen 4 rechaza slots abierto antes de consultar el contexto y rechaza una URL ajena sin arrancar", async () => {
+  const slots = dobles({ qwen: qwen4, estado: 200 });
+  await assert.rejects(modeloPrivado("ollama:qwen4", slots.d), { codigo: "slots", message: "slots" });
+  assert.deepEqual(slots.usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`]);
+  const remoto = dobles({ qwen: { ...qwen4, url: "http://192.0.2.1:9090" } });
+  await assert.rejects(modeloPrivado("ollama:qwen4", remoto.d), { codigo: "modelo", message: "modelo" });
+  assert.deepEqual(remoto.usados, []);
+});
+
+test("Qwen 4 usa 32768 sin contexto publicado y esconde el motivo de un arranque fallido", async () => {
+  assert.equal((await modeloPrivado("ollama:qwen4", dobles({ qwen: qwen4 }).d)).ctx, 32768);
+  const { d, usados } = dobles({ qwen: qwen4, cargar: async () => { throw new Error("detalle interno"); } });
+  await assert.rejects(modeloPrivado("ollama:qwen4", d), { codigo: "modelo", message: "modelo" });
+  assert.deepEqual(usados, ["levantar:qwen4"]);
+});
+
+test("la sonda de contexto de Qwen 4 sólo toma default_generation_settings.n_ctx", async (t) => {
+  const url = `${qwen4.url}/props`;
+  const d = depsModeloDeVerdad();
+  let cuerpo = Response.json({ n_ctx: 2048, default_generation_settings: { n_ctx: 131072 } });
+  t.mock.method(globalThis, "fetch", async (destino: string) => {
+    assert.equal(destino, url);
+    return cuerpo;
+  });
+  assert.equal(await d.leerCtx(url), 131072);
+  for (const respuesta of [
+    Response.json({ n_ctx: 2048 }),
+    Response.json({ default_generation_settings: { n_ctx: "131072" } }),
+    Response.json({ default_generation_settings: { n_ctx: 0 } }),
+    new Response("{"),
+    Response.json({ default_generation_settings: { n_ctx: 131072 } }, { status: 503 }),
+  ]) {
+    cuerpo = respuesta;
+    assert.equal(await d.leerCtx(url), null);
+  }
+});
+
+test("Ajustes ofrece de modelos.json sólo Qwen 4 con URL admitida por Privado", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "trama-privado-modelo-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, "modelos.json");
+  const d = depsModeloDeVerdad({ TRAMA_MODELOS: ruta }, home);
+  d.declarados = () => [{ id: "llama", nombre: "Llama", archivos: ["modelos/llama.gguf"] }];
+  const otro = { id: "ollama:otro", modelo: "otro", url: qwen4.url };
+  const locales = [{ id: "llama", nombre: "Llama" }];
+  for (const dato of [{ ...qwen4, modelo: "otro" }, { ...qwen4, url: "https://127.0.0.1:9090" }]) {
+    writeFileSync(ruta, JSON.stringify({ version: 1, locales: [otro, { id: "ollama:qwen4", ...dato }] }));
+    assert.deepEqual(opcionesModeloPrivado(d), locales);
+  }
+  writeFileSync(ruta, JSON.stringify({ version: 1, locales: [otro, { id: "ollama:qwen4", ...qwen4 }] }));
+  assert.deepEqual(opcionesModeloPrivado(d), [...locales, { id: "ollama:qwen4", nombre: "Qwen 4" }]);
+});
+
+test("si /slots contesta 200 (expone los prompts) el error es slots", async () => {
+  await assert.rejects(modeloPrivado(null, dobles({ estado: 200 }).d), { codigo: "slots" });
+});
+
+test("/slots con otro código o sin respuesta no frena el modelo", async () => {
+  for (const estado of [404, 401, 500, 503, null]) {
+    const r = await modeloPrivado(null, dobles({ estado }).d);
+    assert.equal(r.modelo, "local-a", String(estado));
+  }
+});
+
+test("si la carga falla el error es modelo, sin el texto del fallo", async () => {
+  await assert.rejects(modeloPrivado(null, dobles({ cargar: async () => { throw new Error("detalle interno"); } }).d), { codigo: "modelo" });
+});
+
+test("una url que no es http://127.0.0.1:<puerto> ni http://localhost:<puerto> es modelo, y no se sondea", async () => {
+  for (const url of [
+    "http://10.0.0.5:8080", "https://127.0.0.1:8080", "http://127.0.0.1", "http://127.0.0.1:8080/v1",
+    "http://usuario@127.0.0.1:8080", "http://example.com:8080", "no es una url",
+  ]) {
+    const { d, usados } = dobles({ url });
+    await assert.rejects(modeloPrivado(null, d), { codigo: "modelo" }, url);
+    assert.deepEqual(usados, ["asegurar:local-a"], url);
+  }
+});
+
+test("puertoLoopback: sólo el loopback con puerto", () => {
+  assert.equal(puertoLoopback("http://127.0.0.1:8080"), 8080);
+  assert.equal(puertoLoopback("http://localhost:9000/"), 9000);
+  assert.equal(puertoLoopback("http://127.0.0.1:65536"), null);
+  assert.equal(puertoLoopback("http://127.0.0.1:0"), null);
+  assert.equal(puertoLoopback("http://0.0.0.0:8080"), null);
+});
+
+test("la sonda pide /slots con tope, mira sólo el código y no lee el cuerpo", async (t) => {
+  let leido = 0;
+  const pedidos: { url: string; signal?: AbortSignal }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, opciones: { signal?: AbortSignal }) => {
+    pedidos.push({ url, signal: opciones.signal });
+    // Sin highWaterMark no se lee nada hasta que alguien pida datos: `pull` cuenta cada lectura del cuerpo.
+    return new Response(new ReadableStream({ pull() { leido++; } }, { highWaterMark: 0 }), { status: 200 });
+  });
+  assert.equal(await depsModeloDeVerdad().sondear("http://127.0.0.1:8080/slots"), 200);
+  assert.equal(leido, 0);
+  assert.ok(pedidos[0]!.signal instanceof AbortSignal);
+  assert.equal(pedidos[0]!.url, "http://127.0.0.1:8080/slots");
+});
+
+test("la sonda con error de red devuelve null (sigue, no tira)", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("red caída"); });
+  assert.equal(await depsModeloDeVerdad().sondear("http://127.0.0.1:8080/slots"), null);
+});

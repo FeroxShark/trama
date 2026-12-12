@@ -1,5 +1,5 @@
 // Ajustes > Privado: lo puro de la sección. La validación de los minutos de bloqueo y de la frase nueva, y las opciones del modelo
-// local (el mismo origen que la categoría Locales: los locales declarados). Sin React ni puente: lo prueba
+// local (los que acepta el chat privado). Sin React ni puente: lo prueba
 // tests/ajustes-privado.test.ts. La vista está en AjustesPrivado.tsx.
 
 export const MINUTOS_MIN = 1;
@@ -42,15 +42,14 @@ export function puedeCambiarFrase(x: { existe: boolean; abierta: boolean; vieja:
 }
 
 /** Una opción del selector de modelo local: `id` vacío es «El primero disponible» (que se guarda como `null`). */
-export type OpcionLocal = { id: string; nombre: string; desc: string };
+export type OpcionLocal = { id: string; nombre: string; desc: string; deshabilitada?: boolean };
 
 /**
- * Los locales declarados más «El primero disponible». Si lo guardado ya no está entre los locales (se quitó), se lo ofrece igual,
- * marcado, para que el selector no quede mostrando otra cosa de la que rige.
+ * Los locales declarados más «El primero disponible». Si se quitó el modelo guardado, se muestra deshabilitado.
  */
 export function opcionesLocal(locales: readonly { id: string; nombre: string }[], elegido: string | null, etiquetas: { primero: string; noEsta: string }): OpcionLocal[] {
   const lista: OpcionLocal[] = [{ id: "", nombre: etiquetas.primero, desc: "" }, ...locales.map((l) => ({ id: l.id, nombre: l.nombre, desc: "" }))];
-  if (elegido && !locales.some((l) => l.id === elegido)) lista.push({ id: elegido, nombre: elegido, desc: etiquetas.noEsta });
+  if (elegido && !locales.some((l) => l.id === elegido)) lista.push({ id: elegido, nombre: elegido, desc: etiquetas.noEsta, deshabilitada: true });
   return lista;
 }
 
