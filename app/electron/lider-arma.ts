@@ -26,7 +26,7 @@ export const MODO_DEFAULT: Modo = "bypassPermissions";
 export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
-export type Local = { url: string; ctx: number; contexto?: string };
+export type Local = { url: string; ctx: number; contexto?: string; prompt?: string };
 
 /** Un líder con un modelo de Ollama (`modelos.json`): el mismo `claude` de siempre contra otro endpoint; `modelo` es el nombre que Ollama conoce. */
 export type Ollama = { url: string; modelo: string };
@@ -103,7 +103,7 @@ export const HERRAMIENTAS_LOCAL = "Bash,Read,Edit";
  * llama-server, que no la mira: nunca `ANTHROPIC_API_KEY`). `--system-prompt-snapshot off`: si la sesión fue de Claude, no
  * reusar el prompt grabado. Sin `--effort` (los niveles locales no son los de Claude): va en el entorno (`entornoLocal`).
  */
-const argvLocal = (contexto?: string) => [
+const argvLocal = (contexto?: string, prompt: string = PROMPT_LOCAL) => [
   "--bare",
   "--settings",
   JSON.stringify({ apiKeyHelper: "echo trama-local" }),
@@ -111,7 +111,7 @@ const argvLocal = (contexto?: string) => [
   "--tools",
   HERRAMIENTAS_LOCAL,
   "--system-prompt",
-  contexto ? `${PROMPT_LOCAL}\n\n${contexto}` : PROMPT_LOCAL,
+  contexto ? `${prompt}\n\n${contexto}` : prompt,
   "--system-prompt-snapshot",
   "off",
 ];
@@ -174,7 +174,7 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
     "--model",
     // Ollama no entiende `claude-*` ni los esfuerzos de Claude: su modelo, y sin `--effort`.
     ollama ? ollama.modelo : modelo,
-    ...(local ? argvLocal(local.contexto) : ollama ? ARGV_OLLAMA : ["--effort", effort]),
+    ...(local ? argvLocal(local.contexto, local.prompt) : ollama ? ARGV_OLLAMA : ["--effort", effort]),
     // Un archivo y no el texto: el relevo puede pesar decenas de miles de caracteres (el argv de Windows tiene tope).
     ...(relevo ? ["--append-system-prompt-file", relevo] : []),
     ...(lineaSistema ? ["--append-system-prompt", lineaSistema] : []),

@@ -1,0 +1,207 @@
+// Privado: el lanzador puro (argv del guardián, del encierro, entorno y prompt). No lanza nada.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { argvClaudePrivado, argvEncierro, argvGuardian, entornoPrivado, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { PROMPT_LOCAL } from "../electron/lider-arma.ts";
+
+const SID = "11111111-2222-4333-8444-555555555555";
+const SISTEMA: RutaSistema[] = [
+  { ruta: "/lib", enlace: "usr/lib" },
+  { ruta: "/lib64", enlace: "usr/lib" },
+  { ruta: "/bin", enlace: "usr/bin" },
+  { ruta: "/sbin", enlace: "usr/bin" },
+];
+const BASE = {
+  pidGuardian: 4242,
+  uid: 1000,
+  gid: 1000,
+  montaje: "/tmp/privado/claro",
+  claude: "/usr/local/bin/claude",
+  cwd: "/boveda/proyectos/demo",
+  sistema: SISTEMA,
+  comando: ["claude", "-p"],
+};
+
+/** Corre `f` con variables que NO deben colarse en el entorno del encierro, y las devuelve a su valor después. */
+function conVariablesPeligrosas<T>(f: () => T): T {
+  const previas = { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK };
+  process.env.ANTHROPIC_API_KEY = "sk-ant-no-debe-llegar";
+  process.env.SSH_AUTH_SOCK = "/tmp/ssh-no-debe-llegar";
+  try {
+    return f();
+  } finally {
+    for (const [k, v] of Object.entries(previas)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+test("argvGuardian arma unshare con sus namespaces y el guion", () => {
+  assert.deepEqual(argvGuardian({ nodo: "/usr/bin/node", guion: "/x/guardian.mjs", args: ["a"] }), {
+    cmd: "unshare",
+    args: ["-Urmnp", "--fork", "--kill-child", "--mount-proc", "/usr/bin/node", "/x/guardian.mjs", "a"],
+  });
+});
+
+test("argvEncierro: la cadena exacta, comparada como array", () => {
+  const r = argvEncierro(BASE);
+  assert.equal(r.cmd, "/usr/bin/prlimit");
+  assert.deepEqual(r.args, [
+    "--core=1:1",
+    "/usr/bin/nsenter",
+    "-t",
+    "4242",
+    "-U",
+    "-m",
+    "-n",
+    "-p",
+    "--preserve-credentials",
+    "--",
+    "/usr/bin/bwrap",
+    "--unshare-user",
+    "--uid",
+    "1000",
+    "--gid",
+    "1000",
+    "--unshare-pid",
+    "--unshare-ipc",
+    "--unshare-uts",
+    "--die-with-parent",
+    "--ro-bind",
+    "/usr",
+    "/usr",
+    "--ro-bind",
+    "/etc",
+    "/etc",
+    "--symlink",
+    "usr/lib",
+    "/lib",
+    "--symlink",
+    "usr/lib",
+    "/lib64",
+    "--symlink",
+    "usr/bin",
+    "/bin",
+    "--symlink",
+    "usr/bin",
+    "/sbin",
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--tmpfs",
+    "/tmp",
+    "--tmpfs",
+    "/run",
+    "--tmpfs",
+    "/home",
+    "--bind",
+    "/tmp/privado/claro",
+    "/boveda",
+    "--ro-bind",
+    "/usr/local/bin/claude",
+    "/opt/trama/claude",
+    "--chdir",
+    "/boveda/proyectos/demo",
+    "--",
+    "claude",
+    "-p",
+  ]);
+});
+
+test("argvEncierro: un sistema sin enlace va como --ro-bind", () => {
+  const r = argvEncierro({ ...BASE, sistema: [{ ruta: "/lib", enlace: null }] });
+  const i = r.args.indexOf("/lib");
+  assert.deepEqual(r.args.slice(i - 1, i + 2), ["--ro-bind", "/lib", "/lib"]);
+});
+
+test("argvEncierro: nunca trae las banderas prohibidas", () => {
+  const args = argvEncierro(BASE).args;
+  for (const prohibido of ["--setenv", "--clearenv", "--share-net", "--dev-bind"]) assert.equal(args.includes(prohibido), false, prohibido);
+  assert.equal(args.some((a, i) => a === "--ro-bind" && args[i + 1] === "/" && args[i + 2] === "/"), false);
+  assert.equal(args.some((a, i) => a === "--bind" && args[i + 1] === "/" && args[i + 2] === "/"), false);
+});
+
+test("argvEncierro: --core=1:1 presente y primero", () => {
+  const args = argvEncierro(BASE).args;
+  assert.equal(args[0], "--core=1:1");
+  assert.equal(args.includes("--core=0:0"), false);
+});
+
+test("argvEncierro: uid 0 se rechaza", () => {
+  assert.throws(() => argvEncierro({ ...BASE, uid: 0 }), /root/);
+});
+
+test("argvEncierro: un cwd fuera de /boveda se rechaza", () => {
+  assert.throws(() => argvEncierro({ ...BASE, cwd: "/home/ferox" }), /fuera de \/boveda/);
+  assert.throws(() => argvEncierro({ ...BASE, cwd: "/bovedax" }), /fuera de \/boveda/);
+  assert.doesNotThrow(() => argvEncierro({ ...BASE, cwd: "/boveda" }));
+});
+
+test("entornoPrivado: exactamente las claves de la lista, aunque process.env tenga API key y SSH", () => {
+  conVariablesPeligrosas(() => {
+    const e = entornoPrivado({ url: "http://127.0.0.1:8080", modelo: "qwen-x", effort: "high", ctx: 32768 });
+    assert.deepEqual(Object.keys(e).sort(), [
+      "ANTHROPIC_BASE_URL",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+      "ANTHROPIC_DEFAULT_OPUS_MODEL",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL",
+      "ANTHROPIC_MODEL",
+      "ANTHROPIC_SMALL_FAST_MODEL",
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+      "CLAUDE_CODE_EXTRA_BODY",
+      "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+      "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+      "CLAUDE_CODE_SUBAGENT_MODEL",
+      "CLAUDE_CONFIG_DIR",
+      "CLAUDE_LOCAL",
+      "DISABLE_AUTOUPDATER",
+      "HOME",
+      "LANG",
+      "PATH",
+      "TERM",
+      "TRAMA_PRIVADO",
+    ]);
+    assert.equal(e.PATH, "/opt/trama:/usr/bin");
+    assert.equal(e.HOME, "/boveda");
+    assert.equal(e.CLAUDE_CONFIG_DIR, "/boveda/estado/claude");
+    assert.equal(e.LANG, "C.UTF-8");
+    assert.equal(e.ANTHROPIC_BASE_URL, "http://127.0.0.1:8080");
+    assert.equal(e.ANTHROPIC_MODEL, "qwen-x");
+    assert.equal(e.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "32768");
+    assert.equal(e.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "8192");
+    assert.equal(e.TRAMA_PRIVADO, "1");
+    assert.equal(e.CLAUDE_LOCAL, "1");
+    assert.equal(e.CLAUDE_CODE_EXTRA_BODY, JSON.stringify({ chat_template_kwargs: { reasoning_effort: "high" } }));
+    assert.equal(Object.values(e).some((v) => v.includes("sk-ant-no-debe-llegar") || v.includes("ssh-no-debe-llegar")), false);
+  });
+});
+
+test("entornoPrivado: url que no es loopback se rechaza", () => {
+  for (const url of ["https://api.anthropic.com", "http://192.168.0.5:8080", "http://example.com"])
+    assert.throws(() => entornoPrivado({ url, modelo: "m", effort: "high", ctx: 4096 }), /loopback/, url);
+});
+
+test("PROMPT_PRIVADO: sin tablero, sin pa ni nombres de proyectos", () => {
+  assert.equal(PROMPT_PRIVADO.includes("tablero"), false);
+  assert.equal(PROMPT_PRIVADO.includes("pa "), false);
+  assert.equal(PROMPT_PRIVADO.includes("Ferox"), false);
+  assert.match(PROMPT_PRIVADO, /\/boveda/);
+});
+
+test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sin MCP", () => {
+  const a = argvClaudePrivado({ modelo: "qwen-x", effort: "high", sid: SID, nombre: "privado-1", resume: false, ctx: 32768, url: "http://127.0.0.1:8080" });
+  assert.equal(a[0], "/opt/trama/claude");
+  assert.ok(a.includes(PROMPT_PRIVADO));
+  assert.equal(a.includes(PROMPT_LOCAL), false);
+  assert.equal(a.some((x) => x.includes(PROMPT_LOCAL)), false);
+  assert.ok(a.includes("--dangerously-skip-permissions"));
+  assert.equal(a.includes("--mcp-config"), false);
+  assert.equal(a.includes("--effort"), false);
+});
+
+test("argvClaudePrivado: url que no es loopback se rechaza", () => {
+  assert.throws(() => argvClaudePrivado({ modelo: "m", effort: "high", sid: SID, nombre: "p", resume: false, ctx: 4096, url: "https://x.test" }), /loopback/);
+});
