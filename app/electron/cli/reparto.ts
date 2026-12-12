@@ -1113,8 +1113,10 @@ function cargarConfig(): Obj {
 /** Los ids base que ninguna fuente de Artificial Analysis (caché, foto del repo o suplemento) trae: quedarían con la calidad de fábrica sin que nadie se entere (lo controla `tests/reparto-familias-aa.test.ts`). */
 export function familiasSinFilaAA(): string[] {
   const aa = aaCargar();
-  return familiasRespaldoAA().filter(([base]) => !aaCalidad(aa, base)).map(([base]) => base);
+  return familiasRespaldoAA().filter(([base]) => !aaCalidad(aa, base) && !HEREDAN_CALIDAD_DE_FAMILIA.includes(base)).map(([base]) => base);
 }
+/** GPT-6.3 Astra y GPT-6.2 Sol todavía no tienen fila de Artificial Analysis: heredan la calidad de su familia (astra y sol), no la de fábrica. Sacalos de esta lista cuando AA los mida. */
+const HEREDAN_CALIDAD_DE_FAMILIA = ["codex:gpt-6.3-astra", "codex:gpt-6.2-sol"];
 
 function mapaEfforts(cfg: Obj, clave: string, mid: string | null = null): MapaEf {
   const usr: Obj = cfg.calidad_effort_usuario?.[clave] || {};
