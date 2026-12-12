@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.54
+
+- Privado:
+  - Si el modelo local deja de contestar a mitad de una respuesta, el turno se corta a los ~9 s con un aviso en vez de quedar colgado; el próximo mensaje sigue la misma conversación.
+  - Los avisos de GPU ocupada, modelo que no arrancó o que tardó demasiado ahora se ven con su causa (en la 0.3.53 salían como «Algo salió mal»).
+
 ## 0.3.53
 
 - Privado:

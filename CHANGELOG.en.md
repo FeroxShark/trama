@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.54
+
+- Private:
+  - If the local model stops answering mid-reply, the turn is cut after ~9 s with a notice instead of hanging; the next message continues the same conversation.
+  - The notices for a busy GPU, a model that did not start or took too long now show their cause (in 0.3.53 they read «Something went wrong»).
+
 ## 0.3.53
 
 - Private:
