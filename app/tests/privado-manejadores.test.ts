@@ -357,3 +357,69 @@ test("privado:enviar propaga los códigos de error del modelo (gpu-ocupada, arra
     });
   }
 });
+
+test("abierta, revisa la pantalla con el reloj y al pedirlo, avisa sólo los cambios y para al bloquear", async (t) => {
+  let ahora: "negro" | "moonlight" = "moonlight";
+  let reloj: (() => void) | undefined;
+  let periodo = 0;
+  const { m, llamadas } = preparar(t, (deps) => {
+    deps.pantalla.mostrar = async (negra) => {
+      llamadas.push(["mostrar", negra]);
+      return ahora;
+    };
+    deps.cada = (fn, ms) => {
+      reloj = fn;
+      periodo = ms;
+      return () => { llamadas.push("reloj parado"); };
+    };
+  });
+  await m.revisarPantalla();
+  assert.deepEqual(llamadas, []);
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: true, pantalla: "moonlight" });
+  assert.equal(periodo, 15_000);
+  llamadas.length = 0;
+  reloj!();
+  await m.revisarPantalla();
+  assert.deepEqual(llamadas, [["mostrar", true]]);
+  ahora = "negro";
+  llamadas.length = 0;
+  await m.revisarPantalla();
+  assert.deepEqual(llamadas, [["mostrar", true], [{ tipo: "pantalla", pantalla: "negro" }, true]]);
+  assert.equal((m["privado:estado"]() as { pantalla: string }).pantalla, "negro");
+  llamadas.length = 0;
+  await m["privado:bloquear"]();
+  assert.ok(llamadas.includes("reloj parado"));
+  llamadas.length = 0;
+  reloj!();
+  await m.revisarPantalla();
+  assert.deepEqual(llamadas, []);
+});
+
+test("bloquear con una revisión a medias espera a que termine antes de ocultar y no avisa", async (t) => {
+  const { promise, resolve } = Promise.withResolvers<"moonlight">();
+  const { promise: revisando, resolve: avisar } = Promise.withResolvers<void>();
+  let abierta = false;
+  const { m, llamadas } = preparar(t, ({ pantalla }) => {
+    pantalla.mostrar = async () => {
+      if (!abierta) return "negro";
+      avisar();
+      const r = await promise;
+      llamadas.push("revisada");
+      return r;
+    };
+  });
+  await m["privado:abrir"](frase);
+  abierta = true;
+  llamadas.length = 0;
+  const revision = m.revisarPantalla();
+  await revisando;
+  const cierre = m["privado:bloquear"]();
+  // El cierre avanza todo lo que puede con la revisión todavía colgada.
+  await new Promise(setImmediate);
+  assert.ok(!llamadas.some((x) => Array.isArray(x) && x[0] === "ocultar"));
+  resolve("moonlight");
+  await Promise.all([revision, cierre]);
+  assert.deepEqual(llamadas, [
+    [{ tipo: "bloqueada", motivo: "pedido" }, true], ["líder", true], ["bóveda", true], "revisada", ["ocultar", true],
+  ]);
+});

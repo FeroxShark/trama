@@ -113,3 +113,30 @@ test("mostrar pone la bandera antes de consultar Hyprland y ocultar la borra aun
   assert.deepEqual(leidas, ["12345\n", "12345\n"]);
   await assert.rejects(stat(bandera), { code: "ENOENT" });
 });
+
+test("con Moonlight conectado no oscurece, quita no_screen_share y pone igual la bandera; al desconectarse oscurece", async (t) => {
+  const valores: string[] = [];
+  let conectado = true;
+  const { d, bandera } = await entorno(t, async (_cmd, args) => {
+    if (args[0] === "clients") return JSON.stringify(dosVentanas.slice(0, 1));
+    if (args[0] === "getprop") return "true";
+    valores.push(/value = '(on|off)'/.exec(args[1]!)![1]!);
+    return "ok";
+  });
+  d.moonlight = async () => conectado;
+  assert.equal(await mostrar(d), "moonlight");
+  assert.equal(await mostrar(d, false), "moonlight");
+  assert.deepEqual(valores, ["off", "off"]);
+  assert.equal(await readFile(bandera, "utf8"), "12345\n");
+  conectado = false;
+  assert.equal(await mostrar(d), "negro");
+  assert.deepEqual(valores, ["off", "off", "on"]);
+});
+
+test("si el detector de Moonlight falla se oscurece igual, y sin negro no se oscurece", async (t) => {
+  const { d } = await entorno(t, async (_cmd, args) =>
+    args[0] === "clients" ? JSON.stringify(dosVentanas.slice(0, 1)) : args[0] === "getprop" ? "true" : "ok");
+  d.moonlight = async () => { throw new Error("sin viaje"); };
+  assert.equal(await mostrar(d), "negro");
+  assert.equal(await mostrar(d, false), "sin-soporte");
+});

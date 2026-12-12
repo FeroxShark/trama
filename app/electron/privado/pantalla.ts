@@ -8,7 +8,11 @@ export type Deps = {
   runtime: string;
   pid: number;
   hyprland: boolean;
+  /** ¿Hay un cliente de Moonlight conectado? Sin detector (o si falla) se oscurece igual. */
+  moonlight?(): Promise<boolean>;
 };
+
+export type Pantalla = "negro" | "sin-soporte" | "moonlight";
 
 function rutaBandera(d: Deps): string {
   return join(d.runtime, "trama", "privado-visible");
@@ -90,9 +94,17 @@ export async function aclarar(d: Deps): Promise<void> {
   }
 }
 
-export async function mostrar(d: Deps): Promise<"negro" | "sin-soporte"> {
+/**
+ * La bandera se pone siempre. Con Moonlight conectado quien mira es la persona (con `no_screen_share` Sunshine le manda
+ * negro): no se oscurece y se quita la propiedad si estaba. Sin Moonlight, según el ajuste (`negra`).
+ */
+export async function mostrar(d: Deps, negra = true): Promise<Pantalla> {
   await ponerBandera(d);
-  return oscurecer(d);
+  if (d.moonlight && await d.moonlight().catch(() => false)) {
+    await aclarar(d);
+    return "moonlight";
+  }
+  return negra ? oscurecer(d) : "sin-soporte";
 }
 
 export async function ocultar(d: Deps): Promise<void> {

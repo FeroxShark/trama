@@ -15,13 +15,14 @@ import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
 import { transcribirPrivado } from "./privado-dictado.ts";
+import { moonlightConectado } from "./cli/pa/otros-motores.ts";
 import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
 import { crearBloqueo } from "./privado/bloqueo.ts";
 import { crearManejadores, type Deps } from "./privado/manejadores.ts";
 import type { RutaSistema } from "./privado/lanzador.ts";
 import { crearPrivado } from "./privado/sesion.ts";
-import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, ponerBandera, type Deps as DepsPantalla } from "./privado/pantalla.ts";
+import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, type Deps as DepsPantalla } from "./privado/pantalla.ts";
 
 const DEFECTOS = { bloqueoMin: 15, pantallaNegra: true, local: null };
 
@@ -183,6 +184,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     runtime,
     pid: process.pid,
     hyprland: !!env.HYPRLAND_INSTANCE_SIGNATURE,
+    moonlight: async () => (await moonlightConectado({ env, home, plat: "linux" })) === true,
   };
 
   // La ventana que hizo el último `privado:abrir`: sólo a ella van los eventos de la bóveda.
@@ -213,14 +215,8 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     },
     modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
     pantalla: {
-      mostrar: async (negra) => {
-        // Sin negro, la persona lo eligió: se marca la bandera y la vista avisa que no se oscureció.
-        if (!negra) {
-          await ponerBandera(pantalla);
-          return "sin-soporte";
-        }
-        return mostrarPantalla(pantalla);
-      },
+      // Sin negro, la persona lo eligió: se marca la bandera y la vista avisa que no se oscureció.
+      mostrar: (negra) => mostrarPantalla(pantalla, negra),
       ocultar: () => ocultarPantalla(pantalla),
     },
     emitir: (e) => {
@@ -247,6 +243,11 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       : manejadores[canal] as unknown as Atender;
     registrar(canal, fn, canal === "privado:abrir" ? (e) => { emisor = e.sender; } : undefined);
   }
+
+  // Volver a la ventana (por ejemplo, desde Moonlight) mira de nuevo sin esperar al reloj.
+  app.on("browser-window-focus", () => {
+    void manejadores.revisarPantalla();
+  });
 
   // Salir de Trama con la bóveda abierta la cierra ya (el guardián muere con su stdin y el montaje es del namespace).
   app.on("before-quit", () => {

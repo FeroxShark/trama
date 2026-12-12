@@ -9,10 +9,13 @@ import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
 import type { RutaSistema } from "./lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "./sesion.ts";
 import { usadosDeHistorial } from "./registro.ts";
+import type { Pantalla } from "./pantalla.ts";
+
+/** Cada cuánto se vuelve a mirar si Moonlight está conectado, con la bóveda abierta. */
+const REVISAR_PANTALLA_MS = 15_000;
 
 const partesReales = { disponible, existe, crear, abrir, cambiarFrase, crearPrivado, crearBloqueo };
 
-type Pantalla = "negro" | "sin-soporte";
 type Ajustes = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
 type Privado = ReturnType<typeof crearPrivado>;
 type Bloqueo = ReturnType<typeof crearBloqueo>;
@@ -22,6 +25,9 @@ type Ciclo = {
   bloqueo?: Bloqueo;
   pantalla?: Pantalla;
   mostrando?: boolean;
+  revision?: Promise<void>;
+  revisar?: () => Promise<void>;
+  pararRevision?: () => void;
   apertura?: Promise<Pantalla>;
   cierre?: Promise<Exito | Fallo>;
 };
@@ -54,7 +60,9 @@ export type Deps = {
   /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
   modeloInfo?(consulta: ConsultaModelo): Promise<InfoModelo>;
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
-  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" }): void;
+  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" } | { tipo: "pantalla"; pantalla: Pantalla }): void;
+  /** Repite `fn` cada `ms` hasta que se llame a lo que devuelve. Por defecto, `setInterval`. */
+  cada?(fn: () => void, ms: number): () => void;
   /** El dictado: el WAV se transcribe dentro de la bóveda abierta en `raiz` (electron/privado-dictado.ts). */
   transcribir(wav: Uint8Array, raiz: string): Promise<string>;
   partes?: typeof partesReales;
@@ -212,6 +220,12 @@ async function adjuntar(raiz: string, id: string, nombre: string, datos: Uint8Ar
   }));
 }
 
+function cadaReloj(fn: () => void, ms: number): () => void {
+  const reloj = setInterval(fn, ms);
+  reloj.unref();
+  return () => clearInterval(reloj);
+}
+
 export function crearManejadores(deps: Deps) {
   const partes = deps.partes ?? partesReales;
   let ciclo: Ciclo | undefined;
@@ -240,9 +254,12 @@ export function crearManejadores(deps: Deps) {
 
       if (actual.sesion && motivo !== undefined) await paso(() => deps.emitir({ tipo: "bloqueada", motivo }));
       await paso(() => actual.bloqueo?.parar());
+      await paso(() => actual.pararRevision?.());
       await paso(() => actual.privado?.cerrar());
       await Promise.allSettled(adjuntosEnCurso);
       await paso(() => actual.sesion?.cerrar());
+      // Una revisión a medias volvería a poner la bandera después de ocultar.
+      await actual.revision;
       if (actual.mostrando) await paso(() => deps.pantalla.ocultar());
       if (actual.sesion) marcarPrivado(false);
       cargandoModelo = false;
@@ -268,6 +285,17 @@ export function crearManejadores(deps: Deps) {
   }
   alPedirBloqueo(pedirBloqueo);
 
+  /** Vuelve a mirar Moonlight y oscurece o aclara. De a una; si algo falla, queda como estaba hasta la próxima. */
+  function revisarCiclo(actual: Ciclo, negra: boolean): Promise<void> {
+    if (actual.cierre) return Promise.resolve();
+    return actual.revision ??= Promise.resolve().then(async () => {
+      const pantalla = await deps.pantalla.mostrar(negra);
+      if (actual.cierre || pantalla === actual.pantalla) return;
+      actual.pantalla = pantalla;
+      deps.emitir({ tipo: "pantalla", pantalla });
+    }).catch(() => {}).finally(() => { actual.revision = undefined; });
+  }
+
   function activo() {
     if (!ciclo?.privado || !ciclo.bloqueo || !ciclo.sesion || ciclo.cierre) throw { codigo: "cerrada" };
     ciclo.bloqueo.tocar();
@@ -286,6 +314,8 @@ export function crearManejadores(deps: Deps) {
 
   return {
     pedirBloqueo,
+    /** La ventana recuperó el foco: no espera al reloj. */
+    revisarPantalla: (): Promise<void> => ciclo?.revisar?.() ?? Promise.resolve(),
     "privado:estado": () => intentar(() => {
       const soporte = partes.disponible();
       return {
@@ -342,6 +372,8 @@ export function crearManejadores(deps: Deps) {
           inactividadMs: ajustes.bloqueoMin * 60_000, topeTurnoMs: 30 * 60_000,
           bloquear: (motivo) => { void cerrar(actual, motivo); },
         });
+        actual.revisar = () => revisarCiclo(actual, ajustes.pantallaNegra);
+        actual.pararRevision = (deps.cada ?? cadaReloj)(() => void actual.revisar?.(), REVISAR_PANTALLA_MS);
         return actual.pantalla;
       });
       try {
