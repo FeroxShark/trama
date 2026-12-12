@@ -1,0 +1,239 @@
+// Privado en la ventana de Linux: registra en ipcMain los canales `privado:*` (la lista está en canales/contrato.ts)
+// contra el manejador de electron/privado/manejadores.ts y le da sus dependencias de verdad: la bóveda, el relevo, el
+// guardián, el modelo local, la pantalla (Hyprland) y el aviso a la ventana. Acá sí se importa `electron`; lo puro va
+// exportado y lo prueba tests/privado-canales.test.ts con Electron reemplazado. En otra plataforma no hay Privado:
+// la página recibe «no disponible».
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { execFile } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, posix } from "node:path";
+import { CANALES } from "./canales/contrato.ts";
+import { resolverClaude } from "./binario.ts";
+import { localesDeclarados } from "./locales-config.ts";
+import { ErrorModelo, modeloPrivado, puertoLoopback } from "./privado-modelo.ts";
+import { configTrama } from "./rutas.ts";
+import * as boveda from "./privado/boveda.ts";
+import type { Sitio } from "./privado/boveda.ts";
+import { crearBloqueo } from "./privado/bloqueo.ts";
+import { crearManejadores, type Deps } from "./privado/manejadores.ts";
+import type { RutaSistema } from "./privado/lanzador.ts";
+import { crearPrivado } from "./privado/sesion.ts";
+import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, ponerBandera, type Deps as DepsPantalla } from "./privado/pantalla.ts";
+
+const DEFECTOS = { bloqueoMin: 15, pantallaNegra: true, local: null };
+
+function falta() {
+  return { ok: false, error: "falta" } as const;
+}
+
+/** Lo que contesta fuera de Linux: el estado (no disponible) y los ajustes por defecto; el resto, `falta`. */
+export function respuestaSinLinux(canal: string): unknown {
+  if (canal === "privado:estado") {
+    return { disponible: false, falta: ["linux"], existe: false, abierta: false, pantalla: null, bloqueoMin: 15 };
+  }
+  if (canal === "privado:ajustes") return { ...DEFECTOS };
+  return falta();
+}
+
+/** El pedido sale del marco principal de una de las ventanas de Trama, no de un iframe ni de otra página. */
+export function esPedidoDeVentana(
+  e: { sender: { mainFrame?: unknown }; senderFrame?: unknown },
+  ventanas: readonly unknown[],
+): boolean {
+  const marco = e.senderFrame;
+  return marco !== undefined && marco !== null && marco === e.sender.mainFrame && ventanas.includes(e.sender);
+}
+
+/**
+ * La bóveda: `base` = `<XDG_DATA_HOME o ~/.local/share>/trama/boveda`; `runtime` = `XDG_RUNTIME_DIR` tal cual (la bóveda
+ * y la pantalla le agregan `trama`). Usa `posix`: Privado es sólo Linux y los tests corren también en Windows.
+ */
+export function sitioDe(env: NodeJS.ProcessEnv, home: string, x: { puerto: number; guion: string; nodo: string }): Sitio {
+  return {
+    base: posix.join(env.XDG_DATA_HOME || posix.join(home, ".local", "share"), "trama", "boveda"),
+    runtime: env.XDG_RUNTIME_DIR ?? "",
+    nodo: x.nodo,
+    guion: x.guion,
+    entornoNodo: { ELECTRON_RUN_AS_NODE: "1" },
+    host: "127.0.0.1",
+    puerto: x.puerto,
+  };
+}
+
+/** El puerto del modelo elegido (o del primero declarado): su url, o `HILOS_LLAMA_URL`, o 127.0.0.1:8080. */
+export function puertoDe(env: NodeJS.ProcessEnv, local: string | null, declarados: readonly { id: string; url?: string }[]): number {
+  const id = local ?? declarados[0]?.id;
+  const url = declarados.find((l) => l.id === id)?.url || env.HILOS_LLAMA_URL || "http://127.0.0.1:8080";
+  return puertoLoopback(url) ?? 8080;
+}
+
+/** El `local` de `privado.json`, igual que lo lee el manejador: un texto sin blancos, o `null` (ausente, roto o vacío). */
+export function localDeAjustes(texto: string | null): string | null {
+  try {
+    const j = JSON.parse(texto ?? "") as unknown;
+    const local = j && typeof j === "object" && "local" in j ? j.local : null;
+    return typeof local === "string" && local.trim() ? local : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Las rutas del sistema que el encierro ve: un enlace (con su destino) o una carpeta; las que faltan se omiten. */
+export function sistemaDe(
+  lstat: (ruta: string) => { isSymbolicLink(): boolean; isDirectory(): boolean },
+  leerEnlace: (ruta: string) => string,
+): RutaSistema[] {
+  const salida: RutaSistema[] = [];
+  for (const ruta of ["/lib", "/lib64", "/bin", "/sbin"] as const) {
+    try {
+      const st = lstat(ruta);
+      if (st.isSymbolicLink()) salida.push({ ruta, enlace: leerEnlace(ruta) });
+      else if (st.isDirectory()) salida.push({ ruta, enlace: null });
+    } catch {
+      // No existe o no se puede mirar: esa ruta no entra en el encierro.
+    }
+  }
+  return salida;
+}
+
+/** Quien llama a un `privado:*` tiene que ser una de las ventanas vivas (ni un iframe ni otra página). */
+function ventanasVivas(): WebContents[] {
+  return BrowserWindow.getAllWindows().filter((v) => !v.isDestroyed()).map((v) => v.webContents);
+}
+
+type Atender = (...args: unknown[]) => unknown;
+
+/** Anota un canal: si quien llama no es una ventana de Trama, o el manejador tira, la respuesta es `falta`. */
+function registrar(canal: string, fn: Atender, alLlegar?: (e: IpcMainInvokeEvent) => void): void {
+  ipcMain.handle(canal, async (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+    if (!esPedidoDeVentana(e, ventanasVivas())) return falta();
+    alLlegar?.(e);
+    try {
+      return await fn(...args);
+    } catch {
+      return falta();
+    }
+  });
+}
+
+function leerTexto(ruta: string): string | null {
+  try {
+    return readFileSync(ruta, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Ruta absoluta y real del `claude` que se usa (o `null`): un nombre suelto no cuenta. */
+function claudeReal(): string | null {
+  try {
+    const hallado = resolverClaude(process.env, homedir());
+    return isAbsolute(hallado) ? realpathSync(hallado) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
+export function armarCanalesPrivado(): void {
+  const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
+  if (process.platform !== "linux") {
+    for (const canal of canales) registrar(canal, () => respuestaSinLinux(canal));
+    return;
+  }
+
+  const env = process.env;
+  const home = homedir();
+  const guion = join(import.meta.dirname, "privado", "guardian.js");
+  const claude = claudeReal();
+  const runtime = env.XDG_RUNTIME_DIR ?? "";
+  const rutaAjustes = join(configTrama(env, home), "privado.json");
+  // Lo que no cambia con la sesión: si falta, Privado no abre (se dice en `privado:estado`).
+  const faltaFija = [
+    ...(existsSync(guion) ? [] : ["guardian"]),
+    ...(claude ? [] : ["claude"]),
+    ...(isAbsolute(runtime) ? [] : ["runtime"]),
+  ];
+  const soporte = () => {
+    const b = boveda.disponible();
+    const todas = [...faltaFija, ...(b.ok ? [] : b.falta)];
+    return todas.length ? { ok: false as const, falta: todas } : { ok: true as const };
+  };
+  // Sin soporte, crear, abrir y cambiar la frase no tocan nada: tiran `falta`.
+  const conSoporte = <A extends unknown[], R>(hacer: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => {
+    if (!soporte().ok) throw { codigo: "falta" };
+    return hacer(...a);
+  };
+
+  // El puerto se lee de nuevo en cada uso: un cambio del modelo local en Ajustes rige sin reiniciar.
+  const sitio = (): Sitio => sitioDe(env, home, {
+    puerto: puertoDe(env, localDeAjustes(leerTexto(rutaAjustes)), localesDeclarados(env, home)),
+    guion,
+    nodo: process.execPath,
+  });
+
+  const pantalla: DepsPantalla = {
+    ejecutar: (cmd, args) => new Promise((ok, mal) => {
+      execFile(cmd, args, { windowsHide: true, timeout: 5000, maxBuffer: 1024 * 1024 }, (error, salida) => (error ? mal(error) : ok(String(salida))));
+    }),
+    runtime,
+    pid: process.pid,
+    hyprland: !!env.HYPRLAND_INSTANCE_SIGNATURE,
+  };
+
+  // La ventana que hizo el último `privado:abrir`: sólo a ella van los eventos de la bóveda.
+  let emisor: WebContents | null = null;
+
+  const deps: Deps = {
+    get sitio() {
+      return sitio();
+    },
+    rutaAjustes,
+    uid: process.getuid?.() ?? 0,
+    gid: process.getgid?.() ?? 0,
+    claude: claude ?? "",
+    sistema: sistemaDe(lstatSync, readlinkSync),
+    modelo: async (local) => {
+      const m = await modeloPrivado(local);
+      // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.
+      if (puertoLoopback(m.url) !== deps.sitio.puerto) throw new ErrorModelo("modelo");
+      return m;
+    },
+    pantalla: {
+      mostrar: async (negra) => {
+        // Sin negro, la persona lo eligió: se marca la bandera y la vista avisa que no se oscureció.
+        if (!negra) {
+          await ponerBandera(pantalla);
+          return "sin-soporte";
+        }
+        return mostrarPantalla(pantalla);
+      },
+      ocultar: () => ocultarPantalla(pantalla),
+    },
+    emitir: (e) => {
+      if (emisor && !emisor.isDestroyed()) emisor.send("privado:evento", e);
+    },
+    partes: {
+      disponible: soporte,
+      existe: boveda.existe,
+      crear: conSoporte(boveda.crear),
+      abrir: conSoporte(boveda.abrir),
+      cambiarFrase: conSoporte(boveda.cambiarFrase),
+      crearPrivado,
+      crearBloqueo,
+    },
+  };
+
+  const manejadores = crearManejadores(deps);
+  for (const canal of Object.keys(manejadores) as (keyof typeof manejadores & string)[]) {
+    if (!canal.startsWith("privado:")) continue;
+    const fn = manejadores[canal] as unknown as Atender;
+    registrar(canal, fn, canal === "privado:abrir" ? (e) => { emisor = e.sender; } : undefined);
+  }
+
+  // Salir de Trama con la bóveda abierta la cierra ya (el guardián muere con su stdin y el montaje es del namespace).
+  app.on("before-quit", () => {
+    void manejadores["privado:bloquear"]();
+  });
+}

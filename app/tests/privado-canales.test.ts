@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { depsModeloDeVerdad, modeloPrivado, puertoLoopback, type DepsModelo } from "../electron/privado-modelo.ts";
+
+// Electron no existe fuera de la app: `electron` se reemplaza por un módulo que anota los canales y lista las ventanas
+// que el test diga. Así privado-canales.ts se carga de verdad sin abrir nada.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec === "electron") return { url: "trama-prueba:electron", format: "module", shortCircuit: true };
+    return next(spec, ctx);
+  },
+  load(url, ctx, next) {
+    if (url === "trama-prueba:electron") {
+      return {
+        format: "module",
+        shortCircuit: true,
+        source: [
+          "export const app = { on() {} };",
+          "export const ipcMain = { handle(canal, fn) { globalThis.tramaPruebaHandlers.set(canal, fn); } };",
+          "export const BrowserWindow = { getAllWindows: () => globalThis.tramaPruebaVentanas ?? [] };",
+        ].join("\n"),
+      };
+    }
+    return next(url, ctx);
+  },
+});
+const canales = await import("../electron/privado-canales.ts");
+const falta = { ok: false, error: "falta" };
 
 /** Dobles del modelo: los locales declarados, la carga y la sonda; `usados` anota cada llamada. */
 function dobles(opciones: { declarados?: string[]; url?: string; cargar?: () => Promise<void>; estado?: number | null } = {}) {
@@ -90,4 +116,92 @@ test("la sonda pide /slots con tope, mira sólo el código y no lee el cuerpo", 
 test("la sonda con error de red devuelve null (sigue, no tira)", async (t) => {
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("red caída"); });
   assert.equal(await depsModeloDeVerdad().sondear("http://127.0.0.1:8080/slots"), null);
+});
+
+test("sitioDe: con XDG puestos y sin ellos; el runtime tal cual", () => {
+  const x = { puerto: 8080, guion: "/g/guardian.js", nodo: "/n/node" };
+  assert.deepEqual(canales.sitioDe({ XDG_DATA_HOME: "/datos", XDG_RUNTIME_DIR: "/run/usuario" }, "/casa/prueba", x), {
+    base: "/datos/trama/boveda", runtime: "/run/usuario", nodo: "/n/node", guion: "/g/guardian.js",
+    entornoNodo: { ELECTRON_RUN_AS_NODE: "1" }, host: "127.0.0.1", puerto: 8080,
+  });
+  assert.deepEqual(canales.sitioDe({}, "/casa/prueba", { ...x, puerto: 9000 }), {
+    base: "/casa/prueba/.local/share/trama/boveda", runtime: "", nodo: "/n/node", guion: "/g/guardian.js",
+    entornoNodo: { ELECTRON_RUN_AS_NODE: "1" }, host: "127.0.0.1", puerto: 9000,
+  });
+});
+
+test("sistemaDe: enlaces con su destino, carpetas, y lo que falta o no se lee se omite", () => {
+  const tipos: Record<string, "enlace" | "carpeta" | "archivo"> = { "/lib": "enlace", "/lib64": "enlace", "/bin": "carpeta", "/sbin": "archivo" };
+  const lstat = (ruta: string) => {
+    const tipo = tipos[ruta];
+    if (!tipo) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    return { isSymbolicLink: () => tipo === "enlace", isDirectory: () => tipo === "carpeta" };
+  };
+  const destinos: Record<string, string> = { "/lib": "usr/lib", "/lib64": "usr/lib" };
+  assert.deepEqual(canales.sistemaDe(lstat, (ruta) => destinos[ruta]!), [
+    { ruta: "/lib", enlace: "usr/lib" }, { ruta: "/lib64", enlace: "usr/lib" }, { ruta: "/bin", enlace: null },
+  ]);
+  assert.deepEqual(canales.sistemaDe(lstat, () => { throw new Error("sin lectura"); }), [{ ruta: "/bin", enlace: null }]);
+  assert.deepEqual(canales.sistemaDe(() => { throw new Error("sin nada"); }, () => ""), []);
+});
+
+test("esPedidoDeVentana: sólo el marco principal de una ventana de Trama", () => {
+  const principal = { id: "principal" };
+  const web = { mainFrame: principal };
+  const hijo = { id: "hijo" };
+  const ventanas = [web];
+  assert.equal(canales.esPedidoDeVentana({ sender: web, senderFrame: principal }, ventanas), true);
+  assert.equal(canales.esPedidoDeVentana({ sender: web, senderFrame: hijo }, ventanas), false, "un iframe");
+  assert.equal(canales.esPedidoDeVentana({ sender: { mainFrame: hijo }, senderFrame: hijo }, ventanas), false, "otra página");
+  assert.equal(canales.esPedidoDeVentana({ sender: web, senderFrame: null }, ventanas), false);
+  assert.equal(canales.esPedidoDeVentana({ sender: web, senderFrame: undefined }, ventanas), false);
+  assert.equal(canales.esPedidoDeVentana({ sender: { mainFrame: null }, senderFrame: null }, [{ mainFrame: null }]), false);
+});
+
+test("puertoDe: el del modelo elegido o el primero; HILOS_LLAMA_URL y 8080 si no hay", () => {
+  const declarados = [{ id: "a", url: "http://127.0.0.1:9001" }, { id: "b" }];
+  assert.equal(canales.puertoDe({}, "a", declarados), 9001);
+  assert.equal(canales.puertoDe({}, null, declarados), 9001);
+  assert.equal(canales.puertoDe({}, "b", declarados), 8080);
+  assert.equal(canales.puertoDe({ HILOS_LLAMA_URL: "http://localhost:9100" }, "b", declarados), 9100);
+  assert.equal(canales.puertoDe({}, null, []), 8080);
+  assert.equal(canales.puertoDe({}, "a", [{ id: "a", url: "http://10.0.0.5:9001" }]), 8080);
+});
+
+test("localDeAjustes: sólo un texto sin blancos; roto o ausente, null", () => {
+  assert.equal(canales.localDeAjustes('{"local":"equipo"}'), "equipo");
+  assert.equal(canales.localDeAjustes('{"local":"  "}'), null);
+  assert.equal(canales.localDeAjustes('{"local":[]}'), null);
+  assert.equal(canales.localDeAjustes("{"), null);
+  assert.equal(canales.localDeAjustes(null), null);
+});
+
+test("fuera de Linux: no disponible, ajustes por defecto y el resto falta", () => {
+  assert.deepEqual(canales.respuestaSinLinux("privado:estado"), {
+    disponible: false, falta: ["linux"], existe: false, abierta: false, pantalla: null, bloqueoMin: 15,
+  });
+  assert.deepEqual(canales.respuestaSinLinux("privado:ajustes"), { bloqueoMin: 15, pantallaNegra: true, local: null });
+  assert.deepEqual(canales.respuestaSinLinux("privado:abrir"), falta);
+});
+
+test("armado en Linux: cada privado:* anotado, y sólo atiende a una ventana de Trama", { skip: process.platform !== "linux" }, async (t) => {
+  const anotados = new Map<string, (...args: unknown[]) => Promise<unknown>>();
+  (globalThis as Record<string, unknown>).tramaPruebaHandlers = anotados;
+  const principal = { id: "principal" };
+  const web = { mainFrame: principal, isDestroyed: () => false };
+  (globalThis as Record<string, unknown>).tramaPruebaVentanas = [{ webContents: web, isDestroyed: () => false }];
+  t.after(() => {
+    delete (globalThis as Record<string, unknown>).tramaPruebaVentanas;
+  });
+  canales.armarCanalesPrivado();
+  for (const canal of ["privado:estado", "privado:abrir", "privado:bloquear", "privado:ajustar", "privado:listar"]) {
+    assert.ok(anotados.has(canal), canal);
+  }
+  // `privado:evento` es un aviso hacia la ventana (`on`), no un pedido: no se anota.
+  assert.ok(!anotados.has("privado:evento"));
+  // Una ventana de Trama con su marco principal: el manejador de verdad (sin bóveda abierta, `cerrada`).
+  assert.deepEqual(await anotados.get("privado:listar")!({ sender: web, senderFrame: principal }), { ok: false, error: "cerrada" });
+  // Un iframe o una página ajena: `falta`, sin llegar al manejador.
+  assert.deepEqual(await anotados.get("privado:listar")!({ sender: web, senderFrame: {} }), falta);
+  assert.deepEqual(await anotados.get("privado:listar")!({ sender: { mainFrame: {} }, senderFrame: {} }), falta);
 });
