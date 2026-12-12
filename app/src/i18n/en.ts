@@ -4876,6 +4876,7 @@ export const en = {
   "privado.error.espera": "The local model took too long to get ready.",
   "privado.error.slots": "The local model exposes what it receives. It needs protection before you can use Private.",
   "privado.error.volcado": "The local model can save what it receives to disk if it crashes. It needs protection before you can use Private.",
+  "privado.error.modelo-caido": "The local model stopped responding, so the reply was cut off. Wait a moment and send it again.",
   "privado.error.lanzar": "Couldn’t start the chat.",
   "privado.error.falta": "A requirement for using Private is missing.",
   "privado.error.generico": "Something went wrong. Try again.",

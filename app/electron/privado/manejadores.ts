@@ -57,6 +57,8 @@ export type Deps = {
   claude: string;
   sistema: RutaSistema[];
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  /** `true` si el modelo contesta: se mira mientras corre un turno. */
+  salud(url: string): Promise<boolean>;
   /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
   modeloInfo?(consulta: ConsultaModelo): Promise<InfoModelo>;
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
@@ -362,6 +364,7 @@ export function crearManejadores(deps: Deps) {
               if (!actual.cierre) deps.emitir({ tipo: "modelo" });
             }
           },
+          salud: (url) => deps.salud(url),
           emitir: (e) => { if (!actual.cierre) deps.emitir(e); },
           alTurno: (enCurso) => {
             if (enCurso) actual.bloqueo?.turnoEmpieza();

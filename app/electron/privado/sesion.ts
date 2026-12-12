@@ -33,6 +33,10 @@ function codigoDeModelo(error: unknown): CodigoModelo {
   }
 }
 
+/** Con un turno en curso, cada cuánto se mira si el modelo contesta, y cuántas veces seguidas puede no hacerlo. */
+export const CADA_SALUD_MS = 3000;
+export const FALLOS_SALUD = 3;
+
 export type EventoPrivado = { tipo: "chat"; id: string; evento: Evento }
   | { tipo: "turno"; id: string; enCurso: boolean }
   | { tipo: "registro" };
@@ -46,6 +50,8 @@ export type Deps = {
   modelo(): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
   emitir(e: EventoPrivado): void;
   alTurno(enCurso: boolean): void;
+  /** `true` si el modelo de esa URL contesta `/health` (electron/privado-modelo.ts). */
+  salud(url: string): Promise<boolean>;
   lanzar?: typeof spawn;
   lang?: string;
 };
@@ -59,7 +65,7 @@ type Proceso = {
   salida: Promise<void>;
   detencion?: Promise<void>;
 };
-type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout> };
+type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
 
 function leerRegistro<T>(hacer: () => T): T {
   try {
@@ -109,6 +115,7 @@ export function crearPrivado(deps: Deps) {
   function terminarTurno(proceso: Proceso, fin: Extract<Evento, { tipo: "fin" }>, completo: boolean): void {
     if (!turno || turno.proceso !== proceso) return;
     clearTimeout(turno.reloj);
+    clearTimeout(turno.vigia);
     turno = undefined;
     const { id } = proceso;
     try {
@@ -133,6 +140,26 @@ export function crearPrivado(deps: Deps) {
         clearTimeout(reloj);
       }
     })();
+  }
+
+  // Con el modelo caído, `claude` reintenta durante minutos contra un servidor que se reinicia: se corta el turno.
+  function vigilar(actual: Turno, fallos = 0): void {
+    actual.vigia = setTimeout(async () => {
+      let contesta = false;
+      try {
+        contesta = await deps.salud(actual.proceso.url);
+      } catch {
+        // Un sondeo que falla cuenta como sin respuesta.
+      }
+      if (turno !== actual) return;
+      const seguidos = contesta ? 0 : fallos + 1;
+      if (seguidos < FALLOS_SALUD) return vigilar(actual, seguidos);
+      const { proceso } = actual;
+      // El turno cuenta: `claude` ya guardó el mensaje en su sesión, y el que sigue la tiene que retomar.
+      terminarTurno(proceso, { tipo: "fin", error: "modelo-caido", ttl: null }, true);
+      proceso.hijo.kill("SIGINT");
+      void detener(proceso);
+    }, CADA_SALUD_MS);
   }
 
   // Corre antes de cada turno: un servidor reiniciado vuelve a los límites de su unit.
@@ -190,7 +217,8 @@ export function crearPrivado(deps: Deps) {
         return;
       }
       for (const crudo of eventos) {
-        if (crudo.tipo === "permiso" || cerrando || vivo !== proceso) continue;
+        // Un proceso que se está bajando ya no escribe en el chat.
+        if (crudo.tipo === "permiso" || cerrando || vivo !== proceso || proceso.detencion) continue;
         const evento = sinErrorCrudo(crudo);
         if (evento.tipo === "contexto") {
           const n = registro.tokensDeUso(evento.usage);
@@ -286,6 +314,7 @@ export function crearPrivado(deps: Deps) {
           registro.tocar(raiz, id, chat.titulo ? {} : { titulo: registro.tituloDe(texto) });
         });
         turno = { proceso };
+        vigilar(turno);
         // Node entrega los datos de stdout después de esta escritura.
         proceso.hijo.stdin.write(lineaUsuario(texto));
         avisarTurno(id, true);

@@ -8,7 +8,7 @@ import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
 import type { EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
 
 const ERRORES = ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
-  "cerrada", "nombre", "modelo", "slots", "volcado", "lanzar", "falta"] as const;
+  "cerrada", "nombre", "modelo", "slots", "volcado", "lanzar", "falta", "modelo-caido"] as const;
 
 export function errorPrivado(codigo: string) {
   const conocido = ERRORES.find((e) => e === codigo);
@@ -85,7 +85,7 @@ function Linea({ linea: l }: { linea: LineaPrivada }) {
   }
   if (l.t === "error") {
     return <p className="pv-error pv-con-icono" role="alert">
-      <TriangleAlert size={16} aria-hidden /> <span>{t("privado.turnoError")} {l.texto}</span>
+      <TriangleAlert size={16} aria-hidden /> <span>{t("privado.turnoError")} {errorPrivado(l.texto)}</span>
     </p>;
   }
   const propio = l.t === "yo";

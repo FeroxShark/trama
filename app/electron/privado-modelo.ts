@@ -216,6 +216,12 @@ export function puertoLoopback(url: string): number | null {
   return puerto >= 1 && puerto <= 65535 ? puerto : null;
 }
 
+/** Con un turno en curso: `false` si `/health` no contesta o contesta un error (503 mientras un servidor reiniciado carga). */
+export async function saludModelo(url: string, d: Pick<DepsModelo, "sondear">): Promise<boolean> {
+  const estado = await d.sondear(new URL("/health", url).href);
+  return estado !== null && estado < 500;
+}
+
 /** La misma elección para el chat y para el puerto del relevo de la bóveda. */
 export function elegirModeloPrivado(id: string | null, d: DepsSeleccion) {
   const declarados = d.declarados();

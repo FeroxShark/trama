@@ -61,6 +61,8 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   `/proc/<pid>/limits`; si no puede, código `volcado`. La unit del modelo debería llevar `LimitCORE=1`, porque un
   reinicio del servicio vuelve al límite de la unit. Por eso la revisión del modelo (`/slots` y volcado) corre antes
   de cada turno, también con el `claude` ya vivo: si falla, el mensaje no se manda.
+- Con un turno en curso, `sesion.ts` sondea `/health` cada 3 s (`saludModelo`); tras 3 fallos seguidos (sin respuesta o
+  5xx) baja el `claude` y cierra el turno con `modelo-caido`. El turno cuenta, así el siguiente retoma la sesión.
 - Sólo URLs de loopback. La carga en frío tarda más de un minuto: no bajar el tope de espera.
 
 - La vista muestra modelo, estado y tokens con `privado:modelo-info` (`infoModeloPrivado`), que sondea `/health`,

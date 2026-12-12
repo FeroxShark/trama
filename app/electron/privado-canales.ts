@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
 import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
-import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
+import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
@@ -213,6 +213,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       if (puertoLoopback(m.url) !== puertoAbierto) throw new ErrorModelo("modelo");
       return m;
     },
+    salud: (url) => saludModelo(url, modelosPrivado),
     modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
     pantalla: {
       // Sin negro, la persona lo eligió: se marca la bandera y la vista avisa que no se oscureció.

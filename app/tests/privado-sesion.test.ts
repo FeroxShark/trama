@@ -14,7 +14,7 @@ import { lineaUsuario } from "../electron/lider-arma.ts";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
 import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
 import * as registro from "../electron/privado/registro.ts";
-import { crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { CADA_SALUD_MS, crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { esperarHasta } from "./esperar.ts";
 
 function carpeta(t: TestContext): string {
@@ -107,14 +107,14 @@ const sistema: RutaSistema[] = [
   { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
 ];
 
-function doble(t: TestContext, resolver = async () => modelo) {
+function doble(t: TestContext, resolver = async () => modelo, salud = async (_url: string) => true) {
   const raiz = carpeta(t);
   const eventos: EventoPrivado[] = [];
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
     boveda: { raiz, montaje: raiz, pidGuardian: 73, cerrar: async () => {}, alCerrar: () => {} },
-    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver,
+    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
       const hijo = new ProcesoFalso();
@@ -293,6 +293,54 @@ test("con el modelo sano se lo consulta una sola vez por turno, también al lanz
   assert.equal(procesos.length, 1);
 });
 
+test("si el modelo deja de contestar a mitad de un turno, se corta con modelo-caido", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let contesta = true;
+  const sondeos: string[] = [];
+  const { privado, procesos, eventos, turnos } = doble(t, undefined, async (url) => {
+    sondeos.push(url);
+    return contesta;
+  });
+  t.after(() => privado.cerrar());
+  const a = privado.nuevo("general").id;
+  await privado.enviar(a, "Primera");
+  const { hijo } = procesos[0];
+  hijo.saleConStdin = false;
+  const pasar = async () => {
+    t.mock.timers.tick(CADA_SALUD_MS);
+    await new Promise((listo) => setImmediate(listo));
+  };
+  // Los fallos tienen que ser seguidos: uno bueno en el medio vuelve a empezar la cuenta.
+  for (const bien of [true, false, false, true, false, false]) {
+    contesta = bien;
+    await pasar();
+  }
+  assert.equal(privado.ocupado(), true);
+  assert.deepEqual(hijo.senales, []);
+  await pasar();
+  assert.equal(privado.ocupado(), false);
+  assert.deepEqual(hijo.senales, ["SIGINT"]);
+  assert.deepEqual(turnos, [true, false]);
+  assert.equal(sondeos.length, 7);
+  assert.equal(sondeos[0], modelo.url);
+  const fin = { tipo: "fin", error: "modelo-caido", ttl: null };
+  assert.deepEqual(eventos.filter((e) => e.tipo === "chat").map((e) => e.evento), [fin]);
+  const ultimo = privado.historial(a).at(-1);
+  assert.deepEqual(ultimo?.t === "ev" && ultimo.e, fin);
+  assert.equal(privado.listar().chats[0].turnos, 1);
+
+  // El que sigue retoma la sesión con otro proceso, y al terminar deja de sondear.
+  contesta = true;
+  await privado.enviar(a, "Segunda");
+  assert.equal(procesos.length, 2);
+  assert.ok(procesos[1].args.includes("--resume"));
+  procesos[1].hijo.linea({ type: "result", subtype: "success", is_error: false });
+  await new Promise((listo) => setImmediate(listo));
+  assert.equal(privado.ocupado(), false);
+  await pasar();
+  assert.equal(sondeos.length, 7);
+});
+
 test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t) => {
   const modeloPendiente = Promise.withResolvers<typeof modelo>();
   const { privado, procesos } = doble(t, () => modeloPendiente.promise);
@@ -364,6 +412,7 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
     privado = crearPrivado({
       boveda, uid: process.getuid!(), gid: process.getgid!(), claude, sistema,
       modelo: async () => ({ ...modelo, url: `http://${host}:${puerto}` }),
+      salud: async () => true,
       emitir: (e) => eventos.push(e), alTurno: () => {},
     });
     const { id } = privado.nuevo("general");

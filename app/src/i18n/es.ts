@@ -4862,6 +4862,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.error.espera": "El modelo local tardó demasiado en quedar listo.",
   "privado.error.slots": "El modelo local deja ver lo que se le manda. Hay que protegerlo antes de usar Privado.",
   "privado.error.volcado": "El modelo local puede guardar en el disco lo que se le manda si se cae. Hay que protegerlo antes de usar Privado.",
+  "privado.error.modelo-caido": "El modelo local dejó de responder y se cortó la respuesta. Esperá un momento y volvé a enviar.",
   "privado.error.lanzar": "No se pudo iniciar el chat.",
   "privado.error.falta": "Falta un requisito para usar Privado.",
   "privado.error.generico": "Algo salió mal. Intentá de nuevo.",
