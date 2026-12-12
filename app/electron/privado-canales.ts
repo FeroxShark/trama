@@ -188,6 +188,14 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
   // La ventana que hizo el último `privado:abrir`: sólo a ella van los eventos de la bóveda.
   let emisor: WebContents | null = null;
 
+  // El relevo de la bóveda queda atado al puerto con que se abrió: un modelo que sirve en otro puerto no le llega.
+  let puertoAbierto = 0;
+  const abrir: typeof boveda.abrir = async (s, frase) => {
+    const sesion = await boveda.abrir(s, frase);
+    puertoAbierto = s.puerto;
+    return sesion;
+  };
+
   const deps: Deps = {
     get sitio() {
       return sitio();
@@ -200,7 +208,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     modelo: async (local) => {
       const m = await modeloPrivado(local, modelosPrivado);
       // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.
-      if (puertoLoopback(m.url) !== deps.sitio.puerto) throw new ErrorModelo("modelo");
+      if (puertoLoopback(m.url) !== puertoAbierto) throw new ErrorModelo("modelo");
       return m;
     },
     modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
@@ -224,7 +232,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       disponible: soporte,
       existe: boveda.existe,
       crear: conSoporte(boveda.crear),
-      abrir: conSoporte(boveda.abrir),
+      abrir: conSoporte(abrir),
       cambiarFrase: conSoporte(boveda.cambiarFrase),
       crearPrivado,
       crearBloqueo,

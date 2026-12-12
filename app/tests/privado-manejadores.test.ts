@@ -93,10 +93,49 @@ test("estado, creación y apertura con los ajustes guardados", async (t) => {
   });
   assert.deepEqual(llamadas, [["mostrar", false, true]]);
   await lider().modelo();
-  assert.deepEqual(llamadas.at(-1), ["modelo", "equipo"]);
+  // La vista se entera al empezar y al terminar la carga.
+  assert.deepEqual(llamadas.slice(1), [[{ tipo: "modelo" }, true], ["modelo", "equipo"], [{ tipo: "modelo" }, true]]);
   assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), { ok: false, error: "abierta" });
   await m["privado:bloquear"]();
   assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), ok);
+});
+
+test("modelo-info lleva a la consulta la carga, el fallo, el contexto y lo usado del chat", async (t) => {
+  const consultas: unknown[] = [];
+  let soltar!: () => void;
+  let fallar = false;
+  const { m, lider } = preparar(t, (deps) => {
+    deps.modelo = async () => {
+      await new Promise<void>((resolver) => { soltar = resolver; });
+      if (fallar) throw new Error();
+      return { url: "http://127.0.0.1:1234", ctx: 4096, modelo: "local", effort: "bajo" };
+    };
+    deps.modeloInfo = async (c) => {
+      consultas.push(c);
+      return { opciones: [], elegido: c.local, nombre: null, estado: "apagado", ctx: c.ctxConocido, usados: c.usados };
+    };
+  });
+  const base = { local: null, cargando: false, error: false, ctxConocido: null, usados: null };
+  await m["privado:modelo-info"](id);
+  assert.deepEqual(consultas.at(-1), base);
+  await m["privado:abrir"](frase);
+  const carga = lider().modelo();
+  await m["privado:modelo-info"]("no es un chat");
+  assert.deepEqual(consultas.at(-1), { ...base, cargando: true });
+  soltar();
+  await carga;
+  await m["privado:modelo-info"](id);
+  assert.deepEqual(consultas.at(-1), { ...base, ctxConocido: 4096 });
+  fallar = true;
+  const otra = lider().modelo();
+  soltar();
+  await assert.rejects(otra);
+  await m["privado:modelo-info"]();
+  assert.deepEqual(consultas.at(-1), { ...base, ctxConocido: 4096, error: true });
+  // Cambiar de modelo olvida el fallo y el contexto del anterior.
+  await m["privado:ajustar"]({ local: "otro" });
+  await m["privado:modelo-info"]();
+  assert.deepEqual(consultas.at(-1), { ...base, local: "otro" });
 });
 
 test("un error de frase no deja recursos abiertos", async (t) => {

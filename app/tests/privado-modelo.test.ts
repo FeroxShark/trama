@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4 } from "../electron/cli/pa/otros-motores.ts";
-import { depsModeloDeVerdad, ErrorModelo, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 
@@ -369,4 +369,32 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
     const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true };
     await assert.rejects(modeloPrivado(null, d), { codigo: "espera", message: "espera" });
   });
+});
+
+test("la información del modelo dice el estado sin cargar nada ni pedir /slots", async () => {
+  const casos = [
+    { salud: null, estado: "apagado" },
+    { salud: 503, estado: "cargando" },
+    { salud: 200, estado: "listo" },
+  ] as const;
+  for (const { salud, estado } of casos) {
+    const { d, usados } = dobles({ estado: salud, ctx: 16384 });
+    const info = await infoModeloPrivado("local-b", d, { usados: 120 });
+    assert.equal(info.estado, estado);
+    assert.equal(info.elegido, "local-b");
+    assert.equal(info.usados, 120);
+    assert.equal(info.ctx, estado === "listo" ? 16384 : null);
+    assert.deepEqual(info.opciones.map((o) => o.id), ["local-a", "local-b"]);
+    assert.ok(!usados.some((u) => /asegurar|levantar|slots/.test(u)), usados.join());
+  }
+});
+
+test("si el servidor sirve otro modelo, el elegido figura apagado; la carga y el fallo mandan", async () => {
+  const otro = dobles({ estado: 200, ctx: 16384 });
+  otro.d.leerModelos = async () => ["local-a"];
+  assert.equal((await infoModeloPrivado("local-b", otro.d)).estado, "apagado");
+  assert.equal((await infoModeloPrivado("local-a", otro.d)).estado, "listo");
+  assert.equal((await infoModeloPrivado("local-a", otro.d, { error: true })).estado, "error");
+  assert.equal((await infoModeloPrivado("local-a", otro.d, { cargando: true })).estado, "cargando");
+  assert.equal((await infoModeloPrivado("no-declarado", otro.d)).estado, "error");
 });

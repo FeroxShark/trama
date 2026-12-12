@@ -76,6 +76,7 @@ test("la carcasa de Windows contesta que Privado no está disponible", () => {
   const respuestas: Record<string, unknown> = {
     "privado:estado": { disponible: false, falta: ["linux"], existe: false, abierta: false, pantalla: null, bloqueoMin: 15 },
     "privado:ajustes": { bloqueoMin: 15, pantallaNegra: true, local: null },
+    "privado:modelo-info": { opciones: [], elegido: null, nombre: null, estado: "apagado", ctx: null, usados: null },
     "privado:bloquear": undefined,
     "privado:parar": undefined,
     "privado:tocar": undefined,
