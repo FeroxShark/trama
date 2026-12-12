@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.53
+
+- Private:
+  - Shows which local model it uses and whether it is loading or ready, lets you switch between local models, and shows how many tokens the chat uses out of the limit, above the chat and in the right panel.
+  - Works over Moonlight: it loads the model even with a session connected (an open game still blocks it) and does not black out the window while Moonlight is connected, with a notice. It blacks it out again on disconnect.
+  - Model errors say why: GPU busy with a game, the service did not start, or it took too long.
+  - Agents cannot get into the open folder through `/proc/…/root` or with `nsenter`, nor take screenshots while Private is open. This covers Claude and Codex leaders and workers, Antigravity, and OpenCode workers.
+- Machines: with different versions, the other machine no longer goes read-only if the channels they share are the same. Before, a channel that only one machine had was enough for the "runs another build" notice.
+
 ## 0.3.52
 
 - Private (new, Linux only): a separate section for private work. It lives in an encrypted folder opened with a passphrase that is never stored, and only a local model serves it, with no internet. No other leader or worker sees it, and nothing from the chat goes to logs, titles, notifications or reports. You enter through the lock at the bottom of the sidebar; Settings > Private creates the folder, changes the passphrase, shows the recovery key and picks the model. Needs `gocryptfs` and `bwrap`.

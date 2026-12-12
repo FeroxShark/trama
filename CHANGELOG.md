@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.3.53
+
+- Privado:
+  - Muestra qué modelo local usa y si está cargando o listo, deja cambiarlo entre los modelos locales y dice cuántos tokens lleva el chat sobre el límite, arriba del chat y en el panel de la derecha.
+  - Funciona por Moonlight: carga el modelo aunque haya una sesión conectada (un juego abierto sí lo frena) y no oscurece la ventana mientras Moonlight está conectado, con un aviso. Al desconectarse vuelve a oscurecerla.
+  - Los errores del modelo dicen la causa: GPU ocupada por un juego, el servicio no arrancó o tardó demasiado.
+  - Los agentes no pueden entrar a la carpeta abierta por `/proc/…/root` ni con `nsenter`, ni sacar capturas de pantalla mientras Privado está abierto. Vale para líderes y workers de Claude y Codex, Antigravity y los workers de OpenCode.
+- Máquinas: con versiones distintas, la otra máquina ya no queda en sólo lectura si los canales que comparten son los mismos. Antes un canal propio de una sola máquina bastaba para el aviso «corre otra versión».
+
 ## 0.3.52
 
 - Privado (nuevo, sólo Linux): una sección aparte para trabajo privado. Vive en una carpeta cifrada que se abre con una frase que no se guarda, y la atiende sólo un modelo local, sin internet. Ningún otro líder ni worker la ve, y nada del chat va a registros, títulos, notificaciones ni reportes. Se entra por el candado del pie de la barra; Ajustes > Privado crea la carpeta, cambia la frase, muestra la clave de rescate y elige el modelo. Necesita `gocryptfs` y `bwrap`.
