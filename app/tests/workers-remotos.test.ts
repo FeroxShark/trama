@@ -28,17 +28,17 @@ const PEDIDO: PedidoRemoto = { id: "p-1", proyecto: "demo", tarea: "hacé la tar
 const FALTA = "RESULTADO: frené.\nFALTA: la clave del servicio\nDECISION: nada";
 
 let seq = 0;
-function caja() {
+function caja(carpeta = "demo", nombre = "demo") {
   const base = path.join(raiz, `c${++seq}`);
-  const proy = path.join(base, "demo");
+  const proy = path.join(base, carpeta);
   const hilos = path.join(base, "hilos");
   const state = path.join(base, "pa");
-  const dir = path.join(state, "demo");
+  const dir = path.join(state, carpeta);
   mkdirSync(proy, { recursive: true });
   mkdirSync(hilos, { recursive: true });
   mkdirSync(dir, { recursive: true });
   const registry = path.join(base, "registry.json");
-  writeFileSync(registry, JSON.stringify({ projects: [{ name: "demo", path: proy }] }));
+  writeFileSync(registry, JSON.stringify({ projects: [{ name: nombre, path: proy }] }));
   const par = (p: ParAutorizado, o: object = {}) => ({ maquina: p.maquina, nodo: p.nodo, generacion: p.generacion, habilitado: true, ...o });
   const configurar = (pares: object[]) => writeFileSync(path.join(hilos, "maquinas.json"), JSON.stringify({ version: 1, esta: "pc", workers: { habilitado: true, pares } }));
   configurar([par(LAPTOP), par(OTRA)]);
@@ -264,6 +264,19 @@ test("apagado por defecto, y rechaza rutas, banderas y campos de más", async ()
   assert.equal(c.llamadas.length, 0);
   assert.equal(existsSync(path.join(c.hilos, "workers-remotos")), false);
   assert.equal(readFileSync(path.join(c.hilos, "maquinas.json"), "utf8").includes("laptop"), true);
+});
+
+test("proyecto remoto: el slug de la carpeta y el nombre con espacios (Bootstrap NAS) resuelven como pa local; rutas y parciales, no", async () => {
+  const c = caja("bootstrap", "Bootstrap NAS");
+  const m = c.motor();
+  const porSlug = ok(await m.lanzar(LAPTOP, { ...PEDIDO, id: "p-1", proyecto: "bootstrap" }));
+  assert.equal(porSlug.proyecto, "Bootstrap NAS");
+  const porNombre = ok(await m.lanzar(LAPTOP, { ...PEDIDO, id: "p-2", proyecto: "Bootstrap NAS" }));
+  assert.equal(porNombre.proyecto, "Bootstrap NAS");
+  // rutas, separadores, comandos, parciales y espacios sueltos: rechazados
+  for (const proyecto of ["../x", "a/b", "x;rm", "Bootstrap NAS ", " bootstrap", "boot"]) {
+    assert.equal(motivo(await m.lanzar(LAPTOP, { ...PEDIDO, id: "p-3", proyecto })), "proyecto-desconocido", JSON.stringify(proyecto));
+  }
 });
 
 test("cuelgue: aviso con revisión propia, que el cierre reemplaza", async () => {
