@@ -413,7 +413,7 @@ export const EVENTOS: Readonly<Record<string, "reenviar" | "local">> = {
 
 /**
  * La versión del contrato entre motores: subirla al cambiar la forma de un canal que se junta o se enruta.
- * Además el saludo lleva la huella de las tablas: si alguien agrega o mueve un canal sin subirla, igual se nota.
+ * Además el saludo lleva una huella (`huellaDe`): si alguien agrega o mueve un canal que cruza sin subirla, igual se nota.
  */
 export const PROTOCOLO = 2;
 export type Saludo = { version: number; protocolo: number; huella: string; maquina: string };
@@ -456,11 +456,22 @@ export type Encargo = {
 };
 export type MotivoWorkers = Motivo | "no-autorizado" | "incompatible" | "maquina-desconocida" | "no-es-lider";
 
-/** 12 hex del sha256 de las dos tablas y del canal interno: va en el saludo. */
-export const HUELLA = createHash("sha256")
-  .update(JSON.stringify([Object.entries(RUTAS).sort(), Object.entries(EVENTOS).sort(), CANAL_WORKERS]))
-  .digest("hex")
-  .slice(0, 12);
+/**
+ * 12 hex del sha256 de lo que cruza entre máquinas: los canales "juntar" y "maquina", los eventos "reenviar" y el canal
+ * interno. Lo "local" no entra: una versión que sólo agrega un canal propio de cada máquina sigue hablando con la anterior.
+ */
+export function huellaDe(rutas: Readonly<Record<string, Ruta>>, eventos: Readonly<Record<string, "reenviar" | "local">>): string {
+  const cruzan = (t: Readonly<Record<string, string>>) =>
+    Object.entries(t)
+      .filter(([, que]) => que !== "local")
+      .sort();
+  return createHash("sha256")
+    .update(JSON.stringify([cruzan(rutas), cruzan(eventos), CANAL_WORKERS]))
+    .digest("hex")
+    .slice(0, 12);
+}
+/** Va en el saludo. */
+export const HUELLA = huellaDe(RUTAS, EVENTOS);
 /**
  * Qué se puede con la otra máquina según su saludo: "si", todo; "leer", sólo mirarla (otro build: sus filas
  * se ven pero nada se le manda); "no", no es un motor de trama o no se entiende lo que dice.

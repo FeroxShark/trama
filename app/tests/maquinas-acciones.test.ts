@@ -236,3 +236,15 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
 
 // El núcleo de acá deja sus watchers armados (como en la app): el proceso de prueba sale solo.
 after(() => void setImmediate(() => process.exit(0)));
+
+test("la huella del saludo sólo mira lo que cruza entre máquinas", async () => {
+  const { EVENTOS, huellaDe, HUELLA, RUTAS } = await import("../electron/maquinas-contrato.ts");
+  // Lo que pasó de 0.3.51 a 0.3.52: canales nuevos "local" (privado:*, codex:*). No cambian lo que se le puede pedir a la otra.
+  const conLocales = huellaDe({ ...RUTAS, "nuevo:propio": "local" }, { ...EVENTOS, "nuevo:aviso": "local" });
+  assert.equal(conLocales, HUELLA);
+  assert.notEqual(huellaDe({ ...RUTAS, "nuevo:remoto": "maquina" }, EVENTOS), HUELLA);
+  assert.notEqual(huellaDe({ ...RUTAS, "nuevo:junto": "juntar" }, EVENTOS), HUELLA);
+  assert.notEqual(huellaDe(RUTAS, { ...EVENTOS, "nuevo:aviso": "reenviar" }), HUELLA);
+  // Un canal que deja de cruzar (o empieza) también se nota.
+  assert.notEqual(huellaDe({ ...RUTAS, "lider:mandar": "local" }, EVENTOS), HUELLA);
+});
