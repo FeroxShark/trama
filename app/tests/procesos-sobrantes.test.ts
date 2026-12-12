@@ -88,6 +88,7 @@ test("un proceso de /tmp/pa-prueba-* de una corrida terminada se baja aunque su 
   mkdirSync(wt, { recursive: true });
   const id = "20261211-100000-t5";
   const state = estadoCon("s4", [[id, wt, "2"]]);
+  // espera-justificada: el proceso hijo tiene que quedar vivo hasta que cerrarSobrantes lo baje
   const h = await lanzar(id, path.join(raiz), [process.execPath, "-e", "setTimeout(() => {}, 600000)", "/tmp/pa-prueba-test-sobrantes"]);
   const salio = await cerrarSobrantes({ plat: "linux", state, vivas: new Set(), edadMinMs: 0 });
   assert.deepEqual(salio.map((p) => p.pid), [h.pid]);
