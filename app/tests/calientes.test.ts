@@ -2,9 +2,11 @@
 // vencimiento real (`proximoVencimiento`), no de un intervalo. Datos inventados; sin reloj de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calientesDe } from "../src/barra/calientes-logica.ts";
+import { calientesDe, workersDeCaliente } from "../src/barra/calientes-logica.ts";
 import { proximoVencimiento } from "../src/barra/activas.ts";
-import type { Lider } from "../src/datos/contrato.ts";
+import { armarArbol, estadoVisto, plegarTerminados, seOculta } from "../src/barra/arbol.ts";
+import { aRiel } from "../src/barra/riel-logica.ts";
+import type { Hilo, Lider } from "../src/datos/contrato.ts";
 
 const AHORA = 2_000_000_000;
 const MIN = 60;
@@ -81,4 +83,54 @@ test("volver a mirar: el primero que vence marca la próxima vez (no un interval
   const out = calientesDe(lideres, en(["k4", "general"], ["c7", "atlas"], ["frio", "atlas"]), AHORA);
   assert.equal(proximoVencimiento(lideres, AHORA), out[0]!.vence);
   assert.equal(proximoVencimiento([], AHORA), null);
+});
+
+const worker = (id: string, jefe: Lider, estado: Hilo["estado"], inicio = AHORA - MIN): Hilo => ({
+  id,
+  jefe: jefe.nombre,
+  jefe_id: jefe.id,
+  proyecto: jefe.proyecto,
+  tarea: id,
+  estado,
+  inicio,
+  modelo: "claude-opus-5-5",
+  effort: "medium",
+  origen: "jefe",
+  sigue_de: null,
+  en_cola: false,
+  duracion_s: null,
+  puesto: null,
+  rama: null,
+  commits: 0,
+  decision: null,
+  decision_nada: null,
+  resultado: null,
+  archivado: false,
+  leer: false,
+  cache_ttl_s: null,
+  cache_vence: null,
+  cache_frio: null,
+  cache_modelo: null,
+});
+
+test("cada líder caliente trae sólo sus workers visibles", () => {
+  const lider = L("a");
+  const otro = L("b");
+  const activo = worker("activo", lider, "trabajando");
+  const oculto = worker("oculto", lider, "listo");
+  const ajeno = worker("ajeno", otro, "trabajando");
+  assert.ok(seOculta({ h: oculto, estado: estadoVisto(oculto) }, true, AHORA));
+
+  const arbol = aRiel(plegarTerminados(armarArbol([ajeno, oculto, activo], { lideres: [otro, lider], ahora: AHORA })));
+  assert.deepEqual(workersDeCaliente(lider, arbol.carpetas, false).map(({ h }) => h.id), [activo.id]);
+  assert.deepEqual(workersDeCaliente(otro, arbol.carpetas, false).map(({ h }) => h.id), [ajeno.id]);
+});
+
+test("los workers de la tira conservan el orden del árbol y muestran los terminados al buscar", () => {
+  const lider = L("a");
+  const anterior = worker("anterior", lider, "trabajando", AHORA - 2 * MIN);
+  const reciente = worker("reciente", lider, "trabajando");
+  const terminado = worker("terminado", lider, "listo", AHORA - 3 * MIN);
+  const arbol = aRiel(plegarTerminados(armarArbol([anterior, terminado, reciente], { lideres: [lider], busqueda: lider.nombre, ahora: AHORA })));
+  assert.deepEqual(workersDeCaliente(lider, arbol.carpetas, true).map(({ h }) => h.id), [reciente.id, anterior.id, terminado.id]);
 });

@@ -129,6 +129,48 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.cal-workers {
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--esp-4);
+  list-style: none;
+}
+.cal-worker {
+  min-height: var(--alto-chip);
+  padding-block: var(--esp-0-5);
+  color: var(--txt-2);
+}
+.cal-worker .cal-nom {
+  font-weight: 400;
+}
+.cal-marca {
+  display: grid;
+  flex: none;
+  width: var(--esp-4);
+  place-items: center;
+}
+.cal-marca .g {
+  display: grid;
+  width: var(--esp-4);
+  height: var(--esp-4);
+  place-items: center;
+}
+.cal-worker[data-tipo="trabado"] .cal-punto {
+  background: var(--txt-4);
+}
+.cal-estado {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--txt-3);
+  font-size: var(--letra-4);
+  white-space: nowrap;
+}
+.cal-worker[data-tipo="fallo"] .cal-estado {
+  color: var(--fallo-texto);
+}
+.cal-worker:is([data-tipo="nec"], [data-tipo="falta"]) .cal-estado {
+  color: var(--decision-texto);
+}
 /* El ⚡ y los minutos, como el rayito de la fila: con menos de 10 min pasa a blanco y pulsa una vez (`data-senal`, lo pone `pintorCache`). */
 .cal-rayo {
   display: inline-flex;

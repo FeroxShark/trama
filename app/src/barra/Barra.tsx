@@ -2353,12 +2353,16 @@ export function Barra() {
     </div>
     <Calientes
       lideres={lideresVistos}
+      carpetas={arbolVisto.carpetas}
+      conTerminados={buscando}
       carpetaDe={carpetaDeTira}
       nombreDe={nombreDeTira}
       abierto={activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null}
+      workerAbierto={activa}
       plegada={colapsados.has(CALIENTES)}
       alPlegar={() => alternar(CALIENTES)}
       alAbrir={abrirLider}
+      alAbrirWorker={abrir}
     />
   </div>
 
