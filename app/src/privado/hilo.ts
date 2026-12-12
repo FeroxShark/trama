@@ -1,0 +1,64 @@
+import type { ItemPrivado } from "./tipos.ts";
+
+type Evento = Extract<ItemPrivado, { t: "ev" }>["e"];
+type Propio = Extract<ItemPrivado, { t: "yo" }>;
+
+export type LineaPrivada =
+  | Propio
+  | { t: "asistente"; texto: string }
+  | { t: "herramienta"; id: string | null; nombre: string; resultado: { texto: string; error: boolean } | null }
+  | { t: "error"; texto: string };
+
+export type HiloPrivado = { lineas: readonly LineaPrivada[]; parcial: string };
+
+export const vaciar = (): HiloPrivado => ({ lineas: [], parcial: "" });
+
+export function aplicar(estado: HiloPrivado, entrada: Evento | ItemPrivado): HiloPrivado {
+  if ("t" in entrada && entrada.t === "yo") {
+    return { lineas: [...estado.lineas, entrada], parcial: "" };
+  }
+  const e = "t" in entrada ? entrada.e : entrada;
+  switch (e.tipo) {
+    case "parcial":
+      return { ...estado, parcial: estado.parcial + e.texto };
+    case "mensaje": {
+      const lineas = [...estado.lineas];
+      if (e.texto) lineas.push({ t: "asistente", texto: e.texto });
+      for (const d of e.det) {
+        lineas.push({
+          t: "herramienta", id: d.id, nombre: d.nombre,
+          resultado: d.resultado ? { texto: d.resultado.texto, error: d.resultado.error } : null,
+        });
+      }
+      return { lineas, parcial: "" };
+    }
+    case "resultado": {
+      const indice = estado.lineas.findLastIndex((l) => l.t === "herramienta" && l.id === e.id);
+      if (indice < 0) return estado;
+      const herramienta = estado.lineas[indice];
+      if (herramienta.t !== "herramienta") return estado;
+      const lineas = estado.lineas.slice();
+      lineas[indice] = { ...herramienta, resultado: { texto: e.texto, error: e.error } };
+      return { ...estado, lineas };
+    }
+    case "fin": {
+      const lineas = [...estado.lineas];
+      if (estado.parcial) lineas.push({ t: "asistente", texto: estado.parcial });
+      if (e.error !== null) lineas.push({ t: "error", texto: e.error });
+      return { lineas, parcial: "" };
+    }
+    default:
+      return estado;
+  }
+}
+
+/** El final del historial puede incluir eventos recibidos mientras se lo pedía. */
+export function reconstruir(items: readonly ItemPrivado[], enVivo: readonly Evento[]): HiloPrivado {
+  const hilo = items.reduce(aplicar, vaciar());
+  if (!enVivo.length) return hilo;
+  const guardados = items.slice(-enVivo.length).map((item) => item.t === "ev" ? JSON.stringify(item.e) : null);
+  const recientes = enVivo.map((evento) => JSON.stringify(evento));
+  let repetidos = guardados.length;
+  while (repetidos > 0 && !guardados.slice(-repetidos).every((e, i) => e === recientes[i])) repetidos--;
+  return enVivo.slice(repetidos).reduce(aplicar, hilo);
+}

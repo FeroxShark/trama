@@ -1,0 +1,360 @@
+import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
+import { t } from "../i18n/index.ts";
+import { useIdioma } from "../i18n/react.ts";
+import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
+import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, PuentePrivado } from "./tipos.ts";
+import "./vista-privado.css";
+
+type Motivo = Extract<EventoPrivado, { tipo: "bloqueada" }>["motivo"];
+type Registro = { proyectos: string[]; chats: Chat[] };
+type Seleccion = { proyecto: string; id: string | null };
+
+function Frase({ crear, ocupado, error, motivo, enviar }: {
+  crear: boolean; ocupado: boolean; error: string | null; motivo: Motivo | null; enviar: (frase: string) => void;
+}) {
+  const id = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const [frase, setFrase] = useState("");
+  const [repetida, setRepetida] = useState("");
+  const [validacion, setValidacion] = useState<"corta" | "distinta" | null>(null);
+
+  useLayoutEffect(() => {
+    if (!ocupado && (!crear || error !== null)) campo.current?.focus();
+  }, [crear, error, ocupado]);
+
+  function aceptar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (ocupado || !frase) return;
+    if (crear && Array.from(frase).length < 12) return setValidacion("corta");
+    if (crear && frase !== repetida) return setValidacion("distinta");
+    setValidacion(null);
+    setFrase("");
+    setRepetida("");
+    enviar(frase);
+  }
+
+  return <form className="pv-forma" onSubmit={aceptar}>
+    <h1 className="pv-con-icono"><Lock size={20} aria-hidden /> {t(crear ? "privado.titulo" : "privado.bloqueado")}</h1>
+    {crear && <div className="pv-descripcion">
+      <p>{t("privado.queEs")}</p>
+      <p>{t("privado.alcance")}</p>
+      <p>{t("privado.perdida")}</p>
+    </div>}
+    {motivo && <p role="status" className="pv-secundario">{t(`privado.bloqueo.${motivo}`)}</p>}
+    <label className="pv-campo">
+      {t("privado.frase")}
+      <input ref={campo} type="password" autoComplete="off" value={frase} disabled={ocupado}
+        aria-describedby={crear ? id : undefined} aria-invalid={validacion === "corta" || undefined}
+        onChange={(e) => { setFrase(e.currentTarget.value); setValidacion(null); }} />
+    </label>
+    {crear && <>
+      <p id={id} className={validacion === "corta" ? "pv-error" : "pv-secundario"}
+        role={validacion === "corta" ? "alert" : undefined}>{t("privado.corta")}</p>
+      <label className="pv-campo">
+        {t("privado.repetir")}
+        <input type="password" autoComplete="off" value={repetida} disabled={ocupado}
+          aria-invalid={validacion === "distinta" || undefined}
+          onChange={(e) => { setRepetida(e.currentTarget.value); setValidacion(null); }} />
+      </label>
+    </>}
+    {validacion === "distinta" && <p className="pv-error" role="alert">{t("privado.distinta")}</p>}
+    {error !== null && <p className="pv-error" role="alert">{errorPrivado(error)}</p>}
+    <button className="pv-primario" type="submit" disabled={ocupado || !frase || (crear && !repetida)}>
+      {t(crear ? (ocupado ? "privado.creando" : "privado.crear") : (ocupado ? "privado.abriendo" : "privado.abrir"))}
+    </button>
+  </form>;
+}
+
+function Rescate({ clave, continuar }: { clave: string; continuar: () => void }) {
+  const [guardada, setGuardada] = useState(false);
+  const [copia, setCopia] = useState<"lista" | "fallo" | null>(null);
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(clave);
+      setCopia("lista");
+    } catch {
+      setCopia("fallo");
+    }
+  }
+  return <div className="pv-forma">
+    <h1 className="pv-con-icono"><KeyRound size={20} aria-hidden /> {t("privado.rescate")}</h1>
+    <p>{t("privado.rescateAyuda")}</p>
+    <code className="pv-clave">{clave}</code>
+    <button type="button" onClick={() => void copiar()}>
+      {copia === "lista" ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+      {t(copia === "lista" ? "privado.copiada" : "privado.copiar")}
+    </button>
+    {copia === "fallo" && <p className="pv-error" role="alert">{t("privado.copiaFallo")}</p>}
+    <label className="pv-confirmar"><input type="checkbox" checked={guardada} onChange={(e) => setGuardada(e.currentTarget.checked)} />
+      {t("privado.guardada")}
+    </label>
+    <button className="pv-primario" type="button" disabled={!guardada} onClick={continuar}>{t("privado.continuar")}</button>
+  </div>;
+}
+
+function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
+  puente: PuentePrivado; pantalla: EstadoPrivado["pantalla"]; sigueAbierto: () => boolean; bloquear: () => void;
+}) {
+  const [registro, setRegistro] = useState<Registro | null>(null);
+  const [seleccion, setSeleccion] = useState<Seleccion | null>(null);
+  const [vistos, setVistos] = useState<string[]>([]);
+  const [turnos, setTurnos] = useState<Set<string>>(() => new Set());
+  const [nombre, setNombre] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [leyendo, setLeyendo] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const vigente = useRef(false);
+  const lectura = useRef(0);
+  const proyectoNuevo = useRef<HTMLInputElement>(null);
+
+  const cargar = useCallback(async () => {
+    const actual = ++lectura.current;
+    setLeyendo(true);
+    const r = await intentar(() => puente.listar());
+    if (!vigente.current || !sigueAbierto() || lectura.current !== actual) return;
+    setLeyendo(false);
+    if (!r.ok) return setError(r.error);
+    setRegistro({ proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
+  }, [puente, sigueAbierto]);
+
+  useLayoutEffect(() => {
+    vigente.current = true;
+    const salir = puente.alEvento((e) => {
+      if (!vigente.current || !sigueAbierto()) return;
+      if (e.tipo === "registro") void cargar();
+      if (e.tipo === "turno") setTurnos((anteriores) => {
+        const ids = new Set(anteriores);
+        if (e.enCurso) ids.add(e.id);
+        else ids.delete(e.id);
+        return ids;
+      });
+    });
+    void cargar();
+    return () => {
+      vigente.current = false;
+      lectura.current++;
+      salir();
+    };
+  }, [puente, cargar, sigueAbierto]);
+
+  const primero = registro?.chats[0];
+  const proyecto = seleccion?.proyecto ?? primero?.proyecto ?? registro?.proyectos[0];
+  const chat = seleccion === null ? primero?.id : seleccion.id;
+  const ids = chat && !vistos.includes(chat) ? [...vistos, chat] : vistos;
+  useLayoutEffect(() => {
+    if (primero) setSeleccion((actual) => actual ?? { proyecto: primero.proyecto, id: primero.id });
+    if (chat) setVistos((abiertos) => abiertos.includes(chat) ? abiertos : [...abiertos, chat]);
+  }, [chat, primero]);
+
+  async function crearProyecto(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const limpio = nombre?.trim();
+    if (!limpio || ocupado || !sigueAbierto()) return;
+    setOcupado(true);
+    setError(null);
+    const r = await intentar(() => puente.crearProyecto(limpio));
+    if (!vigente.current || !sigueAbierto()) return;
+    setOcupado(false);
+    if (!r.ok) return setError(r.error);
+    setNombre(null);
+    setSeleccion({ proyecto: limpio, id: null });
+    void cargar();
+  }
+
+  async function nuevo() {
+    if (!proyecto || ocupado || !sigueAbierto()) return;
+    setOcupado(true);
+    setError(null);
+    const r = await intentar(() => puente.nuevo(proyecto));
+    if (!vigente.current || !sigueAbierto()) return;
+    setOcupado(false);
+    if (!r.ok) return setError(r.error);
+    setSeleccion({ proyecto, id: r.id });
+    void cargar();
+  }
+
+  return <>
+    <header className="pv-cabecera">
+      <div className="pv-acciones">
+        <h1 className="pv-con-icono"><LockOpen size={18} aria-hidden /> {t("privado.abierto")}</h1>
+        <button type="button" onClick={bloquear}>{t("privado.bloquear")}</button>
+      </div>
+      {pantalla && <p className={pantalla === "negro" ? "pv-secundario" : "pv-aviso pv-con-icono"}>
+        {pantalla === "sin-soporte" && <TriangleAlert size={16} aria-hidden />}
+        <span>{t(pantalla === "negro" ? "privado.pantalla.negro" : "privado.pantalla.sinSoporte")}</span>
+      </p>}
+    </header>
+    <div className="pv-abierto">
+      <aside className="pv-proyectos" aria-label={t("privado.proyectos")}>
+        <div className="pv-altas">
+          <button type="button" disabled={!proyecto || ocupado} onClick={() => void nuevo()}>
+            <Plus size={16} aria-hidden /> {t("privado.nuevoChat")}
+          </button>
+          <button type="button" aria-expanded={nombre !== null} disabled={ocupado} onClick={() => {
+            if (nombre === null) setNombre("");
+            else proyectoNuevo.current?.focus();
+          }}>
+            <Folder size={16} aria-hidden /> {t("privado.nuevoProyecto")}
+          </button>
+        </div>
+        {nombre !== null && <form className="pv-alta-proyecto" onSubmit={(e) => void crearProyecto(e)}>
+          <label className="pv-campo">{t("privado.nombreProyecto")}
+            <input ref={proyectoNuevo} autoFocus type="text" value={nombre} disabled={ocupado}
+              spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" onChange={(e) => setNombre(e.currentTarget.value)} />
+          </label>
+          <div className="pv-altas">
+            <button type="button" disabled={ocupado} onClick={() => setNombre(null)}>{t("privado.cancelar")}</button>
+            <button type="submit" className="pv-primario" disabled={ocupado || !nombre.trim()}>{t("privado.crearProyecto")}</button>
+          </div>
+        </form>}
+        {error !== null && <p className="pv-error" role="alert">{errorPrivado(error)}</p>}
+        {leyendo && !registro && <p className="pv-secundario" role="status">{t("privado.cargando")}</p>}
+        {!leyendo && !registro && <button type="button" onClick={() => { setError(null); void cargar(); }}>{t("privado.reintentar")}</button>}
+        {registro?.proyectos.map((p) => <div className="pv-grupo" key={p}>
+          <button className="pv-fila pv-proyecto" type="button" aria-pressed={proyecto === p} onClick={() => {
+            if (proyecto !== p) setSeleccion({ proyecto: p, id: registro.chats.find((c) => c.proyecto === p)?.id ?? null });
+          }}><Folder size={16} aria-hidden /><span>{p}</span></button>
+          {registro.chats.filter((c) => c.proyecto === p).map((c) =>
+            <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined}
+              key={c.id} onClick={() => setSeleccion({ proyecto: p, id: c.id })}>
+              <span>{c.titulo || t("privado.nuevoChat")}</span>
+              {chat === c.id && <Check size={14} aria-hidden />}
+            </button>)}
+        </div>)}
+      </aside>
+      {ids.map((id) => <ChatPrivado key={id} puente={puente} id={id} activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />)}
+      {!chat && registro && <p className="pv-vacio pv-secundario">{t(proyecto ? "privado.sinChat" : "privado.sinProyecto")}</p>}
+    </div>
+  </>;
+}
+
+export function Privado({ puente }: { puente: PuentePrivado }) {
+  useIdioma();
+  const [estado, setEstado] = useState<EstadoPrivado | null>(null);
+  const [motivo, setMotivo] = useState<Motivo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [clave, setClave] = useState<string | null>(null);
+  const [operacion, setOperacion] = useState<"crear" | "abrir" | "bloquear" | null>(null);
+  const [falloBloqueo, setFalloBloqueo] = useState(false);
+  const [formulario, renovarFormulario] = useState(0);
+  const [sesion, setSesion] = useState(0);
+  const version = useRef(0);
+  // Invalida de inmediato las respuestas pendientes aunque React todavía no haya desmontado el chat.
+  const sigueAbierto = useCallback(() => version.current === sesion, [sesion]);
+  const ultimaActividad = useRef(-Infinity);
+
+  const leer = useCallback(async () => {
+    const actual = ++version.current;
+    const r = await intentar(async () => ({ ok: true, estado: await puente.estado() }));
+    if (version.current !== actual) return;
+    if (!r.ok) setError(r.error);
+    else {
+      if (r.estado.abierta) setSesion(actual);
+      setEstado(r.estado);
+    }
+  }, [puente]);
+
+  const cerrarVista = useCallback((razon: Motivo) => {
+    version.current++;
+    setEstado((e) => ({ disponible: true, falta: [], bloqueoMin: 0, ...e, existe: true, abierta: false, pantalla: null }));
+    setMotivo(razon);
+    setError(null);
+    setClave(null);
+    setOperacion(null);
+    setFalloBloqueo(false);
+    renovarFormulario((n) => n + 1);
+  }, []);
+
+  useLayoutEffect(() => {
+    setEstado(null);
+    setMotivo(null);
+    setError(null);
+    setClave(null);
+    setOperacion(null);
+    setFalloBloqueo(false);
+    let vigente = true;
+    const salir = puente.alEvento((e) => {
+      if (vigente && e.tipo === "bloqueada") cerrarVista(e.motivo);
+    });
+    void leer();
+    return () => {
+      vigente = false;
+      version.current++;
+      salir();
+    };
+  }, [puente, cerrarVista, leer]);
+
+  async function autenticar(frase: string) {
+    if (!estado || operacion) return;
+    const actual = ++version.current;
+    setError(null);
+    if (!estado.existe) {
+      setOperacion("crear");
+      const r = await intentar(() => puente.crear(frase));
+      if (actual !== version.current) return;
+      if (r.ok) {
+        setEstado({ ...estado, existe: true });
+        setClave(r.claveRescate);
+      } else setError(r.error);
+    } else {
+      setOperacion("abrir");
+      const r = await intentar(() => puente.abrir(frase));
+      if (actual !== version.current) return;
+      if (r.ok) {
+        setSesion(actual);
+        setEstado({ ...estado, abierta: true, pantalla: r.pantalla });
+        setMotivo(null);
+      } else setError(r.error);
+    }
+    setOperacion(null);
+  }
+
+  async function bloquear() {
+    cerrarVista("pedido");
+    const actual = version.current;
+    setOperacion("bloquear");
+    const r = await intentar(async () => {
+      await puente.bloquear();
+      return { ok: true };
+    });
+    if (actual !== version.current) return;
+    setOperacion(null);
+    if (!r.ok) setFalloBloqueo(true);
+  }
+
+  function tocar() {
+    const ahora = performance.now();
+    if (ahora - ultimaActividad.current < 10_000) return;
+    ultimaActividad.current = ahora;
+    puente.tocar();
+  }
+
+  let contenido;
+  if (!estado) contenido = <div className="pv-forma">
+    {error === null ? <p role="status">{t("privado.cargando")}</p> : <>
+      <p className="pv-error" role="alert">{errorPrivado(error)}</p>
+      <button type="button" onClick={() => { setError(null); void leer(); }}>{t("privado.reintentar")}</button>
+    </>}
+  </div>;
+  else if (!estado.disponible) contenido = <div className="pv-forma">
+    <h1 className="pv-con-icono"><TriangleAlert size={20} aria-hidden /> {t("privado.noDisponible")}</h1>
+    {estado.falta.length > 0 && <p>{t("privado.falta", { requisitos: estado.falta.join(", ") })}</p>}
+  </div>;
+  else if (clave !== null) contenido = <Rescate clave={clave} continuar={() => setClave(null)} />;
+  else if (estado.abierta) contenido = <Abierto puente={puente} pantalla={estado.pantalla} sigueAbierto={sigueAbierto} bloquear={() => void bloquear()} />;
+  else if (operacion === "bloquear" || falloBloqueo) contenido = <div className="pv-forma">
+    <h1 className="pv-con-icono"><Lock size={20} aria-hidden /> {t("privado.titulo")}</h1>
+    {falloBloqueo ? <>
+      <p className="pv-error" role="alert">{t("privado.bloqueoFallo")}</p>
+      <button type="button" onClick={() => void bloquear()}>{t("privado.bloquear")}</button>
+    </> : <p role="status">{t("privado.bloqueando")}</p>}
+  </div>;
+  else contenido = <Frase key={formulario} crear={!estado.existe} ocupado={operacion !== null} error={error} motivo={motivo}
+    enviar={(valor) => void autenticar(valor)} />;
+
+  return <section className="privado" aria-label={t("privado.titulo")} onKeyDownCapture={tocar} onPointerDownCapture={tocar}
+    onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
+    {contenido}
+  </section>;
+}

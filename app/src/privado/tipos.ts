@@ -1,0 +1,27 @@
+import type { Evento } from "../../electron/lider-arma.ts";
+
+export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: "negro" | "sin-soporte" | null; bloqueoMin: number };
+export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
+export type ItemPrivado = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
+export type EventoPrivado =
+  | { tipo: "chat"; id: string; evento: Evento }
+  | { tipo: "turno"; id: string; enCurso: boolean }
+  | { tipo: "registro" }
+  | { tipo: "bloqueada"; motivo: "pedido" | "inactividad" | "tope" | "oculta" | "recarga" | "murio" };
+export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+export interface PuentePrivado {
+  estado(): Promise<EstadoPrivado>;
+  crear(frase: string): Promise<Res<{ claveRescate: string }>>;
+  abrir(frase: string): Promise<Res<{ pantalla: "negro" | "sin-soporte" }>>;
+  bloquear(): Promise<void>;
+  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[] }>>;
+  crearProyecto(nombre: string): Promise<Res>;
+  nuevo(proyecto: string): Promise<Res<{ id: string }>>;
+  historial(id: string): Promise<Res<{ items: ItemPrivado[] }>>;
+  enviar(id: string, texto: string): Promise<Res>;
+  parar(id: string): Promise<void>;
+  borrar(id: string): Promise<Res>;
+  adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
+  tocar(): void;
+  alEvento(fn: (e: EventoPrivado) => void): () => void;
+}
