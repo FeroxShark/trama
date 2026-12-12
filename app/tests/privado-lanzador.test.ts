@@ -134,7 +134,7 @@ test("argvEncierro: uid 0 se rechaza", () => {
 });
 
 test("argvEncierro: un cwd fuera de /boveda se rechaza", () => {
-  assert.throws(() => argvEncierro({ ...BASE, cwd: "/home/ferox" }), /fuera de \/boveda/);
+  assert.throws(() => argvEncierro({ ...BASE, cwd: "/home/persona" }), /fuera de \/boveda/);
   assert.throws(() => argvEncierro({ ...BASE, cwd: "/bovedax" }), /fuera de \/boveda/);
   assert.doesNotThrow(() => argvEncierro({ ...BASE, cwd: "/boveda" }));
 });
@@ -187,7 +187,6 @@ test("entornoPrivado: url que no es loopback se rechaza", () => {
 test("PROMPT_PRIVADO: sin tablero, sin pa ni nombres de proyectos", () => {
   assert.equal(PROMPT_PRIVADO.includes("tablero"), false);
   assert.equal(PROMPT_PRIVADO.includes("pa "), false);
-  assert.equal(PROMPT_PRIVADO.includes("Ferox"), false);
   assert.match(PROMPT_PRIVADO, /\/boveda/);
 });
 
