@@ -50,9 +50,16 @@ export const AvisoMaquinas = memo(function AvisoMaquinas() {
       {avisos.map((o) => {
         const lectura = o.estado === "soloLectura";
         return (
-          <div key={o.id} className="maq-av" role="status" data-estado={lectura ? "lectura" : "caida"} data-maquina-aviso={o.id}>
+          <div
+            key={o.id}
+            className="maq-av"
+            role="status"
+            data-estado={lectura ? "lectura" : "caida"}
+            data-maquina-aviso={o.id}
+            data-tip={t(lectura ? "maquina.soloLecturaTip" : "maquina.sinConexionTip", { maquina: o.nombre })}
+          >
             <span className="maq-av-p" aria-hidden />
-            <span className="maq-av-t" data-tip={t(lectura ? "maquina.soloLecturaTip" : "maquina.sinConexionTip", { maquina: o.nombre })}>
+            <span className="maq-av-t">
               {t(lectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: o.nombre })}
             </span>
           </div>

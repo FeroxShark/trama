@@ -12,6 +12,7 @@
 // o "Actualizar ya" (con confirmación que dice qué se corta). El avance (esperando, instalando, instalada) lo lleva el main y
 // sobrevive al reinicio del motor; instalada, ofrece reiniciar la ventana con un toque.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ChevronUp } from "lucide-react";
 import { Avance } from "../ui/Avance";
 import { copiarConAviso } from "../copiar";
 import { fuente, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
@@ -223,7 +224,10 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     <div className="avc" data-cual={cual} ref={caja}>
       <button ref={boton} type="button" className="avc-b" aria-haspopup="dialog" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
         <span className="avc-p" aria-hidden="true" />
-        {faseEf.tipo === "instalada" ? t("trama.instalada", { v: faseEf.version }) : t(K[cual].disponible, { v: a.ultima })}
+        <span className="avc-etq">
+          {faseEf.tipo === "instalada" ? t("trama.instalada", { v: faseEf.version }) : t(K[cual].disponible, { v: a.ultima })}
+        </span>
+        <ChevronUp className="avc-flecha" aria-hidden="true" />
       </button>
       {abierto ? (
         <div ref={globo} className="avc-g" role="dialog" aria-label={t(K[cual].titulo)} tabIndex={-1}>

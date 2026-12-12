@@ -1441,31 +1441,40 @@ img.logo {
   font-size: var(--letra-4);
   white-space: nowrap;
 }
-/* El aviso de la otra máquina arriba del pie, como el cartel de la actualización pero más callado: un punto
-   apagado si no contesta, ámbar si tiene otra versión y sólo se la puede mirar. */
-.maq-av {
+/* Los avisos del pie comparten la misma fila, con o sin botón. */
+.maq-av,
+.avc-b {
   display: flex;
-  flex: none;
+  min-height: calc(var(--alto-chip) + var(--esp-2));
   align-items: center;
   gap: var(--esp-2);
-  padding: var(--esp-2) var(--esp-4);
-  border-top: 1px solid var(--borde-1);
-  background: var(--negro);
+  padding: var(--esp-1) var(--esp-3);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
   color: var(--txt-3);
   font-size: var(--letra-4);
-  line-height: 1.35;
+  text-align: left;
+}
+.maq-av {
+  flex: none;
+  margin: 0 var(--esp-3) var(--esp-1);
+}
+.maq-av-p,
+.avc-p {
+  width: var(--esp-1-5);
+  height: var(--esp-1-5);
+  flex: none;
+  border-radius: var(--r-cap);
 }
 .maq-av-p {
-  width: 0.375rem;
-  height: 0.375rem;
-  flex: none;
-  border-radius: 50%;
   background: var(--txt-4);
 }
 .maq-av[data-estado="lectura"] .maq-av-p {
   background: var(--ambar);
 }
-.maq-av-t {
+.maq-av-t,
+.avc-etq {
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
@@ -1477,40 +1486,32 @@ img.logo {
   position: relative;
   z-index: 4;
   flex: none;
-  /* Una fila adentro, alineada con las demás de la barra (el mismo margen del pie), no una franja de borde a borde. */
-  padding: 0 var(--esp-3) var(--esp-1-5);
+  padding: 0 var(--esp-3) var(--esp-1);
   background: transparent;
 }
 .avc-b {
-  display: flex;
   width: 100%;
-  height: 1.5rem;
-  align-items: center;
-  gap: var(--esp-2);
-  padding: 0 var(--esp-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--capa-card);
-  color: var(--txt-3);
-  font-size: var(--letra-4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   transition:
-    background-color 0.15s,
-    color 0.15s;
+    background-color var(--t-snappy),
+    color var(--t-snappy);
 }
-.avc-b:hover,
-.avc-b[aria-expanded="true"] {
-  background: var(--capa-hover);
+.avc-b:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--capa-card);
   color: var(--texto-1);
 }
 .avc-p {
-  width: 0.375rem;
-  height: 0.375rem;
-  flex: none;
-  border-radius: 50%;
   background: var(--azul);
+}
+.avc-flecha {
+  width: var(--letra-6);
+  height: var(--letra-6);
+  flex: none;
+}
+@media (pointer: coarse) {
+  .maq-av,
+  .avc-b {
+    min-height: calc(var(--alto-boton) + var(--esp-2));
+  }
 }
 .avc-g {
   position: absolute;
