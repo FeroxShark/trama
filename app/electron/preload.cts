@@ -1,5 +1,5 @@
 // Preload sandboxeado (CommonJS a la fuerza): lo único que ve el frontend del
-// proceso main es `window.hilos`.
+// proceso main pasa por `window.hilos` y `window.trama.privado`.
 import { contextBridge, ipcRenderer } from "electron";
 // Sólo tipos: un preload con sandbox no puede cargar otro archivo. Los canales salen de la lista única (electron/canales/contrato.ts):
 // uno que no esté ahí no compila, y tests/canales.test.ts comprueba que cada uno de la lista se usa acá.
@@ -17,7 +17,7 @@ const oir = (canal: CanalEvento) => (fn: (dato: unknown) => void) => {
   };
 };
 
-contextBridge.exposeInMainWorld("hilos", {
+const puente = {
   bench: {
     modo: (): Promise<boolean> => invocar("bench:modo"),
     listo: (): Promise<number> => invocar("bench:listo"),
@@ -504,4 +504,30 @@ contextBridge.exposeInMainWorld("hilos", {
     guardar: (foto: unknown): Promise<void> => invocar("borradores:guardar", foto),
     imagen: (tipo: string, datos: string): Promise<string> => invocar("borradores:imagen", tipo, datos),
   },
-});
+};
+
+// El navegador también ejecuta este preload con un IPC simulado, sin el proceso de Electron.
+const trama = typeof process !== "undefined" && process.type === "renderer" && process.platform === "linux" ? {
+  privado: {
+    estado: () => invocar("privado:estado"),
+    crear: (frase: string) => invocar("privado:crear", frase),
+    abrir: (frase: string) => invocar("privado:abrir", frase),
+    bloquear: (): Promise<void> => invocar("privado:bloquear"),
+    listar: () => invocar("privado:listar"),
+    crearProyecto: (nombre: string) => invocar("privado:crearProyecto", nombre),
+    nuevo: (proyecto: string) => invocar("privado:nuevo", proyecto),
+    historial: (id: string) => invocar("privado:historial", id),
+    enviar: (id: string, texto: string) => invocar("privado:enviar", id, texto),
+    parar: (id: string): Promise<void> => invocar("privado:parar", id),
+    borrar: (id: string) => invocar("privado:borrar", id),
+    adjuntar: (id: string, nombre: string, datos: Uint8Array) => invocar("privado:adjuntar", id, nombre, datos),
+    tocar: () => void invocar("privado:tocar"),
+    ajustes: () => invocar("privado:ajustes"),
+    ajustar: (x: unknown) => invocar("privado:ajustar", x),
+    cambiarFrase: (vieja: string, nueva: string) => invocar("privado:cambiarFrase", vieja, nueva),
+    alEvento: oir("privado:evento"),
+  },
+} : undefined;
+
+contextBridge.exposeInMainWorld("hilos", { ...puente, ...trama });
+if (trama) contextBridge.exposeInMainWorld("trama", trama);

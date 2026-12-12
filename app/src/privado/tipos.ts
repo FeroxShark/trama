@@ -1,6 +1,7 @@
 import type { Evento } from "../../electron/lider-arma.ts";
 
 export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: "negro" | "sin-soporte" | null; bloqueoMin: number };
+export type AjustesPrivado = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
 export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
 export type ItemPrivado = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
 export type EventoPrivado =
@@ -23,5 +24,8 @@ export interface PuentePrivado {
   borrar(id: string): Promise<Res>;
   adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
   tocar(): void;
+  ajustes(): Promise<AjustesPrivado>;
+  ajustar(x: Partial<AjustesPrivado>): Promise<Res>;
+  cambiarFrase(vieja: string, nueva: string): Promise<Res>;
   alEvento(fn: (e: EventoPrivado) => void): () => void;
 }

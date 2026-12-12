@@ -1,5 +1,5 @@
-// Lo único que el frontend sabe del proceso main: `window.hilos`, que expone
-// el preload (electron/preload.cts) con contextBridge. Lo que llega del main
+// El preload (electron/preload.cts) conecta el frontend al proceso main con
+// `window.hilos` y `window.trama.privado`. Lo que llega del main
 // se trata como `unknown` hasta que src/datos/fuente.ts le mira la versión.
 import type { Dif } from "./datos/hilos-dif";
 import type { Imagen } from "../electron/imagenes";
@@ -12,6 +12,7 @@ import type { ResultadoDeteccion } from "../electron/locales-deteccion";
 import type { EstadoVram, ResultadoLiberar } from "../electron/vram";
 import type { EventoLider, Statusline } from "./datos/contrato";
 import type { DatosPasar, RamaBrief } from "../electron/asistente";
+import type { PuentePrivado } from "./privado/tipos.ts";
 import { textoMain } from "./i18n";
 
 type Bench = {
@@ -609,6 +610,8 @@ export type Main = {
   pc: { leer(): Promise<unknown>; prender(): Promise<unknown>; alCambiar(fn: (e: unknown) => void): Soltar };
   /** Volver como estaba tras ese reinicio (sólo la ventana): lo que tenía abierto y escrito (src/volver.ts). */
   volver: { leer(): Promise<unknown>; guardar(vista: unknown): Promise<void>; alPedir(fn: () => void): Soltar; anotar(vista: unknown): Promise<void> };
+  /** Sólo lo expone la ventana de Linux. */
+  privado?: PuentePrivado;
   /** Lo escrito sin mandar, en disco (sólo la ventana; electron/borradores.ts). */
   borradores: { leer(): Promise<unknown>; guardar(foto: unknown): Promise<void>; imagen(tipo: string, datos: string): Promise<string> };
   /** La memoria buscable (electron/memoria-*.ts, docs/diseno/memoria-buscable.md). Lo normaliza src/datos/fuente.ts. */
@@ -641,6 +644,7 @@ export type { AciertoMemoria, RespuestaBusqueda };
 declare global {
   interface Window {
     hilos?: Main;
+    trama?: { privado: PuentePrivado };
   }
 }
 

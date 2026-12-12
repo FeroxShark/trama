@@ -109,6 +109,7 @@ function crearCanalesVentana(o) {
   const avisos = new Set();
   const ventanaDe = (e) => BrowserWindow.fromWebContents(e?.sender) ?? BrowserWindow.getAllWindows()[0] ?? null;
   const abrirExterno = (url) => shell.openExternal(url).catch((err) => o.log(`ventana: ${err.message}`));
+  const privadoNoDisponible = () => ({ ok: false, error: "falta" });
 
   function notificar(a) {
     if (!Notification.isSupported()) return;
@@ -261,6 +262,23 @@ function crearCanalesVentana(o) {
     "volver:leer": () => null,
     "volver:guardar": () => undefined,
     "volver:anotar": () => undefined,
+    // Privado sólo está disponible en Linux.
+    "privado:estado": () => ({ disponible: false, falta: ["linux"], existe: false, abierta: false, pantalla: null, bloqueoMin: 15 }),
+    "privado:crear": privadoNoDisponible,
+    "privado:abrir": privadoNoDisponible,
+    "privado:bloquear": () => undefined,
+    "privado:listar": privadoNoDisponible,
+    "privado:crearProyecto": privadoNoDisponible,
+    "privado:nuevo": privadoNoDisponible,
+    "privado:historial": privadoNoDisponible,
+    "privado:enviar": privadoNoDisponible,
+    "privado:parar": () => undefined,
+    "privado:borrar": privadoNoDisponible,
+    "privado:adjuntar": privadoNoDisponible,
+    "privado:tocar": () => undefined,
+    "privado:ajustes": () => ({ bloqueoMin: 15, pantallaNegra: true, local: null }),
+    "privado:ajustar": privadoNoDisponible,
+    "privado:cambiarFrase": privadoNoDisponible,
     // El paso de un reinicio que anota la página: la carcasa no lleva un reinicio en marcha (electron/reinicio-marcas.ts).
     "reinicio:marca": () => undefined,
     "app:recargar": (e) => {
