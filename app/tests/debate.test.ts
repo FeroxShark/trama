@@ -162,6 +162,7 @@ test("si no hay informe, queda una nota y el debate sigue", async () => {
   const r = await iniciarDebate({ sid: "s", plan: "# Plan", participantes: [P("a"), P("b")] }, d).terminado;
   assert.equal(r.estado.lineas[0]?.clave, "debate.sinInforme");
   assert.ok(hecho.llamadas.every((l) => !l.prompt.includes("## Informe de contexto")));
+  assert.equal(r.estado.fase, "hecho");
 });
 
 for (const accion of ["cancelar", "cortar"] as const) {

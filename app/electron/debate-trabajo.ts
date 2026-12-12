@@ -27,7 +27,7 @@ export function crearDebates(d: DepsDebates) {
 
   return {
     /** Arranca un debate y devuelve su estado enseguida (el trabajo sigue solo y avisa por `avisar`). Uno por líder. */
-    async iniciar(x: { sid: string; id: string; participantes: readonly Participante[]; rondas?: number }, o: OpcionesDebate = {}): Promise<EstadoDebate> {
+    async iniciar(x: { sid: string; id: string; participantes: readonly Participante[]; rondas?: number; informe?: boolean }, o: OpcionesDebate = {}): Promise<EstadoDebate> {
       const sid = String(x.sid);
       if (viva(sid)) throw errorT("main.revisionYaCorre");
       const { plan, deps } = await d.preparar({ sid, id: String(x.id), participantes: x.participantes });
@@ -40,7 +40,7 @@ export function crearDebates(d: DepsDebates) {
           if (actual?.debate.id === e.estado.id) actual.estado = e.estado;
           d.avisar(e);
         },
-      }, o);
+      }, { ...o, informe: x.informe ?? o.informe });
       const estado = debate.estado();
       debates.set(sid, { debate, estado });
       return estado;

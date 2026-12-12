@@ -15,6 +15,28 @@ export type EntradaInforme = {
 export type InformeContexto = { texto: string; lectores: number };
 type CorrerLector = (x: { consigna: ConsignaLector; prompt: string; cwd?: string; señal: AbortSignal }) => Promise<string>;
 
+/** Elige un modelo para las tres lecturas, con el primer esfuerzo habilitado de su lista. */
+export function elegirLector(x: {
+  candidatos: readonly { modelo: string; efforts: readonly string[] }[];
+  permitido(modelo: string): boolean;
+  effortApagado(modelo: string, effort: string): boolean;
+  cupo(modelo: string): number | null;
+}): { modelo: string; effort: string } | null {
+  let elegido: { modelo: string; effort: string } | null = null;
+  let mayorCupo = -Infinity;
+  for (const { modelo, efforts } of x.candidatos) {
+    if (!x.permitido(modelo)) continue;
+    const effort = efforts.find((e) => !x.effortApagado(modelo, e));
+    if (effort === undefined) continue;
+    const cupo = x.cupo(modelo) ?? -Infinity;
+    if (elegido === null || cupo > mayorCupo) {
+      elegido = { modelo, effort };
+      mayorCupo = cupo;
+    }
+  }
+  return elegido;
+}
+
 /** El filtro de memoria también saca llaves privadas multilínea y tokens largos. */
 const textoSeguro = (texto: string): string => redactar(sinDatosPrivados(texto)).texto;
 

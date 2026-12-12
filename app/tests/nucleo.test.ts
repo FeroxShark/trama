@@ -63,6 +63,50 @@ test("armado: los canales del núcleo, sin los de la pantalla de la PC", () => {
   for (const c of ["codex:version", "codex:descartar", "codex:actualizar"]) assert.ok(canales.has(c), c);
 });
 
+for (const informe of [undefined, false] as const) {
+  test(`debatesDe: ${informe === false ? "apagar el informe saltea los lectores" : "tres lectores en la carpeta del líder antes del primer turno"}`, async (t) => {
+    const codex = process.env.HILOS_CODEX;
+    process.env.HILOS_CODEX = path.join(import.meta.dirname, "..", "scripts", "codex-falso.mjs");
+    t.after(() => {
+      if (codex === undefined) delete process.env.HILOS_CODEX;
+      else process.env.HILOS_CODEX = codex;
+    });
+    const lider = await import("../electron/lider.ts");
+    const carpeta = mkdtempSync(path.join(tmp, "proyecto-debate-"));
+    const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "Guardá una copia", modo: "plan", carpeta });
+    const llamados: { modelo: string; effort: string; prompt: string; cwd?: string; lectura: boolean }[] = [];
+    const debates = lider.debatesDe(async (modelo, effort, prompt, cwd, { señal }) => {
+      const lectura = prompt.startsWith("Leé el área del proyecto");
+      llamados.push({ modelo, effort, prompt, cwd, lectura });
+      if (lectura) return "- El guardado pasa por `guardar.ts:42`.";
+      return new Promise<string>((_ok, no) => señal.addEventListener("abort", () => no(señal.reason), { once: true }));
+    });
+    try {
+      await esperarHasta(() => lider.pendientes(sid).some((p) => p.herramienta === "ExitPlanMode"), { tope: 5000 });
+      const id = lider.pendientes(sid).find((p) => p.herramienta === "ExitPlanMode")!.id;
+      const participantes = ["claude-opus-5-5", "claude-haiku-5-5"].map((modelo) => ({ modelo, effort: "high" }));
+      await debates.iniciar({ sid, id, participantes, informe });
+      await esperarHasta(() => llamados.some((l) => !l.lectura), { tope: 5000 });
+
+      if (informe === false) {
+        assert.deepEqual(llamados.map((l) => l.lectura), [false]);
+        assert.doesNotMatch(llamados[0].prompt, /## Informe de contexto/);
+      } else {
+        assert.deepEqual(llamados.map((l) => l.lectura), [true, true, true, false]);
+        for (const lector of llamados.slice(0, 3)) {
+          assert.deepEqual([lector.modelo, lector.effort, lector.cwd], ["claude-sonnet-5-5", "medium", carpeta]);
+        }
+        assert.match(llamados[3].prompt, /## Informe de contexto/);
+        assert.match(llamados[3].prompt, /guardar\.ts:42/);
+      }
+    } finally {
+      debates.cancelar(sid);
+      await esperarHasta(() => !debates.viva(sid), { tope: 5000 });
+      await lider.cerrar(sid);
+    }
+  });
+}
+
 test("la carcasa de Windows atiende cada canal que el motor le niega a la página en local", () => {
   // windows/src/ventana.js es puro (sin Electron): la carcasa arma su tabla con fakes. Tiene que tener los canales de
   // SOLO_VENTANA_LOCAL, y sólo esos: un canal nuevo de la ventana sin manejador en la carcasa falla acá.

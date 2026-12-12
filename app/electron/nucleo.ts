@@ -2280,8 +2280,14 @@ export function armarNucleo() {
   manejar("lider:revisionDescartar", (_e, sid: unknown) => lider.descartarRevision(String(sid)));
   // Modo debate de la revisión de un plan (debate.ts): 2 o 3 modelos, en rondas; cada turno viaja por el evento `debate:turno`.
   lider.ponerAvisoDebate((e) => enviar("debate:turno", e));
-  manejar("debate:iniciar", (_e, x: { sid: string; id: string; participantes: { modelo: string; effort: string; nombre?: string }[]; rondas?: number }) =>
-    lider.iniciarDebatePlan({ sid: String(x?.sid), id: String(x?.id), participantes: Array.isArray(x?.participantes) ? x.participantes.map((p) => ({ modelo: String(p?.modelo ?? ""), effort: String(p?.effort ?? ""), nombre: String(p?.nombre ?? "") })) : [], rondas: x?.rondas }),
+  manejar("debate:iniciar", (_e, x: { sid: string; id: string; participantes: { modelo: string; effort: string; nombre?: string }[]; rondas?: number; informe?: boolean }) =>
+    lider.iniciarDebatePlan({
+      sid: String(x?.sid),
+      id: String(x?.id),
+      participantes: Array.isArray(x?.participantes) ? x.participantes.map((p) => ({ modelo: String(p?.modelo ?? ""), effort: String(p?.effort ?? ""), nombre: String(p?.nombre ?? "") })) : [],
+      rondas: x?.rondas,
+      informe: x?.informe !== false,
+    }),
   );
   manejar("debate:estado", (_e, sid: unknown) => lider.debateDe(String(sid)));
   manejar("debate:responder", (_e, x: { sid: string; respuesta: string | null }) => lider.responderDebate(String(x?.sid), x?.respuesta));

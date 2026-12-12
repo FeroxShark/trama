@@ -36,9 +36,17 @@ Un turno con `## Pregunta para Ferox` pausa el moderador; la ventana muestra la 
 
 ## Costo y cupo
 
-- Peor caso: 3 modelos × 3 turnos + conclusión = 10 llamadas, cada una con plan + transcripción (~2–8 mil tokens de entrada). Antes de empezar la tarjeta muestra el peor caso en llamadas y qué proveedores gasta.
+- Peor caso de las rondas y el cierre: 3 modelos × 3 turnos + conclusión = 10 llamadas, más hasta 3 lecturas previas para el informe. Antes de empezar la tarjeta muestra el peor caso en llamadas y qué proveedores gasta.
 - Cupo vía `reparto --cupos`: no se admite un modelo sin cupo (se ve gris, como en `SeguirCon`); se prefiere repartir entre proveedores distintos (Google y Claude) para no vaciar uno. Si un proveedor llega a su tope a mitad del debate, ese modelo se saca.
 - Nada de `ANTHROPIC_API_KEY`, ni rotar cuentas para esquivar límites.
+
+## Informe de contexto
+
+Antes de la primera ronda, hasta tres lectores en paralelo revisan cómo funciona hoy el código, qué lo rodea y sus riesgos e historia. Corren en la carpeta del líder en modo de sólo lectura. El debate recibe lo que haya llegado, con referencias a archivos y líneas, hasta 4 minutos y 8 000 caracteres por lector y 24 000 caracteres en total.
+
+Los tres usan el mismo modelo habilitado con más cupo libre. El cupo desconocido queda al final y los empates se resuelven en este orden: Claude Sonnet 5.5, GPT-6.2 Sol con sesión de Codex y Claude Haiku 5.5. Sonnet y Sol prefieren esfuerzo medio y Haiku prefiere alto, con el otro nivel de respaldo si el primero está apagado.
+
+El informe se arma por defecto. Se apaga con `informe: false` en `debate:iniciar`. Si falta la carpeta del proyecto, no queda un modelo habilitado o ninguna lectura trae texto, el debate sigue sin informe.
 
 ## Qué hay que implementar
 

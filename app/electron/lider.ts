@@ -64,6 +64,7 @@ import * as puntos from "./puntos.ts";
 import { archivosDelPlan, codexListo, correrRevisor, effortApagado, revisoresPermitidos, type OpcionesCorrida, type RevisionEstado } from "./revision-plan.ts";
 import { cuposActuales } from "./cupos.js";
 import { cupoLibreDeModelo } from "./debate-cupo.ts";
+import { armarInforme, elegirLector } from "./debate-informe.ts";
 import { crearModificador, crearTrabajos, type Pendiente } from "./revision-trabajo.ts";
 import { type EventoDebate, type Participante } from "./debate.ts";
 import { crearDebates } from "./debate-trabajo.ts";
@@ -2428,6 +2429,13 @@ export async function revisarPlanLider(x: { sid: string; id: string; modelo: str
 let avisoDebate: (e: EventoDebate) => void = () => {};
 export const ponerAvisoDebate = (fn: typeof avisoDebate) => void (avisoDebate = fn);
 
+// Modelos chicos que pueden leer el proyecto con correrRevisor, en orden de desempate.
+const MODELOS_LECTORES = [
+  { modelo: "claude-sonnet-5-5", efforts: ["medium", "high"] },
+  { modelo: "codex:gpt-6.2-sol", efforts: ["medium", "high"] },
+  { modelo: "claude-haiku-5-5", efforts: ["high", "medium"] },
+];
+
 /**
  * Modo debate de «Revisar con otro modelo» (docs/modo-debate-diseno.md): 2 o 3 modelos debaten el plan pendiente (ExitPlanMode `id`)
  * en rondas, de a un turno; el estado vive en debate-trabajo.ts. Al terminar, el líder recibe el plan negado y la conclusión por su
@@ -2442,7 +2450,9 @@ export function debatesDe(correr: typeof correrRevisor = correrRevisor) {
       if (!q || q.herramienta !== "ExitPlanMode") throw errorT("main.revisionSinPlan");
       if (["corriendo", "entregando"].includes((await revisiones.estado(x.sid))?.fase ?? "")) throw errorT("main.revisionYaCorre");
       const participantes = x.participantes as readonly (Participante & { nombre?: string })[];
-      const permitidos = new Set(revisoresPermitidos(participantes.map((p) => String(p.modelo)), excluirGuardado(), participantes.some((p) => claseDeModelo(String(p.modelo)) === "codex") && (await codexListo())));
+      const excluidos = excluirGuardado();
+      const codexParticipa = participantes.some((p) => claseDeModelo(String(p.modelo)) === "codex") && (await codexListo());
+      const permitidos = new Set(revisoresPermitidos(participantes.map((p) => String(p.modelo)), excluidos, codexParticipa));
       const efforts = effortsPermitidosGuardado();
       for (const p of participantes) {
         if (!permitidos.has(p.modelo)) throw errorT("main.revisorNoSirve", { v: p.modelo });
@@ -2460,6 +2470,23 @@ export function debatesDe(correr: typeof correrRevisor = correrRevisor) {
           correr: (m, e, p, o: OpcionesCorrida) => correr(m, e, p, g.cwd, o),
           // Habla primero y concluye el de más cupo libre (sin dato, al final; a igualdad, el orden en que se eligieron).
           cupo: (m) => cupoLibreDeModelo(m, cuposActuales()),
+          informe: async (entrada) => {
+            if (!entrada.cwd || entrada.señal.aborted) return null;
+            const ids = MODELOS_LECTORES.map((c) => c.modelo);
+            const lectoresPermitidos = new Set(revisoresPermitidos(ids, excluidos, codexParticipa || (await codexListo())));
+            const cupos = cuposActuales();
+            const lector = elegirLector({
+              candidatos: MODELOS_LECTORES,
+              permitido: (m) => lectoresPermitidos.has(m),
+              effortApagado: (m, e) => effortApagado(m, e, efforts),
+              cupo: (m) => cupoLibreDeModelo(m, cupos),
+            });
+            if (!lector) return null;
+            return armarInforme({
+              ...entrada,
+              correr: ({ prompt, cwd, señal }) => correr(lector.modelo, lector.effort, prompt, cwd, { avance: () => {}, señal }),
+            });
+          },
           pedidoOriginal: async () => (await temaDe(x.sid, await transcriptDe(x.sid, g.cwd))).primero ?? null,
           cwd: () => g.cwd,
           // Gemini corre en una carpeta vacía (agy no tiene modo sólo lectura): se le pega lo que el plan nombra. Claude lee solo.

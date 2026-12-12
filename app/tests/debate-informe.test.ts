@@ -1,7 +1,34 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armarInforme, ESPERA_LECTOR_MS } from "../electron/debate-informe.ts";
+import { armarInforme, elegirLector, ESPERA_LECTOR_MS } from "../electron/debate-informe.ts";
 import { INFORME_MAX, LECTOR_MAX, LECTORES_DEBATE, promptTurno, type ConsignaLector } from "../electron/debate-texto.ts";
+
+const candidatos = [
+  { modelo: "a", efforts: ["medium", "high"] },
+  { modelo: "b", efforts: ["high", "medium"] },
+  { modelo: "c", efforts: ["medium", "high"] },
+];
+
+test("elige el mayor cupo, deja el cupo desconocido al final y desempata por orden", () => {
+  const elegir = (cupos: Record<string, number | null>) => elegirLector({
+    candidatos, permitido: () => true, effortApagado: () => false, cupo: (m) => cupos[m],
+  });
+  assert.deepEqual(elegir({ a: 30, b: 60, c: 20 }), { modelo: "b", effort: "high" });
+  assert.deepEqual(elegir({ a: null, b: 0, c: null }), { modelo: "b", effort: "high" });
+  assert.deepEqual(elegir({ a: 30, b: 30, c: 30 }), { modelo: "a", effort: "medium" });
+  assert.deepEqual(elegir({ a: null, b: null, c: null }), { modelo: "a", effort: "medium" });
+});
+
+test("salta modelos y esfuerzos apagados y devuelve null cuando no queda ninguno", () => {
+  const elegir = (apagarTodo: boolean) => elegirLector({
+    candidatos,
+    permitido: (m) => m !== "a",
+    effortApagado: (m, e) => apagarTodo || m === "b" || e === "medium",
+    cupo: (m) => ({ a: 90, b: 60, c: 30 })[m] ?? null,
+  });
+  assert.deepEqual(elegir(false), { modelo: "c", effort: "high" });
+  assert.equal(elegir(true), null);
+});
 
 const entrada = () => ({
   plan: "Cambiar el guardado",
