@@ -6,8 +6,10 @@
 // `DepsDebate`, igual que `DepsRevision` en revision-plan.ts: tests/debate.test.ts lo prueba con modelos simulados. Un turno es una
 // llamada de `correrRevisor` (una sola vez, por suscripción, nunca una clave de API). Diseño: docs/modo-debate-diseno.md.
 import { errorT } from "./errores.ts";
+import type { EntradaInforme, InformeContexto } from "./debate-informe.ts";
 import {
   acuerdoTotal,
+  LECTORES_DEBATE,
   mensajeDebateParaLider,
   parsearConclusion,
   parsearTurno,
@@ -45,6 +47,8 @@ export type DepsDebate = Omit<DepsRevision, "guardar" | "alEntregar"> & {
   cupo?: (modelo: string) => number | null;
   /** Lo que el modelo va haciendo en su turno (pasos y texto vivo). */
   avance?: (modelo: string, a: Parameters<OpcionesCorrida["avance"]>[0]) => void;
+  /** Junta el contexto antes de la primera ronda y termina en cuanto se interrumpe la lectura. */
+  informe?: (x: EntradaInforme) => Promise<InformeContexto | null>;
   /** Guarda la conclusión (o la revisión simple) en disco hasta que se entregue (un fallo de entrega no la pierde). */
   guardar?: (mensaje: string, r: RevisionVista | DebateVista) => Promise<void>;
   /** Avisa que la conclusión salió y que empieza a entregarse. */
@@ -77,7 +81,7 @@ export type Debate = {
 /** Cuántos pasos (lecturas) de un turno en curso se guardan. */
 const PASOS_VIVOS_MAX = 8;
 
-export type OpcionesDebate = { id?: string; esperaPreguntaMs?: number };
+export type OpcionesDebate = { id?: string; esperaPreguntaMs?: number; informe?: boolean };
 
 let secuencia = 0;
 
@@ -113,9 +117,9 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
     lineas: [...st.lineas],
     pregunta: st.pregunta ? { ...st.pregunta, opciones: [...st.pregunta.opciones] } : null,
   });
-  const emitir = (linea: LineaDebate | null) => {
+  const emitir = (linea: LineaDebate | null, leyendoProyecto?: EventoDebate["leyendoProyecto"]) => {
     try {
-      d.avisar({ estado: copia(), linea });
+      d.avisar({ estado: copia(), linea, ...(leyendoProyecto ? { leyendoProyecto } : {}) });
     } catch {}
   };
   /** Los pasos del último turno de cada modelo: la línea del turno los lleva. */
@@ -177,16 +181,25 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
       else cancelada.signal.addEventListener("abort", abortar, { once: true });
     });
 
+  // Un controlador propio: Node puede soltar `AbortSignal.any` con la llamada en vuelo.
+  const señalCorrida = (conCorte: boolean) => {
+    const propio = new AbortController();
+    const detener = () => propio.abort();
+    cancelada.signal.addEventListener("abort", detener, { once: true });
+    if (conCorte) cortada.signal.addEventListener("abort", detener, { once: true });
+    if (cancelada.signal.aborted || (conCorte && cortada.signal.aborted)) propio.abort();
+    return {
+      señal: propio.signal,
+      soltar: () => {
+        cancelada.signal.removeEventListener("abort", detener);
+        cortada.signal.removeEventListener("abort", detener);
+      },
+    };
+  };
+
   /** Una llamada a un modelo, cortable por «Cancelar» y (si `conCorte`) por «Cortar y concluir». Devuelve su texto, `null` si se cortó. */
   const llamar = async (p: Estado, prompt: string, conCorte: boolean): Promise<string | null> => {
-    // La señal del turno: se dispara con «Cancelar» y, si `conCorte`, también con «Cortar y concluir» (un controlador propio, no
-    // `AbortSignal.any`, que Node puede soltar con el turno en vuelo).
-    const propio = new AbortController();
-    const cortarTurno = () => propio.abort();
-    cancelada.signal.addEventListener("abort", cortarTurno, { once: true });
-    if (conCorte) cortada.signal.addEventListener("abort", cortarTurno, { once: true });
-    if (cancelada.signal.aborted || (conCorte && cortada.signal.aborted)) propio.abort();
-    const señal = propio.signal;
+    const { señal, soltar } = señalCorrida(conCorte);
     // Lo que el modelo va haciendo se ve en su columna: los pasos y el texto que sale (a lo sumo unos 4 avisos por segundo).
     const vivo: VivoDebate = { texto: "", pasos: [] };
     p.vivo = vivo;
@@ -216,8 +229,7 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
       // Lo leído queda en la línea del turno (`pasosDe`); la columna ya no está «escribiendo».
       pasosDe.set(p.modelo, vivo.pasos);
       p.vivo = undefined;
-      cancelada.signal.removeEventListener("abort", cortarTurno);
-      cortada.signal.removeEventListener("abort", cortarTurno);
+      soltar();
     }
   };
 
@@ -229,6 +241,29 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
     const vivos = () => orden.filter((p) => p.activo);
     let motivo: MotivoDebate = "tope";
     let solo: Estado | null = null;
+    let informe: InformeContexto | null = null;
+
+    if (d.informe && o.informe !== false) {
+      if (cancelada.signal.aborted) alCancelar();
+      const { señal, soltar } = señalCorrida(true);
+      if (!señal.aborted) {
+        emitir(null, { lectores: LECTORES_DEBATE.length });
+        try {
+          informe = await d.informe({ plan, pedido, cwd, lectores: LECTORES_DEBATE, señal });
+        } catch {
+          // Si el informe falla, el debate sigue con el pedido y el plan.
+        } finally {
+          soltar();
+        }
+        if (cancelada.signal.aborted) alCancelar();
+        sumar({
+          tipo: "nota", modelo: "", nombre: "", ronda: 0,
+          ...(informe ? { clave: "debate.informeListo", vars: { n: informe.lectores } } : { clave: "debate.sinInforme" }),
+        });
+      } else {
+        soltar();
+      }
+    }
 
     debate: for (let ronda = 1; ronda <= rondas; ronda++) {
       st.ronda = ronda;
@@ -244,6 +279,7 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
           cwd,
           archivos,
           dicho,
+          informe: informe?.texto,
           nombre: p.nombre,
           otros: vivos().filter((q) => q !== p).map((q) => q.nombre),
           ronda,
@@ -324,7 +360,7 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
     const ordenados = vivos();
     let conclusion: ReturnType<typeof parsearConclusion> | null = null;
     for (const p of ordenados) {
-      const prompt = promptConclusion({ plan, pedido, cwd, archivos, dicho, nombre: p.nombre, participantes: nombres });
+      const prompt = promptConclusion({ plan, pedido, cwd, archivos, dicho, informe: informe?.texto, nombre: p.nombre, participantes: nombres });
       try {
         const salida = await llamar(p, prompt, false);
         if (salida) {

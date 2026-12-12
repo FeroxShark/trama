@@ -3,6 +3,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { acuerdoTotal, iniciarDebate, PREGUNTA_ESPERA_MS, leerMensajeDebate, mensajeDebateParaLider, parsearConclusion, parsearTurno, textoDeTurno, transcripcionParaPrompt, type DepsDebate, type EventoDebate } from "../electron/debate.ts";
+import { armarInforme } from "../electron/debate-informe.ts";
 import { esperarHasta } from "./esperar.ts";
 import { cupoLibreDeModelo } from "../electron/debate-cupo.ts";
 import type { CuposLeidos } from "../electron/cupos.ts";
@@ -116,6 +117,79 @@ test("tope de rondas: 9 se recorta a 3 y ningún modelo pasa de 3 turnos", async
   assert.equal(hecho.llamadas.length, 7);
   assert.deepEqual(r.estado.participantes.map((p) => p.turnos), [3, 3]);
 });
+
+test("antes de la ronda 1 avisa que lee el proyecto y cada turno y la conclusión reciben el informe", async () => {
+  const lectura = Promise.withResolvers<string>();
+  const empezaron = Promise.withResolvers<void>();
+  let lectores = 0;
+  const { d, hecho } = armar({ a: [turno("cambio", "cambiar A"), turno("acuerdo"), CONCLUSION], b: [turno("cambio", "cambiar B"), turno("acuerdo")] }, {
+    informe: (x) => armarInforme({ ...x, correr: () => {
+      if (++lectores === 3) empezaron.resolve();
+      return lectura.promise;
+    } }),
+  });
+  const deb = iniciarDebate({ sid: "s", plan: "# Plan", participantes: [P("a"), P("b")] }, d);
+  await empezaron.promise;
+  assert.equal(deb.estado().ronda, 0);
+  assert.deepEqual(hecho.eventos[0]?.leyendoProyecto, { lectores: 3 });
+  assert.equal(hecho.llamadas.length, 0);
+  lectura.resolve("- El guardado pasa por `guardar.ts:42`.");
+  const r = await deb.terminado;
+  assert.equal(hecho.llamadas.length, 5);
+  assert.deepEqual(r.estado.lineas[0]?.vars, { n: 3 });
+  assert.equal(r.estado.lineas[0]?.clave, "debate.informeListo");
+  for (const [i, { prompt }] of hecho.llamadas.entries()) {
+    assert.match(prompt, /## Informe de contexto\n.*lectores antes del debate/);
+    assert.match(prompt, /guardar\.ts:42/);
+    if (i > 0) assert.ok(prompt.indexOf("## Informe de contexto") < prompt.indexOf("## Lo que se dijo hasta ahora"));
+  }
+});
+
+test("con la opción apagada no se llama al informe ni se emite el aviso de lectura", async () => {
+  let llamadas = 0;
+  const { d, hecho } = armar({ a: [turno("acuerdo"), CONCLUSION], b: [turno("acuerdo")] }, {
+    informe: async () => { llamadas++; return null; },
+  });
+  const r = await iniciarDebate({ sid: "s", plan: "# Plan", participantes: [P("a"), P("b")] }, d, { informe: false }).terminado;
+  assert.equal(llamadas, 0);
+  assert.ok(hecho.eventos.every((e) => !e.leyendoProyecto));
+  assert.ok(hecho.llamadas.every((l) => !l.prompt.includes("## Informe de contexto")));
+  assert.equal(r.estado.lineas[0]?.tipo, "turno");
+});
+
+test("si no hay informe, queda una nota y el debate sigue", async () => {
+  const { d, hecho } = armar({ a: [turno("acuerdo"), CONCLUSION], b: [turno("acuerdo")] }, { informe: async () => null });
+  const r = await iniciarDebate({ sid: "s", plan: "# Plan", participantes: [P("a"), P("b")] }, d).terminado;
+  assert.equal(r.estado.lineas[0]?.clave, "debate.sinInforme");
+  assert.ok(hecho.llamadas.every((l) => !l.prompt.includes("## Informe de contexto")));
+});
+
+for (const accion of ["cancelar", "cortar"] as const) {
+  test(`${accion} durante la lectura aborta a los tres lectores antes de cualquier turno`, async () => {
+    const señales: AbortSignal[] = [];
+    const empezaron = Promise.withResolvers<void>();
+    const { d, hecho } = armar({ a: [CONCLUSION] }, { informe: (x) => armarInforme({ ...x, correr: ({ señal }) => {
+      señales.push(señal);
+      if (señales.length === 3) empezaron.resolve();
+      return new Promise<string>(() => {});
+    } }) });
+    const deb = iniciarDebate({ sid: "s", plan: "# Plan", participantes: [P("a"), P("b")] }, d);
+    await empezaron.promise;
+    deb[accion]();
+    assert.ok(señales.every((s) => s.aborted));
+    if (accion === "cancelar") {
+      await assert.rejects(deb.terminado, /debateCancelado/);
+      assert.equal(hecho.llamadas.length, 0);
+      assert.equal(hecho.mandado.length, 0);
+    } else {
+      const r = await deb.terminado;
+      assert.equal(r.motivo, "cortado");
+      assert.equal(hecho.llamadas.length, 1);
+      assert.match(hecho.llamadas[0].prompt, /Te toca cerrar el debate/);
+      assert.ok(r.estado.lineas.every((l) => l.tipo !== "turno"));
+    }
+  });
+}
 
 test("una pregunta pausa el debate hasta que el dueño contesta, y entonces sigue con la respuesta en la transcripción", async () => {
   const { d, hecho } = armar({ a: [turno("pregunta", "dudo", "", "¿Qué base?\n- Postgres\n- SQLite"), CONCLUSION], b: [turno("acuerdo")] });
