@@ -1,0 +1,265 @@
+import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import type { Readable, Writable } from "node:stream";
+import { argvGuardian } from "./lanzador.ts";
+import { relevoAfuera } from "./relevo.ts";
+
+export type Sitio = {
+  base: string;
+  runtime: string;
+  nodo: string;
+  guion: string;
+  entornoNodo?: Record<string, string>;
+  host: string;
+  puerto: number;
+};
+
+type MotivoCierre = "pedido" | "murio";
+type Codigo = "frase" | "montaje" | "red" | "gocryptfs" | "tiempo" | "existe" | "abierta";
+type Hijo = ChildProcessByStdio<Writable, Readable, null>;
+
+export type Sesion = {
+  pidGuardian: number;
+  raiz: string;
+  montaje: string;
+  cerrar(): Promise<void>;
+  alCerrar(fn: (motivo: MotivoCierre) => void): void;
+};
+
+export class ErrorBoveda extends Error {
+  readonly codigo: Codigo;
+
+  constructor(codigo: Codigo) {
+    super(codigo);
+    this.name = "ErrorBoveda";
+    this.codigo = codigo;
+  }
+}
+
+const BINARIOS = ["unshare", "nsenter", "prlimit", "bwrap", "gocryptfs", "ip"];
+const ENTORNO = { PATH: "/usr/bin" };
+const basesAbiertas = new Set<string>();
+const socketsEnUso = new Set<string>();
+
+export function disponible(): { ok: true } | { ok: false; falta: string[] } {
+  if (process.platform !== "linux") return { ok: false, falta: ["linux"] };
+  const falta = BINARIOS.filter((binario) => {
+    try {
+      accessSync(join("/usr/bin", binario), constants.X_OK);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  if (!falta.includes("unshare")) {
+    const prueba = spawnSync("/usr/bin/unshare", ["-Ur", "true"], {
+      env: ENTORNO, stdio: "ignore", windowsHide: true, timeout: 5000,
+    });
+    if (prueba.status !== 0) falta.push("unshare -Ur true");
+  }
+  return falta.length ? { ok: false, falta } : { ok: true };
+}
+
+export function existe({ base }: Sitio): boolean {
+  return existsSync(join(base, "cifrado", "gocryptfs.conf"));
+}
+
+function validarFrase(frase: string): void {
+  if (!frase || /[\r\n]/.test(frase)) throw new ErrorBoveda("frase");
+}
+
+function carpeta(ruta: string): void {
+  try {
+    mkdirSync(ruta, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !lstatSync(ruta).isDirectory()) throw error;
+  }
+}
+
+function correrConFrase(binario: string, args: string[], frase: string): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const hijo = spawn("/usr/bin/prlimit", ["--core=1:1", binario, ...args], {
+      env: ENTORNO, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
+      timeout: 15_000, killSignal: "SIGKILL",
+    });
+    let salida = "";
+    hijo.stdout.setEncoding("utf8").on("data", (trozo: string) => { salida += trozo; });
+    hijo.stdin.on("error", () => {});
+    hijo.on("error", () => rechazar(new ErrorBoveda("gocryptfs")));
+    hijo.once("close", (codigo) => {
+      if (codigo === 0) resolver(salida);
+      else rechazar(new ErrorBoveda("gocryptfs"));
+    });
+    hijo.stdin.end(frase + "\n");
+  });
+}
+
+function claveEn(salida: string): string | undefined {
+  return salida.match(/\b(?:[a-f0-9]{64}|(?:[a-f0-9]{8}-){7}[a-f0-9]{8})\b/i)?.[0].replaceAll("-", "");
+}
+
+export async function crear(sitio: Sitio, frase: string): Promise<{ claveRescate: string }> {
+  if (process.platform !== "linux") throw new ErrorBoveda("gocryptfs");
+  if (existe(sitio)) throw new ErrorBoveda("existe");
+  validarFrase(frase);
+  let temporal: string | undefined;
+  try {
+    mkdirSync(sitio.base, { recursive: true, mode: 0o700 });
+    carpeta(join(sitio.base, "claro"));
+    // Publicar el cifrado recién cuando también se pudo obtener su clave de rescate.
+    temporal = mkdtempSync(join(sitio.base, ".cifrado-"));
+    const salida = await correrConFrase("/usr/bin/gocryptfs", ["-init", temporal], frase);
+    const claveRescate = claveEn(salida) ?? claveEn(await correrConFrase(
+      "/usr/bin/gocryptfs-xray", ["-dumpmasterkey", join(temporal, "gocryptfs.conf")], frase,
+    ));
+    if (!claveRescate) throw new ErrorBoveda("gocryptfs");
+    renameSync(temporal, join(sitio.base, "cifrado"));
+    temporal = undefined;
+    return { claveRescate };
+  } catch {
+    throw new ErrorBoveda(existe(sitio) ? "existe" : "gocryptfs");
+  } finally {
+    if (temporal) {
+      try {
+        rmSync(temporal, { recursive: true, force: true });
+      } catch {
+        throw new ErrorBoveda("gocryptfs");
+      }
+    }
+  }
+}
+
+function esperarListo(hijo: Hijo): Promise<void> {
+  return new Promise((resolver, rechazar) => {
+    const lineas = createInterface({ input: hijo.stdout, terminal: false });
+    const reloj = setTimeout(() => terminar("tiempo"), 15_000);
+
+    const sinAviso = () => terminar("montaje");
+    function terminar(codigo?: Codigo): void {
+      clearTimeout(reloj);
+      lineas.off("close", sinAviso);
+      lineas.close();
+      hijo.stdout.resume();
+      if (codigo) rechazar(new ErrorBoveda(codigo));
+      else resolver();
+    }
+
+    lineas.once("close", sinAviso);
+    lineas.on("line", (linea) => {
+      if (linea === "LISTO") terminar();
+      else {
+        const codigo = /^ERROR (frase|montaje|red|gocryptfs)$/.exec(linea)?.[1] as Codigo | undefined;
+        if (codigo) terminar(codigo);
+      }
+    });
+  });
+}
+
+export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
+  if (process.platform !== "linux") throw new ErrorBoveda("montaje");
+  let base: string;
+  try {
+    base = realpathSync(sitio.base);
+  } catch {
+    throw new ErrorBoveda("montaje");
+  }
+  if (basesAbiertas.has(base)) throw new ErrorBoveda("abierta");
+  validarFrase(frase);
+  basesAbiertas.add(base);
+
+  const cifrado = join(base, "cifrado");
+  const montaje = join(base, "claro");
+  let sock: string | undefined;
+  let relevo: Awaited<ReturnType<typeof relevoAfuera>> | undefined;
+
+  async function limpiar(): Promise<void> {
+    try {
+      // Al cerrar el servidor Unix, Node también elimina el archivo del socket.
+      await relevo?.cerrar();
+    } catch {
+      throw new ErrorBoveda("red");
+    } finally {
+      if (sock) socketsEnUso.delete(sock);
+      basesAbiertas.delete(base);
+    }
+  }
+
+  let cerrarGuardian: (() => Promise<void>) | undefined;
+  let etapa: Codigo = "red";
+  try {
+    const runtimeTrama = join(sitio.runtime, "trama");
+    mkdirSync(runtimeTrama, { recursive: true, mode: 0o700 });
+    const rutaSock = join(realpathSync(runtimeTrama), "privado-relevo.sock");
+    if (socketsEnUso.has(rutaSock)) throw new ErrorBoveda("abierta");
+    sock = rutaSock;
+    socketsEnUso.add(sock);
+    relevo = await relevoAfuera(sock, sitio.host, sitio.puerto);
+
+    etapa = "montaje";
+    if (!lstatSync(montaje).isDirectory()) throw new ErrorBoveda("montaje");
+    const g = argvGuardian({ nodo: sitio.nodo, guion: sitio.guion, args: [cifrado, montaje, sock, String(sitio.puerto)] });
+    const hijo = spawn("/usr/bin/prlimit", ["--core=1:1", g.cmd, ...g.args], {
+      stdio: ["pipe", "pipe", "ignore"], env: { ...ENTORNO, ...sitio.entornoNodo }, windowsHide: true,
+    });
+    hijo.on("error", () => {});
+    hijo.stdin.on("error", () => {});
+    let termino = false;
+    const fin = new Promise<void>((resolver) => {
+      hijo.once("close", () => {
+        termino = true;
+        resolver();
+      });
+    });
+    let detencion: Promise<void> | undefined;
+    function detener(): Promise<void> {
+      return detencion ??= (async () => {
+        if (termino) return;
+        hijo.stdin.end();
+        const reloj = setTimeout(() => hijo.kill("SIGKILL"), 3000);
+        try {
+          await fin;
+        } finally {
+          clearTimeout(reloj);
+        }
+      })();
+    }
+    cerrarGuardian = detener;
+
+    const listo = esperarListo(hijo);
+    hijo.stdin.write(frase + "\n");
+    await listo;
+    const pid = hijo.pid;
+    const pidGuardian = Number(readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/)[0]);
+    if (!Number.isSafeInteger(pidGuardian) || pidGuardian <= 0 || termino) throw new ErrorBoveda("montaje");
+    const raiz = `/proc/${pidGuardian}/root${montaje}`;
+    for (const nombre of ["proyectos", "estado", "estado/claude", "estado/hilos", "estado/adjuntos"]) {
+      carpeta(join(raiz, nombre));
+    }
+
+    let motivo: MotivoCierre = "murio";
+    const cierre = fin.then(async () => {
+      await limpiar();
+      return motivo;
+    });
+    return {
+      pidGuardian, raiz, montaje,
+      async cerrar() {
+        if (!termino) motivo = "pedido";
+        await detener();
+        await cierre;
+      },
+      alCerrar(fn) {
+        void cierre.then(fn).catch(() => {});
+      },
+    };
+  } catch (error) {
+    try {
+      await cerrarGuardian?.();
+    } finally {
+      await limpiar();
+    }
+    throw error instanceof ErrorBoveda ? error : new ErrorBoveda(etapa);
+  }
+}
