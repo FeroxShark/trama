@@ -1,0 +1,383 @@
+import { randomUUID } from "node:crypto";
+import { constants, lstatSync, readFileSync } from "node:fs";
+import { mkdir, open, rename, unlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { isUint8Array } from "node:util/types";
+import { crearBloqueo } from "./bloqueo.ts";
+import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesion, type Sitio } from "./boveda.ts";
+import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
+import type { RutaSistema } from "./lanzador.ts";
+import { crearPrivado, type EventoPrivado } from "./sesion.ts";
+
+const partesReales = { disponible, existe, crear, abrir, cambiarFrase, crearPrivado, crearBloqueo };
+
+type Pantalla = "negro" | "sin-soporte";
+type Ajustes = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
+type Privado = ReturnType<typeof crearPrivado>;
+type Bloqueo = ReturnType<typeof crearBloqueo>;
+type Ciclo = {
+  sesion?: Sesion;
+  privado?: Privado;
+  bloqueo?: Bloqueo;
+  pantalla?: Pantalla;
+  mostrando?: boolean;
+  apertura?: Promise<Pantalla>;
+  cierre?: Promise<Exito | Fallo>;
+};
+
+export type Deps = {
+  sitio: Sitio;
+  rutaAjustes: string;
+  uid: number;
+  gid: number;
+  claude: string;
+  sistema: RutaSistema[];
+  modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
+  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string }): void;
+  partes?: typeof partesReales;
+};
+
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "lanzar" | "falta";
+type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
+const exito = { ok: true } as const;
+type Exito = typeof exito;
+
+function fallo(error: Fallo["error"]): Fallo {
+  return { ok: false, error };
+}
+
+function deError(error: unknown): Fallo {
+  try {
+    if (error instanceof ErrorBoveda) return fallo(error.codigo);
+    if (error && typeof error === "object" && "codigo" in error) {
+      const codigo = error.codigo;
+      if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre"
+        || codigo === "modelo" || codigo === "lanzar" || codigo === "falta") return fallo(codigo);
+    }
+  } catch {
+    // Un error ajeno puede incluso fallar al leer su código.
+  }
+  return fallo("falta");
+}
+
+function intentar<T>(hacer: () => T): T | Fallo {
+  try {
+    return hacer();
+  } catch (error) {
+    return deError(error);
+  }
+}
+
+async function intentarAsync<T>(hacer: () => Promise<T>): Promise<T | Fallo> {
+  try {
+    return await hacer();
+  } catch (error) {
+    return deError(error);
+  }
+}
+
+function validarFrase(frase: unknown): asserts frase is string {
+  if (typeof frase !== "string") throw new TypeError();
+  if (frase.length < 12 || frase.length > 1024 || /[\r\n\u2028\u2029]/.test(frase)) throw new ErrorBoveda("frase");
+}
+
+function texto(x: unknown): asserts x is string {
+  if (typeof x !== "string") throw new TypeError();
+}
+
+function chat(id: unknown): asserts id is string {
+  if (typeof id !== "string" || id.length !== 36 || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id))
+    throw new TypeError();
+}
+
+function objeto(x: unknown): x is Record<string, unknown> {
+  return x !== null && typeof x === "object" && !Array.isArray(x);
+}
+
+function normalizarAjustes(x: unknown, recortar = false): Ajustes {
+  const { bloqueoMin, pantallaNegra, local } = objeto(x) ? x : {};
+  let minutos = 15;
+  if (typeof bloqueoMin === "number" && Number.isInteger(bloqueoMin)) {
+    if (recortar) minutos = Math.max(1, Math.min(120, bloqueoMin));
+    else if (bloqueoMin >= 1 && bloqueoMin <= 120) minutos = bloqueoMin;
+  }
+  return {
+    bloqueoMin: minutos,
+    pantallaNegra: typeof pantallaNegra === "boolean" ? pantallaNegra : true,
+    local: typeof local === "string" && local.trim() ? local : null,
+  };
+}
+
+function leerAjustes(ruta: string): Ajustes {
+  try {
+    return normalizarAjustes(JSON.parse(readFileSync(ruta, "utf8")));
+  } catch {
+    return normalizarAjustes(null);
+  }
+}
+
+async function guardarAjustes(ruta: string, ajustes: Ajustes): Promise<void> {
+  await mkdir(dirname(ruta), { recursive: true, mode: 0o700 });
+  const temporal = `${ruta}.${randomUUID()}.tmp`;
+  const archivo = await open(temporal, "wx", 0o600);
+  try {
+    try {
+      await archivo.writeFile(JSON.stringify(ajustes) + "\n");
+    } finally {
+      await archivo.close();
+    }
+    await rename(temporal, ruta);
+  } catch (error) {
+    await unlink(temporal).catch(() => {});
+    throw error;
+  }
+}
+
+function errno(error: unknown, codigo: string): boolean {
+  return (error as NodeJS.ErrnoException)?.code === codigo;
+}
+
+async function enCarpeta<T>(ruta: string, hacer: (ruta: string) => Promise<T>): Promise<T> {
+  // Cada descriptor fija el directorio antes de recorrer el siguiente componente.
+  if (process.platform !== "linux") {
+    if (!lstatSync(ruta).isDirectory()) throw new Error();
+    return hacer(ruta);
+  }
+  const carpeta = await open(ruta, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    return await hacer(`/proc/self/fd/${carpeta.fd}`);
+  } finally {
+    await carpeta.close();
+  }
+}
+
+function nombreAdjunto(nombre: string, sufijo: string): string {
+  const limpio = nombre.split(/[\\/]/).pop()!.replace(/[^\p{L}\p{N} ._-]/gu, "_").replace(/^\.+/, "_");
+  const letras = [...(limpio || "adjunto")].slice(0, 100 - sufijo.length);
+  while (Buffer.byteLength(letras.join("") + sufijo) > 255) letras.pop();
+  return letras.join("") + sufijo;
+}
+
+async function adjuntar(raiz: string, id: string, nombre: string, datos: Uint8Array): Promise<string> {
+  return enCarpeta(join(raiz, "estado"), (estado) => enCarpeta(join(estado, "adjuntos"), async (adjuntos) => {
+    const carpeta = join(adjuntos, id);
+    await mkdir(carpeta, { mode: 0o700 }).catch((error) => {
+      if (!errno(error, "EEXIST")) throw error;
+    });
+    return enCarpeta(carpeta, async (destino) => {
+      for (let n = 1; ; n++) {
+        const elegido = nombreAdjunto(nombre, n === 1 ? "" : `-${n}`);
+        const ruta = join(destino, elegido);
+        const archivo = await open(ruta, "wx", 0o600).catch((error) => {
+          if (!errno(error, "EEXIST")) throw error;
+        });
+        if (!archivo) continue;
+        try {
+          try {
+            await archivo.writeFile(datos);
+          } finally {
+            await archivo.close();
+          }
+        } catch (error) {
+          await unlink(ruta).catch(() => {});
+          throw error;
+        }
+        return `/boveda/estado/adjuntos/${id}/${elegido}`;
+      }
+    });
+  }));
+}
+
+export function crearManejadores(deps: Deps) {
+  const partes = deps.partes ?? partesReales;
+  let ciclo: Ciclo | undefined;
+  let modificando = false;
+  const adjuntosEnCurso = new Set<Promise<string>>();
+
+  function cerrar(actual: Ciclo, motivo?: string): Promise<Exito | Fallo> {
+    if (actual.cierre) return actual.cierre;
+    let resolver!: (resultado: Exito | Fallo) => void;
+    actual.cierre = new Promise((resolve) => { resolver = resolve; });
+
+    async function limpiar() {
+      // Un pedido durante la apertura también recoge los recursos que todavía se están abriendo.
+      if (actual.apertura) await actual.apertura.catch(() => {});
+      let resultado: Exito | Fallo = exito;
+      async function paso(hacer: () => unknown) {
+        try {
+          await hacer();
+        } catch (error) {
+          if (resultado.ok) resultado = deError(error);
+        }
+      }
+
+      if (actual.sesion && motivo !== undefined) await paso(() => deps.emitir({ tipo: "bloqueada", motivo }));
+      await paso(() => actual.bloqueo?.parar());
+      await paso(() => actual.privado?.cerrar());
+      await Promise.allSettled(adjuntosEnCurso);
+      await paso(() => actual.sesion?.cerrar());
+      if (actual.mostrando) await paso(() => deps.pantalla.ocultar());
+      if (actual.sesion) marcarPrivado(false);
+      ciclo = undefined;
+      resolver(resultado);
+    }
+    void limpiar();
+    return actual.cierre;
+  }
+
+  function pedirBloqueo(motivo: string) {
+    return intentar(() => {
+      texto(motivo);
+      const actual = ciclo;
+      if (actual && !actual.cierre) {
+        if (actual.bloqueo) actual.bloqueo.pedir(motivo);
+        else void cerrar(actual, motivo);
+      }
+      return exito;
+    });
+  }
+  alPedirBloqueo(pedirBloqueo);
+
+  function activo() {
+    if (!ciclo?.privado || !ciclo.bloqueo || !ciclo.sesion || ciclo.cierre) throw { codigo: "cerrada" };
+    ciclo.bloqueo.tocar();
+    return { privado: ciclo.privado, sesion: ciclo.sesion };
+  }
+
+  async function modificar<T>(hacer: () => Promise<T>) {
+    if (ciclo || modificando) return fallo("abierta");
+    modificando = true;
+    try {
+      return await hacer();
+    } finally {
+      modificando = false;
+    }
+  }
+
+  return {
+    pedirBloqueo,
+    "privado:estado": () => intentar(() => {
+      const soporte = partes.disponible();
+      return {
+        disponible: soporte.ok, falta: soporte.ok ? [] : soporte.falta, existe: partes.existe(deps.sitio),
+        abierta: !!ciclo?.sesion, pantalla: ciclo?.pantalla ?? null, bloqueoMin: leerAjustes(deps.rutaAjustes).bloqueoMin,
+      };
+    }),
+    "privado:crear": (frase: unknown) => intentarAsync(async () => {
+      validarFrase(frase);
+      return modificar(async () => ({ ...exito, ...await partes.crear(deps.sitio, frase) }));
+    }),
+    "privado:abrir": (frase: unknown) => intentarAsync(async () => {
+      validarFrase(frase);
+      if (ciclo || modificando) return fallo("abierta");
+      const ajustes = leerAjustes(deps.rutaAjustes);
+      const actual: Ciclo = {};
+      ciclo = actual;
+      actual.apertura = Promise.resolve().then(async () => {
+        const sesion = actual.sesion = await partes.abrir(deps.sitio, frase);
+        marcarPrivado(true);
+        sesion.alCerrar((motivo) => {
+          if (motivo === "murio") void cerrar(actual, motivo);
+        });
+        if (actual.cierre) return "sin-soporte";
+        actual.mostrando = true;
+        actual.pantalla = await deps.pantalla.mostrar(ajustes.pantallaNegra);
+        if (actual.cierre) return actual.pantalla;
+        actual.privado = partes.crearPrivado({
+          boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema,
+          modelo: () => deps.modelo(ajustes.local),
+          emitir: (e) => { if (!actual.cierre) deps.emitir(e); },
+          alTurno: (enCurso) => {
+            if (enCurso) actual.bloqueo?.turnoEmpieza();
+            else actual.bloqueo?.turnoTermina();
+          },
+        });
+        actual.bloqueo = partes.crearBloqueo({
+          inactividadMs: ajustes.bloqueoMin * 60_000, topeTurnoMs: 30 * 60_000,
+          bloquear: (motivo) => { void cerrar(actual, motivo); },
+        });
+        return actual.pantalla;
+      });
+      try {
+        const pantalla = await actual.apertura;
+        actual.apertura = undefined;
+        if (!actual.cierre) return { ...exito, pantalla };
+        await actual.cierre;
+        return fallo("cerrada");
+      } catch (error) {
+        actual.apertura = undefined;
+        await cerrar(actual);
+        return deError(error);
+      }
+    }),
+    "privado:bloquear": () => intentarAsync(async () => ciclo ? cerrar(ciclo, "pedido") : exito),
+    "privado:listar": () => intentar(() => {
+      const { proyectos, chats } = activo().privado.listar();
+      return { ...exito, proyectos, chats };
+    }),
+    "privado:crearProyecto": (nombre: unknown) => intentar(() => {
+      texto(nombre);
+      activo().privado.crearProyecto(nombre);
+      return exito;
+    }),
+    "privado:nuevo": (proyecto: unknown) => intentar(() => {
+      texto(proyecto);
+      return { ...exito, id: activo().privado.nuevo(proyecto).id };
+    }),
+    "privado:historial": (id: unknown) => intentar(() => {
+      chat(id);
+      return { ...exito, items: activo().privado.historial(id) };
+    }),
+    "privado:enviar": (id: unknown, mensaje: unknown) => intentarAsync(async () => {
+      chat(id);
+      texto(mensaje);
+      if (!mensaje.length || mensaje.length > 400_000) return fallo("falta");
+      await activo().privado.enviar(id, mensaje);
+      return exito;
+    }),
+    "privado:parar": (id: unknown) => intentar(() => {
+      chat(id);
+      activo().privado.parar(id);
+      return exito;
+    }),
+    "privado:borrar": (id: unknown) => intentarAsync(async () => {
+      chat(id);
+      await activo().privado.borrar(id);
+      return exito;
+    }),
+    "privado:adjuntar": (id: unknown, nombre: unknown, datos: unknown) => intentarAsync(async () => {
+      chat(id);
+      texto(nombre);
+      if (!nombre.length || !isUint8Array(datos) || datos.byteLength > 50 * 1024 * 1024) return fallo("falta");
+      const guardado = adjuntar(activo().sesion.raiz, id, nombre, datos);
+      adjuntosEnCurso.add(guardado);
+      try {
+        return { ...exito, ruta: await guardado };
+      } finally {
+        adjuntosEnCurso.delete(guardado);
+      }
+    }),
+    "privado:tocar": () => intentar(() => {
+      if (!ciclo?.cierre) ciclo?.bloqueo?.tocar();
+      return exito;
+    }),
+    "privado:ajustes": () => leerAjustes(deps.rutaAjustes),
+    "privado:ajustar": (x: unknown) => intentarAsync(async () => {
+      if (!objeto(x)
+        || ("bloqueoMin" in x && typeof x.bloqueoMin !== "number")
+        || ("pantallaNegra" in x && typeof x.pantallaNegra !== "boolean")
+        || ("local" in x && x.local !== null && typeof x.local !== "string")) return fallo("falta");
+      await guardarAjustes(deps.rutaAjustes, normalizarAjustes(x, true));
+      return exito;
+    }),
+    "privado:cambiarFrase": (vieja: unknown, nueva: unknown) => intentarAsync(async () => {
+      validarFrase(vieja);
+      validarFrase(nueva);
+      return modificar(async () => {
+        await partes.cambiarFrase(deps.sitio, vieja, nueva);
+        return exito;
+      });
+    }),
+  };
+}

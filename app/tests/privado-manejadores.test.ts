@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { crearBloqueo } from "../electron/privado/bloqueo.ts";
+import { ErrorBoveda, type Sesion } from "../electron/privado/boveda.ts";
+import { alPedirBloqueo, pedirBloqueo, privadoAbierta } from "../electron/privado/estado.ts";
+import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
+import type { Deps as DepsSesion } from "../electron/privado/sesion.ts";
+
+const frase = "frase de ejemplo";
+const id = "01234567-89ab-4def-8123-456789abcdef";
+const ok = { ok: true };
+const falta = { ok: false, error: "falta" };
+const cerrada = { ok: false, error: "cerrada" };
+const porDefecto = { bloqueoMin: 15, pantallaNegra: true, local: null };
+
+function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNullable<Deps["partes"]> }) => void) {
+  const raiz = mkdtempSync(join(tmpdir(), "privado-manejadores-"));
+  const adjuntos = join(raiz, "estado", "adjuntos");
+  mkdirSync(adjuntos, { recursive: true });
+  const llamadas: unknown[] = [];
+  const alCerrar: Parameters<Sesion["alCerrar"]>[0][] = [];
+  let creada = false;
+  let lider!: DepsSesion;
+  const chat = { id, titulo: "", proyecto: "general", creado: 1, tocado: 1, turnos: 0 };
+  const items = [{ t: "yo" as const, texto: "mensaje", ts: 1 }];
+  const sesion: Sesion = {
+    raiz, montaje: raiz, pidGuardian: 123,
+    async cerrar() { llamadas.push(["bóveda", privadoAbierta()]); },
+    alCerrar(fn) { alCerrar.push(fn); },
+  };
+  const deps: Deps & { partes: NonNullable<Deps["partes"]> } = {
+    sitio: { base: raiz, runtime: raiz, nodo: "nodo", guion: "guion", host: "127.0.0.1", puerto: 1234 },
+    rutaAjustes: join(raiz, "ajustes.json"), uid: 1000, gid: 1000, claude: "binario", sistema: [],
+    async modelo(local) {
+      llamadas.push(["modelo", local]);
+      return { url: "http://127.0.0.1:1234", ctx: 1, modelo: "local", effort: "bajo" };
+    },
+    pantalla: {
+      async mostrar(negra) {
+        llamadas.push(["mostrar", negra, privadoAbierta()]);
+        return negra ? "negro" : "sin-soporte";
+      },
+      async ocultar() { llamadas.push(["ocultar", privadoAbierta()]); },
+    },
+    emitir(e) { llamadas.push([e, privadoAbierta()]); },
+    partes: {
+      disponible: () => ({ ok: true }), existe: () => creada,
+      async crear() { creada = true; return { claveRescate: "rescate de prueba" }; },
+      async abrir() { return sesion; },
+      async cambiarFrase(_sitio, vieja, nueva) { llamadas.push(["cambiar", vieja, nueva]); },
+      crearPrivado(d) {
+        lider = d;
+        return {
+          listar: () => ({ v: 1, proyectos: ["general"], chats: [chat] }),
+          crearProyecto(nombre) { llamadas.push(["proyecto", nombre]); },
+          nuevo(proyecto) { llamadas.push(["nuevo", proyecto]); return { id }; },
+          historial: () => items,
+          async enviar(id, texto) { llamadas.push(["enviar", id, texto]); d.alTurno(true); },
+          parar(id) { llamadas.push(["parar", id]); },
+          async borrar(id) { llamadas.push(["borrar", id]); },
+          ocupado: () => false,
+          async cerrar() { llamadas.push(["líder", privadoAbierta()]); },
+        };
+      },
+      crearBloqueo: (cfg) => ({ ...crearBloqueo(cfg), tocar() { llamadas.push("tocar"); } }),
+    },
+  };
+  personalizar?.(deps);
+  const m = crearManejadores(deps);
+  t.after(async () => {
+    await m["privado:bloquear"]();
+    alPedirBloqueo(null);
+    rmSync(raiz, { recursive: true, force: true });
+  });
+  return { m, deps, raiz, adjuntos, llamadas, alCerrar, chat, items, lider: () => lider };
+}
+
+test("estado, creación y apertura con los ajustes guardados", async (t) => {
+  const { m, llamadas, lider } = preparar(t);
+  assert.deepEqual(m["privado:estado"](), {
+    disponible: true, falta: [], existe: false, abierta: false, pantalla: null, bloqueoMin: 15,
+  });
+  assert.deepEqual(await m["privado:crear"]("corta"), { ok: false, error: "frase" });
+  assert.deepEqual(await m["privado:crear"](frase + "\n"), { ok: false, error: "frase" });
+  assert.deepEqual(await m["privado:crear"](frase), { ok: true, claveRescate: "rescate de prueba" });
+  assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: 9, pantallaNegra: false, local: "equipo" }), ok);
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: true, pantalla: "sin-soporte" });
+  assert.deepEqual(m["privado:estado"](), {
+    disponible: true, falta: [], existe: true, abierta: true, pantalla: "sin-soporte", bloqueoMin: 9,
+  });
+  assert.deepEqual(llamadas, [["mostrar", false, true]]);
+  await lider().modelo();
+  assert.deepEqual(llamadas.at(-1), ["modelo", "equipo"]);
+  assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), { ok: false, error: "abierta" });
+  await m["privado:bloquear"]();
+  assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), ok);
+});
+
+test("un error de frase no deja recursos abiertos", async (t) => {
+  const { m, llamadas } = preparar(t, ({ partes }) => {
+    partes.abrir = async () => { throw new ErrorBoveda("frase"); };
+  });
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: false, error: "frase" });
+  assert.equal(privadoAbierta(), false);
+  assert.deepEqual(llamadas, []);
+});
+
+test("si la protección falla se deshace la apertura y se puede volver a abrir", async (t) => {
+  let primerIntento = true;
+  const { m, llamadas } = preparar(t, ({ pantalla }) => {
+    pantalla.mostrar = async () => {
+      if (primerIntento) {
+        primerIntento = false;
+        throw new Error("detalle interno");
+      }
+      return "negro";
+    };
+  });
+  assert.deepEqual(await m["privado:abrir"](frase), falta);
+  assert.deepEqual(llamadas, [["bóveda", true], ["ocultar", true]]);
+  assert.equal(privadoAbierta(), false);
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: true, pantalla: "negro" });
+});
+
+test("dos pedidos comparten el cierre y un fallo no corta los pasos siguientes", async (t) => {
+  const { m, llamadas } = preparar(t, (deps) => {
+    const emitir = deps.emitir;
+    deps.emitir = (e) => {
+      emitir(e);
+      throw new Error("detalle interno");
+    };
+  });
+  await m["privado:abrir"](frase);
+  llamadas.length = 0;
+  assert.deepEqual(await Promise.all([m["privado:bloquear"](), m["privado:bloquear"]()]), [falta, falta]);
+  assert.deepEqual(llamadas, [
+    [{ tipo: "bloqueada", motivo: "pedido" }, true], ["líder", true], ["bóveda", true], ["ocultar", true],
+  ]);
+  assert.equal(privadoAbierta(), false);
+  assert.deepEqual(await m["privado:enviar"](id, "hola"), cerrada);
+  assert.deepEqual(await m["privado:bloquear"](), ok);
+});
+
+test("si muere la bóveda se avisa el motivo y se completa el cierre", async (t) => {
+  const { m, llamadas, alCerrar } = preparar(t);
+  await m["privado:abrir"](frase);
+  llamadas.length = 0;
+  alCerrar.push(() => { llamadas.push("aviso al líder"); });
+  for (const avisar of alCerrar) avisar("murio");
+  await m["privado:bloquear"]();
+  assert.deepEqual(llamadas, [
+    [{ tipo: "bloqueada", motivo: "murio" }, true], "aviso al líder", ["líder", true], ["bóveda", true], ["ocultar", true],
+  ]);
+  assert.equal(privadoAbierta(), false);
+});
+
+test("un pedido durante la apertura impide que quede una sesión abierta", async (t) => {
+  const { promise, resolve } = Promise.withResolvers<"negro">();
+  const { promise: mostrando, resolve: avisarPantalla } = Promise.withResolvers<void>();
+  const { m, llamadas } = preparar(t, ({ pantalla }) => {
+    pantalla.mostrar = () => {
+      avisarPantalla();
+      return promise;
+    };
+  });
+  const apertura = m["privado:abrir"](frase);
+  await mostrando;
+  const cierre = m["privado:bloquear"]();
+  resolve("negro");
+  assert.deepEqual(await apertura, cerrada);
+  assert.deepEqual(await cierre, ok);
+  assert.deepEqual(llamadas, [[{ tipo: "bloqueada", motivo: "pedido" }, true], ["bóveda", true], ["ocultar", true]]);
+  assert.equal(privadoAbierta(), false);
+});
+
+test("cada canal de chat toca el reloj y conserva los datos y códigos permitidos", async (t) => {
+  const { m, llamadas, chat, items } = preparar(t, ({ partes }) => {
+    const crear = partes.crearPrivado;
+    partes.crearPrivado = (d) => {
+      const privado = crear(d);
+      privado.borrar = async () => { throw { codigo: "ocupado" }; };
+      privado.parar = () => { throw { codigo: "/ruta/interna" }; };
+      return privado;
+    };
+  });
+  await m["privado:abrir"](frase);
+  llamadas.length = 0;
+  assert.deepEqual(m["privado:listar"](), { ok: true, proyectos: ["general"], chats: [chat] });
+  assert.deepEqual(m["privado:crearProyecto"]("otro"), ok);
+  assert.deepEqual(m["privado:nuevo"]("general"), { ok: true, id });
+  assert.deepEqual(m["privado:historial"](id), { ok: true, items });
+  assert.deepEqual(await m["privado:enviar"](id, "hola"), ok);
+  assert.deepEqual(m["privado:parar"](id), falta);
+  assert.deepEqual(await m["privado:borrar"](id), { ok: false, error: "ocupado" });
+  assert.deepEqual(m["privado:tocar"](), ok);
+  assert.equal(llamadas.filter((llamada) => llamada === "tocar").length, 8);
+});
+
+test("adjuntos bajo la raíz, nombres acotados y colisiones sin pisar archivos", async (t) => {
+  const { m, adjuntos } = preparar(t);
+  await m["privado:abrir"](frase);
+  const guardar = (nombre: string, datos = Uint8Array.of(1, 2)) => m["privado:adjuntar"](id, nombre, datos);
+  for (const [entrada, salida] of [
+    ["../../x", "x"], ["/etc/passwd", "passwd"], [".oculto", "_oculto"],
+    ["a".repeat(300), "a".repeat(100)], ["x", "x-2"], ["a".repeat(300), "a".repeat(98) + "-2"],
+    ["C:\\origen\\fóto@.png", "fóto_.png"],
+  ]) {
+    assert.deepEqual(await guardar(entrada), { ok: true, ruta: `/boveda/estado/adjuntos/${id}/${salida}` });
+    const archivo = join(adjuntos, id, salida);
+    assert.deepEqual([...readFileSync(archivo)], [1, 2]);
+    if (process.platform !== "win32") assert.equal(lstatSync(archivo).mode & 0o777, 0o600);
+  }
+  if (process.platform !== "win32") assert.equal(lstatSync(join(adjuntos, id)).mode & 0o777, 0o700);
+  assert.deepEqual(await guardar("grande", new Uint8Array(50 * 1024 * 1024 + 1)), falta);
+  assert.deepEqual(
+    await Promise.all([guardar("simultáneo"), guardar("simultáneo")]).then((rs) => rs.map((r) => r.ok && r.ruta).sort()),
+    [`/boveda/estado/adjuntos/${id}/simultáneo`, `/boveda/estado/adjuntos/${id}/simultáneo-2`],
+  );
+});
+
+test("adjuntar no sigue enlaces en el directorio ni en el archivo", { skip: process.platform === "win32" }, async (t) => {
+  const { m, raiz, adjuntos } = preparar(t);
+  await m["privado:abrir"](frase);
+  const afuera = join(raiz, "afuera");
+  mkdirSync(afuera);
+  const trampa = join(adjuntos, id);
+  symlinkSync(afuera, trampa);
+  assert.deepEqual(await m["privado:adjuntar"](id, "x", Uint8Array.of(1)), falta);
+  assert.deepEqual(readdirSync(afuera), []);
+  rmSync(trampa);
+  mkdirSync(trampa);
+  const destino = join(afuera, "destino");
+  symlinkSync(destino, join(trampa, "x"));
+  assert.deepEqual(await m["privado:adjuntar"](id, "x", Uint8Array.of(2)), {
+    ok: true, ruta: `/boveda/estado/adjuntos/${id}/x-2`,
+  });
+  assert.deepEqual(readdirSync(afuera), []);
+});
+
+test("los argumentos inválidos devuelven falta", async (t) => {
+  const { m } = preparar(t);
+  await m["privado:abrir"](frase);
+  const errores = await Promise.all([
+    m["privado:crear"](null), m["privado:abrir"](123), m["privado:crearProyecto"]({}),
+    m["privado:nuevo"]([]), m["privado:historial"](false), m["privado:enviar"](id, {}),
+    m["privado:enviar"](17, "hola"), m["privado:enviar"](id, ""), m["privado:enviar"](id, "x".repeat(400_001)),
+    m["privado:parar"]("no-es-uuid"), m["privado:borrar"](null),
+    m["privado:adjuntar"](id, 12, Uint8Array.of(1)), m["privado:adjuntar"](false, "x", Uint8Array.of(1)),
+    m["privado:adjuntar"](id, "x", [1]), m["privado:ajustar"]([]), m["privado:ajustar"]({ bloqueoMin: "5" }),
+    m["privado:cambiarFrase"]({}, frase), m["privado:cambiarFrase"](frase, null),
+  ]);
+  for (const error of errores) assert.deepEqual(error, falta);
+});
+
+test("ajustes usan defectos y recortan los minutos al guardar sólo las claves conocidas", async (t) => {
+  const { m, deps } = preparar(t);
+  assert.deepEqual(m["privado:ajustes"](), porDefecto);
+  assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: 999, pantallaNegra: false, local: "local", otra: 1 }), ok);
+  assert.deepEqual(JSON.parse(readFileSync(deps.rutaAjustes, "utf8")), { bloqueoMin: 120, pantallaNegra: false, local: "local" });
+  assert.deepEqual(await m["privado:ajustar"]({ bloqueoMin: -1 }), ok);
+  assert.deepEqual(m["privado:ajustes"](), { ...porDefecto, bloqueoMin: 1 });
+  writeFileSync(deps.rutaAjustes, '{"bloqueoMin":0,"pantallaNegra":"no","local":[]}');
+  assert.deepEqual(m["privado:ajustes"](), porDefecto);
+  writeFileSync(deps.rutaAjustes, "{");
+  assert.deepEqual(m["privado:ajustes"](), porDefecto);
+});
+
+test("pedir bloqueo sin turno, al terminarlo o al alcanzar el tope", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const caso of ["libre", "terminado", "tope"]) {
+    await t.test(caso, async (sub) => {
+      const { m, llamadas, lider } = preparar(sub, ({ partes }) => { partes.crearBloqueo = crearBloqueo; });
+      await m["privado:abrir"](frase);
+      if (caso !== "libre") await m["privado:enviar"](id, "hola");
+      llamadas.length = 0;
+      if (caso === "libre") assert.deepEqual(m.pedirBloqueo("ventana"), ok);
+      else pedirBloqueo("ventana");
+      if (caso !== "libre") {
+        t.mock.timers.tick(30 * 60_000 - 1);
+        assert.equal(privadoAbierta(), true);
+        assert.deepEqual(llamadas, []);
+        if (caso === "terminado") lider().alTurno(false);
+        else t.mock.timers.tick(1);
+      }
+      await m["privado:bloquear"]();
+      assert.deepEqual(llamadas[0], [{ tipo: "bloqueada", motivo: caso === "tope" ? "tope" : "ventana" }, true]);
+      assert.equal(privadoAbierta(), false);
+    });
+  }
+});
