@@ -272,7 +272,7 @@ export interface Fuente {
   /** Saca de la vista la última revisión terminada. */
   liderRevisionDescartar(sid: string): Promise<void>;
   /** Modo debate de «Revisar con otro modelo»: 2 o 3 modelos debaten el plan pendiente `id`. Vuelve enseguida con el estado; cada turno llega por `alDebate`. */
-  liderDebatirPlan(sid: string, id: string, x: { participantes: { modelo: string; effort: string; nombre: string }[]; rondas: number }): Promise<EstadoDebate>;
+  liderDebatirPlan(sid: string, id: string, x: { participantes: { modelo: string; effort: string; nombre: string }[]; rondas: number; informe: boolean }): Promise<EstadoDebate>;
   /** El estado del debate de ese líder (el que corre, o cómo terminó el último); `null`: ninguno. */
   debateDe(sid: string): Promise<EstadoDebate | null>;
   /** Contesta la pregunta pendiente del debate: una de sus opciones, o `null` para «Seguir sin responder». */
@@ -3107,7 +3107,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     await m.lider.revisionDescartar(sid).catch(() => {});
   },
   async liderDebatirPlan(sid, id, x) {
-    const r = await m.lider.debatirPlan({ sid, id, participantes: x.participantes, rondas: x.rondas }).catch((e) => {
+    const r = await m.lider.debatirPlan({ sid, id, ...x }).catch((e) => {
       throw new Error(mensaje(e));
     });
     return r as EstadoDebate;

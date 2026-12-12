@@ -16,7 +16,7 @@ import { mensaje } from "../puente";
 import { cuandoFuturo } from "../tiempo";
 import { Boton, Interruptor } from "../ui/componentes";
 import { estadosCupoModelos } from "./cupo-modelos.ts";
-import { peorCasoLlamadas } from "./debate-logica.ts";
+import { peorCasoLlamadas, sugeridosDebate } from "./debate-logica.ts";
 import { claveResaltada, filasSeguir, listaSeguir, moverSeguir, noElegible, plegadasAbiertas, resaltadaInicial, sinSesionDe, type FilaSeguir, type OpcionSeguir, type SinSesion } from "./seguir-con.ts";
 import "./seguir-dialogo.css";
 import "./debate.css";
@@ -39,7 +39,7 @@ type Props = {
    * Sólo la revisión: con esto aparece el interruptor «Debate». Prendido, se eligen 2 o 3 modelos (cada uno con su esfuerzo) y de 1 a 3
    * rondas, y «Empezar debate» llama a esto; el flujo de un solo revisor (`alElegir`) queda como estaba.
    */
-  alDebatir?: (x: { participantes: { modelo: string; effort: string }[]; rondas: number }) => Promise<void>;
+  alDebatir?: (x: { participantes: { modelo: string; effort: string }[]; rondas: number; informe: boolean }) => Promise<void>;
   alCerrar: () => void;
   /** El modelo que queda resaltado al abrir si se puede usar ya (con cupo); si no, el primero que se puede. */
   preferido?: string;
@@ -102,6 +102,7 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
   const [marcados, setMarcados] = useState<string[]>([]);
   const [esfuerzosDeb, setEsfuerzosDeb] = useState<Record<string, string>>({});
   const [rondas, setRondas] = useState<number>(RONDAS_DEFECTO);
+  const [informe, setInforme] = useState(true);
   const enDebate = debate && !!alDebatir;
   const cupos = useMemo(() => estadosCupoModelos(opciones.map((o) => o.id), uso, Date.now() / 1000), [opciones, uso]);
   const grupos = useMemo(() => listaSeguir(opciones, cupos, actual, busqueda, sesiones), [opciones, cupos, actual, busqueda, sesiones]);
@@ -133,12 +134,19 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
     if (enviando || filas.some((f) => f.opcion.id === modelo && noElegible(f))) return;
     setMarcados((m) => (m.includes(modelo) ? m.filter((x) => x !== modelo) : m.length < MODELOS_DEBATE.max ? [...m, modelo] : m));
   };
+  const cambiarDebate = (activo: boolean) => {
+    setDebate(activo);
+    if (!activo || marcados.length) return;
+    const elegibles = opciones.filter((o) => !o.deshabilitada && !noElegible({ actual: o.id === actual, sinSesion: sesiones.get(o.id) }));
+    setMarcados(sugeridosDebate(elegibles.map((o) => o.id)));
+    setEsfuerzosDeb({});
+  };
   const debatible = marcados.length >= MODELOS_DEBATE.min && marcados.length <= MODELOS_DEBATE.max;
   const empezarDebate = () => {
     if (enviando || !alDebatir || !debatible) return;
     setEnviando("debate");
     setError(null);
-    alDebatir({ participantes: marcados.map((m) => ({ modelo: m, effort: esfuerzoDe(m) })), rondas }).catch((e) => {
+    alDebatir({ participantes: marcados.map((m) => ({ modelo: m, effort: esfuerzoDe(m) })), rondas, informe }).catch((e) => {
       setEnviando(null);
       setError(mensaje(e));
     });
@@ -253,7 +261,16 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
               <span className="dbt-modo-n">{t("debate.modo")}</span>
               <span className="dbt-modo-d">{t("debate.modoDesc")}</span>
             </label>
-            <Interruptor id={`${id}-deb`} activo={debate} disabled={!!enviando} alCambiar={setDebate} />
+            <Interruptor id={`${id}-deb`} activo={debate} disabled={!!enviando} alCambiar={cambiarDebate} />
+          </div>
+        ) : null}
+        {enDebate ? (
+          <div className="dbt-modo">
+            <label className="dbt-modo-t" htmlFor={`${id}-informe`}>
+              <span className="dbt-modo-n">{t("debate.informe")}</span>
+              <span className="dbt-modo-d">{t("debate.informeDesc")}</span>
+            </label>
+            <Interruptor id={`${id}-informe`} activo={informe} disabled={!!enviando} alCambiar={setInforme} />
           </div>
         ) : null}
         <label className="seg-buscar">
@@ -357,7 +374,7 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
               ))}
             </div>
             <p className="dbt-ayuda" role="status">
-              {debatible ? t("debate.ayudaCosto", { n: marcados.length, llamadas: peorCasoLlamadas(marcados.length, rondas), proveedores: proveedores.join(", ") }) : t("debate.ayudaElegi", { n: marcados.length })}
+              {debatible ? t("debate.ayudaCosto", { n: marcados.length, llamadas: peorCasoLlamadas(marcados.length, rondas, informe), proveedores: proveedores.join(", ") }) : t("debate.ayudaElegi", { n: marcados.length })}
             </p>
           </>
         ) : null}

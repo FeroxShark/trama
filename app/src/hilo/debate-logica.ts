@@ -2,6 +2,7 @@
 // corresponden a cada fase, quién habla ahora, cuánto lleva y cuántas llamadas puede costar. Lo dibuja `TarjetaDebate.tsx`; el estado
 // viene del main (electron/debate-trabajo.ts) por el evento `debate:turno` y vive en `debate-vivo.ts`.
 import { parsearTurno, type EstadoDebate, type FaseDebate, type LineaDebate, type MotivoDebate, type ParticipanteVisto, type Postura } from "../../electron/debate-texto.ts";
+import type { EventoDebate } from "../../electron/debate-texto.ts";
 import type { PasoRevision } from "../../electron/revision-plan-texto.ts";
 
 /** ¿Sigue trabajando (los modelos, la conclusión o la entrega)? Mientras sí, no se puede lanzar otra revisión ni otro debate en ese chat. */
@@ -23,8 +24,20 @@ export function quienHabla(e: Pick<EstadoDebate, "fase" | "ronda" | "participant
   return e.participantes.find((p) => p.activo && p.turnos < e.ronda) ?? null;
 }
 
-/** El peor caso en llamadas a modelos: cada uno habla una vez por ronda (tope 3) y uno concluye. */
-export const peorCasoLlamadas = (modelos: number, rondas: number): number => modelos * Math.min(3, rondas) + 1;
+/** El peor caso en llamadas: cada modelo habla una vez por ronda (tope 3), uno concluye y hasta tres lectores arman el informe. */
+export const peorCasoLlamadas = (modelos: number, rondas: number, informe = false): number => modelos * Math.min(3, rondas) + 1 + (informe ? 3 : 0);
+
+/** Se sugieren juntos sólo cuando los dos están disponibles para elegir. */
+export function sugeridosDebate(opciones: readonly string[]): string[] {
+  const sugeridos = ["claude-fable-5-2", "codex:gpt-6.3-astra"];
+  return sugeridos.every((id) => opciones.includes(id)) ? sugeridos : [];
+}
+
+/** La lectura sigue hasta que llega una nota o un turno, arranca la primera ronda o termina el debate. */
+export function leyendoTras(previo: number | null, evento: EventoDebate): number | null {
+  if (evento.linea || evento.estado.ronda >= 1 || evento.estado.fin !== null) return null;
+  return evento.leyendoProyecto?.lectores ?? previo;
+}
 
 /** Cuánto falta para que la pregunta pendiente siga sin respuesta, en minutos (redondeado hacia arriba, nunca menos de 1). */
 export const minutosQueFaltan = (hasta: number, ahora: number): number => Math.max(1, Math.ceil((hasta - ahora) / 60_000));

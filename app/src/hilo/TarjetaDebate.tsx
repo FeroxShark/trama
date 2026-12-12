@@ -13,7 +13,7 @@ import { useIdioma } from "../i18n/react";
 import { Boton } from "../ui/componentes";
 import { Texto } from "./Texto";
 import { accionesDebate, claveMotivo, columnasDebate, debateVivo, duracionDebate, minutosQueFaltan, rondasDebate, rondaVista, type ColumnaDebate, type EstadoColumna } from "./debate-logica";
-import { limpiarDebate, useDebate } from "./debate-vivo";
+import { limpiarDebate, useDebate, useLeyendoProyecto } from "./debate-vivo";
 import { irA } from "./RevisionVista";
 import { tiempoCorrido } from "./revision-logica";
 import { contarTarjetas, verTarjeta } from "./revision-ver";
@@ -177,6 +177,7 @@ const TONOS = ["var(--probar)", "var(--acento)", "var(--carpeta)"];
 export function TarjetaDebate({ sid, zona }: { sid: string; zona: RefObject<HTMLDivElement | null> }) {
   useIdioma();
   const e = useDebate(sid);
+  const lectores = useLeyendoProyecto(sid);
   const ahora = useAhora(debateVivo(e));
   const lista = useRef<HTMLOListElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -281,7 +282,11 @@ export function TarjetaDebate({ sid, zona }: { sid: string; zona: RefObject<HTML
       {e.fase === "concluyendo" || (e.fase === "corriendo" && e.ronda < 1) ? (
         <p className="dbt-espera" role="status">
           <Loader size={12} strokeWidth={2.2} aria-hidden="true" />
-          {e.fase === "concluyendo" ? t("debate.escribiendoConclusion") : t("debate.pensando")}
+          {e.fase === "concluyendo"
+            ? t("debate.escribiendoConclusion")
+            : lectores !== null
+              ? t("debate.leyendoProyecto", { n: lectores })
+              : t("debate.pensando")}
         </p>
       ) : null}
 

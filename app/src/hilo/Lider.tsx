@@ -2393,10 +2393,10 @@ function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; r
             setRevisando(false);
             modalRevision(sid, true);
           }}
-          alDebatir={async ({ participantes, rondas }) => {
+          alDebatir={async ({ participantes, rondas, informe }) => {
             // Igual que la revisión simple: el main arranca el debate y vuelve enseguida; se sigue en la tarjeta del chat (TarjetaDebate).
             // Al terminar, el líder recibe el plan negado y la conclusión por su cola.
-            const estado = await fuente.liderDebatirPlan(sid, p.id, { participantes: participantes.map((x) => ({ ...x, nombre: nombreModelo(x.modelo) })), rondas });
+            const estado = await fuente.liderDebatirPlan(sid, p.id, { participantes: participantes.map((x) => ({ ...x, nombre: nombreModelo(x.modelo) })), rondas, informe });
             ponerDebate(estado);
             setRevisando(false);
           }}

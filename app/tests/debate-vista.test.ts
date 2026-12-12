@@ -1,8 +1,8 @@
 // El modo debate en la ventana, la lógica sin React (src/hilo/debate-logica.ts): cuándo sigue vivo, qué botones tiene cada fase, quién habla.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accionesDebate, aporte, claveMotivo, columnasDebate, debateVivo, duracionDebate, minutosQueFaltan, peorCasoLlamadas, quienHabla, rondasDebate, rondaVista, renglones, resumenDebate, textoVivoLegible } from "../src/hilo/debate-logica.ts";
-import type { EstadoDebate, FaseDebate, LineaDebate } from "../electron/debate-texto.ts";
+import { accionesDebate, aporte, claveMotivo, columnasDebate, debateVivo, duracionDebate, leyendoTras, minutosQueFaltan, peorCasoLlamadas, quienHabla, rondasDebate, rondaVista, renglones, resumenDebate, sugeridosDebate, textoVivoLegible } from "../src/hilo/debate-logica.ts";
+import type { EstadoDebate, EventoDebate, FaseDebate, LineaDebate } from "../electron/debate-texto.ts";
 
 const FASES: FaseDebate[] = ["corriendo", "esperando", "concluyendo", "entregando", "hecho", "cancelado", "fallo"];
 
@@ -39,6 +39,8 @@ test("tiempo, costo y plazo de la pregunta", () => {
   assert.equal(duracionDebate({ inicio: 1000, fin: 2000 }, 9999), 1000);
   assert.equal(peorCasoLlamadas(3, 3), 10);
   assert.equal(peorCasoLlamadas(2, 2), 5);
+  assert.equal(peorCasoLlamadas(2, 2, true), peorCasoLlamadas(2, 2) + 3);
+  assert.equal(peorCasoLlamadas(2, 2, false), 5);
   assert.equal(peorCasoLlamadas(2, 9), 7, "las rondas topean en 3");
   assert.equal(minutosQueFaltan(10 * 60_000, 0), 10);
   assert.equal(minutosQueFaltan(60_000, 59_999), 1);
@@ -50,6 +52,26 @@ test("tiempo, costo y plazo de la pregunta", () => {
 const lin = (n: number, x: Partial<LineaDebate>): LineaDebate => ({ n, tipo: "turno", modelo: "a", nombre: "A", ronda: 1, postura: null, argumento: "", plan: null, pregunta: null, error: null, ...x });
 const part = (modelo: string, nombre: string, extra: object = {}) => ({ modelo, nombre, effort: "", turnos: 0, activo: true, ...extra });
 const base = (x: Partial<EstadoDebate>): Pick<EstadoDebate, "fase" | "motivo" | "ronda" | "participantes" | "lineas"> => ({ fase: "corriendo", motivo: null, ronda: 2, participantes: [part("a", "Fable 5.2"), part("b", "Gemini 4")], lineas: [], ...x });
+
+test("sugiere la pareja de debate sólo cuando están los dos modelos", () => {
+  const fable = "claude-fable-5-2";
+  const astra = "codex:gpt-6.3-astra";
+  assert.deepEqual(sugeridosDebate([astra, "gemini-4-neon", fable]), [fable, astra]);
+  assert.deepEqual(sugeridosDebate([fable]), []);
+  assert.deepEqual(sugeridosDebate([astra]), []);
+  assert.deepEqual(sugeridosDebate([]), []);
+});
+
+test("la cantidad de lectores se conserva hasta la primera línea, ronda o fin", () => {
+  const estado: EstadoDebate = { ...base({ ronda: 0 }), id: "debate", sid: "lider", rondas: 2, pregunta: null, error: null, inicio: 0, fin: null };
+  const evento: EventoDebate = { estado, linea: null };
+  assert.equal(leyendoTras(null, evento), null);
+  assert.equal(leyendoTras(null, { ...evento, leyendoProyecto: { lectores: 3 } }), 3);
+  assert.equal(leyendoTras(3, evento), 3);
+  assert.equal(leyendoTras(3, { ...evento, linea: lin(1, { tipo: "nota", ronda: 0 }) }), null);
+  assert.equal(leyendoTras(3, { ...evento, estado: { ...estado, ronda: 1 } }), null);
+  assert.equal(leyendoTras(3, { ...evento, estado: { ...estado, fase: "cancelado", fin: 0 } }), null);
+});
 
 test("textoVivoLegible: sin encabezados; a medias no se filtra «## Postura»", () => {
   assert.equal(textoVivoLegible(""), "");
