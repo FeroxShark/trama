@@ -40,7 +40,7 @@ import {
 } from "./corridas.ts";
 import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
 import { cmdParar, matarProyecto } from "./matar.ts";
-import { listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
+import { cerrarSobrantes, listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
 import { claudeFalla, mostrarResultado } from "./resultado.ts";
 
 /** Interno entre `--esperar-todos` y su `--esperar --id`: el resultado ya lo entregó otra espera. Nunca sale de pa. */
@@ -315,7 +315,13 @@ export async function cmdEstado(pa: Pa): Promise<void> {
   }
   if (!hubo) io.out("no hay workers corriendo.\n");
   if (viejas > 0) io.out(`MURIÓ EN COLA hace más de 7 días: ${viejas} (no se listan).\n`);
-  // Lo que dejó corriendo una corrida de este estado que ya terminó (procesos-corrida.ts, sólo Linux): se avisa, no se baja.
+  // Lo que dejó una corrida terminada y es de su worktree o de /tmp/pa-prueba-* (de más de 10 min) se cierra; lo que no sale se avisa abajo.
+  try {
+    await cerrarSobrantes({ plat: pa.plat, state, vivas: corriendo });
+  } catch {
+    /* nunca rompe a pa */
+  }
+  // Lo que dejó corriendo una corrida de este estado que ya terminó (procesos-corrida.ts, sólo Linux): lo que sigue se avisa.
   for (const [id, q] of procesosPorCorrida({ plat: pa.plat })) {
     const slug = corriendo.has(id) ? "" : proyectoDeId(state, id);
     if (!slug) continue;
