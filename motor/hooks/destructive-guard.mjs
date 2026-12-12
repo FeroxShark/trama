@@ -165,6 +165,21 @@ function normalizarTexto(cmd) {
   return quitarCitasDeTexto(sinCuerpos).replace(/(?<![\w-])git\s+rm\b/g, "git_rm");
 }
 
+// El candado de Privado (privado-guard.mjs, al lado). Si falta o se rompe, se niega SÓLO lo que nombra sus rutas.
+async function candadoPrivado(d) {
+  let motivo = null;
+  try {
+    const mod = await import(pathToFileURL(path.join(AQUI, "privado-guard.mjs")).href);
+    motivo = mod.revisarPrivado(d.tool_name, d.tool_input, d.cwd);
+  } catch (e) {
+    escribirErr(`privado-guard.mjs: ${e?.message ?? e}\n`);
+    if (/\/proc\/\S*\/(root|cwd)|nsenter|trama\/boveda/.test(JSON.stringify(d.tool_input ?? ""))) motivo = "Privado: fuera del alcance de los agentes";
+  }
+  if (!motivo) return 0;
+  escribirErr(`BLOQUEADO: ${motivo}\n`);
+  return 2;
+}
+
 async function main() {
   let d;
   try {
@@ -174,7 +189,10 @@ async function main() {
   }
   // `PowerShell` es la herramienta de shell de Claude Code en Windows (terminal por defecto de Trama); el .sh sólo mira Bash.
   const esPowerShell = esObjeto(d) && d.tool_name === "PowerShell";
-  if (!esObjeto(d) || (d.tool_name !== "Bash" && !esPowerShell)) return 0;
+  if (!esObjeto(d)) return 0;
+  // Privado mira además Read, Grep y Glob, y el comando crudo (también el texto que no se ejecuta).
+  if ((await candadoPrivado(d)) === 2) return 2;
+  if (d.tool_name !== "Bash" && !esPowerShell) return 0;
   // Se aplica en todos lados (ver el .sh): los patrones son sólo de cosas catastróficas, así que no cuesta falsos positivos.
   const cmdBruto = (esObjeto(d.tool_input) ? d.tool_input.command : "") || "";
   const cmd = typeof cmdBruto === "string" ? cmdBruto : "";

@@ -163,7 +163,8 @@ if (fase === "post") {
 }
 
 // --- PreToolUse ------------------------------------------------------------------------------
-if (herramienta === "run_command" && cmd) {
+// Las de leer y buscar también: destructive-guard les aplica el candado de Privado.
+if ((herramienta === "run_command" && cmd) || ["Read", "Grep", "Glob"].includes(nombre)) {
   const g = correrHook(GUARD, [], claudeJson);
   if (g.status === 2) negar(sinFinales(g.stderr) || "BLOQUEADO por destructive-guard.");
   if (g.error || g.signal || g.status !== 0) {

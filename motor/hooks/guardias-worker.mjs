@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { revisarPrivado } from "./privado-guard.mjs";
 import { coincide, mensaje, patron } from "./reglas-worker.mjs";
 
 const leer = (archivo) => {
@@ -313,6 +314,9 @@ function evaluarGuardias(motor, doc, env) {
   const config = configTrama(env);
   const grupos = typeof entrada.command === "string" ? comandos(entrada.command) : [];
 
+  const privado = revisarPrivado(herramienta, entrada, cwd, env);
+  if (privado) return privado;
+
   const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
   if (secreto) return secreto;
 
@@ -347,10 +351,12 @@ function evaluarGuardias(motor, doc, env) {
 // Entrada de los hooks de shell y de PreToolUse de Codex: JSON por stdin, código 2 y motivo por stderr.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const motor = process.argv[2];
-  if (motor === "codex" && process.env.PA_WORKER !== "1") process.exit(0);
   let doc;
   try { doc = JSON.parse(leer(0)); } catch {}
-  const motivo = guardiasWorker(motor, doc);
+  // Un Codex que no es worker (líder o terminal) sólo lleva el candado de Privado.
+  const motivo = motor === "codex" && process.env.PA_WORKER !== "1"
+    ? revisarPrivado(doc?.tool_name, doc?.tool_input, doc?.cwd)
+    : guardiasWorker(motor, doc);
   if (motivo && motor === "codex") {
     const hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `BLOQUEADO: ${motivo}` };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);

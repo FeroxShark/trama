@@ -96,7 +96,8 @@ if [[ "$fase" == post ]]; then
 fi
 
 # --- PreToolUse ------------------------------------------------------------------------------
-if [[ "$herramienta" == run_command && -n "$cmd" ]]; then
+# Las de leer y buscar también: destructive-guard les aplica el candado de Privado.
+if [[ "$herramienta" == run_command && -n "$cmd" || "$nombre" =~ ^(Read|Grep|Glob)$ ]]; then
   motivo="$(printf '%s' "$claude_json" | bash "$GUARD" 2>&1 >/dev/null)"
   [[ $? -eq 2 ]] && negar "${motivo:-BLOQUEADO por destructive-guard.}"
 fi

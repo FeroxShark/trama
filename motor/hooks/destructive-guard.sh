@@ -8,7 +8,17 @@ input=$(cat)
 # archivo, que llega por symlink desde ~/.claude/hooks: de ahi el readlink -f. Las carga el python
 # de abajo con guardia_externa(), solo si el COMANDO (no el JSON entero: cwd y transcript_path
 # tambien pueden decir docker) nombra su palabra.
-printf '%s' "$input" | TRAMA_GUARD_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" python3 -c '
+aqui="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+# Privado (Bash, Read, Grep y Glob): la regla vive una sola vez, en privado-guard.mjs. Sin node o sin el archivo, se niega
+# sólo lo que nombra sus rutas.
+printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/privado-guard.mjs"
+rc=$?
+[[ $rc -eq 2 ]] && exit 2
+if [[ $rc -ne 0 ]] && grep -qE '/proc/[^[:space:]"]*/(root|cwd)|nsenter|trama/boveda' <<<"$input"; then
+  echo "BLOQUEADO: Privado: fuera del alcance de los agentes" >&2
+  exit 2
+fi
+printf '%s' "$input" | TRAMA_GUARD_DIR="$aqui" python3 -c '
 import json, sys, re
 import os
 try:
