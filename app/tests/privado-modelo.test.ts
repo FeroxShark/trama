@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { depsModeloDeVerdad, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo } from "../electron/privado-modelo.ts";
+import { UNIT_QWEN4 } from "../electron/cli/pa/otros-motores.ts";
+import { depsModeloDeVerdad, modeloPrivado, opcionesModeloPrivado, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 
@@ -124,20 +125,67 @@ test("la sonda de contexto de Qwen 4 sólo toma default_generation_settings.n_ct
   }
 });
 
-test("Ajustes ofrece de modelos.json sólo Qwen 4 con URL admitida por Privado", (t) => {
+test("una declaración válida de Qwen 4 tiene prioridad sobre la detección de la unit", (t) => {
   const home = mkdtempSync(join(tmpdir(), "trama-privado-modelo-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const ruta = join(home, "modelos.json");
   const d = depsModeloDeVerdad({ TRAMA_MODELOS: ruta }, home);
   d.declarados = () => [{ id: "llama", nombre: "Llama", archivos: ["modelos/llama.gguf"] }];
   const otro = { id: "ollama:otro", modelo: "otro", url: qwen4.url };
-  const locales = [{ id: "llama", nombre: "Llama" }];
+  const sinDeclarar = d.qwen4();
   for (const dato of [{ ...qwen4, modelo: "otro" }, { ...qwen4, url: "https://127.0.0.1:9090" }]) {
     writeFileSync(ruta, JSON.stringify({ version: 1, locales: [otro, { id: "ollama:qwen4", ...dato }] }));
-    assert.deepEqual(opcionesModeloPrivado(d), locales);
+    assert.deepEqual(d.qwen4(), sinDeclarar);
   }
   writeFileSync(ruta, JSON.stringify({ version: 1, locales: [otro, { id: "ollama:qwen4", ...qwen4 }] }));
-  assert.deepEqual(opcionesModeloPrivado(d), [...locales, { id: "ollama:qwen4", nombre: "Qwen 4" }]);
+  assert.equal(d.qwen4()?.url, qwen4.url);
+  assert.deepEqual(opcionesModeloPrivado(d), [{ id: "llama", nombre: "Llama" }, { id: "ollama:qwen4", nombre: "Qwen 4" }]);
+});
+
+test("sólo Linux detecta Qwen 4 por la unit y usa una URL de loopback", () => {
+  const linux = { declarado: null, hayUnit: true, plat: "linux" } as const;
+  assert.deepEqual(qwen4Disponible({ ...linux, declarado: qwen4, urlEntorno: "http://localhost:9091" }), qwen4);
+  assert.deepEqual(qwen4Disponible(linux), { url: "http://127.0.0.1:8080", modelo: "qwen4" });
+  assert.deepEqual(qwen4Disponible({ ...linux, urlEntorno: "http://192.0.2.1:9090" }), qwen4Disponible(linux));
+  assert.deepEqual(qwen4Disponible({ ...linux, urlEntorno: qwen4.url }), qwen4);
+  assert.equal(qwen4Disponible({ ...linux, hayUnit: false }), null);
+  for (const plat of ["win32", "darwin"] as const) {
+    assert.equal(qwen4Disponible({ ...linux, plat }), null);
+    assert.deepEqual(qwen4Disponible({ ...linux, plat, declarado: qwen4 }), qwen4);
+  }
+});
+
+test("Privado ofrece y usa Qwen 4 con la unit instalada y modelos.json sin locales", { skip: process.platform !== "linux" }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "trama-privado-unit-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, "modelos.json");
+  writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));
+  const xdg = join(home, "config");
+  const env = { TRAMA_MODELOS: ruta, HILOS_LLAMA_URL: qwen4.url, PATH: home };
+  for (const [base, config] of [[xdg, xdg], [join(home, ".config"), undefined], [join(home, ".local", "share"), undefined]] as const) {
+    const carpeta = join(base, "systemd", "user");
+    mkdirSync(carpeta, { recursive: true });
+    const unit = join(carpeta, UNIT_QWEN4);
+    writeFileSync(unit, "");
+    const d = depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: config }, home);
+    assert.deepEqual(d.qwen4(), qwen4);
+    assert.deepEqual(opcionesModeloPrivado(d), [{ id: "ollama:qwen4", nombre: "Qwen 4" }]);
+    if (base !== xdg) rmSync(unit);
+  }
+  const respuestas = [
+    ["/v1/models", Response.json({ data: [{ id: qwen4.modelo }] })],
+    ["/slots", new Response(null, { status: 501 })],
+    ["/props", Response.json({ default_generation_settings: { n_ctx: 131072 } })],
+  ] as const;
+  const pedidos: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    pedidos.push(url);
+    return respuestas.find(([ruta]) => url === `${qwen4.url}${ruta}`)?.[1] ?? new Response(null, { status: 404 });
+  });
+  assert.deepEqual(await modeloPrivado(null, depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home)), {
+    ...qwen4, ctx: 131072, effort: "medium",
+  });
+  assert.deepEqual(pedidos, respuestas.map(([ruta]) => `${qwen4.url}${ruta}`));
 });
 
 test("si /slots contesta 200 (expone los prompts) el error es slots", async () => {

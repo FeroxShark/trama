@@ -1,11 +1,11 @@
-// Privado: qué modelo usa la bóveda. Sale de locales.json o de la declaración de Qwen 4 en modelos.json.
+// Privado: qué modelo usa la bóveda. Sale de locales.json, de modelos.json o de la unit de Qwen 4.
 // Sólo habla con el loopback, y antes de usar el modelo le pide a llama-server `/slots`: ese
 // endpoint expone los prompts de todos los clientes, así que si contesta 200, Privado no lo usa. Va fuera de
 // electron/privado/ porque lo importa la ventana y la frontera de esa carpeta no deja cargar locales.ts. Sin Electron.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { localesDe, levantarQwen4 } from "./cli/pa/otros-motores.ts";
+import { localesDe, levantarQwen4, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
 import { asegurarLocal } from "./locales.ts";
@@ -28,6 +28,29 @@ export class ErrorModelo extends Error {
 type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos">;
 type Qwen4 = { url: string; modelo: string };
 
+/** La declaración válida tiene prioridad. En Linux también alcanza con tener instalada la unit. */
+export function qwen4Disponible({ declarado, hayUnit, urlEntorno, plat }: {
+  declarado: Qwen4 | null;
+  hayUnit: boolean;
+  urlEntorno?: string;
+  plat: NodeJS.Platform;
+}): Qwen4 | null {
+  if (declarado) return declarado;
+  if (plat !== "linux" || !hayUnit) return null;
+  const url = urlEntorno && puertoLoopback(urlEntorno) !== null ? urlEntorno : "http://127.0.0.1:8080";
+  return { url, modelo: "qwen4" };
+}
+
+function hayUnitQwen4(env: NodeJS.ProcessEnv, home: string): boolean {
+  const carpetas = [
+    join(env.XDG_CONFIG_HOME || join(home, ".config"), "systemd", "user"),
+    join(home, ".local", "share", "systemd", "user"),
+    "/etc/systemd/user",
+    "/usr/lib/systemd/user",
+  ];
+  return carpetas.some((carpeta) => existsSync(join(carpeta, UNIT_QWEN4)));
+}
+
 export type DepsSeleccion = {
   declarados(): readonly LocalDeclarado[];
   existe(rutaRelativaAlHome: string): boolean;
@@ -48,8 +71,16 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
   return {
     declarados: () => localesDeclarados(env, home),
     existe: (ruta) => existsSync(join(home, ruta)),
-    qwen4: () => localesDe(new Modelos(env, { out: () => {}, err: () => {} }, home, plat))
-      ?.find((l) => esQwen4Local(l) && puertoLoopback(l.url) !== null) ?? null,
+    qwen4: () => {
+      const declarado = localesDe(new Modelos(env, { out: () => {}, err: () => {} }, home, plat))
+        ?.find((l) => esQwen4Local(l) && puertoLoopback(l.url) !== null) ?? null;
+      return qwen4Disponible({
+        declarado,
+        hayUnit: !declarado && process.platform === "linux" && hayUnitQwen4(env, home),
+        urlEntorno: env.HILOS_LLAMA_URL,
+        plat: process.platform,
+      });
+    },
     asegurar: (id) => asegurarLocal(id),
     levantarQwen4: async (local) => {
       if (await levantarQwen4({ env, home, plat }, local)) throw new ErrorModelo("modelo");

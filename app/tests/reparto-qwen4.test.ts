@@ -117,3 +117,25 @@ for (const [nombre, estado] of [
     }
   });
 }
+
+for (const [demora, motivoEsperado, sondasEsperadas] of [
+  [61_000, "", 3],
+  [300_000, "llama-server no llegó a servir Qwen 4", 2],
+] as const) {
+  test(`arranque de Qwen 4 tras ${demora / 1000} s de espera simulada`, { skip: process.platform !== "linux" }, async (t) => {
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const carpeta = mkdtempSync(path.join(tmp, "arranque-"));
+    writeFileSync(path.join(carpeta, "systemctl"), "#!/bin/sh\n[ \"$2\" = is-active ] || exit 1\nprintf 'activating\\n'\n", { mode: 0o700 });
+    const env = { HOME: carpeta, PATH: carpeta };
+    let sondas = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      sondas++;
+      // El próximo turno del bucle de eventos avanza el reloj, una vez agendada la pausa de la sonda.
+      if (sondas === 2) setImmediate(() => t.mock.timers.tick(demora));
+      if (sondas === 3) return Response.json({ data: [{ id: qwen.modelo }] });
+      return new Response(null, { status: 503 });
+    });
+    assert.equal(await levantarQwen4({ env, home: carpeta, plat: "linux" }, qwen), motivoEsperado);
+    assert.equal(sondas, sondasEsperadas);
+  });
+}

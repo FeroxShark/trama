@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { setTimeout as esperar } from "node:timers/promises";
+import timers from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { enPath, esEjecutable } from "../base/buscar.ts";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir } from "../base/enlaces.ts";
@@ -364,7 +364,9 @@ export function localesDe(modelos: Modelos): Local[] | null {
   }
 }
 
-const UNIT_QWEN4 = "qwen-llama-server-qwen4.service";
+export const UNIT_QWEN4 = "qwen-llama-server-qwen4.service";
+// La carga en frío de los pesos puede tardar más de un minuto.
+const ESPERA_QWEN4_MS = 300_000;
 
 /** Formato de `modo estado --json`: gaming cuelga de rendimiento y la conexión figura en el detalle de Viaje. */
 function gpuEnUso(estado: unknown): boolean {
@@ -430,9 +432,9 @@ function chequearQwen4(pa: Pa, modelos: Modelos): string {
  */
 export async function levantarQwen4(pa: Pick<Pa, "env" | "home" | "plat">, local: Pick<Local, "url" | "modelo">): Promise<string> {
   const url = local.url.replace(/\/$/, "");
-  const listo = async () => {
+  const listo = async (timeoutMs = 3000) => {
     try {
-      const r = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(3000), redirect: "error" });
+      const r = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
       return r.ok && ((await r.json()) as { data: { id: string }[] }).data.some((m) => m.id === local.modelo);
     } catch {
       return false;
@@ -442,17 +444,23 @@ export async function levantarQwen4(pa: Pick<Pa, "env" | "home" | "plat">, local
   if (pa.plat !== "linux") return "Qwen 4 no responde y el arranque de su servicio requiere systemd de usuario en Linux";
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
   const servicio = await correr("systemctl", ["--user", "is-active", UNIT_QWEN4], opciones);
-  if (!["active", "activating"].includes(servicio.salida.trim())) {
+  const arrancar = !["active", "activating"].includes(servicio.salida.trim());
+  if (arrancar) {
     const gpu = await estadoGpu(pa);
     if (gpu.motivo) return gpu.motivo;
-    const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: 60_000 });
+  }
+  const tope = Date.now() + ESPERA_QWEN4_MS;
+  if (arrancar) {
+    const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: ESPERA_QWEN4_MS });
     if (arranque.codigo !== 0) return `no pude arrancar ${UNIT_QWEN4}`;
   }
-  const tope = Date.now() + 60_000;
-  do {
-    if (await listo()) return "";
-    await esperar(500);
-  } while (Date.now() < tope);
+  while (true) {
+    const queda = tope - Date.now();
+    if (queda <= 0) break;
+    if (await listo(Math.min(3000, queda))) return "";
+    const pausa = Math.min(500, tope - Date.now());
+    if (pausa > 0) await timers.setTimeout(pausa);
+  }
   return "llama-server no llegó a servir Qwen 4";
 }
 
