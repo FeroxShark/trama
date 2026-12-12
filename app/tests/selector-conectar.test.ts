@@ -51,10 +51,10 @@ const col = (c: string) => MODELOS.filter((m) => m.col === c);
 
 beforeEach(() => aplicar(undefined));
 
-test("OpenAI sin sesión aparece con sus cuatro modelos, atenuado y con «Sin conectar»", () => {
+test("OpenAI sin sesión aparece con sus seis modelos, atenuado y con «Sin conectar»", () => {
   aplicar({ ...todos, openai: false });
   const ops = col("openai");
-  assert.deepEqual(ops.map((m) => m.id), ["codex:gpt-6.1-sol", "codex:gpt-6-sol", "codex:gpt-6-luna", "codex:gpt-6-astra"]);
+  assert.deepEqual(ops.map((m) => m.id), ["codex:gpt-6.3-astra", "codex:gpt-6.2-sol", "codex:gpt-6.1-sol", "codex:gpt-6-sol", "codex:gpt-6-luna", "codex:gpt-6-astra"]);
   assert.ok(ops.every((m) => m.sinConectar === true && typeof m.conectar === "function"));
   assert.ok(col("anthropic").length > 0 && col("anthropic").every((m) => !m.sinConectar), "Anthropic conectado sigue normal");
 });
@@ -75,7 +75,7 @@ test("elegir un modelo sin conectar pide «Conectar» y no cambia el modelo; «C
 test("con sesión de ChatGPT se elige normal", () => {
   aplicar(todos);
   const ops = col("openai");
-  assert.equal(ops.length, 4);
+  assert.equal(ops.length, 6);
   assert.ok(ops.every((m) => !m.sinConectar && !m.conectar));
   assert.equal(alTocar(ops[0]!, false), "elegir");
   assert.equal(alTocar(ops[0]!, true), "confirmar", "otro motor: confirma como siempre");

@@ -340,6 +340,13 @@ test("revisoresPermitidos: ChatGPT sólo entra con codex listo y si Ajustes no l
   assert.deepEqual(revisoresPermitidos(ids, ["codex:gpt-6.1-sol"], true), ["claude-opus-5-5", "codex:gpt-6.1-luna"]);
 });
 
+test("revisoresPermitidos: GPT-6.3 Astra y GPT-6.2 Sol entran con codex listo aunque los patrones viejos de astra y sol estén en excluir", () => {
+  const viejos = ["codex:gpt-6-astra-*", "codex:gpt-6-astra-high", "codex:gpt-6.2-astra-*", "codex:gpt-6-sol-high", "codex:gpt-6.1-sol-high"];
+  assert.deepEqual(revisoresPermitidos(["codex:gpt-6.3-astra", "codex:gpt-6.2-sol"], viejos, true), ["codex:gpt-6.3-astra", "codex:gpt-6.2-sol"]);
+  assert.deepEqual(revisoresPermitidos(["codex:gpt-6.3-astra"], viejos, false), []);
+  assert.deepEqual(revisoresPermitidos(["codex:gpt-6.3-astra"], ["codex:gpt-6.3-astra"], true), []);
+});
+
 test("codexListo: instalado y con sesión; sin sesión (o sin codex) no", noWin, async () => {
   const env = { ...process.env, HILOS_CODEX: FALSO_CODEX };
   assert.equal(await codexListo({ ...env, TRAMA_FALSO_CODEX_LOGIN: "1" }, os.homedir()), true);

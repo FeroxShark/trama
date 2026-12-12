@@ -262,7 +262,8 @@ test("pa acepta low a xhigh, rechaza max y ultra, y usa respaldo sin caché ni c
     modelo: "codex:gpt-6.1-sol-high",
     motor: "codex",
   });
-  const fueraFallback = validarOtroMotor("codex:gpt-6.2-sol-high", {}, envFallback, homeAislado);
+  // GPT-6.2 Sol y GPT-6.3 Astra están en el respaldo; GPT-6.2 Astra sólo viene en la caché: sin ella, no existe.
+  const fueraFallback = validarOtroMotor("codex:gpt-6.2-astra-high", {}, envFallback, homeAislado);
   assert.ok(fueraFallback && !fueraFallback.ok);
 });
 
@@ -324,7 +325,8 @@ test("reparto --tabla --json y --cupos --json listan codex:gpt-6.2-sol con cach�
   assert.equal(rFallback.status, 0, rFallback.stderr);
   const tablaFb = JSON.parse(rFallback.stdout) as { modelos: Array<{ id: string }> };
   assert.ok(tablaFb.modelos.some((f) => f.id === "codex:gpt-6.1-sol-high"));
-  assert.ok(!tablaFb.modelos.some((f) => f.id.startsWith("codex:gpt-6.2-sol")));
+  assert.ok(tablaFb.modelos.some((f) => f.id === "codex:gpt-6.2-sol-high"));
+  assert.ok(!tablaFb.modelos.some((f) => f.id.startsWith("codex:gpt-6.2-astra")));
 
   const prev = process.env.CODEX_HOME;
   process.env.CODEX_HOME = codexConCache;
@@ -376,7 +378,8 @@ testPosix("reparto --cupos --json usa el catálogo dinámico para modelos y reco
   const fb = JSON.parse(rCuposFb.stdout) as { suscripciones: Array<{ id: string; grupos?: Array<{ id: string; modelos: string[] }> }> };
   const codexFb = fb.suscripciones.find((s) => s.id === "openai")?.grupos?.find((g) => g.id === "codex");
   assert.ok(codexFb?.modelos.includes("codex:gpt-6.1-sol-high"));
-  assert.ok(!codexFb?.modelos.includes("codex:gpt-6.2-sol-high"));
+  assert.ok(codexFb?.modelos.includes("codex:gpt-6.2-sol-high"));
+  assert.ok(!codexFb?.modelos.includes("codex:gpt-6.2-astra-high"));
 });
 
 testPosix("pa --modelos --json lista codex:gpt-6.2-sol con caché y usa respaldo sin caché ni codex instalado", () => {
@@ -396,5 +399,5 @@ testPosix("pa --modelos --json lista codex:gpt-6.2-sol con caché y usa respaldo
   assert.equal(sinCache.status, 0, sinCache.stderr);
   const j2 = JSON.parse(sinCache.stdout) as { inteligencia: Record<string, { calidad: number; permitido: boolean }> };
   assert.ok("codex:gpt-6.1-sol-high" in j2.inteligencia);
-  assert.ok(!Object.keys(j2.inteligencia).some((k) => k.includes("gpt-6.2-sol")));
+  assert.ok(!Object.keys(j2.inteligencia).some((k) => k.includes("gpt-6.2-astra")));
 });
