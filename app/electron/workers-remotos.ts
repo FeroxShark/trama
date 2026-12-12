@@ -97,7 +97,8 @@ export type OpcionesPedidos = {
 };
 
 const ID_PEDIDO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const NOMBRE_PROYECTO = /^[A-Za-z0-9_][A-Za-z0-9._ -]{0,99}$/;
+/** Nombre o slug de proyecto: puede tener espacios por dentro, nunca al principio ni al final (largo 1 a 100). */
+const NOMBRE_PROYECTO = /^[A-Za-z0-9_](?:[A-Za-z0-9._ -]{0,98}[A-Za-z0-9._-])?$/;
 const MODELO = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 const EFFORT = /^(low|medium|high|xhigh|max)$/;
 const CAMPOS = new Set(["id", "proyecto", "tarea", "jefe", "modelo", "effort", "leer", "seguir"]);
@@ -367,15 +368,25 @@ export function pedidosRemotos(o: OpcionesPedidos = {}) {
     return r ? { ok: true, valor: recibo(r) } : { ok: false, motivo: "no-existe" };
   }
 
-  /** El nombre y el slug en el registro de esta máquina: sólo un nombre exacto (ni rutas ni coincidencias parciales). */
+  /**
+   * El nombre y el slug en el registro de esta máquina, como `pa <proyecto>` local: el nombre exacto (sin mayúsculas) o el slug
+   * de la carpeta. Sin coincidencias parciales: si el pedido matchea más de un proyecto, se rechaza.
+   */
   function proyectoDe(nombre: string): { proyecto: string; slug: string } | null {
     if (!NOMBRE_PROYECTO.test(nombre)) return null;
     try {
       const registry = registroProyectos(env);
-      const p = leerProyectos(registry).find((x) => typeof x.name === "string" && x.name.toLowerCase() === nombre.toLowerCase());
-      if (!p || !NOMBRE_PROYECTO.test(p.name as string)) return null;
-      const r = resolverProyecto(p.name as string, env, registry);
-      return r.ok ? { proyecto: p.name as string, slug: slugDe(r.ruta) } : null;
+      const q = nombre.toLowerCase();
+      const hallados = new Map<string, { proyecto: string; slug: string }>();
+      for (const p of leerProyectos(registry)) {
+        if (typeof p.name !== "string" || !NOMBRE_PROYECTO.test(p.name)) continue;
+        // resolverProyecto(nombre exacto) es la misma resolución que usa `pa`: da la ruta real del proyecto
+        const r = resolverProyecto(p.name, env, registry);
+        if (!r.ok) continue;
+        const slug = slugDe(r.ruta);
+        if (p.name.toLowerCase() === q || slug === q) hallados.set(p.name, { proyecto: p.name, slug });
+      }
+      return hallados.size === 1 ? [...hallados.values()][0]! : null;
     } catch {
       return null;
     }
