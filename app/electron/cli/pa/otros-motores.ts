@@ -388,6 +388,23 @@ export type OpcionesLevantarQwen4 = { ignorarMoonlight?: boolean };
 export type CodigoFalloQwen4 = "gpu-ocupada" | "arranque" | "espera" | "modelo";
 export type ResultadoQwen4 = { ok: true } | { ok: false; codigo: CodigoFalloQwen4; motivo: string };
 
+/** ¿Hay un cliente de Moonlight conectado? Lo dice `viaje cliente` (rc 0 sí, rc 1 no); `null` = no se pudo saber. */
+export async function moonlightConectado(pa: Pick<Pa, "env" | "home" | "plat">): Promise<boolean | null> {
+  const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
+  if (!modoBin) return null;
+  let dirModo: string;
+  try {
+    dirModo = path.dirname(realpathSync(modoBin));
+  } catch {
+    return null;
+  }
+  // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
+  const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
+  if (!viaje) return false;
+  const cliente = await correr(viaje, ["cliente"], { env: pa.env, plat: pa.plat, timeoutMs: 5000 });
+  return cliente.codigo === 0 ? true : cliente.codigo === 1 ? false : null;
+}
+
 /** Lo que dicen `modo` y `viaje` sobre la GPU: libre (motivo ""), ocupada por un juego o Moonlight, o no se pudo saber. */
 async function estadoGpu(
   pa: Pick<Pa, "env" | "home" | "plat">,
@@ -410,19 +427,9 @@ async function estadoGpu(
   const ocupada = { ocupada: true, motivo: ignorarMoonlight ? GPU_OCUPADA_JUEGO : GPU_OCUPADA };
   if (gpuEnUso(estado, ignorarMoonlight)) return ocupada;
   if (!ignorarMoonlight) {
-    let dirModo: string;
-    try {
-      dirModo = path.dirname(realpathSync(modoBin));
-    } catch {
-      return sinSaber();
-    }
-    // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
-    const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
-    if (viaje) {
-      const cliente = await correr(viaje, ["cliente"], opciones);
-      if (cliente.codigo === 0) return ocupada;
-      if (cliente.codigo !== 1) return sinSaber("no pude comprobar si Moonlight está conectado");
-    }
+    const conectado = await moonlightConectado(pa);
+    if (conectado === null) return sinSaber("no pude comprobar si Moonlight está conectado");
+    if (conectado) return ocupada;
   }
   return { ocupada: false, motivo: "" };
 }
