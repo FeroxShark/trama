@@ -1,0 +1,119 @@
+import { spawn } from "node:child_process";
+import { readFileSync, realpathSync, writeSync } from "node:fs";
+import { resolve } from "node:path";
+import { setTimeout as esperar } from "node:timers/promises";
+import type { Writable } from "node:stream";
+import { relevoAdentro } from "./relevo.ts";
+
+type ErrorGuardian = "frase" | "montaje" | "red" | "gocryptfs";
+
+function terminar(error?: ErrorGuardian, aviso?: "CERRADA"): never {
+  try {
+    if (error) writeSync(1, `ERROR ${error}\n`);
+    if (aviso) writeSync(1, `${aviso}\n`);
+  } catch {
+    // La ventana ya cerró el pipe de salida.
+  }
+  // Al salir el PID 1, el kernel termina los demás procesos del namespace.
+  process.exit(error ? 1 : 0);
+}
+
+function pasarPrimeraLinea() {
+  const pendientes: Buffer[] = [];
+  let destino: Writable | undefined;
+  let lineaCompleta = false;
+
+  function enviar(fragmento: Buffer, a: Writable) {
+    a.write(fragmento, () => fragmento.fill(0));
+  }
+
+  process.stdin.once("end", () => terminar());
+  process.stdin.once("error", () => terminar());
+  process.stdin.on("data", (trozo: Buffer) => {
+    if (lineaCompleta) {
+      trozo.fill(0);
+      return;
+    }
+    const salto = trozo.indexOf(10);
+    lineaCompleta = salto !== -1;
+    const fragmento = lineaCompleta ? trozo.subarray(0, salto + 1) : trozo;
+    if (lineaCompleta) trozo.fill(0, salto + 1);
+    if (destino) {
+      enviar(fragmento, destino);
+      if (lineaCompleta) destino.end();
+    } else {
+      pendientes.push(fragmento);
+    }
+  });
+
+  return (entrada: Writable) => {
+    destino = entrada;
+    // Si gocryptfs cerró su entrada, el código de salida indica el motivo.
+    entrada.on("error", () => {});
+    for (const fragmento of pendientes.splice(0)) enviar(fragmento, entrada);
+    if (lineaCompleta) entrada.end();
+  };
+}
+
+function montado(ruta: string): boolean {
+  return readFileSync("/proc/self/mountinfo", "utf8").split("\n").some((linea) =>
+    linea.split(" ")[4]?.replace(/\\([0-7]{3})/g, (_, octal: string) =>
+      String.fromCharCode(Number.parseInt(octal, 8))) === ruta);
+}
+
+async function principal() {
+  const [, , cifrado, destino, sock, puertoTexto] = process.argv;
+  if (!cifrado || !destino) terminar("montaje");
+  const puerto = Number(puertoTexto);
+  if (!sock || !Number.isInteger(puerto) || puerto < 1 || puerto > 65535) terminar("red");
+
+  let montaje: string;
+  try {
+    montaje = realpathSync(destino);
+  } catch {
+    terminar("montaje");
+  }
+
+  const pasarFrase = pasarPrimeraLinea();
+  try {
+    const ip = spawn("ip", ["link", "set", "lo", "up"], { stdio: "ignore", windowsHide: true });
+    await new Promise<void>((resolver, rechazar) => {
+      ip.once("error", rechazar);
+      ip.once("exit", (codigo) => codigo === 0 ? resolver() : rechazar());
+    });
+  } catch {
+    terminar("red");
+  }
+
+  const boveda = spawn("gocryptfs", ["-q", "-fg", resolve(cifrado), montaje], {
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true,
+  });
+  let monto = false;
+  boveda.once("error", () => terminar("gocryptfs"));
+  boveda.once("exit", (codigo) => {
+    if (monto) terminar(undefined, "CERRADA");
+    terminar(codigo === 12 ? "frase" : codigo === 10 ? "montaje" : "gocryptfs");
+  });
+  pasarFrase(boveda.stdin);
+
+  const limite = performance.now() + 10_000;
+  try {
+    while (!(monto = montado(montaje))) {
+      const restante = limite - performance.now();
+      if (restante <= 0) terminar("montaje");
+      await esperar(Math.min(50, restante));
+    }
+  } catch {
+    terminar("montaje");
+  }
+
+  try {
+    await relevoAdentro(puerto, sock);
+    writeSync(1, "LISTO\n");
+  } catch {
+    terminar("red");
+  }
+}
+
+void principal().catch(() => terminar("gocryptfs"));
