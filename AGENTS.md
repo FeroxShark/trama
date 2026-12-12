@@ -55,6 +55,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 | `app/electron/descubrir.ts`, `app/electron/plugins-claude.ts`, `app/electron/usos-historial.ts` | `docs/reglas/conectores.md` |
 | `app/electron/tarea-salida.ts`, `app/src/hilo/Fondo.tsx` | `docs/reglas/fondo.md` |
 | capturas, `pantalla`, `app/scripts/captura.sh` | `docs/reglas/pantalla.md` |
+| `app/electron/privado/`, `app/electron/privado-*.ts`, `app/src/privado/`, `app/src/paneles/AjustesPrivado.tsx`, `app/scripts/privado-fugas.mjs` | `docs/reglas/privado.md` |
 | `reportes/`, `app/electron/reporte-anonimo.ts`, `app/electron/reportes-reglas.ts`, `app/src/barra/Reporte.tsx` | `docs/reglas/reportes.md` |
 
 ## Mapa rápido
