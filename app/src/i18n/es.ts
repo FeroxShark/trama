@@ -177,6 +177,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "panel.ajustes": "Ajustes",
   "panel.ramas": "Ramas",
   "panel.estadisticas": "Estadísticas",
+  "panel.privado": "Privado",
   "panel.ocultarBarra": "Ocultar la barra",
   "panel.mostrarBarra": "Mostrar la barra",
   "panel.volver": "Volver",
@@ -1109,6 +1110,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "atajos.historial": "Abrir el historial de chats",
   "reporte.boton": "Reportar un bug",
   "reporte.titulo": "Reportar un bug",
+  "reporte.noPrivado": "No disponible con Privado abierto",
   "reporte.desc": "Se abre un issue nuevo en GitHub con esto prellenado. Necesitás una cuenta de GitHub, y el repo es público: lo que escribas se ve.",
   "reporte.quepaso": "¿Qué pasó y qué esperabas que pasara?",
   "reporte.queEjemplo": "Ej.: abrí un chat con resumen y apareció en Inicio en vez de en su carpeta.",
@@ -4722,6 +4724,8 @@ export const es: { [K in keyof typeof en]: string } = {
 
   // Privado
   "privado.titulo": "Privado",
+  "privado.pie.bloqueado": "Privado · Bloqueado",
+  "privado.pie.abierto": "Privado · Abierto",
   "privado.noDisponible": "Privado no está disponible en este equipo",
   "privado.falta": "Falta: {requisitos}",
   "privado.queEs": "El chat queda en una carpeta cifrada y usa sólo un modelo local, sin internet.",

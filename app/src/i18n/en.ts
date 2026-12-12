@@ -185,6 +185,7 @@ export const en = {
   "panel.ajustes": "Settings",
   "panel.ramas": "Branches",
   "panel.estadisticas": "Stats",
+  "panel.privado": "Private",
   "panel.ocultarBarra": "Hide the sidebar",
   "panel.mostrarBarra": "Show the sidebar",
   "panel.volver": "Back",
@@ -1120,6 +1121,7 @@ export const en = {
   "atajos.historial": "Open the chat history",
   "reporte.boton": "Report a bug",
   "reporte.titulo": "Report a bug",
+  "reporte.noPrivado": "Not available while Private is open",
   "reporte.desc": "A new GitHub issue opens with this filled in. You need a GitHub account, and the repo is public: what you write is visible.",
   "reporte.quepaso": "What happened, and what did you expect?",
   "reporte.queEjemplo": "E.g.: I continued a chat with a summary and it showed up in Home instead of its folder.",
@@ -4736,6 +4738,8 @@ export const en = {
 
   // Privado
   "privado.titulo": "Private",
+  "privado.pie.bloqueado": "Private · Locked",
+  "privado.pie.abierto": "Private · Unlocked",
   "privado.noDisponible": "Private is unavailable on this device",
   "privado.falta": "Missing: {requisitos}",
   "privado.queEs": "The chat stays in an encrypted folder and only uses a local model, with no internet access.",

@@ -1,8 +1,9 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
+import { marcarAbierto } from "./marca.ts";
 import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, PuentePrivado } from "./tipos.ts";
 import "./vista-privado.css";
 
@@ -240,6 +241,11 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
   const [formulario, renovarFormulario] = useState(0);
   const [sesion, setSesion] = useState(0);
   const version = useRef(0);
+  // La barra lee esta marca (botón del pie, «Reportar un bug»): se pone cada vez que cambia si la bóveda está abierta.
+  const abiertaEstado = estado?.abierta;
+  useEffect(() => {
+    if (abiertaEstado !== undefined) marcarAbierto(abiertaEstado);
+  }, [abiertaEstado]);
   // Invalida de inmediato las respuestas pendientes aunque React todavía no haya desmontado el chat.
   const sigueAbierto = useCallback(() => version.current === sesion, [sesion]);
   const ultimaActividad = useRef(-Infinity);

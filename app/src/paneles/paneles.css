@@ -29,6 +29,22 @@
 .pn-main {
   animation: vista-entra 150ms ease-out;
 }
+/* Privado ocupa todo el lado derecho y el alto: su lista tiene su scroll y su caja queda abajo (como el Tablero). */
+.pn.pn-privado {
+  max-width: none;
+  height: 100%;
+  gap: 0;
+  padding: 0;
+}
+/* «Reportar un bug» con Privado abierto: apagado y sin el hover de los demás botones del pie (su tooltip explica por qué). */
+.pie button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pie button[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--apagado);
+}
 .app:not([data-panel]) > .hilo:not(.pn-main),
 .app:not([data-panel]) .acople-centro > .hilo:not(.pn-main) {
   animation: vista-entra 150ms ease-out;

@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -57,6 +57,8 @@ import { esAngosto, useAngosto, useAtras, useMedio } from "../angosto";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista } from "./consumo-logica";
+import { claveBotonPrivado, mostrarBotonPrivado, panelParaVolver, puedeReportar } from "./privado-pie";
+import { marcarAbierto, usePrivadoAbierto } from "../privado/marca";
 import { alPedirAjustes, alPedirRamas } from "../paneles/ajustes-nav";
 import { alPedirItem } from "../paneles/tablero-abrir";
 import { panelDeCaptura } from "../guia/registro";
@@ -351,7 +353,10 @@ export function Barra() {
   // El panel del pie que tapa la vista del hilo (Ajustes, Ramas o Estadísticas).
   // «Reportar un bug»: la captura que se sacó al tocar el bicho (`null` si no hubo); sin diálogo abierto, `undefined`.
   const [reporte, setReporte] = useState<{ captura: string | null; origen: HTMLElement | null } | undefined>(MODO.captura === "reporte" ? { captura: null, origen: null } : undefined);
+  // Con la bóveda de Privado abierta el reporte no saca captura (la captura se llevaría el chat privado).
+  const privadoAbierto = usePrivadoAbierto();
   const abrirReporte = async (origen: HTMLElement | null) => {
+    if (!puedeReportar(privadoAbierto)) return;
     const captura = await fuente.capturaVentana();
     setReporte({ captura, origen });
   };
@@ -395,6 +400,26 @@ export function Barra() {
   // Cuántas preguntas esperan al usuario, sin las pruebas (el número del botón del Tablero, en el pie).
   const esperan = useEsperan();
   useEffect(() => alLeerVista(() => vistaAhora.current), []);
+  // La entrada «Privado» del pie: sólo si la ventana la tiene (`estado().disponible`). Lee la marca de la bóveda al
+  // arrancar y la baja cuando se bloquea, aunque su vista esté cerrada (la vista sólo escucha mientras está montada).
+  const [privadoDisponible, setPrivadoDisponible] = useState(false);
+  useEffect(() => {
+    const p = main?.privado;
+    if (!p) return;
+    let vivo = true;
+    void p.estado().then((e) => {
+      if (!vivo) return;
+      setPrivadoDisponible(mostrarBotonPrivado(e));
+      marcarAbierto(e.abierta);
+    }, () => {});
+    const salir = p.alEvento((e) => {
+      if (e.tipo === "bloqueada") marcarAbierto(false);
+    });
+    return () => {
+      vivo = false;
+      salir();
+    };
+  }, []);
   // La pastilla "Falta configurar" abre Ajustes en la categoría que corresponde.
   useEffect(
     () =>
@@ -431,8 +456,9 @@ export function Barra() {
   const contextoAbierto = contextoAbiertoEn(acopleCtrl.acople);
   const abiertaVista = acoplado ? chatsAbierto : abierta;
   const consumoVista = acoplado ? contextoAbierto : consumo;
-  const vistaAhora = useRef({ activa, panel: panel as string | null, abierta: abiertaVista });
-  vistaAhora.current = { activa, panel, abierta: abiertaVista };
+  // Con Privado abierto se anota como si no hubiera panel: la bóveda no se vuelve a abrir sola al reiniciar.
+  const vistaAhora = useRef({ activa, panel: panelParaVolver(panel), abierta: abiertaVista });
+  vistaAhora.current = { activa, panel: panelParaVolver(panel), abierta: abiertaVista };
   // Con Ajustes, Tablero, Ramas o Estadísticas abiertos el panel no se ve (queda montado, escondido por CSS: volver no lo recarga).
   const consumoVisible = consumoALaVista(consumoVista, panel);
   const tapa = consumoVisible && medio;
@@ -2225,8 +2251,24 @@ export function Barra() {
             }}
           />
         ))}
+        {/* Privado: un botón más del pie, sólo donde la ventana lo tiene. Su ícono y su texto dicen si la bóveda está abierta. */}
+        {privadoDisponible ? (
+          <BotonPie
+            panel="privado"
+            icono={privadoAbierto ? LockOpen : Lock}
+            etq={tr(claveBotonPrivado(privadoAbierto))}
+            activo={panel === "privado"}
+            alClic={() => {
+              alFrente();
+              setPanel((p) => (p === "privado" ? null : "privado"));
+            }}
+          />
+        ) : null}
         {esVentana() ? (
-          <button type="button" aria-label={tr("reporte.boton")} data-tip={tr("reporte.boton")} data-panel="reporte" aria-pressed={reporte !== undefined} onClick={(e) => void abrirReporte(e.currentTarget)}>
+          // Con Privado abierto queda `aria-disabled` (no `disabled`): así el tooltip y el lector de pantalla llegan a la explicación.
+          <button type="button" aria-label={puedeReportar(privadoAbierto) ? tr("reporte.boton") : `${tr("reporte.boton")}: ${tr("reporte.noPrivado")}`}
+            data-tip={puedeReportar(privadoAbierto) ? tr("reporte.boton") : tr("reporte.noPrivado")} data-panel="reporte" aria-pressed={reporte !== undefined}
+            aria-disabled={!puedeReportar(privadoAbierto) || undefined} onClick={(e) => void abrirReporte(e.currentTarget)}>
             <Bug size={16} strokeWidth={1.8} />
           </button>
         ) : null}
