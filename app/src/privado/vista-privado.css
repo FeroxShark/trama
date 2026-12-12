@@ -271,11 +271,6 @@
 .pv-modelo-estado[data-estado="apagado"] { color: var(--inactivo); }
 .pv-modelo-estado[data-estado="cargando"] { color: var(--acento); }
 .pv-modelo-estado[data-estado="error"] { color: var(--fallo-texto); }
-.pv-modelo-estado[data-estado="cargando"] svg { animation: pv-giro 1.4s linear infinite; }
-@keyframes pv-giro { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .pv-modelo-estado[data-estado="cargando"] svg { animation: none; }
-}
 
 .pv-resumen { display: grid; align-content: start; gap: var(--esp-6); line-height: 1.5; }
 .pv-resumen :is(p, h3) { margin: 0; }
