@@ -1,0 +1,315 @@
+import assert from "node:assert/strict";
+import type { spawn, SpawnOptions } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hallarClaude } from "../electron/binario.ts";
+import { lineaUsuario } from "../electron/lider-arma.ts";
+import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
+import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
+import * as registro from "../electron/privado/registro.ts";
+import { crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { esperarHasta } from "./esperar.ts";
+
+function carpeta(t: TestContext): string {
+  const raiz = mkdtempSync(join(tmpdir(), "trama-privado-sesion-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  return raiz;
+}
+
+test("el registro privado crea, guarda y borra chats sin dejar temporales", (t) => {
+  const raiz = carpeta(t);
+  assert.deepEqual(registro.listar(raiz), { v: 1, proyectos: ["general"], chats: [] });
+  for (const nombre of ["", " ", ".oculto", "a/b", "a\\b", "a\n", "a".repeat(41)]) {
+    assert.throws(() => registro.crearProyecto(raiz, nombre), { message: "nombre" });
+  }
+  assert.throws(() => registro.nuevoChat(raiz, "ausente"), { message: "falta" });
+  registro.crearProyecto(raiz, "Edición 2._-");
+  if (process.platform === "linux") assert.equal(statSync(join(raiz, "proyectos", "Edición 2._-")).mode & 0o777, 0o700);
+  const { id } = registro.nuevoChat(raiz, "general");
+  assert.deepEqual(registro.historial(raiz, id), []);
+  const items: registro.Item[] = [
+    { t: "yo", texto: "Pregunta", ts: 1 },
+    { t: "ev", e: { tipo: "mensaje", mid: null, texto: "Respuesta", herramientas: [], modelo: null, det: [] }, ts: 2 },
+    { t: "ev", e: { tipo: "resultado", id: "herramienta", texto: "Salida", error: false }, ts: 3 },
+    { t: "ev", e: { tipo: "fin", error: null, ttl: null }, ts: 4 },
+  ];
+  registro.anotar(raiz, id, { t: "ev", e: { tipo: "parcial", texto: "Res" }, ts: 2 });
+  registro.anotar(raiz, id, { t: "ev", e: { tipo: "pensamiento", texto: "Idea" }, ts: 2 });
+  registro.anotar(raiz, id, { t: "ev", e: { tipo: "tokens", nuevo: true, salida: 1 }, ts: 2 });
+  for (const item of items) registro.anotar(raiz, id, item);
+  assert.deepEqual(registro.historial(raiz, id), items);
+  const titulo = registro.tituloDe("\nHola, soy Ana y quiero listar mis documentos. Después vemos el resto.");
+  assert.equal(titulo, "Quiero listar mis documentos");
+  registro.tocar(raiz, id, { titulo, turnos: 1 });
+  assert.equal(registro.listar(raiz).chats[0].titulo, titulo);
+  assert.equal(registro.listar(raiz).chats[0].turnos, 1);
+  registro.borrarChat(raiz, id);
+  assert.deepEqual(registro.listar(raiz).chats, []);
+  assert.deepEqual(readdirSync(join(raiz, "estado", "hilos")), []);
+  assert.deepEqual(readdirSync(raiz).sort(), ["estado", "proyectos", "registro.json"]);
+  const archivo = join(raiz, "registro.json");
+  writeFileSync(archivo, "{roto");
+  assert.throws(() => registro.nuevoChat(raiz, "general"), { message: "registro" });
+  assert.equal(readFileSync(archivo, "utf8"), "{roto");
+});
+
+test("el registro privado rechaza enlaces que sacan la escritura de la bóveda", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  const { id } = registro.nuevoChat(raiz, "general");
+  symlinkSync(afuera, join(raiz, "estado"));
+  assert.throws(() => registro.anotar(raiz, id, { t: "yo", texto: "privado", ts: 1 }), { message: "registro" });
+  assert.deepEqual(readdirSync(afuera), []);
+});
+
+class ProcesoFalso extends EventEmitter {
+  readonly stdin = new PassThrough();
+  readonly stdout = new PassThrough();
+  readonly senales: string[] = [];
+  entrada = "";
+  saleConStdin = true;
+  termino = false;
+
+  constructor() {
+    super();
+    this.stdin.setEncoding("utf8").on("data", (trozo: string) => { this.entrada += trozo; });
+    this.stdin.on("finish", () => { if (this.saleConStdin) this.salir(); });
+  }
+
+  kill(senal: string) {
+    this.senales.push(senal);
+    this.salir();
+    return true;
+  }
+
+  salir() {
+    if (this.termino) return;
+    this.termino = true;
+    this.stdout.end();
+    this.emit("close");
+  }
+
+  linea(objeto: unknown) {
+    this.stdout.write(JSON.stringify(objeto) + "\n");
+  }
+}
+
+const modelo = { url: "http://127.0.0.1:18080", ctx: 8192, modelo: "prueba-local", effort: "off" };
+const sistema: RutaSistema[] = [
+  { ruta: "/lib", enlace: "usr/lib" }, { ruta: "/lib64", enlace: "usr/lib" },
+  { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
+];
+
+function doble(t: TestContext, resolver = async () => modelo) {
+  const raiz = carpeta(t);
+  const eventos: EventoPrivado[] = [];
+  const turnos: boolean[] = [];
+  const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
+  const privado = crearPrivado({
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, cerrar: async () => {}, alCerrar: () => {} },
+    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver,
+    emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
+    lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
+      const hijo = new ProcesoFalso();
+      procesos.push({ cmd, args, opciones, hijo });
+      return hijo;
+    }) as unknown as typeof spawn,
+  });
+  return { privado, procesos, eventos, turnos };
+}
+
+test("el líder privado usa un proceso por vez y retoma chats con turnos", async (t) => {
+  const { privado, procesos, eventos, turnos } = doble(t);
+  t.after(() => privado.cerrar());
+  const canario = "TRAMA_PRUEBA_PRIVADO_NO_HEREDAR";
+  process.env[canario] = "dato del entorno anfitrión";
+  t.after(() => { delete process.env[canario]; });
+  const a = privado.nuevo("general").id;
+  privado.crearProyecto("Escritos");
+  const b = privado.nuevo("Escritos").id;
+  const enviar = privado.enviar(a, "Pregunta de varias palabras");
+  await assert.rejects(privado.enviar(b, "Otra pregunta"), { message: "ocupado" });
+  await enviar;
+  const { cmd, args, opciones, hijo } = procesos[0];
+  assert.equal(cmd, "/usr/bin/prlimit");
+  assert.ok(args.includes("--core=1:1"));
+  assert.ok(args.includes("/boveda/proyectos/general"));
+  assert.equal(args[args.indexOf("--name") + 1], a);
+  assert.ok(!args.some((arg) => arg.includes("Pregunta")));
+  const esperado = entornoPrivado(modelo);
+  assert.deepEqual(new Set(Object.keys(opciones.env ?? {})), new Set(Object.keys(esperado)));
+  assert.deepEqual(opciones.env, esperado);
+  assert.ok(!Object.hasOwn(opciones.env ?? {}, canario));
+  assert.deepEqual(opciones.stdio, ["pipe", "pipe", "ignore"]);
+  assert.equal(opciones.windowsHide, true);
+  assert.equal(hijo.entrada, lineaUsuario("Pregunta de varias palabras"));
+  assert.equal(privado.ocupado(), true);
+  await assert.rejects(privado.enviar(a, "Todavía en curso"), { message: "ocupado" });
+
+  hijo.linea({ type: "control_request", request_id: "p", request: { subtype: "can_use_tool", tool_name: "Bash" } });
+  hijo.linea({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Re" } } });
+  const mensaje = JSON.stringify({ type: "assistant", message: { id: "m1", content: [{ type: "text", text: "Respuesta" }] } });
+  hijo.stdout.write(mensaje.slice(0, 10));
+  hijo.stdout.write(mensaje.slice(10) + "\n");
+  hijo.linea({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "Salida" }] } });
+  hijo.linea({ type: "result", is_error: false });
+  assert.deepEqual(turnos, [true, false]);
+  assert.deepEqual(eventos.flatMap((e) => e.tipo === "chat" ? [e.evento.tipo] : []), ["parcial", "mensaje", "resultado", "fin"]);
+  assert.deepEqual(privado.historial(a).map((item) => item.t === "ev" ? item.e.tipo : "yo"), ["yo", "mensaje", "resultado", "fin"]);
+  assert.equal(privado.listar().chats[0].titulo, "Pregunta de varias palabras");
+  assert.equal(privado.listar().chats[0].turnos, 1);
+
+  await privado.enviar(a, "Segunda pregunta");
+  assert.equal(procesos.length, 1);
+  hijo.linea({ type: "result", is_error: true, result: "error privado con una ruta" });
+  assert.deepEqual(eventos.at(-3), { tipo: "chat", id: a, evento: { tipo: "fin", error: "lanzar", ttl: null } });
+  assert.equal(privado.listar().chats[0].turnos, 2);
+  await privado.enviar(b, "Otro chat");
+  assert.equal(hijo.termino, true);
+  assert.equal(procesos[1].args.includes("--resume"), false);
+  procesos[1].hijo.salir();
+  assert.equal(privado.ocupado(), false);
+  assert.equal(privado.listar().chats[1].turnos, 0);
+  assert.deepEqual(eventos.at(-3), { tipo: "chat", id: b, evento: { tipo: "fin", error: "lanzar", ttl: null } });
+  await privado.enviar(a, "De vuelta");
+  const retomado = procesos[2];
+  assert.equal(retomado.args[retomado.args.indexOf("--resume") + 1], a);
+  retomado.hijo.linea({ type: "result", is_error: false });
+  await privado.borrar(a);
+  assert.equal(retomado.hijo.termino, true);
+  assert.throws(() => privado.historial(a), { message: "falta" });
+  await privado.cerrar();
+  await assert.rejects(privado.enviar(b, "Cerrado"), { message: "cerrada" });
+  assert.throws(() => privado.ocupado(), { message: "cerrada" });
+});
+
+test("parar espera el fin y cerrar fuerza sólo al hijo que sigue vivo", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { privado, procesos } = doble(t);
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "Una consulta");
+  const { hijo } = procesos[0];
+  privado.parar(id);
+  const pedido = JSON.parse(hijo.entrada.trim().split("\n").at(-1)!);
+  assert.equal(pedido.request.subtype, "interrupt");
+  assert.match(pedido.request_id, /^[a-f0-9-]{36}$/);
+  hijo.linea({ type: "result", is_error: false });
+  t.mock.timers.tick(3000);
+  assert.deepEqual(hijo.senales, []);
+
+  await privado.enviar(id, "Otra consulta");
+  privado.parar(id);
+  t.mock.timers.tick(2999);
+  assert.deepEqual(hijo.senales, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(hijo.senales, ["SIGINT"]);
+  await privado.enviar(id, "Última consulta");
+  const ultimo = procesos[1].hijo;
+  ultimo.saleConStdin = false;
+  const cierre = privado.cerrar();
+  await Promise.resolve(); // Deja que el cierre pida EOF antes de avanzar el reloj simulado.
+  t.mock.timers.tick(1999);
+  assert.deepEqual(ultimo.senales, []);
+  t.mock.timers.tick(1);
+  await cierre;
+  assert.deepEqual(ultimo.senales, ["SIGKILL"]);
+});
+
+test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t) => {
+  const modeloPendiente = Promise.withResolvers<typeof modelo>();
+  const { privado, procesos } = doble(t, () => modeloPendiente.promise);
+  const { id } = privado.nuevo("general");
+  const envio = privado.enviar(id, "No llega a salir");
+  await privado.cerrar();
+  modeloPendiente.resolve(modelo);
+  await assert.rejects(envio, { message: "cerrada" });
+  assert.equal(procesos.length, 0);
+});
+
+test("cadena real: el líder privado responde por el relevo y escribe sólo dentro de la bóveda", { timeout: 60_000 }, async (t) => {
+  const prueba = disponible();
+  if (!prueba.ok) return t.skip(prueba.falta.join(", "));
+  const binario = hallarClaude(process.env, homedir());
+  if (!binario) return t.skip("falta el binario de claude en el entorno aislado de prueba");
+  const claude = realpathSync(binario);
+  const raiz = carpeta(t);
+  const textoRespuesta = "Respuesta del servidor de prueba";
+  let pedidos = 0;
+  const servidor = createServer(async (req, res) => {
+    const partes: Buffer[] = [];
+    for await (const parte of req) partes.push(parte);
+    if (req.url?.startsWith("/v1/messages/count_tokens")) {
+      res.writeHead(200, { "content-type": "application/json" }).end('{"input_tokens":10}');
+      return;
+    }
+    if (req.method !== "POST" || !req.url?.startsWith("/v1/messages")) {
+      res.writeHead(404).end();
+      return;
+    }
+    pedidos++;
+    const cuerpo = JSON.parse(Buffer.concat(partes).toString());
+    const mensaje = { id: "msg_prueba", type: "message", role: "assistant", model: cuerpo.model, stop_sequence: null };
+    const uso = { input_tokens: 10, output_tokens: 5 };
+    if (!cuerpo.stream) {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        ...mensaje, content: [{ type: "text", text: textoRespuesta }], stop_reason: "end_turn", usage: uso,
+      }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const evento = (type: string, datos: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...datos })}\n\n`);
+    evento("message_start", { message: { ...mensaje, content: [], stop_reason: null, usage: uso } });
+    evento("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    evento("content_block_delta", { index: 0, delta: { type: "text_delta", text: textoRespuesta } });
+    evento("content_block_stop", { index: 0 });
+    evento("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: uso });
+    evento("message_stop", {});
+    res.end();
+  });
+
+  let boveda: Sesion | undefined;
+  let privado: ReturnType<typeof crearPrivado> | undefined;
+  try {
+    servidor.listen(0, "127.0.0.1");
+    await once(servidor, "listening");
+    const host = "127.0.0.1";
+    const puerto = (servidor.address() as AddressInfo).port;
+    const sitio = {
+      base: join(raiz, "boveda"), runtime: join(raiz, "runtime"),
+      nodo: process.execPath, guion: fileURLToPath(new URL("../electron/privado/guardian.ts", import.meta.url)),
+      host, puerto,
+    };
+    const frase = "frase de prueba";
+    await crear(sitio, frase);
+    boveda = await abrir(sitio, frase);
+    const eventos: EventoPrivado[] = [];
+    privado = crearPrivado({
+      boveda, uid: process.getuid!(), gid: process.getgid!(), claude, sistema,
+      modelo: async () => ({ ...modelo, url: `http://${host}:${puerto}` }),
+      emitir: (e) => eventos.push(e), alTurno: () => {},
+    });
+    const { id } = privado.nuevo("general");
+    await privado.enviar(id, "Decí hola");
+    await esperarHasta(() => eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin"), { tope: 30_000 });
+    assert.ok(pedidos > 0, "el CLI llegó al servidor falso por el relevo");
+    assert.ok(eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "mensaje" && e.evento.texto === textoRespuesta));
+    assert.ok(eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin" && e.evento.error === null));
+    assert.ok(existsSync(join(boveda.raiz, "estado", "hilos", `${id}.jsonl`)));
+    assert.deepEqual(readdirSync(boveda.montaje), []);
+  } finally {
+    try {
+      await privado?.cerrar();
+      await boveda?.cerrar();
+    } finally {
+      servidor.closeAllConnections();
+      await new Promise<void>((resolver) => servidor.close(() => resolver()));
+    }
+  }
+});

@@ -1,0 +1,282 @@
+import { spawn, type ChildProcessByStdio } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import type { Readable, Writable } from "node:stream";
+import { cortar, lineaParar, lineaUsuario, parsearLinea, type Evento } from "../lider-arma.ts";
+import type { Sesion } from "./boveda.ts";
+import { argvClaudePrivado, argvEncierro, entornoPrivado, type RutaSistema } from "./lanzador.ts";
+import * as registro from "./registro.ts";
+
+type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "lanzar" | "falta";
+class ErrorPrivado extends Error {
+  readonly codigo: Codigo;
+
+  constructor(codigo: Codigo) {
+    super(codigo);
+    this.codigo = codigo;
+  }
+}
+
+export type EventoPrivado = { tipo: "chat"; id: string; evento: Evento }
+  | { tipo: "turno"; id: string; enCurso: boolean }
+  | { tipo: "registro" };
+
+export type Deps = {
+  boveda: Sesion;
+  uid: number;
+  gid: number;
+  claude: string;
+  sistema: RutaSistema[];
+  modelo(): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  emitir(e: EventoPrivado): void;
+  alTurno(enCurso: boolean): void;
+  lanzar?: typeof spawn;
+  lang?: string;
+};
+
+type Proceso = {
+  id: string;
+  hijo: ChildProcessByStdio<Writable, Readable, null>;
+  salida: Promise<void>;
+  detencion?: Promise<void>;
+};
+type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout> };
+
+function leerRegistro<T>(hacer: () => T): T {
+  try {
+    return hacer();
+  } catch (error) {
+    throw new ErrorPrivado(error instanceof registro.ErrorRegistro && error.codigo === "nombre" ? "nombre" : "falta");
+  }
+}
+
+function sinErrorCrudo(e: Evento): Evento {
+  if (e.tipo === "fin" && e.error !== null) return { ...e, error: "lanzar" };
+  if (e.tipo === "control" && !e.ok) return { ...e, error: "lanzar" };
+  if (e.tipo === "aviso") {
+    const a = e.aviso;
+    if (a.clase === "reintento" && a.error !== null) return { ...e, aviso: { ...a, error: "lanzar" } };
+    if (a.clase === "salio" && a.texto !== null) return { ...e, aviso: { ...a, texto: "lanzar" } };
+    if (a.clase === "error") return { ...e, aviso: { ...a, texto: "lanzar", codigo: "lanzar" } };
+    if (a.clase === "nota" && a.grave) return { ...e, aviso: { ...a, texto: "lanzar" } };
+  }
+  return e;
+}
+
+export function crearPrivado(deps: Deps) {
+  const { boveda } = deps;
+  const raiz = boveda.raiz;
+  let vivo: Proceso | undefined;
+  let turno: Turno | undefined;
+  let preparando = false;
+  let cerrando: Promise<void> | undefined;
+
+  function verificarAbierta(): void {
+    if (cerrando) throw new ErrorPrivado("cerrada");
+  }
+
+  function chatDe(id: string): registro.Chat {
+    const chat = leerRegistro(() => registro.listar(raiz)).chats.find((c) => c.id === id);
+    if (!chat) throw new ErrorPrivado("falta");
+    return chat;
+  }
+
+  function avisarTurno(id: string, enCurso: boolean): void {
+    deps.alTurno(enCurso);
+    deps.emitir({ tipo: "turno", id, enCurso });
+  }
+
+  function terminarTurno(proceso: Proceso, fin: Extract<Evento, { tipo: "fin" }>, completo: boolean): void {
+    if (!turno || turno.proceso !== proceso) return;
+    clearTimeout(turno.reloj);
+    turno = undefined;
+    const { id } = proceso;
+    try {
+      registro.anotar(raiz, id, { t: "ev", e: fin, ts: Date.now() });
+      if (completo) registro.tocar(raiz, id, { turnos: chatDe(id).turnos + 1 });
+    } catch {
+      fin = { tipo: "fin", error: fin.error ?? "falta", ttl: null };
+    }
+    deps.emitir({ tipo: "chat", id, evento: fin });
+    avisarTurno(id, false);
+    deps.emitir({ tipo: "registro" });
+  }
+
+  function detener(proceso: Proceso): Promise<void> {
+    return proceso.detencion ??= (async () => {
+      const { hijo } = proceso;
+      hijo.stdin.end();
+      const reloj = setTimeout(() => hijo.kill("SIGKILL"), 2000);
+      try {
+        await proceso.salida;
+      } finally {
+        clearTimeout(reloj);
+      }
+    })();
+  }
+
+  async function preparar(chat: registro.Chat): Promise<Proceso> {
+    if (vivo?.id === chat.id && !vivo.detencion) return vivo;
+    if (vivo) await detener(vivo);
+    verificarAbierta();
+
+    let m: Awaited<ReturnType<Deps["modelo"]>>;
+    try {
+      m = await deps.modelo();
+    } catch {
+      verificarAbierta();
+      throw new ErrorPrivado("modelo");
+    }
+    verificarAbierta();
+    let env: Record<string, string>;
+    try {
+      env = entornoPrivado({ ...m, lang: deps.lang });
+      if (!Number.isSafeInteger(m.ctx) || m.ctx <= 0 || [m.modelo, m.effort].some((v) => !v || v.startsWith("-") || /[\s\0]/.test(v)))
+        throw new ErrorPrivado("modelo");
+    } catch {
+      throw new ErrorPrivado("modelo");
+    }
+
+    let hijo: Proceso["hijo"];
+    try {
+      const { cmd, args } = argvEncierro({
+        pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
+        claude: deps.claude, cwd: `/boveda/proyectos/${chat.proyecto}`, sistema: deps.sistema,
+        // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
+        comando: argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 }),
+      });
+      hijo = (deps.lanzar ?? spawn)(cmd, args, { env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    } catch {
+      throw new ErrorPrivado("lanzar");
+    }
+
+    let avisarSalida!: () => void;
+    const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
+    const proceso: Proceso = { id: chat.id, hijo, salida };
+    vivo = proceso;
+
+    function fallo(codigo: "lanzar" | "falta") {
+      void detener(proceso);
+      terminarTurno(proceso, { tipo: "fin", error: codigo, ttl: null }, false);
+    }
+
+    function recibir(linea: string): void {
+      let eventos: Evento[];
+      try {
+        eventos = parsearLinea(linea);
+      } catch {
+        fallo("lanzar");
+        return;
+      }
+      for (const crudo of eventos) {
+        if (crudo.tipo === "permiso" || cerrando || vivo !== proceso) continue;
+        const evento = sinErrorCrudo(crudo);
+        if (evento.tipo === "fin") {
+          terminarTurno(proceso, evento, true);
+          continue;
+        }
+        try {
+          registro.anotar(raiz, chat.id, { t: "ev", e: evento, ts: Date.now() });
+        } catch {
+          fallo("falta");
+          return;
+        }
+        deps.emitir({ tipo: "chat", id: chat.id, evento });
+      }
+    }
+
+    let resto = "";
+    hijo.stdout.setEncoding("utf8").on("data", (trozo: string) => {
+      const corte = cortar(resto, trozo);
+      resto = corte.resto;
+      for (const linea of corte.lineas) recibir(linea);
+    });
+    hijo.stdout.on("error", () => fallo("lanzar"));
+    hijo.stdin.on("error", () => fallo("lanzar"));
+    hijo.on("error", () => fallo("lanzar"));
+    hijo.once("close", () => {
+      if (resto) recibir(resto);
+      resto = "";
+      if (vivo === proceso) vivo = undefined;
+      avisarSalida();
+      terminarTurno(proceso, { tipo: "fin", error: "lanzar", ttl: null }, false);
+    });
+    return proceso;
+  }
+
+  function cerrar(): Promise<void> {
+    return cerrando ??= Promise.resolve().then(() => vivo ? detener(vivo) : undefined);
+  }
+  boveda.alCerrar(() => { void cerrar(); });
+
+  return {
+    listar() {
+      verificarAbierta();
+      return leerRegistro(() => registro.listar(raiz));
+    },
+    crearProyecto(nombre: string) {
+      verificarAbierta();
+      leerRegistro(() => registro.crearProyecto(raiz, nombre));
+      deps.emitir({ tipo: "registro" });
+    },
+    nuevo(proyecto: string) {
+      verificarAbierta();
+      const nuevo = leerRegistro(() => registro.nuevoChat(raiz, proyecto));
+      deps.emitir({ tipo: "registro" });
+      return nuevo;
+    },
+    historial(id: string) {
+      verificarAbierta();
+      return leerRegistro(() => registro.historial(raiz, id));
+    },
+    async enviar(id: string, texto: string) {
+      verificarAbierta();
+      if (turno || preparando) throw new ErrorPrivado("ocupado");
+      const chat = chatDe(id);
+      preparando = true;
+      try {
+        const proceso = await preparar(chat);
+        verificarAbierta();
+        if (proceso !== vivo || proceso.detencion) throw new ErrorPrivado("lanzar");
+        leerRegistro(() => {
+          registro.anotar(raiz, id, { t: "yo", texto, ts: Date.now() });
+          registro.tocar(raiz, id, chat.titulo ? {} : { titulo: registro.tituloDe(texto) });
+        });
+        turno = { proceso };
+        // Node entrega los datos de stdout después de esta escritura.
+        proceso.hijo.stdin.write(lineaUsuario(texto));
+        avisarTurno(id, true);
+      } finally {
+        preparando = false;
+      }
+    },
+    parar(id: string) {
+      verificarAbierta();
+      const actual = turno;
+      if (!actual || actual.proceso.id !== id || actual.reloj !== undefined) return;
+      const { hijo } = actual.proceso;
+      actual.reloj = setTimeout(() => {
+        if (turno === actual) hijo.kill("SIGINT");
+      }, 3000);
+      hijo.stdin.write(lineaParar(randomUUID()));
+    },
+    async borrar(id: string) {
+      verificarAbierta();
+      if (turno || preparando) throw new ErrorPrivado("ocupado");
+      chatDe(id);
+      preparando = true;
+      try {
+        if (vivo?.id === id) await detener(vivo);
+        verificarAbierta();
+        leerRegistro(() => registro.borrarChat(raiz, id));
+        deps.emitir({ tipo: "registro" });
+      } finally {
+        preparando = false;
+      }
+    },
+    ocupado() {
+      verificarAbierta();
+      return preparando || turno !== undefined;
+    },
+    cerrar,
+  };
+}
