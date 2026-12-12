@@ -13,6 +13,8 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
+# Sin volcados de memoria: llevarían los prompts al disco.
+LimitCORE=1
 Environment=LLAMA_CTX=32768
 EnvironmentFile=-%h/.config/trama/locales/<clave>.env
 # Si la VRAM queda al límite: bajar --ubatch-size (1024 → 512) y después -c.

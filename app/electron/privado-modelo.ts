@@ -1,8 +1,11 @@
 // Privado: qué modelo usa la bóveda. Sale de locales.json, de modelos.json o de la unit de Qwen 4.
 // Sólo habla con el loopback, y antes de usar el modelo le pide a llama-server `/slots`: ese
-// endpoint expone los prompts de todos los clientes, así que si contesta 200, Privado no lo usa. Va fuera de
+// endpoint expone los prompts de todos los clientes, así que si contesta 200, Privado no lo usa. También le baja
+// al servidor el límite de volcado de memoria: un volcado llevaría el chat en claro al disco. Va fuera de
 // electron/privado/ porque lo importa la ventana y la frontera de esa carpeta no deja cargar locales.ts. Sin Electron.
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { localesDe, levantarQwen4, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
@@ -16,9 +19,9 @@ export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: 
 
 /** El error que llega a la página: sólo un código, nunca el texto, la URL ni el error crudo. */
 export class ErrorModelo extends Error {
-  readonly codigo: "modelo" | "slots";
+  readonly codigo: "modelo" | "slots" | "volcado";
 
-  constructor(codigo: "modelo" | "slots") {
+  constructor(codigo: "modelo" | "slots" | "volcado") {
     super(codigo);
     this.name = "ErrorModelo";
     this.codigo = codigo;
@@ -64,7 +67,52 @@ export type DepsModelo = DepsSeleccion & {
   /** GET al servidor: el código de estado, o `null` si no contesta. El cuerpo no se lee. */
   sondear(url: string): Promise<number | null>;
   leerCtx(url: string): Promise<number | null>;
+  /** El proceso que escucha en ese puerto del loopback no puede volcar memoria. */
+  sinVolcado(puerto: number): Promise<boolean>;
 };
+
+/** Los `pid=<n>` de `ss -H -ltnp "sport = :<puerto>"`, sin repetidos. */
+export function pidsQueEscuchan(salidaDeSs: string): number[] {
+  return [...new Set(Array.from(salidaDeSs.matchAll(/\bpid=(\d+)/g), (m) => Number(m[1])))];
+}
+
+/** El límite blando de `Max core file size` de `/proc/<pid>/limits`, en bytes; `null` sin esa línea. */
+export function limiteVolcado(textoDeLimits: string): number | null {
+  const blando = /^Max core file size[ \t]+(unlimited|\d+)\b/m.exec(textoDeLimits)?.[1];
+  if (blando === undefined) return null;
+  return blando === "unlimited" ? Infinity : Number(blando);
+}
+
+/** Con un límite menor que una página, ni el kernel ni systemd-coredump guardan nada. */
+const PAGINA = 4096;
+
+function salidaDe(cmd: string, args: string[]): Promise<string> {
+  return new Promise((ok, mal) => {
+    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (error, salida) => (error ? mal(error) : ok(String(salida))));
+  });
+}
+
+async function noVuelca(pid: number): Promise<boolean> {
+  const limite = limiteVolcado(await readFile(`/proc/${pid}/limits`, "utf8"));
+  return limite !== null && limite < PAGINA;
+}
+
+/** Nunca tira: ante cualquier duda, `false`. No anota pid, puerto ni salidas. */
+async function protegerDelVolcado(puerto: number): Promise<boolean> {
+  try {
+    const pids = pidsQueEscuchan(await salidaDe("ss", ["-H", "-ltnp", `sport = :${puerto}`]));
+    if (!pids.length) return false;
+    for (const pid of pids) {
+      if (await noVuelca(pid)) continue;
+      // El mismo binario y valor que usa el guardián de la bóveda (privado/boveda.ts).
+      await salidaDe("/usr/bin/prlimit", ["--pid", String(pid), "--core=1:1"]);
+      if (!(await noVuelca(pid))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsModelo {
   const plat = plataformaActual();
@@ -109,6 +157,7 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
         return null;
       }
     },
+    sinVolcado: async (puerto) => process.platform === "linux" && protegerDelVolcado(puerto),
   };
 }
 
@@ -173,5 +222,7 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
     throw new ErrorModelo("modelo");
   }
   if (estado === 200) throw new ErrorModelo("slots");
+  // `resultado.url` ya pasó por puertoLoopback en los dos caminos.
+  if (!(await d.sinVolcado(puertoLoopback(resultado.url)!))) throw new ErrorModelo("volcado");
   return resultado;
 }

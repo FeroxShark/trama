@@ -76,7 +76,7 @@ test("Privado tiene las mismas claves y variables en los dos idiomas", () => {
     assert.deepEqual(variables(es[clave]), variables(en[clave]), clave);
   }
   for (const codigo of ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
-    "cerrada", "nombre", "modelo", "slots", "lanzar", "falta", "generico"]) {
+    "cerrada", "nombre", "modelo", "slots", "volcado", "lanzar", "falta", "generico"]) {
     assert.ok(ingles.some((k) => k === `privado.error.${codigo}`), codigo);
   }
 });

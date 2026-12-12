@@ -4871,6 +4871,7 @@ export const en = {
   "privado.error.nombre": "That name can’t be used.",
   "privado.error.modelo": "No local model is available.",
   "privado.error.slots": "The local model exposes what it receives. It needs protection before you can use Private.",
+  "privado.error.volcado": "The local model can save what it receives to disk if it crashes. It needs protection before you can use Private.",
   "privado.error.lanzar": "Couldn’t start the chat.",
   "privado.error.falta": "A requirement for using Private is missing.",
   "privado.error.generico": "Something went wrong. Try again.",

@@ -123,6 +123,7 @@ test("armado en Linux: cada privado:* anotado, y sólo atiende a una ventana de 
     levantarQwen4: async () => { throw new Error("arranque inesperado"); },
     sondear: async () => { throw new Error("sondeo inesperado"); },
     leerCtx: async () => { throw new Error("consulta inesperada"); },
+    sinVolcado: async () => true,
   };
   canales.armarCanalesPrivado(d);
   for (const canal of ["privado:estado", "privado:abrir", "privado:bloquear", "privado:ajustar", "privado:listar"]) {

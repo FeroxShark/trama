@@ -40,7 +40,7 @@ export type Deps = {
   partes?: typeof partesReales;
 };
 
-type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta" | "dictado";
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "volcado" | "lanzar" | "falta" | "dictado";
 type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
 const exito = { ok: true } as const;
 type Exito = typeof exito;
@@ -55,7 +55,7 @@ function deError(error: unknown): Fallo {
     if (error && typeof error === "object" && "codigo" in error) {
       const codigo = error.codigo;
       if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre"
-        || codigo === "modelo" || codigo === "slots" || codigo === "lanzar" || codigo === "falta" || codigo === "dictado") return fallo(codigo);
+        || codigo === "modelo" || codigo === "slots" || codigo === "volcado" || codigo === "lanzar" || codigo === "falta" || codigo === "dictado") return fallo(codigo);
     }
   } catch {
     // Un error ajeno puede incluso fallar al leer su código.

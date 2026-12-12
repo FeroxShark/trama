@@ -6,7 +6,7 @@ import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvEncierro, entornoPrivado, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
 
-type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "lanzar" | "falta";
+type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "volcado" | "lanzar" | "falta";
 class ErrorPrivado extends Error {
   readonly codigo: Codigo;
 
@@ -16,10 +16,14 @@ class ErrorPrivado extends Error {
   }
 }
 
-/** `slots` si el modelo no se usó porque el servidor expone sus prompts (electron/privado-modelo.ts); si no, `modelo`. */
-function codigoDeModelo(error: unknown): "modelo" | "slots" {
+/**
+ * Por qué no se usó el modelo (electron/privado-modelo.ts): `slots` si el servidor expone sus prompts, `volcado` si
+ * puede volcar su memoria al disco; si no, `modelo`.
+ */
+function codigoDeModelo(error: unknown): "modelo" | "slots" | "volcado" {
   try {
-    return error && typeof error === "object" && "codigo" in error && error.codigo === "slots" ? "slots" : "modelo";
+    const codigo = error && typeof error === "object" && "codigo" in error ? error.codigo : null;
+    return codigo === "slots" || codigo === "volcado" ? codigo : "modelo";
   } catch {
     return "modelo";
   }

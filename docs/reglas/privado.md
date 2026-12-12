@@ -46,6 +46,9 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
 - `privado-modelo.ts` elige: el primer local declarado con todos sus archivos; si no, Qwen 4 (declarado en
   `modelos.json` o, en Linux, con la unit `qwen-llama-server-qwen4.service` instalada).
 - Antes de usarlo sondea `/slots`: si contesta 200, expone los prompts de todos los clientes y Privado no lo usa.
+- Antes de usarlo le baja el límite de volcado al proceso (`prlimit --pid … --core=1:1`) y lo comprueba en
+  `/proc/<pid>/limits`; si no puede, código `volcado`. La unit del modelo debería llevar `LimitCORE=1`, porque un
+  reinicio del servicio vuelve al límite de la unit.
 - Sólo URLs de loopback. La carga en frío tarda más de un minuto: no bajar el tope de espera.
 
 ## Cortes a mano

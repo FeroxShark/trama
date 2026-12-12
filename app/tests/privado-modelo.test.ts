@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4 } from "../electron/cli/pa/otros-motores.ts";
-import { depsModeloDeVerdad, modeloPrivado, opcionesModeloPrivado, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { depsModeloDeVerdad, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 
@@ -17,6 +17,7 @@ function dobles(opciones: {
   cargar?: () => Promise<void>;
   estado?: number | null;
   ctx?: number;
+  sinVolcado?: boolean;
 } = {}) {
   const usados: string[] = [];
   const d: DepsModelo = {
@@ -42,6 +43,10 @@ function dobles(opciones: {
       usados.push(`leerCtx:${url}`);
       return opciones.ctx ?? null;
     },
+    async sinVolcado(puerto) {
+      usados.push(`sinVolcado:${puerto}`);
+      return opciones.sinVolcado ?? true;
+    },
   };
   return { d, usados };
 }
@@ -60,10 +65,10 @@ test("sin elección usa el primer local con todos sus archivos; la elección exp
   assert.deepEqual(await modeloPrivado(null, primero.d), {
     url: "http://127.0.0.1:8080", ctx: 8192, modelo: "local-b", effort: "medium",
   });
-  assert.deepEqual(primero.usados, ["asegurar:local-b", "sondear:http://127.0.0.1:8080/slots"]);
+  assert.deepEqual(primero.usados, ["asegurar:local-b", "sondear:http://127.0.0.1:8080/slots", "sinVolcado:8080"]);
   const elegido = dobles({ faltantes: ["modelos/local-a-mtp.gguf"], qwen: qwen4 });
   assert.equal((await modeloPrivado("local-a", elegido.d)).modelo, "local-a");
-  assert.deepEqual(elegido.usados, ["asegurar:local-a", "sondear:http://127.0.0.1:8080/slots"]);
+  assert.deepEqual(elegido.usados, ["asegurar:local-a", "sondear:http://127.0.0.1:8080/slots", "sinVolcado:8080"]);
 });
 
 test("Qwen 4 se puede elegir y también sirve de respaldo cuando faltan los archivos de todos los locales", async () => {
@@ -74,7 +79,7 @@ test("Qwen 4 se puede elegir y también sirve de respaldo cuando faltan los arch
   for (const { local, faltantes } of casos) {
     const { d, usados } = dobles({ faltantes, qwen: qwen4, estado: 501, ctx: 131072 });
     assert.deepEqual(await modeloPrivado(local, d), { ...qwen4, ctx: 131072, effort: "medium" });
-    assert.deepEqual(usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`, `leerCtx:${qwen4.url}/props`]);
+    assert.deepEqual(usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`, `leerCtx:${qwen4.url}/props`, "sinVolcado:9090"]);
   }
 });
 
@@ -182,7 +187,9 @@ test("Privado ofrece y usa Qwen 4 con la unit instalada y modelos.json sin local
     pedidos.push(url);
     return respuestas.find(([ruta]) => url === `${qwen4.url}${ruta}`)?.[1] ?? new Response(null, { status: 404 });
   });
-  assert.deepEqual(await modeloPrivado(null, depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home)), {
+  // Nunca `ss` ni `prlimit` de verdad en una prueba.
+  const deVerdad = { ...depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home), sinVolcado: async () => true };
+  assert.deepEqual(await modeloPrivado(null, deVerdad), {
     ...qwen4, ctx: 131072, effort: "medium",
   });
   assert.deepEqual(pedidos, respuestas.map(([ruta]) => `${qwen4.url}${ruta}`));
@@ -239,4 +246,36 @@ test("la sonda pide /slots con tope, mira sólo el código y no lee el cuerpo", 
 test("la sonda con error de red devuelve null (sigue, no tira)", async (t) => {
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("red caída"); });
   assert.equal(await depsModeloDeVerdad().sondear("http://127.0.0.1:8080/slots"), null);
+});
+
+test("pidsQueEscuchan saca los pid de la salida de ss, sin repetidos", () => {
+  const linea = 'LISTEN 0      512        127.0.0.1:8080      0.0.0.0:*    users:(("llama-server",pid=4321,fd=7))\n';
+  assert.deepEqual(pidsQueEscuchan(linea), [4321]);
+  assert.deepEqual(pidsQueEscuchan(`${linea}${linea.replace("fd=7))", 'fd=7),("otro",pid=55,fd=3))')}`), [4321, 55]);
+  assert.deepEqual(pidsQueEscuchan(""), []);
+});
+
+test("limiteVolcado lee el límite blando de /proc/<pid>/limits", () => {
+  const limits = (blando: string) => [
+    "Limit                     Soft Limit           Hard Limit           Units",
+    "Max stack size            8388608              unlimited            bytes",
+    `Max core file size        ${blando.padEnd(21)}unlimited            bytes`,
+  ].join("\n");
+  assert.equal(limiteVolcado(limits("unlimited")), Infinity);
+  assert.equal(limiteVolcado(limits("1")), 1);
+  assert.equal(limiteVolcado(limits("0")), 0);
+  assert.equal(limiteVolcado("Max stack size            8388608              unlimited            bytes\n"), null);
+});
+
+test("un servidor que puede volcar memoria es volcado, en los dos caminos", async () => {
+  for (const local of [null, "ollama:qwen4"]) {
+    const { d } = dobles({ qwen: qwen4, sinVolcado: false });
+    await assert.rejects(modeloPrivado(local, d), { codigo: "volcado", message: "volcado" });
+  }
+});
+
+test("con /slots abierto ni se toca el límite de volcado", async () => {
+  const { d, usados } = dobles({ estado: 200, sinVolcado: false });
+  await assert.rejects(modeloPrivado(null, d), { codigo: "slots" });
+  assert.ok(!usados.some((u) => u.startsWith("sinVolcado")));
 });

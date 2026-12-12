@@ -4857,6 +4857,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.error.nombre": "Ese nombre no se puede usar.",
   "privado.error.modelo": "No hay un modelo local disponible.",
   "privado.error.slots": "El modelo local deja ver lo que se le manda. Hay que protegerlo antes de usar Privado.",
+  "privado.error.volcado": "El modelo local puede guardar en el disco lo que se le manda si se cae. Hay que protegerlo antes de usar Privado.",
   "privado.error.lanzar": "No se pudo iniciar el chat.",
   "privado.error.falta": "Falta un requisito para usar Privado.",
   "privado.error.generico": "Algo salió mal. Intentá de nuevo.",

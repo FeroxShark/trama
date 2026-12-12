@@ -8,7 +8,7 @@ import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
 import type { EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
 
 const ERRORES = ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
-  "cerrada", "nombre", "modelo", "slots", "lanzar", "falta"] as const;
+  "cerrada", "nombre", "modelo", "slots", "volcado", "lanzar", "falta"] as const;
 
 export function errorPrivado(codigo: string) {
   const conocido = ERRORES.find((e) => e === codigo);
