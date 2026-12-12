@@ -24,7 +24,7 @@ export type ErrorFrase = "corta" | "larga" | "salto";
 export function errorFraseNueva(frase: string): ErrorFrase | null {
   if (frase.length < FRASE_MIN) return "corta";
   if (frase.length > FRASE_MAX) return "larga";
-  if (/[\r\n  ]/.test(frase)) return "salto";
+  if (/[\r\n\u2028\u2029]/.test(frase)) return "salto";
   return null;
 }
 

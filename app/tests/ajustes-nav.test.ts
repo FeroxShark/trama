@@ -43,7 +43,7 @@ test("cada fila del índice y cada categoría tienen texto en inglés y en espa�
   for (const c of CATS) assert.ok(ITEMS.some((i) => i.cat === c) || c === "cuentas", `la categoría ${c} no tiene nada que buscar`);
 });
 
-test("la barra agrupa las 12 categorías bajo tres títulos, cada una en un solo grupo, y los títulos existen en los dos idiomas", () => {
+test("la barra agrupa las 13 categorías bajo tres títulos, cada una en un solo grupo, y los títulos existen en los dos idiomas", () => {
   const todas = GRUPOS.flatMap((g: { cats: string[] }) => g.cats);
   assert.equal(GRUPOS.length, 3);
   assert.deepEqual([...todas].sort(), [...CATS].sort(), "cada categoría va en un grupo y sólo en uno");
@@ -54,7 +54,7 @@ test("la barra agrupa las 12 categorías bajo tres títulos, cada una en un solo
 });
 
 test("cada fila del índice está dibujada con su data-opc (el salto la encuentra)", () => {
-  const fuente = ["Ajustes.tsx", "AjustesTema.tsx", "AjustesLimpieza.tsx", "AjustesModelos.tsx", "AjustesWorkers.tsx", "AjustesEditar.tsx", "AjustesCuentas.tsx", "AjustesCarcasa.tsx", "AjustesNovedades.tsx", "AjustesTrama.tsx", "AjustesCupos.tsx", "AjustesCierre.tsx", "AjustesAros.tsx", "AjustesCompactar.tsx", "AjustesDsh.tsx", "AjustesOpencode.tsx", "AjustesNvidia.tsx", "AjustesConectores.tsx", "AjustesGuia.tsx", "AjustesProyectos.tsx", "AjustesVolver.tsx", "AjustesMemoriaBuscable.tsx"]
+  const fuente = ["Ajustes.tsx", "AjustesTema.tsx", "AjustesLimpieza.tsx", "AjustesModelos.tsx", "AjustesWorkers.tsx", "AjustesEditar.tsx", "AjustesCuentas.tsx", "AjustesCarcasa.tsx", "AjustesNovedades.tsx", "AjustesTrama.tsx", "AjustesCupos.tsx", "AjustesCierre.tsx", "AjustesAros.tsx", "AjustesCompactar.tsx", "AjustesDsh.tsx", "AjustesOpencode.tsx", "AjustesNvidia.tsx", "AjustesConectores.tsx", "AjustesGuia.tsx", "AjustesProyectos.tsx", "AjustesVolver.tsx", "AjustesMemoriaBuscable.tsx", "AjustesPrivado.tsx"]
     .map((f) => readFileSync(path.join(import.meta.dirname, "..", "src", "paneles", f), "utf8"))
     .join("\n");
   // Los tipos de worker se dibujan con la clave armada (`mdl.t.${tipo}`); el resto, con su clave literal.
