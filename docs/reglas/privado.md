@@ -77,6 +77,9 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
 - Hyprland: `no_screen_share` por dirección de ventana, confirmado con `hyprctl` antes de pintar el chat. Sin soporte,
   aviso con ícono y palabra y decide la persona.
 - Bandera `$XDG_RUNTIME_DIR/trama/privado-visible`: los capturadores externos la consultan y no capturan.
+- **Moonlight** (`moonlightConectado`, `viaje cliente`): con un cliente conectado quien mira es la persona y Sunshine
+  recibiría negro, así que no se oscurece (estado `moonlight`, con aviso) y la bandera se pone igual. Se revisa al abrir,
+  cada 15 s y al volver el foco; al desconectarse vuelve a oscurecer según el ajuste. Si no se puede saber, oscurece.
 
 ## Probar
 

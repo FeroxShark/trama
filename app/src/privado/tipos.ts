@@ -1,6 +1,7 @@
 import type { Evento } from "../../electron/lider-arma.ts";
 
-export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: "negro" | "sin-soporte" | null; bloqueoMin: number };
+export type Pantalla = "negro" | "sin-soporte" | "moonlight";
+export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: Pantalla | null; bloqueoMin: number };
 export type AjustesPrivado = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
 export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
 export type InfoModelo = {
@@ -17,12 +18,13 @@ export type EventoPrivado =
   | { tipo: "turno"; id: string; enCurso: boolean }
   | { tipo: "registro" }
   | { tipo: "modelo" }
+  | { tipo: "pantalla"; pantalla: Pantalla }
   | { tipo: "bloqueada"; motivo: "pedido" | "inactividad" | "tope" | "oculta" | "recarga" | "murio" };
 export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 export interface PuentePrivado {
   estado(): Promise<EstadoPrivado>;
   crear(frase: string): Promise<Res<{ claveRescate: string }>>;
-  abrir(frase: string): Promise<Res<{ pantalla: "negro" | "sin-soporte" }>>;
+  abrir(frase: string): Promise<Res<{ pantalla: Pantalla }>>;
   bloquear(): Promise<void>;
   listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[] }>>;
   crearProyecto(nombre: string): Promise<Res>;

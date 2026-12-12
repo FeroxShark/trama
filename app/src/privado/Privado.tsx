@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
+import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
@@ -12,6 +12,12 @@ import "./vista-privado.css";
 type Motivo = Extract<EventoPrivado, { tipo: "bloqueada" }>["motivo"];
 type Registro = { proyectos: string[]; chats: Chat[] };
 type Seleccion = { proyecto: string; id: string | null };
+
+const AVISO_PANTALLA = {
+  negro: "privado.pantalla.negro",
+  "sin-soporte": "privado.pantalla.sinSoporte",
+  moonlight: "privado.pantalla.moonlight",
+} as const;
 
 function Frase({ crear, ocupado, error, motivo, enviar }: {
   crear: boolean; ocupado: boolean; error: string | null; motivo: Motivo | null; enviar: (frase: string) => void;
@@ -187,9 +193,10 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
         <h1 className="pv-con-icono"><LockOpen size={18} aria-hidden /> {t("privado.abierto")}</h1>
         <button type="button" onClick={bloquear}>{t("privado.bloquear")}</button>
       </div>
-      {pantalla && <p className={pantalla === "negro" ? "pv-secundario" : "pv-aviso pv-con-icono"}>
+      {pantalla && <p role="status" className={pantalla === "negro" ? "pv-secundario" : "pv-aviso pv-con-icono"}>
         {pantalla === "sin-soporte" && <TriangleAlert size={16} aria-hidden />}
-        <span>{t(pantalla === "negro" ? "privado.pantalla.negro" : "privado.pantalla.sinSoporte")}</span>
+        {pantalla === "moonlight" && <Cast size={16} aria-hidden />}
+        <span>{t(AVISO_PANTALLA[pantalla])}</span>
       </p>}
       <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} />
     </header>
@@ -290,7 +297,9 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
     setFalloBloqueo(false);
     let vigente = true;
     const salir = puente.alEvento((e) => {
-      if (vigente && e.tipo === "bloqueada") cerrarVista(e.motivo);
+      if (!vigente) return;
+      if (e.tipo === "bloqueada") cerrarVista(e.motivo);
+      if (e.tipo === "pantalla") setEstado((s) => s?.abierta ? { ...s, pantalla: e.pantalla } : s);
     });
     void leer();
     return () => {
