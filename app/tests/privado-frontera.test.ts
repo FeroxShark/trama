@@ -82,7 +82,8 @@ test("la vista de Privado queda aislada del hilo común y del almacenamiento web
   recorrer(entradas, (destino, externo) => {
     if (externo) return false;
     const ruta = relativo(src, destino);
-    return prohibidos.has(ruta) || (ruta.startsWith("hilo/") && ruta !== "hilo/markdown.ts");
+    // El dictado de la caja (grabar y pasar a WAV) no tiene imports: se permite junto con el markdown.
+    return prohibidos.has(ruta) || (ruta.startsWith("hilo/") && ruta !== "hilo/markdown.ts" && ruta !== "hilo/dictado.ts");
   });
   const prohibido = /localStorage|sessionStorage|indexedDB|document\.cookie|window\.trama|console\./;
   for (const archivo of entradas) {
