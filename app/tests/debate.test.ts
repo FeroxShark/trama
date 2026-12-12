@@ -184,6 +184,7 @@ for (const accion of ["cancelar", "cortar"] as const) {
     } else {
       const r = await deb.terminado;
       assert.equal(r.motivo, "cortado");
+      assert.equal(r.estado.ronda, 0);
       assert.equal(hecho.llamadas.length, 1);
       assert.match(hecho.llamadas[0].prompt, /Te toca cerrar el debate/);
       assert.ok(r.estado.lineas.every((l) => l.tipo !== "turno"));

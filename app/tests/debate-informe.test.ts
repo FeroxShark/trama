@@ -78,6 +78,6 @@ test("el informe avisa el recorte y el bloque del prompt entero entra en 24 000 
 test("el informe enmascara secretos y datos personales antes de devolver el texto", async () => {
   const clave = "sk-" + "ficticioABC12345";
   const correo = "alguien@example.test";
-  const informe = await armarInforme({ ...entrada(), lectores: ["actual"], correr: async () => `- Usaba ${clave} y ${correo} (`guardar.ts:42`).\n-----BEGIN PRIVATE KEY-----\ndato-sintetico\n-----END PRIVATE KEY-----` });
-  assert.equal(informe?.texto, "### Cómo funciona hoy\n- Usaba •••• y [correo] (`guardar.ts:42`).\n[secreto omitido]");
+  const informe = await armarInforme({ ...entrada(), lectores: ["actual"], correr: async () => `- Usaba ${clave} y ${correo} (guardar.ts:42).\n-----BEGIN PRIVATE KEY-----\ndato-sintetico\n-----END PRIVATE KEY-----` });
+  assert.equal(informe?.texto, "### Cómo funciona hoy\n- Usaba •••• y [correo] (guardar.ts:42).\n[secreto omitido]");
 });

@@ -242,14 +242,15 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
     let motivo: MotivoDebate = "tope";
     let solo: Estado | null = null;
     let informe: InformeContexto | null = null;
+    const prepararInforme = o.informe !== false ? d.informe : undefined;
 
-    if (d.informe && o.informe !== false) {
+    if (prepararInforme) {
       if (cancelada.signal.aborted) alCancelar();
       const { señal, soltar } = señalCorrida(true);
       if (!señal.aborted) {
         emitir(null, { lectores: LECTORES_DEBATE.length });
         try {
-          informe = await d.informe({ plan, pedido, cwd, lectores: LECTORES_DEBATE, señal });
+          informe = await prepararInforme({ plan, pedido, cwd, lectores: LECTORES_DEBATE, señal });
         } catch {
           // Si el informe falla, el debate sigue con el pedido y el plan.
         } finally {
@@ -266,6 +267,7 @@ export function iniciarDebate(x: { sid: string; plan: string; participantes: rea
     }
 
     debate: for (let ronda = 1; ronda <= rondas; ronda++) {
+      if (prepararInforme && cortada.signal.aborted) break;
       st.ronda = ronda;
       emitir(null);
       const deLaRonda: TurnoLeido[] = [];
