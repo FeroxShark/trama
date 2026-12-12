@@ -40,10 +40,10 @@ export function argvEncierro(x: {
   sistema: RutaSistema[];
   comando: string[];
 }): { cmd: string; args: string[] } {
-  if (!Number.isInteger(x.pidGuardian) || x.pidGuardian <= 0) throw new Error(`pid del guardián raro: ${x.pidGuardian}`);
+  if (!Number.isInteger(x.pidGuardian) || x.pidGuardian <= 0) throw new Error("pid del guardián raro");
   if (!Number.isInteger(x.uid) || x.uid <= 0) throw new Error("el encierro no corre como root (uid 0 o raro)");
-  if (!Number.isInteger(x.gid) || x.gid < 0) throw new Error(`gid raro: ${x.gid}`);
-  if (!DENTRO_DE_BOVEDA(x.cwd)) throw new Error(`cwd fuera de /boveda: ${x.cwd}`);
+  if (!Number.isInteger(x.gid) || x.gid < 0) throw new Error("gid raro");
+  if (!DENTRO_DE_BOVEDA(x.cwd)) throw new Error("cwd fuera de /boveda");
   const sistema = x.sistema.flatMap((s) => (s.enlace === null ? ["--ro-bind", s.ruta, s.ruta] : ["--symlink", s.enlace, s.ruta]));
   const args = [
     "--core=1:1",
@@ -102,7 +102,7 @@ export function argvEncierro(x: {
  * ni una más. El endpoint tiene que ser loopback (el llama-server de esta máquina).
  */
 export function entornoPrivado(x: { url: string; modelo: string; effort: string; ctx: number; lang?: string }): Record<string, string> {
-  if (!esLoopback(x.url)) throw new Error(`el endpoint de Privado tiene que ser loopback: ${x.url}`);
+  if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return {
     PATH: "/opt/trama:/usr/bin",
     HOME: "/boveda",
@@ -133,7 +133,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
  * bypass (los permisos los decide el encierro, no la app) y sin MCP. `/opt/trama/claude` es el binario dentro del encierro.
  */
 export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string }): string[] {
-  if (!esLoopback(x.url)) throw new Error(`el endpoint de Privado tiene que ser loopback: ${x.url}`);
+  if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return [
     "/opt/trama/claude",
     ...argvLider({
