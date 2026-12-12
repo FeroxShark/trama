@@ -222,6 +222,10 @@
   resize: none;
 }
 .pv-composer textarea::placeholder { color: var(--inactivo); }
+.pv-dictado { display: grid; gap: var(--esp-1); justify-items: start; }
+.pv-dictado-nota { font-size: var(--letra-5); max-inline-size: 30rem; }
+.pv-dictado-estado { display: inline-flex; align-items: center; gap: var(--esp-1); color: var(--acento); }
+.pv-dictado-estado::before { content: ""; inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: currentColor; }
 .pv-vacio { padding: var(--esp-5); }
 
 @container (max-width: 34rem) {

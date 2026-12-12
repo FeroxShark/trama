@@ -1,7 +1,9 @@
-import { Fragment, memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Paperclip, Square, TriangleAlert } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, Mic, Paperclip, Square, TriangleAlert } from "lucide-react";
+import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
+import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
 import type { EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
 
@@ -103,6 +105,11 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
   const [enviando, setEnviando] = useState(false);
   const [adjuntando, setAdjuntando] = useState(false);
   const [parando, setParando] = useState(false);
+  const [dictado, setDictado] = useState<EstadoDictado>("reposo");
+  const [avisoDictado, setAvisoDictado] = useState<{ texto: string; error: boolean } | null>(null);
+  const grabacion = useRef<{ g: Grabacion; desde: number } | null>(null);
+  const tope = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const arrancando = useRef(false);
   const vigente = useRef(false);
   const puedeOperar = useCallback(() => vigente.current && sigueAbierto(), [sigueAbierto]);
   const archivo = useRef<HTMLInputElement>(null);
@@ -193,10 +200,108 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
     if (!r.ok) setError(r.error);
   }
 
+  // Lo dictado vive sólo en la memoria de la página y llega al borrador: no se guarda en ningún otro lado.
+  /** Suelta el micrófono y descarta lo grabado sin transcribirlo. */
+  function soltarDictado() {
+    if (tope.current) clearTimeout(tope.current);
+    tope.current = null;
+    grabacion.current?.g.cancelar();
+    grabacion.current = null;
+  }
+
+  async function empezarDictado() {
+    if (!puedeOperar() || dictado !== "reposo" || arrancando.current) return;
+    arrancando.current = true;
+    setAvisoDictado(null);
+    try {
+      const g = await empezar();
+      // La caja se fue mientras se pedía el micrófono: se suelta ya.
+      if (!puedeOperar()) return g.cancelar();
+      grabacion.current = { g, desde: performance.now() };
+      tope.current = setTimeout(() => void pararDictado(), TOPE_S * 1000);
+      setDictado("grabando");
+    } catch (e) {
+      if (puedeOperar()) setAvisoDictado({ texto: t(e instanceof ErrorDictado ? (e.clave as "dictado.sinAcceso") : "dictado.sinAcceso"), error: true });
+    } finally {
+      arrancando.current = false;
+    }
+  }
+
+  async function pararDictado() {
+    const g = grabacion.current;
+    if (!g) return;
+    grabacion.current = null;
+    if (tope.current) clearTimeout(tope.current);
+    tope.current = null;
+    const segundos = (performance.now() - g.desde) / 1000;
+    setAvisoDictado(null);
+    setDictado("transcribiendo");
+    try {
+      const blob = await g.g.parar();
+      if (segundos < MINIMO_S) {
+        if (puedeOperar()) {
+          setDictado("reposo");
+          setAvisoDictado({ texto: t("dictado.corto"), error: false });
+        }
+        return;
+      }
+      const wav = await aWav(blob);
+      const r = await intentar(async () => {
+        try {
+          return puedeOperar() ? await puente.transcribir(wav) : { ok: false, error: "cerrada" };
+        } finally {
+          wav.fill(0);
+        }
+      });
+      if (!puedeOperar()) return;
+      setDictado("reposo");
+      if (r.ok) {
+        const texto = r.texto;
+        escribir((b) => unirDictado(b, texto));
+        caja.current?.focus();
+      } else {
+        setAvisoDictado({ texto: t(claveError(r.error)), error: true });
+      }
+    } catch (e) {
+      if (!puedeOperar()) return;
+      setDictado("reposo");
+      setAvisoDictado({ texto: t(e instanceof ErrorDictado ? (e.clave as "dictado.noSeLee") : "dictado.noSeLee"), error: true });
+    }
+  }
+
+  // Bóveda bloqueada: se suelta el micrófono y se descarta lo grabado. Al desmontar, lo mismo.
+  useEffect(() => {
+    const salir = puente.alEvento((e) => {
+      if (e.tipo !== "bloqueada") return;
+      soltarDictado();
+      setDictado("reposo");
+    });
+    return () => {
+      salir();
+      soltarDictado();
+    };
+  }, [puente]);
+
+  // Chat oculto mientras se graba: no se deja el micrófono abierto sin botón para cortarlo.
+  useEffect(() => {
+    if (activo) return;
+    soltarDictado();
+    setDictado("reposo");
+  }, [activo]);
+
   if (!activo) return null;
   const ultimaVoz = hilo.lineas.findLast((l) => l.t === "yo" || l.t === "asistente");
   const pensando = (enCurso || enviando) && !hilo.parcial && ultimaVoz?.t !== "asistente";
   const ocupado = enCurso || enviando;
+  const sopDictado = soporte();
+  const puedeDictar = carga === "lista" && sopDictado === "si" && typeof puente.transcribir === "function";
+  // Por qué no se puede dictar, en texto: el botón apagado sola no lo dice.
+  const motivoApagado = carga !== "lista" ? null
+    : sopDictado === "inseguro" ? ("dictado.inseguro" as const)
+    : sopDictado === "sin" ? ("dictado.sinSoporte" as const)
+    : typeof puente.transcribir !== "function" ? ("privado.dictado.error.falta" as const)
+    : null;
+  const aviso = avisoDictado ?? (motivoApagado ? { texto: t(motivoApagado), error: false } : null);
   return <section className="pv-chat" aria-label={t("privado.conversacion")}>
     <div className="pv-historial" ref={historial} role="region" tabIndex={0} aria-label={t("privado.mensajes")} onScroll={(e) => {
       const panel = e.currentTarget;
@@ -228,6 +333,16 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
         <button type="button" disabled={carga !== "lista" || ocupado || adjuntando} onClick={() => archivo.current?.click()}>
           <Paperclip size={15} aria-hidden /> {t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}
         </button>
+        <div className="pv-dictado">
+          <button type="button" aria-pressed={dictado === "grabando"}
+            disabled={dictado === "transcribiendo" || (dictado === "reposo" && !puedeDictar)}
+            onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
+            {dictado === "grabando" ? <><span className="pv-dictado-estado">{t("privado.dictado.grabando")}</span><Square size={11} aria-hidden /></> : <Mic size={15} aria-hidden />}
+            {" "}{t(claveEtiqueta(dictado))}
+          </button>
+          <p className="pv-secundario pv-dictado-nota">{t("privado.dictado.nota")}</p>
+          {aviso && <p role="status" className={aviso.error ? "pv-error" : "pv-secundario"}>{aviso.texto}</p>}
+        </div>
         {ocupado ? <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
           <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
         </button> : <button key="enviar" className="pv-primario" type="submit" disabled={!borrador.trim() || carga !== "lista" || adjuntando}>
