@@ -78,7 +78,7 @@ function carpeta(ruta: string): void {
   }
 }
 
-function correrConFrase(binario: string, args: string[], frase: string): Promise<string> {
+function correrConFrase(binario: string, args: string[], frases: string[], codigoFrase?: number): Promise<string> {
   return new Promise((resolver, rechazar) => {
     const hijo = spawn("/usr/bin/prlimit", ["--core=1:1", binario, ...args], {
       env: ENTORNO, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
@@ -90,9 +90,9 @@ function correrConFrase(binario: string, args: string[], frase: string): Promise
     hijo.on("error", () => rechazar(new ErrorBoveda("gocryptfs")));
     hijo.once("close", (codigo) => {
       if (codigo === 0) resolver(salida);
-      else rechazar(new ErrorBoveda("gocryptfs"));
+      else rechazar(new ErrorBoveda(codigo === codigoFrase ? "frase" : "gocryptfs"));
     });
-    hijo.stdin.end(frase + "\n");
+    hijo.stdin.end(frases.join("\n") + "\n");
   });
 }
 
@@ -110,9 +110,9 @@ export async function crear(sitio: Sitio, frase: string): Promise<{ claveRescate
     carpeta(join(sitio.base, "claro"));
     // Publicar el cifrado recién cuando también se pudo obtener su clave de rescate.
     temporal = mkdtempSync(join(sitio.base, ".cifrado-"));
-    const salida = await correrConFrase("/usr/bin/gocryptfs", ["-init", temporal], frase);
+    const salida = await correrConFrase("/usr/bin/gocryptfs", ["-init", temporal], [frase]);
     const claveRescate = claveEn(salida) ?? claveEn(await correrConFrase(
-      "/usr/bin/gocryptfs-xray", ["-dumpmasterkey", join(temporal, "gocryptfs.conf")], frase,
+      "/usr/bin/gocryptfs-xray", ["-dumpmasterkey", join(temporal, "gocryptfs.conf")], [frase],
     ));
     if (!claveRescate) throw new ErrorBoveda("gocryptfs");
     renameSync(temporal, join(sitio.base, "cifrado"));
@@ -128,6 +128,26 @@ export async function crear(sitio: Sitio, frase: string): Promise<{ claveRescate
         throw new ErrorBoveda("gocryptfs");
       }
     }
+  }
+}
+
+export async function cambiarFrase(sitio: Sitio, vieja: string, nueva: string): Promise<void> {
+  validarFrase(vieja);
+  validarFrase(nueva);
+  if (process.platform !== "linux" || !existe(sitio)) throw new ErrorBoveda("montaje");
+  let base: string;
+  try {
+    base = realpathSync(sitio.base);
+  } catch {
+    throw new ErrorBoveda("montaje");
+  }
+  if (basesAbiertas.has(base)) throw new ErrorBoveda("abierta");
+  // Reservar la base para que nadie la abra ni cambie la frase durante la operación.
+  basesAbiertas.add(base);
+  try {
+    await correrConFrase("/usr/bin/gocryptfs", ["-passwd", join(base, "cifrado")], [vieja, nueva], 12);
+  } finally {
+    basesAbiertas.delete(base);
   }
 }
 
