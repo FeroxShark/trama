@@ -533,6 +533,7 @@ const trama = typeof process !== "undefined" && process.type === "renderer" && p
     ajustes: () => invocar("privado:ajustes"),
     ajustar: (x: unknown) => invocar("privado:ajustar", x),
     cambiarFrase: (vieja: string, nueva: string) => invocar("privado:cambiarFrase", vieja, nueva),
+    modeloInfo: (chatId?: string | null) => invocar("privado:modelo-info", chatId ?? null),
     alEvento: oir("privado:evento"),
   },
 } : undefined;

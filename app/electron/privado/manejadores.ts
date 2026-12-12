@@ -8,6 +8,7 @@ import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesio
 import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
 import type { RutaSistema } from "./lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "./sesion.ts";
+import { usadosDeHistorial } from "./registro.ts";
 
 const partesReales = { disponible, existe, crear, abrir, cambiarFrase, crearPrivado, crearBloqueo };
 
@@ -25,6 +26,23 @@ type Ciclo = {
   cierre?: Promise<Exito | Fallo>;
 };
 
+export type InfoModelo = {
+  opciones: { id: string; nombre: string }[];
+  elegido: string | null;
+  nombre: string | null;
+  estado: "apagado" | "cargando" | "listo" | "error";
+  ctx: number | null;
+  usados: number | null;
+};
+
+export type ConsultaModelo = {
+  local: string | null;
+  cargando: boolean;
+  error: boolean;
+  ctxConocido: number | null;
+  usados: number | null;
+};
+
 export type Deps = {
   sitio: Sitio;
   rutaAjustes: string;
@@ -33,8 +51,10 @@ export type Deps = {
   claude: string;
   sistema: RutaSistema[];
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
+  modeloInfo?(consulta: ConsultaModelo): Promise<InfoModelo>;
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
-  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string }): void;
+  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" }): void;
   /** El dictado: el WAV se transcribe dentro de la bóveda abierta en `raiz` (electron/privado-dictado.ts). */
   transcribir(wav: Uint8Array, raiz: string): Promise<string>;
   partes?: typeof partesReales;
@@ -196,6 +216,9 @@ export function crearManejadores(deps: Deps) {
   const partes = deps.partes ?? partesReales;
   let ciclo: Ciclo | undefined;
   let modificando = false;
+  let cargandoModelo = false;
+  let errorModelo = false;
+  let ctxConocido: number | null = null;
   const adjuntosEnCurso = new Set<Promise<string>>();
 
   function cerrar(actual: Ciclo, motivo?: string): Promise<Exito | Fallo> {
@@ -222,6 +245,9 @@ export function crearManejadores(deps: Deps) {
       await paso(() => actual.sesion?.cerrar());
       if (actual.mostrando) await paso(() => deps.pantalla.ocultar());
       if (actual.sesion) marcarPrivado(false);
+      cargandoModelo = false;
+      errorModelo = false;
+      ctxConocido = null;
       ciclo = undefined;
       resolver(resultado);
     }
@@ -289,7 +315,23 @@ export function crearManejadores(deps: Deps) {
         if (actual.cierre) return actual.pantalla;
         actual.privado = partes.crearPrivado({
           boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema,
-          modelo: () => deps.modelo(ajustes.local),
+          modelo: async () => {
+            const localActual = leerAjustes(deps.rutaAjustes).local;
+            cargandoModelo = true;
+            errorModelo = false;
+            if (!actual.cierre) deps.emitir({ tipo: "modelo" });
+            try {
+              const m = await deps.modelo(localActual);
+              ctxConocido = m.ctx;
+              return m;
+            } catch (error) {
+              errorModelo = true;
+              throw error;
+            } finally {
+              cargandoModelo = false;
+              if (!actual.cierre) deps.emitir({ tipo: "modelo" });
+            }
+          },
           emitir: (e) => { if (!actual.cierre) deps.emitir(e); },
           alTurno: (enCurso) => {
             if (enCurso) actual.bloqueo?.turnoEmpieza();
@@ -383,8 +425,38 @@ export function crearManejadores(deps: Deps) {
         || ("pantallaNegra" in x && typeof x.pantallaNegra !== "boolean")
         || ("local" in x && x.local !== null && typeof x.local !== "string")) return fallo("falta");
       // Un parcial (sólo `bloqueoMin`, p. ej.) cambia esa clave y deja lo guardado en lo demás.
-      await guardarAjustes(deps.rutaAjustes, normalizarAjustes({ ...leerAjustes(deps.rutaAjustes), ...x }, true));
+      const nuevo = normalizarAjustes({ ...leerAjustes(deps.rutaAjustes), ...x }, true);
+      await guardarAjustes(deps.rutaAjustes, nuevo);
+      if ("local" in x) {
+        errorModelo = false;
+        ctxConocido = null;
+        if (ciclo && !ciclo.cierre) deps.emitir({ tipo: "modelo" });
+      }
       return exito;
+    }),
+    "privado:modelo-info": (chatId?: unknown) => intentarAsync(async () => {
+      const local = leerAjustes(deps.rutaAjustes).local;
+      let usados: number | null = null;
+      if (ciclo?.privado && !ciclo.cierre && typeof chatId === "string" && chatId.length === 36
+        && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(chatId)) {
+        try {
+          const p = ciclo.privado as Privado & { usados?: (id: string) => number | null };
+          usados = typeof p.usados === "function" ? p.usados(chatId) : usadosDeHistorial(p.historial(chatId));
+        } catch {
+          usados = null;
+        }
+      }
+      if (deps.modeloInfo) {
+        return deps.modeloInfo({ local, cargando: cargandoModelo, error: errorModelo, ctxConocido, usados });
+      }
+      return {
+        opciones: [],
+        elegido: local,
+        nombre: null,
+        estado: cargandoModelo ? "cargando" as const : errorModelo ? "error" as const : "apagado" as const,
+        ctx: ctxConocido,
+        usados,
+      };
     }),
     "privado:cambiarFrase": (vieja: unknown, nueva: unknown) => intentarAsync(async () => {
       validarFrase(vieja);

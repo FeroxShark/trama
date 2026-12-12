@@ -142,7 +142,7 @@ function buscar(registro: Registro, id: string): Chat {
 }
 
 export function anotar(raiz: string, id: string, item: Item): void {
-  if (item.t === "ev" && !["mensaje", "resultado", "fin"].includes(item.e.tipo)) return;
+  if (item.t === "ev" && !["mensaje", "resultado", "fin"].includes(item.e.tipo) && !(item.e.tipo === "contexto" && item.e.usage)) return;
   enDisco(() => {
     buscar(listar(raiz), id);
     enCarpeta(raiz, ["estado", "hilos"], true, (ruta) => {
@@ -190,6 +190,26 @@ export function borrarChat(raiz: string, id: string): void {
     registro.chats = registro.chats.filter((c) => c !== chat);
     guardar(raiz, registro);
   });
+}
+
+/** Tokens de entrada de un `usage` (lo que pesa la conversación en contexto); `null` si no trae dato. */
+export function tokensDeUso(u: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number } | undefined): number | null {
+  if (!u) return null;
+  const campos = [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens];
+  if (!campos.some((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  return campos.reduce<number>((s, n) => s + (typeof n === "number" && Number.isFinite(n) ? n : 0), 0);
+}
+
+/** Últimos tokens usados informados en el historial de un chat privado; `null` si no hay dato. */
+export function usadosDeHistorial(items: readonly Item[]): number | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.t === "ev" && it.e.tipo === "contexto") {
+      const n = tokensDeUso(it.e.usage);
+      if (n !== null) return n;
+    }
+  }
+  return null;
 }
 
 /** Versión para texto plano del título corto, sin las dependencias de los líderes de la ventana. */

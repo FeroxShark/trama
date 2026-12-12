@@ -11,11 +11,26 @@ import { join } from "node:path";
 import { localesDe, levantarQwen4Estado, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
-import { asegurarLocal } from "./locales.ts";
+import { asegurarLocal, destinoLocal } from "./locales.ts";
 import { localesDeclarados, type LocalDef } from "./locales-config.ts";
 import { plataformaActual } from "./rutas.ts";
 
 export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: string };
+export type EstadoModeloPrivado = "apagado" | "cargando" | "listo" | "error";
+export type InfoModeloPrivado = {
+  opciones: { id: string; nombre: string }[];
+  elegido: string | null;
+  nombre: string | null;
+  estado: EstadoModeloPrivado;
+  ctx: number | null;
+  usados: number | null;
+};
+export type EstadoCargaModelo = {
+  cargando?: boolean;
+  error?: boolean;
+  ctxConocido?: number | null;
+  usados?: number | null;
+};
 
 export type CodigoErrorModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
 
@@ -30,7 +45,7 @@ export class ErrorModelo extends Error {
   }
 }
 
-type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos">;
+type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos"> & Partial<Pick<LocalDef, "dshId" | "ctxDefecto">>;
 type Qwen4 = { url: string; modelo: string };
 
 /** La declaración válida tiene prioridad. En Linux también alcanza con tener instalada la unit. */
@@ -69,6 +84,10 @@ export type DepsModelo = DepsSeleccion & {
   /** GET al servidor: el código de estado, o `null` si no contesta. El cuerpo no se lee. */
   sondear(url: string): Promise<number | null>;
   leerCtx(url: string): Promise<number | null>;
+  /** Lista los ids/alias servidos por `/v1/models`, o `null` si no responde bien. */
+  leerModelos?: (url: string) => Promise<string[] | null>;
+  /** URL y `ctx` configurados de un local sin cargar el modelo en la GPU. */
+  destino?: (id: string) => Promise<{ url: string; ctx: number } | null>;
   /** El proceso que escucha en ese puerto del loopback no puede volcar memoria. */
   sinVolcado(puerto: number): Promise<boolean>;
 };
@@ -160,6 +179,21 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
         return null;
       }
     },
+    leerModelos: async (url) => {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(2000), redirect: "error" });
+        if (!res.ok) {
+          await res.body?.cancel().catch(() => {});
+          return null;
+        }
+        const j = await res.json() as { data?: { id?: unknown }[]; models?: { name?: unknown; model?: unknown }[] } | null;
+        return [...(j?.data ?? []).map((m) => m?.id), ...(j?.models ?? []).flatMap((m) => [m?.name, m?.model])]
+          .filter((x): x is string => typeof x === "string");
+      } catch {
+        return null;
+      }
+    },
+    destino: (id) => destinoLocal(id).catch(() => null),
     sinVolcado: async (puerto) => process.platform === "linux" && protegerDelVolcado(puerto),
   };
 }
@@ -199,6 +233,66 @@ export function opcionesModeloPrivado(d: DepsSeleccion): { id: string; nombre: s
   const opciones = d.declarados().map(({ id, nombre }) => ({ id, nombre }));
   if (d.qwen4()) opciones.push({ id: QWEN4_LOCAL, nombre: "Qwen 4" });
   return opciones;
+}
+
+/**
+ * Consulta el modelo local de Privado sin arrancarlo ni tocar la GPU: opciones disponibles, modelo elegido,
+ * estado actual (`apagado` | `cargando` | `listo` | `error`), límite de contexto (`ctx`) y tokens usados del chat.
+ */
+export async function infoModeloPrivado(
+  local: string | null,
+  d: DepsModelo = depsModeloDeVerdad(),
+  estado: EstadoCargaModelo = {},
+): Promise<InfoModeloPrivado> {
+  const opciones = opcionesModeloPrivado(d);
+  const usados = estado.usados ?? null;
+  const sel = elegirModeloPrivado(local, d);
+  if (!sel) {
+    return {
+      opciones,
+      elegido: local,
+      nombre: null,
+      estado: local !== null || estado.error ? "error" : "apagado",
+      ctx: null,
+      usados,
+    };
+  }
+  const elegido = sel.tipo === "qwen4" ? QWEN4_LOCAL : sel.local.id;
+  const nombre = sel.tipo === "qwen4" ? "Qwen 4" : sel.local.nombre;
+  let url: string;
+  let alias: string;
+  let ctxBase: number | null;
+  if (sel.tipo === "qwen4") {
+    url = sel.local.url;
+    alias = sel.local.modelo;
+    ctxBase = estado.ctxConocido ?? 32768;
+  } else {
+    const dest = (await d.destino?.(sel.local.id).catch(() => null)) ?? null;
+    url = dest?.url ?? sel.local.url ?? "http://127.0.0.1:8080";
+    alias = sel.local.dshId ?? sel.local.id;
+    ctxBase = estado.ctxConocido ?? dest?.ctx ?? sel.local.ctxDefecto ?? null;
+  }
+  if (puertoLoopback(url) === null) {
+    return { opciones, elegido, nombre, estado: "error", ctx: ctxBase, usados };
+  }
+  if (estado.cargando) {
+    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados };
+  }
+  const salud = await d.sondear(new URL("/health", url).href);
+  if (salud === 503) {
+    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados };
+  }
+  if (salud === 200) {
+    if (d.leerModelos) {
+      const servidos = await d.leerModelos(new URL("/v1/models", url).href);
+      if (servidos !== null && !servidos.includes(alias)) {
+        return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
+      }
+    }
+    const ctxVivo = await d.leerCtx(new URL("/props", url).href);
+    return { opciones, elegido, nombre, estado: estado.error ? "error" : "listo", ctx: ctxVivo ?? ctxBase, usados };
+  }
+  return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
 }
 
 export async function modeloPrivado(local: string | null, d: DepsModelo = depsModeloDeVerdad()): Promise<ModeloPrivado> {

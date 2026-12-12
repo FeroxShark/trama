@@ -52,6 +52,9 @@ export type Deps = {
 
 type Proceso = {
   id: string;
+  modelo: string;
+  url: string;
+  ctx: number;
   hijo: ChildProcessByStdio<Writable, Readable, null>;
   salida: Promise<void>;
   detencion?: Promise<void>;
@@ -86,6 +89,7 @@ export function crearPrivado(deps: Deps) {
   let turno: Turno | undefined;
   let preparando = false;
   let cerrando: Promise<void> | undefined;
+  const usadosPorChat = new Map<string, number>();
 
   function verificarAbierta(): void {
     if (cerrando) throw new ErrorPrivado("cerrada");
@@ -144,16 +148,7 @@ export function crearPrivado(deps: Deps) {
     return m;
   }
 
-  async function preparar(chat: registro.Chat): Promise<Proceso> {
-    const actual = vivo;
-    if (actual?.id === chat.id && !actual.detencion) {
-      await revisarModelo();
-      return actual;
-    }
-    if (actual) await detener(actual);
-    verificarAbierta();
-
-    const m = await revisarModelo();
+  async function lanzarProceso(chat: registro.Chat, m: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
     let env: Record<string, string>;
     try {
       env = entornoPrivado({ ...m, lang: deps.lang });
@@ -178,7 +173,7 @@ export function crearPrivado(deps: Deps) {
 
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
-    const proceso: Proceso = { id: chat.id, hijo, salida };
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, hijo, salida };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -197,6 +192,12 @@ export function crearPrivado(deps: Deps) {
       for (const crudo of eventos) {
         if (crudo.tipo === "permiso" || cerrando || vivo !== proceso) continue;
         const evento = sinErrorCrudo(crudo);
+        if (evento.tipo === "contexto") {
+          const n = registro.tokensDeUso(evento.usage);
+          if (n !== null) usadosPorChat.set(chat.id, n);
+        } else if (evento.tipo === "aviso" && evento.aviso.clase === "compacto") {
+          usadosPorChat.delete(chat.id);
+        }
         if (evento.tipo === "fin") {
           terminarTurno(proceso, evento, true);
           continue;
@@ -230,7 +231,23 @@ export function crearPrivado(deps: Deps) {
     return proceso;
   }
 
+  async function preparar(chat: registro.Chat): Promise<Proceso> {
+    const actual = vivo;
+    if (actual?.id === chat.id && !actual.detencion) {
+      const m = await revisarModelo();
+      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx) return actual;
+      await detener(actual);
+      verificarAbierta();
+      return lanzarProceso(chat, m);
+    }
+    if (actual) await detener(actual);
+    verificarAbierta();
+    const m = await revisarModelo();
+    return lanzarProceso(chat, m);
+  }
+
   function cerrar(): Promise<void> {
+    usadosPorChat.clear();
     return cerrando ??= Promise.resolve().then(() => vivo ? detener(vivo) : undefined);
   }
   boveda.alCerrar(() => { void cerrar(); });
@@ -295,6 +312,7 @@ export function crearPrivado(deps: Deps) {
         if (vivo?.id === id) await detener(vivo);
         verificarAbierta();
         leerRegistro(() => registro.borrarChat(raiz, id));
+        usadosPorChat.delete(id);
         deps.emitir({ tipo: "registro" });
       } finally {
         preparando = false;
@@ -303,6 +321,15 @@ export function crearPrivado(deps: Deps) {
     ocupado() {
       verificarAbierta();
       return preparando || turno !== undefined;
+    },
+    usados(id: string): number | null {
+      verificarAbierta();
+      if (usadosPorChat.has(id)) return usadosPorChat.get(id)!;
+      try {
+        return registro.usadosDeHistorial(leerRegistro(() => registro.historial(raiz, id)));
+      } catch {
+        return null;
+      }
     },
     cerrar,
   };

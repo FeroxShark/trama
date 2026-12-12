@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
 import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
-import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
+import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
@@ -35,6 +35,7 @@ export function respuestaSinLinux(canal: string): unknown {
     return { disponible: false, falta: ["linux"], existe: false, abierta: false, pantalla: null, bloqueoMin: 15 };
   }
   if (canal === "privado:ajustes") return { ...DEFECTOS };
+  if (canal === "privado:modelo-info") return { opciones: [], elegido: null, nombre: null, estado: "apagado", ctx: null, usados: null };
   return falta();
 }
 
@@ -202,6 +203,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       if (puertoLoopback(m.url) !== deps.sitio.puerto) throw new ErrorModelo("modelo");
       return m;
     },
+    modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
     pantalla: {
       mostrar: async (negra) => {
         // Sin negro, la persona lo eligió: se marca la bandera y la vista avisa que no se oscureció.

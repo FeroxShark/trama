@@ -352,6 +352,7 @@ export const CANALES = [
   ["privado:ajustes", "invoke", "ventana"],
   ["privado:ajustar", "invoke", "ventana"],
   ["privado:cambiarFrase", "invoke", "ventana"],
+  ["privado:modelo-info", "invoke", "ventana"],
   ["privado:evento", "on"],
   ["reporte:armar", "invoke"],
   ["reporte:anonimo", "invoke"],

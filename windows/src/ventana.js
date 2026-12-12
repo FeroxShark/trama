@@ -280,6 +280,7 @@ function crearCanalesVentana(o) {
     "privado:ajustes": () => ({ bloqueoMin: 15, pantallaNegra: true, local: null }),
     "privado:ajustar": privadoNoDisponible,
     "privado:cambiarFrase": privadoNoDisponible,
+    "privado:modelo-info": () => ({ opciones: [], elegido: null, nombre: null, estado: "apagado", ctx: null, usados: null }),
     // El paso de un reinicio que anota la página: la carcasa no lleva un reinicio en marcha (electron/reinicio-marcas.ts).
     "reinicio:marca": () => undefined,
     "app:recargar": (e) => {

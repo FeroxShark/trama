@@ -10,7 +10,7 @@ const invocar = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
 // tests/ventana.test.js comprueba que coinciden.
 const CANALES_VENTANA = [
   "lider:ir", "lider:ubicable", "claude:changelog", "trama:reiniciarVentana", "trama:notas", "trama:anterior", "trama:volverAnterior", "trama:avisoVuelta", "trama:avisoPath", "cuentas:login", "cuentas:limiteReset", "app:salir", "app:recargar", "app:pararTodo", "bandeja:textos", "espera:estado", "espera:notificar", "portapapeles:texto", "carpeta:elegir", "archivo:elegirLogo", "archivo:abrir", "archivo:abrirCarpeta", "archivo:guardarComo", "ventana:captura",
-  "privado:estado", "privado:crear", "privado:abrir", "privado:bloquear", "privado:listar", "privado:crearProyecto", "privado:nuevo", "privado:historial", "privado:enviar", "privado:parar", "privado:borrar", "privado:adjuntar", "privado:transcribir", "privado:tocar", "privado:ajustes", "privado:ajustar", "privado:cambiarFrase",
+  "privado:estado", "privado:crear", "privado:abrir", "privado:bloquear", "privado:listar", "privado:crearProyecto", "privado:nuevo", "privado:historial", "privado:enviar", "privado:parar", "privado:borrar", "privado:adjuntar", "privado:transcribir", "privado:tocar", "privado:ajustes", "privado:ajustar", "privado:cambiarFrase", "privado:modelo-info",
   "reinicio:marca", "volver:leer", "volver:guardar", "volver:anotar",
 ];
 // Lo que la carcasa le avisa a la página (no viene del motor): la notificación de un líder tocada.
