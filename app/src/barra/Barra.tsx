@@ -53,7 +53,8 @@ import { useEsperan } from "./esperan";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
-import { esAngosto, useAngosto, useAtras, useMedio } from "../angosto";
+import { esAngosto, esTactil, useAngosto, useAtras, useMedio } from "../angosto";
+import { useDeslizar } from "../deslizar";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista } from "./consumo-logica";
@@ -1261,6 +1262,12 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
+  const deslizarActivo = angosto && esTactil() && !!activa && !panel && !tapa;
+  useDeslizar(raiz, {
+    activo: deslizarActivo,
+    alDerecha: abierta ? undefined : volverALista,
+    alIzquierda: abierta ? cerrarChats : undefined,
+  });
 
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
@@ -2609,7 +2616,7 @@ export function Barra() {
       <div
         ref={raiz}
         className={`app ${MODO.captura && !MODO.interactivo ? "pointer-events-none" : ""}`}
-        style={{ "--ancho-barra": `${ancho}px` } as CSSProperties}
+        style={{ "--ancho-barra": `${ancho}px`, touchAction: deslizarActivo ? "pan-y pinch-zoom" : undefined } as CSSProperties}
         data-acople={acoplado ? "" : undefined}
         data-oculta={abiertaVista ? undefined : ""}
         data-panel={panel ?? undefined}
