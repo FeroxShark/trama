@@ -147,7 +147,7 @@
 
 .privado .pv-proyecto { font-weight: 600; color: var(--apagado); }
 .privado .pv-proyecto[aria-pressed="true"] { color: var(--texto); border-color: var(--borde-4); }
-.privado .pv-enlace-chat { padding-inline-start: var(--esp-6); }
+.privado .pv-enlace-chat { padding-inline: var(--esp-3) var(--esp-2); }
 .privado .pv-enlace-chat[aria-current] { background: var(--sup-2); }
 
 .pv-chat {
@@ -185,6 +185,9 @@
 }
 .pv-mensaje p { white-space: pre-wrap; }
 .pv-mensaje > * + * { margin-top: var(--esp-2); }
+.pv-mensaje :is(ul, ol) { padding-inline-start: var(--esp-6); }
+.pv-mensaje ul { list-style: disc; }
+.pv-mensaje ol { list-style: decimal; }
 .pv-propio {
   align-self: flex-end;
   max-width: 85%;
@@ -222,9 +225,15 @@
   resize: none;
 }
 .pv-composer textarea::placeholder { color: var(--inactivo); }
-.pv-dictado { display: grid; gap: var(--esp-1); justify-items: start; }
-.pv-dictado-nota { font-size: var(--letra-5); max-inline-size: 30rem; }
-.pv-dictado-estado { display: inline-flex; align-items: center; gap: var(--esp-1); color: var(--acento); }
+.pv-composer .pv-acciones { justify-content: flex-start; }
+.pv-composer .pv-acciones > button:last-child { margin-inline-start: auto; }
+.pv-dictado {
+  display: grid;
+  grid-template-rows: auto minmax(var(--esp-5), auto);
+  gap: var(--esp-1);
+  font-size: var(--letra-5);
+}
+.pv-dictado-estado { display: flex; align-items: center; gap: var(--esp-1); color: var(--acento); }
 .pv-dictado-estado::before { content: ""; inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: currentColor; }
 .pv-vacio { padding: var(--esp-5); }
 
@@ -233,4 +242,5 @@
   .pv-proyectos { max-height: 12rem; border-inline-end: 0; border-bottom: 1px solid var(--borde-3); }
   .pv-altas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pv-forma { padding: var(--esp-5); }
+  .pv-dictado { grid-template-rows: auto minmax(var(--alto-fila), auto); }
 }

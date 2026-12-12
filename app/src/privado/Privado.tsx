@@ -216,12 +216,14 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           <button className="pv-fila pv-proyecto" type="button" aria-pressed={proyecto === p} onClick={() => {
             if (proyecto !== p) setSeleccion({ proyecto: p, id: registro.chats.find((c) => c.proyecto === p)?.id ?? null });
           }}><Folder size={16} aria-hidden /><span>{p}</span></button>
-          {registro.chats.filter((c) => c.proyecto === p).map((c) =>
-            <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined}
+          {registro.chats.filter((c) => c.proyecto === p).map((c) => {
+            const titulo = c.titulo || t("privado.nuevoChat");
+            return <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined} title={titulo}
               key={c.id} onClick={() => setSeleccion({ proyecto: p, id: c.id })}>
-              <span>{c.titulo || t("privado.nuevoChat")}</span>
+              <span>{titulo}</span>
               {chat === c.id && <Check size={14} aria-hidden />}
-            </button>)}
+            </button>;
+          })}
         </div>)}
       </aside>
       {ids.map((id) => <ChatPrivado key={id} puente={puente} id={id} activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />)}

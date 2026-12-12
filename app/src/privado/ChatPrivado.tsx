@@ -302,6 +302,9 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
     : typeof puente.transcribir !== "function" ? ("privado.dictado.error.falta" as const)
     : null;
   const aviso = avisoDictado ?? (motivoApagado ? { texto: t(motivoApagado), error: false } : null);
+  const grabando = dictado === "grabando" ? t("privado.dictado.grabando") : null;
+  const transcribiendo = dictado === "transcribiendo";
+  const etiquetaDictado = t(claveEtiqueta(dictado));
   return <section className="pv-chat" aria-label={t("privado.conversacion")}>
     <div className="pv-historial" ref={historial} role="region" tabIndex={0} aria-label={t("privado.mensajes")} onScroll={(e) => {
       const panel = e.currentTarget;
@@ -333,21 +336,26 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
         <button type="button" disabled={carga !== "lista" || ocupado || adjuntando} onClick={() => archivo.current?.click()}>
           <Paperclip size={15} aria-hidden /> {t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}
         </button>
-        <div className="pv-dictado">
-          <button type="button" aria-pressed={dictado === "grabando"}
-            disabled={dictado === "transcribiendo" || (dictado === "reposo" && !puedeDictar)}
-            onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
-            {dictado === "grabando" ? <><span className="pv-dictado-estado">{t("privado.dictado.grabando")}</span><Square size={11} aria-hidden /></> : <Mic size={15} aria-hidden />}
-            {" "}{t(claveEtiqueta(dictado))}
-          </button>
-          <p className="pv-secundario pv-dictado-nota">{t("privado.dictado.nota")}</p>
-          {aviso && <p role="status" className={aviso.error ? "pv-error" : "pv-secundario"}>{aviso.texto}</p>}
-        </div>
+        <button type="button" aria-pressed={dictado === "grabando"}
+          aria-label={grabando ? `${grabando} ${etiquetaDictado}` : etiquetaDictado}
+          disabled={transcribiendo || (dictado === "reposo" && !puedeDictar)}
+          onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
+          {grabando ? <Square size={11} aria-hidden /> : <Mic size={15} aria-hidden />}
+          {" "}{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}
+        </button>
         {ocupado ? <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
           <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
         </button> : <button key="enviar" className="pv-primario" type="submit" disabled={!borrador.trim() || carga !== "lista" || adjuntando}>
           <ArrowUp size={16} aria-hidden /> {t("privado.enviar")}
         </button>}
+      </div>
+      <div className="pv-dictado">
+        <p className="pv-secundario">{t("privado.dictado.nota")}</p>
+        <div>
+          {grabando && <p className="pv-dictado-estado">{grabando}</p>}
+          {transcribiendo && <p className="pv-secundario">{etiquetaDictado}</p>}
+          {aviso && <p role="status" className={aviso.error ? "pv-error" : "pv-secundario"}>{aviso.texto}</p>}
+        </div>
       </div>
       {error !== null && <p role="alert" className="pv-error">{errorPrivado(error)}</p>}
     </form>
