@@ -58,6 +58,7 @@ import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista } from "./consumo-logica";
 import { claveBotonPrivado, mostrarBotonPrivado, panelParaVolver, puedeReportar } from "./privado-pie";
+import { puentePrivadoDeCaptura } from "../privado/captura-privado";
 import { marcarAbierto, usePrivadoAbierto } from "../privado/marca";
 import { alPedirAjustes, alPedirRamas } from "../paneles/ajustes-nav";
 import { alPedirItem } from "../paneles/tablero-abrir";
@@ -361,6 +362,7 @@ export function Barra() {
     setReporte({ captura, origen });
   };
   const [panel, setPanel] = useState<CualPanel | null>(() => {
+    if (MODO.captura === "privado") return "privado";
     const p = vueltaInicial()?.panel;
     return p && p in PANELES ? (p as CualPanel) : null;
   });
@@ -402,9 +404,10 @@ export function Barra() {
   useEffect(() => alLeerVista(() => vistaAhora.current), []);
   // La entrada «Privado» del pie: sólo si la ventana la tiene (`estado().disponible`). Lee la marca de la bóveda al
   // arrancar y la baja cuando se bloquea, aunque su vista esté cerrada (la vista sólo escucha mientras está montada).
+  const [puentePrivado] = useState(() => MODO.captura === "privado" ? puentePrivadoDeCaptura(MODO.variante) : main?.privado);
   const [privadoDisponible, setPrivadoDisponible] = useState(false);
   useEffect(() => {
-    const p = main?.privado;
+    const p = puentePrivado;
     if (!p) return;
     let vivo = true;
     void p.estado().then((e) => {
@@ -419,7 +422,7 @@ export function Barra() {
       vivo = false;
       salir();
     };
-  }, []);
+  }, [puentePrivado]);
   // La pastilla "Falta configurar" abre Ajustes en la categoría que corresponde.
   useEffect(
     () =>
@@ -2541,6 +2544,7 @@ export function Barra() {
         {panel ? (
           <Panel
             cual={panel}
+            puentePrivado={puentePrivado}
             barraAbierta={abiertaVista}
             alAlternarBarra={angosto ? volverALista : alternarBarra}
             alVolver={() => setPanel(null)}

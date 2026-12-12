@@ -9,7 +9,7 @@ import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { Fijo } from "../i18n/Fijo";
 import { Lado } from "../hilo/Lado";
-import { main } from "../puente";
+import type { PuentePrivado } from "../privado/tipos";
 import "./paneles.css";
 import "./lavado.css";
 import "./ajustes-vidrio.css";
@@ -35,6 +35,7 @@ export const PANELES: Record<CualPanel, ClaveSola> = {
 
 type Props = {
   cual: CualPanel;
+  puentePrivado: PuentePrivado | undefined;
   barraAbierta: boolean;
   alAlternarBarra: () => void;
   alVolver: () => void;
@@ -42,7 +43,7 @@ type Props = {
   tablero: PropsTablero;
 };
 
-export function Panel({ cual, barraAbierta, alAlternarBarra, alVolver, ramas, tablero }: Props) {
+export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVolver, ramas, tablero }: Props) {
   useIdioma();
   // El foco entra al panel al abrirlo (Tab sigue por su contenido) y, al cerrarlo, vuelve al botón del pie que lo abrió; Esc lo maneja la barra.
   const raiz = useRef<HTMLElement>(null);
@@ -63,10 +64,9 @@ export function Panel({ cual, barraAbierta, alAlternarBarra, alVolver, ramas, ta
         {/* La clave: al cambiar de panel el contenido entra de nuevo. */}
         <div key={cual} className={cual === "tablero" ? "pn pn-tablero" : cual === "ajustes" ? "pn pn-ajustes" : cual === "privado" ? "pn pn-privado" : "pn"} data-desliza>
           {cual === "privado" ? (
-            // La bóveda la da el main (sólo la ventana de Linux); sin ella no hay panel.
-            main?.privado ? (
+            puentePrivado ? (
               <Suspense fallback={null}>
-                <Privado puente={main.privado} />
+                <Privado puente={puentePrivado} />
               </Suspense>
             ) : null
           ) : cual === "ajustes" ? (

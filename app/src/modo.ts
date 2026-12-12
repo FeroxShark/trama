@@ -53,6 +53,8 @@ const CAPTURAS = [
   "aviso",
   "lider-aviso-cambio",
   // Los paneles del pie.
+  // Privado abre un chat de ejemplo (HILOS_VARIANTE=bloqueado: pide la frase; =crear: alta de la bóveda).
+  "privado",
   "ajustes",
   "ajustes-tema",
   "ramas",

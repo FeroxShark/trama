@@ -8,6 +8,7 @@
 #   estado: normal | hover | colapsado | cerrados | modelo | esfuerzo |
 #           trabajando | oculta | vacio | buscar | lider | lider-terminal | lider-nuevo | lider-nuevo-carpeta | lider-nuevo-proyecto | arbol |
 #           aviso | ajustes | ramas | ramas-confirmar | ramas-conflicto | ramas-lanzar | ramas-lanzar-error | estadisticas |
+#           privado[HILOS_VARIANTE=bloqueado|crear] (los PNG de las variantes llevan el sufijo correspondiente) |
 #           lider-trabajando | lider-mcp | lider-avisos | settle-confirmar | worker-vista | worker-vista-vivo |
 #           estadisticas-30 | estadisticas-medido | estadisticas-vacia | claude | claude-abierto | ocultos |
 #           lider-sistema | lider-tablero-dejado[HILOS_VARIANTE=respondida|cerrada|muchas] | lider-cambio-motor[menu|confirmar] | cuenta-lider | sistema | herramientas | lider-compactando |
@@ -47,10 +48,20 @@ set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 estado="${1:?estado}"; shift
 bin="$raiz/node_modules/electron/dist/electron"
+nombre="$estado"
+if [[ "$estado" == privado ]]; then
+  variante="${HILOS_VARIANTE:-}"
+  for arg in "$@"; do
+    [[ "$arg" == HILOS_VARIANTE=* ]] && variante="${arg#*=}"
+  done
+  case "$variante" in
+    bloqueado|crear) nombre="$estado-$variante" ;;
+  esac
+fi
 case "${DIR:-}" in
-  */*) out="$DIR/$estado.png" ;;
-  "") out="$raiz/bench-resultados/captura/$estado.png" ;;
-  *) out="$raiz/bench-resultados/captura/$DIR/$estado.png" ;;
+  */*) out="$DIR/$nombre.png" ;;
+  "") out="$raiz/bench-resultados/captura/$nombre.png" ;;
+  *) out="$raiz/bench-resultados/captura/$DIR/$nombre.png" ;;
 esac
 mkdir -p "$(dirname "$out")"
 
