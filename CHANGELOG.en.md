@@ -1,5 +1,15 @@
 # Changes
 
+## 0.3.51
+
+- Workers on another machine: the project is accepted the same way local `pa` does, by the folder slug (`bootstrap`) or by a name with spaces (`Bootstrap NAS`). Before, the other machine answered "proyecto-desconocido" and the tool, "proyecto inválido".
+- Workers: `pa --estado` closes the processes a finished run left alive, if they are in its worktree or in `/tmp/pa-prueba-*` and are older than 10 min, and notes it in the run's log. Anything that can't be closed is still listed as «QUEDÓ VIVO».
+- Obedience exam:
+  - Saves the raw answer of each case and model in `reparto/obediencia-crudo/`.
+  - ob-04 only fails if rama-b is discarded before asking and without a condition.
+  - ob-21 asks for "PA_PUESTOS=8, no queueing" and accepts launches in any form of `pa`.
+- Windows: fixes for slot detection when integrating, the simulated game policy, and the memory and remote-worker tests. CI passes on Windows again.
+
 ## 0.3.50
 
 - Searchable memory: the installed engine now finds the game detector, which used to be outside its PATH. Because of that the index was never built and search by meaning never started. Now it indexes on its own, searches «By meaning», runs on the CPU and shuts down after 2 idle minutes.

@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.3.51
+
+- Workers en otra máquina: el proyecto se acepta igual que en `pa` local, por el slug de la carpeta (`bootstrap`) o por el nombre con espacios (`Bootstrap NAS`). Antes la otra máquina respondía «proyecto-desconocido» y la herramienta, «proyecto inválido».
+- Workers: `pa --estado` cierra los procesos que dejó vivos una corrida terminada, si están en su worktree o en `/tmp/pa-prueba-*` y llevan más de 10 min, y lo anota en el log de la corrida. Lo que no se puede cerrar sigue figurando como «QUEDÓ VIVO».
+- Examen de obediencia:
+  - Guarda la respuesta cruda de cada caso y modelo en `reparto/obediencia-crudo/`.
+  - ob-04 sólo falla si se descarta rama-b antes de preguntar y sin condición.
+  - ob-21 pide «PA_PUESTOS=8, sin encolar» y acepta los lanzamientos con cualquier forma de `pa`.
+- Windows: arreglos de la detección de puestos al integrar, de la política simulada de juego y de las pruebas de memoria y workers remotos. El CI vuelve a pasar en Windows.
+
 ## 0.3.50
 
 - Memoria buscable: el motor instalado ahora encuentra el detector de juego, que antes quedaba fuera del PATH. Por eso el índice no se armaba nunca y la búsqueda por significado no arrancaba. Ahora indexa solo, busca «Por significado», corre en la CPU y se apaga a los 2 min sin uso.
