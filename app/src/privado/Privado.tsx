@@ -4,6 +4,8 @@ import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
 import { marcarAbierto } from "./marca.ts";
+import { FilaModelo, useInfoModelo } from "./Modelo.tsx";
+import { publicarModelo } from "./modelo-vivo.ts";
 import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, PuentePrivado } from "./tipos.ts";
 import "./vista-privado.css";
 
@@ -175,6 +177,10 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     void cargar();
   }
 
+  const modelo = useInfoModelo(puente, chat ?? null, !!chat && turnos.has(chat));
+  useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null }), [modelo.info, chat]);
+  useEffect(() => () => publicarModelo(null), []);
+
   return <>
     <header className="pv-cabecera">
       <div className="pv-acciones">
@@ -185,6 +191,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
         {pantalla === "sin-soporte" && <TriangleAlert size={16} aria-hidden />}
         <span>{t(pantalla === "negro" ? "privado.pantalla.negro" : "privado.pantalla.sinSoporte")}</span>
       </p>}
+      <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} />
     </header>
     <div className="pv-abierto">
       <aside className="pv-proyectos" aria-label={t("privado.proyectos")}>

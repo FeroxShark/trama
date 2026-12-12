@@ -179,6 +179,7 @@ import "../hilo/flujo/flujo.css";
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
 const Vista = lazy(() => import("../hilo/Vista").then((m) => ({ default: m.Vista })));
 const PanelContexto = lazy(() => import("../paneles/PanelContexto").then((m) => ({ default: m.PanelContexto })));
+const ContextoPrivado = lazy(() => import("../paneles/ContextoPrivado").then((m) => ({ default: m.ContextoPrivado })));
 
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
 /** La tira «Calientes» plegada: va en `colapsados` como un proyecto, con su propia clave (no es un proyecto, no puede chocar con un slug). */
@@ -2579,6 +2580,7 @@ export function Barra() {
       icono: <Layers size={16} strokeWidth={1.8} aria-hidden></Layers>,
       contenido: (
         <Suspense fallback={null}>
+          {panel === "privado" ? <ContextoPrivado acoplado alCerrar={alternarConsumo} /> : null}
           <PanelContexto acoplado lider={liderContexto} workers={workersContexto} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
         </Suspense>
       ),
@@ -2751,6 +2753,7 @@ export function Barra() {
             {centroEl}
         {consumoVista ? (
           <Suspense fallback={null}>
+            {panel === "privado" ? <ContextoPrivado alCerrar={alternarConsumo} /> : null}
             <PanelContexto lider={liderContexto} workers={workersContexto} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
           </Suspense>
         ) : null}

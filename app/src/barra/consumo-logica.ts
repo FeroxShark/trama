@@ -4,5 +4,6 @@
  * (`consumo`, preferencias.json) no se toca: al volver al chat queda abierto u oculto como estaba.
  */
 export function consumoALaVista(consumo: boolean, panel: string | null): boolean {
-  return consumo && !panel;
+  // Privado es la excepción: tiene su propio panel de contexto (ContextoPrivado.tsx).
+  return consumo && (!panel || panel === "privado");
 }

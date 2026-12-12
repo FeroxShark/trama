@@ -1635,3 +1635,8 @@
 .app[data-sin-consumo] .acople-divisor:has(+ .acople-zona[data-zona="abajo"]:not(:has(.acople-panel:not([data-panel="contexto"])))) {
   display: none;
 }
+
+/* En Privado se ve su propio panel (ContextoPrivado.tsx); el de líderes queda montado y escondido. */
+.app[data-panel="privado"] .cs:not([data-privado]) {
+  display: none;
+}

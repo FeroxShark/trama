@@ -3,11 +3,20 @@ import type { Evento } from "../../electron/lider-arma.ts";
 export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: "negro" | "sin-soporte" | null; bloqueoMin: number };
 export type AjustesPrivado = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
 export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
+export type InfoModelo = {
+  opciones: { id: string; nombre: string }[];
+  elegido: string | null;
+  nombre: string | null;
+  estado: "apagado" | "cargando" | "listo" | "error";
+  ctx: number | null;
+  usados: number | null;
+};
 export type ItemPrivado = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
 export type EventoPrivado =
   | { tipo: "chat"; id: string; evento: Evento }
   | { tipo: "turno"; id: string; enCurso: boolean }
   | { tipo: "registro" }
+  | { tipo: "modelo" }
   | { tipo: "bloqueada"; motivo: "pedido" | "inactividad" | "tope" | "oculta" | "recarga" | "murio" };
 export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 export interface PuentePrivado {
@@ -28,5 +37,6 @@ export interface PuentePrivado {
   ajustes(): Promise<AjustesPrivado & { locales?: { id: string; nombre: string }[] }>;
   ajustar(x: Partial<AjustesPrivado>): Promise<Res>;
   cambiarFrase(vieja: string, nueva: string): Promise<Res>;
+  modeloInfo(chatId?: string | null): Promise<InfoModelo | { ok: false; error: string }>;
   alEvento(fn: (e: EventoPrivado) => void): () => void;
 }

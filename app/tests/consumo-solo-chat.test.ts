@@ -14,6 +14,11 @@ test("con un panel del pie abierto el consumo no se ve, y sin panel manda lo rec
   assert.equal(consumoALaVista(false, null), false);
 });
 
+test("Privado es la excepción: ahí se ve su propio panel de contexto", () => {
+  assert.equal(consumoALaVista(true, "privado"), true);
+  assert.equal(consumoALaVista(false, "privado"), false);
+});
+
 test("la barra usa esa lógica y el CSS lo esconde sin desmontarlo, a cualquier ancho", () => {
   const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
   assert.match(barra, /consumoALaVista\(consumo(?:Vista)?, panel\)/);

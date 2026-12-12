@@ -52,6 +52,11 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   de cada turno, también con el `claude` ya vivo: si falla, el mensaje no se manda.
 - Sólo URLs de loopback. La carga en frío tarda más de un minuto: no bajar el tope de espera.
 
+- La vista muestra modelo, estado y tokens con `privado:modelo-info` (`infoModeloPrivado`), que sondea `/health`,
+  `/v1/models` y `/props` sin cargar nada ni pedir `/slots`. El relevo queda en el puerto con que se abrió la bóveda:
+  un modelo que sirve en otro puerto recién anda después de bloquear y abrir.
+- El panel derecho en Privado es `src/paneles/ContextoPrivado.tsx` (el de líderes queda montado y escondido).
+
 ## Cortes a mano
 
 - Título del chat: `tituloCorto` local, nunca un modelo remoto.

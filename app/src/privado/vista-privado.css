@@ -244,3 +244,44 @@
   .pv-forma { padding: var(--esp-5); }
   .pv-dictado { grid-template-rows: auto minmax(var(--alto-fila), auto); }
 }
+
+/* --- El modelo local: la fila de la cabecera y el resumen del panel derecho --- */
+.pv-modelo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  min-height: var(--alto-boton);
+}
+.privado .pv-modelo select {
+  max-width: 100%;
+  min-height: var(--alto-boton);
+  padding: var(--esp-1) var(--esp-2);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+.privado .pv-modelo select:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.pv-modelo-tokens { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.pv-modelo-estado { display: inline-flex; align-items: center; gap: var(--esp-1); }
+.pv-modelo-estado svg { flex-shrink: 0; }
+.pv-modelo-estado[data-estado="apagado"] { color: var(--inactivo); }
+.pv-modelo-estado[data-estado="cargando"] { color: var(--acento); }
+.pv-modelo-estado[data-estado="error"] { color: var(--fallo-texto); }
+.pv-modelo-estado[data-estado="cargando"] svg { animation: pv-giro 1.4s linear infinite; }
+@keyframes pv-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pv-modelo-estado[data-estado="cargando"] svg { animation: none; }
+}
+
+.pv-resumen { display: grid; align-content: start; gap: var(--esp-6); line-height: 1.5; }
+.pv-resumen :is(p, h3) { margin: 0; }
+.pv-resumen section { display: grid; justify-items: start; gap: var(--esp-2); }
+.pv-resumen h3 { color: var(--inactivo); font-size: var(--letra-5); font-weight: 600; }
+.pv-resumen-nombre { color: var(--texto); font-size: var(--letra-7); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pv-medidor { width: 100%; height: var(--esp-2); overflow: hidden; border-radius: var(--r-xs); background: var(--sup-2); }
+.pv-medidor i { display: block; height: 100%; background: var(--acento); }
+.pv-medidor[data-lleno] i { background: var(--decision-texto); }

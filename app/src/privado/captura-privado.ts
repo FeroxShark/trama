@@ -73,6 +73,14 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     ajustes: async () => ({ bloqueoMin: estado.bloqueoMin, pantallaNegra: false, local: null }),
     ajustar: falta,
     cambiarFrase: falta,
+    modeloInfo: async () => ({
+      opciones: [{ id: "qwen-local", nombre: "Qwen 3.8 sin censura" }, { id: "bonsai-local", nombre: "Bonsai 2" }],
+      elegido: "qwen-local",
+      nombre: "Qwen 3.8 sin censura",
+      estado: variante === "cargando" ? "cargando" : "listo",
+      ctx: 32768,
+      usados: variante === "cargando" ? null : 12480,
+    }),
     alEvento: () => () => {},
   };
 }

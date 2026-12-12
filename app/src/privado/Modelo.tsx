@@ -1,0 +1,129 @@
+// Qué modelo local usa Privado y cuánto contexto lleva el chat: la fila de la cabecera y el resumen del panel derecho.
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { CircleCheck, CircleDashed, LoaderCircle, TriangleAlert } from "lucide-react";
+import { locale, t } from "../i18n/index.ts";
+import { useIdioma } from "../i18n/react.ts";
+import { useModeloVivo } from "./modelo-vivo.ts";
+import type { InfoModelo, PuentePrivado } from "./tipos.ts";
+import "./vista-privado.css";
+
+/** Desde acá el chat está por llenar el contexto: se dice con palabras. */
+const CASI_LLENO = 85;
+const ICONOS = { apagado: CircleDashed, cargando: LoaderCircle, listo: CircleCheck, error: TriangleAlert } as const;
+
+const miles = (n: number) => n.toLocaleString(locale());
+
+/** El modelo y el uso del chat: se relee con cada aviso de la carpeta y, por si cambia por fuera, cada tanto. */
+export function useInfoModelo(puente: PuentePrivado, chat: string | null, turnoEnCurso: boolean) {
+  const [leido, setLeido] = useState<{ info: InfoModelo; chat: string | null } | null>(null);
+  const pedido = useRef(0);
+  const leer = useCallback(async () => {
+    const n = ++pedido.current;
+    try {
+      const r = await puente.modeloInfo(chat);
+      if (n === pedido.current && !("ok" in r)) setLeido({ info: r, chat });
+    } catch {
+      // Se vuelve a intentar en la próxima lectura.
+    }
+  }, [puente, chat]);
+
+  useEffect(() => {
+    void leer();
+    const salir = puente.alEvento((e) => {
+      if (e.tipo === "modelo" || (e.tipo === "chat" && e.id === chat && (e.evento.tipo === "contexto" || e.evento.tipo === "fin"))) void leer();
+    });
+    return () => {
+      pedido.current++;
+      salir();
+    };
+  }, [puente, chat, leer, turnoEnCurso]);
+
+  const cargando = leido?.info.estado === "cargando";
+  useEffect(() => {
+    const reloj = setInterval(() => void leer(), cargando ? 3000 : 15_000);
+    return () => clearInterval(reloj);
+  }, [leer, cargando]);
+
+  // Lo usado es de un chat: al cambiar de chat no se muestra el número del anterior.
+  const info = leido && (leido.chat === chat ? leido.info : { ...leido.info, usados: null });
+  return { info, leer };
+}
+
+export function EstadoModelo({ estado }: { estado: InfoModelo["estado"] }) {
+  const Icono = ICONOS[estado];
+  return <span className="pv-modelo-estado" data-estado={estado} role="status">
+    <Icono size={15} aria-hidden /> {t(`privado.modelo.${estado}`)}
+  </span>;
+}
+
+export function lecturaTokens(info: InfoModelo): string {
+  if (info.ctx === null) return t("privado.tokens.sinLimite");
+  return info.usados === null
+    ? t("privado.tokens.limite", { m: miles(info.ctx) })
+    : t("privado.tokens.usados", { n: miles(info.usados), m: miles(info.ctx) });
+}
+
+export function FilaModelo({ puente, info, releer }: { puente: PuentePrivado; info: InfoModelo | null; releer: () => Promise<void> }) {
+  const id = useId();
+  const [aviso, setAviso] = useState<"cambio" | "noCambio" | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  if (!info) return <p className="pv-modelo pv-secundario">{t("privado.modelo.leyendo")}</p>;
+
+  async function elegir(local: string) {
+    setGuardando(true);
+    setAviso(null);
+    let bien = false;
+    try {
+      bien = (await puente.ajustar({ local })).ok;
+    } catch {
+      bien = false;
+    }
+    await releer();
+    setGuardando(false);
+    setAviso(bien ? "cambio" : "noCambio");
+  }
+
+  const conocido = info.opciones.some((o) => o.id === info.elegido);
+  return <div className="pv-modelo">
+    {info.opciones.length > 0 ? <>
+      <label className="pv-secundario" htmlFor={id}>{t("privado.modelo.elegir")}</label>
+      <select id={id} value={conocido ? info.elegido! : ""} disabled={guardando} onChange={(e) => void elegir(e.currentTarget.value)}>
+        {!conocido && <option value="" disabled>{info.nombre ?? t("privado.modelo.ninguno")}</option>}
+        {info.opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+      </select>
+      <EstadoModelo estado={info.estado} />
+      <span className="pv-modelo-tokens">{lecturaTokens(info)}</span>
+    </> : <span className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> {t("privado.modelo.ninguno")}</span>}
+    {aviso && <p role="status" className={aviso === "cambio" ? "pv-secundario" : "pv-error"}>{t(`privado.modelo.${aviso}`)}</p>}
+  </div>;
+}
+
+export function ResumenModelo() {
+  useIdioma();
+  const vivo = useModeloVivo();
+  if (!vivo) return <p className="pv-resumen pv-secundario">{t("privado.contexto.bloqueado")}</p>;
+  const { info, chat } = vivo;
+  if (!info) return <p className="pv-resumen pv-secundario">{t("privado.modelo.leyendo")}</p>;
+  const pct = info.ctx !== null && info.usados !== null ? Math.min(100, Math.round((info.usados / info.ctx) * 100)) : null;
+  return <div className="pv-resumen">
+    <section>
+      <h3>{t("privado.modelo.titulo")}</h3>
+      <p className="pv-resumen-nombre">{info.nombre ?? t("privado.modelo.ninguno")}</p>
+      <EstadoModelo estado={info.estado} />
+    </section>
+    <section>
+      <h3>{t("privado.contexto.uso")}</h3>
+      <p className="pv-resumen-nombre">{lecturaTokens(info)}</p>
+      {pct !== null && <>
+        <div className="pv-medidor" role="meter" aria-label={t("privado.contexto.uso")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+          aria-valuetext={lecturaTokens(info)} data-lleno={pct >= CASI_LLENO ? "" : undefined}>
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <p className="pv-secundario">{t("privado.contexto.quedan", { n: miles(Math.max(0, info.ctx! - info.usados!)), p: pct })}</p>
+        {pct >= CASI_LLENO && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t("privado.contexto.lleno")}</span></p>}
+      </>}
+      {pct === null && <p className="pv-secundario">{t(chat ? "privado.contexto.sinUso" : "privado.contexto.sinChat")}</p>}
+    </section>
+    <p className="pv-secundario">{t("privado.contexto.local")}</p>
+  </div>;
+}
