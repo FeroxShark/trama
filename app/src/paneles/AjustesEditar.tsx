@@ -140,7 +140,9 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
     const alFoco = () => {
       if (document.visibilityState === "hidden") return;
       fuentePaneles.remoto().then(
-        (r) => vivo.current && r.editable && setE((antes) => (antes?.editable ? { ...antes, escuchando: r.escuchando, accesos: r.accesos } : antes)),
+        (r) => vivo.current && r.editable && setE((antes) => (
+          antes?.editable ? { ...antes, escuchando: r.escuchando, accesos: r.accesos, avisoHttps: r.avisoHttps } : antes
+        )),
         () => {},
       );
     };
@@ -271,6 +273,17 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
       <div data-opc="ajustes.celGuia">
         <PasosCelular url={e.activo ? escucha : undefined} />
       </div>
+      {e.activo && e.avisoHttps ? (
+        <div className="pn-nota" role="status">
+          {e.avisoHttps.tipo === "operador" ? (
+            <>{t("ajustes.celHttpsOperador")} <code>sudo tailscale set --operator=$USER</code></>
+          ) : (
+            <>{t("ajustes.celHttpsActivar")}{" "}
+              <a className="wk-aa-enlace" href={e.avisoHttps.enlace} target="_blank" rel="noopener noreferrer">{t("ajustes.celHttpsEnlace")}</a>
+            </>
+          )}
+        </div>
+      ) : null}
       <Fijo k="ajustes.celularIntro" bloque className="pn-nota pn-intro" />
 
       <Dato nombre="ajustes.celAcceso" que="ajustes.celAccesoQue">

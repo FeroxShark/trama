@@ -37,9 +37,21 @@ const puertoTailnet = await libre();
 const puertoLocal = await libre();
 
 const tailscale = path.join(tmp, "tailscale");
+const configServe = path.join(tmp, "serve.json");
 writeFileSync(
   tailscale,
   `#!/bin/sh
+if [ "$1" = serve ] && [ -n "$TRAMA_PRUEBA_SERVE" ]; then
+  case "$2" in
+    status) if [ -f "$TRAMA_PRUEBA_SERVE" ]; then cat "$TRAMA_PRUEBA_SERVE"; else printf 'null'; fi ;;
+    --bg)
+      puerto=${"$"}{3#--https=}
+      printf '{"TCP":{"%s":{"HTTPS":true}},"Web":{"maquina.x.ts.net:%s":{"Handlers":{"/":{"Proxy":"%s"}}}}}' "$puerto" "$puerto" "$4" > "$TRAMA_PRUEBA_SERVE" ;;
+    --https=*) printf 'null' > "$TRAMA_PRUEBA_SERVE" ;;
+    *) exit 1 ;;
+  esac
+  exit
+fi
 [ "$1" = status ] || exit 1
 printf '{"BackendState":"Running","MagicDNSSuffix":"x.ts.net.","Self":{"TailscaleIPs":["127.0.0.1"],"DNSName":"maquina.x.ts.net.","UserID":1}}'
 `,
@@ -113,7 +125,20 @@ test("modo local: sin remoto.json sólo hay 127.0.0.1; Ajustes prende la tailnet
   assert.equal(await codigo(puertoLocal, "localhost"), 200);
   assert.equal(await codigo(puertoLocal, "maquina.x.ts.net"), 403, "el servidor local no acepta el nombre de la tailnet");
 
-  await fn("remoto:guardar")(nav, { activo: false, puerto: puertoTailnet, dispositivos: ["celu"] });
+  // El motor anuncia HTTPS cuando el CLI ya pudo crearlo, y sigue escuchando HTTP para el proxy.
+  process.env.TRAMA_PRUEBA_SERVE = configServe;
+  try {
+    const https = (await fn("remoto:guardar")(nav, { activo: true, puerto: puertoTailnet, dispositivos: ["celu"] })) as { escuchando: string[] };
+    const puertoHttps = puertoTailnet === 8443 ? "" : ":8443";
+    assert.deepEqual(https.escuchando, [`https://maquina.x.ts.net${puertoHttps}/`]);
+    const leidoHttps = (await fn("remoto:leer")(ventana)) as { escuchando: string[] };
+    assert.deepEqual(leidoHttps.escuchando, https.escuchando);
+    assert.equal(await codigo(puertoTailnet, "maquina.x.ts.net"), 403);
+
+    await fn("remoto:guardar")(nav, { activo: false, puerto: puertoTailnet, dispositivos: ["celu"] });
+  } finally {
+    delete process.env.TRAMA_PRUEBA_SERVE;
+  }
   assert.equal(await codigo(puertoTailnet, "maquina.x.ts.net"), 0, "apagado desde Ajustes: se cierra en el acto");
   assert.equal(await codigo(puertoLocal, "localhost"), 200);
 });

@@ -220,7 +220,10 @@ export async function llamarRemoto(canal: string, args: unknown[], cliente: stri
  * El servidor de la tailnet (remoto-armar.ts) se anota acá para que Ajustes pueda decirle "releé remoto.json" y preguntarle
  * dónde escucha, sin que el núcleo lo importe. Sin servidor (bench, captura, motor sin armar) no hay enlace: no escucha nada.
  */
-export type EnlaceRemoto = { recargar(): Promise<void>; escuchando(): string[] };
+export type EnlaceRemoto = {
+  recargar(): Promise<void>;
+  estado(): { escuchando: string[]; avisoHttps?: import("./remoto-https.ts").AvisoHttpsRemoto };
+};
 let enlaceRemoto: EnlaceRemoto | null = null;
 export const ponerEnlaceRemoto = (e: EnlaceRemoto | null) => void (enlaceRemoto = e);
 
@@ -1844,14 +1847,16 @@ export function armarNucleo() {
     // Por red (el celular, o un navegador sin ser el local) no hay acceso por la tailnet que editar. En la PC sin Tailscale se explica cómo instalarlo.
     if (!esPc(e)) return { version: 1, editable: false };
     if (!capacidades().tailscale) return { version: 1, editable: false, sinTailscale: plataformaActual() };
-    return { version: 1, editable: true, ...(await leerEditable()), escuchando: enlaceRemoto?.escuchando() ?? [], accesos: await accesos.leer() };
+    // Al volver de habilitar HTTPS en Tailscale se vuelve a intentar en el acto.
+    if (enlaceRemoto?.estado().avisoHttps) await enlaceRemoto.recargar();
+    return { version: 1, editable: true, ...(await leerEditable()), ...(enlaceRemoto?.estado() ?? { escuchando: [] }), accesos: await accesos.leer() };
   });
   manejar("remoto:guardar", async (e, config: unknown) => {
     if (!esPc(e)) throw errorT("main.remotoSoloPc");
     const c = await guardarConfig(config);
     await accesos.olvidar(c.dispositivos);
     await enlaceRemoto?.recargar();
-    return { version: 1, editable: true, ...c, escuchando: enlaceRemoto?.escuchando() ?? [], accesos: await accesos.leer() };
+    return { version: 1, editable: true, ...c, ...(enlaceRemoto?.estado() ?? { escuchando: [] }), accesos: await accesos.leer() };
   });
   // Los umbrales del anillo de contexto (B16): el relevo del líder y el autocompact.
   // `tope`: «Contexto antes de compactar» (modelos.json + PA_AUTOCOMPACT): el anillo de un líder lo resuelve por su modelo (autocompact-tope.ts).

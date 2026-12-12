@@ -19,6 +19,7 @@ import { log, silencio } from "./log.js";
 import { contarClientes, escuchar, llamarRemoto, ponerEnlaceRemoto, soltarRemoto } from "./nucleo.js";
 import { ESTADO } from "./pa.js";
 import { crearRemoto, leerConfig, lectorRevocados, REVOCADOS_ARCHIVO } from "./remoto.js";
+import { remotoHttps, type AvisoHttpsRemoto } from "./remoto-https.ts";
 import { permitido, tailnet } from "./tailnet.js";
 import { crearRemotoLocal, IP_LOCAL, modoLocal, puertoLocal } from "./modo-local.js";
 
@@ -88,11 +89,16 @@ function armarTailnet(o: OpcionesArmar) {
   const archivo = path.join(ESTADO, "remoto.json");
   let cfg = leerConfig(archivo);
   const red = tailnet();
+  const https = remotoHttps(path.join(ESTADO, "remoto-https.json"));
   const corte = revocacionDeWorkers(process.env, ESTADO);
   /** El nodo (identidad estable) de cada IP que preguntó: la revocación es por nodo y las conexiones son por IP. */
   const nodos = new Map<string, string | undefined>();
   /** `faltan`: las IPs de Tailscale en las que no se pudo escuchar (se reintentan en cada vuelta, aunque la firma no cambie). */
-  let actual: { firma: string; urls: string[]; servidores: http.Server[]; quitar: () => void; faltan: string[]; abrir: (ip: string) => Promise<http.Server>; cortar: () => void } | null = null;
+  let actual: {
+    firma: string; url: string; aviso?: AvisoHttpsRemoto; anunciada?: string;
+    servidores: http.Server[]; quitar: () => void; faltan: string[];
+    abrir: (ip: string) => Promise<http.Server>; cortar: () => void;
+  } | null = null;
   let intentos = 0;
 
   function desarmar() {
@@ -105,24 +111,34 @@ function armarTailnet(o: OpcionesArmar) {
     actual = null;
   }
 
+  async function publicar(servidor: NonNullable<typeof actual>, nombre: string, ips: string[], c: NonNullable<typeof cfg>) {
+    const r = await https.preparar(nombre, ips.filter((ip) => !servidor.faltan.includes(ip)), c.puerto);
+    servidor.url = r.url;
+    servidor.aviso = r.aviso;
+    if (r.url !== servidor.anunciada) {
+      console.error(`[remoto] ${r.url} (sólo tailnet; dispositivos: ${c.dispositivos.join(", ")})`);
+      servidor.anunciada = r.url;
+    }
+  }
+
   /** Se pone al día con lo que dice Tailscale. `true` si quedó escuchando. */
   async function armar(): Promise<boolean> {
     const c = (cfg = leerConfig(archivo));
     if (!c) {
       desarmar();
+      await https.apagar(async () => (await red.yo())?.nombre);
       return true;
     }
     const yo = await red.yo();
     const firma = yo ? JSON.stringify([yo.nombre, [...yo.ips].sort(), c.puerto, c.dispositivos]) : "";
-    if (actual?.firma === firma) {
-      if (!actual.faltan.length) return true;
+    if (yo && actual?.firma === firma) {
       // Sólo se había podido escuchar en alguna de las IPs: se reintentan las que faltan.
-      const yaActual = actual;
-      const abiertos = await Promise.allSettled(yaActual.faltan.map((ip) => yaActual.abrir(ip)));
-      const faltan: string[] = [];
-      abiertos.forEach((r, i) => (r.status === "fulfilled" ? yaActual.servidores.push(r.value) : faltan.push(yaActual.faltan[i])));
-      if (actual === yaActual) yaActual.faltan = faltan;
-      else for (const r of abiertos) if (r.status === "fulfilled") { r.value.close(); r.value.closeAllConnections(); }
+      const servidor = actual;
+      const abiertos = await Promise.allSettled(servidor.faltan.map((ip) => servidor.abrir(ip)));
+      const faltan = servidor.faltan.filter((_, i) => abiertos[i].status === "rejected");
+      servidor.servidores.push(...abiertos.flatMap((a) => a.status === "fulfilled" ? [a.value] : []));
+      servidor.faltan = faltan;
+      await publicar(servidor, yo.nombre, yo.ips, c);
       return !faltan.length;
     }
     if (actual) {
@@ -159,8 +175,8 @@ function armarTailnet(o: OpcionesArmar) {
     const url = `http://${yo.nombre}:${c.puerto}/`;
     const quitarDifusion = escuchar(remoto.difundir);
     const quitarClientes = contarClientes(remoto.conectados);
-    actual = { firma, urls: [url], servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: (ip) => remoto.escuchar(ip, c.puerto), cortar: remoto.cortarRevocados };
-    console.error(`[remoto] ${url} (sólo tailnet; dispositivos: ${c.dispositivos.join(", ")})`);
+    actual = { firma, url, servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: (ip) => remoto.escuchar(ip, c.puerto), cortar: remoto.cortarRevocados };
+    await publicar(actual, yo.nombre, yo.ips, c);
     // Con alguna IP sin abrir devuelve false: el ciclo reintenta pronto en vez de esperar el respaldo de 5 min.
     return !faltan.length;
   }
@@ -198,10 +214,10 @@ function armarTailnet(o: OpcionesArmar) {
   let hijo: ChildProcess | null = null;
   let calma: NodeJS.Timeout | null = null;
   function monitor() {
-    if (hijo) return;
+    if (hijo || process.platform !== "linux") return;
     let p: ChildProcess;
     try {
-      p = spawn(process.env.HILOS_IP || "ip", ["-o", "monitor", "address", "dev", "tailscale0"], { stdio: ["ignore", "pipe", "ignore"] });
+      p = spawn(process.env.HILOS_IP || "ip", ["-o", "monitor", "address", "dev", "tailscale0"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     } catch {
       return;
     }
@@ -225,6 +241,7 @@ function armarTailnet(o: OpcionesArmar) {
     if (proximo) clearTimeout(proximo);
     proximo = null;
     await revisar();
+    if (proximo) clearTimeout(proximo);
     // Apagado: ni reloj ni `ip monitor`; vuelve cuando Ajustes lo prenda (`recargar`).
     if (!cfg) {
       hijo?.kill();
@@ -244,6 +261,9 @@ function armarTailnet(o: OpcionesArmar) {
       intentos = 0;
       await ciclo();
     },
-    escuchando: () => actual?.urls ?? [],
+    estado: () => ({
+      escuchando: actual ? [actual.url] : [],
+      ...(actual?.aviso ? { avisoHttps: actual.aviso } : {}),
+    }),
   });
 }

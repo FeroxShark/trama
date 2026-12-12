@@ -64,6 +64,7 @@
 .cel-paso-c {
   min-width: 0;
   flex: 1;
+  container-type: inline-size;
 }
 .cel-paso-t {
   color: var(--texto);
@@ -147,6 +148,16 @@
   border-radius: var(--r-cap);
   font-family: var(--font-sans);
   font-size: var(--letra-4);
+}
+/* En un panel angosto, el QR pasa abajo y le deja ancho a la dirección completa. */
+@container (max-width: 25rem) {
+  .cel-abrir {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cel-qr {
+    align-self: center;
+  }
 }
 @media (max-width: 35rem) {
   .cel-abrir {

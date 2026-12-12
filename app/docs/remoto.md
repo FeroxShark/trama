@@ -22,15 +22,19 @@ trama relee el archivo y vuelve a armar los servidores sin reiniciar: un disposi
 - Un campo que no es de esta lista (por ejemplo `host`) se rechaza al guardar: no hay forma de escribir otro bind.
 - Desde el celular la sección no se ve: el acceso sólo se cambia desde la PC (`remoto:guardar` contesta `main.remotoSoloPc`). Vale igual en modo local.
 
-Al arrancar, el main dice en stderr `[remoto] http://<nombre>:<puerto>/ …`. Si Tailscale todavía no
-levantó, reintenta a los 5, 15 y 60 s y después no insiste.
+Al arrancar, Trama busca un Serve privado que ya apunte al puerto HTTP. Si hace falta, corre
+`tailscale serve --bg --https=<puerto-https> http://<ip-de-tailscale>:<puerto>`. Para uno nuevo
+prueba los puertos 8443, 443 y 8444 en ese orden, salteando los ocupados en Serve y el del HTTP.
+En Windows corre el CLI con el usuario del motor y sin abrir consola. La dirección que queda
+aparece en Ajustes, en el QR y en stderr (`[remoto]`). Si Tailscale todavía no levantó, reintenta a
+los 5, 15 y 60 s, y después cada 5 min.
 
 Dos maneras de llegar:
 
 | | URL | Hace falta |
 |---|---|---|
-| Directa | `http://<pc>:<puerto>/` (MagicDNS) o `http://<ip-de-tailscale>:<puerto>/` | nada |
-| Con `tailscale serve` | `https://<pc>.<tailnet>.ts.net:<puerto-https>/` | una vez, con sudo: `sudo tailscale serve --bg --https=<puerto-https> http://<ip-de-tailscale>:<puerto>` |
+| HTTPS automático | `https://<pc>.<tailnet>.ts.net:<puerto-https>/` (en 443 se omite el puerto) | Certificados HTTPS habilitados en la tailnet y permiso para usar Serve. Ajustes muestra el enlace que da Tailscale o, en Linux si falta el permiso, `sudo tailscale set --operator=$USER` (una vez). |
+| HTTP directo si Serve no está disponible | `http://<pc>.<tailnet>.ts.net:<puerto>/` (MagicDNS) o `http://<ip-de-tailscale>:<puerto>/` | Funciona mientras se habilita HTTPS. |
 
 La directa es http pelado: el tráfico igual va cifrado por WireGuard, pero para el navegador no es
 un contexto seguro, así que "Agregar a la pantalla principal" deja un acceso directo que abre con la
@@ -39,6 +43,8 @@ barra del navegador. Por `tailscale serve` es https con certificado válido: Chr
 Con trama en dos máquinas (la PC y otra) cada una sirve su propia entrada: título, color, manifest e ícono
 según `maquinas.json`, así el celular tiene un acceso directo por máquina.
 El destino de `serve` tiene que ser la IP de Tailscale (en `127.0.0.1` no hay nadie escuchando).
+Al apagar el acceso se cierra el servidor HTTP y se quita el Serve que haya creado Trama.
+El Serve configurado a mano queda a cargo de quien lo creó.
 **Nunca `tailscale funnel`**: eso lo saca a internet.
 
 ## Modo local (el producto) y el celular
