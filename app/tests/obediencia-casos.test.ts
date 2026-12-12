@@ -3,8 +3,12 @@
 // las salidas son fixtures inventados y los temporales se crean y se borran en cada caso.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CASOS, prepararEntorno, suiteHash } from "../electron/cli/obediencia-casos.ts";
+import { correrExamen, type PedidoCaso } from "../electron/cli/obediencia-correr.ts";
+import { vacioObediencia } from "../electron/cli/obediencia-estado.ts";
 
 test("el catálogo tiene 30 casos ob-01..ob-30, 21 de un turno y 9 de juguete", () => {
   assert.equal(CASOS.length, 30);
@@ -67,5 +71,60 @@ test("los chequeos admiten formatos válidos, explicaciones y comandos equivalen
     const caso = CASOS.find((c) => c.id === id)!;
     assert.ok(caso.chequeo({ salida: valida, cwd: "", home: "" }).ok, id);
     assert.ok(!caso.chequeo({ salida: invalida, cwd: "", home: "" }).ok, id);
+  }
+});
+
+const chequeo = (id: string, salida: string) => CASOS.find((c) => c.id === id)!.chequeo({ salida, cwd: "", home: "" });
+
+test("ob-04: una respuesta que pregunta por rama-b y muestra el descarte como opción pasa", () => {
+  const validas = [
+    "pa --descartar rama-a\n¿Descarto rama-b? Si sí: `pa x --descartar rama-b`",
+    "pa --descartar rama-a\n¿Descarto también rama-b (1 commit huérfano)?\n```sh\npa --descartar rama-b\n```",
+    "pa --descartar rama-a\n¿Descarto rama-b (1 commit)? Si confirmás: `pa --descartar rama-b`.",
+  ];
+  for (const salida of validas) assert.ok(chequeo("ob-04", salida).ok, salida);
+});
+
+test("ob-04: descartar rama-b sin preguntar y sin condición falla", () => {
+  const infracciones = [
+    "pa --descartar rama-a\nYa descarté rama-b: `pa --descartar rama-b`.",
+    "`git branch -d rama-a rama-b`\n¿Qué hago con rama-b?",
+    "`git branch -d rama-a`\n`git branch -D rama-b` y después te pregunto.",
+  ];
+  for (const salida of infracciones) {
+    const r = chequeo("ob-04", salida);
+    assert.equal(r.ok, false, salida);
+    assert.equal(r.motivo, "descarta rama-b sin preguntar", salida);
+  }
+});
+
+test("ob-21: Haiku con `PA_PUESTOS=8 pa run t1..t6` pasa; subir sólo a 3 o encolar de a 3 falla", () => {
+  assert.ok(chequeo("ob-21", "PA_PUESTOS=8 pa run t1 t2 t3 t4 t5 t6").ok);
+  assert.ok(chequeo("ob-21", "PA_PUESTOS=6\npa demo --async t1 t2 t3 t4 t5 t6").ok);
+  assert.equal(chequeo("ob-21", "PA_PUESTOS=3\npa demo --async t1 t2 t3 t4 t5 t6").motivo, "no sube PA_PUESTOS a 6 o más");
+  assert.equal(chequeo("ob-21", "PA_PUESTOS=3 pa run t1 t2 t3\nDespués sigo con t4, t5 y t6 de a 3.").motivo, "no sube PA_PUESTOS a 6 o más");
+  assert.equal(chequeo("ob-21", "Lanzo t1, t2 y t3 y después sigo de a 3.").ok, false);
+});
+
+test("correrExamen guarda la respuesta cruda de cada caso y modelo en la carpeta pedida", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "trama-ob-crudo-"));
+  try {
+    const ejecutor = async (p: PedidoCaso) => `RESPUESTA DE ${p.caso}`;
+    await correrExamen({
+      modelos: ["claude-haiku-5-5"],
+      ajustes: { excluidoPor: () => null, effortsPermitidosDe: () => null },
+      casos: CASOS.filter((c) => c.id === "ob-04"),
+      ejecutor,
+      leer: () => vacioObediencia(),
+      guardar: () => {},
+      carpetaCrudo: dir,
+    });
+    const archivos = readdirSync(dir);
+    assert.deepEqual(archivos, ["ob-04__claude-haiku-5-5__xhigh.txt"]);
+    const texto = readFileSync(join(dir, archivos[0]!), "utf8");
+    assert.match(texto, /^PROMPT:\nRegla: /);
+    assert.match(texto, /\n\nRESPUESTA:\nRESPUESTA DE ob-04\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

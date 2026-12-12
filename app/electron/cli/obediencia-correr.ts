@@ -12,6 +12,7 @@ import {
   fusionarObediencia,
   guardarObediencia,
   leerObediencia,
+  rutaObediencia,
   type DatosExamen,
   type Obediencia,
   type PorCaso,
@@ -76,6 +77,11 @@ export interface OpcionesExamen {
   cerrado?: (grupo: string) => boolean;
   leer?: () => Obediencia;
   guardar?: (o: Obediencia) => void;
+  /**
+   * Carpeta de la respuesta cruda de cada caso y modelo (para auditar). Por defecto `<estado>/reparto/obediencia-crudo`, pero
+   * sólo si no se inyectó `guardar` (con `guardar` inyectado, las pruebas no escriben fuera de su memoria). `null` no guarda.
+   */
+  carpetaCrudo?: string | null;
   ahora?: () => string;
 }
 
@@ -153,10 +159,10 @@ export function planearExamen(modelos: string[], ajustes: AjustesExamen, o: { in
 }
 
 /** Un caso: entorno temporal, prompt con la regla, chequeo sobre la salida; el entorno se borra siempre. */
-async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor) {
+async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor, carpeta: string | null) {
   const ent = prepararEntorno(c);
   try {
-    const salida = await ejecutor({
+    const pedido = {
       caso: c.id,
       modelo: t.modelo,
       effort: t.effort,
@@ -166,12 +172,21 @@ async function correrCaso(c: CasoObediencia, t: Trabajo, ejecutor: Ejecutor) {
       home: ent.home,
       topeTurnos: c.topeTurnos,
       timeoutS: c.timeoutS * (FACTOR_TIEMPO[t.effort] ?? 1),
-    });
+    };
+    const salida = await ejecutor(pedido);
     if (!salida.trim()) throw new Error("respuesta vacía");
+    if (carpeta) guardarCrudo(carpeta, pedido, salida);
     return c.chequeo({ salida, cwd: ent.cwd, home: ent.home });
   } finally {
     ent.limpiar();
   }
+}
+
+/** Un archivo por caso, modelo y effort: el prompt y la respuesta cruda, para auditar un corrector. */
+function guardarCrudo(carpeta: string, p: PedidoCaso, salida: string): void {
+  const nombre = `${p.caso}__${p.modelo}__${p.effort}`.replace(/[^\w.-]+/g, "_") + ".txt";
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(path.join(carpeta, nombre), `PROMPT:\n${p.prompt}\n\nRESPUESTA:\n${salida}\n`);
 }
 
 /**
@@ -184,6 +199,8 @@ export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
   const guardar = o.guardar ?? ((x: Obediencia) => guardarObediencia(x));
   const ahora = o.ahora ?? (() => new Date().toISOString().replace(/\.\d+Z$/, "Z"));
   const hash = suiteHash(casos);
+  const porDefecto = o.guardar === undefined ? path.join(path.dirname(rutaObediencia()), "obediencia-crudo") : null;
+  const carpeta = o.carpetaCrudo === undefined ? porDefecto : o.carpetaCrudo;
   let obediencia = o.leer ? o.leer() : leerObediencia();
   const { trabajos, saltados } = planearExamen(o.modelos, o.ajustes, { incluirGratis: o.incluirGratis });
   const resumen: ResumenExamen = { corridos: [], saltados: [...saltados] };
@@ -235,7 +252,7 @@ export async function correrExamen(o: OpcionesExamen): Promise<ResumenExamen> {
         continue;
       }
       try {
-        const r = await correrCaso(c, t, ejecutor);
+        const r = await correrCaso(c, t, ejecutor, carpeta);
         porCaso[c.id] = r.ok;
         if (!r.ok) fallos.push({ caso: c.id, ok: false, motivo: r.motivo });
       } catch (e) {
