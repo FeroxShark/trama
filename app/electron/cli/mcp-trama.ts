@@ -88,6 +88,8 @@ const corto = (s: unknown, n: number) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 const SLUG = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
+/** El proyecto de `lanzar_worker`: slug o nombre del registry, que puede tener espacios por dentro (no al principio ni al final). */
+const PROYECTO_LANZAR = /^[A-Za-z0-9._](?:[A-Za-z0-9._ -]{0,98}[A-Za-z0-9._-])?$/;
 const SUELTO = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
 /** El id de una corrida de pa (`20261112-112822-1495239`). */
 const CORRIDA = /^\d{8}-\d{6}-\d+$/;
@@ -369,7 +371,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   if (nombre === "lanzar_worker") {
     const proyecto = texto(a.proyecto);
     const tarea = typeof a.tarea === "string" ? a.tarea.trim() : "";
-    if (!SLUG.test(proyecto)) falla("proyecto inválido");
+    if (!PROYECTO_LANZAR.test(proyecto)) falla("proyecto inválido");
     if (!tarea) falla("falta la tarea");
     const extra: string[] = [];
     for (const [k, flag] of [["modelo", "-m"], ["effort", "--effort"], ["tipo", "--tipo"], ["preset", "--preset"], ["advisor", "--advisor"]] as const) {
