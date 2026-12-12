@@ -127,11 +127,8 @@ export function crearPrivado(deps: Deps) {
     })();
   }
 
-  async function preparar(chat: registro.Chat): Promise<Proceso> {
-    if (vivo?.id === chat.id && !vivo.detencion) return vivo;
-    if (vivo) await detener(vivo);
-    verificarAbierta();
-
+  // Corre antes de cada turno: un servidor reiniciado vuelve a los límites de su unit.
+  async function revisarModelo(): ReturnType<Deps["modelo"]> {
     let m: Awaited<ReturnType<Deps["modelo"]>>;
     try {
       m = await deps.modelo();
@@ -140,6 +137,19 @@ export function crearPrivado(deps: Deps) {
       throw new ErrorPrivado(codigoDeModelo(error));
     }
     verificarAbierta();
+    return m;
+  }
+
+  async function preparar(chat: registro.Chat): Promise<Proceso> {
+    const actual = vivo;
+    if (actual?.id === chat.id && !actual.detencion) {
+      await revisarModelo();
+      return actual;
+    }
+    if (actual) await detener(actual);
+    verificarAbierta();
+
+    const m = await revisarModelo();
     let env: Record<string, string>;
     try {
       env = entornoPrivado({ ...m, lang: deps.lang });

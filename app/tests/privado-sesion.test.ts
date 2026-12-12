@@ -238,6 +238,51 @@ test("si el servidor expone sus prompts, el error llega como slots y no se lanza
   assert.equal(procesos.length, 0);
 });
 
+test("antes de cada turno se revisa el modelo: si deja de servir, el mensaje no llega y claude sigue vivo", async (t) => {
+  let falla = false;
+  const { privado, procesos, turnos } = doble(t, async () => {
+    if (falla) throw Object.assign(new Error("volcado"), { codigo: "volcado" });
+    return modelo;
+  });
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "Primera consulta");
+  const { hijo } = procesos[0];
+  hijo.linea({ type: "result", is_error: false });
+  await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+  const entrada = hijo.entrada;
+  const historial = privado.historial(id);
+  falla = true;
+  await assert.rejects(privado.enviar(id, "No tiene que llegar"), { codigo: "volcado" });
+  assert.equal(hijo.entrada, entrada);
+  assert.deepEqual(privado.historial(id), historial);
+  assert.deepEqual(turnos, [true, false]);
+  assert.equal(privado.ocupado(), false);
+  assert.equal(hijo.stdin.writableEnded, false);
+  assert.equal(hijo.termino, false);
+  falla = false;
+  await privado.enviar(id, "Vuelve a andar");
+  assert.equal(procesos.length, 1);
+  assert.ok(hijo.entrada.endsWith(lineaUsuario("Vuelve a andar")));
+});
+
+test("con el modelo sano se lo consulta una sola vez por turno, también al lanzar", async (t) => {
+  let consultas = 0;
+  const { privado, procesos } = doble(t, async () => {
+    consultas++;
+    return modelo;
+  });
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  for (const turno of [1, 2, 3]) {
+    await privado.enviar(id, `Consulta ${turno}`);
+    assert.equal(consultas, turno);
+    procesos[0].hijo.linea({ type: "result", is_error: false });
+    await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+  }
+  assert.equal(procesos.length, 1);
+});
+
 test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t) => {
   const modeloPendiente = Promise.withResolvers<typeof modelo>();
   const { privado, procesos } = doble(t, () => modeloPendiente.promise);
