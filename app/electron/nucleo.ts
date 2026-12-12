@@ -126,6 +126,7 @@ import { DIR, leerStatusline, SESIONES, type Statusline } from "./statusline.js"
 import * as tablero from "./tablero.js";
 import { proximoReinicio } from "./uso.ts";
 import { log, silencio } from "./log.js";
+import { privadoAbierta } from "./privado/estado.ts";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
 import { identidadDe } from "./identidad.ts";
 import { leerMaquinas, SOLA, type Maquina } from "./maquinas-config.ts";
@@ -2365,6 +2366,7 @@ export function armarNucleo() {
   manejar("lider:estilo", (_e, x: { sid: string; estilo: string }) => lider.ponerEstilo(String(x?.sid ?? ""), x?.estilo));
   // Un error del renderer (la ventana o el celular): al log, acotado (quien lo manda no es de fiar en tamaño).
   manejar("bitacora:escribir", (e, x: { donde?: unknown; detalle?: unknown }) => {
+    if (privadoAbierta()) return;
     const donde = String(x?.donde ?? "?").slice(0, 60);
     log.escribir("error", `renderer/${quien(e)} ${donde}`, String(x?.detalle ?? "").slice(0, 8192));
   });

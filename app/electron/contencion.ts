@@ -18,6 +18,7 @@ export function vigilarPagina(
   o: {
     log: Bitacora;
     tope: ReturnType<typeof crearTope>;
+    callado?: () => boolean;
     /** Vuelve a cargar la misma página. */
     recargar(): void;
     /** Deja el cartel en vez de reintentar. */
@@ -39,14 +40,15 @@ export function vigilarPagina(
   wc.on("did-fail-load", (_e, codigo: number, descripcion: string, url: string, principal: boolean) => {
     // -3: la carga se abortó porque otra la pisó (una recarga). Sólo importa la página principal.
     if (codigo === -3 || principal === false) return;
-    o.log.escribir("error", "renderer did-fail-load", `${descripcion} (${codigo}) ${url}`);
+    const detalle = `${descripcion} (${codigo})`;
+    o.log.escribir("error", "renderer did-fail-load", o.callado?.() ? detalle : `${detalle} ${url}`);
   });
   wc.on("unresponsive", () => o.log.escribir("aviso", "renderer", "la ventana no responde"));
   wc.on("responsive", () => o.log.escribir("info", "renderer", "la ventana volvió a responder"));
   // Electron 44 manda un solo objeto; el formato viejo traía (nivel, mensaje, línea, origen).
   wc.on("console-message", (d: { level?: string; message?: string; lineNumber?: number; sourceId?: string }, ...viejo: unknown[]) => {
     const error = d?.level === "error" || viejo[0] === 3;
-    if (!error) return;
+    if (!error || o.callado?.()) return;
     const mensaje = d?.message ?? String(viejo[1] ?? "");
     const origen = d?.sourceId ?? String(viejo[3] ?? "");
     const linea = d?.lineNumber ?? viejo[2];

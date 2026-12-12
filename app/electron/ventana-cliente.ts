@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { cerrarDelTodo } from "./cierre.js";
 import { log, silencio } from "./log.js";
+import { privadoAbierta } from "./privado/estado.js";
 import { vueltaDelMotor } from "./relanzar.js";
 import { armarCanalesVentana, iconosVentana, ventanas } from "./ventana-canales.js";
 
@@ -277,6 +278,7 @@ export async function armarCliente(o: { sock: string; recargar: () => void; irse
   );
   ipcMain.handle("proyectos:iconos", () => iconosVentana());
   ipcMain.handle("bitacora:escribir", (_e, x: { donde?: unknown; detalle?: unknown }) => {
+    if (privadoAbierta()) return;
     const donde = String(x?.donde ?? "?").slice(0, 60);
     log.escribir("error", `renderer/ventana ${donde}`, String(x?.detalle ?? "").slice(0, 8192));
   });

@@ -15,6 +15,8 @@ import { conPunto } from "./espera-aviso.js";
 import { crearTope } from "./bitacora.js";
 import { CODIGO_CERRADO, esconderAlCerrar, preguntarSalida } from "./cierre.js";
 import { vigilarPagina, vigilarProceso } from "./contencion.js";
+import { vigilarPrivado } from "./privado-ventana.js";
+import { pedirBloqueo, privadoAbierta } from "./privado/estado.js";
 import { abrirEnlace } from "./enlace.js";
 import { contenidoDe, servirPantalla } from "./pantalla.js";
 import { carpetaLocal, motorVivo, socketDe } from "./local.js";
@@ -288,7 +290,8 @@ function crearVentana() {
   // La red de contención (electron/contencion.ts): si el renderer muere se recarga solo; si muere 3 veces en
   // un minuto se deja el cartel (el mismo de un error de render, con el detalle) y Recargar vuelve a intentar.
   const tope = crearTope();
-  vigilarPagina(ventana.webContents, { log, tope, recargar: () => ventana.webContents.reload(), cartel: (detalle) => cargar(ventana, { cartel: detalle }) });
+  vigilarPrivado(ventana, pedirBloqueo);
+  vigilarPagina(ventana.webContents, { log, tope, callado: privadoAbierta, recargar: () => ventana.webContents.reload(), cartel: (detalle) => cargar(ventana, { cartel: detalle }) });
   ponerRecarga(() => {
     tope.reiniciar();
     cargar(ventana);
