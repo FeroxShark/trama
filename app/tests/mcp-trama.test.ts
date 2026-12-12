@@ -240,6 +240,19 @@ test("lanzar_worker: preset y advisor llegan a pa; un advisor fuera de la lista 
   assert.match(malo.result.content[0].text, /advisor inválido/);
 });
 
+test("lanzar_worker: el proyecto puede ser el nombre del registry con espacios; rutas y comandos siguen fuera", async () => {
+  const llamadas: string[][] = [];
+  const d = { pa: async (a: string[]) => (llamadas.push(a), { rc: 0, out: "ok", err: "" }), motor: async () => null };
+  const bien = (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "Bootstrap NAS", tarea: "t" } } }, d, {})) as any;
+  assert.equal(bien.result.isError, undefined, bien.result.content[0].text);
+  assert.equal(llamadas.at(-1)![0], "Bootstrap NAS");
+  for (const proyecto of ["../x", "a/b", "x;rm"]) {
+    const malo = (await atender({ id: 2, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto, tarea: "t" } } }, d, {})) as any;
+    assert.equal(malo.result.isError, true, proyecto);
+    assert.match(malo.result.content[0].text, /proyecto inválido/);
+  }
+});
+
 test("encargar_orquestador: llama al motor con el encargo completo y valida proyecto, objetivo e id", async () => {
   const pedidos: { canal: string; args: unknown[] }[] = [];
   const d = {
