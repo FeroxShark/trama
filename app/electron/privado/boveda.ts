@@ -260,7 +260,8 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
 
     let motivo: MotivoCierre = "murio";
     const cierre = fin.then(async () => {
-      await limpiar();
+      // El aviso de cierre llega aunque falle cerrar el relevo: el guardián ya no está y lo demás ya se limpió.
+      await limpiar().catch(() => {});
       return motivo;
     });
     return {
