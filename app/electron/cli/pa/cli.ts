@@ -21,6 +21,7 @@ import { correrLista, escanear, legible, opcionesIniciales, parsearOpciones } fr
 import { correrObjetivo, type DepsObjetivo } from "./objetivo.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { aplicarPolitica, leerCampo, llamadaDe, modeloFlojo, slugDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
+import { entornoPrivado, esRutaPrivada, MENSAJE_PRIVADO } from "./privado.ts";
 import { cuentasProceso, repartoProceso, type Cuentas, type Reparto } from "./programas.ts";
 import { cmdRubrica } from "./rubrica.ts";
 
@@ -211,12 +212,23 @@ export function avisoOpusAMano(modelo: string, tipo: string, o: { seguir?: boole
   return `pa: aviso: pediste ${modelo} con --tipo ${tipo}: lo medido en 30 días es 17 a 30 % integrada sin retrabajo y US$ 21 a 47 por corrida buena (reparto lo descarta acá). No lo cambio ni te freno: partí la tarea o dejá que elija reparto (sin -m).\n`;
 }
 
-/** `ruta="$(proyecto-ruta "$proyecto")"` con `set -e`: la ruta, o el error de proyecto-ruta y `exit` con su código. */
-function rutaOSalir(pa: Pa, proyecto: string): string {
+/** Rechaza la bóveda antes de lanzar procesos y conserva el momento en que se informa un error de resolución. */
+function prepararRuta(pa: Pa, proyecto: string): () => string {
   let out = "";
-  const rc = proyectoRutaMain([proyecto], pa.env, { out: (s) => (out += s), err: pa.io.err });
-  if (rc !== 0) salir(rc);
-  return out.replace(/\n+$/, "");
+  let err = "";
+  const rc = proyectoRutaMain([proyecto], pa.env, { out: (s) => (out += s), err: (s) => (err += s) });
+  const ruta = out.replace(/\n+$/, "");
+  if (rc === 0 && esRutaPrivada(ruta, pa.env, pa.home)) {
+    pa.io.err(`${MENSAJE_PRIVADO}\n`);
+    salir(2);
+  }
+  return () => {
+    if (rc !== 0) {
+      if (err) pa.io.err(err);
+      salir(rc);
+    }
+    return ruta;
+  };
 }
 
 /** `fijar_proyecto`. */
@@ -237,12 +249,12 @@ export function fijarProyecto(pa: Pa, ruta: string): Proyecto {
 }
 
 /** `espejo_colocar`: mueve el espejo a `<estado del proyecto>/espejos/<id>/` (donde el worker no lo ve) y devuelve la ruta final. */
-function colocarEspejo(pa: Pa, proyecto: string, src: string): string {
+function colocarEspejo(pa: Pa, rutaOSalir: () => string, src: string): string {
   if (!legible(src)) {
     pa.io.err(`pa: --espejo '${src}' no es un archivo legible.\n`);
     salir(2);
   }
-  const p = fijarProyecto(pa, rutaOSalir(pa, proyecto));
+  const p = fijarProyecto(pa, rutaOSalir());
   // Ya colocado: está bajo `<dir>/espejos/` (en Windows, con cualquier barra y sin distinguir mayúsculas).
   const w = pa.plat === "win32";
   const norm = (x: string) => (w ? x.replace(/\\/g, "/").toLowerCase() : x);
@@ -308,6 +320,10 @@ const SIN_ARGS = new Set(["--estado", "--traspaso"]);
 
 /** `pa …` entero. Devuelve el código de salida (nunca llama a `process.exit`). */
 export async function main(argv: string[], env: Env, io: Io, deps: Deps = {}): Promise<number> {
+  if (entornoPrivado(env) && !["-h", "--help", "--ayuda", "--version"].includes(argv[0] ?? "")) {
+    io.err(`${MENSAJE_PRIVADO}\n`);
+    return 2;
+  }
   const asyncId = env.PA_ASYNC && env.PA_TS ? env.PA_TS : "";
   let rc: number;
   try {
@@ -408,6 +424,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     return 2;
   }
   const proyecto = argv[0]!;
+  const rutaOSalir = prepararRuta(pa, proyecto);
   let args = argv.slice(1);
   // Forma documentada `pa <proyecto> --revertir|--parar|--archivar <id>`: resuelven el proyecto por el id.
   if (["--revertir", "--parar", "--archivar"].includes(args[0] ?? "")) return global(GLOBALES[args[0]!]!, args[0]!, args.slice(1));
@@ -420,7 +437,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   // --espejo se mueve una sola vez, antes de cualquier intento de -m a,b,c (los intentos reciben la ruta ya movida).
   if (esc.esp >= 0) {
     args = [...args];
-    args[esc.esp] = colocarEspejo(pa, proyecto, args[esc.esp]!);
+    args[esc.esp] = colocarEspejo(pa, rutaOSalir, args[esc.esp]!);
   }
   if (esc.ti >= 0 && !legible(args[esc.ti]!)) {
     io.err(`pa: --test-inline '${args[esc.ti]}' no se puede leer.\n`);
@@ -438,7 +455,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   const l = llamadaDe(o);
   l.fbResto = fbResto;
   // Modo Objetivo: un bucle de intentos (cada uno es un `pa` entero) con su verificador; no pasa por la política de este proceso.
-  if (l.objetivo) return correrObjetivo(l, pa, fijarProyecto(pa, rutaOSalir(pa, proyecto)), { relanzar: deps.relanzar, reparto, ...deps.objetivo });
+  if (l.objetivo) return correrObjetivo(l, pa, fijarProyecto(pa, rutaOSalir()), { relanzar: deps.relanzar, reparto, ...deps.objetivo });
   const motores = (typeof deps.motores === "function" ? deps.motores(pa) : deps.motores) ?? {};
   const sinMotor = (que: string) => async () => {
     salir(noPortado(pa, que));
@@ -473,7 +490,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     io.err("pa: tu líder corre dentro de agy, que corta lo que sigue vivo al terminar la llamada o el turno: el worker sale en background (--async). Traé el resultado con pa --esperar.\n");
   }
 
-  const p = fijarProyecto(pa, rutaOSalir(pa, proyecto));
+  const p = fijarProyecto(pa, rutaOSalir());
   const dp = (k: keyof DeProyectoTodos, que: string) => {
     const f = deps.proyecto?.[k];
     return f ? f(l, pa, p) : noPortado(pa, que);
