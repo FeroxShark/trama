@@ -149,6 +149,8 @@ const RESERVA = null;
 const AVISO_USO = 0.85;
 const SIN_CUPO = ["otro", "esperar", "fallar"];
 const FAMILIAS_EXCLUIBLES = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
+/** Modelos que sólo corren a pedido (`pa -m`, debate y «Revisar con otro modelo»): reparto no los elige solo por calidad. */
+const SOLO_A_PEDIDO = ["codex:gpt-6.3-astra"];
 const LLENA = 0.03;
 const MARGEN = 3.0;
 const PESO_SOBRA = 0.5;
@@ -3088,6 +3090,11 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.duro = true;
     } else if (!cand.duro && u === "solo_final" && !cfg.tipos_finales.includes(tipo)) {
       cand.descartado_por = `${nombre} sólo sirve para tareas finales (${cfg.tipos_finales.join(" y ")}) porque su cupo se gasta muy rápido; ${tipo} no lo es (modelos.json uso_por_modelo: ${regla})`;
+      cand.duro = true;
+    }
+    // Sólo a pedido (`pa -m`): reparto nunca lo elige solo, aunque modelos.json no lo excluya.
+    if (!cand.duro && SOLO_A_PEDIDO.includes(String(base).toLowerCase())) {
+      cand.descartado_por = "sólo a pedido con -m (reparto no lo elige solo)";
       cand.duro = true;
     }
     const x = excluidoPor(modelo, cfg.excluir, fam);
