@@ -1,8 +1,9 @@
-// El marco de Ajustes: el buscador de arriba, la barra lateral con las categorías (en angosto, un selector) y el contenido de la
-// categoría elegida. Cada categoría (`<Cat>`) queda montada aunque no se vea: los bloques que se guardan con la barra de abajo
+// El marco de Ajustes: el buscador, las categorías y el contenido. En el celular, la lista y el detalle se ven de a uno.
+// Cada categoría (`<Cat>`) queda montada aunque no se vea: los bloques que se guardan con la barra de abajo
 // conservan su borrador. Qué hay en cada una y cómo se busca: ajustes-nav.ts.
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { BookOpen, Braces, Cpu, Download, FolderOpen, Gauge, HardDrive, Lock, Plug, Search, Smartphone, SlidersHorizontal, SquareTerminal, UserRound, X, type LucideIcon } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { ArrowLeft, BookOpen, Braces, ChevronRight, Cpu, Download, FolderOpen, Gauge, HardDrive, Lock, Plug, Search, Smartphone, SlidersHorizontal, SquareTerminal, UserRound, X, type LucideIcon } from "lucide-react";
+import { useAngosto, useAtras } from "../angosto";
 import { carcasa, carcasaActualiza } from "../carcasa";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { t, type Clave, type ClaveSola } from "../i18n";
@@ -10,9 +11,9 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import {
   buscar,
-  CATS,
   categoria,
   deVariante,
+  detalleDeAjustes,
   efectiva,
   GRUPOS,
   inicial,
@@ -22,6 +23,7 @@ import {
   presentesDe,
   suscribir,
   varsDe,
+  volverACategorias,
   type CatId,
   type Resultado,
   type Salto,
@@ -168,9 +170,9 @@ function Buscador({ presentes }: { presentes: ReturnType<typeof presentesDe> }) 
 }
 
 /** Al saltar desde el buscador (o desde un botón de otra categoría): la fila (`data-opc`) se trae a la vista y se resalta un instante (opacidad, una vez). */
-function useResaltar(activa: CatId, salto: Salto | null, cont: RefObject<HTMLDivElement | null>) {
+function useResaltar(activa: CatId, salto: Salto | null, cont: RefObject<HTMLDivElement | null>, visible: boolean) {
   useEffect(() => {
-    if (!salto) return;
+    if (!salto || !visible) return;
     const raiz = cont.current;
     if (!raiz) return;
     const el = [...raiz.querySelectorAll<HTMLElement>("[data-opc]")].find((x) => x.dataset.opc === salto.opc && x.offsetParent !== null);
@@ -184,69 +186,103 @@ function useResaltar(activa: CatId, salto: Salto | null, cont: RefObject<HTMLDiv
       clearTimeout(id);
       el.removeAttribute("data-resalta");
     };
-  }, [activa, salto?.n]);
+  }, [activa, salto?.n, visible]);
 }
 
 export function AjustesMarco({ children }: { children: ReactNode }) {
   useIdioma();
+  const angosto = useAngosto();
   const pedida = useSyncExternalStore(suscribir, categoria);
+  const detalle = useSyncExternalStore(suscribir, detalleDeAjustes);
   const presentes = useSyncExternalStore(suscribir, presentesDe);
   const marcas = useSyncExternalStore(suscribir, marcasDe);
   const salto = useSyncExternalStore(suscribir, pendienteDeMostrar);
   const cont = useRef<HTMLDivElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  const botonAtras = useRef<HTMLButtonElement>(null);
+  const desplazamiento = useRef(0);
+  const ultimoDetalle = useRef<CatId | null>(null);
   // Las capturas nacen en la categoría de lo que muestran.
-  if ((MODO.captura === "ajustes" || MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-aros") && pedida === null) {
+  const captura = MODO.captura === "ajustes" || MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-aros";
+  if (captura && pedida === null) {
     inicial(MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-aros" ? "cupos" : (deVariante(MODO.variante) ?? (MODO.captura === "ajustes-tema" ? "general" : "modelos")));
   }
+  const [detalleCaptura, mostrarDetalleCaptura] = useState(captura && MODO.variante !== "cuentas-lista");
   const activa = efectiva((c) => hay(c, presentes));
-  const cats = CATS.filter((c) => hay(c, presentes));
-  useResaltar(activa, salto, cont);
+  const verDetalle = angosto && (detalle === activa || detalleCaptura);
+  const verLista = angosto && !verDetalle;
+  const cerrarDetalle = useCallback(() => {
+    mostrarDetalleCaptura(false);
+    volverACategorias();
+  }, []);
+  const volver = useAtras(verDetalle, cerrarDetalle, "ajustes");
+  useLayoutEffect(() => {
+    if (verDetalle) {
+      ultimoDetalle.current = activa;
+      if (cont.current) cont.current.scrollTop = 0;
+      if (!salto?.foco) botonAtras.current?.focus({ preventScroll: true });
+    } else if (verLista && lista.current) {
+      const anterior = ultimoDetalle.current;
+      ultimoDetalle.current = null;
+      lista.current.scrollTop = desplazamiento.current;
+      if (anterior) lista.current.querySelector<HTMLButtonElement>(`.aj-it[data-cat="${anterior}"]`)?.focus({ preventScroll: true });
+    }
+  }, [activa, verDetalle, verLista]);
+  useResaltar(activa, salto, cont, !verLista);
 
-  // El selector del angosto lleva los mismos tres títulos: cada opción sabe de qué grupo es.
-  const opciones: Opcion[] = GRUPOS.flatMap((g) =>
-    g.cats
-      .filter((c) => cats.includes(c))
-      .map((c) => {
-        const m = textoMarca(c, marcas[c]);
-        return { id: c, nombre: t(TEXTOS[c].nombre), desc: m ?? t(TEXTOS[c].que), grupo: t(g.titulo), marca: m ? <span className="aj-punto" aria-hidden="true" /> : undefined };
-      }),
+  // Una ventana de escritorio también puede tener un panel angosto si convive con la barra.
+  const opciones: Opcion[] = angosto ? [] : GRUPOS.flatMap((g) =>
+    g.cats.filter((c) => hay(c, presentes)).map((c) => {
+      const m = textoMarca(c, marcas[c]);
+      return { id: c, nombre: t(TEXTOS[c].nombre), desc: m ?? t(TEXTOS[c].que), grupo: t(g.titulo), marca: m ? <span className="aj-punto" aria-hidden="true" /> : undefined };
+    }),
   );
 
   return (
     <CatCtx.Provider value={activa}>
-      <div className="aj-raiz">
+      <div className="aj-raiz" data-detalle={verDetalle ? "" : undefined}>
         <div className="aj">
-          <Buscador presentes={presentes} />
-          <nav className="aj-nav" aria-label={t("aj.categorias")}>
-            {GRUPOS.map((g) => {
-              const delGrupo = g.cats.filter((c) => cats.includes(c));
-              if (!delGrupo.length) return null;
-              return (
-                <div key={g.id} className="aj-gr" role="group" aria-labelledby={`aj-gr-${g.id}`}>
-                  <span className="aj-gr-t" id={`aj-gr-${g.id}`}>
-                    {t(g.titulo)}
-                  </span>
-                  {delGrupo.map((c) => {
-                    const { icono: Icono } = TEXTOS[c];
-                    const m = textoMarca(c, marcas[c]);
-                    return (
-                      <button key={c} type="button" className="aj-it" data-cat={c} aria-current={c === activa ? "page" : undefined} onClick={() => irA(c)}>
-                        <Icono size={16} aria-hidden="true" />
-                        <span className="aj-it-x">
-                          <span className="aj-it-n">{t(TEXTOS[c].nombre)}</span>
-                          {m ? <span className="aj-it-m">{m}</span> : null}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </nav>
-          <div className="aj-sel pn-sel pn-abajo">
-            <Selector etiqueta={t("aj.categorias")} opciones={opciones} valor={activa} alElegir={(id) => irA(id as CatId)} reserva={[]} />
+          <div className="aj-lista" ref={lista} hidden={verDetalle} onScroll={(e) => { desplazamiento.current = e.currentTarget.scrollTop; }}>
+            <Buscador presentes={presentes} />
+            <nav className="aj-nav" aria-label={t("aj.categorias")}>
+              {GRUPOS.map((g) => {
+                const delGrupo = g.cats.filter((c) => hay(c, presentes));
+                if (!delGrupo.length) return null;
+                return (
+                  <div key={g.id} className="aj-gr" role="group" aria-labelledby={`aj-gr-${g.id}`}>
+                    <span className="aj-gr-t" id={`aj-gr-${g.id}`}>
+                      {t(g.titulo)}
+                    </span>
+                    {delGrupo.map((c) => {
+                      const { icono: Icono } = TEXTOS[c];
+                      const m = textoMarca(c, marcas[c]);
+                      return (
+                        <button key={c} type="button" className="aj-it" data-cat={c} aria-current={!angosto && c === activa ? "page" : undefined} onClick={() => irA(c)}>
+                          <Icono size={16} aria-hidden="true" />
+                          <span className="aj-it-x">
+                            <span className="aj-it-n">{t(TEXTOS[c].nombre)}</span>
+                            {m ? <span className="aj-it-m">{m}</span> : null}
+                          </span>
+                          {angosto ? <ChevronRight size={16} className="aj-it-ir" aria-hidden="true" /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </nav>
           </div>
-          <div className="aj-cont" ref={cont}>
+          {!angosto ? (
+            <div className="aj-sel pn-sel pn-abajo">
+              <Selector etiqueta={t("aj.categorias")} opciones={opciones} valor={activa} alElegir={(id) => irA(id as CatId)} reserva={[]} />
+            </div>
+          ) : null}
+          {verDetalle ? (
+            <button className="aj-volver" ref={botonAtras} type="button" onClick={volver}>
+              <ArrowLeft size={18} aria-hidden="true" /> {t("panel.ajustes")}
+            </button>
+          ) : null}
+          <div className="aj-cont" ref={cont} hidden={verLista}>
             <header className="aj-cab">
               <h2 className="aj-t">{t(TEXTOS[activa].nombre)}</h2>
               {/* Modelos ya abre con su propia introducción: repetirla acá sería leer lo mismo dos veces. */}

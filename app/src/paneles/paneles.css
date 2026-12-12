@@ -2271,6 +2271,13 @@
   align-items: start;
   gap: var(--esp-5) var(--esp-8);
 }
+.aj-lista {
+  display: contents;
+}
+.aj-lista[hidden],
+.aj-cont[hidden] {
+  display: none;
+}
 /* El componente de modelos pone sus categorías como hijas directas del contenido. */
 .aj-sin-caja {
   display: contents;
@@ -2622,7 +2629,73 @@
   }
 }
 @media (max-width: 35rem) {
-  .aj-res-d {
+  /* La lista y el detalle tienen su propio desplazamiento. El botón de volver y Guardar quedan a mano. */
+  .pn-main[data-panel="ajustes"] > .conv-zona {
+    overflow: hidden;
+  }
+  .pn-main[data-panel="ajustes"]:has(.aj-raiz[data-detalle]) > .migas {
+    display: none;
+  }
+  .pn-ajustes {
+    height: 100%;
+    gap: 0;
+    padding: 0;
+  }
+  .pn-ajustes :is(.aj-raiz, .aj-lista, .aj-cont) {
+    min-height: 0;
+    flex: 1;
+  }
+  .pn-ajustes .aj-raiz .aj {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .aj-lista:not([hidden]) {
+    display: block;
+  }
+  .pn-ajustes :is(.aj-lista, .aj-cont) {
+    padding: var(--esp-4) var(--esp-4) calc(var(--esp-5) + env(safe-area-inset-bottom));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .aj-lista .aj-nav {
+    position: static;
+    display: flex;
+    margin-top: var(--esp-4);
+  }
+  .aj-it-ir {
+    margin-inline-start: auto;
+  }
+  .aj-volver {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--esp-2);
+    padding-inline: var(--esp-4);
+    border-bottom: 1px solid var(--capa-div);
+    color: var(--texto);
+    font-size: var(--letra-6);
+    text-align: start;
+  }
+  .aj-res-t {
+    flex-wrap: wrap;
+    gap: var(--esp-1) var(--esp-3);
+  }
+  .aj-res :is(.aj-res-n, .aj-res-d) {
+    white-space: normal;
+  }
+  .pn-ajustes .pn-barra {
+    flex: none;
+    padding-bottom: max(var(--esp-3), env(safe-area-inset-bottom));
+  }
+  .pn-ajustes .pn-barra-fila {
+    flex-wrap: wrap;
+  }
+  .pn-ajustes .pn-barra-estado {
+    flex-basis: 100%;
     white-space: normal;
   }
 }

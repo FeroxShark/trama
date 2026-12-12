@@ -23,7 +23,7 @@ const nav = await import("../src/paneles/ajustes-nav.ts");
 const { cambiarIdioma, t } = await import("../src/i18n/index.ts");
 const en = (await import("../src/i18n/en.ts")).en as Record<string, string>;
 const { es } = (await import("../src/i18n/es.ts")) as { es: Record<string, string> };
-const { CATS, GRUPOS, ITEMS, buscar, normalizar, categoria, irA, efectiva, marcar, marcasDe, varsDe, declarar, presentesDe, deVariante, inicial, reiniciar, suscribir, pendienteDeMostrar } = nav;
+const { CATS, GRUPOS, ITEMS, buscar, normalizar, categoria, detalleDeAjustes, volverACategorias, irA, efectiva, marcar, marcasDe, varsDe, declarar, presentesDe, deVariante, inicial, reiniciar, suscribir, pendienteDeMostrar } = nav;
 
 beforeEach(() => {
   reiniciar();
@@ -148,6 +148,26 @@ test("inicial sólo vale si todavía no se eligió ninguna", () => {
   assert.equal(categoria(), "locales");
 });
 
+test("en el celular la categoría recordada no abre el detalle hasta elegirla", () => {
+  inicial("modelos");
+  assert.equal(detalleDeAjustes(), null);
+  irA("modelos", "ajustes.mdlLider");
+  assert.equal(detalleDeAjustes(), "modelos");
+  volverACategorias();
+  assert.equal(detalleDeAjustes(), null);
+  assert.equal(categoria(), "modelos");
+  assert.equal(pendienteDeMostrar(), null);
+  irA("modelos");
+  assert.equal(detalleDeAjustes(), "modelos");
+});
+
+test("un salto nuevo deja de resaltar la fila de la categoría anterior", () => {
+  irA("modelos", "ajustes.mdlLider");
+  irA("general");
+  assert.equal(detalleDeAjustes(), "general");
+  assert.equal(pendienteDeMostrar(), null);
+});
+
 test("las marcas se anotan, se limpian y no avisan si no cambian", () => {
   let avisos = 0;
   suscribir(() => avisos++);
@@ -180,5 +200,6 @@ test("cada variante de captura de Ajustes cae en la categoría de lo que muestra
   assert.equal(deVariante("celular"), "celular");
   assert.equal(deVariante("mdl-lider"), "modelos");
   assert.equal(deVariante("fuente"), "general");
+  assert.equal(deVariante("privado"), "privado");
   assert.equal(deVariante(undefined), null);
 });

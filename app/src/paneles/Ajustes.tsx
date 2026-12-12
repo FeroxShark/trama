@@ -351,7 +351,7 @@ export function Ajustes() {
     </section>
   );
 
-  // Mismo lugar en el árbol con o sin datos: el selector no se remonta cuando llegan. Cada bloque queda montado aunque su
+  // Mismo lugar en el árbol con o sin datos: la navegación sigue en su lugar cuando llegan. Cada bloque queda montado aunque su
   // categoría no se vea (AjustesNav.tsx): los borradores que se guardan con la barra de abajo no se pierden al cambiar de lugar.
   return (
     <>

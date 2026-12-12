@@ -390,6 +390,107 @@
     min-height: 1.625rem;
   }
 }
+@media (max-width: 35rem) {
+  .pn-ajustes {
+    overflow-wrap: anywhere;
+  }
+  .pn-ajustes :is(button, a[href], summary, select, textarea, input:not([type="checkbox"], [type="radio"])) {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .pn-ajustes button {
+    white-space: normal;
+  }
+  .aj-raiz .aj-busca-c {
+    padding-inline-end: calc(44px + var(--esp-2));
+  }
+  .aj-raiz .aj-busca-x {
+    height: 44px;
+  }
+  .aj-raiz .aj-busca-x::after {
+    content: none;
+  }
+  .aj-raiz :is(.aj-it, .aj-res-f) {
+    min-height: 44px;
+  }
+  .aj-raiz .aj-it {
+    padding-block: var(--esp-2-5);
+    border-radius: var(--r-md);
+    text-align: start;
+  }
+  .aj-raiz .aj-it-x {
+    min-width: 0;
+  }
+  .aj-raiz .aj-it-m {
+    white-space: normal;
+  }
+  .aj-raiz .aj-cont {
+    gap: var(--esp-4);
+  }
+  .aj-raiz :is(.pn-val, .pn-sel, .pn-campo-fila, .pn-cuenta, .aj-fila-ctrl) {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .aj-raiz :is(.pn-val, .aj-fila-ctrl) :is(.pn-campo, .pn-sel, .pick, .pbtn) {
+    width: 100%;
+  }
+  .aj-raiz .pbtn {
+    height: auto;
+    justify-content: space-between;
+    padding-block: var(--esp-2);
+    text-align: start;
+  }
+  .aj-raiz .pbtn .chev {
+    flex: none;
+  }
+  .aj-raiz :is(.aj-fila-tit, .aj-fila-ayuda, .pn-car-estado, .ol-cmd-t) {
+    overflow: visible;
+    white-space: normal;
+  }
+  .aj-raiz .aj-fila-ctrl {
+    width: 100%;
+    margin: var(--esp-2) 0 0;
+  }
+  .aj-raiz :is(.cu-aros-op, label:has(> input:is([type="checkbox"], [type="radio"]))) {
+    min-height: 44px;
+  }
+  .aj-raiz .cu-aros-lista {
+    min-width: 0;
+  }
+  .aj-raiz .cu-aros-n {
+    min-width: 0;
+  }
+  .aj-raiz .ui-sw {
+    background: transparent;
+    box-shadow: none;
+  }
+  .aj-raiz .ui-sw::before {
+    position: absolute;
+    inset: calc((44px - 1.625rem) / 2) 0;
+    border-radius: inherit;
+    background: var(--capa-track);
+    box-shadow: var(--vidrio-borde);
+    content: "";
+  }
+  .aj-raiz .ui-sw[aria-checked="true"] {
+    background: transparent;
+  }
+  .aj-raiz .ui-sw[aria-checked="true"]::before {
+    background: var(--acento);
+    box-shadow: none;
+  }
+  .aj-raiz .ui-sw::after {
+    top: 50%;
+    translate: 0 -50%;
+  }
+  /* Los selectores dibujan su menú al lado de la app. */
+  body:has(.pn-ajustes) > .menu :is(.op, button, input) {
+    min-height: 44px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .aj-raiz .aj-it,
   .aj-raiz .aj-busca-c,

@@ -179,6 +179,7 @@ export type Salto = { opc: string; n: number; foco?: boolean };
 
 const oyentes = new Set<() => void>();
 let abierta: CatId | null = null;
+let detalle: CatId | null = null;
 let salto: Salto | null = null;
 let marcas: Partial<Record<CatId, Clave | null>> = {};
 let marcasVars: Partial<Record<CatId, Record<string, string>>> = {};
@@ -207,12 +208,23 @@ function aHash(c: CatId) {
 /** La categoría que se recuerda (la del hash, o la última a la que se fue), o `null` si nunca se eligió una. */
 export const categoria = (): CatId | null => abierta ?? (abierta = deHash());
 
+/** En el celular se abre la lista hasta que se elige una categoría o se llega por un enlace interno. */
+export const detalleDeAjustes = () => detalle;
+
+export function volverACategorias() {
+  detalle = null;
+  salto = null;
+  avisar();
+}
+
 /** Va a una categoría y, con `opc`, a esa fila (que se resalta cuando está a la vista); con `foco`, deja el cursor en su campo. */
 export function irA(cat: CatId, opc?: string, foco = false) {
-  const cambia = abierta !== cat;
+  const cambia = abierta !== cat || detalle !== cat;
   abierta = cat;
+  detalle = cat;
   aHash(cat);
   if (opc) salto = { opc, n: ++nSalto, foco: foco || undefined };
+  else if (cambia) salto = null;
   if (cambia || opc) avisar();
 }
 
@@ -259,6 +271,7 @@ export function deVariante(v: string | null | undefined): CatId | null {
   if (v.startsWith("mcp") || v.startsWith("plugins") || v.startsWith("descubrir") || v.startsWith("tienda")) return "conectores";
   if (v.startsWith("mdl") || v === "sinmdl" || v === "modelo" || v === "dictado") return "modelos";
   if (v.startsWith("proyectos")) return "proyectos";
+  if (v === "privado") return "privado";
   if (v.startsWith("guia")) return "guia";
   if (v === "fuente" || v === "mono" || v === "compactar" || v === "general" || v === "tema" || v === "acento") return "general";
   return null;
@@ -304,6 +317,7 @@ export function abrirRamas() {
 export function reiniciar() {
   oyentes.clear();
   abierta = null;
+  detalle = null;
   salto = null;
   marcas = {};
   marcasVars = {};

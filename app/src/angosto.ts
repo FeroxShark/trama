@@ -46,18 +46,23 @@ const MARCA = "abierto";
  * en el historial, y volver la gasta en vez de irse de Trama. Devuelve el volver del botón de la app,
  * que va por el mismo camino.
  */
-export function useAtras(abierto: boolean, volver: () => void) {
+export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
   useEffect(() => {
     if (!abierto) return;
     if (history.state?.trama !== MARCA) history.pushState({ trama: MARCA }, "");
+    // Los detalles de un panel tienen una entrada propia encima de la del panel.
+    if (capa && history.state?.tramaCapa !== capa) history.pushState({ ...history.state, tramaCapa: capa }, "");
     // Si después del atrás seguimos en la entrada propia, el atrás era de algo abierto encima (el visor): no se vuelve.
     const alVolver = () => {
-      if (history.state?.trama !== MARCA) volver();
+      if (capa ? history.state?.tramaCapa !== capa : history.state?.trama !== MARCA) volver();
     };
     addEventListener("popstate", alVolver);
     return () => removeEventListener("popstate", alVolver);
-  }, [abierto, volver]);
-  return useCallback(() => (history.state?.trama === MARCA ? history.back() : volver()), [volver]);
+  }, [abierto, volver, capa]);
+  return useCallback(() => {
+    if (capa ? history.state?.tramaCapa === capa : history.state?.trama === MARCA) history.back();
+    else volver();
+  }, [volver, capa]);
 }
 
 const MARCA_VISOR = "visor";
