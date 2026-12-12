@@ -301,3 +301,20 @@ test("pedir bloqueo sin turno, al terminarlo o al alcanzar el tope", async (t) =
     });
   }
 });
+
+test("privado:enviar propaga los códigos de error del modelo (gpu-ocupada, arranque, espera)", async (t) => {
+  for (const codigo of ["gpu-ocupada", "arranque", "espera"] as const) {
+    await t.test(codigo, async (sub) => {
+      const { m } = preparar(sub, ({ partes }) => {
+        const crear = partes.crearPrivado;
+        partes.crearPrivado = (d) => ({
+          ...crear(d),
+          async enviar() { throw Object.assign(new Error(codigo), { codigo }); },
+        });
+      });
+      await m["privado:abrir"](frase);
+      assert.deepEqual(await m["privado:enviar"](id, "hola"), { ok: false, error: codigo });
+      await m["privado:bloquear"]();
+    });
+  }
+});

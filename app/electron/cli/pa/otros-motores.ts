@@ -369,42 +369,60 @@ export const UNIT_QWEN4 = "qwen-llama-server-qwen4.service";
 const ESPERA_QWEN4_MS = 300_000;
 
 /** Formato de `modo estado --json`: gaming cuelga de rendimiento y la conexión figura en el detalle de Viaje. */
-function gpuEnUso(estado: unknown): boolean {
+function gpuEnUso(estado: unknown, ignorarMoonlight = false): boolean {
   if (!estado || typeof estado !== "object") return false;
   const activo = (x: unknown) => x === true || (typeof x === "string" && /^(si|sí|on|activo|activa|true|juego|conectado)$/i.test(x));
   const fila = estado as Record<string, unknown>;
-  if (typeof fila.modo === "string" && /^(juego|gaming|moonlight)$/i.test(fila.modo)) return true;
-  if (typeof fila.detalle === "string" && /^Moonlight conectado$/i.test(fila.detalle)) return true;
-  return Object.entries(fila).some(([k, v]) => (/^(juego|gaming|game|moonlight|streaming)$/i.test(k) &&
-    (activo(v) || (v !== null && typeof v === "object" && activo((v as Record<string, unknown>).activo)))) || gpuEnUso(v));
+  const modos = ignorarMoonlight ? /^(juego|gaming)$/i : /^(juego|gaming|moonlight)$/i;
+  const claves = ignorarMoonlight ? /^(juego|gaming|game)$/i : /^(juego|gaming|game|moonlight|streaming)$/i;
+  if (typeof fila.modo === "string" && modos.test(fila.modo)) return true;
+  if (!ignorarMoonlight && typeof fila.detalle === "string" && /^Moonlight conectado$/i.test(fila.detalle)) return true;
+  return Object.entries(fila).some(([k, v]) => (claves.test(k) &&
+    (activo(v) || (v !== null && typeof v === "object" && activo((v as Record<string, unknown>).activo)))) || gpuEnUso(v, ignorarMoonlight));
 }
 
 const GPU_OCUPADA = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
+const GPU_OCUPADA_JUEGO = "hay un juego en curso, así que Qwen 4 sigue apagado";
+
+export type OpcionesLevantarQwen4 = { ignorarMoonlight?: boolean };
+export type CodigoFalloQwen4 = "gpu-ocupada" | "arranque" | "espera" | "modelo";
+export type ResultadoQwen4 = { ok: true } | { ok: false; codigo: CodigoFalloQwen4; motivo: string };
 
 /** Lo que dicen `modo` y `viaje` sobre la GPU: libre (motivo ""), ocupada por un juego o Moonlight, o no se pudo saber. */
-async function estadoGpu(pa: Pick<Pa, "env" | "home" | "plat">): Promise<{ ocupada: boolean; motivo: string }> {
-  const sinSaber = (motivo = "no pude comprobar con modo si hay un juego o una sesión de Moonlight") => ({ ocupada: false, motivo });
+async function estadoGpu(
+  pa: Pick<Pa, "env" | "home" | "plat">,
+  { ignorarMoonlight = false }: OpcionesLevantarQwen4 = {},
+): Promise<{ ocupada: boolean; motivo: string }> {
+  const sinSaber = (motivo = ignorarMoonlight
+    ? "no pude comprobar con modo si hay un juego en curso"
+    : "no pude comprobar con modo si hay un juego o una sesión de Moonlight") => ({ ocupada: false, motivo });
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
   const modoBin = enPath("modo", [path.join(pa.home, ".local", "bin")], pa.env, pa.plat);
   if (!modoBin) return sinSaber();
   const modo = await correr(modoBin, ["estado", "--json"], opciones);
   let estado: unknown;
-  let dirModo: string;
   try {
     estado = modo.codigo === 0 ? JSON.parse(modo.salida) : null;
-    dirModo = path.dirname(realpathSync(modoBin));
   } catch {
     return sinSaber();
   }
   if (!estado || typeof estado !== "object") return sinSaber();
-  const ocupada = { ocupada: true, motivo: GPU_OCUPADA };
-  if (gpuEnUso(estado)) return ocupada;
-  // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
-  const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
-  if (viaje) {
-    const cliente = await correr(viaje, ["cliente"], opciones);
-    if (cliente.codigo === 0) return ocupada;
-    if (cliente.codigo !== 1) return sinSaber("no pude comprobar si Moonlight está conectado");
+  const ocupada = { ocupada: true, motivo: ignorarMoonlight ? GPU_OCUPADA_JUEGO : GPU_OCUPADA };
+  if (gpuEnUso(estado, ignorarMoonlight)) return ocupada;
+  if (!ignorarMoonlight) {
+    let dirModo: string;
+    try {
+      dirModo = path.dirname(realpathSync(modoBin));
+    } catch {
+      return sinSaber();
+    }
+    // En modo Casa la conexión no aparece en el detalle de Viaje. Su CLI vive al lado de modo.
+    const viaje = enPath("viaje", [dirModo], pa.env, pa.plat);
+    if (viaje) {
+      const cliente = await correr(viaje, ["cliente"], opciones);
+      if (cliente.codigo === 0) return ocupada;
+      if (cliente.codigo !== 1) return sinSaber("no pude comprobar si Moonlight está conectado");
+    }
   }
   return { ocupada: false, motivo: "" };
 }
@@ -426,11 +444,12 @@ function chequearQwen4(pa: Pa, modelos: Modelos): string {
   return "";
 }
 
-/**
- * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Los workers lo llaman DESPUÉS de
- * la admisión (ejecutarOtro, con el puesto tomado), y Privado al usar el modelo. "" = listo.
- */
-export async function levantarQwen4(pa: Pick<Pa, "env" | "home" | "plat">, local: Pick<Local, "url" | "modelo">): Promise<string> {
+/** Arranca el servidor de Qwen 4 y devuelve un código estable de causa si falla (Privado). */
+export async function levantarQwen4Estado(
+  pa: Pick<Pa, "env" | "home" | "plat">,
+  local: Pick<Local, "url" | "modelo">,
+  opcionesLevantar: OpcionesLevantarQwen4 = {},
+): Promise<ResultadoQwen4> {
   const url = local.url.replace(/\/$/, "");
   const listo = async (timeoutMs = 3000) => {
     try {
@@ -440,28 +459,43 @@ export async function levantarQwen4(pa: Pick<Pa, "env" | "home" | "plat">, local
       return false;
     }
   };
-  if (await listo()) return "";
-  if (pa.plat !== "linux") return "Qwen 4 no responde y el arranque de su servicio requiere systemd de usuario en Linux";
+  if (await listo()) return { ok: true };
+  if (pa.plat !== "linux") {
+    return { ok: false, codigo: "modelo", motivo: "Qwen 4 no responde y el arranque de su servicio requiere systemd de usuario en Linux" };
+  }
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
   const servicio = await correr("systemctl", ["--user", "is-active", UNIT_QWEN4], opciones);
   const arrancar = !["active", "activating"].includes(servicio.salida.trim());
   if (arrancar) {
-    const gpu = await estadoGpu(pa);
-    if (gpu.motivo) return gpu.motivo;
+    const gpu = await estadoGpu(pa, opcionesLevantar);
+    if (gpu.motivo) return { ok: false, codigo: gpu.ocupada ? "gpu-ocupada" : "arranque", motivo: gpu.motivo };
   }
   const tope = Date.now() + ESPERA_QWEN4_MS;
   if (arrancar) {
     const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: ESPERA_QWEN4_MS });
-    if (arranque.codigo !== 0) return `no pude arrancar ${UNIT_QWEN4}`;
+    if (arranque.codigo !== 0) return { ok: false, codigo: "arranque", motivo: `no pude arrancar ${UNIT_QWEN4}` };
   }
   while (true) {
     const queda = tope - Date.now();
     if (queda <= 0) break;
-    if (await listo(Math.min(3000, queda))) return "";
+    if (await listo(Math.min(3000, queda))) return { ok: true };
     const pausa = Math.min(500, tope - Date.now());
     if (pausa > 0) await timers.setTimeout(pausa);
   }
-  return "llama-server no llegó a servir Qwen 4";
+  return { ok: false, codigo: "espera", motivo: "llama-server no llegó a servir Qwen 4" };
+}
+
+/**
+ * Arranca el servidor de Qwen 4 (carga el modelo en la GPU) y espera a que sirva. Los workers lo llaman DESPUÉS de
+ * la admisión (ejecutarOtro, con el puesto tomado), y Privado al usar el modelo. "" = listo.
+ */
+export async function levantarQwen4(
+  pa: Pick<Pa, "env" | "home" | "plat">,
+  local: Pick<Local, "url" | "modelo">,
+  opciones: OpcionesLevantarQwen4 = {},
+): Promise<string> {
+  const r = await levantarQwen4Estado(pa, local, opciones);
+  return r.ok ? "" : r.motivo;
 }
 
 /** Los chequeos de agy, codex, dsh/opencode y del servidor local: privacidad, el programa, la sesión, la key (motores/chequeo.ts). */

@@ -139,3 +139,44 @@ for (const [demora, motivoEsperado, sondasEsperadas] of [
     assert.equal(sondas, sondasEsperadas);
   });
 }
+
+test("ignorarMoonlight arranca con Moonlight (Viaje o Casa) pero sigue frenando con un juego", { skip: process.platform !== "linux" }, async (t) => {
+  const casos = [
+    { nombre: "Moonlight en Casa", estado: { modos: [{ id: "viaje", activo: false }] }, viaViaje: true, debeArrancar: true },
+    { nombre: "Moonlight en Viaje", estado: { modos: [{ id: "viaje", detalle: "Moonlight conectado" }] }, viaViaje: true, debeArrancar: true },
+    { nombre: "juego con Moonlight", estado: { modos: [{ id: "rendimiento", gaming: { activo: true } }, { id: "viaje", detalle: "Moonlight conectado" }] }, viaViaje: true, debeArrancar: false },
+  ] as const;
+  for (const caso of casos) {
+    await t.test(caso.nombre, async (sub) => {
+      const carpeta = mkdtempSync(path.join(tmp, "ignorar-moonlight-"));
+      const dirModo = path.join(carpeta, "modos");
+      mkdirSync(dirModo);
+      const marca = path.join(carpeta, "arrancado");
+      writeFileSync(path.join(carpeta, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) printf "%s" "$3" > "$MARCA" ;;\nesac\n', { mode: 0o700 });
+      writeFileSync(path.join(dirModo, "modo"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(caso.estado)}'\n`, { mode: 0o700 });
+      if (caso.viaViaje) writeFileSync(path.join(dirModo, "viaje"), '#!/bin/sh\n[ "$1" = cliente ]\n', { mode: 0o700 });
+      symlinkSync(path.join(dirModo, "modo"), path.join(carpeta, "modo"));
+      sub.mock.method(globalThis, "fetch", async () => {
+        try {
+          readFileSync(marca);
+          return Response.json({ data: [{ id: qwen.modelo }] });
+        } catch {
+          return new Response(null, { status: 503 });
+        }
+      });
+      const pa = { env: { HOME: carpeta, PATH: carpeta, MARCA: marca }, home: carpeta, plat: "linux" as const };
+      // Sin la opción (workers), todos los casos siguen frenando.
+      assert.match(await levantarQwen4(pa, qwen), /juego o una sesión de Moonlight/);
+      assert.throws(() => readFileSync(marca), { code: "ENOENT" });
+      // Con ignorarMoonlight (Privado), sólo un juego frena.
+      const motivo = await levantarQwen4(pa, qwen, { ignorarMoonlight: true });
+      if (caso.debeArrancar) {
+        assert.equal(motivo, "");
+        assert.equal(readFileSync(marca, "utf8"), "qwen-llama-server-qwen4.service");
+      } else {
+        assert.match(motivo, /juego en curso/);
+        assert.throws(() => readFileSync(marca), { code: "ENOENT" });
+      }
+    });
+  }
+});

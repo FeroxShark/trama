@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { localesDe, levantarQwen4, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
+import { localesDe, levantarQwen4Estado, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
 import { asegurarLocal } from "./locales.ts";
@@ -17,11 +17,13 @@ import { plataformaActual } from "./rutas.ts";
 
 export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: string };
 
+export type CodigoErrorModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
+
 /** El error que llega a la página: sólo un código, nunca el texto, la URL ni el error crudo. */
 export class ErrorModelo extends Error {
-  readonly codigo: "modelo" | "slots" | "volcado";
+  readonly codigo: CodigoErrorModelo;
 
-  constructor(codigo: "modelo" | "slots" | "volcado") {
+  constructor(codigo: CodigoErrorModelo) {
     super(codigo);
     this.name = "ErrorModelo";
     this.codigo = codigo;
@@ -131,7 +133,8 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
     },
     asegurar: (id) => asegurarLocal(id),
     levantarQwen4: async (local) => {
-      if (await levantarQwen4({ env, home, plat }, local)) throw new ErrorModelo("modelo");
+      const r = await levantarQwen4Estado({ env, home, plat }, local, { ignorarMoonlight: true });
+      if (!r.ok) throw new ErrorModelo(r.codigo);
     },
     sondear: async (url) => {
       try {
@@ -218,7 +221,8 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
       estado = await d.sondear(new URL("/slots", url).href);
       resultado = { url, ctx, modelo: id, effort: EFFORT };
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ErrorModelo) throw error;
     throw new ErrorModelo("modelo");
   }
   if (estado === 200) throw new ErrorModelo("slots");

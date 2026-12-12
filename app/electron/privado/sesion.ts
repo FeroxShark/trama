@@ -6,7 +6,8 @@ import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvEncierro, entornoPrivado, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
 
-type Codigo = "ocupado" | "cerrada" | "nombre" | "modelo" | "slots" | "volcado" | "lanzar" | "falta";
+type CodigoModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
+type Codigo = "ocupado" | "cerrada" | "nombre" | CodigoModelo | "lanzar" | "falta";
 class ErrorPrivado extends Error {
   readonly codigo: Codigo;
 
@@ -18,12 +19,15 @@ class ErrorPrivado extends Error {
 
 /**
  * Por qué no se usó el modelo (electron/privado-modelo.ts): `slots` si el servidor expone sus prompts, `volcado` si
- * puede volcar su memoria al disco; si no, `modelo`.
+ * puede volcar su memoria al disco, `gpu-ocupada` si hay un juego en curso, `arranque` si la unit no arrancó,
+ * `espera` si no estuvo lista a tiempo; si no, `modelo`.
  */
-function codigoDeModelo(error: unknown): "modelo" | "slots" | "volcado" {
+function codigoDeModelo(error: unknown): CodigoModelo {
   try {
     const codigo = error && typeof error === "object" && "codigo" in error ? error.codigo : null;
-    return codigo === "slots" || codigo === "volcado" ? codigo : "modelo";
+    return codigo === "slots" || codigo === "volcado" || codigo === "gpu-ocupada" || codigo === "arranque" || codigo === "espera"
+      ? codigo
+      : "modelo";
   } catch {
     return "modelo";
   }

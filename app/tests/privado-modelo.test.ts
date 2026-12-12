@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4 } from "../electron/cli/pa/otros-motores.ts";
-import { depsModeloDeVerdad, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { depsModeloDeVerdad, ErrorModelo, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 
@@ -278,4 +278,95 @@ test("con /slots abierto ni se toca el límite de volcado", async () => {
   const { d, usados } = dobles({ estado: 200, sinVolcado: false });
   await assert.rejects(modeloPrivado(null, d), { codigo: "slots" });
   assert.ok(!usados.some((u) => u.startsWith("sinVolcado")));
+});
+
+test("modeloPrivado conserva los códigos de ErrorModelo al levantar Qwen 4", async () => {
+  for (const codigo of ["gpu-ocupada", "arranque", "espera"] as const) {
+    const { d } = dobles({ qwen: qwen4, cargar: async () => { throw new ErrorModelo(codigo); } });
+    await assert.rejects(modeloPrivado("ollama:qwen4", d), { codigo, message: codigo });
+  }
+});
+
+test("Privado arranca Qwen 4 con Moonlight conectado si no hay un juego en curso", { skip: process.platform !== "linux" }, async (t) => {
+  for (const caso of ["casa", "viaje"] as const) {
+    await t.test(caso, async (sub) => {
+      const home = mkdtempSync(join(tmpdir(), `trama-privado-moonlight-${caso}-`));
+      sub.after(() => rmSync(home, { recursive: true, force: true }));
+      const ruta = join(home, "modelos.json");
+      writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
+      const marca = join(home, "arrancado");
+      writeFileSync(join(home, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) printf "%s" "$3" > "$MARCA" ;;\nesac\n', { mode: 0o700 });
+      const estado = caso === "casa"
+        ? { modos: [{ id: "rendimiento", gaming: { activo: false } }, { id: "viaje", activo: false }] }
+        : { modos: [{ id: "rendimiento", gaming: { activo: false } }, { id: "viaje", detalle: "Moonlight conectado" }] };
+      const dirModo = join(home, "modos");
+      mkdirSync(dirModo);
+      writeFileSync(join(dirModo, "modo"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(estado)}'\n`, { mode: 0o700 });
+      writeFileSync(join(dirModo, "viaje"), '#!/bin/sh\n[ "$1" = cliente ]\n', { mode: 0o700 });
+      symlinkSync(join(dirModo, "modo"), join(home, "modo"));
+      sub.mock.method(globalThis, "fetch", async (url: string) => {
+        if (url === `${qwen4.url}/v1/models`) {
+          try {
+            readFileSync(marca);
+            return Response.json({ data: [{ id: qwen4.modelo }] });
+          } catch {
+            return new Response(null, { status: 503 });
+          }
+        }
+        if (url === `${qwen4.url}/slots`) return new Response(null, { status: 501 });
+        if (url === `${qwen4.url}/props`) return Response.json({ default_generation_settings: { n_ctx: 131072 } });
+        return new Response(null, { status: 404 });
+      });
+      const env = { TRAMA_MODELOS: ruta, PATH: home, MARCA: marca };
+      const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true };
+      assert.deepEqual(await modeloPrivado(null, d), { ...qwen4, ctx: 131072, effort: "medium" });
+      assert.equal(readFileSync(marca, "utf8"), UNIT_QWEN4);
+    });
+  }
+});
+
+test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera si no queda lista", { skip: process.platform !== "linux" }, async (t) => {
+  await t.test("juego en curso -> gpu-ocupada", async (sub) => {
+    const home = mkdtempSync(join(tmpdir(), "trama-privado-juego-"));
+    sub.after(() => rmSync(home, { recursive: true, force: true }));
+    const ruta = join(home, "modelos.json");
+    writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
+    const marca = join(home, "arrancado");
+    writeFileSync(join(home, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) printf "%s" "$3" > "$MARCA" ;;\nesac\n', { mode: 0o700 });
+    const estado = { modos: [{ id: "rendimiento", gaming: { activo: true } }, { id: "viaje", detalle: "Moonlight conectado" }] };
+    writeFileSync(join(home, "modo"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(estado)}'\n`, { mode: 0o700 });
+    sub.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home, MARCA: marca }, home), declarados: () => [], sinVolcado: async () => true };
+    await assert.rejects(modeloPrivado(null, d), { codigo: "gpu-ocupada", message: "gpu-ocupada" });
+    assert.throws(() => readFileSync(marca), { code: "ENOENT" });
+  });
+
+  await t.test("falla systemctl start -> arranque", async (sub) => {
+    const home = mkdtempSync(join(tmpdir(), "trama-privado-arranque-"));
+    sub.after(() => rmSync(home, { recursive: true, force: true }));
+    const ruta = join(home, "modelos.json");
+    writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
+    writeFileSync(join(home, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) exit 1 ;;\nesac\n', { mode: 0o700 });
+    writeFileSync(join(home, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
+    sub.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true };
+    await assert.rejects(modeloPrivado(null, d), { codigo: "arranque", message: "arranque" });
+  });
+
+  await t.test("tiempo agotado esperando a llama-server -> espera", async (sub) => {
+    sub.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const home = mkdtempSync(join(tmpdir(), "trama-privado-espera-"));
+    sub.after(() => rmSync(home, { recursive: true, force: true }));
+    const ruta = join(home, "modelos.json");
+    writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
+    writeFileSync(join(home, "systemctl"), '#!/bin/sh\n[ "$2" = is-active ] || exit 1\nprintf "activating\\n"\n', { mode: 0o700 });
+    let sondas = 0;
+    sub.mock.method(globalThis, "fetch", async () => {
+      sondas++;
+      if (sondas === 2) setImmediate(() => sub.mock.timers.tick(300_000));
+      return new Response(null, { status: 503 });
+    });
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true };
+    await assert.rejects(modeloPrivado(null, d), { codigo: "espera", message: "espera" });
+  });
 });

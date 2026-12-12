@@ -238,6 +238,16 @@ test("si el servidor expone sus prompts, el error llega como slots y no se lanza
   assert.equal(procesos.length, 0);
 });
 
+test("los errores de arranque del modelo (gpu-ocupada, arranque, espera) llegan con su código sin lanzar nada", async (t) => {
+  for (const codigo of ["gpu-ocupada", "arranque", "espera"] as const) {
+    const { privado, procesos } = doble(t, async () => { throw Object.assign(new Error(codigo), { codigo }); });
+    t.after(() => privado.cerrar());
+    const a = privado.nuevo("general").id;
+    await assert.rejects(privado.enviar(a, "hola"), { codigo });
+    assert.equal(procesos.length, 0);
+  }
+});
+
 test("antes de cada turno se revisa el modelo: si deja de servir, el mensaje no llega y claude sigue vivo", async (t) => {
   let falla = false;
   const { privado, procesos, turnos } = doble(t, async () => {
