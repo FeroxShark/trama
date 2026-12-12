@@ -60,7 +60,8 @@ test("el WAV y XDG_DATA_HOME quedan dentro de <raiz>/estado/dictado/ y el WAV es
   const [l] = llamadas;
   assert.ok(l.wav.startsWith(dictado + path.sep), l.wav);
   assert.equal(l.enDisco, true);
-  assert.equal(l.modo, 0o600);
+  // En Windows no hay permisos POSIX (el archivo sale 0666) y Privado no existe ahí.
+  if (process.platform !== "win32") assert.equal(l.modo, 0o600);
   assert.ok(l.env.XDG_DATA_HOME?.startsWith(dictado + path.sep), l.env.XDG_DATA_HOME);
   assert.equal(path.basename(l.env.XDG_DATA_HOME ?? ""), "datos");
   assert.deepEqual(l.args.slice(l.args.indexOf("--model")), ["--model", "modelo-elegido"]);
