@@ -26,7 +26,7 @@ test("la barra usa esa lógica y el CSS lo esconde sin desmontarlo, a cualquier 
   assert.match(barra, /const tapa = consumoVisible && medio;/);
   const css = readFileSync(new URL("../src/paneles/contexto-panel.css", import.meta.url), "utf8");
   const regla = css.match(/\.app\[data-sin-consumo\] > \.cs,[^{]*\{[^}]*\}/);
-  assert.ok(regla[0].includes("acople-panel[data-panel=\"contexto\"]"));
+  assert.ok(regla[0].includes("acople-panel:is([data-panel=\"contexto\"], [data-panel=\"mision\"])"));
   assert.ok(regla, "falta la regla de data-sin-consumo");
   assert.match(regla[0], /display:\s*none/);
   // No está dentro de una @media: vale a cualquier ancho.
