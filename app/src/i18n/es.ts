@@ -4962,7 +4962,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.cola.titulo": "Mensajes en cola",
   "privado.cola.cuenta": "En cola · {n}",
   "privado.cola.nota": "Se manda al terminar el turno",
-  "privado.cola.pausada": "En pausa por error: tocá Mandar ya para reintentar",
+  "privado.cola.pausada": "En pausa: tocá Mandar ya para seguir",
   "privado.cola.encolar": "Encolar",
   "privado.cola.mandarYa": "Mandar ya",
   "privado.cola.quitar": "Quitar de la cola",

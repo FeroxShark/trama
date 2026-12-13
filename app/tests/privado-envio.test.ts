@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { separarAdjuntosTexto, type AdjuntoPendiente } from "../src/privado/adjuntos.ts";
+import { colaVacia, moverCola, siguienteDeCola, type PasoCola } from "../src/privado/cola.ts";
 import { compactarPrivado, despacharPrivado, registrarCompactarDe, type Envio } from "../src/privado/envio.ts";
 
 /** La caja de un chat con lo que se le fue haciendo. */
@@ -89,4 +90,38 @@ test("registro de Compactar: al reabrir un chat anterior el botón sigue, y uno 
 test("un adjunto con espacios en el nombre se separa del cuerpo del mensaje", () => {
   const ruta = "/boveda/estado/adjuntos/x/mi informe.pdf";
   assert.deepEqual(separarAdjuntosTexto(`Mirá esto\nAdjunto: ${ruta}`), { cuerpo: "Mirá esto", rutas: [ruta] });
+});
+
+const tras = (...pasos: PasoCola[]) => pasos.reduce(moverCola, colaVacia);
+const dos: PasoCola[] = [{ tipo: "encolar", texto: "uno", id: 1 }, { tipo: "encolar", texto: "dos", id: 2 }];
+
+test("cola: sale sola en orden si el turno termina bien", () => {
+  const e = tras(...dos, { tipo: "fin", error: false });
+  assert.equal(siguienteDeCola(e)?.texto, "uno");
+  assert.equal(siguienteDeCola(moverCola(e, { tipo: "sacar" }))?.texto, "dos");
+});
+
+test("cola: «Parar» y un turno con error la pausan, y escribir algo más no la reanuda", () => {
+  for (const paso of [{ tipo: "parar" }, { tipo: "fin", error: true }] satisfies PasoCola[]) {
+    const e = tras(...dos, paso, { tipo: "fin", error: false }, { tipo: "encolar", texto: "tres", id: 3 });
+    assert.equal(siguienteDeCola(e), null);
+    assert.equal(e.items.length, 3);
+  }
+  // Sin nada encolado no queda una pausa esperando al próximo mensaje.
+  assert.equal(siguienteDeCola(tras({ tipo: "parar" }, ...dos))?.texto, "uno");
+});
+
+test("cola: «Mandar ya» reanuda y el final del turno que cortó no la vuelve a pausar", () => {
+  const e = tras(...dos, { tipo: "mandarYa", id: 2, enCurso: true }, { tipo: "fin", error: true });
+  assert.equal(siguienteDeCola(e)?.texto, "dos");
+  // Sólo ese final: un error del turno siguiente la pausa.
+  assert.equal(siguienteDeCola(tras(...dos, { tipo: "mandarYa", id: 2, enCurso: true }, { tipo: "fin", error: true },
+    { tipo: "sacar" }, { tipo: "fin", error: true })), null);
+});
+
+test("cola: un envío fallido vuelve al frente en pausa, y bloquear la vacía", () => {
+  const e = tras(...dos, { tipo: "sacar" }, { tipo: "fallo", item: { id: 1, texto: "uno" } });
+  assert.deepEqual(e.items.map((x) => x.id), [1, 2]);
+  assert.equal(siguienteDeCola(e), null);
+  assert.deepEqual(moverCola(e, { tipo: "vaciar" }), colaVacia);
 });

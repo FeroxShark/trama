@@ -4976,7 +4976,7 @@ export const en = {
   "privado.cola.titulo": "Queued messages",
   "privado.cola.cuenta": "Queued · {n}",
   "privado.cola.nota": "Sends when the turn finishes",
-  "privado.cola.pausada": "Paused after error: click Send now to retry",
+  "privado.cola.pausada": "Paused: click Send now to continue",
   "privado.cola.encolar": "Queue",
   "privado.cola.mandarYa": "Send now",
   "privado.cola.quitar": "Remove from queue",

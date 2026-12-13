@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { ArrowUp, Clock, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
 import type { Comando } from "../../electron/lider-arma.ts";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
@@ -15,7 +15,7 @@ import {
   type AdjuntoPendiente,
 } from "./adjuntos.ts";
 import { Cola } from "./Cola.tsx";
-import { encolar, ponerPrimero, promoverEnCola, quitarDeCola, sacarPrimero, type ItemCola } from "./cola.ts";
+import { colaVacia, moverCola, siguienteDeCola, type ItemCola } from "./cola.ts";
 import {
   ejecutaDirecto,
   menuEnPrivado,
@@ -183,8 +183,7 @@ export function ChatPrivado({
   const [caret, setCaret] = useState(0);
   const [selMenu, setSelMenu] = useState(0);
   const [sinMenu, setSinMenu] = useState(false);
-  const [cola, setCola] = useState<ItemCola[]>([]);
-  const [colaPausada, setColaPausada] = useState(false);
+  const [cola, pasoCola] = useReducer(moverCola, colaVacia);
   const [adjuntos, setAdjuntos] = useState<AdjuntoPendiente[]>([]);
   const [vistas, setVistas] = useState<Map<string, string>>(() => new Map());
   const [arrastra, setArrastra] = useState(false);
@@ -235,6 +234,7 @@ export function ChatPrivado({
         return;
       }
       if (!sigue || !puedeOperar() || e.tipo !== "chat" || e.id !== id) return;
+      if (e.evento.tipo === "fin") pasoCola({ tipo: "fin", error: e.evento.error !== null });
       if (leyendo) pendientes.push(e.evento);
       else setHilo((h) => aplicar(h, e.evento));
     });
@@ -306,8 +306,7 @@ export function ChatPrivado({
     if (!r.ok) {
       setHilo((h) => ({ ...h, lineas: h.lineas.filter((l) => l !== item) }));
       if (deCola) {
-        setCola((c) => ponerPrimero(c, deCola));
-        setColaPausada(true);
+        pasoCola({ tipo: "fallo", item: deCola });
       } else if (reponer) {
         reponerTexto(item.texto);
       }
@@ -329,10 +328,7 @@ export function ChatPrivado({
 
   const salida: SalidaEnvio = {
     ocupado: () => enCurso || enviandoRef.current,
-    encolar: (texto) => {
-      setCola((c) => encolar(c, texto, ++colaId.current));
-      setColaPausada(false);
-    },
+    encolar: (texto) => pasoCola({ tipo: "encolar", texto, id: ++colaId.current }),
     mandar: (texto, reponer) => mandarAhora(texto, undefined, reponer),
   };
 
@@ -377,25 +373,22 @@ export function ChatPrivado({
     [activo, conModos, alRegistrarCompactar]);
 
   useEffect(() => {
-    if (carga !== "lista" || enCurso || enviando || colaPausada || pedidos.length > 0 || !cola.length) return;
-    const siguiente = sacarPrimero(cola);
+    if (carga !== "lista" || enCurso || enviando || pedidos.length > 0) return;
+    const siguiente = siguienteDeCola(cola);
     if (!siguiente) return;
-    setCola(siguiente.resto);
-    void mandarAhora(siguiente.item.texto, siguiente.item);
-  }, [carga, enCurso, enviando, colaPausada, pedidos.length, cola, mandarAhora]);
+    pasoCola({ tipo: "sacar" });
+    void mandarAhora(siguiente.texto, siguiente);
+  }, [carga, enCurso, enviando, pedidos.length, cola, mandarAhora]);
 
   function mandarYa(itemId: number) {
-    setCola((c) => promoverEnCola(c, itemId));
-    setColaPausada(false);
+    pasoCola({ tipo: "mandarYa", id: itemId, enCurso });
     if (enCurso && !parando) void parar();
   }
 
-  function quitarCola(itemId: number) {
-    setCola((c) => {
-      const resto = quitarDeCola(c, itemId);
-      if (!resto.length) setColaPausada(false);
-      return resto;
-    });
+  /** El «Parar» de la persona: lo encolado espera a que lo pida. */
+  function frenar() {
+    pasoCola({ tipo: "parar" });
+    void parar();
   }
 
   async function cambiarEffort(nuevo: string) {
@@ -602,8 +595,7 @@ export function ChatPrivado({
       if (e.tipo !== "bloqueada") return;
       soltarDictado();
       setDictado("reposo");
-      setCola([]);
-      setColaPausada(false);
+      pasoCola({ tipo: "vaciar" });
       setAdjuntos([]);
       setVistas(new Map());
       revocarUrls();
@@ -684,7 +676,8 @@ export function ChatPrivado({
       </div>
     </div>
     <form className="pv-composer" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
-      <Cola items={cola} pausada={colaPausada} parando={parando} alMandarYa={mandarYa} alQuitar={quitarCola} />
+      <Cola items={cola.items} pausada={cola.pausada} parando={parando} alMandarYa={mandarYa}
+        alQuitar={(idItem) => pasoCola({ tipo: "quitar", id: idItem })} />
       {arrastra && <p className="pv-soltar-aviso" role="status">{t("privado.adjuntos.soltar")}</p>}
       {menu && <MenuBarra filas={menu.filas} sel={selMenu} alSeleccionar={setSelMenu} alElegir={(item) => elegirMenu(item, true)} />}
       <AdjuntosCaja lista={adjuntos} alQuitar={quitarAdjunto} />
@@ -763,7 +756,7 @@ export function ChatPrivado({
           </select>
         </label>}
         <div className="pv-acciones-der">
-          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
+          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} onClick={frenar}>
             <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
           </button>}
           <button key="enviar" className="pv-primario" type="submit" disabled={!puedeEnviar}>
