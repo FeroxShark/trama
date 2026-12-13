@@ -2,7 +2,7 @@
 // clave de Anthropic. Sin `claude` ni GPU: sólo lo que se le pasaría.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { argvLider, entornoLider, entornoLocal, esLoopback, HERRAMIENTAS_LOCAL, opcionesLider, PROMPT_LOCAL } from "../electron/lider-arma.ts";
+import { argvLider, cuerpoLocal, effortLocal, entornoLider, entornoLocal, esLoopback, HERRAMIENTAS_LOCAL, opcionesLider, PROMPT_LOCAL } from "../electron/lider-arma.ts";
 
 const SID = "36ac312b-6241-4230-b3b3-c3decacc39c0";
 const HOME = "/home/ana";
@@ -46,14 +46,47 @@ test("entorno local: el llama-server sólo en ese proceso, nada de ANTHROPIC her
   assert.equal(e.CLAUDE_LOCAL, "1");
   for (const k of ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"])
     assert.equal(e[k], "modelo-local-ejemplo", k);
-  assert.deepEqual(JSON.parse(e.CLAUDE_CODE_EXTRA_BODY ?? ""), { chat_template_kwargs: { reasoning_effort: "medium" } });
+  assert.deepEqual(JSON.parse(e.CLAUDE_CODE_EXTRA_BODY ?? ""), {
+    chat_template_kwargs: { reasoning_effort: "medium", preserve_reasoning: false, preserve_thinking: false },
+    extra_params: { reasoning_budget_tokens: 4096 },
+  });
   assert.equal(e.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "32768");
   assert.equal(e.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "32768");
   assert.equal(e.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "8192");
   assert.equal(e.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS, undefined, "apagaría CLAUDE_CODE_EXTRA_BODY");
   const off = entornoLocal(ENV, HOME, { modelo: "modelo-local-chico", effort: "off", local: { ...LOCAL, ctx: 131072 } });
-  assert.deepEqual(JSON.parse(off.CLAUDE_CODE_EXTRA_BODY ?? ""), { chat_template_kwargs: { enable_thinking: false } });
+  assert.deepEqual(JSON.parse(off.CLAUDE_CODE_EXTRA_BODY ?? ""), {
+    chat_template_kwargs: { enable_thinking: false, preserve_reasoning: false, preserve_thinking: false },
+  });
   assert.equal(off.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "16384");
+});
+
+test("effortLocal y cuerpoLocal: ajusta el esfuerzo a los niveles de la plantilla y aplica tope de razonamiento", () => {
+  assert.equal(effortLocal("medium", ["low", "high", "xhigh"]), "high");
+  assert.equal(effortLocal("high", ["low", "medium", "xhigh"]), "xhigh");
+  assert.equal(effortLocal("minimal", ["low", "high", "xhigh"]), "low");
+  assert.equal(effortLocal("max", ["low", "high", "xhigh"]), "xhigh");
+  assert.equal(effortLocal("low", ["low", "high", "xhigh"]), "low");
+  assert.equal(effortLocal("medium"), "medium");
+  assert.equal(effortLocal("medium", []), "medium");
+  assert.equal(effortLocal("off", ["low", "high", "xhigh"]), "off");
+
+  assert.deepEqual(JSON.parse(cuerpoLocal("medium", { niveles: ["low", "high", "xhigh"], ctx: 131072 })), {
+    chat_template_kwargs: { reasoning_effort: "high", preserve_reasoning: false, preserve_thinking: false },
+    extra_params: { reasoning_budget_tokens: 8192 },
+  });
+  assert.deepEqual(JSON.parse(cuerpoLocal("medium", { niveles: ["low", "high", "xhigh"] })), {
+    chat_template_kwargs: { reasoning_effort: "high", preserve_reasoning: false, preserve_thinking: false },
+  });
+  const conNiveles = entornoLocal(ENV, HOME, {
+    modelo: "qwen4",
+    effort: "medium",
+    local: { ...LOCAL, ctx: 131072, niveles: ["low", "high", "xhigh"] },
+  });
+  assert.deepEqual(JSON.parse(conNiveles.CLAUDE_CODE_EXTRA_BODY ?? ""), {
+    chat_template_kwargs: { reasoning_effort: "high", preserve_reasoning: false, preserve_thinking: false },
+    extra_params: { reasoning_budget_tokens: 8192 },
+  });
 });
 
 test("entorno: un líder de Claude nunca lleva el endpoint local ni nada de ANTHROPIC", () => {

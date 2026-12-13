@@ -174,8 +174,23 @@ test("entornoPrivado: exactamente las claves de la lista, aunque process.env ten
     assert.equal(e.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "8192");
     assert.equal(e.TRAMA_PRIVADO, "1");
     assert.equal(e.CLAUDE_LOCAL, "1");
-    assert.equal(e.CLAUDE_CODE_EXTRA_BODY, JSON.stringify({ chat_template_kwargs: { reasoning_effort: "high" } }));
+    assert.deepEqual(JSON.parse(e.CLAUDE_CODE_EXTRA_BODY), {
+      chat_template_kwargs: { reasoning_effort: "high", preserve_reasoning: false, preserve_thinking: false },
+      extra_params: { reasoning_budget_tokens: 4096 },
+    });
     assert.equal(Object.values(e).some((v) => v.includes("sk-ant-no-debe-llegar") || v.includes("ssh-no-debe-llegar")), false);
+  });
+});
+
+test("entornoPrivado: ajusta el esfuerzo según niveles y apaga preserve/tope con off", () => {
+  const qwen4 = entornoPrivado({ url: "http://127.0.0.1:8080", modelo: "qwen4", effort: "medium", ctx: 131072, niveles: ["low", "high", "xhigh"] });
+  assert.deepEqual(JSON.parse(qwen4.CLAUDE_CODE_EXTRA_BODY), {
+    chat_template_kwargs: { reasoning_effort: "high", preserve_reasoning: false, preserve_thinking: false },
+    extra_params: { reasoning_budget_tokens: 8192 },
+  });
+  const off = entornoPrivado({ url: "http://127.0.0.1:8080", modelo: "qwen4", effort: "off", ctx: 131072, niveles: ["low", "high", "xhigh"] });
+  assert.deepEqual(JSON.parse(off.CLAUDE_CODE_EXTRA_BODY), {
+    chat_template_kwargs: { enable_thinking: false, preserve_reasoning: false, preserve_thinking: false },
   });
 });
 

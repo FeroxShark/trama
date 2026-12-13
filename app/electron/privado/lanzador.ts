@@ -2,7 +2,7 @@
 // No lanza procesos ni lee el disco: arma los argv y el entorno, y los devuelve. Sin `fs`, `child_process`
 // ni `process.env`: el entorno va sólo por el `env` del spawn, nunca por argv (la línea de comando la lee
 // cualquiera y termina en el journal si el proceso crashea).
-import { argvLider, esLoopback } from "../lider-arma.ts";
+import { argvLider, cuerpoLocal, esLoopback } from "../lider-arma.ts";
 
 /** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, sin internet, sin workers ni pendientes de otros proyectos. */
 export const PROMPT_PRIVADO = [
@@ -101,7 +101,7 @@ export function argvEncierro(x: {
  * El entorno de `claude` dentro de Privado. Armado desde cero (nunca una copia de `process.env`): sólo estas claves,
  * ni una más. El endpoint tiene que ser loopback (el llama-server de esta máquina).
  */
-export function entornoPrivado(x: { url: string; modelo: string; effort: string; ctx: number; lang?: string }): Record<string, string> {
+export function entornoPrivado(x: { url: string; modelo: string; effort: string; ctx: number; lang?: string; niveles?: readonly string[] }): Record<string, string> {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return {
     PATH: "/opt/trama:/usr/bin",
@@ -117,7 +117,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
     ANTHROPIC_SMALL_FAST_MODEL: x.modelo,
     CLAUDE_CODE_SUBAGENT_MODEL: x.modelo,
     // Mismas cuentas que `entornoLocal` (lider-arma.ts): el esfuerzo por el cuerpo de cada pedido y la ventana del `-c` cargado.
-    CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ chat_template_kwargs: x.effort === "off" ? { enable_thinking: false } : { reasoning_effort: x.effort } }),
+    CLAUDE_CODE_EXTRA_BODY: cuerpoLocal(x.effort, { niveles: x.niveles, ctx: x.ctx }),
     CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(x.ctx),
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(x.ctx),
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(Math.min(16384, Math.floor(x.ctx / 4))),

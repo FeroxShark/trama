@@ -26,7 +26,7 @@ export const MODO_DEFAULT: Modo = "bypassPermissions";
 export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
-export type Local = { url: string; ctx: number; contexto?: string; prompt?: string };
+export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[] };
 
 /** Un líder con un modelo de Ollama (`modelos.json`): el mismo `claude` de siempre contra otro endpoint; `modelo` es el nombre que Ollama conoce. */
 export type Ollama = { url: string; modelo: string };
@@ -237,9 +237,53 @@ export function esLoopback(url: string): boolean {
   }
 }
 
-/** El esfuerzo de un local, por el cuerpo de cada pedido (llama-server lo lleva a la plantilla): `off` apaga el razonamiento. */
-export const cuerpoLocal = (effort: string) =>
-  JSON.stringify({ chat_template_kwargs: effort === "off" ? { enable_thinking: false } : { reasoning_effort: effort } });
+/** Escala ordenada de esfuerzos para elegir el nivel más cercano que acepta la plantilla del modelo local. */
+const ESCALA_EFFORT = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * Ajusta el esfuerzo a los niveles que acepta la plantilla del modelo local (`chat_template_caps.reasoning_effort_levels`).
+ * Si `effort` no está en `niveles`, elige el más cercano en `minimal < low < medium < high < xhigh < max` (en empate, el mayor).
+ * Sin `niveles` (o vacío), devuelve `effort` tal cual.
+ */
+export function effortLocal(effort: string, niveles?: readonly string[]): string {
+  if (!niveles?.length || effort === "off" || niveles.includes(effort)) return effort;
+  const idx = ESCALA_EFFORT.indexOf(effort as (typeof ESCALA_EFFORT)[number]);
+  if (idx < 0) return effort;
+  let mejor: string | null = null;
+  let mejorDist = Infinity;
+  let mejorIdx = -1;
+  for (const n of niveles) {
+    const j = ESCALA_EFFORT.indexOf(n as (typeof ESCALA_EFFORT)[number]);
+    if (j < 0) continue;
+    const dist = Math.abs(j - idx);
+    if (dist < mejorDist || (dist === mejorDist && j > mejorIdx)) {
+      mejor = n;
+      mejorDist = dist;
+      mejorIdx = j;
+    }
+  }
+  return mejor ?? effort;
+}
+
+/**
+ * El esfuerzo de un local, por el cuerpo de cada pedido (llama-server lo lleva a la plantilla): `off` apaga el razonamiento.
+ * Siempre apaga `preserve_reasoning` y `preserve_thinking` para no arrastrar razonamiento de turnos viejos; con razonamiento y
+ * `ctx`, fija el tope de razonamiento en la mitad de la salida máxima (`min(16384, ctx / 4)`).
+ */
+export function cuerpoLocal(effort: string, { niveles, ctx }: { niveles?: readonly string[]; ctx?: number } = {}): string {
+  const cuerpo: Record<string, unknown> = {
+    chat_template_kwargs: {
+      ...(effort === "off" ? { enable_thinking: false } : { reasoning_effort: effortLocal(effort, niveles) }),
+      preserve_reasoning: false,
+      preserve_thinking: false,
+    },
+  };
+  if (effort !== "off" && ctx && ctx > 0) {
+    const tope = Math.floor(Math.min(16384, Math.floor(ctx / 4)) / 2);
+    if (tope > 0) cuerpo.extra_params = { reasoning_budget_tokens: tope };
+  }
+  return JSON.stringify(cuerpo);
+}
 
 /**
  * El entorno de un líder local: el de siempre (sin nada de `ANTHROPIC_*` heredado) más el endpoint de llama-server SÓLO en
@@ -253,7 +297,7 @@ export function entornoLocal(env: Env, home: string, x: { modelo: string; effort
   out.ANTHROPIC_BASE_URL = x.local.url;
   for (const k of ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"])
     out[k] = x.modelo;
-  out.CLAUDE_CODE_EXTRA_BODY = cuerpoLocal(x.effort);
+  out.CLAUDE_CODE_EXTRA_BODY = cuerpoLocal(x.effort, { niveles: x.local.niveles, ctx: x.local.ctx });
   out.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(x.local.ctx);
   out.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(x.local.ctx);
   out.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(Math.min(16384, Math.floor(x.local.ctx / 4)));
