@@ -85,10 +85,9 @@ function main() {
  */
 function refrescar(reparto, cmd) {
   try {
-    const opciones = { detached: !win, stdio: "ignore", windowsHide: true };
     const hijo = cmd
-      ? spawn(`"${reparto}" --resumen`, { ...opciones, shell: true })
-      : spawn(reparto, ["--resumen"], opciones);
+      ? spawn(`"${reparto}" --resumen`, { shell: true, detached: !win, stdio: "ignore", windowsHide: true })
+      : spawn(reparto, ["--resumen"], { detached: !win, stdio: "ignore", windowsHide: true });
     hijo.on("error", () => {});
     hijo.unref();
   } catch {
