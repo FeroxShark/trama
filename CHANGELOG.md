@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Privado: el dictado ya no usa una carpeta de la bóveda; más protección contra atajos de archivo.
+
 ## 0.3.56
 
 - Privado:

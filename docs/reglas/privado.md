@@ -107,8 +107,29 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   vuelcan mensajes ni stacks de la página.
 - Los errores salen como códigos genéricos, sin texto, rutas, URL ni valores.
 - Notificaciones y título de ventana: nada del chat. `pa` se niega dentro de la bóveda.
-- **Dictar**: `handy --transcribe-file` corre adentro de la bóveda con su `XDG_DATA_HOME` en una carpeta de trabajo que
-  se borra entera al terminar. El dictado normal y el historial real de Handy no se tocan.
+- **Dictar**: `handy --transcribe-file` corre con su `XDG_DATA_HOME` y el WAV en una carpeta de trabajo **fuera de la
+  bóveda**: `$XDG_RUNTIME_DIR/trama/privado-dictado-*` (RAM, 0700, creada por el host con `mkdtemp`; el encierro monta un
+  `/run` vacío, así que el agente no la ve). Se borra al terminar y al cerrar la bóveda (`limpiarDictados`, que además
+  corta el Handy en curso); los restos de una app que se cerró a mitad se barren en el dictado siguiente. Nunca dentro de
+  la bóveda: un enlace plantado llevaba al host a borrar o escribir afuera. El dictado normal y el historial real de
+  Handy no se tocan.
+
+## Frontera: el host dentro de la bóveda
+
+Adentro manda el agente (y una página puede inyectarle órdenes): cualquier nombre puede ser un enlace, también a mitad
+de un recorrido. El host sólo entra por `app/electron/privado/sin-enlaces.ts`:
+
+- `enCarpetaSinEnlaces(raiz, partes, crear, hacer)`: cada componente con `O_DIRECTORY|O_NOFOLLOW`, siguiendo por
+  `/proc/self/fd/N`.
+- `abrirArchivoSinEnlaces` / `leerArchivoSinEnlaces`: `O_NOFOLLOW|O_NONBLOCK`, sólo archivos regulares y con tope
+  (`TOPE_ARCHIVO`, 16 MB: `registro.json` y `mcp.json`). Un historial (`.jsonl`) no tiene tope de tamaño para abrirse:
+  `leerColaSinEnlaces` trae las últimas líneas enteras (`TOPE_HISTORIAL`, 32 MB).
+- `borrarArbolSinEnlaces(fd)`: borrado recursivo por descriptor. Todo borrado recursivo dentro de la bóveda va por acá.
+- Con `crear`, un enlace o archivo donde va una carpeta se renombra a `<nombre>.enlace-<ts>` y se crea la de verdad: la
+  bóveda abre igual. Al abrir la arma `prepararBoveda` (`boveda.ts`).
+
+`tests/privado-frontera.test.ts` falla ante un `rm`, `mkdir` recursivo, `readFile`, `writeFile` o `appendFile` por ruta
+en `electron/privado*`; las rutas de afuera de la bóveda se anotan en su lista `FUERA_DE_LA_BOVEDA`.
 
 ## Bloqueo
 
@@ -131,7 +152,7 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
 
 - `node scripts/test.mjs tests/privado-*.test.ts` desde `app/` (todos usan bóveda temporal).
 - Pruebas reales con el binario de `claude` (la cadena real de `tests/privado-sesion.test.ts` se saltea bajo el `HOME`
-  aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE=$(which claude)`. Las pruebas reales de
+  aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE` y `HILOS_AISLAR_PERMITE` con `$(readlink -f $(which claude))` (con el enlace, el aislamiento hace fallar el archivo). Las pruebas reales de
   `dsh` (`privado-dsh-red.test.ts` y cadena real de `privado-sesion.test.ts`) y de red (`privado-red.test.ts`) también
   corren con bóveda temporal cuando están los binarios (`dsh`, `pasta`, `gocryptfs`, `bwrap`) y red.
 - Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear`).
