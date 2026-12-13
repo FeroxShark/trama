@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Windows: the quota refresh and background workers no longer open console windows, not even when they run git or PowerShell.
+- The chat list is quieter: a failed worker shows for 5 minutes (counted from when you return to the window) and then stays only under “N failed” and in its chat.
+- Each folder ends with a collapsed “Archived (N)” row: search them from the top and unarchive with one tap.
+- A chat’s workers, when more than two, fold into one line. While the pointer is over the list, nothing leaves it.
 
 ## 0.3.61
 

@@ -3,6 +3,9 @@
 ## Sin publicar
 
 - Windows: el refresco del cupo y los workers en segundo plano ya no abren ventanas de consola, ni cuando lanzan git o PowerShell.
+- La lista de chats junta menos ruido: un worker que falló se ve 5 minutos (desde que volvés a la ventana) y después queda sólo en «N fallaron» y en su chat.
+- Cada carpeta tiene al final «Archivados (N)», plegada: se buscan desde arriba y se desarchivan con un toque.
+- Los workers de un chat, si son más de dos, se pliegan en una línea. Con el mouse encima, nada se va de la lista.
 
 ## 0.3.61
 
