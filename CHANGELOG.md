@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Panel derecho nuevo, «Misión»: el objetivo de la sesión y los pasos que faltan, lo que está en marcha, las preguntas para contestar de un toque y lo ya hecho, con el contexto y el cupo siempre a la vista. Reemplaza a «Contexto»; los paneles de antes siguen en el menú de paneles. En Privado muestra el modelo local, internet, las consultas y el contexto del chat.
+
 ## 0.3.62
 
 - Windows: el refresco del cupo y los workers en segundo plano ya no abren ventanas de consola, ni cuando lanzan git o PowerShell.

@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- New right panel, “Mission”: the session goal and the steps left, what is running, questions you answer with one tap and what is already done, with context and quota always in view. It replaces “Context”; the old panels are still in the panels menu. In Private it shows the local model, internet, consultations and the chat context.
+
 ## 0.3.62
 
 - Windows: the quota refresh and background workers no longer open console windows, not even when they run git or PowerShell.
