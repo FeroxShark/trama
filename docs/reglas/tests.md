@@ -19,3 +19,9 @@ Bajo carga: un `probarLocal`/`asegurarLocal` sin `await` deja el lock `probando`
 - **En partes:** la paridad corre en varios procesos a la vez (`TRAMA_PARIDAD_PARTE=i/n` en `paridad.test.ts`; `TRAMA_CHECK_PARTES` cambia cuántos, por defecto núcleos/3 hasta 4), cada uno con su casa. Medido con poca carga: pa+pa-async+pa-cli (450 casos) ~2 min en vez de 5,5; la paridad entera (1217 casos) ~3,7 min en vez de 9. Dos casos de `pa-cli: ayuda` fallan hoy en main (texto de ayuda del TS vs el bash congelado), no es del chequeo.
 - **Tope propio:** la paridad corre con `TRAMA_TEST_ARCHIVO_S` (540 s por herramientas, 900 s completa; `TRAMA_CHECK_TOPE_S` lo cambia). Si un archivo lo pasa, `test.mjs` lo mata con su grupo y sale 124; `check:changed` imprime «tope en …, colgó: <archivo>» y sale 124. `TRAMA_CHECK_BASE=<commit>` compara contra otro commit (para medir).
 - **Con la máquina cargada** (otros workers, `uptime` con load > núcleos) todo tarda el doble: no mates ni relances; mirá la estimación antes de lanzar y usá `timeout` del tool (600000), nunca el `timeout` del shell.
+
+## Pruebas de pantalla (`scripts/prueba-*.mjs`)
+
+- **Prueba de acciones:** desde `app/`, `npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-acciones.mjs` (`PRUEBA_VERBOSO=1` muestra la salida de la app).
+- **Sin pantalla:** la guardia borra `DISPLAY` y `WAYLAND_DISPLAY`, y Electron cae al arrancar con SIGTRAP aun con render offscreen. El script lo lanza con `--ozone-platform=headless --ozone-override-screen-size=1920,1200` (sin el tamaño la app queda en 360 px). Las otras `prueba-*.mjs` todavía no pasan esos argumentos.
+- **Transiciones:** offscreen avanzan más lento que en pantalla; antes de medir geometría se espera `element.getAnimations().length === 0`.

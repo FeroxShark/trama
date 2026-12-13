@@ -449,31 +449,38 @@ try {
   // B24: el riel (marca arriba, uso por motor abajo) entra con la letra más grande, y también con la barra en su mínimo.
   // El uso es un solo botón que abre el detalle (`.vuelo`) con cuándo vuelve cada ventana.
   const cabecera = () => {
-    const entra = (e) => e.scrollWidth <= e.clientWidth;
+    // 2 px de margen: el borde del panel se los come al ancho fijo de `.uso-ancho` (14rem) y caen en su relleno.
+    const entra = (e) => e.scrollWidth <= e.clientWidth + 2;
     // El detalle (`.vuelo`) sale a la derecha del riel a propósito (acople) y suma a su scrollWidth: del riel se mide lo que va
     // en su flujo (sus hijos menos el detalle), y el detalle tiene que entrar entero en la ventana.
     const rielEntra = (r) => {
       const caja = r.getBoundingClientRect();
-      return [...r.querySelectorAll("*")].filter((e) => !e.closest(".vuelo") && !e.closest(".riel-proys")).every((e) => e.getBoundingClientRect().right <= caja.right + 0.5);
+      return [...r.querySelectorAll("*")].filter((e) => !e.closest(".vuelo") && !e.closest(".riel-proys")).every((e) => e.getBoundingClientRect().right <= caja.right + 2);
     };
     const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .v-ventana, .v-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
+    // El riel trae una columna por motor conectado (también los gratis de OpenCode, sin dato): acá se mira la de Claude.
+    const claude = [...document.querySelectorAll(".uso-col")].find((c) => c.querySelector(".uso-nom")?.textContent === "Claude");
+    const cifras = [...(claude?.querySelectorAll(".uso-cifras > *") ?? [])];
     return {
-      usos: document.querySelectorAll(".uso-col .uso-cifras > *").length,
+      usos: cifras.length,
       logo: !!document.querySelector(".riel-logo svg"),
       botones: document.querySelectorAll(".cupos-riel .uso-riel").length,
       desborda: [...desbordaRiel, ...vueloFuera, ...cajas.filter((e) => !entra(e)).map((e) => e.className)],
       texto: [...document.querySelectorAll(".v-nota")].map((e) => e.textContent).join(" | "),
-      niveles: [...document.querySelectorAll(".uso-col .uso-cifras > *")].map((e) => e.dataset.nivel ?? "ok").join(","),
+      niveles: cifras.map((e) => e.dataset.nivel ?? "ok").join(","),
     };
   };
+  // El ancho del riel cambia con una transición (la letra, el divisor): se mide cuando terminó.
+  const rielQuieto = () => hasta(() => !document.querySelector(".riel")?.getAnimations().length, "riel quieto");
   const teclaTirador = (key, n = 1) =>
     en((key, n) => {
       for (let i = 0; i < n; i++) document.querySelector(".acople-divisor").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     }, key, n);
   ok(await clic(".cupos-riel .uso-riel"), "el bloque de uso abre el detalle de cupos");
   ok(await hasta(() => document.querySelectorAll(".vuelo .v-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
+  await rielQuieto();
   let cab = await en(cabecera);
   ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y las dos ventanas de Claude en un botón: ${JSON.stringify(cab)}`);
   // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo. Van en orden de ventana: 5 h primero, después la semanal. 74 % en 5 h va bien; 93 % en la semanal va en ámbar.
@@ -481,6 +488,7 @@ try {
   ok(!cab.desborda.length && /23 h (49|50) min/.test(cab.texto), `a 18 px el uso entra entero: ${JSON.stringify(cab)}`);
   await teclaTirador("ArrowLeft", 40); // el divisor de la zona izquierda del acople (el `.tirador` es sólo del modo angosto)
   await espera(100);
+  await rielQuieto();
   cab = await en(cabecera);
   ok(!cab.desborda.length && cab.usos === 2, `con la barra en su mínimo no desborda: ${JSON.stringify(cab)}`);
   // Sin cupo (100 %): rojo, con la palabra «sin cupo». Un statusline más nuevo gana (el ts más alto); el de 5 h sigue bien.
