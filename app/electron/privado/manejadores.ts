@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { constants, lstatSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isUint8Array } from "node:util/types";
@@ -9,6 +9,7 @@ import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
 import type { CarpetasDsh, FaltaDsh, RutaSistema } from "./lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "./sesion.ts";
 import { usadosDeHistorial, type Arnes } from "./registro.ts";
+import { enCarpetaSinEnlaces } from "./sin-enlaces.ts";
 import type { Pantalla } from "./pantalla.ts";
 
 /** Cada cuánto se vuelve a mirar si Moonlight está conectado, con la bóveda abierta. */
@@ -184,20 +185,6 @@ function errno(error: unknown, codigo: string): boolean {
   return (error as NodeJS.ErrnoException)?.code === codigo;
 }
 
-async function enCarpeta<T>(ruta: string, hacer: (ruta: string) => Promise<T>): Promise<T> {
-  // Cada descriptor fija el directorio antes de recorrer el siguiente componente.
-  if (process.platform !== "linux") {
-    if (!lstatSync(ruta).isDirectory()) throw new Error();
-    return hacer(ruta);
-  }
-  const carpeta = await open(ruta, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  try {
-    return await hacer(`/proc/self/fd/${carpeta.fd}`);
-  } finally {
-    await carpeta.close();
-  }
-}
-
 function nombreAdjunto(nombre: string, sufijo: string): string {
   const limpio = nombre.split(/[\\/]/).pop()!.replace(/[^\p{L}\p{N} ._-]/gu, "_").replace(/^\.+/, "_");
   const letras = [...(limpio || "adjunto")].slice(0, 100 - sufijo.length);
@@ -206,33 +193,27 @@ function nombreAdjunto(nombre: string, sufijo: string): string {
 }
 
 async function adjuntar(raiz: string, id: string, nombre: string, datos: Uint8Array): Promise<string> {
-  return enCarpeta(join(raiz, "estado"), (estado) => enCarpeta(join(estado, "adjuntos"), async (adjuntos) => {
-    const carpeta = join(adjuntos, id);
-    await mkdir(carpeta, { mode: 0o700 }).catch((error) => {
-      if (!errno(error, "EEXIST")) throw error;
-    });
-    return enCarpeta(carpeta, async (destino) => {
-      for (let n = 1; ; n++) {
-        const elegido = nombreAdjunto(nombre, n === 1 ? "" : `-${n}`);
-        const ruta = join(destino, elegido);
-        const archivo = await open(ruta, "wx", 0o600).catch((error) => {
-          if (!errno(error, "EEXIST")) throw error;
-        });
-        if (!archivo) continue;
+  return enCarpetaSinEnlaces(raiz, ["estado", "adjuntos", id], true, async (destino) => {
+    for (let n = 1; ; n++) {
+      const elegido = nombreAdjunto(nombre, n === 1 ? "" : `-${n}`);
+      const ruta = join(destino, elegido);
+      const archivo = await open(ruta, "wx", 0o600).catch((error) => {
+        if (!errno(error, "EEXIST")) throw error;
+      });
+      if (!archivo) continue;
+      try {
         try {
-          try {
-            await archivo.writeFile(datos);
-          } finally {
-            await archivo.close();
-          }
-        } catch (error) {
-          await unlink(ruta).catch(() => {});
-          throw error;
+          await archivo.writeFile(datos);
+        } finally {
+          await archivo.close();
         }
-        return `/boveda/estado/adjuntos/${id}/${elegido}`;
+      } catch (error) {
+        await unlink(ruta).catch(() => {});
+        throw error;
       }
-    });
-  }));
+      return `/boveda/estado/adjuntos/${id}/${elegido}`;
+    }
+  });
 }
 
 function cadaReloj(fn: () => void, ms: number): () => void {

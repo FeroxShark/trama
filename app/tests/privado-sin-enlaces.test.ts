@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { ErrorRegistro, historial, listar, nuevoChat, TOPE_HISTORIAL } from "../electron/privado/registro.ts";
+import { validarMcpJson } from "../electron/privado/sesion.ts";
+import { abrirArchivoSinEnlaces, borrarArbolSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces, TOPE_ARCHIVO } from "../electron/privado/sin-enlaces.ts";
+
+const opciones = { skip: process.platform !== "linux" };
+
+function carpeta(t: TestContext): string {
+  const ruta = mkdtempSync(join(tmpdir(), "privado-sin-enlaces-"));
+  t.after(() => rmSync(ruta, { recursive: true, force: true }));
+  return ruta;
+}
+
+const gigante = (ruta: string, bytes: number) => {
+  writeFileSync(ruta, "");
+  truncateSync(ruta, bytes);
+};
+
+test("un enlace en una carpeta intermedia o en la última no se sigue", opciones, (t) => {
+  for (const enlace of ["a", "a/b", "a/b/c"]) {
+    const raiz = carpeta(t);
+    const afuera = carpeta(t);
+    mkdirSync(join(afuera, "b", "c"), { recursive: true });
+    const partes = enlace.split("/");
+    mkdirSync(join(raiz, ...partes.slice(0, -1)), { recursive: true });
+    symlinkSync(afuera, join(raiz, enlace));
+    assert.throws(() => enCarpetaSinEnlaces(raiz, ["a", "b", "c"], false, (ruta) => writeFileSync(join(ruta, "x"), "x")));
+    assert.deepEqual(readdirSync(afuera, { recursive: true }).sort(), ["b", "b/c"]);
+  }
+});
+
+test("los descriptores siguen abiertos hasta que termina un trabajo asíncrono", opciones, async (t) => {
+  const raiz = carpeta(t);
+  await enCarpetaSinEnlaces(raiz, ["a", "b"], true, async (ruta) => {
+    await new Promise((ok) => setImmediate(ok));
+    writeFileSync(join(ruta, "x"), "hola");
+  });
+  assert.equal(readFileSync(join(raiz, "a", "b", "x"), "utf8"), "hola");
+  assert.throws(() => enCarpetaSinEnlaces(raiz, [".."], false, () => {}));
+});
+
+test("un archivo que es enlace, FIFO, carpeta o gigante no se abre", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "secreto"), "ajeno");
+  symlinkSync(join(afuera, "secreto"), join(raiz, "enlace"));
+  assert.throws(() => leerArchivoSinEnlaces(join(raiz, "enlace")), { code: "ELOOP" });
+  assert.throws(() => abrirArchivoSinEnlaces(join(raiz, "enlace"), constants.O_WRONLY | constants.O_TRUNC), { code: "ELOOP" });
+  assert.equal(readFileSync(join(afuera, "secreto"), "utf8"), "ajeno");
+  execFileSync("mkfifo", [join(raiz, "fifo")]);
+  assert.throws(() => leerArchivoSinEnlaces(join(raiz, "fifo")), /no es un archivo/);
+  mkdirSync(join(raiz, "dir"));
+  assert.throws(() => leerArchivoSinEnlaces(join(raiz, "dir")), /no es un archivo/);
+  gigante(join(raiz, "grande"), TOPE_ARCHIVO + 1);
+  assert.throws(() => leerArchivoSinEnlaces(join(raiz, "grande")), /demasiado grande/);
+});
+
+test("la cola de un archivo largo trae sólo líneas enteras", (t) => {
+  const ruta = join(carpeta(t), "h");
+  writeFileSync(ruta, "uno\ndos\ntres\n");
+  assert.equal(leerColaSinEnlaces(ruta, 100), "uno\ndos\ntres\n");
+  assert.equal(leerColaSinEnlaces(ruta, 9), "dos\ntres\n");
+  assert.equal(leerColaSinEnlaces(ruta, 8), "tres\n");
+});
+
+test("listar, historial y mcp.json tienen tope de tamaño", opciones, (t) => {
+  const raiz = carpeta(t);
+  const { id } = nuevoChat(raiz, "general");
+  mkdirSync(join(raiz, "estado", "hilos"), { recursive: true });
+  mkdirSync(join(raiz, "estado", "claude"));
+  const hilo = join(raiz, "estado", "hilos", `${id}.jsonl`);
+  // Un historial enorme no deja el chat sin abrir: se lee el final.
+  gigante(hilo, TOPE_HISTORIAL + 1024);
+  const ultimo = { t: "yo", texto: "último", ts: 2 };
+  writeFileSync(hilo, `\n${JSON.stringify(ultimo)}\n`, { flag: "a" });
+  assert.deepEqual(historial(raiz, id), [ultimo]);
+  gigante(join(raiz, "estado", "claude", "mcp.json"), TOPE_ARCHIVO + 1);
+  assert.deepEqual(validarMcpJson(raiz), { ok: false, detalle: "no se pudo leer" });
+  gigante(join(raiz, "registro.json"), TOPE_ARCHIVO + 1);
+  assert.throws(() => listar(raiz), (e) => e instanceof ErrorRegistro && e.codigo === "registro");
+});
+
+test("borrar un árbol borra los enlaces, nunca su destino", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "ajeno"), "no tocar");
+  mkdirSync(join(raiz, "arbol", "a", "b"), { recursive: true });
+  writeFileSync(join(raiz, "arbol", "a", "b", "x"), "x");
+  symlinkSync(afuera, join(raiz, "arbol", "a", "a-carpeta"));
+  symlinkSync(join(afuera, "ajeno"), join(raiz, "arbol", "a-archivo"));
+  execFileSync("mkfifo", [join(raiz, "arbol", "fifo")]);
+  const fd = openSync(join(raiz, "arbol"), constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    borrarArbolSinEnlaces(fd);
+  } finally {
+    closeSync(fd);
+  }
+  assert.deepEqual(readdirSync(join(raiz, "arbol")), []);
+  assert.equal(existsSync(join(raiz, "arbol")), true);
+  assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+});

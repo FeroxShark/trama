@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Evento } from "../lider-arma.ts";
+import { abrirArchivoSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
 
 /** Qué programa corre el chat: se elige al crearlo y no cambia. */
 export type Arnes = "claude" | "dsh";
@@ -23,6 +24,8 @@ const nombreValido = (nombre: string) =>
   nombre.length <= 40 && nombre.trim().length > 0 && !nombre.startsWith(".") && !/[^\p{L}\p{N} ._-]/u.test(nombre);
 const idValido = (id: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) && id.length === 36;
 const entero = (n: number) => Number.isSafeInteger(n) && n >= 0;
+/** Lo más que se lee de un historial: si pasa, se muestra lo último. */
+export const TOPE_HISTORIAL = 32 * 1024 * 1024;
 const noExiste = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 
 function enDisco<T>(hacer: () => T): T {
@@ -34,52 +37,11 @@ function enDisco<T>(hacer: () => T): T {
   }
 }
 
-/** En Linux se recorren los directorios por descriptor para que un enlace cambiado a la vez no redirija la escritura. */
-function enCarpeta<T>(raiz: string, partes: string[], crear: boolean, hacer: (ruta: string) => T): T {
-  if (!partes.length) return hacer(raiz);
-  const [parte, ...resto] = partes;
-  const ruta = join(raiz, parte);
-  if (crear) {
-    try {
-      mkdirSync(ruta, { mode: 0o700 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-  if (process.platform !== "linux") {
-    if (!lstatSync(ruta).isDirectory()) throw new ErrorRegistro("registro");
-    return enCarpeta(ruta, resto, crear, hacer);
-  }
-  const fd = openSync(ruta, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  try {
-    return enCarpeta(`/proc/self/fd/${fd}`, resto, crear, hacer);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function conArchivo<T>(ruta: string, flags: number, hacer: (fd: number) => T): T {
-  if (process.platform !== "linux") {
-    try {
-      if (!lstatSync(ruta).isFile()) throw new ErrorRegistro("registro");
-    } catch (error) {
-      if (!noExiste(error)) throw error;
-    }
-  }
-  const fd = openSync(ruta, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
-  try {
-    if (!fstatSync(fd).isFile()) throw new ErrorRegistro("registro");
-    return hacer(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 export function listar(raiz: string): Registro {
   return enDisco(() => {
     let texto: string;
     try {
-      texto = conArchivo(join(raiz, "registro.json"), constants.O_RDONLY, (fd) => readFileSync(fd, "utf8"));
+      texto = leerArchivoSinEnlaces(join(raiz, "registro.json"));
     } catch (error) {
       if (noExiste(error)) return { v: 1, proyectos: ["general"], chats: [] };
       throw error;
@@ -120,7 +82,7 @@ export function crearProyecto(raiz: string, nombre: string): void {
   if (!nombreValido(nombre)) throw new ErrorRegistro("nombre");
   enDisco(() => {
     const registro = listar(raiz);
-    enCarpeta(raiz, ["proyectos", nombre], true, () => {});
+    enCarpetaSinEnlaces(raiz, ["proyectos", nombre], true, () => {});
     if (registro.proyectos.includes(nombre)) return;
     registro.proyectos.push(nombre);
     guardar(raiz, registro);
@@ -132,7 +94,7 @@ export function nuevoChat(raiz: string, proyecto: string, arnes: Arnes = "claude
     if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("arnes");
     const registro = listar(raiz);
     if (!registro.proyectos.includes(proyecto)) throw new ErrorRegistro("falta");
-    enCarpeta(raiz, ["proyectos", proyecto], true, () => {});
+    enCarpetaSinEnlaces(raiz, ["proyectos", proyecto], true, () => {});
     const id = randomUUID();
     const ahora = Date.now();
     registro.chats.push({ id, titulo: "", proyecto, creado: ahora, tocado: ahora, turnos: 0, arnes });
@@ -151,10 +113,13 @@ export function anotar(raiz: string, id: string, item: Item): void {
   if (item.t === "ev" && !["mensaje", "resultado", "fin"].includes(item.e.tipo) && !(item.e.tipo === "contexto" && item.e.usage)) return;
   enDisco(() => {
     buscar(listar(raiz), id);
-    enCarpeta(raiz, ["estado", "hilos"], true, (ruta) => {
-      conArchivo(join(ruta, `${id}.jsonl`), constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND, (fd) => {
+    enCarpetaSinEnlaces(raiz, ["estado", "hilos"], true, (ruta) => {
+      const fd = abrirArchivoSinEnlaces(join(ruta, `${id}.jsonl`), constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND);
+      try {
         writeFileSync(fd, JSON.stringify(item) + "\n");
-      });
+      } finally {
+        closeSync(fd);
+      }
     });
   });
 }
@@ -163,9 +128,8 @@ export function historial(raiz: string, id: string): Item[] {
   return enDisco(() => {
     buscar(listar(raiz), id);
     try {
-      return enCarpeta(raiz, ["estado", "hilos"], false, (ruta) =>
-        conArchivo(join(ruta, `${id}.jsonl`), constants.O_RDONLY, (fd) =>
-          readFileSync(fd, "utf8").split("\n").filter(Boolean).map((linea) => JSON.parse(linea))));
+      return enCarpetaSinEnlaces(raiz, ["estado", "hilos"], false, (ruta) =>
+        leerColaSinEnlaces(join(ruta, `${id}.jsonl`), TOPE_HISTORIAL).split("\n").filter(Boolean).map((linea) => JSON.parse(linea)));
     } catch (error) {
       if (noExiste(error)) return [];
       throw error;
@@ -189,7 +153,7 @@ export function borrarChat(raiz: string, id: string): void {
     const registro = listar(raiz);
     const chat = buscar(registro, id);
     try {
-      enCarpeta(raiz, ["estado", "hilos"], false, (ruta) => unlinkSync(join(ruta, `${id}.jsonl`)));
+      enCarpetaSinEnlaces(raiz, ["estado", "hilos"], false, (ruta) => unlinkSync(join(ruta, `${id}.jsonl`)));
     } catch (error) {
       if (!noExiste(error)) throw error;
     }

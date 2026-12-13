@@ -1,12 +1,13 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { cortar, lineaParar, lineaUsuario, parsearLinea, sinMcpConfig, type Evento } from "../lider-arma.ts";
 import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, entornoPrivado, nodoAdentro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
+import { enCarpetaSinEnlaces, leerArchivoSinEnlaces } from "./sin-enlaces.ts";
 
 type CodigoModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
 type Codigo = "ocupado" | "cerrada" | "nombre" | "arnes" | CodigoModelo | "lanzar" | "falta" | "sin-dsh";
@@ -78,39 +79,10 @@ export type ResultadoMcp = { ok: true } | { ok: false; detalle: string };
 
 const noExiste = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
 
-/**
- * Lee `estado/<arnés>/mcp.json` dentro de la bóveda sin seguir enlaces simbólicos (un agente adentro no puede redirigir
- * la lectura afuera). Si no existe el archivo ni alguna carpeta del camino, devuelve `null`.
- */
+/** Lee `estado/<arnés>/mcp.json` sin seguir enlaces; si no existe el archivo ni alguna carpeta del camino, `null`. */
 function leerMcpJson(raiz: string, arnes: registro.Arnes): string | null {
-  const sinSeguir = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-  const recorrer = (base: string, resto: string[]): string | null => {
-    if (!resto.length) {
-      const ruta = join(base, "mcp.json");
-      if (process.platform !== "linux" && !lstatSync(ruta).isFile()) throw new Error("no es un archivo");
-      const fd = openSync(ruta, constants.O_RDONLY | sinSeguir);
-      try {
-        if (!fstatSync(fd).isFile()) throw new Error("no es un archivo");
-        return readFileSync(fd, "utf8");
-      } finally {
-        closeSync(fd);
-      }
-    }
-    const [parte, ...siguientes] = resto;
-    const ruta = join(base, parte);
-    if (process.platform !== "linux") {
-      if (!lstatSync(ruta).isDirectory()) throw new Error("no es una carpeta");
-      return recorrer(ruta, siguientes);
-    }
-    const fd = openSync(ruta, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-    try {
-      return recorrer(`/proc/self/fd/${fd}`, siguientes);
-    } finally {
-      closeSync(fd);
-    }
-  };
   try {
-    return recorrer(raiz, ["estado", arnes]);
+    return enCarpetaSinEnlaces(raiz, ["estado", arnes], false, (ruta) => leerArchivoSinEnlaces(join(ruta, "mcp.json")));
   } catch (error) {
     if (noExiste(error)) return null;
     throw error;

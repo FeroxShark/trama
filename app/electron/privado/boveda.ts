@@ -1,11 +1,12 @@
 import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { argvGuardian } from "./lanzador.ts";
 import { argvPasta, RESOLV_ENCIERRO } from "./red.ts";
 import { relevoAfuera } from "./relevo.ts";
+import { abrirArchivoSinEnlaces, enCarpetaSinEnlaces } from "./sin-enlaces.ts";
 
 export type Sitio = {
   base: string;
@@ -94,11 +95,11 @@ export const ARCHIVOS_INICIALES: readonly { ruta: string; texto: string }[] = [
   { ruta: "estado/dsh/mcp.json", texto: "[]\n" },
 ];
 
-/** Escribe sin seguir enlaces: adentro de la bóveda manda el agente, y un enlace no puede llevar la escritura afuera. */
+/** Escribe sin seguir un enlace en la última componente: un enlace no puede llevar la escritura afuera. */
 function escribirSinEnlace(ruta: string, texto: string, pisar: boolean): void {
   let fd: number;
   try {
-    fd = openSync(ruta, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (pisar ? constants.O_TRUNC : constants.O_EXCL), 0o600);
+    fd = abrirArchivoSinEnlaces(ruta, constants.O_WRONLY | constants.O_CREAT | (pisar ? constants.O_TRUNC : constants.O_EXCL));
   } catch (error) {
     if (!pisar && (error as NodeJS.ErrnoException).code === "EEXIST") return;
     throw error;
@@ -107,6 +108,16 @@ function escribirSinEnlace(ruta: string, texto: string, pisar: boolean): void {
     writeFileSync(fd, texto);
   } finally {
     closeSync(fd);
+  }
+}
+
+/** Deja en la bóveda montada en `raiz` lo que el encierro espera, sin seguir enlaces del agente. */
+export function prepararBoveda(raiz: string): void {
+  for (const nombre of CARPETAS_BOVEDA) enCarpetaSinEnlaces(raiz, nombre.split("/"), true, () => {});
+  for (const { ruta, texto } of ARCHIVOS_INICIALES) {
+    const partes = ruta.split("/");
+    const archivo = partes.pop()!;
+    enCarpetaSinEnlaces(raiz, partes, false, (carpeta) => escribirSinEnlace(join(carpeta, archivo), texto, false));
   }
 }
 
@@ -301,8 +312,7 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     const pidGuardian = Number(readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/)[0]);
     if (!Number.isSafeInteger(pidGuardian) || pidGuardian <= 0 || termino) throw new ErrorBoveda("montaje");
     const raiz = `/proc/${pidGuardian}/root${montaje}`;
-    for (const nombre of CARPETAS_BOVEDA) carpeta(join(raiz, nombre));
-    for (const { ruta, texto } of ARCHIVOS_INICIALES) escribirSinEnlace(join(raiz, ruta), texto, false);
+    prepararBoveda(raiz);
 
     etapa = "red";
     await darRed(pidGuardian);
