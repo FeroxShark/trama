@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CircleCheck, CircleDashed, LoaderCircle, Minimize2, TriangleAlert } from "lucide-react";
 import { locale, t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
+import { inicioDeCarga } from "./carga.ts";
 import { useModeloVivo } from "./modelo-vivo.ts";
 import type { InfoModelo, PuentePrivado } from "./tipos.ts";
 import "./vista-privado.css";
@@ -46,7 +47,9 @@ export function useInfoModelo(puente: PuentePrivado, chat: string | null, turnoE
 
   // Lo usado es de un chat: al cambiar de chat no se muestra el número del anterior.
   const info = leido && (leido.chat === chat ? leido.info : { ...leido.info, usados: null });
-  return { info, leer };
+  const desde = useRef<number | null>(null);
+  desde.current = inicioDeCarga(info?.estado, info?.desde, desde.current, Date.now());
+  return { info, leer, cargandoDesde: desde.current };
 }
 
 export function EstadoModelo({ estado }: { estado: InfoModelo["estado"] }) {

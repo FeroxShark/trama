@@ -1,8 +1,9 @@
 // Razonamiento plegable y actividad en vivo de un turno en Privado, al estilo del chat normal.
-import { memo, useState } from "react";
-import { Brain, ChevronRight, FilePenLine, FileText, Layers, MessageSquare, Terminal, Wrench } from "lucide-react";
+import { memo, useEffect, useState, type ReactNode } from "react";
+import { Brain, ChevronRight, FilePenLine, FileText, Layers, LoaderCircle, MessageSquare, Terminal, Wrench } from "lucide-react";
 import type { Hace } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
+import { reloj } from "./carga.ts";
 import { actividadDe, primeraLineaPensada, ultimaLineaPensada } from "./herramientas.ts";
 
 /** Bloque de razonamiento del modelo: nace plegado y se abre al tocarlo. */
@@ -54,3 +55,22 @@ export const ActividadEnVivo = memo(function ActividadEnVivo({ hace }: { hace: H
     {vista.detalle && <span className="pv-vivo-detalle">{vista.detalle}</span>}
   </div>;
 });
+
+/**
+ * Mientras el modelo se carga (cerca de un minuto), en vez de «Pensando…» se dice qué pasa y hace cuánto. El primer
+ * segundo muestra `antes`: antes de cada turno se revisa el modelo y, si ya estaba cargado, no tiene que parpadear.
+ */
+export function CargandoModelo({ desde, antes }: { desde: number; antes?: ReactNode }) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    const cada = setInterval(() => setAhora(Date.now()), 500);
+    return () => clearInterval(cada);
+  }, []);
+  if (ahora - desde < 1000) return antes ?? null;
+  return <div className="pv-vivo" data-clase="cargando">
+    <span className="pv-vivo-marca" aria-hidden><LoaderCircle size={14} /></span>
+    <span className="pv-vivo-etiqueta" role="status">{t("privado.actividad.cargando")}</span>
+    <span className="pv-vivo-reloj" aria-hidden>{reloj(ahora - desde)}</span>
+    <span className="pv-secundario">{t("privado.actividad.cargandoCuanto")}</span>
+  </div>;
+}

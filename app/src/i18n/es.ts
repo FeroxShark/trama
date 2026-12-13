@@ -4958,6 +4958,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.herramienta.cortado": "… (recortado)",
   "privado.razon.penso": "Pensó:",
   "privado.razon.pensando": "Pensando…",
+  "privado.actividad.cargando": "Cargando el modelo…",
+  "privado.actividad.cargandoCuanto": "(~1 min)",
   "privado.actividad.pidiendo": "Esperando al modelo…",
   "privado.actividad.pensando": "Pensando…",
   "privado.actividad.escribiendo": "Escribiendo…",

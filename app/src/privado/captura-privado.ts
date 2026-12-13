@@ -150,6 +150,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
       estado: variante === "cargando" ? "cargando" : "listo",
       ctx: 32768,
       usados: variante === "cargando" ? null : 12480,
+      ...(variante === "cargando" ? { desde: Date.now() - 23_000 } : {}),
       niveles: ["low", "high", "xhigh"],
       effort: "high",
     }),

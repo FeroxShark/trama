@@ -22,6 +22,8 @@ export type InfoModelo = {
   /** Los niveles de effort que anuncia el servidor y el que rige sin elegir uno. */
   niveles?: string[];
   effort?: string;
+  /** Desde cuándo carga (ms), si el motor lo informa; sin esto la ventana cuenta desde que lo vio. */
+  desde?: number;
 };
 export type ItemPrivado = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
 export type EventoPrivado =

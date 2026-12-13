@@ -394,6 +394,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           titulo={datos?.titulo || t("privado.nuevoChat")}
           arnes={arnesChat}
           modelo={modelo.info?.nombre ?? null}
+          cargandoDesde={modelo.cargandoDesde}
           modo={datos?.modo} effort={datos?.effort} niveles={modelo.info?.niveles} effortModelo={modelo.info?.effort}
           activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto}
           skills={skills} alRecibirSkills={recibirSkills}

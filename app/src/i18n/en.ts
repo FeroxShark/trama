@@ -4972,6 +4972,8 @@ export const en = {
   "privado.herramienta.cortado": "… (truncated)",
   "privado.razon.penso": "Thought:",
   "privado.razon.pensando": "Thinking…",
+  "privado.actividad.cargando": "Loading the model…",
+  "privado.actividad.cargandoCuanto": "(~1 min)",
   "privado.actividad.pidiendo": "Waiting for the model…",
   "privado.actividad.pensando": "Thinking…",
   "privado.actividad.escribiendo": "Writing…",

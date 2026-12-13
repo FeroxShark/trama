@@ -4,7 +4,7 @@ import type { Comando } from "../../electron/lider-arma.ts";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
-import { ActividadEnVivo, PensamientoPrivado } from "./ActividadPrivada.tsx";
+import { ActividadEnVivo, CargandoModelo, PensamientoPrivado } from "./ActividadPrivada.tsx";
 import { AdjuntosCaja, AdjuntosMensaje } from "./AdjuntosPrivado.tsx";
 import {
   archivosDeDatos,
@@ -145,6 +145,8 @@ type ChatProps = {
   titulo: string;
   arnes: ArnesPrivado;
   modelo: string | null;
+  /** Desde cuándo se está cargando el modelo local; `null` si no está cargando. */
+  cargandoDesde?: number | null;
   /** El modo y el esfuerzo guardados en el chat; sin ellos, automático y el del modelo. */
   modo?: Modo;
   effort?: string;
@@ -160,7 +162,7 @@ type ChatProps = {
 };
 
 export function ChatPrivado({
-  puente, id, titulo, arnes, modelo, modo: modoGuardado, effort: effortGuardado, niveles, effortModelo,
+  puente, id, titulo, arnes, modelo, cargandoDesde = null, modo: modoGuardado, effort: effortGuardado, niveles, effortModelo,
   activo, enCurso, sigueAbierto, skills, alRecibirSkills, alLimpiar, alRegistrarCompactar,
 }: ChatProps) {
   const [hilo, setHilo] = useState(vaciar);
@@ -667,7 +669,9 @@ export function ChatPrivado({
         {carga === "lista" && hilo.lineas.map((l, i) => <Linea key={i} linea={l} vistas={vistas} />)}
         {carga === "lista" && hilo.pensando.trim() && <PensamientoPrivado texto={hilo.pensando} vivo />}
         {carga === "lista" && hilo.parcial && <article className="pv-mensaje" aria-label={t("privado.asistente")}><Markdown texto={hilo.parcial} vivo /></article>}
-        {carga === "lista" && mostrarActividad && <ActividadEnVivo hace={hilo.hace} />}
+        {carga === "lista" && (cargandoDesde !== null && !pedidos.length && !consulta && !hilo.parcial
+          ? <CargandoModelo desde={cargandoDesde} antes={mostrarActividad && <ActividadEnVivo hace={hilo.hace} />} />
+          : mostrarActividad && <ActividadEnVivo hace={hilo.hace} />)}
         {carga === "lista" && pedidos.map((p) => <Pedido key={p.id} pedido={p} mandando={contestando !== null}
           elecciones={elecciones[p.id]} elegir={(es) => setElecciones((todas) => ({ ...todas, [p.id]: es }))}
           contestar={(r) => void contestar(p.id, r)} formatear={(texto) => <Markdown texto={texto} />} />)}
