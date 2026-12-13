@@ -11,7 +11,6 @@ import {
   esImagenPrivada,
   nombreDeArchivo,
   separarAdjuntosTexto,
-  textoConAdjuntos,
   tieneArchivos,
   type AdjuntoPendiente,
 } from "./adjuntos.ts";
@@ -21,10 +20,10 @@ import {
   ejecutaDirecto,
   menuEnPrivado,
   moverSeleccion,
-  parsearComandoPrivado,
   reemplazarComando,
   type SugerenciaPrivada,
 } from "./comandos.ts";
+import { compactarPrivado, despacharPrivado, registrarCompactarDe, type SalidaEnvio } from "./envio.ts";
 import { effortCercano } from "./esfuerzo.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { codigoErrorEnvio, metaChat } from "./arnes.ts";
@@ -290,7 +289,9 @@ export function ChatPrivado({
     caja.current.setSelectionRange(pos, pos);
   }, [borrador]);
 
-  const mandarAhora = useCallback(async (textoEnviar: string, deCola?: ItemCola) => {
+  const reponerTexto = useCallback((previo: string) => escribir((texto) => [previo, texto].filter(Boolean).join("\n")), []);
+
+  const mandarAhora = useCallback(async (textoEnviar: string, deCola?: ItemCola, reponer = true) => {
     if (!puedeOperar() || enviandoRef.current) return;
     const item = { t: "yo", texto: textoEnviar, ts: Date.now() } as const;
     enviandoRef.current = true;
@@ -307,61 +308,59 @@ export function ChatPrivado({
       if (deCola) {
         setCola((c) => ponerPrimero(c, deCola));
         setColaPausada(true);
-      } else {
-        escribir((texto) => [item.texto, texto].filter(Boolean).join("\n"));
+      } else if (reponer) {
+        reponerTexto(item.texto);
       }
       setError(codigoErrorEnvio(r.error, arnes));
     }
-  }, [puedeOperar, puente, id, arnes]);
+  }, [puedeOperar, puente, id, arnes, reponerTexto]);
 
-  async function cambiarModo(nuevo: Modo) {
-    if (!puedeOperar()) return;
+  async function cambiarModo(nuevo: Modo): Promise<boolean> {
+    if (!puedeOperar()) return false;
     ponerModoPuesto(nuevo);
     setError(null);
     const r = await intentar(() => puente.modo(id, nuevo));
-    if (!puedeOperar() || r.ok) return;
+    if (!puedeOperar()) return false;
+    if (r.ok) return true;
     ponerModoPuesto(null);
     setError(r.error);
+    return false;
   }
+
+  const salida: SalidaEnvio = {
+    ocupado: () => enCurso || enviandoRef.current,
+    encolar: (texto) => {
+      setCola((c) => encolar(c, texto, ++colaId.current));
+      setColaPausada(false);
+    },
+    mandar: (texto, reponer) => mandarAhora(texto, undefined, reponer),
+  };
 
   async function despachar(textoBase: string, listaAdjuntos: readonly AdjuntoPendiente[]) {
     if (!puedeOperar() || carga !== "lista" || adjuntando) return;
-    const rutas = listaAdjuntos.map((a) => a.ruta);
-    const accion = parsearComandoPrivado(textoBase, conModos);
-    if (accion.tipo === "limpiar" && !rutas.length) {
-      escribir("");
-      setCaret(0);
-      setSinMenu(false);
-      alLimpiar?.();
-      return;
-    }
-    let textoFinal = textoConAdjuntos(textoBase, rutas, (ruta) => t("privado.adjunto", { ruta }));
-    if (accion.tipo === "plan") {
-      escribir("");
-      setCaret(0);
-      setSinMenu(false);
-      await cambiarModo("plan");
-      textoFinal = textoConAdjuntos(accion.resto, rutas, (ruta) => t("privado.adjunto", { ruta }));
-      if (!textoFinal.trim()) return;
-    }
-    if (!textoFinal.trim()) return;
-    if (listaAdjuntos.some((a) => a.vista)) {
-      setVistas((prev) => {
-        const mapa = new Map(prev);
-        for (const a of listaAdjuntos) if (a.vista) mapa.set(a.ruta, a.vista);
-        return mapa;
-      });
-    }
-    setAdjuntos([]);
-    escribir("");
-    setCaret(0);
-    setSinMenu(false);
-    if (enCurso || enviandoRef.current) {
-      setCola((c) => encolar(c, textoFinal, ++colaId.current));
-      setColaPausada(false);
-      return;
-    }
-    await mandarAhora(textoFinal);
+    await despacharPrivado(textoBase, listaAdjuntos, {
+      ...salida,
+      conModos,
+      formato: (ruta) => t("privado.adjunto", { ruta }),
+      limpiar: alLimpiar,
+      cambiarModo,
+      vaciarTexto: () => {
+        escribir("");
+        setCaret(0);
+        setSinMenu(false);
+      },
+      reponerTexto,
+      soltarAdjuntos: () => {
+        if (listaAdjuntos.some((a) => a.vista)) {
+          setVistas((prev) => {
+            const mapa = new Map(prev);
+            for (const a of listaAdjuntos) if (a.vista) mapa.set(a.ruta, a.vista);
+            return mapa;
+          });
+        }
+        setAdjuntos([]);
+      },
+    });
   }
 
   async function enviar() {
@@ -371,19 +370,11 @@ export function ChatPrivado({
 
   const compactarRef = useRef<() => void>(() => {});
   compactarRef.current = () => {
-    if (!conModos || carga !== "lista" || adjuntando) return;
-    void despachar("/compact", []);
+    if (!conModos || carga !== "lista" || !puedeOperar()) return;
+    void compactarPrivado(salida);
   };
-  useEffect(() => {
-    if (!alRegistrarCompactar) return;
-    if (!activo || !conModos) {
-      alRegistrarCompactar(null);
-      return;
-    }
-    const disparar = () => compactarRef.current();
-    alRegistrarCompactar(disparar);
-    return () => alRegistrarCompactar(null);
-  }, [activo, conModos, alRegistrarCompactar]);
+  useEffect(() => registrarCompactarDe(activo, conModos, alRegistrarCompactar, () => compactarRef.current()),
+    [activo, conModos, alRegistrarCompactar]);
 
   useEffect(() => {
     if (carga !== "lista" || enCurso || enviando || colaPausada || pedidos.length > 0 || !cola.length) return;
