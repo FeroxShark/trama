@@ -86,12 +86,14 @@ writeFileSync(
 );
 
 // Sin pantalla (la guardia de pa borra DISPLAY y WAYLAND_DISPLAY) Chromium no arranca y cae con SIGTRAP, aun con render
-// offscreen: `headless` no pide ninguna. Con una sesión Wayland a la vista, main.ts lo pisa con `wayland`.
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless"], {
+// offscreen: `headless` no pide ninguna (su pantalla de fábrica es tan chica que la app queda en 360 px: se la agranda).
+// Con una sesión Wayland a la vista, main.ts lo pisa con `wayland`.
+const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",
     HILOS_FIXTURES: "0",
+    HILOS_TAM: "1280 800", // en la ventana de fábrica (900×640) la lista de hilos queda plegada
     HILOS_PA: path.join(raiz, "scripts/pa-falso.sh"),
     PA_FALSO_LOG: log,
     // B22: 13131 choca con main (80, se actualiza y entra), 14141 da tests rojos.
