@@ -10,7 +10,7 @@
 // (taskkill /T /F). Lo que se desprendió con setsid no está en el grupo: en Linux se lo encuentra por una marca en el
 // entorno (TRAMA_TEST_MARCA=<pid del runner>:<n>) que heredan los hijos. Si el runner muere sin avisar (SIGKILL, como
 // cuando el tool corta el comando), un vigía desprendido barre lo que quedó con su marca.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -95,6 +95,8 @@ Object.assign(env, {
 });
 delete env.HILOS_STATE;
 delete env.HILOS_LOCAL;
+delete env.HILOS_CLAUDE;
+delete env.HILOS_AISLAR_PERMITE;
 process.on("exit", () => rmSync(casa, { recursive: true, force: true }));
 
 // Cada archivo arranca con electron/aislar.ts armado (scripts/aislar-pruebas.mjs): un acceso al home de la persona queda anotado
@@ -104,7 +106,17 @@ const precarga = pathToFileURL(path.join(raiz, "scripts", "aislar-pruebas.mjs"))
 // (PATH y ~/.local/bin), van por su variable y se declaran permitidas, porque el PATH de la prueba ya no tiene sus carpetas
 // del home. Si no están, las pruebas que las piden se saltean.
 const hallar = (nombre) =>
-  [...(process.env.PATH ?? "").split(path.delimiter), path.join(os.homedir(), ".local", "bin")].map((d) => path.join(d, nombre)).find((f) => existsSync(f));
+  [...(process.env.PATH ?? "").split(path.delimiter), path.join(os.homedir(), ".local", "bin")]
+    .flatMap((d) => (process.platform === "win32" ? [path.join(d, `${nombre}.exe`), path.join(d, nombre)] : [path.join(d, nombre)]))
+    .find((f) => existsSync(f));
+const conReal = (ruta) => {
+  const lista = [ruta];
+  try {
+    const real = realpathSync(ruta);
+    if (real !== ruta) lista.push(real);
+  } catch {}
+  return lista;
+};
 const usuario = [];
 for (const [variable, nombre] of [
   ["HILOS_TABLERO", "tablero"],
@@ -113,9 +125,16 @@ for (const [variable, nombre] of [
   const ruta = process.env[variable] || hallar(nombre);
   if (!ruta) continue;
   env[variable] = ruta;
-  usuario.push(ruta);
+  usuario.push(...conReal(ruta));
 }
-env.HILOS_AISLAR_PERMITE = [process.env.HILOS_AISLAR_PERMITE, path.dirname(raiz), ...usuario].filter(Boolean).join(path.delimiter);
+// HILOS_AISLAR_PERMITE del shell nunca se hereda: sólo el checkout y las herramientas declaradas acá.
+env.HILOS_AISLAR_PERMITE = [path.dirname(raiz), ...usuario].filter(Boolean).join(path.delimiter);
+
+// Pruebas de cadena real con el `claude` del equipo: sólo a ellas se les pasa HILOS_CLAUDE y su permiso en el aislamiento,
+// para que no se filtre a las pruebas de `pa` (que ponen un `claude` falso en su PATH).
+const PRUEBAS_CLAUDE_REAL = new Set(["privado-sesion.test.ts", "privado-delegar.test.ts"]);
+const rutaClaude = (process.env.HILOS_CLAUDE && existsSync(process.env.HILOS_CLAUDE) ? process.env.HILOS_CLAUDE : null) || hallar("claude");
+const permisosClaude = rutaClaude ? conReal(rutaClaude) : [];
 
 // La paridad completa (~1100 casos, bash contra TS, en serie dentro de su archivo) tarda unos 8 min: no entra en los 300 s.
 const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || (paridad ? 900 : 300)) * 1000;
@@ -212,9 +231,14 @@ function correr(archivo) {
     const clave = `${process.pid}:${++seq}`;
     // Windows sin --test-timeout: node mata el proceso del archivo y deja huérfanos a sus nietos (taskkill /T ya no los alcanza);
     // el vigía de abajo corta el árbol entero, con el archivo vivo.
+    const envArchivo = { ...env, TABLERO_PANEL: "0", TABLERO_PANEL_URL: "http://127.0.0.1:9", [MARCA]: clave }; // los tests nunca hablan con el panel real del Dell (sólo el de tablero-decisiones, con su servidor falso)
+    if (rutaClaude && PRUEBAS_CLAUDE_REAL.has(path.basename(archivo))) {
+      envArchivo.HILOS_CLAUDE = rutaClaude;
+      envArchivo.HILOS_AISLAR_PERMITE = [envArchivo.HILOS_AISLAR_PERMITE, ...permisosClaude].filter(Boolean).join(path.delimiter);
+    }
     const hijo = spawn(process.execPath, ["--import", precarga, "--test", ...(POSIX ? [`--test-timeout=${Math.floor(TOPE_MS * 0.8)}`] : []), "--test-force-exit", ...extra, archivo], {
       cwd: raiz,
-      env: { ...env, TABLERO_PANEL: "0", TABLERO_PANEL_URL: "http://127.0.0.1:9", [MARCA]: clave }, // los tests nunca hablan con el panel real del Dell (sólo el de tablero-decisiones, con su servidor falso)
+      env: envArchivo,
       stdio: ["ignore", "pipe", "pipe"],
       detached: POSIX, // su propio grupo: se corta de un golpe con sus hijos
     });
