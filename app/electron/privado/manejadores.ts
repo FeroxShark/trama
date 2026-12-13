@@ -500,6 +500,11 @@ export function crearManejadores(deps: Deps) {
       await activo().privado.borrar(id);
       return exito;
     }),
+    "privado:renombrar": (id: unknown, titulo: unknown) => intentar(() => {
+      chat(id);
+      texto(titulo);
+      return { ...exito, titulo: activo().privado.renombrar(id, titulo) };
+    }),
     "privado:adjuntar": (id: unknown, nombre: unknown, datos: unknown) => intentarAsync(async () => {
       chat(id);
       texto(nombre);

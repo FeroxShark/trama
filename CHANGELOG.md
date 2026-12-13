@@ -4,6 +4,7 @@
 
 - Privado: «Consultar a Claude». Apagado por defecto; se prende en Ajustes > Privado. El chat local puede pedirte permiso para preguntarle algo a Claude: ves el texto exacto, lo editás y elegís el modelo, y sin tu toque no sale nada. Un filtro frena claves, rutas, mails y las palabras que pongas en tu lista.
 - Privado: los chats con Claude Code tienen modos (pedir aprobación, aceptar ediciones, plan y automático, con Shift+Tab), aprueban herramientas y planes y contestan preguntas en el chat, y se elige el esfuerzo del modelo.
+- Privado: las herramientas muestran comando, ruta, diff y salida plegable; se ven el razonamiento (plegado) y la actividad en vivo; hay cola en memoria con «Mandar ya» y quitar, pegado y arrastre de varios archivos con miniatura local de imágenes, renombrar y borrar chats con confirmación, botón «Compactar» junto al contexto y menú «/» (`/compact`, `/clear`, `/plan` y skills de la bóveda).
 
 ## 0.3.58
 

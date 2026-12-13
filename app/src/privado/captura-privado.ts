@@ -38,6 +38,40 @@ const inventario: ItemPrivado[] = [
   },
 ];
 
+const herramientasEjemplo: ItemPrivado[] = [
+  { t: "yo", texto: "Revisá los títulos de inventario.csv y agregá la columna estado.", ts: 1 },
+  {
+    t: "ev", ts: 2, e: {
+      tipo: "mensaje", mid: null, modelo: null,
+      pensado: "Primero miro cuántas filas tiene el CSV y verifico que no falten separadores antes de agregar la columna estado.",
+      texto: "",
+      herramientas: ["Bash: wc -l inventario.csv", "Edit: /boveda/proyectos/general/inventario.csv"],
+      det: [
+        {
+          id: "bash-1", nombre: "Bash",
+          entrada: { command: "wc -l /boveda/proyectos/general/inventario.csv", description: "Cuenta las filas del inventario" },
+          resultado: { texto: "14 /boveda/proyectos/general/inventario.csv", error: false },
+        },
+        {
+          id: "edit-1", nombre: "Edit",
+          entrada: {
+            file_path: "/boveda/proyectos/general/inventario.csv",
+            old_string: "titulo,autor,tema\nRayuela,Cortázar,novela\nFicciones,Borges,cuento",
+            new_string: "titulo,autor,tema,estado\nRayuela,Cortázar,novela,disponible\nFicciones,Borges,cuento,prestado",
+          },
+          resultado: { texto: "ok", error: false },
+        },
+      ],
+    },
+  },
+  {
+    t: "ev", ts: 3, e: {
+      tipo: "mensaje", mid: null, modelo: null, herramientas: [], det: [],
+      texto: "Sumé la columna **estado** en `inventario.csv` con el estado inicial de cada ejemplar.",
+    },
+  },
+];
+
 /** Datos de sólo lectura para fotografiar la vista. */
 export function puentePrivadoDeCaptura(variante: string | null = null): PuentePrivado {
   const estado: EstadoPrivado = {
@@ -82,7 +116,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
       if (!chats.some((chat) => chat.id === id)) return falta();
       return {
         ok: true,
-        items: id === "inventario" ? structuredClone(inventario) : [],
+        items: id === "inventario" ? structuredClone(variante === "herramientas" ? herramientasEjemplo : inventario) : [],
         ...(id === "inventario" && pedido ? { pedidos: [structuredClone(pedido)] } : {}),
         ...(id === "inventario" && consulta ? { consultas: structuredClone(consulta) } : {}),
       };
@@ -95,6 +129,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     enviar: falta,
     parar: async () => {},
     borrar: falta,
+    renombrar: falta,
     modo: falta,
     effort: falta,
     permiso: falta,

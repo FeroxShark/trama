@@ -280,6 +280,7 @@ function crearCanalesVentana(o) {
     "privado:effort": privadoNoDisponible,
     "privado:permiso": privadoNoDisponible,
     "privado:borrar": privadoNoDisponible,
+    "privado:renombrar": privadoNoDisponible,
     "privado:adjuntar": privadoNoDisponible,
     "privado:transcribir": privadoNoDisponible,
     "privado:tocar": () => undefined,

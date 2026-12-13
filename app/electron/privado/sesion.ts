@@ -595,6 +595,12 @@ export function crearPrivado(deps: Deps) {
       leerRegistro(() => registro.configurar(raiz, id, { effort }));
       deps.emitir({ tipo: "registro" });
     },
+    renombrar(id: string, titulo: string) {
+      verificarAbierta();
+      const limpio = leerRegistro(() => registro.renombrarChat(raiz, id, titulo));
+      deps.emitir({ tipo: "registro" });
+      return limpio;
+    },
     pedidos(id: string): PedidoPrivado[] {
       verificarAbierta();
       return vivo?.id === id ? [...vivo.pedidos.values()].map((p) => p.ev) : [];

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
+import type { Comando } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { ARNESES, ARNES_DEFECTO, arnesDe, etiquetaArnes, metaChat } from "./arnes.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
+import { FilaChat } from "./FilaChat.tsx";
 import { marcarAbierto } from "./marca.ts";
 import { FilaModelo, useInfoModelo } from "./Modelo.tsx";
 import { publicarModelo } from "./modelo-vivo.ts";
@@ -117,7 +119,15 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
   const [error, setError] = useState<string | null>(null);
   const [leyendo, setLeyendo] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  const [skills, setSkills] = useState<readonly Comando[]>([]);
+  const [compactarFn, setCompactarFn] = useState<(() => void) | null>(null);
   const idArnes = useId();
+  const registrarCompactar = useCallback((fn: (() => void) | null) => {
+    setCompactarFn(() => fn);
+  }, []);
+  const recibirSkills = useCallback((lista: readonly Comando[]) => {
+    setSkills(lista);
+  }, []);
   const vigente = useRef(false);
   const lectura = useRef(0);
   const proyectoNuevo = useRef<HTMLInputElement>(null);
@@ -195,8 +205,64 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     void cargar();
   }
 
-  const modelo = useInfoModelo(puente, chat ?? null, !!chat && turnos.has(chat));
-  useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null }), [modelo.info, chat]);
+  async function crearLimpio(proy: string, arnes: ArnesPrivado) {
+    if (ocupado || !sigueAbierto()) return;
+    setOcupado(true);
+    setError(null);
+    const r = await intentar(() => puente.nuevo(proy, { arnes }));
+    if (!vigente.current || !sigueAbierto()) return;
+    setOcupado(false);
+    if (!r.ok) return setError(r.error);
+    const ahora = Date.now();
+    setRegistro((actual) => actual && !actual.chats.some((c) => c.id === r.id)
+      ? { ...actual, chats: [{ id: r.id, titulo: "", proyecto: proy, creado: ahora, tocado: ahora, turnos: 0, arnes }, ...actual.chats] }
+      : actual);
+    setSeleccion({ proyecto: proy, id: r.id });
+    void cargar();
+  }
+
+  async function renombrarChat(idChat: string, titulo: string): Promise<boolean> {
+    if (!sigueAbierto()) return false;
+    setError(null);
+    const r = await intentar(() => puente.renombrar(idChat, titulo));
+    if (!vigente.current || !sigueAbierto()) return false;
+    if (!r.ok) {
+      setError(r.error);
+      return false;
+    }
+    setRegistro((actual) => actual
+      ? { ...actual, chats: actual.chats.map((c) => (c.id === idChat ? { ...c, titulo: r.titulo } : c)) }
+      : actual);
+    void cargar();
+    return true;
+  }
+
+  async function borrarChat(idChat: string, proy: string): Promise<boolean> {
+    if (!sigueAbierto() || turnos.size > 0) return false;
+    setError(null);
+    const r = await intentar(() => puente.borrar(idChat));
+    if (!vigente.current || !sigueAbierto()) return false;
+    if (!r.ok) {
+      setError(r.error);
+      return false;
+    }
+    setVistos((abiertos) => abiertos.filter((x) => x !== idChat));
+    setRegistro((actual) => {
+      if (!actual) return actual;
+      const restantes = actual.chats.filter((c) => c.id !== idChat);
+      if (chat === idChat) {
+        const siguiente = restantes.find((c) => c.proyecto === proy) ?? restantes[0] ?? null;
+        setSeleccion({ proyecto: siguiente?.proyecto ?? proy, id: siguiente?.id ?? null });
+      }
+      return { ...actual, chats: restantes };
+    });
+    void cargar();
+    return true;
+  }
+
+  const chatOcupado = !!chat && turnos.has(chat);
+  const modelo = useInfoModelo(puente, chat ?? null, chatOcupado);
+  useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null, compactar: compactarFn, ocupado: chatOcupado }), [modelo.info, chat, compactarFn, chatOcupado]);
   useEffect(() => () => publicarModelo(null), []);
 
   return <>
@@ -210,7 +276,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
         {pantalla === "moonlight" && <Cast size={16} aria-hidden />}
         <span>{t(AVISO_PANTALLA[pantalla])}</span>
       </p>}
-      <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} />
+      <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} compactar={compactarFn} ocupado={chatOcupado} />
     </header>
     <div className="pv-abierto">
       <aside className="pv-proyectos" aria-label={t("privado.proyectos")}>
@@ -282,26 +348,33 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           {registro.chats.filter((c) => c.proyecto === p).map((c) => {
             const titulo = c.titulo || t("privado.nuevoChat");
             const meta = metaChat(arnesDe(c), modelo.info?.nombre ?? null);
-            return <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined}
-              title={`${titulo} · ${meta}`}
-              key={c.id} onClick={() => setSeleccion({ proyecto: p, id: c.id })}>
-              <span className="pv-chat-texto">
-                <span className="pv-chat-titulo">{titulo}</span>
-                <span className="pv-chat-meta">{meta}</span>
-              </span>
-              {chat === c.id && <Check size={14} aria-hidden />}
-            </button>;
+            return <FilaChat
+              key={c.id}
+              id={c.id}
+              titulo={titulo}
+              meta={meta}
+              activo={chat === c.id}
+              bloqueado={turnos.size > 0}
+              alAbrir={() => setSeleccion({ proyecto: p, id: c.id })}
+              alRenombrar={(nuevoTitulo) => renombrarChat(c.id, nuevoTitulo)}
+              alBorrar={() => borrarChat(c.id, p)}
+            />;
           })}
         </div>)}
       </aside>
       {ids.map((id) => {
         const datos = registro?.chats.find((c) => c.id === id);
+        const proyChat = datos?.proyecto ?? proyecto;
+        const arnesChat = arnesDe(datos);
         return <ChatPrivado key={id} puente={puente} id={id}
           titulo={datos?.titulo || t("privado.nuevoChat")}
-          arnes={arnesDe(datos)}
+          arnes={arnesChat}
           modelo={modelo.info?.nombre ?? null}
           modo={datos?.modo} effort={datos?.effort} niveles={modelo.info?.niveles} effortModelo={modelo.info?.effort}
-          activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />;
+          activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto}
+          skills={skills} alRecibirSkills={recibirSkills}
+          alLimpiar={proyChat ? () => void crearLimpio(proyChat, arnesChat) : undefined}
+          alRegistrarCompactar={registrarCompactar} />;
       })}
       {!chat && registro && <p className="pv-vacio pv-secundario">{t(proyecto ? "privado.sinChat" : "privado.sinProyecto")}</p>}
     </div>

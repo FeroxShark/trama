@@ -1,13 +1,37 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { ArrowUp, Clock, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
+import type { Comando } from "../../electron/lider-arma.ts";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
+import { ActividadEnVivo, PensamientoPrivado } from "./ActividadPrivada.tsx";
+import { AdjuntosCaja, AdjuntosMensaje } from "./AdjuntosPrivado.tsx";
+import {
+  archivosDeDatos,
+  esImagenPrivada,
+  nombreDeArchivo,
+  separarAdjuntosTexto,
+  textoConAdjuntos,
+  tieneArchivos,
+  type AdjuntoPendiente,
+} from "./adjuntos.ts";
+import { Cola } from "./Cola.tsx";
+import { encolar, ponerPrimero, promoverEnCola, quitarDeCola, sacarPrimero, type ItemCola } from "./cola.ts";
+import {
+  ejecutaDirecto,
+  menuEnPrivado,
+  moverSeleccion,
+  parsearComandoPrivado,
+  reemplazarComando,
+  type SugerenciaPrivada,
+} from "./comandos.ts";
 import { effortCercano } from "./esfuerzo.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { codigoErrorEnvio, metaChat } from "./arnes.ts";
-import { aplicar, reconstruir, sumarConsulta, terminada, vaciar, type LineaPrivada } from "./hilo.ts";
 import { ConsultaHecha, TarjetaConsulta, type BorradorConsulta } from "./ConsultaClaude.tsx";
+import { Herramienta } from "./Herramienta.tsx";
+import { aplicar, NOTA_COMPACTADO, reconstruir, sumarConsulta, terminada, vaciar, type LineaPrivada } from "./hilo.ts";
+import { MenuBarra } from "./MenuBarra.tsx";
 import { ASPECTO, MODO_DEFAULT, siguienteModo, type Modo } from "./modos.ts";
 import { Pedido, type Eleccion } from "./Pedidos.tsx";
 import type { ArnesPrivado, Consulta, EventoPrivado, MotivoFiltro, PedidoPrivado, PuentePrivado, Res, RespuestaConsulta, RespuestaPedido } from "./tipos.ts";
@@ -83,18 +107,18 @@ const Markdown = memo(function Markdown({ texto, vivo = false }: { texto: string
   return bloques(texto, { vivo }).map((b, i) => <Fragment key={i}>{pieza(b, vivo)}</Fragment>);
 });
 
-function Linea({ linea: l }: { linea: LineaPrivada }) {
+function Linea({ linea: l, vistas }: { linea: LineaPrivada; vistas: ReadonlyMap<string, string> }) {
   if (l.t === "consulta") return <ConsultaHecha consulta={l.consulta} formatear={(texto) => <Markdown texto={texto} />} />;
-  if (l.t === "herramienta") {
-    const estado = l.resultado ? (l.resultado.error ? "fallo" : "lista") : "pendiente";
-    return <details className="pv-herramienta">
-      <summary>{l.nombre.endsWith("consultar_claude") ? t("privado.consulta.titulo") : l.nombre} <span>· {t(`privado.herramienta.${estado}`)}</span></summary>
-      <pre tabIndex={0}>{l.resultado?.texto || t(l.resultado ? "privado.herramienta.sinTexto" : "privado.herramienta.pendiente")}</pre>
-    </details>;
-  }
+  if (l.t === "pensamiento") return <PensamientoPrivado texto={l.texto} />;
+  if (l.t === "herramienta") return <Herramienta linea={l} />;
   if (l.t === "aviso") {
+    const texto = l.texto === NOTA_HISTORIAL_APARTADO
+      ? t("privado.apartado.historial")
+      : l.texto === NOTA_COMPACTADO
+        ? t("privado.compactado")
+        : l.texto;
     return <p className="pv-aviso pv-con-icono" role="status">
-      <TriangleAlert size={16} aria-hidden /> <span>{l.texto === NOTA_HISTORIAL_APARTADO ? t("privado.apartado.historial") : l.texto}</span>
+      <TriangleAlert size={16} aria-hidden /> <span>{texto}</span>
     </p>;
   }
   if (l.t === "error") {
@@ -103,7 +127,14 @@ function Linea({ linea: l }: { linea: LineaPrivada }) {
     </p>;
   }
   const propio = l.t === "yo";
-  return <article className={propio ? "pv-mensaje pv-propio" : "pv-mensaje"} aria-label={t(propio ? "privado.vos" : "privado.asistente")}>
+  if (propio) {
+    const { cuerpo, rutas } = separarAdjuntosTexto(l.texto);
+    return <article className="pv-mensaje pv-propio" aria-label={t("privado.vos")}>
+      {rutas.length > 0 && <AdjuntosMensaje rutas={rutas} vistas={vistas} />}
+      {cuerpo && <Markdown texto={cuerpo} />}
+    </article>;
+  }
+  return <article className="pv-mensaje" aria-label={t("privado.asistente")}>
     <Markdown texto={l.texto} />
   </article>;
 }
@@ -122,9 +153,16 @@ type ChatProps = {
   activo: boolean;
   enCurso: boolean;
   sigueAbierto: () => boolean;
+  skills?: readonly Comando[];
+  alRecibirSkills?: (lista: readonly Comando[]) => void;
+  alLimpiar?: () => void;
+  alRegistrarCompactar?: (fn: (() => void) | null) => void;
 };
 
-export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuardado, effort: effortGuardado, niveles, effortModelo, activo, enCurso, sigueAbierto }: ChatProps) {
+export function ChatPrivado({
+  puente, id, titulo, arnes, modelo, modo: modoGuardado, effort: effortGuardado, niveles, effortModelo,
+  activo, enCurso, sigueAbierto, skills, alRecibirSkills, alLimpiar, alRegistrarCompactar,
+}: ChatProps) {
   const [hilo, setHilo] = useState(vaciar);
   const [pedidos, setPedidos] = useState<PedidoPrivado[]>([]);
   const [contestando, setContestando] = useState<string | null>(null);
@@ -143,12 +181,25 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   const [carga, setCarga] = useState<"cargando" | "fallo" | "lista">("cargando");
   const [intento, reintentar] = useState(0);
   const [borrador, escribir] = useState("");
+  const [caret, setCaret] = useState(0);
+  const [selMenu, setSelMenu] = useState(0);
+  const [sinMenu, setSinMenu] = useState(false);
+  const [cola, setCola] = useState<ItemCola[]>([]);
+  const [colaPausada, setColaPausada] = useState(false);
+  const [adjuntos, setAdjuntos] = useState<AdjuntoPendiente[]>([]);
+  const [vistas, setVistas] = useState<Map<string, string>>(() => new Map());
+  const [arrastra, setArrastra] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [adjuntando, setAdjuntando] = useState(false);
   const [parando, setParando] = useState(false);
   const [dictado, setDictado] = useState<EstadoDictado>("reposo");
   const [avisoDictado, setAvisoDictado] = useState<{ texto: string; error: boolean } | null>(null);
+  const colaId = useRef(0);
+  const adjuntoId = useRef(0);
+  const urlsActivas = useRef<Set<string>>(new Set());
+  const enviandoRef = useRef(false);
+  const caretPendiente = useRef<number | null>(null);
   const grabacion = useRef<{ g: Grabacion; desde: number } | null>(null);
   const tope = useRef<ReturnType<typeof setTimeout> | null>(null);
   const arrancando = useRef(false);
@@ -220,23 +271,48 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     if (privado) privado.scrollTop = privado.scrollHeight;
   }, [activo, pedidos, consulta?.id]);
 
-  async function enviar() {
-    if (!puedeOperar() || !borrador.trim() || carga !== "lista" || enviando || enCurso || adjuntando) return;
-    const item = { t: "yo", texto: borrador, ts: Date.now() } as const;
+  const revocarUrls = useCallback(() => {
+    for (const u of urlsActivas.current) {
+      if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(u);
+    }
+    urlsActivas.current.clear();
+  }, []);
+
+  useEffect(() => {
+    if (hilo.comandos.length) alRecibirSkills?.(hilo.comandos);
+  }, [hilo.comandos, alRecibirSkills]);
+
+  useLayoutEffect(() => {
+    const pos = caretPendiente.current;
+    if (pos === null || !caja.current) return;
+    caretPendiente.current = null;
+    caja.current.focus();
+    caja.current.setSelectionRange(pos, pos);
+  }, [borrador]);
+
+  const mandarAhora = useCallback(async (textoEnviar: string, deCola?: ItemCola) => {
+    if (!puedeOperar() || enviandoRef.current) return;
+    const item = { t: "yo", texto: textoEnviar, ts: Date.now() } as const;
+    enviandoRef.current = true;
     setError(null);
     setEnviando(true);
-    escribir("");
     setHilo((h) => aplicar(h, item));
     scroll.current.alFinal = true;
     const r = await intentar(() => puente.enviar(id, item.texto));
+    enviandoRef.current = false;
     if (!puedeOperar()) return;
     setEnviando(false);
     if (!r.ok) {
       setHilo((h) => ({ ...h, lineas: h.lineas.filter((l) => l !== item) }));
-      escribir((texto) => [item.texto, texto].filter(Boolean).join("\n"));
+      if (deCola) {
+        setCola((c) => ponerPrimero(c, deCola));
+        setColaPausada(true);
+      } else {
+        escribir((texto) => [item.texto, texto].filter(Boolean).join("\n"));
+      }
       setError(codigoErrorEnvio(r.error, arnes));
     }
-  }
+  }, [puedeOperar, puente, id, arnes]);
 
   async function cambiarModo(nuevo: Modo) {
     if (!puedeOperar()) return;
@@ -246,6 +322,89 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     if (!puedeOperar() || r.ok) return;
     ponerModoPuesto(null);
     setError(r.error);
+  }
+
+  async function despachar(textoBase: string, listaAdjuntos: readonly AdjuntoPendiente[]) {
+    if (!puedeOperar() || carga !== "lista" || adjuntando) return;
+    const rutas = listaAdjuntos.map((a) => a.ruta);
+    const accion = parsearComandoPrivado(textoBase, conModos);
+    if (accion.tipo === "limpiar" && !rutas.length) {
+      escribir("");
+      setCaret(0);
+      setSinMenu(false);
+      alLimpiar?.();
+      return;
+    }
+    let textoFinal = textoConAdjuntos(textoBase, rutas, (ruta) => t("privado.adjunto", { ruta }));
+    if (accion.tipo === "plan") {
+      escribir("");
+      setCaret(0);
+      setSinMenu(false);
+      await cambiarModo("plan");
+      textoFinal = textoConAdjuntos(accion.resto, rutas, (ruta) => t("privado.adjunto", { ruta }));
+      if (!textoFinal.trim()) return;
+    }
+    if (!textoFinal.trim()) return;
+    if (listaAdjuntos.some((a) => a.vista)) {
+      setVistas((prev) => {
+        const mapa = new Map(prev);
+        for (const a of listaAdjuntos) if (a.vista) mapa.set(a.ruta, a.vista);
+        return mapa;
+      });
+    }
+    setAdjuntos([]);
+    escribir("");
+    setCaret(0);
+    setSinMenu(false);
+    if (enCurso || enviandoRef.current) {
+      setCola((c) => encolar(c, textoFinal, ++colaId.current));
+      setColaPausada(false);
+      return;
+    }
+    await mandarAhora(textoFinal);
+  }
+
+  async function enviar() {
+    if (!borrador.trim() && !adjuntos.length) return;
+    await despachar(borrador, adjuntos);
+  }
+
+  const compactarRef = useRef<() => void>(() => {});
+  compactarRef.current = () => {
+    if (!conModos || carga !== "lista" || adjuntando) return;
+    void despachar("/compact", []);
+  };
+  useEffect(() => {
+    if (!alRegistrarCompactar) return;
+    if (!activo || !conModos) {
+      alRegistrarCompactar(null);
+      return;
+    }
+    const disparar = () => compactarRef.current();
+    alRegistrarCompactar(disparar);
+    return () => alRegistrarCompactar(null);
+  }, [activo, conModos, alRegistrarCompactar]);
+
+  useEffect(() => {
+    if (carga !== "lista" || enCurso || enviando || colaPausada || pedidos.length > 0 || !cola.length) return;
+    const siguiente = sacarPrimero(cola);
+    if (!siguiente) return;
+    setCola(siguiente.resto);
+    void mandarAhora(siguiente.item.texto, siguiente.item);
+  }, [carga, enCurso, enviando, colaPausada, pedidos.length, cola, mandarAhora]);
+
+  function mandarYa(itemId: number) {
+    setCola((c) => promoverEnCola(c, itemId));
+    setColaPausada(false);
+    if (enCurso && !parando) void parar();
+  }
+
+  function quitarCola(itemId: number) {
+    setCola((c) => {
+      const resto = quitarDeCola(c, itemId);
+      if (!resto.length) setColaPausada(false);
+      return resto;
+    });
   }
 
   async function cambiarEffort(nuevo: string) {
@@ -289,26 +448,80 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     else setError(r.error);
   }
 
-  async function adjuntar(f: File) {
-    if (!puedeOperar()) return;
+  async function adjuntarVarios(lista: readonly File[]) {
+    if (!puedeOperar() || !lista.length) return;
     setAdjuntando(true);
     setError(null);
-    const r = await intentar(async () => {
-      const datos = new Uint8Array(await f.arrayBuffer());
-      try {
-        return puedeOperar() ? await puente.adjuntar(id, f.name, datos) : { ok: false, error: "cerrada" };
-      } finally {
-        datos.fill(0);
+    const nuevos: AdjuntoPendiente[] = [];
+    let primerError: string | null = null;
+    for (let i = 0; i < lista.length; i++) {
+      const f = lista[i];
+      const nombre = nombreDeArchivo(f, i + 1);
+      const r = await intentar(async () => {
+        const datos = new Uint8Array(await f.arrayBuffer());
+        try {
+          return puedeOperar() ? await puente.adjuntar(id, nombre, datos) : { ok: false, error: "cerrada" };
+        } finally {
+          datos.fill(0);
+        }
+      });
+      if (!puedeOperar()) return;
+      if (!r.ok) {
+        primerError ??= r.error;
+        continue;
       }
-    });
-    if (!puedeOperar()) return;
+      const esImg = esImagenPrivada(f.type, nombre);
+      let vista: string | null = null;
+      if (esImg && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        vista = URL.createObjectURL(f);
+        urlsActivas.current.add(vista);
+      }
+      nuevos.push({ id: ++adjuntoId.current, nombre, ruta: r.ruta, vista, esImagen: esImg });
+    }
     setAdjuntando(false);
-    if (!r.ok) setError(r.error);
-    else {
-      escribir((texto) => [texto, t("privado.adjunto", { ruta: r.ruta })].filter(Boolean).join("\n"));
+    if (nuevos.length) {
+      setAdjuntos((prev) => [...prev, ...nuevos]);
       caja.current?.focus();
     }
+    if (primerError !== null) setError(primerError);
   }
+
+  function quitarAdjunto(adjId: number) {
+    setAdjuntos((prev) => {
+      const quitado = prev.find((a) => a.id === adjId);
+      if (quitado?.vista && urlsActivas.current.delete(quitado.vista)) {
+        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(quitado.vista);
+      }
+      return prev.filter((a) => a.id !== adjId);
+    });
+  }
+
+  function pegar(e: ClipboardEvent<HTMLTextAreaElement>) {
+    if (carga !== "lista") return;
+    const archivos = archivosDeDatos(e.clipboardData);
+    if (!archivos.length) return;
+    if (!e.clipboardData.types.includes("text/plain")) e.preventDefault();
+    void adjuntarVarios(archivos);
+  }
+
+  const soltable = {
+    onDragOver: (e: DragEvent) => {
+      if (carga !== "lista" || !tieneArchivos(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      if (!arrastra) setArrastra(true);
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastra(false);
+    },
+    onDrop: (e: DragEvent) => {
+      if (carga !== "lista" || !tieneArchivos(e.dataTransfer)) return;
+      e.preventDefault();
+      setArrastra(false);
+      const archivos = archivosDeDatos(e.dataTransfer);
+      if (archivos.length) void adjuntarVarios(archivos);
+    },
+  };
 
   async function parar() {
     if (!puedeOperar()) return;
@@ -392,18 +605,24 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     }
   }
 
-  // Bóveda bloqueada: se suelta el micrófono y se descarta lo grabado. Al desmontar, lo mismo.
+  // Bóveda bloqueada: se suelta el micrófono, la cola y las miniaturas en RAM. Al desmontar, lo mismo.
   useEffect(() => {
     const salir = puente.alEvento((e) => {
       if (e.tipo !== "bloqueada") return;
       soltarDictado();
       setDictado("reposo");
+      setCola([]);
+      setColaPausada(false);
+      setAdjuntos([]);
+      setVistas(new Map());
+      revocarUrls();
     });
     return () => {
       salir();
       soltarDictado();
+      revocarUrls();
     };
-  }, [puente]);
+  }, [puente, revocarUrls]);
 
   // Chat oculto mientras se graba: no se deja el micrófono abierto sin botón para cortarlo.
   useEffect(() => {
@@ -413,9 +632,23 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   }, [activo]);
 
   if (!activo) return null;
-  const ultimaVoz = hilo.lineas.findLast((l) => l.t === "yo" || l.t === "asistente");
-  const pensando = (enCurso || enviando) && !pedidos.length && !consulta && !hilo.parcial && ultimaVoz?.t !== "asistente";
   const ocupado = enCurso || enviando;
+  const mostrarActividad = ocupado && !pedidos.length && !consulta && (!hilo.parcial || hilo.hace?.que === "herramienta" || hilo.hace?.que === "compactando");
+  const skillsActivas = hilo.comandos.length ? hilo.comandos : (skills ?? []);
+  const menu = carga === "lista" && !sinMenu ? menuEnPrivado(borrador, caret, skillsActivas, conModos) : null;
+  const elegirMenu = (item: SugerenciaPrivada, ejecutar: boolean) => {
+    if (!menu) return;
+    const { texto: nuevo, caret: pos } = reemplazarComando(borrador, menu, item);
+    if (ejecutar && ejecutaDirecto(item) && menu.ini === 0) {
+      void despachar(nuevo, adjuntos);
+      return;
+    }
+    caretPendiente.current = pos;
+    escribir(nuevo);
+    setCaret(pos);
+    setSelMenu(0);
+    setSinMenu(false);
+  };
   const sopDictado = soporte();
   const puedeDictar = carga === "lista" && sopDictado === "si" && typeof puente.transcribir === "function";
   // Por qué no se puede dictar, en texto: el botón apagado sola no lo dice.
@@ -431,7 +664,9 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   const guardado = effortPuesto ?? effortGuardado;
   const effort = guardado ? effortCercano(guardado, niveles) : effortModelo;
   const Avance = ASPECTO[modo].icono === "avance" ? FastForward : Pause;
-  return <section className="pv-chat" data-pide={pedidos.length || consulta ? "" : undefined} aria-label={t("privado.conversacion")}>
+  const puedeEnviar = (borrador.trim().length > 0 || adjuntos.length > 0) && carga === "lista" && !adjuntando;
+  return <section className="pv-chat" data-pide={pedidos.length || consulta ? "" : undefined} data-arrastra={arrastra ? "" : undefined}
+    aria-label={t("privado.conversacion")} {...soltable}>
     <header className="pv-chat-cabecera">
       <div className="pv-chat-cabecera-dentro">
         <h2 className="pv-chat-cabecera-titulo">{titulo}</h2>
@@ -445,9 +680,10 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
       <div className="pv-lineas">
         {carga === "cargando" && <p className="pv-secundario" role="status">{t("privado.cargandoChat")}</p>}
         {carga === "fallo" && <button type="button" onClick={() => { setCarga("cargando"); setError(null); reintentar(intento + 1); }}>{t("privado.reintentar")}</button>}
-        {carga === "lista" && hilo.lineas.map((l, i) => <Linea key={i} linea={l} />)}
+        {carga === "lista" && hilo.lineas.map((l, i) => <Linea key={i} linea={l} vistas={vistas} />)}
+        {carga === "lista" && hilo.pensando.trim() && <PensamientoPrivado texto={hilo.pensando} vivo />}
         {carga === "lista" && hilo.parcial && <article className="pv-mensaje" aria-label={t("privado.asistente")}><Markdown texto={hilo.parcial} vivo /></article>}
-        {carga === "lista" && pensando && <p className="pv-secundario" role="status">{t("privado.pensando")}</p>}
+        {carga === "lista" && mostrarActividad && <ActividadEnVivo hace={hilo.hace} />}
         {carga === "lista" && pedidos.map((p) => <Pedido key={p.id} pedido={p} mandando={contestando !== null}
           elecciones={elecciones[p.id]} elegir={(es) => setElecciones((todas) => ({ ...todas, [p.id]: es }))}
           contestar={(r) => void contestar(p.id, r)} formatear={(texto) => <Markdown texto={texto} />} />)}
@@ -457,10 +693,47 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
       </div>
     </div>
     <form className="pv-composer" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
-      <textarea ref={caja} rows={2} aria-label={t("privado.mensaje")} placeholder={t("privado.mensaje")} value={borrador}
+      <Cola items={cola} pausada={colaPausada} parando={parando} alMandarYa={mandarYa} alQuitar={quitarCola} />
+      {arrastra && <p className="pv-soltar-aviso" role="status">{t("privado.adjuntos.soltar")}</p>}
+      {menu && <MenuBarra filas={menu.filas} sel={selMenu} alSeleccionar={setSelMenu} alElegir={(item) => elegirMenu(item, true)} />}
+      <AdjuntosCaja lista={adjuntos} alQuitar={quitarAdjunto} />
+      <textarea ref={caja} rows={2} aria-label={t("privado.mensaje")}
+        placeholder={t(ocupado ? "privado.mensajeOcupado" : "privado.mensaje")} value={borrador}
         spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off"
-        disabled={carga !== "lista"} onChange={(e) => escribir(e.currentTarget.value)}
+        disabled={carga !== "lista"}
+        onPaste={pegar}
+        onChange={(e) => {
+          escribir(e.currentTarget.value);
+          setCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+          setSelMenu(0);
+          setSinMenu(false);
+        }}
+        onSelect={(e) => {
+          const pos = e.currentTarget.selectionStart ?? 0;
+          if (pos !== caret) {
+            setCaret(pos);
+            setSelMenu(0);
+          }
+        }}
         onKeyDown={(e) => {
+          if (menu) {
+            const mov = moverSeleccion(Math.min(selMenu, menu.filas.length - 1), menu.filas.length, e.key);
+            if (mov !== null) {
+              e.preventDefault();
+              setSelMenu(mov);
+              return;
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setSinMenu(true);
+              return;
+            }
+            if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              elegirMenu(menu.filas[Math.min(selMenu, menu.filas.length - 1)], e.key === "Enter");
+              return;
+            }
+          }
           // Shift+Tab rota el modo, como en el chat normal (también mientras responde).
           if (conModos && e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
             e.preventDefault();
@@ -472,12 +745,12 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
           void enviar();
         }} />
       <div className="pv-acciones">
-        <input ref={archivo} type="file" hidden onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
+        <input ref={archivo} type="file" multiple hidden onChange={(e) => {
+          const fs = Array.from(e.currentTarget.files ?? []);
           e.currentTarget.value = "";
-          if (f) void adjuntar(f);
+          if (fs.length) void adjuntarVarios(fs);
         }} />
-        <button type="button" disabled={carga !== "lista" || ocupado || adjuntando} onClick={() => archivo.current?.click()}>
+        <button type="button" disabled={carga !== "lista" || adjuntando} onClick={() => archivo.current?.click()}>
           <Paperclip size={15} aria-hidden /> {t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}
         </button>
         <button type="button" aria-pressed={dictado === "grabando"}
@@ -498,11 +771,15 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
             {niveles.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>}
-        {ocupado ? <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
-          <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
-        </button> : <button key="enviar" className="pv-primario" type="submit" disabled={!borrador.trim() || carga !== "lista" || adjuntando}>
-          <ArrowUp size={16} aria-hidden /> {t("privado.enviar")}
-        </button>}
+        <div className="pv-acciones-der">
+          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
+            <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
+          </button>}
+          <button key="enviar" className="pv-primario" type="submit" disabled={!puedeEnviar}>
+            {ocupado ? <Clock size={15} aria-hidden /> : <ArrowUp size={16} aria-hidden />}
+            {" "}{t(ocupado ? "privado.cola.encolar" : "privado.enviar")}
+          </button>
+        </div>
       </div>
       <div className="pv-dictado">
         {!pedidos.length && !consulta && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}

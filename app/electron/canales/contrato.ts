@@ -352,6 +352,7 @@ export const CANALES = [
   ["privado:consultas", "invoke", "ventana"],
   ["privado:consultas-ajustar", "invoke", "ventana"],
   ["privado:borrar", "invoke", "ventana"],
+  ["privado:renombrar", "invoke", "ventana"],
   ["privado:adjuntar", "invoke", "ventana"],
   ["privado:transcribir", "invoke", "ventana"],
   ["privado:tocar", "invoke", "ventana"],

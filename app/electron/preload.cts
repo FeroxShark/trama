@@ -533,6 +533,7 @@ const trama = typeof process !== "undefined" && process.type === "renderer" && p
     consultas: () => invocar("privado:consultas"),
     ajustarConsultas: (x: unknown) => invocar("privado:consultas-ajustar", x),
     borrar: (id: string) => invocar("privado:borrar", id),
+    renombrar: (id: string, titulo: string) => invocar("privado:renombrar", id, titulo),
     adjuntar: (id: string, nombre: string, datos: Uint8Array) => invocar("privado:adjuntar", id, nombre, datos),
     transcribir: (wav: Uint8Array) => invocar("privado:transcribir", wav),
     tocar: () => void invocar("privado:tocar"),

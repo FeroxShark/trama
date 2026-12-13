@@ -24,7 +24,8 @@ test("acumula el parcial y lo reemplaza con el mensaje entero", () => {
   assert.equal(aMedias.parcial, "El índice");
   assert.deepEqual(aMedias.lineas, [yo]);
   assert.deepEqual(aplicar(aMedias, mensaje("El índice está listo.")), {
-    lineas: [yo, { t: "asistente", texto: "El índice está listo." }], parcial: "",
+    ...vaciar(),
+    lineas: [yo, { t: "asistente", texto: "El índice está listo." }],
   });
 });
 
@@ -46,7 +47,8 @@ test("asocia el resultado con su herramienta por id", () => {
 test("el fin con error conserva lo escrito y cierra el parcial", () => {
   const estado = [parcial("Alcancé a leer"), fin("Se cortó")].reduce(aplicar, vaciar());
   assert.deepEqual(estado, {
-    lineas: [{ t: "asistente", texto: "Alcancé a leer" }, { t: "error", texto: "Se cortó" }], parcial: "",
+    ...vaciar(),
+    lineas: [{ t: "asistente", texto: "Alcancé a leer" }, { t: "error", texto: "Se cortó" }],
   });
   assert.deepEqual(aplicar(vaciar(), fin(null)), vaciar());
 });
@@ -54,7 +56,7 @@ test("el fin con error conserva lo escrito y cierra el parcial", () => {
 test("un aviso de nota aparece en el hilo privado", () => {
   const texto = "mcp.json tiene un error (JSON inválido): este turno va sin MCP";
   const estado = aplicar(vaciar(), { tipo: "aviso", aviso: { clase: "nota", texto, grave: false } });
-  assert.deepEqual(estado, { lineas: [{ t: "aviso", texto }], parcial: "" });
+  assert.deepEqual(estado, { ...vaciar(), lineas: [{ t: "aviso", texto }] });
 });
 
 test("el historial reconstruye lo que se vio en vivo y no duplica eventos que se cruzaron con su lectura", () => {
@@ -70,7 +72,7 @@ test("vaciar descarta las líneas y el texto en curso", () => {
   const limpio = vaciar();
   const lleno = aplicar(aplicar(limpio, yo), parcial("Algo más"));
   assert.notDeepEqual(lleno, limpio);
-  assert.deepEqual(vaciar(), { lineas: [], parcial: "" });
+  assert.deepEqual(vaciar(), { lineas: [], parcial: "", pensando: "", hace: null, comandos: [] });
   assert.notEqual(vaciar().lineas, lleno.lineas);
 });
 

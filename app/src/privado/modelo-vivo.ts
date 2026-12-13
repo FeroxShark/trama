@@ -3,7 +3,12 @@
 import { useSyncExternalStore } from "react";
 import type { InfoModelo } from "./tipos.ts";
 
-export type ModeloVivo = { info: InfoModelo | null; chat: string | null };
+export type ModeloVivo = {
+  info: InfoModelo | null;
+  chat: string | null;
+  compactar?: (() => void) | null;
+  ocupado?: boolean;
+};
 
 let actual: ModeloVivo | null = null;
 const oyentes = new Set<() => void>();

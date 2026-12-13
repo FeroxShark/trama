@@ -356,6 +356,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "privado:consultas": "local",
   "privado:consultas-ajustar": "local",
   "privado:borrar": "local",
+  "privado:renombrar": "local",
   "privado:adjuntar": "local",
   "privado:transcribir": "local",
   "privado:tocar": "local",

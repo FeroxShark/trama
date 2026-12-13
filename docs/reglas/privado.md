@@ -90,6 +90,7 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   auto, que con un modelo local no corre y niega todo Bash.
 - El modo se cambia en vivo (`set_permission_mode`); el effort rige desde el mensaje siguiente, relanzando con `--resume`.
   Los niveles salen de `/props` (`privado:modelo-info`).
+- **Experiencia de chat propio (`src/privado/`):** herramientas con comando (`Bash`), ruta y diff (`Edit`/`Write`, vía `diferencia.ts`) y salida plegable (`Herramienta.tsx`); razonamiento plegado por defecto y actividad en vivo (`ActividadPrivada.tsx`); cola de mensajes sólo en memoria con «Mandar ya» y quitar (`Cola.tsx`, `cola.ts`, se vacía al bloquear); adjuntar varios archivos pegando o arrastrando sobre `privado:adjuntar` con miniaturas locales sólo en RAM (`AdjuntosPrivado.tsx`, `adjuntos.ts`, revocadas al quitar/desmontar/bloquear); renombrar en `registro.json` (`privado:renombrar`) y borrar con confirmación (`FilaChat.tsx`); botón «Compactar» junto al contexto (`/compact`); y menú «/» con `/compact`, `/clear`, `/plan` y las skills del `init` de Claude (`MenuBarra.tsx`, `comandos.ts`).
 
 ## Consultar a Claude (`delegar.ts`)
 
@@ -201,5 +202,5 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
   aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE` y `HILOS_AISLAR_PERMITE` con `$(readlink -f $(which claude))` (con el enlace, el aislamiento hace fallar el archivo). Las pruebas reales de
   `dsh` (`privado-dsh-red.test.ts` y cadena real de `privado-sesion.test.ts`) y de red (`privado-red.test.ts`) también
   corren con bóveda temporal cuando están los binarios (`dsh`, `pasta`, `gocryptfs`, `bwrap`) y red.
-- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear|permiso|plan|preguntas|consulta|consulta-hecha`).
+- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear|permiso|plan|preguntas|consulta|consulta-hecha|herramientas`).
 - En una prueba nunca se abre la bóveda real: se crea una en el temporal. El canario no se imprime ni se escribe.

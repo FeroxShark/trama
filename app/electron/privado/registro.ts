@@ -179,6 +179,20 @@ export function tocar(raiz: string, id: string, cambios: { titulo?: string; turn
   });
 }
 
+/** Cambia el título de un chat en `registro.json`. No toca `tocado` para no reordenar la lista. */
+export function renombrarChat(raiz: string, id: string, titulo: string): string {
+  if (/[\0\r\n\u2028\u2029]/.test(titulo)) throw new ErrorRegistro("nombre");
+  const limpio = titulo.replace(/\s+/g, " ").trim();
+  if (!limpio || [...limpio].length > 80) throw new ErrorRegistro("nombre");
+  enDisco(() => {
+    const registro = listar(raiz);
+    const chat = buscar(registro, id);
+    chat.titulo = limpio;
+    guardar(raiz, registro);
+  });
+  return limpio;
+}
+
 /** El modo y el esfuerzo de un chat. No toca `tocado`: cambiarlos no reordena la lista. */
 export function configurar(raiz: string, id: string, cambios: { modo?: Modo; modoPrevio?: Modo; effort?: string }): void {
   if (cambios.modo !== undefined && !esModo(cambios.modo)) throw new ErrorRegistro("falta");

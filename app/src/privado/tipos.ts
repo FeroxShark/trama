@@ -53,6 +53,7 @@ export interface PuentePrivado {
   enviar(id: string, texto: string): Promise<Res>;
   parar(id: string): Promise<void>;
   borrar(id: string): Promise<Res>;
+  renombrar(id: string, titulo: string): Promise<Res<{ titulo: string }>>;
   adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
   transcribir(wav: Uint8Array): Promise<Res<{ texto: string }>>;
   tocar(): void;

@@ -1,6 +1,6 @@
 // Qué modelo local usa Privado y cuánto contexto lleva el chat: la fila de la cabecera y el resumen del panel derecho.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CircleCheck, CircleDashed, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleDashed, LoaderCircle, Minimize2, TriangleAlert } from "lucide-react";
 import { locale, t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { useModeloVivo } from "./modelo-vivo.ts";
@@ -63,7 +63,19 @@ export function lecturaTokens(info: InfoModelo): string {
     : t("privado.tokens.usados", { n: miles(info.usados), m: miles(info.ctx) });
 }
 
-export function FilaModelo({ puente, info, releer }: { puente: PuentePrivado; info: InfoModelo | null; releer: () => Promise<void> }) {
+export function FilaModelo({
+  puente,
+  info,
+  releer,
+  compactar,
+  ocupado = false,
+}: {
+  puente: PuentePrivado;
+  info: InfoModelo | null;
+  releer: () => Promise<void>;
+  compactar?: (() => void) | null;
+  ocupado?: boolean;
+}) {
   const id = useId();
   const [aviso, setAviso] = useState<"cambio" | "noCambio" | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -92,7 +104,21 @@ export function FilaModelo({ puente, info, releer }: { puente: PuentePrivado; in
         {info.opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
       </select>
       <EstadoModelo estado={info.estado} />
-      <span className="pv-modelo-tokens">{lecturaTokens(info)}</span>
+      <span className="pv-modelo-ctx">
+        <span className="pv-modelo-tokens">{lecturaTokens(info)}</span>
+        {compactar && (
+          <button
+            type="button"
+            className="pv-compactar"
+            disabled={ocupado}
+            title={t("privado.compactarTip")}
+            onClick={compactar}
+          >
+            <Minimize2 size={13} aria-hidden />
+            <span>{t("privado.compactar")}</span>
+          </button>
+        )}
+      </span>
     </> : <span className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> {t("privado.modelo.ninguno")}</span>}
     {aviso && <p role="status" className={aviso === "cambio" ? "pv-secundario" : "pv-error"}>{t(`privado.modelo.${aviso}`)}</p>}
   </div>;
@@ -102,7 +128,7 @@ export function ResumenModelo() {
   useIdioma();
   const vivo = useModeloVivo();
   if (!vivo) return <p className="pv-resumen pv-secundario">{t("privado.contexto.bloqueado")}</p>;
-  const { info, chat } = vivo;
+  const { info, chat, compactar, ocupado } = vivo;
   if (!info) return <p className="pv-resumen pv-secundario">{t("privado.modelo.leyendo")}</p>;
   const pct = info.ctx !== null && info.usados !== null ? Math.min(100, Math.round((info.usados / info.ctx) * 100)) : null;
   return <div className="pv-resumen">
@@ -123,6 +149,12 @@ export function ResumenModelo() {
         {pct >= CASI_LLENO && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t("privado.contexto.lleno")}</span></p>}
       </>}
       {pct === null && <p className="pv-secundario">{t(chat ? "privado.contexto.sinUso" : "privado.contexto.sinChat")}</p>}
+      {compactar && (
+        <button type="button" className="pv-compactar" disabled={ocupado} title={t("privado.compactarTip")} onClick={compactar}>
+          <Minimize2 size={13} aria-hidden />
+          <span>{t("privado.compactar")}</span>
+        </button>
+      )}
     </section>
     <p className="pv-secundario">{t("privado.contexto.local")}</p>
   </div>;
