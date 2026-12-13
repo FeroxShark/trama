@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { consumoALaVista } from "../src/barra/consumo-logica.ts";
+import { consumoALaVista, leeSlugsTablero } from "../src/barra/consumo-logica.ts";
 
 test("con un panel del pie abierto el consumo no se ve, y sin panel manda lo recordado", () => {
   for (const panel of ["ajustes", "tablero", "ramas", "estadisticas"]) {
@@ -32,4 +32,11 @@ test("la barra usa esa lógica y el CSS lo esconde sin desmontarlo, a cualquier 
   // No está dentro de una @media: vale a cualquier ancho.
   const antes = css.slice(0, css.indexOf(regla[0]));
   assert.equal((antes.match(/\{/g) ?? []).length, (antes.match(/\}/g) ?? []).length, "la regla no puede ir dentro de un @media");
+});
+
+test("los slugs del tablero se leen también con «Misión» a la vista, no sólo al abrir Tablero", () => {
+  assert.equal(leeSlugsTablero(null, false, true), true, "Misión suelta, sin acople");
+  assert.equal(leeSlugsTablero(null, true, false), true, "panel acoplado");
+  assert.equal(leeSlugsTablero("tablero", false, false), true);
+  assert.equal(leeSlugsTablero(null, false, false), false);
 });

@@ -57,7 +57,7 @@ import { esAngosto, esTactil, useAngosto, useAtras, useMedio } from "../angosto"
 import { useDeslizar } from "../deslizar";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
-import { consumoALaVista } from "./consumo-logica";
+import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
 import { actividadGeneral, anotarActividad, CLAVE_ACTIVIDAD, useActividad, type EstadoActividad } from "../privado/actividad";
 import { IconoActividadChat } from "../privado/MarcaActividad";
 import { claveBotonPrivado, mostrarBotonPrivado, panelParaVolver, puedeReportar } from "./privado-pie";
@@ -1236,13 +1236,13 @@ export function Barra() {
   // «Misión» también lee el tablero (sus preguntas) y necesita los slugs de las carpetas.
   const tableroAcoplado = acoplado && (zonaDe(acopleCtrl.acople, "tablero") !== null || zonaDe(acopleCtrl.acople, "mision") !== null);
   useEffect(() => {
-    if (panel !== "tablero" && !tableroAcoplado) return;
+    if (!leeSlugsTablero(panel, tableroAcoplado, consumoVista)) return;
     let vivo = true;
     void fuente.slugsPorNombre().then((s) => vivo && setSlugsReg(s));
     return () => {
       vivo = false;
     };
-  }, [panel, tableroAcoplado]);
+  }, [panel, tableroAcoplado, consumoVista]);
 
   /**
    * El tablero nuevo: deja el mensaje armado en la caja de ese líder (debajo de lo que ya tuviera escrito) o de uno
