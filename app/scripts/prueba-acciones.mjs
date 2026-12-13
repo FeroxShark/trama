@@ -442,8 +442,8 @@ try {
   for (let i = 0; i < 4; i++) await tecla("=", CTRL);
   ok((await en(letraDe)).letra === "18", "Ctrl+= no pasa de 18");
   ok((await prefsCon((p) => p.letra === 18))?.letra === 18, "preferencias.json guarda 18");
-  // B24: el riel (marca arriba, cupos en dos anillos abajo) entra con la letra más grande, y también con la barra en su mínimo.
-  // Los anillos son un solo botón que abre el detalle (`.vuelo`) con cuándo vuelve cada ventana.
+  // B24: el riel (marca arriba, uso por motor abajo) entra con la letra más grande, y también con la barra en su mínimo.
+  // El uso es un solo botón que abre el detalle (`.vuelo`) con cuándo vuelve cada ventana.
   const cabecera = () => {
     const entra = (e) => e.scrollWidth <= e.clientWidth;
     // El detalle (`.vuelo`) sale a la derecha del riel a propósito (acople) y suma a su scrollWidth: del riel se mide lo que va
@@ -452,27 +452,27 @@ try {
       const caja = r.getBoundingClientRect();
       return [...r.querySelectorAll("*")].filter((e) => !e.closest(".vuelo") && !e.closest(".riel-proys")).every((e) => e.getBoundingClientRect().right <= caja.right + 0.5);
     };
-    const cajas = [...document.querySelectorAll(".top, .cupos-riel, .anillos, .vuelo, .v-ventana, .v-nota")];
+    const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .v-ventana, .v-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
     return {
-      usos: document.querySelectorAll(".cupos-riel .an").length,
+      usos: document.querySelectorAll(".uso-col .uso-cifras > *").length,
       logo: !!document.querySelector(".riel-logo svg"),
-      botones: document.querySelectorAll(".cupos-riel .anillos").length,
+      botones: document.querySelectorAll(".cupos-riel .uso-riel").length,
       desborda: [...desbordaRiel, ...vueloFuera, ...cajas.filter((e) => !entra(e)).map((e) => e.className)],
       texto: [...document.querySelectorAll(".v-nota")].map((e) => e.textContent).join(" | "),
-      niveles: [...document.querySelectorAll(".cupos-riel .an")].map((e) => e.dataset.nivel).join(","),
+      niveles: [...document.querySelectorAll(".uso-col .uso-cifras > *")].map((e) => e.dataset.nivel ?? "ok").join(","),
     };
   };
   const teclaTirador = (key, n = 1) =>
     en((key, n) => {
       for (let i = 0; i < n; i++) document.querySelector(".acople-divisor").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     }, key, n);
-  ok(await clic(".cupos-riel .anillos"), "el botón de los anillos abre el detalle de cupos");
+  ok(await clic(".cupos-riel .uso-riel"), "el bloque de uso abre el detalle de cupos");
   ok(await hasta(() => document.querySelectorAll(".vuelo .v-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
   let cab = await en(cabecera);
-  ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y los dos anillos de uso en un botón: ${JSON.stringify(cab)}`);
-  // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo. Los anillos van en orden de ventana (0.3.38): 5 h primero, después la semanal. 74 % en 5 h va bien; 93 % en la semanal va en ámbar.
+  ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y las dos ventanas de Claude en un botón: ${JSON.stringify(cab)}`);
+  // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo. Van en orden de ventana: 5 h primero, después la semanal. 74 % en 5 h va bien; 93 % en la semanal va en ámbar.
   ok(cab.niveles === "ok,ambar", `74 % en 5 h va bien y 93 % en la semana en ámbar: ${cab.niveles}`);
   ok(!cab.desborda.length && /23 h (49|50) min/.test(cab.texto), `a 18 px el uso entra entero: ${JSON.stringify(cab)}`);
   await teclaTirador("ArrowLeft", 40); // el divisor de la zona izquierda del acople (el `.tirador` es sólo del modo angosto)
@@ -487,7 +487,7 @@ try {
       path.join(tmp, "pa", "statusline", "s-uso-agotado.json"),
       JSON.stringify({ version: 1, ts: ahora, rate_limits: { five_hour: limite(74, 4 * 3600), seven_day: limite(100, 23 * 3600 + 50 * 60) } }),
     );
-    ok(await hasta(() => document.querySelectorAll('.cupos-riel .an[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
+    ok(await hasta(() => document.querySelectorAll('.uso-col .uso-cifras > [data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
     cab = await en(cabecera);
     ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
     ok(!cab.desborda.length, `sin cupo tampoco desborda con la barra en su mínimo: ${JSON.stringify(cab.desborda)}`);
