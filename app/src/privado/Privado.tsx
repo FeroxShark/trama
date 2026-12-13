@@ -300,6 +300,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           titulo={datos?.titulo || t("privado.nuevoChat")}
           arnes={arnesDe(datos)}
           modelo={modelo.info?.nombre ?? null}
+          modo={datos?.modo} effort={datos?.effort} niveles={modelo.info?.niveles} effortModelo={modelo.info?.effort}
           activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />;
       })}
       {!chat && registro && <p className="pv-vacio pv-secundario">{t(proyecto ? "privado.sinChat" : "privado.sinProyecto")}</p>}

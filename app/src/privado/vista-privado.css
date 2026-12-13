@@ -389,3 +389,112 @@
 .pv-medidor { width: 100%; height: var(--esp-2); overflow: hidden; border-radius: var(--r-xs); background: var(--sup-2); }
 .pv-medidor i { display: block; height: 100%; background: var(--acento); }
 .pv-medidor[data-lleno] i { background: var(--decision-texto); }
+
+/* --- Modo y esfuerzo, en la fila de la caja --- */
+.privado button.pv-modo {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+.privado button.pv-modo:hover:not(:disabled) { background: color-mix(in srgb, currentColor 22%, transparent); }
+.pv-modo-t { color: color-mix(in srgb, currentColor 65%, var(--texto-1)); }
+.pv-effort { display: inline-flex; align-items: center; gap: var(--esp-1-5); font-size: var(--letra-5); color: var(--inactivo); }
+.privado .pv-effort select {
+  min-height: var(--alto-boton);
+  padding: var(--esp-1) var(--esp-2);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+.privado .pv-effort select:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+/* --- Lo que el asistente espera: aprobar, el plan o contestar --- */
+.pv-pide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-3) var(--esp-3-5);
+  border: 1px solid var(--borde-3);
+  border-inline-start: 0.125rem solid var(--ambar);
+  border-radius: var(--radio-4);
+  background: var(--sup-0);
+}
+.pv-pide[data-clase="plan"] { border-inline-start-color: var(--modo-plan); }
+.pv-pide[data-clase="preguntas"] { border-inline-start-color: var(--azul); }
+.pv-pide-t { color: var(--texto-4); font-size: var(--letra-4); }
+.privado .pv-pide-detalle, .pv-pide-plan {
+  max-height: min(18rem, 30vh);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+.pv-pide-detalle, .pv-pide-archivo {
+  color: var(--texto-3);
+  font-family: var(--font-mono);
+  font-size: var(--letra-4);
+  overflow-wrap: anywhere;
+}
+.pv-pide-detalle span[data-signo="−"] { color: var(--fallo-texto); }
+.pv-pide-detalle span[data-signo="+"] { color: var(--ok); }
+.pv-pide-plan.pv-mensaje { flex-shrink: 0; white-space: normal; }
+.pv-pide-nota {
+  width: 100%;
+  min-height: var(--alto-boton);
+  max-height: 10rem;
+  padding: var(--esp-1-5) var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--radio-3);
+  background: var(--sup-1);
+  color: var(--texto);
+  font: inherit;
+  field-sizing: content;
+  resize: none;
+}
+.pv-pide-b { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+.pv-pide-cuerpo, .pv-pregunta, .pv-ops { display: flex; flex-direction: column; min-width: 0; }
+.pv-pide-cuerpo { gap: var(--esp-2-5); }
+.pv-pregunta { gap: var(--esp-1-5); line-height: 1.45; overflow-wrap: anywhere; }
+.pv-pregunta + .pv-pregunta { padding-top: var(--esp-2-5); border-top: 1px solid var(--borde-1); }
+.pv-pregunta-cab { display: flex; align-items: center; gap: var(--esp-2); color: var(--texto-6); font-size: var(--letra-3); }
+.pv-pregunta-chip {
+  padding: 0.0625rem var(--esp-2);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--radio-2);
+  background: var(--sup-2);
+  color: var(--texto-3);
+  font-weight: 500;
+}
+.pv-ops { gap: var(--esp-1); }
+.privado button.pv-op {
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: var(--esp-1-5) var(--esp-2);
+  border-color: var(--borde-2);
+  border-radius: var(--radio-3);
+  text-align: start;
+}
+.privado button.pv-op[aria-checked="true"] { border-color: var(--borde-6); background: var(--sup-2); }
+.pv-op-marca {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: var(--esp-1);
+  border: 1px solid var(--borde-6);
+  border-radius: 50%;
+}
+.pv-op[data-multi] .pv-op-marca { border-radius: var(--radio-1); }
+.pv-op[aria-checked="true"] .pv-op-marca { border-color: var(--texto); background: var(--texto); box-shadow: inset 0 0 0 0.125rem var(--sup-2); }
+.pv-op-texto { display: flex; flex-direction: column; gap: var(--esp-0-5); min-width: 0; overflow-wrap: anywhere; }
+.pv-op-detalle { color: var(--texto-5); font-size: var(--letra-4); line-height: 1.4; }
+
+/* Con algo que contestar, la tarjeta no puede quedar tapada por la caja: en una ventana baja se desplaza todo Privado. */
+.pv-chat[data-pide] .pv-historial { min-height: min(24rem, 55vh); }

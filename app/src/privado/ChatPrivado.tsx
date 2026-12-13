@@ -1,12 +1,14 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Mic, Paperclip, Square, TriangleAlert } from "lucide-react";
+import { ArrowUp, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { codigoErrorEnvio, metaChat } from "./arnes.ts";
 import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
-import type { ArnesPrivado, EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
+import { ASPECTO, MODO_DEFAULT, siguienteModo, type Modo } from "./modos.ts";
+import { Pedido, type Eleccion } from "./Pedidos.tsx";
+import type { ArnesPrivado, EventoPrivado, PedidoPrivado, PuentePrivado, Res, RespuestaPedido } from "./tipos.ts";
 
 /** La nota que deja el registro en un historial apartado (electron/privado/registro.ts). */
 const NOTA_HISTORIAL_APARTADO = "privado:historial-apartado";
@@ -109,13 +111,28 @@ type ChatProps = {
   titulo: string;
   arnes: ArnesPrivado;
   modelo: string | null;
+  /** El modo y el esfuerzo guardados en el chat; sin ellos, automático y el del modelo. */
+  modo?: Modo;
+  effort?: string;
+  niveles?: readonly string[];
+  effortModelo?: string;
   activo: boolean;
   enCurso: boolean;
   sigueAbierto: () => boolean;
 };
 
-export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso, sigueAbierto }: ChatProps) {
+export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuardado, effort: effortGuardado, niveles, effortModelo, activo, enCurso, sigueAbierto }: ChatProps) {
   const [hilo, setHilo] = useState(vaciar);
+  const [pedidos, setPedidos] = useState<PedidoPrivado[]>([]);
+  const [contestando, setContestando] = useState<string | null>(null);
+  const [elecciones, setElecciones] = useState<Record<string, Eleccion[]>>({});
+  // Lo recién elegido se ve enseguida; cuando llega lo guardado, manda eso.
+  const [modoPuesto, ponerModoPuesto] = useState<Modo | null>(null);
+  const [effortPuesto, ponerEffortPuesto] = useState<string | null>(null);
+  useEffect(() => ponerModoPuesto(null), [modoGuardado]);
+  useEffect(() => ponerEffortPuesto(null), [effortGuardado]);
+  const modo = modoPuesto ?? modoGuardado ?? MODO_DEFAULT;
+  const conModos = arnes === "claude";
   const [carga, setCarga] = useState<"cargando" | "fallo" | "lista">("cargando");
   const [intento, reintentar] = useState(0);
   const [borrador, escribir] = useState("");
@@ -139,8 +156,17 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
     let leyendo = true;
     let sigue = true;
     const pendientes: Extract<EventoPrivado, { tipo: "chat" }>["evento"][] = [];
+    const sobrePedidos: ((p: PedidoPrivado[]) => PedidoPrivado[])[] = [];
     vigente.current = true;
     const salir = puente.alEvento((e) => {
+      if (sigue && puedeOperar() && (e.tipo === "pedido" || e.tipo === "pedidoFuera") && e.id === id) {
+        const cambio = (p: PedidoPrivado[]) => e.tipo === "pedido"
+          ? [...p.filter((x) => x.id !== e.pedido.id), e.pedido]
+          : p.filter((x) => x.id !== e.pedido);
+        if (leyendo) sobrePedidos.push(cambio);
+        else setPedidos(cambio);
+        return;
+      }
       if (!sigue || !puedeOperar() || e.tipo !== "chat" || e.id !== id) return;
       if (leyendo) pendientes.push(e.evento);
       else setHilo((h) => aplicar(h, e.evento));
@@ -148,7 +174,10 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
     void intentar(() => puente.historial(id)).then((r) => {
       if (!sigue || !puedeOperar()) return;
       leyendo = false;
-      if (r.ok) setHilo(reconstruir(r.items, pendientes));
+      if (r.ok) {
+        setHilo(reconstruir(r.items, pendientes));
+        setPedidos(sobrePedidos.reduce((p, cambio) => cambio(p), r.pedidos ?? []));
+      }
       else setError(r.error);
       pendientes.length = 0;
       setCarga(r.ok ? "lista" : "fallo");
@@ -164,7 +193,13 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
   useLayoutEffect(() => {
     const panel = historial.current;
     if (panel) panel.scrollTop = scroll.current.alFinal ? panel.scrollHeight : scroll.current.arriba;
-  }, [activo, hilo, enCurso, enviando]);
+  }, [activo, hilo, pedidos, enCurso, enviando]);
+
+  // En una ventana baja todo Privado se desplaza: algo nuevo que contestar tiene que quedar a la vista con sus botones.
+  useLayoutEffect(() => {
+    const privado = activo && pedidos.length ? historial.current?.closest(".privado") : null;
+    if (privado) privado.scrollTop = privado.scrollHeight;
+  }, [activo, pedidos]);
 
   async function enviar() {
     if (!puedeOperar() || !borrador.trim() || carga !== "lista" || enviando || enCurso || adjuntando) return;
@@ -182,6 +217,37 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
       escribir((texto) => [item.texto, texto].filter(Boolean).join("\n"));
       setError(codigoErrorEnvio(r.error, arnes));
     }
+  }
+
+  async function cambiarModo(nuevo: Modo) {
+    if (!puedeOperar()) return;
+    ponerModoPuesto(nuevo);
+    setError(null);
+    const r = await intentar(() => puente.modo(id, nuevo));
+    if (!puedeOperar() || r.ok) return;
+    ponerModoPuesto(null);
+    setError(r.error);
+  }
+
+  async function cambiarEffort(nuevo: string) {
+    if (!puedeOperar()) return;
+    ponerEffortPuesto(nuevo);
+    setError(null);
+    const r = await intentar(() => puente.effort(id, nuevo));
+    if (!puedeOperar() || r.ok) return;
+    ponerEffortPuesto(null);
+    setError(r.error);
+  }
+
+  async function contestar(pedido: string, respuesta: RespuestaPedido) {
+    if (!puedeOperar() || contestando) return;
+    setContestando(pedido);
+    setError(null);
+    const r = await intentar(() => puente.permiso(id, pedido, respuesta));
+    if (!puedeOperar()) return;
+    setContestando(null);
+    if (r.ok) setPedidos((p) => p.filter((x) => x.id !== pedido));
+    else setError(r.error);
   }
 
   async function adjuntar(f: File) {
@@ -309,7 +375,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
 
   if (!activo) return null;
   const ultimaVoz = hilo.lineas.findLast((l) => l.t === "yo" || l.t === "asistente");
-  const pensando = (enCurso || enviando) && !hilo.parcial && ultimaVoz?.t !== "asistente";
+  const pensando = (enCurso || enviando) && !pedidos.length && !hilo.parcial && ultimaVoz?.t !== "asistente";
   const ocupado = enCurso || enviando;
   const sopDictado = soporte();
   const puedeDictar = carga === "lista" && sopDictado === "si" && typeof puente.transcribir === "function";
@@ -323,7 +389,10 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
   const grabando = dictado === "grabando" ? t("privado.dictado.grabando") : null;
   const transcribiendo = dictado === "transcribiendo";
   const etiquetaDictado = t(claveEtiqueta(dictado));
-  return <section className="pv-chat" aria-label={t("privado.conversacion")}>
+  const guardado = effortPuesto ?? effortGuardado;
+  const effort = guardado && niveles?.includes(guardado) ? guardado : effortModelo;
+  const Avance = ASPECTO[modo].icono === "avance" ? FastForward : Pause;
+  return <section className="pv-chat" data-pide={pedidos.length ? "" : undefined} aria-label={t("privado.conversacion")}>
     <header className="pv-chat-cabecera">
       <div className="pv-chat-cabecera-dentro">
         <h2 className="pv-chat-cabecera-titulo">{titulo}</h2>
@@ -340,6 +409,9 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
         {carga === "lista" && hilo.lineas.map((l, i) => <Linea key={i} linea={l} />)}
         {carga === "lista" && hilo.parcial && <article className="pv-mensaje" aria-label={t("privado.asistente")}><Markdown texto={hilo.parcial} vivo /></article>}
         {carga === "lista" && pensando && <p className="pv-secundario" role="status">{t("privado.pensando")}</p>}
+        {carga === "lista" && pedidos.map((p) => <Pedido key={p.id} pedido={p} mandando={contestando !== null}
+          elecciones={elecciones[p.id]} elegir={(es) => setElecciones((todas) => ({ ...todas, [p.id]: es }))}
+          contestar={(r) => void contestar(p.id, r)} formatear={(texto) => <Markdown texto={texto} />} />)}
       </div>
     </div>
     <form className="pv-composer" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
@@ -347,6 +419,12 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
         spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off"
         disabled={carga !== "lista"} onChange={(e) => escribir(e.currentTarget.value)}
         onKeyDown={(e) => {
+          // Shift+Tab rota el modo, como en el chat normal (también mientras responde).
+          if (conModos && e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+            e.preventDefault();
+            void cambiarModo(siguienteModo(modo));
+            return;
+          }
           if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
           e.preventDefault();
           void enviar();
@@ -367,6 +445,17 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
           {grabando ? <Square size={11} aria-hidden /> : <Mic size={15} aria-hidden />}
           {" "}{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}
         </button>
+        {conModos && <button type="button" className="pv-modo" style={{ color: ASPECTO[modo].color }} title="Shift+Tab"
+          aria-label={t("modo.tip", { modo: t(ASPECTO[modo].clave) })}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => void cambiarModo(siguienteModo(modo))}>
+          <Avance size={13} aria-hidden /> <span className="pv-modo-t">{t(ASPECTO[modo].clave)}</span>
+        </button>}
+        {niveles && niveles.length > 0 && <label className="pv-effort">
+          {t("privado.effort")}
+          <select value={effort ?? ""} onChange={(e) => void cambiarEffort(e.currentTarget.value)}>
+            {niveles.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>}
         {ocupado ? <button key="parar" type="button" disabled={!enCurso || parando} onClick={() => void parar()}>
           <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
         </button> : <button key="enviar" className="pv-primario" type="submit" disabled={!borrador.trim() || carga !== "lista" || adjuntando}>
@@ -374,7 +463,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso
         </button>}
       </div>
       <div className="pv-dictado">
-        <p className="pv-secundario">{t("privado.dictado.nota")}</p>
+        {!pedidos.length && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}
         <div>
           {grabando && <p className="pv-dictado-estado">{grabando}</p>}
           {transcribiendo && <p className="pv-secundario">{etiquetaDictado}</p>}
