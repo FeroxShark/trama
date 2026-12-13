@@ -80,13 +80,15 @@ test("el registro privado guarda el arnés del chat y un registro viejo vale cla
   }
 });
 
-test("el registro privado rechaza enlaces que sacan la escritura de la bóveda", { skip: process.platform !== "linux" }, (t) => {
+test("el registro privado no sigue enlaces que sacan la escritura de la bóveda: los aparta", { skip: process.platform !== "linux" }, (t) => {
   const raiz = carpeta(t);
   const afuera = carpeta(t);
   const { id } = registro.nuevoChat(raiz, "general");
   symlinkSync(afuera, join(raiz, "estado"));
-  assert.throws(() => registro.anotar(raiz, id, { t: "yo", texto: "privado", ts: 1 }), { message: "registro" });
+  registro.anotar(raiz, id, { t: "yo", texto: "privado", ts: 1 });
   assert.deepEqual(readdirSync(afuera), []);
+  assert.deepEqual(registro.historial(raiz, id), [{ t: "yo", texto: "privado", ts: 1 }]);
+  assert.ok(readdirSync(raiz).some((n) => /^estado\.enlace-\d+$/.test(n)));
 });
 
 class ProcesoFalso extends EventEmitter {

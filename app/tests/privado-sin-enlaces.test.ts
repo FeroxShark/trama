@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ErrorRegistro, historial, listar, nuevoChat, TOPE_HISTORIAL } from "../electron/privado/registro.ts";
+import { ARCHIVOS_INICIALES, CARPETAS_BOVEDA, prepararBoveda } from "../electron/privado/boveda.ts";
 import { validarMcpJson } from "../electron/privado/sesion.ts";
 import { abrirArchivoSinEnlaces, borrarArbolSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces, TOPE_ARCHIVO } from "../electron/privado/sin-enlaces.ts";
 
@@ -103,4 +104,23 @@ test("borrar un árbol borra los enlaces, nunca su destino", opciones, (t) => {
   assert.deepEqual(readdirSync(join(raiz, "arbol")), []);
   assert.equal(existsSync(join(raiz, "arbol")), true);
   assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+});
+
+test("con enlaces en las carpetas esperadas la bóveda se prepara igual: los aparta sin tocar su destino", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "ajeno"), "no tocar");
+  mkdirSync(join(raiz, "estado", "dsh"), { recursive: true });
+  symlinkSync(afuera, join(raiz, "proyectos"));
+  symlinkSync(afuera, join(raiz, "estado", "claude"));
+  symlinkSync("/no/existe", join(raiz, "estado", "hilos"));
+  writeFileSync(join(raiz, "estado", "adjuntos"), "un archivo donde va una carpeta");
+  prepararBoveda(raiz);
+  for (const nombre of CARPETAS_BOVEDA) assert.equal(lstatSync(join(raiz, nombre)).isDirectory(), true, nombre);
+  for (const { ruta, texto } of ARCHIVOS_INICIALES) assert.equal(readFileSync(join(raiz, ruta), "utf8"), texto);
+  assert.deepEqual(readdirSync(afuera), ["ajeno"]);
+  assert.equal(readdirSync(raiz).filter((n) => /^proyectos\.enlace-\d+$/.test(n)).length, 1);
+  const apartados = readdirSync(join(raiz, "estado")).filter((n) => /\.enlace-\d+$/.test(n)).map((n) => n.split(".")[0]).sort();
+  assert.deepEqual(apartados, ["adjuntos", "claude", "hilos"]);
+  prepararBoveda(raiz);
 });

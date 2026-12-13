@@ -295,10 +295,10 @@ test("adjuntar no sigue enlaces en el directorio ni en el archivo", { skip: proc
   mkdirSync(afuera);
   const trampa = join(adjuntos, id);
   symlinkSync(afuera, trampa);
-  assert.deepEqual(await m["privado:adjuntar"](id, "x", Uint8Array.of(1)), falta);
+  assert.deepEqual(await m["privado:adjuntar"](id, "x", Uint8Array.of(1)), { ok: true, ruta: `/boveda/estado/adjuntos/${id}/x` });
   assert.deepEqual(readdirSync(afuera), []);
-  rmSync(trampa);
-  mkdirSync(trampa);
+  assert.equal(lstatSync(trampa).isDirectory(), true);
+  rmSync(join(trampa, "x"));
   const destino = join(afuera, "destino");
   symlinkSync(destino, join(trampa, "x"));
   assert.deepEqual(await m["privado:adjuntar"](id, "x", Uint8Array.of(2)), {

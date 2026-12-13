@@ -3,7 +3,7 @@
 // descriptor (`/proc/self/fd/N`), y los archivos con `O_NOFOLLOW` exigiendo que sean regulares y con tope de tamaño.
 // Es el único módulo de Privado que puede abrir rutas de la bóveda (tests/privado-frontera.test.ts). `raiz` es de
 // confianza: es la raíz del montaje, que el agente no puede cambiar. Fuera de Linux Privado no existe: se mira con `lstat`.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmdirSync, unlinkSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 /** Lo más que el host lee de `registro.json` o de un `mcp.json`. */
@@ -13,21 +13,31 @@ const codigo = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 const CARPETA = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 
 /**
+ * Crea la carpeta si falta. Si en su lugar hay un enlace (o un archivo), se renombra ahí mismo a `<nombre>.enlace-<ts>`
+ * y se crea la de verdad: si no, el agente dejaría la bóveda sin abrir. `ruta` cuelga del descriptor de su carpeta, y
+ * renombrar un enlace lo mueve a él, no a su destino.
+ */
+function crearCarpeta(ruta: string): void {
+  try {
+    mkdirSync(ruta, { mode: 0o700 });
+  } catch (error) {
+    if (codigo(error) !== "EEXIST") throw error;
+    if (lstatSync(ruta).isDirectory()) return;
+    renameSync(ruta, `${ruta}.enlace-${Date.now()}`);
+    mkdirSync(ruta, { mode: 0o700 });
+  }
+}
+
+/**
  * Corre `hacer` con una ruta que apunta a `raiz/parte/parte…` sin haber seguido ningún enlace. Con `crear`, las carpetas
- * que faltan se crean (0700). Si `hacer` devuelve una promesa, los descriptores se cierran cuando termina.
+ * que faltan se crean (0700), y lo que ocupe su lugar sin ser una carpeta se aparta (ver {@link crearCarpeta}). Si `hacer` devuelve una promesa, los descriptores se cierran cuando termina.
  */
 export function enCarpetaSinEnlaces<T>(raiz: string, partes: readonly string[], crear: boolean, hacer: (ruta: string) => T): T {
   if (!partes.length) return hacer(raiz);
   const [parte, ...resto] = partes;
   if (!parte || parte === "." || parte === ".." || parte.includes("/")) throw new Error("componente raro");
   const ruta = join(raiz, parte);
-  if (crear) {
-    try {
-      mkdirSync(ruta, { mode: 0o700 });
-    } catch (error) {
-      if (codigo(error) !== "EEXIST") throw error;
-    }
-  }
+  if (crear) crearCarpeta(ruta);
   if (process.platform !== "linux") {
     if (!lstatSync(ruta).isDirectory()) throw new Error("no es una carpeta");
     return enCarpetaSinEnlaces(ruta, resto, crear, hacer);
