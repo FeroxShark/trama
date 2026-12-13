@@ -144,9 +144,10 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
   await new Promise((ok) => setTimeout(ok, 1500));
   assert.deepEqual({ pc: corridas(PC), dell: corridas(DELL), cambios: cambios.length }, quieto, "nada sigue rebotando");
 
-  // 20 pedidos a la vez (ventana, celular, la otra máquina): una sola tanda de 3 `tablero` (pasada la memoria corta).
-  escribirVista(PC, 3);
-  await esperarHasta(() => cambios.length > quieto.cambios, { tope: 5000, cada: 50 });
+  // 20 pedidos a la vez (ventana, celular, la otra máquina): una sola tanda de 3 `tablero`.
+  // Sin cambiar la vista (escribirla emite `tablero:cambio` y el Dell relee la PC: una tanda suelta que cae justo en la cuenta).
+  // Una escritura de acá (`tablero:mover`, con el `tablero` falso) invalida lo leído de la memoria corta, sin eco.
+  await pedir("tablero:mover", 3, "sigue");
   const base = corridas(PC);
   await Promise.all(Array.from({ length: 20 }, () => pedir("tablero:leer")));
   assert.equal(corridas(PC) - base, 3, "20 tablero:leer simultáneos son 3 procesos");
