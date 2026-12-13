@@ -998,3 +998,16 @@ test("cadena real de dsh: arranca dentro del encierro, responde por el relevo y 
     falso.cerrar();
   }
 });
+
+test("renombrar mientras carga el modelo no lo pisa el título automático", async (t) => {
+  let soltar!: () => void;
+  const carga = new Promise<void>((resolver) => { soltar = resolver; });
+  const { privado } = doble(t, async () => { await carga; return modelo; });
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  const envio = privado.enviar(id, "Ordenar las facturas del trimestre");
+  assert.equal(privado.renombrar(id, "  Mis   facturas "), "Mis facturas");
+  soltar();
+  await envio;
+  assert.equal(privado.listar().chats[0].titulo, "Mis facturas");
+});

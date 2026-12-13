@@ -584,3 +584,23 @@ test("con la bóveda abierta y otra vista en pantalla no existe la bandera priva
   assert.equal(existsSync(bandera), false);
   assert.equal(limpiezas, 1);
 });
+
+test("privado:renombrar pasa el título a la sesión, devuelve el que quedó y rechaza argumentos inválidos", async (t) => {
+  const pedidos: unknown[][] = [];
+  const { m } = preparar(t, ({ partes }) => {
+    const crear = partes.crearPrivado;
+    partes.crearPrivado = (d) => {
+      const privado = crear(d);
+      privado.renombrar = (chat: string, titulo: string) => {
+        pedidos.push([chat, titulo]);
+        return titulo.trim();
+      };
+      return privado;
+    };
+  });
+  await m["privado:abrir"](frase);
+  assert.deepEqual(m["privado:renombrar"](id, " Facturas "), { ok: true, titulo: "Facturas" });
+  assert.deepEqual(m["privado:renombrar"]("no-es-uuid", "x"), falta);
+  assert.deepEqual(m["privado:renombrar"](id, 7), falta);
+  assert.deepEqual(pedidos, [[id, " Facturas "]]);
+});

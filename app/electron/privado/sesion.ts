@@ -555,7 +555,8 @@ export function crearPrivado(deps: Deps) {
         if (proceso !== vivo || proceso.detencion) throw new ErrorPrivado("lanzar");
         leerRegistro(() => {
           registro.anotar(raiz, id, { t: "yo", texto, ts: Date.now() });
-          registro.tocar(raiz, id, chat.titulo ? {} : { titulo: registro.tituloDe(texto) });
+          // Se relee: mientras cargaba el modelo la persona pudo renombrar el chat.
+          registro.tocar(raiz, id, chatDe(id).titulo ? {} : { titulo: registro.tituloDe(texto) });
         });
         if (proceso.avisoMcp) {
           deps.emitir({ tipo: "chat", id, evento: { tipo: "aviso", aviso: { clase: "nota", texto: proceso.avisoMcp, grave: false } } });
