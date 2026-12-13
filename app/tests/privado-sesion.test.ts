@@ -513,9 +513,9 @@ test("el destino del resolv.conf se calcula en cada lanzamiento y sin archivo no
   };
   assert.equal(await montado(), null);
   apuntar("/usr/bin/true");
-  assert.equal(await montado(), "/usr/bin/true");
+  assert.equal(await montado(), realpathSync("/usr/bin/true")); // en Ubuntu /usr/bin/true es un enlace a gnutrue
   apuntar("/usr/bin/env");
-  assert.equal(await montado(), "/usr/bin/env");
+  assert.equal(await montado(), realpathSync("/usr/bin/env"));
   assert.equal(procesos.length, 3);
 });
 
