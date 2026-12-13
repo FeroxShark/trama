@@ -56,7 +56,8 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   para `dsh`, `bindsDsh`: `@deepseek-ai/dsh` → `/opt/trama/dsh`, `dist-electron` → `/opt/trama/app/dist-electron` y
   `package.json` → `/opt/trama/app/package.json`, rechazando `/run`, `/var/run`, `/proc`, `/sys`, `/dev`, `/tmp` y el
   montaje de la bóveda). `--tmpfs` en `/tmp`, `/run` y `/home`; **nunca `--ro-bind / /`** (dejaría conectables
-  `motor.sock`, D-Bus, Wayland y `ssh-agent`). La bóveda (`/boveda`) es lo único escribible.
+  `motor.sock`, D-Bus, Wayland y `ssh-agent`). La bóveda (`/boveda`) es lo único escribible. `--new-session` le saca la
+  terminal de control (sin eso, TIOCSTI escribe en la terminal de quien abrió Trama).
 - **Telemetría y web:** telemetría apagada en los dos (`DISABLE_TELEMETRY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`,
   `DISABLE_AUTOUPDATER`; en `dsh` además `DSH_TELEMETRY_DISABLED=1`, que un `cordis.patch.yml` de la bóveda no puede
   revertir, y `NO_PROXY=127.0.0.1,localhost`). En `dsh`, `web_fetch` está prendida (proveedor `http`, va directo al sitio)
@@ -90,13 +91,17 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   auto, que con un modelo local no corre y niega todo Bash.
 - El modo se cambia en vivo (`set_permission_mode`); el effort rige desde el mensaje siguiente, relanzando con `--resume`.
   Los niveles salen de `/props` (`privado:modelo-info`).
+- **Retomar:** se usa `--resume` si el chat tiene turnos o si ya existe `estado/claude/projects/*/<id>.jsonl` (leído sin seguir
+  enlaces): un primer turno cortado (bloqueo, cierre, caída) deja la sesión guardada y `--session-id` contestaría «already in use».
+  Si igual lo contesta por stderr, `sesion.ts` relanza una vez con `--resume` y repite el mensaje.
 - **Experiencia de chat propio (`src/privado/`):** herramientas con comando (`Bash`), ruta y diff (`Edit`/`Write`, vía `diferencia.ts`) y salida plegable (`Herramienta.tsx`); razonamiento plegado por defecto y actividad en vivo (`ActividadPrivada.tsx`); cola de mensajes sólo en memoria con «Mandar ya» y quitar (`Cola.tsx`, `cola.ts`, se vacía al bloquear; queda en pausa tras «Parar» o un turno con error); adjuntar varios archivos pegando o arrastrando sobre `privado:adjuntar` con miniaturas locales sólo en RAM (`AdjuntosPrivado.tsx`, `adjuntos.ts`, revocadas al quitar/desmontar/bloquear); renombrar en `registro.json` (`privado:renombrar`) y borrar con confirmación (`FilaChat.tsx`; se lleva el hilo, sus adjuntos y su transcripción); botón «Compactar» junto al contexto (`/compact`, sin tocar el borrador; `envio.ts`); y menú «/» con `/compact`, `/clear`, `/plan` y las skills del `init` de Claude (`MenuBarra.tsx`, `comandos.ts`).
 
 ## Interruptor «Internet»
 
 Ajustes > Privado, prendido de fábrica, sólo con la bóveda abierta; se guarda en `.anfitrion/internet.json` (roto vale apagado).
 
-- **Apagado:** el encierro entra a un segundo namespace de red del guardián (`unshare -n`, sólo loopback): sin `pasta`, rutas ni DNS. El modelo llega por `privado-relevo-sinred.sock`, que entiende HTTP (`relevoSinRedAfuera`): sólo deja los pedidos de chat y las lecturas de estado, y niega URL `http`/`file:` en imágenes, audio y video, porque `llama-server` las baja desde el host. El socket de las consultas a Claude sigue andando. `dsh` va sin `web_fetch` y el prompt dice que no hay internet.
+- **Apagado:** el encierro entra a un segundo namespace de red del guardián (`unshare -n`, sólo loopback): sin `pasta`, rutas ni DNS. El modelo llega por `privado-relevo-sinred.sock`, que entiende HTTP (`relevoSinRedAfuera`): sólo deja los pedidos de chat y las lecturas de estado, y niega cualquier URL `http(s)`/`file:` que no sea texto (mensajes, sistema, descripciones) ni argumentos o esquema de una herramienta, porque `llama-server` las baja desde el host. El socket de las consultas a Claude sigue andando. `dsh` va sin `web_fetch` y el prompt dice que no hay internet.
+- El guardián sólo sigue si esa red contesta `LISTO`, y antes de cada lanzamiento sin internet se comprueba que su pid siga en el mismo namespace (`sinRedSigue`).
 - **Cuándo rige:** desde el próximo lanzamiento (con `--resume`). Al apagarlo sin turno en curso el proceso se baja ya; con uno en curso, al terminar. «Sin internet» (cabecera) sale recién cuando ningún proceso tiene red.
 - Prendido queda como antes: ahí el agente puede mandar datos a cualquier sitio público.
 
@@ -143,6 +148,12 @@ los permisos de Claude Code no cuentan, el agente puede escribirlos.
   `/proc/<pid>/limits`; si no puede, código `volcado`. La unit del modelo debería llevar `LimitCORE=1`, porque un
   reinicio del servicio vuelve al límite de la unit. Por eso la revisión del modelo (`/slots` y volcado) corre antes
   de cada turno, también con el `claude` ya vivo: si falla, el mensaje no se manda.
+- Tampoco usa un servidor que guarde los prompts (`anotaPrompts`: `--slot-save-path`, `-v`/`--verbose`, `--log-file`,
+  `--log-prompts*`, verbosidad mayor que 3 o sus variables `LLAMA_*`), mirando el `ExecStart` y el `Environment` de la unit
+  de Qwen y el argv y el entorno del proceso que escucha. Llega como código `slots`.
+- **Precarga:** al abrir la bóveda se carga en segundo plano el modelo elegido; el primer mensaje espera esa misma carga.
+  El estado viaja por `privado:evento` como `{ tipo: "modelo", estado: "cargando"|"listo"|"error", desde }` (ms), y
+  `privado:modelo-info` suma `desde` mientras carga.
 - Con un turno en curso, `sesion.ts` sondea `/health` cada 3 s (`saludModelo`); tras 3 fallos seguidos (sin respuesta o
   5xx) baja el `claude` y cierra el turno con `modelo-caido`. El turno cuenta, así el siguiente retoma la sesión.
 - Sólo URLs de loopback. La carga en frío tarda más de un minuto: no bajar el tope de espera.
@@ -190,7 +201,10 @@ escribir, renombrar, listar, enlazar) como `función › llamada(rutas)`: una nu
 ## Bloqueo
 
 A los 15 min sin uso (ajustable de 1 a 120), con el botón, al ocultar o cerrar la ventana y al recargarse o caer la página. Un turno en curso lo
-pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata al guardián y la ventana vacía su memoria.
+pospone 30 min como máximo; después se corta y se bloquea.
+Antes de cortar por ese tope, el hilo del chat guarda una nota que dice por qué (si estaba esperando a la persona o no).
+Mientras un chat tiene una aprobación, un plan, una pregunta o una consulta sin contestar, sale
+`{ tipo: "te-espera", id, espera }` por `privado:evento`, y `privado:listar` suma `esperan: [ids]`. Al bloquear se mata al guardián y la ventana vacía su memoria.
 
 ## Pantalla
 
