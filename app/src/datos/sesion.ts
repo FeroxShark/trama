@@ -14,7 +14,7 @@ export function sesionFalsa(ahora: number): SesionLider {
   return {
     objetivo: "Cerrar la exportación de mapas y elegir el panel",
     pendientes: [p(1, true, "Leer el formato viejo"), p(2, true, "Exportar a CSV"), p(3, true, "Avisar al terminar"), p(4, true, "Tests de la importación"), p(5, true, "Nombre del archivo"), p(6, false, "Probar con un mapa grande"), p(7, false, "Documentar el formato"), p(8, false, "Sacar la versión")],
-    integrado: [{ id: "20261003-094533-47102", proyecto: "atlas", titulo: "Exportar: bajar el archivo sin bloquear", cuando: hace(2) }],
+    integrado: [{ id: "20261001-162208-31045", proyecto: "atlas", titulo: "Exportar: bajar el archivo sin bloquear", cuando: hace(2) }],
     hecho: [{ texto: "Publicada 0.3.62, Linux y Windows", cuando: hace(18) }],
   };
 }

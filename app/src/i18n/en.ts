@@ -4576,6 +4576,7 @@ export const en = {
   "mision.pasos.marcha": "Running: {n}",
   "mision.pasos.espera": "Waiting for you: {n}",
   "mision.pasos.faltan": "{n} of {total} left",
+  "mision.masPreguntas": "More questions on the board: {n}",
   "mision.cambiar": "Change",
   "mision.contestada": "Answered; saved on the board.",
   "mision.hecho": "Already done",

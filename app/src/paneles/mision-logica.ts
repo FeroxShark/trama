@@ -31,8 +31,9 @@ const PUBLICADA = /\bpublicad[ao]\b|\bversi[oó]n \d+\.\d+\.\d+/i;
 /** Cuándo terminó una corrida, si se sabe (epoch s). */
 const finDe = (h: Hilo): number | null => (h.duracion_s !== null && h.inicio ? h.inicio + h.duracion_s : null);
 
-export function yaHecho(sesion: SesionLider, hilos: readonly Hilo[]): Hecho[] {
-  const porId = new Map(hilos.map((h) => [h.id, h]));
+/** `hilos`: las corridas del líder. `todos`: para encontrar el worker de algo que la bitácora da por integrado aunque ya no cuelgue de él. */
+export function yaHecho(sesion: SesionLider, hilos: readonly Hilo[], todos: readonly Hilo[] = hilos): Hecho[] {
+  const porId = new Map([...todos, ...hilos].map((h) => [h.id, h]));
   const integrados = new Map<string, Hecho>();
   const poner = (id: string, titulo: string, cuando: number | null) => {
     const h = porId.get(id) ?? null;
@@ -67,9 +68,9 @@ export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: nu
   };
 }
 
-export function armarMision(o: { sesion: SesionLider; nombreLider: string; hilos: readonly Hilo[]; preguntas: number }): Mision {
+export function armarMision(o: { sesion: SesionLider; nombreLider: string; hilos: readonly Hilo[]; todos?: readonly Hilo[]; preguntas: number }): Mision {
   const marcha = o.hilos.filter(estaEnMarcha).sort((a, b) => Number(a.en_cola) - Number(b.en_cola) || a.inicio - b.inicio);
-  const hecho = yaHecho(o.sesion, o.hilos);
+  const hecho = yaHecho(o.sesion, o.hilos, o.todos);
   return {
     objetivo: o.sesion.objetivo || o.nombreLider,
     pasos: armarPasos(o.sesion, hecho.filter((x) => x.tipo === "integrado").length, marcha.length, o.preguntas),

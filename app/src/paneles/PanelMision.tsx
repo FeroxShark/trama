@@ -19,6 +19,7 @@ import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
 import { modeloDe, nombreModelo } from "../hilo/opciones";
 import { useAngosto } from "../angosto";
 import { cuando, duracion } from "../tiempo";
+import { PanelTablero } from "./PanelTablero";
 import { mensaje } from "../puente";
 import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
@@ -35,6 +36,8 @@ import "./panel-mision.css";
 const RELEER_MS = 8000;
 /** Cuánto queda pedido el segundo toque de «Deshacer». */
 const ARMADO_MS = 5000;
+/** Cuántas preguntas se ven a la vez: el resto está en el tablero del proyecto. */
+const PREGUNTAS = 2;
 /** Cuántas piezas entran en «Lo que más pesa». */
 const PESADAS = 5;
 
@@ -42,7 +45,7 @@ const miles = (n: number) => n.toLocaleString(locale());
 const nombreCat = (c: Categoria) => t(`ctxp.cat.${c}` as "ctxp.cat.mensajes");
 const modeloCorto = (m: string | null | undefined) => (m ? nombreModelo(modeloDe(m) ?? m) : "");
 
-type Vista = "mision" | "contexto" | "cupo";
+type Vista = "mision" | "contexto" | "cupo" | "tablero";
 type Contestada = { item: ItemTablero; texto: string };
 
 export type PropsMision = {
@@ -109,8 +112,8 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   const tablero = useTableroVivo(true);
   const preguntas = useMemo(() => (lider ? gruposDelProyecto(tablero.datos, carpeta, slugs).preguntas : []), [tablero.datos, carpeta, slugs, lider?.id]);
   const mision = useMemo(
-    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, preguntas: preguntas.length }) : null),
-    [sesion, corridas, preguntas.length, lider?.id, lider?.nombre],
+    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length }) : null),
+    [sesion, corridas, hilos, preguntas.length, lider?.id, lider?.nombre],
   );
   const cupo = lineaCupo(uso, ahora);
 
@@ -131,7 +134,13 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
             <ArrowLeft size={14} strokeWidth={2} aria-hidden />
             {t("mision.volver")}
           </button>
-          {vista === "cupo" ? <PanelCupo /> : <PanelContexto acoplado lider={lider} workers={workers} alCerrar={alCerrar} alAbrirHilo={alAbrirHilo} />}
+          {vista === "cupo" ? (
+            <PanelCupo />
+          ) : vista === "tablero" ? (
+            <PanelTablero carpeta={carpeta} slugs={slugs} datos={tablero.datos} error={tablero.error} alCambiar={tablero.releer} />
+          ) : (
+            <PanelContexto acoplado lider={lider} workers={workers} alCerrar={alCerrar} alAbrirHilo={alAbrirHilo} />
+          )}
         </div>
       ) : (
         <>
@@ -148,6 +157,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
                 errorTablero={tablero.error}
                 ahora={ahora}
                 alAbrirHilo={alAbrirHilo}
+                alVerTablero={() => setVista("tablero")}
               />
             )}
           </div>
@@ -177,6 +187,7 @@ function Contenido({
   errorTablero,
   ahora,
   alAbrirHilo,
+  alVerTablero,
 }: {
   lider: Lider;
   mision: Mision;
@@ -185,6 +196,7 @@ function Contenido({
   errorTablero: string | null;
   ahora: number;
   alAbrirHilo: (id: string) => void;
+  alVerTablero: () => void;
 }) {
   const { pasos } = mision;
   const [ocupados, setOcupados] = useState<ReadonlySet<ItemId>>(new Set());
@@ -286,7 +298,7 @@ function Contenido({
           {mision.marcha.map((m) => (
             <WorkerEnMarcha key={m.h.id} m={m} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
           ))}
-          {abiertas.map((p) => (
+          {abiertas.slice(0, PREGUNTAS).map((p) => (
             <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
           ))}
           {contestadas.map((c) => (
@@ -308,6 +320,11 @@ function Contenido({
       ) : (
         <p className="ms-vacio">{t("mision.sinNada")}</p>
       )}
+      {abiertas.length > PREGUNTAS ? (
+        <button type="button" className="ms-link ms-mas" onClick={alVerTablero}>
+          {t("mision.masPreguntas", { n: abiertas.length - PREGUNTAS })}
+        </button>
+      ) : null}
 
       {mision.hecho.length ? (
         <section className="ms-hecho" aria-label={t("mision.hecho")}>
@@ -317,7 +334,7 @@ function Contenido({
           </h4>
           <ul>
             {mision.hecho.map((x) => (
-              <FilaHecho key={x.clave} x={x} alAbrirHilo={alAbrirHilo} />
+              <FilaHecho key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
             ))}
           </ul>
         </section>
@@ -360,7 +377,6 @@ function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbr
       <button type="button" className="ms-carta ms-carta-boton" onClick={alAbrir}>
         <span className="ms-tit">{h.titulo || h.tarea || t("comun.arrancando")}</span>
         <span className="ms-meta">{meta.join(" · ")}</span>
-        {m.estado === "trabajando" ? <span className="ms-vivo" aria-hidden /> : null}
       </button>
     </Nodo>
   );
@@ -390,7 +406,7 @@ function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolea
   );
 }
 
-function FilaHecho({ x, alAbrirHilo }: { x: Hecho; alAbrirHilo: (id: string) => void }) {
+function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrirHilo: (id: string) => void }) {
   const [fase, setFase] = useState<"reposo" | "armado" | "yendo">("reposo");
   const [error, setError] = useState<string | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -414,7 +430,10 @@ function FilaHecho({ x, alAbrirHilo }: { x: Hecho; alAbrirHilo: (id: string) => 
     setFase("reposo");
   };
   const Icono = x.tipo === "integrado" ? GitMerge : x.tipo === "publicado" ? CircleCheck : CircleDashed;
-  const sub = [x.tipo === "integrado" ? t("mision.integrado") : null, x.cuando ? cuando(x.cuando) : null].filter(Boolean).join(" ");
+  // En la última hora, cuántos minutos hace; antes, la hora o el día.
+  const min = x.cuando ? Math.max(0, Math.round((ahora - x.cuando) / 60)) : null;
+  const hace = min === null ? null : min < 60 ? t("tiempo.haceM", { n: Math.max(1, min) }) : cuando(x.cuando!);
+  const sub = [x.tipo === "integrado" ? t("mision.integrado") : null, hace].filter(Boolean).join(" ");
   return (
     <li className="ms-fila" data-tipo={x.tipo}>
       <Icono size={16} strokeWidth={1.9} aria-hidden />

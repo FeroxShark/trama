@@ -4562,6 +4562,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "mision.pasos.marcha": "En marcha: {n}",
   "mision.pasos.espera": "Te esperan: {n}",
   "mision.pasos.faltan": "faltan {n} de {total}",
+  "mision.masPreguntas": "Más preguntas en el tablero: {n}",
   "mision.cambiar": "Cambiar",
   "mision.contestada": "Contestado; queda anotado en el tablero.",
   "mision.hecho": "Ya hecho",

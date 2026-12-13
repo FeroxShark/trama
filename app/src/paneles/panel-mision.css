@@ -213,13 +213,6 @@
   font-size: var(--letra-3);
   line-height: 1.4;
 }
-/* Corre ahora: la línea no dice cuánto falta (no se sabe), sólo que está vivo; el ícono y la palabra dicen lo mismo. */
-.ms-vivo {
-  height: 0.1875rem;
-  margin-top: var(--esp-1);
-  border-radius: var(--r-cap);
-  background: color-mix(in srgb, var(--fam-sonnet) 55%, var(--capa-track));
-}
 .ms-pregunta {
   background: var(--decision-fondo);
   box-shadow: inset 0 0 0 1px var(--decision-borde);
@@ -267,6 +260,10 @@
 .ms-link:hover:not(:disabled) {
   color: var(--txt-1) !important;
   text-decoration-color: currentColor;
+}
+.ms .ms-mas {
+  align-self: flex-start;
+  margin-left: 1.75rem;
 }
 .ms-link[data-armado] {
   color: var(--decision-texto) !important;
@@ -389,8 +386,15 @@
   flex: 1;
   aspect-ratio: auto;
 }
-.ms-dock .cp-bq {
-  padding: var(--esp-0-5, 0.125rem) var(--esp-1-5);
+/* En un mapa tan bajo, un bloque chico no tiene lugar para su nombre: queda en el aria-label y el tooltip. */
+.ms .ms-dock .cp-bq {
+  container-type: size;
+  padding: var(--esp-1) var(--esp-1-5);
+}
+@container (max-width: 4.5rem) or (max-height: 2rem) {
+  .ms-dock .cp-bq :is(b, span) {
+    display: none;
+  }
 }
 .ms-tokens {
   display: flex;
@@ -430,6 +434,9 @@
   grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: var(--esp-1-5) var(--esp-4);
   padding-top: var(--esp-2-5);
+}
+.ms-leyenda li[data-cat="reserva"] {
+  grid-column: 1 / -1;
 }
 .ms-leyenda li {
   display: flex;
