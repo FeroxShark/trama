@@ -1579,14 +1579,17 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
     }
     p = procs.get(g.sid);
     if (p?.ocupado) throw errorT("main.respondiendo");
+    const mismosNiveles = (a?: readonly string[], b?: readonly string[]) =>
+      (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((v, i) => v === b?.[i]);
+    const cambiaLocal = p?.local?.url !== local!.url || p?.local?.ctx !== local!.ctx || !mismosNiveles(p?.local?.niveles, local!.niveles);
     // Lo del usuario va en el prompt de un proceso nuevo: se lee sólo si éste se va a (re)lanzar.
-    if (!p || p.modelo !== modelo || p.effort !== effort || p.local?.url !== local!.url || p.local?.ctx !== local!.ctx) {
+    if (!p || p.modelo !== modelo || p.effort !== effort || cambiaLocal) {
       local = await conContexto(local!, g.cwd);
       p = procs.get(g.sid);
       if (p?.ocupado) throw errorT("main.respondiendo");
     }
-    // Con otro contexto cargado (se guardó otro `-c`), su `claude` tiene el viejo en el entorno: se relanza.
-    if (p && (p.local?.url !== local!.url || p.local?.ctx !== local!.ctx)) {
+    // Con otro contexto o niveles cargados (se guardó otro `-c` o se levantó ocioso sin `/props`), su `claude` tiene el entorno viejo: se relanza.
+    if (p && cambiaLocal) {
       p.adrede = true;
       p.reemplazo = true;
       await terminar(p);

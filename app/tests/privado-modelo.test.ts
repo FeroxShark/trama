@@ -19,6 +19,7 @@ function dobles(opciones: {
   cargar?: () => Promise<void>;
   estado?: number | null;
   ctx?: number;
+  niveles?: string[] | null;
   sinVolcado?: boolean;
 } = {}) {
   const usados: string[] = [];
@@ -32,7 +33,7 @@ function dobles(opciones: {
     async asegurar(id) {
       usados.push(`asegurar:${id}`);
       await opciones.cargar?.();
-      return { url: opciones.url ?? "http://127.0.0.1:8080", ctx: 8192 };
+      return { url: opciones.url ?? "http://127.0.0.1:8080", ctx: 8192, ...(opciones.niveles ? { niveles: opciones.niveles } : {}) };
     },
     async levantarQwen4(local, unit) {
       usados.push(unit && unit !== UNIT_QWEN4 ? `levantar:${local.modelo}:${unit}` : `levantar:${local.modelo}`);
@@ -46,6 +47,14 @@ function dobles(opciones: {
       usados.push(`leerCtx:${url}`);
       return opciones.ctx ?? null;
     },
+    ...(opciones.niveles !== undefined
+      ? {
+          async leerNiveles(url: string) {
+            usados.push(`leerNiveles:${url}`);
+            return opciones.niveles ?? null;
+          },
+        }
+      : {}),
     async sinVolcado(puerto) {
       usados.push(`sinVolcado:${puerto}`);
       return opciones.sinVolcado ?? true;
@@ -181,21 +190,22 @@ test("Privado ofrece y usa Qwen 4 con la unit instalada y modelos.json sin local
     if (base !== xdg) rmSync(unit);
   }
   const respuestas = [
-    ["/v1/models", Response.json({ data: [{ id: qwen4.modelo }] })],
-    ["/slots", new Response(null, { status: 501 })],
-    ["/props", Response.json({ default_generation_settings: { n_ctx: 131072 } })],
+    ["/v1/models", () => Response.json({ data: [{ id: qwen4.modelo }] })],
+    ["/slots", () => new Response(null, { status: 501 })],
+    ["/props", () => Response.json({ default_generation_settings: { n_ctx: 131072 } })],
   ] as const;
   const pedidos: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string) => {
     pedidos.push(url);
-    return respuestas.find(([ruta]) => url === `${qwen4.url}${ruta}`)?.[1] ?? new Response(null, { status: 404 });
+    const hacer = respuestas.find(([ruta]) => url === `${qwen4.url}${ruta}`)?.[1];
+    return hacer ? hacer() : new Response(null, { status: 404 });
   });
   // Nunca `ss` ni `prlimit` de verdad en una prueba.
   const deVerdad = { ...depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home), sinVolcado: async () => true };
   assert.deepEqual(await modeloPrivado(null, deVerdad), {
     ...qwen4, ctx: 131072, effort: "medium",
   });
-  assert.deepEqual(pedidos, respuestas.map(([ruta]) => `${qwen4.url}${ruta}`));
+  assert.deepEqual(pedidos, ["/v1/models", "/slots", "/props", "/props"].map((ruta) => `${qwen4.url}${ruta}`));
 });
 
 test("si /slots contesta 200 (expone los prompts) el error es slots", async () => {
@@ -485,4 +495,46 @@ test("leerModelos incluye aliases y Qwen 4 normal no acepta un servidor con qwen
   d.leerModelos = async () => ["qwen4"];
   assert.equal((await infoModeloPrivado("ollama:qwen4", d)).estado, "listo");
   assert.equal((await infoModeloPrivado(QWEN4_SC, d)).estado, "apagado");
+});
+
+test("leerNiveles lee chat_template_caps.reasoning_effort_levels de /props", async (t) => {
+  const url = `${qwen4.url}/props`;
+  const d = depsModeloDeVerdad();
+  let cuerpo = Response.json({ chat_template_caps: { reasoning_effort_levels: ["low", "high", "xhigh"] } });
+  t.mock.method(globalThis, "fetch", async (destino: string) => {
+    assert.equal(destino, url);
+    return cuerpo;
+  });
+  assert.deepEqual(await d.leerNiveles!(url), ["low", "high", "xhigh"]);
+  for (const respuesta of [
+    Response.json({}),
+    Response.json({ chat_template_caps: {} }),
+    Response.json({ chat_template_caps: { reasoning_effort_levels: [] } }),
+    Response.json({ chat_template_caps: { reasoning_effort_levels: "high" } }),
+    new Response("{"),
+    Response.json({ chat_template_caps: { reasoning_effort_levels: ["low"] } }, { status: 503 }),
+  ]) {
+    cuerpo = respuesta;
+    assert.equal(await d.leerNiveles!(url), null);
+  }
+});
+
+test("modeloPrivado propaga niveles en sus dos ramas y no pide /props si /slots contesta 200", async () => {
+  const niveles = ["low", "high", "xhigh"];
+  const q = dobles({ qwen: qwen4, estado: 501, ctx: 131072, niveles });
+  assert.deepEqual(await modeloPrivado("ollama:qwen4", q.d), { ...qwen4, ctx: 131072, effort: "medium", niveles });
+  assert.deepEqual(q.usados, [
+    "levantar:qwen4",
+    `sondear:${qwen4.url}/slots`,
+    `leerCtx:${qwen4.url}/props`,
+    `leerNiveles:${qwen4.url}/props`,
+    "sinVolcado:9090",
+  ]);
+  const l = dobles({ niveles });
+  assert.deepEqual(await modeloPrivado("local-a", l.d), {
+    url: "http://127.0.0.1:8080", ctx: 8192, modelo: "local-a", effort: "medium", niveles,
+  });
+  const slots = dobles({ qwen: qwen4, estado: 200, niveles });
+  await assert.rejects(modeloPrivado("ollama:qwen4", slots.d), { codigo: "slots" });
+  assert.deepEqual(slots.usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`]);
 });

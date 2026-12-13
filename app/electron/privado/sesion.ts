@@ -47,7 +47,7 @@ export type Deps = {
   gid: number;
   claude: string;
   sistema: RutaSistema[];
-  modelo(): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  modelo(): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
   emitir(e: EventoPrivado): void;
   alTurno(enCurso: boolean): void;
   /** `true` si el modelo de esa URL contesta `/health` (electron/privado-modelo.ts). */

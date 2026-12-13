@@ -560,7 +560,7 @@ test("probar: si no había env y no carga, lo borra (no deja el valor que falló
 });
 
 /** Un llama-server de mentira para `asegurarLocal`: qué alias sirve (`/v1/models`) y su n_ctx (`/props`); `tras` = lo que sirve después de cargar. */
-function servidor(e: Awaited<ReturnType<typeof entorno>>, antes: string | null, tras: string | null, nCtx = 32768) {
+function servidor(e: Awaited<ReturnType<typeof entorno>>, antes: string | null, tras: string | null, nCtx = 32768, niveles?: unknown) {
   let sirve = antes;
   const ejecutar = e.d.ejecutar;
   e.d.ejecutar = async (bin, args, o) => {
@@ -572,7 +572,14 @@ function servidor(e: Awaited<ReturnType<typeof entorno>>, antes: string | null, 
   e.d.pedirJson = async (url) => {
     urls.push(url);
     if (url.endsWith("/v1/models")) return sirve ? { object: "list", data: [{ id: sirve }] } : null;
-    if (url.endsWith("/props")) return sirve ? { default_generation_settings: { n_ctx: nCtx } } : null;
+    if (url.endsWith("/props")) {
+      return sirve
+        ? {
+            default_generation_settings: { n_ctx: nCtx },
+            ...(niveles !== undefined ? { chat_template_caps: { reasoning_effort_levels: niveles } } : {}),
+          }
+        : null;
+    }
     return null;
   };
   return urls;
@@ -649,6 +656,26 @@ test("líder local: modelo desconocido se rechaza; destinoLocal no carga nada (e
     assert.deepEqual(await destinoLocal("modelo-local-ejemplo", e.d), { url: "http://127.0.0.1:8080", ctx: 32768 });
     assert.deepEqual(e.acciones(), []);
     assert.deepEqual(urls, []);
+  } finally {
+    await e.limpiar();
+  }
+});
+
+test("líder local: asegurarLocal trae los niveles de effort de /props cuando el servidor los anuncia", async () => {
+  const e = await entorno();
+  try {
+    servidor(e, "ejemplo-27b", "ejemplo-27b", 65536, ["low", "high", "xhigh"]);
+    assert.deepEqual(await asegurarLocal("modelo-local-ejemplo", e.d), {
+      url: "http://127.0.0.1:8080",
+      ctx: 65536,
+      niveles: ["low", "high", "xhigh"],
+    });
+    // Con lista vacía o inválida no agrega `niveles`.
+    servidor(e, "ejemplo-27b", "ejemplo-27b", 65536, []);
+    assert.deepEqual(await asegurarLocal("modelo-local-ejemplo", e.d), {
+      url: "http://127.0.0.1:8080",
+      ctx: 65536,
+    });
   } finally {
     await e.limpiar();
   }

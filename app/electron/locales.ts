@@ -425,8 +425,16 @@ export async function probarLocal(x: unknown, d: Deps = depsDeVerdad()): Promise
 
 // ---------- servir a un líder ----------
 
-/** Lo que necesita un líder local para hablarle a llama-server: adónde y cuánto contexto tiene cargado. */
-export type Servido = { url: string; ctx: number };
+/** Lo que necesita un líder local para hablarle a llama-server: adónde, cuánto contexto tiene cargado y qué niveles de effort acepta. */
+export type Servido = { url: string; ctx: number; niveles?: readonly string[] };
+
+/** Los niveles de effort que anuncia `/props` en `chat_template_caps.reasoning_effort_levels` (o `null` si no hay). */
+export function nivelesDe(props: unknown): string[] | null {
+  const raw = (props as { chat_template_caps?: { reasoning_effort_levels?: unknown } } | null)?.chat_template_caps?.reasoning_effort_levels;
+  if (!Array.isArray(raw)) return null;
+  const lista = raw.filter((x): x is string => typeof x === "string" && x.length > 0);
+  return lista.length ? lista : null;
+}
 
 /** Los alias que sirve llama-server ahora (`/v1/models`; el `--alias` de la unit es el id de dsh). */
 function aliasDe(j: unknown): string[] {
@@ -454,10 +462,11 @@ export function asegurarLocal(id: string, d: Deps = depsDeVerdad()): Promise<Ser
 
 async function asegurarYa(l: LocalDef, d: Deps): Promise<Servido> {
   const url = urlLlama(d, l);
-  const servido = async () => {
+  const servido = async (): Promise<Servido | null> => {
     if (!aliasDe(await d.pedirJson(`${url}/v1/models`, 3000)).includes(l.dshId)) return null;
     const props = await d.pedirJson(`${url}/props`, 3000);
-    return { url, ctx: nCtxDe(props) ?? (await infoDe(l, d, null)).ctx };
+    const niveles = nivelesDe(props);
+    return { url, ctx: nCtxDe(props) ?? (await infoDe(l, d, null)).ctx, ...(niveles ? { niveles } : {}) };
   };
   const ahora = await servido();
   if (ahora) return ahora;

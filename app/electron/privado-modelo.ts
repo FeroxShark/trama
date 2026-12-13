@@ -11,11 +11,11 @@ import { join } from "node:path";
 import { localesDe, levantarQwen4Estado, UNIT_QWEN4, UNIT_QWEN4_SC } from "./cli/pa/otros-motores.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
-import { asegurarLocal, destinoLocal } from "./locales.ts";
+import { asegurarLocal, destinoLocal, nivelesDe } from "./locales.ts";
 import { localesDeclarados, type LocalDef } from "./locales-config.ts";
 import { plataformaActual } from "./rutas.ts";
 
-export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: string };
+export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] };
 export type EstadoModeloPrivado = "apagado" | "cargando" | "listo" | "error";
 export type InfoModeloPrivado = {
   opciones: { id: string; nombre: string }[];
@@ -84,11 +84,13 @@ export type DepsSeleccion = {
 
 /** Los archivos, la carga y las consultas al servidor se reemplazan por dobles en los tests. */
 export type DepsModelo = DepsSeleccion & {
-  asegurar(id: string): Promise<{ url: string; ctx: number }>;
+  asegurar(id: string): Promise<{ url: string; ctx: number; niveles?: readonly string[] }>;
   levantarQwen4(local: Qwen4, unit?: string): Promise<void>;
   /** GET al servidor: el código de estado, o `null` si no contesta. El cuerpo no se lee. */
   sondear(url: string): Promise<number | null>;
   leerCtx(url: string): Promise<number | null>;
+  /** Los niveles de effort de `chat_template_caps.reasoning_effort_levels` de `/props`, o `null` si no los anuncia. */
+  leerNiveles?: (url: string) => Promise<string[] | null>;
   /** Lista los ids/alias servidos por `/v1/models`, o `null` si no responde bien. */
   leerModelos?: (url: string) => Promise<string[] | null>;
   /** URL y `ctx` configurados de un local sin cargar el modelo en la GPU. */
@@ -188,6 +190,18 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
         const props = await res.json() as { default_generation_settings?: { n_ctx?: unknown } } | null;
         const ctx = props?.default_generation_settings?.n_ctx;
         return typeof ctx === "number" && Number.isSafeInteger(ctx) && ctx > 0 ? ctx : null;
+      } catch {
+        return null;
+      }
+    },
+    leerNiveles: async (url) => {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(2000), redirect: "error" });
+        if (!res.ok) {
+          await res.body?.cancel().catch(() => {});
+          return null;
+        }
+        return nivelesDe(await res.json());
       } catch {
         return null;
       }
@@ -340,14 +354,16 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
       await d.levantarQwen4(elegido.local, elegido.tipo === "qwen4-sc" ? UNIT_QWEN4_SC : UNIT_QWEN4);
       estado = await d.sondear(new URL("/slots", url).href);
-      const ctx = estado === 200 ? null : await d.leerCtx(new URL("/props", url).href);
-      resultado = { url, ctx: ctx ?? 32768, modelo, effort: EFFORT };
+      const propsUrl = new URL("/props", url).href;
+      const ctx = estado === 200 ? null : await d.leerCtx(propsUrl);
+      const niveles = estado === 200 ? null : (await d.leerNiveles?.(propsUrl)) ?? null;
+      resultado = { url, ctx: ctx ?? 32768, modelo, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };
     } else {
       const { id } = elegido.local;
-      const { url, ctx } = await d.asegurar(id);
+      const { url, ctx, niveles } = await d.asegurar(id);
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
       estado = await d.sondear(new URL("/slots", url).href);
-      resultado = { url, ctx, modelo: id, effort: EFFORT };
+      resultado = { url, ctx, modelo: id, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };
     }
   } catch (error) {
     if (error instanceof ErrorModelo) throw error;
