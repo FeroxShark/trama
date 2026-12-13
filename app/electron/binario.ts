@@ -378,7 +378,7 @@ export function lanzarPropio(
 export function lanzarPropioSync(nombre: string, args: string[], opciones: ExecFileSyncOptions = {}, home?: string): string {
   const env = (opciones.env ?? process.env) as Env;
   const p = comandoPropio(nombre, env, home);
-  return String(execFileSync(p[0], [...p.slice(1), ...args], { windowsHide: true, ...opciones, env: entornoCmd(p, env) as NodeJS.ProcessEnv, encoding: "utf8" }));
+  return String(execFileSync(p[0], [...p.slice(1), ...args], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...opciones, env: entornoCmd(p, env) as NodeJS.ProcessEnv, encoding: "utf8" }));
 }
 
 /** `spawn` de una herramienta propia. */
