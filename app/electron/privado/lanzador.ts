@@ -25,6 +25,24 @@ export function argvGuardian({ nodo, guion, args }: { nodo: string; guion: strin
 /** Una ruta del sistema que el encierro ve: un enlace (`--symlink`) o un bind de sólo lectura (`--ro-bind`). */
 export type RutaSistema = { ruta: "/lib" | "/lib64" | "/bin" | "/sbin"; enlace: string | null };
 
+/** El MCP de «Consultar a Claude» adentro del encierro (delegar-mcp.ts) y el socket del host (delegar.ts). */
+const MCP_MONTADO = "/opt/trama/delegar-mcp.mjs";
+const SOCKET_MONTADO = "/run/trama/delegar.sock";
+/** La herramienta como la nombra Claude Code. */
+export const HERRAMIENTA_CONSULTA = "mcp__trama__consultar_claude";
+/** El `guion` y, si el `node` del host no es `/usr/bin/node`, ese `node` (como {@link CarpetasDsh}). */
+export type McpConsulta = { guion: string; nodo?: string };
+
+const AVISO_CONSULTA = "Podés pedirle ayuda a Claude, que está en la nube, con la herramienta consultar_claude: la persona lee el texto exacto y decide si lo manda. Escribí una pregunta que se entienda sola, sin contraseñas, claves, nombres, datos personales ni rutas de la bóveda. Usala sólo cuando de verdad haga falta.";
+
+/** dsh corta una herramienta MCP a los 60 s: el nuestro contesta antes que sigue pendiente. */
+const PLAZO_DSH_MS = 50_000;
+
+/** El servidor de `consultar_claude` como lo pide cada arnés: el de Claude Code, y el de dsh por ACP. */
+function mcpDeConsulta(nodo: string | undefined) {
+  return { command: nodo ? NODO_MONTADO : "/usr/bin/node", args: [MCP_MONTADO, SOCKET_MONTADO] };
+}
+
 /** Dentro de `/boveda`, sólo la carpeta o algo por debajo (no `/bovedax`). */
 const DENTRO_DE_BOVEDA = (cwd: string) => cwd === "/boveda" || cwd.startsWith("/boveda/");
 
@@ -86,6 +104,8 @@ export function argvEncierro(x: {
   sistema: RutaSistema[];
   /** Sólo para un chat de dsh. */
   dsh?: CarpetasDsh;
+  /** Sólo con «Consultar a Claude» prendido. */
+  consulta?: McpConsulta & { socket: string };
   comando: string[];
 }): { cmd: string; args: string[] } {
   if (!Number.isInteger(x.pidGuardian) || x.pidGuardian <= 0) throw new Error("pid del guardián raro");
@@ -102,6 +122,18 @@ export function argvEncierro(x: {
   const dns = destino !== null && limpia(destino) && ["/etc/", "/usr/", "/run/"].some((d) => destino.startsWith(d))
     ? ["--ro-bind", origen, destino]
     : [];
+  const consulta: string[] = [];
+  if (x.consulta) {
+    const { guion, socket, nodo } = x.consulta;
+    if (!limpia(guion) || !/\/dist-electron\/privado\/delegar-mcp\.js$/.test(guion) || enMontaje(guion)) throw new Error("guion de la consulta raro");
+    if (!limpia(socket) || !/\/trama\/privado-delegar-[0-9a-f]{8}\.sock$/.test(socket) || enMontaje(socket)) throw new Error("socket de la consulta raro");
+    // El de dsh, si va, ya es el mismo.
+    if (nodo !== undefined && !x.dsh?.nodo) {
+      if (!limpia(nodo) || !/\/node$/.test(nodo) || !entraAlEncierro(nodo) || enMontaje(nodo)) throw new Error("node de la consulta raro");
+      consulta.push("--ro-bind", nodo, NODO_MONTADO);
+    }
+    consulta.push("--ro-bind", guion, MCP_MONTADO, "--ro-bind", socket, SOCKET_MONTADO);
+  }
   const sistema = x.sistema.flatMap((s) => (s.enlace === null ? ["--ro-bind", s.ruta, s.ruta] : ["--symlink", s.enlace, s.ruta]));
   const args = [
     "--core=1:1",
@@ -145,10 +177,15 @@ export function argvEncierro(x: {
     "--bind",
     x.montaje,
     "/boveda",
+    // Los ajustes y el registro de las consultas son del host (delegar.ts): el agente ve una carpeta vacía y, por ser un
+    // montaje, no la puede borrar ni renombrar.
+    "--tmpfs",
+    "/boveda/.anfitrion",
     "--ro-bind",
     x.claude,
     "/opt/trama/claude",
     ...extra,
+    ...consulta,
     "--chdir",
     x.cwd,
     "--",
@@ -194,7 +231,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
  * permisos del chat (sin elegir, automático). Los modos son comodidad: la barrera es el encierro. Skills, plugins y MCP
  * salen sólo de la bóveda. `/opt/trama/claude` es el binario dentro del encierro.
  */
-export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string; modo?: Modo }): string[] {
+export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string; modo?: Modo; consulta?: McpConsulta }): string[] {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return [
     "/opt/trama/claude",
@@ -205,9 +242,23 @@ export function argvClaudePrivado(x: { modelo: string; effort: string; sid: stri
       nombre: x.nombre,
       resume: x.resume,
       modo: x.modo ?? MODO_DEFAULT,
-      local: { url: x.url, ctx: x.ctx, prompt: PROMPT_PRIVADO, privado: true },
+      local: { url: x.url, ctx: x.ctx, prompt: x.consulta ? `${PROMPT_PRIVADO}\n${AVISO_CONSULTA}` : PROMPT_PRIVADO, privado: true },
     }),
   ];
+}
+
+/** Lo que se suma al argv de `claude` para ofrecer `consultar_claude`. Va aparte: sobrevive a un `mcp.json` roto. */
+export function argvMcpConsulta(consulta: McpConsulta): string[] {
+  return ["--mcp-config", JSON.stringify({ mcpServers: { trama: mcpDeConsulta(consulta.nodo) } })];
+}
+
+/** Lo que se suma al entorno de dsh para lo mismo: el puente agrega el servidor a los de la bóveda. */
+export function entornoDshConsulta(consulta: McpConsulta): Record<string, string> {
+  const { command, args } = mcpDeConsulta(consulta.nodo);
+  return {
+    TRAMA_DSH_CONSULTA: JSON.stringify({ name: "trama", command, args: [...args, String(PLAZO_DSH_MS)], env: [] }),
+    TRAMA_DSH_PREFACIO: `${PROMPT_PRIVADO}\n${AVISO_CONSULTA}`,
+  };
 }
 
 const DSH = "/boveda/estado/dsh";

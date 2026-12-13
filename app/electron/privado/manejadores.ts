@@ -7,7 +7,7 @@ import { crearBloqueo } from "./bloqueo.ts";
 import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesion, type Sitio } from "./boveda.ts";
 import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
 import type { CarpetasDsh, FaltaDsh, RutaSistema } from "./lanzador.ts";
-import { crearPrivado, type EventoPrivado } from "./sesion.ts";
+import { crearPrivado, type EventoPrivado, type Deps as DepsSesion } from "./sesion.ts";
 import { usadosDeHistorial, type Arnes } from "./registro.ts";
 import { enCarpetaSinEnlaces } from "./sin-enlaces.ts";
 import type { Pantalla } from "./pantalla.ts";
@@ -65,6 +65,8 @@ export type Deps = {
   sistema: RutaSistema[];
   /** Lo que necesita un chat de dsh (ver {@link CarpetasDsh}), o qué falta para correrlo. */
   dsh?(): CarpetasDsh | FaltaDsh;
+  /** Lo que «Consultar a Claude» necesita del host (ver sesion.ts). */
+  consulta?: DepsSesion["consulta"];
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
   /** `true` si el modelo contesta: se mira mientras corre un turno. */
   salud(url: string): Promise<boolean>;
@@ -379,7 +381,7 @@ export function crearManejadores(deps: Deps) {
         });
         if (actual.cierre) return actual.pantalla ?? null;
         actual.privado = partes.crearPrivado({
-          boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema, dsh: deps.dsh,
+          boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema, dsh: deps.dsh, consulta: deps.consulta,
           modelo: async () => {
             const localActual = leerAjustes(deps.rutaAjustes).local;
             cargandoModelo = true;
@@ -444,7 +446,21 @@ export function crearManejadores(deps: Deps) {
     "privado:historial": (id: unknown) => intentar(() => {
       chat(id);
       const { privado } = activo();
-      return { ...exito, items: privado.historial(id), pedidos: privado.pedidos(id) };
+      return { ...exito, items: privado.historial(id), pedidos: privado.pedidos(id), consultas: privado.consultas(id) };
+    }),
+    "privado:consulta-responder": (id: unknown, consulta: unknown, respuesta: unknown) => intentar(() => {
+      chat(id);
+      texto(consulta);
+      if (!objeto(respuesta) || typeof respuesta.ok !== "boolean") return fallo("falta");
+      const { ok, texto: enviado, modelo } = respuesta;
+      if (ok && (typeof enviado !== "string" || enviado.length > 20_000 || typeof modelo !== "string")) return fallo("falta");
+      return activo().privado.responderConsulta(id, consulta, { ok, texto: enviado as string | undefined, modelo: modelo as string | undefined });
+    }),
+    "privado:consultas": () => intentar(() => ({ ...exito, ...activo().privado.ajustesConsulta() })),
+    "privado:consultas-ajustar": (x: unknown) => intentar(() => {
+      if (!objeto(x) || ("activa" in x && typeof x.activa !== "boolean") || ("prohibidas" in x && !Array.isArray(x.prohibidas))) return fallo("falta");
+      activo().privado.ajustarConsulta({ activa: x.activa as boolean | undefined, prohibidas: x.prohibidas });
+      return exito;
     }),
     "privado:modo": (id: unknown, modo: unknown) => intentar(() => {
       chat(id);

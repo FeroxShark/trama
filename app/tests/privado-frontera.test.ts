@@ -131,6 +131,13 @@ const PERMITIDAS: Record<string, string[]> = {
     // Por descriptor (lo abre `abrirArchivoSinEnlaces`).
     "escribirSinEnlace › writeFileSync(fd)",
   ],
+  // En la bóveda, por `enCarpetaSinEnlaces` (nombres sueltos en la carpeta del host); el socket y la carpeta de trabajo
+  // de la consulta van en `$XDG_RUNTIME_DIR/trama`, fuera de la bóveda.
+  "privado/delegar.ts": [
+    "abrirCanal › mkdir(carpeta)", "anotarConsulta › writeFileSync(fd)", "borrarConsultas › unlinkSync(join(c, `${chat}.jsonl`))",
+    "correrClaude › rm(carpeta)", "guardarAjustesConsulta › openSync(temporal)", "guardarAjustesConsulta › writeFileSync(fd)",
+    'guardarAjustesConsulta › renameSync(temporal, join(carpeta, "consultas.json"))', "guardarAjustesConsulta › unlinkSync(temporal)",
+  ],
   "privado/guardian.ts": ['montado › readFileSync("/proc/self/mountinfo")'],
   "privado/manejadores.ts": [
     "guardarAjustes › mkdir(dirname(ruta))", "guardarAjustes › open(temporal)", "guardarAjustes › rename(temporal, ruta)",

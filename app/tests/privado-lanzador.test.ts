@@ -103,6 +103,8 @@ test("argvEncierro: la cadena exacta, comparada como array", () => {
     "--bind",
     "/tmp/privado/claro",
     "/boveda",
+    "--tmpfs",
+    "/boveda/.anfitrion",
     "--ro-bind",
     "/usr/local/bin/claude",
     "/opt/trama/claude",

@@ -60,6 +60,7 @@ function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNull
           nuevo(proyecto, arnes) { llamadas.push(arnes ? ["nuevo", proyecto, arnes] : ["nuevo", proyecto]); return { id }; },
           historial: () => items,
           pedidos: () => [],
+          consultas: () => [],
           cambiarModo(id, modo) { llamadas.push(["modo", id, modo]); },
           cambiarEffort(id, effort) { llamadas.push(["effort", id, effort]); },
           responder(id, pedido, r) { llamadas.push(["permiso", id, pedido, r]); },
@@ -235,7 +236,7 @@ test("cada canal de chat toca el reloj y conserva los datos y códigos permitido
   assert.deepEqual(m["privado:listar"](), { ok: true, proyectos: ["general"], chats: [chat] });
   assert.deepEqual(m["privado:crearProyecto"]("otro"), ok);
   assert.deepEqual(m["privado:nuevo"]("general"), { ok: true, id });
-  assert.deepEqual(m["privado:historial"](id), { ok: true, items, pedidos: [] });
+  assert.deepEqual(m["privado:historial"](id), { ok: true, items, pedidos: [], consultas: [] });
   assert.deepEqual(m["privado:modo"](id, "plan"), ok);
   assert.deepEqual(m["privado:effort"](id, "high"), ok);
   assert.deepEqual(m["privado:permiso"](id, "p1", { ok: true, respuestas: { a: "b" }, otra: 1 }), ok);

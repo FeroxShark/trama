@@ -490,7 +490,12 @@ function secretosMcp(): string[] {
 function mcpDeEntorno(): unknown[] {
   // En Privado los MCP son los de la bóveda (`estado/dsh/mcp.json`) y se leen acá, adentro del encierro.
   // Con `TRAMA_DSH_SIN_MCP` la app ya vio que ese archivo está mal y lo avisó en el chat.
-  if (process.env.TRAMA_PRIVADO === "1") return process.env.TRAMA_DSH_SIN_MCP === "1" ? [] : mcpDeArchivo(path.join(ESTADO, "mcp.json"));
+  if (process.env.TRAMA_PRIVADO === "1") {
+    const propios = process.env.TRAMA_DSH_SIN_MCP === "1" ? [] : mcpDeArchivo(path.join(ESTADO, "mcp.json"));
+    // «Consultar a Claude» (privado/delegar.ts). Uno de la bóveda con el mismo nombre no puede haber: ACP los rechaza.
+    const consulta = process.env.TRAMA_DSH_CONSULTA;
+    return consulta ? [...propios.filter((s) => (s as { name?: unknown }).name !== "trama"), JSON.parse(consulta)] : propios;
+  }
   try {
     const x = JSON.parse(process.env.TRAMA_MCP_ACP || "[]");
     return Array.isArray(x) ? x : [];

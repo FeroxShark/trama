@@ -18,11 +18,12 @@ import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
 import { limpiarDictados, transcribirPrivado } from "./privado-dictado.ts";
 import { moonlightConectado } from "./cli/pa/otros-motores.ts";
+import { secretoEn } from "./cli/pa/motores/privacidad.ts";
 import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
 import { crearBloqueo } from "./privado/bloqueo.ts";
 import { crearManejadores, type Deps } from "./privado/manejadores.ts";
-import { entraAlEncierro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./privado/lanzador.ts";
+import { entraAlEncierro, type CarpetasDsh, type FaltaDsh, type McpConsulta, type RutaSistema } from "./privado/lanzador.ts";
 import { crearPrivado } from "./privado/sesion.ts";
 import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, type Deps as DepsPantalla } from "./privado/pantalla.ts";
 
@@ -203,6 +204,22 @@ export function carpetasDsh(env: NodeJS.ProcessEnv, home: string, dist: string =
   }
 }
 
+/**
+ * El MCP de «Consultar a Claude» que puede entrar al encierro: el de la misma `dist-electron` que usa dsh y, si no está en
+ * `/usr/bin/node`, el `node` del PATH. `null` si falta alguno: la función no se ofrece.
+ */
+export function mcpDeConsulta(env: NodeJS.ProcessEnv, home: string, dist: string = import.meta.dirname, nodoSistema = "/usr/bin/node"): McpConsulta | null {
+  try {
+    const app = distParaDsh(dist, home);
+    const guion = app && join(app, "privado", "delegar-mcp.js");
+    if (!guion || !existsSync(guion)) return null;
+    const nodo = existsSync(nodoSistema) ? undefined : nodoDelPath(env);
+    return nodo === null ? null : { guion, ...(nodo ? { nodo } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 /** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
 export function armarCanalesPrivado(modelos?: DepsModelo): void {
   const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
@@ -273,6 +290,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     claude: claude ?? "",
     sistema: sistemaDe(lstatSync, readlinkSync),
     dsh: () => carpetasDsh(env, home),
+    consulta: { runtime, env, detector: secretoEn, mcp: () => mcpDeConsulta(env, home) },
     modelo: async (local) => {
       const m = await modeloPrivado(local, modelosPrivado);
       // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.

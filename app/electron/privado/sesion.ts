@@ -9,7 +9,12 @@ import {
 } from "../lider-arma.ts";
 import { inputRespondido, respuestasValidas } from "../preguntas.ts";
 import type { Sesion } from "./boveda.ts";
-import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, entornoPrivado, nodoAdentro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./lanzador.ts";
+import { borrarConsultas, consultasDe, crearConsultas, guardarAjustesConsulta, leerAjustesConsulta, normalizarProhibidas, prepararCarpetaHost, type Consulta, type RespuestaConsulta } from "./delegar.ts";
+import type { Detector } from "./filtro.ts";
+import {
+  argvClaudePrivado, argvDshPrivado, argvEncierro, argvMcpConsulta, entornoDshConsulta, entornoDshPrivado, entornoPrivado, HERRAMIENTA_CONSULTA, nodoAdentro,
+  type CarpetasDsh, type FaltaDsh, type McpConsulta, type RutaSistema,
+} from "./lanzador.ts";
 import { pedidoDe, type PedidoPrivado } from "./pedido.ts";
 import * as registro from "./registro.ts";
 import { enCarpetaSinEnlaces, leerArchivoSinEnlaces } from "./sin-enlaces.ts";
@@ -52,7 +57,8 @@ export type EventoPrivado = { tipo: "chat"; id: string; evento: Evento }
   | { tipo: "turno"; id: string; enCurso: boolean }
   | { tipo: "registro" }
   | { tipo: "pedido"; id: string; pedido: PedidoPrivado }
-  | { tipo: "pedidoFuera"; id: string; pedido: string };
+  | { tipo: "pedidoFuera"; id: string; pedido: string }
+  | { tipo: "consulta"; id: string; consulta: Consulta };
 
 export type RespuestaPedido = { ok: boolean; mensaje?: string; respuestas?: unknown };
 
@@ -73,6 +79,15 @@ export type Deps = {
   lang?: string;
   /** El `resolv.conf` del host (para las pruebas). */
   resolvConf?: string;
+  /** Lo que «Consultar a Claude» necesita del host; sin esto no existe. */
+  consulta?: {
+    runtime: string;
+    env: Record<string, string | undefined>;
+    detector: Detector;
+    /** El MCP que entra al encierro, o `null` si esta instalación no lo tiene a mano. */
+    mcp(): McpConsulta | null;
+    esperaMs?: number;
+  };
 };
 
 /** Dónde termina hoy el `resolv.conf` del host (suele ser un enlace a /run); `null` si no lleva a ningún archivo. */
@@ -140,6 +155,8 @@ type Proceso = {
   salida: Promise<void>;
   detencion?: Promise<void>;
   avisoMcp?: string;
+  /** Se lanzó con `consultar_claude` a mano. */
+  consulta: boolean;
 };
 type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
 
@@ -173,6 +190,12 @@ export function crearPrivado(deps: Deps) {
   let preparando = false;
   let cerrando: Promise<void> | undefined;
   const usadosPorChat = new Map<string, number>();
+  const consultas = deps.consulta && crearConsultas({
+    ...deps.consulta, raiz, claude: deps.claude,
+    emitir: (id, consulta) => deps.emitir({ tipo: "consulta", id, consulta }),
+  });
+  /** El MCP a ofrecer ahora, o `null`: apagado en los ajustes de la bóveda, o no disponible acá. */
+  const mcpConsulta = () => (deps.consulta && leerAjustesConsulta(raiz).activa ? deps.consulta.mcp() : null);
 
   function verificarAbierta(): void {
     if (cerrando) throw new ErrorPrivado("cerrada");
@@ -200,6 +223,7 @@ export function crearPrivado(deps: Deps) {
     turno = undefined;
     const { id } = proceso;
     for (const pedido of [...proceso.pedidos.keys()]) quitarPedido(proceso, pedido);
+    consultas?.cancelar(id);
     try {
       registro.anotar(raiz, id, { t: "ev", e: fin, ts: Date.now() });
       if (completo) registro.tocar(raiz, id, { turnos: chatDe(id).turnos + 1 });
@@ -262,7 +286,8 @@ export function crearPrivado(deps: Deps) {
 
   function pedir(proceso: Proceso, e: Extract<Evento, { tipo: "permiso" }>): void {
     const chat = chatDe(proceso.id);
-    if (autoaprueba(chat.modo ?? MODO_DEFAULT, e.herramienta, chat.modoPrevio)) {
+    // La aprobación de una consulta es la tarjeta del host (delegar.ts): no se pide dos veces.
+    if ((proceso.consulta && e.herramienta === HERRAMIENTA_CONSULTA) || autoaprueba(chat.modo ?? MODO_DEFAULT, e.herramienta, chat.modoPrevio)) {
       proceso.hijo.stdin.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
       return;
     }
@@ -285,6 +310,28 @@ export function crearPrivado(deps: Deps) {
   }
 
   async function lanzarProceso(id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+    // El socket se abre antes de leer el chat: desde esa lectura no puede haber esperas. Sin consultas, no se espera nada.
+    const mcpHost = mcpConsulta();
+    if (!mcpHost) return lanzarCon(id, elegido);
+    let canal: { socket: string; cerrar(): void };
+    try {
+      canal = await consultas!.abrirCanal(id);
+    } catch {
+      throw new ErrorPrivado("lanzar");
+    }
+    try {
+      verificarAbierta();
+      return lanzarCon(id, elegido, { ...mcpHost, socket: canal.socket }, canal);
+    } catch (error) {
+      canal.cerrar();
+      throw error;
+    }
+  }
+
+  function lanzarCon(
+    id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>,
+    consulta?: McpConsulta & { socket: string }, canal?: { cerrar(): void },
+  ): Proceso {
     // Recién acá: mientras cargaba el modelo o bajaba el `claude` anterior la persona pudo cambiar el modo o el esfuerzo.
     // Desde esta lectura hasta que el proceso queda vivo no hay esperas.
     const chat = chatDe(id);
@@ -299,6 +346,8 @@ export function crearPrivado(deps: Deps) {
     let env: Record<string, string>;
     try {
       env = (enDsh ? entornoDshPrivado : entornoPrivado)({ ...m, lang: deps.lang });
+      // Claude Code tiene que aguantar a que la persona decida; dsh se entera por su MCP.
+      if (consulta) Object.assign(env, enDsh ? entornoDshConsulta(consulta) : { MCP_TOOL_TIMEOUT: String(30 * 60_000) });
       if (!Number.isSafeInteger(m.ctx) || m.ctx <= 0 || [m.modelo, m.effort].some((v) => !v || v.startsWith("-") || /[\s\0]/.test(v)))
         throw new ErrorPrivado("modelo");
     } catch {
@@ -314,14 +363,17 @@ export function crearPrivado(deps: Deps) {
       let comando: string[];
       if (dsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd, nodo: nodoAdentro(dsh) });
       else {
-        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo });
+        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo, consulta });
         comando = mcp.ok ? base : sinMcpConfig(base);
+        if (consulta) comando = [...comando, ...argvMcpConsulta(consulta)];
       }
+      // Donde se monta la tapa sobre los archivos del host.
+      prepararCarpetaHost(raiz);
       const { cmd, args } = argvEncierro({
         pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
         // En cada lanzamiento: NetworkManager y compañía cambian el enlace con la bóveda abierta.
         resolv: { origen: boveda.resolv, destino: destinoResolv(deps.resolvConf) },
-        claude: deps.claude, cwd, sistema: deps.sistema, ...(dsh ? { dsh } : {}),
+        claude: deps.claude, cwd, sistema: deps.sistema, ...(dsh ? { dsh } : {}), ...(consulta ? { consulta } : {}),
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
         comando,
       });
@@ -333,7 +385,7 @@ export function crearPrivado(deps: Deps) {
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
     const avisoMcp = mcp.ok ? undefined : `mcp.json tiene un error (${mcp.detalle}): este turno va sin MCP`;
-    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), modosEnVuelo: new Set(), hijo, salida, avisoMcp };
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), modosEnVuelo: new Set(), hijo, salida, avisoMcp, consulta: !!consulta };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -413,6 +465,7 @@ export function crearPrivado(deps: Deps) {
       if (resto) recibir(resto);
       resto = "";
       if (vivo === proceso) vivo = undefined;
+      canal?.cerrar();
       avisarSalida();
       terminarTurno(proceso, { tipo: "fin", error: "lanzar", ttl: null }, false);
     });
@@ -423,7 +476,8 @@ export function crearPrivado(deps: Deps) {
     const actual = vivo;
     if (actual?.id === chat.id && !actual.detencion) {
       const m = await revisarModelo();
-      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chatDe(chat.id), m)) return actual;
+      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chatDe(chat.id), m)
+        && actual.consulta === !!mcpConsulta()) return actual;
       await detener(actual);
       verificarAbierta();
       return lanzarProceso(chat.id, m);
@@ -436,6 +490,8 @@ export function crearPrivado(deps: Deps) {
 
   function cerrar(): Promise<void> {
     usadosPorChat.clear();
+    // Ya, sin esperar al proceso: lo que se esté mandando se corta con la bóveda.
+    consultas?.cerrar();
     return cerrando ??= Promise.resolve().then(() => vivo ? detener(vivo) : undefined);
   }
   boveda.alCerrar(() => { void cerrar(); });
@@ -459,6 +515,34 @@ export function crearPrivado(deps: Deps) {
     historial(id: string) {
       verificarAbierta();
       return leerRegistro(() => registro.historial(raiz, id));
+    },
+    /** Las consultas a Claude del chat: las terminadas y, si hay, la que espera. Salen del registro del host. */
+    consultas(id: string): Consulta[] {
+      verificarAbierta();
+      chatDe(id);
+      const hechas = leerRegistro(() => consultasDe(raiz, id));
+      const espera = consultas?.pendiente(id);
+      return espera ? [...hechas.filter((c) => c.id !== espera.id), espera] : hechas;
+    },
+    responderConsulta(id: string, consulta: string, r: RespuestaConsulta) {
+      verificarAbierta();
+      chatDe(id);
+      return consultas?.responder(id, consulta, r) ?? { ok: false as const, error: "falta" as const };
+    },
+    ajustesConsulta() {
+      verificarAbierta();
+      return { ...leerAjustesConsulta(raiz), disponible: !!deps.consulta?.mcp() };
+    },
+    ajustarConsulta(x: { activa?: boolean; prohibidas?: unknown }) {
+      verificarAbierta();
+      const antes = leerAjustesConsulta(raiz);
+      const nuevo = {
+        activa: x.activa ?? antes.activa,
+        prohibidas: x.prohibidas === undefined ? antes.prohibidas : normalizarProhibidas(x.prohibidas),
+      };
+      guardarAjustesConsulta(raiz, nuevo);
+      // Apagarla corta lo que esté esperando o saliendo.
+      if (!nuevo.activa && vivo) consultas?.cancelar(vivo.id);
     },
     async enviar(id: string, texto: string) {
       verificarAbierta();
@@ -543,6 +627,7 @@ export function crearPrivado(deps: Deps) {
         if (vivo?.id === id) await detener(vivo);
         verificarAbierta();
         leerRegistro(() => registro.borrarChat(raiz, id));
+        borrarConsultas(raiz, id);
         usadosPorChat.delete(id);
         deps.emitir({ tipo: "registro" });
       } finally {
