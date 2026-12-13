@@ -4,6 +4,8 @@
 
 - New right panel, “Mission”: the session goal and the steps left, what is running, questions you answer with one tap and what is already done, with context and quota always in view. It replaces “Context”; the old panels are still in the panels menu. In Private it shows the local model, internet, consultations and the chat context.
 - Sidebar: the left rail is now the project list with each project's status in words, with the “Needs you · Running · To merge” summary (tap one to filter) and every engine's usage in 5 h and week columns. It narrows to tiles with a ring and a badge with the button or Ctrl+B, and remembers the mode.
+- Sidebar: the left rail is now the project list with each project's status in words, with the “Needs you · Running · To merge” summary (tap one to filter) and every engine's usage in 5 h and week columns. It narrows to tiles with a ring and a badge with the button or Ctrl+B, and remembers the mode. On short windows usage becomes one line per engine to leave room for the list.
+- Settings: “Side rings” (Plan and quotas) is gone: the rail shows every engine, so there was nothing left to pick.
 
 ## 0.3.62
 

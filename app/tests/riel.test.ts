@@ -5,7 +5,6 @@ import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../s
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
 import { arosEnContexto, arosVisibles, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, masApretados, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
-import { normalizarAros } from "../src/barra/cupos-aros.ts";
 import { PALETA_RIEL, tonoRiel } from "../src/barra/logo-logica.ts";
 import { pintorHace } from "../src/tiempo.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
@@ -377,14 +376,6 @@ test("aros fijados: salen en el orden fijado, uno sin dato se ve igual, y si ya 
   const ls = limitesDe(uso);
   assert.deepEqual(claves(arosVisibles(ls, ["claude:modelo:Fable", "claude:claude:7d", "claude:claude:5h", "otro"])), ["claude:modelo:Fable", "claude:claude:7d", "claude:claude:5h"]);
   assert.deepEqual(claves(arosVisibles(ls, ["ya-no-existe"])), claves(arosVisibles(ls, "auto")));
-});
-
-test("normalizarAros: lo raro es automático; sin repetidos y a lo sumo tres", () => {
-  assert.equal(normalizarAros(null), "auto");
-  assert.equal(normalizarAros("x"), "auto");
-  assert.equal(normalizarAros([]), "auto");
-  assert.equal(normalizarAros([1, "", {}]), "auto");
-  assert.deepEqual(normalizarAros(["a", "a", "b", "c", "d"]), ["a", "b", "c"]);
 });
 
 test("bloquesMotores: una fila por ventana (5 h y semana de Codex) con cuándo vuelve; lo que no rige dice que no aplica", () => {

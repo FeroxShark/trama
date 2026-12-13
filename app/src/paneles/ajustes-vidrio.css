@@ -454,14 +454,8 @@
     width: 100%;
     margin: var(--esp-2) 0 0;
   }
-  .aj-raiz :is(.cu-aros-op, label:has(> input:is([type="checkbox"], [type="radio"]))) {
+  .aj-raiz label:has(> input:is([type="checkbox"], [type="radio"])) {
     min-height: 44px;
-  }
-  .aj-raiz .cu-aros-lista {
-    min-width: 0;
-  }
-  .aj-raiz .cu-aros-n {
-    min-width: 0;
   }
   .aj-raiz .ui-sw {
     background: transparent;

@@ -4,6 +4,8 @@
 
 - Panel derecho nuevo, «Misión»: el objetivo de la sesión y los pasos que faltan, lo que está en marcha, las preguntas para contestar de un toque y lo ya hecho, con el contexto y el cupo siempre a la vista. Reemplaza a «Contexto»; los paneles de antes siguen en el menú de paneles. En Privado muestra el modelo local, internet, las consultas y el contexto del chat.
 - Barra: el riel izquierdo es ahora la lista de proyectos con su estado en palabras, con el resumen «Te necesita · Corriendo · Para integrar» (tocar uno filtra) y el uso de todos los motores en columnas de 5 h y semana. Se achica a fichas con anillo y marca con el botón o Ctrl+B, y recuerda el modo.
+- Barra: el riel izquierdo es ahora la lista de proyectos con su estado en palabras, con el resumen «Te necesita · Corriendo · Para integrar» (tocar uno filtra) y el uso de todos los motores en columnas de 5 h y semana. Se achica a fichas con anillo y marca con el botón o Ctrl+B, y recuerda el modo. En ventanas bajas el uso pasa a un renglón por motor para dejarle lugar a la lista.
+- Ajustes: se fue «Aros del costado» (Plan y cupos): el riel muestra todos los motores y ya no había qué elegir.
 
 ## 0.3.62
 
