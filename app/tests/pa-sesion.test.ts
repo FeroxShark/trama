@@ -44,6 +44,10 @@ test("anotar crea el archivo con las secciones y la hora, sin leerlo antes", asy
   assert.match(seccion(md, "Pendiente")!, /- \[ \] p1 · .* · probar en la laptop \(#2962\)\n- \[ \] p2 · .* · avisar a Gonza\n_Sin número del tablero: p2\./);
   assert.equal(seccion(md, "No perder"), "- no tocar main");
   assert.equal(seccion(md, "En curso"), "_(nada)_");
+  // Pendiente y No perder van arriba de Pedidos, Integrado y Hecho para que un recorte no se las lleve primero.
+  assert.ok(md.indexOf("## Pendiente") < md.indexOf("## Pedidos"), md);
+  assert.ok(md.indexOf("## No perder") < md.indexOf("## Integrado"), md);
+  assert.ok(md.indexOf("## No perder") < md.indexOf("## Hecho"), md);
 });
 
 test("lo anotado se acumula, cerrar marca el pendiente y no renumera", async (t) => {

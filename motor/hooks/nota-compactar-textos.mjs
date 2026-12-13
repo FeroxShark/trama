@@ -105,6 +105,69 @@ export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = ""
 
 export const TOPE_SESION = 8_000;
 
+const ORDEN_RECORTE_SESION = [/^hecho\b/i, /^integrado\b/i, /^pedidos\b/i];
+
+/**
+ * Recorta el cuerpo de la bitácora a `libre` caracteres sacando primero líneas viejas de Hecho, Integrado y Pedidos
+ * para conservar Objetivo, En curso, Espera integración, Pendiente y No perder. Si aún excede, corta el final.
+ */
+function recortarBitacora(cuerpo, libre, lang) {
+  if (cuerpo.length <= libre) return cuerpo;
+  const partes = [];
+  const preambulo = [];
+  let actual = null;
+  for (const l of cuerpo.split("\n")) {
+    const m = /^##\s+(.*)$/.exec(l);
+    if (m) {
+      actual = { titulo: m[1].trim(), encabezado: l, lineas: [] };
+      partes.push(actual);
+    } else if (actual) {
+      actual.lineas.push(l);
+    } else {
+      preambulo.push(l);
+    }
+  }
+  if (!partes.length) return cuerpo.slice(0, libre).trimEnd();
+
+  const armar = () => {
+    const out = [...preambulo];
+    for (const p of partes) out.push(p.encabezado, ...p.lineas);
+    return out.join("\n").trimEnd();
+  };
+
+  const marca = lang === "en" ? "_(earlier entries truncated)_" : "_(entradas anteriores recortadas)_";
+  let texto = armar();
+  for (const pat of ORDEN_RECORTE_SESION) {
+    if (texto.length <= libre) break;
+    const sec = partes.find((p) => pat.test(p.titulo));
+    if (!sec) continue;
+    const vaciasFin = [];
+    while (sec.lineas.length && sec.lineas[sec.lineas.length - 1].trim() === "") vaciasFin.unshift(sec.lineas.pop());
+    const contenido = sec.lineas.filter((l) => l.trim() !== "");
+    if (!contenido.length) {
+      sec.lineas.push(...vaciasFin);
+      continue;
+    }
+    let cortadas = 0;
+    while (contenido.length > 0) {
+      sec.lineas = [...(cortadas > 0 ? [marca] : []), ...contenido, ...vaciasFin];
+      texto = armar();
+      if (texto.length <= libre) break;
+      contenido.shift();
+      cortadas++;
+    }
+    if (texto.length > libre) {
+      sec.lineas = [marca, ...vaciasFin];
+      texto = armar();
+    }
+    if (texto.length > libre) {
+      sec.lineas = [...vaciasFin];
+      texto = armar();
+    }
+  }
+  return texto.length <= libre ? texto : texto.slice(0, libre).trimEnd();
+}
+
 /**
  * La bitácora de sesión que se devuelve tras compactar (`SessionStart` con `source: "compact"`): el `sesion.md` del líder (lo arma `pa`),
  * recortado a `tope` caracteres. Es la fuente de verdad de lo pendiente; la nota de compactar queda como complemento.
@@ -122,5 +185,5 @@ export function textoDevolucionSesion({ idioma, sesion, minutos = null, archivo 
   if (completo.length <= tope) return completo;
   const aviso = lang === "en" ? `\n\n[log truncated to ${tope} characters; full in ${archivo || "its file"}]` : `\n\n[bitácora recortada a ${tope} caracteres; completa en ${archivo || "su archivo"}]`;
   const libre = Math.max(0, tope - encabezado.length - 2 - aviso.length);
-  return `${encabezado}\n\n${cuerpo.slice(0, libre).trimEnd()}${aviso}`.slice(0, tope);
+  return `${encabezado}\n\n${recortarBitacora(cuerpo, libre, lang)}${aviso}`.slice(0, tope);
 }

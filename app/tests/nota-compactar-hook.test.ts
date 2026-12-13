@@ -59,10 +59,12 @@ const hookMod = (await import(pathToFileURL(HOOK).href)) as {
   }) => Promise<{ hookSpecificOutput: { hookEventName: string; additionalContext: string } } | null>;
 };
 
-const { textoDevolucionNota, TOPE_NOTA, textoPedidoNota } = (await import(pathToFileURL(path.join(HOOKS, "nota-compactar-textos.mjs")).href)) as {
+const { textoDevolucionNota, textoDevolucionSesion, TOPE_NOTA, TOPE_SESION, textoPedidoNota } = (await import(pathToFileURL(path.join(HOOKS, "nota-compactar-textos.mjs")).href)) as {
   textoPedidoNota: (o: { idioma?: string }) => string;
   TOPE_NOTA: number;
+  TOPE_SESION: number;
   textoDevolucionNota: (o: { idioma?: string; nota: string; minutos?: number | null; archivo?: string; tope?: number }) => string;
+  textoDevolucionSesion: (o: { idioma?: string; sesion: string; minutos?: number | null; archivo?: string; tope?: number }) => string;
 };
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-nota-compactar-"));
@@ -843,6 +845,52 @@ test("SessionStart(compact) devuelve la bitácora de la sesión (sesiones/<id>.m
   const grande = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "ses", transcript: tr, hilos: dir, idioma: "es" });
   assert.ok((grande?.hookSpecificOutput.additionalContext.length ?? 0) <= 8000);
   assert.match(grande?.hookSpecificOutput.additionalContext ?? "", /\[bitácora recortada a 8000 caracteres; completa en /);
+});
+
+test("textoDevolucionSesion recorta primero Hecho, Integrado y Pedidos y conserva Pendiente y No perder", () => {
+  const relleno = (pref: string, n: number) => Array.from({ length: n }, (_, i) => `- ${pref}${i} ${"x".repeat(320)}`).join("\n");
+  const larga = [
+    "# Sesión de lider · s1",
+    "",
+    "## Objetivo",
+    "Cerrar la versión sin perder nada",
+    "",
+    "## Pedidos de Ana",
+    relleno("pedido-", 12),
+    "",
+    "## En curso",
+    "- trama · 1 · auditoría",
+    "",
+    "## Espera integración",
+    "- trama · 2 · pendiente de merge",
+    "",
+    "## Integrado",
+    relleno("int-", 8),
+    "",
+    "## Hecho",
+    relleno("hecho-", 25),
+    "",
+    "## Pendiente (2 abiertos)",
+    "- [ ] p1 · 12-13 10:00 · revisar hallazgo clave (#3001)",
+    "- [ ] p2 · 12-13 10:05 · correr tests completos",
+    "",
+    "## No perder",
+    "- NO publicar antes de arreglar los hallazgos 1 a 4",
+    "- nunca tocar main directo",
+  ].join("\n");
+  assert.ok(larga.length > 14_000, `larga: ${larga.length}`);
+  const out = textoDevolucionSesion({ idioma: "es", sesion: larga, archivo: "/estado/sesiones/s1.md" });
+  assert.ok(out.length <= TOPE_SESION, `largo: ${out.length}`);
+  assert.match(out, /## Pendiente \(2 abiertos\)/);
+  assert.match(out, /revisar hallazgo clave \(#3001\)/);
+  assert.match(out, /correr tests completos/);
+  assert.match(out, /## No perder/);
+  assert.match(out, /NO publicar antes de arreglar los hallazgos 1 a 4/);
+  assert.match(out, /nunca tocar main directo/);
+  assert.match(out, /## Objetivo/);
+  assert.match(out, /## En curso/);
+  assert.match(out, /## Espera integración/);
+  assert.match(out, /\[bitácora recortada a 8000 caracteres; completa en \/estado\/sesiones\/s1\.md\]/);
 });
 
 test("con bitácora de sesión el pedido de nota no repite lo que ya está ahí", async () => {

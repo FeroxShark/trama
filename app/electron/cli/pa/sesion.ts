@@ -212,13 +212,13 @@ export function armarTexto(o: { nombre: string; id: string; dueno: string; m: Ma
     `_Actualizada ${sello(o.ahora ?? new Date())}. En curso, Espera integración e Integrado los arma \`pa\` solo; el resto se anota con \`pa --sesion anotar\` (ver \`pa --ayuda\`)._`,
     "",
     ...bloque("Objetivo", m.objetivo),
-    ...bloque(`Pedidos de ${o.dueno}`, m.pedidos),
     ...bloque("En curso", auto.curso),
     ...bloque("Espera integración", auto.espera),
-    ...bloque("Integrado", auto.integrado),
-    ...bloque("Hecho", m.hecho),
     ...bloque(`Pendiente (${abiertos} abiertos)`, [...m.pendiente, ...(huerfanos.length ? [`_Sin número del tablero: ${huerfanos.map((p) => `p${p.n}`).join(", ")}. Lo que tiene que sobrevivir a la sesión va al tablero (\`tablero agregar\`) o se enlaza con \`--tablero N\`._`] : [])]),
     ...bloque("No perder", m.noPerder),
+    ...bloque(`Pedidos de ${o.dueno}`, m.pedidos),
+    ...bloque("Integrado", auto.integrado),
+    ...bloque("Hecho", m.hecho),
   ].join("\n");
 }
 
