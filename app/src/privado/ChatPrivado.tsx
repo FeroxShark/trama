@@ -737,15 +737,15 @@ export function ChatPrivado({
           e.currentTarget.value = "";
           if (fs.length) void adjuntarVarios(fs);
         }} />
-        <button type="button" disabled={carga !== "lista" || adjuntando} onClick={() => archivo.current?.click()}>
-          <Paperclip size={15} aria-hidden /> {t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}
+        <button type="button" disabled={carga !== "lista" || adjuntando} title={t("privado.adjuntar")} onClick={() => archivo.current?.click()}>
+          <Paperclip size={15} aria-hidden /> <span className="pv-etq">{t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}</span>
         </button>
         <button type="button" aria-pressed={dictado === "grabando"}
           aria-label={grabando ? `${grabando} ${etiquetaDictado}` : etiquetaDictado}
           disabled={transcribiendo || (dictado === "reposo" && !puedeDictar)}
           onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
           {grabando ? <Square size={11} aria-hidden /> : <Mic size={15} aria-hidden />}
-          {" "}{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}
+          {" "}<span className="pv-etq">{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}</span>
         </button>
         {conModos && <button type="button" className="pv-modo" style={{ color: ASPECTO[modo].color }} title="Shift+Tab"
           aria-label={t("modo.tip", { modo: t(ASPECTO[modo].clave) })}
@@ -753,18 +753,18 @@ export function ChatPrivado({
           <Avance size={13} aria-hidden /> <span className="pv-modo-t">{t(ASPECTO[modo].clave)}</span>
         </button>}
         {niveles && niveles.length > 0 && <label className="pv-effort">
-          {t("privado.effort")}
+          <span className="pv-etq">{t("privado.effort")}</span>
           <select value={effort ?? ""} onChange={(e) => void cambiarEffort(e.currentTarget.value)}>
             {niveles.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>}
         <div className="pv-acciones-der">
-          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} onClick={frenar}>
-            <Square size={13} aria-hidden /> {t(parando ? "privado.parando" : "privado.parar")}
+          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} title={t("privado.parar")} onClick={frenar}>
+            <Square size={13} aria-hidden /> <span className="pv-etq">{t(parando ? "privado.parando" : "privado.parar")}</span>
           </button>}
-          <button key="enviar" className="pv-primario" type="submit" disabled={!puedeEnviar}>
+          <button key="enviar" className="pv-primario" type="submit" disabled={!puedeEnviar} title={t(ocupado ? "privado.cola.encolar" : "privado.enviar")}>
             {ocupado ? <Clock size={15} aria-hidden /> : <ArrowUp size={16} aria-hidden />}
-            {" "}{t(ocupado ? "privado.cola.encolar" : "privado.enviar")}
+            {" "}<span className="pv-etq">{t(ocupado ? "privado.cola.encolar" : "privado.enviar")}</span>
           </button>
         </div>
       </div>

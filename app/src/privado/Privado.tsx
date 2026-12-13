@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert, WifiOff } from "lucide-react";
+import { Cast, Check, ChevronDown, ChevronUp, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert, WifiOff } from "lucide-react";
 import type { Comando } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
@@ -122,6 +122,15 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
   const [skills, setSkills] = useState<readonly Comando[]>([]);
   const [compactarFn, setCompactarFn] = useState<(() => void) | null>(null);
   const idArnes = useId();
+  const idLista = useId();
+  // Con el panel angosto la lista de chats se pliega: un selector en la cabecera la abre (en ancho, el CSS la muestra siempre).
+  const [listaAbierta, setListaAbierta] = useState(false);
+  const selector = useRef<HTMLButtonElement>(null);
+  const cerrarLista = useCallback(() => {
+    setListaAbierta(false);
+    // El selector sólo se ve en angosto: en ancho el foco se queda donde estaba.
+    queueMicrotask(() => selector.current?.focus());
+  }, []);
   const registrarCompactar = useCallback((fn: (() => void) | null) => {
     setCompactarFn(() => fn);
   }, []);
@@ -202,6 +211,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
       : actual);
     setCreandoChat(false);
     setSeleccion({ proyecto, id: r.id });
+    cerrarLista();
     void cargar();
   }
 
@@ -265,24 +275,35 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
   useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null, compactar: compactarFn, ocupado: chatOcupado }), [modelo.info, chat, compactarFn, chatOcupado]);
   useEffect(() => () => publicarModelo(null), []);
 
+  // Sin ningún chat no hay conversación que tapar: la lista queda abierta.
+  const verLista = listaAbierta || (!chat && !!registro);
+  const tituloActual = registro?.chats.find((c) => c.id === chat)?.titulo || t(chat ? "privado.nuevoChat" : "privado.chats");
+
   return <>
-    <header className="pv-cabecera">
-      <div className="pv-acciones">
-        <h1 className="pv-con-icono"><LockOpen size={18} aria-hidden /> {t("privado.abierto")}</h1>
-        <button type="button" onClick={bloquear}>{t("privado.bloquear")}</button>
+    <header className="pv-cabecera" data-lista={verLista ? "" : undefined}>
+      <div className="pv-acciones pv-cabecera-fila">
+        <h1 className="pv-con-icono"><LockOpen size={18} aria-hidden /> <span className="pv-titulo">{t("privado.abierto")}</span></h1>
+        <button ref={selector} type="button" className="pv-selector" aria-expanded={verLista} aria-controls={idLista}
+          aria-label={`${t("privado.chats")}: ${tituloActual}`} onClick={() => setListaAbierta((v) => !v)}>
+          <span>{tituloActual}</span>
+          {verLista ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
+        </button>
+        {registro?.sinInternet && <p role="status" className="pv-sin-internet pv-secundario pv-con-icono">
+          <WifiOff size={16} aria-hidden /> <span>{t("privado.sinInternet")}</span>
+        </p>}
+        <button type="button" className="pv-bloquear" onClick={bloquear}>{t("privado.bloquear")}</button>
       </div>
-      {pantalla && <p role="status" className={pantalla === "negro" ? "pv-secundario" : "pv-aviso pv-con-icono"}>
+      {pantalla && <p role="status" className={pantalla === "negro" ? "pv-secundario pv-pantalla-negro" : "pv-aviso pv-con-icono"}>
         {pantalla === "sin-soporte" && <TriangleAlert size={16} aria-hidden />}
         {pantalla === "moonlight" && <Cast size={16} aria-hidden />}
         <span>{t(AVISO_PANTALLA[pantalla])}</span>
       </p>}
-      {registro?.sinInternet && <p role="status" className="pv-secundario pv-con-icono">
-        <WifiOff size={16} aria-hidden /> <span>{t("privado.sinInternet")}</span>
-      </p>}
       <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} compactar={compactarFn} ocupado={chatOcupado} />
     </header>
-    <div className="pv-abierto">
-      <aside className="pv-proyectos" aria-label={t("privado.proyectos")}>
+    <div className="pv-abierto" data-lista={verLista ? "" : undefined} onKeyDown={(e) => {
+      if (e.key === "Escape" && listaAbierta && !e.defaultPrevented && !creandoChat && nombre === null) cerrarLista();
+    }}>
+      <aside id={idLista} className="pv-proyectos" aria-label={t("privado.proyectos")}>
         <div className="pv-altas">
           <button type="button" aria-expanded={creandoChat} disabled={!proyecto || ocupado} onClick={() => {
             if (creandoChat) setCreandoChat(false);
@@ -358,7 +379,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
               meta={meta}
               activo={chat === c.id}
               bloqueado={turnos.size > 0}
-              alAbrir={() => setSeleccion({ proyecto: p, id: c.id })}
+              alAbrir={() => { setSeleccion({ proyecto: p, id: c.id }); if (listaAbierta) cerrarLista(); }}
               alRenombrar={(nuevoTitulo) => renombrarChat(c.id, nuevoTitulo)}
               alBorrar={() => borrarChat(c.id, p)}
             />;

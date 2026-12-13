@@ -105,6 +105,10 @@
   gap: var(--esp-2);
 }
 
+.pv-cabecera-fila .pv-bloquear { margin-inline-start: auto; }
+.pv-sin-internet { font-size: var(--letra-5); }
+.privado button.pv-selector { display: none; }
+
 .pv-abierto {
   display: grid;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
@@ -350,13 +354,43 @@
 .pv-dictado-estado::before { content: ""; inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: currentColor; }
 .pv-vacio { padding: var(--esp-5); }
 
+/* Panel angosto: la cabecera es una fila, la lista se pliega al selector y el historial se queda con el alto. */
 @container (max-width: 34rem) {
-  .pv-abierto { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(12rem, 1fr); }
-  .pv-proyectos { max-height: 13rem; border-inline-end: 0; border-bottom: 1px solid var(--borde-3); }
-  .pv-proyectos:has(.pv-alta-chat, .pv-alta-proyecto) { max-height: 15.5rem; }
+  .pv-cabecera { gap: var(--esp-1-5); padding: var(--esp-2) var(--esp-3); }
+  .pv-cabecera-fila { flex-wrap: nowrap; }
+  .pv-titulo, .pv-composer .pv-etq {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .privado button.pv-selector { display: inline-flex; flex: 1; min-width: 0; justify-content: space-between; }
+  .pv-selector > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pv-sin-internet { white-space: nowrap; }
+  .pv-cabecera:not([data-lista]) :is(.pv-pantalla-negro, .pv-modelo:not(:has(.pv-aviso, .pv-error))) { display: none; }
+
+  .pv-abierto { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(16rem, 1fr); }
+  .pv-abierto > * { grid-area: 1 / 1; }
+  .pv-proyectos { display: none; border-inline-end: 0; }
+  .pv-abierto[data-lista] .pv-proyectos { display: block; }
+  /* Escondido sin desmontarlo ni perder dónde iba el scroll, y fuera del recorrido del teclado. */
+  .pv-abierto[data-lista] :is(.pv-chat, .pv-vacio) { visibility: hidden; }
+  .pv-chat-cabecera {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pv-lineas, .pv-composer { padding: var(--esp-3); }
+  .privado .pv-composer .pv-acciones { gap: var(--esp-1-5); }
+  .privado .pv-composer .pv-acciones > button { padding-inline: var(--esp-2-5); }
+  .pv-composer .pv-acciones-der { gap: var(--esp-1-5); }
+  .pv-composer .pv-effort { gap: 0; }
   .pv-altas, .pv-arnes-opciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pv-forma { padding: var(--esp-5); }
-  .pv-dictado { grid-template-rows: auto minmax(var(--alto-fila), auto); }
 }
 
 /* --- El modelo local: la fila de la cabecera y el resumen del panel derecho --- */
@@ -527,7 +561,7 @@
 .pv-op-detalle { color: var(--texto-5); font-size: var(--letra-4); line-height: 1.4; }
 
 /* Con algo que contestar, la tarjeta no puede quedar tapada por la caja: en una ventana baja se desplaza todo Privado. */
-.pv-chat[data-pide] .pv-historial { min-height: min(24rem, 55vh); }
+.pv-chat[data-pide] .pv-historial { min-height: min(14rem, 40vh); }
 
 /* --- Consultar a Claude: lo que saldría de la máquina, a la vista entero --- */
 .pv-pide[data-clase="consulta"] { border-inline-start-color: var(--acento); }
