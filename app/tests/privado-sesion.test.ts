@@ -71,7 +71,7 @@ test("el registro privado guarda el arnés del chat y un registro viejo vale cla
   registro.nuevoChat(raiz, "general", "dsh");
   registro.nuevoChat(raiz, "general");
   assert.deepEqual(registro.listar(raiz).chats.map((c) => c.arnes), ["claude", "dsh", "claude"]);
-  assert.throws(() => registro.nuevoChat(raiz, "general", "otro" as registro.Arnes), { message: "falta" });
+  assert.throws(() => registro.nuevoChat(raiz, "general", "otro" as registro.Arnes), { message: "nombre" });
   for (const arnes of ["otro", null, 1]) {
     escribir({ ...viejo, arnes });
     assert.throws(() => registro.listar(raiz), { message: "registro" }, String(arnes));

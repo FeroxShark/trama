@@ -129,7 +129,7 @@ export function crearProyecto(raiz: string, nombre: string): void {
 
 export function nuevoChat(raiz: string, proyecto: string, arnes: Arnes = "claude"): { id: string } {
   return enDisco(() => {
-    if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("falta");
+    if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("nombre");
     const registro = listar(raiz);
     if (!registro.proyectos.includes(proyecto)) throw new ErrorRegistro("falta");
     enCarpeta(raiz, ["proyectos", proyecto], true, () => {});

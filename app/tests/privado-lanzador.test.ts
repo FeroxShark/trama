@@ -253,31 +253,42 @@ test("argvClaudePrivado: url que no es loopback se rechaza", () => {
   assert.throws(() => argvClaudePrivado({ modelo: "m", effort: "high", sid: SID, nombre: "p", resume: false, ctx: 4096, url: "https://x.test" }), /loopback/);
 });
 
-test("argvEncierro: soloLectura va de sólo lectura bajo /opt/trama", () => {
-  const soloLectura = [{ origen: "/usr/local/lib/dsh", destino: "/opt/trama/dsh" }, { origen: "/opt/app/dist-electron", destino: "/opt/trama/app/dist-electron" }];
-  const args = argvEncierro({ ...BASE, soloLectura }).args;
-  for (const s of soloLectura) {
-    const i = args.indexOf(s.origen);
-    assert.deepEqual(args.slice(i - 1, i + 2), ["--ro-bind", s.origen, s.destino]);
+const DSH_HOST = { paquete: "/home/persona/.local/lib/node_modules/@deepseek-ai/dsh", dist: "/opt/app/dist-electron" };
+
+test("argvEncierro: lo de dsh va de sólo lectura en sus lugares de /opt/trama", () => {
+  const args = argvEncierro({ ...BASE, dsh: DSH_HOST }).args;
+  for (const [origen, destino] of [
+    [DSH_HOST.paquete, "/opt/trama/dsh"],
+    [DSH_HOST.dist, "/opt/trama/app/dist-electron"],
+    ["/opt/app/package.json", "/opt/trama/app/package.json"],
+  ]) {
+    const i = args.indexOf(origen);
+    assert.deepEqual(args.slice(i - 1, i + 2), ["--ro-bind", origen, destino]);
     assert.ok(i < args.indexOf("--chdir"));
   }
-  assert.deepEqual(argvEncierro({ ...BASE, soloLectura: [] }).args, argvEncierro(BASE).args);
+  // Ningún bind extra cae sobre `claude` ni fuera de sus tres destinos.
+  assert.equal(args.filter((a) => a === "/opt/trama/claude").length, 1);
+  assert.equal(args.length, argvEncierro(BASE).args.length + 9);
 });
 
-test("argvEncierro: soloLectura no toca el montaje ni sale de /opt/trama", () => {
-  const con = (origen: string, destino: string) => () => argvEncierro({ ...BASE, soloLectura: [{ origen, destino }] });
-  for (const origen of ["relativo", "/", "/tmp", "/tmp/privado", BASE.montaje, `${BASE.montaje}/estado`, "/opt/x/../y"])
-    assert.throws(con(origen, "/opt/trama/dsh"), /origen/, origen);
-  for (const destino of ["/opt/trama", "/opt/trama/", "/opt/tramax/a", "/usr/bin", "/boveda/x", "/opt/trama/../boveda", "opt/trama/a"])
-    assert.throws(con("/usr/local/lib/dsh", destino), /destino/, destino);
+test("argvEncierro: de dsh sólo entran los orígenes conocidos, nada de las carpetas vedadas ni de la bóveda", () => {
+  const con = (dsh: Partial<typeof DSH_HOST>) => () => argvEncierro({ ...BASE, dsh: { ...DSH_HOST, ...dsh } });
+  for (const base of ["run/user/1000", "var/run", "proc/1", "sys", "dev/shm", "tmp", "tmp/x", BASE.montaje.slice(1)]) {
+    assert.throws(con({ dist: `/${base}/dist-electron` }), /origen/, base);
+    assert.throws(con({ paquete: `/${base}/node_modules/@deepseek-ai/dsh` }), /origen/, base);
+  }
+  for (const otro of ["relativo/dist-electron", "/", "/run", "/var/run", "/home/persona", "/etc/passwd", "/opt/x/../app/dist-electron"]) {
+    assert.throws(con({ dist: otro }), /origen/, otro);
+    assert.throws(con({ paquete: otro }), /origen/, otro);
+  }
 });
 
 test("entornoDshPrivado: lista cerrada, sólo el relevo, sin claves ni telemetría", () => {
   conVariablesPeligrosas(() => {
-    const e = entornoDshPrivado({ url: "http://127.0.0.1:8080", ctx: 131072 });
+    const e = entornoDshPrivado({ url: "http://127.0.0.1:8080", ctx: 131072, effort: "high" });
     assert.deepEqual(Object.keys(e).sort(), [
-      "CLAUDE_LOCAL", "DSH_HOME", "DSH_TELEMETRY_DISABLED", "HILOS_DSH", "HILOS_SESIONES", "HILOS_STATE", "HOME", "LANG", "OLLAMA_API_KEY", "PATH", "TERM",
-      "TRAMA_DSH_CONTEXTO", "TRAMA_DSH_PREFACIO", "TRAMA_DSH_URL", "TRAMA_PRIVADO", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_LOCAL", "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY", "DSH_HOME", "DSH_PERMISSION_MODE", "DSH_TELEMETRY_DISABLED", "HILOS_DSH", "HILOS_SESIONES", "HILOS_STATE", "HOME", "LANG", "NO_PROXY", "OLLAMA_API_KEY", "PATH", "TERM",
+      "TRAMA_DSH_CONTEXTO", "TRAMA_DSH_CUERPO", "TRAMA_DSH_PREFACIO", "TRAMA_DSH_URL", "TRAMA_PRIVADO", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
     ]);
     assert.equal(e.TRAMA_DSH_URL, "http://127.0.0.1:8080/v1");
     assert.equal(e.TRAMA_DSH_CONTEXTO, "131072");
@@ -287,7 +298,7 @@ test("entornoDshPrivado: lista cerrada, sólo el relevo, sin claves ni telemetr�
       assert.ok(e[k] === "/boveda/estado/dsh" || e[k].startsWith("/boveda/estado/dsh/"), k);
     assert.equal(Object.values(e).some((v) => v.includes("no-debe-llegar")), false);
   });
-  for (const url of ["https://api.deepseek.com", "http://192.168.0.5:8080"]) assert.throws(() => entornoDshPrivado({ url, ctx: 4096 }), /loopback/, url);
+  for (const url of ["https://api.deepseek.com", "http://192.168.0.5:8080"]) assert.throws(() => entornoDshPrivado({ url, ctx: 4096, effort: "high" }), /loopback/, url);
 });
 
 test("argvDshPrivado: el puente con el modelo local; rechaza valores raros y cwd de afuera", () => {
