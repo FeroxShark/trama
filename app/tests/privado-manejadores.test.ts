@@ -655,3 +655,19 @@ test("la precarga y el primer mensaje esperan la misma carga, con desde cuándo"
   cargas[2]!();
   await otra;
 });
+
+test("si precargar bajaría otro modelo, se carga recién con el primer mensaje", async (t) => {
+  let cargas = 0;
+  const preguntas: (string | null)[] = [];
+  const { m, lider } = preparar(t, (deps) => {
+    deps.precargar = async (local) => { preguntas.push(local); return false; };
+    deps.modelo = async () => { cargas++; return { url: "http://127.0.0.1:1234", ctx: 4096, modelo: "local", effort: "bajo" }; };
+  });
+  t.after(() => m["privado:bloquear"]());
+  await m["privado:abrir"](frase);
+  await esperarHasta(() => preguntas.length === 1);
+  await new Promise((ok) => setImmediate(ok));
+  assert.equal(cargas, 0);
+  await lider().modelo();
+  assert.equal(cargas, 1);
+});

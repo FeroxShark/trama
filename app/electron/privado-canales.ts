@@ -12,7 +12,7 @@ import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
 import { resolverDsh } from "./dsh.ts";
 import { recursosDe } from "./comandos-instalar.ts";
-import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
+import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puedePrecargar, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { idiomaGuardado, leerPreferencias } from "./preferencias.ts";
@@ -309,6 +309,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       if (puertoLoopback(m.url) !== puertoAbierto) throw new ErrorModelo("modelo");
       return m;
     },
+    precargar: (local) => puedePrecargar(local, modelosPrivado),
     salud: (url) => saludModelo(url, modelosPrivado),
     modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
     pantalla: {

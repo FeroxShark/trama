@@ -152,6 +152,8 @@ los permisos de Claude Code no cuentan, el agente puede escribirlos.
   `--log-prompts*`, verbosidad mayor que 3 o sus variables `LLAMA_*`), mirando el `ExecStart` y el `Environment` de la unit
   de Qwen y el argv y el entorno del proceso que escucha. Llega como código `slots`.
 - **Precarga:** al abrir la bóveda se carga en segundo plano el modelo elegido; el primer mensaje espera esa misma carga.
+  No se precarga con otra unit `qwen-llama-server*` activa o arrancando (`puedePrecargar`): las units se declaran
+  `Conflicts=` y la precarga la bajaría; ahí se carga recién con el primer mensaje.
   El estado viaja por `privado:evento` como `{ tipo: "modelo", estado: "cargando"|"listo"|"error", desde }` (ms), y
   `privado:modelo-info` suma `desde` mientras carga.
 - Con un turno en curso, `sesion.ts` sondea `/health` cada 3 s (`saludModelo`); tras 3 fallos seguidos (sin respuesta o

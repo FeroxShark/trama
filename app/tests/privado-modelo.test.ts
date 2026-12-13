@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
-import { anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { puedePrecargar, unitsDeLista, anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
@@ -658,4 +658,20 @@ test("de la unit salen el argv del ExecStart y sus variables", () => {
   const { argv, entorno } = lineaDeUnit(salida);
   assert.deepEqual(argv, ["/opt/llama-server", "-m", "m.gguf", "--log-file", "/tmp/x"]);
   assert.deepEqual(entorno, ["LLAMA_CTX=131072", "LLAMA_ARG_LOG_VERBOSITY=1"]);
+});
+
+test("la precarga no arranca una unit que bajaría otro Qwen activo", async () => {
+  const sc = "qwen-llama-server-qwen4-sincensura.service";
+  const otra = "qwen-llama-server-qwen38.service";
+  const deps = (activas: () => Promise<string[]>) => ({
+    declarados: () => [], existe: () => false, qwen4: () => null,
+    qwen4SinCensura: () => ({ id: "qwen4-sc", nombre: "Qwen", url: "http://127.0.0.1:8080", modelo: "qwen4-sc" }),
+    unitsQwen: activas,
+  }) as unknown as Parameters<typeof puedePrecargar>[1];
+  assert.equal(await puedePrecargar(null, deps(async () => [])), true);
+  assert.equal(await puedePrecargar(null, deps(async () => [sc])), true);
+  assert.equal(await puedePrecargar(null, deps(async () => [otra])), false);
+  assert.equal(await puedePrecargar(null, deps(async () => [sc, otra])), false);
+  assert.equal(await puedePrecargar(null, deps(async () => { throw new Error("sin systemd"); })), false);
+  assert.deepEqual(unitsDeLista(`  ${otra} loaded active running Qwen\n\n`), [otra]);
 });

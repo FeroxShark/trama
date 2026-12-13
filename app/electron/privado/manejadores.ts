@@ -78,6 +78,8 @@ export type Deps = {
   /** Lo que «Consultar a Claude» necesita del host (ver sesion.ts). */
   consulta?: DepsSesion["consulta"];
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
+  /** `false`: cargar al abrir bajaría otro modelo que está andando; se carga con el primer mensaje. Sin esto, se precarga. */
+  precargar?(local: string | null): Promise<boolean>;
   /** `true` si el modelo contesta: se mira mientras corre un turno. */
   salud(url: string): Promise<boolean>;
   /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
@@ -379,6 +381,15 @@ export function crearManejadores(deps: Deps) {
     })();
   }
 
+  /** La carga al abrir, en segundo plano: si falla, se ve en el estado del modelo y se reintenta al enviar. */
+  function precargarModelo(actual: Ciclo): void {
+    const cargar = () => void cargarModelo(actual).catch(() => {});
+    if (!deps.precargar) return cargar();
+    void deps.precargar(leerAjustes(deps.rutaAjustes).local).then((si) => {
+      if (si && !actual.cierre) cargar();
+    }).catch(() => {});
+  }
+
   function activo() {
     if (!ciclo?.privado || !ciclo.bloqueo || !ciclo.sesion || ciclo.cierre) throw { codigo: "cerrada" };
     ciclo.bloqueo.tocar();
@@ -462,9 +473,8 @@ export function crearManejadores(deps: Deps) {
         const pantalla = await actual.apertura;
         actual.apertura = undefined;
         if (!actual.cierre) {
-          // En segundo plano, así el primer mensaje no espera la carga. Si falla, se ve en el estado del modelo y se
-          // reintenta al enviar.
-          void cargarModelo(actual).catch(() => {});
+          // Así el primer mensaje no espera la carga.
+          precargarModelo(actual);
           return { ...exito, pantalla };
         }
         await actual.cierre;

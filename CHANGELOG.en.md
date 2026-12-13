@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Private: a chat whose first message was cut off no longer stays broken, and the local model starts loading as soon as the vault opens. If the lock stops a turn after the 30-minute limit, the chat says why. A local model that stores what it receives on disk or in the system log is not used, and some security details of the sandbox and of the “Internet” switch were tightened.
+- Private: a chat whose first message was cut off no longer stays broken, and the local model starts loading as soon as the vault opens (unless another Qwen is running: it is left alone until you send a message). If the lock stops a turn after the 30-minute limit, the chat says why. A local model that stores what it receives on disk or in the system log is not used, and some security details of the sandbox and of the “Internet” switch were tightened.
 - **Private, easier to use:** in a narrow panel the list folds into a selector and the history gets the height; model loading shows in the chat with a timer; the lock says “working”, “needs you” or “done”; and several texts are clearer.
 - **Private: “Internet” switch** in Settings, separate from the Claude consultations one. When off, the chat has no network (not through the local model either) and shows “No internet”. Also fixed minor issues in “Ask Claude”.
 - Private: “Ask Claude”. Off by default; turn it on in Settings > Private. The local chat can ask your permission to put a question to Claude: you see the exact text, edit it and pick the model, and nothing leaves without your click. A filter stops keys, paths, emails and the words you put on your list.

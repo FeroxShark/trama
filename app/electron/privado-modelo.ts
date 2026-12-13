@@ -125,7 +125,29 @@ export type DepsModelo = DepsSeleccion & {
   anota?(puerto: number, unit?: string): Promise<boolean>;
   /** El proceso que escucha en ese puerto del loopback no puede volcar memoria. */
   sinVolcado(puerto: number): Promise<boolean>;
+  /** Las units `qwen-llama-server*` activas o arrancando. */
+  unitsQwen?(): Promise<string[]>;
 };
+
+/** Los nombres de `systemctl --user list-units --plain --no-legend` (la primera columna de cada línea). */
+export function unitsDeLista(salida: string): string[] {
+  return salida.split("\n").map((l) => l.trim().split(/\s+/)[0]!).filter((u) => u.endsWith(".service"));
+}
+
+/**
+ * La precarga al abrir no pisa lo que está andando: las units de Qwen se declaran `Conflicts=`, así que arrancar la del
+ * modelo elegido bajaría cualquier otra. Con otra activa (o sin poder mirarlo) no se precarga: se carga con el primer mensaje.
+ */
+export async function puedePrecargar(local: string | null, d: DepsModelo): Promise<boolean> {
+  if (!d.unitsQwen) return true;
+  try {
+    const elegido = elegirModeloPrivado(local, d);
+    const propia = elegido?.tipo === "qwen4" || elegido?.tipo === "qwen4-sc" ? unitDeQwen(elegido.tipo) : undefined;
+    return (await d.unitsQwen()).every((u) => u === propia);
+  } catch {
+    return false;
+  }
+}
 
 /** Los `pid=<n>` de `ss -H -ltnp "sport = :<puerto>"`, sin repetidos. */
 export function pidsQueEscuchan(salidaDeSs: string): number[] {
@@ -318,6 +340,8 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
       }
       return p;
     },
+    unitsQwen: async () => process.platform !== "linux" ? [] : unitsDeLista(await salidaDe("systemctl",
+      ["--user", "list-units", "--plain", "--no-legend", "--state=active,activating,reloading", "qwen-llama-server*.service"], env)),
     anota: async (puerto, unit) => process.platform !== "linux" || anotaElServidor(puerto, unit, env),
     sinVolcado: async (puerto) => process.platform === "linux" && protegerDelVolcado(puerto),
   };
