@@ -149,7 +149,7 @@ export function ResumenModelo() {
           <i style={{ width: `${pct}%` }} />
         </div>
         <p className="pv-secundario">{t("privado.contexto.quedan", { n: miles(Math.max(0, info.ctx! - info.usados!)), p: pct })}</p>
-        {pct >= CASI_LLENO && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t("privado.contexto.lleno")}</span></p>}
+        {pct >= CASI_LLENO && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t(compactar ? "privado.contexto.lleno" : "privado.contexto.llenoSinCompactar")}</span></p>}
       </>}
       {pct === null && <p className="pv-secundario">{t(chat ? "privado.contexto.sinUso" : "privado.contexto.sinChat")}</p>}
       {compactar && (

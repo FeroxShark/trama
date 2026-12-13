@@ -344,7 +344,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
                 <input type="radio" name={idArnes} value={a} checked={arnesNuevo === a}
                   autoFocus={a === ARNES_DEFECTO}
                   onChange={() => setArnesNuevo(a)} />
-                <span>{etiquetaArnes(a)}</span>
+                <span>{etiquetaArnes(a)}<small className="pv-arnes-que pv-secundario">{t(`privado.arnes.${a}Que`)}</small></span>
               </label>)}
             </div>
           </fieldset>
@@ -382,7 +382,8 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           }}><Folder size={16} aria-hidden /><span>{p}</span></button>
           {registro.chats.filter((c) => c.proyecto === p).map((c) => {
             const titulo = c.titulo || t("privado.nuevoChat");
-            const meta = metaChat(arnesDe(c), modelo.info?.nombre ?? null);
+            // La fila no nombra el modelo: vale para todos y no queda guardado cuál usó cada chat.
+            const meta = metaChat(arnesDe(c), null);
             return <FilaChat
               key={c.id}
               id={c.id}

@@ -744,7 +744,7 @@ export function ChatPrivado({
         <button type="button" disabled={carga !== "lista" || adjuntando} title={t("privado.adjuntar")} onClick={() => archivo.current?.click()}>
           <Paperclip size={15} aria-hidden /> <span className="pv-etq">{t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}</span>
         </button>
-        <button type="button" aria-pressed={dictado === "grabando"}
+        <button type="button" aria-pressed={dictado === "grabando"} title={t("privado.dictado.nota")}
           aria-label={grabando ? `${grabando} ${etiquetaDictado}` : etiquetaDictado}
           disabled={transcribiendo || (dictado === "reposo" && !puedeDictar)}
           onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
@@ -773,7 +773,7 @@ export function ChatPrivado({
         </div>
       </div>
       <div className="pv-dictado">
-        {!pedidos.length && !consulta && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}
+        {(grabando || transcribiendo) && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}
         <div>
           {grabando && <p className="pv-dictado-estado">{grabando}</p>}
           {transcribiendo && <p className="pv-secundario">{etiquetaDictado}</p>}

@@ -184,6 +184,7 @@
   outline-offset: 2px;
 }
 .pv-arnes-opcion input { margin: 0; flex-shrink: 0; }
+.pv-arnes-que { display: block; font-size: var(--letra-4); line-height: 1.35; }
 .pv-arnes-opcion input:focus-visible { outline: none; }
 .pv-arnes-nota { font-size: var(--letra-4); line-height: 1.4; }
 
@@ -352,7 +353,6 @@
 }
 .pv-dictado {
   display: grid;
-  grid-template-rows: auto minmax(var(--esp-5), auto);
   gap: var(--esp-1);
   font-size: var(--letra-5);
 }

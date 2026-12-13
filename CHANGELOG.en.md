@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Private: a chat whose first message was cut off no longer stays broken, and the local model starts loading as soon as the vault opens. If the lock stops a turn after the 30-minute limit, the chat says why. A local model that stores what it receives on disk or in the system log is not used, and some security details of the sandbox and of the “Internet” switch were tightened.
+- **Private, easier to use:** in a narrow panel the list folds into a selector and the history gets the height; model loading shows in the chat with a timer; the lock says “working”, “needs you” or “done”; and several texts are clearer.
 - **Private: “Internet” switch** in Settings, separate from the Claude consultations one. When off, the chat has no network (not through the local model either) and shows “No internet”. Also fixed minor issues in “Ask Claude”.
 - Private: “Ask Claude”. Off by default; turn it on in Settings > Private. The local chat can ask your permission to put a question to Claude: you see the exact text, edit it and pick the model, and nothing leaves without your click. A filter stops keys, paths, emails and the words you put on your list.
 - Private: Claude Code chats now have modes (ask for approval, accept edits, plan and automatic, with Shift+Tab), approve tools and plans and answer questions in the chat, and let you pick the model's effort.
@@ -1000,9 +1001,6 @@
 - OpenCode Go caps read from OpenCode (with offline cache showing timestamp).
 - Interrupted subagent no longer remains «Running» indefinitely.
 - `gate --espejo` runs hidden test; `gate --plan` computes size, risk and hot files from plan.
-
-## Sin publicar
-
 - Worker notices: when one finishes, fails (due to quota, with provider and reset time) or hangs (15 min without activity), launching lead receives short queued message and owner gets notification (PC and phone) for failures and when batch completes; normal completions increment inbox count. Configurable in Settings > General; quota failure offers «Relaunch with another model».
 
 ## 0.2.9

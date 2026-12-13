@@ -67,9 +67,8 @@ export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; pu
 
       <Dato nombre="aj.privado.consultas" que="aj.privado.consultasQue">
         <div className="pn-sel">
-          <Interruptor activo={valores?.activa === true} disabled={!valores?.disponible} aria-label={t("aj.privado.consultas")} alCambiar={(activa) => guardar({ activa })} />
+          <Interruptor activo={valores?.activa === true} disabled={!valores || (!valores.disponible && !valores.activa)} aria-label={t("aj.privado.consultas")} alCambiar={(activa) => guardar({ activa })} />
         </div>
-        {!valores ? <span className="pn-nota">{t("aj.privado.consultasCerrada")}</span> : null}
         {valores && !valores.disponible ? (
           <span className="pn-error">
             <CircleAlert size={14} strokeWidth={2} aria-hidden="true" /> {t("aj.privado.consultasNo")}
@@ -78,9 +77,7 @@ export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; pu
       </Dato>
 
       <Dato nombre="aj.privado.prohibidas" que="aj.privado.prohibidasQue">
-        {!valores ? (
-          <span className="pn-nota">{t("aj.privado.consultasCerrada")}</span>
-        ) : lista === null ? (
+        {!valores ? null : lista === null ? (
           <div className="pn-car-col">
             <div>
               <Boton onClick={() => { setAviso(null); setLista(valores.prohibidas.join("\n")); }}>

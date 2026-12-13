@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - Privado: un chat cuyo primer mensaje se cortaba ya no queda roto, y el modelo local empieza a cargar al abrir la bóveda. Si el bloqueo corta un turno por pasar los 30 minutos, el chat dice por qué. No se usa un modelo local que guarde en el disco o en el registro del sistema lo que se le manda, y se cerraron detalles de seguridad del encierro y del interruptor «Internet».
+- **Privado, más cómodo:** con el panel angosto la lista se pliega a un selector y el historial ocupa el alto; la carga del modelo se ve en el chat con un reloj; el candado dice «trabajando», «te espera» o «terminó»; y se aclararon varios textos.
 - **Privado: interruptor «Internet»** en Ajustes, aparte del de las consultas a Claude. Apagado, el chat no tiene red (tampoco por el modelo local) y lo dice con «Sin internet». Además se corrigieron detalles de «Consultar a Claude».
 - Privado: «Consultar a Claude». Apagado por defecto; se prende en Ajustes > Privado. El chat local puede pedirte permiso para preguntarle algo a Claude: ves el texto exacto, lo editás y elegís el modelo, y sin tu toque no sale nada. Un filtro frena claves, rutas, mails y las palabras que pongas en tu lista.
 - Privado: los chats con Claude Code tienen modos (pedir aprobación, aceptar ediciones, plan y automático, con Shift+Tab), aprueban herramientas y planes y contestan preguntas en el chat, y se elige el esfuerzo del modelo.
@@ -1000,9 +1001,6 @@
 - Los topes de OpenCode Go se leen de OpenCode (con respaldo sin red, que muestra la fecha).
 - Un subagente cortado por una interrupción ya no queda "Running" para siempre.
 - `gate --espejo` corre el test oculto; `gate --plan` calcula tamaño, riesgo y archivos calientes desde el plan.
-
-## Sin publicar
-
 - Avisos de workers: cuando uno termina, falla (por cupo, con el proveedor y cuándo vuelve) o se cuelga (15 min sin actividad), el líder que lo lanzó recibe un mensaje corto por la cola y el dueño una notificación (PC y celular) por las fallas y cuando termina toda la tanda; los terminados normales suman un punto en la bandeja. Se prende en Ajustes > General; una falla por cupo ofrece «Relanzar con otro modelo».
 
 ## 0.2.9
