@@ -140,6 +140,8 @@ export const AYUDA: readonly string[] = [
   "                         entregar el resultado más viejo no entregado (o el de la corrida ID);",
   "                         si no hay ninguno, bloquear hasta que el worker termine",
   "  pa --nota \"<texto>\"                  nota del jefe para el traspaso (también combinable: pa <p> --nota '…' '<tarea>')",
+  "  pa --sesion [ver|anotar|cerrar|ruta] bitácora de la sesión del líder (`sesiones/<id>.md`): lo automático lo arma `pa`; vos anotás con",
+  "                                       `pa --sesion anotar --hecho|--pendiente [--tablero N]|--pedido|--no-perder|--objetivo \"…\"` y `pa --sesion cerrar pN`",
   "  pa --limpiar [--ver|--si] [--dias N] [--json]",
   "                         worktrees y ramas viejos y ya integrados, build viejo (>7 días) y, de más de 1 día, .running sin proceso y corridas muertas en cola (se cierran, el .log queda); sin --si sólo muestra",
   "  pa --traspaso                       armar el traspaso del jefe desde el estado (para retomar a mano)",

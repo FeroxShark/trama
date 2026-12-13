@@ -15,6 +15,7 @@ import { haySesionClaude } from "../../credenciales-claude.ts";
 import { git } from "../base/git.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
+import { cmdSesion } from "./sesion.ts";
 import { Salida, conDueno, jefeId, nombreDueno, paqueteApp, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
 import { Modelos } from "./modelos.ts";
 import { correrLista, escanear, legible, opcionesIniciales, parsearOpciones } from "./opciones.ts";
@@ -401,6 +402,8 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     }
     case "--rubrica":
       return cmdRubrica(argv.slice(1), modelos, io);
+    case "--sesion":
+      return cmdSesion(pa, argv.slice(1));
     case "--nota":
       if (!argv[1]) {
         io.err(`uso: pa --nota "<texto>"  (pedido de ${nombreDueno(env, pa.home, pa.plat)}, decisión, qué sigue)\n`);

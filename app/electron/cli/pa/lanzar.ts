@@ -19,6 +19,7 @@ import { tomar } from "../base/lock.ts";
 import { matarArbol } from "../base/proc.ts";
 import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, matcherShell, type VarianteHook } from "../hooks.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conJefe } from "./contrato.ts";
+import { refrescarDeCorrida } from "./sesion.ts";
 import { contratoActualizar } from "./auditar.ts";
 import { ENV_JEFE_MAQUINA, maquinaRemotaValida, workersRemotosActivos } from "./async.ts";
 import { caminoDe, configTrama, type Plataforma } from "../../rutas.ts";
@@ -1083,6 +1084,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}): Prom
   if (g.soltar) await nunca(() => g.soltar!());
   if (hayOut && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);
+  await refrescarDeCorrida(pa, l.dir, c.ts, c.jefeId);
 }
 
 // ---------------------------------------------------------------- lanzar
@@ -1105,6 +1107,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   escribirRunning(l);
   await evento(pa, "inicio", c.ts, c.slug);
   l.eventoInicio = true;
+  await refrescarDeCorrida(pa, l.dir, c.ts, c.jefeId);
 
   // TERM/INT (o el pedido de cierre del canal de control): bajar al claude con nosotros y salir 130.
   let matado = false;

@@ -6,6 +6,7 @@
 //
 // Los candados son los de base/lock.ts con las mismas rutas de `lock/` que el bash como clave: interoperan entre `pa` de TS, no con
 // el flock del bash (la etapa 11 cambia todo junto).
+import { refrescarDeId } from "./sesion.ts";
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
@@ -162,6 +163,8 @@ export async function anotarIntegrada(
   } finally {
     await l?.liberar();
   }
+  // La bitácora del líder dueño de la corrida (`pa --sesion`): pasa de «espera integración» a «integrado».
+  await refrescarDeId(pa, f.proyecto, f.id);
 }
 
 /** `fila_integrada`: la última fila de ese id (los campos), o null. */
