@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Development: `merge=union` for `CHANGELOG*.md` (avoids conflicts when rebasing parallel branches), `check:changed` runs tree-scanning tests on file adds/deletes/renames, `scripts/test.mjs` clears `HILOS_CLAUDE`/`HILOS_AISLAR_PERMITE` and passes `claude` only to Private real-chain tests, and `scripts/version.sh X.Y.Z` prepares releases without pushing.
+
 ## 0.3.59
 
 - Private: locking the vault or closing Trama while it is open stops the local model if Private started it (freeing the graphics card); if it was already running beforehand, it is left alone.

@@ -20,13 +20,12 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 - **Binarios de terceros en Windows (`agy`, `claude`):** buscalos con `resolverAgy`/`resolverClaude` (PATH, `%USERPROFILE%\.local\bin`, prefijo de npm; puede ser `.exe` o `.cmd`) y lanzalos con `paraLanzar`, nunca `execFile`/`spawn` directo. Para detectar: `hallarAgy`/`hallarClaude` (null si no está); nada de `enPath("agy")` a secas (no ve el prefijo de npm ni `%LOCALAPPDATA%\Programs\Antigravity\bin`). En Linux el resolvedor también mira `/usr/bin/agy`: un test que quiera «agy ausente» inyecta el buscador. Ningún texto de la interfaz nombra Ubuntu ni WSL (la carcasa es siempre nativa). Lo controla `tests/cuentas-windows.test.ts`.
 - **Cuentas:** no rotar cuentas de Claude ni de OpenCode para esquivar límites.
 - **PR:** no se abren salvo que el dueño lo pida. Sin nombres de modelos de IA en commits ni en PR.
-- **CHANGELOG:** cada versión va en `CHANGELOG.md` y `CHANGELOG.en.md`, con las mismas viñetas y el mismo markdown.
+- **CHANGELOG:** cada versión va en `CHANGELOG.md` y `CHANGELOG.en.md` con iguales viñetas y markdown.
+- **Publicar:** `scripts/version.sh X.Y.Z` (o `--dry-run`) actualiza versión, lock y CHANGELOG, commitea y taguea sin empujar.
 - **Antes de cada commit**, desde `app/`: `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.electron.json --noEmit`,
-`npx vite build`, `npm test`. Si se toca el motor que se está portando: `npm run test:paridad`.
-- **Chequeo rápido para workers:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre
-  tsc, tests y paridad según lo afectado. Muestra cantidad y estimación al arrancar, y sale 124 si un archivo se cuelga.
-  Paridad completa: `--paridad-completa` o cambios en `tests/paridad/`. Un test: `node scripts/test.mjs tests/x.test.ts`.
-  Detalles: `docs/reglas/tests.md`.
+`npx vite build`, `npm test` (y `npm run test:paridad` si tocás el motor).
+- **Chequeo rápido:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre tsc, tests y
+  paridad afectados (sale 124 si algo se cuelga; completa con `--paridad-completa`). Un test: `node scripts/test.mjs tests/x.test.ts`.
 
 - **Motor congelado:** el `pa` de bash (`motor/bin/pa`) y el `reparto` de python (`motor/bin/reparto`) están congelados
   desde 2026-11-10: sin funciones nuevas; corre el TS (`app/electron/cli`). `test:paridad` vale para lo ya portado.

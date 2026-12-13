@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Desarrollo: `merge=union` para los `CHANGELOG*.md` (evita choques al rebasear ramas paralelas), `check:changed` corre las pruebas que recorren el árbol ante altas/bajas/renombres, `scripts/test.mjs` limpia `HILOS_CLAUDE`/`HILOS_AISLAR_PERMITE` y pasa `claude` sólo a las pruebas reales de Privado, y `scripts/version.sh X.Y.Z` prepara versiones sin empujar.
+
 ## 0.3.59
 
 - Privado: al bloquear la bóveda o cerrar Trama con ella abierta, se para el modelo local si lo arrancó Privado (para liberar la placa de video); si ya estaba andando antes, no se toca.
