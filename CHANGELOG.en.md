@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Leader session log:** `pa --sesion anotar --hecho|--pendiente [--tablero N]|--pedido|--no-perder|--objetivo "…"` and `pa --sesion cerrar pN` keep one `.md` per session; running, awaiting-integration and integrated work is filled in by `pa`. After compaction the leader gets the log back and the note no longer repeats it.
 - Development: `merge=union` for `CHANGELOG*.md` (avoids conflicts when rebasing parallel branches), `check:changed` runs tree-scanning tests on file adds/deletes/renames, `scripts/test.mjs` clears `HILOS_CLAUDE`/`HILOS_AISLAR_PERMITE` and passes `claude` only to Private real-chain tests, and `scripts/version.sh X.Y.Z` prepares releases without pushing.
 
 ## 0.3.59

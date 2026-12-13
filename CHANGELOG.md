@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Bitácora de la sesión de los líderes:** `pa --sesion anotar --hecho|--pendiente [--tablero N]|--pedido|--no-perder|--objetivo "…"` y `pa --sesion cerrar pN` mantienen un `.md` por sesión; lo que corre, espera integración o ya se integró lo arma `pa` solo. Al compactar, el líder recupera la bitácora y la nota ya no repite lo que está ahí.
 - Desarrollo: `merge=union` para los `CHANGELOG*.md` (evita choques al rebasear ramas paralelas), `check:changed` corre las pruebas que recorren el árbol ante altas/bajas/renombres, `scripts/test.mjs` limpia `HILOS_CLAUDE`/`HILOS_AISLAR_PERMITE` y pasa `claude` sólo a las pruebas reales de Privado, y `scripts/version.sh X.Y.Z` prepara versiones sin empujar.
 
 ## 0.3.59
