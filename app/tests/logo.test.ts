@@ -100,5 +100,5 @@ test("Logo, LogoCab y Riel descartan el ícono roto con onError para caer al mon
   const logoTsx = await readFile(new URL("../src/barra/Logo.tsx", import.meta.url), "utf8");
   const rielTsx = await readFile(new URL("../src/barra/Riel.tsx", import.meta.url), "utf8");
   assert.equal((logoTsx.match(/onError=\{\(\) => descartar\(/g) ?? []).length, 2, "Logo y LogoCab manejan onError");
-  assert.match(rielTsx, /onError=\{\(\) => descartar\(it\.proyecto\)\}/, "Riel maneja onError");
+  assert.match(rielTsx, /onError=\{\(\) => descartar\(f\.proyecto\)\}/, "Riel maneja onError");
 });

@@ -323,7 +323,7 @@ test("la regla está escrita: hay que leer las convenciones antes de rediseñar 
 
 test("el detalle de cupos (#1924): anillos con tooltip, ámbar a los 80, rojo sólo sin cupo, un bloque por suscripción y el enlace a Plan y cupos", () => {
   const riel = leer("../src/barra/CuposRiel.tsx");
-  assert.match(riel, /pintorAnilloTip/, "cada anillo dice su ventana, el % usado y cuándo vuelve");
+  assert.match(riel, /pintorColumnaTip/, "cada columna dice sus ventanas, el % usado y cuándo vuelven");
   assert.match(riel, /bloquesMotores/, "agrupado por suscripción");
   assert.match(riel, /abrirAjustes\("cupos"\)/, "el pie lleva a Plan y cupos");
   assert.match(riel, /hayCuentas \? <p className="v-pie">/, "«no cambia de cuenta sola» sólo con varias cuentas");
@@ -348,19 +348,15 @@ test("el encabezado de cada carpeta tiene el + de chat nuevo, con su nombre acce
 });
 
 
-test("anillos del riel: 3rem, insignia por estado, marquita semanal y tokens", () => {
-  const css = leer("../src/barra/riel-estilos.css");
-  assert.match(css, /\.an-c \{[^}]*width:\s*3rem[^}]*height:\s*3rem/);
-  assert.match(css, /\.an-c > svg \{[^}]*stroke-width:\s*0\.3125rem/);
-  assert.match(css, /tabular-nums/);
-  assert.match(css, /\.an-uso \{[^}]*stroke:\s*var\(--ok\)/);
-  assert.match(css, /\.an-insig/);
-  assert.match(css, /\.an-marca/);
-  const riel = leer("../src/barra/CuposRiel.tsx");
-  assert.match(riel, /<Insignia nivel=\{estado\.nivel\}/);
-  assert.match(riel, /semanal/);
+test("uso del riel: barras con la rayita del ritmo, ámbar y rojo por tokens y el aviso en palabras", () => {
+  const css = leer("../src/barra/riel-lista.css");
+  assert.match(css, /\.uso-barra\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
+  assert.match(css, /\.uso-barra\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
+  assert.match(css, /prefers-reduced-motion/);
+  const comp = leer("../src/barra/CuposRiel.tsx");
+  assert.match(comp, /textoAviso\(aviso\)/, "nunca sólo color");
+  assert.match(comp, /v\.esperado !== null/, "la rayita");
 });
-
 test("AvisoVuelta, AvisoSetup y Reporte: el aviso de rollback persiste al desmontar la barra y los rechazos IPC no traban la UI", async () => {
   const { descartarAvisoVuelta, leerAvisoVuelta } = await import("../src/barra/AvisoVuelta.tsx");
   let llamadas = 0;
