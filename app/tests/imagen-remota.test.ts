@@ -256,6 +256,78 @@ test("host remoto simulado: pide la imagen por el canal remoto, cachea por ruta+
   assert.equal(caida, null);
 });
 
+test("host que también tiene maquinas.json atiende local [ruta, { siMtime }] en vez de devolver null", async (t) => {
+  // En producción, nucleo.ts pasa todo canal de máquina por `enrutar` también en el host.
+  // Cuando el cliente revalida una imagen cacheada llega `[ruta, { siMtime }]`: ese objeto no es una máquina.
+  const dirHost = mkdtempSync(path.join(tmp, "host-con-maquinas-"));
+  const img = path.join(dirHost, "01.png");
+  writeFileSync(img, Buffer.from(PNG_1, "base64"));
+
+  const maquinasHost = crearMaquinas({
+    config: { version: 1, esta: "pc", nombre: "PC", color: null, maquinas: [{ id: "laptop", nombre: "Laptop", url: "http://127.0.0.1:1" }], malas: [] },
+    alEvento: () => {},
+    alCambio: () => {},
+  })!;
+
+  const preload = path.join(dirHost, "preload.cjs");
+  writeFileSync(preload, "");
+  const saludo = { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "pc" };
+  const remotoHost = crearRemoto({
+    dist: dirHost,
+    preload,
+    nombres: ["127.0.0.1"],
+    propias: [],
+    entra: async (ip) => ip.startsWith("127."),
+    llamar: async (canal, args) => {
+      if (canal === CANAL_SALUDO) return saludo;
+      if (canal === "hilos:leer") return { n: 1, datos: { version: 1, hilos: [] } };
+      if (canal === "statusline:leer") return { uso: null, lideres: { version: 1, lideres: [] } };
+      if (canal === "compactando:leer") return {};
+      if (canal === "lider:colas") return [];
+      if (canal === "tablero:leer") return { version: 1, items: [] };
+      if (canal === "imagen:leer") {
+        // Mismo orden que nucleo.ts: primero `enrutar` del host; sólo si devuelve `null`, atiende local.
+        const r = maquinasHost.enrutar(canal, args, "remoto");
+        if (r) return r;
+        const extra = args[1];
+        const siMtime = extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number" ? (extra as { siMtime: number }).siMtime : undefined;
+        return leerImagenConMtime(args[0], { siMtime });
+      }
+      throw new Error(`canal inesperado: ${canal}`);
+    },
+    consulta: () => ({}),
+    seFue: () => {},
+    changelog: "",
+    latidoMs: 5000,
+  });
+  const server = await remotoHost.escuchar("127.0.0.1", 0);
+  const puerto = (server.address() as { port: number }).port;
+
+  const cliente = crearMaquinas({
+    config: { version: 1, esta: "laptop", nombre: "Laptop", color: null, maquinas: [{ id: "pc", nombre: "PC", url: `http://127.0.0.1:${puerto}` }], malas: [] },
+    alEvento: () => {},
+    alCambio: () => {},
+  })!;
+  t.after(async () => {
+    cliente.cerrar();
+    maquinasHost.cerrar();
+    await new Promise<void>((ok) => {
+      server.closeAllConnections?.();
+      server.close(() => ok());
+    });
+  });
+
+  await esperarHasta(() => cliente.estados()[0]?.fase === "conectada" && cliente.estados()[0]?.acceso === "si", { tope: 5000 });
+
+  // Directo en el enrutador del host: `{ siMtime }` no es id de máquina -> `null` (local).
+  assert.equal(maquinasHost.enrutar("imagen:leer", [img, { siMtime: 123 }], "remoto"), null);
+
+  // Tres pedidos seguidos desde el cliente (1.º sin siMtime, 2.º y 3.º con siMtime): los tres devuelven la imagen.
+  assert.deepEqual(await cliente.enrutar("imagen:leer", [img, "pc"], "vista"), { tipo: "image/png", datos: PNG_1 });
+  assert.deepEqual(await cliente.enrutar("imagen:leer", [img, "pc"], "vista"), { tipo: "image/png", datos: PNG_1 });
+  assert.deepEqual(await cliente.enrutar("imagen:leer", [img, "pc"], "vista"), { tipo: "image/png", datos: PNG_1 });
+});
+
 test("host remoto con otro build (sólo lectura): igual permite leer imágenes", async (t) => {
   const host = await levantarHost({ protocolo: PROTOCOLO + 1 });
   const img = path.join(host.dirHost, "boceto.png");

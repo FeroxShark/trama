@@ -551,10 +551,10 @@ export function crearMaquinas(o: OpcionesMaquinas) {
      */
     enrutar(canal: string, args: unknown[], vista: string, hacerLocal?: (args: unknown[]) => Promise<unknown>): Promise<unknown> | null {
       if (canal === "imagen:leer") {
-        // El 2.º argumento es la máquina remota (`"pc"`, …); sin él (o si es esta máquina), se lee del disco local.
+        // El 2.º argumento es la máquina remota (`"pc"`, …); sin él, si no es texto (p. ej. `{ siMtime }` al revalidar en el host) o si es esta máquina, se atiende local.
         const maquina = args[1];
-        if (maquina === undefined || maquina === null || maquina === "" || maquina === o.config.esta) return null;
-        if (typeof maquina !== "string" || typeof args[0] !== "string") return Promise.resolve(null);
+        if (typeof maquina !== "string" || maquina === "" || maquina === o.config.esta) return null;
+        if (typeof args[0] !== "string") return Promise.resolve(null);
         const x = otras.get(maquina);
         if (!x || !visible(x)) return Promise.resolve(null);
         const ruta = args[0];
