@@ -59,6 +59,11 @@ export type Carpeta = {
   ramas: Rama[];
   espera: Rama[];
   dormidos: Rama[];
+  /**
+   * Los líderes archivados a mano (Settle sin actividad nueva), uno por chat, con sus workers. Van en la fila «Archivados (N)» al
+   * final de la carpeta, plegada; se buscan y se desarchivan desde ahí.
+   */
+  archivados: Rama[];
   cuenta: number;
   /** Lo último que se usó en esta carpeta (epoch s; en "Recientes" es lo que la ordena). */
   reciente?: number;
@@ -73,6 +78,8 @@ export const ACTIVAS = "\u0001activas";
 export const claveEspera = (proyecto: string) => `espera:${proyecto}`;
 /** La clave del pliegue de los líderes dormidos de una carpeta. */
 export const claveDormidos = (proyecto: string) => `dormidos:${proyecto}`;
+/** La clave de la fila «Archivados (N)» de una carpeta (plegada por defecto). */
+export const claveArchivados = (proyecto: string) => `archivados:${proyecto}`;
 
 /** El Settle de un líder se guarda junto a lo leído (`leidos.json`), con este prefijo: id → epoch del Settle. */
 export const SETTLE = "settle:";
@@ -222,6 +229,8 @@ export function pendientes(a: Arbol, resueltos?: ReadonlySet<string>): Pendiente
     for (const r of c.ramas) ver(r, [c.proyecto]);
     for (const r of c.espera) ver(r, [c.proyecto, claveEspera(c.proyecto)]);
     for (const r of c.dormidos) ver(r, [c.proyecto, claveDormidos(c.proyecto)]);
+    // Un fallo bajo un chat archivado sigue en el chip: el chip no pierde nada de lo que falló.
+    for (const r of c.archivados) ver(r, [c.proyecto, claveArchivados(c.proyecto)]);
   }
   return out;
 }
@@ -517,7 +526,13 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   const rem = (p: string) => dondeSeVe(p, reemplazos);
   // La carpeta donde se ve un worker. Su `proyecto` no se toca: sigue siendo el de `pa` (integrar, actualizar y demás van a ése).
   const deHilo = (h: Hilo) => rem(h.proyecto);
-  const lideres = settleados?.size ? todos.filter((l) => !((settleados.get(l.id) ?? 0) > 0 && l.actividad <= settleados.get(l.id)!)) : todos;
+  // Un archivado (Settle sin actividad nueva) no sale de la barra: va a «Archivados (N)» de su carpeta, plegado, con búsqueda y desarchivar.
+  const archivado = (l: Lider) => {
+    const fecha = settleados?.get(l.id) ?? 0;
+    return fecha > 0 && l.actividad <= fecha;
+  };
+  const archivados = new Set(todos.filter(archivado).map((l) => l.id));
+  const lideres = todos;
   const q = normal(busqueda.trim());
   const buscando = q !== "";
   // Cuánto coincide cada carpeta por su nombre o su título (General no tiene: es el home).
@@ -554,7 +569,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   }
 
   const caido = new Map((caidos ?? []).filter((c) => !vivos.has(c.id)).map((c) => [c.id, c]));
-  type Armando = { lideres: Map<string, Rama>; huerfanos: Rama; sueltas: Rama; sinJefe: Rama };
+  type Armando = { lideres: Map<string, Rama>; archivados: Map<string, Rama>; huerfanos: Rama; sueltas: Rama; sinJefe: Rama };
   const carpetas = new Map<string, Armando>();
   const carpeta = (p: string) => {
     let c = carpetas.get(p);
@@ -563,6 +578,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
         p,
         (c = {
           lideres: new Map(),
+          archivados: new Map(),
           huerfanos: { clave: `huerfanos:${p}`, tipo: "huerfanos", lider: null, vivas: [], viejas: [] },
           sueltas: { clave: `sueltas:${p}`, tipo: "sueltas", lider: null, vivas: [], viejas: [] },
           sinJefe: { clave: `sinjefe:${p}`, tipo: "sinjefe", lider: null, vivas: [], viejas: [] },
@@ -572,8 +588,9 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   };
   const ramaLider = (l: Lider) => {
     const c = carpeta(l.proyecto);
-    let r = c.lideres.get(l.id);
-    if (!r) c.lideres.set(l.id, (r = { clave: `lider:${l.id}`, tipo: "lider", lider: l, vivas: [], viejas: [] }));
+    const cajon = archivados.has(l.id) ? c.archivados : c.lideres;
+    let r = cajon.get(l.id);
+    if (!r) cajon.set(l.id, (r = { clave: `lider:${l.id}`, tipo: "lider", lider: l, vivas: [], viejas: [] }));
     return r;
   };
 
@@ -666,7 +683,14 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
     a.huerfanos.idos = [...idos];
     const items = ramas.flatMap((r) => [...r.vivas, ...r.viejas]);
     // Lo del usuario, aunque esté plegado, y lo huérfano que trabaja o pide algo.
-    const visible = buscando || frios.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0 || a.sinJefe.vivas.length > 0;
+    // Los archivados también dan lugar a la carpeta: sin ellos no habría dónde buscarlos ni desarchivarlos.
+    const archivadosC = [...a.archivados.values()];
+    for (const r of archivadosC) {
+      r.vivas.sort(porInicio);
+      r.viejas.sort(porInicio);
+    }
+    archivadosC.sort((x, y) => (y.lider?.actividad ?? 0) - (x.lider?.actividad ?? 0));
+    const visible = buscando || frios.length > 0 || archivadosC.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0 || a.sinJefe.vivas.length > 0;
     if (!visible) {
       // Carpeta quieta: no se ve; lo cerrado de ella sigue en "Cerrados".
       for (const it of items) if (cerrado(it.estado)) cerrados.push(it);
@@ -677,7 +701,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
     // Lo último que se usó en la carpeta: lo suyo en la foto y lo de sus líderes (con workers y todo).
     const reciente = recientes ? Math.max(recientes.carpetas.get(proyecto) ?? 0, ...todosLs.map((r) => recienteLider(r.lider!, { recientes }))) : undefined;
     salida.push({
-      c: { proyecto, ramas, espera, dormidos, cuenta: items.length, ...(reciente !== undefined ? { reciente } : null), ...(arriba.length ? { calientes: arriba.map((x) => x.r.lider!) } : null) },
+      c: { proyecto, ramas, espera, dormidos, archivados: archivadosC, cuenta: items.length, ...(reciente !== undefined ? { reciente } : null), ...(arriba.length ? { calientes: arriba.map((x) => x.r.lider!) } : null) },
       puntos: deCarpeta(proyecto),
       caliente,
     });
@@ -744,13 +768,19 @@ export function filasVisibles(a: Arbol, abierta: (clave: string) => boolean, ver
       if (abre && conTerminados) out.push(...r.viejas);
     }
     // Los líderes en espera no tienen workers colgando (si no, no estarían en espera).
+    // «Archivados (N)», al final de la carpeta: plegado salvo que se abra (buscando, siempre abierto).
+    if (abierta(claveArchivados(c.proyecto)))
+      for (const r of c.archivados) {
+        out.push(...r.vivas);
+        if (conTerminados) out.push(...r.viejas);
+      }
   }
   if (verCerrados) out.push(...a.cerrados);
   return out;
 }
 
 /** Dónde quedó un líder en la barra: su carpeta y si cayó entre los "N líderes en espera" o los "N dormidos". */
-export type Lugar = { sid: string; proyecto: string; espera: boolean; dormido: boolean };
+export type Lugar = { sid: string; proyecto: string; espera: boolean; dormido: boolean; archivado?: boolean };
 
 /** `null`: no está en la barra (todavía no llegó, se archivó, o la búsqueda no lo trae). */
 export function lugarLider(a: Arbol, sid: string): Lugar | null {
