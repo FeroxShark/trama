@@ -143,14 +143,23 @@ test("argvEncierro: un cwd fuera de /boveda se rechaza", () => {
   assert.doesNotThrow(() => argvEncierro({ ...BASE, cwd: "/boveda" }));
 });
 
-test("argvEncierro: el resolv.conf no sale de la bóveda ni se monta fuera de /etc/resolv.conf o /run/", () => {
-  const con = (cambio: Partial<typeof BASE.resolv>) => () => argvEncierro({ ...BASE, resolv: { ...BASE.resolv, ...cambio } });
-  for (const origen of [BASE.montaje, `${BASE.montaje}/estado/resolv.conf`, "relativo", `/tmp/x/../privado/claro/r`])
-    assert.throws(con({ origen }), /origen/, origen);
-  for (const destino of ["/etc/passwd", "/usr/bin/sh", "/run", "/run/../etc/passwd", "/boveda/resolv.conf"])
-    assert.throws(con({ destino }), /destino/, destino);
-  assert.doesNotThrow(con({ destino: "/etc/resolv.conf" }));
-  assert.doesNotThrow(con({ origen: `${BASE.montaje}-fuera/r` }));
+test("argvEncierro: el resolv.conf del encierro no puede salir de la bóveda", () => {
+  for (const origen of [BASE.montaje, `${BASE.montaje}/estado/resolv.conf`, "relativo", "/tmp/x/../privado/claro/r"])
+    assert.throws(() => argvEncierro({ ...BASE, resolv: { ...BASE.resolv, origen } }), /origen/, origen);
+  assert.doesNotThrow(() => argvEncierro({ ...BASE, resolv: { ...BASE.resolv, origen: `${BASE.montaje}-fuera/r` } }));
+});
+
+test("argvEncierro: el resolv.conf se monta sólo dentro de /etc, /usr o /run; si no, arranca sin él", () => {
+  const con = (destino: string | null) => argvEncierro({ ...BASE, resolv: { ...BASE.resolv, destino } }).args;
+  for (const destino of ["/etc/resolv.conf", "/usr/lib/systemd/resolv.conf", "/run/NetworkManager/resolv.conf"]) {
+    const args = con(destino);
+    const i = args.indexOf(BASE.resolv.origen);
+    assert.deepEqual(args.slice(i - 1, i + 2), ["--ro-bind", BASE.resolv.origen, destino]);
+  }
+  const sin = con(null);
+  assert.equal(sin.includes(BASE.resolv.origen), false);
+  for (const destino of ["/mnt/wsl/resolv.conf", "/run", "/etcx/resolv.conf", "/run/../boveda/r", "etc/resolv.conf"])
+    assert.deepEqual(con(destino), sin, destino);
 });
 
 test("entornoPrivado: exactamente las claves de la lista, aunque process.env tenga API key y SSH", () => {

@@ -41,7 +41,7 @@ export function argvEncierro(x: {
   montaje: string;
   claude: string;
   cwd: string;
-  resolv: { origen: string; destino: string };
+  resolv: { origen: string; destino: string | null };
   sistema: RutaSistema[];
   comando: string[];
 }): { cmd: string; args: string[] } {
@@ -52,7 +52,11 @@ export function argvEncierro(x: {
   const { origen, destino } = x.resolv;
   const limpia = (r: string) => posix.isAbsolute(r) && posix.normalize(r) === r;
   if (!limpia(origen) || origen === x.montaje || origen.startsWith(`${x.montaje}/`)) throw new Error("origen del resolv.conf raro o dentro del montaje");
-  if (!limpia(destino) || (destino !== "/etc/resolv.conf" && !destino.startsWith("/run/"))) throw new Error("destino del resolv.conf raro");
+  // Sin un destino montable el encierro arranca sin DNS. No hay respaldo posible: bwrap no monta sobre un enlace ni crea
+  // un archivo en /etc, que ya está de sólo lectura.
+  const dns = destino !== null && limpia(destino) && ["/etc/", "/usr/", "/run/"].some((d) => destino.startsWith(d))
+    ? ["--ro-bind", origen, destino]
+    : [];
   const sistema = x.sistema.flatMap((s) => (s.enlace === null ? ["--ro-bind", s.ruta, s.ruta] : ["--symlink", s.enlace, s.ruta]));
   const args = [
     "--core=1:1",
@@ -90,9 +94,7 @@ export function argvEncierro(x: {
     "/tmp",
     "--tmpfs",
     "/run",
-    "--ro-bind",
-    origen,
-    destino,
+    ...dns,
     "--tmpfs",
     "/home",
     "--bind",

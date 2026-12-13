@@ -14,7 +14,7 @@ import { lineaUsuario } from "../electron/lider-arma.ts";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
 import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
 import * as registro from "../electron/privado/registro.ts";
-import { CADA_SALUD_MS, crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { CADA_SALUD_MS, crearPrivado, destinoResolv, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { esperarHasta } from "./esperar.ts";
 
 function carpeta(t: TestContext): string {
@@ -107,14 +107,14 @@ const sistema: RutaSistema[] = [
   { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
 ];
 
-function doble(t: TestContext, resolver = async () => modelo, salud = async (_url: string) => true) {
+function doble(t: TestContext, resolver = async () => modelo, salud = async (_url: string) => true, resolvConf?: string) {
   const raiz = carpeta(t);
   const eventos: EventoPrivado[] = [];
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: { origen: "/run/prueba/resolv.conf", destino: "/etc/resolv.conf" }, cerrar: async () => {}, alCerrar: () => {} },
-    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud,
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
+    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud, resolvConf,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
       const hijo = new ProcesoFalso();
@@ -188,6 +188,31 @@ test("el líder privado usa un proceso por vez y retoma chats con turnos", async
   await privado.cerrar();
   await assert.rejects(privado.enviar(b, "Cerrado"), { message: "cerrada" });
   assert.throws(() => privado.ocupado(), { message: "cerrada" });
+});
+
+test("el destino del resolv.conf se calcula en cada lanzamiento y sin archivo no se monta", { skip: process.platform !== "linux" }, async (t) => {
+  const enlace = join(carpeta(t), "resolv.conf");
+  assert.equal(destinoResolv(enlace), null); // no existe
+  symlinkSync("/no/existe/stub-resolv.conf", enlace);
+  assert.equal(destinoResolv(enlace), null); // enlace roto
+  const apuntar = (destino: string) => { rmSync(enlace); symlinkSync(destino, enlace); };
+  const { privado, procesos } = doble(t, undefined, undefined, enlace);
+  t.after(() => privado.cerrar());
+  const montado = async () => {
+    const { id } = privado.nuevo("general");
+    await privado.enviar(id, "hola");
+    const { args, hijo } = procesos.at(-1)!;
+    hijo.linea({ type: "result", is_error: false });
+    await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+    const i = args.indexOf("/run/prueba/resolv.conf");
+    return i < 0 ? null : args[i + 1];
+  };
+  assert.equal(await montado(), null);
+  apuntar("/usr/bin/true");
+  assert.equal(await montado(), "/usr/bin/true");
+  apuntar("/usr/bin/env");
+  assert.equal(await montado(), "/usr/bin/env");
+  assert.equal(procesos.length, 3);
 });
 
 test("parar espera el fin y cerrar fuerza sólo al hijo que sigue vivo", async (t) => {

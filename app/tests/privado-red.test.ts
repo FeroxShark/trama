@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { BlockList, type AddressInfo } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
 import { argvEncierro, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { destinoResolv } from "../electron/privado/sesion.ts";
 import { argvPasta, comandosRedAdentro, RED, REDES_CORTADAS, RESOLV_ENCIERRO } from "../electron/privado/red.ts";
 
 function cortadas(): BlockList {
@@ -99,13 +100,13 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
     await crear(sitio, "frase de prueba");
     boveda = await abrir(sitio, "frase de prueba");
     const sesion = boveda;
-    assert.equal(sesion.resolv.destino, realpathSync("/etc/resolv.conf"));
-    assert.equal(readFileSync(sesion.resolv.origen, "utf8"), RESOLV_ENCIERRO);
+    assert.equal(readFileSync(sesion.resolv, "utf8"), RESOLV_ENCIERRO);
+    const destino = destinoResolv();
 
-    const adentro = async (...comando: string[]) => {
+    const lanzar = async (destino: string | null, comando: string[]) => {
       const { cmd, args } = argvEncierro({
         pidGuardian: sesion.pidGuardian, uid: process.getuid!(), gid: process.getgid!(), montaje: sesion.montaje,
-        claude: "/usr/bin/true", cwd: "/boveda", resolv: sesion.resolv, sistema, comando,
+        claude: "/usr/bin/true", cwd: "/boveda", resolv: { origen: sesion.resolv, destino }, sistema, comando,
       });
       const hijo = spawn(cmd, args, { env: { PATH: "/usr/bin", HOME: "/boveda" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 30_000 });
       let salida = "";
@@ -115,7 +116,8 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
       const [codigo] = await once(hijo, "close");
       return { codigo: codigo as number | null, salida, error };
     };
-    const curl = (url: string) => adentro("/usr/bin/curl", "-sS", "--noproxy", "*", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code}", url);
+    const adentro = (...comando: string[]) => lanzar(destino, comando);
+    const curl = (url: string) => adentro("/usr/bin/curl", "-sSv", "--noproxy", "*", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code}", url);
 
     const dns = await adentro("/usr/bin/getent", "hosts", "example.com");
     assert.equal(dns.codigo, 0, dns.error);
@@ -136,7 +138,12 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
       const r = await curl(url);
       assert.notEqual(r.codigo, 0, `alcanzó la LAN: ${url}`);
       assert.equal(r.salida, "000");
+      // La ruta prohibida corta el connect en el acto: un puerto cerrado diría «Connection refused» y uno mudo, «timed out».
+      assert.match(r.error, /Permission denied/, `no la cortó la ruta: ${url}`);
     }
+    // Sin un resolv.conf que montar, el encierro arranca igual.
+    const sinDns = await lanzar(null, ["/usr/bin/true"]);
+    assert.equal(sinDns.codigo, 0, sinDns.error);
     t.diagnostic(`LAN probada: ${[propia && "dirección propia", puerta && "puerta de enlace"].filter(Boolean).join(" y ") || "ninguna"}`);
   } finally {
     try {

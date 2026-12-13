@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { cortar, lineaParar, lineaUsuario, parsearLinea, type Evento } from "../lider-arma.ts";
 import type { Sesion } from "./boveda.ts";
@@ -54,7 +55,18 @@ export type Deps = {
   salud(url: string): Promise<boolean>;
   lanzar?: typeof spawn;
   lang?: string;
+  /** El `resolv.conf` del host (para las pruebas). */
+  resolvConf?: string;
 };
+
+/** Dónde termina hoy el `resolv.conf` del host (suele ser un enlace a /run); `null` si no lleva a ningún archivo. */
+export function destinoResolv(ruta = "/etc/resolv.conf"): string | null {
+  try {
+    return realpathSync(ruta);
+  } catch {
+    return null;
+  }
+}
 
 type Proceso = {
   id: string;
@@ -188,7 +200,9 @@ export function crearPrivado(deps: Deps) {
     let hijo: Proceso["hijo"];
     try {
       const { cmd, args } = argvEncierro({
-        pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje, resolv: boveda.resolv,
+        pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
+        // En cada lanzamiento: NetworkManager y compañía cambian el enlace con la bóveda abierta.
+        resolv: { origen: boveda.resolv, destino: destinoResolv(deps.resolvConf) },
         claude: deps.claude, cwd: `/boveda/proyectos/${chat.proyecto}`, sistema: deps.sistema,
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
         comando: argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 }),

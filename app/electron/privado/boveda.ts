@@ -25,8 +25,8 @@ export type Sesion = {
   pidGuardian: number;
   raiz: string;
   montaje: string;
-  /** El `resolv.conf` del encierro (`origen`, fuera de la bóveda) y dónde se monta (`destino`). */
-  resolv: { origen: string; destino: string };
+  /** El `resolv.conf` del encierro, fuera de la bóveda. */
+  resolv: string;
   cerrar(): Promise<void>;
   alCerrar(fn: (motivo: MotivoCierre) => void): void;
 };
@@ -261,9 +261,8 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     socketsEnUso.add(sock);
     relevo = await relevoAfuera(sock, sitio.host, sitio.puerto);
     // Fuera de la bóveda: adentro el agente lo podría cambiar por un enlace y bwrap le montaría un archivo del host.
-    // `destino` es donde termina `/etc/resolv.conf` (suele ser un enlace a /run, que el encierro tapa).
-    const resolv = { origen: join(runtimeReal, "privado-resolv.conf"), destino: realpathSync("/etc/resolv.conf") };
-    escribirSinEnlace(resolv.origen, RESOLV_ENCIERRO, true);
+    const resolv = join(runtimeReal, "privado-resolv.conf");
+    escribirSinEnlace(resolv, RESOLV_ENCIERRO, true);
 
     etapa = "montaje";
     if (!lstatSync(montaje).isDirectory()) throw new ErrorBoveda("montaje");
