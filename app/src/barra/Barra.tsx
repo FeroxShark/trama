@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -189,6 +189,7 @@ import "../hilo/flujo/flujo.css";
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
 const Vista = lazy(() => import("../hilo/Vista").then((m) => ({ default: m.Vista })));
 const PanelContexto = lazy(() => import("../paneles/PanelContexto").then((m) => ({ default: m.PanelContexto })));
+const PanelMision = lazy(() => import("../paneles/PanelMision").then((m) => ({ default: m.PanelMision })));
 const ContextoPrivado = lazy(() => import("../paneles/ContextoPrivado").then((m) => ({ default: m.ContextoPrivado })));
 
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
@@ -1281,8 +1282,11 @@ export function Barra() {
   const alternarConsumo = useCallback(() => {
     const sig = !consumoVista;
     if (acoplado) {
-      if (sig) acopleCtrl.abrir("contexto", true);
-      else acopleCtrl.cerrar("contexto");
+      if (sig) acopleCtrl.abrir("mision", true);
+      else {
+        acopleCtrl.cerrar("mision");
+        acopleCtrl.cerrar("contexto");
+      }
     }
     setConsumo(sig);
     if (esVentana()) fuente.guardarConsumo(sig);
@@ -1539,7 +1543,7 @@ export function Barra() {
     const proyectos = grupos.map((g) => g.proyecto);
     // La caja (modelo, esfuerzo, aviso de cambiar de modelo), el indicador y los avisos: en el líder de la app.
     const app = lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? lideres[0]?.id ?? "";
-    const enApp = ["lider", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero"].includes(c) || c.startsWith("contexto") || c.startsWith("acople-angosto");
+    const enApp = ["lider", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
     // Las guías del chat y de su caja piden el líder de la app abierto.
     const guiaLider = c === "guia-lider" || c === "guia-caja" || c === "guia-modelo";
     if (enApp || guiaLider) setActiva(LIDER + app);
@@ -1809,13 +1813,14 @@ export function Barra() {
       const entrar = !prev;
       if (acoplado) {
         const chatsPlegado = acopleCtrl.acople.plegados.includes("chats");
-        const ctxPlegado = acopleCtrl.acople.plegados.includes("contexto");
+        const ctxPanel = zonaDe(acopleCtrl.acople, "mision") ? "mision" : "contexto";
+        const ctxPlegado = acopleCtrl.acople.plegados.includes(ctxPanel);
         if (entrar) {
           if (!chatsPlegado && zonaDe(acopleCtrl.acople, "chats")) acopleCtrl.plegar("chats");
-          if (!ctxPlegado && zonaDe(acopleCtrl.acople, "contexto")) acopleCtrl.plegar("contexto");
+          if (!ctxPlegado && zonaDe(acopleCtrl.acople, ctxPanel)) acopleCtrl.plegar(ctxPanel);
         } else {
           if (chatsPlegado) acopleCtrl.plegar("chats");
-          if (ctxPlegado) acopleCtrl.plegar("contexto");
+          if (ctxPlegado) acopleCtrl.plegar(ctxPanel);
         }
       }
       return entrar;
@@ -2305,7 +2310,8 @@ export function Barra() {
       cerrar: (p) => {
         acopleCtrl.cerrar(p);
         if (p === "chats") setAbierta(false);
-        if (p === "contexto") {
+        // El botón queda prendido mientras siga abierto el otro de los dos (Misión o Contexto).
+        if ((p === "mision" && !zonaDe(acopleCtrl.acople, "contexto")) || (p === "contexto" && !zonaDe(acopleCtrl.acople, "mision"))) {
           setConsumo(false);
           if (esVentana()) fuente.guardarConsumo(false);
         }
@@ -2313,7 +2319,7 @@ export function Barra() {
       abrir: (p, desplegar) => {
         acopleCtrl.abrir(p, desplegar);
         if (p === "chats") setAbierta(true);
-        if (p === "contexto") {
+        if (p === "mision" || p === "contexto") {
           setConsumo(true);
           if (esVentana()) fuente.guardarConsumo(true);
         }
@@ -2684,12 +2690,22 @@ export function Barra() {
         {/* El panel de contexto, a la derecha de todo: el líder que se mira (o el del worker que se mira) y sus workers. */}
     </Fragment>
   );
-  const VIVOS_APP: readonly PanelId[] = ["chats", "contexto", "cupo", "tablero"];
+  const VIVOS_APP: readonly PanelId[] = ["chats", "mision", "contexto", "cupo", "tablero"];
   const panelesAcople: Partial<Record<PanelId, PanelDef>> = {
     chats: {
       titulo: tr("acople.chats"),
       icono: <MessageSquare size={16} strokeWidth={1.8} aria-hidden></MessageSquare>,
       contenido: barraColEl,
+    },
+    mision: {
+      titulo: tr("acople.mision"),
+      icono: <Target size={16} strokeWidth={1.8} aria-hidden></Target>,
+      contenido: (
+        <Suspense fallback={null}>
+          {panel === "privado" ? <ContextoPrivado acoplado alCerrar={alternarConsumo} /> : null}
+          <PanelMision acoplado lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
+        </Suspense>
+      ),
     },
     contexto: {
       titulo: tr("acople.contexto"),
@@ -2870,7 +2886,7 @@ export function Barra() {
         {consumoVista ? (
           <Suspense fallback={null}>
             {panel === "privado" ? <ContextoPrivado alCerrar={alternarConsumo} /> : null}
-            <PanelContexto lider={liderContexto} workers={workersContexto} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
+            <PanelMision lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
           </Suspense>
         ) : null}
           </Fragment>
