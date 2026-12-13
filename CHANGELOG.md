@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Windows: el refresco del cupo y los workers en segundo plano ya no abren ventanas de consola, ni cuando lanzan git o PowerShell.
+
 ## 0.3.61
 
 - Windows: ya no aparecen ventanas de consola con errores de PowerShell, y Trama abre menos procesos al arrancar.

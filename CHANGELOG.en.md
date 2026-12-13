@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Windows: the quota refresh and background workers no longer open console windows, not even when they run git or PowerShell.
+
 ## 0.3.61
 
 - Windows: console windows with PowerShell errors no longer appear, and Trama opens fewer processes at startup.
