@@ -175,7 +175,7 @@ import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-
 import { zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
-import { contarResumen, fichasRiel, filtrarResumen, guardarModo, leerModo, paraIntegrar, type ModoRiel, type Resumen } from "./riel-lista-logica";
+import { contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, paraIntegrar, verDe, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
 import { pintorHace } from "../tiempo";
@@ -715,8 +715,14 @@ export function Barra() {
   // Un filtro por algo que ya no existe no filtra (se integró el último, ya no falla nada).
   // Las ramas que quedaron para integrar y la cuenta de cada renglón del resumen: de todo, sin lo buscado.
   const integrar = useMemo(() => paraIntegrar(arbolSinBuscar.carpetas, arbolSinBuscar.cerrados), [arbolSinBuscar]);
-  const cuentasResumen = useMemo(() => contarResumen(arbolSinBuscar.carpetas, { resueltos, integrar }), [arbolSinBuscar, resueltos, integrar]);
-  const verVigente: Resumen | null = filtroVer && cuentasResumen[filtroVer] > 0 ? filtroVer : null;
+  // La cuenta, las fichas del riel y el filtro miran lo mismo: un fallo de hace más de 5 min sigue contando y sigue con su ×.
+  const ctxResumen = useMemo(() => ({ resueltos, integrar }), [resueltos, integrar]);
+  const cuentasResumen = useMemo(() => contarResumen(arbolSinBuscar.carpetas, ctxResumen), [arbolSinBuscar, ctxResumen]);
+  const verVigente = verDe(filtroVer, cuentasResumen);
+  // En 0 se suelta del todo: si quedara guardado, volvería a filtrar solo (y a esconder chats) cuando aparezca otro.
+  useEffect(() => {
+    if (filtroVer && !verVigente) setFiltroVer(null);
+  }, [filtroVer, verVigente]);
   // Las de Claude Code, cada una en su carpeta, sin las que ya son líderes de la barra; y las carpetas con conversaciones que todavía no tienen sección.
   const porCarpetaCC = useMemo(() => {
     const ocultas = new Set([...arbol.lideres.keys(), ...fantasmas.keys(), ...abiertasCC]);
@@ -747,12 +753,12 @@ export function Barra() {
   }, [porCarpetaCC, arbolSinBuscar, archivados]);
   const fichas = useMemo(
     () =>
-      fichasRiel(arbolSinBuscar.carpetas, { resueltos: resueltosLista, integrar }, {
+      fichasRiel(arbolSinBuscar.carpetas, ctxResumen, {
         conResultados: buscando ? new Set([...arbol.carpetas.map((g) => g.proyecto), ...archivadosHallados.keys()]) : null,
         extras: extrasRiel,
         titulos: nombres.titulos,
       }),
-    [arbolSinBuscar, buscando, arbol, archivadosHallados, resueltosLista, integrar, extrasRiel, nombres.titulos],
+    [arbolSinBuscar, buscando, arbol, archivadosHallados, ctxResumen, extrasRiel, nombres.titulos],
   );
   // La tira «Calientes» (arriba de la lista): cada líder caliente con la carpeta donde la lista lo muestra, sacada del mismo árbol.
   const carpetaDeTira = useMemo(
@@ -762,7 +768,7 @@ export function Barra() {
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy !== null && fichas.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
-  const arbolVisto = useMemo(() => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos, integrar }), [arbol, filtroVigente, verVigente, resueltos, integrar]);
+  const arbolVisto = useMemo(() => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, ctxResumen), [arbol, filtroVigente, verVigente, ctxResumen]);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
   const vistosRef = useRef<ReadonlySet<string>>(new Set());
   const arbolQuieto = useMemo(() => {
@@ -784,8 +790,8 @@ export function Barra() {
     [extrasRiel, grupos, archivadosHallados, buscando, verVigente, filtroVigente],
   );
   // Clave con ":" = el pliegue de una rama; sin ":" = una carpeta (el nombre del proyecto).
-  // Buscando se abre todo: las carpetas y los terminados de cada rama (no hay pliegue que tocar; así también los recorre el teclado). Filtrando por un proyecto, el suyo se ve abierto.
-  const desplegada = (k: string) => (k.includes(":") ? buscando || pliegues.has(k) : buscando || k === filtroVigente || !colapsados.has(k));
+  // Buscando se abre todo: las carpetas y los terminados de cada rama (no hay pliegue que tocar; así también los recorre el teclado). Filtrando, ver `estaDesplegada`.
+  const desplegada = (k: string) => estaDesplegada(k, { buscando, filtrando: !!verVigente, filtroProy: filtroVigente, colapsados, pliegues });
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
   const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
@@ -2554,6 +2560,7 @@ export function Barra() {
             fila={fila}
             virtual={virtual}
             conTerminados={buscando}
+            filtrando={!!verVigente}
             resueltos={resueltosLista}
             orden={nombres.orden}
             recientes={recientes}
@@ -2970,6 +2977,8 @@ type PropsCarpeta = {
   /** ¿Los workers de este chat van en su línea resumen? */
   workersPlegados: (r: Rama) => boolean;
   buscando: boolean;
+  /** Filtrando por el resumen todo va abierto: no hay nada que plegar. */
+  filtrando?: boolean;
 };
 
 const SIN_CONVS: ConvClaudeCode[] = [];
@@ -3004,6 +3013,7 @@ function Carpeta({
   alDesarchivar,
   workersPlegados,
   buscando,
+  filtrando,
 }: PropsCarpeta) {
   const abierto = desplegada(g.proyecto);
   const titulo = useTitulos()[g.proyecto];
@@ -3040,7 +3050,7 @@ function Carpeta({
       aria-label={nombre}
     >
       <div className="proy-cab">
-        <button type="button" className="proy-nom" data-carpeta={g.proyecto} aria-expanded={abierto} onClick={() => alAlternar(g.proyecto)}>
+        <button type="button" className="proy-nom" data-carpeta={g.proyecto} aria-expanded={abierto} aria-disabled={filtrando || undefined} onClick={() => !filtrando && alAlternar(g.proyecto)}>
           <ChevronDown className="chevron" size={12} strokeWidth={2} />
           <LogoCab proyecto={g.proyecto} titulo={titulo} otras={otras} />
           <span className="n">
@@ -3060,7 +3070,7 @@ function Carpeta({
           ) : null}
         </button>
         {corriendo > 0 ? <EnMarcha n={corriendo} /> : null}
-        {abierto && (resto > 0 || (verQuietos && hayMas)) ? (
+        {abierto && !filtrando && (resto > 0 || (verQuietos && hayMas)) ? (
           <button type="button" className="proy-mas" aria-expanded={verQuietos} data-tip={tipQuietos(g)} onClick={alternarQuietos}>
             {verQuietos ? tr("barra.verMenos") : tr("barra.verMas", { n: resto })}
           </button>

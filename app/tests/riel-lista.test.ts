@@ -1,8 +1,9 @@
 // La lista del riel (tablero #2964): el modo que se recuerda, el estado en palabras de cada proyecto, el resumen con su filtro y las columnas de uso.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { avisoUso, CLAVE_MODO, columnasUso, contarResumen, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso } from "../src/barra/riel-lista-logica.ts";
+import { avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, verDe } from "../src/barra/riel-lista-logica.ts";
 import type { LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -147,4 +148,34 @@ test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en con
   assert.equal(peorUso(cols)?.pct, 96);
   assert.equal(avisoUso(columnasUso([limite("claude:claude:5h", "claude", "Claude", 10, false)], [], null, AHORA)), null);
   assert.equal(peorUso([]), null);
+});
+
+test("el filtro del resumen en 0 deja de valer (la barra lo suelta)", () => {
+  const cuentas = { necesita: 1, corriendo: 0, integrar: 0 };
+  assert.equal(verDe("necesita", cuentas), "necesita");
+  assert.equal(verDe("corriendo", cuentas), null);
+  assert.equal(verDe(null, cuentas), null);
+  const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
+  assert.match(barra, /if \(filtroVer && !verVigente\) setFiltroVer\(null\)/);
+});
+
+test("filtrando por el resumen se abren las carpetas plegadas y lo quieto, no los demás pliegues", () => {
+  const base = { buscando: false, filtrando: false, filtroProy: null, colapsados: new Set(["atlas"]), pliegues: new Set<string>() };
+  assert.equal(estaDesplegada("atlas", base), false);
+  assert.equal(estaDesplegada("espera:atlas", base), false);
+  const filtrando = { ...base, filtrando: true };
+  assert.equal(estaDesplegada("atlas", filtrando), true);
+  assert.equal(estaDesplegada("espera:atlas", filtrando), true);
+  assert.equal(estaDesplegada("dormidos:atlas", filtrando), true);
+  assert.equal(estaDesplegada("archivados:atlas", filtrando), false);
+});
+
+test("un fallo que la lista ya escondió sigue en la cuenta y en la ficha de su proyecto", () => {
+  const c = [carpeta("atlas", [rama(lider("l"), [], [item("murio")])])];
+  const ctx = { resueltos: new Set<string>(), integrar: new Set<string>() };
+  assert.equal(contarResumen(c, ctx).necesita, 1);
+  assert.equal(fichasRiel(c, ctx)[0].estado, "fallo");
+  // Las dos salen del mismo contexto: la barra no le pasa a las fichas lo vencido como resuelto.
+  const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
+  assert.match(barra, /fichasRiel\(arbolSinBuscar\.carpetas, ctxResumen,/);
 });

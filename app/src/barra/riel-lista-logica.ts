@@ -1,7 +1,7 @@
 // La lista del riel (tablero #2964, variante «filas y columnas»), sin React: el estado en palabras de cada proyecto, el resumen de arriba
 // (Te necesita, Corriendo, Para integrar) con su cuenta y su filtro, el modo ancho o angosto que se recuerda, y las columnas de uso de
 // cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
-import { activo, atencionItem, esFallo, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { activo, atencionItem, claveDormidos, claveEspera, esFallo, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { cerrado } from "../datos/contrato.ts";
 import { enMarcha } from "./riel-logica.ts";
 import { estadoAnillo, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
@@ -83,6 +83,25 @@ export function contarResumen(carpetas: readonly Carpeta[], { resueltos, integra
     }
   }
   return { necesita, corriendo, integrar: integrar.size };
+}
+
+/** El filtro del resumen que vale: el puesto, mientras le quede algo; en 0 no filtra (y la barra lo suelta, para que no vuelva solo). */
+export const verDe = (filtro: Resumen | null, cuentas: Record<Resumen, number>): Resumen | null => (filtro && cuentas[filtro] > 0 ? filtro : null);
+
+/** Los pliegues de lo quieto de una carpeta (en espera y dormidos). */
+const QUIETOS = [claveEspera(""), claveDormidos("")];
+
+/**
+ * ¿Se ve abierto? Una clave con ":" es un pliegue; sin ":", una carpeta. Buscando se abre todo. Filtrando por el resumen se abren las
+ * carpetas y lo quieto (lo que la cuenta suma tiene que verse entero); filtrando por un proyecto, el suyo.
+ */
+export function estaDesplegada(
+  clave: string,
+  v: { buscando: boolean; filtrando: boolean; filtroProy: string | null; colapsados: ReadonlySet<string>; pliegues: ReadonlySet<string> },
+): boolean {
+  if (v.buscando) return true;
+  if (clave.includes(":")) return v.pliegues.has(clave) || (v.filtrando && QUIETOS.some((p) => clave.startsWith(p)));
+  return v.filtrando || clave === v.filtroProy || !v.colapsados.has(clave);
 }
 
 const liderCorre = (r: Rama) => !!r.lider && !r.lider.caido && (r.lider.ocupado || (r.lider.subagentes ?? 0) > 0);
