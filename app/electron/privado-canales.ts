@@ -7,9 +7,10 @@ import { app, BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent, type W
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, posix } from "node:path";
+import { dirname, isAbsolute, join, posix } from "node:path";
 import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
+import { resolverDsh } from "./dsh.ts";
 import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
@@ -20,7 +21,7 @@ import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
 import { crearBloqueo } from "./privado/bloqueo.ts";
 import { crearManejadores, type Deps } from "./privado/manejadores.ts";
-import type { RutaSistema } from "./privado/lanzador.ts";
+import type { CarpetasDsh, RutaSistema } from "./privado/lanzador.ts";
 import { crearPrivado } from "./privado/sesion.ts";
 import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, type Deps as DepsPantalla } from "./privado/pantalla.ts";
 
@@ -138,6 +139,23 @@ function claudeReal(): string | null {
   }
 }
 
+/**
+ * Lo que un chat de dsh necesita del host: la carpeta real del paquete `@deepseek-ai/dsh` (con sus dependencias adentro,
+ * como la deja `npm i -g`) y la `dist-electron` de la app. `null` si no está dsh, si no hay `/usr/bin/node` (el del
+ * encierro) o si la app está empaquetada en un `asar`, que ese `node` no sabe leer.
+ */
+export function carpetasDsh(env: NodeJS.ProcessEnv, home: string, dist: string = import.meta.dirname, nodo = "/usr/bin/node"): CarpetasDsh | null {
+  try {
+    const bin = resolverDsh(env, home);
+    if (!isAbsolute(bin) || !existsSync(nodo) || /\.asar(\/|$)/.test(dist) || !existsSync(join(dist, "dsh-puente.js"))) return null;
+    const paquete = dirname(dirname(realpathSync(bin)));
+    if (JSON.parse(readFileSync(join(paquete, "package.json"), "utf8")).name !== "@deepseek-ai/dsh") return null;
+    return { paquete, dist: realpathSync(dist) };
+  } catch {
+    return null;
+  }
+}
+
 /** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
 export function armarCanalesPrivado(modelos?: DepsModelo): void {
   const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
@@ -207,6 +225,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     gid: process.getgid?.() ?? 0,
     claude: claude ?? "",
     sistema: sistemaDe(lstatSync, readlinkSync),
+    dsh: () => carpetasDsh(env, home),
     modelo: async (local) => {
       const m = await modeloPrivado(local, modelosPrivado);
       // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.

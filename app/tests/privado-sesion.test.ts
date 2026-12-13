@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { hallarClaude } from "../electron/binario.ts";
 import { lineaUsuario } from "../electron/lider-arma.ts";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
-import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { entornoDshPrivado, entornoPrivado, type CarpetasDsh, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { RED } from "../electron/privado/red.ts";
 import * as registro from "../electron/privado/registro.ts";
 import { CADA_SALUD_MS, crearPrivado, destinoResolv, validarMcpJson, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
@@ -125,14 +125,14 @@ const sistema: RutaSistema[] = [
   { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
 ];
 
-function doble(t: TestContext, resolver = async () => modelo, salud = async (_url: string) => true, resolvConf?: string) {
+function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, salud = async (_url: string) => true, resolvConf?: string, dsh?: () => CarpetasDsh | null) {
   const raiz = carpeta(t);
   const eventos: EventoPrivado[] = [];
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
     boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
-    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud, resolvConf,
+    uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud, resolvConf, dsh,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
       const hijo = new ProcesoFalso();
@@ -142,6 +142,37 @@ function doble(t: TestContext, resolver = async () => modelo, salud = async (_ur
   });
   return { raiz, privado, procesos, eventos, turnos };
 }
+
+test("un chat de dsh lanza el puente con su entorno y lo de dsh, sin claude ni mcp.json", async (t) => {
+  const carpetas = { paquete: "/opt/prueba/node_modules/@deepseek-ai/dsh", dist: "/opt/prueba/app/dist-electron" };
+  let hay: CarpetasDsh | null = carpetas;
+  const conNiveles = { ...modelo, effort: "high", niveles: ["low", "xhigh"] };
+  const { raiz, privado, procesos, eventos } = doble(t, async () => conNiveles, undefined, undefined, () => hay);
+  t.after(() => privado.cerrar());
+  // Un `mcp.json` de claude roto no le toca nada a dsh.
+  mkdirSync(join(raiz, "estado", "claude"), { recursive: true });
+  writeFileSync(join(raiz, "estado", "claude", "mcp.json"), "{roto");
+  const { id } = privado.nuevo("general", "dsh");
+  assert.equal(privado.listar().chats[0].arnes, "dsh");
+  await privado.enviar(id, "hola");
+  const { args, opciones, hijo } = procesos[0];
+  assert.deepEqual(opciones.env, entornoDshPrivado(conNiveles));
+  const puente = args.indexOf("/opt/trama/app/dist-electron/dsh-puente.js");
+  assert.equal(args[puente - 1], "/usr/bin/node");
+  assert.equal(args[args.indexOf("--modelo") + 1], "dsh:ollama/prueba-local");
+  assert.equal(args[args.indexOf("--effort") + 1], "xhigh");
+  assert.equal(args[args.indexOf("--cwd") + 1], "/boveda/proyectos/general");
+  assert.equal(args[args.indexOf(carpetas.paquete) + 1], "/opt/trama/dsh");
+  assert.equal(args[args.indexOf(carpetas.dist) + 1], "/opt/trama/app/dist-electron");
+  assert.ok(!args.includes("--permission-mode"));
+  assert.ok(!eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "aviso"));
+  hijo.linea({ type: "result", is_error: false });
+  // Sin dsh instalado no se lanza nada.
+  hay = null;
+  const otro = privado.nuevo("general", "dsh").id;
+  await assert.rejects(privado.enviar(otro, "hola"), { message: "falta" });
+  assert.equal(procesos.length, 1);
+});
 
 test("el líder privado usa un proceso por vez y retoma chats con turnos", async (t) => {
   const { privado, procesos, eventos, turnos } = doble(t);

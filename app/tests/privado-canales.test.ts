@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { DepsModelo } from "../electron/privado-modelo.ts";
 
@@ -39,6 +42,25 @@ test("sitioDe: con XDG puestos y sin ellos; el runtime tal cual", () => {
     base: "/casa/prueba/.local/share/trama/boveda", runtime: "", nodo: "/n/node", guion: "/g/guardian.js",
     entornoNodo: { ELECTRON_RUN_AS_NODE: "1" }, host: "127.0.0.1", puerto: 9000,
   });
+});
+
+test("carpetasDsh: el paquete real de dsh y la dist de la app, o null", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), "trama-privado-carpetas-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const paquete = join(raiz, "lib", "node_modules", "@deepseek-ai", "dsh");
+  const dist = join(raiz, "app", "dist-electron");
+  for (const d of [join(paquete, "lib"), join(raiz, "bin"), dist]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(paquete, "package.json"), JSON.stringify({ name: "@deepseek-ai/dsh" }));
+  writeFileSync(join(paquete, "lib", "bin.js"), "");
+  writeFileSync(join(dist, "dsh-puente.js"), "");
+  symlinkSync(join(paquete, "lib", "bin.js"), join(raiz, "bin", "dsh"));
+  const env = { HILOS_DSH: join(raiz, "bin", "dsh") };
+  assert.deepEqual(canales.carpetasDsh(env, raiz, dist, "/bin/sh"), { paquete, dist });
+  assert.equal(canales.carpetasDsh(env, raiz, dist, join(raiz, "sin-node")), null);
+  assert.equal(canales.carpetasDsh(env, raiz, join(raiz, "app.asar", "dist-electron"), "/bin/sh"), null);
+  assert.equal(canales.carpetasDsh({ HILOS_DSH: join(raiz, "no-hay") }, raiz, dist, "/bin/sh"), null);
+  writeFileSync(join(paquete, "package.json"), JSON.stringify({ name: "otro" }));
+  assert.equal(canales.carpetasDsh(env, raiz, dist, "/bin/sh"), null);
 });
 
 test("sistemaDe: enlaces con su destino, carpetas, y lo que falta o no se lee se omite", () => {

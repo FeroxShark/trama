@@ -522,7 +522,7 @@ const trama = typeof process !== "undefined" && process.type === "renderer" && p
     bloquear: (): Promise<void> => invocar("privado:bloquear"),
     listar: () => invocar("privado:listar"),
     crearProyecto: (nombre: string) => invocar("privado:crearProyecto", nombre),
-    nuevo: (proyecto: string) => invocar("privado:nuevo", proyecto),
+    nuevo: (proyecto: string, opciones?: { arnes: "claude" | "dsh" }) => invocar("privado:nuevo", proyecto, opciones),
     historial: (id: string) => invocar("privado:historial", id),
     enviar: (id: string, texto: string) => invocar("privado:enviar", id, texto),
     parar: (id: string): Promise<void> => invocar("privado:parar", id),

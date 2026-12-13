@@ -6,9 +6,9 @@ import { isUint8Array } from "node:util/types";
 import { crearBloqueo } from "./bloqueo.ts";
 import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesion, type Sitio } from "./boveda.ts";
 import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
-import type { RutaSistema } from "./lanzador.ts";
+import type { CarpetasDsh, RutaSistema } from "./lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "./sesion.ts";
-import { usadosDeHistorial } from "./registro.ts";
+import { usadosDeHistorial, type Arnes } from "./registro.ts";
 import type { Pantalla } from "./pantalla.ts";
 
 /** Cada cuánto se vuelve a mirar si Moonlight está conectado, con la bóveda abierta. */
@@ -58,7 +58,9 @@ export type Deps = {
   gid: number;
   claude: string;
   sistema: RutaSistema[];
-  modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string }>;
+  /** Lo que necesita un chat de dsh (ver {@link CarpetasDsh}); `null` si no está instalado. */
+  dsh?(): CarpetasDsh | null;
+  modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
   /** `true` si el modelo contesta: se mira mientras corre un turno. */
   salud(url: string): Promise<boolean>;
   /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
@@ -377,7 +379,7 @@ export function crearManejadores(deps: Deps) {
         });
         if (actual.cierre) return actual.pantalla ?? null;
         actual.privado = partes.crearPrivado({
-          boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema,
+          boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema, dsh: deps.dsh,
           modelo: async () => {
             const localActual = leerAjustes(deps.rutaAjustes).local;
             cargandoModelo = true;
@@ -432,9 +434,11 @@ export function crearManejadores(deps: Deps) {
       activo().privado.crearProyecto(nombre);
       return exito;
     }),
-    "privado:nuevo": (proyecto: unknown) => intentar(() => {
+    "privado:nuevo": (proyecto: unknown, opciones?: unknown) => intentar(() => {
       texto(proyecto);
-      return { ...exito, id: activo().privado.nuevo(proyecto).id };
+      // Sólo se elige el arnés; el valor lo valida el registro (código `nombre`).
+      if (opciones !== undefined && (!objeto(opciones) || Object.keys(opciones).some((k) => k !== "arnes"))) return fallo("falta");
+      return { ...exito, id: activo().privado.nuevo(proyecto, opciones?.arnes as Arnes | undefined).id };
     }),
     "privado:historial": (id: unknown) => intentar(() => {
       chat(id);

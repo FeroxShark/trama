@@ -57,7 +57,7 @@ function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNull
         return {
           listar: () => ({ v: 1, proyectos: ["general"], chats: [chat] }),
           crearProyecto(nombre) { llamadas.push(["proyecto", nombre]); },
-          nuevo(proyecto) { llamadas.push(["nuevo", proyecto]); return { id }; },
+          nuevo(proyecto, arnes) { llamadas.push(arnes ? ["nuevo", proyecto, arnes] : ["nuevo", proyecto]); return { id }; },
           historial: () => items,
           async enviar(id, texto) { llamadas.push(["enviar", id, texto]); d.alTurno(true); },
           parar(id) { llamadas.push(["parar", id]); },
@@ -237,6 +237,18 @@ test("cada canal de chat toca el reloj y conserva los datos y códigos permitido
   assert.deepEqual(await m["privado:borrar"](id), { ok: false, error: "ocupado" });
   assert.deepEqual(m["privado:tocar"](), ok);
   assert.equal(llamadas.filter((llamada) => llamada === "tocar").length, 8);
+});
+
+test("privado:nuevo sólo acepta elegir el arnés, y el lanzamiento recibe lo de dsh", async (t) => {
+  const dsh = () => ({ paquete: "/x/node_modules/@deepseek-ai/dsh", dist: "/x/dist-electron" });
+  const { m, llamadas, lider } = preparar(t, (deps) => { deps.dsh = dsh; });
+  await m["privado:abrir"](frase);
+  assert.equal(lider().dsh, dsh);
+  llamadas.length = 0;
+  assert.deepEqual(m["privado:nuevo"]("general", { arnes: "dsh" }), { ok: true, id });
+  for (const opciones of [null, "dsh", [], { arnes: "dsh", nube: true }, { modelo: "x" }])
+    assert.deepEqual(m["privado:nuevo"]("general", opciones), falta, JSON.stringify(opciones));
+  assert.deepEqual(llamadas.filter((x) => Array.isArray(x) && x[0] === "nuevo"), [["nuevo", "general", "dsh"]]);
 });
 
 test("adjuntos bajo la raíz, nombres acotados y colisiones sin pisar archivos", async (t) => {
