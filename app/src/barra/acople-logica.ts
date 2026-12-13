@@ -302,6 +302,11 @@ export function normalizar(x: unknown): Acople {
       }
     }
   }
+  // «Misión» hereda también el tamaño de «Contexto»: con los demás en px, un peso de 1 la dejaría aplastada.
+  if (antesDeMision && !("mision" in cerrados) && esObjeto(x.partes)) {
+    const v = x.partes.contexto;
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) partes.mision = v;
+  }
 
   let plegados: PanelId[];
   if (Array.isArray(x.plegados)) {

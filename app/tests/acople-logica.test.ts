@@ -491,6 +491,12 @@ describe("Misión: el panel de fábrica", () => {
     assert.deepEqual(a.plegados, ["mision"]);
   });
 
+  test("hereda el tamaño de Contexto: con las otras partes en px no queda aplastada", () => {
+    const a = normalizar({ zonas: { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] }, partes: { contexto: 420, cupo: 180, tablero: 260 }, plegados: [] });
+    esAcomodoValido(a);
+    assert.deepEqual(a.partes, { mision: 420, cupo: 180, tablero: 260 });
+  });
+
   test("quien tenía Contexto cerrado sigue sin panel; lo guardado con Misión no se toca", () => {
     const a = normalizar({ zonas: { izq: ["chats"], der: ["cupo", "tablero"], abajo: [] }, cerrados: { contexto: "der" } });
     esAcomodoValido(a);
