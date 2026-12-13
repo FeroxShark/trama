@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Privado: el límite de contexto ya no queda en 32 768 si el modelo estaba cargando.
+
 ## 0.3.57
 
 - Privado: el dictado ya no usa una carpeta de la bóveda; más protección contra atajos de archivo.

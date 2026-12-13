@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
-import { depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
@@ -19,6 +19,8 @@ function dobles(opciones: {
   cargar?: () => Promise<void>;
   estado?: number | null;
   ctx?: number;
+  ctxUnit?: (unit: string) => Promise<number | null>;
+  esperar?: (ms: number) => Promise<void>;
   niveles?: string[] | null;
   sinVolcado?: boolean;
 } = {}) {
@@ -47,6 +49,8 @@ function dobles(opciones: {
       usados.push(`leerCtx:${url}`);
       return opciones.ctx ?? null;
     },
+    ...(opciones.ctxUnit ? { ctxUnit: opciones.ctxUnit } : {}),
+    esperar: opciones.esperar ?? (async () => {}),
     ...(opciones.niveles !== undefined
       ? {
           async leerNiveles(url: string) {
@@ -114,8 +118,8 @@ test("Qwen 4 rechaza slots abierto antes de consultar el contexto y rechaza una 
   assert.deepEqual(remoto.usados, []);
 });
 
-test("Qwen 4 usa 32768 sin contexto publicado y esconde el motivo de un arranque fallido", async () => {
-  assert.equal((await modeloPrivado("ollama:qwen4", dobles({ qwen: qwen4 }).d)).ctx, 32768);
+test("Qwen 4 usa 131072 (nunca 32768) sin contexto publicado y esconde el motivo de un arranque fallido", async () => {
+  assert.equal((await modeloPrivado("ollama:qwen4", dobles({ qwen: qwen4 }).d)).ctx, CTX_QWEN4_DEFECTO);
   const { d, usados } = dobles({ qwen: qwen4, cargar: async () => { throw new Error("detalle interno"); } });
   await assert.rejects(modeloPrivado("ollama:qwen4", d), { codigo: "modelo", message: "modelo" });
   assert.deepEqual(usados, ["levantar:qwen4"]);
@@ -537,4 +541,96 @@ test("modeloPrivado propaga niveles en sus dos ramas y no pide /props si /slots 
   const slots = dobles({ qwen: qwen4, estado: 200, niveles });
   await assert.rejects(modeloPrivado("ollama:qwen4", slots.d), { codigo: "slots" });
   assert.deepEqual(slots.usados, ["levantar:qwen4", `sondear:${qwen4.url}/slots`]);
+});
+
+test("ctxDeEntornoUnit saca LLAMA_CTX de la salida de systemctl show", () => {
+  assert.equal(ctxDeEntornoUnit("Environment=LLAMA_CTX=131072\n"), 131072);
+  assert.equal(ctxDeEntornoUnit('Environment=FOO=1 "LLAMA_CTX=65536" BAR=2\n'), 65536);
+  assert.equal(ctxDeEntornoUnit("Environment=FOO=1 LLAMA_CTX=262144 BAR=2\n"), 262144);
+  assert.equal(ctxDeEntornoUnit("Environment=OTRO_LLAMA_CTX=999\n"), null);
+  assert.equal(ctxDeEntornoUnit("Environment=LLAMA_CTX=0\n"), null);
+  assert.equal(ctxDeEntornoUnit("Environment=LLAMA_CTX=abc\n"), null);
+  assert.equal(ctxDeEntornoUnit("Environment=\n"), null);
+});
+
+test("modeloPrivado reintenta /props tras 503 hasta obtener 131072 y no cae en 32768", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  let intentos = 0;
+  const { d } = dobles({ qwen: qwen4, qwenSc: qwen4Sc, estado: 501 });
+  delete d.esperar;
+  d.leerCtx = async () => {
+    intentos++;
+    if (intentos < 3) {
+      setImmediate(() => t.mock.timers.tick(1000));
+      return null;
+    }
+    return 131072;
+  };
+  const r = await modeloPrivado(QWEN4_SC, d);
+  assert.equal(r.ctx, 131072);
+  assert.equal(intentos, 3);
+});
+
+test("si /props queda caído, modeloPrivado cae al LLAMA_CTX de la unit o a 131072 (nunca 32768)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const unitsPedidas: string[] = [];
+  let intentos = 0;
+  const { d } = dobles({
+    qwen: qwen4,
+    qwenSc: qwen4Sc,
+    estado: 501,
+    ctxUnit: async (unit) => {
+      unitsPedidas.push(unit);
+      return unit === UNIT_QWEN4_SC ? 98304 : null;
+    },
+  });
+  delete d.esperar;
+  d.leerCtx = async () => {
+    intentos++;
+    if (intentos === 1) setImmediate(() => t.mock.timers.tick(60_000));
+    return null;
+  };
+  assert.equal((await modeloPrivado(QWEN4_SC, d)).ctx, 98304);
+  assert.deepEqual(unitsPedidas, [UNIT_QWEN4_SC]);
+
+  intentos = 0;
+  assert.equal((await modeloPrivado("ollama:qwen4", d)).ctx, 131072);
+  assert.deepEqual(unitsPedidas, [UNIT_QWEN4_SC, UNIT_QWEN4]);
+});
+
+test("infoModeloPrivado mientras carga Qwen 4 muestra el contexto de la unit o 131072, nunca 32768", async () => {
+  const { d } = dobles({
+    qwen: qwen4,
+    qwenSc: qwen4Sc,
+    estado: 503,
+    ctxUnit: async (unit) => (unit === UNIT_QWEN4_SC ? 131072 : 65536),
+  });
+  const cargandoSc = await infoModeloPrivado(QWEN4_SC, d);
+  assert.equal(cargandoSc.estado, "cargando");
+  assert.equal(cargandoSc.ctx, 131072);
+
+  const cargandoNormal = await infoModeloPrivado("ollama:qwen4", d, { cargando: true });
+  assert.equal(cargandoNormal.estado, "cargando");
+  assert.equal(cargandoNormal.ctx, 65536);
+
+  const sinUnit = dobles({ qwen: qwen4, estado: 503 });
+  assert.equal((await infoModeloPrivado("ollama:qwen4", sinUnit.d)).ctx, 131072);
+});
+
+test("depsModeloDeVerdad lee LLAMA_CTX de la unit una sola vez y cae a 131072 si falla", { skip: process.platform !== "linux" }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "trama-privado-ctx-unit-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const llamadas = join(home, "llamadas");
+  writeFileSync(
+    join(home, "systemctl"),
+    '#!/bin/sh\nprintf "%s\\n" "$*" >> "$LLAMADAS"\nif [ "$2" = show ] && [ "$5" = "qwen-llama-server-qwen4-sincensura.service" ]; then\n  printf "Environment=FOO=1 LLAMA_CTX=131072\\n"\n  exit 0\nfi\nexit 1\n',
+    { mode: 0o700 },
+  );
+  const d = depsModeloDeVerdad({ PATH: home, LLAMADAS: llamadas }, home);
+  assert.equal(await d.ctxUnit!(UNIT_QWEN4_SC), 131072);
+  assert.equal(await d.ctxUnit!(UNIT_QWEN4_SC), 131072);
+  assert.equal(await d.ctxUnit!(UNIT_QWEN4), null);
+  assert.equal(await d.ctxUnit!(UNIT_QWEN4), null);
+  const lineas = readFileSync(llamadas, "utf8").trim().split("\n");
+  assert.equal(lineas.length, 2);
 });

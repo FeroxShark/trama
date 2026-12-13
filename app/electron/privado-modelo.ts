@@ -50,6 +50,20 @@ type Qwen4 = { url: string; modelo: string };
 
 export const QWEN4_SC = "qwen4-sincensura";
 const NOMBRE_QWEN4_SC = "Qwen 4 sin censura";
+export const CTX_QWEN4_DEFECTO = 131072;
+const REINTENTO_PROPS_MS = 1000;
+const TOPE_PROPS_MS = 60_000;
+
+const unitDeQwen = (tipo: "qwen4" | "qwen4-sc") => (tipo === "qwen4-sc" ? UNIT_QWEN4_SC : UNIT_QWEN4);
+
+/** Saca `LLAMA_CTX=<n>` de la salida de `systemctl --user show -p Environment <unit>`. */
+export function ctxDeEntornoUnit(salida: string): number | null {
+  const texto = salida.replace(/^Environment=/m, "");
+  const m = /(?:^|[\s"])LLAMA_CTX=(\d+)(?=$|[\s"])/.exec(texto);
+  if (!m) return null;
+  const ctx = Number(m[1]);
+  return Number.isSafeInteger(ctx) && ctx > 0 ? ctx : null;
+}
 
 /** La declaración válida tiene prioridad. En Linux también alcanza con tener instalada la unit. */
 export function qwen4Disponible({ declarado, hayUnit, urlEntorno, plat, modelo = "qwen4" }: {
@@ -95,6 +109,10 @@ export type DepsModelo = DepsSeleccion & {
   leerModelos?: (url: string) => Promise<string[] | null>;
   /** URL y `ctx` configurados de un local sin cargar el modelo en la GPU. */
   destino?: (id: string) => Promise<{ url: string; ctx: number } | null>;
+  /** `LLAMA_CTX` de la unit de systemd de Qwen 4, o `null` si no se puede leer. */
+  ctxUnit?: (unit: string) => Promise<number | null>;
+  /** Pausa entre reintentos de `/props` mientras el modelo termina de cargar. */
+  esperar?: (ms: number) => Promise<void>;
   /** El proceso que escucha en ese puerto del loopback no puede volcar memoria. */
   sinVolcado(puerto: number): Promise<boolean>;
 };
@@ -114,9 +132,9 @@ export function limiteVolcado(textoDeLimits: string): number | null {
 /** Con un límite menor que una página, ni el kernel ni systemd-coredump guardan nada. */
 const PAGINA = 4096;
 
-function salidaDe(cmd: string, args: string[]): Promise<string> {
+function salidaDe(cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((ok, mal) => {
-    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (error, salida) => (error ? mal(error) : ok(String(salida))));
+    execFile(cmd, args, { windowsHide: true, timeout: 5000, ...(env ? { env } : {}) }, (error, salida) => (error ? mal(error) : ok(String(salida))));
   });
 }
 
@@ -144,6 +162,7 @@ async function protegerDelVolcado(puerto: number): Promise<boolean> {
 
 export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsModelo {
   const plat = plataformaActual();
+  const ctxUnitCache = new Map<string, Promise<number | null>>();
   return {
     declarados: () => localesDeclarados(env, home),
     existe: (ruta) => existsSync(join(home, ruta)),
@@ -227,6 +246,17 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
       }
     },
     destino: (id) => destinoLocal(id).catch(() => null),
+    ctxUnit: (unit) => {
+      if (process.platform !== "linux") return Promise.resolve(null);
+      let p = ctxUnitCache.get(unit);
+      if (!p) {
+        p = salidaDe("systemctl", ["--user", "show", "-p", "Environment", unit], env)
+          .then(ctxDeEntornoUnit)
+          .catch(() => null);
+        ctxUnitCache.set(unit, p);
+      }
+      return p;
+    },
     sinVolcado: async (puerto) => process.platform === "linux" && protegerDelVolcado(puerto),
   };
 }
@@ -312,7 +342,7 @@ export async function infoModeloPrivado(
   if (esQwen) {
     url = sel.local.url;
     alias = sel.local.modelo;
-    ctxBase = estado.ctxConocido ?? 32768;
+    ctxBase = estado.ctxConocido ?? await ctxReservaQwen4(sel.tipo, d);
   } else {
     const dest = (await d.destino?.(sel.local.id).catch(() => null)) ?? null;
     url = dest?.url ?? sel.local.url ?? "http://127.0.0.1:8080";
@@ -343,6 +373,27 @@ export async function infoModeloPrivado(
   return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
 }
 
+async function ctxReservaQwen4(tipo: "qwen4" | "qwen4-sc", d: Pick<DepsModelo, "ctxUnit">): Promise<number> {
+  const deUnit = (await d.ctxUnit?.(unitDeQwen(tipo)).catch(() => null)) ?? null;
+  return deUnit !== null && Number.isSafeInteger(deUnit) && deUnit > 0 ? deUnit : CTX_QWEN4_DEFECTO;
+}
+
+async function leerCtxConReintento(propsUrl: string, d: Pick<DepsModelo, "leerCtx" | "esperar">): Promise<number | null> {
+  const esperar = d.esperar ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
+  const inicio = Date.now();
+  let esperado = 0;
+  while (true) {
+    const ctx = await d.leerCtx(propsUrl);
+    if (ctx !== null) return ctx;
+    const transcurrido = Math.max(Date.now() - inicio, esperado);
+    const queda = TOPE_PROPS_MS - transcurrido;
+    if (queda <= 0) return null;
+    const pausa = Math.min(REINTENTO_PROPS_MS, queda);
+    await esperar(pausa);
+    esperado += pausa;
+  }
+}
+
 export async function modeloPrivado(local: string | null, d: DepsModelo = depsModeloDeVerdad()): Promise<ModeloPrivado> {
   let resultado: ModeloPrivado;
   let estado: number | null;
@@ -352,12 +403,13 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
     if (elegido.tipo === "qwen4" || elegido.tipo === "qwen4-sc") {
       const { url, modelo } = elegido.local;
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
-      await d.levantarQwen4(elegido.local, elegido.tipo === "qwen4-sc" ? UNIT_QWEN4_SC : UNIT_QWEN4);
+      await d.levantarQwen4(elegido.local, unitDeQwen(elegido.tipo));
       estado = await d.sondear(new URL("/slots", url).href);
       const propsUrl = new URL("/props", url).href;
-      const ctx = estado === 200 ? null : await d.leerCtx(propsUrl);
+      const ctx = estado === 200 ? null : await leerCtxConReintento(propsUrl, d);
       const niveles = estado === 200 ? null : (await d.leerNiveles?.(propsUrl)) ?? null;
-      resultado = { url, ctx: ctx ?? 32768, modelo, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };
+      const ctxFinal = ctx ?? (estado === 200 ? CTX_QWEN4_DEFECTO : await ctxReservaQwen4(elegido.tipo, d));
+      resultado = { url, ctx: ctxFinal, modelo, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };
     } else {
       const { id } = elegido.local;
       const { url, ctx, niveles } = await d.asegurar(id);
