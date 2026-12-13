@@ -1,7 +1,7 @@
 // El armado del panel «Misión» (PanelMision.tsx): la barra de pasos, lo que está en marcha y lo ya hecho, a partir de la bitácora de la sesión
 // (`pa --sesion`), las corridas del líder y las preguntas del tablero. Puro, con extensión en los imports: lo prueba tests/mision.test.ts.
 // Acá no hay ninguna acción para integrar ni aprobar: integran y publican los agentes; la persona contesta preguntas y, a lo sumo, deshace.
-import type { Hilo } from "../datos/contrato.ts";
+import type { Hilo, Uso } from "../datos/contrato.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 
 /** Cuántas cosas de «Ya hecho» se muestran. */
@@ -77,4 +77,42 @@ export function armarMision(o: { sesion: SesionLider; nombreLider: string; hilos
     hecho: hecho.slice(0, TOPE_HECHO),
     hechoTotal: hecho.length,
   };
+}
+
+// --- El pie: una línea de cupo ----------------------------------------------------------------------------------------------------------------
+
+/** Desde acá Claude está por quedarse: se nombra quién tiene lugar. */
+export const CUPO_ALTO = 90;
+
+export type LineaCupo = { pct: number; ventana: "5h" | "7d"; alto: boolean; /** La otra suscripción con más libre, si Claude está alto. */ otra: { nombre: string; libre: number } | null };
+
+/** El % usado de una suscripción: el de su grupo con más lugar (cada grupo, el de su ventana más llena). `null`: sin dato o marcada agotada. */
+function usadoDe(s: NonNullable<Extract<Uso, { ts: number }>["suscripciones"]>[number], ahora: number): number | null {
+  const peor = (ventanas: readonly { pct: number | null }[] | undefined): number | null => {
+    const l = (ventanas ?? []).flatMap((v) => (v.pct === null ? [] : [v.pct]));
+    return l.length ? Math.max(...l) : null;
+  };
+  if (s.agotado && s.agotado > ahora) return null;
+  const grupos = s.grupos?.length ? s.grupos.filter((g) => !(g.agotado && g.agotado > ahora)).map((g) => peor(g.ventanas)) : [peor(s.ventanas)];
+  const l = grupos.filter((x): x is number => x !== null);
+  return l.length ? Math.min(...l) : null;
+}
+
+export function lineaCupo(uso: Uso | null | undefined, ahora: number): LineaCupo | null {
+  if (!uso || "error" in uso) return null;
+  const cinco = uso.five_hour?.pct ?? null;
+  const semana = uso.seven_day?.pct ?? null;
+  // La semana, salvo que las 5 horas sean lo que frena.
+  const ventana = cinco !== null && cinco >= CUPO_ALTO && cinco > (semana ?? 0) ? "5h" : semana !== null ? "7d" : "5h";
+  const pct = ventana === "5h" ? cinco : semana;
+  if (pct === null) return null;
+  const alto = pct >= CUPO_ALTO;
+  let otra: LineaCupo["otra"] = null;
+  if (alto)
+    for (const s of uso.suscripciones ?? []) {
+      if (s.proveedor === "claude") continue;
+      const u = usadoDe(s, ahora);
+      if (u !== null && u < CUPO_ALTO && (!otra || 100 - u > otra.libre)) otra = { nombre: s.nombre, libre: Math.round(100 - u) };
+    }
+  return { pct: Math.round(pct), ventana, alto, otra };
 }

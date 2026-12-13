@@ -234,6 +234,8 @@ const CAPTURAS = [
   "salir-ocupados",
   // El panel de contexto a la derecha de un líder abierto, con sus 3 workers; a 800 px (ancho intermedio) ocupa el lugar de la conversación.
   // `-cat`: una categoría del líder y del primer worker abiertas; `-skills`: el catálogo de skills (`HILOS_VARIANTE=buscar`: con una búsqueda).
+  // El panel «Misión» (`HILOS_VARIANTE=contexto`: con el contexto desplegado; `privado` lo muestra en Privado).
+  "mision",
   "contexto-panel",
   "contexto-panel-cat",
   "contexto-panel-ayuda",
@@ -382,7 +384,7 @@ export const MODO = {
   fixtures: q.has("fixtures") ? q.get("fixtures") !== "0" : true,
   /** La vista de la barra al abrir (preferencias.json): todo o sólo líderes. */
   /** El panel de contexto (a la derecha) a la vista al abrir (preferencias.json); sin nada guardado, oculto. */
-  consumo: q.get("consumo") === "1" || (captura?.startsWith("contexto") ?? false) || (captura?.startsWith("acople-app") ?? false) || captura === "acople-cupo" || captura === "acople-tablero" || (captura?.startsWith("acople-angosto") ?? false) || captura === "worker-vista-rutas" || captura === "privado",
+  consumo: q.get("consumo") === "1" || captura === "mision" || (captura?.startsWith("contexto") ?? false) || (captura?.startsWith("acople-app") ?? false) || captura === "acople-cupo" || captura === "acople-tablero" || (captura?.startsWith("acople-angosto") ?? false) || captura === "worker-vista-rutas" || captura === "privado",
   /** Cómo se llama esta máquina (lo pasa el main con datos reales): va en la ficha de cada worker. */
   maquina: q.get("maquina"),
   /** La ventana es cliente del motor (electron/ventana-cliente.ts): lo que se cae es el motor, no la PC. */

@@ -1,10 +1,11 @@
 // De dónde saca el panel «Misión» la bitácora de un líder: el main (`sesion:leer`) o, en bench y capturas, una de muestra.
 import { MODO } from "../modo";
 import { main, mensaje } from "../puente";
-import { SESION_VACIA, type SesionLider } from "../../electron/sesion-lider-texto";
+import type { SesionLider } from "../../electron/sesion-lider-texto";
 
 export type { SesionLider };
-export { SESION_VACIA };
+/** Sin bitácora (acá y no en electron/: aquel módulo arrastra el `pa` de Node, que la ventana no puede cargar). */
+export const SESION_VACIA: SesionLider = { objetivo: "", pendientes: [], integrado: [], hecho: [] };
 
 /** La de muestra de las capturas: un objetivo, pendientes abiertos y cerrados, lo integrado y lo publicado. */
 export function sesionFalsa(ahora: number): SesionLider {

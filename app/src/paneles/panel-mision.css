@@ -1,0 +1,541 @@
+/* El panel «Misión» (PanelMision.tsx). Tres pisos: lo que se desplaza, el contexto anclado y la línea de cupo. Las piezas del contexto
+   (mapa, barra apilada, colores por categoría) son las del panel de contexto. Ningún estado depende sólo del color: llevan palabra o ícono. */
+.ms {
+  font-variant-numeric: tabular-nums;
+}
+.ms button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ms button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.ms button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.ms :is(h3, h4, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-cuerpo {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  overflow: hidden auto;
+  padding: var(--esp-2) var(--esp-3) var(--esp-3);
+}
+.ms-cuerpo > * {
+  flex: none;
+}
+.ms-vacio {
+  padding: var(--esp-2) var(--esp-1);
+  color: var(--txt-4);
+}
+.ms-aviso {
+  color: var(--fallo-texto);
+  font-size: var(--letra-3);
+}
+
+/* --- El líder y la misión --- */
+.ms-lider {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-1);
+  color: var(--txt-4);
+}
+.ms-lider svg {
+  flex: none;
+  color: var(--acento);
+}
+.ms-lider b {
+  color: var(--txt-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ms-lider span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-lider .ms-lider-hace {
+  flex: none;
+  margin-left: auto;
+}
+.ms-mision {
+  padding: var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--sup-1);
+}
+.ms-mision h3 {
+  color: var(--txt-1);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ms-pasos {
+  display: flex;
+  gap: var(--esp-1);
+  margin-top: var(--esp-2-5);
+}
+.ms-pasos i {
+  height: 0.4375rem;
+  min-width: 0;
+  flex: 1;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+  transition: background var(--t-smooth);
+}
+.ms-pasos [data-s="hecho"] {
+  background: var(--ok);
+}
+.ms-pasos [data-s="marcha"] {
+  background: var(--fam-sonnet);
+}
+.ms-pasos [data-s="espera"] {
+  background: var(--aviso);
+}
+.ms-cuentas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2-5);
+  margin-top: var(--esp-2) !important;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+.ms-cuentas span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  white-space: nowrap;
+}
+.ms-cuentas [data-s="hecho"] svg {
+  color: var(--ok);
+}
+.ms-cuentas [data-s="marcha"] svg {
+  color: var(--fam-sonnet);
+}
+.ms-cuentas [data-s="espera"] svg {
+  color: var(--aviso);
+}
+.ms-cuentas b {
+  margin-left: auto;
+  color: var(--txt-1);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* --- El camino: el ícono sobre la línea punteada y la tarjeta --- */
+.ms-camino {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.ms-nodo {
+  display: grid;
+  position: relative;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: var(--esp-2);
+  animation: ms-entra var(--t-smooth) ease-out;
+}
+.ms-nodo:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.875rem;
+  bottom: calc(-1 * var(--esp-2) - 0.5rem);
+  left: 0.625rem;
+  border-left: 1px dashed var(--borde-5);
+}
+.ms-punto {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  height: 1.25rem;
+  margin-top: var(--esp-3);
+  color: var(--fam-sonnet);
+}
+.ms-nodo[data-s="espera"] .ms-punto {
+  color: var(--aviso);
+}
+.ms-nodo[data-s="mal"] .ms-punto {
+  color: var(--txt-4);
+}
+.ms-carta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2-5) var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--sup-1);
+}
+.ms-carta-boton {
+  width: 100%;
+  border: 0;
+  transition: background var(--t-snappy);
+}
+.ms-carta-boton:hover {
+  background: var(--sup-2);
+}
+.ms-carta-cab {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+.ms-carta-cab p {
+  flex: 1;
+}
+.ms-tit {
+  color: var(--txt-1);
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ms-carta-boton .ms-tit {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ms-meta {
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+  line-height: 1.4;
+}
+/* Corre ahora: la línea no dice cuánto falta (no se sabe), sólo que está vivo; el ícono y la palabra dicen lo mismo. */
+.ms-vivo {
+  height: 0.1875rem;
+  margin-top: var(--esp-1);
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, var(--fam-sonnet) 55%, var(--capa-track));
+}
+.ms-pregunta {
+  background: var(--decision-fondo);
+  box-shadow: inset 0 0 0 1px var(--decision-borde);
+}
+.ms-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+  margin-top: var(--esp-1-5);
+}
+.ms-op {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-height: 2rem;
+  padding: var(--esp-1) var(--esp-3);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--sup-3);
+  font-weight: 500;
+  transition: background var(--t-snappy);
+}
+.ms-op:hover:not(:disabled) {
+  background: var(--sup-4);
+}
+.ms-op[data-sugerida] {
+  box-shadow: inset 0 0 0 1px var(--aviso);
+}
+.ms-op small {
+  color: var(--decision-texto);
+  font-size: var(--letra-2);
+}
+.ms-link {
+  flex: none;
+  min-height: 1.75rem;
+  padding: 0 var(--esp-1);
+  border: 0;
+  background: none;
+  color: var(--txt-2) !important;
+  font-size: var(--letra-3);
+  text-decoration: underline;
+  text-decoration-color: var(--borde-6);
+  text-underline-offset: 0.2em;
+}
+.ms-link:hover:not(:disabled) {
+  color: var(--txt-1) !important;
+  text-decoration-color: currentColor;
+}
+.ms-link[data-armado] {
+  color: var(--decision-texto) !important;
+  font-weight: 600;
+}
+
+/* --- Ya hecho --- */
+.ms-hecho h4 {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--esp-1) var(--esp-1) var(--esp-1-5);
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+.ms-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2-5);
+  padding: var(--esp-1-5) var(--esp-1);
+  animation: ms-entra var(--t-smooth) ease-out;
+}
+.ms-fila > svg {
+  flex: none;
+  color: var(--ok);
+}
+.ms-fila[data-tipo="hecho"] > svg {
+  color: var(--txt-4);
+}
+.ms-fila > div {
+  min-width: 0;
+  flex: 1;
+}
+.ms-fila .ms-tit {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* --- El contexto anclado --- */
+.ms-dock {
+  display: flex;
+  max-height: 75%;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden auto;
+  padding: var(--esp-1-5) var(--esp-3) var(--esp-2-5);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--sup-1);
+  box-shadow: inset 0 1px 0 var(--borde-3);
+}
+.ms-dock > * {
+  flex: none;
+}
+.ms-dock .ms-dock-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: 2rem;
+  border: 0;
+  background: none;
+}
+.ms-dock-cab b {
+  flex: 1;
+  color: var(--txt-1);
+  font-weight: 600;
+}
+.ms-dock-cab span {
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+.ms-dock-cab svg {
+  color: var(--txt-4);
+  transition: transform var(--t-smooth);
+}
+.ms-dock[data-abierto] .ms-dock-cab svg {
+  transform: rotate(180deg);
+}
+.ms-dock-fila {
+  --nivel: var(--acento);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  padding-top: var(--esp-1);
+}
+.ms-dock-fila[data-nivel="casi"] {
+  --nivel: var(--decision-relleno);
+}
+.ms-dock-fila[data-nivel="lleno"] {
+  --nivel: var(--fallo-relleno);
+}
+.ms-anillo {
+  display: grid;
+  width: 5.75rem;
+  height: 5.75rem;
+  flex: none;
+  place-items: center;
+}
+.ms-anillo > * {
+  grid-area: 1 / 1;
+}
+.ms-anillo svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ms-anillo circle {
+  fill: none;
+  stroke-width: 3;
+}
+.ms-anillo b {
+  color: var(--txt-1);
+  font-size: var(--letra-7);
+  font-weight: 600;
+}
+.ms .ms-dock-fila .cp-mapa {
+  height: 5.75rem;
+  min-width: 0;
+  flex: 1;
+  aspect-ratio: auto;
+}
+.ms-dock .cp-bq {
+  padding: var(--esp-0-5, 0.125rem) var(--esp-1-5);
+}
+.ms-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--esp-2);
+  padding-top: var(--esp-1-5);
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+.ms-tokens strong[data-nivel="casi"] {
+  color: var(--decision-texto);
+}
+.ms-tokens strong[data-nivel="lleno"] {
+  color: var(--fallo-texto);
+}
+/* El desglose sube: la fila de la grilla pasa de 0 a su alto y empuja el piso hacia arriba. */
+.ms-desglose {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows var(--t-smooth) ease, visibility var(--t-smooth);
+}
+.ms-desglose > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.ms-dock[data-abierto] .ms-desglose {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.ms-desglose .cp-barra {
+  margin-top: var(--esp-3);
+}
+.ms .ms-leyenda {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--esp-1-5) var(--esp-4);
+  padding-top: var(--esp-2-5);
+}
+.ms-leyenda li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.ms-leyenda .cp-color {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+}
+.ms-leyenda span,
+.ms-pesa span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-leyenda b,
+.ms-pesa b {
+  color: var(--txt-1);
+  font-weight: 400;
+}
+.ms .ms-desglose h4 {
+  padding-top: var(--esp-3);
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+.ms-pesa li {
+  display: flex;
+  gap: var(--esp-2);
+  padding-top: var(--esp-1-5);
+}
+.ms-dock-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  padding-top: var(--esp-2);
+}
+.ms-dock-pie .cp-compactar {
+  padding: 0;
+}
+.ms .ms-cupo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: 2.25rem;
+  padding: var(--esp-1-5) var(--esp-4);
+  border: 0;
+  border-top: 1px solid var(--borde-2);
+  background: var(--sup-1);
+  color: var(--txt-3);
+  font-size: var(--letra-3);
+}
+.ms .ms-cupo:hover {
+  background: var(--sup-2);
+}
+.ms-cupo svg {
+  flex: none;
+}
+.ms-cupo[data-alto] svg {
+  color: var(--aviso);
+}
+
+/* --- El detalle de cupo o el contexto completo, dentro del panel --- */
+.ms-sub {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+}
+.ms .ms-volver {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--esp-1-5);
+  min-height: 2rem;
+  margin: var(--esp-1) var(--esp-3);
+  padding: 0 var(--esp-2);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+}
+
+@keyframes ms-entra {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-nodo,
+  .ms-fila {
+    animation: none;
+  }
+  .ms-desglose,
+  .ms-dock-cab svg,
+  .ms-pasos i,
+  .ms-dock .cp-bq {
+    transition: none;
+  }
+}

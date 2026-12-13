@@ -112,7 +112,8 @@ describe("preguntas", () => {
 
 describe("sin botones de integrar, confirmar ni aprobar", () => {
   test("el panel no pide integrar ni usa sus textos", () => {
-    const codigo = ["../src/paneles/PanelMision.tsx", "../src/paneles/mision-logica.ts"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+    // Sólo el código: los comentarios pueden decir que no hay forma de integrar.
+    const codigo = ["../src/paneles/PanelMision.tsx", "../src/paneles/mision-logica.ts"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")).join("\n");
     assert.doesNotMatch(codigo, /"integrar"|accion\.integrar|alCerrarWorker|aprobar|confirmarSi/i);
   });
 });

@@ -1,0 +1,589 @@
+// El panel derecho integrado, «Misión»: arriba el líder, el objetivo y la barra de pasos; en el medio lo que está en marcha, las preguntas y lo
+// ya hecho; abajo, siempre a la vista, el contexto (las piezas y las cuentas del panel de contexto) y una línea de cupo. No hay forma de
+// integrar ni de aprobar nada: eso lo hacen los agentes. El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowLeft, CircleCheck, CircleHelp, ChevronUp, Crown, Gauge, GitMerge, LoaderCircle, PanelRightClose, CircleDashed, Check, TriangleAlert, Hourglass, CircleSlash } from "lucide-react";
+import type { Hilo, Lider } from "../datos/contrato";
+import { fuenteContexto } from "../datos/contexto";
+import { fuentePaneles } from "../datos/paneles";
+import { fuenteTablero } from "../datos/fuenteTablero";
+import { useTableroVivo } from "../datos/tablero-vivo";
+import { leerSesion, SESION_VACIA, type SesionLider } from "../datos/sesion";
+import type { Item as ItemTablero, ItemId } from "../datos/tablero";
+import type { VistaApagados } from "../../electron/contexto-panel";
+import type { Categoria, Desglose } from "../../electron/contexto-desglose";
+import { useUso } from "../barra/useUso";
+import { PanelCupo } from "../barra/PanelCupo";
+import { useCompactar } from "../hilo/compactar";
+import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
+import { modeloDe, nombreModelo } from "../hilo/opciones";
+import { useAngosto } from "../angosto";
+import { cuando, duracion } from "../tiempo";
+import { mensaje } from "../puente";
+import { MODO } from "../modo";
+import { usePedidoSub } from "./contexto-pedido";
+import { locale, t } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { armarMision, lineaCupo, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { gruposDelProyecto, opcionesDe } from "./panel-tablero-logica";
+import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
+import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
+import "./contexto-panel.css";
+import "./panel-mision.css";
+
+/** Cada cuánto se relee la bitácora y se repinta lo que dice «hace N min». */
+const RELEER_MS = 8000;
+/** Cuánto queda pedido el segundo toque de «Deshacer». */
+const ARMADO_MS = 5000;
+/** Cuántas piezas entran en «Lo que más pesa». */
+const PESADAS = 5;
+
+const miles = (n: number) => n.toLocaleString(locale());
+const nombreCat = (c: Categoria) => t(`ctxp.cat.${c}` as "ctxp.cat.mensajes");
+const modeloCorto = (m: string | null | undefined) => (m ? nombreModelo(modeloDe(m) ?? m) : "");
+
+type Vista = "mision" | "contexto" | "cupo";
+type Contestada = { item: ItemTablero; texto: string };
+
+export type PropsMision = {
+  lider: Lider | null;
+  /** Los workers sin cerrar del líder (los del panel de contexto). */
+  workers: Hilo[];
+  /** Todos los hilos: de acá salen las corridas del líder, también las integradas. */
+  hilos: readonly Hilo[];
+  /** El slug de la carpeta del chat abierto y el mapa nombre → slug (como los usa el panel Tablero). */
+  carpeta: string | null;
+  slugs: Record<string, string>;
+  alCerrar: () => void;
+  alAbrirHilo: (id: string) => void;
+  acoplado?: boolean;
+};
+
+/** La bitácora del líder que se mira: al cambiar de líder, cada tanto y cuando cambian sus corridas. */
+function useSesion(id: string | null, firma: string): SesionLider {
+  const [leida, setLeida] = useState<{ id: string; s: SesionLider } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let vivo = true;
+    const leer = () => {
+      if (document.visibilityState === "hidden") return;
+      leerSesion(id).then(
+        (s) => vivo && setLeida((v) => (v?.id === id && JSON.stringify(v.s) === JSON.stringify(s) ? v : { id, s })),
+        () => {}, // Se queda con la última lectura buena.
+      );
+    };
+    leer();
+    const reloj = setInterval(leer, RELEER_MS);
+    return () => {
+      vivo = false;
+      clearInterval(reloj);
+    };
+  }, [id, firma]);
+  return leida && leida.id === id ? leida.s : SESION_VACIA;
+}
+
+function useAhora(): number {
+  const [ahora, setAhora] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const reloj = setInterval(() => setAhora(Math.floor(Date.now() / 1000)), 30_000);
+    return () => clearInterval(reloj);
+  }, []);
+  return ahora;
+}
+
+export const PanelMision = memo(function PanelMision({ lider, workers, hilos, carpeta, slugs, alCerrar, alAbrirHilo, acoplado = false }: PropsMision) {
+  useIdioma();
+  const angosto = useAngosto();
+  const ahora = useAhora();
+  const [vista, setVista] = useState<Vista>("mision");
+  const { uso } = useUso();
+  // El enlace de la burbuja de una llamada Agent: el subagente se ve en el panel de contexto, que acá adentro lo despliega.
+  const pedido = usePedidoSub();
+  useEffect(() => {
+    if (pedido) setVista("contexto");
+  }, [pedido?.n]);
+
+  const corridas = useMemo(() => (lider ? hilos.filter((h) => h.jefe_id === lider.id) : []), [hilos, lider?.id]);
+  const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
+  const sesion = useSesion(lider?.id ?? null, firma);
+  const tablero = useTableroVivo(true);
+  const preguntas = useMemo(() => (lider ? gruposDelProyecto(tablero.datos, carpeta, slugs).preguntas : []), [tablero.datos, carpeta, slugs, lider?.id]);
+  const mision = useMemo(
+    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, preguntas: preguntas.length }) : null),
+    [sesion, corridas, preguntas.length, lider?.id, lider?.nombre],
+  );
+  const cupo = lineaCupo(uso, ahora);
+
+  const sub = vista !== "mision";
+  return (
+    <aside className="cs ms" aria-label={t("mision.titulo")} data-acoplado={acoplado ? "" : undefined}>
+      {acoplado ? null : (
+        <header className="cp-cab">
+          <button type="button" className="lado" aria-label={angosto ? t("comun.aLista") : t("mision.ocultar")} data-tip={angosto ? t("comun.aLista") : t("mision.ocultar")} onClick={alCerrar}>
+            {angosto ? <ArrowLeft size={18} strokeWidth={1.8} /> : <PanelRightClose size={16} strokeWidth={1.8} />}
+          </button>
+          <b>{t("mision.titulo")}</b>
+        </header>
+      )}
+      {sub ? (
+        <div className="ms-sub">
+          <button type="button" className="ms-volver" onClick={() => setVista("mision")}>
+            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+            {t("mision.volver")}
+          </button>
+          {vista === "cupo" ? <PanelCupo /> : <PanelContexto acoplado lider={lider} workers={workers} alCerrar={alCerrar} alAbrirHilo={alAbrirHilo} />}
+        </div>
+      ) : (
+        <>
+          <div className="ms-cuerpo">
+            {!lider || !mision ? (
+              <p className="ms-vacio">{t("mision.sinLider")}</p>
+            ) : (
+              <Contenido
+                key={lider.id}
+                lider={lider}
+                mision={mision}
+                preguntas={preguntas}
+                releerTablero={tablero.releer}
+                errorTablero={tablero.error}
+                ahora={ahora}
+                alAbrirHilo={alAbrirHilo}
+              />
+            )}
+          </div>
+          {lider ? <ContextoAnclado key={lider.id} lider={lider} alVerTodo={() => setVista("contexto")} /> : null}
+          <button type="button" className="ms-cupo" data-alto={cupo?.alto ? "" : undefined} onClick={() => setVista("cupo")}>
+            {cupo?.alto ? <TriangleAlert size={14} strokeWidth={2} aria-hidden /> : <Gauge size={14} strokeWidth={2} aria-hidden />}
+            <span>
+              {!cupo
+                ? t("mision.cupo.sinDato")
+                : t(cupo.ventana === "7d" ? "mision.cupo.semana" : "mision.cupo.cinco", { pct: cupo.pct })}
+              {cupo?.otra ? ` · ${t("mision.cupo.otra", { nombre: cupo.otra.nombre, pct: cupo.otra.libre })}` : ""}
+            </span>
+          </button>
+        </>
+      )}
+    </aside>
+  );
+});
+
+// --- El medio -----------------------------------------------------------------------------------------------------------------------------------
+
+function Contenido({
+  lider,
+  mision,
+  preguntas,
+  releerTablero,
+  errorTablero,
+  ahora,
+  alAbrirHilo,
+}: {
+  lider: Lider;
+  mision: Mision;
+  preguntas: ItemTablero[];
+  releerTablero: () => void;
+  errorTablero: string | null;
+  ahora: number;
+  alAbrirHilo: (id: string) => void;
+}) {
+  const { pasos } = mision;
+  const [ocupados, setOcupados] = useState<ReadonlySet<ItemId>>(new Set());
+  const [contestadas, setContestadas] = useState<readonly Contestada[]>([]);
+  const [falla, setFalla] = useState<string | null>(null);
+
+  const tocarPregunta = async (id: ItemId, accion: () => Promise<void>, despues: () => void) => {
+    if (ocupados.has(id)) return;
+    setOcupados((s) => new Set(s).add(id));
+    setFalla(null);
+    try {
+      await accion();
+      despues();
+      releerTablero();
+    } catch (e) {
+      setFalla(t("ptab.error.accion", { motivo: mensaje(e) }));
+    } finally {
+      setOcupados((s) => {
+        const n = new Set(s);
+        n.delete(id);
+        return n;
+      });
+    }
+  };
+  const contestar = (item: ItemTablero, opcion: string, texto: string) =>
+    tocarPregunta(
+      item.id,
+      () => fuenteTablero.responder(item.id, { tipo: "pregunta", opcion }),
+      () => setContestadas((l) => [...l.filter((c) => c.item.id !== item.id), { item, texto }]),
+    );
+  const cambiar = (item: ItemTablero) =>
+    tocarPregunta(
+      item.id,
+      () => fuenteTablero.responder(item.id, null),
+      () => setContestadas((l) => l.filter((c) => c.item.id !== item.id)),
+    );
+
+  const abiertas = preguntas.filter((p) => !contestadas.some((c) => c.item.id === p.id));
+  const hayCamino = mision.marcha.length + abiertas.length + contestadas.length > 0;
+  const modelo = lider.titulo || modeloCorto(lider.modelo);
+  const hace = lider.creado ? duracion(Math.max(0, ahora - lider.creado)) : "";
+
+  return (
+    <>
+      <p className="ms-lider">
+        <Crown size={15} strokeWidth={1.9} aria-hidden />
+        <b>{lider.ocupado ? t("mision.lider.trabajando") : lider.pide || lider.espera ? t("mision.lider.teEspera") : t("mision.lider.quieto")}</b>
+        <span>{[modelo, lider.effort].filter(Boolean).join(" · ")}</span>
+        {hace ? (
+          <span className="ms-lider-hace" data-tip={t("mision.lider.sesion", { t: hace })}>
+            {hace}
+          </span>
+        ) : null}
+      </p>
+
+      <section className="ms-mision" aria-label={t("mision.objetivo")}>
+        <h3>{mision.objetivo}</h3>
+        {pasos.total > 0 ? (
+          <>
+            <div className="ms-pasos" role="img" aria-label={t("mision.pasos.aria", { hechas: pasos.hechas, marcha: pasos.enMarcha, esperan: pasos.esperan, faltan: pasos.faltan, total: pasos.total })}>
+              {pasos.segmentos.map((s, i) => (
+                <i key={i} data-s={s} />
+              ))}
+            </div>
+            <p className="ms-cuentas">
+              <span data-s="hecho">
+                <Check size={13} strokeWidth={2.4} aria-hidden />
+                {t("mision.pasos.hechas", { n: pasos.hechas })}
+              </span>
+              <span data-s="marcha">
+                <LoaderCircle size={13} strokeWidth={2} aria-hidden />
+                {t("mision.pasos.marcha", { n: pasos.enMarcha })}
+              </span>
+              {pasos.esperan ? (
+                <span data-s="espera">
+                  <CircleHelp size={13} strokeWidth={2} aria-hidden />
+                  {t("mision.pasos.espera", { n: pasos.esperan })}
+                </span>
+              ) : null}
+              <b>{t("mision.pasos.faltan", { n: pasos.faltan, total: pasos.total })}</b>
+            </p>
+          </>
+        ) : null}
+      </section>
+
+      {errorTablero ? (
+        <p className="ms-aviso" role="status">
+          {t("ptab.errorLeer", { motivo: errorTablero })}
+        </p>
+      ) : null}
+      {falla ? (
+        <p className="ms-aviso" role="alert">
+          {falla}
+        </p>
+      ) : null}
+
+      {hayCamino ? (
+        <ol className="ms-camino">
+          {mision.marcha.map((m) => (
+            <WorkerEnMarcha key={m.h.id} m={m} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
+          ))}
+          {abiertas.map((p) => (
+            <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
+          ))}
+          {contestadas.map((c) => (
+            <Nodo key={`c${c.item.id}`} s="marcha" icono={<Check size={14} strokeWidth={2.2} aria-hidden />}>
+              <div className="ms-carta">
+                <div className="ms-carta-cab">
+                  <p className="ms-tit">
+                    {titulo(c.item)}: {c.texto}
+                  </p>
+                  <button type="button" className="ms-link" disabled={ocupados.has(c.item.id)} onClick={() => void cambiar(c.item)}>
+                    {t("mision.cambiar")}
+                  </button>
+                </div>
+                <p className="ms-meta">{t("mision.contestada")}</p>
+              </div>
+            </Nodo>
+          ))}
+        </ol>
+      ) : (
+        <p className="ms-vacio">{t("mision.sinNada")}</p>
+      )}
+
+      {mision.hecho.length ? (
+        <section className="ms-hecho" aria-label={t("mision.hecho")}>
+          <h4>
+            {t("mision.hecho")}
+            <span>{mision.hechoTotal}</span>
+          </h4>
+          <ul>
+            {mision.hecho.map((x) => (
+              <FilaHecho key={x.clave} x={x} alAbrirHilo={alAbrirHilo} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+const titulo = (i: ItemTablero): string => i.tituloSimple.trim() || i.titulo;
+
+/** Un punto del camino: el ícono sobre la línea punteada y, al lado, su tarjeta. */
+function Nodo({ s, icono, children }: { s: "marcha" | "espera" | "mal"; icono: ReactNode; children: ReactNode }) {
+  return (
+    <li className="ms-nodo" data-s={s}>
+      <span className="ms-punto">{icono}</span>
+      {children}
+    </li>
+  );
+}
+
+const MARCHA = {
+  trabajando: { icono: LoaderCircle, s: "marcha", clave: null },
+  colgado: { icono: TriangleAlert, s: "espera", clave: "mision.worker.colgado" },
+  cola: { icono: Hourglass, s: "marcha", clave: "mision.worker.cola" },
+  frenado: { icono: CircleSlash, s: "mal", clave: "mision.worker.frenado" },
+} as const;
+
+function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbrir: () => void }) {
+  const { h } = m;
+  const e = MARCHA[m.estado];
+  const Icono = e.icono;
+  const meta = [
+    modeloCorto(h.modelo),
+    e.clave ? t(e.clave) : null,
+    m.estado !== "cola" && h.inicio ? duracion(Math.max(0, ahora - h.inicio)) : null,
+    h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null,
+  ].filter(Boolean);
+  return (
+    <Nodo s={e.s} icono={<Icono size={14} strokeWidth={2} aria-hidden />}>
+      <button type="button" className="ms-carta ms-carta-boton" onClick={alAbrir}>
+        <span className="ms-tit">{h.titulo || h.tarea || t("comun.arrancando")}</span>
+        <span className="ms-meta">{meta.join(" · ")}</span>
+        {m.estado === "trabajando" ? <span className="ms-vivo" aria-hidden /> : null}
+      </button>
+    </Nodo>
+  );
+}
+
+function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolean; alContestar: (i: ItemTablero, opcion: string, texto: string) => void }) {
+  const ops = opcionesDe(p);
+  return (
+    <Nodo s="espera" icono={<CircleHelp size={14} strokeWidth={2} aria-hidden />}>
+      <div className="ms-carta ms-pregunta">
+        <p className="ms-tit">{titulo(p)}</p>
+        {p.contexto.trim() ? <p className="ms-meta">{p.contexto.trim()}</p> : null}
+        {ops.length ? (
+          <div className="ms-ops" role="group" aria-label={titulo(p)}>
+            {ops.map((o) => (
+              <button key={o.id} type="button" className="ms-op" data-sugerida={o.sugerida ? "" : undefined} disabled={ocupado} onClick={() => alContestar(p, o.id, o.texto)}>
+                {o.texto}
+                {o.sugerida ? <small>{t("ptab.sugerida")}</small> : null}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="ms-meta">{t("ptab.sinBotones")}</p>
+        )}
+      </div>
+    </Nodo>
+  );
+}
+
+function FilaHecho({ x, alAbrirHilo }: { x: Hecho; alAbrirHilo: (id: string) => void }) {
+  const [fase, setFase] = useState<"reposo" | "armado" | "yendo">("reposo");
+  const [error, setError] = useState<string | null>(null);
+  const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (reloj.current && clearTimeout(reloj.current)), []);
+  // Deshacer crea un revert: el primer toque lo arma (la palabra cambia) y el segundo lo hace; a los pocos segundos se desarma solo.
+  const deshacer = async () => {
+    if (!x.h || fase === "yendo") return;
+    if (reloj.current) clearTimeout(reloj.current);
+    if (fase === "reposo") {
+      setFase("armado");
+      reloj.current = setTimeout(() => setFase("reposo"), ARMADO_MS);
+      return;
+    }
+    setFase("yendo");
+    setError(null);
+    try {
+      await fuentePaneles.rama("revertir", x.h);
+    } catch (e) {
+      setError(mensaje(e));
+    }
+    setFase("reposo");
+  };
+  const Icono = x.tipo === "integrado" ? GitMerge : x.tipo === "publicado" ? CircleCheck : CircleDashed;
+  const sub = [x.tipo === "integrado" ? t("mision.integrado") : null, x.cuando ? cuando(x.cuando) : null].filter(Boolean).join(" ");
+  return (
+    <li className="ms-fila" data-tipo={x.tipo}>
+      <Icono size={16} strokeWidth={1.9} aria-hidden />
+      <div>
+        <p className="ms-tit">{x.titulo}</p>
+        {sub ? <p className="ms-meta">{sub}</p> : null}
+        {error ? (
+          <p className="ms-aviso" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      {x.acciones.includes("ver") && x.h ? (
+        <button type="button" className="ms-link" aria-label={t("mision.verDe", { titulo: x.titulo })} onClick={() => alAbrirHilo(x.h!.id)}>
+          {t("mision.ver")}
+        </button>
+      ) : null}
+      {x.acciones.includes("deshacer") ? (
+        <button type="button" className="ms-link" data-armado={fase === "armado" ? "" : undefined} disabled={fase === "yendo"} onClick={() => void deshacer()}>
+          {t(fase === "armado" ? "mision.deshacerOtra" : fase === "yendo" ? "mision.deshaciendo" : "mision.deshacer")}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+// --- El contexto anclado ------------------------------------------------------------------------------------------------------------------------
+
+/** El `autoCompactWindow` del settings, igual que en el panel de contexto: el tope cuando el desglose no trae uno propio. */
+function useAutoCompact(): number | null {
+  useEffect(leerUmbral, []);
+  return useSyncExternalStore(suscribirUmbral, umbralLeido).autoCompact;
+}
+
+function ContextoAnclado({ lider, alVerTodo }: { lider: Lider; alVerTodo: () => void }) {
+  const [abierto, setAbierto] = useState(MODO.captura === "mision" && MODO.variante === "contexto");
+  const [refresco, setRefresco] = useState(0);
+  const [vista, setVista] = useState<VistaApagados | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    fuenteContexto.apagados().then(
+      (a) => vivo && setVista(a),
+      () => {},
+    );
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const antes = useRef(lider.ocupado);
+  useEffect(() => {
+    if (antes.current && !lider.ocupado) setRefresco((n) => n + 1);
+    antes.current = lider.ocupado;
+  }, [lider.ocupado]);
+  const pedidos = useMemo(() => [{ clave: lider.id, quien: { lider: lider.id } }], [lider.id]);
+  const carga = useDesgloses(pedidos, refresco).get(lider.id);
+  const d = carga?.d ?? null;
+  return (
+    <section className="ms-dock cp" aria-label={t("mision.contexto")} data-abierto={abierto ? "" : undefined}>
+      {d ? (
+        <Medido d={d} lider={lider} vista={vista} abierto={abierto} alAlternar={() => setAbierto((a) => !a)} alAbrir={() => setAbierto(true)} alVerTodo={alVerTodo} alRefrescar={() => setRefresco((n) => n + 1)} />
+      ) : (
+        <p className="ms-vacio" role="status">
+          {carga?.error ?? t("mision.contexto.leyendo")}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Medido({
+  d,
+  lider,
+  vista,
+  abierto,
+  alAlternar,
+  alAbrir,
+  alVerTodo,
+  alRefrescar,
+}: {
+  d: Desglose;
+  lider: Lider;
+  vista: VistaApagados | null;
+  abierto: boolean;
+  alAlternar: () => void;
+  alAbrir: () => void;
+  alVerTodo: () => void;
+  alRefrescar: () => void;
+}) {
+  const apagados = vista?.apagados ?? null;
+  const autoCompact = useAutoCompact();
+  const lec = lecturaUsada(d, apagados, autoCompact);
+  const usado = usadoNeto(d, apagados);
+  const ventana = lec?.umbral ?? d.ventana;
+  const cats = useMemo(() => categorias(d, apagados), [d, apagados]);
+  const total = d.ventana ?? d.usado ?? 0;
+  const compactar = useCompactar(lider, d, alRefrescar);
+  const pct = lec ? Math.round(lec.pct) : null;
+  const pesadas = useMemo(
+    () =>
+      cats
+        .filter((c) => CON_ITEMS.has(c.id))
+        .flatMap((c) => itemsDe(d, c.id, vista?.protegidas ?? [], { apagados, tokensCat: c.tokens }).map((it) => ({ it, cat: c.id })))
+        .filter((x) => (x.it.tokens ?? 0) > 0 && !x.it.diferida && x.it.sis !== "resto")
+        .sort((a, b) => (b.it.tokens ?? 0) - (a.it.tokens ?? 0))
+        .slice(0, PESADAS),
+    [cats, d, apagados, vista],
+  );
+  const nivel = lec?.nivel === "rojo" ? "lleno" : lec?.nivel === "ambar" ? "casi" : undefined;
+  return (
+    <>
+      <button type="button" className="ms-dock-cab" aria-expanded={abierto} aria-controls="ms-desglose" onClick={alAlternar}>
+        <b>{t("mision.contexto")}</b>
+        {autoCompact ? <span>{t("mision.contexto.compactaSola")}</span> : null}
+        <ChevronUp size={15} strokeWidth={2} aria-hidden />
+      </button>
+      <div className="ms-dock-fila" data-nivel={nivel}>
+        <div className="ms-anillo">
+          <svg viewBox="0 0 36 36" aria-hidden>
+            <circle className="cp-anillo-pista" cx="18" cy="18" r="15.5" pathLength="100" />
+            {pct !== null ? <circle className="cp-anillo-arco" cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={`${Math.min(100, pct)} 100`} /> : null}
+          </svg>
+          <b aria-hidden>{pct === null ? "—" : `${pct} %`}</b>
+          {pct !== null ? <span className="cp-sr">{t("ctxp.pctVentana", { pct })}</span> : null}
+        </div>
+        <Mapa d={d} apagados={apagados} alElegir={alAbrir} />
+      </div>
+      {usado !== null && ventana ? (
+        <p className="ms-tokens">
+          {d.estimado ? "≈" : ""}
+          {t("ctxp.usadoDe", { usado: miles(usado), ventana: miles(ventana) })}
+          {nivel ? <strong data-nivel={nivel}>{t(nivel === "lleno" ? "ctxp.ventanaLlena" : "ctxp.ventanaCasi")}</strong> : null}
+        </p>
+      ) : null}
+      <div className="ms-desglose" id="ms-desglose" inert={!abierto}>
+        <div>
+          <Barra cats={cats} d={d} />
+          <ul className="ms-leyenda">
+            {cats.map((c) => (
+              <li key={c.id} data-cat={c.id} data-tip={`${porcentaje(c.tokens, total)} %`}>
+                <i className="cp-color" aria-hidden />
+                <span>{nombreCat(c.id)}</span>
+                <b>
+                  {c.estimado ? "≈" : ""}
+                  {miles(c.tokens)}
+                </b>
+              </li>
+            ))}
+          </ul>
+          {pesadas.length ? (
+            <>
+              <h4>{t("mision.contexto.pesa")}</h4>
+              <ul className="ms-pesa">
+                {pesadas.map(({ it, cat }) => (
+                  <li key={`${cat}-${it.clave}`}>
+                    <span>{it.sis ? nombreSis(it.sis, it.nombre, it.detalle, it.seccion) : it.nombre}</span>
+                    <b>{miles(it.tokens!)}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <div className="ms-dock-pie">
+            <FilaCompactar c={compactar} sinLider={false} />
+            <button type="button" className="ms-link" onClick={alVerTodo}>
+              {t("mision.contexto.todo")}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

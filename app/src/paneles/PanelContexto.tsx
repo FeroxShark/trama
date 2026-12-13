@@ -85,7 +85,7 @@ type Carga = { d: Desglose | null; error: string | null };
  * 3 s pide lo guardado del main: si nada cambió no sale nada del mapa. Si lo que llega es lo mismo que ya estaba, el mapa no cambia: no se
  * re-pinta ni se mueve nada. `undefined` = leyendo.
  */
-function useDesgloses(pedidos: { clave: string; quien: Quien }[], refresco: number): ReadonlyMap<string, Carga> {
+export function useDesgloses(pedidos: { clave: string; quien: Quien }[], refresco: number): ReadonlyMap<string, Carga> {
   const [mapa, setMapa] = useState<ReadonlyMap<string, Carga>>(new Map());
   const llave = JSON.stringify(pedidos);
   const ultimaLlave = useRef(llave);
@@ -176,7 +176,7 @@ function Ayuda({ k, nombre }: { k: string; nombre: string }) {
 }
 
 /** La barra apilada: un tramo por categoría, tan ancho como lo que ocupa de la ventana; el hueco es lo libre. */
-function Barra({ cats, d, fina }: { cats: FilaCat[]; d: Desglose; fina?: boolean }) {
+export function Barra({ cats, d, fina }: { cats: FilaCat[]; d: Desglose; fina?: boolean }) {
   const suma = cats.reduce((n, c) => n + c.tokens, 0);
   const libre = d.ventana ? Math.max(0, d.ventana - suma) : 0;
   const lista = cats.map((c) => `${nombreCat(c.id)} ${miles(c.tokens)}`).join(", ");
@@ -196,7 +196,7 @@ const SECCIONES = new Set(["intro", "arnes", "sesion", "memoria", "entorno", "co
 const TITULO_PROPIO = new Set(["historial"]);
 
 /** El nombre de un bloque o de un ítem del sistema, en el idioma de la vista. Del prompt: la sección conocida, o su título tal cual, o "instrucción suelta". */
-function nombreSis(sis: Item["sis"], nombre: string, detalle: string | null, seccion?: string | null): string {
+export function nombreSis(sis: Item["sis"], nombre: string, detalle: string | null, seccion?: string | null): string {
   switch (sis) {
     case "prompt":
       return seccion && SECCIONES.has(seccion) ? t(`ctxp.sis.sec.${seccion}` as "ctxp.sis.sec.intro") : nombre || t(seccion === "suelta" ? "ctxp.sis.suelta" : "ctxp.sis.prompt");
@@ -224,7 +224,7 @@ const ayudaSis = (it: Pick<Item, "sis" | "seccion">): string =>
     : `ctxp.ayuda.${it.sis}`;
 
 /** El mapa de bloques: lo más pesado de un vistazo. Cada bloque dice su nombre y lleva a su detalle; tocarlo abre la categoría. Clic derecho en Mensajes: compactar. */
-function Mapa({ d, apagados, alElegir, alMenu }: { d: Desglose; apagados: VistaApagados["apagados"] | null; alElegir: (cat: Categoria, clave: string | null) => void; alMenu?: (cat: Categoria) => void }) {
+export function Mapa({ d, apagados, alElegir, alMenu }: { d: Desglose; apagados: VistaApagados["apagados"] | null; alElegir: (cat: Categoria, clave: string | null) => void; alMenu?: (cat: Categoria) => void }) {
   const total = d.ventana ?? d.usado ?? 1;
   const colocados = useMemo(() => treemap(bloques(d, 14, apagados), 100, ALTO_MAPA), [d, apagados]);
   if (!colocados.length) return null;
@@ -420,7 +420,7 @@ const motivoDe = (d: Desglose) =>
   d.fuente !== "sin-desglose" && d.motivo === null ? null : t(d.motivo === "sin-transcript" ? "ctxp.sinDesglose.sinTranscript" : d.motivo === "sin-uso" ? "ctxp.sinDesglose.sinUso" : "ctxp.sinDesglose.motor");
 
 /** La fila de Compactar bajo el título de Mensajes: botón, confirmación de una línea y el resultado. */
-function FilaCompactar({ c, sinLider }: { c: ReturnType<typeof useCompactar>; sinLider: boolean }) {
+export function FilaCompactar({ c, sinLider }: { c: ReturnType<typeof useCompactar>; sinLider: boolean }) {
   const { fase } = c;
   const trabajando = fase === "enviando" || fase === "esperando" || fase === "compactando" || fase === "midiendo";
   return (
