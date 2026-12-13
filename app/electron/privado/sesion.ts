@@ -260,7 +260,7 @@ export function crearPrivado(deps: Deps) {
 
   function pedir(proceso: Proceso, e: Extract<Evento, { tipo: "permiso" }>): void {
     const chat = chatDe(proceso.id);
-    if (autoaprueba(chat.modo ?? MODO_DEFAULT, e.herramienta, chat.modoPrevio ?? (chat.modo === "plan" ? MODO_DEFAULT : null))) {
+    if (autoaprueba(chat.modo ?? MODO_DEFAULT, e.herramienta, chat.modoPrevio)) {
       proceso.hijo.stdin.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
       return;
     }
