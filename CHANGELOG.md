@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Cupo: la ventana de 5 h y la semanal se tratan distinto.** La de 5 h ya no cambia el modelo ni el effort: si está llena y vuelve en 2 h o menos, la tarea queda en cola con el mismo modelo y sale sola al reinicio (con `--async`; en primer plano `pa` avisa y sale 75). La reserva semanal del líder se achica cerca del reinicio (el menor entre `reserva_lider` y lo que gasta el líder por hora activa hasta el reinicio), y en la de 5 h se guarda un fijo (`reserva_lider_5h`). El aviso dice qué ventana frenó y a qué hora vuelve; `reparto --tipo T --explicar` muestra la cuenta.
 - **Bitácora de la sesión de los líderes:** `pa --sesion anotar --hecho|--pendiente [--tablero N]|--pedido|--no-perder|--objetivo "…"` y `pa --sesion cerrar pN` mantienen un `.md` por sesión; lo que corre, espera integración o ya se integró lo arma `pa` solo. Al compactar, el líder recupera la bitácora y la nota ya no repite lo que está ahí.
 - Desarrollo: `merge=union` para los `CHANGELOG*.md` (evita choques al rebasear ramas paralelas), `check:changed` corre las pruebas que recorren el árbol ante altas/bajas/renombres, `scripts/test.mjs` limpia `HILOS_CLAUDE`/`HILOS_AISLAR_PERMITE` y pasa `claude` sólo a las pruebas reales de Privado, y `scripts/version.sh X.Y.Z` prepara versiones sin empujar.
 
