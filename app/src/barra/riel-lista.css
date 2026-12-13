@@ -235,8 +235,8 @@
 /* --- Proyectos: la fila que se vuelve ficha. */
 .riel-proys {
   display: flex;
-  min-height: 3rem;
-  flex: 1;
+  min-height: 10rem;
+  flex: 1 1 0;
   flex-direction: column;
   overflow: hidden auto;
   scrollbar-width: none;
@@ -549,12 +549,16 @@
 
 /* --- Uso: una columna por motor (ancho) o un renglón con dos barritas (angosto). */
 .riel .cupos-riel {
-  flex: none;
+  display: flex;
   width: 100%;
+  min-height: 6rem;
+  flex: 0 1 auto;
+  flex-direction: column;
 }
 .uso-cab {
   position: relative;
   height: 2.75rem;
+  flex: none;
   overflow: hidden;
 }
 .uso-titulo,
@@ -592,9 +596,11 @@
 .uso-riel {
   display: grid;
   width: 100%;
+  min-height: 0;
   align-items: end;
   justify-items: start;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none;
   padding: 0;
   border: 0;
   background: transparent;
@@ -623,6 +629,11 @@
   gap: var(--esp-1);
   visibility: hidden;
   opacity: 0;
+}
+.riel[data-modo="ancho"] .uso-mini,
+.riel[data-modo="angosto"] .uso-ancho {
+  height: 0;
+  overflow: hidden;
 }
 .riel[data-modo="angosto"] .uso-ancho {
   visibility: hidden;
@@ -904,6 +915,99 @@
 }
 .riel[data-modo="angosto"] .pie button[data-actividad] .pie-act-palabra {
   display: block;
+}
+
+/* --- Ventana baja (hasta ~850 px de alto): el resumen se aprieta y el uso pasa de columnas a un renglón por motor, para que la lista conserve
+   alto. Va al final: pisa las medidas de arriba. */
+@media (max-height: 53rem) {
+  .riel-r,
+  .riel-todos {
+    height: 1.625rem;
+  }
+  .riel-r > svg,
+  .riel-todos > svg {
+    top: 0.3125rem;
+  }
+  .riel-r-t,
+  .riel-todos-l,
+  .riel-r > b,
+  .riel-todos-n {
+    top: 0.1875rem;
+  }
+  .riel-todos {
+    margin-top: 0;
+  }
+  .uso-cab {
+    height: 2rem;
+  }
+  .uso-titulo,
+  .uso-leyenda {
+    top: 0.5rem;
+  }
+  .uso-cab .perfil-btn {
+    height: 2rem;
+  }
+  .uso-ancho {
+    gap: var(--esp-1);
+  }
+  .uso-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .uso-col {
+    height: 1.25rem;
+    flex-direction: row;
+    gap: var(--esp-1-5);
+    padding: 0 0.375rem;
+  }
+  .uso-nom {
+    min-width: 0;
+    flex: 1;
+    order: 1;
+  }
+  .uso-col .uso-par,
+  .uso-col .uso-libre {
+    order: 2;
+  }
+  .uso-col .uso-par {
+    flex-direction: column;
+    gap: 0.1875rem;
+  }
+  .uso-col .uso-barra {
+    width: 2rem;
+    height: 0.25rem;
+  }
+  .uso-col .uso-barra > i {
+    width: var(--p);
+    height: 100%;
+  }
+  /* Acostada, la rayita del ritmo parejo es vertical. */
+  .uso-col .uso-barra > b {
+    bottom: -0.0625rem;
+    left: var(--r);
+    width: 2px;
+    height: calc(100% + 0.125rem);
+  }
+  .uso-col .uso-libre {
+    display: block;
+    height: auto;
+  }
+  .uso-cifras {
+    width: 2.75rem;
+    justify-content: flex-end;
+    order: 3;
+  }
+  .uso-cifras > * {
+    min-width: 1.25rem;
+    text-align: right;
+  }
+  .uso-mini {
+    gap: var(--esp-0-5);
+  }
+  .uso-fila {
+    height: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
