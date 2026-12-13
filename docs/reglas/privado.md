@@ -47,7 +47,7 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
 - El guardián se lanza con `process.execPath` y `ELECTRON_RUN_AS_NODE=1` (anda desde el `asar`). Si la ventana muere, el
   EOF de su pipe lo termina y el montaje desaparece. `RLIMIT_CORE=0` (`prlimit --core=1:1`).
 - **Dos arneses, los dos sólo con el modelo local (sin nube):** Claude Code (`claude`, `/opt/trama/claude`, herramientas
-  `Bash,Read,Edit,Write,Glob,Grep,Skill`) y DeepSeek Harness (`dsh`, vía `dsh-puente.js` + `dsh-cuerpo.ts` en loopback
+  `Bash,Read,Edit,Write,Glob,Grep,Skill,ExitPlanMode,AskUserQuestion`) y DeepSeek Harness (`dsh`, vía `dsh-puente.js` + `dsh-cuerpo.ts` en loopback
   para sumar el mismo cuerpo que Claude). El arnés se elige al crear el chat y queda en `registro.json` (los viejos valen
   `claude`).
 - **Encierro y lista blanca de sólo lectura:** los dos corren sin UID 0, con entorno armado desde cero (`entornoPrivado`
@@ -75,6 +75,21 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   las skills y ajustes de `.claude` de un proyecto no se cargan. Si `estado/claude/mcp.json` está roto (`validarMcpJson`,
   sin seguir enlaces), el turno va sin MCP (`sinMcpConfig`) y avisa en el chat; en `dsh`, el puente lee
   `estado/dsh/mcp.json` adentro del encierro y si falla sigue sin MCP.
+
+## Modos, preguntas y effort
+
+- **Los modos son comodidad, no barrera:** el agente puede escribir `/boveda/estado/claude/settings.json` (se carga con
+  `--setting-sources user`) y darse permisos o sumar hooks. La barrera es el encierro.
+- Por chat, en `registro.json`: `modo` (`default` pedir aprobación, `acceptEdits`, `plan`, `bypassPermissions` automático,
+  el de siempre), `modoPrevio` (sólo en plan) y `effort`. Un valor raro se olvida. Sólo los chats de Claude Code tienen
+  modos: `dsh` no muestra el chip.
+- `claude` corre siempre con `--permission-prompt-tool stdio` y suma `ExitPlanMode` y `AskUserQuestion`. `sesion.ts`
+  contesta solo lo que diga `autoaprueba` (la misma regla que los líderes) y el resto va a la ventana; el pedido vive en
+  memoria, nunca en el historial. Aprobar el plan vuelve al modo de antes.
+- `useAutoModeDuringPlan: false` en el `--settings` de Privado: sin eso, en plan Claude Code usa el clasificador del modo
+  auto, que con un modelo local no corre y niega todo Bash.
+- El modo se cambia en vivo (`set_permission_mode`); el effort rige desde el mensaje siguiente, relanzando con `--resume`.
+  Los niveles salen de `/props` (`privado:modelo-info`).
 
 ## El modelo local
 
@@ -159,5 +174,5 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
   aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE` y `HILOS_AISLAR_PERMITE` con `$(readlink -f $(which claude))` (con el enlace, el aislamiento hace fallar el archivo). Las pruebas reales de
   `dsh` (`privado-dsh-red.test.ts` y cadena real de `privado-sesion.test.ts`) y de red (`privado-red.test.ts`) también
   corren con bóveda temporal cuando están los binarios (`dsh`, `pasta`, `gocryptfs`, `bwrap`) y red.
-- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear`).
+- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear|permiso|plan|preguntas`).
 - En una prueba nunca se abre la bóveda real: se crea una en el temporal. El canario no se imprime ni se escribe.

@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Privado: los chats con Claude Code tienen modos (pedir aprobación, aceptar ediciones, plan y automático, con Shift+Tab), aprueban herramientas y planes y contestan preguntas en el chat, y se elige el esfuerzo del modelo.
+
 ## 0.3.58
 
 - Privado: el límite de contexto ya no queda en 32 768 si el modelo estaba cargando.

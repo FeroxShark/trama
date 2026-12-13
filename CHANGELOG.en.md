@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Private: Claude Code chats now have modes (ask for approval, accept edits, plan and automatic, with Shift+Tab), approve tools and plans and answer questions in the chat, and let you pick the model's effort.
+
 ## 0.3.58
 
 - Private: the context limit no longer stays at 32,768 if the model was still loading.
