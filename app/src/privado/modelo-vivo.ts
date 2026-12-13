@@ -8,6 +8,11 @@ export type ModeloVivo = {
   chat: string | null;
   compactar?: (() => void) | null;
   ocupado?: boolean;
+  /** Los ajustes de la bóveda: internet del agente y «Consultar a Claude». `null`: todavía no se sabe. */
+  internet?: boolean | null;
+  consultas?: boolean | null;
+  /** Lo más urgente entre los chats: alguno te espera, o alguno trabaja. */
+  actividad?: "espera" | "trabajando" | "termino" | null;
 };
 
 let actual: ModeloVivo | null = null;

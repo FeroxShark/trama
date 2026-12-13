@@ -283,7 +283,22 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
 
   const chatOcupado = !!chat && turnos.has(chat);
   const modelo = useInfoModelo(puente, chat ?? null, chatOcupado);
-  useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null, compactar: compactarFn, ocupado: chatOcupado }), [modelo.info, chat, compactarFn, chatOcupado]);
+  // Para el panel de la derecha: internet y consultas salen de los ajustes de la bóveda (todo en memoria; se vacía al salir).
+  const [ajustes, setAjustes] = useState<{ internet: boolean; consultas: boolean } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void intentar(() => puente.consultas()).then((r) => {
+      if (vivo && sigueAbierto() && r.ok) setAjustes({ internet: r.internet, consultas: r.activa && r.disponible });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [puente, sigueAbierto, registro]);
+  const general = actividadGeneral();
+  useEffect(
+    () => publicarModelo({ info: modelo.info, chat: chat ?? null, compactar: compactarFn, ocupado: chatOcupado, internet: ajustes?.internet ?? null, consultas: ajustes?.consultas ?? null, actividad: general }),
+    [modelo.info, chat, compactarFn, chatOcupado, ajustes, general],
+  );
   useEffect(() => () => publicarModelo(null), []);
 
   // Sin ningún chat no hay conversación que tapar: la lista queda abierta.

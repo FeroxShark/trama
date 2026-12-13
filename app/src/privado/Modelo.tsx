@@ -1,6 +1,6 @@
 // Qué modelo local usa Privado y cuánto contexto lleva el chat: la fila de la cabecera y el resumen del panel derecho.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CircleCheck, CircleDashed, LoaderCircle, Minimize2, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleHelp, LoaderCircle, MessageCircleQuestion, Minimize2, TriangleAlert, Wifi, WifiOff } from "lucide-react";
 import { locale, t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
 import { inicioDeCarga } from "./carga.ts";
@@ -130,31 +130,63 @@ export function FilaModelo({
   </div>;
 }
 
+/** El panel de la derecha en Privado, con el mismo molde que «Misión»: arriba el modelo local, en el medio internet y las consultas, abajo el contexto. */
 export function ResumenModelo() {
   useIdioma();
   const vivo = useModeloVivo();
-  if (!vivo) return <p className="pv-resumen pv-secundario">{t("privado.contexto.bloqueado")}</p>;
-  const { info, chat, compactar, ocupado } = vivo;
-  if (!info) return <p className="pv-resumen pv-secundario">{t("privado.modelo.leyendo")}</p>;
+  if (!vivo) return <p className="pv-mision pv-secundario">{t("privado.contexto.bloqueado")}</p>;
+  const { info, chat, compactar, ocupado, internet, consultas, actividad } = vivo;
+  if (!info) return <p className="pv-mision pv-secundario">{t("privado.modelo.leyendo")}</p>;
   const pct = info.ctx !== null && info.usados !== null ? Math.min(100, Math.round((info.usados / info.ctx) * 100)) : null;
-  return <div className="pv-resumen">
-    <section>
-      <h3>{t("privado.modelo.titulo")}</h3>
-      <p className="pv-resumen-nombre">{info.nombre ?? t("privado.modelo.ninguno")}</p>
-      <EstadoModelo estado={info.estado} />
-    </section>
-    <section>
+  const lleno = pct !== null && pct >= CASI_LLENO;
+  return <div className="pv-mision">
+    <div className="pv-mision-cuerpo">
+      <section className="pv-mision-carta">
+        <h3>{info.nombre ?? t("privado.modelo.ninguno")}</h3>
+        <EstadoModelo estado={info.estado} />
+      </section>
+      {actividad === "espera" ? (
+        <p className="pv-mision-carta pv-mision-espera pv-con-icono" role="status">
+          <CircleHelp size={16} aria-hidden /> <span>{t("privado.mision.teEspera")}</span>
+        </p>
+      ) : actividad === "trabajando" ? (
+        <p className="pv-mision-carta pv-con-icono" role="status">
+          <LoaderCircle size={16} aria-hidden /> <span>{t("privado.estado.trabajando")}</span>
+        </p>
+      ) : null}
+      <ul className="pv-mision-filas">
+        {internet !== null && internet !== undefined ? (
+          <li>
+            {internet ? <Wifi size={16} aria-hidden /> : <WifiOff size={16} aria-hidden />}
+            <span>{t("privado.mision.internet")}</span>
+            <b>{t(internet ? "privado.mision.prendido" : "privado.mision.apagado")}</b>
+          </li>
+        ) : null}
+        {consultas !== null && consultas !== undefined ? (
+          <li>
+            <MessageCircleQuestion size={16} aria-hidden />
+            <span>{t("privado.mision.consultas")}</span>
+            <b>{t(consultas ? "privado.mision.conToque" : "privado.mision.apagadas")}</b>
+          </li>
+        ) : null}
+      </ul>
+    </div>
+    <section className="pv-mision-ctx" data-lleno={lleno ? "" : undefined}>
       <h3>{t("privado.contexto.uso")}</h3>
-      <p className="pv-resumen-nombre">{lecturaTokens(info)}</p>
-      {pct !== null && <>
-        <div className="pv-medidor" role="meter" aria-label={t("privado.contexto.uso")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-          aria-valuetext={lecturaTokens(info)} data-lleno={pct >= CASI_LLENO ? "" : undefined}>
-          <i style={{ width: `${pct}%` }} />
+      <div className="pv-mision-fila">
+        <div className="pv-anillo" role="meter" aria-label={t("privado.contexto.uso")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0} aria-valuetext={lecturaTokens(info)}>
+          <svg viewBox="0 0 36 36" aria-hidden>
+            <circle cx="18" cy="18" r="15.5" pathLength="100" />
+            {pct !== null ? <circle className="pv-anillo-arco" cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={`${pct} 100`} /> : null}
+          </svg>
+          <b aria-hidden>{pct === null ? "—" : `${pct} %`}</b>
         </div>
-        <p className="pv-secundario">{t("privado.contexto.quedan", { n: miles(Math.max(0, info.ctx! - info.usados!)), p: pct })}</p>
-        {pct >= CASI_LLENO && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t(compactar ? "privado.contexto.lleno" : "privado.contexto.llenoSinCompactar")}</span></p>}
-      </>}
-      {pct === null && <p className="pv-secundario">{t(chat ? "privado.contexto.sinUso" : "privado.contexto.sinChat")}</p>}
+        <div>
+          <p className="pv-mision-tokens">{lecturaTokens(info)}</p>
+          {pct !== null ? <p className="pv-secundario">{t("privado.contexto.quedan", { n: miles(Math.max(0, info.ctx! - info.usados!)), p: pct })}</p> : <p className="pv-secundario">{t(chat ? "privado.contexto.sinUso" : "privado.contexto.sinChat")}</p>}
+        </div>
+      </div>
+      {lleno && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t(compactar ? "privado.contexto.lleno" : "privado.contexto.llenoSinCompactar")}</span></p>}
       {compactar && (
         <button type="button" className="pv-compactar" disabled={ocupado} title={t("privado.compactarTip")} onClick={compactar}>
           <Minimize2 size={13} aria-hidden />
@@ -162,6 +194,6 @@ export function ResumenModelo() {
         </button>
       )}
     </section>
-    <p className="pv-secundario">{t("privado.contexto.local")}</p>
+    <p className="pv-mision-pie pv-secundario">{t("privado.contexto.local")}</p>
   </div>;
 }

@@ -451,14 +451,34 @@
 .pv-modelo-estado[data-estado="cargando"] { color: var(--acento); }
 .pv-modelo-estado[data-estado="error"] { color: var(--fallo-texto); }
 
-.pv-resumen { display: grid; align-content: start; gap: var(--esp-6); line-height: 1.5; }
-.pv-resumen :is(p, h3) { margin: 0; }
-.pv-resumen section { display: grid; justify-items: start; gap: var(--esp-2); }
-.pv-resumen h3 { color: var(--inactivo); font-size: var(--letra-5); font-weight: 600; }
-.pv-resumen-nombre { color: var(--texto); font-size: var(--letra-7); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.pv-medidor { width: 100%; height: var(--esp-2); overflow: hidden; border-radius: var(--r-xs); background: var(--sup-2); }
-.pv-medidor i { display: block; height: 100%; background: var(--acento); }
-.pv-medidor[data-lleno] i { background: var(--decision-texto); }
+/* El panel de la derecha en Privado, con el molde de «Misión»: lo que se desplaza, el contexto anclado y el pie. */
+.pv-mision { display: flex; min-height: 0; flex: 1 1 0%; flex-direction: column; line-height: 1.45; font-variant-numeric: tabular-nums; }
+p.pv-mision { padding: var(--esp-4); }
+.pv-mision :is(p, h3, ul) { margin: 0; padding: 0; list-style: none; }
+.pv-mision-cuerpo { display: flex; min-height: 0; flex: 1 1 0%; flex-direction: column; gap: var(--esp-2-5); overflow: hidden auto; padding: var(--esp-3); }
+.pv-mision-carta { display: grid; justify-items: start; gap: var(--esp-1-5); border-radius: var(--r-md); background: var(--sup-1); }
+.pv-mision .pv-mision-carta { padding: var(--esp-3); }
+.pv-mision p.pv-mision-carta { display: flex; }
+.pv-mision-carta h3 { color: var(--texto); font-size: var(--letra-6); font-weight: 600; overflow-wrap: anywhere; }
+.pv-mision-espera { background: var(--decision-fondo); box-shadow: inset 0 0 0 1px var(--decision-borde); }
+.pv-mision-espera svg { flex: none; color: var(--aviso); }
+.pv-mision-filas li { display: flex; align-items: center; gap: var(--esp-2); padding: var(--esp-1-5) var(--esp-1); }
+.pv-mision-filas svg { flex: none; color: var(--inactivo); }
+.pv-mision-filas span { flex: 1; }
+.pv-mision-filas b { color: var(--texto); font-weight: 500; }
+.pv-mision-ctx { display: grid; flex: none; justify-items: start; gap: var(--esp-2); padding: var(--esp-2-5) var(--esp-3); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--sup-1); box-shadow: inset 0 1px 0 var(--borde-3); }
+.pv-mision-ctx h3 { color: var(--texto); font-weight: 600; }
+.pv-mision-fila { display: flex; align-items: center; gap: var(--esp-3); }
+.pv-mision-tokens { color: var(--texto); }
+.pv-anillo { display: grid; width: 5.75rem; height: 5.75rem; flex: none; place-items: center; }
+.pv-anillo > * { grid-area: 1 / 1; }
+.pv-anillo svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.pv-anillo circle { fill: none; stroke: var(--capa-track); stroke-width: 3; }
+.pv-anillo .pv-anillo-arco { stroke: var(--acento); stroke-linecap: round; transition: stroke-dasharray var(--t-smooth); }
+.pv-mision-ctx[data-lleno] .pv-anillo-arco { stroke: var(--decision-texto); }
+.pv-anillo b { color: var(--texto); font-size: var(--letra-7); font-weight: 600; }
+.pv-mision .pv-mision-pie { flex: none; padding: var(--esp-2) var(--esp-4); border-top: 1px solid var(--borde-2); background: var(--sup-1); font-size: var(--letra-3); }
+@media (prefers-reduced-motion: reduce) { .pv-anillo .pv-anillo-arco { transition: none; } }
 
 /* --- Modo y esfuerzo, en la fila de la caja --- */
 .privado button.pv-modo {
