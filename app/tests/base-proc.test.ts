@@ -187,7 +187,7 @@ test("lanzarFueraDelJob: la tarea y el entorno van en un JSON, nunca en la líne
   assert.doesNotThrow(() => new Function("require", "process", LANZADOR_JS), "LANZADOR_JS no compila");
 });
 
-test("lanzarFueraDelJob: el lanzador suelta el proceso con su salida al log y deja el pid", { skip: !posix }, async () => {
+test("lanzarFueraDelJob: el lanzador lanza el proceso con su salida al log, deja el pid y espera a que termine (sin desprenderlo)", { skip: !posix }, () => {
   const dir = tempDe("fuera-job-");
   const log = path.join(dir, "salida.log");
   const pidf = path.join(dir, "p.pid");
@@ -199,5 +199,6 @@ test("lanzarFueraDelJob: el lanzador suelta el proceso con su salida al log y de
   assert.equal(r.status, 0, String(r.stderr));
   assert.ok(Number(readFileSync(pidf, "utf8")) > 0);
   assert.equal(existsSync(pedidoF), false, "el pedido (con la tarea) se borra apenas se lee");
-  await esperar(() => existsSync(log) && readFileSync(log, "utf8").includes("desde el hijo T1"));
+  // el lanzador espera: cuando sale, el hijo ya escribió su salida (en Windows el hijo hereda la consola oculta del lanzador)
+  assert.match(readFileSync(log, "utf8"), /desde el hijo T1/);
 });

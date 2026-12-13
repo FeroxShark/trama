@@ -424,13 +424,17 @@ export function lanzarSuelto(cmd: string, args: string[], o: OpcionesSuelto = {}
 
 // ---------------------------------------------------------------- lanzar suelto, afuera del job (Windows)
 
-/** Lo que corre el lanzador: lee el pedido (JSON), lo borra, y suelta el proceso con su salida al log; deja el pid en un archivo. */
+/**
+ * Lo que corre el lanzador: lee el pedido (JSON), lo borra, lanza el proceso con su salida al log y deja el pid en un archivo. Sigue vivo
+ * mientras vive el proceso (sin `detached` ni `unref`): el proceso hereda la consola oculta que le dio WMI (SW_HIDE, ver armarFueraDelJob),
+ * así lo que nazca de él (un claude que corre git o PowerShell sin windowsHide) no abre una ventana; y el lanzador sale cuando sale él.
+ */
 export const LANZADOR_JS = [
   "const fs=require('fs'),cp=require('child_process');",
   "const f=process.argv[2];const j=JSON.parse(fs.readFileSync(f,'utf8'));try{fs.unlinkSync(f)}catch(e){}",
   "const fd=j.log?fs.openSync(j.log,'a'):'ignore';",
-  "const h=cp.spawn(j.cmd,j.args,{cwd:j.cwd||undefined,env:j.env,detached:true,windowsHide:true,stdio:['ignore',fd,fd]});",
-  "h.on('error',function(){});fs.writeFileSync(j.pidf,String(h.pid||0));h.unref();",
+  "const h=cp.spawn(j.cmd,j.args,{cwd:j.cwd||undefined,env:j.env,windowsHide:true,stdio:['ignore',fd,fd]});",
+  "h.on('error',function(){});fs.writeFileSync(j.pidf,String(h.pid||0));",
 ].join("");
 
 export type PedidoFuera = { cmd: string; args: string[]; cwd?: string; env: Env; log?: string; pidf: string };
@@ -457,7 +461,7 @@ export function armarFueraDelJob(node: string, lanzador: string, pedido: string,
  * Windows: suelta el proceso AFUERA del job y del árbol de quien lo lanza. La herramienta de comandos de agy (un líder de Gemini) corre cada
  * llamada en un job que se cierra al terminar (o al terminar el turno) y mata TODO lo que quedó adentro, también lo que salió `detached` (que
  * sólo se separa de la consola, no del job): los workers `--async` morían ~1 s después de que `pa` volvía. Lo creado por WMI
- * (`Win32_Process.Create`) cuelga del servicio WMI, no de quien lo pidió. El lanzador (un Node chico) lo suelta con su salida al log.
+ * (`Win32_Process.Create`) cuelga del servicio WMI, no de quien lo pidió. El lanzador (un Node chico) lo lanza con su salida al log y espera a que termine.
  * Devuelve el pid del proceso lanzado, o `undefined` si no se pudo (PowerShell/WMI no disponibles): quien llama vuelve al spawn de siempre.
  */
 export function lanzarFueraDelJob(cmd: string, args: string[], o: OpcionesSuelto = {}): number | undefined {
