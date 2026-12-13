@@ -3,16 +3,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { UNIT_QWEN4 } from "../electron/cli/pa/otros-motores.ts";
-import { depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
+import { depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
+const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
 
 /** Los archivos, la carga y las consultas se reemplazan; `usados` anota las llamadas al servidor. */
 function dobles(opciones: {
   declarados?: string[];
   faltantes?: string[];
   qwen?: typeof qwen4;
+  qwenSc?: typeof qwen4;
   url?: string;
   cargar?: () => Promise<void>;
   estado?: number | null;
@@ -26,13 +28,14 @@ function dobles(opciones: {
     })),
     existe: (ruta) => !opciones.faltantes?.includes(ruta),
     qwen4: () => opciones.qwen ?? null,
+    qwen4SinCensura: () => opciones.qwenSc ?? null,
     async asegurar(id) {
       usados.push(`asegurar:${id}`);
       await opciones.cargar?.();
       return { url: opciones.url ?? "http://127.0.0.1:8080", ctx: 8192 };
     },
-    async levantarQwen4(local) {
-      usados.push(`levantar:${local.modelo}`);
+    async levantarQwen4(local, unit) {
+      usados.push(unit && unit !== UNIT_QWEN4 ? `levantar:${local.modelo}:${unit}` : `levantar:${local.modelo}`);
       await opciones.cargar?.();
     },
     async sondear(url) {
@@ -397,4 +400,89 @@ test("si el servidor sirve otro modelo, el elegido figura apagado; la carga y el
   assert.equal((await infoModeloPrivado("local-a", otro.d, { error: true })).estado, "error");
   assert.equal((await infoModeloPrivado("local-a", otro.d, { cargando: true })).estado, "cargando");
   assert.equal((await infoModeloPrivado("no-declarado", otro.d)).estado, "error");
+});
+
+test("Qwen 4 sin censura va primero en las opciones y gana sin elección frente a declarados y Qwen 4", async () => {
+  const { d, usados } = dobles({ qwen: qwen4, qwenSc: qwen4Sc, estado: 501, ctx: 131072 });
+  assert.deepEqual(opcionesModeloPrivado(d), [
+    { id: QWEN4_SC, nombre: "Qwen 4 sin censura" },
+    { id: "local-a", nombre: "local-a" },
+    { id: "local-b", nombre: "local-b" },
+    { id: "ollama:qwen4", nombre: "Qwen 4" },
+  ]);
+  assert.deepEqual(await modeloPrivado(null, d), { ...qwen4Sc, ctx: 131072, effort: "medium" });
+  assert.deepEqual(usados, [
+    `levantar:${QWEN4_SC}:${UNIT_QWEN4_SC}`,
+    `sondear:${qwen4Sc.url}/slots`,
+    `leerCtx:${qwen4Sc.url}/props`,
+    "sinVolcado:9090",
+  ]);
+  // Sin la unit instalada, elegirlo explícitamente falla con modelo.
+  const sinSc = dobles({ qwen: qwen4 });
+  await assert.rejects(modeloPrivado(QWEN4_SC, sinSc.d), { codigo: "modelo" });
+});
+
+test("Privado detecta la unit de Qwen 4 sin censura y la arranca por defecto", { skip: process.platform !== "linux" }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "trama-privado-unit-sc-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, "modelos.json");
+  writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
+  const xdg = join(home, "config");
+  const carpeta = join(xdg, "systemd", "user");
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(join(carpeta, UNIT_QWEN4_SC), "");
+  const marca = join(home, "arrancado");
+  writeFileSync(join(home, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) printf "%s" "$3" > "$MARCA" ;;\nesac\n', { mode: 0o700 });
+  writeFileSync(join(home, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
+  let arrancado = "";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url === `${qwen4.url}/v1/models`) {
+      try {
+        arrancado = readFileSync(marca, "utf8");
+      } catch {
+        arrancado = "";
+      }
+      if (arrancado === UNIT_QWEN4_SC) return Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", QWEN4_SC] }] });
+      if (arrancado === UNIT_QWEN4) return Response.json({ data: [{ id: "qwen4", aliases: ["qwen4"] }] });
+      return new Response(null, { status: 503 });
+    }
+    if (url === `${qwen4.url}/slots`) return new Response(null, { status: 501 });
+    if (url === `${qwen4.url}/props`) return Response.json({ default_generation_settings: { n_ctx: 131072 } });
+    return new Response(null, { status: 404 });
+  });
+  const env = { TRAMA_MODELOS: ruta, HILOS_LLAMA_URL: qwen4.url, XDG_CONFIG_HOME: xdg, PATH: home, MARCA: marca };
+  const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true };
+  assert.deepEqual(opcionesModeloPrivado(d), [
+    { id: QWEN4_SC, nombre: "Qwen 4 sin censura" },
+    { id: "ollama:qwen4", nombre: "Qwen 4" },
+  ]);
+  assert.deepEqual(await modeloPrivado(null, d), { ...qwen4Sc, ctx: 131072, effort: "medium" });
+  assert.equal(readFileSync(marca, "utf8"), UNIT_QWEN4_SC);
+  // Con el sin censura corriendo, elegir «Qwen 4» normal no lo acepta y arranca la unit normal.
+  assert.deepEqual(await modeloPrivado("ollama:qwen4", d), { ...qwen4, ctx: 131072, effort: "medium" });
+  assert.equal(readFileSync(marca, "utf8"), UNIT_QWEN4);
+});
+
+test("leerModelos incluye aliases y Qwen 4 normal no acepta un servidor con qwen4-sincensura", async (t) => {
+  const url = `${qwen4.url}/v1/models`;
+  t.mock.method(globalThis, "fetch", async (destino: string) => {
+    assert.equal(destino, url);
+    return Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", QWEN4_SC] }] });
+  });
+  const real = depsModeloDeVerdad();
+  assert.deepEqual(await real.leerModelos!(url), ["qwen4", QWEN4_SC]);
+
+  const { d } = dobles({ qwen: qwen4, qwenSc: qwen4Sc, estado: 200, ctx: 131072 });
+  d.leerModelos = async () => ["qwen4", QWEN4_SC];
+  const sc = await infoModeloPrivado(null, d);
+  assert.equal(sc.elegido, QWEN4_SC);
+  assert.equal(sc.nombre, "Qwen 4 sin censura");
+  assert.equal(sc.estado, "listo");
+  const normal = await infoModeloPrivado("ollama:qwen4", d);
+  assert.equal(normal.elegido, "ollama:qwen4");
+  assert.equal(normal.estado, "apagado");
+
+  d.leerModelos = async () => ["qwen4"];
+  assert.equal((await infoModeloPrivado("ollama:qwen4", d)).estado, "listo");
+  assert.equal((await infoModeloPrivado(QWEN4_SC, d)).estado, "apagado");
 });

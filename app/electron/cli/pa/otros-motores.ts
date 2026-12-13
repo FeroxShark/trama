@@ -365,6 +365,7 @@ export function localesDe(modelos: Modelos): Local[] | null {
 }
 
 export const UNIT_QWEN4 = "qwen-llama-server-qwen4.service";
+export const UNIT_QWEN4_SC = "qwen-llama-server-qwen4-sincensura.service";
 // La carga en frío de los pesos puede tardar más de un minuto.
 const ESPERA_QWEN4_MS = 300_000;
 
@@ -384,7 +385,7 @@ function gpuEnUso(estado: unknown, ignorarMoonlight = false): boolean {
 const GPU_OCUPADA = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
 const GPU_OCUPADA_JUEGO = "hay un juego en curso, así que Qwen 4 sigue apagado";
 
-export type OpcionesLevantarQwen4 = { ignorarMoonlight?: boolean };
+export type OpcionesLevantarQwen4 = { ignorarMoonlight?: boolean; unit?: string; excluirAlias?: string };
 export type CodigoFalloQwen4 = "gpu-ocupada" | "arranque" | "espera" | "modelo";
 export type ResultadoQwen4 = { ok: true } | { ok: false; codigo: CodigoFalloQwen4; motivo: string };
 
@@ -458,10 +459,20 @@ export async function levantarQwen4Estado(
   opcionesLevantar: OpcionesLevantarQwen4 = {},
 ): Promise<ResultadoQwen4> {
   const url = local.url.replace(/\/$/, "");
+  const unit = opcionesLevantar.unit || UNIT_QWEN4;
   const listo = async (timeoutMs = 3000) => {
     try {
       const r = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
-      return r.ok && ((await r.json()) as { data: { id: string }[] }).data.some((m) => m.id === local.modelo);
+      if (!r.ok) return false;
+      const cuerpo = (await r.json()) as { data?: { id?: unknown; aliases?: unknown }[] } | null;
+      const excluir = opcionesLevantar.excluirAlias;
+      return Boolean(cuerpo?.data?.some((m) => {
+        const nombres = [
+          ...(typeof m?.id === "string" ? [m.id] : []),
+          ...(Array.isArray(m?.aliases) ? m.aliases.filter((a): a is string => typeof a === "string") : []),
+        ];
+        return nombres.includes(local.modelo) && (!excluir || !nombres.includes(excluir));
+      }));
     } catch {
       return false;
     }
@@ -471,7 +482,7 @@ export async function levantarQwen4Estado(
     return { ok: false, codigo: "modelo", motivo: "Qwen 4 no responde y el arranque de su servicio requiere systemd de usuario en Linux" };
   }
   const opciones = { env: pa.env, plat: pa.plat, timeoutMs: 5000 };
-  const servicio = await correr("systemctl", ["--user", "is-active", UNIT_QWEN4], opciones);
+  const servicio = await correr("systemctl", ["--user", "is-active", unit], opciones);
   const arrancar = !["active", "activating"].includes(servicio.salida.trim());
   if (arrancar) {
     const gpu = await estadoGpu(pa, opcionesLevantar);
@@ -479,8 +490,8 @@ export async function levantarQwen4Estado(
   }
   const tope = Date.now() + ESPERA_QWEN4_MS;
   if (arrancar) {
-    const arranque = await correr("systemctl", ["--user", "start", UNIT_QWEN4], { ...opciones, timeoutMs: ESPERA_QWEN4_MS });
-    if (arranque.codigo !== 0) return { ok: false, codigo: "arranque", motivo: `no pude arrancar ${UNIT_QWEN4}` };
+    const arranque = await correr("systemctl", ["--user", "start", unit], { ...opciones, timeoutMs: ESPERA_QWEN4_MS });
+    if (arranque.codigo !== 0) return { ok: false, codigo: "arranque", motivo: `no pude arrancar ${unit}` };
   }
   while (true) {
     const queda = tope - Date.now();

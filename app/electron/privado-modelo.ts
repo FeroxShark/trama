@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { localesDe, levantarQwen4Estado, UNIT_QWEN4 } from "./cli/pa/otros-motores.ts";
+import { localesDe, levantarQwen4Estado, UNIT_QWEN4, UNIT_QWEN4_SC } from "./cli/pa/otros-motores.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
 import { asegurarLocal, destinoLocal } from "./locales.ts";
@@ -48,39 +48,44 @@ export class ErrorModelo extends Error {
 type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos"> & Partial<Pick<LocalDef, "dshId" | "ctxDefecto">>;
 type Qwen4 = { url: string; modelo: string };
 
+export const QWEN4_SC = "qwen4-sincensura";
+const NOMBRE_QWEN4_SC = "Qwen 4 sin censura";
+
 /** La declaración válida tiene prioridad. En Linux también alcanza con tener instalada la unit. */
-export function qwen4Disponible({ declarado, hayUnit, urlEntorno, plat }: {
+export function qwen4Disponible({ declarado, hayUnit, urlEntorno, plat, modelo = "qwen4" }: {
   declarado: Qwen4 | null;
   hayUnit: boolean;
   urlEntorno?: string;
   plat: NodeJS.Platform;
+  modelo?: string;
 }): Qwen4 | null {
   if (declarado) return declarado;
   if (plat !== "linux" || !hayUnit) return null;
   const url = urlEntorno && puertoLoopback(urlEntorno) !== null ? urlEntorno : "http://127.0.0.1:8080";
-  return { url, modelo: "qwen4" };
+  return { url, modelo };
 }
 
-function hayUnitQwen4(env: NodeJS.ProcessEnv, home: string): boolean {
+function hayUnit(unit: string, env: NodeJS.ProcessEnv, home: string): boolean {
   const carpetas = [
     join(env.XDG_CONFIG_HOME || join(home, ".config"), "systemd", "user"),
     join(home, ".local", "share", "systemd", "user"),
     "/etc/systemd/user",
     "/usr/lib/systemd/user",
   ];
-  return carpetas.some((carpeta) => existsSync(join(carpeta, UNIT_QWEN4)));
+  return carpetas.some((carpeta) => existsSync(join(carpeta, unit)));
 }
 
 export type DepsSeleccion = {
   declarados(): readonly LocalDeclarado[];
   existe(rutaRelativaAlHome: string): boolean;
   qwen4(): Qwen4 | null;
+  qwen4SinCensura?: () => Qwen4 | null;
 };
 
 /** Los archivos, la carga y las consultas al servidor se reemplazan por dobles en los tests. */
 export type DepsModelo = DepsSeleccion & {
   asegurar(id: string): Promise<{ url: string; ctx: number }>;
-  levantarQwen4(local: Qwen4): Promise<void>;
+  levantarQwen4(local: Qwen4, unit?: string): Promise<void>;
   /** GET al servidor: el código de estado, o `null` si no contesta. El cuerpo no se lee. */
   sondear(url: string): Promise<number | null>;
   leerCtx(url: string): Promise<number | null>;
@@ -145,14 +150,22 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
         ?.find((l) => esQwen4Local(l) && puertoLoopback(l.url) !== null) ?? null;
       return qwen4Disponible({
         declarado,
-        hayUnit: !declarado && process.platform === "linux" && hayUnitQwen4(env, home),
+        hayUnit: !declarado && process.platform === "linux" && hayUnit(UNIT_QWEN4, env, home),
         urlEntorno: env.HILOS_LLAMA_URL,
         plat: process.platform,
       });
     },
+    qwen4SinCensura: () => qwen4Disponible({
+      declarado: null,
+      hayUnit: process.platform === "linux" && hayUnit(UNIT_QWEN4_SC, env, home),
+      urlEntorno: env.HILOS_LLAMA_URL,
+      plat: process.platform,
+      modelo: QWEN4_SC,
+    }),
     asegurar: (id) => asegurarLocal(id),
-    levantarQwen4: async (local) => {
-      const r = await levantarQwen4Estado({ env, home, plat }, local, { ignorarMoonlight: true });
+    levantarQwen4: async (local, unit) => {
+      const excluirAlias = unit !== UNIT_QWEN4_SC ? QWEN4_SC : undefined;
+      const r = await levantarQwen4Estado({ env, home, plat }, local, { ignorarMoonlight: true, unit, excluirAlias });
       if (!r.ok) throw new ErrorModelo(r.codigo);
     },
     sondear: async (url) => {
@@ -186,9 +199,15 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
           await res.body?.cancel().catch(() => {});
           return null;
         }
-        const j = await res.json() as { data?: { id?: unknown }[]; models?: { name?: unknown; model?: unknown }[] } | null;
-        return [...(j?.data ?? []).map((m) => m?.id), ...(j?.models ?? []).flatMap((m) => [m?.name, m?.model])]
-          .filter((x): x is string => typeof x === "string");
+        const j = await res.json() as {
+          data?: { id?: unknown; aliases?: unknown }[];
+          models?: { name?: unknown; model?: unknown }[];
+        } | null;
+        const ids = [
+          ...(j?.data ?? []).flatMap((m) => [m?.id, ...(Array.isArray(m?.aliases) ? m.aliases : [])]),
+          ...(j?.models ?? []).flatMap((m) => [m?.name, m?.model]),
+        ].filter((x): x is string => typeof x === "string");
+        return [...new Set(ids)];
       } catch {
         return null;
       }
@@ -225,6 +244,11 @@ export async function saludModelo(url: string, d: Pick<DepsModelo, "sondear">): 
 /** La misma elección para el chat y para el puerto del relevo de la bóveda. */
 export function elegirModeloPrivado(id: string | null, d: DepsSeleccion) {
   const declarados = d.declarados();
+  if (id === null || id === QWEN4_SC) {
+    const sc = d.qwen4SinCensura?.() ?? null;
+    if (sc) return { tipo: "qwen4-sc" as const, local: sc };
+    if (id === QWEN4_SC) return null;
+  }
   const llama = id === null
     ? declarados.find((l) => l.archivos.every((ruta) => d.existe(ruta)))
     : declarados.find((l) => l.id === id);
@@ -236,7 +260,9 @@ export function elegirModeloPrivado(id: string | null, d: DepsSeleccion) {
 
 /** La vista recibe sólo los ids y nombres de los modelos que puede elegir. */
 export function opcionesModeloPrivado(d: DepsSeleccion): { id: string; nombre: string }[] {
-  const opciones = d.declarados().map(({ id, nombre }) => ({ id, nombre }));
+  const opciones: { id: string; nombre: string }[] = [];
+  if (d.qwen4SinCensura?.()) opciones.push({ id: QWEN4_SC, nombre: NOMBRE_QWEN4_SC });
+  for (const { id, nombre } of d.declarados()) opciones.push({ id, nombre });
   if (d.qwen4()) opciones.push({ id: QWEN4_LOCAL, nombre: "Qwen 4" });
   return opciones;
 }
@@ -263,12 +289,13 @@ export async function infoModeloPrivado(
       usados,
     };
   }
-  const elegido = sel.tipo === "qwen4" ? QWEN4_LOCAL : sel.local.id;
-  const nombre = sel.tipo === "qwen4" ? "Qwen 4" : sel.local.nombre;
+  const esQwen = sel.tipo === "qwen4" || sel.tipo === "qwen4-sc";
+  const elegido = sel.tipo === "qwen4-sc" ? QWEN4_SC : sel.tipo === "qwen4" ? QWEN4_LOCAL : sel.local.id;
+  const nombre = sel.tipo === "qwen4-sc" ? NOMBRE_QWEN4_SC : sel.tipo === "qwen4" ? "Qwen 4" : sel.local.nombre;
   let url: string;
   let alias: string;
   let ctxBase: number | null;
-  if (sel.tipo === "qwen4") {
+  if (esQwen) {
     url = sel.local.url;
     alias = sel.local.modelo;
     ctxBase = estado.ctxConocido ?? 32768;
@@ -291,7 +318,8 @@ export async function infoModeloPrivado(
   if (salud === 200) {
     if (d.leerModelos) {
       const servidos = await d.leerModelos(new URL("/v1/models", url).href);
-      if (servidos !== null && !servidos.includes(alias)) {
+      const sirveSinCensura = sel.tipo === "qwen4" && servidos !== null && servidos.includes(QWEN4_SC);
+      if (servidos !== null && (!servidos.includes(alias) || sirveSinCensura)) {
         return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
       }
     }
@@ -307,10 +335,10 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
   try {
     const elegido = elegirModeloPrivado(local, d);
     if (!elegido) throw new ErrorModelo("modelo");
-    if (elegido.tipo === "qwen4") {
+    if (elegido.tipo === "qwen4" || elegido.tipo === "qwen4-sc") {
       const { url, modelo } = elegido.local;
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
-      await d.levantarQwen4(elegido.local);
+      await d.levantarQwen4(elegido.local, elegido.tipo === "qwen4-sc" ? UNIT_QWEN4_SC : UNIT_QWEN4);
       estado = await d.sondear(new URL("/slots", url).href);
       const ctx = estado === 200 ? null : await d.leerCtx(new URL("/props", url).href);
       resultado = { url, ctx: ctx ?? 32768, modelo, effort: EFFORT };

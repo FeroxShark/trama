@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { cuentaEnvDe, ejecutarOtro, guionDeShim, programaDe } from "../electron/cli/pa/otros-motores.ts";
+import { cuentaEnvDe, ejecutarOtro, guionDeShim, levantarQwen4Estado, programaDe, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
 import { armarLanzamiento, entornoClaude, type Corrida, type Lanzamiento } from "../electron/cli/pa/lanzar.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import type { Llamada } from "../electron/cli/pa/motores/llamada.ts";
@@ -129,4 +129,40 @@ setTimeout(() => process.exit(0), 15000); // espera-justificada: red del codex f
   assert.equal(libre.json.subtype, "success");
   const holgada = await correr("3", "50", { FAKE_SALIR: "1" });
   assert.equal(holgada.json.subtype, "success", "dentro del tope no corta");
+});
+
+test("levantarQwen4Estado reconoce el modelo por aliases y arranca opciones.unit", { skip: process.platform !== "linux" }, async (t) => {
+  assert.equal(UNIT_QWEN4_SC, "qwen-llama-server-qwen4-sincensura.service");
+  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-qwen4-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const url = "http://127.0.0.1:9090";
+  const marca = path.join(raiz, "arrancado");
+  writeFileSync(path.join(raiz, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) printf "%s" "$3" > "$MARCA" ;;\nesac\n', { mode: 0o700 });
+  writeFileSync(path.join(raiz, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
+  const pa = { env: { HOME: raiz, PATH: raiz, MARCA: marca }, home: raiz, plat: "linux" as const };
+
+  // Si /v1/models ya trae el modelo en aliases, no arranca nada.
+  let modoRespuesta: "alias" | "arranque" = "alias";
+  t.mock.method(globalThis, "fetch", async () => {
+    if (modoRespuesta === "alias") {
+      return Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", "qwen4-sincensura"] }] });
+    }
+    try {
+      readFileSync(marca);
+      return Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", "qwen4-sincensura"] }] });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+  });
+  assert.deepEqual(await levantarQwen4Estado(pa, { url, modelo: "qwen4-sincensura" }), { ok: true });
+  assert.deepEqual(await levantarQwen4Estado(pa, { url, modelo: "qwen4" }), { ok: true });
+  assert.equal(existsSync(marca), false);
+
+  // Con opciones.unit arranca la unit pedida cuando el servidor está apagado.
+  modoRespuesta = "arranque";
+  assert.deepEqual(
+    await levantarQwen4Estado(pa, { url, modelo: "qwen4-sincensura" }, { unit: UNIT_QWEN4_SC, ignorarMoonlight: true }),
+    { ok: true },
+  );
+  assert.equal(readFileSync(marca, "utf8"), UNIT_QWEN4_SC);
 });
