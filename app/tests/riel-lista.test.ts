@@ -1,0 +1,149 @@
+// La lista del riel (tablero #2964): el modo que se recuerda, el estado en palabras de cada proyecto, el resumen con su filtro y las columnas de uso.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
+import { avisoUso, CLAVE_MODO, columnasUso, contarResumen, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso } from "../src/barra/riel-lista-logica.ts";
+import type { LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
+import type { FilaSusc } from "../src/datos/cuentas.ts";
+import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
+
+const AHORA = Math.floor(Date.now() / 1000);
+let n = 0;
+const hilo = (estado: Estado, p: Partial<Hilo> = {}): Hilo =>
+  ({ id: `h${n++}`, proyecto: "atlas", tarea: "Tarea inventada", origen: "jefe", estado, en_cola: false, inicio: AHORA - 600, duracion_s: estado === "trabajando" ? null : 300, rama: null, commits: 0, decision: null, ...p }) as Hilo;
+const item = (estado: Estado, p: Partial<Hilo> = {}): Item => ({ h: hilo(estado, p), estado });
+const lider = (id: string, p: Partial<Lider> = {}): Lider => ({ id, titulo: `lider ${id}`, actividad: AHORA - 60, ocupado: false, ...p }) as Lider;
+const rama = (l: Lider | null, vivas: Item[] = [], viejas: Item[] = []): Rama => ({ clave: l?.id ?? "s", tipo: l ? "lider" : "sueltas", lider: l, vivas, viejas }) as Rama;
+const carpeta = (proyecto: string, ramas: Rama[]): Carpeta => ({ proyecto, ramas, espera: [], dormidos: [], cuenta: ramas.length }) as Carpeta;
+const arbol = (carpetas: Carpeta[]): Arbol => ({ activas: [], carpetas, cerrados: [], lideres: new Map(), aCargo: new Set() }) as unknown as Arbol;
+
+const memoria = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
+
+test("el modo del riel se recuerda; sin dato, raro o sin poder leer, ancho", () => {
+  const c = memoria();
+  assert.equal(leerModo(c), "ancho");
+  guardarModo("angosto", c);
+  assert.equal(c.getItem(CLAVE_MODO), "angosto");
+  assert.equal(leerModo(c), "angosto");
+  guardarModo("ancho", c);
+  assert.equal(leerModo(c), "ancho");
+  c.setItem(CLAVE_MODO, "cualquiera");
+  assert.equal(leerModo(c), "ancho");
+  const rota = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
+  assert.equal(leerModo(rota), "ancho");
+  assert.doesNotThrow(() => guardarModo("angosto", rota));
+  assert.equal(leerModo(null), "ancho");
+});
+
+test("para integrar: una vez por rama, sólo lo terminado con commits y sin cerrar ni seguir trabajando", () => {
+  const listo = item("listo", { rama: "pa/a", commits: 2 });
+  const viejaDeLaRama = item("listo", { rama: "pa/b", commits: 1, inicio: AHORA - 9000 });
+  const ultimaDeLaRama = item("entregado", { rama: "pa/b", commits: 3, inicio: AHORA - 100 });
+  const integrada = item("integrado", { rama: "pa/c", commits: 1 });
+  const deLaIntegrada = item("listo", { rama: "pa/c", commits: 1 });
+  const corriendo = item("trabajando", { rama: "pa/d", commits: 1 });
+  const antesDeLaQueCorre = item("listo", { rama: "pa/d", commits: 1, inicio: AHORA - 9000 });
+  const sinCommits = item("listo", { rama: "pa/e", commits: 0 });
+  const fallo = item("entregado", { rama: "pa/f", commits: 1, fallo: true });
+  const c = [carpeta("atlas", [rama(lider("l"), [corriendo], [listo, viejaDeLaRama, ultimaDeLaRama, integrada, deLaIntegrada, antesDeLaQueCorre, sinCommits, fallo])])];
+  assert.deepEqual([...paraIntegrar(c)].sort(), [listo.h.id, ultimaDeLaRama.h.id].sort());
+});
+
+const escena = () => {
+  const fallo = item("murio", { proyecto: "canto", titulo: "Deploy" });
+  const decide = item("decision", { proyecto: "shell", origen: "usuario", decision: "¿Escondo la tira?\nMás detalle" });
+  const corre = item("trabajando", { proyecto: "servicios", titulo: "Vigía", inicio: AHORA - 3540 });
+  const integra = item("listo", { proyecto: "servicios", rama: "pa/x", commits: 1 });
+  const carpetas = [
+    carpeta("servicios", [rama(lider("s", { ocupado: true }), [corre], [integra])]),
+    carpeta("shell", [rama(null, [decide])]),
+    carpeta("canto", [rama(lider("c"), [fallo])]),
+    carpeta("quieto", [rama(lider("q", { actividad: AHORA - 90000 }))]),
+    carpeta("pregunta", [rama(lider("p", { espera: "turno" } as Partial<Lider>))]),
+  ];
+  return { carpetas, fallo, decide, corre, integra };
+};
+
+test("cada proyecto dice su estado: falló antes que pide, pide antes que corre, y lo demás quieto", () => {
+  const { carpetas, integra } = escena();
+  const fichas = fichasRiel(carpetas, { integrar: paraIntegrar(carpetas) }, { extras: ["sólo-claude"] });
+  const de = (p: string) => fichas.find((f) => f.proyecto === p)!;
+  assert.deepEqual(fichas.map((f) => [f.proyecto, f.estado]), [["servicios", "corre"], ["shell", "pide"], ["canto", "fallo"], ["quieto", "quieto"], ["pregunta", "pide"], ["sólo-claude", "quieto"]]);
+  assert.equal(de("servicios").corriendo, 2, "el líder respondiendo y el worker");
+  assert.equal(de("servicios").detalle, "", "con dos corriendo manda la cuenta");
+  assert.equal(de("servicios").desde, AHORA - 3540);
+  assert.equal(de("servicios").cumple.integrar, true);
+  assert.equal(integra.h.proyecto, "servicios");
+  assert.equal(de("shell").detalle, "¿Escondo la tira?");
+  assert.equal(de("canto").detalle, "Deploy");
+  assert.equal(de("pregunta").detalle, "lider p");
+  assert.equal(de("quieto").desde, AHORA - 90000);
+  assert.deepEqual(["fallo", "pide", "corre", "quieto"].map((e) => grupoDe(e as "fallo")), ["necesita", "necesita", "corriendo", "quieto"]);
+});
+
+test("buscando se apagan los proyectos sin resultados", () => {
+  const { carpetas } = escena();
+  const fichas = fichasRiel(carpetas, { integrar: new Set() }, { conResultados: new Set(["canto"]) });
+  assert.deepEqual(fichas.filter((f) => !f.apagado).map((f) => f.proyecto), ["canto"]);
+});
+
+test("el resumen cuenta hilos y cada uno filtra la lista por lo suyo", () => {
+  const { carpetas, fallo, decide, corre, integra } = escena();
+  const ctx = { integrar: paraIntegrar(carpetas) };
+  assert.deepEqual(contarResumen(carpetas, ctx), { necesita: 3, corriendo: 2, integrar: 1 });
+  const a = arbol(carpetas);
+  const ids = (x: Arbol) => x.carpetas.flatMap((c) => c.ramas.flatMap((r) => [...r.vivas, ...r.viejas].map((i) => i.h.id)));
+  const proys = (x: Arbol) => x.carpetas.map((c) => c.proyecto);
+  assert.equal(filtrarResumen(a, null, ctx), a);
+  const necesita = filtrarResumen(a, "necesita", ctx);
+  assert.deepEqual(proys(necesita), ["shell", "canto", "pregunta"]);
+  assert.deepEqual(ids(necesita), [decide.h.id, fallo.h.id]);
+  const corriendo = filtrarResumen(a, "corriendo", ctx);
+  assert.deepEqual(proys(corriendo), ["servicios"]);
+  assert.deepEqual(ids(corriendo), [corre.h.id]);
+  const integrar = filtrarResumen(a, "integrar", ctx);
+  assert.deepEqual(proys(integrar), ["servicios"]);
+  assert.deepEqual(ids(integrar), [integra.h.id], "lo terminado sube a la vista");
+  assert.equal(integrar.carpetas[0].ramas[0].viejas.length, 0);
+});
+
+test("lo ya resuelto no cuenta como que te necesita", () => {
+  const { carpetas, fallo } = escena();
+  assert.equal(contarResumen(carpetas, { integrar: new Set(), resueltos: new Set([fallo.h.id]) }).necesita, 2);
+});
+
+const limite = (clave: string, proveedor: string, quien: string, pct: number | null, semanal: boolean, hasta = AHORA + 3600): LimiteRiel =>
+  ({ clave, proveedor, quien, nombre: `${quien} · ${semanal ? "Semana" : "5 horas"}`, ventana: semanal ? "sem" : "5 h", v: { pct, hasta }, semanal, ts: AHORA });
+const fila = (id: string, proveedor: string, corto: string): FilaSusc => ({ s: { id, nombre: corto }, nombre: corto, corto, proveedor, primera: true, cuenta: false }) as FilaSusc;
+
+test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en contexto y los motores sin tope", () => {
+  const ls = [
+    limite("claude:claude:5h", "claude", "Claude", 45, false),
+    limite("claude:claude:7d", "claude", "Claude", 96, true),
+    limite("claude:trabajo:5h", "claude", "Trabajo", 5, false),
+    limite("claude:trabajo:7d", "claude", "Trabajo", 6, true),
+    limite("claude:modelo:Fable", "claude", "Fable", 60, true),
+    limite("google:gemini:5h", "google", "Gemini", 12, false),
+    limite("google:gemini:7d", "google", "Gemini", 31, true),
+    limite("chatgpt::5h", "chatgpt", "Codex", 0, false),
+    limite("chatgpt::7d", "chatgpt", "Codex", 18, true),
+  ];
+  const filas = [fila("google", "google", "Google"), fila("chatgpt", "chatgpt", "ChatGPT"), fila("local", "ollama", "Local")];
+  const cols = columnasUso(ls, filas, null, AHORA);
+  assert.deepEqual(cols.map((c) => [c.nombre, c.h5?.pct ?? null, c.sem?.pct ?? null, c.sinTope]), [
+    ["Claude", 45, 96, false],
+    ["Fable", null, 60, false],
+    ["Gemini", 12, 31, false],
+    ["Codex", 0, 18, false],
+    ["Local", null, null, true],
+  ]);
+  assert.equal(columnasUso(ls, filas, "trabajo", AHORA)[0].sem?.pct, 6);
+  assert.equal(cols[0].sem?.nivel, "ambar");
+  assert.equal(avisoUso(cols)?.nombre, "Claude · Semana");
+  assert.equal(peorUso(cols)?.pct, 96);
+  assert.equal(avisoUso(columnasUso([limite("claude:claude:5h", "claude", "Claude", 10, false)], [], null, AHORA)), null);
+  assert.equal(peorUso([]), null);
+});

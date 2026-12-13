@@ -1,0 +1,267 @@
+// La lista del riel (tablero #2964, variante «filas y columnas»), sin React: el estado en palabras de cada proyecto, el resumen de arriba
+// (Te necesita, Corriendo, Para integrar) con su cuenta y su filtro, el modo ancho o angosto que se recuerda, y las columnas de uso de
+// cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
+import { activo, atencionItem, esFallo, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { cerrado } from "../datos/contrato.ts";
+import { enMarcha } from "./riel-logica.ts";
+import { estadoAnillo, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
+import type { FilaSusc } from "../datos/cuentas.ts";
+
+// --- El modo del riel ---
+
+export type ModoRiel = "ancho" | "angosto";
+export const CLAVE_MODO = "trama:riel:modo";
+
+type Caja = Pick<Storage, "getItem" | "setItem">;
+const caja = (): Caja | null => (typeof localStorage === "undefined" ? null : localStorage);
+
+/** El modo guardado; sin nada (o con cualquier otra cosa, o sin poder leer), ancho: es el que eligió el dueño. */
+export function leerModo(de: Caja | null = caja()): ModoRiel {
+  try {
+    return de?.getItem(CLAVE_MODO) === "angosto" ? "angosto" : "ancho";
+  } catch {
+    return "ancho";
+  }
+}
+
+export function guardarModo(modo: ModoRiel, en: Caja | null = caja()): void {
+  try {
+    en?.setItem(CLAVE_MODO, modo);
+  } catch {
+    // Sin lugar para escribir: el modo vale hasta cerrar.
+  }
+}
+
+// --- Para integrar ---
+
+const ramasDe = (c: Carpeta): Rama[] => [...c.ramas, ...c.espera, ...c.dormidos];
+const itemsDe = (r: Rama): Item[] => [...r.vivas, ...r.viejas];
+
+/** Terminó, dejó commits en su rama y nadie los integró ni los descartó. */
+const dejoRama = (it: Item) => !activo(it) && (it.estado === "listo" || it.estado === "entregado") && !!it.h.rama && it.h.commits > 0 && !esFallo(it);
+
+/**
+ * Los workers cuya rama espera que alguien la integre, uno por rama (la última corrida que la usó): una rama que ya cerró alguna corrida
+ * (integrada, descartada) o en la que sigue trabajando otra no cuenta.
+ */
+export function paraIntegrar(carpetas: readonly Carpeta[]): Set<string> {
+  const porRama = new Map<string, Item[]>();
+  for (const c of carpetas)
+    for (const r of ramasDe(c))
+      for (const it of itemsDe(r)) if (it.h.rama) porRama.set(`${it.h.proyecto}\n${it.h.rama}`, [...(porRama.get(`${it.h.proyecto}\n${it.h.rama}`) ?? []), it]);
+  const out = new Set<string>();
+  for (const de of porRama.values()) {
+    if (de.some((it) => activo(it) || cerrado(it.estado))) continue;
+    const ultima = de.reduce((a, b) => (b.h.inicio > a.h.inicio ? b : a));
+    if (dejoRama(ultima)) out.add(ultima.h.id);
+  }
+  return out;
+}
+
+// --- El resumen de arriba y su filtro ---
+
+export type Resumen = "necesita" | "corriendo" | "integrar";
+export const RESUMENES: readonly Resumen[] = ["necesita", "corriendo", "integrar"];
+
+/** Lo que se le pasa a `contarResumen` y `filtrarResumen` de cada vuelta. */
+export type Contexto = { resueltos?: ReadonlySet<string>; integrar: ReadonlySet<string> };
+
+/**
+ * Cuántos hay de cada cosa, contando hilos (líderes y workers): «Te necesita» es lo que falló más lo que espera una respuesta,
+ * «Corriendo» lo que trabaja ahora y «Para integrar» las ramas que quedaron.
+ */
+export function contarResumen(carpetas: readonly Carpeta[], { resueltos, integrar }: Contexto): Record<Resumen, number> {
+  let necesita = 0;
+  let corriendo = 0;
+  for (const c of carpetas) {
+    corriendo += enMarcha(c);
+    for (const r of ramasDe(c)) {
+      if (r.lider && liderEspera(r.lider)) necesita++;
+      necesita += itemsDe(r).filter((it) => atencionItem(it, resueltos)).length;
+    }
+  }
+  return { necesita, corriendo, integrar: integrar.size };
+}
+
+const liderCorre = (r: Rama) => !!r.lider && !r.lider.caido && (r.lider.ocupado || (r.lider.subagentes ?? 0) > 0);
+
+/**
+ * La lista filtrada por el resumen: queda el líder sólo si él cumple o trae algo que cumple, y de sus workers sólo ésos, a la vista
+ * (también los terminados, que si no, no se listan). Sin proyectos vacíos ni «Cerrados».
+ */
+export function filtrarResumen(a: Arbol, ver: Resumen | null, { resueltos, integrar }: Contexto): Arbol {
+  if (!ver) return a;
+  const cumple = (it: Item) =>
+    ver === "necesita" ? !!atencionItem(it, resueltos) : ver === "corriendo" ? it.estado === "trabajando" && !it.h.en_cola : integrar.has(it.h.id);
+  const lider = (r: Rama) => (ver === "necesita" ? !!r.lider && liderEspera(r.lider) : ver === "corriendo" ? liderCorre(r) : false);
+  const lista = (rs: Rama[]) =>
+    rs.flatMap((r) => {
+      const vivas = itemsDe(r).filter(cumple);
+      return lider(r) || vivas.length ? [{ ...r, vivas, viejas: [] }] : [];
+    });
+  const carpetas = a.carpetas
+    .map((c) => ({ ...c, ramas: lista(c.ramas), espera: lista(c.espera), dormidos: lista(c.dormidos) }))
+    .filter((c) => c.ramas.length + c.espera.length + c.dormidos.length > 0);
+  return { ...a, carpetas, activas: [], cerrados: [] };
+}
+
+// --- Los proyectos, con su estado en palabras ---
+
+export type EstadoProyecto = "fallo" | "pide" | "corre" | "quieto";
+
+/** El grupo del riel donde va: lo que te necesita arriba, lo que corre, y lo quieto. */
+export type GrupoRiel = "necesita" | "corriendo" | "quieto";
+export const grupoDe = (e: EstadoProyecto): GrupoRiel => (e === "fallo" || e === "pide" ? "necesita" : e === "corre" ? "corriendo" : "quieto");
+export const GRUPOS_RIEL: readonly GrupoRiel[] = ["necesita", "corriendo", "quieto"];
+
+export type FichaProyecto = {
+  proyecto: string;
+  estado: EstadoProyecto;
+  /** Cuántos trabajan ahora. */
+  corriendo: number;
+  /** De qué se trata: la pregunta, lo que falló o lo que corre. Vacío: no hay un texto mejor que el estado. */
+  detalle: string;
+  /** Desde cuándo (epoch s): lo que falló, el fin; lo que corre, el arranque del más viejo; lo quieto, lo último que pasó. 0: no se sabe. */
+  desde: number;
+  /** Tiene algo de lo que se está filtrando en el resumen. */
+  cumple: Record<Resumen, boolean>;
+  apagado: boolean;
+};
+
+const primera = (texto: string | null | undefined) => (texto ?? "").split("\n").map((x) => x.trim()).find(Boolean) ?? "";
+const titulo = (it: Item, titulos: Readonly<Record<string, string>>) => titulos[it.h.id] || it.h.titulo || primera(it.h.tarea);
+
+/**
+ * La ficha de cada proyecto del riel, en el orden de `carpetas` (y los `extras`, sólo con conversaciones de Claude Code, quietos).
+ * `conResultados`: los que coinciden con la búsqueda; `null`, no se está buscando. `titulos`: los puestos a mano a un hilo.
+ */
+export function fichasRiel(
+  carpetas: readonly Carpeta[],
+  ctx: Contexto,
+  { conResultados = null, extras = [], titulos = {} }: { conResultados?: ReadonlySet<string> | null; extras?: readonly string[]; titulos?: Readonly<Record<string, string>> } = {},
+): FichaProyecto[] {
+  const apagado = (p: string) => !!conResultados && !conResultados.has(p);
+  const fichas = carpetas.map((c): FichaProyecto => {
+    const ramas = ramasDe(c);
+    const items = ramas.flatMap(itemsDe);
+    const de = (t: Atencion) => items.filter((it) => atencionItem(it, ctx.resueltos) === t).sort((a, b) => fin(b.h) - fin(a.h));
+    const fallos = de("fallo");
+    const deciden = de("decision");
+    const esperan = ramas.filter((r) => r.lider && liderEspera(r.lider));
+    const corriendo = enMarcha(c);
+    const corren = items.filter((it) => it.estado === "trabajando" && !it.h.en_cola);
+    const lideres = ramas.filter(liderCorre);
+    // Un worker que corre sin figurar como "trabajando" (trabado, en cola) no cuenta, pero el proyecto tampoco está quieto.
+    const vivo = corriendo > 0 || items.some(activo);
+    const estado: EstadoProyecto = fallos.length ? "fallo" : deciden.length || esperan.length ? "pide" : vivo ? "corre" : "quieto";
+    let detalle = "";
+    let desde = 0;
+    if (estado === "fallo") {
+      detalle = titulo(fallos[0], titulos);
+      desde = fin(fallos[0].h);
+    } else if (estado === "pide") {
+      detalle = deciden.length ? primera(deciden[0].h.decision) || titulo(deciden[0], titulos) : esperan[0].lider!.titulo ?? "";
+    } else if (estado === "corre") {
+      desde = corren.length ? Math.min(...corren.map((it) => it.h.inicio)) : 0;
+      detalle = corriendo > 1 ? "" : corren.length ? titulo(corren[0], titulos) : lideres[0]?.lider?.titulo ?? "";
+    } else {
+      desde = Math.max(0, c.reciente ?? 0, ...items.map((it) => fin(it.h)), ...ramas.map((r) => r.lider?.actividad ?? 0));
+    }
+    return {
+      proyecto: c.proyecto,
+      estado,
+      corriendo,
+      detalle,
+      desde,
+      cumple: { necesita: estado === "fallo" || estado === "pide", corriendo: corriendo > 0, integrar: items.some((it) => ctx.integrar.has(it.h.id)) },
+      apagado: apagado(c.proyecto),
+    };
+  });
+  const quietos = extras.map((p): FichaProyecto => ({ proyecto: p, estado: "quieto", corriendo: 0, detalle: "", desde: 0, cumple: { necesita: false, corriendo: false, integrar: false }, apagado: apagado(p) }));
+  return [...fichas, ...quietos];
+}
+
+// --- El uso de cada motor ---
+
+export type VentanaUso = VentanaRiel & {
+  nivel: NivelAnillo;
+  /** Dónde estaría gastando parejo (0 a 1); `null`: no se sabe. */
+  esperado: number | null;
+  semanal: boolean;
+  ts: number;
+  /** El nombre entero: «Claude · Semana». */
+  nombre: string;
+};
+
+export type ColumnaUso = {
+  clave: string;
+  proveedor: string;
+  /** Lo que dice debajo: «Claude», «Fable», «Gemini», «Codex», «Local»… */
+  nombre: string;
+  h5: VentanaUso | null;
+  sem: VentanaUso | null;
+  /** Sin ninguna ventana medida: se dice que no tiene tope. */
+  sinTope: boolean;
+};
+
+const CINCO_H_S = 5 * 3600;
+
+function ventanaDe(l: LimiteRiel, ahoraS: number): VentanaUso {
+  const estado = estadoAnillo(l.v, ahoraS, l.semanal);
+  let esperado = estado.esperado;
+  if (!l.semanal && l.clave.endsWith(":5h") && l.v.pct !== null && l.v.hasta > ahoraS) esperado = Math.max(0, Math.min(1, 1 - (l.v.hasta - ahoraS) / CINCO_H_S));
+  return { ...l.v, nivel: estado.nivel, esperado, semanal: l.semanal, ts: l.ts, nombre: l.nombre };
+}
+
+/**
+ * Una columna por motor con sus dos barras (5 h y semana), a partir de los límites de `limitesRiel`: la cuenta de Claude en contexto
+ * (`cuentaClaude`), cada modelo de Claude con tope propio (sólo semana) y cada grupo de las demás suscripciones. Una suscripción
+ * conectada sin ningún límite medido (un motor local, los gratis) también tiene su columna, que dice que no tiene tope.
+ */
+export function columnasUso(limites: readonly LimiteRiel[], filas: readonly FilaSusc[], cuentaClaude: string | null, ahoraS: number): ColumnaUso[] {
+  const columnas = new Map<string, ColumnaUso>();
+  const cuentas = [...new Set(limites.filter((l) => l.proveedor === "claude" && !l.clave.startsWith("claude:modelo:")).map((l) => l.clave.split(":")[1]))];
+  const cuenta = cuentaClaude && cuentas.includes(cuentaClaude) ? cuentaClaude : (cuentas[0] ?? null);
+  for (const l of limites) {
+    let clave: string;
+    let nombre = l.quien;
+    let ventana: "h5" | "sem" = l.semanal ? "sem" : "h5";
+    if (l.clave.startsWith("claude:modelo:")) {
+      clave = l.clave;
+    } else if (l.proveedor === "claude") {
+      if (l.clave.split(":")[1] !== cuenta) continue;
+      clave = "claude";
+      nombre = "Claude";
+    } else {
+      clave = l.clave.slice(0, l.clave.lastIndexOf(":"));
+      // Un 429 sin ventanas: ocupa la semana. Una ventana que no es de 5 h ni de semana (un minuto) va como la corta.
+      if (l.clave.endsWith(":marca")) ventana = "sem";
+    }
+    const col = columnas.get(clave) ?? { clave, proveedor: l.proveedor, nombre, h5: null, sem: null, sinTope: false };
+    if (!col[ventana]) col[ventana] = ventanaDe(l, ahoraS);
+    columnas.set(clave, col);
+  }
+  const out = [...columnas.values()];
+  for (const f of filas) {
+    if (f.proveedor === "claude" || out.some((c) => c.clave.startsWith(`${f.s.id}:`))) continue;
+    out.push({ clave: `${f.s.id}:`, proveedor: f.proveedor, nombre: f.corto, h5: null, sem: null, sinTope: true });
+  }
+  return out;
+}
+
+const pctDe = (v: VentanaUso | null) => v?.pct ?? -1;
+
+/** La ventana más apretada de todas, si llegó al ámbar (80 % o ritmo adelantado): es la que se avisa en palabras. */
+export function avisoUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
+  let peor: VentanaUso | null = null;
+  for (const c of columnas)
+    for (const v of [c.h5, c.sem]) if (v && v.pct !== null && v.nivel !== "ok" && pctDe(v) > pctDe(peor)) peor = v;
+  return peor;
+}
+
+/** El porcentaje más alto de todos (el que encabeza las barritas del modo angosto); `null`: sin ningún dato. */
+export function peorUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
+  let peor: VentanaUso | null = null;
+  for (const c of columnas) for (const v of [c.h5, c.sem]) if (v && v.pct !== null && pctDe(v) > pctDe(peor)) peor = v;
+  return peor;
+}
