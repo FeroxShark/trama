@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, writeSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import type { Writable } from "node:stream";
+import { comandosRedAdentro } from "./red.ts";
 import { relevoAdentro } from "./relevo.ts";
 
 type ErrorGuardian = "frase" | "montaje" | "red" | "gocryptfs";
@@ -75,12 +76,15 @@ async function principal() {
   }
 
   const pasarFrase = pasarPrimeraLinea();
+  // El loopback arriba y la LAN cortada antes de que pasta (desde afuera) le dé internet al namespace (red.ts).
   try {
-    const ip = spawn("ip", ["link", "set", "lo", "up"], { stdio: "ignore", windowsHide: true });
-    await new Promise<void>((resolver, rechazar) => {
-      ip.once("error", rechazar);
-      ip.once("exit", (codigo) => codigo === 0 ? resolver() : rechazar());
-    });
+    for (const args of comandosRedAdentro()) {
+      const ip = spawn("ip", args, { stdio: "ignore", windowsHide: true });
+      await new Promise<void>((resolver, rechazar) => {
+        ip.once("error", rechazar);
+        ip.once("exit", (codigo) => codigo === 0 ? resolver() : rechazar());
+      });
+    }
   } catch {
     terminar("red");
   }

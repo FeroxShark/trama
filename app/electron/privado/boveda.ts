@@ -1,9 +1,10 @@
 import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { argvGuardian } from "./lanzador.ts";
+import { argvPasta, RESOLV_ENCIERRO } from "./red.ts";
 import { relevoAfuera } from "./relevo.ts";
 
 export type Sitio = {
@@ -38,7 +39,7 @@ export class ErrorBoveda extends Error {
   }
 }
 
-const BINARIOS = ["unshare", "nsenter", "prlimit", "bwrap", "gocryptfs", "ip"];
+const BINARIOS = ["unshare", "nsenter", "prlimit", "bwrap", "gocryptfs", "ip", "pasta"];
 const ENTORNO = { PATH: "/usr/bin" };
 const basesAbiertas = new Set<string>();
 const socketsEnUso = new Set<string>();
@@ -76,6 +77,46 @@ function carpeta(ruta: string): void {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !lstatSync(ruta).isDirectory()) throw error;
   }
+}
+
+/** Las carpetas de la bóveda que el encierro espera: chats, adjuntos y la config de los dos arneses (claude y dsh). */
+export const CARPETAS_BOVEDA = [
+  "proyectos", "estado", "estado/hilos", "estado/adjuntos", "estado/red",
+  "estado/claude", "estado/claude/skills", "estado/claude/plugins",
+  "estado/dsh", "estado/dsh/home", "estado/dsh/puente", "estado/dsh/sesiones", "estado/dsh/xdg",
+] as const;
+
+/** Archivos que se crean si faltan (nunca se pisan): los MCP de cada arnés, que el agente edita adentro. */
+export const ARCHIVOS_INICIALES: readonly { ruta: string; texto: string }[] = [
+  { ruta: "estado/claude/mcp.json", texto: '{ "mcpServers": {} }\n' },
+  { ruta: "estado/dsh/mcp.json", texto: "[]\n" },
+];
+
+/** Escribe sin seguir enlaces: adentro de la bóveda manda el agente, y un enlace no puede llevar la escritura afuera. */
+function escribirSinEnlace(ruta: string, texto: string, pisar: boolean): void {
+  let fd: number;
+  try {
+    fd = openSync(ruta, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (pisar ? constants.O_TRUNC : constants.O_EXCL), 0o600);
+  } catch (error) {
+    if (!pisar && (error as NodeJS.ErrnoException).code === "EEXIST") return;
+    throw error;
+  }
+  try {
+    writeFileSync(fd, texto);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Le da internet al namespace del guardián (red.ts). Vuelve cuando pasta terminó de armar la red. */
+function darRed(pidGuardian: number): Promise<void> {
+  return new Promise((resolver, rechazar) => {
+    const hijo = spawn("/usr/bin/pasta", argvPasta(pidGuardian), {
+      env: ENTORNO, stdio: "ignore", windowsHide: true, timeout: 15_000, killSignal: "SIGKILL",
+    });
+    hijo.once("error", () => rechazar(new ErrorBoveda("red")));
+    hijo.once("close", (codigo) => codigo === 0 ? resolver() : rechazar(new ErrorBoveda("red")));
+  });
 }
 
 function correrConFrase(binario: string, args: string[], frases: string[], codigoFrase?: number): Promise<string> {
@@ -254,9 +295,12 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     const pidGuardian = Number(readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/)[0]);
     if (!Number.isSafeInteger(pidGuardian) || pidGuardian <= 0 || termino) throw new ErrorBoveda("montaje");
     const raiz = `/proc/${pidGuardian}/root${montaje}`;
-    for (const nombre of ["proyectos", "estado", "estado/claude", "estado/hilos", "estado/adjuntos"]) {
-      carpeta(join(raiz, nombre));
-    }
+    for (const nombre of CARPETAS_BOVEDA) carpeta(join(raiz, nombre));
+    for (const { ruta, texto } of ARCHIVOS_INICIALES) escribirSinEnlace(join(raiz, ruta), texto, false);
+    escribirSinEnlace(join(raiz, "estado", "red", "resolv.conf"), RESOLV_ENCIERRO, true);
+
+    etapa = "red";
+    await darRed(pidGuardian);
 
     let motivo: MotivoCierre = "murio";
     const cierre = fin.then(async () => {
