@@ -7,6 +7,15 @@ import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 /** Cuántas cosas de «Ya hecho» se muestran. */
 export const TOPE_HECHO = 4;
 
+/** Entre armar «Deshacer» y confirmarlo tiene que pasar esto, para que un doble clic no haga el revert de una. */
+export const ESPERA_CONFIRMAR_MS = 500;
+/** Qué hace un clic en «Deshacer». `detalle` es el `detail` del clic (2 o más: parte de un doble clic; 0: teclado). */
+export function toqueDeshacer(armadoEn: number | null, ahora: number, detalle: number): "nada" | "armar" | "confirmar" {
+  if (detalle > 1) return "nada";
+  if (armadoEn === null) return "armar";
+  return ahora - armadoEn >= ESPERA_CONFIRMAR_MS ? "confirmar" : "nada";
+}
+
 export type Segmento = "hecho" | "marcha" | "espera" | "falta";
 export type Pasos = { hechas: number; enMarcha: number; esperan: number; faltan: number; total: number; segmentos: Segmento[] };
 

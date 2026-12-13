@@ -25,7 +25,7 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, lineaCupo, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { armarMision, lineaCupo, toqueDeshacer, type Hecho, type Marcha, type Mision } from "./mision-logica";
 import { gruposDelProyecto, opcionesDe } from "./panel-tablero-logica";
 import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
 import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
@@ -411,11 +411,15 @@ function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrir
   const [error, setError] = useState<string | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (reloj.current && clearTimeout(reloj.current)), []);
+  const armadoEn = useRef(0);
   // Deshacer crea un revert: el primer toque lo arma (la palabra cambia) y el segundo lo hace; a los pocos segundos se desarma solo.
-  const deshacer = async () => {
+  const deshacer = async (detalle: number) => {
     if (!x.h || fase === "yendo") return;
+    const toque = toqueDeshacer(fase === "armado" ? armadoEn.current : null, Date.now(), detalle);
+    if (toque === "nada") return;
     if (reloj.current) clearTimeout(reloj.current);
-    if (fase === "reposo") {
+    if (toque === "armar") {
+      armadoEn.current = Date.now();
       setFase("armado");
       reloj.current = setTimeout(() => setFase("reposo"), ARMADO_MS);
       return;
@@ -452,7 +456,7 @@ function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrir
         </button>
       ) : null}
       {x.acciones.includes("deshacer") ? (
-        <button type="button" className="ms-link" data-armado={fase === "armado" ? "" : undefined} disabled={fase === "yendo"} onClick={() => void deshacer()}>
+        <button type="button" className="ms-link" data-armado={fase === "armado" ? "" : undefined} disabled={fase === "yendo"} onClick={(e) => void deshacer(e.detail)}>
           {t(fase === "armado" ? "mision.deshacerOtra" : fase === "yendo" ? "mision.deshaciendo" : "mision.deshacer")}
         </button>
       ) : null}

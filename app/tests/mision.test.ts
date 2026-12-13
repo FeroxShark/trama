@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { anotarEn, armarTexto, cerrarEn, type Manual } from "../electron/cli/pa/sesion.ts";
 import { leerSesionTexto, SESION_VACIA } from "../electron/sesion-lider-texto.ts";
-import { armarMision, TOPE_HECHO, yaHecho } from "../src/paneles/mision-logica.ts";
+import { armarMision, TOPE_HECHO, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
@@ -115,5 +115,16 @@ describe("sin botones de integrar, confirmar ni aprobar", () => {
     // Sólo el código: los comentarios pueden decir que no hay forma de integrar.
     const codigo = ["../src/paneles/PanelMision.tsx", "../src/paneles/mision-logica.ts"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")).join("\n");
     assert.doesNotMatch(codigo, /"integrar"|accion\.integrar|alCerrarWorker|aprobar|confirmarSi/i);
+  });
+});
+
+describe("deshacer: dos toques separados", () => {
+  test("un doble clic sólo arma; confirma recién pasados 500 ms", () => {
+    assert.equal(toqueDeshacer(null, 1000, 1), "armar");
+    assert.equal(toqueDeshacer(1000, 1080, 2), "nada");
+    assert.equal(toqueDeshacer(1000, 1700, 2), "nada");
+    assert.equal(toqueDeshacer(1000, 1499, 1), "nada");
+    assert.equal(toqueDeshacer(1000, 1500, 1), "confirmar");
+    assert.equal(toqueDeshacer(1000, 1500, 0), "confirmar");
   });
 });
