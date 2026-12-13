@@ -8,7 +8,7 @@ export type Arnes = "claude" | "dsh";
 export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes: Arnes };
 type Registro = { v: 1; proyectos: string[]; chats: Chat[] };
 export type Item = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
-type Codigo = "registro" | "nombre" | "falta";
+type Codigo = "registro" | "nombre" | "falta" | "arnes";
 
 export class ErrorRegistro extends Error {
   readonly codigo: Codigo;
@@ -129,7 +129,7 @@ export function crearProyecto(raiz: string, nombre: string): void {
 
 export function nuevoChat(raiz: string, proyecto: string, arnes: Arnes = "claude"): { id: string } {
   return enDisco(() => {
-    if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("nombre");
+    if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("arnes");
     const registro = listar(raiz);
     if (!registro.proyectos.includes(proyecto)) throw new ErrorRegistro("falta");
     enCarpeta(raiz, ["proyectos", proyecto], true, () => {});

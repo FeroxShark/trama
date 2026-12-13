@@ -9,7 +9,7 @@ import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, ent
 import * as registro from "./registro.ts";
 
 type CodigoModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
-type Codigo = "ocupado" | "cerrada" | "nombre" | CodigoModelo | "lanzar" | "falta";
+type Codigo = "ocupado" | "cerrada" | "nombre" | "arnes" | CodigoModelo | "lanzar" | "falta";
 class ErrorPrivado extends Error {
   readonly codigo: Codigo;
 
@@ -158,7 +158,8 @@ function leerRegistro<T>(hacer: () => T): T {
   try {
     return hacer();
   } catch (error) {
-    throw new ErrorPrivado(error instanceof registro.ErrorRegistro && error.codigo === "nombre" ? "nombre" : "falta");
+    const codigo = error instanceof registro.ErrorRegistro ? error.codigo : null;
+    throw new ErrorPrivado(codigo === "nombre" || codigo === "arnes" ? codigo : "falta");
   }
 }
 

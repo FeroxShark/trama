@@ -72,7 +72,8 @@ test("el registro privado guarda el arnés del chat y un registro viejo vale cla
   registro.nuevoChat(raiz, "general", "dsh");
   registro.nuevoChat(raiz, "general");
   assert.deepEqual(registro.listar(raiz).chats.map((c) => c.arnes), ["claude", "dsh", "claude"]);
-  assert.throws(() => registro.nuevoChat(raiz, "general", "otro" as registro.Arnes), { message: "nombre" });
+  // Un arnés que no existe tiene su código: no se lee como un nombre de proyecto inválido.
+  assert.throws(() => registro.nuevoChat(raiz, "general", "otro" as registro.Arnes), { message: "arnes" });
   for (const arnes of ["otro", null, 1]) {
     escribir({ ...viejo, arnes });
     assert.throws(() => registro.listar(raiz), { message: "registro" }, String(arnes));
@@ -143,6 +144,12 @@ function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, sa
   });
   return { raiz, privado, procesos, eventos, turnos };
 }
+
+test("un arnés inválido llega desde la sesión como arnes, no como nombre", (t) => {
+  const { privado } = doble(t);
+  assert.throws(() => privado.nuevo("general", "otro" as registro.Arnes), { message: "arnes" });
+  assert.deepEqual(privado.listar().chats, []);
+});
 
 test("un chat de dsh lanza el puente con su entorno y lo de dsh, sin claude ni mcp.json", async (t) => {
   const carpetas = { paquete: "/opt/prueba/node_modules/@deepseek-ai/dsh", dist: "/opt/prueba/app/dist-electron" };

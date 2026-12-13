@@ -76,7 +76,7 @@ export type Deps = {
   partes?: typeof partesReales;
 };
 
-type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado" | "lanzar" | "falta" | "dictado";
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "arnes" | "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado" | "lanzar" | "falta" | "dictado";
 type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
 const exito = { ok: true } as const;
 type Exito = typeof exito;
@@ -90,7 +90,7 @@ function deError(error: unknown): Fallo {
     if (error instanceof ErrorBoveda) return fallo(error.codigo);
     if (error && typeof error === "object" && "codigo" in error) {
       const codigo = error.codigo;
-      if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre"
+      if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre" || codigo === "arnes"
         || codigo === "modelo" || codigo === "gpu-ocupada" || codigo === "arranque" || codigo === "espera"
         || codigo === "slots" || codigo === "volcado" || codigo === "lanzar" || codigo === "falta" || codigo === "dictado") return fallo(codigo);
     }
@@ -436,7 +436,7 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:nuevo": (proyecto: unknown, opciones?: unknown) => intentar(() => {
       texto(proyecto);
-      // Sólo se elige el arnés; el valor lo valida el registro (código `nombre`).
+      // Sólo se elige el arnés; el valor lo valida el registro (código `arnes`).
       if (opciones !== undefined && (!objeto(opciones) || Object.keys(opciones).some((k) => k !== "arnes"))) return fallo("falta");
       return { ...exito, id: activo().privado.nuevo(proyecto, opciones?.arnes as Arnes | undefined).id };
     }),

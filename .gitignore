@@ -12,6 +12,8 @@ windows/dist/
 windows/dist-nativo/
 app/dist-appimage/
 app/build-comandos/
+# La `dist-electron` de la prueba real de dsh en Privado (tests/privado-sesion.test.ts).
+app/.prueba-dsh-*/
 
 # Worktrees de subagentes nativos de Claude Code
 .claude/
