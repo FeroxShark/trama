@@ -279,8 +279,13 @@ export function refrescarCupos(forzar = false, fondo = false): Promise<CuposLeid
  * corta del /quota de agy, levantaba un `agy -p` más (language server y un log nuevo) cada 5 min sólo para repintar el mismo número.
  */
 export function sondeoDeFondo(pedirUso: () => Promise<boolean>, refrescar: typeof refrescarCupos = refrescarCupos): void {
-  void pedirUso().then((nuevo) => { if (nuevo) void refrescar(true, true); });
-  void refrescar(true, true);
+  // En serie, no en paralelo: `reparto --cupos` (agy, opencode) y los `claude` de cada cuenta juntos eran decenas de procesos a la vez
+  // al arrancar (en Windows, node.exe de ~50 MB cada uno). Primero la lectura (la cabecera no espera), después el pedido, y otra
+  // lectura sólo si el pedido trajo datos nuevos.
+  void refrescar(true, true)
+    .then(() => pedirUso())
+    .then((nuevo) => (nuevo ? refrescar(true, true) : undefined))
+    .then(() => undefined, () => undefined);
 }
 
 /** La última lectura en caché; dispara un refresco de fondo si venció el TTL. */
