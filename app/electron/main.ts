@@ -167,7 +167,7 @@ const armarVersionAnterior = () => crearVersionAnterior({
   // Mientras Actualizar instala (o recién terminó), un arranque cortado lo cortó el instalador: no cuenta como cierre solo.
   instalando: () => instalandoAhora(path.join(ESTADO, "trama-actualizacion.json"), Date.now()),
   async reiniciar(inst) {
-    if (inst.tipo === "carpeta") await new Promise<void>((listo) => execFile("systemctl", ["--user", "restart", "trama-motor.service"], { timeout: 30_000 }, () => listo()));
+    if (inst.tipo === "carpeta") await new Promise<void>((listo) => execFile("systemctl", ["--user", "restart", "trama-motor.service"], { timeout: 30_000, windowsHide: true }, () => listo()));
     if (inst.tipo === "appimage") app.relaunch({ execPath: inst.ruta, args: [] });
     else if (!unidad) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== "--escondida").concat("--escondida") });
     // Se sale ya, sin dejar nada a medias: bajo la unidad, Restart=always la levanta con lo que quedó.

@@ -139,7 +139,7 @@ export function listarPares(plat: Plataforma = plataformaActual()): [number, num
     const ps = "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }";
     return parsearPares(execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", windowsHide: true, timeout: 15_000, stdio: ["ignore", "pipe", "pipe"] }));
   }
-  return parsearPares(execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+  return parsearPares(execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }));
 }
 
 /** `pid` y todos sus descendientes, los padres primero (como `arbol()` de pa). Encuentra también a los que hicieron setsid. */
