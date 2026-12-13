@@ -60,15 +60,6 @@ export function estadoAnillo(v: Pick<VentanaRiel, "pct" | "hasta">, ahoraS: numb
   return { nivel, esperado, seAcabaEn };
 }
 
-/* Coordenadas de la marquita corta en la pista del anillo semanal para indicar dónde debería ir el uso hoy. */
-export function marcaAnillo(esperado: number, r: number, cx = 24, cy = 24, media = 3.5) {
-  const rad = Math.min(1, Math.max(0, esperado)) * Math.PI * 2 - Math.PI / 2;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const red = (n: number) => Math.round(n * 100) / 100;
-  return { x1: red(cx + (r - media) * cos), y1: red(cy + (r - media) * sin), x2: red(cx + (r + media) * cos), y2: red(cy + (r + media) * sin) };
-}
-
 /** Cuándo vuelve lo más usado de las ventanas que rigen (epoch s); `null` si no se sabe o no se usó nada (con 0 % no hay nada que esperar). */
 export function vueltaDe(ventanas: readonly VentanaCupo[]): number | null {
   const usadas = ventanas.filter((v) => estadoVentana(v) !== "off" && (v.pct ?? 0) > 0);

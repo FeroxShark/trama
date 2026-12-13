@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../src/barra/arbol.ts";
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
-import { bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
+import { bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
 import { PALETA_RIEL, tonoRiel } from "../src/barra/logo-logica.ts";
 import { pintorHace } from "../src/tiempo.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
@@ -307,8 +307,6 @@ test("estadoAnillo: ok, ámbar desde 80 o ritmo adelantado en sem, rojo en 100 y
 
   assert.equal(estadoAnillo({ pct: 100, hasta: vuelveSobrado }, ahoraS, true).nivel, "rojo");
 
-  assert.deepEqual(marcaAnillo(0.5, 19.5), { x1: 24, y1: 40, x2: 24, y2: 47 });
-  assert.deepEqual(marcaAnillo(0.25, 19.5), { x1: 40, y1: 24, x2: 47, y2: 24 });
 });
 
 // --- Los límites que junta el riel, de todas las suscripciones ---
