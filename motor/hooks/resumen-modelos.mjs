@@ -52,6 +52,48 @@ function leerStdin() {
   }
 }
 
+const existeArchivo = (f) => {
+  try {
+    return statSync(f).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const leerTexto = (f) => {
+  try {
+    return readFileSync(f, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * El `reparto.cmd` de la instalación es un shim de Trama (payload-nativo.js `shimCmd`): su última línea llama a `node\node.exe` con
+ * `app\dist-electron\cli\reparto.js` y `%*`. Devuelve esos dos programas (rutas de Windows), o null si el `.cmd` no tiene esa forma o
+ * si alguno no existe: no se adivina el programa.
+ */
+export function destinoShimTrama(cmdFile, leer = leerTexto, existe = existeArchivo) {
+  const t = leer(cmdFile);
+  if (!t) return null;
+  const m = [...t.matchAll(/^"%~dp0([^"%]+)"\s+"%~dp0([^"%]+)"\s+%\*/gim)].pop();
+  if (!m) return null;
+  const dir = path.win32.dirname(cmdFile);
+  const node = path.win32.join(dir, m[1]);
+  const js = path.win32.join(dir, m[2]);
+  return existe(node) && existe(js) ? { node, js } : null;
+}
+
+/**
+ * Con qué se lanza el refresco: `{ file, args }` sin el `--resumen`. Windows y un `.cmd`: node con el .js directo (sin cmd.exe, que
+ * abría su propia consola); si el `.cmd` no es el shim de Trama, null. Lo demás: el propio `reparto`.
+ */
+export function programaRefresco(reparto, plat = process.platform, leer = leerTexto, existe = existeArchivo) {
+  if (plat !== "win32" || !/\.(cmd|bat)$/i.test(reparto)) return { file: reparto, args: [] };
+  const d = destinoShimTrama(reparto, leer, existe);
+  return d ? { file: d.node, args: [d.js] } : null;
+}
+
 function main() {
   if (env.PA_WORKER) return;
   let d = {};
@@ -75,19 +117,20 @@ function main() {
   if (r.error || r.status !== 0) return;
   const salida = (r.stdout ?? "").replace(/\s+$/, "");
   if (salida) process.stdout.write(`${salida}\n`);
-  if (/\(cupo de hace \d+ min\)/.test(salida)) refrescar(reparto, cmd);
+  if (/\(cupo de hace \d+ min\)/.test(salida)) refrescar(reparto);
 }
 
 /**
  * Refresca la caché de cupo en segundo plano: proceso aparte, sin pipes, sin esperarlo (unref): no bloquea el arranque ni queda zombi.
- * En Windows NO va `detached`: con DETACHED_PROCESS el `cmd` del .cmd abría su propia consola (la ventana con la ruta de reparto.cmd
- * como título), y lo que el hijo escribía en stderr (los errores de PowerShell) caía ahí. Sin `detached` el hijo hereda la consola oculta del padre.
+ * `detached` en todas las plataformas: sin él, en Windows libuv mete el hijo en un job que lo mata al salir el hook (que sale enseguida).
+ * En Windows el hijo es node con reparto.js directo (sin cmd, que abría su propia consola con la ruta de reparto.cmd como título):
+ * desprendido y sin consola, y lo que nazca de él lleva windowsHide.
  */
-function refrescar(reparto, cmd) {
+function refrescar(reparto) {
   try {
-    const hijo = cmd
-      ? spawn(`"${reparto}" --resumen`, { shell: true, detached: !win, stdio: "ignore", windowsHide: true })
-      : spawn(reparto, ["--resumen"], { detached: !win, stdio: "ignore", windowsHide: true });
+    const p = programaRefresco(reparto);
+    if (!p) return; // sin el shim de Trama no se adivina el programa: el próximo arranque lo intenta
+    const hijo = spawn(p.file, [...p.args, "--resumen"], { detached: true, stdio: "ignore", windowsHide: true });
     hijo.on("error", () => {});
     hijo.unref();
   } catch {

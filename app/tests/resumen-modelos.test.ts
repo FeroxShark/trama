@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
+import { destinoShimTrama, programaRefresco } from "../../motor/hooks/resumen-modelos.mjs";
 
 const RAIZ = path.resolve(import.meta.dirname, "..", "..");
 const HOOK = path.join(RAIZ, "motor", "hooks", "resumen-modelos.mjs");
@@ -82,4 +83,23 @@ test("caché de cupo vencida: usa la vieja con su edad, pesa menos de 1500 bytes
   assert.equal(existsSync(agyLog), false, "el arranque no llama a agy con la caché vencida");
   await esperarHasta(() => existsSync(refrescoLog), { tope: 10_000 });
   assert.match(readFileSync(refrescoLog, "utf8"), /--resumen/);
+});
+
+// Windows (con la lectura y la existencia inyectadas, así corre en Linux): el reparto.cmd de la instalación es el shim de Trama
+// (payload-nativo.js `shimCmd`); el refresco va a node + reparto.js directo, sin cmd. Sin ese shim no se adivina el programa.
+const SHIM = '@echo off\r\n"%~dp0..\\node\\node.exe" "%~dp0..\\app\\scripts\\asegurar-cli.mjs" "%~dp0..\\app\\dist-electron\\cli\\reparto.js"\r\n"%~dp0..\\node\\node.exe" "%~dp0..\\app\\dist-electron\\cli\\reparto.js" %*\r\n';
+const CMD = "D:\\trama\\bin\\reparto.cmd";
+
+test("Windows: el reparto.cmd de Trama se refresca con node y reparto.js directo, sin cmd", () => {
+  assert.deepEqual(programaRefresco(CMD, "win32", () => SHIM, () => true), {
+    file: "D:\\trama\\node\\node.exe",
+    args: ["D:\\trama\\app\\dist-electron\\cli\\reparto.js"],
+  });
+  assert.deepEqual(destinoShimTrama(CMD, () => SHIM, (f) => !f.endsWith("reparto.js")), null, "sin reparto.js no hay destino");
+});
+
+test("Windows: un .cmd que no es el shim de Trama no se refresca (null), y en Linux el reparto va tal cual", () => {
+  assert.equal(programaRefresco(CMD, "win32", () => "@echo off\r\nreparto.exe %*\r\n", () => true), null);
+  assert.equal(programaRefresco(CMD, "win32", () => null, () => true), null);
+  assert.deepEqual(programaRefresco("/usr/bin/reparto", "linux"), { file: "/usr/bin/reparto", args: [] });
 });

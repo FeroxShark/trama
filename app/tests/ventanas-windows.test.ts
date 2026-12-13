@@ -34,7 +34,7 @@ const SOLO_LINUX = new Set(["bench.ts", "dictado.ts", "pc-estado.ts", "remoto-ar
 const A_PROPOSITO: [archivo: string, inicio: string, motivo: string][] = [
   ["app/electron/actualizador.ts", "spawn(term,", "la terminal de la actualización: el usuario la mira"],
   ["app/electron/cli/base/proc.ts", "spawn(c, a, op)", "envoltorio: correr y lanzarSuelto ponen windowsHide: true en op"],
-  ["app/electron/cli/base/proc.ts", "cp.spawn(j.cmd", "lanzador de Windows (LANZADOR_JS, texto): desprendido fuera del job a propósito"],
+  ["app/electron/cli/base/proc.ts", "cp.spawn(j.cmd", "lanzador de Windows (LANZADOR_JS, texto): espera al worker sin desprenderlo; el worker hereda la consola oculta que le dio WMI"],
   ["app/electron/cli/cuentas.ts", "spawn(l.file", "login interactivo: la terminal es la del usuario, por eso stdio heredado"],
   ["app/electron/cli/pa.ts", "spawnSync(process.execPath", "CLI `pa`: corre en la terminal del usuario, stdio heredado"],
   ["app/electron/cli/pa/programas.ts", "spawnSync(prefijo[0]", "CLI `pa`: idem, stdio heredado"],
@@ -45,6 +45,7 @@ const A_PROPOSITO: [archivo: string, inicio: string, motivo: string][] = [
   ["motor/hooks/recortar-salida.mjs", "spawn(shell, args", "el comando envuelto puede leer la entrada del usuario (stdin heredado; no abre consola)"],
   ["motor/hooks/statusline-espejo.mjs", "spawnSync(comando.slice(1)", "el statusline: su salida es lo que Claude Code lee (stdout/stderr del padre)"],
   ["motor/hooks/statusline-espejo.mjs", "spawnSync(comando[0], comando.slice(1)", "idem: el statusline de Claude Code"],
+  ["motor/hooks/resumen-modelos.mjs", "spawn(p.file", "refresco de cupo: node + reparto.js directo (sin cmd), desprendido: sin consola; sus hijos llevan windowsHide"],
   ["app/electron/procesos.ts", "spawn({", "texto de un comentario, no una llamada"],
   ["windows/src/nativo.js", 'spawn("cmd.exe", ["/c", "start"', "consola de login de claude/agy visible a propósito (windowsHide: false)"],
 ];
@@ -135,10 +136,10 @@ test("el chequeo no es vacío: un spawn sin windowsHide, un execFileSync sin std
   assert.deepEqual(fallas, [true, true, true, false]);
 });
 
-test("los hooks: el refresco de cupo no se desprende en Windows y el sondeo sincrónico lleva stdio", () => {
+test("los hooks: el refresco de cupo va sin cmd y el sondeo sincrónico lleva stdio", () => {
   const src = readFileSync(path.join(RAIZ, "motor/hooks/resumen-modelos.mjs"), "utf8");
-  assert.match(src, /detached: !win, stdio: "ignore", windowsHide: true/);
-  assert.doesNotMatch(src, /detached: true/);
+  // el refresco va desprendido (sin él muere al salir el hook) y sin cmd: node + reparto.js directo (ver programaRefresco)
+  assert.match(src, /spawn\(p\.file, \[\.\.\.p\.args, "--resumen"\], \{ detached: true, stdio: "ignore", windowsHide: true \}\)/);
   assert.equal((src.match(/stdio: \["ignore", "pipe", "pipe"\]/g) ?? []).length, 2);
 });
 
