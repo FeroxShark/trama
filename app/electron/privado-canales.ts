@@ -15,7 +15,7 @@ import { recursosDe } from "./comandos-instalar.ts";
 import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
-import { leerPreferencias } from "./preferencias.ts";
+import { idiomaGuardado, leerPreferencias } from "./preferencias.ts";
 import { limpiarDictados, transcribirPrivado } from "./privado-dictado.ts";
 import { moonlightConectado } from "./cli/pa/otros-motores.ts";
 import { secretoEn } from "./cli/pa/motores/privacidad.ts";
@@ -220,6 +220,18 @@ export function mcpDeConsulta(env: NodeJS.ProcessEnv, home: string, dist: string
   }
 }
 
+/** La nota del chat cuando el bloqueo corta un turno al llegar al tope (va en el hilo, no sale de la bóveda). */
+export function textoCorte(esperaba: boolean, idioma = idiomaGuardado()): string {
+  if (idioma === "en") {
+    return esperaba
+      ? "Private locked and this turn was stopped: it was waiting for your answer and reached the 30-minute limit. Send a message to continue."
+      : "Private locked and this turn was stopped: it kept running for 30 minutes without you using the window. Send a message to continue.";
+  }
+  return esperaba
+    ? "Privado se bloqueó y este turno se cortó: estuvo esperando tu respuesta y se cumplió el tope de 30 minutos. Mandá un mensaje para seguir."
+    : "Privado se bloqueó y este turno se cortó: siguió 30 minutos sin que usaras la ventana. Mandá un mensaje para seguir.";
+}
+
 /** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
 export function armarCanalesPrivado(modelos?: DepsModelo): void {
   const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
@@ -312,6 +324,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     // El modelo es el de Ajustes del dictado normal (preferencias.json); sin elegir, Turbo si Handy lo tiene bajado.
     transcribir: async (wav) => transcribirPrivado(wav, { runtime, modelo: (await leerPreferencias()).dictadoModelo, porDefecto: MODELO_TURBO }),
     limpiarDictado: () => limpiarDictados(runtime),
+    textoCorte: (esperaba) => textoCorte(esperaba),
     partes: {
       disponible: soporte,
       existe: boveda.existe,

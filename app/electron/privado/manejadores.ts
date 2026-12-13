@@ -15,6 +15,14 @@ import type { Pantalla } from "./pantalla.ts";
 /** Cada cuánto se vuelve a mirar si Moonlight está conectado, con la bóveda abierta. */
 const REVISAR_PANTALLA_MS = 15_000;
 
+/** El tope de un turno con el bloqueo pendiente. */
+const TOPE_TURNO_MS = 30 * 60_000;
+
+/** Sin `textoCorte` en las dependencias. */
+const TEXTO_CORTE = (esperaba: boolean) => esperaba
+  ? "Privado se bloqueó y este turno se cortó: estuvo esperando tu respuesta y se cumplió el tope de 30 minutos. Mandá un mensaje para seguir."
+  : "Privado se bloqueó y este turno se cortó: siguió 30 minutos sin que usaras la ventana. Mandá un mensaje para seguir.";
+
 const partesReales = { disponible, existe, crear, abrir, cambiarFrase, crearPrivado, crearBloqueo };
 
 type Ajustes = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
@@ -42,6 +50,8 @@ export type InfoModelo = {
   estado: "apagado" | "cargando" | "listo" | "error";
   ctx: number | null;
   usados: number | null;
+  /** Con una carga en curso: cuándo empezó, en ms. */
+  desde?: number;
   /** Los niveles de effort que anuncia el servidor y el que rige sin elegir. */
   niveles?: string[];
   effort?: string;
@@ -75,11 +85,14 @@ export type Deps = {
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
   /** Limpia la selección PRIMARY al salir de Privado o al cerrar la bóveda. */
   limpiarSeleccion?(): void;
-  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" } | { tipo: "pantalla"; pantalla: Pantalla }): void;
+  /** `modelo`: cambió algo del modelo local; con `estado`, empezó o terminó de cargar (`desde`, cuándo, en ms). */
+  emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo"; estado?: "cargando" | "listo" | "error"; desde?: number } | { tipo: "pantalla"; pantalla: Pantalla }): void;
   /** Repite `fn` cada `ms` hasta que se llame a lo que devuelve. Por defecto, `setInterval`. */
   cada?(fn: () => void, ms: number): () => void;
   /** El dictado: el WAV se transcribe en una carpeta de trabajo fuera de la bóveda (electron/privado-dictado.ts). */
   transcribir(wav: Uint8Array): Promise<string>;
+  /** La nota que queda en el chat cuando se corta por el tope de un turno, en el idioma de la interfaz. */
+  textoCorte?(esperaba: boolean): string;
   /** Al cerrar la bóveda: borra esas carpetas de trabajo. */
   limpiarDictado?(): void;
   partes?: typeof partesReales;
@@ -232,7 +245,8 @@ export function crearManejadores(deps: Deps) {
   const partes = deps.partes ?? partesReales;
   let ciclo: Ciclo | undefined;
   let modificando = false;
-  let cargandoModelo = false;
+  /** La carga en curso: la precarga y el primer mensaje esperan la misma. */
+  let carga: { local: string | null; desde: number; promesa?: ReturnType<Deps["modelo"]> } | undefined;
   let errorModelo = false;
   let ctxConocido: number | null = null;
   let nivelesConocidos: readonly string[] | undefined;
@@ -279,7 +293,7 @@ export function crearManejadores(deps: Deps) {
         await paso(() => deps.limpiarSeleccion?.());
         marcarPrivado(false);
       }
-      cargandoModelo = false;
+      carga = undefined;
       errorModelo = false;
       ctxConocido = null;
       nivelesConocidos = undefined;
@@ -326,6 +340,43 @@ export function crearManejadores(deps: Deps) {
       actual.pantalla = pantalla;
       deps.emitir({ tipo: "pantalla", pantalla });
     }).catch(() => {}).finally(() => { actual.revision = undefined; });
+  }
+
+  function cargarModelo(actual: Ciclo): ReturnType<Deps["modelo"]> {
+    const { local } = leerAjustes(deps.rutaAjustes);
+    if (carga?.promesa && carga.local === local) return carga.promesa;
+    const esta: NonNullable<typeof carga> = carga = { local, desde: Date.now() };
+    // Una carga vieja (otro modelo elegido, o ya bloqueada) no toca el estado ni avisa.
+    const vigente = () => carga === esta && !actual.cierre;
+    const avisar = (estado: "cargando" | "listo" | "error", desde: number) => {
+      try {
+        deps.emitir({ tipo: "modelo", estado, desde });
+      } catch {
+        // Un aviso que no llega no puede frenar la carga.
+      }
+    };
+    errorModelo = false;
+    if (!actual.cierre) avisar("cargando", esta.desde);
+    return esta.promesa = (async () => {
+      let estado: "listo" | "error" = "error";
+      try {
+        const m = await deps.modelo(local);
+        estado = "listo";
+        if (vigente()) {
+          ctxConocido = m.ctx;
+          nivelesConocidos = m.niveles;
+        }
+        return m;
+      } catch (error) {
+        if (vigente()) errorModelo = true;
+        throw error;
+      } finally {
+        if (vigente()) {
+          carga = undefined;
+          avisar(estado, Date.now());
+        }
+      }
+    })();
   }
 
   function activo() {
@@ -382,24 +433,7 @@ export function crearManejadores(deps: Deps) {
         if (actual.cierre) return actual.pantalla ?? null;
         actual.privado = partes.crearPrivado({
           boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema, dsh: deps.dsh, consulta: deps.consulta,
-          modelo: async () => {
-            const localActual = leerAjustes(deps.rutaAjustes).local;
-            cargandoModelo = true;
-            errorModelo = false;
-            if (!actual.cierre) deps.emitir({ tipo: "modelo" });
-            try {
-              const m = await deps.modelo(localActual);
-              ctxConocido = m.ctx;
-              nivelesConocidos = m.niveles;
-              return m;
-            } catch (error) {
-              errorModelo = true;
-              throw error;
-            } finally {
-              cargandoModelo = false;
-              if (!actual.cierre) deps.emitir({ tipo: "modelo" });
-            }
-          },
+          modelo: () => cargarModelo(actual),
           salud: (url) => deps.salud(url),
           emitir: (e) => { if (!actual.cierre) deps.emitir(e); },
           alTurno: (enCurso) => {
@@ -408,8 +442,17 @@ export function crearManejadores(deps: Deps) {
           },
         });
         actual.bloqueo = partes.crearBloqueo({
-          inactividadMs: ajustes.bloqueoMin * 60_000, topeTurnoMs: 30 * 60_000,
-          bloquear: (motivo) => { void cerrar(actual, motivo); },
+          inactividadMs: ajustes.bloqueoMin * 60_000, topeTurnoMs: TOPE_TURNO_MS,
+          bloquear: (motivo) => {
+            if (motivo === "tope") {
+              try {
+                actual.privado?.cortarPorTope(deps.textoCorte ?? TEXTO_CORTE);
+              } catch {
+                // Contar el porqué no puede impedir el bloqueo.
+              }
+            }
+            void cerrar(actual, motivo);
+          },
         });
         actual.revisar = () => revisarCiclo(actual);
         actual.pararRevision = (deps.cada ?? cadaReloj)(() => void actual.revisar?.(), REVISAR_PANTALLA_MS);
@@ -418,7 +461,12 @@ export function crearManejadores(deps: Deps) {
       try {
         const pantalla = await actual.apertura;
         actual.apertura = undefined;
-        if (!actual.cierre) return { ...exito, pantalla };
+        if (!actual.cierre) {
+          // En segundo plano, así el primer mensaje no espera la carga. Si falla, se ve en el estado del modelo y se
+          // reintenta al enviar.
+          void cargarModelo(actual).catch(() => {});
+          return { ...exito, pantalla };
+        }
         await actual.cierre;
         return fallo("cerrada");
       } catch (error) {
@@ -429,8 +477,8 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:bloquear": () => intentarAsync(async () => ciclo ? cerrar(ciclo, "pedido") : exito),
     "privado:listar": () => intentar(() => {
-      const { proyectos, chats, apartado, sinInternet } = activo().privado.listar();
-      return { ...exito, proyectos, chats, ...(apartado ? { apartado } : {}), ...(sinInternet ? { sinInternet } : {}) };
+      const { proyectos, chats, apartado, sinInternet, esperan } = activo().privado.listar();
+      return { ...exito, proyectos, chats, ...(apartado ? { apartado } : {}), ...(sinInternet ? { sinInternet } : {}), ...(esperan?.length ? { esperan } : {}) };
     }),
     "privado:crearProyecto": (nombre: unknown) => intentar(() => {
       texto(nombre);
@@ -594,14 +642,17 @@ export function crearManejadores(deps: Deps) {
           usados = null;
         }
       }
+      const desde = carga?.desde;
       if (deps.modeloInfo) {
-        return deps.modeloInfo({ local, cargando: cargandoModelo, error: errorModelo, ctxConocido, usados, ...(nivelesConocidos ? { nivelesConocidos } : {}) });
+        const info = await deps.modeloInfo({ local, cargando: !!carga, error: errorModelo, ctxConocido, usados, ...(nivelesConocidos ? { nivelesConocidos } : {}) });
+        return desde !== undefined && info.estado === "cargando" ? { ...info, desde } : info;
       }
       return {
         opciones: [],
         elegido: local,
         nombre: null,
-        estado: cargandoModelo ? "cargando" as const : errorModelo ? "error" as const : "apagado" as const,
+        estado: carga ? "cargando" as const : errorModelo ? "error" as const : "apagado" as const,
+        ...(desde !== undefined ? { desde } : {}),
         ctx: ctxConocido,
         usados,
       };

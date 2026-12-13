@@ -152,6 +152,20 @@ export function anotar(raiz: string, id: string, item: Item): void {
   });
 }
 
+/** Un aviso del host que queda en el hilo (`anotar` descarta los demás avisos: son del momento). */
+export function anotarNota(raiz: string, id: string, texto: string): Evento {
+  const e: Evento = { tipo: "aviso", aviso: { clase: "nota", texto, grave: true } };
+  enDisco(() => {
+    buscar(listar(raiz), id);
+    enCarpetaSinEnlaces(raiz, ["estado", "hilos"], true, (carpeta) => {
+      const ruta = join(carpeta, `${id}.jsonl`);
+      revisarHistorial(ruta);
+      agregar(ruta, { t: "ev", e, ts: Date.now() });
+    });
+  });
+  return e;
+}
+
 export function historial(raiz: string, id: string): Item[] {
   return enDisco(() => {
     buscar(listar(raiz), id);

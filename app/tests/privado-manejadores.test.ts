@@ -9,6 +9,7 @@ import { alPedirBloqueo, pedirBloqueo, privadoAbierta } from "../electron/privad
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
 import { mostrar as mostrarReal, ocultar as ocultarReal } from "../electron/privado/pantalla.ts";
 import type { Deps as DepsSesion } from "../electron/privado/sesion.ts";
+import { esperarHasta } from "./esperar.ts";
 
 const frase = "frase de ejemplo";
 const id = "01234567-89ab-4def-8123-456789abcdef";
@@ -97,10 +98,13 @@ test("estado, creación y apertura con los ajustes guardados", async (t) => {
   assert.deepEqual(m["privado:estado"](), {
     disponible: true, falta: [], existe: true, abierta: true, pantalla: "sin-soporte", bloqueoMin: 9,
   });
-  assert.deepEqual(llamadas, [["mostrar", false, true]]);
+  // Al abrir ya se precarga el modelo elegido, y la vista se entera al empezar y al terminar la carga.
+  const carga = (estado: string, i: number) => [{ tipo: "modelo", estado, desde: (llamadas[i] as [{ desde: number }])[0].desde }, true];
+  await esperarHasta(() => llamadas.length === 4);
+  assert.deepEqual(llamadas, [["mostrar", false, true], carga("cargando", 1), ["modelo", "equipo"], carga("listo", 3)]);
+  llamadas.length = 0;
   await lider().modelo();
-  // La vista se entera al empezar y al terminar la carga.
-  assert.deepEqual(llamadas.slice(1), [[{ tipo: "modelo" }, true], ["modelo", "equipo"], [{ tipo: "modelo" }, true]]);
+  assert.deepEqual(llamadas, [carga("cargando", 0), ["modelo", "equipo"], carga("listo", 2)]);
   assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), { ok: false, error: "abierta" });
   await m["privado:bloquear"]();
   assert.deepEqual(await m["privado:cambiarFrase"](frase, "otra frase válida"), ok);
@@ -179,6 +183,7 @@ test("dos pedidos comparten el cierre y un fallo no corta los pasos siguientes",
     };
   });
   await m["privado:abrir"](frase);
+  await esperarHasta(() => llamadas.some((l) => (l as [{ estado?: string }])[0]?.estado === "listo"));
   llamadas.length = 0;
   assert.deepEqual(await Promise.all([m["privado:bloquear"](), m["privado:bloquear"]()]), [falta, falta]);
   assert.deepEqual(llamadas, [
@@ -365,7 +370,12 @@ test("pedir bloqueo sin turno, al terminarlo o al alcanzar el tope", async (t) =
   t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const caso of ["libre", "terminado", "tope"]) {
     await t.test(caso, async (sub) => {
-      const { m, llamadas, lider } = preparar(sub, ({ partes }) => { partes.crearBloqueo = crearBloqueo; });
+      const cortes: string[] = [];
+      const { m, llamadas, lider } = preparar(sub, ({ partes }) => {
+        partes.crearBloqueo = crearBloqueo;
+        const crear = partes.crearPrivado;
+        partes.crearPrivado = (d) => ({ ...crear(d), cortarPorTope(texto) { cortes.push(texto(true), texto(false)); } });
+      });
       await m["privado:abrir"](frase);
       if (caso !== "libre") await m["privado:enviar"](id, "hola");
       llamadas.length = 0;
@@ -380,6 +390,9 @@ test("pedir bloqueo sin turno, al terminarlo o al alcanzar el tope", async (t) =
       }
       await m["privado:bloquear"]();
       assert.deepEqual(llamadas[0], [{ tipo: "bloqueada", motivo: caso === "tope" ? "tope" : "ventana" }, true]);
+      // Sólo el corte por tope deja en el chat por qué se cortó.
+      assert.equal(cortes.length, caso === "tope" ? 2 : 0);
+      if (caso === "tope") assert.match(cortes[0]!, /esperando tu respuesta/);
       assert.equal(privadoAbierta(), false);
     });
   }
@@ -603,4 +616,42 @@ test("privado:renombrar pasa el título a la sesión, devuelve el que quedó y r
   assert.deepEqual(m["privado:renombrar"]("no-es-uuid", "x"), falta);
   assert.deepEqual(m["privado:renombrar"](id, 7), falta);
   assert.deepEqual(pedidos, [[id, " Facturas "]]);
+});
+
+test("la precarga y el primer mensaje esperan la misma carga, con desde cuándo", async (t) => {
+  let pedidos = 0;
+  const cargas: ((error?: Error) => void)[] = [];
+  const eventos: { estado?: string; desde?: number }[] = [];
+  const { m, lider } = preparar(t, (deps) => {
+    deps.emitir = (e) => { if (e.tipo === "modelo") eventos.push(e); };
+    deps.modelo = () => new Promise((ok, mal) => {
+      pedidos++;
+      cargas.push((error) => error ? mal(error) : ok({ url: "http://127.0.0.1:1234", ctx: 4096, modelo: "local", effort: "bajo" }));
+    });
+    deps.modeloInfo = async (c) => ({ opciones: [], elegido: null, nombre: null, estado: c.cargando ? "cargando" : c.error ? "error" : "listo", ctx: c.ctxConocido, usados: null });
+  });
+  t.after(() => m["privado:bloquear"]());
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: true, pantalla: "negro" });
+  assert.equal(pedidos, 1);
+  const { desde } = eventos[0]!;
+  assert.equal(typeof desde, "number");
+  const info = await m["privado:modelo-info"]() as { estado: string; desde?: number };
+  assert.deepEqual([info.estado, info.desde], ["cargando", desde]);
+  const delMensaje = lider().modelo();
+  assert.equal(pedidos, 1);
+  cargas[0]!();
+  assert.equal((await delMensaje).ctx, 4096);
+  assert.deepEqual(eventos.map((e) => e.estado), ["cargando", "listo"]);
+  // Una precarga que falla queda como error y el mensaje siguiente vuelve a intentar.
+  await m["privado:bloquear"]();
+  eventos.length = 0;
+  await m["privado:abrir"](frase);
+  cargas[1]!(new Error("no arrancó"));
+  await esperarHasta(() => eventos.length === 2);
+  assert.deepEqual(eventos.map((e) => e.estado), ["cargando", "error"]);
+  assert.equal((await m["privado:modelo-info"]() as { estado: string }).estado, "error");
+  const otra = lider().modelo();
+  assert.equal(pedidos, 3);
+  cargas[2]!();
+  await otra;
 });

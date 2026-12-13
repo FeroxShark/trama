@@ -307,6 +307,36 @@ test("pedir aprobación: el pedido llega a la ventana y la respuesta va a claude
   assert.deepEqual(eventos.flatMap((e) => e.tipo === "pedidoFuera" ? [e.pedido] : []), ["p1", "p2", "p3", "p4"]);
 });
 
+test("con un pedido sin contestar avisa que te espera, y al cortar por tope el chat dice por qué", async (t) => {
+  const { privado, procesos, eventos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  privado.cambiarModo(id, "default");
+  await privado.enviar(id, "hola");
+  const pedir = (n: string) => procesos[0].hijo.linea({ type: "control_request", request_id: n, request: { subtype: "can_use_tool", tool_name: "Bash", tool_use_id: n, input: { command: "ls" } } });
+  const esperas = () => eventos.flatMap((e) => (e.tipo === "te-espera" ? [e.espera] : []));
+  pedir("a");
+  pedir("b");
+  await esperarHasta(() => privado.pedidos(id).length === 2);
+  assert.deepEqual(esperas(), [true]);
+  assert.deepEqual(privado.listar().esperan, [id]);
+  privado.responder(id, "a", { ok: true });
+  assert.deepEqual(esperas(), [true]);
+  privado.responder(id, "b", { ok: true });
+  assert.deepEqual(esperas(), [true, false]);
+  pedir("c");
+  await esperarHasta(() => privado.pedidos(id).length === 1);
+  privado.cortarPorTope((esperaba) => `cortado, esperaba: ${esperaba}`);
+  assert.deepEqual(esperas(), [true, false, true, false]);
+  assert.deepEqual(privado.listar().esperan, []);
+  const hilo = privado.historial(id).flatMap((i) => (i.t === "ev" ? [i.e] : []));
+  assert.deepEqual(hilo.at(-2), { tipo: "aviso", aviso: { clase: "nota", texto: "cortado, esperaba: true", grave: true } });
+  assert.deepEqual(hilo.at(-1), { tipo: "fin", error: null, ttl: null });
+  // Al morir el proceso no se suma un «no se pudo iniciar».
+  await privado.cerrar();
+  assert.equal(eventos.filter((e) => e.tipo === "chat" && e.evento.tipo === "fin").length, 1);
+});
+
 test("automático contesta solo, salvo el plan y las preguntas; aprobar el plan vuelve al modo de antes", async (t) => {
   const { privado, procesos } = doble(t);
   t.after(() => privado.cerrar());

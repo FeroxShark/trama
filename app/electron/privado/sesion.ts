@@ -58,7 +58,9 @@ export type EventoPrivado = { tipo: "chat"; id: string; evento: Evento }
   | { tipo: "registro" }
   | { tipo: "pedido"; id: string; pedido: PedidoPrivado }
   | { tipo: "pedidoFuera"; id: string; pedido: string }
-  | { tipo: "consulta"; id: string; consulta: Consulta };
+  | { tipo: "consulta"; id: string; consulta: Consulta }
+  /** El chat quedó esperando a la persona (aprobación, plan, pregunta o consulta), o dejó de esperar: la barra avisa. */
+  | { tipo: "te-espera"; id: string; espera: boolean };
 
 export type RespuestaPedido = { ok: boolean; mensaje?: string; respuestas?: unknown };
 
@@ -222,10 +224,22 @@ export function crearPrivado(deps: Deps) {
   let preparando = false;
   let cerrando: Promise<void> | undefined;
   const usadosPorChat = new Map<string, number>();
+  /** Los chats con algo que sólo la persona puede contestar. */
+  const esperando = new Set<string>();
   const consultas = deps.consulta && crearConsultas({
     ...deps.consulta, raiz, claude: deps.claude,
-    emitir: (id, consulta) => deps.emitir({ tipo: "consulta", id, consulta }),
+    emitir: (id, consulta) => {
+      deps.emitir({ tipo: "consulta", id, consulta });
+      avisarEspera(id);
+    },
   });
+  function avisarEspera(id: string): void {
+    const espera = (vivo?.id === id && vivo.pedidos.size > 0) || consultas?.pendiente(id)?.estado === "pendiente";
+    if (espera === esperando.has(id)) return;
+    if (espera) esperando.add(id);
+    else esperando.delete(id);
+    deps.emitir({ tipo: "te-espera", id, espera });
+  }
   /** El MCP a ofrecer ahora, o `null`: apagado en los ajustes de la bóveda, o no disponible acá. */
   const mcpConsulta = () => (deps.consulta && leerAjustesConsulta(raiz).activa ? deps.consulta.mcp() : null);
 
@@ -245,7 +259,9 @@ export function crearPrivado(deps: Deps) {
   }
 
   function quitarPedido(proceso: Proceso, pedido: string): void {
-    if (proceso.pedidos.delete(pedido)) deps.emitir({ tipo: "pedidoFuera", id: proceso.id, pedido });
+    if (!proceso.pedidos.delete(pedido)) return;
+    deps.emitir({ tipo: "pedidoFuera", id: proceso.id, pedido });
+    avisarEspera(proceso.id);
   }
 
   function terminarTurno(proceso: Proceso, fin: Extract<Evento, { tipo: "fin" }>, completo: boolean): void {
@@ -333,6 +349,7 @@ export function crearPrivado(deps: Deps) {
     const ev = pedidoDe(e);
     proceso.pedidos.set(e.id, { ev, input: e.input, tool_use_id: e.tool_use_id });
     deps.emitir({ tipo: "pedido", id: proceso.id, pedido: ev });
+    avisarEspera(proceso.id);
   }
 
   /** Guarda el modo del chat y, con su `claude` vivo, se lo dice (también a mitad de un turno), salvo que venga de él. */
@@ -569,7 +586,7 @@ export function crearPrivado(deps: Deps) {
       verificarAbierta();
       const datos = leerRegistro(() => registro.listar(raiz));
       // Lo que rige de verdad: apagado, y sin un proceso que todavía tenga red terminando su turno.
-      return { ...datos, sinInternet: !leerInternet(raiz) && !(vivo?.internet && !vivo.detencion) };
+      return { ...datos, sinInternet: !leerInternet(raiz) && !(vivo?.internet && !vivo.detencion), esperan: [...esperando] };
     },
     crearProyecto(nombre: string) {
       verificarAbierta();
@@ -732,6 +749,21 @@ export function crearPrivado(deps: Deps) {
       } catch {
         return null;
       }
+    },
+    /**
+     * Se llegó al tope de un turno con el bloqueo pendiente: antes de cerrar queda en el hilo por qué se cortó.
+     * `texto` recibe si el turno estaba esperando a la persona.
+     */
+    cortarPorTope(texto: (esperaba: boolean) => string): void {
+      if (cerrando || !turno) return;
+      const { proceso } = turno;
+      const { id } = proceso;
+      try {
+        deps.emitir({ tipo: "chat", id, evento: registro.anotarNota(raiz, id, texto(esperando.has(id))) });
+      } catch {
+        // Sin poder anotarlo igual se corta.
+      }
+      terminarTurno(proceso, { tipo: "fin", error: null, ttl: null }, false);
     },
     cerrar,
   };
