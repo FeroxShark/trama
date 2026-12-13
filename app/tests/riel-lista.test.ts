@@ -50,6 +50,7 @@ test("para integrar: una vez por rama, sólo lo terminado con commits y sin cerr
   const fallo = item("entregado", { rama: "pa/f", commits: 1, fallo: true });
   const c = [carpeta("atlas", [rama(lider("l"), [corriendo], [listo, viejaDeLaRama, ultimaDeLaRama, integrada, deLaIntegrada, antesDeLaQueCorre, sinCommits, fallo])])];
   assert.deepEqual([...paraIntegrar(c)].sort(), [listo.h.id, ultimaDeLaRama.h.id].sort());
+  assert.deepEqual([...paraIntegrar(c, [item("integrado", { rama: "pa/a", commits: 2 })])], [ultimaDeLaRama.h.id], "lo integrado vive en Cerrados y también cuenta");
 });
 
 const escena = () => {

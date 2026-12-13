@@ -1,14 +1,13 @@
-// Los cupos en el riel (rediseño 0.4): dos anillos con la cifra, los dos límites más apretados de TODAS las suscripciones conectadas (Claude 5 h y
-// semana, el límite propio de un modelo como Fable, Codex, cada grupo de Google…) o los que la persona fijó en Ajustes > Plan y cupos. Cada uno dice
-// qué es debajo («Fable · sem») y con su nombre entero en el tooltip: «Claude · 5 horas: 5 % usado, vuelve en 4 h 48 min». Al tocarlos se abre el
-// detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h, semana, por modelo), cada una con su barra, su % usado y cuándo vuelve: Claude (sus
-// dos ventanas en grande, sus modelos y sus otras cuentas), Google (Gemini, Argon, «Claude y GPT por Google»), Codex, OpenCode… Ámbar desde 80 %, rojo sólo sin cupo (y sólo en su renglón), y lo agotado
-// lo dice en palabras: nunca sólo el color. Cada renglón dice cuándo vuelve, salvo con 0 % usado. La cuenta la elige la persona: Trama no
-// cambia de cuenta sola. Un dato de hace más de 15 min se apaga (`data-viejo`) y su nota dice de cuándo es. El botón de releer le pide a
-// `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado, nunca como si fuera de ahora.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { RotateCw } from "lucide-react";
-import { cuentaParaElegir, filasDeCupos, MARCA, type ListaCuentas } from "../datos/cuentas";
+// Los cupos en el riel (tablero #2964): bajo «Uso», una columna por motor con dos barras (5 h y semana), lo usado y la rayita del ritmo parejo;
+// en el riel angosto, un renglón por motor con dos barritas y arriba el peor porcentaje. Salen TODAS las suscripciones conectadas (la cuenta de
+// Claude en contexto, el límite propio de un modelo como Fable, cada grupo de Google, Codex…) y la que no tiene tope medido lo dice. La ventana
+// más apretada se avisa además en palabras. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
+// semana, por modelo), cada una con su barra, su % usado y cuándo vuelve. Ámbar desde 80 %, rojo sólo sin cupo, y lo agotado lo dice en
+// palabras: nunca sólo el color. La cuenta la elige la persona: Trama no cambia de cuenta sola. Un dato de hace más de 15 min se apaga
+// (`data-viejo`). El botón de releer le pide a `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado.
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Cpu, RotateCw } from "lucide-react";
+import { cuentaParaElegir, filasDeCupos, MARCA, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -16,10 +15,12 @@ import { Hilos } from "../paneles/Hilos";
 import { abrirAjustes } from "../paneles/ajustes-nav";
 import type { Pintor } from "../reloj";
 import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
-import { IcAtencion, IcCerrar, IcOk } from "../ui/iconos";
+import { IcAtencion } from "../ui/iconos";
 import { LogoProveedor } from "../ui/logos";
-import { useAros } from "./cupos-aros";
-import { AMBAR_DESDE, arosEnContexto, bloquesMotores, cuentasClaude, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LimiteRiel, type LineaRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica";
+import { AMBAR_DESDE, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
+import { familiaDe } from "./marca-familia";
+import { MarcaFamilia } from "./MarcaFamilia";
+import { avisoUso, columnasUso, peorUso, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import { PerfilRiel } from "./PerfilRiel";
@@ -43,10 +44,8 @@ const pintorNumero =
     return { texto: String(pct), en: ts && !viejo ? VIEJO_S - d : Infinity, attrs: { "data-viejo": viejo ? "" : null } };
   };
 
-/** El tooltip de un anillo: «5 horas: 5 % usado, vuelve en 4 h 48 min». Sin uso (0 %) no hay nada que esperar; agotado dice «sin cupo». */
-const ANILLO_R = 19.5;
-
-const pintorAnilloTip =
+/** El tooltip de una ventana: «5 horas: 5 % usado, vuelve en 4 h 48 min». Sin uso (0 %) no hay nada que esperar; agotado dice «sin cupo». */
+const pintorVentanaTip =
   (ventana: string, v: VentanaRiel, ts: number, semanal: boolean): Pintor =>
   (a) => {
     if (v.pct === null) return { texto: "", en: Infinity, attrs: { "data-tip": t("riel.anilloSinDato", { ventana }) } };
@@ -74,15 +73,6 @@ const pintorAnilloTip =
     return { texto: "", en: Math.min(falta?.en ?? Infinity, ts && !viejo ? VIEJO_S - d : Infinity, viejo ? 60 : Infinity, semanal && estado.esperado !== null ? 600 : Infinity), attrs: { "data-tip": texto } };
   };
 
-function Insignia({ nivel }: { nivel: NivelAnillo }) {
-  return (
-    <span className="an-insig" aria-hidden="true">
-      {nivel === "rojo" ? <IcCerrar strokeWidth={3} /> : nivel === "ambar" ? <IcAtencion strokeWidth={2.5} /> : <IcOk strokeWidth={3} />}
-    </span>
-  );
-}
-
-
 const unidades = (): Unidades => ({ d: t("tiempo.unidadD"), h: t("tiempo.unidadH"), min: t("tiempo.unidadMin"), s: t("tiempo.unidadS"), ya: t("tiempo.ya") });
 
 /** Lo que dice debajo de una ventana: cuándo vuelve, con la advertencia si queda poco o se acabó; "visto hace…" si el dato es viejo. */
@@ -100,33 +90,75 @@ const pintorNota = (v: VentanaRiel, ts: number): Pintor =>
     true,
   );
 
-/**
- * Un aro: el porcentaje usado adentro y, debajo, qué es en dos renglones («Fable» / «sem»; el nombre entero va en el tooltip y en el `aria-label` del botón).
- * `ventana`: el nombre entero («Claude · 5 horas»), para el tooltip.
- */
-export function Anillo({ v, quien, corta, ventana, ts, semanal = false, ahora }: { v: VentanaRiel; quien: string; corta: string; ventana: string; ts: number; semanal?: boolean; ahora?: number }) {
-  const numero = useMemo(() => pintorNumero(v.pct ?? 0, ts), [v.pct, ts]);
-  const tip = useMemo(() => pintorAnilloTip(ventana, v, ts, semanal), [ventana, v, ts, semanal]);
-  const estado = estadoAnillo(v, ahora ?? Math.floor(Date.now() / 1000), semanal);
-  const marca = semanal && v.pct !== null && estado.esperado !== null ? marcaAnillo(estado.esperado, ANILLO_R) : null;
+/** El tooltip de una columna: sus dos ventanas. */
+const pintorColumnaTip =
+  (c: ColumnaUso): Pintor =>
+  (a) => {
+    const de = [c.h5, c.sem].flatMap((v) => (v ? [pintorVentanaTip(v.nombre, v, v.ts, v.semanal)(a)] : []));
+    const texto = de.length ? de.map((x) => x.attrs!["data-tip"]).join("\n") : t("riel.sinTopeTip", { motor: c.nombre });
+    return { texto: "", en: Math.min(Infinity, ...de.map((x) => x.en)), attrs: { "data-tip": texto } };
+  };
+
+/** El ícono de una columna: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
+function IconoMotor({ c }: { c: ColumnaUso }) {
+  if (c.clave.startsWith("claude:modelo:")) return <MarcaFamilia familia={familiaDe(c.nombre)} />;
+  return c.proveedor in MARCA ? <LogoProveedor id={c.proveedor as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />;
+}
+
+const alto = (v: VentanaUso) => `${Math.min(100, v.pct ?? 0)}%`;
+
+/** Una barra: lo usado y la rayita de dónde se estaría gastando parejo. `vertical` en el riel ancho; acostada en el angosto. */
+function Barra({ v }: { v: VentanaUso | null }) {
   return (
-    <span className="an" data-nivel={v.pct === null ? undefined : estado.nivel}>
-      <span className="an-c">
-        <svg viewBox="0 0 48 48" aria-hidden="true">
-          <circle className="an-pista" cx="24" cy="24" r={ANILLO_R} />
-          {v.pct !== null && v.pct > 0 ? <circle className="an-uso" cx="24" cy="24" r={ANILLO_R} pathLength={100} strokeDasharray={`${Math.min(100, v.pct)} 100`} transform="rotate(-90 24 24)" /> : null}
-          {marca ? <line className="an-marca" x1={marca.x1} y1={marca.y1} x2={marca.x2} y2={marca.y2} /> : null}
-        </svg>
-        {v.pct === null ? <span className="an-n">—</span> : <Reloj pintor={numero} className="an-n" />}
-        {v.pct !== null ? <Insignia nivel={estado.nivel} /> : null}
-      </span>
-      <span className="an-e" aria-hidden="true">
-        <span className="an-q">{quien}</span>
-        <span className="an-w">{corta}</span>
-      </span>
-      <Reloj pintor={tip} className="an-tip" />
+    <span className="uso-barra" data-nivel={v && v.pct !== null && v.nivel !== "ok" ? v.nivel : undefined} data-sin={!v || v.pct === null ? "" : undefined}>
+      {v && v.pct !== null ? <i style={{ "--p": alto(v) } as CSSProperties} /> : null}
+      {v && v.pct !== null && v.esperado !== null ? <b style={{ "--r": `${v.esperado * 100}%` } as CSSProperties} /> : null}
     </span>
   );
+}
+
+function Cifra({ v }: { v: VentanaUso | null }) {
+  const numero = useMemo(() => pintorNumero(Math.round(v?.pct ?? 0), v?.ts ?? 0), [v?.pct, v?.ts]);
+  return !v || v.pct === null ? <b>–</b> : <Reloj pintor={numero} className="uso-n" data-nivel={v.nivel !== "ok" ? v.nivel : undefined} />;
+}
+
+function Columna({ c }: { c: ColumnaUso }) {
+  const tip = useMemo(() => pintorColumnaTip(c), [c]);
+  return (
+    <span className="uso-col">
+      <span className="uso-ico">
+        <IconoMotor c={c} />
+      </span>
+      {c.sinTope ? (
+        <span className="uso-libre">{t("riel.sinTope")}</span>
+      ) : (
+        <>
+          <span className="uso-par">
+            <Barra v={c.h5} />
+            <Barra v={c.sem} />
+          </span>
+          <span className="uso-cifras">
+            <Cifra v={c.h5} />
+            <Cifra v={c.sem} />
+          </span>
+        </>
+      )}
+      <span className="uso-nom">{c.nombre}</span>
+      <Reloj pintor={tip} className="uso-tip" />
+    </span>
+  );
+}
+
+/** Lo que dice el renglón de aviso de la ventana más apretada: cuánto queda (o que se acabó) y cuándo vuelve. */
+function textoAviso(v: VentanaUso): string {
+  const pct = Math.round(v.pct ?? 0);
+  const base =
+    pct >= 100
+      ? t("riel.avisoAgotado", { nombre: v.nombre })
+      : pct >= AMBAR_DESDE
+        ? t("riel.avisoQueda", { nombre: v.nombre, queda: 100 - pct })
+        : t("riel.avisoRitmo", { nombre: v.nombre, pct });
+  return v.hasta > Date.now() / 1000 ? `${base}, ${t("cu.w.vuelve", { cuando: cuandoFuturo(v.hasta) })}` : base;
 }
 
 /** Una ventana de Claude en grande: «5 % usado», los hilos y cuándo vuelve. */
@@ -269,22 +301,19 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
   const varias = todas.length > 1;
   const otras = lineasCuentas(todas);
   const modelos = lineasModelos(datos);
-  const pref = useAros();
-  const limitesTodos = limitesRiel(datos, todas, cupos.filas);
-  const { proveedor, aros, sinLimites } = arosEnContexto(datos, todas, cupos.filas, contexto ?? {}, pref, limitesTodos);
+  const ahora = Math.floor(Date.now() / 1000);
+  const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
+  const aviso = avisoUso(columnas);
+  const peor = peorUso(columnas);
   const bloques = bloquesMotores(cupos.filas, Date.now() / 1000);
   // «Trama no cambia de cuenta sola» sólo dice algo cuando hay una cuenta para cambiar.
   const hayCuentas = varias || cupos.filas.some((f, i, todas) => todas.findIndex((x) => x.proveedor === f.proveedor) !== i);
   const actualizado = useMemo(() => pintorActualizado(datos?.ts ?? 0, fallo), [datos?.ts, fallo]);
-  const dice = (l: LimiteRiel) => (l.v.pct === null ? t("riel.anilloSinDato", { ventana: l.nombre }) : t("riel.anilloTipSolo", { ventana: l.nombre, pct: Math.round(l.v.pct) }));
-  const marcaProv = proveedor ? MARCA[proveedor] : null;
-  const aria =
-    sinLimites && marcaProv
-      ? t("riel.freeAria", { proveedor: marcaProv })
-      : marcaProv
-        ? t("riel.cuposProvAria", { proveedor: marcaProv, lista: aros.map(dice).join("; ") })
-        : t("riel.cuposAria", { lista: aros.map(dice).join("; ") });
-  const tipBoton = abierto ? undefined : sinLimites && marcaProv ? t("riel.freeTip", { proveedor: marcaProv }) : t("cupos.titulo");
+  const dice = (c: ColumnaUso) =>
+    c.sinTope
+      ? t("riel.sinTopeTip", { motor: c.nombre })
+      : [c.h5, c.sem].flatMap((v) => (v ? [v.pct === null ? t("riel.anilloSinDato", { ventana: v.nombre }) : t("riel.anilloTipSolo", { ventana: v.nombre, pct: Math.round(v.pct) })] : [])).join("; ");
+  const aria = t("riel.cuposAria", { lista: columnas.map(dice).join("; ") });
   const verPlan = () => {
     setAbierto(false);
     abrirAjustes("cupos");
@@ -292,32 +321,64 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
 
   return (
     <div ref={caja} className="cupos-riel" data-fallo={fallo ? "" : undefined}>
+      <div className="uso-cab">
+        <span className="uso-titulo">{t("riel.uso")}</span>
+        <span className="uso-leyenda">{t("riel.usoLeyenda")}</span>
+        <PerfilRiel alAbrir={() => setAbierto(false)} />
+      </div>
       <button
         ref={boton}
         type="button"
-        className="anillos"
+        className="uso-riel"
         data-guia="uso"
         aria-expanded={abierto}
         aria-haspopup="dialog"
         aria-label={aria}
-        data-tip={tipBoton}
         onClick={() => setAbierto((x) => !x)}
       >
-        {proveedor ? (
-          <span className="an-prov" data-proveedor={proveedor} aria-hidden="true">
-            <LogoProveedor id={proveedor} />
-            <span className="an-prov-n">{marcaProv}</span>
-          </span>
-        ) : null}
-        {sinLimites ? (
-          <span className="an-free">{t("riel.free")}</span>
+        {columnas.length ? (
+          <>
+            <span className="uso-ancho" aria-hidden="true">
+              <span className="uso-cols">
+                {columnas.map((c) => (
+                  <Columna key={c.clave} c={c} />
+                ))}
+              </span>
+              {aviso ? (
+                <span className="uso-aviso" data-nivel={aviso.nivel}>
+                  <IcAtencion strokeWidth={2} />
+                  <span>{textoAviso(aviso)}</span>
+                </span>
+              ) : null}
+            </span>
+            <span className="uso-mini" aria-hidden="true">
+              {peor ? (
+                <span className="uso-peor" data-nivel={peor.nivel !== "ok" ? peor.nivel : undefined}>
+                  {peor.nivel !== "ok" ? <IcAtencion strokeWidth={2.5} /> : null}
+                  {Math.round(peor.pct ?? 0)}%
+                </span>
+              ) : null}
+              {columnas.map((c) => (
+                <span key={c.clave} className="uso-fila" data-tip={`${c.nombre}\n${dice(c)}`}>
+                  <span className="uso-ico">
+                    <IconoMotor c={c} />
+                  </span>
+                  {c.sinTope ? (
+                    <span className="uso-libre">{t("riel.sinTopeCorto")}</span>
+                  ) : (
+                    <span className="uso-par">
+                      <Barra v={c.h5} />
+                      <Barra v={c.sem} />
+                    </span>
+                  )}
+                </span>
+              ))}
+            </span>
+          </>
         ) : (
-          aros.map((l) => (
-            <Anillo key={l.clave} v={l.v} quien={l.quien} corta={l.ventana} ventana={l.nombre} ts={l.ts} semanal={l.semanal} />
-          ))
+          <span className="uso-vacio">{error ? t("riel.noActualizo") : t("riel.sinDato")}</span>
         )}
       </button>
-      <PerfilRiel alAbrir={() => setAbierto(false)} />
       {abierto ? (
         <section className="vuelo" role="dialog" aria-label={t("cupos.titulo")}>
           <header className="v-cab">

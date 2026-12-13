@@ -1,7 +1,7 @@
-// La lógica de la barra con riel (rediseño 0.4), sin React: qué marca lleva cada proyecto del riel, qué queda a la vista con
+// La lógica de la lista con riel, sin React: qué marca lleva cada proyecto en la lista, qué queda a la vista con
 // los filtros, cómo se resalta lo buscado y cómo se cuenta. Pura: lo prueba `tests/riel.test.ts`.
 import { dondeSeVe } from "../../electron/reemplazos.ts";
-import { activo, atencionItem, compararLideres, liderEspera, normal, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { atencionItem, compararLideres, liderEspera, normal, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { modoOrden, ORDEN0, prioridadPrendida } from "./orden.ts";
 import type { Orden } from "../datos/contrato.ts";
 import type { Recientes } from "./recientes.ts";
@@ -40,49 +40,14 @@ export function atencionCarpeta(c: Carpeta, resueltos?: ReadonlySet<string>): At
   return pide ? "decision" : null;
 }
 
-/** ¿Corre algo en el proyecto? Un líder respondiendo o con subagentes, o un worker vivo. */
-export const carpetaViva = (c: Carpeta): boolean =>
-  ramasDe(c).some((r) => !!r.lider && (r.lider.ocupado || (r.lider.subagentes ?? 0) > 0)) || ramasDe(c).some((r) => [...r.vivas, ...r.viejas].some(activo));
-
 /** Cuántos trabajan ahora en el proyecto: líderes respondiendo y workers corriendo (lo que está en cola o trabado, no). */
 export const enMarcha = (c: Carpeta): number =>
   ramasDe(c).reduce((n, r) => n + (r.lider && !r.lider.caido && (r.lider.ocupado || (r.lider.subagentes ?? 0) > 0) ? 1 : 0) + [...r.vivas, ...r.viejas].filter((it) => it.estado === "trabajando" && !it.h.en_cola).length, 0);
 
-export type ItemRiel = { proyecto: string; marca: Atencion | null; vivo: boolean; apagado: boolean };
-
-/**
- * Los proyectos del riel, de un árbol sin buscar: siempre se ven todos, y buscando se apagan los que no traen resultados.
- * `conResultados`: los proyectos que coinciden; `null`, no se está buscando. `extras`: los que sólo tienen conversaciones de Claude Code.
- */
-export function itemsRiel(base: readonly Carpeta[], conResultados: ReadonlySet<string> | null, resueltos?: ReadonlySet<string>, extras: readonly string[] = []): ItemRiel[] {
-  const apagado = (p: string) => !!conResultados && !conResultados.has(p);
-  return [
-    ...base.map((c) => ({ proyecto: c.proyecto, marca: atencionCarpeta(c, resueltos), vivo: carpetaViva(c), apagado: apagado(c.proyecto) })),
-    ...extras.map((p) => ({ proyecto: p, marca: null, vivo: false, apagado: apagado(p) })),
-  ];
-}
-
-/**
- * El árbol que se ve con los filtros: un proyecto del riel y las píldoras de "falló" o "espera". Filtrando por lo que pide
- * atención queda el líder sólo si él espera o trae algo así, y de sus workers, sólo ésos. Lo cerrado se ve filtrando por
- * proyecto (el suyo) y no filtrando por atención. `lideres` y `aCargo` no cambian: dicen quién es quién, no qué se muestra.
- */
-export function filtrarArbol(a: Arbol, { proyecto, ver, resueltos }: { proyecto: string | null; ver: Atencion | null; resueltos?: ReadonlySet<string> }): Arbol {
-  if (!proyecto && !ver) return a;
-  const deja = (r: Rama): Rama | null => {
-    if (!ver) return r;
-    const es = (it: Item) => atencionItem(it, resueltos) === ver;
-    const vivas = r.vivas.filter(es);
-    const viejas = r.viejas.filter(es);
-    const yo = ver === "decision" && !!r.lider && liderEspera(r.lider);
-    return yo || vivas.length + viejas.length > 0 ? { ...r, vivas, viejas } : null;
-  };
-  const lista = (rs: Rama[]) => rs.flatMap((r) => deja(r) ?? []);
-  const carpetas = a.carpetas
-    .filter((c) => !proyecto || c.proyecto === proyecto)
-    .map((c) => ({ ...c, ramas: lista(c.ramas), espera: lista(c.espera), dormidos: lista(c.dormidos) }))
-    .filter((c) => !ver || c.ramas.length + c.espera.length + c.dormidos.length > 0);
-  return { ...a, carpetas, activas: [], cerrados: ver ? [] : a.cerrados.filter((it) => dondeSeVe(it.h.proyecto, a.reemplazos) === proyecto) };
+/** El árbol que se ve filtrando por un proyecto del riel: su carpeta y lo cerrado suyo. `lideres` y `aCargo` no cambian: dicen quién es quién. */
+export function filtrarArbol(a: Arbol, proyecto: string | null): Arbol {
+  if (!proyecto) return a;
+  return { ...a, carpetas: a.carpetas.filter((c) => c.proyecto === proyecto), activas: [], cerrados: a.cerrados.filter((it) => dondeSeVe(it.h.proyecto, a.reemplazos) === proyecto) };
 }
 
 /** Los hilos de un proyecto: líderes y workers. */

@@ -44,11 +44,13 @@ const dejoRama = (it: Item) => !activo(it) && (it.estado === "listo" || it.estad
  * Los workers cuya rama espera que alguien la integre, uno por rama (la última corrida que la usó): una rama que ya cerró alguna corrida
  * (integrada, descartada) o en la que sigue trabajando otra no cuenta.
  */
-export function paraIntegrar(carpetas: readonly Carpeta[]): Set<string> {
+export function paraIntegrar(carpetas: readonly Carpeta[], cerrados: readonly Item[] = []): Set<string> {
   const porRama = new Map<string, Item[]>();
-  for (const c of carpetas)
-    for (const r of ramasDe(c))
-      for (const it of itemsDe(r)) if (it.h.rama) porRama.set(`${it.h.proyecto}\n${it.h.rama}`, [...(porRama.get(`${it.h.proyecto}\n${it.h.rama}`) ?? []), it]);
+  for (const it of [...carpetas.flatMap((c) => ramasDe(c).flatMap(itemsDe)), ...cerrados]) {
+    if (!it.h.rama) continue;
+    const clave = `${it.h.proyecto}\n${it.h.rama}`;
+    porRama.set(clave, [...(porRama.get(clave) ?? []), it]);
+  }
   const out = new Set<string>();
   for (const de of porRama.values()) {
     if (de.some((it) => activo(it) || cerrado(it.estado))) continue;

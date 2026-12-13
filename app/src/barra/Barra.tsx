@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -101,7 +101,6 @@ import {
   liderEspera,
   visiblesDe,
   ACTIVAS,
-  type Atencion,
   type Arbol as DatosArbol,
   type Carpeta as DatosCarpeta,
   type Como,
@@ -175,7 +174,8 @@ import { Acople, type PanelDef } from "./Acople";
 import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-barra";
 import { zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
-import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, itemsRiel, QUIETOS_VISTA, segunLista } from "./riel-logica";
+import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
+import { contarResumen, fichasRiel, filtrarResumen, guardarModo, leerModo, paraIntegrar, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
 import { pintorHace } from "../tiempo";
@@ -408,7 +408,16 @@ export function Barra() {
   // «Borrar proyecto…»: el diálogo abierto para un proyecto (slug). En la captura `borrar-proyecto` nace abierto.
   const [borrando, setBorrando] = useState<{ slug: string; origen: HTMLElement | null } | null>(MODO.captura === "borrar-proyecto" ? { slug: "atlas", origen: null } : null);
   const [filtroProy, setFiltroProy] = useState<string | null>(null);
-  const [filtroVer, setFiltroVer] = useState<Atencion | null>(null);
+  const [filtroVer, setFiltroVer] = useState<Resumen | null>(null);
+  // El riel ancho (lista con palabras) o angosto (fichas): se recuerda entre reinicios. Capturas: `HILOS_VARIANTE=riel-angosto`.
+  const [modoRiel, setModoRiel] = useState<ModoRiel>(() => (MODO.datosFijos ? (MODO.variante?.includes("riel-angosto") ? "angosto" : "ancho") : leerModo()));
+  const alternarModoRiel = useCallback(() => {
+    setModoRiel((m) => {
+      const sig = m === "ancho" ? "angosto" : "ancho";
+      if (!MODO.datosFijos) guardarModo(sig);
+      return sig;
+    });
+  }, []);
   const [renombrando, setRenombrando] = useState<Renombrando | null>(null);
   // «Seguir con otro modelo» (#1791), desde el menú de un hilo: de quién y con qué modelo venía; el selector se abre sobre la ventana.
   const [seguirDe, setSeguirDe] = useState<{ de: "worker"; id: string; modelo: string } | { de: "lider"; sid: string; modelo: string; proyecto: string } | null>(null);
@@ -674,7 +683,7 @@ export function Barra() {
     return () => clearTimeout(id);
   }, [items, foco, ticFallos]);
   // Lo que no sube a la vista: lo resuelto y lo vencido. Filtrando por «falló» se ven todos.
-  const resueltosLista = useMemo(() => (filtroVer === "fallo" || vencidos.size === 0 ? resueltos : new Set([...resueltos, ...vencidos])), [resueltos, vencidos, filtroVer]);
+  const resueltosLista = useMemo(() => (filtroVer === "necesita" || vencidos.size === 0 ? resueltos : new Set([...resueltos, ...vencidos])), [resueltos, vencidos, filtroVer]);
   // Un solo modo: debajo de cada líder, lo que trabaja o pide algo; lo terminado, plegado en "N terminados" (`plegarTerminados`).
   // Lo que falló queda a la vista igual (`aRiel`). Los proyectos que piden atención van primero, salvo mirando la lista: la foto se congela.
   const ordenProyectos = useRef<string[]>([]);
@@ -704,7 +713,10 @@ export function Barra() {
   // Lo que pide atención (falló, pide decisión, un líder que espera): las píldoras de arriba de la lista. Buscando no cambian: siguen diciendo lo que hay.
   const pend = useMemo(() => pendientes(arbolSinBuscar, resueltos), [arbolSinBuscar, resueltos]);
   // Un filtro por algo que ya no existe no filtra (se integró el último, ya no falla nada).
-  const verVigente: Atencion | null = (filtroVer === "fallo" && pend.fallos.length > 0) || (filtroVer === "decision" && pend.esperan.length > 0) ? filtroVer : null;
+  // Las ramas que quedaron para integrar y la cuenta de cada renglón del resumen: de todo, sin lo buscado.
+  const integrar = useMemo(() => paraIntegrar(arbolSinBuscar.carpetas, arbolSinBuscar.cerrados), [arbolSinBuscar]);
+  const cuentasResumen = useMemo(() => contarResumen(arbolSinBuscar.carpetas, { resueltos, integrar }), [arbolSinBuscar, resueltos, integrar]);
+  const verVigente: Resumen | null = filtroVer && cuentasResumen[filtroVer] > 0 ? filtroVer : null;
   // Las de Claude Code, cada una en su carpeta, sin las que ya son líderes de la barra; y las carpetas con conversaciones que todavía no tienen sección.
   const porCarpetaCC = useMemo(() => {
     const ocultas = new Set([...arbol.lideres.keys(), ...fantasmas.keys(), ...abiertasCC]);
@@ -733,9 +745,14 @@ export function Barra() {
     const solo = [...archivados.keys()].filter((k) => !enBarra.has(k) && !cc.includes(k));
     return [...cc, ...solo].sort((a, b) => Number(a === OTRAS) - Number(b === OTRAS));
   }, [porCarpetaCC, arbolSinBuscar, archivados]);
-  const itemsDelRiel = useMemo(
-    () => itemsRiel(arbolSinBuscar.carpetas, buscando ? new Set([...arbol.carpetas.map((g) => g.proyecto), ...archivadosHallados.keys()]) : null, resueltosLista, extrasRiel),
-    [arbolSinBuscar, buscando, arbol, archivadosHallados, resueltosLista, extrasRiel],
+  const fichas = useMemo(
+    () =>
+      fichasRiel(arbolSinBuscar.carpetas, { resueltos: resueltosLista, integrar }, {
+        conResultados: buscando ? new Set([...arbol.carpetas.map((g) => g.proyecto), ...archivadosHallados.keys()]) : null,
+        extras: extrasRiel,
+        titulos: nombres.titulos,
+      }),
+    [arbolSinBuscar, buscando, arbol, archivadosHallados, resueltosLista, integrar, extrasRiel, nombres.titulos],
   );
   // La tira «Calientes» (arriba de la lista): cada líder caliente con la carpeta donde la lista lo muestra, sacada del mismo árbol.
   const carpetaDeTira = useMemo(
@@ -743,9 +760,9 @@ export function Barra() {
     [arbol],
   );
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
-  const filtroVigente = filtroProy !== null && itemsDelRiel.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
+  const filtroVigente = filtroProy !== null && fichas.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
-  const arbolVisto = useMemo(() => filtrarArbol(arbol, { proyecto: filtroVigente, ver: verVigente, resueltos }), [arbol, filtroVigente, verVigente, resueltos]);
+  const arbolVisto = useMemo(() => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos, integrar }), [arbol, filtroVigente, verVigente, resueltos, integrar]);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
   const vistosRef = useRef<ReadonlySet<string>>(new Set());
   const arbolQuieto = useMemo(() => {
@@ -937,12 +954,12 @@ export function Barra() {
     [abrir, abrirLider, ultimo],
   );
 
-  // Una píldora: filtra por lo suyo y abre el primero; otra vez, quita el filtro.
-  const alternarVer = (at: Atencion, ds: Destino[]) => {
-    if (verVigente === at) return setFiltroVer(null);
-    setFiltroVer(at);
+  // Un renglón del resumen: filtra por lo suyo («Te necesita» además abre el primero); otra vez, quita el filtro.
+  const alternarVer = (v: Resumen) => {
+    if (verVigente === v) return setFiltroVer(null);
+    setFiltroVer(v);
     setFiltroProy(null);
-    irAPendiente(ds);
+    if (v === "necesita") irAPendiente([...pend.fallos, ...pend.esperan]);
   };
 
   // "De Claude Code": la lista se lee de fondo (el main la cachea por mtime) cuando ya llegaron los líderes y de nuevo al volver a la ventana.
@@ -1454,6 +1471,11 @@ export function Barra() {
             campo.current?.select();
           });
         }
+        return;
+      }
+      if (es("riel", e)) {
+        e.preventDefault();
+        if (!esAngosto()) alternarModoRiel();
         return;
       }
       if (es("historial", e)) {
@@ -2336,7 +2358,16 @@ export function Barra() {
   );
   const rielEl = (
   <Riel
-    items={itemsDelRiel}
+    fichas={fichas}
+    modo={angosto ? "angosto" : modoRiel}
+    alModo={angosto ? undefined : alternarModoRiel}
+    cuentas={cuentasResumen}
+    ver={verVigente}
+    alVer={alternarVer}
+    alTodos={() => {
+      setFiltroProy(null);
+      setFiltroVer(null);
+    }}
     filtro={filtroVigente}
     viendo={carpetaActiva ?? null}
     alFiltrar={setFiltroProy}
@@ -2344,7 +2375,7 @@ export function Barra() {
     alOcultar={alternarBarra}
     cupos={<CuposRiel contexto={contextoCupos} />}
     pie={
-      <footer className="pie" data-guia="pie">
+      <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>
         {/* Cada botón abre su panel a la derecha; otro clic (o Esc) lo cierra. */}
         {BOTONES_PIE.map(([cual, icono]) => (
           <BotonPie
@@ -2426,7 +2457,12 @@ export function Barra() {
       </button>
     </div>
     <div className="resumen">
-      <Pendientes p={pend} ver={verVigente} alVer={alternarVer} />
+      {verVigente ? (
+        <button type="button" className="chip-at pil filtro-res" data-filtro={verVigente} aria-label={tr("riel.quitarFiltro", { filtro: tr(`riel.res.${verVigente}`) })} onClick={() => setFiltroVer(null)}>
+          {tr(`riel.res.${verVigente}`)}
+          <X size={11} strokeWidth={3} aria-hidden="true" />
+        </button>
+      ) : null}
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
       <button
         type="button"
@@ -3228,29 +3264,6 @@ function Filas({ items, virtual, fila }: { items: Item[]; virtual: boolean; fila
  * Arriba de la lista: "N falló" (coral) y "N esperan" (ámbar), sólo si hay alguno. Cada uno filtra la lista y abre el primero; otro clic quita el
  * filtro. Con ícono y palabra: el color no es lo único que lo dice.
  */
-function Pendientes({ p, ver, alVer }: { p: ReturnType<typeof pendientes>; ver: Atencion | null; alVer: (at: Atencion, ds: Destino[]) => void }) {
-  useIdioma();
-  const f = p.fallos.length;
-  const e = p.esperan.length;
-  if (f + e === 0) return null;
-  return (
-    <div className="pend" role="group" aria-label={tr("pend.aria")}>
-      {f > 0 ? (
-        <button type="button" className="chip-at pil" data-at="fallo" data-pend="fallo" aria-pressed={ver === "fallo"} data-tip={tr("pend.filtroFallo")} onClick={() => alVer("fallo", p.fallos)}>
-          <X size={11} strokeWidth={3} aria-hidden="true" />
-          {tr(f === 1 ? "pend.fallo1" : "pend.falloN", { n: f })}
-        </button>
-      ) : null}
-      {e > 0 ? (
-        <button type="button" className="chip-at pil" data-at="decision" data-pend="esperan" aria-pressed={ver === "decision"} data-tip={tr("pend.filtroEspera")} onClick={() => alVer("decision", p.esperan)}>
-          <CircleQuestionMark size={11} strokeWidth={3} aria-hidden="true" />
-          {tr(e === 1 ? "pend.esperan1" : "pend.esperanN", { n: e })}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; activo: boolean; alClic: () => void; n?: number; actividad?: EstadoActividad | null };
 
 function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {

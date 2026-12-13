@@ -1,0 +1,908 @@
+/* El riel en sus dos modos (tablero #2964, variante «filas y columnas»). Es un solo árbol: ancho (lista con palabras) y angosto (fichas con anillo
+   y marca). El cambio se anima moviendo posiciones y tamaños de lo que ya está, con los textos a ancho fijo para que nada se reacomode; lo que
+   sobra lo recorta cada bloque (nunca `.riel`: el detalle de cupos sale por el costado). Medidas en rem, como el resto de la barra. */
+
+.riel {
+  --riel-d: 0.24s;
+  --riel-e: cubic-bezier(0.22, 0.8, 0.24, 1);
+  display: flex;
+  width: 14rem;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2) 0;
+  box-shadow: inset -1px 0 0 var(--capa-div);
+  transition: width var(--riel-d) var(--riel-e);
+}
+.riel[data-modo="angosto"] {
+  width: 4rem;
+}
+.riel button {
+  font: inherit;
+  cursor: pointer;
+}
+.riel button[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* --- Cabecera: la marca (esconde la lista), el nombre y achicar o agrandar. */
+.riel-cab {
+  position: relative;
+  height: 2.25rem;
+  flex: none;
+  overflow: hidden;
+  transition: height var(--riel-d) var(--riel-e);
+}
+.riel[data-modo="angosto"] .riel-cab {
+  height: 4.25rem;
+}
+.riel-logo,
+.riel-modo {
+  position: absolute;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--apagado);
+  transition:
+    left var(--riel-d) var(--riel-e),
+    top var(--riel-d) var(--riel-e),
+    background-color var(--t-snappy);
+}
+.riel-logo {
+  top: 0;
+  left: 0.5rem;
+}
+.riel-modo {
+  top: 0;
+  left: 11.375rem;
+  color: var(--inactivo);
+}
+.riel[data-modo="angosto"] .riel-logo {
+  left: 0.9375rem;
+}
+.riel[data-modo="angosto"] .riel-modo {
+  top: 2.125rem;
+  left: 0.9375rem;
+}
+.riel-logo:hover,
+.riel-modo:hover {
+  background: var(--capa-hover);
+  color: var(--texto);
+}
+.riel-modo svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.riel-logo > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--t-snappy);
+}
+.riel-marca {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.riel-ocultar {
+  opacity: 0;
+}
+.riel-logo:is(:hover, :focus-visible) .riel-marca {
+  opacity: 0;
+}
+.riel-logo:is(:hover, :focus-visible) .riel-ocultar {
+  opacity: 1;
+}
+.riel-nombre {
+  position: absolute;
+  top: 0.375rem;
+  left: 2.875rem;
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* --- Resumen: tres renglones como un menú; angostos, ícono y cuenta. */
+.riel-res {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.0625rem;
+}
+.riel[data-modo="angosto"] .riel-res {
+  gap: var(--esp-1);
+}
+.riel-r,
+.riel-todos {
+  position: relative;
+  height: 1.875rem;
+  flex: none;
+  margin: 0 0.5rem;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    margin var(--riel-d) var(--riel-e),
+    background-color var(--t-snappy);
+}
+.riel[data-modo="angosto"] :is(.riel-r, .riel-todos) {
+  margin: 0 0.625rem;
+  background: var(--capa-card);
+}
+.riel-r:hover,
+.riel-todos:hover,
+.riel[data-modo="angosto"] :is(.riel-r, .riel-todos):hover {
+  background: var(--capa-tile);
+}
+.riel .riel-r[aria-pressed="true"],
+.riel .riel-todos[aria-pressed="true"] {
+  background: var(--capa-tile);
+}
+.riel .riel-r[aria-pressed="true"] {
+  background: var(--acento-tinte);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
+}
+.riel-r > svg,
+.riel-todos > svg {
+  position: absolute;
+  top: 0.4375rem;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  transition:
+    left var(--riel-d) var(--riel-e),
+    opacity var(--t-snappy);
+}
+.riel[data-modo="angosto"] .riel-r > svg {
+  left: 0.5rem;
+}
+.riel-r[data-res="necesita"] > svg {
+  color: var(--aviso);
+}
+.riel-r[data-res="corriendo"] > svg {
+  color: var(--ok);
+}
+.riel-r[data-res="integrar"] > svg {
+  color: var(--apagado);
+}
+.riel-r-t,
+.riel-todos-l {
+  position: absolute;
+  top: 0.3125rem;
+  left: 2.375rem;
+  line-height: 1.25rem;
+  transition: opacity var(--t-snappy);
+}
+.riel-r > b,
+.riel-todos-n {
+  position: absolute;
+  top: 0.3125rem;
+  right: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  transition: right var(--riel-d) var(--riel-e);
+}
+.riel-r > b {
+  font-weight: 700;
+}
+.riel[data-modo="angosto"] .riel-r > b {
+  right: 0.5rem;
+}
+.riel-r[data-cero] > :is(b, svg, .riel-r-t) {
+  color: var(--inactivo);
+  font-weight: 500;
+}
+.riel-todos {
+  margin-top: var(--esp-1);
+  background: var(--capa-card);
+}
+.riel-todos-n {
+  color: var(--inactivo);
+  font-weight: 500;
+}
+.riel-todos-c {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--letra-3);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity var(--t-snappy);
+}
+.riel[data-modo="angosto"] :is(.riel-r-t, .riel-todos-l, .riel-todos-n, .riel-todos > svg) {
+  opacity: 0;
+}
+.riel[data-modo="angosto"] .riel-todos-c {
+  opacity: 1;
+}
+
+/* --- Proyectos: la fila que se vuelve ficha. */
+.riel-proys {
+  display: flex;
+  min-height: 3rem;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.riel-proys::-webkit-scrollbar {
+  display: none;
+}
+.riel-grupo {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+.riel-g {
+  height: 1.625rem;
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  padding: 0.5rem 1rem 0;
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  font-weight: 500;
+  line-height: 1.125rem;
+  white-space: nowrap;
+  transition:
+    height var(--riel-d) var(--riel-e),
+    padding var(--riel-d) var(--riel-e),
+    opacity var(--t-snappy);
+}
+.riel[data-modo="angosto"] .riel-g {
+  height: 0.5rem;
+  padding-top: 0;
+  opacity: 0;
+}
+.riel-p {
+  position: relative;
+  width: 100%;
+  height: 2.75rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+  transition:
+    height var(--riel-d) var(--riel-e),
+    opacity var(--t-snappy);
+}
+.riel-p[data-quieto] {
+  height: 1.875rem;
+}
+.riel[data-modo="angosto"] .riel-p {
+  height: 3.25rem;
+}
+.riel[data-modo="angosto"] .riel-p[data-quieto] {
+  height: 2.25rem;
+}
+/* El fondo de la fila (hover y filtro), con aire a los costados. */
+.riel-p::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0.0625rem 0.5rem;
+  border-radius: var(--r-sm);
+  content: "";
+  transition: background-color var(--t-snappy);
+}
+.riel[data-modo="ancho"] .riel-p:hover::after {
+  background: var(--capa-hover);
+}
+.riel[data-modo="ancho"] .riel-p[aria-pressed="true"]::after {
+  background: var(--capa-tile);
+}
+.riel-proys {
+  isolation: isolate;
+}
+/* La pestaña: el hilo del proyecto saliendo del riel hacia la lista. Asoma con el hover, media si lo abierto es de este proyecto y entera si filtra. */
+.riel-p::before {
+  position: absolute;
+  top: calc(50% - 0.6875rem);
+  left: 0;
+  width: 0.25rem;
+  height: 1.375rem;
+  border-radius: 0 var(--r-cap) var(--r-cap) 0;
+  background: var(--hilo);
+  content: "";
+  transform: scaleY(0);
+  transition: transform var(--t-smooth) var(--riel-e);
+}
+.riel-p:hover::before {
+  transform: scaleY(0.3);
+}
+.riel-p[data-viendo]::before {
+  transform: scaleY(0.6);
+}
+.riel-p[aria-pressed="true"]::before {
+  transform: scaleY(1);
+}
+.riel-p[data-apagado] {
+  opacity: 0.32;
+}
+.riel-ficha {
+  position: absolute;
+  top: 0.4375rem;
+  left: 1rem;
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border-radius: 0.5625rem;
+  background: color-mix(in srgb, var(--h, var(--apagado)) 17%, transparent);
+  color: var(--hilo);
+  font-size: var(--letra-3);
+  font-weight: 650;
+  line-height: 1;
+  box-shadow:
+    0 0 0 2px transparent,
+    0 0 0 3.5px transparent;
+  transition:
+    width var(--riel-d) var(--riel-e),
+    height var(--riel-d) var(--riel-e),
+    top var(--riel-d) var(--riel-e),
+    left var(--riel-d) var(--riel-e),
+    border-radius var(--riel-d) var(--riel-e),
+    font-size var(--riel-d) var(--riel-e),
+    box-shadow var(--riel-d) var(--riel-e),
+    filter var(--t-snappy);
+}
+.riel-ficha > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+.riel-ficha .pr-img {
+  width: 60%;
+  height: 60%;
+  border-radius: var(--r-xs);
+  object-fit: cover;
+}
+.riel-p[data-quieto] .riel-ficha {
+  top: 0.25rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 0.4375rem;
+  font-size: var(--letra-2);
+}
+.riel[data-modo="angosto"] .riel-ficha {
+  top: 0.25rem;
+  left: 0.625rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.8125rem;
+  font-size: var(--letra-5);
+}
+.riel[data-modo="angosto"] .riel-p[data-quieto] .riel-ficha {
+  top: 0.1875rem;
+  left: 1.0625rem;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.5625rem;
+  font-size: var(--letra-3);
+}
+.riel[data-modo="angosto"] .riel-p:hover .riel-ficha {
+  filter: brightness(1.3);
+}
+.riel[data-modo="angosto"] .riel-p[aria-pressed="true"] .riel-ficha {
+  background: color-mix(in srgb, var(--h, var(--apagado)) 40%, transparent);
+  color: var(--texto);
+}
+/* Angosto: el anillo y la marca dicen el estado (la marca, con su signo: no sólo el color). */
+.riel[data-modo="angosto"] .riel-p[data-estado="pide"] .riel-ficha {
+  box-shadow:
+    0 0 0 2px var(--sup-0),
+    0 0 0 3.5px var(--aviso);
+}
+.riel[data-modo="angosto"] .riel-p[data-estado="fallo"] .riel-ficha {
+  box-shadow:
+    0 0 0 2px var(--sup-0),
+    0 0 0 3.5px var(--critico);
+}
+.riel[data-modo="angosto"] .riel-p[data-estado="corre"] .riel-ficha {
+  box-shadow:
+    0 0 0 2px var(--sup-0),
+    0 0 0 3.5px var(--ok);
+}
+.riel-mk {
+  position: absolute;
+  right: -0.375rem;
+  bottom: -0.375rem;
+  display: grid;
+  min-width: 1.0625rem;
+  height: 1.0625rem;
+  place-items: center;
+  padding: 0 var(--esp-1);
+  border-radius: var(--r-cap);
+  box-shadow: 0 0 0 2px var(--sup-0);
+  font-size: var(--letra-2);
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--t-snappy),
+    transform var(--riel-d) var(--riel-e);
+}
+.riel[data-modo="angosto"] .riel-mk {
+  opacity: 1;
+  transform: none;
+}
+.riel-mk[data-at="pide"] {
+  background: var(--decision-relleno);
+  color: var(--decision-sobre);
+}
+.riel-mk[data-at="fallo"] {
+  background: var(--fallo-relleno);
+  color: var(--fallo-sobre);
+  font-size: var(--letra-4);
+}
+.riel-mk[data-at="corre"] {
+  background: var(--ok);
+  color: var(--negro);
+}
+.riel-punto {
+  position: absolute;
+  right: -0.1875rem;
+  bottom: -0.1875rem;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--sup-0);
+  transition: opacity var(--t-snappy);
+}
+.riel-punto .onda {
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: auto;
+  height: auto;
+  border-color: var(--ok);
+}
+.riel[data-modo="angosto"] .riel-punto {
+  opacity: 0;
+}
+.riel-tx {
+  position: absolute;
+  top: 0.3125rem;
+  left: 3.5rem;
+  display: flex;
+  width: 9.75rem;
+  flex-direction: column;
+  white-space: nowrap;
+  transition: opacity var(--t-smooth) 0.08s;
+}
+.riel-p[data-quieto] .riel-tx {
+  width: 6rem;
+}
+.riel-n {
+  overflow: hidden;
+  font-size: var(--letra-4);
+  font-weight: 500;
+  line-height: 1.125rem;
+  text-overflow: ellipsis;
+}
+.riel-p[data-quieto] .riel-n {
+  color: var(--apagado);
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+.riel-s {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  line-height: 1.125rem;
+}
+.riel-s > svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+.riel-s > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.riel-s > .riel-s-t {
+  flex: none;
+}
+.riel-p[data-estado="pide"] .riel-s {
+  color: var(--decision-texto);
+}
+.riel-p[data-estado="fallo"] .riel-s {
+  color: var(--fallo-texto);
+}
+.riel-d {
+  position: absolute;
+  top: 0.3125rem;
+  left: 9.625rem;
+  width: 3.625rem;
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  line-height: 1.25rem;
+  text-align: right;
+  white-space: nowrap;
+  transition: opacity var(--t-smooth) 0.08s;
+}
+.riel[data-modo="angosto"] :is(.riel-tx, .riel-d) {
+  opacity: 0;
+  transition: opacity 0.09s;
+}
+
+/* --- Uso: una columna por motor (ancho) o un renglón con dos barritas (angosto). */
+.riel .cupos-riel {
+  flex: none;
+  width: 100%;
+}
+.uso-cab {
+  position: relative;
+  height: 2.75rem;
+  overflow: hidden;
+}
+.uso-titulo,
+.uso-leyenda {
+  position: absolute;
+  top: 0.875rem;
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  line-height: 1rem;
+  white-space: nowrap;
+  transition: opacity var(--t-snappy);
+}
+.uso-titulo {
+  left: 0.875rem;
+  font-weight: 500;
+}
+.uso-leyenda {
+  left: 3.75rem;
+  width: 6.875rem;
+  text-align: right;
+}
+.uso-cab .perfil-riel {
+  position: absolute;
+  top: 0;
+  left: 11.125rem;
+  transition: left var(--riel-d) var(--riel-e);
+}
+.riel[data-modo="angosto"] :is(.uso-titulo, .uso-leyenda) {
+  opacity: 0;
+}
+.riel[data-modo="angosto"] .uso-cab .perfil-riel {
+  left: 0.6875rem;
+}
+/* Los dos dibujos ocupan la misma celda: el bloque mide siempre lo del más alto y al cambiar de modo nada salta. */
+.uso-riel {
+  display: grid;
+  width: 100%;
+  align-items: end;
+  justify-items: start;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+}
+.uso-ancho,
+.uso-mini {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--t-smooth),
+    visibility var(--t-smooth);
+}
+.uso-ancho {
+  display: flex;
+  width: 14rem;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  padding: 0 0.5rem;
+}
+.uso-mini {
+  display: flex;
+  width: 4rem;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+  visibility: hidden;
+  opacity: 0;
+}
+.riel[data-modo="angosto"] .uso-ancho {
+  visibility: hidden;
+  opacity: 0;
+}
+.riel[data-modo="angosto"] .uso-mini {
+  visibility: visible;
+  opacity: 1;
+}
+.uso-cols {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  row-gap: var(--esp-2);
+}
+.uso-col {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-1) 0;
+  border-radius: var(--r-xs);
+}
+.uso-col:hover {
+  background: var(--capa-hover);
+}
+.uso-tip {
+  position: absolute;
+  inset: 0;
+}
+.uso-ico {
+  display: grid;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  place-items: center;
+  color: var(--apagado);
+}
+.uso-ico svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.uso-par {
+  display: flex;
+  gap: 0.3125rem;
+}
+.uso-barra {
+  position: relative;
+  display: block;
+  width: 0.5625rem;
+  height: 1.875rem;
+  border-radius: 0.1875rem;
+  background: var(--capa-tile);
+}
+.uso-barra[data-sin] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--capa-track);
+}
+.uso-barra > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: var(--p);
+  border-radius: 0.1875rem;
+  background: var(--apagado);
+}
+.uso-barra > b {
+  position: absolute;
+  bottom: var(--r);
+  left: -0.125rem;
+  width: calc(100% + 0.25rem);
+  height: 2px;
+  background: var(--texto);
+}
+.uso-barra[data-nivel="ambar"] > i {
+  background: var(--aviso);
+}
+.uso-barra[data-nivel="rojo"] > i {
+  background: var(--critico);
+}
+.uso-cifras {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+}
+.uso-cifras > * {
+  min-width: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+.uso-cifras > [data-nivel="ambar"],
+.uso-peor[data-nivel="ambar"] {
+  color: var(--decision-texto);
+}
+.uso-cifras > [data-nivel="rojo"],
+.uso-peor[data-nivel="rojo"] {
+  color: var(--fallo-texto);
+}
+.uso-n[data-viejo] {
+  opacity: 0.55;
+}
+.uso-nom {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--letra-2);
+  font-weight: 500;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uso-libre {
+  display: grid;
+  height: 3.125rem;
+  place-items: center;
+  color: var(--inactivo);
+  font-size: var(--letra-2);
+  line-height: 1.1;
+  text-align: center;
+}
+.uso-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  padding: 0 0.375rem;
+  color: var(--decision-texto);
+  font-size: var(--letra-3);
+  line-height: 1.3;
+}
+.uso-aviso[data-nivel="rojo"] {
+  color: var(--fallo-texto);
+}
+.uso-aviso > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+}
+.uso-vacio {
+  grid-area: 1 / 1;
+  justify-self: center;
+  padding: var(--esp-2);
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+}
+.uso-peor {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-0-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.uso-peor svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.uso-fila {
+  display: flex;
+  height: 1.125rem;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.uso-fila .uso-par {
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+.uso-fila .uso-barra {
+  width: 1.625rem;
+  height: 0.25rem;
+}
+.uso-fila .uso-barra > i {
+  width: var(--p);
+  height: 100%;
+}
+.uso-fila .uso-barra > b {
+  display: none;
+}
+.uso-fila .uso-libre {
+  display: block;
+  width: 1.625rem;
+  height: auto;
+}
+
+/* --- Pie: en fila (ancho) o en columna (angosto); cada botón viaja a su lugar. `--n`: cuántos hay. */
+.riel .pie {
+  position: relative;
+  display: block;
+  height: 2rem;
+  flex: none;
+  overflow: hidden;
+  padding: 0;
+  border-top: 0;
+  background: none;
+  transition: height var(--riel-d) var(--riel-e);
+}
+.riel[data-modo="angosto"] .pie {
+  height: calc(var(--n) * 2.125rem);
+}
+.riel .pie button {
+  position: absolute;
+  top: 0;
+  left: calc(0.5rem + var(--i) * (12.875rem - 2rem) / (var(--n) - 1));
+  display: grid;
+  width: 2rem;
+  height: 1.875rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--apagado);
+  transition:
+    top var(--riel-d) var(--riel-e),
+    left var(--riel-d) var(--riel-e),
+    background-color var(--t-snappy);
+}
+.riel[data-modo="angosto"] .pie button {
+  top: calc(var(--i) * 2.125rem);
+  left: 0.9375rem;
+}
+.riel .pie button:nth-child(1) { --i: 0; }
+.riel .pie button:nth-child(2) { --i: 1; }
+.riel .pie button:nth-child(3) { --i: 2; }
+.riel .pie button:nth-child(4) { --i: 3; }
+.riel .pie button:nth-child(5) { --i: 4; }
+.riel .pie button:nth-child(6) { --i: 5; }
+.riel .pie button:nth-child(7) { --i: 6; }
+.riel .pie button:nth-child(8) { --i: 7; }
+.riel .pie button:hover {
+  background: var(--capa-hover);
+  color: var(--texto);
+}
+.riel .pie button[aria-pressed="true"] {
+  background: var(--capa-tile);
+  color: var(--texto);
+}
+/* Privado con algo para decir: el ícono con su marca y, angosto, además la palabra debajo del candado. */
+.riel .pie button[data-actividad="espera"],
+.riel .pie button[data-actividad="espera"]:hover {
+  background: var(--decision-fondo-fuerte);
+  color: var(--decision-texto);
+}
+.riel[data-modo="angosto"] .pie button[data-actividad] {
+  left: 0.25rem;
+  display: flex;
+  width: 3.5rem;
+  height: 2.875rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.riel[data-modo="angosto"] .pie:has(button[data-actividad]) {
+  height: calc(var(--n) * 2.125rem + 1rem);
+}
+.riel[data-modo="angosto"] .pie button[data-actividad] ~ button {
+  margin-top: 1rem;
+}
+.riel[data-modo="angosto"] .pie button[data-actividad] .pie-act {
+  position: static;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--letra-2);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.riel[data-modo="angosto"] .pie button[data-actividad] .pie-act > svg {
+  display: none;
+}
+.riel[data-modo="angosto"] .pie button[data-actividad] .pie-act-palabra {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riel,
+  .riel *,
+  .riel *::before,
+  .riel *::after {
+    transition-property: opacity, visibility !important;
+    transition-delay: 0s !important;
+    transition-duration: 0.1s !important;
+  }
+}

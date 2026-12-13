@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../src/barra/arbol.ts";
-import { aRiel, actualizarOrdenProyectos, atencionCarpeta, carpetaViva, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, itemsRiel, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
+import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
 import { arosEnContexto, arosVisibles, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, marcaAnillo, masApretados, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
 import { normalizarAros } from "../src/barra/cupos-aros.ts";
@@ -87,43 +87,6 @@ test("atencionCarpeta: falló gana a pide; un líder que espera pide; nada, null
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", null, [pide])])), "decision");
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", lider("a", "p", { espera: { motivo: "listo", desde: AHORA } } as Partial<Lider>))])), "decision");
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", lider("a", "p"))])), null);
-});
-
-test("carpetaViva: un líder respondiendo o un worker en marcha", () => {
-  assert.equal(carpetaViva(carpeta("p", [rama("a", lider("a", "p", { ocupado: true }))])), true);
-  assert.equal(carpetaViva(carpeta("p", [rama("a", null, [item(hilo({ proyecto: "p", estado: "trabajando" }))])])), true);
-  assert.equal(carpetaViva(carpeta("p", [rama("a", lider("a", "p"))])), false);
-});
-
-test("itemsRiel: buscando se apagan los que no traen resultados, no se van", () => {
-  const base = [carpeta("atlas", []), carpeta("cauce", [])];
-  assert.deepEqual(itemsRiel(base, null).map((x) => x.apagado), [false, false]);
-  const r = itemsRiel(base, new Set(["cauce"]), undefined, ["faro"]);
-  assert.deepEqual(r.map((x) => [x.proyecto, x.apagado]), [["atlas", true], ["cauce", false], ["faro", true]]);
-});
-
-test("filtrarArbol: por proyecto deja el suyo y sus cerrados", () => {
-  const cerrado = item(hilo({ proyecto: "cauce", estado: "archivado" }));
-  const otro = item(hilo({ proyecto: "atlas", estado: "archivado" }));
-  const a = arbol([carpeta("atlas", []), carpeta("cauce", [])], [cerrado, otro]);
-  const f = filtrarArbol(a, { proyecto: "cauce", ver: null });
-  assert.deepEqual(f.carpetas.map((c) => c.proyecto), ["cauce"]);
-  assert.deepEqual(f.cerrados.map((x) => x.h.id), [cerrado.h.id]);
-  assert.equal(filtrarArbol(a, { proyecto: null, ver: null }), a);
-});
-
-test("filtrarArbol: por atención deja sólo lo que la pide, y su líder", () => {
-  const fallo = item(hilo({ proyecto: "p", estado: "murio" }));
-  const corre = item(hilo({ proyecto: "p", estado: "trabajando" }));
-  const a = arbol([carpeta("p", [rama("a", lider("a", "p"), [corre, fallo])]), carpeta("q", [rama("b", lider("b", "q"), [corre])])]);
-  const f = filtrarArbol(a, { proyecto: null, ver: "fallo" });
-  assert.deepEqual(f.carpetas.map((c) => c.proyecto), ["p"]);
-  assert.deepEqual(f.carpetas[0].ramas[0].vivas.map((x) => x.h.id), [fallo.h.id]);
-  assert.equal(f.cerrados.length, 0);
-  // Un líder que espera vale por "decision" aunque no traiga workers que la pidan.
-  const b = arbol([carpeta("p", [rama("a", lider("a", "p", { espera: { motivo: "listo", desde: AHORA } } as Partial<Lider>))])]);
-  assert.equal(filtrarArbol(b, { proyecto: null, ver: "decision" }).carpetas.length, 1);
-  assert.equal(filtrarArbol(b, { proyecto: null, ver: "fallo" }).carpetas.length, 0);
 });
 
 test("hilos: cuenta líderes y workers, plegados o no", () => {
@@ -317,17 +280,6 @@ test("enMarcha: cuenta líderes que responden y workers corriendo; lo que está 
   assert.equal(enMarcha(carpeta("atlas", [rama("l", lider("l", "atlas"), [cola], [listo])])), 0);
   assert.equal(enMarcha(carpeta("atlas", [rama("l", { ...responde, caido: "murio" }, [])])), 0);
 });
-
-test("retirados: el riel no tiene entrada del retirado con reemplazo, y filtrar por el reemplazo trae también sus cerrados", () => {
-  const reemplazos = new Map([["hilos", "trama"]]);
-  const viejo = hilo({ proyecto: "hilos", estado: "trabajando", origen: "app" });
-  const cerrado = hilo({ proyecto: "hilos", estado: "integrado", origen: "app" });
-  const a = armarArbol([viejo, cerrado], { lideres: [], reemplazos, ahora: AHORA });
-  assert.deepEqual(itemsRiel(a.carpetas, null).map((x) => x.proyecto), ["trama"]);
-  assert.equal(filtrarArbol(a, { proyecto: "trama", ver: null }).cerrados.length, a.cerrados.length);
-  assert.equal(filtrarArbol(a, { proyecto: "trama", ver: null }).cerrados.length, 1);
-});
-
 
 test("estadoAnillo: ok, ámbar desde 80 o ritmo adelantado en sem, rojo en 100 y marquita esperada en sem", () => {
   const ahoraS = Math.floor(AHORA / 1000);

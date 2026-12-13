@@ -27,6 +27,7 @@ export const ATAJOS = {
   nuevo: { grupo: "global", teclas: [["Ctrl", "N"]], desc: "atajos.nuevo", coincide: ctrlLetra("n") },
   historial: { grupo: "global", teclas: [["Ctrl", "H"]], desc: "atajos.historial", coincide: ctrlLetra("h") },
   salir: { grupo: "global", teclas: [["Ctrl", "Q"]], desc: "atajos.salir", coincide: ctrlLetra("q") },
+  riel: { grupo: "global", teclas: [["Ctrl", "B"]], desc: "atajos.riel", coincide: ctrlLetra("b") },
   letraMas: { grupo: "global", teclas: [["Ctrl", "+"]], desc: "atajos.letraMas", coincide: (e) => atajoLetra(e) === 1 },
   letraMenos: { grupo: "global", teclas: [["Ctrl", "−"]], desc: "atajos.letraMenos", coincide: (e) => atajoLetra(e) === -1 },
   letraBase: { grupo: "global", teclas: [["Ctrl", "0"]], desc: "atajos.letraBase", coincide: (e) => atajoLetra(e) === 0 },

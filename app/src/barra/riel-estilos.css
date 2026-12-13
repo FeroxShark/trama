@@ -8,14 +8,14 @@
    CSS infinita: con una corriendo Chromium compone en cada vblank). */
 
 /* El color de un proyecto: `--h` lo pone `estiloProyecto`; en el tema claro va más oscuro para que se lea. */
-.pr,
+.riel-p,
 .proy,
 .lista .cerradas .w {
   --hilo: var(--h, var(--apagado));
   --proy-fondo: color-mix(in srgb, var(--h, var(--apagado)) 11%, var(--sup-1));
   --proy-fondo-viendo: color-mix(in srgb, var(--h, var(--apagado)) 20%, var(--sup-1));
 }
-[data-tema="claro"] .pr,
+[data-tema="claro"] .riel-p,
 [data-tema="claro"] .proy,
 [data-tema="claro"] .lista .cerradas .w {
   --hilo: color-mix(in oklab, var(--h, var(--apagado)) 50%, var(--texto-1));
@@ -51,169 +51,7 @@
   width: 17.5rem;
 }
 
-/* --- Riel ---------------------------------------------------------------- */
-.riel {
-  display: flex;
-  /* Los anillos de cupo miden 3rem: el riel les deja aire a los costados. */
-  width: 3.75rem;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding: var(--esp-2-5) 0;
-  box-shadow: inset -1px 0 0 var(--capa-div);
-}
-.riel-logo {
-  position: relative;
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  margin-bottom: var(--esp-1-5);
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--texto);
-}
-.riel-logo > * {
-  grid-area: 1 / 1;
-}
-.riel-marca {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.riel-ocultar {
-  opacity: 0;
-  color: var(--apagado);
-}
-.riel-logo:is(:hover, :focus-visible) {
-  background: var(--capa-hover);
-}
-.riel-logo:is(:hover, :focus-visible) .riel-marca {
-  opacity: 0;
-}
-.riel-logo:is(:hover, :focus-visible) .riel-ocultar {
-  opacity: 1;
-}
-.riel-proys {
-  display: flex;
-  width: 100%;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding-top: 0.3125rem;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.riel-proys::-webkit-scrollbar {
-  display: none;
-}
-.pr {
-  position: relative;
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--h, var(--apagado)) 15%, transparent);
-  color: var(--h, var(--apagado));
-  font-size: var(--letra-4);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  transition:
-    background-color var(--t-snappy),
-    color var(--t-snappy),
-    opacity var(--t-snappy),
-    transform var(--t-smooth) cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.pr:hover {
-  background: color-mix(in srgb, var(--h, var(--apagado)) 28%, transparent);
-  transform: scale(1.06);
-}
-.pr:active {
-  transform: scale(0.96);
-}
-.pr[aria-pressed="true"]:not(.todos) {
-  background: color-mix(in srgb, var(--h, var(--apagado)) 38%, transparent);
-  color: var(--texto);
-}
-/* La pestaña: el hilo del proyecto saliendo del riel hacia la lista. Asoma con el hover, media si lo abierto es de este proyecto y entera si filtra. */
-.pr::before {
-  position: absolute;
-  top: calc(50% - 0.625rem);
-  left: -0.375rem;
-  width: 0.1875rem;
-  height: 1.25rem;
-  border-radius: 0 var(--r-cap) var(--r-cap) 0;
-  background: var(--hilo);
-  content: "";
-  transform: scaleY(0);
-  transition: transform var(--t-smooth) cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.pr:hover::before {
-  transform: scaleY(0.3);
-}
-.pr[data-viendo]::before {
-  transform: scaleY(0.55);
-}
-.pr[aria-pressed="true"]::before {
-  transform: scaleY(1);
-}
-.pr[data-apagado] {
-  opacity: 0.32;
-}
-.pr.todos {
-  background: var(--capa-tile);
-  color: var(--apagado);
-  font-size: var(--letra-3);
-  font-weight: 600;
-}
-.pr.todos:hover {
-  background: var(--capa-track);
-}
-.pr.todos[aria-pressed="true"] {
-  background: var(--capa-track);
-  color: var(--texto);
-  box-shadow: none;
-}
-.pr-img {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: var(--r-xs);
-  object-fit: cover;
-}
-.pr .marca {
-  position: absolute;
-  top: -0.3125rem;
-  right: -0.3125rem;
-  display: grid;
-  width: 0.9375rem;
-  height: 0.9375rem;
-  place-items: center;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--sup-1);
-}
-.pr .marca svg {
-  width: 0.625rem;
-  height: 0.625rem;
-}
-.pr .marca[data-at="fallo"] {
-  background: var(--fallo-relleno);
-  color: var(--fallo-sobre);
-}
-.pr .marca[data-at="decision"] {
-  background: var(--decision-relleno);
-  color: var(--decision-sobre);
-}
-/* Algo corre en el proyecto: un punto de su color con una onda que sale (la mueve `latido.ts`). */
-.pr .vivo,
+/* Algo corre: un punto de su color con una onda que sale (la mueve `latido.ts`). */
 .pulso {
   position: relative;
   display: block;
@@ -223,13 +61,6 @@
   border-radius: 50%;
   background: var(--hilo);
 }
-.pr .vivo {
-  position: absolute;
-  right: -0.0625rem;
-  bottom: -0.0625rem;
-  box-shadow: 0 0 0 2px var(--sup-1);
-}
-.pr .vivo .onda,
 .pulso .onda {
   inset: 0;
   top: 0;
@@ -238,175 +69,8 @@
   height: auto;
   border-color: var(--hilo);
 }
-/* En el tema claro el tono del proyecto va más oscuro para que se lea el monograma y el encabezado. */
-[data-tema="claro"] .pr:not(.todos) {
-  color: var(--hilo);
-}
-[data-tema="claro"] .pr[aria-pressed="true"]:not(.todos) {
-  color: var(--texto);
-}
 
-/* Cupos: dos anillos de 3rem con estado por color e insignia; al tocarlos se abre el detalle. */
-.anillos {
-  display: flex;
-  width: 100%;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding: var(--esp-1-5) 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: inherit;
-}
-.anillos:hover,
-.anillos[aria-expanded="true"] {
-  background: var(--capa-hover);
-}
-/* Rótulo chico arriba de los anillos: ícono y nombre del proveedor en contexto. */
-.an-prov {
-  display: flex;
-  max-width: 100%;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--esp-0-5);
-  color: var(--apagado);
-  font-size: var(--letra-2);
-  font-weight: 600;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-.an-prov .logo,
-.an-prov svg {
-  width: 0.8125rem;
-  height: 0.8125rem;
-  flex: none;
-  border-radius: 0;
-  color: inherit;
-}
-.an-prov-n {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Proveedor sin límites medidos (OpenCode gratis): «Free» sin anillos. */
-.an-free {
-  padding: var(--esp-0-5) var(--esp-1-5);
-  border-radius: var(--r-cap);
-  background: var(--capa-tile);
-  color: var(--apagado);
-  font-size: var(--letra-3);
-  font-weight: 600;
-  line-height: 1.2;
-}
-.an {
-  position: relative;
-  display: grid;
-  gap: 0.125rem;
-  justify-items: center;
-  color: var(--apagado);
-  font-size: var(--letra-3);
-  line-height: 0.8125rem;
-  text-align: center;
-}
-.an[data-viejo],
-.an:has(.an-n[data-viejo]) {
-  opacity: 0.6;
-}
-.an-c {
-  position: relative;
-  display: grid;
-  width: 3rem;
-  height: 3rem;
-  place-items: center;
-  color: var(--texto);
-  font-size: var(--letra-5);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-.an-c > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke-width: 0.3125rem;
-}
-.an-pista {
-  stroke: var(--capa-track);
-}
-.an-uso {
-  stroke: var(--ok);
-  stroke-linecap: round;
-}
-.an-marca {
-  stroke: var(--texto);
-  stroke-width: 0.125rem;
-  stroke-linecap: butt;
-}
-.an-insig {
-  position: absolute;
-  top: -0.0625rem;
-  right: 0.0625rem;
-  display: grid;
-  place-items: center;
-  width: 0.9375rem;
-  height: 0.9375rem;
-  border: 0.125rem solid var(--sup-1);
-  border-radius: var(--r-cap);
-}
-.an-insig svg {
-  width: 0.5625rem;
-  height: 0.5625rem;
-}
-/* Qué es el aro, en dos renglones: el nombre («Fable», «Codex») y su ventana («sem», «5 h»). Lo largo se corta con «…»: el nombre entero va en el tooltip. */
-.an-e {
-  display: grid;
-  max-width: 3.5rem;
-  justify-items: center;
-  white-space: nowrap;
-}
-.an-q {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--texto);
-  font-weight: 500;
-  text-overflow: ellipsis;
-}
-/* El tooltip del anillo («5 horas: 5 % usado · va bien», «vuelve en…») cubre todo el anillo; el clic pasa al botón. */
-.an-tip {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-}
-.an[data-nivel="ok"] .an-insig {
-  background: var(--ok);
-  color: var(--acento-texto);
-}
-.an[data-nivel="ambar"] .an-uso {
-  stroke: var(--aviso);
-}
-.an[data-nivel="ambar"] .an-n {
-  color: var(--cupo-poco-texto);
-}
-.an[data-nivel="ambar"] .an-insig {
-  background: var(--decision-relleno);
-  color: var(--decision-sobre);
-}
-.an[data-nivel="rojo"] .an-uso {
-  stroke: var(--critico);
-}
-.an[data-nivel="rojo"] .an-n {
-  color: var(--fallo-texto);
-}
-.an[data-nivel="rojo"] .an-insig {
-  background: var(--fallo-relleno);
-  color: var(--fallo-sobre);
-}
-
-/* El perfil de reparto, bajo los anillos: un ícono (cada perfil el suyo) que abre el menú con los cuatro. Con el equilibrado va apagado; con otro,
+/* El perfil de reparto, en el encabezado del uso: un ícono (cada perfil el suyo) que abre el menú con los cuatro. Con el equilibrado va apagado; con otro,
    en el acento sobre un relleno: el ícono distinto es lo que lo dice, el color sólo lo refuerza. Alto de dedo (2.75rem). */
 .perfil-riel {
   display: flex;
@@ -617,7 +281,7 @@
   color: var(--cupo-poco-texto);
   font-weight: 500;
 }
-.cupos-riel[data-fallo] :is(.an, .v-ventana, .v-lin) {
+.cupos-riel[data-fallo] :is(.uso-riel, .v-ventana, .v-lin) {
   opacity: 0.55;
 }
 .v-par {
