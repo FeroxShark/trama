@@ -1,8 +1,10 @@
 // `npm run check:changed` (scripts/check-changed.mjs): la elección de qué correr, sin git ni disco. Un grafo chico de archivos
 // inventados: qué test entra por import, por nombre, por mención, y cuándo la paridad o todo el suite.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
-import { elegir } from "../scripts/check-changed.mjs";
+import { elegir, PRUEBAS_ARBOL } from "../scripts/check-changed.mjs";
 
 /** Un archivo de app/ del grafo: ruta, texto y lo que importa. */
 const f = (ruta: string, importa: string[] = [], texto = "") => ({ ruta, texto, importa });
@@ -97,4 +99,19 @@ test("sin contra qué comparar (null) corre todo", () => {
 test("windows/ aparte: sólo marca la carcasa", () => {
   assert.equal(elegir(["windows/src/main.js"], grafo).windows, true);
   assert.equal(elegir(["app/electron/cola.ts"], grafo).windows, false);
+});
+
+test("altas, bajas o renombres corren las pruebas que recorren el árbol aunque nadie las importe", () => {
+  const conArbol = [...grafo, f("tests/mayusculas.test.ts"), f("tests/rutas.test.ts"), f("tests/sin-marcas.test.ts")];
+  assert.deepEqual(elegir(["app/src/nuevo.ts"], conArbol, { arbolCambiado: false }).pruebas, []);
+  const r = elegir(["app/src/nuevo.ts"], conArbol, { arbolCambiado: true });
+  assert.deepEqual(r.pruebas.sort(), ["mayusculas.test.ts", "nucleo.test.ts", "rutas.test.ts", "sin-marcas.test.ts"]);
+  assert.ok(r.motivos.some((m: string) => m.includes("mayusculas.test.ts") && m.includes("árbol")));
+});
+
+test("cada prueba de PRUEBAS_ARBOL existe en app/tests", () => {
+  const appDir = path.resolve(import.meta.dirname, "..");
+  assert.ok(PRUEBAS_ARBOL.includes("tests/mayusculas.test.ts"));
+  assert.ok(PRUEBAS_ARBOL.includes("tests/rutas.test.ts"));
+  for (const r of PRUEBAS_ARBOL) assert.ok(existsSync(path.join(appDir, r)), `falta ${r}`);
 });

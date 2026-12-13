@@ -20,6 +20,24 @@ const EXTS = [".ts", ".tsx", ".mts", ".cts", ".mjs", ".js", ".cjs"];
 const IMPORTA = /\bfrom\s*["']([^"'\n]+)["']|\bimport\s*\(?\s*["']([^"'\n]+)["']|\brequire\(\s*["']([^"'\n]+)["']\s*\)/g;
 // Cambiar cualquiera de estos (rutas dentro de app/) corre todo: la casa de las pruebas y la compilación.
 const INFRA = ["scripts/test.mjs", "scripts/aislar-pruebas.mjs", "package.json", "tsconfig.json", "tsconfig.electron.json", "vite.config.ts"];
+// Pruebas que recorren el árbol de archivos del repo (git ls-files, readdirSync, grep) sin importar cada archivo que controlan:
+// si la rama agrega, borra o renombra archivos, corren siempre aunque nada las importe ni las nombre.
+export const PRUEBAS_ARBOL = [
+  "tests/agentes-tamano.test.ts",
+  "tests/animaciones-reposo.test.ts",
+  "tests/atajos.test.ts",
+  "tests/cuentas-windows.test.ts",
+  "tests/hooks-sin-condicion.test.ts",
+  "tests/i18n.test.ts",
+  "tests/mayusculas.test.ts",
+  "tests/nucleo.test.ts",
+  "tests/privado-contrato.test.ts",
+  "tests/privado-frontera.test.ts",
+  "tests/privado-vista.test.ts",
+  "tests/rutas.test.ts",
+  "tests/sin-marcas.test.ts",
+  "tests/tokens.test.ts",
+];
 // Qué herramientas de paridad (campo `herramienta` de cada caso; sin campo = "pa") cubre cada archivo del motor o de su port.
 // Una ruta que no está en la tabla corre toda la paridad. [] = no afecta a ningún caso (documentación).
 const PARIDAD = [
@@ -50,10 +68,11 @@ const PARIDAD = [
 ];
 const SIN_TABLA = /^(motor\/|app\/electron\/cli\/)/; // dentro de estas carpetas, lo que no está en PARIDAD corre toda la paridad
 
-/** Qué correr. `opciones.paridadCompleta`: pide toda la paridad. `cambiados`: rutas del repo (posix) que cambiaron, o null si no se sabe contra qué comparar (corre todo).
+/** Qué correr. `opciones.paridadCompleta`: pide toda la paridad. `opciones.arbolCambiado`: hubo altas, bajas o renombres de archivos.
+ *  `cambiados`: rutas del repo (posix) que cambiaron, o null si no se sabe contra qué comparar (corre todo).
  *  `archivos`: [{ ruta, texto, importa }] de app/ (ruta posix relativa a app/, importa = rutas de app/ que importa).
  *  Devuelve { completo, pruebas: [nombre.test.ts], paridad: null | "todas" | [herramientas], windows, motivos: [texto], sinTabla: [rutas sin paridad] }. */
-export function elegir(cambiados, archivos, { paridadCompleta = false } = {}) {
+export function elegir(cambiados, archivos, { paridadCompleta = false, arbolCambiado = false } = {}) {
   const cambios = cambiados ?? [];
   const enApp = cambios.filter((r) => r.startsWith("app/")).map((r) => r.slice(4));
   const todo = cambiados === null || enApp.some((r) => INFRA.includes(r));
@@ -100,6 +119,16 @@ export function elegir(cambiados, archivos, { paridadCompleta = false } = {}) {
     }
   }
 
+  // Altas, bajas o renombres: las pruebas que recorren el árbol entero del repo siempre entran.
+  if (arbolCambiado && !todo) {
+    for (const f of pruebasTop) {
+      if (!seleccion.has(f.ruta) && PRUEBAS_ARBOL.includes(f.ruta)) {
+        seleccion.add(f.ruta);
+        motivos.push(`${f.ruta}: recorre el árbol (altas/bajas/renombres)`);
+      }
+    }
+  }
+
   // Paridad: los casos de las herramientas tocadas, sea porque el archivo cambiado está en la tabla o porque lo importa un archivo
   // de electron/cli que sí (un cambio en cli/pa/rinde.ts llega a pa.ts por imports: ahí está su herramienta). Toda la paridad sólo
   // con `paridadCompleta` o si cambia tests/paridad (cambiado o alcanzado: `alcanzados` incluye lo cambiado). Cambiar la casa de las
@@ -140,12 +169,20 @@ function baseDeComparacion() {
   return git("rev-parse", "--verify", "-q", "HEAD~1");
 }
 
+const sinNodeModules = (r) => r && !r.split("/").includes("node_modules");
+
 /** Lo que cambió desde `base` hasta el árbol de trabajo (commits y sin commitear), más los archivos nuevos sin trackear. */
 function cambiadosDesde(base) {
-  const sinNodeModules = (r) => r && !r.split("/").includes("node_modules");
   const trackeados = (git("-c", "core.quotepath=off", "diff", "--name-only", base) ?? "").split("\n");
   const nuevos = (git("-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard") ?? "").split("\n");
   return [...new Set([...trackeados, ...nuevos].filter(sinNodeModules))].sort();
+}
+
+/** ¿La rama agrega, borra o renombra algún archivo desde `base` (incluye nuevos sin trackear)? */
+function arbolCambiadoDesde(base) {
+  const estructura = (git("-c", "core.quotepath=off", "diff", "--name-only", "--diff-filter=ADCR", base) ?? "").split("\n").filter(sinNodeModules);
+  const nuevos = (git("-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard") ?? "").split("\n").filter(sinNodeModules);
+  return estructura.length > 0 || nuevos.length > 0;
 }
 
 /** Todos los archivos de código de app/ (electron, src, scripts, tests), con lo que importan. */
@@ -231,8 +268,9 @@ async function main() {
   if (base) process.stdout.write(`check:changed: contra ${base.slice(0, 9)}\n`);
   else process.stdout.write("check:changed: no hay contra qué comparar (sin main ni HEAD~1): corre todo\n");
   const cambiados = base ? cambiadosDesde(base) : null;
+  const arbolCambiado = base ? arbolCambiadoDesde(base) : true;
   const archivos = leerArchivos();
-  const eleccion = elegir(cambiados, archivos, { paridadCompleta: completa });
+  const eleccion = elegir(cambiados, archivos, { paridadCompleta: completa, arbolCambiado });
   const { completo, pruebas, paridad, windows, motivos, sinTabla } = eleccion;
   const nPruebas = completo ? archivos.filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f.ruta)).length : pruebas.length;
   const porHerramienta = paridad ? await casosPorHerramienta() : {};
