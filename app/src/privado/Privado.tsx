@@ -3,9 +3,11 @@ import { Cast, Check, ChevronDown, ChevronUp, Copy, Folder, KeyRound, Lock, Lock
 import type { Comando } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
+import { actividadDeChat, actividadGeneral, chatsEnCurso, chatVisto, CLAVE_ACTIVIDAD, useActividad } from "./actividad.ts";
 import { ARNESES, ARNES_DEFECTO, arnesDe, etiquetaArnes, metaChat } from "./arnes.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
 import { FilaChat } from "./FilaChat.tsx";
+import { MarcaActividad } from "./MarcaActividad.tsx";
 import { marcarAbierto } from "./marca.ts";
 import { FilaModelo, useInfoModelo } from "./Modelo.tsx";
 import { publicarModelo } from "./modelo-vivo.ts";
@@ -112,7 +114,8 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
   const [registro, setRegistro] = useState<Registro | null>(null);
   const [seleccion, setSeleccion] = useState<Seleccion | null>(null);
   const [vistos, setVistos] = useState<string[]>([]);
-  const [turnos, setTurnos] = useState<Set<string>>(() => new Set());
+  // Al reabrir el panel a mitad de un turno, se sabe cuál sigue en curso por lo que anotó la barra.
+  const [turnos, setTurnos] = useState<Set<string>>(() => new Set(chatsEnCurso()));
   const [nombre, setNombre] = useState<string | null>(null);
   const [creandoChat, setCreandoChat] = useState(false);
   const [arnesNuevo, setArnesNuevo] = useState<ArnesPrivado>(ARNES_DEFECTO);
@@ -270,6 +273,13 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     return true;
   }
 
+  const actividad = useActividad();
+  useEffect(() => {
+    if (chat) chatVisto(chat);
+  }, [chat, actividad]);
+  // Lo de otro chat que se avisa en el selector (con la lista plegada no se ve su fila).
+  const deOtro = actividadGeneral(chat ?? undefined);
+
   const chatOcupado = !!chat && turnos.has(chat);
   const modelo = useInfoModelo(puente, chat ?? null, chatOcupado);
   useEffect(() => publicarModelo({ info: modelo.info, chat: chat ?? null, compactar: compactarFn, ocupado: chatOcupado }), [modelo.info, chat, compactarFn, chatOcupado]);
@@ -284,8 +294,9 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
       <div className="pv-acciones pv-cabecera-fila">
         <h1 className="pv-con-icono"><LockOpen size={18} aria-hidden /> <span className="pv-titulo">{t("privado.abierto")}</span></h1>
         <button ref={selector} type="button" className="pv-selector" aria-expanded={verLista} aria-controls={idLista}
-          aria-label={`${t("privado.chats")}: ${tituloActual}`} onClick={() => setListaAbierta((v) => !v)}>
+          aria-label={[`${t("privado.chats")}: ${tituloActual}`, deOtro && t(CLAVE_ACTIVIDAD[deOtro])].filter(Boolean).join(", ")} onClick={() => setListaAbierta((v) => !v)}>
           <span>{tituloActual}</span>
+          {deOtro && !verLista && <MarcaActividad estado={deOtro} />}
           {verLista ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
         </button>
         {registro?.sinInternet && <p role="status" className="pv-sin-internet pv-secundario pv-con-icono">
@@ -377,6 +388,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
               id={c.id}
               titulo={titulo}
               meta={meta}
+              estado={actividadDeChat(c.id)}
               activo={chat === c.id}
               bloqueado={turnos.size > 0}
               alAbrir={() => { setSeleccion({ proyecto: p, id: c.id }); if (listaAbierta) cerrarLista(); }}

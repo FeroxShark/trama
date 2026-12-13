@@ -55,7 +55,7 @@ if [[ "$estado" == privado ]]; then
     [[ "$arg" == HILOS_VARIANTE=* ]] && variante="${arg#*=}"
   done
   case "$variante" in
-    bloqueado|crear|cargando|permiso|plan|preguntas|consulta|consulta-hecha|herramientas) nombre="$estado-$variante" ;;
+    bloqueado|crear|cargando|permiso|plan|preguntas|consulta|consulta-hecha|herramientas|trabajando|espera|termino|sin-internet) nombre="$estado-$variante" ;;
   esac
 fi
 case "${DIR:-}" in

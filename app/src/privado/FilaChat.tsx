@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { t } from "../i18n/index.ts";
+import { CLAVE_ACTIVIDAD, type EstadoActividad } from "./actividad.ts";
+import { MarcaActividad } from "./MarcaActividad.tsx";
 
 type Props = {
   id: string;
   titulo: string;
   meta: string;
+  estado?: EstadoActividad | null;
   activo: boolean;
   bloqueado: boolean;
   alAbrir: () => void;
@@ -14,7 +17,7 @@ type Props = {
   alBorrar: () => Promise<boolean>;
 };
 
-export function FilaChat({ titulo, meta, activo, bloqueado, alAbrir, alRenombrar, alBorrar }: Props) {
+export function FilaChat({ titulo, meta, estado, activo, bloqueado, alAbrir, alRenombrar, alBorrar }: Props) {
   const [editando, setEditando] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [texto, setTexto] = useState(titulo);
@@ -79,12 +82,12 @@ export function FilaChat({ titulo, meta, activo, bloqueado, alAbrir, alRenombrar
         className="pv-fila pv-enlace-chat"
         type="button"
         aria-current={activo ? "true" : undefined}
-        title={`${titulo} · ${meta}`}
+        title={[titulo, meta, estado && t(CLAVE_ACTIVIDAD[estado])].filter(Boolean).join(" · ")}
         onClick={alAbrir}
       >
         <span className="pv-chat-texto">
           <span className="pv-chat-titulo">{titulo}</span>
-          <span className="pv-chat-meta">{meta}</span>
+          <span className="pv-chat-meta">{estado && <><MarcaActividad estado={estado} /> </>}{meta}</span>
         </span>
         {activo && <Check size={14} aria-hidden />}
       </button>

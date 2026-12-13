@@ -58,6 +58,8 @@ import { useDeslizar } from "../deslizar";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista } from "./consumo-logica";
+import { actividadGeneral, anotarActividad, CLAVE_ACTIVIDAD, useActividad, type EstadoActividad } from "../privado/actividad";
+import { IconoActividadChat } from "../privado/MarcaActividad";
 import { claveBotonPrivado, mostrarBotonPrivado, panelParaVolver, puedeReportar } from "./privado-pie";
 import { puentePrivadoDeCaptura } from "../privado/captura-privado";
 import { marcarAbierto, usePrivadoAbierto } from "../privado/marca";
@@ -358,6 +360,8 @@ export function Barra() {
   const [reporte, setReporte] = useState<{ captura: string | null; origen: HTMLElement | null } | undefined>(MODO.captura === "reporte" ? { captura: null, origen: null } : undefined);
   // Con la bóveda de Privado abierta el reporte no saca captura (la captura se llevaría el chat privado).
   const privadoAbierto = usePrivadoAbierto();
+  useActividad();
+  const actividadPrivado = actividadGeneral();
   const abrirReporte = async (origen: HTMLElement | null) => {
     if (!puedeReportar(privadoAbierto)) return;
     const captura = await fuente.capturaVentana();
@@ -418,6 +422,7 @@ export function Barra() {
       marcarAbierto(e.abierta);
     }, () => {});
     const salir = p.alEvento((e) => {
+      anotarActividad(e);
       if (e.tipo === "bloqueada") marcarAbierto(false);
     });
     return () => {
@@ -2269,6 +2274,7 @@ export function Barra() {
             icono={privadoAbierto ? LockOpen : Lock}
             etq={tr(claveBotonPrivado(privadoAbierto))}
             activo={panel === "privado"}
+            actividad={actividadPrivado}
             alClic={() => {
               alFrente();
               setPanel((p) => (p === "privado" ? null : "privado"));
@@ -3099,15 +3105,23 @@ function Pendientes({ p, ver, alVer }: { p: ReturnType<typeof pendientes>; ver: 
   );
 }
 
-type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; activo: boolean; alClic: () => void; n?: number };
+type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; activo: boolean; alClic: () => void; n?: number; actividad?: EstadoActividad | null };
 
-function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0 }: PropsBotonPie) {
+function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {
+  const nombre = actividad ? `${etq} · ${tr(CLAVE_ACTIVIDAD[actividad])}` : etq;
   return (
-    <button type="button" aria-label={n > 0 ? `${etq}: ${tr("pd.pieEsperan", { n })}` : etq} data-tip={etq} data-panel={panel} aria-pressed={activo} onClick={alClic}>
+    <button type="button" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
+      data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic}>
       <I size={16} strokeWidth={1.8} />
       {n > 0 ? (
         <span className="pie-n" aria-hidden="true">
           {n}
+        </span>
+      ) : null}
+      {actividad ? (
+        <span className="pie-act" aria-hidden="true">
+          <IconoActividadChat estado={actividad} size={11} />
+          <span className="pie-act-palabra">{tr(CLAVE_ACTIVIDAD[actividad])}</span>
         </span>
       ) : null}
     </button>

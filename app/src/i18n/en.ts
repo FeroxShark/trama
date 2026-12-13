@@ -4809,6 +4809,9 @@ export const en = {
   "memoria.ajustes.reindexando": "Reindexing…",
 
   // Privado
+  "privado.estado.espera": "needs you",
+  "privado.estado.trabajando": "working",
+  "privado.estado.termino": "done",
   "privado.titulo": "Private",
   "privado.pie.bloqueado": "Private · Locked",
   "privado.pie.abierto": "Private · Unlocked",

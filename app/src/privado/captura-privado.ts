@@ -154,6 +154,15 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
       niveles: ["low", "high", "xhigh"],
       effort: "high",
     }),
-    alEvento: () => () => {},
+    // Lo que ve la barra: un turno en curso, uno terminado o algo esperando respuesta.
+    alEvento: (fn) => {
+      const turno = (id: string, enCurso: boolean) => fn({ tipo: "turno", id, enCurso });
+      queueMicrotask(() => {
+        if (variante === "trabajando") turno("ideas", true);
+        if (variante === "termino") { turno("ideas", true); turno("ideas", false); }
+        if (variante === "espera" || pedido) fn({ tipo: "pedido", id: variante === "espera" ? "ideas" : "inventario", pedido: pedido ?? pedidos.permiso });
+      });
+      return () => {};
+    },
   };
 }

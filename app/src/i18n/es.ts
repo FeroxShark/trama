@@ -4795,6 +4795,9 @@ export const es: { [K in keyof typeof en]: string } = {
   "memoria.ajustes.reindexando": "Reindexando…",
 
   // Privado
+  "privado.estado.espera": "te espera",
+  "privado.estado.trabajando": "trabajando",
+  "privado.estado.termino": "terminó",
   "privado.titulo": "Privado",
   "privado.pie.bloqueado": "Privado · Bloqueado",
   "privado.pie.abierto": "Privado · Abierto",

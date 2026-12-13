@@ -1285,6 +1285,26 @@ img.logo {
   text-align: center;
   pointer-events: none;
 }
+/* El candado de Privado: en qué anda, con ícono (y en el riel, además, con palabra). */
+.pie-act {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 0.375rem);
+  display: inline-flex;
+  padding: 1px;
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+  color: var(--texto);
+  pointer-events: none;
+}
+.pie-act-palabra { display: none; }
+.pie button[data-actividad="espera"] { background: var(--decision-fondo-fuerte); color: var(--decision-texto); }
+.pie button[data-actividad="espera"] .pie-act { background: var(--decision-relleno); color: var(--decision-sobre); }
+.pie button[data-actividad="trabajando"] .pie-act { color: var(--acento); }
+.pie button[data-actividad="trabajando"] .pie-act svg { animation: pie-girar 1.2s linear infinite; }
+@keyframes pie-girar { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .pie button[data-actividad="trabajando"] .pie-act svg { animation: none; } }
+
 .etq {
   position: absolute;
   bottom: calc(100% + 0.375rem);

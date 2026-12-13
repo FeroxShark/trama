@@ -92,6 +92,7 @@
 
 .pv-cabecera {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--esp-2);
   padding: var(--esp-3) var(--esp-5);
   border-bottom: 1px solid var(--borde-3);
@@ -187,6 +188,11 @@
 .pv-arnes-nota { font-size: var(--letra-4); line-height: 1.4; }
 
 .pv-grupo { gap: var(--esp-0-5); }
+
+.pv-marca { display: inline-flex; flex: none; align-items: center; gap: var(--esp-1); font-size: var(--letra-4); font-weight: 600; white-space: nowrap; }
+.pv-marca[data-estado="espera"] { color: var(--decision-texto); }
+.pv-marca[data-estado="trabajando"] { color: var(--acento); }
+.pv-chat-meta .pv-marca { vertical-align: bottom; }
 
 .privado .pv-fila {
   width: 100%;

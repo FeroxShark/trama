@@ -546,6 +546,32 @@
   color: var(--texto);
 }
 
+/* Privado con algo para decir: el botón crece y lleva la palabra debajo del candado. */
+.riel .pie button[data-actividad] {
+  width: 100%;
+  height: auto;
+  min-height: 1.875rem;
+  grid-auto-flow: row;
+  gap: var(--esp-0-5);
+  padding-block: var(--esp-1);
+}
+.riel .pie button[data-actividad="espera"],
+.riel .pie button[data-actividad="espera"]:hover { background: var(--decision-fondo-fuerte); color: var(--decision-texto); }
+.riel .pie button[data-actividad] .pie-act {
+  position: static;
+  align-items: center;
+  flex-direction: column;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--letra-2);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+.riel .pie button[data-actividad] .pie-act > svg { display: none; }
+.riel .pie button[data-actividad] .pie-act-palabra { display: block; }
+
 /* El detalle de los cupos: sale del riel hacia la derecha, sobre la lista. */
 .vuelo {
   position: absolute;
