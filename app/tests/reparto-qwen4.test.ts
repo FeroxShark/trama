@@ -22,7 +22,8 @@ const archivo = (nombre: string, datos: object) => {
 const config = (excluir: string[] = [], locales = [qwen]) => archivo("modelos.json", { version: 1, excluir, locales });
 
 function elegir(tipo: string, conf: string, usado?: number) {
-  const ventanas = [{ id: "5h", usado, vuelve: "2026-12-11T14:00:00Z" }];
+  // la 5 h vuelve en 3 h: con 2 h o menos, una 5 h llena no deja sin cupo (Claude espera su reinicio, reparto-5h-semanal.test.ts)
+  const ventanas = [{ id: "5h", usado, vuelve: "2026-12-11T15:00:00Z" }];
   const suscripciones = usado === undefined ? [] : [{ id: "claude", proveedor: "claude", ventanas }];
   const r = spawnSync(process.execPath, [cli, "--tipo", tipo, "--json"], {
     encoding: "utf8",

@@ -597,6 +597,10 @@ const DIVERGEN_2026_12_03 = new Set<string>([
   "modelos.json (no es un objeto): --tipo lectura --json",
 ]);
 
+/** Sólo en el TS (2026-12-13): la ventana de 5 h no pesa y, llena con el reinicio a 2 h o menos, el elegido no cambia y sale en cola (`espera`); con los cupos raros (Claude 5 h al 100 %, vuelve en 2 h) ya no es «todo lleno». */
+const DIVERGE_5H_SEMANAL = "5 h llena que vuelve pronto: mismo modelo en cola, y la 5 h fuera del puntaje (sólo en el TS; reparto de python congelado)";
+const DIVERGEN_2026_12_13 = new Set<string>(["--tipo debug (texto)", "--tipo final (texto)", "--tipo lectura (texto)"]);
+
 /** Sólo en el TS (2026-11-11): `--tabla` suma a Fable 5.2 (`FAMILIAS`; no se elige solo, pero Ajustes lo muestra). El python congelado no lo conoce: los casos con `--tabla` no comparan stdout. */
 const DIVERGE_FABLE = "--tabla suma claude-fable-5-2 (sólo en el TS; reparto de python congelado)";
 const conTabla = (c: Caso): boolean => [c.args ?? [], ...(c.pasos ?? []).map((p) => p.args)].some((a) => a.includes("--tabla"));
@@ -604,6 +608,6 @@ export const casosReparto: Caso[] = casosReparto0.map((c) => {
   if (c.divergenciaSalida) return c;
   if (conTabla(c)) return { ...c, divergenciaSalida: DIVERGE_FABLE };
   const nombre = c.nombre.replace(/^reparto: /, "");
-  const d = DIVERGEN_2026_11_19.get(nombre) ?? (DIVERGEN_2026_12_03.has(nombre) ? DIVERGE_CUOTA_PRIORIDAD : undefined);
+  const d = DIVERGEN_2026_11_19.get(nombre) ?? (DIVERGEN_2026_12_03.has(nombre) ? DIVERGE_CUOTA_PRIORIDAD : DIVERGEN_2026_12_13.has(nombre) ? DIVERGE_5H_SEMANAL : undefined);
   return d ? { ...c, divergenciaSalida: d } : c;
 });

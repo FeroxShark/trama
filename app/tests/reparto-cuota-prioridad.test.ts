@@ -1,5 +1,6 @@
 // Priorización por cupo y correcciones en `reparto` (electron/cli/reparto.ts y reparto-costo.ts):
-// 1. 7d primero, 5h segunda prioridad cuando 7d está sano (protege la 5h de Claude rotando a Codex/Gemini).
+// 1. La holgura de la semanal manda; la ventana de 5 h no pesa (2026-12-13: es velocidad; llena, hace esperar su reinicio, ver
+//    reparto-5h-semanal.test.ts).
 // 2. Una semana recién reiniciada (168 h, 99 % libre) no pierde en urgencia contra otra a mitad de semana con menos cuota.
 // 3. ChatGPT / Codex aparece en `--plan ver`, `pa --plan ver`, `--tipo --json` (`ritmo`), `avisosDeUso` y `--explicar`.
 // 4. `textoPlan` y `--explicar` aclaran `reserva_lider` cuando `usado_w !== usado`.
@@ -86,7 +87,7 @@ type Sal = { modelo: string; motivo: string; avisos: string[]; candidatos: Cand[
 const elegir = (tipo: string, fijos: string, modelos: object = {}, extra: Record<string, string> = {}) =>
   JSON.parse(correr(["--tipo", tipo, "--json"], fijos, modelos, extra).stdout) as Sal;
 
-test("Claude 7d sano (58 % libre) y 5h apretada (25 % libre): Codex o Gemini ganan en equilibrado y ahorro", () => {
+test("Claude 7d sano (58 % libre) contra Codex o Gemini con mucha más semanal libre: ganan Codex o Gemini en equilibrado y ahorro", () => {
   // Claude: 42 % usado 7d (58 % libre, vuelve en 72 h -> esperado 57 %), 75 % usado 5h (25 % libre)
   // Codex recién reiniciado: 1 % usado 7d (99 % libre, 168 h), 9 % usado 5h (91 % libre)
   const conCodex = cupos({ claude: { u7: 0.42, h7: 72, u5: 0.75 }, codex: { u7: 0.01, h7: 168, u5: 0.09 } });
@@ -96,7 +97,7 @@ test("Claude 7d sano (58 % libre) y 5h apretada (25 % libre): Codex o Gemini gan
       assert.ok(r.modelo.startsWith("codex:"), `${perfil}/${tipo}: esperaba Codex, salió ${r.modelo} — ${r.motivo}`);
     }
   }
-  // Con Gemini (93 % 7d / 90 % 5h) en vez de Codex: también protege la 5h de Claude
+  // Con Gemini (93 % 7d / 90 % 5h) en vez de Codex: también gana la semanal más holgada
   const conGemini = cupos({ claude: { u7: 0.42, h7: 72, u5: 0.75 }, gemini: { u7: 0.07, h7: 120, u5: 0.1 } });
   for (const perfil of ["equilibrado", "ahorro"]) {
     for (const tipo of ["codigo-multi", "codigo-acotado"]) {
@@ -254,8 +255,9 @@ test("una semana recién reiniciada con 14 % usado no resta por ritmo; a mitad d
   assert.ok(ritmoPts({ u5: 0.1, u7: 0.8, h7: 72 }) < -10);
 });
 
-test("la ventana de 5 h apretada pesa menos si vuelve en minutos", () => {
-  const puntaje = (h5: number) =>
-    elegir("codigo-acotado", cupos({ claude: { u5: 0.2, u7: 0.5 }, codex: { u5: 0.72, u7: 0.12, h5, h7: 163 } }), { perfil: "ahorro" }).candidatos.find((c) => c.modelo.startsWith("codex:") && !c.descartado_por)!.puntaje!;
-  assert.ok(puntaje(0.4) > puntaje(4));
+test("la ventana de 5 h no pesa en el puntaje (2026-12-13): apretada o libre, vuelva en minutos o en horas, el puntaje es el mismo", () => {
+  const puntaje = (u5: number, h5: number) =>
+    elegir("codigo-acotado", cupos({ claude: { u5: 0.2, u7: 0.5 }, codex: { u5, u7: 0.12, h5, h7: 163 } }), { perfil: "ahorro" }).candidatos.find((c) => c.modelo.startsWith("codex:") && !c.descartado_por)!.puntaje!;
+  assert.equal(puntaje(0.72, 0.4), puntaje(0.72, 4));
+  assert.equal(puntaje(0.72, 4), puntaje(0.05, 4));
 });

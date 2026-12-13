@@ -24,7 +24,7 @@ const arch = (j: object) => {
   return f;
 };
 
-type Cupo = { c5?: number; c7: number; vuelve7: number; google?: boolean; g5?: number; g7?: number };
+type Cupo = { c5?: number; c7: number; vuelve7: number; google?: boolean; g5?: number; g7?: number; gv7?: number };
 /** Claude con su ventana de 5 h casi vacía y la semanal en `c7`, que vuelve dentro de `vuelve7` horas; Google (agy) opcional. */
 const conGoogle = new Set<string>();
 const cupos = (c: Cupo) => {
@@ -39,7 +39,7 @@ const cuposArch = (c: Cupo) =>
     suscripciones: [
       { id: "claude", nombre: "Claude", proveedor: "claude", cuenta: "claude", ventanas: [{ id: "5h", usado: c.c5 ?? 0.1, vuelve: en(3) }, { id: "7d", usado: c.c7, vuelve: en(c.vuelve7) }] },
       ...(c.google
-        ? [{ id: "google", nombre: "Google AI Pro", grupos: [{ id: "claude-gpt", nombre: "Claude y GPT por Google", ventanas: [{ id: "5h", usado: c.g5 ?? 0.1, vuelve: en(3) }, { id: "7d", usado: c.g7 ?? 0.2, vuelve: en(c.vuelve7) }] }] }]
+        ? [{ id: "google", nombre: "Google AI Pro", grupos: [{ id: "claude-gpt", nombre: "Claude y GPT por Google", ventanas: [{ id: "5h", usado: c.g5 ?? 0.1, vuelve: en(3) }, { id: "7d", usado: c.g7 ?? 0.2, vuelve: en(c.gv7 ?? c.vuelve7) }] }] }]
         : []),
     ],
   });
@@ -77,8 +77,9 @@ const esClaude = (m: string) => m.startsWith("claude-");
 const cand = (s: Sal, m: string) => s.candidatos.find((c) => c.modelo === m)!;
 
 test("por encima del ritmo semanal: Google gana a Claude en codigo-multi, y el motivo lo dice", () => {
-  // 3 de 7 días pasados (esperado 43 %) y 50 % usado = 1,2× el ritmo. Sin ritmo Claude gana por poco (urgencia de su semanal).
-  const f = cupos({ c7: 0.5, vuelve7: 96, google: true, g5: 0.7, g7: 0.4 });
+  // 3 de 7 días pasados (esperado 43 %) y 50 % usado = 1,2× el ritmo. Sin ritmo Claude gana por poco (urgencia de su semanal: a Google,
+  // que vuelve en 30 h, le queda 45 %; la 5 h no pesa desde 2026-12-13).
+  const f = cupos({ c7: 0.5, vuelve7: 96, google: true, g5: 0.7, g7: 0.55, gv7: 30 });
   // Sin Neon: acá se mide Claude contra el Claude de Google (Neon tiene su test en reparto-neon.test.ts).
   const sinNeon = { excluir: ["neon"] };
   const sin = tipo("codigo-multi", f, modelos({ ...sinNeon, peso_ritmo: 0, peso_bono_ritmo: 0 }));
@@ -91,7 +92,7 @@ test("por encima del ritmo semanal: Google gana a Claude en codigo-multi, y el m
   assert.match(con.motivo, /Claude va 1,2× por encima del ritmo semanal: uso .* en lugar de Claude Sonnet 5\.5\./);
   assert.ok(cand(con, "claude-sonnet-5-5").ritmo_pts! < 0);
   // Más arriba todavía, más puntos menos.
-  const mas = tipo("codigo-multi", cupos({ c7: 0.62, vuelve7: 96, google: true, g5: 0.7, g7: 0.4 }), modelos(sinNeon));
+  const mas = tipo("codigo-multi", cupos({ c7: 0.62, vuelve7: 96, google: true, g5: 0.7, g7: 0.55, gv7: 30 }), modelos(sinNeon));
   assert.ok(cand(mas, "claude-sonnet-5-5").ritmo_pts! < cand(con, "claude-sonnet-5-5").ritmo_pts!);
 });
 

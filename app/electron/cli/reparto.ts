@@ -21,6 +21,7 @@ import { tomar } from "./base/lock.ts";
 import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
+import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
 import {
   costoMedio,
   DIAS_COSTO,
@@ -158,14 +159,15 @@ const PTS_POR_AA = 3.0;
 export const PESO_URGENCIA = 20.0;
 const PESO_COSTO = 15.0;
 const PESO_CARGA = 12.0;
-// Prioridad por cupo (7d primero, 5h segunda prioridad): la holgura real entra escalada (sin aplastar una semana recién reiniciada),
-// y una 5h apretada (< 50 %) suma presión progresiva (suave cerca del 50 %, fuerte cerca de 0 %).
+// Prioridad por cupo: la holgura real de la semanal entra escalada (sin aplastar una semana recién reiniciada). La ventana de 5 h no
+// entra en el puntaje (2026-12-13): es velocidad, no presupuesto; llena, la tarea espera su reinicio (cupo-ventana.ts).
 const ESCALA_HOLGURA = 0.75;
-const PESO_PRESION_5H = 20.0;
-const UMBRAL_5H_APRETADA = 0.5;
-// Una ventana de 5 h que vuelve enseguida pesa poco: la penalidad crece hasta la hora, y con 20 % libre no cuenta como apretada en la última media hora.
-const CINCO_H_VUELVE_YA = 0.5;
-const CINCO_H_LIBRE_MIN = 0.2;
+// Lo que gasta el líder de la semanal de Claude por hora activa, sin medición (`gasto_lider_por_hora` de modelos.json lo cambia): la reserva
+// del líder es min(reserva_lider, gasto × horas activas hasta el reinicio). Se mide en statusline/historial.jsonl de los últimos
+// GASTO_LIDER_DIAS días, entre muestras sin ningún worker de Claude corriendo, si suman GASTO_LIDER_MIN_H horas o más.
+const GASTO_LIDER_POR_HORA = 0.015;
+const GASTO_LIDER_DIAS = 14;
+const GASTO_LIDER_MIN_H = 24;
 // Al empezar la semana un 12 % usado no es pasarse del ritmo: el exceso vale 0 hasta 15 % usado y entero desde 40 %.
 const EXCESO_DESDE_USADO = 0.15;
 const EXCESO_ENTERO_USADO = 0.4;
@@ -173,12 +175,13 @@ const UMBRAL_7D_APRETADO = 0.25;
 const UMBRAL_RITMO_SANO = 1.05;
 const MARGEN_HOLGURA_BANDA = 0.25;
 const MARGEN_HOLGURA_AHORRO = 0.2;
-type Perfil = { ritmo: number; sesgo: number; costo: number; reserva_lider: number; relaja: boolean; costo_primero: boolean };
+/** `reserva_lider`: tope de lo que se guarda de la semanal de Claude para el líder; `reserva_lider_5h`: lo que se guarda, fijo, de la de 5 h. */
+type Perfil = { ritmo: number; sesgo: number; costo: number; reserva_lider: number; reserva_lider_5h: number; relaja: boolean; costo_primero: boolean };
 const PERFILES: Record<string, Perfil> = {
-  equilibrado: { ritmo: 1.0, sesgo: 0.0, costo: 1.0, reserva_lider: 0.0, relaja: false, costo_primero: false },
-  ahorro: { ritmo: 2.5, sesgo: 25.0, costo: 1.0, reserva_lider: 0.35, relaja: true, costo_primero: false },
-  agresivo: { ritmo: 2.5, sesgo: 25.0, costo: 1.0, reserva_lider: 0.35, relaja: false, costo_primero: true },
-  rendimiento: { ritmo: 0.25, sesgo: 0.0, costo: 0.5, reserva_lider: 0.0, relaja: false, costo_primero: false },
+  equilibrado: { ritmo: 1.0, sesgo: 0.0, costo: 1.0, reserva_lider: 0.0, reserva_lider_5h: 0.0, relaja: false, costo_primero: false },
+  ahorro: { ritmo: 2.5, sesgo: 25.0, costo: 1.0, reserva_lider: 0.35, reserva_lider_5h: 0.1, relaja: true, costo_primero: false },
+  agresivo: { ritmo: 2.5, sesgo: 25.0, costo: 1.0, reserva_lider: 0.35, reserva_lider_5h: 0.1, relaja: false, costo_primero: true },
+  rendimiento: { ritmo: 0.25, sesgo: 0.0, costo: 0.5, reserva_lider: 0.0, reserva_lider_5h: 0.0, relaja: false, costo_primero: false },
 };
 const PERFIL_DEFECTO = "equilibrado";
 const RELAJA_AHORRO: Obj = { lectura: 50, mecanico: 50 };
@@ -623,6 +626,10 @@ function invalido(j: Obj): string | null {
   if (get(j, "perfil") !== null && !(j.perfil in PERFILES)) return `perfil ${dump("perfil")} (equilibrado, ahorro, agresivo o rendimiento)`;
   const rl = get(j, "reserva_lider");
   if (rl !== null && !num(rl)) return `reserva_lider ${dump("reserva_lider")} (un número de 0 a 1 o null)`;
+  const rl5 = get(j, "reserva_lider_5h");
+  if (rl5 !== null && !num(rl5)) return `reserva_lider_5h ${dump("reserva_lider_5h")} (un número de 0 a 1 o null)`;
+  const gl = get(j, "gasto_lider_por_hora");
+  if (gl !== null && !num(gl)) return `gasto_lider_por_hora ${dump("gasto_lider_por_hora")} (la fracción de la semana por hora activa, de 0 a 1, o null)`;
   const tu = get(j, "topes_uso");
   if (tu !== null && !(esDict(tu) && Object.entries(tu).every(([k, v]) => topeUsoValido(k, v, esFloat(tu, k)))))
     return `topes_uso ${dump("topes_uso")} (un objeto google, openai o google:<grupo> → % usado de 1 a 100)`;
@@ -657,7 +664,7 @@ function cargarConfigBase(): Obj {
     excluir: [], permitir_max: false, efforts_permitidos: {},
     uso_por_modelo: Object.entries(USO_POR_MODELO), tipos_poco_importantes: [...TIPOS_POCO_IMPORTANTES],
     tipos_finales: [...TIPOS_FINALES], sin_cupo: "otro", sin_cupo_de: "default",
-    perfil: PERFIL_DEFECTO, reserva_lider: null, peso_ritmo: PESO_RITMO, peso_bono_ritmo: PESO_BONO_RITMO, peso_obediencia: PESO_OBEDIENCIA,
+    perfil: PERFIL_DEFECTO, reserva_lider: null, reserva_lider_5h: null, gasto_lider_por_hora: null, peso_ritmo: PESO_RITMO, peso_bono_ritmo: PESO_BONO_RITMO, peso_obediencia: PESO_OBEDIENCIA,
     opencode_plan: "gratis", topes_uso: {}, nvidia_modelos: [...NVIDIA_DEFECTO],
   };
   conFloat(cfg, "reserva_lider");
@@ -706,6 +713,8 @@ function cargarConfigBase(): Obj {
     cfg.reserva_lider = j.reserva_lider;
     marcarSi(cfg, "reserva_lider", esFloat(j, "reserva_lider"));
   }
+  if (esNum(j.reserva_lider_5h)) cfg.reserva_lider_5h = j.reserva_lider_5h;
+  if (esNum(j.gasto_lider_por_hora)) cfg.gasto_lider_por_hora = j.gasto_lider_por_hora;
   if (esDict(j.topes_uso)) {
     cfg.topes_uso = {};
     for (const [k, v] of Object.entries(j.topes_uso as Obj)) if (topeUsoValido(k, v, esFloat(j.topes_uso, k))) cfg.topes_uso[k.trim().toLowerCase()] = v;
@@ -2621,6 +2630,151 @@ function reservaLiderDe(cfg: Obj): number {
 }
 const reservaLiderFloat = (cfg: Obj) => (cfg.reserva_lider !== null && cfg.reserva_lider !== undefined ? esFloat(cfg, "reserva_lider") : true);
 
+/** Lo que se guarda, fijo, de la ventana de 5 h de Claude para el líder: `reserva_lider_5h` de modelos.json o el del perfil. */
+function reservaLider5hDe(cfg: Obj): number {
+  const r = cfg.reserva_lider_5h;
+  return r !== null && r !== undefined ? r : PERFILES[cfg.perfil]!.reserva_lider_5h;
+}
+
+/** Una muestra de `statusline/historial.jsonl`: % usado de la semanal (0-100) y su reinicio (epoch s). */
+export type MuestraUso = { ts: number; sem: number; sem_reset: number };
+
+/**
+ * Lo que gastó el líder de la semanal de Claude por hora (fracción de la semana): la suba de `sem` entre muestras seguidas de la misma
+ * semana, sólo en los tramos sin ningún worker del Claude oficial corriendo (`corridas`: [inicio, fin] en epoch s). Los tramos quietos
+ * cuentan (gasto 0): la reserva se multiplica por horas activas, no por horas de trabajo. null con menos de `minH` horas sin workers.
+ */
+export function gastoLiderDe(muestras: MuestraUso[], corridas: [number, number][], minH = GASTO_LIDER_MIN_H): { porHora: number; horas: number } | null {
+  const ms = [...muestras].sort((a, b) => a.ts - b.ts);
+  let horas = 0;
+  let gasto = 0;
+  for (let i = 1; i < ms.length; i++) {
+    const a = ms[i - 1]!;
+    const b = ms[i]!;
+    if (b.ts <= a.ts || Math.abs(b.sem_reset - a.sem_reset) > 3600 || b.sem < a.sem) continue;
+    if (corridas.some(([ini, fin]) => ini < b.ts && fin > a.ts)) continue;
+    horas += (b.ts - a.ts) / 3600;
+    gasto += (b.sem - a.sem) / 100;
+  }
+  return horas >= minH && horas > 0 ? { porHora: gasto / horas, horas } : null;
+}
+
+/** [inicio, fin] (epoch s, con un minuto de margen) de los workers del Claude oficial en medicion.tsv que terminaron desde `desde`. */
+function corridasClaude(desde: number): [number, number][] {
+  const out: [number, number][] = [];
+  try {
+    const f = E.REPARTO_MEDICION || path.join(E.PA_STATE || path.join(os.homedir(), ".local", "state", "pa"), "medicion.tsv");
+    let cols: Record<string, number> | null = null;
+    for (const linea of readFileSync(f, "utf8").split("\n")) {
+      if (linea === "") continue;
+      const c = linea.split("\t");
+      if (cols === null) {
+        cols = {};
+        c.forEach((n, i) => (cols![n] = i));
+        continue;
+      }
+      const v = (n: string) => (n in cols! && cols![n]! < c.length ? c[cols![n]!]! : "");
+      const cuenta = v("cuenta");
+      if (!canonico(v("modelo"), v("effort")).modelo.startsWith("claude-") || (cuenta !== "" && cuenta !== "claude")) continue;
+      const fin = Date.parse(v("fecha")) / 1000;
+      const dur = Number(v("duration_s"));
+      if (!Number.isFinite(fin) || fin < desde) continue;
+      out.push([fin - (Number.isFinite(dur) ? dur : 0) - 60, fin + 60]);
+    }
+  } catch {
+    /* sin medicion.tsv: ningún worker */
+  }
+  return out;
+}
+
+/**
+ * El gasto del líder medido en `statusline/historial.jsonl` (REPARTO_HISTORIAL lo cambia; 0 lo apaga) de los últimos GASTO_LIDER_DIAS días.
+ * Con cupos fijos (REPARTO_CUPOS_FIJOS, los tests) el historial real no se mira salvo que REPARTO_HISTORIAL lo nombre.
+ */
+function medirGastoLider(now: Date): { porHora: number; horas: number } | null {
+  if (E.REPARTO_HISTORIAL === "0" || (E.REPARTO_CUPOS_FIJOS && !E.REPARTO_HISTORIAL)) return null;
+  const f = E.REPARTO_HISTORIAL || path.join(estadoPaPlat(), "statusline", "historial.jsonl");
+  const hasta = now.getTime() / 1000;
+  const desde = hasta - GASTO_LIDER_DIAS * 86400;
+  const muestras: MuestraUso[] = [];
+  let texto: string;
+  try {
+    texto = readFileSync(f, "utf8");
+  } catch {
+    return null;
+  }
+  for (const l of splitlines(texto.replace(/\r\n?/g, "\n"))) {
+    if (!l.trim()) continue;
+    let r: unknown;
+    try {
+      r = leerJson(l);
+    } catch {
+      continue;
+    }
+    if (!esDict(r) || !deLaCuenta(get(r, "config_dir"), null)) continue;
+    const ts = get(r, "ts");
+    const sem = get(r, "sem");
+    const reset = get(r, "sem_reset");
+    if (typeof ts !== "number" || ts < desde || ts > hasta || typeof sem !== "number" || typeof reset !== "number") continue;
+    muestras.push({ ts, sem, sem_reset: reset });
+  }
+  return muestras.length >= 2 ? gastoLiderDe(muestras, corridasClaude(desde)) : null;
+}
+
+type GastoLider = { porHora: number; fuente: string };
+/** Lo que gasta el líder por hora activa y de dónde sale: `gasto_lider_por_hora` de modelos.json, lo medido o el default. Una vez por cfg. */
+function gastoLider(cfg: Obj, now: Date): GastoLider {
+  if (cfg._gasto_lider) return cfg._gasto_lider as GastoLider;
+  let g: GastoLider;
+  if (esNum(cfg.gasto_lider_por_hora)) g = { porHora: cfg.gasto_lider_por_hora, fuente: "gasto_lider_por_hora de modelos.json" };
+  else {
+    const m = medirGastoLider(now);
+    g = m
+      ? { porHora: m.porHora, fuente: `medido en ${fmtF(m.horas, 0)} h sin workers de Claude de los últimos ${GASTO_LIDER_DIAS} días` }
+      : { porHora: GASTO_LIDER_POR_HORA, fuente: "default: no hay historial de uso para medirlo" };
+  }
+  oculto(cfg, "_gasto_lider", g);
+  return g;
+}
+
+/** La reserva del líder en la semanal de Claude y su cuenta: `tope` = reserva_lider, `h` = horas activas hasta el reinicio (null sin reinicio). */
+export type ReservaLider = { reserva: number; tope: number; porHora: number; fuente: string; h: number | null };
+
+/**
+ * La reserva del líder en la semanal de Claude achica cerca del reinicio: min(reserva_lider, gasto del líder por hora × horas activas hasta
+ * el reinicio de esa ventana). Con 37 min al reinicio queda ~1 %, no el 35 % del perfil. Sin fecha de reinicio, el tope.
+ */
+function reservaLiderAhora(cfg: Obj, w: Obj | null, now: Date): ReservaLider {
+  const tope = reservaLiderDe(cfg);
+  const g = gastoLider(cfg, now);
+  const fin = parseIso(get(w || {}, "vuelve"));
+  if (!tope || !fin || fin.getTime() <= now.getTime()) return { reserva: tope, tope, porHora: g.porHora, fuente: g.fuente, h: null };
+  const h = horasActivas(now, fin, new Set(planDe(cfg, now).ausente));
+  return { reserva: Math.min(tope, g.porHora * h), tope, porHora: g.porHora, fuente: g.fuente, h };
+}
+
+/** La reserva del líder de cada Claude con su cuenta (`--explicar`), y la fija de la ventana de 5 h. */
+function textoReservasLider(cfg: Obj, cupos: Obj, now: Date): string {
+  const claudes = (get(cupos, "suscripciones", []) as Obj[]).filter((s) => provDe(s) === "claude");
+  const partes: string[] = [];
+  for (const s of claudes) {
+    const w = ((get(s, "ventanas", []) || []) as Obj[]).find((v) => get(v, "id") === "7d") ?? null;
+    const t = textoReservaLider(reservaLiderAhora(cfg, w, now));
+    partes.push(claudes.length > 1 ? `${pyStr(get(s, "nombre", get(s, "id")))}: ${t}` : t);
+  }
+  if (!partes.length) partes.push(textoReservaLider(reservaLiderAhora(cfg, null, now)));
+  const r5 = reservaLider5hDe(cfg);
+  return `${partes.join("; ")}. En la de 5 h: ${r5 ? `${pyRound(r5 * 100)} % fijo (reserva_lider_5h)` : "ninguna"}`;
+}
+
+/** «0,9 % = el menor entre 35 % (reserva_lider) y 1,5 % por hora × 0,6 h activas hasta el reinicio (default: …)». */
+function textoReservaLider(r: ReservaLider): string {
+  if (!r.tope) return "ninguna";
+  const pctF = (f: number, d: number) => `${fmtF(f * 100, d).replace(".", ",")} %`;
+  if (r.h === null) return `${pctF(r.reserva, 0)} (reserva_lider; sin fecha de reinicio no achica)`;
+  return `${pctF(r.reserva, r.reserva < 0.1 ? 1 : 0)} = el menor entre ${pctF(r.tope, 0)} (reserva_lider) y ${pctF(r.porHora, 1)} por hora × ${fmtF(r.h, 1).replace(".", ",")} h activas hasta el reinicio (gasto del líder: ${r.fuente})`;
+}
+
 function minimoRelajado(cfg: Obj, tipo: string, minimo: number, _minimoFam: unknown, eTipo: string): [number, boolean] {
   if (!PERFILES[cfg.perfil]!.relaja || !(tipo in RELAJA_AHORRO)) return [minimo, false];
   const n = RELAJA_AHORRO[tipo];
@@ -2864,11 +3018,8 @@ const costoBase = (c: Obj, cfg: Obj): number => (typeof c._costo_base === "numbe
 const esSuscripcion = (c: Obj): boolean => ["claude", "google", "openai"].includes(c.proveedor);
 /** ¿La suscripción expone sus ventanas dentro de `grupos` (Google, OpenAI/Codex o cualquiera que traiga grupos)? */
 const tieneGrupos = (s: Obj): boolean => provDe(s) === "google" || provDe(s) === "openai" || verdad(get(s, "grupos"));
-/** Holgura efectiva de una suscripción (la menor de sus ventanas conocidas; null si no hay dato). */
+/** Holgura de una suscripción: la de su semanal (la de 5 h sólo sin dato de la semanal); null si no hay dato. */
 const holguraDe = (c: Obj): number | null => (typeof c._holgura === "number" ? (c._holgura as number) : null);
-/** Penalidad progresiva cuando la ventana de 5 h está apretada (< 50 % libre): suave arriba, fuerte cerca de 0 %. */
-const presion5hDe = (libre5: number | null, h5: number | null): number =>
-  libre5 !== null && libre5 < UMBRAL_5H_APRETADA ? PESO_PRESION_5H * Math.pow((UMBRAL_5H_APRETADA - libre5) / UMBRAL_5H_APRETADA, 2) * Math.max(0.0, Math.min(1.0, h5 ?? 1.0)) : 0.0;
 /** ¿La ventana semanal (7d) está sana? Sin exceso de ritmo (ratio <= 1,05) y con al menos 25 % libre. */
 function semanalSano(c: Obj): boolean {
   if (!esSuscripcion(c)) return true;
@@ -2876,18 +3027,13 @@ function semanalSano(c: Obj): boolean {
   if (c.ritmo && typeof c.ritmo.ratio === "number" && ratioEfectivo(c.ritmo) > UMBRAL_RITMO_SANO) return false;
   return true;
 }
-/** ¿La ventana de 5 h está apretada (< 50 % libre)? */
-const cincoHApretada = (c: Obj): boolean =>
-  typeof c._libre5 === "number" && (c._libre5 as number) < UMBRAL_5H_APRETADA &&
-  !(typeof c._h5 === "number" && (c._h5 as number) <= CINCO_H_VUELVE_YA && (c._libre5 as number) >= CINCO_H_LIBRE_MIN);
-/** ¿La suscripción está holgada en ambas ventanas (7d sano y 5h >= 50 % o sin dato)? */
-const suscripcionHolgada = (c: Obj): boolean => esSuscripcion(c) && semanalSano(c) && !cincoHApretada(c);
-/** Nivel de salud de cupo para el perfil `ahorro`: 0 gratis, 1 holgada, 2 7d sano + 5h apretada, 3 7d apretado/encima del ritmo. */
+/** ¿La suscripción está holgada? Semanal sana (la de 5 h no cuenta: es velocidad, no presupuesto). */
+const suscripcionHolgada = (c: Obj): boolean => esSuscripcion(c) && semanalSano(c);
+/** Nivel de salud de cupo para el perfil `ahorro`: 0 gratis, 1 semanal sana, 2 semanal apretada o encima del ritmo. */
 function nivelCuotaAhorro(c: Obj, cfg: Obj): number {
   if (costoBase(c, cfg) === 0) return 0;
   if (!esSuscripcion(c)) return 1;
-  if (!semanalSano(c)) return 3;
-  if (cincoHApretada(c)) return 2;
+  if (!semanalSano(c)) return 2;
   return 1;
 }
 
@@ -2980,12 +3126,24 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   const perfil = PERFILES[cfg.perfil]!;
   const plan = planDe(cfg, now);
   const resLider = reservaLiderDe(cfg);
+  const resLider5 = reservaLider5hDe(cfg);
   const sinRitmo = cfg._sin_ritmo;
 
-  const reservaDe = (w: string): number | null => {
-    const r = esDict(reserva) ? get(reserva, w) : reserva;
-    if (w === "7d" && resLider) return Math.max(r || 0.0, resLider);
-    return r;
+  /** Lo que modelos.json (`reserva`) guarda libre de esa ventana de Claude: reemplaza a `llena`. */
+  const reservaUsr = (w: Obj): number | null => {
+    const r = esDict(reserva) ? get(reserva, w.id) : reserva;
+    return r === undefined ? null : r;
+  };
+  /** Lo que se guarda para el líder: en la semanal achica cerca del reinicio (reservaLiderAhora), en la de 5 h es fija (reserva_lider_5h). */
+  const reservaLid = (w: Obj): number => (w.id === "7d" ? (resLider ? reservaLiderAhora(cfg, w, now).reserva : 0) : w.id === "5h" ? resLider5 : 0);
+  const reservaDe = (w: Obj): number | null => {
+    const r = reservaUsr(w);
+    const l = reservaLid(w);
+    return l ? Math.max(r || 0.0, l) : r;
+  };
+  const vuelveTxt = (v: unknown): string => {
+    const d = parseIso(v);
+    return d ? `, vuelve en ${humano(horasHasta(v, now))} (${horaVuelve(d, now)})` : "";
   };
 
   // El costo real medido (medicion.tsv): null si no hay medición.
@@ -3113,11 +3271,15 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.descartado_por = `agy lo rechazó (modelo que esta cuenta no ofrece): no es candidato hasta ${enfriadosAgy[modelo.toLowerCase()]}`;
       cand.duro = true;
     }
+    // Lo que frena por cupo, por ventana: la semanal descarta; la de 5 h hace esperar su reinicio con el mismo modelo si vuelve en
+    // ESPERA_MAX_H o menos (cupo-ventana.ts) y si no descarta como siempre. El poco cupo de 5 h de agy para código cuenta como 5 h llena.
+    type Freno = { ventana: string; vuelve: unknown; texto: string; duro?: boolean; agotado?: boolean };
+    let freno5: Freno | null = null;
     if (sus === "google" && !cand.descartado_por && !verdad(get(grupos.get(gid) || {}, "agotado")) && tipoEn(tipo, cfg.agy_min_libre_tipos)) {
       const w5 = vents.find((w) => w.id === "5h" && get(w, "usado") !== null);
       if (w5 !== undefined && 1 - w5.usado < cfg.agy_min_libre_5h) {
-        cand.descartado_por = `poco cupo en agy: al grupo "${get(grupos.get(gid) || {}, "nombre", gid)}" le queda ${pyRound((1 - w5.usado) * 100)} % de la ventana de 5 h (para ${tipo} hace falta ${pyRound(cfg.agy_min_libre_5h * 100)} % o más)${verdad(get(w5, "vuelve")) ? `, vuelve en ${humano(horasHasta(w5.vuelve, now))}` : ""}`;
-        cand.duro = true;
+        const texto = `poco cupo en agy: al grupo "${get(grupos.get(gid) || {}, "nombre", gid)}" le queda ${pyRound((1 - w5.usado) * 100)} % de la ventana de 5 h (para ${tipo} hace falta ${pyRound(cfg.agy_min_libre_5h * 100)} % o más)${vuelveTxt(get(w5, "vuelve"))}`;
+        freno5 = { ventana: "5h", vuelve: get(w5, "vuelve"), texto, duro: true };
       }
     }
     const conocidas = vents.filter((w) => get(w, "usado") !== null);
@@ -3129,31 +3291,53 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.vuelve = get(lib, "vuelve");
     } else cand.aviso = "sin dato del cupo (no se descarta, pero no se sabe si queda)";
     if (conocidas.length < vents.length && conocidas.length) cand.aviso = `falta el dato de una ventana (${vents.filter((w) => get(w, "usado") === null).map((w) => w.id).join(", ")})`;
+    const nombreSus = sus === "claude" ? pyStr(get(cuentaS, "nombre") || "Claude") : pyStr(get(grupos.get(gid) || {}, "nombre", gid));
+    /** Si esa ventana frena al candidato: llena (topes_uso / llena), en reserva (Claude) o agotada por un corte de cupo. */
+    const frenoDe = (w: Obj): Freno | null => {
+      const libre = 1 - w.usado;
+      const rw = reservaDe(w);
+      if (sus === "claude" && rw !== null && rw !== undefined && libre <= rw) {
+        const lid = reservaLid(w);
+        const lider = lid > 0 && lid >= (reservaUsr(w) || 0);
+        let texto: string;
+        if (!lider) texto = `reserva comprometida: Claude ${nombreVentana(w.id)} al ${pyRound(w.usado * 100)} % (modelos.json guarda el ${pyRound(rw * 100)} %)`;
+        else if (w.id === "5h") texto = `reserva del líder: a Claude ${nombreVentana(w.id)} le queda ${pyRound(libre * 100)} % y se guarda el ${pyRound(rw * 100)} % para la conversación (reserva_lider_5h)`;
+        else {
+          const rl = reservaLiderAhora(cfg, w, now);
+          const cuenta = rl.reserva < rl.tope ? `, lo que gasta el líder en ${humano(rl.h)} activas hasta el reinicio; el tope es ${pyRound(rl.tope * 100)} %` : "";
+          texto = `reserva del líder: a Claude ${nombreVentana(w.id)} le queda ${pyRound(libre * 100)} % y se guarda el ${fmtF(rw * 100, rw < 0.1 ? 1 : 0).replace(".", ",")} % para la conversación (reserva_lider${cuenta})`;
+        }
+        return { ventana: w.id, vuelve: get(w, "vuelve"), texto: texto + vuelveTxt(get(w, "vuelve")) };
+      }
+      const llena = sus !== "claude" ? ventanaLlena(cfg, sus, gid, w) : (reservaUsr(w) === null || reservaUsr(w) === undefined) && libre < cfg.llena;
+      if (llena && sus !== "claude" && verdad(get(grupos.get(gid) || {}, "agotado"))) {
+        // Codex agotado por corte de cupo: duro (ni de último recurso lo elige reparto hasta el reset)
+        const texto = `ventana ${w.id} llena: ${sus === "openai" ? "codex" : "agy (429)"} dijo que se acabó el cupo, vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`;
+        return { ventana: w.id, vuelve: get(w, "vuelve"), texto, duro: sus === "openai", agotado: true };
+      }
+      if (llena) return { ventana: w.id, vuelve: get(w, "vuelve"), texto: `ventana ${w.id} llena (${pyRound(w.usado * 100)} % usado)${vuelveTxt(get(w, "vuelve"))}` };
+      return null;
+    };
     if (!cand.descartado_por) {
-      for (const w of conocidas) {
-        const libre = 1 - w.usado;
-        if (sus === "claude" && verdad(get(claude, "agotado"))) {
-          cand.descartado_por = `Claude dijo que se acabó el cupo (límite), vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`;
-          break;
+      if (sus === "claude" && verdad(get(claude, "agotado")) && conocidas.length) {
+        cand.descartado_por = `Claude dijo que se acabó el cupo (límite), vuelve en ${humano(horasHasta(get(conocidas[0]!, "vuelve"), now))}`;
+      } else {
+        let freno7: Freno | null = null;
+        for (const w of conocidas) {
+          const f = frenoDe(w);
+          if (f && w.id === "5h") freno5 = freno5 ?? f;
+          else if (f) freno7 = freno7 ?? f;
         }
-        const rw = reservaDe(w.id);
-        if (sus === "claude" && rw !== null && rw !== undefined && libre <= rw) {
-          const lider = w.id === "7d" && verdad(resLider) && resLider >= (reservaDe("7d") || 0);
-          cand.descartado_por = lider
-            ? `reserva del líder: a Claude ${nombreVentana(w.id)} le queda ${pyRound(libre * 100)} % y se guarda el ${pyRound(rw * 100)} % para la conversación (reserva_lider)`
-            : `reserva comprometida: Claude ${nombreVentana(w.id)} al ${pyRound(w.usado * 100)} % (modelos.json guarda el ${pyRound(rw * 100)} %)`;
-          break;
-        }
-        const llena = sus !== "claude" ? ventanaLlena(cfg, sus, gid, w) : (rw === null || rw === undefined) && libre < cfg.llena;
-        if (llena && sus !== "claude" && verdad(get(grupos.get(gid) || {}, "agotado"))) {
-          cand.descartado_por = `ventana ${w.id} llena: ${sus === "openai" ? "codex" : "agy (429)"} dijo que se acabó el cupo, vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`;
-          // Codex agotado por corte de cupo: duro (ni de último recurso lo elige reparto hasta el reset)
-          if (sus === "openai") cand.duro = true;
-          break;
-        }
-        if (llena) {
-          cand.descartado_por = `ventana ${w.id} llena (${pyRound(w.usado * 100)} % usado)${verdad(get(w, "vuelve")) ? `, vuelve en ${humano(horasHasta(w.vuelve, now))}` : ""}`;
-          break;
+        // la semanal manda sobre la 5 h (una 5 h llena puede esperar, una semanal llena no); un corte de cupo (429) es el de siempre
+        const f = freno5?.agotado ? freno5 : (freno7 ?? freno5);
+        if (f && f === freno5 && !f.agotado && esperaVentana("5h", f.vuelve, now)) {
+          // 5 h = velocidad: no cambia el modelo ni el effort; si gana, pa lo deja en cola hasta el reinicio
+          cand.espera = { ventana: "5h", vuelve: f.vuelve, texto: `${nombreSus} ${textoLlena("5h", f.vuelve, now)}` };
+          oculto(cand, "_espera_por", f.texto);
+        } else if (f) {
+          cand.descartado_por = f.texto;
+          if (f.duro) cand.duro = true;
+          oculto(cand, "_freno", { ventana: f.ventana, vuelve: f.vuelve, sus: nombreSus });
         }
       }
     }
@@ -3174,42 +3358,35 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     let rt: Obj | null = null;
     let urg7: number | null = null;
     let libre5: number | null = null;
-    let h5: number | null = null;
     let libre7: number | null = null;
     for (const w of vents) {
       let topeW = topeH;
       if (w.id === "7d" && !sinRitmo) {
-        rt = ritmoVentana(w, now, plan, sus === "claude" ? resLider || 0.0 : 0.0);
+        rt = ritmoVentana(w, now, plan, sus === "claude" ? reservaLid(w) : 0.0);
         if (rt && rt.h_activas < rt.h) topeW = topeH === null ? rt.h_activas : Math.min(topeH, rt.h_activas);
       }
       if (get(w, "usado") !== null) {
         const libre = 1 - w.usado;
-        if (w.id === "5h") {
-          libre5 = libre;
-          h5 = verdad(get(w, "vuelve")) ? horasHasta(w.vuelve, now) : null;
-        }
+        if (w.id === "5h") libre5 = libre;
         else if (w.id === "7d") {
           libre7 = libre;
           urg7 = urgenciaVentana(w, now, topeW);
         }
       }
     }
-    const holguraMin = libre5 !== null && libre7 !== null ? Math.min(libre5, libre7) : (libre5 ?? libre7);
-    oculto(cand, "_libre5", libre5);
-    oculto(cand, "_h5", h5);
+    // La holgura es la de la semanal (el presupuesto); la de 5 h sólo si no hay dato de la semanal. La de 5 h no pesa (2026-12-13): es
+    // velocidad, y llena hace esperar su reinicio. La semana recién reiniciada no se aplasta por quedar 168 h.
+    const holgura = libre7 ?? libre5;
     oculto(cand, "_libre7", libre7);
-    oculto(cand, "_holgura", holguraMin);
-    // 7d es primera prioridad y 5h segunda; la semana recién reiniciada no se aplasta por quedar 168 h.
-    const holguraScore = libre7 !== null && libre5 !== null ? 0.95 * libre7 + 0.05 * libre5 : (libre7 ?? libre5 ?? 0.0);
-    const urg = ESCALA_HOLGURA * holguraScore;
-    const presion5h = presion5hDe(libre5, h5);
+    oculto(cand, "_holgura", holgura);
+    const urg = ESCALA_HOLGURA * (holgura ?? 0.0);
     cand.urgencia = pyRound(urg, 3);
     cand.carga = get(carga, cand.clave, 0);
     const multCosto = sinRitmo ? 1.0 : perfil.costo;
     // El costo que entra en el puntaje: el real medido por corrida (relativo a Opus, la escala de los pesos) si lo hay;
     // si no, el de la familia (los pesos corregidos sólo cuando hay medición).
     const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : get(cfg.costo, fam, 0.3);
-    let pts = pyRound(util + cfg.peso_urgencia * urg - presion5h - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
+    let pts = pyRound(util + cfg.peso_urgencia * urg - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
     oculto(cand, "_costo_base", costoPuntaje);
     oculto(cand, "_pierde", 0.0);
     if (rt) {
@@ -3346,7 +3523,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
 /** El candidato limpio para el JSON (con sus marcas de float). */
 function limpio(c: Obj): Obj {
   const o: Obj = {};
-  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido", "obediencia"]) if (k in c) o[k] = c[k];
+  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido", "obediencia", "espera"]) if (k in c) o[k] = c[k];
   return copiarMarcas(c, o);
 }
 
@@ -3478,9 +3655,9 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
         // barato de su grupo: el preferido ya no manda solo y decide el puntaje (o el costo, en ahorro)
         const pierden = vivos.filter((c) => !en.includes(c) && seVaAPerder(c));
         if (pierden.length) [pool, banda] = [[...en, ...pierden], null];
-        // si el preferido está apretado (5h < 50 % o semana por encima del ritmo), ya tiene carga o hay otra suscripción holgada con
+        // si el preferido está apretado (semana apretada o por encima del ritmo), ya tiene carga o hay otra suscripción holgada con
         // mucha más cuota libre, suma el candidato más barato de cada otra suscripción holgada (Fable/Opus nunca entran sobre Sonnet)
-        const prefApretado = prefs.every((c) => cincoHApretada(c) || !semanalSano(c));
+        const prefApretado = prefs.every((c) => !semanalSano(c));
         const prefCargado = prefs.every((c) => Number(c.carga ?? 0) > 0);
         const holguraPref = Math.max(...prefs.map((c) => holguraDe(c) ?? 0));
         const clavesPref = new Set(prefs.map((c) => c.clave));
@@ -3489,7 +3666,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
           if (prefApretado) return true;
           if (prefCargado && Number(c.carga ?? 0) === 0) return true;
           const hc = holguraDe(c);
-          return hc !== null && hc >= holguraPref + MARGEN_HOLGURA_BANDA && (!c.ritmo || Number(c.ritmo.ratio) <= 1.0) && (typeof c._libre5 !== "number" || (c._libre5 as number) >= 0.7);
+          return hc !== null && hc >= holguraPref + MARGEN_HOLGURA_BANDA && (!c.ritmo || Number(c.ritmo.ratio) <= 1.0);
         });
         if (alternativas.length) [pool, banda] = [[...pool, ...alternativas], null];
         // lo medido que rinde bien (RINDE_MIN_OK o más y no menos que lo medido de la banda) entra junto a ella: el índice externo no le gana a lo medido
@@ -3517,7 +3694,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     if (PERFILES[cfg.perfil]!.costo_primero) {
       gana = minPor(pool, (c) => [c.costo, -c.puntaje, -c.calidad]);
     } else if (cfg.perfil === "ahorro") {
-      // En ahorro: gratis primero (Nivel 0), luego suscripciones holgadas (Nivel 1), 7d sano + 5h apretada (Nivel 2) y 7d apretado (Nivel 3).
+      // En ahorro: gratis primero (Nivel 0), luego suscripciones con la semanal sana (Nivel 1) y con la semanal apretada (Nivel 2); la de 5 h no cuenta.
       // Dentro de cada suscripción nunca gana uno caro sobre el más barato de su grupo; entre Nivel 1 con mucha diferencia de holgura
       // (MARGEN_HOLGURA_AHORRO), la suscripción que sobra no queda tapada por el peso de API.
       const holgurasN1 = pool
@@ -3568,10 +3745,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     } else {
       const nGana = nivelCuotaAhorro(gana, cfg);
       const nBarato = nivelCuotaAhorro(masBaratoPool, cfg);
-      if (nBarato === 3 && nGana < 3) {
+      if (nBarato === 2 && nGana < 2) {
         motivo += ` Perfil ahorro: prioriza el cupo semanal holgado de ${gana.nombre} (costo relativo ${fmtG(ca)}) antes que ${masBaratoPool.nombre}, que va apretado en la semana.`;
-      } else if (nBarato === 2 && nGana < 2) {
-        motivo += ` Perfil ahorro: cuida la ventana de 5 h de ${masBaratoPool.nombre} (${pct(masBaratoPool._libre5)} libre) y elige ${gana.nombre}, que tiene cupo holgado (costo relativo ${fmtG(ca)}).`;
       } else {
         motivo += ` Perfil ahorro: prioriza ${gana.nombre} porque le sobra mucha más cuota libre (${pct(holguraDe(gana) ?? 0)} contra ${pct(holguraDe(masBaratoPool) ?? 0)} de ${masBaratoPool.nombre}; costo relativo ${fmtG(ca)}).`;
       }
@@ -3584,6 +3759,18 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   if (dominados.length) motivo += ` Por lo medido en ${tipo} no compiten: ${dominados.map((c) => `${c.nombre} (${okMedido(c)} %)`).join(", ")}; rinden ${MEDIDO_MARGEN_OK} puntos o más por debajo del mejor medido (${mejorOk} %).`;
   if (volvioMedido.includes(gana)) motivo += ` Ningún otro modelo tiene cupo: entra ${gana.nombre} aunque rinde poco en ${tipo} (${okMedido(gana)} % ok).`;
   if (banda) motivo += ` Para ${tipo} se prefiere la calidad de ${banda}: los modelos más caros o menos parejos sólo entran si no queda cupo de esa banda.`;
+  // Qué ventana frenó y cuándo vuelve: la de 5 h del que gana deja la tarea en cola con el mismo modelo; la llena de otra suscripción la
+  // manda a éste («Claude semanal llena: vuelve lun 12:00, va con Gemini 4 Neon»).
+  let espera: Obj | null = null;
+  if (!todoLleno && esDict(gana.espera)) {
+    espera = { ventana: gana.espera.ventana, vuelve: gana.espera.vuelve, texto: gana.espera.texto };
+    motivo += ` ${espera.texto}, queda en cola con ${gana.nombre} (la ventana de 5 h no cambia el modelo ni el effort).`;
+  }
+  if (!todoLleno) {
+    const frenos = new Map<string, Obj>();
+    for (const c of cands) if (c._freno && c.clave !== gana.clave && !frenos.has(c.clave)) frenos.set(c.clave, c._freno as Obj);
+    for (const f of frenos.values()) motivo += ` ${f.sus} ${textoLlena(f.ventana, f.vuelve, now)}, va con ${gana.nombre}.`;
+  }
   const ritmoInfo = !contra ? resumenRitmo(cfg, cupos, now) : [];
   if (!contra && !todoLleno) motivo += cambioPorRitmo(tipo, cfg, cupos, now, gana, cands, mismoProveedor, soloCuenta);
   for (const c of cands) if (c.aviso && !c.descartado_por) avisos.push(`${c.modelo}: ${c.aviso}`);
@@ -3592,6 +3779,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     candidatos: ordenarPor(cands, (c) => [c.descartado_por !== null, -(c.puntaje || 0)]).map(limpio),
     avisos, tipo, perfil: cfg.perfil, ritmo: ritmoInfo, ...extra,
   };
+  if (espera) r.espera = espera;
   const pf = PERFILES[cfg.perfil]!;
   r.perfil_info = { id: cfg.perfil, costo_primero: pf.costo_primero, reserva_lider_pct: pyRound(100 * reservaLiderDe(cfg), 0), relaja: pf.relaja };
   if (E.REPARTO_RESERVAR === "1" && !contra) Object.defineProperty(r, "_reservar", { value: get(gana, "clave", gana.grupo), enumerable: false });
@@ -3607,11 +3795,14 @@ function resumenRitmo(cfg: Obj, cupos: Obj, now: Date): Obj[] {
       !tieneGrupos(s) ? [[get(s, "nombre", get(s, "id")), null, get(s, "ventanas", [])]] : (get(s, "grupos", []) || []).map((g: Obj) => [get(s, "nombre", get(s, "id")), get(g, "id"), get(g, "ventanas", [])]);
     for (const [nombre, gid, vs] of filas) {
       for (const w of vs) {
-        const r = provDe(s) === "claude" ? res : 0.0;
+        // la reserva del líder achica cerca del reinicio (reservaLiderAhora); la fila lleva la cuenta para --explicar y --plan ver
+        const rl = provDe(s) === "claude" && res && get(w, "id") === "7d" ? reservaLiderAhora(cfg, w, now) : null;
+        const r = rl ? rl.reserva : 0.0;
         const rt = ritmoVentana(w, now, plan, r);
         if (rt) {
           const fila = copiarMarcas(rt, { ...rt, suscripcion: get(s, "id"), cuenta: get(s, "cuenta"), proveedor: provDe(s), nombre, grupo: gid, ventana: "7d", reserva_lider: r || null });
-          if (r) marcarSi(fila, "reserva_lider", provDe(s) === "claude" ? reservaLiderFloat(cfg) : true);
+          if (r) marcarSi(fila, "reserva_lider", rl && rl.reserva < rl.tope ? true : reservaLiderFloat(cfg));
+          if (rl && rl.reserva < rl.tope) Object.assign(fila, { reserva_lider_tope: rl.tope, gasto_lider_por_hora: pyRound(rl.porHora, 5), gasto_lider_fuente: rl.fuente });
           out.push(fila);
         }
       }
@@ -3626,7 +3817,9 @@ function textoUsadoRitmo(rt: Obj): string {
   const base = `${pyRound(rt.usado * 100)} %`;
   const res = typeof rt.reserva_lider === "number" && rt.reserva_lider > 0 ? (rt.reserva_lider as number) : 0;
   if (!res || rt.usado_w === rt.usado) return base;
-  return `${base} (${pyRound(rt.usado_w * 100)} % del cupo de workers, reserva líder ${pyRound(res * 100)} %)`;
+  const resT = res < 0.1 ? fmtF(res * 100, 1).replace(".", ",") : String(pyRound(res * 100));
+  const achica = typeof rt.reserva_lider_tope === "number" ? ` de ${pyRound(rt.reserva_lider_tope * 100)} %, achica antes del reinicio` : "";
+  return `${base} (${pyRound(rt.usado_w * 100)} % del cupo de workers, reserva líder ${resT} %${achica})`;
 }
 
 function cambioPorRitmo(tipo: string, cfg: Obj, cupos: Obj, now: Date, gana: Obj, cands: Obj[], mismoProveedor: string | null, soloCuenta: string | null): string {
@@ -3698,7 +3891,7 @@ function explicar(r: Obj, now: Date, cupos: Obj, cfg: Obj): string {
   else resT = pct(res);
   L.push(`Reserva del Claude oficial: ${resT}. Excluidos: ${cfg.excluir.join(", ") || "ninguno"}. Si no hay cupo: ${cfg.sin_cupo}${cfg.sin_cupo_de !== "gemini.sin_claude" ? "" : " (de gemini.sin_claude)"}.`);
   const plan = planDe(cfg, now);
-  L.push(`Perfil: ${cfg.perfil}. Reserva para el líder (semanal de Claude): ${reservaLiderDe(cfg) ? pct(reservaLiderDe(cfg)) : "ninguna"}. Plan: ausente ${plan.ausente.join(", ") || "ningún día"}; hoy ${plan.hoy === "gastar" ? "gastar" : plan.hoy === "ahorrar" ? "ahorrar" : "sin pista"}.`);
+  L.push(`Perfil: ${cfg.perfil}. Reserva para el líder (semanal de Claude): ${textoReservasLider(cfg, cupos, now)}. Plan: ausente ${plan.ausente.join(", ") || "ningún día"}; hoy ${plan.hoy === "gastar" ? "gastar" : plan.hoy === "ahorrar" ? "ahorrar" : "sin pista"}.`);
   for (const rt of get(r, "ritmo", [])) L.push(`  Ritmo ${pyStr(rt.nombre) + (verdad(get(rt, "grupo")) ? ` – ${rt.grupo}` : "")} semanal: usado ${textoUsadoRitmo(rt)}, esperado ${pct(rt.esperado)} -> ${veces(rt.ratio)}`);
   const reglas = (cfg.uso_por_modelo as [string, string][]).filter(([, v]) => v !== "libre");
   if (reglas.length) {
@@ -3733,6 +3926,9 @@ function explicar(r: Obj, now: Date, cupos: Obj, cfg: Obj): string {
   if (verdad(get(r, "modelo"))) L.push(`Elijo: ${r.modelo}${verdad(get(r, "effort")) ? ` (effort ${r.effort})` : ""}`);
   else L.push("No elijo ninguno.");
   L.push(r.motivo);
+  if (esDict(get(r, "espera"))) {
+    L.push(`${r.espera.texto}, queda en cola: pa no cambia el modelo; con --async la deja en cola y sale sola al reinicio, en primer plano no la lanza (sale 75). Si el reinicio estuviera a más de ${ESPERA_MAX_H} h, lo de sin_cupo.`);
+  }
   if (verdad(get(r, "todo_lleno")) && verdad(get(r, "modelo"))) {
     const t: Obj = {
       otro: 'Con sin_cupo "otro", pa lo lanza igual y, si choca el límite sin haber hecho nada, lo marca agotado y relanza con el siguiente.',

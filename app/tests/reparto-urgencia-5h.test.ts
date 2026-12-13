@@ -64,6 +64,7 @@ test("5 h libre: tampoco cambia con Claude por agy", () => {
   assert.equal(puntaje(0.1, 0.3, 6, true), puntaje(0.1, 0.3, 6, false));
 });
 
-test("la 5 h casi usada baja la urgencia: puntaje menor que con la 5 h libre", () => {
-  assert.ok(puntaje(0.9, 0.3, 6, true) < puntaje(0.1, 0.3, 6, true));
+// 2026-12-13: la ventana de 5 h es velocidad, no presupuesto; no entra en el puntaje (llena, hace esperar su reinicio: reparto-5h-semanal.test.ts).
+test("la 5 h casi usada no cambia el puntaje: lo decide la semanal", () => {
+  assert.equal(puntaje(0.9, 0.3, 6, true), puntaje(0.1, 0.3, 6, true));
 });
