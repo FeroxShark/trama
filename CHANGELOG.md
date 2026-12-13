@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.59
 
 - Privado: al bloquear la bóveda o cerrar Trama con ella abierta, se para el modelo local si lo arrancó Privado (para liberar la placa de video); si ya estaba andando antes, no se toca.
 - Privado: un chat cuyo primer mensaje se cortaba ya no queda roto, y el modelo local empieza a cargar al abrir la bóveda (salvo que haya otro Qwen andando: no lo baja hasta que mandes un mensaje). Si el bloqueo corta un turno por pasar los 30 minutos, el chat dice por qué. No se usa un modelo local que guarde en el disco o en el registro del sistema lo que se le manda, y se cerraron detalles de seguridad del encierro y del interruptor «Internet».

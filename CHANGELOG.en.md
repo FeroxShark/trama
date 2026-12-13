@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.59
 
 - Private: locking the vault or closing Trama while it is open stops the local model if Private started it (freeing the graphics card); if it was already running beforehand, it is left alone.
 - Private: a chat whose first message was cut off no longer stays broken, and the local model starts loading as soon as the vault opens (unless another Qwen is running: it is left alone until you send a message). If the lock stops a turn after the 30-minute limit, the chat says why. A local model that stores what it receives on disk or in the system log is not used, and some security details of the sandbox and of the “Internet” switch were tightened.
