@@ -228,7 +228,11 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
   assert.deepEqual(pedidos.at(-1), ["proyectos:lista", [{}]]);
   await m.enrutar("proyectos:carpetas", [{ maquina: "dell" }], "v");
   assert.deepEqual(pedidos.at(-1), ["proyectos:carpetas", [{}]]);
+  // La bitácora de un líder de allá se lee en su máquina, con su id de allá.
+  await m.enrutar("sesion:leer", ["dell:s9"], "v");
+  assert.deepEqual(pedidos.at(-1), ["sesion:leer", ["s9"]]);
   // Y lo de acá no se toca.
+  assert.equal(m.enrutar("sesion:leer", ["s9"], "v"), null);
   assert.equal(m.enrutar("proyectos:lista", [], "v"), null);
   assert.equal(m.enrutar("lider:nuevo", [{ texto: "x" }], "v"), null);
   assert.equal(m.enrutar("pa:rama", ["integrar", { id: "7", proyecto: "atlas" }], "v"), null);

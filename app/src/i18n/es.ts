@@ -4572,6 +4572,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "mision.lider.quieto": "Líder en reposo",
   "mision.lider.sesion": "La sesión empezó hace {t}",
   "mision.objetivo": "Objetivo",
+  "mision.bitacoraEn": "La bitácora está en {maquina} y ahora no se puede leer.",
   "mision.pasos.aria": "{hechas} hechas, {marcha} en marcha, {esperan} te esperan; faltan {faltan} de {total}",
   "mision.pasos.hechas": "Hechas: {n}",
   "mision.pasos.marcha": "En marcha: {n}",

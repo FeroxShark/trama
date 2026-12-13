@@ -13,6 +13,7 @@ import type { Item as ItemTablero, ItemId } from "../datos/tablero";
 import type { VistaApagados } from "../../electron/contexto-panel";
 import type { Categoria, Desglose } from "../../electron/contexto-desglose";
 import { useUso } from "../barra/useUso";
+import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
 import { useCompactar } from "../hilo/compactar";
 import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
@@ -62,17 +63,22 @@ export type PropsMision = {
   acoplado?: boolean;
 };
 
-/** La bitácora del líder que se mira: al cambiar de líder, cada tanto y cuando cambian sus corridas. */
-function useSesion(id: string | null, firma: string): SesionLider {
+/** La bitácora del líder que se mira: al cambiar de líder, cada tanto y cuando cambian sus corridas. `falla`: nunca se pudo leer. */
+function useSesion(id: string | null, firma: string): { s: SesionLider; falla: boolean } {
   const [leida, setLeida] = useState<{ id: string; s: SesionLider } | null>(null);
+  const [fallo, setFallo] = useState<string | null>(null);
   useEffect(() => {
     if (!id) return;
     let vivo = true;
     const leer = () => {
       if (document.visibilityState === "hidden") return;
       leerSesion(id).then(
-        (s) => vivo && setLeida((v) => (v?.id === id && JSON.stringify(v.s) === JSON.stringify(s) ? v : { id, s })),
-        () => {}, // Se queda con la última lectura buena.
+        (s) => {
+          if (!vivo) return;
+          setFallo(null);
+          setLeida((v) => (v?.id === id && JSON.stringify(v.s) === JSON.stringify(s) ? v : { id, s }));
+        },
+        () => vivo && setFallo(id), // Se queda con la última lectura buena.
       );
     };
     leer();
@@ -82,7 +88,8 @@ function useSesion(id: string | null, firma: string): SesionLider {
       clearInterval(reloj);
     };
   }, [id, firma]);
-  return leida && leida.id === id ? leida.s : SESION_VACIA;
+  const hay = leida !== null && leida.id === id;
+  return { s: hay ? leida.s : SESION_VACIA, falla: !hay && fallo !== null && fallo === id };
 }
 
 function useAhora(): number {
@@ -108,7 +115,8 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
 
   const corridas = useMemo(() => (lider ? hilos.filter((h) => h.jefe_id === lider.id) : []), [hilos, lider?.id]);
   const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
-  const sesion = useSesion(lider?.id ?? null, firma);
+  const { s: sesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma);
+  const maquinas = useMaquinas();
   const tablero = useTableroVivo(true);
   const preguntas = useMemo(() => (lider ? gruposDelProyecto(tablero.datos, carpeta, slugs).preguntas : []), [tablero.datos, carpeta, slugs, lider?.id]);
   const mision = useMemo(
@@ -149,6 +157,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
               <p className="ms-vacio">{t("mision.sinLider")}</p>
             ) : (
               <Contenido
+                bitacoraEn={sinBitacora && lider.maquina ? nombreMaquina(maquinas, lider.maquina) : null}
                 key={lider.id}
                 lider={lider}
                 mision={mision}
@@ -180,6 +189,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
 // --- El medio -----------------------------------------------------------------------------------------------------------------------------------
 
 function Contenido({
+  bitacoraEn,
   lider,
   mision,
   preguntas,
@@ -189,6 +199,8 @@ function Contenido({
   alAbrirHilo,
   alVerTablero,
 }: {
+  /** El nombre de la otra máquina cuando su bitácora no se pudo leer. */
+  bitacoraEn: string | null;
   lider: Lider;
   mision: Mision;
   preguntas: ItemTablero[];
@@ -282,6 +294,11 @@ function Contenido({
         ) : null}
       </section>
 
+      {bitacoraEn ? (
+        <p className="ms-aviso" role="status">
+          {t("mision.bitacoraEn", { maquina: bitacoraEn })}
+        </p>
+      ) : null}
       {errorTablero ? (
         <p className="ms-aviso" role="status">
           {t("ptab.errorLeer", { motivo: errorTablero })}

@@ -204,8 +204,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "contexto:aplicarHallazgo": "local",
   "contexto:capturarBase": "local",
   "contexto:subagentes": "local",
-  // La bitácora de un líder (panel «Misión»): el archivo está en esta máquina.
-  "sesion:leer": "local",
+  // La bitácora de un líder (panel «Misión»): el archivo está en la máquina donde corre el líder (la dice el prefijo del id).
+  "sesion:leer": "maquina",
   "skills:catalogo": "local",
   "apagados:leer": "local",
   "apagados:fijar": "local",

@@ -4586,6 +4586,7 @@ export const en = {
   "mision.lider.quieto": "Leader idle",
   "mision.lider.sesion": "The session started {t} ago",
   "mision.objetivo": "Goal",
+  "mision.bitacoraEn": "The session log is on {maquina} and can’t be read right now.",
   "mision.pasos.aria": "{hechas} done, {marcha} running, {esperan} waiting for you; {faltan} of {total} left",
   "mision.pasos.hechas": "Done: {n}",
   "mision.pasos.marcha": "Running: {n}",
