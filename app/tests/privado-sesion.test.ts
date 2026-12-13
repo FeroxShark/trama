@@ -435,6 +435,7 @@ test("cadena real: el líder privado responde por el relevo, carga lo de la bóv
   let pedidos = 0;
   // Lo que se corre adentro para probar que el contador ve lo que sale: un datagrama al DNS y una conexión afuera.
   const afuera = `const s=require("node:dgram").createSocket("udp4");s.send("x",53,"${RED.dns}",()=>s.close());` +
+    // espera-justificada: no espera la prueba, es el tope del comando que corre adentro (la conexión puede quedar colgada).
     `require("node:net").connect(443,"198.51.100.1").on("error",()=>{});setTimeout(()=>process.exit(0),200)`;
   let pedirBash = false;
   const cuerpos: string[] = [];
