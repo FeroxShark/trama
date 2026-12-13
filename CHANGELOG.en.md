@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.56
 
 - Private:
   - Chats can now reach the internet (to fetch pages, install packages or query sites), while the local network, Tailscale and host services stay blocked. Needs `pasta`.

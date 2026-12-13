@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.56
 
 - Privado:
   - Los chats ahora pueden salir a internet (para buscar, instalar paquetes o consultar sitios), sin ver la red local, Tailscale ni servicios de la máquina. Necesita `pasta`.
