@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Windows: console windows with PowerShell errors no longer appear, and Trama opens fewer processes at startup.
+
 ## 0.3.60
 
 - **Quota: the 5-hour and weekly windows are handled differently.** The 5-hour window no longer changes model or effort: if it is full and resets within 2 h, the task waits in the queue with the same model and starts on its own at the reset (with `--async`; in the foreground `pa` warns and exits 75). The leader's weekly reserve shrinks near the reset (the lower of `reserva_lider` and the leader's hourly spend times active hours until the reset), and the 5-hour window keeps a fixed one (`reserva_lider_5h`). The notice says which window stopped the task and when it resets; `reparto --tipo T --explicar` shows the math.
