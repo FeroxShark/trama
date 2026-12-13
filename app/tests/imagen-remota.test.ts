@@ -81,7 +81,7 @@ test("leerImagenConMtime: devuelve mtime, contesta sinCambio cuando coincide y r
   truncateSync(grande, IMAGEN_LOCAL_MAX + 1);
 
   assert.equal(await leerImagenConMtime(txt), null);
-  assert.equal(await leerImagenConMtime(path.join(dir, "..", "host-local", "01.png")), null);
+  assert.equal(await leerImagenConMtime(`${dir}${path.sep}..${path.sep}host-local${path.sep}01.png`), null);
   assert.equal(await leerImagenConMtime("01.png"), null);
   assert.equal(await leerImagenConMtime(falsa), null);
   assert.equal(await leerImagenConMtime(grande), null);
@@ -110,7 +110,7 @@ test("crearCacheImagenesRemotas: cachea por ruta+mtime, deduplica en vuelo, actu
   assert.deepEqual(r1, { tipo: "image/png", datos: PNG_1 });
   assert.deepEqual(r2, { tipo: "image/png", datos: PNG_1 });
   assert.deepEqual(pedidos, [undefined]);
-  assert.deepEqual(cache.claves(), ["pc\0/a/01.png\01000"]);
+  assert.deepEqual(cache.claves(), [`pc\0/a/01.png\0${1000}`]);
 
   // Nuevo pedido con mismo mtime: manda siMtime y devuelve lo cacheado sin reemplazar bytes.
   const r3 = await cache.obtener("pc", "/a/01.png", pedir);
@@ -122,7 +122,7 @@ test("crearCacheImagenesRemotas: cachea por ruta+mtime, deduplica en vuelo, actu
   datosActual = PNG_2;
   const r4 = await cache.obtener("pc", "/a/01.png", pedir);
   assert.deepEqual(r4, { tipo: "image/png", datos: PNG_2 });
-  assert.deepEqual(cache.claves(), ["pc\0/a/01.png\02000"]);
+  assert.deepEqual(cache.claves(), [`pc\0/a/01.png\0${2000}`]);
 
   // Si el host devuelve null (se borró), se limpia del caché.
   const r5 = await cache.obtener("pc", "/a/01.png", async () => null);
@@ -140,7 +140,7 @@ test("crearCacheImagenesRemotas: cachea por ruta+mtime, deduplica en vuelo, actu
   await cache.obtener("pc", "/a/2.png", async () => ({ tipo: "image/png", datos: PNG_1, mtime: 2 }));
   await cache.obtener("pc", "/a/3.png", async () => ({ tipo: "image/png", datos: PNG_1, mtime: 3 }));
   assert.equal(cache.tamano(), 2);
-  assert.deepEqual(cache.claves(), ["pc\0/a/2.png\02", "pc\0/a/3.png\03"]);
+  assert.deepEqual(cache.claves(), [`pc\0/a/2.png\0${2}`, `pc\0/a/3.png\0${3}`]);
 });
 
 /** Levanta un host remoto de verdad (HTTP `/rpc` + SSE `/eventos` de `remoto.ts`) en `127.0.0.1`. */
@@ -239,7 +239,7 @@ test("host remoto simulado: pide la imagen por el canal remoto, cachea por ruta+
 
   // 4. El host rechaza .txt, rutas con `..`, relativas, falsos .png y archivos inexistentes.
   assert.equal(await maquinas.enrutar("imagen:leer", [txt, "pc"], "vista"), null);
-  assert.equal(await maquinas.enrutar("imagen:leer", [path.join(host.dirHost, "..", path.basename(host.dirHost), "01.png"), "pc"], "vista"), null);
+  assert.equal(await maquinas.enrutar("imagen:leer", [`${host.dirHost}${path.sep}..${path.sep}${path.basename(host.dirHost)}${path.sep}01.png`, "pc"], "vista"), null);
   assert.equal(await maquinas.enrutar("imagen:leer", ["01.png", "pc"], "vista"), null);
   assert.equal(await maquinas.enrutar("imagen:leer", [falsa, "pc"], "vista"), null);
   assert.equal(await maquinas.enrutar("imagen:leer", [path.join(host.dirHost, "no-existe.png"), "pc"], "vista"), null);
@@ -303,7 +303,7 @@ test("renderer: un chat remoto pide la imagen al host (Markdown y tarjeta) y mue
   Object.assign(globalThis, {
     window: globalThis,
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-    location: { search: "", hash: "" },
+    location: { search: "?fixtures=0", hash: "" },
     document: { documentElement: {}, addEventListener() {}, removeEventListener() {}, getElementsByClassName: () => [], hidden: false, visibilityState: "visible" },
     hilos: {
       imagen: {
