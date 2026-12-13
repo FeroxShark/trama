@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { esModo, type Evento, type Modo } from "../lider-arma.ts";
-import { abrirArchivoSinEnlaces, apartarSiNoEsArchivo, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
+import { abrirArchivoSinEnlaces, apartarSiNoEsArchivo, borrarSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
 
 /** Qué programa corre el chat: se elige al crearlo y no cambia. */
 export type Arnes = "claude" | "dsh";
@@ -209,10 +209,47 @@ export function configurar(raiz: string, id: string, cambios: { modo?: Modo; mod
   });
 }
 
+/**
+ * Corre `hacer` en una carpeta de la bóveda que puede no estar. Si falta, o el agente puso un enlace u otra cosa en
+ * el camino, no hay nada de este chat que borrar ahí (y nunca se sigue el enlace).
+ */
+function siEstaLaCarpeta(raiz: string, partes: readonly string[], hacer: (carpeta: string) => void): void {
+  try {
+    enCarpetaSinEnlaces(raiz, partes, false, hacer);
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP" || message === "no es una carpeta") return;
+    throw error;
+  }
+}
+
+/** Lo que dejó el chat además de su hilo: los adjuntos y lo que guardó su programa (la transcripción y sus anexos). */
+function borrarRastros(raiz: string, id: string): void {
+  const borrar = (partes: readonly string[], ...nombres: string[]) => siEstaLaCarpeta(raiz, partes, (carpeta) => {
+    for (const nombre of nombres) {
+      const ruta = join(carpeta, nombre);
+      // `borrarSinEnlaces` es sólo de Linux; `rmSync` tampoco sigue un enlace.
+      if (process.platform === "linux") borrarSinEnlaces(ruta);
+      else rmSync(ruta, { recursive: true, force: true });
+    }
+  });
+  borrar(["estado", "adjuntos"], id);
+  const claude = ["estado", "claude"];
+  siEstaLaCarpeta(raiz, [...claude, "projects"], (carpeta) => {
+    for (const d of readdirSync(carpeta, { withFileTypes: true }))
+      if (d.isDirectory()) borrar([...claude, "projects", d.name], `${id}.jsonl`, id);
+  });
+  for (const nombre of ["file-history", "session-env", "tasks"]) borrar([...claude, nombre], id);
+  borrar([...claude, "debug"], `${id}.txt`);
+  borrar(["estado", "dsh", "dsh"], `${id}.jsonl`, `${id}.json`, `${id}.patch.yml`);
+}
+
 export function borrarChat(raiz: string, id: string): void {
   enDisco(() => {
     const registro = listar(raiz);
     const chat = buscar(registro, id);
+    // Antes que la lista: si algo no se puede borrar, el chat sigue ahí para reintentar.
+    borrarRastros(raiz, id);
     try {
       enCarpetaSinEnlaces(raiz, ["estado", "hilos"], false, (ruta) => unlinkSync(join(ruta, `${id}.jsonl`)));
     } catch (error) {
