@@ -18,9 +18,11 @@ import {
   type Consulta,
 } from "../electron/privado/delegar.ts";
 import { revisarConsulta, tienePalabra, TOPE_CONSULTA } from "../electron/privado/filtro.ts";
-import { argvEncierro, argvMcpConsulta, HERRAMIENTA_CONSULTA, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { argvEncierro, argvMcpConsulta, entornoDshConsulta, HERRAMIENTA_CONSULTA, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { reconstruir, sumarConsulta } from "../src/privado/hilo.ts";
+import { lineaUsuario } from "../electron/lider-arma.ts";
+import { arrancarFalso, DSH, entornoTmp, SIN_DSH } from "./dsh-ayuda.ts";
 import { esperarHasta } from "./esperar.ts";
 
 const linux = { skip: process.platform !== "linux" };
@@ -478,4 +480,32 @@ test("en el hilo, cada consulta terminada va donde pasó, una sola vez, y la pen
   const forma = hilo.lineas.map((l) => (l.t === "consulta" ? l.consulta.id : l.t === "yo" ? l.texto : l.t));
   assert.deepEqual(forma, ["a", "r", "b", "z"]);
   assert.equal(sumarConsulta(hilo, c("z", 9, "respondida")), hilo);
+});
+
+test("con el dsh real: el puente le suma la herramienta y el modelo la ve", { ...linux, timeout: 90_000 }, async (t) => {
+  if (!DSH) return t.skip(SIN_DSH || "sin dsh");
+  const ent = entornoTmp("trama-consulta-dsh");
+  t.after(() => rmSync(ent.tmp, { recursive: true, force: true }));
+  const falso = await arrancarFalso(ent.tmp);
+  t.after(() => falso.cerrar());
+  const consultas = crearConsultas({ raiz: ent.tmp, runtime: ent.tmp, claude: "/usr/bin/false", env: {}, detector: secretoEn, emitir: () => {} });
+  t.after(() => consultas.cerrar());
+  const canal = await consultas.abrirCanal("11111111-2222-4333-8444-555555555555");
+  // Lo que va adentro del encierro, con las rutas de afuera.
+  const servidor = JSON.parse(entornoDshConsulta({ guion: "" }).TRAMA_DSH_CONSULTA);
+  servidor.command = process.execPath;
+  servidor.args = [MCP_FUENTE, canal.socket, servidor.args[2]];
+  const hijo = spawn(process.execPath, [fileURLToPath(new URL("../electron/dsh-puente.ts", import.meta.url)),
+    "--sid", "11111111-2222-4333-8444-555555555555", "--nombre", "prueba", "--modelo", "dsh:ollama/fake-model", "--cwd", ent.trabajo], {
+    env: { ...process.env, HOME: ent.home, DSH_HOME: ent.dshHome, HILOS_DSH: DSH, HILOS_STATE: ent.tmp, HILOS_SESIONES: join(ent.tmp, "sesiones"), TRAMA_DSH_URL: falso.baseURL, TRAMA_PRIVADO: "1", TRAMA_DSH_CONSULTA: JSON.stringify(servidor), OPENCODE_API_KEY: "" },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  t.after(() => { hijo.kill("SIGKILL"); });
+  let errores = "";
+  hijo.stderr.setEncoding("utf8").on("data", (x: string) => { errores += x; });
+  hijo.stdin.write(lineaUsuario("hola"));
+  await esperarHasta(() => falso.pedidos().length > 0, { tope: 60_000 }).catch((e) => { throw new Error(`${e.message} ${errores}`); });
+  const nombres = falso.pedidos()[0].body.tools.map((h: any) => h.function?.name ?? h.name);
+  assert.ok(nombres.some((n: string) => n.endsWith("consultar_claude")), nombres.join(" "));
+  t.diagnostic(nombres.filter((n: string) => n.includes("consultar")).join(" "));
 });
