@@ -18,6 +18,8 @@ const miles = (n: number) => n.toLocaleString(locale());
 export function useInfoModelo(puente: PuentePrivado, chat: string | null, turnoEnCurso: boolean) {
   const [leido, setLeido] = useState<{ info: InfoModelo; chat: string | null } | null>(null);
   const pedido = useRef(0);
+  // La carga que avisó el motor: se muestra ya, sin esperar a releer.
+  const [carga, setCarga] = useState<{ desde: number | undefined } | null>(null);
   const leer = useCallback(async () => {
     const n = ++pedido.current;
     try {
@@ -31,6 +33,7 @@ export function useInfoModelo(puente: PuentePrivado, chat: string | null, turnoE
   useEffect(() => {
     void leer();
     const salir = puente.alEvento((e) => {
+      if (e.tipo === "modelo" && e.estado) setCarga(e.estado === "cargando" ? { desde: e.desde } : null);
       if (e.tipo === "modelo" || (e.tipo === "chat" && e.id === chat && (e.evento.tipo === "contexto" || e.evento.tipo === "fin"))) void leer();
     });
     return () => {
@@ -48,7 +51,7 @@ export function useInfoModelo(puente: PuentePrivado, chat: string | null, turnoE
   // Lo usado es de un chat: al cambiar de chat no se muestra el número del anterior.
   const info = leido && (leido.chat === chat ? leido.info : { ...leido.info, usados: null });
   const desde = useRef<number | null>(null);
-  desde.current = inicioDeCarga(info?.estado, info?.desde, desde.current, Date.now());
+  desde.current = inicioDeCarga(carga ? "cargando" : info?.estado, carga?.desde ?? info?.desde, desde.current, Date.now());
   return { info, leer, cargandoDesde: desde.current };
 }
 

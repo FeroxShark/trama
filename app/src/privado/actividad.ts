@@ -5,9 +5,9 @@ import { useSyncExternalStore } from "react";
 import type { EventoPrivado } from "./tipos.ts";
 
 export type EstadoActividad = "espera" | "trabajando" | "termino";
-type Chat = { enCurso: boolean; pedidos: ReadonlySet<string>; consulta: boolean; termino: boolean };
+type Chat = { enCurso: boolean; espera: boolean; termino: boolean };
 
-const QUIETO: Chat = { enCurso: false, pedidos: new Set(), consulta: false, termino: false };
+const QUIETO: Chat = { enCurso: false, espera: false, termino: false };
 let chats: ReadonlyMap<string, Chat> = new Map();
 const oyentes = new Set<() => void>();
 
@@ -23,21 +23,25 @@ function cambiar(id: string, x: Partial<Chat>): void {
 export function anotarActividad(e: EventoPrivado): void {
   if (e.tipo === "turno") {
     const antes = chats.get(e.id) ?? QUIETO;
-    // Al terminar el turno no queda nada por contestar.
     cambiar(e.id, e.enCurso
       ? { enCurso: true, termino: false }
-      : { enCurso: false, pedidos: new Set(), consulta: false, termino: antes.termino || antes.enCurso });
-  } else if (e.tipo === "pedido" || e.tipo === "pedidoFuera") {
-    const pedidos = new Set(chats.get(e.id)?.pedidos);
-    if (e.tipo === "pedido") pedidos.add(e.pedido.id);
-    else if (!pedidos.delete(e.pedido)) return;
-    cambiar(e.id, { pedidos });
-  } else if (e.tipo === "consulta") {
-    cambiar(e.id, { consulta: e.consulta.estado === "pendiente" });
+      : { enCurso: false, termino: antes.termino || antes.enCurso });
+  } else if (e.tipo === "te-espera") {
+    cambiar(e.id, { espera: e.espera });
   } else if (e.tipo === "bloqueada") {
     // Bloquear corta lo que estaba en curso; que algo haya terminado sin verse se sigue sabiendo.
     poner(new Map([...chats].filter(([, c]) => c.termino).map(([id]) => [id, { ...QUIETO, termino: true }])));
   }
+}
+
+/** Lo que dice la lista (`privado:listar`): estos son los chats que esperan ahora, y ningún otro. */
+export function anotarEsperan(ids: readonly string[]): void {
+  const esperan = new Set(ids);
+  const cambian = [...new Set([...chats.keys(), ...esperan])].filter((id) => (chats.get(id) ?? QUIETO).espera !== esperan.has(id));
+  if (!cambian.length) return;
+  const siguiente = new Map(chats);
+  for (const id of cambian) siguiente.set(id, { ...(siguiente.get(id) ?? QUIETO), espera: esperan.has(id) });
+  poner(siguiente);
 }
 
 /** La persona está mirando ese chat: su «terminó» ya se vio. */
@@ -51,7 +55,7 @@ export function vaciarActividad(): void {
 }
 
 const de = (c: Chat): EstadoActividad | null =>
-  c.pedidos.size > 0 || c.consulta ? "espera" : c.enCurso ? "trabajando" : c.termino ? "termino" : null;
+  c.espera ? "espera" : c.enCurso ? "trabajando" : c.termino ? "termino" : null;
 
 export function actividadDeChat(id: string): EstadoActividad | null {
   return de(chats.get(id) ?? QUIETO);

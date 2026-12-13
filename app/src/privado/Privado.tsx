@@ -3,7 +3,7 @@ import { Cast, Check, ChevronDown, ChevronUp, Copy, Folder, KeyRound, Lock, Lock
 import type { Comando } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
-import { actividadDeChat, actividadGeneral, chatsEnCurso, chatVisto, CLAVE_ACTIVIDAD, useActividad } from "./actividad.ts";
+import { actividadDeChat, actividadGeneral, anotarEsperan, chatsEnCurso, chatVisto, CLAVE_ACTIVIDAD, useActividad } from "./actividad.ts";
 import { ARNESES, ARNES_DEFECTO, arnesDe, etiquetaArnes, metaChat } from "./arnes.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
 import { FilaChat } from "./FilaChat.tsx";
@@ -151,6 +151,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     if (!vigente.current || !sigueAbierto() || lectura.current !== actual) return;
     setLeyendo(false);
     if (!r.ok) return setError(r.error);
+    anotarEsperan(r.esperan ?? []);
     setRegistro({ apartado: r.apartado, sinInternet: r.sinInternet, proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
   }, [puente, sigueAbierto]);
 

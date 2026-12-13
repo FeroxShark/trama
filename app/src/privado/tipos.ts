@@ -33,7 +33,10 @@ export type EventoPrivado =
   | { tipo: "pedido"; id: string; pedido: PedidoPrivado }
   | { tipo: "pedidoFuera"; id: string; pedido: string }
   | { tipo: "consulta"; id: string; consulta: Consulta }
-  | { tipo: "modelo" }
+  /** Con `estado`: el modelo local empezó o terminó de cargar (`desde`, cuándo, en ms). */
+  | { tipo: "modelo"; estado?: "cargando" | "listo" | "error"; desde?: number }
+  /** El chat quedó esperando a la persona (aprobación, plan, pregunta o consulta), o dejó de esperar. */
+  | { tipo: "te-espera"; id: string; espera: boolean }
   | { tipo: "pantalla"; pantalla: Pantalla }
   | { tipo: "bloqueada"; motivo: "pedido" | "inactividad" | "tope" | "oculta" | "recarga" | "murio" };
 export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -42,7 +45,7 @@ export interface PuentePrivado {
   crear(frase: string): Promise<Res<{ claveRescate: string }>>;
   abrir(frase: string): Promise<Res<{ pantalla: Pantalla | null }>>;
   bloquear(): Promise<void>;
-  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean; sinInternet?: boolean }>>;
+  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean; sinInternet?: boolean; esperan?: string[] }>>;
   crearProyecto(nombre: string): Promise<Res>;
   nuevo(proyecto: string, opciones?: { arnes: ArnesPrivado }): Promise<Res<{ id: string }>>;
   historial(id: string): Promise<Res<{ items: ItemPrivado[]; pedidos?: PedidoPrivado[]; consultas?: Consulta[] }>>;

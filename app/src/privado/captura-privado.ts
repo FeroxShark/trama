@@ -110,7 +110,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
 
   return {
     estado: async () => structuredClone(estado),
-    listar: async () => estado.abierta ? { ok: true, sinInternet: variante === "sin-internet", proyectos: [proyecto], chats: chats.map((c) => (variante === "plan" ? { ...c, modo: "plan" } : variante === "permiso" ? { ...c, modo: "default" } : { ...c })) } : cerrada,
+    listar: async () => estado.abierta ? { ok: true, sinInternet: variante === "sin-internet", proyectos: [proyecto], ...(variante === "espera" ? { esperan: ["ideas"] } : pedido ? { esperan: ["inventario"] } : {}), chats: chats.map((c) => (variante === "plan" ? { ...c, modo: "plan" } : variante === "permiso" ? { ...c, modo: "default" } : { ...c })) } : cerrada,
     historial: async (id) => {
       if (!estado.abierta) return cerrada;
       if (!chats.some((chat) => chat.id === id)) return falta();
@@ -160,7 +160,8 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
       queueMicrotask(() => {
         if (variante === "trabajando") turno("ideas", true);
         if (variante === "termino") { turno("ideas", true); turno("ideas", false); }
-        if (variante === "espera" || pedido) fn({ tipo: "pedido", id: variante === "espera" ? "ideas" : "inventario", pedido: pedido ?? pedidos.permiso });
+        if (variante === "espera" || pedido) fn({ tipo: "te-espera", id: variante === "espera" ? "ideas" : "inventario", espera: true });
+        if (variante === "cargando") fn({ tipo: "modelo", estado: "cargando", desde: Date.now() - 23_000 });
       });
       return () => {};
     },
