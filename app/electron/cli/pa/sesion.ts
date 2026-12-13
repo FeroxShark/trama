@@ -1,5 +1,5 @@
 // `pa --sesion`: la bitácora de la sesión de un líder (`<estado de la app>/sesiones/<session-id>.md`). Un archivo corto por líder que
-// sobrevive a las compactaciones: lo que Ferox pidió, lo que corre, lo que espera integración, lo hecho, lo pendiente y lo que no hay
+// sobrevive a las compactaciones: lo que pidió el dueño, lo que corre, lo que espera integración, lo hecho, lo pendiente y lo que no hay
 // que perder. El hook `nota-compactar.mjs` lo devuelve tras compactar, así el líder no redacta una nota larga.
 //
 //   - En curso / Espera integración / Integrado: AUTOMÁTICO. Se arman desde el estado de `pa` (las corridas de ese `jefe_id`) cada vez que

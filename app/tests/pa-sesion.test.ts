@@ -13,7 +13,7 @@ const JEFE = "11111111-2222-3333-4444-555555555555";
 function entorno(t: TestContext, extra: Env = {}) {
   const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-sesion-")));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const env: Env = { HOME: home, USERPROFILE: home, PA_STATE: path.join(home, "pa"), HILOS_STATE: path.join(home, "hilos"), PA_JEFE_ID: JEFE, PA_JEFE: "lider-x", TRAMA_DUENO: "Ferox", ...extra };
+  const env: Env = { HOME: home, USERPROFILE: home, PA_STATE: path.join(home, "pa"), HILOS_STATE: path.join(home, "hilos"), PA_JEFE_ID: JEFE, PA_JEFE: "lider-x", TRAMA_DUENO: "Ana", ...extra };
   return { home, env };
 }
 
@@ -39,7 +39,7 @@ test("anotar crea el archivo con las secciones y la hora, sin leerlo antes", asy
   const md = readFileSync(ruta(env), "utf8");
   assert.match(md, /^# Sesión de lider-x · 1111/);
   assert.equal(seccion(md, "Objetivo"), "Arreglar el lag");
-  assert.match(seccion(md, "Pedidos de Ferox")!, /^- \d\d-\d\d \d\d:\d\d · que no se pierda nada$/);
+  assert.match(seccion(md, "Pedidos de Ana")!, /^- \d\d-\d\d \d\d:\d\d · que no se pierda nada$/);
   assert.match(seccion(md, "Hecho")!, /· lancé el worker$/);
   assert.match(seccion(md, "Pendiente")!, /- \[ \] p1 · .* · probar en la laptop \(#2962\)\n- \[ \] p2 · .* · avisar a Gonza\n_Sin número del tablero: p2\./);
   assert.equal(seccion(md, "No perder"), "- no tocar main");
