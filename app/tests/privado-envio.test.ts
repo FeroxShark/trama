@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { separarAdjuntosTexto, type AdjuntoPendiente } from "../src/privado/adjuntos.ts";
 import { colaVacia, moverCola, siguienteDeCola, type PasoCola } from "../src/privado/cola.ts";
+import { menuEnPrivado, reemplazarComando, tabCompleta } from "../src/privado/comandos.ts";
 import { compactarPrivado, despacharPrivado, registrarCompactarDe, type Envio } from "../src/privado/envio.ts";
 
 /** La caja de un chat con lo que se le fue haciendo. */
@@ -124,4 +125,12 @@ test("cola: un envío fallido vuelve al frente en pausa, y bloquear la vacía", 
   assert.deepEqual(e.items.map((x) => x.id), [1, 2]);
   assert.equal(siguienteDeCola(e), null);
   assert.deepEqual(moverCola(e, { tipo: "vaciar" }), colaVacia);
+});
+
+test("menú «/»: Tab completa una vez y después deja salir el foco", () => {
+  const menu = menuEnPrivado("/comp", 5, [], true)!;
+  assert.equal(tabCompleta("/comp", menu, menu.filas[0]), true);
+  const hecho = reemplazarComando("/comp", menu, menu.filas[0]);
+  const otra = menuEnPrivado(hecho.texto, hecho.caret, [], true)!;
+  assert.equal(tabCompleta(hecho.texto, otra, otra.filas[0]), false);
 });

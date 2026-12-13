@@ -115,6 +115,10 @@ export function reemplazarComando(
   };
 }
 
+/** Si Tab todavía tiene algo que completar; si no, pasa de largo y el foco sale de la caja. */
+export const tabCompleta = (texto: string, menu: MenuPrivado, item: SugerenciaPrivada): boolean =>
+  reemplazarComando(texto, menu, item).texto !== texto;
+
 /** Si elegir la fila con Enter al inicio la ejecuta directamente (no requiere argumentos). */
 export const ejecutaDirecto = (item: SugerenciaPrivada): boolean => !item.args;
 

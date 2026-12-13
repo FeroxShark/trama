@@ -21,6 +21,7 @@ import {
   menuEnPrivado,
   moverSeleccion,
   reemplazarComando,
+  tabCompleta,
   type SugerenciaPrivada,
 } from "./comandos.ts";
 import { compactarPrivado, despacharPrivado, registrarCompactarDe, type SalidaEnvio } from "./envio.ts";
@@ -713,8 +714,10 @@ export function ChatPrivado({
               return;
             }
             if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) {
+              const fila = menu.filas[Math.min(selMenu, menu.filas.length - 1)];
+              if (e.key === "Tab" && !tabCompleta(borrador, menu, fila)) return setSinMenu(true);
               e.preventDefault();
-              elegirMenu(menu.filas[Math.min(selMenu, menu.filas.length - 1)], e.key === "Enter");
+              elegirMenu(fila, e.key === "Enter");
               return;
             }
           }
