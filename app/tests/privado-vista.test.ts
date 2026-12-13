@@ -101,7 +101,8 @@ test("Privado tiene las mismas claves y variables en los dos idiomas", () => {
 test("los archivos de la vista quedan aislados de los almacenes y canales de chat", () => {
   const dir = new URL("../src/privado/", import.meta.url);
   const prohibido = /localStorage|sessionStorage|indexedDB|volver|fuente|window\.hilos|console\.|document\.title|\bNotification\b/;
-  const importPermitido = /^(?:react|lucide-react|\.\.\/i18n\/[^/]+|\.\.\/hilo\/(?:markdown|dictado)\.ts|\.\/[^/]+)$/;
+  // latido.ts entra porque sólo mueve nodos por clase (los spinners): no lee ni guarda datos.
+  const importPermitido = /^(?:react|lucide-react|\.\.\/i18n\/[^/]+|\.\.\/hilo\/(?:markdown|dictado)\.ts|\.\.\/barra\/latido\.ts|\.\/[^/]+)$/;
   const archivos = readdirSync(dir);
   assert.ok(archivos.includes("Privado.tsx"));
   for (const nombre of archivos) {

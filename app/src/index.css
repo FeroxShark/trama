@@ -1301,9 +1301,7 @@ img.logo {
 .pie button[data-actividad="espera"] { background: var(--decision-fondo-fuerte); color: var(--decision-texto); }
 .pie button[data-actividad="espera"] .pie-act { background: var(--decision-relleno); color: var(--decision-sobre); }
 .pie button[data-actividad="trabajando"] .pie-act { color: var(--acento); }
-.pie button[data-actividad="trabajando"] .pie-act svg { animation: pie-girar 1.2s linear infinite; }
-@keyframes pie-girar { to { rotate: 1turn; } }
-@media (prefers-reduced-motion: reduce) { .pie button[data-actividad="trabajando"] .pie-act svg { animation: none; } }
+/* Trabajando, el ícono lo gira src/barra/latido.ts (clase `gira-arco`). */
 
 .etq {
   position: absolute;

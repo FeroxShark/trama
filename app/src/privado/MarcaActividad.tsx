@@ -5,9 +5,9 @@ import { CLAVE_ACTIVIDAD, type EstadoActividad } from "./actividad.ts";
 
 const ICONOS = { espera: Hand, trabajando: LoaderCircle, termino: Check } as const;
 
-export function IconoActividadChat({ estado, size = 12 }: { estado: EstadoActividad; size?: number }) {
+export function IconoActividadChat({ estado, size = 12, className }: { estado: EstadoActividad; size?: number; className?: string }) {
   const Icono = ICONOS[estado];
-  return <Icono size={size} strokeWidth={2.4} aria-hidden />;
+  return <Icono className={className} size={size} strokeWidth={2.4} aria-hidden />;
 }
 
 export function MarcaActividad({ estado }: { estado: EstadoActividad }) {

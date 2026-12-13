@@ -831,9 +831,7 @@
 }
 .pv-vivo-marca { display: inline-flex; color: var(--acento); }
 .pv-vivo-reloj { font-variant-numeric: tabular-nums; }
-.pv-vivo[data-clase="cargando"] .pv-vivo-marca { animation: pv-girar 1.2s linear infinite; }
-@keyframes pv-girar { to { rotate: 1turn; } }
-@media (prefers-reduced-motion: reduce) { .pv-vivo[data-clase="cargando"] .pv-vivo-marca { animation: none; } }
+/* Cargando, la marca la gira src/barra/latido.ts (clase `gira-arco`). */
 .pv-vivo[data-clase="pensar"] .pv-vivo-marca { color: var(--paso-pensar); }
 .pv-vivo[data-clase="comando"] .pv-vivo-marca { color: var(--tipo-comando); }
 .pv-vivo[data-clase="escribir"] .pv-vivo-marca { color: var(--tipo-escribir); }

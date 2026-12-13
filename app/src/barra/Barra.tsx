@@ -3109,6 +3109,7 @@ type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; activo: bo
 
 function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {
   const nombre = actividad ? `${etq} · ${tr(CLAVE_ACTIVIDAD[actividad])}` : etq;
+  useEffect(() => (actividad === "trabajando" ? latir() : undefined), [actividad]);
   return (
     <button type="button" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
       data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic}>
@@ -3120,7 +3121,7 @@ function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = nul
       ) : null}
       {actividad ? (
         <span className="pie-act" aria-hidden="true">
-          <IconoActividadChat estado={actividad} size={11} />
+          <IconoActividadChat estado={actividad} size={11} className={actividad === "trabajando" ? "gira-arco" : undefined} />
           <span className="pie-act-palabra">{tr(CLAVE_ACTIVIDAD[actividad])}</span>
         </span>
       ) : null}

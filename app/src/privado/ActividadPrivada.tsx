@@ -2,6 +2,7 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { Brain, ChevronRight, FilePenLine, FileText, Layers, LoaderCircle, MessageSquare, Terminal, Wrench } from "lucide-react";
 import type { Hace } from "../../electron/lider-arma.ts";
+import { latir } from "../barra/latido.ts";
 import { t } from "../i18n/index.ts";
 import { reloj } from "./carga.ts";
 import { actividadDe, primeraLineaPensada, ultimaLineaPensada } from "./herramientas.ts";
@@ -66,9 +67,11 @@ export function CargandoModelo({ desde, antes }: { desde: number; antes?: ReactN
     const cada = setInterval(() => setAhora(Date.now()), 500);
     return () => clearInterval(cada);
   }, []);
-  if (ahora - desde < 1000) return antes ?? null;
+  const visible = ahora - desde >= 1000;
+  useEffect(() => (visible ? latir() : undefined), [visible]);
+  if (!visible) return antes ?? null;
   return <div className="pv-vivo" data-clase="cargando">
-    <span className="pv-vivo-marca" aria-hidden><LoaderCircle size={14} /></span>
+    <span className="pv-vivo-marca gira-arco" aria-hidden><LoaderCircle size={14} /></span>
     <span className="pv-vivo-etiqueta" role="status">{t("privado.actividad.cargando")}</span>
     <span className="pv-vivo-reloj" aria-hidden>{reloj(ahora - desde)}</span>
     <span className="pv-secundario">{t("privado.actividad.cargandoCuanto")}</span>
