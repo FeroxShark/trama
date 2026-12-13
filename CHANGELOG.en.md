@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.57
 
 - Private: dictation no longer uses a folder inside the vault; more protection against file shortcuts.
 
