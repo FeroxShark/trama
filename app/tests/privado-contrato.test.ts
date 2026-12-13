@@ -105,3 +105,22 @@ test("los canales de Privado se nombran sólo en sus archivos y nunca se difunde
     }
   }
 });
+
+// Lo que escribe el modelo se muestra como texto: una etiqueta que cargue una dirección suya sacaría datos afuera.
+test("la vista de Privado no carga nada que venga del modelo: sólo miniaturas locales", () => {
+  const carpeta = new URL("../src/privado/", import.meta.url);
+  const archivos = readdirSync(carpeta, { recursive: true, encoding: "utf8" }).filter((n) => /\.(tsx?|css)$/.test(n));
+  assert.ok(archivos.includes("ChatPrivado.tsx"));
+  const miniaturas: string[] = [];
+  for (const nombre of archivos) {
+    const texto = readFileSync(new URL(nombre.replaceAll("\\", "/"), carpeta), "utf8");
+    assert.doesNotMatch(texto, /\bhref\b|\burl\(|srcset|\bposter=|<(?:iframe|video|audio|object|embed|source|link|a)[\s/>]|innerHTML|\.src\s*=|new Image\b|@import\s+url/i, nombre);
+    for (const [, valor] of texto.matchAll(/\bsrc=(\{[^}]*\}|"[^"]*"|'[^']*')/g)) miniaturas.push(`${nombre} ${valor}`);
+    assert.equal(texto.match(/<img\b/g)?.length ?? 0, texto.match(/\bsrc=/g)?.length ?? 0, `${nombre}: cada <img> con su src a la vista`);
+    // La dirección de una miniatura sale de un archivo que la persona pegó o arrastró (`blob:`) o va en `data:`.
+    if (/Adjuntos|adjuntos|ChatPrivado/.test(nombre)) {
+      for (const [, origen] of texto.matchAll(/\bvista = ([^;\n]+)/g)) assert.match(origen!, /^(?:null|URL\.createObjectURL\(|vistas\.get\(|["'`]data:)/, nombre);
+    }
+  }
+  assert.deepEqual(miniaturas.sort(), ["AdjuntosPrivado.tsx {a.vista}", "AdjuntosPrivado.tsx {vista}"]);
+});
