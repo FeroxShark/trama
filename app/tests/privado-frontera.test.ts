@@ -123,7 +123,7 @@ const PERMITIDAS: Record<string, string[]> = {
     "barrer › readdirSync(trama)", "barrer › rmSync(path.join(trama, nombre))",
     "correr › mkdir(trama)", "correr › mkdir(datosHandy)", "correr › rm(trabajo)",
   ],
-  "privado-modelo.ts": ["noVuelca › readFile(`/proc/${pid}/limits`)"],
+  "privado-modelo.ts": ["noVuelca › readFile(`/proc/${pid}/limits`)", "anotaElServidor › readFile(`/proc/${pid}/cmdline`)", "anotaElServidor › readFile(`/proc/${pid}/environ`)"],
   "privado/boveda.ts": [
     "abrir › mkdirSync(runtimeTrama)", "abrir › readFileSync(`/proc/${pid}/task/${pid}/children`)",
     "carpeta › mkdirSync(ruta)", "crear › mkdirSync(sitio.base)", 'crear › renameSync(temporal, join(sitio.base, "cifrado"))',

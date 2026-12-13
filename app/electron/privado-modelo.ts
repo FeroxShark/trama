@@ -118,6 +118,11 @@ export type DepsModelo = DepsSeleccion & {
   ctxUnit?: (unit: string) => Promise<number | null>;
   /** Pausa entre reintentos de `/props` mientras el modelo termina de cargar. */
   esperar?: (ms: number) => Promise<void>;
+  /**
+   * `true` si la unit del modelo o el proceso que escucha en ese puerto llevan una opción que deja los prompts en el
+   * disco o en el journal (ver {@link anotaPrompts}).
+   */
+  anota?(puerto: number, unit?: string): Promise<boolean>;
   /** El proceso que escucha en ese puerto del loopback no puede volcar memoria. */
   sinVolcado(puerto: number): Promise<boolean>;
 };
@@ -162,6 +167,57 @@ async function protegerDelVolcado(puerto: number): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Opciones de llama-server que guardan prompts o el estado del chat, sin importar su valor. */
+const OPCIONES_QUE_ANOTAN = new Set([
+  "-v", "--verbose", "--log-verbose", "--verbose-prompt", "--log-file", "--log-prompts", "--log-prompts-dir", "--slot-save-path",
+]);
+/** Las que ponen un nivel: hasta 3 (info, el de fábrica) no salen los prompts. */
+const OPCIONES_DE_NIVEL = new Set(["-lv", "--verbosity", "--log-verbosity"]);
+const VARIABLES_QUE_ANOTAN = ["LLAMA_ARG_SLOT_SAVE_PATH", "LLAMA_ARG_LOG_FILE", "LLAMA_LOG_FILE", "LLAMA_ARG_LOG_PROMPTS_DIR"];
+const VARIABLES_DE_NIVEL = ["LLAMA_ARG_LOG_VERBOSITY", "LLAMA_LOG_VERBOSITY"];
+const nivelAlto = (valor: string) => !/^-?\d+$/.test(valor) || Number(valor) > 3;
+
+/** `argv` de llama-server y su entorno (`NOMBRE=valor`): `true` si algo de ahí deja los prompts guardados. */
+export function anotaPrompts(argv: readonly string[], entorno: readonly string[] = []): boolean {
+  const enArgv = argv.some((a, i) => {
+    const [opcion, valor] = a.split(/=(.*)/s);
+    if (OPCIONES_QUE_ANOTAN.has(opcion!)) return true;
+    return OPCIONES_DE_NIVEL.has(opcion!) && nivelAlto(valor ?? argv[i + 1] ?? "");
+  });
+  return enArgv || entorno.some((v) => {
+    const [nombre, valor = ""] = v.split(/=(.*)/s);
+    if (!valor) return false;
+    return VARIABLES_QUE_ANOTAN.includes(nombre!) || (VARIABLES_DE_NIVEL.includes(nombre!) && nivelAlto(valor));
+  });
+}
+
+/** El argv y las variables de `systemctl --user show -p ExecStart -p Environment <unit>`. */
+export function lineaDeUnit(salida: string): { argv: string[]; entorno: string[] } {
+  const argv = Array.from(salida.matchAll(/argv\[\]=(.*?) ; ignore_errors=/g), (m) => m[1]!.split(/\s+/)).flat();
+  const entorno = /^Environment=(.*)$/m.exec(salida)?.[1] ?? "";
+  return { argv, entorno: Array.from(entorno.matchAll(/(?:^|[\s"])([A-Z_][A-Z0-9_]*=[^\s"]*)/g), (m) => m[1]!) };
+}
+
+/** Ante cualquier duda, `true`. Lo de la unit se lee antes que el proceso, que trae las variables ya reemplazadas. */
+async function anotaElServidor(puerto: number, unit: string | undefined, env: NodeJS.ProcessEnv): Promise<boolean> {
+  try {
+    if (unit) {
+      const { argv, entorno } = lineaDeUnit(await salidaDe("systemctl", ["--user", "show", "-p", "ExecStart", "-p", "Environment", unit], env));
+      if (anotaPrompts(argv, entorno)) return true;
+    }
+    const pids = pidsQueEscuchan(await salidaDe("ss", ["-H", "-ltnp", `sport = :${puerto}`]));
+    if (!pids.length) return true;
+    for (const pid of pids) {
+      const argv = (await readFile(`/proc/${pid}/cmdline`, "utf8")).split("\0");
+      const entorno = (await readFile(`/proc/${pid}/environ`, "utf8")).split("\0");
+      if (anotaPrompts(argv, entorno)) return true;
+    }
+    return false;
+  } catch {
+    return true;
   }
 }
 
@@ -262,6 +318,7 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
       }
       return p;
     },
+    anota: async (puerto, unit) => process.platform !== "linux" || anotaElServidor(puerto, unit, env),
     sinVolcado: async (puerto) => process.platform === "linux" && protegerDelVolcado(puerto),
   };
 }
@@ -408,13 +465,15 @@ async function leerCtxConReintento(propsUrl: string, d: Pick<DepsModelo, "leerCt
 export async function modeloPrivado(local: string | null, d: DepsModelo = depsModeloDeVerdad()): Promise<ModeloPrivado> {
   let resultado: ModeloPrivado;
   let estado: number | null;
+  let unit: string | undefined;
   try {
     const elegido = elegirModeloPrivado(local, d);
     if (!elegido) throw new ErrorModelo("modelo");
     if (elegido.tipo === "qwen4" || elegido.tipo === "qwen4-sc") {
       const { url, modelo } = elegido.local;
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
-      await d.levantarQwen4(elegido.local, unitDeQwen(elegido.tipo));
+      unit = unitDeQwen(elegido.tipo);
+      await d.levantarQwen4(elegido.local, unit);
       estado = await d.sondear(new URL("/slots", url).href);
       const propsUrl = new URL("/props", url).href;
       const ctx = estado === 200 ? null : await leerCtxConReintento(propsUrl, d);
@@ -434,6 +493,8 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
   }
   if (estado === 200) throw new ErrorModelo("slots");
   // `resultado.url` ya pasó por puertoLoopback en los dos caminos.
+  // Con el mismo código que `/slots`: en los dos casos el modelo deja ver lo que se le manda.
+  if (await d.anota?.(puertoLoopback(resultado.url)!, unit)) throw new ErrorModelo("slots");
   if (!(await d.sinVolcado(puertoLoopback(resultado.url)!))) throw new ErrorModelo("volcado");
   return resultado;
 }

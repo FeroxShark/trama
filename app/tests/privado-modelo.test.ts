@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
-import { CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
@@ -205,7 +205,7 @@ test("Privado ofrece y usa Qwen 4 con la unit instalada y modelos.json sin local
     return hacer ? hacer() : new Response(null, { status: 404 });
   });
   // Nunca `ss` ni `prlimit` de verdad en una prueba.
-  const deVerdad = { ...depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home), sinVolcado: async () => true };
+  const deVerdad = { ...depsModeloDeVerdad({ ...env, XDG_CONFIG_HOME: xdg }, home), sinVolcado: async () => true, anota: async () => false };
   assert.deepEqual(await modeloPrivado(null, deVerdad), {
     ...qwen4, ctx: 131072, effort: "medium",
   });
@@ -335,7 +335,7 @@ test("Privado arranca Qwen 4 con Moonlight conectado si no hay un juego en curso
         return new Response(null, { status: 404 });
       });
       const env = { TRAMA_MODELOS: ruta, PATH: home, MARCA: marca };
-      const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true };
+      const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
       assert.deepEqual(await modeloPrivado(null, d), { ...qwen4, ctx: 131072, effort: "medium" });
       assert.equal(readFileSync(marca, "utf8"), UNIT_QWEN4);
     });
@@ -353,7 +353,7 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
     const estado = { modos: [{ id: "rendimiento", gaming: { activo: true } }, { id: "viaje", detalle: "Moonlight conectado" }] };
     writeFileSync(join(home, "modo"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(estado)}'\n`, { mode: 0o700 });
     sub.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
-    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home, MARCA: marca }, home), declarados: () => [], sinVolcado: async () => true };
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home, MARCA: marca }, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
     await assert.rejects(modeloPrivado(null, d), { codigo: "gpu-ocupada", message: "gpu-ocupada" });
     assert.throws(() => readFileSync(marca), { code: "ENOENT" });
   });
@@ -366,7 +366,7 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
     writeFileSync(join(home, "systemctl"), '#!/bin/sh\ncase "$2" in\n  is-active) exit 3 ;;\n  start) exit 1 ;;\nesac\n', { mode: 0o700 });
     writeFileSync(join(home, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
     sub.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
-    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true };
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
     await assert.rejects(modeloPrivado(null, d), { codigo: "arranque", message: "arranque" });
   });
 
@@ -383,7 +383,7 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
       if (sondas === 2) setImmediate(() => sub.mock.timers.tick(300_000));
       return new Response(null, { status: 503 });
     });
-    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true };
+    const d = { ...depsModeloDeVerdad({ TRAMA_MODELOS: ruta, PATH: home }, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
     await assert.rejects(modeloPrivado(null, d), { codigo: "espera", message: "espera" });
   });
 });
@@ -465,7 +465,7 @@ test("Privado detecta la unit de Qwen 4 sin censura y la arranca por defecto", {
     return new Response(null, { status: 404 });
   });
   const env = { TRAMA_MODELOS: ruta, HILOS_LLAMA_URL: qwen4.url, XDG_CONFIG_HOME: xdg, PATH: home, MARCA: marca };
-  const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true };
+  const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
   assert.deepEqual(opcionesModeloPrivado(d), [
     { id: QWEN4_SC, nombre: "Qwen 4 sin censura" },
     { id: "ollama:qwen4", nombre: "Qwen 4" },
@@ -633,4 +633,29 @@ test("depsModeloDeVerdad lee LLAMA_CTX de la unit una sola vez y cae a 131072 si
   assert.equal(await d.ctxUnit!(UNIT_QWEN4), null);
   const lineas = readFileSync(llamadas, "utf8").trim().split("\n");
   assert.equal(lineas.length, 2);
+});
+
+test("una opción que guarda los prompts en disco o en el journal frena el modelo", async () => {
+  const base = ["llama-server", "-m", "modelo.gguf", "--port", "8080", "-ctk", "q8_0"];
+  for (const extra of [
+    ["--slot-save-path", "/x"], ["--slot-save-path=/x"], ["--verbose"], ["-v"], ["--log-file", "/x"], ["--log-verbose"],
+    ["--log-prompts"], ["--log-prompts-dir", "/x"], ["--verbose-prompt"], ["-lv", "4"], ["--verbosity=5"], ["--log-verbosity"],
+  ]) assert.equal(anotaPrompts([...base, ...extra]), true, extra.join(" "));
+  for (const extra of [[], ["-lv", "1"], ["--log-verbosity=3"], ["--log-disable"], ["--log-timestamps"]]) {
+    assert.equal(anotaPrompts([...base, ...extra]), false, extra.join(" "));
+  }
+  for (const v of ["LLAMA_ARG_SLOT_SAVE_PATH=/x", "LLAMA_ARG_LOG_FILE=/x", "LLAMA_LOG_FILE=/x", "LLAMA_ARG_LOG_VERBOSITY=4", "LLAMA_LOG_VERBOSITY=10"]) {
+    assert.equal(anotaPrompts(base, [v]), true, v);
+  }
+  assert.equal(anotaPrompts(base, ["LLAMA_ARG_LOG_VERBOSITY=1", "LLAMA_ARG_ENDPOINT_SLOTS=0", "LLAMA_ARG_LOG_FILE="]), false);
+  const { d } = dobles({});
+  await assert.rejects(modeloPrivado(null, { ...d, anota: async () => true }), { codigo: "slots" });
+});
+
+test("de la unit salen el argv del ExecStart y sus variables", () => {
+  const salida = "Environment=LLAMA_CTX=131072 \"LLAMA_ARG_LOG_VERBOSITY=1\"\n"
+    + "ExecStart={ path=/opt/llama-server ; argv[]=/opt/llama-server -m m.gguf --log-file /tmp/x ; ignore_errors=no ; start_time=[n/a] }\n";
+  const { argv, entorno } = lineaDeUnit(salida);
+  assert.deepEqual(argv, ["/opt/llama-server", "-m", "m.gguf", "--log-file", "/tmp/x"]);
+  assert.deepEqual(entorno, ["LLAMA_CTX=131072", "LLAMA_ARG_LOG_VERBOSITY=1"]);
 });
