@@ -3,7 +3,9 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { join } from "node:path";
 import type { Evento } from "../lider-arma.ts";
 
-export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
+/** Qué programa corre el chat: se elige al crearlo y no cambia. */
+export type Arnes = "claude" | "dsh";
+export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes: Arnes };
 type Registro = { v: 1; proyectos: string[]; chats: Chat[] };
 export type Item = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
 type Codigo = "registro" | "nombre" | "falta";
@@ -88,8 +90,11 @@ export function listar(raiz: string): Registro {
       || !r.proyectos.includes("general") || !r.proyectos.every((p) => typeof p === "string" && nombreValido(p))
       || new Set(r.proyectos).size !== r.proyectos.length
       || !r.chats.every((c) => c && typeof c.id === "string" && idValido(c.id) && typeof c.titulo === "string"
-        && r.proyectos.includes(c.proyecto) && entero(c.creado) && entero(c.tocado) && entero(c.turnos))
+        && r.proyectos.includes(c.proyecto) && entero(c.creado) && entero(c.tocado) && entero(c.turnos)
+        && [undefined, "claude", "dsh"].includes(c.arnes))
       || new Set(r.chats.map((c) => c.id)).size !== r.chats.length) throw new ErrorRegistro("registro");
+    // Un chat de antes de que hubiera arneses es de Claude.
+    for (const c of r.chats) c.arnes ??= "claude";
     return r;
   });
 }
@@ -122,14 +127,15 @@ export function crearProyecto(raiz: string, nombre: string): void {
   });
 }
 
-export function nuevoChat(raiz: string, proyecto: string): { id: string } {
+export function nuevoChat(raiz: string, proyecto: string, arnes: Arnes = "claude"): { id: string } {
   return enDisco(() => {
+    if (arnes !== "claude" && arnes !== "dsh") throw new ErrorRegistro("falta");
     const registro = listar(raiz);
     if (!registro.proyectos.includes(proyecto)) throw new ErrorRegistro("falta");
     enCarpeta(raiz, ["proyectos", proyecto], true, () => {});
     const id = randomUUID();
     const ahora = Date.now();
-    registro.chats.push({ id, titulo: "", proyecto, creado: ahora, tocado: ahora, turnos: 0 });
+    registro.chats.push({ id, titulo: "", proyecto, creado: ahora, tocado: ahora, turnos: 0, arnes });
     guardar(raiz, registro);
     return { id };
   });

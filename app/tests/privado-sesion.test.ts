@@ -61,6 +61,23 @@ test("el registro privado crea, guarda y borra chats sin dejar temporales", (t) 
   assert.equal(readFileSync(archivo, "utf8"), "{roto");
 });
 
+test("el registro privado guarda el arnés del chat y un registro viejo vale claude", (t) => {
+  const raiz = carpeta(t);
+  const viejo = { id: "11111111-2222-4333-8444-555555555555", titulo: "", proyecto: "general", creado: 1, tocado: 1, turnos: 0 };
+  const archivo = join(raiz, "registro.json");
+  const escribir = (chat: object) => writeFileSync(archivo, JSON.stringify({ v: 1, proyectos: ["general"], chats: [chat] }));
+  escribir(viejo);
+  assert.equal(registro.listar(raiz).chats[0].arnes, "claude");
+  registro.nuevoChat(raiz, "general", "dsh");
+  registro.nuevoChat(raiz, "general");
+  assert.deepEqual(registro.listar(raiz).chats.map((c) => c.arnes), ["claude", "dsh", "claude"]);
+  assert.throws(() => registro.nuevoChat(raiz, "general", "otro" as registro.Arnes), { message: "falta" });
+  for (const arnes of ["otro", null, 1]) {
+    escribir({ ...viejo, arnes });
+    assert.throws(() => registro.listar(raiz), { message: "registro" }, String(arnes));
+  }
+});
+
 test("el registro privado rechaza enlaces que sacan la escritura de la bóveda", { skip: process.platform !== "linux" }, (t) => {
   const raiz = carpeta(t);
   const afuera = carpeta(t);
