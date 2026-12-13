@@ -41,7 +41,7 @@ test("anotar crea el archivo con las secciones y la hora, sin leerlo antes", asy
   assert.equal(seccion(md, "Objetivo"), "Arreglar el lag");
   assert.match(seccion(md, "Pedidos de Ferox")!, /^- \d\d-\d\d \d\d:\d\d · que no se pierda nada$/);
   assert.match(seccion(md, "Hecho")!, /· lancé el worker$/);
-  assert.match(seccion(md, "Pendiente")!, /- \[ \] p1 · .* · probar en la laptop \(#2962\)\n- \[ \] p2 · .* · avisar a Gonza$/);
+  assert.match(seccion(md, "Pendiente")!, /- \[ \] p1 · .* · probar en la laptop \(#2962\)\n- \[ \] p2 · .* · avisar a Gonza\n_Sin número del tablero: p2\./);
   assert.equal(seccion(md, "No perder"), "- no tocar main");
   assert.equal(seccion(md, "En curso"), "_(nada)_");
 });
@@ -63,6 +63,10 @@ test("lo anotado se acumula, cerrar marca el pendiente y no renumera", async (t)
   assert.match(md, /- \[ \] p2 · .* · dos/);
   assert.match(md, /- \[ \] p3 · .* · tres/);
   assert.match(md, /Pendiente \(2 abiertos\)/);
+  // los abiertos sin número del tablero se ofrecen (y esa línea no se vuelve «pendiente» al releer)
+  assert.match(md, /_Sin número del tablero: p2, p3\. /);
+  await pa(["--sesion", "anotar", "--hecho", "otro"], env);
+  assert.equal((readFileSync(ruta(env), "utf8").match(/Sin número del tablero/g) ?? []).length, 1);
 });
 
 test("errores de uso: sin sesión, sin texto y --tablero suelto", async (t) => {

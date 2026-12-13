@@ -5,10 +5,11 @@
 //     `[[/nota-compactar]]`. Si el uso bajó de la mitad del umbral y la marca existe, la borra.
 //   - PostToolUse / UserPromptSubmit / PreCompact («copiar»): guarda el último bloque `[[nota-compactar]]…[[/nota-compactar]]`
 //     del asistente en `<estado>/notas/<session_id>.md` (modo 0600) si difiere de lo guardado.
-//   - SessionStart con `source === "compact"` («devolver»): devuelve la nota (de `.md` o, si falta, de la cola del transcript)
-//     recortada a 12 000 caracteres y borra `.pedida`. Otros `source`: no hace nada.
+//   - SessionStart con `source === "compact"` («devolver»): devuelve la bitácora de la sesión del líder (`<estado>/sesiones/<session_id>.md`,
+//     la arma `pa --sesion`; recortada a 8 000 caracteres) y, si hay, la nota (de `.md` o, si falta, de la cola del transcript) recortada a
+//     12 000 caracteres, y borra `.pedida`. Con bitácora, el pedido de nota no repite lo que ya está ahí. Otros `source`: no hace nada.
 // Barato (lee sólo los últimos ~256 KB del transcript), ignora subagentes (`isSidechain`), nunca bloquea y siempre sale con 0.
-import { chmodSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -407,6 +408,8 @@ export async function decidir({
   const archivoMarca = path.join(dirNotas, `${sesion}.pedida`);
   const archivoSugerida = path.join(dirNotas, `${sesion}.sugerida`);
   const archivoNota = path.join(dirNotas, `${sesion}.md`);
+  // La bitácora de la sesión del líder (`pa --sesion`): la arma `pa`, no este hook; acá sólo se lee.
+  const archivoSesion = path.join(hilos, "sesiones", `${sesion}.md`);
   const archivoDevuelta = path.join(dirNotas, `${sesion}.devuelta.md`);
   const archivoFirma = path.join(dirNotas, `${sesion}.devuelta.firma`);
   const candadoDevuelta = path.join(dirNotas, `${sesion}.devuelta.lock.d`);
@@ -431,7 +434,15 @@ export async function decidir({
     try {
       hayArchivo = statSync(archivoNota).isFile();
     } catch {}
-    if (!hayArchivo && !hallada) return null;
+    let sesionTxt = "";
+    let sesionMin = null;
+    try {
+      sesionTxt = readFileSync(archivoSesion, "utf8").trim();
+      sesionMin = Math.max(0, Math.floor((ahoraMs - statSync(archivoSesion).mtimeMs) / 60_000));
+    } catch {
+      sesionTxt = "";
+    }
+    if (!hayArchivo && !hallada && !sesionTxt) return null;
 
     let nota = "";
     let minutos = null;
@@ -484,8 +495,8 @@ export async function decidir({
       } catch {
         /* sin archivo: cae al transcript */
       }
-      if (!nota) {
-        if (!hallada) return null;
+      if (!nota && !hallada && !sesionTxt) return null;
+      if (!nota && hallada) {
         const firma = `${hallada.ciclo ?? 0}:${hallada.texto}`;
         let previa = null;
         try {
@@ -514,13 +525,13 @@ export async function decidir({
         rmdirSync(candadoDevuelta);
       } catch {}
     }
-    const { textoDevolucionNota } = await cargarTextos();
-    return {
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        additionalContext: textoDevolucionNota({ idioma: idioma ?? idiomaDeLaApp(hilos), nota, minutos, archivo }),
-      },
-    };
+    const { textoDevolucionNota, textoDevolucionSesion } = await cargarTextos();
+    const idiomaFinal = idioma ?? idiomaDeLaApp(hilos);
+    // La bitácora va primero (es la fuente de verdad de lo pendiente); la nota queda como complemento de lo que falte.
+    const partes = [];
+    if (sesionTxt) partes.push(textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion }));
+    if (nota) partes.push(textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo }));
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: partes.join("\n\n---\n\n") } };
   }
 
   // El `PostToolUse` de un subagente no debe copiar notas ajenas ni gastar `.pedida`/`.sugerida`.
@@ -566,7 +577,7 @@ export async function decidir({
     return {
       hookSpecificOutput: {
         hookEventName,
-        additionalContext: textoPedidoNota({ idioma: idiomaFinal }),
+        additionalContext: textoPedidoNota({ idioma: idiomaFinal, sesion: existsSync(archivoSesion) }),
       },
     };
   }
@@ -584,7 +595,7 @@ export async function decidir({
     return {
       hookSpecificOutput: {
         hookEventName,
-        additionalContext: textoPedidoNotaSuave({ idioma: idiomaFinal, pct }),
+        additionalContext: textoPedidoNotaSuave({ idioma: idiomaFinal, pct, sesion: existsSync(archivoSesion) }),
       },
     };
   }

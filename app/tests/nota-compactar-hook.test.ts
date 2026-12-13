@@ -810,3 +810,50 @@ test("ultimoUsoDeLineas: con advisor mide la última llamada, no la suma del men
   const sinIteraciones = JSON.stringify({ type: "assistant", message: { model: "claude-opus-5-5", usage: { input_tokens: 1, cache_read_input_tokens: 99, cache_creation_input_tokens: 0 } } });
   assert.equal(hookMod.ultimoUsoDeLineas([sinIteraciones]).tokens, 100);
 });
+
+test("SessionStart(compact) devuelve la bitácora de la sesión (sesiones/<id>.md) antes de la nota, y sola si no hay nota", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "ses.jsonl");
+  const notas = path.join(dir, "notas");
+  mkdirSync(notas, { recursive: true });
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  const bit = path.join(dir, "sesiones", "ses.md");
+  writeFileSync(bit, "# Sesión de x\n\n## Pendiente (1 abiertos)\n- [ ] p1 · 12-13 10:00 · probar (#2962)\n");
+  const mtime = statSync(bit).mtimeMs;
+
+  // sólo bitácora (sin nota ni transcript): igual la devuelve
+  const sola = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "ses", transcript: tr, hilos: dir, ahoraMs: mtime + 4 * 60_000, idioma: "es" });
+  const t1 = sola?.hookSpecificOutput.additionalContext ?? "";
+  assert.match(t1, /^Bitácora de la sesión \(.*sesiones[\\/]ses\.md\); actualizada hace 4 min\. Es la fuente de verdad/);
+  assert.match(t1, /- \[ \] p1 · 12-13 10:00 · probar \(#2962\)$/);
+  assert.doesNotMatch(t1, /Nota que te escribiste/);
+
+  // con nota: primero la bitácora, después la nota
+  writeFileSync(path.join(notas, "ses.md"), "## Objetivo\nlo que falta");
+  const ambas = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "ses", transcript: tr, hilos: dir, ahoraMs: mtime + 4 * 60_000, idioma: "en" });
+  const t2 = ambas?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(t2.indexOf("Session log") === 0 && t2.indexOf("Note you wrote to yourself") > t2.indexOf("probar"), t2);
+  assert.match(t2, /\n\n---\n\nNote you wrote to yourself before compacting/);
+
+  // sin bitácora, todo sigue como antes (otra sesión)
+  assert.equal(await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "otra", transcript: tr, hilos: dir, idioma: "es" }), null);
+
+  // una bitácora enorme se recorta con aviso
+  writeFileSync(bit, `# Sesión\n${"- linea larga ".repeat(2000)}\n`);
+  const grande = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "ses", transcript: tr, hilos: dir, idioma: "es" });
+  assert.ok((grande?.hookSpecificOutput.additionalContext.length ?? 0) <= 8000);
+  assert.match(grande?.hookSpecificOutput.additionalContext ?? "", /\[bitácora recortada a 8000 caracteres; completa en /);
+});
+
+test("con bitácora de sesión el pedido de nota no repite lo que ya está ahí", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "p.jsonl");
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "hola" }], { input_tokens: 100, cache_read_input_tokens: 180_000 })]);
+  const sin = await hookMod.decidir({ evento: "PostToolUse", sesion: "p1", transcript: tr, umbral: 170_000, hilos: dir, idioma: "es" });
+  assert.doesNotMatch(sin?.hookSpecificOutput.additionalContext ?? "", /bitácora de sesión/);
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  writeFileSync(path.join(dir, "sesiones", "p2.md"), "# Sesión\n");
+  const con = await hookMod.decidir({ evento: "PostToolUse", sesion: "p2", transcript: tr, umbral: 170_000, hilos: dir, idioma: "es" });
+  assert.match(con?.hookSpecificOutput.additionalContext ?? "", /Este chat ya lleva una bitácora de sesión \(`pa --sesion`\)/);
+  assert.match(con?.hookSpecificOutput.additionalContext ?? "", /^\[Trama · contexto\] Te queda poco espacio/);
+});

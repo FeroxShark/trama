@@ -52,7 +52,8 @@ export const rutaSesion = (pa: Pick<Pa, "env" | "home" | "plat">, id: string) =>
 // ---------------------------------------------------------------- las secciones que escribe el líder
 
 const vacioManual = (): Manual => ({ objetivo: [], pedidos: [], hecho: [], pendiente: [], noPerder: [] });
-const NADA = /^_?\(nada\)_?$/;
+/** Líneas que arma `pa` (el «(nada)» y los avisos en cursiva): no son del líder y no se guardan. */
+const DE_PA = /^_.*_$/;
 
 /** Lee las secciones manuales de un `sesion.md` (lo demás se vuelve a armar). Las líneas se guardan tal cual. */
 export function leerManual(texto: string): Manual {
@@ -65,7 +66,7 @@ export function leerManual(texto: string): Manual {
       actual = t.startsWith("objetivo") ? m.objetivo : t.startsWith("pedidos") ? m.pedidos : t.startsWith("hecho") ? m.hecho : t.startsWith("pendiente") ? m.pendiente : t.startsWith("no perder") ? m.noPerder : null;
       continue;
     }
-    if (actual && linea.trim() && !NADA.test(linea.trim())) actual.push(linea.replace(/\s+$/, ""));
+    if (actual && linea.trim() && !DE_PA.test(linea.trim())) actual.push(linea.replace(/\s+$/, ""));
   }
   return m;
 }
@@ -205,6 +206,7 @@ const bloque = (titulo: string, lineas: string[]) => [`## ${titulo}`, ...(lineas
 export function armarTexto(o: { nombre: string; id: string; dueno: string; m: Manual; auto: Auto; ahora?: Date }): string {
   const { m, auto } = o;
   const abiertos = pendientes(m).filter((p) => !p.hecho).length;
+  const huerfanos = sinTablero(m);
   return [
     `# Sesión de ${o.nombre || "líder"} · ${o.id}`,
     `_Actualizada ${sello(o.ahora ?? new Date())}. En curso, Espera integración e Integrado los arma \`pa\` solo; el resto se anota con \`pa --sesion anotar\` (ver \`pa --ayuda\`)._`,
@@ -215,7 +217,7 @@ export function armarTexto(o: { nombre: string; id: string; dueno: string; m: Ma
     ...bloque("Espera integración", auto.espera),
     ...bloque("Integrado", auto.integrado),
     ...bloque("Hecho", m.hecho),
-    ...bloque(`Pendiente (${abiertos} abiertos)`, m.pendiente),
+    ...bloque(`Pendiente (${abiertos} abiertos)`, [...m.pendiente, ...(huerfanos.length ? [`_Sin número del tablero: ${huerfanos.map((p) => `p${p.n}`).join(", ")}. Lo que tiene que sobrevivir a la sesión va al tablero (\`tablero agregar\`) o se enlaza con \`--tablero N\`._`] : [])]),
     ...bloque("No perder", m.noPerder),
   ].join("\n");
 }
