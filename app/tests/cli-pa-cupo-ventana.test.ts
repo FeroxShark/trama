@@ -35,7 +35,7 @@ function sandbox(): { env: Env; estado: string } {
   return { env, estado };
 }
 
-function repartoFalso(o: { elegir?: object; tabla?: object }): Reparto {
+function repartoFalso(o: { elegir?: object; tabla?: object; sustituir?: object }): Reparto {
   return {
     ruta: "/falso/reparto",
     ejecutable: () => true,
@@ -44,14 +44,17 @@ function repartoFalso(o: { elegir?: object; tabla?: object }): Reparto {
     tabla: async () => (o.tabla ? JSON.stringify(o.tabla) : ""),
     cuentaPara: async () => "",
     plan: () => 0,
+    ...(o.sustituir !== undefined
+      ? { sustituir: async () => ({ rc: (o.sustituir as { sustituir?: boolean }).sustituir ? 0 : 1, salida: JSON.stringify(o.sustituir) }) }
+      : {}),
   };
 }
 
-async function pa(argv: string[], env: Env, rep: Reparto): Promise<{ rc: number; e: string; l: Llamada | null }> {
+async function pa(argv: string[], env: Env, rep: Reparto, extra: Partial<Deps> = {}): Promise<{ rc: number; e: string; l: Llamada | null }> {
   let e = "";
   let l: Llamada | null = null;
   const io = { out: () => {}, err: (t: string) => void (e += t) };
-  const deps: Deps = { reparto: () => rep, proyecto: { lanzar: (x: Llamada) => ((l = x), 0) } };
+  const deps: Deps = { reparto: () => rep, proyecto: { lanzar: (x: Llamada) => ((l = x), 0) }, ...extra };
   const rc = await main(argv, env, io, deps);
   return { rc, e, l };
 }
@@ -113,6 +116,43 @@ test("-m claude-* con la semanal llena que vuelve en 1 h espera (75 en primer pl
   assert.match(g5.e, new RegExp(`gemini-4-neon-high: 5 h llena: vuelve ${hm(pronto)}`));
   const g7 = await pa(["demo", "-m", "gemini-4-neon-high", TAREA], d.env, repartoFalso({ tabla: filaG("7d"), elegir: alt }));
   assert.doesNotMatch(g7.e, /No lanzo: con --async queda en cola/);
+});
+
+test("-m claude-sonnet con 5 h llena que vuelve pronto y agy con cupo sustituye antes de encolar (primer plano y --async)", async () => {
+  const pronto = en(1);
+  const tabla = {
+    modelos: [
+      { id: "claude-sonnet-5-5", cupo_libre: 0.01, vuelve: pronto, ventanas: [{ id: "5h", libre: 0.01, vuelve: pronto }, { id: "7d", libre: 0.6, vuelve: en(80) }] },
+    ],
+  };
+  const sustituirOk = { sustituir: true, a: "agy:claude-sonnet-5-5-high", motivo: "agy 85 % libre" };
+  const motores = { chequearGemini: async () => "" };
+
+  // En primer plano sustituye y corre por agy en vez de salir 75.
+  const d1 = sandbox();
+  const fg = await pa(["demo", "-m", "claude-sonnet-5-5", TAREA], d1.env, repartoFalso({ tabla, sustituir: sustituirOk }), { motores });
+  assert.equal(fg.rc, 0, fg.e);
+  assert.equal(fg.l?.modelo, "agy:claude-sonnet-5-5-high");
+  assert.equal(fg.l?.motor, "agy");
+  assert.equal(d1.env.PA_ESPERA_HASTA, undefined);
+
+  // Con --async tampoco encola esperando el reinicio de Claude si sustituyó por agy.
+  const d2 = sandbox();
+  const bg = await pa(["demo", "--async", "-m", "claude-sonnet-5-5", TAREA], d2.env, repartoFalso({ tabla, sustituir: sustituirOk }), { motores });
+  assert.equal(bg.rc, 0, bg.e);
+  assert.equal(bg.l?.modelo, "agy:claude-sonnet-5-5-high");
+  assert.equal(bg.l?.motor, "agy");
+  assert.equal(d2.env.PA_ESPERA_HASTA, undefined);
+  assert.doesNotMatch(bg.e, /queda en cola/);
+
+  // Con --exacto o sin sustitución sigue encolando (75 en primer plano).
+  const d3 = sandbox();
+  const ex = await pa(["demo", "-m", "claude-sonnet-5-5", "--exacto", TAREA], d3.env, repartoFalso({ tabla, sustituir: sustituirOk }), { motores });
+  assert.equal(ex.rc, 75, ex.e);
+
+  const d4 = sandbox();
+  const noSust = await pa(["demo", "-m", "claude-sonnet-5-5", TAREA], d4.env, repartoFalso({ tabla, sustituir: { sustituir: false, motivo: "agy lleno" } }), { motores });
+  assert.equal(noSust.rc, 75, noSust.e);
 });
 
 test("frenoDeModelo: la ventana llena de la fila de --tabla; de varias cuentas, la que vuelve antes", () => {

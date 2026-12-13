@@ -524,13 +524,33 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     l.modelo = l.tipo === "mecanico" && !l.leer && !l.seguir ? "claude-haiku-5-5" : "claude-sonnet-5-5";
   }
   if (l.repartoFallo) io.err(`pa: reparto falló (${l.repartoFallo}); sigo con ${l.modelo}.\n`);
-  // Sin -m, pa sigue con lo que sugiere la tabla, pero lo avisa. Con -m, reparto sólo interviene si ese modelo no tiene cupo.
+  // --- Un -m claude-* (opus o sonnet) con el mismo modelo por agy y más cupo libre allá: corre por agy (el cupo de Claude es de la semana de la
+  // persona). --exacto lo evita; frontend y diseno (necesitan Skill), xhigh/max, --seguir, --aca, --mcp y --max-budget-usd quedan en Claude.
+  // Se resuelve antes de decidir la cola por ventana llena: si sustituye, corre por agy sin esperar el reinicio de Claude ni salir 75.
+  // El candado de siempre sigue: si agy no puede correr (plugin, privacidad), cae al equivalente Claude. Cada sustitución se anota (reparto --registrar).
+  l.sustituidoDe = "";
+  if (
+    l.lanza && !l.seguir && !env.PA_ASYNC && l.modeloPedido && !l.exacto && !l.aca && !l.conMcp && !l.maxBudget && (l.tarea || l.actualizar) &&
+    /^claude-(opus|sonnet)-/i.test(l.modelo) && reparto.sustituir && reparto.ejecutable() && modelos.reparto() === "auto" && !l.vinoDeReparto
+  ) {
+    const r = await reparto.sustituir(l.modelo, { tipo: l.tipo || (l.leer ? "lectura" : ""), effort: l.esfuerzo.toLowerCase() });
+    const j = r.rc === 0 && r.salida ? json(r.salida) : null;
+    if (j && j.sustituir === true && texto(j.a)) {
+      io.err(`pa: ${l.modelo} → ${texto(j.a)}: ${texto(j.motivo)}. Con --exacto corre tal cual.\n`);
+      l.sustituidoDe = l.modelo;
+      l.modelo = texto(j.a);
+      l.esfuerzoFlag = false;
+      sacarEffort();
+    }
+  }
+
+  // Sin -m, pa sigue con lo que sugiere la tabla, pero lo avisa. Con -m (sin sustituir), reparto sólo interviene si ese modelo no tiene cupo.
   if (l.lanza && !l.seguir && !env.PA_ASYNC) {
     if (!l.modeloPedido) {
       io.err(
         `pa: aviso: sin -m. Sigo con ${l.modelo}${conEffort()} (lo sugirió la tabla). 'reparto --resumen' lista las opciones con inteligencia, costo y cupo.\n`,
       );
-    } else if (reparto.ejecutable() && modelos.reparto() === "auto") {
+    } else if (!l.sustituidoDe && reparto.ejecutable() && modelos.reparto() === "auto") {
       const tabla = await tablaReparto(deps);
       const vuelve = sinCupoHasta(tabla, l.modelo);
       // la ventana que lo frena vuelve pronto: la de 5 h con cualquier -m, la semanal sólo con un claude-* pedido a mano
@@ -550,25 +570,6 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         );
         if (l.politica.sinCupo === "fallar") corta(pa, 96, `pa: modelos.json dice sin_cupo=fallar (${l.politica.sinCupoDe}): no lanzo con ${l.modelo}.`);
       }
-    }
-  }
-
-  // --- Un -m claude-* (opus o sonnet) con el mismo modelo por agy y más cupo libre allá: corre por agy (el cupo de Claude es de la semana de la
-  // persona). --exacto lo evita; frontend y diseno (necesitan Skill), xhigh/max, --seguir, --aca, --mcp y --max-budget-usd quedan en Claude.
-  // El candado de siempre sigue: si agy no puede correr (plugin, privacidad), cae al equivalente Claude. Cada sustitución se anota (reparto --registrar).
-  l.sustituidoDe = "";
-  if (
-    l.lanza && !l.seguir && !env.PA_ASYNC && l.modeloPedido && !l.exacto && !l.aca && !l.conMcp && !l.maxBudget && (l.tarea || l.actualizar) &&
-    /^claude-(opus|sonnet)-/i.test(l.modelo) && reparto.sustituir && reparto.ejecutable() && modelos.reparto() === "auto" && !l.vinoDeReparto
-  ) {
-    const r = await reparto.sustituir(l.modelo, { tipo: l.tipo || (l.leer ? "lectura" : ""), effort: l.esfuerzo.toLowerCase() });
-    const j = r.rc === 0 && r.salida ? json(r.salida) : null;
-    if (j && j.sustituir === true && texto(j.a)) {
-      io.err(`pa: ${l.modelo} → ${texto(j.a)}: ${texto(j.motivo)}. Con --exacto corre tal cual.\n`);
-      l.sustituidoDe = l.modelo;
-      l.modelo = texto(j.a);
-      l.esfuerzoFlag = false;
-      sacarEffort();
     }
   }
 
