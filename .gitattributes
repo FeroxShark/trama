@@ -27,3 +27,6 @@ motor/codex/bin/*.cmd text eol=crlf
 
 # Licencia de la fuente: se conserva byte a byte (viene con CRLF)
 app/src/fuentes/OFL-IBMPlex.txt -text
+
+# Evitar choques en los CHANGELOG al rebasear ramas paralelas (pa --integrar)
+CHANGELOG*.md merge=union
