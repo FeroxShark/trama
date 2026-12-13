@@ -498,3 +498,38 @@
 
 /* Con algo que contestar, la tarjeta no puede quedar tapada por la caja: en una ventana baja se desplaza todo Privado. */
 .pv-chat[data-pide] .pv-historial { min-height: min(24rem, 55vh); }
+
+/* --- Consultar a Claude: lo que saldría de la máquina, a la vista entero --- */
+.pv-pide[data-clase="consulta"] { border-inline-start-color: var(--acento); }
+.pv-consulta-t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2); }
+.pv-consulta-t > span { color: var(--texto-5); font-size: var(--letra-4); }
+.pv-consulta-para { line-height: 1.45; overflow-wrap: anywhere; }
+.pv-consulta-para > span, .pv-consulta-rotulo { color: var(--texto-5); font-size: var(--letra-4); }
+.privado .pv-consulta-texto {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: var(--esp-2) var(--esp-2-5);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-sm);
+  background: var(--capa-input);
+  color: var(--texto);
+  font-family: var(--font-mono);
+  font-size: var(--letra-5);
+  line-height: 1.5;
+  /* Sin scroll propio: nada de lo que sale queda escondido dentro de la caja. */
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+}
+.pv-consulta-nota { color: var(--texto-6); font-size: var(--letra-3); line-height: 1.4; }
+.pv-consulta-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-2); }
+.pv-consulta-modelo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-3); font-size: var(--letra-5); }
+.pv-consulta-modelo > span { color: var(--texto-5); }
+.pv-consulta-modelo label { display: inline-flex; align-items: center; gap: var(--esp-1-5); min-height: var(--alto-boton); cursor: pointer; }
+.pv-consulta-respuesta, .pv-consulta-cerrada { display: flex; flex-direction: column; gap: var(--esp-2); min-width: 0; }
+.pv-consulta-respuesta {
+  padding: var(--esp-3) var(--esp-3-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+}

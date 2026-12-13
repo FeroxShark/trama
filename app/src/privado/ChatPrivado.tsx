@@ -6,10 +6,11 @@ import { t } from "../i18n/index.ts";
 import { effortCercano } from "./esfuerzo.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { codigoErrorEnvio, metaChat } from "./arnes.ts";
-import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
+import { aplicar, reconstruir, sumarConsulta, terminada, vaciar, type LineaPrivada } from "./hilo.ts";
+import { ConsultaHecha, TarjetaConsulta, type BorradorConsulta } from "./ConsultaClaude.tsx";
 import { ASPECTO, MODO_DEFAULT, siguienteModo, type Modo } from "./modos.ts";
 import { Pedido, type Eleccion } from "./Pedidos.tsx";
-import type { ArnesPrivado, EventoPrivado, PedidoPrivado, PuentePrivado, Res, RespuestaPedido } from "./tipos.ts";
+import type { ArnesPrivado, Consulta, EventoPrivado, MotivoFiltro, PedidoPrivado, PuentePrivado, Res, RespuestaConsulta, RespuestaPedido } from "./tipos.ts";
 
 /** La nota que deja el registro en un historial apartado (electron/privado/registro.ts). */
 const NOTA_HISTORIAL_APARTADO = "privado:historial-apartado";
@@ -83,10 +84,11 @@ const Markdown = memo(function Markdown({ texto, vivo = false }: { texto: string
 });
 
 function Linea({ linea: l }: { linea: LineaPrivada }) {
+  if (l.t === "consulta") return <ConsultaHecha consulta={l.consulta} formatear={(texto) => <Markdown texto={texto} />} />;
   if (l.t === "herramienta") {
     const estado = l.resultado ? (l.resultado.error ? "fallo" : "lista") : "pendiente";
     return <details className="pv-herramienta">
-      <summary>{l.nombre} <span>· {t(`privado.herramienta.${estado}`)}</span></summary>
+      <summary>{l.nombre.endsWith("consultar_claude") ? t("privado.consulta.titulo") : l.nombre} <span>· {t(`privado.herramienta.${estado}`)}</span></summary>
       <pre tabIndex={0}>{l.resultado?.texto || t(l.resultado ? "privado.herramienta.sinTexto" : "privado.herramienta.pendiente")}</pre>
     </details>;
   }
@@ -126,6 +128,10 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   const [hilo, setHilo] = useState(vaciar);
   const [pedidos, setPedidos] = useState<PedidoPrivado[]>([]);
   const [contestando, setContestando] = useState<string | null>(null);
+  const [consulta, setConsulta] = useState<Consulta | null>(null);
+  // Lo que la persona va editando de la consulta que espera: sólo en memoria.
+  const [edicion, setEdicion] = useState<(BorradorConsulta & { id: string }) | null>(null);
+  const [frenada, setFrenada] = useState<MotivoFiltro | null>(null);
   const [elecciones, setElecciones] = useState<Record<string, Eleccion[]>>({});
   // Lo recién elegido se ve enseguida; cuando llega lo guardado, manda eso.
   const [modoPuesto, ponerModoPuesto] = useState<Modo | null>(null);
@@ -158,6 +164,11 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     let sigue = true;
     const pendientes: Extract<EventoPrivado, { tipo: "chat" }>["evento"][] = [];
     const sobrePedidos: ((p: PedidoPrivado[]) => PedidoPrivado[])[] = [];
+    const sobreConsultas: Consulta[] = [];
+    const poner = (c: Consulta) => {
+      setConsulta(terminada(c) ? null : c);
+      setHilo((h) => sumarConsulta(h, c));
+    };
     vigente.current = true;
     const salir = puente.alEvento((e) => {
       if (sigue && puedeOperar() && (e.tipo === "pedido" || e.tipo === "pedidoFuera") && e.id === id) {
@@ -168,6 +179,11 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
         else setPedidos(cambio);
         return;
       }
+      if (sigue && puedeOperar() && e.tipo === "consulta" && e.id === id) {
+        if (leyendo) sobreConsultas.push(e.consulta);
+        else poner(e.consulta);
+        return;
+      }
       if (!sigue || !puedeOperar() || e.tipo !== "chat" || e.id !== id) return;
       if (leyendo) pendientes.push(e.evento);
       else setHilo((h) => aplicar(h, e.evento));
@@ -176,7 +192,9 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
       if (!sigue || !puedeOperar()) return;
       leyendo = false;
       if (r.ok) {
-        setHilo(reconstruir(r.items, pendientes));
+        setHilo(reconstruir(r.items, pendientes, r.consultas));
+        setConsulta(r.consultas?.find((c) => !terminada(c)) ?? null);
+        sobreConsultas.forEach(poner);
         setPedidos(sobrePedidos.reduce((p, cambio) => cambio(p), r.pedidos ?? []));
       }
       else setError(r.error);
@@ -194,13 +212,13 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   useLayoutEffect(() => {
     const panel = historial.current;
     if (panel) panel.scrollTop = scroll.current.alFinal ? panel.scrollHeight : scroll.current.arriba;
-  }, [activo, hilo, pedidos, enCurso, enviando]);
+  }, [activo, hilo, pedidos, consulta?.id, consulta?.estado, enCurso, enviando]);
 
   // En una ventana baja todo Privado se desplaza: algo nuevo que contestar tiene que quedar a la vista con sus botones.
   useLayoutEffect(() => {
-    const privado = activo && pedidos.length ? historial.current?.closest(".privado") : null;
+    const privado = activo && (pedidos.length || consulta) ? historial.current?.closest(".privado") : null;
     if (privado) privado.scrollTop = privado.scrollHeight;
-  }, [activo, pedidos]);
+  }, [activo, pedidos, consulta?.id]);
 
   async function enviar() {
     if (!puedeOperar() || !borrador.trim() || carga !== "lista" || enviando || enCurso || adjuntando) return;
@@ -248,6 +266,26 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
     if (!puedeOperar()) return;
     setContestando(null);
     if (r.ok) setPedidos((p) => p.filter((x) => x.id !== pedido));
+    else setError(r.error);
+  }
+
+  const borradorConsulta: BorradorConsulta = consulta && edicion?.id === consulta.id ? edicion : { texto: consulta?.texto ?? "", modelo: "sonnet" };
+
+  async function responderConsulta(pedida: Consulta, respuesta: RespuestaConsulta) {
+    if (!puedeOperar() || contestando) return;
+    setContestando(pedida.id);
+    setError(null);
+    setFrenada(null);
+    let motivo: MotivoFiltro | undefined;
+    const r = await intentar(async (): Promise<Res> => {
+      const res = await puente.responderConsulta(id, pedida.id, respuesta);
+      if (!res.ok) motivo = res.motivo;
+      return res;
+    });
+    if (!puedeOperar()) return;
+    setContestando(null);
+    if (r.ok) return;
+    if (motivo) setFrenada(motivo);
     else setError(r.error);
   }
 
@@ -376,7 +414,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
 
   if (!activo) return null;
   const ultimaVoz = hilo.lineas.findLast((l) => l.t === "yo" || l.t === "asistente");
-  const pensando = (enCurso || enviando) && !pedidos.length && !hilo.parcial && ultimaVoz?.t !== "asistente";
+  const pensando = (enCurso || enviando) && !pedidos.length && !consulta && !hilo.parcial && ultimaVoz?.t !== "asistente";
   const ocupado = enCurso || enviando;
   const sopDictado = soporte();
   const puedeDictar = carga === "lista" && sopDictado === "si" && typeof puente.transcribir === "function";
@@ -393,7 +431,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   const guardado = effortPuesto ?? effortGuardado;
   const effort = guardado ? effortCercano(guardado, niveles) : effortModelo;
   const Avance = ASPECTO[modo].icono === "avance" ? FastForward : Pause;
-  return <section className="pv-chat" data-pide={pedidos.length ? "" : undefined} aria-label={t("privado.conversacion")}>
+  return <section className="pv-chat" data-pide={pedidos.length || consulta ? "" : undefined} aria-label={t("privado.conversacion")}>
     <header className="pv-chat-cabecera">
       <div className="pv-chat-cabecera-dentro">
         <h2 className="pv-chat-cabecera-titulo">{titulo}</h2>
@@ -413,6 +451,9 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
         {carga === "lista" && pedidos.map((p) => <Pedido key={p.id} pedido={p} mandando={contestando !== null}
           elecciones={elecciones[p.id]} elegir={(es) => setElecciones((todas) => ({ ...todas, [p.id]: es }))}
           contestar={(r) => void contestar(p.id, r)} formatear={(texto) => <Markdown texto={texto} />} />)}
+        {carga === "lista" && consulta && <TarjetaConsulta key={consulta.id} consulta={consulta} borrador={borradorConsulta}
+          cambiar={(b) => { setEdicion({ ...b, id: consulta.id }); setFrenada(null); }} mandando={contestando !== null} frenada={frenada}
+          responder={(r) => void responderConsulta(consulta, r)} />}
       </div>
     </div>
     <form className="pv-composer" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
@@ -464,7 +505,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
         </button>}
       </div>
       <div className="pv-dictado">
-        {!pedidos.length && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}
+        {!pedidos.length && !consulta && <p className="pv-secundario">{t("privado.dictado.nota")}</p>}
         <div>
           {grabando && <p className="pv-dictado-estado">{grabando}</p>}
           {transcribiendo && <p className="pv-secundario">{etiquetaDictado}</p>}

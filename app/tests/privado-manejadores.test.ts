@@ -331,6 +331,9 @@ test("los argumentos inválidos devuelven falta", async (t) => {
     m["privado:modo"](id, 1), m["privado:modo"]("x", "plan"), m["privado:effort"](id, null),
     m["privado:permiso"](id, 1, { ok: true }), m["privado:permiso"](id, "p", null), m["privado:permiso"](id, "p", { ok: "si" }),
     m["privado:permiso"](id, "p", { ok: false, mensaje: 2 }),
+    m["privado:consulta-responder"](id, 1, { ok: false }), m["privado:consulta-responder"](id, "c", { ok: true }),
+    m["privado:consulta-responder"](id, "c", { ok: true, texto: 2, modelo: "sonnet" }), m["privado:consulta-responder"](id, "c", null),
+    m["privado:consultas-ajustar"]({ activa: "si" }), m["privado:consultas-ajustar"]({ prohibidas: "x" }), m["privado:consultas-ajustar"](null),
   ]);
   for (const error of errores) assert.deepEqual(error, falta);
 });

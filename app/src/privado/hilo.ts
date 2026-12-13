@@ -1,4 +1,4 @@
-import type { ItemPrivado } from "./tipos.ts";
+import type { Consulta, ItemPrivado } from "./tipos.ts";
 
 type Evento = Extract<ItemPrivado, { t: "ev" }>["e"];
 type Propio = Extract<ItemPrivado, { t: "yo" }>;
@@ -8,7 +8,8 @@ export type LineaPrivada =
   | { t: "asistente"; texto: string }
   | { t: "herramienta"; id: string | null; nombre: string; resultado: { texto: string; error: boolean } | null }
   | { t: "aviso"; texto: string }
-  | { t: "error"; texto: string };
+  | { t: "error"; texto: string }
+  | { t: "consulta"; consulta: Consulta };
 
 export type HiloPrivado = { lineas: readonly LineaPrivada[]; parcial: string };
 
@@ -58,9 +59,25 @@ export function aplicar(estado: HiloPrivado, entrada: Evento | ItemPrivado): Hil
   }
 }
 
+/** Una consulta a Claude terminada entra al hilo; la que todavía espera tiene su tarjeta aparte. */
+export const terminada = (c: Consulta) => c.estado !== "pendiente" && c.estado !== "enviando";
+
+export function sumarConsulta(estado: HiloPrivado, consulta: Consulta): HiloPrivado {
+  if (!terminada(consulta) || estado.lineas.some((l) => l.t === "consulta" && l.consulta.id === consulta.id)) return estado;
+  return { ...estado, lineas: [...estado.lineas, { t: "consulta", consulta }] };
+}
+
 /** El final del historial puede incluir eventos recibidos mientras se lo pedía. */
-export function reconstruir(items: readonly ItemPrivado[], enVivo: readonly Evento[]): HiloPrivado {
-  const hilo = items.reduce(aplicar, vaciar());
+export function reconstruir(items: readonly ItemPrivado[], enVivo: readonly Evento[], consultas: readonly Consulta[] = []): HiloPrivado {
+  // Cada consulta va donde pasó: antes del primer evento posterior.
+  const hechas = consultas.filter(terminada).sort((a, b) => a.ts - b.ts);
+  let n = 0;
+  let hilo = vaciar();
+  for (const item of items) {
+    while (n < hechas.length && hechas[n].ts < item.ts) hilo = sumarConsulta(hilo, hechas[n++]);
+    hilo = aplicar(hilo, item);
+  }
+  while (n < hechas.length) hilo = sumarConsulta(hilo, hechas[n++]);
   if (!enVivo.length) return hilo;
   const guardados = items.slice(-enVivo.length).map((item) => item.t === "ev" ? JSON.stringify(item.e) : null);
   const recientes = enVivo.map((evento) => JSON.stringify(evento));

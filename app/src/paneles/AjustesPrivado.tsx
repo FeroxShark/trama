@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { AjustesPrivado as Valores, EstadoPrivado, PuentePrivado } from "../privado/tipos.ts";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
+import { AjustesConsultas } from "./AjustesConsultas";
 import type { FilaDato } from "./AjustesEditar";
 import { Cat } from "./AjustesNav";
 import { errorFraseNueva, FRASE_MAX, FRASE_MIN, frasesDistintas, idDeLocal, localDe, MINUTOS_MAX, MINUTOS_MIN, minutosValidos, opcionesLocal, puedeCambiarFrase } from "./ajustes-privado";
@@ -220,6 +221,8 @@ export function AjustesPrivado({ Dato }: { Dato: FilaDato }) {
         </div>
         {locales.length === 0 ? <span className="pn-nota">{t("aj.privado.sinLocales")}</span> : null}
       </Dato>
+
+      <AjustesConsultas Dato={Dato} puente={p} abierta={abierta} />
 
       <Dato nombre="aj.privado.frase" que="aj.privado.fraseQue">
         <div className="pn-car-col">

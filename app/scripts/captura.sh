@@ -8,7 +8,7 @@
 #   estado: normal | hover | colapsado | cerrados | modelo | esfuerzo |
 #           trabajando | oculta | vacio | buscar | lider | lider-terminal | lider-nuevo | lider-nuevo-carpeta | lider-nuevo-proyecto | arbol |
 #           aviso | ajustes | ramas | ramas-confirmar | ramas-conflicto | ramas-lanzar | ramas-lanzar-error | estadisticas |
-#           privado[HILOS_VARIANTE=bloqueado|crear|cargando] (los PNG de las variantes llevan el sufijo correspondiente) |
+#           privado[HILOS_VARIANTE=bloqueado|crear|cargando|permiso|plan|preguntas|consulta|consulta-hecha] (los PNG de las variantes llevan el sufijo correspondiente) |
 #           lider-trabajando | lider-mcp | lider-avisos | settle-confirmar | worker-vista | worker-vista-vivo |
 #           estadisticas-30 | estadisticas-medido | estadisticas-vacia | claude | claude-abierto | ocultos |
 #           lider-sistema | lider-tablero-dejado[HILOS_VARIANTE=respondida|cerrada|muchas] | lider-cambio-motor[menu|confirmar] | cuenta-lider | sistema | herramientas | lider-compactando |
@@ -55,7 +55,7 @@ if [[ "$estado" == privado ]]; then
     [[ "$arg" == HILOS_VARIANTE=* ]] && variante="${arg#*=}"
   done
   case "$variante" in
-    bloqueado|crear|cargando|permiso|plan|preguntas) nombre="$estado-$variante" ;;
+    bloqueado|crear|cargando|permiso|plan|preguntas|consulta|consulta-hecha) nombre="$estado-$variante" ;;
   esac
 fi
 case "${DIR:-}" in

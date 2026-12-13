@@ -1,7 +1,7 @@
 # Reglas: Privado
 
 Sección de trabajo privado: una carpeta cifrada (bóveda) atendida sólo por modelos locales (sin nube). La idea que manda es
-**que no pueda filtrarse por construcción**; cada regla de abajo cierra una fuga concreta. Sólo existe en la ventana
+**que no pueda filtrarse por construcción**; cada regla de abajo cierra una fuga concreta. La única salida hacia una nube es «Consultar a Claude», apagada por defecto y con el toque de la persona en cada envío. Sólo existe en la ventana
 Electron de Linux. FALTA EN Windows: responde «no disponible».
 
 ## Qué protege y qué no
@@ -91,6 +91,33 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
 - El modo se cambia en vivo (`set_permission_mode`); el effort rige desde el mensaje siguiente, relanzando con `--resume`.
   Los niveles salen de `/props` (`privado:modelo-info`).
 
+## Consultar a Claude (`delegar.ts`)
+
+Apagado por defecto (Ajustes > Privado, con la bóveda abierta). Es la única salida hacia una nube y la impone **el host**:
+los permisos de Claude Code no cuentan, el agente puede escribirlos.
+
+- **Recorrido:** la herramienta `consultar_claude` (`delegar-mcp.ts`, un MCP por stdio montado solo, en sólo lectura) →
+  socket `$XDG_RUNTIME_DIR/trama/privado-delegar-*.sock` (0600, montado en `/run/trama/delegar.sock`; uno por proceso,
+  así que el chat lo fija el host) → filtro (`filtro.ts`) → tarjeta en el chat → con el toque, `claude -p`.
+  Una consulta pendiente por chat. Se cae sola al terminar el turno, al cortar la herramienta, al apagar, al bloquear o a
+  los 29 minutos.
+- **Qué sale:** sólo el texto de la tarjeta, byte a byte como se ve después de editarlo, más una instrucción fija de Trama
+  (`SISTEMA`) y lo que Claude Code agrega a cualquier pedido (fecha, sistema operativo, shell, modelo, la ruta de la
+  carpeta vacía y los datos de la cuenta). **Anthropic guarda lo enviado 30 días, con el entrenamiento apagado.**
+- **Qué no sale:** archivos, adjuntos, el historial del chat, el «para qué», `CLAUDE.md`, ajustes, memoria, skills ni MCP.
+- **Cómo corre:** `argvConsulta` (`--tools ""`, `--strict-mcp-config`, `--setting-sources ""`, `--safe-mode`, sin guardar
+  la sesión) en una carpeta vacía en `$XDG_RUNTIME_DIR/trama`, con `entornoConsulta` armado desde cero: **nunca**
+  `ANTHROPIC_*` ni otras claves (va por la suscripción) y `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` (un `@ruta` no adjunta).
+- **Filtro:** secretos (`secretoEn` de Trama más asignaciones cortas, tarjetas, JWT y la clave de rescate), rutas
+  privadas, `@menciones`, caracteres invisibles o engañosos, huecos enormes y la lista de palabras. Se corre al llegar
+  (se frena sola, sin tarjeta) y otra vez sobre lo editado. Es una segunda red: la primera es que la persona lee.
+- **`.anfitrion/`** (dentro de la bóveda): `consultas.json` (interruptor y lista) y `consultas/<chat>.jsonl` (cada
+  consulta: texto, modelo, hora y respuesta o rechazo). El encierro la tapa con un `--tmpfs`: el agente no la lee, no
+  prende la función ni reescribe el registro. Un `consultas.json` roto vale apagado.
+- **dsh** corta una herramienta MCP a los 60 s: a los 50 el MCP contesta «sigue pendiente» y el modelo vuelve a llamar.
+  La tarjeta sólo vive mientras dura el turno.
+- Lo cubre `tests/privado-delegar.test.ts` (con `claude` falso, y el real contra un servidor falso).
+
 ## El modelo local
 
 - `privado-modelo.ts` elige por defecto **Qwen 4 sin censura** (128k, unit `qwen-llama-server-qwen4-sincensura.service`,
@@ -174,5 +201,5 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
   aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE` y `HILOS_AISLAR_PERMITE` con `$(readlink -f $(which claude))` (con el enlace, el aislamiento hace fallar el archivo). Las pruebas reales de
   `dsh` (`privado-dsh-red.test.ts` y cadena real de `privado-sesion.test.ts`) y de red (`privado-red.test.ts`) también
   corren con bóveda temporal cuando están los binarios (`dsh`, `pasta`, `gocryptfs`, `bwrap`) y red.
-- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear|permiso|plan|preguntas`).
+- Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear|permiso|plan|preguntas|consulta|consulta-hecha`).
 - En una prueba nunca se abre la bóveda real: se crea una en el temporal. El canario no se imprime ni se escribe.

@@ -20,6 +20,7 @@ import {
 import { revisarConsulta, tienePalabra, TOPE_CONSULTA } from "../electron/privado/filtro.ts";
 import { argvEncierro, argvMcpConsulta, HERRAMIENTA_CONSULTA, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { reconstruir, sumarConsulta } from "../src/privado/hilo.ts";
 import { esperarHasta } from "./esperar.ts";
 
 const linux = { skip: process.platform !== "linux" };
@@ -468,4 +469,13 @@ test("con el claude real: la consulta manda sólo el texto, sin herramientas ni 
   await once(chat, "close");
   const nombres = cuerpos.flatMap((c) => (c.tools ?? []).map((h: { name: string }) => h.name));
   assert.ok(nombres.includes(HERRAMIENTA_CONSULTA), nombres.join(" "));
+});
+
+test("en el hilo, cada consulta terminada va donde pasó, una sola vez, y la pendiente queda fuera", () => {
+  const c = (id: string, ts: number, estado: Consulta["estado"]): Consulta => ({ id, ts, estado, texto: id, paraQue: "", modelo: null });
+  const yo = (texto: string, ts: number) => ({ t: "yo" as const, texto, ts });
+  const hilo = reconstruir([yo("a", 1), yo("b", 5)], [], [c("z", 9, "respondida"), c("p", 2, "pendiente"), c("r", 3, "rechazada")]);
+  const forma = hilo.lineas.map((l) => (l.t === "consulta" ? l.consulta.id : l.t === "yo" ? l.texto : l.t));
+  assert.deepEqual(forma, ["a", "r", "b", "z"]);
+  assert.equal(sumarConsulta(hilo, c("z", 9, "respondida")), hilo);
 });

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Private: “Ask Claude”. Off by default; turn it on in Settings > Private. The local chat can ask your permission to put a question to Claude: you see the exact text, edit it and pick the model, and nothing leaves without your click. A filter stops keys, paths, emails and the words you put on your list.
 - Private: Claude Code chats now have modes (ask for approval, accept edits, plan and automatic, with Shift+Tab), approve tools and plans and answer questions in the chat, and let you pick the model's effort.
 
 ## 0.3.58

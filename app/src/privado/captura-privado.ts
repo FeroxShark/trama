@@ -1,4 +1,4 @@
-import type { ChatPrivado, EstadoPrivado, ItemPrivado, PedidoPrivado, PuentePrivado } from "./tipos.ts";
+import type { ChatPrivado, Consulta, EstadoPrivado, ItemPrivado, PedidoPrivado, PuentePrivado } from "./tipos.ts";
 
 const proyecto = "general";
 const chats: ChatPrivado[] = [
@@ -59,6 +59,18 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     }] },
   };
   const pedido = variante ? pedidos[variante] : undefined;
+  const base: Consulta = {
+    id: "c", ts: 7, estado: "pendiente", modelo: null, paraQue: "No me acuerdo bien cómo se ordenan los libros con varios autores.",
+    texto: "En una biblioteca chica, ¿cómo conviene ordenar en el estante los libros con varios autores?\nDame una regla corta y un ejemplo.",
+  };
+  const consultas: Record<string, Consulta[]> = {
+    consulta: [base],
+    "consulta-hecha": [
+      { ...base, id: "a", ts: 2, estado: "frenada", motivo: "secreto", paraQue: "" },
+      { ...base, ts: 7, estado: "respondida", modelo: "sonnet", respuesta: "Ordenalos por el **primer autor** que figura en la portada. Por ejemplo, «Borges y Bioy Casares» va en la B de Borges." },
+    ],
+  };
+  const consulta = variante ? consultas[variante] : undefined;
   const falta = async () => ({ ok: false, error: "falta" } as const);
   const cerrada = { ok: false, error: "cerrada" } as const;
 
@@ -72,6 +84,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
         ok: true,
         items: id === "inventario" ? structuredClone(inventario) : [],
         ...(id === "inventario" && pedido ? { pedidos: [structuredClone(pedido)] } : {}),
+        ...(id === "inventario" && consulta ? { consultas: structuredClone(consulta) } : {}),
       };
     },
     crear: falta,
@@ -85,6 +98,9 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     modo: falta,
     effort: falta,
     permiso: falta,
+    responderConsulta: falta,
+    consultas: async () => (estado.abierta ? { ok: true, activa: true, prohibidas: ["nombre de ejemplo"], disponible: true } : cerrada),
+    ajustarConsultas: falta,
     adjuntar: falta,
     transcribir: falta,
     tocar: () => {},

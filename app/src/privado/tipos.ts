@@ -1,8 +1,10 @@
 import type { Evento } from "../../electron/lider-arma.ts";
 import type { PedidoPrivado } from "../../electron/privado/pedido.ts";
+import type { Consulta, ModeloConsulta, RespuestaConsulta } from "../../electron/privado/delegar.ts";
+import type { MotivoFiltro } from "../../electron/privado/filtro.ts";
 import type { Modo } from "./modos.ts";
 
-export type { PedidoPrivado };
+export type { PedidoPrivado, Consulta, ModeloConsulta, RespuestaConsulta, MotivoFiltro };
 export type RespuestaPedido = { ok: boolean; mensaje?: string; respuestas?: Record<string, string> };
 
 export type Pantalla = "negro" | "sin-soporte" | "moonlight";
@@ -28,6 +30,7 @@ export type EventoPrivado =
   | { tipo: "registro" }
   | { tipo: "pedido"; id: string; pedido: PedidoPrivado }
   | { tipo: "pedidoFuera"; id: string; pedido: string }
+  | { tipo: "consulta"; id: string; consulta: Consulta }
   | { tipo: "modelo" }
   | { tipo: "pantalla"; pantalla: Pantalla }
   | { tipo: "bloqueada"; motivo: "pedido" | "inactividad" | "tope" | "oculta" | "recarga" | "murio" };
@@ -40,7 +43,10 @@ export interface PuentePrivado {
   listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean }>>;
   crearProyecto(nombre: string): Promise<Res>;
   nuevo(proyecto: string, opciones?: { arnes: ArnesPrivado }): Promise<Res<{ id: string }>>;
-  historial(id: string): Promise<Res<{ items: ItemPrivado[]; pedidos?: PedidoPrivado[] }>>;
+  historial(id: string): Promise<Res<{ items: ItemPrivado[]; pedidos?: PedidoPrivado[]; consultas?: Consulta[] }>>;
+  responderConsulta(id: string, consulta: string, respuesta: RespuestaConsulta): Promise<{ ok: true } | { ok: false; error: string; motivo?: MotivoFiltro }>;
+  consultas(): Promise<Res<{ activa: boolean; prohibidas: string[]; disponible: boolean }>>;
+  ajustarConsultas(x: { activa?: boolean; prohibidas?: string[] }): Promise<Res>;
   modo(id: string, modo: Modo): Promise<Res>;
   effort(id: string, effort: string): Promise<Res>;
   permiso(id: string, pedido: string, respuesta: RespuestaPedido): Promise<Res>;
