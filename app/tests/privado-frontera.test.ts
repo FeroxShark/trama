@@ -109,71 +109,128 @@ test("el recorrido detecta un import prohibido a través de un archivo intermedi
   }
 });
 
-// Adentro de la bóveda cualquier nombre puede ser un enlace del agente: por ruta no se borra, no se crea en cadena, no se
-// lee ni se escribe. Eso lo hace `privado/sin-enlaces.ts`. Lo de la lista son rutas de afuera de la bóveda.
-const FUERA_DE_LA_BOVEDA: Record<string, string[]> = {
-  "privado-canales.ts": ["ruta", 'join(app, "package.json")', 'join(paquete, "package.json")'],
-  "privado-dictado.ts": ["path.join(trama, nombre)", "trama", "trabajo"],
-  "privado-modelo.ts": ["`/proc/${pid}/limits`"],
-  "privado/boveda.ts": ["`/proc/${pid}/task/${pid}/children`", "sitio.base", "temporal", "runtimeTrama"],
-  "privado/guardian.ts": ['"/proc/self/mountinfo"'],
-  "privado/manejadores.ts": ["ruta", "dirname(ruta)"],
-  "privado/pantalla.ts": ["dirname(ruta)", "temporal", "rutaBandera(d)"],
+// Adentro de la bóveda cualquier nombre puede ser un enlace del agente: el host entra por `privado/sin-enlaces.ts`. Toda
+// otra llamada por ruta (o por descriptor) a `node:fs` en Privado está anotada abajo como `función › llamada(rutas)`, con
+// cuántas veces aparece: una nueva, o la misma desde otra función, hace fallar hasta que se revise y se anote.
+const PERMITIDAS: Record<string, string[]> = {
+  // Afuera de la bóveda.
+  "privado-canales.ts": [
+    'carpetasDsh › readFileSync(join(paquete, "package.json"))',
+    'distParaDsh › readFileSync(join(app, "package.json"))',
+    "leerTexto › readFileSync(ruta)",
+  ],
+  "privado-dictado.ts": [
+    "barrer › readdirSync(trama)", "barrer › rmSync(path.join(trama, nombre))",
+    "correr › mkdir(trama)", "correr › mkdir(datosHandy)", "correr › rm(trabajo)",
+  ],
+  "privado-modelo.ts": ["noVuelca › readFile(`/proc/${pid}/limits`)"],
+  "privado/boveda.ts": [
+    "abrir › mkdirSync(runtimeTrama)", "abrir › readFileSync(`/proc/${pid}/task/${pid}/children`)",
+    "carpeta › mkdirSync(ruta)", "crear › mkdirSync(sitio.base)", 'crear › renameSync(temporal, join(sitio.base, "cifrado"))',
+    "crear › rmSync(temporal)",
+    // Por descriptor (lo abre `abrirArchivoSinEnlaces`).
+    "escribirSinEnlace › writeFileSync(fd)",
+  ],
+  "privado/guardian.ts": ['montado › readFileSync("/proc/self/mountinfo")'],
+  "privado/manejadores.ts": [
+    "guardarAjustes › mkdir(dirname(ruta))", "guardarAjustes › open(temporal)", "guardarAjustes › rename(temporal, ruta)",
+    "guardarAjustes › unlink(temporal)", "leerAjustes › readFileSync(ruta)",
+    // En la bóveda: `ruta` cuelga del descriptor que dio `enCarpetaSinEnlaces`; `wx` y `unlink` no siguen el último enlace.
+    "adjuntar › open(ruta)", "adjuntar › unlink(ruta)",
+  ],
+  "privado/pantalla.ts": [
+    "ponerBandera › mkdir(dirname(ruta))", "ponerBandera › open(temporal)", "ponerBandera › rename(temporal, ruta)",
+    "ponerBandera › rm(temporal)", "sacarBandera › rm(rutaBandera(d))",
+  ],
+  // En la bóveda, sólo nombres sueltos en `raiz` (de confianza) o en una carpeta de `enCarpetaSinEnlaces`: `wx`, `rename`
+  // y `unlink` no siguen el enlace, y `fd` ya viene abierto sin enlaces.
+  "privado/registro.ts": [
+    "agregar › writeFileSync(fd)", "borrarChat › unlinkSync(join(ruta, `${id}.jsonl`))", "guardar › openSync(temporal)",
+    "guardar › writeFileSync(fd)", 'guardar › renameSync(temporal, join(raiz, "registro.json"))', "guardar › unlinkSync(temporal)",
+  ],
+  "privado/relevo.ts": ["relevoAfuera › unlinkSync(sock)"],
 };
 
-/** Las llamadas por ruta de `node:fs` de un fuente: su primer argumento tal cual está escrito (`fd` es un descriptor). */
-function porRuta(nombre: string, texto: string): string[] {
+const VIGILADAS = new Set(["rm", "mkdir", "writeFile", "readFile", "appendFile", "open", "unlink", "rename", "readdir", "rmdir",
+  "symlink", "link", "cp", "copyFile", "truncate", "createReadStream", "createWriteStream"].flatMap((n) => [n, `${n}Sync`]));
+const DOS_RUTAS = /^(?:rename|symlink|link|cp|copyFile)(?:Sync)?$/;
+
+/** El nombre de la función con nombre que contiene a `nodo`. */
+function funcionDe(nodo: ts.Node): string {
+  for (let n = nodo.parent; n; n = n.parent) {
+    if ((ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n)) && n.name) return n.name.getText();
+    if ((ts.isVariableDeclaration(n) || ts.isPropertyAssignment(n)) && n.initializer
+      && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) return n.name.getText();
+  }
+  return "(módulo)";
+}
+
+/** Los usos de `node:fs` vigilados de un fuente. */
+function usosDeFs(nombre: string, texto: string): string[] {
   const fuente = ts.createSourceFile(nombre, texto, ts.ScriptTarget.Latest, true);
-  const vigiladas = /^(?:rm|rmSync|mkdir|mkdirSync|writeFile|writeFileSync|readFile|readFileSync|appendFile|appendFileSync)$/;
+  const esFs = /^["'](?:node:)?fs(?:\/promises)?["']$/;
   const importadas = new Map<string, string>();
   const espacios = new Set<string>();
   for (const s of fuente.statements) {
-    if (!ts.isImportDeclaration(s) || !/^"(?:node:)?fs(?:\/promises)?"$/.test(s.moduleSpecifier.getText(fuente))) continue;
+    if (!ts.isImportDeclaration(s) || !esFs.test(s.moduleSpecifier.getText(fuente))) continue;
     const de = s.importClause?.namedBindings;
     if (s.importClause?.name) espacios.add(s.importClause.name.text);
     if (de && ts.isNamespaceImport(de)) espacios.add(de.name.text);
-    if (de && ts.isNamedImports(de)) for (const i of de.elements) importadas.set(i.name.text, (i.propertyName ?? i.name).text);
+    if (de && ts.isNamedImports(de)) for (const i of de.elements) {
+      const real = (i.propertyName ?? i.name).text;
+      if (real === "promises") espacios.add(i.name.text);
+      else importadas.set(i.name.text, real);
+    }
   }
-  const halladas: string[] = [];
+  const usos: string[] = [];
   function leer(nodo: ts.Node) {
-    if (ts.isCallExpression(nodo)) {
-      const fn = nodo.expression;
-      const real = ts.isIdentifier(fn) ? importadas.get(fn.text)
-        : ts.isPropertyAccessExpression(fn) && espacios.has(fn.expression.getText(fuente).split(".")[0]) ? fn.name.text : undefined;
-      const ruta = nodo.arguments[0]?.getText(fuente);
-      // `mkdir` de un solo nivel no atraviesa nada que no le hayan dado.
-      const suelto = /^mkdir/.test(real ?? "") && !/recursive/.test(nodo.arguments[1]?.getText(fuente) ?? "");
-      if (real && vigiladas.test(real) && ruta !== undefined && ruta !== "fd" && !suelto) halladas.push(ruta);
+    if (ts.isImportDeclaration(nodo)) return;
+    const ref = modulo(nodo);
+    if (ref && esFs.test(ref.getText(fuente))) usos.push(`${funcionDe(nodo)} › ${nodo.getText(fuente)}`);
+    const esNombre = ts.isIdentifier(nodo) && importadas.has(nodo.text)
+      && !(ts.isPropertyAccessExpression(nodo.parent) && nodo.parent.name === nodo);
+    const esMiembro = ts.isPropertyAccessExpression(nodo) && espacios.has(nodo.expression.getText(fuente).split(".")[0]);
+    if (esNombre || esMiembro) {
+      const real = esMiembro ? nodo.name.text : importadas.get((nodo as ts.Identifier).text)!;
+      if (VIGILADAS.has(real)) {
+        const llamada = ts.isCallExpression(nodo.parent) && nodo.parent.expression === nodo ? nodo.parent : undefined;
+        const rutas = llamada?.arguments.slice(0, DOS_RUTAS.test(real) ? 2 : 1).map((a) => a.getText(fuente)).join(", ");
+        // Sin llamarla (pasada como valor o con otro nombre) no se sabe qué va a tocar.
+        usos.push(`${funcionDe(nodo)} › ${real}${llamada ? `(${rutas})` : " sin llamar"}`);
+      }
     }
     ts.forEachChild(nodo, leer);
   }
   leer(fuente);
-  return halladas;
+  return usos.sort();
 }
 
-test("el host no borra, crea en cadena, lee ni escribe por ruta dentro de la bóveda", () => {
+test("el host sólo toca archivos en Privado donde está anotado", () => {
   const archivos = archivosDe(electron).filter((a) => {
     const r = relativo(electron, a);
     return esCodigo(a) && /^privado/.test(r) && r !== "privado/sin-enlaces.ts";
   });
   assert.ok(archivos.length > 8);
+  const hallados: Record<string, string[]> = {};
   for (const archivo of archivos) {
     const r = relativo(electron, archivo);
-    for (const ruta of porRuta(r, readFileSync(archivo, "utf8"))) {
-      assert.ok(FUERA_DE_LA_BOVEDA[r]?.includes(ruta), `${r}: toca «${ruta}» por ruta; dentro de la bóveda va por privado/sin-enlaces.ts`);
-    }
+    const usos = usosDeFs(r, readFileSync(archivo, "utf8"));
+    if (usos.length) hallados[r] = usos;
   }
+  const ordenadas = Object.fromEntries(Object.entries(PERMITIDAS).map(([r, usos]) => [r, [...usos].sort()]));
+  assert.deepEqual(hallados, ordenadas, "dentro de la bóveda va por privado/sin-enlaces.ts; lo demás se anota en PERMITIDAS");
 });
 
-test("la regla de la bóveda ve las llamadas por ruta, con alias o con el módulo entero", () => {
-  const fuente = `import { rm as borrar, mkdir } from "node:fs/promises";
+test("la regla de la bóveda ve las llamadas con alias, con el módulo entero o sin llamar", () => {
+  const fuente = `import { rm as borrar, openSync, lstatSync } from "node:fs/promises";
 import * as fs from "node:fs";
-borrar(join(raiz, "estado"), { recursive: true });
-mkdir(a, { recursive: true });
-mkdir(b);
-fs.readFileSync(join(raiz, "x"));
-fs.promises.writeFile(raiz, "x");
-fs.writeFileSync(fd, "x");
+function uno() { borrar(join(raiz, "estado"), { recursive: true }); openSync(fd); lstatSync(x); }
+const dos = async () => { fs.promises.rename(a, b); await new Promise(() => fs.rmdirSync(c)); };
+const otro = openSync;
+import("node:fs");
 archivo.writeFile("x");`;
-  assert.deepEqual(porRuta("x.ts", fuente), ['join(raiz, "estado")', "a", 'join(raiz, "x")', "raiz"]);
+  assert.deepEqual(usosDeFs("x.ts", fuente), [
+    "(módulo) › import(\"node:fs\")", "(módulo) › openSync sin llamar", "dos › rename(a, b)", "dos › rmdirSync(c)",
+    'uno › openSync(fd)', 'uno › rm(join(raiz, "estado"))',
+  ]);
 });

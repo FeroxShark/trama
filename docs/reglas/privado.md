@@ -124,12 +124,16 @@ de un recorrido. El host sólo entra por `app/electron/privado/sin-enlaces.ts`:
 - `abrirArchivoSinEnlaces` / `leerArchivoSinEnlaces`: `O_NOFOLLOW|O_NONBLOCK`, sólo archivos regulares y con tope
   (`TOPE_ARCHIVO`, 16 MB: `registro.json` y `mcp.json`). Un historial (`.jsonl`) no tiene tope de tamaño para abrirse:
   `leerColaSinEnlaces` trae las últimas líneas enteras (`TOPE_HISTORIAL`, 32 MB).
-- `borrarArbolSinEnlaces(fd)`: borrado recursivo por descriptor. Todo borrado recursivo dentro de la bóveda va por acá.
+- `borrarSinEnlaces` / `borrarArbolSinEnlaces`: borrado recursivo por descriptor. Todo borrado recursivo dentro de la bóveda va
+  por acá. Al abrir, `prepararBoveda` borra así `estado/dictado` (donde dictaba hasta 0.3.56).
 - Con `crear`, un enlace o archivo donde va una carpeta se renombra a `<nombre>.enlace-<ts>` y se crea la de verdad: la
   bóveda abre igual. Al abrir la arma `prepararBoveda` (`boveda.ts`).
+- `apartarSiNoEsArchivo`: lo mismo para `registro.json` (empieza una lista nueva, con `apartado`, y la barra lo avisa
+  mientras no haya chats) y para un historial `.jsonl` (arranca otro con una nota en el chat).
 
-`tests/privado-frontera.test.ts` falla ante un `rm`, `mkdir` recursivo, `readFile`, `writeFile` o `appendFile` por ruta
-en `electron/privado*`; las rutas de afuera de la bóveda se anotan en su lista `FUERA_DE_LA_BOVEDA`.
+`tests/privado-frontera.test.ts` anota cada llamada de `electron/privado*` a `node:fs` (borrar, crear, abrir, leer,
+escribir, renombrar, listar, enlazar) como `función › llamada(rutas)`: una nueva falla hasta que se revise y se sume a
+`PERMITIDAS`.
 
 ## Bloqueo
 
