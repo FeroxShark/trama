@@ -104,6 +104,10 @@
   font-size: var(--letra-5);
   font-weight: 600;
   white-space: nowrap;
+  transition: opacity var(--t-snappy);
+}
+.riel[data-modo="angosto"] .riel-nombre {
+  opacity: 0;
 }
 
 /* --- Resumen: tres renglones como un menú; angostos, ícono y cuenta. */
@@ -662,6 +666,12 @@
   width: 0.875rem;
   height: 0.875rem;
 }
+/* La clase global `.logo` (la de los proyectos) pinta del color del fondo: acá el logo del motor va en el del texto. */
+.uso-ico .logo {
+  overflow: visible;
+  border-radius: 0;
+  color: inherit;
+}
 .uso-par {
   display: flex;
   gap: 0.3125rem;
@@ -806,7 +816,7 @@
   height: auto;
 }
 
-/* --- Pie: en fila (ancho) o en columna (angosto); cada botón viaja a su lugar. `--n`: cuántos hay. */
+/* --- Pie: en fila (ancho; `--n`: cuántos hay) o en dos columnas (angosto), para no quitarle alto a la lista. */
 .riel .pie {
   position: relative;
   display: block;
@@ -817,9 +827,6 @@
   border-top: 0;
   background: none;
   transition: height var(--riel-d) var(--riel-e);
-}
-.riel[data-modo="angosto"] .pie {
-  height: calc(var(--n) * 2.125rem);
 }
 .riel .pie button {
   position: absolute;
@@ -838,10 +845,6 @@
     top var(--riel-d) var(--riel-e),
     left var(--riel-d) var(--riel-e),
     background-color var(--t-snappy);
-}
-.riel[data-modo="angosto"] .pie button {
-  top: calc(var(--i) * 2.125rem);
-  left: 0.9375rem;
 }
 .riel .pie button:nth-child(1) { --i: 0; }
 .riel .pie button:nth-child(2) { --i: 1; }
@@ -865,20 +868,27 @@
   background: var(--decision-fondo-fuerte);
   color: var(--decision-texto);
 }
+.riel[data-modo="angosto"] .pie {
+  display: grid;
+  height: auto;
+  grid-template-columns: repeat(2, 1.75rem);
+  gap: var(--esp-1) 0;
+  justify-content: center;
+}
+.riel[data-modo="angosto"] .pie button {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 1.75rem;
+}
 .riel[data-modo="angosto"] .pie button[data-actividad] {
-  left: 0.25rem;
   display: flex;
   width: 3.5rem;
   height: 2.875rem;
+  grid-column: 1 / -1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-.riel[data-modo="angosto"] .pie:has(button[data-actividad]) {
-  height: calc(var(--n) * 2.125rem + 1rem);
-}
-.riel[data-modo="angosto"] .pie button[data-actividad] ~ button {
-  margin-top: 1rem;
 }
 .riel[data-modo="angosto"] .pie button[data-actividad] .pie-act {
   position: static;
