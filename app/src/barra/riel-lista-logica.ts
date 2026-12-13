@@ -1,7 +1,7 @@
 // La lista del riel (tablero #2964, variante «filas y columnas»), sin React: el estado en palabras de cada proyecto, el resumen de arriba
 // (Te necesita, Corriendo, Para integrar) con su cuenta y su filtro, el modo ancho o angosto que se recuerda, y las columnas de uso de
 // cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
-import { activo, atencionItem, claveDormidos, claveEspera, esFallo, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { cerrado } from "../datos/contrato.ts";
 import { enMarcha } from "./riel-logica.ts";
 import { estadoAnillo, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
@@ -36,9 +36,6 @@ export function guardarModo(modo: ModoRiel, en: Caja | null = caja()): void {
 
 const ramasDe = (c: Carpeta): Rama[] => [...c.ramas, ...c.espera, ...c.dormidos];
 const itemsDe = (r: Rama): Item[] => [...r.vivas, ...r.viejas];
-
-/** Terminó, dejó commits en su rama y nadie los integró ni los descartó. */
-const dejoRama = (it: Item) => !activo(it) && (it.estado === "listo" || it.estado === "entregado") && !!it.h.rama && it.h.commits > 0 && !esFallo(it);
 
 /**
  * Los workers cuya rama espera que alguien la integre, uno por rama (la última corrida que la usó): una rama que ya cerró alguna corrida
@@ -200,6 +197,12 @@ export function fichasRiel(
   });
   const quietos = extras.map((p): FichaProyecto => ({ proyecto: p, estado: "quieto", corriendo: 0, detalle: "", desde: 0, cumple: { necesita: false, corriendo: false, integrar: false }, apagado: apagado(p) }));
   return [...fichas, ...quietos];
+}
+
+/** Lo que lee un lector de pantalla de un proyecto: su estado y de qué se trata; con 2 o más corriendo, cuántos (`visible`). */
+export function ariaProyecto(palabra: string, f: Pick<FichaProyecto, "estado" | "corriendo" | "detalle">, visible: string): string {
+  const dicho = f.estado === "corre" && f.corriendo > 1 ? visible : f.detalle;
+  return dicho ? `${palabra}: ${dicho}` : palabra;
 }
 
 // --- El uso de cada motor ---

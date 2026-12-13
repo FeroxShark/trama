@@ -4360,7 +4360,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "riel.vivo": "{nombre}: hay algo corriendo",
   "riel.ocultar": "Ocultar la barra",
   "riel.sem": "sem",
-  "riel.cuposAria": "Cupos más apretados: {lista}. Abrir el detalle",
+  "riel.cuposAria": "Cupos: {lista}. Abrir el detalle",
   "riel.cuposProvAria": "Cupos de {proveedor}: {lista}. Abrir el detalle",
   "riel.free": "Free",
   "riel.freeAria": "{proveedor}: Free, sin límites medidos. Abrir el detalle",

@@ -139,6 +139,8 @@ export function estadoVisto(h: Hilo, optimista?: Estado): Estado {
 
 /** Trabajando, trabado o en cola. */
 export const activo = (it: Item) => it.estado === "trabajando" || it.estado === "colgado" || it.h.en_cola;
+/** Terminó bien y dejó commits en una rama: nadie los integró ni los descartó. */
+export const dejoRama = (it: Item) => !activo(it) && (it.estado === "listo" || it.estado === "entregado") && !!it.h.rama && it.h.commits > 0 && !esFallo(it);
 
 /**
  * ¿Se esconde solo? (B15) Lo que terminó y no le pide nada al usuario no ocupa la
@@ -599,6 +601,11 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
   // (ni líder caído con nombre). Con nombre y su líder ya no está, sigue en "sin líder" (`huerfanos`), como siempre.
   const sinJefe = (h: Hilo) => !h.jefe_id || (!h.jefe && !caido.has(h.jefe_id));
 
+  // Una rama sin integrar no caduca por vieja (es lo que se ve en «Para integrar»), salvo que alguna corrida ya la haya cerrado.
+  const claveRama = (h: Hilo) => `${h.proyecto}\n${h.rama}`;
+  const ramasCerradas = new Set(hilos.flatMap((h) => (h.rama && cerrado(estadoVisto(h, optimista?.get(h.id))) ? [claveRama(h)] : [])));
+  const porIntegrar = (it: Item) => dejoRama(it) && !ramasCerradas.has(claveRama(it.h));
+
   const sueltos: Item[] = [];
   for (const h of hilos) {
     const it: Item = { h, estado: estadoVisto(h, optimista?.get(h.id)) };
@@ -608,14 +615,14 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
     if (l) {
       // Lo que `pa` ya cerró no queda colgando: va a "Cerrados" (buscando, plegado en su carpeta).
       // Lo viejo de un líder sin proceso tampoco, como lo de un huérfano.
-      if (!buscando && (cerrado(it.estado) || (l.caido && !activo(it) && fin(h) < ahora - MUERTO_S))) sueltos.push(it);
+      if (!buscando && (cerrado(it.estado) || (l.caido && !activo(it) && fin(h) < ahora - MUERTO_S && !porIntegrar(it)))) sueltos.push(it);
       else {
         const r = ramaLider(l);
         (plegar(it, l.proyecto, !l.caido) ? r.viejas : r.vivas).push(it);
       }
     } else if (deLider(h) && !arrancando(h, ahora)) {
       // Huérfano: su líder ya no vive. (Uno recién lanzado todavía no dice quién es su líder: va suelto.)
-      if (!buscando && !activo(it) && fin(h) < ahora - MUERTO_S) {
+      if (!buscando && !activo(it) && fin(h) < ahora - MUERTO_S && !porIntegrar(it)) {
         sueltos.push(it);
         continue;
       }
@@ -669,7 +676,7 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
     a.huerfanos.idos = [...idos];
     const items = ramas.flatMap((r) => [...r.vivas, ...r.viejas]);
     // Lo del usuario, aunque esté plegado, y lo huérfano que trabaja o pide algo.
-    const visible = buscando || frios.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0 || a.sinJefe.vivas.length > 0;
+    const visible = buscando || frios.length > 0 || a.sueltas.vivas.length + a.sueltas.viejas.length > 0 || a.huerfanos.vivas.length > 0 || a.sinJefe.vivas.length > 0 || items.some(porIntegrar);
     if (!visible) {
       // Carpeta quieta: no se ve; lo cerrado de ella sigue en "Cerrados".
       for (const it of items) if (cerrado(it.estado)) cerrados.push(it);

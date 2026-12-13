@@ -585,7 +585,19 @@ test("una carpeta sin líder se ve si un huérfano pide algo (rama sin integrar,
   const quieto = hilo({ proyecto: "quieto", estado: "listo", ...deL("muerto") });
   const viejo = hilo({ proyecto: "viejo", estado: "listo", rama: "pa/viejo/x", commits: 1, inicio: AHORA - MUERTO_S - 3600 });
   const a = armarArbol([conRama, fallo, quieto, viejo], { lideres: [], ahora: AHORA });
-  assert.deepEqual(nombres(a).sort(), ["fallo", "rama"]);
+  assert.deepEqual(nombres(a).sort(), ["fallo", "rama", "viejo"], "una rama sin integrar no caduca");
+});
+
+test("una rama sin integrar de más de 7 días no se descarta (líder que ya no está o sin proceso); si otra corrida la cerró, sí", () => {
+  const vieja = AHORA - MUERTO_S - 3600;
+  const huerfana = hilo({ proyecto: "atlas", estado: "listo", rama: "pa/a", commits: 2, inicio: vieja, ...deL("muerto") });
+  const delCaido = hilo({ proyecto: "atlas", estado: "entregado", rama: "pa/b", commits: 1, inicio: vieja, ...deL("parado") });
+  const yaIntegrada = hilo({ proyecto: "atlas", estado: "listo", rama: "pa/c", commits: 1, inicio: vieja - 60, ...deL("muerto") });
+  const laQueIntegro = hilo({ proyecto: "atlas", estado: "integrado", rama: "pa/c", commits: 1, inicio: vieja, ...deL("muerto") });
+  const a = armarArbol([huerfana, delCaido, yaIntegrada, laQueIntegro], { lideres: [{ ...lider("parado"), caido: true }], ahora: AHORA });
+  const todos = a.carpetas.flatMap((c) => [...c.ramas, ...c.espera, ...c.dormidos].flatMap((r) => ids([...r.vivas, ...r.viejas])));
+  assert.deepEqual(todos.sort(), [huerfana.id, delCaido.id].sort());
+  assert.deepEqual(ids(a.cerrados), [laQueIntegro.id]);
 });
 
 test("filas visibles: lo vivo de cada líder; lo terminado, sólo con su pliegue abierto", () => {

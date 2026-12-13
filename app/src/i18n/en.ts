@@ -4374,7 +4374,7 @@ export const en = {
   "riel.vivo": "{nombre}: something is running",
   "riel.ocultar": "Hide the sidebar",
   "riel.sem": "wk",
-  "riel.cuposAria": "Tightest quotas: {lista}. Open the details",
+  "riel.cuposAria": "Quotas: {lista}. Open the details",
   "riel.cuposProvAria": "{proveedor} quotas: {lista}. Open the details",
   "riel.free": "Free",
   "riel.freeAria": "{proveedor}: Free, no measured limits. Open the details",

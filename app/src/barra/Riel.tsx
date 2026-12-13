@@ -18,7 +18,7 @@ import { nombreCarpeta } from "./arbol";
 import { latir } from "./latido";
 import { Reloj } from "./piezas";
 import { useTitulos } from "./titulos";
-import { GRUPOS_RIEL, grupoDe, RESUMENES, type FichaProyecto, type GrupoRiel, type ModoRiel, type Resumen } from "./riel-lista-logica";
+import { ariaProyecto, GRUPOS_RIEL, grupoDe, RESUMENES, type FichaProyecto, type GrupoRiel, type ModoRiel, type Resumen } from "./riel-lista-logica";
 
 type Props = {
   fichas: readonly FichaProyecto[];
@@ -94,7 +94,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
         data-apagado={f.apagado ? "" : undefined}
         data-viendo={viendo === f.proyecto ? "" : undefined}
         aria-pressed={filtro === f.proyecto}
-        aria-label={f.detalle ? `${palabra}: ${f.detalle}` : palabra}
+        aria-label={ariaProyecto(palabra, f, detalle)}
         data-tip={angosto ? (detalle ? `${nombre}\n${detalle}` : nombre) : undefined}
         onClick={() => alFiltrar(filtro === f.proyecto ? null : f.proyecto)}
         onContextMenu={(e) => alMenu(f.proyecto, e)}

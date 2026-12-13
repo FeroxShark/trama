@@ -962,6 +962,8 @@ export function Barra() {
 
   // Un renglón del resumen: filtra por lo suyo («Te necesita» además abre el primero); otra vez, quita el filtro.
   const alternarVer = (v: Resumen) => {
+    // Con la columna de chats cerrada el filtro no se vería. «Te necesita» no hace falta: abre el primero.
+    if (v !== "necesita") abrirChats();
     if (verVigente === v) return setFiltroVer(null);
     setFiltroVer(v);
     setFiltroProy(null);
@@ -2376,7 +2378,10 @@ export function Barra() {
     }}
     filtro={filtroVigente}
     viendo={carpetaActiva ?? null}
-    alFiltrar={setFiltroProy}
+    alFiltrar={(p) => {
+      abrirChats();
+      setFiltroProy(p);
+    }}
     alMenu={menuDeRiel}
     alOcultar={alternarBarra}
     cupos={<CuposRiel contexto={contextoCupos} />}

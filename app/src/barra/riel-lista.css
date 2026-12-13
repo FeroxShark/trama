@@ -293,6 +293,11 @@
 .riel[data-modo="angosto"] .riel-p[data-quieto] {
   height: 2.25rem;
 }
+/* La lista y el pie recortan (`overflow: hidden`): el anillo del foco va por dentro. */
+.riel-p:focus-visible,
+.riel .pie button:focus-visible {
+  outline-offset: -2px;
+}
 /* El fondo de la fila (hover y filtro), con aire a los costados. */
 .riel-p::after {
   position: absolute;
