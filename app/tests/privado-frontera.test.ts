@@ -108,3 +108,72 @@ test("el recorrido detecta un import prohibido a través de un archivo intermedi
     assert.throws(() => recorrer([entrada], prohibido), /intermedio\.tsx:3: importa electron/);
   }
 });
+
+// Adentro de la bóveda cualquier nombre puede ser un enlace del agente: por ruta no se borra, no se crea en cadena, no se
+// lee ni se escribe. Eso lo hace `privado/sin-enlaces.ts`. Lo de la lista son rutas de afuera de la bóveda.
+const FUERA_DE_LA_BOVEDA: Record<string, string[]> = {
+  "privado-canales.ts": ["ruta", 'join(app, "package.json")', 'join(paquete, "package.json")'],
+  "privado-dictado.ts": ["path.join(trama, nombre)", "trama", "trabajo"],
+  "privado-modelo.ts": ["`/proc/${pid}/limits`"],
+  "privado/boveda.ts": ["`/proc/${pid}/task/${pid}/children`", "sitio.base", "temporal", "runtimeTrama"],
+  "privado/guardian.ts": ['"/proc/self/mountinfo"'],
+  "privado/manejadores.ts": ["ruta", "dirname(ruta)"],
+  "privado/pantalla.ts": ["dirname(ruta)", "temporal", "rutaBandera(d)"],
+};
+
+/** Las llamadas por ruta de `node:fs` de un fuente: su primer argumento tal cual está escrito (`fd` es un descriptor). */
+function porRuta(nombre: string, texto: string): string[] {
+  const fuente = ts.createSourceFile(nombre, texto, ts.ScriptTarget.Latest, true);
+  const vigiladas = /^(?:rm|rmSync|mkdir|mkdirSync|writeFile|writeFileSync|readFile|readFileSync|appendFile|appendFileSync)$/;
+  const importadas = new Map<string, string>();
+  const espacios = new Set<string>();
+  for (const s of fuente.statements) {
+    if (!ts.isImportDeclaration(s) || !/^"(?:node:)?fs(?:\/promises)?"$/.test(s.moduleSpecifier.getText(fuente))) continue;
+    const de = s.importClause?.namedBindings;
+    if (s.importClause?.name) espacios.add(s.importClause.name.text);
+    if (de && ts.isNamespaceImport(de)) espacios.add(de.name.text);
+    if (de && ts.isNamedImports(de)) for (const i of de.elements) importadas.set(i.name.text, (i.propertyName ?? i.name).text);
+  }
+  const halladas: string[] = [];
+  function leer(nodo: ts.Node) {
+    if (ts.isCallExpression(nodo)) {
+      const fn = nodo.expression;
+      const real = ts.isIdentifier(fn) ? importadas.get(fn.text)
+        : ts.isPropertyAccessExpression(fn) && espacios.has(fn.expression.getText(fuente).split(".")[0]) ? fn.name.text : undefined;
+      const ruta = nodo.arguments[0]?.getText(fuente);
+      // `mkdir` de un solo nivel no atraviesa nada que no le hayan dado.
+      const suelto = /^mkdir/.test(real ?? "") && !/recursive/.test(nodo.arguments[1]?.getText(fuente) ?? "");
+      if (real && vigiladas.test(real) && ruta !== undefined && ruta !== "fd" && !suelto) halladas.push(ruta);
+    }
+    ts.forEachChild(nodo, leer);
+  }
+  leer(fuente);
+  return halladas;
+}
+
+test("el host no borra, crea en cadena, lee ni escribe por ruta dentro de la bóveda", () => {
+  const archivos = archivosDe(electron).filter((a) => {
+    const r = relativo(electron, a);
+    return esCodigo(a) && /^privado/.test(r) && r !== "privado/sin-enlaces.ts";
+  });
+  assert.ok(archivos.length > 8);
+  for (const archivo of archivos) {
+    const r = relativo(electron, archivo);
+    for (const ruta of porRuta(r, readFileSync(archivo, "utf8"))) {
+      assert.ok(FUERA_DE_LA_BOVEDA[r]?.includes(ruta), `${r}: toca «${ruta}» por ruta; dentro de la bóveda va por privado/sin-enlaces.ts`);
+    }
+  }
+});
+
+test("la regla de la bóveda ve las llamadas por ruta, con alias o con el módulo entero", () => {
+  const fuente = `import { rm as borrar, mkdir } from "node:fs/promises";
+import * as fs from "node:fs";
+borrar(join(raiz, "estado"), { recursive: true });
+mkdir(a, { recursive: true });
+mkdir(b);
+fs.readFileSync(join(raiz, "x"));
+fs.promises.writeFile(raiz, "x");
+fs.writeFileSync(fd, "x");
+archivo.writeFile("x");`;
+  assert.deepEqual(porRuta("x.ts", fuente), ['join(raiz, "estado")', "a", 'join(raiz, "x")', "raiz"]);
+});
