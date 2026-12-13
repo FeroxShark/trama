@@ -92,6 +92,14 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
   Los niveles salen de `/props` (`privado:modelo-info`).
 - **Experiencia de chat propio (`src/privado/`):** herramientas con comando (`Bash`), ruta y diff (`Edit`/`Write`, vía `diferencia.ts`) y salida plegable (`Herramienta.tsx`); razonamiento plegado por defecto y actividad en vivo (`ActividadPrivada.tsx`); cola de mensajes sólo en memoria con «Mandar ya» y quitar (`Cola.tsx`, `cola.ts`, se vacía al bloquear; queda en pausa tras «Parar» o un turno con error); adjuntar varios archivos pegando o arrastrando sobre `privado:adjuntar` con miniaturas locales sólo en RAM (`AdjuntosPrivado.tsx`, `adjuntos.ts`, revocadas al quitar/desmontar/bloquear); renombrar en `registro.json` (`privado:renombrar`) y borrar con confirmación (`FilaChat.tsx`; se lleva el hilo, sus adjuntos y su transcripción); botón «Compactar» junto al contexto (`/compact`, sin tocar el borrador; `envio.ts`); y menú «/» con `/compact`, `/clear`, `/plan` y las skills del `init` de Claude (`MenuBarra.tsx`, `comandos.ts`).
 
+## Interruptor «Internet»
+
+Ajustes > Privado, prendido de fábrica, sólo con la bóveda abierta; se guarda en `.anfitrion/internet.json` (roto vale apagado).
+
+- **Apagado:** el encierro entra a un segundo namespace de red del guardián (`unshare -n`, sólo loopback): sin `pasta`, rutas ni DNS. El modelo llega por `privado-relevo-sinred.sock`, que entiende HTTP (`relevoSinRedAfuera`): sólo deja los pedidos de chat y las lecturas de estado, y niega URL `http`/`file:` en imágenes, audio y video, porque `llama-server` las baja desde el host. El socket de las consultas a Claude sigue andando. `dsh` va sin `web_fetch` y el prompt dice que no hay internet.
+- **Cuándo rige:** desde el próximo lanzamiento (con `--resume`). Al apagarlo sin turno en curso el proceso se baja ya; con uno en curso, al terminar. «Sin internet» (cabecera) sale recién cuando ningún proceso tiene red.
+- Prendido queda como antes: ahí el agente puede mandar datos a cualquier sitio público.
+
 ## Consultar a Claude (`delegar.ts`)
 
 Apagado por defecto (Ajustes > Privado, con la bóveda abierta). Es la única salida hacia una nube y la impone **el host**:
@@ -112,6 +120,7 @@ los permisos de Claude Code no cuentan, el agente puede escribirlos.
 - **Filtro:** secretos (`secretoEn` de Trama más asignaciones cortas, tarjetas, JWT y la clave de rescate), rutas
   privadas, `@menciones`, caracteres invisibles o engañosos, huecos enormes y la lista de palabras. Se corre al llegar
   (se frena sola, sin tarjeta) y otra vez sobre lo editado. Es una segunda red: la primera es que la persona lee.
+- **Bóvedas viejas:** si `.anfitrion/` ya traía algo la primera vez que el host la marca (`host`), las consultas quedan apagadas. Los pedidos frenados tienen tope por turno (`TOPE_FRENADOS`).
 - **`.anfitrion/`** (dentro de la bóveda): `consultas.json` (interruptor y lista) y `consultas/<chat>.jsonl` (cada
   consulta: texto, modelo, hora y respuesta o rechazo). El encierro la tapa con un `--tmpfs`: el agente no la lee, no
   prende la función ni reescribe el registro. Un `consultas.json` roto vale apagado.

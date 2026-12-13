@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
+import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert, WifiOff } from "lucide-react";
 import type { Comando } from "../../electron/lider-arma.ts";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
@@ -14,7 +14,7 @@ import { controlarVista, VISTA_PENDIENTE, type EstadoVista } from "./vista.ts";
 import "./vista-privado.css";
 
 type Motivo = Extract<EventoPrivado, { tipo: "bloqueada" }>["motivo"];
-type Registro = { proyectos: string[]; chats: Chat[]; apartado?: boolean };
+type Registro = { proyectos: string[]; chats: Chat[]; apartado?: boolean; sinInternet?: boolean };
 type Seleccion = { proyecto: string; id: string | null };
 
 const AVISO_PANTALLA = {
@@ -139,7 +139,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     if (!vigente.current || !sigueAbierto() || lectura.current !== actual) return;
     setLeyendo(false);
     if (!r.ok) return setError(r.error);
-    setRegistro({ apartado: r.apartado, proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
+    setRegistro({ apartado: r.apartado, sinInternet: r.sinInternet, proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
   }, [puente, sigueAbierto]);
 
   useLayoutEffect(() => {
@@ -275,6 +275,9 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
         {pantalla === "sin-soporte" && <TriangleAlert size={16} aria-hidden />}
         {pantalla === "moonlight" && <Cast size={16} aria-hidden />}
         <span>{t(AVISO_PANTALLA[pantalla])}</span>
+      </p>}
+      {registro?.sinInternet && <p role="status" className="pv-secundario pv-con-icono">
+        <WifiOff size={16} aria-hidden /> <span>{t("privado.sinInternet")}</span>
       </p>}
       <FilaModelo puente={puente} info={modelo.info} releer={modelo.leer} compactar={compactarFn} ocupado={chatOcupado} />
     </header>

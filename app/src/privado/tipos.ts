@@ -40,13 +40,13 @@ export interface PuentePrivado {
   crear(frase: string): Promise<Res<{ claveRescate: string }>>;
   abrir(frase: string): Promise<Res<{ pantalla: Pantalla | null }>>;
   bloquear(): Promise<void>;
-  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean }>>;
+  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean; sinInternet?: boolean }>>;
   crearProyecto(nombre: string): Promise<Res>;
   nuevo(proyecto: string, opciones?: { arnes: ArnesPrivado }): Promise<Res<{ id: string }>>;
   historial(id: string): Promise<Res<{ items: ItemPrivado[]; pedidos?: PedidoPrivado[]; consultas?: Consulta[] }>>;
   responderConsulta(id: string, consulta: string, respuesta: RespuestaConsulta): Promise<{ ok: true } | { ok: false; error: string; motivo?: MotivoFiltro }>;
-  consultas(): Promise<Res<{ activa: boolean; prohibidas: string[]; disponible: boolean }>>;
-  ajustarConsultas(x: { activa?: boolean; prohibidas?: string[] }): Promise<Res>;
+  consultas(): Promise<Res<{ activa: boolean; prohibidas: string[]; disponible: boolean; internet: boolean }>>;
+  ajustarConsultas(x: { activa?: boolean; prohibidas?: string[]; internet?: boolean }): Promise<Res>;
   modo(id: string, modo: Modo): Promise<Res>;
   effort(id: string, effort: string): Promise<Res>;
   permiso(id: string, pedido: string, respuesta: RespuestaPedido): Promise<Res>;

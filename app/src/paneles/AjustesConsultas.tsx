@@ -1,4 +1,4 @@
-// Ajustes > Privado > Consultar a Claude: el interruptor y la lista de lo que nunca sale. Los dos se guardan dentro de la
+// Ajustes > Privado: las dos salidas del chat (internet, y «Consultar a Claude» con su lista de lo que nunca sale). Se guardan dentro de la
 // bóveda (electron/privado/delegar.ts), así que sólo se ven y se cambian con Privado abierto. La lista arranca escondida:
 // esta ventana no se oscurece para las capturas como la de Privado.
 import { useEffect, useId, useState } from "react";
@@ -8,7 +8,7 @@ import type { PuentePrivado } from "../privado/tipos.ts";
 import { Boton, Interruptor } from "../ui/componentes";
 import type { FilaDato } from "./AjustesEditar";
 
-type Valores = { activa: boolean; prohibidas: string[]; disponible: boolean };
+type Valores = { activa: boolean; prohibidas: string[]; disponible: boolean; internet: boolean };
 
 export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; puente: PuentePrivado; abierta: boolean }) {
   const id = useId();
@@ -39,7 +39,7 @@ export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; pu
     };
   }, [puente, abierta]);
 
-  const guardar = (parcial: { activa?: boolean; prohibidas?: string[] }) => {
+  const guardar = (parcial: { activa?: boolean; prohibidas?: string[]; internet?: boolean }) => {
     if (!valores) return;
     setAviso(null);
     void puente.ajustarConsultas(parcial).then(
@@ -58,6 +58,13 @@ export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; pu
 
   return (
     <>
+      <Dato nombre="aj.privado.internet" que="aj.privado.internetQue">
+        <div className="pn-sel">
+          <Interruptor activo={valores?.internet ?? true} disabled={!valores} aria-label={t("aj.privado.internet")} alCambiar={(internet) => guardar({ internet })} />
+        </div>
+        {!valores ? <span className="pn-nota">{t("aj.privado.consultasCerrada")}</span> : null}
+      </Dato>
+
       <Dato nombre="aj.privado.consultas" que="aj.privado.consultasQue">
         <div className="pn-sel">
           <Interruptor activo={valores?.activa === true} disabled={!valores?.disponible} aria-label={t("aj.privado.consultas")} alCambiar={(activa) => guardar({ activa })} />

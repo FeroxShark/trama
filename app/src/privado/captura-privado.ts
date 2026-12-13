@@ -110,7 +110,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
 
   return {
     estado: async () => structuredClone(estado),
-    listar: async () => estado.abierta ? { ok: true, proyectos: [proyecto], chats: chats.map((c) => (variante === "plan" ? { ...c, modo: "plan" } : variante === "permiso" ? { ...c, modo: "default" } : { ...c })) } : cerrada,
+    listar: async () => estado.abierta ? { ok: true, sinInternet: variante === "sin-internet", proyectos: [proyecto], chats: chats.map((c) => (variante === "plan" ? { ...c, modo: "plan" } : variante === "permiso" ? { ...c, modo: "default" } : { ...c })) } : cerrada,
     historial: async (id) => {
       if (!estado.abierta) return cerrada;
       if (!chats.some((chat) => chat.id === id)) return falta();
@@ -134,7 +134,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     effort: falta,
     permiso: falta,
     responderConsulta: falta,
-    consultas: async () => (estado.abierta ? { ok: true, activa: true, prohibidas: ["nombre de ejemplo"], disponible: true } : cerrada),
+    consultas: async () => (estado.abierta ? { ok: true, activa: true, prohibidas: ["nombre de ejemplo"], disponible: true, internet: variante !== "sin-internet" } : cerrada),
     ajustarConsultas: falta,
     adjuntar: falta,
     transcribir: falta,

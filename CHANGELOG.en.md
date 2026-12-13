@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Private: “Internet” switch** in Settings, separate from the Claude consultations one. When off, the chat has no network (not through the local model either) and shows “No internet”. Also fixed minor issues in “Ask Claude”.
 - Private: “Ask Claude”. Off by default; turn it on in Settings > Private. The local chat can ask your permission to put a question to Claude: you see the exact text, edit it and pick the model, and nothing leaves without your click. A filter stops keys, paths, emails and the words you put on your list.
 - Private: Claude Code chats now have modes (ask for approval, accept edits, plan and automatic, with Shift+Tab), approve tools and plans and answer questions in the chat, and let you pick the model's effort.
 - Private: tool calls show command, path, diff and collapsible output; reasoning (collapsed) and live activity are shown; adds an in-memory queue with «Send now» and remove, multi-file paste/drag-and-drop with local image thumbnails, chat rename and delete with confirmation, a «Compact» button next to context and a «/» menu (`/compact`, `/clear`, `/plan` and vault skills).
