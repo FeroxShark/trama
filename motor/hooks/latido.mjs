@@ -287,8 +287,9 @@ function pidWriterValido(pid, escritoMs) {
     try {
       const t = execFileSync(
         "powershell",
-        ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc()`],
-        { encoding: "utf8", windowsHide: true, timeout: 10_000 },
+        ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='SilentlyContinue'; $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch {} }`],
+        // Sin error en stderr: un pid que ya no existe no debe mostrar nada en la consola (`SilentlyContinue` + StartTime nulo = sin dato).
+        { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] },
       ).trim();
       if (/^\d+$/.test(t)) {
         const ini = Number(t) / 10_000 - 11_644_473_600_000;
