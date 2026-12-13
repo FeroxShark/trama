@@ -85,7 +85,9 @@ writeFileSync(
   }),
 );
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+// Sin pantalla (la guardia de pa borra DISPLAY y WAYLAND_DISPLAY) Chromium no arranca y cae con SIGTRAP, aun con render
+// offscreen: `headless` no pide ninguna. Con una sesión Wayland a la vista, main.ts lo pisa con `wayland`.
+const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless"], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",
