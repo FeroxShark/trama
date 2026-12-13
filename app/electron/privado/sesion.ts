@@ -134,6 +134,8 @@ type Proceso = {
   effort: string;
   /** Lo que `claude` preguntó y la persona todavía no contestó. */
   pedidos: Map<string, { ev: PedidoPrivado; input: unknown; tool_use_id: string | null }>;
+  /** Los `set_permission_mode` mandados que `claude` todavía no contestó. */
+  modosEnVuelo: Set<string>;
   hijo: ChildProcessByStdio<Writable, Readable, null>;
   salida: Promise<void>;
   detencion?: Promise<void>;
@@ -269,16 +271,23 @@ export function crearPrivado(deps: Deps) {
     deps.emitir({ tipo: "pedido", id: proceso.id, pedido: ev });
   }
 
-  /** Guarda el modo del chat y, con su `claude` vivo, se lo dice (también a mitad de un turno). */
-  function ponerModo(chat: registro.Chat, modo: Modo): void {
+  /** Guarda el modo del chat y, con su `claude` vivo, se lo dice (también a mitad de un turno), salvo que venga de él. */
+  function ponerModo(chat: registro.Chat, modo: Modo, deClaude = false): void {
     const g = { modo: chat.modo ?? MODO_DEFAULT, modoPrevio: chat.modoPrevio };
     if (!aplicarModo(g, modo)) return;
     leerRegistro(() => registro.configurar(raiz, chat.id, { modo: g.modo, modoPrevio: g.modoPrevio }));
-    if (vivo?.id === chat.id && !vivo.detencion) vivo.hijo.stdin.write(lineaModo(randomUUID(), modo));
+    if (!deClaude && vivo?.id === chat.id && !vivo.detencion) {
+      const pedido = randomUUID();
+      vivo.modosEnVuelo.add(pedido);
+      vivo.hijo.stdin.write(lineaModo(pedido, modo));
+    }
     deps.emitir({ tipo: "registro" });
   }
 
-  async function lanzarProceso(chat: registro.Chat, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+  async function lanzarProceso(id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+    // Recién acá: mientras cargaba el modelo o bajaba el `claude` anterior la persona pudo cambiar el modo o el esfuerzo.
+    // Desde esta lectura hasta que el proceso queda vivo no hay esperas.
+    const chat = chatDe(id);
     const m = { ...elegido, effort: effortDe(chat, elegido) };
     const enDsh = chat.arnes === "dsh";
     let dsh: CarpetasDsh | undefined;
@@ -324,7 +333,7 @@ export function crearPrivado(deps: Deps) {
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
     const avisoMcp = mcp.ok ? undefined : `mcp.json tiene un error (${mcp.detalle}): este turno va sin MCP`;
-    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), hijo, salida, avisoMcp };
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), modosEnVuelo: new Set(), hijo, salida, avisoMcp };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -356,8 +365,20 @@ export function crearPrivado(deps: Deps) {
           quitarPedido(proceso, crudo.id);
           continue;
         }
-        // El modo lo decide la app (el del chat); lo que informa `claude` de paso no se guarda.
-        if (crudo.tipo === "modo") continue;
+        if (crudo.tipo === "control") proceso.modosEnVuelo.delete(crudo.id);
+        if (crudo.tipo === "modo") {
+          // Si `claude` quedó en otro modo, manda el suyo. Con un cambio propio sin contestar lo que informa es viejo (al
+          // aprobar un plan pasa un momento por otro modo). dsh no tiene modos.
+          if (chat.arnes === "claude" && !proceso.modosEnVuelo.size) {
+            try {
+              ponerModo(chatDe(chat.id), crudo.modo, true);
+            } catch {
+              fallo("falta");
+              return;
+            }
+          }
+          continue;
+        }
         const evento = sinErrorCrudo(crudo);
         if (evento.tipo === "contexto") {
           const n = registro.tokensDeUso(evento.usage);
@@ -402,15 +423,15 @@ export function crearPrivado(deps: Deps) {
     const actual = vivo;
     if (actual?.id === chat.id && !actual.detencion) {
       const m = await revisarModelo();
-      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chat, m)) return actual;
+      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chatDe(chat.id), m)) return actual;
       await detener(actual);
       verificarAbierta();
-      return lanzarProceso(chat, m);
+      return lanzarProceso(chat.id, m);
     }
     if (actual) await detener(actual);
     verificarAbierta();
     const m = await revisarModelo();
-    return lanzarProceso(chat, m);
+    return lanzarProceso(chat.id, m);
   }
 
   function cerrar(): Promise<void> {

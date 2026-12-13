@@ -327,6 +327,93 @@ test("automático contesta solo, salvo el plan y las preguntas; aprobar el plan 
   assert.equal(privado.listar().chats[0].modoPrevio, undefined);
 });
 
+test("en plan sólo se contesta solo lo que no edita si se venía de automático", async (t) => {
+  const { privado, procesos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  privado.cambiarModo(id, "default");
+  privado.cambiarModo(id, "plan");
+  await privado.enviar(id, "hola");
+  const { hijo } = procesos[0];
+  hijo.linea(permiso("b1", "Bash", { command: "ls" }));
+  assert.deepEqual(privado.pedidos(id).map((p) => p.id), ["b1"]);
+  assert.deepEqual(respuestas(hijo), []);
+  privado.responder(id, "b1", { ok: false });
+
+  privado.cambiarModo(id, "bypassPermissions");
+  privado.cambiarModo(id, "plan");
+  hijo.linea(permiso("b2", "Bash", { command: "ls" }));
+  assert.deepEqual(privado.pedidos(id), []);
+  assert.deepEqual(respuestas(hijo).at(-1), ["b2", { behavior: "allow", updatedInput: { command: "ls" } }]);
+});
+
+test("un modo o un effort cambiado mientras carga el modelo ya rige al lanzar", async (t) => {
+  let pendiente: PromiseWithResolvers<typeof conNiveles> | undefined;
+  const conNiveles = { ...modelo, effort: "medium", niveles: ["low", "high", "xhigh"] };
+  const { privado, procesos } = doble(t, async () => pendiente ? pendiente.promise : conNiveles);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  const terminar = async (i: number) => {
+    procesos[i].hijo.linea({ type: "result", is_error: false });
+    await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+  };
+  const enviarCargando = async (cambiar: () => void) => {
+    pendiente = Promise.withResolvers();
+    const envio = privado.enviar(id, "hola");
+    cambiar();
+    pendiente.resolve(conNiveles);
+    await envio;
+    pendiente = undefined;
+  };
+  const modoDe = (i: number) => procesos[i].args[procesos[i].args.indexOf("--permission-mode") + 1];
+
+  // Primer lanzamiento.
+  await enviarCargando(() => privado.cambiarModo(id, "plan"));
+  assert.equal(modoDe(0), "plan");
+  await terminar(0);
+  // Con el `claude` vivo: un effort elegido durante la revisión del modelo ya relanza.
+  await enviarCargando(() => privado.cambiarEffort(id, "xhigh"));
+  assert.equal(procesos.length, 2);
+  assert.match(procesos[1].opciones.env!.CLAUDE_CODE_EXTRA_BODY!, /"xhigh"/);
+  await terminar(1);
+  // Relanzando por effort: el modo cambiado en el medio va al argv del nuevo.
+  privado.cambiarEffort(id, "low");
+  await enviarCargando(() => privado.cambiarModo(id, "acceptEdits"));
+  assert.equal(procesos.length, 3);
+  assert.equal(modoDe(2), "acceptEdits");
+});
+
+test("si claude informa otro modo se guarda y se avisa, salvo con un cambio propio sin contestar", async (t) => {
+  const { privado, procesos, eventos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "hola");
+  const { hijo } = procesos[0];
+  const modo = () => privado.listar().chats[0].modo;
+  const informa = (permissionMode: string) => hijo.linea({ type: "system", subtype: "status", permissionMode });
+  const contesta = (request_id: string, mode: string) =>
+    hijo.linea({ type: "control_response", response: { subtype: "success", request_id, response: { mode } } });
+  const avisos = () => eventos.filter((e) => e.tipo === "registro").length;
+
+  const antes = avisos();
+  informa("bypassPermissions");
+  assert.equal(avisos(), antes);
+  informa("plan");
+  assert.equal(modo(), "plan");
+  assert.equal(privado.listar().chats[0].modoPrevio, "bypassPermissions");
+  assert.equal(avisos(), antes + 1);
+  // No se le repite lo que él mismo dijo.
+  assert.deepEqual(modosPedidos(hijo), []);
+
+  privado.cambiarModo(id, "default");
+  informa("plan");
+  assert.equal(modo(), "default");
+  contesta(enviados(hijo).at(-1)!.request_id, "default");
+  assert.equal(modo(), "default");
+  informa("acceptEdits");
+  assert.equal(modo(), "acceptEdits");
+});
+
 test("el modo se guarda por chat, dsh no tiene y el effort relanza con --resume", async (t) => {
   const conNiveles = { ...modelo, effort: "medium", niveles: ["low", "high", "xhigh"] };
   const { raiz, privado, procesos } = doble(t, async () => conNiveles);

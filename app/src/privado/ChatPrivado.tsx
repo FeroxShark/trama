@@ -3,6 +3,7 @@ import { ArrowUp, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } fr
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
+import { effortCercano } from "./esfuerzo.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
 import { codigoErrorEnvio, metaChat } from "./arnes.ts";
 import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
@@ -390,7 +391,7 @@ export function ChatPrivado({ puente, id, titulo, arnes, modelo, modo: modoGuard
   const transcribiendo = dictado === "transcribiendo";
   const etiquetaDictado = t(claveEtiqueta(dictado));
   const guardado = effortPuesto ?? effortGuardado;
-  const effort = guardado && niveles?.includes(guardado) ? guardado : effortModelo;
+  const effort = guardado ? effortCercano(guardado, niveles) : effortModelo;
   const Avance = ASPECTO[modo].icono === "avance" ? FastForward : Pause;
   return <section className="pv-chat" data-pide={pedidos.length ? "" : undefined} aria-label={t("privado.conversacion")}>
     <header className="pv-chat-cabecera">
