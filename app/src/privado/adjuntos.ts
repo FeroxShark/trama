@@ -97,7 +97,7 @@ export function textoConAdjuntos(
   return [texto.trim(), ...lineas].filter(Boolean).join("\n");
 }
 
-const LINEA_ADJUNTO = /^(?:Adjunto|Attachment):\s+(\/boveda\/estado\/adjuntos\/[^\s]+)$/;
+const LINEA_ADJUNTO = /^(?:Adjunto|Attachment):\s+(\/boveda\/estado\/adjuntos\/.+)$/;
 
 /** Separa las líneas `Adjunto: /boveda/...` de un mensaje propio para mostrar chips y miniaturas locales. */
 export function separarAdjuntosTexto(texto: string): { cuerpo: string; rutas: string[] } {

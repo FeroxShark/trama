@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AdjuntoPendiente } from "../src/privado/adjuntos.ts";
+import { separarAdjuntosTexto, type AdjuntoPendiente } from "../src/privado/adjuntos.ts";
 import { compactarPrivado, despacharPrivado, registrarCompactarDe, type Envio } from "../src/privado/envio.ts";
 
 /** La caja de un chat con lo que se le fue haciendo. */
@@ -84,4 +84,9 @@ test("registro de Compactar: al reabrir un chat anterior el botón sigue, y uno 
 
   assert.equal(registrarCompactarDe(true, false, registrar, de.b), undefined);
   assert.equal(puesto, de.a);
+});
+
+test("un adjunto con espacios en el nombre se separa del cuerpo del mensaje", () => {
+  const ruta = "/boveda/estado/adjuntos/x/mi informe.pdf";
+  assert.deepEqual(separarAdjuntosTexto(`Mirá esto\nAdjunto: ${ruta}`), { cuerpo: "Mirá esto", rutas: [ruta] });
 });
