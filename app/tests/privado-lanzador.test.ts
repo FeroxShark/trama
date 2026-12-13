@@ -69,6 +69,7 @@ test("argvEncierro: la cadena exacta, comparada como array", () => {
     "--unshare-ipc",
     "--unshare-uts",
     "--die-with-parent",
+    "--new-session",
     "--ro-bind",
     "/usr",
     "/usr",

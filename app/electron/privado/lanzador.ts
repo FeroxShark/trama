@@ -168,6 +168,8 @@ export function argvEncierro(x: {
     "--unshare-ipc",
     "--unshare-uts",
     "--die-with-parent",
+    // Sin terminal de control: con ella, adentro se podría escribir en la terminal de quien abrió Trama (TIOCSTI).
+    "--new-session",
     "--ro-bind",
     "/usr",
     "/usr",
