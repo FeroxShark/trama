@@ -15,7 +15,7 @@ import {
   type AdjuntoPendiente,
 } from "./adjuntos.ts";
 import { Cola } from "./Cola.tsx";
-import { colaVacia, moverCola, siguienteDeCola, type ItemCola } from "./cola.ts";
+import { colaVacia, moverCola, siguienteDeCola, type ItemCola } from "./cola-logica.ts";
 import {
   ejecutaDirecto,
   menuEnPrivado,

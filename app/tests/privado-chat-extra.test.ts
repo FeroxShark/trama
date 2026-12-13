@@ -12,7 +12,7 @@ import {
   textoConAdjuntos,
   tieneArchivos,
 } from "../src/privado/adjuntos.ts";
-import { encolar, ponerPrimero, promoverEnCola, quitarDeCola, sacarPrimero } from "../src/privado/cola.ts";
+import { encolar, ponerPrimero, promoverEnCola, quitarDeCola, sacarPrimero } from "../src/privado/cola-logica.ts";
 import {
   ejecutaDirecto,
   menuEnPrivado,

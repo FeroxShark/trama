@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { separarAdjuntosTexto, type AdjuntoPendiente } from "../src/privado/adjuntos.ts";
-import { colaVacia, moverCola, siguienteDeCola, type PasoCola } from "../src/privado/cola.ts";
+import { colaVacia, moverCola, siguienteDeCola, type PasoCola } from "../src/privado/cola-logica.ts";
 import { menuEnPrivado, reemplazarComando, tabCompleta } from "../src/privado/comandos.ts";
 import { compactarPrivado, despacharPrivado, registrarCompactarDe, type Envio } from "../src/privado/envio.ts";
 

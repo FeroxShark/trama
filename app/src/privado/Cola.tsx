@@ -2,7 +2,7 @@
 import { Clock, Trash2, Zap } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { nombreDeRuta, separarAdjuntosTexto } from "./adjuntos.ts";
-import type { ItemCola } from "./cola.ts";
+import type { ItemCola } from "./cola-logica.ts";
 
 type Props = {
   items: readonly ItemCola[];
