@@ -429,8 +429,8 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:bloquear": () => intentarAsync(async () => ciclo ? cerrar(ciclo, "pedido") : exito),
     "privado:listar": () => intentar(() => {
-      const { proyectos, chats, apartado } = activo().privado.listar();
-      return { ...exito, proyectos, chats, ...(apartado ? { apartado } : {}) };
+      const { proyectos, chats, apartado, sinInternet } = activo().privado.listar();
+      return { ...exito, proyectos, chats, ...(apartado ? { apartado } : {}), ...(sinInternet ? { sinInternet } : {}) };
     }),
     "privado:crearProyecto": (nombre: unknown) => intentar(() => {
       texto(nombre);
@@ -458,8 +458,8 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:consultas": () => intentar(() => ({ ...exito, ...activo().privado.ajustesConsulta() })),
     "privado:consultas-ajustar": (x: unknown) => intentar(() => {
-      if (!objeto(x) || ("activa" in x && typeof x.activa !== "boolean") || ("prohibidas" in x && !Array.isArray(x.prohibidas))) return fallo("falta");
-      activo().privado.ajustarConsulta({ activa: x.activa as boolean | undefined, prohibidas: x.prohibidas });
+      if (!objeto(x) || ("activa" in x && typeof x.activa !== "boolean") || ("prohibidas" in x && !Array.isArray(x.prohibidas)) || ("internet" in x && typeof x.internet !== "boolean")) return fallo("falta");
+      activo().privado.ajustarConsulta({ activa: x.activa as boolean | undefined, prohibidas: x.prohibidas, internet: x.internet as boolean | undefined });
       return exito;
     }),
     "privado:modo": (id: unknown, modo: unknown) => intentar(() => {

@@ -118,6 +118,20 @@ export function guardarAjustesConsulta(raiz: string, a: AjustesConsulta): void {
   enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => escribirJson(c, "consultas.json", a));
 }
 
+/** El interruptor «Internet» de Privado. Sin archivo, prendido; uno que no se entiende, apagado. */
+export function leerInternet(raiz: string): boolean {
+  try {
+    return enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => leerJson(c, "internet.json"))?.activo === true;
+  } catch (error) {
+    return noExiste(error);
+  }
+}
+
+export function guardarInternet(raiz: string, activo: boolean): void {
+  prepararCarpetaHost(raiz);
+  enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => escribirJson(c, "internet.json", { activo }));
+}
+
 export function anotarConsulta(raiz: string, chat: string, c: Consulta): void {
   prepararCarpetaHost(raiz);
   enCarpetaSinEnlaces(raiz, [CARPETA_HOST, "consultas"], true, (carpeta) => {

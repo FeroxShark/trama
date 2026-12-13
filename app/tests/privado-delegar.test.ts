@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as servidorHttp } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hallarClaude } from "../electron/binario.ts";
 import { secretoEn } from "../electron/cli/pa/motores/privacidad.ts";
 import {
-  anotarConsulta, argvConsulta, consultasDe, correrClaude, TOPE_FRENADOS, crearConsultas, entornoConsulta, guardarAjustesConsulta, leerAjustesConsulta, prepararCarpetaHost,
+  anotarConsulta, argvConsulta, consultasDe, correrClaude, TOPE_FRENADOS, crearConsultas, entornoConsulta, guardarAjustesConsulta, guardarInternet, leerAjustesConsulta, leerInternet, prepararCarpetaHost,
   type Consulta,
 } from "../electron/privado/delegar.ts";
 import { revisarConsulta, tienePalabra, TOPE_CONSULTA } from "../electron/privado/filtro.ts";
@@ -169,7 +169,7 @@ async function montar(t: TestContext, activa = true, prohibidas: string[] = ["Ac
   const eventos: EventoPrivado[] = [];
   const procesos: { args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
     uid: 1000, gid: 1000, claude: falso.binario, sistema, salud: async () => true,
     modelo: async () => ({ url: "http://127.0.0.1:18080", ctx: 8192, modelo: "prueba-local", effort: "off" }),
     consulta: { runtime, env: ENV_SUCIO, detector: secretoEn, mcp: () => ({ guion: "/opt/prueba/dist-electron/privado/delegar-mcp.js" }), esperaMs },
@@ -298,6 +298,70 @@ test("lo que ya había en .anfitrion antes de que el host la armara deja las con
   guardarAjustesConsulta(raiz, { activa: true, prohibidas: [] });
   prepararCarpetaHost(raiz);
   assert.equal(leerAjustesConsulta(raiz).activa, true);
+});
+
+test("el interruptor de internet nace prendido; uno roto lo apaga", (t) => {
+  const raiz = carpeta(t);
+  assert.equal(leerInternet(raiz), true);
+  guardarInternet(raiz, false);
+  assert.equal(leerInternet(raiz), false);
+  guardarInternet(raiz, true);
+  assert.equal(leerInternet(raiz), true);
+  for (const roto of ["{", "{}", '{"activo":"si"}']) {
+    writeFileSync(join(raiz, ".anfitrion", "internet.json"), roto);
+    assert.equal(leerInternet(raiz), false, roto);
+  }
+  rmSync(join(raiz, ".anfitrion", "internet.json"));
+  symlinkSync("/no/existe", join(raiz, ".anfitrion", "internet.json"));
+  assert.equal(leerInternet(raiz), false, "un enlace");
+});
+
+test("apagar internet baja el proceso y el que sigue retoma sin red; prender lo devuelve", linux, async (t) => {
+  const m = await montar(t);
+  const fin = () => m.procesos.at(-1)!.hijo.linea({ type: "result", is_error: false });
+  const sinRed = (args: string[]) => args.includes("--net=/proc/74/ns/net") && !args.includes("-n");
+  const sinInternet = () => m.privado.listar().sinInternet;
+  assert.ok(m.args.includes("-n") && !sinRed(m.args));
+  assert.equal(sinInternet(), false);
+  assert.equal(m.privado.ajustesConsulta().internet, true);
+  fin();
+  await esperarHasta(() => !m.privado.ocupado());
+
+  m.privado.ajustarConsulta({ internet: false });
+  assert.equal(m.privado.ajustesConsulta().internet, false);
+  assert.equal(sinInternet(), true);
+  // El de las consultas no se toca.
+  assert.equal(m.privado.ajustesConsulta().activa, true);
+  await m.privado.enviar(m.id, "sigo");
+  assert.equal(m.procesos.length, 2);
+  const apagado = m.procesos[1].args;
+  assert.ok(sinRed(apagado));
+  assert.ok(apagado.includes("--resume"));
+  assert.ok(apagado.includes("/run/trama/delegar.sock"), "las consultas a Claude siguen");
+  assert.match(apagado.join("\n"), /No tenés internet/);
+  // El agente no lo puede cambiar: la carpeta del host va tapada.
+  assert.equal(apagado[apagado.indexOf("/boveda/.anfitrion") - 1], "--tmpfs");
+  fin();
+  await esperarHasta(() => !m.privado.ocupado());
+
+  m.privado.ajustarConsulta({ internet: true });
+  assert.equal(sinInternet(), false);
+  await m.privado.enviar(m.id, "de nuevo");
+  assert.equal(m.procesos.length, 3);
+  assert.ok(m.procesos[2].args.includes("-n"));
+});
+
+test("apagado a mitad de un turno, el turno termina y su proceso se baja: recién ahí dice «sin internet»", linux, async (t) => {
+  const m = await montar(t);
+  const { hijo } = m.procesos[0];
+  let salio = false;
+  hijo.on("close", () => { salio = true; });
+  m.privado.ajustarConsulta({ internet: false });
+  assert.equal(salio, false);
+  assert.equal(m.privado.listar().sinInternet, false);
+  hijo.linea({ type: "result", is_error: false });
+  await esperarHasta(() => salio);
+  assert.equal(m.privado.listar().sinInternet, true);
 });
 
 test("la herramienta no pide permiso dos veces; el resto sí", linux, async (t) => {

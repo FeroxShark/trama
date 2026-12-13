@@ -1,7 +1,7 @@
 // Privado: el lanzador puro (argv del guardián, del encierro, entorno y prompt). No lanza nada.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { argvClaudePrivado, argvDshPrivado, argvEncierro, argvGuardian, entornoDshPrivado, entornoPrivado, nodoAdentro, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { entornoDshConsulta, promptPrivado, argvClaudePrivado, argvDshPrivado, argvEncierro, argvGuardian, entornoDshPrivado, entornoPrivado, nodoAdentro, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { PROMPT_LOCAL } from "../electron/lider-arma.ts";
 
 const SID = "11111111-2222-4333-8444-555555555555";
@@ -315,7 +315,7 @@ test("entornoDshPrivado: lista cerrada, sólo el relevo, sin claves ni telemetr�
     const e = entornoDshPrivado({ url: "http://127.0.0.1:8080", ctx: 131072, effort: "high" });
     assert.deepEqual(Object.keys(e).sort(), [
       "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_LOCAL", "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY", "DSH_HOME", "DSH_PERMISSION_MODE", "DSH_TELEMETRY_DISABLED", "HILOS_DSH", "HILOS_SESIONES", "HILOS_STATE", "HOME", "LANG", "NO_PROXY", "OLLAMA_API_KEY", "PATH", "TERM",
-      "TRAMA_DSH_CONTEXTO", "TRAMA_DSH_CUERPO", "TRAMA_DSH_PREFACIO", "TRAMA_DSH_URL", "TRAMA_PRIVADO", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+      "TRAMA_DSH_AVISO_RED", "TRAMA_DSH_CONTEXTO", "TRAMA_DSH_CUERPO", "TRAMA_DSH_PREFACIO", "TRAMA_DSH_URL", "TRAMA_PRIVADO", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
     ]);
     assert.equal(e.TRAMA_DSH_URL, "http://127.0.0.1:8080/v1");
     assert.equal(e.TRAMA_DSH_CONTEXTO, "131072");
@@ -336,4 +336,41 @@ test("argvDshPrivado: el puente con el modelo local; rechaza valores raros y cwd
   ]);
   for (const mal of [{ modelo: "-x" }, { effort: "" }, { nombre: "a b" }]) assert.throws(() => argvDshPrivado({ ...x, ...mal }), /raro/);
   for (const cwd of ["/home/persona", "/boveda/../home"]) assert.throws(() => argvDshPrivado({ ...x, cwd }), /fuera de \/boveda/);
+});
+
+test("sin internet: el encierro entra a la red que sólo tiene loopback, sin pasta ni DNS; con internet, igual que siempre", () => {
+  const base = {
+    pidGuardian: 4242, uid: 1000, gid: 1000, montaje: "/home/x/boveda/claro", claude: "/usr/bin/claude", cwd: "/boveda",
+    resolv: { origen: "/run/user/1000/trama/privado-resolv.conf", destino: "/etc/resolv.conf" }, sistema: [], comando: ["/usr/bin/true"],
+  };
+  const con = argvEncierro(base).args;
+  const sin = argvEncierro({ ...base, sinRed: 4300 }).args;
+  assert.ok(con.includes("-n") && con.includes(base.resolv.origen));
+  assert.ok(!sin.includes("-n"), "no entra a la red con internet");
+  assert.ok(sin.includes("--net=/proc/4300/ns/net"));
+  assert.ok(!sin.includes(base.resolv.origen) && !sin.includes("/etc/resolv.conf"), "sin DNS");
+  // Fuera de la red y el DNS, el mismo encierro.
+  assert.deepEqual(
+    sin.map((a) => (a.startsWith("--net=") ? "-n" : a)),
+    con.filter((a, i) => !(a === "--ro-bind" && con[i + 1] === base.resolv.origen) && a !== base.resolv.origen && a !== "/etc/resolv.conf"),
+  );
+  for (const sinRed of [0, -1, 1.5, 4242]) assert.throws(() => argvEncierro({ ...base, sinRed }), /raro/);
+});
+
+test("sin internet: el prompt lo dice, en claude y en dsh, y dsh queda marcado para no llevar web_fetch", () => {
+  const claude = { modelo: "m", effort: "off", sid: "11111111-2222-4333-8444-555555555555", nombre: "n", resume: false, ctx: 8192, url: "http://127.0.0.1:1" };
+  const dsh = { url: "http://127.0.0.1:1", ctx: 8192, effort: "off" };
+  assert.match(promptPrivado(true), /Tenés internet por Bash/);
+  assert.equal(promptPrivado(true), PROMPT_PRIVADO);
+  assert.match(promptPrivado(false), /No tenés internet/);
+  assert.doesNotMatch(promptPrivado(false), /Tenés internet por Bash/);
+  assert.match(argvClaudePrivado({ ...claude, internet: false }).join("\n"), /No tenés internet/);
+  assert.match(argvClaudePrivado(claude).join("\n"), /Tenés internet por Bash/);
+  const sin = entornoDshPrivado({ ...dsh, internet: false });
+  assert.equal(sin.TRAMA_DSH_SIN_RED, "1");
+  assert.match(sin.TRAMA_DSH_PREFACIO, /No tenés internet/);
+  assert.match(entornoDshConsulta({ guion: "x" }, false).TRAMA_DSH_PREFACIO, /No tenés internet/);
+  const con = entornoDshPrivado(dsh);
+  assert.ok(!("TRAMA_DSH_SIN_RED" in con));
+  assert.equal(con.TRAMA_DSH_PREFACIO, PROMPT_PRIVADO);
 });

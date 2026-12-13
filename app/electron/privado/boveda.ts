@@ -1,11 +1,11 @@
 import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { argvGuardian } from "./lanzador.ts";
 import { argvPasta, RESOLV_ENCIERRO } from "./red.ts";
-import { relevoAfuera } from "./relevo.ts";
+import { relevoAfuera, relevoSinRedAfuera } from "./relevo.ts";
 import { abrirArchivoSinEnlaces, borrarSinEnlaces, enCarpetaSinEnlaces } from "./sin-enlaces.ts";
 
 export type Sitio = {
@@ -24,6 +24,8 @@ type Hijo = ChildProcessByStdio<Writable, Readable, null>;
 
 export type Sesion = {
   pidGuardian: number;
+  /** El proceso que sostiene el namespace de red sin internet (guardian.ts): un chat sin internet entra a ése. */
+  pidSinRed: number;
   raiz: string;
   montaje: string;
   /** El `resolv.conf` del encierro, fuera de la bóveda. */
@@ -237,6 +239,20 @@ function esperarListo(hijo: Hijo): Promise<void> {
   });
 }
 
+/** El hijo del guardián que está en otro namespace de red (el de sin internet), o `0`. */
+function hijoEnOtraRed(pidGuardian: number): number {
+  const deRed = (pid: number) => readlinkSync(`/proc/${pid}/ns/net`);
+  const propia = deRed(pidGuardian);
+  for (const pid of readFileSync(`/proc/${pidGuardian}/task/${pidGuardian}/children`, "utf8").trim().split(/\s+/).map(Number)) {
+    try {
+      if (pid > 0 && deRed(pid) !== propia) return pid;
+    } catch {
+      // Ya terminó.
+    }
+  }
+  return 0;
+}
+
 export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
   if (process.platform !== "linux") throw new ErrorBoveda("montaje");
   let base: string;
@@ -253,11 +269,13 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
   const montaje = join(base, "claro");
   let sock: string | undefined;
   let relevo: Awaited<ReturnType<typeof relevoAfuera>> | undefined;
+  let relevoSinRed: Awaited<ReturnType<typeof relevoSinRedAfuera>> | undefined;
 
   async function limpiar(): Promise<void> {
     try {
       // Al cerrar el servidor Unix, Node también elimina el archivo del socket.
       await relevo?.cerrar();
+      await relevoSinRed?.cerrar();
     } catch {
       throw new ErrorBoveda("red");
     } finally {
@@ -277,13 +295,15 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     sock = rutaSock;
     socketsEnUso.add(sock);
     relevo = await relevoAfuera(sock, sitio.host, sitio.puerto);
+    const sockSinRed = join(runtimeReal, "privado-relevo-sinred.sock");
+    relevoSinRed = await relevoSinRedAfuera(sockSinRed, sitio.host, sitio.puerto);
     // Fuera de la bóveda: adentro el agente lo podría cambiar por un enlace y bwrap le montaría un archivo del host.
     const resolv = join(runtimeReal, "privado-resolv.conf");
     escribirSinEnlace(resolv, RESOLV_ENCIERRO, true);
 
     etapa = "montaje";
     if (!lstatSync(montaje).isDirectory()) throw new ErrorBoveda("montaje");
-    const g = argvGuardian({ nodo: sitio.nodo, guion: sitio.guion, args: [cifrado, montaje, sock, String(sitio.puerto)] });
+    const g = argvGuardian({ nodo: sitio.nodo, guion: sitio.guion, args: [cifrado, montaje, sock, String(sitio.puerto), sockSinRed] });
     const hijo = spawn("/usr/bin/prlimit", ["--core=1:1", g.cmd, ...g.args], {
       stdio: ["pipe", "pipe", "ignore"], env: { ...ENTORNO, ...sitio.entornoNodo }, windowsHide: true,
     });
@@ -321,6 +341,8 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     prepararBoveda(raiz);
 
     etapa = "red";
+    const pidSinRed = hijoEnOtraRed(pidGuardian);
+    if (!pidSinRed) throw new ErrorBoveda("red");
     await darRed(pidGuardian);
 
     let motivo: MotivoCierre = "murio";
@@ -330,7 +352,7 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
       return motivo;
     });
     return {
-      pidGuardian, raiz, montaje, resolv,
+      pidGuardian, pidSinRed, raiz, montaje, resolv,
       async cerrar() {
         if (!termino) motivo = "pedido";
         await detener();

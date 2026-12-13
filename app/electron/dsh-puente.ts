@@ -74,11 +74,11 @@ const MS_PARAR = Number(process.env.TRAMA_DSH_PARAR_MS ?? 2000);
 const EXTENSIONES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 /**
  * En Privado dsh lleva `web_fetch` (su proveedor `http` va directo al sitio pedido) y no `web_search`, que es un servicio de
- * la nube de DeepSeek: para buscar se sale por Bash, como con Claude.
+ * la nube de DeepSeek: para buscar se sale por Bash, como con Claude. Con el internet apagado no lleva ninguna de las dos.
  */
 const SIN_NUBE_WEB =
   "- id: web\n  config:\n    searchProvider: deepseek-official\n    fetchProvider: http\n- id: tool-web\n  config:\n    search: false\n    fetch: true\n" +
-  ["web-search-deepseek", "web-deepseek-api"].map((id) => `- id: ${id}\n  disabled: true\n`).join("");
+  ["web-search-deepseek", "web-deepseek-api", ...(process.env.TRAMA_DSH_SIN_RED === "1" ? ["tool-web"] : [])].map((id) => `- id: ${id}\n  disabled: true\n`).join("");
 
 /** El motor de este puente: `dsh:<proveedor>/<modelo>` (dsh --profile acp) u `opencode:<proveedor>/<modelo>` (opencode acp; mismo puente, otro agente ACP). */
 const oc = parsearOpencode(modelo);
@@ -138,10 +138,10 @@ function anotar(o: Record<string, unknown>) {
   }
 }
 
-function leerLado(): { acp_session: string | null; contexto: number | null } {
+function leerLado(): { acp_session: string | null; contexto: number | null; sin_red?: boolean } {
   try {
     const o = JSON.parse(readFileSync(LADO, "utf8"));
-    return { acp_session: typeof o?.acp_session === "string" ? o.acp_session : null, contexto: typeof o?.contexto === "number" ? o.contexto : null };
+    return { acp_session: typeof o?.acp_session === "string" ? o.acp_session : null, contexto: typeof o?.contexto === "number" ? o.contexto : null, ...(o?.sin_red === true ? { sin_red: true } : {}) };
   } catch {
     return { acp_session: null, contexto: null };
   }
@@ -150,7 +150,8 @@ function leerLado(): { acp_session: string | null; contexto: number | null } {
 function guardarLado(acp: string | null, contexto: number | null = leerLado().contexto) {
   try {
     const tmp = `${LADO}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ version: 1, sid, acp_session: acp, modelo, ...(contexto ? { contexto } : {}) }) + "\n");
+    const sinRed = process.env.TRAMA_DSH_SIN_RED === "1";
+    writeFileSync(tmp, JSON.stringify({ version: 1, sid, acp_session: acp, modelo, ...(contexto ? { contexto } : {}), ...(sinRed ? { sin_red: true } : {}) }) + "\n");
     renameSync(tmp, LADO);
   } catch {
     /* se pierde la continuidad por dsh: la próxima vez se repite lo hablado */
@@ -448,6 +449,8 @@ let actual: Traductor | null = null;
 let iniciando: Promise<void> | null = null;
 /** Se abrió una sesión de dsh nueva y todavía no se le dio el prefacio (ni lo hablado, si se perdió la anterior). */
 let faltaPrefacio = false;
+/** Privado: la sesión retomada se abrió con otro estado de internet y lo que se le dijo entonces ya no vale. */
+let avisoRed = "";
 
 /** La key (de claves.env) que usa el proveedor, si usa una. */
 const claveDelProveedor = (): NombreClave | null => (prov?.proveedor === "opencode" ? "OPENCODE_API_KEY" : prov?.proveedor === "deepseek" ? "DEEPSEEK_API_KEY" : null);
@@ -638,6 +641,10 @@ async function levantar(): Promise<void> {
         opciones = (await c.retomar(lado.acp_session, cwd)).configOptions;
         acpSid = lado.acp_session;
         nueva = false;
+        if (process.env.TRAMA_DSH_AVISO_RED && !!lado.sin_red !== (process.env.TRAMA_DSH_SIN_RED === "1")) {
+          avisoRed = process.env.TRAMA_DSH_AVISO_RED;
+          guardarLado(acpSid);
+        }
       } catch (e) {
         if (!(e instanceof ErrorAcp)) throw e; // se cayó dsh: eso no es "no hay sesión"
         process.stderr.write(`dsh-puente: no se pudo retomar ${lado.acp_session} (${e.message}): sesión nueva\n`);
@@ -802,6 +809,8 @@ async function turno(m: Mensaje) {
     await asegurar();
     let enviado = { texto: faltaPrefacio ? conPrefacio(m.texto, previo) : m.texto, imagenes: m.imagenes };
     faltaPrefacio = false;
+    if (avisoRed) enviado = { ...enviado, texto: `${avisoRed}\n\n${enviado.texto}` };
+    avisoRed = "";
     // Un «Mandar ya» que llegó mientras arrancaba dsh (todavía no había qué cancelar) va junto con el mensaje, en el mismo prompt.
     if (corte && !interrumpido) {
       corte = false;

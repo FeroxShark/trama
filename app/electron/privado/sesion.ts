@@ -9,7 +9,7 @@ import {
 } from "../lider-arma.ts";
 import { inputRespondido, respuestasValidas } from "../preguntas.ts";
 import type { Sesion } from "./boveda.ts";
-import { borrarConsultas, consultasDe, crearConsultas, guardarAjustesConsulta, leerAjustesConsulta, normalizarProhibidas, prepararCarpetaHost, type Consulta, type RespuestaConsulta } from "./delegar.ts";
+import { borrarConsultas, consultasDe, crearConsultas, guardarAjustesConsulta, guardarInternet, leerAjustesConsulta, leerInternet, normalizarProhibidas, prepararCarpetaHost, type Consulta, type RespuestaConsulta } from "./delegar.ts";
 import type { Detector } from "./filtro.ts";
 import {
   argvClaudePrivado, argvDshPrivado, argvEncierro, argvMcpConsulta, entornoDshConsulta, entornoDshPrivado, entornoPrivado, HERRAMIENTA_CONSULTA, nodoAdentro,
@@ -157,6 +157,8 @@ type Proceso = {
   avisoMcp?: string;
   /** Se lanzó con `consultar_claude` a mano. */
   consulta: boolean;
+  /** Se lanzó con la red del guardián; `false`, en el namespace sin internet. */
+  internet: boolean;
 };
 type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
 
@@ -238,7 +240,14 @@ export function crearPrivado(deps: Deps) {
     }
     deps.emitir({ tipo: "chat", id, evento: fin });
     avisarTurno(id, false);
+    // Apagaron el internet a mitad del turno: no queda nada del chat corriendo con red.
+    cortarSiSobraRed();
     deps.emitir({ tipo: "registro" });
+  }
+
+  /** Con el interruptor apagado y sin turno en curso, baja el proceso que todavía tiene internet. */
+  function cortarSiSobraRed(): void {
+    if (vivo?.internet && !turno && !preparando && !leerInternet(raiz)) void detener(vivo);
   }
 
   function detener(proceso: Proceso): Promise<void> {
@@ -349,11 +358,12 @@ export function crearPrivado(deps: Deps) {
       if ("falta" in hay) throw new ErrorPrivado("sin-dsh", hay.falta);
       dsh = hay;
     }
+    const internet = leerInternet(raiz);
     let env: Record<string, string>;
     try {
-      env = (enDsh ? entornoDshPrivado : entornoPrivado)({ ...m, lang: deps.lang });
+      env = enDsh ? entornoDshPrivado({ ...m, lang: deps.lang, internet }) : entornoPrivado({ ...m, lang: deps.lang });
       // Claude Code tiene que aguantar a que la persona decida; dsh se entera por su MCP.
-      if (consulta) Object.assign(env, enDsh ? entornoDshConsulta(consulta) : { MCP_TOOL_TIMEOUT: String(30 * 60_000) });
+      if (consulta) Object.assign(env, enDsh ? entornoDshConsulta(consulta, internet) : { MCP_TOOL_TIMEOUT: String(30 * 60_000) });
       if (!Number.isSafeInteger(m.ctx) || m.ctx <= 0 || [m.modelo, m.effort].some((v) => !v || v.startsWith("-") || /[\s\0]/.test(v)))
         throw new ErrorPrivado("modelo");
     } catch {
@@ -369,7 +379,7 @@ export function crearPrivado(deps: Deps) {
       let comando: string[];
       if (dsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd, nodo: nodoAdentro(dsh) });
       else {
-        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo, consulta });
+        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo, consulta, internet });
         comando = mcp.ok ? base : sinMcpConfig(base);
         if (consulta) comando = [...comando, ...argvMcpConsulta(consulta)];
       }
@@ -379,6 +389,7 @@ export function crearPrivado(deps: Deps) {
         pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
         // En cada lanzamiento: NetworkManager y compañía cambian el enlace con la bóveda abierta.
         resolv: { origen: boveda.resolv, destino: destinoResolv(deps.resolvConf) },
+        ...(internet ? {} : { sinRed: boveda.pidSinRed }),
         claude: deps.claude, cwd, sistema: deps.sistema, ...(dsh ? { dsh } : {}), ...(consulta ? { consulta } : {}),
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
         comando,
@@ -391,7 +402,7 @@ export function crearPrivado(deps: Deps) {
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
     const avisoMcp = mcp.ok ? undefined : `mcp.json tiene un error (${mcp.detalle}): este turno va sin MCP`;
-    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), modosEnVuelo: new Set(), hijo, salida, avisoMcp, consulta: !!consulta };
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), modosEnVuelo: new Set(), hijo, salida, avisoMcp, consulta: !!consulta, internet };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -483,7 +494,7 @@ export function crearPrivado(deps: Deps) {
     if (actual?.id === chat.id && !actual.detencion) {
       const m = await revisarModelo();
       if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chatDe(chat.id), m)
-        && actual.consulta === !!mcpConsulta()) return actual;
+        && actual.consulta === !!mcpConsulta() && actual.internet === leerInternet(raiz)) return actual;
       await detener(actual);
       verificarAbierta();
       return lanzarProceso(chat.id, m);
@@ -505,7 +516,9 @@ export function crearPrivado(deps: Deps) {
   return {
     listar() {
       verificarAbierta();
-      return leerRegistro(() => registro.listar(raiz));
+      const datos = leerRegistro(() => registro.listar(raiz));
+      // Lo que rige de verdad: apagado, y sin un proceso que todavía tenga red terminando su turno.
+      return { ...datos, sinInternet: !leerInternet(raiz) && !(vivo?.internet && !vivo.detencion) };
     },
     crearProyecto(nombre: string) {
       verificarAbierta();
@@ -537,10 +550,17 @@ export function crearPrivado(deps: Deps) {
     },
     ajustesConsulta() {
       verificarAbierta();
-      return { ...leerAjustesConsulta(raiz), disponible: !!deps.consulta?.mcp() };
+      return { ...leerAjustesConsulta(raiz), disponible: !!deps.consulta?.mcp(), internet: leerInternet(raiz) };
     },
-    ajustarConsulta(x: { activa?: boolean; prohibidas?: unknown }) {
+    ajustarConsulta(x: { activa?: boolean; prohibidas?: unknown; internet?: boolean }) {
       verificarAbierta();
+      if (x.internet !== undefined) {
+        guardarInternet(raiz, x.internet);
+        cortarSiSobraRed();
+        // El chat muestra «Sin internet».
+        deps.emitir({ tipo: "registro" });
+      }
+      if (x.activa === undefined && x.prohibidas === undefined) return;
       const antes = leerAjustesConsulta(raiz);
       const nuevo = {
         activa: x.activa ?? antes.activa,

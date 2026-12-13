@@ -62,8 +62,42 @@ function montado(ruta: string): boolean {
       String.fromCharCode(Number.parseInt(octal, 8))) === ruta);
 }
 
+const AL_LADO = "--sin-red";
+
+async function ip(args: string[]): Promise<void> {
+  const hijo = spawn("ip", args, { stdio: "ignore", windowsHide: true });
+  await new Promise<void>((resolver, rechazar) => {
+    hijo.once("error", rechazar);
+    hijo.once("exit", (codigo) => codigo === 0 ? resolver() : rechazar());
+  });
+}
+
+/**
+ * El segundo namespace de red, para los chats sin internet: sólo loopback, sin rutas ni `pasta`, con su relevo al modelo.
+ * Es el propio guardián lanzado con `unshare -n`, y vive mientras viva él.
+ */
+async function sinRed(sock: string, puerto: number) {
+  process.stdin.once("end", () => process.exit(0)).resume();
+  await ip(["link", "set", "lo", "up"]);
+  await relevoAdentro(puerto, sock);
+  writeSync(1, "LISTO\n");
+}
+
+function abrirSinRed(sock: string, puerto: number): Promise<void> {
+  const hijo = spawn("unshare", ["-n", process.execPath, process.argv[1]!, AL_LADO, sock, String(puerto)], {
+    stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
+  });
+  return new Promise((resolver, rechazar) => {
+    hijo.once("error", rechazar);
+    // Sin él no se puede seguir: su pid queda anotado en el host y el kernel podría dárselo a un proceso con internet.
+    hijo.once("exit", () => terminar(undefined, "CERRADA"));
+    hijo.stdout.once("data", () => resolver());
+  });
+}
+
 async function principal() {
-  const [, , cifrado, destino, sock, puertoTexto] = process.argv;
+  if (process.argv[2] === AL_LADO) return sinRed(process.argv[3]!, Number(process.argv[4]));
+  const [, , cifrado, destino, sock, puertoTexto, sockSinRed] = process.argv;
   if (!cifrado || !destino) terminar("montaje");
   const puerto = Number(puertoTexto);
   if (!sock || !Number.isInteger(puerto) || puerto < 1 || puerto > 65535) terminar("red");
@@ -78,13 +112,7 @@ async function principal() {
   const pasarFrase = pasarPrimeraLinea();
   // El loopback arriba y la LAN cortada antes de que pasta (desde afuera) le dé internet al namespace (red.ts).
   try {
-    for (const args of comandosRedAdentro()) {
-      const ip = spawn("ip", args, { stdio: "ignore", windowsHide: true });
-      await new Promise<void>((resolver, rechazar) => {
-        ip.once("error", rechazar);
-        ip.once("exit", (codigo) => codigo === 0 ? resolver() : rechazar());
-      });
-    }
+    for (const args of comandosRedAdentro()) await ip(args);
   } catch {
     terminar("red");
   }
@@ -114,6 +142,7 @@ async function principal() {
 
   try {
     await relevoAdentro(puerto, sock);
+    if (sockSinRed) await abrirSinRed(sockSinRed, puerto);
     writeSync(1, "LISTO\n");
   } catch {
     terminar("red");

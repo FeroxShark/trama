@@ -5,17 +5,23 @@
 import { posix } from "node:path";
 import { argvLider, cuerpoLocal, effortLocal, esLoopback, MODO_DEFAULT, type Modo } from "../lider-arma.ts";
 
-/** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, con internet por Bash, sin workers ni pendientes de otros proyectos. */
+const CON_INTERNET = "Tenés internet por Bash (curl, git, pip, npm). No alcanzás la red local ni los servicios de esta máquina.";
+const SIN_INTERNET = "No tenés internet: la persona lo apagó. Ni Bash (curl, git remoto, pip, npm) ni ninguna herramienta llega a la web: trabajá con lo que hay en /boveda y, si hace falta bajar algo, decíselo.";
+
+/** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, con o sin internet, sin workers ni pendientes de otros proyectos. */
 export const PROMPT_PRIVADO = [
   "Sos un asistente local que corre entero en la GPU de esta máquina (un modelo local, no Claude), dentro de la sección Privado de Trama.",
   "Trabajás sólo en /boveda: ahí están los archivos y los proyectos que te muestran.",
-  "Tenés internet por Bash (curl, git, pip, npm). No alcanzás la red local ni los servicios de esta máquina.",
+  CON_INTERNET,
   "Las skills, los plugins y los MCP viven en /boveda/estado.",
   "Contestá en el idioma en que te escriben, claro y al grano.",
   "Tenés herramientas para leer, buscar y editar archivos y para correr comandos dentro de la bóveda: usalas cuando hagan falta y contá qué hiciste.",
   "No lanzás workers ni delegás: el trabajo lo hacés vos, acá, sin subagentes.",
   "Antes de algo que no se deshace (borrar, sobrescribir, mover fuera de la bóveda), preguntá.",
 ].join("\n");
+
+/** El prompt según haya internet o no. */
+export const promptPrivado = (internet = true) => (internet ? PROMPT_PRIVADO : PROMPT_PRIVADO.replace(CON_INTERNET, SIN_INTERNET));
 
 /** Lo que el guardián (`unshare`) lanza: su propio namespace de usuario, mount, red, pid. El nodo y el guion los pone quien llama. */
 export function argvGuardian({ nodo, guion, args }: { nodo: string; guion: string; args: string[] }): { cmd: string; args: string[] } {
@@ -102,6 +108,11 @@ export function argvEncierro(x: {
   cwd: string;
   resolv: { origen: string; destino: string | null };
   sistema: RutaSistema[];
+  /**
+   * Sin internet: el pid que sostiene el namespace de red que sólo tiene loopback (guardian.ts). Va en lugar de la red del
+   * guardián, sin `pasta` ni DNS; al modelo se sigue llegando por su relevo.
+   */
+  sinRed?: number;
   /** Sólo para un chat de dsh. */
   dsh?: CarpetasDsh;
   /** Sólo con «Consultar a Claude» prendido. */
@@ -109,6 +120,7 @@ export function argvEncierro(x: {
   comando: string[];
 }): { cmd: string; args: string[] } {
   if (!Number.isInteger(x.pidGuardian) || x.pidGuardian <= 0) throw new Error("pid del guardián raro");
+  if (x.sinRed !== undefined && (!Number.isInteger(x.sinRed) || x.sinRed <= 0 || x.sinRed === x.pidGuardian)) throw new Error("pid de la red apagada raro");
   if (!Number.isInteger(x.uid) || x.uid <= 0) throw new Error("el encierro no corre como root (uid 0 o raro)");
   if (!Number.isInteger(x.gid) || x.gid < 0) throw new Error("gid raro");
   if (!DENTRO_DE_BOVEDA(x.cwd)) throw new Error("cwd fuera de /boveda");
@@ -119,7 +131,7 @@ export function argvEncierro(x: {
   const extra = x.dsh ? bindsDsh(x.dsh, x.montaje) : [];
   // Sin un destino montable el encierro arranca sin DNS. No hay respaldo posible: bwrap no monta sobre un enlace ni crea
   // un archivo en /etc, que ya está de sólo lectura.
-  const dns = destino !== null && limpia(destino) && ["/etc/", "/usr/", "/run/"].some((d) => destino.startsWith(d))
+  const dns = x.sinRed === undefined && destino !== null && limpia(destino) && ["/etc/", "/usr/", "/run/"].some((d) => destino.startsWith(d))
     ? ["--ro-bind", origen, destino]
     : [];
   const consulta: string[] = [];
@@ -142,7 +154,7 @@ export function argvEncierro(x: {
     String(x.pidGuardian),
     "-U",
     "-m",
-    "-n",
+    x.sinRed === undefined ? "-n" : `--net=/proc/${x.sinRed}/ns/net`,
     "-p",
     "--preserve-credentials",
     "--",
@@ -231,7 +243,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
  * permisos del chat (sin elegir, automático). Los modos son comodidad: la barrera es el encierro. Skills, plugins y MCP
  * salen sólo de la bóveda. `/opt/trama/claude` es el binario dentro del encierro.
  */
-export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string; modo?: Modo; consulta?: McpConsulta }): string[] {
+export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string; modo?: Modo; consulta?: McpConsulta; internet?: boolean }): string[] {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return [
     "/opt/trama/claude",
@@ -242,7 +254,7 @@ export function argvClaudePrivado(x: { modelo: string; effort: string; sid: stri
       nombre: x.nombre,
       resume: x.resume,
       modo: x.modo ?? MODO_DEFAULT,
-      local: { url: x.url, ctx: x.ctx, prompt: x.consulta ? `${PROMPT_PRIVADO}\n${AVISO_CONSULTA}` : PROMPT_PRIVADO, privado: true },
+      local: { url: x.url, ctx: x.ctx, prompt: x.consulta ? `${promptPrivado(x.internet)}\n${AVISO_CONSULTA}` : promptPrivado(x.internet), privado: true },
     }),
   ];
 }
@@ -253,11 +265,11 @@ export function argvMcpConsulta(consulta: McpConsulta): string[] {
 }
 
 /** Lo que se suma al entorno de dsh para lo mismo: el puente agrega el servidor a los de la bóveda. */
-export function entornoDshConsulta(consulta: McpConsulta): Record<string, string> {
+export function entornoDshConsulta(consulta: McpConsulta, internet = true): Record<string, string> {
   const { command, args } = mcpDeConsulta(consulta.nodo);
   return {
     TRAMA_DSH_CONSULTA: JSON.stringify({ name: "trama", command, args: [...args, String(PLAZO_DSH_MS)], env: [] }),
-    TRAMA_DSH_PREFACIO: `${PROMPT_PRIVADO}\n${AVISO_CONSULTA}`,
+    TRAMA_DSH_PREFACIO: `${promptPrivado(internet)}\n${AVISO_CONSULTA}`,
   };
 }
 
@@ -270,7 +282,7 @@ const DSH = "/boveda/estado/dsh";
  * la ventana del modelo de `TRAMA_DSH_CONTEXTO` (adentro no ve los `locales` de Trama) y suma `TRAMA_DSH_CUERPO` a cada
  * pedido: el mismo cuerpo que lleva Claude, porque dsh no manda el esfuerzo ni el tope de razonamiento.
  */
-export function entornoDshPrivado(x: { url: string; ctx: number; effort: string; niveles?: readonly string[]; lang?: string }): Record<string, string> {
+export function entornoDshPrivado(x: { url: string; ctx: number; effort: string; niveles?: readonly string[]; lang?: string; internet?: boolean }): Record<string, string> {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   if (!Number.isSafeInteger(x.ctx) || x.ctx <= 0) throw new Error("ventana del modelo rara");
   return {
@@ -293,7 +305,9 @@ export function entornoDshPrivado(x: { url: string; ctx: number; effort: string;
     HILOS_STATE: DSH,
     HILOS_SESIONES: `${DSH}/sesiones`,
     HILOS_DSH: "/opt/trama/dsh/lib/bin.js",
-    TRAMA_DSH_PREFACIO: PROMPT_PRIVADO,
+    TRAMA_DSH_PREFACIO: promptPrivado(x.internet),
+    // En una sesión retomada el puente avisa el cambio; sin internet, además, no le da `web_fetch`.
+    ...(x.internet === false ? { TRAMA_DSH_SIN_RED: "1", TRAMA_DSH_AVISO_RED: SIN_INTERNET } : { TRAMA_DSH_AVISO_RED: CON_INTERNET }),
     TRAMA_DSH_URL: `${x.url.replace(/\/+$/, "")}/v1`,
     TRAMA_DSH_CONTEXTO: String(x.ctx),
     TRAMA_DSH_CUERPO: cuerpoLocal(x.effort, { niveles: x.niveles, ctx: x.ctx }),

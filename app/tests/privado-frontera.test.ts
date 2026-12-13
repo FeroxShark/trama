@@ -130,6 +130,7 @@ const PERMITIDAS: Record<string, string[]> = {
     "crear › rmSync(temporal)",
     // Por descriptor (lo abre `abrirArchivoSinEnlaces`).
     "escribirSinEnlace › writeFileSync(fd)",
+    "hijoEnOtraRed › readFileSync(`/proc/${pidGuardian}/task/${pidGuardian}/children`)",
   ],
   // En la bóveda, por `enCarpetaSinEnlaces` (nombres sueltos en la carpeta del host); el socket y la carpeta de trabajo
   // de la consulta van en `$XDG_RUNTIME_DIR/trama`, fuera de la bóveda.
@@ -157,7 +158,7 @@ const PERMITIDAS: Record<string, string[]> = {
     "borrar › rmSync(ruta)", 'borrarRastros › readdirSync(carpeta)',
     "guardar › writeFileSync(fd)", 'guardar › renameSync(temporal, join(raiz, "registro.json"))', "guardar › unlinkSync(temporal)",
   ],
-  "privado/relevo.ts": ["relevoAfuera › unlinkSync(sock)"],
+  "privado/relevo.ts": ["prepararAfuera › unlinkSync(sock)"],
 };
 
 const VIGILADAS = new Set(["rm", "mkdir", "writeFile", "readFile", "appendFile", "open", "unlink", "rename", "readdir", "rmdir",

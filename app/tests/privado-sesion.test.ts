@@ -135,7 +135,7 @@ function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, sa
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
     uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud, resolvConf, dsh,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
@@ -769,7 +769,7 @@ function salidas(pidGuardian: number): { tcp: number; udp: number } {
   return { tcp: campo("Tcp", "ActiveOpens"), udp: campo("Udp", "OutDatagrams") + Number(udp6?.split(/\s+/)[1] ?? 0) };
 }
 
-test("cadena real: el líder privado responde por el relevo, carga lo de la bóveda y no le pide nada a nadie más", { timeout: 60_000 }, async (t) => {
+for (const internet of [true, false]) test(`cadena real${internet ? "" : " sin internet"}: el líder privado responde por el relevo, carga lo de la bóveda y no le pide nada a nadie más`, { timeout: 60_000 }, async (t) => {
   const prueba = disponible();
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   const binario = hallarClaude(process.env, homedir());
@@ -867,6 +867,7 @@ test("cadena real: el líder privado responde por el relevo, carga lo de la bóv
       emitir: (e) => eventos.push(e), alTurno: () => {},
     };
     privado = crearPrivado(deps);
+    privado.ajustarConsulta({ internet });
     const { id } = privado.nuevo("general");
     await privado.enviar(id, "Decí hola");
     await esperarHasta(() => eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin"), { tope: 30_000 });
@@ -888,6 +889,8 @@ test("cadena real: el líder privado responde por el relevo, carga lo de la bóv
     // Al cerrar, `claude` vacía lo que tenga pendiente: recién ahí se cuenta.
     await privado.cerrar();
     assert.deepEqual(ajenos, []);
+    // Sin internet el encierro está en otra red (lo cubre privado-red) y las conexiones al modelo pasan por el filtro.
+    if (!internet) return;
     const despues = salidas(boveda.pidGuardian);
     assert.equal(despues.udp - antes.udp, 0, "ni un DNS");
     // Cada conexión TCP que abrió el encierro llegó al servidor falso por el relevo: no hubo otro destino.
@@ -913,7 +916,7 @@ test("cadena real: el líder privado responde por el relevo, carga lo de la bóv
   }
 });
 
-test("cadena real de dsh: arranca dentro del encierro, responde por el relevo y su estado queda en la bóveda", { skip: SIN_DSH, timeout: 120_000 }, async (t) => {
+for (const internet of [true, false]) test(`cadena real de dsh${internet ? "" : " sin internet"}: arranca dentro del encierro, responde por el relevo y su estado queda en la bóveda`, { skip: SIN_DSH, timeout: 120_000 }, async (t) => {
   const prueba = disponible();
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   const app = fileURLToPath(new URL("..", import.meta.url));
@@ -961,6 +964,7 @@ test("cadena real de dsh: arranca dentro del encierro, responde por el relevo y 
       salud: async () => true,
       emitir: (e) => eventos.push(e), alTurno: () => {},
     });
+    privado.ajustarConsulta({ internet });
     const { id } = privado.nuevo("general", "dsh");
     const fines = () => eventos.flatMap((e) => (e.tipo === "chat" && e.evento.tipo === "fin" ? [e.evento.error] : []));
     const turno = async (n: number, texto: string) => {
@@ -984,6 +988,8 @@ test("cadena real de dsh: arranca dentro del encierro, responde por el relevo y 
     const [primero] = falso.pedidos();
     assert.equal(primero.body.chat_template_kwargs.reasoning_effort, "xhigh");
     assert.ok(primero.body.tools.some((h: any) => h.function.name.includes("eco_de_la_boveda")), "el MCP de la bóveda no llegó");
+    assert.equal(primero.body.tools.some((h: any) => h.function.name === "web_fetch"), internet, "web_fetch");
+    assert.match(JSON.stringify(primero.body.messages), internet ? /Tenés internet por Bash/ : /No tenés internet/);
     assert.ok(readdirSync(join(boveda.raiz, "estado", "dsh", "home")).length > 0);
     assert.ok(existsSync(join(boveda.raiz, "estado", "dsh", "dsh", `${id}.jsonl`)));
     assert.ok(existsSync(join(boveda.raiz, "estado", "hilos", `${id}.jsonl`)));
