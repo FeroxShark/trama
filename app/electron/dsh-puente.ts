@@ -27,7 +27,7 @@ import path from "node:path";
 import os from "node:os";
 import { ClienteAcp, ErrorAcp, describirError, type BloqueAcp } from "./acp.ts";
 import { entornoAgy } from "./binario.ts";
-import { sumarAlPedido } from "./dsh-cuerpo.ts";
+import { urlConCuerpo } from "./dsh-cuerpo.ts";
 import { contextoLocal, entornoDsh, escribirParche, esErrorCuota, falta, mensajeCuotaOpencode, parsearModelo, resolverDsh, valorModeloAcp } from "./dsh.ts";
 import { effortParaAcp, esModeloGo, politicaOpencode, entornoOpencode, conPermisoFuera, esErrorCuota as esCuotaOc, mensajeCuotaOpencode as mensajeCuotaOc, parsearModelo as parsearOpencode, resolverOpencode } from "./opencode.ts";
 import { esLimiteGratisOpencode, marcarModeloGoAgotado, marcarOpencodeAgotado } from "./opencode-agotado.ts";
@@ -551,13 +551,13 @@ function vigilarSilencio() {
   vigilante.unref();
 }
 
-let conCuerpo: Promise<string> | null = null;
+const conCuerpo = urlConCuerpo();
 
 /** La URL del modelo que se le da a dsh: con `TRAMA_DSH_CUERPO`, la de un paso en loopback que se lo suma a cada pedido. */
 function urlDelModelo(): Promise<string> | string | undefined {
   const { TRAMA_DSH_URL: url, TRAMA_DSH_CUERPO: cuerpo } = process.env;
   if (!url || !cuerpo) return url;
-  return (conCuerpo ??= sumarAlPedido(url, JSON.parse(cuerpo)).then((x) => x.url));
+  return conCuerpo(url, cuerpo);
 }
 
 /** El `dsh` vivo con su sesión lista (lanzándolo y retomando o abriendo la sesión si hace falta). */

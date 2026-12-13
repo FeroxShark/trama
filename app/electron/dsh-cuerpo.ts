@@ -57,3 +57,15 @@ export function sumarAlPedido(url: string, extra: Obj): Promise<{ url: string; c
     });
   });
 }
+
+/**
+ * El paso de {@link sumarAlPedido} armado una sola vez, para todos los relanzamientos de `dsh`. Si falla no se guarda el
+ * rechazo: el intento que sigue lo arma de nuevo.
+ */
+export function urlConCuerpo(armar = sumarAlPedido): (url: string, cuerpo: string) => Promise<string> {
+  let guardada: Promise<string> | null = null;
+  return (url, cuerpo) => (guardada ??= (async () => (await armar(url, JSON.parse(cuerpo))).url)().catch((error) => {
+    guardada = null;
+    throw error;
+  }));
+}
