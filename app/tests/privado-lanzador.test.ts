@@ -18,6 +18,7 @@ const BASE = {
   montaje: "/tmp/privado/claro",
   claude: "/usr/local/bin/claude",
   cwd: "/boveda/proyectos/demo",
+  resolv: { origen: "/run/user/1000/trama/privado-resolv.conf", destino: "/run/systemd/resolve/stub-resolv.conf" },
   sistema: SISTEMA,
   comando: ["claude", "-p"],
 };
@@ -94,6 +95,9 @@ test("argvEncierro: la cadena exacta, comparada como array", () => {
     "/tmp",
     "--tmpfs",
     "/run",
+    "--ro-bind",
+    "/run/user/1000/trama/privado-resolv.conf",
+    "/run/systemd/resolve/stub-resolv.conf",
     "--tmpfs",
     "/home",
     "--bind",
@@ -137,6 +141,16 @@ test("argvEncierro: un cwd fuera de /boveda se rechaza", () => {
   assert.throws(() => argvEncierro({ ...BASE, cwd: "/home/persona" }), /fuera de \/boveda/);
   assert.throws(() => argvEncierro({ ...BASE, cwd: "/bovedax" }), /fuera de \/boveda/);
   assert.doesNotThrow(() => argvEncierro({ ...BASE, cwd: "/boveda" }));
+});
+
+test("argvEncierro: el resolv.conf no sale de la bóveda ni se monta fuera de /etc/resolv.conf o /run/", () => {
+  const con = (cambio: Partial<typeof BASE.resolv>) => () => argvEncierro({ ...BASE, resolv: { ...BASE.resolv, ...cambio } });
+  for (const origen of [BASE.montaje, `${BASE.montaje}/estado/resolv.conf`, "relativo", `/tmp/x/../privado/claro/r`])
+    assert.throws(con({ origen }), /origen/, origen);
+  for (const destino of ["/etc/passwd", "/usr/bin/sh", "/run", "/run/../etc/passwd", "/boveda/resolv.conf"])
+    assert.throws(con({ destino }), /destino/, destino);
+  assert.doesNotThrow(con({ destino: "/etc/resolv.conf" }));
+  assert.doesNotThrow(con({ origen: `${BASE.montaje}-fuera/r` }));
 });
 
 test("entornoPrivado: exactamente las claves de la lista, aunque process.env tenga API key y SSH", () => {
@@ -203,6 +217,9 @@ test("PROMPT_PRIVADO: sin tablero, sin pa ni nombres de proyectos", () => {
   assert.equal(PROMPT_PRIVADO.includes("tablero"), false);
   assert.equal(PROMPT_PRIVADO.includes("pa "), false);
   assert.match(PROMPT_PRIVADO, /\/boveda/);
+  assert.match(PROMPT_PRIVADO, /internet por Bash \(curl, git, pip, npm\)/);
+  assert.match(PROMPT_PRIVADO, /\/boveda\/estado/);
+  assert.equal(PROMPT_PRIVADO.includes("No tenés internet"), false);
 });
 
 test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sin MCP", () => {

@@ -113,7 +113,7 @@ function doble(t: TestContext, resolver = async () => modelo, salud = async (_ur
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, cerrar: async () => {}, alCerrar: () => {} },
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, resolv: { origen: "/run/prueba/resolv.conf", destino: "/etc/resolv.conf" }, cerrar: async () => {}, alCerrar: () => {} },
     uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {

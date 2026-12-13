@@ -28,7 +28,7 @@ function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNull
   const chat = { id, titulo: "", proyecto: "general", creado: 1, tocado: 1, turnos: 0 };
   const items = [{ t: "yo" as const, texto: "mensaje", ts: 1 }];
   const sesion: Sesion = {
-    raiz, montaje: raiz, pidGuardian: 123,
+    raiz, montaje: raiz, pidGuardian: 123, resolv: { origen: "/run/prueba/resolv.conf", destino: "/etc/resolv.conf" },
     async cerrar() { llamadas.push(["bóveda", privadoAbierta()]); },
     alCerrar(fn) { alCerrar.push(fn); },
   };

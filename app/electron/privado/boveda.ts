@@ -25,6 +25,8 @@ export type Sesion = {
   pidGuardian: number;
   raiz: string;
   montaje: string;
+  /** El `resolv.conf` del encierro (`origen`, fuera de la bóveda) y dónde se monta (`destino`). */
+  resolv: { origen: string; destino: string };
   cerrar(): Promise<void>;
   alCerrar(fn: (motivo: MotivoCierre) => void): void;
 };
@@ -81,7 +83,7 @@ function carpeta(ruta: string): void {
 
 /** Las carpetas de la bóveda que el encierro espera: chats, adjuntos y la config de los dos arneses (claude y dsh). */
 export const CARPETAS_BOVEDA = [
-  "proyectos", "estado", "estado/hilos", "estado/adjuntos", "estado/red",
+  "proyectos", "estado", "estado/hilos", "estado/adjuntos",
   "estado/claude", "estado/claude/skills", "estado/claude/plugins",
   "estado/dsh", "estado/dsh/home", "estado/dsh/puente", "estado/dsh/sesiones", "estado/dsh/xdg",
 ] as const;
@@ -252,11 +254,16 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
   try {
     const runtimeTrama = join(sitio.runtime, "trama");
     mkdirSync(runtimeTrama, { recursive: true, mode: 0o700 });
-    const rutaSock = join(realpathSync(runtimeTrama), "privado-relevo.sock");
+    const runtimeReal = realpathSync(runtimeTrama);
+    const rutaSock = join(runtimeReal, "privado-relevo.sock");
     if (socketsEnUso.has(rutaSock)) throw new ErrorBoveda("abierta");
     sock = rutaSock;
     socketsEnUso.add(sock);
     relevo = await relevoAfuera(sock, sitio.host, sitio.puerto);
+    // Fuera de la bóveda: adentro el agente lo podría cambiar por un enlace y bwrap le montaría un archivo del host.
+    // `destino` es donde termina `/etc/resolv.conf` (suele ser un enlace a /run, que el encierro tapa).
+    const resolv = { origen: join(runtimeReal, "privado-resolv.conf"), destino: realpathSync("/etc/resolv.conf") };
+    escribirSinEnlace(resolv.origen, RESOLV_ENCIERRO, true);
 
     etapa = "montaje";
     if (!lstatSync(montaje).isDirectory()) throw new ErrorBoveda("montaje");
@@ -297,7 +304,6 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     const raiz = `/proc/${pidGuardian}/root${montaje}`;
     for (const nombre of CARPETAS_BOVEDA) carpeta(join(raiz, nombre));
     for (const { ruta, texto } of ARCHIVOS_INICIALES) escribirSinEnlace(join(raiz, ruta), texto, false);
-    escribirSinEnlace(join(raiz, "estado", "red", "resolv.conf"), RESOLV_ENCIERRO, true);
 
     etapa = "red";
     await darRed(pidGuardian);
@@ -309,7 +315,7 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
       return motivo;
     });
     return {
-      pidGuardian, raiz, montaje,
+      pidGuardian, raiz, montaje, resolv,
       async cerrar() {
         if (!termino) motivo = "pedido";
         await detener();

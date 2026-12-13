@@ -2,12 +2,15 @@
 // No lanza procesos ni lee el disco: arma los argv y el entorno, y los devuelve. Sin `fs`, `child_process`
 // ni `process.env`: el entorno va sólo por el `env` del spawn, nunca por argv (la línea de comando la lee
 // cualquiera y termina en el journal si el proceso crashea).
+import { posix } from "node:path";
 import { argvLider, cuerpoLocal, esLoopback } from "../lider-arma.ts";
 
-/** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, sin internet, sin workers ni pendientes de otros proyectos. */
+/** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, con internet por Bash, sin workers ni pendientes de otros proyectos. */
 export const PROMPT_PRIVADO = [
   "Sos un asistente local que corre entero en la GPU de esta máquina (un modelo local, no Claude), dentro de la sección Privado de Trama.",
-  "Trabajás sólo en /boveda: ahí están los archivos y los proyectos que te muestran. No tenés internet: no intentes bajar nada ni consultar servicios de afuera.",
+  "Trabajás sólo en /boveda: ahí están los archivos y los proyectos que te muestran.",
+  "Tenés internet por Bash (curl, git, pip, npm). No alcanzás la red local ni los servicios de esta máquina.",
+  "Las skills, los plugins y los MCP viven en /boveda/estado.",
   "Contestá en el idioma en que te escriben, claro y al grano.",
   "Tenés herramientas para leer, buscar y editar archivos y para correr comandos dentro de la bóveda: usalas cuando hagan falta y contá qué hiciste.",
   "No lanzás workers ni delegás: el trabajo lo hacés vos, acá, sin subagentes.",
@@ -26,8 +29,9 @@ export type RutaSistema = { ruta: "/lib" | "/lib64" | "/bin" | "/sbin"; enlace: 
 const DENTRO_DE_BOVEDA = (cwd: string) => cwd === "/boveda" || cwd.startsWith("/boveda/");
 
 /**
- * El comando que mete el proceso en el namespace del guardián y lo encierra con bwrap: sin privilegios (`uid` no 0), sin
- * red, sin ver el home ni el resto del disco, con la bóveda como `/boveda`. `--core=1:1` (y no 0): el kernel aborta el
+ * El comando que mete el proceso en el namespace del guardián y lo encierra con bwrap: sin privilegios (`uid` no 0), con
+ * la red del guardián (internet sin LAN ni loopback del host, red.ts), sin ver el home ni el resto del disco, con la
+ * bóveda como `/boveda`. `--core=1:1` (y no 0): el kernel aborta el
  * volcado de memoria, y systemd-coredump no anota entorno ni línea de comando en el journal.
  */
 export function argvEncierro(x: {
@@ -37,6 +41,7 @@ export function argvEncierro(x: {
   montaje: string;
   claude: string;
   cwd: string;
+  resolv: { origen: string; destino: string };
   sistema: RutaSistema[];
   comando: string[];
 }): { cmd: string; args: string[] } {
@@ -44,6 +49,10 @@ export function argvEncierro(x: {
   if (!Number.isInteger(x.uid) || x.uid <= 0) throw new Error("el encierro no corre como root (uid 0 o raro)");
   if (!Number.isInteger(x.gid) || x.gid < 0) throw new Error("gid raro");
   if (!DENTRO_DE_BOVEDA(x.cwd)) throw new Error("cwd fuera de /boveda");
+  const { origen, destino } = x.resolv;
+  const limpia = (r: string) => posix.isAbsolute(r) && posix.normalize(r) === r;
+  if (!limpia(origen) || origen === x.montaje || origen.startsWith(`${x.montaje}/`)) throw new Error("origen del resolv.conf raro o dentro del montaje");
+  if (!limpia(destino) || (destino !== "/etc/resolv.conf" && !destino.startsWith("/run/"))) throw new Error("destino del resolv.conf raro");
   const sistema = x.sistema.flatMap((s) => (s.enlace === null ? ["--ro-bind", s.ruta, s.ruta] : ["--symlink", s.enlace, s.ruta]));
   const args = [
     "--core=1:1",
@@ -81,6 +90,9 @@ export function argvEncierro(x: {
     "/tmp",
     "--tmpfs",
     "/run",
+    "--ro-bind",
+    origen,
+    destino,
     "--tmpfs",
     "/home",
     "--bind",

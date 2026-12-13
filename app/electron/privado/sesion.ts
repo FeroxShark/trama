@@ -188,7 +188,7 @@ export function crearPrivado(deps: Deps) {
     let hijo: Proceso["hijo"];
     try {
       const { cmd, args } = argvEncierro({
-        pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
+        pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje, resolv: boveda.resolv,
         claude: deps.claude, cwd: `/boveda/proyectos/${chat.proyecto}`, sistema: deps.sistema,
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
         comando: argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 }),
