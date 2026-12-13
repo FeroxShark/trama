@@ -1,4 +1,4 @@
-// Privado: lo puro para arrancar un `claude` encerrado (bóveda cifrada + modelo local, sólo Linux).
+// Privado: lo puro para arrancar un arnés encerrado (`claude` o `dsh`) (bóveda cifrada + modelo local, sólo Linux).
 // No lanza procesos ni lee el disco: arma los argv y el entorno, y los devuelve. Sin `fs`, `child_process`
 // ni `process.env`: el entorno va sólo por el `env` del spawn, nunca por argv (la línea de comando la lee
 // cualquiera y termina en el journal si el proceso crashea).
@@ -43,6 +43,8 @@ export function argvEncierro(x: {
   cwd: string;
   resolv: { origen: string; destino: string | null };
   sistema: RutaSistema[];
+  /** Lo del host que el arnés necesita además de `claude` (el paquete de dsh, dist-electron): sólo lectura y bajo `/opt/trama/`. */
+  soloLectura?: readonly { origen: string; destino: string }[];
   comando: string[];
 }): { cmd: string; args: string[] } {
   if (!Number.isInteger(x.pidGuardian) || x.pidGuardian <= 0) throw new Error("pid del guardián raro");
@@ -51,7 +53,15 @@ export function argvEncierro(x: {
   if (!DENTRO_DE_BOVEDA(x.cwd)) throw new Error("cwd fuera de /boveda");
   const { origen, destino } = x.resolv;
   const limpia = (r: string) => posix.isAbsolute(r) && posix.normalize(r) === r;
-  if (!limpia(origen) || origen === x.montaje || origen.startsWith(`${x.montaje}/`)) throw new Error("origen del resolv.conf raro o dentro del montaje");
+  const enMontaje = (r: string) => r === x.montaje || r.startsWith(`${x.montaje}/`);
+  if (!limpia(origen) || enMontaje(origen)) throw new Error("origen del resolv.conf raro o dentro del montaje");
+  const extra = (x.soloLectura ?? []).flatMap((s) => {
+    // Un origen que contiene al montaje también lo mostraría.
+    if (!limpia(s.origen) || enMontaje(s.origen) || x.montaje.startsWith(s.origen.endsWith("/") ? s.origen : `${s.origen}/`))
+      throw new Error("origen de sólo lectura raro o que toca el montaje");
+    if (!limpia(s.destino) || !s.destino.startsWith("/opt/trama/") || s.destino === "/opt/trama/") throw new Error("destino de sólo lectura fuera de /opt/trama");
+    return ["--ro-bind", s.origen, s.destino];
+  });
   // Sin un destino montable el encierro arranca sin DNS. No hay respaldo posible: bwrap no monta sobre un enlace ni crea
   // un archivo en /etc, que ya está de sólo lectura.
   const dns = destino !== null && limpia(destino) && ["/etc/", "/usr/", "/run/"].some((d) => destino.startsWith(d))
@@ -103,6 +113,7 @@ export function argvEncierro(x: {
     "--ro-bind",
     x.claude,
     "/opt/trama/claude",
+    ...extra,
     "--chdir",
     x.cwd,
     "--",
@@ -160,5 +171,53 @@ export function argvClaudePrivado(x: { modelo: string; effort: string; sid: stri
       modo: "bypassPermissions",
       local: { url: x.url, ctx: x.ctx, prompt: PROMPT_PRIVADO, privado: true },
     }),
+  ];
+}
+
+const DSH = "/boveda/estado/dsh";
+
+/**
+ * El entorno de DeepSeek Harness dentro de Privado: lista cerrada y sólo con el modelo local (`url` es el relevo, loopback);
+ * nada de nube ni de claves. `DSH_TELEMETRY_DISABLED` apaga el envío por OTLP que dsh trae de fábrica. El puente toma la
+ * ventana del modelo de `TRAMA_DSH_CONTEXTO`: adentro no ve los `locales` de Trama.
+ */
+export function entornoDshPrivado(x: { url: string; ctx: number; lang?: string }): Record<string, string> {
+  if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
+  if (!Number.isSafeInteger(x.ctx) || x.ctx <= 0) throw new Error("ventana del modelo rara");
+  return {
+    PATH: "/opt/trama:/usr/bin",
+    HOME: "/boveda",
+    LANG: x.lang ?? "C.UTF-8",
+    TERM: "xterm-256color",
+    DSH_HOME: `${DSH}/home`,
+    DSH_TELEMETRY_DISABLED: "1",
+    XDG_CONFIG_HOME: `${DSH}/xdg/config`,
+    XDG_DATA_HOME: `${DSH}/xdg/data`,
+    XDG_STATE_HOME: `${DSH}/xdg/state`,
+    XDG_CACHE_HOME: `${DSH}/xdg/cache`,
+    HILOS_STATE: DSH,
+    HILOS_SESIONES: `${DSH}/sesiones`,
+    HILOS_DSH: "/opt/trama/dsh/lib/bin.js",
+    TRAMA_DSH_PREFACIO: PROMPT_PRIVADO,
+    TRAMA_DSH_URL: `${x.url.replace(/\/+$/, "")}/v1`,
+    TRAMA_DSH_CONTEXTO: String(x.ctx),
+    OLLAMA_API_KEY: "ollama",
+    CLAUDE_LOCAL: "1",
+    TRAMA_PRIVADO: "1",
+  };
+}
+
+/** El argv del puente de dsh dentro de Privado. `modelo` es el nombre que sirve el llama-server: va por la ruta `ollama` (compatible con OpenAI). */
+export function argvDshPrivado(x: { sid: string; nombre: string; modelo: string; cwd: string; effort: string }): string[] {
+  if ([x.sid, x.nombre, x.modelo, x.effort].some((v) => !v || v.startsWith("-") || /[\s\0]/.test(v))) throw new Error("argumento de dsh raro");
+  if (!DENTRO_DE_BOVEDA(x.cwd) || posix.normalize(x.cwd) !== x.cwd) throw new Error("cwd fuera de /boveda");
+  return [
+    "/usr/bin/node",
+    "/opt/trama/app/dist-electron/dsh-puente.js",
+    "--sid", x.sid,
+    "--nombre", x.nombre,
+    "--modelo", `dsh:ollama/${x.modelo}`,
+    "--cwd", x.cwd,
+    "--effort", x.effort,
   ];
 }

@@ -1,7 +1,7 @@
 // Privado: el lanzador puro (argv del guardián, del encierro, entorno y prompt). No lanza nada.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { argvClaudePrivado, argvEncierro, argvGuardian, entornoPrivado, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { argvClaudePrivado, argvDshPrivado, argvEncierro, argvGuardian, entornoDshPrivado, entornoPrivado, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { PROMPT_LOCAL } from "../electron/lider-arma.ts";
 
 const SID = "11111111-2222-4333-8444-555555555555";
@@ -251,4 +251,51 @@ test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sólo l
 
 test("argvClaudePrivado: url que no es loopback se rechaza", () => {
   assert.throws(() => argvClaudePrivado({ modelo: "m", effort: "high", sid: SID, nombre: "p", resume: false, ctx: 4096, url: "https://x.test" }), /loopback/);
+});
+
+test("argvEncierro: soloLectura va de sólo lectura bajo /opt/trama", () => {
+  const soloLectura = [{ origen: "/usr/local/lib/dsh", destino: "/opt/trama/dsh" }, { origen: "/opt/app/dist-electron", destino: "/opt/trama/app/dist-electron" }];
+  const args = argvEncierro({ ...BASE, soloLectura }).args;
+  for (const s of soloLectura) {
+    const i = args.indexOf(s.origen);
+    assert.deepEqual(args.slice(i - 1, i + 2), ["--ro-bind", s.origen, s.destino]);
+    assert.ok(i < args.indexOf("--chdir"));
+  }
+  assert.deepEqual(argvEncierro({ ...BASE, soloLectura: [] }).args, argvEncierro(BASE).args);
+});
+
+test("argvEncierro: soloLectura no toca el montaje ni sale de /opt/trama", () => {
+  const con = (origen: string, destino: string) => () => argvEncierro({ ...BASE, soloLectura: [{ origen, destino }] });
+  for (const origen of ["relativo", "/", "/tmp", "/tmp/privado", BASE.montaje, `${BASE.montaje}/estado`, "/opt/x/../y"])
+    assert.throws(con(origen, "/opt/trama/dsh"), /origen/, origen);
+  for (const destino of ["/opt/trama", "/opt/trama/", "/opt/tramax/a", "/usr/bin", "/boveda/x", "/opt/trama/../boveda", "opt/trama/a"])
+    assert.throws(con("/usr/local/lib/dsh", destino), /destino/, destino);
+});
+
+test("entornoDshPrivado: lista cerrada, sólo el relevo, sin claves ni telemetría", () => {
+  conVariablesPeligrosas(() => {
+    const e = entornoDshPrivado({ url: "http://127.0.0.1:8080", ctx: 131072 });
+    assert.deepEqual(Object.keys(e).sort(), [
+      "CLAUDE_LOCAL", "DSH_HOME", "DSH_TELEMETRY_DISABLED", "HILOS_DSH", "HILOS_SESIONES", "HILOS_STATE", "HOME", "LANG", "OLLAMA_API_KEY", "PATH", "TERM",
+      "TRAMA_DSH_CONTEXTO", "TRAMA_DSH_PREFACIO", "TRAMA_DSH_URL", "TRAMA_PRIVADO", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+    ]);
+    assert.equal(e.TRAMA_DSH_URL, "http://127.0.0.1:8080/v1");
+    assert.equal(e.TRAMA_DSH_CONTEXTO, "131072");
+    assert.equal(e.TRAMA_DSH_PREFACIO, PROMPT_PRIVADO);
+    assert.equal(e.HILOS_DSH, "/opt/trama/dsh/lib/bin.js");
+    for (const k of ["DSH_HOME", "HILOS_STATE", "HILOS_SESIONES", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"])
+      assert.ok(e[k] === "/boveda/estado/dsh" || e[k].startsWith("/boveda/estado/dsh/"), k);
+    assert.equal(Object.values(e).some((v) => v.includes("no-debe-llegar")), false);
+  });
+  for (const url of ["https://api.deepseek.com", "http://192.168.0.5:8080"]) assert.throws(() => entornoDshPrivado({ url, ctx: 4096 }), /loopback/, url);
+});
+
+test("argvDshPrivado: el puente con el modelo local; rechaza valores raros y cwd de afuera", () => {
+  const x = { sid: SID, nombre: SID, modelo: "qwen-x", cwd: "/boveda/proyectos/demo", effort: "high" };
+  assert.deepEqual(argvDshPrivado(x), [
+    "/usr/bin/node", "/opt/trama/app/dist-electron/dsh-puente.js",
+    "--sid", SID, "--nombre", SID, "--modelo", "dsh:ollama/qwen-x", "--cwd", x.cwd, "--effort", "high",
+  ]);
+  for (const mal of [{ modelo: "-x" }, { effort: "" }, { nombre: "a b" }]) assert.throws(() => argvDshPrivado({ ...x, ...mal }), /raro/);
+  for (const cwd of ["/home/persona", "/boveda/../home"]) assert.throws(() => argvDshPrivado({ ...x, cwd }), /fuera de \/boveda/);
 });
