@@ -27,6 +27,7 @@ import path from "node:path";
 import os from "node:os";
 import { ClienteAcp, ErrorAcp, describirError, type BloqueAcp } from "./acp.ts";
 import { entornoAgy } from "./binario.ts";
+import { sumarAlPedido } from "./dsh-cuerpo.ts";
 import { contextoLocal, entornoDsh, escribirParche, esErrorCuota, falta, mensajeCuotaOpencode, parsearModelo, resolverDsh, valorModeloAcp } from "./dsh.ts";
 import { effortParaAcp, esModeloGo, politicaOpencode, entornoOpencode, conPermisoFuera, esErrorCuota as esCuotaOc, mensajeCuotaOpencode as mensajeCuotaOc, parsearModelo as parsearOpencode, resolverOpencode } from "./opencode.ts";
 import { esLimiteGratisOpencode, marcarModeloGoAgotado, marcarOpencodeAgotado } from "./opencode-agotado.ts";
@@ -71,8 +72,13 @@ const MS_CANCELAR = Number(process.env.TRAMA_DSH_CANCELAR_MS ?? 10000);
 /** Al parar (no un «Mandar ya»): si dsh no cierra el turno en esto se lo mata. Menor que el plazo de `lider.ts` (3 s), que si no mata al puente entero. */
 const MS_PARAR = Number(process.env.TRAMA_DSH_PARAR_MS ?? 2000);
 const EXTENSIONES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-/** En Privado dsh no lleva `web_fetch` ni `web_search` (la búsqueda es de la nube de DeepSeek): a internet se sale por Bash, como con Claude. */
-const SIN_WEB = ["tool-web", "web-search-deepseek", "web-deepseek-api"].map((id) => `- id: ${id}\n  disabled: true\n`).join("");
+/**
+ * En Privado dsh lleva `web_fetch` (su proveedor `http` va directo al sitio pedido) y no `web_search`, que es un servicio de
+ * la nube de DeepSeek: para buscar se sale por Bash, como con Claude.
+ */
+const SIN_NUBE_WEB =
+  "- id: web\n  config:\n    searchProvider: deepseek-official\n    fetchProvider: http\n- id: tool-web\n  config:\n    search: false\n    fetch: true\n" +
+  ["web-search-deepseek", "web-deepseek-api"].map((id) => `- id: ${id}\n  disabled: true\n`).join("");
 
 /** El motor de este puente: `dsh:<proveedor>/<modelo>` (dsh --profile acp) u `opencode:<proveedor>/<modelo>` (opencode acp; mismo puente, otro agente ACP). */
 const oc = parsearOpencode(modelo);
@@ -482,10 +488,28 @@ function secretosMcp(): string[] {
 }
 
 function mcpDeEntorno(): unknown[] {
+  // En Privado los MCP son los de la bóveda (`estado/dsh/mcp.json`) y se leen acá, adentro del encierro.
+  if (process.env.TRAMA_PRIVADO === "1") return mcpDeArchivo(path.join(ESTADO, "mcp.json"));
   try {
     const x = JSON.parse(process.env.TRAMA_MCP_ACP || "[]");
     return Array.isArray(x) ? x : [];
   } catch {
+    return [];
+  }
+}
+
+/** Un `mcp.json` como el de Claude (`{ mcpServers: { nombre: … } }`) en la forma de ACP; sin archivo o roto, ninguno. */
+function mcpDeArchivo(ruta: string): unknown[] {
+  const pares = (o: unknown) => Object.entries((o ?? {}) as Obj).filter(([, v]) => typeof v === "string").map(([name, value]) => ({ name, value }));
+  try {
+    const servidores = Object.entries((JSON.parse(readFileSync(ruta, "utf8")).mcpServers ?? {}) as Record<string, Obj>);
+    return servidores.flatMap(([name, x]): unknown[] => {
+      if (typeof x?.command === "string") return [{ name, command: x.command, args: Array.isArray(x.args) ? x.args : [], env: pares(x.env) }];
+      if (typeof x?.url === "string") return [{ type: x.type === "sse" ? "sse" : "http", name, url: x.url, headers: pares(x.headers) }];
+      return [];
+    });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") process.stderr.write("dsh-puente: mcp.json ilegible: se sigue sin MCP\n");
     return [];
   }
 }
@@ -527,6 +551,15 @@ function vigilarSilencio() {
   vigilante.unref();
 }
 
+let conCuerpo: Promise<string> | null = null;
+
+/** La URL del modelo que se le da a dsh: con `TRAMA_DSH_CUERPO`, la de un paso en loopback que se lo suma a cada pedido. */
+function urlDelModelo(): Promise<string> | string | undefined {
+  const { TRAMA_DSH_URL: url, TRAMA_DSH_CUERPO: cuerpo } = process.env;
+  if (!url || !cuerpo) return url;
+  return (conCuerpo ??= sumarAlPedido(url, JSON.parse(cuerpo)).then((x) => x.url));
+}
+
 /** El `dsh` vivo con su sesión lista (lanzándolo y retomando o abriendo la sesión si hace falta). */
 function asegurar(): Promise<void> {
   if (cliente?.activo && acpSid) return Promise.resolve();
@@ -554,8 +587,8 @@ async function levantar(): Promise<void> {
     env = entornoDsh(prov!.proveedor, entornoAgy(env0, os.homedir()));
     // Un modelo local (ollama) lleva su `-c` real (LLAMA_CTX de ~/.config/trama/locales) si no viene TRAMA_DSH_CONTEXTO.
     const contexto = Number(process.env.TRAMA_DSH_CONTEXTO) || (prov!.proveedor === "ollama" ? contextoLocal(prov!.modelo) : null) || undefined;
-    const parche = escribirParche({ ...prov!, baseURL: process.env.TRAMA_DSH_URL || undefined, imagenes: process.env.TRAMA_DSH_IMAGENES === "1", contexto });
-    writeFileSync(PARCHE, process.env.TRAMA_PRIVADO === "1" ? parche + SIN_WEB : parche);
+    const parche = escribirParche({ ...prov!, baseURL: (await urlDelModelo()) || undefined, imagenes: process.env.TRAMA_DSH_IMAGENES === "1", contexto });
+    writeFileSync(PARCHE, process.env.TRAMA_PRIVADO === "1" ? parche + SIN_NUBE_WEB : parche);
     mkdirSync(env.DSH_HOME!, { recursive: true });
     comando = resolverDsh(process.env, os.homedir());
     args = ["--profile", "acp", "--patch", PARCHE];

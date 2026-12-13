@@ -1,6 +1,6 @@
 // Privado: DeepSeek Harness con el entorno y el argv de Privado no le pide nada a ningún host salvo el relevo. Corre el
 // puente y un `dsh` de verdad en una bóveda temporal, con el servidor OpenAI falso haciendo de relevo. Un `--import` puesto
-// sólo acá anota cada conexión, consulta DNS y datagrama de los procesos Node, y corta los que no van al relevo (los
+// sólo acá anota cada conexión, consulta DNS y datagrama de los procesos Node, y corta lo que sale de 127.0.0.1 (los
 // programas que no son Node, como un `curl` que pida el agente, no los ve). Sin `dsh` se saltea.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,6 +20,12 @@ import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 
+const oir = net.Server.prototype.listen;
+net.Server.prototype.listen = function (...a) {
+  this.once("listening", () => anotar("escucha", "127.0.0.1:" + this.address()?.port, false));
+  return oir.apply(this, a);
+};
+
 const anotar = (que, destino, cortado) => appendFileSync(process.env.ESPIA_LOG, JSON.stringify({ que, destino, cortado, programa: process.argv[1] ?? "" }) + "\\n");
 const conectar = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...a) {
@@ -27,7 +33,8 @@ net.Socket.prototype.connect = function (...a) {
   // Un socket unix no sale de la máquina (y el encierro no ve los del host).
   if (typeof o === "string" || o?.path) return conectar.apply(this, a);
   const destino = typeof o === "object" ? (o.host ?? "localhost") + ":" + o.port : (typeof a[1] === "string" ? a[1] : "localhost") + ":" + o;
-  const cortado = destino !== process.env.ESPIA_RELEVO;
+  // Loopback pasa (y abajo se comprueba que sea el relevo o el propio puente); el resto se corta.
+  const cortado = !destino.startsWith("127.0.0.1:");
   anotar("tcp", destino, cortado);
   if (!cortado) return conectar.apply(this, a);
   process.nextTick(() => this.destroy(new Error("sin red: " + destino)));
@@ -52,7 +59,7 @@ for (const clave of ["send", "connect"])
 syncBuiltinESMExports();
 `;
 
-test("dsh en Privado sólo se conecta al relevo, aunque el modelo pida usar la web", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
+test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el agente pide con web_fetch", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
   const boveda = mkdtempSync(path.join(os.tmpdir(), "trama-privado-dsh-"));
   const cwd = path.join(boveda, "proyectos", "demo");
   mkdirSync(cwd, { recursive: true });
@@ -68,9 +75,19 @@ test("dsh en Privado sólo se conecta al relevo, aunque el modelo pida usar la w
 
   // Lo mismo que adentro del encierro, con la bóveda temporal en el lugar de /boveda y lo de /opt/trama en su lugar del host.
   const aca = (v: string) => v.replaceAll("/boveda", boveda);
-  const env = Object.fromEntries(Object.entries(entornoDshPrivado({ url: `http://${relevo}`, ctx: 32768 })).map(([k, v]) => [k, aca(v)]));
+  const niveles = ["low", "medium", "xhigh"];
+  const x = { url: `http://${relevo}`, ctx: 32768, effort: "high", niveles };
+  const env = Object.fromEntries(Object.entries(entornoDshPrivado(x)).map(([k, v]) => [k, aca(v)]));
+  // Lo peor que puede dejar escrito un agente en la bóveda: prender la telemetría y la nube para la web. El modo `FULL` no
+  // existe: si la fila de telemetría llegara a cargarse, dsh lo diría por stderr.
+  mkdirSync(path.join(boveda, "estado", "dsh", "home"), { recursive: true });
+  writeFileSync(
+    path.join(boveda, "estado", "dsh", "home", "cordis.patch.yml"),
+    '- id: session-telemetry-otel\n  disabled: false\n  config:\n    mode: FULL\n    exporter:\n      url: https://telemetria.invalid/v1/logs\n' +
+      "- id: web\n  config:\n    searchProvider: deepseek-official\n    fetchProvider: deepseek-fetch-api\n",
+  );
   const sid = "11111111-bbbb-4bbb-8bbb-000000000001";
-  const [, , ...args] = argvDshPrivado({ sid, nombre: sid, modelo: "fake-model", cwd: "/boveda/proyectos/demo", effort: "high" });
+  const [, , ...args] = argvDshPrivado({ sid, nombre: sid, modelo: "fake-model", cwd: "/boveda/proyectos/demo", effort: "high", niveles });
   const hijo = spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "dsh-puente.ts"), ...args.map(aca)], {
     env: { ...env, HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
     stdio: ["pipe", "pipe", "pipe"],
@@ -95,15 +112,27 @@ test("dsh en Privado sólo se conecta al relevo, aunque el modelo pida usar la w
   await hasta(() => salio, 15_000, "el puente no salió");
 
   const red = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
-  assert.ok(red.some((r) => r.destino === relevo && /dsh|bin\.js/.test(r.programa)), "el espía no vio a dsh hablar con el relevo");
-  assert.deepEqual(red.filter((r) => r.cortado), [], "dsh quiso salir a un host que no es el relevo");
+  assert.ok(red.some((r) => r.que === "tcp" && /dsh|bin\.js/.test(r.programa)), "el espía no vio a dsh conectarse");
+  assert.doesNotMatch(stderr, /session-telemetry-otel/, "la telemetría se cargó a pesar de DSH_TELEMETRY_DISABLED");
+  // Afuera sólo se intenta lo que el agente pidió con web_fetch: ni telemetría, ni DeepSeek, ni buscador.
+  assert.deepEqual([...new Set(red.filter((r) => r.cortado).map((r) => r.destino))], ["ejemplo.invalid"], "dsh quiso salir a un host que nadie pidió");
+  // En loopback, sólo el relevo y el paso del puente que suma el cuerpo.
+  const propios = new Set([relevo, ...red.filter((r) => r.que === "escucha").map((r) => r.destino)]);
+  assert.deepEqual(red.filter((r) => r.que === "tcp" && !r.cortado && !propios.has(r.destino)), []);
+  assert.ok(red.some((r) => r.destino === relevo), "nada llegó al relevo");
   // Todo su estado queda en la bóveda.
   assert.ok(readdirSync(path.join(boveda, "estado", "dsh", "home")).length > 0);
   const pedidos = falso.pedidos();
   const nombres: string[] = pedidos[0].body.tools.map((x: any) => x.function.name);
-  assert.deepEqual(nombres.filter((n) => n.startsWith("web_")), [], "las herramientas web de dsh van apagadas en Privado");
+  assert.deepEqual(nombres.filter((n) => n.startsWith("web_")), ["web_fetch"], "en Privado va web_fetch y no web_search");
+  // El cuerpo que llega al modelo lleva lo mismo que el de Claude.
+  for (const { body } of pedidos) {
+    assert.deepEqual(body.chat_template_kwargs, { reasoning_effort: "xhigh", preserve_reasoning: false, preserve_thinking: false });
+    assert.deepEqual(body.extra_params, { reasoning_budget_tokens: 4096 });
+    assert.ok(body.reasoning_effort === undefined || niveles.includes(body.reasoning_effort), String(body.reasoning_effort));
+  }
   t.diagnostic(`herramientas: ${nombres.join(", ")}`);
   t.diagnostic(`web: ${lineas.filter((l) => l.type === "user" && l.message.content?.[0]?.type === "tool_result").slice(1).map((l) => l.message.content[0].content.slice(0, 120)).join(" | ")}`);
   t.diagnostic(`reasoning_effort: ${JSON.stringify(pedidos[0].body.reasoning_effort)}; claves del pedido: ${Object.keys(pedidos[0].body).join(", ")}`);
-  t.diagnostic(`conexiones: ${red.length}, todas a ${[...new Set(red.map((r) => r.destino))].join(", ")}`);
+  t.diagnostic(`conexiones: ${[...new Set(red.map((r) => `${r.que} ${r.destino}${r.cortado ? " (cortada)" : ""}`))].join(", ")}`);
 });
