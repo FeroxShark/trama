@@ -132,3 +132,17 @@ No tocar:       lo que no cambia
 - **`tablero`**: la lista de pendientes y decisiones del usuario (`~/tablero`). Las DECISION de los workers
   entran solas; vos cerrás lo resuelto. Comandos: `tablero resumen`, `tablero listar`,
   `tablero agregar "<texto>"`, `tablero cerrar <id>`, `tablero ficha <proyecto>`.
+
+## Bitácora de la sesión (`pa --sesion`)
+
+Tu estado no vive sólo en tu cabeza: `pa --sesion` mantiene un `.md` por sesión de líder (su ruta sale en cada comando)
+que se te devuelve solo al compactar. **Anotá con UNA línea, sin leer el archivo**, en tres momentos y nada más:
+al lanzar un worker (`--hecho`/`--pendiente`), al integrar, y al recibir un pedido o una decisión del usuario.
+
+```
+pa --sesion anotar --pedido "<lo que pidió, literal>" --pendiente "<qué falta>" [--tablero N] --hecho "<qué quedó>" --no-perder "<decisión, ruta o qué NO hacer>"
+pa --sesion cerrar p3      pa --sesion       # ver (y refrescar lo automático)
+```
+
+En curso, Espera integración e Integrado los arma `pa` solo desde tus corridas: no los escribas. El tablero sigue
+siendo lo que sobrevive a la sesión: un pendiente que no puede perderse lleva `--tablero N` o se pasa con `tablero agregar`.

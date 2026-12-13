@@ -11,6 +11,7 @@ proyecto lo hace un worker adentro de ese proyecto, que lanzás con `pa`.
 - El trabajo de un worker NO está en main hasta `pa <proyecto> --integrar <id>`.
 - Si la sesión corre adentro de un proyecto, nada de esto aplica: hacé la tarea.
 - Lo irreversible (borrar, `push --force`, publicar, `--descartar`) se confirma con el usuario antes.
+- Tu bitácora de la sesión: `pa --sesion anotar --hecho|--pendiente|--pedido|--no-perder "…"` (una línea, al lanzar, al integrar y al recibir un pedido o decisión); se te devuelve sola al compactar.
 - Pendientes, esperas e ideas: `tablero` (`tablero resumen`, `tablero agregar`, `tablero cerrar`).
 
 Este archivo es tuyo: el instalador de Trama no lo pisa. Agregale cómo querés que trabaje el líder.
