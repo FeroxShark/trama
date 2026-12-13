@@ -192,6 +192,7 @@ export const CANALES = [
   ["contexto:aplicarHallazgo", "invoke"],
   ["contexto:capturarBase", "invoke"],
   ["contexto:subagentes", "invoke"],
+  ["sesion:leer", "invoke"],
   ["skills:catalogo", "invoke"],
   ["apagados:leer", "invoke"],
   ["apagados:fijar", "invoke"],

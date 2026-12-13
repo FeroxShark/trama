@@ -1,0 +1,26 @@
+// De dónde saca el panel «Misión» la bitácora de un líder: el main (`sesion:leer`) o, en bench y capturas, una de muestra.
+import { MODO } from "../modo";
+import { main, mensaje } from "../puente";
+import { SESION_VACIA, type SesionLider } from "../../electron/sesion-lider-texto";
+
+export type { SesionLider };
+export { SESION_VACIA };
+
+/** La de muestra de las capturas: un objetivo, pendientes abiertos y cerrados, lo integrado y lo publicado. */
+export function sesionFalsa(ahora: number): SesionLider {
+  const hace = (min: number) => ahora - min * 60;
+  const p = (n: number, hecho: boolean, texto: string) => ({ n, hecho, texto, tablero: null });
+  return {
+    objetivo: "Cerrar la exportación de mapas y elegir el panel",
+    pendientes: [p(1, true, "Leer el formato viejo"), p(2, true, "Exportar a CSV"), p(3, true, "Avisar al terminar"), p(4, true, "Tests de la importación"), p(5, true, "Nombre del archivo"), p(6, false, "Probar con un mapa grande"), p(7, false, "Documentar el formato"), p(8, false, "Sacar la versión")],
+    integrado: [{ id: "20261003-094533-47102", proyecto: "atlas", titulo: "Exportar: bajar el archivo sin bloquear", cuando: hace(2) }],
+    hecho: [{ texto: "Publicada 0.3.62, Linux y Windows", cuando: hace(18) }],
+  };
+}
+
+export async function leerSesion(id: string): Promise<SesionLider> {
+  if (MODO.fixtures || !main) return sesionFalsa(Math.floor(Date.now() / 1000));
+  return (await main.paneles.sesionLider(id).catch((e) => {
+    throw new Error(mensaje(e));
+  })) as SesionLider;
+}

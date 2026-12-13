@@ -344,6 +344,8 @@ export type Main = {
     /** Prende o apaga un plugin o un servidor de `.mcp.json`; devuelve el inventario nuevo. */
     alternarConector(id: string, activo: boolean): Promise<unknown>;
     /** Panel de contexto: en qué se va el contexto de un líder o de un worker (`Desglose`, electron/contexto-desglose.ts). */
+    /** La bitácora de la sesión de un líder para el panel «Misión» (`SesionLider`, electron/sesion-lider-texto.ts). */
+    sesionLider(id: string): Promise<unknown>;
     desgloseContexto(x: ({ lider: string } | { worker: string } | { subagente: { lider: string; id: string } }) & { fresco?: boolean }): Promise<unknown>;
     /** Vista previa: qué cargaría un líder o worker nuevo en un proyecto con un modelo, sin lanzar nada (`VistaPrevia`, electron/contexto-previa.ts). */
     previaContexto(x: { tipo: "lider" | "worker"; proyecto?: string; modelo?: string }): Promise<unknown>;

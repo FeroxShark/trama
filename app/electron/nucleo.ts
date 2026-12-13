@@ -11,6 +11,7 @@ import { leerImagenConMtime } from "./imagen-local.js";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { guardarLocal, leerLocales, probarLocal } from "./locales.ts";
+import { leerSesionLider } from "./sesion-lider.ts";
 import { vistaLocales } from "./locales-config.ts";
 import { controlarServidorLocal, detectarLocales } from "./locales-deteccion.ts";
 import { leerVram, liberarVram } from "./vram.ts";
@@ -2062,6 +2063,8 @@ export function armarNucleo() {
   manejar("contexto:aplicarHallazgo", (_e, x: unknown) => aplicarHallazgoContexto(x));
   // Los subagentes que un líder lanzó con la herramienta Agent y lo que gastó cada uno (su desglose es `contexto:desglose` con `{ subagente }`).
   manejar("contexto:subagentes", (_e, x: unknown) => gastoSubagentes(x, subagentes));
+  // La bitácora de la sesión de un líder (`pa --sesion`), para el panel «Misión»: sólo lectura.
+  manejar("sesion:leer", (_e, id: unknown) => leerSesionLider(id));
   manejar("skills:catalogo", (_e, x: unknown) => catalogoContexto(x, historial));
   manejar("apagados:leer", () => leerApagadosPanel());
   manejar("apagados:fijar", (_e, tipo: unknown, nombre: unknown, apagado: unknown) => fijarApagadoPanel(tipo, nombre, apagado));

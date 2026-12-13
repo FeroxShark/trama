@@ -262,6 +262,7 @@ const puente = {
     alternarConector: (id: string, activo: boolean): Promise<unknown> => invocar("conectores:alternar", id, activo),
     desgloseContexto: (x: ({ lider: string } | { worker: string } | { subagente: { lider: string; id: string } }) & { fresco?: boolean }): Promise<unknown> => invocar("contexto:desglose", x),
     subagentesContexto: (x: { lider: string }): Promise<unknown> => invocar("contexto:subagentes", x),
+    sesionLider: (id: string): Promise<unknown> => invocar("sesion:leer", id),
     previaContexto: (x: { tipo: "lider" | "worker"; proyecto?: string; modelo?: string }): Promise<unknown> => invocar("contexto:previa", x),
     auditarContexto: (x: { proyecto: string; modelo?: string; effort?: string }): Promise<unknown> => invocar("contexto:auditar", x),
     auditoriaContexto: (x: { proyecto: string }): Promise<unknown> => invocar("contexto:auditoria", x),
