@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.61
 
 - Windows: console windows with PowerShell errors no longer appear, and Trama opens fewer processes at startup.
 

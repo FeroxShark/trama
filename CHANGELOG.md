@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.61
 
 - Windows: ya no aparecen ventanas de consola con errores de PowerShell, y Trama abre menos procesos al arrancar.
 
