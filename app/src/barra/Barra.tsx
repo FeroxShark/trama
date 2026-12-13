@@ -1216,7 +1216,8 @@ export function Barra() {
     [ultimo],
   );
   // El panel acoplable «Tablero»: sólo con él a la vista (abierto o plegado) se lee el tablero y se mira cuándo cambia.
-  const tableroAcoplado = acoplado && zonaDe(acopleCtrl.acople, "tablero") !== null;
+  // «Misión» también lee el tablero (sus preguntas) y necesita los slugs de las carpetas.
+  const tableroAcoplado = acoplado && (zonaDe(acopleCtrl.acople, "tablero") !== null || zonaDe(acopleCtrl.acople, "mision") !== null);
   useEffect(() => {
     if (panel !== "tablero" && !tableroAcoplado) return;
     let vivo = true;
