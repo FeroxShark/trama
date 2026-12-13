@@ -504,22 +504,24 @@ export async function decidir({
         } catch {
           previa = null;
         }
-        if (previa === firma) return null;
-        try {
-          mkdirSync(dirNotas, { recursive: true });
-          writeFileSync(archivoFirma, firma, { mode: 0o600 });
-        } catch {}
-        nota = hallada.texto;
-        let refMs = hallada.tsMs;
-        if (refMs === null && typeof transcript === "string" && transcript) {
+        if (previa !== firma) {
           try {
-            refMs = statSync(transcript).mtimeMs;
-          } catch {
-            refMs = null;
+            mkdirSync(dirNotas, { recursive: true });
+            writeFileSync(archivoFirma, firma, { mode: 0o600 });
+          } catch {}
+          nota = hallada.texto;
+          let refMs = hallada.tsMs;
+          if (refMs === null && typeof transcript === "string" && transcript) {
+            try {
+              refMs = statSync(transcript).mtimeMs;
+            } catch {
+              refMs = null;
+            }
           }
+          minutos = refMs !== null ? Math.max(0, Math.floor((ahoraMs - refMs) / 60_000)) : null;
         }
-        minutos = refMs !== null ? Math.max(0, Math.floor((ahoraMs - refMs) / 60_000)) : null;
       }
+      if (!nota && !sesionTxt) return null;
     } finally {
       try {
         rmdirSync(candadoDevuelta);

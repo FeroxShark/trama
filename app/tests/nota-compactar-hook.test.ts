@@ -950,6 +950,28 @@ test("SessionStart(compact) reparte un tope conjunto < 10 000 entre bitácora y 
   assert.ok(c4.length > 0 && c4.length < 10_000, `t4 largo=${c4.length}`);
 });
 
+test("SessionStart(compact) con nota del transcript ya devuelta sigue devolviendo la bitácora de sesión", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "dup-bit.jsonl");
+  const sesiones = path.join(dir, "sesiones");
+  mkdirSync(sesiones, { recursive: true });
+  writeFileSync(path.join(sesiones, "s-db.md"), "# Sesión de lider · s-db\n\n## Pendiente (1 abiertos)\n- [ ] p1 · seguir esto\n");
+  const boundary = JSON.stringify({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "auto" } });
+  escribirTranscript(tr, [
+    linAsistente([{ type: "text", text: "[[nota-compactar]]nota vieja del transcript[[/nota-compactar]]" }], { input_tokens: 100, cache_read_input_tokens: 180_000 }),
+    boundary,
+  ]);
+  const primera = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "s-db", transcript: tr, hilos: dir, idioma: "es" });
+  assert.match(primera?.hookSpecificOutput.additionalContext ?? "", /seguir esto/);
+  assert.match(primera?.hookSpecificOutput.additionalContext ?? "", /nota vieja del transcript/);
+
+  // Segunda devolución con la misma nota ya entregada: omite la nota, pero conserva la bitácora.
+  const segunda = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "s-db", transcript: tr, hilos: dir, idioma: "es" });
+  assert.ok(segunda, "no debe devolver null si hay bitácora");
+  assert.match(segunda.hookSpecificOutput.additionalContext, /seguir esto/);
+  assert.doesNotMatch(segunda.hookSpecificOutput.additionalContext, /nota vieja del transcript/);
+});
+
 test("con bitácora de sesión el pedido de nota no repite lo que ya está ahí", async () => {
   const dir = nuevoDir();
   const tr = path.join(dir, "p.jsonl");
