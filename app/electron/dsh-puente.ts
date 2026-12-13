@@ -489,7 +489,8 @@ function secretosMcp(): string[] {
 
 function mcpDeEntorno(): unknown[] {
   // En Privado los MCP son los de la bóveda (`estado/dsh/mcp.json`) y se leen acá, adentro del encierro.
-  if (process.env.TRAMA_PRIVADO === "1") return mcpDeArchivo(path.join(ESTADO, "mcp.json"));
+  // Con `TRAMA_DSH_SIN_MCP` la app ya vio que ese archivo está mal y lo avisó en el chat.
+  if (process.env.TRAMA_PRIVADO === "1") return process.env.TRAMA_DSH_SIN_MCP === "1" ? [] : mcpDeArchivo(path.join(ESTADO, "mcp.json"));
   try {
     const x = JSON.parse(process.env.TRAMA_MCP_ACP || "[]");
     return Array.isArray(x) ? x : [];

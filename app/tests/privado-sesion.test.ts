@@ -494,6 +494,22 @@ test("mcp.json inválido lanza sin --mcp-config, deja --strict-mcp-config, avisa
   assert.ok(!valido.nuevos.some((e) => e.evento.tipo === "aviso"));
 });
 
+test("un mcp.json de dsh roto se avisa en el chat y el puente arranca sin MCP", async (t) => {
+  const carpetas = { paquete: "/opt/prueba/node_modules/@deepseek-ai/dsh", dist: "/opt/prueba/app/dist-electron" };
+  const { raiz, privado, procesos, eventos } = doble(t, undefined, undefined, undefined, () => carpetas);
+  t.after(() => privado.cerrar());
+  const archivo = join(raiz, "estado", "dsh", "mcp.json");
+  mkdirSync(dirname(archivo), { recursive: true });
+  writeFileSync(archivo, "{roto");
+  const { id } = privado.nuevo("general", "dsh");
+  await privado.enviar(id, "hola");
+  assert.equal(procesos[0].opciones.env!.TRAMA_DSH_SIN_MCP, "1");
+  assert.deepEqual(eventos.flatMap((e) => (e.tipo === "chat" && e.evento.tipo === "aviso" ? [e.evento.aviso] : [])), [
+    { clase: "nota", texto: "mcp.json tiene un error (JSON inválido): este turno va sin MCP", grave: false },
+  ]);
+  assert.equal(readFileSync(archivo, "utf8"), "{roto");
+});
+
 test("validarMcpJson rechaza enlaces simbólicos que apuntan afuera de la bóveda", { skip: process.platform !== "linux" }, (t) => {
   const raiz = carpeta(t);
   const afuera = carpeta(t);

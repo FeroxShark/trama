@@ -76,10 +76,10 @@ export type ResultadoMcp = { ok: true } | { ok: false; detalle: string };
 const noExiste = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
 
 /**
- * Lee `estado/claude/mcp.json` dentro de la bóveda sin seguir enlaces simbólicos (un agente adentro no puede redirigir
+ * Lee `estado/<arnés>/mcp.json` dentro de la bóveda sin seguir enlaces simbólicos (un agente adentro no puede redirigir
  * la lectura afuera). Si no existe el archivo ni alguna carpeta del camino, devuelve `null`.
  */
-function leerMcpJson(raiz: string): string | null {
+function leerMcpJson(raiz: string, arnes: registro.Arnes): string | null {
   const sinSeguir = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const recorrer = (base: string, resto: string[]): string | null => {
     if (!resto.length) {
@@ -107,7 +107,7 @@ function leerMcpJson(raiz: string): string | null {
     }
   };
   try {
-    return recorrer(raiz, ["estado", "claude"]);
+    return recorrer(raiz, ["estado", arnes]);
   } catch (error) {
     if (noExiste(error)) return null;
     throw error;
@@ -115,13 +115,13 @@ function leerMcpJson(raiz: string): string | null {
 }
 
 /**
- * Valida `estado/claude/mcp.json` antes de lanzar `claude`: si no existe, es válido (se lanza como siempre);
+ * Valida `estado/<arnés>/mcp.json` antes de lanzar `claude` o `dsh`: si no existe, es válido (se lanza como siempre);
  * si existe, tiene que ser JSON válido y un objeto con `mcpServers` objeto. Nunca modifica ni borra el archivo.
  */
-export function validarMcpJson(raiz: string): ResultadoMcp {
+export function validarMcpJson(raiz: string, arnes: registro.Arnes = "claude"): ResultadoMcp {
   let texto: string | null;
   try {
-    texto = leerMcpJson(raiz);
+    texto = leerMcpJson(raiz, arnes);
   } catch {
     return { ok: false, detalle: "no se pudo leer" };
   }
@@ -276,8 +276,9 @@ export function crearPrivado(deps: Deps) {
       throw new ErrorPrivado("modelo");
     }
 
-    // Los MCP de dsh los lee el puente adentro del encierro (`estado/dsh/mcp.json`), no la app.
-    const mcp: ResultadoMcp = enDsh ? { ok: true } : validarMcpJson(raiz);
+    // Cada arnés tiene el suyo. El de dsh lo lee el puente adentro del encierro: acá se valida para avisar y, si está mal, pedirle que no lo use.
+    const mcp = validarMcpJson(raiz, chat.arnes);
+    if (enDsh && !mcp.ok) env.TRAMA_DSH_SIN_MCP = "1";
     let hijo: Proceso["hijo"];
     try {
       const cwd = `/boveda/proyectos/${chat.proyecto}`;
