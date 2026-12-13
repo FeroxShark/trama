@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Evento } from "../lider-arma.ts";
+import { esModo, type Evento, type Modo } from "../lider-arma.ts";
 import { abrirArchivoSinEnlaces, apartarSiNoEsArchivo, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
 
 /** Qué programa corre el chat: se elige al crearlo y no cambia. */
 export type Arnes = "claude" | "dsh";
-export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes: Arnes };
+/** `modo` (sin él, automático), `modoPrevio` (sólo en plan) y `effort` (sin él, el del modelo) los elige la persona en el chat. */
+export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes: Arnes; modo?: Modo; modoPrevio?: Modo; effort?: string };
+export const EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+const esEffort = (e: unknown): boolean => (EFFORTS as readonly unknown[]).includes(e);
 /** `apartado`: la lista anterior no era un archivo y se apartó; la ventana lo avisa mientras no haya chats. */
 type Registro = { v: 1; proyectos: string[]; chats: Chat[]; apartado?: boolean };
 export type Item = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
@@ -59,7 +62,13 @@ export function listar(raiz: string): Registro {
         && [undefined, "claude", "dsh"].includes(c.arnes))
       || new Set(r.chats.map((c) => c.id)).size !== r.chats.length) throw new ErrorRegistro("registro");
     // Un chat de antes de que hubiera arneses es de Claude.
-    for (const c of r.chats) c.arnes ??= "claude";
+    for (const c of r.chats) {
+      c.arnes ??= "claude";
+      // Un modo o un esfuerzo raros se olvidan: son comodidad, no vale la pena apartar la lista.
+      if (!esModo(c.modo)) delete c.modo;
+      if (c.modo !== "plan" || !esModo(c.modoPrevio) || c.modoPrevio === "plan") delete c.modoPrevio;
+      if (!esEffort(c.effort)) delete c.effort;
+    }
     return r;
   });
 }
@@ -166,6 +175,22 @@ export function tocar(raiz: string, id: string, cambios: { titulo?: string; turn
     if (cambios.titulo !== undefined) chat.titulo = cambios.titulo;
     if (cambios.turnos !== undefined) chat.turnos = cambios.turnos;
     chat.tocado = Date.now();
+    guardar(raiz, registro);
+  });
+}
+
+/** El modo y el esfuerzo de un chat. No toca `tocado`: cambiarlos no reordena la lista. */
+export function configurar(raiz: string, id: string, cambios: { modo?: Modo; modoPrevio?: Modo; effort?: string }): void {
+  if (cambios.modo !== undefined && !esModo(cambios.modo)) throw new ErrorRegistro("falta");
+  if (cambios.effort !== undefined && !esEffort(cambios.effort)) throw new ErrorRegistro("falta");
+  enDisco(() => {
+    const registro = listar(raiz);
+    const chat = buscar(registro, id);
+    if (cambios.modo !== undefined) {
+      chat.modo = cambios.modo;
+      chat.modoPrevio = cambios.modoPrevio;
+    }
+    if (cambios.effort !== undefined) chat.effort = cambios.effort;
     guardar(raiz, registro);
   });
 }

@@ -251,6 +251,118 @@ test("el líder privado usa un proceso por vez y retoma chats con turnos", async
   assert.throws(() => privado.ocupado(), { message: "cerrada" });
 });
 
+const permiso = (request_id: string, tool_name: string, input: object) =>
+  ({ type: "control_request", request_id, request: { subtype: "can_use_tool", tool_name, input } });
+const enviados = (hijo: ProcesoFalso) => hijo.entrada.trim().split("\n").map((l) => JSON.parse(l));
+const respuestas = (hijo: ProcesoFalso) => enviados(hijo).filter((l) => l.type === "control_response").map((l) => [l.response.request_id, l.response.response]);
+const modosPedidos = (hijo: ProcesoFalso) => enviados(hijo).filter((l) => l.request?.subtype === "set_permission_mode").map((l) => l.request.mode);
+
+test("pedir aprobación: el pedido llega a la ventana y la respuesta va a claude", async (t) => {
+  const { privado, procesos, eventos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  privado.cambiarModo(id, "default");
+  await privado.enviar(id, "hola");
+  const { args, hijo } = procesos[0];
+  assert.equal(args[args.indexOf("--permission-mode") + 1], "default");
+
+  hijo.linea(permiso("p1", "Edit", { file_path: "/boveda/a", old_string: "uno", new_string: "dos" }));
+  hijo.linea(permiso("p2", "Bash", { command: "rm a", description: "borra" }));
+  assert.deepEqual(privado.pedidos(id).map((p) => [p.id, p.texto, p.cambio]), [
+    ["p1", null, { archivo: "/boveda/a", antes: "uno", despues: "dos" }],
+    ["p2", "rm a", null],
+  ]);
+  assert.equal(eventos.filter((e) => e.tipo === "pedido").length, 2);
+  // Nada del pedido queda en el historial.
+  assert.deepEqual(privado.historial(id).map((i) => i.t), ["yo"]);
+
+  privado.responder(id, "p1", { ok: true });
+  privado.responder(id, "p2", { ok: false });
+  assert.deepEqual(respuestas(hijo), [
+    ["p1", { behavior: "allow", updatedInput: { file_path: "/boveda/a", old_string: "uno", new_string: "dos" } }],
+    ["p2", { behavior: "deny", message: "The user denied this." }],
+  ]);
+  assert.throws(() => privado.responder(id, "p1", { ok: true }), { message: "falta" });
+
+  // Retirado por claude, o terminado el turno, ya no hay qué contestar.
+  hijo.linea(permiso("p3", "Bash", { command: "ls" }));
+  hijo.linea({ type: "control_cancel_request", request_id: "p3" });
+  hijo.linea(permiso("p4", "Bash", { command: "ls" }));
+  hijo.linea({ type: "result", is_error: false });
+  assert.deepEqual(privado.pedidos(id), []);
+  assert.deepEqual(eventos.flatMap((e) => e.tipo === "pedidoFuera" ? [e.pedido] : []), ["p1", "p2", "p3", "p4"]);
+});
+
+test("automático contesta solo, salvo el plan y las preguntas; aprobar el plan vuelve al modo de antes", async (t) => {
+  const { privado, procesos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "hola");
+  const { args, hijo } = procesos[0];
+  assert.ok(args.includes("--dangerously-skip-permissions"));
+  hijo.linea(permiso("b", "Bash", { command: "ls" }));
+  assert.deepEqual(respuestas(hijo), [["b", { behavior: "allow", updatedInput: { command: "ls" } }]]);
+
+  // El modo cambia en vivo, a mitad del turno.
+  privado.cambiarModo(id, "plan");
+  assert.deepEqual(modosPedidos(hijo), ["plan"]);
+  assert.equal(privado.listar().chats[0].modo, "plan");
+  assert.equal(privado.listar().chats[0].modoPrevio, "bypassPermissions");
+  const preguntas = [{ question: "¿Cuál?", header: "x", options: [{ label: "A", description: "" }], multiSelect: false }];
+  hijo.linea(permiso("q", "AskUserQuestion", { questions: preguntas }));
+  hijo.linea(permiso("plan", "ExitPlanMode", { plan: "# Plan" }));
+  hijo.linea(permiso("w", "Write", { file_path: "/boveda/x", content: "y" }));
+  assert.deepEqual(privado.pedidos(id).map((p) => p.id), ["q", "plan", "w"]);
+  assert.equal(privado.pedidos(id)[1].plan, "# Plan");
+  assert.throws(() => privado.responder(id, "q", { ok: true }), { message: "falta" });
+  privado.responder(id, "q", { ok: true, respuestas: { "¿Cuál?": "A" } });
+  assert.deepEqual(respuestas(hijo).at(-1), ["q", { behavior: "allow", updatedInput: { questions: preguntas, answers: { "¿Cuál?": "A" } } }]);
+
+  privado.responder(id, "plan", { ok: false, mensaje: "más corto" });
+  assert.equal(privado.listar().chats[0].modo, "plan");
+  hijo.linea(permiso("plan2", "ExitPlanMode", { plan: "# Plan" }));
+  privado.responder(id, "plan2", { ok: true });
+  assert.deepEqual(modosPedidos(hijo), ["plan", "bypassPermissions"]);
+  assert.equal(privado.listar().chats[0].modo, "bypassPermissions");
+  assert.equal(privado.listar().chats[0].modoPrevio, undefined);
+});
+
+test("el modo se guarda por chat, dsh no tiene y el effort relanza con --resume", async (t) => {
+  const conNiveles = { ...modelo, effort: "medium", niveles: ["low", "high", "xhigh"] };
+  const { raiz, privado, procesos } = doble(t, async () => conNiveles);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  assert.throws(() => privado.cambiarModo(privado.nuevo("general", "dsh").id, "plan"), { message: "arnes" });
+  assert.throws(() => privado.cambiarModo(id, "auto"), { message: "falta" });
+  assert.throws(() => privado.cambiarEffort(id, "mucho"), { message: "falta" });
+  privado.cambiarModo(id, "acceptEdits");
+  assert.equal(registro.listar(raiz).chats[0].modo, "acceptEdits");
+  await privado.enviar(id, "hola");
+  procesos[0].hijo.linea({ type: "result", is_error: false });
+  await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+
+  privado.cambiarEffort(id, "xhigh");
+  assert.equal(procesos[0].hijo.termino, false);
+  await privado.enviar(id, "otra");
+  assert.equal(procesos[0].hijo.termino, true);
+  const { args, opciones } = procesos[1];
+  assert.equal(args[args.indexOf("--resume") + 1], id);
+  assert.equal(args[args.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.match(opciones.env!.CLAUDE_CODE_EXTRA_BODY!, /"xhigh"/);
+});
+
+test("un modo o un effort raros en el registro se olvidan sin perder la lista", (t) => {
+  const raiz = carpeta(t);
+  const { id } = registro.nuevoChat(raiz, "general");
+  const archivo = join(raiz, "registro.json");
+  const r = JSON.parse(readFileSync(archivo, "utf8"));
+  Object.assign(r.chats[0], { modo: "auto", modoPrevio: "plan", effort: "--x" });
+  writeFileSync(archivo, JSON.stringify(r));
+  const [chat] = registro.listar(raiz).chats;
+  assert.equal(chat.id, id);
+  assert.deepEqual([chat.modo, chat.modoPrevio, chat.effort], [undefined, undefined, undefined]);
+});
+
 test("el destino del resolv.conf se calcula en cada lanzamiento y sin archivo no se monta", { skip: process.platform !== "linux" }, async (t) => {
   const enlace = join(carpeta(t), "resolv.conf");
   assert.equal(destinoResolv(enlace), null); // no existe

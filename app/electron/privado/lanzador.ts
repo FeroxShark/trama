@@ -3,7 +3,7 @@
 // ni `process.env`: el entorno va sólo por el `env` del spawn, nunca por argv (la línea de comando la lee
 // cualquiera y termina en el journal si el proceso crashea).
 import { posix } from "node:path";
-import { argvLider, cuerpoLocal, effortLocal, esLoopback } from "../lider-arma.ts";
+import { argvLider, cuerpoLocal, effortLocal, esLoopback, MODO_DEFAULT, type Modo } from "../lider-arma.ts";
 
 /** Lo que dice el asistente de Privado: trabaja sólo en la bóveda, con internet por Bash, sin workers ni pendientes de otros proyectos. */
 export const PROMPT_PRIVADO = [
@@ -190,10 +190,11 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
 }
 
 /**
- * El argv de `claude` dentro de Privado: un líder local con `PROMPT_PRIVADO` en lugar del de los locales, siempre en
- * bypass (los permisos los decide el encierro, no la app). Skills, plugins y MCP salen sólo de la bóveda. `/opt/trama/claude` es el binario dentro del encierro.
+ * El argv de `claude` dentro de Privado: un líder local con `PROMPT_PRIVADO` en lugar del de los locales, en el modo de
+ * permisos del chat (sin elegir, automático). Los modos son comodidad: la barrera es el encierro. Skills, plugins y MCP
+ * salen sólo de la bóveda. `/opt/trama/claude` es el binario dentro del encierro.
  */
-export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string }): string[] {
+export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string; modo?: Modo }): string[] {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
   return [
     "/opt/trama/claude",
@@ -203,7 +204,7 @@ export function argvClaudePrivado(x: { modelo: string; effort: string; sid: stri
       sid: x.sid,
       nombre: x.nombre,
       resume: x.resume,
-      modo: "bypassPermissions",
+      modo: x.modo ?? MODO_DEFAULT,
       local: { url: x.url, ctx: x.ctx, prompt: PROMPT_PRIVADO, privado: true },
     }),
   ];

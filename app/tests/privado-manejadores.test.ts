@@ -59,6 +59,10 @@ function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNull
           crearProyecto(nombre) { llamadas.push(["proyecto", nombre]); },
           nuevo(proyecto, arnes) { llamadas.push(arnes ? ["nuevo", proyecto, arnes] : ["nuevo", proyecto]); return { id }; },
           historial: () => items,
+          pedidos: () => [],
+          cambiarModo(id, modo) { llamadas.push(["modo", id, modo]); },
+          cambiarEffort(id, effort) { llamadas.push(["effort", id, effort]); },
+          responder(id, pedido, r) { llamadas.push(["permiso", id, pedido, r]); },
           async enviar(id, texto) { llamadas.push(["enviar", id, texto]); d.alTurno(true); },
           parar(id) { llamadas.push(["parar", id]); },
           async borrar(id) { llamadas.push(["borrar", id]); },
@@ -231,12 +235,16 @@ test("cada canal de chat toca el reloj y conserva los datos y códigos permitido
   assert.deepEqual(m["privado:listar"](), { ok: true, proyectos: ["general"], chats: [chat] });
   assert.deepEqual(m["privado:crearProyecto"]("otro"), ok);
   assert.deepEqual(m["privado:nuevo"]("general"), { ok: true, id });
-  assert.deepEqual(m["privado:historial"](id), { ok: true, items });
+  assert.deepEqual(m["privado:historial"](id), { ok: true, items, pedidos: [] });
+  assert.deepEqual(m["privado:modo"](id, "plan"), ok);
+  assert.deepEqual(m["privado:effort"](id, "high"), ok);
+  assert.deepEqual(m["privado:permiso"](id, "p1", { ok: true, respuestas: { a: "b" }, otra: 1 }), ok);
+  assert.deepEqual(llamadas.filter((x) => Array.isArray(x) && x[0] === "permiso"), [["permiso", id, "p1", { ok: true, mensaje: undefined, respuestas: { a: "b" } }]]);
   assert.deepEqual(await m["privado:enviar"](id, "hola"), ok);
   assert.deepEqual(m["privado:parar"](id), falta);
   assert.deepEqual(await m["privado:borrar"](id), { ok: false, error: "ocupado" });
   assert.deepEqual(m["privado:tocar"](), ok);
-  assert.equal(llamadas.filter((llamada) => llamada === "tocar").length, 8);
+  assert.equal(llamadas.filter((llamada) => llamada === "tocar").length, 11);
 });
 
 test("privado:nuevo sólo acepta elegir el arnés, y el lanzamiento recibe lo de dsh", async (t) => {
@@ -319,6 +327,9 @@ test("los argumentos inválidos devuelven falta", async (t) => {
     m["privado:adjuntar"](id, "x", [1]), m["privado:ajustar"]([]), m["privado:ajustar"]({ bloqueoMin: "5" }),
     m["privado:vista"]("si"), m["privado:vista"](false, "si"),
     m["privado:cambiarFrase"]({}, frase), m["privado:cambiarFrase"](frase, null),
+    m["privado:modo"](id, 1), m["privado:modo"]("x", "plan"), m["privado:effort"](id, null),
+    m["privado:permiso"](id, 1, { ok: true }), m["privado:permiso"](id, "p", null), m["privado:permiso"](id, "p", { ok: "si" }),
+    m["privado:permiso"](id, "p", { ok: false, mensaje: 2 }),
   ]);
   for (const error of errores) assert.deepEqual(error, falta);
 });

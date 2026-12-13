@@ -97,8 +97,8 @@ export const PROMPT_LOCAL = [
  */
 export const HERRAMIENTAS_LOCAL = "Bash,Read,Edit";
 
-/** Las herramientas del líder de Privado: las de archivos, Bash y `Skill` (internet va por Bash: sin WebFetch ni WebSearch). */
-export const HERRAMIENTAS_PRIVADO = "Bash,Read,Edit,Write,Glob,Grep,Skill";
+/** Las herramientas del líder de Privado: las de archivos, Bash, `Skill`, el plan y las preguntas (internet va por Bash: sin WebFetch ni WebSearch). */
+export const HERRAMIENTAS_PRIVADO = "Bash,Read,Edit,Write,Glob,Grep,Skill,ExitPlanMode,AskUserQuestion";
 
 /**
  * Lo que cambia en Privado, en vez de `--bare` (que no carga skills ni plugins): sólo lo de la bóveda. `--setting-sources user` es
@@ -136,7 +136,8 @@ export function sinMcpConfig(args: readonly string[]): string[] {
 const argvLocal = ({ contexto, prompt = PROMPT_LOCAL, privado, sinMcp }: Local) => [
   ...(privado ? argvPrivado(sinMcp) : ["--bare"]),
   "--settings",
-  JSON.stringify({ apiKeyHelper: "echo trama-local" }),
+  // En Privado, además, el plan no usa el clasificador del modo auto (no corre con un modelo local y negaba todo Bash).
+  JSON.stringify({ apiKeyHelper: "echo trama-local", ...(privado ? { useAutoModeDuringPlan: false } : {}) }),
   "--strict-mcp-config",
   "--tools",
   privado ? HERRAMIENTAS_PRIVADO : HERRAMIENTAS_LOCAL,

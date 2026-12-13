@@ -245,8 +245,22 @@ test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sólo l
   assert.equal(valor("--setting-sources"), "user");
   assert.equal(valor("--mcp-config"), "/boveda/estado/claude/mcp.json");
   assert.equal(valor("--plugin-dir"), "/boveda/estado/claude/plugins");
-  assert.equal(valor("--tools"), "Bash,Read,Edit,Write,Glob,Grep,Skill");
+  assert.equal(valor("--tools"), "Bash,Read,Edit,Write,Glob,Grep,Skill,ExitPlanMode,AskUserQuestion");
+  assert.equal(valor("--permission-prompt-tool"), "stdio");
+  assert.deepEqual(JSON.parse(valor("--settings")), { apiKeyHelper: "echo trama-local", useAutoModeDuringPlan: false });
   assert.equal(a.includes("--effort"), false);
+});
+
+test("argvClaudePrivado: el modo del chat va al argv, siempre con los permisos por stdio", () => {
+  const base = { modelo: "qwen-x", effort: "high", sid: SID, nombre: "privado-1", resume: true, ctx: 32768, url: "http://127.0.0.1:8080" };
+  for (const modo of ["default", "acceptEdits", "plan"] as const) {
+    const a = argvClaudePrivado({ ...base, modo });
+    assert.equal(a[a.indexOf("--permission-mode") + 1], modo);
+    assert.equal(a.includes("--dangerously-skip-permissions"), false);
+    assert.ok(a.includes("--allow-dangerously-skip-permissions"));
+    assert.equal(a[a.indexOf("--permission-prompt-tool") + 1], "stdio");
+  }
+  assert.ok(argvClaudePrivado({ ...base, modo: "bypassPermissions" }).includes("--dangerously-skip-permissions"));
 });
 
 test("argvClaudePrivado: url que no es loopback se rechaza", () => {

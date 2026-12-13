@@ -3,9 +3,14 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { cortar, lineaParar, lineaUsuario, parsearLinea, sinMcpConfig, type Evento } from "../lider-arma.ts";
+import {
+  aplicarModo, autoaprueba, cortar, esModo, lineaModo, lineaParar, lineaPermiso, lineaUsuario, MODO_DEFAULT, parsearLinea, sinMcpConfig,
+  type Evento, type Modo,
+} from "../lider-arma.ts";
+import { inputRespondido, respuestasValidas } from "../preguntas.ts";
 import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, entornoPrivado, nodoAdentro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./lanzador.ts";
+import { pedidoDe, type PedidoPrivado } from "./pedido.ts";
 import * as registro from "./registro.ts";
 import { enCarpetaSinEnlaces, leerArchivoSinEnlaces } from "./sin-enlaces.ts";
 
@@ -45,7 +50,11 @@ export const FALLOS_SALUD = 3;
 
 export type EventoPrivado = { tipo: "chat"; id: string; evento: Evento }
   | { tipo: "turno"; id: string; enCurso: boolean }
-  | { tipo: "registro" };
+  | { tipo: "registro" }
+  | { tipo: "pedido"; id: string; pedido: PedidoPrivado }
+  | { tipo: "pedidoFuera"; id: string; pedido: string };
+
+export type RespuestaPedido = { ok: boolean; mensaje?: string; respuestas?: unknown };
 
 export type Deps = {
   boveda: Sesion;
@@ -122,6 +131,9 @@ type Proceso = {
   modelo: string;
   url: string;
   ctx: number;
+  effort: string;
+  /** Lo que `claude` preguntó y la persona todavía no contestó. */
+  pedidos: Map<string, { ev: PedidoPrivado; input: unknown; tool_use_id: string | null }>;
   hijo: ChildProcessByStdio<Writable, Readable, null>;
   salida: Promise<void>;
   detencion?: Promise<void>;
@@ -175,12 +187,17 @@ export function crearPrivado(deps: Deps) {
     deps.emitir({ tipo: "turno", id, enCurso });
   }
 
+  function quitarPedido(proceso: Proceso, pedido: string): void {
+    if (proceso.pedidos.delete(pedido)) deps.emitir({ tipo: "pedidoFuera", id: proceso.id, pedido });
+  }
+
   function terminarTurno(proceso: Proceso, fin: Extract<Evento, { tipo: "fin" }>, completo: boolean): void {
     if (!turno || turno.proceso !== proceso) return;
     clearTimeout(turno.reloj);
     clearTimeout(turno.vigia);
     turno = undefined;
     const { id } = proceso;
+    for (const pedido of [...proceso.pedidos.keys()]) quitarPedido(proceso, pedido);
     try {
       registro.anotar(raiz, id, { t: "ev", e: fin, ts: Date.now() });
       if (completo) registro.tocar(raiz, id, { turnos: chatDe(id).turnos + 1 });
@@ -238,7 +255,31 @@ export function crearPrivado(deps: Deps) {
     return m;
   }
 
-  async function lanzarProceso(chat: registro.Chat, m: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+  // El de la persona si eligió uno; si no, el del modelo.
+  const effortDe = (chat: registro.Chat, m: Awaited<ReturnType<Deps["modelo"]>>) => chat.effort ?? m.effort;
+
+  function pedir(proceso: Proceso, e: Extract<Evento, { tipo: "permiso" }>): void {
+    const chat = chatDe(proceso.id);
+    if (autoaprueba(chat.modo ?? MODO_DEFAULT, e.herramienta, chat.modoPrevio ?? (chat.modo === "plan" ? MODO_DEFAULT : null))) {
+      proceso.hijo.stdin.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
+      return;
+    }
+    const ev = pedidoDe(e);
+    proceso.pedidos.set(e.id, { ev, input: e.input, tool_use_id: e.tool_use_id });
+    deps.emitir({ tipo: "pedido", id: proceso.id, pedido: ev });
+  }
+
+  /** Guarda el modo del chat y, con su `claude` vivo, se lo dice (también a mitad de un turno). */
+  function ponerModo(chat: registro.Chat, modo: Modo): void {
+    const g = { modo: chat.modo ?? MODO_DEFAULT, modoPrevio: chat.modoPrevio };
+    if (!aplicarModo(g, modo)) return;
+    leerRegistro(() => registro.configurar(raiz, chat.id, { modo: g.modo, modoPrevio: g.modoPrevio }));
+    if (vivo?.id === chat.id && !vivo.detencion) vivo.hijo.stdin.write(lineaModo(randomUUID(), modo));
+    deps.emitir({ tipo: "registro" });
+  }
+
+  async function lanzarProceso(chat: registro.Chat, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+    const m = { ...elegido, effort: effortDe(chat, elegido) };
     const enDsh = chat.arnes === "dsh";
     let dsh: CarpetasDsh | undefined;
     if (enDsh) {
@@ -264,7 +305,7 @@ export function crearPrivado(deps: Deps) {
       let comando: string[];
       if (dsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd, nodo: nodoAdentro(dsh) });
       else {
-        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 });
+        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo });
         comando = mcp.ok ? base : sinMcpConfig(base);
       }
       const { cmd, args } = argvEncierro({
@@ -283,7 +324,7 @@ export function crearPrivado(deps: Deps) {
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
     const avisoMcp = mcp.ok ? undefined : `mcp.json tiene un error (${mcp.detalle}): este turno va sin MCP`;
-    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, hijo, salida, avisoMcp };
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, effort: m.effort, pedidos: new Map(), hijo, salida, avisoMcp };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -301,7 +342,22 @@ export function crearPrivado(deps: Deps) {
       }
       for (const crudo of eventos) {
         // Un proceso que se está bajando ya no escribe en el chat.
-        if (crudo.tipo === "permiso" || cerrando || vivo !== proceso || proceso.detencion) continue;
+        if (cerrando || vivo !== proceso || proceso.detencion) continue;
+        if (crudo.tipo === "permiso") {
+          try {
+            pedir(proceso, crudo);
+          } catch {
+            fallo("falta");
+            return;
+          }
+          continue;
+        }
+        if (crudo.tipo === "permisoFuera") {
+          quitarPedido(proceso, crudo.id);
+          continue;
+        }
+        // El modo lo decide la app (el del chat); lo que informa `claude` de paso no se guarda.
+        if (crudo.tipo === "modo") continue;
         const evento = sinErrorCrudo(crudo);
         if (evento.tipo === "contexto") {
           const n = registro.tokensDeUso(evento.usage);
@@ -346,7 +402,7 @@ export function crearPrivado(deps: Deps) {
     const actual = vivo;
     if (actual?.id === chat.id && !actual.detencion) {
       const m = await revisarModelo();
-      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx) return actual;
+      if (actual.modelo === m.modelo && actual.url === m.url && actual.ctx === m.ctx && actual.effort === effortDe(chat, m)) return actual;
       await detener(actual);
       verificarAbierta();
       return lanzarProceso(chat, m);
@@ -418,6 +474,44 @@ export function crearPrivado(deps: Deps) {
         if (turno === actual) hijo.kill("SIGINT");
       }, 3000);
       hijo.stdin.write(lineaParar(randomUUID()));
+    },
+    cambiarModo(id: string, modo: unknown) {
+      verificarAbierta();
+      if (!esModo(modo)) throw new ErrorPrivado("falta");
+      const chat = chatDe(id);
+      // dsh no tiene modos.
+      if (chat.arnes === "dsh") throw new ErrorPrivado("arnes");
+      ponerModo(chat, modo);
+    },
+    // Rige desde el próximo mensaje: `preparar` relanza `claude` con `--resume`.
+    cambiarEffort(id: string, effort: string) {
+      verificarAbierta();
+      chatDe(id);
+      leerRegistro(() => registro.configurar(raiz, id, { effort }));
+      deps.emitir({ tipo: "registro" });
+    },
+    pedidos(id: string): PedidoPrivado[] {
+      verificarAbierta();
+      return vivo?.id === id ? [...vivo.pedidos.values()].map((p) => p.ev) : [];
+    },
+    responder(id: string, pedido: string, r: RespuestaPedido) {
+      verificarAbierta();
+      const proceso = vivo;
+      const q = proceso?.id === id && !proceso.detencion ? proceso.pedidos.get(pedido) : undefined;
+      if (!proceso || !q) throw new ErrorPrivado("falta");
+      let input = q.input;
+      if (r.ok && q.ev.preguntas) {
+        const answers = respuestasValidas(q.ev.preguntas, r.respuestas);
+        if (!answers) throw new ErrorPrivado("falta");
+        input = inputRespondido(q.input, answers);
+      }
+      const chat = chatDe(id);
+      proceso.hijo.stdin.write(lineaPermiso(pedido, r.ok
+        ? { behavior: "allow", updatedInput: input }
+        : { behavior: "deny", message: r.mensaje?.trim() || "The user denied this." }, q.tool_use_id));
+      quitarPedido(proceso, pedido);
+      // Aprobado el plan, vuelve al modo de antes.
+      if (r.ok && q.ev.herramienta === "ExitPlanMode" && chat.modo === "plan") ponerModo(chat, chat.modoPrevio ?? MODO_DEFAULT);
     },
     async borrar(id: string) {
       verificarAbierta();

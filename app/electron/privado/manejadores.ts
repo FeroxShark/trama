@@ -42,6 +42,9 @@ export type InfoModelo = {
   estado: "apagado" | "cargando" | "listo" | "error";
   ctx: number | null;
   usados: number | null;
+  /** Los niveles de effort que anuncia el servidor y el que rige sin elegir. */
+  niveles?: string[];
+  effort?: string;
 };
 
 export type ConsultaModelo = {
@@ -50,6 +53,7 @@ export type ConsultaModelo = {
   error: boolean;
   ctxConocido: number | null;
   usados: number | null;
+  nivelesConocidos?: readonly string[];
 };
 
 export type Deps = {
@@ -229,6 +233,7 @@ export function crearManejadores(deps: Deps) {
   let cargandoModelo = false;
   let errorModelo = false;
   let ctxConocido: number | null = null;
+  let nivelesConocidos: readonly string[] | undefined;
   const adjuntosEnCurso = new Set<Promise<string>>();
 
   function cerrar(actual: Ciclo, motivo?: string): Promise<Exito | Fallo> {
@@ -275,6 +280,7 @@ export function crearManejadores(deps: Deps) {
       cargandoModelo = false;
       errorModelo = false;
       ctxConocido = null;
+      nivelesConocidos = undefined;
       ciclo = undefined;
       resolver(resultado);
     }
@@ -382,6 +388,7 @@ export function crearManejadores(deps: Deps) {
             try {
               const m = await deps.modelo(localActual);
               ctxConocido = m.ctx;
+              nivelesConocidos = m.niveles;
               return m;
             } catch (error) {
               errorModelo = true;
@@ -436,7 +443,29 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:historial": (id: unknown) => intentar(() => {
       chat(id);
-      return { ...exito, items: activo().privado.historial(id) };
+      const { privado } = activo();
+      return { ...exito, items: privado.historial(id), pedidos: privado.pedidos(id) };
+    }),
+    "privado:modo": (id: unknown, modo: unknown) => intentar(() => {
+      chat(id);
+      texto(modo);
+      activo().privado.cambiarModo(id, modo);
+      return exito;
+    }),
+    "privado:effort": (id: unknown, effort: unknown) => intentar(() => {
+      chat(id);
+      texto(effort);
+      activo().privado.cambiarEffort(id, effort);
+      return exito;
+    }),
+    "privado:permiso": (id: unknown, pedido: unknown, respuesta: unknown) => intentar(() => {
+      chat(id);
+      texto(pedido);
+      if (!objeto(respuesta) || typeof respuesta.ok !== "boolean") return fallo("falta");
+      const { ok, mensaje, respuestas } = respuesta;
+      if (mensaje !== undefined && (typeof mensaje !== "string" || mensaje.length > 20_000)) return fallo("falta");
+      activo().privado.responder(id, pedido, { ok, mensaje, respuestas });
+      return exito;
     }),
     "privado:enviar": (id: unknown, mensaje: unknown) => intentarAsync(async () => {
       chat(id);
@@ -527,6 +556,7 @@ export function crearManejadores(deps: Deps) {
       if ("local" in x) {
         errorModelo = false;
         ctxConocido = null;
+        nivelesConocidos = undefined;
         if (ciclo && !ciclo.cierre) deps.emitir({ tipo: "modelo" });
       }
       return exito;
@@ -544,7 +574,7 @@ export function crearManejadores(deps: Deps) {
         }
       }
       if (deps.modeloInfo) {
-        return deps.modeloInfo({ local, cargando: cargandoModelo, error: errorModelo, ctxConocido, usados });
+        return deps.modeloInfo({ local, cargando: cargandoModelo, error: errorModelo, ctxConocido, usados, ...(nivelesConocidos ? { nivelesConocidos } : {}) });
       }
       return {
         opciones: [],

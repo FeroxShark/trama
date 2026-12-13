@@ -13,6 +13,7 @@ import { Modelos } from "./cli/pa/modelos.ts";
 import { esQwen4Local, QWEN4_LOCAL } from "./cli/reparto.ts";
 import { asegurarLocal, destinoLocal, nivelesDe } from "./locales.ts";
 import { localesDeclarados, type LocalDef } from "./locales-config.ts";
+import { effortLocal } from "./lider-arma.ts";
 import { plataformaActual } from "./rutas.ts";
 
 export type ModeloPrivado = { url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] };
@@ -24,12 +25,16 @@ export type InfoModeloPrivado = {
   estado: EstadoModeloPrivado;
   ctx: number | null;
   usados: number | null;
+  /** Los niveles de effort del servidor y el que rige sin elegir uno en el chat. */
+  niveles?: string[];
+  effort?: string;
 };
 export type EstadoCargaModelo = {
   cargando?: boolean;
   error?: boolean;
   ctxConocido?: number | null;
   usados?: number | null;
+  nivelesConocidos?: readonly string[];
 };
 
 export type CodigoErrorModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
@@ -353,11 +358,12 @@ export async function infoModeloPrivado(
     return { opciones, elegido, nombre, estado: "error", ctx: ctxBase, usados };
   }
   if (estado.cargando) {
-    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados };
+    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados, ...conNiveles(estado.nivelesConocidos) };
   }
+  const conocidos = conNiveles(estado.nivelesConocidos);
   const salud = await d.sondear(new URL("/health", url).href);
   if (salud === 503) {
-    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados };
+    return { opciones, elegido, nombre, estado: "cargando", ctx: ctxBase, usados, ...conocidos };
   }
   if (salud === 200) {
     if (d.leerModelos) {
@@ -367,11 +373,16 @@ export async function infoModeloPrivado(
         return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
       }
     }
-    const ctxVivo = await d.leerCtx(new URL("/props", url).href);
-    return { opciones, elegido, nombre, estado: estado.error ? "error" : "listo", ctx: ctxVivo ?? ctxBase, usados };
+    const props = new URL("/props", url).href;
+    const ctxVivo = await d.leerCtx(props);
+    const niveles = (await d.leerNiveles?.(props)) ?? estado.nivelesConocidos;
+    return { opciones, elegido, nombre, estado: estado.error ? "error" : "listo", ctx: ctxVivo ?? ctxBase, usados, ...conNiveles(niveles) };
   }
-  return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados };
+  return { opciones, elegido, nombre, estado: estado.error ? "error" : "apagado", ctx: ctxBase, usados, ...conocidos };
 }
+
+const conNiveles = (niveles: readonly string[] | null | undefined) =>
+  niveles?.length ? { niveles: [...niveles], effort: effortLocal(EFFORT, niveles) } : {};
 
 async function ctxReservaQwen4(tipo: "qwen4" | "qwen4-sc", d: Pick<DepsModelo, "ctxUnit">): Promise<number> {
   const deUnit = (await d.ctxUnit?.(unitDeQwen(tipo)).catch(() => null)) ?? null;
