@@ -54,7 +54,8 @@
 .pv-con-icono, .pv-confirmar { display: flex; align-items: center; gap: var(--esp-2); }
 .privado svg { flex-shrink: 0; }
 .pv-confirmar { min-height: var(--alto-boton); }
-.privado input[type="checkbox"] { accent-color: var(--acento); }
+.privado input[type="checkbox"],
+.privado input[type="radio"] { accent-color: var(--acento); }
 .pv-secundario { color: var(--inactivo); }
 .pv-error { color: var(--fallo-texto); }
 .pv-aviso { color: var(--decision-texto); }
@@ -120,12 +121,67 @@
 
 .pv-proyectos > * + * { margin-top: var(--esp-3); }
 
-.pv-altas, .pv-alta-proyecto, .pv-grupo {
+.pv-altas, .pv-alta-proyecto, .pv-alta-chat, .pv-grupo {
   display: grid;
   gap: var(--esp-2);
 }
 
 .pv-altas button { justify-content: flex-start; }
+.pv-alta-acciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pv-alta-acciones button { justify-content: center; }
+
+.pv-alta-chat {
+  padding: var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+}
+
+.pv-arnes-grupo {
+  display: grid;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pv-arnes-grupo legend {
+  padding: 0;
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+
+.pv-arnes-opciones {
+  display: grid;
+  gap: var(--esp-1-5);
+}
+
+.pv-arnes-opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: var(--alto-boton);
+  padding: var(--esp-1) var(--esp-2-5);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-sm);
+  background: var(--sup-0);
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.pv-arnes-opcion:hover { background: var(--sup-2); }
+.pv-arnes-opcion[data-activo] {
+  border-color: var(--ajustes-acento-borde);
+  background: var(--acento-tinte);
+}
+.pv-arnes-opcion:has(input:focus-visible) {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.pv-arnes-opcion input { margin: 0; flex-shrink: 0; }
+.pv-arnes-opcion input:focus-visible { outline: none; }
+.pv-arnes-nota { font-size: var(--letra-4); line-height: 1.4; }
+
 .pv-grupo { gap: var(--esp-0-5); }
 
 .privado .pv-fila {
@@ -137,7 +193,7 @@
   text-align: start;
 }
 
-.privado .pv-fila span {
+.privado .pv-fila > span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -147,14 +203,66 @@
 
 .privado .pv-proyecto { font-weight: 600; color: var(--apagado); }
 .privado .pv-proyecto[aria-pressed="true"] { color: var(--texto); border-color: var(--borde-4); }
-.privado .pv-enlace-chat { padding-inline: var(--esp-3) var(--esp-2); }
+.privado .pv-enlace-chat { padding: var(--esp-1) var(--esp-2) var(--esp-1) var(--esp-3); }
 .privado .pv-enlace-chat[aria-current] { background: var(--sup-2); }
+.privado .pv-chat-texto {
+  display: grid;
+  gap: var(--esp-0-5);
+  line-height: 1.25;
+  overflow: visible;
+  white-space: normal;
+}
+.privado .pv-chat-titulo,
+.privado .pv-chat-meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.privado .pv-chat-meta {
+  font-size: var(--letra-4);
+  font-weight: 400;
+  color: var(--inactivo);
+}
 
 .pv-chat {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.pv-chat-cabecera {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--borde-2);
+}
+
+.pv-chat-cabecera-dentro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-0-5) var(--esp-3);
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: var(--esp-2) var(--esp-5);
+}
+
+.privado .pv-chat-cabecera-titulo {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--letra-6);
+  font-weight: 600;
+  color: var(--texto);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pv-chat-cabecera-meta {
+  font-size: var(--letra-4);
+  color: var(--inactivo);
 }
 
 .pv-historial {
@@ -239,8 +347,9 @@
 
 @container (max-width: 34rem) {
   .pv-abierto { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(12rem, 1fr); }
-  .pv-proyectos { max-height: 12rem; border-inline-end: 0; border-bottom: 1px solid var(--borde-3); }
-  .pv-altas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pv-proyectos { max-height: 13rem; border-inline-end: 0; border-bottom: 1px solid var(--borde-3); }
+  .pv-proyectos:has(.pv-alta-chat, .pv-alta-proyecto) { max-height: 15.5rem; }
+  .pv-altas, .pv-arnes-opciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pv-forma { padding: var(--esp-5); }
   .pv-dictado { grid-template-rows: auto minmax(var(--alto-fila), auto); }
 }

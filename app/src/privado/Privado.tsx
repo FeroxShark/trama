@@ -2,11 +2,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { Cast, Check, Copy, Folder, KeyRound, Lock, LockOpen, Plus, TriangleAlert } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { useIdioma } from "../i18n/react.ts";
+import { ARNESES, ARNES_DEFECTO, arnesDe, etiquetaArnes, metaChat } from "./arnes.ts";
 import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
 import { marcarAbierto } from "./marca.ts";
 import { FilaModelo, useInfoModelo } from "./Modelo.tsx";
 import { publicarModelo } from "./modelo-vivo.ts";
-import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, Pantalla, PuentePrivado } from "./tipos.ts";
+import type { ArnesPrivado, ChatPrivado as Chat, EstadoPrivado, EventoPrivado, Pantalla, PuentePrivado } from "./tipos.ts";
 import { controlarVista, VISTA_PENDIENTE, type EstadoVista } from "./vista.ts";
 import "./vista-privado.css";
 
@@ -111,9 +112,12 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
   const [vistos, setVistos] = useState<string[]>([]);
   const [turnos, setTurnos] = useState<Set<string>>(() => new Set());
   const [nombre, setNombre] = useState<string | null>(null);
+  const [creandoChat, setCreandoChat] = useState(false);
+  const [arnesNuevo, setArnesNuevo] = useState<ArnesPrivado>(ARNES_DEFECTO);
   const [error, setError] = useState<string | null>(null);
   const [leyendo, setLeyendo] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  const idArnes = useId();
   const vigente = useRef(false);
   const lectura = useRef(0);
   const proyectoNuevo = useRef<HTMLInputElement>(null);
@@ -172,14 +176,21 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     void cargar();
   }
 
-  async function nuevo() {
+  async function nuevo(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     if (!proyecto || ocupado || !sigueAbierto()) return;
+    const arnes = arnesNuevo;
     setOcupado(true);
     setError(null);
-    const r = await intentar(() => puente.nuevo(proyecto));
+    const r = await intentar(() => puente.nuevo(proyecto, { arnes }));
     if (!vigente.current || !sigueAbierto()) return;
     setOcupado(false);
     if (!r.ok) return setError(r.error);
+    const ahora = Date.now();
+    setRegistro((actual) => actual && !actual.chats.some((c) => c.id === r.id)
+      ? { ...actual, chats: [{ id: r.id, titulo: "", proyecto, creado: ahora, tocado: ahora, turnos: 0, arnes }, ...actual.chats] }
+      : actual);
+    setCreandoChat(false);
     setSeleccion({ proyecto, id: r.id });
     void cargar();
   }
@@ -204,22 +215,56 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     <div className="pv-abierto">
       <aside className="pv-proyectos" aria-label={t("privado.proyectos")}>
         <div className="pv-altas">
-          <button type="button" disabled={!proyecto || ocupado} onClick={() => void nuevo()}>
+          <button type="button" aria-expanded={creandoChat} disabled={!proyecto || ocupado} onClick={() => {
+            if (creandoChat) setCreandoChat(false);
+            else {
+              setNombre(null);
+              setArnesNuevo(ARNES_DEFECTO);
+              setCreandoChat(true);
+            }
+          }}>
             <Plus size={16} aria-hidden /> {t("privado.nuevoChat")}
           </button>
           <button type="button" aria-expanded={nombre !== null} disabled={ocupado} onClick={() => {
+            setCreandoChat(false);
             if (nombre === null) setNombre("");
             else proyectoNuevo.current?.focus();
           }}>
             <Folder size={16} aria-hidden /> {t("privado.nuevoProyecto")}
           </button>
         </div>
-        {nombre !== null && <form className="pv-alta-proyecto" onSubmit={(e) => void crearProyecto(e)}>
+        {creandoChat && <form className="pv-alta-chat" onSubmit={(e) => void nuevo(e)} onKeyDown={(e) => {
+          if (e.key === "Escape") setCreandoChat(false);
+        }}>
+          <fieldset className="pv-arnes-grupo" disabled={ocupado}>
+            <legend className="pv-secundario">{t("privado.arnes.titulo")}</legend>
+            <div className="pv-arnes-opciones">
+              {ARNESES.map((a) => <label key={a} className="pv-arnes-opcion" data-activo={arnesNuevo === a ? "" : undefined}>
+                <input type="radio" name={idArnes} value={a} checked={arnesNuevo === a}
+                  autoFocus={a === ARNES_DEFECTO}
+                  onChange={() => setArnesNuevo(a)} />
+                <span>{etiquetaArnes(a)}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          <p className="pv-arnes-nota pv-secundario">
+            {modelo.info?.nombre
+              ? t("privado.arnes.modeloLocal", { modelo: modelo.info.nombre })
+              : t("privado.arnes.soloLocal")}
+          </p>
+          <div className="pv-altas pv-alta-acciones">
+            <button type="button" disabled={ocupado} onClick={() => setCreandoChat(false)}>{t("privado.cancelar")}</button>
+            <button type="submit" className="pv-primario" disabled={!proyecto || ocupado}>{t("privado.crearChat")}</button>
+          </div>
+        </form>}
+        {nombre !== null && <form className="pv-alta-proyecto" onSubmit={(e) => void crearProyecto(e)} onKeyDown={(e) => {
+          if (e.key === "Escape") setNombre(null);
+        }}>
           <label className="pv-campo">{t("privado.nombreProyecto")}
             <input ref={proyectoNuevo} autoFocus type="text" value={nombre} disabled={ocupado}
               spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" onChange={(e) => setNombre(e.currentTarget.value)} />
           </label>
-          <div className="pv-altas">
+          <div className="pv-altas pv-alta-acciones">
             <button type="button" disabled={ocupado} onClick={() => setNombre(null)}>{t("privado.cancelar")}</button>
             <button type="submit" className="pv-primario" disabled={ocupado || !nombre.trim()}>{t("privado.crearProyecto")}</button>
           </div>
@@ -233,15 +278,27 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           }}><Folder size={16} aria-hidden /><span>{p}</span></button>
           {registro.chats.filter((c) => c.proyecto === p).map((c) => {
             const titulo = c.titulo || t("privado.nuevoChat");
-            return <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined} title={titulo}
+            const meta = metaChat(arnesDe(c), modelo.info?.nombre ?? null);
+            return <button className="pv-fila pv-enlace-chat" type="button" aria-current={chat === c.id ? "true" : undefined}
+              title={`${titulo} · ${meta}`}
               key={c.id} onClick={() => setSeleccion({ proyecto: p, id: c.id })}>
-              <span>{titulo}</span>
+              <span className="pv-chat-texto">
+                <span className="pv-chat-titulo">{titulo}</span>
+                <span className="pv-chat-meta">{meta}</span>
+              </span>
               {chat === c.id && <Check size={14} aria-hidden />}
             </button>;
           })}
         </div>)}
       </aside>
-      {ids.map((id) => <ChatPrivado key={id} puente={puente} id={id} activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />)}
+      {ids.map((id) => {
+        const datos = registro?.chats.find((c) => c.id === id);
+        return <ChatPrivado key={id} puente={puente} id={id}
+          titulo={datos?.titulo || t("privado.nuevoChat")}
+          arnes={arnesDe(datos)}
+          modelo={modelo.info?.nombre ?? null}
+          activo={chat === id} enCurso={turnos.has(id)} sigueAbierto={sigueAbierto} />;
+      })}
       {!chat && registro && <p className="pv-vacio pv-secundario">{t(proyecto ? "privado.sinChat" : "privado.sinProyecto")}</p>}
     </div>
   </>;

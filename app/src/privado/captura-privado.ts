@@ -2,8 +2,8 @@ import type { ChatPrivado, EstadoPrivado, ItemPrivado, PuentePrivado } from "./t
 
 const proyecto = "general";
 const chats: ChatPrivado[] = [
-  { id: "inventario", titulo: "Inventario de la biblioteca", proyecto, creado: 1, tocado: 6, turnos: 2 },
-  { id: "ideas", titulo: "Ideas para el taller", proyecto, creado: 2, tocado: 2, turnos: 0 },
+  { id: "inventario", titulo: "Inventario de la biblioteca", proyecto, creado: 1, tocado: 6, turnos: 2, arnes: "claude" },
+  { id: "ideas", titulo: "Ideas para el taller", proyecto, creado: 2, tocado: 2, turnos: 0, arnes: "dsh" },
 ];
 
 const inventario: ItemPrivado[] = [

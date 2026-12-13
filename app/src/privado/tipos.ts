@@ -3,7 +3,8 @@ import type { Evento } from "../../electron/lider-arma.ts";
 export type Pantalla = "negro" | "sin-soporte" | "moonlight";
 export type EstadoPrivado = { disponible: boolean; falta: string[]; existe: boolean; abierta: boolean; pantalla: Pantalla | null; bloqueoMin: number };
 export type AjustesPrivado = { bloqueoMin: number; pantallaNegra: boolean; local: string | null };
-export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number };
+export type ArnesPrivado = "claude" | "dsh";
+export type ChatPrivado = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes?: ArnesPrivado };
 export type InfoModelo = {
   opciones: { id: string; nombre: string }[];
   elegido: string | null;
@@ -28,7 +29,7 @@ export interface PuentePrivado {
   bloquear(): Promise<void>;
   listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[] }>>;
   crearProyecto(nombre: string): Promise<Res>;
-  nuevo(proyecto: string): Promise<Res<{ id: string }>>;
+  nuevo(proyecto: string, opciones?: { arnes: ArnesPrivado }): Promise<Res<{ id: string }>>;
   historial(id: string): Promise<Res<{ items: ItemPrivado[] }>>;
   enviar(id: string, texto: string): Promise<Res>;
   parar(id: string): Promise<void>;

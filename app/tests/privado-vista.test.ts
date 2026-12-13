@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
+import { cambiarIdioma, idioma, t } from "../src/i18n/index.ts";
+import { ARNESES, ARNES_DEFECTO, arnesDe, codigoErrorEnvio, etiquetaArnes, metaChat } from "../src/privado/arnes.ts";
 import { aplicar, reconstruir, vaciar } from "../src/privado/hilo.ts";
 import { controlarVista, haySeleccion, type DocVista, type EstadoVista } from "../src/privado/vista.ts";
 import type { ItemPrivado, Pantalla, Res } from "../src/privado/tipos.ts";
@@ -83,7 +85,7 @@ test("Privado tiene las mismas claves y variables en los dos idiomas", () => {
     assert.deepEqual(variables(es[clave]), variables(en[clave]), clave);
   }
   for (const codigo of ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
-    "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "modelo-caido", "generico"]) {
+    "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "falta-dsh", "modelo-caido", "generico"]) {
     assert.ok(ingles.some((k) => k === `privado.error.${codigo}`), codigo);
   }
   // Cada texto de error tiene que estar en la lista de la vista; si no, sale «Algo salió mal».
@@ -238,4 +240,48 @@ test("Privado.tsx no pinta Abierto mientras vista.lista sea false", () => {
   const fuente = readFileSync(new URL("../src/privado/Privado.tsx", import.meta.url), "utf8");
   assert.match(fuente, /controlarVista\(/);
   assert.match(fuente, /estado\.abierta\s*&&\s*!vista\.lista/);
+});
+
+test("arnés de Privado: dos opciones locales con Claude Code por defecto y texto discreto", (tTest) => {
+  const previo = idioma();
+  tTest.after(() => cambiarIdioma(previo));
+  assert.deepEqual(ARNESES, ["claude", "dsh"]);
+  assert.equal(ARNES_DEFECTO, "claude");
+  assert.equal(arnesDe(undefined), "claude");
+  assert.equal(arnesDe({}), "claude");
+  assert.equal(arnesDe({ arnes: "claude" }), "claude");
+  assert.equal(arnesDe({ arnes: "dsh" }), "dsh");
+
+  cambiarIdioma("es");
+  assert.equal(etiquetaArnes("claude"), "Claude Code");
+  assert.equal(etiquetaArnes("dsh"), "DeepSeek Harness");
+  assert.equal(metaChat("claude", "Qwen 3.8 sin censura"), "Claude Code · Qwen 3.8 sin censura");
+  assert.equal(metaChat("dsh", "Qwen 3.8 sin censura"), "DeepSeek Harness · Qwen 3.8 sin censura");
+  assert.equal(metaChat("dsh", null), "DeepSeek Harness");
+
+  const fuente = readFileSync(new URL("../src/privado/Privado.tsx", import.meta.url), "utf8");
+  assert.match(fuente, /puente\.nuevo\(proyecto,\s*\{\s*arnes\s*\}\)/);
+  assert.match(fuente, /ARNES_DEFECTO/);
+});
+
+test("si enviar en un chat de dsh devuelve falta, avisa que falta DeepSeek Harness o node", (tTest) => {
+  const previo = idioma();
+  tTest.after(() => cambiarIdioma(previo));
+  assert.equal(codigoErrorEnvio("falta", "dsh"), "falta-dsh");
+  assert.equal(codigoErrorEnvio("falta", "claude"), "falta");
+  assert.equal(codigoErrorEnvio("modelo", "dsh"), "modelo");
+
+  cambiarIdioma("es");
+  assert.equal(t(`privado.error.${codigoErrorEnvio("falta", "dsh")}` as "privado.error.falta-dsh"), "Falta DeepSeek Harness o node en esta máquina.");
+  assert.equal(t(`privado.error.${codigoErrorEnvio("falta", "claude")}` as "privado.error.falta"), "Falta un requisito para usar Privado.");
+
+  cambiarIdioma("en");
+  assert.equal(t(`privado.error.${codigoErrorEnvio("falta", "dsh")}` as "privado.error.falta-dsh"), "DeepSeek Harness or node is missing on this machine.");
+});
+
+test("ChatPrivado muestra cabecera con título, arnés y modelo, y usa codigoErrorEnvio al mandar", () => {
+  const fuente = readFileSync(new URL("../src/privado/ChatPrivado.tsx", import.meta.url), "utf8");
+  assert.match(fuente, /pv-chat-cabecera/);
+  assert.match(fuente, /metaChat\(arnes,\s*modelo\)/);
+  assert.match(fuente, /setError\(codigoErrorEnvio\(r\.error,\s*arnes\)\)/);
 });

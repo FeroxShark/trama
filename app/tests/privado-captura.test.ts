@@ -17,6 +17,8 @@ test("la captura abierta muestra dos chats y un historial de muestra", async () 
   assert.deepEqual(registro.chats.map((chat) => chat.proyecto), ["general", "general"]);
   const [primero, segundo] = registro.chats;
   assert.ok(primero.tocado > segundo.tocado);
+  assert.equal(primero.arnes, "claude");
+  assert.equal(segundo.arnes, "dsh");
 
   const historial = await puente.historial(primero.id);
   assert.ok(historial.ok);

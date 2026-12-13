@@ -4,11 +4,12 @@ import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion 
 import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
 import { claveError, claveEtiqueta, unirDictado, type EstadoDictado } from "./dictado-vista.ts";
+import { codigoErrorEnvio, metaChat } from "./arnes.ts";
 import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
-import type { EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
+import type { ArnesPrivado, EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
 
 const ERRORES = ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
-  "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "modelo-caido"] as const;
+  "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "falta-dsh", "modelo-caido"] as const;
 
 export function errorPrivado(codigo: string) {
   const conocido = ERRORES.find((e) => e === codigo);
@@ -99,9 +100,18 @@ function Linea({ linea: l }: { linea: LineaPrivada }) {
   </article>;
 }
 
-type ChatProps = { puente: PuentePrivado; id: string; activo: boolean; enCurso: boolean; sigueAbierto: () => boolean };
+type ChatProps = {
+  puente: PuentePrivado;
+  id: string;
+  titulo: string;
+  arnes: ArnesPrivado;
+  modelo: string | null;
+  activo: boolean;
+  enCurso: boolean;
+  sigueAbierto: () => boolean;
+};
 
-export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatProps) {
+export function ChatPrivado({ puente, id, titulo, arnes, modelo, activo, enCurso, sigueAbierto }: ChatProps) {
   const [hilo, setHilo] = useState(vaciar);
   const [carga, setCarga] = useState<"cargando" | "fallo" | "lista">("cargando");
   const [intento, reintentar] = useState(0);
@@ -167,7 +177,7 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
     if (!r.ok) {
       setHilo((h) => ({ ...h, lineas: h.lineas.filter((l) => l !== item) }));
       escribir((texto) => [item.texto, texto].filter(Boolean).join("\n"));
-      setError(r.error);
+      setError(codigoErrorEnvio(r.error, arnes));
     }
   }
 
@@ -311,6 +321,12 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
   const transcribiendo = dictado === "transcribiendo";
   const etiquetaDictado = t(claveEtiqueta(dictado));
   return <section className="pv-chat" aria-label={t("privado.conversacion")}>
+    <header className="pv-chat-cabecera">
+      <div className="pv-chat-cabecera-dentro">
+        <h2 className="pv-chat-cabecera-titulo">{titulo}</h2>
+        <p className="pv-chat-cabecera-meta">{metaChat(arnes, modelo)}</p>
+      </div>
+    </header>
     <div className="pv-historial" ref={historial} role="region" tabIndex={0} aria-label={t("privado.mensajes")} onScroll={(e) => {
       const panel = e.currentTarget;
       scroll.current = { arriba: panel.scrollTop, alFinal: panel.scrollHeight - panel.scrollTop - panel.clientHeight < 24 };
@@ -362,7 +378,7 @@ export function ChatPrivado({ puente, id, activo, enCurso, sigueAbierto }: ChatP
           {aviso && <p role="status" className={aviso.error ? "pv-error" : "pv-secundario"}>{aviso.texto}</p>}
         </div>
       </div>
-      {error !== null && <p role="alert" className="pv-error">{errorPrivado(error)}</p>}
+      {error !== null && <p role="alert" className="pv-error pv-con-icono"><TriangleAlert size={15} aria-hidden /> <span>{errorPrivado(error)}</span></p>}
     </form>
   </section>;
 }
