@@ -1626,13 +1626,13 @@
 
 .app[data-sin-consumo] > .cs,
 .app[data-sin-consumo] .ctx-boton,
-.app[data-sin-consumo] .acople-panel[data-panel="contexto"],
-.app[data-sin-consumo] .acople-zona .acople-divisor:has(+ .acople-panel[data-panel="contexto"]),
-.app[data-sin-consumo] .acople-zona .acople-panel[data-panel="contexto"] + * > .acople-divisor,
-.app[data-sin-consumo] .acople-zona:not(:has(.acople-panel:not([data-panel="contexto"]))),
-.app[data-sin-consumo] .acople-zona[data-zona="izq"]:not(:has(.acople-panel:not([data-panel="contexto"]))) + .acople-divisor,
-.app[data-sin-consumo] .acople-divisor:has(+ .acople-zona[data-zona="der"]:not(:has(.acople-panel:not([data-panel="contexto"])))),
-.app[data-sin-consumo] .acople-divisor:has(+ .acople-zona[data-zona="abajo"]:not(:has(.acople-panel:not([data-panel="contexto"])))) {
+.app[data-sin-consumo] .acople-panel:is([data-panel="contexto"], [data-panel="mision"]),
+.app[data-sin-consumo] .acople-zona .acople-divisor:has(+ .acople-panel:is([data-panel="contexto"], [data-panel="mision"])),
+.app[data-sin-consumo] .acople-zona .acople-panel:is([data-panel="contexto"], [data-panel="mision"]) + * > .acople-divisor,
+.app[data-sin-consumo] .acople-zona:not(:has(.acople-panel:not([data-panel="contexto"], [data-panel="mision"]))),
+.app[data-sin-consumo] .acople-zona[data-zona="izq"]:not(:has(.acople-panel:not([data-panel="contexto"], [data-panel="mision"]))) + .acople-divisor,
+.app[data-sin-consumo] .acople-divisor:has(+ .acople-zona[data-zona="der"]:not(:has(.acople-panel:not([data-panel="contexto"], [data-panel="mision"])))),
+.app[data-sin-consumo] .acople-divisor:has(+ .acople-zona[data-zona="abajo"]:not(:has(.acople-panel:not([data-panel="contexto"], [data-panel="mision"])))) {
   display: none;
 }
 

@@ -1,6 +1,7 @@
 import {
   CLAVE_ACOPLE,
   abrir,
+  acopleClasico,
   acopleDeFabrica,
   alternarPlegado,
   cerrar,
@@ -23,7 +24,9 @@ export type ParamsInicialAcople = {
 
 export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
   if (p.datosFijos) {
-    let a = acopleDeFabrica();
+    // «Misión» sólo se ve en su captura y en la de Privado; las demás siguen con los paneles sueltos para no cambiarles el lugar.
+    const conMision = p.captura === "mision" || p.captura === "privado";
+    let a = conMision ? acopleDeFabrica() : acopleClasico();
     if (p.captura === "acople-app-movido") a = mover(a, "contexto", "izq");
     else if (p.captura === "contexto-angosto" || ((p.captura === "contexto-auditoria" || p.captura === "contexto-prefacio-codex") && p.variante === "angosto")) a = redimensionar(mover(a, "contexto", "izq"), "izq", 320);
     else if (p.captura === "contexto-abajo") a = mover(a, "contexto", "abajo");
@@ -34,13 +37,16 @@ export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
     } else if (p.captura === "oculta") a = cerrar(a, "chats");
     if (p.variante?.endsWith("-angosta") || p.variante?.endsWith("-300")) a = redimensionar(a, "izq", p.ancho);
     // «Tablero» sólo se ve en su propia captura (abierto); en las demás se cierra para no cambiarles el lugar.
-    if (p.captura === "acople-tablero") {
+    if (conMision) {
+      // nada: el acomodo de fábrica.
+    } else if (p.captura === "acople-tablero") {
       a = alternarPlegado(a, "tablero");
       a = cerrar(a, "cupo");
     } else {
       a = cerrar(a, "tablero");
     }
     if (!p.consumo) {
+      a = cerrar(a, "mision");
       a = cerrar(a, "contexto");
       a = cerrar(a, "cupo");
       a = cerrar(a, "tablero");
@@ -51,7 +57,7 @@ export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
   const tieneAcople = p.storage(CLAVE_ACOPLE) !== null;
   let a = leerAcople(p.storage);
   if (!tieneAcople) {
-    a = p.consumo ? abrir(a, "contexto") : cerrar(a, "contexto");
+    a = p.consumo ? abrir(a, "mision") : cerrar(a, "mision");
   }
   if (p.vueltaAbierta !== undefined) {
     a = p.vueltaAbierta ? abrir(a, "chats") : cerrar(a, "chats");
@@ -63,6 +69,7 @@ export function chatsAbiertoEn(a: Acople): boolean {
   return zonaDe(a, "chats") !== null;
 }
 
+/** El panel de la derecha que manda el botón: «Misión» o, si alguien lo prefiere, «Contexto». */
 export function contextoAbiertoEn(a: Acople): boolean {
-  return zonaDe(a, "contexto") !== null;
+  return zonaDe(a, "mision") !== null || zonaDe(a, "contexto") !== null;
 }

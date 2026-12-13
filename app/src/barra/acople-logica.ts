@@ -5,7 +5,7 @@
 export const CLAVE_ACOPLE = "hilos:acople";
 
 export type Zona = "izq" | "der" | "abajo";
-export type PanelId = "chats" | "contexto" | "cupo" | "tablero";
+export type PanelId = "chats" | "mision" | "contexto" | "cupo" | "tablero";
 
 export type Acople = {
   zonas: Record<Zona, PanelId[]>;
@@ -37,10 +37,11 @@ export type Destino = {
 };
 
 export const ZONAS: readonly Zona[] = ["izq", "der", "abajo"];
-export const PANELES: readonly PanelId[] = ["chats", "contexto", "cupo", "tablero"];
+export const PANELES: readonly PanelId[] = ["chats", "mision", "contexto", "cupo", "tablero"];
 
 const ZONA_FABRICA: Record<PanelId, Zona> = {
   chats: "izq",
+  mision: "der",
   contexto: "der",
   cupo: "der",
   tablero: "der",
@@ -63,7 +64,7 @@ const acotar = (v: number, min: number, max: number): number => Math.max(min, Ma
 
 const esZona = (x: unknown): x is Zona => x === "izq" || x === "der" || x === "abajo";
 
-const esPanelId = (x: unknown): x is PanelId => x === "chats" || x === "contexto" || x === "cupo" || x === "tablero";
+const esPanelId = (x: unknown): x is PanelId => x === "chats" || x === "mision" || x === "contexto" || x === "cupo" || x === "tablero";
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -87,14 +88,25 @@ export function zonaDe(a: Acople, panel: PanelId): Zona | null {
   return null;
 }
 
-/** Acomodo inicial de fábrica. */
+/** Acomodo inicial de fábrica: a la derecha sólo «Misión», que integra lo de los otros tres (se abren desde el menú de paneles). */
 export function acopleDeFabrica(): Acople {
+  return {
+    zonas: { izq: ["chats"], der: ["mision"], abajo: [] },
+    tam: { ...TAM_DEFECTO },
+    partes: {},
+    plegados: [],
+    cerrados: { contexto: "der", cupo: "der", tablero: "der" },
+  };
+}
+
+/** El acomodo de antes de «Misión» (Contexto, Cupo y Tablero sueltos): de acá salen las capturas de esos paneles. */
+export function acopleClasico(): Acople {
   return {
     zonas: { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] },
     tam: { ...TAM_DEFECTO },
     partes: {},
     plegados: ["cupo", "tablero"],
-    cerrados: {},
+    cerrados: { mision: "der" },
   };
 }
 
@@ -215,7 +227,6 @@ export function repartir(a: Acople, zona: Zona, panelDeArriba: PanelId, deltaPx:
 export function normalizar(x: unknown): Acople {
   if (!esObjeto(x)) return acopleDeFabrica();
 
-  const base = acopleDeFabrica();
   const zonas: Record<Zona, PanelId[]> = { izq: [], der: [], abajo: [] };
   const vistos = new Set<PanelId>();
 
@@ -242,6 +253,23 @@ export function normalizar(x: unknown): Acople {
         vistos.add(p);
       }
     }
+  }
+
+  // Un acomodo guardado antes de «Misión»: toma el lugar de «Contexto» (abierto, cerrado o plegado como estaba) y «Contexto» queda cerrado.
+  const antesDeMision = !vistos.has("mision");
+  if (antesDeMision) {
+    const zona = ZONAS.find((z) => zonas[z].includes("contexto"));
+    if (zona) {
+      zonas[zona][zonas[zona].indexOf("contexto")] = "mision";
+      cerrados.contexto = zona;
+    } else if (cerrados.contexto) {
+      cerrados.mision = cerrados.contexto;
+    } else {
+      zonas[ZONA_FABRICA.mision].unshift("mision");
+      cerrados.contexto = ZONA_FABRICA.contexto;
+    }
+    vistos.add("mision");
+    vistos.add("contexto");
   }
 
   // Un acomodo guardado antes de que existiera «Tablero»: aparece plegado (sólo su encabezado), sin comerle lugar a los demás.
@@ -287,8 +315,10 @@ export function normalizar(x: unknown): Acople {
     }
     if (tableroNuevo && !vistosPleg.has("tablero")) plegados.push("tablero");
   } else {
-    plegados = [...base.plegados];
+    // Sin nada guardado sobre plegados: cupo y tablero plegados (si están a la vista no le comen lugar a «Misión»).
+    plegados = ["cupo", "tablero"];
   }
+  if (antesDeMision && plegados.includes("contexto")) plegados = plegados.map((p) => (p === "contexto" ? "mision" : p));
 
   return { zonas, tam, partes, plegados, cerrados };
 }

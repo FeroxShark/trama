@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { cambiarIdioma, t } from "../src/i18n/index.ts";
 import {
   CLAVE_ACOPLE,
+  acopleClasico,
   acopleDeFabrica,
   alternarPlegado,
   barraInsercion,
@@ -30,7 +31,7 @@ import {
 
 describe("renglonesMenuPanel y renglonesMenuPaneles", () => {
   test("renglonesMenuPanel deshabilita sólo la zona donde está el panel", () => {
-    const base = acopleDeFabrica();
+    const base = acopleClasico();
     assert.deepEqual(renglonesMenuPanel(base, "chats"), [
       { zona: "izq", deshabilitada: true },
       { zona: "der", deshabilitada: false },
@@ -51,7 +52,7 @@ describe("renglonesMenuPanel y renglonesMenuPaneles", () => {
   });
 
   test("renglonesMenuPanel habilita las tres zonas si el panel está cerrado", () => {
-    const cerrado = cerrar(acopleDeFabrica(), "chats");
+    const cerrado = cerrar(acopleClasico(), "chats");
     assert.deepEqual(renglonesMenuPanel(cerrado, "chats"), [
       { zona: "izq", deshabilitada: false },
       { zona: "der", deshabilitada: false },
@@ -60,7 +61,7 @@ describe("renglonesMenuPanel y renglonesMenuPaneles", () => {
   });
 
   test("renglonesMenuPaneles respeta vivos, deduplica y marca abierto y zona", () => {
-    let a = acopleDeFabrica();
+    let a = acopleClasico();
     a = cerrar(a, "contexto");
     a = mover(a, "cupo", "abajo");
     assert.deepEqual(renglonesMenuPaneles(a, ["chats", "contexto", "chats"]), [
@@ -75,13 +76,13 @@ describe("renglonesMenuPanel y renglonesMenuPaneles", () => {
 
 describe("visibilidad y estado de plegado por zona", () => {
   test("panelesEnZona filtra por vivos conservando el orden", () => {
-    const a = mover(acopleDeFabrica(), "chats", "der", 0);
+    const a = mover(acopleClasico(), "chats", "der", 0);
     assert.deepEqual(panelesEnZona(a, "der", ["chats", "cupo"]), ["chats", "cupo"]);
     assert.deepEqual(panelesEnZona(a, "izq", ["chats", "cupo"]), []);
   });
 
   test("zonaTodoPlegado considera sólo paneles en vivos", () => {
-    const base = acopleDeFabrica();
+    const base = acopleClasico();
     assert.equal(zonaTodoPlegado(base, "der", ["chats", "contexto", "cupo"]), false);
     assert.equal(zonaTodoPlegado(base, "der", ["chats", "cupo"]), true);
     assert.equal(zonaTodoPlegado(base, "abajo", ["chats", "contexto", "cupo"]), false);
@@ -93,7 +94,7 @@ describe("visibilidad y estado de plegado por zona", () => {
   });
 
   test("divisorPanelInerte queda inerte si cualquiera de los dos está plegado", () => {
-    const base = acopleDeFabrica();
+    const base = acopleClasico();
     assert.equal(divisorPanelInerte(base, "contexto", "cupo"), true);
     const desplegado = alternarPlegado(base, "cupo");
     assert.equal(divisorPanelInerte(desplegado, "contexto", "cupo"), false);
@@ -102,7 +103,7 @@ describe("visibilidad y estado de plegado por zona", () => {
 
 describe("restablecerZona y restablecerPartes", () => {
   test("restablecerZona vuelve una sola zona al tamaño de fábrica sin mutar", () => {
-    let a = redimensionar(acopleDeFabrica(), "izq", 480);
+    let a = redimensionar(acopleClasico(), "izq", 480);
     a = redimensionar(a, "der", 260);
     a = redimensionar(a, "abajo", 420);
 
@@ -117,7 +118,7 @@ describe("restablecerZona y restablecerPartes", () => {
   });
 
   test("restablecerPartes limpia sólo las proporciones de la zona pedida", () => {
-    let a = alternarPlegado(acopleDeFabrica(), "cupo");
+    let a = alternarPlegado(acopleClasico(), "cupo");
     a = repartir(a, "der", "contexto", 80, 600);
     assert.ok(a.partes.contexto !== undefined && a.partes.cupo !== undefined);
 
@@ -130,7 +131,7 @@ describe("restablecerZona y restablecerPartes", () => {
 
 describe("leerAcople", () => {
   test("lee y normaliza CLAVE_ACOPLE cuando existe", () => {
-    const guardado = mover(acopleDeFabrica(), "chats", "abajo");
+    const guardado = mover(acopleClasico(), "chats", "abajo");
     const mapa = new Map<string, string>([
       [CLAVE_ACOPLE, JSON.stringify(guardado)],
       ["hilos:barra:ancho", "450"],
@@ -235,7 +236,7 @@ describe("textos i18n de acople", () => {
 
 describe("disposición angosta de costados", () => {
   test("mantiene tamaños guardados en pantalla ancha", () => {
-    const d = disposicionAcople(acopleDeFabrica(), ["chats", "contexto", "cupo"], 1196);
+    const d = disposicionAcople(acopleClasico(), ["chats", "contexto", "cupo"], 1196);
     assert.deepEqual(d, {
       forzadas: { izq: false, der: false },
       anchos: { izq: 320, der: 400 },
@@ -254,7 +255,7 @@ describe("disposición angosta de costados", () => {
   });
 
   test("en ~950 px fuerza primero la derecha a tira y deja izquierda abierta y centro >= 26rem", () => {
-    const d = disposicionAcople(acopleDeFabrica(), ["chats", "contexto", "cupo"], 850);
+    const d = disposicionAcople(acopleClasico(), ["chats", "contexto", "cupo"], 850);
     assert.deepEqual(d, {
       forzadas: { izq: false, der: true },
       anchos: { izq: 320, der: null },
@@ -262,7 +263,7 @@ describe("disposición angosta de costados", () => {
   });
 
   test("cuando tampoco entra izquierda al mínimo, fuerza ambas zonas a tira", () => {
-    const d = disposicionAcople(acopleDeFabrica(), ["chats", "contexto", "cupo"], 650);
+    const d = disposicionAcople(acopleClasico(), ["chats", "contexto", "cupo"], 650);
     assert.deepEqual(d, {
       forzadas: { izq: true, der: true },
       anchos: { izq: null, der: null },
@@ -270,7 +271,7 @@ describe("disposición angosta de costados", () => {
   });
 
   test("cuenta una zona ya todo-plegada como tira sin forzar el otro costado", () => {
-    const base = acopleDeFabrica();
+    const base = acopleClasico();
     const conDerPlegada: Acople = { ...base, plegados: ["contexto", "cupo"] };
     const d = disposicionAcople(conDerPlegada, ["chats", "contexto", "cupo"], 850);
     assert.deepEqual(d, {

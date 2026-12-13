@@ -6,6 +6,7 @@ import {
   PANELES,
   ZONAS,
   abrir,
+  acopleClasico,
   acopleDeFabrica,
   alternarPlegado,
   cerrar,
@@ -66,13 +67,13 @@ describe("drag.mjs: los 19 casos traducidos a funciones puras", () => {
   const VENTANA = { left: 0, top: 0, right: 1920, bottom: 1080 };
 
   test("recorrido completo equivalente a los 19 casos de drag.mjs", () => {
-    let e = congelarProfundo(acopleDeFabrica());
+    let e = congelarProfundo(acopleClasico());
 
     // 1. Arranque: chats izq, contexto+cupo der
     assert.deepEqual(e.zonas, { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] });
     assert.deepEqual(e.tam, { izq: 320, der: 400, abajo: 340 });
     assert.deepEqual(e.plegados, ["cupo", "tablero"]);
-    assert.deepEqual(e.cerrados, {});
+    assert.deepEqual(e.cerrados, { mision: "der" });
 
     // El recorrido sigue con los tres paneles de siempre: «Tablero» se cierra (y se reabre al final).
     e = congelarProfundo(cerrar(e, "tablero"));
@@ -209,7 +210,7 @@ describe("drag.mjs: los 19 casos traducidos a funciones puras", () => {
     // 15. Reabrir Chats desde Paneles (vuelve a su zona al final)
     e = congelarProfundo(abrir(e, "chats"));
     assert.deepEqual(e.zonas, { izq: ["contexto", "chats"], der: ["cupo"], abajo: [] });
-    assert.deepEqual(e.cerrados, { tablero: "der" });
+    assert.deepEqual(e.cerrados, { mision: "der", tablero: "der" });
 
     // 16. Esc cancela el arrastre: sin aplicar `mover`, el estado previo queda intacto
     const antesEsc = e;
@@ -221,7 +222,7 @@ describe("drag.mjs: los 19 casos traducidos a funciones puras", () => {
     assert.equal(persistido.tam.izq, 440);
 
     // 18. Restablecer vuelve al acomodo de fábrica
-    const fab = congelarProfundo(acopleDeFabrica());
+    const fab = congelarProfundo(acopleClasico());
     assert.deepEqual(fab.zonas, { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] });
 
     // 19. Soltar sobre el chat (centro, fuera de zonas) devuelve null y no mueve nada
@@ -282,8 +283,9 @@ describe("normalizar: total ante cualquier entrada rota", () => {
       plegados: ["cupo", "cupo", "nada"],
       cerrados: { chats: "abajo", cupo: "arriba" },
     });
-    assert.deepEqual(res.zonas, { izq: ["chats"], der: ["contexto", "tablero"], abajo: [] });
-    assert.deepEqual(res.cerrados, { cupo: "der" });
+    // Guardado de antes de «Misión»: toma el lugar de «Contexto».
+    assert.deepEqual(res.zonas, { izq: ["chats"], der: ["mision", "tablero"], abajo: [] });
+    assert.deepEqual(res.cerrados, { contexto: "der", cupo: "der" });
     assert.deepEqual(res.tam, { izq: 240, der: 520, abajo: 160 });
     assert.deepEqual(res.partes, { chats: 200 });
     // «Tablero» no estaba en lo guardado: aparece plegado.
@@ -410,7 +412,7 @@ describe("desdeViejo y CLAVE_ACOPLE", () => {
 
 describe("inmutabilidad y casos límite de funciones puras", () => {
   test("ninguna función muta su entrada congelada con Object.freeze", () => {
-    const base = congelarProfundo(acopleDeFabrica());
+    const base = congelarProfundo(acopleClasico());
 
     const m = mover(base, "cupo", "izq", 0);
     assert.notEqual(m, base);
@@ -418,7 +420,7 @@ describe("inmutabilidad y casos límite de funciones puras", () => {
 
     const c = cerrar(base, "chats");
     assert.notEqual(c, base);
-    assert.deepEqual(base.cerrados, {});
+    assert.deepEqual(base.cerrados, { mision: "der" });
 
     const cCongelado = congelarProfundo(c);
     const ab = abrir(cCongelado, "chats");
@@ -445,7 +447,7 @@ describe("inmutabilidad y casos límite de funciones puras", () => {
   });
 
   test("repartir es inerte si algún panel del par está plegado y respeta el mínimo de 120 px", () => {
-    const base = congelarProfundo(acopleDeFabrica());
+    const base = congelarProfundo(acopleClasico());
     const inerte = repartir(base, "der", "contexto", 100, 600);
     assert.deepEqual(inerte.partes, {});
 
@@ -460,7 +462,7 @@ describe("inmutabilidad y casos límite de funciones puras", () => {
   });
 
   test("mover reordena dentro de la misma zona", () => {
-    const base = congelarProfundo(acopleDeFabrica());
+    const base = congelarProfundo(acopleClasico());
     const reordenado = mover(base, "cupo", "der", 0);
     assert.deepEqual(reordenado.zonas.der, ["cupo", "contexto", "tablero"]);
     const alFinal = mover(congelarProfundo(reordenado), "cupo", "der", 1);
@@ -468,7 +470,32 @@ describe("inmutabilidad y casos límite de funciones puras", () => {
   });
 
   test("redimensionar abajo con límite menor a 160 acota a 160", () => {
-    const base = congelarProfundo(acopleDeFabrica());
+    const base = congelarProfundo(acopleClasico());
     assert.equal(redimensionar(base, "abajo", 300, 100).tam.abajo, 160);
+  });
+});
+
+describe("Misión: el panel de fábrica", () => {
+  test("de fábrica está sola a la derecha; los tres de antes se abren desde el menú", () => {
+    const f = acopleDeFabrica();
+    esAcomodoValido(f);
+    assert.deepEqual(f.zonas.der, ["mision"]);
+    assert.deepEqual(abrir(f, "contexto").zonas.der, ["mision", "contexto"]);
+  });
+
+  test("en un acomodo guardado de antes toma el lugar de Contexto, plegado incluido", () => {
+    const a = normalizar({ zonas: { izq: ["chats", "contexto"], der: ["cupo", "tablero"], abajo: [] }, plegados: ["contexto"] });
+    esAcomodoValido(a);
+    assert.deepEqual(a.zonas, { izq: ["chats", "mision"], der: ["cupo", "tablero"], abajo: [] });
+    assert.equal(a.cerrados.contexto, "izq");
+    assert.deepEqual(a.plegados, ["mision"]);
+  });
+
+  test("quien tenía Contexto cerrado sigue sin panel; lo guardado con Misión no se toca", () => {
+    const a = normalizar({ zonas: { izq: ["chats"], der: ["cupo", "tablero"], abajo: [] }, cerrados: { contexto: "der" } });
+    esAcomodoValido(a);
+    assert.equal(a.cerrados.mision, "der");
+    const b = abrir(acopleDeFabrica(), "contexto");
+    assert.deepEqual(normalizar(JSON.parse(JSON.stringify(b))).zonas, b.zonas);
   });
 });
