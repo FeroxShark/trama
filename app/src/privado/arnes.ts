@@ -24,7 +24,8 @@ export function metaChat(arnes: ArnesPrivado, modelo: string | null): string {
   return modelo ? `${nombre} · ${modelo}` : nombre;
 }
 
-/** Si enviar en un chat de dsh devuelve `falta`, faltan DeepSeek Harness o node en esta máquina. */
+/** Si enviar en un chat de dsh devuelve `sin-dsh` (o el viejo `falta`), faltan DeepSeek Harness, node o la app fuera del asar. */
 export function codigoErrorEnvio(codigo: string, arnes: ArnesPrivado): string {
+  if (codigo === "sin-dsh") return "falta-dsh";
   return codigo === "falta" && arnes === "dsh" ? "falta-dsh" : codigo;
 }

@@ -270,6 +270,7 @@ test("si enviar en un chat de dsh devuelve falta, avisa que falta DeepSeek Harne
   assert.equal(codigoErrorEnvio("falta", "dsh"), "falta-dsh");
   assert.equal(codigoErrorEnvio("falta", "claude"), "falta");
   assert.equal(codigoErrorEnvio("modelo", "dsh"), "modelo");
+  assert.equal(codigoErrorEnvio("sin-dsh", "dsh"), "falta-dsh");
 
   cambiarIdioma("es");
   assert.equal(t(`privado.error.${codigoErrorEnvio("falta", "dsh")}` as "privado.error.falta-dsh"), "Falta DeepSeek Harness o node en esta máquina.");
