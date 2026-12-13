@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.58
 
 - Privado: el límite de contexto ya no queda en 32 768 si el modelo estaba cargando.
 

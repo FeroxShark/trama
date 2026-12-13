@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.58
 
 - Private: the context limit no longer stays at 32,768 if the model was still loading.
 
