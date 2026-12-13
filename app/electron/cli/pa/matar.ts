@@ -39,8 +39,8 @@ function lineasDeComando(plat: Plataforma): { pid: number; args: string[]; linea
     }
     const salida =
       plat === "win32"
-        ? execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"], { encoding: "utf8", windowsHide: true, timeout: 15_000 })
-        : execFileSync("ps", ["-A", "-o", "pid=,args="], { encoding: "utf8" });
+        ? execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"], { encoding: "utf8", windowsHide: true, timeout: 15_000, stdio: ["ignore", "pipe", "pipe"] })
+        : execFileSync("ps", ["-A", "-o", "pid=,args="], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     for (const l of salida.split(/\r?\n/)) {
       const m = /^\s*(\d+)\s(.*)$/.exec(l);
       if (!m || Number(m[1]) === process.pid) continue;

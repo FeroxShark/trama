@@ -137,9 +137,9 @@ export function listarPares(plat: Plataforma = plataformaActual()): [number, num
   }
   if (plat === "win32") {
     const ps = "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }";
-    return parsearPares(execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", windowsHide: true, timeout: 15_000 }));
+    return parsearPares(execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", windowsHide: true, timeout: 15_000, stdio: ["ignore", "pipe", "pipe"] }));
   }
-  return parsearPares(execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }));
+  return parsearPares(execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
 }
 
 /** `pid` y todos sus descendientes, los padres primero (como `arbol()` de pa). Encuentra también a los que hicieron setsid. */
@@ -182,8 +182,10 @@ export function inicioDe(pid: number, o: { plat?: Plataforma; ejecutar?: (cmd: s
       return c ? c[19] : undefined;
     }
     if (plat === "win32") {
-      const ej = o.ejecutar ?? ((c, a) => execFileSync(c, a, { encoding: "utf8", windowsHide: true, timeout: 10_000 }));
-      const t = ej("powershell", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc()`]).trim();
+      const ej = o.ejecutar ?? ((c, a) => execFileSync(c, a, { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] }));
+      // Sin error: si el pid ya no existe o Windows no da StartTime (otro usuario o elevado), la salida queda vacía y no hay nada que
+      // escribir en stderr (un error de PowerShell caía en la consola de quien lo lanza y aparecía como ventana).
+      const t = ej("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='SilentlyContinue'; $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch {} }`]).trim();
       return /^\d+$/.test(t) ? t : undefined;
     }
   } catch {
@@ -243,7 +245,8 @@ export type OpcionesPidDeCorrida = OpcionesVivo & {
   leerArchivo?: (ruta: string) => string;
 };
 
-const cacheInicioWin = new Map<number, { ms: number; en: number }>();
+// Tambien se recuerda el «no se sabe» (pid ya muerto): cada consulta es un PowerShell de ~300 ms.
+const cacheInicioWin = new Map<number, { ms: number | undefined; en: number }>();
 
 /** Hora de arranque en ms desde 1970. Linux: starttime (ticks de 10 ms desde el boot) + el boot sacado de `os.uptime()`. Windows: `StartTime` de `inicioDe`. */
 export function inicioMsDe(pid: number, o: OpcionesPidDeCorrida = {}): number | undefined {
@@ -260,7 +263,7 @@ export function inicioMsDe(pid: number, o: OpcionesPidDeCorrida = {}): number | 
       if (hit && Date.now() - hit.en < 60_000) return hit.ms;
       const t = (o.inicioDe ?? ((p) => inicioDe(p, { plat })))(pid);
       const ms = t && /^\d+$/.test(t) ? Number(t) / 10_000 - 11_644_473_600_000 : undefined; // FILETIME (100 ns desde 1601) -> ms desde 1970
-      if (!o.inicioDe && ms !== undefined) cacheInicioWin.set(pid, { ms, en: Date.now() });
+      if (!o.inicioDe) cacheInicioWin.set(pid, { ms, en: Date.now() });
       return ms;
     }
   } catch {
