@@ -58,15 +58,15 @@ export function Logo({ proyecto, titulo }: { proyecto: string; titulo?: string |
   // General no es un proyecto: son las sesiones que corren en el home.
   if (proyecto === GENERAL)
     return (
-      <span className="logo" data-neutro="">
+      <span className="logo-carpeta" data-neutro="">
         <Home size={10} strokeWidth={2.2} />
       </span>
     );
-  if (!todos) return <span className="logo" />;
+  if (!todos) return <span className="logo-carpeta" />;
   const src = todos[proyecto];
-  if (src) return <img className="logo" src={src} alt={titulo || proyecto} draggable={false} onError={() => descartar(proyecto)} />;
+  if (src) return <img className="logo-carpeta" src={src} alt={titulo || proyecto} draggable={false} onError={() => descartar(proyecto)} />;
   return (
-    <span className="logo" style={{ background: tono(proyecto) }} aria-hidden="true">
+    <span className="logo-carpeta" style={{ background: tono(proyecto) }} aria-hidden="true">
       {monogramaDe(mapa, proyecto, titulo)}
     </span>
   );

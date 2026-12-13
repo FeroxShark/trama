@@ -17,13 +17,13 @@ export function LogoProveedor({ id }: { id: Proveedor }) {
   if (id === "opencode") return <Logo empresa="opencode" />;
   if (id === "nvidia")
     return (
-      <svg {...A} className="logo">
+      <svg {...A} className="logo-motor">
         <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth={1.8} />
         <text x="12" y="16.2" textAnchor="middle" fontSize="12" fontWeight="600" fill="currentColor" fontFamily="inherit">N</text>
       </svg>
     );
   return (
-    <svg {...A} className="logo">
+    <svg {...A} className="logo-motor">
       <path d={NUDO} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
       <path d="M12 8.2 15.3 10.1v3.8L12 15.8 8.7 13.9v-3.8Z" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
     </svg>

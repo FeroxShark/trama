@@ -70,12 +70,12 @@
   width: 0.9375rem;
   height: 0.9375rem;
 }
-.cu-prov .ui-logo .logo,
-.cu-chica-cab .ui-logo .logo {
+.cu-prov .ui-logo .logo-motor,
+.cu-chica-cab .ui-logo .logo-motor {
   color: var(--apagado);
   opacity: 1;
 }
-.cu-prov .ui-logo .logo {
+.cu-prov .ui-logo .logo-motor {
   color: var(--texto);
 }
 .cu-prov-n {

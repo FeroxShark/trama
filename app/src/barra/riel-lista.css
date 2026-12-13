@@ -677,11 +677,8 @@
   width: 0.875rem;
   height: 0.875rem;
 }
-/* La clase global `.logo` (la de los proyectos) pinta del color del fondo: acá el logo del motor va en el del texto. */
-.uso-ico .logo {
+.uso-ico .logo-motor {
   overflow: visible;
-  border-radius: 0;
-  color: inherit;
 }
 .uso-par {
   display: flex;

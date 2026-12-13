@@ -5,7 +5,7 @@ import { Cpu } from "lucide-react";
 import { t } from "../i18n";
 import type { Empresa } from "./modelos";
 
-const A = { viewBox: "0 0 24 24", width: 14, height: 14, "aria-hidden": true, focusable: false, className: "logo" } as const;
+const A = { viewBox: "0 0 24 24", width: 14, height: 14, "aria-hidden": true, focusable: false, className: "logo-motor" } as const;
 const TRAZO = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 const LOGOS: Record<Empresa, () => React.ReactElement> = {

@@ -13,4 +13,4 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 ## Uso en el riel
 
 - **Uso (`CuposRiel.tsx`, `riel-lista-logica.ts`):** el riel muestra TODOS los motores conectados (`columnasUso`), sin nada que elegir: una columna por motor con `5 h` y semana; en ventanas bajas (hasta ~850 px de alto) un renglón por motor; en el riel angosto, dos barritas por motor y arriba el peor porcentaje. La cuenta de Claude que se ve es la del contexto (`elegirContextoCupo`: líder seleccionado, si no worker seleccionado, si no el último que arrancó). Lo prueban `tests/riel-lista.test.ts` y `tests/riel.test.ts`.
-- **Logos:** los logos de motor traen la clase `.logo`, que en `index.css` pinta del color del fondo (es la de los proyectos): donde se usen hay que darle `color: inherit`.
+- **Logos:** los de motor usan `.logo-motor` (sólo la caja; heredan el color del texto) y el de la carpeta de un proyecto, `.logo-carpeta` (pinta del color del fondo, sobre su tono). No hay una clase `.logo` a secas.

@@ -169,10 +169,10 @@
 .menu-cmd .cmd-ya {
   color: var(--acento);
 }
-.menu .op .logo {
+.menu .op .logo-motor {
   color: var(--apagado);
 }
-.menu .op:is(:hover, :focus-visible, [aria-selected="true"]) .logo,
+.menu .op:is(:hover, :focus-visible, [aria-selected="true"]) .logo-motor,
 .menu[data-enteras] .op:is(:hover, :focus-visible, [aria-selected="true"]) .on-ico {
   color: var(--acento);
 }
@@ -286,7 +286,7 @@
   backdrop-filter: var(--popover-desenfoque);
   color: var(--apagado);
 }
-.menu .mc-prov .logo {
+.menu .mc-prov .logo-motor {
   color: var(--acento);
 }
 /* Las etiquetas de una fila (Gratis, Plan Go, De pago…): cápsulas calmas con su palabra. */
@@ -328,7 +328,7 @@
 .menu .mc-prov .oc-punto {
   box-shadow: none;
 }
-.menu .mc-prov > svg:not(.logo) {
+.menu .mc-prov > svg:not(.logo-motor) {
   color: var(--cupo-agotado-texto);
 }
 /* El nombre de un modelo sin cupo se atenúa, pero se lee y se puede elegir. */
@@ -422,10 +422,10 @@
 .menu-cmd .cmd-d {
   color: var(--apagado);
 }
-.menu-cmd .cmd .logo {
+.menu-cmd .cmd .logo-motor {
   color: var(--apagado);
 }
-.menu-cmd .cmd[aria-selected="true"] .logo {
+.menu-cmd .cmd[aria-selected="true"] .logo-motor {
   color: var(--acento);
 }
 

@@ -487,8 +487,15 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* El logo de un motor o empresa (SVG de src/hilo/Logos.tsx y src/ui/logos.tsx): sólo la caja; el color es el del texto de quien lo contiene. */
+.logo-motor {
+  display: block;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  flex: none;
+}
 /* El logo del proyecto (src/barra/Logo.tsx): su ícono o un monograma sobre su tono. */
-.logo {
+.logo-carpeta {
   display: grid;
   width: 1.0625rem;
   height: 1.0625rem;
@@ -504,11 +511,11 @@ kbd {
   object-fit: contain;
 }
 /* Un ícono de verdad llena el círculo; lo transparente se apoya en un fondo neutro. */
-img.logo {
+img.logo-carpeta {
   background: var(--sup-3);
   object-fit: cover;
 }
-.logo[data-neutro] {
+.logo-carpeta[data-neutro] {
   background: var(--sup-3);
   color: var(--txt-2);
 }
@@ -2721,7 +2728,7 @@ html[data-titulo-nativo] #root::after {
   font-size: var(--letra-5);
 }
 /* El logo de la empresa (un solo color, el del texto) y el chip de "local" junto al nombre. */
-.op .logo {
+.op .logo-motor {
   flex: none;
   color: var(--texto-6);
 }
@@ -2730,7 +2737,7 @@ html[data-titulo-nativo] #root::after {
   flex: none;
   color: var(--texto-7);
 }
-.op:is(:hover, :focus-visible, [aria-selected="true"]) .logo {
+.op:is(:hover, :focus-visible, [aria-selected="true"]) .logo-motor {
   color: var(--texto-2);
 }
 .op .md {
@@ -3807,10 +3814,10 @@ html[data-titulo-nativo] #root::after {
   display: flex;
   align-self: center;
 }
-.cmd .logo {
+.cmd .logo-motor {
   color: var(--texto-6);
 }
-.cmd[aria-selected="true"] .logo {
+.cmd[aria-selected="true"] .logo-motor {
   color: var(--texto-2);
 }
 /* De otra empresa: atenuada, con su logo y la etiqueta "only" (no depende sólo del color). */
@@ -6688,7 +6695,7 @@ summary.sis-div-t:hover,
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.mc-prov .logo {
+.mc-prov .logo-motor {
   width: 0.875rem;
   height: 0.875rem;
   flex: none;
