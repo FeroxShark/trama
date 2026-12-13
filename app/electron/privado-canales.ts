@@ -5,12 +5,13 @@
 // la página recibe «no disponible».
 import { app, BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
 import { resolverDsh } from "./dsh.ts";
+import { recursosDe } from "./comandos-instalar.ts";
 import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
@@ -21,7 +22,7 @@ import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
 import { crearBloqueo } from "./privado/bloqueo.ts";
 import { crearManejadores, type Deps } from "./privado/manejadores.ts";
-import type { CarpetasDsh, RutaSistema } from "./privado/lanzador.ts";
+import { entraAlEncierro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./privado/lanzador.ts";
 import { crearPrivado } from "./privado/sesion.ts";
 import { mostrar as mostrarPantalla, ocultar as ocultarPantalla, type Deps as DepsPantalla } from "./privado/pantalla.ts";
 
@@ -140,19 +141,65 @@ function claudeReal(): string | null {
 }
 
 /**
- * Lo que un chat de dsh necesita del host: la carpeta real del paquete `@deepseek-ai/dsh` (con sus dependencias adentro,
- * como la deja `npm i -g`) y la `dist-electron` de la app. `null` si no está dsh, si no hay `/usr/bin/node` (el del
- * encierro) o si la app está empaquetada en un `asar`, que ese `node` no sabe leer.
+ * La `dist-electron` que puede leer el `node` del encierro. Corriendo desde un `app.asar` es la copia de la app que queda
+ * afuera: la que dejó comandos-instalar.ts en `~/.local/share/trama/comandos/<versión>/` o, si no está, la de
+ * `resources/comandos/app` (en la AppImage esta última está montada en /tmp y no entra al encierro). `null` si no hay.
  */
-export function carpetasDsh(env: NodeJS.ProcessEnv, home: string, dist: string = import.meta.dirname, nodo = "/usr/bin/node"): CarpetasDsh | null {
+function distParaDsh(dist: string, home: string): string | null {
+  const sirve = (d: string) => existsSync(join(d, "dsh-puente.js")) && existsSync(join(d, "..", "package.json")) && entraAlEncierro(realpathSync(d));
+  if (!/\.asar(\/|$)/.test(dist)) return existsSync(join(dist, "dsh-puente.js")) ? realpathSync(dist) : null;
+  const recursos = recursosDe(dist);
+  if (!recursos) return null;
+  const app = join(recursos, "app");
+  const version = String(JSON.parse(readFileSync(join(app, "package.json"), "utf8")).version);
+  const instalada = join(home, ".local", "share", "trama", "comandos", version);
+  const candidatas = [
+    // `.listo`: la copia terminó (comandos-instalar.ts la publica entera).
+    ...(/^[\w.+-]+$/.test(version) && existsSync(join(instalada, ".listo")) ? [join(instalada, "app", "dist-electron")] : []),
+    join(app, "dist-electron"),
+  ];
+  const hallada = candidatas.find(sirve);
+  return hallada ? realpathSync(hallada) : null;
+}
+
+/** Ruta real del primer `node` del PATH que puede entrar al encierro, o `null`. */
+function nodoDelPath(env: NodeJS.ProcessEnv): string | null {
+  for (const d of (env.PATH ?? "").split(":")) {
+    if (!isAbsolute(d)) continue;
+    try {
+      const real = realpathSync(join(d, "node"));
+      accessSync(real, constants.X_OK);
+      // Un nombre que no es `node` es un intermediario (volta y compañía): adentro no anda.
+      if (/\/node$/.test(real) && entraAlEncierro(real)) return real;
+    } catch {
+      // No está en esta carpeta.
+    }
+  }
+  return null;
+}
+
+/**
+ * Lo que un chat de dsh necesita del host: la carpeta real del paquete `@deepseek-ai/dsh` (con sus dependencias adentro,
+ * como la deja `npm i -g`), la `dist-electron` de la app y, si no está en `/usr/bin/node`, el `node` del PATH. Si algo no
+ * está, dice cuál (`dsh`, `node` o `app`) para que la ventana lo pueda contar.
+ */
+export function carpetasDsh(env: NodeJS.ProcessEnv, home: string, dist: string = import.meta.dirname, nodoSistema = "/usr/bin/node"): CarpetasDsh | FaltaDsh {
+  let paquete: string;
   try {
     const bin = resolverDsh(env, home);
-    if (!isAbsolute(bin) || !existsSync(nodo) || /\.asar(\/|$)/.test(dist) || !existsSync(join(dist, "dsh-puente.js"))) return null;
-    const paquete = dirname(dirname(realpathSync(bin)));
-    if (JSON.parse(readFileSync(join(paquete, "package.json"), "utf8")).name !== "@deepseek-ai/dsh") return null;
-    return { paquete, dist: realpathSync(dist) };
+    if (!isAbsolute(bin)) return { falta: "dsh" };
+    paquete = dirname(dirname(realpathSync(bin)));
+    if (JSON.parse(readFileSync(join(paquete, "package.json"), "utf8")).name !== "@deepseek-ai/dsh") return { falta: "dsh" };
   } catch {
-    return null;
+    return { falta: "dsh" };
+  }
+  const nodo = existsSync(nodoSistema) ? undefined : nodoDelPath(env);
+  if (nodo === null) return { falta: "node" };
+  try {
+    const app = distParaDsh(dist, home);
+    return app ? { paquete, dist: app, ...(nodo ? { nodo } : {}) } : { falta: "app" };
+  } catch {
+    return { falta: "app" };
   }
 }
 

@@ -1,7 +1,7 @@
 // Privado: el lanzador puro (argv del guardián, del encierro, entorno y prompt). No lanza nada.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { argvClaudePrivado, argvDshPrivado, argvEncierro, argvGuardian, entornoDshPrivado, entornoPrivado, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { argvClaudePrivado, argvDshPrivado, argvEncierro, argvGuardian, entornoDshPrivado, entornoPrivado, nodoAdentro, PROMPT_PRIVADO, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { PROMPT_LOCAL } from "../electron/lider-arma.ts";
 
 const SID = "11111111-2222-4333-8444-555555555555";
@@ -269,6 +269,17 @@ test("argvEncierro: lo de dsh va de sólo lectura en sus lugares de /opt/trama",
   // Ningún bind extra cae sobre `claude` ni fuera de sus tres destinos.
   assert.equal(args.filter((a) => a === "/opt/trama/claude").length, 1);
   assert.equal(args.length, argvEncierro(BASE).args.length + 9);
+});
+
+test("un node fuera de /usr/bin se monta en /opt/trama/node y es el que corre el puente", () => {
+  const nodo = "/home/persona/.nvm/versions/node/v24.0.0/bin/node";
+  const args = argvEncierro({ ...BASE, dsh: { ...DSH_HOST, nodo } }).args;
+  assert.deepEqual(args.slice(args.indexOf(nodo) - 1, args.indexOf(nodo) + 2), ["--ro-bind", nodo, "/opt/trama/node"]);
+  assert.ok(!argvEncierro({ ...BASE, dsh: DSH_HOST }).args.includes("/opt/trama/node"));
+  assert.equal(nodoAdentro({ ...DSH_HOST, nodo }), "/opt/trama/node");
+  assert.equal(nodoAdentro(DSH_HOST), "/usr/bin/node");
+  for (const malo of ["/tmp/bin/node", "/run/user/1000/bin/node", "/home/persona/bin/otro", "bin/node", `${BASE.montaje}/bin/node`])
+    assert.throws(() => argvEncierro({ ...BASE, dsh: { ...DSH_HOST, nodo: malo } }), /origen/, malo);
 });
 
 test("argvEncierro: de dsh sólo entran los orígenes conocidos, nada de las carpetas vedadas ni de la bóveda", () => {

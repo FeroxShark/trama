@@ -5,17 +5,20 @@ import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { cortar, lineaParar, lineaUsuario, parsearLinea, sinMcpConfig, type Evento } from "../lider-arma.ts";
 import type { Sesion } from "./boveda.ts";
-import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, entornoPrivado, type CarpetasDsh, type RutaSistema } from "./lanzador.ts";
+import { argvClaudePrivado, argvDshPrivado, argvEncierro, entornoDshPrivado, entornoPrivado, nodoAdentro, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
 
 type CodigoModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
-type Codigo = "ocupado" | "cerrada" | "nombre" | "arnes" | CodigoModelo | "lanzar" | "falta";
+type Codigo = "ocupado" | "cerrada" | "nombre" | "arnes" | CodigoModelo | "lanzar" | "falta" | "sin-dsh";
 class ErrorPrivado extends Error {
   readonly codigo: Codigo;
+  /** Sólo con `sin-dsh`: qué es lo que falta. */
+  readonly motivo?: FaltaDsh["falta"];
 
-  constructor(codigo: Codigo) {
+  constructor(codigo: Codigo, motivo?: FaltaDsh["falta"]) {
     super(codigo);
     this.codigo = codigo;
+    if (motivo) this.motivo = motivo;
   }
 }
 
@@ -49,8 +52,8 @@ export type Deps = {
   gid: number;
   claude: string;
   sistema: RutaSistema[];
-  /** El paquete de dsh y la `dist-electron` de hoy, o `null` si no se puede correr dsh. Se pide en cada lanzamiento. */
-  dsh?(): CarpetasDsh | null;
+  /** El paquete de dsh, la `dist-electron` y el `node` de hoy, o lo que falta para correr dsh. Se pide en cada lanzamiento. */
+  dsh?(): CarpetasDsh | FaltaDsh;
   modelo(): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
   emitir(e: EventoPrivado): void;
   alTurno(enCurso: boolean): void;
@@ -265,8 +268,12 @@ export function crearPrivado(deps: Deps) {
 
   async function lanzarProceso(chat: registro.Chat, m: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
     const enDsh = chat.arnes === "dsh";
-    const dsh = enDsh ? deps.dsh?.() : undefined;
-    if (enDsh && !dsh) throw new ErrorPrivado("falta");
+    let dsh: CarpetasDsh | undefined;
+    if (enDsh) {
+      const hay = deps.dsh?.() ?? { falta: "dsh" as const };
+      if ("falta" in hay) throw new ErrorPrivado("sin-dsh", hay.falta);
+      dsh = hay;
+    }
     let env: Record<string, string>;
     try {
       env = (enDsh ? entornoDshPrivado : entornoPrivado)({ ...m, lang: deps.lang });
@@ -283,7 +290,7 @@ export function crearPrivado(deps: Deps) {
     try {
       const cwd = `/boveda/proyectos/${chat.proyecto}`;
       let comando: string[];
-      if (enDsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd });
+      if (dsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd, nodo: nodoAdentro(dsh) });
       else {
         const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 });
         comando = mcp.ok ? base : sinMcpConfig(base);

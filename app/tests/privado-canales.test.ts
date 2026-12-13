@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { DepsModelo } from "../electron/privado-modelo.ts";
 
 // Electron no existe fuera de la app: `electron` se reemplaza por un módulo que anota los canales y lista las ventanas
@@ -44,9 +45,8 @@ test("sitioDe: con XDG puestos y sin ellos; el runtime tal cual", () => {
   });
 });
 
-test("carpetasDsh: el paquete real de dsh y la dist de la app, o null", { skip: process.platform !== "linux" }, (t) => {
-  const raiz = mkdtempSync(join(tmpdir(), "trama-privado-carpetas-"));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+/** Un dsh de mentira en `raiz`, con su enlace en `bin/`, y una `dist-electron` con el puente. */
+function dshFalso(raiz: string) {
   const paquete = join(raiz, "lib", "node_modules", "@deepseek-ai", "dsh");
   const dist = join(raiz, "app", "dist-electron");
   for (const d of [join(paquete, "lib"), join(raiz, "bin"), dist]) mkdirSync(d, { recursive: true });
@@ -54,13 +54,64 @@ test("carpetasDsh: el paquete real de dsh y la dist de la app, o null", { skip: 
   writeFileSync(join(paquete, "lib", "bin.js"), "");
   writeFileSync(join(dist, "dsh-puente.js"), "");
   symlinkSync(join(paquete, "lib", "bin.js"), join(raiz, "bin", "dsh"));
-  const env = { HILOS_DSH: join(raiz, "bin", "dsh") };
+  return { paquete, dist, env: { HILOS_DSH: join(raiz, "bin", "dsh") } };
+}
+
+/** Fuera de /tmp: lo que está ahí no entra al encierro. */
+function carpetaEnLaApp(t: TestContext): string {
+  const raiz = mkdtempSync(join(fileURLToPath(new URL("..", import.meta.url)), ".prueba-dsh-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  return raiz;
+}
+
+test("carpetasDsh: el paquete real de dsh y la dist de la app, o qué falta", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = carpetaEnLaApp(t);
+  const { paquete, dist, env } = dshFalso(raiz);
   assert.deepEqual(canales.carpetasDsh(env, raiz, dist, "/bin/sh"), { paquete, dist });
-  assert.equal(canales.carpetasDsh(env, raiz, dist, join(raiz, "sin-node")), null);
-  assert.equal(canales.carpetasDsh(env, raiz, join(raiz, "app.asar", "dist-electron"), "/bin/sh"), null);
-  assert.equal(canales.carpetasDsh({ HILOS_DSH: join(raiz, "no-hay") }, raiz, dist, "/bin/sh"), null);
+  assert.deepEqual(canales.carpetasDsh(env, raiz, join(raiz, "sin-dist"), "/bin/sh"), { falta: "app" });
+  assert.deepEqual(canales.carpetasDsh({ HILOS_DSH: join(raiz, "no-hay") }, raiz, dist, "/bin/sh"), { falta: "dsh" });
   writeFileSync(join(paquete, "package.json"), JSON.stringify({ name: "otro" }));
-  assert.equal(canales.carpetasDsh(env, raiz, dist, "/bin/sh"), null);
+  assert.deepEqual(canales.carpetasDsh(env, raiz, dist, "/bin/sh"), { falta: "dsh" });
+});
+
+test("carpetasDsh: sin node en /usr/bin usa el del PATH, ya resuelto", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = carpetaEnLaApp(t);
+  const { paquete, dist, env } = dshFalso(raiz);
+  const sinNode = join(raiz, "sin-node");
+  assert.deepEqual(canales.carpetasDsh({ ...env, PATH: join(raiz, "vacia") }, raiz, dist, sinNode), { falta: "node" });
+  // Un intermediario (el `node` es un enlace a otro programa) no sirve: adentro no sabría qué correr.
+  const interm = join(raiz, "interm");
+  const nodo = join(raiz, "nvm", "bin", "node");
+  for (const d of [interm, dirname(nodo)]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(interm, "volta-shim"), "", { mode: 0o755 });
+  symlinkSync(join(interm, "volta-shim"), join(interm, "node"));
+  writeFileSync(nodo, "", { mode: 0o755 });
+  symlinkSync(nodo, join(raiz, "bin", "node"));
+  const PATH = ["relativa", interm, join(raiz, "bin")].join(":");
+  assert.deepEqual(canales.carpetasDsh({ ...env, PATH }, raiz, dist, sinNode), { paquete, dist, nodo });
+});
+
+test("carpetasDsh desde la AppImage: usa la copia de la app que está fuera del asar", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = carpetaEnLaApp(t);
+  const { paquete, env } = dshFalso(raiz);
+  const resources = join(raiz, "montaje", "resources");
+  const asar = join(resources, "app.asar", "dist-electron");
+  const armar = (app: string) => {
+    mkdirSync(join(app, "dist-electron"), { recursive: true });
+    writeFileSync(join(app, "dist-electron", "dsh-puente.js"), "");
+    writeFileSync(join(app, "package.json"), JSON.stringify({ version: "9.9.9", type: "module" }));
+  };
+  // Sin `resources/comandos` no hay nada que `node` pueda leer.
+  assert.deepEqual(canales.carpetasDsh(env, raiz, asar, "/bin/sh"), { falta: "app" });
+  const recursos = join(resources, "comandos", "app");
+  armar(recursos);
+  assert.deepEqual(canales.carpetasDsh(env, raiz, asar, "/bin/sh"), { paquete, dist: join(recursos, "dist-electron") });
+  // La copia instalada gana (la del montaje de la AppImage está en /tmp), pero sólo si terminó de copiarse.
+  const instalada = join(raiz, ".local", "share", "trama", "comandos", "9.9.9");
+  armar(join(instalada, "app"));
+  assert.deepEqual(canales.carpetasDsh(env, raiz, asar, "/bin/sh"), { paquete, dist: join(recursos, "dist-electron") });
+  writeFileSync(join(instalada, ".listo"), "");
+  assert.deepEqual(canales.carpetasDsh(env, raiz, asar, "/bin/sh"), { paquete, dist: join(instalada, "app", "dist-electron") });
 });
 
 test("sistemaDe: enlaces con su destino, carpetas, y lo que falta o no se lee se omite", () => {

@@ -251,6 +251,21 @@ test("privado:nuevo sólo acepta elegir el arnés, y el lanzamiento recibe lo de
   assert.deepEqual(llamadas.filter((x) => Array.isArray(x) && x[0] === "nuevo"), [["nuevo", "general", "dsh"]]);
 });
 
+test("sin dsh o sin node, el envío responde sin-dsh con el motivo", async (t) => {
+  let motivo: unknown = "node";
+  const { m } = preparar(t, (deps) => {
+    const crear = deps.partes!.crearPrivado;
+    deps.partes!.crearPrivado = (d) => ({
+      ...crear(d),
+      async enviar() { throw Object.assign(new Error("sin-dsh"), { codigo: "sin-dsh", motivo }); },
+    });
+  });
+  await m["privado:abrir"](frase);
+  assert.deepEqual(await m["privado:enviar"](id, "hola"), { ok: false, error: "sin-dsh", motivo: "node" });
+  motivo = "/ruta/del/host";
+  assert.deepEqual(await m["privado:enviar"](id, "hola"), { ok: false, error: "sin-dsh" });
+});
+
 test("adjuntos bajo la raíz, nombres acotados y colisiones sin pisar archivos", async (t) => {
   const { m, adjuntos } = preparar(t);
   await m["privado:abrir"](frase);

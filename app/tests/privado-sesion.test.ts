@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { hallarClaude } from "../electron/binario.ts";
 import { lineaUsuario } from "../electron/lider-arma.ts";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
-import { entornoDshPrivado, entornoPrivado, type CarpetasDsh, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { entornoDshPrivado, entornoPrivado, type CarpetasDsh, type FaltaDsh, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { RED } from "../electron/privado/red.ts";
 import * as registro from "../electron/privado/registro.ts";
 import { CADA_SALUD_MS, crearPrivado, destinoResolv, validarMcpJson, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
@@ -127,7 +127,7 @@ const sistema: RutaSistema[] = [
   { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
 ];
 
-function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, salud = async (_url: string) => true, resolvConf?: string, dsh?: () => CarpetasDsh | null) {
+function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, salud = async (_url: string) => true, resolvConf?: string, dsh?: () => CarpetasDsh | FaltaDsh) {
   const raiz = carpeta(t);
   const eventos: EventoPrivado[] = [];
   const turnos: boolean[] = [];
@@ -153,7 +153,7 @@ test("un arnés inválido llega desde la sesión como arnes, no como nombre", (t
 
 test("un chat de dsh lanza el puente con su entorno y lo de dsh, sin claude ni mcp.json", async (t) => {
   const carpetas = { paquete: "/opt/prueba/node_modules/@deepseek-ai/dsh", dist: "/opt/prueba/app/dist-electron" };
-  let hay: CarpetasDsh | null = carpetas;
+  let hay: CarpetasDsh | FaltaDsh = carpetas;
   const conNiveles = { ...modelo, effort: "high", niveles: ["low", "xhigh"] };
   const { raiz, privado, procesos, eventos } = doble(t, async () => conNiveles, undefined, undefined, () => hay);
   t.after(() => privado.cerrar());
@@ -175,10 +175,12 @@ test("un chat de dsh lanza el puente con su entorno y lo de dsh, sin claude ni m
   assert.ok(!args.includes("--permission-mode"));
   assert.ok(!eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "aviso"));
   hijo.linea({ type: "result", is_error: false });
-  // Sin dsh instalado no se lanza nada.
-  hay = null;
+  // Sin dsh, node o la copia de la app no se lanza nada, y el error dice cuál falta.
   const otro = privado.nuevo("general", "dsh").id;
-  await assert.rejects(privado.enviar(otro, "hola"), { message: "falta" });
+  for (const falta of ["dsh", "node", "app"] as const) {
+    hay = { falta };
+    await assert.rejects(privado.enviar(otro, "hola"), { message: "sin-dsh", motivo: falta });
+  }
   assert.equal(procesos.length, 1);
 });
 

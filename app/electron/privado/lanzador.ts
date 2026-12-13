@@ -30,16 +30,27 @@ const DENTRO_DE_BOVEDA = (cwd: string) => cwd === "/boveda" || cwd.startsWith("/
 
 /**
  * Lo que dsh necesita del host: la carpeta real de su paquete npm y la `dist-electron` de la app (con el `package.json` de
- * al lado, sin el cual `node` no la toma como módulos ES). Van a lugares fijos bajo `/opt/trama/`.
+ * al lado, sin el cual `node` no la toma como módulos ES). Van a lugares fijos bajo `/opt/trama/`. `nodo` es el `node` del
+ * host, sólo si no es `/usr/bin/node` (que ya se ve adentro con `/usr`).
  */
-export type CarpetasDsh = { paquete: string; dist: string };
+export type CarpetasDsh = { paquete: string; dist: string; nodo?: string };
+
+/** Por qué no se puede correr dsh: falta DeepSeek Harness, `node` o la copia de la app que lee ese `node`. */
+export type FaltaDsh = { falta: "dsh" | "node" | "app" };
+
+/** El `node` que corre el puente adentro del encierro; con {@link CarpetasDsh.nodo} es el bind de {@link NODO_MONTADO}. */
+export const nodoAdentro = (dsh: CarpetasDsh) => (dsh.nodo ? NODO_MONTADO : "/usr/bin/node");
+const NODO_MONTADO = "/opt/trama/node";
+
+/** `true` si esa ruta real del host puede entrar al encierro (no está en {@link NUNCA_MONTAR}). */
+export const entraAlEncierro = (ruta: string) => !NUNCA_MONTAR.some((d) => ruta === d || ruta.startsWith(`${d}/`));
 
 /** Carpetas del host cuyo contenido nunca entra al encierro: sockets (D-Bus, Wayland, motor.sock), procesos y temporales. */
 const NUNCA_MONTAR = ["/run", "/var/run", "/proc", "/sys", "/dev", "/tmp"];
 
 /**
  * Los binds de sólo lectura de dsh. Lista blanca: sólo se aceptan los orígenes con la forma conocida (el paquete
- * `@deepseek-ai/dsh` y una `dist-electron`), fuera de {@link NUNCA_MONTAR} y sin tocar el montaje de la bóveda.
+ * `@deepseek-ai/dsh`, una `dist-electron` y un `node`), fuera de {@link NUNCA_MONTAR} y sin tocar el montaje de la bóveda.
  */
 function bindsDsh(dsh: CarpetasDsh, montaje: string): string[] {
   const dentroDe = (r: string, d: string) => r === d || r.startsWith(d.endsWith("/") ? d : `${d}/`);
@@ -48,6 +59,7 @@ function bindsDsh(dsh: CarpetasDsh, montaje: string): string[] {
     [dsh.dist, "/opt/trama/app/dist-electron", /\/dist-electron$/],
     [posix.join(posix.dirname(dsh.dist), "package.json"), "/opt/trama/app/package.json", /\/package\.json$/],
   ];
+  if (dsh.nodo !== undefined) binds.push([dsh.nodo, NODO_MONTADO, /\/node$/]);
   return binds.flatMap(([origen, destino, forma]) => {
     if (!posix.isAbsolute(origen) || posix.normalize(origen) !== origen || !forma.test(origen)) throw new Error("origen de dsh raro");
     // Un origen que contiene al montaje también lo mostraría.
@@ -240,11 +252,11 @@ export function entornoDshPrivado(x: { url: string; ctx: number; effort: string;
 }
 
 /** El argv del puente de dsh dentro de Privado. `modelo` es el nombre que sirve el llama-server: va por la ruta `ollama` (compatible con OpenAI). */
-export function argvDshPrivado(x: { sid: string; nombre: string; modelo: string; cwd: string; effort: string; niveles?: readonly string[] }): string[] {
+export function argvDshPrivado(x: { sid: string; nombre: string; modelo: string; cwd: string; effort: string; niveles?: readonly string[]; nodo?: string }): string[] {
   if ([x.sid, x.nombre, x.modelo, x.effort].some((v) => !v || v.startsWith("-") || /[\s\0]/.test(v))) throw new Error("argumento de dsh raro");
   if (!DENTRO_DE_BOVEDA(x.cwd) || posix.normalize(x.cwd) !== x.cwd) throw new Error("cwd fuera de /boveda");
   return [
-    "/usr/bin/node",
+    x.nodo ?? "/usr/bin/node",
     "/opt/trama/app/dist-electron/dsh-puente.js",
     "--sid", x.sid,
     "--nombre", x.nombre,

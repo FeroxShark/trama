@@ -6,7 +6,7 @@ import { isUint8Array } from "node:util/types";
 import { crearBloqueo } from "./bloqueo.ts";
 import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesion, type Sitio } from "./boveda.ts";
 import { alPedirBloqueo, marcarPrivado } from "./estado.ts";
-import type { CarpetasDsh, RutaSistema } from "./lanzador.ts";
+import type { CarpetasDsh, FaltaDsh, RutaSistema } from "./lanzador.ts";
 import { crearPrivado, type EventoPrivado } from "./sesion.ts";
 import { usadosDeHistorial, type Arnes } from "./registro.ts";
 import type { Pantalla } from "./pantalla.ts";
@@ -58,8 +58,8 @@ export type Deps = {
   gid: number;
   claude: string;
   sistema: RutaSistema[];
-  /** Lo que necesita un chat de dsh (ver {@link CarpetasDsh}); `null` si no está instalado. */
-  dsh?(): CarpetasDsh | null;
+  /** Lo que necesita un chat de dsh (ver {@link CarpetasDsh}), o qué falta para correrlo. */
+  dsh?(): CarpetasDsh | FaltaDsh;
   modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
   /** `true` si el modelo contesta: se mira mientras corre un turno. */
   salud(url: string): Promise<boolean>;
@@ -76,8 +76,9 @@ export type Deps = {
   partes?: typeof partesReales;
 };
 
-type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "arnes" | "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado" | "lanzar" | "falta" | "dictado";
-type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion };
+type CodigoSesion = "ocupado" | "cerrada" | "nombre" | "arnes" | "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado" | "lanzar" | "falta" | "sin-dsh" | "dictado";
+/** `motivo` sólo va con `sin-dsh`: qué es lo que falta. */
+type Fallo = { ok: false; error: ErrorBoveda["codigo"] | CodigoSesion; motivo?: FaltaDsh["falta"] };
 const exito = { ok: true } as const;
 type Exito = typeof exito;
 
@@ -90,6 +91,10 @@ function deError(error: unknown): Fallo {
     if (error instanceof ErrorBoveda) return fallo(error.codigo);
     if (error && typeof error === "object" && "codigo" in error) {
       const codigo = error.codigo;
+      if (codigo === "sin-dsh") {
+        const motivo = "motivo" in error ? error.motivo : undefined;
+        return motivo === "dsh" || motivo === "node" || motivo === "app" ? { ...fallo(codigo), motivo } : fallo(codigo);
+      }
       if (codigo === "ocupado" || codigo === "cerrada" || codigo === "nombre" || codigo === "arnes"
         || codigo === "modelo" || codigo === "gpu-ocupada" || codigo === "arranque" || codigo === "espera"
         || codigo === "slots" || codigo === "volcado" || codigo === "lanzar" || codigo === "falta" || codigo === "dictado") return fallo(codigo);
