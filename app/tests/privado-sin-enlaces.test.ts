@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import fs, { closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -59,6 +60,26 @@ test("un archivo que es enlace, FIFO, carpeta o gigante no se abre", opciones, (
   assert.throws(() => leerArchivoSinEnlaces(join(raiz, "dir")), /no es un archivo/);
   gigante(join(raiz, "grande"), TOPE_ARCHIVO + 1);
   assert.throws(() => leerArchivoSinEnlaces(join(raiz, "grande")), /demasiado grande/);
+});
+
+test("un archivo que crece después de abrirlo tampoco pasa del tope", (t) => {
+  const ruta = join(carpeta(t), "h");
+  writeFileSync(ruta, "0123456789");
+  const real = fs.fstatSync;
+  let miradas = 0;
+  // La primera mirada (la del tope) lo ve todavía chico; la segunda, ya crecido.
+  t.mock.method(fs, "fstatSync", (fd: number) => {
+    const estado = real(fd);
+    if (++miradas === 1) estado.size = 4;
+    return estado;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  assert.equal(leerArchivoSinEnlaces(ruta, 4), "0123");
+  assert.equal(miradas, 2);
 });
 
 test("la cola de un archivo largo trae sólo líneas enteras", (t) => {

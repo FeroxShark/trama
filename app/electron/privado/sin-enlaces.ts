@@ -94,7 +94,7 @@ function leerDesde(fd: number, desde: number, largo: number): Buffer {
 export function leerArchivoSinEnlaces(ruta: string, tope = TOPE_ARCHIVO): string {
   const fd = abrirArchivoSinEnlaces(ruta, constants.O_RDONLY, tope);
   try {
-    return leerDesde(fd, 0, fstatSync(fd).size).toString("utf8");
+    return leerDesde(fd, 0, Math.min(fstatSync(fd).size, tope)).toString("utf8");
   } finally {
     closeSync(fd);
   }
