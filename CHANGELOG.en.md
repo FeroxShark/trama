@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.62
 
 - Windows: the quota refresh and background workers no longer open console windows, not even when they run git or PowerShell.
 - The chat list is quieter: a failed worker shows for 5 minutes (counted from when you return to the window) and then stays only under “N failed” and in its chat.

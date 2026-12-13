@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.62
 
 - Windows: el refresco del cupo y los workers en segundo plano ya no abren ventanas de consola, ni cuando lanzan git o PowerShell.
 - La lista de chats junta menos ruido: un worker que falló se ve 5 minutos (desde que volvés a la ventana) y después queda sólo en «N fallaron» y en su chat.
