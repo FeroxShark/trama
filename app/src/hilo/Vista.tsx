@@ -7,7 +7,7 @@
 import { ChipEspera } from "../barra/Espera";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Cpu, MessageSquare, Square } from "lucide-react";
-import { comoSettle, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
+import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { Lado } from "./Lado";
 import { effortsDe } from "./modelos";
@@ -29,6 +29,7 @@ import { pintorBarato } from "../tiempo";
 import { cacheAplica } from "../../electron/cache";
 import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
+import { MaquinaDelChat } from "./maquina-chat";
 import { Marca } from "./Marca";
 import { Texto } from "./Texto";
 import { Hora, Turno } from "./Turno";
@@ -205,6 +206,11 @@ export function Vista({
   const mostrarFlujo = Boolean((lider || liderNuevo) && !h && !sub && flujo?.disponible && flujo.abierto);
   const cuentaFlujo = flujo ? flujo.grafo.resumen.corriendo + flujo.grafo.resumen.decision + flujo.grafo.resumen.error + flujo.grafo.resumen.cola : 0;
   const totalFlujo = flujo ? Math.max(0, flujo.grafo.nodos.length - 1) : 0;
+  const maquinaVista = h
+    ? (h.maquina ?? sinMaquina(h.id).maquina ?? null)
+    : sub && !lider
+      ? (sub.lider?.maquina ?? (sub.lider ? sinMaquina(sub.lider.id).maquina : undefined) ?? null)
+      : (lider?.maquina ?? (lider ? sinMaquina(lider.id).maquina : undefined) ?? null);
 
   return (
     <main className="hilo">
@@ -300,6 +306,7 @@ export function Vista({
           <CerrarLider key={lider.id} l={lider} alCerrar={alCerrarLider} className="btn2" />
         ) : null}
       </header>
+      <MaquinaDelChat.Provider value={maquinaVista}>
       {h && estado && pasos === undefined ? (
         <Leyendo key={h.id} />
       ) : h && estado && conPasos ? (
@@ -406,6 +413,7 @@ export function Vista({
           <span data-desliza>{tr("vista.elegi")}</span>
         </div>
       )}
+      </MaquinaDelChat.Provider>
     </main>
   );
 }

@@ -2,11 +2,11 @@
 // un mensaje: una imagen abre el visor propio; PDF, markdown, texto, código, audio y video abren la hoja. Lo que ya no está dice
 // "Archivo ya no disponible". Los bytes los lee el main por `archivo:ver` (electron/archivo-ver.ts), nunca `file://`.
 import { useAtrasVisor } from "../angosto";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Eye, FileAudio, FileText, FileVideo, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, SquareArrowOutUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { abribleConSistema, archivoDeRuta, extensionDe, type ArchivoDeHerramienta, type ArchivoVisto } from "../../electron/archivo-ruta";
+import { abribleConSistema, archivoDeRuta, extensionDe, tipoDeArchivo, type ArchivoDeHerramienta, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { nombreDe } from "../../electron/imagen-ruta";
 import { fuente } from "../datos/fuente";
 import { useFoco } from "../foco";
@@ -17,6 +17,7 @@ import { esVentana } from "../puente";
 import { Menu, type ItemMenu } from "../barra/Menu";
 import { copiarConAviso, copiarImagen } from "../copiar";
 import { Filas } from "./Diff";
+import { MaquinaDelChat } from "./maquina-chat";
 import { Texto } from "./Texto";
 import { filasLeidas } from "./worker-datos";
 import {
@@ -45,38 +46,58 @@ import {
 const LEIDOS_MAX = 10;
 export const PESO_CACHE = 3_000_000;
 const leidos = new Map<string, ArchivoVisto>();
+const claveVisto = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
 const peso = (v: ArchivoVisto) => ("datos" in v ? v.datos.length : v.texto.length);
 
-function pedir(ruta: string): Promise<ArchivoVisto | null> {
-  const ya = leidos.get(ruta);
-  if (ya) return Promise.resolve(ya);
-  return fuente.archivoVisto(ruta).then(
-    (v) => {
-      if (v && peso(v) <= PESO_CACHE) {
-        if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
-        leidos.set(ruta, v);
-      }
-      return v;
-    },
-    () => null,
-  );
+export function pedirArchivoVisto(ruta: string, maquina: string | null = null): Promise<ArchivoVisto | null> {
+  const clave = claveVisto(ruta, maquina);
+  if (!maquina) {
+    const ya = leidos.get(clave);
+    if (ya) return Promise.resolve(ya);
+  }
+  // En un chat remoto sólo se piden imágenes al host (`imagen:leer`, validado allá); nunca otros archivos ni el disco de acá.
+  const prom: Promise<ArchivoVisto | null> = maquina
+    ? tipoDeArchivo(ruta).tipo === "imagen"
+      ? fuente.imagenLocal(ruta, maquina).then(
+          (img) => (img ? { tipo: "imagen", mime: img.tipo, datos: img.datos } : null),
+          () => null,
+        )
+      : Promise.resolve(null)
+    : fuente.archivoVisto(ruta).catch(() => null);
+  return prom.then((v) => {
+    if (v && peso(v) <= PESO_CACHE) {
+      if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
+      leidos.set(clave, v);
+    } else if (!v && maquina) {
+      leidos.delete(clave);
+    }
+    return v;
+  });
 }
 
 /* El archivo de `ruta` (`undefined` mientras se lee; `null` si ya no está), sólo cuando `activo`. */
 export function useArchivoVisto(ruta: string, activo: boolean): ArchivoVisto | null | undefined {
-  // Guarda de qué ruta es lo leído: al pasar a otra imagen no se ve, ni un cuadro, la anterior.
-  const [s, setS] = useState<{ ruta: string; v: ArchivoVisto | null | undefined }>(() => ({ ruta, v: activo ? leidos.get(ruta) : undefined }));
+  const maquina = useContext(MaquinaDelChat);
+  const clave = claveVisto(ruta, maquina);
+  const bloqueadoRemoto = !!maquina && tipoDeArchivo(ruta).tipo !== "imagen";
+  // Guarda de qué ruta y máquina es lo leído: al pasar a otra imagen no se ve, ni un cuadro, la anterior.
+  const [s, setS] = useState<{ clave: string; v: ArchivoVisto | null | undefined }>(() => ({
+    clave,
+    v: !activo ? undefined : bloqueadoRemoto ? null : leidos.get(clave),
+  }));
   useEffect(() => {
     if (!activo) return;
+    if (bloqueadoRemoto) return void setS({ clave, v: null });
     let vigente = true;
-    setS({ ruta, v: leidos.get(ruta) });
-    void pedir(ruta).then((x) => vigente && setS({ ruta, v: x }));
+    setS({ clave, v: leidos.get(clave) });
+    void pedirArchivoVisto(ruta, maquina).then((x) => vigente && setS({ clave, v: x }));
     return () => {
       vigente = false;
     };
-  }, [ruta, activo]);
-  return s.ruta === ruta ? s.v : activo ? leidos.get(ruta) : undefined;
+  }, [ruta, maquina, clave, activo, bloqueadoRemoto]);
+  if (bloqueadoRemoto) return activo ? null : undefined;
+  return s.clave === clave ? s.v : activo ? leidos.get(clave) : undefined;
 }
 
 /* Verdadero cuando el elemento entra en pantalla (la miniatura no se pide antes). Sin IntersectionObserver, de entrada. */
@@ -137,8 +158,9 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
   const escena = useRef<HTMLDivElement>(null);
   const foto = useRef<HTMLImageElement>(null);
   useFoco(caja, { alCerrar });
+  const maquina = useContext(MaquinaDelChat);
   const nombre = nombreDe(a.ruta);
-  const puedeVentana = esVentana() || MODO.fixtures;
+  const puedeVentana = (esVentana() || MODO.fixtures) && !maquina;
   const sistema = puedeVentana && abribleConSistema(a.ruta);
   const src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
   const [medida, setMedida] = useState<Tamano | null>(null);

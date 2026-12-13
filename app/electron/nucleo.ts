@@ -7,7 +7,7 @@ import { guardarArchivo, limpiarAdjuntos } from "./archivos.js";
 import { leerArchivoVisto } from "./archivo-ver.js";
 import { tiposDeRutas } from "./archivo-existe.js";
 import { leerSalidaTarea } from "./tarea-salida.js";
-import { leerImagenLocal } from "./imagen-local.js";
+import { leerImagenConMtime } from "./imagen-local.js";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { guardarLocal, leerLocales, probarLocal } from "./locales.ts";
@@ -2316,8 +2316,16 @@ export function armarNucleo() {
   // El usuario abrió la conversación de un líder que lo esperaba (o la tiene a la vista y volvió a la ventana).
   manejar("lider:visto", (_e, sid: string) => verEspera(String(sid)));
   // Un archivo que no es imagen: a `adjuntos/` del estado propio; el mensaje lleva su ruta.
-  // Una imagen local que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
-  manejar("imagen:leer", (_e, ruta: unknown) => leerImagenLocal(ruta));
+  // Una imagen que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
+  // Si llega un id de máquina sin enrutar (sin maquinas.json), nunca se lee del disco de acá; si llega `{ siMtime }`, valida sin reenviar bytes.
+  manejar("imagen:leer", (_e, ruta: unknown, extra?: unknown) => {
+    if (typeof extra === "string" && extra) return null;
+    const siMtime =
+      extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number"
+        ? (extra as { siMtime: number }).siMtime
+        : undefined;
+    return leerImagenConMtime(ruta, { siMtime });
+  });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
   manejar("archivo:ver", (_e, ruta: unknown) => leerArchivoVisto(ruta));
   // Cuáles de estas rutas existen y si son archivo o carpeta (archivo-existe.ts): para volver tocable un nombre suelto del chat.

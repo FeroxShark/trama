@@ -16,6 +16,7 @@ import path from "node:path";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import type { ConfigMaquinas, Maquina } from "./maquinas-config.ts";
 import { EVENTOS, type Encargo } from "./maquinas-contrato.ts";
+import { crearCacheImagenesRemotas } from "./imagen-remota.ts";
 import type { PedidoRemoto } from "./workers-remotos.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
 import type { TableroCrudo } from "./tablero.ts";
@@ -32,7 +33,7 @@ type Sl = { uso: unknown; lideres: { version: number; lideres: Fila[]; analista?
 type Cola = { sid: string } & Record<string, unknown>;
 
 /** Lo que se le pide a la otra máquina aunque tenga otro build: sólo lecturas. Lo demás (M4) pide el mismo build. */
-const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar"]);
+const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar", "imagen:leer"]);
 
 /** Cuánto se espera la búsqueda de la otra máquina antes de contestar sin ella (su primera consulta puede tener que levantar el embebedor). */
 const ESPERA_MEMORIA_MS = 8000;
@@ -90,6 +91,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   if (!o.config.maquinas.length) return null;
   const armar = o.cliente ?? armarClienteMaquina;
   const otras = new Map<string, Otra>();
+  const cacheImagenes = crearCacheImagenesRemotas();
   const pre = (m: string, id: unknown) => (typeof id === "string" && id ? `${m}:${id}` : id);
   const sinPre = (m: string, id: string) => (id.startsWith(`${m}:`) ? id.slice(m.length + 1) : id);
   // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1` o `workers-remotos.json`): sólo con la capacidad encendida se proyecta el jefe remoto.
@@ -548,6 +550,18 @@ export function crearMaquinas(o: OpcionesMaquinas) {
      * `hacerLocal` es para lo que mezcla filas de las dos (`ramas:brief`): lo de acá, con los argumentos que se le den.
      */
     enrutar(canal: string, args: unknown[], vista: string, hacerLocal?: (args: unknown[]) => Promise<unknown>): Promise<unknown> | null {
+      if (canal === "imagen:leer") {
+        // El 2.º argumento es la máquina remota (`"pc"`, …); sin él (o si es esta máquina), se lee del disco local.
+        const maquina = args[1];
+        if (maquina === undefined || maquina === null || maquina === "" || maquina === o.config.esta) return null;
+        if (typeof maquina !== "string" || typeof args[0] !== "string") return Promise.resolve(null);
+        const x = otras.get(maquina);
+        if (!x || !visible(x)) return Promise.resolve(null);
+        const ruta = args[0];
+        return cacheImagenes.obtener(x.m.id, ruta, (siMtime) =>
+          pasar(x, "imagen:leer", siMtime !== undefined ? [ruta, { siMtime }] : [ruta]),
+        );
+      }
       if (canal === "lider:mirar") {
         // Mirar uno de acá (o ninguno) suelta el de allá de esta vista.
         const q = deQuien(args);

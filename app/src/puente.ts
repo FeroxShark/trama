@@ -153,9 +153,9 @@ export type Main = {
     listar(): Promise<unknown>;
     borrar(sid: string): Promise<unknown>;
   };
-  /** Una imagen local que nombra un líder en su texto (electron/imagen-local.ts): `{ tipo, datos }`, o `null` si no está. */
+  /** Una imagen que nombra un líder en su texto (electron/imagen-local.ts; con `maquina`, del host remoto): `{ tipo, datos }`, o `null` si no está. */
   imagen: {
-    leer(ruta: string): Promise<unknown>;
+    leer(ruta: string, maquina?: string): Promise<unknown>;
   };
   /** Un archivo que nombra la actividad de un worker (electron/archivo-ver.ts), sin validar; `null` si ya no está. */
   archivoVer(ruta: string): Promise<unknown>;

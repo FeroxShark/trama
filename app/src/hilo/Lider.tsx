@@ -92,6 +92,7 @@ import { limpiarDebate, ponerDebate, useDebate } from "./debate-vivo";
 import { leerMensajeRevision, REVISOR_DEFECTO } from "../../electron/revision-plan-texto";
 import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
+import { MaquinaDelChat } from "./maquina-chat";
 import { Hora, pintorAviso, Turno } from "./Turno";
 import { PuntoTurno } from "./Punto";
 import { puntoDeTurno } from "./punto-logica";
@@ -1617,32 +1618,34 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           {pag && pag.desde > 0 ? <div className="conv-mas">{tr("vista.anteriores")}</div> : null}
           {sid && !pag && !error && !items.length ? <Leyendo /> : null}
           <GastoSubagentesCtx.Provider value={ctxGasto}>
-            <CarpetaDelChat.Provider value={l?.cwd ?? null}>
-              <Mensajes
-                items={items}
-                ultimoTurno={ultimoTurno}
-                ultimoLimite={ultimoLimite}
-                alSeguir={l && !ocupado ? abrirSeguir : undefined}
-                app={app}
-                ocupado={ocupado}
-                pasando={pasando}
-                pensando={app && ocupado && vivo.ind.hace?.que === "pensando"}
-                fin={app && !ocupado ? vivo.fin : null}
-                razon={app && piensa}
-                relevo={relevo}
-                sigue={sigue}
-                nombre={l?.nombre}
-                alAbrirLider={alAbrirLider}
-                alAbrirHilo={alAbrirHilo}
-                integrar={integrar}
-                acciones={acciones}
-                editar={editar}
-                guardar={guardarArchivo}
-                sid={sid}
-                puntos={puntos}
-                alVolverPunto={alVolverPunto}
-              />
-            </CarpetaDelChat.Provider>
+            <MaquinaDelChat.Provider value={l?.maquina ?? (sid && sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : null)}>
+              <CarpetaDelChat.Provider value={l?.cwd ?? null}>
+                <Mensajes
+                  items={items}
+                  ultimoTurno={ultimoTurno}
+                  ultimoLimite={ultimoLimite}
+                  alSeguir={l && !ocupado ? abrirSeguir : undefined}
+                  app={app}
+                  ocupado={ocupado}
+                  pasando={pasando}
+                  pensando={app && ocupado && vivo.ind.hace?.que === "pensando"}
+                  fin={app && !ocupado ? vivo.fin : null}
+                  razon={app && piensa}
+                  relevo={relevo}
+                  sigue={sigue}
+                  nombre={l?.nombre}
+                  alAbrirLider={alAbrirLider}
+                  alAbrirHilo={alAbrirHilo}
+                  integrar={integrar}
+                  acciones={acciones}
+                  editar={editar}
+                  guardar={guardarArchivo}
+                  sid={sid}
+                  puntos={puntos}
+                  alVolverPunto={alVolverPunto}
+                />
+              </CarpetaDelChat.Provider>
+            </MaquinaDelChat.Provider>
           </GastoSubagentesCtx.Provider>
           {volver ? (
             <div className="am-volvio">

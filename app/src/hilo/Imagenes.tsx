@@ -2,7 +2,7 @@
 // (y en la caja, con × para sacarlas); un clic abre la imagen grande sobre la
 // vista (un clic, Esc o su botón la cierran; mientras llega dice que está cargando). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, ImageIcon, ImageOff, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -16,6 +16,7 @@ import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
+import { MaquinaDelChat } from "./maquina-chat";
 import { VerArchivo } from "./VerArchivo";
 
 const ABRIR = { type: "spring", stiffness: 520, damping: 40 } as const;
@@ -157,15 +158,21 @@ export const Adjuntos = memo(function Adjuntos({ lista, alQuitar }: { lista: rea
 /** Las ya leídas, para que repintar el mensaje no las vuelva a pedir (pocas: una captura pesa megas). */
 const LEIDAS_MAX = 12;
 const leidas = new Map<string, Imagen>();
+const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-function pedir(ruta: string): Promise<Imagen | null> {
-  const ya = leidas.get(ruta);
-  if (ya) return Promise.resolve(ya);
-  return fuente.imagenLocal(ruta).then(
+export function pedirImagen(ruta: string, maquina: string | null = null): Promise<Imagen | null> {
+  const clave = claveImagen(ruta, maquina);
+  if (!maquina) {
+    const ya = leidas.get(clave);
+    if (ya) return Promise.resolve(ya);
+  }
+  return fuente.imagenLocal(ruta, maquina ?? undefined).then(
     (img) => {
       if (img) {
         if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
-        leidas.set(ruta, img);
+        leidas.set(clave, img);
+      } else if (maquina) {
+        leidas.delete(clave);
       }
       return img;
     },
@@ -174,17 +181,18 @@ function pedir(ruta: string): Promise<Imagen | null> {
 }
 
 /** La imagen de `ruta`: `undefined` mientras se lee, `null` si no está (o la ruta no vale: una relativa no se puede ubicar). */
-function useImagenLocal(ruta: string): Imagen | null | undefined {
-  const [img, setImg] = useState<Imagen | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(ruta) : null));
+function useImagenLocal(ruta: string, maquina: string | null): Imagen | null | undefined {
+  const clave = claveImagen(ruta, maquina);
+  const [img, setImg] = useState<Imagen | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
   useEffect(() => {
     if (!rutaImagen(ruta)) return void setImg(null);
     let vigente = true;
-    setImg(leidas.get(ruta));
-    void pedir(ruta).then((i) => vigente && setImg(i));
+    setImg(leidas.get(clave));
+    void pedirImagen(ruta, maquina).then((i) => vigente && setImg(i));
     return () => {
       vigente = false;
     };
-  }, [ruta]);
+  }, [ruta, maquina, clave]);
   return img;
 }
 
@@ -227,9 +235,10 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefi
   );
 }
 
-/** El `![alt](ruta)` de un mensaje cuando `ruta` es un archivo de esta máquina. */
+/** El `![alt](ruta)` de un mensaje: se lee de esta máquina o, en un chat remoto, del host de la sesión. */
 export const ImagenLocal = memo(function ImagenLocal({ ruta, alt }: { ruta: string; alt?: string }) {
-  const img = useImagenLocal(ruta);
+  const maquina = useContext(MaquinaDelChat);
+  const img = useImagenLocal(ruta, maquina);
   return <Figura img={img} nombre={nombreDe(ruta)} ruta={ruta} alt={alt} />;
 });
 

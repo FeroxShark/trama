@@ -24,12 +24,15 @@ import { detalleDe, reportar } from "../errores";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana } from "../puente";
+import type { Plataforma } from "../../electron/rutas";
 import { esComodin, rutaImagen } from "../../electron/imagen-ruta";
 import { ImagenInsertada, ImagenLocal, VerImagenLocal } from "./Imagenes";
+import { CarpetaDelChat, MaquinaDelChat } from "./maquina-chat";
 import {
   ArchivoEnLinea,
   TarjetasRuta,
   plataformaActual,
+  plataformaDeChat,
   CopiarRuta,
 } from "./TarjetaRuta";
 import { partirProsa, rutaDeCodigo } from "./rutas-mencionadas";
@@ -86,8 +89,11 @@ function Imagen({ x }: { x: Extract<Trozo, { tipo: "img" }> }) {
   return <ImagenLocal ruta={x.url} alt={x.texto} />;
 }
 
-/** La carpeta del chat que se está leyendo (`Lider.cwd`): contra ella se abren las carpetas relativas que nombra (`prompts/x/`). */
-export const CarpetaDelChat = createContext<string | null>(null);
+export { CarpetaDelChat };
+
+function usePlataformaChat(): Plataforma {
+  return plataformaDeChat(useContext(CarpetaDelChat), useContext(MaquinaDelChat));
+}
 
 /**
  * Una carpeta nombrada en un mensaje: un clic la abre en el explorador de archivos. Si no se pudo (no existe, o es un archivo), lo dice
@@ -142,8 +148,9 @@ const NombresResueltos = createContext<ReadonlyMap<string, string>>(new Map());
 /** Pregunta al main cuáles de los nombres sueltos de `texto` existen (una sola vez por mensaje terminado). */
 function useNombresResueltos(texto: string, vivo: boolean): ReadonlyMap<string, string> {
   const cwd = useContext(CarpetaDelChat);
+  const maquina = useContext(MaquinaDelChat);
   const plat = plataformaActual();
-  const plan = useMemo(() => (vivo || !esVentana() ? null : planDeNombres(texto, cwd, plat)), [texto, cwd, plat, vivo]);
+  const plan = useMemo(() => (vivo || maquina || !esVentana() ? null : planDeNombres(texto, cwd, plat)), [texto, cwd, maquina, plat, vivo]);
   const [res, setRes] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
     if (!plan?.rutas.length) {
@@ -171,8 +178,8 @@ function NombreSuelto({ nombre, codigo }: { nombre: string; codigo: boolean }) {
 }
 
 /** Un `.html` o un archivo mostrable (no imagen: esas tienen su botón de ver) nombrado en código en línea. */
-function archivoDeCodigo(texto: string) {
-  const r = rutaDeCodigo(texto, plataformaActual());
+function archivoDeCodigo(texto: string, plat: Plataforma) {
+  const r = rutaDeCodigo(texto, plat);
   return r &&
     r.tipo !== "carpeta" &&
     !(r.tipo === "archivo" && rutaImagen(texto))
@@ -182,9 +189,10 @@ function archivoDeCodigo(texto: string) {
 
 function enLinea(
   texto: string,
-  op: { vivo?: boolean; enlaces?: boolean; lista?: boolean } = {},
+  op: { vivo?: boolean; enlaces?: boolean; lista?: boolean; plat?: Plataforma } = {},
 ): ReactNode[] {
-  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, lista: op.lista });
+  const plat = op.plat ?? plataformaActual();
+  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, lista: op.lista, plat });
   return trozos(texto, op).map((x, i) =>
     x.tipo === "code" &&
     op.enlaces !== false &&
@@ -194,10 +202,10 @@ function enLinea(
     ) : x.tipo === "code" &&
       op.enlaces !== false &&
       esVentana() &&
-      archivoDeCodigo(x.texto) ? (
+      archivoDeCodigo(x.texto, plat) ? (
       <ArchivoEnLinea
         key={i}
-        item={archivoDeCodigo(x.texto)!}
+        item={archivoDeCodigo(x.texto, plat)!}
         texto={x.texto}
       />
     ) : x.tipo === "code" && op.enlaces !== false && esVentana() && esNombreSuelto(x.texto) ? (
@@ -217,10 +225,10 @@ function enLinea(
       <s key={i}>{adentro(x.texto)}</s>
     ) : x.tipo === "link" ? (
       <Enlace key={i} x={x}>
-        {x.texto === x.url ? x.texto : enLinea(x.texto, { enlaces: false })}
+        {x.texto === x.url ? x.texto : enLinea(x.texto, { enlaces: false, plat })}
       </Enlace>
     ) : op.enlaces !== false && esVentana() ? (
-      <Fragment key={i}>{prosa(x.texto, op.lista)}</Fragment>
+      <Fragment key={i}>{prosa(x.texto, op.lista, plat)}</Fragment>
     ) : (
       x.texto
     ),
@@ -228,8 +236,8 @@ function enLinea(
 }
 
 /** Las rutas que la prosa nombra sin comillas invertidas también se tocan donde están. */
-function prosa(texto: string, lista = false): ReactNode[] {
-  return partirProsa(texto, plataformaActual()).map((p, j) =>
+function prosa(texto: string, lista = false, plat: Plataforma = plataformaActual()): ReactNode[] {
+  return partirProsa(texto, plat).map((p, j) =>
     typeof p === "string" ? (
       lista ? (
         <Fragment key={j}>
@@ -310,7 +318,7 @@ const Codigo = memo(function Codigo({
   );
 });
 
-function Items({ l, vivo }: { l: Lista; vivo: boolean }) {
+function Items({ l, vivo, plat }: { l: Lista; vivo: boolean; plat: Plataforma }) {
   const L = l.tipo;
   return (
     <L start={l.desde}>
@@ -323,7 +331,7 @@ function Items({ l, vivo }: { l: Lista; vivo: boolean }) {
               x.hecho === undefined ? undefined : x.hecho ? "x" : ""
             }
           >
-            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, lista: true })}
+            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, lista: true, plat })}
             {x.bloques?.map((b, j) => (
               <Pieza
                 key={j}
@@ -331,7 +339,7 @@ function Items({ l, vivo }: { l: Lista; vivo: boolean }) {
                 vivo={ultimo && !x.sub && j === x.bloques!.length - 1}
               />
             ))}
-            {x.sub ? <Items l={x.sub} vivo={ultimo} /> : null}
+            {x.sub ? <Items l={x.sub} vivo={ultimo} plat={plat} /> : null}
           </li>
         );
       })}
@@ -351,10 +359,11 @@ const igual = (a: PropsBloque, b: PropsBloque) =>
   JSON.stringify(a.b) === JSON.stringify(b.b);
 
 const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
-  if (b.tipo === "p") return <p>{enLinea(b.texto, { vivo })}</p>;
+  const plat = usePlataformaChat();
+  if (b.tipo === "p") return <p>{enLinea(b.texto, { vivo, plat })}</p>;
   if (b.tipo === "pre") return <Codigo texto={b.texto} lang={b.lang} />;
   if (b.tipo === "h")
-    return <h4 data-n={Math.min(b.nivel, 4)}>{enLinea(b.texto, { vivo })}</h4>;
+    return <h4 data-n={Math.min(b.nivel, 4)}>{enLinea(b.texto, { vivo, plat })}</h4>;
   if (b.tipo === "hr") return <hr />;
   if (b.tipo === "cita")
     return (
@@ -401,6 +410,7 @@ const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
                 <th key={k} data-al={al(k)}>
                   {enLinea(c, {
                     vivo: vivo && !b.filas.length && k === b.cabeza.length - 1,
+                    plat,
                   })}
                 </th>
               ))}
@@ -411,7 +421,7 @@ const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
               <tr key={j}>
                 {f.map((c, k) => (
                   <td key={k} data-al={al(k)}>
-                    {enLinea(c)}
+                    {enLinea(c, { plat })}
                   </td>
                 ))}
               </tr>
@@ -421,7 +431,7 @@ const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
       </div>
     );
   }
-  return <Items l={b} vivo={vivo} />;
+  return <Items l={b} vivo={vivo} plat={plat} />;
 }, igual);
 
 type Props = {
@@ -435,7 +445,8 @@ type Props = {
 /** Memo: mientras un líder escribe, sólo se repinta el último texto (un render por frame) y, de él, el último bloque. */
 /** Un renglón con el formato en línea del chat (negrita, código, rutas tocables) para lo que no es un mensaje: la pregunta de un líder. */
 export function EnLinea({ texto }: { texto: string }) {
-  return <>{enLinea(texto)}</>;
+  const plat = usePlataformaChat();
+  return <>{enLinea(texto, { plat })}</>;
 }
 
 export const Texto = memo(function Texto({

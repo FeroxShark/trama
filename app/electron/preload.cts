@@ -153,7 +153,7 @@ const puente = {
     borrar: (sid: string): Promise<unknown> => invocar("historialChats:borrar", sid),
   },
   /** Una imagen local que nombra un líder (electron/imagen-local.ts): `{ tipo, datos }` en base64, o `null` si no está. */
-  imagen: { leer: (ruta: string): Promise<unknown> => invocar("imagen:leer", ruta) },
+  imagen: { leer: (ruta: string, maquina?: string): Promise<unknown> => invocar("imagen:leer", ...(maquina ? [ruta, maquina] : [ruta])) },
   /** Un archivo que nombra la actividad de un worker (electron/archivo-ver.ts), sin validar; `null` si ya no está. */
   archivoVer: (ruta: string): Promise<unknown> => invocar("archivo:ver", ruta),
   /** De cada ruta, si existe y es `"archivo"` o `"carpeta"` (electron/archivo-existe.ts); `null` si no está. */

@@ -161,8 +161,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   // El historial de chats (archivados y cerrados) y su borrado: del disco de esta máquina.
   "historialChats:listar": "local",
   "historialChats:borrar": "local",
-  // Una imagen local de un mensaje: se lee de esta máquina (el líder de otra se ve sin ella: "Imagen no disponible").
-  "imagen:leer": "local",
+  // Una imagen que nombra un mensaje: se lee de esta máquina o, si viene con máquina, de la máquina del chat (sólo imágenes, validadas allá).
+  "imagen:leer": "maquina",
   // Un archivo de la actividad de un worker (archivo-ver.ts): también se lee de esta máquina.
   "archivo:ver": "local",
   // Si un nombre suelto del chat existe en una carpeta de esta máquina (archivo-existe.ts): también se mira acá, nunca en otra.

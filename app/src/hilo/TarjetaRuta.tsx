@@ -1,7 +1,7 @@
 // Rutas que nombra un mensaje del asistente, para abrir carpetas, `.html` o archivos mostrables sin salir de Trama: tocables en su
 // lugar del texto (`ArchivoEnLinea`; las carpetas, `Carpeta` de Texto.tsx) y las imágenes grandes al pie.
 // Una carpeta se abre en el explorador; un `.html`, en el navegador; las imágenes y otros archivos mostrables, en el visor propio.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Eye, FolderOpen } from "lucide-react";
 import { copiar } from "../copiar";
 import {
@@ -23,6 +23,7 @@ import {
   rutasSinLugar,
   type RutaMencionada,
 } from "./rutas-mencionadas";
+import { CarpetaDelChat, MaquinaDelChat } from "./maquina-chat";
 import {
   PESO_CACHE,
   VerArchivo,
@@ -49,7 +50,16 @@ export function plataformaActual(): Plataforma {
   return "linux";
 }
 
-export function TarjetaRuta({ item }: { item: RutaMencionada }) {
+/** La plataforma del chat: si es remoto y conocemos su carpeta (`cwd`), se infiere de esa ruta; si no, la local. */
+export function plataformaDeChat(cwd: string | null, maquina: string | null): Plataforma {
+  if (maquina && cwd) {
+    if (/^[A-Za-z]:[\\/]/.test(cwd)) return "win32";
+    if (cwd.startsWith("/")) return "linux";
+  }
+  return plataformaActual();
+}
+
+export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMencionada; sinMiniatura?: boolean }) {
   useIdioma();
   const infoArchivo = useMemo(
     () => (item.tipo === "archivo" ? tipoDeArchivo(item.ruta) : null),
@@ -65,7 +75,7 @@ export function TarjetaRuta({ item }: { item: RutaMencionada }) {
   const [imgFallo, setImgFallo] = useState(false);
   const filaRef = useRef<HTMLDivElement>(null);
   const visible = useVisible(filaRef);
-  const visto = useArchivoVisto(item.ruta, !!esImagen && visible);
+  const visto = useArchivoVisto(item.ruta, !!esImagen && visible && !sinMiniatura);
 
   useEffect(() => {
     setImgFallo(false);
@@ -257,6 +267,7 @@ export function ArchivoEnLinea({
   texto: string;
 }) {
   useIdioma();
+  const maquina = useContext(MaquinaDelChat);
   const [ver, setVer] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nombre = nombreRuta(item.ruta);
@@ -291,7 +302,7 @@ export function ArchivoEnLinea({
         <code data-ruta="">{texto}</code>
         <Ico size={12} strokeWidth={2} aria-hidden="true" />
       </button>
-      <EnCarpeta ruta={item.ruta} />
+      {!maquina ? <EnCarpeta ruta={item.ruta} /> : null}
       <CopiarRuta ruta={item.ruta} />
       {ver && info ? (
         <VerArchivo
@@ -323,7 +334,7 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
   const nombre = nombreRuta(item.ruta);
   useEffect(() => setFallo(false), [item.ruta]);
   if (visto === null || fallo || (visto && visto.tipo !== "imagen"))
-    return <TarjetaRuta item={item} />;
+    return <TarjetaRuta item={item} sinMiniatura />;
   const info = tipoDeArchivo(item.ruta);
   const src =
     visto?.tipo === "imagen"
@@ -372,7 +383,7 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
 /** Al pie del mensaje, sólo las imágenes que nombra, grandes; las carpetas y los archivos se tocan en su lugar del texto (Texto.tsx). */
 export function TarjetasRuta({ texto }: { texto: string }) {
   useIdioma();
-  const plat = plataformaActual();
+  const plat = plataformaDeChat(useContext(CarpetaDelChat), useContext(MaquinaDelChat));
   const imagenes = useMemo(() => rutasSinLugar(texto, plat), [texto, plat]);
   if ((!esVentana() && !MODO.fixtures) || imagenes.length === 0) return null;
   return (

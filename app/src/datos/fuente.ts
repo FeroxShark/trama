@@ -223,7 +223,7 @@ export interface Fuente {
   /** Borrar del todo un chat del historial: su transcript va a la papelera del sistema (sólo ése). Nunca rechaza: dice por qué no. */
   historialBorrar(sid: string): Promise<ResultadoBorrarChat>;
   /** Una imagen local que nombra un líder en su texto (ruta absoluta); `null` si no está o no es una imagen. */
-  imagenLocal(ruta: string): Promise<Imagen | null>;
+  imagenLocal(ruta: string, maquina?: string): Promise<Imagen | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
   archivoVisto(ruta: string): Promise<ArchivoVisto | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
@@ -3276,8 +3276,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async historialBorrar(sid) {
     return borradoChatDe(await m.historialChats.borrar(sid).catch(() => null));
   },
-  async imagenLocal(ruta) {
-    return imagenDe(await m.imagen.leer(ruta).catch(() => null));
+  async imagenLocal(ruta, maquina) {
+    return imagenDe(await m.imagen.leer(ruta, maquina).catch(() => null));
   },
   async archivoVisto(ruta) {
     return archivoVistoDe(await m.archivoVer(ruta).catch(() => null));
