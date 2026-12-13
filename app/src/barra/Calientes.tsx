@@ -8,8 +8,10 @@ import { pintorCache } from "../tiempo";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { proximoVencimiento } from "./activas";
-import type { Carpeta, Item } from "./arbol";
+import type { Carpeta, Item, Rama } from "./arbol";
 import { calientesDe, workersDeCaliente, type Caliente } from "./calientes-logica";
+import { resumenWorkers, WORKERS_SUELTOS, type ResumenWorkers as Resumen } from "./lista-logica";
+import { ResumenWorkers } from "./ResumenWorkers";
 import { Glifo, glifoDe } from "./Glifo";
 import { tonoRiel } from "./logo-logica";
 import { cierre, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
@@ -32,6 +34,13 @@ type Props = {
   alPlegar: () => void;
   alAbrir: (id: string) => void;
   alAbrirWorker: (id: string) => void;
+  /** ¿Los workers de este chat van en su línea resumen? (lo mismo que en la lista) */
+  workersPlegados: (r: Rama) => boolean;
+  alPlegarWorkers: (lider: string) => void;
+  resueltos: ReadonlySet<string>;
+  /** El mouse sobre la tira cuenta como sobre la lista: nada se va mientras tanto. */
+  alEntrar: () => void;
+  alSalir: () => void;
 };
 
 /** El mismo pintor del rayito que la fila del líder (`FilaLider`): misma clave, así el pulso de los 10 min es uno solo. */
@@ -53,7 +62,7 @@ function useVencimiento(lideres: readonly Lider[]): number {
   return tic;
 }
 
-export function Calientes({ lideres, carpetas, conTerminados, carpetaDe, nombreDe, abierto, workerAbierto, plegada, alPlegar, alAbrir, alAbrirWorker }: Props) {
+export function Calientes({ lideres, carpetas, conTerminados, carpetaDe, nombreDe, abierto, workerAbierto, plegada, alPlegar, alAbrir, alAbrirWorker, workersPlegados, alPlegarWorkers, resueltos, alEntrar, alSalir }: Props) {
   useIdioma();
   const id = useId();
   const tic = useVencimiento(lideres);
@@ -63,7 +72,7 @@ export function Calientes({ lideres, carpetas, conTerminados, carpetaDe, nombreD
   const pintorPrimera = useMemo(() => (primera ? pintorDe(primera) : null), [primera]);
   if (!primera || !pintorPrimera) return null;
   return (
-    <section className="calientes" data-plegada={plegada ? "" : undefined}>
+    <section className="calientes" data-plegada={plegada ? "" : undefined} onPointerEnter={alEntrar} onPointerLeave={alSalir}>
       <button
         type="button"
         className="cal-cab"
@@ -79,18 +88,25 @@ export function Calientes({ lideres, carpetas, conTerminados, carpetaDe, nombreD
         <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
       </button>
       <ul id={id} className="cal-lista" aria-label={tr("calientes.aria")} hidden={plegada}>
-        {filas.map((f) => (
+        {filas.map((f) => {
+          const workers = workersDeCaliente(f.lider, carpetas, conTerminados);
+          const rama = carpetas.flatMap((c) => [...c.ramas, ...c.espera, ...c.dormidos]).find((r) => r.lider?.id === f.lider.id);
+          return (
           <FilaCaliente
             key={f.lider.id}
             f={f}
             nombre={nombreDe(f.proyecto)}
             abierta={abierto === f.lider.id}
             alAbrir={alAbrir}
-            workers={workersDeCaliente(f.lider, carpetas, conTerminados)}
+            workers={workers}
+            resumen={rama && rama.vivas.length > WORKERS_SUELTOS ? resumenWorkers(rama.vivas, Math.floor(Date.now() / 1000), resueltos) : null}
+            abiertos={!rama || !workersPlegados(rama)}
+            alPlegarWorkers={alPlegarWorkers}
             workerAbierto={workerAbierto}
             alAbrirWorker={alAbrirWorker}
           />
-        ))}
+          );
+        })}
       </ul>
     </section>
   );
@@ -101,9 +117,12 @@ type PropsFila = Pick<Props, "alAbrir" | "alAbrirWorker" | "workerAbierto"> & {
   nombre: string;
   abierta: boolean;
   workers: readonly Item[];
+  resumen: Resumen | null;
+  abiertos: boolean;
+  alPlegarWorkers: (lider: string) => void;
 };
 
-const FilaCaliente = memo(function FilaCaliente({ f, nombre, abierta, alAbrir, workers, workerAbierto, alAbrirWorker }: PropsFila) {
+const FilaCaliente = memo(function FilaCaliente({ f, nombre, abierta, alAbrir, workers, resumen, abiertos, alPlegarWorkers, workerAbierto, alAbrirWorker }: PropsFila) {
   const pintor = useMemo(() => pintorDe(f), [f]);
   const l = f.lider;
   return (
@@ -128,7 +147,12 @@ const FilaCaliente = memo(function FilaCaliente({ f, nombre, abierta, alAbrir, w
       </button>
       {workers.length > 0 ? (
         <ul className="cal-workers">
-          {workers.map((it) => (
+          {resumen ? (
+            <li>
+              <ResumenWorkers r={resumen} abierto={abiertos} alPlegar={() => alPlegarWorkers(l.id)} />
+            </li>
+          ) : null}
+          {(abiertos ? workers : []).map((it) => (
             <FilaWorker key={it.h.id} it={it} abierta={workerAbierto === it.h.id} alAbrir={alAbrirWorker} />
           ))}
         </ul>

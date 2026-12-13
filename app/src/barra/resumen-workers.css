@@ -1,0 +1,50 @@
+/* La línea «3 workers · 1 corriendo» y la marca de «Desarchivar» de la fila de un chat archivado. */
+.lista .resumen-w,
+.cal-workers .resumen-w {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.resumen-w > span + span::before {
+  margin-right: var(--esp-1);
+  content: "·";
+}
+.resumen-w .resumen-at {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.resumen-w .g {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+.resumen-w .g svg {
+  width: 100%;
+  height: 100%;
+}
+.resumen-at[data-at="fallo"] {
+  color: var(--fallo-texto);
+}
+.resumen-at[data-at="decision"] {
+  color: var(--decision-texto);
+}
+[data-tema="claro"] .resumen-at[data-at="fallo"] {
+  color: var(--critico);
+}
+[data-tema="claro"] .resumen-at[data-at="decision"] {
+  color: var(--aviso);
+}
+.lista .arch .cc-fila .arch-ico {
+  flex: none;
+  color: var(--inactivo);
+}
+.lista .arch .cc-fila:hover .arch-ico,
+.lista .arch .cc-fila:focus-visible .arch-ico {
+  color: var(--texto);
+}
+@media (pointer: coarse) {
+  .lista .resumen-w,
+  .lista .arch .cc-fila {
+    min-height: 2.5rem;
+  }
+}

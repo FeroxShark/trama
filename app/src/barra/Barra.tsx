@@ -22,7 +22,7 @@ import {
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, CircleQuestionMark, Bug, type LucideIcon } from "lucide-react";
-import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
+import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
 import { ARRANCANDO, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
@@ -81,10 +81,12 @@ import {
   terminadosVisibles,
   claveDormidos,
   claveEspera,
+  claveArchivados,
   deLider,
   estadoVisto,
   filasVisibles,
   fin,
+  esFallo,
   lugarLider,
   nombreCarpeta,
   pendientes,
@@ -141,6 +143,11 @@ import { AvisoWorkers } from "./AvisoWorkers";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Pc } from "./Pc";
 import { Calientes } from "./Calientes";
+import { Archivados } from "./Archivados";
+import { ResumenWorkers } from "./ResumenWorkers";
+import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
+import { proximoVencimientoFallo } from "./fallos-vista";
+import { registrarFoco, useFocoVentana } from "./ventana-foco";
 import { useAlAbrirEspera, useEspera } from "./useEspera";
 import { AvisoProgramados } from "./AvisoProgramados";
 import { useProgramados } from "../programados";
@@ -324,6 +331,9 @@ export function Barra() {
   const [pliegues, setPliegues] = useState(() => new Set<string>(MODO.captura === "claude-code" ? [claveClaude(MODO.variante === "otras" ? OTRAS : "atlas")] : []));
   // Las conversaciones de Claude Code que no son de Trama ("De Claude Code (N)" al final de cada carpeta) y las que se retomaron desde acá.
   const [convsCC, setConvsCC] = useState<ConvClaudeCode[]>([]);
+  // El historial de chats: de ahí salen los «Archivados» de cada carpeta.
+  const [historialBarra, setHistorialBarra] = useState<ChatHistorial[]>([]);
+  const recargarHistorial = useCallback(() => void fuente.historialChats().then(setHistorialBarra, () => {}), []);
   const [abiertasCC, setAbiertasCC] = useState(() => new Set<string>());
   // El panel de consumo (a la derecha): arranca oculto y se recuerda en preferencias.json.
   // (Es el panel de contexto del líder que se mira y sus workers; la preferencia se sigue llamando "consumo".) En el celular nace cerrado.
@@ -647,6 +657,23 @@ export function Barra() {
   // Lo ya resuelto (relanzado, integrado, descartado, visto, contestado) no pide atención: `atencion-vigente.ts`.
   const resueltos = useMemo(() => resueltosDe(todos.map((h) => ({ h, estado: estadoVisto(h, optimista.get(h.id)) })), leidos), [todos, optimista, leidos]);
   const buscando = busqueda.trim() !== "";
+  // Los fallos se ven en la lista 5 min desde que la ventana tuvo el foco (`fallos-vista.ts`); después, sólo en el chip y en el chat.
+  useEffect(() => {
+    if (MODO.variante === "vencido") registrarFoco(true, 1);
+  }, []);
+  const foco = useFocoVentana();
+  const [ticFallos, setTicFallos] = useState(0);
+  const items = useMemo(() => todos.map((h) => ({ h, estado: estadoVisto(h, optimista.get(h.id)) })), [todos, optimista]);
+  const vencidos = useMemo(() => fallosVencidos(items, Math.floor(Date.now() / 1000), foco), [items, foco, ticFallos]);
+  useEffect(() => {
+    const ahora = Math.floor(Date.now() / 1000);
+    const proximo = proximoVencimientoFallo(items.filter((it) => esFallo(it, ahora)).map((it) => fin(it.h)), ahora, foco);
+    if (proximo === null) return;
+    const id = setTimeout(() => setTicFallos((n) => n + 1), Math.max(0, proximo * 1000 - Date.now()) + 100);
+    return () => clearTimeout(id);
+  }, [items, foco, ticFallos]);
+  // Lo que no sube a la vista: lo resuelto y lo vencido. Filtrando por «falló» se ven todos.
+  const resueltosLista = useMemo(() => (filtroVer === "fallo" || vencidos.size === 0 ? resueltos : new Set([...resueltos, ...vencidos])), [resueltos, vencidos, filtroVer]);
   // Un solo modo: debajo de cada líder, lo que trabaja o pide algo; lo terminado, plegado en "N terminados" (`plegarTerminados`).
   // Lo que falló queda a la vista igual (`aRiel`). Los proyectos que piden atención van primero, salvo mirando la lista: la foto se congela.
   const ordenProyectos = useRef<string[]>([]);
@@ -654,13 +681,13 @@ export function Barra() {
   /** La carpeta de la barra de un líder (la elegida a mano o la que le tocó), `undefined` si está en la general. Para liderCreado. */
   const carpetaDeLider = useRef<(sid: string) => string | undefined>(() => undefined);
   const arbol = useMemo(() => {
-    const a = aRiel(plegarTerminados(arbolBruto), resueltos);
+    const a = aRiel(plegarTerminados(arbolBruto), resueltosLista);
     const ordenAnterior = ordenVisto.current;
     ordenVisto.current = nombres.orden;
     if (!porPrioridad || buscando) return a;
-    ordenProyectos.current = actualizarOrdenProyectos(ordenProyectos.current, a.carpetas, congelada, ordenAnterior, nombres.orden, resueltos);
+    ordenProyectos.current = actualizarOrdenProyectos(ordenProyectos.current, a.carpetas, congelada, ordenAnterior, nombres.orden, resueltosLista);
     return { ...a, carpetas: segunLista(a.carpetas, ordenProyectos.current) };
-  }, [arbolBruto, resueltos, porPrioridad, buscando, congelada, nombres.orden]);
+  }, [arbolBruto, resueltosLista, porPrioridad, buscando, congelada, nombres.orden]);
   carpetaDeLider.current = (sid) => {
     const p = nombres.proyectos[sid] ?? arbol.lideres.get(sid)?.proyecto;
     return p && p !== GENERAL ? p : undefined;
@@ -669,10 +696,10 @@ export function Barra() {
   const arbolSinBuscar = useMemo(() => {
     if (!buscando) return arbol;
     const a = armarArbol(todos, { optimista, lideres: lideresVistos, settleados, mover, reemplazos, fijadas, ocultos, titulos, caidos, orden: nombres.orden, prioridad, recientes, sinActivas: true, ahora: Math.floor(Date.now() / 1000) });
-    const b = aRiel(plegarTerminados(a), resueltos);
+    const b = aRiel(plegarTerminados(a), resueltosLista);
     // Buscando, el riel conserva el orden que traía: los proyectos no saltan de lugar al escribir.
     return porPrioridad ? { ...b, carpetas: segunLista(b.carpetas, ordenProyectos.current) } : b;
-  }, [buscando, arbol, porPrioridad, todos, optimista, lideresVistos, settleados, mover, reemplazos, ocultos, titulos, caidos, nombres.orden, prioridad, recientes, resueltos]);
+  }, [buscando, arbol, porPrioridad, todos, optimista, lideresVistos, settleados, mover, reemplazos, ocultos, titulos, caidos, nombres.orden, prioridad, recientes, resueltosLista]);
   // Lo que pide atención (falló, pide decisión, un líder que espera): las píldoras de arriba de la lista. Buscando no cambian: siguen diciendo lo que hay.
   const pend = useMemo(() => pendientes(arbolSinBuscar, resueltos), [arbolSinBuscar, resueltos]);
   // Un filtro por algo que ya no existe no filtra (se integró el último, ya no falla nada).
@@ -683,31 +710,68 @@ export function Barra() {
     return repartirClaude(convsCC, ocultas);
   }, [convsCC, arbol.lideres, fantasmas, abiertasCC]);
   // Las carpetas que sólo tienen conversaciones de Claude Code: tienen su lugar en el riel aunque se esté buscando.
-  const extrasRiel = useMemo(() => carpetasExtra(porCarpetaCC, new Set(arbolSinBuscar.carpetas.map((g) => g.proyecto))), [porCarpetaCC, arbolSinBuscar]);
+  // Los archivados a mano, por carpeta: del historial (los de la app) y los de terminal que esconde el Settle.
+  const archivados = useMemo(
+    () =>
+      armarArchivados({
+        historial: historialBarra,
+        terminales: lideresVistos,
+        settleados,
+        ocultos: new Set([...arbol.lideres.keys(), ...fantasmas.keys(), ...abiertasCC]),
+        carpetaDe: (sid, p) => dondeSeVe(nombres.proyectos[sid] ?? nombres.fijadas?.[sid] ?? p, reemplazos),
+        titulos: nombres.titulos,
+      }),
+    [historialBarra, lideresVistos, settleados, arbol.lideres, fantasmas, abiertasCC, nombres.proyectos, nombres.fijadas, nombres.titulos, reemplazos],
+  );
+  const nombreDeTira = useCallback((p: string) => (p === OTRAS ? tr("barra.otrasCarpetas") : nombreCarpeta(p, MODO.usuario, tr("barra.home"), titulos.get(p))), [titulos]);
+  const archivadosHallados = useMemo(() => (buscando ? buscarArchivados(archivados, busqueda, nombreDeTira) : archivados), [archivados, buscando, busqueda, nombreDeTira]);
+  // Las carpetas que sólo tienen conversaciones de Claude Code o archivados: tienen su lugar en el riel aunque se esté buscando.
+  const extrasRiel = useMemo(() => {
+    const enBarra = new Set(arbolSinBuscar.carpetas.map((g) => g.proyecto));
+    const cc = carpetasExtra(porCarpetaCC, enBarra);
+    const solo = [...archivados.keys()].filter((k) => !enBarra.has(k) && !cc.includes(k));
+    return [...cc, ...solo].sort((a, b) => Number(a === OTRAS) - Number(b === OTRAS));
+  }, [porCarpetaCC, arbolSinBuscar, archivados]);
   const itemsDelRiel = useMemo(
-    () => itemsRiel(arbolSinBuscar.carpetas, buscando ? new Set(arbol.carpetas.map((g) => g.proyecto)) : null, resueltos, extrasRiel),
-    [arbolSinBuscar, buscando, arbol, resueltos, extrasRiel],
+    () => itemsRiel(arbolSinBuscar.carpetas, buscando ? new Set([...arbol.carpetas.map((g) => g.proyecto), ...archivadosHallados.keys()]) : null, resueltosLista, extrasRiel),
+    [arbolSinBuscar, buscando, arbol, archivadosHallados, resueltosLista, extrasRiel],
   );
   // La tira «Calientes» (arriba de la lista): cada líder caliente con la carpeta donde la lista lo muestra, sacada del mismo árbol.
   const carpetaDeTira = useMemo(
     () => new Map(arbol.carpetas.flatMap((g) => [...g.ramas, ...g.espera, ...g.dormidos].flatMap((r) => (r.lider ? [[r.lider.id, g.proyecto] as const] : [])))),
     [arbol],
   );
-  const nombreDeTira = useCallback((p: string) => (p === OTRAS ? tr("barra.otrasCarpetas") : nombreCarpeta(p, MODO.usuario, tr("barra.home"), titulos.get(p))), [titulos]);
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy !== null && itemsDelRiel.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
   const arbolVisto = useMemo(() => filtrarArbol(arbol, { proyecto: filtroVigente, ver: verVigente, resueltos }), [arbol, filtroVigente, verVigente, resueltos]);
-  const { carpetas: grupos, cerrados } = arbolVisto;
+  // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
+  const vistosRef = useRef<ReadonlySet<string>>(new Set());
+  const arbolQuieto = useMemo(() => {
+    const a = mirando.mouse && !buscando && !verVigente ? retener(arbolVisto, vistosRef.current) : arbolVisto;
+    vistosRef.current = idsALaVista(a);
+    return a;
+  }, [arbolVisto, mirando.mouse, buscando, verVigente]);
+  const { carpetas: grupos, cerrados } = arbolQuieto;
+  // Filtrando por «falló» o «espera» los archivados no van.
+  const archivadosDe = (p: string): readonly Archivado[] => (verVigente ? SIN_ARCHIVADOS : (archivadosHallados.get(p) ?? SIN_ARCHIVADOS));
   const extrasCC = useMemo(
-    () => (buscando || verVigente ? [] : extrasRiel.filter((k) => !filtroVigente || k === filtroVigente)),
-    [extrasRiel, buscando, verVigente, filtroVigente],
+    () => {
+      if (verVigente) return [];
+      const enLista = new Set(grupos.map((g) => g.proyecto));
+      // Buscando sólo entran las carpetas con archivados que coinciden.
+      const claves = buscando ? [...archivadosHallados.keys()] : extrasRiel;
+      return claves.filter((k) => !enLista.has(k) && (!filtroVigente || k === filtroVigente));
+    },
+    [extrasRiel, grupos, archivadosHallados, buscando, verVigente, filtroVigente],
   );
   // Clave con ":" = el pliegue de una rama; sin ":" = una carpeta (el nombre del proyecto).
   // Buscando se abre todo: las carpetas y los terminados de cada rama (no hay pliegue que tocar; así también los recorre el teclado). Filtrando por un proyecto, el suyo se ve abierto.
   const desplegada = (k: string) => (k.includes(":") ? buscando || pliegues.has(k) : buscando || k === filtroVigente || !colapsados.has(k));
   const verCerrados = cerradosAbiertos;
-  const visibles = filasVisibles(arbolVisto, desplegada, verCerrados, buscando);
+  // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
+  const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
+  const visibles = filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados);
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
@@ -887,6 +951,7 @@ export function Barra() {
     const cargar = () => {
       ult = Date.now();
       void fuente.claudeCodeListar().then(setConvsCC, () => {});
+      recargarHistorial();
     };
     const id = setTimeout(cargar, MODO.captura ? 0 : 1500);
     const alFoco = () => {
@@ -926,6 +991,26 @@ export function Barra() {
       }
     },
     [abrirLider],
+  );
+
+  // Desarchivar: un líder de terminal sólo se vuelve a mostrar (se borra su Settle); uno del historial se retoma como cualquier
+  // conversación. Devuelve por qué no se pudo, o `null`.
+  const desarchivar = useCallback(
+    async (a: Archivado): Promise<string | null> => {
+      if (a.chat) {
+        if (!a.chat.existe) return tr("barra.claudeNoCarpeta", { c: carpetaCorta(a.chat.cwd) });
+        if (a.chat.ajena) return tr("barra.claudeAjena");
+        return abrirClaude(a.chat);
+      }
+      fuente.marcarLeido(SETTLE + a.sid, 0);
+      setLeidos((l) => {
+        const { [SETTLE + a.sid]: _, ...resto } = l;
+        return resto;
+      });
+      abrirLider(a.sid);
+      return null;
+    },
+    [abrirClaude, abrirLider],
   );
 
   // Un subagente de un líder: sus pasos a la derecha (src/hilo/Subagente.tsx).
@@ -969,8 +1054,9 @@ export function Barra() {
     setLeidos((l) => ({ ...l, [SETTLE + sid]: ts }));
     // Lo que quedó escrito en su caja sin mandar no tiene a dónde volver: se suelta (si no, queda para siempre en borradores.json).
     soltarBorrador(`lider:${sid}`);
-    void fuente.liderCerrar(sid, motivo).catch(() => {});
-  }, []);
+    // El main anota cómo salió antes de contestar: recién entonces está en el historial (y en «Archivados»).
+    void fuente.liderCerrar(sid, motivo).then(recargarHistorial, () => {});
+  }, [recargarHistorial]);
 
   /**
    * Settle de un líder quieto ("esta conversación terminó"): sus workers
@@ -2366,7 +2452,12 @@ export function Barra() {
     </div>
     <Calientes
       lideres={lideresVistos}
-      carpetas={arbolVisto.carpetas}
+      carpetas={arbolQuieto.carpetas}
+      workersPlegados={workersPlegados}
+      alPlegarWorkers={(sid) => plegar(claveWorkers(sid))}
+      resueltos={resueltos}
+      alEntrar={() => setMirando((m) => (m.mouse ? m : { ...m, mouse: true }))}
+      alSalir={() => setMirando((m) => (m.mouse ? { ...m, mouse: false } : m))}
       conTerminados={buscando}
       carpetaDe={carpetaDeTira}
       nombreDe={nombreDeTira}
@@ -2420,11 +2511,15 @@ export function Barra() {
             fila={fila}
             virtual={virtual}
             conTerminados={buscando}
-            resueltos={resueltos}
+            resueltos={resueltosLista}
             orden={nombres.orden}
             recientes={recientes}
             mueve={!buscando && !filtroVigente && !verVigente && !MODO.captura}
             claude={buscando ? SIN_CONVS : (porCarpetaCC.get(g.proyecto) ?? SIN_CONVS)}
+            archivados={archivadosDe(g.proyecto)}
+            alDesarchivar={desarchivar}
+            workersPlegados={workersPlegados}
+            buscando={buscando}
             alAbrirClaude={abrirClaude}
             alNueva={nuevaAqui}
           />
@@ -2446,7 +2541,11 @@ export function Barra() {
             conTerminados={buscando}
             resueltos={resueltos}
             mueve={false}
-            claude={porCarpetaCC.get(k) ?? SIN_CONVS}
+            claude={buscando ? SIN_CONVS : (porCarpetaCC.get(k) ?? SIN_CONVS)}
+            archivados={archivadosDe(k)}
+            alDesarchivar={desarchivar}
+            workersPlegados={workersPlegados}
+            buscando={buscando}
             alAbrirClaude={abrirClaude}
           />
         ))}
@@ -2812,9 +2911,16 @@ type PropsCarpeta = {
   alAbrirClaude: (c: ConvClaudeCode) => Promise<string | null>;
   /** El + del encabezado: un chat nuevo en esta carpeta. Sin él (Otras carpetas), no hay botón. */
   alNueva?: (proyecto: string) => void;
+  /** Sus chats archivados a mano (filtrados si se busca): la fila «Archivados (N)». */
+  archivados: readonly Archivado[];
+  alDesarchivar: (a: Archivado) => Promise<string | null>;
+  /** ¿Los workers de este chat van en su línea resumen? */
+  workersPlegados: (r: Rama) => boolean;
+  buscando: boolean;
 };
 
 const SIN_CONVS: ConvClaudeCode[] = [];
+const SIN_ARCHIVADOS: readonly Archivado[] = [];
 
 /**
  * Un proyecto: el encabezado (fijo al scrollear, con el color de su monograma), sus líderes y workers. Lo quieto (en espera o dormido) se ve de a
@@ -2841,6 +2947,10 @@ function Carpeta({
   claude,
   alAbrirClaude,
   alNueva,
+  archivados,
+  alDesarchivar,
+  workersPlegados,
+  buscando,
 }: PropsCarpeta) {
   const abierto = desplegada(g.proyecto);
   const titulo = useTitulos()[g.proyecto];
@@ -2939,6 +3049,8 @@ function Carpeta({
                   fila={fila}
                   virtual={virtual}
                   conTerminados={conTerminados}
+                  workersPlegados={workersPlegados}
+                  resueltos={resueltos}
                 />
               ))}
               {claude.length ? (
@@ -2950,6 +3062,16 @@ function Carpeta({
                   alAbrir={alAbrirClaude}
                   conCarpeta={otras}
                   personal={g.proyecto === GENERAL}
+                />
+              ) : null}
+              {archivados.length ? (
+                <Archivados
+                  key="archivados"
+                  chats={archivados}
+                  abierta={desplegada(claveArchivados(g.proyecto))}
+                  alPlegar={() => alPlegar(claveArchivados(g.proyecto))}
+                  alDesarchivar={alDesarchivar}
+                  buscando={buscando}
                 />
               ) : null}
             </AnimatePresence>
@@ -3000,6 +3122,8 @@ type PropsArbol = {
   fila: PropsCarpeta["fila"];
   virtual: boolean;
   conTerminados: boolean;
+  workersPlegados: (r: Rama) => boolean;
+  resueltos: ReadonlySet<string>;
 };
 
 /**
@@ -3007,7 +3131,7 @@ type PropsArbol = {
  * terminó se esconde solo (`r.viejas`, `plegarTerminados`) en "N terminados"; a la vista, lo que trabaja o pide algo.
  * Lo que lanzó el usuario sin líder cuelga directo de la carpeta.
  */
-function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados }: PropsArbol) {
+function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados, workersPlegados, resueltos }: PropsArbol) {
   // Los terminados no se ven (ni su «N terminados»): salen buscando y en el chat del líder. Lo de «sin líder» cuelga de la carpeta sin cabecera; lo «sin jefe» (lanzado sin líder) tiene la suya.
   const viejas = terminadosVisibles(r, conTerminados);
   const n = viejas.length;
@@ -3043,7 +3167,12 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
       {r.lider ? <Subagentes sid={r.lider.id} conTerminados={conTerminados} /> : null}
       {r.tipo === "sinjefe" ? <p className="sin-lider">{tr("barra.sinJefe")}</p> : null}
       <ul className="ramas">
-        <Filas items={r.vivas} virtual={virtual} fila={fila} />
+        {sePliegan(r) ? (
+          <li className="w">
+            <ResumenWorkers r={resumenWorkers(r.vivas, Math.floor(Date.now() / 1000), resueltos)} abierto={!workersPlegados(r)} alPlegar={() => alPlegar(claveWorkers(r.lider!.id))} />
+          </li>
+        ) : null}
+        {workersPlegados(r) && virtual ? null : <Filas items={workersPlegados(r) ? SIN_FILAS : r.vivas} virtual={virtual} fila={fila} />}
         {/* El "N terminados" va antes de lo terminado, no al final: es el mismo botón que lo despliega y el que lo
             oculta, y con una lista larga no hay que bajar hasta el fondo. Abierto se queda pegado arriba al scrollear. */}
         {pliegue ? <PliegueTerminados key="pliegue" n={n} lider={lider} plegada={plegada} alPlegar={() => alPlegar(r.clave)} /> : null}

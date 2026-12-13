@@ -74,6 +74,9 @@ export const claveEspera = (proyecto: string) => `espera:${proyecto}`;
 /** La clave del pliegue de los líderes dormidos de una carpeta. */
 export const claveDormidos = (proyecto: string) => `dormidos:${proyecto}`;
 
+/** La clave del pliegue de «Archivados (N)» de una carpeta (cerrado de fábrica). */
+export const claveArchivados = (proyecto: string) => `archivados:${proyecto}`;
+
 /** El Settle de un líder se guarda junto a lo leído (`leidos.json`), con este prefijo: id → epoch del Settle. */
 export const SETTLE = "settle:";
 
@@ -726,13 +729,13 @@ export const terminadosVisibles = (r: Rama, conTerminados: boolean): Item[] => (
  * virtualiza). `abierta(clave)` dice si una carpeta (clave = proyecto) o el
  * pliegue de una rama (clave de la rama) está abierto.
  */
-export function filasVisibles(a: Arbol, abierta: (clave: string) => boolean, verCerrados: boolean, conTerminados = true): Item[] {
+export function filasVisibles(a: Arbol, abierta: (clave: string) => boolean, verCerrados: boolean, conTerminados = true, plegados: (r: Rama) => boolean = () => false): Item[] {
   const out: Item[] = [];
   // "Activas" va primero, como en la pantalla: el teclado recorre las filas en el orden en que se ven.
   if (a.activas.length && abierta(ACTIVAS)) {
     for (const r of a.activas) {
       const abre = abierta(r.clave);
-      out.push(...r.vivas);
+      if (!plegados(r)) out.push(...r.vivas);
       if (abre && conTerminados) out.push(...r.viejas);
     }
   }
@@ -740,7 +743,8 @@ export function filasVisibles(a: Arbol, abierta: (clave: string) => boolean, ver
     if (!abierta(c.proyecto)) continue;
     for (const r of c.ramas) {
       const abre = abierta(r.clave);
-      out.push(...r.vivas);
+      // Los workers plegados en su línea resumen no se recorren.
+      if (!plegados(r)) out.push(...r.vivas);
       if (abre && conTerminados) out.push(...r.viejas);
     }
     // Los líderes en espera no tienen workers colgando (si no, no estarían en espera).
