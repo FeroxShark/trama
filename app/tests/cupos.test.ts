@@ -233,4 +233,18 @@ describe("sondeoDeFondo (CTX-35)", () => {
     await new Promise((r) => setImmediate(r));
     assert.equal(n, 1);
   });
+  it("en serie: el pedido de uso no arranca hasta que terminó la lectura de reparto", async () => {
+    const orden: string[] = [];
+    let terminar: () => void = () => {};
+    const refrescar = ((forzar = false, fondo = false) => {
+      orden.push("lectura");
+      return new Promise((r) => (terminar = () => r(null)));
+    }) as Parameters<typeof sondeoDeFondo>[1];
+    sondeoDeFondo(() => (orden.push("pedido"), Promise.resolve(false)), refrescar);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(orden, ["lectura"]);
+    terminar();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(orden, ["lectura", "pedido"]);
+  });
 });
