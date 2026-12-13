@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Windows: ya no aparecen ventanas de consola con errores de PowerShell, y Trama abre menos procesos al arrancar.
+
 ## 0.3.60
 
 - **Cupo: la ventana de 5 h y la semanal se tratan distinto.** La de 5 h ya no cambia el modelo ni el effort: si está llena y vuelve en 2 h o menos, la tarea queda en cola con el mismo modelo y sale sola al reinicio (con `--async`; en primer plano `pa` avisa y sale 75). La reserva semanal del líder se achica cerca del reinicio (el menor entre `reserva_lider` y lo que gasta el líder por hora activa hasta el reinicio), y en la de 5 h se guarda un fijo (`reserva_lider_5h`). El aviso dice qué ventana frenó y a qué hora vuelve; `reparto --tipo T --explicar` muestra la cuenta.
