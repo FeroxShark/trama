@@ -32,6 +32,13 @@ export function guardarModo(modo: ModoRiel, en: Caja | null = caja()): void {
   }
 }
 
+/**
+ * El modo en que se ve. `angosto` (celular): siempre angosto. `justo` (no entran riel ancho y lista de chats): angosto, salvo que
+ * se lo haya agrandado a mano; eso no toca lo guardado, que vuelve a mandar cuando hay lugar.
+ */
+export const modoVisto = (guardado: ModoRiel, v: { angosto: boolean; justo: boolean; agrandado: boolean }): ModoRiel =>
+  v.angosto ? "angosto" : v.justo ? (v.agrandado ? "ancho" : "angosto") : guardado;
+
 // --- Para integrar ---
 
 const ramasDe = (c: Carpeta): Rama[] => [...c.ramas, ...c.espera, ...c.dormidos];

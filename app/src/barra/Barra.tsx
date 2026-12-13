@@ -53,7 +53,7 @@ import { useEsperan } from "./esperan";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
-import { esAngosto, esTactil, useAngosto, useAtras, useMedio } from "../angosto";
+import { esAngosto, esTactil, useAngosto, useAtras, useJusto, useMedio } from "../angosto";
 import { useDeslizar } from "../deslizar";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
@@ -175,7 +175,7 @@ import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-
 import { zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
-import { contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, paraIntegrar, verDe, type ModoRiel, type Resumen } from "./riel-lista-logica";
+import { contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, paraIntegrar, verDe, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
 import { pintorHace } from "../tiempo";
@@ -411,7 +411,11 @@ export function Barra() {
   const [filtroVer, setFiltroVer] = useState<Resumen | null>(null);
   // El riel ancho (lista con palabras) o angosto (fichas): se recuerda entre reinicios. Capturas: `HILOS_VARIANTE=riel-angosto`.
   const [modoRiel, setModoRiel] = useState<ModoRiel>(() => (MODO.datosFijos ? (MODO.variante?.includes("riel-angosto") ? "angosto" : "ancho") : leerModo()));
+  // Sin lugar para todo (`useJusto`) el riel se ve angosto solo; agrandarlo ahí vale para esta sesión.
+  const rielJusto = useRef(false);
+  const [rielAgrandado, setRielAgrandado] = useState(false);
   const alternarModoRiel = useCallback(() => {
+    if (rielJusto.current) return setRielAgrandado((a) => !a);
     setModoRiel((m) => {
       const sig = m === "ancho" ? "angosto" : "ancho";
       if (!MODO.datosFijos) guardarModo(sig);
@@ -485,6 +489,8 @@ export function Barra() {
   const chatsAbierto = chatsAbiertoEn(acopleCtrl.acople);
   const contextoAbierto = contextoAbiertoEn(acopleCtrl.acople);
   const abiertaVista = acoplado ? chatsAbierto : abierta;
+  const pocoLugar = useJusto();
+  rielJusto.current = pocoLugar && acoplado && chatsAbierto;
   const consumoVista = acoplado ? contextoAbierto : consumo;
   // Con Privado abierto se anota como si no hubiera panel: la bóveda no se vuelve a abrir sola al reiniciar.
   const vistaAhora = useRef({ activa, panel: panelParaVolver(panel), abierta: abiertaVista });
@@ -2368,7 +2374,7 @@ export function Barra() {
   const rielEl = (
   <Riel
     fichas={fichas}
-    modo={angosto ? "angosto" : modoRiel}
+    modo={modoVisto(modoRiel, { angosto, justo: rielJusto.current, agrandado: rielAgrandado })}
     alModo={angosto ? undefined : alternarModoRiel}
     cuentas={cuentasResumen}
     ver={verVigente}

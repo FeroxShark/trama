@@ -39,6 +39,20 @@ export function useMedio() {
   return useSyncExternalStore(suscribirMedio, () => medio?.matches ?? false, () => false);
 }
 
+/**
+ * Con menos de 57rem (912 px: la ventana de fábrica es de 900) el riel ancho, la lista de chats y la conversación (26rem) no
+ * entran juntos: la lista quedaba plegada. Ahí el riel se muestra angosto y la lista se ve.
+ */
+const JUSTO = "(max-width: 57rem)";
+const justo = consulta(JUSTO);
+const suscribirJusto = (fn: () => void) => {
+  justo?.addEventListener("change", fn);
+  return () => justo?.removeEventListener("change", fn);
+};
+export function useJusto() {
+  return useSyncExternalStore(suscribirJusto, () => justo?.matches ?? false, () => false);
+}
+
 const MARCA = "abierto";
 
 /**

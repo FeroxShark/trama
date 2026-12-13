@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { ariaProyecto, avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, verDe } from "../src/barra/riel-lista-logica.ts";
+import { ariaProyecto, modoVisto, avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, verDe } from "../src/barra/riel-lista-logica.ts";
 import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -196,4 +196,11 @@ test("con la columna de chats cerrada, tocar un proyecto o un resumen la abre", 
   const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
   assert.match(barra, /if \(v !== "necesita"\) abrirChats\(\);/);
   assert.match(barra, /alFiltrar=\{\(p\) => \{\s*abrirChats\(\);/);
+});
+
+test("sin lugar para el riel ancho y la lista, el riel se ve angosto solo; agrandado a mano, ancho; con lugar, lo guardado", () => {
+  assert.equal(modoVisto("ancho", { angosto: false, justo: true, agrandado: false }), "angosto");
+  assert.equal(modoVisto("angosto", { angosto: false, justo: true, agrandado: true }), "ancho");
+  assert.equal(modoVisto("ancho", { angosto: false, justo: false, agrandado: false }), "ancho");
+  assert.equal(modoVisto("ancho", { angosto: true, justo: false, agrandado: true }), "angosto");
 });
