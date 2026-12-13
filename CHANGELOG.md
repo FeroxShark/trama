@@ -1,5 +1,14 @@
 # Cambios
 
+## Sin publicar
+
+- Privado:
+  - Los chats ahora pueden salir a internet (para buscar, instalar paquetes o consultar sitios), sin ver la red local, Tailscale ni servicios de la máquina. Necesita `pasta`.
+  - Se puede usar también DeepSeek Harness (`dsh`) además de Claude Code, siempre con el modelo local y sin nube.
+  - Skills, plugins y servidores MCP propios viven adentro de la bóveda; si `mcp.json` tiene un error, el chat sigue sin MCP y avisa.
+  - Usa Qwen 4 sin censura (128k) por defecto si está instalado, y ajusta el razonamiento del modelo local (sin arrastrar el de turnos anteriores y con tope por respuesta).
+  - Las capturas de pantalla y el oscurecido sólo se bloquean mientras la vista de Privado está en pantalla, y al salir se limpia el portapapeles de selección (PRIMARY).
+
 ## 0.3.55
 
 - Barra:

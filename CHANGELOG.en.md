@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- Private:
+  - Chats can now reach the internet (to fetch pages, install packages or query sites), while the local network, Tailscale and host services stay blocked. Needs `pasta`.
+  - DeepSeek Harness (`dsh`) is supported alongside Claude Code, always with the local model and no cloud.
+  - Custom skills, plugins and MCP servers live inside the vault; if `mcp.json` has an error, the chat runs without MCP and shows a notice.
+  - Uses uncensored Qwen 4 (128k) by default when installed, and tunes local model reasoning (no re-reading prior-turn thinking, with a per-reply cap).
+  - Screenshots and screen blackout are only active while the Private view is on screen, and leaving clears the PRIMARY selection.
+
 ## 0.3.55
 
 - Sidebar:

@@ -1,6 +1,6 @@
 # Reglas: Privado
 
-Sección de trabajo privado: una carpeta cifrada (bóveda) que sólo atiende un modelo local. La idea que manda es
+Sección de trabajo privado: una carpeta cifrada (bóveda) atendida sólo por modelos locales (sin nube). La idea que manda es
 **que no pueda filtrarse por construcción**; cada regla de abajo cierra una fuga concreta. Sólo existe en la ventana
 Electron de Linux. FALTA EN Windows: responde «no disponible».
 
@@ -45,17 +45,47 @@ Electron de Linux. FALTA EN Windows: responde «no disponible».
 ## El encierro del modelo
 
 - El guardián se lanza con `process.execPath` y `ELECTRON_RUN_AS_NODE=1` (anda desde el `asar`). Si la ventana muere, el
-  EOF de su pipe lo termina y el montaje desaparece. `RLIMIT_CORE=0`.
-- `claude` corre sin UID 0, con `--clearenv` y un entorno mínimo (`entornoPrivado`), nunca `entornoLocal`. Lista blanca en
-  sólo lectura; `--tmpfs` en `/tmp`, `/run` y `/home`; **nunca `--ro-bind / /`** (dejaría conectables `motor.sock`,
-  D-Bus, Wayland y `ssh-agent`). La bóveda es lo único escribible.
-- El entorno va por el `env` del spawn, nunca por argv.
-- Red cortada por el namespace. Única salida: loopback del namespace → socket unix → `llama-server` en `127.0.0.1`.
+  EOF de su pipe lo termina y el montaje desaparece. `RLIMIT_CORE=0` (`prlimit --core=1:1`).
+- **Dos arneses, los dos sólo con el modelo local (sin nube):** Claude Code (`claude`, `/opt/trama/claude`, herramientas
+  `Bash,Read,Edit,Write,Glob,Grep,Skill`) y DeepSeek Harness (`dsh`, vía `dsh-puente.js` + `dsh-cuerpo.ts` en loopback
+  para sumar el mismo cuerpo que Claude). El arnés se elige al crear el chat y queda en `registro.json` (los viejos valen
+  `claude`).
+- **Encierro y lista blanca de sólo lectura:** los dos corren sin UID 0, con entorno armado desde cero (`entornoPrivado`
+  / `entornoDshPrivado`, nunca `entornoLocal` ni `process.env`) pasado por el `env` del spawn, nunca por argv. Lista
+  blanca de montajes de sólo lectura (`/usr`, `/etc`, `/lib`/`/lib64`/`/bin`/`/sbin` o sus enlaces, `/opt/trama/claude` y,
+  para `dsh`, `bindsDsh`: `@deepseek-ai/dsh` → `/opt/trama/dsh`, `dist-electron` → `/opt/trama/app/dist-electron` y
+  `package.json` → `/opt/trama/app/package.json`, rechazando `/run`, `/var/run`, `/proc`, `/sys`, `/dev`, `/tmp` y el
+  montaje de la bóveda). `--tmpfs` en `/tmp`, `/run` y `/home`; **nunca `--ro-bind / /`** (dejaría conectables
+  `motor.sock`, D-Bus, Wayland y `ssh-agent`). La bóveda (`/boveda`) es lo único escribible.
+- **Telemetría y web:** telemetría apagada en los dos (`DISABLE_TELEMETRY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`,
+  `DISABLE_AUTOUPDATER`; en `dsh` además `DSH_TELEMETRY_DISABLED=1`, que un `cordis.patch.yml` de la bóveda no puede
+  revertir, y `NO_PROXY=127.0.0.1,localhost`). En `dsh`, `web_fetch` está prendida (proveedor `http`, va directo al sitio)
+  y `web_search` apagada (`search: false`, `web-search-deepseek` y `web-deepseek-api` desactivados porque usan la nube de
+  DeepSeek).
+- **Red y DNS:** internet por `pasta` (`red.ts`, sólo IPv4 en `198.18.0.0/24`, `--map-host-loopback none`, sin reenvío
+  de puertos). Adentro del guardián se prohíben LAN (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), enlace local
+  (`169.254.0.0/16`), CGNAT/Tailscale (`100.64.0.0/10`), reservadas y multicast (`224.0.0.0/4`, `240.0.0.0/4`), y el
+  loopback del host no se alcanza. Al modelo local (`llama-server`) se llega sólo por el relevo (loopback del namespace →
+  socket unix → `127.0.0.1`). El DNS va por un `resolv.conf` fuera de la bóveda (`$XDG_RUNTIME_DIR/trama/privado-resolv.conf`)
+  montado en sólo lectura sobre el destino real de `/etc/resolv.conf` (`destinoResolv`), calculado en cada lanzamiento;
+  sin destino montable (o fuera de `/etc/`, `/usr/`, `/run/`), arranca sin DNS.
+- **Skills, plugins y MCP:** viven en `/boveda/estado` (`estado/claude/{skills,plugins,mcp.json}` y
+  `estado/dsh/mcp.json`). Claude corre sin `--bare`, con `--setting-sources user` (`CLAUDE_CONFIG_DIR=/boveda/estado/claude`),
+  `--plugin-dir /boveda/estado/claude/plugins` y `--mcp-config /boveda/estado/claude/mcp.json` + `--strict-mcp-config`;
+  las skills y ajustes de `.claude` de un proyecto no se cargan. Si `estado/claude/mcp.json` está roto (`validarMcpJson`,
+  sin seguir enlaces), el turno va sin MCP (`sinMcpConfig`) y avisa en el chat; en `dsh`, el puente lee
+  `estado/dsh/mcp.json` adentro del encierro y si falla sigue sin MCP.
 
 ## El modelo local
 
-- `privado-modelo.ts` elige: el primer local declarado con todos sus archivos; si no, Qwen 4 (declarado en
+- `privado-modelo.ts` elige por defecto **Qwen 4 sin censura** (128k, unit `qwen-llama-server-qwen4-sincensura.service`,
+  alias `qwen4-sincensura`); si no está, el primer local declarado con todos sus archivos; si no, Qwen 4 (declarado en
   `modelos.json` o, en Linux, con la unit `qwen-llama-server-qwen4.service` instalada).
+- **Razonamiento** (`cuerpoLocal` y `effortLocal` en `lider-arma.ts`, enviado a Claude por `CLAUDE_CODE_EXTRA_BODY` y a
+  `dsh` por `TRAMA_DSH_CUERPO` + `dsh-cuerpo.ts`): no se relee el razonamiento viejo (`preserve_reasoning: false`,
+  `preserve_thinking: false`), se fija tope por respuesta (`reasoning_budget_tokens`: mitad de la salida máxima
+  `min(16384, floor(ctx / 4))`), los niveles se leen de `/props` (`chat_template_caps.reasoning_effort_levels`) y
+  `medium` se mapea al nivel aceptado más cercano en `minimal < low < medium < high < xhigh < max` (en empate, el mayor).
 - Antes de usarlo sondea `/slots`: si contesta 200, expone los prompts de todos los clientes y Privado no lo usa.
 - Antes de usarlo le baja el límite de volcado al proceso (`prlimit --pid … --core=1:1`) y lo comprueba en
   `/proc/<pid>/limits`; si no puede, código `volcado`. La unit del modelo debería llevar `LimitCORE=1`, porque un
@@ -89,13 +119,20 @@ pospone 30 min como máximo; después se corta y se bloquea. Al bloquear se mata
 
 - Hyprland: `no_screen_share` por dirección de ventana, confirmado con `hyprctl` antes de pintar el chat. Sin soporte,
   aviso con ícono y palabra y decide la persona.
-- Bandera `$XDG_RUNTIME_DIR/trama/privado-visible`: los capturadores externos la consultan y no capturan.
+- Bandera `$XDG_RUNTIME_DIR/trama/privado-visible` (frena Alt+R y capturadores externos) y oscurecido: rigen **sólo
+  mientras la vista de Privado está en pantalla** (`privado:vista`), no con la bóveda abierta en segundo plano.
+- Al salir de la vista de Privado (si hubo selección) y al cerrar la bóveda se limpia la selección `PRIMARY`
+  (`clipboard.selection?.clear()`).
 - **Moonlight** (`moonlightConectado`, `viaje cliente`): con un cliente conectado quien mira es la persona y Sunshine
   recibiría negro, así que no se oscurece (estado `moonlight`, con aviso) y la bandera se pone igual. Se revisa al abrir,
   cada 15 s y al volver el foco; al desconectarse vuelve a oscurecer según el ajuste. Si no se puede saber, oscurece.
 
 ## Probar
 
-- `node scripts/test.mjs tests/privado-*.test.ts` desde `app/`.
+- `node scripts/test.mjs tests/privado-*.test.ts` desde `app/` (todos usan bóveda temporal).
+- Pruebas reales con el binario de `claude` (la cadena real de `tests/privado-sesion.test.ts` se saltea bajo el `HOME`
+  aislado de `scripts/test.mjs` si no encuentra el binario): pasar `HILOS_CLAUDE=$(which claude)`. Las pruebas reales de
+  `dsh` (`privado-dsh-red.test.ts` y cadena real de `privado-sesion.test.ts`) y de red (`privado-red.test.ts`) también
+  corren con bóveda temporal cuando están los binarios (`dsh`, `pasta`, `gocryptfs`, `bwrap`) y red.
 - Capturas con datos de ejemplo, sin bóveda: `app/scripts/captura.sh privado` (`HILOS_VARIANTE=bloqueado|crear`).
 - En una prueba nunca se abre la bóveda real: se crea una en el temporal. El canario no se imprime ni se escribe.
