@@ -2,7 +2,7 @@
 // clave de Anthropic. Sin `claude` ni GPU: sólo lo que se le pasaría.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { argvLider, cuerpoLocal, effortLocal, entornoLider, entornoLocal, esLoopback, HERRAMIENTAS_LOCAL, opcionesLider, PROMPT_LOCAL } from "../electron/lider-arma.ts";
+import { argvLider, cuerpoLocal, effortLocal, entornoLider, entornoLocal, esLoopback, HERRAMIENTAS_LOCAL, opcionesLider, PROMPT_LOCAL, sinMcpConfig } from "../electron/lider-arma.ts";
 
 const SID = "36ac312b-6241-4230-b3b3-c3decacc39c0";
 const HOME = "/home/ana";
@@ -35,6 +35,18 @@ test("argv local: --bare con la clave de mentira, sólo Bash/Read/Edit, el promp
   const c = argvLider({ ...base, modelo: "claude-opus-5-5", effort: "high" });
   assert.equal(valor(c, "--effort"), "high");
   assert.ok(!c.includes("--bare") && !c.includes("--system-prompt"));
+});
+
+test("argv privado: con sinMcp o sinMcpConfig omite --mcp-config pero conserva --strict-mcp-config", () => {
+  const conMcp = argvLider({ ...base, local: { ...LOCAL, privado: true } });
+  assert.equal(valor(conMcp, "--mcp-config"), "/boveda/estado/claude/mcp.json");
+  assert.ok(conMcp.includes("--strict-mcp-config"));
+
+  const sinMcp = argvLider({ ...base, local: { ...LOCAL, privado: true, sinMcp: true } });
+  assert.ok(!sinMcp.includes("--mcp-config"));
+  assert.ok(!sinMcp.includes("/boveda/estado/claude/mcp.json"));
+  assert.ok(sinMcp.includes("--strict-mcp-config"));
+  assert.deepEqual(sinMcpConfig(conMcp), sinMcp);
 });
 
 test("entorno local: el llama-server sólo en ese proceso, nada de ANTHROPIC heredado y pa no lanza workers", () => {

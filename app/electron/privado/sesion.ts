@@ -1,8 +1,9 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { cortar, lineaParar, lineaUsuario, parsearLinea, type Evento } from "../lider-arma.ts";
+import { cortar, lineaParar, lineaUsuario, parsearLinea, sinMcpConfig, type Evento } from "../lider-arma.ts";
 import type { Sesion } from "./boveda.ts";
 import { argvClaudePrivado, argvEncierro, entornoPrivado, type RutaSistema } from "./lanzador.ts";
 import * as registro from "./registro.ts";
@@ -68,6 +69,77 @@ export function destinoResolv(ruta = "/etc/resolv.conf"): string | null {
   }
 }
 
+export type ResultadoMcp = { ok: true } | { ok: false; detalle: string };
+
+const noExiste = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
+
+/**
+ * Lee `estado/claude/mcp.json` dentro de la bóveda sin seguir enlaces simbólicos (un agente adentro no puede redirigir
+ * la lectura afuera). Si no existe el archivo ni alguna carpeta del camino, devuelve `null`.
+ */
+function leerMcpJson(raiz: string): string | null {
+  const sinSeguir = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const recorrer = (base: string, resto: string[]): string | null => {
+    if (!resto.length) {
+      const ruta = join(base, "mcp.json");
+      if (process.platform !== "linux" && !lstatSync(ruta).isFile()) throw new Error("no es un archivo");
+      const fd = openSync(ruta, constants.O_RDONLY | sinSeguir);
+      try {
+        if (!fstatSync(fd).isFile()) throw new Error("no es un archivo");
+        return readFileSync(fd, "utf8");
+      } finally {
+        closeSync(fd);
+      }
+    }
+    const [parte, ...siguientes] = resto;
+    const ruta = join(base, parte);
+    if (process.platform !== "linux") {
+      if (!lstatSync(ruta).isDirectory()) throw new Error("no es una carpeta");
+      return recorrer(ruta, siguientes);
+    }
+    const fd = openSync(ruta, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    try {
+      return recorrer(`/proc/self/fd/${fd}`, siguientes);
+    } finally {
+      closeSync(fd);
+    }
+  };
+  try {
+    return recorrer(raiz, ["estado", "claude"]);
+  } catch (error) {
+    if (noExiste(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Valida `estado/claude/mcp.json` antes de lanzar `claude`: si no existe, es válido (se lanza como siempre);
+ * si existe, tiene que ser JSON válido y un objeto con `mcpServers` objeto. Nunca modifica ni borra el archivo.
+ */
+export function validarMcpJson(raiz: string): ResultadoMcp {
+  let texto: string | null;
+  try {
+    texto = leerMcpJson(raiz);
+  } catch {
+    return { ok: false, detalle: "no se pudo leer" };
+  }
+  if (texto === null) return { ok: true };
+  let datos: unknown;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    return { ok: false, detalle: "JSON inválido" };
+  }
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
+    return { ok: false, detalle: "debe ser un objeto JSON" };
+  }
+  const servidores = (datos as Record<string, unknown>).mcpServers;
+  if (!servidores || typeof servidores !== "object" || Array.isArray(servidores)) {
+    return { ok: false, detalle: "falta el objeto mcpServers" };
+  }
+  return { ok: true };
+}
+
 type Proceso = {
   id: string;
   modelo: string;
@@ -76,6 +148,7 @@ type Proceso = {
   hijo: ChildProcessByStdio<Writable, Readable, null>;
   salida: Promise<void>;
   detencion?: Promise<void>;
+  avisoMcp?: string;
 };
 type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
 
@@ -197,15 +270,18 @@ export function crearPrivado(deps: Deps) {
       throw new ErrorPrivado("modelo");
     }
 
+    const mcp = validarMcpJson(raiz);
     let hijo: Proceso["hijo"];
     try {
+      const comandoBase = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 });
+      const comando = mcp.ok ? comandoBase : sinMcpConfig(comandoBase);
       const { cmd, args } = argvEncierro({
         pidGuardian: boveda.pidGuardian, uid: deps.uid, gid: deps.gid, montaje: boveda.montaje,
         // En cada lanzamiento: NetworkManager y compañía cambian el enlace con la bóveda abierta.
         resolv: { origen: boveda.resolv, destino: destinoResolv(deps.resolvConf) },
         claude: deps.claude, cwd: `/boveda/proyectos/${chat.proyecto}`, sistema: deps.sistema,
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
-        comando: argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0 }),
+        comando,
       });
       hijo = (deps.lanzar ?? spawn)(cmd, args, { env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     } catch {
@@ -214,7 +290,8 @@ export function crearPrivado(deps: Deps) {
 
     let avisarSalida!: () => void;
     const salida = new Promise<void>((resolver) => { avisarSalida = resolver; });
-    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, hijo, salida };
+    const avisoMcp = mcp.ok ? undefined : `mcp.json tiene un error (${mcp.detalle}): este turno va sin MCP`;
+    const proceso: Proceso = { id: chat.id, modelo: m.modelo, url: m.url, ctx: m.ctx, hijo, salida, avisoMcp };
     vivo = proceso;
 
     function fallo(codigo: "lanzar" | "falta") {
@@ -327,6 +404,10 @@ export function crearPrivado(deps: Deps) {
           registro.anotar(raiz, id, { t: "yo", texto, ts: Date.now() });
           registro.tocar(raiz, id, chat.titulo ? {} : { titulo: registro.tituloDe(texto) });
         });
+        if (proceso.avisoMcp) {
+          deps.emitir({ tipo: "chat", id, evento: { tipo: "aviso", aviso: { clase: "nota", texto: proceso.avisoMcp, grave: false } } });
+          proceso.avisoMcp = undefined;
+        }
         turno = { proceso };
         vigilar(turno);
         // Node entrega los datos de stdout después de esta escritura.

@@ -15,7 +15,7 @@ import { abrir, crear, disponible, type Sesion } from "../electron/privado/boved
 import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
 import { RED } from "../electron/privado/red.ts";
 import * as registro from "../electron/privado/registro.ts";
-import { CADA_SALUD_MS, crearPrivado, destinoResolv, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { CADA_SALUD_MS, crearPrivado, destinoResolv, validarMcpJson, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { esperarHasta } from "./esperar.ts";
 
 function carpeta(t: TestContext): string {
@@ -123,7 +123,7 @@ function doble(t: TestContext, resolver = async () => modelo, salud = async (_ur
       return hijo;
     }) as unknown as typeof spawn,
   });
-  return { privado, procesos, eventos, turnos };
+  return { raiz, privado, procesos, eventos, turnos };
 }
 
 test("el líder privado usa un proceso por vez y retoma chats con turnos", async (t) => {
@@ -376,6 +376,76 @@ test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t
   modeloPendiente.resolve(modelo);
   await assert.rejects(envio, { message: "cerrada" });
   assert.equal(procesos.length, 0);
+});
+
+test("mcp.json inválido lanza sin --mcp-config, deja --strict-mcp-config, avisa y no toca el archivo", async (t) => {
+  const { raiz, privado, procesos, eventos } = doble(t);
+  t.after(() => privado.cerrar());
+  const archivo = join(raiz, "estado", "claude", "mcp.json");
+  mkdirSync(dirname(archivo), { recursive: true });
+
+  const lanzarCon = async (contenido: string | null) => {
+    if (contenido !== null) writeFileSync(archivo, contenido);
+    const { id } = privado.nuevo("general");
+    const antes = eventos.length;
+    await privado.enviar(id, "hola");
+    const { args, hijo } = procesos.at(-1)!;
+    const nuevos = eventos.slice(antes).filter((e) => e.tipo === "chat" && e.id === id);
+    hijo.linea({ type: "result", is_error: false });
+    await esperarHasta(() => !privado.ocupado(), "no terminó el turno");
+    return { args, nuevos };
+  };
+
+  // Ausente: como siempre (con --mcp-config, sin aviso).
+  const sinArchivo = await lanzarCon(null);
+  assert.ok(sinArchivo.args.includes("--mcp-config"));
+  assert.ok(sinArchivo.args.includes("--strict-mcp-config"));
+  assert.ok(!sinArchivo.nuevos.some((e) => e.evento.tipo === "aviso"));
+
+  // JSON inválido: sin --mcp-config, con --strict-mcp-config, aviso visible y archivo intacto.
+  const roto = "{roto";
+  const invalido = await lanzarCon(roto);
+  assert.ok(!invalido.args.includes("--mcp-config"));
+  assert.ok(invalido.args.includes("--strict-mcp-config"));
+  assert.equal(readFileSync(archivo, "utf8"), roto);
+  const avisoRoto = invalido.nuevos.find((e) => e.evento.tipo === "aviso");
+  assert.deepEqual(avisoRoto?.evento, {
+    tipo: "aviso",
+    aviso: { clase: "nota", texto: "mcp.json tiene un error (JSON inválido): este turno va sin MCP", grave: false },
+  });
+
+  // JSON válido pero sin objeto mcpServers: también sin --mcp-config y con aviso.
+  for (const [contenido, detalle] of [
+    ["[]", "debe ser un objeto JSON"],
+    ["{}", "falta el objeto mcpServers"],
+    ['{"mcpServers":[]}', "falta el objeto mcpServers"],
+  ] as const) {
+    const res = await lanzarCon(contenido);
+    assert.ok(!res.args.includes("--mcp-config"), contenido);
+    assert.ok(res.args.includes("--strict-mcp-config"), contenido);
+    assert.equal(readFileSync(archivo, "utf8"), contenido);
+    const aviso = res.nuevos.find((e) => e.evento.tipo === "aviso");
+    assert.deepEqual(aviso?.evento, {
+      tipo: "aviso",
+      aviso: { clase: "nota", texto: `mcp.json tiene un error (${detalle}): este turno va sin MCP`, grave: false },
+    });
+  }
+
+  // Válido: vuelve a lanzar con --mcp-config y sin aviso.
+  const valido = await lanzarCon('{"mcpServers":{}}\n');
+  assert.ok(valido.args.includes("--mcp-config"));
+  assert.ok(valido.args.includes("--strict-mcp-config"));
+  assert.ok(!valido.nuevos.some((e) => e.evento.tipo === "aviso"));
+});
+
+test("validarMcpJson rechaza enlaces simbólicos que apuntan afuera de la bóveda", { skip: process.platform !== "linux" }, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  const objetivo = join(afuera, "mcp.json");
+  writeFileSync(objetivo, '{"mcpServers":{}}');
+  mkdirSync(join(raiz, "estado", "claude"), { recursive: true });
+  symlinkSync(objetivo, join(raiz, "estado", "claude", "mcp.json"));
+  assert.deepEqual(validarMcpJson(raiz), { ok: false, detalle: "no se pudo leer" });
 });
 
 /** Un MCP mínimo por stdio, con una sola herramienta: corre adentro del encierro. */

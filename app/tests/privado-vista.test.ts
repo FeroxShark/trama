@@ -49,6 +49,12 @@ test("el fin con error conserva lo escrito y cierra el parcial", () => {
   assert.deepEqual(aplicar(vaciar(), fin(null)), vaciar());
 });
 
+test("un aviso de nota aparece en el hilo privado", () => {
+  const texto = "mcp.json tiene un error (JSON inválido): este turno va sin MCP";
+  const estado = aplicar(vaciar(), { tipo: "aviso", aviso: { clase: "nota", texto, grave: false } });
+  assert.deepEqual(estado, { lineas: [{ t: "aviso", texto }], parcial: "" });
+});
+
 test("el historial reconstruye lo que se vio en vivo y no duplica eventos que se cruzaron con su lectura", () => {
   const eventos = [parcial("Datos"), mensaje("Datos listos"), fin(null)];
   const vivo = eventos.reduce(aplicar, aplicar(vaciar(), yo));

@@ -83,6 +83,11 @@ function Linea({ linea: l }: { linea: LineaPrivada }) {
       <pre tabIndex={0}>{l.resultado?.texto || t(l.resultado ? "privado.herramienta.sinTexto" : "privado.herramienta.pendiente")}</pre>
     </details>;
   }
+  if (l.t === "aviso") {
+    return <p className="pv-aviso pv-con-icono" role="status">
+      <TriangleAlert size={16} aria-hidden /> <span>{l.texto}</span>
+    </p>;
+  }
   if (l.t === "error") {
     return <p className="pv-error pv-con-icono" role="alert">
       <TriangleAlert size={16} aria-hidden /> <span>{t("privado.turnoError")} {errorPrivado(l.texto)}</span>

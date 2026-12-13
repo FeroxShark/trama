@@ -26,7 +26,7 @@ export const MODO_DEFAULT: Modo = "bypassPermissions";
 export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
-export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[]; privado?: boolean };
+export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[]; privado?: boolean; sinMcp?: boolean };
 
 /** Un líder con un modelo de Ollama (`modelos.json`): el mismo `claude` de siempre contra otro endpoint; `modelo` es el nombre que Ollama conoce. */
 export type Ollama = { url: string; modelo: string };
@@ -103,16 +103,29 @@ export const HERRAMIENTAS_PRIVADO = "Bash,Read,Edit,Write,Glob,Grep,Skill";
 /**
  * Lo que cambia en Privado, en vez de `--bare` (que no carga skills ni plugins): sólo lo de la bóveda. `--setting-sources user` es
  * `CLAUDE_CONFIG_DIR`, que ahí es `/boveda/estado/claude` (sus skills y ajustes; nada de los `.claude` de los proyectos);
- * `--plugin-dir` sobre una carpeta de plugins carga cada uno.
+ * `--plugin-dir` sobre una carpeta de plugins carga cada uno. Con `sinMcp` se omite `--mcp-config` (queda `--strict-mcp-config`,
+ * así un `mcp.json` roto no traba el arranque).
  */
-const ARGV_PRIVADO = [
+const argvPrivado = (sinMcp?: boolean) => [
   "--setting-sources",
   "user",
-  "--mcp-config",
-  "/boveda/estado/claude/mcp.json",
+  ...(sinMcp ? [] : ["--mcp-config", "/boveda/estado/claude/mcp.json"]),
   "--plugin-dir",
   "/boveda/estado/claude/plugins",
 ];
+
+/** Saca `--mcp-config <ruta>` de un argv ya armado (deja `--strict-mcp-config`, así `claude` arranca sin cargar ningún MCP). */
+export function sinMcpConfig(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--mcp-config") {
+      i++;
+      continue;
+    }
+    out.push(args[i]);
+  }
+  return out;
+}
 
 /**
  * Lo que se le agrega al argv de un líder local. `--bare`: sin CLAUDE.md, hooks, plugins, skills de orquestación ni memoria
@@ -120,8 +133,8 @@ const ARGV_PRIVADO = [
  * llama-server, que no la mira: nunca `ANTHROPIC_API_KEY`). `--system-prompt-snapshot off`: si la sesión fue de Claude, no
  * reusar el prompt grabado. Sin `--effort` (los niveles locales no son los de Claude): va en el entorno (`entornoLocal`).
  */
-const argvLocal = ({ contexto, prompt = PROMPT_LOCAL, privado }: Local) => [
-  ...(privado ? ARGV_PRIVADO : ["--bare"]),
+const argvLocal = ({ contexto, prompt = PROMPT_LOCAL, privado, sinMcp }: Local) => [
+  ...(privado ? argvPrivado(sinMcp) : ["--bare"]),
   "--settings",
   JSON.stringify({ apiKeyHelper: "echo trama-local" }),
   "--strict-mcp-config",

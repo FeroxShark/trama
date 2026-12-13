@@ -7,6 +7,7 @@ export type LineaPrivada =
   | Propio
   | { t: "asistente"; texto: string }
   | { t: "herramienta"; id: string | null; nombre: string; resultado: { texto: string; error: boolean } | null }
+  | { t: "aviso"; texto: string }
   | { t: "error"; texto: string };
 
 export type HiloPrivado = { lineas: readonly LineaPrivada[]; parcial: string };
@@ -41,6 +42,11 @@ export function aplicar(estado: HiloPrivado, entrada: Evento | ItemPrivado): Hil
       lineas[indice] = { ...herramienta, resultado: { texto: e.texto, error: e.error } };
       return { ...estado, lineas };
     }
+    case "aviso":
+      if (e.aviso.clase === "nota" && e.aviso.texto) {
+        return { ...estado, lineas: [...estado.lineas, { t: "aviso", texto: e.aviso.texto }] };
+      }
+      return estado;
     case "fin": {
       const lineas = [...estado.lineas];
       if (estado.parcial) lineas.push({ t: "asistente", texto: estado.parcial });
