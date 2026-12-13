@@ -16,7 +16,7 @@ import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { leerPreferencias } from "./preferencias.ts";
-import { transcribirPrivado } from "./privado-dictado.ts";
+import { limpiarDictados, transcribirPrivado } from "./privado-dictado.ts";
 import { moonlightConectado } from "./cli/pa/otros-motores.ts";
 import * as boveda from "./privado/boveda.ts";
 import type { Sitio } from "./privado/boveda.ts";
@@ -292,7 +292,8 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       if (emisor && !emisor.isDestroyed()) emisor.send("privado:evento", e);
     },
     // El modelo es el de Ajustes del dictado normal (preferencias.json); sin elegir, Turbo si Handy lo tiene bajado.
-    transcribir: async (wav, raiz) => transcribirPrivado(wav, { raiz, modelo: (await leerPreferencias()).dictadoModelo, porDefecto: MODELO_TURBO }),
+    transcribir: async (wav) => transcribirPrivado(wav, { runtime, modelo: (await leerPreferencias()).dictadoModelo, porDefecto: MODELO_TURBO }),
+    limpiarDictado: () => limpiarDictados(runtime),
     partes: {
       disponible: soporte,
       existe: boveda.existe,

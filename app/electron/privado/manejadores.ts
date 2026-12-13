@@ -71,8 +71,10 @@ export type Deps = {
   emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" } | { tipo: "pantalla"; pantalla: Pantalla }): void;
   /** Repite `fn` cada `ms` hasta que se llame a lo que devuelve. Por defecto, `setInterval`. */
   cada?(fn: () => void, ms: number): () => void;
-  /** El dictado: el WAV se transcribe dentro de la bóveda abierta en `raiz` (electron/privado-dictado.ts). */
-  transcribir(wav: Uint8Array, raiz: string): Promise<string>;
+  /** El dictado: el WAV se transcribe en una carpeta de trabajo fuera de la bóveda (electron/privado-dictado.ts). */
+  transcribir(wav: Uint8Array): Promise<string>;
+  /** Al cerrar la bóveda: borra esas carpetas de trabajo. */
+  limpiarDictado?(): void;
   partes?: typeof partesReales;
 };
 
@@ -254,6 +256,12 @@ export function crearManejadores(deps: Deps) {
     actual.cierre = new Promise((resolve) => { resolver = resolve; });
 
     async function limpiar() {
+      // Antes de cualquier espera: al salir de la app puede no haber otra oportunidad.
+      try {
+        deps.limpiarDictado?.();
+      } catch {
+        // El dictado no puede impedir el bloqueo.
+      }
       // Un pedido durante la apertura también recoge los recursos que todavía se están abriendo.
       if (actual.apertura) await actual.apertura.catch(() => {});
       let resultado: Exito | Fallo = exito;
@@ -480,11 +488,11 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:transcribir": (datos: unknown) => intentarAsync(async () => {
       if (!isUint8Array(datos)) return fallo("falta");
-      const { sesion, bloqueo } = activo();
+      const { bloqueo } = activo();
       // Mientras Handy transcribe no corre el bloqueo por inactividad: puede tardar más que el minuto mínimo de Ajustes.
       bloqueo.turnoEmpieza();
       try {
-        return { ...exito, texto: await deps.transcribir(datos, sesion.raiz) };
+        return { ...exito, texto: await deps.transcribir(datos) };
       } finally {
         bloqueo.turnoTermina();
       }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { DICTADO_TIMEOUT_MS, motorHandy } from "../electron/dictado.ts";
-import { ErrorPrivadoDictado, transcribirPrivado, type EjecutarDictado } from "../electron/privado-dictado.ts";
+import { ErrorPrivadoDictado, limpiarDictados, transcribirPrivado, type EjecutarDictado } from "../electron/privado-dictado.ts";
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
 
 /** Un WAV válido de 16 kHz mono, 16 bits: lo que manda la página. */
@@ -28,17 +28,18 @@ function wav(muestras = 1600, hz = 16000): Uint8Array {
 }
 
 function preparar(t: TestContext) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-"));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
-  const dictado = path.join(raiz, "estado", "dictado");
+  const runtime = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-"));
+  t.after(() => rmSync(runtime, { recursive: true, force: true }));
+  const trama = path.join(runtime, "trama");
+  const trabajos = () => (existsSync(trama) ? readdirSync(trama) : []);
   const handy = motorHandy("/prueba/handy");
-  const llamadas: { args: string[]; env: NodeJS.ProcessEnv; timeout: number; wav: string; enDisco: boolean; modo: number }[] = [];
-  return { raiz, dictado, handy, llamadas };
+  const llamadas: { args: string[]; env: NodeJS.ProcessEnv; timeout: number; wav: string; enDisco: boolean; modo: number; modoCarpeta: number }[] = [];
+  return { runtime, trama, trabajos, handy, llamadas };
 }
 
 /** Un `handy` falso: anota lo que recibe, mira el WAV mientras "corre" y responde lo que se le pida. */
 function falso(
-  llamadas: { args: string[]; env: NodeJS.ProcessEnv; timeout: number; wav: string; enDisco: boolean; modo: number }[],
+  llamadas: { args: string[]; env: NodeJS.ProcessEnv; timeout: number; wav: string; enDisco: boolean; modo: number; modoCarpeta: number }[],
   responder: () => Promise<string> | string,
 ): EjecutarDictado {
   return async (_bin, args, o) => {
@@ -46,94 +47,99 @@ function falso(
     llamadas.push({
       args, env: o.env, timeout: o.timeout, wav: archivo,
       enDisco: existsSync(archivo), modo: existsSync(archivo) ? statSync(archivo).mode & 0o777 : -1,
+      modoCarpeta: statSync(path.dirname(archivo)).mode & 0o777,
     });
     return responder();
   };
 }
 
-test("el WAV y XDG_DATA_HOME quedan dentro de <raiz>/estado/dictado/ y el WAV es 0600", async (t) => {
-  const { raiz, dictado, handy, llamadas } = preparar(t);
+test("el WAV y XDG_DATA_HOME quedan en <runtime>/trama/privado-dictado-*, carpeta 0700 y WAV 0600", async (t) => {
+  const { runtime, trama, trabajos, handy, llamadas } = preparar(t);
   const texto = await transcribirPrivado(wav(), {
-    raiz, motores: [handy], modelo: "modelo-elegido", ejecutar: falso(llamadas, () => '{"text":"  hola mundo  "}'),
+    runtime, motores: [handy], modelo: "modelo-elegido", ejecutar: falso(llamadas, () => '{"text":"  hola mundo  "}'),
   });
   assert.equal(texto, "hola mundo");
   const [l] = llamadas;
-  assert.ok(l.wav.startsWith(dictado + path.sep), l.wav);
+  const trabajo = path.dirname(l.wav);
+  assert.equal(path.dirname(trabajo), trama);
+  assert.match(path.basename(trabajo), /^privado-dictado-/);
   assert.equal(l.enDisco, true);
   // En Windows no hay permisos POSIX (el archivo sale 0666) y Privado no existe ahí.
-  if (process.platform !== "win32") assert.equal(l.modo, 0o600);
-  assert.ok(l.env.XDG_DATA_HOME?.startsWith(dictado + path.sep), l.env.XDG_DATA_HOME);
-  assert.equal(path.basename(l.env.XDG_DATA_HOME ?? ""), "datos");
+  if (process.platform !== "win32") {
+    assert.equal(l.modo, 0o600);
+    assert.equal(l.modoCarpeta, 0o700);
+  }
+  assert.equal(l.env.XDG_DATA_HOME, path.join(trabajo, "datos"));
   assert.deepEqual(l.args.slice(l.args.indexOf("--model")), ["--model", "modelo-elegido"]);
   assert.equal(l.timeout, DICTADO_TIMEOUT_MS);
-  assert.equal(existsSync(dictado), false, "la carpeta de trabajo se borró al terminar");
+  assert.deepEqual(trabajos(), [], "la carpeta de trabajo se borró al terminar");
 });
 
 test("al fallar la carpeta se borra y el error es sólo el código, sin stderr ni rutas", async (t) => {
-  const { raiz, dictado, handy, llamadas } = preparar(t);
+  const { runtime, trama, trabajos, handy, llamadas } = preparar(t);
   const error = await transcribirPrivado(wav(), {
-    raiz, motores: [handy],
+    runtime, motores: [handy],
     ejecutar: falso(llamadas, () => {
-      throw Object.assign(new Error(`Command failed: /prueba/handy --transcribe-file ${raiz}/x.wav`), { code: 1, stderr: "stderr SECRETO" });
+      throw Object.assign(new Error(`Command failed: /prueba/handy --transcribe-file ${runtime}/x.wav`), { code: 1, stderr: "stderr SECRETO" });
     }),
   }).then(() => assert.fail("tenía que fallar"), (e: unknown) => e);
   assert.ok(error instanceof ErrorPrivadoDictado);
   assert.equal((error as ErrorPrivadoDictado).codigo, "dictado");
   assert.equal(error.message, "dictado");
-  assert.ok(!error.message.includes("SECRETO") && !error.message.includes(raiz));
-  assert.equal(existsSync(dictado), false);
+  assert.ok(!error.message.includes("SECRETO") && !error.message.includes(runtime));
+  assert.deepEqual(trabajos(), []);
 });
 
 test("al vencer el tiempo la carpeta se borra y el error sale como dictado", async (t) => {
-  const { raiz, dictado, handy, llamadas } = preparar(t);
+  const { runtime, trama, trabajos, handy, llamadas } = preparar(t);
   const error = await transcribirPrivado(wav(), {
-    raiz, motores: [handy],
+    runtime, motores: [handy],
     ejecutar: falso(llamadas, () => {
       throw Object.assign(new Error("muerto"), { killed: true, signal: "SIGKILL" });
     }),
   }).then(() => assert.fail("tenía que vencer"), (e: unknown) => e);
   assert.equal((error as ErrorPrivadoDictado).codigo, "dictado");
-  assert.equal(existsSync(dictado), false);
+  assert.deepEqual(trabajos(), []);
   assert.equal(llamadas.length, 1);
 });
 
 test("sin Handy el error es falta y no se llega a correr nada", async (t) => {
-  const { raiz, dictado, llamadas } = preparar(t);
-  const error = await transcribirPrivado(wav(), { raiz, motores: [], ejecutar: falso(llamadas, () => "") })
+  const { runtime, trabajos, llamadas } = preparar(t);
+  const error = await transcribirPrivado(wav(), { runtime, motores: [], ejecutar: falso(llamadas, () => "") })
     .then(() => assert.fail("tenía que faltar Handy"), (e: unknown) => e);
   assert.equal((error as ErrorPrivadoDictado).codigo, "falta");
   assert.equal(llamadas.length, 0);
-  assert.equal(existsSync(dictado), false);
+  assert.deepEqual(trabajos(), []);
 });
 
 test("un WAV que no es de 16 kHz no toca el disco", async (t) => {
-  const { raiz, dictado, handy, llamadas } = preparar(t);
-  const error = await transcribirPrivado(wav(1600, 8000), { raiz, motores: [handy], ejecutar: falso(llamadas, () => "x") })
+  const { runtime, trama, trabajos, handy, llamadas } = preparar(t);
+  const error = await transcribirPrivado(wav(1600, 8000), { runtime, motores: [handy], ejecutar: falso(llamadas, () => "x") })
     .then(() => assert.fail("tenía que rechazar el WAV"), (e: unknown) => e);
   assert.equal((error as ErrorPrivadoDictado).codigo, "dictado");
   assert.equal(llamadas.length, 0);
-  assert.equal(existsSync(dictado), false);
+  assert.deepEqual(trabajos(), []);
 });
 
 test("los restos de un dictado viejo se borran antes de empezar", async (t) => {
-  const { raiz, dictado, handy, llamadas } = preparar(t);
-  const viejo = path.join(dictado, "viejo");
+  const { runtime, trama, trabajos, handy, llamadas } = preparar(t);
+  const viejo = path.join(trama, "privado-dictado-viejo");
   mkdirSync(viejo, { recursive: true });
   writeFileSync(path.join(viejo, "dictado-anterior.wav"), "restos");
   let quedaba = true;
   await transcribirPrivado(wav(), {
-    raiz, motores: [handy], modelo: "m",
+    runtime, motores: [handy], modelo: "m",
     ejecutar: falso(llamadas, () => {
       quedaba = existsSync(viejo);
       return "hola";
     }),
   });
   assert.equal(quedaba, false, "el resto viejo ya no estaba cuando corrió Handy");
-  assert.equal(existsSync(dictado), false);
+  assert.deepEqual(trabajos(), []);
 });
 
 test("una transcripción a la vez: la segunda espera a que termine la primera", async (t) => {
-  const { raiz, handy } = preparar(t);
+  const { runtime, handy } = preparar(t);
   const orden: string[] = [];
   let liberar!: () => void;
   const cerrojo = new Promise<void>((ok) => { liberar = ok; });
@@ -145,8 +151,8 @@ test("una transcripción a la vez: la segunda espera a que termine la primera", 
     orden.push(`fin ${yo}`);
     return "x";
   };
-  const primera = transcribirPrivado(wav(), { raiz, motores: [handy], modelo: "m", ejecutar });
-  const segunda = transcribirPrivado(wav(), { raiz, motores: [handy], modelo: "m", ejecutar });
+  const primera = transcribirPrivado(wav(), { runtime, motores: [handy], modelo: "m", ejecutar });
+  const segunda = transcribirPrivado(wav(), { runtime, motores: [handy], modelo: "m", ejecutar });
   liberar();
   await Promise.all([primera, segunda]);
   assert.deepEqual(orden, ["inicio 1", "fin 1", "inicio 2", "fin 2"]);
@@ -166,4 +172,55 @@ test("con la bóveda cerrada, privado:transcribir contesta cerrada y no transcri
   assert.deepEqual(await m["privado:transcribir"](Uint8Array.of(1, 2)), { ok: false, error: "cerrada" });
   assert.deepEqual(await m["privado:transcribir"]("no es un WAV"), { ok: false, error: "falta" });
   assert.equal(llamadas, 0);
+});
+
+test("cerrar la bóveda corta a Handy, borra la carpeta de trabajo y descarta lo que esperaba", async (t) => {
+  const { runtime, handy, trabajos } = preparar(t);
+  let empezo!: () => void;
+  const corriendo = new Promise<void>((ok) => { empezo = ok; });
+  let corridas = 0;
+  const ejecutar: EjecutarDictado = (_bin, _args, o) => new Promise((_ok, mal) => {
+    corridas++;
+    o.signal?.addEventListener("abort", () => mal(new Error("cortado")));
+    empezo();
+  });
+  const opciones = { runtime, motores: [handy], modelo: "m", ejecutar };
+  const primera = assert.rejects(transcribirPrivado(wav(), opciones), { message: "dictado" });
+  const segunda = assert.rejects(transcribirPrivado(wav(), opciones), { message: "dictado" });
+  await corriendo;
+  limpiarDictados(runtime);
+  assert.deepEqual(trabajos(), []);
+  await Promise.all([primera, segunda]);
+  assert.equal(corridas, 1);
+});
+
+/** Todo lo que hay bajo `carpeta`, con el contenido de los archivos, sin seguir enlaces. */
+function foto(carpeta: string): string[] {
+  return readdirSync(carpeta).sort().flatMap((nombre) => {
+    const ruta = path.join(carpeta, nombre);
+    const e = lstatSync(ruta);
+    if (e.isDirectory()) return [ruta + "/", ...foto(ruta)];
+    return [e.isFile() ? `${ruta} ${readFileSync(ruta, "utf8")}` : ruta];
+  });
+}
+
+test("con enlaces plantados donde estaba la carpeta del dictado no se toca nada fuera", { skip: process.platform === "win32" }, async (t) => {
+  for (const plantado of ["estado", "estado/dictado"]) {
+    const { runtime, handy, llamadas } = preparar(t);
+    const boveda = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-boveda-"));
+    const afuera = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-afuera-"));
+    t.after(() => {
+      rmSync(boveda, { recursive: true, force: true });
+      rmSync(afuera, { recursive: true, force: true });
+    });
+    mkdirSync(path.join(afuera, "dictado", "u", "datos"), { recursive: true });
+    writeFileSync(path.join(afuera, "dictado", "u", "datos", "ajeno"), "no tocar");
+    mkdirSync(path.dirname(path.join(boveda, plantado)), { recursive: true });
+    symlinkSync(plantado === "estado" ? afuera : path.join(afuera, "dictado"), path.join(boveda, plantado));
+    const antes = [foto(boveda), foto(afuera)];
+    await transcribirPrivado(wav(), { runtime, motores: [handy], modelo: "m", ejecutar: falso(llamadas, () => "hola") });
+    limpiarDictados(runtime);
+    assert.deepEqual([foto(boveda), foto(afuera)], antes);
+    for (const ruta of [llamadas[0].wav, llamadas[0].env.XDG_DATA_HOME ?? ""]) assert.ok(ruta.startsWith(runtime + path.sep), ruta);
+  }
 });
