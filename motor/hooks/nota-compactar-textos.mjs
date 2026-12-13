@@ -104,6 +104,8 @@ export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = ""
 }
 
 export const TOPE_SESION = 8_000;
+/** Tope conjunto de `additionalContext` en el hook de Claude Code (que corta en 10 000 caracteres). */
+export const TOPE_HOOK = 9_500;
 
 const ORDEN_RECORTE_SESION = [/^hecho\b/i, /^integrado\b/i, /^pedidos\b/i];
 

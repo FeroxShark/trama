@@ -525,13 +525,33 @@ export async function decidir({
         rmdirSync(candadoDevuelta);
       } catch {}
     }
-    const { textoDevolucionNota, textoDevolucionSesion } = await cargarTextos();
+    const { textoDevolucionNota, textoDevolucionSesion, TOPE_HOOK, TOPE_SESION } = await cargarTextos();
     const idiomaFinal = idioma ?? idiomaDeLaApp(hilos);
     // La bitácora va primero (es la fuente de verdad de lo pendiente); la nota queda como complemento de lo que falte.
-    const partes = [];
-    if (sesionTxt) partes.push(textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion }));
-    if (nota) partes.push(textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo }));
-    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: partes.join("\n\n---\n\n") } };
+    // Claude Code corta `additionalContext` en 10 000 caracteres: entre las dos nunca pasan `TOPE_HOOK` (9 500).
+    let texto = "";
+    if (sesionTxt && nota) {
+      const sep = "\n\n---\n\n";
+      const disp = TOPE_HOOK - sep.length;
+      const baseSesion = 6_000;
+      const baseNota = disp - baseSesion;
+      const sPrueba = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: Math.min(TOPE_SESION, disp) });
+      const nPrueba = textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: disp });
+      let sFinal = sPrueba;
+      let nFinal = nPrueba;
+      if (sPrueba.length + sep.length + nPrueba.length > TOPE_HOOK) {
+        const topeS = nPrueba.length <= baseNota ? Math.min(TOPE_SESION, disp - nPrueba.length) : Math.min(baseSesion, sPrueba.length);
+        sFinal = sPrueba.length <= topeS ? sPrueba : textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: topeS });
+        const topeN = Math.max(0, disp - sFinal.length);
+        nFinal = nPrueba.length <= topeN ? nPrueba : textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: topeN });
+      }
+      texto = `${sFinal}${sep}${nFinal}`;
+    } else if (sesionTxt) {
+      texto = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: Math.min(TOPE_SESION, TOPE_HOOK) });
+    } else if (nota) {
+      texto = textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: TOPE_HOOK });
+    }
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: texto } };
   }
 
   // El `PostToolUse` de un subagente no debe copiar notas ajenas ni gastar `.pedida`/`.sugerida`.

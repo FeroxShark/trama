@@ -893,6 +893,63 @@ test("textoDevolucionSesion recorta primero Hecho, Integrado y Pedidos y conserv
   assert.match(out, /\[bitácora recortada a 8000 caracteres; completa en \/estado\/sesiones\/s1\.md\]/);
 });
 
+test("SessionStart(compact) reparte un tope conjunto < 10 000 entre bitácora y nota para que Claude Code no corte additionalContext", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "tope.jsonl");
+  const notas = path.join(dir, "notas");
+  const sesiones = path.join(dir, "sesiones");
+  mkdirSync(notas, { recursive: true });
+  mkdirSync(sesiones, { recursive: true });
+
+  const bitLarga = [
+    "# Sesión de lider · t1",
+    "",
+    "## Pendiente (1 abiertos)",
+    "- [ ] p1 · 12-13 10:00 · conservar esto",
+    "",
+    "## No perder",
+    "- dato critico",
+    "",
+    "## Hecho",
+    ...Array.from({ length: 30 }, (_, i) => `- hecho ${i} ${"h".repeat(300)}`),
+  ].join("\n");
+
+  // 1. Bitácora larga (~9 500) + nota media (3 500): antes sumaba ~11 570 y Claude Code cortaba en 10 000.
+  writeFileSync(path.join(sesiones, "t1.md"), bitLarga);
+  writeFileSync(path.join(notas, "t1.md"), `## Qué sigue\npaso exacto\n${"n".repeat(3_500)}`);
+  const r1 = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "t1", transcript: tr, hilos: dir, idioma: "es" });
+  const c1 = r1?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(c1.length > 0 && c1.length < 10_000, `t1 largo=${c1.length}`);
+  assert.match(c1, /conservar esto/);
+  assert.match(c1, /dato critico/);
+  assert.match(c1, /paso exacto/);
+
+  // 2. Bitácora corta + nota enorme: la bitácora queda entera y la nota usa el resto sin pasar 10 000.
+  writeFileSync(path.join(sesiones, "t2.md"), "# Sesión\n\n## Pendiente (1 abiertos)\n- [ ] p1 · breve\n");
+  writeFileSync(path.join(notas, "t2.md"), `## Objetivo\nnota larga\n${"m".repeat(10_500)}`);
+  const r2 = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "t2", transcript: tr, hilos: dir, idioma: "es" });
+  const c2 = r2?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(c2.length > 0 && c2.length < 10_000, `t2 largo=${c2.length}`);
+  assert.match(c2, /p1 · breve/);
+  assert.doesNotMatch(c2, /\[bitácora recortada/);
+  assert.match(c2, /\[nota recortada a /);
+
+  // 3. Bitácora enorme + nota corta: la nota queda entera y la bitácora se ajusta al resto sin pasar 10 000.
+  writeFileSync(path.join(sesiones, "t3.md"), bitLarga);
+  writeFileSync(path.join(notas, "t3.md"), "## Objetivo\nnota breve");
+  const r3 = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "t3", transcript: tr, hilos: dir, idioma: "es" });
+  const c3 = r3?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(c3.length > 0 && c3.length < 10_000, `t3 largo=${c3.length}`);
+  assert.match(c3, /nota breve$/);
+  assert.doesNotMatch(c3, /\[nota recortada/);
+
+  // 4. Sólo nota enorme en el hook: también queda por debajo de 10 000.
+  writeFileSync(path.join(notas, "t4.md"), "q".repeat(12_000));
+  const r4 = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "t4", transcript: tr, hilos: dir, idioma: "es" });
+  const c4 = r4?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(c4.length > 0 && c4.length < 10_000, `t4 largo=${c4.length}`);
+});
+
 test("con bitácora de sesión el pedido de nota no repite lo que ya está ahí", async () => {
   const dir = nuevoDir();
   const tr = path.join(dir, "p.jsonl");
