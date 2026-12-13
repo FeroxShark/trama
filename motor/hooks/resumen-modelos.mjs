@@ -70,20 +70,25 @@ function main() {
   // Un .cmd/.bat no se lanza directo (Node lo rechaza sin shell): va por el shell de la plataforma, con la ruta entre comillas.
   const cmd = /\.(cmd|bat)$/i.test(reparto);
   const r = cmd
-    ? spawnSync(`"${reparto}" --resumen --corto`, { shell: true, encoding: "utf8", timeout: 8000, windowsHide: true })
-    : spawnSync(reparto, ["--resumen", "--corto"], { encoding: "utf8", timeout: 8000, windowsHide: true });
+    ? spawnSync(`"${reparto}" --resumen --corto`, { shell: true, encoding: "utf8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+    : spawnSync(reparto, ["--resumen", "--corto"], { encoding: "utf8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   if (r.error || r.status !== 0) return;
   const salida = (r.stdout ?? "").replace(/\s+$/, "");
   if (salida) process.stdout.write(`${salida}\n`);
   if (/\(cupo de hace \d+ min\)/.test(salida)) refrescar(reparto, cmd);
 }
 
-/** Refresca la caché de cupo en segundo plano: proceso aparte, sin pipes, sin esperarlo (unref): no bloquea el arranque ni queda zombi. */
+/**
+ * Refresca la caché de cupo en segundo plano: proceso aparte, sin pipes, sin esperarlo (unref): no bloquea el arranque ni queda zombi.
+ * En Windows NO va `detached`: con DETACHED_PROCESS el `cmd` del .cmd abría su propia consola (la ventana con la ruta de reparto.cmd
+ * como título), y lo que el hijo escribía en stderr (los errores de PowerShell) caía ahí. Sin `detached` el hijo hereda la consola oculta del padre.
+ */
 function refrescar(reparto, cmd) {
   try {
+    const opciones = { detached: !win, stdio: "ignore", windowsHide: true };
     const hijo = cmd
-      ? spawn(`"${reparto}" --resumen`, { shell: true, detached: true, stdio: "ignore", windowsHide: true })
-      : spawn(reparto, ["--resumen"], { detached: true, stdio: "ignore", windowsHide: true });
+      ? spawn(`"${reparto}" --resumen`, { ...opciones, shell: true })
+      : spawn(reparto, ["--resumen"], opciones);
     hijo.on("error", () => {});
     hijo.unref();
   } catch {
