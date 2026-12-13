@@ -135,8 +135,9 @@ const PERMITIDAS: Record<string, string[]> = {
   // de la consulta van en `$XDG_RUNTIME_DIR/trama`, fuera de la bóveda.
   "privado/delegar.ts": [
     "abrirCanal › mkdir(carpeta)", "anotarConsulta › writeFileSync(fd)", "borrarConsultas › unlinkSync(join(c, `${chat}.jsonl`))",
-    "correrClaude › rm(carpeta)", "guardarAjustesConsulta › openSync(temporal)", "guardarAjustesConsulta › writeFileSync(fd)",
-    'guardarAjustesConsulta › renameSync(temporal, join(carpeta, "consultas.json"))', "guardarAjustesConsulta › unlinkSync(temporal)",
+    "correrClaude › rm(carpeta)", "escribirJson › openSync(temporal)", "escribirJson › writeFileSync(fd)",
+    "escribirJson › renameSync(temporal, join(carpeta, nombre))", "escribirJson › unlinkSync(temporal)",
+    "prepararCarpetaHost › readdirSync(carpeta)",
   ],
   "privado/guardian.ts": ['montado › readFileSync("/proc/self/mountinfo")'],
   "privado/manejadores.ts": [

@@ -5,7 +5,7 @@
 // agente no puede leer la lista, prenderse la función ni retocar lo que ya salió.
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { closeSync, constants, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
@@ -37,13 +37,59 @@ export const ESPERA_CLAUDE_MS = 10 * 60_000;
 const TOPE_PEDIDO = 64 * 1024;
 const TOPE_RESPUESTA = 100_000;
 const TOPE_REGISTRO = 8 * 1024 * 1024;
+/** Los pedidos que el filtro frena en un turno y todavía se anotan; los que siguen se contestan sin dejar tarjeta. */
+export const TOPE_FRENADOS = 5;
+/** La deja el host al armar `.anfitrion/`: sin ella, lo que haya adentro pudo escribirlo el agente (bóvedas de antes de la tapa). */
+const MARCA = "host";
 
 const SISTEMA = "Respondé la consulta que sigue, en su idioma. No tenés herramientas, archivos ni contexto adicional.";
 
 const noExiste = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
 
-/** La arma si falta (un enlace puesto ahí se aparta). Antes de cada encierro: tiene que haber dónde montar la tapa. */
+function leerJson(carpeta: string, nombre: string): any {
+  return JSON.parse(leerArchivoSinEnlaces(join(carpeta, nombre)));
+}
+
+/** Por un temporal y `rename`: un corte no deja el archivo a medias, y un enlace puesto ahí se reemplaza. */
+function escribirJson(carpeta: string, nombre: string, datos: unknown): void {
+  const temporal = join(carpeta, `.ajuste-${randomUUID()}.tmp`);
+  const fd = openSync(temporal, "wx", 0o600);
+  try {
+    writeFileSync(fd, JSON.stringify(datos) + "\n");
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    renameSync(temporal, join(carpeta, nombre));
+  } catch (error) {
+    unlinkSync(temporal);
+    throw error;
+  }
+}
+
+/**
+ * Arma `.anfitrion/` si falta (un enlace puesto ahí se aparta). Antes de cada encierro: tiene que haber dónde montar la
+ * tapa. Si la primera vez ya traía algo, no lo escribió el host: las consultas quedan apagadas.
+ */
 export function prepararCarpetaHost(raiz: string): void {
+  enCarpetaSinEnlaces(raiz, [CARPETA_HOST], true, (carpeta) => {
+    const hay = readdirSync(carpeta);
+    if (hay.includes(MARCA)) return;
+    if (hay.length) {
+      let prohibidas: string[] = [];
+      try {
+        prohibidas = normalizarProhibidas(leerJson(carpeta, "consultas.json")?.prohibidas);
+      } catch {
+        // Sin lista que rescatar.
+      }
+      try {
+        escribirJson(carpeta, "consultas.json", { activa: false, prohibidas });
+      } catch {
+        // Lo que ocupe ese lugar tampoco se puede leer: apagadas igual.
+      }
+    }
+    escribirJson(carpeta, MARCA, { v: 1 });
+  });
   enCarpetaSinEnlaces(raiz, [CARPETA_HOST, "consultas"], true, () => {});
 }
 
@@ -56,7 +102,10 @@ export function normalizarProhibidas(x: unknown): string[] {
 /** Sin archivo, apagada. Uno que no se entiende también apaga: perder la lista no puede dejar la puerta abierta. */
 export function leerAjustesConsulta(raiz: string): AjustesConsulta {
   try {
-    const j = enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => JSON.parse(leerArchivoSinEnlaces(join(c, "consultas.json"))));
+    const j = enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => {
+      leerJson(c, MARCA);
+      return leerJson(c, "consultas.json");
+    });
     if (!Array.isArray(j?.prohibidas)) return { activa: false, prohibidas: [] };
     return { activa: j.activa === true, prohibidas: normalizarProhibidas(j.prohibidas) };
   } catch {
@@ -65,24 +114,12 @@ export function leerAjustesConsulta(raiz: string): AjustesConsulta {
 }
 
 export function guardarAjustesConsulta(raiz: string, a: AjustesConsulta): void {
-  enCarpetaSinEnlaces(raiz, [CARPETA_HOST], true, (carpeta) => {
-    const temporal = join(carpeta, `.consultas-${randomUUID()}.tmp`);
-    const fd = openSync(temporal, "wx", 0o600);
-    try {
-      writeFileSync(fd, JSON.stringify(a) + "\n");
-    } finally {
-      closeSync(fd);
-    }
-    try {
-      renameSync(temporal, join(carpeta, "consultas.json"));
-    } catch (error) {
-      unlinkSync(temporal);
-      throw error;
-    }
-  });
+  prepararCarpetaHost(raiz);
+  enCarpetaSinEnlaces(raiz, [CARPETA_HOST], false, (c) => escribirJson(c, "consultas.json", a));
 }
 
 export function anotarConsulta(raiz: string, chat: string, c: Consulta): void {
+  prepararCarpetaHost(raiz);
   enCarpetaSinEnlaces(raiz, [CARPETA_HOST, "consultas"], true, (carpeta) => {
     const fd = abrirArchivoSinEnlaces(join(carpeta, `${chat}.jsonl`), constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND);
     try {
@@ -104,8 +141,13 @@ export function consultasDe(raiz: string, chat: string): Consulta[] {
   }
   const porId = new Map<string, Consulta>();
   for (const linea of texto.split("\n").filter(Boolean)) {
-    const c = JSON.parse(linea) as Consulta;
-    porId.set(c.id, c);
+    // Una línea cortada (se llenó el disco, se cerró a mitad) se saltea: no tira abajo el historial.
+    try {
+      const c = JSON.parse(linea) as Consulta;
+      porId.set(c.id, c);
+    } catch {
+      continue;
+    }
   }
   // Una que quedó «enviando» de una sesión cortada no va a tener respuesta.
   return [...porId.values()].map((c) => (c.estado === "enviando" ? { ...c, estado: "fallo" as const } : c));
@@ -218,6 +260,7 @@ type Pendiente = { c: Consulta; conexion: Socket; reloj: ReturnType<typeof setTi
 export function crearConsultas(d: DepsConsultas) {
   const pendientes = new Map<string, Pendiente>();
   const canales = new Set<() => void>();
+  const frenados = new Map<string, number>();
 
   const contestar = (conexion: Socket, ok: boolean, texto: string) => {
     if (conexion.writable) conexion.end(JSON.stringify({ ok, texto }));
@@ -243,6 +286,12 @@ export function crearConsultas(d: DepsConsultas) {
     if (p) cerrarCon(chat, p, { ...p.c, estado: "cancelada" }, "The consultation was cancelled.");
   }
 
+  /** Terminó el turno o se cerró el canal: cae lo pendiente y la cuenta de frenados vuelve a cero. */
+  function finDeTurno(chat: string): void {
+    frenados.delete(chat);
+    cancelar(chat);
+  }
+
   function recibir(chat: string, conexion: Socket, linea: string): void {
     let texto: unknown, paraQue: unknown;
     try {
@@ -261,6 +310,10 @@ export function crearConsultas(d: DepsConsultas) {
     };
     const motivo = revisarConsulta(texto, a.prohibidas, d.detector);
     if (motivo) {
+      const van = (frenados.get(chat) ?? 0) + 1;
+      frenados.set(chat, van);
+      // Un modelo en bucle no puede llenar el registro ni el chat.
+      if (van > TOPE_FRENADOS) return contestar(conexion, false, "Too many blocked consultations in this turn. Stop consulting and go on without it.");
       const frenada: Consulta = { ...c, estado: "frenada", motivo };
       anotarConsulta(d.raiz, chat, frenada);
       d.emitir(chat, frenada);
@@ -287,6 +340,7 @@ export function crearConsultas(d: DepsConsultas) {
 
   return {
     cancelar,
+    finDeTurno,
     pendiente(chat: string): Consulta | null {
       return pendientes.get(chat)?.c ?? null;
     },
@@ -347,7 +401,7 @@ export function crearConsultas(d: DepsConsultas) {
       await chmod(socket, 0o600);
       const cerrar = () => {
         if (!canales.delete(cerrar)) return;
-        cancelar(chat);
+        finDeTurno(chat);
         for (const c of conexiones) c.end();
         // Cerrar el servidor borra el archivo del socket.
         servidor.close();

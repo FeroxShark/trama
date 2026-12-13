@@ -60,7 +60,7 @@ export function AjustesConsultas({ Dato, puente, abierta }: { Dato: FilaDato; pu
     <>
       <Dato nombre="aj.privado.consultas" que="aj.privado.consultasQue">
         <div className="pn-sel">
-          <Interruptor activo={valores?.activa === true} disabled={!valores} aria-label={t("aj.privado.consultas")} alCambiar={(activa) => guardar({ activa })} />
+          <Interruptor activo={valores?.activa === true} disabled={!valores?.disponible} aria-label={t("aj.privado.consultas")} alCambiar={(activa) => guardar({ activa })} />
         </div>
         {!valores ? <span className="pn-nota">{t("aj.privado.consultasCerrada")}</span> : null}
         {valores && !valores.disponible ? (

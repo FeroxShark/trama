@@ -185,6 +185,12 @@ function sinErrorCrudo(e: Evento): Evento {
 export function crearPrivado(deps: Deps) {
   const { boveda } = deps;
   const raiz = boveda.raiz;
+  // Antes de que corra ningún agente: así la carpeta del host nace marcada.
+  try {
+    prepararCarpetaHost(raiz);
+  } catch {
+    // Se vuelve a intentar antes de cada encierro, que sin ella no se lanza.
+  }
   let vivo: Proceso | undefined;
   let turno: Turno | undefined;
   let preparando = false;
@@ -223,7 +229,7 @@ export function crearPrivado(deps: Deps) {
     turno = undefined;
     const { id } = proceso;
     for (const pedido of [...proceso.pedidos.keys()]) quitarPedido(proceso, pedido);
-    consultas?.cancelar(id);
+    consultas?.finDeTurno(id);
     try {
       registro.anotar(raiz, id, { t: "ev", e: fin, ts: Date.now() });
       if (completo) registro.tocar(raiz, id, { turnos: chatDe(id).turnos + 1 });
@@ -633,8 +639,10 @@ export function crearPrivado(deps: Deps) {
       try {
         if (vivo?.id === id) await detener(vivo);
         verificarAbierta();
-        leerRegistro(() => registro.borrarChat(raiz, id));
-        borrarConsultas(raiz, id);
+        leerRegistro(() => {
+          registro.borrarChat(raiz, id);
+          borrarConsultas(raiz, id);
+        });
         usadosPorChat.delete(id);
         deps.emitir({ tipo: "registro" });
       } finally {

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as servidorHttp } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hallarClaude } from "../electron/binario.ts";
 import { secretoEn } from "../electron/cli/pa/motores/privacidad.ts";
 import {
-  argvConsulta, consultasDe, correrClaude, crearConsultas, entornoConsulta, guardarAjustesConsulta, leerAjustesConsulta, prepararCarpetaHost,
+  anotarConsulta, argvConsulta, consultasDe, correrClaude, TOPE_FRENADOS, crearConsultas, entornoConsulta, guardarAjustesConsulta, leerAjustesConsulta, prepararCarpetaHost,
   type Consulta,
 } from "../electron/privado/delegar.ts";
 import { revisarConsulta, tienePalabra, TOPE_CONSULTA } from "../electron/privado/filtro.ts";
@@ -265,6 +265,41 @@ test("el filtro rechaza solo, lo anota y le dice el motivo al agente sin mostrar
   assert.deepEqual(m.falso.vistas(), []);
 });
 
+test("los frenados de un turno tienen tope: pasado, se contesta sin anotar ni dibujar; el turno que sigue cuenta de nuevo", linux, async (t) => {
+  const m = await montar(t);
+  const frenar = () => pedirPorSocket(m.socket, "qué pasa con acme").respuesta;
+  for (let i = 0; i < TOPE_FRENADOS; i++) assert.match((await frenar()).texto, /blocked the consultation/);
+  assert.match((await frenar()).texto, /Too many blocked/);
+  assert.equal(consultasDe(m.raiz, m.id).length, TOPE_FRENADOS);
+  assert.equal(m.tarjetas().length, TOPE_FRENADOS);
+  m.procesos[0].hijo.linea({ type: "result", is_error: false });
+  await m.privado.enviar(m.id, "sigo");
+  assert.match((await frenar()).texto, /blocked the consultation/);
+  assert.equal(consultasDe(m.raiz, m.id).length, TOPE_FRENADOS + 1);
+});
+
+test("una línea cortada en el registro de consultas no tira abajo el historial", (t) => {
+  const raiz = carpeta(t);
+  const c: Consulta = { id: "a", ts: 1, estado: "rechazada", texto: "hola", paraQue: "", modelo: null };
+  anotarConsulta(raiz, "chat", c);
+  appendFileSync(join(raiz, ".anfitrion", "consultas", "chat.jsonl"), '{"id":"b","ts\n');
+  anotarConsulta(raiz, "chat", { ...c, id: "c" });
+  assert.deepEqual(consultasDe(raiz, "chat").map((x) => x.id), ["a", "c"]);
+});
+
+test("lo que ya había en .anfitrion antes de que el host la armara deja las consultas apagadas, con su lista", (t) => {
+  const raiz = carpeta(t);
+  mkdirSync(join(raiz, ".anfitrion"));
+  writeFileSync(join(raiz, ".anfitrion", "consultas.json"), '{"activa":true,"prohibidas":["Acme"]}');
+  assert.deepEqual(leerAjustesConsulta(raiz), { activa: false, prohibidas: [] });
+  prepararCarpetaHost(raiz);
+  assert.deepEqual(leerAjustesConsulta(raiz), { activa: false, prohibidas: ["Acme"] });
+  // Lo que prende el host queda, también al volver a prepararla.
+  guardarAjustesConsulta(raiz, { activa: true, prohibidas: [] });
+  prepararCarpetaHost(raiz);
+  assert.equal(leerAjustesConsulta(raiz).activa, true);
+});
+
 test("la herramienta no pide permiso dos veces; el resto sí", linux, async (t) => {
   const m = await montar(t);
   m.privado.cambiarModo(m.id, "default");
@@ -341,6 +376,29 @@ function mcp(t: TestContext, cmd: string, args: string[]) {
 
 const MCP_FUENTE = fileURLToPath(new URL("../electron/privado/delegar-mcp.ts", import.meta.url));
 const consulta = { name: "consultar_claude", arguments: { pregunta: "¿Hola?", para_que: "probar" } };
+
+test("el MCP: cancelar una de dos llamadas iguales no corta el pedido compartido", linux, async (t) => {
+  const runtime = carpeta(t);
+  const raiz = carpeta(t);
+  const falso = claudeFalso(t);
+  guardarAjustesConsulta(raiz, { activa: true, prohibidas: [] });
+  const tarjetas: Consulta[] = [];
+  const chat = "11111111-2222-4333-8444-555555555555";
+  const consultas = crearConsultas({ raiz, runtime, claude: falso.binario, env: ENV_SUCIO, detector: secretoEn, emitir: (_c, x) => tarjetas.push(x) });
+  t.after(() => consultas.cerrar());
+  const canal = await consultas.abrirCanal(chat);
+  const c = mcp(t, process.execPath, [MCP_FUENTE, canal.socket]);
+  c.pedir(1, "tools/call", consulta);
+  c.pedir(2, "tools/call", consulta);
+  c.hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } }) + "\n");
+  // Contestado este `ping`, el MCP ya leyó la cancelación.
+  c.pedir(3, "ping");
+  await c.respuesta(3);
+  await esperarHasta(() => tarjetas.length > 0);
+  consultas.responder(chat, tarjetas[0].id, { ok: true, texto: tarjetas[0].texto, modelo: "sonnet" });
+  assert.equal((await c.respuesta(2)).result.content[0].text, "RESPUESTA");
+  assert.deepEqual(tarjetas.map((x) => x.estado), ["pendiente", "enviando", "respondida"]);
+});
 
 test("el MCP ofrece la herramienta y, con plazo (dsh), dice que sigue pendiente y la retoma sin pedir dos veces", linux, async (t) => {
   const runtime = carpeta(t);

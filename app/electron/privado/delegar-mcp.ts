@@ -87,6 +87,8 @@ function atender(m: Mensaje): void {
     const pedido = porLlamada.get(m.params?.requestId);
     if (!pedido) return;
     porLlamada.delete(m.params!.requestId);
+    // Otra llamada con los mismos argumentos espera la misma respuesta: la tarjeta sigue.
+    if ([...porLlamada.values()].includes(pedido)) return;
     for (const [clave, p] of enCurso) if (p === pedido) enCurso.delete(clave);
     pedido.cortar();
     return;
