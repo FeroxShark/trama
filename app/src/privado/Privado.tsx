@@ -6,7 +6,8 @@ import { ChatPrivado, errorPrivado, intentar } from "./ChatPrivado.tsx";
 import { marcarAbierto } from "./marca.ts";
 import { FilaModelo, useInfoModelo } from "./Modelo.tsx";
 import { publicarModelo } from "./modelo-vivo.ts";
-import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, PuentePrivado } from "./tipos.ts";
+import type { ChatPrivado as Chat, EstadoPrivado, EventoPrivado, Pantalla, PuentePrivado } from "./tipos.ts";
+import { controlarVista, VISTA_PENDIENTE, type EstadoVista } from "./vista.ts";
 import "./vista-privado.css";
 
 type Motivo = Extract<EventoPrivado, { tipo: "bloqueada" }>["motivo"];
@@ -256,7 +257,10 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
   const [falloBloqueo, setFalloBloqueo] = useState(false);
   const [formulario, renovarFormulario] = useState(0);
   const [sesion, setSesion] = useState(0);
+  const [vista, setVista] = useState<EstadoVista>(VISTA_PENDIENTE);
   const version = useRef(0);
+  const pantallaVista = useRef<Pantalla | null>(null);
+  const vistaCtrl = useRef<ReturnType<typeof controlarVista> | null>(null);
   // La barra lee esta marca (botón del pie, «Reportar un bug»): se pone cada vez que cambia si la bóveda está abierta.
   const abiertaEstado = estado?.abierta;
   useEffect(() => {
@@ -273,12 +277,15 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
     if (!r.ok) setError(r.error);
     else {
       if (r.estado.abierta) setSesion(actual);
-      setEstado(r.estado);
+      setEstado(r.estado.abierta && !r.estado.pantalla && pantallaVista.current
+        ? { ...r.estado, pantalla: pantallaVista.current }
+        : r.estado);
     }
   }, [puente]);
 
   const cerrarVista = useCallback((razon: Motivo) => {
     version.current++;
+    pantallaVista.current = null;
     setEstado((e) => ({ disponible: true, falta: [], bloqueoMin: 0, ...e, existe: true, abierta: false, pantalla: null }));
     setMotivo(razon);
     setError(null);
@@ -295,16 +302,38 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
     setClave(null);
     setOperacion(null);
     setFalloBloqueo(false);
+    pantallaVista.current = null;
+    setVista(VISTA_PENDIENTE);
     let vigente = true;
     const salir = puente.alEvento((e) => {
       if (!vigente) return;
       if (e.tipo === "bloqueada") cerrarVista(e.motivo);
-      if (e.tipo === "pantalla") setEstado((s) => s?.abierta ? { ...s, pantalla: e.pantalla } : s);
+      if (e.tipo === "pantalla") {
+        pantallaVista.current = e.pantalla;
+        setEstado((s) => s?.abierta ? { ...s, pantalla: e.pantalla } : s);
+      }
     });
+    const ctrl = controlarVista({
+      vista: (visible, seleccion) => puente.vista(visible, seleccion),
+      doc: typeof document === "undefined" ? null : document,
+      alCambiar(v) {
+        if (!vigente) return;
+        setVista(v);
+        if (v.lista) {
+          pantallaVista.current = v.pantalla;
+          if (v.pantalla !== null) setEstado((s) => s?.abierta ? { ...s, pantalla: v.pantalla } : s);
+        } else {
+          pantallaVista.current = null;
+        }
+      },
+    });
+    vistaCtrl.current = ctrl;
     void leer();
     return () => {
       vigente = false;
       version.current++;
+      vistaCtrl.current = null;
+      ctrl.cerrar();
       salir();
     };
   }, [puente, cerrarVista, leer]);
@@ -326,6 +355,8 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
       const r = await intentar(() => puente.abrir(frase));
       if (actual !== version.current) return;
       if (r.ok) {
+        pantallaVista.current = r.pantalla;
+        if (typeof document === "undefined" || !document.hidden) setVista({ lista: true, pantalla: r.pantalla, error: null });
         setSesion(actual);
         setEstado({ ...estado, abierta: true, pantalla: r.pantalla });
         setMotivo(null);
@@ -366,6 +397,12 @@ export function Privado({ puente }: { puente: PuentePrivado }) {
     {estado.falta.length > 0 && <p>{t("privado.falta", { requisitos: estado.falta.join(", ") })}</p>}
   </div>;
   else if (clave !== null) contenido = <Rescate clave={clave} continuar={() => setClave(null)} />;
+  else if (estado.abierta && !vista.lista) contenido = <div className="pv-forma">
+    {vista.error === null ? <p role="status">{t("privado.cargando")}</p> : <>
+      <p className="pv-error" role="alert">{errorPrivado(vista.error)}</p>
+      <button type="button" onClick={() => vistaCtrl.current?.pedir()}>{t("privado.reintentar")}</button>
+    </>}
+  </div>;
   else if (estado.abierta) contenido = <Abierto puente={puente} pantalla={estado.pantalla} sigueAbierto={sigueAbierto} bloquear={() => void bloquear()} />;
   else if (operacion === "bloquear" || falloBloqueo) contenido = <div className="pv-forma">
     <h1 className="pv-con-icono"><Lock size={20} aria-hidden /> {t("privado.titulo")}</h1>

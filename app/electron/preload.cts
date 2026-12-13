@@ -530,6 +530,7 @@ const trama = typeof process !== "undefined" && process.type === "renderer" && p
     adjuntar: (id: string, nombre: string, datos: Uint8Array) => invocar("privado:adjuntar", id, nombre, datos),
     transcribir: (wav: Uint8Array) => invocar("privado:transcribir", wav),
     tocar: () => void invocar("privado:tocar"),
+    vista: (visible: boolean, seleccion = false) => invocar("privado:vista", visible, seleccion),
     ajustes: () => invocar("privado:ajustes"),
     ajustar: (x: unknown) => invocar("privado:ajustar", x),
     cambiarFrase: (vieja: string, nueva: string) => invocar("privado:cambiarFrase", vieja, nueva),

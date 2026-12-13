@@ -17,6 +17,7 @@ registerHooks({
         shortCircuit: true,
         source: [
           "export const app = { on() {} };",
+          "export const clipboard = { selection: { clear() { globalThis.tramaPruebaClipboard?.push('selection'); } } };",
           "export const ipcMain = { handle(canal, fn) { globalThis.tramaPruebaHandlers.set(canal, fn); } };",
           "export const BrowserWindow = { getAllWindows: () => globalThis.tramaPruebaVentanas ?? [] };",
         ].join("\n"),
@@ -126,9 +127,14 @@ test("armado en Linux: cada privado:* anotado, y sólo atiende a una ventana de 
     sinVolcado: async () => true,
   };
   canales.armarCanalesPrivado(d);
-  for (const canal of ["privado:estado", "privado:abrir", "privado:bloquear", "privado:ajustar", "privado:listar"]) {
+  for (const canal of ["privado:estado", "privado:abrir", "privado:bloquear", "privado:ajustar", "privado:listar", "privado:vista"]) {
     assert.ok(anotados.has(canal), canal);
   }
+  const limpiezas: string[] = [];
+  (globalThis as Record<string, unknown>).tramaPruebaClipboard = limpiezas;
+  t.after(() => { delete (globalThis as Record<string, unknown>).tramaPruebaClipboard; });
+  assert.deepEqual(await anotados.get("privado:vista")!({ sender: web, senderFrame: principal }, false, true), { ok: true, pantalla: null });
+  assert.deepEqual(limpiezas, ["selection"]);
   // `privado:evento` es un aviso hacia la ventana (`on`), no un pedido: no se anota.
   assert.ok(!anotados.has("privado:evento"));
   // Una ventana de Trama con su marco principal: el manejador de verdad (sin bóveda abierta, `cerrada`).

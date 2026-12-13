@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -7,6 +7,7 @@ import { crearBloqueo } from "../electron/privado/bloqueo.ts";
 import { ErrorBoveda, type Sesion } from "../electron/privado/boveda.ts";
 import { alPedirBloqueo, pedirBloqueo, privadoAbierta } from "../electron/privado/estado.ts";
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
+import { mostrar as mostrarReal, ocultar as ocultarReal } from "../electron/privado/pantalla.ts";
 import type { Deps as DepsSesion } from "../electron/privado/sesion.ts";
 
 const frase = "frase de ejemplo";
@@ -289,6 +290,7 @@ test("los argumentos inválidos devuelven falta", async (t) => {
     m["privado:parar"]("no-es-uuid"), m["privado:borrar"](null),
     m["privado:adjuntar"](id, 12, Uint8Array.of(1)), m["privado:adjuntar"](false, "x", Uint8Array.of(1)),
     m["privado:adjuntar"](id, "x", [1]), m["privado:ajustar"]([]), m["privado:ajustar"]({ bloqueoMin: "5" }),
+    m["privado:vista"]("si"), m["privado:vista"](false, "si"),
     m["privado:cambiarFrase"]({}, frase), m["privado:cambiarFrase"](frase, null),
   ]);
   for (const error of errores) assert.deepEqual(error, falta);
@@ -422,4 +424,121 @@ test("bloquear con una revisión a medias espera a que termine antes de ocultar 
   assert.deepEqual(llamadas, [
     [{ tipo: "bloqueada", motivo: "pedido" }, true], ["líder", true], ["bóveda", true], "revisada", ["ocultar", true],
   ]);
+});
+
+test("privado:vista oculta, limpia selección según pedido, frena revisiones y vuelve a mostrar", async (t) => {
+  let reloj: (() => void) | undefined;
+  let limpiezas = 0;
+  const { m, llamadas } = preparar(t, (deps) => {
+    deps.limpiarSeleccion = () => {
+      limpiezas++;
+      llamadas.push("limpiarSeleccion");
+    };
+    deps.cada = (fn) => {
+      reloj = fn;
+      return () => {};
+    };
+  });
+  // Con la bóveda cerrada, vista(true) no toca pantalla y vista(false, true) igual limpia PRIMARY.
+  assert.deepEqual(await m["privado:vista"](true), { ok: true, pantalla: null });
+  assert.deepEqual(llamadas, []);
+  assert.deepEqual(await m["privado:vista"](false, true), { ok: true, pantalla: null });
+  assert.equal(limpiezas, 1);
+
+  assert.deepEqual(await m["privado:abrir"](frase), { ok: true, pantalla: "negro" });
+  llamadas.length = 0;
+  limpiezas = 0;
+
+  // Al salir sin selección: oculta pantalla y no limpia PRIMARY; la bóveda sigue abierta.
+  assert.deepEqual(await m["privado:vista"](false, false), { ok: true, pantalla: null });
+  assert.deepEqual(llamadas, [["ocultar", true]]);
+  assert.equal(limpiezas, 0);
+  assert.equal(privadoAbierta(), true);
+  assert.equal((m["privado:estado"]() as { abierta: boolean; pantalla: string | null }).abierta, true);
+  assert.equal((m["privado:estado"]() as { abierta: boolean; pantalla: string | null }).pantalla, null);
+
+  // Con la vista oculta, ni el reloj de 15 s ni el foco reponen la bandera.
+  llamadas.length = 0;
+  reloj!();
+  await m.revisarPantalla();
+  assert.deepEqual(llamadas, []);
+
+  // Al volver a la vista: espera pantalla.mostrar y devuelve la pantalla.
+  assert.deepEqual(await m["privado:vista"](true), { ok: true, pantalla: "negro" });
+  assert.deepEqual(llamadas, [["mostrar", true, true]]);
+  assert.equal((m["privado:estado"]() as { pantalla: string | null }).pantalla, "negro");
+
+  // Al salir con selección: oculta y limpia PRIMARY.
+  llamadas.length = 0;
+  assert.deepEqual(await m["privado:vista"](false, true), { ok: true, pantalla: null });
+  assert.deepEqual(llamadas, [["ocultar", true], "limpiarSeleccion"]);
+
+  // Cerrar la bóveda también limpia PRIMARY (y no vuelve a ocultar si ya estaba oculta).
+  llamadas.length = 0;
+  await m["privado:bloquear"]();
+  assert.ok(!llamadas.some((x) => Array.isArray(x) && x[0] === "ocultar"));
+  assert.ok(llamadas.includes("limpiarSeleccion"));
+});
+
+test("privado:vista(false) espera una revisión en curso antes de ocultar y no emite pantalla nueva", async (t) => {
+  const { promise, resolve } = Promise.withResolvers<"moonlight">();
+  const { promise: revisando, resolve: avisar } = Promise.withResolvers<void>();
+  let abierta = false;
+  const { m, llamadas } = preparar(t, (deps) => {
+    deps.limpiarSeleccion = () => { llamadas.push("limpiarSeleccion"); };
+    deps.pantalla.mostrar = async () => {
+      if (!abierta) return "negro";
+      avisar();
+      const r = await promise;
+      llamadas.push("revisada");
+      return r;
+    };
+  });
+  await m["privado:abrir"](frase);
+  abierta = true;
+  llamadas.length = 0;
+  const rev = m.revisarPantalla();
+  await revisando;
+  const ocultar = m["privado:vista"](false, true);
+  await new Promise(setImmediate);
+  assert.ok(!llamadas.some((x) => Array.isArray(x) && x[0] === "ocultar"));
+  resolve("moonlight");
+  assert.deepEqual(await ocultar, { ok: true, pantalla: null });
+  await rev;
+  assert.deepEqual(llamadas, ["revisada", ["ocultar", true], "limpiarSeleccion"]);
+});
+
+test("con la bóveda abierta y otra vista en pantalla no existe la bandera privado-visible", async (t) => {
+  let reloj: (() => void) | undefined;
+  let limpiezas = 0;
+  const { m, raiz } = preparar(t, (deps) => {
+    const dp = { ejecutar: async () => "[]", runtime: deps.sitio.runtime, pid: process.pid, hyprland: false };
+    deps.pantalla = {
+      mostrar: (negra) => mostrarReal(dp, negra),
+      ocultar: () => ocultarReal(dp),
+    };
+    deps.limpiarSeleccion = () => { limpiezas++; };
+    deps.cada = (fn) => { reloj = fn; return () => {}; };
+  });
+  const bandera = join(raiz, "trama", "privado-visible");
+  assert.equal(existsSync(bandera), false);
+  await m["privado:abrir"](frase);
+  assert.equal(existsSync(bandera), true);
+
+  // Otro chat en pantalla con la bóveda todavía abierta: desaparece la bandera.
+  await m["privado:vista"](false, false);
+  assert.equal(privadoAbierta(), true);
+  assert.equal(existsSync(bandera), false);
+
+  // Ni el reloj de 15 s ni el foco la vuelven a crear.
+  reloj!();
+  await m.revisarPantalla();
+  assert.equal(existsSync(bandera), false);
+
+  // Al volver a Privado reaparece; al bloquear desaparece y limpia selección.
+  assert.deepEqual(await m["privado:vista"](true), { ok: true, pantalla: "sin-soporte" });
+  assert.equal(existsSync(bandera), true);
+  await m["privado:bloquear"]();
+  assert.equal(existsSync(bandera), false);
+  assert.equal(limpiezas, 1);
 });

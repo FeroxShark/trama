@@ -24,7 +24,7 @@ export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 export interface PuentePrivado {
   estado(): Promise<EstadoPrivado>;
   crear(frase: string): Promise<Res<{ claveRescate: string }>>;
-  abrir(frase: string): Promise<Res<{ pantalla: Pantalla }>>;
+  abrir(frase: string): Promise<Res<{ pantalla: Pantalla | null }>>;
   bloquear(): Promise<void>;
   listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[] }>>;
   crearProyecto(nombre: string): Promise<Res>;
@@ -36,6 +36,7 @@ export interface PuentePrivado {
   adjuntar(id: string, nombre: string, datos: Uint8Array): Promise<Res<{ ruta: string }>>;
   transcribir(wav: Uint8Array): Promise<Res<{ texto: string }>>;
   tocar(): void;
+  vista(visible: boolean, seleccion?: boolean): Promise<Res<{ pantalla: Pantalla | null }>>;
   ajustes(): Promise<AjustesPrivado & { locales?: { id: string; nombre: string }[] }>;
   ajustar(x: Partial<AjustesPrivado>): Promise<Res>;
   cambiarFrase(vieja: string, nueva: string): Promise<Res>;

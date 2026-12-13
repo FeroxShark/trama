@@ -61,7 +61,9 @@ test("el preload sólo expone Privado en la ventana de Linux", () => {
   const privado = linux.globales.trama.privado!;
   assert.equal(linux.globales.hilos.privado, privado);
   assert.equal(privado.tocar(), undefined);
-  assert.deepEqual(linux.pedidos, [["privado:tocar"]]);
+  void privado.vista(true);
+  void privado.vista(false, true);
+  assert.deepEqual(linux.pedidos, [["privado:tocar"], ["privado:vista", true, false], ["privado:vista", false, true]]);
   // Navegador local y celular usan el mismo preload sin el proceso de Electron.
   for (const plataforma of [undefined, "win32"]) {
     const { globales } = cargar(plataforma);

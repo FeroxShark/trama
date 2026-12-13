@@ -23,12 +23,14 @@ type Ciclo = {
   sesion?: Sesion;
   privado?: Privado;
   bloqueo?: Bloqueo;
-  pantalla?: Pantalla;
+  pantalla?: Pantalla | null;
+  visible: boolean;
   mostrando?: boolean;
+  pantallaOp?: Promise<void>;
   revision?: Promise<void>;
   revisar?: () => Promise<void>;
   pararRevision?: () => void;
-  apertura?: Promise<Pantalla>;
+  apertura?: Promise<Pantalla | null>;
   cierre?: Promise<Exito | Fallo>;
 };
 
@@ -62,6 +64,8 @@ export type Deps = {
   /** Consulta opciones, estado y contexto del modelo local sin cargarlo en la GPU. */
   modeloInfo?(consulta: ConsultaModelo): Promise<InfoModelo>;
   pantalla: { mostrar(negra: boolean): Promise<Pantalla>; ocultar(): Promise<void> };
+  /** Limpia la selección PRIMARY al salir de Privado o al cerrar la bóveda. */
+  limpiarSeleccion?(): void;
   emitir(e: EventoPrivado | { tipo: "bloqueada"; motivo: string } | { tipo: "modelo" } | { tipo: "pantalla"; pantalla: Pantalla }): void;
   /** Repite `fn` cada `ms` hasta que se llame a lo que devuelve. Por defecto, `setInterval`. */
   cada?(fn: () => void, ms: number): () => void;
@@ -260,10 +264,18 @@ export function crearManejadores(deps: Deps) {
       await paso(() => actual.privado?.cerrar());
       await Promise.allSettled(adjuntosEnCurso);
       await paso(() => actual.sesion?.cerrar());
-      // Una revisión a medias volvería a poner la bandera después de ocultar.
+      // Una revisión o cambio de vista a medias volvería a poner la bandera después de ocultar.
       await actual.revision;
-      if (actual.mostrando) await paso(() => deps.pantalla.ocultar());
-      if (actual.sesion) marcarPrivado(false);
+      await actual.pantallaOp;
+      if (actual.mostrando) {
+        await paso(() => deps.pantalla.ocultar());
+        actual.mostrando = false;
+        actual.pantalla = null;
+      }
+      if (actual.sesion) {
+        await paso(() => deps.limpiarSeleccion?.());
+        marcarPrivado(false);
+      }
       cargandoModelo = false;
       errorModelo = false;
       ctxConocido = null;
@@ -287,12 +299,26 @@ export function crearManejadores(deps: Deps) {
   }
   alPedirBloqueo(pedirBloqueo);
 
-  /** Vuelve a mirar Moonlight y oscurece o aclara. De a una; si algo falla, queda como estaba hasta la próxima. */
-  function revisarCiclo(actual: Ciclo, negra: boolean): Promise<void> {
-    if (actual.cierre) return Promise.resolve();
-    return actual.revision ??= Promise.resolve().then(async () => {
-      const pantalla = await deps.pantalla.mostrar(negra);
-      if (actual.cierre || pantalla === actual.pantalla) return;
+  /** Serializa mostrar/ocultar sobre un ciclo para que un cambio de vista no se cruce con una revisión. */
+  function enPantalla<T>(actual: Ciclo, hacer: () => Promise<T>): Promise<T> {
+    const previo = actual.pantallaOp ?? Promise.resolve();
+    const turno = previo.then(hacer, hacer);
+    const fin = turno.then(() => {}, () => {});
+    actual.pantallaOp = fin;
+    void fin.then(() => {
+      if (actual.pantallaOp === fin) actual.pantallaOp = undefined;
+    });
+    return turno;
+  }
+
+  /** Vuelve a mirar Moonlight y oscurece o aclara. Sólo con la vista en pantalla; de a una. */
+  function revisarCiclo(actual: Ciclo): Promise<void> {
+    if (actual.cierre || !actual.visible) return Promise.resolve();
+    return actual.revision ??= enPantalla(actual, async () => {
+      if (actual.cierre || !actual.visible) return;
+      actual.mostrando = true;
+      const pantalla = await deps.pantalla.mostrar(leerAjustes(deps.rutaAjustes).pantallaNegra);
+      if (actual.cierre || !actual.visible || pantalla === actual.pantalla) return;
       actual.pantalla = pantalla;
       deps.emitir({ tipo: "pantalla", pantalla });
     }).catch(() => {}).finally(() => { actual.revision = undefined; });
@@ -333,7 +359,7 @@ export function crearManejadores(deps: Deps) {
       validarFrase(frase);
       if (ciclo || modificando) return fallo("abierta");
       const ajustes = leerAjustes(deps.rutaAjustes);
-      const actual: Ciclo = {};
+      const actual: Ciclo = { visible: true };
       ciclo = actual;
       actual.apertura = Promise.resolve().then(async () => {
         const sesion = actual.sesion = await partes.abrir(deps.sitio, frase);
@@ -341,10 +367,15 @@ export function crearManejadores(deps: Deps) {
         sesion.alCerrar((motivo) => {
           if (motivo === "murio") void cerrar(actual, motivo);
         });
-        if (actual.cierre) return "sin-soporte";
-        actual.mostrando = true;
-        actual.pantalla = await deps.pantalla.mostrar(ajustes.pantallaNegra);
-        if (actual.cierre) return actual.pantalla;
+        if (actual.cierre) return null;
+        await enPantalla(actual, async () => {
+          if (actual.cierre || !actual.visible) return;
+          actual.mostrando = true;
+          const p = await deps.pantalla.mostrar(leerAjustes(deps.rutaAjustes).pantallaNegra);
+          if (actual.cierre || !actual.visible) return;
+          actual.pantalla = p;
+        });
+        if (actual.cierre) return actual.pantalla ?? null;
         actual.privado = partes.crearPrivado({
           boveda: sesion, uid: deps.uid, gid: deps.gid, claude: deps.claude, sistema: deps.sistema,
           modelo: async () => {
@@ -375,9 +406,9 @@ export function crearManejadores(deps: Deps) {
           inactividadMs: ajustes.bloqueoMin * 60_000, topeTurnoMs: 30 * 60_000,
           bloquear: (motivo) => { void cerrar(actual, motivo); },
         });
-        actual.revisar = () => revisarCiclo(actual, ajustes.pantallaNegra);
+        actual.revisar = () => revisarCiclo(actual);
         actual.pararRevision = (deps.cada ?? cadaReloj)(() => void actual.revisar?.(), REVISAR_PANTALLA_MS);
-        return actual.pantalla;
+        return actual.pantalla ?? null;
       });
       try {
         const pantalla = await actual.apertura;
@@ -452,6 +483,39 @@ export function crearManejadores(deps: Deps) {
     "privado:tocar": () => intentar(() => {
       if (!ciclo?.cierre) ciclo?.bloqueo?.tocar();
       return exito;
+    }),
+    "privado:vista": (visible: unknown, seleccion?: unknown) => intentarAsync(async () => {
+      if (typeof visible !== "boolean" || (seleccion !== undefined && typeof seleccion !== "boolean")) return fallo("falta");
+      const actual = ciclo;
+      if (!visible) {
+        try {
+          if (actual && !actual.cierre) {
+            actual.visible = false;
+            await enPantalla(actual, async () => {
+              if (actual.visible || actual.cierre || !actual.mostrando) return;
+              await deps.pantalla.ocultar();
+              actual.mostrando = false;
+              actual.pantalla = null;
+            });
+          }
+        } finally {
+          if (seleccion) deps.limpiarSeleccion?.();
+        }
+        return { ...exito, pantalla: null };
+      }
+      if (!actual || actual.cierre) return { ...exito, pantalla: null };
+      actual.visible = true;
+      if (actual.apertura) await actual.apertura.catch(() => {});
+      if (actual.cierre || !actual.visible) return { ...exito, pantalla: null };
+      const pantalla = await enPantalla(actual, async () => {
+        if (actual.cierre || !actual.visible) return null;
+        actual.mostrando = true;
+        const p = await deps.pantalla.mostrar(leerAjustes(deps.rutaAjustes).pantallaNegra);
+        if (actual.cierre || !actual.visible) return null;
+        actual.pantalla = p;
+        return p;
+      });
+      return { ...exito, pantalla };
     }),
     "privado:ajustes": () => leerAjustes(deps.rutaAjustes),
     "privado:ajustar": (x: unknown) => intentarAsync(async () => {

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
 import { aplicar, reconstruir, vaciar } from "../src/privado/hilo.ts";
-import type { ItemPrivado } from "../src/privado/tipos.ts";
+import { controlarVista, haySeleccion, type DocVista, type EstadoVista } from "../src/privado/vista.ts";
+import type { ItemPrivado, Pantalla, Res } from "../src/privado/tipos.ts";
 
 type Evento = Extract<ItemPrivado, { t: "ev" }>["e"];
 const parcial = (texto: string): Evento => ({ tipo: "parcial", texto });
@@ -100,4 +101,135 @@ test("los archivos de la vista quedan aislados de los almacenes y canales de cha
       assert.match(ruta, importPermitido, nombre);
     }
   }
+});
+
+function docFalso() {
+  const oyentes = { visibilitychange: new Set<() => void>(), selectionchange: new Set<() => void>() };
+  let hidden = false;
+  let texto = "";
+  let campo: { selectionStart: number; selectionEnd: number } | null = null;
+  const doc: DocVista = {
+    get hidden() { return hidden; },
+    get activeElement() { return campo; },
+    getSelection: () => ({ isCollapsed: texto.length === 0, toString: () => texto }),
+    addEventListener(tipo, fn) { oyentes[tipo].add(fn); },
+    removeEventListener(tipo, fn) { oyentes[tipo].delete(fn); },
+  };
+  return {
+    doc,
+    oyentes,
+    ocultar(v: boolean) {
+      hidden = v;
+      for (const fn of [...oyentes.visibilitychange]) fn();
+    },
+    seleccionar(s: string) {
+      texto = s;
+      for (const fn of [...oyentes.selectionchange]) fn();
+    },
+    campo(inicio: number, fin: number) {
+      campo = { selectionStart: inicio, selectionEnd: fin };
+      for (const fn of [...oyentes.selectionchange]) fn();
+    },
+  };
+}
+
+test("controlarVista: pide vista(true) al montar y retiene la vista hasta la respuesta", async () => {
+  const { doc } = docFalso();
+  const pedidos: [boolean, boolean | undefined][] = [];
+  const estados: EstadoVista[] = [];
+  const { promise, resolve } = Promise.withResolvers<Res<{ pantalla: Pantalla | null }>>();
+  const ctrl = controlarVista({
+    doc,
+    vista(visible, seleccion) {
+      pedidos.push([visible, seleccion]);
+      return visible ? promise : Promise.resolve({ ok: true, pantalla: null });
+    },
+    alCambiar(e) { estados.push(e); },
+  });
+  assert.deepEqual(pedidos, [[true, undefined]]);
+  assert.deepEqual(estados, [{ lista: false, pantalla: null, error: null }]);
+
+  resolve({ ok: true, pantalla: "negro" });
+  await promise;
+  await Promise.resolve();
+  assert.deepEqual(estados.at(-1), { lista: true, pantalla: "negro", error: null });
+
+  ctrl.cerrar();
+  assert.deepEqual(pedidos, [[true, undefined], [false, false]]);
+});
+
+test("controlarVista: lleva selectionchange en memoria y limpia al desmontar o al ocultarse el documento", async () => {
+  const falso = docFalso();
+  const pedidos: [boolean, boolean | undefined][] = [];
+  const estados: EstadoVista[] = [];
+  const ctrl = controlarVista({
+    doc: falso.doc,
+    vista: async (visible, seleccion) => {
+      pedidos.push([visible, seleccion]);
+      return { ok: true, pantalla: visible ? "negro" : null };
+    },
+    alCambiar(e) { estados.push(e); },
+  });
+  await Promise.resolve();
+  assert.equal(estados.at(-1)?.lista, true);
+
+  // Seleccionar y luego soltar deja marcada la selección en memoria (PRIMARY ya la guardó).
+  falso.seleccionar("secreto");
+  assert.equal(haySeleccion(falso.doc), true);
+  falso.seleccionar("");
+  assert.equal(haySeleccion(falso.doc), false);
+
+  // Ocultar el documento avisa vista(false, true), retira la vista y resetea el indicador.
+  falso.ocultar(true);
+  assert.deepEqual(pedidos.at(-1), [false, true]);
+  assert.equal(estados.at(-1)?.lista, false);
+
+  // Al volver a mostrarse el documento pide vista(true) otra vez.
+  falso.ocultar(false);
+  assert.deepEqual(pedidos.at(-1), [true, undefined]);
+  assert.equal(estados.at(-1)?.lista, false);
+  await Promise.resolve();
+  assert.equal(estados.at(-1)?.lista, true);
+
+  // Al desmontar sin nueva selección pasa false; una selección en campo de texto sí cuenta.
+  falso.campo(2, 5);
+  assert.equal(haySeleccion(falso.doc), true);
+  ctrl.cerrar();
+  assert.deepEqual(pedidos.at(-1), [false, true]);
+  assert.equal(falso.oyentes.selectionchange.size, 0);
+  assert.equal(falso.oyentes.visibilitychange.size, 0);
+});
+
+test("controlarVista: con documento oculto al montar no pide vista(true), e ignora respuestas viejas", async () => {
+  const falso = docFalso();
+  falso.ocultar(true);
+  const pedidos: [boolean, boolean | undefined][] = [];
+  const estados: EstadoVista[] = [];
+  const pendiente = Promise.withResolvers<Res<{ pantalla: Pantalla | null }>>();
+  const ctrl = controlarVista({
+    doc: falso.doc,
+    vista(visible, seleccion) {
+      pedidos.push([visible, seleccion]);
+      return visible ? pendiente.promise : Promise.resolve({ ok: true, pantalla: null });
+    },
+    alCambiar(e) { estados.push(e); },
+  });
+  assert.deepEqual(pedidos, []);
+  assert.deepEqual(estados, [{ lista: false, pantalla: null, error: null }]);
+
+  // Al hacerse visible pide vista(true), pero desmontar antes de la respuesta la descarta y avisa false.
+  falso.ocultar(false);
+  assert.deepEqual(pedidos, [[true, undefined]]);
+  ctrl.cerrar();
+  assert.deepEqual(pedidos, [[true, undefined], [false, false]]);
+  pendiente.resolve({ ok: true, pantalla: "negro" });
+  await pendiente.promise;
+  await Promise.resolve();
+  assert.equal(estados.at(-1)?.lista, false);
+});
+
+test("Privado.tsx no pinta Abierto mientras vista.lista sea false", () => {
+  const fuente = readFileSync(new URL("../src/privado/Privado.tsx", import.meta.url), "utf8");
+  assert.match(fuente, /controlarVista\(/);
+  assert.match(fuente, /estado\.abierta\s*&&\s*!vista\.lista/);
 });

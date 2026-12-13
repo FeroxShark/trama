@@ -70,6 +70,7 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     adjuntar: falta,
     transcribir: falta,
     tocar: () => {},
+    vista: async (visible) => ({ ok: true, pantalla: visible && estado.abierta ? estado.pantalla : null }),
     ajustes: async () => ({ bloqueoMin: estado.bloqueoMin, pantallaNegra: false, local: null }),
     ajustar: falta,
     cambiarFrase: falta,

@@ -3,7 +3,7 @@
 // guardián, el modelo local, la pantalla (Hyprland) y el aviso a la ventana. Acá sí se importa `electron`; lo puro va
 // exportado y lo prueba tests/privado-canales.test.ts con Electron reemplazado. En otra plataforma no hay Privado:
 // la página recibe «no disponible».
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -220,6 +220,8 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
       mostrar: (negra) => mostrarPantalla(pantalla, negra),
       ocultar: () => ocultarPantalla(pantalla),
     },
+    // En Electron 44 la selección PRIMARY vive en `clipboard.selection`.
+    limpiarSeleccion: () => clipboard.selection?.clear(),
     emitir: (e) => {
       if (emisor && !emisor.isDestroyed()) emisor.send("privado:evento", e);
     },
