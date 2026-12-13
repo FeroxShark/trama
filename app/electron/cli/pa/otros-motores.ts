@@ -385,7 +385,13 @@ function gpuEnUso(estado: unknown, ignorarMoonlight = false): boolean {
 const GPU_OCUPADA = "hay un juego o una sesión de Moonlight en curso, así que Qwen 4 sigue apagado";
 const GPU_OCUPADA_JUEGO = "hay un juego en curso, así que Qwen 4 sigue apagado";
 
-export type OpcionesLevantarQwen4 = { ignorarMoonlight?: boolean; unit?: string; excluirAlias?: string };
+export type OpcionesLevantarQwen4 = {
+  ignorarMoonlight?: boolean;
+  unit?: string;
+  excluirAlias?: string;
+  /** Se avisa apenas `systemctl --user start <unit>` sale con éxito (estaba inactiva y la arrancó esta llamada). */
+  alArrancar?: (unit: string) => void;
+};
 export type CodigoFalloQwen4 = "gpu-ocupada" | "arranque" | "espera" | "modelo";
 export type ResultadoQwen4 = { ok: true } | { ok: false; codigo: CodigoFalloQwen4; motivo: string };
 
@@ -492,6 +498,7 @@ export async function levantarQwen4Estado(
   if (arrancar) {
     const arranque = await correr("systemctl", ["--user", "start", unit], { ...opciones, timeoutMs: ESPERA_QWEN4_MS });
     if (arranque.codigo !== 0) return { ok: false, codigo: "arranque", motivo: `no pude arrancar ${unit}` };
+    opcionesLevantar.alArrancar?.(unit);
   }
   while (true) {
     const queda = tope - Date.now();

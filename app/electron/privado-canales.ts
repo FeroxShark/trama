@@ -12,7 +12,8 @@ import { CANALES } from "./canales/contrato.ts";
 import { resolverClaude } from "./binario.ts";
 import { resolverDsh } from "./dsh.ts";
 import { recursosDe } from "./comandos-instalar.ts";
-import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, puedePrecargar, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
+import { depsModeloDeVerdad, elegirModeloPrivado, ErrorModelo, infoModeloPrivado, modeloPrivado, opcionesModeloPrivado, pararModeloPrivado, puedePrecargar, puertoLoopback, saludModelo, type DepsModelo, type DepsSeleccion } from "./privado-modelo.ts";
+import { log } from "./log.ts";
 import { configTrama } from "./rutas.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { idiomaGuardado, leerPreferencias } from "./preferencias.ts";
@@ -232,6 +233,33 @@ export function textoCorte(esperaba: boolean, idioma = idiomaGuardado()): string
     : "Privado se bloqueó y este turno se cortó: siguió 30 minutos sin que usaras la ventana. Mandá un mensaje para seguir.";
 }
 
+/** Al salir de Trama (`before-quit`): bloquea la bóveda y espera brevemente sólo si queda un `systemctl --user stop` en vuelo. */
+export function alSalirConParadas(
+  bloquear: () => unknown,
+  paradasEnCurso: ReadonlySet<Promise<void>>,
+  salir: () => void,
+  topeMs = 5000,
+): (e?: { preventDefault?: () => void }) => void {
+  let tope: NodeJS.Timeout | undefined;
+  let vencio = false;
+  return (e) => {
+    void bloquear();
+    if (vencio || !paradasEnCurso.size) return;
+    e?.preventDefault?.();
+    if (tope) return;
+    tope = setTimeout(() => {
+      vencio = true;
+      salir();
+    }, topeMs);
+    tope.unref();
+    void Promise.allSettled([...paradasEnCurso]).finally(() => {
+      clearTimeout(tope);
+      tope = undefined;
+      if (!vencio) salir();
+    });
+  };
+}
+
 /** Arma los canales `privado:*` en ipcMain. Llamarlo una vez (ventana-canales.ts). */
 export function armarCanalesPrivado(modelos?: DepsModelo): void {
   const canales = CANALES.filter(([canal, tipo]) => tipo === "invoke" && canal.startsWith("privado:")).map(([canal]) => canal);
@@ -292,6 +320,18 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     return sesion;
   };
 
+  // Paradas de modelo en vuelo: al cerrar Trama se les da un margen corto para que `systemctl --user stop` salga.
+  const paradasEnCurso = new Set<Promise<void>>();
+  const pararModelo = (unit: string) => {
+    const p = pararModeloPrivado(unit, modelosPrivado, (error) => {
+      log.escribir("aviso", "privado", `no se pudo parar ${unit}: ${error instanceof Error ? error.message : String(error)}`);
+    }).finally(() => {
+      paradasEnCurso.delete(p);
+    });
+    paradasEnCurso.add(p);
+    return p;
+  };
+
   const deps: Deps = {
     get sitio() {
       return sitio();
@@ -303,12 +343,13 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     sistema: sistemaDe(lstatSync, readlinkSync),
     dsh: () => carpetasDsh(env, home),
     consulta: { runtime, env, detector: secretoEn, mcp: () => mcpDeConsulta(env, home) },
-    modelo: async (local) => {
-      const m = await modeloPrivado(local, modelosPrivado);
+    modelo: async (local, alArrancar) => {
+      const m = await modeloPrivado(local, modelosPrivado, { alArrancar });
       // El encierro sólo llega al relevo del puerto del sitio: otro puerto no sirve.
       if (puertoLoopback(m.url) !== puertoAbierto) throw new ErrorModelo("modelo");
       return m;
     },
+    pararModelo,
     precargar: (local) => puedePrecargar(local, modelosPrivado),
     salud: (url) => saludModelo(url, modelosPrivado),
     modeloInfo: (consulta) => infoModeloPrivado(consulta.local, modelosPrivado, consulta),
@@ -351,8 +392,7 @@ export function armarCanalesPrivado(modelos?: DepsModelo): void {
     void manejadores.revisarPantalla();
   });
 
-  // Salir de Trama con la bóveda abierta la cierra ya (el guardián muere con su stdin y el montaje es del namespace).
-  app.on("before-quit", () => {
-    void manejadores["privado:bloquear"]();
-  });
+  // Salir de Trama con la bóveda abierta la cierra ya (el guardián muere con su stdin y el montaje es del namespace)
+  // y espera brevemente a que `systemctl --user stop` pare el modelo si lo arrancó Privado.
+  app.on("before-quit", alSalirConParadas(() => manejadores["privado:bloquear"](), paradasEnCurso, () => app.quit()));
 }

@@ -220,3 +220,37 @@ test("armado en Linux: cada privado:* anotado, y sólo atiende a una ventana de 
   assert.deepEqual(await anotados.get("privado:listar")!({ sender: web, senderFrame: {} }), falta);
   assert.deepEqual(await anotados.get("privado:listar")!({ sender: { mainFrame: {} }, senderFrame: {} }), falta);
 });
+
+test("alSalirConParadas: sin paradas no frena el cierre; con una en vuelo la espera y luego sale", async () => {
+  const paradas = new Set<Promise<void>>();
+  let bloqueos = 0;
+  let frenados = 0;
+  let salidas = 0;
+  const alSalir = canales.alSalirConParadas(
+    () => { bloqueos++; },
+    paradas,
+    () => { salidas++; },
+  );
+
+  // Sin paradas en vuelo: bloquea y no llama preventDefault.
+  alSalir({ preventDefault: () => { frenados++; } });
+  assert.deepEqual([bloqueos, frenados, salidas], [1, 0, 0]);
+
+  // Con una parada iniciada al bloquear: frena el quit hasta que termina, y luego vuelve a pedir quit.
+  const parada = Promise.withResolvers<void>();
+  const alSalirCon = canales.alSalirConParadas(
+    () => {
+      bloqueos++;
+      const p = parada.promise.finally(() => paradas.delete(p));
+      paradas.add(p);
+    },
+    paradas,
+    () => { salidas++; },
+  );
+  alSalirCon({ preventDefault: () => { frenados++; } });
+  assert.deepEqual([bloqueos, frenados, salidas], [2, 1, 0]);
+  parada.resolve();
+  await new Promise((ok) => setImmediate(ok));
+  assert.equal(salidas, 1);
+  assert.equal(paradas.size, 0);
+});

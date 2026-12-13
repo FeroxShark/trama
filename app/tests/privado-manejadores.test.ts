@@ -9,6 +9,8 @@ import { alPedirBloqueo, pedirBloqueo, privadoAbierta } from "../electron/privad
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
 import { mostrar as mostrarReal, ocultar as ocultarReal } from "../electron/privado/pantalla.ts";
 import type { Deps as DepsSesion } from "../electron/privado/sesion.ts";
+import { UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
+import { depsModeloDeVerdad, modeloPrivado, pararModeloPrivado, QWEN4_SC } from "../electron/privado-modelo.ts";
 import { esperarHasta } from "./esperar.ts";
 
 const frase = "frase de ejemplo";
@@ -670,4 +672,160 @@ test("si precargar bajaría otro modelo, se carga recién con el primer mensaje"
   assert.equal(cargas, 0);
   await lider().modelo();
   assert.equal(cargas, 1);
+});
+
+test("al bloquear por cualquier motivo para la unit sólo si la arrancó Privado, sin esperar ni fallar", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const caso of ["pedido", "inactividad", "tope", "oculta"] as const) {
+    await t.test(caso, async (sub) => {
+      const paradas: string[] = [];
+      let soltarParada!: () => void;
+      const cargado = Promise.withResolvers<void>();
+      const { m, lider } = preparar(sub, (deps) => {
+        deps.partes.crearBloqueo = crearBloqueo;
+        deps.precargar = async () => caso === "pedido";
+        deps.modelo = async (_local, alArrancar) => {
+          alArrancar?.(UNIT_QWEN4_SC);
+          cargado.resolve();
+          return { url: "http://127.0.0.1:1234", ctx: 4096, modelo: "local", effort: "bajo" };
+        };
+        deps.pararModelo = (unit) => {
+          paradas.push(unit);
+          return new Promise<void>((_ok, mal) => {
+            soltarParada = () => mal(new Error("fallo systemctl"));
+          });
+        };
+      });
+      await m["privado:abrir"](frase);
+      if (caso === "pedido") {
+        await cargado.promise;
+        // Bloquear cierra sin esperar a que termine pararModelo, y un rechazo posterior no rompe nada.
+        assert.deepEqual(await m["privado:bloquear"](), ok);
+      } else {
+        await lider().modelo();
+        if (caso === "inactividad") {
+          t.mock.timers.tick(15 * 60_000);
+        } else if (caso === "tope") {
+          await m["privado:enviar"](id, "hola");
+          pedirBloqueo("oculta");
+          t.mock.timers.tick(30 * 60_000);
+        } else {
+          pedirBloqueo("oculta");
+        }
+        await m["privado:bloquear"]();
+      }
+      assert.deepEqual(paradas, [UNIT_QWEN4_SC]);
+      assert.equal(privadoAbierta(), false);
+      soltarParada();
+      await new Promise((ok) => setImmediate(ok));
+    });
+  }
+});
+
+test("si el modelo ya estaba activo (no avisó alArrancar), bloquear no llama a pararModelo", async (t) => {
+  const paradas: string[] = [];
+  const { m } = preparar(t, (deps) => {
+    deps.pararModelo = (u) => { paradas.push(u); };
+  });
+  await m["privado:abrir"](frase);
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(await m["privado:bloquear"](), ok);
+  assert.deepEqual(paradas, []);
+});
+
+test("si se bloquea mientras la unit está arrancando, se para en cuanto termina de arrancar", async (t) => {
+  const paradas: string[] = [];
+  let avisarArranque!: (u: string) => void;
+  let resolverModelo!: () => void;
+  const { m } = preparar(t, (deps) => {
+    deps.modelo = (_local, alArrancar) => new Promise((ok) => {
+      avisarArranque = alArrancar!;
+      resolverModelo = () => ok({ url: "http://127.0.0.1:1234", ctx: 4096, modelo: "local", effort: "bajo" });
+    });
+    deps.pararModelo = (u) => { paradas.push(u); };
+  });
+  await m["privado:abrir"](frase);
+  assert.deepEqual(await m["privado:bloquear"](), ok);
+  assert.deepEqual(paradas, []);
+  avisarArranque(UNIT_QWEN4_SC);
+  resolverModelo();
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(paradas, [UNIT_QWEN4_SC]);
+});
+
+test("ciclo completo con systemctl falso: arrancada por Privado -> stop al bloquear; ya activa -> no stop", { skip: process.platform !== "linux" }, async (t) => {
+  const qwenUrl = "http://127.0.0.1:1234";
+  for (const yaActiva of [false, true]) {
+    await t.test(yaActiva ? "ya activa" : "arrancada por Privado", async (sub) => {
+      const home = mkdtempSync(join(tmpdir(), `privado-ciclo-unit-${yaActiva ? "activa" : "inactiva"}-`));
+      sub.after(() => rmSync(home, { recursive: true, force: true }));
+      const ruta = join(home, "modelos.json");
+      writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));
+      const xdg = join(home, "config");
+      mkdirSync(join(xdg, "systemd", "user"), { recursive: true });
+      writeFileSync(join(xdg, "systemd", "user", UNIT_QWEN4_SC), "");
+      const estadoArchivo = join(home, "estado");
+      const llamadas = join(home, "llamadas");
+      writeFileSync(estadoArchivo, yaActiva ? "active\n" : "inactive\n");
+      writeFileSync(llamadas, "");
+      writeFileSync(join(home, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
+      writeFileSync(join(home, "systemctl"), [
+        "#!/bin/sh",
+        'printf "%s\\n" "$*" >> "$LLAMADAS"',
+        'case "$2" in',
+        '  is-active)',
+        '    st=inactive',
+        '    [ -f "$ESTADO" ] && read -r st < "$ESTADO"',
+        '    printf "%s\\n" "$st"',
+        '    [ "$st" = active ] && exit 0 || exit 3',
+        '    ;;',
+        '  start)',
+        '    printf "active\\n" > "$ESTADO"',
+        '    exit 0',
+        '    ;;',
+        '  stop)',
+        '    printf "inactive\\n" > "$ESTADO"',
+        '    exit 0',
+        '    ;;',
+        'esac',
+      ].join("\n") + "\n", { mode: 0o700 });
+
+      sub.mock.method(globalThis, "fetch", async (url: string) => {
+        const activo = readFileSync(estadoArchivo, "utf8").trim() === "active";
+        if (url === `${qwenUrl}/v1/models`) {
+          return activo ? Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", QWEN4_SC] }] }) : new Response(null, { status: 503 });
+        }
+        if (url === `${qwenUrl}/slots`) return new Response(null, { status: 501 });
+        if (url === `${qwenUrl}/props`) return Response.json({ default_generation_settings: { n_ctx: 131072 } });
+        return new Response(null, { status: 404 });
+      });
+
+      const env = { TRAMA_MODELOS: ruta, HILOS_LLAMA_URL: qwenUrl, XDG_CONFIG_HOME: xdg, PATH: home, ESTADO: estadoArchivo, LLAMADAS: llamadas };
+      const dm = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
+      let cargaLista = false;
+      let paradaPromesa: Promise<void> | undefined;
+      const { m } = preparar(sub, (deps) => {
+        deps.modelo = async (local, alArrancar) => {
+          const r = await modeloPrivado(local, dm, { alArrancar });
+          cargaLista = true;
+          return r;
+        };
+        deps.pararModelo = (unit) => (paradaPromesa = pararModeloPrivado(unit, dm));
+      });
+      await m["privado:abrir"](frase);
+      await esperarHasta(() => cargaLista);
+      assert.deepEqual(await m["privado:bloquear"](), ok);
+      if (paradaPromesa) await paradaPromesa;
+      const registro = readFileSync(llamadas, "utf8");
+      if (yaActiva) {
+        assert.doesNotMatch(registro, /\bstart\b/);
+        assert.doesNotMatch(registro, /\bstop\b/);
+        assert.equal(readFileSync(estadoArchivo, "utf8").trim(), "active");
+      } else {
+        assert.match(registro, new RegExp(`--user start ${UNIT_QWEN4_SC}`));
+        assert.match(registro, new RegExp(`--user stop ${UNIT_QWEN4_SC}`));
+        assert.equal(readFileSync(estadoArchivo, "utf8").trim(), "inactive");
+      }
+    });
+  }
 });

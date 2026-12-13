@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
-import { puedePrecargar, unitsDeLista, anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { puedePrecargar, unitsDeLista, anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pararModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
@@ -674,4 +674,128 @@ test("la precarga no arranca una unit que bajaría otro Qwen activo", async () =
   assert.equal(await puedePrecargar(null, deps(async () => [sc, otra])), false);
   assert.equal(await puedePrecargar(null, deps(async () => { throw new Error("sin systemd"); })), false);
   assert.deepEqual(unitsDeLista(`  ${otra} loaded active running Qwen\n\n`), [otra]);
+});
+
+test("pararModeloPrivado sólo para si sigue activa y manda los errores al log sin tirar", async () => {
+  const paradas: string[] = [];
+  const errores: unknown[] = [];
+  await pararModeloPrivado(UNIT_QWEN4_SC, {
+    unitActiva: async () => false,
+    pararUnit: async (u) => { paradas.push(u); },
+  }, (e) => errores.push(e));
+  assert.deepEqual(paradas, []);
+  assert.deepEqual(errores, []);
+
+  await pararModeloPrivado(UNIT_QWEN4_SC, {
+    unitActiva: async () => true,
+    pararUnit: async (u) => { paradas.push(u); },
+  }, (e) => errores.push(e));
+  assert.deepEqual(paradas, [UNIT_QWEN4_SC]);
+  assert.deepEqual(errores, []);
+
+  await pararModeloPrivado(UNIT_QWEN4_SC, {
+    unitActiva: async () => true,
+    pararUnit: async () => { throw new Error("fallo stop"); },
+  }, (e) => errores.push(e));
+  assert.equal(errores.length, 1);
+  assert.match(String(errores[0]), /fallo stop/);
+});
+
+test("modeloPrivado avisa alArrancar en locales declarados sólo si su unit estaba inactiva", async () => {
+  for (const yaActiva of [false, true]) {
+    const arrancadas: string[] = [];
+    const { d } = dobles();
+    d.declarados = () => [{ id: "local-a", nombre: "local-a", archivos: ["modelos/local-a.gguf"], unit: "llama-local-a.service" }];
+    d.unitActiva = async () => yaActiva;
+    await modeloPrivado("local-a", d, { alArrancar: (u) => arrancadas.push(u) });
+    assert.deepEqual(arrancadas, yaActiva ? [] : ["llama-local-a.service"]);
+  }
+});
+
+test("con systemctl falso: avisa si la arrancó Privado y la para al salir; si ya estaba activa o falla stop no rompe", { skip: process.platform !== "linux" }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "trama-privado-parar-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, "modelos.json");
+  writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));
+  const xdg = join(home, "config");
+  mkdirSync(join(xdg, "systemd", "user"), { recursive: true });
+  writeFileSync(join(xdg, "systemd", "user", UNIT_QWEN4_SC), "");
+  const estadoArchivo = join(home, "estado");
+  const llamadas = join(home, "llamadas");
+  const fallarStop = join(home, "fallar-stop");
+  writeFileSync(join(home, "modo"), '#!/bin/sh\nprintf \'{"modos":[{"id":"rendimiento","gaming":{"activo":false}}]}\'\n', { mode: 0o700 });
+  writeFileSync(join(home, "systemctl"), [
+    "#!/bin/sh",
+    'printf "%s\\n" "$*" >> "$LLAMADAS"',
+    'case "$2" in',
+    '  is-active)',
+    '    st=inactive',
+    '    [ -f "$ESTADO" ] && read -r st < "$ESTADO"',
+    '    printf "%s\\n" "$st"',
+    '    [ "$st" = active ] && exit 0 || exit 3',
+    '    ;;',
+    '  start)',
+    '    printf "active\\n" > "$ESTADO"',
+    '    exit 0',
+    '    ;;',
+    '  stop)',
+    '    if [ -f "$FALLAR_STOP" ]; then printf "permiso denegado\\n" >&2; exit 1; fi',
+    '    printf "inactive\\n" > "$ESTADO"',
+    '    exit 0',
+    '    ;;',
+    'esac',
+  ].join("\n") + "\n", { mode: 0o700 });
+
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const activo = (() => { try { return readFileSync(estadoArchivo, "utf8").trim() === "active"; } catch { return false; } })();
+    if (url === `${qwen4.url}/v1/models`) {
+      return activo ? Response.json({ data: [{ id: "qwen4", aliases: ["qwen4", QWEN4_SC] }] }) : new Response(null, { status: 503 });
+    }
+    if (url === `${qwen4.url}/slots`) return new Response(null, { status: 501 });
+    if (url === `${qwen4.url}/props`) return Response.json({ default_generation_settings: { n_ctx: 131072 } });
+    return new Response(null, { status: 404 });
+  });
+
+  const env = {
+    TRAMA_MODELOS: ruta, HILOS_LLAMA_URL: qwen4.url, XDG_CONFIG_HOME: xdg, PATH: home,
+    ESTADO: estadoArchivo, LLAMADAS: llamadas, FALLAR_STOP: fallarStop,
+  };
+  const d = { ...depsModeloDeVerdad(env, home), declarados: () => [], sinVolcado: async () => true, anota: async () => false };
+
+  // 1) Inactiva -> Privado la arranca, avisa alArrancar y pararModeloPrivado corre stop.
+  writeFileSync(estadoArchivo, "inactive");
+  const arrancadas: string[] = [];
+  await modeloPrivado(null, d, { alArrancar: (u) => arrancadas.push(u) });
+  assert.deepEqual(arrancadas, [UNIT_QWEN4_SC]);
+  const errores: unknown[] = [];
+  await pararModeloPrivado(UNIT_QWEN4_SC, d, (e) => errores.push(e));
+  assert.deepEqual(errores, []);
+  assert.equal(readFileSync(estadoArchivo, "utf8").trim(), "inactive");
+  assert.ok(readFileSync(llamadas, "utf8").includes(`--user stop ${UNIT_QWEN4_SC}`));
+
+  // 2) Ya inactiva -> pararModeloPrivado no vuelve a llamar a stop.
+  writeFileSync(llamadas, "");
+  await pararModeloPrivado(UNIT_QWEN4_SC, d, (e) => errores.push(e));
+  assert.doesNotMatch(readFileSync(llamadas, "utf8"), /\bstop\b/);
+
+  // 3) Ya activa (o activating) al abrir -> no se llama a start ni a alArrancar.
+  writeFileSync(estadoArchivo, "active");
+  writeFileSync(llamadas, "");
+  arrancadas.length = 0;
+  await modeloPrivado(null, d, { alArrancar: (u) => arrancadas.push(u) });
+  assert.deepEqual(arrancadas, []);
+  assert.equal(readFileSync(llamadas, "utf8"), "");
+
+  // 4) Si estaba activating, tampoco arranca ni se apropia; pero pararModeloPrivado sí para una unit activating.
+  writeFileSync(estadoArchivo, "activating");
+  writeFileSync(llamadas, "");
+  await pararModeloPrivado(UNIT_QWEN4_SC, d, (e) => errores.push(e));
+  assert.match(readFileSync(llamadas, "utf8"), new RegExp(`--user stop ${UNIT_QWEN4_SC}`));
+
+  // 5) Si falla stop, pasa al log (alError) sin rechazar.
+  writeFileSync(estadoArchivo, "active");
+  writeFileSync(fallarStop, "1");
+  await pararModeloPrivado(UNIT_QWEN4_SC, d, (e) => errores.push(e));
+  assert.equal(errores.length, 1);
+  assert.match(String(errores[0]), /permiso denegado/);
 });

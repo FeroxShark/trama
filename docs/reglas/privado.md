@@ -151,9 +151,13 @@ los permisos de Claude Code no cuentan, el agente puede escribirlos.
 - Tampoco usa un servidor que guarde los prompts (`anotaPrompts`: `--slot-save-path`, `-v`/`--verbose`, `--log-file`,
   `--log-prompts*`, verbosidad mayor que 3 o sus variables `LLAMA_*`), mirando el `ExecStart` y el `Environment` de la unit
   de Qwen y el argv y el entorno del proceso que escucha. Llega como código `slots`.
-- **Precarga:** al abrir la bóveda se carga en segundo plano el modelo elegido; el primer mensaje espera esa misma carga.
+- **Precarga y apagado al bloquear:** al abrir la bóveda se carga en segundo plano el modelo elegido; el primer mensaje espera esa misma carga.
   No se precarga con otra unit `qwen-llama-server*` activa o arrancando (`puedePrecargar`): las units se declaran
   `Conflicts=` y la precarga la bajaría; ahí se carga recién con el primer mensaje.
+  Si la unit estaba inactiva y la arrancó Privado (en la precarga o con el primer mensaje), queda anotada en el ciclo;
+  al cerrar el ciclo (a mano, por inactividad, por tope, al ocultar/cerrar o al salir de Trama), si sigue activa se la
+  para con `systemctl --user stop <unit>` (`pararModeloPrivado`) sin esperar a que termine para cerrar la bóveda (los
+  errores van al log, nunca a la ventana como fallo de bloqueo). Una unit que ya estaba activa no se toca.
   El estado viaja por `privado:evento` como `{ tipo: "modelo", estado: "cargando"|"listo"|"error", desde }` (ms), y
   `privado:modelo-info` suma `desde` mientras carga.
 - Con un turno en curso, `sesion.ts` sondea `/health` cada 3 s (`saludModelo`); tras 3 fallos seguidos (sin respuesta o

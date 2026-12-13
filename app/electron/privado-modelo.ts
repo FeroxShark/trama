@@ -50,7 +50,7 @@ export class ErrorModelo extends Error {
   }
 }
 
-type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos"> & Partial<Pick<LocalDef, "dshId" | "ctxDefecto">>;
+type LocalDeclarado = Pick<LocalDef, "id" | "nombre" | "url" | "archivos"> & Partial<Pick<LocalDef, "dshId" | "ctxDefecto" | "unit">>;
 type Qwen4 = { url: string; modelo: string };
 
 export const QWEN4_SC = "qwen4-sincensura";
@@ -104,7 +104,11 @@ export type DepsSeleccion = {
 /** Los archivos, la carga y las consultas al servidor se reemplazan por dobles en los tests. */
 export type DepsModelo = DepsSeleccion & {
   asegurar(id: string): Promise<{ url: string; ctx: number; niveles?: readonly string[] }>;
-  levantarQwen4(local: Qwen4, unit?: string): Promise<void>;
+  levantarQwen4(local: Qwen4, unit?: string, alArrancar?: (unit: string) => void): Promise<void>;
+  /** `true` si la unit de systemd está activa o arrancando (`active`/`activating`). */
+  unitActiva?(unit: string): Promise<boolean>;
+  /** Para la unit de systemd (`systemctl --user stop <unit>`). */
+  pararUnit?(unit: string): Promise<void>;
   /** GET al servidor: el código de estado, o `null` si no contesta. El cuerpo no se lee. */
   sondear(url: string): Promise<number | null>;
   leerCtx(url: string): Promise<number | null>;
@@ -167,6 +171,28 @@ const PAGINA = 4096;
 function salidaDe(cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((ok, mal) => {
     execFile(cmd, args, { windowsHide: true, timeout: 5000, ...(env ? { env } : {}) }, (error, salida) => (error ? mal(error) : ok(String(salida))));
+  });
+}
+
+/** `true` si `systemctl --user is-active <unit>` contesta `active` o `activating` (este último sale con código 3). */
+function unitEstaActiva(unit: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
+  return new Promise((ok, mal) => {
+    execFile("systemctl", ["--user", "is-active", unit], { windowsHide: true, timeout: 5000, ...(env ? { env } : {}) }, (error, salida) => {
+      const estado = String(salida).trim();
+      if (estado === "active" || estado === "activating") return ok(true);
+      if (!error || (!error.killed && typeof error.code === "number")) return ok(false);
+      mal(error);
+    });
+  });
+}
+
+function pararUnitDeVerdad(unit: string, env?: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise((ok, mal) => {
+    execFile("systemctl", ["--user", "stop", unit], { windowsHide: true, timeout: 60_000, ...(env ? { env } : {}) }, (error, _salida, stderr) => {
+      if (!error) return ok();
+      const detalle = String(stderr ?? "").trim();
+      mal(detalle ? new Error(`${error.message}: ${detalle}`) : error);
+    });
   });
 }
 
@@ -267,11 +293,13 @@ export function depsModeloDeVerdad(env = process.env, home = homedir()): DepsMod
       modelo: QWEN4_SC,
     }),
     asegurar: (id) => asegurarLocal(id),
-    levantarQwen4: async (local, unit) => {
+    levantarQwen4: async (local, unit, alArrancar) => {
       const excluirAlias = unit !== UNIT_QWEN4_SC ? QWEN4_SC : undefined;
-      const r = await levantarQwen4Estado({ env, home, plat }, local, { ignorarMoonlight: true, unit, excluirAlias });
+      const r = await levantarQwen4Estado({ env, home, plat }, local, { ignorarMoonlight: true, unit, excluirAlias, alArrancar });
       if (!r.ok) throw new ErrorModelo(r.codigo);
     },
+    unitActiva: (unit) => (process.platform !== "linux" ? Promise.resolve(false) : unitEstaActiva(unit, env)),
+    pararUnit: (unit) => (process.platform !== "linux" ? Promise.resolve() : pararUnitDeVerdad(unit, env)),
     sondear: async (url) => {
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
@@ -486,7 +514,34 @@ async function leerCtxConReintento(propsUrl: string, d: Pick<DepsModelo, "leerCt
   }
 }
 
-export async function modeloPrivado(local: string | null, d: DepsModelo = depsModeloDeVerdad()): Promise<ModeloPrivado> {
+export type OpcionesModeloPrivado = {
+  /** Se avisa si Privado arrancó la unit de systemd del modelo (estaba inactiva antes). */
+  alArrancar?: (unit: string) => void;
+};
+
+/**
+ * Para la unit del modelo local si sigue activa o arrancando. Los errores van a `alError` (el log) y nunca
+ * rechazan: parar el modelo no puede trabar ni hacer fallar el bloqueo de Privado.
+ */
+export async function pararModeloPrivado(
+  unit: string,
+  d: Pick<DepsModelo, "unitActiva" | "pararUnit"> = depsModeloDeVerdad(),
+  alError?: (error: unknown) => void,
+): Promise<void> {
+  if (!unit || !d.pararUnit) return;
+  try {
+    if (d.unitActiva && !(await d.unitActiva(unit))) return;
+    await d.pararUnit(unit);
+  } catch (error) {
+    alError?.(error);
+  }
+}
+
+export async function modeloPrivado(
+  local: string | null,
+  d: DepsModelo = depsModeloDeVerdad(),
+  opciones: OpcionesModeloPrivado = {},
+): Promise<ModeloPrivado> {
   let resultado: ModeloPrivado;
   let estado: number | null;
   let unit: string | undefined;
@@ -497,7 +552,7 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
       const { url, modelo } = elegido.local;
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
       unit = unitDeQwen(elegido.tipo);
-      await d.levantarQwen4(elegido.local, unit);
+      await d.levantarQwen4(elegido.local, unit, opciones.alArrancar);
       estado = await d.sondear(new URL("/slots", url).href);
       const propsUrl = new URL("/props", url).href;
       const ctx = estado === 200 ? null : await leerCtxConReintento(propsUrl, d);
@@ -505,8 +560,13 @@ export async function modeloPrivado(local: string | null, d: DepsModelo = depsMo
       const ctxFinal = ctx ?? (estado === 200 ? CTX_QWEN4_DEFECTO : await ctxReservaQwen4(elegido.tipo, d));
       resultado = { url, ctx: ctxFinal, modelo, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };
     } else {
-      const { id } = elegido.local;
+      const { id, unit: unitLocal } = elegido.local;
+      // Si no se puede comprobar si estaba activa, no se asume que la arrancó Privado.
+      const yaActiva = unitLocal && d.unitActiva && opciones.alArrancar
+        ? await d.unitActiva(unitLocal).catch(() => true)
+        : true;
       const { url, ctx, niveles } = await d.asegurar(id);
+      if (unitLocal && !yaActiva) opciones.alArrancar?.(unitLocal);
       if (puertoLoopback(url) === null) throw new ErrorModelo("modelo");
       estado = await d.sondear(new URL("/slots", url).href);
       resultado = { url, ctx, modelo: id, effort: EFFORT, ...(niveles?.length ? { niveles } : {}) };

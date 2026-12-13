@@ -41,6 +41,8 @@ type Ciclo = {
   pararRevision?: () => void;
   apertura?: Promise<Pantalla | null>;
   cierre?: Promise<Exito | Fallo>;
+  /** Units del modelo local que estaban inactivas y arrancó este ciclo de Privado. */
+  unitsArrancadas?: Set<string>;
 };
 
 export type InfoModelo = {
@@ -77,7 +79,9 @@ export type Deps = {
   dsh?(): CarpetasDsh | FaltaDsh;
   /** Lo que «Consultar a Claude» necesita del host (ver sesion.ts). */
   consulta?: DepsSesion["consulta"];
-  modelo(local: string | null): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
+  modelo(local: string | null, alArrancar?: (unit: string) => void): Promise<{ url: string; ctx: number; modelo: string; effort: string; niveles?: readonly string[] }>;
+  /** Para la unit del modelo local si la arrancó Privado y sigue activa. No se espera al bloquear ni puede hacerlo fallar. */
+  pararModelo?(unit: string): Promise<void> | void;
   /** `false`: cargar al abrir bajaría otro modelo que está andando; se carga con el primer mensaje. Sin esto, se precarga. */
   precargar?(local: string | null): Promise<boolean>;
   /** `true` si el modelo contesta: se mira mientras corre un turno. */
@@ -254,6 +258,36 @@ export function crearManejadores(deps: Deps) {
   let nivelesConocidos: readonly string[] | undefined;
   const adjuntosEnCurso = new Set<Promise<string>>();
 
+  function pararUnaUnit(unit: string): void {
+    if (!deps.pararModelo) return;
+    try {
+      void Promise.resolve(deps.pararModelo(unit)).catch(() => {});
+    } catch {
+      // Parar el modelo no puede impedir ni hacer fallar el bloqueo.
+    }
+  }
+
+  function pararModelos(actual: Ciclo): void {
+    const units = actual.unitsArrancadas;
+    if (!units?.size) return;
+    actual.unitsArrancadas = undefined;
+    for (const unit of units) pararUnaUnit(unit);
+  }
+
+  function registrarUnitArrancada(actual: Ciclo, unit: string): void {
+    if (!unit) return;
+    if (!actual.cierre) {
+      (actual.unitsArrancadas ??= new Set()).add(unit);
+      return;
+    }
+    // Si la bóveda se bloqueó mientras la unit arrancaba y ya se volvió a abrir, pasa a ese ciclo; si no, se para ya.
+    if (ciclo && !ciclo.cierre) {
+      (ciclo.unitsArrancadas ??= new Set()).add(unit);
+      return;
+    }
+    pararUnaUnit(unit);
+  }
+
   function cerrar(actual: Ciclo, motivo?: string): Promise<Exito | Fallo> {
     if (actual.cierre) return actual.cierre;
     let resolver!: (resultado: Exito | Fallo) => void;
@@ -266,6 +300,7 @@ export function crearManejadores(deps: Deps) {
       } catch {
         // El dictado no puede impedir el bloqueo.
       }
+      pararModelos(actual);
       // Un pedido durante la apertura también recoge los recursos que todavía se están abriendo.
       if (actual.apertura) await actual.apertura.catch(() => {});
       let resultado: Exito | Fallo = exito;
@@ -362,7 +397,7 @@ export function crearManejadores(deps: Deps) {
     return esta.promesa = (async () => {
       let estado: "listo" | "error" = "error";
       try {
-        const m = await deps.modelo(local);
+        const m = await deps.modelo(local, (unit) => registrarUnitArrancada(actual, unit));
         estado = "listo";
         if (vigente()) {
           ctxConocido = m.ctx;
