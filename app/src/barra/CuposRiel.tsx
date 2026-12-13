@@ -264,7 +264,8 @@ function Linea({ l, cuentas, alCambiar, titulo }: { l: LineaRiel; cuentas: Lista
   );
 }
 
-export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {}) {
+/** `soloEsta`: lo abierto corre en otra máquina y estos cupos son los de ésta: se dice. */
+export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCupo; soloEsta?: boolean } = {}) {
   useIdioma();
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
@@ -313,7 +314,8 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
     c.sinTope
       ? t("riel.sinTopeTip", { motor: c.nombre })
       : [c.h5, c.sem].flatMap((v) => (v ? [v.pct === null ? t("riel.anilloSinDato", { ventana: v.nombre }) : t("riel.anilloTipSolo", { ventana: v.nombre, pct: Math.round(v.pct) })] : [])).join("; ");
-  const aria = t("riel.cuposAria", { lista: columnas.map(dice).join("; ") });
+  const lista = t("riel.cuposAria", { lista: columnas.map(dice).join("; ") });
+  const aria = soloEsta ? `${t("riel.usoEsta")}. ${lista}` : lista;
   const verPlan = () => {
     setAbierto(false);
     abrirAjustes("cupos");
@@ -323,7 +325,9 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
     <div ref={caja} className="cupos-riel" data-fallo={fallo ? "" : undefined}>
       <div className="uso-cab">
         <span className="uso-titulo">{t("riel.uso")}</span>
-        <span className="uso-leyenda">{t("riel.usoLeyenda")}</span>
+        <span className="uso-leyenda" data-esta={soloEsta ? "" : undefined}>
+          {soloEsta ? t("riel.usoEsta") : t("riel.usoLeyenda")}
+        </span>
         <PerfilRiel alAbrir={() => setAbierto(false)} />
       </div>
       <button
@@ -352,6 +356,7 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
               ) : null}
             </span>
             <span className="uso-mini" aria-hidden="true">
+              {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
               {peor ? (
                 <span className="uso-peor" data-nivel={peor.nivel !== "ok" ? peor.nivel : undefined}>
                   {peor.nivel !== "ok" ? <IcAtencion strokeWidth={2.5} /> : null}
@@ -384,6 +389,7 @@ export function CuposRiel({ contexto }: { contexto?: EntradaContextoCupo } = {})
           <header className="v-cab">
             <div className="v-tit">
               <h2>{t("cupos.titulo")}</h2>
+              {soloEsta ? <span className="v-act">{t("riel.usoEsta")}</span> : null}
               <Reloj pintor={actualizado} className="v-act" data-fallo={fallo ? "" : undefined} role={fallo ? "alert" : undefined} />
             </div>
             <button type="button" className="releer" aria-label={t("uso.releer")} data-tip={t("uso.releer")} disabled={pausa || uso === undefined} onClick={releer}>

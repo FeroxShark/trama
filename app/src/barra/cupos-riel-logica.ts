@@ -414,3 +414,6 @@ export function elegirContextoCupo(entrada: EntradaContextoCupo): ContextoCupo {
   }
   return mejor ?? { proveedor: "claude", modelo: null, cuenta: null };
 }
+
+/** ¿Lo abierto corre en otra máquina? Los cupos que se ven son siempre los de ésta, y entonces hay que decirlo. */
+export const abiertoEnOtra = (abierta: string | null | undefined, esta: string): boolean => !!abierta && abierta !== esta;

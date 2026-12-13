@@ -585,6 +585,16 @@
   width: 6.875rem;
   text-align: right;
 }
+.uso-leyenda[data-esta] {
+  color: var(--texto);
+  font-weight: 600;
+}
+.uso-esta {
+  font-size: var(--letra-2);
+  font-weight: 600;
+  line-height: 1rem;
+  white-space: nowrap;
+}
 .uso-cab .perfil-riel {
   position: absolute;
   top: 0;

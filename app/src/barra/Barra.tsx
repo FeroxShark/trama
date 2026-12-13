@@ -162,7 +162,7 @@ import { huboCambio } from "../hilo/cambios";
 import { alLeerVista, vueltaInicial } from "../volver";
 import { copiarConAviso } from "../copiar";
 import { CuposRiel } from "./CuposRiel";
-import type { EntradaContextoCupo } from "./cupos-riel-logica";
+import { abiertoEnOtra, type EntradaContextoCupo } from "./cupos-riel-logica";
 import { PanelCupo } from "./PanelCupo";
 import { PanelTablero } from "../paneles/PanelTablero";
 import { contadorPanel } from "../paneles/panel-tablero-logica";
@@ -1779,6 +1779,7 @@ export function Barra() {
         : null,
     [hiloActivo, arbol.lideres],
   );
+  const cuposDeEsta = abiertoEnOtra(liderActivo?.maquina ?? hiloActivo?.maquina ?? subActivo?.lider?.maquina, maquinas.esta.id);
   const contextoCupos = useMemo<EntradaContextoCupo>(
     () => ({
       liderActivo: liderParaCupos,
@@ -2384,7 +2385,7 @@ export function Barra() {
     }}
     alMenu={menuDeRiel}
     alOcultar={alternarBarra}
-    cupos={<CuposRiel contexto={contextoCupos} />}
+    cupos={<CuposRiel contexto={contextoCupos} soloEsta={cuposDeEsta} />}
     pie={
       <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>
         {/* Cada botón abre su panel a la derecha; otro clic (o Esc) lo cierra. */}

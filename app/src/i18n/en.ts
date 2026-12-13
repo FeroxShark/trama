@@ -4360,6 +4360,8 @@ export const en = {
   "riel.estado.corriendoN": "{n} running",
   "riel.uso": "Usage",
   "riel.usoLeyenda": "% · 5 h | week",
+  "riel.usoEsta": "This machine",
+  "riel.usoEstaCorto": "This PC",
   "riel.sinTope": "no limit",
   "riel.sinTopeCorto": "free",
   "riel.sinTopeTip": "{motor}: no measured limit",

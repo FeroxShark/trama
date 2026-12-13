@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
 import { ariaProyecto, avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, verDe } from "../src/barra/riel-lista-logica.ts";
-import type { LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
+import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
@@ -184,4 +184,16 @@ test("el lector de pantalla oye cuántos corren con 2 o más, y si no de qué se
   assert.equal(ariaProyecto("atlas: hay algo corriendo", { estado: "corre", corriendo: 3, detalle: "" }, "3 corriendo"), "atlas: hay algo corriendo: 3 corriendo");
   assert.equal(ariaProyecto("atlas: algo falló", { estado: "fallo", corriendo: 0, detalle: "migrar" }, "Falló · migrar"), "atlas: algo falló: migrar");
   assert.equal(ariaProyecto("atlas: quieto", { estado: "quieto", corriendo: 0, detalle: "" }, ""), "atlas: quieto");
+});
+
+test("con algo de otra máquina abierto, los cupos se rotulan como los de ésta", () => {
+  assert.equal(abiertoEnOtra("pc", "laptop"), true);
+  assert.equal(abiertoEnOtra(undefined, "laptop"), false);
+  assert.equal(abiertoEnOtra("laptop", "laptop"), false);
+});
+
+test("con la columna de chats cerrada, tocar un proyecto o un resumen la abre", () => {
+  const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
+  assert.match(barra, /if \(v !== "necesita"\) abrirChats\(\);/);
+  assert.match(barra, /alFiltrar=\{\(p\) => \{\s*abrirChats\(\);/);
 });
