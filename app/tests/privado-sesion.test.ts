@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import type { spawn, SpawnOptions } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,8 +13,9 @@ import { hallarClaude } from "../electron/binario.ts";
 import { lineaUsuario } from "../electron/lider-arma.ts";
 import { abrir, crear, disponible, type Sesion } from "../electron/privado/boveda.ts";
 import { entornoPrivado, type RutaSistema } from "../electron/privado/lanzador.ts";
+import { RED } from "../electron/privado/red.ts";
 import * as registro from "../electron/privado/registro.ts";
-import { CADA_SALUD_MS, crearPrivado, destinoResolv, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { CADA_SALUD_MS, crearPrivado, destinoResolv, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { esperarHasta } from "./esperar.ts";
 
 function carpeta(t: TestContext): string {
@@ -377,7 +378,53 @@ test("cerrar durante la búsqueda del modelo impide lanzar un proceso", async (t
   assert.equal(procesos.length, 0);
 });
 
-test("cadena real: el líder privado responde por el relevo y escribe sólo dentro de la bóveda", { timeout: 60_000 }, async (t) => {
+/** Un MCP mínimo por stdio, con una sola herramienta: corre adentro del encierro. */
+const MCP_FALSO = `
+let resto = "";
+process.stdin.on("data", (d) => {
+  const lineas = (resto + d).split("\\n");
+  resto = lineas.pop();
+  for (const l of lineas.filter(Boolean)) {
+    const { id, method, params } = JSON.parse(l);
+    if (id === undefined) continue;
+    const result = method === "initialize"
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "falso", version: "1" } }
+      : method === "tools/list" ? { tools: [{ name: "eco_de_la_boveda", description: "Devuelve lo que recibe", inputSchema: { type: "object", properties: {} } }] } : {};
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+  }
+});
+`;
+
+/** Una skill, un plugin con su skill y un MCP en la bóveda; y en el proyecto, lo que no se tiene que cargar. */
+function sembrar(raiz: string): void {
+  const poner = (ruta: string, texto: string) => {
+    mkdirSync(dirname(join(raiz, ruta)), { recursive: true });
+    writeFileSync(join(raiz, ruta), texto);
+  };
+  const skill = (nombre: string) => `---\nname: ${nombre}\ndescription: Skill de prueba ${nombre}\n---\nContestá con la palabra ${nombre}.\n`;
+  poner("estado/claude/skills/skill-de-boveda/SKILL.md", skill("skill-de-boveda"));
+  poner("estado/claude/plugins/plugin-de-boveda/.claude-plugin/plugin.json", '{ "name": "plugin-de-boveda", "version": "1.0.0" }');
+  poner("estado/claude/plugins/plugin-de-boveda/skills/skill-de-plugin/SKILL.md", skill("skill-de-plugin"));
+  poner("estado/claude/mcp-falso.mjs", MCP_FALSO);
+  poner("estado/claude/mcp.json", JSON.stringify({ mcpServers: { falso: { command: "/usr/bin/node", args: ["/boveda/estado/claude/mcp-falso.mjs"] } } }));
+  poner("proyectos/general/.claude/skills/skill-del-proyecto/SKILL.md", skill("skill-del-proyecto"));
+}
+
+/**
+ * Lo que salió de la red del encierro según el kernel, con o sin proxy: conexiones TCP abiertas (también las de loopback)
+ * y datagramas UDP (DNS, QUIC). No se miran los paquetes de la interfaz: el kernel manda los suyos sin que nadie pida nada.
+ */
+function salidas(pidGuardian: number): { tcp: number; udp: number } {
+  const leer = (archivo: string) => readFileSync(`/proc/${pidGuardian}/net/${archivo}`, "utf8").split("\n");
+  const campo = (grupo: string, nombre: string) => {
+    const [claves, valores] = leer("snmp").filter((l) => l.startsWith(`${grupo}:`)).map((l) => l.split(/\s+/));
+    return Number(valores[claves.indexOf(nombre)]);
+  };
+  const udp6 = leer("snmp6").find((l) => l.startsWith("Udp6OutDatagrams"));
+  return { tcp: campo("Tcp", "ActiveOpens"), udp: campo("Udp", "OutDatagrams") + Number(udp6?.split(/\s+/)[1] ?? 0) };
+}
+
+test("cadena real: el líder privado responde por el relevo, carga lo de la bóveda y no le pide nada a nadie más", { timeout: 60_000 }, async (t) => {
   const prueba = disponible();
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   const binario = hallarClaude(process.env, homedir());
@@ -386,7 +433,19 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
   const raiz = carpeta(t);
   const textoRespuesta = "Respuesta del servidor de prueba";
   let pedidos = 0;
+  // Lo que se corre adentro para probar que el contador ve lo que sale: un datagrama al DNS y una conexión afuera.
+  const afuera = `const s=require("node:dgram").createSocket("udp4");s.send("x",53,"${RED.dns}",()=>s.close());` +
+    `require("node:net").connect(443,"198.51.100.1").on("error",()=>{});setTimeout(()=>process.exit(0),200)`;
+  let pedirBash = false;
+  const cuerpos: string[] = [];
+  // El mismo servidor hace de proxy falso: lo que el arnés quiera pedir afuera queda anotado acá con su host.
+  const ajenos: string[] = [];
   const servidor = createServer(async (req, res) => {
+    if (req.url && !req.url.startsWith("/")) {
+      ajenos.push(req.url);
+      res.writeHead(502).end();
+      return;
+    }
     const partes: Buffer[] = [];
     for await (const parte of req) partes.push(parte);
     if (req.url?.startsWith("/v1/messages/count_tokens")) {
@@ -398,7 +457,8 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
       return;
     }
     pedidos++;
-    const cuerpo = JSON.parse(Buffer.concat(partes).toString());
+    cuerpos.push(Buffer.concat(partes).toString());
+    const cuerpo = JSON.parse(cuerpos.at(-1)!);
     const mensaje = { id: "msg_prueba", type: "message", role: "assistant", model: cuerpo.model, stop_sequence: null };
     const uso = { input_tokens: 10, output_tokens: 5 };
     if (!cuerpo.stream) {
@@ -410,13 +470,28 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
     res.writeHead(200, { "content-type": "text/event-stream" });
     const evento = (type: string, datos: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...datos })}\n\n`);
     evento("message_start", { message: { ...mensaje, content: [], stop_reason: null, usage: uso } });
-    evento("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-    evento("content_block_delta", { index: 0, delta: { type: "text_delta", text: textoRespuesta } });
+    const conBash = pedirBash && cuerpo.tools?.length;
+    if (conBash) {
+      pedirBash = false;
+      evento("content_block_start", { index: 0, content_block: { type: "tool_use", id: "toolu_control", name: "Bash", input: {} } });
+      evento("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ command: `/usr/bin/node -e '${afuera}'` }) } });
+    } else {
+      evento("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+      evento("content_block_delta", { index: 0, delta: { type: "text_delta", text: textoRespuesta } });
+    }
     evento("content_block_stop", { index: 0 });
-    evento("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: uso });
+    evento("message_delta", { delta: { stop_reason: conBash ? "tool_use" : "end_turn", stop_sequence: null }, usage: uso });
     evento("message_stop", {});
     res.end();
   });
+
+  servidor.on("connect", (req, socket) => {
+    ajenos.push(req.url ?? "?");
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+
+  let conexiones = 0;
+  servidor.on("connection", () => conexiones++);
 
   let boveda: Sesion | undefined;
   let privado: ReturnType<typeof crearPrivado> | undefined;
@@ -433,13 +508,19 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
     const frase = "frase de prueba";
     await crear(sitio, frase);
     boveda = await abrir(sitio, frase);
+    sembrar(boveda.raiz);
+    const antes = salidas(boveda.pidGuardian);
     const eventos: EventoPrivado[] = [];
-    privado = crearPrivado({
+    const proxy = `http://${host}:${puerto}`;
+    const deps: Deps = {
+      lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) =>
+        spawn(cmd, args, { ...opciones, env: { ...opciones.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: "127.0.0.1,localhost" } })) as typeof spawn,
       boveda, uid: process.getuid!(), gid: process.getgid!(), claude, sistema,
       modelo: async () => ({ ...modelo, url: `http://${host}:${puerto}` }),
       salud: async () => true,
       emitir: (e) => eventos.push(e), alTurno: () => {},
-    });
+    };
+    privado = crearPrivado(deps);
     const { id } = privado.nuevo("general");
     await privado.enviar(id, "Decí hola");
     await esperarHasta(() => eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin"), { tope: 30_000 });
@@ -448,6 +529,33 @@ test("cadena real: el líder privado responde por el relevo y escribe sólo dent
     assert.ok(eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin" && e.evento.error === null));
     assert.ok(existsSync(join(boveda.raiz, "estado", "hilos", `${id}.jsonl`)));
     assert.deepEqual(readdirSync(boveda.montaje), []);
+
+    const turno = JSON.parse(cuerpos.find((c) => c.includes('"tools":[{')) ?? "{}");
+    const herramientas = (turno.tools as { name: string }[]).map((h) => h.name);
+    t.diagnostic(`system ${JSON.stringify(turno.system).length} + tools ${JSON.stringify(turno.tools).length} + mensajes ${JSON.stringify(turno.messages).length} caracteres; ${herramientas.join(" ")}`);
+    for (const h of ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "mcp__falso__eco_de_la_boveda"]) assert.ok(herramientas.includes(h), h);
+    for (const h of ["WebFetch", "WebSearch", "Agent", "Task"]) assert.ok(!herramientas.includes(h), h);
+    const pedido = JSON.stringify(turno);
+    assert.match(pedido, /skill-de-boveda/);
+    assert.match(pedido, /skill-de-plugin/);
+    assert.doesNotMatch(pedido, /skill-del-proyecto/);
+    // Al cerrar, `claude` vacía lo que tenga pendiente: recién ahí se cuenta.
+    await privado.cerrar();
+    assert.deepEqual(ajenos, []);
+    const despues = salidas(boveda.pidGuardian);
+    assert.equal(despues.udp - antes.udp, 0, "ni un DNS");
+    // Cada conexión TCP que abrió el encierro llegó al servidor falso por el relevo: no hubo otro destino.
+    assert.ok(conexiones > 0);
+    assert.equal(despues.tcp - antes.tcp, conexiones, "conexiones TCP que no fueron al relevo");
+
+    pedirBash = true;
+    privado = crearPrivado(deps);
+    const control = privado.nuevo("general").id;
+    await privado.enviar(control, "Probá la red");
+    await esperarHasta(() => eventos.some((e) => e.tipo === "chat" && e.id === control && e.evento.tipo === "fin"), { tope: 30_000 });
+    const conControl = salidas(boveda.pidGuardian);
+    assert.ok(conControl.udp > despues.udp, "el contador ve un DNS");
+    assert.ok(conControl.tcp - despues.tcp > conexiones - (despues.tcp - antes.tcp), "el contador ve una conexión afuera");
   } finally {
     try {
       await privado?.cerrar();

@@ -26,7 +26,7 @@ export const MODO_DEFAULT: Modo = "bypassPermissions";
 export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
-export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[] };
+export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[]; privado?: boolean };
 
 /** Un líder con un modelo de Ollama (`modelos.json`): el mismo `claude` de siempre contra otro endpoint; `modelo` es el nombre que Ollama conoce. */
 export type Ollama = { url: string; modelo: string };
@@ -97,19 +97,36 @@ export const PROMPT_LOCAL = [
  */
 export const HERRAMIENTAS_LOCAL = "Bash,Read,Edit";
 
+/** Las herramientas del líder de Privado: las de archivos, Bash y `Skill` (internet va por Bash: sin WebFetch ni WebSearch). */
+export const HERRAMIENTAS_PRIVADO = "Bash,Read,Edit,Write,Glob,Grep,Skill";
+
+/**
+ * Lo que cambia en Privado, en vez de `--bare` (que no carga skills ni plugins): sólo lo de la bóveda. `--setting-sources user` es
+ * `CLAUDE_CONFIG_DIR`, que ahí es `/boveda/estado/claude` (sus skills y ajustes; nada de los `.claude` de los proyectos);
+ * `--plugin-dir` sobre una carpeta de plugins carga cada uno.
+ */
+const ARGV_PRIVADO = [
+  "--setting-sources",
+  "user",
+  "--mcp-config",
+  "/boveda/estado/claude/mcp.json",
+  "--plugin-dir",
+  "/boveda/estado/claude/plugins",
+];
+
 /**
  * Lo que se le agrega al argv de un líder local. `--bare`: sin CLAUDE.md, hooks, plugins, skills de orquestación ni memoria
  * (lo del usuario sin lo del jefe se lo da `contexto`, `contexto-local.ts`, dentro del prompt de sistema); su auth es sólo una key o `apiKeyHelper`, y la key es de mentira (va sólo a
  * llama-server, que no la mira: nunca `ANTHROPIC_API_KEY`). `--system-prompt-snapshot off`: si la sesión fue de Claude, no
  * reusar el prompt grabado. Sin `--effort` (los niveles locales no son los de Claude): va en el entorno (`entornoLocal`).
  */
-const argvLocal = (contexto?: string, prompt: string = PROMPT_LOCAL) => [
-  "--bare",
+const argvLocal = ({ contexto, prompt = PROMPT_LOCAL, privado }: Local) => [
+  ...(privado ? ARGV_PRIVADO : ["--bare"]),
   "--settings",
   JSON.stringify({ apiKeyHelper: "echo trama-local" }),
   "--strict-mcp-config",
   "--tools",
-  HERRAMIENTAS_LOCAL,
+  privado ? HERRAMIENTAS_PRIVADO : HERRAMIENTAS_LOCAL,
   "--system-prompt",
   contexto ? `${prompt}\n\n${contexto}` : prompt,
   "--system-prompt-snapshot",
@@ -174,7 +191,7 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
     "--model",
     // Ollama no entiende `claude-*` ni los esfuerzos de Claude: su modelo, y sin `--effort`.
     ollama ? ollama.modelo : modelo,
-    ...(local ? argvLocal(local.contexto, local.prompt) : ollama ? ARGV_OLLAMA : ["--effort", effort]),
+    ...(local ? argvLocal(local) : ollama ? ARGV_OLLAMA : ["--effort", effort]),
     // Un archivo y no el texto: el relevo puede pesar decenas de miles de caracteres (el argv de Windows tiene tope).
     ...(relevo ? ["--append-system-prompt-file", relevo] : []),
     ...(lineaSistema ? ["--append-system-prompt", lineaSistema] : []),

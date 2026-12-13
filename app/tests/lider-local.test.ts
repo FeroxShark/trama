@@ -22,6 +22,7 @@ const valor = (a: string[], flag: string) => a[a.indexOf(flag) + 1];
 test("argv local: --bare con la clave de mentira, sólo Bash/Read/Edit, el prompt corto y sin --effort", () => {
   const a = argvLider({ ...base, local: LOCAL });
   assert.ok(a.includes("--bare"), "sin CLAUDE.md, hooks, plugins ni skills del orquestador");
+  assert.ok(!a.includes("--plugin-dir") && !a.includes("--setting-sources"), "lo de la bóveda es sólo de Privado");
   assert.ok(!a.includes("--effort"), "el esfuerzo de un local va por el cuerpo del pedido");
   assert.equal(valor(a, "--model"), "modelo-local-ejemplo");
   assert.equal(valor(a, "--tools"), HERRAMIENTAS_LOCAL);

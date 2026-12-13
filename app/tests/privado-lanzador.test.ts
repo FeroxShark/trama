@@ -181,6 +181,7 @@ test("entornoPrivado: exactamente las claves de la lista, aunque process.env ten
       "CLAUDE_CONFIG_DIR",
       "CLAUDE_LOCAL",
       "DISABLE_AUTOUPDATER",
+      "DISABLE_TELEMETRY",
       "HOME",
       "LANG",
       "PATH",
@@ -231,14 +232,20 @@ test("PROMPT_PRIVADO: sin tablero, sin pa ni nombres de proyectos", () => {
   assert.equal(PROMPT_PRIVADO.includes("No tenés internet"), false);
 });
 
-test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sin MCP", () => {
+test("argvClaudePrivado: lleva PROMPT_PRIVADO, no PROMPT_LOCAL, bypass y sólo lo de la bóveda", () => {
   const a = argvClaudePrivado({ modelo: "qwen-x", effort: "high", sid: SID, nombre: "privado-1", resume: false, ctx: 32768, url: "http://127.0.0.1:8080" });
   assert.equal(a[0], "/opt/trama/claude");
   assert.ok(a.includes(PROMPT_PRIVADO));
   assert.equal(a.includes(PROMPT_LOCAL), false);
   assert.equal(a.some((x) => x.includes(PROMPT_LOCAL)), false);
   assert.ok(a.includes("--dangerously-skip-permissions"));
-  assert.equal(a.includes("--mcp-config"), false);
+  const valor = (flag: string) => a[a.indexOf(flag) + 1];
+  assert.equal(a.includes("--bare"), false);
+  assert.ok(a.includes("--strict-mcp-config"));
+  assert.equal(valor("--setting-sources"), "user");
+  assert.equal(valor("--mcp-config"), "/boveda/estado/claude/mcp.json");
+  assert.equal(valor("--plugin-dir"), "/boveda/estado/claude/plugins");
+  assert.equal(valor("--tools"), "Bash,Read,Edit,Write,Glob,Grep,Skill");
   assert.equal(a.includes("--effort"), false);
 });
 

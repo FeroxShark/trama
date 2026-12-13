@@ -137,6 +137,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(Math.min(16384, Math.floor(x.ctx / 4))),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_AUTOUPDATER: "1",
+    DISABLE_TELEMETRY: "1",
     CLAUDE_LOCAL: "1",
     TRAMA_PRIVADO: "1",
   };
@@ -144,7 +145,7 @@ export function entornoPrivado(x: { url: string; modelo: string; effort: string;
 
 /**
  * El argv de `claude` dentro de Privado: un líder local con `PROMPT_PRIVADO` en lugar del de los locales, siempre en
- * bypass (los permisos los decide el encierro, no la app) y sin MCP. `/opt/trama/claude` es el binario dentro del encierro.
+ * bypass (los permisos los decide el encierro, no la app). Skills, plugins y MCP salen sólo de la bóveda. `/opt/trama/claude` es el binario dentro del encierro.
  */
 export function argvClaudePrivado(x: { modelo: string; effort: string; sid: string; nombre: string; resume: boolean; ctx: number; url: string }): string[] {
   if (!esLoopback(x.url)) throw new Error("el endpoint de Privado tiene que ser loopback");
@@ -157,7 +158,7 @@ export function argvClaudePrivado(x: { modelo: string; effort: string; sid: stri
       nombre: x.nombre,
       resume: x.resume,
       modo: "bypassPermissions",
-      local: { url: x.url, ctx: x.ctx, prompt: PROMPT_PRIVADO },
+      local: { url: x.url, ctx: x.ctx, prompt: PROMPT_PRIVADO, privado: true },
     }),
   ];
 }
