@@ -1,0 +1,184 @@
+// pa con la ventana de 5 h y la semanal (politica.ts, cupo.ts y cupo-ventana.ts, 2026-12-13): cuando reparto dice que el elegido tiene
+// la 5 h llena y vuelve pronto (`espera`), pa no cambia el modelo: con --async la corrida queda en cola hasta el reinicio (el hijo espera en
+// `esperarReinicio`) y en primer plano no se lanza (75). Con -m, la 5 h llena que vuelve pronto espera con cualquier modelo; la semanal,
+// sólo con un claude-* pedido a mano. Los mensajes dicen qué ventana frenó y cuándo vuelve. Reparto es de mentira: no se lanza nada.
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after } from "node:test";
+import { spawnSync } from "node:child_process";
+import { testPosix as test } from "./plataforma.ts";
+import { main, type Deps } from "../electron/cli/pa/cli.ts";
+import { esperarReinicio } from "../electron/cli/pa/cupo.ts";
+import type { Env, Pa } from "../electron/cli/pa/entorno.ts";
+import { frenoDeModelo, llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
+import type { Reparto } from "../electron/cli/pa/programas.ts";
+
+const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cupo-ventana-")));
+after(() => rmSync(raiz, { recursive: true, force: true }));
+let n = 0;
+
+function sandbox(): { env: Env; estado: string } {
+  const base = path.join(raiz, `s${n++}`);
+  const home = path.join(base, "home");
+  const proyecto = path.join(base, "demo");
+  const estado = path.join(base, "estado");
+  mkdirSync(path.join(home, ".config", "proyectos"), { recursive: true });
+  mkdirSync(proyecto, { recursive: true });
+  spawnSync("git", ["-C", proyecto, "init", "-q", "-b", "main"]);
+  const reg = path.join(home, ".config", "proyectos", "registry.json");
+  writeFileSync(reg, JSON.stringify({ projects: [{ name: "demo", path: proyecto }] }));
+  const env: Env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|REPARTO_|CLAUDE|HILOS_)/.test(k)) env[k] = v;
+  Object.assign(env, { HOME: home, USER: "gonza", XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, PROYECTOS_REGISTRY: reg, TRAMA_MODELOS: path.join(home, "no-hay.json"), PA_JEFE: "", PA_JEFE_ID: "" });
+  return { env, estado };
+}
+
+function repartoFalso(o: { elegir?: object; tabla?: object }): Reparto {
+  return {
+    ruta: "/falso/reparto",
+    ejecutable: () => true,
+    enfriado: async () => null,
+    elegir: async () => (o.elegir ? { rc: 0, salida: JSON.stringify(o.elegir) } : { rc: 1, salida: "" }),
+    tabla: async () => (o.tabla ? JSON.stringify(o.tabla) : ""),
+    cuentaPara: async () => "",
+    plan: () => 0,
+  };
+}
+
+async function pa(argv: string[], env: Env, rep: Reparto): Promise<{ rc: number; e: string; l: Llamada | null }> {
+  let e = "";
+  let l: Llamada | null = null;
+  const io = { out: () => {}, err: (t: string) => void (e += t) };
+  const deps: Deps = { reparto: () => rep, proyecto: { lanzar: (x: Llamada) => ((l = x), 0) } };
+  const rc = await main(argv, env, io, deps);
+  return { rc, e, l };
+}
+
+const en = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+const hm = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+const TAREA = "Listo cuando: x. Cómo verificar: y";
+
+test("(c) reparto elige un Claude con la 5 h llena que vuelve en 1 h: en primer plano no lanza (75) y dice ventana y hora", async () => {
+  const d = sandbox();
+  const vuelve = en(1);
+  const texto = `Claude 5 h llena: vuelve ${hm(vuelve)}`;
+  const rep = repartoFalso({ elegir: { modelo: "claude-haiku-5-5", effort: "medium", motivo: "con cupo", todo_lleno: false, espera: { ventana: "5h", vuelve, texto } } });
+  const r = await pa(["demo", "--tipo", "codigo-acotado", TAREA], d.env, rep);
+  assert.equal(r.rc, 75, r.e);
+  assert.match(r.e, new RegExp(`pa: ${texto}\\. No lanzo: con --async queda en cola y sale sola al reinicio con claude-haiku-5-5 effort medium\\.`));
+});
+
+test("(c) con --async la corrida sigue con el mismo modelo y effort, y el hijo recibe hasta cuándo espera", async () => {
+  const d = sandbox();
+  const vuelve = en(1);
+  const rep = repartoFalso({ elegir: { modelo: "claude-haiku-5-5", effort: "medium", motivo: "con cupo", todo_lleno: false, espera: { ventana: "5h", vuelve, texto: "Claude 5 h llena: vuelve 12:23" } } });
+  const r = await pa(["demo", "--async", "--tipo", "codigo-acotado", TAREA], d.env, rep);
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "claude-haiku-5-5");
+  assert.equal(r.l?.esfuerzo, "medium");
+  assert.equal(d.env.PA_ESPERA_HASTA, vuelve);
+  assert.equal(d.env.PA_ESPERA_MOTIVO, "Claude 5 h llena: vuelve 12:23");
+  assert.match(r.e, /pa: Claude 5 h llena: vuelve 12:23, queda en cola: sale sola al reinicio con claude-haiku-5-5 effort medium\./);
+});
+
+test("sin `espera` (la 5 h vuelve en más de 2 h: reparto ya eligió otro) pa sigue como siempre", async () => {
+  const d = sandbox();
+  const rep = repartoFalso({ elegir: { modelo: "claude-sonnet-5-5", effort: "high", motivo: "Claude 5 h llena: vuelve 15:23, va con Gemini 4 Neon.", todo_lleno: false } });
+  const r = await pa(["demo", "--tipo", "codigo-acotado", TAREA], d.env, rep);
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "claude-sonnet-5-5");
+  assert.equal(d.env.PA_ESPERA_HASTA, undefined);
+});
+
+test("-m claude-* con la semanal llena que vuelve en 1 h espera (75 en primer plano); con 3 días avisa como siempre", async () => {
+  const d = sandbox();
+  const pronto = en(1);
+  const fila = (vuelve: string, ventana = "7d") => ({ modelos: [{ id: "claude-opus-5-5", cupo_libre: 0.01, vuelve, ventanas: [{ id: "5h", libre: ventana === "5h" ? 0.01 : 0.6, vuelve: ventana === "5h" ? vuelve : en(3) }, { id: "7d", libre: ventana === "7d" ? 0.01 : 0.5, vuelve: ventana === "7d" ? vuelve : en(80) }] }] });
+  const alt = { modelo: "gemini-4-neon-high", effort: "", motivo: "x" };
+  const r = await pa(["demo", "-m", "claude-opus-5-5", TAREA], d.env, repartoFalso({ tabla: fila(pronto), elegir: alt }));
+  assert.equal(r.rc, 75, r.e);
+  assert.match(r.e, new RegExp(`pa: claude-opus-5-5: semanal llena: vuelve ${hm(pronto)}\\. No lanzo: con --async queda en cola`));
+  const lejos = await pa(["demo", "-m", "claude-opus-5-5", TAREA], d.env, repartoFalso({ tabla: fila(en(72)), elegir: alt }));
+  assert.equal(lejos.rc, 0, lejos.e);
+  assert.match(lejos.e, /claude-opus-5-5 no tiene cupo ahora \(vuelve .*\)\. Alternativa que sugiere reparto para codigo-acotado: -m gemini-4-neon-high/);
+  // la 5 h llena que vuelve pronto espera también con -m de otro proveedor; la semanal de un modelo que no es Claude, no
+  const filaG = (ventana: string) => ({ modelos: [{ ...fila(pronto, ventana).modelos[0], id: "gemini-4-neon-high" }] });
+  const g5 = await pa(["demo", "-m", "gemini-4-neon-high", TAREA], d.env, repartoFalso({ tabla: filaG("5h"), elegir: alt }));
+  assert.equal(g5.rc, 75, g5.e);
+  assert.match(g5.e, new RegExp(`gemini-4-neon-high: 5 h llena: vuelve ${hm(pronto)}`));
+  const g7 = await pa(["demo", "-m", "gemini-4-neon-high", TAREA], d.env, repartoFalso({ tabla: filaG("7d"), elegir: alt }));
+  assert.doesNotMatch(g7.e, /No lanzo: con --async queda en cola/);
+});
+
+test("frenoDeModelo: la ventana llena de la fila de --tabla; de varias cuentas, la que vuelve antes", () => {
+  const tabla = JSON.stringify({
+    modelos: [
+      { id: "claude-sonnet-5-5", ventanas: [{ id: "5h", libre: 0.01, vuelve: "2026-10-26T15:00:00Z" }, { id: "7d", libre: 0.4, vuelve: "2026-10-29T00:00:00Z" }] },
+      { id: "claude-sonnet-5-5", ventanas: [{ id: "5h", libre: 0.02, vuelve: "2026-10-26T13:00:00Z" }] },
+      { id: "claude-haiku-5-5", ventanas: [{ id: "5h", libre: 0.5, vuelve: "2026-10-26T13:00:00Z" }] },
+    ],
+  });
+  assert.deepEqual(frenoDeModelo(tabla, "claude-sonnet-5-5"), { ventana: "5h", vuelve: "2026-10-26T13:00:00Z" });
+  assert.equal(frenoDeModelo(tabla, "claude-haiku-5-5"), null);
+  assert.equal(frenoDeModelo("", "claude-haiku-5-5"), null);
+});
+
+function paHijo(env: Record<string, string> = {}): { pa: Pa; avisos: () => string } {
+  let avisos = "";
+  const dir = path.join(raiz, `h${n++}`);
+  const pa: Pa = {
+    env: { PATH: process.env.PATH, ...env },
+    io: { out: () => {}, err: (t: string) => void (avisos += t) },
+    plat: "linux",
+    home: path.join(dir, "home"),
+    state: path.join(dir, "estado"),
+    lockdir: path.join(dir, "estado", "lock"),
+    bin: path.join(dir, "motor", "bin"),
+    plan: "pro",
+    autocompact: null,
+    puestos: 3,
+    tope: 10,
+    ramWorkerMb: 2048,
+    ramReservaMb: 6144,
+    ramRecienMin: 3,
+  };
+  return { pa, avisos: () => avisos };
+}
+
+test("el hijo de --async hace cola sin puesto hasta el reinicio (más el margen) y sigue con el mismo modelo", async () => {
+  const { pa, avisos } = paHijo({ PA_ESPERA_MARGEN_S: "60", PA_ESPERA_PASO_S: "600" });
+  const t0 = Date.parse("2026-10-26T11:23:00Z");
+  const l = { ...llamadaDe({} as never), modelo: "claude-haiku-5-5", esfuerzo: "medium", esperaHasta: "2026-10-26T12:23:00Z", esperaMotivo: "Claude 5 h llena: vuelve 12:23" } as Llamada;
+  const dir = path.join(pa.state, "demo");
+  const ts = "20261026-112300-1";
+  const colas: string[] = [];
+  const adm = {
+    escribirCola: (m: string) => {
+      colas.push(m);
+      writeFileSync(path.join(dir, `${ts}.cola`), m);
+    },
+    reiniciarCola: () => {},
+  };
+  let ahora = t0;
+  const dormidas: number[] = [];
+  const reloj = { ahora: () => ahora, dormir: async (ms: number) => void (dormidas.push(ms), (ahora += ms)) };
+  assert.equal(await esperarReinicio(pa, l, adm, dir, ts, reloj), true);
+  // 1 h + 60 s de margen, en pasos de 10 min
+  assert.equal(ahora, Date.parse("2026-10-26T12:24:00Z"));
+  assert.deepEqual(dormidas, [600_000, 600_000, 600_000, 600_000, 600_000, 600_000, 60_000]);
+  assert.equal(colas[0], "Claude 5 h llena: vuelve 12:23, queda en cola");
+  assert.equal(existsSync(path.join(dir, `${ts}.cola`)), false, "al volver, la cola se borra");
+  assert.equal(l.modelo, "claude-haiku-5-5");
+  assert.equal(l.esfuerzo, "medium");
+  assert.match(avisos(), /pa: volvió la ventana \(Claude 5 h llena: vuelve 12:23\): corro con claude-haiku-5-5 effort medium\./);
+  // ya pasó la hora (o no hay espera): no hace cola
+  const tarde = { ...l, esperaHasta: "2026-10-26T10:00:00Z" } as Llamada;
+  assert.equal(await esperarReinicio(pa, tarde, adm, dir, ts, reloj), false);
+  const sin = { ...l, esperaHasta: "" } as Llamada;
+  assert.equal(await esperarReinicio(pa, sin, adm, dir, ts, reloj), false);
+});

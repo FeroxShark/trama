@@ -169,6 +169,9 @@ export function problemaModelos(c: Json, opts?: { env?: Env; home?: string; plat
   if (!nulo(c.perfil) && !/^(equilibrado|ahorro|agresivo|rendimiento)$/.test(tostring(c.perfil))) return `perfil ${tojson(c.perfil)} (equilibrado, ahorro, agresivo o rendimiento)`;
   if (!nulo(c.reserva_lider) && (typeof c.reserva_lider !== "number" || c.reserva_lider < 0 || c.reserva_lider >= 1))
     return `reserva_lider ${tojson(c.reserva_lider)} (un número de 0 a 1 o null)`;
+  for (const k of ["reserva_lider_5h", "gasto_lider_por_hora"] as const)
+    if (!nulo(c[k]) && (typeof c[k] !== "number" || (c[k] as number) < 0 || (c[k] as number) >= 1))
+      return `${k} ${tojson(c[k])} (un número de 0 a 1 o null)`;
   if (!nulo(c.tope_vivos) && !topeVivosValido(c.tope_vivos))
     return `tope_vivos ${tojson(c.tope_vivos)} (un entero de 0 a ${TOPE_VIVOS_MAX}, o un objeto {"*": 3, "claude": 2} de grupos a enteros; 0 = sin tope)`;
   if (!nulo(c.sin_cupo) && !/^(otro|esperar|fallar)$/.test(tostring(c.sin_cupo))) return `sin_cupo ${tojson(c.sin_cupo)} (otro, esperar o fallar)`;

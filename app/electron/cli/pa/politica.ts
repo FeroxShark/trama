@@ -16,6 +16,7 @@ import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "..
 import type { Opciones } from "./opciones.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
+import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 
 export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
 
@@ -32,6 +33,9 @@ export interface Llamada extends Opciones {
   repartoTipoRelanzable: string;
   /** El padre de --async marcó sin_cupo=esperar: el hijo hace cola. */
   repartoEsperar: boolean;
+  /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
+  esperaHasta: string;
+  esperaMotivo: string;
   /** El claude-* que pidió el jefe cuando pa lo pasó a agy porque había más cupo (vacío = no se sustituyó nada). */
   sustituidoDe: string;
   /** Lo que contestó reparto (`rep_json`). */
@@ -72,6 +76,8 @@ export function llamadaDe(o: Opciones): Llamada {
     repartoFallo: "",
     repartoTipoRelanzable: "",
     repartoEsperar: false,
+    esperaHasta: "",
+    esperaMotivo: "",
     sustituidoDe: "",
     repJson: "",
     fbResto: "",
@@ -405,6 +411,23 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   delete env.PA_REPARTO_TIPO;
   l.repartoEsperar = !!env.PA_REPARTO_ESPERAR;
   delete env.PA_REPARTO_ESPERAR;
+  l.esperaHasta = env.PA_ESPERA_HASTA ?? "";
+  l.esperaMotivo = env.PA_ESPERA_MOTIVO ?? "";
+  delete env.PA_ESPERA_HASTA;
+  delete env.PA_ESPERA_MOTIVO;
+  /**
+   * La ventana que frena vuelve pronto (cupo-ventana.ts): con --async la corrida queda en cola hasta entonces con el mismo modelo y effort
+   * (el hijo espera en `esperarReinicio`, cupo.ts); en primer plano no se lanza (75), como con el tope lleno.
+   */
+  const dejarEnCola = (texto: string, vuelve: string) => {
+    if (l.async) {
+      env.PA_ESPERA_HASTA = vuelve;
+      env.PA_ESPERA_MOTIVO = texto;
+      io.err(`pa: ${texto}, queda en cola: sale sola al reinicio con ${l.modelo}${conEffort()}.\n`);
+      return;
+    }
+    corta(pa, 75, `pa: ${texto}. No lanzo: con --async queda en cola y sale sola al reinicio con ${l.modelo}${conEffort()}.`);
+  };
   /** Pide a reparto el modelo y el effort y aplica lo que contesta; true si dio un modelo. `noDisp`: lo que pa sabe que ahora no sirve (REPARTO_NO_DISPONIBLE). */
   const elegirConReparto = async (tipoRep: string, noDisp: string[]): Promise<boolean> => {
     const r = reparto.ejecutable() ? await reparto.elegir(tipoRep, { reservar: true, sinDsh: l.leer, cuenta: l.cuenta, noDisponible: noDisp, ...(traeChequeo(l.tarea) ? { conChequeo: true } : {}) }) : { rc: 127, salida: "" };
@@ -427,6 +450,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         sacarEffort();
       }
       io.err(`pa: reparto (${tipoRep}) → ${l.modelo}${conEffort()}: ${motRep}\n`);
+      // 5 h llena del elegido con el reinicio cerca: mismo modelo, en cola hasta el reinicio (la ventana de 5 h no cambia el modelo)
+      const esp = j!.espera as { texto?: unknown; vuelve?: unknown } | null | undefined;
+      if (j!.todo_lleno !== true && esp && typeof esp.texto === "string" && typeof esp.vuelve === "string") dejarEnCola(esp.texto, esp.vuelve);
       // Todo lleno: reparto dio el más barato que alcanza. sin_cupo dice qué hacer.
       if (j!.todo_lleno === true) {
         politica();
@@ -505,8 +531,15 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         `pa: aviso: sin -m. Sigo con ${l.modelo}${conEffort()} (lo sugirió la tabla). 'reparto --resumen' lista las opciones con inteligencia, costo y cupo.\n`,
       );
     } else if (reparto.ejecutable() && modelos.reparto() === "auto") {
-      const vuelve = sinCupoHasta(await tablaReparto(deps), l.modelo);
-      if (vuelve !== null) {
+      const tabla = await tablaReparto(deps);
+      const vuelve = sinCupoHasta(tabla, l.modelo);
+      // la ventana que lo frena vuelve pronto: la de 5 h con cualquier -m, la semanal sólo con un claude-* pedido a mano
+      const freno = vuelve ? frenoDeModelo(tabla, l.modelo) : null;
+      // la misma hora que reparto (REPARTO_AHORA, que fijan las pruebas), así la tabla y la espera hablan del mismo momento
+      const ahora = (env.REPARTO_AHORA && Number.isFinite(Date.parse(env.REPARTO_AHORA)) ? new Date(Date.parse(env.REPARTO_AHORA)) : null) ?? new Date(ahoraS() * 1000);
+      if (freno && freno.vuelve && esperaVentana(freno.ventana, freno.vuelve, ahora, /^claude-/i.test(l.modelo))) {
+        dejarEnCola(`${l.modelo}: ${textoLlena(freno.ventana, freno.vuelve, ahora)}`, freno.vuelve);
+      } else if (vuelve !== null) {
         const scTipo = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
         const alt = await reparto.elegir(scTipo);
         const ja = alt.rc === 0 ? json(alt.salida) : null;
@@ -814,6 +847,17 @@ const filasDe = (tabla: string, id: string): FilaTabla[] => {
   const m = json(tabla)?.modelos;
   return Array.isArray(m) ? (m as FilaTabla[]).filter((f) => f && f.id === id) : [];
 };
+
+/** La ventana que frena al modelo (la de la cuenta que vuelve antes), según las `ventanas` de su fila de `--tabla`; null si ninguna está llena. */
+export function frenoDeModelo(tabla: string, id: string): { ventana: string; vuelve: string | null } | null {
+  let mejor: { ventana: string; vuelve: string | null } | null = null;
+  for (const f of filasDe(tabla, id) as (FilaTabla & { ventanas?: unknown })[]) {
+    const fr = frenoDeVentanas(f.ventanas);
+    if (!fr) continue;
+    if (!mejor || (fr.vuelve !== null && (mejor.vuelve === null || fr.vuelve < mejor.vuelve))) mejor = fr;
+  }
+  return mejor;
+}
 
 /** null si el modelo tiene cupo o no está en la tabla; si ninguna de sus cuentas tiene cupo, cuándo vuelve ("" si no se sabe). */
 export function sinCupoHasta(tabla: string, id: string): string | null {

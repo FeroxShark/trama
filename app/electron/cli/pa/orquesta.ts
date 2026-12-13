@@ -35,7 +35,7 @@ import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
 import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
 import { Admision, avisarParalelo, grupoDeTope, otrosWriters, runningVivo } from "./puestos.ts";
-import { esperarCupo, qwen4AClaude, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
+import { esperarCupo, esperarReinicio, qwen4AClaude, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
 import { ganchosDe } from "./ganchos.ts";
 import { cacheDeSesion } from "./hilos.ts";
 import { fijarProyecto as fijarProy } from "./ramas-base.ts";
@@ -466,6 +466,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (m.orden === ORDEN_PARAR.orden) parar.abort();
     },
   });
+  // 5 h llena (o la semanal de un -m claude-*) que vuelve pronto (el hijo de --async): cola sin puesto hasta el reinicio, mismo modelo
+  await esperarReinicio(pa, l, adm, dir, ts);
   // sin_cupo=esperar con todo lleno (el hijo de --async): cola sin puesto hasta que reparto ofrezca un candidato con cupo
   const sinCupo = await esperarCupo(pa, l, adm, dir, ts);
   if (sinCupo !== null) {

@@ -4,7 +4,7 @@
 // Si el candidato es de agy, codex o dsh, la corrida cambia de motor (`pasarAOtroMotor`, el `cambiar_de_modelo` del bash) y el
 // `ejecutar` de orquesta.ts la lanza con ése; antes pasa por el mismo chequeo del motor que el primer candidato.
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { correr } from "../base/proc.ts";
 import { git } from "../base/git.ts";
@@ -171,6 +171,37 @@ export async function esperarCupo(pa: Pa, l: Llamada, adm: Pick<Admision, "escri
     adm.escribirCola(`sin cupo: todo lleno para ${tipo}; espera cupo (sin_cupo=esperar)`);
     await dormirMs(num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000);
   }
+}
+
+export type Reloj = { ahora: () => number; dormir: (ms: number) => Promise<void> };
+const RELOJ: Reloj = { ahora: () => Date.now(), dormir: dormirMs };
+
+/**
+ * La ventana que frenaba vuelve pronto (5 h llena, o la semanal de un -m claude-*; cupo-ventana.ts) y el padre de --async dejó la corrida
+ * en cola (`PA_ESPERA_HASTA`): cola SIN puesto ni lugar del tope hasta el reinicio más PA_ESPERA_MARGEN_S (60 s, que el contador se ponga
+ * en cero), mirando cada PA_ESPERA_PASO_S (60). Después sigue con el mismo modelo y effort: la ventana de 5 h no cambia el modelo.
+ * Devuelve true si esperó.
+ */
+export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "escribirCola" | "reiniciarCola">, dir: string, ts: string, reloj: Reloj = RELOJ): Promise<boolean> {
+  const t = Date.parse(l.esperaHasta);
+  if (!l.esperaHasta || !Number.isFinite(t)) return false;
+  const hasta = t + num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
+  const paso = Math.max(0, num(pa.env.PA_ESPERA_PASO_S, 60)) * 1000;
+  const motivo = l.esperaMotivo || "la ventana de cupo está llena";
+  const cola = path.join(dir, `${ts}.cola`);
+  let espero = false;
+  while (reloj.ahora() < hasta) {
+    espero = true;
+    mkdirSync(dir, { recursive: true });
+    adm.reiniciarCola();
+    adm.escribirCola(`${motivo}, queda en cola`);
+    await reloj.dormir(Math.min(hasta - reloj.ahora(), paso || hasta - reloj.ahora()));
+  }
+  if (espero) {
+    rmSync(cola, { force: true });
+    pa.io.err(`pa: volvió la ventana (${motivo}): corro con ${l.modelo}${l.esfuerzo ? ` effort ${l.esfuerzo}` : ""}.\n`);
+  }
+  return espero;
 }
 
 /** `cuenta_preparar` sin tocar nada: la cuenta y su entorno (`env -u A K=V`), o null si no va con ese proveedor. */
