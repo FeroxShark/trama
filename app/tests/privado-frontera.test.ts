@@ -159,6 +159,8 @@ const PERMITIDAS: Record<string, string[]> = {
     "guardar › writeFileSync(fd)", 'guardar › renameSync(temporal, join(raiz, "registro.json"))', "guardar › unlinkSync(temporal)",
   ],
   "privado/relevo.ts": ["prepararAfuera › unlinkSync(sock)"],
+  // Dentro de `enCarpetaSinEnlaces`.
+  "privado/sesion.ts": ["haySesionDeClaude › readdirSync(ruta)"],
 };
 
 const VIGILADAS = new Set(["rm", "mkdir", "writeFile", "readFile", "appendFile", "open", "unlink", "rename", "readdir", "rmdir",

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { closeSync, constants, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import {
@@ -17,7 +17,7 @@ import {
 } from "./lanzador.ts";
 import { pedidoDe, type PedidoPrivado } from "./pedido.ts";
 import * as registro from "./registro.ts";
-import { enCarpetaSinEnlaces, leerArchivoSinEnlaces } from "./sin-enlaces.ts";
+import { abrirArchivoSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces } from "./sin-enlaces.ts";
 
 type CodigoModelo = "modelo" | "gpu-ocupada" | "arranque" | "espera" | "slots" | "volcado";
 type Codigo = "ocupado" | "cerrada" | "nombre" | "arnes" | CodigoModelo | "lanzar" | "falta" | "sin-dsh";
@@ -141,6 +141,30 @@ export function validarMcpJson(raiz: string, arnes: registro.Arnes = "claude"): 
   return { ok: true };
 }
 
+/**
+ * `true` si `claude` ya guardó la sesión de ese chat: pasa aunque el primer turno se haya cortado, y entonces sólo se
+ * puede retomar (`--session-id` contesta «already in use»). No sigue enlaces; ante cualquier duda, `false`.
+ */
+function haySesionDeClaude(raiz: string, sid: string): boolean {
+  const base = ["estado", "claude", "projects"];
+  try {
+    const carpetas = enCarpetaSinEnlaces(raiz, base, false, (ruta) => readdirSync(ruta, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
+    return carpetas.some((nombre) => {
+      try {
+        enCarpetaSinEnlaces(raiz, [...base, nombre], false, (ruta) => closeSync(abrirArchivoSinEnlaces(join(ruta, `${sid}.jsonl`), constants.O_RDONLY)));
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que dice `claude` por stderr al pedirle una sesión nueva con un id que ya guardó. */
+const SESION_EN_USO = /Session ID \S+ is already in use/;
+
 type Proceso = {
   id: string;
   modelo: string;
@@ -151,7 +175,7 @@ type Proceso = {
   pedidos: Map<string, { ev: PedidoPrivado; input: unknown; tool_use_id: string | null }>;
   /** Los `set_permission_mode` mandados que `claude` todavía no contestó. */
   modosEnVuelo: Set<string>;
-  hijo: ChildProcessByStdio<Writable, Readable, null>;
+  hijo: ChildProcessByStdio<Writable, Readable, Readable>;
   salida: Promise<void>;
   detencion?: Promise<void>;
   avisoMcp?: string;
@@ -160,7 +184,7 @@ type Proceso = {
   /** Se lanzó con la red del guardián; `false`, en el namespace sin internet. */
   internet: boolean;
 };
-type Turno = { proceso: Proceso; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
+type Turno = { proceso: Proceso; texto: string; reloj?: ReturnType<typeof setTimeout>; vigia?: ReturnType<typeof setTimeout> };
 
 function leerRegistro<T>(hacer: () => T): T {
   try {
@@ -324,10 +348,10 @@ export function crearPrivado(deps: Deps) {
     deps.emitir({ tipo: "registro" });
   }
 
-  async function lanzarProceso(id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<Proceso> {
+  async function lanzarProceso(id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>, retomar = false): Promise<Proceso> {
     // El socket se abre antes de leer el chat: desde esa lectura no puede haber esperas. Sin consultas, no se espera nada.
     const mcpHost = mcpConsulta();
-    if (!mcpHost) return lanzarCon(id, elegido);
+    if (!mcpHost) return lanzarCon(id, elegido, retomar);
     let canal: { socket: string; cerrar(): void };
     try {
       canal = await consultas!.abrirCanal(id);
@@ -336,7 +360,7 @@ export function crearPrivado(deps: Deps) {
     }
     try {
       verificarAbierta();
-      return lanzarCon(id, elegido, { ...mcpHost, socket: canal.socket }, canal);
+      return lanzarCon(id, elegido, retomar, { ...mcpHost, socket: canal.socket }, canal);
     } catch (error) {
       canal.cerrar();
       throw error;
@@ -344,7 +368,7 @@ export function crearPrivado(deps: Deps) {
   }
 
   function lanzarCon(
-    id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>,
+    id: string, elegido: Awaited<ReturnType<Deps["modelo"]>>, retomar: boolean,
     consulta?: McpConsulta & { socket: string }, canal?: { cerrar(): void },
   ): Proceso {
     // Recién acá: mientras cargaba el modelo o bajaba el `claude` anterior la persona pudo cambiar el modo o el esfuerzo.
@@ -374,12 +398,13 @@ export function crearPrivado(deps: Deps) {
     const mcp = validarMcpJson(raiz, chat.arnes);
     if (enDsh && !mcp.ok) env.TRAMA_DSH_SIN_MCP = "1";
     let hijo: Proceso["hijo"];
+    const resume = !enDsh && (retomar || chat.turnos > 0 || haySesionDeClaude(raiz, chat.id));
     try {
       const cwd = `/boveda/proyectos/${chat.proyecto}`;
       let comando: string[];
       if (dsh) comando = argvDshPrivado({ ...m, sid: chat.id, nombre: chat.id, cwd, nodo: nodoAdentro(dsh) });
       else {
-        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume: chat.turnos > 0, modo: chat.modo, consulta, internet });
+        const base = argvClaudePrivado({ ...m, sid: chat.id, nombre: chat.id, resume, modo: chat.modo, consulta, internet });
         comando = mcp.ok ? base : sinMcpConfig(base);
         if (consulta) comando = [...comando, ...argvMcpConsulta(consulta)];
       }
@@ -394,7 +419,7 @@ export function crearPrivado(deps: Deps) {
         // El título viene del chat. El nombre del CLI usa el UUID porque el argv se lee desde afuera.
         comando,
       });
-      hijo = (deps.lanzar ?? spawn)(cmd, args, { env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+      hijo = (deps.lanzar ?? spawn)(cmd, args, { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     } catch {
       throw new ErrorPrivado("lanzar");
     }
@@ -469,6 +494,11 @@ export function crearPrivado(deps: Deps) {
       }
     }
 
+    // Sólo para reconocer ese error: queda la cola en memoria, no se anota ni se muestra.
+    let errores = "";
+    hijo.stderr?.on("data", (trozo) => { errores = (errores + String(trozo)).slice(-2000); });
+    hijo.stderr?.on("error", () => {});
+
     let resto = "";
     hijo.stdout.setEncoding("utf8").on("data", (trozo: string) => {
       const corte = cortar(resto, trozo);
@@ -484,9 +514,28 @@ export function crearPrivado(deps: Deps) {
       if (vivo === proceso) vivo = undefined;
       canal?.cerrar();
       avisarSalida();
+      const actual = turno;
+      // Respaldo de `haySesionDeClaude`: se relanza retomando y se le vuelve a mandar el mensaje.
+      if (!enDsh && !resume && !cerrando && !proceso.detencion && actual?.proceso === proceso && actual.reloj === undefined && SESION_EN_USO.test(errores)) {
+        void retomarTurno(actual, elegido);
+        return;
+      }
       terminarTurno(proceso, { tipo: "fin", error: "lanzar", ttl: null }, false);
     });
     return proceso;
+  }
+
+  async function retomarTurno(actual: Turno, elegido: Awaited<ReturnType<Deps["modelo"]>>): Promise<void> {
+    const anterior = actual.proceso;
+    try {
+      const proceso = await lanzarProceso(anterior.id, elegido, true);
+      // Mientras tanto el turno se pudo cortar.
+      if (turno !== actual) return void detener(proceso);
+      actual.proceso = proceso;
+      proceso.hijo.stdin.write(lineaUsuario(actual.texto));
+    } catch {
+      terminarTurno(anterior, { tipo: "fin", error: "lanzar", ttl: null }, false);
+    }
   }
 
   async function preparar(chat: registro.Chat): Promise<Proceso> {
@@ -588,7 +637,7 @@ export function crearPrivado(deps: Deps) {
           deps.emitir({ tipo: "chat", id, evento: { tipo: "aviso", aviso: { clase: "nota", texto: proceso.avisoMcp, grave: false } } });
           proceso.avisoMcp = undefined;
         }
-        turno = { proceso };
+        turno = { proceso, texto };
         vigilar(turno);
         // Node entrega los datos de stdout después de esta escritura.
         proceso.hijo.stdin.write(lineaUsuario(texto));

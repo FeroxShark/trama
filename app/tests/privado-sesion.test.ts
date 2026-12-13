@@ -94,6 +94,7 @@ test("el registro privado no sigue enlaces que sacan la escritura de la bóveda:
 class ProcesoFalso extends EventEmitter {
   readonly stdin = new PassThrough();
   readonly stdout = new PassThrough();
+  readonly stderr = new PassThrough();
   readonly senales: string[] = [];
   entrada = "";
   saleConStdin = true;
@@ -208,7 +209,7 @@ test("el líder privado usa un proceso por vez y retoma chats con turnos", async
   assert.deepEqual(new Set(Object.keys(opciones.env ?? {})), new Set(Object.keys(esperado)));
   assert.deepEqual(opciones.env, esperado);
   assert.ok(!Object.hasOwn(opciones.env ?? {}, canario));
-  assert.deepEqual(opciones.stdio, ["pipe", "pipe", "ignore"]);
+  assert.deepEqual(opciones.stdio, ["pipe", "pipe", "pipe"]);
   assert.equal(opciones.windowsHide, true);
   assert.equal(hijo.entrada, lineaUsuario("Pregunta de varias palabras"));
   assert.equal(privado.ocupado(), true);
@@ -1002,6 +1003,105 @@ for (const internet of [true, false]) test(`cadena real de dsh${internet ? "" : 
     await privado?.cerrar();
     await boveda?.cerrar();
     falso.cerrar();
+  }
+});
+
+test("cortado el primer turno, el mensaje siguiente retoma la sesión que claude ya guardó", { skip: process.platform !== "linux" }, async (t) => {
+  const { raiz, privado, procesos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "primero");
+  assert.ok(procesos[0].args.includes("--session-id"));
+  const carpetaSesion = join(raiz, "estado", "claude", "projects", "-boveda-proyectos-general");
+  mkdirSync(carpetaSesion, { recursive: true });
+  writeFileSync(join(carpetaSesion, `${id}.jsonl`), "{}\n");
+  // `claude` se cae antes del `result`: el contador de turnos queda en 0.
+  procesos[0].hijo.salir();
+  assert.equal(privado.listar().chats[0].turnos, 0);
+  await privado.enviar(id, "segundo");
+  assert.ok(procesos[1].args.includes("--resume"));
+  assert.ok(!procesos[1].args.includes("--session-id"));
+});
+
+test("un enlace en lugar de la sesión no cuenta como sesión guardada", { skip: process.platform !== "linux" }, async (t) => {
+  const { raiz, privado, procesos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, `${id}.jsonl`), "{}\n");
+  mkdirSync(join(raiz, "estado", "claude", "projects"), { recursive: true });
+  symlinkSync(afuera, join(raiz, "estado", "claude", "projects", "enlace"));
+  await privado.enviar(id, "primero");
+  assert.ok(procesos[0].args.includes("--session-id"));
+});
+
+test("si claude contesta que la sesión ya está en uso, se relanza con --resume y con el mismo mensaje", async (t) => {
+  const { privado, procesos, eventos } = doble(t);
+  t.after(() => privado.cerrar());
+  const { id } = privado.nuevo("general");
+  await privado.enviar(id, "hola");
+  procesos[0].hijo.stderr.write(`Error: Session ID ${id} is already in use.\n`);
+  await esperarHasta(() => procesos[0].hijo.stderr.readableLength === 0);
+  procesos[0].hijo.salir();
+  await esperarHasta(() => procesos[1]?.hijo.entrada.includes("hola"));
+  assert.ok(procesos[1].args.includes("--resume"));
+  assert.ok(!eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin"));
+  // Una sola vez: si vuelve a fallar, el turno termina con error.
+  procesos[1].hijo.stderr.write(`Error: Session ID ${id} is already in use.\n`);
+  procesos[1].hijo.salir();
+  assert.equal(procesos.length, 2);
+  assert.ok(eventos.some((e) => e.tipo === "chat" && e.evento.tipo === "fin" && e.evento.error === "lanzar"));
+});
+
+test("cadena real: cortado el primer turno, claude retoma la sesión", { timeout: 60_000 }, async (t) => {
+  const prueba = disponible();
+  if (!prueba.ok) return t.skip(prueba.falta.join(", "));
+  const binario = hallarClaude(process.env, homedir());
+  if (!binario) return t.skip("falta el binario de claude en el entorno aislado de prueba");
+  const raiz = carpeta(t);
+  let pedidos = 0;
+  // Nunca contesta: el turno se corta esperando al modelo.
+  const servidor = createServer((req, res) => {
+    if (req.method === "POST" && req.url?.startsWith("/v1/messages") && !req.url.includes("count_tokens")) pedidos++;
+    else res.writeHead(404).end();
+  });
+  let boveda: Sesion | undefined;
+  let privado: ReturnType<typeof crearPrivado> | undefined;
+  try {
+    servidor.listen(0, "127.0.0.1");
+    await once(servidor, "listening");
+    const puerto = (servidor.address() as AddressInfo).port;
+    const sitio = {
+      base: join(raiz, "boveda"), runtime: join(raiz, "runtime"),
+      nodo: process.execPath, guion: fileURLToPath(new URL("../electron/privado/guardian.ts", import.meta.url)),
+      host: "127.0.0.1", puerto,
+    };
+    await crear(sitio, "frase de prueba");
+    boveda = await abrir(sitio, "frase de prueba");
+    const eventos: EventoPrivado[] = [];
+    const deps: Deps = {
+      boveda, uid: process.getuid!(), gid: process.getgid!(), claude: realpathSync(binario), sistema,
+      modelo: async () => ({ ...modelo, url: `http://127.0.0.1:${puerto}` }), salud: async () => true,
+      emitir: (e) => eventos.push(e), alTurno: () => {},
+    };
+    privado = crearPrivado(deps);
+    const { id } = privado.nuevo("general");
+    await privado.enviar(id, "Decí hola");
+    await esperarHasta(() => pedidos === 1, { tope: 30_000 });
+    await privado.cerrar();
+    privado = crearPrivado(deps);
+    assert.equal(privado.listar().chats[0].turnos, 0);
+    await privado.enviar(id, "Otra vez");
+    await esperarHasta(() => pedidos === 2 || eventos.filter((e) => e.tipo === "turno" && !e.enCurso).length > 1, { tope: 30_000 });
+    assert.equal(pedidos, 2, "el segundo mensaje no llegó al modelo");
+  } finally {
+    try {
+      await privado?.cerrar();
+      await boveda?.cerrar();
+    } finally {
+      servidor.closeAllConnections();
+      await new Promise<void>((resolver) => servidor.close(() => resolver()));
+    }
   }
 });
 
