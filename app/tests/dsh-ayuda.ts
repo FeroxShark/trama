@@ -103,3 +103,53 @@ export function pngValido(): Buffer {
   const crudo = Buffer.concat(Array.from({ length: 8 }, () => fila));
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), trozo("IHDR", ihdr), trozo("IDAT", zlib.deflateSync(crudo)), trozo("IEND", Buffer.alloc(0))]);
 }
+
+/**
+ * Un `--import` para las pruebas de red: anota en `ESPIA_LOG` cada conexión, consulta DNS, datagrama y puerto en escucha de
+ * los procesos Node, y corta lo que sale de 127.0.0.1. Los programas que no son Node no los ve.
+ */
+export const ESPIA_RED = `
+import dgram from "node:dgram";
+import dns from "node:dns";
+import { appendFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import net from "node:net";
+
+const oir = net.Server.prototype.listen;
+net.Server.prototype.listen = function (...a) {
+  this.once("listening", () => anotar("escucha", "127.0.0.1:" + this.address()?.port, false));
+  return oir.apply(this, a);
+};
+
+const anotar = (que, destino, cortado) => appendFileSync(process.env.ESPIA_LOG, JSON.stringify({ que, destino, cortado, programa: process.argv[1] ?? "" }) + "\\n");
+const conectar = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (...a) {
+  const o = Array.isArray(a[0]) ? a[0][0] : a[0];
+  // Un socket unix no sale de la máquina (y el encierro no ve los del host).
+  if (typeof o === "string" || o?.path) return conectar.apply(this, a);
+  const destino = typeof o === "object" ? (o.host ?? "localhost") + ":" + o.port : (typeof a[1] === "string" ? a[1] : "localhost") + ":" + o;
+  // Loopback pasa (y abajo se comprueba que sea el relevo o el propio puente); el resto se corta.
+  const cortado = !destino.startsWith("127.0.0.1:");
+  anotar("tcp", destino, cortado);
+  if (!cortado) return conectar.apply(this, a);
+  process.nextTick(() => this.destroy(new Error("sin red: " + destino)));
+  return this;
+};
+const sinNombre = (nombre) => Object.assign(new Error("sin DNS: " + nombre), { code: "ENOTFOUND" });
+for (const [modulo, promesa] of [[dns, false], [dns.promises, true]])
+  for (const clave of Object.keys(modulo).filter((k) => k === "lookup" || k.startsWith("resolve"))) {
+    const original = modulo[clave];
+    modulo[clave] = function (nombre, ...resto) {
+      if (net.isIP(nombre) || nombre === "localhost") return original.call(this, nombre, ...resto);
+      anotar("dns", nombre, true);
+      if (promesa) return Promise.reject(sinNombre(nombre));
+      process.nextTick(resto.at(-1), sinNombre(nombre));
+    };
+  }
+for (const clave of ["send", "connect"])
+  dgram.Socket.prototype[clave] = function () {
+    anotar("udp", clave, true);
+    throw new Error("sin red (udp)");
+  };
+syncBuiltinESMExports();
+`;

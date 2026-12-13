@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, type SpawnOptions } from "node:child_process";
+import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -16,6 +16,7 @@ import { entornoDshPrivado, entornoPrivado, type CarpetasDsh, type RutaSistema }
 import { RED } from "../electron/privado/red.ts";
 import * as registro from "../electron/privado/registro.ts";
 import { CADA_SALUD_MS, crearPrivado, destinoResolv, validarMcpJson, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
+import { arrancarFalso, DSH, ESPIA_RED, SIN_DSH } from "./dsh-ayuda.ts";
 import { esperarHasta } from "./esperar.ts";
 
 function carpeta(t: TestContext): string {
@@ -683,5 +684,91 @@ test("cadena real: el líder privado responde por el relevo, carga lo de la bóv
       servidor.closeAllConnections();
       await new Promise<void>((resolver) => servidor.close(() => resolver()));
     }
+  }
+});
+
+test("cadena real de dsh: arranca dentro del encierro, responde por el relevo y su estado queda en la bóveda", { skip: SIN_DSH, timeout: 120_000 }, async (t) => {
+  const prueba = disponible();
+  if (!prueba.ok) return t.skip(prueba.falta.join(", "));
+  const app = fileURLToPath(new URL("..", import.meta.url));
+  // La `dist-electron` de la prueba va en la app (el encierro no acepta nada de /tmp).
+  const compilado = mkdtempSync(join(app, ".prueba-dsh-"));
+  t.after(() => rmSync(compilado, { recursive: true, force: true }));
+  const carpetas = { paquete: dirname(dirname(realpathSync(DSH!))), dist: join(compilado, "dist-electron") };
+  writeFileSync(join(compilado, "package.json"), '{ "type": "module" }\n');
+  execFileSync(process.execPath, [join(app, "node_modules", "typescript", "bin", "tsc"), "-p", join(app, "tsconfig.electron.json"), "--outDir", carpetas.dist]);
+
+  const raiz = carpeta(t);
+  const falso = await arrancarFalso(raiz);
+  let boveda: Sesion | undefined;
+  let privado: ReturnType<typeof crearPrivado> | undefined;
+  try {
+    const { hostname: host, port, host: relevo } = new URL(falso.baseURL);
+    const sitio = {
+      base: join(raiz, "boveda"), runtime: join(raiz, "runtime"),
+      nodo: process.execPath, guion: fileURLToPath(new URL("../electron/privado/guardian.ts", import.meta.url)),
+      host, puerto: Number(port),
+    };
+    await crear(sitio, "frase de prueba");
+    boveda = await abrir(sitio, "frase de prueba");
+    const poner = (ruta: string, texto: string) => {
+      mkdirSync(dirname(join(boveda!.raiz, ruta)), { recursive: true });
+      writeFileSync(join(boveda!.raiz, ruta), texto);
+    };
+    poner("estado/espia.mjs", ESPIA_RED);
+    poner("estado/dsh/mcp-falso.mjs", MCP_FALSO);
+    poner("estado/dsh/mcp.json", JSON.stringify({ mcpServers: { falso: { command: "/usr/bin/node", args: ["/boveda/estado/dsh/mcp-falso.mjs"] } } }));
+    const eventos: EventoPrivado[] = [];
+    let errores = "";
+    privado = crearPrivado({
+      // El espía va sólo en la prueba; `stderr` se junta para poder decir por qué falló.
+      lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
+        const hijo = spawn(cmd, args, {
+          ...opciones, stdio: ["pipe", "pipe", "pipe"],
+          env: { ...opciones.env, NODE_OPTIONS: "--import=file:///boveda/estado/espia.mjs", ESPIA_LOG: "/boveda/estado/red.jsonl", ESPIA_RELEVO: relevo },
+        });
+        hijo.stderr!.on("data", (d) => (errores += d));
+        return hijo;
+      }) as typeof spawn,
+      boveda, uid: process.getuid!(), gid: process.getgid!(), claude: "/usr/bin/true", sistema, dsh: () => carpetas,
+      modelo: async () => ({ url: `http://${relevo}`, ctx: 32768, modelo: "fake-model", effort: "high", niveles: ["low", "xhigh"] }),
+      salud: async () => true,
+      emitir: (e) => eventos.push(e), alTurno: () => {},
+    });
+    const { id } = privado.nuevo("general", "dsh");
+    const fines = () => eventos.flatMap((e) => (e.tipo === "chat" && e.evento.tipo === "fin" ? [e.evento.error] : []));
+    const turno = async (n: number, texto: string) => {
+      await privado!.enviar(id, texto);
+      await esperarHasta(() => fines().length >= n, { tope: 45_000 }).catch((e) => {
+        throw new Error(`el turno ${n} no terminó: ${errores.slice(-1500)}`, { cause: e });
+      });
+      assert.equal(fines()[n - 1], null, errores.slice(-1500));
+    };
+    await turno(1, "Decí hola");
+    // El bash de dsh corre con su propio sandbox (`workspace-write`) anidado dentro del encierro.
+    await turno(2, 'LLAMA bash {"command":"echo anidado > nota.txt && cat nota.txt","description":"prueba"}');
+    const resultados = eventos.flatMap((e) => (e.tipo === "chat" && e.evento.tipo === "resultado" ? [e.evento] : []));
+    assert.deepEqual(resultados.map((r) => r.error), [false], `${resultados[0]?.texto}\n${errores.slice(-800)}`);
+    assert.match(resultados[0].texto, /anidado/);
+    assert.equal(readFileSync(join(boveda.raiz, "proyectos", "general", "nota.txt"), "utf8"), "anidado\n");
+
+    // Y el sandbox aplica de verdad: fuera de la carpeta del proyecto no escribe.
+    await turno(3, 'LLAMA bash {"command":"echo x > /boveda/fuera.txt","description":"prueba"}');
+    assert.equal(existsSync(join(boveda.raiz, "fuera.txt")), false, "el sandbox de dsh no está aplicando");
+    const [primero] = falso.pedidos();
+    assert.equal(primero.body.chat_template_kwargs.reasoning_effort, "xhigh");
+    assert.ok(primero.body.tools.some((h: any) => h.function.name.includes("eco_de_la_boveda")), "el MCP de la bóveda no llegó");
+    assert.ok(readdirSync(join(boveda.raiz, "estado", "dsh", "home")).length > 0);
+    assert.ok(existsSync(join(boveda.raiz, "estado", "dsh", "dsh", `${id}.jsonl`)));
+    assert.ok(existsSync(join(boveda.raiz, "estado", "hilos", `${id}.jsonl`)));
+    assert.deepEqual(readdirSync(boveda.montaje), []);
+    const red = readFileSync(join(boveda.raiz, "estado", "red.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const propios = new Set([relevo, ...red.filter((r) => r.que === "escucha").map((r) => r.destino)]);
+    assert.ok(red.some((r) => r.destino === relevo), "nada llegó al relevo");
+    assert.deepEqual(red.filter((r) => r.que !== "escucha" && !propios.has(r.destino)), [], "dsh quiso hablar con alguien más que el relevo");
+  } finally {
+    await privado?.cerrar();
+    await boveda?.cerrar();
+    falso.cerrar();
   }
 });

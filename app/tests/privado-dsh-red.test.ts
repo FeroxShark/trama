@@ -11,53 +11,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { argvDshPrivado, entornoDshPrivado } from "../electron/privado/lanzador.ts";
-import { arrancarFalso, DSH, hasta, SIN_DSH } from "./dsh-ayuda.ts";
-
-const ESPIA = `
-import dgram from "node:dgram";
-import dns from "node:dns";
-import { appendFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import net from "node:net";
-
-const oir = net.Server.prototype.listen;
-net.Server.prototype.listen = function (...a) {
-  this.once("listening", () => anotar("escucha", "127.0.0.1:" + this.address()?.port, false));
-  return oir.apply(this, a);
-};
-
-const anotar = (que, destino, cortado) => appendFileSync(process.env.ESPIA_LOG, JSON.stringify({ que, destino, cortado, programa: process.argv[1] ?? "" }) + "\\n");
-const conectar = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function (...a) {
-  const o = Array.isArray(a[0]) ? a[0][0] : a[0];
-  // Un socket unix no sale de la máquina (y el encierro no ve los del host).
-  if (typeof o === "string" || o?.path) return conectar.apply(this, a);
-  const destino = typeof o === "object" ? (o.host ?? "localhost") + ":" + o.port : (typeof a[1] === "string" ? a[1] : "localhost") + ":" + o;
-  // Loopback pasa (y abajo se comprueba que sea el relevo o el propio puente); el resto se corta.
-  const cortado = !destino.startsWith("127.0.0.1:");
-  anotar("tcp", destino, cortado);
-  if (!cortado) return conectar.apply(this, a);
-  process.nextTick(() => this.destroy(new Error("sin red: " + destino)));
-  return this;
-};
-const sinNombre = (nombre) => Object.assign(new Error("sin DNS: " + nombre), { code: "ENOTFOUND" });
-for (const [modulo, promesa] of [[dns, false], [dns.promises, true]])
-  for (const clave of Object.keys(modulo).filter((k) => k === "lookup" || k.startsWith("resolve"))) {
-    const original = modulo[clave];
-    modulo[clave] = function (nombre, ...resto) {
-      if (net.isIP(nombre) || nombre === "localhost") return original.call(this, nombre, ...resto);
-      anotar("dns", nombre, true);
-      if (promesa) return Promise.reject(sinNombre(nombre));
-      process.nextTick(resto.at(-1), sinNombre(nombre));
-    };
-  }
-for (const clave of ["send", "connect"])
-  dgram.Socket.prototype[clave] = function () {
-    anotar("udp", clave, true);
-    throw new Error("sin red (udp)");
-  };
-syncBuiltinESMExports();
-`;
+import { arrancarFalso, DSH, ESPIA_RED, hasta, SIN_DSH } from "./dsh-ayuda.ts";
 
 test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el agente pide con web_fetch", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
   const boveda = mkdtempSync(path.join(os.tmpdir(), "trama-privado-dsh-"));
@@ -71,7 +25,7 @@ test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el
   const relevo = new URL(falso.baseURL).host;
   const espia = path.join(boveda, "espia.mjs");
   const log = path.join(boveda, "red.jsonl");
-  writeFileSync(espia, ESPIA);
+  writeFileSync(espia, ESPIA_RED);
 
   // Lo mismo que adentro del encierro, con la bóveda temporal en el lugar de /boveda y lo de /opt/trama en su lugar del host.
   const aca = (v: string) => v.replaceAll("/boveda", boveda);
