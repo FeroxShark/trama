@@ -149,10 +149,11 @@ const PERMITIDAS: Record<string, string[]> = {
     "ponerBandera › mkdir(dirname(ruta))", "ponerBandera › open(temporal)", "ponerBandera › rename(temporal, ruta)",
     "ponerBandera › rm(temporal)", "sacarBandera › rm(rutaBandera(d))",
   ],
-  // En la bóveda, sólo nombres sueltos en `raiz` (de confianza) o en una carpeta de `enCarpetaSinEnlaces`: `wx`, `rename`
-  // y `unlink` no siguen el enlace, y `fd` ya viene abierto sin enlaces.
+  // En la bóveda, sólo nombres sueltos en `raiz` (de confianza) o en una carpeta de `enCarpetaSinEnlaces`: `wx`, `rename`,
+  // `unlink` y `rm` no siguen el enlace, y `fd` ya viene abierto sin enlaces.
   "privado/registro.ts": [
     "agregar › writeFileSync(fd)", "borrarChat › unlinkSync(join(ruta, `${id}.jsonl`))", "guardar › openSync(temporal)",
+    "borrar › rmSync(ruta)", 'borrarRastros › readdirSync(carpeta)',
     "guardar › writeFileSync(fd)", 'guardar › renameSync(temporal, join(raiz, "registro.json"))', "guardar › unlinkSync(temporal)",
   ],
   "privado/relevo.ts": ["relevoAfuera › unlinkSync(sock)"],
