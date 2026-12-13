@@ -57,10 +57,17 @@ test("sin internet el relevo reconoce lo que haría salir al servidor del modelo
     { type: "input_video", input_video: { url: "file:///etc/passwd" } },
     { type: "image", source: { type: "url", url } },
     { type: "tool_result", content: [{ type: "image", source: { type: "url", url } }] },
+    // Un tipo de parte que hoy no existe tampoco pasa.
+    { type: "tipo_nuevo", origen: url },
+    { type: "document", source: { type: "url", url } },
+    { type: "tipo_nuevo", lista: ["FILE:///etc/passwd"] },
   ]) assert.equal(pideAfuera({ messages: [{ role: "user", content: [parte] }] }), true, JSON.stringify(parte));
   assert.equal(pideAfuera({
     messages: [
       { role: "user", content: `mirá ${url}` },
+      { role: "user", content: url },
+      { role: "tool", content: url },
+      { role: "user", content: [{ type: "tool_result", content: url }, { type: "tool_result", content: [{ type: "text", text: url }] }] },
       { role: "user", content: [{ type: "text", text: url }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] },
       { role: "assistant", content: [{ type: "tool_use", id: "a", name: "bajar", input: { type: "image", url } }] },
     ],
@@ -205,6 +212,7 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
       assert.match(r.error, /Permission denied/, `no la cortó la ruta: ${url}`);
     }
     // Sin internet: otro namespace de red, con loopback y el relevo al modelo, y nada más.
+    assert.equal(sesion.sinRedSigue(), true);
     const apagado = async (...comando: string[]) => lanzar(destino, comando, sesion.pidSinRed);
     const curlSinRed = (url: string, ...mas: string[]) =>
       apagado("/usr/bin/curl", "-sS", "--noproxy", "*", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code}", ...mas, url);

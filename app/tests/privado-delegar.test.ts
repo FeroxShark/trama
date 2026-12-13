@@ -169,7 +169,7 @@ async function montar(t: TestContext, activa = true, prohibidas: string[] = ["Ac
   const eventos: EventoPrivado[] = [];
   const procesos: { args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, sinRedSigue: () => true, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
     uid: 1000, gid: 1000, claude: falso.binario, sistema, salud: async () => true,
     modelo: async () => ({ url: "http://127.0.0.1:18080", ctx: 8192, modelo: "prueba-local", effort: "off" }),
     consulta: { runtime, env: ENV_SUCIO, detector: secretoEn, mcp: () => ({ guion: "/opt/prueba/dist-electron/privado/delegar-mcp.js" }), esperaMs },

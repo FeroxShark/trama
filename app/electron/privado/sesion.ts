@@ -408,6 +408,8 @@ export function crearPrivado(deps: Deps) {
         comando = mcp.ok ? base : sinMcpConfig(base);
         if (consulta) comando = [...comando, ...argvMcpConsulta(consulta)];
       }
+      // El encierro entra a la red por el pid: si ya es otro, podría ser una con internet.
+      if (!internet && !boveda.sinRedSigue()) throw new ErrorPrivado("lanzar");
       // Donde se monta la tapa sobre los archivos del host.
       prepararCarpetaHost(raiz);
       const { cmd, args } = argvEncierro({

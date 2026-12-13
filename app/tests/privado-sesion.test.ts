@@ -130,13 +130,13 @@ const sistema: RutaSistema[] = [
   { ruta: "/bin", enlace: "usr/bin" }, { ruta: "/sbin", enlace: "usr/bin" },
 ];
 
-function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, salud = async (_url: string) => true, resolvConf?: string, dsh?: () => CarpetasDsh | FaltaDsh) {
+function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, salud = async (_url: string) => true, resolvConf?: string, dsh?: () => CarpetasDsh | FaltaDsh, sinRedSigue = () => true) {
   const raiz = carpeta(t);
   const eventos: EventoPrivado[] = [];
   const turnos: boolean[] = [];
   const procesos: { cmd: string; args: string[]; opciones: SpawnOptions; hijo: ProcesoFalso }[] = [];
   const privado = crearPrivado({
-    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
+    boveda: { raiz, montaje: raiz, pidGuardian: 73, pidSinRed: 74, sinRedSigue, resolv: "/run/prueba/resolv.conf", cerrar: async () => {}, alCerrar: () => {} },
     uid: 1000, gid: 1000, claude: "/opt/prueba/claude", sistema, modelo: resolver, salud, resolvConf, dsh,
     emitir: (e) => eventos.push(e), alTurno: (activo) => turnos.push(activo),
     lanzar: ((cmd: string, args: string[], opciones: SpawnOptions) => {
@@ -147,6 +147,19 @@ function doble(t: TestContext, resolver: Deps["modelo"] = async () => modelo, sa
   });
   return { raiz, privado, procesos, eventos, turnos };
 }
+
+test("sin internet no se lanza si el pid de la red apagada ya no es el de esa red", async (t) => {
+  let sigue = false;
+  const { privado, procesos } = doble(t, undefined, undefined, undefined, undefined, () => sigue);
+  t.after(() => privado.cerrar());
+  privado.ajustarConsulta({ internet: false });
+  const { id } = privado.nuevo("general");
+  await assert.rejects(privado.enviar(id, "hola"), { message: "lanzar" });
+  assert.equal(procesos.length, 0);
+  sigue = true;
+  await privado.enviar(id, "hola");
+  assert.equal(procesos.length, 1);
+});
 
 test("un arnés inválido llega desde la sesión como arnes, no como nombre", (t) => {
   const { privado } = doble(t);
@@ -770,7 +783,7 @@ function salidas(pidGuardian: number): { tcp: number; udp: number } {
   return { tcp: campo("Tcp", "ActiveOpens"), udp: campo("Udp", "OutDatagrams") + Number(udp6?.split(/\s+/)[1] ?? 0) };
 }
 
-for (const internet of [true, false]) test(`cadena real${internet ? "" : " sin internet"}: el líder privado responde por el relevo, carga lo de la bóveda y no le pide nada a nadie más`, { timeout: 60_000 }, async (t) => {
+for (const internet of [true, false]) test(`cadena real${internet ? "" : " sin internet"}: el líder privado responde por el relevo, carga lo de la bóveda y ${internet ? "no abre conexiones fuera del relevo" : "no le pide nada al proxy"}`, { timeout: 60_000 }, async (t) => {
   const prueba = disponible();
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   const binario = hallarClaude(process.env, homedir());

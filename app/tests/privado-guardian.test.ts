@@ -143,6 +143,34 @@ test("el guardián real monta la bóveda aislada, la cierra por stdin y rechaza 
     assert.deepEqual(gocryptfsDe(cifrado), []);
   });
 
+  // Con la red aislada a medias (contesta otra cosa o se cae antes) no queda nada abierto.
+  const falso = join(carpeta, "falso");
+  mkdirSync(falso);
+  const sockSinRed = join(carpeta, "sinred.sock");
+  for (const cuerpo of ["echo otra cosa; exec sleep 30", "exit 0"]) {
+    writeFileSync(join(falso, "unshare"), `#!/bin/sh\n${cuerpo}\n`, { mode: 0o755 });
+    const hijo = spawn("/usr/bin/unshare", [
+      "-Urmnp", "--fork", "--kill-child", "--mount-proc",
+      process.execPath, guion, cifrado, montaje, sock, "8080", sockSinRed,
+    ], { env: { ...process.env, PATH: `${falso}:${process.env.PATH}` }, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    let salida = "";
+    let termino = false;
+    hijo.stdout!.setEncoding("utf8").on("data", (trozo: string) => { salida += trozo; });
+    hijo.stdin!.on("error", () => {});
+    const cierre = once(hijo, "close").then(() => { termino = true; });
+    try {
+      // La entrada queda abierta: cerrarla es la orden de salir.
+      hijo.stdin!.write("frase de prueba\n");
+      await esperarHasta(() => termino, { tope: 15_000 });
+      assert.equal(salida, "ERROR red\n", cuerpo);
+      assert.equal(hijo.exitCode, 1, cuerpo);
+    } finally {
+      if (!termino) hijo.kill("SIGKILL");
+      await cierre;
+    }
+  }
+  assert.deepEqual(gocryptfsDe(cifrado), []);
+
   await conGuardian("frase incorrecta", async (hijo, salida, fin) => {
     await esperarHasta(fin, { tope: 12_000 });
     assert.ok(hijo.exitCode !== null && hijo.exitCode !== 0);

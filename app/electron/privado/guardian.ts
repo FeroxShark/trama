@@ -89,9 +89,19 @@ function abrirSinRed(sock: string, puerto: number): Promise<void> {
   });
   return new Promise((resolver, rechazar) => {
     hijo.once("error", rechazar);
+    let salida = "";
+    let listo = false;
     // Sin él no se puede seguir: su pid queda anotado en el host y el kernel podría dárselo a un proceso con internet.
-    hijo.once("exit", () => terminar(undefined, "CERRADA"));
-    hijo.stdout.once("data", () => resolver());
+    hijo.once("exit", () => listo ? terminar(undefined, "CERRADA") : terminar("red"));
+    // Sólo `LISTO` vale: cualquier otra cosa es que la red aislada no quedó armada.
+    hijo.stdout.on("data", (trozo: Buffer) => {
+      if (listo) return;
+      salida += trozo;
+      if (salida.startsWith("LISTO\n")) {
+        listo = true;
+        resolver();
+      } else if (!"LISTO\n".startsWith(salida)) terminar("red");
+    });
   });
 }
 

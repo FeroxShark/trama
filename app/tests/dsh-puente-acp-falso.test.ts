@@ -24,8 +24,10 @@ class Puente {
   stderr = "";
   readonly log: string;
   private hijo: ChildProcess;
-  constructor(modo: string, extra: Record<string, string> = {}) {
-    const k = ++n;
+  /** El número del puente: con el mismo, comparte sesión y estado con el anterior. */
+  readonly k: number;
+  constructor(modo: string, extra: Record<string, string> = {}, de?: number) {
+    const k = this.k = de ?? ++n;
     this.log = path.join(tmp, `acp-${k}.jsonl`);
     this.hijo = spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "dsh-puente.ts"), "--sid", `22222222-0000-4000-8000-${String(k).padStart(12, "0")}`, "--nombre", "trama-test", "--modelo", MODELO_FALSO, "--cwd", trabajo], {
       env: {
@@ -165,4 +167,31 @@ test("B108: con el stdin cerrado en reposo el puente le cierra el stdin a openco
   await hasta(() => p.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${p.stderr.slice(-400)}`);
   await p.cerrarStdin();
   assert.equal(p.pedidos("stdin/cerrado").length, 1, `opencode no vio el stdin cerrado (lo mataron en seco): ${JSON.stringify(p.pedidos().map((x) => x.method))}`);
+});
+
+test("Privado: una sesión retomada con otro estado de internet lo avisa una sola vez, delante del mensaje", { timeout: 60_000 }, async () => {
+  const AVISO = "AVISO-DE-RED";
+  const primero = new Puente("sin-modelo", { TRAMA_DSH_AVISO_RED: AVISO });
+  primero.mandar("uno");
+  await hasta(() => primero.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${primero.stderr.slice(-400)}`);
+  assert.doesNotMatch(primero.prompts()[0]!, /AVISO-DE-RED/);
+  await primero.cerrarStdin();
+
+  const sinRed = { TRAMA_DSH_AVISO_RED: AVISO, TRAMA_DSH_SIN_RED: "1" };
+  const segundo = new Puente("sin-modelo", sinRed, primero.k);
+  segundo.mandar("dos");
+  segundo.mandar("tres");
+  await hasta(() => segundo.resultados.length === 2, 30_000, `faltó un turno; stderr: ${segundo.stderr.slice(-400)}`);
+  // El log del agente falso es el mismo: los dos primeros prompts incluyen el del puente anterior.
+  assert.equal(segundo.pedidos("session/resume").length, 1);
+  const [, dos, tres] = segundo.prompts();
+  assert.match(dos!, /^AVISO-DE-RED\n\ndos/);
+  assert.doesNotMatch(tres!, /AVISO-DE-RED/);
+  await segundo.cerrarStdin();
+
+  // Retomada otra vez sin cambiar nada: no se repite.
+  const tercero = new Puente("sin-modelo", sinRed, primero.k);
+  tercero.mandar("cuatro");
+  await hasta(() => tercero.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${tercero.stderr.slice(-400)}`);
+  assert.doesNotMatch(tercero.prompts().at(-1)!, /AVISO-DE-RED/);
 });

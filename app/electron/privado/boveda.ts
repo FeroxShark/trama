@@ -26,6 +26,8 @@ export type Sesion = {
   pidGuardian: number;
   /** El proceso que sostiene el namespace de red sin internet (guardian.ts): un chat sin internet entra a ése. */
   pidSinRed: number;
+  /** `false` si ese pid ya no está en el namespace de red que tenía al abrir (terminó, o el kernel lo reusó). */
+  sinRedSigue(): boolean;
   raiz: string;
   montaje: string;
   /** El `resolv.conf` del encierro, fuera de la bóveda. */
@@ -343,6 +345,8 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     etapa = "red";
     const pidSinRed = hijoEnOtraRed(pidGuardian);
     if (!pidSinRed) throw new ErrorBoveda("red");
+    // `net:[<inodo>]`: identifica al namespace, no al pid.
+    const redSinRed = readlinkSync(`/proc/${pidSinRed}/ns/net`);
     await darRed(pidGuardian);
 
     let motivo: MotivoCierre = "murio";
@@ -353,6 +357,13 @@ export async function abrir(sitio: Sitio, frase: string): Promise<Sesion> {
     });
     return {
       pidGuardian, pidSinRed, raiz, montaje, resolv,
+      sinRedSigue() {
+        try {
+          return readlinkSync(`/proc/${pidSinRed}/ns/net`) === redSinRed;
+        } catch {
+          return false;
+        }
+      },
       async cerrar() {
         if (!termino) motivo = "pedido";
         await detener();

@@ -90,22 +90,25 @@ export async function relevoAfuera(sock: string, host: string, puerto: number): 
 
 const LECTURAS = new Set(["/health", "/props", "/slots", "/models", "/v1/models"]);
 const PEDIDOS = new Set(["/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"]);
-/** Las partes de un mensaje que llama-server convierte en un archivo. */
-const PARTES_CON_ARCHIVO = new Set(["image", "image_url", "input_audio", "input_video", "video_url"]);
-/** Los argumentos de una herramienta y su esquema no son partes del mensaje: de ahí el servidor no baja nada. */
-const DE_HERRAMIENTA = new Set(["input_schema", "parameters"]);
+/** Los esquemas de las herramientas y del formato de salida no son partes del mensaje: de ahí el servidor no baja nada. */
+const DE_HERRAMIENTA = new Set(["input_schema", "parameters", "schema", "json_schema", "$schema"]);
+/** Las claves cuyo valor, si es un texto suelto, el modelo sólo lo lee. */
+const DE_TEXTO = new Set(["content", "system", "text", "thinking", "reasoning_content", "description", "arguments"]);
 const TOPE_CUERPO = 64 * 1024 * 1024;
 /** Sólo lo que llama-server necesita para entender el pedido (nada de `content-encoding`: el cuerpo va sin comprimir). */
 const CABECERAS = ["content-type", "accept", "authorization", "x-api-key", "anthropic-version", "anthropic-beta"];
 
-/** `true` si algún archivo del pedido es una dirección que el servidor iría a buscar (o un archivo de su disco). */
-export function pideAfuera(x: unknown, enArchivo = false): boolean {
-  if (typeof x === "string") return enArchivo && /^\s*(?:http|file:)/i.test(x);
-  if (Array.isArray(x)) return x.some((v) => pideAfuera(v, enArchivo));
+/**
+ * `true` si el pedido lleva una dirección que el servidor podría ir a buscar (o un archivo de su disco). Se niega en
+ * cualquier parte que no sea texto ni los argumentos de un `tool_use`, sin depender de una lista de tipos de parte.
+ */
+export function pideAfuera(x: unknown, clave = ""): boolean {
+  if (typeof x === "string") return !DE_TEXTO.has(clave) && /^\s*(?:https?:|file:)/i.test(x);
+  // Un texto suelto dentro de una lista no es el valor de ninguna clave.
+  if (Array.isArray(x)) return x.some((v) => pideAfuera(v));
   if (x === null || typeof x !== "object") return false;
   const o = x as Record<string, unknown>;
-  const archivo = enArchivo || (typeof o.type === "string" && PARTES_CON_ARCHIVO.has(o.type));
-  return Object.entries(o).some(([k, v]) => !(k === "input" && o.type === "tool_use") && !DE_HERRAMIENTA.has(k) && pideAfuera(v, archivo));
+  return Object.entries(o).some(([k, v]) => !(k === "input" && o.type === "tool_use") && !DE_HERRAMIENTA.has(k) && pideAfuera(v, k));
 }
 
 export async function relevoSinRedAfuera(sock: string, host: string, puerto: number): Promise<Relevo> {
