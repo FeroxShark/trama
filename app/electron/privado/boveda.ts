@@ -6,7 +6,7 @@ import type { Readable, Writable } from "node:stream";
 import { argvGuardian } from "./lanzador.ts";
 import { argvPasta, RESOLV_ENCIERRO } from "./red.ts";
 import { relevoAfuera } from "./relevo.ts";
-import { abrirArchivoSinEnlaces, enCarpetaSinEnlaces } from "./sin-enlaces.ts";
+import { abrirArchivoSinEnlaces, borrarSinEnlaces, enCarpetaSinEnlaces } from "./sin-enlaces.ts";
 
 export type Sitio = {
   base: string;
@@ -118,6 +118,12 @@ export function prepararBoveda(raiz: string): void {
     const partes = ruta.split("/");
     const archivo = partes.pop()!;
     enCarpetaSinEnlaces(raiz, partes, false, (carpeta) => escribirSinEnlace(join(carpeta, archivo), texto, false));
+  }
+  // Hasta 0.3.56 el dictado trabajaba en `estado/dictado`: un corte a mitad pudo dejar ahí el registro de Handy, con texto.
+  try {
+    enCarpetaSinEnlaces(raiz, ["estado"], false, (estado) => borrarSinEnlaces(join(estado, "dictado")));
+  } catch {
+    // No poder limpiarlo no deja la bóveda sin abrir.
   }
 }
 

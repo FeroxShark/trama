@@ -116,28 +116,32 @@ export function leerColaSinEnlaces(ruta: string, tope: number): string {
 }
 
 /**
+ * Borra `ruta` entera (su carpeta la tiene que haber dado {@link enCarpetaSinEnlaces}). Un enlace, un archivo, un FIFO
+ * o un socket se borran ellos. Si no está, no hace nada. Sólo Linux.
+ */
+export function borrarSinEnlaces(ruta: string): void {
+  let fd: number;
+  try {
+    fd = openSync(ruta, CARPETA);
+  } catch (error) {
+    if (codigo(error) === "ENOENT") return;
+    if (codigo(error) !== "ENOTDIR" && codigo(error) !== "ELOOP") throw error;
+    unlinkSync(ruta);
+    return;
+  }
+  try {
+    borrarArbolSinEnlaces(fd);
+  } finally {
+    closeSync(fd);
+  }
+  rmdirSync(ruta);
+}
+
+/**
  * Vacía la carpeta abierta en `fd` (con `O_DIRECTORY|O_NOFOLLOW`): baja por descriptor y borra por nombre, así un enlace
  * se borra él y nunca su destino. Sólo Linux.
  */
 export function borrarArbolSinEnlaces(fd: number): void {
   const base = `/proc/self/fd/${fd}`;
-  for (const nombre of readdirSync(base)) {
-    const ruta = join(base, nombre);
-    let hija: number;
-    try {
-      hija = openSync(ruta, CARPETA);
-    } catch (error) {
-      if (codigo(error) === "ENOENT") continue;
-      // Un enlace, un archivo, un FIFO, un socket: se borra el nombre.
-      if (codigo(error) !== "ENOTDIR" && codigo(error) !== "ELOOP") throw error;
-      unlinkSync(ruta);
-      continue;
-    }
-    try {
-      borrarArbolSinEnlaces(hija);
-    } finally {
-      closeSync(hija);
-    }
-    rmdirSync(ruta);
-  }
+  for (const nombre of readdirSync(base)) borrarSinEnlaces(join(base, nombre));
 }

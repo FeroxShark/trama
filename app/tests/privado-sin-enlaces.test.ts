@@ -145,3 +145,20 @@ test("con enlaces en las carpetas esperadas la bóveda se prepara igual: los apa
   assert.deepEqual(apartados, ["adjuntos", "claude", "hilos"]);
   prepararBoveda(raiz);
 });
+
+test("al preparar la bóveda se borran los restos del dictado viejo, sin seguir enlaces", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "ajeno"), "no tocar");
+  const datos = join(raiz, "estado", "dictado", "u", "datos");
+  mkdirSync(datos, { recursive: true });
+  writeFileSync(join(datos, "handy.log"), "texto dictado");
+  symlinkSync(afuera, join(datos, "enlace"));
+  prepararBoveda(raiz);
+  assert.equal(existsSync(join(raiz, "estado", "dictado")), false);
+  // Si lo que quedó es un enlace, se va el enlace y no su destino.
+  symlinkSync(afuera, join(raiz, "estado", "dictado"));
+  prepararBoveda(raiz);
+  assert.equal(readdirSync(join(raiz, "estado")).includes("dictado"), false);
+  assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+});
