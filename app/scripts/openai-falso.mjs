@@ -6,6 +6,7 @@
 //   "RAZONA"         primero un bloque de razonamiento (`reasoning_content`), después lo que corresponda (eco o herramienta)
 //   "HERRAMIENTA"    pide la herramienta `bash` (o `shell` si el pedido la trae: opencode 2.x) (`echo hola-desde-bash`, con su `description`); con el resultado contesta "listo: <salida>"
 //   "OC_ESCRIBE <ruta>"  pide `write` con el campo que el pedido declara (`path` en opencode 2.x, `filePath` en 1.x); fuera del cwd, opencode pide permiso
+//   "LLAMA <nombre> <json>"  pide la herramienta <nombre> con esos argumentos, la haya declarado el pedido o no
 //   "ESCALA"         pide `write` con `sandbox_permissions` (escalar el sandbox: dsh pregunta por session/request_permission en modo read-only)
 //   "HERRAMIENTA_LENTA"  igual, pero el comando es `sleep 30` (para cortarlo con session/cancel)
 //   "DESPACIO"       tarda OPENAI_FALSO_MS_LENTO (default 400) ms entre cada uno de 12 deltas de texto (para cortar el turno a mitad)
@@ -91,6 +92,8 @@ async function chat(req, res, body) {
     const props = (json.tools ?? []).find((t) => (t.function?.name ?? t.name) === "write")?.function?.parameters?.properties ?? {};
     return llamar("write", { [("path" in props) ? "path" : "filePath"]: oc[1], content: "x\n" });
   }
+  const cualquiera = /LLAMA (\w+) (\{.*\})/.exec(texto);
+  if (cualquiera) return llamar(cualquiera[1], JSON.parse(cualquiera[2]));
   if (texto.includes("ESCALA")) return llamar("write", { file_path: "escalado.txt", content: "x\n", sandbox_permissions: "workspace-write", justification: "prueba de permisos" });
   // opencode 2.x declara la de shell como `shell` (antes `bash`): si el pedido la trae, se pide con ese nombre.
   const bash = (json.tools ?? []).some((t) => (t.function?.name ?? t.name) === "shell") ? "shell" : "bash";

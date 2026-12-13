@@ -71,6 +71,8 @@ const MS_CANCELAR = Number(process.env.TRAMA_DSH_CANCELAR_MS ?? 10000);
 /** Al parar (no un «Mandar ya»): si dsh no cierra el turno en esto se lo mata. Menor que el plazo de `lider.ts` (3 s), que si no mata al puente entero. */
 const MS_PARAR = Number(process.env.TRAMA_DSH_PARAR_MS ?? 2000);
 const EXTENSIONES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+/** En Privado dsh no lleva `web_fetch` ni `web_search` (la búsqueda es de la nube de DeepSeek): a internet se sale por Bash, como con Claude. */
+const SIN_WEB = ["tool-web", "web-search-deepseek", "web-deepseek-api"].map((id) => `- id: ${id}\n  disabled: true\n`).join("");
 
 /** El motor de este puente: `dsh:<proveedor>/<modelo>` (dsh --profile acp) u `opencode:<proveedor>/<modelo>` (opencode acp; mismo puente, otro agente ACP). */
 const oc = parsearOpencode(modelo);
@@ -552,7 +554,8 @@ async function levantar(): Promise<void> {
     env = entornoDsh(prov!.proveedor, entornoAgy(env0, os.homedir()));
     // Un modelo local (ollama) lleva su `-c` real (LLAMA_CTX de ~/.config/trama/locales) si no viene TRAMA_DSH_CONTEXTO.
     const contexto = Number(process.env.TRAMA_DSH_CONTEXTO) || (prov!.proveedor === "ollama" ? contextoLocal(prov!.modelo) : null) || undefined;
-    writeFileSync(PARCHE, escribirParche({ ...prov!, baseURL: process.env.TRAMA_DSH_URL || undefined, imagenes: process.env.TRAMA_DSH_IMAGENES === "1", contexto }));
+    const parche = escribirParche({ ...prov!, baseURL: process.env.TRAMA_DSH_URL || undefined, imagenes: process.env.TRAMA_DSH_IMAGENES === "1", contexto });
+    writeFileSync(PARCHE, process.env.TRAMA_PRIVADO === "1" ? parche + SIN_WEB : parche);
     mkdirSync(env.DSH_HOME!, { recursive: true });
     comando = resolverDsh(process.env, os.homedir());
     args = ["--profile", "acp", "--patch", PARCHE];
