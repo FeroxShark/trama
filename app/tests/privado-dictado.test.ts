@@ -5,6 +5,9 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { DICTADO_TIMEOUT_MS, motorHandy } from "../electron/dictado.ts";
 import { ErrorPrivadoDictado, limpiarDictados, transcribirPrivado, type EjecutarDictado } from "../electron/privado-dictado.ts";
+import { crearBloqueo } from "../electron/privado/bloqueo.ts";
+import { prepararBoveda } from "../electron/privado/boveda.ts";
+import { alPedirBloqueo } from "../electron/privado/estado.ts";
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
 
 /** Un WAV válido de 16 kHz mono, 16 bits: lo que manda la página. */
@@ -204,23 +207,43 @@ function foto(carpeta: string): string[] {
   });
 }
 
-test("con enlaces plantados donde estaba la carpeta del dictado no se toca nada fuera", { skip: process.platform === "win32" }, async (t) => {
+// El camino de verdad: la bóveda abierta (con la preparación real) y el dictado pedido por el canal de la ventana.
+test("con enlaces plantados donde estaba la carpeta del dictado no se toca nada fuera", { skip: process.platform !== "linux" }, async (t) => {
   for (const plantado of ["estado", "estado/dictado"]) {
     const { runtime, handy, llamadas } = preparar(t);
-    const boveda = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-boveda-"));
+    const raiz = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-boveda-"));
     const afuera = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-afuera-"));
     t.after(() => {
-      rmSync(boveda, { recursive: true, force: true });
+      rmSync(raiz, { recursive: true, force: true });
       rmSync(afuera, { recursive: true, force: true });
     });
     mkdirSync(path.join(afuera, "dictado", "u", "datos"), { recursive: true });
     writeFileSync(path.join(afuera, "dictado", "u", "datos", "ajeno"), "no tocar");
-    mkdirSync(path.dirname(path.join(boveda, plantado)), { recursive: true });
-    symlinkSync(plantado === "estado" ? afuera : path.join(afuera, "dictado"), path.join(boveda, plantado));
-    const antes = [foto(boveda), foto(afuera)];
-    await transcribirPrivado(wav(), { runtime, motores: [handy], modelo: "m", ejecutar: falso(llamadas, () => "hola") });
-    limpiarDictados(runtime);
-    assert.deepEqual([foto(boveda), foto(afuera)], antes);
+    mkdirSync(path.dirname(path.join(raiz, plantado)), { recursive: true });
+    symlinkSync(plantado === "estado" ? afuera : path.join(afuera, "dictado"), path.join(raiz, plantado));
+    const antes = foto(afuera);
+    const sesion = { raiz, montaje: raiz, pidGuardian: 1, resolv: "", cerrar: async () => {}, alCerrar() {} };
+    const m = crearManejadores({
+      sitio: { base: raiz, runtime, nodo: "", guion: "", host: "127.0.0.1", puerto: 1 },
+      rutaAjustes: path.join(runtime, "ajustes.json"), uid: 1000, gid: 1000, claude: "", sistema: [],
+      modelo: async () => { throw new Error("no"); },
+      pantalla: { mostrar: async () => "negro" as const, ocultar: async () => {} },
+      emitir: () => {}, cada: () => () => {},
+      transcribir: (datos) => transcribirPrivado(datos, { runtime, motores: [handy], modelo: "m", ejecutar: falso(llamadas, () => "hola") }),
+      limpiarDictado: () => limpiarDictados(runtime),
+      partes: {
+        disponible: () => ({ ok: true }), existe: () => true,
+        abrir: async () => { prepararBoveda(raiz); return sesion; },
+        crearPrivado: () => ({ cerrar: async () => {} }),
+        crearBloqueo,
+      } as unknown as NonNullable<Deps["partes"]>,
+    });
+    assert.equal((await m["privado:abrir"]("frase de ejemplo")).ok, true);
+    assert.deepEqual(await m["privado:transcribir"](wav()), { ok: true, texto: "hola" });
+    assert.equal(existsSync(path.join(raiz, "estado", "dictado")), false);
+    await m["privado:bloquear"]();
+    alPedirBloqueo(null);
+    assert.deepEqual(foto(afuera), antes);
     for (const ruta of [llamadas[0].wav, llamadas[0].env.XDG_DATA_HOME ?? ""]) assert.ok(ruta.startsWith(runtime + path.sep), ruta);
   }
 });
