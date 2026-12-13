@@ -8,6 +8,9 @@ import { codigoErrorEnvio, metaChat } from "./arnes.ts";
 import { aplicar, reconstruir, vaciar, type LineaPrivada } from "./hilo.ts";
 import type { ArnesPrivado, EventoPrivado, PuentePrivado, Res } from "./tipos.ts";
 
+/** La nota que deja el registro en un historial apartado (electron/privado/registro.ts). */
+const NOTA_HISTORIAL_APARTADO = "privado:historial-apartado";
+
 const ERRORES = ["frase", "montaje", "red", "gocryptfs", "tiempo", "existe", "abierta", "ocupado",
   "cerrada", "nombre", "modelo", "gpu-ocupada", "arranque", "espera", "slots", "volcado", "lanzar", "falta", "falta-dsh", "modelo-caido"] as const;
 
@@ -86,7 +89,7 @@ function Linea({ linea: l }: { linea: LineaPrivada }) {
   }
   if (l.t === "aviso") {
     return <p className="pv-aviso pv-con-icono" role="status">
-      <TriangleAlert size={16} aria-hidden /> <span>{l.texto}</span>
+      <TriangleAlert size={16} aria-hidden /> <span>{l.texto === NOTA_HISTORIAL_APARTADO ? t("privado.apartado.historial") : l.texto}</span>
     </p>;
   }
   if (l.t === "error") {

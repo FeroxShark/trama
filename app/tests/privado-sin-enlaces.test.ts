@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { ErrorRegistro, historial, listar, nuevoChat, TOPE_HISTORIAL } from "../electron/privado/registro.ts";
+import { anotar, ErrorRegistro, historial, listar, NOTA_HISTORIAL_APARTADO, nuevoChat, TOPE_HISTORIAL } from "../electron/privado/registro.ts";
 import { ARCHIVOS_INICIALES, CARPETAS_BOVEDA, prepararBoveda } from "../electron/privado/boveda.ts";
 import { validarMcpJson } from "../electron/privado/sesion.ts";
 import { abrirArchivoSinEnlaces, borrarArbolSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces, TOPE_ARCHIVO } from "../electron/privado/sin-enlaces.ts";
@@ -161,4 +161,42 @@ test("al preparar la bóveda se borran los restos del dictado viejo, sin seguir 
   prepararBoveda(raiz);
   assert.equal(readdirSync(join(raiz, "estado")).includes("dictado"), false);
   assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+});
+
+test("un registro.json que es enlace se aparta: la bóveda sigue y la lista lo dice", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "ajeno"), "no tocar");
+  symlinkSync(join(afuera, "ajeno"), join(raiz, "registro.json"));
+  assert.deepEqual(listar(raiz), { v: 1, proyectos: ["general"], chats: [], apartado: true });
+  assert.equal(readdirSync(raiz).filter((n) => /^registro\.json\.enlace-\d+$/.test(n)).length, 1);
+  nuevoChat(raiz, "general");
+  assert.equal(listar(raiz).chats.length, 1);
+  assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+});
+
+test("un historial que es enlace o FIFO se aparta, al leer y al escribir, y el chat lo dice", opciones, (t) => {
+  const raiz = carpeta(t);
+  const afuera = carpeta(t);
+  writeFileSync(join(afuera, "ajeno"), "no tocar");
+  const { id } = nuevoChat(raiz, "general");
+  mkdirSync(join(raiz, "estado", "hilos"), { recursive: true });
+  const hilo = join(raiz, "estado", "hilos", `${id}.jsonl`);
+  const nota = { tipo: "aviso", aviso: { clase: "nota", texto: NOTA_HISTORIAL_APARTADO, grave: false } };
+
+  symlinkSync(join(afuera, "ajeno"), hilo);
+  const leido = historial(raiz, id);
+  assert.deepEqual(leido.map((i) => i.t === "ev" && i.e), [nota]);
+
+  rmSync(hilo);
+  execFileSync("mkfifo", [hilo]);
+  anotar(raiz, id, { t: "yo", texto: "sigo", ts: 2 });
+  const despues = historial(raiz, id);
+  assert.equal(despues.length, 2);
+  assert.deepEqual(despues[1], { t: "yo", texto: "sigo", ts: 2 });
+  assert.equal(readFileSync(join(afuera, "ajeno"), "utf8"), "no tocar");
+  assert.ok(readdirSync(join(raiz, "estado", "hilos")).some((n) => n.startsWith(`${id}.jsonl.enlace-`)));
+  // La ventana reconoce la misma marca (no puede importar el módulo del host).
+  const vista = readFileSync(join(import.meta.dirname, "..", "src", "privado", "ChatPrivado.tsx"), "utf8");
+  assert.ok(vista.includes(`"${NOTA_HISTORIAL_APARTADO}"`));
 });

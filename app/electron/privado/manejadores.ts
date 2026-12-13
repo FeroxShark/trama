@@ -420,8 +420,8 @@ export function crearManejadores(deps: Deps) {
     }),
     "privado:bloquear": () => intentarAsync(async () => ciclo ? cerrar(ciclo, "pedido") : exito),
     "privado:listar": () => intentar(() => {
-      const { proyectos, chats } = activo().privado.listar();
-      return { ...exito, proyectos, chats };
+      const { proyectos, chats, apartado } = activo().privado.listar();
+      return { ...exito, proyectos, chats, ...(apartado ? { apartado } : {}) };
     }),
     "privado:crearProyecto": (nombre: unknown) => intentar(() => {
       texto(nombre);

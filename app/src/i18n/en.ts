@@ -4820,6 +4820,8 @@ export const en = {
   "privado.abrir": "Unlock",
   "privado.abriendo": "Unlocking…",
   "privado.abierto": "Unlocked",
+  "privado.apartado.lista": "The chat list was not a regular file: it was set aside and a new one started. Project files are still in the folder.",
+  "privado.apartado.historial": "This chat's history was not a regular file: it was set aside and starts over.",
   "privado.bloquear": "Lock",
   "privado.bloqueando": "Locking…",
   "privado.bloqueoFallo": "Couldn’t confirm the lock. Try locking again.",

@@ -23,9 +23,26 @@ function crearCarpeta(ruta: string): void {
   } catch (error) {
     if (codigo(error) !== "EEXIST") throw error;
     if (lstatSync(ruta).isDirectory()) return;
-    renameSync(ruta, `${ruta}.enlace-${Date.now()}`);
+    apartar(ruta);
     mkdirSync(ruta, { mode: 0o700 });
   }
+}
+
+const apartar = (ruta: string) => renameSync(ruta, `${ruta}.enlace-${Date.now()}`);
+
+/**
+ * Lo mismo para un archivo que el host espera leer: si `ruta` existe y no es un archivo regular (un enlace, un FIFO, una
+ * carpeta) la aparta y devuelve `true`. Se mira sin seguirlo, y se abre después con `O_NOFOLLOW`.
+ */
+export function apartarSiNoEsArchivo(ruta: string): boolean {
+  try {
+    if (lstatSync(ruta).isFile()) return false;
+  } catch (error) {
+    if (codigo(error) === "ENOENT") return false;
+    throw error;
+  }
+  apartar(ruta);
+  return true;
 }
 
 /**

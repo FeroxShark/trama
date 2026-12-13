@@ -4806,6 +4806,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "privado.abrir": "Abrir",
   "privado.abriendo": "Abriendo…",
   "privado.abierto": "Abierto",
+  "privado.apartado.lista": "La lista de chats no era un archivo normal: se apartó y empieza una nueva. Los archivos de los proyectos siguen en la carpeta.",
+  "privado.apartado.historial": "El historial de este chat no era un archivo normal: se apartó y empieza de nuevo.",
   "privado.bloquear": "Bloquear",
   "privado.bloqueando": "Bloqueando…",
   "privado.bloqueoFallo": "No se pudo confirmar el bloqueo. Intentá bloquear de nuevo.",

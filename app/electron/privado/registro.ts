@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { closeSync, constants, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Evento } from "../lider-arma.ts";
-import { abrirArchivoSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
+import { abrirArchivoSinEnlaces, apartarSiNoEsArchivo, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces } from "./sin-enlaces.ts";
 
 /** Qué programa corre el chat: se elige al crearlo y no cambia. */
 export type Arnes = "claude" | "dsh";
 export type Chat = { id: string; titulo: string; proyecto: string; creado: number; tocado: number; turnos: number; arnes: Arnes };
-type Registro = { v: 1; proyectos: string[]; chats: Chat[] };
+/** `apartado`: la lista anterior no era un archivo y se apartó; la ventana lo avisa mientras no haya chats. */
+type Registro = { v: 1; proyectos: string[]; chats: Chat[]; apartado?: boolean };
 export type Item = { t: "yo"; texto: string; ts: number } | { t: "ev"; e: Evento; ts: number };
 type Codigo = "registro" | "nombre" | "falta" | "arnes";
 
@@ -39,9 +40,11 @@ function enDisco<T>(hacer: () => T): T {
 
 export function listar(raiz: string): Registro {
   return enDisco(() => {
+    const archivo = join(raiz, "registro.json");
+    if (apartarSiNoEsArchivo(archivo)) guardar(raiz, { v: 1, proyectos: ["general"], chats: [], apartado: true });
     let texto: string;
     try {
-      texto = leerArchivoSinEnlaces(join(raiz, "registro.json"));
+      texto = leerArchivoSinEnlaces(archivo);
     } catch (error) {
       if (noExiste(error)) return { v: 1, proyectos: ["general"], chats: [] };
       throw error;
@@ -109,17 +112,33 @@ function buscar(registro: Registro, id: string): Chat {
   return chat;
 }
 
+/** El texto de la nota que queda en un historial apartado: la ventana lo reconoce y lo muestra en su idioma. */
+export const NOTA_HISTORIAL_APARTADO = "privado:historial-apartado";
+
+function agregar(ruta: string, item: Item): void {
+  const fd = abrirArchivoSinEnlaces(ruta, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND);
+  try {
+    writeFileSync(fd, JSON.stringify(item) + "\n");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Un historial que el agente cambió por otra cosa se aparta, y el chat arranca uno nuevo que lo dice. */
+function revisarHistorial(ruta: string): void {
+  if (!apartarSiNoEsArchivo(ruta)) return;
+  const e: Evento = { tipo: "aviso", aviso: { clase: "nota", texto: NOTA_HISTORIAL_APARTADO, grave: false } };
+  agregar(ruta, { t: "ev", e, ts: Date.now() });
+}
+
 export function anotar(raiz: string, id: string, item: Item): void {
   if (item.t === "ev" && !["mensaje", "resultado", "fin"].includes(item.e.tipo) && !(item.e.tipo === "contexto" && item.e.usage)) return;
   enDisco(() => {
     buscar(listar(raiz), id);
-    enCarpetaSinEnlaces(raiz, ["estado", "hilos"], true, (ruta) => {
-      const fd = abrirArchivoSinEnlaces(join(ruta, `${id}.jsonl`), constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND);
-      try {
-        writeFileSync(fd, JSON.stringify(item) + "\n");
-      } finally {
-        closeSync(fd);
-      }
+    enCarpetaSinEnlaces(raiz, ["estado", "hilos"], true, (carpeta) => {
+      const ruta = join(carpeta, `${id}.jsonl`);
+      revisarHistorial(ruta);
+      agregar(ruta, item);
     });
   });
 }
@@ -128,8 +147,11 @@ export function historial(raiz: string, id: string): Item[] {
   return enDisco(() => {
     buscar(listar(raiz), id);
     try {
-      return enCarpetaSinEnlaces(raiz, ["estado", "hilos"], false, (ruta) =>
-        leerColaSinEnlaces(join(ruta, `${id}.jsonl`), TOPE_HISTORIAL).split("\n").filter(Boolean).map((linea) => JSON.parse(linea)));
+      return enCarpetaSinEnlaces(raiz, ["estado", "hilos"], false, (carpeta) => {
+        const ruta = join(carpeta, `${id}.jsonl`);
+        revisarHistorial(ruta);
+        return leerColaSinEnlaces(ruta, TOPE_HISTORIAL).split("\n").filter(Boolean).map((linea) => JSON.parse(linea));
+      });
     } catch (error) {
       if (noExiste(error)) return [];
       throw error;

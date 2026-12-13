@@ -12,7 +12,7 @@ import { controlarVista, VISTA_PENDIENTE, type EstadoVista } from "./vista.ts";
 import "./vista-privado.css";
 
 type Motivo = Extract<EventoPrivado, { tipo: "bloqueada" }>["motivo"];
-type Registro = { proyectos: string[]; chats: Chat[] };
+type Registro = { proyectos: string[]; chats: Chat[]; apartado?: boolean };
 type Seleccion = { proyecto: string; id: string | null };
 
 const AVISO_PANTALLA = {
@@ -129,7 +129,7 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
     if (!vigente.current || !sigueAbierto() || lectura.current !== actual) return;
     setLeyendo(false);
     if (!r.ok) return setError(r.error);
-    setRegistro({ proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
+    setRegistro({ apartado: r.apartado, proyectos: r.proyectos, chats: r.chats.slice().sort((a, b) => b.tocado - a.tocado || b.creado - a.creado) });
   }, [puente, sigueAbierto]);
 
   useLayoutEffect(() => {
@@ -270,6 +270,9 @@ function Abierto({ puente, pantalla, sigueAbierto, bloquear }: {
           </div>
         </form>}
         {error !== null && <p className="pv-error" role="alert">{errorPrivado(error)}</p>}
+        {registro?.apartado && !registro.chats.length && <p className="pv-aviso pv-con-icono" role="status">
+          <TriangleAlert size={16} aria-hidden /> <span>{t("privado.apartado.lista")}</span>
+        </p>}
         {leyendo && !registro && <p className="pv-secundario" role="status">{t("privado.cargando")}</p>}
         {!leyendo && !registro && <button type="button" onClick={() => { setError(null); void cargar(); }}>{t("privado.reintentar")}</button>}
         {registro?.proyectos.map((p) => <div className="pv-grupo" key={p}>

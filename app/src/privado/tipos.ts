@@ -27,7 +27,7 @@ export interface PuentePrivado {
   crear(frase: string): Promise<Res<{ claveRescate: string }>>;
   abrir(frase: string): Promise<Res<{ pantalla: Pantalla | null }>>;
   bloquear(): Promise<void>;
-  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[] }>>;
+  listar(): Promise<Res<{ proyectos: string[]; chats: ChatPrivado[]; apartado?: boolean }>>;
   crearProyecto(nombre: string): Promise<Res>;
   nuevo(proyecto: string, opciones?: { arnes: ArnesPrivado }): Promise<Res<{ id: string }>>;
   historial(id: string): Promise<Res<{ items: ItemPrivado[] }>>;
