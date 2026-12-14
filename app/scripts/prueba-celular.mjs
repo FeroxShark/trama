@@ -6,6 +6,7 @@
 // (escribirle a un líder y mandarlo con el teclado abierto). Nada toca `pa` de verdad.
 //   npm run build && node scripts/prueba-celular.mjs
 //   FOTOS=<carpeta>   además deja capturas de cada paso (default: no saca)
+//   SOLO=barra        sólo la barra (columna única): sin scroll horizontal, blancos, filtro por proyecto y contraste en claro
 // Y un caso por máquina (la PC y la otra máquina, `maquinas.json` de cada una): la app anda igual de angosta y la página que
 // sirve la red lleva su título, su color, su manifest y su ícono, así el celular tiene un acceso directo por máquina.
 import { spawn } from "node:child_process";
@@ -127,6 +128,11 @@ async function abrir(env, maquinas = null) {
     console.log(`      (se esperó en vano: ${que})`);
     return null;
   }
+  // Con fixtures la guía se recuerda en el navegador: se apaga ahí y se recarga.
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Page.reload");
+  await espera(500);
   /** La pantalla del teléfono: ancho, alto y el dedo en vez del mouse. */
   async function pantalla(ancho, alto = ALTO) {
     await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 2, mobile: true });
@@ -175,6 +181,66 @@ async function abrir(env, maquinas = null) {
 }
 
 // --- Lo que se mira en la página (se manda como texto) ----------------------------------------
+
+/** La barra sola: un solo árbol, sin desplazamiento horizontal y blancos para el dedo. */
+const columna = (dedo) => {
+  const visible = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).opacity !== "0";
+  const barra = document.querySelector(".barra");
+  const chicos = [...barra.querySelectorAll("button, input, [role='button']")]
+    .filter((e) => {
+      if (!visible(e) || e.closest("[inert]") || getComputedStyle(e).pointerEvents === "none") return false;
+      for (let p = e.parentElement; p && p !== barra; p = p.parentElement) if (!visible(p) && p.getClientRects().length) return false;
+      const r = e.getBoundingClientRect();
+      return r.top < innerHeight && r.bottom > 0;
+    })
+    .map((e) => [e, ((e.tagName === "INPUT" && e.closest("label")) || e).getBoundingClientRect()])
+    .filter(([, r]) => r.height < dedo)
+    .map(([e, r]) => `${String(e.className).split(" ")[0] || e.tagName} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  const corren = [document.documentElement, ...barra.querySelectorAll("*")]
+    .filter((e) => (e === document.documentElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
+    .map((e) => `${String(e.className).split(" ")[0] || e.tagName} ${e.scrollWidth} en ${e.clientWidth}`);
+  const fuera = [...barra.querySelectorAll("button, .t, .proy-nom, .filtro-lista")]
+    .filter((e) => visible(e) && e.getBoundingClientRect().right > innerWidth + 1)
+    .map((e) => String(e.className).split(" ")[0]);
+  return { riel: document.querySelectorAll(".riel").length, lista: document.querySelectorAll(".lista").length, chicos: [...new Set(chicos)], corren, fuera };
+};
+
+/** Contraste (WCAG) de cada texto a la vista de la barra contra lo que tiene detrás, pintado en un canvas (vale para color-mix y capas). */
+const sinContraste = () => {
+  const lienzo = document.createElement("canvas");
+  lienzo.width = lienzo.height = 1;
+  const g = lienzo.getContext("2d", { willReadFrequently: true });
+  const pintar = (color) => {
+    g.fillStyle = color;
+    g.fillRect(0, 0, 1, 1);
+  };
+  const luz = () => {
+    const [r, v, a] = [...g.getImageData(0, 0, 1, 1).data].map((c) => {
+      const x = c / 255;
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * v + 0.0722 * a;
+  };
+  const mal = new Map();
+  const textos = document.createTreeWalker(document.querySelector(".barra"), NodeFilter.SHOW_TEXT);
+  for (let n = textos.nextNode(); n; n = textos.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || !el.getClientRects().length || el.closest("[inert], [aria-disabled='true'], [data-cero], [data-apagado]")) continue;
+    const cadena = [];
+    for (let p = el; p; p = p.parentElement) cadena.unshift(p);
+    if (cadena.some((p) => getComputedStyle(p).visibility === "hidden" || getComputedStyle(p).opacity === "0")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) continue;
+    pintar("#fff");
+    for (const p of cadena) pintar(getComputedStyle(p).backgroundColor);
+    const fondo = luz();
+    pintar(getComputedStyle(el).color);
+    const texto = luz();
+    const razon = (Math.max(texto, fondo) + 0.05) / (Math.min(texto, fondo) + 0.05);
+    if (razon < 4.5) mal.set(String(el.className).split(" ")[0] || el.tagName.toLowerCase(), `${razon.toFixed(2)} «${n.textContent.trim().slice(0, 18)}»`);
+  }
+  return [...mal].map(([c, v]) => `${c} ${v}`);
+};
 
 /** Qué se ve: la lista o lo abierto. */
 const seVe = () => {
@@ -261,6 +327,51 @@ const filaCaja = () => {
 };
 
 try {
+  // --- 0. La barra (columna única) en los cuatro anchos, en oscuro y en claro -----------------
+  {
+    const a = await abrir({ HILOS_FIXTURES: "1" });
+    try {
+      await a.pantalla(ANCHOS[0]);
+      ok(await a.hasta(() => !!document.querySelector(".lider[data-lider]"), "filas"), "barra: llegan las filas");
+      // Que terminen de llegar las carpetas que sólo tienen archivados o conversaciones de Claude Code.
+      await espera(1500);
+      for (const ancho of ANCHOS) {
+        await a.pantalla(ancho);
+        const c = await a.en(columna, DEDO);
+        ok(c.riel === 1 && c.lista === 1, `${ancho}: barra: un solo riel y un solo árbol (${c.riel}, ${c.lista})`);
+        ok(c.corren.length === 0 && c.fuera.length === 0, `${ancho}: barra: sin desplazamiento horizontal${[...c.corren, ...c.fuera].join(" | ")}`);
+        ok(c.chicos.length === 0, `${ancho}: barra: todo mide para el dedo${c.chicos.length ? `: ${c.chicos.join(" | ")}` : ""}`);
+        await a.foto(`${ancho}-barra`);
+
+        // El filtro por proyecto: mantener apretada la cabecera abre su menú.
+        const proyectos = () => a.en(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length);
+        const antes = await proyectos();
+        await a.tocar(".proy-nom", null, 800);
+        ok(!!(await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="filtrar"]'), "filtrar en el menú")), `${ancho}: barra: el menú de la cabecera ofrece filtrar por el proyecto`);
+        await a.tocar('[role="menu"] [data-accion="filtrar"]');
+        ok(!!(await a.hasta(() => !!document.querySelector(".filtro-lista") && document.querySelectorAll(".lista .proy:not([data-apagado])").length === 1, "filtrado")), `${ancho}: barra: queda sólo ese proyecto (de ${antes})`);
+        await a.en(() => (document.documentElement.dataset.tema = "claro"));
+        await espera(400);
+        const flojos = await a.en(sinContraste);
+        ok(flojos.length === 0, `${ancho}: barra: en claro y filtrada, los textos pasan AA${flojos.length ? `: ${flojos.join(" | ")}` : ""}`);
+        await a.foto(`${ancho}-barra-claro`);
+        ok(await a.tocar(".filtro-lista button"), `${ancho}: barra: toque en «Ver todos»`);
+        ok(!!(await a.hasta((n) => !document.querySelector(".filtro-lista") && document.querySelectorAll(".lista .proy:not([data-apagado])").length === n, "todos", antes)), `${ancho}: barra: vuelven todos`);
+        await espera(400);
+        const todos = await a.en(sinContraste);
+        ok(todos.length === 0, `${ancho}: barra: en claro, los textos pasan AA${todos.length ? `: ${todos.join(" | ")}` : ""}`);
+        await a.en(() => delete document.documentElement.dataset.tema);
+      }
+    } finally {
+      a.cerrar();
+    }
+  }
+  // Con SOLO=barra termina acá.
+  if (process.env.SOLO === "barra") {
+    console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo ok");
+    process.exit(fallas ? 1 : 0);
+  }
+
   // --- 1. Con fixtures: la barra llena, en los tres anchos ---------------------------------
   {
     const a = await abrir({ HILOS_FIXTURES: "1" });

@@ -1557,27 +1557,42 @@
   color: inherit;
 }
 
-/* Con los dedos, las zonas de toque crecen. */
+/* Con los dedos, las zonas de toque crecen: 44 px. */
 @media (pointer: coarse) {
   .pr,
   .riel .pie button {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
   }
   .lista .fila.lider,
   .lista .fila.wbtn,
-  .lista .ramas .fila.wbtn {
-    height: 2.5rem;
-  }
+  .lista .ramas .fila.wbtn,
+  .lista .arbol[data-tipo="sueltas"] .fila.wbtn,
   .proy-cab,
-  .barra-col .proy-nom {
-    height: 2.25rem;
+  .barra-col .proy-nom,
+  .proy-mas,
+  .barra-col .buscar,
+  .barra-col .bloque-cerrados .cerrados,
+  .chip-at.pil,
+  .orden {
+    height: 2.75rem;
   }
-  .chip-at.pil {
-    height: 2rem;
+  .proy-nueva,
+  .perfil-btn,
+  .barra-col .memoria-abrir,
+  .barra-col .nueva {
+    width: 2.75rem;
+    height: 2.75rem;
   }
   .orden {
-    height: 2rem;
+    min-width: 2.75rem;
+  }
+  .lista .mini-pliegue,
+  .lista .cc-fila {
+    min-height: 2.75rem;
+  }
+  .lista .pliegue[data-abierto] {
+    top: 2.75rem;
   }
   .vuelo {
     left: 3.5rem;
