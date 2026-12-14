@@ -160,7 +160,7 @@ test("el rayito en Codex y Gemini: señal informativa sin vencimiento inventado 
   assert.equal(es["cache.geminiTip"].length > 0 && en["cache.geminiTip"].length > 0, true);
 });
 
-test("el chip de modelo y esfuerzo va en cada worker y en el líder, con la forma larga y la corta", () => {
+test("el modelo y esfuerzo (sin caja) va en cada worker y en el líder, con la forma larga y la corta", () => {
   const w = pintaFila(hilo("trabajando", { modelo: "claude-sonnet-5-5", effort: "high" }));
   assert.match(w, /data-chip-mod[^>]*data-tip="Modelo: Sonnet 5\.5\. Esfuerzo: high\."/);
   assert.match(w, /<span class="mc-l">Sonnet high<\/span><span class="mc-c" aria-hidden="true">S high<\/span>/);
@@ -203,6 +203,19 @@ test("lo que corre dice «corre 4 m» y desde cuándo en el tooltip; Uncached pa
   assert.match(String(frio.attrs?.["data-tip"]), /próximo mensaje.*más cupo/);
   const riel = leer("../src/barra/riel-estilos.css");
   assert.match(riel, /\.lista \.fila \.cache\[data-frio\] \{\s*font-size: 0;/, "la palabra no se ve (queda para el lector de pantalla)");
+});
+
+test("sin cajas (#2988): modelo y rayito sin fondo, cabecera de proyecto sin tinte y filas frías apagadas", () => {
+  const riel = leer("../src/barra/riel-estilos.css");
+  const chip = riel.match(/\n\.lista \.fila \.chip-mod \{[^}]*\}/)?.[0] ?? "";
+  assert.ok(chip);
+  assert.doesNotMatch(chip, /background|padding|border-radius/);
+  assert.match(riel, /\n\.lista \.fila \.cache \{[^}]*padding: 0;\s*background: none;/);
+  assert.doesNotMatch(riel, /--proy-fondo/);
+  assert.match(riel, /\.barra-col \.proy\[data-viendo\] > \.proy-cab \.proy-nom \{\s*font-weight: 700;/, "la que se mira se marca con peso, no sólo color");
+  assert.match(riel, /\.w\[data-apagada\] > \.fila\.wbtn[^{]*\.chip-mod \.mf \{\s*color: var\(--familia-otro\)/, "fría: la marca en gris");
+  assert.match(riel, /\.lider:is\(\[data-caido\], \[data-calmo\]:has\(\.cache\[data-frio\]\)\)/);
+  assert.match(leer("../src/barra/CONVENCIONES.md"), /Fila fría/);
 });
 
 test("las coronas: cada estado del líder la lleva, con el suyo", () => {
