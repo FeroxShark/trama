@@ -1,10 +1,13 @@
 // Costo equivalente en USD por modelo, en el período de Estadísticas: los tokens del registro histórico (todas las sesiones,
 // líderes y workers) × el precio de cada modelo (precios.ts, con lo que el usuario cambió en Ajustes > Modelos). Es
 // equivalente: la suscripción no cobra por token. Un modelo sin precio figura como "sin precio" y no suma al total.
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type Consulta } from "../datos/paneles";
 import { locale, t } from "../i18n";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
+import { nombreLindo } from "./estadisticas-logica";
 import { tokens } from "./resumen";
 import { costoPorRol, filasCosto, tablaEfectiva, type Tabla } from "./precios";
 import { leerCambios } from "./precios-guardados";
@@ -37,49 +40,71 @@ export function CostoPorModelo({ dias, alFallar }: { dias: 7 | 30; alFallar: () 
   const roles = useMemo(() => (consulta ? costoPorRol(consulta.roles, tabla) : null), [consulta, tabla]);
   if (!cuenta) return null;
 
+  const sinPrecio = cuenta.filas.filter((f) => f.costo === null).map((f) => nombreLindo(f.modelo));
+  const conRol = roles?.filter((r) => r.tokens > 0) ?? [];
+  const costoRol = (r: (typeof conRol)[number]) => (r.costo === 0 && r.sinPrecio ? t("est.costoSinPrecio") : usd(r.costo));
   return (
-    <section className="pn-sec">
+    <section className="pn-sec est-costo">
       <h2 className="pn-h">
-        {t("est.costo")} <span className="pn-h-sub">{t("est.costoSub")}</span>
+        {t("est.costo")}
+        <Info className="est-h-fin">
+          <div className="est-tip-lista">
+            <p>{t("est.costoNota")}</p>
+            {roles ? <p>{t("est.costoRolesNota")}</p> : null}
+          </div>
+        </Info>
       </h2>
       {cuenta.filas.length === 0 ? (
         <div className="pn-aviso">{t("est.costoVacio")}</div>
       ) : (
-        <ul className="pn-costo">
-          {cuenta.filas.map((f) => (
-            <li key={f.modelo} className="pn-costo-fila">
-              <span className="pn-t-n">{f.modelo}</span>
-              <span className="pn-num pn-tok">{tokens(f.tokens)}</span>
-              <span className="pn-num" data-sin-precio={f.costo === null ? "" : undefined}>
-                {f.costo === null ? t("est.costoSinPrecio") : usd(f.costo)}
-              </span>
-            </li>
-          ))}
-          <li className="pn-costo-fila pn-costo-total">
-            <span className="pn-t-n">{t("est.costoTotal")}</span>
-            <span />
-            <span className="pn-num">{usd(cuenta.total)}</span>
-          </li>
-        </ul>
-      )}
-      {roles && cuenta.filas.length > 0 ? (
         <>
-          <h3 className="pn-sub-h">{t("est.costoRoles")}</h3>
-          <ul className="pn-costo" aria-label={t("est.costoRoles")}>
-            {roles.map((r) => (
-              <li key={r.rol} className="pn-costo-fila" data-rol={r.rol}>
-                <span className="pn-t-n">{t(`hist.${r.rol}`)}</span>
-                <span className="pn-num pn-tok">{tokens(r.tokens)}</span>
-                <span className="pn-num" data-sin-precio={r.costo === 0 && r.sinPrecio ? "" : undefined}>
-                  {r.costo === 0 && r.sinPrecio ? t("est.costoSinPrecio") : usd(r.costo)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="pn-nota">{t("est.costoRolesNota")}</div>
+          <div className="est-total">
+            <b>{usd(cuenta.total)}</b>
+            {sinPrecio.length ? (
+              <Tooltip texto={sinPrecio.join(" · ")}>
+                <Pastilla icono={TriangleAlert} tono="aviso" tabIndex={0}>
+                  {t("est.costoSinPrecioN", { n: sinPrecio.length })}
+                </Pastilla>
+              </Tooltip>
+            ) : null}
+          </div>
+          {conRol.length ? (
+            <>
+              <div className="pn-pila" aria-hidden="true">
+                {conRol.map((r) => (
+                  <i key={r.rol} data-rol={r.rol} style={{ flexGrow: r.costo }} />
+                ))}
+              </div>
+              <ul className="pn-leyenda est-roles" aria-label={t("est.costoRoles")}>
+                {conRol.map((r) => (
+                  <Tooltip key={r.rol} texto={t("est.tokensN", { t: tokens(r.tokens) })}>
+                    <li data-rol={r.rol} tabIndex={0}>
+                      {t(`hist.${r.rol}`)} <b>{costoRol(r)}</b>
+                    </li>
+                  </Tooltip>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <details className="est-modelos">
+            <summary>
+              {t("est.porModelo")}
+              <ChevronRight size={14} strokeWidth={2} aria-hidden />
+            </summary>
+            <ul className="pn-costo">
+              {cuenta.filas.map((f) => (
+                <li key={f.modelo} className="pn-costo-fila" data-tip={f.modelo}>
+                  <span className="pn-t-n">{nombreLindo(f.modelo)}</span>
+                  <span className="pn-num pn-tok">{tokens(f.tokens)}</span>
+                  <span className="pn-num" data-sin-precio={f.costo === null ? "" : undefined}>
+                    {f.costo === null ? t("est.costoSinPrecio") : usd(f.costo)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         </>
-      ) : null}
-      <div className="pn-nota">{t("est.costoNota")}</div>
+      )}
     </section>
   );
 }

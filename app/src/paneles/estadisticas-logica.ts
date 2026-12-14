@@ -1,5 +1,7 @@
 // Lo que Estadísticas calcula además de resumen.ts. Puro, sin React: lo prueba `tests/estadisticas.test.ts`.
 import type { Corrida } from "../datos/paneles";
+import { nombreGemini } from "./modelos-borrador.ts";
+import { nombreModelo } from "./resumen.ts";
 
 const DIA = 86400;
 
@@ -26,3 +28,6 @@ export function tendenciaTiempoCache(todas: Corrida[], ahora: number, desde: num
     cache: { actual: fraccionCache(actuales), antes: anteriores ? fraccionCache(anteriores) : null },
   };
 }
+
+/** El nombre para leer de un id de modelo ("claude-opus-5-5" → "Opus 5.5"; los de Google, con su esfuerzo). Lo desconocido queda como vino. */
+export const nombreLindo = (id: string) => (/^(agy:|gemini-)/.test(id) ? nombreGemini(id) : nombreModelo(id));

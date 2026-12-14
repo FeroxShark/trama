@@ -16,7 +16,7 @@ import { Historial } from "./Historial";
 import { CostoPorModelo } from "./CostoPorModelo";
 import { Vacio } from "./Vacio";
 import { Anillo, Info, Pastilla, Tooltip } from "../ui/apoyo";
-import { tendenciaTiempoCache } from "./estadisticas-logica";
+import { nombreLindo, tendenciaTiempoCache } from "./estadisticas-logica";
 import "./estadisticas-vista.css";
 import { mensaje } from "../puente";
 import { useNombreProyecto } from "../datos/proyectos";
@@ -226,10 +226,7 @@ export function Estadisticas() {
       <div className="est-caja">
         <div className="est-par est-par-b">
           <CostoPorModelo dias={dias} alFallar={() => setAbierto(true)} />
-          <section className="pn-sec">
-            <h2 className="pn-h">{t("est.espera", { n: dias })}</h2>
-            <EsperaDias dias={r.porDia} />
-          </section>
+          <Espera dias={r.porDia} />
         </div>
       </div>
 
@@ -237,6 +234,7 @@ export function Estadisticas() {
         <section className="pn-sec">
           <h2 className="pn-h">
             {t("est.bien")} <span className="pn-h-sub">{t("est.evaluadas", { n: evaluadas })}</span>
+            <Info className="est-h-fin">{t("est.bienNota")}</Info>
           </h2>
           <div className="pn-pila" aria-hidden="true">
             <i data-b="si" style={{ flexGrow: r.bien.si }} />
@@ -255,7 +253,6 @@ export function Estadisticas() {
             </span>
             <span className="pn-tasa">{t("est.tasa", { p: pct(r.bien.si / evaluadas) })}</span>
           </div>
-          <div className="pn-nota">{t("est.bienNota")}</div>
         </section>
       ) : null}
 
@@ -309,31 +306,40 @@ function Flecha({ c, puntos, children }: { c: number | null; puntos?: boolean; c
  * Barras verticales finas a todo el ancho: el número arriba y el día abajo,
  * visibles sin hover cuando entran (`etiquetas`); el detalle, en el tip.
  */
-/** Por día, cuánto esperaron las corridas para arrancar (promedio y máximo). Sólo los días con corridas que lo anotaron. */
-function EsperaDias({ dias }: { dias: Dia[] }) {
-  const con = dias.filter((d) => d.espera.n > 0).reverse();
-  if (!con.length) return <div className="pn-nota">{t("est.esperaSin")}</div>;
+/** Cuánto esperaron las corridas para arrancar: una barrita por día (el promedio, con su cifra) y el máximo del período arriba. */
+function Espera({ dias }: { dias: Dia[] }) {
+  const con = dias.filter((d) => d.espera.n > 0);
+  const tope = Math.max(1, ...con.map((d) => d.espera.prom));
+  const e = etiquetas(dias.length);
+  const detalle = (d: Dia) =>
+    d.espera.n
+      ? t("est.esperaTip", { d: fecha(d.ts), p: esperaTexto(d.espera.prom), m: esperaTexto(d.espera.max), c: corridas(d.espera.n) })
+      : t("est.esperaNada", { d: fecha(d.ts) });
   return (
-    <table className="pn-espera">
-      <thead>
-        <tr>
-          <th scope="col">{t("est.esperaDia")}</th>
-          <th scope="col">{t("est.esperaProm")}</th>
-          <th scope="col">{t("est.esperaMax")}</th>
-          <th scope="col">{t("est.esperaN")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {con.map((d) => (
-          <tr key={d.ts}>
-            <th scope="row">{fecha(d.ts)}</th>
-            <td>{esperaTexto(d.espera.prom)}</td>
-            <td>{esperaTexto(d.espera.max)}</td>
-            <td>{corridas(d.espera.n)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <section className="pn-sec">
+      <h2 className="pn-h">
+        {t("est.espera")}
+        <Info>{t("est.esperaInfo")}</Info>
+        {con.length ? <span className="pn-h-sub est-h-fin">{t("est.esperaTope", { m: esperaTexto(Math.max(...con.map((d) => d.espera.max))) })}</span> : null}
+      </h2>
+      {con.length ? (
+        <ul className="est-cola" data-denso={e.numero === "todas" && dias.length <= 14 ? undefined : ""}>
+          {dias.map((d, i) => (
+            <li key={d.ts} tabIndex={0} data-tip={detalle(d)} aria-label={detalle(d)}>
+              <span className="est-cola-num">{dias.length <= 14 && d.espera.n ? esperaTexto(d.espera.prom) : ""}</span>
+              <span className="est-cola-riel">
+                {d.espera.n ? <i style={{ transform: `scaleY(${Math.max(0.04, d.espera.prom / tope)})` }} /> : null}
+              </span>
+              <span className="est-cola-dia">
+                {dias.length <= 14 ? diaSemana(new Date(d.ts * 1000)) : i === 0 || i === dias.length - 1 ? diaMes(d.ts) : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="pn-nota">{t("est.esperaSin")}</div>
+      )}
+    </section>
   );
 }
 
@@ -491,15 +497,15 @@ function Sustituciones({ filas }: { filas: Sustitucion[] }) {
     <Pliegue titulo={t("est.sustituciones")} contador={filas.length}>
       <section className="pn-sec">
         <h2 className="pn-h">
-          {t("est.sustituciones")} <span className="pn-h-sub">{t("est.sustitucionesSub")}</span>
+          {t("est.sustitucionesSub")}
+          <Info className="est-h-fin">{t("est.sustitucionesNota")}</Info>
         </h2>
         {partes.map((p) => (
-          <div key={`${p.de}→${p.a}`} className="pn-parte">
-            <span className="pn-parte-n">{t("est.sustitucion", { de: p.de, a: p.a })}</span>
+          <div key={`${p.de}→${p.a}`} className="pn-parte" data-tip={t("est.sustitucion", { de: p.de, a: p.a })}>
+            <span className="pn-parte-n">{t("est.sustitucion", { de: nombreLindo(p.de), a: nombreLindo(p.a) })}</span>
             <span className="pn-num">{p.n}</span>
           </div>
         ))}
-        <div className="pn-nota">{t("est.sustitucionesNota")}</div>
       </section>
     </Pliegue>
   );

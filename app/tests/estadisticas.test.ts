@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Corrida } from "../src/datos/paneles.ts";
-import { tendenciaTiempoCache } from "../src/paneles/estadisticas-logica.ts";
+import { nombreLindo, tendenciaTiempoCache } from "../src/paneles/estadisticas-logica.ts";
 
 const DIA = 86400;
 const AHORA = 100 * DIA;
@@ -19,4 +19,10 @@ test("sin datos de los 7 anteriores no hay contra qué comparar, y la caché se 
   assert.equal(r.tiempo.antes, null);
   assert.equal(r.tiempo.actual, 20);
   assert.deepEqual(r.cache, { actual: 1, antes: null });
+});
+
+test("los ids de modelo se leen con su nombre; lo desconocido queda como vino", () => {
+  assert.equal(nombreLindo("claude-opus-5-5"), "Opus 5.5");
+  assert.equal(nombreLindo("agy:claude-sonnet-5-5-high"), "Claude Sonnet 5.5 (por Google) · high");
+  assert.equal(nombreLindo("gpt-6.2-sol"), "gpt-6.2-sol");
 });

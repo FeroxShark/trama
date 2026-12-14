@@ -156,33 +156,131 @@
   color: var(--texto-6);
   font-style: italic;
 }
-.pn-costo-total {
-  margin-top: var(--esp-1);
-  padding-top: var(--esp-1-5);
-  border-top: 1px solid var(--capa-div);
+/* El total grande, la barra por rol y, plegado, el detalle por modelo. */
+.est-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  margin-block: var(--esp-1) var(--esp-2);
+}
+.est-total > b {
+  color: var(--texto);
+  font-size: var(--cifra-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-costo [data-rol="lider"] {
+  --m: var(--acento);
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-costo [data-rol="worker"] {
+  --m: color-mix(in srgb, var(--acento) 60%, transparent);
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-costo [data-rol="subagente"] {
+  --m: color-mix(in srgb, var(--acento) 34%, transparent);
+}
+.est-costo .pn-pila i[data-rol] {
+  background: var(--m);
+}
+.est-roles {
+  padding: 0;
+  list-style: none;
+  margin-block: var(--esp-2) 0;
+}
+.est-roles li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-roles li::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--r-cap);
+  background: var(--m);
+  content: "";
+}
+.est-modelos {
+  margin-top: var(--esp-3);
+}
+.est-modelos summary {
+  display: inline-flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--apagado);
+  cursor: pointer;
+  font-size: var(--letra-4);
+  list-style: none;
+}
+.est-modelos summary::-webkit-details-marker {
+  display: none;
+}
+.est-modelos summary:hover {
+  color: var(--texto);
+}
+.est-modelos summary:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.est-modelos[open] summary svg {
+  rotate: 90deg;
+}
+.est-modelos .pn-costo {
+  margin-top: var(--esp-2);
 }
 
-/* Tiempo en cola por día: una tabla chica, con la cabecera de cada columna y el texto entero (no depende del color). */
-.pn-espera {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--letra-5);
+/* Espera en cola: barritas por día con la cifra arriba y el día abajo. */
+.est-cola {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: var(--esp-1);
+  padding: 0;
+  list-style: none;
   font-variant-numeric: tabular-nums;
 }
-.pn-espera th,
-.pn-espera td {
-  padding: var(--esp-1) var(--esp-2);
-  border-bottom: 1px solid var(--borde-1);
-  text-align: left;
+.est-cola[data-denso] {
+  gap: 1px;
+}
+.est-cola li {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  justify-items: center;
+  gap: var(--esp-1);
+  border-radius: var(--r-sm);
+}
+.est-cola li:focus-visible {
+  outline: 2px solid var(--acento);
+}
+.est-cola-num {
+  min-height: 1lh;
+  color: var(--texto-3);
+  font-size: var(--letra-2);
   white-space: nowrap;
 }
-.pn-espera thead th {
-  color: var(--texto-5);
-  font-weight: 500;
+.est-cola-riel {
+  display: flex;
+  width: 100%;
+  max-width: 2rem;
+  height: 4.5rem;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--capa-div);
 }
-.pn-espera tbody th {
-  color: var(--texto-3);
-  font-weight: 400;
+.est-cola-riel i {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: color-mix(in srgb, var(--acento) 55%, transparent);
+  transform-origin: bottom;
+}
+.est-cola-dia {
+  min-height: 1lh;
+  color: var(--apagado);
+  font-size: var(--letra-2);
+  white-space: nowrap;
 }
 
 /* Dos tarjetas a la par cuando el panel da; si no, una debajo de la otra. */
