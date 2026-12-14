@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.65
 
 - **Less text, more visual cues** on almost every screen: explanations moved to an ⓘ, percentages are rings or bars with the figure, and states are pills with an icon and a number.
   - Statistics: four figures on top with a trend arrow, quota as rings (a tap opens Plans and quotas), long history folded.

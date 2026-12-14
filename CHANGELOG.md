@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.65
 
 - **Menos texto, más apoyo visual** en casi todas las pantallas: las explicaciones pasaron a un ⓘ, los porcentajes son anillos o barras con la cifra y los estados son pastillas con ícono y número.
   - Estadísticas: cuatro cifras arriba con su flecha de tendencia, cupo en anillos (un toque abre Plan y cupos) y el historial largo plegado.
