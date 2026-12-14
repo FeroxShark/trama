@@ -4,7 +4,7 @@
 // crea nada hasta que se guarda un cambio. Los modelos locales se detectan preguntándole a Ollama (`/api/tags`); acá no se
 // carga ninguno. Sólo se edita desde la PC (por la tailnet el main rechaza guardar).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
-import { ChevronDown, Info, Plus, X } from "lucide-react";
+import { FileClock, Plus, X } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
 import { VERSION, type Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -20,6 +20,7 @@ import { enOtros, Fijo } from "../i18n/Fijo";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { Acciones, type FilaDato } from "./AjustesEditar";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { AjustesCupos, CuposTarjetas } from "./AjustesCupos";
 import { Boton } from "../ui/componentes";
 import { Cat } from "./AjustesNav";
@@ -80,26 +81,6 @@ import type { EfectivoPa } from "../../electron/modelos-config";
 /** Para las capturas: `mdl` (con archivo), `mdl-agregar` (con el panel de otra dirección abierto), `mdl-lider` (el selector del líder abierto), `mdl-bajando` (un modelo a mitad de bajada), `mdl-sinollama` (Ollama sin instalar), `mdl-apagado` (instalado y apagado), `mdl-sugeridos` (los modelos sugeridos), `mdl-servidores` (lo que se detecta en la máquina), `mdl-prender` (con el aviso de prender abierto), `mdl-guias` (las guías de instalación), `mdl-win` (lo mismo visto desde Windows), `mdl-tope` (el aviso de un tope cruzado) y `sinmdl` (sin archivo). */
 const VARIANTE = MODO.variante ?? "";
 
-/** «Cómo funciona»: la explicación larga plegada (mismo patrón y estilos que «Cómo funcionan estos límites» de Plan y cupos); se toca, no depende del mouse. */
-function ComoFunciona({ claves }: { claves: ClaveSola[] }) {
-  const [abierta, setAbierta] = useState(false);
-  return (
-    <div className="cu-ayuda mdl-como" data-abierta={abierta ? "" : undefined}>
-      <button type="button" className="cu-ayuda-b" aria-expanded={abierta} onClick={() => setAbierta((a) => !a)}>
-        <Info size={13} strokeWidth={2} aria-hidden="true" />
-        <span>{t("ajustes.mdlComo")}</span>
-        <ChevronDown className="cu-ayuda-f" size={12} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {abierta ? (
-        <div className="mdl-como-c">
-          {claves.map((k) => (
-            <Fijo key={k} k={k} bloque className="pn-nota" />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 const ES_CAPTURA = VARIANTE.startsWith("mdl") || VARIANTE === "sinmdl";
 
 const GRUPO: Record<Proveedor, string> = { anthropic: "Anthropic", google: "Google", ollama: "Ollama", otro: "" };
@@ -454,8 +435,17 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     <div className="aj-sin-caja" ref={sec as RefObject<HTMLDivElement>} data-modelos>
       <Cat id="modelos">
         <section className="pn-sec pn-edita">
-          <ComoFunciona claves={["ajustes.mdlIntro"]} />
-          {!e.existe ? <Fijo k="ajustes.mdlSinArchivo" bloque className="pn-nota pn-intro" /> : null}
+          <div className="mdl-cab">
+            <span className="mdl-cab-t">{t("ajustes.mdlComo")}</span>
+            <Info lado="abajo">{t("ajustes.mdlIntro")}</Info>
+            {!e.existe ? (
+              <Tooltip lado="abajo" texto={t("ajustes.mdlSinArchivo")}>
+                <Pastilla icono={FileClock} className="mdl-cab-p" tabIndex={0}>
+                  {t("ajustes.mdlSinArchivoCorto")}
+                </Pastilla>
+              </Tooltip>
+            ) : null}
+          </div>
 
           <Dato nombre="ajustes.mdlLider" que="ajustes.mdlLiderQue">
             <EleccionSel

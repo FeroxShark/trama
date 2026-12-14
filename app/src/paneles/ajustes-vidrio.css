@@ -132,7 +132,7 @@
 .aj-raiz .aj-cat .pn-sec > :last-child {
   margin-bottom: var(--esp-4);
 }
-.aj-raiz .aj-cat .pn-sec > .mdl-como:first-child {
+.aj-raiz .aj-cat .pn-sec > .mdl-cab:first-child {
   margin-top: var(--esp-3);
 }
 .aj-raiz .aj-cat .pn-sec > :is(.ol-guia, .cel-estado):first-child {
@@ -529,4 +529,67 @@
   box-shadow: var(--decision-halo);
   content: "";
   vertical-align: 0.125rem;
+}
+
+/* --- La explicación va al ⓘ: en la fila quedan el nombre y el control --- */
+.aj-raiz .pn-nom-fila,
+.aj-raiz .mdl-cab,
+.aj-raiz .wk-titulo,
+.aj-raiz .wk-aa-cab,
+.aj-raiz .wk-fuentes {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.aj-raiz .pn-nom-fila > .pn-nom {
+  min-width: 0;
+}
+.aj-raiz .mdl-cab-t {
+  color: var(--apagado);
+  font-size: var(--letra-5);
+}
+.aj-raiz .mdl-cab-p,
+.aj-raiz .wk-aa-poner,
+.aj-raiz .wk-fuentes-info {
+  margin-left: auto;
+}
+.aj-raiz .wk-titulo {
+  margin-top: var(--esp-5);
+}
+.aj-raiz .wk-titulo > .pn-sub-h {
+  margin: 0;
+}
+.aj-raiz .wk-fuentes {
+  flex-wrap: wrap;
+  font-size: var(--letra-4);
+}
+/* Párrafos adentro de la burbuja (un ⓘ con más de una idea). */
+.wk-tip-p {
+  display: block;
+}
+.wk-tip-p + .wk-tip-p {
+  margin-top: var(--esp-1-5);
+}
+/* Sin la explicación escrita, nombre y control entran en un renglón; el control que no entra baja solo, a la derecha. */
+.aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-4);
+  min-height: 3rem;
+  padding: var(--esp-2) 0;
+}
+.aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) > .pn-dato-id {
+  flex: 1 1 auto;
+}
+.aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) > .pn-val {
+  max-width: 100%;
+  margin-left: auto;
+}
+/* Los controles anchos (temas, listas, formularios, filas de compactar) siguen ocupando su renglón entero. */
+.aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)):has(> .pn-val > :is(ul, form, div:not(.pn-sel, .pn-letra, .pn-alt))) > .pn-val {
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
 }

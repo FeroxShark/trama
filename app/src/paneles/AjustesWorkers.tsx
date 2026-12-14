@@ -13,6 +13,7 @@ import { EMPRESAS } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { Reloj } from "../barra/piezas";
 import { PanelCargando } from "./PanelCargando";
+import { Info } from "../ui/apoyo";
 import { idioma, t } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { MODO } from "../modo";
@@ -271,9 +272,11 @@ export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador;
 
   return (
     <div className="mdl-wk" data-wk data-opc="ajustes.mdlWk">
-      <h3 className="pn-sub-h">{t("ajustes.mdlWk")}</h3>
-      <Fijo k="ajustes.mdlWkQue" bloque className="pn-nota" />
-      <ClaveArtificialAnalysis alActualizar={recargar} />
+      <div className="wk-titulo">
+        <h3 className="pn-sub-h">{t("ajustes.mdlWk")}</h3>
+        <Info>{t("ajustes.mdlWkQue")}</Info>
+      </div>
+      <ClaveArtificialAnalysis alActualizar={recargar} medida={hayAA} />
       {tabla === "cargando" ? <PanelCargando enLinea /> : null}
       {tabla === null ? <Fijo k="ajustes.mdlWkSin" bloque className="pn-nota" /> : null}
       {filas.length > 0 ? (
@@ -321,23 +324,16 @@ export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador;
 
       {filas.length > 0 ? (
         <div className="wk-sugerencias">
-          <p className="pn-nota" data-wk-indice>
-            {t("ajustes.mdlWkIndice")} <AtribucionAA />
-          </p>
-          {procedencia?.fecha ? (
-            <p className="pn-nota" data-wk-aa-datos>
-              {t(procedencia.sinClave ? "ajustes.mdlWkAaDatosFoto" : "ajustes.mdlWkAaDatos", { fecha: fechaCortaIdioma(procedencia.fecha, idioma()) ?? "" })}
-            </p>
-          ) : null}
-          <p className="pn-nota" data-wk-costo-nota>
-            {t("ajustes.mdlWkCostoNota")}
-            {planes?.datos ? (
-              <>
-                {" "}
-                <AtribucionPriors />
-              </>
-            ) : null}
-          </p>
+          {/* La atribución de los datos queda a la vista (es obligatoria); cómo se calculan, en el ⓘ. */}
+          <div className="wk-fuentes">
+            <AtribucionAA />
+            {planes?.datos ? <AtribucionPriors /> : null}
+            <Info className="wk-fuentes-info">
+              <span className="wk-tip-p">{t("ajustes.mdlWkIndice")}</span>
+              {procedencia?.fecha ? <span className="wk-tip-p">{t(procedencia.sinClave ? "ajustes.mdlWkAaDatosFoto" : "ajustes.mdlWkAaDatos", { fecha: fechaCortaIdioma(procedencia.fecha, idioma()) ?? "" })}</span> : null}
+              <span className="wk-tip-p">{t("ajustes.mdlWkCostoNota")}</span>
+            </Info>
+          </div>
           {dom.length > 0 ? (
             confirmando ? (
               <p className="pn-nota" role="alert">

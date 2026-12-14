@@ -29,6 +29,7 @@ import { carcasaActualiza } from "../carcasa";
 import { Carcasa } from "./AjustesCarcasa";
 import { Novedades } from "./AjustesNovedades";
 import { AjustesMarco, Cat } from "./AjustesNav";
+import { Info } from "../ui/apoyo";
 import { AjustesPrivado } from "./AjustesPrivado";
 import { ErrorCarga } from "./ErrorCarga";
 import { useIdioma } from "../i18n/react";
@@ -159,10 +160,29 @@ function elegirTiernos(id: string) {
 
 /**
  * Una fila de Ajustes. El nombre va en un renglón (cortado con "…" y entero en el
- * tooltip) y la explicación reserva el alto del idioma más largo: cambiar de
- * idioma no mueve ninguna fila (B21).
+ * tooltip) y la explicación, en el ⓘ de al lado: en pantalla quedan el nombre y el control.
  */
 function Dato({ nombre, que, icono, children }: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="pn-dato" data-opc={nombre}>
+      <div className="pn-dato-id">
+        {icono ? <span className="ui-fila-ico" aria-hidden="true">{icono}</span> : null}
+        <div className="pn-dato-txt">
+          <div className="pn-nom-fila">
+            <div className="pn-nom" data-tip={t(nombre)}>
+              {t(nombre)}
+            </div>
+            <Info>{t(que)}</Info>
+          </div>
+        </div>
+      </div>
+      <div className="pn-val">{children}</div>
+    </div>
+  );
+}
+
+/** La fila con la explicación a la vista: Privado, donde qué se guarda y qué no se tiene que leer sin tocar nada. */
+function DatoConTexto({ nombre, que, icono, children }: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; children: ReactNode }) {
   return (
     <div className="pn-dato" data-opc={nombre}>
       <div className="pn-dato-id">
@@ -391,7 +411,7 @@ export function Ajustes() {
           <SaludTrama Dato={Dato} />
           <Novedades Dato={Dato} />
         </Cat>
-        <AjustesPrivado Dato={Dato} />
+        <AjustesPrivado Dato={DatoConTexto} />
         <Proyectos />
         <Guia />
       </AjustesMarco>

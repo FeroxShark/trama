@@ -2,11 +2,13 @@
 // «Actualizar» y cómo está la caché. La key es de escritura (se guarda en claves.env y no vuelve: acá sólo se ve si hay) y sigue el camino
 // de las demás (`claveDsh`). Atribución obligatoria: «Datos: Artificial Analysis» con el enlace, también al lado de los números (Fila).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { fuentePaneles, type EstadoAA, type ResultadoAA } from "../datos/paneles";
 import { locale, t, textoMain } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { mensaje } from "../puente";
 import { Boton } from "../ui/componentes";
+import { Info, Pastilla } from "../ui/apoyo";
 import { CampoClave, Estado } from "./AjustesDsh";
 
 export const URL_ARTIFICIAL_ANALYSIS = "https://artificialanalysis.ai";
@@ -34,13 +36,20 @@ export function fraseFalloAA(r: Extract<ResultadoAA, { ok: false }>): string {
   }
 }
 
-export function ClaveArtificialAnalysis({ alActualizar }: { alActualizar: () => void }) {
+/** `medida`: los números de la tabla ya salen de Artificial Analysis (con clave propia o de la foto que trae Trama). */
+export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar: () => void; medida: boolean }) {
   const [e, setE] = useState<EstadoAA | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [bajando, setBajando] = useState<"probar" | "actualizar" | null>(null);
   const [res, setRes] = useState<ResultadoAA | null>(null);
   // Un rechazo al pedir la lista (la PC no contestó, o el motor dijo que esto no se hace desde acá): se muestra tal cual.
   const [rechazo, setRechazo] = useState<string | null>(null);
+  // Sin clave el campo está plegado detrás de «Poner clave».
+  const [poniendo, setPoniendo] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (poniendo) caja.current?.querySelector("input")?.focus();
+  }, [poniendo]);
   const vivo = useRef(true);
   useEffect(() => {
     vivo.current = true;
@@ -81,19 +90,31 @@ export function ClaveArtificialAnalysis({ alActualizar }: { alActualizar: () => 
 
   const fecha = e?.fecha ? new Date(e.fecha).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) : null;
   return (
-    <div className="wk-aa" data-aa>
-      <h4 className="wk-aa-t">{t("ajustes.aaTitulo")}</h4>
-      <p className="pn-nota">
-        {t("ajustes.aaQue")} <AtribucionAA />
-      </p>
-      <CampoClave
-        nombre="ARTIFICIAL_ANALYSIS_API_KEY"
-        que={t("ajustes.aaClave")}
-        hay={e?.hayClave ?? false}
-        ocupado={ocupado}
-        alGuardar={(v) => guardar(v)}
-        alBorrar={() => void guardar(null)}
-      />
+    <div className="wk-aa" data-aa ref={caja}>
+      <div className="wk-aa-cab">
+        <Pastilla icono={medida ? CircleCheck : TriangleAlert} tono={medida ? "ok" : "aviso"}>
+          {t(medida ? "ajustes.aaMedida" : "ajustes.aaEstimada")}
+        </Pastilla>
+        <Info>
+          {t("ajustes.aaQue")}
+          {e && !e.hayClave ? ` ${t("ajustes.aaSinClave")}` : ""}
+        </Info>
+        {e && !e.hayClave && !poniendo ? (
+          <Boton className="wk-aa-poner" onClick={() => setPoniendo(true)}>
+            <Fijo k="ajustes.aaPoner" />
+          </Boton>
+        ) : null}
+      </div>
+      {e?.hayClave || poniendo ? (
+        <CampoClave
+          nombre="ARTIFICIAL_ANALYSIS_API_KEY"
+          que={t("ajustes.aaClave")}
+          hay={e?.hayClave ?? false}
+          ocupado={ocupado}
+          alGuardar={(v) => guardar(v)}
+          alBorrar={() => void guardar(null)}
+        />
+      ) : null}
       {e?.hayClave ? (
         <div className="dsh-fila">
           <Boton aria-label={t("ajustes.aaProbar")} onClick={() => void bajar("probar")} disabled={bajando !== null || !!e.soloPc}>
@@ -117,9 +138,7 @@ export function ClaveArtificialAnalysis({ alActualizar }: { alActualizar: () => 
             )}
           </span>
         </div>
-      ) : (
-        <p className="pn-nota">{t("ajustes.aaSinClave")}</p>
-      )}
+      ) : null}
       {res && !res.ok && res.detalle && !e?.hayClave ? <div className="pn-error" role="alert">{textoMain(res.detalle)}</div> : null}
     </div>
   );
