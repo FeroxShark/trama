@@ -549,7 +549,7 @@
   transition: opacity 0.09s;
 }
 
-/* --- Uso: una columna por motor (ancho) o un renglón con su número (angosto). */
+/* --- Uso: tabla de dos ventanas (ancho) o un renglón con su peor número (angosto). */
 .riel .cupos-riel {
   display: flex;
   width: 100%;
@@ -580,11 +580,9 @@
 .uso-leyenda {
   left: 3.75rem;
   width: 6.875rem;
-  text-align: right;
-}
-.uso-leyenda[data-esta] {
   color: var(--texto);
   font-weight: 600;
+  text-align: right;
 }
 .uso-esta {
   font-size: var(--letra-2);
@@ -630,8 +628,7 @@
   display: flex;
   width: 14rem;
   flex-direction: column;
-  gap: var(--esp-1-5);
-  padding: 0 0.5rem;
+  padding-inline: var(--esp-2);
 }
 /* En la ventana el riel lleva borde (1 px por lado): las dos caras del uso miden lo de adentro. */
 .app[data-acople] .uso-ancho {
@@ -662,23 +659,32 @@
   visibility: visible;
   opacity: 1;
 }
-.uso-cols {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  row-gap: var(--esp-2);
-}
-.uso-col {
+.uso-rotulos,
+.uso-renglon {
   position: relative;
+  display: grid;
+  height: var(--esp-6);
+  grid-template-columns: minmax(0, 1fr) repeat(2, calc(var(--esp-8) + var(--esp-5)));
+  align-items: center;
+  column-gap: var(--esp-1-5);
+  padding-inline: var(--esp-0-5);
+  font-size: var(--letra-3);
+}
+.uso-rotulos {
+  color: var(--inactivo);
+  text-align: right;
+}
+.uso-rotulos > :first-child {
+  grid-column: 2;
+}
+.uso-renglon:hover {
+  background: var(--capa-hover);
+}
+.uso-motor {
   display: flex;
   min-width: 0;
-  flex-direction: column;
   align-items: center;
   gap: var(--esp-1);
-  padding: var(--esp-1) 0;
-  border-radius: var(--r-xs);
-}
-.uso-col:hover {
-  background: var(--capa-hover);
 }
 .uso-tip {
   position: absolute;
@@ -703,37 +709,43 @@
   width: 1.0625rem;
   height: 1.0625rem;
 }
-.uso-par {
-  display: flex;
-  gap: 0.3125rem;
+.uso-dato {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  column-gap: var(--esp-1);
+  color: var(--texto-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.uso-dato > :last-child {
+  grid-column: 2;
+  font-weight: 500;
+}
+.uso-dato > b {
+  color: var(--inactivo);
 }
 .uso-barra {
   position: relative;
   display: block;
-  width: 0.5625rem;
-  height: 1.875rem;
-  border-radius: 0.1875rem;
+  height: var(--esp-1);
+  border-radius: var(--radio-1);
   background: var(--capa-tile);
-}
-.uso-barra[data-sin] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--capa-track);
 }
 .uso-barra > i {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: var(--p);
-  border-radius: 0.1875rem;
-  background: var(--apagado);
+  inset: 0 auto 0 0;
+  width: var(--p);
+  border-radius: inherit;
+  background: var(--texto-5);
 }
 .uso-barra > b {
   position: absolute;
-  bottom: var(--r);
-  left: -0.125rem;
-  width: calc(100% + 0.25rem);
-  height: 2px;
+  top: 50%;
+  left: var(--r);
+  width: var(--esp-0-5);
+  height: var(--esp-2);
+  transform: translate(-50%, -50%);
   background: var(--texto);
 }
 .uso-barra[data-nivel="ambar"] > i {
@@ -742,24 +754,11 @@
 .uso-barra[data-nivel="rojo"] > i {
   background: var(--critico);
 }
-.uso-cifras {
-  display: flex;
-  justify-content: center;
-  gap: 0.25rem;
-  font-size: var(--letra-3);
-  font-variant-numeric: tabular-nums;
-  line-height: 1rem;
-}
-.uso-cifras > * {
-  min-width: 0.875rem;
-  font-weight: 700;
-  text-align: center;
-}
-.uso-cifras > [data-nivel="ambar"],
+.uso-dato > .uso-n[data-nivel="ambar"],
 .uso-peor[data-nivel="ambar"] {
   color: var(--decision-texto);
 }
-.uso-cifras > [data-nivel="rojo"],
+.uso-dato > .uso-n[data-nivel="rojo"],
 .uso-peor[data-nivel="rojo"] {
   color: var(--fallo-texto);
 }
@@ -767,13 +766,13 @@
   opacity: 0.55;
 }
 .uso-nom {
-  max-width: 100%;
+  display: -webkit-box;
   overflow: hidden;
-  font-size: var(--letra-2);
   font-weight: 500;
-  line-height: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--letra-4);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .uso-libre {
   display: grid;
@@ -784,13 +783,17 @@
   line-height: 1.1;
   text-align: center;
 }
-/* La marca de la columna que llegó al aviso: forma además del color. */
+.uso-sin-tope {
+  flex: none;
+  color: var(--inactivo);
+  font-size: var(--letra-1);
+  white-space: nowrap;
+}
+/* La marca del renglón que llegó al aviso: forma además del color. */
 .uso-alerta {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 0.625rem;
-  height: 0.625rem;
+  width: var(--esp-2-5);
+  height: var(--esp-2-5);
+  flex: none;
   color: var(--decision-texto);
 }
 .uso-alerta[data-nivel="rojo"] {
@@ -844,7 +847,7 @@
   grid-column: 3;
   text-align: right;
 }
-.uso-fila > .uso-n::after {
+:is(.uso-dato, .uso-fila) > .uso-n::after {
   content: "%";
 }
 .uso-fila > .uso-n[data-nivel="ambar"] {
@@ -967,8 +970,7 @@
   }
 }
 
-/* --- Ventana baja (hasta ~850 px de alto): el resumen se aprieta y el uso pasa de columnas a un renglón por motor, para que la lista conserve
-   alto. Va al final: pisa las medidas de arriba. */
+/* --- Ventana baja (hasta ~850 px de alto): se aprietan el resumen, la cabecera de Uso y su cara angosta. */
 @media (max-height: 53rem) {
   .riel-r,
   .riel-todos {
@@ -996,73 +998,6 @@
   }
   .uso-cab .perfil-btn {
     height: 2rem;
-  }
-  .uso-ancho {
-    gap: var(--esp-1);
-  }
-  .uso-cols {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-  .uso-col {
-    height: 1.25rem;
-    flex-direction: row;
-    gap: var(--esp-1-5);
-    padding: 0 0.375rem;
-  }
-  .uso-nom {
-    min-width: 0;
-    flex: 1;
-    order: 1;
-  }
-  .uso-col .uso-par,
-  .uso-col .uso-libre {
-    order: 2;
-  }
-  .uso-col .uso-par {
-    flex-direction: column;
-    gap: 0.1875rem;
-  }
-  .uso-col .uso-barra {
-    width: 2rem;
-    height: 0.25rem;
-  }
-  .uso-col .uso-barra > i {
-    width: var(--p);
-    height: 100%;
-  }
-  /* Acostada, la rayita del ritmo parejo es vertical. */
-  .uso-col .uso-barra > b {
-    bottom: -0.0625rem;
-    left: var(--r);
-    width: 2px;
-    height: calc(100% + 0.125rem);
-  }
-  .uso-col .uso-libre {
-    display: block;
-    height: auto;
-  }
-  .uso-alerta {
-    position: static;
-    order: 1;
-    flex: none;
-  }
-  .uso-nom {
-    flex: 0 1 auto;
-  }
-  .uso-col .uso-par,
-  .uso-col .uso-libre {
-    margin-left: auto;
-  }
-  .uso-cifras {
-    width: 2.75rem;
-    justify-content: flex-end;
-    order: 3;
-  }
-  .uso-cifras > * {
-    min-width: 1.25rem;
-    text-align: right;
   }
   /* Angosto y bajo (la ventana de fábrica): que entren todos los motores sin recortar el último. */
   .uso-mini {

@@ -4397,7 +4397,7 @@ export const en = {
   "riel.estado.corre": "Running",
   "riel.estado.corriendoN": "{n} running",
   "riel.uso": "Usage",
-  "riel.usoLeyenda": "% · 5 h | week",
+  "riel.usoSemana": "week",
   "riel.usoEsta": "This machine",
   "riel.usoEstaCorto": "This PC",
   "riel.sinTope": "no limit",

@@ -1,4 +1,4 @@
-// Los cupos en el riel (tablero #2964): bajo «Uso», una columna por motor con dos barras (5 h y semana), lo usado y la rayita del ritmo parejo;
+// Los cupos en el riel (tablero #2964): bajo «Uso», un renglón por motor con dos ventanas (5 h y semana), lo usado y la rayita del ritmo parejo;
 // en el riel angosto, un renglón por motor (logo y el % más apretado) y arriba el peor de todos si ya avisa. Salen TODAS las suscripciones conectadas (la cuenta de
 // Claude en contexto, el límite propio de un modelo como Fable, cada grupo de Google, Codex…) y la que no tiene tope medido lo dice. La ventana
 // que llegó al aviso lleva un triángulo además del color; el detalle, en su tooltip. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
@@ -91,7 +91,7 @@ const pintorNota = (v: VentanaRiel, ts: number): Pintor =>
     true,
   );
 
-/** El tooltip de una columna: sus dos ventanas. */
+/** El tooltip de un renglón: sus dos ventanas. */
 const pintorColumnaTip =
   (c: ColumnaUso): Pintor =>
   (a) => {
@@ -100,7 +100,7 @@ const pintorColumnaTip =
     return { texto: "", en: Math.min(Infinity, ...de.map((x) => x.en)), attrs: { "data-tip": texto } };
   };
 
-/** El ícono de una columna: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
+/** El ícono del motor: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
 function IconoMotor({ c }: { c: ColumnaUso }) {
   if (c.clave.startsWith("claude:modelo:")) return <MarcaFamilia familia={familiaDe(c.nombre)} />;
   // El cupo de Claude y GPT por Google lleva su logo; Gemini (y lo demás) el del proveedor.
@@ -110,47 +110,40 @@ function IconoMotor({ c }: { c: ColumnaUso }) {
 
 const IconoProveedor = ({ id }: { id: string }) => (id in MARCA ? <LogoProveedor id={id as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />);
 
-const alto = (v: VentanaUso) => `${Math.min(100, v.pct ?? 0)}%`;
-
-/** Una barra: lo usado y la rayita de dónde se estaría gastando parejo. */
-function Barra({ v }: { v: VentanaUso | null }) {
-  return (
-    <span className="uso-barra" data-nivel={v && v.pct !== null && v.nivel !== "ok" ? v.nivel : undefined} data-sin={!v || v.pct === null ? "" : undefined}>
-      {v && v.pct !== null ? <i style={{ "--p": alto(v) } as CSSProperties} /> : null}
-      {v && v.pct !== null && v.esperado !== null ? <b style={{ "--r": `${v.esperado * 100}%` } as CSSProperties} /> : null}
-    </span>
-  );
-}
-
 function Cifra({ v }: { v: VentanaUso | null }) {
   const numero = useMemo(() => pintorNumero(Math.round(v?.pct ?? 0), v?.ts ?? 0), [v?.pct, v?.ts]);
   return !v || v.pct === null ? <b>–</b> : <Reloj pintor={numero} className="uso-n" data-nivel={v.nivel !== "ok" ? v.nivel : undefined} />;
 }
 
-function Columna({ c }: { c: ColumnaUso }) {
+function CeldaUso({ v }: { v: VentanaUso | null }) {
+  return (
+    <span className="uso-dato">
+      {v && v.pct !== null ? (
+        <span className="uso-barra" data-nivel={v.nivel !== "ok" ? v.nivel : undefined}>
+          <i style={{ "--p": `${Math.min(100, v.pct)}%` } as CSSProperties} />
+          {v.esperado !== null ? <b style={{ "--r": `${v.esperado * 100}%` } as CSSProperties} /> : null}
+        </span>
+      ) : null}
+      <Cifra v={v} />
+    </span>
+  );
+}
+
+function RenglonUso({ c }: { c: ColumnaUso }) {
   const tip = useMemo(() => pintorColumnaTip(c), [c]);
   const nivel = [c.h5?.nivel, c.sem?.nivel].includes("rojo") ? "rojo" : [c.h5?.nivel, c.sem?.nivel].includes("ambar") ? "ambar" : null;
   return (
-    <span className="uso-col">
-      {nivel ? <IcAtencion className="uso-alerta" data-nivel={nivel} strokeWidth={2.5} /> : null}
-      <span className="uso-ico">
-        <IconoMotor c={c} />
+    <span className="uso-renglon">
+      <span className="uso-motor">
+        <span className="uso-ico">
+          <IconoMotor c={c} />
+        </span>
+        <span className="uso-nom">{c.nombre}</span>
+        {nivel ? <IcAtencion className="uso-alerta" data-nivel={nivel} strokeWidth={2.5} /> : null}
+        {c.sinTope ? <span className="uso-sin-tope">{t("riel.sinTope")}</span> : null}
       </span>
-      {c.sinTope ? (
-        <span className="uso-libre">{t("riel.sinTope")}</span>
-      ) : (
-        <>
-          <span className="uso-par">
-            <Barra v={c.h5} />
-            <Barra v={c.sem} />
-          </span>
-          <span className="uso-cifras">
-            <Cifra v={c.h5} />
-            <Cifra v={c.sem} />
-          </span>
-        </>
-      )}
-      <span className="uso-nom">{c.nombre}</span>
+      <CeldaUso v={c.h5} />
+      <CeldaUso v={c.sem} />
       <Reloj pintor={tip} className="uso-tip" />
     </span>
   );
@@ -321,9 +314,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
     <div ref={caja} className="cupos-riel" data-fallo={fallo ? "" : undefined}>
       <div className="uso-cab">
         <span className="uso-titulo">{t("riel.uso")}</span>
-        <span className="uso-leyenda" data-esta={soloEsta ? "" : undefined}>
-          {soloEsta ? t("riel.usoEsta") : t("riel.usoLeyenda")}
-        </span>
+        {soloEsta ? <span className="uso-leyenda">{t("riel.usoEsta")}</span> : null}
         <PerfilRiel alAbrir={() => setAbierto(false)} />
       </div>
       <button
@@ -339,11 +330,13 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
         {columnas.length ? (
           <>
             <span className="uso-ancho" aria-hidden="true">
-              <span className="uso-cols">
-                {columnas.map((c) => (
-                  <Columna key={c.clave} c={c} />
-                ))}
+              <span className="uso-rotulos">
+                <span>{t("cupos.w5h")}</span>
+                <span>{t("riel.usoSemana")}</span>
               </span>
+              {columnas.map((c) => (
+                <RenglonUso key={c.clave} c={c} />
+              ))}
             </span>
             <span className="uso-mini" aria-hidden="true">
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}

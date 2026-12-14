@@ -5,6 +5,7 @@ import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../s
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
 import { bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, proveedorDeModelo, vueltaDe } from "../src/barra/cupos-riel-logica.ts";
+import { columnasUso } from "../src/barra/riel-lista-logica.ts";
 import { PALETA_RIEL, tonoRiel } from "../src/barra/logo-logica.ts";
 import { pintorHace } from "../src/tiempo.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
@@ -327,6 +328,13 @@ test("limitesRiel: la ventana que no rige no es un límite, un grupo marcado cue
   assert.ok(!claves(ls).some((c) => c.includes("claude-gpt:5h")));
   assert.equal(ls.find((l) => l.quien === "Gemini")?.v.pct, 100);
   assert.equal(ls.find((l) => l.clave === "claude:modelo:Fable")?.nombre, "Claude Fable · Semana");
+  const columnas = columnasUso(ls, [google], null, AHORA);
+  assert.deepEqual(columnas.map(({ clave, h5, sem }) => [clave, h5?.pct ?? null, sem?.pct ?? null]), [
+    ["claude", 10, 20],
+    ["claude:modelo:Fable", null, 100],
+    ["google:claude-gpt", null, null],
+    ["google:gemini", null, 100],
+  ]);
 });
 
 test("bloquesMotores: una fila por ventana (5 h y semana de Codex) con cuándo vuelve; lo que no rige dice que no aplica", () => {

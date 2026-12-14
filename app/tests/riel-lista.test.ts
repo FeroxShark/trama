@@ -121,7 +121,7 @@ const limite = (clave: string, proveedor: string, quien: string, pct: number | n
   ({ clave, proveedor, quien, nombre: `${quien} · ${semanal ? "Semana" : "5 horas"}`, ventana: semanal ? "sem" : "5 h", v: { pct, hasta }, semanal, ts: AHORA });
 const fila = (id: string, proveedor: string, corto: string): FilaSusc => ({ s: { id, nombre: corto }, nombre: corto, corto, proveedor, primera: true, cuenta: false }) as FilaSusc;
 
-test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en contexto y los motores sin tope", () => {
+test("el uso: datos para siete renglones con 5 h y semana, incluida la cuenta de Claude en contexto", () => {
   const ls = [
     limite("claude:claude:5h", "claude", "Claude", 45, false),
     limite("claude:claude:7d", "claude", "Claude", 96, true),
@@ -130,8 +130,10 @@ test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en con
     limite("claude:modelo:Fable", "claude", "Fable", 60, true),
     limite("google:gemini:5h", "google", "Gemini", 12, false),
     limite("google:gemini:7d", "google", "Gemini", 31, true),
+    limite("google:argon:5h", "google", "Argon", null, false),
     limite("chatgpt::5h", "chatgpt", "Codex", 0, false),
     limite("chatgpt::7d", "chatgpt", "Codex", 18, true),
+    limite("opencode::7d", "opencode", "OpenCode", 100, true),
   ];
   const filas = [fila("google", "google", "Google"), fila("chatgpt", "chatgpt", "ChatGPT"), fila("local", "ollama", "Local")];
   const cols = columnasUso(ls, filas, null, AHORA);
@@ -139,12 +141,17 @@ test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en con
     ["Claude", 45, 96, false],
     ["Fable", null, 60, false],
     ["Gemini", 12, 31, false],
+    ["Argon", null, null, false],
     ["Codex", 0, 18, false],
+    ["OpenCode", null, 100, false],
     ["Local", null, null, true],
   ]);
   assert.equal(columnasUso(ls, filas, "trabajo", AHORA)[0].sem?.pct, 6);
   assert.equal(cols[0].sem?.nivel, "ambar");
-  assert.equal(peorUso(cols)?.pct, 96);
+  assert.equal(cols[3].h5?.pct, null);
+  assert.equal(cols[3].sem, null);
+  assert.equal(cols[5].sem?.nivel, "rojo");
+  assert.equal(peorUso(cols)?.pct, 100);
   assert.equal(peorUso([]), null);
   // Angosto: un renglón por motor (los grupos de un mismo motor se juntan) con la ventana más apretada de todas.
   const motores = usoPorMotor(cols);
