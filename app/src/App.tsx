@@ -8,6 +8,7 @@ import { Salir } from "./paneles/Salir";
 import { Bienvenida } from "./paneles/Bienvenida";
 import { MaquinasDialogo } from "./paneles/Maquinas";
 import { Guia } from "./guia/Guia";
+import { ApoyoDemo } from "./ui/ApoyoDemo";
 import { BarraCupoDemo } from "./ui/BarraCupoDemo";
 import { MODO } from "./modo";
 
@@ -28,6 +29,7 @@ export function App() {
     );
   // La captura del cartel de error: el ErrorBoundary de la raíz lo atrapa, como a uno de verdad.
   if (MODO.captura === "error") throw new Error("Capture: this error is on purpose");
+  if (MODO.captura === "apoyo-demo") return <ApoyoDemo />;
   if (MODO.captura === "barra-cupo-demo") return <BarraCupoDemo />;
   if (MODO.captura === "acople-demo" || MODO.captura === "acople-demo-movido")
     return (

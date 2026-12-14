@@ -319,6 +319,8 @@ const CAPTURAS = [
   "reporte",
   // Las barras lisas de cupo (src/ui/BarraCupo.tsx) solas: 20 %, 85 %, 100 % y sin dato, en las variantes normal y compacta (`HILOS_TEMA=claro`, en claro).
   "barra-cupo-demo",
+  // Las piezas de apoyo visual (src/ui/apoyo.tsx) solas: anillos, pastillas y un ⓘ con su ayuda abierta.
+  "apoyo-demo",
   // Los paneles acoplables solos en pantalla de demostración (acomodo de fábrica y con paneles movidos).
   "acople-demo",
   "acople-demo-movido",
