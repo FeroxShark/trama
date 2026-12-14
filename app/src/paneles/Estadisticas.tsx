@@ -3,13 +3,14 @@
 // librerías de gráficos; cada sección nombra su ventana de tiempo, porque hay
 // cuatro (ver resumen.ts). La plata no se muestra salvo el costo equivalente por modelo (precios de API, no lo que se paga:
 // la suscripción no cobra por token; ver CostoPorModelo.tsx).
-import { ArrowDown, ArrowUp, FoldVertical, Minus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, FoldVertical, Minus, RefreshCw, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type Corrida, type Muestra, type Sustitucion } from "../datos/paneles";
 import { MODO } from "../modo";
 import { coma, diaSemana, locale, t } from "../i18n";
 import { duracion, esperaTexto } from "../tiempo";
+import { abrirAjustes } from "./ajustes-nav";
 import { ErrorCarga } from "./ErrorCarga";
 import { Historial } from "./Historial";
 import { CostoPorModelo } from "./CostoPorModelo";
@@ -376,62 +377,75 @@ function Barras({
   );
 }
 
+/** La cuota de la cuenta: dos anillos con la hora en que se renueva. La tarjeta entera abre Ajustes > Plan y cupos. */
 function Cuota({ q, ahora, desde }: { q: ReturnType<typeof cuota>; ahora: number; desde: number | null }) {
   return (
-    <section className="pn-sec">
+    <section className="pn-sec est-cupo">
       <h2 className="pn-h">
-        {t("est.cuota")} <span className="pn-h-sub">{t("est.cuotaSub")}</span>
-      </h2>
-      {q === null ? (
-        <div className="pn-aviso">{t("est.sinHistorial")}</div>
-      ) : (
-        <>
-          <Medidor
-            nombre={t("est.semanal")}
-            valor={q.semVencida ? null : q.ultima.sem}
-            nota={t(q.semVencida ? "est.renovoSin" : "est.renueva", { c: cuando(q.ultima.sem_reset, ahora) })}
-          />
-          <Medidor
-            nombre={t("est.5h")}
-            valor={q.h5Vencida ? null : q.ultima.h5}
-            nota={t(q.h5Vencida ? "est.renovo" : "est.renueva", { c: cuando(q.ultima.h5_reset, ahora) })}
-          />
-          {q.semVencida ? null : (
-            <div
-              className="pn-nota"
-              data-tip={t("est.cuotaTip")}
-            >
-              {t("est.workersSemana", { c: corridas(q.workers.n), t: tokens(q.workers.tokens) })}
-              {desde !== null && desde > q.ultima.sem_reset - 7 * 86400 ? t("est.arranca", { f: fecha(desde) }) : ""}
-            </div>
-          )}
-          <div className="pn-nota">{t("est.cuotaVer")}</div>
-          <div className="pn-semanas">
-            {q.anteriores.length ? (
-              q.anteriores.slice(0, 6).map((s) => (
-                <span key={s.reset}>
-                  {t("est.cerro", { f: fecha(s.reset) })} <b>{s.sem} %</b>
-                </span>
-              ))
+        <button type="button" className="est-cupo-abre" aria-label={t("est.cuotaVer")} onClick={() => abrirAjustes("cupos")}>
+          {t("est.cuota")}
+          <ChevronRight size={14} strokeWidth={2} aria-hidden />
+        </button>
+        <Info className="est-h-fin">
+          <div className="est-tip-lista">
+            <p>{t("est.cuotaSub")}</p>
+            {q === null ? (
+              <p>{t("est.sinHistorial")}</p>
             ) : (
-              <span>{t("est.seJunta", { c: cuando(q.desde, ahora) })}</span>
+              <>
+                {q.semVencida ? (
+                  <p>{t("est.renovoSin", { c: cuando(q.ultima.sem_reset, ahora) })}</p>
+                ) : (
+                  <p>
+                    {t("est.workersSemana", { c: corridas(q.workers.n), t: tokens(q.workers.tokens) })}
+                    {desde !== null && desde > q.ultima.sem_reset - 7 * 86400 ? t("est.arranca", { f: fecha(desde) }) : ""}
+                  </p>
+                )}
+                <p>{t("est.cuotaTip")}</p>
+                <p>
+                  {q.anteriores.length
+                    ? q.anteriores.slice(0, 6).map((s) => `${t("est.cerro", { f: fecha(s.reset) })}: ${s.sem} %`).join(" · ")
+                    : t("est.seJunta", { c: cuando(q.desde, ahora) })}
+                </p>
+              </>
             )}
           </div>
-        </>
+        </Info>
+      </h2>
+      {q === null ? (
+        <div className="pn-aviso">{t("est.sinCupo")}</div>
+      ) : (
+        <div className="est-anillos">
+          <AnilloCupo
+            nombre={t("est.semanal")}
+            valor={q.semVencida ? null : q.ultima.sem}
+            vencido={q.semVencida}
+            hora={cuando(q.ultima.sem_reset, ahora)}
+          />
+          <AnilloCupo nombre={t("est.5h")} valor={q.h5Vencida ? null : q.ultima.h5} vencido={q.h5Vencida} hora={cuando(q.ultima.h5_reset, ahora)} />
+        </div>
       )}
     </section>
   );
 }
 
-function Medidor({ nombre, valor, nota }: { nombre: string; valor: number | null; nota: string }) {
+function AnilloCupo({ nombre, valor, vencido, hora }: { nombre: string; valor: number | null; vencido: boolean; hora: string }) {
   return (
-    <div className="pn-medidor">
-      <span className="pn-t-n">{nombre}</span>
-      <div className="pn-riel">
-        <i style={{ transform: `scaleX(${Math.min(1, (valor ?? 0) / 100)})` }} />
-      </div>
-      <span className="pn-num">{valor === null ? "—" : `${valor} %`}</span>
-      <span className="pn-num pn-tok">{nota}</span>
+    <div className="est-anillo">
+      <Anillo fraccion={valor === null ? null : valor / 100} tamano={40}>
+        {valor === null ? "—" : `${valor} %`}
+      </Anillo>
+      <span className="est-anillo-nom">{nombre}</span>
+      <span className="est-anillo-hora">
+        {vencido ? (
+          t("est.renovo", { c: hora })
+        ) : (
+          <>
+            <RefreshCw size={12} strokeWidth={2} role="img" aria-label={t("est.seRenueva")} />
+            {hora}
+          </>
+        )}
+      </span>
     </div>
   );
 }

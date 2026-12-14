@@ -52,20 +52,84 @@
 .pn:not(.pn-ajustes, .pn-tablero) .est-cifras .pn-cifra {
   padding-inline: var(--esp-3);
 }
-/* Medidor: nombre y % arriba, riel entero abajo y la nota debajo, sin cortarse. */
-.pn-medidor {
-  grid-template-columns: minmax(0, 1fr) auto;
+/* Cuota: el título es el botón y su zona cubre la tarjeta entera; el ⓘ queda por encima. */
+.pn:not(.pn-ajustes, .pn-tablero) .pn-sec.est-cupo {
+  position: relative;
 }
-.pn-medidor .pn-riel {
-  grid-row: 2;
-  grid-column: 1 / -1;
+.pn:not(.pn-ajustes, .pn-tablero) .est-cupo:hover {
+  background: var(--capa-tile);
 }
-.pn-medidor .pn-tok {
-  grid-row: 3;
-  grid-column: 1 / -1;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
+.est-cupo .pn-h {
+  align-items: center;
+}
+.est-cupo-abre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.est-cupo-abre::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+.est-cupo-abre:focus-visible {
+  outline: none;
+}
+.est-cupo-abre:focus-visible::after {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.est-cupo .apoyo-info {
+  z-index: 1;
+}
+.est-anillos {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--esp-4);
+  padding-block: var(--esp-2);
+}
+.est-anillo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-0-5);
+  font-variant-numeric: tabular-nums;
+}
+.pn .est-anillo .apoyo-anillo-dibujo {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+.pn .est-anillo .apoyo-anillo-cifra {
+  font-size: var(--letra-5);
+}
+.est-anillo-nom {
+  margin-top: var(--esp-1);
+  color: var(--texto);
+  font-size: var(--letra-4);
+}
+.est-anillo-hora {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.est-tip-lista p {
+  margin: 0;
+}
+.est-tip-lista p + p {
+  margin-top: var(--esp-1-5);
 }
 .pn-b[data-hoy] .pn-b-riel i {
   outline: 1px solid var(--texto-3);
