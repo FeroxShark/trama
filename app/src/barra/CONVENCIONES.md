@@ -99,7 +99,7 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 | Pestaña en el borde del riel | Qué proyecto se está filtrando o mirando. | | igual |
 | Encabezado resaltado (`data-viendo`) | Lo que tenés abierto a la derecha es de acá. | | igual |
 | **`+` en el encabezado de cada carpeta** (`Chat nuevo en <proyecto>`, `aria-label` y tooltip) | Abre un chat nuevo ya con esa carpeta (lo mismo que «Nueva tarea aquí» del menú). Va a la derecha del todo; no está en `Otras carpetas`. | Empezar algo en un proyecto sin pasar por el selector de carpeta. | nueva |
-| `4 en marcha` | Cuántos trabajan ahora en el proyecto. | Se ve aunque esté plegado. | igual (del Riel) |
+| Ícono de rueda + `4` en el encabezado | Cuántos trabajan ahora en el proyecto. `4 en marcha` en su tooltip y para el lector de pantalla. | Se ve aunque esté plegado. El mismo ícono que `Corriendo` del riel. | cambió (2026-12-14, pulido): antes punto que latía y la frase. |
 | Glifo `✕`/`?` en el encabezado plegado | Adentro hay algo que mirar. | Plegar no esconde lo urgente. | igual |
 | ~~`N terminados` / `N terminadas`~~ | **Ya no se ve** (2026-11-19, pedido del dueño: «no quiero verlo, es al pedo»). Lo que terminó no se lista bajo su líder ni en la carpeta; sólo se ve lo que corre o pide algo (`terminadosVisibles`). Los terminados se encuentran buscando en la barra y en el chat del líder, que los nombra. | La barra muestra lo vivo y nada más. | cambió: se sacó |
 | Lo que falló no se pliega | Queda a la vista aunque terminó (`aRiel`). | | igual |

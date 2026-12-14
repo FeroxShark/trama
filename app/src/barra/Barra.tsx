@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -3163,15 +3163,13 @@ function Carpeta({
   );
 }
 
-/** "2 en marcha" en el encabezado de un proyecto, con un punto de su color que late: lo que está vivo se ve desde arriba. */
+/** Cuántos trabajan en el proyecto: el ícono de «Corriendo» y el número, en su color. La frase entera, al pasar y para el lector. */
 function EnMarcha({ n }: { n: number }) {
-  useEffect(latir, []);
+  const frase = tr("barra.enMarcha", { n });
   return (
-    <span className="en-marcha">
-      <span className="pulso" aria-hidden="true">
-        <span className="onda" />
-      </span>
-      {tr("barra.enMarcha", { n })}
+    <span className="en-marcha" role="img" aria-label={frase} data-tip={frase}>
+      <LoaderCircle size={13} strokeWidth={2.4} aria-hidden="true" />
+      {n}
     </span>
   );
 }
