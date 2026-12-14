@@ -3857,7 +3857,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.planConf_medium": "media",
   "ajustes.planConf_high": "alta",
   "ajustes.planConf_otra": "sin dato",
-  "ajustes.planesCredito": "Datos de planes: Priors",
+  "ajustes.planesCredito": "Precios de planes: mypriors.com",
   "ajustes.planesCreditoTip": "Priors (mypriors.com) publica qué parte del precio de API paga cada plan. Se baja cada 6 h; sin conexión se usa lo último bajado.",
   "cu.planes": "Tu plan en cada suscripción",
   "cu.planesSub": "Con él, Modelos compara los esfuerzos por lo que de verdad pagás. El de Claude se detecta solo.",

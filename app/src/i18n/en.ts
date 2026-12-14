@@ -3871,7 +3871,7 @@ export const en = {
   "ajustes.planConf_medium": "medium",
   "ajustes.planConf_high": "high",
   "ajustes.planConf_otra": "unknown",
-  "ajustes.planesCredito": "Plan data: Priors",
+  "ajustes.planesCredito": "Plan prices: mypriors.com",
   "ajustes.planesCreditoTip": "Priors (mypriors.com) publishes what share of the API price each plan pays. Downloaded every 6 h; offline, the last download is used.",
   "cu.planes": "Your plan on each subscription",
   "cu.planesSub": "With it, Models compares efforts by what you really pay. Claude's is detected automatically.",
