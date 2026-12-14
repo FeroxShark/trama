@@ -21,6 +21,7 @@ registerHooks({
   },
   // Node no lee .tsx: se lo pasa por esbuild (viene con vite), con el JSX automático de React.
   load(url, ctx, next) {
+    if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
     if (!url.endsWith(".tsx")) return next(url, ctx);
     const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
     return { format: "module", source: code, shortCircuit: true };
