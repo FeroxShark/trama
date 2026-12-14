@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Re
 import { ChevronDown, CircleQuestionMark, Crown, X } from "lucide-react";
 import { comoSettle, type Estado, type Hilo, type Lider } from "../datos/contrato";
 import { MODO } from "../modo";
-import { cuando as cuandoEpoch, pintorCache, pintorDura, pintorHace } from "../tiempo";
+import { cuando as cuandoEpoch, pintorCache, pintorDura, pintorEdad } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { atencionItem, errorCorto, fin, liderEspera, type Atencion, type Como, type Salida } from "./arbol";
 import { chipModelo, chipModeloTip, ficha, type ChipModelo } from "./ficha";
@@ -83,9 +83,9 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   // Compactando su contexto (la marca del hook): las hojas en vez del glifo, y desde cuándo.
   const compacta = useCompactando(corre ? h.id : null);
   const duraCompacta = useMemo(() => (compacta !== null ? pintorDura(compacta) : null), [compacta]);
-  // Lo que corre dice cuánto lleva ("38 s", "1 h 05 m"); lo demás, hace cuánto terminó ("hace 3 h", "ayer", "27 oct").
-  // Corriendo, con la palabra: «corre hace 4 m» (sin ella, «4 m» se confundía con lo que terminó); cuándo empezó, en el tooltip.
-  const cuando = useMemo(() => (corre ? pintorDura(h.inicio, () => tr("tiempo.correPre")) : pintorHace(fin(h))), [h, corre]);
+  // Lo que corre dice cuánto lleva ("38 s", "1 h 05 m"); lo demás, hace cuánto terminó ("3 h", "ayer", "27 oct").
+  // Corriendo, con la palabra: «corre 4 m» (sin ella, «4 m» se confundía con lo que terminó); cuándo empezó, en el tooltip.
+  const cuando = useMemo(() => (corre ? pintorDura(h.inicio, () => tr("tiempo.correPre")) : pintorEdad(fin(h))), [h, corre]);
   const chip = useMemo(() => chipModelo(h.modelo, h.effort), [h.modelo, h.effort]);
   const tierno = useTiernos();
   const cache = useMemo(
@@ -474,7 +474,7 @@ export const FilaLider = memo(function FilaLider({
   alSettle,
 }: PropsLider) {
   useIdioma();
-  const cuando = useMemo(() => pintorHace(l.actividad), [l.actividad]);
+  const cuando = useMemo(() => pintorEdad(l.actividad), [l.actividad]);
   // Sin proceso (`caido`): en vez del modelo, que murió o que está cerrado.
   const marca = l.caido ? tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado") : null;
   // Con subagentes corriendo la sesión trabaja: el numerito de caché no cuenta (se muestra el chip).

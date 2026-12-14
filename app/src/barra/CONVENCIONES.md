@@ -52,13 +52,13 @@ La sección `⚡ Activas` ya no existe (cambió en `0c98b24`: un solo agrupado, 
 
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
-| `hace <1 m`, `hace 6 m`, `hace 6 h`, `ayer`, `hace 3 d` | Hace cuánto pasó lo último. `ayer` sólo de 24 a 48 h: menos de 24 h siempre dice `hace N h`, aunque haya cruzado la medianoche (el día calendario no cuenta). | Con la palabra `hace` no se confunde con una duración ni con los `21m` del rayito, que van justo al lado. | **recuperada**: el Riel la achicó a `6 m`, `3 d`, `ahora`. |
+| `<1 m`, `6 m`, `6 h`, `ayer`, `3 d` | Hace cuánto pasó lo último. `ayer` sólo de 24 a 48 h: menos de 24 h siempre dice `N h`, aunque haya cruzado la medianoche (el día calendario no cuenta). | La columna del tiempo es siempre «hace»: la palabra sobraba en cada fila. No se confunde con el caché, que lleva `⚡` y píldora. | cambió (2026-12-14, pulido): sin `hace`. |
 | El tiempo de un líder de la app | Su último turno real (o su creación, si no tuvo ninguno): levantar el proceso (`--resume` al arrancar Trama, un statusline que recién nace) no lo mueve. Mientras responde o pide un permiso vale además lo que dice su proceso (`electron/actividad-lider.ts`). Los de terminal no cambian. | Tras un reinicio todos decían «hace 4 h» y Recientes mezclaba lo de hoy con lo de hace cuatro días. | cambió |
 | `27 oct` (y el año si es de otro) | De más de una semana: la fecha. | `279e281`: «hace 23 d» ya no dice nada. | igual |
-| `corre hace 38 s`, `corre hace 4 m`, `corre hace 1 h 05 m` | Lo que corre: el tiempo total que lleva corriendo. Segundos sólo el primer minuto. El tooltip dice desde cuándo (`Empezó 04:31`). | Una corrida larga no puede decir `ayer`; sin la palabra, `4 m` se leía como lo que terminó (#1919). | **recuperada**: el Riel usaba el mismo formato que lo terminado; la palabra `corre` es nueva. |
+| `corre 38 s`, `corre 4 m`, `corre 1 h 05 m` | Lo que corre: el tiempo total que lleva corriendo. Segundos sólo el primer minuto. El tooltip dice desde cuándo (`Empezó 04:31`). | Una corrida larga no puede decir `ayer`; sin la palabra, `4 m` se leía como lo que terminó (#1919). | **recuperada**: el Riel usaba el mismo formato que lo terminado; la palabra `corre` es nueva. |
 | Sin tiempo | Lo que pide una decisión y lo que está en cola. | Importa que espera; ahorra ancho al título. | recuperada |
 | `te espera` sin tiempo al lado | La palabra y el rayito mandan; no entran los tres con un título que se lea. | | cambió |
-| `12 hilos, hace 3 h` | Encabezado de un proyecto plegado. | Lo mismo: la misma unidad en toda la barra. | recuperada |
+| `12 hilos, 3 h` | Encabezado de un proyecto plegado. | Lo mismo: la misma unidad en toda la barra. | recuperada |
 | `2 d 17 h` | Cuándo vuelve un cupo, desde un día, con horas. | `53c637e`: `2 d` solo no alcanzaba para planificar. | igual (detalle de cupos) |
 | Lo escribe el reloj compartido (`Reloj`) | Un tic no re-renderiza filas. | Rendimiento (`renders.filas` lo controla el guion). | igual |
 

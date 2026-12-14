@@ -9,7 +9,7 @@ import { t as tr } from "../i18n";
 import { locale } from "../i18n/index";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
-import { pintorDura, pintorHace } from "../tiempo";
+import { pintorDura, pintorEdad } from "../tiempo";
 import { Punto, Reloj } from "./piezas";
 import { activo, archivarSub, archivarTodosSubs, claveSub, pintaSub, SubAbierto, useSubagentes, useTicSubagentes } from "./subagentes-logica";
 
@@ -21,7 +21,7 @@ const Fila = memo(function Fila({ u, vivo, activa, alAbrir }: { u: Subagente; vi
   const [entero, setEntero] = useState<string | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
   const dura = useMemo(() => pintorDura(u.inicio), [u.inicio]);
-  const hace = useMemo(() => pintorHace(u.ultimo_en), [u.ultimo_en]);
+  const hace = useMemo(() => pintorEdad(u.ultimo_en), [u.ultimo_en]);
   const { tipo, clave } = pintaSub(u, vivo);
   const estado = tr(clave);
   const linea = u.estado === "terminado" ? (u.resultado?.split("\n").find((x) => x.trim()) ?? u.ultimo) : u.ultimo;

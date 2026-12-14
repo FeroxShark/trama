@@ -50,7 +50,7 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { Fila, FilaLider, PliegueTerminados } = await import("../src/barra/Fila.tsx");
-const { pintorCache, pintorDura, pintorHace } = await import("../src/tiempo.ts");
+const { pintorCache, pintorDura, pintorEdad, pintorHace } = await import("../src/tiempo.ts");
 cambiarIdioma("es");
 
 const AHORA = Math.floor(Date.now() / 1000);
@@ -194,10 +194,10 @@ test("el chip de modelo y esfuerzo va en cada worker y en el líder, con la form
   assert.match(leer("../src/barra/CONVENCIONES.md"), /Sonnet high/);
 });
 
-test("lo que corre dice «corre hace 4 m» y desde cuándo en el tooltip; Uncached pasa al tooltip y a la vista queda un anillo", () => {
+test("lo que corre dice «corre 4 m» y desde cuándo en el tooltip; Uncached pasa al tooltip y a la vista queda un anillo", () => {
   const corre = pintaFila(hilo("trabajando", { inicio: AHORA - 240 }));
   assert.match(corre, /class="cuando" data-tip="Empezó \d/);
-  assert.equal(pintorDura(AHORA - 240, () => "corre hace ")(AHORA).texto, "corre hace 4 m");
+  assert.equal(pintorDura(AHORA - 240, () => "corre ")(AHORA).texto, "corre 4 m");
   assert.doesNotMatch(pintaFila(hilo("listo")), /Empezó/);
   const frio = pintorCache("f2", AHORA - 60, 3600, false)(AHORA);
   assert.match(String(frio.attrs?.["data-tip"]), /próximo mensaje.*más cupo/);
@@ -309,6 +309,8 @@ test("el tiempo: lo que corre dice cuánto lleva; lo demás, hace cuánto, y des
   assert.equal(pintorHace(AHORA - 30 * 3600)(AHORA).texto, "ayer");
   assert.equal(pintorHace(AHORA - 3 * 86400)(AHORA).texto, "hace 3 d");
   assert.doesNotMatch(pintorHace(AHORA - 9 * 86400)(AHORA).texto, /hace/);
+  // La columna de la barra va sin el «hace».
+  assert.deepEqual([10, 25 * 60, 3 * 3600, 30 * 3600, 3 * 86400].map((d) => pintorEdad(AHORA - d)(AHORA).texto), ["<1 m", "25 m", "3 h", "ayer", "3 d"]);
 });
 
 test("subagentes en la fila del líder: dice qué son, no un número suelto", () => {

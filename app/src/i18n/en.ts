@@ -1203,7 +1203,7 @@ export const en = {
   "fila.modeloTip": "Model: {m}. Effort: {e}.",
   "fila.modeloTipSolo": "Model: {m}.",
   "fila.correTip": "Started {cuando}",
-  "tiempo.correPre": "running for ",
+  "tiempo.correPre": "running ",
   "lider.atFallo": "A worker of this leader failed",
   "lider.atDecision": "Something here needs your decision",
   // B16: el anillo de contexto de la caja.

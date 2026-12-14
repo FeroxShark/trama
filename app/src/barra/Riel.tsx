@@ -9,7 +9,7 @@ import { GENERAL } from "../datos/contrato";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { pintorDura, pintorHace } from "../tiempo";
+import { pintorDura, pintorEdad } from "../tiempo";
 import { OTRAS } from "./claude-code";
 import { useMenuAvisos } from "./AvisosRiel";
 import { descartar, useIconos, useMonogramas } from "./Logo";
@@ -135,12 +135,12 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
               {Glifo ? <Glifo strokeWidth={2} /> : null}
               <span>{detalle}</span>
               {f.estado !== "pide" && f.desde > 0 ? (
-                <Reloj className="riel-s-t" pintor={f.estado === "corre" ? pintorDura(f.desde, "· ") : pintorHace(f.desde, "· ")} />
+                <Reloj className="riel-s-t" pintor={f.estado === "corre" ? pintorDura(f.desde, "· ") : pintorEdad(f.desde, "· ")} />
               ) : null}
             </span>
           ) : null}
         </span>
-        {f.estado === "quieto" && f.desde > 0 ? <Reloj className="riel-d" aria-hidden="true" pintor={pintorHace(f.desde)} /> : null}
+        {f.estado === "quieto" && f.desde > 0 ? <Reloj className="riel-d" aria-hidden="true" pintor={pintorEdad(f.desde)} /> : null}
       </button>
     );
   };

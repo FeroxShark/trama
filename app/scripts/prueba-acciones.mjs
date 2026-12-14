@@ -395,12 +395,12 @@ try {
   const distintas = geoEn.split("\n").flatMap((l, i) => (l === geoEs.split("\n")[i] ? [] : [`${l} → ${geoEs.split("\n")[i]}`]));
   ok(geoEn.split("\n").length > 30 && geoEs.split("\n").length === geoEn.split("\n").length && distintas.length === 0, `ES ↔ EN no mueve nada (${geoEn.split("\n").length} cajas): ${distintas.slice(0, 6).join(" | ")}`);
   ok((await en(fila55)) === "decidir", "la barra cambia al toque (chip decidir)");
-  // Repinta en español: «hace N m» / «ayer» (no «ahora», que es el achique del Riel, ver CONVENCIONES.md).
+  // Repinta en español: «N m» / «ayer» / «corre N m», sin el «ago» ni el «running» del inglés.
   const relojesEs = await hasta(() => {
     const r = [...document.querySelectorAll("[data-fila] .cuando")].map((f) => f.textContent).join("|");
-    return /\bhace\b|\bayer\b/.test(r) && !/\bago\b|\byesterday\b/.test(r) ? r : null;
+    return /\d [mhd]\b|\bayer\b/.test(r) && !/\bago\b|\byesterday\b|\brunning\b/.test(r) ? r : null;
   }, "el reloj repinta en español");
-  ok(!!relojesEs, `el reloj repinta en español (hace): ${relojesEs}`);
+  ok(!!relojesEs, `el reloj repinta en español: ${relojesEs}`);
   let prefsIdioma = null;
   for (let i = 0; i < 30 && prefsIdioma !== "es"; i++) {
     try {

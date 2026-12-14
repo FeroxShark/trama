@@ -1192,7 +1192,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "fila.modeloTip": "Modelo: {m}. Esfuerzo: {e}.",
   "fila.modeloTipSolo": "Modelo: {m}.",
   "fila.correTip": "Empezó {cuando}",
-  "tiempo.correPre": "corre hace ",
+  "tiempo.correPre": "corre ",
   "lider.atFallo": "Un worker de este líder falló",
   "lider.atDecision": "Hay algo que decidir en este líder",
   // B16: el anillo de contexto de la caja.

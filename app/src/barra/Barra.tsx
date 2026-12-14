@@ -168,7 +168,7 @@ import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbo
 import { contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, paraIntegrar, verDe, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
-import { pintorHace } from "../tiempo";
+import { pintorEdad } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
@@ -3046,7 +3046,7 @@ function Carpeta({
   const corriendo = enMarcha(g);
   // Plegado no se ven sus filas: el encabezado dice que hay algo que mirar.
   const marca = abierto ? null : atencionCarpeta(g, resueltos);
-  const reciente = useMemo(() => (g.reciente ? pintorHace(g.reciente) : null), [g.reciente]);
+  const reciente = useMemo(() => (g.reciente ? pintorEdad(g.reciente) : null), [g.reciente]);
   const alternarQuietos = () => {
     if (!verQuietos) return alPlegar(claveE);
     if (desplegada(claveE)) alPlegar(claveE);

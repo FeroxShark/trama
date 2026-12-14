@@ -30,6 +30,20 @@ export const pintorHace =
     return { texto: p + diaCorto(desde, a), en: Infinity };
   };
 
+/** La columna del tiempo de la barra: "12 m", "2 h", "ayer", "3 d" y la fecha. Lo mismo que `pintorHace` sin el "hace". */
+export const pintorEdad =
+  (desde: number, prefijo: Prefijo = ""): Pintor =>
+  (a) => {
+    const d = Math.max(0, a - desde);
+    const p = pre(prefijo);
+    if (d < MIN) return { texto: `${p}<1 m`, en: MIN - d };
+    if (d < HORA) return { texto: `${p}${Math.floor(d / MIN)} m`, en: MIN - (d % MIN) };
+    if (d < DIA) return { texto: `${p}${Math.floor(d / HORA)} h`, en: HORA - (d % HORA) };
+    if (d < 2 * DIA) return { texto: p + t("tiempo.ayer"), en: 2 * DIA - d };
+    if (d < SEMANA) return { texto: `${p}${Math.floor(d / DIA)} d`, en: DIA - (d % DIA) };
+    return { texto: p + diaCorto(desde, a), en: Infinity };
+  };
+
 /** "38 s", "4 m", "1 h 05 m": cuánto lleva trabajando. Segundos sólo el primer minuto. */
 export const pintorDura =
   (desde: number, prefijo: Prefijo = ""): Pintor =>
