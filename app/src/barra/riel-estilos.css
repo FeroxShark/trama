@@ -841,17 +841,11 @@
   opacity: 0;
   pointer-events: none;
 }
-.proy-cab:focus-within .proy-filtro {
+.proy-cab:is(:hover, :focus-within) .proy-filtro {
   opacity: 1;
   pointer-events: auto;
 }
-@media (hover: hover) {
-  .proy-cab:hover .proy-filtro {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-@media (hover: none) {
+@media (hover: none) and (pointer: coarse) {
   .proy-filtro {
     display: none;
   }
