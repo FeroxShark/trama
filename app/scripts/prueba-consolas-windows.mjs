@@ -152,5 +152,8 @@ try {
   await probarRefresco(tmp);
   await probarLanzador(tmp);
 } finally {
-  rmSync(tmp, { recursive: true, force: true });
+  // En Windows el worker o el hook pueden tener la carpeta abierta unos instantes después de salir (EBUSY): reintentar,
+  // y si igual queda, sólo avisar. Las dos pruebas ya dijeron ok; el borrado no cambia el resultado.
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
+  catch (e) { console.error(`aviso: no se pudo borrar ${tmp}: ${e.code ?? e}`); }
 }
