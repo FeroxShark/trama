@@ -4,6 +4,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { CLAVE_ACTIVIDAD, type EstadoActividad } from "./actividad.ts";
 import { MarcaActividad } from "./MarcaActividad.tsx";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 type Props = {
   id: string;
@@ -78,45 +79,48 @@ export function FilaChat({ titulo, meta, estado, activo, bloqueado, alAbrir, alR
 
   return <div className="pv-chat-item" data-activo={activo ? "" : undefined}>
     <div className="pv-chat-fila">
-      <button
-        className="pv-fila pv-enlace-chat"
-        type="button"
-        aria-current={activo ? "true" : undefined}
-        title={[titulo, meta, estado && t(CLAVE_ACTIVIDAD[estado])].filter(Boolean).join(" · ")}
-        onClick={alAbrir}
-      >
-        <span className="pv-chat-texto">
-          <span className="pv-chat-titulo">{titulo}</span>
-          <span className="pv-chat-meta">{estado && <><MarcaActividad estado={estado} /> </>}{meta}</span>
-        </span>
-        {activo && <Check size={14} aria-hidden />}
-      </button>
+      <Tooltip texto={[titulo, meta, estado && t(CLAVE_ACTIVIDAD[estado])].filter(Boolean).join(" · ")} alPaso>
+        <button
+          className="pv-fila pv-enlace-chat"
+          type="button"
+          aria-current={activo ? "true" : undefined}
+          onClick={alAbrir}
+        >
+          <span className="pv-chat-texto">
+            <span className="pv-chat-titulo">{titulo}</span>
+            <span className="pv-chat-meta">{estado && <><MarcaActividad estado={estado} /> </>}{meta}</span>
+          </span>
+          {activo && <Check size={14} aria-hidden />}
+        </button>
+      </Tooltip>
       <div className="pv-chat-acc">
-        <button
-          type="button"
-          className="pv-chat-ic"
-          aria-label={t("privado.chat.renombrar")}
-          title={t("privado.chat.renombrar")}
-          disabled={guardando}
-          onClick={() => {
-            setBorrando(false);
-            setTexto(titulo);
-            setEditando(true);
-          }}
-        >
-          <Pencil size={13} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="pv-chat-ic"
-          aria-label={t("privado.chat.borrar")}
-          title={bloqueado ? t("privado.chat.borrarOcupado") : t("privado.chat.borrar")}
-          aria-expanded={borrando}
-          disabled={guardando || bloqueado}
-          onClick={() => setBorrando((b) => !b)}
-        >
-          <Trash2 size={13} aria-hidden />
-        </button>
+        <Tooltip texto={t("privado.chat.renombrar")} alPaso>
+          <button
+            type="button"
+            className="pv-chat-ic"
+            aria-label={t("privado.chat.renombrar")}
+            disabled={guardando}
+            onClick={() => {
+              setBorrando(false);
+              setTexto(titulo);
+              setEditando(true);
+            }}
+          >
+            <Pencil size={13} aria-hidden />
+          </button>
+        </Tooltip>
+        <Tooltip texto={bloqueado ? t("privado.chat.borrarOcupado") : t("privado.chat.borrar")} alPaso>
+          <button
+            type="button"
+            className="pv-chat-ic"
+            aria-label={t("privado.chat.borrar")}
+            aria-expanded={borrando}
+            disabled={guardando || bloqueado}
+            onClick={() => setBorrando((b) => !b)}
+          >
+            <Trash2 size={13} aria-hidden />
+          </button>
+        </Tooltip>
       </div>
     </div>
     {borrando && (

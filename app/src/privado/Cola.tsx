@@ -3,6 +3,7 @@ import { Clock, Trash2, Zap } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { nombreDeRuta, separarAdjuntosTexto } from "./adjuntos.ts";
 import type { ItemCola } from "./cola-logica.ts";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 type Props = {
   items: readonly ItemCola[];
@@ -47,15 +48,16 @@ export function Cola({ items, pausada, parando, alMandarYa, alQuitar }: Props) {
               <Zap size={13} aria-hidden />
               <span>{t("privado.cola.mandarYa")}</span>
             </button>
-            <button
-              type="button"
-              className="pv-cola-quitar"
-              aria-label={t("privado.cola.quitar")}
-              title={t("privado.cola.quitar")}
-              onClick={() => alQuitar(item.id)}
-            >
-              <Trash2 size={14} aria-hidden />
-            </button>
+            <Tooltip texto={t("privado.cola.quitar")} alPaso>
+              <button
+                type="button"
+                className="pv-cola-quitar"
+                aria-label={t("privado.cola.quitar")}
+                onClick={() => alQuitar(item.id)}
+              >
+                <Trash2 size={14} aria-hidden />
+              </button>
+            </Tooltip>
           </div>
         </li>
       ))}

@@ -7,6 +7,7 @@ import { inicioDeCarga } from "./carga.ts";
 import { useModeloVivo } from "./modelo-vivo.ts";
 import type { InfoModelo, PuentePrivado } from "./tipos.ts";
 import "./vista-privado.css";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 /** Desde acá el chat está por llenar el contexto: se dice con palabras. */
 const CASI_LLENO = 85;
@@ -113,16 +114,17 @@ export function FilaModelo({
       <span className="pv-modelo-ctx">
         <span className="pv-modelo-tokens">{lecturaTokens(info)}</span>
         {compactar && (
-          <button
-            type="button"
-            className="pv-compactar"
-            disabled={ocupado}
-            title={t("privado.compactarTip")}
-            onClick={compactar}
-          >
-            <Minimize2 size={13} aria-hidden />
-            <span>{t("privado.compactar")}</span>
-          </button>
+          <Tooltip texto={t("privado.compactarTip")}>
+            <button
+              type="button"
+              className="pv-compactar"
+              disabled={ocupado}
+              onClick={compactar}
+            >
+              <Minimize2 size={13} aria-hidden />
+              <span>{t("privado.compactar")}</span>
+            </button>
+          </Tooltip>
         )}
       </span>
     </> : <span className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> {t("privado.modelo.ninguno")}</span>}
@@ -188,10 +190,12 @@ export function ResumenModelo() {
       </div>
       {lleno && <p className="pv-aviso pv-con-icono"><TriangleAlert size={16} aria-hidden /> <span>{t(compactar ? "privado.contexto.lleno" : "privado.contexto.llenoSinCompactar")}</span></p>}
       {compactar && (
-        <button type="button" className="pv-compactar" disabled={ocupado} title={t("privado.compactarTip")} onClick={compactar}>
-          <Minimize2 size={13} aria-hidden />
-          <span>{t("privado.compactar")}</span>
-        </button>
+        <Tooltip texto={t("privado.compactarTip")}>
+          <button type="button" className="pv-compactar" disabled={ocupado} onClick={compactar}>
+            <Minimize2 size={13} aria-hidden />
+            <span>{t("privado.compactar")}</span>
+          </button>
+        </Tooltip>
       )}
     </section>
     <p className="pv-mision-pie pv-secundario">{t("privado.contexto.local")}</p>

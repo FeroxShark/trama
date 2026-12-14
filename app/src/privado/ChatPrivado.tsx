@@ -35,6 +35,7 @@ import { MenuBarra } from "./MenuBarra.tsx";
 import { ASPECTO, MODO_DEFAULT, siguienteModo, type Modo } from "./modos.ts";
 import { Pedido, type Eleccion } from "./Pedidos.tsx";
 import type { ArnesPrivado, Consulta, EventoPrivado, MotivoFiltro, PedidoPrivado, PuentePrivado, Res, RespuestaConsulta, RespuestaPedido } from "./tipos.ts";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 /** La nota que deja el registro en un historial apartado (electron/privado/registro.ts). */
 const NOTA_HISTORIAL_APARTADO = "privado:historial-apartado";
@@ -741,21 +742,25 @@ export function ChatPrivado({
           e.currentTarget.value = "";
           if (fs.length) void adjuntarVarios(fs);
         }} />
-        <button type="button" disabled={carga !== "lista" || adjuntando} title={t("privado.adjuntar")} onClick={() => archivo.current?.click()}>
-          <Paperclip size={15} aria-hidden /> <span className="pv-etq">{t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}</span>
-        </button>
-        <button type="button" aria-pressed={dictado === "grabando"} title={t("privado.dictado.nota")}
-          aria-label={grabando ? `${grabando} ${etiquetaDictado}` : etiquetaDictado}
-          disabled={transcribiendo || (dictado === "reposo" && !puedeDictar)}
-          onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
-          {grabando ? <Square size={11} aria-hidden /> : <Mic size={15} aria-hidden />}
-          {" "}<span className="pv-etq">{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}</span>
-        </button>
-        {conModos && <button type="button" className="pv-modo" style={{ color: ASPECTO[modo].color }} title="Shift+Tab"
+        <Tooltip texto={t("privado.adjuntar")}>
+          <button type="button" disabled={carga !== "lista" || adjuntando} onClick={() => archivo.current?.click()}>
+            <Paperclip size={15} aria-hidden /> <span className="pv-etq">{t(adjuntando ? "privado.adjuntando" : "privado.adjuntar")}</span>
+          </button>
+        </Tooltip>
+        <Tooltip texto={t("privado.dictado.nota")}>
+          <button type="button" aria-pressed={dictado === "grabando"}
+            aria-label={grabando ? `${grabando} ${etiquetaDictado}` : etiquetaDictado}
+            disabled={transcribiendo || (dictado === "reposo" && !puedeDictar)}
+            onClick={() => void (dictado === "grabando" ? pararDictado() : empezarDictado())}>
+            {grabando ? <Square size={11} aria-hidden /> : <Mic size={15} aria-hidden />}
+            {" "}<span className="pv-etq">{transcribiendo ? t("privado.dictado.dictar") : etiquetaDictado}</span>
+          </button>
+        </Tooltip>
+        {conModos && <Tooltip texto="Shift+Tab"><button type="button" className="pv-modo" style={{ color: ASPECTO[modo].color }}
           aria-label={t("modo.tip", { modo: t(ASPECTO[modo].clave) })}
           onMouseDown={(e) => e.preventDefault()} onClick={() => void cambiarModo(siguienteModo(modo))}>
           <Avance size={13} aria-hidden /> <span className="pv-modo-t">{t(ASPECTO[modo].clave)}</span>
-        </button>}
+        </button></Tooltip>}
         {niveles && niveles.length > 0 && <label className="pv-effort">
           <span className="pv-etq">{t("privado.effort")}</span>
           <select value={effort ?? ""} onChange={(e) => void cambiarEffort(e.currentTarget.value)}>
@@ -763,13 +768,15 @@ export function ChatPrivado({
           </select>
         </label>}
         <div className="pv-acciones-der">
-          {ocupado && <button key="parar" type="button" disabled={!enCurso || parando} title={t("privado.parar")} onClick={frenar}>
+          {ocupado && <Tooltip key="parar" texto={t("privado.parar")}><button type="button" disabled={!enCurso || parando} onClick={frenar}>
             <Square size={13} aria-hidden /> <span className="pv-etq">{t(parando ? "privado.parando" : "privado.parar")}</span>
-          </button>}
-          <button key="enviar" className="pv-primario" type="submit" disabled={!puedeEnviar} title={t(ocupado ? "privado.cola.encolar" : "privado.enviar")}>
-            {ocupado ? <Clock size={15} aria-hidden /> : <ArrowUp size={16} aria-hidden />}
-            {" "}<span className="pv-etq">{t(ocupado ? "privado.cola.encolar" : "privado.enviar")}</span>
-          </button>
+          </button></Tooltip>}
+          <Tooltip key="enviar" texto={t(ocupado ? "privado.cola.encolar" : "privado.enviar")}>
+            <button className="pv-primario" type="submit" disabled={!puedeEnviar}>
+              {ocupado ? <Clock size={15} aria-hidden /> : <ArrowUp size={16} aria-hidden />}
+              {" "}<span className="pv-etq">{t(ocupado ? "privado.cola.encolar" : "privado.enviar")}</span>
+            </button>
+          </Tooltip>
         </div>
       </div>
       <div className="pv-dictado">

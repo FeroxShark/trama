@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
 import { diferencia } from "./diferencia.ts";
 import type { PedidoPrivado, RespuestaPedido } from "./tipos.ts";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 /** Lo que lee el modelo si la persona no contesta. */
 const NO_CONTESTA = "The user declined to answer the questions.";
@@ -129,7 +130,9 @@ function Preguntas({ preguntas, mandando, elecciones, elegir, contestar }: {
       })}
     </div>
     <div className="pv-pide-b">
-      <button type="button" className="pv-primario" disabled={!listo || mandando} title={listo ? undefined : t("pregunta.falta")} onClick={enviar}>{t("pregunta.enviar")}</button>
+      <Tooltip texto={listo ? undefined : t("pregunta.falta")}>
+        <button type="button" className="pv-primario" disabled={!listo || mandando} onClick={enviar}>{t("pregunta.enviar")}</button>
+      </Tooltip>
       <button type="button" disabled={mandando} onClick={() => contestar({ ok: false, mensaje: NO_CONTESTA })}>{t("pregunta.saltar")}</button>
     </div>
   </div>;
