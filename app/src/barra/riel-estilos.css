@@ -1594,6 +1594,9 @@
   .lista .pliegue[data-abierto] {
     top: 2.75rem;
   }
+  .cmenu .cmenu-op {
+    min-height: 2.75rem;
+  }
   .vuelo {
     left: 3.5rem;
   }
