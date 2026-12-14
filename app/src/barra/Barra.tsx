@@ -2868,7 +2868,7 @@ export function Barra() {
             items={[
               ...enMas.map(([cual, texto]) => ({ clave: cual, texto, marcado: panel === cual ? true : undefined, alElegir: () => { setMenuPie(null); alternarPanel(cual); } })),
               // La foto del reporte se saca con el menú ya cerrado.
-              ...(esVentana() && puedeReportar(privadoAbierto) ? [{ clave: "reporte", texto: tr("reporte.boton"), alElegir: () => { setMenuPie(null); requestAnimationFrame(() => requestAnimationFrame(() => void abrirReporte(menuPie.origen))); } }] : []),
+              ...(esVentana() ? [{ clave: "reporte", texto: tr("reporte.boton"), ...(puedeReportar(privadoAbierto) ? null : { deshabilitado: true, nota: tr("reporte.noPrivado") }), alElegir: () => { setMenuPie(null); requestAnimationFrame(() => requestAnimationFrame(() => void abrirReporte(menuPie.origen))); } }] : []),
             ]}
           />
         ) : null}

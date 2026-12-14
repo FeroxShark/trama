@@ -377,6 +377,10 @@
 .cmenu .cmenu-op[data-armado] {
   background: var(--fallo-fondo-fuerte);
 }
+.cmenu .cmenu-op[aria-disabled="true"] {
+  color: var(--inactivo);
+  cursor: default;
+}
 .cmenu .cmenu-nota {
   color: var(--inactivo);
 }

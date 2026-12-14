@@ -24,6 +24,8 @@ export type ItemMenu = {
   nota?: string;
   /** Siempre se ve, aunque lo escrito en el buscador no lo nombre (Automático). */
   fijo?: boolean;
+  /** Se ve pero no se puede elegir: `nota` dice por qué. */
+  deshabilitado?: boolean;
   alElegir: () => void;
 };
 
@@ -221,8 +223,9 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
             data-armado={armado === it.clave ? "" : undefined}
             data-sub={it.sub ? "" : undefined}
             aria-checked={it.marcado}
+            aria-disabled={it.deshabilitado || undefined}
             onFocus={() => armado !== it.clave && setArmado(null)}
-            onClick={() => (it.seguro && armado !== it.clave ? setArmado(it.clave) : it.alElegir())}
+            onClick={() => (it.deshabilitado ? undefined : it.seguro && armado !== it.clave ? setArmado(it.clave) : it.alElegir())}
           >
             <span className="cmenu-t">{armado === it.clave ? it.seguro : it.texto}</span>
             {it.nota && !it.marcado ? <span className="cmenu-nota">{it.nota}</span> : null}
