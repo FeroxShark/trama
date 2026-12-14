@@ -78,7 +78,7 @@ test("el chip gris dice familia y esfuerzo («Sonnet high»); angosto, la inicia
 });
 
 test("el chip de Codex muestra apodo, versión y esfuerzo, con o sin prefijo", () => {
-  const esperado = { familia: "otro", largo: "Sol 6.2 high", corto: "S high", nombre: "Sol 6.2", nivel: "high", modelo: "GPT-6.2 Sol" };
+  const esperado = { familia: "otro", logo: "openai", largo: "Sol 6.2 high", corto: "S high", nombre: "Sol 6.2", nivel: "high", modelo: "GPT-6.2 Sol" };
   for (const effort of [null, "high", "", "-"]) {
     assert.deepEqual(chipModelo("codex:gpt-6.2-sol-high", effort), esperado);
   }

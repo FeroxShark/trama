@@ -177,7 +177,7 @@ test("el chip de modelo y esfuerzo va en cada worker y en el líder, con la form
       ["claude-sonnet-5-5", "sonnet"],
       ["claude-haiku-5-5", "haiku"],
       ["claude-fable-5-1", "fable"],
-      ["gemini-3.8-flash-high", "otro"],
+      ["ollama:qwen3-30b", "otro"],
     ].map(([modelo, fam]) => {
       const html = pintaFila(hilo("listo", { modelo }));
       const m = html.match(new RegExp(`<svg class="mf" data-familia="${fam}"[^>]*>(.*?)<\\/svg>`));
@@ -186,6 +186,7 @@ test("el chip de modelo y esfuerzo va en cada worker y en el líder, con la form
     }),
   );
   assert.equal(formas.size, 5, "cada familia tiene su propia forma sin depender del color");
+  assert.match(pintaFila(hilo("listo", { modelo: "gemini-3.8-flash-high" })), /data-chip-mod[^>]*><svg[^>]*class="logo-motor"/, "Gemini lleva su estrella");
   // La barra angosta abrevia con el CSS: la larga queda para el lector de pantalla, no se saca con display:none.
   const riel = leer("../src/barra/riel-estilos.css");
   assert.match(riel, /\.lista \.fila \.chip-mod \{[^}]*flex:\s*none/, "el chip no cede");
