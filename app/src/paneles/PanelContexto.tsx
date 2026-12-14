@@ -68,6 +68,8 @@ type Acciones = {
   protegidas: readonly string[];
   /** Apagar y prender sólo se puede desde la PC. */
   puede: boolean;
+  /** El chat que se mira corre en otra máquina: su registro de apagados es el de allá, acá sólo se mira. */
+  ajeno?: boolean;
   /** Se está mirando un subagente: nada se apaga desde ahí (los interruptores quedan quietos). */
   lectura?: boolean;
   pendientes: ReadonlySet<string>;
@@ -130,11 +132,11 @@ export function useDesgloses(pedidos: { clave: string; quien: Quien }[], refresc
 
 /** Prendido / apagado para todo Trama. El estado va en `aria-checked` y en el ícono de la perilla, no sólo en el color. */
 function Interruptor({ x, nombre, protegida }: { x: { tipo: TipoApagado; nombre: string } | null; nombre: string; protegida?: boolean }) {
-  const { apagados, puede, pendientes, fijar, lectura } = useContext(Acc);
+  const { apagados, puede, pendientes, fijar, lectura, ajeno } = useContext(Acc);
   const apagado = x && apagados ? estaApagado(apagados, x) : false;
   const ocupado = x ? pendientes.has(`${x.tipo}:${x.nombre}`) : false;
   const sin = !x || !apagados || !puede || protegida || lectura;
-  const tip = lectura ? t("ctxp.subSoloLectura") : protegida ? t("ctxp.protegida") : !x ? t("ctxp.sinRuta") : !puede ? t("ctxp.soloPc") : apagado ? t("ctxp.prenderItem", { nombre }) : t("ctxp.apagarItem", { nombre });
+  const tip = ajeno ? t("ctxp.otraMaquina") : lectura ? t("ctxp.subSoloLectura") : protegida ? t("ctxp.protegida") : !x ? t("ctxp.sinRuta") : !puede ? t("ctxp.soloPc") : apagado ? t("ctxp.prenderItem", { nombre }) : t("ctxp.apagarItem", { nombre });
   return (
     <button
       type="button"
@@ -1097,7 +1099,8 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   const [refresco, setRefresco] = useState(0);
   // En la captura "contexto-panel-cat" el primer worker viene abierto y el líder con una categoría a la vista.
   const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(() => new Set(MODO.captura === "contexto-panel-cat" && workers[0] ? [workers[0].id] : []));
-  const puede = esVentana() || MODO.fixtures;
+  const ajeno = !!lider?.maquina;
+  const puede = (esVentana() || MODO.fixtures) && !ajeno;
   // Los subagentes del líder (herramienta Agent): su gasto y cuáles están desplegados. En la captura "contexto-panel-sub" el primero viene abierto.
   const [subAbiertos, setSubAbiertos] = useState<ReadonlySet<string>>(() => new Set(MODO.captura === "contexto-panel-sub" ? ["a1b2c3d4e5f60718"] : []));
   const [subFoco, setSubFoco] = useState<string | null>(MODO.captura === "contexto-panel-sub" ? "a1b2c3d4e5f60718" : null);
@@ -1172,8 +1175,8 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   }, [cat]);
 
   const acciones = useMemo<Acciones>(
-    () => ({ apagados: apagados?.apagados ?? null, protegidas: apagados?.protegidas ?? ["Bash", "Read", "Edit", "Write"], puede, pendientes, fijar, recientes: cat?.usos ?? null }),
-    [apagados, puede, pendientes, fijar, cat?.usos],
+    () => ({ ajeno, apagados: ajeno ? null : (apagados?.apagados ?? null), protegidas: apagados?.protegidas ?? ["Bash", "Read", "Edit", "Write"], puede, pendientes, fijar, recientes: cat?.usos ?? null }),
+    [ajeno, apagados, puede, pendientes, fijar, cat?.usos],
   );
 
   // El líder y sus workers, todos juntos: de nuevo al terminar el líder de responder, al cambiar quiénes son o con Actualizar.

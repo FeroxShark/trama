@@ -196,14 +196,15 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "mcp:fijarApagado": "local",
   "conectores:inventario": "local",
   "conectores:alternar": "local",
-  // El panel de contexto: el desglose de un líder o worker y el apagado global son de esta máquina (sus procesos, su config).
-  "contexto:desglose": "local",
+  // El panel de contexto: el desglose y los subagentes salen del transcript, así que los contesta la máquina de la fila (la dice el prefijo
+  // del id). El apagado global es de cada máquina (su config).
+  "contexto:desglose": "maquina",
   "contexto:previa": "local",
   "contexto:auditar": "local",
   "contexto:auditoria": "local",
   "contexto:aplicarHallazgo": "local",
   "contexto:capturarBase": "local",
-  "contexto:subagentes": "local",
+  "contexto:subagentes": "maquina",
   // La bitácora de un líder (panel «Misión»): el archivo está en la máquina donde corre el líder (la dice el prefijo del id).
   "sesion:leer": "maquina",
   "skills:catalogo": "local",

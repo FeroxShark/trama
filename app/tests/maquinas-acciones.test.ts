@@ -261,6 +261,17 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
   // La bitácora de un líder de allá se lee en su máquina, con su id de allá.
   await m.enrutar("sesion:leer", ["dell:s9"], "v");
   assert.deepEqual(pedidos.at(-1), ["sesion:leer", ["s9"]]);
+  // El contexto anclado de un chat de allá (#2971): lo mide su máquina, con su id de allá; antes salía «Invalid session: dell:…».
+  await m.enrutar("contexto:desglose", [{ lider: "dell:s9", fresco: true }], "v");
+  assert.deepEqual(pedidos.at(-1), ["contexto:desglose", [{ lider: "s9", fresco: true }]]);
+  await m.enrutar("contexto:desglose", [{ worker: "dell:7" }], "v");
+  assert.deepEqual(pedidos.at(-1), ["contexto:desglose", [{ worker: "7" }]]);
+  await m.enrutar("contexto:desglose", [{ subagente: { lider: "dell:s9", id: "a1" } }], "v");
+  assert.deepEqual(pedidos.at(-1), ["contexto:desglose", [{ subagente: { lider: "s9", id: "a1" } }]]);
+  await m.enrutar("contexto:subagentes", [{ lider: "dell:s9" }], "v");
+  assert.deepEqual(pedidos.at(-1), ["contexto:subagentes", [{ lider: "s9" }]]);
+  assert.equal(m.enrutar("contexto:desglose", [{ lider: "s9" }], "v"), null);
+  assert.equal(m.enrutar("contexto:desglose", [{ worker: "7" }], "v"), null);
   // Renombrar un chat de allá con otro build no se manda, pero tampoco se pierde: queda guardado acá.
   const guardado: unknown[][] = [];
   const antesDeRenombrar = pedidos.length;

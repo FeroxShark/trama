@@ -33,7 +33,7 @@ type Sl = { uso: unknown; lideres: { version: number; lideres: Fila[]; analista?
 type Cola = { sid: string } & Record<string, unknown>;
 
 /** Lo que se le pide a la otra máquina aunque tenga otro build: sólo lecturas. Lo demás (M4) pide el mismo build. */
-const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar", "imagen:leer", "sesion:leer"]);
+const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar", "imagen:leer", "sesion:leer", "contexto:desglose", "contexto:subagentes"]);
 
 /** Cuánto se espera la búsqueda de la otra máquina antes de contestar sin ella (su primera consulta puede tener que levantar el embebedor). */
 const ESPERA_MEMORIA_MS = 8000;
@@ -370,6 +370,22 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     return x ? { x, id: id.slice(i + 1) } : null;
   }
 
+  /**
+   * El panel de contexto nombra la fila en `lider`, `worker` o `subagente.lider` (no en `id`): de qué otra máquina es y lo mismo con el
+   * id de allá. `null`: es de acá.
+   */
+  function porContexto(args: unknown[]): { x: Otra; args: unknown[] } | null {
+    const a = args[0];
+    if (!esObjeto(a)) return null;
+    const o = a as Record<string, unknown>;
+    const sub = esObjeto(o.subagente) ? (o.subagente as Record<string, unknown>) : null;
+    const clave = sub ? "lider" : typeof o.worker === "string" ? "worker" : "lider";
+    const q = deQuien([(sub ?? o)[clave]]);
+    if (!q) return null;
+    const propio = sub ? { ...o, subagente: { ...sub, lider: q.id } } : { ...o, [clave]: q.id };
+    return { x: q.x, args: [propio, ...args.slice(1)] };
+  }
+
   /** La otra máquina de un id de máquina (el del selector); `""`/undefined/la de acá: null. Una que no existe: falla, no se hace acá. */
   function dePor(id: unknown): Otra | null {
     if (id === undefined || id === null || id === "" || id === o.config.esta) return null;
@@ -586,7 +602,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         return mirar(vista, q.x.m.id, q.id);
       }
       if (canal === "ramas:brief") return briefs(args, hacerLocal);
-      const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : porId(canal, args);
+      const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : canal === "contexto:desglose" || canal === "contexto:subagentes" ? porContexto(args) : porId(canal, args);
       if (!d) return null;
       if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
       return pasar(d.x, canal, d.args).then((r) => (canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r));

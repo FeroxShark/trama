@@ -568,14 +568,25 @@ function ContextoAnclado({ lider, alVerTodo }: { lider: Lider; alVerTodo: () => 
   const pedidos = useMemo(() => [{ clave: lider.id, quien: { lider: lider.id } }], [lider.id]);
   const carga = useDesgloses(pedidos, refresco).get(lider.id);
   const d = carga?.d ?? null;
+  const maquinas = useMaquinas();
   return (
     <section className="ms-dock cp" aria-label={t("mision.contexto")} data-abierto={abierto ? "" : undefined}>
       {d ? (
-        <Medido d={d} lider={lider} vista={vista} abierto={abierto} alAlternar={() => setAbierto((a) => !a)} alAbrir={() => setAbierto(true)} alVerTodo={alVerTodo} alRefrescar={() => setRefresco((n) => n + 1)} />
+        // El registro de apagados es de cada máquina: el de acá no le resta nada a un chat de la otra.
+        <Medido d={d} lider={lider} vista={lider.maquina ? null : vista} abierto={abierto} alAlternar={() => setAbierto((a) => !a)} alAbrir={() => setAbierto(true)} alVerTodo={alVerTodo} alRefrescar={() => setRefresco((n) => n + 1)} />
       ) : (
-        <p className="ms-vacio" role="status">
-          {carga?.error ?? t("mision.contexto.leyendo")}
-        </p>
+        // Nunca el error crudo: qué pasa, en una línea. El motivo queda en «Ver todo».
+        <div className="ms-dock-sin" role="status">
+          <b>{t("mision.contexto")}</b>
+          <span>
+            {!carga?.error ? t("mision.contexto.leyendo") : lider.maquina ? t("mision.contexto.sinMaquina", { maquina: nombreMaquina(maquinas, lider.maquina) }) : t("mision.contexto.sinDato")}
+          </span>
+          {carga?.error ? (
+            <button type="button" className="ms-link" onClick={() => setRefresco((n) => n + 1)}>
+              {t("mision.contexto.reintentar")}
+            </button>
+          ) : null}
+        </div>
       )}
     </section>
   );

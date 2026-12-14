@@ -442,6 +442,23 @@
 .ms-tokens strong[data-nivel="lleno"] {
   color: var(--fallo-texto);
 }
+.ms-dock-sin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2-5);
+  min-height: 2rem;
+}
+.ms-dock-sin b {
+  color: var(--txt-1);
+  font-weight: 600;
+}
+.ms-dock-sin span {
+  min-width: 0;
+  flex: 1 1 10rem;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
 /* El desglose sube: la fila de la grilla pasa de 0 a su alto y empuja el piso hacia arriba. */
 .ms-desglose {
   display: grid;
