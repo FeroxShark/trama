@@ -41,3 +41,16 @@ test("los CSS ya pasados a tokens no tienen literales", () => {
   }).replaceAll("\\", "/"); // en Windows el script imprime src\x.css
   for (const f of hechos) assert.match(salida, new RegExp(`^${f.replace(/[./]/g, "\\$&")}: 0$`, "m"), salida);
 });
+
+// Reglas de pulido del movimiento: nada arranca lento (`ease-in` suelto), nada nace de `scale(0)` y ninguna transición es `all`.
+test("en src no hay ease-in suelto, scale(0) ni transition: all", () => {
+  const prohibido: [string, RegExp][] = [
+    ["ease-in", /(?<![-\w])(ease-in|easeIn)(?![-\w])/],
+    ["scale(0)", /scale\(\s*0\s*\)/],
+    ["transition: all", /transition(-property|Property)?\s*:[^;}{]*(?<![-\w])all(?![-\w])/],
+  ];
+  for (const f of archivos(path.join(raiz, "src"), /\.(css|tsx?)$/)) {
+    const sinComentarios = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
+    for (const [que, re] of prohibido) assert.doesNotMatch(sinComentarios, re, `${path.relative(raiz, f)}: ${que}`);
+  }
+});
