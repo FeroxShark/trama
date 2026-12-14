@@ -569,9 +569,12 @@ button.band-mini:hover img {
   resize: none;
   field-sizing: content;
 }
-/* El recuadro de la edición ya marca dónde se escribe. */
+/* El anillo del foco lo lleva el recuadro de la edición, no el campo. */
 .band-editor .band-campo:focus-visible {
   outline: none;
+}
+.band-editor:has(.band-campo:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 .band-editor-acc {
   display: flex;

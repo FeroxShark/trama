@@ -5298,6 +5298,9 @@ summary.sis-div-t:hover,
   color: var(--txt-1);
   outline: none;
 }
+.renombre:focus-visible {
+  box-shadow: 0 0 0 0.1875rem var(--sup-1), 0 0 0 calc(0.1875rem + 1px) var(--acento);
+}
 
 /* --- B21: el idioma no mueve nada (src/i18n/Fijo.tsx) ------------------------ */
 /* El texto de ahora y, invisibles en la misma celda, los otros: ocupa lo del más largo. */
