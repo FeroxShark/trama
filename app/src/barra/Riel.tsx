@@ -52,6 +52,8 @@ type Props = {
    * desplaza solo: la zona no recorta, para no cortar sus desplegables) y el resumen va en una fila. Angosto no lo usa: los monogramas.
    */
   contenido?: ReactNode;
+  /** Sólo en el marco: los controles del panel de Chats, en la cabecera. */
+  controles?: ReactNode;
 };
 
 /** El color de un proyecto, el mismo en su ficha del riel y en su encabezado de la lista. */
@@ -61,7 +63,7 @@ const ICONO: Record<Resumen, LucideIcon> = { necesita: Hand, corriendo: LoaderCi
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -177,6 +179,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
               {angosto ? <ChevronsRight strokeWidth={1.8} aria-hidden="true" /> : <ChevronsLeft strokeWidth={1.8} aria-hidden="true" />}
             </button>
           ) : null}
+          {marco ? controles : null}
         </div>
         <div className="riel-avisos" role="group" aria-label={t("riel.av.menu")}>
           {avisos}

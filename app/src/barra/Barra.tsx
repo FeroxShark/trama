@@ -160,9 +160,9 @@ import { useTableroVivo } from "../datos/tablero-vivo";
 import { Glifo } from "./Glifo";
 import { latir } from "./latido";
 import { estiloProyecto, Riel } from "./Riel";
-import { Acople, type PanelDef } from "./Acople";
+import { Acople, type PanelDef, type RielAcople } from "./Acople";
 import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-barra";
-import { zonaDe, type PanelId } from "./acople-logica";
+import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
@@ -546,6 +546,8 @@ export function Barra() {
   const abiertaVista = acoplado ? chatsAbierto : abierta;
   const pocoLugar = useJusto();
   rielJusto.current = pocoLugar && acoplado && chatsAbierto;
+  // Con la columna única achicada (lo dice `Acople` al dibujar el riel) la lista no está: quien la abre agranda el riel.
+  const rielPlegado = useRef(false);
   const consumoVista = acoplado ? contextoAbierto : consumo;
   // Con Privado abierto se anota como si no hubiera panel: la bóveda no se vuelve a abrir sola al reiniciar.
   const vistaAhora = useRef({ activa, panel: panelParaVolver(panel), abierta: abiertaVista });
@@ -1372,6 +1374,7 @@ export function Barra() {
   const antes = useRef<Map<HTMLElement, number> | null>(null);
   // Desde el celular o la tailnet se abre y se cierra sin guardar: sería cambiarle la preferencia a la PC.
   const abrirChats = useCallback(() => {
+    if (acoplado && rielPlegado.current) alternarModoRiel();
     if (acoplado) acopleCtrl.abrir("chats", true);
     setAbierta(true);
   }, [acoplado, acopleCtrl.abrir]);
@@ -2132,7 +2135,8 @@ export function Barra() {
         asentarOrden(reordenar(orden, carpeta, visibles, m.id, m.junto, m.antes));
       },
     });
-  }, [ultimo]);
+    // La lista cambia de nodo cuando Chats entra o sale del marco: el arrastre se arma sobre el nuevo.
+  }, [ultimo, listaEl]);
 
   /** Guarda el orden que quedó (arrastrando o desde el menú), ya sin lo que no existe más. Sin cambio (`null`), nada. */
   const asentarOrden = (movido: Orden | null) => {
@@ -2456,10 +2460,10 @@ export function Barra() {
         ...(privadoDisponible && !actividadPrivado ? [["privado", tr(claveBotonPrivado(privadoAbierto))] as [CualPanel, string]] : []),
       ]
     : [];
-  const rielEl = (
+  const rielCon = (propio: { modo: ModoRiel; alOcultar: () => void; contenido?: ReactNode; controles?: ReactNode }) => (
   <Riel
     fichas={fichas}
-    modo={modoVisto(modoRiel, { angosto, justo: rielJusto.current, agrandado: rielAgrandado })}
+    {...propio}
     alModo={angosto ? undefined : alternarModoRiel}
     cuentas={cuentasResumen}
     ver={verVigente}
@@ -2472,7 +2476,6 @@ export function Barra() {
       filtrarProyecto(p);
     }}
     alMenu={menuDeRiel}
-    alOcultar={alternarBarra}
     // En la carcasa de Windows el .exe se actualiza con lo suyo (Ajustes > Trama para Windows): acá no.
     avisos={<AvisosRiel trama={!carcasa() && !carcasaActualiza} />}
     cupos={<CuposRiel contexto={contextoCupos} soloEsta={cuposDeEsta} />}
@@ -2530,6 +2533,23 @@ export function Barra() {
     }
   />
   );
+  const modoClasico = (justo: boolean) => modoVisto(modoRiel, { angosto, justo, agrandado: rielAgrandado });
+  // En el escritorio el riel lo dibuja `Acople`: aparte o, con Chats solo a la izquierda, como marco suyo.
+  const rielAcople: RielAcople = {
+    plegado: modoRiel === "angosto",
+    anchoClasico: ANCHO_RIEL[modoClasico(pocoLugar && chatsAbierto)],
+    dibujar: (estado, marco) => {
+      // En la columna única manda lo que la persona eligió: «sin lugar» (`useJusto`) no la achica.
+      rielJusto.current = estado === "clasico" && pocoLugar && chatsAbierto;
+      rielPlegado.current = estado === "plegado";
+      return rielCon({
+        modo: estado === "marco" ? "ancho" : estado === "plegado" ? "angosto" : modoClasico(rielJusto.current),
+        // Plegada la columna, la marca muestra la lista (ocultarla no cambiaría nada a la vista).
+        alOcultar: estado === "plegado" ? abrirChats : alternarBarra,
+        ...marco,
+      });
+    },
+  };
   const barraColEl = (
   <div className="barra-col">
   <div className="top">
@@ -2838,13 +2858,12 @@ export function Barra() {
       >
         {acoplado ? (
           <Fragment>
-            {rielEl}
-            <Acople paneles={panelesAcople} vivos={VIVOS_APP} centro={centroEl} control={controlAcople}></Acople>
+            <Acople paneles={panelesAcople} vivos={VIVOS_APP} centro={centroEl} control={controlAcople} riel={rielAcople}></Acople>
           </Fragment>
         ) : (
           <aside className="barra" aria-label={tr("barra.aria")} inert={!abiertaVista}>
             <div className="barra-cuerpo">
-              {rielEl}
+              {rielCon({ modo: modoClasico(rielJusto.current), alOcultar: alternarBarra })}
               {barraColEl}
             </div>
           <div

@@ -582,6 +582,36 @@ export function disposicionAcople(
   });
 }
 
+/**
+ * Cómo va el riel: `marco` (columna única, con Chats adentro), `plegado` (la columna achicada a monogramas: Chats no se dibuja)
+ * o `clasico` (riel aparte y Chats como cualquier panel).
+ */
+export type EstadoRiel = "marco" | "plegado" | "clasico";
+
+/** Anchos del riel aparte en px de letra 13 (14rem y 4rem, riel-lista.css). */
+export const ANCHO_RIEL = { ancho: 224, angosto: 64 } as const;
+
+/**
+ * `anchoTotal` incluye el riel (`null`: todavía sin medir). `anchoClasico` es lo que ocupa el riel cuando va aparte; `plegado`,
+ * que la persona lo achicó (Ctrl+B). Si la columna no entra, vale lo clásico.
+ */
+export function disposicionConRiel(
+  a: Acople,
+  vivos: readonly PanelId[],
+  anchoTotal: number | null,
+  anchoClasico: number,
+  plegado: boolean,
+): { estado: EstadoRiel; disposicion: DisposicionCostados | null } {
+  const columna = anchoTotal === null ? null : disposicionAcople(a, vivos, anchoTotal);
+  if (rielEnmarcaChats(a, vivos, columna)) {
+    if (!plegado) return { estado: "marco", disposicion: columna };
+    const resto = anchoTotal === null ? null : disposicionAcople(cerrar(a, "chats"), vivos, anchoTotal - ANCHO_RIEL.angosto - ANCHO_DIVISOR);
+    return { estado: "plegado", disposicion: resto };
+  }
+  const aparte = anchoTotal === null ? null : disposicionAcople(a, vivos, anchoTotal - anchoClasico - ANCHO_DIVISOR);
+  return { estado: "clasico", disposicion: aparte };
+}
+
 // Un divisor entre dos paneles queda inerte si alguno de los dos está plegado.
 export function divisorPanelInerte(a: Acople, panelA: PanelId, panelB: PanelId): boolean {
   return a.plegados.includes(panelA) || a.plegados.includes(panelB);

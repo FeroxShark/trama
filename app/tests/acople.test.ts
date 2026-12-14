@@ -27,6 +27,8 @@ import {
   ANCHO_MIN,
   ANCHO_TIRA,
   disposicionAcople,
+  disposicionConRiel,
+  ANCHO_RIEL,
   disposicionCostados,
   zonaTodoPlegado,
   type Acople,
@@ -357,5 +359,35 @@ describe("disposición angosta de costados", () => {
       forzadas: { izq: false, der: false },
       anchos: { izq: 320, der: null },
     });
+  });
+});
+
+describe("cómo va el riel según la columna", () => {
+  const fabrica = acopleDeFabrica();
+  const ver = (a: Acople, total: number | null, plegado = false) => disposicionConRiel(a, PANELES, total, ANCHO_RIEL.ancho, plegado);
+
+  test("de fábrica enmarca a Chats y la columna mide 416, también antes de medir", () => {
+    assert.equal(ver(fabrica, null).estado, "marco");
+    assert.deepEqual(ver(fabrica, 1900).disposicion?.anchos, { izq: 416, der: 400 });
+  });
+
+  test("Ctrl+B pliega a monogramas: Chats no ocupa lugar y la derecha conserva su ancho", () => {
+    const r = ver(fabrica, 1000, true);
+    assert.equal(r.estado, "plegado");
+    assert.deepEqual(r.disposicion?.anchos, { izq: null, der: 400 });
+  });
+
+  test("con Chats movido, plegado, cerrado o acompañado vuelve el riel clásico, achicado o no", () => {
+    for (const a of [mover(fabrica, "chats", "der"), alternarPlegado(fabrica, "chats"), cerrar(fabrica, "chats"), mover(fabrica, "contexto", "izq")]) {
+      assert.equal(ver(a, 1900).estado, "clasico");
+      assert.equal(ver(a, 1900, true).estado, "clasico");
+    }
+  });
+
+  test("sin lugar para la columna el riel va aparte y su ancho se descuenta", () => {
+    const total = ANCHO_CENTRO_MIN + ANCHO_MIN + ANCHO_DIVISOR - 1;
+    const r = ver(fabrica, total);
+    assert.equal(r.estado, "clasico");
+    assert.equal(r.disposicion?.forzadas.izq, true);
   });
 });

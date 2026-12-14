@@ -243,6 +243,62 @@
   flex: 1;
 }
 
+/* Columna única: el riel enmarca a Chats (renderMarco). Va liso sobre el fondo, como los demás paneles, y sin recortar sus
+   desplegables. */
+.acople-panel[data-marco] {
+  overflow: visible;
+}
+.app[data-acople] .acople-panel[data-marco] > .riel {
+  position: relative;
+  z-index: 15;
+  height: 100%;
+  box-shadow: none;
+}
+.acople-panel[data-marco] .riel .vuelo {
+  right: auto;
+  left: calc(100% + var(--esp-2));
+  width: 17.5rem;
+}
+.acople-panel[data-marco] .riel-cont > .barra-col {
+  min-height: 0;
+}
+.acople-marco-controles {
+  position: absolute;
+  top: 0;
+  right: var(--esp-2);
+  display: flex;
+  height: 2rem;
+  align-items: center;
+  gap: var(--esp-0-5);
+}
+.acople-marco-controles > .acople-agarradera {
+  height: 1.75rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.acople-marco-controles > .acople-agarradera:hover {
+  color: var(--apagado);
+}
+.acople-marco-controles .acople-cab-btn:focus-visible {
+  outline-offset: -2px;
+}
+/* Las pastillas de avisos terminan antes de los controles; en una columna angosta bajan a su renglón. */
+.acople-panel[data-marco] .riel-arriba {
+  container: marco-cab / inline-size;
+}
+.app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
+  padding-right: 5.5rem;
+}
+@container marco-cab (max-width: 22rem) {
+  .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
+    position: static;
+    height: auto;
+    justify-content: flex-start;
+    padding: 0 var(--esp-2);
+  }
+}
+
 .acople-cab-btn {
   display: grid;
   flex: none;

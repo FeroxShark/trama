@@ -1,6 +1,6 @@
 // Paneles acoplables (src/barra/acople-logica.ts + acople-paneles.css): tres zonas (izq, der, abajo) alrededor del centro.
 // Cada panel tiene encabezado con agarradera, ícono, título, plegar, menú "…" y cerrar; se arrastra con puntero o se mueve por teclado.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronDown, Ellipsis, GripVertical, PanelBottom, PanelLeft, PanelRight, X } from "lucide-react";
 import { useIdioma } from "../i18n/react";
 import { t } from "../i18n";
@@ -11,6 +11,7 @@ import {
   cajasSoltar,
   destino,
   disposicionAcople,
+  disposicionConRiel,
   divisorPanelInerte,
   panelesDeTira,
   panelesEnZona,
@@ -19,6 +20,7 @@ import {
   zonaTodoPlegado,
   type CajaRelativa,
   type Destino,
+  type EstadoRiel,
   type GeoDestino,
   type PanelId,
   type Rect,
@@ -44,6 +46,17 @@ export type AcopleProps = {
   vivos: readonly PanelId[];
   centro: ReactNode;
   control?: UseAcople;
+  /** El riel de la barra: va antes de los paneles o, con Chats solo a la izquierda, lo enmarca (columna única). */
+  riel?: RielAcople;
+};
+
+export type RielAcople = {
+  /** La persona lo achicó (Ctrl+B): en la columna única deja sólo los monogramas. */
+  plegado: boolean;
+  /** Lo que ocupa cuando va aparte, en px de letra 13. */
+  anchoClasico: number;
+  /** `marco` llega sólo con el estado `marco`: lo que va adentro y los controles de Chats para la cabecera. */
+  dibujar: (estado: EstadoRiel, marco?: { contenido: ReactNode; controles: ReactNode }) => ReactNode;
 };
 
 type EstadoArrastre = {
@@ -94,7 +107,7 @@ const textoMover = (z: Zona): string =>
 const textoSoltar = (z: Zona): string =>
   z === "izq" ? t("acople.soltarIzq") : z === "der" ? t("acople.soltarDer") : t("acople.soltarAbajo");
 
-export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
+export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
   useIdioma();
   const interno = useAcople(undefined, { desactivar: Boolean(control) });
   const ctrl = control ?? interno;
@@ -124,8 +137,11 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
     queueMicrotask(() => setAnuncio(texto));
   };
 
+  const conRiel = riel !== undefined;
+
   useLayoutEffect(() => {
-    const el = raizRef.current;
+    // Con riel se mide lo que lo contiene: el ancho no puede depender de si va adentro o aparte.
+    const el = conRiel ? raizRef.current?.parentElement : raizRef.current;
     if (!el) return;
     const medir = () => {
       const cs = getComputedStyle(el);
@@ -138,17 +154,28 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [conRiel]);
 
   const vivosVisibles = useMemo(() => vivos.filter((id) => Boolean(paneles[id])), [vivos, paneles]);
 
+  const plegadoRiel = riel?.plegado ?? false;
+  const anchoRiel = riel?.anchoClasico ?? 0;
+  const { estado: estadoRiel, disposicion } = useMemo(
+    () =>
+      conRiel
+        ? disposicionConRiel(acople, vivosVisibles, anchoDisponible, anchoRiel, plegadoRiel)
+        : { estado: "clasico" as const, disposicion: anchoDisponible === null ? null : disposicionAcople(acople, vivosVisibles, anchoDisponible) },
+    [conRiel, acople, vivosVisibles, anchoDisponible, anchoRiel, plegadoRiel],
+  );
+
   const zonasVisibles = useMemo<Record<Zona, PanelId[]>>(
     () => ({
-      izq: panelesEnZona(acople, "izq", vivosVisibles),
+      // Plegada la columna única, Chats no se dibuja: quedan los monogramas del riel.
+      izq: estadoRiel === "plegado" ? [] : panelesEnZona(acople, "izq", vivosVisibles),
       der: panelesEnZona(acople, "der", vivosVisibles),
       abajo: panelesEnZona(acople, "abajo", vivosVisibles),
     }),
-    [acople, vivosVisibles],
+    [acople, vivosVisibles, estadoRiel],
   );
 
   // Zona con todos sus paneles plegados: abajo queda en una tira baja y los costados en una tira angosta
@@ -162,11 +189,6 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
     [acople, vivosVisibles],
   );
   const abajoTodoPlegado = todoPlegado.abajo;
-
-  const disposicion = useMemo(
-    () => (anchoDisponible === null ? null : disposicionAcople(acople, vivosVisibles, anchoDisponible)),
-    [acople, vivosVisibles, anchoDisponible],
-  );
 
   const forzadoTira = disposicion?.forzadas ?? { izq: false, der: false };
   const enTira = {
@@ -553,9 +575,82 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
     if (forzadoTira.der) setCajon({ id, zona: "der" });
   };
 
+  const botonMenu = (id: PanelId, panel: string) => {
+    const abierto = menu?.id === id;
+    return (
+      <Tooltip texto={t("acople.masAccionesTitulo")} lado="abajo">
+        <button
+          type="button"
+          className="acople-cab-btn"
+          aria-haspopup="menu"
+          aria-expanded={abierto}
+          aria-label={t("acople.masAcciones", { panel })}
+          onClick={(e) => {
+            const btn = e.currentTarget;
+            if (abierto) {
+              setMenu(null);
+            } else {
+              const r = btn.getBoundingClientRect();
+              setMenu({ id, boton: btn, x: r.right, y: r.bottom });
+            }
+          }}
+        >
+          <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
+        </button>
+      </Tooltip>
+    );
+  };
+
+  /** La columna única: el riel de marco, con Chats adentro y sus controles (agarre, plegar, menú) en la cabecera. */
+  const renderMarco = (def: PanelDef) => {
+    const id: PanelId = "chats";
+    const etiqueta = t("acople.plegar", { panel: def.titulo });
+    const controles = (
+      <div className="acople-marco-controles">
+        <span className="acople-agarradera" aria-hidden onPointerDown={(e) => iniciarArrastrePanel(e, id)}>
+          <GripVertical size={16} strokeWidth={1.8} />
+        </span>
+        <Tooltip texto={etiqueta} lado="abajo">
+          <button
+            type="button"
+            className="acople-cab-btn acople-panel-plegar"
+            aria-expanded
+            aria-label={etiqueta}
+            onClick={() => {
+              plegar(id);
+              // El marco se va con el clic: el foco sigue en «Desplegar», en la tira.
+              requestAnimationFrame(() => tiraBtnRefs.current[id]?.focus());
+            }}
+          >
+            <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
+          </button>
+        </Tooltip>
+        {botonMenu(id, def.titulo)}
+      </div>
+    );
+    return (
+      <section
+        key={id}
+        ref={(el) => {
+          panelRefs.current[id] = el;
+        }}
+        className="acople-panel"
+        data-panel={id}
+        data-zona="izq"
+        data-marco=""
+        data-origen={arrastre?.id === id ? "" : undefined}
+        aria-label={def.titulo}
+        style={{ flex: "1 1 0%", alignSelf: "stretch" }}
+      >
+        {riel?.dibujar("marco", { contenido: def.contenido, controles })}
+      </section>
+    );
+  };
+
   const renderPanel = (id: PanelId, zona: Zona) => {
     const def = paneles[id];
     if (!def) return null;
+    if (id === "chats" && zona === "izq" && estadoRiel === "marco") return renderMarco(def);
     const enTiraForzada = (zona === "izq" || zona === "der") && forzadoTira[zona];
     const abiertoEnCajon = enTiraForzada && cajon?.id === id;
     const cerrado = zonaDe(acople, id) === null;
@@ -636,26 +731,7 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
               <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
             </button>
           </Tooltip>
-          <Tooltip texto={t("acople.masAccionesTitulo")} lado="abajo">
-            <button
-              type="button"
-              className="acople-cab-btn"
-              aria-haspopup="menu"
-              aria-expanded={menuAbiertoAqui}
-              aria-label={t("acople.masAcciones", { panel: def.titulo })}
-              onClick={(e) => {
-                const btn = e.currentTarget;
-                if (menuAbiertoAqui) {
-                  setMenu(null);
-                } else {
-                  const r = btn.getBoundingClientRect();
-                  setMenu({ id, boton: btn, x: r.right, y: r.bottom });
-                }
-              }}
-            >
-              <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
-            </button>
-          </Tooltip>
+          {botonMenu(id, def.titulo)}
           <Tooltip texto={t("acople.cerrar", { panel: def.titulo })} lado="abajo">
             <button
               type="button"
@@ -706,26 +782,7 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             </span>
           ) : null}
           <span className="acople-esp" />
-          <Tooltip texto={t("acople.masAccionesTitulo")} lado="abajo">
-            <button
-              type="button"
-              className="acople-cab-btn"
-              aria-haspopup="menu"
-              aria-expanded={menuAbiertoAqui}
-              aria-label={t("acople.masAcciones", { panel: def.titulo })}
-              onClick={(e) => {
-                const btn = e.currentTarget;
-                if (menuAbiertoAqui) {
-                  setMenu(null);
-                } else {
-                  const r = btn.getBoundingClientRect();
-                  setMenu({ id: cajon.id, boton: btn, x: r.right, y: r.bottom });
-                }
-              }}
-            >
-              <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
-            </button>
-          </Tooltip>
+          {botonMenu(cajon.id, def.titulo)}
           <Tooltip texto={t("acople.plegar", { panel: def.titulo })} lado="abajo">
             <button
               type="button"
@@ -786,6 +843,8 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
   const defMenu = menu ? paneles[menu.id] : undefined;
 
   return (
+    <Fragment>
+    {riel && estadoRiel !== "marco" ? riel.dibujar(estadoRiel) : null}
     <div
       ref={raizRef}
       className="acople"
@@ -993,5 +1052,6 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
         {anuncio}
       </div>
     </div>
+    </Fragment>
   );
 }
