@@ -10,7 +10,7 @@ Tres principios mandan sobre todos los demás:
 2. **Nada depende sólo del color.** Todo estado lleva ícono o palabra; lo que pide atención lleva las dos. El verde de la casa es turquesa (`--ok`), porque contra el rojo se confunde con deuteranomalía.
 3. **Sólo llama lo que necesita algo de vos.** Lo que corre o terminó queda calmo; lo que falló o pregunta es lo único que resalta.
 
-Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**, **recuperada** (el Riel la había perdido y volvió) o **cambió** (con el porqué).
+En escritorio, con Chats solo y desplegado a la izquierda, el riel lo enmarca en una columna de **416 px de fábrica**. La cabecera y el resumen van arriba, los proyectos en la lista de Chats y, al pie, Uso y los accesos a paneles.
 
 ## El líder
 
@@ -25,7 +25,7 @@ Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**,
 | Corona apagada + `Cerrado` | Sin proceso, cerrado bien. | Sigue a la vista con sus workers. | igual |
 | Corona en círculo ámbar, halo + `te espera` | Terminó su turno o pide un permiso, y espera tu respuesta. | Lo que espera es lo único que llama desde lejos. | cambió: antes era un `?` en recuadro en lugar de la corona; la corona se queda porque sigue siendo un líder. `te espera` **recuperada** para los dos motivos (el Riel decía `decidir` si pedía permiso); el motivo, en el tooltip. |
 | Rojo en el líder por un worker suyo | (Ya no.) Antes el `✕` reemplazaba la corona. | | cambió en `a48526d`: el worker que falló está a la vista justo debajo y resalta él; el líder no lo repite. |
-| **Nunca ✓ en un líder** | | Un líder no «termina» nada: la conversación sigue. Una palomita al lado de la corona no le dice nada al dueño. | recuperada: el Riel puso un ✓ en «N terminados», pegado a la corona |
+| **Nunca ✓ en un líder** | | El ✓ marca un worker que terminó. La conversación del líder sigue. | igual |
 | `2 sub.` con punto que late | Corren N subagentes: la sesión trabaja, no se enfría. Con eso no se muestra el caché. | `sub.chipTip`. | recuperada la palabra (el Riel dejaba un número suelto) |
 | Ícono de máquina | El líder corre en otra máquina (la cuenta del escritorio remoto). | Saber dónde está. | igual |
 | **Marca de familia y `Opus high` en texto gris, sin caja** (angosta: `O high`), junto al ⚡ | Con qué familia, modelo y esfuerzo habla. Delante del texto lleva su marca de 8 px (Opus = rombo, Sonnet = círculo, Haiku = triángulo, Fable = estrella de cuatro puntas, otros = cuadrado) en color propio suave; la forma distingue sin depender del color y la versión (`Opus 5.5`) va en su tooltip. Un líder sin proceso no lo lleva: ya dice `Murió`/`Cerrado`. | Saber con qué gasta cupo sin abrirlo (#1919). | cambió: suma la marca geométrica por familia delante del texto. Sin chip con fondo (pedido del dueño, dirección B, tablero #2988): la única caja de una fila es la que pide algo. |
@@ -37,7 +37,6 @@ Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**,
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
 | **`⚡ 21m`** | La conversación está caliente: el caché dura 21 min más; retomarla ahora sale barato. El tooltip lo dice en palabras. | Decide si conviene seguir ahora o dejarla. Es el dato que el dueño mira para no gastar. | **recuperada**: el Riel lo escondió hasta pasar el mouse, y sin mouse no había ninguna señal. Va siempre a la vista, como texto y antes del tiempo. Sin píldora (pedido del dueño, dirección B, tablero #2988). |
-| ~~Tira «Calientes»~~ | **Ya no se ve** (2026-12-14, pulido): repetía arriba los mismos líderes y workers de la lista. Lo caliente se ubica por el `⚡ 21m` de cada fila y porque sube con su proyecto. | Una sola fila por hilo: nada duplicado. | cambió: se sacó |
 | Texto blanco con un pulso | Quedan menos de 10 min (o 1/6 de un TTL corto): el pulso una sola vez. | Avisar sin molestar. | igual |
 | Anillo vacío (el rayo sin carga) | `Uncached`: venció o no va a pegar; el próximo mensaje relee todo y gasta más cupo. La palabra vive en el tooltip y el lector de pantalla la sigue leyendo. | Va apagado: no pide nada, y la fila gana ancho para el título (#1919, pedido del dueño). | cambió: antes la palabra `Uncached` a la vista. Sigue sin depender del color: tiene forma (anillo vacío ≠ rayo), el nombre se apaga y el tooltip lo dice con palabras. |
 | **`⚡ ?`** (líder Codex o Gemini activo) | Caché de ChatGPT o Gemini sin vencimiento informado (el stream no entrega TTL). El tooltip lo explica y nunca marca el hilo frío por TTL inexistente. | Saber que el motor maneja el caché solo sin inventar un reloj ni confundir con un motor sin caché. | nueva |
@@ -46,7 +45,7 @@ Estado de cada señal en la barra actual («Riel», desde `0c98b24`): **igual**,
 | Con `te espera` | Se ve igual: es cuando más importa el caché. | | igual |
 | En un worker | Sólo si terminó (no corriendo ni pidiendo atención). | Retomarlo también sale barato o caro. | recuperada |
 
-La sección `⚡ Activas` ya no existe (cambió en `0c98b24`: un solo agrupado, por proyecto): lo caliente flota con su proyecto (`prioridad`, `sinActivas`) y no se pliega entre los quietos.
+Lo caliente se ubica por el rayito de su fila. Con el orden por prioridad sube su proyecto.
 
 ## El tiempo y la antigüedad
 
@@ -58,7 +57,7 @@ La sección `⚡ Activas` ya no existe (cambió en `0c98b24`: un solo agrupado, 
 | `corre 38 s`, `corre 4 m`, `corre 1 h 05 m` | Lo que corre: el tiempo total que lleva corriendo. Segundos sólo el primer minuto. El tooltip dice desde cuándo (`Empezó 04:31`). | Una corrida larga no puede decir `ayer`; sin la palabra, `4 m` se leía como lo que terminó (#1919). | **recuperada**: el Riel usaba el mismo formato que lo terminado; la palabra `corre` es nueva. |
 | Sin tiempo | Lo que pide una decisión y lo que está en cola. | Importa que espera; ahorra ancho al título. | recuperada |
 | `te espera` sin tiempo al lado | La palabra y el rayito mandan; no entran los tres con un título que se lea. | | cambió |
-| `12 hilos, 3 h` | Encabezado de un proyecto plegado. | Lo mismo: la misma unidad en toda la barra. | recuperada |
+| `12 hilos` · `3 h` | Cuenta de hilos de un proyecto plegado sin trabajo en marcha y tiempo desde su última actividad, cuando hay dato y espacio. | Lo mismo: la misma unidad en toda la barra. | vigente |
 | `2 d 17 h` | Cuándo vuelve un cupo, desde un día, con horas. | `53c637e`: `2 d` solo no alcanzaba para planificar. | igual (detalle de cupos) |
 | Lo escribe el reloj compartido (`Reloj`) | Un tic no re-renderiza filas. | Rendimiento (`renders.filas` lo controla el guion). | igual |
 
@@ -73,13 +72,13 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 | Frase tierna (`se esponja`) antes del tiempo | Corre. Se apaga en Ajustes y rota sola. | B17, pedido del dueño; reemplaza a «Trabajando». | recuperada: va pegada al título y cede antes que él: entra entera o no se ve (con un título largo no se ve); sin asteriscos y sin el brillo (el movimiento ya lo hace el punto). |
 | Anillo punteado que gira + `Trabado` | Sin avance hace rato: puede que haya que mirarlo. | No confundirlo con lo frenado a propósito. | recuperada (el Riel usaba las mismas dos barras que para frenado) |
 | Dos barras + `Frenado` | Lo paró `pa --parar` a propósito. Nunca en rojo: no es un fallo. | | igual |
-| `✕` coral + `No terminó` | Entregó pero falló (`fallo` de `pa --hilos`: rc ≠ 0 o `is_error`): ya no dice `Terminó`. Sólo chip y «N falló» si terminó hace menos de 24 h; los viejos llevan palabra e ícono. No se pliega en «N terminados» mientras cuenta. | B149 / NOCHE-6: un fallo con resultado parcial se veía como éxito. | nueva |
+| `✕` coral + `No terminó` | Entregó pero falló (`fallo` de `pa --hilos`: rc ≠ 0 o `is_error`). Durante las primeras 24 h se destaca y cuenta en `Te necesita`. Cuando deja de contar, su fila conserva palabra e ícono. | B149 / NOCHE-6: un fallo con resultado parcial se veía como éxito. | vigente |
 | Reloj + `En cola` | Espera puesto o lugar: no trabaja todavía. El motivo, en el tooltip. | | igual |
 | ✕ en círculo coral, halo + `falló` y fila tintada | Murió sin que nadie lo frenara. El tooltip dice `Murió` o `No arrancó`. | Se ve desde lejos. | recuperado el tooltip |
 | ? en círculo ámbar, halo + `decidir` y fila tintada | Pide que elijas algo. | `decidir` en vez de `pide decisión`: lo pide la línea única. | cambió la palabra (la frase, en el tooltip) |
-| **Chip ámbar suave con `i` + `le falta info`** (`needs info`), y el mismo en la cabecera del worker | Frenó porque le faltó información (`FALTA:` en su resultado, estado `falta-info`): no terminó ni falló, espera un dato. Ámbar de aviso (`--decision-*`), nunca el coral del fallo; ícono y palabra siempre. No tiñe la fila ni suma a los chips de arriba (no espera al dueño, sino a su líder), y **no se pliega en «N terminados»**: el chip es lo que dice que quedó a medias. El tooltip dice qué pasó. | Un worker que se frena a medias no puede verse como un `✓`. | nueva |
+| **Chip ámbar suave con `i` + `le falta info`** (`needs info`), y el mismo en la cabecera del worker | Frenó porque le faltó información (`FALTA:` en su resultado, estado `falta-info`). Su fila lleva el chip y conserva el fondo de la lista. Espera un dato de su líder y queda fuera de `Te necesita`. El tooltip explica qué pasó. | Marcar lo que quedó a medias. | vigente |
 | Se calma al resolverse | Lo relanzado, integrado o visto deja de resaltar y de contar (`atencion-vigente.ts`). | `539ce20`: un fallo viejo ya atendido no puede seguir gritando. | igual |
-| ✓ turquesa | Sólo en la fila de un worker que **terminó**. El tooltip y el lector de pantalla dicen `Terminó`. | Ahí sí es verdad. | igual, y sin palabra visible porque el pliegue ya dice «terminados» |
+| ✓ turquesa | Sólo en la fila de un worker que **terminó**. El tooltip y el lector de pantalla dicen `Terminó`. | Ahí sí es verdad. | igual |
 | Título en negrita (`data-nuevo`) | Trajo algo que todavía no abriste. | | igual |
 | Apagado (`data-apagada`) | Es de un líder y ya terminó: no compite con lo que trabaja. | | igual (ver «Fila fría») |
 | **Fila fría** (worker apagado; líder sin proceso o con el caché vencido) | Título, modelo y tiempo en un gris más bajo que el de una fila viva, peso normal y la marca de familia en gris. Nunca sólo el color: siguen `Murió`/`Cerrado`, el anillo vacío o el ✓. La que se mira, pide algo o trae algo sin abrir no se enfría. | Se distingue de un vistazo lo vivo de lo que ya se enfrió. | cambió (pedido del dueño, dirección B, tablero #2988): antes sólo el nombre, y en el worker no llegaba a verse. |
@@ -93,33 +92,30 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
-| **Encabezado por proyecto, fijo al scrollear** | Todo va agrupado por proyecto. | Se piensa por proyecto. | igual (del Riel) |
-| **Un color por proyecto** | El mismo en su monograma o ícono y en el hilo; la cabecera no lleva tinte y su nombre va en gris claro y peso medio (pedido del dueño, dirección B, tablero #2988). En tema claro, más oscuro para que se lea. | Reconocer sin leer. | cambió: sin banda de color en la cabecera. |
-| **Lista de proyectos del riel** | Los proyectos en tres grupos (`Te necesita`, `Corriendo`, `Quietos`), cada uno con su estado en palabras y, abajo de 1 h o días, su tiempo. Tocar uno filtra la lista. Tooltip y `aria-label` con la frase. | Saber qué pasa sin abrir nada. | cambió: antes monogramas sueltos (#2964). |
-| **Riel angosto** (botón o `Ctrl B`, se recuerda) | Los mismos proyectos como fichas con anillo y marca (`×` falló, `?` te necesita, cuántos corren). El resumen queda en ícono y número; el pie, en dos columnas. | Ganar ancho sin perder las señales: la marca lleva signo, no sólo color. | nueva |
-| Pestaña en el borde del riel | Qué proyecto se está filtrando o mirando. | | igual |
+| **Cabecera por proyecto, fija al desplazar la lista** | Nombre, logo o monograma y estado con ícono y palabra (`Falló`, `Te necesita`, `Corriendo` o `Quieto`). Si hay detalle y tiempo, se muestran donde entran. | Saber qué pasa en el proyecto aunque esté plegado. | vigente |
+| **Un color por proyecto** | El mismo tono en el monograma o ícono y en el hilo. La cabecera usa el fondo de la lista y el nombre en peso medio. | Reconocer sin leer. | vigente |
+| **Plegado por proyecto** | Lo quieto arranca plegado. En automático se abre si necesita atención, hay actividad, contiene el chat seleccionado o un líder con caché caliente, o coincide con la búsqueda o el filtro del resumen. Tocá el nombre para desplegar o plegar a mano. Esa elección se recuerda. | Dejar lo que importa a la vista y lo quieto en una línea. | vigente |
+| **Embudo en la cabecera** | `Ver sólo este proyecto` filtra y abre ese proyecto. El embudo aparece al pasar el mouse o al entrar con Tab. `Ver todos`, arriba de la lista, quita el filtro. Plegar el proyecto mientras lo mirás filtrado conserva el plegado guardado de la lista completa. | Mirar un solo proyecto y volver a la lista completa. | vigente |
+| **Columna achicada** (botón de la esquina o `Ctrl+B`, se recuerda) | Toda la columna pasa a monogramas o logos de proyecto, con marca de estado (`×`, `?` o cuántos corren). El resumen queda en ícono y número, y Uso y los accesos del pie se compactan. Volvé a tocar el botón o el atajo para recuperar Chats. | Darle ancho a la conversación y conservar las señales de los proyectos. | vigente |
 | Encabezado marcado (`data-viendo`): nombre en negrita y marca corta a la izquierda | Lo que tenés abierto a la derecha es de acá. | Forma y peso, no color. | cambió (pedido del dueño, dirección B, tablero #2988): antes banda teñida. |
 | **`+` en el encabezado de cada carpeta** (`Chat nuevo en <proyecto>`, `aria-label` y tooltip) | Abre un chat nuevo ya con esa carpeta (lo mismo que «Nueva tarea aquí» del menú). Va a la derecha del todo; no está en `Otras carpetas`. | Empezar algo en un proyecto sin pasar por el selector de carpeta. | nueva |
-| Ícono de rueda + `4` en el encabezado | Cuántos trabajan ahora en el proyecto. `4 en marcha` en su tooltip y para el lector de pantalla. | Se ve aunque esté plegado. El mismo ícono que `Corriendo` del riel. | cambió (2026-12-14, pulido): antes punto que latía y la frase. |
-| Glifo `✕`/`?` en el encabezado plegado | Adentro hay algo que mirar. | Plegar no esconde lo urgente. | igual |
-| ~~`N terminados` / `N terminadas`~~ | **Ya no se ve** (2026-11-19, pedido del dueño: «no quiero verlo, es al pedo»). Lo que terminó no se lista bajo su líder ni en la carpeta; sólo se ve lo que corre o pide algo (`terminadosVisibles`). Los terminados se encuentran buscando en la barra y en el chat del líder, que los nombra. | La barra muestra lo vivo y nada más. | cambió: se sacó |
-| Lo que falló no se pliega | Queda a la vista aunque terminó (`aRiel`). | | igual |
+| Rueda y cantidad en la cabecera | `4 corriendo` indica cuántos trabajan ahora. Si el estado principal es `Falló` o `Te necesita`, la rueda y el número acompañan ese aviso. `4 en marcha` en el tooltip. | Se ve con el proyecto plegado. | vigente |
+| Workers activos o que piden atención | Van en el cuerpo del proyecto. Al buscar aparecen también los terminados (`terminadosVisibles`). | Dejar espacio para lo que está pasando ahora y recuperar lo terminado cuando hace falta. | vigente |
 | `Ver N más` | Los líderes quietos: en espera (30 min sin nada) y dormidos (sin proceso, más de una semana). Se ven de a dos. El tooltip dice cuántos de cada uno y que un dormido no se borra. | | cambió: reemplaza los pliegues «N en espera» y «N dormidos»; recuperadas las palabras en el tooltip. |
 | `Recientes` / `A-Z` / `Manual` | Cómo se acomoda; se recuerda. Lo movido a mano no cambia solo. En `Recientes`, lo que se ve de cada proyecto va por fecha, trabaje o esté quieto (`filasCarpeta`); qué queda detrás de `Ver N más` no cambia. | `279e281`. Antes los quietos iban siempre debajo y Recientes no parecía por fecha. | cambió |
 | `Recientes`: carpeta por worker | Un worker con líder (`jefe_id`) sube sólo a su líder, y con él a la carpeta del líder; no sube la carpeta de su worktree. Un worker lanzado a mano sí sube su carpeta. | Un worker de Shark corrido en dotfiles hacía saltar dotfiles arriba y la barra se desordenaba sola. | nuevo |
 | `Limpiar chats…` (en ese menú y en el de cada carpeta) | Un diálogo (`Limpiar.tsx`) con los líderes sin actividad hace más de 1, 3 (de fábrica), 7 o 30 días, sin workers vivos, sin responder ni permiso pendiente, sin subagentes y sin cola; entran los `Murió` y `Cerrado`. Todos marcados; `Archivar N` usa el mismo archivar que el botón de cada fila, sin segundo clic por fila. La conversación queda en disco. Lo que entra lo decide `limpiar-logica.ts`. | Los chats viejos se acumulaban y limpiarlos era uno por uno. | nueva |
 | Un líder arrastrado sobre otra carpeta | La carpeta que lo recibe se marca con un borde y la frase `Mover a esta carpeta`; soltar lo mueve ahí (también `Mover a proyecto…` del menú, con el teclado, que aclara al pie que sólo cambia la carpeta de la barra). Es una asignación a mano que gana sobre el cwd y el primer worker, persiste en `nombres.json` y se borra al moverlo a la carpeta que le tocaba sola. Su carpeta de trabajo no cambia; sus workers cuelgan de él en la carpeta nueva. | Organizar chats sin esperar a que `pa` los acomode. | nueva |
 | La lista no se mueve mientras la mirás | Mouse, foco, arrastre o menú abierto congelan la foto. | Que no salte lo que estás por tocar. | igual |
-| Lo caliente flota | Sube su proyecto y no se pliega entre los quietos. | Reemplaza a `Activas`. | cambió |
 
 ## Arriba y abajo de la lista
 
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
-| **Resumen del riel** `Te necesita` · `Corriendo` · `Para integrar`, con ícono, palabra y número; `Todos los proyectos` | Cuánto pide algo, cuánto corre y cuánto falta integrar. Tocar uno filtra y muestra un chip arriba de la lista para quitarlo; en cero no filtra. | Lo primero que se ve. | cambió: reemplaza a las píldoras `N falló` y `N espera` de la lista (#2964). |
-| Buscador `Ctrl K`, con `N de M` y lo buscado resaltado | Busca también en lo cerrado; el riel apaga los proyectos sin resultados. | | igual |
-| Nuevo líder (`+`, `Ctrl N`) | Uno solo, arriba; la carpeta la elige el pedido. | | cambió: antes por carpeta |
-| **Uso del riel** | Riel ancho a cualquier altura: una fila por motor conectado, con ícono y nombre, y dos columnas rotuladas una vez, `5 h` y semana. Cada dato tiene barra fina, porcentaje usado y la rayita del ritmo parejo cuando se conoce. La raya `–` indica una ventana sin dato; `sin tope` acompaña el nombre si corresponde. Un triángulo señala el motor con poco cupo o agotado y el color marca la ventana afectada. Riel angosto: por motor, su ícono y el % de la ventana más apretada (con ícono de aviso si es ámbar o rojo); arriba, el peor con su ícono cuando ya avisa. Tocar el bloque abre el detalle. El tooltip de cada motor lo dice en palabras (`5 horas: 5 % usado` · `va bien` · `vuelve en…`). La cuenta de Claude es la del contexto (`elegirContextoCupo`). | Ver todos los cupos sin clic y comparar cada ventana en su columna. Ámbar desde 80 % o si al ritmo no llega; rojo sólo sin cupo, con ícono de aviso. | cambió: la tabla de la jerarquía B evita los huecos de la grilla y asocia cada cifra con su rótulo. |
+| **Resumen de tres segmentos** | `Te necesita`, `Corriendo` y `Para integrar` van en un renglón, con ícono, palabra y número. Con poco ancho, las palabras quedan en el nombre accesible y el tooltip. Tocá un segmento con cuenta para filtrar y usá `Ver todos` para volver. | Ver cuánto pide atención, trabaja o espera integración. | vigente |
+| Buscador `Ctrl+F`, con `N de M` y lo buscado resaltado | Busca también en lo cerrado. Chats apaga los proyectos sin resultados. | | vigente |
+| Nuevo líder (`+`, `Ctrl+N`) | Abre un chat nuevo. La carpeta la elige el pedido o la fijás con el `+` del proyecto. | | vigente |
+| **Uso al pie de la columna** | Con la columna abierta hay una tabla con una fila por motor conectado y dos columnas de datos, `5 h` y `semana`. Cada ventana muestra barra fina, porcentaje usado y la marca del ritmo parejo si se conoce. `–` indica que falta un dato y, cuando corresponde, el motor dice `sin tope`. Un triángulo marca el aviso o el agotamiento. Con la columna achicada, cada motor muestra el porcentaje de su ventana más apretada y arriba se destaca la peor cuando ya avisa. Tocá Uso para abrir el detalle. El tooltip de cada motor lo dice en palabras (`5 horas: 5 % usado` · `va bien` · `vuelve en…`). La cuenta de Claude es la del contexto (`elegirContextoCupo`). | Comparar los cupos sin abrir el detalle. Ámbar desde 80 % o si al ritmo no llega. Rojo al agotarse, con ícono de aviso. | vigente |
 | Detalle de cupos agrupado por suscripción | Un bloque por suscripción (Claude con sus cuentas; Google con Gemini, Argon y `Claude y GPT por Google`; OpenCode…), hilos como en Plan y cupos, `N % usado` y cuándo vuelve en cada renglón (oculto con 0 %). Lo agotado, en rojo **sólo en su renglón**, con la palabra `sin cupo, vuelve vie 01:01`. | Antes todo lo que no era Claude caía en «Otros motores» y un grupo agotado de Google parecía que lo agotaba todo (#1924). | cambió. `Free · 0 requests` pasa a `Gratis · sin límite conocido` (OpenCode no publica tope para los gratis; con tope, un porcentaje). |
 | `Actualizado hace 2 m` junto a releer; `No se pudo actualizar · datos de hace 8 m` | Cuándo se leyó el uso; si la lectura falla se dice y lo que se ve queda apagado. | Nunca un número viejo como si fuera de ahora (#1924). | cambió |
 | `Trama no cambia de cuenta sola` sólo con varias cuentas; pie `Ver Plan y cupos` | La nota sólo dice algo si hay una cuenta para cambiar. El enlace abre Ajustes > Plan y cupos. | Sin cuentas la frase era ruido (#1924). | cambió |
@@ -138,26 +134,30 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 | `De Claude Code (N)` | Conversaciones de Claude Code que no se abrieron desde Trama, plegadas al final de cada proyecto. Tocar una la retoma; sus archivos no se tocan. `Sin carpeta` y `Otra cuenta` lo dicen. Buscador si son muchas. | `4ed1e11`. | igual |
 | `Otras carpetas` | Lo de Claude Code de carpetas que no son proyectos. | | igual |
 | Inicio | La carpeta personal; una línea de ayuda explica por qué hay conversaciones ahí. | | igual |
-| ~~`sin líder` / `líder muerto`~~ | **Ya no se ve** la cabecera (2026-11-19, pedido del dueño). Los workers vivos cuyo líder cerró o murió cuelgan directo de la carpeta, como lo lanzado sin líder. | | cambió: se sacó |
-| Lanzado sin líder | Cuelga directo del proyecto y mide como un líder. Lo que pide, lo decidís vos. | | igual |
+| `sin líder` | Rotula los workers lanzados sin líder cuando el proyecto está abierto y al menos una de sus filas se ve. Los workers vivos cuyo líder cerró o murió cuelgan directo de la carpeta. | | vigente |
 | `Cerrados · N` | Lo que `pa` ya cerró, al fondo, plegado. Dice cómo: `Integrado`, `Cerrado`, `Descartado`, `Revertido`. | | igual |
 | Raya en el color del proyecto, en Cerrados | De qué proyecto es: están todos mezclados. El nombre, en el tooltip. | | cambió: antes era texto (`Integrado · atlas · hace 3 d`), que no entra en una línea. |
 | Subagentes bajo el líder | Descripción, modelo y esfuerzo («del líder» si los heredó), estado, tiempo, tokens y lo último que hizo; se pliegan y archivan. Punto que late si corre. | `a0da0f3`, `d32e88e`. Uno callado 15 min figura parado, no corriendo (`f559d18`). | igual |
 
 ## Paneles acoplables
 
-En escritorio (`Acople.tsx`), el riel queda fijo a la izquierda y Chats, Contexto y Cupo son paneles acoplables; cuando la ventana es angosta (pero mayor que celular), la regla conserva el centro de al menos `26rem` pasando costados a tira. Sólo en celular (`<= 35rem`) sigue la estructura anterior.
+En escritorio (`Acople.tsx`), Chats se acopla a la izquierda, a la derecha o abajo. Cuando queda solo y desplegado a la izquierda y hay espacio, forma una columna con el riel. Si se mueve, comparte la izquierda o pasa a una tira, el riel vuelve a dibujarse aparte. En celular (`<= 35rem`), la lista y el chat abierto se ven por separado.
 
 | Señal | Qué dice | Por qué existe | Estado |
 | --- | --- | --- | --- |
-| Encabezado del panel: agarradera, ícono, nombre, plegar, `⋯`, cerrar | Se arrastra desde el encabezado a la izquierda, a la derecha o abajo; al arrastrar aparecen las tres zonas con su palabra (`Soltar a la izquierda`…) y una raya marca dónde cae. `⋯` hace lo mismo con el teclado (`Mover a…`, `Cerrar panel`). | Cada uno acomoda la ventana a su pantalla, como en un editor. | nueva |
+| Agarre y menú `⋯` del panel | Arrastrá por el agarre o elegí la zona en el menú `⋯`. Al arrastrar, las tres zonas llevan un rótulo y una raya marca dónde cae el panel. | Acomodar la ventana a la pantalla. | vigente |
+| **`Plegar Chats` en `⋯`** | En la columna única, el agarre y `⋯` aparecen al pasar el mouse por la cabecera o al llegar con Tab. Con el dedo quedan a la vista. `Plegar Chats` manda el panel a la tira, desde donde se puede desplegar con la flecha. | Plegar el panel Chats desde su cabecera. | vigente |
 | Divisores entre zonas y entre paneles | Se tiran con el puntero o con las flechas; doble clic vuelve al tamaño de fábrica. | | nueva |
 | Panel plegado | Queda sólo su encabezado; doble clic en el encabezado o la flecha lo abre. Una zona de costado con todo plegado se achica a una tira con el ícono y la flecha de cada panel; la de abajo, a una tira baja. | Un panel plegado no puede dejar una columna vacía. | nueva |
 | Columna derecha plegada | «Misión» primera, aunque esté cerrada (tocarla la abre desplegada), con `?` y cuántas preguntas esperan y la rueda con cuánto corre (ícono, número y palabras al pasar; sin nada, sólo su ícono). Los demás, sólo si están abiertos. Con «Misión» en otra zona no se repite. | Lo que más importa no puede perderse al plegar. | nueva |
-| Lo que se recuerda | Zona, orden, tamaños, plegados y cerrados (`localStorage`, `hilos:acople`); la primera vez se toma el ancho y el estado de la barra anterior. `Restablecer paneles` vuelve a fábrica: Chats a la izquierda, Contexto y Cupo a la derecha, Cupo plegado. | | nueva |
+| Lo que se recuerda | Zona, orden, tamaños, plegados y cerrados (`localStorage`, `hilos:acople`). `Restablecer paneles` despliega Chats a la izquierda y Misión a la derecha. Contexto, Cupo y Tablero quedan cerrados. | | vigente |
 | Panel Cupo | Lo mismo que el uso del riel, con detalle: uso de `5 h` y de la semana, ritmo semanal en palabras y el detalle por suscripción. El uso del riel sigue siempre a la vista; el panel no lo reemplaza. | Los cupos se ven sin clic; el panel es para el detalle. | nueva |
 | `Ritmo de los workers`: `Ahorrar`, `Normal`, `Gastar` | El plan del día del reparto (`plan-dia.ts`, lo mismo que `pa --plan ahorrar-hoy` y `gastar-hoy`). `Normal` borra el plan de hoy sin tocar los días marcados como ausente. Sólo desde la computadora, no por la tailnet. | Cambiar el ritmo sin abrir una terminal. | nueva |
-| Ventana angosta (tira forzada y cajón) | Si no entra el centro mínimo (`26rem`) con los costados abiertos, primero se achican hasta su mínimo (`15rem`), luego pasa la derecha a una tira (`data-forzado-tira`) y después la izquierda. Un clic en la tira abre el panel como cajón superpuesto sobre `.acople-medio`; `Esc` o clic afuera lo cierran sin cambiar lo guardado en `hilos:acople`. | En ventanas chicas (~950 px) el chat queda usable y al agrandar la ventana todo vuelve como estaba. | nueva |
+| Ventana angosta (tira forzada y cajón) | Si no entra el centro mínimo (`26rem`) con los costados abiertos, primero se achican hasta su mínimo (`15rem`), luego pasa la derecha a una tira (`data-forzado-tira`) y después la izquierda. Un clic en la tira abre el panel como cajón superpuesto sobre `.acople-medio`. Cerralo con `Esc` o clic afuera. | Al agrandar la ventana vuelve el acomodo guardado. | vigente |
+
+## Pasos del chat
+
+El trabajo de cada turno del líder queda plegado en un renglón. En vivo muestra lo que está haciendo y cuánto lleva. Al terminar muestra el resumen y la duración, cuando hay dato. Tocá el renglón para desplegar los pasos. El texto de la conversación y los pedidos aparecen en el chat.
 
 ## Forma
 
