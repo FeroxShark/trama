@@ -4,10 +4,10 @@
 // queda sin cupo). Trabaja sobre el borrador de AjustesModelos (nada se escribe hasta Guardar). Los textos que cambian con el tiempo ("vuelve en 20 h") los
 // escribe el reloj, no React.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, Package, RotateCcw, TrendingDown, TrendingUp, TriangleAlert, Unplug, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, Package, RotateCcw, TrendingDown, TrendingUp, TriangleAlert, Unplug } from "lucide-react";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { LogoCaja, LogoProveedor, type Proveedor } from "../ui/logos";
-import { Info, Pastilla, Tooltip } from "../ui/apoyo";
+import { Info, Pastilla, Tooltip, type IconoPastilla } from "../ui/apoyo";
 import { Logo } from "../hilo/Logos";
 import type { GrupoCupo, SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato";
 import { fuente, type CuentaEstado, type EstadoCuentas } from "../datos/fuente";
@@ -268,10 +268,15 @@ function Conectar({ id, c, como, alMirar }: { id: Proveedor; c: CuentaEstado | u
 /** Un proveedor sin conectar: en la fila de pastillas. `alTocar` conecta; si no lo trae, se abre `panel` debajo de la fila. */
 type Suelto = { id: Proveedor; opc: string; nombre: string; tip: string; panel?: ReactNode; alTocar?: () => void; alAbrir?: () => void };
 
-// El logo de cada proveedor con la forma de ícono que pide `Pastilla`.
-const ICONO_PROV = Object.fromEntries(
-  (["claude", "google", "chatgpt", "opencode", "nvidia"] as const).map((id) => [id, (() => <LogoProveedor id={id} />) as unknown as LucideIcon]),
-) as Record<Proveedor, LucideIcon>;
+// El logo de cada proveedor como ícono de `Pastilla`.
+const logoDe = (id: Proveedor): IconoPastilla => () => <LogoProveedor id={id} />;
+const ICONO_PROV: Record<Proveedor, IconoPastilla> = {
+  claude: logoDe("claude"),
+  google: logoDe("google"),
+  chatgpt: logoDe("chatgpt"),
+  opencode: logoDe("opencode"),
+  nvidia: logoDe("nvidia"),
+};
 
 /** Los proveedores sin conectar, todos en una fila: logo y nombre; tocar uno lo conecta. */
 function Sueltos({ lista }: { lista: Suelto[] }) {

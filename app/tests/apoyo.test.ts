@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { teclaEsc } from "../src/foco.ts";
-import { controlTip, CRUCE_MS, DEMORA_MS, ENFRIA_MS, tonoAuto, ubicar } from "../src/ui/apoyo-logica.ts";
+import { controlTip, CRUCE_MS, DEMORA_MS, ENFRIA_MS, hayTexto, tonoAuto, ubicar } from "../src/ui/apoyo-logica.ts";
 
 /** Un tooltip que anota cada cambio como [abierto, instante]. */
 function uno() {
@@ -133,5 +133,12 @@ describe("tono automático del anillo", () => {
     assert.equal(tonoAuto(0.79), "neutro");
     assert.equal(tonoAuto(0.8), "aviso");
     assert.equal(tonoAuto(1), "error");
+  });
+});
+
+describe("hayTexto", () => {
+  it("sin texto no hay burbuja; el 0 sí se dice", () => {
+    for (const vacio of [null, undefined, false, ""]) assert.equal(hayTexto(vacio), false);
+    for (const algo of ["x", 0]) assert.equal(hayTexto(algo), true);
   });
 });

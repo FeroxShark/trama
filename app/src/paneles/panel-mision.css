@@ -255,10 +255,6 @@
   font-size: var(--letra-3);
   line-height: 1.4;
 }
-/* Un `Tooltip` sin texto (lo que entra entero) no dibuja burbuja. */
-.apoyo-tip:empty {
-  display: none;
-}
 /* En la tarjeta de una pregunta, el porqué en un renglón: mandan la pregunta y sus botones. */
 .ms .ms-pregunta .ms-meta .ms-recorte {
   -webkit-line-clamp: 1;

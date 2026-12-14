@@ -449,7 +449,7 @@ function Recortable({ texto }: { texto: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [texto, todo]);
-  // Siempre adentro del `Tooltip` (envolverlo sólo al cortar lo remontaría); sin texto, la burbuja vacía no se ve.
+  // Siempre adentro del `Tooltip` (envolverlo sólo al cortar lo remontaría); sin texto no hay burbuja.
   return (
     <Tooltip texto={cortado && !todo ? texto : null}>
       <button ref={ref} type="button" className="ms-recorte" aria-expanded={cortado || todo ? todo : undefined} onClick={() => setTodo((v) => !v)}>

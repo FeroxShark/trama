@@ -95,6 +95,9 @@ export function escaparTip(): boolean {
   return true;
 }
 
+/** Si hay algo para decir: sin texto, el `Tooltip` no dibuja burbuja (el 0 sí se dice). */
+export const hayTexto = (texto: unknown): boolean => texto !== null && texto !== undefined && texto !== false && texto !== "";
+
 export type Lado = "arriba" | "abajo";
 
 interface Caja {

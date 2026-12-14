@@ -1,6 +1,6 @@
 // Las piezas de «menos texto y más apoyo visual» (~/diseno): anillo de porcentaje, pastilla de estado, tooltip y ⓘ. Sin textos propios
 // salvo el nombre del ⓘ. La lógica sin React está en apoyo-logica.ts; los estilos, en apoyo-estilos.css.
-import { Info as IcInfo, type LucideIcon } from "lucide-react";
+import { Info as IcInfo } from "lucide-react";
 import {
   cloneElement,
   useEffect,
@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentType,
   type FocusEvent,
   type MouseEvent,
   type PointerEvent,
@@ -18,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { controlTip, tonoAuto, ubicar, type Lado, type Tono } from "./apoyo-logica";
+import { controlTip, hayTexto, tonoAuto, ubicar, type Lado, type Tono } from "./apoyo-logica";
 import "./apoyo-estilos.css";
 
 export type { Lado, Tono };
@@ -69,8 +70,11 @@ export function Anillo({
 
 // --- Pastilla -------------------------------------------------------------
 
+/** El ícono de una `Pastilla`: uno de Lucide o un componente SVG propio (el logo de un motor), que puede ignorar estas props. */
+export type IconoPastilla = ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
+
 type PastillaProps = {
-  icono: LucideIcon;
+  icono: IconoPastilla;
   tono?: Tono;
   contador?: number | string;
   children?: ReactNode;
@@ -119,7 +123,8 @@ interface Disparador {
 
 /**
  * La burbuja de ayuda de un elemento. `children` es UN elemento del DOM (o una `Pastilla`) que reciba eventos; si no se llega con
- * Tab, ponerle `tabIndex={0}`. `alClic`: el clic la abre en vez de cerrarla (lo usa `Info`).
+ * Tab, ponerle `tabIndex={0}`. `alClic`: el clic la abre en vez de cerrarla (lo usa `Info`). Sin texto no hay burbuja; el hijo
+ * queda en el mismo lugar del árbol, así no se remonta cuando el texto aparece.
  */
 export function Tooltip({ texto, lado = "arriba", alClic, children }: { texto: ReactNode; lado?: Lado; alClic?: boolean; children: ReactElement }) {
   const id = useId();
@@ -132,6 +137,10 @@ export function Tooltip({ texto, lado = "arriba", alClic, children }: { texto: R
 
   useEffect(() => setDestino(document.body), []);
   useEffect(() => () => control.soltar(), [control]);
+  const hay = hayTexto(texto);
+  useEffect(() => {
+    if (!hay) control.cerrarYa();
+  }, [hay, control]);
 
   // Adentro de un <dialog> modal, lo de afuera queda inerte: la burbuja se muda con su disparador.
   const anotar = (el: HTMLElement) => {
@@ -228,8 +237,8 @@ export function Tooltip({ texto, lado = "arriba", alClic, children }: { texto: R
 
   return (
     <>
-      {cloneElement(children, props)}
-      {destino
+      {cloneElement(children, hay ? props : {})}
+      {hay && destino
         ? createPortal(
             // Siempre montada (cerrada no se ve): así `aria-describedby` tiene a qué apuntar desde el primer foco.
             <div
