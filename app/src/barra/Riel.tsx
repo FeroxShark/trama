@@ -12,6 +12,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorDura, pintorEdad } from "../tiempo";
 import { OTRAS } from "./claude-code";
+import { cuentaCorta } from "./cuenta";
 import { useMenuAvisos } from "./AvisosRiel";
 import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
@@ -219,7 +220,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
             >
               <I strokeWidth={2} aria-hidden="true" />
               <span className="riel-r-t">{nombre}</span>
-              <b>{n}</b>
+              <b>{cuentaCorta(n)}</b>
             </button>
           );
         })}
@@ -233,7 +234,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           <button type="button" className="riel-todos" aria-pressed={filtro === null && ver === null} aria-label={t("riel.todoTip")} onClick={alTodos}>
             <LayoutGrid strokeWidth={1.8} aria-hidden="true" />
             <span className="riel-todos-l">{t("riel.todosProyectos")}</span>
-            <span className="riel-todos-n">{fichas.length}</span>
+            <span className="riel-todos-n">{cuentaCorta(fichas.length)}</span>
             <span className="riel-todos-c">{t("riel.todo")}</span>
           </button>
           <nav className="riel-proys" aria-label={t("riel.aria")} data-guia="riel">

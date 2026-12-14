@@ -642,7 +642,19 @@
   background: none;
 }
 .barra-col .proy-cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: var(--esp-1);
   padding: var(--esp-0-5) 0 0;
+}
+.barra-col .proy-cuerpo > * {
+  min-width: 0;
+  flex: 1 0 100%;
+}
+/* «De Claude Code (N)» y «Archivados (N)», cerrados, comparten renglón si entran; si no, uno debajo del otro. */
+.barra-col .proy-cuerpo > .espera.cc:not(:has(> .cc-cuerpo)) {
+  flex: 0 0 auto;
 }
 .barra-col .arbol + .arbol {
   margin-top: 0;
@@ -1437,6 +1449,7 @@
   border-radius: var(--r-xs);
   color: var(--inactivo);
   font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
   transition:
     background-color var(--t-snappy),
     color var(--t-snappy);

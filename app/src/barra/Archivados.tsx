@@ -11,6 +11,7 @@ import { RESORTE } from "./Fila";
 import type { Archivado } from "./lista-logica";
 import "./resumen-workers.css";
 import { Resalte } from "./Resalte";
+import { cuentaCorta } from "./cuenta";
 
 type Props = {
   ref?: Ref<HTMLDivElement>;
@@ -38,7 +39,7 @@ export function Archivados({ ref, chats, abierta, alPlegar, alDesarchivar, busca
   return (
     <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc arch" data-archivados="">
       <button type="button" className="mini-pliegue" aria-expanded={abierta} data-tip={tr("barra.archivadosTip")} onClick={alPlegar}>
-        {tr("barra.archivados", { n: chats.length })}
+        {tr("barra.archivados", { n: cuentaCorta(chats.length) })}
         <ChevronDown className="chevron" size={11} strokeWidth={2} />
       </button>
       {abierta ? (

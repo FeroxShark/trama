@@ -40,6 +40,7 @@ import { SeguirCon } from "../hilo/SeguirCon";
 import { ClaudeCode } from "./ClaudeCode";
 import { GRACIA_LLEGADO_S, llegadoDeEvento, reconciliarLlegados, unirHilos } from "./llegados-logica";
 import { carpetaCorta, carpetasExtra, claveClaude, OTRAS, repartirClaude } from "./claude-code";
+import { cuentaCorta } from "./cuenta";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
 import { enviado } from "../hilo/vivo";
@@ -3134,7 +3135,7 @@ export function Carpeta({
   const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
   const hilos = hilosCarpeta(g) + claude.length + archivados.length;
   if (!hilos && !ficha.apagado) return null;
-  const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: hilos });
+  const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: cuentaCorta(hilos) });
   // En táctil, sin data-tip sobre el nombre, mantener apretado abre el menú de la carpeta (tooltip.ts).
   const tactil = esTactil();
   const palabra = estado === "quieto" ? tr("limpiar.estadoQuieto") : tr(`riel.estado.${estado}`);
@@ -3285,7 +3286,7 @@ function EnMarcha({ n }: { n: number }) {
   return (
     <span className="en-marcha" role="img" aria-label={frase} data-tip={esTactil() ? undefined : frase}>
       <LoaderCircle size={13} strokeWidth={2.4} aria-hidden="true" />
-      {n}
+      {cuentaCorta(n)}
     </span>
   );
 }
@@ -3417,7 +3418,7 @@ function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = nul
       <I size={16} strokeWidth={1.8} />
       {n > 0 ? (
         <span className="pie-n" aria-hidden="true">
-          {n}
+          {cuentaCorta(n)}
         </span>
       ) : null}
       {actividad ? (

@@ -9,6 +9,7 @@ import { t as tr } from "../i18n";
 import { cuando, cuandoLargo } from "../tiempo";
 import { carpetaCorta, filtrarClaude, LOTE, PARA_BUSCAR } from "./claude-code";
 import { RESORTE } from "./Fila";
+import { cuentaCorta } from "./cuenta";
 
 type Props = {
   ref?: Ref<HTMLDivElement>;
@@ -48,7 +49,7 @@ export function ClaudeCode({ ref, convs, abierta, alPlegar, alAbrir, conCarpeta,
   return (
     <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc" data-claude-code="">
       <button type="button" className="mini-pliegue" aria-expanded={abierta} data-tip={tr("barra.claudeCodeTip")} onClick={alPlegar}>
-        {tr("barra.claudeCode", { n })}
+        {tr("barra.claudeCode", { n: cuentaCorta(n) })}
         <ChevronDown className="chevron" size={11} strokeWidth={2} />
       </button>
       {abierta ? (
