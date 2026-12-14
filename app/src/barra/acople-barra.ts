@@ -24,8 +24,9 @@ export type ParamsInicialAcople = {
 
 export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
   if (p.datosFijos) {
-    // «Misión» sólo se ve en su captura y en la de Privado; las demás siguen con los paneles sueltos para no cambiarles el lugar.
-    const conMision = p.captura === "mision" || p.captura === "privado";
+    // De fábrica (columna única de 416 px y «Misión»): su captura, la de Privado y «normal»; las demás siguen con los paneles sueltos para
+    // no cambiarles el lugar.
+    const conMision = p.captura === "mision" || p.captura === "privado" || p.captura === "normal";
     let a = conMision ? acopleDeFabrica() : acopleClasico();
     if (p.captura === "acople-app-tira") {
       a = cerrar(a, "contexto");
