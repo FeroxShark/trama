@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe } from "../src/barra/riel-lista-logica.ts";
+import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe, muestraSinLider, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
 import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -214,4 +214,81 @@ test("sin lugar para el riel ancho y la lista, el riel se ve angosto solo; agran
   assert.equal(modoVisto("angosto", { angosto: false, justo: true, agrandado: true }), "ancho");
   assert.equal(modoVisto("ancho", { angosto: false, justo: false, agrandado: false }), "ancho");
   assert.equal(modoVisto("ancho", { angosto: true, justo: false, agrandado: true }), "angosto");
+});
+
+const SIN_NADA = { manual: undefined, seleccion: null, buscando: false, filtroProy: null, ver: null, ahora: AHORA };
+/** ¿Abre la carpeta? Su ficha se arma como la arma la barra. */
+const abre = (c: Carpeta, v: Partial<Parameters<typeof proyectoAbierto>[2]> = {}, f: Parameters<typeof fichasRiel>[2] = {}, integrar = new Set<string>()) =>
+  proyectoAbierto(fichasRiel([c], { integrar }, f)[0], c, { ...SIN_NADA, ...v });
+const calmo = () => carpeta("atlas", [rama(lider("q", { actividad: AHORA - 90000 }), [], [item("listo")])]);
+
+test("lista única: un proyecto quieto va plegado, también uno sólo de Claude Code", () => {
+  assert.equal(abre(calmo()), false);
+  const [solo] = fichasRiel([], { integrar: new Set() }, { extras: ["sólo-claude"] });
+  assert.equal(proyectoAbierto(solo, undefined, SIN_NADA), false);
+});
+
+test("lista única: lo elegido a mano gana a todo", () => {
+  assert.equal(abre(calmo(), { manual: true }), true);
+  assert.equal(abre(calmo(), { manual: true, buscando: true }, { conResultados: new Set() }), true);
+  const falla = carpeta("atlas", [rama(lider("l", { cache_vence: AHORA + 60 }), [item("murio")])]);
+  assert.equal(abre(falla, { manual: false, seleccion: "l", filtroProy: "atlas", ver: "necesita" }), false);
+  assert.equal(abre(falla, { manual: false, buscando: true }, { conResultados: new Set(["atlas"]) }), false);
+});
+
+test("lista única: buscando se abre sólo lo que coincide", () => {
+  assert.equal(abre(calmo(), { buscando: true }, { conResultados: new Set(["atlas"]) }), true);
+  const corre = carpeta("atlas", [rama(null, [item("trabajando")])]);
+  assert.equal(abre(corre, { buscando: true, filtroProy: "atlas" }, { conResultados: new Set() }), false);
+});
+
+test("lista única: se abre el que tiene el chat seleccionado (líder o worker, también en espera o dormido)", () => {
+  const c = calmo();
+  assert.equal(abre(c, { seleccion: "q" }), true);
+  assert.equal(abre(c, { seleccion: c.ramas[0].viejas[0].h.id }), true);
+  assert.equal(abre({ ...c, ramas: [], espera: c.ramas }, { seleccion: "q" }), true);
+  assert.equal(abre({ ...c, ramas: [], dormidos: c.ramas }, { seleccion: "q" }), true);
+  assert.equal(abre(c, { seleccion: "otro" }), false);
+});
+
+test("lista única: se abre con algo que te necesita o algo corriendo", () => {
+  assert.equal(abre(carpeta("atlas", [rama(null, [item("decision")])])), true);
+  assert.equal(abre(carpeta("atlas", [rama(null, [item("murio")])])), true);
+  assert.equal(abre(carpeta("atlas", [rama(lider("p", { espera: "turno" } as Partial<Lider>))])), true);
+  assert.equal(abre(carpeta("atlas", [rama(null, [item("trabajando")])])), true);
+  assert.equal(abre(carpeta("atlas", [rama(lider("s", { ocupado: true }))])), true);
+});
+
+test("lista única: un líder con la caché caliente abre su proyecto; vencida o de un motor sin reloj, no", () => {
+  const con = (p: Partial<Lider>) => carpeta("atlas", [rama(lider("l", p))]);
+  assert.equal(abre(con({ cache_vence: AHORA + 60 })), true);
+  assert.equal(abre({ ...con({}), ramas: [], espera: con({ cache_vence: AHORA + 60 }).ramas }), true);
+  assert.equal(abre(con({ cache_vence: AHORA })), false);
+  assert.equal(abre(con({ cache_vence: null })), false);
+  assert.equal(abre(con({ cache_vence: AHORA + 60, modelo: "codex:x" })), false);
+});
+
+test("lista única: se abre el proyecto filtrado y el que tiene lo filtrado en el resumen", () => {
+  assert.equal(abre(calmo(), { filtroProy: "atlas" }), true);
+  assert.equal(abre(calmo(), { filtroProy: "otro" }), false);
+  const integra = item("listo", { rama: "pa/x", commits: 1 });
+  const c = carpeta("atlas", [rama(null, [integra])]);
+  assert.equal(abre(c, { ver: "integrar" }, {}, new Set([integra.h.id])), true);
+  assert.equal(abre(c, {}, {}, new Set([integra.h.id])), false);
+});
+
+const sinJefe = (vivas: Item[], viejas: Item[] = []): Carpeta => carpeta("atlas", [{ ...rama(null, vivas, viejas), tipo: "sinjefe" }]);
+
+test("«sin líder»: con filas a la vista de lo lanzado sin líder", () => {
+  assert.equal(muestraSinLider(sinJefe([item("trabajando")]), { abierto: true, conTerminados: false }), true);
+  assert.equal(muestraSinLider(sinJefe([], [item("listo")]), { abierto: true, conTerminados: true }), true);
+});
+
+test("«sin líder»: nunca en un proyecto sin filas a la vista", () => {
+  const abierto = { abierto: true, conTerminados: false };
+  assert.equal(muestraSinLider(sinJefe([]), abierto), false);
+  assert.equal(muestraSinLider(sinJefe([], [item("listo")]), abierto), false);
+  assert.equal(muestraSinLider(sinJefe([item("trabajando")]), { ...abierto, abierto: false }), false);
+  assert.equal(muestraSinLider(carpeta("atlas", [rama(null, [item("trabajando")])]), abierto), false);
+  assert.equal(muestraSinLider(undefined, abierto), false);
 });

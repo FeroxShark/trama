@@ -1,8 +1,9 @@
 // La lista del riel (tablero #2964, variante «filas y columnas»), sin React: el estado en palabras de cada proyecto, el resumen de arriba
 // (Te necesita, Corriendo, Para integrar) con su cuenta y su filtro, el modo ancho o angosto que se recuerda, y las columnas de uso de
 // cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
-import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderEspera, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderEspera, terminadosVisibles, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { cerrado } from "../datos/contrato.ts";
+import { cacheAplica } from "../../electron/cache.ts";
 import { enMarcha } from "./riel-logica.ts";
 import { estadoAnillo, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
 import type { FilaSusc } from "../datos/cuentas.ts";
@@ -211,6 +212,33 @@ export function ariaProyecto(palabra: string, f: Pick<FichaProyecto, "estado" | 
   const dicho = f.estado === "corre" && f.corriendo > 1 ? visible : f.detalle;
   return dicho ? `${palabra}: ${dicho}` : palabra;
 }
+
+// --- La lista única: qué proyecto va abierto ---
+
+/**
+ * ¿Va abierto un proyecto en la lista única? Lo quieto queda plegado en una línea y se abre solo el que tiene algo que mirar. En orden:
+ * lo que se abrió o plegó a mano (`manual`); buscando, si tiene coincidencias (`ficha.apagado`); el chat seleccionado (líder o worker),
+ * algo que te necesita o corre, un líder con la caché caliente, o ser lo filtrado (el proyecto, o lo del resumen); si no, plegado.
+ * `carpeta`: `undefined` en los proyectos que sólo tienen conversaciones de Claude Code o archivados.
+ */
+export function proyectoAbierto(
+  ficha: FichaProyecto,
+  carpeta: Carpeta | undefined,
+  v: { manual: boolean | undefined; seleccion: string | null; buscando: boolean; filtroProy: string | null; ver: Resumen | null; ahora: number },
+): boolean {
+  if (v.manual !== undefined) return v.manual;
+  if (v.buscando) return !ficha.apagado;
+  if (ficha.estado !== "quieto" || ficha.proyecto === v.filtroProy || (v.ver !== null && ficha.cumple[v.ver])) return true;
+  return (carpeta ? ramasDe(carpeta) : []).some(
+    (r) =>
+      (v.seleccion !== null && (r.lider?.id === v.seleccion || itemsDe(r).some((it) => it.h.id === v.seleccion))) ||
+      (!!r.lider && cacheAplica(r.lider.modelo) && (r.lider.cache_vence ?? 0) > v.ahora),
+  );
+}
+
+/** El rótulo «sin líder»: sólo con el proyecto abierto y alguna fila a la vista de lo lanzado sin líder. */
+export const muestraSinLider = (carpeta: Carpeta | undefined, v: { abierto: boolean; conTerminados: boolean }): boolean =>
+  v.abierto && !!carpeta && carpeta.ramas.some((r) => r.tipo === "sinjefe" && r.vivas.length + terminadosVisibles(r, v.conTerminados).length > 0);
 
 // --- El uso de cada motor ---
 
