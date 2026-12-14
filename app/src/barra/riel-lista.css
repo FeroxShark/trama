@@ -664,7 +664,7 @@
   position: relative;
   display: grid;
   height: var(--esp-6);
-  grid-template-columns: minmax(0, 1fr) repeat(2, calc(var(--esp-8) + var(--esp-5)));
+  grid-template-columns: minmax(0, 1fr) repeat(2, calc(var(--esp-8) + var(--esp-4)));
   align-items: center;
   column-gap: var(--esp-1-5);
   padding-inline: var(--esp-0-5);
