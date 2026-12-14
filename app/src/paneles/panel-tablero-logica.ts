@@ -38,11 +38,14 @@ const masNuevo = (a: Item, b: Item): number => {
   return String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
 };
 
+/** `carpeta` para ver el tablero sin filtrar: los items de todos los proyectos. */
+export const TODOS = "*";
+
 /** Los items abiertos del proyecto, en los tres grupos y cada uno con lo más nuevo primero (los pendientes, por columna). */
 export function gruposDelProyecto(t: Tablero | null, carpeta: string | null | undefined, slugs: Record<string, string>): GruposPanel {
   const res: GruposPanel = { preguntas: [], esperas: [], pendientes: [] };
   if (!t) return res;
-  const suyos = (col: Abierta) => t.columnas[col].filter((i) => esDeCarpeta(i, carpeta, slugs));
+  const suyos = (col: Abierta) => t.columnas[col].filter((i) => carpeta === TODOS || esDeCarpeta(i, carpeta, slugs));
   for (const i of suyos("espera-dueno")) (i.tipo === "pregunta" && !i.respuesta ? res.preguntas : res.esperas).push(i);
   res.esperas.push(...suyos("espera-externo"));
   for (const col of ["en-curso", "sigue", "bandeja"] as const) res.pendientes.push(...suyos(col));

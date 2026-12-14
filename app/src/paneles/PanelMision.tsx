@@ -22,6 +22,7 @@ import { modeloDe, nombreModelo } from "../hilo/opciones";
 import { useAngosto } from "../angosto";
 import { cuando, duracion } from "../tiempo";
 import { PanelTablero } from "./PanelTablero";
+import { TODOS } from "./panel-tablero-logica";
 import { mensaje } from "../puente";
 import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
@@ -129,7 +130,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
     () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length, ahora, actividad: lider.actividad }) : null),
     [sesion, corridas, hilos, preguntas.length, lider?.id, lider?.nombre, lider?.actividad, ahora],
   );
-  /** La carpeta del tablero que abre «Más preguntas»: la de la primera que quedó afuera. */
+  /** La carpeta del tablero que abre «Más preguntas»: la de las que quedaron afuera, o todas si son de varios proyectos. */
   const [deQuien, setDeQuien] = useState<string | null>(null);
   const cupo = lineaCupo(uso, ahora);
 
@@ -406,7 +407,7 @@ function Contenido({
         <p className="ms-vacio">{t("mision.sinNada")}</p>
       )}
       {afuera.length ? (
-        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(afuera[0]!.proyecto.trim())}>
+        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(afuera.map((p) => p.proyecto.trim())).size > 1 ? TODOS : afuera[0]!.proyecto.trim())}>
           {t("mision.masPreguntas", { n: afuera.length })}
         </button>
       ) : null}

@@ -4679,6 +4679,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "acople.tableroCuenta": "{n} te esperan",
   "ptab.proyecto": "Tablero de {proyecto}",
   "ptab.sinProyecto": "Tablero sin proyecto",
+  "ptab.todos": "Tablero de todos los proyectos",
+  "ptab.vacioTodos": "No hay nada abierto en el tablero.",
   "ptab.cargando": "Leyendo el tablero…",
   "ptab.errorLeer": "No pude actualizar el tablero: {motivo}",
   "ptab.vacioProyecto": "No hay nada abierto en el tablero de este proyecto.",

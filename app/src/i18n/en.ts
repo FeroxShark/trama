@@ -4693,6 +4693,8 @@ export const en = {
   "acople.tableroCuenta": "{n} waiting for you",
   "ptab.proyecto": "{proyecto} board",
   "ptab.sinProyecto": "Board without a project",
+  "ptab.todos": "Board for all projects",
+  "ptab.vacioTodos": "Nothing open on the board.",
   "ptab.cargando": "Reading the board…",
   "ptab.errorLeer": "Couldn't refresh the board: {motivo}",
   "ptab.vacioProyecto": "Nothing open on this project's board.",

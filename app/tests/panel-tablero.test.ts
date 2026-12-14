@@ -2,7 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { validar } from "../src/datos/tablero.ts";
-import { avanceRenglones, contadorPanel, contestadoComo, esDeCarpeta, gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
+import { avanceRenglones, contadorPanel, contestadoComo, esDeCarpeta, gruposDelProyecto, opcionesDe, TODOS } from "../src/paneles/panel-tablero-logica.ts";
 
 const hace = (h: number) => new Date(Date.UTC(2026, 10, 21, 12) - h * 3_600_000).toISOString();
 
@@ -149,5 +149,12 @@ describe("panel Tablero: lo que se ve de un item", () => {
     assert.equal(avanceRenglones(q), null);
     assert.equal(contestadoComo(q), "Sí");
     assert.equal(contestadoComo(sin), "");
+  });
+});
+
+describe("panel Tablero sin filtrar", () => {
+  test("TODOS trae los items de todos los proyectos", () => {
+    const t = tablero({ "espera-dueno": [pregunta("trama"), pregunta("atlas"), pregunta("")] });
+    assert.equal(gruposDelProyecto(t, TODOS, SLUGS).preguntas.length, 3);
   });
 });

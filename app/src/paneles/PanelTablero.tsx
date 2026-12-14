@@ -9,14 +9,14 @@ import { useNombreProyecto } from "../datos/proyectos";
 import { numero, type Item, type ItemId, type Tablero } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { avanceRenglones, contestadoComo, gruposDelProyecto, opcionesDe } from "./panel-tablero-logica";
+import { avanceRenglones, contestadoComo, gruposDelProyecto, opcionesDe, TODOS } from "./panel-tablero-logica";
 import "./panel-tablero.css";
 import { Tooltip } from "../ui/apoyo";
 
 const COPIADO_MS = 1400;
 
 type Props = {
-  /** El slug de la carpeta del chat abierto; `null` o la general: los items sin proyecto. */
+  /** El slug de la carpeta del chat abierto; `null` o la general: los items sin proyecto; `TODOS`: sin filtrar. */
   carpeta: string | null;
   /** nombre del registry → slug (lo que el tablero escribe en `proyecto`). */
   slugs: Record<string, string>;
@@ -34,6 +34,9 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
   const [falla, setFalla] = useState<string | null>(null);
 
   const sinProyecto = !carpeta || carpeta === "general";
+  const todos = carpeta === TODOS;
+  // Sin filtrar, cada tarjeta dice de qué proyecto es.
+  const de = (i: Item) => (todos && i.proyecto.trim() ? <p className="ptab-estado">{nom(i.proyecto.trim())}</p> : null);
   const g = useMemo(() => gruposDelProyecto(datos, carpeta, slugs), [datos, carpeta, slugs]);
   const hay = g.preguntas.length + g.esperas.length + g.pendientes.length > 0;
 
@@ -59,9 +62,9 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
 
   return (
     <div className="panel-tablero">
-      <Tooltip texto={sinProyecto ? undefined : carpeta ?? undefined}>
-        <p tabIndex={sinProyecto ? undefined : 0} className="ptab-proy">
-          {sinProyecto ? t("ptab.sinProyecto") : t("ptab.proyecto", { proyecto: nom(carpeta ?? "") })}
+      <Tooltip texto={sinProyecto || todos ? undefined : carpeta ?? undefined}>
+        <p tabIndex={sinProyecto || todos ? undefined : 0} className="ptab-proy">
+          {todos ? t("ptab.todos") : sinProyecto ? t("ptab.sinProyecto") : t("ptab.proyecto", { proyecto: nom(carpeta ?? "") })}
         </p>
       </Tooltip>
 
@@ -80,17 +83,17 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
         {!datos ? (
           <p className="ptab-vacio">{t("ptab.cargando")}</p>
         ) : !hay ? (
-          <p className="ptab-vacio">{t(sinProyecto ? "ptab.vacioGeneral" : "ptab.vacioProyecto")}</p>
+          <p className="ptab-vacio">{t(todos ? "ptab.vacioTodos" : sinProyecto ? "ptab.vacioGeneral" : "ptab.vacioProyecto")}</p>
         ) : (
           <>
             <Grupo titulo={t("ptab.preguntas")} items={g.preguntas}>
-              {(i) => <Pregunta i={i} ocupado={ocupados.has(i.id)} alContestar={contestar} alCerrar={cerrar} />}
+              {(i) => <Pregunta de={de(i)} i={i} ocupado={ocupados.has(i.id)} alContestar={contestar} alCerrar={cerrar} />}
             </Grupo>
             <Grupo titulo={t("ptab.esperas")} items={g.esperas}>
-              {(i) => <Espera i={i} ocupado={ocupados.has(i.id)} alCerrar={cerrar} />}
+              {(i) => <Espera de={de(i)} i={i} ocupado={ocupados.has(i.id)} alCerrar={cerrar} />}
             </Grupo>
             <Grupo titulo={t("ptab.pendientes")} items={g.pendientes}>
-              {(i) => <Pendiente i={i} ocupado={ocupados.has(i.id)} alCerrar={cerrar} />}
+              {(i) => <Pendiente de={de(i)} i={i} ocupado={ocupados.has(i.id)} alCerrar={cerrar} />}
             </Grupo>
           </>
         )}
@@ -138,11 +141,12 @@ function Cabeza({ i, ocupado, alCerrar }: { i: Item; ocupado: boolean; alCerrar:
   );
 }
 
-function Pregunta({ i, ocupado, alContestar, alCerrar }: { i: Item; ocupado: boolean; alContestar: (i: Item, opcion: string) => void; alCerrar: (i: Item) => void }) {
+function Pregunta({ de, i, ocupado, alContestar, alCerrar }: { de: React.ReactNode; i: Item; ocupado: boolean; alContestar: (i: Item, opcion: string) => void; alCerrar: (i: Item) => void }) {
   const ops = opcionesDe(i);
   return (
     <article className="ptab-card" data-ocupado={ocupado ? "" : undefined}>
       <Cabeza i={i} ocupado={ocupado} alCerrar={alCerrar} />
+      {de}
       {i.contexto.trim() ? <p className="ptab-ctx">{i.contexto.trim()}</p> : null}
       {ops.length ? (
         <div className="ptab-ops" role="group" aria-label={titulo(i)}>
@@ -168,13 +172,14 @@ function Pregunta({ i, ocupado, alContestar, alCerrar }: { i: Item; ocupado: boo
   );
 }
 
-function Espera({ i, ocupado, alCerrar }: { i: Item; ocupado: boolean; alCerrar: (i: Item) => void }) {
+function Espera({ de, i, ocupado, alCerrar }: { de: React.ReactNode; i: Item; ocupado: boolean; alCerrar: (i: Item) => void }) {
   const avance = avanceRenglones(i);
   const contestada = contestadoComo(i);
   const estado = i.columna === "espera-externo" ? t("ptab.espera.externo") : i.respuesta ? t("ptab.espera.contestada") : t("ptab.espera.prueba");
   return (
     <article className="ptab-card" data-ocupado={ocupado ? "" : undefined}>
       <Cabeza i={i} ocupado={ocupado} alCerrar={alCerrar} />
+      {de}
       <p className="ptab-estado">{estado}</p>
       {contestada ? <p className="ptab-ctx">{t("ptab.contestaste", { texto: contestada })}</p> : null}
       {i.prueba.trim() && !avance ? <Comando texto={i.prueba.trim()} /> : null}
@@ -183,10 +188,11 @@ function Espera({ i, ocupado, alCerrar }: { i: Item; ocupado: boolean; alCerrar:
   );
 }
 
-function Pendiente({ i, ocupado, alCerrar }: { i: Item; ocupado: boolean; alCerrar: (i: Item) => void }) {
+function Pendiente({ de, i, ocupado, alCerrar }: { de: React.ReactNode; i: Item; ocupado: boolean; alCerrar: (i: Item) => void }) {
   return (
     <article className="ptab-card" data-ocupado={ocupado ? "" : undefined}>
       <Cabeza i={i} ocupado={ocupado} alCerrar={alCerrar} />
+      {de}
       <p className="ptab-estado">{t(`tablero.col.${i.columna}` as never)}</p>
       {i.prueba.trim() ? <Comando texto={i.prueba.trim()} /> : null}
     </article>
