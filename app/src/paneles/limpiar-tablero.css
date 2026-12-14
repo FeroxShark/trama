@@ -41,12 +41,12 @@
   cursor: pointer;
   font-size: var(--letra-4);
 }
+/* Por qué se sugiere cada cosa: una pastilla por motivo, con su cuenta. */
 .tbl-resumen {
+  display: flex;
   flex: none;
-  margin: 0;
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  line-height: 1.5;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
 }
 
 /* Con mil items la lista no puede pintar todas las filas a la vez: las que no se ven no cuestan nada. */

@@ -33,6 +33,7 @@ import { guardarTanda, useTanda } from "../datos/tablero-tanda";
 import { useFoco } from "../foco";
 import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { Boton, Chip } from "../ui/componentes";
 import "../hilo/seguir-dialogo.css";
 import "../barra/limpiar-chats.css";
@@ -105,7 +106,8 @@ export function LimpiarTablero({ datos, alCerrar, ahora, integradas: integradasD
     if (cerrando) parar.current = true;
     else alCerrar();
   };
-  useFoco(raiz, { alCerrar: salir, enfocar: "primero" });
+  // El foco va al diálogo y no al primer control: es el ⓘ, y enfocado abriría su ayuda solo.
+  useFoco(raiz, { alCerrar: salir, enfocar: "raiz" });
 
   const poner = (c: CandidatoTablero, v: boolean) =>
     setMarcas((m) => {
@@ -156,7 +158,7 @@ export function LimpiarTablero({ datos, alCerrar, ahora, integradas: integradasD
               {titulo}
             </h3>
             <p id={`${id}-d`} className="seg-d">
-              {t("tbl.desc")}
+              {t("tbl.desc")} <Info lado="abajo">{t("tbl.nota")}</Info>
             </p>
           </div>
         </div>
@@ -206,7 +208,17 @@ export function LimpiarTablero({ datos, alCerrar, ahora, integradas: integradasD
             </label>
           </div>
         </fieldset>
-        {motivos.retirado + motivos.integrada + motivos.vieja > 0 ? <p className="tbl-resumen">{t("tbl.resumen", motivos)}</p> : null}
+        {motivos.retirado + motivos.integrada + motivos.vieja > 0 ? (
+          <div className="tbl-resumen" role="group" aria-label={t("tbl.sugeridos")}>
+            {(["retirado", "integrada", "vieja"] as const)
+              .filter((m) => motivos[m] > 0)
+              .map((m) => (
+                <Pastilla key={m} icono={ICONO[m]} contador={motivos[m]}>
+                  {t(MOTIVO[m])}
+                </Pastilla>
+              ))}
+          </div>
+        ) : null}
 
         {sinDatos ? (
           <p className="seg-vacio" role="status">
@@ -234,7 +246,6 @@ export function LimpiarTablero({ datos, alCerrar, ahora, integradas: integradasD
             </ul>
           </>
         )}
-        <p className="lim-nota">{t("tbl.nota")}</p>
         <div className="seg-pie lim-pie">
           <Boton className="seg-cancelar" onClick={salir}>
             {t(cerrando ? "tbl.parar" : "tbl.cancelar")}
@@ -257,9 +268,9 @@ function Fila({ c, marcado, bloqueado, alAlternar, nombre }: { c: CandidatoTable
       <label className="lim-label">
         <input type="checkbox" className="lim-chk" checked={marcado} disabled={bloqueado} onChange={(e) => alAlternar(e.target.checked)} />
         <span className="lim-txt">
-          <span className="lim-nombre" title={i.titulo}>
-            {i.titulo}
-          </span>
+          <Tooltip texto={i.titulo}>
+            <span className="lim-nombre">{i.titulo}</span>
+          </Tooltip>
           <span className="lim-meta">
             #{numero(i.id)} · {i.proyecto ? nombre(i.proyecto) : t("pd.sinProyecto")} · {t(TIPO[c.tipo])} · {hace}
           </span>
