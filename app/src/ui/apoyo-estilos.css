@@ -222,6 +222,14 @@ button.apoyo-pastilla:focus-visible,
     scale: 0.97;
   }
 }
+/* Mantener apretado abre la burbuja: ni texto seleccionado ni el menú del sistema sobre el disparador. */
+@media (pointer: coarse) {
+  [data-con-tip] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
 .apoyo-tip[data-al-paso] {
   pointer-events: none;
 }

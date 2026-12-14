@@ -19,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { controlTip, hayTexto, tonoAuto, ubicar, type Lado, type Tono } from "./apoyo-logica";
+import { CON_ACCION, controlTip, hayTexto, tonoAuto, toqueLargo, ubicar, type Lado, type Tono } from "./apoyo-logica";
 import "./apoyo-estilos.css";
 
 export type { Lado, Tono };
@@ -116,13 +116,20 @@ interface Disparador {
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerMove?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerUp?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerCancel?: (e: PointerEvent<HTMLElement>) => void;
+  onContextMenu?: (e: MouseEvent<HTMLElement>) => void;
+  onClickCapture?: (e: MouseEvent<HTMLElement>) => void;
+  "data-con-tip"?: string;
   onFocus?: (e: FocusEvent<HTMLElement>) => void;
   onBlur?: (e: FocusEvent<HTMLElement>) => void;
   onClick?: (e: MouseEvent<HTMLElement>) => void;
 }
 
 /**
- * La burbuja de ayuda de un elemento. `children` es UN elemento del DOM (o una `Pastilla`) que reciba eventos; si no se llega con
+ * La burbuja de ayuda de un elemento. Con el dedo sale manteniendo apretado (sin disparar el clic) y, si el hijo no hace nada al
+ * tocarlo, también con un toque; se va sola o al tocar afuera. `children` es UN elemento del DOM (o una `Pastilla`) que reciba eventos; si no se llega con
  * Tab, ponerle `tabIndex={0}`. `alClic`: el clic la abre en vez de cerrarla (lo usa `Info`). `alPaso`: la burbuja no atrapa el mouse
  * (filas de una lista: taparía a la vecina). Sin texto no hay burbuja; el hijo queda en el mismo lugar del árbol, así no se remonta
  * cuando el texto aparece.
@@ -137,7 +144,16 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
   const hijo = children.props as Disparador;
 
   useEffect(() => setDestino(document.body), []);
-  useEffect(() => () => control.soltar(), [control]);
+  const [dedo] = useState(() =>
+    toqueLargo(() => control.tocar()),
+  );
+  useEffect(
+    () => () => {
+      dedo.cancelar();
+      control.soltar();
+    },
+    [control, dedo],
+  );
   const hay = hayTexto(texto);
   useEffect(() => {
     if (!hay) control.cerrarYa();
@@ -213,7 +229,11 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
     },
     onPointerDown(e) {
       hijo.onPointerDown?.(e);
-      if (!alClic) control.cerrarYa();
+      if (alClic) return;
+      control.cerrarYa();
+      if (e.pointerType !== "touch" || !e.isPrimary) return;
+      anotar(e.currentTarget);
+      dedo.apretar(e.clientX, e.clientY);
     },
     onFocus(e) {
       hijo.onFocus?.(e);
@@ -226,6 +246,35 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
       control.cerrarYa();
     },
   };
+  // El ⓘ (`alClic`) ya abre con un toque: no lleva nada de esto.
+  if (!alClic)
+    Object.assign(props, {
+      // Así `barra/tooltip.ts` no le pone encima el menú de la fila al mantener apretado.
+      "data-con-tip": "",
+      onPointerMove(e) {
+        hijo.onPointerMove?.(e);
+        if (e.pointerType === "touch") dedo.mover(e.clientX, e.clientY);
+      },
+      onPointerUp(e) {
+        hijo.onPointerUp?.(e);
+        if (e.pointerType !== "touch" || !dedo.soltar()) return;
+        if (!hijo.onClick && !e.currentTarget.closest(CON_ACCION)) control.tocar();
+      },
+      onPointerCancel(e) {
+        hijo.onPointerCancel?.(e);
+        dedo.cancelar();
+      },
+      onContextMenu(e) {
+        if (!dedo.menu()) return hijo.onContextMenu?.(e);
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      onClickCapture(e) {
+        if (!dedo.clic()) return hijo.onClickCapture?.(e);
+        e.preventDefault();
+        e.stopPropagation();
+      },
+    } satisfies Disparador);
   // El `onClick` sólo se toca si hace falta: ponérselo a una `Pastilla` sin él la volvería botón.
   if (alClic)
     props.onClick = (e) => {
@@ -250,8 +299,9 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
               className="apoyo-tip"
               data-instante={estado.instante || undefined}
               data-al-paso={alPaso || undefined}
-              onPointerEnter={() => control.entrar()}
-              onPointerLeave={() => control.salir()}
+              // Con el dedo no hay «encima»: tocar la burbuja no le cambia el reloj.
+              onPointerEnter={(e) => e.pointerType !== "touch" && control.entrar()}
+              onPointerLeave={(e) => e.pointerType !== "touch" && control.salir()}
               // El portal hace burbujear los eventos al árbol de React: tocar la ayuda no es tocar la fila de atrás.
               onPointerDown={(e) => {
                 e.stopPropagation();

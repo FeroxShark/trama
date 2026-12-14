@@ -9,6 +9,16 @@ export const ENFRIA_MS = 300;
 /** El rato para cruzar del disparador a la burbuja sin que se cierre. */
 export const CRUCE_MS = 100;
 
+/** Cuánto hay que mantener apretado con el dedo, cuánto se puede correr sin que deje de serlo y cuánto queda la burbuja a la vista. */
+export const LARGO_MS = 450;
+export const CORRE_PX = 10;
+export const QUEDA_MS = 4000;
+/** Si el navegador no manda clic después de un toque largo, que no se trague uno de más tarde. */
+const TRAGA_MS = 400;
+
+/** Lo que hace algo al tocarlo: en eso, o adentro de eso, un toque simple es su acción y la burbuja sale sólo manteniendo apretado. */
+export const CON_ACCION = "a[href], button, input, select, textarea, summary, label, [role=button], [role=link], [role=option], [role=menuitem], [role=tab], [role=switch], [role=checkbox], [role=radio]";
+
 /** `instante`: sin animación (se pasa de un tooltip a otro). */
 export type AlCambiar = (abierto: boolean, instante: boolean) => void;
 
@@ -19,6 +29,8 @@ export interface ControlTip {
   salir(): void;
   /** Sin demora: llegó el foco del teclado o se tocó el ⓘ. */
   abrirYa(): void;
+  /** Se abrió con el dedo: sale ya y se va sola a los `QUEDA_MS`. */
+  tocar(): void;
   cerrarYa(): void;
   /** Esc: `true` si había una burbuja a la vista (la tecla queda consumida). Lo que estaba por salir ya no sale. */
   escape(): boolean;
@@ -75,6 +87,10 @@ export function controlTip(alCambiar: AlCambiar): ControlTip {
       if (abierto) cierra = setTimeout(() => yo.cerrar(false), CRUCE_MS);
     },
     abrirYa: abrir,
+    tocar() {
+      abrir();
+      cierra = setTimeout(() => yo.cerrar(false), QUEDA_MS);
+    },
     cerrarYa: () => yo.cerrar(false),
     escape() {
       const habia = abierto;
@@ -82,6 +98,70 @@ export function controlTip(alCambiar: AlCambiar): ControlTip {
       return habia;
     },
     soltar: () => yo.cerrar(true),
+  };
+}
+
+export interface Dedo {
+  apretar(x: number, y: number): void;
+  mover(x: number, y: number): void;
+  /** Se levantó el dedo: `true` si fue un toque simple (ni largo ni corrido). */
+  soltar(): boolean;
+  /** El navegador se quedó el gesto (se está scrolleando) o se desmontó. */
+  cancelar(): void;
+  /** Llegó `contextmenu`: `true` si es de este dedo (no va el menú del sistema); Android avisa así el toque largo. */
+  menu(): boolean;
+  /** Llegó un clic: `true` si es el que sigue a un toque largo y no tiene que hacer nada. */
+  clic(): boolean;
+}
+
+/** El mantener apretado de UN disparador (la misma regla que `barra/tooltip.ts`): `alLargo` se llama una vez por toque. */
+export function toqueLargo(alLargo: () => void): Dedo {
+  let desde: { x: number; y: number } | null = null;
+  let corrido = false;
+  let largo = false;
+  let tragar = false;
+  let espera: ReturnType<typeof setTimeout> | undefined;
+  let olvida: ReturnType<typeof setTimeout> | undefined;
+  const salta = () => {
+    clearTimeout(espera);
+    if (largo) return;
+    largo = tragar = true;
+    alLargo();
+  };
+  const terminar = () => {
+    clearTimeout(espera);
+    desde = null;
+    if (tragar) olvida = setTimeout(() => (tragar = false), TRAGA_MS);
+  };
+  return {
+    apretar(x, y) {
+      clearTimeout(espera);
+      clearTimeout(olvida);
+      desde = { x, y };
+      corrido = largo = tragar = false;
+      espera = setTimeout(salta, LARGO_MS);
+    },
+    mover(x, y) {
+      if (!desde || largo || corrido || Math.hypot(x - desde.x, y - desde.y) <= CORRE_PX) return;
+      corrido = true;
+      clearTimeout(espera);
+    },
+    soltar() {
+      const simple = desde !== null && !largo && !corrido;
+      terminar();
+      return simple;
+    },
+    cancelar: terminar,
+    menu() {
+      if (!desde && !tragar) return false;
+      if (desde && !corrido) salta();
+      return true;
+    },
+    clic() {
+      const si = tragar;
+      tragar = false;
+      return si;
+    },
   };
 }
 

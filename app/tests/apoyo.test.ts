@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { teclaEsc } from "../src/foco.ts";
-import { controlTip, CRUCE_MS, DEMORA_MS, ENFRIA_MS, hayTexto, tonoAuto, ubicar } from "../src/ui/apoyo-logica.ts";
+import { controlTip, CORRE_PX, CRUCE_MS, DEMORA_MS, ENFRIA_MS, hayTexto, LARGO_MS, QUEDA_MS, tonoAuto, toqueLargo, ubicar } from "../src/ui/apoyo-logica.ts";
 
 /** Un tooltip que anota cada cambio como [abierto, instante]. */
 function uno() {
@@ -106,6 +106,88 @@ describe("tooltip", () => {
     assert.equal(cerrado, 0);
     assert.deepEqual(esc(), ["prevenido", "frenado"]);
     assert.equal(cerrado, 1);
+  });
+});
+
+describe("con el dedo", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
+  afterEach(() => {
+    mock.timers.tick(QUEDA_MS + ENFRIA_MS);
+    mock.timers.reset();
+  });
+  function dedo() {
+    let largos = 0;
+    return { d: toqueLargo(() => largos++), largos: () => largos };
+  }
+
+  it("mantener apretado abre una vez y se traga el clic que sigue", () => {
+    const { d, largos } = dedo();
+    d.apretar(100, 100);
+    mock.timers.tick(LARGO_MS - 1);
+    assert.equal(largos(), 0);
+    d.mover(100 + CORRE_PX, 100);
+    mock.timers.tick(1);
+    assert.equal(largos(), 1);
+    assert.equal(d.soltar(), false);
+    assert.equal(d.clic(), true);
+    assert.equal(d.clic(), false, "uno solo");
+  });
+
+  it("un toque corto es un toque simple y su clic pasa", () => {
+    const { d, largos } = dedo();
+    d.apretar(0, 0);
+    mock.timers.tick(100);
+    assert.equal(d.soltar(), true);
+    assert.equal(d.clic(), false);
+    mock.timers.tick(LARGO_MS);
+    assert.equal(largos(), 0);
+  });
+
+  it("el dedo que se corre o que se lleva el scroll no abre nada", () => {
+    const { d, largos } = dedo();
+    d.apretar(0, 0);
+    d.mover(0, CORRE_PX + 1);
+    mock.timers.tick(LARGO_MS);
+    assert.equal(d.soltar(), false);
+    d.apretar(0, 0);
+    d.cancelar();
+    mock.timers.tick(LARGO_MS);
+    assert.equal(d.soltar(), false);
+    assert.equal(largos(), 0);
+  });
+
+  it("sin clic del navegador, uno posterior (teclado) no se pierde", () => {
+    const { d } = dedo();
+    d.apretar(0, 0);
+    mock.timers.tick(LARGO_MS);
+    d.soltar();
+    mock.timers.tick(1000);
+    assert.equal(d.clic(), false);
+  });
+
+  it("el `contextmenu` del dedo se frena y abre sin esperar; el del mouse pasa", () => {
+    const { d, largos } = dedo();
+    assert.equal(d.menu(), false);
+    d.apretar(0, 0);
+    assert.equal(d.menu(), true);
+    assert.equal(largos(), 1);
+    mock.timers.tick(LARGO_MS);
+    assert.equal(largos(), 1);
+    d.soltar();
+    mock.timers.tick(1000);
+    assert.equal(d.menu(), false);
+  });
+
+  it("lo abierto con el dedo se va solo; tocar de nuevo vuelve a contar", () => {
+    const { c, cambios } = uno();
+    c.tocar();
+    assert.equal(cambios.at(-1)?.[0], true);
+    mock.timers.tick(QUEDA_MS - 1);
+    c.tocar();
+    mock.timers.tick(QUEDA_MS - 1);
+    assert.equal(cambios.length, 1);
+    mock.timers.tick(1);
+    assert.deepEqual(cambios.at(-1), [false, false]);
   });
 });
 

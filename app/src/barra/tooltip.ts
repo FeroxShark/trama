@@ -111,6 +111,11 @@ function armarDedo() {
     dedo = blanco = null;
     if (e.pointerType !== "touch" || !e.isPrimary) return;
     blanco = e.target as Element;
+    // Lo que tiene su propio `Tooltip` (src/ui/apoyo.tsx) resuelve solo el toque largo.
+    if (blanco.closest?.("[data-con-tip]")) {
+      blanco = null;
+      return;
+    }
     dedo = blanco.closest?.("[data-tip]") ?? null;
     x = e.clientX;
     y = e.clientY;
