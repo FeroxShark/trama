@@ -394,12 +394,16 @@
   .pn-ajustes {
     overflow-wrap: anywhere;
   }
-  .pn-ajustes :is(button, a[href], summary, select, textarea, input:not([type="checkbox"], [type="radio"])) {
+  /* El ⓘ queda chico a la vista: su zona de 44 px la da el ::after. */
+  .pn-ajustes .apoyo-info::after {
+    inset: -0.9375rem;
+  }
+  .pn-ajustes :is(button:not(.apoyo-info), a[href], summary, select, textarea, input:not([type="checkbox"], [type="radio"])) {
     min-width: 44px;
     min-height: 44px;
     max-width: 100%;
   }
-  .pn-ajustes button {
+  .pn-ajustes button:not(.apoyo-pastilla) {
     white-space: normal;
   }
   .aj-raiz .aj-busca-c {

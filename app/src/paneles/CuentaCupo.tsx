@@ -1,22 +1,24 @@
-// Ajustes > Plan y cupos, la tela: una sola tarjeta por proveedor con un renglón por cuenta y, en cada uno, sus dos límites (5 h y semana) como barras
-// lisas (`BarraCupo`, variante normal), uno al lado del otro. El estado va en palabras bajo el nombre, nunca sólo en color. «Usar» cambia la cuenta
+// Ajustes > Plan y cupos, la tela: una sola tarjeta por proveedor con un renglón por cuenta y, en cada uno, sus dos límites (5 h y semana) como anillos,
+// uno al lado del otro. El estado va en palabras bajo el nombre, nunca sólo en color. «Usar» cambia la cuenta
 // sólo cuando la persona lo toca: Trama no rota sola.
-import { Check, CircleX, Clock, TriangleAlert, Unplug, X } from "lucide-react";
+import { Ban, Check, CircleX, Clock, RefreshCw, TriangleAlert, Unplug, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { VentanaCupo } from "../datos/contrato";
 import type { PerfilCuenta } from "../datos/cuentas";
 import { t } from "../i18n";
 import { AvisosCuenta, Nombre, useAccionesCuenta } from "./CuentasVarias";
-import { Info } from "../ui/apoyo";
-import { BarraCupo } from "../ui/BarraCupo";
+import { Anillo, Info } from "../ui/apoyo";
+import { ariaBarra, vistaBarra } from "../ui/barra-cupo-logica";
+import { cuandoFuturoCorto } from "../tiempo";
 import { carrilesCompletos, nivelCarril, type EstadoCuenta, type Hallazgo } from "./cupos-tejido";
 import "./cupos-tela.css";
 
-const nombreCarril = (id: string) => (id === "5h" ? t("cu.tj.5h") : id === "7d" ? t("cu.tj.7d") : id === "1m" ? t("cu.tj.1m") : id);
+export const nombreCarril = (id: string) => (id === "5h" ? t("cu.tj.5h") : id === "7d" ? t("cu.tj.7d") : id === "1m" ? t("cu.tj.1m") : id);
 
 /**
- * Un límite (5 h, semana, mes) como barra lisa. Lo que no es un porcentaje se dice con palabras, sin 0 %: «no aplica» (no rige ahora) y la cuenta de
- * pedidos de los gratis sin tope. `nombre`: el que se ve (corto en la tela, entero en el detalle de una tarjeta chica).
+ * Un límite (5 h, semana, mes) como anillo: el % adentro y al lado el nombre, la hora en que se renueva y, si pide atención, el estado en palabras. Lo
+ * que no es un porcentaje se dice con palabras, sin 0 %: «no aplica» (no rige ahora) y la cuenta de pedidos de los gratis sin tope. `nombre`: el que
+ * se ve (corto en la tela, entero en el detalle de una tarjeta chica).
  */
 export function LimiteCupo({ v, nombre }: { v: VentanaCupo; nombre: string }) {
   const nivel = nivelCarril(v);
@@ -29,10 +31,38 @@ export function LimiteCupo({ v, nombre }: { v: VentanaCupo; nombre: string }) {
       </div>
     );
   }
+  const vista = vistaBarra(v);
+  const Icono = vista.nivel === "sin" ? Ban : vista.nivel === "poco" ? TriangleAlert : null;
   return (
-    <div className="cu-lim">
-      <BarraCupo nombre={nombre} pct={v.pct} vuelve={v.vuelve} />
-      {pedidos !== null && v.tope ? <span className="cu-lim-ped">{t("cu.w.pedidosDe", { n: pedidos, tope: v.tope.toLocaleString() })}</span> : null}
+    <div
+      className="cu-lim cu-aro"
+      data-nivel={vista.nivel}
+      role="meter"
+      aria-label={nombre}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={vista.relleno}
+      aria-valuetext={ariaBarra(nombre, vista)}
+    >
+      <Anillo fraccion={vista.pct === null ? null : vista.pct / 100} tamano={40}>
+        {vista.cifra}
+      </Anillo>
+      <span className="cu-aro-t" aria-hidden="true">
+        <span className="cu-lim-n">{nombre}</span>
+        {vista.vuelve && v.vuelve ? (
+          <span className="cu-lim-d">
+            <RefreshCw size={12} strokeWidth={2} />
+            {cuandoFuturoCorto(v.vuelve, Date.now() / 1000)}
+          </span>
+        ) : null}
+        {vista.texto ? (
+          <span className="cu-aro-est">
+            {Icono ? <Icono size={12} strokeWidth={2.2} /> : null}
+            {vista.texto}
+          </span>
+        ) : null}
+        {pedidos !== null && v.tope ? <span className="cu-lim-d">{t("cu.w.pedidosDe", { n: pedidos, tope: v.tope.toLocaleString() })}</span> : null}
+      </span>
     </div>
   );
 }

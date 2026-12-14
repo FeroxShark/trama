@@ -57,6 +57,7 @@
 }
 .cu-prov {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-2-5);
   padding-top: var(--esp-1-5);
@@ -90,27 +91,7 @@
   font-size: var(--letra-5);
 }
 .cu-conec {
-  display: inline-flex;
-  height: 1.625rem;
-  flex: none;
-  align-items: center;
   margin-left: auto;
-  padding: 0 var(--esp-2-5);
-  border-radius: var(--r-cap);
-  background: var(--capa-tile);
-  color: var(--apagado);
-  font-size: 0.78125rem;
-  font-weight: 500;
-}
-.cu-conec[data-tono="ok"] {
-  background: color-mix(in srgb, var(--ok) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 50%, transparent);
-  color: var(--ok);
-}
-.cu-conec[data-tono="aviso"] {
-  background: var(--decision-fondo);
-  box-shadow: inset 0 0 0 1px var(--decision-borde);
-  color: var(--decision-texto);
 }
 
 /* --- El aviso: la cuenta en uso se queda sin cupo y otra tiene lugar --- */
@@ -271,7 +252,7 @@
   font-weight: 550;
 }
 
-/* El par: los dos límites de una cuenta, uno al lado del otro (barras lisas, `BarraCupo` normal). */
+/* El par: los dos límites de una cuenta, uno al lado del otro. */
 .cu-par {
   display: grid;
   min-width: 0;
@@ -283,12 +264,41 @@
   grid-column: 1 / -1;
   grid-row: 2;
 }
-/* Un límite: la barra y, si lo hay, lo que no cabe en ella (los pedidos de un tope). Sin porcentaje (no aplica, pedidos contados) va en palabras. */
+/* Un límite: el anillo y, al lado, su nombre, la hora en que se renueva y el estado en palabras. Sin porcentaje (no aplica, pedidos) va en palabras. */
 .cu-lim {
   display: flex;
   min-width: 0;
+}
+.cu-aro {
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cu-aro-t {
+  display: flex;
+  min-width: 0;
   flex-direction: column;
+  line-height: 1.3;
+  font-size: var(--letra-4);
+}
+.cu-aro-est {
+  color: var(--decision-texto);
+  font-weight: 550;
+}
+.cu-aro[data-nivel="sin"] .cu-aro-est {
+  color: var(--fallo-texto);
+}
+.cu-aro-est,
+.cu-aro-t .cu-lim-d {
+  display: flex;
+  align-items: center;
   gap: var(--esp-1);
+}
+.cu-aro-est,
+.cu-aro-t .cu-lim-d:first-of-type {
+  white-space: nowrap;
+}
+.cu-aro-t svg {
+  flex: none;
 }
 .cu-lim-txt {
   flex-direction: row;
@@ -301,8 +311,7 @@
   color: var(--apagado);
   font-weight: 500;
 }
-.cu-lim-d,
-.cu-lim-ped {
+.cu-lim-d {
   color: var(--apagado);
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
@@ -400,27 +409,46 @@
   box-shadow: inset 0 0 0 1px var(--capa-div);
 }
 .cu-chica-t {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
   margin: 0;
+  padding: var(--esp-3) var(--esp-4);
   font: inherit;
 }
+/* El botón se estira debajo de toda la cabecera; lo demás queda encima y sigue tocándose. */
 .cu-chica-b {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: var(--esp-1);
-  padding: var(--esp-3) var(--esp-4);
+  min-width: 0;
+  padding: 0;
   border: 0;
-  border-radius: var(--r-lg);
   background: none;
   color: var(--apagado);
   font: inherit;
-  font-size: var(--letra-5);
-  line-height: 1.4;
   text-align: left;
   cursor: pointer;
 }
-.cu-chica-b:hover {
+.cu-chica-b::after {
+  position: absolute;
+  border-radius: var(--r-lg);
+  content: "";
+  inset: 0;
+}
+.cu-chica-b:hover::after {
   background: var(--resalte-1);
+}
+.cu-chica-t > .apoyo-info,
+.cu-chica-fin > .apoyo-pastilla {
+  position: relative;
+  z-index: 1;
+}
+.cu-chica-fin {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  margin-left: auto;
 }
 .cu-chica-cab {
   display: flex;
@@ -440,53 +468,41 @@
 }
 .cu-chica-n {
   min-width: 0;
-  flex: 1;
   color: var(--texto);
   font-size: var(--letra-6);
   font-weight: 600;
 }
-.cu-chica-est {
-  flex: none;
-  color: var(--apagado);
-  font-size: 0.78125rem;
-  font-weight: 500;
-}
-.cu-chica-est[data-tono="ok"] {
-  color: var(--ok);
-}
-.cu-chica-est[data-tono="aviso"] {
-  color: var(--decision-texto);
-}
-.cu-chica-res {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--esp-2);
-}
 .cu-chica-f {
   flex: none;
-  margin-top: 0.1875rem;
   color: var(--inactivo);
 }
-.cu-chica-b[aria-expanded="true"] .cu-chica-f {
+.cu-chica[data-abierta] .cu-chica-f {
   transform: rotate(180deg);
-}
-.cu-chica-sin {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1);
-  color: var(--fallo-texto);
-  font-weight: 550;
 }
 .cu-chica .cu-cuerpo {
   padding-top: var(--esp-1);
 }
-
+.cu-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-1-5);
+}
+.cu-mini > .cu-pildora {
+  align-self: flex-start;
+}
+.cu-mini-n {
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
 /* --- Angosto (el contenido, no la ventana): los dos límites uno debajo del otro --- */
 @container cupos (max-width: 36rem) {
   .cu-tarjetas {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@container cupos (max-width: 22rem) {
   .cu-par {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -534,14 +550,6 @@
 }
 .cu-chica-t {
   position: relative;
-}
-.cu-chica-info {
-  position: absolute;
-  top: var(--esp-3);
-  right: var(--esp-4);
-}
-.cu-chica-cab {
-  padding-right: var(--esp-6);
 }
 .cu-grupo-est,
 .cu-plan-cta-n,

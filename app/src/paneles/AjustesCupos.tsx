@@ -3,11 +3,11 @@
 // pasa a ser una tela como la de Claude. Abajo, lo que se escribe en `modelos.json` (guardar un % para mis sesiones y qué hace `pa` si un proveedor se
 // queda sin cupo). Trabaja sobre el borrador de AjustesModelos (nada se escribe hasta Guardar). Los textos que cambian con el tiempo ("vuelve en 20 h") los
 // escribe el reloj, no React.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, RotateCcw, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, Package, RotateCcw, TrendingDown, TrendingUp, TriangleAlert, Unplug } from "lucide-react";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { LogoCaja, type Proveedor } from "../ui/logos";
-import { Info, Tooltip } from "../ui/apoyo";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { Logo } from "../hilo/Logos";
 import type { GrupoCupo, SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato";
 import { fuente, type CuentaEstado, type EstadoCuentas } from "../datos/fuente";
@@ -22,7 +22,7 @@ import { enOtros } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";
 import { Reloj } from "../barra/piezas";
 import { cuandoFuturo, fechaCorta, pintorVuelve } from "../tiempo";
-import { resumenGrupo, resumenSusc, type ResumenSusc } from "../barra/cuposVista";
+import { resumenGrupo, resumenSusc } from "../barra/cuposVista";
 import { nombreGrupo, nombreGrupoCorto, queGrupo } from "../barra/cuposNombres";
 import { textoEstado, textoSusc } from "../barra/cuposTextos";
 import { carcasa } from "../carcasa";
@@ -34,7 +34,7 @@ import { avisosTope } from "./cupos-aviso";
 import { cambiado, fabricaDe, poner, restaurar, topeDe, TOPE_MAX, TOPE_MIN, type IdTope } from "./cupos-topes";
 import { GrupoAjustes, FilaAjuste } from "./AjustesPiezas";
 import { irA, pendienteDeMostrar, suscribir } from "./ajustes-nav";
-import { FilaCuenta, FilaFija, LimiteCupo, LineaHallazgo, LineaNota, nombreVentanaMin } from "./CuentaCupo";
+import { Carriles, FilaCuenta, FilaFija, LimiteCupo, LineaHallazgo, LineaNota, nombreCarril } from "./CuentaCupo";
 import { esEnUso, estadoCuenta, hallazgo, ventanasDeSusc, type FilaResumen } from "./cupos-tejido";
 import { PERFILES, SIN_CUPO, TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX, ponerTopeVivos, topeVivosDe, type Borrador, type Perfil, type SinCupo } from "./modelos-borrador";
 import { reservaDePerfil, ritmoSemanal, type Ritmo } from "./cupos-ritmo";
@@ -182,26 +182,29 @@ function estadoProv(c: CuentaEstado | undefined): EstadoProv {
   return { texto: t(c.instalado ? "cu.noConectado" : "cu.noInstalado"), tono: "aviso" };
 }
 
-/** Arriba de una tarjeta chica: logo, nombre y estado; debajo, su cupo en una línea. Toda ella es el botón que abre el detalle. */
-function Cabecera({ id, nombre, estado, resumen, ayuda, abierta, alTocar }: { id: Proveedor; nombre: string; estado: EstadoProv | null; resumen: ReactNode; ayuda: ReactNode; abierta: boolean; alTocar: () => void }) {
+/** El estado de una suscripción en una pastilla: ícono y palabra. */
+const PastillaEstado = ({ estado }: { estado: EstadoProv }) => (
+  <Pastilla icono={estado.tono === "ok" ? Check : estado.tono === "aviso" ? Unplug : Minus} tono={estado.tono ?? "neutro"}>
+    {estado.texto}
+  </Pastilla>
+);
+
+/** Arriba de una tarjeta chica: logo y nombre, el ⓘ, el plan y el estado. Toda la cabecera abre el detalle (el botón se estira debajo). */
+function Cabecera({ id, nombre, estado, plan, ayuda, abierta, alTocar }: { id: Proveedor; nombre: string; estado: EstadoProv | null; plan?: string; ayuda: ReactNode; abierta: boolean; alTocar: () => void }) {
   return (
     <h4 className="cu-chica-t">
       <button type="button" className="cu-chica-b" aria-expanded={abierta} onClick={alTocar}>
         <span className="cu-chica-cab">
           <LogoCaja id={id} />
           <span className="cu-chica-n">{nombre}</span>
-          {estado ? (
-            <span className="cu-chica-est" data-tono={estado.tono}>
-              {estado.texto}
-            </span>
-          ) : null}
-        </span>
-        <span className="cu-chica-res">
-          <span>{resumen}</span>
-          <ChevronDown className="cu-chica-f" size={14} strokeWidth={2} aria-hidden="true" />
         </span>
       </button>
-      <span className="cu-chica-info">{ayuda}</span>
+      {ayuda}
+      <span className="cu-chica-fin">
+        {plan ? <Pastilla icono={Package}>{plan}</Pastilla> : null}
+        {estado ? <PastillaEstado estado={estado} /> : null}
+        <ChevronDown className="cu-chica-f" size={14} strokeWidth={2} aria-hidden="true" />
+      </span>
     </h4>
   );
 }
@@ -210,7 +213,7 @@ function Cabecera({ id, nombre, estado, resumen, ayuda, abierta, alTocar }: { id
  * Una suscripción en chico: nombre, estado y su cupo en una línea; al tocarla se abre a todo el ancho con el detalle (ventanas, plan, conectar). `abreCon`: las
  * filas de adentro que busca el buscador de Ajustes: con ese salto se abre sola, en el mismo render, para que el salto las encuentre a la vista.
  */
-function Chica({ id, opc, nombre, estado, resumen, ayuda, abreCon = [], children }: { id: Proveedor; opc: string; nombre: string; estado: EstadoProv | null; resumen: ReactNode; ayuda: ReactNode; abreCon?: string[]; children: ReactNode }) {
+function Chica({ id, opc, nombre, estado, plan, resumen, ayuda, abreCon = [], children }: { id: Proveedor; opc: string; nombre: string; estado: EstadoProv | null; plan?: string; resumen: ReactNode; ayuda: ReactNode; abreCon?: string[]; children: ReactNode }) {
   const salto = useSyncExternalStore(suscribir, pendienteDeMostrar);
   const [tocada, setTocada] = useState(false);
   const [saltoCerrado, setSaltoCerrado] = useState<number | null>(null);
@@ -222,8 +225,8 @@ function Chica({ id, opc, nombre, estado, resumen, ayuda, abreCon = [], children
   };
   return (
     <div className="cu-chica" data-opc={opc} data-abierta={abierta ? "" : undefined}>
-      <Cabecera id={id} nombre={nombre} estado={estado} resumen={resumen} ayuda={ayuda} abierta={abierta} alTocar={alTocar} />
-      {abierta ? <div className="cu-cuerpo">{children}</div> : null}
+      <Cabecera id={id} nombre={nombre} estado={estado} plan={plan} ayuda={ayuda} abierta={abierta} alTocar={alTocar} />
+      {abierta ? <div className="cu-cuerpo">{children}</div> : resumen ? <div className="cu-cuerpo cu-chica-res">{resumen}</div> : null}
     </div>
   );
 }
@@ -364,8 +367,8 @@ function Tela({ id, nombre, estado, perfiles, deCuenta, sinLista, notas, pie, ay
         {ayuda}
         {varias ? <small>{t("cu.tj.cuentas", { n: filas.length })}</small> : null}
         {estado ? (
-          <span className="cu-conec" data-tono={estado.tono}>
-            {estado.texto}
+          <span className="cu-conec">
+            <PastillaEstado estado={estado} />
           </span>
         ) : null}
       </div>
@@ -466,57 +469,32 @@ function PlanClaudeCuenta({ perfil, planDeSiempre, alCambiar }: { perfil: Perfil
 const estadoVarias = (perfiles: PerfilCuenta[], c: CuentaEstado | undefined): EstadoProv => (perfiles.length > 1 && perfiles.some((p) => p.logueado) ? { texto: t("cu.conectado"), tono: "ok" } : estadoProv(c));
 
 /**
- * Una suscripción en una línea: "Gemini 6 %, Hydrogen 88 %" o "5 h 24 %, semana 9 %"; sin nada que decir, `null`. Los grupos que la frase de arriba
- * ya nombra como agotados (`r`) no se repiten acá: sólo sale lo que todavía tiene cupo.
+ * El cupo de una tarjeta chica sin abrir: sus anillos (por grupo de modelos, en Google y OpenCode). Sin ventanas, el estado en palabras; lo marcado
+ * sin cupo (429) o agotado sin medida también se dice así.
  */
-function cupoEnUnaLinea(s: SuscripcionCupo | undefined, r: ResumenSusc | null): string | null {
-  if (!s) return null;
-  const ahora = Date.now() / 1000;
-  const nombrado = (id: string) => r?.nivel === "lleno" || (r?.nivel === "parcial" && r.agotados.some((a) => a.id === id));
-  const partes = s.grupos?.length
-    ? s.grupos.flatMap((g) => {
-        const rg = resumenGrupo(g, ahora);
-        const n = nombreGrupoCorto(g);
-        if (rg.estado === "lleno" || rg.estado === "marcado") return nombrado(g.id) ? [] : [t("cu.tj.resGrupoSin", { nombre: n })];
-        if (rg.pct !== null) return [t("cu.tj.resVentana", { ventana: n, pct: Math.round(rg.pct) })];
-        return rg.pedidos !== undefined ? [`${n}: ${t("cu.tj.pedidos", { n: rg.pedidos.toLocaleString() })}`] : [];
-      })
-    : (s.ventanas ?? []).flatMap((v) => {
-        if (v.pct !== null) return [t("cu.tj.resVentana", { ventana: nombreVentanaMin(v.id), pct: Math.round(v.pct) })];
-        return v.pedidos !== undefined ? [t("cu.tj.pedidos", { n: v.pedidos.toLocaleString() })] : [];
-      });
-  return partes.length ? partes.join(", ") : null;
-}
-
-/**
- * Lo que va en la línea de una tarjeta chica, en una sola línea separada con « · »: lo agotado primero (con ícono y en palabras), después el cupo
- * que queda y el plan. Lo agotado no se repite en el cupo, y un «sin datos» no sale junto a un «agotado».
- */
-function ResumenChica({ s, plan, sinDatos }: { s: SuscripcionCupo | undefined; plan?: string; sinDatos: string }) {
+function CupoChico({ s, sinDatos }: { s: SuscripcionCupo | undefined; sinDatos: string }) {
   const r = s ? resumenSusc(s, Date.now() / 1000) : null;
+  const grupos = s?.grupos?.filter((g) => g.ventanas.length || resumenGrupo(g, Date.now() / 1000).estado === "marcado") ?? [];
+  if (grupos.length)
+    return (
+      <>
+        {grupos.map((g) => {
+          const rg = resumenGrupo(g, Date.now() / 1000);
+          return (
+            <div key={g.id} className="cu-mini">
+              <span className="cu-mini-n">{nombreGrupoCorto(g)}</span>
+              {rg.estado === "marcado" ? <Pildora nivel="marcado">{textoEstado(rg)}</Pildora> : <div className="cu-par">{g.ventanas.map((v) => <LimiteCupo key={v.id} v={v} nombre={nombreCarril(v.id)} />)}</div>}
+            </div>
+          );
+        })}
+      </>
+    );
   const agotado = r !== null && (r.nivel === "lleno" || r.nivel === "parcial");
-  const cupo = cupoEnUnaLinea(s, r);
-  // Lo que sigue a lo agotado, en texto: el cupo que queda y el plan.
-  const resto: string[] = [];
-  if (cupo) resto.push(cupo);
-  else if (!agotado && !plan) resto.push(sinDatos);
-  if (plan) resto.push(t("cu.tj.resPlan", { plan }));
-  // El « ·» va pegado a lo agotado, dentro de su tramo: así una línea que se parte no deja el separador al principio de la siguiente.
+  const ventanas = s?.ventanas ?? [];
   return (
     <>
-      {agotado ? (
-        <span className="cu-chica-sin">
-          <Ban size={12} strokeWidth={2.2} aria-hidden="true" />
-          {textoSusc(r, s?.grupos)}
-          {resto.length ? "\u00a0·" : null}
-        </span>
-      ) : null}
-      {resto.map((p, i) => (
-        <Fragment key={i}>
-          {i === 0 ? (agotado ? " " : null) : "\u00a0· "}
-          {p}
-        </Fragment>
-      ))}
+      {agotado && !ventanas.length ? <Pildora nivel={r.nivel}>{textoSusc(r, s?.grupos)}</Pildora> : null}
+      {ventanas.length ? <Carriles ventanas={ventanas} /> : agotado ? null : <span className="cu-sin">{sinDatos}</span>}
     </>
   );
 }
@@ -645,7 +623,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
             />
           </div>
         ) : (
-          <Chica id="google" opc="cu.google" nombre={t("cu.google")} estado={estadoProv(cuentas?.agy)} resumen={<ResumenChica s={google} sinDatos={sinDatosTxt(uso)} />} ayuda={<Ayuda lineas={AYUDA_GOOGLE} />}>
+          <Chica id="google" opc="cu.google" nombre={t("cu.google")} estado={estadoProv(cuentas?.agy)} resumen={<CupoChico s={google} sinDatos={sinDatosTxt(uso)} />} ayuda={<Ayuda lineas={AYUDA_GOOGLE} />}>
             {cupoGoogle}
             <Conectar id="google" c={cuentas?.agy} como={t("cu.comoGoogle")} alMirar={mirar} />
             {lista ? <AgregarCuenta proveedor="google" alCambiar={alCambiarCuentas} /> : null}
@@ -677,7 +655,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
             opc="cu.chatgpt"
             nombre={t("cu.chatgpt")}
             estado={estadoProv(cuentas?.codex ?? (cuentas ? { instalado: false, logueado: false, cuenta: null, error: null } : undefined))}
-            resumen={<ResumenChica s={chatgpt} sinDatos={!leyendoCupos(uso) && cuentas?.codex?.logueado ? t("cu.chatgptSinUso") : sinDatosTxt(uso)} />}
+            resumen={<CupoChico s={chatgpt} sinDatos={!leyendoCupos(uso) && cuentas?.codex?.logueado ? t("cu.chatgptSinUso") : sinDatosTxt(uso)} />}
             ayuda={<Ayuda lineas={["cu.ayuda.chatgpt1"]} antes={chatgpt?.ventanas?.length ? null : t("cu.chatgptSinCupo")} />}
           >
             {chatgpt?.ventanas?.length ? <Ventanas vs={chatgpt.ventanas} /> : null}
@@ -924,10 +902,11 @@ function TarjetaOpencode({ uso, perfiles, lista, alCambiar, detalleDe }: { uso: 
     <Chica
       id="opencode"
       opc="cu.opencode"
-      nombre={go ? `${t("cu.opencode")} ${nombrePlanOc(plan)}` : t("cu.opencode")}
+      nombre={t("cu.opencode")}
       estado={estado ? estadoProv(estado) : null}
       abreCon={["ajustes.ocPlan", "cu.opencodeGo"]}
-      resumen={<ResumenChica s={s} plan={nombrePlanOc(plan)} sinDatos={sinDatosTxt(uso)} />}
+      plan={nombrePlanOc(plan)}
+      resumen={<CupoChico s={s} sinDatos={sinDatosTxt(uso)} />}
       ayuda={ayuda}
     >
       {deSiempre}
@@ -954,7 +933,7 @@ function TarjetaNvidia({ uso }: { uso: Uso | null }) {
   const s = conDatos(uso) ? uso.suscripciones?.find((x) => x.id === "nvidia-nim") : undefined;
   const estado: EstadoProv | null = e ? (e.hayClave ? { texto: t("cu.nvidia.conClave"), tono: "ok" } : { texto: t("cu.nvidia.sinClave") }) : null;
   return (
-    <Chica id="nvidia" opc="cu.nvidia" nombre={t("cu.nvidia")} estado={estado} resumen={e && !e.hayClave ? null : <ResumenChica s={s} sinDatos={t("cu.tj.sinUsoCorto")} />} ayuda={<Ayuda lineas={["cu.nvidia.libreQue", "cu.nvidia.contados", "cu.nvidia.mas"]} antes={e && !e.hayClave && !s?.grupos?.length ? t("cu.nvidia.sinClaveQue") : null} />}>
+    <Chica id="nvidia" opc="cu.nvidia" nombre={t("cu.nvidia")} estado={estado} resumen={e && !e.hayClave ? null : <CupoChico s={s} sinDatos={t("cu.tj.sinUsoCorto")} />} ayuda={<Ayuda lineas={["cu.nvidia.libreQue", "cu.nvidia.contados", "cu.nvidia.mas"]} antes={e && !e.hayClave && !s?.grupos?.length ? t("cu.nvidia.sinClaveQue") : null} />}>
       {s?.grupos?.length ? s.grupos.map((g) => <Grupo key={g.id} g={g} />) : e && !e.hayClave ? null : <div className="cu-sin">{t("cu.nvidia.sinUso")}</div>}
       {e && !e.hayClave ? (
         <Boton className="cu-poner-clave" primario onClick={() => irA("opencode", "ajustes.nimClave", true)}>
