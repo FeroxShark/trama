@@ -138,6 +138,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "resumen.web": "consultó la web {n} veces",
   "resumen.delego1": "delegó una tarea",
   "resumen.delego": "delegó {n} tareas",
+  "resumen.skill1": "cargó una skill",
+  "resumen.skills": "cargó {n} skills",
   "resumen.otra1": "usó otra herramienta",
   "resumen.otras": "usó {n} herramientas más",
   "resumen.fondo1": "terminó una tarea de fondo",

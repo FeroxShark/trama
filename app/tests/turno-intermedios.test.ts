@@ -36,7 +36,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
-const { pintorAviso, Turno } = await import("../src/hilo/Turno.tsx");
+const { pintorAviso, trabajoEntreSkills, Turno } = await import("../src/hilo/Turno.tsx");
 type Mensaje = import("../src/datos/contrato.ts").Mensaje;
 
 test("al vencer la caché, el reloj vacía el texto y el estilo oculta también las acciones", () => {
@@ -90,6 +90,26 @@ test("un solo texto (la respuesta): una línea de resumen seguida de la respuest
   const html = pintar([yo(0, "x", 1), el(1, "", ["Read: a"], 2), el(2, "Listo.", [], 3)]);
   assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
   assert.match(html, /Leyó un archivo.*2 s.*Listo\./);
+});
+
+test("la tarjeta de skill conserva su lugar y el resumen junta ambos tramos del turno", () => {
+  cambiarIdioma("es");
+  const items = turnos([
+    yo(0, "mirá el índice", 100),
+    el(1, "Primero leo el log.", ["Read: log", "Skill: revisar"], 105),
+    yo(2, "Base directory for this skill: /ejemplo/revisar\nInstrucciones", 110),
+    el(3, "Listo.", ["Read: indice"], 120),
+    yo(4, "otro pedido", 130),
+    el(5, "Corregido.", ["Edit: indice"], 140),
+  ]);
+  const previos = trabajoEntreSkills(items);
+  const html = renderToStaticMarkup(h("div", null, items.map((x) =>
+    x.tipo === "turno" ? h(Turno, { key: x.key, t: x, vivo: false, enCurso: false, trabajoPrevio: previos.get(x.key) }) :
+      x.tipo === "sistema" && x.s.clase === "skill" ? h("aside", { key: x.key }, x.s.dato) : null,
+  )));
+  assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 2);
+  assert.match(html, /Primero leo el log\..*<aside>revisar<\/aside>.*Leyó 2 archivos, cargó una skill.*20 s.*Listo\./);
+  assert.match(html, /Editó un archivo.*10 s.*Corregido\./);
 });
 
 test("turnos(): `orden` lleva cada texto con las herramientas que usó después, el que contesta incluido", () => {

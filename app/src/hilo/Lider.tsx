@@ -94,7 +94,7 @@ import { leerMensajeRevision, REVISOR_DEFECTO } from "../../electron/revision-pl
 import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
 import { MaquinaDelChat } from "./maquina-chat";
-import { Hora, pintorAviso, Turno } from "./Turno";
+import { Hora, pintorAviso, trabajoEntreSkills, Turno } from "./Turno";
 import { PuntoTurno } from "./Punto";
 import { puntoDeTurno } from "./punto-logica";
 import { Marca } from "./Marca";
@@ -2164,6 +2164,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
   const desde = pedido?.tipo === "yo" ? pedido.ts : null;
   const esperaTerminal = ocupado && !app && !pasando && enCurso < 0;
   const reloj = useMemo(() => esperaTerminal && desde !== null ? pintorDura(desde) : null, [esperaTerminal, desde]);
+  const trabajoPrevio = useMemo(() => trabajoEntreSkills(items), [items]);
   return (
     <>
       {items.map((x, i) =>
@@ -2180,7 +2181,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
           <Fragment key={x.key}>
             <Marca k={x.key} />
             {/* El líder de la app tiene su línea en HaceChat. El de terminal usa la del turno. */}
-            <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
+            <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} trabajoPrevio={trabajoPrevio.get(x.key)} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
             {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
             {x.texto && i !== enCurso ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}

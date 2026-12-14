@@ -143,6 +143,8 @@ export const en = {
   "resumen.web": "used the web {n} times",
   "resumen.delego1": "delegated a task",
   "resumen.delego": "delegated {n} tasks",
+  "resumen.skill1": "loaded a skill",
+  "resumen.skills": "loaded {n} skills",
   "resumen.otra1": "used another tool",
   "resumen.otras": "used {n} other tools",
   "resumen.fondo1": "finished a background task",

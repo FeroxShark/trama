@@ -58,11 +58,41 @@ export function Hora({ ts, dura = null, der = false }: { ts: number; dura?: numb
   );
 }
 
+type TramoTurno = Extract<Item, { tipo: "turno" }>;
+
+/** La tarjeta de skill queda en su lugar, entre los tramos del mismo turno. */
+export function trabajoEntreSkills(items: Item[]): Map<string, TramoTurno[] | null> {
+  const trabajo = new Map<string, TramoTurno[] | null>();
+  let tramos: TramoTurno[] = [];
+  let entreSkills = false;
+  for (const item of items) {
+    if (item.tipo === "turno") {
+      const previo = entreSkills ? tramos.at(-1) : undefined;
+      if (previo) {
+        trabajo.set(previo.key, null);
+        trabajo.set(item.key, tramos.slice());
+        tramos.push(item);
+      } else {
+        tramos = [item];
+      }
+      entreSkills = false;
+    } else if (item.tipo === "sistema" && item.s.clase === "skill") {
+      entreSkills = true;
+    } else {
+      tramos = [];
+      entreSkills = false;
+    }
+  }
+  return trabajo;
+}
+
 type PropsTurno = {
-  t: Extract<Item, { tipo: "turno" }>;
+  t: TramoTurno;
   vivo: boolean;
   /** Los líderes pasan si el turno está en curso. La vista de un worker omite esta propiedad. */
   enCurso?: boolean;
+  /** Trabajo de los tramos anteriores a una tarjeta de skill. `null` lo pasa al último tramo. */
+  trabajoPrevio?: TramoTurno[] | null;
   /** De quién es el turno (el id del worker): su frase tierna es la misma que en su fila. */
   semilla?: string;
   /** Está razonando ahora (un líder de la app): el bloque dice "Pensando…". */
@@ -92,8 +122,9 @@ function MarcaFin({ fin }: { fin: FinVisto }) {
  * `turnos()` arma objetos nuevos en cada pasada (con el stream, una por frame):
  * se compara lo que se pinta para que sólo se repinte el turno que cambió.
  */
-const igual = ({ t: a, vivo: va, enCurso: ca, pensando: pa, razon: ra, fin: fa }: PropsTurno, { t: b, vivo: vb, enCurso: cb, pensando: pb, razon: rb, fin: fb }: PropsTurno) =>
+const igual = ({ t: a, vivo: va, enCurso: ca, pensando: pa, razon: ra, fin: fa, trabajoPrevio: ta }: PropsTurno, { t: b, vivo: vb, enCurso: cb, pensando: pb, razon: rb, fin: fb, trabajoPrevio: tb }: PropsTurno) =>
   va === vb &&
+  ta === tb &&
   fa?.estado === fb?.estado &&
   fa?.dura === fb?.dura &&
   ca === cb &&
@@ -150,7 +181,7 @@ export const Turno = memo(function Turno(p: PropsTurno) {
 }, igual);
 
 /** El chat conserva los textos intermedios y agrupa todas las herramientas del turno en una sola línea. */
-function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin }: PropsTurno) {
+function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio }: PropsTurno) {
   useIdioma();
   const tierno = useTiernos();
   const [abierto, setAbierto] = useState(MODO.captura === "lider-pensando" && MODO.variante === "abierto");
@@ -164,18 +195,20 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin }: Pr
     else if (vivo) seguir(u, seg);
     abrio.current = true;
   });
-  const reloj = useMemo(() => (vivo && turno.desde !== null ? pintorDura(turno.desde) : null), [vivo, turno.desde]);
+  const desde = trabajoPrevio?.[0]?.desde ?? turno.desde;
+  const reloj = useMemo(() => (vivo && desde !== null ? pintorDura(desde) : null), [vivo, desde]);
   const textos = turno.orden?.filter((p) => p.texto).map((p) => p.texto) ?? [...(turno.cerrados ?? []), ...(turno.texto ? [turno.texto] : [])];
   const intercalado = textos.length > 1;
-  const pasos = intercalado ? (turno.orden ?? turno.pasos).filter((p) => p.usos.length) : turno.pasos;
-  const pens = pensamientosDe(turno);
+  const pasosActuales = intercalado ? (turno.orden ?? turno.pasos).filter((p) => p.usos.length) : turno.pasos;
+  const pasos = trabajoPrevio ? [...trabajoPrevio.flatMap((tramo) => tramo.pasos.filter((p) => p.usos.length)), ...pasosActuales] : pasosActuales;
+  const pens = trabajoPrevio ? [...trabajoPrevio.flatMap(pensamientosDe), ...pensamientosDe(turno)] : pensamientosDe(turno);
   const hayTrabajo = pasos.length > 0 || pens.length > 0;
-  const resumen = enCurso ? "" : resumenPasos(pasos.flatMap((p) => p.usos)) || t(pasos.length ? "turno.trabajoSolo" : "turno.penso");
-  const dura = fin?.dura ?? (turno.desde !== null && turno.hasta !== null ? turno.hasta - turno.desde : null);
+  const resumen = enCurso || trabajoPrevio === null ? "" : resumenDeLider(pasos) || t(pasos.length ? "turno.trabajoSolo" : "turno.penso");
+  const dura = fin?.dura ?? (desde !== null && turno.hasta !== null ? turno.hasta - desde : null);
   const actual = vivo ? pasoActual(pasos) : null;
   const detalle = actual ? [actual.nombre, actual.texto].filter(Boolean).join(" · ") + (actual.veces > 1 ? ` ×${actual.veces}` : "") : "";
   const estado = razon ? (enCurso ? "vivo" : "fin") : undefined;
-  const trabajo = (vivo || (!enCurso && hayTrabajo)) ? (
+  const trabajo = trabajoPrevio !== null && (vivo || (!enCurso && hayTrabajo)) ? (
     <div className="trabajo">
       <LineaPasos abierto={abierto && hayTrabajo} alAbrir={hayTrabajo ? setAbierto : undefined}>
         {vivo ? (
@@ -196,7 +229,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin }: Pr
           {pens.length ? <li><Pensado items={pens} vivo={false} /></li> : null}
           {pasos.map((p, i) => (
             <li key={i}>
-              {!intercalado && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
+              {!intercalado && !trabajoPrevio && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
               {agrupar(p.usos).map((g, k) => <Llamada key={k} g={g} estado={estado} />)}
             </li>
           ))}
@@ -216,6 +249,16 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin }: Pr
       {!enCurso && turno.hasta !== null && (textos.length || hayTrabajo) ? <Hora ts={turno.hasta} dura={dura} /> : null}
     </>
   );
+}
+
+function resumenDeLider(pasos: Paso[]): string {
+  const usos = pasos.flatMap((p) => p.usos);
+  const otros = usos.filter((u) => u.nombre !== "Skill");
+  const n = usos.length - otros.length;
+  const base = resumenPasos(otros);
+  const skills = n === 0 ? "" : n === 1 ? t("resumen.skill1") : t("resumen.skills", { n });
+  const resumen = [base, skills].filter(Boolean).join(", ");
+  return resumen.charAt(0).toUpperCase() + resumen.slice(1);
 }
 
 /** Un turno con un solo texto: el trabajo colapsado ("Trabajó 12 m") y lo que contestó. */
