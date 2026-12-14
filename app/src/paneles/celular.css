@@ -30,6 +30,20 @@
   color: var(--apagado);
   font-size: var(--letra-4);
 }
+.cel-guia {
+  margin-bottom: var(--esp-3);
+}
+.cel-guia-b {
+  min-height: 2rem;
+  color: var(--texto);
+  font-weight: 500;
+}
+.cel-guia-t {
+  margin-top: var(--esp-1-5);
+}
+.cel-guia-t .cel-pasos {
+  margin-bottom: var(--esp-2);
+}
 .cel-pasos {
   display: flex;
   flex-direction: column;

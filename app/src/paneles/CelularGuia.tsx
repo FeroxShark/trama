@@ -1,7 +1,8 @@
 // Ajustes > Celular: lo que explica y muestra el estado, sin tocar el borrador (eso sigue en AjustesEditar.tsx):
 // el estado "escuchando" con su dirección, los tres pasos para conectar el teléfono (con el QR, generado acá, de la dirección)
 // y el renglón de cada dispositivo (sistema, IP de la tailnet y la última vez que entró).
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { copiarConAviso } from "../copiar";
 import type { AccesoCelular } from "../datos/paneles";
 import { t } from "../i18n";
@@ -81,8 +82,32 @@ export function EstadoEscucha({ activo, url, aplicando }: { activo: boolean; url
   );
 }
 
+/**
+ * La guía para conectar el teléfono (los pasos y, abajo, lo que se le pase): abierta mientras no haya ningún celular conectado y
+ * plegada detrás de su título cuando ya hay uno. Lo que la persona toque manda sobre eso.
+ */
+export function GuiaCelular({ conectado, url, children }: { conectado: boolean; url: string | undefined; children?: ReactNode }) {
+  const [elegida, setElegida] = useState<boolean | null>(null);
+  const abierta = elegida ?? !conectado;
+  const id = useId();
+  return (
+    <div className="pn-como cel-guia" data-abierta={abierta ? "" : undefined}>
+      <button type="button" className="pn-como-b cel-guia-b" aria-expanded={abierta} aria-controls={id} onClick={() => setElegida(!abierta)}>
+        <span>{t("ajustes.celGuia")}</span>
+        <ChevronDown className="pn-como-f" size={14} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {abierta ? (
+        <div id={id} className="cel-guia-t">
+          <PasosCelular url={url} />
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Los tres pasos. El tercero lleva la dirección y el QR cuando trama está escuchando. */
-export function PasosCelular({ url }: { url: string | undefined }) {
+function PasosCelular({ url }: { url: string | undefined }) {
   return (
     <ol className="cel-pasos" aria-label={t("ajustes.celGuia")}>
       <li className="cel-paso">

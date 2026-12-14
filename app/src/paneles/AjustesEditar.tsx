@@ -9,7 +9,7 @@ import { Cat } from "./AjustesNav";
 import { PanelCargando } from "./PanelCargando";
 import { declarar } from "./ajustes-nav";
 import { Plus, X } from "lucide-react";
-import { type Aplicando, detalleAcceso, EstadoEscucha, PasosCelular } from "./CelularGuia";
+import { type Aplicando, detalleAcceso, EstadoEscucha, GuiaCelular } from "./CelularGuia";
 import { PUERTO_MAX, PUERTO_MIN } from "../../electron/valida-ajustes";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type EstadoRemoto } from "../datos/paneles";
@@ -271,7 +271,9 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
     <section className="pn-sec pn-edita" ref={sec} data-celular aria-busy={aplicando ? true : undefined}>
       <EstadoEscucha activo={e.activo} url={escucha} aplicando={aplicando} />
       <div data-opc="ajustes.celGuia">
-        <PasosCelular url={e.activo ? escucha : undefined} />
+        <GuiaCelular conectado={b.dispositivos.some((d) => visto.has(d))} url={e.activo ? escucha : undefined}>
+          <Fijo k="ajustes.celularIntro" bloque className="pn-nota pn-intro" />
+        </GuiaCelular>
       </div>
       {e.activo && e.avisoHttps ? (
         <div className="pn-nota" role="status">
@@ -284,7 +286,6 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
           )}
         </div>
       ) : null}
-      <Fijo k="ajustes.celularIntro" bloque className="pn-nota pn-intro" />
 
       <Dato nombre="ajustes.celAcceso" que="ajustes.celAccesoQue">
         <div className="pn-sel">
