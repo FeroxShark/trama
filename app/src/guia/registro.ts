@@ -154,7 +154,6 @@ export const GUIAS: readonly Guia[] = [
     paso("estadisticas", "periodo", ".pn-cab", { lado: "abajo" }),
     paso("estadisticas", "cifras", ".pn-cifras", { lado: "abajo" }),
     paso("estadisticas", "dias", ".pn-barras", { lado: "arriba" }),
-    paso("estadisticas", "tendencia", ".pn-tabla", { lado: "arriba" }),
   ]),
   guia("tablero", 2, [
     paso("tablero", "vistas", ".tb-vistas", { lado: "abajo" }),

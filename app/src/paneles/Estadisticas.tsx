@@ -213,48 +213,6 @@ export function Estadisticas() {
         <Barras dias={r.porDia} valor={(d) => d.n} texto={String} tip={(d) => corridas(d.n)} ahora={ahora} />
       </section>
 
-      <section className="pn-sec">
-        <h2 className="pn-h">{t("est.tendencia")}</h2>
-        <div className="pn-tabla">
-          <span className="pn-t-q">
-            {t("est.promedio", { hay: fijo.tendencia.dias < 7 ? t("est.hay", { n: decimal(fijo.tendencia.dias) }) : "" })}
-          </span>
-          {fijo.tendencia.anterior ? (
-            <>
-              <Comparacion
-                nombre={t("est.corridas")}
-                a={decimal(fijo.tendencia.actual.n)}
-                b={decimal(fijo.tendencia.anterior.n)}
-                c={cambio(fijo.tendencia.actual.n, fijo.tendencia.anterior.n)}
-              />
-              <Comparacion
-                nombre={t("est.tokens")}
-                a={tokens(fijo.tendencia.actual.tokens)}
-                b={tokens(fijo.tendencia.anterior.tokens)}
-                c={cambio(fijo.tendencia.actual.tokens, fijo.tendencia.anterior.tokens)}
-              />
-            </>
-          ) : (
-            <span className="pn-t-falta">
-              {t("est.porDiaFalta", { c: decimal(fijo.tendencia.actual.n), t: tokens(fijo.tendencia.actual.tokens), faltan })}
-            </span>
-          )}
-          <span className="pn-t-q">
-            {t("est.semana", { f: diaMes(fijo.semanas.lunes) })}
-          </span>
-          {fijo.semanas.aLaAltura && fijo.semanas.pasada ? (
-            <>
-              <Semana nombre={t("est.corridas")} a={fijo.semanas.actual} b={fijo.semanas.aLaAltura} entera={fijo.semanas.pasada} k="n" />
-              <Semana nombre={t("est.tokens")} a={fijo.semanas.actual} b={fijo.semanas.aLaAltura} entera={fijo.semanas.pasada} k="tokens" />
-            </>
-          ) : (
-            <span className="pn-t-falta">
-              {t("est.semanaFalta", { c: corridas(fijo.semanas.actual.n), t: tokens(fijo.semanas.actual.tokens), faltan })}
-            </span>
-          )}
-        </div>
-      </section>
-
       <Cuota q={fijo.cuota} ahora={ahora} desde={desde} />
 
       <section className="pn-sec">
@@ -330,31 +288,6 @@ function Flecha({ c, puntos, children }: { c: number | null; puntos?: boolean; c
         {texto}
       </Pastilla>
     </Tooltip>
-  );
-}
-
-function Comparacion({ nombre, a, b, c }: { nombre: string; a: string; b: string; c: number | null }) {
-  return (
-    <>
-      <span className="pn-t-n">{nombre}</span>
-      <span className="pn-num">{a}</span>
-      <span className="pn-num pn-tok">{t("est.antes", { v: b })}</span>
-      <span className="pn-num pn-cambio">{signo(c)}</span>
-    </>
-  );
-}
-
-function Semana({ nombre, a, b, entera, k }: { nombre: string; a: Suma; b: Suma; entera: Suma; k: keyof Suma }) {
-  const f = k === "n" ? String : tokens;
-  return (
-    <>
-      <span className="pn-t-n">{nombre}</span>
-      <span className="pn-num">{f(a[k])}</span>
-      <span className="pn-num pn-tok" data-tip={t("est.semanaEntera", { v: f(entera[k]) })}>
-        {t("est.antesEntera", { b: f(b[k]), e: f(entera[k]) })}
-      </span>
-      <span className="pn-num pn-cambio">{signo(cambio(a[k], b[k]))}</span>
-    </>
   );
 }
 
