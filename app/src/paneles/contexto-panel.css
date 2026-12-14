@@ -700,7 +700,8 @@
 .cp-sw-p {
   position: absolute;
   top: 0.25rem;
-  left: 1.25rem;
+  left: 0.25rem;
+  translate: 1rem 0;
   display: grid;
   width: 1rem;
   height: 1rem;
@@ -708,10 +709,10 @@
   border-radius: var(--radio-pastilla);
   background: var(--acento-texto);
   color: var(--azul-palido);
-  transition: left var(--t-snappy);
+  transition: translate var(--t-snappy);
 }
 .cp-sw[aria-checked="false"] .cp-sw-p {
-  left: 0.25rem;
+  translate: none;
   background: var(--txt-1);
   color: var(--sup-1);
 }
