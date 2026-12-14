@@ -1,29 +1,12 @@
 /* Vista B3 en vivo: Chat del líder + divisor arrastrable + Canvas interactivo de flujo + Inspector/Contexto.
    Sólo tokens de src/tokens.css; medidas en rem; cada estado lleva color + ícono + palabra. */
 
-/* Cabecera del líder: chips de contexto y caché (19k · ⚡ 4m) a la izquierda junto al título. */
+/* Cabecera del líder: el anillo de contexto y el chip de caché (⚡ 4m). */
 .lider-resumen-cab {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1-5);
   flex: none;
-}
-.lider-ctx-anillo {
-  position: relative;
-  display: grid;
-  width: 1.5rem;
-  height: 1.5rem;
-  place-items: center;
-  border-radius: var(--r-cap);
-}
-.lider-ctx-anillo::after {
-  position: absolute;
-  content: "";
-  inset: -0.25rem;
-}
-.lider-ctx-anillo:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: 2px;
 }
 .lider-resumen-cab .cache {
   display: inline-flex;

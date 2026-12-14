@@ -159,6 +159,8 @@ type Props = {
   mostrar?: (m: Mensaje) => Mensaje | null;
   /** Lo que se ofrece cuando uno sin proceso no se puede retomar: el botón de archivarlo (o de quitarlo). */
   archivar?: ReactNode;
+  /** La vista pone arriba la cabecera del líder, con el anillo de contexto y el «⚡». */
+  conCabecera?: boolean;
 };
 
 /** Por qué no se pudo retomar, en criollo. */
@@ -186,7 +188,7 @@ function estadoInicialCambio(): EstadoCambioCompactado {
   return REPOSO;
 }
 
-export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar }: Props) {
+export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
   const corrige = useCorrector();
   const sid = l?.id ?? "";
   const cierreCupo = useCierre(sid);
@@ -1586,13 +1588,16 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   );
 
   const alMedio = !l && !items.length && !partio;
+  // La cabecera de la vista ya lleva el anillo de contexto y el «⚡» de este líder (flujo/ResumenLiderCab): acá no se repiten.
+  // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
+  const enCabecera = conCabecera && !!l;
 
   return (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes, si duerme o cayó). Un líder nuevo no tiene nada. */}
       {l ? (
         <div className="lider-linea" data-desliza>
-          {!ocupado && cache ? (
+          {enCabecera ? null : !ocupado && cache ? (
             <Reloj pintor={cache} className="cache" />
           ) : !ocupado && cacheSinTtl ? (
             <CacheSinTtl modelo={l.modelo} />
@@ -1909,7 +1914,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               </div>
               <span className="esp" />
               <div className="barra-der">
-              <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />
+              {enCabecera ? null : <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />}
               {app && ocupado ? (
                 <button type="button" className="btn2 caja-parar" data-quieto={sinNovedad !== null ? "" : undefined} disabled={vivo.parando} onClick={parar}>
                   {vivo.parando ? tr("accion.parando") : tr("accion.parar")}
@@ -1966,7 +1971,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           <div className="caja lider-ajeno">
             <span>{tr("lider.ajeno")}</span>
             <span className="esp" />
-            <Contexto sid={sid} modelo={l?.modelo ?? null} vence={l?.cache_vence ?? null} />
+            {enCabecera ? null : <Contexto sid={sid} modelo={l?.modelo ?? null} vence={l?.cache_vence ?? null} />}
           </div>
         )}
         {errorCaja ? <div className="caja-error" role="alert">{errorCaja}</div> : null}

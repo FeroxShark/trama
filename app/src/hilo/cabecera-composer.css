@@ -113,6 +113,38 @@
   background: var(--capa-tile);
 }
 
+/* El anillo de contexto de la cabecera (el de `Contexto`). Su detalle abre hacia abajo y se cuelga de la cabecera, no del anillo:
+   con el chat angosto, colgado del anillo (que queda a la izquierda de las píldoras) se cortaba contra el borde del panel. */
+.migas:has(.ruta-sub) {
+  position: relative;
+}
+.migas .ctx-w {
+  position: static;
+}
+.migas .ctx-det {
+  top: calc(100% - var(--esp-1-5));
+  right: var(--esp-3);
+  bottom: auto;
+  transform-origin: top center;
+}
+.migas .ctx {
+  position: relative;
+}
+.migas .ctx::before {
+  position: absolute;
+  content: "";
+  inset: -0.25rem;
+}
+@media (max-width: 35rem) {
+  /* En el celular, del ancho de la pantalla. */
+  .migas .ctx-det {
+    right: var(--esp-2);
+    left: var(--esp-2);
+    width: auto;
+    min-width: 0;
+  }
+}
+
 /* ---- Worker: el pie lleva sólo la duración; puesto y rama, en el ⓘ ---- */
 .meta .pie-dur {
   display: inline-flex;

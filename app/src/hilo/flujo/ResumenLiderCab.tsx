@@ -1,14 +1,15 @@
-// Resumen de contexto (un anillo; la cifra, en su tooltip) y caché ("⚡ 4m" o "⚡ ?") para la cabecera del chat del líder.
+// El contexto (el anillo de `Contexto`: la cifra en su tooltip, el detalle con clic) y el caché ("⚡ 4m" o "⚡ ?") de la cabecera del chat
+// del líder. Es el único lugar de los dos: con esta cabecera, ni la caja ni la línea de arriba del chat los repiten.
 // Se actualiza por frame vía `contextoVivo` sin repintar durante el streaming.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Lider } from "../../datos/contrato";
 import { cacheAplica, cacheSinTtlDe } from "../../../electron/cache";
 import { CacheSinTtl, Reloj } from "../../barra/piezas";
 import { tokens as tokensCorto } from "../../paneles/resumen";
-import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import { pintorCache } from "../../tiempo";
-import { Anillo, Tooltip } from "../../ui/apoyo";
+import { MODO } from "../../modo";
+import { Contexto } from "../Contexto";
 import { cuenta, umbralDeLider, ventanaDe, ventanaDicha } from "../contexto-logica";
 import { contextoDe, escucharContexto, leerUmbral, suscribirContexto, suscribirUmbral, umbralLeido } from "../contextoVivo";
 
@@ -34,26 +35,18 @@ export function useResumenContextoLider(lider: Lider | null) {
 
 export function ResumenLiderCab({ lider }: { lider: Lider | null }) {
   useIdioma();
-  const ctx = useResumenContextoLider(lider);
   const cache = useMemo(() => {
-    if (!lider || lider.ocupado) return null;
+    if (!lider || lider.ocupado || lider.subagentes) return null;
     if (lider.cache_vence === null || !cacheAplica(lider.modelo)) return null;
     return pintorCache(lider.id, lider.cache_vence, lider.cache_ttl_s, false);
   }, [lider]);
-  const sinTtl = Boolean(lider && !lider.ocupado && !cache && cacheSinTtlDe(lider.modelo));
+  const sinTtl = Boolean(lider && !lider.ocupado && !lider.caido && !lider.subagentes && lider.actividad > 0 && !cache && cacheSinTtlDe(lider.modelo));
 
-  if (!lider || (!ctx.textoCorto && !cache && !sinTtl)) return null;
+  if (!lider) return null;
 
   return (
     <span className="lider-resumen-cab">
-      {ctx.textoCorto ? (
-        // La cifra va en el tooltip; el aviso de ventana casi llena sigue en el anillo de la caja.
-        <Tooltip texto={`${t("contexto.tip", { pct: ctx.pct })} · ${ctx.textoCorto}`} lado="abajo">
-          <span className="lider-ctx-anillo" tabIndex={0}>
-            <Anillo fraccion={ctx.pct / 100} tamano={16} tono="neutro" etiqueta={`${t("contexto.tip", { pct: ctx.pct })} · ${ctx.textoCorto}`} />
-          </span>
-        </Tooltip>
-      ) : null}
+      <Contexto key={lider.id} sid={lider.id} modelo={lider.modelo} vence={lider.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />
       {cache ? <Reloj pintor={cache} className="cache" /> : sinTtl ? <CacheSinTtl modelo={lider.modelo} /> : null}
     </span>
   );

@@ -70,10 +70,10 @@ export const GUIAS: readonly Guia[] = [
       paso("lider", "charla", ".hilo .conv-zona", { lado: "izquierda" }),
       paso("lider", "tablero", dg("dejado-tablero"), { lado: "arriba", desde: 2 }),
       paso("lider", "fondo", dg("fondo"), { lado: "arriba", desde: 2 }),
-      paso("lider", "contexto", ".caja .ctx", { lado: "arriba" }),
+      paso("lider", "contexto", ".migas .ctx", { lado: "abajo" }),
       paso("lider", "cuenta", dg("cuenta-lider"), { lado: "arriba", desde: 2 }),
     ],
-    ".hilo .caja .ctx",
+    ".hilo .migas .ctx",
   ),
   // La caja donde se escribe (líder nuevo o abierto).
   guia(

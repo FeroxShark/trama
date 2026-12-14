@@ -360,6 +360,7 @@ export function Vista({
                 <ChatLider
                   key={lider?.id ?? "nuevo"}
                   l={lider}
+                  conCabecera
                   alCreado={alLiderCreado}
                   alNuevo={alLiderNuevo}
                   lideres={lideres}
@@ -408,6 +409,7 @@ export function Vista({
           <ChatLider
             key={lider?.id ?? "nuevo"}
             l={lider}
+            conCabecera
             alCreado={alLiderCreado}
             alNuevo={alLiderNuevo}
             lideres={lideres}
