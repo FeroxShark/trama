@@ -1,5 +1,5 @@
 // Las piezas de «menos texto y más apoyo visual» (~/diseno): anillo de porcentaje, pastilla de estado, tooltip y ⓘ. Sin textos propios
-// salvo el nombre del ⓘ. La lógica sin React está en apoyo-logica.ts; los estilos, en apoyo.css.
+// salvo el nombre del ⓘ. La lógica sin React está en apoyo-logica.ts; los estilos, en apoyo-estilos.css.
 import { Info as IcInfo, type LucideIcon } from "lucide-react";
 import {
   cloneElement,
@@ -19,7 +19,7 @@ import {
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { controlTip, tonoAuto, ubicar, type Lado, type Tono } from "./apoyo-logica";
-import "./apoyo.css";
+import "./apoyo-estilos.css";
 
 export type { Lado, Tono };
 
@@ -103,7 +103,7 @@ export function Pastilla({ icono: Icono, tono = "neutro", contador, children, cl
 
 // --- Tooltip --------------------------------------------------------------
 
-/** Lo que dura la salida (la misma cifra que `--apoyo-sale` de apoyo.css). */
+/** Lo que dura la salida (la misma cifra que `--apoyo-sale` de apoyo-estilos.css). */
 const SALE_MS = 80;
 
 interface Disparador {
