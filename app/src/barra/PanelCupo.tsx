@@ -12,6 +12,7 @@ import type { Pintor } from "../reloj";
 import { VIEJO_S, pintorVisto } from "../tiempo";
 import { IcAtencion, IcAviso, IcCerrar, IcOk, IcPerfilAgresivo, IcPerfilAhorro, IcPerfilEquilibrado, IcSinCupo } from "../ui/iconos";
 import { LogoCaja, type Proveedor } from "../ui/logos";
+import { Logo } from "../hilo/Logos";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import {
@@ -381,7 +382,12 @@ export function PanelCupo() {
                         <div key={g.clave} className="pc-grupo">
                           {g.nombre || vence ? (
                             <div className="pc-grupo-cab">
-                              {g.nombre ? <span className="pc-grupo-nom">{g.nombre}</span> : null}
+                              {g.nombre ? (
+                                <span className="pc-grupo-nom">
+                                  {g.id === "claude-gpt" ? <Logo empresa="agy" /> : null}
+                                  {g.nombre}
+                                </span>
+                              ) : null}
                               {vence ? (
                                 <span className="pc-sub">{t("pcupo.hastaFecha", { fecha: `${vence.d}/${vence.m}` })}</span>
                               ) : null}

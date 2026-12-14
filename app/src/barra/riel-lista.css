@@ -702,6 +702,10 @@
 .uso-ico .logo-motor {
   overflow: visible;
 }
+.uso-ico .logo-motor[data-logo="agy"] {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
 .uso-par {
   display: flex;
   gap: 0.3125rem;

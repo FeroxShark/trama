@@ -33,7 +33,7 @@ const opcionDe = (m: ModeloDef) =>
       clave: m.clave,
       nombre: m.nombre,
       grupo: m.empresaNombre ?? EMPRESAS[m.empresa],
-      marca: <Logo empresa={m.empresa} />,
+      marca: <Logo empresa={m.empresa} modelo={m.id} />,
       ...columnaDe(m),
       ...(m.rec ? { rec: true } : {}),
       ...(m.local ? { local: true } : {}),

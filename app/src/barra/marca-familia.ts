@@ -17,3 +17,15 @@ export function familiaDe(modelo: string | null | undefined): Familia {
   if (!m) return "otro";
   return PATRONES.find(([, re]) => re.test(m))?.[0] ?? "otro";
 }
+
+/** El logo de motor que le toca a un modelo, por su id: lo de `agy:` (Claude y GPT por el cupo de Google AI Pro) lleva la «G» con la
+ * insignia de Anthropic; Codex/GPT, el de OpenAI; Gemini, su estrella; Fable, el de Anthropic. `null`: el resto sigue como estaba. */
+export type LogoDeMotor = "agy" | "openai" | "google" | "anthropic";
+
+export function logoDeModelo(modelo: string | null | undefined): LogoDeMotor | null {
+  const m = modelo?.trim().toLowerCase() ?? "";
+  if (m.startsWith("agy:")) return "agy";
+  if (m.startsWith("codex:") || /^gpt-\d/.test(m)) return "openai";
+  if (m.startsWith("gemini-")) return "google";
+  return familiaDe(m) === "fable" ? "anthropic" : null;
+}

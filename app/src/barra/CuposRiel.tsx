@@ -16,6 +16,7 @@ import { abrirAjustes } from "../paneles/ajustes-nav";
 import type { Pintor } from "../reloj";
 import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
+import { Logo } from "../hilo/Logos";
 import { LogoProveedor } from "../ui/logos";
 import { AMBAR_DESDE, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
 import { familiaDe } from "./marca-familia";
@@ -102,6 +103,8 @@ const pintorColumnaTip =
 /** El ícono de una columna: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
 function IconoMotor({ c }: { c: ColumnaUso }) {
   if (c.clave.startsWith("claude:modelo:")) return <MarcaFamilia familia={familiaDe(c.nombre)} />;
+  // El cupo de Claude y GPT por Google lleva su logo; Gemini (y lo demás) el del proveedor.
+  if (c.clave === "google:claude-gpt") return <Logo empresa="agy" />;
   return <IconoProveedor id={c.proveedor} />;
 }
 

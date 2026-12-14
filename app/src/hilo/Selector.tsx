@@ -9,7 +9,7 @@ import { Ban, Check, ChevronRight, ChevronUp, Clock, Search } from "lucide-react
 import { t } from "../i18n";
 import { Reserva } from "../i18n/Fijo";
 import { cuandoFuturo } from "../tiempo";
-import { ChipLocal } from "./Logos";
+import { ChipLocal, Logo } from "./Logos";
 import { alTocar } from "./conectar";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import type { EstadoCupo } from "./cupo-modelos.ts";
@@ -443,6 +443,8 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
         onClick={() => tocar(o)}
       >
         <span className="on1">
+          {/* Claude y GPT por Google: la columna de Google los mezcla con Gemini, así que la fila lleva su logo. */}
+          {o.id.startsWith("agy:") ? <Logo empresa="agy" /> : null}
           {o.fuente ? <span style={{ fontFamily: o.fuente }}>{nom}</span> : <span className="on-n">{nom}</span>}
           {o.local ? <ChipLocal /> : null}
         </span>

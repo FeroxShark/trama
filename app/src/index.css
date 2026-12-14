@@ -494,6 +494,11 @@ kbd {
   height: 1.0625rem;
   flex: none;
 }
+/* El de «Claude y GPT por Google» va un punto más grande: tiene que leerse la «G» y su insignia. */
+.logo-motor[data-logo="agy"] {
+  width: 1.1875rem;
+  height: 1.1875rem;
+}
 /* El logo del proyecto (src/barra/Logo.tsx): su ícono o un monograma sobre su tono. */
 .logo-carpeta {
   display: grid;

@@ -938,6 +938,16 @@
 .lista .fila .chip-mod .mf[data-familia="fable"] {
   color: var(--familia-fable);
 }
+/* Los logos (Fable, Codex, Gemini, Claude por Google) necesitan más cuerpo que las formas para leerse. */
+.lista .fila .chip-mod .mf[data-familia="fable"],
+.lista .fila .chip-mod .logo-motor {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.lista .fila .chip-mod .logo-motor[data-logo="agy"] {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
 .lista .fila .chip-mod .mc-c {
   display: none;
 }

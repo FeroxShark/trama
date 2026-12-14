@@ -135,7 +135,7 @@ function opcionesDe(modelos: Modelo[], comoHoy: boolean): Opcion[] {
       nombre: m.nombre,
       desc: descDe(m),
       grupo: GRUPO[m.proveedor],
-      marca: <Logo empresa={c.empresa} />,
+      marca: <Logo empresa={c.empresa} modelo={m.id} />,
       col: c.col,
       colNombre: c.colNombre,
       colMarca: <Logo empresa={c.col === "local" ? "local" : c.empresa} />,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { familiaDe } from "../src/barra/marca-familia.ts";
+import { familiaDe, logoDeModelo } from "../src/barra/marca-familia.ts";
 
 test("familiaDe reconoce Opus, Sonnet, Haiku y Fable por id o nombre sin distinguir mayúsculas", () => {
   assert.equal(familiaDe("claude-opus-5-5"), "opus");
@@ -42,4 +42,16 @@ test("familiaDe manda a otro los demás motores, iniciales sueltas y vacíos", (
   ]) {
     assert.equal(familiaDe(id), "otro", String(id));
   }
+});
+
+test("logoDeModelo: agy, Codex, Gemini y Fable tienen logo propio; el resto queda como estaba", () => {
+  assert.equal(logoDeModelo("agy:claude-sonnet-5-5-high"), "agy");
+  assert.equal(logoDeModelo("agy:gpt-oss-120b"), "agy");
+  assert.equal(logoDeModelo("codex:gpt-6.2-sol"), "openai");
+  assert.equal(logoDeModelo("gpt-6.2-sol"), "openai");
+  assert.equal(logoDeModelo("gemini-4-neon"), "google");
+  assert.equal(logoDeModelo("claude-fable-5-2"), "anthropic");
+  assert.equal(logoDeModelo("claude-opus-5-5"), null);
+  assert.equal(logoDeModelo("opencode:opencode/big-pickle"), null);
+  assert.equal(logoDeModelo(null), null);
 });

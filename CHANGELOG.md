@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Logos de motor iguales en todos lados: Codex con el de OpenAI, Fable con el de Anthropic, y Claude y GPT por el cupo de Google con la «G» de Google y la insignia de Anthropic (uso, selector de modelo, chips de los chats y Ajustes). Gemini sigue con su estrella.
 - **Misión:** la barra cuenta sólo las preguntas de la misión o de sus corridas; el contexto de un chat de la otra máquina se ve (antes salía «Invalid session»); Cupo y Tablero salen de la columna derecha y ella usa todo el alto.
 - Barra: los avisos ya no van al pie de la lista de chats; están arriba en el riel, junto a «Trama» («Actualizar» y «Novedades»), con una línea para la otra máquina y los demás. Con el riel angosto y en el celular, un punto sobre el logo abre un menú con todos.
 - Chats: al mover uno a otro proyecto, la lista y el riel se reordenan al instante (el proyecto de destino sube con su actividad) y la lista ya no queda quieta después de que la fila enfocada cambia de lugar.

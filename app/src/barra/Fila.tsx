@@ -26,6 +26,7 @@ import { RESORTE } from "../movimiento";
 import { IconoMaquina } from "./Maquina";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { MarcaFamilia } from "./MarcaFamilia";
+import { Logo } from "../hilo/Logos";
 
 // El resorte de las filas vive con el resto del movimiento (src/movimiento.ts); acá se reexporta porque la barra y Ramas lo importan de este archivo.
 export { RESORTE } from "../movimiento";
@@ -209,7 +210,7 @@ function ChipMod({ c }: { c: ChipModelo | null }) {
   if (!c) return null;
   return (
     <span className="chip-mod" data-chip-mod data-tip={chipModeloTip(c)}>
-      <MarcaFamilia familia={c.familia} />
+      {c.logo ? <Logo empresa={c.logo} /> : <MarcaFamilia familia={c.familia} />}
       <span className="mc-l">{c.largo}</span>
       <span className="mc-c" aria-hidden="true">{c.corto}</span>
     </span>

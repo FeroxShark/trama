@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Engine logos are now the same everywhere: OpenAI's for Codex, Anthropic's for Fable, and Google's “G” with an Anthropic badge for Claude and GPT on the Google quota (usage, model picker, chat chips and Settings). Gemini keeps its star.
 - **Mission:** the bar only counts questions from the mission or its runs; the context of a chat on the other machine now shows (it used to say “Invalid session”); Quota and Board leave the right column and Mission takes the full height.
 - Sidebar: notices no longer sit at the bottom of the chat list; they are at the top of the rail, next to “Trama” (“Update” and “What's new”), with one line for the other machine and the rest. On the narrow rail and on phones, a dot on the logo opens a menu with all of them.
 - Chats: moving one to another project reorders the list and the rail right away (the destination project moves up with its activity), and the list no longer stays frozen after the focused row changes place.

@@ -2839,6 +2839,9 @@
   flex: 1 1 8rem;
 }
 .cu-grupo-n {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
   color: var(--texto);
   font-size: var(--letra-5);
   font-weight: 500;

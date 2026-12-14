@@ -119,6 +119,7 @@ import { Fondo } from "./Fondo";
 import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
+import { logoDeModelo } from "../barra/marca-familia";
 import { PedidoPreguntas } from "./Preguntas";
 import { aparecioTanda, contarPendientes, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
@@ -1717,7 +1718,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                     onClick={() => elegirComando(s, true)}
                   >
                     <span className="cmd-m" aria-hidden="true">
-                      {s.ajeno ? <Logo empresa={s.ajeno} /> : null}
+                      {s.ajeno ? <Logo empresa={s.ajeno} modelo={s.valor} /> : null}
                     </span>
                     {s.valor !== undefined ? (
                       <span className="cmd-n">
@@ -1861,7 +1862,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                   alElegir={elegirModelo}
                   confirmar={datosCambio}
                   confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
-                  chip={<span className="chip" />}
+                  chip={logoDeModelo(modelo) ? <Logo empresa="anthropic" modelo={modelo} /> : <span className="chip" />}
                   columnas
                   pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
                   abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}

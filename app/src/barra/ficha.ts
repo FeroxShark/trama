@@ -5,7 +5,7 @@ import type { Hilo } from "../datos/contrato.ts";
 import { t } from "../i18n/index.ts";
 import { esfuerzoDe, nivelDe, partirGptId } from "./esfuerzo.ts";
 
-import { familiaDe, type Familia } from "./marca-familia.ts";
+import { familiaDe, logoDeModelo, type Familia, type LogoDeMotor } from "./marca-familia.ts";
 
 export { familiaDe, type Familia };
 
@@ -74,7 +74,7 @@ export function ficha(h: Hilo, maquina: string | null): string {
 }
 
 /** El chip gris de la fila: la familia y el esfuerzo («Sonnet high»), y en la barra angosta la inicial («S high»). */
-export type ChipModelo = { familia: Familia; largo: string; corto: string; nombre: string; nivel: string | null; modelo: string };
+export type ChipModelo = { familia: Familia; logo: LogoDeMotor | null; largo: string; corto: string; nombre: string; nivel: string | null; modelo: string };
 
 /**
  * Qué dice el chip de modelo y esfuerzo de un worker o de un líder. `null` sin modelo (no se inventa). Claude: la familia
@@ -89,7 +89,9 @@ export function chipModelo(modelo: string | null | undefined, effort: string | n
   const nombre = gpt?.nombre ?? (f !== "otro" ? CORTO[f] : m.split(" ")[0]);
   const n = nivelDe(modelo, effort);
   const nivel = n && n !== "off" ? n : null;
-  return { familia: f, largo: nivel ? `${nombre} ${nivel}` : nombre, corto: nivel ? `${nombre[0].toUpperCase()} ${nivel}` : nombre, nombre, nivel, modelo: m };
+  // Fable ya lo resuelve su marca de familia (con su color).
+  const logo = logoDeModelo(modelo);
+  return { familia: f, logo: logo === "anthropic" ? null : logo, largo: nivel ? `${nombre} ${nivel}` : nombre, corto: nivel ? `${nombre[0].toUpperCase()} ${nivel}` : nombre, nombre, nivel, modelo: m };
 }
 
 /** El tooltip del chip: el modelo con su versión y el esfuerzo en palabras. */

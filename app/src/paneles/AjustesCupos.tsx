@@ -7,6 +7,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Info, Minus, RotateCcw, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { LogoCaja, type Proveedor } from "../ui/logos";
+import { Logo } from "../hilo/Logos";
 import type { GrupoCupo, SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato";
 import { fuente, type CuentaEstado, type EstadoCuentas } from "../datos/fuente";
 import { Selector } from "../hilo/Selector";
@@ -119,7 +120,10 @@ function Grupo({ g }: { g: GrupoCupo }) {
     <div className="cu-grupo" data-estado={r.estado}>
       <div className="cu-grupo-cab">
         <div className="cu-grupo-id">
-          <div className="cu-grupo-n">{nombreGrupo(g)}</div>
+          <div className="cu-grupo-n">
+            {g.id === "claude-gpt" ? <Logo empresa="agy" /> : null}
+            {nombreGrupo(g)}
+          </div>
           {que ? <div className="cu-grupo-q">{que}</div> : null}
         </div>
         <Pildora nivel={r.estado}>{textoEstado(r)}</Pildora>
