@@ -28,6 +28,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "comun.cerrarMenu": "Cerrar menú",
   "comun.modelo": "Modelo",
   "comun.esfuerzo": "Esfuerzo",
+  "comun.masInfo": "Más información",
   "comun.ocultarBarra": "Ocultar barra",
   "comun.mostrarBarra": "Mostrar barra",
   "error.version": "{que}: versión {v}, conozco la {conozco}",

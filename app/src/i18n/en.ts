@@ -29,6 +29,7 @@ export const en = {
   "comun.cerrarMenu": "Close menu",
   "comun.modelo": "Model",
   "comun.esfuerzo": "Effort",
+  "comun.masInfo": "More information",
   "comun.ocultarBarra": "Hide sidebar",
   "comun.mostrarBarra": "Show sidebar",
   "error.version": "{que}: version {v}, I know {conozco}",

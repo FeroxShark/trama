@@ -1,0 +1,243 @@
+/* Las piezas de apoyo visual (src/ui/apoyo.tsx). Sólo tokens de src/tokens.css; todo en rem.
+   Movimiento: entra en 120 ms y sale en 80, siempre ease-out; con «reducir movimiento» queda sólo el fundido. */
+
+/* --- Anillo --- */
+.apoyo-anillo {
+  --tono: var(--apagado);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1-5);
+  font-variant-numeric: tabular-nums;
+}
+.apoyo-anillo[data-tono="ok"] {
+  --tono: var(--ok);
+}
+.apoyo-anillo[data-tono="aviso"] {
+  --tono: var(--aviso);
+}
+.apoyo-anillo[data-tono="error"] {
+  --tono: var(--critico);
+}
+.apoyo-anillo[data-tono="acento"] {
+  --tono: var(--acento);
+}
+.apoyo-anillo-dibujo {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.apoyo-anillo[data-tamano="24"] .apoyo-anillo-dibujo {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.apoyo-anillo[data-tamano="40"] .apoyo-anillo-dibujo {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.apoyo-anillo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.apoyo-anillo circle {
+  fill: none;
+}
+.apoyo-anillo-pista {
+  stroke: var(--capa-track);
+}
+.apoyo-anillo-arco {
+  stroke: var(--tono);
+  stroke-linecap: round;
+}
+.apoyo-anillo-cifra {
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.apoyo-anillo[data-adentro] {
+  display: inline-grid;
+  place-items: center;
+}
+.apoyo-anillo[data-adentro] > * {
+  grid-area: 1 / 1;
+}
+.apoyo-anillo[data-adentro] .apoyo-anillo-cifra {
+  font-size: var(--letra-2);
+}
+
+/* --- Pastilla --- */
+.apoyo-pastilla {
+  --tono: var(--apagado);
+  --relleno: var(--capa-tile);
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  height: var(--alto-chip);
+  align-items: center;
+  gap: var(--esp-1);
+  padding: 0 var(--esp-2) 0 var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--relleno);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.apoyo-pastilla[data-tono="ok"] {
+  --tono: var(--ok);
+  --relleno: var(--ok-tinte);
+}
+.apoyo-pastilla[data-tono="aviso"] {
+  --tono: var(--aviso);
+  --relleno: var(--aviso-tinte);
+}
+.apoyo-pastilla[data-tono="error"] {
+  --tono: var(--critico);
+  --relleno: var(--critico-tinte);
+}
+.apoyo-pastilla[data-tono="acento"] {
+  --tono: var(--acento);
+  --relleno: var(--acento-tinte);
+}
+.apoyo-pastilla svg {
+  flex: none;
+  color: var(--tono);
+}
+.apoyo-pastilla-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.apoyo-pastilla-n {
+  font-weight: 700;
+}
+button.apoyo-pastilla {
+  cursor: pointer;
+  transition: scale 120ms ease-out;
+}
+/* Más alto para el dedo, sin agrandar el dibujo ni pisar al vecino de al lado. */
+button.apoyo-pastilla::after {
+  position: absolute;
+  content: "";
+  inset: calc(var(--esp-1) * -1) 0;
+}
+button.apoyo-pastilla:hover {
+  box-shadow: inset 0 0 0 1px var(--borde-6);
+}
+button.apoyo-pastilla[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--acento);
+  font-weight: 700;
+}
+button.apoyo-pastilla:active {
+  scale: 0.97;
+}
+button.apoyo-pastilla:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* --- Info (ⓘ): dibujo de 14 px, zona de 24 --- */
+.apoyo-info {
+  position: relative;
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--inactivo);
+  cursor: help;
+  vertical-align: middle;
+  transition: scale 120ms ease-out;
+}
+.apoyo-info::after {
+  position: absolute;
+  content: "";
+  inset: -0.3125rem;
+}
+.apoyo-info svg {
+  width: 100%;
+  height: 100%;
+}
+.apoyo-info:hover {
+  color: var(--texto);
+}
+.apoyo-info:active {
+  scale: 0.97;
+}
+button.apoyo-pastilla:focus-visible,
+.apoyo-info:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* --- Tooltip: popover en la capa de arriba, así ningún panel lo corta. Sin sombra: un anillo de 1 px --- */
+.apoyo-tip {
+  --apoyo-entra: 120ms;
+  --apoyo-sale: 80ms;
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 1rem));
+  max-height: calc(100vh - 1rem);
+  margin: 0;
+  padding: var(--esp-1-5) var(--esp-2-5);
+  overflow: auto;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--borde-5);
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: start;
+  text-wrap: pretty;
+  white-space: normal;
+  opacity: 0;
+  scale: 0.97;
+  transition:
+    opacity var(--apoyo-sale) ease-out,
+    scale var(--apoyo-sale) ease-out;
+}
+.apoyo-tip[data-abierto] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: var(--apoyo-entra);
+}
+@starting-style {
+  .apoyo-tip[data-abierto] {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+.apoyo-tip[data-instante] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apoyo-tip,
+  .apoyo-tip[data-abierto] {
+    scale: 1;
+    transition-property: opacity;
+  }
+  @starting-style {
+    .apoyo-tip[data-abierto] {
+      scale: 1;
+    }
+  }
+  button.apoyo-pastilla:active,
+  .apoyo-info:active {
+    scale: 1;
+  }
+}
