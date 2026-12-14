@@ -16,7 +16,7 @@ import { caminoDe, plataformaActual, type Plataforma } from "./rutas.ts";
  * Lo que se sabe de un transcript leído hasta `bytes`. `resto`: la última línea, si quedó a medias.
  * `creado`: la hora (epoch) de su primera línea fechada, o sea cuándo empezó la conversación.
  */
-export type Tema = { custom: string | null; ai: string | null; primero: string | null; creado: number | null; bytes: number; resto: string; pedidos?: string[]; usos?: Usos };
+export type Tema = { custom: string | null; ai: string | null; primero: string | null; creado: number | null; bytes: number; resto: string; pedidos?: string[]; /** El primer texto que contestó el líder (para nombrar un chat cuyo pedido es vago). */ respuesta?: string; usos?: Usos };
 
 /**
  * Lo que el líder hizo y dice dónde trabaja (de sus `tool_use`): los comandos Bash que lanzan `pa` y los archivos que editó
@@ -72,6 +72,7 @@ const PRIMERO_MAX = 4000;
 
 /** Cuántos mensajes de la persona se guardan para nombrar el chat (`nombre-corto.ts`): los primeros pueden ser saludos. */
 const PEDIDOS_MAX = 5;
+const RESPUESTA_MAX = 600;
 
 /** El texto de un mensaje del usuario (no un tool_result, ni lo que inyecta Claude Code). */
 function textoUsuario(o: any): string | null {
@@ -91,6 +92,13 @@ function textoUsuario(o: any): string | null {
   return s;
 }
 
+/** El texto que contestó el líder en una línea (no el de un subagente ni el que arma Claude Code), o `undefined`. */
+function textoLider(o: any): string | undefined {
+  if (o.isSidechain === true || o.message?.model === "<synthetic>" || !Array.isArray(o.message?.content)) return undefined;
+  const b = o.message.content.find((x: any) => x?.type === "text" && typeof x.text === "string" && x.text.trim());
+  return b ? String(b.text).trim().slice(0, RESPUESTA_MAX) : undefined;
+}
+
 /** Suma un pedazo del transcript (lo que sigue a `t.bytes`, que mide `n` bytes). Puro. */
 export function avanzarTema(t: Tema, pedazo: string, n: number = Buffer.byteLength(pedazo)): Tema {
   const lineas = (t.resto + pedazo).split("\n");
@@ -98,12 +106,14 @@ export function avanzarTema(t: Tema, pedazo: string, n: number = Buffer.byteLeng
   let { custom, ai, primero, creado } = t;
   let pedidos = t.pedidos ?? [];
   let usos = t.usos;
+  let respuesta = t.respuesta;
   for (const l of lineas) {
     // Sin parsear lo que seguro no sirve: casi todo el transcript, una vez que se tiene el primer mensaje.
     const titulo = l.includes('"custom-title"') || l.includes('"ai-title"');
     const fechada = creado === null && l.includes('"timestamp"');
     const hace = l.includes('"type":"tool_use"') && (l.includes('"name":"Bash"') || l.includes('"file_path"') || l.includes('"notebook_path"'));
-    if (!titulo && !fechada && !hace && (pedidos.length >= PEDIDOS_MAX || !l.includes('"user"'))) continue;
+    const contesta = respuesta === undefined && primero !== null && l.includes('"type":"assistant"') && l.includes('"type":"text"');
+    if (!titulo && !fechada && !hace && !contesta && (pedidos.length >= PEDIDOS_MAX || !l.includes('"user"'))) continue;
     let o: any;
     try {
       o = JSON.parse(l);
@@ -121,9 +131,13 @@ export function avanzarTema(t: Tema, pedazo: string, n: number = Buffer.byteLeng
       if (dicho) pedidos = [...pedidos, dicho];
       primero ??= dicho ?? null;
     }
+    else if (o?.type === "assistant") {
+      if (contesta) respuesta = textoLider(o);
+      if (hace) usos = sumarUsos(usos, o);
+    }
     else if (hace) usos = sumarUsos(usos, o);
   }
-  return { custom, ai, primero, creado, bytes: t.bytes + n, resto, pedidos, ...(usos ? { usos } : {}) };
+  return { custom, ai, primero, creado, bytes: t.bytes + n, resto, pedidos, ...(respuesta === undefined ? {} : { respuesta }), ...(usos ? { usos } : {}) };
 }
 
 /**

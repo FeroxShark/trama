@@ -4,7 +4,8 @@
 //   - `mano`: lo puso la persona desde Trama. Vive aparte (`nombres.json`, `titulos`), gana sobre todo y no se pisa nunca.
 //   - `claude-code`: el `/rename` o el nombre de sesión que la persona eligió en Claude Code. Se vuelve a leer en cada vuelta (un
 //     /rename nuevo lo reemplaza), se sigue mostrando si deja de verse y lo automático no lo pisa.
-//   - `auto`: lo puso Trama. `provisorio` mientras ningún mensaje alcanza (el recorte del primero) y `final` con nombre.
+//   - `auto`: lo puso Trama. `provisorio` mientras ningún mensaje alcanza (el recorte del primero) y `final` con nombre. El nombre
+//     lo escribe un modelo una vez (`nombre-modelo.ts`, `modelo`); hasta entonces, o si no puede, vale la heurística.
 // El origen se guarda: no se adivina por la forma del nombre (un «trama-cc» puesto a mano se queda).
 // El archivo y su escritura atómica llegan por parámetro: lo prueba `tests/titulo-estable.test.ts`.
 import { readFile } from "node:fs/promises";
@@ -13,7 +14,9 @@ import { nombreDeCodigo, nombreInterno, type Tema, tituloCorto } from "./tema.ts
 
 export type Fase = "manual" | "provisorio" | "final";
 export type Origen = "mano" | "claude-code" | "auto";
-export type Fijo = { titulo: string; fase: Fase; origen: Origen };
+export type Fijo = { titulo: string; fase: Fase; origen: Origen; /** El automático lo escribió el modelo: no se vuelve a pedir. */ modelo?: true; /** Veces que el modelo no dio un nombre. */ fallos?: number };
+/** Con tantos intentos sin nombre, queda el de la heurística. */
+export const FALLOS_MAX = 3;
 export type Fijos = Record<string, Fijo>;
 
 const util = (s: string | null | undefined) => (s && !nombreInterno(s) ? s : null);
@@ -30,7 +33,7 @@ export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "
   if (manual) return { titulo: manual, fijar: fijo?.origen === "claude-code" && fijo.titulo === manual ? null : { titulo: manual, fase: "manual", origen: "claude-code" } };
   // Lo puesto a mano que dejó de verse no vuelve a lo automático, y lo automático no se regenera.
   if (fijo && (fijo.origen !== "auto" || fijo.fase === "final")) return { titulo: fijo.titulo, fijar: null };
-  if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final", origen: "auto" } };
+  if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final", origen: "auto", ...(fijo?.fallos ? { fallos: fijo.fallos } : {}) } };
   if (fijo) return { titulo: fijo.titulo, fijar: null };
   const recorte = t.primero && !esDeLaApp(t.primero) ? tituloCorto(t.primero) : "";
   return { titulo: recorte, fijar: recorte ? { titulo: recorte, fase: "provisorio", origen: "auto" } : null };
@@ -44,7 +47,13 @@ function fijoDe(f: any): Fijo | null {
   if (typeof f?.titulo !== "string" || f.titulo === "" || (f.fase !== "manual" && f.fase !== "provisorio" && f.fase !== "final")) return null;
   const guardado = f.origen === "mano" || f.origen === "claude-code" || f.origen === "auto" ? (f.origen as Origen) : null;
   if (!guardado && f.fase === "manual" && nombreDeCodigo(f.titulo)) return null;
-  return { titulo: f.titulo, fase: f.fase, origen: guardado ?? (f.fase === "manual" ? "claude-code" : "auto") };
+  return {
+    titulo: f.titulo,
+    fase: f.fase,
+    origen: guardado ?? (f.fase === "manual" ? "claude-code" : "auto"),
+    ...(f.modelo === true ? { modelo: true as const } : {}),
+    ...(typeof f.fallos === "number" && f.fallos > 0 ? { fallos: f.fallos } : {}),
+  };
 }
 
 /** Cómo se llama en el historial un chat que salió de la barra: como se llamaba, salvo que su transcript traiga un `/rename` (`puesto`). */
@@ -120,6 +129,25 @@ export function almacenTitulos(archivo: string, escribir: (archivo: string, text
       const f = await cargar();
       if (!f[de] || !seguro) return;
       f[a] = f[de];
+      if (fijos) guardar(f);
+    },
+    /** ¿Falta que un modelo le ponga nombre? Sólo a lo automático ya mostrado, y hasta `FALLOS_MAX` intentos. */
+    quiereModelo(sid: string): boolean {
+      const f = fijos?.[sid];
+      return !!f && f.origen === "auto" && !f.modelo && (f.fallos ?? 0) < FALLOS_MAX;
+    },
+    /** El nombre que escribió el modelo: queda. Si mientras tanto llegó uno puesto a mano, no lo pisa. */
+    async ponerModelo(sid: string, titulo: string): Promise<void> {
+      const f = await cargar();
+      if (!seguro || f[sid]?.origen !== "auto") return;
+      f[sid] = { titulo, fase: "final", origen: "auto", modelo: true };
+      if (fijos) guardar(f);
+    },
+    async falloModelo(sid: string): Promise<void> {
+      const f = await cargar();
+      const x = f[sid];
+      if (!seguro || x?.origen !== "auto") return;
+      f[sid] = { ...x, fallos: (x.fallos ?? 0) + 1 };
       if (fijos) guardar(f);
     },
     /** Lo que se mostró de `sid` (si el archivo ya se leyó), sin calcular nada. */

@@ -16,9 +16,11 @@ import { ESTADO, escribirAtomico, PA_STATE } from "./pa.js";
 import { lideresApp, procDe, transcriptDe, transcriptDsh, transcriptFamilia, transcriptGemini, transcriptOpencode,
   transcriptCodex, transcriptPorDefecto, usoVisto } from "./lider.js";
 import { claseDeModelo, familiaDeModelo } from "./modelos-config.js";
+import { localDe } from "./locales.js";
 import { real, registro, rutasDeBarra, vivosDe, type Proyecto } from "./registro.js";
 import { sesiones, type Sesion } from "./sesiones.js";
 import { nombreDePedidos } from "./nombre-corto.js";
+import { generadorDeNombres } from "./nombre-modelo.ts";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { creadoEn, nombresDe, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
 import { hayClaves, leerClavesSync } from "./claves.ts";
@@ -154,6 +156,8 @@ async function caidosDe(muertas: Sesion[], vivas: Set<string>, ahora: number): P
   return caidos!;
 }
 
+const nombrar = generadorDeNombres(titulosFijos);
+
 /**
  * El título y el proyecto que nombra un líder, de su transcript (electron/tema.ts):
  * el de uno de la app está en el home (`null`); el de uno de la terminal, o de uno
@@ -166,10 +170,14 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   const archivo = cwd === null ? (clase === "gemini" ? transcriptGemini(sid) : clase === "dsh" ? transcriptDsh(sid) : clase === "opencode" ? transcriptOpencode(sid) : clase === "codex" ? transcriptCodex(sid) : transcriptPorDefecto(sid)) : (await transcriptFamilia(sid, familiaDeModelo(modelo ?? "claude"), cwd).catch(() => null)) ?? (await transcriptDe(sid, cwd).catch(() => null));
   const t = await temaDe(sid, archivo);
   // La «tarea corta» del primer pedido que sirva (nombre-corto.ts); lo ya fijado no se recalcula (titulo-estable.ts).
-  const corto = nombreDePedidos(t.pedidos ?? [], regs.flatMap(nombresDe));
+  const proyectos = regs.flatMap(nombresDe);
+  const corto = nombreDePedidos(t.pedidos ?? [], proyectos);
   // El renombre hecho desde Trama sale del motor: así se ve igual en la otra máquina, que no lee nuestro `nombres.json`.
   const aMano = (await nombresChats.leer()).titulos[sid];
-  return { nombre: aMano || tituloDeRama(await titulosFijos.titulo(sid, t, sesion, corto), origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
+  const titulo = aMano || (await titulosFijos.titulo(sid, t, sesion, corto));
+  // El nombre lo escribe un modelo barato, una vez y sin esperarlo (nombre-modelo.ts). Lo de un líder local no sale de la máquina.
+  if (!aMano && clase !== "ollama" && !(modelo && localDe(modelo))) void nombrar(sid, t.pedidos ?? [], t.respuesta, proyectos);
+  return { nombre: aMano || tituloDeRama(titulo, origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
 }
 
 

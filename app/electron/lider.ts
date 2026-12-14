@@ -2036,6 +2036,7 @@ export async function ramificar(x: { sid: string; uuid: string; modelo: string; 
   };
   ls.push(g);
   await guardar();
+  await titulosFijos.heredar(sid, g.sid);
   const extra = await extraDe(modelo, cwd);
   lanzar(g, false, undefined, extra);
   alEv(g.sid, { tipo: "estado", ocupado: false, vivo: true });
@@ -2146,6 +2147,7 @@ async function ramificarRelevo(sid: string, uuid: string, modelo: string, effort
   };
   ls.push(g);
   await guardar();
+  await titulosFijos.heredar(sid, g.sid);
   lanzar(g, false, undefined, extra);
   alEv(g.sid, { tipo: "estado", ocupado: false, vivo: true });
   alCambio();

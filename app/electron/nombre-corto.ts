@@ -1,7 +1,7 @@
-// El nombre automático de un chat, «tarea corta»: 2 a 4 palabras de lo que se pidió, en el idioma del pedido, sin el nombre del
+// El nombre de respaldo de un chat, «tarea corta»: 2 a 4 palabras de lo que se pidió, en el idioma del pedido, sin el nombre del
 // proyecto (ya se ve por el grupo) y en minúscula salvo nombres propios («panel y riel nuevos», «mic por Moonlight»,
-// «Privado: modo plan»). Es una heurística local: no llama a ningún modelo ni gasta cupo. Puro: lo prueba
-// `tests/nombre-corto.test.ts`.
+// «Privado: modo plan»). Es una heurística local: se ve hasta que llega el del modelo (`nombre-modelo.ts`), o si no llega.
+// Puro: lo prueba `tests/nombre-corto.test.ts`.
 import { separarAdjuntos } from "./adjunto.ts";
 
 const MAX_PALABRAS = 4;
@@ -60,7 +60,7 @@ function limpiar(mensaje: string): string {
 }
 
 /** Las formas en que se puede nombrar un proyecto, de la más larga a la más corta. */
-const patronProyectos = (proyectos: readonly string[]): RegExp | null => {
+export const patronProyectos = (proyectos: readonly string[]): RegExp | null => {
   const formas = [...new Set(proyectos.flatMap((p) => [p, p.replace(/[-_]+/g, " ")]).map((p) => p.trim().toLocaleLowerCase()))]
     .filter((p) => p.length >= 2)
     .sort((a, b) => b.length - a.length)

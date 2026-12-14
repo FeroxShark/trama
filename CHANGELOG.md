@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Nombres de chats: el automático lo escribe un modelo barato (Haiku, una vez por chat; si no puede queda el de antes), el renombre de un chat de otra máquina ya no se pierde, «Seguir con otro modelo» conserva el nombre, lo puesto a mano no se pisa y en el celular «Reportar» explica por qué está apagado con Privado.
 - «Misión» más limpia: el objetivo en dos renglones (atenuado si quedó viejo), los pasos, «Ya hecho» y las preguntas son sólo de la misión actual, con las 3 últimas a la vista y el resto plegado.
 - Celular: el riel de la izquierda ya no corta ni monta nada: al pie quedan el Tablero, «Más» y Ajustes, y el uso se lee como un porcentaje por motor con su logo (en el riel angosto de la compu también).
 

@@ -73,6 +73,7 @@ for (const k of Object.keys(env)) {
   if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
 }
 env.PA_SIN_SLICE = "1"; // los workers falsos de las pruebas no van a trama-workers.slice de la sesión real (prioridad.ts)
+env.HILOS_NOMBRES_MODELO = "0"; // ninguna prueba le pide a un modelo el nombre de un chat (nombre-modelo.ts)
 env.TRAMA_GO_SIN_RED = "1"; // las pruebas no leen opencode.ai/go (los topes de Go salen del caché de cada prueba o del respaldo)
 
 // Una casa vacía para toda la corrida: HOME, los XDG_*, el perfil de Windows y el socket del motor (XDG_RUNTIME_DIR) van a una

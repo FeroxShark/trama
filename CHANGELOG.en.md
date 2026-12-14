@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chat names: the automatic one is now written by a cheap model (Haiku, once per chat; if it can't, the previous one stays), renaming a chat on another machine is no longer lost, "Continue with another model" keeps the name, names set by hand are never overwritten, and on phones "Report" explains why it is off while Private is open.
 - A cleaner “Mission”: the goal fits in two lines (dimmed once it is stale), steps, “Already done” and questions cover only the current mission, with the last 3 in view and the rest folded.
 - Phone: the left rail no longer clips or overlaps anything: the footer keeps the Board, “More” and Settings, and usage reads as one percentage per engine with its logo (also in the narrow rail on desktop).
 
