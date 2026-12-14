@@ -70,6 +70,12 @@ describe("armar la misión", () => {
     assert.equal(m.pasos.total, 0);
   });
 
+  test("un líder remoto sin «cerrado» (0.3.63) igual cuenta lo hecho", () => {
+    const remoto = { ...SESION_VACIA, pendientes: [{ n: 1, hecho: true, texto: "a", tablero: null }, { n: 2, hecho: false, texto: "b", tablero: null }] } as unknown as typeof sesion;
+    const m = armarMision({ sesion: remoto, nombreLider: "l", hilos: [], preguntas: 0, ahora });
+    assert.deepEqual([m.pasos.hechas, m.pasos.faltan], [1, 1]);
+  });
+
   test("los pendientes abiertos sin nadie encima quedan como faltan", () => {
     const m = armarMision({ sesion, nombreLider: "l", hilos: [], preguntas: 0, ahora });
     assert.deepEqual([m.pasos.faltan, m.pasos.segmentos], [2, ["hecho", "falta", "falta"]]);
@@ -150,6 +156,27 @@ describe("preguntas de la misión", () => {
 
   test("sin corridas no trae las del directorio donde arrancó", () => {
     assert.deepEqual(preguntasDeMision(t, { sesion: SESION_VACIA, corridas: [], slugs: {} }), []);
+  });
+
+  test("una pregunta del líder en un proyecto sin corridas en la misión sigue viéndose", () => {
+    // La corrida es de hace 30 horas: no está en la ventana de la misión, pero es del líder y del proyecto trama.
+    const vieja = hilo("w9", { proyecto: "trama", inicio: ahora - 30 * HORA, duracion_s: 60, estado: "integrado" });
+    const tq = validar({ version: 1, vista: { columnas: { "espera-dueno": [q(7, "trama", { clave: "pa:w9:p1" }), q(8, "trama")] } } });
+    assert.deepEqual(preguntasDeMision(tq, { sesion: { ...SESION_VACIA, objetivo: "nuevo", objetivoEn: ahora - HORA }, corridas: [vieja], slugs: {} }).map((i) => i.id).sort(), [7, 8]);
+  });
+
+  test("una pregunta de una corrida terminada antes del objetivo sigue viéndose", () => {
+    const antes = hilo("w1", { proyecto: "trama", inicio: ahora - 5 * HORA, duracion_s: 600, estado: "integrado" });
+    const sesionNueva = { ...SESION_VACIA, objetivo: "nuevo", objetivoEn: ahora - HORA };
+    assert.deepEqual(preguntasDeMision(t, { sesion: sesionNueva, corridas: [antes], slugs: {} }).map((i) => i.id).sort(), [2, 3]);
+  });
+
+  test("una pregunta del proyecto donde la sesión no tuvo nada que ver no aparece, aunque sea del líder en otro lado", () => {
+    // #1031 de servicios, de hace 58 días: el líder trabajó sólo en trama.
+    const viejo = validar({ version: 1, vista: { columnas: { "espera-dueno": [q(1031, "servicios", { creado: new Date(ahora * 1000 - 58 * 24 * HORA * 1000).toISOString() })] } } });
+    assert.deepEqual(preguntasDeMision(viejo, { sesion: SESION_VACIA, corridas: [hilo("w1", { proyecto: "trama" })], slugs: {} }), []);
+    // Si la sesión sí la tocó (una corrida en servicios, aunque sea vieja), aparece.
+    assert.deepEqual(preguntasDeMision(viejo, { sesion: SESION_VACIA, corridas: [hilo("w2", { proyecto: "servicios", inicio: ahora - 58 * 24 * HORA })], slugs: {} }).map((i) => i.id), [1031]);
   });
 });
 

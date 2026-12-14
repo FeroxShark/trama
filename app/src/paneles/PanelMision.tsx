@@ -26,7 +26,7 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, corridasDeMision, inicioMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { armarMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
 import { opcionesDe } from "./panel-tablero-logica";
 import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
 import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
@@ -119,8 +119,8 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   const maquinas = useMaquinas();
   const tablero = useTableroVivo(true);
   const preguntas = useMemo(
-    () => (lider ? preguntasDeMision(tablero.datos, { sesion, corridas: corridasDeMision(corridas, inicioMision(sesion, ahora)), slugs, maquina: lider.maquina }) : []),
-    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
+    () => (lider ? preguntasDeMision(tablero.datos, { sesion, corridas, slugs, maquina: lider.maquina }) : []),
+    [tablero.datos, sesion, corridas, slugs, lider?.id],
   );
   const mision = useMemo(
     () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length, ahora, actividad: lider.actividad }) : null),

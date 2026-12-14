@@ -82,8 +82,9 @@ export const inicioMision = (sesion: SesionLider, ahora: number): number => sesi
 export const corridasDeMision = (hilos: readonly Hilo[], desde: number): Hilo[] => hilos.filter((h) => h.inicio >= desde || estaEnMarcha(h));
 
 /**
- * Las preguntas sin contestar que son de este líder: las de los proyectos donde lanzó corridas en la misión, las que salieron de esas
- * corridas y las que enlaza un pendiente de su bitácora. Nunca las del directorio donde arrancó sólo por eso.
+ * Las preguntas sin contestar que son de este líder: las de los proyectos donde lanzó corridas (en cualquier momento, no sólo en la
+ * misión), las que salieron de esas corridas y las que enlaza un pendiente de su bitácora. Nunca las del directorio donde arrancó sólo
+ * por eso. `corridas` son todas las del líder: las preguntas no se filtran por la ventana de la misión.
  */
 export function preguntasDeMision(t: Tablero | null, o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; maquina?: string }): Item[] {
   if (!t) return [];
@@ -110,7 +111,8 @@ function viejoDesde(sesion: SesionLider, hilos: readonly Hilo[], actividad: numb
  * sumaría dos veces lo mismo). Faltan: los pendientes abiertos, y nunca menos que lo que está en marcha más lo que espera a la persona.
  */
 export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: number, esperan: number, desde: number): Pasos {
-  const hechas = Math.max(sesion.pendientes.filter((p) => p.hecho && p.cerrado !== null && p.cerrado >= desde).length, integradas);
+  // `cerrado` undefined: un líder remoto viejo (0.3.63) no lo manda; se cuenta como antes, sin la hora.
+  const hechas = Math.max(sesion.pendientes.filter((p) => p.hecho && (p.cerrado === undefined || (p.cerrado !== null && p.cerrado >= desde))).length, integradas);
   const faltan = Math.max(sesion.pendientes.filter((p) => !p.hecho).length, enMarcha + esperan);
   const de = (s: Segmento, n: number): Segmento[] => Array.from({ length: n }, () => s);
   return {
