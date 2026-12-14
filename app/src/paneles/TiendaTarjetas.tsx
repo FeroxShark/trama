@@ -10,6 +10,7 @@ import { Estado } from "./AjustesDsh";
 import { haceDias } from "./conectores-vista";
 import { fechaCorta } from "./descubrir-vista";
 import type { Origen, Pestana, Tarjeta } from "./tienda-logica";
+import { Tooltip } from "../ui/apoyo";
 
 export const ICONO: Record<Pestana, LucideIcon> = { skills: Sparkles, mcp: Plug, plugins: Puzzle, hooks: Webhook };
 
@@ -97,9 +98,11 @@ export function TarjetaTienda({ x, hoy, enCurso, bloqueado, alAbrir, alAnadir, a
     const comando = x.accion === "comando";
     const rotulo = t(comando ? "descubrir.verComandoDe" : x.pestana === "skills" ? "descubrir.instalarDe" : x.pestana === "plugins" ? "plugins.instalarDe" : "descubrir.agregarDe", { n: x.nombre });
     return (
-      <Boton className="ti-mas" onClick={() => alAnadir(x)} disabled={bloqueado} aria-label={rotulo} title={rotulo}>
-        {enCurso ? <Loader size={16} strokeWidth={2.2} aria-hidden className="pl-gira" /> : comando ? <Terminal size={16} strokeWidth={2.2} aria-hidden /> : <Plus size={16} strokeWidth={2.4} aria-hidden />}
-      </Boton>
+      <Tooltip texto={rotulo}>
+        <Boton className="ti-mas" onClick={() => alAnadir(x)} disabled={bloqueado} aria-label={rotulo}>
+          {enCurso ? <Loader size={16} strokeWidth={2.2} aria-hidden className="pl-gira" /> : comando ? <Terminal size={16} strokeWidth={2.2} aria-hidden /> : <Plus size={16} strokeWidth={2.4} aria-hidden />}
+        </Boton>
+      </Tooltip>
     );
   })();
   return (

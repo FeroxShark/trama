@@ -42,6 +42,7 @@ import {
   type Tarjeta,
   type Vista,
 } from "./tienda-logica";
+import { Tooltip } from "../ui/apoyo";
 
 /** Cuántas tarjetas se dibujan de entrada en una lista plana (el registro MCP trae cientos y hay quien tiene más de trescientas skills). */
 const PAGINA = 24;
@@ -375,9 +376,11 @@ export function AjustesConectores() {
               </select>
             </label>
           ) : null}
-          <Boton className="ti-act" onClick={() => void actualizar()} disabled={actualizando} aria-label={t(vista === "descubrir" && pestana !== "plugins" ? "descubrir.actualizar" : "conectores.actualizar")} title={t(vista === "descubrir" && pestana !== "plugins" ? "descubrir.actualizar" : "conectores.actualizar")}>
-            {actualizando ? <Loader size={14} strokeWidth={2} aria-hidden className="pl-gira" /> : <RefreshCw size={16} strokeWidth={2} aria-hidden />}
-          </Boton>
+          <Tooltip texto={t(vista === "descubrir" && pestana !== "plugins" ? "descubrir.actualizar" : "conectores.actualizar")}>
+            <Boton className="ti-act" onClick={() => void actualizar()} disabled={actualizando} aria-label={t(vista === "descubrir" && pestana !== "plugins" ? "descubrir.actualizar" : "conectores.actualizar")}>
+              {actualizando ? <Loader size={14} strokeWidth={2} aria-hidden className="pl-gira" /> : <RefreshCw size={16} strokeWidth={2} aria-hidden />}
+            </Boton>
+          </Tooltip>
           {pestana !== "hooks" ? (
             <Boton primario className="ti-agregar-btn" onClick={() => setAgregar((a) => (a ? null : { editar: null }))} aria-expanded={agregar !== null} aria-controls="ti-agregar-panel" data-agregar-btn>
               <Plus size={14} strokeWidth={2.4} aria-hidden /> <span>{t("tienda.agregar")}</span>

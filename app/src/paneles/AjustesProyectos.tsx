@@ -15,7 +15,7 @@ import { Logo } from "../barra/Logo";
 import { Cat } from "./AjustesNav";
 import { ComoFunciona } from "./ComoFunciona";
 import { abrirRamas } from "./ajustes-nav";
-import { Info, Pastilla } from "../ui/apoyo";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { FilaFusion } from "./FilaFusion";
 import { LimpiezaPa } from "./AjustesLimpieza";
 import { ArchivosMd, AvisoLargo, EditorAgents, EstadoLecturaMotores, textoAccion, UnificarPanel } from "./ProyectosMd";
@@ -158,10 +158,12 @@ function Quitados({ lista }: { lista: ProyectoNombre[] }) {
             <li key={p.slug} className="pry-quitado" data-proyecto={p.slug}>
               <span className="pry-quitado-txt">
                 <span className="pry-quitado-n">{nombre}</span>
-                <span className="pry-quitado-m" title={p.ruta}>
-                  {p.ruta}
-                  {p.retiradoEl ? ` · ${tv("bp.quitadoEl", { f: fecha(p.retiradoEl) })}` : ""}
-                </span>
+                <Tooltip texto={p.ruta}>
+                  <span tabIndex={0} className="pry-quitado-m">
+                    {p.ruta}
+                    {p.retiradoEl ? ` · ${tv("bp.quitadoEl", { f: fecha(p.retiradoEl) })}` : ""}
+                  </span>
+                </Tooltip>
               </span>
               <button type="button" className="pry-quitado-b" disabled={haciendo !== null} aria-label={tv("bp.reactivarDe", { p: nombre })} onClick={() => void reactivar(p.slug)}>
                 <RotateCcw size={13} strokeWidth={2.2} aria-hidden="true" /> {haciendo === p.slug ? t("bp.reactivando") : t("bp.reactivar")}

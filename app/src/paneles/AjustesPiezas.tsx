@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { t } from "../i18n";
+import { Tooltip } from "../ui/apoyo";
 
 /** Grupo de ajustes estilo lista agrupada de macOS: título de sección y tarjeta con bordes suaves. */
 export function GrupoAjustes({
@@ -67,16 +68,17 @@ export function FilaAjuste({
           <div className="aj-fila-tit-fila">
             <span className="aj-fila-tit">{titulo}</span>
             {detalle ? (
-              <button
-                type="button"
-                className="aj-info-btn"
-                aria-expanded={abierto}
-                aria-label={t("ajustes.infoAria")}
-                title={t("ajustes.infoAria")}
-                onClick={() => setAbierto((v) => !v)}
-              >
-                <Info size={13} strokeWidth={2.2} aria-hidden="true" />
-              </button>
+              <Tooltip texto={t("ajustes.infoAria")}>
+                <button
+                  type="button"
+                  className="aj-info-btn"
+                  aria-expanded={abierto}
+                  aria-label={t("ajustes.infoAria")}
+                  onClick={() => setAbierto((v) => !v)}
+                >
+                  <Info size={13} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </Tooltip>
             ) : null}
           </div>
           {ayuda ? <div className="aj-fila-ayuda">{ayuda}</div> : null}

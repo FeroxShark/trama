@@ -16,6 +16,7 @@ import {
 import { alCambiarApariencia, apariencia } from "../tipografia";
 import { Boton } from "../ui/componentes";
 import { IcApariencia, IcAtencion, IcEditar, IcOk, ICONO } from "../ui/iconos";
+import { Tooltip } from "../ui/apoyo";
 
 type DatoProps = {
   nombre: ClaveSola;
@@ -128,24 +129,24 @@ export function AjustesTema({ Dato }: { Dato: (p: DatoProps) => ReactNode }) {
           {ACENTOS.map((m) => {
             const activo = acentoActivo === m.hex;
             return (
-              <button
-                key={m.id}
-                type="button"
-                className="pn-muestra-btn"
-                aria-pressed={activo}
-                aria-label={t(`ajustes.acento.${m.id}`)}
-                title={t(`ajustes.acento.${m.id}`)}
-                data-acento={m.id}
-                style={
-                  {
-                    "--muestra": m.hex,
-                    "--muestra-texto": textoSobreAcento(m.hex),
-                  } as CSSProperties
-                }
-                onClick={() => elegirApariencia({ acento: m.hex })}
-              >
-                {activo ? <IcOk size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
-              </button>
+              <Tooltip key={m.id} texto={t(`ajustes.acento.${m.id}`)}>
+                <button
+                  type="button"
+                  className="pn-muestra-btn"
+                  aria-pressed={activo}
+                  aria-label={t(`ajustes.acento.${m.id}`)}
+                  data-acento={m.id}
+                  style={
+                    {
+                      "--muestra": m.hex,
+                      "--muestra-texto": textoSobreAcento(m.hex),
+                    } as CSSProperties
+                  }
+                  onClick={() => elegirApariencia({ acento: m.hex })}
+                >
+                  {activo ? <IcOk size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
+                </button>
+              </Tooltip>
             );
           })}
           <label className="pn-acento-propio" data-activo={acentoEsPropio ? "" : undefined}>

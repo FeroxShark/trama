@@ -14,6 +14,7 @@ import { Boton, Chip, FilaAjuste, Tarjeta } from "../ui/componentes";
 import { Comando } from "./AjustesLocales";
 import { ARNESES_USO, choqueDePuerto, gbDeMiB, guiaDe, usarComo, usoActual, type ArnesUso, type RolUso } from "./locales-detectados";
 import type { Borrador } from "./modelos-borrador";
+import { Tooltip } from "../ui/apoyo";
 
 /** Segundos que la confirmación de prender espera antes de volver sola al botón (un clic suelto no queda armado). */
 const CONFIRMA_S = 12;
@@ -219,26 +220,28 @@ export function LocalesDetectados({ b, cambiar }: { b: Borrador; cambiar: (b: Bo
                             <p className="ol-nota lc-pie">{t("ajustes.locNoServicioWin")}</p>
                           ) : null}
                           <div className="lc-uso" role="group" aria-label={t("ajustes.locUsar")}>
-                            <span className="lc-uso-t" title={t("ajustes.locArnesQue")}>
-                              {t("ajustes.locArnes")}
-                            </span>
+                            <Tooltip texto={t("ajustes.locArnesQue")}>
+                              <span tabIndex={0} className="lc-uso-t">
+                                {t("ajustes.locArnes")}
+                              </span>
+                            </Tooltip>
                             <div className="lc-seg" role="radiogroup" aria-label={t("ajustes.locArnes")}>
                               {ARNESES_USO.map((a) => {
                                 const falta = a === "dsh" && !dshInstalado;
                                 return (
-                                  <button
-                                    key={a}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={elegido === a}
-                                    className="lc-seg-b"
-                                    disabled={falta}
-                                    title={falta ? t("ajustes.locArnesDshFalta") : undefined}
-                                    onClick={() => setArnes((x) => ({ ...x, [m.id]: a }))}
-                                  >
-                                    {elegido === a ? <Check size={12} aria-hidden="true" /> : null}
-                                    {t(`ajustes.locArnes_${a}` as ClaveSola)}
-                                  </button>
+                                  <Tooltip key={a} texto={falta ? t("ajustes.locArnesDshFalta") : undefined}>
+                                    <button
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={elegido === a}
+                                      className="lc-seg-b"
+                                      disabled={falta}
+                                      onClick={() => setArnes((x) => ({ ...x, [m.id]: a }))}
+                                    >
+                                      {elegido === a ? <Check size={12} aria-hidden="true" /> : null}
+                                      {t(`ajustes.locArnes_${a}` as ClaveSola)}
+                                    </button>
+                                  </Tooltip>
                                 );
                               })}
                             </div>

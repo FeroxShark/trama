@@ -16,6 +16,7 @@ import { tamanoCorto } from "./descubrir-vista";
 import type { Tarjeta } from "./tienda-logica";
 import { ICONO, textoFecha, textoInstalaciones, textoOrigen, textoPuesto, textoUso } from "./TiendaTarjetas";
 import "../hilo/seguir-dialogo.css";
+import { Tooltip } from "../ui/apoyo";
 
 /** Lo que el detalle le pide al shell (que es el dueño de los datos). Cada una rechaza con el motivo, que el shell muestra. */
 export type AccionesDetalle = {
@@ -166,9 +167,11 @@ export function DetalleTienda({ x, conector, propio, hoy, confirmar, acciones, a
             <h3 id={`${id}-t`} className="seg-t">{x.nombre}</h3>
             <p className="seg-d">{t(TIPO[x.pestana])} · {textoOrigen(x.origen)}</p>
           </div>
-          <Boton className="ti-x" onClick={alCerrar} disabled={ocupado} aria-label={t("descubrir.cerrar")} title={t("descubrir.cerrar")}>
-            <X size={16} strokeWidth={2.2} aria-hidden />
-          </Boton>
+          <Tooltip texto={t("descubrir.cerrar")}>
+            <Boton className="ti-x" onClick={alCerrar} disabled={ocupado} aria-label={t("descubrir.cerrar")}>
+              <X size={16} strokeWidth={2.2} aria-hidden />
+            </Boton>
+          </Tooltip>
         </div>
 
         <div className="ti-det-cuerpo">

@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { avanceRenglones, contestadoComo, gruposDelProyecto, opcionesDe } from "./panel-tablero-logica";
 import "./panel-tablero.css";
+import { Tooltip } from "../ui/apoyo";
 
 const COPIADO_MS = 1400;
 
@@ -58,9 +59,11 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
 
   return (
     <div className="panel-tablero">
-      <p className="ptab-proy" title={sinProyecto ? undefined : carpeta ?? undefined}>
-        {sinProyecto ? t("ptab.sinProyecto") : t("ptab.proyecto", { proyecto: nom(carpeta ?? "") })}
-      </p>
+      <Tooltip texto={sinProyecto ? undefined : carpeta ?? undefined}>
+        <p tabIndex={sinProyecto ? undefined : 0} className="ptab-proy">
+          {sinProyecto ? t("ptab.sinProyecto") : t("ptab.proyecto", { proyecto: nom(carpeta ?? "") })}
+        </p>
+      </Tooltip>
 
       {error ? (
         <p className="ptab-aviso" role="status">
