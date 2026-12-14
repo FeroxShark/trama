@@ -282,7 +282,7 @@ export async function leerStatusline(): Promise<Statusline> {
     // De la app sólo si el proceso es suyo: si no, está abierto en otro lado y se lee nomás.
     const mia = g && p?.pid != null;
     const modelo = mia ? g.modelo : a?.modelo ? String(a.modelo).replace(/\[.*\]$/, "") : null;
-    const t = await deQueTrata(s.id, g ? (g.cwd ?? null) : s.cwd, s.nombre || g?.nombre || "", regs, home, g?.origen, g?.cambios?.[0]?.de ?? g?.modelo);
+    const t = await deQueTrata(s.id, g ? (g.cwd ?? null) : s.cwd, s.puesto || g?.nombre || "", regs, home, g?.origen, g?.cambios?.[0]?.de ?? g?.modelo);
     lideres.push({
       id: s.id,
       nombre: t.nombre || modeloLindo(String(a?.modelo ?? "")),

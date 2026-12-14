@@ -17,6 +17,8 @@ export type Sesion = {
   cwd: string;
   /** "interactive" para todo lo de hoy (terminal, `-p` y workers de `pa`). */
   kind: string;
+  /** `nombre` si lo eligió una persona; "" si se lo inventó Claude Code. */
+  puesto?: string;
   /** "cli" en una terminal; "sdk-cli" con `-p` (workers de `pa` y líderes de la app). */
   entrypoint: string;
   /** "busy" mientras responde. */
@@ -102,6 +104,8 @@ export async function sesiones(): Promise<{ vivas: Sesion[]; muertas: Sesion[] }
           id: s.sessionId,
           pid: s.pid,
           nombre: typeof s.name === "string" ? s.name : "",
+          // El que puso una persona (`--name`, `/rename`): el derivado de la carpeta y el automático no cuentan.
+          puesto: typeof s.name === "string" && s.nameSource !== "derived" && s.nameSource !== "auto" ? s.name : "",
           cwd: typeof s.cwd === "string" ? s.cwd : "",
           kind: String(s.kind ?? ""),
           entrypoint: String(s.entrypoint ?? ""),

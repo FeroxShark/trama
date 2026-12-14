@@ -11,7 +11,7 @@
 // Sin imports locales salvo tema.ts (el archivo y su escritura atómica llegan por parámetro): lo prueba
 // `tests/titulo-estable.test.ts`.
 import { readFile } from "node:fs/promises";
-import { nombreInterno, type Tema, tituloLider } from "./tema.ts";
+import { nombreDeCodigo, nombreInterno, type Tema, tituloLider } from "./tema.ts";
 
 export type Fase = "manual" | "provisorio" | "final";
 export type Fijo = { titulo: string; fase: Fase };
@@ -20,13 +20,16 @@ export type Fijos = Record<string, Fijo>;
 const util = (s: string | null | undefined) => (s && !nombreInterno(s) ? s : null);
 
 /** Lo puesto a mano en Claude Code: el `/rename` o el nombre de la sesión (si no es el interno de la app). */
-export const manualDe = (t: Pick<Tema, "custom">, sesion: string): string | null => util(t.custom) ?? util(sesion);
+export const manualDe = (t: Pick<Tema, "custom">, sesion: string): string | null => util(t.custom) ?? (nombreDeCodigo(sesion) ? null : util(sesion));
 
 /**
  * Qué título mostrar y qué hay que guardar (`fijar`, o `null` si ya está guardado). Puro.
  * `fijo`: lo que se mostró antes. `generado`: el de Haiku, si ya llegó.
  */
 export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "ai" | "primero">, sesion: string, generado?: string | null): { titulo: string; fijar: Fijo | null } {
+  // Lo guardado como «a mano» que en realidad era un nombre de código (de antes de distinguirlos) no vale.
+  if (fijo?.fase === "manual" && nombreDeCodigo(fijo.titulo)) fijo = undefined;
+  if (nombreDeCodigo(sesion)) sesion = "";
   const manual = manualDe(t, sesion);
   if (manual) return { titulo: manual, fijar: fijo?.fase === "manual" && fijo.titulo === manual ? null : { titulo: manual, fase: "manual" } };
   // Lo puesto a mano que dejó de verse no vuelve a lo automático.
