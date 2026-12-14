@@ -4,7 +4,7 @@
 // como si fuera del usuario, una tarjeta centrada y plegada que al abrirse
 // muestra el texto crudo. Compactar y venir de un relevo (B19), un divisor gris
 // que se abre al resumen o al pedido del relevo. Y un aviso de Trama (un worker
-// que terminó o falló): una tarjeta con la campana y una fila por worker (estado con
+// que terminó o falló): una tarjeta con la campana, los contadores de una tanda (✓ ? ✕) y una fila por worker (estado con
 // ícono y palabra, la tarea y Abrir, que abre su hilo; el id va en el tooltip).
 import { memo, useState } from "react";
 import {
@@ -39,6 +39,7 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { hora } from "./Hace";
 import { Boton } from "../ui/componentes";
+import { Pastilla, Tooltip, type Tono } from "../ui/apoyo";
 import { nombreModelo } from "./opciones";
 import { irANota } from "./nota-compactar";
 import type { AvisoTexto } from "../../electron/avisos-worker.ts";
@@ -204,6 +205,33 @@ const ESTADO_AVISO: Record<EstadoFilaAviso, { Icono: LucideIcon; rotulo: ClaveSo
   corre: { Icono: IcActividad, rotulo: "sistema.avisoCorre" },
 };
 
+/** Los contadores de una tanda, en este orden. Terminó con o sin resumen cuentan juntos. */
+const CONTADORES: { estados: EstadoFilaAviso[]; tono: Tono; rotulo: "sistema.contOk" | "sistema.contDecision" | "sistema.contFaltaInfo" | "sistema.contFalla" | "sistema.contProbar" | "sistema.contCorre" }[] = [
+  { estados: ["termino", "sinResumen"], tono: "ok", rotulo: "sistema.contOk" },
+  { estados: ["decision"], tono: "aviso", rotulo: "sistema.contDecision" },
+  { estados: ["faltaInfo"], tono: "aviso", rotulo: "sistema.contFaltaInfo" },
+  { estados: ["falla"], tono: "error", rotulo: "sistema.contFalla" },
+  { estados: ["probar"], tono: "neutro", rotulo: "sistema.contProbar" },
+  { estados: ["corre"], tono: "acento", rotulo: "sistema.contCorre" },
+];
+
+function Contadores({ trabajos, resumen }: { trabajos: AvisoTexto["trabajos"]; resumen: string }) {
+  return (
+    <span className="sis-aviso-cont" role="group" aria-label={resumen}>
+      {CONTADORES.map(({ estados, tono, rotulo }) => {
+        const n = trabajos.filter((x) => estados.includes(x.estado)).length;
+        if (!n) return null;
+        const texto = t(rotulo, { n });
+        return (
+          <Tooltip key={rotulo} texto={texto}>
+            <Pastilla icono={ESTADO_AVISO[estados[0]!].Icono} tono={tono} contador={n} role="img" aria-label={texto} tabIndex={0} />
+          </Tooltip>
+        );
+      })}
+    </span>
+  );
+}
+
 /**
  * Una fila por worker, de la misma altura para todos: ícono y palabra de su estado, la tarea (entera al pasar el mouse) y, en la
  * misma línea, Relanzar si falló y «Abrir», que abre su hilo (el id va en su tooltip). No tiene fondo ni borde propios.
@@ -240,9 +268,11 @@ function FilaAviso({ x, alAbrirHilo, integrar }: { x: { id: string; tarea: strin
           <Icono size={13} strokeWidth={2.2} aria-hidden="true" />
           <span>{t(rotulo)}</span>
         </span>
-        <span className="sis-aviso-tarea" title={tarea}>
-          {tarea}
-        </span>
+        <Tooltip texto={tarea}>
+          <span className="sis-aviso-tarea" tabIndex={0}>
+            {tarea}
+          </span>
+        </Tooltip>
         {falla ? (
           <button type="button" className="sis-aviso-r" disabled={relanzo === "relanzando" || relanzo === "hecho"} data-tip={t("avisoW.relanzarTip")} onClick={relanzar}>
             <RotateCw size={12} strokeWidth={2.2} aria-hidden="true" />
@@ -284,7 +314,7 @@ function FilaAviso({ x, alAbrirHilo, integrar }: { x: { id: string; tarea: strin
 }
 
 /**
- * Un aviso de Trama: la campana y "Trama · Aviso"; después, una fila por worker. Primero las que piden decisión, después las que
+ * Un aviso de Trama: la campana y "Trama · Aviso" (en una tanda, con los contadores); después, una fila por worker. Primero las que piden decisión, después las que
  * fallaron y las terminadas. Con más de cinco filas, las terminadas se pliegan en «N terminados» (desplegable, cerrado).
  */
 function Aviso({ a, alAbrirHilo, integrar }: { a: AvisoTexto; alAbrirHilo?: (id: string) => void; integrar?: IntegrarAviso }) {
@@ -295,8 +325,10 @@ function Aviso({ a, alAbrirHilo, integrar }: { a: AvisoTexto; alAbrirHilo?: (id:
       <div className="sis-aviso-h">
         <BellRing size={12} strokeWidth={2} aria-hidden="true" />
         <span>{t("sistema.avisoRotulo")}</span>
+        {a.tanda && a.trabajos.length ? (
+          <Contadores trabajos={a.trabajos} resumen={`${t("sistema.avisoTanda", { n: a.trabajos.length })}${fallas ? ` · ${t("sistema.avisoFallas", { k: fallas })}` : ""}`} />
+        ) : null}
       </div>
-      {a.tanda ? <span>{`${t("sistema.avisoTanda", { n: a.trabajos.length })}${fallas ? ` · ${t("sistema.avisoFallas", { k: fallas })}` : ""}`}</span> : null}
       {a.trabajos.length ? (
         <>
           {visibles.length ? (

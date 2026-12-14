@@ -1,11 +1,12 @@
 // La tarjeta del cierre por cupo en el chat de un líder: «Cupo bajo: cerré en este punto». Mientras su turno sigue dice «Cerrando…»; al terminar, cuánto
-// quedaba, cuándo vuelve el cupo, el resumen para retomar y las acciones para seguir. Mismo molde que la del revisor
+// quedaba (anillo), cuándo vuelve el cupo (la frase entera va al ⓘ), el resumen para retomar y las acciones para seguir. Mismo molde que la del revisor
 // (tarjeta-cierre.css); cada estado lleva ícono y palabra (nada depende sólo del color).
 import { memo, useState } from "react";
-import { ArrowRightLeft, FileText, PauseCircle, RotateCcw } from "lucide-react";
+import { ArrowRightLeft, Clock, FileText, PauseCircle, RotateCcw } from "lucide-react";
 import { entradaRigeAModelo, suscripcionDeModelo } from "../../electron/cierre-cupo";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { Interruptor } from "../ui/componentes";
+import { Anillo, Info } from "../ui/apoyo";
 import type { Lider } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
@@ -46,7 +47,22 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, alSeguir }: { c: C
         </span>
         <div className="cq-txt">
           <h4 className="cq-t">{t(`cierre.titulo.${c.fase}`)}</h4>
-          <p className="cq-s">{sub}</p>
+          {c.fase === "cerrando" || c.fase === "cerrado" ? (
+            <div className="cq-cupo">
+              <Anillo fraccion={c.restante / 100} tono="aviso">
+                {t("cierre.cupoLibre", vars)}
+              </Anillo>
+              {h ? (
+                <span className="cq-vuelve">
+                  <Clock size={14} strokeWidth={2} aria-hidden="true" />
+                  {t("cierre.cupoVuelve", vars)}
+                </span>
+              ) : null}
+              <Info>{sub}</Info>
+            </div>
+          ) : (
+            <p className="cq-s">{sub}</p>
+          )}
         </div>
       </header>
       <div className="cq-pie">

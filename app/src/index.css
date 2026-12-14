@@ -4949,6 +4949,19 @@ summary.sis-div-t:hover,
 .sis-aviso-flecha {
   flex: none;
 }
+.sis-aviso-cont {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--esp-1);
+  margin-left: auto;
+  padding-left: var(--esp-3);
+}
+.sis-aviso-cont .apoyo-pastilla:focus-visible,
+.sis-aviso-tarea:focus-visible {
+  outline: 2px solid var(--txt-3);
+  outline-offset: 2px;
+}
 .sis-aviso-l {
   display: flex;
   flex-direction: column;
