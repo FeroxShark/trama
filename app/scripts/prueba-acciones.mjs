@@ -262,6 +262,25 @@ async function elegir(zona, i, opcion) {
 try {
   ok(await hasta(() => document.querySelectorAll("[data-fila]").length >= 4, "filas"), "llegan las filas de pa-falso --hilos");
 
+  // En una ventana angosta de escritorio Chats se desmonta al pasar a tira.
+  const enfocaFiltro = async (zona) => {
+    await tecla("f", CTRL);
+    return hasta((sel) => document.activeElement?.matches(sel) && document.querySelectorAll(".lista").length === 1, "buscador enfocado", zona);
+  };
+  ok(await enfocaFiltro("[data-marco] .buscar input"), "Ctrl+F enfoca el buscador de la columna única");
+  await tecla("Escape");
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 620, height: 800, deviceScaleFactor: 1, mobile: false });
+  const tira = () => !!document.querySelector('[data-forzado-tira] [data-panel="chats"]') && !document.querySelector(".lista");
+  ok(await hasta(tira, "tira de Chats"), "con poco ancho Chats queda en la tira");
+  ok(await enfocaFiltro(".acople-cajon .buscar input"), "Ctrl+F abre el cajón de Chats y enfoca el buscador");
+  await tecla("Escape");
+  ok(await hasta(tira, "cajón cerrado"), "Escape vuelve a la tira");
+  ok(await enfocaFiltro(".acople-cajon .buscar input"), "Ctrl+F vuelve a abrir y enfocar el cajón");
+  await cdp("Emulation.clearDeviceMetricsOverride");
+  ok(await hasta(() => !!document.querySelector("[data-marco] .lista") && !document.querySelector(".acople-cajon"), "columna restaurada"), "al agrandar vuelve la columna");
+  ok(await enfocaFiltro("[data-marco] .buscar input"), "Ctrl+F sigue andando al volver del cajón");
+  await tecla("Escape");
+
   // --- El árbol: el líder vivo con su worker vivo; lo que terminó se esconde solo (B15) ---
   ok(
     await hasta(

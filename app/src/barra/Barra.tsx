@@ -1603,8 +1603,8 @@ export function Barra() {
         abrirLiderNuevo();
         return;
       }
-      // Lo que se escribe en la caja de respuesta o se mueve en un menú no es para la barra.
-      if (!enCampo && donde.closest?.('input, textarea, [contenteditable], [role="listbox"], [role="menu"], [role="separator"]')) return;
+      // Una tecla ya atendida por otro control (por ejemplo el deslizador de esfuerzo) no mueve el foco a Chats.
+      if (e.defaultPrevented || (!enCampo && donde.closest?.('input, textarea, [contenteditable], [role="listbox"], [role="menu"], [role="slider"], [role="separator"]'))) return;
       if (es("atras", e)) {
         if (enCampo) {
           if (busqueda) setBusqueda("");

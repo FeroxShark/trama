@@ -270,8 +270,7 @@ try {
   const cajaTres = await a.caja(`.arbol[data-mueve="${TRES}"]`);
   await a.llevar(deDos, { x: deDos.x, y: cajaTres.y + 3 });
   ok((await a.arrastrando()).linea, "otro arrastre: la línea está");
-  await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await a.tecla("Escape");
   await espera(100);
   v = await a.arrastrando();
   ok(!v.moviendo && !v.linea, "Escape corta el arrastre");
@@ -390,9 +389,78 @@ try {
   ok(!guardado()?.orden?.carpetas?.length && !Object.keys(guardado()?.orden?.lideres ?? {}).length, `nombres.json queda sin orden: ${JSON.stringify(guardado()?.orden)}`);
   await menuDe(fila(DOS));
   ok(!(await acciones()).includes("defecto"), "sin nada a mano, el menú no ofrece Orden por defecto");
-  await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await espera(150);
+  await a.tecla("Escape");
+  await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
+
+  // El menú real del panel hace viajar el árbol: con él se tienen que mover los oyentes y el foco.
+  const cambiarZona = async (zona) => {
+    await a.en(() => document.querySelector('[data-panel="chats"] [aria-haspopup="menu"].acople-cab-btn').click());
+    ok(await a.hasta((texto) => {
+      const b = [...document.querySelectorAll(".acople-menu-op")].find((b) => b.textContent === texto);
+      if (!b) return false;
+      b.click();
+      return true;
+    }, "mover Chats", zona === "der" ? "Mover a la derecha" : "Mover a la izquierda"), "el menú permite mover Chats");
+    const sel = zona === "der" ? '[data-panel="chats"][data-zona="der"] .acople-panel-cuerpo' : "[data-marco] .riel";
+    ok(await a.hasta((sel) => document.querySelectorAll(".lista").length === 1 && !!document.querySelector(`${sel} .lista`), "lista remontada", sel), `una sola lista en ${zona}`);
+    return sel;
+  };
+  for (const zona of ["der", "izq"]) {
+    const sel = await cambiarZona(zona);
+    await a.tecla("f", 2);
+    ok(await a.hasta((s) => document.activeElement.matches(`${s} .buscar input`), "buscador", sel), `Ctrl+F enfoca el buscador en ${zona}`);
+    await a.tecla("Escape");
+    const [primero, segundo] = zona === "der" ? [UNO, DOS] : [DOS, UNO];
+    const c = await a.caja(fila(primero));
+    const p = { x: centro(c).x, y: c.y + 3 };
+    await a.llevar(centro(await a.caja(fila(segundo))), p);
+    ok((await a.arrastrando()).linea, `línea de orden en ${zona}`);
+    await a.soltar(p);
+    ok(igual(await a.lideresDe("atlas"), [segundo, primero, TRES]), `se reordena en ${zona}`);
+    await cambiarProyecto(TRES, "brote");
+    await cambiarProyecto(TRES, "atlas");
+  }
+
+  // Con un único proyecto de 201 workers se cruza el umbral justo. Las fechas fijan el orden.
+  await a.cerrar();
+  const ids = Array.from({ length: 201 }, (_, i) => `20261004-${100000 + i}-${10000 + i}`);
+  const inicio = Math.floor(Date.now() / 1000);
+  writeFileSync(path.join(tmp, "pa", "lanzados.tsv"), ids.map((id, i) => [id, "teclado", `Fila de prueba ${i + 1}`, "prueba", "medium", "", inicio - i].join("\t")).join("\n") + "\n");
+  a = await abrir();
+  ok(await a.hasta(() => !!document.querySelector('[data-marco] [data-carpeta="teclado"]'), "proyecto de 201 filas"), "llegaron los 201 workers");
+  await a.tecla("f", 2);
+  await a.hasta(() => document.activeElement.matches(".buscar input"), "buscador");
+  await a.cdp("Input.insertText", { text: "teclado" });
+  const virtual = () => {
+    const lista = document.querySelector(".lista");
+    const n = lista?.querySelectorAll("[data-fila]").length;
+    return n > 0 && n < 201 && !!lista.querySelector(".relleno") && lista.scrollHeight > lista.clientHeight;
+  };
+  ok(await a.hasta(virtual, "ventana virtual"), "con 201 filas se pinta sólo un tramo");
+  const conFoco = (id) => {
+    const b = document.activeElement;
+    if (!b.matches(`[data-fila="${id}"] .wbtn[data-cursor]`)) return false;
+    const lista = b.closest(".lista").getBoundingClientRect();
+    const cab = b.closest(".proy").querySelector(".proy-cab").getBoundingClientRect();
+    const r = b.getBoundingClientRect();
+    return r.top >= Math.max(lista.top, cab.bottom) - 1 && r.bottom <= lista.bottom + 1;
+  };
+  const recorrer = async (tecla, i) => {
+    await a.tecla(tecla);
+    ok(await a.hasta(conFoco, `foco en fila ${i + 1}`, ids[i]), `${tecla} deja la fila ${i + 1} enfocada y a la vista`);
+  };
+  await recorrer("ArrowDown", 0);
+  await recorrer("End", 200);
+  for (const zona of ["der", "izq"]) {
+    await cambiarZona(zona);
+    ok(await a.hasta(conFoco, "foco al remontar", ids[200]) && await a.en(virtual), `al remontar en ${zona} sigue virtualizada y enfocada la última fila`);
+    await recorrer("ArrowUp", 199);
+    await recorrer("Home", 0);
+    await recorrer("ArrowDown", 1);
+    await recorrer("End", 200);
+    await a.tecla("Enter");
+    ok(await a.hasta((id) => !!document.querySelector(`[data-fila="${id}"] .wbtn[data-activa]`), "fila abierta", ids[200]), `Enter abre la fila 201 en ${zona}`);
+  }
 } finally {
   await a?.cerrar();
   for (const p of procesos) p.kill();
