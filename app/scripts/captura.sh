@@ -39,6 +39,7 @@
 #                    con `modelo`, HILOS_VARIANTE=sin-cupo: el selector con las cinco columnas, Google con Claude/GPT y Argon sin cupo, Gemini Flash con poco cupo, OpenCode gratis agotado, y Argon elegido (la marca del chip)
 #                    con `lider-avisos`, HILOS_VARIANTE=seguir-con: «Seguir con otro modelo» (#1791) abierto; sin variante, el botón en la línea del límite de uso
 #   ej: scripts/captura.sh hover
+#   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.
 #
 # Deja bench-resultados/captura/[<DIR>/]<estado>.png (esa carpeta no va al repo). Requiere el build: `npm run build`
 # y ImageMagick (`magick`).
@@ -56,6 +57,13 @@ if [[ "$estado" == privado ]]; then
   case "$variante" in
     bloqueado|crear|cargando|permiso|plan|preguntas|consulta|consulta-hecha|herramientas|trabajando|espera|termino|sin-internet) nombre="$estado-$variante" ;;
   esac
+fi
+# El celular: `CELU=412x915` fija el viewport en px CSS, a densidad 2 y con el dedo (electron/main.ts, HILOS_TACTIL).
+if [[ -n "${CELU:-}" ]]; then
+  nombre="$nombre-$CELU"
+  TAM="$(( ${CELU%x*} * 2 )) $(( ${CELU#*x} * 2 ))"
+  ESCALA=2
+  export HILOS_TACTIL=1
 fi
 case "${DIR:-}" in
   */*) out="$DIR/$nombre.png" ;;

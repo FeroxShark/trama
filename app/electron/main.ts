@@ -315,6 +315,12 @@ function crearVentana() {
     ventana.webContents.once("did-finish-load", () => {
       // Offscreen no toma la escala del monitor: se agranda con zoom (HILOS_TAM va en px del PNG).
       ventana.webContents.setZoomFactor(escala);
+      // La foto de un celular (`HILOS_TACTIL=1`): el dedo cambia el CSS (`pointer: coarse`) además del ancho.
+      if (process.env.HILOS_TACTIL === "1") {
+        ventana.webContents.debugger.attach();
+        void ventana.webContents.debugger.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        void ventana.webContents.debugger.sendCommand("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+      }
       const foto = () =>
         setTimeout(async () => {
           writeFileSync(png, (await ventana.webContents.capturePage()).toPNG());
