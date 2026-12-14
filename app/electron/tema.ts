@@ -60,6 +60,13 @@ export const nombreInterno = (s: string) => /^trama-[0-9a-f]{4}$/.test(s);
  */
 export const nombreDeCodigo = (s: string) => nombreInterno(s) || /^\S+-[0-9a-f]{2}$/.test(s);
 
+/**
+ * El nombre de una sesión si lo eligió una persona (`--name`, `/rename`), o "". Lo dice `nameSource` (`derived` y `auto` son de
+ * Claude Code); sólo un Claude Code viejo, que no lo anota, se adivina por la forma.
+ */
+export const nombrePuesto = (nombre: string, fuente: unknown): string =>
+  fuente === "derived" || fuente === "auto" || (fuente === undefined && nombreDeCodigo(nombre)) ? "" : nombre;
+
 /** Lo del primer mensaje que se guarda: alcanza para buscar proyectos. */
 const PRIMERO_MAX = 4000;
 

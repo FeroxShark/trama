@@ -1,41 +1,54 @@
 // El título de un chat (líder) que ya se mostró no cambia solo. Lo que dice un transcript cambia solo (Claude Code reescribe su
 // `ai-title`, un transcript ilegible un instante o releído tras un reinicio da otra cosa) y la barra se veía distinta. Acá se
-// guarda, por sesión, lo que se mostró (`titulos-fijos.json`, estado de la app):
-//   - `manual`: lo puesto a mano en Claude Code (`/rename`, el nombre de sesión que eligió la persona). Manda sobre todo, se
-//     vuelve a leer en cada vuelta (un /rename nuevo lo reemplaza) y, si por un instante no se lo ve, se sigue mostrando.
-//   - `provisorio`: mientras ningún mensaje alcanza para nombrar el chat (un «hola»), el recorte del primero (`tituloCorto`).
-//   - `final`: la «tarea corta» del primer pedido que sirva (`nombre-corto.ts`). No se regenera nunca.
-// El rename hecho desde Trama vive aparte (`nombres.json`, `titulos`) y gana sobre todo esto.
+// guarda, por sesión, lo que se mostró y de dónde salió (`titulos-fijos.json`, estado de la app). Su `origen`:
+//   - `mano`: lo puso la persona desde Trama. Vive aparte (`nombres.json`, `titulos`), gana sobre todo y no se pisa nunca.
+//   - `claude-code`: el `/rename` o el nombre de sesión que la persona eligió en Claude Code. Se vuelve a leer en cada vuelta (un
+//     /rename nuevo lo reemplaza), se sigue mostrando si deja de verse y lo automático no lo pisa.
+//   - `auto`: lo puso Trama. `provisorio` mientras ningún mensaje alcanza (el recorte del primero) y `final` con nombre.
+// El origen se guarda: no se adivina por la forma del nombre (un «trama-cc» puesto a mano se queda).
 // El archivo y su escritura atómica llegan por parámetro: lo prueba `tests/titulo-estable.test.ts`.
 import { readFile } from "node:fs/promises";
 import { esDeLaApp } from "./nombre-corto.ts";
 import { nombreDeCodigo, nombreInterno, type Tema, tituloCorto } from "./tema.ts";
 
 export type Fase = "manual" | "provisorio" | "final";
-export type Fijo = { titulo: string; fase: Fase };
+export type Origen = "mano" | "claude-code" | "auto";
+export type Fijo = { titulo: string; fase: Fase; origen: Origen };
 export type Fijos = Record<string, Fijo>;
 
 const util = (s: string | null | undefined) => (s && !nombreInterno(s) ? s : null);
 
-/** Lo puesto a mano en Claude Code: el `/rename` o el nombre de la sesión (si no es el interno de la app). */
-export const manualDe = (t: Pick<Tema, "custom">, sesion: string): string | null => util(t.custom) ?? (nombreDeCodigo(sesion) ? null : util(sesion));
+/** Lo puesto a mano en Claude Code: el `/rename` o el nombre de sesión que eligió la persona (`nombrePuesto`), nunca el interno de la app. */
+export const manualDe = (t: Pick<Tema, "custom">, sesion: string): string | null => util(t.custom) ?? util(sesion);
 
 /**
  * Qué título mostrar y qué hay que guardar (`fijar`, o `null` si ya está guardado). Puro.
  * `fijo`: lo que se mostró antes. `corto`: la «tarea corta» de sus pedidos, si ya hay uno que sirva.
  */
 export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "primero">, sesion: string, corto?: string | null): { titulo: string; fijar: Fijo | null } {
-  // Lo guardado como «a mano» que en realidad era un nombre de código (de antes de distinguirlos) no vale.
-  if (fijo?.fase === "manual" && nombreDeCodigo(fijo.titulo)) fijo = undefined;
   const manual = manualDe(t, sesion);
-  if (manual) return { titulo: manual, fijar: fijo?.fase === "manual" && fijo.titulo === manual ? null : { titulo: manual, fase: "manual" } };
+  if (manual) return { titulo: manual, fijar: fijo?.origen === "claude-code" && fijo.titulo === manual ? null : { titulo: manual, fase: "manual", origen: "claude-code" } };
   // Lo puesto a mano que dejó de verse no vuelve a lo automático, y lo automático no se regenera.
-  if (fijo && (fijo.fase === "manual" || fijo.fase === "final")) return { titulo: fijo.titulo, fijar: null };
-  if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final" } };
+  if (fijo && (fijo.origen !== "auto" || fijo.fase === "final")) return { titulo: fijo.titulo, fijar: null };
+  if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final", origen: "auto" } };
   if (fijo) return { titulo: fijo.titulo, fijar: null };
   const recorte = t.primero && !esDeLaApp(t.primero) ? tituloCorto(t.primero) : "";
-  return { titulo: recorte, fijar: recorte ? { titulo: recorte, fase: "provisorio" } : null };
+  return { titulo: recorte, fijar: recorte ? { titulo: recorte, fase: "provisorio", origen: "auto" } : null };
 }
+
+/**
+ * Una entrada del archivo. Las de antes de guardar el origen: lo «a mano» es de Claude Code, salvo que tenga forma de nombre de
+ * código (entraba así el derivado de la sesión; es lo único que hay para distinguirlo, y sólo para esas), y lo demás, automático.
+ */
+function fijoDe(f: any): Fijo | null {
+  if (typeof f?.titulo !== "string" || f.titulo === "" || (f.fase !== "manual" && f.fase !== "provisorio" && f.fase !== "final")) return null;
+  const guardado = f.origen === "mano" || f.origen === "claude-code" || f.origen === "auto" ? (f.origen as Origen) : null;
+  if (!guardado && f.fase === "manual" && nombreDeCodigo(f.titulo)) return null;
+  return { titulo: f.titulo, fase: f.fase, origen: guardado ?? (f.fase === "manual" ? "claude-code" : "auto") };
+}
+
+/** Cómo se llama en el historial un chat que salió de la barra: como se llamaba, salvo que su transcript traiga un `/rename` (`puesto`). */
+export const tituloDeHistorial = (v: { sid: string; titulo: string; puesto?: true }, visto: (sid: string) => string | undefined): string => (v.puesto ? v.titulo : (visto(v.sid) ?? v.titulo));
 
 const VERSION = 1;
 
@@ -44,8 +57,10 @@ const deTexto = (crudo: string): Fijos | null => {
     const j = JSON.parse(crudo);
     if (j?.version !== VERSION || !j.fijos || typeof j.fijos !== "object" || Array.isArray(j.fijos)) return null;
     const r: Fijos = {};
-    for (const [sid, f] of Object.entries<any>(j.fijos))
-      if (typeof f?.titulo === "string" && f.titulo !== "" && (f.fase === "manual" || f.fase === "provisorio" || f.fase === "final")) r[sid] = { titulo: f.titulo, fase: f.fase };
+    for (const [sid, f] of Object.entries<any>(j.fijos)) {
+      const fijo = fijoDe(f);
+      if (fijo) r[sid] = fijo;
+    }
     return r;
   } catch {
     return null;

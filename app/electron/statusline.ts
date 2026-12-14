@@ -346,7 +346,7 @@ export async function leerStatusline(): Promise<Statusline> {
   for (const c of mostrados) {
     const a = porSesion.get(c.id);
     const modelo = a?.modelo ? String(a.modelo).replace(/\[.*\]$/, "") : null;
-    const t = await deQueTrata(c.id, c.cwd || home, c.nombre, regs, home);
+    const t = await deQueTrata(c.id, c.cwd || home, c.puesto ?? "", regs, home);
     lideres.push({
       id: c.id,
       nombre: t.nombre || modeloLindo(String(a?.modelo ?? "")),

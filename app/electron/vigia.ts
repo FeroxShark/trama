@@ -90,7 +90,7 @@ export function verMuertes(
  * Un líder de terminal que murió sin cerrar: su sesión quedó en `~/.claude/sessions` sin proceso.
  * `cwd` y `actividad` (de su sesión, si los dijo): dónde retomarlo y cuándo se movió por última vez.
  */
-export type Caido = { id: string; nombre: string; ts: number; cwd?: string; actividad?: number };
+export type Caido = { id: string; nombre: string; ts: number; cwd?: string; actividad?: number; /** El nombre que le puso una persona (`Sesion.puesto`). */ puesto?: string };
 
 /**
  * Los líderes caídos: los que ya se sabían más las sesiones sin proceso de ahora,
@@ -100,7 +100,7 @@ export type Caido = { id: string; nombre: string; ts: number; cwd?: string; acti
  */
 export function verCaidos(
   guardados: readonly Caido[],
-  muertas: readonly { id: string; nombre: string; cwd?: string; actividad?: number }[],
+  muertas: readonly { id: string; nombre: string; cwd?: string; actividad?: number; puesto?: string }[],
   vivas: ReadonlySet<string>,
   ahora: number,
 ): { caidos: Caido[]; cambio: boolean } {
@@ -109,7 +109,7 @@ export function verCaidos(
   let cambio = por.size !== guardados.length;
   for (const m of muertas) {
     if (vivas.has(m.id) || por.has(m.id)) continue;
-    por.set(m.id, { id: m.id, nombre: m.nombre, ts: ahora, ...(m.cwd ? { cwd: m.cwd } : {}), ...(m.actividad ? { actividad: m.actividad } : {}) });
+    por.set(m.id, { id: m.id, nombre: m.nombre, ts: ahora, ...(m.puesto ? { puesto: m.puesto } : {}), ...(m.cwd ? { cwd: m.cwd } : {}), ...(m.actividad ? { actividad: m.actividad } : {}) });
     cambio = true;
   }
   return { caidos: [...por.values()], cambio };

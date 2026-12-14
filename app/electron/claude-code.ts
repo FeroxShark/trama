@@ -13,7 +13,7 @@ import { caminoDe, plataformaActual, type Plataforma } from "./rutas.ts";
 import { esWorktreePa } from "./worktrees-pa.ts";
 
 // 2: cada conversación sabe si la lanzó Trama (`deTrama`); lo anotado con la 1 se relee.
-const VERSION = 2;
+const VERSION = 3;
 /** Cuánto se lee del principio y del final de cada transcript. */
 const CABEZA = 256 * 1024;
 const COLA = 256 * 1024;
@@ -31,6 +31,8 @@ export type ConvClaude = {
   cwd: string;
   /** La lanzó Trama como líder (`--name trama-xxxx`, que queda en la primera línea del transcript): sea cual sea su suerte (cerrado, archivado, ramificado, retomado con otro sid), no es «de Claude Code». */
   deTrama?: true;
+  /** El título es un `/rename` de la persona: gana sobre lo que la barra mostró antes. */
+  puesto?: true;
 };
 
 type Anotado = [mtimeMs: number, tam: number, conv: ConvClaude | null];
@@ -118,7 +120,7 @@ export function leerConv(sid: string, ms: number, cabeza: string, cola: string |
   if (cola !== null) recorrer(cola, d, true);
   const titulo = limpio(d.titulo || d.ia || d.resumen || d.primero || d.ultimo);
   if (!d.cwd || !titulo || (!d.usuarios && !d.ultimo)) return null;
-  return { sid, titulo, ms, modelo: d.modelo, cwd: d.cwd, ...(d.deTrama ? { deTrama: true as const } : null) };
+  return { sid, titulo, ms, modelo: d.modelo, cwd: d.cwd, ...(d.deTrama ? { deTrama: true as const } : null), ...(d.titulo ? { puesto: true as const } : null) };
 }
 
 async function leerTrozos(archivo: string, tam: number): Promise<{ cabeza: string; cola: string | null }> {
@@ -252,7 +254,7 @@ export function crearIndiceClaudeCode(o: OpcionesIndice) {
 export const GENERAL = "general";
 
 /** Una conversación como la ve la barra: de qué proyecto es (su `slug`, o `GENERAL`; `null`: una carpeta que no está registrada) y si su carpeta sigue existiendo. */
-export type VistaConv = { sid: string; titulo: string; ms: number; modelo: string | null; cwd: string; proyecto: string | null; existe: boolean; ajena: boolean };
+export type VistaConv = { sid: string; titulo: string; ms: number; modelo: string | null; cwd: string; proyecto: string | null; existe: boolean; ajena: boolean; puesto?: true };
 
 /** ¿`c` es `r` o está adentro? En Windows sin distinguir mayúsculas ni `/` de `\`. */
 const dentro = (c: string, r: string, plat: Plataforma) => {
@@ -301,7 +303,7 @@ export async function vistaConvs(
     const deTrama = !!c.deTrama || !!d.conocidas?.has(c.sid);
     if (d.excluidas.has(c.sid) || deTrama !== (d.de === "trama") || esWorktreePa(c.cwd, d.worktrees)) continue;
     const [proyecto, existe] = await de(c.cwd);
-    sale.push({ sid: c.sid, titulo: c.titulo, ms: c.ms, modelo: c.modelo, cwd: c.cwd, proyecto, existe, ajena: c.ajena });
+    sale.push({ sid: c.sid, titulo: c.titulo, ms: c.ms, modelo: c.modelo, cwd: c.cwd, proyecto, existe, ajena: c.ajena, ...(c.puesto ? { puesto: true as const } : null) });
   }
   return sale;
 }

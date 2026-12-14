@@ -5,6 +5,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { nombrePuesto } from "./tema.ts";
 
 export const SESIONES =
   process.env.HILOS_SESIONES ?? path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"), "sessions");
@@ -105,7 +106,7 @@ export async function sesiones(): Promise<{ vivas: Sesion[]; muertas: Sesion[] }
           pid: s.pid,
           nombre: typeof s.name === "string" ? s.name : "",
           // El que puso una persona (`--name`, `/rename`): el derivado de la carpeta y el automático no cuentan.
-          puesto: typeof s.name === "string" && s.nameSource !== "derived" && s.nameSource !== "auto" ? s.name : "",
+          puesto: typeof s.name === "string" ? nombrePuesto(s.name, s.nameSource) : "",
           cwd: typeof s.cwd === "string" ? s.cwd : "",
           kind: String(s.kind ?? ""),
           entrypoint: String(s.entrypoint ?? ""),

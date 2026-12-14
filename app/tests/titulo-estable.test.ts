@@ -59,9 +59,9 @@ test("lo puesto a mano en Claude Code manda sobre lo inferido y no se pierde si 
   }));
 
 test("decidirTitulo: lo automático nunca pisa lo manual guardado y no escribe de más", () => {
-  const manual = { titulo: "Mío", fase: "manual" as const };
+  const manual = { titulo: "Mío", fase: "manual" as const, origen: "claude-code" as const };
   assert.deepEqual(decidirTitulo(manual, { custom: null, primero: PRIMERO }, ""), { titulo: "Mío", fijar: null });
-  assert.deepEqual(decidirTitulo({ titulo: "Z", fase: "final" }, { custom: null, primero: PRIMERO }, ""), { titulo: "Z", fijar: null });
+  assert.deepEqual(decidirTitulo({ titulo: "Z", fase: "final", origen: "auto" }, { custom: null, primero: PRIMERO }, ""), { titulo: "Z", fijar: null });
   assert.deepEqual(decidirTitulo(undefined, sinTema, ""), { titulo: "", fijar: null });
 });
 
