@@ -134,7 +134,6 @@ import { accionesCarpeta, accionesLider, accionesWorker, type LugarMenu, type Op
 import { Menu, Renombre, type ItemMenu } from "./Menu";
 import { armarTips } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
-import { Calientes } from "./Calientes";
 import { Archivados } from "./Archivados";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
@@ -185,8 +184,6 @@ const IndicadorMision = lazy(() => import("../paneles/PanelMision").then((m) => 
 const ContextoPrivado = lazy(() => import("../paneles/ContextoPrivado").then((m) => ({ default: m.ContextoPrivado })));
 
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
-/** La tira «Calientes» plegada: va en `colapsados` como un proyecto, con su propia clave (no es un proyecto, no puede chocar con un slug). */
-const CALIENTES = "\u0002calientes";
 const CLAVE_ANCHO = "hilos:barra:ancho";
 const CLAVE_ABIERTA = "hilos:barra:abierta";
 
@@ -767,11 +764,6 @@ export function Barra() {
         titulos: nombres.titulos,
       }),
     [arbolSinBuscar, buscando, arbol, archivadosHallados, ctxResumen, extrasRiel, nombres.titulos],
-  );
-  // La tira «Calientes» (arriba de la lista): cada líder caliente con la carpeta donde la lista lo muestra, sacada del mismo árbol.
-  const carpetaDeTira = useMemo(
-    () => new Map(arbol.carpetas.flatMap((g) => [...g.ramas, ...g.espera, ...g.dormidos].flatMap((r) => (r.lider ? [[r.lider.id, g.proyecto] as const] : [])))),
-    [arbol],
   );
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy !== null && fichas.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
@@ -1685,7 +1677,6 @@ export function Barra() {
       }, 500);
     }
     if (c === "activas" && MODO.variante === "plegada") setColapsados(new Set([ACTIVAS]));
-    if (c === "calientes" && MODO.variante === "plegada") setColapsados(new Set([CALIENTES]));
     if (c === "activas" && MODO.variante === "fijo") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: false } }));
     if (c === "orden-prioridad") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: true } }));
     if (c === "mover-menu") {
@@ -2536,24 +2527,6 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
-    <Calientes
-      lideres={lideresVistos}
-      carpetas={arbolQuieto.carpetas}
-      workersPlegados={workersPlegados}
-      alPlegarWorkers={(sid) => plegar(claveWorkers(sid))}
-      resueltos={resueltos}
-      alEntrar={() => setMirando((m) => (m.mouse ? m : { ...m, mouse: true }))}
-      alSalir={() => setMirando((m) => (m.mouse ? { ...m, mouse: false } : m))}
-      conTerminados={buscando}
-      carpetaDe={carpetaDeTira}
-      nombreDe={nombreDeTira}
-      abierto={activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null}
-      workerAbierto={activa}
-      plegada={colapsados.has(CALIENTES)}
-      alPlegar={() => alternar(CALIENTES)}
-      alAbrir={abrirLider}
-      alAbrirWorker={abrir}
-    />
   </div>
 
   <motion.div

@@ -547,7 +547,7 @@ export const HILOS_ATENCION: RespuestaHilos = {
 };
 
 /**
- * La captura `calientes` (la tira «Calientes» arriba de la lista): cuatro líderes con el caché de Claude caliente, el que se enfría
+ * La captura `calientes` (líderes con el caché caliente en la lista): cuatro líderes con el caché de Claude caliente, el que se enfría
  * primero arriba (ana-c7 con 8 min, cauce-e9 con 21, ana-a3 con 43 y te espera, inicio-k4 con 54), mezclados con uno frío, uno caído
  * con caché que todavía cuenta (no entra) y uno de Codex (no tiene caché de Claude: no entra).
  */
