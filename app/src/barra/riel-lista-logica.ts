@@ -215,10 +215,18 @@ export function ariaProyecto(palabra: string, f: Pick<FichaProyecto, "estado" | 
 
 // --- La lista única: qué proyecto va abierto ---
 
+/** La lista vieja de plegados vuelve a automático. Sólo el mapa guarda elecciones manuales. */
+export function leerAperturas(crudo: string): Map<string, boolean> {
+  const datos = JSON.parse(crudo);
+  const manual = new Map<string, boolean>();
+  if (Array.isArray(datos)) return manual;
+  for (const [p, abierto] of Object.entries(datos ?? {})) if (typeof abierto === "boolean") manual.set(p, abierto);
+  return manual;
+}
+
 /**
- * ¿Va abierto un proyecto en la lista única? Lo quieto queda plegado en una línea y se abre solo el que tiene algo que mirar. En orden:
- * lo que se abrió o plegó a mano (`manual`); buscando, si tiene coincidencias (`ficha.apagado`); el chat seleccionado (líder o worker),
- * algo que te necesita o corre, un líder con la caché caliente, o ser lo filtrado (el proyecto, o lo del resumen); si no, plegado.
+ * ¿Va abierto un proyecto en la lista única? Primero la búsqueda, después los filtros y luego la elección manual.
+ * En automático se abre con atención, actividad, el chat seleccionado o un líder con la caché caliente.
  * `carpeta`: `undefined` en los proyectos que sólo tienen conversaciones de Claude Code o archivados.
  */
 export function proyectoAbierto(
@@ -226,9 +234,10 @@ export function proyectoAbierto(
   carpeta: Carpeta | undefined,
   v: { manual: boolean | undefined; seleccion: string | null; buscando: boolean; filtroProy: string | null; ver: Resumen | null; ahora: number },
 ): boolean {
-  if (v.manual !== undefined) return v.manual;
   if (v.buscando) return !ficha.apagado;
-  if (ficha.estado !== "quieto" || ficha.proyecto === v.filtroProy || (v.ver !== null && ficha.cumple[v.ver])) return true;
+  if (ficha.proyecto === v.filtroProy || (v.ver !== null && ficha.cumple[v.ver])) return true;
+  if (v.manual !== undefined) return v.manual;
+  if (ficha.estado !== "quieto") return true;
   return (carpeta ? ramasDe(carpeta) : []).some(
     (r) =>
       (v.seleccion !== null && (r.lider?.id === v.seleccion || itemsDe(r).some((it) => it.h.id === v.seleccion))) ||

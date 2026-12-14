@@ -168,6 +168,17 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
     [conRiel, acople, vivosVisibles, anchoDisponible, anchoRiel, plegadoRiel],
   );
 
+  const rielAnterior = useRef(estadoRiel);
+  useLayoutEffect(() => {
+    const anterior = rielAnterior.current;
+    rielAnterior.current = estadoRiel;
+    if (anterior === estadoRiel || anterior === "clasico" || estadoRiel === "clasico") return;
+    // El riel cambia de padre entre el marco y la tira. Recuperá el foco si quedó en el documento.
+    if (document.activeElement === document.body) {
+      raizRef.current?.parentElement?.querySelector<HTMLButtonElement>(".riel .riel-modo")?.focus({ preventScroll: true });
+    }
+  }, [estadoRiel]);
+
   const zonasVisibles = useMemo<Record<Zona, PanelId[]>>(
     () => ({
       // Plegada la columna única, Chats no se dibuja: quedan los monogramas del riel.

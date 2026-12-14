@@ -53,9 +53,9 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { Fila, FilaLider, PliegueTerminados } = await import("../src/barra/Fila.tsx");
-const { Carpeta, FiltroLista, accionesFiltro, cabecerasDeLista, despliegueDeLista, leerAperturas } = await import("../src/barra/Barra.tsx");
+const { Carpeta, FiltroLista, accionesFiltro, cabecerasDeLista, despliegueDeLista } = await import("../src/barra/Barra.tsx");
 const { filasVisibles } = await import("../src/barra/arbol.ts");
-const { fichasRiel } = await import("../src/barra/riel-lista-logica.ts");
+const { fichasRiel, leerAperturas } = await import("../src/barra/riel-lista-logica.ts");
 const { pintorCache, pintorDura, pintorEdad, pintorHace } = await import("../src/tiempo.ts");
 cambiarIdioma("es");
 
@@ -411,7 +411,7 @@ test("el filtro abre sólo su proyecto y se puede plegar sin cambiar lo guardado
   assert.deepEqual(abiertos(todas()), ["eco", "archivo"]);
   const arbol = { carpetas: grupos, activas: [], cerrados: [], aCargo: new Set<string>(), lideres: new Map(), decididas: new Map() };
   for (const filtro of [{ buscando: true }, { ver: "corriendo" as const }]) {
-    const ver = despliegueDeLista(grupos, cabeceras, new Map([["eco", true]]), new Set(), { ...vista, ...filtro });
+    const ver = despliegueDeLista(grupos, cabeceras, guardado, new Set(), { ...vista, ...filtro });
     assert.deepEqual(filasVisibles(arbol, ver, false).map((f) => f.h.id), ["atlas"]);
   }
 });
@@ -467,29 +467,30 @@ test("cabecera: un proyecto quieto nace plegado y anuncia cuántos hilos esconde
   assert.match(pintaCarpeta([quieto], { seleccion: quieto.lider!.id }), /proy-cuerpo/);
 });
 
-test("cabecera: se respetan las dos elecciones manuales, aun al buscar, filtrar o seleccionar", () => {
+test("cabecera: buscar y filtrar abren lo que estaba plegado a mano", () => {
   const guardado = '{"atlas":true,"eco":false}';
   assert.equal(leerAperturas(guardado).get("eco"), false);
   assert.match(pintaCarpeta([quieto], { guardado }), /aria-expanded="true"/);
   const ramas = [sinJefe(hilo("decision", { decision: "¿Cuál?" }))];
+  const plegado = '{"atlas":false}';
   for (const filtro of [{ buscando: true }, { ver: "necesita" as const }]) {
-    const abierta = pintaCarpeta(ramas, filtro);
+    const abierta = pintaCarpeta(ramas, { ...filtro, guardado: plegado });
     assert.match(abierta, /aria-expanded="true"/);
     assert.doesNotMatch(abierta, /aria-disabled/);
-    const cerrada = pintaCarpeta(ramas, { ...filtro, guardado: '{"atlas":false}', seleccion: hilo("decision").id });
-    assert.match(cerrada, /aria-expanded="false" aria-label="atlas · Te necesita: ¿Cuál\? · 1 hilo"/);
-    assert.match(cerrada, /data-g="pide".*>Te necesita</);
-    assert.doesNotMatch(cerrada, /proy-cuerpo|proy-tiempo/);
+    assert.match(abierta, /proy-cuerpo/);
   }
+  const cerrada = pintaCarpeta(ramas, { guardado: plegado, seleccion: ramas[0].vivas[0].h.id });
+  assert.match(cerrada, /aria-expanded="false" aria-label="atlas · Te necesita: ¿Cuál\? · 1 hilo"/);
+  assert.match(cerrada, /data-g="pide".*>Te necesita</);
+  assert.doesNotMatch(cerrada, /proy-cuerpo|proy-tiempo/);
 });
 
-test("cabecera: lo guardado antes se lee como plegado a mano sin esconder una falla ni lo que corre", () => {
+test("cabecera: un plegado de la lista vieja vuelve a automático y muestra la falla", () => {
   const guardado = '["atlas"]';
-  assert.equal(leerAperturas(guardado).get("brote"), undefined);
   const html = pintaCarpeta([{ ...quieto, lider: lider({ ocupado: true }) }, sinJefe(hilo("murio"))], { guardado });
-  assert.match(html, /aria-expanded="false" aria-label="atlas · Falló: Tarea inventada · 1 en marcha · 2 hilos"/);
+  assert.match(html, /aria-expanded="true" aria-label="atlas · Falló: Tarea inventada · 1 en marcha"/);
   assert.match(html, /data-g="falla".*>Falló<.*class="en-marcha".*class="proy-tiempo"/);
-  assert.doesNotMatch(html, /proy-cuerpo/);
+  assert.match(html, /proy-cuerpo/);
 });
 
 test("cabecera: no queda «sin líder» sin filas ni un cuerpo en blanco", () => {

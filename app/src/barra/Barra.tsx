@@ -166,7 +166,7 @@ import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-
 import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
-import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
+import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
 import { pintorDura, pintorEdad } from "../tiempo";
@@ -214,15 +214,6 @@ const guardar = (clave: string, valor: string) => {
 
 const plegadas = (proyectos: string[]) => new Map<string, boolean>(proyectos.map((p) => [p, false]));
 
-/** Antes se guardaba sólo la lista de plegados. Ahora cada proyecto elegido a mano guarda si quedó abierto o no. */
-export function leerAperturas(crudo: string): Map<string, boolean> {
-  const datos = JSON.parse(crudo);
-  if (Array.isArray(datos)) return plegadas(datos.filter((p) => typeof p === "string"));
-  const manual = new Map<string, boolean>();
-  for (const [p, abierto] of Object.entries(datos ?? {})) if (typeof abierto === "boolean") manual.set(p, abierto);
-  return manual;
-}
-
 type FiltroProyecto = { proyecto: string; plegado: boolean };
 
 /** La ficha clásica se puede combinar con el resumen. El botón y el menú del árbol aíslan el proyecto. */
@@ -267,9 +258,11 @@ export function despliegueDeLista(
   const carpetas = new Map(grupos.map((g) => [g.proyecto, g]));
   const colapsados = new Set<string>();
   for (const [p, ficha] of fichas) {
-    // El filtro abre su proyecto una vez. Plegarlo mientras se mira no pisa lo guardado para la lista completa.
-    const manual = p === vista.filtroProy ? !vista.plegadoEnFiltro : aperturas.get(p);
-    if (ficha.apagado || !proyectoAbierto(ficha, carpetas.get(p), { ...vista, manual })) colapsados.add(p);
+    // Plegar después de aislar el proyecto vale sólo mientras se mira ese filtro.
+    const plegadoEnFiltro = p === vista.filtroProy && vista.plegadoEnFiltro;
+    const manual = plegadoEnFiltro ? false : aperturas.get(p);
+    const filtroProy = plegadoEnFiltro ? null : vista.filtroProy;
+    if (ficha.apagado || !proyectoAbierto(ficha, carpetas.get(p), { ...vista, manual, filtroProy })) colapsados.add(p);
   }
   const internos = { buscando: vista.buscando, filtrando: !!vista.ver, filtroProy: vista.filtroProy, colapsados, pliegues };
   return (k: string) => k.includes(":") ? estaDesplegada(k, internos) : !colapsados.has(k);
@@ -430,6 +423,7 @@ export function Barra() {
   const [cursor, setCursor] = useState<string | null>(null);
   // Tras un reinicio pedido (o una recarga en el celular) arranca en lo que estaba abierto (src/volver.ts).
   const [activa, setActiva] = useState<string | null>(() => vueltaInicial()?.activa ?? null);
+  const [saltoPendiente, setSaltoPendiente] = useState<string | null>(null);
   // El panel del pie que tapa la vista del hilo (Ajustes, Ramas o Estadísticas).
   // «Reportar un bug»: la captura que se sacó al tocar el bicho (`null` si no hubo); sin diálogo abierto, `undefined`.
   const [reporte, setReporte] = useState<{ captura: string | null; origen: HTMLElement | null } | undefined>(MODO.captura === "reporte" ? { captura: null, origen: null } : undefined);
@@ -771,7 +765,18 @@ export function Barra() {
     return () => clearTimeout(id);
   }, [items, foco, ticFallos]);
   // Lo que no sube a la vista: lo resuelto y lo vencido. Filtrando por «falló» se ven todos.
-  const resueltosLista = useMemo(() => (filtroVer === "necesita" || vencidos.size === 0 ? resueltos : new Set([...resueltos, ...vencidos])), [resueltos, vencidos, filtroVer]);
+  const resueltosLista = useMemo(
+    () => filtroVer === "necesita" || vencidos.size === 0 ? resueltos : new Set([...resueltos, ...vencidos]),
+    [resueltos, vencidos, filtroVer],
+  );
+  const pendienteAbierto = activa === saltoPendiente ? saltoPendiente : null;
+  const resueltosParaFilas = useMemo(() => {
+    // Al saltar a un fallo se marca visto enseguida. Conservá su fila mientras se mira ese chat.
+    if (pendienteAbierto === null || !resueltosLista.has(pendienteAbierto)) return resueltosLista;
+    const paraMostrar = new Set(resueltosLista);
+    paraMostrar.delete(pendienteAbierto);
+    return paraMostrar;
+  }, [resueltosLista, pendienteAbierto]);
   // Un solo modo: debajo de cada líder, lo que trabaja o pide algo; lo terminado, plegado en "N terminados" (`plegarTerminados`).
   // Lo que falló queda a la vista igual (`aRiel`). Los proyectos que piden atención van primero, salvo mirando la lista: la foto se congela.
   const ordenProyectos = useRef<string[]>([]);
@@ -779,13 +784,13 @@ export function Barra() {
   /** La carpeta de la barra de un líder (la elegida a mano o la que le tocó), `undefined` si está en la general. Para liderCreado. */
   const carpetaDeLider = useRef<(sid: string) => string | undefined>(() => undefined);
   const arbol = useMemo(() => {
-    const a = aRiel(plegarTerminados(arbolBruto), resueltosLista);
+    const a = aRiel(plegarTerminados(arbolBruto), resueltosParaFilas);
     const ordenAnterior = ordenVisto.current;
     ordenVisto.current = nombres.orden;
     if (!porPrioridad || buscando) return a;
     ordenProyectos.current = actualizarOrdenProyectos(ordenProyectos.current, a.carpetas, congelada, ordenAnterior, nombres.orden, resueltosLista);
     return { ...a, carpetas: segunLista(a.carpetas, ordenProyectos.current) };
-  }, [arbolBruto, resueltosLista, porPrioridad, buscando, congelada, nombres.orden]);
+  }, [arbolBruto, resueltosLista, resueltosParaFilas, porPrioridad, buscando, congelada, nombres.orden]);
   carpetaDeLider.current = (sid) => {
     const p = nombres.proyectos[sid] ?? arbol.lideres.get(sid)?.proyecto;
     return p && p !== GENERAL ? p : undefined;
@@ -858,7 +863,10 @@ export function Barra() {
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy && fichasLista.some((x) => x.proyecto === filtroProy.proyecto) ? filtroProy.proyecto : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
-  const arbolVisto = useMemo(() => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, ctxResumen), [arbol, filtroVigente, verVigente, ctxResumen]);
+  const arbolVisto = useMemo(
+    () => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos: resueltosParaFilas, integrar }),
+    [arbol, filtroVigente, verVigente, resueltosParaFilas, integrar],
+  );
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
   const vistosRef = useRef<ReadonlySet<string>>(new Set());
   const arbolQuieto = useMemo(() => {
@@ -988,15 +996,20 @@ export function Barra() {
     [puedeIntegrarHilo, integrarHilo, hilos, optimista, enCurso, arbol.aCargo, maquinas],
   );
 
-  const alternar = useCallback((proyecto: string) => {
-    const abrir = !ultimo.current.desplegada(proyecto);
-    if (proyecto === filtroVigente) return setFiltroProy({ proyecto, plegado: !abrir });
+  const fijarApertura = useCallback((proyecto: string, abierto: boolean) => {
     setAperturas((s) => {
-      const n = new Map(s).set(proyecto, abrir);
+      if (s.get(proyecto) === abierto) return s;
+      const n = new Map(s).set(proyecto, abierto);
       guardar(CLAVE_COLAPSADOS, JSON.stringify(Object.fromEntries(n)));
       return n;
     });
-  }, [ultimo, filtroVigente]);
+  }, []);
+
+  const alternar = useCallback((proyecto: string) => {
+    const abrir = !ultimo.current.desplegada(proyecto);
+    if (proyecto === filtroVigente) return setFiltroProy({ proyecto, plegado: !abrir });
+    fijarApertura(proyecto, abrir);
+  }, [ultimo, filtroVigente, fijarApertura]);
 
   const plegar = useCallback((clave: string) => {
     setPliegues((s) => {
@@ -1011,10 +1024,11 @@ export function Barra() {
     if (esAngosto()) setAbierta(false);
   }, []);
 
-  const abrir = useCallback((id: string) => {
+  const abrir = useCallback((id: string, desdePendiente = false) => {
     nuevaEn.current = null;
     alFrente();
     setActiva(id);
+    setSaltoPendiente(desdePendiente ? id : null);
     setPanel(null);
     const ts = Math.floor(Date.now() / 1000);
     fuente.marcarLeido(id, ts);
@@ -1028,26 +1042,30 @@ export function Barra() {
     setActiva(LIDER + id);
   }, []);
 
-  // El resumen abre los pliegues del primer pendiente sin cambiar lo que se eligió a mano para el proyecto.
+  // El salto deja abierto el proyecto del pendiente y despliega los pliegues que esconden su fila.
   const irAPendiente = useCallback(
     (ds: Destino[]) => {
       if (!ds.length) return;
       const { activa } = ultimo.current;
       const i = ds.findIndex((d) => (d.lider ? LIDER + d.id : d.id) === activa);
       const d = ds[(i + 1) % ds.length];
-      const claves = [...d.abrir, ...(!d.lider && !d.viva ? [d.rama] : [])];
-      const pliegues = claves.filter((k) => k.includes(":"));
+      const [proyecto, ...pliegues] = d.abrir;
+      fijarApertura(proyecto, true);
+      if (!d.lider && !d.viva) pliegues.push(d.rama);
       if (pliegues.length) setPliegues((s) => (pliegues.every((k) => s.has(k)) ? s : new Set([...s, ...pliegues])));
       if (d.lider) abrirLider(d.id);
-      else abrir(d.id);
+      else abrir(d.id, true);
       const ver = () => {
-        const el = lista.current?.querySelector(d.lider ? `[data-lider="${CSS.escape(d.id)}"]` : `[data-fila="${CSS.escape(d.id)}"]`);
-        if (el) el.scrollIntoView({ block: "center" });
-        else irA(d.id);
+        const id = CSS.escape(d.id);
+        const fila = lista.current?.querySelector<HTMLButtonElement>(d.lider ? `[data-lider="${id}"]` : `[data-fila="${id}"] .wbtn`);
+        if (fila) {
+          fila.focus({ preventScroll: true });
+          fila.scrollIntoView({ block: "center" });
+        } else if (irA(d.id)) setCursor(d.id);
       };
       requestAnimationFrame(() => requestAnimationFrame(ver));
     },
-    [abrir, abrirLider, ultimo],
+    [abrir, abrirLider, fijarApertura, ultimo],
   );
 
   const { verTodos, filtrarProyecto, alternarProyecto } = accionesFiltro(filtroVigente, setFiltroProy, setFiltroVer);

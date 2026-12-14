@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe, muestraSinLider, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
+import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerAperturas, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe, muestraSinLider, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
 import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -228,18 +228,28 @@ test("lista única: un proyecto quieto va plegado, también uno sólo de Claude 
   assert.equal(proyectoAbierto(solo, undefined, SIN_NADA), false);
 });
 
-test("lista única: lo elegido a mano gana a todo", () => {
+test("lista única: sin búsqueda ni filtro manda la elección manual", () => {
   assert.equal(abre(calmo(), { manual: true }), true);
-  assert.equal(abre(calmo(), { manual: true, buscando: true }, { conResultados: new Set() }), true);
-  const falla = carpeta("atlas", [rama(lider("l", { cache_vence: AHORA + 60 }), [item("murio")])]);
-  assert.equal(abre(falla, { manual: false, seleccion: "l", filtroProy: "atlas", ver: "necesita" }), false);
-  assert.equal(abre(falla, { manual: false, buscando: true }, { conResultados: new Set(["atlas"]) }), false);
+  assert.equal(abre(calmo(), { manual: false, seleccion: "q" }), false);
 });
 
-test("lista única: buscando se abre sólo lo que coincide", () => {
-  assert.equal(abre(calmo(), { buscando: true }, { conResultados: new Set(["atlas"]) }), true);
+test("lista única: buscando se abre sólo lo que coincide, aunque haya elección manual o filtro", () => {
+  assert.equal(abre(calmo(), { buscando: true, manual: false }, { conResultados: new Set(["atlas"]) }), true);
   const corre = carpeta("atlas", [rama(null, [item("trabajando")])]);
-  assert.equal(abre(corre, { buscando: true, filtroProy: "atlas" }, { conResultados: new Set() }), false);
+  assert.equal(abre(corre, { buscando: true, manual: true, filtroProy: "atlas", ver: "corriendo" }, { conResultados: new Set() }), false);
+});
+
+test("lista única: «Te necesita» sin filtro respeta el plegado manual", () => {
+  const pide = carpeta("atlas", [rama(null, [item("decision")])]);
+  assert.equal(abre(pide, { manual: false }), false);
+});
+
+test("lista única: la lista vieja de plegados vuelve a automático", () => {
+  const manual = leerAperturas('["atlas", "otro"]');
+  const falla = carpeta("atlas", [rama(null, [item("murio")])]);
+  assert.equal(manual.size, 0);
+  assert.equal(abre(falla, { manual: manual.get("atlas") }), true);
+  assert.deepEqual([...leerAperturas('{"atlas":false,"otro":true}')], [["atlas", false], ["otro", true]]);
 });
 
 test("lista única: se abre el que tiene el chat seleccionado (líder o worker, también en espera o dormido)", () => {
@@ -268,12 +278,13 @@ test("lista única: un líder con la caché caliente abre su proyecto; vencida o
   assert.equal(abre(con({ cache_vence: AHORA + 60, modelo: "codex:x" })), false);
 });
 
-test("lista única: se abre el proyecto filtrado y el que tiene lo filtrado en el resumen", () => {
-  assert.equal(abre(calmo(), { filtroProy: "atlas" }), true);
+test("lista única: se abre el proyecto filtrado y el que cumple el resumen aunque estén plegados a mano", () => {
+  assert.equal(abre(calmo(), { filtroProy: "atlas", manual: false }), true);
   assert.equal(abre(calmo(), { filtroProy: "otro" }), false);
   const integra = item("listo", { rama: "pa/x", commits: 1 });
   const c = carpeta("atlas", [rama(null, [integra])]);
-  assert.equal(abre(c, { ver: "integrar" }, {}, new Set([integra.h.id])), true);
+  assert.equal(abre(c, { ver: "integrar", manual: false }, {}, new Set([integra.h.id])), true);
+  assert.equal(abre(c, { ver: "integrar", manual: false }), false);
   assert.equal(abre(c, {}, {}, new Set([integra.h.id])), false);
 });
 
