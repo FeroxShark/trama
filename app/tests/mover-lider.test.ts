@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { armarArbol } from "../src/barra/arbol.ts";
 import { armarArrastre, CARPETAS, type Movida } from "../src/barra/arrastre.ts";
-import { asignacionAlMover, carpetaDeLiderNuevo, carpetasParaMover, esOtraCarpeta } from "../src/barra/mover-logica.ts";
+import { asignacionAlMover, carpetaDeLiderNuevo, carpetasParaMover, esOtraCarpeta, lideresUbicados } from "../src/barra/mover-logica.ts";
+import { diferir } from "../src/barra/activas.ts";
+import { fotoRecientes } from "../src/barra/recientes.ts";
 import type { Hilo, Lider } from "../src/datos/contrato.ts";
 
 const AHORA = 2_000_000_000;
@@ -160,4 +162,28 @@ test("armarArrastre: permite arrastrar un líder único de su carpeta hacia otra
   } finally {
     (globalThis as { window?: unknown }).window = prevWin;
   }
+});
+
+test("mover un chat recalcula «Recientes»: el destino toma su actividad y la carpeta de origen deja de contarla", () => {
+  const ls = [lider("a", "servicios", { actividad: AHORA - 10 }), lider("b", "servicios", { actividad: AHORA - 5000 })];
+  const mover = new Map([["a", "trama"]]);
+  const carpetas = (lideres: Lider[]) =>
+    armarArbol([], { lideres: ls, mover, recientes: fotoRecientes(lideres, [], []), sinActivas: true, ahora: AHORA }).carpetas.map((c) => c.proyecto);
+  // Con la carpeta del main, «servicios» empataba con «trama» y ganaba por nombre.
+  assert.deepEqual(carpetas(ls), ["servicios", "trama"]);
+  assert.deepEqual(carpetas(lideresUbicados(ls, mover, new Map())), ["trama", "servicios"]);
+});
+
+test("lideresUbicados: a mano gana a lo fijado, lo fijado al main, y un retirado va a su reemplazo", () => {
+  const ls = [lider("a", "general"), lider("b", "general"), lider("c", "viejo"), lider("d", "cauce")];
+  const out = lideresUbicados(ls, new Map([["a", "trama"]]), new Map([["a", "brote"], ["b", "brote"]]), new Map([["viejo", "nuevo"]]));
+  assert.deepEqual(out.map((l) => l.proyecto), ["trama", "brote", "nuevo", "cauce"]);
+  assert.equal(out[3], ls[3]);
+});
+
+test("recién movido la lista se reordena aunque el puntero, el foco o el menú sigan encima; arrastrando, no", () => {
+  const encima = { mouse: true, foco: true, menu: true };
+  assert.equal(diferir(encima), true);
+  assert.equal(diferir({ ...encima, movido: true }), false);
+  assert.equal(diferir({ movido: true, arrastre: true }), true);
 });

@@ -1,5 +1,6 @@
 // Mover un líder a otra carpeta de la barra (arrastrando o desde su menú): qué se guarda. Puro: lo prueba `tests/mover-lider.test.ts`.
 import { GENERAL } from "../datos/contrato.ts";
+import { dondeSeVe } from "../../electron/reemplazos.ts";
 
 // La asignación del usuario (`nombres.proyectos`) gana sobre el `cwd` y el primer worker (`armarArbol`). Es de organización: la
 // carpeta de trabajo del líder no cambia.
@@ -11,6 +12,17 @@ import { GENERAL } from "../datos/contrato.ts";
  */
 export function asignacionAlMover(natural: string | null | undefined, destino: string): string | null {
   return natural != null && natural === destino ? null : destino;
+}
+
+/**
+ * Los líderes con la carpeta donde se ven (la elegida a mano, si no la fijada, si no la del main), para la foto de «Recientes»
+ * (`fotoRecientes`): con la del main, la carpeta de donde se movió un chat seguía contando su actividad como propia.
+ */
+export function lideresUbicados<L extends { id: string; proyecto: string }>(lideres: readonly L[], mover: ReadonlyMap<string, string>, fijadas: ReadonlyMap<string, string>, reemplazos?: ReadonlyMap<string, string>): L[] {
+  return lideres.map((l) => {
+    const p = dondeSeVe(mover.get(l.id) ?? fijadas.get(l.id) ?? l.proyecto, reemplazos);
+    return p === l.proyecto ? l : { ...l, proyecto: p };
+  });
 }
 
 /** Los líderes de una carpeta de la barra: el destino de un arrastre es otra carpeta, nunca la propia. */

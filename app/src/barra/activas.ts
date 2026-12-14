@@ -105,6 +105,10 @@ export function flotar<T>(items: readonly T[], caliente: (x: T) => boolean, fijo
 
 /**
  * ¿Hay que dejar el orden como está? Mientras el usuario mira la lista (mouse encima, foco adentro), arrastra o
- * tiene un menú abierto, nada cambia de lugar; al soltarla se aplica lo que pasó (`usePrioridad`).
+ * tiene un menú abierto, nada cambia de lugar; al soltarla se aplica lo que pasó (`usePrioridad`). Recién movido un chat de
+ * proyecto (`movido`, durante `MOVIDO_MS`) la lista se reordena igual: el cambio lo pidió la persona y el puntero sigue encima.
  */
-export const diferir = (m: { mouse?: boolean; foco?: boolean; arrastre?: boolean; menu?: boolean }): boolean => !!(m.mouse || m.foco || m.arrastre || m.menu);
+export const diferir = (m: { mouse?: boolean; foco?: boolean; arrastre?: boolean; menu?: boolean; movido?: boolean }): boolean => !!(m.arrastre || (!m.movido && (m.mouse || m.foco || m.menu)));
+
+/** Cuánto queda sin congelar tras mover un chat: alcanza para las dos fotos (`REPOSO_MS` cada una). */
+export const MOVIDO_MS = 1000;
