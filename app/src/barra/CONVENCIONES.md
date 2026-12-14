@@ -124,7 +124,11 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 | `Trama no cambia de cuenta sola` sólo con varias cuentas; pie `Ver Plan y cupos` | La nota sólo dice algo si hay una cuenta para cambiar. El enlace abre Ajustes > Plan y cupos. | Sin cuentas la frase era ruido (#1924). | cambió |
 | `En uso` con tilde / `Usar primero` | Qué cuenta usa cada motor. Es la única palomita de cupos: va con su palabra. Trama no rota de cuenta sola. | `959f3b4`. | igual |
 | Número en el Tablero | Cuántos ítems te esperan ahí. | | igual |
-| Avisos de workers al pie | Uno por worker: turquesa terminó, ámbar decisión o `le falta info`, coral falló; botón de relanzar. | | igual |
+| **Pastilla `Actualizar` junto a «Trama»** (riel ancho) | Hay una Trama nueva o un build listo para reiniciar. Si el reinicio cortaría algo dice `En espera` (con reloj) y su globito a quién espera; instalando, `Instalando`. Con un reinicio listo, el aviso del release no se muestra (serían dos `Actualizar`). | Los avisos al pie de la lista de chats eran incómodos (pedido del dueño, 2026-12-14): **al pie de la lista no va ningún aviso**. | cambió: antes al pie de la lista. |
+| **Pastilla `Novedades`** junto a «Trama» | Hay una versión recién instalada. Cerrar su globito de cualquier forma la da por vista. Al lado de `Actualizar` queda en su ícono. | | cambió: antes al pie, y sólo `Listo` la cerraba. |
+| **Línea `Dell · otra versión`** (o `sin conexión`) bajo la cabecera del riel, con el ícono de la máquina | Qué máquina no está del todo bien; el detalle, en el tooltip. Debajo van las demás líneas (PC apagada, Claude Code y CLIs nuevos, workers, programados, volvió a la anterior, PATH, falta configurar). | | cambió: antes al pie. |
+| **Punto sobre el logo** (riel angosto y celular) | Hay avisos: tocar el logo abre un menú con todos y `Ocultar la barra`. Lo que se abre solo abre también el menú. | No hay lugar para palabras. | nueva |
+| Avisos de workers (en esas líneas) | Uno por worker: turquesa terminó, ámbar decisión o `le falta info`, coral falló; botón de relanzar. | | igual |
 
 ## Secciones especiales
 

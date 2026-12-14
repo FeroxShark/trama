@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - **Misión:** la barra cuenta sólo las preguntas de la misión o de sus corridas; el contexto de un chat de la otra máquina se ve (antes salía «Invalid session»); Cupo y Tablero salen de la columna derecha y ella usa todo el alto.
+- Barra: los avisos ya no van al pie de la lista de chats; están arriba en el riel, junto a «Trama» («Actualizar» y «Novedades»), con una línea para la otra máquina y los demás. Con el riel angosto y en el celular, un punto sobre el logo abre un menú con todos.
 
 ## 0.3.64
 
