@@ -561,7 +561,7 @@ export const en = {
   "est.ahoraAntes": "{a}, before {b}",
   "est.compactN": "{n} compactions",
   "est.compact1": "{n} compaction",
-  "est.soloWorkersInfo": "Figures, days and projects cover workers only: leads are not logged. Quota and cost cover the whole account.",
+  "est.soloWorkersInfo": "Figures, days and projects cover workers only: leaders are not logged. Quota and cost cover the whole account.",
   "est.compactSub": "full conversations that got summarized",
   "est.porDia": "Runs per day · {n} days",
   "est.promedio": "Daily average, last 7 calendar days{hay} vs the previous 7",
