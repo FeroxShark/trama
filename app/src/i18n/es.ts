@@ -828,6 +828,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "modo.acceptEdits": "accept edits on",
   "modo.plan": "plan mode on",
   "modo.bypass": "bypass permissions on",
+  "modo.bypassCorto": "Sin preguntar",
   "modo.fijoAgy": "Gemini corre sin pedir permisos: su modo no se cambia. Sólo los líderes de Claude tienen modos",
   "modo.fijoDsh": "OpenCode y DeepSeek Harness editan sin preguntar, sólo dentro de la carpeta del proyecto: su modo no se cambia. Sólo los líderes de Claude tienen modos",
   "modo.tip": "Modo: {modo} (Shift+Tab lo cambia)",

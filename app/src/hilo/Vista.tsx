@@ -5,7 +5,7 @@
 // "Pasárselo a un líder" si pide algo y no tiene líder.
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -149,6 +149,7 @@ export function Vista({
   alRetomar,
   flujo,
 }: Props) {
+  useIdioma();
   const lado = barraAbierta ? tr("comun.ocultarBarra") : tr("comun.mostrarBarra");
   const titulos = useTitulos();
   // Encargo en otra máquina sin poder mandarle nada: se dice en la cabecera, como en la fila.
@@ -204,6 +205,8 @@ export function Vista({
   };
 
   const mostrarFlujo = Boolean((lider || liderNuevo) && !h && !sub && flujo?.disponible && flujo.abierto);
+  const chatLider = !h && Boolean(lider || liderNuevo);
+  const alinearCabecera = chatLider && !mostrarFlujo;
   const cuentaFlujo = flujo ? flujo.grafo.resumen.corriendo + flujo.grafo.resumen.decision + flujo.grafo.resumen.error + flujo.grafo.resumen.cola : 0;
   const totalFlujo = flujo ? Math.max(0, flujo.grafo.nodos.length - 1) : 0;
   const maquinaVista = h
@@ -213,8 +216,12 @@ export function Vista({
       : (lider?.maquina ?? (lider ? sinMaquina(lider.id).maquina : undefined) ?? null);
 
   return (
-    <main className="hilo">
-      <header className="migas">
+    <main
+      className="hilo"
+      data-chat-lider={chatLider ? "" : undefined}
+      style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
+    >
+      <header className={alinearCabecera ? "migas migas-chat" : "migas"}>
         <Lado etq={lado} alAlternar={alAlternarBarra} />
         {h && estado ? (
           <>

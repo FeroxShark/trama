@@ -1,6 +1,6 @@
 /* Cabecera del hilo y composer (rediseño 0.4, paso 4). Maqueta: maquetas/rediseno-0.4/vidrio-quieto-v2.html.
-   Cabecera: título con subtítulo de ruta a la izquierda, píldoras a la derecha. Composer: caja de vidrio con chips cápsula,
-   el enviar celeste redondo. Sólo tokens de tokens.css. Cada estado lleva palabra o ícono además del color.
+   Cabecera: título con subtítulo de ruta a la izquierda, píldoras a la derecha. Composer: una superficie neutra y el acento en Enviar.
+   Sólo tokens de tokens.css. Cada estado lleva palabra o ícono además del color.
    Los selectores llevan `:has(.ruta-sub)` o `.hilo` delante para ganarle a index.css sin depender del orden de carga, y sin
    tocar la cabecera de los paneles de ajustes (que comparten `.migas`). */
 
@@ -11,6 +11,45 @@
   gap: var(--esp-2-5);
   padding-block: var(--esp-3);
   border-bottom: 0;
+}
+.hilo:has(> .migas-chat) {
+  --ancho-columna-chat: 45rem;
+  --margen-columna-chat: var(--esp-6);
+}
+.hilo:has(> .migas-chat) :is(.conv, .caja-zona) {
+  max-width: var(--ancho-columna-chat);
+}
+.hilo:has(> .migas-chat) .conv {
+  padding-inline: var(--margen-columna-chat);
+}
+.hilo > .migas-chat {
+  /* El ancho útil de la conversación descuenta su padding de los dos lados. */
+  width: calc(min(100%, var(--ancho-columna-chat)) - 2 * var(--margen-columna-chat));
+  margin-inline: auto;
+  padding-inline: 0 calc(var(--esp-8) + var(--esp-2));
+  anchor-name: --cabecera-chat;
+}
+.hilo > .migas-chat > .lado {
+  position: absolute;
+  right: 100%;
+  width: var(--margen-columna-chat);
+}
+/* El botón vive junto a la vista y también se usa cuando hay un panel encima del chat. */
+@supports (right: anchor(right)) {
+  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas-chat) ~ .ctx-boton {
+    position-anchor: --cabecera-chat;
+    top: calc(anchor(top) + var(--esp-4));
+    right: anchor(right);
+  }
+}
+@media (max-width: 35rem) {
+  .hilo:has(> .migas-chat) {
+    --margen-columna-chat: var(--esp-3-5);
+  }
+  .hilo > .migas-chat > .lado {
+    position: static;
+    width: 1.75rem;
+  }
 }
 .migas:has(.ruta-sub) .ruta {
   flex-direction: column;
@@ -284,20 +323,18 @@
   color: var(--fallo-texto);
 }
 
-/* ---- Composer: caja de vidrio con chips cápsula ---- */
+/* ---- Composer: superficie neutra con chips cápsula ---- */
 .hilo .caja {
   gap: var(--esp-2);
   padding: var(--esp-3-5) var(--esp-3) var(--esp-3) var(--esp-5);
   border-radius: var(--r-xl);
   background: var(--capa-input);
-  box-shadow: var(--vidrio-borde), var(--sombra-vidrio);
+  box-shadow: none;
+  transition: none;
 }
-/* El foco: aro celeste y un halo suave (reemplaza el contorno de index.css, que quedaba doble con la caja redonda). */
-.hilo .caja:has(:is(textarea, input):focus-visible) {
-  outline: none;
-  box-shadow:
-    inset 0 0 0 1.5px var(--acento),
-    0 0 0 0.25rem var(--acento-tinte);
+/* El foco visible usa el mismo contorno que los otros campos (index.css). */
+.hilo .caja:focus-within {
+  box-shadow: none;
 }
 .hilo .caja textarea {
   min-height: 2.5rem;
@@ -313,8 +350,7 @@
 /* Chips: modelo, esfuerzo, máquina, cuenta, carpeta. */
 .hilo .caja .pbtn {
   height: 2rem;
-  background: var(--capa-card);
-  box-shadow: var(--vidrio-borde);
+  background: var(--capa-tile);
   font-size: var(--letra-5);
 }
 /* Con la fila apretada (la compacta Lider.tsx por pasos) los chips vuelven a su letra de siempre: así entran donde antes entraban. */
@@ -325,23 +361,30 @@
   padding-inline: var(--esp-2-5);
 }
 .hilo .caja .pbtn:is(:hover, [aria-expanded="true"]) {
-  background: var(--capa-tile);
+  background: var(--capa-track);
 }
 .hilo .caja .pbtn:disabled {
   background: transparent;
+}
+.hilo .caja .pbtn > .logo-motor[data-logo="agy"] {
+  filter: grayscale(1);
+}
+.hilo .caja .esf-chip .nivel i[data-on] {
+  background: var(--texto-3);
+}
+.hilo .caja .esf-chip[data-ultra]::before {
+  content: none;
 }
 /* Adjuntar: un círculo del mismo alto que los chips. */
 .hilo .caja .clip {
   width: 2rem;
   height: 2rem;
   border-radius: var(--r-cap);
-  background: var(--capa-card);
-  box-shadow: var(--vidrio-borde);
-}
-.hilo .caja .clip:hover {
   background: var(--capa-tile);
 }
-/* El modo de permisos ("bypass permissions on"): cápsula en el color del modo, con su ícono y su palabra. */
+.hilo .caja .clip:hover {
+  background: var(--capa-track);
+}
 .hilo .caja .modo {
   height: 2rem;
   padding: 0 var(--esp-3);
@@ -361,19 +404,28 @@
 .hilo .caja .modo[data-fijo]:hover {
   background: color-mix(in srgb, currentColor 13%, transparent);
 }
+/* La etiqueta larga del bypass es igual en los dos idiomas. El ícono de avance también se usa para aceptar ediciones. */
+.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"] {
+  background: var(--capa-tile);
+  box-shadow: none;
+  color: var(--texto-3) !important;
+}
+.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"]:not([data-fijo]):hover {
+  background: var(--capa-track);
+}
+.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"] .modo-t {
+  display: none;
+}
+.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"]::after {
+  content: var(--modo-bypass-corto);
+}
 /* Enviar: el círculo celeste, el protagonista de la fila. Con el texto ("Responder") sigue siendo la cápsula de siempre. */
 .hilo .caja .barra-der {
   gap: var(--esp-1-5);
 }
-.hilo .caja .prim:not([data-texto]) {
-  width: 2.25rem;
-  height: 2.25rem;
-  box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--acento) 32%, transparent);
-}
 /* Sin nada para mandar sigue siendo celeste, pero apagado. */
 .hilo .caja .prim:not([data-texto]):disabled {
-  background: color-mix(in srgb, var(--acento) 22%, transparent);
-  box-shadow: none;
+  background: var(--acento-tinte);
   color: var(--acento);
 }
 /* La carpeta de un líder nuevo: su chip en la misma familia, con la palabra al lado. */
@@ -448,6 +500,10 @@
     justify-content: center;
     margin-right: 0;
     padding: 0;
+  }
+  .hilo[data-chat-lider] .caja .barra-c .modo[aria-label*="bypass permissions on"] {
+    width: auto;
+    padding-inline: var(--esp-2-5);
   }
 }
 
