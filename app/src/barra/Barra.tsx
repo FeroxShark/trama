@@ -2014,7 +2014,9 @@ export function Barra() {
       return;
     }
     const quitar = !t || t === r.original;
-    if (t === r.valor || (quitar && !nombres.titulos[r.id])) return;
+    // Un chat de otra máquina puede tener el nombre sólo allá: el borrado se manda igual aunque acá no haya nada guardado.
+    const remoto = maquinas.otras.some((m) => r.id.startsWith(`${m.id}:`));
+    if (t === r.valor || (quitar && !remoto && !nombres.titulos[r.id])) return;
     setNombres((n) => {
       const titulos = { ...n.titulos };
       if (quitar) delete titulos[r.id];

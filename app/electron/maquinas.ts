@@ -428,6 +428,23 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     ]).then((rs) => rs.flat());
   }
 
+  /**
+   * Renombrar un chat de allá. Sólo un líder que su statusline devuelve saca el nombre puesto en su motor (`statusline.ts`):
+   * queda allá y acá se borra la copia, que lo taparía. Un worker (o un chat que allá ya no sale) no: se guarda además acá.
+   * Y si allá no se puede (caída, u otro build y sólo lectura), se guarda acá: el nombre no se pierde al reiniciar.
+   */
+  function titular(d: { x: Otra; args: unknown[] }, args: unknown[], hacerLocal: (args: unknown[]) => Promise<unknown>): Promise<unknown> {
+    return pasar(d.x, "nombres:titulo", d.args).then(
+      async (r) => {
+        const sl = d.x.sl?.lideres;
+        const loDice = [...(sl?.lideres ?? []), ...(sl?.caidos ?? [])].some((l) => (l as Fila).id === d.args[0]);
+        await hacerLocal(loDice ? [args[0], ""] : args);
+        return r;
+      },
+      (e) => (silencio("maquinas")(e), hacerLocal(args)),
+    );
+  }
+
   return {
     /** Las otras máquinas y cómo están (para la UI de M3). */
     estados: (): EstadoOtra[] => [...otras.values()].map((x) => ({ id: x.m.id, nombre: x.m.nombre, fase: x.e.fase, acceso: x.e.acceso })),
@@ -571,11 +588,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (canal === "ramas:brief") return briefs(args, hacerLocal);
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : porId(canal, args);
       if (!d) return null;
-      return pasar(d.x, canal, d.args).then(async (r) => {
-        // El título queda en la máquina del chat: uno viejo guardado acá con el id con prefijo lo taparía.
-        if (canal === "nombres:titulo") await hacerLocal?.([args[0], ""]);
-        return canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r;
-      });
+      if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
+      return pasar(d.x, canal, d.args).then((r) => (canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r));
     },
     /** Una vista que se fue: deja de mirar lo de allá. */
     soltar: (vista: string) => void (mirando.has(vista) && mirar(vista, null, null)),

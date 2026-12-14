@@ -199,20 +199,27 @@ test("renombrar un chat de la otra máquina lo guarda allá con su id, y borra a
   const pedidos: [string, unknown[]][] = [];
   const aca: unknown[][] = [];
   let aviso: ((e: unknown) => void) | undefined;
+  let evento: ((canal: string, d: unknown) => void) | undefined;
   const saludo = { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "dell" };
   const m = crearMaquinas({
     config: { version: 1, esta: "pc", nombre: "PC", color: null, maquinas: [{ id: "dell", nombre: "Dell", url: "http://127.0.0.2:1" }], malas: [] } as never,
     alEvento: () => {},
     alCambio: () => {},
     cliente: (o) => {
+      evento = o.alEvento as never;
       aviso = o.alCambiar as never;
       return { estado: () => ({ fase: "conectada", saludo, acceso: "si" }), pedir: async (c, a = []) => (pedidos.push([c, a]), undefined), cerrar() {} };
     },
   })!;
   aviso?.({ fase: "conectada", saludo, acceso: "si" } as never);
-  await m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", async (a) => void aca.push(a));
-  assert.deepEqual(pedidos.filter(([c]) => c === "nombres:titulo"), [["nombres:titulo", ["s9", "el del mic"]]]);
-  assert.deepEqual(aca, [["dell:s9", ""]]);
+  // Un líder que su statusline devuelve: el nombre queda allá y la copia de acá se borra.
+  const local = async (a: unknown[]) => void aca.push(a);
+  evento?.("statusline:cambio", { lideres: { version: 1, lideres: [{ id: "s9" }] } });
+  await m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", local);
+  // Un worker (o un chat que allá ya no sale): su motor no le pone el nombre a la fila, así que acá se conserva.
+  await m.enrutar("nombres:titulo", ["dell:7", "el worker del mic"], "v", local);
+  assert.deepEqual(pedidos.filter(([c]) => c === "nombres:titulo"), [["nombres:titulo", ["s9", "el del mic"]], ["nombres:titulo", ["7", "el worker del mic"]]]);
+  assert.deepEqual(aca, [["dell:s9", ""], ["dell:7", "el worker del mic"]]);
   m.cerrar();
 });
 
@@ -254,8 +261,12 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
   // La bitácora de un líder de allá se lee en su máquina, con su id de allá.
   await m.enrutar("sesion:leer", ["dell:s9"], "v");
   assert.deepEqual(pedidos.at(-1), ["sesion:leer", ["s9"]]);
-  // Renombrar un chat de allá es una acción suya: con otro build se rechaza y acá no se toca nada.
-  await assert.rejects(m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", async () => assert.fail("no toca lo de acá"))!, /main\.maquinaSoloLectura/);
+  // Renombrar un chat de allá con otro build no se manda, pero tampoco se pierde: queda guardado acá.
+  const guardado: unknown[][] = [];
+  const antesDeRenombrar = pedidos.length;
+  await m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", async (a) => void guardado.push(a));
+  assert.deepEqual(guardado, [["dell:s9", "el del mic"]]);
+  assert.equal(pedidos.length, antesDeRenombrar);
   assert.equal(m.enrutar("nombres:titulo", ["s9", "el del mic"], "v"), null);
   // Y lo de acá no se toca.
   assert.equal(m.enrutar("sesion:leer", ["s9"], "v"), null);
