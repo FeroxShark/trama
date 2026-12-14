@@ -1996,7 +1996,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "pd.prueba1": "{n} prueba",
   "pd.pruebaN": "{n} pruebas",
   "pd.intro": "El tablero junta lo que los líderes te dejaron para que decidas: preguntas por contestar y pruebas por hacer, por proyecto.",
-  "pd.abrir": "Abrir",
   "pd.ultima": "Última actividad del proyecto",
   "pd.nadaGuia": "Cuando un líder necesite que contestes algo o pruebes algo, aparece acá. Mientras tanto, la pestaña Todo muestra todo el tablero.",
   "pd.nada": "No hay nada que te espere.",

@@ -73,6 +73,9 @@
 .pd-fila:hover {
   background: var(--sup-1);
 }
+.pd-fila:active {
+  background: var(--sup-2);
+}
 .pd-punto {
   display: inline-block;
   width: 0.5rem;
@@ -95,23 +98,23 @@
   font-size: var(--letra-4);
   white-space: nowrap;
 }
+/* Un lugar fijo por tipo (preguntas, pruebas, mandadas): la misma columna en todas las filas. */
 .pd-nums {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--esp-1) var(--esp-2);
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 3.5rem);
+  gap: var(--esp-2);
+  justify-items: start;
+  margin-inline-start: auto;
 }
-.pd-num {
-  padding: 0.0625rem var(--esp-2);
-  border: 1px solid var(--borde-3);
-  border-radius: var(--radio-2);
-  background: var(--sup-2);
-  color: var(--texto-3);
-  font-size: var(--letra-4);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.pd-nums [data-tipo="pregunta"] {
+  grid-column: 1;
+}
+.pd-nums [data-tipo="prueba"] {
+  grid-column: 2;
+}
+.pd-nums [data-tipo="mandada"] {
+  grid-column: 3;
 }
 .pd-ir {
   flex: none;
@@ -530,7 +533,6 @@
   }
   .pd-nums {
     flex: 1 1 100%;
-    justify-content: flex-start;
     padding-left: var(--esp-5);
   }
   .pd-ops {

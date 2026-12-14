@@ -6,7 +6,7 @@
 // "Mandadas" del proyecto hasta que el líder cierra el item. El kanban de hoy es la pestaña "Todo" (`todo`).
 // Reusa las opciones del chat (`.pq-op`, `.pq-otro`, src/hilo/Preguntas.tsx) y las pestañas del kanban (`.tb-vistas`).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Brush, Check, ChevronRight, CircleHelp, Copy, FlaskConical, Inbox, Send, X } from "lucide-react";
+import { ArrowLeft, Brush, Check, ChevronRight, CircleHelp, Copy, FlaskConical, Inbox, Send, X, type LucideIcon } from "lucide-react";
 import { armarAviso, candidatos, elegirAviso, type LiderAviso } from "../datos/avisar";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { agrupar, destinoDe } from "../datos/iniciar";
@@ -33,6 +33,7 @@ import { useIdioma } from "../i18n/react";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { MODO } from "../modo";
 import { useNombreProyecto } from "../datos/proyectos";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import type { PropsTablero } from "./Tablero";
 import { AvisoLimpieza, LimpiarTablero, type Resultado } from "./LimpiarTablero";
 import { alPedirItem, hayPedido, tomarPedido } from "./tablero-abrir";
@@ -253,7 +254,6 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
         <div className="pd-lista-zona">
           {errorLeer ? <p className="pn-aviso pn-error" role="alert">{errorLeer}</p> : null}
           {datos.caidas.length ? <p className="pn-aviso">{t("tablero.maquinaCaida", { maquina: datos.caidas.join(", ") })}</p> : null}
-          <p className="pd-intro">{t("pd.intro")}</p>
           {activos.length ? (
             <ul className="pd-lista">
               {activos.map((p) => (
@@ -263,8 +263,10 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
           ) : (
             <div className="pd-nada">
               <Inbox size={20} strokeWidth={1.6} aria-hidden="true" />
-              <b>{t("pd.nada")}</b>
-              <span>{t("pd.nadaGuia")}</span>
+              <b>
+                {t("pd.nada")} <Info lado="abajo">{t("pd.nadaGuia")}</Info>
+              </b>
+              <span>{t("pd.intro")}</span>
             </div>
           )}
           {parados.length ? (
@@ -298,31 +300,22 @@ function Fila({ p, alAbrir }: { p: ProyectoPend; alAbrir: () => void }) {
         <span className="pd-nombre">{nombreDe(nom(p.nombre))}</span>
         <span className="pd-hace" data-tip={t("pd.ultima")}>{hace(p.hace)}</span>
         <span className="pd-nums">
-          {p.preguntas.length ? (
-            <span className="pd-num" data-tipo="pregunta">
-              <CircleHelp size={12} strokeWidth={2} aria-hidden="true" />
-              {preguntas(p.preguntas.length)}
-            </span>
-          ) : null}
-          {p.pruebas.length ? (
-            <span className="pd-num" data-tipo="prueba">
-              <FlaskConical size={12} strokeWidth={2} aria-hidden="true" />
-              {pruebas(p.pruebas.length)}
-            </span>
-          ) : null}
-          {p.mandadas.length ? (
-            <span className="pd-num" data-mandadas="">
-              <Send size={12} strokeWidth={2} aria-hidden="true" />
-              {mandadas(p.mandadas.length)}
-            </span>
-          ) : null}
+          {p.preguntas.length ? <Cuantas tipo="pregunta" icono={CircleHelp} n={p.preguntas.length} texto={preguntas(p.preguntas.length)} /> : null}
+          {p.pruebas.length ? <Cuantas tipo="prueba" icono={FlaskConical} n={p.pruebas.length} texto={pruebas(p.pruebas.length)} /> : null}
+          {p.mandadas.length ? <Cuantas tipo="mandada" icono={Send} n={p.mandadas.length} texto={mandadas(p.mandadas.length)} /> : null}
         </span>
-        <span className="pd-abrir">
-          {t("pd.abrir")}
-          <ChevronRight className="pd-ir" size={14} strokeWidth={2} aria-hidden="true" />
-        </span>
+        <ChevronRight className="pd-ir" size={14} strokeWidth={2} aria-hidden="true" />
       </button>
     </li>
+  );
+}
+
+/** Ícono + número: la palabra sale en el tooltip y en el nombre accesible de la fila. */
+function Cuantas({ tipo, icono, n, texto }: { tipo: "pregunta" | "prueba" | "mandada"; icono: LucideIcon; n: number; texto: string }) {
+  return (
+    <Tooltip texto={texto}>
+      <Pastilla icono={icono} tono={tipo === "pregunta" ? "aviso" : "neutro"} contador={n} role="img" aria-label={texto} data-tipo={tipo} />
+    </Tooltip>
   );
 }
 

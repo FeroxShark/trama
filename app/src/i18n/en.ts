@@ -2008,7 +2008,6 @@ export const en = {
   "pd.prueba1": "{n} test",
   "pd.pruebaN": "{n} tests",
   "pd.intro": "The board collects what the leaders left for you to decide: questions to answer and things to test, by project.",
-  "pd.abrir": "Open",
   "pd.ultima": "Last activity in the project",
   "pd.nadaGuia": "When a leader needs an answer or a test from you, it shows up here. Meanwhile, the All tab shows the whole board.",
   "pd.nada": "Nothing is waiting for you.",
