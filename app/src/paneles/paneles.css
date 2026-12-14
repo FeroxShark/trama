@@ -784,48 +784,69 @@
   color: var(--ambar);
 }
 /* Automático: lo que el reparto elegiría hoy por tipo (sólo lectura), y los modelos que no se usan (chips con su ✕). */
-.mdl-hoy {
-  width: 100%;
-  min-width: 0;
+.mdl-hoy-caja {
+  container-type: inline-size;
   margin: 0 0 var(--esp-2);
-  border-collapse: collapse;
 }
-.mdl-hoy th,
-.mdl-hoy td {
-  padding: var(--esp-1-5) var(--esp-2);
-  border-bottom: 1px solid var(--borde-3);
-  text-align: left;
-  vertical-align: middle;
+.mdl-hoy {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.mdl-hoy thead th {
-  color: var(--texto-6);
-  font-size: var(--letra-3);
-  font-weight: 500;
+@container (max-width: 28rem) {
+  .mdl-hoy {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.mdl-hoy tbody tr:last-child > * {
-  border-bottom: 0;
+.mdl-hoy li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2);
+  border-radius: var(--radio-2);
+  background: var(--capa-tile);
 }
 .mdl-hoy-tipo {
   color: var(--texto-3);
-  font-size: var(--letra-4);
-  font-weight: 400;
+  font-size: var(--letra-3);
 }
 .mdl-hoy-modelo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
   color: var(--texto);
   font-size: var(--letra-4);
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
+.mdl-hoy-modelo svg {
+  flex: none;
+}
+/* Al pie, así las rayitas de una fila quedan a la misma altura aunque un nombre ocupe dos renglones. */
 .mdl-hoy-effort {
+  display: flex;
+  align-items: center;
+  margin-top: auto;
   color: var(--apagado);
-  font-size: var(--letra-4);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--letra-3);
 }
-.mdl-hoy-modelo[data-vacio] {
+.mdl-hoy-effort .ui-esf {
+  margin-left: 0;
+}
+.mdl-hoy-effort .ui-esf i {
+  width: 3px;
+}
+.mdl-hoy-effort .ui-esf-p {
+  margin-left: var(--esp-1-5);
+  font-size: inherit;
+}
+.mdl-hoy-vacio {
   color: var(--texto-7);
-}
-.mdl-hoy tbody tr:hover > *,
-.mdl-hoy tbody tr:focus-visible > * {
-  background: var(--capa-hover);
+  font-size: var(--letra-3);
 }
 /* «Cómo funciona» plegado: la explicación larga sale al tocarlo, en columna y sin cortar el hilo de la lista de abajo. */
 .mdl-como {
@@ -1576,10 +1597,6 @@
     height: 2.75rem;
     content: "";
     transform: translate(-50%, -50%);
-  }
-  .mdl-hoy th,
-  .mdl-hoy td {
-    height: 2.75rem;
   }
   .pn-disp li {
     min-height: 2.75rem;
@@ -3159,8 +3176,8 @@
 .pn-cargando-linea {
   margin: var(--esp-2) 0;
 }
-.mdl-hoy-modelo[data-cargando] .pn-cargando-barra {
-  width: 8rem;
+.mdl-hoy .pn-cargando-barra {
+  width: 75%;
 }
 .pn-cargando-filas {
   display: flex;

@@ -5,13 +5,13 @@
 // carga ninguno. Sólo se edita desde la PC (por la tailnet el main rechaza guardar).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { FileClock, Plus, X } from "lucide-react";
-import { Interruptor } from "../ui/componentes";
+import { Esfuerzo, Interruptor } from "../ui/componentes";
 import { VERSION, type Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
 import { avisarPerfil, EVENTO_PERFIL, perfilDe, type Perfil } from "../datos/perfil-reparto";
 import { fuentePaneles, type Bajada, type EntornoOllama, type EstadoModelos, type Sondeo } from "../datos/paneles";
-import { defDe, EMPRESAS, type Empresa } from "../hilo/modelos";
+import { defDe, effortsDe, EMPRESAS, type Empresa } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { effortsOpciones } from "../hilo/opciones";
 import { Selector, type Opcion } from "../hilo/Selector";
@@ -75,7 +75,7 @@ import {
   type Proveedor,
   type Tipo,
 } from "./modelos-borrador";
-import { esClaude, urlOllama } from "../../electron/modelos-tipos";
+import { esAgy, esClaude, esCodex, esDsh, esGemini, esOllama, esOpencode, urlOllama } from "../../electron/modelos-tipos";
 import type { EfectivoPa } from "../../electron/modelos-config";
 
 /** Para las capturas: `mdl` (con archivo), `mdl-agregar` (con el panel de otra dirección abierto), `mdl-lider` (el selector del líder abierto), `mdl-bajando` (un modelo a mitad de bajada), `mdl-sinollama` (Ollama sin instalar), `mdl-apagado` (instalado y apagado), `mdl-sugeridos` (los modelos sugeridos), `mdl-servidores` (lo que se detecta en la máquina), `mdl-prender` (con el aviso de prender abierto), `mdl-guias` (las guías de instalación), `mdl-win` (lo mismo visto desde Windows), `mdl-tope` (el aviso de un tope cruzado) y `sinmdl` (sin archivo). */
@@ -126,6 +126,28 @@ function opcionesDe(modelos: Modelo[], comoHoy: boolean): Opcion[] {
   const cab: Opcion[] = [];
   if (comoHoy) cab.push({ id: "", nombre: t("ajustes.mdlComoHoy"), desc: t("ajustes.mdlComoHoyQue") });
   return [...cab, ...ops];
+}
+
+/** Lo que hoy tocaría en una tarjeta de «Hoy elegiría»: logo del motor, modelo y el esfuerzo en rayitas con su palabra. */
+function HoyElige({ id, effort, locales }: { id: string; effort: string | null | undefined; locales: Parameters<typeof nombreDe>[1] }) {
+  // Los de Gemini traen el esfuerzo pegado al nombre («Gemini 4 Argon · high»): se separa para que vaya con las rayitas.
+  const [modelo, pegado] = nombreDe(id, locales).split(" · ");
+  const nivel = effort ?? pegado;
+  const niveles = effortsDe(id);
+  const empresa = defDe(id)?.empresa ?? (esGemini(id) || esAgy(id) ? "google" : esClaude(id) ? "anthropic" : esOllama(id) ? "ollama" : esCodex(id) ? "openai" : esOpencode(id) ? "opencode" : esDsh(id) ? "dsh" : null);
+  return (
+    <>
+      <span className="mdl-hoy-modelo">
+        {empresa ? <Logo empresa={empresa} modelo={id} /> : null}
+        <span>{modelo}</span>
+      </span>
+      {nivel ? (
+        <span className="mdl-hoy-effort">
+          {niveles.includes(nivel) && niveles.length > 1 ? <Esfuerzo nivel={nivel} niveles={niveles} lleno={niveles.indexOf(nivel) + 1} palabra /> : nivel}
+        </span>
+      ) : null}
+    </>
+  );
 }
 
 const gb = (n: number | null) => (n === null ? "" : `${(n / 1e9).toFixed(1)} GB`);
@@ -472,44 +494,26 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             <>
               <h3 className="pn-sub-h">{t("ajustes.mdlHoyElegiria")}</h3>
               <div className="mdl-hoy-caja">
-              <table className="mdl-hoy" aria-label={t("ajustes.mdlHoyElegiria")}>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("tbl.tipo")}</th>
-                    <th scope="col">{t("comun.modelo")}</th>
-                    <th scope="col">{t("comun.esfuerzo")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+                <ul className="mdl-hoy" aria-label={t("ajustes.mdlHoyElegiria")}>
                   {TIPOS.map((tipo) => {
                     const h = ef?.reparto?.[tipo];
                     const esperando = efectivo === "pendiente";
-                    // El motivo sale en un tooltip al pasar el mouse y al enfocar el renglón con Tab (`tooltip.ts`); el lector lo oye por `aria-describedby`.
+                    // El motivo sale en un tooltip al pasar el mouse y al enfocar la tarjeta con Tab (`tooltip.ts`); el lector lo oye por `aria-describedby`.
                     const motivo = h ? textoMain(h.motivo) : "";
-                    // Los de Gemini traen el esfuerzo pegado al nombre («Gemini 4 Argon · high»): se separa para que caiga en su columna.
-                    const [modelo, esfuerzoNombre] = h ? nombreDe(h.modelo, locales).split(" · ") : ["", undefined];
                     return (
-                      <tr key={tipo} data-tipo={tipo} tabIndex={motivo ? 0 : undefined} data-tip={motivo || undefined} aria-describedby={motivo ? `mdl-hoy-motivo-${tipo}` : undefined} aria-busy={esperando || undefined}>
-                        <th scope="row" className="mdl-hoy-tipo" data-tip={t(`mdl.t.${tipo}Que` as ClaveSola)}>{t(`mdl.t.${tipo}` as ClaveSola)}</th>
+                      <li key={tipo} data-tipo={tipo} tabIndex={motivo ? 0 : undefined} data-tip={motivo || undefined} aria-describedby={motivo ? `mdl-hoy-motivo-${tipo}` : undefined} aria-busy={esperando || undefined}>
+                        <span className="mdl-hoy-tipo" data-tip={t(`mdl.t.${tipo}Que` as ClaveSola)}>{t(`mdl.t.${tipo}` as ClaveSola)}</span>
                         {esperando ? (
-                          <td colSpan={2} className="mdl-hoy-modelo" data-cargando="">
-                            <span className="pn-cargando-barra" aria-hidden />
-                          </td>
+                          <span className="pn-cargando-barra" aria-hidden />
                         ) : h ? (
-                          <>
-                            <td className="mdl-hoy-modelo">{modelo}</td>
-                            <td className="mdl-hoy-effort">{h.effort ?? esfuerzoNombre ?? ""}</td>
-                          </>
+                          <HoyElige id={h.modelo} effort={h.effort} locales={locales} />
                         ) : (
-                          <td colSpan={2} className="mdl-hoy-modelo" data-vacio="">
-                            {t("ajustes.mdlHoySin")}
-                          </td>
+                          <span className="mdl-hoy-vacio">{t("ajustes.mdlHoySin")}</span>
                         )}
-                      </tr>
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
+                </ul>
               </div>
               {TIPOS.map((tipo) => {
                 const motivo = ef?.reparto?.[tipo]?.motivo;
