@@ -16,6 +16,8 @@ export type Acople = {
   plegados: PanelId[];
   /** Recuerda de qué zona salió cada panel cerrado para devolverlo ahí al abrir. */
   cerrados: Partial<Record<PanelId, Zona>>;
+  /** `VERSION_ACOPLE` en lo ya acomodado para «Misión»; lo guardado sin esto se reacomoda una sola vez. */
+  version?: number;
 };
 
 export type Rect = {
@@ -46,6 +48,9 @@ const ZONA_FABRICA: Record<PanelId, Zona> = {
   cupo: "der",
   tablero: "der",
 };
+
+/** 2: «Misión» con el alto de su columna; «Cupo» y «Tablero» quedan cerrados (se abren desde el menú de paneles). */
+const VERSION_ACOPLE = 2;
 
 const TAM_DEFECTO: Record<Zona, number> = {
   izq: 320,
@@ -78,6 +83,7 @@ const clonar = (a: Acople): Acople => ({
   partes: { ...a.partes },
   plegados: [...a.plegados],
   cerrados: { ...a.cerrados },
+  version: a.version,
 });
 
 /** Zona donde está un panel abierto, o `null` si está cerrado. */
@@ -96,6 +102,7 @@ export function acopleDeFabrica(): Acople {
     partes: {},
     plegados: [],
     cerrados: { contexto: "der", cupo: "der", tablero: "der" },
+    version: VERSION_ACOPLE,
   };
 }
 
@@ -107,6 +114,7 @@ export function acopleClasico(): Acople {
     partes: {},
     plegados: ["cupo", "tablero"],
     cerrados: { mision: "der" },
+    version: VERSION_ACOPLE,
   };
 }
 
@@ -325,7 +333,26 @@ export function normalizar(x: unknown): Acople {
   }
   if (antesDeMision && plegados.includes("contexto")) plegados = plegados.map((p) => (p === "contexto" ? "mision" : p));
 
-  return { zonas, tam, partes, plegados, cerrados };
+  // Lo guardado antes de la versión 2 (también lo que ya había migrado a «Misión»): con ella a la vista, «Cupo» y «Tablero» salen de la
+  // columna derecha y de la suya (repiten lo que ella ya trae), y ella se queda con el alto. Siguen en el menú de paneles.
+  if (x.version !== VERSION_ACOPLE) {
+    const suya = ZONAS.find((z) => zonas[z].includes("mision"));
+    if (suya) {
+      for (const p of ["cupo", "tablero"] as const) {
+        const z = ZONAS.find((v) => zonas[v].includes(p));
+        if (!z || (z !== "der" && z !== suya)) continue;
+        zonas[z] = zonas[z].filter((v) => v !== p);
+        cerrados[p] = z;
+        delete partes[p];
+      }
+      if (suya === "der" || cerrados.cupo === suya || cerrados.tablero === suya) {
+        delete partes.mision;
+        plegados = plegados.filter((p) => p !== "mision");
+      }
+    }
+  }
+
+  return { zonas, tam, partes, plegados, cerrados, version: VERSION_ACOPLE };
 }
 
 const enRect = (r: Rect, x: number, y: number): boolean => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

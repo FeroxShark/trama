@@ -283,12 +283,11 @@ describe("normalizar: total ante cualquier entrada rota", () => {
       plegados: ["cupo", "cupo", "nada"],
       cerrados: { chats: "abajo", cupo: "arriba" },
     });
-    // Guardado de antes de «Misión»: toma el lugar de «Contexto».
-    assert.deepEqual(res.zonas, { izq: ["chats"], der: ["mision", "tablero"], abajo: [] });
-    assert.deepEqual(res.cerrados, { contexto: "der", cupo: "der" });
+    // Guardado de antes de «Misión»: toma el lugar de «Contexto», y «Cupo» y «Tablero» quedan cerrados.
+    assert.deepEqual(res.zonas, { izq: ["chats"], der: ["mision"], abajo: [] });
+    assert.deepEqual(res.cerrados, { contexto: "der", cupo: "der", tablero: "der" });
     assert.deepEqual(res.tam, { izq: 240, der: 520, abajo: 160 });
     assert.deepEqual(res.partes, { chats: 200 });
-    // «Tablero» no estaba en lo guardado: aparece plegado.
     assert.deepEqual(res.plegados, ["cupo", "tablero"]);
   });
 });
@@ -486,7 +485,7 @@ describe("Misión: el panel de fábrica", () => {
   test("en un acomodo guardado de antes toma el lugar de Contexto, plegado incluido", () => {
     const a = normalizar({ zonas: { izq: ["chats", "contexto"], der: ["cupo", "tablero"], abajo: [] }, plegados: ["contexto"] });
     esAcomodoValido(a);
-    assert.deepEqual(a.zonas, { izq: ["chats", "mision"], der: ["cupo", "tablero"], abajo: [] });
+    assert.deepEqual(a.zonas, { izq: ["chats", "mision"], der: [], abajo: [] });
     assert.equal(a.cerrados.contexto, "izq");
     assert.deepEqual(a.plegados, ["mision"]);
   });
@@ -494,7 +493,24 @@ describe("Misión: el panel de fábrica", () => {
   test("hereda el tamaño de Contexto: con las otras partes en px no queda aplastada", () => {
     const a = normalizar({ zonas: { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] }, partes: { contexto: 420, cupo: 180, tablero: 260 }, plegados: [] });
     esAcomodoValido(a);
-    assert.deepEqual(a.partes, { mision: 420, cupo: 180, tablero: 260 });
+    // «Cupo» y «Tablero» salen de su columna y ella se queda con el alto: los pesos viejos no valen.
+    assert.deepEqual(a.zonas.der, ["mision"]);
+    assert.deepEqual(a.partes, {});
+  });
+
+  test("lo que ya había migrado con «Misión» abajo y apretada queda como de fábrica, igual en las dos máquinas", () => {
+    const laptop = normalizar({ zonas: { izq: ["chats"], der: ["cupo", "tablero", "mision"], abajo: [] }, partes: { mision: 120 }, plegados: ["mision"], cerrados: { contexto: "der" } });
+    const pc = normalizar({ zonas: { izq: ["chats"], der: ["mision", "tablero", "cupo"], abajo: [] }, plegados: [], cerrados: { contexto: "der" } });
+    for (const a of [laptop, pc]) {
+      esAcomodoValido(a);
+      assert.deepEqual(a.zonas, acopleDeFabrica().zonas);
+      assert.deepEqual(a.cerrados, acopleDeFabrica().cerrados);
+      assert.deepEqual(a.plegados, []);
+      assert.deepEqual(a.partes, {});
+    }
+    // Se abren a mano y quedan: lo que acomode la persona ya no se toca.
+    const suyo = normalizar(JSON.parse(JSON.stringify(abrir(abrir(pc, "cupo"), "tablero"))));
+    assert.deepEqual(suyo.zonas.der, ["mision", "cupo", "tablero"]);
   });
 
   test("quien tenía Contexto cerrado sigue sin panel; lo guardado con Misión no se toca", () => {
