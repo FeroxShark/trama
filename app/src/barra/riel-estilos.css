@@ -628,6 +628,7 @@
   font-weight: 700;
 }
 .barra-col .proy-nom {
+  container-type: inline-size;
   display: flex;
   width: auto;
   height: 1.75rem;
@@ -699,13 +700,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.proy-cab .cuenta {
-  flex: none;
-  margin-left: auto;
+.proy-cab :is(.proy-estado, .proy-detalle, .cuenta, .proy-tiempo) {
   color: var(--apagado);
-  font-size: 0.71875rem;
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
   font-weight: 400;
   white-space: nowrap;
+}
+.proy-cab .proy-estado {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.proy-cab .proy-estado[data-estado="fallo"] {
+  color: var(--fallo-texto);
+}
+.proy-cab .proy-estado[data-estado="pide"] {
+  color: var(--decision-texto);
+}
+/* El detalle usa lo que sobra después del nombre. La frase entera queda en el botón. */
+.proy-cab .proy-detalle {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.proy-cab :is(.cuenta, .en-marcha, .proy-tiempo) {
+  flex: none;
+  margin-left: auto;
+}
+.proy-cab .cuenta + .proy-tiempo {
+  margin-left: 0;
+}
+@container (max-width: 15rem) {
+  .proy-cab :is(.cuenta, .proy-detalle) {
+    display: none;
+  }
 }
 .proy-mas {
   flex: none;
@@ -721,20 +752,15 @@
   background: transparent;
 }
 /* Lo vivo del proyecto, en gris (el color del proyecto queda en su monograma): ícono y número (la frase, en el tooltip). */
-.en-marcha {
+.proy-cab .en-marcha {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: var(--esp-1-5);
-  padding: 0 var(--esp-2);
+  gap: var(--esp-1);
   color: var(--apagado);
-  font-size: 0.71875rem;
+  font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   white-space: nowrap;
-}
-.en-marcha + .proy-mas {
-  margin-left: 0;
 }
 .proy-mas:hover {
   background: var(--capa-hover);
@@ -754,8 +780,7 @@
   background: transparent;
   color: var(--apagado);
 }
-.proy-mas + .proy-nueva,
-.en-marcha + .proy-nueva {
+.proy-mas + .proy-nueva {
   margin-left: 0;
 }
 .proy-nueva:is(:hover, :focus-visible) {

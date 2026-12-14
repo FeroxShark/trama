@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -164,11 +164,11 @@ import { Acople, type PanelDef } from "./Acople";
 import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-barra";
 import { zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
-import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
-import { contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, paraIntegrar, verDe, type ModoRiel, type Resumen } from "./riel-lista-logica";
+import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
+import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
-import { pintorEdad } from "../tiempo";
+import { pintorDura, pintorEdad } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
@@ -210,6 +210,34 @@ function guardado<T>(clave: string, leer: (crudo: string) => T, defecto: T): T {
 const guardar = (clave: string, valor: string) => {
   if (!MODO.datosFijos) localStorage.setItem(clave, valor);
 };
+
+const plegadas = (proyectos: string[]) => new Map<string, boolean>(proyectos.map((p) => [p, false]));
+
+/** Antes se guardaba sólo la lista de plegados. Ahora cada proyecto elegido a mano guarda si quedó abierto o no. */
+export function leerAperturas(crudo: string): Map<string, boolean> {
+  const datos = JSON.parse(crudo);
+  if (Array.isArray(datos)) return plegadas(datos.filter((p) => typeof p === "string"));
+  const manual = new Map<string, boolean>();
+  for (const [p, abierto] of Object.entries(datos ?? {})) if (typeof abierto === "boolean") manual.set(p, abierto);
+  return manual;
+}
+
+/** La cabecera y el recorrido del teclado usan la misma decisión. Los pliegues internos conservan sus reglas al filtrar. */
+export function despliegueDeLista(
+  grupos: readonly DatosCarpeta[],
+  fichas: ReadonlyMap<string, FichaProyecto>,
+  aperturas: ReadonlyMap<string, boolean>,
+  pliegues: ReadonlySet<string>,
+  vista: Omit<Parameters<typeof proyectoAbierto>[2], "manual">,
+) {
+  const carpetas = new Map(grupos.map((g) => [g.proyecto, g]));
+  const colapsados = new Set<string>();
+  for (const [p, ficha] of fichas) {
+    if (!proyectoAbierto(ficha, carpetas.get(p), { ...vista, manual: aperturas.get(p) })) colapsados.add(p);
+  }
+  const internos = { buscando: vista.buscando, filtrando: !!vista.ver, filtroProy: vista.filtroProy, colapsados, pliegues };
+  return (k: string) => k.includes(":") ? estaDesplegada(k, internos) : !colapsados.has(k);
+}
 
 /** Lo activo puede ser un hilo (su id) o un líder (`lider:<session_id>`). */
 const LIDER = "lider:";
@@ -312,11 +340,12 @@ export function Barra() {
   // Lo que dijo `eventos.jsonl` antes de que la lista (~11 s) lo trajera: los que arrancan y los que se frenaron.
   const [llegados, setLlegados] = useState(() => new Map<string, Hilo>());
   const [frenos, setFrenos] = useState(() => new Map<string, number>());
-  const [colapsados, setColapsados] = useState(
-    () =>
-      // Captura "claude-code": sólo queda abierta la carpeta que se mira (atlas, o "Otras carpetas" con `HILOS_VARIANTE=otras`).
-      new Set(MODO.captura === "claude-code" ? [ACTIVAS, GENERAL, "cauce", "brote", "duna", "eco", ...(MODO.variante === "otras" ? ["atlas"] : [])] : guardado<string[]>(CLAVE_COLAPSADOS, (c) => JSON.parse(c) as string[], [])),
-  );
+  const [aperturas, setAperturas] = useState(() => {
+    // Captura "claude-code": sólo queda abierta la carpeta que se mira.
+    if (MODO.captura === "claude-code")
+      return plegadas([ACTIVAS, GENERAL, "cauce", "brote", "duna", "eco", "atlas"]).set(MODO.variante === "otras" ? OTRAS : "atlas", true);
+    return guardado(CLAVE_COLAPSADOS, leerAperturas, new Map<string, boolean>());
+  });
   // Los pliegues abiertos: el "+N" de un líder o "N terminadas" (clave de la rama), o los "N líderes en espera" (`espera:<proyecto>`).
   const [pliegues, setPliegues] = useState(() => new Set<string>(MODO.captura === "claude-code" ? [claveClaude(MODO.variante === "otras" ? OTRAS : "atlas")] : []));
   // Las conversaciones de Claude Code que no son de Trama ("De Claude Code (N)" al final de cada carpeta) y las que se retomaron desde acá.
@@ -789,9 +818,22 @@ export function Barra() {
     },
     [extrasRiel, grupos, archivadosHallados, buscando, verVigente, filtroVigente],
   );
-  // Clave con ":" = el pliegue de una rama; sin ":" = una carpeta (el nombre del proyecto).
-  // Buscando se abre todo: las carpetas y los terminados de cada rama (no hay pliegue que tocar; así también los recorre el teclado). Filtrando, ver `estaDesplegada`.
-  const desplegada = (k: string) => estaDesplegada(k, { buscando, filtrando: !!verVigente, filtroProy: filtroVigente, colapsados, pliegues });
+  const sidActivo = activa?.startsWith(LIDER) && activa !== LIDER_NUEVO ? activa.slice(LIDER.length) : null;
+  const deSub = deClaveSub(activa);
+  const seleccion = sidActivo ?? deSub?.sid ?? (activa === LIDER_NUEVO ? null : activa);
+  const fichaPorProyecto = useMemo(() => {
+    const mapa = new Map(fichas.map((f) => [f.proyecto, f]));
+    // La búsqueda también encuentra proyectos que sólo tienen hilos cerrados y no figuran en el riel.
+    if (buscando) {
+      const faltan = grupos.filter((g) => !mapa.has(g.proyecto));
+      for (const f of fichasRiel(faltan, ctxResumen, { titulos: nombres.titulos })) mapa.set(f.proyecto, f);
+    }
+    return mapa;
+  }, [fichas, buscando, grupos, ctxResumen, nombres.titulos]);
+  const desplegada = useMemo(
+    () => despliegueDeLista(grupos, fichaPorProyecto, aperturas, pliegues, { seleccion, buscando, filtroProy: filtroVigente, ver: verVigente, ahora: Math.floor(Date.now() / 1000) }),
+    [grupos, fichaPorProyecto, aperturas, pliegues, seleccion, buscando, filtroVigente, verVigente],
+  );
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
   const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
@@ -799,7 +841,7 @@ export function Barra() {
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
-  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes });
+  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes });
 
   // Integrar, Descartar y Deshacer del panel de Ramas: optimistas como Cerrar.
   const actuar = useCallback(
@@ -891,13 +933,13 @@ export function Barra() {
   );
 
   const alternar = useCallback((proyecto: string) => {
-    setColapsados((s) => {
-      const n = new Set(s);
-      if (!n.delete(proyecto)) n.add(proyecto);
-      guardar(CLAVE_COLAPSADOS, JSON.stringify([...n]));
+    const abrir = !ultimo.current.desplegada(proyecto);
+    setAperturas((s) => {
+      const n = new Map(s).set(proyecto, abrir);
+      guardar(CLAVE_COLAPSADOS, JSON.stringify(Object.fromEntries(n)));
       return n;
     });
-  }, []);
+  }, [ultimo]);
 
   const plegar = useCallback((clave: string) => {
     setPliegues((s) => {
@@ -929,7 +971,7 @@ export function Barra() {
     setActiva(LIDER + id);
   }, []);
 
-  // Tocar un chip de resumen: lleva al primero (si ya se está viendo, al siguiente), abriendo la carpeta y los pliegues que lo esconden.
+  // El resumen abre los pliegues del primer pendiente sin cambiar lo que se eligió a mano para el proyecto.
   const irAPendiente = useCallback(
     (ds: Destino[]) => {
       if (!ds.length) return;
@@ -937,16 +979,7 @@ export function Barra() {
       const i = ds.findIndex((d) => (d.lider ? LIDER + d.id : d.id) === activa);
       const d = ds[(i + 1) % ds.length];
       const claves = [...d.abrir, ...(!d.lider && !d.viva ? [d.rama] : [])];
-      const carpetas = claves.filter((k) => !k.includes(":"));
       const pliegues = claves.filter((k) => k.includes(":"));
-      if (carpetas.length)
-        setColapsados((s) => {
-          if (!carpetas.some((k) => s.has(k))) return s;
-          const n = new Set(s);
-          carpetas.forEach((k) => n.delete(k));
-          guardar(CLAVE_COLAPSADOS, JSON.stringify([...n]));
-          return n;
-        });
       if (pliegues.length) setPliegues((s) => (pliegues.every((k) => s.has(k)) ? s : new Set([...s, ...pliegues])));
       if (d.lider) abrirLider(d.id);
       else abrir(d.id);
@@ -1676,7 +1709,7 @@ export function Barra() {
         setMenu({ x: r.left + 24, y: r.bottom - 4, de: { tipo: "carpeta", proyecto: medio }, origen: el });
       }, 500);
     }
-    if (c === "activas" && MODO.variante === "plegada") setColapsados(new Set([ACTIVAS]));
+    if (c === "activas" && MODO.variante === "plegada") setAperturas(plegadas([ACTIVAS]));
     if (c === "activas" && MODO.variante === "fijo") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: false } }));
     if (c === "orden-prioridad") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: true } }));
     if (c === "mover-menu") {
@@ -1688,7 +1721,7 @@ export function Barra() {
         setMenu({ x: r.left + 24, y: r.bottom - 4, de: { tipo: "lider", sid }, origen: el, mover: true });
       }, 500);
     }
-    if (c === "colapsado") setColapsados(new Set(proyectos.slice(1, 2)));
+    if (c === "colapsado") setAperturas(plegadas(proyectos.slice(1, 2)));
     if (c === "oculta") cerrarChats();
     // Angosto se ve lo abierto; la lista, con HILOS_VARIANTE=lista (o si no hay nada que abrir).
     if (esAngosto()) setAbierta(!!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
@@ -1717,7 +1750,7 @@ export function Barra() {
       if (roja) setErrores(new Map([[roja.h.id, tr("error.testsRojos")]]));
     }
     if (c === "arbol") {
-      setColapsados(new Set(proyectos.slice(0, 2)));
+      setAperturas(plegadas(proyectos.slice(0, 2)));
       setPliegues(new Set(grupos.flatMap((g) => g.ramas.map((r) => r.clave))));
     }
     if (c === "ocultos") {
@@ -1729,7 +1762,7 @@ export function Barra() {
       if (r) setPliegues(new Set([r.clave]));
     }
     if (c === "cerrados") {
-      setColapsados(new Set(proyectos.slice(1, 4)));
+      setAperturas(plegadas(proyectos.slice(1, 4)));
       setCerradosAbiertos(true);
       setTimeout(() => lista.current?.scrollTo(0, lista.current.scrollHeight), 400);
     }
@@ -1752,14 +1785,12 @@ export function Barra() {
   }, [abiertaVista, acoplado, listaEl]);
 
   const hiloActivo = activa ? (todos.find((h) => h.id === activa) ?? null) : null;
-  const sidActivo = activa?.startsWith(LIDER) && activa !== LIDER_NUEVO ? activa.slice(LIDER.length) : null;
   const liderActivo = sidActivo ? (arbol.lideres.get(sidActivo) ?? fantasmas.get(sidActivo) ?? null) : null;
   // Posponer la conversación que está abierta la saca de la barra: la vista se suelta (vuelve a su hora, con un aviso).
   useEffect(() => {
     if (sidActivo && pospuestos.some((p) => p.sid === sidActivo)) setActiva(null);
   }, [sidActivo, pospuestos]);
   // El subagente abierto: lo último que se supo de él queda aunque su sesión deje de seguirse (se cerró el líder).
-  const deSub = deClaveSub(activa);
   const ultimoSub = useRef<Subagente | null>(null);
   const uSub = deSub ? (subagentes[deSub.sid]?.find((u) => u.id === deSub.id) ?? null) : null;
   if (uSub || !deSub) ultimoSub.current = uSub;
@@ -1884,28 +1915,17 @@ export function Barra() {
   const tableroVivo = useTableroVivo(tableroAcoplado);
   const esperanEnTablero = useMemo(() => contadorPanel(tableroVivo.datos, carpetaActiva, slugsReg), [tableroVivo.datos, carpetaActiva, slugsReg]);
 
-  // El líder que se está viendo queda siempre a la vista: al elegirlo, o cuando cambia de carpeta
-  // (uno nuevo arranca en el home y pasa a la de su proyecto), se abre la suya aunque estuviera
-  // plegada. Sólo en ese cambio: si después el usuario la pliega a mano, se queda plegada.
+  // Al elegir o mover al líder, desplegá su grupo de espera. La carpeta la decide proyectoAbierto.
   const lugar = sidActivo ? lugarLider(arbol, sidActivo) : null;
   const desplegado = useRef<Lugar | null>(null);
   useLayoutEffect(() => {
     if (desplegado.current?.sid !== sidActivo) desplegado.current = null;
-    // Buscando las carpetas ya están abiertas (y nadie está en espera): se decide al salir de la búsqueda.
+    // Buscando nadie está en espera: se decide al salir de la búsqueda.
     if (!lugar || buscando) return;
     const claves = aDesplegar(desplegado.current, lugar);
     desplegado.current = lugar;
     if (!claves.length) return;
     const espera = claves.filter((k) => k.includes(":"));
-    // Sólo cayó en espera: se abre ese pliegue, la carpeta no se toca.
-    if (claves.includes(lugar.proyecto))
-      setColapsados((s) => {
-        if (!s.has(lugar.proyecto)) return s;
-        const n = new Set(s);
-        n.delete(lugar.proyecto);
-        guardar(CLAVE_COLAPSADOS, JSON.stringify([...n]));
-        return n;
-      });
     if (espera.length) setPliegues((s) => (espera.every((k) => s.has(k)) ? s : new Set([...s, ...espera])));
     const sid = lugar.sid;
     requestAnimationFrame(() => lista.current?.querySelector(`[data-lider="${CSS.escape(sid)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -2559,6 +2579,7 @@ export function Barra() {
           <Carpeta
             key={g.proyecto}
             g={g}
+            ficha={fichaPorProyecto.get(g.proyecto)!}
             viendo={g.proyecto === carpetaActiva}
             liderActivo={activa}
             alAbrirLider={abrirLider}
@@ -2588,6 +2609,7 @@ export function Barra() {
           <Carpeta
             key={k}
             g={{ proyecto: k, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
+            ficha={fichaPorProyecto.get(k)!}
             viendo={false}
             liderActivo={activa}
             alAbrirLider={abrirLider}
@@ -2607,6 +2629,7 @@ export function Barra() {
             workersPlegados={workersPlegados}
             buscando={buscando}
             alAbrirClaude={abrirClaude}
+            alNueva={nuevaAqui}
           />
         ))}
         {grupos.length === 0 && extrasCC.length === 0 ? (
@@ -2963,6 +2986,7 @@ type PropsCarpeta = {
   /** Lo pone AnimatePresence (popLayout). */
   ref?: Ref<HTMLElement>;
   g: DatosCarpeta;
+  ficha: FichaProyecto;
   /** Lo que está abierto a la derecha vive en esta carpeta. */
   viendo: boolean;
   /** Lo que está abierto a la derecha (`lider:<id>` si es un líder). */
@@ -2975,7 +2999,7 @@ type PropsCarpeta = {
   alPlegar: (clave: string) => void;
   fila: (item: Item, quieta?: boolean) => ReactNode;
   virtual: boolean;
-  /** Sólo buscando se listan los terminados (y «sin líder»): de otro modo la barra muestra lo vivo y nada más. */
+  /** Sólo buscando se listan los terminados. */
   conTerminados: boolean;
   /** Los workers que pidieron atención y ya no (`atencion-vigente.ts`): ni el ícono del líder ni su fila los cuentan. */
   resueltos: ReadonlySet<string>;
@@ -2995,7 +3019,7 @@ type PropsCarpeta = {
   /** ¿Los workers de este chat van en su línea resumen? */
   workersPlegados: (r: Rama) => boolean;
   buscando: boolean;
-  /** Filtrando por el resumen todo va abierto: no hay nada que plegar. */
+  /** El resumen muestra todos los líderes que coinciden, sin «Ver más». */
   filtrando?: boolean;
 };
 
@@ -3006,9 +3030,10 @@ const SIN_ARCHIVADOS: readonly Archivado[] = [];
  * Un proyecto: el encabezado (fijo al scrollear, con el color de su monograma), sus líderes y workers. Lo quieto (en espera o dormido) se ve de a
  * dos y el resto va detrás de "Ver N más", a la derecha del encabezado. Plegado, dice cuántos hilos tiene y cuándo pasó lo último.
  */
-function Carpeta({
+export function Carpeta({
   ref,
   g,
+  ficha,
   viendo,
   liderActivo,
   alAbrirLider,
@@ -3041,12 +3066,22 @@ function Carpeta({
   const claveD = claveDormidos(g.proyecto);
   const verQuietos = desplegada(claveE) || desplegada(claveD);
   const { filas, resto } = filasCarpeta(g, verQuietos, orden, recientes);
+  const visibles = filas.filter(({ r }) => r.tipo === "sinjefe"
+    ? muestraSinLider(g, { abierto, conTerminados })
+    : r.lider || r.vivas.length || terminadosVisibles(r, conTerminados).length);
   const hayMas = g.espera.length + g.dormidos.length > QUIETOS_VISTA;
-  const hilos = hilosCarpeta(g);
-  const corriendo = enMarcha(g);
-  // Plegado no se ven sus filas: el encabezado dice que hay algo que mirar.
-  const marca = abierto ? null : atencionCarpeta(g, resueltos);
-  const reciente = useMemo(() => (g.reciente ? pintorEdad(g.reciente) : null), [g.reciente]);
+  const { estado, corriendo, detalle, desde } = ficha;
+  const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
+  const hilos = hilosCarpeta(g) + claude.length + archivados.length;
+  if (!hilos) return null;
+  const cuenta = tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: hilos });
+  const palabra = estado === "quieto" ? tr("limpiar.estadoQuieto") : tr(`riel.estado.${estado}`);
+  const marcha = corriendo ? tr("barra.enMarcha", { n: corriendo }) : "";
+  const etiqueta = [
+    ariaProyecto(`${nombre} · ${palabra}`, ficha, marcha),
+    estado !== "corre" || corriendo === 1 ? marcha : "",
+    abierto ? "" : cuenta,
+  ].filter(Boolean).join(" · ");
   const alternarQuietos = () => {
     if (!verQuietos) return alPlegar(claveE);
     if (desplegada(claveE)) alPlegar(claveE);
@@ -3068,26 +3103,22 @@ function Carpeta({
       aria-label={nombre}
     >
       <div className="proy-cab">
-        <button type="button" className="proy-nom" data-carpeta={g.proyecto} aria-expanded={abierto} aria-disabled={filtrando || undefined} onClick={() => !filtrando && alAlternar(g.proyecto)}>
-          <ChevronDown className="chevron" size={12} strokeWidth={2} />
+        <button type="button" className="proy-nom" data-carpeta={g.proyecto} aria-expanded={abierto} aria-label={etiqueta} data-tip={etiqueta} onClick={() => alAlternar(g.proyecto)}>
+          <ChevronDown className="chevron" size={12} strokeWidth={2} aria-hidden="true" />
           <LogoCab proyecto={g.proyecto} titulo={titulo} otras={otras} />
-          <span className="n">
+          <span className="n" data-aqui={tr("barra.moverAqui")}>
             <Resalte texto={nombre} />
           </span>
-          {marca ? <Glifo g={marca === "fallo" ? "falla" : "pide"} /> : null}
-          {!abierto && hilos > 0 && !corriendo ? (
-            <span className="cuenta">
-              {tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: hilos })}
-              {reciente ? (
-                <>
-                  {", "}
-                  <Reloj pintor={reciente} />
-                </>
-              ) : null}
-            </span>
-          ) : null}
+          <span className="proy-estado" data-estado={estado} data-tip={estado === "corre" && marcha ? marcha : undefined}>
+            {estado === "corre" ? <LoaderCircle size={13} aria-hidden="true" /> :
+              estado === "quieto" ? <Moon size={12} aria-hidden="true" /> : <Glifo g={estado === "fallo" ? "falla" : "pide"} />}
+            {estado === "corre" && corriendo ? tr("riel.estado.corriendoN", { n: corriendo }) : palabra}
+          </span>
+          {detalle ? <span className="proy-detalle">{detalle}</span> : null}
+          {!abierto && !corriendo ? <span className="cuenta">{cuenta}</span> : null}
+          {estado !== "corre" && corriendo > 0 ? <EnMarcha n={corriendo} /> : null}
+          {tiempo ? <Reloj className="proy-tiempo" pintor={tiempo} /> : null}
         </button>
-        {corriendo > 0 ? <EnMarcha n={corriendo} /> : null}
         {abierto && !filtrando && (resto > 0 || (verQuietos && hayMas)) ? (
           <button type="button" className="proy-mas" aria-expanded={verQuietos} data-tip={tipQuietos(g)} onClick={alternarQuietos}>
             {verQuietos ? tr("barra.verMenos") : tr("barra.verMas", { n: resto })}
@@ -3116,7 +3147,10 @@ function Carpeta({
             transition={{ duration: 0.12 }}
           >
             <AnimatePresence mode="popLayout" initial={false}>
-              {filas.map(({ r, tipo }) => (
+              {!visibles.length && !claude.length && !archivados.length ? (
+                <div key="vacio" className="lista-aviso">{tr("barra.nadaActivo")}</div>
+              ) : null}
+              {visibles.map(({ r, tipo }) => (
                 <Arbol
                   key={r.clave}
                   r={r}
@@ -3211,7 +3245,7 @@ type PropsArbol = {
  * Lo que lanzó el usuario sin líder cuelga directo de la carpeta.
  */
 function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados, workersPlegados, resueltos }: PropsArbol) {
-  // Los terminados no se ven (ni su «N terminados»): salen buscando y en el chat del líder. Lo de «sin líder» cuelga de la carpeta sin cabecera; lo «sin jefe» (lanzado sin líder) tiene la suya.
+  // Carpeta sólo trae la rama «sin jefe» cuando tiene filas a la vista. Los huérfanos cuelgan sin cabecera.
   const viejas = terminadosVisibles(r, conTerminados);
   const n = viejas.length;
   const vivos = useMemo(() => r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola })).length, [r.vivas]);

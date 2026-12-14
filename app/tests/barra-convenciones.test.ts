@@ -7,6 +7,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
+import type { Rama } from "../src/barra/arbol.ts";
+import type { Resumen } from "../src/barra/riel-lista-logica.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
 registerHooks({
@@ -20,6 +22,7 @@ registerHooks({
   },
   load(url, ctx, next) {
     if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
+    if (/\.(png|svg|jpg|webp|woff2?)$/.test(url)) return { format: "module", source: "export default '';", shortCircuit: true };
     if (!url.endsWith(".tsx")) return next(url, ctx);
     const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
     return { format: "module", source: code, shortCircuit: true };
@@ -50,6 +53,8 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { Fila, FilaLider, PliegueTerminados } = await import("../src/barra/Fila.tsx");
+const { Carpeta, despliegueDeLista, leerAperturas } = await import("../src/barra/Barra.tsx");
+const { fichasRiel } = await import("../src/barra/riel-lista-logica.ts");
 const { pintorCache, pintorDura, pintorEdad, pintorHace } = await import("../src/tiempo.ts");
 cambiarIdioma("es");
 
@@ -363,6 +368,79 @@ test("el encabezado de cada carpeta tiene el + de chat nuevo, con su nombre acce
   assert.ok(leer("../src/barra/CONVENCIONES.md").includes("Chat nuevo en <proyecto>"), "documentado en CONVENCIONES.md");
 });
 
+
+const sinJefe = (h: Hilo, terminado = false): Rama => {
+  const items = [{ h, estado: h.estado }];
+  return { tipo: "sinjefe", clave: "sinjefe:atlas", lider: null, vivas: terminado ? [] : items, viejas: terminado ? items : [] };
+};
+const quieto: Rama = { tipo: "lider", clave: "lider:s-inventado", lider: lider(), vivas: [], viejas: [] };
+const pintaCarpeta = (ramas: Rama[], { guardado = "{}", buscando = false, ver = null, seleccion = null }: {
+  guardado?: string; buscando?: boolean; ver?: Resumen | null; seleccion?: string | null;
+} = {}) => {
+  const g = { proyecto: "atlas", ramas, espera: [], dormidos: [], cuenta: ramas.length };
+  const [ficha] = fichasRiel([g], { integrar: new Set() });
+  const desplegada = despliegueDeLista([g], new Map([[g.proyecto, ficha]]), leerAperturas(guardado), new Set(), {
+    buscando, ver, seleccion, filtroProy: null, ahora: AHORA,
+  });
+  return renderToStaticMarkup(h(Carpeta, {
+    g, ficha, desplegada, viendo: false, liderActivo: null, virtual: false, conTerminados: buscando, buscando, filtrando: !!ver,
+    alAbrirLider: noop, alCerrarLider: noop, alSettleLider: noop, alAlternar: noop, alPlegar: noop, alNueva: noop,
+    fila: (it) => h("li", null, it.h.tarea), workersPlegados: () => false, resueltos: new Set(), mueve: true,
+    claude: [], archivados: [], alAbrirClaude: async () => null, alDesarchivar: async () => null,
+  }));
+};
+
+test("cabecera: el monograma, el estado con su ícono, el detalle, el contador y el reloj de la ficha", () => {
+  const html = pintaCarpeta([sinJefe(hilo("trabajando"))]);
+  const cab = html.split('class="proy-cuerpo')[0];
+  assert.match(cab, /class="proy-logo"[^>]*>at</);
+  assert.match(cab, /data-estado="corre".*lucide-loader-circle.*>1 corriendo</);
+  assert.match(cab, /class="proy-detalle">Tarea inventada</);
+  assert.match(cab, /class="proy-tiempo"/);
+  assert.match(html, /class="sin-lider">sin líder</);
+});
+
+test("cabecera: un proyecto quieto nace plegado y anuncia cuántos hilos esconde", () => {
+  const html = pintaCarpeta([quieto]);
+  assert.match(html, /aria-expanded="false" aria-label="atlas · Quieto · 1 hilo"/);
+  assert.match(html, /lucide-moon.*>Quieto<.*class="proy-tiempo"/);
+  assert.doesNotMatch(html, /proy-cuerpo/);
+  assert.match(pintaCarpeta([quieto], { seleccion: quieto.lider!.id }), /proy-cuerpo/);
+});
+
+test("cabecera: se respetan las dos elecciones manuales, aun al buscar, filtrar o seleccionar", () => {
+  const guardado = '{"atlas":true,"eco":false}';
+  assert.equal(leerAperturas(guardado).get("eco"), false);
+  assert.match(pintaCarpeta([quieto], { guardado }), /aria-expanded="true"/);
+  const ramas = [sinJefe(hilo("decision", { decision: "¿Cuál?" }))];
+  for (const filtro of [{ buscando: true }, { ver: "necesita" as const }]) {
+    const abierta = pintaCarpeta(ramas, filtro);
+    assert.match(abierta, /aria-expanded="true"/);
+    assert.doesNotMatch(abierta, /aria-disabled/);
+    const cerrada = pintaCarpeta(ramas, { ...filtro, guardado: '{"atlas":false}', seleccion: hilo("decision").id });
+    assert.match(cerrada, /aria-expanded="false" aria-label="atlas · Te necesita: ¿Cuál\? · 1 hilo"/);
+    assert.match(cerrada, /data-g="pide".*>Te necesita</);
+    assert.doesNotMatch(cerrada, /proy-cuerpo|proy-tiempo/);
+  }
+});
+
+test("cabecera: lo guardado antes se lee como plegado a mano sin esconder una falla ni lo que corre", () => {
+  const guardado = '["atlas"]';
+  assert.equal(leerAperturas(guardado).get("brote"), undefined);
+  const html = pintaCarpeta([{ ...quieto, lider: lider({ ocupado: true }) }, sinJefe(hilo("murio"))], { guardado });
+  assert.match(html, /aria-expanded="false" aria-label="atlas · Falló: Tarea inventada · 1 en marcha · 2 hilos"/);
+  assert.match(html, /data-g="falla".*>Falló<.*class="en-marcha".*class="proy-tiempo"/);
+  assert.doesNotMatch(html, /proy-cuerpo/);
+});
+
+test("cabecera: no queda «sin líder» sin filas ni un cuerpo en blanco", () => {
+  const terminada = sinJefe(hilo("listo"), true);
+  const html = pintaCarpeta([terminada], { guardado: '{"atlas":true}' });
+  assert.doesNotMatch(html, /sin-lider|class="arbol"/);
+  assert.match(html, /No hay hilos activos/);
+  assert.match(pintaCarpeta([terminada], { buscando: true }), /class="sin-lider">sin líder<.*Tarea inventada/);
+  assert.equal(pintaCarpeta([]), "");
+});
 
 test("uso del riel: barras con la rayita del ritmo, ámbar y rojo por tokens y el triángulo en la columna con poco cupo", () => {
   const css = leer("../src/barra/riel-lista.css");
