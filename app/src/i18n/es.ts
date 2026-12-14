@@ -1113,6 +1113,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "historial.noBorrado.sinPapelera": "Este sistema no tiene papelera: no se borró nada.",
   "historial.noBorrado.fallo": "No se pudo mandar «{nombre}» a la papelera: no se borró nada.",
   "atajos.historial": "Abrir el historial de chats",
+  "pie.mas": "Más paneles",
   "reporte.boton": "Reportar un bug",
   "reporte.titulo": "Reportar un bug",
   "reporte.noPrivado": "No disponible con Privado abierto",

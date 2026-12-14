@@ -812,6 +812,9 @@
   align-items: center;
   gap: var(--esp-0-5);
   margin-bottom: var(--esp-1);
+  padding: var(--esp-0-5) var(--esp-1);
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
   font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -948,6 +951,28 @@
 }
 .riel[data-modo="angosto"] .pie button[data-actividad] .pie-act-palabra {
   display: block;
+}
+
+/* Angosto, el botón con número ocupa el renglón entero: al lado de otro, «130» se montaba sobre él. */
+.riel[data-modo="angosto"] .pie button:has(.pie-n) {
+  width: 3.5rem;
+  grid-column: 1 / -1;
+}
+/* En el riel los botones van pegados: el globo arranca más cerca del medio para no pisar el ícono de al lado. */
+.riel .pie-n {
+  left: calc(50% + 0.125rem);
+}
+/* Celular (la misma consulta que src/angosto.ts): el pie en una sola columna, con blancos para el dedo. */
+@media (max-width: 35rem) {
+  .riel[data-modo="angosto"] .pie {
+    grid-template-columns: 3.5rem;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0rem);
+  }
+  .riel[data-modo="angosto"] .pie button {
+    width: 3.5rem;
+    height: 2.75rem;
+  }
 }
 
 /* --- Ventana baja (hasta ~850 px de alto): el resumen se aprieta y el uso pasa de columnas a un renglón por motor, para que la lista conserve

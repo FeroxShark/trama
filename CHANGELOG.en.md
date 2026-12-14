@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A cleaner “Mission”: the goal fits in two lines (dimmed once it is stale), steps, “Already done” and questions cover only the current mission, with the last 3 in view and the rest folded.
+- Phone: the left rail no longer clips or overlaps anything: the footer keeps the Board, “More” and Settings, and usage reads as one percentage per engine with its logo (also in the narrow rail on desktop).
 
 ## 0.3.63
 

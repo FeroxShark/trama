@@ -348,14 +348,14 @@ try {
         await espera(300);
 
         // Los paneles del pie.
-        for (const [k, nombre] of ["ajustes", "ramas", "estadisticas", "tablero"].entries()) {
-          await a.en((k) => document.querySelectorAll(".pie button")[k]?.scrollIntoView(), k);
-          const p = await a.en((k) => {
-            const r = document.querySelectorAll(".pie button")[k].getBoundingClientRect();
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-          }, k);
-          await a.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
-          await a.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        // En el celular el pie son el Tablero, «Más» (Ramas y Estadísticas) y Ajustes.
+        for (const nombre of ["ajustes", "ramas", "estadisticas", "tablero"]) {
+          if (nombre === "ramas" || nombre === "estadisticas") {
+            ok(await a.tocar('.pie button[data-panel="mas"]'), `${ancho}: toque en «Más»`);
+            await a.hasta(() => !!document.querySelector(".cmenu"), "el menú de «Más»");
+            await espera(200);
+            ok(await a.tocar(`.cmenu [data-accion="${nombre}"]`), `${ancho}: toque en ${nombre} del menú`);
+          } else ok(await a.tocar(`.pie button[data-panel="${nombre}"]`), `${ancho}: toque en ${nombre}`);
           v = await a.hasta(() => !!document.querySelector(".pn-main") && document.querySelector(".app").hasAttribute("data-oculta"), nombre).then(() => espera(400)).then(() => a.en(seVe));
           d = await a.en(desbordes);
           ok(v.abierto && d.length === 0, `${ancho}: ${nombre} ocupa la pantalla y nada se sale${d.length ? `: ${d.join(" | ")}` : ""}`);

@@ -88,7 +88,8 @@ const fija: FuenteTablero = (() => {
     posponer: accion,
     agregar: accion,
     responder: accion,
-    esperan: async () => (conPendientes ? esperanDe(mirado(tableroFijo(ahora, true))) : 0),
+    // `HILOS_VARIANTE=pie-130`: un número de tres cifras en el pie.
+    esperan: async () => (MODO.variante?.includes("pie-130") ? 130 : conPendientes ? esperanDe(mirado(tableroFijo(ahora, true))) : 0),
   };
 })();
 

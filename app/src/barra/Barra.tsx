@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -383,6 +383,8 @@ export function Barra() {
     const p = vueltaInicial()?.panel;
     return p && p in PANELES ? (p as CualPanel) : null;
   });
+  // El «Más» del pie en el celular: lo que no entra en una columna va a un menú.
+  const [menuPie, setMenuPie] = useState<{ x: number; y: number; origen: HTMLElement } | null>(null);
   // Acciones de Ramas que `pa` todavía no terminó.
   const [enCurso, setEnCurso] = useState(() => new Set<string>());
   // Las ramas cuyo Integrar chocó con main: Ramas les ofrece Actualizar.
@@ -2371,6 +2373,17 @@ export function Barra() {
     }),
     [acopleCtrl],
   );
+  const alternarPanel = (cual: CualPanel) => {
+    alFrente();
+    setPanel((p) => (p === cual ? null : cual));
+  };
+  // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
+  const enMas: [CualPanel, string][] = angosto
+    ? [
+        ...BOTONES_PIE.filter(([cual]) => cual !== "tablero").map(([cual]): [CualPanel, string] => [cual, tr(PANELES[cual])]),
+        ...(privadoDisponible && !actividadPrivado ? [["privado", tr(claveBotonPrivado(privadoAbierto))] as [CualPanel, string]] : []),
+      ]
+    : [];
   const rielEl = (
   <Riel
     fichas={fichas}
@@ -2395,7 +2408,7 @@ export function Barra() {
     pie={
       <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>
         {/* Cada botón abre su panel a la derecha; otro clic (o Esc) lo cierra. */}
-        {BOTONES_PIE.map(([cual, icono]) => (
+        {BOTONES_PIE.filter(([cual]) => !angosto || cual === "tablero").map(([cual, icono]) => (
           <BotonPie
             key={cual}
             panel={cual}
@@ -2403,27 +2416,21 @@ export function Barra() {
             etq={tr(PANELES[cual])}
             activo={panel === cual}
             n={cual === "tablero" ? esperan : 0}
-            alClic={() => {
-              alFrente();
-              setPanel((p) => (p === cual ? null : cual));
-            }}
+            alClic={() => alternarPanel(cual)}
           />
         ))}
         {/* Privado: un botón más del pie, sólo donde la ventana lo tiene. Su ícono y su texto dicen si la bóveda está abierta. */}
-        {privadoDisponible ? (
+        {privadoDisponible && (!angosto || actividadPrivado) ? (
           <BotonPie
             panel="privado"
             icono={privadoAbierto ? LockOpen : Lock}
             etq={tr(claveBotonPrivado(privadoAbierto))}
             activo={panel === "privado"}
             actividad={actividadPrivado}
-            alClic={() => {
-              alFrente();
-              setPanel((p) => (p === "privado" ? null : "privado"));
-            }}
+            alClic={() => alternarPanel("privado")}
           />
         ) : null}
-        {esVentana() ? (
+        {esVentana() && !angosto ? (
           // Con Privado abierto queda `aria-disabled` (no `disabled`): así el tooltip y el lector de pantalla llegan a la explicación.
           <button type="button" aria-label={puedeReportar(privadoAbierto) ? tr("reporte.boton") : `${tr("reporte.boton")}: ${tr("reporte.noPrivado")}`}
             data-tip={puedeReportar(privadoAbierto) ? tr("reporte.boton") : tr("reporte.noPrivado")} data-panel="reporte" aria-pressed={reporte !== undefined}
@@ -2431,15 +2438,22 @@ export function Barra() {
             <Bug size={16} strokeWidth={1.8} />
           </button>
         ) : null}
+        {angosto ? (
+          <button type="button" aria-label={tr("pie.mas")} data-tip={tr("pie.mas")} data-panel="mas" aria-haspopup="menu" aria-expanded={menuPie !== null}
+            aria-pressed={enMas.some(([cual]) => cual === panel)}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuPie({ x: r.right + 4, y: r.top, origen: e.currentTarget });
+            }}>
+            <Ellipsis size={16} strokeWidth={1.8} />
+          </button>
+        ) : null}
         <BotonPie
           panel="ajustes"
           icono={Settings}
           etq={tr(PANELES.ajustes)}
           activo={panel === "ajustes"}
-          alClic={() => {
-            alFrente();
-            setPanel((p) => (p === "ajustes" ? null : "ajustes"));
-          }}
+          alClic={() => alternarPanel("ajustes")}
         />
       </footer>
     }
@@ -2837,6 +2851,23 @@ export function Barra() {
             actual={modeloDe(seguirDe.modelo)}
             alElegir={seguirElegido}
             alCerrar={() => setSeguirDe(null)}
+          />
+        ) : null}
+        {menuPie && angosto ? (
+          <Menu
+            x={menuPie.x}
+            y={menuPie.y}
+            nivel="pie"
+            ariaLabel={tr("pie.mas")}
+            alCerrar={() => {
+              menuPie.origen.focus();
+              setMenuPie(null);
+            }}
+            items={[
+              ...enMas.map(([cual, texto]) => ({ clave: cual, texto, marcado: panel === cual ? true : undefined, alElegir: () => { setMenuPie(null); alternarPanel(cual); } })),
+              // La foto del reporte se saca con el menú ya cerrado.
+              ...(esVentana() && puedeReportar(privadoAbierto) ? [{ clave: "reporte", texto: tr("reporte.boton"), alElegir: () => { setMenuPie(null); requestAnimationFrame(() => requestAnimationFrame(() => void abrirReporte(menuPie.origen))); } }] : []),
+            ]}
           />
         ) : null}
         {menuOrden ? (

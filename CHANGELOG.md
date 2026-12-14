@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - «Misión» más limpia: el objetivo en dos renglones (atenuado si quedó viejo), los pasos, «Ya hecho» y las preguntas son sólo de la misión actual, con las 3 últimas a la vista y el resto plegado.
+- Celular: el riel de la izquierda ya no corta ni monta nada: al pie quedan el Tablero, «Más» y Ajustes, y el uso se lee como un porcentaje por motor con su logo (en el riel angosto de la compu también).
 
 ## 0.3.63
 
