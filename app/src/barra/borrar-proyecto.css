@@ -81,7 +81,7 @@
 }
 .bp-chk-fila:has(.bp-chk:focus-visible) {
   border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 
 .bp-ruta {
@@ -143,7 +143,7 @@
   outline: none;
 }
 .bp-campo:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 
 .bp-pie {

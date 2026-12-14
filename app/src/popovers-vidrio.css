@@ -100,7 +100,7 @@
   outline: none;
 }
 .mc-sub-btn:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 .mc-sub-chev {
   flex: 0 0 auto;

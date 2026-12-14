@@ -74,7 +74,7 @@
   color: var(--apagado);
 }
 .seg-buscar:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 .seg-buscar input {
   min-width: 0;
@@ -142,7 +142,7 @@
   outline: none;
 }
 .seg-sub-btn:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
+  box-shadow: inset 0 0 0 1.5px var(--acento);
 }
 .seg-sub-btn:disabled {
   cursor: default;
