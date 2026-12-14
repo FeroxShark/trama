@@ -391,6 +391,8 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
         auditor={auditorDe(h)}
         aviso={avisoMaquina(h, maquinas)}
         choco={conflictos.has(h.id) || f?.rc === 80}
+        lista={situaciones.get(h.id) === "lista"}
+        testsRojos={f?.rc === 93 || errores.get(h.id) === tr("error.testsRojos")}
         alVerAnalisis={analisisVigente(analisis, h.id, an?.id) ? verAnalisis : null}
       />
     );
@@ -697,13 +699,17 @@ type PropsFila = {
   auditor: { id: string; nombre: string } | null;
   /** Chocó con main (80): ofrece Actualizar. */
   choco: boolean;
+  /** Terminada sin nada pendiente: sólo así su Integrar es el primario; si pide una decisión, es secundario. */
+  lista: boolean;
+  /** Integrar dio tests en rojo (main no se tocó). */
+  testsRojos: boolean;
   /** El análisis de esta rama sigue abierto en Ramas: el enlace "Ver el análisis" (`null`: no hay). */
   alVerAnalisis: (() => void) | null;
   /** Su máquina no está conectada (o tiene otra versión): sin acciones, con este aviso en vez de ellas. */
   aviso: { maquina: string; soloLectura: boolean } | null;
 };
 
-function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, auditor, choco, alVerAnalisis, aviso }: PropsFila) {
+function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArreglar, juicio, armado, alArmar, alActuar, alAbrir, alRetomar, alActualizar, alAuditar, auditor, choco, lista, testsRojos, alVerAnalisis, aviso }: PropsFila) {
   const vivo = VIVO.has(estado);
   const nombreProy = useNombreProyecto();
   // Retomar, Arreglar y Actualizar no lanzan al tocarlos: abren el paso previo (modelo, esfuerzo y un texto) y lanza "Lanzar".
@@ -760,7 +766,8 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
       {auditor ? tr("ramas.auditarCruzado", { modelo: auditor.nombre }) : tr("ramas.auditar")}
     </button>
   );
-  // Un primario por rama (el del veredicto, o el que toca según cómo terminó); lo demás, en el menú "más".
+  // Un primario por rama (el del veredicto, o el que toca según cómo terminó); lo demás, en el menú "más". Integrar sólo es
+  // primario en las listas: en la que pide una decisión o falló, es secundario.
   const M = "pn-mas-it";
   const P = "mini pn-primario";
   const libre = !vivo && !integrada && !enCurso && !auto && !aviso;
@@ -768,7 +775,7 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
     ? [null, []]
     : juicio
       ? juicio.veredicto === "integrar"
-        ? [botonIntegrar(P), [descartar(M)]]
+        ? [botonIntegrar(lista ? P : "mini"), [descartar(M)]]
         : juicio.veredicto === "descartar"
           ? [descartar("mini pn-descartar pn-primario"), [botonIntegrar(M)]]
           : juicio.veredicto === "retomar"
@@ -778,7 +785,7 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
         ? [botonRetomar(P), [botonIntegrar(M), descartar(M)]]
         : choco
           ? [botonActualizar(P), [botonIntegrar(M), descartar(M)]]
-          : [botonIntegrar("mini"), [descartar(M)]];
+          : [botonIntegrar(lista ? P : "mini"), [descartar(M)]];
   if (libre && h.rama) secundarias.push(botonAuditar(M));
   // El pedido entero sólo se muestra al desplegar (desde el menú), y sólo si el título no es ya el pedido.
   const [verPedido, setVerPedido] = useState(false);
@@ -890,9 +897,16 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
             </Tooltip>
           ) : null}
           {rojo ? (
-            <Tooltip texto={rojo.cola ?? (rojo.rc != null ? tr("ramas.salud.rc", { rc: rojo.rc }) : tr(`ramas.salud.${rojo.motivo}`))}>
+            <Tooltip
+              texto={
+                <>
+                  <span className="pn-tip-titulo">{tr(`ramas.salud.${rojo.motivo}`)}</span>
+                  {rojo.cola ? <span className="pn-tip-cola">{rojo.cola}</span> : rojo.rc != null ? tr("ramas.salud.rc", { rc: rojo.rc }) : null}
+                </>
+              }
+            >
               <span className="pn-error pn-rojo" tabIndex={0}>
-                {tr(`ramas.salud.${rojo.motivo}`)}
+                {rojo.motivo === "tests" ? tr("ramas.testsRojos") : tr(`ramas.salud.${rojo.motivo}`)}
               </span>
             </Tooltip>
           ) : verificando ? (
@@ -901,7 +915,7 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
           {err ? (
             <Tooltip texto={err}>
               <span className="pn-error" tabIndex={0}>
-                {corto}
+                {testsRojos ? tr("ramas.testsRojos") : corto}
               </span>
             </Tooltip>
           ) : null}

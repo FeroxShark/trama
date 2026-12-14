@@ -510,6 +510,7 @@ export const en = {
   "guia.lecciones.1": "One line per lesson, in the project's lecciones.md. They are injected into every worker's contract.",
   "guia.lecciones.2": "Limit: 30 lines or 3,000 characters. Past that, the Board shows «Lessons need pruning».",
   "guia.lecciones.3": "Prune with an agent (merge repeats, drop obsolete) or by hand in the editor.",
+  "ramas.testsRojos": "tests failing",
   "ramas.integradas": "Recently merged",
   "ramas.abrir": "Open the thread",
   "ramas.integrando": "Merging…",

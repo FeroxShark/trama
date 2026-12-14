@@ -114,7 +114,7 @@
   white-space: nowrap;
 }
 .pn-linea-centro > .pn-error {
-  min-width: 7rem;
+  min-width: 5rem;
   flex: 0 100 auto;
   overflow: hidden;
   font-size: var(--letra-4);
@@ -166,6 +166,13 @@
   display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.pn-tip-cola {
+  display: block;
+  white-space: pre-wrap;
+}
+.pn-linea-centro > .pn-error {
+  color: var(--critico);
 }
 .pn-tip-rama {
   display: block;

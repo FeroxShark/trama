@@ -500,6 +500,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "guia.lecciones.1": "Una línea por lección, en lecciones.md del proyecto. Se inyectan al contrato de cada worker.",
   "guia.lecciones.2": "Tope: 30 líneas o 3 000 caracteres. Pasado eso, el Tablero avisa «Lecciones por podar».",
   "guia.lecciones.3": "Podá con un agente (juntar repetidas, sacar obsoletas) o a mano con el editor.",
+  "ramas.testsRojos": "tests en rojo",
   "ramas.integradas": "Integradas hace poco",
   "ramas.abrir": "Abrir el hilo",
   "ramas.integrando": "Integrando…",
