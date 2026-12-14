@@ -564,13 +564,19 @@ export function Barra() {
   }, [acoplado, medio, activa, panel]);
   const raiz = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLInputElement>(null);
+  const [pedirBuscador, setPedirBuscador] = useState(false);
   const lista = useRef<HTMLDivElement | null>(null);
   const [listaEl, setListaEl] = useState<HTMLDivElement | null>(null);
-  const ponerRefLista = (el: HTMLDivElement | null) => {
+  // Sólo se desconecta al cambiar de nodo. El marco, el panel y el cajón comparten el punto de lectura.
+  const desplazamiento = useRef(0);
+  const ponerRefLista = useCallback((el: HTMLDivElement | null) => {
     if (lista.current === el) return;
+    if (lista.current) desplazamiento.current = lista.current.scrollTop;
     lista.current = el;
+    ponerLista(el);
+    if (el) el.scrollTop = desplazamiento.current;
     setListaEl(el);
-  };
+  }, []);
 
   // Datos: lo guardado de la vez anterior (si `pa` todavía no contestó), una
   // lectura al abrir y otra cada vez que `pa` avisa.
@@ -1509,18 +1515,45 @@ export function Barra() {
     e.preventDefault();
   };
 
+  // Ctrl+F primero despliega Chats. Si el ancho lo fuerza a tira, su botón abre el cajón temporal
+  // sin cambiar el acople guardado. Cuando se monta la lista, el cajón ya tomó su foco inicial.
+  useEffect(() => {
+    if (!pedirBuscador) return;
+    if (!campo.current) {
+      const boton = raiz.current?.querySelector<HTMLButtonElement>('[data-forzado-tira] [data-panel="chats"] .acople-panel-plegar[aria-expanded="false"]');
+      if (boton) return boton.click();
+    }
+    campo.current?.focus();
+    campo.current?.select();
+    setPedirBuscador(false);
+  }, [pedirBuscador, listaEl]);
+
+  // El cursor viaja con la lista. En Inicio/Fin puede estar fuera del tramo pintado: primero
+  // se acerca la ventana virtual y recién entonces se enfoca la fila, debajo de la cabecera fija.
+  useEffect(() => {
+    if (!cursor || !listaEl || MODO.captura || pedirBuscador) return;
+    const enfocar = () => {
+      const fila = listaEl.querySelector<HTMLButtonElement>(`[data-fila="${CSS.escape(cursor)}"] .wbtn`);
+      if (!fila) return false;
+      fila.focus({ preventScroll: true });
+      const caja = listaEl.getBoundingClientRect();
+      const cab = fila.closest(".proy")?.querySelector<HTMLElement>(".proy-cab");
+      const arriba = caja.top + (cab?.offsetHeight ?? 0);
+      const r = fila.getBoundingClientRect();
+      if (r.top < arriba) listaEl.scrollTop += r.top - arriba;
+      else if (r.bottom > caja.bottom) listaEl.scrollTop += r.bottom - caja.bottom;
+      return true;
+    };
+    if (enfocar() || !irA(cursor)) return;
+    avisarVentana();
+    const id = requestAnimationFrame(enfocar);
+    return () => cancelAnimationFrame(id);
+  }, [cursor, listaEl, pedirBuscador]);
+
   // Teclado: un solo listener para toda la barra.
   useEffect(() => {
     const mover = (id: string | null | undefined) => {
-      if (id === undefined) return;
-      setCursor(id);
-      if (id)
-        requestAnimationFrame(() => {
-          const el = lista.current?.querySelector(`[data-fila="${id}"]`);
-          // Virtualizada, la fila puede no estar pintada: se scrollea hasta donde iría.
-          if (el) el.scrollIntoView({ block: "nearest" });
-          else irA(id);
-        });
+      if (id !== undefined) setCursor(id);
     };
     const tecla = (e: KeyboardEvent) => {
       const { visibles, cursor, activa, busqueda, panel, arbol } = ultimo.current;
@@ -1548,15 +1581,8 @@ export function Barra() {
       if (es("filtrar", e)) {
         e.preventDefault();
         abrirChats();
-        if (campo.current) {
-          campo.current.focus();
-          campo.current.select();
-        } else {
-          requestAnimationFrame(() => {
-            campo.current?.focus();
-            campo.current?.select();
-          });
-        }
+        setCursor(null);
+        setPedirBuscador(true);
         return;
       }
       if (es("riel", e)) {
@@ -1603,7 +1629,9 @@ export function Barra() {
       const i = ids.indexOf(cursor ?? activa ?? "");
       if (es("siguiente", e)) mover(ids[Math.min(ids.length - 1, i + 1)]);
       else if (es("anterior", e)) mover(ids[i < 0 ? ids.length - 1 : Math.max(0, i - 1)]);
-      else if (es("abrir", e)) {
+      else if ((e.key === "Home" || e.key === "End") && lista.current && ids.length && (cursor || lista.current.contains(donde))) {
+        mover(e.key === "Home" ? ids[0] : ids.at(-1));
+      } else if (es("abrir", e)) {
         // Sobre un botón con foco, Enter es de ese botón.
         if (!cursor || donde.closest?.("button, summary")) return;
         abrir(cursor);
@@ -1816,17 +1844,12 @@ export function Barra() {
   useLayoutEffect(() => {
     if (virtual) avisarVentana();
   });
-  useEffect(() => {
-    const el = listaEl;
-    ponerLista(el);
-    if (!el) return;
-    const ro = new ResizeObserver(() => avisarVentana());
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      ponerLista(null);
-    };
-  }, [abiertaVista, acoplado, listaEl]);
+  useLayoutEffect(() => {
+    if (!listaEl) return;
+    const ro = new ResizeObserver(avisarVentana);
+    ro.observe(listaEl);
+    return () => ro.disconnect();
+  }, [listaEl]);
 
   const hiloActivo = activa ? (todos.find((h) => h.id === activa) ?? null) : null;
   const liderActivo = sidActivo ? (arbol.lideres.get(sidActivo) ?? fantasmas.get(sidActivo) ?? null) : null;
@@ -2092,7 +2115,7 @@ export function Barra() {
     const natural = armarArbol(todos, { optimista, lideres: lideresVistos, settleados, mover: sinMano, reemplazos, fijadas, ocultos, titulos, caidos, ahora: Math.floor(Date.now() / 1000) }).lideres.get(sid)?.proyecto;
     moverLider(sid, asignacionAlMover(natural, destino));
   };
-  // El arrastre se arma una sola vez: llama siempre a la última.
+  // Los oyentes duran lo que dure el nodo de la lista y usan la última versión de moverA.
   const moverARef = useRef(moverA);
   moverARef.current = moverA;
 
@@ -2116,11 +2139,10 @@ export function Barra() {
   // Reordenar arrastrando (`arrastre.ts`): un líder dentro de su carpeta, o una carpeta entre las demás.
   // Se guarda la lista entera de ese grupo, ya sin los líderes y las carpetas que no existen más.
   const linea = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = lista.current;
+  useLayoutEffect(() => {
     // En captura el mouse real no cuenta.
-    if (!el || MODO.captura) return;
-    return armarArrastre(el, {
+    if (!listaEl || MODO.captura) return;
+    return armarArrastre(listaEl, {
       raiz: () => raiz.current,
       linea: () => linea.current,
       puede: () => !ultimo.current.busqueda.trim(),
@@ -2136,7 +2158,6 @@ export function Barra() {
         asentarOrden(reordenar(orden, carpeta, visibles, m.id, m.junto, m.antes));
       },
     });
-    // La lista cambia de nodo cuando Chats entra o sale del marco: el arrastre se arma sobre el nuevo.
   }, [ultimo, listaEl]);
 
   /** Guarda el orden que quedó (arrastrando o desde el menú), ya sin lo que no existe más. Sin cambio (`null`), nada. */

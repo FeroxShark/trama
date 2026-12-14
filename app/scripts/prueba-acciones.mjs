@@ -802,7 +802,10 @@ try {
 
   // --- El líder que se está viendo queda a la vista: su carpeta se abre sola al cambiar de carpeta ---
   const marcado = (s) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`);
-  const carpetaDe = (s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector("[data-carpeta]")?.dataset.carpeta;
+  const enCarpeta = (s, c) => {
+    const filas = document.querySelectorAll(`.lider[data-lider="${s}"]`);
+    return filas.length === 1 && filas[0].closest(".proy").querySelector(".proy-nom").dataset.carpeta === c;
+  };
   const plegada = (p) => document.querySelector(`[data-carpeta="${p}"]`)?.getAttribute("aria-expanded") === "false";
   // En cada vuelta se hace el paso que toque (abrir el menú, «Mover», el destino), buscando y tocando de una: la barra puede
   // repintar la fila y cerrar el menú en el medio (pasaba de a ratos, también en CI).
@@ -829,7 +832,7 @@ try {
   const casa = "atlas";
   ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
   ok(await hasta((u, s) => document.querySelector(`.lider[data-lider="${s}"]`)?.closest(".proy")?.getAttribute("aria-label") === u, "carpeta personal", usuario, sid), "la carpeta personal aparece con el nombre del usuario");
-  ok(await moverA("a:atlas") && await hasta(marcado, "líder en la lista", sid) && await en(carpetaDe, sid) === casa, "el líder vuelve a atlas");
+  ok(await moverA("a:atlas") && await hasta(enCarpeta, "de vuelta en atlas", sid, casa), "el líder vuelve a atlas");
   // Al salir el líder, estos proyectos quedan quietos y se pliegan solos. Un clic los abriría.
   ok(await hasta(plegada, "cauce plegada", "cauce"), "cauce está plegada antes de mover el líder");
   ok(await moverA("a:cauce"), "el líder se mueve a la carpeta plegada");
@@ -1058,6 +1061,8 @@ try {
 
   // --- Archivar el líder de la app: quieto y sin workers, lo cierra y lo saca ------------
   ok(await libre(), "quieto");
+  // /clear deja al líder sin seleccionar. Con el proyecto quieto y plegado, se lo abre antes de archivar.
+  if (await en(plegada, casa)) await clic(`.proy-nom[data-carpeta="${casa}"]`);
   ok(await hasta((s) => !!document.querySelector(`.lw:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
   ok(
     await en(() => !document.querySelector('.lw:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),

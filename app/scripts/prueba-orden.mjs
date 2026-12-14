@@ -218,7 +218,8 @@ const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let a;
 try {
   a = await abrir();
-  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cinco líderes en la barra", LIDERES.length);
+  // La carpeta personal arranca plegada por estar quieta.
+  ok(await a.hasta(() => document.querySelectorAll(".lider[data-lider]").length >= 4 && !!document.querySelector('[data-carpeta="general"]'), "los cuatro líderes y la carpeta personal"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   const carpetas0 = await a.carpetas();
@@ -339,7 +340,7 @@ try {
   // Cerrar la app y abrirla de nuevo: el mismo orden.
   await a.cerrar();
   a = await abrir();
-  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cinco líderes, otra vez", LIDERES.length);
+  ok(await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length === n, "los cinco líderes, otra vez", LIDERES.length), "la carpeta personal sigue abierta");
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   ok(igual(await a.carpetas(), esperadas), `y las carpetas: ${(await a.carpetas()).join(", ")}`);
 
