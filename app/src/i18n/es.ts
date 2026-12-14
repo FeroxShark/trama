@@ -3825,6 +3825,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.aaTitulo": "Inteligencia medida (Artificial Analysis)",
   "ajustes.aaQue": "Con tu API key de Artificial Analysis, la inteligencia de cada modelo sale de su índice de inteligencia (se baja una vez por día). Lo que falta en la API se completa con una tabla propia (datos/aa-suplemento.json). Lo que fijes vos a mano gana.",
   "ajustes.mdlWkConPlan": "Con tu plan ({plan}): {pct} del precio de API",
+  "ajustes.mdlWkPlanCorto": "{pct} API",
   "ajustes.mdlWkConPlanTip": "Según Priors, quien tiene {plan} paga en promedio esa parte de lo que costaría por API. Confianza del dato: {confianza}.",
   "ajustes.mdlWkChipCostoPlan": "con tu plan: {n}",
   "ajustes.planConf_preliminary": "preliminar (pocos datos)",

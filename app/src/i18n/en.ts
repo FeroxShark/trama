@@ -3839,6 +3839,7 @@ export const en = {
   "ajustes.aaTitulo": "Measured intelligence (Artificial Analysis)",
   "ajustes.aaQue": "With your Artificial Analysis API key, each model's intelligence comes from its intelligence index (fetched once a day). What the API lacks is filled in from your own table (datos/aa-suplemento.json). Whatever you set by hand wins.",
   "ajustes.mdlWkConPlan": "With your plan ({plan}): {pct} of the API price",
+  "ajustes.mdlWkPlanCorto": "{pct} of API",
   "ajustes.mdlWkConPlanTip": "According to Priors, someone on {plan} pays on average that share of what it would cost via API. Data confidence: {confianza}.",
   "ajustes.mdlWkChipCostoPlan": "with your plan: {n}",
   "ajustes.planConf_preliminary": "preliminary (few data points)",
