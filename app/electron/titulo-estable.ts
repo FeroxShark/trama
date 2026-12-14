@@ -104,6 +104,13 @@ export function almacenTitulos(archivo: string, escribir: (archivo: string, text
       }
       return r.titulo;
     },
+    /** La conversación sigue en otro session_id (resumen, copia antes de una compactación): se lleva el título que tenía. */
+    async heredar(de: string, a: string): Promise<void> {
+      const f = await cargar();
+      if (!f[de] || !seguro) return;
+      f[a] = f[de];
+      if (fijos) guardar(f);
+    },
     /** Lo que se mostró de `sid` (si el archivo ya se leyó), sin calcular nada. */
     visto: (sid: string): string | undefined => fijos?.[sid]?.titulo,
     cargar,

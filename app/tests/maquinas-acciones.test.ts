@@ -193,6 +193,29 @@ test("desde la PC se crea un líder en el Dell, se le escribe y se le integra un
   assert.equal(leer(PC.PA_FALSO_LOG), antes.log);
 });
 
+test("renombrar un chat de la otra máquina lo guarda allá con su id, y borra acá el que hubiera con prefijo", async () => {
+  const { crearMaquinas } = await import("../electron/maquinas.ts");
+  const { HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");
+  const pedidos: [string, unknown[]][] = [];
+  const aca: unknown[][] = [];
+  let aviso: ((e: unknown) => void) | undefined;
+  const saludo = { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "dell" };
+  const m = crearMaquinas({
+    config: { version: 1, esta: "pc", nombre: "PC", color: null, maquinas: [{ id: "dell", nombre: "Dell", url: "http://127.0.0.2:1" }], malas: [] } as never,
+    alEvento: () => {},
+    alCambio: () => {},
+    cliente: (o) => {
+      aviso = o.alCambiar as never;
+      return { estado: () => ({ fase: "conectada", saludo, acceso: "si" }), pedir: async (c, a = []) => (pedidos.push([c, a]), undefined), cerrar() {} };
+    },
+  })!;
+  aviso?.({ fase: "conectada", saludo, acceso: "si" } as never);
+  await m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", async (a) => void aca.push(a));
+  assert.deepEqual(pedidos.filter(([c]) => c === "nombres:titulo"), [["nombres:titulo", ["s9", "el del mic"]]]);
+  assert.deepEqual(aca, [["dell:s9", ""]]);
+  m.cerrar();
+});
+
 test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se manda nada", async () => {
   const { crearMaquinas } = await import("../electron/maquinas.ts");
   const { compatible, HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");
@@ -231,6 +254,9 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
   // La bitácora de un líder de allá se lee en su máquina, con su id de allá.
   await m.enrutar("sesion:leer", ["dell:s9"], "v");
   assert.deepEqual(pedidos.at(-1), ["sesion:leer", ["s9"]]);
+  // Renombrar un chat de allá es una acción suya: con otro build se rechaza y acá no se toca nada.
+  await assert.rejects(m.enrutar("nombres:titulo", ["dell:s9", "el del mic"], "v", async () => assert.fail("no toca lo de acá"))!, /main\.maquinaSoloLectura/);
+  assert.equal(m.enrutar("nombres:titulo", ["s9", "el del mic"], "v"), null);
   // Y lo de acá no se toca.
   assert.equal(m.enrutar("sesion:leer", ["s9"], "v"), null);
   assert.equal(m.enrutar("proyectos:lista", [], "v"), null);

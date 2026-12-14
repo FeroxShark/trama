@@ -102,7 +102,7 @@ import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { log, silencio } from "./log.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
 import { temaDe, tituloLider } from "./tema.js";
-import { titulosFijos } from "./titulo-fijo.js";
+import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { resumenDeMensajes, resumenDeTranscript } from "./resumen-traspaso.ts";
 import { terminalAgentesGuardada } from "./preferencias.js";
 import { envTerminalAgentes, lineaChat, lineaSistemaLider } from "./terminal-agentes.ts";
@@ -1460,8 +1460,25 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
     return null;
   }
   const nuevo = await ramificarRelevo(sid, uuid, modelo, effort, g, fam);
+  await seguirNombre(sid, nuevo);
   await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort });
   return nuevo;
+}
+
+/**
+ * El chat sigue en un líder nuevo (no es una rama que se pidió: «Empezar con resumen», o editar antes de una compactación): se
+ * lleva el nombre, a mano o automático, y no lleva el «↳ » de las ramas.
+ */
+async function seguirNombre(de: string, a: string): Promise<void> {
+  await titulosFijos.heredar(de, a);
+  const aMano = (await nombresChats.leer()).titulos[de];
+  if (aMano) await nombresChats.titulo(a, aMano);
+  const g = (await lideresApp()).find((l) => l.sid === a);
+  if (g?.origen) {
+    delete g.origen;
+    await guardar();
+  }
+  alCambio();
 }
 
 /**
@@ -1768,6 +1785,7 @@ export async function rebobinar(x: { sid: string; uuid: string; texto: string; i
       const t = await transcriptDe(sid, origen?.cwd);
       if (t && (await cadenaHasta(t, String(x.uuid)))?.previa) {
         const nuevo = await ramificar({ sid, uuid: x.uuid, modelo: x.modelo, effort: x.effort });
+        await seguirNombre(sid, nuevo);
         await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort });
         return nuevo;
       }

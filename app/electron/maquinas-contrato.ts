@@ -233,7 +233,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "leidos:leer": "local",
   "leidos:marcar": "local",
   "nombres:leer": "local",
-  "nombres:titulo": "local",
+  "nombres:titulo": "maquina",
   "nombres:proyecto": "local",
   "nombres:oculto": "local",
   "nombres:orden": "local",

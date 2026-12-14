@@ -52,7 +52,7 @@ import { cuentasClaude } from "./uso-cuentas.ts";
 import { leerUmbrales } from "./contexto.js";
 import { iconosDe } from "./iconos.js";
 import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
-import { almacenNombres } from "./nombres.js";
+import { nombresChats } from "./titulo-fijo.js";
 import { almacenPendientes } from "./pendientes.js";
 import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias } from "./preferencias.js";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
@@ -2169,9 +2169,10 @@ export function armarNucleo() {
   manejar("leidos:marcar", (_e, id: string, ts: number) => marcarLeido(id, ts));
   alSalir(guardarYa);
   // B20: títulos, carpetas de líderes y carpetas con los terminados ocultos (nombres.json).
-  const nombres = almacenNombres(path.join(ESTADO, "nombres.json"), escribirAtomico);
+  const nombres = nombresChats;
   manejar("nombres:leer", () => nombres.leer());
-  manejar("nombres:titulo", (_e, id: unknown, titulo: unknown) => nombres.titulo(id, titulo));
+  // El título sale del motor ya puesto en el líder (statusline.ts): se vuelve a mandar para que también lo vea quien mira desde otra máquina.
+  manejar("nombres:titulo", (_e, id: unknown, titulo: unknown) => nombres.titulo(id, titulo).then(() => void avisarSl().catch(silencio("nombres"))));
   manejar("nombres:proyecto", (_e, sid: unknown, slug: unknown, fijada?: unknown) => nombres.proyecto(sid, slug, fijada));
   manejar("nombres:oculto", (_e, slug: unknown, si: unknown) => nombres.oculto(slug, si));
   // El orden que se puso arrastrando: se le avisa a la ventana y al celular, así ninguno pisa al otro con uno viejo.

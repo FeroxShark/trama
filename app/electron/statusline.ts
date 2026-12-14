@@ -19,7 +19,7 @@ import { claseDeModelo, familiaDeModelo } from "./modelos-config.js";
 import { real, registro, rutasDeBarra, vivosDe, type Proyecto } from "./registro.js";
 import { sesiones, type Sesion } from "./sesiones.js";
 import { cargarGenerados, generadoDe, generarSiHaceFalta } from "./titulo-chat.js";
-import { titulosFijos } from "./titulo-fijo.js";
+import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { creadoEn, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
 import { hayClaves, leerClavesSync } from "./claves.ts";
 import { cuposActuales, cuposLeyendo, lecturaClaudeDeCupos, type SuscripcionCupo } from "./cupos.js";
@@ -169,7 +169,9 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   await cargarGenerados();
   generarSiHaceFalta(sid, t, sesion);
   // Lo ya mostrado no se recalcula (titulo-estable.ts): un /rename lo reemplaza, un título automático mejor sólo si todavía era el recorte.
-  return { nombre: tituloDeRama(await titulosFijos.titulo(sid, t, sesion, generadoDe(sid)), origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
+  // El renombre hecho desde Trama sale del motor: así se ve igual en la otra máquina, que no lee nuestro `nombres.json`.
+  const aMano = (await nombresChats.leer()).titulos[sid];
+  return { nombre: aMano || tituloDeRama(await titulosFijos.titulo(sid, t, sesion, generadoDe(sid)), origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
 }
 
 

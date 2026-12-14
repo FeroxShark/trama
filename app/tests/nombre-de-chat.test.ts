@@ -39,3 +39,14 @@ test("un nombre de código ya guardado como manual se descarta; el /rename no", 
     assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "ferox-b1"), "release-02");
     await a.vaciar();
   }));
+
+test("la conversación sigue en otro session_id: el nombre puesto a mano va con ella", () =>
+  carpeta(async (ruta) => {
+    const a = almacenTitulos(ruta, escribir);
+    await a.titulo("viejo", { custom: "el del mic", ai: null, primero: PRIMERO }, "trama-aaaa");
+    await a.heredar("viejo", "nuevo");
+    await a.vaciar();
+    const b = almacenTitulos(ruta, escribir);
+    assert.equal(await b.titulo("nuevo", { custom: "trama-bbbb", ai: "Otra cosa", primero: PRIMERO }, "ferox-a7"), "el del mic");
+    await b.vaciar();
+  }));

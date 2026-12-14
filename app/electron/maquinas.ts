@@ -571,7 +571,11 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       if (canal === "ramas:brief") return briefs(args, hacerLocal);
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : porId(canal, args);
       if (!d) return null;
-      return pasar(d.x, canal, d.args).then((r) => (canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r));
+      return pasar(d.x, canal, d.args).then(async (r) => {
+        // El título queda en la máquina del chat: uno viejo guardado acá con el id con prefijo lo taparía.
+        if (canal === "nombres:titulo") await hacerLocal?.([args[0], ""]);
+        return canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r;
+      });
     },
     /** Una vista que se fue: deja de mirar lo de allá. */
     soltar: (vista: string) => void (mirando.has(vista) && mirar(vista, null, null)),
