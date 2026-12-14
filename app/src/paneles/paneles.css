@@ -2916,16 +2916,6 @@
 .cu-ayuda[data-abierta] .cu-ayuda-f {
   transform: rotate(180deg);
 }
-.cu-ayuda-l {
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-1-5);
-  margin: var(--esp-1-5) 0 0;
-  padding-left: var(--esp-4);
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  line-height: 1.45;
-}
 /* Avanzado: su título (un botón que lo pliega, cerrado de entrada) y su explicación. */
 .cu-av-h {
   margin: 0;

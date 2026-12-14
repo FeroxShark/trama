@@ -7,6 +7,7 @@ import type { VentanaCupo } from "../datos/contrato";
 import type { PerfilCuenta } from "../datos/cuentas";
 import { t } from "../i18n";
 import { AvisosCuenta, Nombre, useAccionesCuenta } from "./CuentasVarias";
+import { Info } from "../ui/apoyo";
 import { BarraCupo } from "../ui/BarraCupo";
 import { carrilesCompletos, nivelCarril, type EstadoCuenta, type Hallazgo } from "./cupos-tejido";
 import "./cupos-tela.css";
@@ -166,7 +167,7 @@ export function LineaHallazgo({ h }: { h: Hallazgo }) {
             {despues}{" "}
           </>
         ) : null}
-        {t("cu.tj.hSola")}
+        <Info>{t("cu.tj.hSola")}</Info>
       </span>
     </p>
   );

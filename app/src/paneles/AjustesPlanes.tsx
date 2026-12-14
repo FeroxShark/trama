@@ -3,6 +3,7 @@
 // `agy`. Se guarda en `planes` de modelos.json con el resto del borrador (botón Guardar de Modelos).
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
+import { Info } from "../ui/apoyo";
 import { MODO } from "../modo";
 import { Selector } from "../hilo/Selector";
 import { GrupoAjustes, FilaAjuste } from "./AjustesPiezas";
@@ -27,7 +28,14 @@ export function PlanesSuscripcion({ b, cambiar, planes }: { b: Borrador; cambiar
   }, [datos]);
   return (
     <section ref={sec} className="pn-sec pn-edita" data-planes>
-      <GrupoAjustes titulo={t("cu.planes")} subtitulo={t("cu.planesSub")}>
+      <GrupoAjustes
+        titulo={
+          <span className="cu-h-info">
+            {t("cu.planes")}
+            <Info>{t("cu.planesSub")}</Info>
+          </span>
+        }
+      >
         {PROVEEDORES_PLAN.map((p) => {
           const lista = planesDe(datos, p);
           const elegido = b.planes[p] ?? "";

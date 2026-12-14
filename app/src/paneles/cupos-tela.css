@@ -518,3 +518,35 @@
   height: 1.75rem;
   justify-content: center;
 }
+
+/* --- El ⓘ: junto a un título, al lado de la cabecera de una tarjeta chica y la lista de adentro de su burbuja --- */
+.cu-h-info {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cu-tip-l {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding-left: var(--esp-4);
+}
+.cu-chica-t {
+  position: relative;
+}
+.cu-chica-info {
+  position: absolute;
+  top: var(--esp-3);
+  right: var(--esp-4);
+}
+.cu-chica-cab {
+  padding-right: var(--esp-6);
+}
+.cu-grupo-est,
+.cu-plan-cta-n,
+.cu-reset-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}

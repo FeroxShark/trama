@@ -5,6 +5,7 @@ import { MODO } from "../modo";
 import { PauseCircle } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
 import { t } from "../i18n";
+import { Info } from "../ui/apoyo";
 import { useIdioma } from "../i18n/react";
 import type { FilaDato } from "./AjustesEditar";
 import type { Borrador } from "./modelos-borrador";
@@ -32,8 +33,10 @@ export function AjustesCierre({ Dato, b, cambiar }: { Dato: FilaDato; b: Borrado
   };
   return (
     <section ref={raiz} className="pn-sec pn-edita cu-cierre" data-opc="ajustes.cierre">
-      <h3 className="pn-h">{t("ajustes.cierre")}</h3>
-      <div className="cu-av-q">{t("ajustes.cierreQue")}</div>
+      <h3 className="pn-h cu-h-info">
+        {t("ajustes.cierre")}
+        <Info>{t("ajustes.cierreQue")}</Info>
+      </h3>
       <Dato nombre="ajustes.cierreActivo" que="ajustes.cierreActivoQue" icono={<PauseCircle size={16} strokeWidth={2} aria-hidden="true" />}>
         <div className="pn-sel">
           <Interruptor activo={c.activo} aria-label={t("ajustes.cierreActivo")} alCambiar={(v) => cambiar(ponerCierre(b, "activo", v))} />
