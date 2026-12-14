@@ -1037,15 +1037,24 @@
   color: var(--txt-2);
   font-weight: 500;
 }
-/* Caché vencido: el nombre se apaga con la corona (la palabra "Uncached" va al lado: nunca sólo el color). */
-.lista .fila.lider[data-calmo]:has(.cache[data-frio]) .t {
-  color: var(--txt-3);
-}
 .lista .fila.lider[data-calmo]:hover .t {
   color: var(--texto);
 }
-.lista .fila.lider[data-caido] .t {
-  color: var(--apagado);
+/* Fría (líder sin proceso o con el caché vencido, worker terminado de un líder): título y datos en un gris más bajo que el de una fila viva,
+   peso normal y la marca de familia en gris. No es sólo color: el líder dice "Murió"/"Cerrado" o lleva el anillo vacío, y el worker su ✓ o su
+   palabra. La que se mira o pide algo no se enfría. */
+.lista .fila.lider:is([data-caido], [data-calmo]:has(.cache[data-frio])):not([data-activa], [data-atencion], [data-espera-tu], :hover) .t,
+.lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion], :hover) .t:not([data-nuevo]) {
+  color: var(--txt-4);
+  font-weight: 400;
+}
+.lista .fila.lider:is([data-caido], [data-calmo]:has(.cache[data-frio])):not([data-activa], [data-atencion], [data-espera-tu]) :is(.chip-mod, .cuando),
+.lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) :is(.chip-mod, .cuando) {
+  color: var(--txt-4);
+}
+.lista .fila.lider:is([data-caido], [data-calmo]:has(.cache[data-frio])):not([data-activa], [data-atencion], [data-espera-tu]) .chip-mod .mf,
+.lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) .chip-mod .mf {
+  color: var(--familia-otro);
 }
 /* El que se está viendo: se encuentra de un vistazo aunque la lista sea larga. Fondo teñido con el color de su
    carpeta (no es color de estado), barra gruesa a la izquierda y contorno del mismo color; el nombre en negrita. */
