@@ -22,7 +22,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronsLeft, ChevronsRight, Copy, Play, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronsLeft, ChevronsRight, CircleDashed, Clock, Copy, Hand, Play, Plus, Search, X } from "lucide-react";
+import { Pastilla, Tooltip } from "../ui/apoyo";
 import { nombreCarpeta } from "../barra/arbol";
 import { copiarConAviso } from "../copiar";
 import { useTitulos } from "../barra/titulos";
@@ -227,6 +228,8 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
   const hecho = useMemo(() => (visto ? filtrar(visto.hecho, filtro) : []), [visto, filtro]);
   const lista = useMemo(() => (visto ? nombres(visto) : []), [visto]);
   const filas = useMemo(() => (visto ? filasProyectos(visto, parados) : { activos: [], retirados: [] }), [visto, parados]);
+  // La barra de «Quieto» se llena con el proyecto más quieto; con todo fresco, el tope es un mes y no se ve llena por dos días.
+  const topeQuieto = Math.max(30, ...filas.activos.map((p) => p.dias ?? 0));
   const pospuestosVistos = useMemo(() => (visto ? filtrar(visto.pospuestosLista, filtro) : []), [visto, filtro]);
   const detalle = visto && abierto !== null ? buscar(visto, abierto) : null;
   const abiertos = visto ? ABIERTAS.reduce((s, k) => s + visto.columnas[k].length, 0) : 0;
@@ -486,14 +489,20 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
           <input value={texto} placeholder={t("tablero.buscarPh")} aria-label={t("tablero.buscarPh")} spellCheck={false} onChange={(e) => setTexto(e.target.value)} />
         </label>
         <span className="tb-cuenta">
-          {t("tablero.abiertos", { n: abiertos })}
+          <Tooltip texto={t("tablero.abiertos", { n: abiertos })} lado="abajo">
+            <Pastilla icono={CircleDashed} contador={abiertos} role="img" aria-label={t("tablero.abiertos", { n: abiertos })} />
+          </Tooltip>
           {visto.pospuestos ? (
-            <>
-              {" · "}
-              <button type="button" className="tb-pos-b" aria-expanded={verPospuestos} data-tip={t("tablero.pos.ver")} onClick={() => setVerPospuestos((v) => !v)}>
-                {t("tablero.pospuestos", { n: visto.pospuestos })}
-              </button>
-            </>
+            <Tooltip texto={t("tablero.pos.ver")} lado="abajo">
+              <Pastilla
+                icono={Clock}
+                contador={visto.pospuestos}
+                className="tb-pos-b"
+                aria-expanded={verPospuestos}
+                aria-label={t("tablero.pospuestos", { n: visto.pospuestos })}
+                onClick={() => setVerPospuestos((v) => !v)}
+              />
+            </Tooltip>
           ) : null}
         </span>
       </div>
@@ -584,7 +593,7 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
               <span role="columnheader">{t("tablero.proy.espera")}</span>
             </div>
             {filas.activos.map((p) => (
-              <FilaProy key={p.proyecto} p={p} alElegir={elegirProyecto} />
+              <FilaProy key={p.proyecto} p={p} tope={topeQuieto} alElegir={elegirProyecto} />
             ))}
             {filas.retirados.length ? (
               <>
@@ -592,7 +601,7 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
                   <ChevronsRight size={12} strokeWidth={1.8} data-abierto={retiradosAbiertos ? "" : undefined} aria-hidden="true" />
                   {t("tablero.proy.retirados", { n: filas.retirados.length })}
                 </button>
-                {retiradosAbiertos ? filas.retirados.map((p) => <FilaProy key={p.proyecto} p={p} alElegir={elegirProyecto} />) : null}
+                {retiradosAbiertos ? filas.retirados.map((p) => <FilaProy key={p.proyecto} p={p} tope={topeQuieto} alElegir={elegirProyecto} />) : null}
               </>
             ) : null}
           </div>
@@ -726,10 +735,11 @@ function Confirmar({ grupos, elegidos, modelos, enviando, alElegir, alModelo, al
 
 // --- Proyectos y pospuestos ----------------------------------------------------------
 
-type PropsFilaProy = { p: FilaProyecto; alElegir: (proyecto: string) => void };
+/** `tope`: los días que llenan la barra de «Quieto». */
+type PropsFilaProy = { p: FilaProyecto; tope: number; alElegir: (proyecto: string) => void };
 
 /** Una fila de la vista Proyectos; un clic filtra el kanban por ese proyecto. Un retirado se ve apagado. */
-const FilaProy = memo(function FilaProy({ p, alElegir }: PropsFilaProy) {
+const FilaProy = memo(function FilaProy({ p, tope, alElegir }: PropsFilaProy) {
   useIdioma();
   return (
     <button type="button" role="row" className="tb-pr" data-etapa={p.etapa} onClick={() => alElegir(p.proyecto)}>
@@ -739,8 +749,17 @@ const FilaProy = memo(function FilaProy({ p, alElegir }: PropsFilaProy) {
       <span role="cell" className="tb-etapa">
         {p.etapa in ETAPA ? t(ETAPA[p.etapa]) : p.etapa}
       </span>
-      <span role="cell" className="tb-num">
-        {p.dias === null ? "–" : t("tablero.proy.d", { n: p.dias })}
+      <span role="cell" className="tb-num tb-quieto">
+        {p.dias === null ? (
+          "–"
+        ) : (
+          <>
+            <span className="tb-quieto-barra" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, (p.dias / tope) * 100)}%` }} />
+            </span>
+            <span className="tb-quieto-d">{t("tablero.proy.d", { n: p.dias })}</span>
+          </>
+        )}
       </span>
       <span role="cell" className="tb-num" data-cero={p.abiertos ? undefined : ""}>
         {p.abiertos}
@@ -748,13 +767,17 @@ const FilaProy = memo(function FilaProy({ p, alElegir }: PropsFilaProy) {
       <span role="cell" className="tb-pr-e">
         {p.esperan.length ? (
           <>
-            <b>{t("tablero.proy.teEsperan", { n: p.esperan.length })}</b>
-            {p.esperan[0].titulo}
+            <span className="tb-pr-que">
+              <Tooltip texto={t("tablero.proy.teEsperan", { n: p.esperan.length })}>
+                <Pastilla icono={Hand} tono="aviso" contador={p.esperan.length} role="img" aria-label={t("tablero.proy.teEsperan", { n: p.esperan.length })} />
+              </Tooltip>
+            </span>
+            <span className="tb-pr-tit">{p.esperan[0].titulo}</span>
           </>
         ) : p.sigue ? (
           <>
-            <i>{t("tablero.proy.sigue")}</i>
-            {p.sigue}
+            <i className="tb-pr-que">{t("tablero.proy.sigue")}</i>
+            <span className="tb-pr-tit">{p.sigue}</span>
           </>
         ) : null}
       </span>

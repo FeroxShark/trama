@@ -39,6 +39,9 @@
   max-width: 18rem;
 }
 .tb-cuenta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
   margin-left: auto;
   font-size: var(--letra-4);
   color: var(--txt-4);
@@ -695,8 +698,8 @@ span.tb-ini-d {
 .tb-pr {
   display: grid;
   width: 100%;
-  height: 1.875rem;
-  grid-template-columns: minmax(7rem, 13rem) 5rem 3.5rem 4rem minmax(0, 1fr);
+  height: 2rem;
+  grid-template-columns: minmax(6rem, 9rem) 4.5rem 6rem 3.75rem minmax(0, 1fr);
   align-items: center;
   gap: var(--esp-3);
   padding: 0 var(--esp-3);
@@ -766,21 +769,48 @@ button.tb-pr:hover {
   color: var(--texto-7);
 }
 .tb-pr-e {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--txt-3);
+}
+/* Lo de adelante (cuántas te esperan, o «sigue») mide lo mismo en todas las filas: los títulos quedan en columna. */
+.tb-pr-que {
+  display: inline-flex;
+  min-width: 2.75rem;
+  flex: none;
+  color: var(--txt-4);
+  font-style: normal;
+}
+.tb-pr-tit {
   min-width: 0;
   overflow: hidden;
-  color: var(--txt-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tb-pr-e b,
-.tb-pr-e i {
-  margin-right: var(--esp-2);
-  font-style: normal;
-  font-weight: 400;
-  color: var(--txt-4);
+/* «Quieto»: una barra corta (cuánto del tope) con la cifra al lado. */
+.tb-quieto {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-2);
 }
-.tb-pr-e b {
-  color: var(--ambar);
+.tb-quieto-barra {
+  height: 0.25rem;
+  flex: 1;
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.tb-quieto-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--texto-6);
+}
+.tb-quieto-d {
+  min-width: 4.5ch;
+  flex: none;
 }
 
 /* Retirados: aparte de los activos, plegados bajo su encabezado y apagados. */
@@ -812,18 +842,8 @@ button.tb-pr:hover {
 }
 
 /* --- Pospuestos ------------------------------------------------------------- */
-.tb-pos-b {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-}
-.tb-pos-b:hover,
 .tb-pos-b[aria-expanded="true"] {
-  color: var(--texto-1);
+  box-shadow: inset 0 0 0 1px var(--acento);
 }
 .tb-pos {
   flex: none;
@@ -957,7 +977,7 @@ button.tb-pr:hover {
     max-width: none;
   }
   .tb-pr {
-    grid-template-columns: minmax(0, 1fr) 4.5rem 2.5rem 3.5rem;
+    grid-template-columns: minmax(0, 1fr) 4.5rem 4.5rem 2.5rem;
     gap: var(--esp-2);
   }
   .tb-pr > :nth-child(5) {
@@ -996,18 +1016,17 @@ button.tb-pr:hover {
   .tb-copiar,
   .tb-plegar,
   .tb-falla button,
-  .tb-pr-h button,
-  .tb-pos-b {
+  .tb-pr-h button {
     position: relative;
   }
-  :is(.tb-copiar, .tb-plegar, .tb-falla button, .tb-pr-h button, .tb-pos-b)::after {
+  :is(.tb-copiar, .tb-plegar, .tb-falla button, .tb-pr-h button)::after {
     content: "";
     position: absolute;
     inset: -0.75rem;
   }
-  /* Una línea de texto al borde derecho: crece sólo de alto (2.75rem) y no se sale por el costado. */
+  /* La pastilla de pospuestos, al borde derecho: crece sólo de alto y no se sale por el costado. */
   button.tb-pos-b::after {
-    inset: -1rem 0;
+    inset: -0.75rem 0;
   }
   /* Los dos de la tarjeta, separados para que cada uno tenga su lugar, crecen hacia el título:
      abajo está el botón de copiar la prueba, y ganan donde se pisan. */
