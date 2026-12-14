@@ -2,7 +2,8 @@
 // (tocar uno filtra), los proyectos en tres grupos con su estado en palabras, el uso de cada motor y los íconos de los paneles. Angosto:
 // las mismas filas hechas fichas, con anillo y marca (× falló, ? te necesita, cuántos corren). Es un solo árbol en los dos modos: el
 // cambio (botón o Ctrl+B) lo anima el CSS (`riel-lista.css`) sin rearmar nada. Una pestaña del color del proyecto, del lado del borde,
-// dice cuál se está filtrando y cuál se está mirando.
+// dice cuál se está filtrando y cuál se está mirando. Con `contenido` (columna única) el riel ancho es el marco: cabecera, resumen en una
+// fila, ese contenido, uso y pie.
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ChevronsLeft, ChevronsRight, CircleX, CircleQuestionMark, Folders, GitMerge, Hand, Home, LayoutGrid, LoaderCircle, PanelLeft, type LucideIcon } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
@@ -46,6 +47,11 @@ type Props = {
   cupos: ReactNode;
   /** Los íconos de los paneles. */
   pie: ReactNode;
+  /**
+   * Con esto y el riel ancho, el riel es el marco de la columna única: en lugar de «Todos» y las fichas va este contenido (que se
+   * desplaza solo: la zona no recorta, para no cortar sus desplegables) y el resumen va en una fila. Angosto no lo usa: los monogramas.
+   */
+  contenido?: ReactNode;
 };
 
 /** El color de un proyecto, el mismo en su ficha del riel y en su encabezado de la lista. */
@@ -55,7 +61,7 @@ const ICONO: Record<Resumen, LucideIcon> = { necesita: Hand, corriendo: LoaderCi
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -66,6 +72,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
     if (hayVivo) latir();
   }, [hayVivo]);
   const angosto = modo === "angosto";
+  const marco = !angosto && contenido !== undefined;
   const arriba = useRef<HTMLDivElement>(null);
   const menu = useMenuAvisos(arriba, angosto);
   // Angosto y con avisos, el logo abre su menú (que también ofrece ocultar la barra).
@@ -147,7 +154,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
 
   const etiquetaModo = angosto ? t("riel.agrandar") : t("riel.achicar");
   return (
-    <div className="riel" data-modo={modo}>
+    <div className="riel" data-modo={modo} data-marco={marco ? "" : undefined}>
       <div ref={arriba} className="riel-arriba" data-menu={menu.abierto ? "" : undefined}>
         <div className="riel-cab">
           <button
@@ -204,7 +211,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
               // Sin nada no filtra (quedaría la lista vacía), pero si era el filtro puesto se puede quitar.
               aria-disabled={n === 0 && ver !== r ? true : undefined}
               aria-label={`${nombre}: ${n}`}
-              data-tip={angosto ? `${nombre}: ${n}` : undefined}
+              data-tip={angosto || marco ? `${nombre}: ${n}` : undefined}
               onClick={() => (n > 0 || ver === r) && alVer(r)}
             >
               <I strokeWidth={2} aria-hidden="true" />
@@ -214,23 +221,31 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           );
         })}
       </div>
-      <button type="button" className="riel-todos" aria-pressed={filtro === null && ver === null} aria-label={t("riel.todoTip")} onClick={alTodos}>
-        <LayoutGrid strokeWidth={1.8} aria-hidden="true" />
-        <span className="riel-todos-l">{t("riel.todosProyectos")}</span>
-        <span className="riel-todos-n">{fichas.length}</span>
-        <span className="riel-todos-c">{t("riel.todo")}</span>
-      </button>
-      <nav className="riel-proys" aria-label={t("riel.aria")} data-guia="riel">
-        {GRUPOS_RIEL.map((g) => {
-          const de = visibles.filter((f) => grupoDe(f.estado) === g);
-          return de.length ? (
-            <div key={g} className="riel-grupo" data-grupo-riel={g}>
-              <h2 className="riel-g">{t(CLAVE_GRUPO[g])}</h2>
-              {de.map((f) => fila(f, g))}
-            </div>
-          ) : null;
-        })}
-      </nav>
+      {marco ? (
+        <div className="riel-cont" data-guia="riel">
+          {contenido}
+        </div>
+      ) : (
+        <>
+          <button type="button" className="riel-todos" aria-pressed={filtro === null && ver === null} aria-label={t("riel.todoTip")} onClick={alTodos}>
+            <LayoutGrid strokeWidth={1.8} aria-hidden="true" />
+            <span className="riel-todos-l">{t("riel.todosProyectos")}</span>
+            <span className="riel-todos-n">{fichas.length}</span>
+            <span className="riel-todos-c">{t("riel.todo")}</span>
+          </button>
+          <nav className="riel-proys" aria-label={t("riel.aria")} data-guia="riel">
+            {GRUPOS_RIEL.map((g) => {
+              const de = visibles.filter((f) => grupoDe(f.estado) === g);
+              return de.length ? (
+                <div key={g} className="riel-grupo" data-grupo-riel={g}>
+                  <h2 className="riel-g">{t(CLAVE_GRUPO[g])}</h2>
+                  {de.map((f) => fila(f, g))}
+                </div>
+              ) : null;
+            })}
+          </nav>
+        </>
+      )}
       {cupos}
       {pie}
     </div>

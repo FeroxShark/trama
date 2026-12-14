@@ -18,11 +18,12 @@
 .riel[data-modo="angosto"] {
   width: 4rem;
 }
-.riel button {
+/* `:where`: lo que va dentro del marco (`.riel-cont`) conserva su letra y su cursor, sin cambiar la especificidad del resto. */
+.riel button:where(:not(.riel-cont *)) {
   font: inherit;
   cursor: pointer;
 }
-.riel button[aria-disabled="true"] {
+.riel button[aria-disabled="true"]:where(:not(.riel-cont *)) {
   cursor: default;
 }
 
@@ -1009,6 +1010,91 @@
   .riel[data-modo="angosto"] .riel-proys {
     min-height: 8.5rem;
   }
+}
+
+/* --- Marco de la columna única (`Riel` con `contenido`, sólo ancho): cabecera, resumen en una fila, el contenido, uso y pie. */
+.riel[data-marco] {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+/* Marca y plegar juntos a la izquierda; las pastillas de avisos, contra el borde derecho. */
+.riel[data-marco] .riel-modo {
+  left: 5.875rem;
+}
+.riel[data-marco] .ra-pas {
+  justify-content: flex-end;
+  padding: 0 var(--esp-2) 0.25rem 8.25rem;
+}
+.riel[data-marco] .riel-res {
+  flex-direction: row;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2);
+  container: riel-res / inline-size;
+}
+.riel[data-marco] .riel-r {
+  display: flex;
+  height: 2rem;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: 0 var(--esp-2);
+}
+.riel[data-marco] .riel-r:not([aria-pressed="true"]) {
+  background: var(--capa-card);
+}
+.riel[data-marco] .riel-r:not([aria-pressed="true"], [aria-disabled="true"]):hover {
+  background: var(--capa-tile);
+}
+.riel[data-marco] .riel-r > :is(svg, .riel-r-t, b) {
+  position: static;
+}
+.riel[data-marco] .riel-r > svg {
+  flex: none;
+}
+.riel[data-marco] .riel-r > .riel-r-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.riel[data-marco] .riel-r > b {
+  flex: none;
+  margin-left: auto;
+}
+/* Sin lugar cede la palabra (queda en el nombre accesible y en el globo), nunca el número. */
+@container riel-res (max-width: 23rem) {
+  .riel[data-marco] .riel-r {
+    justify-content: center;
+  }
+  .riel[data-marco] .riel-r > .riel-r-t {
+    display: none;
+  }
+  .riel[data-marco] .riel-r > b {
+    margin-left: 0;
+  }
+}
+/* El contenido toma el alto libre. Sin `overflow`: sus desplegables salen; se desplaza lo de adentro. */
+.riel-cont {
+  display: flex;
+  min-height: 10rem;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+/* Uso y pie, a lo ancho de la columna. */
+.riel[data-marco] .uso-ancho,
+.app[data-acople] .riel[data-marco] .uso-ancho {
+  width: 100%;
+}
+.riel[data-marco] .uso-leyenda {
+  width: calc(100% - 7.125rem);
+}
+.riel[data-marco] .uso-cab .perfil-riel {
+  left: calc(100% - 2.875rem);
+}
+.riel[data-marco] .pie button {
+  left: calc(0.5rem + var(--i) * (100% - 3rem) / (var(--n) - 1));
 }
 
 @media (prefers-reduced-motion: reduce) {

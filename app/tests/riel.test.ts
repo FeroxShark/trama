@@ -1,6 +1,11 @@
 // La barra con riel (rediseño 0.4, dirección B): marcas del riel, filtros, "Ver N más", resaltado, tiempos y cupos. Datos inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { armarArbol, type Arbol, type Carpeta, type Item, type Rama } from "../src/barra/arbol.ts";
 import { aRiel, actualizarOrdenProyectos, atencionCarpeta, enMarcha, filtrarArbol, hilosArbol, hilosCarpeta, ordenAtencion, partirResalte, QUIETOS_VISTA, quietosDe, filasCarpeta, segunLista } from "../src/barra/riel-logica.ts";
 import { ORDEN0, reordenar } from "../src/barra/orden.ts";
@@ -391,4 +396,78 @@ test("elegirContextoCupo: líder seleccionado, worker seleccionado y último uso
   assert.equal(elegirContextoCupo({ lideres: [lCodex], workers: [wGemini] }).proveedor, "chatgpt");
   // Sin datos: respaldo Claude.
   assert.equal(elegirContextoCupo({}).proveedor, "claude");
+});
+
+// --- El marco de la columna única: `Riel` con `contenido`.
+const dibujarRiel = await (async () => {
+  registerHooks({
+    resolve(spec, ctx, next) {
+      if (spec.startsWith(".") && !path.extname(spec) && ctx.parentURL?.includes("src")) {
+        const base = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec);
+        for (const f of [base + ".ts", base + ".tsx", path.join(base, "index.ts")])
+          if (existsSync(f)) return next(path.relative(path.dirname(fileURLToPath(ctx.parentURL)), f).replace(new RegExp("\\\\", "g"), "/").replace(new RegExp("^(?!\\.)"), "./"), ctx);
+      }
+      return next(spec, ctx);
+    },
+    load(url, ctx, next) {
+      if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
+      if (!url.endsWith(".tsx")) return next(url, ctx);
+      const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
+      return { format: "module", source: code, shortCircuit: true };
+    },
+  });
+  const noop = () => {};
+  Object.assign(globalThis, {
+    window: globalThis,
+    addEventListener: noop,
+    removeEventListener: noop,
+    matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+    location: { search: "", hash: "" },
+    document: { documentElement: { addEventListener: noop, removeEventListener: noop }, addEventListener: noop, removeEventListener: noop, getElementsByClassName: () => [], hidden: false, visibilityState: "visible" },
+  });
+  createRequire(import.meta.url)("react").useSyncExternalStore = (_suscribir: unknown, leer: () => unknown) => leer();
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement: h } = await import("react");
+  const { Riel } = await import("../src/barra/Riel.tsx");
+  const ficha = { proyecto: "atlas", estado: "corre", detalle: "midiendo", corriendo: 1, desde: AHORA - 60, apagado: false, cumple: { necesita: false, corriendo: true, integrar: false } };
+  return (extra: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(
+      h(Riel, {
+        fichas: [ficha], filtro: null, viendo: null, alFiltrar: noop, alOcultar: noop, alMenu: noop, modo: "ancho", alModo: noop,
+        cuentas: { necesita: 0, corriendo: 1, integrar: 4 }, ver: null, alVer: noop, alTodos: noop,
+        avisos: h("span", { className: "aviso-de-prueba" }, "Novedades"), cupos: h("div", { className: "uso-de-prueba" }), pie: h("div", { className: "pie-de-prueba" }),
+        ...extra,
+      } as Parameters<typeof Riel>[0]),
+    );
+})();
+
+const segmentos = (html: string) => [...html.matchAll(/<button[^>]*class="riel-r"[^>]*>.*?<\/button>/g)].map((m) => m[0]);
+
+test("Riel con contenido: marco sin «Todos» ni fichas, con el contenido y los tres segmentos", () => {
+  cambiarIdioma("es");
+  const html = dibujarRiel({ contenido: "ARBOL-DE-CHATS" });
+  assert.match(html, /data-marco=""/);
+  assert.match(html, /<div class="riel-cont" data-guia="riel">ARBOL-DE-CHATS<\/div>/);
+  assert.doesNotMatch(html, /riel-todos|riel-proys|riel-p"|riel-grupo/);
+  const s = segmentos(html);
+  assert.equal(s.length, 3);
+  for (const [i, nombre, n] of [[0, "Te necesita", 0], [1, "Corriendo", 1], [2, "Para integrar", 4]] as const) {
+    assert.match(s[i]!, new RegExp(`aria-pressed="false"[^>]*aria-label="${nombre}: ${n}"`));
+    assert.match(s[i]!, new RegExp(`<svg.*<span class="riel-r-t">${nombre}</span><b>${n}</b>`), "ícono, palabra y número");
+  }
+  assert.match(s[0]!, /aria-disabled="true"/, "en cero no filtra");
+  assert.match(segmentos(dibujarRiel({ contenido: "x", ver: "necesita" }))[0]!, /aria-pressed="true"/);
+  assert.doesNotMatch(segmentos(dibujarRiel({ contenido: "x", ver: "necesita" }))[0]!, /aria-disabled/, "el filtro puesto se puede quitar");
+  for (const parte of [/riel-logo/, /riel-modo/, /aviso-de-prueba/, /uso-de-prueba/, /pie-de-prueba/]) assert.match(html, parte);
+});
+
+test("Riel sin contenido, o angosto: las fichas de siempre y ningún marco", () => {
+  cambiarIdioma("es");
+  const hoy = dibujarRiel();
+  assert.doesNotMatch(hoy, /data-marco|riel-cont/);
+  assert.match(hoy, /<div class="riel" data-modo="ancho"><div class="riel-arriba">/);
+  assert.match(hoy, /class="riel-todos"/);
+  assert.match(hoy, /<nav class="riel-proys" aria-label="Proyectos" data-guia="riel">/);
+  assert.doesNotMatch(segmentos(hoy).join(""), /data-tip/);
+  assert.equal(dibujarRiel({ modo: "angosto", contenido: "ARBOL-DE-CHATS" }), dibujarRiel({ modo: "angosto" }));
 });
