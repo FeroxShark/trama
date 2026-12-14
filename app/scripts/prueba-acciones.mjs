@@ -376,9 +376,9 @@ try {
   const fila55 = () => document.querySelector('[data-fila="20261003-100400-55555"] .chip-at')?.textContent ?? "";
   const relojes = () => [...document.querySelectorAll("[data-fila] .cuando")].map((f) => f.textContent).join("|");
   ok((await en(fila55)) === "decide", "sin idioma guardado arranca en inglés (chip decide)");
-  // El reloj de la fila dice «N m ago» / «yesterday» (no «now»: ese fue el achique del Riel, que CONVENCIONES.md recuperó).
+  // El reloj de la fila dice «N m» / «yesterday» / «running N m», sin «hace» ni «ago».
   const relojesEn = await en(relojes);
-  ok(/\bago\b|\byesterday\b/.test(relojesEn) && !/\bhace\b/.test(relojesEn), `el reloj de las filas habla en inglés (ago): ${relojesEn}`);
+  ok(/\d [mhd]\b|\byesterday\b/.test(relojesEn) && !/\bhace\b|\bayer\b|\bcorre\b/.test(relojesEn), `el reloj de las filas habla en inglés: ${relojesEn}`);
   ok(await clic(".pie button", "Settings"), "el pie abre Settings");
   // Ajustes tiene categorías a la izquierda: idioma, letra, fuentes y mensajes viven en General.
   // Ajustes se carga aparte (lazy): su navegación puede tardar un instante en estar.
@@ -394,7 +394,9 @@ try {
         const r = e.getBoundingClientRect();
         // La fila de Ajustes a la que pertenece (`data-opc`), para que una falla diga cuál se movió.
         const opc = e.closest("[data-opc]")?.getAttribute("data-opc") ?? "";
-        return r.width || r.height ? [`${s}${opc ? ` [${opc}]` : ""} ${r.x.toFixed(1)},${r.y.toFixed(1)} ${r.width.toFixed(1)}×${r.height.toFixed(1)}`] : [];
+        // El nombre de una fila mide lo que su texto (lleva el ⓘ al lado): de él se mira dónde está y su alto, no el ancho.
+        const ancho = s === ".pn-nom" ? "" : r.width.toFixed(1);
+        return r.width || r.height ? [`${s}${opc ? ` [${opc}]` : ""} ${r.x.toFixed(1)},${r.y.toFixed(1)} ${ancho}×${r.height.toFixed(1)}`] : [];
       }))
       .join("\n");
   await espera(300); // que termine la entrada del panel (transform)
@@ -798,13 +800,25 @@ try {
   const marcado = (s) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`);
   const carpetaDe = (s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector("[data-carpeta]")?.dataset.carpeta;
   const plegada = (p) => document.querySelector(`[data-carpeta="${p}"]`)?.getAttribute("aria-expanded") === "false";
-  const moverA = async (clave) => {
-    await derecho(`[data-lider="${sid}"]`);
-    await hasta(() => !!document.querySelector('[role="menu"] [data-accion="mover"]'), "menú del líder");
-    await clic('[role="menu"] [data-accion="mover"]');
-    await hasta((c) => !!document.querySelector(`[role="menu"] [data-accion="${c}"]`), "carpetas", clave);
-    return clic(`[role="menu"] [data-accion="${clave}"]`);
-  };
+  // En cada vuelta se hace el paso que toque (abrir el menú, «Mover», el destino), buscando y tocando de una: la barra puede
+  // repintar la fila y cerrar el menú en el medio (pasaba de a ratos, también en CI).
+  const moverA = (clave) =>
+    hasta(
+      (s, c) => {
+        const item = (a) => document.querySelector(`[role="menu"] [data-accion="${a}"]`);
+        const destino = item(c);
+        if (destino) return destino.click(), true;
+        const mover = item("mover");
+        if (mover) return mover.click(), false;
+        const fila = document.querySelector(`[data-lider="${s}"]`);
+        const r = fila?.getBoundingClientRect();
+        fila?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5 }));
+        return false;
+      },
+      "mover el líder",
+      sid,
+      clave,
+    );
   ok(await hasta(marcado, "líder marcado", sid), "el líder abierto está marcado en la barra");
   ok(await en((u) => document.querySelector(".proy")?.getAttribute("aria-label") === u, usuario), `con su primer líder, la carpeta del home (${usuario}) va primera`);
   // Nació en la carpeta de atlas: en la barra queda en atlas (el líder real no salta al home al reemplazar al fantasma).
@@ -827,17 +841,17 @@ try {
 
   // --- El anillo de contexto (B16): el usage del stream contra el umbral del relevo (plan max) ---
   const anillo = () => {
-    const b = document.querySelector(".caja-zona .barra-c .ctx");
+    const b = document.querySelector(".migas .ctx");
     return b ? { pct: Number(b.dataset.pct), nivel: b.dataset.nivel, dice: b.getAttribute("aria-label"), abierto: b.getAttribute("aria-expanded") } : null;
   };
   const an = await hasta(() => {
-    const b = document.querySelector(".caja-zona .barra-c .ctx");
+    const b = document.querySelector(".migas .ctx");
     return Number(b?.dataset.pct) > 0 ? b.dataset.pct : null;
   }, "anillo con algo");
   const a1 = await en(anillo);
   ok(a1 && a1.pct >= 30 && a1.pct <= 40 && a1.nivel === "normal", `el anillo se llena con el usage del turno (${an} % de 200.000): ${JSON.stringify(a1)}`);
   ok(a1?.dice === `${a1?.pct}% del contexto`, `y lo dice: ${a1?.dice}`);
-  ok(await clic(".caja-zona .barra-c .ctx"), "clic en el anillo");
+  ok(await clic(".migas .ctx"), "clic en el anillo");
   const det = await hasta(() => document.querySelector(".ctx-det")?.textContent, "detalle del anillo");
   ok(
     !!det &&
@@ -853,7 +867,7 @@ try {
   await tecla("Escape");
   ok(await hasta(() => !document.querySelector(".ctx-det"), "detalle cerrado"), "Esc cierra el detalle");
   ok(await en(() => !!document.querySelector(".caja-zona textarea")), "y el chat sigue ahí (el Esc no llegó a la barra)");
-  ok(await clic(".caja-zona .barra-c .ctx"), "se abre otra vez");
+  ok(await clic(".migas .ctx"), "se abre otra vez");
   ok(await hasta(() => !!document.querySelector(".ctx-det"), "detalle"), "abre");
   ok(await clic(".ctx-w .fondo"), "clic afuera");
   ok(await hasta(() => !document.querySelector(".ctx-det"), "detalle cerrado"), "clic afuera lo cierra");
