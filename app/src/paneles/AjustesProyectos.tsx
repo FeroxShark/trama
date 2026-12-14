@@ -15,6 +15,7 @@ import { Logo } from "../barra/Logo";
 import { Cat } from "./AjustesNav";
 import { ComoFunciona } from "./ComoFunciona";
 import { abrirRamas } from "./ajustes-nav";
+import { Info, Pastilla } from "../ui/apoyo";
 import { FilaFusion } from "./FilaFusion";
 import { LimpiezaPa } from "./AjustesLimpieza";
 import { ArchivosMd, AvisoLargo, EditorAgents, EstadoLecturaMotores, textoAccion, UnificarPanel } from "./ProyectosMd";
@@ -559,18 +560,32 @@ function FilaInstrucciones({ p, estado: e, resultado, releer, abrir }: { p: Proy
       <div className="pry-cab">
         <FileText size={14} strokeWidth={1.8} aria-hidden="true" />
         <span className="pry-ins-t">{t("pry.instrucciones")}</span>
-        {estado?.unificado && !estado.porUnificar ? (
-          <span className="pry-estado" data-unificado>
-            <Check size={13} strokeWidth={2} aria-hidden="true" /> {t("pry.md.unificado")}
-          </span>
-        ) : estado?.porUnificar ? (
-          <span className="pry-estado" data-repartido>
-            <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {t("pry.md.pendiente")}
-          </span>
+        {estado?.porUnificar ? (
+          <Pastilla icono={AlertTriangle} tono="aviso" data-repartido>
+            {t("pry.md.pendiente")}
+          </Pastilla>
+        ) : estado?.unificado ? (
+          <Pastilla icono={Check} tono="ok" data-unificado>
+            {t("pry.md.unificadoCorto")}
+          </Pastilla>
+        ) : null}
+        {estado ? (
+          <Info etiqueta={tv("pry.md.infoDe", { p: nombre })}>
+            <div className="pry-md-info">
+              {estado.porUnificar ? (
+                <span data-aviso-repartido>
+                  {conContenido.length > 1 ? tv("pry.md.distintos", { f: conContenido.join(", ") }) : conContenido.some((f) => f !== "AGENTS.md") ? t("pry.md.porUnificar") : t("pry.md.faltaImport")}
+                </span>
+              ) : estado.unificado ? (
+                <span>{t("pry.md.unificado")}</span>
+              ) : null}
+              <EstadoLecturaMotores estado={estado} />
+              <span>{t("pry.instruccionesQue")}</span>
+            </div>
+          </Info>
         ) : null}
       </div>
       {error ? <p className="pry-err" role="alert"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}</p> : null}
-      {estado ? <EstadoLecturaMotores estado={estado}></EstadoLecturaMotores> : null}
       {estado ? (
         <details className="pry-md-detalles">
           <summary className="pry-md-sum">{t("pry.md.detallesArchivos")}</summary>
@@ -601,12 +616,6 @@ function FilaInstrucciones({ p, estado: e, resultado, releer, abrir }: { p: Proy
       {errorTarea ? (
         <p className="pry-err" role="alert">
           <AlertTriangle size={13} strokeWidth={2} aria-hidden="true"></AlertTriangle> {textoMain(errorTarea)}
-        </p>
-      ) : null}
-      {estado && estado.porUnificar && tareaActiva !== "fusionar" ? (
-        <p className="pry-aviso" data-aviso-repartido>
-          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true"></AlertTriangle>
-          {conContenido.length > 1 ? tv("pry.md.distintos", { f: conContenido.join(", ") }) : conContenido.some((f) => f !== "AGENTS.md") ? t("pry.md.porUnificar") : t("pry.md.faltaImport")}
         </p>
       ) : null}
       {estado && !estado.porUnificar && !estado.unificado && estado.archivos.every((f) => f.tipo === "falta") ? <p className="pn-nota">{t("pry.md.sinNada")}</p> : null}

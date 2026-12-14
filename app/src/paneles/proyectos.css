@@ -166,12 +166,13 @@
   align-items: center;
   gap: var(--esp-1-5);
 }
-.pry-estado {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1);
-  color: var(--texto-3);
-  font-size: var(--letra-4);
+.pry-md-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.pry-md-info .pry-md-motores {
+  margin: 0;
 }
 .pry-um {
   margin-top: var(--esp-3);

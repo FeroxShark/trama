@@ -391,6 +391,8 @@ export const en = {
   "pry.todos.hecho": "Done: {n} unified. Each card says where the copy was saved.",
   "pry.todos.fusionTarjeta": "It has different information in more than one file: it wasn't unified automatically. Merge it with AI or open Unify here to see the proposal and confirm it.",
   "pry.md.unificado": "Unified: every model reads AGENTS.md.",
+  "pry.md.unificadoCorto": "Unified",
+  "pry.md.infoDe": "What each model reads in {p}",
   "pry.md.porUnificar": "The instructions are spread over more than one file.",
   "pry.md.faltaImport": "There is no CLAUDE.md importing AGENTS.md: Claude Code doesn't read it on its own.",
   "pry.md.sinNada": "This project has no instructions yet.",

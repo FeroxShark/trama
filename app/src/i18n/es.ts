@@ -381,6 +381,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "pry.todos.hecho": "Listo: {n} unificados. Cada tarjeta dice dónde quedó la copia.",
   "pry.todos.fusionTarjeta": "Tiene información distinta en más de un archivo: no se unificó sola. Fusionala con IA o abrí Unificar acá para ver la propuesta y confirmarla.",
   "pry.md.unificado": "Unificado: todos los modelos leen AGENTS.md.",
+  "pry.md.unificadoCorto": "Unificado",
+  "pry.md.infoDe": "Qué lee cada modelo en {p}",
   "pry.md.porUnificar": "Hay instrucciones repartidas en más de un archivo.",
   "pry.md.faltaImport": "Falta un CLAUDE.md que importe AGENTS.md: Claude Code no lo lee solo.",
   "pry.md.sinNada": "Este proyecto todavía no tiene instrucciones.",
