@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analisisVigente, conCuenta, cuentas, filtroVigente, leerAnalisis, pasa } from "../src/paneles/ramas-vista.ts";
+import { analisisVigente, conCuenta, cuentas, filtroVigente, leerAnalisis, pasa, situacionDe } from "../src/paneles/ramas-vista.ts";
 import type { Juicio } from "../src/datos/analista.ts";
 
 const j = (id: string, veredicto: Juicio["veredicto"]): [string, Juicio] => [id, { id, veredicto, motivo: "" }];
@@ -99,4 +99,16 @@ test("analisisVigente: el enlace vale sólo si su analista sigue abierto", () =>
   assert.equal(analisisVigente(a, "b", "s1"), false, "rama de un análisis anterior");
   assert.equal(analisisVigente(a, "c", "s1"), false, "rama sin analizar");
   assert.equal(analisisVigente(a, "a", undefined), false, "sin analista abierto");
+});
+
+test("la situación de cada rama: sólo lo terminado sin nada pendiente es «lista»", () => {
+  const limpia = { conError: false, choco: false, sinVerificar: false };
+  assert.equal(situacionDe("term", limpia), "lista");
+  assert.equal(situacionDe("term", { ...limpia, sinVerificar: true }), "nec");
+  assert.equal(situacionDe("term", { ...limpia, conError: true }), "falla");
+  assert.equal(situacionDe("nec", limpia), "nec");
+  assert.equal(situacionDe("nec", { ...limpia, choco: true }), "falla");
+  assert.equal(situacionDe("fallo", limpia), "falla");
+  assert.equal(situacionDe("trabado", { ...limpia, conError: true }), "curso");
+  assert.equal(situacionDe("frenado", limpia), null);
 });

@@ -7,10 +7,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.pn-auto-nota {
-  margin: var(--esp-1) 0 var(--esp-3);
-}
-.pn-filtros {
+.pn-filtros,
+.pn-situaciones {
   display: flex;
   flex-wrap: wrap;
   gap: var(--esp-2);
@@ -235,11 +233,41 @@
   background: var(--borde-1);
   color: var(--texto-1);
 }
-.pn-ramas-cab {
+/* Cabecera: los filtros por estado a la izquierda y la llave de «Integrar lo seguro» con su ⓘ a la derecha. */
+.pn .pn-ramas-cab {
   flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
 }
-.pn-ramas-cab .pn-nota {
-  flex: 1 1 12rem;
+.pn-situaciones {
+  flex: 1 1 auto;
+}
+.pn-ramas-cab .pn-situaciones {
+  margin: 0;
+}
+.pn-auto-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin-left: auto;
+}
+/* La llave es una pastilla: se le sacan los estilos de la llave vieja (.pn-llave de paneles.css). */
+.pn .pn-ramas-cab .apoyo-pastilla.pn-llave {
+  gap: var(--esp-1);
+  padding: 0 var(--esp-2) 0 var(--esp-1-5);
+  background: var(--relleno);
+  color: var(--texto);
+  font-size: var(--letra-4);
+}
+.pn .pn-ramas-cab .apoyo-pastilla.pn-llave[aria-pressed="true"] {
+  box-shadow: none;
+  font-weight: 500;
+}
+@media (pointer: coarse) {
+  .pn .pn-ramas-cab .apoyo-pastilla,
+  .pn-filtros .apoyo-pastilla {
+    height: 2.75rem;
+    min-height: 2.75rem;
+  }
 }
 
 /* Aplicar todos los veredictos: la confirmación y el avance por rama. Cada estado lleva ícono y texto. */

@@ -44,6 +44,24 @@ export const conCuenta = (c: Record<Veredicto | "sin", number>): Veredicto[] => 
 /** Un filtro que se quedó sin ramas (se resolvieron todas) vuelve a "todas". */
 export const filtroVigente = (f: FiltroRama, c: Record<Veredicto | "sin", number>): FiltroRama => (f === "todas" || c[f] > 0 ? f : "todas");
 
+// --- En qué está cada rama (los filtros de arriba) -------------------------------------------------------------------------
+
+/** Te necesita, lista para integrar, con falla o todavía en curso. */
+export type Situacion = "nec" | "lista" | "falla" | "curso";
+export const SITUACIONES: readonly Situacion[] = ["nec", "lista", "falla", "curso"];
+
+/**
+ * La situación de una rama a partir del tipo de estado que dibuja su fila (`tipoDe`) y de lo que ya se sabe de ella. "Lista" es
+ * terminada sin nada pendiente: sólo ésas tienen el Integrar primario. Sin verificar la decide el usuario. `null`: ninguna de las cuatro.
+ */
+export function situacionDe(tipo: string | undefined, r: { conError: boolean; choco: boolean; sinVerificar: boolean }): Situacion | null {
+  if (tipo === "trab" || tipo === "trabado" || tipo === "cola") return "curso";
+  if (r.conError || r.choco || tipo === "fallo") return "falla";
+  if (tipo === "nec" || tipo === "falta") return "nec";
+  if (tipo === "term") return r.sinVerificar ? "nec" : "lista";
+  return null;
+}
+
 // --- "Aplicar todos los veredictos" ---------------------------------------------------------------------------------------
 
 /** Lo que "Aplicar todos" hace con una rama: las acciones que ya tiene cada fila (Integrar, Descartar, Retomar). */

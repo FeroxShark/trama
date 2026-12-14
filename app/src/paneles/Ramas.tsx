@@ -11,7 +11,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, Clock, Eye, GitCommitHorizontal, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
+import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, CircleOff, Clock, Eye, GitBranch, GitCommitHorizontal, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
 import { RESORTE } from "../barra/Fila";
 import { Reloj, tareaDe, tipoDe } from "../barra/piezas";
 import { errorCorto } from "../barra/arbol";
@@ -27,14 +27,15 @@ import { auditorCruzado, habilitadoParaAuditar } from "../../electron/auditor-cr
 import { MODO } from "../modo";
 import { pintorHace } from "../tiempo";
 import type { Pintor } from "../reloj";
-import { Tooltip } from "../ui/apoyo";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
+import type { Tono } from "../ui/apoyo";
 import { t as tr } from "../i18n";
 import { mensaje } from "../puente";
 import { pasoAuditar, pasoLider, pasoWorker } from "./PasoLanzar";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
 import { conTexto, type Eleccion } from "./lanzar";
-import { analisisVigente, avisoMaquina, ramas, conCuenta, correrLote, cuentas, filtroVigente, leerAnalisis, pasa, pasosDe, planAplicar, resumenLote, type Analisis, type FiltroRama, type PasoLote, type PlanLote } from "./ramas-vista";
+import { analisisVigente, avisoMaquina, ramas, conCuenta, correrLote, cuentas, filtroVigente, leerAnalisis, pasa, pasosDe, planAplicar, resumenLote, SITUACIONES, situacionDe, type Situacion, type Analisis, type FiltroRama, type PasoLote, type PlanLote } from "./ramas-vista";
 import { alCambiarAplicarAuto, aplicarAuto, cambiarAplicarAuto } from "./aplicar-auto";
 import { useNombreProyecto } from "../datos/proyectos";
 import { useMaquinas } from "../maquinas";
@@ -71,6 +72,14 @@ export type PropsRamas = {
 };
 
 type Item = { h: Hilo; estado: Estado };
+
+/** El filtro de cada situación: ícono, tono y palabra. */
+const FILTRO_S: Record<Situacion, { icono: LucideIcon; tono: Tono }> = {
+  nec: { icono: CircleHelp, tono: "aviso" },
+  lista: { icono: Check, tono: "ok" },
+  falla: { icono: X, tono: "error" },
+  curso: { icono: Hourglass, tono: "neutro" },
+};
 
 const VIVO: ReadonlySet<Estado> = new Set(["trabajando", "colgado"]);
 /** Cuánto queda armado el Descartar esperando el segundo clic. */
@@ -160,6 +169,10 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
   const [limpiando, setLimpiando] = useState(MODO.captura === "ramas-limpieza");
   const sanas = useSalud();
   const [filtro, setFiltro] = useState<FiltroRama>("todas");
+  // Los de arriba (en qué está cada rama) y los del analista (su veredicto) se excluyen: hay un solo filtro puesto.
+  const [situacion, setSituacion] = useState<Situacion | null>(null);
+  const filtrarVeredicto = (f: FiltroRama) => (setFiltro(f), setSituacion(null));
+  const filtrarSituacion = (s: Situacion | null) => (setSituacion(s), setFiltro("todas"));
   // Los proyectos plegados (clic en su encabezado).
   const [plegados, setPlegados] = useState<ReadonlySet<string>>(new Set());
   const plegar = (p: string) =>
@@ -343,6 +356,17 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
   const fallas = new Map((auto?.fallas ?? []).map((f) => [f.id, f]));
   const solas = new Set((auto?.integradas ?? []).map((x) => x.id));
   const ultimaSola = integradas.find((x) => x.estado === "integrado" && fueSola(x.h.id, sanas, solas));
+  const situaciones = new Map(
+    pendientes.flatMap((g) =>
+      g.filas.map(({ h, estado }): [string, Situacion | null] => {
+        const f = fallas.get(h.id);
+        return [h.id, situacionDe(tipoDe(h, estado)?.tipo, { conError: errores.has(h.id) || Boolean(f), choco: conflictos.has(h.id) || f?.rc === 80, sinVerificar: h.verificado === false })];
+      }),
+    ),
+  );
+  const nSituacion = (s: Situacion) => [...situaciones.values()].filter((x) => x === s).length;
+  // Un filtro que se quedó sin ramas vuelve a "Todas" (como los del analista).
+  const sitVigente = situacion && nSituacion(situacion) > 0 ? situacion : null;
   const fila = ({ h, estado }: Item) => {
     const f = fallas.get(h.id);
     return (
@@ -375,23 +399,29 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
   return (
     <>
       <div className="pn-ramas-cab">
-        <div className="pn-nota">
-          {total === 0 ? tr("ramas.ninguna") : total === 1 ? tr("ramas.pendientes1") : tr("ramas.pendientesN", { n: total })}
-        </div>
+        {total === 0 ? (
+          <div className="pn-nota">{tr("ramas.ninguna")}</div>
+        ) : (
+          <div className="pn-situaciones" role="group" aria-label={tr("ramas.filtrarEstado")}>
+            <Pastilla icono={GitBranch} contador={total} aria-pressed={!sitVigente && vigente === "todas"} onClick={() => filtrarSituacion(null)}>
+              {tr("ramas.f.todas")}
+            </Pastilla>
+            {SITUACIONES.filter((s) => nSituacion(s) > 0).map((s) => (
+              <Pastilla key={s} icono={FILTRO_S[s].icono} tono={FILTRO_S[s].tono} contador={nSituacion(s)} data-situacion={s} aria-pressed={sitVigente === s} onClick={() => filtrarSituacion(sitVigente === s ? null : s)}>
+                {tr(`ramas.s.${s}`)}
+              </Pastilla>
+            ))}
+          </div>
+        )}
         {auto ? (
-          <button
-            type="button"
-            className="pn-llave"
-            aria-pressed={auto.prendido}
-            data-tip={tr("ramas.autoQue")}
-            onClick={() => prenderAuto(!auto.prendido)}
-          >
-            <span className="pn-llave-punto" />
-            {tr("ramas.auto")}
-          </button>
+          <div className="pn-auto-grupo">
+            <Pastilla className="pn-llave" icono={auto.prendido ? Check : CircleOff} tono={auto.prendido ? "ok" : "neutro"} aria-pressed={auto.prendido} onClick={() => prenderAuto(!auto.prendido)}>
+              {tr("ramas.auto", { estado: tr(auto.prendido ? "ramas.autoOn" : "ramas.autoOff") })}
+            </Pastilla>
+            <Info lado="abajo">{tr("ramas.autoExplica")}</Info>
+          </div>
         ) : null}
       </div>
-      {auto ? <div className="pn-nota pn-auto-nota">{tr("ramas.autoExplica", { estado: tr(auto.prendido ? "ramas.autoOn" : "ramas.autoOff") })}</div> : null}
 
       <div className="pn-limpiar">
         <button
@@ -476,29 +506,22 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
 
       {juicios.size > 0 && total > 0 ? (
         <div className="pn-filtros" role="group" aria-label={tr("ramas.filtrar")}>
-          <button type="button" className="pn-chip-f" aria-pressed={vigente === "todas"} onClick={() => setFiltro("todas")}>
-            {tr("ramas.f.todas")} <b>{total}</b>
-          </button>
-          {conCuenta(cuenta).map((v) => {
-            const I = ICONO_V[v];
-            return (
-              <button key={v} type="button" className="pn-chip-f" data-veredicto={v} aria-pressed={vigente === v} onClick={() => setFiltro(v)}>
-                <I size={12} strokeWidth={2} aria-hidden="true" />
-                {tr(`ramas.f.${v}`)} <b>{cuenta[v]}</b>
-              </button>
-            );
-          })}
+          {conCuenta(cuenta).map((v) => (
+            <Pastilla key={v} icono={ICONO_V[v]} contador={cuenta[v]} data-veredicto={v} aria-pressed={vigente === v} onClick={() => filtrarVeredicto(vigente === v ? "todas" : v)}>
+              {tr(`ramas.f.${v}`)}
+            </Pastilla>
+          ))}
           {cuenta.sin > 0 ? (
-            <button type="button" className="pn-chip-f" aria-pressed={vigente === "sin"} onClick={() => setFiltro("sin")}>
-              {tr("ramas.f.sin")} <b>{cuenta.sin}</b>
-            </button>
+            <Pastilla icono={Minus} contador={cuenta.sin} aria-pressed={vigente === "sin"} onClick={() => filtrarVeredicto(vigente === "sin" ? "todas" : "sin")}>
+              {tr("ramas.f.sin")}
+            </Pastilla>
           ) : null}
         </div>
       ) : null}
 
       <AnimatePresence mode="popLayout" initial={false}>
         {pendientes.map((g) => {
-          const visibles = g.filas.filter((f) => pasa(f.h.id, juicios, vigente));
+          const visibles = g.filas.filter((f) => pasa(f.h.id, juicios, vigente) && (!sitVigente || situaciones.get(f.h.id) === sitVigente));
           if (!visibles.length) return null;
           const cerrado = plegados.has(g.proyecto);
           const cs = cuentas(visibles.map((f) => f.h.id), juicios);
