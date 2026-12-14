@@ -1,9 +1,10 @@
-// «Novedades de la vX.Y.Z», al pie de la barra: la misma pastilla que los demás avisos (un punto y una línea) que, tras arrancar con
-// una versión nueva, abre un globito con las viñetas de esa versión (y de las intermedias si saltó varias) del CHANGELOG.md del
-// build. «Listo» lo cierra para siempre (guarda la versión en preferencias.json: ventana y celular comparten); Esc o un clic afuera
-// sólo pliegan el globito. Sin toasts ni sonidos y sin abrirse solo: es un aviso mínimo. En la primera instalación no aparece.
-// La regla de qué mostrar es pura (`versionesAMostrar`, electron/novedades-cambios.ts); los textos del historial, en Ajustes.
+// «Novedades», la pastilla junto a «Trama» (AvisosRiel.tsx): tras arrancar con una versión nueva abre un globito con las viñetas de
+// esa versión (y de las intermedias si saltó varias) del CHANGELOG.md del build. Cerrarlo de cualquier forma las da por vistas y la
+// pastilla se va (guarda la versión en preferencias.json: ventana y celular comparten). Sin toasts ni sonidos y sin abrirse solo.
+// En la primera instalación no aparece. La regla de qué mostrar es pura (`versionesAMostrar`, electron/novedades-cambios.ts); los
+// textos del historial, en Ajustes.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { fuente } from "../datos/fuente";
 import { parsearCambios, versionesAMostrar, type Entrada } from "../../electron/novedades-cambios";
 import { useFoco } from "../foco";
@@ -19,7 +20,6 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
   const [abierto, setAbierto] = useState(MODO.captura === "novedades");
   const caja = useRef<HTMLDivElement>(null);
   const globo = useRef<HTMLDivElement>(null);
-  const boton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -33,34 +33,46 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
     };
   }, [id]);
 
-  const alCerrar = useCallback(() => setAbierto(false), []);
-  useFoco(globo, { activo: abierto, alCerrar, devolver: () => boton.current });
+  // Verlas es haberlas visto: cerrar el globito (Listo, Esc, un clic afuera o la pastilla) las da por leídas.
+  const version = estado?.version;
+  const listo = useCallback(() => {
+    if (version) fuente.cerrarNovedades(version);
+    setAbierto(false);
+    setEstado(null);
+  }, [version]);
+  useFoco(globo, { activo: abierto && !!estado, alCerrar: listo });
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto || !version) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (!caja.current?.contains(e.target as Node)) listo();
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);
-  }, [abierto]);
+  }, [abierto, version, listo]);
 
   if (!estado) return null;
-  const { version, entradas } = estado;
-  const listo = () => {
-    fuente.cerrarNovedades(version);
-    setAbierto(false);
-    setEstado(null);
-  };
+  const { entradas } = estado;
+  const titulo = t("nov.disponible", { v: estado.version });
 
   return (
     <div className="avc avn" ref={caja}>
-      <button ref={boton} type="button" className="avc-b" aria-haspopup="dialog" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
+      <button
+        type="button"
+        className="avc-b"
+        aria-haspopup="dialog"
+        aria-expanded={abierto}
+        aria-label={`${t("riel.av.novedades")}: ${titulo}`}
+        data-tip={abierto ? undefined : titulo}
+        onClick={() => (abierto ? listo() : setAbierto(true))}
+      >
+        <Sparkles className="avn-i" size={11} strokeWidth={2.2} aria-hidden="true" />
         <span className="avc-p" aria-hidden="true" />
-        {t("nov.disponible", { v: version })}
+        <span className="ra-corta">{t("riel.av.novedades")}</span>
+        <span className="ra-larga">{titulo}</span>
       </button>
       {abierto ? (
-        <div ref={globo} className="avc-g avn-g" role="dialog" aria-label={t("nov.disponible", { v: version })} tabIndex={-1}>
-          <div className="avc-t">{t("nov.disponible", { v: version })}</div>
+        <div ref={globo} className="avc-g avn-g" role="dialog" aria-label={titulo} tabIndex={-1}>
+          <div className="avc-t">{titulo}</div>
           <div className="avn-cuerpo">
             {entradas.map((e) => (
               <section key={e.version} className="avn-ver">

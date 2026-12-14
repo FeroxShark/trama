@@ -1337,50 +1337,7 @@ img.logo-carpeta {
 /* El cartel de la actualización de trama (src/barra/Reinicio.tsx), arriba del pie: fijo y en el
    flujo de la barra, así que no tapa nada. Un puntito quieto, el texto (que puede partirse en dos
    renglones: la barra es angosta) y su botón. */
-.rei {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--esp-2);
-  padding: var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-4);
-  border-top: 1px solid var(--borde-1);
-  background: var(--negro);
-  color: var(--txt-1);
-  font-size: var(--letra-4);
-  line-height: 1.35;
-}
-.rei-t {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.rei[data-espera] .rei-t {
-  color: var(--txt-2);
-}
-.rei-c {
-  display: block;
-  color: var(--txt-3);
-}
-.rei-bs {
-  display: flex;
-  flex: none;
-  gap: var(--esp-1);
-}
-/* Con "Reiniciar igual" son dos botones: pasan a su propio renglón, a la derecha. */
-.rei[data-colgado] {
-  flex-wrap: wrap;
-}
-.rei[data-colgado] .rei-t {
-  flex-basis: calc(100% - 1.5rem);
-}
-.rei[data-colgado] .rei-bs {
-  margin-left: auto;
-}
-.rei-b[data-prim] {
-  border-color: var(--borde-5);
-  color: var(--txt-1);
-}
-/* La PC desde la otra máquina (src/barra/Pc.tsx), arriba del cartel de actualización: un puntito (apagada gris, prendiendo
+/* La PC desde la otra máquina (src/barra/Pc.tsx), arriba en el riel: un puntito (apagada gris, prendiendo
    ámbar, prendida verde; todos quietos), el estado y su botón. Abrir es un enlace con la cara de botón. */
 .pcx {
   flex: none;

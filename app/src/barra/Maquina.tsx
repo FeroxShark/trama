@@ -39,7 +39,7 @@ export const MaquinaMigas = memo(function MaquinaMigas({ maquina }: { maquina: s
   );
 });
 
-/** Arriba del pie de la barra, junto al cartel de la actualización: una línea por máquina que no está del todo bien. */
+/** Debajo de la cabecera del riel: una línea corta por máquina que no está del todo bien; el detalle, en el tooltip. */
 export const AvisoMaquinas = memo(function AvisoMaquinas() {
   useIdioma();
   const m = useMaquinas();
@@ -58,9 +58,10 @@ export const AvisoMaquinas = memo(function AvisoMaquinas() {
             data-maquina-aviso={o.id}
             data-tip={t(lectura ? "maquina.soloLecturaTip" : "maquina.sinConexionTip", { maquina: o.nombre })}
           >
-            <span className="maq-av-p" aria-hidden />
+            <Icono id={o.id} size={12} />
             <span className="maq-av-t">
-              {t(lectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: o.nombre })}
+              <span className="ra-corta">{t(lectura ? "maquina.cortaLectura" : "maquina.sinConexion", { maquina: o.nombre })}</span>
+              <span className="ra-larga">{t(lectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: o.nombre })}</span>
             </span>
           </div>
         );

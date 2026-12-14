@@ -1,4 +1,4 @@
-// El aviso de Claude Code nuevo, al pie de la barra: un puntito y "Claude Code
+// El aviso de Claude Code nuevo, arriba en el riel (AvisosRiel.tsx): un puntito y "Claude Code
 // 2.1.300 available". El clic abre un globito con instalada → nueva, Actualizar
 // (`claude update` en el main, sin shell; el progreso y el resultado acá mismo),
 // el link al CHANGELOG (navegador) y Dismiss (no avisa más de esa versión). Lo
@@ -185,9 +185,12 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   // Instalada la nueva ya no hay aviso (la instalada es la última): el globito sigue con la versión que quedó.
   const nueva = trama && act.fase !== "nada" && act.fase !== "error" ? act.version : null;
   const a = aviso ?? (faseEf.tipo !== "nada" ? (visto.current ?? (nueva ? { instalada: nueva, ultima: nueva } : null)) : null);
-  // Cerrado tras actualizar (sin aviso nuevo): se va del pie, salvo que haya que reiniciar la ventana.
+  // Cerrado tras actualizar (sin aviso nuevo): se va, salvo que haya que reiniciar la ventana.
   if (!a || (!aviso && !abierto && faseEf.tipo !== "instalada")) return null;
   const comando = cual === "codex" ? a.comando : undefined;
+  const titulo = faseEf.tipo === "instalada" ? t("trama.instalada", { v: faseEf.version }) : t(K[cual].disponible, { v: a.ultima });
+  // Trama es una pastilla junto a su nombre: con el riel ancho dice sólo en qué está; el texto entero va en el tooltip.
+  const corto2 = t(faseEf.tipo === "esperando" ? "riel.av.espera" : faseEf.tipo === "actualizando" ? "riel.av.instalando" : "riel.av.actualizar");
 
   const pedirTrama = (modo: "ya" | "esperar") => {
     setConfirmando(false);
@@ -222,11 +225,25 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
 
   return (
     <div className="avc" data-cual={cual} ref={caja}>
-      <button ref={boton} type="button" className="avc-b" aria-haspopup="dialog" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
+      <button
+        ref={boton}
+        type="button"
+        className="avc-b"
+        aria-haspopup="dialog"
+        aria-expanded={abierto}
+        aria-label={trama ? `${corto2}: ${titulo}` : undefined}
+        data-tip={trama && !abierto ? titulo : undefined}
+        onClick={() => setAbierto((x) => !x)}
+      >
         <span className="avc-p" aria-hidden="true" />
-        <span className="avc-etq">
-          {faseEf.tipo === "instalada" ? t("trama.instalada", { v: faseEf.version }) : t(K[cual].disponible, { v: a.ultima })}
-        </span>
+        {trama ? (
+          <span className="avc-etq">
+            <span className="ra-corta">{corto2}</span>
+            <span className="ra-larga">{titulo}</span>
+          </span>
+        ) : (
+          <span className="avc-etq">{titulo}</span>
+        )}
         <ChevronUp className="avc-flecha" aria-hidden="true" />
       </button>
       {abierto ? (

@@ -3,7 +3,7 @@
 // las mismas filas hechas fichas, con anillo y marca (× falló, ? te necesita, cuántos corren). Es un solo árbol en los dos modos: el
 // cambio (botón o Ctrl+B) lo anima el CSS (`riel-lista.css`) sin rearmar nada. Una pestaña del color del proyecto, del lado del borde,
 // dice cuál se está filtrando y cuál se está mirando.
-import { useEffect, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ChevronsLeft, ChevronsRight, CircleX, CircleQuestionMark, Folders, GitMerge, Hand, Home, LayoutGrid, LoaderCircle, PanelLeft, type LucideIcon } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { MODO } from "../modo";
@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorDura, pintorHace } from "../tiempo";
 import { OTRAS } from "./claude-code";
+import { useMenuAvisos } from "./AvisosRiel";
 import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
 import { Marca } from "./Marca";
@@ -39,6 +40,8 @@ type Props = {
   alVer: (v: Resumen) => void;
   /** «Todos»: sin filtro de proyecto ni de resumen. */
   alTodos: () => void;
+  /** Los avisos (`AvisosRiel`): actualización, novedades, la otra máquina y lo demás. */
+  avisos?: ReactNode;
   /** El uso de los motores. */
   cupos: ReactNode;
   /** Los íconos de los paneles. */
@@ -52,7 +55,7 @@ const ICONO: Record<Resumen, LucideIcon> = { necesita: Hand, corriendo: LoaderCi
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, cupos, pie }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -63,6 +66,11 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
     if (hayVivo) latir();
   }, [hayVivo]);
   const angosto = modo === "angosto";
+  const arriba = useRef<HTMLDivElement>(null);
+  const menu = useMenuAvisos(arriba, angosto);
+  // Angosto y con avisos, el logo abre su menú (que también ofrece ocultar la barra).
+  const conMenu = angosto && menu.hay;
+  const etiquetaLogo = conMenu ? t("riel.av.ver") : t("riel.ocultar");
   const visibles = ver ? fichas.filter((f) => f.cumple[ver]) : fichas;
   const nombreDe = (p: string) => (p === OTRAS ? t("barra.otrasCarpetas") : nombreCarpeta(p, MODO.usuario, t("barra.home"), titulos[p]));
 
@@ -140,19 +148,45 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
   const etiquetaModo = angosto ? t("riel.agrandar") : t("riel.achicar");
   return (
     <div className="riel" data-modo={modo}>
-      <div className="riel-cab">
-        <button type="button" className="riel-logo" aria-label={t("riel.ocultar")} data-tip={t("riel.ocultar")} onClick={alOcultar}>
-          <Marca className="riel-marca" />
-          <PanelLeft className="riel-ocultar" size={18} strokeWidth={1.8} aria-hidden="true" />
-        </button>
-        <span className="riel-nombre" aria-hidden="true">
-          Trama
-        </span>
-        {alModo ? (
-          <button type="button" className="riel-modo" aria-label={etiquetaModo} aria-keyshortcuts="Control+B" data-tip={`${etiquetaModo} · Ctrl+B`} onClick={alModo}>
-            {angosto ? <ChevronsRight strokeWidth={1.8} aria-hidden="true" /> : <ChevronsLeft strokeWidth={1.8} aria-hidden="true" />}
+      <div ref={arriba} className="riel-arriba" data-menu={menu.abierto ? "" : undefined}>
+        <div className="riel-cab">
+          <button
+            type="button"
+            className="riel-logo"
+            aria-label={etiquetaLogo}
+            data-tip={menu.abierto ? undefined : etiquetaLogo}
+            data-avisos={conMenu ? "" : undefined}
+            aria-expanded={conMenu ? menu.abierto : undefined}
+            onClick={conMenu ? menu.alternar : alOcultar}
+          >
+            <Marca className="riel-marca" />
+            <PanelLeft className="riel-ocultar" size={18} strokeWidth={1.8} aria-hidden="true" />
           </button>
-        ) : null}
+          <span className="riel-nombre" aria-hidden="true">
+            Trama
+          </span>
+          {alModo ? (
+            <button type="button" className="riel-modo" aria-label={etiquetaModo} aria-keyshortcuts="Control+B" data-tip={`${etiquetaModo} · Ctrl+B`} onClick={alModo}>
+              {angosto ? <ChevronsRight strokeWidth={1.8} aria-hidden="true" /> : <ChevronsLeft strokeWidth={1.8} aria-hidden="true" />}
+            </button>
+          ) : null}
+        </div>
+        <div className="riel-avisos" role="group" aria-label={t("riel.av.menu")}>
+          {avisos}
+          {conMenu ? (
+            <button
+              type="button"
+              className="ra-ocultar"
+              onClick={() => {
+                menu.cerrar();
+                alOcultar();
+              }}
+            >
+              <PanelLeft size={14} strokeWidth={1.8} aria-hidden="true" />
+              {t("riel.ocultar")}
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="riel-res" role="group" aria-label={t("riel.res.aria")}>
         {RESUMENES.map((r) => {

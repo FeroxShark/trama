@@ -664,9 +664,11 @@ let avisoFijo: AvisoClaude | null =
 const oyentesAviso = new Set<(a: AvisoClaude | null) => void>();
 // Con fixtures no hay aviso de agy ni de Codex (ninguna captura los muestra).
 const sinAvisoCli = async () => null;
+// `HILOS_VARIANTE=avisos…` suma el aviso de Trama (y las novedades) a cualquier captura, para ver los avisos juntos en el riel.
+const CON_AVISOS = MODO.variante?.startsWith("avisos") === true;
 // El de Trama sólo sale en sus capturas, forzando una versión vieja (la instalada 0.1.0 contra la última 0.2.0).
 let avisoTramaFijo: AvisoClaude | null =
-  MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura?.startsWith("instalando-")
+  CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura?.startsWith("instalando-")
     ? { instalada: "0.1.0", ultima: "0.2.0", notas: "https://github.com/trama/trama/releases/tag/v0.2.0", ...(MODO.captura === "trama-sucio" ? { sucio: true } : {}) }
     : null;
 const oyentesAvisoTrama = new Set<(a: AvisoClaude | null) => void>();
@@ -1251,7 +1253,7 @@ const CAMBIOS_FIJOS_EN = `# Changes
 `;
 function novedadesFijas(id?: string): EstadoNovedades {
   const lang = id ?? idioma();
-  const nuevas = MODO.captura === "novedades" || (MODO.captura === "ajustes" && MODO.variante === "novedades");
+  const nuevas = CON_AVISOS || MODO.captura === "novedades" || (MODO.captura === "ajustes" && MODO.variante === "novedades");
   return { texto: lang === "en" ? CAMBIOS_FIJOS_EN : CAMBIOS_FIJOS, actual: "0.2.57", vista: nuevas ? "0.2.55" : "0.2.57" };
 }
 
