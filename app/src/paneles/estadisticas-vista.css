@@ -319,6 +319,9 @@
   align-items: center;
   gap: var(--esp-1-5);
 }
+.pn:not(.pn-ajustes, .pn-tablero) .pn-parte.est-paso {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 .pn .est-n {
   justify-self: end;
 }

@@ -23,6 +23,7 @@ test("sin datos de los 7 anteriores no hay contra qué comparar, y la caché se 
 
 test("los ids de modelo se leen con su nombre; lo desconocido queda como vino", () => {
   assert.equal(nombreLindo("claude-opus-5-5"), "Opus 5.5");
-  assert.equal(nombreLindo("agy:claude-sonnet-5-5-high"), "Claude Sonnet 5.5 (por Google) · high");
+  assert.equal(nombreLindo("agy:claude-sonnet-5-5-high"), "Sonnet 5.5 (Google) · high");
+  assert.equal(nombreLindo("gemini-4-argon-high"), "Gemini 4 Argon · high");
   assert.equal(nombreLindo("gpt-6.2-sol"), "gpt-6.2-sol");
 });

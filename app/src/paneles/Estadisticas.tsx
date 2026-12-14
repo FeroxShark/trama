@@ -501,7 +501,7 @@ function Sustituciones({ filas }: { filas: Sustitucion[] }) {
           <Info className="est-h-fin">{t("est.sustitucionesNota")}</Info>
         </h2>
         {partes.map((p) => (
-          <div key={`${p.de}→${p.a}`} className="pn-parte" data-tip={t("est.sustitucion", { de: p.de, a: p.a })}>
+          <div key={`${p.de}→${p.a}`} className="pn-parte est-paso" data-tip={t("est.sustitucion", { de: p.de, a: p.a })}>
             <span className="pn-parte-n">{t("est.sustitucion", { de: nombreLindo(p.de), a: nombreLindo(p.a) })}</span>
             <span className="pn-num">{p.n}</span>
           </div>

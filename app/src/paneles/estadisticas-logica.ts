@@ -1,6 +1,5 @@
 // Lo que Estadísticas calcula además de resumen.ts. Puro, sin React: lo prueba `tests/estadisticas.test.ts`.
 import type { Corrida } from "../datos/paneles";
-import { nombreGemini } from "./modelos-borrador.ts";
 import { nombreModelo } from "./resumen.ts";
 
 const DIA = 86400;
@@ -30,4 +29,11 @@ export function tendenciaTiempoCache(todas: Corrida[], ahora: number, desde: num
 }
 
 /** El nombre para leer de un id de modelo ("claude-opus-5-5" → "Opus 5.5"; los de Google, con su esfuerzo). Lo desconocido queda como vino. */
-export const nombreLindo = (id: string) => (/^(agy:|gemini-)/.test(id) ? nombreGemini(id) : nombreModelo(id));
+export function nombreLindo(id: string) {
+  const [, agy, base, esfuerzo] = /^(agy:)?(.+?)(?:-(low|medium|high|xhigh))?$/.exec(id) ?? [];
+  if (!base) return id;
+  const nombre = base.startsWith("gemini-")
+    ? base.split("-").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ")
+    : nombreModelo(base);
+  return `${nombre}${agy ? " (Google)" : ""}${esfuerzo ? ` · ${esfuerzo}` : ""}`;
+}

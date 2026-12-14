@@ -601,7 +601,7 @@ export const en = {
   "est.cerro": "closed {f}",
   "est.seJunta": "Collected since {c}: no week has closed yet.",
   "est.sustituciones": "Moved to agy for quota",
-  "est.sustitucionesSub": "times in the period",
+  "est.sustitucionesSub": "Times in the period",
   "est.sustitucion": "{de} → {a}",
   "est.sustitucionesNota": "A Claude -m that pa ran through agy because it had more free quota there. With --exacto it runs as asked.",
   "est.costo": "Equivalent at API prices",

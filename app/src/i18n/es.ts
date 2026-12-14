@@ -590,7 +590,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "est.cerro": "cerró {f}",
   "est.seJunta": "Se junta desde {c}: todavía no cerró ninguna semana.",
   "est.sustituciones": "Pasadas a agy por cupo",
-  "est.sustitucionesSub": "veces en el período",
+  "est.sustitucionesSub": "Veces en el período",
   "est.sustitucion": "{de} → {a}",
   "est.sustitucionesNota": "Un -m de Claude que pa corrió por agy porque allá había más cupo libre. Con --exacto corre tal cual.",
   "est.costo": "Equivalente a precio de API",
