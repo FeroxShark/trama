@@ -12,8 +12,10 @@ import {
   destino,
   disposicionAcople,
   divisorPanelInerte,
+  panelesDeTira,
   panelesEnZona,
   renglonesMenuPanel,
+  zonaDe,
   zonaTodoPlegado,
   type CajaRelativa,
   type Destino,
@@ -32,6 +34,8 @@ export type PanelDef = {
   /** Un número en el encabezado (lo que espera a la persona); sin él o en 0 no se muestra. `contadorEtiqueta` lo dice con palabras. */
   contador?: number;
   contadorEtiqueta?: string;
+  /** Sólo con el panel en la tira plegada de un costado: lo que pasa adentro sin desplegarlo (con ícono y palabras). */
+  indicador?: ReactNode;
 };
 
 export type AcopleProps = {
@@ -541,12 +545,20 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
     });
   };
 
+  /** «Misión» cerrada sigue en la tira: tocarla la abre primera y desplegada (en ventana angosta, en su cajón). */
+  const abrirDesdeTira = (id: PanelId) => {
+    ctrl.abrir(id, true);
+    ctrl.mover(id, "der", 0);
+    if (forzadoTira.der) setCajon({ id, zona: "der" });
+  };
+
   const renderPanel = (id: PanelId, zona: Zona) => {
     const def = paneles[id];
     if (!def) return null;
     const enTiraForzada = (zona === "izq" || zona === "der") && forzadoTira[zona];
     const abiertoEnCajon = enTiraForzada && cajon?.id === id;
-    const plegado = enTiraForzada ? !abiertoEnCajon : acople.plegados.includes(id);
+    const cerrado = zonaDe(acople, id) === null;
+    const plegado = enTiraForzada ? !abiertoEnCajon : cerrado || acople.plegados.includes(id);
     const horizontal = zona === "abajo";
     const peso = acople.partes[id] ?? 1;
     const estiloPanel = enTiraForzada || plegado
@@ -579,15 +591,16 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
         <header
           className="acople-panel-cab"
           onPointerDown={(e) => {
-            if (!enTiraForzada) iniciarArrastrePanel(e, id);
+            if (!enTiraForzada && !cerrado) iniciarArrastrePanel(e, id);
           }}
           onClick={(e) => {
             if (!enTiraForzada || (zona !== "izq" && zona !== "der")) return;
             if ((e.target as HTMLElement).closest("button")) return;
-            alternarCajon(id, zona);
+            if (cerrado) abrirDesdeTira(id);
+            else alternarCajon(id, zona);
           }}
           onDoubleClick={(e) => {
-            if (!enTiraForzada && !(e.target as HTMLElement).closest("button")) plegar(id);
+            if (!enTiraForzada && !cerrado && !(e.target as HTMLElement).closest("button")) plegar(id);
           }}
         >
           <span className="acople-agarradera" aria-hidden>
@@ -597,6 +610,7 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             {def.icono}
           </span>
           <h2 className="acople-panel-tit">{def.titulo}</h2>
+          {zona !== "abajo" && enTira[zona] ? def.indicador : null}
           {def.contador ? (
             <span className="acople-panel-cuenta" role="img" aria-label={def.contadorEtiqueta ?? String(def.contador)}>
               {def.contador}
@@ -613,7 +627,8 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             aria-label={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })}
             title={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })}
             onClick={() => {
-              if (enTiraForzada && (zona === "izq" || zona === "der")) alternarCajon(id, zona);
+              if (cerrado) abrirDesdeTira(id);
+              else if (enTiraForzada && (zona === "izq" || zona === "der")) alternarCajon(id, zona);
               else plegar(id);
             }}
           >
@@ -651,7 +666,7 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             <X size={15} strokeWidth={1.8} aria-hidden />
           </button>
         </header>
-        {enTiraForzada ? null : (
+        {enTiraForzada || cerrado ? null : (
           <div className="acople-panel-cuerpo" hidden={plegado}>
             {def.contenido}
           </div>
@@ -728,9 +743,10 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
   };
 
   const renderListaZona = (zona: Zona) => {
-    const ids = zonasVisibles[zona];
+    const tiraDer = zona === "der" && enTira.der;
+    const ids = tiraDer ? panelesDeTira(acople, vivosVisibles) : zonasVisibles[zona];
     const horizontal = zona === "abajo";
-    const sinDivisor = (zona === "izq" || zona === "der") && forzadoTira[zona];
+    const sinDivisor = tiraDer || ((zona === "izq" || zona === "der") && forzadoTira[zona]);
     return ids.map((id, i) => {
       if (i === 0 || sinDivisor) return renderPanel(id, zona);
       const prevId = ids[i - 1];

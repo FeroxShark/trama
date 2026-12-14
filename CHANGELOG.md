@@ -8,6 +8,7 @@
 - Tablero: las pestañas «Te esperan | Todo» ya no salen pegadas (también en el celular).
 - Estadísticas: las barras de «Cuota» vuelven a llenarse según el porcentaje (salían grises y cortas).
 - Riel: «Uso» ya no repite en un renglón lo que dice la tabla; el motor con poco cupo lleva un triángulo y el detalle está al pasar el mouse.
+- Columna derecha plegada: «Misión» va primera (aunque la hayas cerrado), con las preguntas que te esperan y lo que está corriendo; «Cupo» y «Tablero» sólo si están abiertos.
 
 ## 0.3.64
 

@@ -8,6 +8,7 @@
 - Board: the “Waiting for you | All” tabs no longer run together (on phones too).
 - Statistics: the “Quota” bars fill up to their percentage again (they showed short and grey).
 - Rail: “Usage” no longer repeats in a sentence what the table shows; a low engine gets a triangle and the details are on hover.
+- Folded right column: “Mission” comes first (even if you closed it), with the questions waiting for you and what is running; “Quota” and “Board” only when open.
 
 ## 0.3.64
 

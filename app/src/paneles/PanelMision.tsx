@@ -26,7 +26,7 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, inicioMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { armarMision, estaEnMarcha, inicioMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
 import { opcionesDe } from "./panel-tablero-logica";
 import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
 import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
@@ -196,6 +196,47 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
     </aside>
   );
 });
+
+/**
+ * «Misión» plegada en la tira: las preguntas que esperan y lo que está corriendo, con las mismas cuentas que el panel abierto. Cada una con su
+ * ícono, su número y sus palabras (tooltip y lector de pantalla). Sin nada, no dibuja.
+ */
+export function IndicadorMision({ lider, hilos, slugs }: Pick<PropsMision, "lider" | "hilos" | "slugs">) {
+  useIdioma();
+  const ahora = useAhora();
+  const corridas = useMemo(() => (lider ? hilos.filter((h) => h.jefe_id === lider.id) : []), [hilos, lider?.id]);
+  const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
+  const { s: sesion } = useSesion(lider?.id ?? null, firma);
+  const tablero = useTableroVivo(true);
+  const preguntas = useMemo(
+    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina }).suyas.length,
+    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
+  );
+  if (!lider) return null;
+  // El permiso o la pregunta que el líder tiene abiertos en su chat también son algo que espera.
+  const esperan = preguntas + (lider.pide || lider.espera?.motivo === "pide" ? 1 : 0);
+  const marcha = corridas.filter(estaEnMarcha).length;
+  const corre = marcha > 0 || lider.ocupado;
+  if (!esperan && !corre) return null;
+  const textoEsperan = t(esperan === 1 ? "mision.pasos.espera" : "mision.pasos.esperan", { n: esperan });
+  const textoCorre = marcha ? t("mision.pasos.marcha", { n: marcha }) : t("mision.lider.trabajando");
+  return (
+    <span className="ms-tira">
+      {esperan ? (
+        <span className="ms-tira-dato" data-s="espera" role="img" aria-label={textoEsperan} data-tip={textoEsperan}>
+          <CircleHelp size={14} strokeWidth={2.2} aria-hidden />
+          {esperan}
+        </span>
+      ) : null}
+      {corre ? (
+        <span className="ms-tira-dato" data-s="marcha" role="img" aria-label={textoCorre} data-tip={textoCorre}>
+          <LoaderCircle size={14} strokeWidth={2.2} aria-hidden />
+          {marcha || null}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 // --- El medio -----------------------------------------------------------------------------------------------------------------------------------
 

@@ -598,3 +598,23 @@
     transition: none;
   }
 }
+
+/* «Misión» en la tira plegada: debajo de su ícono, lo que espera y lo que corre. */
+.ms-tira {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.ms-tira-dato {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--texto-2);
+  font-size: var(--letra-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.ms-tira-dato[data-s="espera"] {
+  color: var(--decision-texto);
+}

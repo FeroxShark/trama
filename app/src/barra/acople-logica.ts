@@ -94,6 +94,17 @@ export function zonaDe(a: Acople, panel: PanelId): Zona | null {
   return null;
 }
 
+/**
+ * Lo que muestra la columna derecha plegada: «Misión» primero (aunque esté cerrada, para volver a ella) y, del resto, sólo lo abierto.
+ * Con «Misión» en otra zona no se repite, y sin nada abierto a la derecha no hay tira.
+ */
+export function panelesDeTira(a: Acople, vivos: readonly PanelId[]): PanelId[] {
+  const abiertos = a.zonas.der.filter((p) => vivos.includes(p));
+  const zona = zonaDe(a, "mision");
+  if (!abiertos.length || !vivos.includes("mision") || (zona !== null && zona !== "der")) return abiertos;
+  return ["mision", ...abiertos.filter((p) => p !== "mision")];
+}
+
 /** Acomodo inicial de fábrica: a la derecha sólo «Misión», que integra lo de los otros tres (se abren desde el menú de paneles). */
 export function acopleDeFabrica(): Acople {
   return {

@@ -324,6 +324,8 @@ const CAPTURAS = [
   "acople-demo-movido",
   "acople-app",
   "acople-app-movido",
+  // La columna derecha plegada: «Misión» (cerrada, con su indicador), «Cupo» y «Tablero» (`HILOS_VARIANTE=abierta`, sin cerrar «Misión»).
+  "acople-app-tira",
   "acople-cupo",
   // El panel acoplable «Tablero» abierto, con las preguntas, las esperas y los pendientes del proyecto del chat (`HILOS_VARIANTE=vacio` sin nada).
   "acople-tablero",

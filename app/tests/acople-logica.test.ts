@@ -14,6 +14,7 @@ import {
   destino,
   mover,
   normalizar,
+  panelesDeTira,
   redimensionar,
   repartir,
   zonaDe,
@@ -519,5 +520,15 @@ describe("Misión: el panel de fábrica", () => {
     assert.equal(a.cerrados.mision, "der");
     const b = abrir(acopleDeFabrica(), "contexto");
     assert.deepEqual(normalizar(JSON.parse(JSON.stringify(b))).zonas, b.zonas);
+  });
+
+  test("la tira derecha plegada lleva «Misión» primero, aunque esté cerrada, y del resto sólo lo abierto", () => {
+    const vivos = PANELES;
+    const sueltos = cerrar(acopleClasico(), "contexto");
+    assert.deepEqual(panelesDeTira(sueltos, vivos), ["mision", "cupo", "tablero"], "«Misión» cerrada vuelve a estar a mano");
+    assert.deepEqual(panelesDeTira(mover(sueltos, "mision", "der"), vivos), ["mision", "cupo", "tablero"], "abierta al final, se muestra primera");
+    assert.deepEqual(panelesDeTira(cerrar(sueltos, "cupo"), vivos), ["mision", "tablero"], "«Cupo» cerrado no está");
+    assert.deepEqual(panelesDeTira(mover(sueltos, "mision", "izq"), vivos), ["cupo", "tablero"], "en otra zona no se repite");
+    assert.deepEqual(panelesDeTira(cerrar(acopleDeFabrica(), "mision"), vivos), [], "sin nada abierto a la derecha no hay tira");
   });
 });
