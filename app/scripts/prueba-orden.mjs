@@ -206,7 +206,11 @@ async function abrir() {
   async function tecla(key, modifiers = 0) {
     const windowsVirtualKeyCode = { Escape: 27, Enter: 13, Home: 36, End: 35, ArrowUp: 38, ArrowDown: 40 }[key] ?? key.toUpperCase().charCodeAt(0);
     const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
-    for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+    const datos = { key, code, windowsVirtualKeyCode, modifiers };
+    // Con el foco en un botón, Chromium necesita el retorno de Enter para disparar el clic nativo.
+    const text = key === "Enter" ? "\r" : undefined;
+    await cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...datos, text });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...datos });
   }
   return { cdp, en, hasta, tecla, caja, raton, llevar, soltar, foto, lideresDe, carpetas, abierto, arrastrando, cerrar };
 }
@@ -449,6 +453,10 @@ try {
     await a.tecla(tecla);
     ok(await a.hasta(conFoco, `foco en fila ${i + 1}`, ids[i]), `${tecla} deja la fila ${i + 1} enfocada y a la vista`);
   };
+  const abrirFila = async (i, zona) => {
+    await a.tecla("Enter");
+    ok(await a.hasta((id) => !!document.querySelector(`[data-fila="${id}"] .wbtn[data-activa]`), "fila abierta", ids[i]), `Enter abre la fila ${i + 1} en ${zona}`);
+  };
   await recorrer("ArrowDown", 0);
   await recorrer("End", 200);
   for (const zona of ["der", "izq"]) {
@@ -457,9 +465,10 @@ try {
     await recorrer("ArrowUp", 199);
     await recorrer("Home", 0);
     await recorrer("ArrowDown", 1);
+    // La última no debe seguir abierta de la zona anterior cuando probamos Enter de nuevo.
+    await abrirFila(1, zona);
     await recorrer("End", 200);
-    await a.tecla("Enter");
-    ok(await a.hasta((id) => !!document.querySelector(`[data-fila="${id}"] .wbtn[data-activa]`), "fila abierta", ids[200]), `Enter abre la fila 201 en ${zona}`);
+    await abrirFila(200, zona);
   }
 } finally {
   await a?.cerrar();
