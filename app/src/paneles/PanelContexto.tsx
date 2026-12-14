@@ -329,7 +329,7 @@ function Veredicto({ it, cat }: { it: Item; cat: Categoria }) {
 /** Los días que mira el historial de usos (electron/skills-catalogo.ts, `DIAS_USOS`). */
 const DIAS = 30;
 
-function FilaItem({ it, uid, foco, estimado, cat, hijo }: { it: Item; uid: string; foco: boolean; estimado: boolean; cat?: Categoria; hijo?: boolean }) {
+function FilaItem({ it, uid, foco, estimado, cat, hijo, tabla }: { it: Item; uid: string; foco: boolean; estimado: boolean; cat?: Categoria; hijo?: boolean; tabla?: boolean }) {
   const { apagados } = useContext(Acc);
   const [hijos, setHijos] = useState(false);
   const [texto, setTexto] = useState(false);
@@ -346,21 +346,22 @@ function FilaItem({ it, uid, foco, estimado, cat, hijo }: { it: Item; uid: strin
           ? null
           : it.nombre || null
         : it.detalle;
+  const interruptor = it.sis || it.cortados !== null ? <span className="cp-sw-hueco" /> : <Interruptor x={it.apaga} nombre={nombre} protegida={it.protegida} />;
   return (
-    <li id={`${uid}-${it.clave}`} className="cp-it" data-apagado={apagado ? "" : undefined} data-foco={foco ? "" : undefined} data-fantasma={it.fantasma ? "" : undefined}>
-      <div className="cp-it-nom">
+    <li id={`${uid}-${it.clave}`} role={tabla ? "row" : undefined} className="cp-it" data-apagado={apagado ? "" : undefined} data-foco={foco ? "" : undefined} data-fantasma={it.fantasma ? "" : undefined}>
+      <div className="cp-it-nom" role={tabla ? "rowheader" : undefined} data-tip={tabla ? (detalle ? `${nombre} · ${detalle}` : nombre) : undefined}>
         <b>{nombre}</b>
-        {detalle ? (
+        {detalle && !tabla ? (
           <Tooltip texto={detalle}>
             <small>{detalle}</small>
           </Tooltip>
         ) : null}
       </div>
-      <span className="cp-num" data-tip={apagado ? t("ctxp.noSuma") : estimado ? t("ctxp.estimado") : undefined}>
+      <span className="cp-num" role={tabla ? "cell" : undefined} data-tip={apagado ? t("ctxp.noSuma") : estimado ? t("ctxp.estimado") : undefined}>
         {it.tokens === null ? (it.fantasma ? "—" : t(it.diferida ? "ctxp.soloNombre" : "ctxp.sinTokens")) : `${estimado ? "≈" : ""}${miles(it.tokens)}`}
       </span>
-      {it.sis || it.cortados !== null ? <span className="cp-sw-hueco" /> : <Interruptor x={it.apaga} nombre={nombre} protegida={it.protegida} />}
-      <div className="cp-it-det">
+      {tabla ? <span className="cp-it-control" role="cell">{interruptor}</span> : interruptor}
+      {tabla ? null : <div className="cp-it-det">
         {/* Con veredicto, su razón ya dice los usos (o que nunca, o que la carga un hook): no se repite. Sin veredicto (apagada, hija de un MCP) sigue el uso de siempre. */}
         {cat && !hijo && !apagado && veredictoDe({ ...it, cat }) ? <Veredicto it={it} cat={cat} /> : <Uso it={it} />}
         {it.sis ? <Ayuda k={ayudaSis(it)} nombre={nombre} /> : null}
@@ -397,7 +398,7 @@ function FilaItem({ it, uid, foco, estimado, cat, hijo }: { it: Item; uid: strin
             {texto ? t("ctxp.ocultarTexto") : t("ctxp.verTexto")}
           </button>
         ) : null}
-      </div>
+      </div>}
       {texto && it.texto ? (
         <div id={idTexto} className="cp-texto">
           <pre tabIndex={0} aria-label={t("ctxp.textoDe", { nombre })}>
@@ -456,27 +457,48 @@ function useAutoCompact(): number | null {
   return useSyncExternalStore(suscribirUmbral, umbralLeido).autoCompact;
 }
 
+const CATEGORIAS_ABIERTAS: readonly Categoria[] = ["mcp", "skills", "memoria"];
+const FILAS_INICIALES = 3;
+const PESADAS = 5;
+
 /** El desglose entero de uno: resumen, barra, mapa y las categorías con sus ítems. `lider`: si es el de un líder, deja compactarlo; `sub`: es el de un subagente (no se compacta). */
-function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; uid: string; inicial?: Categoria | null; lider?: Lider | null; alRefrescar: () => void; sub?: boolean }) {
+function Detalle({ d, uid, inicial, lider, alRefrescar, sub, tabla = false }: { d: Desglose; uid: string; inicial?: Categoria | null; lider?: Lider | null; alRefrescar: () => void; sub?: boolean; tabla?: boolean }) {
   const { protegidas, apagados, recientes } = useContext(Acc);
-  const [abierta, setAbierta] = useState<Categoria | null>(inicial ?? null);
+  const [abiertas, setAbiertas] = useState<ReadonlySet<Categoria>>(() => new Set(tabla ? CATEGORIAS_ABIERTAS : inicial ? [inicial] : []));
+  const [extendidas, setExtendidas] = useState<ReadonlySet<Categoria>>(new Set());
+  const alternar = (id: Categoria) => setAbiertas((v) => {
+    const n = new Set(tabla ? v : []);
+    if (v.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
   const [foco, setFoco] = useState<string | null>(null);
-  const cats = useMemo(() => categorias(d, apagados), [d, apagados]);
+  const cats = useMemo(() => {
+    const medidas = categorias(d, apagados);
+    if (!tabla) return medidas;
+    const neto = new Map(medidas.map((c) => [c.id, c]));
+    // Una categoría que llegó a cero sigue a mano para volver a prender sus piezas.
+    const filas = categorias(d).map((c) => neto.get(c.id) ?? { ...c, tokens: 0, pct: 0 });
+    const sistema = filas.findIndex((c) => c.id === "sistema");
+    const mcp = filas.findIndex((c) => c.id === "mcp");
+    if (sistema > mcp && mcp !== -1) filas.splice(mcp, 0, ...filas.splice(sistema, 1));
+    return filas;
+  }, [d, apagados, tabla]);
   const autoCompact = useAutoCompact();
   const lec = lecturaUsada(d, apagados, autoCompact);
   const frac = lec === null ? null : lec.pct / 100;
   const usado = usadoNeto(d, apagados);
   const total = d.ventana ?? d.usado ?? 0;
   const compactar = useCompactar(lider ?? null, d, alRefrescar);
-  const fijo = useMemo(() => (motivoDe(d) ? null : resumenFijo(d, { apagados, recientes }, protegidas)), [d, apagados, recientes, protegidas]);
+  const fijo = useMemo(() => (tabla || motivoDe(d) ? null : resumenFijo(d, { apagados, recientes }, protegidas)), [d, apagados, recientes, protegidas, tabla]);
   const elegir = useCallback((c: Categoria, clave: string | null) => {
-    setAbierta(c);
+    setAbiertas(new Set([c]));
     setFoco(clave);
   }, []);
   // Al venir de un bloque, el ítem se ve sin tener que buscarlo en la lista.
   useEffect(() => {
     if (foco) document.getElementById(`${uid}-${foco}`)?.scrollIntoView({ block: "nearest" });
-  }, [foco, abierta, uid]);
+  }, [foco, abiertas, uid]);
   // Captura `contexto-prefacio-codex`: baja hasta las partes del prefacio, que quedan debajo del anillo y el mapa.
   useEffect(() => {
     if (MODO.captura !== "contexto-prefacio-codex" || inicial !== "prefacio") return;
@@ -494,8 +516,24 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
     e.preventDefault();
     menuMensajes();
   };
+  const pct = frac === null ? null : Math.round(frac * 100);
+  const aro = pct === null ? null : (
+    <svg className="cp-anillo" viewBox="0 0 36 36" aria-hidden>
+      <circle className="cp-anillo-pista" cx="18" cy="18" r="15" pathLength="100" />
+      <circle className="cp-anillo-arco" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${Math.min(100, pct)} 100`} />
+    </svg>
+  );
+  const filas = cats.map((c) => {
+    const crudo = d.categorias.filter((x) => x.id === c.id && !x.diferido).reduce((n, x) => n + x.tokens, 0);
+    const items = CON_ITEMS.has(c.id) ? ordenarPorVeredicto(itemsDe(d, c.id, protegidas, { apagados, recientes, tokensCat: crudo }), c.id) : [];
+    return { c, items };
+  });
+  const pesadas = tabla
+    ? filas.flatMap(({ c, items }) => items.filter((it) => (it.tokens ?? 0) > 0 && !it.diferida && it.sis !== "resto" && !(it.apaga && apagados && estaApagado(apagados, it.apaga))).map((it) => ({ c, it })))
+        .sort((a, b) => (b.it.tokens ?? 0) - (a.it.tokens ?? 0)).slice(0, PESADAS)
+    : [];
   return (
-    <div className="cp-det">
+    <div className="cp-det" data-tabla={tabla ? "" : undefined}>
       <div className="cp-det-izq">
       {fijo && fijo.fijo > 0 ? (
         <div className="cp-fijo">
@@ -513,26 +551,21 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
       ) : null}
       {usado !== null && d.ventana ? (
         <div className="cp-ventana" data-nivel={lec?.nivel === "rojo" ? "lleno" : lec?.nivel === "ambar" ? "casi" : undefined}>
-          {frac !== null ? (
-            <svg className="cp-anillo" viewBox="0 0 36 36" aria-hidden>
-              <circle className="cp-anillo-pista" cx="18" cy="18" r="15" pathLength="100" />
-              <circle className="cp-anillo-arco" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${Math.min(100, Math.round(frac * 100))} 100`} />
-            </svg>
-          ) : null}
+          {tabla && pct !== null ? (
+            <div className="cp-aro-tabla">
+              {aro}
+              <b aria-hidden>{pct} %</b>
+            </div>
+          ) : aro}
           <p className="cp-uso-total">
-            {frac !== null ? (
-              <>
-                <span className="cp-sr">{t("ctxp.pctVentana", { pct: Math.round(frac * 100) })}</span>
-                <b className="cp-pct-grande" aria-hidden>
-                  {Math.round(frac * 100)} %
-                </b>
-              </>
-            ) : null}
+            {pct !== null ? <span className="cp-sr">{t("ctxp.pctVentana", { pct })}</span> : null}
+            {!tabla && pct !== null ? <b className="cp-pct-grande" aria-hidden>{pct} %</b> : null}
             <span className="cp-num" data-tip={lec && lec.umbral < d.ventana ? t("ctxp.ventanaModelo", { ventana: miles(d.ventana) }) : undefined}>
               {d.estimado ? <span data-tip={t("ctxp.estimado")}>≈</span> : null}
               {t("ctxp.usadoDe", { usado: miles(usado), ventana: miles(lec?.umbral ?? d.ventana) })}
               {d.ventanaEstimada ? <span data-tip={t("ctxp.ventanaSupuesta")}>*</span> : null}
             </span>
+            {tabla && autoCompact ? <Info>{t("mision.contexto.compactaSola")}</Info> : null}
             {lec && lec.nivel !== "normal" ? <span className="cp-nivel">{t(lec.nivel === "rojo" ? "ctxp.ventanaLlena" : "ctxp.ventanaCasi")}</span> : null}
           </p>
         </div>
@@ -543,43 +576,67 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
       ) : null}
       {baja && d.usado !== null && usado !== null ? <p className="cp-nota">{t("ctxp.sinLoApagado", { medido: miles(d.usado), neto: miles(usado) })}</p> : null}
       {d.desactualizado && d.medidoEn ? <p className="cp-nota">{t("ctxp.medidoA", { hora: new Date(d.medidoEn).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}</p> : null}
-      <Barra cats={cats} d={d} />
-      <Mapa d={d} apagados={apagados} alElegir={elegir} alMenu={lider ? menuMensajes : undefined} />
+      <Barra cats={tabla ? cats.filter((c) => c.tokens > 0) : cats} d={d} fina={tabla} />
+      {tabla ? null : <Mapa d={d} apagados={apagados} alElegir={elegir} alMenu={lider ? menuMensajes : undefined} />}
       </div>
-      <ul className="cp-cats">
-        {cats.map((c) => {
-          const crudo = d.categorias.filter((x) => x.id === c.id && !x.diferido).reduce((n, x) => n + x.tokens, 0);
-          const items = CON_ITEMS.has(c.id) ? ordenarPorVeredicto(itemsDe(d, c.id, protegidas, { apagados, recientes, tokensCat: crudo }), c.id) : [];
-          const abre = abierta === c.id;
+      <ul className="cp-cats" role={tabla ? "table" : undefined} aria-label={tabla ? t("mision.contexto.desglose") : undefined}>
+        {filas.map(({ c, items }) => {
+          const abre = abiertas.has(c.id);
           const idCuerpo = `${uid}-cat-${c.id}`;
+          const nombre = tabla && c.id === "sistema" ? t("mision.contexto.sistema") : nombreCat(c.id);
+          const cantidad = d.fuente === "previa" && c.id === "mcp" ? (
+            // Los MCP se conectan al arrancar: en la vista previa no tienen número (no es un cero).
+            <span className="cp-num" role={tabla ? "cell" : undefined} data-tip={t("ctxp.previa.mcp")}>{t("ctxp.previa.sinDato")}</span>
+          ) : (
+            <span className="cp-num" role={tabla ? "cell" : undefined} data-tip={c.estimado ? t("ctxp.estimado") : undefined}>
+              {c.estimado ? "≈" : ""}{miles(c.tokens)}
+            </span>
+          );
+          const mas = Math.max(0, items.length - FILAS_INICIALES);
+          const extendida = extendidas.has(c.id);
           return (
-            <li key={c.id} className="cp-cat" data-cat={c.id} data-abierta={abre ? "" : undefined}>
-              <div className="cp-cat-cab">
-                <h4 onContextMenu={c.id === "mensajes" && lider ? menuTitulo : undefined}>
-                  <button type="button" aria-expanded={abre} aria-controls={idCuerpo} data-tip={t("ctxp.verDetalle", { cat: nombreCat(c.id) })} onClick={() => setAbierta(abre ? null : c.id)}>
+            <li key={c.id} className="cp-cat" role={tabla ? "rowgroup" : undefined} data-cat={c.id} data-abierta={abre ? "" : undefined}>
+              <div className="cp-cat-cab" role={tabla ? "row" : undefined}>
+                <h4 role={tabla ? "rowheader" : undefined} onContextMenu={c.id === "mensajes" && lider ? menuTitulo : undefined}>
+                  <button type="button" aria-expanded={abre} aria-controls={abre ? idCuerpo : undefined} data-tip={t("ctxp.verDetalle", { cat: nombre })} onClick={() => alternar(c.id)}>
                     <i className="cp-color" aria-hidden />
-                    <span className="cp-cat-n">{nombreCat(c.id)}</span>
-                    {d.fuente === "previa" && c.id === "mcp" ? (
-                      // Los MCP se conectan al arrancar: en la vista previa no tienen número (no es un cero).
-                      <span className="cp-num" data-tip={t("ctxp.previa.mcp")}>
-                        {t("ctxp.previa.sinDato")}
-                      </span>
-                    ) : (
-                      <>
-                        <span className="cp-num" data-tip={c.estimado ? t("ctxp.estimado") : undefined}>
-                          {c.estimado ? "≈" : ""}
-                          {miles(c.tokens)}
-                        </span>
-                        <span className="cp-pct">{porcentaje(c.tokens, total)} %</span>
-                      </>
-                    )}
+                    <span className="cp-cat-n">{nombre}</span>
+                    {tabla ? null : cantidad}
+                    {!tabla && !(d.fuente === "previa" && c.id === "mcp") ? <span className="cp-pct">{porcentaje(c.tokens, total)} %</span> : null}
                     <ChevronRight size={14} strokeWidth={2} className="cp-chev" aria-hidden />
                   </button>
                 </h4>
-                <Ayuda k={`ctxp.ayuda.${c.id}`} nombre={nombreCat(c.id)} />
+                {tabla ? cantidad : null}
+                {tabla ? (
+                  <div role="cell" className="cp-it-control"><Ayuda k={`ctxp.ayuda.${c.id}`} nombre={nombre} /></div>
+                ) : <Ayuda k={`ctxp.ayuda.${c.id}`} nombre={nombre} />}
               </div>
-              {c.id === "mensajes" && !sub ? <FilaCompactar c={compactar} sinLider={!lider} /> : null}
-              {abre ? (
+              {c.id === "mensajes" && !sub && !tabla ? <FilaCompactar c={compactar} sinLider={!lider} /> : null}
+              {abre && tabla ? (
+                <>
+                  <ul id={idCuerpo} className="cp-items" role="presentation">
+                    {items.slice(0, extendida ? undefined : FILAS_INICIALES).map((it) => (
+                      <FilaItem key={it.clave} it={it} uid={`${uid}-${c.id}`} foco={false} estimado={c.estimado || d.estimado} tabla />
+                    ))}
+                  </ul>
+                  {mas ? (
+                    <div role="row" className="cp-tabla-mas">
+                      <span role="cell" aria-colspan={3}>
+                        <button type="button" className="cp-link" aria-expanded={extendida} aria-controls={idCuerpo} onClick={() => setExtendidas((v) => {
+                          const n = new Set(v);
+                          if (!n.delete(c.id)) n.add(c.id);
+                          return n;
+                        })}>
+                          {extendida ? t("mision.verMenos") : t("mision.verMas", { n: mas })}
+                        </button>
+                      </span>
+                    </div>
+                  ) : null}
+                  {!items.length ? (
+                    <div role="row"><p role="cell" aria-colspan={3} className="cp-nada">{t(`ctxp.catDesc.${c.id}` as "ctxp.catDesc.sistema")}</p></div>
+                  ) : null}
+                </>
+              ) : abre ? (
                 <div id={idCuerpo} className="cp-cuerpo">
                   {c.id === "prefacio" ? <p className="cp-nota">{t("ctxp.prefacio.nota")}</p> : null}
                   {c.id === "sistema" && d.sistema.some((p) => p.tipo === "prompt") ? <p className="cp-nota">{d.promptVersion ? t("ctxp.sis.notaVersion", { version: d.promptVersion }) : t("ctxp.sis.nota")}</p> : null}
@@ -606,6 +663,20 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
           );
         })}
       </ul>
+      {tabla ? <FilaCompactar c={compactar} sinLider={!lider} /> : null}
+      {pesadas.length ? (
+        <details className="cp-pesadas">
+          <summary>{t("mision.contexto.pesa")}</summary>
+          <ul>
+            {pesadas.map(({ c, it }) => (
+              <li key={`${c.id}-${it.clave}`}>
+                <span>{nombreSis(it.sis, it.nombre, it.detalle, it.seccion)}</span>
+                <b className="cp-num">{miles(it.tokens!)}</b>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {vacio ? <p className="cp-nada">{vacio}</p> : null}
     </div>
   );
@@ -931,9 +1002,10 @@ type Props = {
   alCerrar: () => void;
   alAbrirHilo: (id: string) => void;
   acoplado?: boolean;
+  enMision?: boolean;
 };
 
-type Pestana = "sesiones" | "skills" | "previa";
+type Pestana = "desglose" | "sesiones" | "skills" | "previa";
 
 // --- Vista previa: qué cargaría un líder o un worker nuevo -------------------------------------------------------------------------------
 
@@ -1101,10 +1173,11 @@ function VistaPreviaTab({ refresco }: { refresco: number }) {
   );
 }
 
-export const PanelContexto = memo(function PanelContexto({ lider, workers, alCerrar, alAbrirHilo, acoplado = false }: Props) {
+export const PanelContexto = memo(function PanelContexto({ lider, workers, alCerrar, alAbrirHilo, acoplado = false, enMision = false }: Props) {
   useIdioma();
   const angosto = useAngosto();
-  const [pestana, setPestana] = useState<Pestana>(MODO.captura === "contexto-panel-skills" ? "skills" : MODO.captura === "contexto-panel-previa" || MODO.captura === "contexto-auditoria" ? "previa" : "sesiones");
+  const [pestana, setPestana] = useState<Pestana>(MODO.captura === "contexto-panel-skills" ? "skills" : MODO.captura === "contexto-panel-previa" || MODO.captura === "contexto-auditoria" ? "previa" : enMision ? "desglose" : "sesiones");
+  const idTabs = useId();
   const [apagados, setApagados] = useState<VistaApagados | null>(null);
   const [pendientes, setPendientes] = useState<ReadonlySet<string>>(new Set());
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -1209,8 +1282,8 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   const pedido = usePedidoSub();
   useEffect(() => {
     if (!pedido) return;
-    consumirPedidoSub(pedido.n);
     if (pedido.sid !== sid) return;
+    consumirPedidoSub(pedido.n);
     setPestana("sesiones");
     setSubAbiertos((a) => new Set(a).add(pedido.id));
     setSubFoco(pedido.id);
@@ -1218,11 +1291,12 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   const deLider = lider ? cargas.get(lider.id) : undefined;
   const todos = useMemo(() => [...cargas.values()].map((c) => c.d).filter((d): d is Desglose => !!d), [cargas]);
 
-  const pestanas: [Pestana, string][] = [
+  const pestanas: [Pestana, "mision.contexto.desglose" | "ctxp.sesiones" | "ctxp.catalogo" | "ctxp.previa"][] = [
     ["sesiones", "ctxp.sesiones"],
     ["skills", "ctxp.catalogo"],
     ["previa", "ctxp.previa"],
   ];
+  if (enMision) pestanas.unshift(["desglose", "mision.contexto.desglose"]);
   const tecla = (e: KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = pestanas.findIndex(([k]) => k === pestana);
@@ -1260,17 +1334,18 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   const tablist = (
     <div className="cp-pestanas" role="tablist" aria-label={t("ctxp.pestanas")}>
       {pestanas.map(([k, etq]) => (
-        <button key={k} type="button" role="tab" id={`cp-tab-${k}`} data-pestana={k} aria-selected={pestana === k} aria-controls={`cp-pan-${k}`} tabIndex={pestana === k ? 0 : -1} onClick={() => setPestana(k)} onKeyDown={tecla}>
-          {t(etq as "ctxp.sesiones")}
+        <button key={k} type="button" role="tab" id={`${idTabs}-tab-${k}`} data-pestana={k} aria-selected={pestana === k} aria-controls={`${idTabs}-pan-${k}`} tabIndex={pestana === k ? 0 : -1} onClick={() => setPestana(k)} onKeyDown={tecla}>
+          {t(etq)}
         </button>
       ))}
     </div>
   );
 
+  const Marco = enMision ? "div" : "aside";
   return (
     <Acc.Provider value={acciones}>
-      <aside className="cs cp" aria-label={t("ctxp.titulo")} data-acoplado={acoplado ? "" : undefined}>
-        {acoplado ? null : (
+      <Marco className={enMision ? "cp cp-en-mision" : "cs cp"} aria-label={enMision ? undefined : t("ctxp.titulo")} data-acoplado={acoplado ? "" : undefined}>
+        {acoplado || enMision ? null : (
         <header className="cp-cab">
           <button type="button" className="lado" aria-label={angosto ? t("comun.aLista") : t("ctxp.ocultar")} data-tip={angosto ? t("comun.aLista") : t("ctxp.ocultar")} onClick={alCerrar}>
             {angosto ? <ArrowLeft size={18} strokeWidth={1.8} /> : <PanelRightClose size={16} strokeWidth={1.8} />}
@@ -1290,7 +1365,7 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
             {aviso?.texto}
           </p>
         </div>
-        {acoplado ? (
+        {acoplado || enMision ? (
           <div className="cp-barra-tabs">
             {tablist}
             {botonRefrescar}
@@ -1298,8 +1373,12 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
         ) : (
           tablist
         )}
-        <div className="cp-cuerpo-panel" role="tabpanel" id={`cp-pan-${pestana}`} aria-labelledby={`cp-tab-${pestana}`}>
-          {pestana === "sesiones" ? (
+        <div className="cp-cuerpo-panel" role="tabpanel" id={`${idTabs}-pan-${pestana}`} aria-labelledby={`${idTabs}-tab-${pestana}`}>
+          {pestana === "desglose" ? (
+            lider ? (
+              deLider?.d ? <Detalle key={lider.id} d={deLider.d} uid={`${idTabs}-desglose`} lider={lider} alRefrescar={refrescar} tabla /> : <Cargando carga={deLider} alReintentar={refrescar} />
+            ) : <p className="cp-nada">{t("ctxp.sinLider")}</p>
+          ) : pestana === "sesiones" ? (
             !lider ? (
               <p className="cp-nada">{t("ctxp.sinLider")}</p>
             ) : (
@@ -1310,7 +1389,7 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
                     <b>{lider.nombre || t("lider.sesionJefe")}</b>
                     {lider.modelo ? <small>{nombreModelo(modeloDe(lider.modelo) ?? lider.modelo)}</small> : null}
                   </h3>
-                  {deLider?.d ? <Detalle key={lider.id} d={deLider.d} uid={`l-${lider.id}`} lider={lider} alRefrescar={refrescar} inicial={MODO.captura === "contexto-panel-cat" ? "skills" : MODO.captura === "contexto-prefacio-codex" ? "prefacio" : null} /> : <Cargando carga={deLider} alReintentar={refrescar} />}
+                  {deLider?.d ? <Detalle key={lider.id} d={deLider.d} uid={`${idTabs}-l-${lider.id}`} lider={lider} alRefrescar={refrescar} inicial={MODO.captura === "contexto-panel-cat" ? "skills" : MODO.captura === "contexto-prefacio-codex" ? "prefacio" : null} /> : <Cargando carga={deLider} alReintentar={refrescar} />}
                 </section>
                 <section className="cp-sesion" aria-label={t("ctxp.workers", { n: workers.length })}>
                   <h3 className="cp-h">
@@ -1345,7 +1424,7 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
             <CatalogoSkills cat={cat} error={catError} alReintentar={() => setIntento((n) => n + 1)} desgloses={todos} />
           )}
         </div>
-      </aside>
+      </Marco>
     </Acc.Provider>
   );
 });

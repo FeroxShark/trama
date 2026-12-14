@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { anotarEn, armarTexto, cerrarEn, type Manual } from "../electron/cli/pa/sesion.ts";
 import { leerSesionTexto, SESION_VACIA } from "../electron/sesion-lider-texto.ts";
-import { armarMision, inicioMision, preguntasDeMision, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
+import { armarMision, guardarContextoAbierto, inicioMision, leerContextoAbierto, preguntasDeMision, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
@@ -24,6 +24,27 @@ function bitacora(): string {
   cerrarEn(m, 1, antes);
   return armarTexto({ nombre: "líder", id: "s1", dueno: "la persona", m, auto: { curso: [], espera: [], integrado: ["- atlas · 20261213-135800-1 · Bajar el modelo al bloquear · integrada 12-13 14:58"] }, ahora: AHORA });
 }
+
+describe("contexto de Misión", () => {
+  test("arranca abierto y recuerda si se plegó o se volvió a abrir", () => {
+    const datos = new Map<string, string>();
+    const almacen = {
+      getItem: (clave: string) => datos.get(clave) ?? null,
+      setItem: (clave: string, valor: string) => { datos.set(clave, valor); },
+    };
+    assert.equal(leerContextoAbierto(almacen), true);
+    guardarContextoAbierto(false, almacen);
+    assert.equal(leerContextoAbierto(almacen), false);
+    guardarContextoAbierto(true, almacen);
+    assert.equal(leerContextoAbierto(almacen), true);
+  });
+
+  test("si el almacenamiento falla, Contexto arranca abierto", () => {
+    const sinPermiso = () => { throw new Error("sin permiso"); };
+    assert.equal(leerContextoAbierto({ getItem: sinPermiso }), true);
+    assert.doesNotThrow(() => guardarContextoAbierto(false, { setItem: sinPermiso }));
+  });
+});
 
 describe("la bitácora en el panel", () => {
   test("objetivo, pendientes, integrado y hecho salen del archivo que escribe pa", () => {

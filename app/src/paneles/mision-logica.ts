@@ -6,6 +6,24 @@ import type { Item, Tablero } from "../datos/tablero.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 import { esDeCarpeta } from "./panel-tablero-logica.ts";
 
+const CLAVE_CONTEXTO = "trama.mision.contextoAbierto";
+
+export function leerContextoAbierto(almacen?: Pick<Storage, "getItem">): boolean {
+  try {
+    return (almacen ?? localStorage).getItem(CLAVE_CONTEXTO) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function guardarContextoAbierto(abierto: boolean, almacen?: Pick<Storage, "setItem">): void {
+  try {
+    (almacen ?? localStorage).setItem(CLAVE_CONTEXTO, abierto ? "1" : "0");
+  } catch {
+    // Sin almacenamiento, el estado sigue en la ventana hasta que se cierre.
+  }
+}
+
 /** Cuántas cosas de «Ya hecho» quedan a la vista: el resto, plegado. */
 export const TOPE_HECHO = 3;
 /** Sin objetivo anotado (o sin su hora), la misión son las últimas horas. */

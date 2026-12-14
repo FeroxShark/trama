@@ -1592,6 +1592,169 @@
   }
 }
 
+/* El desglose de Misión comparte los controles de Contexto, en filas llanas con una sola columna de cifras. */
+.cp-en-mision {
+  --c-herramientas: color-mix(in srgb, var(--acento) 80%, var(--capa-track));
+  --c-sistema: color-mix(in srgb, var(--acento) 65%, var(--capa-track));
+  --c-mcp: color-mix(in srgb, var(--acento) 52%, var(--capa-track));
+  --c-skills: color-mix(in srgb, var(--acento) 45%, var(--capa-track));
+  --c-memoria: color-mix(in srgb, var(--acento) 38%, var(--capa-track));
+  --c-agentes: var(--c-mcp);
+  --c-prefacio: var(--c-sistema);
+  --c-otro: var(--c-memoria);
+}
+.ms .cp-en-mision :is(.cp-arriba, .cp-barra-tabs) {
+  margin: 0;
+}
+.cp-en-mision .cp-arriba:not(:has(> p:not(:empty))) {
+  display: none;
+}
+.cp-en-mision .cp-cuerpo-panel {
+  gap: var(--esp-3);
+  overflow: visible;
+  padding: var(--esp-2) 0 0;
+}
+.cp-en-mision .cp-pestanas {
+  gap: var(--esp-3);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.cp-en-mision .cp-pestanas button {
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid transparent;
+  font-size: var(--letra-4);
+}
+.cp-en-mision .cp-pestanas button[aria-selected="true"] {
+  border-bottom-color: var(--borde-5);
+  background: transparent;
+  box-shadow: none;
+}
+.cp-en-mision :is(.cp-ventana, .cp-cats) {
+  --nivel: var(--acento);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cp-en-mision .cp-nivel {
+  padding: 0;
+  background: transparent;
+  color: var(--txt-2);
+}
+.cp-en-mision :is(.cp-barra i, .cp-color)[data-cat="reserva"],
+.cp-en-mision [data-cat="reserva"] .cp-color {
+  background: var(--borde-5);
+  box-shadow: none;
+}
+.cp-en-mision .cp-barra i[data-cat="libre"] {
+  min-width: 0;
+}
+.cp-en-mision .cp-sw[aria-checked="true"] .cp-sw-p {
+  color: var(--acento);
+}
+.cp-en-mision .cp-aro-tabla {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.cp-aro-tabla > * {
+  grid-area: 1 / 1;
+}
+.cp-aro-tabla b {
+  color: var(--txt-1);
+  font-size: var(--letra-7);
+  font-weight: 600;
+}
+.cp-en-mision .cp-det[data-tabla] {
+  gap: var(--esp-2);
+}
+.cp-en-mision [data-tabla] .cp-ventana {
+  margin-bottom: var(--esp-1-5);
+}
+.cp-en-mision [data-tabla] .cp-uso-total {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+}
+.cp-en-mision [data-tabla] .cp-nivel {
+  flex-basis: 100%;
+}
+.cp-en-mision [data-tabla] :is(.cp-cat-cab, .cp-it) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 2.5rem;
+  align-items: center;
+  gap: var(--esp-2-5);
+  min-height: 1.875rem;
+}
+.cp-en-mision [data-tabla] .cp-cat h4 {
+  min-width: 0;
+}
+.cp-en-mision [data-tabla] .cp-cat h4 button {
+  min-height: 1.875rem;
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+  padding: 0 var(--esp-1) 0 0;
+}
+.cp-en-mision [data-tabla] .cp-color {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radio-2);
+}
+.cp-en-mision [data-tabla] .cp-cat-cab > .cp-num {
+  color: var(--txt-1);
+  font-weight: 500;
+}
+.cp-en-mision [data-tabla] .cp-it {
+  padding: 0 0 0 var(--esp-4);
+  border-top: 1px solid var(--capa-div);
+  border-radius: 0;
+}
+.cp-en-mision [data-tabla] .cp-it-nom b {
+  color: var(--txt-3);
+  font-weight: 400;
+}
+.cp-en-mision [data-tabla] .cp-it-control {
+  display: grid;
+  justify-items: end;
+}
+.cp-en-mision [data-tabla] .cp-sw::before {
+  inset-block: 0;
+}
+.cp-en-mision [data-tabla] .cp-tabla-mas {
+  border-top: 1px solid var(--capa-div);
+  padding-left: var(--esp-4);
+}
+.cp-en-mision [data-tabla] .cp-link {
+  min-height: 1.875rem;
+}
+.cp-en-mision [data-tabla] .cp-compactar {
+  padding: var(--esp-1) 0 0;
+  border-top: 1px solid var(--capa-div);
+}
+.cp-pesadas {
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+}
+.cp-pesadas summary {
+  min-height: 1.875rem;
+  padding-block: var(--esp-1);
+  cursor: pointer;
+}
+.cp-pesadas ul {
+  display: grid;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-pesadas li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+
 .app[data-sin-consumo] > .cs,
 .app[data-sin-consumo] .ctx-boton,
 .app[data-sin-consumo] .acople-panel:is([data-panel="contexto"], [data-panel="mision"]),
