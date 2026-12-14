@@ -403,6 +403,20 @@
     min-height: 44px;
   }
 }
+/* En el celular «Limpiar» y «Analizar» ya miden 44px: sobran los márgenes propios
+   (dejaban un hueco vacío en el medio). La llave baja de renglón y queda a la izquierda, con los filtros. */
+@media (max-width: 640px) {
+  .pn .pn-limpiar {
+    margin-block: 0;
+  }
+  /* Son dos renglones de la misma zona: quedan a 8px entre toques, no a los 16px que separan bloques. */
+  .pn .pn-analista {
+    margin-top: calc(-1 * var(--esp-2));
+  }
+  .pn-auto-grupo {
+    margin-left: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .pn-limpiar-btn .pn-limpiar-flecha {
     transition: none;
