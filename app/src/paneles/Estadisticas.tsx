@@ -3,7 +3,7 @@
 // librerías de gráficos; cada sección nombra su ventana de tiempo, porque hay
 // cuatro (ver resumen.ts). La plata no se muestra salvo el costo equivalente por modelo (precios de API, no lo que se paga:
 // la suscripción no cobra por token; ver CostoPorModelo.tsx).
-import { ArrowDown, ArrowUp, ChevronRight, FoldVertical, Minus, RefreshCw, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, FoldVertical, Minus, Play, RefreshCw, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type Corrida, type Muestra, type Sustitucion } from "../datos/paneles";
@@ -75,6 +75,8 @@ export function Estadisticas() {
   const [dias, setDias] = useState<(typeof RANGOS)[number]>(MODO.captura === "estadisticas-30" ? 30 : 7);
   // Reintentar: otro pedido (el efecto depende de esto).
   const [intento, setIntento] = useState(0);
+  // «En qué se van los tokens» arranca plegado, salvo la captura que mira adentro o si el registro falla (para que el error se vea).
+  const [abierto, setAbierto] = useState(MODO.captura === "estadisticas-medido");
 
   useEffect(() => {
     let vivo = true;
@@ -200,39 +202,36 @@ export function Estadisticas() {
         </section>
       </div>
 
-      <section className="pn-sec">
-        <h2 className="pn-h">
-          {t("est.porDia", { n: dias })}
-          {r.conCompactaciones ? (
-            <Tooltip texto={t("est.compactSub")}>
-              <Pastilla icono={FoldVertical} tabIndex={0} className="est-h-fin">
-                {t(r.compactaciones === 1 ? "est.compact1" : "est.compactN", { n: r.compactaciones.toLocaleString(locale()) })}
-              </Pastilla>
-            </Tooltip>
-          ) : null}
-        </h2>
-        <Barras dias={r.porDia} valor={(d) => d.n} texto={String} tip={(d) => corridas(d.n)} ahora={ahora} />
-      </section>
+      <div className="est-caja">
+        <div className="est-par">
+          <section className="pn-sec">
+            <h2 className="pn-h">
+              {t("est.porDia", { n: dias })}
+              {r.conCompactaciones ? (
+                <Tooltip texto={t("est.compactSub")}>
+                  <Pastilla icono={FoldVertical} tabIndex={0} className="est-h-fin">
+                    {t(r.compactaciones === 1 ? "est.compact1" : "est.compactN", { n: r.compactaciones.toLocaleString(locale()) })}
+                  </Pastilla>
+                </Tooltip>
+              ) : null}
+            </h2>
+            <Barras dias={r.porDia} valor={(d) => d.n} texto={String} tip={(d) => corridas(d.n)} ahora={ahora} />
+          </section>
+          <Cuota q={fijo.cuota} ahora={ahora} desde={desde} />
+        </div>
+      </div>
 
-      <Cuota q={fijo.cuota} ahora={ahora} desde={desde} />
+      <PorProyecto partes={r.porProyecto} modelos={r.porModelo} />
 
-      <section className="pn-sec">
-        <h2 className="pn-h">{t("est.tokensDia")}</h2>
-        <Barras dias={fijo.sesenta} valor={(d) => d.tokens} texto={tokens} tip={(d) => t("est.tipTokens", { t: tokens(d.tokens), c: corridas(d.n) })} ahora={ahora} />
-        {desde !== null && inicioDia(desde) > fijo.sesenta[0].ts ? <div className="pn-nota">{t("est.hayDesde", { f: fecha(desde) })}</div> : null}
-      </section>
-
-      <section className="pn-sec">
-        <h2 className="pn-h">{t("est.espera", { n: dias })}</h2>
-        <EsperaDias dias={r.porDia} />
-      </section>
-
-      <PorModelo partes={r.porModelo} />
-      <Sustituciones filas={datos.sustituciones.filter((s) => s.ts >= ahora - dias * 86400)} />
-      <CostoPorModelo dias={dias} />
-      <PorProyecto partes={r.porProyecto} />
-
-      <Historial dias={dias} />
+      <div className="est-caja">
+        <div className="est-par est-par-b">
+          <CostoPorModelo dias={dias} alFallar={() => setAbierto(true)} />
+          <section className="pn-sec">
+            <h2 className="pn-h">{t("est.espera", { n: dias })}</h2>
+            <EsperaDias dias={r.porDia} />
+          </section>
+        </div>
+      </div>
 
       {evaluadas > 0 ? (
         <section className="pn-sec">
@@ -259,6 +258,20 @@ export function Estadisticas() {
           <div className="pn-nota">{t("est.bienNota")}</div>
         </section>
       ) : null}
+
+      <div className="est-pliegues">
+        <Pliegue titulo={t("est.tokensDia")}>
+          <section className="pn-sec">
+            <h2 className="pn-h">{t("est.tokensDia")}</h2>
+            <Barras dias={fijo.sesenta} valor={(d) => d.tokens} texto={tokens} tip={(d) => t("est.tipTokens", { t: tokens(d.tokens), c: corridas(d.n) })} ahora={ahora} />
+            {desde !== null && inicioDia(desde) > fijo.sesenta[0].ts ? <div className="pn-nota">{t("est.hayDesde", { f: fecha(desde) })}</div> : null}
+          </section>
+        </Pliegue>
+        <Pliegue titulo={t("est.masTokens")} abierto={abierto} alCambiar={setAbierto}>
+          <Historial dias={dias} />
+        </Pliegue>
+        <Sustituciones filas={datos.sustituciones.filter((s) => s.ts >= ahora - dias * 86400)} />
+      </div>
     </>
   );
 }
@@ -450,28 +463,16 @@ function AnilloCupo({ nombre, valor, vencido, hora }: { nombre: string; valor: n
   );
 }
 
-function PorModelo({ partes }: { partes: { familia: Familia; n: number; tokens: number }[] }) {
-  const total = partes.reduce((s, p) => s + p.tokens, 0);
-  if (!partes.length) return null;
+function Pliegue({ titulo, contador, abierto, alCambiar, children }: { titulo: string; contador?: number; abierto?: boolean; alCambiar?: (v: boolean) => void; children: ReactNode }) {
   return (
-    <section className="pn-sec">
-      <h2 className="pn-h">
-        {t("est.porModelo")} <span className="pn-h-sub">{t("est.porModeloSub")}</span>
-      </h2>
-      <div className="pn-pila pn-pila-m" aria-hidden="true">
-        {partes.map((p) => (
-          <i key={p.familia} data-m={p.familia} style={{ flexGrow: p.tokens }} />
-        ))}
-      </div>
-      <div className="pn-leyenda">
-        {partes.map((p) => (
-          <span key={p.familia} data-m={p.familia}>
-            {familia(p.familia)} <b>{total ? pct(p.tokens / total) : "—"}</b>
-            <em>{corridas(p.n)}</em>
-          </span>
-        ))}
-      </div>
-    </section>
+    <details className="est-pliegue" open={abierto} onToggle={alCambiar ? (e) => alCambiar(e.currentTarget.open) : undefined}>
+      <summary>
+        {titulo}
+        {contador !== undefined ? <b>{contador}</b> : null}
+        <ChevronRight size={14} strokeWidth={2} aria-hidden />
+      </summary>
+      <div className="est-pliegue-cuerpo">{children}</div>
+    </details>
   );
 }
 
@@ -487,25 +488,27 @@ function Sustituciones({ filas }: { filas: Sustitucion[] }) {
   }
   const partes = [...cuenta.values()].sort((x, y) => y.n - x.n);
   return (
-    <section className="pn-sec">
-      <h2 className="pn-h">
-        {t("est.sustituciones")} <span className="pn-h-sub">{t("est.sustitucionesSub")}</span>
-      </h2>
-      {partes.map((p) => (
-        <div key={`${p.de}→${p.a}`} className="pn-parte">
-          <span className="pn-parte-n">{t("est.sustitucion", { de: p.de, a: p.a })}</span>
-          <span className="pn-num">{p.n}</span>
-        </div>
-      ))}
-      <div className="pn-nota">{t("est.sustitucionesNota")}</div>
-    </section>
+    <Pliegue titulo={t("est.sustituciones")} contador={filas.length}>
+      <section className="pn-sec">
+        <h2 className="pn-h">
+          {t("est.sustituciones")} <span className="pn-h-sub">{t("est.sustitucionesSub")}</span>
+        </h2>
+        {partes.map((p) => (
+          <div key={`${p.de}→${p.a}`} className="pn-parte">
+            <span className="pn-parte-n">{t("est.sustitucion", { de: p.de, a: p.a })}</span>
+            <span className="pn-num">{p.n}</span>
+          </div>
+        ))}
+        <div className="pn-nota">{t("est.sustitucionesNota")}</div>
+      </section>
+    </Pliegue>
   );
 }
 
 /** Cuántos proyectos como mucho; lo demás se junta en "otros". */
 const TOPE = 8;
 
-function PorProyecto({ partes }: { partes: ReturnType<typeof resumir>["porProyecto"] }) {
+function PorProyecto({ partes, modelos: porModelo }: { partes: ReturnType<typeof resumir>["porProyecto"]; modelos: ReturnType<typeof resumir>["porModelo"] }) {
   const nombreProy = useNombreProyecto();
   const filas = partes.slice(0, TOPE);
   const resto = partes.slice(TOPE);
@@ -520,28 +523,42 @@ function PorProyecto({ partes }: { partes: ReturnType<typeof resumir>["porProyec
     });
   }
   const tope = Math.max(1, ...filas.map((p) => p.tokens));
+  const total = porModelo.reduce((s, p) => s + p.tokens, 0);
+  const mezcla = (p: (typeof filas)[number]) =>
+    FAMILIAS.filter((f) => p.modelos[f] > 0)
+      .map((f) => `${familia(f)} ${p.tokens ? pct(p.modelos[f] / p.tokens) : "—"}`)
+      .join(" · ");
   return (
     <section className="pn-sec">
-      <h2 className="pn-h">
-        {t("est.porProyecto")} <span className="pn-h-sub">{t("est.porProyectoSub")}</span>
+      <h2 className="pn-h est-h-leyenda">
+        {t("est.porProyecto")}
+        <Info>{t("est.porProyectoSub")}</Info>
+        <span className="pn-leyenda est-h-fin">
+          {porModelo.map((p) => (
+            <Tooltip key={p.familia} texto={t("est.porModeloTip", { t: tokens(p.tokens), c: corridas(p.n) })}>
+              <span data-m={p.familia} tabIndex={0}>
+                {familia(p.familia)} <b>{total ? pct(p.tokens / total) : "—"}</b>
+              </span>
+            </Tooltip>
+          ))}
+        </span>
       </h2>
       {filas.length === 0 ? <div className="pn-aviso">{t("est.sinPeriodo")}</div> : null}
       {filas.map((p) => (
         <div key={p.nombre} className="pn-parte">
           <span className="pn-parte-n">{nombreProy(p.nombre)}</span>
-          <div className="pn-apilada">
-            <div className="pn-pila pn-pila-m" style={{ width: `${(p.tokens / tope) * 100}%` }}>
-              {FAMILIAS.filter((f) => p.modelos[f] > 0).map((f) => (
-                <i key={f} data-m={f} style={{ flexGrow: p.modelos[f] }} />
-              ))}
+          <Tooltip texto={mezcla(p)}>
+            <div className="pn-apilada" role="img" aria-label={mezcla(p)} tabIndex={0}>
+              <div className="pn-pila pn-pila-m" style={{ width: `${(p.tokens / tope) * 100}%` }}>
+                {FAMILIAS.filter((f) => p.modelos[f] > 0).map((f) => (
+                  <i key={f} data-m={f} style={{ flexGrow: p.modelos[f] }} />
+                ))}
+              </div>
             </div>
-            <span className="pn-mix">
-              {FAMILIAS.filter((f) => p.modelos[f] > 0)
-                .map((f) => `${familia(f)} ${p.tokens ? pct(p.modelos[f] / p.tokens) : "—"}`)
-                .join(" · ")}
-            </span>
-          </div>
-          <span className="pn-num">{p.n}</span>
+          </Tooltip>
+          <Pastilla icono={Play} role="img" aria-label={corridas(p.n)} className="est-n">
+            {p.n}
+          </Pastilla>
           <span className="pn-num pn-tok">{tokens(p.tokens)}</span>
         </div>
       ))}

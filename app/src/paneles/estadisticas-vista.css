@@ -184,3 +184,102 @@
   color: var(--texto-3);
   font-weight: 400;
 }
+
+/* Dos tarjetas a la par cuando el panel da; si no, una debajo de la otra. */
+.est-par {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-4);
+}
+@container (min-width: 40rem) {
+  .est-par {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .est-par.est-par-b {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .est-par > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-par > .pn-sec {
+  display: flex;
+  min-width: 0;
+}
+/* Por proyecto: el reparto por modelo va en la cabecera; cada fila, nombre, barra, corridas y tokens. */
+.pn:not(.pn-ajustes, .pn-tablero) .pn-sec > .pn-h.est-h-leyenda {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.est-h-leyenda .pn-leyenda {
+  margin: 0;
+  font-size: var(--letra-4);
+  font-weight: 400;
+}
+.est-h-leyenda .pn-leyenda > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.pn .est-n {
+  justify-self: end;
+}
+/* Lo secundario, plegado: botones en fila; el abierto toma todo el ancho y muestra sus tarjetas. */
+.est-pliegues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.est-pliegue[open] {
+  flex-basis: 100%;
+}
+.est-pliegue summary {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3) 0 var(--esp-3-5);
+  border-radius: var(--r-cap);
+  background: var(--capa-card);
+  box-shadow: var(--vidrio-borde);
+  color: var(--texto);
+  cursor: pointer;
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  list-style: none;
+  transition: scale 120ms ease-out;
+}
+.est-pliegue summary::-webkit-details-marker {
+  display: none;
+}
+.est-pliegue summary:hover {
+  background: var(--capa-tile);
+}
+.est-pliegue summary:active {
+  scale: 0.97;
+}
+.est-pliegue summary:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.est-pliegue summary b {
+  color: var(--apagado);
+}
+.est-pliegue summary svg {
+  color: var(--apagado);
+}
+.est-pliegue[open] summary svg {
+  rotate: 90deg;
+}
+.est-pliegue-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  margin-top: var(--esp-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .est-pliegue summary:active {
+    scale: 1;
+  }
+}

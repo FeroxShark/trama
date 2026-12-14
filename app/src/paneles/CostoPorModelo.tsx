@@ -12,24 +12,26 @@ import { leerCambios } from "./precios-guardados";
 const usd = (x: number) =>
   `US$ ${x.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function CostoPorModelo({ dias }: { dias: 7 | 30 }) {
+export function CostoPorModelo({ dias, alFallar }: { dias: 7 | 30; alFallar: () => void }) {
   const [consulta, setConsulta] = useState<Consulta | null>(null);
   // Los precios se leen al montar: lo que se cambie en Ajustes se ve al volver a Estadísticas.
   const [tabla] = useState<Tabla>(() => tablaEfectiva(leerCambios()));
 
   useEffect(() => {
     let vivo = true;
-    // Si el registro falla, lo muestra Historial (más abajo); acá la sección simplemente no aparece.
+    // Si el registro falla, lo muestra Historial (más abajo, y `alFallar` abre su pliegue); acá la sección simplemente no aparece.
     fuentePaneles.historial(dias).then(
       (r) => {
-        if (vivo && r.version === VERSION && !("error" in r)) setConsulta(r);
+        if (!vivo) return;
+        if (r.version === VERSION && !("error" in r)) setConsulta(r);
+        else alFallar();
       },
-      () => {},
+      () => vivo && alFallar(),
     );
     return () => {
       vivo = false;
     };
-  }, [dias]);
+  }, [dias]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cuenta = useMemo(() => (consulta ? filasCosto(consulta.modelos, tabla) : null), [consulta, tabla]);
   const roles = useMemo(() => (consulta ? costoPorRol(consulta.roles, tabla) : null), [consulta, tabla]);
