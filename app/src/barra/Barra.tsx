@@ -111,8 +111,8 @@ import {
 } from "./arbol";
 import { tituloTarea } from "../../electron/titulo-tarea";
 import { armarArrastre, CARPETAS } from "./arrastre";
-import { asignacionAlMover, carpetaDeLiderNuevo, carpetasParaMover } from "./mover-logica";
-import { diferir, workerVivo, type Trabajador } from "./activas";
+import { asignacionAlMover, carpetaDeLiderNuevo, carpetasParaMover, lideresUbicados } from "./mover-logica";
+import { diferir, MOVIDO_MS, workerVivo, type Trabajador } from "./activas";
 import { control } from "./control";
 import { Fila, FilaLider, PliegueTerminados, RESORTE } from "./Fila";
 import { Subagentes } from "./Subagentes";
@@ -646,10 +646,18 @@ export function Barra() {
     () => todos.map((h) => ({ jefe_id: h.jefe_id ?? null, proyecto: dondeSeVe(h.proyecto, reemplazos), vivo: workerVivo({ estado: estadoVisto(h, optimista.get(h.id)), en_cola: h.en_cola }) })).filter((w) => w.vivo),
     [todos, optimista, reemplazos],
   );
-  const congelada = diferir({ ...mirando, menu: menu !== null });
+  // Cuántas veces se movió un chat desde la última calma: mientras no es 0, la lista no se congela (`diferir`).
+  const [movido, setMovido] = useState(0);
+  useEffect(() => {
+    if (!movido) return;
+    const id = setTimeout(() => setMovido(0), MOVIDO_MS);
+    return () => clearTimeout(id);
+  }, [movido]);
+  const congelada = diferir({ ...mirando, menu: menu !== null, movido: movido > 0 });
   const prioridad = usePrioridad(porPrioridad, lideresVistos, trabajadores, congelada);
   // El orden por lo último que se usó (o por nombre): la actividad también se congela mientras se mira la lista.
-  const recientes = useRecientes(true, lideresVistos, todos, convsCC, congelada);
+  const ubicados = useMemo(() => lideresUbicados(lideresVistos, mover, fijadas, reemplazos), [lideresVistos, mover, fijadas, reemplazos]);
+  const recientes = useRecientes(true, ubicados, todos, convsCC, congelada);
   // Sin polling: "en espera hace 30 min" se recalcula cuando cambia algo (datos, líderes, búsqueda).
   const arbolBruto = useMemo(
     () => armarArbol(todos, { optimista, lideres: lideresVistos, settleados, busqueda, mover, reemplazos, fijadas, ocultos, titulos, caidos, orden: nombres.orden, prioridad, recientes, sinActivas: true, ahora: Math.floor(Date.now() / 1000) }),
@@ -2040,7 +2048,13 @@ export function Barra() {
       return { ...n, proyectos, fijadas };
     });
     fuente.guardarProyecto(sid, slug);
+    setMovido((n) => n + 1);
   };
+  // La fila enfocada puede irse del DOM (se movió de proyecto, terminó) y React no avisa ese `blur`: sin esto la lista queda
+  // congelada hasta que algo vuelva a tomar y soltar el foco adentro.
+  useEffect(() => {
+    if (mirando.foco && !lista.current?.contains(document.activeElement)) setMirando((m) => ({ ...m, foco: false }));
+  });
 
   // Reordenar arrastrando (`arrastre.ts`): un líder dentro de su carpeta, o una carpeta entre las demás.
   // Se guarda la lista entera de ese grupo, ya sin los líderes y las carpetas que no existen más.
