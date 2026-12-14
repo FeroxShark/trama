@@ -182,6 +182,9 @@
 .acople-panel:not(.acople-cajon, [data-origen]) .lista .pliegue[data-abierto] {
   background: var(--fondo);
 }
+.acople-panel:is(.acople-cajon, [data-origen]) .proy-cab {
+  background: var(--sup-0);
+}
 
 .acople-panel-cab {
   display: flex;
@@ -300,6 +303,7 @@
   container: marco-cab / inline-size;
 }
 .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
+  /* Reserva el ancho de plegar, del menú y del agarre, más su separación y el margen derecho. */
   padding-right: 5.75rem;
 }
 /* Con el dedo no hay «pasar»: a la vista y de 44 px. */
@@ -315,6 +319,7 @@
     height: 2.75rem;
   }
   .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
+    /* La misma reserva con los tres controles táctiles de 44 px. */
     padding-right: 9.25rem;
   }
 }

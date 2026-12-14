@@ -1599,9 +1599,9 @@
   --c-mcp: color-mix(in srgb, var(--acento) 52%, var(--capa-track));
   --c-skills: color-mix(in srgb, var(--acento) 45%, var(--capa-track));
   --c-memoria: color-mix(in srgb, var(--acento) 38%, var(--capa-track));
-  --c-agentes: var(--c-mcp);
-  --c-prefacio: var(--c-sistema);
-  --c-otro: var(--c-memoria);
+  --c-agentes: color-mix(in srgb, var(--probar) 70%, var(--capa-track));
+  --c-prefacio: color-mix(in srgb, var(--ok) 60%, var(--capa-track));
+  --c-otro: color-mix(in srgb, var(--texto-5) 65%, var(--capa-track));
 }
 .ms .cp-en-mision :is(.cp-arriba, .cp-barra-tabs) {
   margin: 0;
@@ -1633,7 +1633,6 @@
   box-shadow: none;
 }
 .cp-en-mision :is(.cp-ventana, .cp-cats) {
-  --nivel: var(--acento);
   padding: 0;
   border-radius: 0;
   background: transparent;

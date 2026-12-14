@@ -733,6 +733,9 @@
   border-radius: var(--radio-1);
   background: var(--capa-tile);
 }
+[data-tema="claro"] .uso-barra {
+  background: var(--capa-track);
+}
 .uso-barra > i {
   position: absolute;
   inset: 0 auto 0 0;
@@ -1024,7 +1027,8 @@
 }
 .riel[data-marco] .ra-pas {
   justify-content: flex-start;
-  padding: 0 var(--esp-2) 0.25rem 5.75rem;
+  /* A la izquierda, deja lugar para el botón de la marca y el nombre Trama. */
+  padding: 0 var(--esp-2) var(--esp-1) 5.75rem;
 }
 @media (pointer: coarse) {
   .riel[data-marco] .riel-cab {
@@ -1043,6 +1047,7 @@
   }
   .riel[data-marco] .ra-pas {
     height: 2.75rem;
+    /* La marca táctil de 44 px desplaza el nombre. */
     padding-left: 6.5rem;
   }
 }
@@ -1097,7 +1102,7 @@
 }
 /* La columna va lisa sobre el fondo: las cabeceras fijas lo repiten (sólo para tapar lo que pasa por debajo), sin banda propia. Un proyecto
    se separa del otro por aire y por el peso de su nombre. */
-.riel[data-marco] :is(.proy-cab, .lista .pliegue[data-abierto]) {
+.riel[data-marco] .lista .pliegue[data-abierto] {
   background: var(--fondo-ventana);
 }
 .riel[data-marco] .barra-col .proy {

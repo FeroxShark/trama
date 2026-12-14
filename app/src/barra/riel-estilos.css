@@ -667,8 +667,8 @@
   display: flex;
   height: 1.75rem;
   align-items: center;
-  /* El mismo del panel: sin tinte, sólo para que las filas no se lean a través al pasar. */
-  background: var(--sup-0);
+  /* Repite el fondo de la ventana para tapar las filas al desplazarse, sin formar una banda. */
+  background: var(--fondo-ventana);
 }
 /* Lo que está abierto a la derecha vive en este proyecto: el nombre en negrita y una marca corta a la izquierda (forma, no color). */
 .proy[data-viendo] > .proy-cab::before {
@@ -1187,6 +1187,10 @@
 .lista .w > .fila.wbtn[data-activa] {
   background: var(--capa-tile);
   box-shadow: inset 0.1875rem 0 0 var(--hilo, var(--texto));
+}
+:where([data-tema="claro"]) .lista .fila[data-activa],
+:where([data-tema="claro"]) .lista .w > .fila.wbtn[data-activa] {
+  background: var(--sup-4);
 }
 .lista .fila[data-activa] .t {
   color: var(--texto);
