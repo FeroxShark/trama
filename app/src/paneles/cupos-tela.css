@@ -558,3 +558,33 @@
   align-items: center;
   gap: var(--esp-1-5);
 }
+
+/* --- Sin conectar: una fila de pastillas (logo y nombre) y, debajo, cómo se conecta la elegida --- */
+.cu-sueltos {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.cu-sueltos-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cu-sueltos-n {
+  color: var(--apagado);
+  font-size: var(--letra-4);
+}
+.cu-sueltos .apoyo-pastilla {
+  height: 2rem;
+  padding: 0 var(--esp-3) 0 var(--esp-2-5);
+  gap: var(--esp-1-5);
+}
+.cu-sueltos .apoyo-pastilla svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.cu-sueltos .cu-como .ui-btn {
+  height: 2rem;
+}

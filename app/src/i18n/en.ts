@@ -3968,7 +3968,6 @@ export const en = {
   "cu.tj.resPlan": "{plan} plan.",
   "cu.tj.resVentana": "{ventana} {pct}%",
   "cu.tj.sinDatos": "No quota data yet.",
-  "cu.tj.sinClaveCorto": "Without a key no model is offered.",
   "cu.tj.verDetalle": "See the details",
   "cu.tj.quitarDe": "Remove {nombre}",
   "pn.comoFunciona": "How it works",

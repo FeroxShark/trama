@@ -3954,7 +3954,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "cu.tj.resPlan": "Plan {plan}.",
   "cu.tj.resVentana": "{ventana} {pct} %",
   "cu.tj.sinDatos": "Todavía no hay datos de cupo.",
-  "cu.tj.sinClaveCorto": "Sin clave no se ofrece ningún modelo.",
   "cu.tj.verDetalle": "Ver el detalle",
   "cu.tj.quitarDe": "Quitar {nombre}",
   "pn.comoFunciona": "Cómo funciona",

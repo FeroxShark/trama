@@ -4,9 +4,9 @@
 // queda sin cupo). Trabaja sobre el borrador de AjustesModelos (nada se escribe hasta Guardar). Los textos que cambian con el tiempo ("vuelve en 20 h") los
 // escribe el reloj, no React.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, Package, RotateCcw, TrendingDown, TrendingUp, TriangleAlert, Unplug } from "lucide-react";
+import { Ban, CalendarClock, Check, ChevronDown, Clock, ExternalLink, Minus, Package, RotateCcw, TrendingDown, TrendingUp, TriangleAlert, Unplug, type LucideIcon } from "lucide-react";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
-import { LogoCaja, type Proveedor } from "../ui/logos";
+import { LogoCaja, LogoProveedor, type Proveedor } from "../ui/logos";
 import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { Logo } from "../hilo/Logos";
 import type { GrupoCupo, SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato";
@@ -231,28 +231,77 @@ function Chica({ id, opc, nombre, estado, plan, resumen, ayuda, abreCon = [], ch
   );
 }
 
-/** "Conectar": en el .exe abre la consola de login; en todos lados explica cómo se hace, sin prometer nada que no pasa solo. */
+/** En el .exe abre la consola de login de Claude o de Gemini; en los demás casos sólo quedan las instrucciones. */
+function abrirLogin(id: Proveedor, c: CuentaEstado | undefined) {
+  const puente = carcasa();
+  if (puente && (id === "claude" || id === "google") && c?.instalado) void puente.conectar(id === "claude" ? "claude" : "gemini");
+}
+
+/** Cómo se conecta, con «Volver a mirar». */
+const ComoConectar = ({ como, alMirar }: { como: string; alMirar: () => void }) => (
+  <div className="cu-como" role="status">
+    <span>{como}</span>
+    <Boton onClick={alMirar}>{t("cu.volverAMirar")}</Boton>
+  </div>
+);
+
+/** "Conectar": abre el login donde se puede y en todos lados explica cómo se hace, sin prometer nada que no pasa solo. */
 function Conectar({ id, c, como, alMirar }: { id: Proveedor; c: CuentaEstado | undefined; como: string; alMirar: () => void }) {
   const [abierto, setAbierto] = useState(false);
   if (c?.logueado) return null;
-  const puente = carcasa();
   return (
     <div className="cu-conectar">
       <Boton
         aria-expanded={abierto}
         onClick={() => {
           setAbierto((a) => !a);
-          if (puente && (id === "claude" || id === "google") && c?.instalado) void puente.conectar(id === "claude" ? "claude" : "gemini");
+          abrirLogin(id, c);
         }}
       >
         {t("cu.conectar")}
       </Boton>
-      {abierto ? (
-        <div className="cu-como" role="status">
-          <span>{como}</span>
-          <Boton onClick={alMirar}>{t("cu.volverAMirar")}</Boton>
-        </div>
-      ) : null}
+      {abierto ? <ComoConectar como={como} alMirar={alMirar} /> : null}
+    </div>
+  );
+}
+
+/** Un proveedor sin conectar: en la fila de pastillas. `alTocar` conecta; si no lo trae, se abre `panel` debajo de la fila. */
+type Suelto = { id: Proveedor; opc: string; nombre: string; tip: string; panel?: ReactNode; alTocar?: () => void; alAbrir?: () => void };
+
+// El logo de cada proveedor con la forma de ícono que pide `Pastilla`.
+const ICONO_PROV = Object.fromEntries(
+  (["claude", "google", "chatgpt", "opencode", "nvidia"] as const).map((id) => [id, (() => <LogoProveedor id={id} />) as unknown as LucideIcon]),
+) as Record<Proveedor, LucideIcon>;
+
+/** Los proveedores sin conectar, todos en una fila: logo y nombre; tocar uno lo conecta. */
+function Sueltos({ lista }: { lista: Suelto[] }) {
+  const [abierto, setAbierto] = useState<Proveedor | null>(null);
+  if (!lista.length) return null;
+  const sel = lista.find((s) => s.id === abierto);
+  return (
+    <div className="cu-sueltos">
+      <div className="cu-sueltos-fila" role="group" aria-label={t("cu.noConectado")}>
+        <span className="cu-sueltos-n">{t("cu.noConectado")}</span>
+        {lista.map((s) => (
+          <span key={s.id} data-opc={s.opc}>
+            <Tooltip texto={s.tip}>
+              <Pastilla
+                icono={ICONO_PROV[s.id]}
+                aria-label={`${t("cu.conectar")} ${s.nombre}`}
+                aria-expanded={s.alTocar ? undefined : s.id === abierto}
+                onClick={() => {
+                  if (s.alTocar) return s.alTocar();
+                  if (s.id !== abierto) s.alAbrir?.();
+                  setAbierto(s.id === abierto ? null : s.id);
+                }}
+              >
+                {s.nombre}
+              </Pastilla>
+            </Tooltip>
+          </span>
+        ))}
+      </div>
+      {sel?.panel ? <div className="cu-conectar">{sel.panel}</div> : null}
     </div>
   );
 }
@@ -541,6 +590,17 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
   const pGoogle = cuentasDe(lista, "google");
   const pChatgpt = cuentasDe(lista, "chatgpt");
 
+  const [opencode, setOpencode] = useState<EstadoOpencodeUi | null>(null);
+  const [nim, setNim] = useState<EstadoNim | null>(null);
+  const mirarOpencode = useCallback(() => {
+    void fuentePaneles.estadoOpencode().then((r) => vivo.current && setOpencode(r), () => undefined);
+  }, []);
+  useEffect(() => {
+    mirarOpencode();
+    void fuentePaneles.estadoNvidia().then((r) => vivo.current && setNim(r), () => undefined);
+  }, [mirarOpencode]);
+  const salto = useSyncExternalStore(suscribir, pendienteDeMostrar);
+
   const google: SuscripcionCupo | undefined = uso && !("error" in uso) ? suscripcionDe(uso.suscripciones, "google") : undefined;
   const chatgpt: SuscripcionCupo | undefined = uso && !("error" in uso) ? suscripcionDe(uso.suscripciones, "chatgpt") : undefined;
   const avisos = avisosTope(b, uso);
@@ -571,9 +631,44 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     </>
   );
 
+  // Sin conectar (sabiendo que no lo está y sin varias cuentas): no lleva tarjeta, va a la fila de pastillas.
+  const sinSesion = (c: CuentaEstado | undefined, perfiles: PerfilCuenta[]) => !!cuentas && !c?.logueado && perfiles.length <= 1;
+  const fuera = {
+    claude: sinSesion(cuentas?.claude, pClaude),
+    google: sinSesion(cuentas?.agy, pGoogle),
+    chatgpt: sinSesion(cuentas?.codex, pChatgpt),
+    // Los gratis de OpenCode andan sin sesión: sólo sale si no está instalado. El buscador que salta a su plan necesita la tarjeta.
+    opencode: opencode?.instalado === false && opencode.plan === "gratis" && cuentasDe(lista, "opencode").length <= 1 && salto?.opc !== "ajustes.ocPlan" && salto?.opc !== "cu.opencodeGo",
+    nvidia: nim?.hayClave === false && !(conDatos(uso) && uso.suscripciones?.some((x) => x.id === "nvidia-nim" && x.grupos?.length)),
+  };
+  const estadoDe = (c: CuentaEstado | undefined) => (c ? estadoProv(c).texto : t("cu.noInstalado"));
+  const panel = (como: string, proveedor?: ProveedorCuenta) => (
+    <>
+      <ComoConectar como={como} alMirar={mirar} />
+      {proveedor && lista ? <AgregarCuenta proveedor={proveedor} alCambiar={alCambiarCuentas} /> : null}
+    </>
+  );
+  const login = (id: Proveedor, opc: string, nombre: string, c: CuentaEstado | undefined, como: string, proveedor?: ProveedorCuenta): Suelto => ({
+    id,
+    opc,
+    nombre,
+    tip: estadoDe(c),
+    // Donde el login se abre solo (el .exe), el mismo toque lo abre y deja las instrucciones a la vista.
+    panel: panel(como, proveedor),
+    alAbrir: () => abrirLogin(id, c),
+  });
+  const sueltos: Suelto[] = [
+    ...(fuera.claude ? [login("claude", "cu.claude", t("cu.claude"), cuentas?.claude, t("cu.comoClaude"), "claude")] : []),
+    ...(fuera.google ? [login("google", "cu.google", t("cu.google"), cuentas?.agy, t("cu.comoGoogle"), "google")] : []),
+    ...(fuera.opencode ? [login("opencode", "cu.opencode", t("cu.opencode"), undefined, t("cu.comoOpencodeInstalar"), "opencode")] : []),
+    ...(fuera.chatgpt ? [login("chatgpt", "cu.chatgpt", t("cu.chatgpt"), cuentas?.codex, t(cuentas?.codex?.instalado ? "cu.comoCodex" : "cu.comoCodexInstalar"), pChatgpt.length ? "chatgpt" : undefined)] : []),
+    ...(fuera.nvidia ? [{ id: "nvidia" as const, opc: "cu.nvidia", nombre: t("cu.nvidia"), tip: t("cu.nvidia.sinClaveQue"), alTocar: () => irA("opencode", "ajustes.nimClave", true) }] : []),
+  ];
+
   return (
     <section className="cu-sec">
       <div className="cu-tarjetas">
+        {fuera.claude ? null : (
         <div data-opc="cu.claude" data-ancho="">
           <Tela
             id="claude"
@@ -603,8 +698,9 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
             }
           />
         </div>
+        )}
 
-        {pGoogle.length > 1 ? (
+        {fuera.google ? null : pGoogle.length > 1 ? (
           <div data-opc="cu.google" data-ancho="">
             <Tela
               id="google"
@@ -630,9 +726,9 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
           </Chica>
         )}
 
-        <TarjetaOpencode uso={uso} perfiles={cuentasDe(lista, "opencode")} lista={!!lista} alCambiar={alCambiarCuentas} detalleDe={detalleDe} />
+        {fuera.opencode ? null : <TarjetaOpencode e={opencode} mirarEstado={mirarOpencode} uso={uso} perfiles={cuentasDe(lista, "opencode")} lista={!!lista} alCambiar={alCambiarCuentas} detalleDe={detalleDe} />}
 
-        {pChatgpt.length > 1 ? (
+        {fuera.chatgpt ? null : pChatgpt.length > 1 ? (
           <div data-opc="cu.chatgpt" data-ancho="">
             <Tela
               id="chatgpt"
@@ -664,7 +760,8 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
           </Chica>
         )}
 
-        <TarjetaNvidia uso={uso} />
+        {fuera.nvidia ? null : <TarjetaNvidia e={nim} uso={uso} />}
+        <Sueltos lista={sueltos} />
       </div>
     </section>
   );
@@ -766,17 +863,16 @@ function PlanCuentaOpencode({ perfil, alCambiar }: { perfil: PerfilCuenta; alCam
  * `cuentas`, proveedor opencode: cada una con su carpeta de login), una fila por cuenta con su plan y su uso, como Claude o Google. El programa y la
  * clave de API siguen en Ajustes > OpenCode.
  */
-function TarjetaOpencode({ uso, perfiles, lista, alCambiar, detalleDe }: { uso: Uso | null; perfiles: PerfilCuenta[]; lista: boolean; alCambiar: () => void; detalleDe: (proveedor: ProveedorCuenta, perfiles: PerfilCuenta[], deSiempre: ReactNode, extra?: (p: PerfilCuenta) => ReactNode) => ReactNode }) {
+function TarjetaOpencode({ e, mirarEstado, uso, perfiles, lista, alCambiar, detalleDe }: { e: EstadoOpencodeUi | null; mirarEstado: () => void; uso: Uso | null; perfiles: PerfilCuenta[]; lista: boolean; alCambiar: () => void; detalleDe: (proveedor: ProveedorCuenta, perfiles: PerfilCuenta[], deSiempre: ReactNode, extra?: (p: PerfilCuenta) => ReactNode) => ReactNode }) {
   useIdioma();
-  const [e, setE] = useState<EstadoOpencodeUi | null>(null);
   const [v, setV] = useState<VistaPlanGo | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [errPlan, setErrPlan] = useState<string | null>(null);
   const vivo = useRef(true);
   const mirar = useCallback(() => {
-    void fuentePaneles.estadoOpencode().then((r) => vivo.current && setE(r), () => undefined);
+    mirarEstado();
     void fuentePaneles.planOpencode().then((r) => vivo.current && setV(r), () => undefined);
-  }, []);
+  }, [mirarEstado]);
   useEffect(() => {
     vivo.current = true;
     mirar();
@@ -922,14 +1018,8 @@ function TarjetaOpencode({ uso, perfiles, lista, alCambiar, detalleDe }: { uso: 
  * modelo) y si hay clave. Sin cupo diario: el límite es por minuto, y un 429 sólo enfría a ese modelo unos minutos. La clave, la prueba y los modelos que
  * se ofrecen están en Ajustes > OpenCode.
  */
-function TarjetaNvidia({ uso }: { uso: Uso | null }) {
+function TarjetaNvidia({ e, uso }: { e: EstadoNim | null; uso: Uso | null }) {
   useIdioma();
-  const [e, setE] = useState<EstadoNim | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    void fuentePaneles.estadoNvidia().then((r) => vivo && setE(r), () => undefined);
-    return () => void (vivo = false);
-  }, []);
   const s = conDatos(uso) ? uso.suscripciones?.find((x) => x.id === "nvidia-nim") : undefined;
   const estado: EstadoProv | null = e ? (e.hayClave ? { texto: t("cu.nvidia.conClave"), tono: "ok" } : { texto: t("cu.nvidia.sinClave") }) : null;
   return (
