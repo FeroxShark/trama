@@ -495,29 +495,6 @@
   .aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)):has(> .pn-val > .pn-sel > .ui-sw:only-child) > .pn-dato-id {
     flex: 1 1 0;
   }
-  /* Cierre ordenado: «[ 5 ] %» junto, a la derecha del nombre; si el valor no vale, el motivo baja a todo el ancho. */
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato:has(.pn-campo-fila) > .pn-dato-id {
-    flex: 1 1 0;
-  }
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato:has(.pn-campo-fila) > .pn-val,
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato > .pn-val > .pn-sel:has(> .pn-campo-fila) {
-    display: contents;
-  }
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-fila {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-fila > .pn-campo-num {
-    width: 5rem;
-    text-align: center;
-  }
-  /* El fondo del campo es el mismo de la tarjeta: sin este borde quedaba un número suelto. */
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-num:not(:focus-visible, [aria-invalid="true"]) {
-    box-shadow: var(--vidrio-borde);
-  }
-  .aj-raiz .aj-cat .pn-sec.cu-cierre .pn-error {
-    flex-basis: 100%;
-  }
   /* «Tu plan en cada suscripción»: el título no se pega al borde de su tarjeta. */
   .aj-raiz .aj-cat .pn-sec > .aj-grupo:first-child {
     margin-top: var(--esp-4);
@@ -630,6 +607,34 @@
   flex: 1 1 100%;
   min-width: 0;
   white-space: normal;
+}
+
+/* Cierre ordenado, en todos los anchos: nombre a la izquierda y control a la derecha en el mismo renglón (el nombre largo parte en dos);
+   «[ 5 ] %» junto; si el valor no vale, el motivo baja a todo el ancho. */
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato > .pn-dato-id {
+  flex: 1 1 0;
+}
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-nom {
+  white-space: normal;
+}
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato:has(.pn-campo-fila) > .pn-val,
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-dato > .pn-val > .pn-sel:has(> .pn-campo-fila) {
+  display: contents;
+}
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-fila {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-fila > .pn-campo-num {
+  width: 5rem;
+  text-align: center;
+}
+/* El fondo del campo es el mismo de la tarjeta: sin este borde quedaba un número suelto. */
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-campo-num:not(:focus-visible, [aria-invalid="true"]) {
+  box-shadow: var(--vidrio-borde);
+}
+.aj-raiz .aj-cat .pn-sec.cu-cierre .pn-error {
+  flex-basis: 100%;
 }
 
 /* --- «Modelos para workers»: una línea por modelo; el cupo, una vez por proveedor --- */
