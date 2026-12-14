@@ -906,7 +906,7 @@
 .lista .fila .pal[data-caido="murio"] {
   color: var(--fallo-texto);
 }
-/* Modelo y esfuerzo («Sonnet high»): gris, no pide nada. No cede: el título se corta antes. En la barra angosta, la inicial («S high»); la
+/* Modelo y esfuerzo («Sonnet high»): texto gris sin caja, no pide nada. No cede: el título se corta antes. En la barra angosta, la inicial («S high»); la
    forma larga queda para el lector de pantalla. */
 .lista .fila .chip-mod {
   display: inline-flex;
@@ -914,9 +914,6 @@
   flex: none;
   align-items: center;
   gap: var(--esp-1);
-  padding: 0 var(--esp-1-5) 0 var(--esp-1);
-  border-radius: var(--r-cap);
-  background: var(--capa-card);
   color: var(--apagado);
   font-size: var(--letra-2);
   white-space: nowrap;
@@ -985,12 +982,10 @@
   padding: 0 var(--esp-1-5);
   font-size: var(--letra-3);
 }
-/* El rayito con lo que le queda al caché: siempre a la vista (es lo que dice que retomarla sale barato). Vencido, "Uncached" y nada de píldora: sólo cede el lugar a los botones del hover. */
+/* El rayito con lo que le queda al caché: siempre a la vista (es lo que dice que retomarla sale barato), como texto sin caja. Vencido,
+   "Uncached" y sólo el anillo; cede el lugar a los botones del hover. */
 .lista .fila .cache {
   height: 1rem;
-  padding: 0 var(--esp-1-5);
-}
-.lista .fila .cache[data-frio] {
   padding: 0;
   background: none;
 }

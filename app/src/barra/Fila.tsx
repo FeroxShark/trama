@@ -203,7 +203,7 @@ function HiloVivo() {
 }
 
 /**
- * El chip gris de modelo y esfuerzo («Sonnet high»; en la barra angosta «S high», lo decide el CSS con las dos formas). El título se
+ * El modelo y esfuerzo en gris, sin caja («Sonnet high»; en la barra angosta «S high», lo decide el CSS con las dos formas). El título se
  * corta antes que él. La versión del modelo, en el tooltip.
  */
 function ChipMod({ c }: { c: ChipModelo | null }) {
