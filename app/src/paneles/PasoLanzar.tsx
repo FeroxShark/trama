@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useFoco } from "../foco";
+import { Info } from "../ui/apoyo";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
@@ -87,14 +88,14 @@ export function pasoAuditar(lanzar: PedidoLanzar["lanzar"], permitidos: Readonly
   pedirPaso({ clave: "auditar", modelos, modelo, effort: "high", esfuerzoDe: () => "high", soloModelo: true, lanzar });
 }
 
-const TEXTOS: Record<ClaveLanzar, { titulo: ClaveSola; ayuda: ClaveSola }> = {
-  actualizar: { titulo: "lanzar.actualizar.titulo", ayuda: "lanzar.actualizar.ayuda" },
-  analizar: { titulo: "lanzar.analizar.titulo", ayuda: "lanzar.analizar.ayuda" },
-  retomar: { titulo: "lanzar.retomar.titulo", ayuda: "lanzar.retomar.ayuda" },
-  arreglar: { titulo: "lanzar.arreglar.titulo", ayuda: "lanzar.arreglar.ayuda" },
-  auditar: { titulo: "lanzar.auditar.titulo", ayuda: "lanzar.auditar.ayuda" },
-  podar: { titulo: "lanzar.podar.titulo", ayuda: "lanzar.podar.ayuda" },
-  agentsmd: { titulo: "lanzar.agentsmd.titulo", ayuda: "lanzar.agentsmd.ayuda" },
+const TEXTOS: Record<ClaveLanzar, { titulo: ClaveSola; corto: ClaveSola; ayuda: ClaveSola }> = {
+  actualizar: { titulo: "lanzar.actualizar.titulo", corto: "lanzar.actualizar.corto", ayuda: "lanzar.actualizar.ayuda" },
+  analizar: { titulo: "lanzar.analizar.titulo", corto: "lanzar.analizar.corto", ayuda: "lanzar.analizar.ayuda" },
+  retomar: { titulo: "lanzar.retomar.titulo", corto: "lanzar.retomar.corto", ayuda: "lanzar.retomar.ayuda" },
+  arreglar: { titulo: "lanzar.arreglar.titulo", corto: "lanzar.arreglar.corto", ayuda: "lanzar.arreglar.ayuda" },
+  auditar: { titulo: "lanzar.auditar.titulo", corto: "lanzar.auditar.corto", ayuda: "lanzar.auditar.ayuda" },
+  podar: { titulo: "lanzar.podar.titulo", corto: "lanzar.podar.corto", ayuda: "lanzar.podar.ayuda" },
+  agentsmd: { titulo: "lanzar.agentsmd.titulo", corto: "lanzar.agentsmd.corto", ayuda: "lanzar.agentsmd.ayuda" },
 };
 
 function Dialogo({ p }: { p: PedidoLanzar }) {
@@ -141,7 +142,9 @@ function Dialogo({ p }: { p: PedidoLanzar }) {
     <div className="at" onClick={(e) => e.target === e.currentTarget && !yendo && cerrarPaso()}>
       <div ref={caja} className="at-caja lz-caja" role="dialog" aria-modal="true" aria-labelledby="lz-titulo" tabIndex={-1}>
         <h2 id="lz-titulo">{t(textos.titulo)}</h2>
-        <p className="lz-ayuda">{t(textos.ayuda)}</p>
+        <p className="lz-ayuda">
+          {t(textos.corto)} <Info lado="abajo">{t(textos.ayuda)}</Info>
+        </p>
         <div className="lz-fila">
           <div className="pn-abajo lz-sel">
             <Selector etiqueta={t("lanzar.modelo")} opciones={p.modelos} valor={modelo} alElegir={elegirModelo} disabled={yendo} columnas />

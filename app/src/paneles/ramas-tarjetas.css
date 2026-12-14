@@ -154,7 +154,7 @@
   min-width: 9rem;
 }
 /* El primario sigue lleno también en una fila que pide atención. */
-.pn .pn-ramas .pn-linea .pn-acc > .mini.pn-primario:not(.pn-descartar) {
+.pn .pn-ramas .pn-linea .pn-acc > .mini.pn-primario {
   background: var(--acento);
   color: var(--acento-texto);
 }
