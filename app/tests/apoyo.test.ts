@@ -1,6 +1,7 @@
 // La lógica de las piezas de apoyo (src/ui/apoyo-logica.ts): demora, «calentado» y Esc del tooltip, dónde va la burbuja y el tono del anillo.
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
+import { teclaEsc } from "../src/foco.ts";
 import { controlTip, CRUCE_MS, DEMORA_MS, ENFRIA_MS, tonoAuto, ubicar } from "../src/ui/apoyo-logica.ts";
 
 /** Un tooltip que anota cada cambio como [abierto, instante]. */
@@ -88,6 +89,23 @@ describe("tooltip", () => {
     assert.equal(c.escape(), true);
     assert.deepEqual(cambios.at(-1), [false, false]);
     assert.equal(c.escape(), false);
+  });
+
+  it("adentro de un diálogo (`useFoco`), el primer Esc cierra sólo el tooltip y el segundo el diálogo", () => {
+    const { c, cambios } = uno();
+    let cerrado = 0;
+    const esc = () => {
+      const hecho: string[] = [];
+      const e = { preventDefault: () => hecho.push("prevenido"), stopImmediatePropagation: () => hecho.push("frenado") } as unknown as KeyboardEvent;
+      teclaEsc(e, { alCerrar: () => cerrado++ });
+      return hecho;
+    };
+    c.abrirYa();
+    assert.deepEqual(esc(), ["prevenido", "frenado"]);
+    assert.deepEqual(cambios.at(-1), [false, false]);
+    assert.equal(cerrado, 0);
+    assert.deepEqual(esc(), ["prevenido", "frenado"]);
+    assert.equal(cerrado, 1);
   });
 });
 

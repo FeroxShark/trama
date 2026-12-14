@@ -85,6 +85,16 @@ export function controlTip(alCambiar: AlCambiar): ControlTip {
   };
 }
 
+/**
+ * Esc para quien lo escucha antes que la burbuja (`useFoco`: su oyente se anotó primero y se comería la tecla): cierra la que esté a la
+ * vista y devuelve `true`.
+ */
+export function escaparTip(): boolean {
+  if (!actual) return false;
+  actual.cerrar(false);
+  return true;
+}
+
 export type Lado = "arriba" | "abajo";
 
 interface Caja {

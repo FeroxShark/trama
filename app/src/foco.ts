@@ -2,6 +2,7 @@
 // adentro, Tab no se sale mientras está abierto (`atrapar`), Esc lo cierra antes de que la barra se
 // entere, y al cerrarse el foco vuelve a lo que lo abrió.
 import { useEffect, useRef, type RefObject } from "react";
+import { escaparTip } from "./ui/apoyo-logica.ts";
 
 /** Lo que se puede enfocar con Tab. */
 const ENFOCABLE = 'a[href], button, input, textarea, select, summary, [tabindex]:not([tabindex="-1"])';
@@ -33,6 +34,21 @@ type Opciones = {
   devolver?: () => HTMLElement | null | undefined;
 };
 
+/**
+ * El Esc de lo que flota. Con un tooltip a la vista cierra sólo el tooltip; recién el siguiente cierra esto. Aparte del hook para
+ * probarlo sin DOM (`tests/apoyo.test.ts`).
+ */
+export function teclaEsc(e: KeyboardEvent, { alCerrar, ignorar }: Pick<Opciones, "alCerrar" | "ignorar">) {
+  const delTooltip = escaparTip();
+  if (!delTooltip) {
+    if (!alCerrar) return;
+    if (ignorar && (e.target as HTMLElement).closest?.(ignorar)) return;
+  }
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (!delTooltip) alCerrar?.();
+}
+
 export function useFoco(raiz: RefObject<HTMLElement | null>, o: Opciones) {
   const opc = useRef(o);
   opc.current = o;
@@ -47,15 +63,8 @@ export function useFoco(raiz: RefObject<HTMLElement | null>, o: Opciones) {
     const tecla = (e: KeyboardEvent) => {
       const r = raiz.current;
       if (!r) return;
-      const { alCerrar, atrapar = true, ignorar } = opc.current;
-      if (e.key === "Escape") {
-        if (!alCerrar) return;
-        if (ignorar && (e.target as HTMLElement).closest?.(ignorar)) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        alCerrar();
-        return;
-      }
+      const { atrapar = true } = opc.current;
+      if (e.key === "Escape") return teclaEsc(e, opc.current);
       if (e.key !== "Tab" || !atrapar) return;
       const lista = enfocables(r);
       if (!lista.length) {
