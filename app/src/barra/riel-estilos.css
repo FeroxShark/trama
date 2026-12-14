@@ -3,7 +3,7 @@
    Las medidas de la maqueta (en px a la letra de 13) van en rem: crecen con la letra elegida. Se importa después de index.css y le gana
    por orden; lo que pelea con `.lista …` de barra-atencion.css va con el mismo prefijo.
 
-   La idea de la barra: cada proyecto es un hilo de su color. Sale del riel (la pestaña del cuadrado), le da el tinte a su encabezado y baja
+   La idea de la barra: cada proyecto es un hilo de su color. Sale del riel (la pestaña del cuadrado), pinta su monograma en el encabezado (sin tinte) y baja
    de la corona del líder pasando por sus workers; lo que corre enciende su tramo y una lanzadera lo recorre (`latido.ts`, nunca una animación
    CSS infinita: con una corriendo Chromium compone en cada vblank). */
 
@@ -12,15 +12,11 @@
 .proy,
 .lista .cerradas .w {
   --hilo: var(--h, var(--apagado));
-  --proy-fondo: color-mix(in srgb, var(--h, var(--apagado)) 11%, var(--sup-1));
-  --proy-fondo-viendo: color-mix(in srgb, var(--h, var(--apagado)) 20%, var(--sup-1));
 }
 [data-tema="claro"] .riel-p,
 [data-tema="claro"] .proy,
 [data-tema="claro"] .lista .cerradas .w {
   --hilo: color-mix(in oklab, var(--h, var(--apagado)) 50%, var(--texto-1));
-  --proy-fondo: color-mix(in srgb, var(--h, var(--apagado)) 22%, var(--sup-0));
-  --proy-fondo-viendo: color-mix(in srgb, var(--h, var(--apagado)) 40%, var(--sup-0));
 }
 
 .barra-cuerpo {
@@ -614,13 +610,22 @@
   display: flex;
   height: 1.75rem;
   align-items: center;
-  border-radius: var(--r-xs);
-  background: var(--proy-fondo);
-  transition: background-color var(--t-smooth);
+  /* El mismo del panel: sin tinte, sólo para que las filas no se lean a través al pasar. */
+  background: var(--sup-0);
 }
-/* Lo que está abierto a la derecha vive en este proyecto. */
-.proy[data-viendo] > .proy-cab {
-  background: var(--proy-fondo-viendo);
+/* Lo que está abierto a la derecha vive en este proyecto: el nombre en negrita y una marca corta a la izquierda (forma, no color). */
+.proy[data-viendo] > .proy-cab::before {
+  position: absolute;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  left: calc(-1 * var(--esp-1-5));
+  width: 0.1875rem;
+  border-radius: var(--r-cap);
+  background: var(--texto);
+  content: "";
+}
+.barra-col .proy[data-viendo] > .proy-cab .proy-nom {
+  font-weight: 700;
 }
 .barra-col .proy-nom {
   display: flex;
@@ -634,9 +639,9 @@
   border: 0;
   border-radius: var(--r-xs);
   background: transparent;
-  color: var(--hilo);
+  color: var(--texto);
   font-size: var(--letra-4);
-  font-weight: 650;
+  font-weight: 500;
   letter-spacing: -0.003em;
   transition: background-color var(--t-snappy);
 }
@@ -715,14 +720,14 @@
   border-radius: var(--r-xs);
   background: transparent;
 }
-/* Lo vivo del proyecto, en su color: ícono y número (la frase, en el tooltip). */
+/* Lo vivo del proyecto, en gris (el color del proyecto queda en su monograma): ícono y número (la frase, en el tooltip). */
 .en-marcha {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--esp-1-5);
   padding: 0 var(--esp-2);
-  color: var(--hilo);
+  color: var(--apagado);
   font-size: 0.71875rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -1335,7 +1340,7 @@
   top: 1.75rem;
   width: fit-content;
   border-radius: var(--r-xs);
-  background: var(--proy-fondo, var(--negro));
+  background: var(--sup-0);
 }
 .lista .mini-pliegue:hover {
   background: var(--capa-hover);
