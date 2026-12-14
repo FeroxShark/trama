@@ -53,7 +53,7 @@ const ZONA_FABRICA: Record<PanelId, Zona> = {
 const VERSION_ACOPLE = 2;
 
 const TAM_DEFECTO: Record<Zona, number> = {
-  izq: 320,
+  izq: 416,
   der: 400,
   abajo: 340,
 };
@@ -121,7 +121,7 @@ export function acopleDeFabrica(): Acople {
 export function acopleClasico(): Acople {
   return {
     zonas: { izq: ["chats"], der: ["contexto", "cupo", "tablero"], abajo: [] },
-    tam: { ...TAM_DEFECTO },
+    tam: { ...TAM_DEFECTO, izq: 320 }, // Las capturas clásicas conservan el ancho anterior.
     partes: {},
     plegados: ["cupo", "tablero"],
     cerrados: { mision: "der" },
@@ -544,16 +544,40 @@ export function disposicionCostados(
   return { forzadas: { izq: false, der: false }, anchos: { izq: null, der: null } };
 }
 
-/** Versión directa sobre un `Acople` y su lista de paneles vivos. */
+const soloChats = (paneles: readonly PanelId[]): boolean => paneles.length === 1 && paneles[0] === "chats";
+
+/**
+ * El riel enmarca a Chats sólo si ocupa la izquierda por sí solo y está desplegado.
+ * Mientras se ve en el cajón sigue en tira forzada. Antes de medir vale el acomodo guardado.
+ */
+export function rielEnmarcaChats(
+  a: Acople,
+  vivos: readonly PanelId[],
+  disposicion: DisposicionCostados | null = null,
+): boolean {
+  return soloChats(panelesEnZona(a, "izq", vivos)) && !a.plegados.includes("chats") && !disposicion?.forzadas.izq;
+}
+
+/**
+ * Si el ancho disponible incluye el riel, pasá su ancho compacto. Si se midió aparte, omitilo.
+ * Con Chats solo, el riel entra en la columna o comparte su tira. El cajón se superpone al centro.
+ */
 export function disposicionAcople(
   a: Acople,
   vivos: readonly PanelId[],
   anchoDisponible: number,
+  anchoRiel = 0,
 ): DisposicionCostados {
   const izq = panelesEnZona(a, "izq", vivos);
   const der = panelesEnZona(a, "der", vivos);
-  return disposicionCostados(anchoDisponible, {
-    izq: { visible: izq.length > 0, todoPlegado: zonaTodoPlegado(a, "izq", vivos), tam: a.tam.izq },
+  const plegadaIzq = zonaTodoPlegado(a, "izq", vivos);
+  let extraRiel = Number.isFinite(anchoRiel) ? Math.max(0, anchoRiel) : 0;
+  if (soloChats(izq)) {
+    // Desplegado ya entra en la columna. Si se plegó, disposicionCostados ya reserva ANCHO_TIRA.
+    extraRiel = plegadaIzq ? Math.max(0, extraRiel - ANCHO_TIRA) : 0;
+  }
+  return disposicionCostados(anchoDisponible - extraRiel, {
+    izq: { visible: izq.length > 0, todoPlegado: plegadaIzq, tam: a.tam.izq },
     der: { visible: der.length > 0, todoPlegado: zonaTodoPlegado(a, "der", vivos), tam: a.tam.der },
   });
 }

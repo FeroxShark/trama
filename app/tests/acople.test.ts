@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { cambiarIdioma, t } from "../src/i18n/index.ts";
 import {
   CLAVE_ACOPLE,
+  PANELES,
   acopleClasico,
   acopleDeFabrica,
   alternarPlegado,
@@ -20,11 +21,15 @@ import {
   repartir,
   restablecerPartes,
   restablecerZona,
+  rielEnmarcaChats,
   ANCHO_CENTRO_MIN,
+  ANCHO_DIVISOR,
   ANCHO_MIN,
+  ANCHO_TIRA,
   disposicionAcople,
   disposicionCostados,
   zonaTodoPlegado,
+  type Acople,
   type GeoDestino,
   type Rect,
 } from "../src/barra/acople-logica.ts";
@@ -108,7 +113,7 @@ describe("restablecerZona y restablecerPartes", () => {
     a = redimensionar(a, "abajo", 420);
 
     const rIzq = restablecerZona(a, "izq");
-    assert.equal(rIzq.tam.izq, 320);
+    assert.equal(rIzq.tam.izq, 416);
     assert.equal(rIzq.tam.der, 260);
     assert.equal(rIzq.tam.abajo, 420);
     assert.equal(a.tam.izq, 480);
@@ -130,6 +135,17 @@ describe("restablecerZona y restablecerPartes", () => {
 });
 
 describe("leerAcople", () => {
+  test("al migrar un acomodo anterior a Misión conserva hasta el antiguo ancho de fábrica", () => {
+    const zonas = { izq: ["chats"], der: ["contexto", "cupo"], abajo: [] };
+    for (const izq of [320, 378, undefined]) {
+      const viejo = JSON.stringify({ zonas, tam: { izq, der: 360 } });
+      const a = leerAcople((clave) => (clave === CLAVE_ACOPLE ? viejo : null));
+      assert.deepEqual(a.zonas.der, ["mision"]);
+      assert.equal(a.tam.izq, izq ?? 416);
+      assert.equal(restablecerZona(a, "izq").tam.izq, 416);
+    }
+  });
+
   test("lee y normaliza CLAVE_ACOPLE cuando existe", () => {
     const guardado = mover(acopleClasico(), "chats", "abajo");
     const mapa = new Map<string, string>([
@@ -231,6 +247,58 @@ describe("textos i18n de acople", () => {
     assert.equal(t("acople.yaEstaAca"), "already here");
     assert.equal(t("acople.soltarAbajo"), "Drop at the bottom");
     cambiarIdioma("es");
+  });
+});
+
+describe("disposición con el riel incluido en la medida", () => {
+  const riel = 64;
+  const centroYDivisores = ANCHO_CENTRO_MIN + 2 * ANCHO_DIVISOR;
+
+  test("entran la columna única, los dos divisores, 26rem de centro y la derecha", () => {
+    const a = acopleDeFabrica();
+    assert.equal(ANCHO_CENTRO_MIN, 26 * 16);
+    for (const izq of [416, 320]) {
+      const conAncho = redimensionar(a, "izq", izq);
+      const d = disposicionAcople(conAncho, PANELES, centroYDivisores + izq + 400, riel);
+      assert.deepEqual(d.anchos, { izq, der: 400 });
+      assert.equal(rielEnmarcaChats(conAncho, PANELES, d), true);
+    }
+  });
+
+  test("al achicar, sólo la tira o el cajón de la izquierda quitan el marco y al agrandar vuelve", () => {
+    const a = acopleDeFabrica();
+    const medir = (ancho: number) => disposicionAcople(a, PANELES, ancho, riel);
+    const ambas = centroYDivisores + 2 * ANCHO_MIN;
+    assert.deepEqual(medir(ambas).anchos, { izq: ANCHO_MIN, der: ANCHO_MIN });
+    assert.deepEqual(medir(ambas - 1).forzadas, { izq: false, der: true });
+    const conTiraDer = centroYDivisores + ANCHO_MIN + ANCHO_TIRA;
+    assert.deepEqual(medir(conTiraDer).anchos, { izq: ANCHO_MIN, der: null });
+    assert.equal(rielEnmarcaChats(a, PANELES, medir(conTiraDer)), true);
+    const angosta = medir(conTiraDer - 1);
+    assert.deepEqual(angosta.forzadas, { izq: true, der: true });
+    assert.equal(rielEnmarcaChats(a, PANELES, angosta), false);
+    assert.equal(rielEnmarcaChats(a, PANELES, medir(ambas)), true);
+    assert.deepEqual(a, acopleDeFabrica());
+  });
+
+  test("Chats plegado comparte el ancho del riel con su tira", () => {
+    const a = alternarPlegado(acopleDeFabrica(), "chats");
+    const justo = centroYDivisores + riel + ANCHO_MIN;
+    assert.deepEqual(disposicionAcople(a, PANELES, justo, riel).anchos, { izq: null, der: ANCHO_MIN });
+    assert.equal(disposicionAcople(a, PANELES, justo - 1, riel).forzadas.der, true);
+  });
+
+  test("con Chats cerrado, movido o acompañado se reserva el riel aparte", () => {
+    const a = acopleDeFabrica();
+    const sinIzq = ANCHO_CENTRO_MIN + ANCHO_DIVISOR + ANCHO_MIN;
+    for (const otro of [cerrar(a, "chats"), mover(a, "chats", "der")]) {
+      assert.equal(disposicionAcople(otro, PANELES, sinIzq + riel, riel).anchos.der, ANCHO_MIN);
+      assert.equal(disposicionAcople(otro, PANELES, sinIzq + riel - 1, riel).forzadas.der, true);
+    }
+    const juntos = mover(a, "contexto", "izq");
+    const justo = centroYDivisores + 2 * ANCHO_MIN + riel;
+    assert.deepEqual(disposicionAcople(juntos, PANELES, justo, riel).anchos, { izq: ANCHO_MIN, der: ANCHO_MIN });
+    assert.equal(disposicionAcople(juntos, PANELES, justo - 1, riel).forzadas.der, true);
   });
 });
 

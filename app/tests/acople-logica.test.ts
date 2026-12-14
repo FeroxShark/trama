@@ -17,6 +17,7 @@ import {
   panelesDeTira,
   redimensionar,
   repartir,
+  rielEnmarcaChats,
   zonaDe,
   type Acople,
   type GeoDestino,
@@ -382,6 +383,27 @@ describe("destino: los cinco lugares", () => {
     assert.equal(destino(geo, 550, 300), null);
     assert.equal(destino(geo, -10, 300), null);
     assert.equal(destino(geo, 1250, 300), null);
+  });
+});
+
+describe("el riel como marco de Chats", () => {
+  test("de fábrica Chats ocupa 416 px y es el único panel desplegado a la izquierda", () => {
+    const a = congelarProfundo(acopleDeFabrica());
+    assert.deepEqual(a.tam, { izq: 416, der: 400, abajo: 340 });
+    assert.equal(rielEnmarcaChats(a, PANELES), true);
+    assert.equal(rielEnmarcaChats(a, ["mision"]), false);
+    assert.equal(rielEnmarcaChats(alternarPlegado(a, "chats"), PANELES), false);
+    assert.equal(rielEnmarcaChats(cerrar(a, "chats"), PANELES), false);
+    assert.equal(rielEnmarcaChats(mover(a, "chats", "der"), PANELES), false);
+    assert.equal(rielEnmarcaChats(mover(a, "chats", "abajo"), PANELES), false);
+  });
+
+  test("compartir la izquierda desactiva el marco aunque el otro panel esté plegado", () => {
+    const juntos = mover(acopleDeFabrica(), "cupo", "izq");
+    assert.equal(rielEnmarcaChats(juntos, PANELES), false);
+    assert.equal(rielEnmarcaChats(alternarPlegado(juntos, "cupo"), PANELES), false);
+    assert.equal(rielEnmarcaChats(juntos, ["chats", "mision"]), true);
+    assert.equal(rielEnmarcaChats(cerrar(juntos, "cupo"), PANELES), true);
   });
 });
 
