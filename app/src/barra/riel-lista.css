@@ -1095,6 +1095,17 @@
     margin-left: 0;
   }
 }
+/* La columna va lisa sobre el fondo: las cabeceras fijas lo repiten (sólo para tapar lo que pasa por debajo), sin banda propia. Un proyecto
+   se separa del otro por aire y por el peso de su nombre. */
+.riel[data-marco] :is(.proy-cab, .lista .pliegue[data-abierto]) {
+  background: var(--fondo-ventana);
+}
+.riel[data-marco] .barra-col .proy {
+  margin-bottom: var(--esp-3);
+}
+.riel[data-marco] .barra-col .proy-nom {
+  font-weight: 600;
+}
 /* El contenido toma el alto libre. Sin `overflow`: sus desplegables salen; se desplaza lo de adentro. */
 .riel-cont {
   display: flex;
