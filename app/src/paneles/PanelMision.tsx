@@ -39,6 +39,8 @@ const RELEER_MS = 8000;
 const ARMADO_MS = 5000;
 /** Cuántas preguntas se ven a la vez: el resto está en el tablero del proyecto. */
 const PREGUNTAS = 2;
+/** Bloques del mapa anclado: en esa altura, más son migas. */
+const BLOQUES = 8;
 /** Cuántas piezas entran en «Lo que más pesa». */
 const PESADAS = 5;
 
@@ -297,7 +299,7 @@ function Contenido({
             <p className="ms-cuentas">
               <span data-s="hecho">
                 <Check size={13} strokeWidth={2.4} aria-hidden />
-                {t("mision.pasos.hechas", { n: pasos.hechas })}
+                {t(pasos.hechas === 1 ? "mision.pasos.hecha" : "mision.pasos.hechas", { n: pasos.hechas })}
               </span>
               {pasos.enMarcha ? (
                 <span data-s="marcha">
@@ -308,7 +310,7 @@ function Contenido({
               {pasos.esperan ? (
                 <span data-s="espera">
                   <CircleHelp size={13} strokeWidth={2} aria-hidden />
-                  {t("mision.pasos.espera", { n: pasos.esperan })}
+                  {t(pasos.esperan === 1 ? "mision.pasos.espera" : "mision.pasos.esperan", { n: pasos.esperan })}
                 </span>
               ) : null}
               <b>{t("mision.pasos.faltan", { n: pasos.faltan, total: pasos.total })}</b>
@@ -647,7 +649,7 @@ function Medido({
           <b aria-hidden>{pct === null ? "—" : `${pct} %`}</b>
           {pct !== null ? <span className="cp-sr">{t("ctxp.pctVentana", { pct })}</span> : null}
         </div>
-        <Mapa d={d} apagados={apagados} alElegir={alAbrir} />
+        <Mapa d={d} apagados={apagados} alElegir={alAbrir} tope={BLOQUES} />
       </div>
       {usado !== null && ventana ? (
         <p className="ms-tokens">

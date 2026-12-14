@@ -226,9 +226,9 @@ const ayudaSis = (it: Pick<Item, "sis" | "seccion">): string =>
     : `ctxp.ayuda.${it.sis}`;
 
 /** El mapa de bloques: lo más pesado de un vistazo. Cada bloque dice su nombre y lleva a su detalle; tocarlo abre la categoría. Clic derecho en Mensajes: compactar. */
-export function Mapa({ d, apagados, alElegir, alMenu }: { d: Desglose; apagados: VistaApagados["apagados"] | null; alElegir: (cat: Categoria, clave: string | null) => void; alMenu?: (cat: Categoria) => void }) {
+export function Mapa({ d, apagados, alElegir, alMenu, tope = 14 }: { d: Desglose; apagados: VistaApagados["apagados"] | null; alElegir: (cat: Categoria, clave: string | null) => void; alMenu?: (cat: Categoria) => void; tope?: number }) {
   const total = d.ventana ?? d.usado ?? 1;
-  const colocados = useMemo(() => treemap(bloques(d, 14, apagados), 100, ALTO_MAPA), [d, apagados]);
+  const colocados = useMemo(() => treemap(bloques(d, tope, apagados), 100, ALTO_MAPA), [d, apagados, tope]);
   if (!colocados.length) return null;
   return (
     <div className="cp-mapa" role="group" aria-label={t("ctxp.mapa")}>

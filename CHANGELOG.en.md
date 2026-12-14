@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Mission:** the bar only counts questions from the mission or its runs; the context of a chat on the other machine now shows (it used to say “Invalid session”); Quota and Board leave the right column and Mission takes the full height.
+
 ## 0.3.64
 
 - Chat names: the automatic one is now written by a cheap model (Haiku, once per chat; if it can't, the previous one stays), renaming a chat on another machine is no longer lost, "Continue with another model" keeps the name, names set by hand are never overwritten, and on phones "Report" explains why it is off while Private is open.

@@ -145,7 +145,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-1) var(--esp-2-5);
+  gap: var(--esp-1) var(--esp-2);
   margin-top: var(--esp-2) !important;
   color: var(--txt-4);
   font-size: var(--letra-3);
@@ -249,6 +249,10 @@
   color: var(--txt-4);
   font-size: var(--letra-3);
   line-height: 1.4;
+}
+/* En la tarjeta de una pregunta, el porqué en un renglón: mandan la pregunta y sus botones. */
+.ms .ms-pregunta .ms-recorte {
+  -webkit-line-clamp: 1;
 }
 .ms-pregunta {
   background: var(--decision-fondo);

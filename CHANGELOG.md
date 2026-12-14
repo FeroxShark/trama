@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Misión:** la barra cuenta sólo las preguntas de la misión o de sus corridas; el contexto de un chat de la otra máquina se ve (antes salía «Invalid session»); Cupo y Tablero salen de la columna derecha y ella usa todo el alto.
+
 ## 0.3.64
 
 - Nombres de chats: el automático lo escribe un modelo barato (Haiku, una vez por chat; si no puede queda el de antes), el renombre de un chat de otra máquina ya no se pierde, «Seguir con otro modelo» conserva el nombre, lo puesto a mano no se pisa y en el celular «Reportar» explica por qué está apagado con Privado.
