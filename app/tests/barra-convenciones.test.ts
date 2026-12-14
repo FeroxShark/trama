@@ -348,13 +348,14 @@ test("el encabezado de cada carpeta tiene el + de chat nuevo, con su nombre acce
 });
 
 
-test("uso del riel: barras con la rayita del ritmo, ámbar y rojo por tokens y el aviso en palabras", () => {
+test("uso del riel: barras con la rayita del ritmo, ámbar y rojo por tokens y el triángulo en la columna con poco cupo", () => {
   const css = leer("../src/barra/riel-lista.css");
   assert.match(css, /\.uso-barra\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
   assert.match(css, /\.uso-barra\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
   assert.match(css, /prefers-reduced-motion/);
   const comp = leer("../src/barra/CuposRiel.tsx");
-  assert.match(comp, /textoAviso\(aviso\)/, "nunca sólo color");
+  assert.match(comp, /nivel \? <IcAtencion className="uso-alerta"/, "nunca sólo color: forma en la columna que llegó al aviso");
+  assert.match(css, /\.uso-alerta\[data-nivel="rojo"\] \{\s*color: var\(--fallo-texto\)/);
   assert.match(comp, /v\.esperado !== null/, "la rayita");
 });
 test("AvisoVuelta, AvisoSetup y Reporte: el aviso de rollback persiste al desmontar la barra y los rechazos IPC no traban la UI", async () => {
