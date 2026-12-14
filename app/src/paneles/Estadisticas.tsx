@@ -408,7 +408,7 @@ function Medidor({ nombre, valor, nota }: { nombre: string; valor: number | null
   return (
     <div className="pn-medidor">
       <span className="pn-t-n">{nombre}</span>
-      <div className="riel pn-riel">
+      <div className="pn-riel">
         <i style={{ transform: `scaleX(${Math.min(1, (valor ?? 0) / 100)})` }} />
       </div>
       <span className="pn-num">{valor === null ? "—" : `${valor} %`}</span>

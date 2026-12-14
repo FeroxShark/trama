@@ -6,6 +6,7 @@
 - Sidebar: notices no longer sit at the bottom of the chat list; they are at the top of the rail, next to “Trama” (“Update” and “What's new”), with one line for the other machine and the rest. On the narrow rail and on phones, a dot on the logo opens a menu with all of them.
 - Chats: moving one to another project reorders the list and the rail right away (the destination project moves up with its activity), and the list no longer stays frozen after the focused row changes place.
 - Board: the “Waiting for you | All” tabs no longer run together (on phones too).
+- Statistics: the “Quota” bars fill up to their percentage again (they showed short and grey).
 
 ## 0.3.64
 

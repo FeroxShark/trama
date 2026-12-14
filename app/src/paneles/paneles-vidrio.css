@@ -334,7 +334,7 @@
   box-shadow: inset 0 0 0 1px var(--decision-borde);
 }
 
-/* El medidor de cuota de Estadísticas: el riel (la regla `.riel` quedó sin estilo al rehacer los cupos de la barra): cápsula con el acento. */
+/* El medidor de cuota de Estadísticas: cápsula con el acento. No lleva la clase `riel`: ésa es la del riel lateral. */
 .pn-medidor .pn-riel {
   height: 0.5rem;
   overflow: hidden;

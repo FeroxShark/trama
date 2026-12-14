@@ -6,6 +6,7 @@
 - Barra: los avisos ya no van al pie de la lista de chats; están arriba en el riel, junto a «Trama» («Actualizar» y «Novedades»), con una línea para la otra máquina y los demás. Con el riel angosto y en el celular, un punto sobre el logo abre un menú con todos.
 - Chats: al mover uno a otro proyecto, la lista y el riel se reordenan al instante (el proyecto de destino sube con su actividad) y la lista ya no queda quieta después de que la fila enfocada cambia de lugar.
 - Tablero: las pestañas «Te esperan | Todo» ya no salen pegadas (también en el celular).
+- Estadísticas: las barras de «Cuota» vuelven a llenarse según el porcentaje (salían grises y cortas).
 
 ## 0.3.64
 
