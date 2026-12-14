@@ -32,7 +32,7 @@ import { Leyendo } from "./Leyendo";
 import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
-import { esAngosto, esTactil } from "../angosto";
+import { esAngosto, esTactil, useAngosto } from "../angosto";
 import { pintorCache, pintorDura } from "../tiempo";
 import { LineaPasos } from "./Actividad";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
@@ -574,10 +574,11 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const [cruce, setCruce] = useState<string | null>(null);
   const cruceDatos = cruce ? datosCambio(cruce) : null;
   const caja = useRef<HTMLTextAreaElement>(null);
-  // En escritorio se compacta de a un paso: 0 todo, 1 modo en ícono, 2 esfuerzo en ícono y 3 chips sin adornos.
-  // En una ventana angosta los selectores tienen su propia fila y conservan el texto.
+  // En escritorio se compacta de a un paso: 0 todo, 1 esfuerzo en ícono, 2 modo en ícono y 3 chips sin adornos.
+  // En una ventana angosta los selectores conservan el texto en su propia fila.
   const barra = useRef<HTMLDivElement>(null);
   const [nivel, setNivel] = useState(0);
+  const angosto = useAngosto();
   const ajustarBarra = useCallback(() => {
     const b = barra.current;
     if (!b) return;
@@ -899,6 +900,11 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   // Gemini, OpenCode y DeepSeek Harness no tienen modos de permisos: su puente contesta siempre el mismo (bypass o accept edits).
   const motorLider = l?.modelo ?? modelo;
   const modoFijo = esAgy(motorLider) ? "modo.fijoAgy" : esDsh(motorLider) || esOpencode(motorLider) ? "modo.fijoDsh" : null;
+  const bypass = modo === "bypassPermissions";
+  const etiquetaModo = tr(bypass ? "modo.bypassCorto" : ASPECTO[modo].clave);
+  // En angosto el bypass conserva su texto corto. Los otros modos quedan en ícono.
+  const modoSinTexto = nivel >= 2 || (angosto && !bypass);
+  const globoModo = modoFijo ? tr(modoFijo) : modoSinTexto ? (esTactil() ? etiquetaModo : `${etiquetaModo} · Shift+Tab`) : undefined;
   const cambiarModo = (m: Modo) => {
     if (!puede) return;
     if (modoFijo) return setNota(tr(modoFijo));
@@ -1845,11 +1851,12 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 type="button"
                 className="modo"
                 style={{ color: ASPECTO[modo].color }}
-                // Con el dedo no hay Shift+Tab, y en angosto el chip es sólo el símbolo: el tooltip dice el modo.
-                data-tip={modoFijo ? tr(modoFijo) : esTactil() ? tr(ASPECTO[modo].clave) : (nivel >= 1 || esAngosto()) ? `${tr(ASPECTO[modo].clave)} · Shift+Tab` : "Shift+Tab"}
+                data-tip={globoModo}
+                data-modo={modo}
                 aria-disabled={modoFijo ? true : undefined}
                 data-fijo={modoFijo ? "" : undefined}
-                aria-label={tr("modo.tip", { modo: tr(ASPECTO[modo].clave) })}
+                aria-label={etiquetaModo}
+                aria-keyshortcuts={modoFijo ? undefined : "Shift+Tab"}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => cambiarModo(siguienteModo(modo))}
               >

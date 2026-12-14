@@ -95,8 +95,6 @@ type PropsTurno = {
   trabajoPrevio?: TramoTurno[] | null;
   /** De quién es el turno (el id del worker): su frase tierna es la misma que en su fila. */
   semilla?: string;
-  /** Está razonando ahora (un líder de la app): el bloque dice "Pensando…". */
-  pensando?: boolean;
   /**
    * Un motor que deja ver su razonamiento (Gemini): cada comando dice cómo va (corriendo / ok / error); mientras el turno corre,
    * sus pensamientos y herramientas, en orden, los muestra la tarjeta de abajo y no un bloque acá (el trabajo sigue ahí, cerrado).
@@ -122,13 +120,12 @@ function MarcaFin({ fin }: { fin: FinVisto }) {
  * `turnos()` arma objetos nuevos en cada pasada (con el stream, una por frame):
  * se compara lo que se pinta para que sólo se repinte el turno que cambió.
  */
-const igual = ({ t: a, vivo: va, enCurso: ca, pensando: pa, razon: ra, fin: fa, trabajoPrevio: ta }: PropsTurno, { t: b, vivo: vb, enCurso: cb, pensando: pb, razon: rb, fin: fb, trabajoPrevio: tb }: PropsTurno) =>
+const igual = ({ t: a, vivo: va, enCurso: ca, razon: ra, fin: fa, trabajoPrevio: ta }: PropsTurno, { t: b, vivo: vb, enCurso: cb, razon: rb, fin: fb, trabajoPrevio: tb }: PropsTurno) =>
   va === vb &&
   ta === tb &&
   fa?.estado === fb?.estado &&
   fa?.dura === fb?.dura &&
   ca === cb &&
-  !pa === !pb &&
   !ra === !rb &&
   a.key === b.key &&
   a.texto === b.texto &&
@@ -154,14 +151,14 @@ const resultados = (x: PropsTurno["t"]) => x.pasos.reduce((n, p) => n + p.usos.f
 
 /**
  * El razonamiento del modelo (un líder de la app): uno solo es una línea plegada ("Pensó: …", un clic lo abre); varios, una sola fila
- * plegada ("Pensó · 10") que al abrirse los lista en orden. Mientras llega, el último dice "Pensando…" y, plegado, muestra en la misma línea su última frase; un clic lo abre.
+ * plegada ("Pensó · 10") que al abrirse los lista en orden.
  */
-function Pensado({ items, vivo }: { items: string[]; vivo: boolean }) {
+function Pensado({ items }: { items: string[] }) {
   useIdioma();
   const abierto = MODO.captura === "lider-pensando" && MODO.variante === "abierto";
   return (
     <div className="tv-pensados">
-      <Pensados items={items} vivo={vivo} abierto={abierto} />
+      <Pensados items={items} abierto={abierto} />
     </div>
   );
 }
@@ -226,7 +223,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
       </LineaPasos>
       {abierto && hayTrabajo ? (
         <ul ref={lista} onScroll={(e) => alScroll(e.currentTarget, seg)}>
-          {pens.length ? <li><Pensado items={pens} vivo={false} /></li> : null}
+          {pens.length ? <li><Pensado items={pens} /></li> : null}
           {pasos.map((p, i) => (
             <li key={i}>
               {!intercalado && !trabajoPrevio && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
@@ -265,7 +262,7 @@ function resumenDeLider(pasos: Paso[]): string {
 /** Lo que está en vuelo lo cuenta la tarjeta («Corriendo»): mientras el turno corre, la línea del trabajo resume sólo lo que ya volvió. */
 const yaVolvio = (u: Uso) => !u.det || !!u.det.resultado;
 
-function Lineal({ t: turno, vivo, enCurso = false, semilla, pensando = false, razon = false, fin }: PropsTurno) {
+function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }: PropsTurno) {
   // Captura `herramientas`: el trabajo, abierto. Un motor que deja ver su razonamiento muestra sus comandos en el progreso de la tarjeta, no acá.
   const [abierto, setAbierto] = useState(MODO.captura === "herramientas" || MODO.captura === "herramientas-resultados");
   useIdioma();
@@ -284,7 +281,7 @@ function Lineal({ t: turno, vivo, enCurso = false, semilla, pensando = false, ra
   const pens = pensamientosDe(turno);
   const hayPens = pens.length > 0 && !(razon && enCurso);
   // Varios pensamientos de un turno que ya terminó y tuvo trabajo: su fila va adentro del trabajo, para que el turno sea una sola línea.
-  const pensDentro = hayPens && pens.length > 1 && turno.pasos.length > 0 && !pensando && !vivo;
+  const pensDentro = hayPens && pens.length > 1 && turno.pasos.length > 0 && !vivo;
   // Cerrado y trabajando: una sola línea con el paso en curso, que se reemplaza al cambiar.
   const actual = corre && !abierto && !razon ? pasoActual(turno.pasos) : null;
   // Abierto y trabajando: la lista sigue su último paso; si el usuario sube, se suelta (src/hilo/seguir.ts).
@@ -304,7 +301,7 @@ function Lineal({ t: turno, vivo, enCurso = false, semilla, pensando = false, ra
   });
   return (
     <>
-      {hayPens && !pensDentro ? <Pensado items={pens} vivo={pensando} /> : null}
+      {hayPens && !pensDentro ? <Pensado items={pens} /> : null}
       {hayTrabajo ? (
         <details className="trabajo" data-fin={fin?.estado} open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
           <summary>
@@ -493,7 +490,7 @@ const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso =
  * después), en orden, y las herramientas de entre uno y otro, plegadas en su grupo. Cada texto y cada grupo es hijo directo de la
  * conversación: la lista larga no pinta ni mide lo que no se ve (`content-visibility`, src/index.css).
  */
-function Intercalado({ t: turno, vivo, enCurso = false, semilla, pensando = false, razon = false, fin }: PropsTurno) {
+function Intercalado({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }: PropsTurno) {
   useIdioma();
   const orden = turno.orden as Paso[];
   const tierno = useTiernos() && !razon;
@@ -511,7 +508,7 @@ function Intercalado({ t: turno, vivo, enCurso = false, semilla, pensando = fals
   const ultimoGrupo = orden.map((p) => p.usos.length > 0).lastIndexOf(true);
   return (
     <>
-      {pens.length ? <Pensado items={pens} vivo={pensando} /> : null}
+      {pens.length ? <Pensado items={pens} /> : null}
       {orden.map((p, i) => (
         <Fragment key={i}>
           {p.texto ? (

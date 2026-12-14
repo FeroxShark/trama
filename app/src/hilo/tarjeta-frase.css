@@ -35,9 +35,7 @@
   }
 }
 
-/* El anillo: el ícono de la herramienta en su color de clase (o el número, con varias a la vez) y, alrededor, un arco del mismo color que gira
-   como señal de vida. Quieto, pidiendo permiso, fallado o yéndose no gira (sin la clase `gira-arco`): la pose fija es la que se ve también con
-   movimiento reducido. */
+/* El anillo de la tarjeta cuando falló el turno. */
 .tv-an {
   --anillo: var(--acento);
   position: relative;
@@ -51,36 +49,8 @@
   color: var(--anillo);
   transition: color 240ms ease-out;
 }
-.tv-an[data-clase="leer"] {
-  --anillo: var(--tipo-leer);
-}
-.tv-an[data-clase="escribir"] {
-  --anillo: var(--tipo-escribir);
-}
-.tv-an[data-clase="comando"] {
-  --anillo: var(--tipo-comando);
-}
-.tv-an[data-clase="web"] {
-  --anillo: var(--tipo-web);
-}
-.tv-an[data-clase="neutro"] {
-  --anillo: var(--tipo-neutro);
-}
-.tv-an[data-clase="pensar"] {
-  --anillo: var(--probar);
-}
-.tv-an[data-clase="texto"] {
-  --anillo: var(--acento);
-}
-.tv-an:is([data-clase="permiso"], [data-clase="quieto"], [data-clase="paralelo"]) {
-  --anillo: var(--aviso);
-}
 .tv-an[data-clase="fallo"] {
   --anillo: var(--critico);
-}
-/* El pensar y los estados llevan el color del anillo en el ícono (el resto, el de su clase, que ya es el mismo). */
-.tv-an:is([data-clase="pensar"], [data-clase="texto"]) .tv-ic {
-  color: var(--anillo);
 }
 .tv-arco {
   position: absolute;
@@ -101,13 +71,7 @@
     transform: rotate(30deg) !important;
   }
 }
-.tv-n {
-  color: var(--texto-1);
-  font-size: var(--letra-6);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.tv-an > :is(.tv-ic, svg, .tv-n) {
+.tv-an > svg {
   animation: tv-escena 200ms ease-out;
 }
 .tv-an > .tv-arco {
@@ -183,47 +147,6 @@
 .tv:is([data-estado="quieto"], [data-error]) .tv-out {
   color: var(--texto-4);
 }
-/* Una ficha por herramienta que corre a la vez: ícono, nombre y su estado en palabra (el color la acompaña, nunca la reemplaza). */
-.tv-chips {
-  display: flex;
-  min-width: 0;
-  flex-wrap: nowrap;
-  gap: var(--esp-1-5);
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  list-style: none;
-  mask-image: linear-gradient(to left, transparent, var(--texto-1) 2rem);
-}
-.tv-chip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--esp-1-5);
-  height: 1.25rem;
-  padding: 0 var(--esp-2);
-  border-radius: var(--r-cap);
-  background: var(--capa-tile);
-  color: var(--texto-3);
-  font-size: var(--letra-3);
-  white-space: nowrap;
-}
-.tv-chip .tv-ic {
-  color: inherit;
-}
-.tv-chip[data-e="corriendo"] {
-  color: var(--acento);
-}
-.tv-chip[data-e="listo"] {
-  color: var(--ok);
-}
-.tv-chip[data-e="espera"] {
-  color: var(--aviso);
-}
-.tv-chip[data-e="error"] {
-  color: var(--fallo-texto);
-}
-
 /* A la derecha: el tiempo arriba y, debajo, el modelo con el punto del color de su familia. */
 .tv-der {
   display: flex;

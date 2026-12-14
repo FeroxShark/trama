@@ -307,11 +307,24 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
             <div className="tv-err" role="status">{fallo.error}</div>
           </>
         ) : (
-          <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
-            {sinNovedad ? <Reloj pintor={sinNovedad} className={claseEstadoPasos} /> : tierno ? <Tierno semilla={tierno} className={claseEstadoPasos} limpia /> : <span className={claseEstadoPasos} title={vista.verbo}>{vista.verbo}</span>}
-            {dura ? <span className="shrink-0" aria-live="off">· <Reloj pintor={dura} className="tv-x" /></span> : null}
-            {detalleVivo ? <span className={claseTextoPasos} title={detalleVivo}>· {detalleVivo}</span> : null}
-          </LineaPasos>
+          <div role="status">
+            <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
+              {/* Los relojes y las frases que rotan quedan a la vista sin repetir el anuncio. */}
+              {sinNovedad ? (
+                <>
+                  <span className="sr-only">{t("hz.sinNovedad")}</span>
+                  <Reloj pintor={sinNovedad} className={claseEstadoPasos} aria-hidden="true" />
+                </>
+              ) : tierno ? (
+                <>
+                  <span className="sr-only">{vista.verbo}</span>
+                  <span className={claseEstadoPasos} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
+                </>
+              ) : <span className={claseEstadoPasos} title={vista.verbo}>{vista.verbo}</span>}
+              {dura ? <span className="shrink-0" aria-live="off" aria-hidden="true">· <Reloj pintor={dura} className="tv-x" /></span> : null}
+              {detalleVivo ? <span className={claseTextoPasos} title={detalleVivo}>· {detalleVivo}</span> : null}
+            </LineaPasos>
+          </div>
         )}
         {(fallo ? hayCuerpo : abierto && hayDetalleVivo) ? (
           // En el error el pliegue conserva su transición. En vivo los pasos se arman al abrir.

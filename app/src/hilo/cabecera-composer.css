@@ -404,28 +404,28 @@
 .hilo .caja .modo[data-fijo]:hover {
   background: color-mix(in srgb, currentColor 13%, transparent);
 }
-/* La etiqueta larga del bypass es igual en los dos idiomas. El ícono de avance también se usa para aceptar ediciones. */
-.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"] {
+/* El bypass tiene su propio tratamiento visual. El ícono de avance también se usa para aceptar ediciones. */
+.hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"] {
   background: var(--capa-tile);
   box-shadow: none;
   color: var(--texto-3) !important;
 }
-.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"]:not([data-fijo]):hover {
+.hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"]:not([data-fijo]):hover {
   background: var(--capa-track);
 }
-.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"] .modo-t {
+.hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"] .modo-t {
   display: none;
 }
-.hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"]::after {
+.hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"]::after {
   content: var(--modo-bypass-corto);
 }
 /* Desde el paso 2 el chip de permisos es un círculo con su ícono, también el de bypass (su texto corto va en un `::after`). El
-   nombre accesible y el tooltip siguen diciendo el modo entero. */
+   nombre accesible y el tooltip conservan el rótulo del modo. */
 .hilo .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo {
   width: 2rem;
   padding: 0;
 }
-.hilo[data-chat-lider] .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo[aria-label*="bypass permissions on"]::after {
+.hilo[data-chat-lider] .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo[data-modo="bypassPermissions"]::after {
   content: none;
 }
 /* Último paso: el modelo arranca en un piso donde todavía se leen sus puntos suspensivos y la flecha, y crece hasta su nombre.
@@ -532,7 +532,7 @@
     margin-right: 0;
     padding: 0;
   }
-  .hilo[data-chat-lider] .caja .barra-c .modo[aria-label*="bypass permissions on"] {
+  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"] {
     width: auto;
     padding-inline: var(--esp-2-5);
   }

@@ -38,6 +38,7 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
 const { pintorAviso, trabajoEntreSkills, Turno } = await import("../src/hilo/Turno.tsx");
 type Mensaje = import("../src/datos/contrato.ts").Mensaje;
+type FinVisto = import("../src/hilo/Turno.tsx").FinVisto;
 
 test("al vencer la caché, el reloj vacía el texto y el estilo oculta también las acciones", () => {
   const pintar = pintorAviso(200, "claude-opus-5-5", 50_000);
@@ -50,6 +51,23 @@ test("al vencer la caché, el reloj vacía el texto y el estilo oculta también 
 const ts = (s: number) => new Date(s * 1000).toISOString();
 const el = (i: number, texto: string, herramientas: string[], s: number): Mensaje => ({ i, rol: "assistant", texto, herramientas, ts: ts(s), modelo: "claude-opus-5-5" });
 const yo = (i: number, texto: string, s: number): Mensaje => ({ i, rol: "user", texto, herramientas: [], ts: ts(s), modelo: null });
+const conSkill = [
+  yo(0, "mirá el índice", 100),
+  el(1, "Primero leo el log.", ["Read: log", "Skill: revisar"], 105),
+  yo(2, "Base directory for this skill: /ejemplo/revisar\nInstrucciones", 110),
+];
+
+/** Los tramos y avisos en el mismo orden que en el chat del líder. */
+function pintarChat(ms: Mensaje[], { ocupado = false, fin }: { ocupado?: boolean; fin?: FinVisto } = {}) {
+  const items = turnos(ms);
+  const ultimoTurno = items.findLastIndex((x) => x.tipo === "turno");
+  const previos = trabajoEntreSkills(items);
+  return renderToStaticMarkup(h("div", null, items.map((x, i) => {
+    if (x.tipo === "yo") return null;
+    if (x.tipo === "sistema") return h("aside", { key: x.key }, x.s.clase === "skill" ? x.s.dato : x.s.clase);
+    return h(Turno, { key: x.key, t: x, vivo: false, enCurso: ocupado && i === ultimoTurno, trabajoPrevio: previos.get(x.key), fin: i === ultimoTurno ? fin : undefined });
+  })));
+}
 
 /** El primer turno de la charla, pintado como lo pinta la vista (`enCurso`: el modelo todavía responde). */
 function pintar(ms: Mensaje[], enCurso = false) {
@@ -94,22 +112,39 @@ test("un solo texto (la respuesta): una línea de resumen seguida de la respuest
 
 test("la tarjeta de skill conserva su lugar y el resumen junta ambos tramos del turno", () => {
   cambiarIdioma("es");
-  const items = turnos([
-    yo(0, "mirá el índice", 100),
-    el(1, "Primero leo el log.", ["Read: log", "Skill: revisar"], 105),
-    yo(2, "Base directory for this skill: /ejemplo/revisar\nInstrucciones", 110),
+  const html = pintarChat([
+    ...conSkill,
     el(3, "Listo.", ["Read: indice"], 120),
     yo(4, "otro pedido", 130),
     el(5, "Corregido.", ["Edit: indice"], 140),
   ]);
-  const previos = trabajoEntreSkills(items);
-  const html = renderToStaticMarkup(h("div", null, items.map((x) =>
-    x.tipo === "turno" ? h(Turno, { key: x.key, t: x, vivo: false, enCurso: false, trabajoPrevio: previos.get(x.key) }) :
-      x.tipo === "sistema" && x.s.clase === "skill" ? h("aside", { key: x.key }, x.s.dato) : null,
-  )));
   assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 2);
   assert.match(html, /Primero leo el log\..*<aside>revisar<\/aside>.*Leyó 2 archivos, cargó una skill.*20 s.*Listo\./);
   assert.match(html, /Editó un archivo.*10 s.*Corregido\./);
+});
+
+test("un turno en curso partido por una skill conserva los textos sin adelantar el resumen", () => {
+  cambiarIdioma("es");
+  const html = pintarChat([...conSkill, el(3, "Ahora miro el índice.", ["Read: indice"], 120)], { ocupado: true });
+  assert.match(html, /Primero leo el log\..*<aside>revisar<\/aside>.*Ahora miro el índice\./);
+  assert.doesNotMatch(html, /data-linea-pasos=|<ul|cargó una skill/);
+});
+
+test("un turno parado pliega los pasos con el estado y la duración del cierre", () => {
+  cambiarIdioma("es");
+  const html = pintarChat(dos.slice(0, 3), { fin: { estado: "parado", dura: 23 } });
+  assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
+  assert.match(html, /aria-expanded="false"[^>]*>.*Parado · Corrió un comando, leyó un archivo, buscó una vez.*· 23 s/);
+  assert.doesNotMatch(html, /<ul/);
+});
+
+test("otro aviso de sistema corta la unión por skill y cada tramo conserva su resumen", () => {
+  cambiarIdioma("es");
+  const aviso = { ...yo(3, "", 115), compacto: { auto: false, antes: null } };
+  const html = pintarChat([...conSkill, aviso, el(4, "Ahora miro el índice.", ["Edit: indice"], 120)]);
+  assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 2);
+  assert.match(html, /Leyó un archivo, cargó una skill.*<aside>revisar<\/aside><aside>compacto<\/aside>.*Editó un archivo.*Ahora miro el índice\./);
+  assert.doesNotMatch(html, /<ul/);
 });
 
 test("turnos(): `orden` lleva cada texto con las herramientas que usó después, el que contesta incluido", () => {
