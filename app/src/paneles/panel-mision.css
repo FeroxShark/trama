@@ -363,28 +363,45 @@
 .ms-dock > * {
   flex: none;
 }
-.ms-dock .ms-dock-cab {
+.ms-dock-cab {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--esp-2);
+  gap: var(--esp-1-5);
   min-height: 2rem;
+}
+.ms-dock .ms-dock-abrir {
   border: 0;
   background: none;
+  padding: 0;
 }
-.ms-dock-cab b {
-  flex: 1;
+.ms-dock-abrir::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+.ms-dock .ms-dock-abrir:focus-visible {
+  outline: none;
+}
+.ms-dock-abrir:focus-visible::after {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+.ms-dock-abrir b {
   color: var(--txt-1);
   font-weight: 600;
 }
-.ms-dock-cab span {
-  color: var(--txt-4);
-  font-size: var(--letra-3);
+.ms-dock-cab .apoyo-info {
+  z-index: 1;
 }
-.ms-dock-cab svg {
+.ms-dock-cab > svg {
+  margin-left: auto;
   color: var(--txt-4);
+  pointer-events: none;
   transition: transform var(--t-smooth);
 }
-.ms-dock[data-abierto] .ms-dock-cab svg {
+.ms-dock[data-abierto] .ms-dock-cab > svg {
   transform: rotate(180deg);
 }
 .ms-dock-fila {
@@ -546,27 +563,46 @@
 .ms-dock-pie .cp-compactar {
   padding: 0;
 }
-.ms .ms-cupo {
+.ms-cupo-fila {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--esp-2);
-  min-height: 2.25rem;
-  padding: var(--esp-1-5) var(--esp-4);
-  border: 0;
+  padding-right: var(--esp-4);
   border-top: 1px solid var(--borde-2);
   background: var(--sup-1);
+}
+.ms .ms-cupo {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: 2.25rem;
+  padding: var(--esp-1-5) 0 var(--esp-1-5) var(--esp-4);
+  border: 0;
+  background: none;
   color: var(--txt-3);
   font-size: var(--letra-3);
+  white-space: nowrap;
 }
 .ms .ms-cupo:hover {
   background: var(--sup-2);
 }
-.ms-cupo svg {
+.ms .ms-cupo:focus-visible {
+  outline-offset: -2px;
+}
+.ms-cupo > svg {
   flex: none;
 }
-.ms-cupo[data-alto] svg {
+.ms-cupo[data-alto] > svg {
   color: var(--aviso);
+}
+.ms-cupo-otra {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* --- El detalle de cupo o el contexto completo, dentro del panel --- */
@@ -601,7 +637,7 @@
     animation: none;
   }
   .ms-desglose,
-  .ms-dock-cab svg,
+  .ms-dock-cab > svg,
   .ms-pasos i,
   .ms-dock .cp-bq {
     transition: none;

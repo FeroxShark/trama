@@ -2,7 +2,7 @@
 // ya hecho; abajo, siempre a la vista, el contexto (las piezas y las cuentas del panel de contexto) y una línea de cupo. No hay forma de
 // integrar ni de aprobar nada: eso lo hacen los agentes. El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeft, CircleCheck, CircleHelp, ChevronUp, Crown, Gauge, GitMerge, LoaderCircle, PanelRightClose, CircleDashed, Check, TriangleAlert, Hourglass, CircleSlash } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleHelp, ChevronUp, Crown, GitMerge, LoaderCircle, PanelRightClose, CircleDashed, Check, TriangleAlert, Hourglass, CircleSlash } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuenteContexto } from "../datos/contexto";
 import { fuentePaneles } from "../datos/paneles";
@@ -15,7 +15,7 @@ import type { Categoria, Desglose } from "../../electron/contexto-desglose";
 import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
-import { Tooltip } from "../ui/apoyo";
+import { Anillo, Info, Tooltip } from "../ui/apoyo";
 import { useCompactar } from "../hilo/compactar";
 import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
 import { modeloDe, nombreModelo } from "../hilo/opciones";
@@ -183,15 +183,16 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
             )}
           </div>
           {lider ? <ContextoAnclado key={lider.id} lider={lider} alVerTodo={() => setVista("contexto")} /> : null}
-          <button type="button" className="ms-cupo" data-alto={cupo?.alto ? "" : undefined} onClick={() => setVista("cupo")}>
-            {cupo?.alto ? <TriangleAlert size={14} strokeWidth={2} aria-hidden /> : <Gauge size={14} strokeWidth={2} aria-hidden />}
-            <span>
-              {!cupo
-                ? t("mision.cupo.sinDato")
-                : t(cupo.ventana === "7d" ? "mision.cupo.semana" : "mision.cupo.cinco", { pct: cupo.pct })}
-              {cupo?.otra ? ` · ${t("mision.cupo.otra", { nombre: cupo.otra.nombre, pct: cupo.otra.libre })}` : ""}
-            </span>
-          </button>
+          {/* A la vista el anillo, la cifra y de qué ventana es; la frase entera, en el ⓘ. */}
+          <div className="ms-cupo-fila">
+            <button type="button" className="ms-cupo" data-alto={cupo?.alto ? "" : undefined} onClick={() => setVista("cupo")}>
+              <Anillo fraccion={cupo ? cupo.pct / 100 : null}>{cupo ? t("mision.cupo.pct", { pct: cupo.pct }) : null}</Anillo>
+              {cupo?.alto ? <TriangleAlert size={14} strokeWidth={2} aria-hidden /> : null}
+              <span>{!cupo ? t("mision.cupo.sinDato") : t(cupo.ventana === "7d" ? "mision.cupo.semanaCorta" : "mision.cupo.cincoCorta")}</span>
+              {cupo?.otra ? <span className="ms-cupo-otra">{t("mision.cupo.otra", { nombre: cupo.otra.nombre, pct: cupo.otra.libre })}</span> : null}
+            </button>
+            {cupo ? <Info>{t(cupo.ventana === "7d" ? "mision.cupo.semana" : "mision.cupo.cinco", { pct: cupo.pct })}</Info> : null}
+          </div>
         </>
       )}
     </aside>
@@ -684,11 +685,14 @@ function Medido({
   const nivel = lec?.nivel === "rojo" ? "lleno" : lec?.nivel === "ambar" ? "casi" : undefined;
   return (
     <>
-      <button type="button" className="ms-dock-cab" aria-expanded={abierto} aria-controls="ms-desglose" onClick={alAlternar}>
-        <b>{t("mision.contexto")}</b>
-        {autoCompact ? <span>{t("mision.contexto.compactaSola")}</span> : null}
+      {/* Toda la cabecera pliega (el botón se estira sobre ella); el ⓘ va por encima, que un botón no puede ir adentro de otro. */}
+      <div className="ms-dock-cab">
+        <button type="button" className="ms-dock-abrir" aria-expanded={abierto} aria-controls="ms-desglose" onClick={alAlternar}>
+          <b>{t("mision.contexto")}</b>
+        </button>
+        {autoCompact ? <Info>{t("mision.contexto.compactaSola")}</Info> : null}
         <ChevronUp size={15} strokeWidth={2} aria-hidden />
-      </button>
+      </div>
       <div className="ms-dock-fila" data-nivel={nivel}>
         <div className="ms-anillo">
           <svg viewBox="0 0 36 36" aria-hidden>
