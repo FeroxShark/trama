@@ -1,8 +1,13 @@
 // La lógica de las piezas de apoyo (src/ui/apoyo-logica.ts): demora, «calentado» y Esc del tooltip, dónde va la burbuja y el tono del anillo.
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { teclaEsc } from "../src/foco.ts";
-import { controlTip, CORRE_PX, CRUCE_MS, DEMORA_MS, ENFRIA_MS, hayTexto, LARGO_MS, QUEDA_MS, tonoAuto, toqueLargo, ubicar } from "../src/ui/apoyo-logica.ts";
+import { controlTip, CORRE_PX, CRUCE_MS, DEMORA_MS, describir, ENFRIA_MS, hayTexto, LARGO_MS, QUEDA_MS, tonoAuto, toqueLargo, ubicar } from "../src/ui/apoyo-logica.ts";
 
 /** Un tooltip que anota cada cambio como [abierto, instante]. */
 function uno() {
@@ -206,6 +211,43 @@ describe("dónde va la burbuja", () => {
     assert.equal(u.x, 592);
     assert.equal(u.origen, 192);
     assert.equal(ubicar({ left: 0, top: 300, bottom: 320, width: 16 }, tam, vista).x, 8);
+  });
+});
+
+describe("lo que lee el lector de pantalla", () => {
+  it("si la burbuja repite el `aria-label`, no se describe (se diría dos veces)", () => {
+    for (const montada of [false, true]) assert.deepEqual(describir("Cerrar", { "aria-label": "Cerrar" }, "t1", montada), {});
+  });
+
+  it("sin montar, el texto va en `aria-description`; montada, apunta a la burbuja sin perder la del hijo", () => {
+    assert.deepEqual(describir("3 commits", { "aria-label": "Rama" }, "t1", false), { "aria-description": "3 commits" });
+    assert.deepEqual(describir({ no: "plano" }, {}, "t1", false), {});
+    assert.deepEqual(describir("3 commits", { "aria-describedby": "a" }, "t1", true), { "aria-describedby": "a t1" });
+  });
+});
+
+describe("el Tooltip en pantalla, antes de tocarlo", () => {
+  it("no monta la burbuja ni apunta a un nodo que no está", async () => {
+    Object.assign(globalThis, { location: { search: "", hash: "" } });
+    registerHooks({
+      resolve(spec, ctx, next) {
+        if (spec.startsWith(".") && !path.extname(spec) && ctx.parentURL?.includes("src"))
+          for (const fin of [".ts", ".tsx", "/index.ts"]) if (existsSync(new URL(spec + fin, ctx.parentURL))) return next(spec + fin, ctx);
+        return next(spec, ctx);
+      },
+      load(url, ctx, next) {
+        if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
+        if (!url.endsWith(".tsx")) return next(url, ctx);
+        const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
+        return { format: "module", source: code, shortCircuit: true };
+      },
+    });
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Tooltip } = await import("../src/ui/apoyo.tsx");
+    const html = (texto: string, etiqueta: string) => renderToStaticMarkup(createElement(Tooltip, { texto, children: createElement("button", { "aria-label": etiqueta }) }));
+    assert.equal(html("Cerrar", "Cerrar"), '<button aria-label="Cerrar" data-con-tip=""></button>');
+    assert.equal(html("Cierra el panel", "Cerrar"), '<button aria-label="Cerrar" aria-description="Cierra el panel" data-con-tip=""></button>');
   });
 });
 

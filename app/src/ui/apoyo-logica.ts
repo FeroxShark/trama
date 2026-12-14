@@ -178,6 +178,17 @@ export function escaparTip(): boolean {
 /** Si hay algo para decir: sin texto, el `Tooltip` no dibuja burbuja (el 0 sí se dice). */
 export const hayTexto = (texto: unknown): boolean => texto !== null && texto !== undefined && texto !== false && texto !== "";
 
+/**
+ * Con qué atributos se le cuenta la burbuja al lector de pantalla. Si dice lo mismo que el `aria-label`, ninguno (lo leería dos
+ * veces). Mientras la burbuja no está montada no hay a qué apuntar: un texto plano va en `aria-description`.
+ */
+export function describir(texto: unknown, hijo: { "aria-label"?: string; "aria-describedby"?: string }, id: string, montada: boolean): { "aria-describedby"?: string; "aria-description"?: string } {
+  const plano = typeof texto === "string" || typeof texto === "number" ? String(texto) : null;
+  if (plano !== null && plano === hijo["aria-label"]) return {};
+  if (montada) return { "aria-describedby": [hijo["aria-describedby"], id].filter(Boolean).join(" ") };
+  return plano === null ? {} : { "aria-description": plano };
+}
+
 export type Lado = "arriba" | "abajo";
 
 interface Caja {

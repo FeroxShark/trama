@@ -19,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { CON_ACCION, controlTip, hayTexto, tonoAuto, toqueLargo, ubicar, type Lado, type Tono } from "./apoyo-logica";
+import { CON_ACCION, controlTip, describir, hayTexto, tonoAuto, toqueLargo, ubicar, type Lado, type Tono } from "./apoyo-logica";
 import "./apoyo-estilos.css";
 
 export type { Lado, Tono };
@@ -113,6 +113,8 @@ const SALE_MS = 80;
 interface Disparador {
   ref?: Ref<HTMLElement>;
   "aria-describedby"?: string;
+  "aria-description"?: string;
+  "aria-label"?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
@@ -143,7 +145,6 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
   const burbuja = useRef<HTMLDivElement>(null);
   const hijo = children.props as Disparador;
 
-  useEffect(() => setDestino(document.body), []);
   const [dedo] = useState(() =>
     toqueLargo(() => control.tocar()),
   );
@@ -159,6 +160,7 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
     if (!hay) control.cerrarYa();
   }, [hay, control]);
 
+  // La burbuja se monta recién acá (primer hover, foco o toque): en una lista larga son cientos de nodos que casi nunca se ven.
   // Adentro de un <dialog> modal, lo de afuera queda inerte: la burbuja se muda con su disparador.
   const anotar = (el: HTMLElement) => {
     disparador.current = el;
@@ -216,7 +218,7 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
   }, [estado.abierto, control]);
 
   const props: Disparador = {
-    "aria-describedby": [hijo["aria-describedby"], id].filter(Boolean).join(" "),
+    ...describir(texto, hijo, id, destino !== null),
     onPointerEnter(e) {
       hijo.onPointerEnter?.(e);
       if (e.pointerType === "touch") return;
@@ -237,9 +239,8 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
     },
     onFocus(e) {
       hijo.onFocus?.(e);
-      if (!e.currentTarget.matches(":focus-visible")) return;
       anotar(e.currentTarget);
-      control.abrirYa();
+      if (e.currentTarget.matches(":focus-visible")) control.abrirYa();
     },
     onBlur(e) {
       hijo.onBlur?.(e);
@@ -290,7 +291,6 @@ export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { 
       {cloneElement(children, hay ? props : {})}
       {hay && destino
         ? createPortal(
-            // Siempre montada (cerrada no se ve): así `aria-describedby` tiene a qué apuntar desde el primer foco.
             <div
               ref={burbuja}
               id={id}
