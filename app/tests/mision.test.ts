@@ -147,36 +147,50 @@ describe("preguntas de la misión", () => {
     },
   });
 
+  const de = (tb: Parameters<typeof preguntasDeMision>[0], o: Omit<Parameters<typeof preguntasDeMision>[1], "desde"> & { desde?: number }) => preguntasDeMision(tb, { desde: 0, ...o });
+
   test("son las de los proyectos con corridas, las de esas corridas y las enlazadas en la bitácora", () => {
     const corridas = [hilo("w1", { proyecto: "trama" })];
-    assert.deepEqual(preguntasDeMision(t, { sesion: SESION_VACIA, corridas, slugs: {} }).map((i) => i.id).sort(), [2, 3]);
+    assert.deepEqual(de(t, { sesion: SESION_VACIA, corridas, slugs: {} }).suyas.map((i) => i.id).sort(), [2, 3]);
     const sesion = { ...SESION_VACIA, pendientes: [{ n: 1, hecho: false, texto: "x", tablero: 4, cerrado: null }] };
-    assert.deepEqual(preguntasDeMision(t, { sesion, corridas, slugs: {} }).map((i) => i.id).sort(), [2, 3, 4]);
+    assert.deepEqual(de(t, { sesion, corridas, slugs: {} }).suyas.map((i) => i.id).sort(), [2, 3, 4]);
   });
 
   test("sin corridas no trae las del directorio donde arrancó", () => {
-    assert.deepEqual(preguntasDeMision(t, { sesion: SESION_VACIA, corridas: [], slugs: {} }), []);
+    assert.deepEqual(de(t, { sesion: SESION_VACIA, corridas: [], slugs: {} }).suyas, []);
   });
 
   test("una pregunta del líder en un proyecto sin corridas en la misión sigue viéndose", () => {
     // La corrida es de hace 30 horas: no está en la ventana de la misión, pero es del líder y del proyecto trama.
     const vieja = hilo("w9", { proyecto: "trama", inicio: ahora - 30 * HORA, duracion_s: 60, estado: "integrado" });
     const tq = validar({ version: 1, vista: { columnas: { "espera-dueno": [q(7, "trama", { clave: "pa:w9:p1" }), q(8, "trama")] } } });
-    assert.deepEqual(preguntasDeMision(tq, { sesion: { ...SESION_VACIA, objetivo: "nuevo", objetivoEn: ahora - HORA }, corridas: [vieja], slugs: {} }).map((i) => i.id).sort(), [7, 8]);
+    assert.deepEqual(de(tq, { sesion: { ...SESION_VACIA, objetivo: "nuevo", objetivoEn: ahora - HORA }, corridas: [vieja], slugs: {} }).suyas.map((i) => i.id).sort(), [7, 8]);
   });
 
   test("una pregunta de una corrida terminada antes del objetivo sigue viéndose", () => {
     const antes = hilo("w1", { proyecto: "trama", inicio: ahora - 5 * HORA, duracion_s: 600, estado: "integrado" });
     const sesionNueva = { ...SESION_VACIA, objetivo: "nuevo", objetivoEn: ahora - HORA };
-    assert.deepEqual(preguntasDeMision(t, { sesion: sesionNueva, corridas: [antes], slugs: {} }).map((i) => i.id).sort(), [2, 3]);
+    assert.deepEqual(de(t, { sesion: sesionNueva, corridas: [antes], slugs: {} }).suyas.map((i) => i.id).sort(), [2, 3]);
   });
 
   test("una pregunta del proyecto donde la sesión no tuvo nada que ver no aparece, aunque sea del líder en otro lado", () => {
     // #1031 de servicios, de hace 58 días: el líder trabajó sólo en trama.
     const viejo = validar({ version: 1, vista: { columnas: { "espera-dueno": [q(1031, "servicios", { creado: new Date(ahora * 1000 - 58 * 24 * HORA * 1000).toISOString() })] } } });
-    assert.deepEqual(preguntasDeMision(viejo, { sesion: SESION_VACIA, corridas: [hilo("w1", { proyecto: "trama" })], slugs: {} }), []);
+    assert.deepEqual(de(viejo, { sesion: SESION_VACIA, corridas: [hilo("w1", { proyecto: "trama" })], slugs: {} }).suyas, []);
     // Si la sesión sí la tocó (una corrida en servicios, aunque sea vieja), aparece.
-    assert.deepEqual(preguntasDeMision(viejo, { sesion: SESION_VACIA, corridas: [hilo("w2", { proyecto: "servicios", inicio: ahora - 58 * 24 * HORA })], slugs: {} }).map((i) => i.id), [1031]);
+    assert.deepEqual(de(viejo, { sesion: SESION_VACIA, corridas: [hilo("w2", { proyecto: "servicios", inicio: ahora - 58 * 24 * HORA })], slugs: {} }).suyas.map((i) => i.id), [1031]);
+  });
+
+  test("de los proyectos tocados, sólo las nacidas durante la misión son suyas: las viejas se cuentan aparte", () => {
+    const hace = (h: number) => ({ creado: new Date((ahora - h * HORA) * 1000).toISOString() });
+    const tq = validar({
+      version: 1,
+      vista: { columnas: { "espera-dueno": [q(1, "trama", hace(30 * 24)), q(2, "trama", hace(1)), q(3, "trama", { ...hace(30 * 24), clave: "pa:w1:p1" }), q(4, "trama", hace(30 * 24)), q(5, "servicios", hace(1))] } },
+    });
+    const sesion = { ...SESION_VACIA, pendientes: [{ n: 1, hecho: false, texto: "x", tablero: 4, cerrado: null }] };
+    const r = preguntasDeMision(tq, { sesion, corridas: [hilo("w1", { proyecto: "trama" })], slugs: {}, desde: ahora - 2 * HORA });
+    assert.deepEqual(r.suyas.map((i) => i.id), [2, 3, 4]);
+    assert.deepEqual(r.otras.map((i) => i.id), [1]);
   });
 });
 

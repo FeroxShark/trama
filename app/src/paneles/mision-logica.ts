@@ -82,19 +82,28 @@ export const inicioMision = (sesion: SesionLider, ahora: number): number => sesi
 export const corridasDeMision = (hilos: readonly Hilo[], desde: number): Hilo[] => hilos.filter((h) => h.inicio >= desde || estaEnMarcha(h));
 
 /**
- * Las preguntas sin contestar que son de este líder: las de los proyectos donde lanzó corridas (en cualquier momento, no sólo en la
- * misión), las que salieron de esas corridas y las que enlaza un pendiente de su bitácora. Nunca las del directorio donde arrancó sólo
- * por eso. `corridas` son todas las del líder: las preguntas no se filtran por la ventana de la misión.
+ * Las preguntas sin contestar de los proyectos que este líder tocó, partidas en dos. `suyas`: las que salieron de sus corridas (de
+ * cualquier momento), las que enlaza un pendiente de su bitácora y las de esos proyectos nacidas durante la misión (`desde`, epoch s).
+ * `otras`: lo que ya estaba en el tablero de esos proyectos; no cuentan en la barra ni salen como tarjeta. Nunca las del directorio
+ * donde arrancó sólo por eso. `corridas` son todas las del líder: lo suyo no se filtra por la ventana de la misión.
  */
-export function preguntasDeMision(t: Tablero | null, o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; maquina?: string }): Item[] {
-  if (!t) return [];
+export function preguntasDeMision(
+  t: Tablero | null,
+  o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; desde: number; maquina?: string },
+): { suyas: Item[]; otras: Item[] } {
+  const res: { suyas: Item[]; otras: Item[] } = { suyas: [], otras: [] };
+  if (!t) return res;
   const proyectos = [...new Set(o.corridas.map((h) => h.proyecto))].filter((p) => p && p !== "general");
   const claves = o.corridas.map((h) => `pa:${h.id.slice(h.id.indexOf(":") + 1)}`);
   const enlazados = new Set(o.sesion.pendientes.flatMap((p) => (p.tablero === null || p.hecho ? [] : [o.maquina ? `${o.maquina}:${p.tablero}` : String(p.tablero)])));
-  return t.columnas["espera-dueno"]
-    .filter((i) => i.tipo === "pregunta" && !i.respuesta)
-    .filter((i) => enlazados.has(String(i.id)) || claves.some((c) => i.clave === c || i.clave.startsWith(`${c}:`)) || proyectos.some((p) => esDeCarpeta(i, p, o.slugs)))
-    .sort((a, b) => (Date.parse(b.creado) || 0) - (Date.parse(a.creado) || 0));
+  const creado = (i: Item) => Date.parse(i.creado) || 0;
+  for (const i of t.columnas["espera-dueno"].filter((x) => x.tipo === "pregunta" && !x.respuesta).sort((a, b) => creado(b) - creado(a))) {
+    const directa = enlazados.has(String(i.id)) || claves.some((c) => i.clave === c || i.clave.startsWith(`${c}:`));
+    const delProyecto = !directa && proyectos.some((p) => esDeCarpeta(i, p, o.slugs));
+    if (directa || (delProyecto && creado(i) >= o.desde * 1000)) res.suyas.push(i);
+    else if (delProyecto) res.otras.push(i);
+  }
+  return res;
 }
 
 /** El objetivo quedó viejo: tiene más de `OBJETIVO_VIEJO_S` y pasó algo después de anotarlo. */

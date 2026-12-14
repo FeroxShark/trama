@@ -26,7 +26,7 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { armarMision, inicioMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
 import { opcionesDe } from "./panel-tablero-logica";
 import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
 import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
@@ -118,9 +118,9 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   const { s: sesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma);
   const maquinas = useMaquinas();
   const tablero = useTableroVivo(true);
-  const preguntas = useMemo(
-    () => (lider ? preguntasDeMision(tablero.datos, { sesion, corridas, slugs, maquina: lider.maquina }) : []),
-    [tablero.datos, sesion, corridas, slugs, lider?.id],
+  const { suyas: preguntas, otras } = useMemo(
+    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina }),
+    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
   );
   const mision = useMemo(
     () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length, ahora, actividad: lider.actividad }) : null),
@@ -167,6 +167,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
                 lider={lider}
                 mision={mision}
                 preguntas={preguntas}
+                otras={otras}
                 releerTablero={tablero.releer}
                 errorTablero={tablero.error}
                 ahora={ahora}
@@ -201,6 +202,7 @@ function Contenido({
   lider,
   mision,
   preguntas,
+  otras,
   releerTablero,
   errorTablero,
   ahora,
@@ -212,6 +214,8 @@ function Contenido({
   lider: Lider;
   mision: Mision;
   preguntas: ItemTablero[];
+  /** Las que ya estaban en el tablero: sólo se cuentan. */
+  otras: ItemTablero[];
   releerTablero: () => void;
   errorTablero: string | null;
   ahora: number;
@@ -256,6 +260,8 @@ function Contenido({
     );
 
   const abiertas = preguntas.filter((p) => !contestadas.some((c) => c.item.id === p.id));
+  // Lo que no sale como tarjeta: lo suyo que no entra y lo que ya estaba en el tablero.
+  const afuera = [...abiertas.slice(PREGUNTAS), ...otras.filter((p) => !contestadas.some((c) => c.item.id === p.id))];
   const hayCamino = mision.marcha.length + abiertas.length + contestadas.length > 0;
   const modelo = lider.titulo || modeloCorto(lider.modelo);
   const hace = lider.creado ? duracion(Math.max(0, ahora - lider.creado)) : "";
@@ -354,9 +360,9 @@ function Contenido({
       ) : (
         <p className="ms-vacio">{t("mision.sinNada")}</p>
       )}
-      {abiertas.length > PREGUNTAS ? (
-        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(abiertas[PREGUNTAS]!.proyecto.trim())}>
-          {t("mision.masPreguntas", { n: abiertas.length - PREGUNTAS })}
+      {afuera.length ? (
+        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(afuera[0]!.proyecto.trim())}>
+          {t("mision.masPreguntas", { n: afuera.length })}
         </button>
       ) : null}
 
