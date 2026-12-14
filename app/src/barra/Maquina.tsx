@@ -32,7 +32,7 @@ export const MaquinaMigas = memo(function MaquinaMigas({ maquina }: { maquina: s
   if (!hayVarias(m)) return null;
   const id = maquina ?? m.esta.id;
   return (
-    <span className="maq-m" data-maquina={id} data-tip={nombreMaquina(m, maquina)}>
+    <span data-tip={nombreMaquina(m, maquina)} className="maq-m" data-maquina={id}>
       <Icono id={id} size={12} />
       <span className="maq-m-t">{nombreMaquina(m, maquina)}</span>
     </span>
