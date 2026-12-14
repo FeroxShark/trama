@@ -1,7 +1,7 @@
 // Los cupos en el riel (tablero #2964): bajo «Uso», una columna por motor con dos barras (5 h y semana), lo usado y la rayita del ritmo parejo;
 // en el riel angosto, un renglón por motor (logo y el % más apretado) y arriba el peor de todos si ya avisa. Salen TODAS las suscripciones conectadas (la cuenta de
 // Claude en contexto, el límite propio de un modelo como Fable, cada grupo de Google, Codex…) y la que no tiene tope medido lo dice. La ventana
-// más apretada se avisa además en palabras. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
+// que llegó al aviso lleva un triángulo además del color; el detalle, en su tooltip. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
 // semana, por modelo), cada una con su barra, su % usado y cuándo vuelve. Ámbar desde 80 %, rojo sólo sin cupo, y lo agotado lo dice en
 // palabras: nunca sólo el color. La cuenta la elige la persona: Trama no cambia de cuenta sola. Un dato de hace más de 15 min se apaga
 // (`data-viejo`). El botón de releer le pide a `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado.
@@ -20,7 +20,7 @@ import { LogoProveedor } from "../ui/logos";
 import { AMBAR_DESDE, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
 import { familiaDe } from "./marca-familia";
 import { MarcaFamilia } from "./MarcaFamilia";
-import { avisoUso, columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
+import { columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import { PerfilRiel } from "./PerfilRiel";
@@ -126,8 +126,10 @@ function Cifra({ v }: { v: VentanaUso | null }) {
 
 function Columna({ c }: { c: ColumnaUso }) {
   const tip = useMemo(() => pintorColumnaTip(c), [c]);
+  const nivel = [c.h5?.nivel, c.sem?.nivel].includes("rojo") ? "rojo" : [c.h5?.nivel, c.sem?.nivel].includes("ambar") ? "ambar" : null;
   return (
     <span className="uso-col">
+      {nivel ? <IcAtencion className="uso-alerta" data-nivel={nivel} strokeWidth={2.5} /> : null}
       <span className="uso-ico">
         <IconoMotor c={c} />
       </span>
@@ -149,18 +151,6 @@ function Columna({ c }: { c: ColumnaUso }) {
       <Reloj pintor={tip} className="uso-tip" />
     </span>
   );
-}
-
-/** Lo que dice el renglón de aviso de la ventana más apretada: cuánto queda (o que se acabó) y cuándo vuelve. */
-function textoAviso(v: VentanaUso): string {
-  const pct = Math.round(v.pct ?? 0);
-  const base =
-    pct >= 100
-      ? t("riel.avisoAgotado", { nombre: v.nombre })
-      : pct >= AMBAR_DESDE
-        ? t("riel.avisoQueda", { nombre: v.nombre, queda: 100 - pct })
-        : t("riel.avisoRitmo", { nombre: v.nombre, pct });
-  return v.hasta > Date.now() / 1000 ? `${base}, ${t("cu.w.vuelve", { cuando: cuandoFuturo(v.hasta) })}` : base;
 }
 
 /** Una ventana de Claude en grande: «5 % usado», los hilos y cuándo vuelve. */
@@ -306,7 +296,6 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const modelos = lineasModelos(datos);
   const ahora = Math.floor(Date.now() / 1000);
   const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
-  const aviso = avisoUso(columnas);
   const motores = usoPorMotor(columnas);
   // El motor más apretado de todos, sólo si ya avisa (ámbar o sin cupo): arriba, con su logo.
   const alerta = motores.reduce<(typeof motores)[number] | null>((m, x) => (x.peor && x.peor.nivel !== "ok" && (x.peor.pct ?? 0) > (m?.peor?.pct ?? -1) ? x : m), null);
@@ -352,12 +341,6 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   <Columna key={c.clave} c={c} />
                 ))}
               </span>
-              {aviso ? (
-                <span className="uso-aviso" data-nivel={aviso.nivel}>
-                  <IcAtencion strokeWidth={2} />
-                  <span>{textoAviso(aviso)}</span>
-                </span>
-              ) : null}
             </span>
             <span className="uso-mini" aria-hidden="true">
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}

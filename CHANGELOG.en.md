@@ -7,6 +7,7 @@
 - Chats: moving one to another project reorders the list and the rail right away (the destination project moves up with its activity), and the list no longer stays frozen after the focused row changes place.
 - Board: the “Waiting for you | All” tabs no longer run together (on phones too).
 - Statistics: the “Quota” bars fill up to their percentage again (they showed short and grey).
+- Rail: “Usage” no longer repeats in a sentence what the table shows; a low engine gets a triangle and the details are on hover.
 
 ## 0.3.64
 

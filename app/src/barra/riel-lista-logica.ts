@@ -282,14 +282,6 @@ export function columnasUso(limites: readonly LimiteRiel[], filas: readonly Fila
 
 const pctDe = (v: VentanaUso | null) => v?.pct ?? -1;
 
-/** La ventana más apretada de todas, si llegó al ámbar (80 % o ritmo adelantado): es la que se avisa en palabras. */
-export function avisoUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
-  let peor: VentanaUso | null = null;
-  for (const c of columnas)
-    for (const v of [c.h5, c.sem]) if (v && v.pct !== null && v.nivel !== "ok" && pctDe(v) > pctDe(peor)) peor = v;
-  return peor;
-}
-
 /** El porcentaje más alto de todos (el que encabeza las barritas del modo angosto); `null`: sin ningún dato. */
 export function peorUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
   let peor: VentanaUso | null = null;

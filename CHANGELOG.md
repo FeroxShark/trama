@@ -7,6 +7,7 @@
 - Chats: al mover uno a otro proyecto, la lista y el riel se reordenan al instante (el proyecto de destino sube con su actividad) y la lista ya no queda quieta después de que la fila enfocada cambia de lugar.
 - Tablero: las pestañas «Te esperan | Todo» ya no salen pegadas (también en el celular).
 - Estadísticas: las barras de «Cuota» vuelven a llenarse según el porcentaje (salían grises y cortas).
+- Riel: «Uso» ya no repite en un renglón lo que dice la tabla; el motor con poco cupo lleva un triángulo y el detalle está al pasar el mouse.
 
 ## 0.3.64
 
