@@ -60,7 +60,7 @@ async function abrir(env, maquinas = null) {
   const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
-      HILOS_PRUEBA: "90",
+      HILOS_PRUEBA: "400", // segundos hasta que la app se cierra sola: la barra en cuatro anchos tarda más de 90
       HILOS_IDIOMA: "es",
       HILOS_PA: path.join(raiz, "scripts/pa-falso.sh"),
       PA_FALSO_LOG: path.join(tmp, "pa-falso.log"),
@@ -276,6 +276,8 @@ const desbordes = () => {
     const s = getComputedStyle(el);
     if (!["hidden", "clip"].includes(s.overflowX) || s.textOverflow === "ellipsis" || !el.getClientRects().length || el.clientWidth <= 1) continue;
     if (s.visibility === "hidden" || el.closest(".barra") && document.querySelector(".app").hasAttribute("data-oculta")) continue;
+    // El riel angosto recorta a propósito los textos del ancho (quedan con opacidad 0 y vuelven al agrandarlo); sus blancos y que no corra de costado se miran aparte.
+    if (el.closest('.riel[data-modo="angosto"]')) continue;
     if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) mal.push(`cortado: ${el.tagName.toLowerCase()}.${String(el.className.baseVal ?? el.className).split(" ")[0]} ${el.scrollWidth} en ${el.clientWidth}`);
   }
   return mal;
@@ -513,6 +515,7 @@ try {
       const menu = await a.hasta(() => !!document.querySelector('[role="menu"]'), "menú de la fila");
       ok(!!menu && (await a.en(() => !document.querySelector(".app").hasAttribute("data-oculta"))), "mantener apretada una fila abre su menú, y no la abre a ella");
       if (menu) {
+        await espera(350); // que termine de crecer: medido a mitad de camino da menos que el dedo
         const d = await a.en(desbordes);
         const c = await a.en(chicos, DEDO);
         ok(d.length === 0 && c.length === 0, `el menú de la fila entra en la pantalla y mide para el dedo${d.length || c.length ? `: ${[...d, ...c].join(" | ")}` : ""}`);
@@ -544,6 +547,7 @@ try {
       const mo = await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="bajar"]'), "Bajar en el menú del líder");
       ok(!!mo && (await a.en(() => !document.querySelector('[role="menu"] [data-accion="subir"]'))), "el primero de su carpeta tiene Bajar y no Subir");
       if (mo) {
+        await espera(350);
         const c = await a.en(chicos, DEDO);
         const d = await a.en(desbordes);
         ok(c.length === 0 && d.length === 0, `Subir / Bajar miden para el dedo y entran en la pantalla${c.length || d.length ? `: ${[...c, ...d].join(" | ")}` : ""}`);
