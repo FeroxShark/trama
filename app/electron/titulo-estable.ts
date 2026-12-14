@@ -8,6 +8,7 @@
 // El rename hecho desde Trama vive aparte (`nombres.json`, `titulos`) y gana sobre todo esto.
 // El archivo y su escritura atómica llegan por parámetro: lo prueba `tests/titulo-estable.test.ts`.
 import { readFile } from "node:fs/promises";
+import { esDeLaApp } from "./nombre-corto.ts";
 import { nombreDeCodigo, nombreInterno, type Tema, tituloCorto } from "./tema.ts";
 
 export type Fase = "manual" | "provisorio" | "final";
@@ -32,7 +33,7 @@ export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "
   if (fijo && (fijo.fase === "manual" || fijo.fase === "final")) return { titulo: fijo.titulo, fijar: null };
   if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final" } };
   if (fijo) return { titulo: fijo.titulo, fijar: null };
-  const recorte = t.primero ? tituloCorto(t.primero) : "";
+  const recorte = t.primero && !esDeLaApp(t.primero) ? tituloCorto(t.primero) : "";
   return { titulo: recorte, fijar: recorte ? { titulo: recorte, fase: "provisorio" } : null };
 }
 

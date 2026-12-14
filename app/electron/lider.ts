@@ -2064,7 +2064,9 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   } else if (t) resumen = await resumenDeTranscript(t, opciones);
   if (!resumen) throw errorT("main.traspasoVacio");
   const cuenta = origen && familiaDeModelo(origen.modelo) === familiaDeModelo(x.modelo) ? origen.cuenta : undefined;
-  return nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
+  const sigue = await nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
+  await seguirNombre(sid, sigue);
+  return sigue;
 }
 
 /** Busca también un `.git` de worktree (archivo) en las carpetas padre, hasta home o la raíz. */

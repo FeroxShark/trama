@@ -73,3 +73,8 @@ test("un archivo ilegible no se pisa: se muestra lo calculado pero no se escribe
     await a.vaciar();
     assert.equal(await readFile(ruta, "utf8"), "{roto");
   }));
+
+test("el resumen de traspaso o el relevo que arma la app no le pone nombre al chat", () => {
+  for (const primero of ["# Traspaso: seguís una conversación que cortó el modelo anterior", "# Historial de esta conversación (rama)"])
+    assert.deepEqual(decidirTitulo(undefined, { custom: null, primero }, ""), { titulo: "", fijar: null });
+});

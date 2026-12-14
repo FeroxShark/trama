@@ -38,10 +38,16 @@ const esPropioSeguro = (w: string) => /^.+\p{Lu}/u.test(pelado(w)) || /\p{N}/u.t
 const empiezaEnMayuscula = (w: string) => /^\p{Lu}/u.test(pelado(w));
 const esVerbo = (w: string) => VERBO.test(w) || VERBO_EN.has(w) || /[áí](?:me|te|lo|la|nos)?$/u.test(w);
 
+/**
+ * Un mensaje que armó la app y no la persona (una marca «[[…]]», el relevo de otro motor o el resumen de traspaso de «Seguir con
+ * otro modelo»): no nombra un chat.
+ */
+export const esDeLaApp = (mensaje: string) => /^\s*(?:\[\[|# Historial|# Traspaso)/.test(mensaje);
+
 /** El texto del pedido, sin adjuntos, pegados, código, enlaces ni rutas. "" si no es algo que haya escrito la persona. */
 function limpiar(mensaje: string): string {
   let t = separarAdjuntos(mensaje).texto.trim();
-  if (/^(?:\[\[|# Historial|\/\w+\s*$)/.test(t)) return "";
+  if (esDeLaApp(t) || /^\/\w+\s*$/.test(t)) return "";
   t = t
     .replace(/<pasted_content[\s\S]*?(?:<\/pasted_content[^>]*>|$)/g, " ")
     .replace(/```[\s\S]*?(?:```|$)/g, " ")

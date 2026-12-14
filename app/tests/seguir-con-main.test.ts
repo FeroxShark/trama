@@ -72,8 +72,12 @@ test("líder: arranca uno nuevo en la misma carpeta y con el mismo modo, y su pr
   const asistente = (text: string) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] } });
   writeFileSync(path.join(dir, `${sid}.jsonl`), [usuario("Arreglá el login de la tienda demo."), asistente("Listo el botón.\nFalta: el test del caso vacío."), ""].join("\n"));
 
+  const { nombresChats } = await import("../electron/titulo-fijo.ts");
+  await nombresChats.titulo(sid, "el del login");
   const nuevo = await lider.seguirCon({ sid, modelo: "claude-sonnet-5-5", effort: "medium" });
   assert.notEqual(nuevo, sid);
+  // El chat que sigue se llama como el que dejó.
+  assert.equal((await nombresChats.leer()).titulos[nuevo], "el del login");
   const guardados = JSON.parse(readFileSync(path.join(process.env.HILOS_STATE!, "lideres.json"), "utf8")).lideres as { sid: string; cwd?: string; modo: string; modelo: string }[];
   const g = guardados.find((l) => l.sid === nuevo);
   assert.equal(g?.cwd, carpeta);
