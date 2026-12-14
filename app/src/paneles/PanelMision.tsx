@@ -1,7 +1,7 @@
 // El panel derecho integrado, «Misión»: arriba el líder, el objetivo y la barra de pasos; en el medio lo que está en marcha, las preguntas y lo
 // ya hecho; abajo, siempre a la vista, el contexto (las piezas y las cuentas del panel de contexto) y una línea de cupo. No hay forma de
 // integrar ni de aprobar nada: eso lo hacen los agentes. El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, CircleCheck, CircleHelp, ChevronUp, Crown, Gauge, GitMerge, LoaderCircle, PanelRightClose, CircleDashed, Check, TriangleAlert, Hourglass, CircleSlash } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuenteContexto } from "../datos/contexto";
@@ -26,8 +26,8 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, lineaCupo, toqueDeshacer, type Hecho, type Marcha, type Mision } from "./mision-logica";
-import { gruposDelProyecto, opcionesDe } from "./panel-tablero-logica";
+import { armarMision, corridasDeMision, inicioMision, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { opcionesDe } from "./panel-tablero-logica";
 import { categorias, CON_ITEMS, itemsDe, lecturaUsada, porcentaje, usadoNeto } from "./contexto-vista";
 import { Barra, FilaCompactar, Mapa, nombreSis, PanelContexto, useDesgloses } from "./PanelContexto";
 import "./contexto-panel.css";
@@ -118,11 +118,16 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   const { s: sesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma);
   const maquinas = useMaquinas();
   const tablero = useTableroVivo(true);
-  const preguntas = useMemo(() => (lider ? gruposDelProyecto(tablero.datos, carpeta, slugs).preguntas : []), [tablero.datos, carpeta, slugs, lider?.id]);
-  const mision = useMemo(
-    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length }) : null),
-    [sesion, corridas, hilos, preguntas.length, lider?.id, lider?.nombre],
+  const preguntas = useMemo(
+    () => (lider ? preguntasDeMision(tablero.datos, { sesion, corridas: corridasDeMision(corridas, inicioMision(sesion, ahora)), slugs, maquina: lider.maquina }) : []),
+    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
   );
+  const mision = useMemo(
+    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length, ahora, actividad: lider.actividad }) : null),
+    [sesion, corridas, hilos, preguntas.length, lider?.id, lider?.nombre, lider?.actividad, ahora],
+  );
+  /** La carpeta del tablero que abre «Más preguntas»: la de la primera que quedó afuera. */
+  const [deQuien, setDeQuien] = useState<string | null>(null);
   const cupo = lineaCupo(uso, ahora);
 
   const sub = vista !== "mision";
@@ -145,7 +150,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
           {vista === "cupo" ? (
             <PanelCupo />
           ) : vista === "tablero" ? (
-            <PanelTablero carpeta={carpeta} slugs={slugs} datos={tablero.datos} error={tablero.error} alCambiar={tablero.releer} />
+            <PanelTablero carpeta={deQuien ?? carpeta} slugs={slugs} datos={tablero.datos} error={tablero.error} alCambiar={tablero.releer} />
           ) : (
             <PanelContexto acoplado lider={lider} workers={workers} alCerrar={alCerrar} alAbrirHilo={alAbrirHilo} />
           )}
@@ -166,7 +171,10 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
                 errorTablero={tablero.error}
                 ahora={ahora}
                 alAbrirHilo={alAbrirHilo}
-                alVerTablero={() => setVista("tablero")}
+                alVerTablero={(p) => {
+                  setDeQuien(p ? (slugs[p] ?? p) : null);
+                  setVista("tablero");
+                }}
               />
             )}
           </div>
@@ -208,9 +216,10 @@ function Contenido({
   errorTablero: string | null;
   ahora: number;
   alAbrirHilo: (id: string) => void;
-  alVerTablero: () => void;
+  alVerTablero: (proyecto: string) => void;
 }) {
   const { pasos } = mision;
+  const [todoHecho, setTodoHecho] = useState(false);
   const [ocupados, setOcupados] = useState<ReadonlySet<ItemId>>(new Set());
   const [contestadas, setContestadas] = useState<readonly Contestada[]>([]);
   const [falla, setFalla] = useState<string | null>(null);
@@ -265,23 +274,31 @@ function Contenido({
       </p>
 
       <section className="ms-mision" aria-label={t("mision.objetivo")}>
-        <h3>{mision.objetivo}</h3>
+        <h3 data-viejo={mision.viejoDesde !== null ? "" : undefined}>
+          <Recortable texto={mision.objetivo} />
+        </h3>
+        {mision.viejoDesde !== null ? <p className="ms-viejo">{t("mision.objetivoViejo", { t: duracion(Math.max(0, ahora - mision.viejoDesde)) })}</p> : null}
         {pasos.total > 0 ? (
           <>
-            <div className="ms-pasos" role="img" aria-label={t("mision.pasos.aria", { hechas: pasos.hechas, marcha: pasos.enMarcha, esperan: pasos.esperan, faltan: pasos.faltan, total: pasos.total })}>
-              {pasos.segmentos.map((s, i) => (
-                <i key={i} data-s={s} />
-              ))}
+            <div className="ms-pasos" data-continua={pasos.total > TOPE_PUNTOS ? "" : undefined} role="img" aria-label={t("mision.pasos.aria", { hechas: pasos.hechas, marcha: pasos.enMarcha, esperan: pasos.esperan, faltan: pasos.faltan, total: pasos.total })}>
+              {pasos.total > TOPE_PUNTOS
+                ? (["hecho", "marcha", "espera", "falta"] as const).map((s) => {
+                    const n = pasos.segmentos.filter((x) => x === s).length;
+                    return n ? <i key={s} data-s={s} style={{ flexGrow: n }} /> : null;
+                  })
+                : pasos.segmentos.map((s, i) => <i key={i} data-s={s} />)}
             </div>
             <p className="ms-cuentas">
               <span data-s="hecho">
                 <Check size={13} strokeWidth={2.4} aria-hidden />
                 {t("mision.pasos.hechas", { n: pasos.hechas })}
               </span>
-              <span data-s="marcha">
-                <LoaderCircle size={13} strokeWidth={2} aria-hidden />
-                {t("mision.pasos.marcha", { n: pasos.enMarcha })}
-              </span>
+              {pasos.enMarcha ? (
+                <span data-s="marcha">
+                  <LoaderCircle size={13} strokeWidth={2} aria-hidden />
+                  {t("mision.pasos.marcha", { n: pasos.enMarcha })}
+                </span>
+              ) : null}
               {pasos.esperan ? (
                 <span data-s="espera">
                   <CircleHelp size={13} strokeWidth={2} aria-hidden />
@@ -313,7 +330,7 @@ function Contenido({
       {hayCamino ? (
         <ol className="ms-camino">
           {mision.marcha.map((m) => (
-            <WorkerEnMarcha key={m.h.id} m={m} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
+            <WorkerEnMarcha key={m.h.id} m={m} modeloLider={modeloCorto(lider.modelo) || lider.titulo} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
           ))}
           {abiertas.slice(0, PREGUNTAS).map((p) => (
             <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
@@ -338,7 +355,7 @@ function Contenido({
         <p className="ms-vacio">{t("mision.sinNada")}</p>
       )}
       {abiertas.length > PREGUNTAS ? (
-        <button type="button" className="ms-link ms-mas" onClick={alVerTablero}>
+        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(abiertas[PREGUNTAS]!.proyecto.trim())}>
           {t("mision.masPreguntas", { n: abiertas.length - PREGUNTAS })}
         </button>
       ) : null}
@@ -347,13 +364,18 @@ function Contenido({
         <section className="ms-hecho" aria-label={t("mision.hecho")}>
           <h4>
             {t("mision.hecho")}
-            <span>{mision.hechoTotal}</span>
+            <span>{mision.hecho.length}</span>
           </h4>
-          <ul>
-            {mision.hecho.map((x) => (
+          <ul id="ms-hecho-lista">
+            {(todoHecho ? mision.hecho : mision.hecho.slice(0, TOPE_HECHO)).map((x) => (
               <FilaHecho key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
             ))}
           </ul>
+          {mision.hecho.length > TOPE_HECHO ? (
+            <button type="button" className="ms-link" aria-expanded={todoHecho} aria-controls="ms-hecho-lista" onClick={() => setTodoHecho((v) => !v)}>
+              {todoHecho ? t("mision.verMenos") : t("mision.verMas", { n: mision.hecho.length - TOPE_HECHO })}
+            </button>
+          ) : null}
         </section>
       ) : null}
     </>
@@ -361,6 +383,27 @@ function Contenido({
 }
 
 const titulo = (i: ItemTablero): string => i.tituloSimple.trim() || i.titulo;
+
+/** Un texto a lo sumo en dos renglones: entero en el tooltip o al tocarlo. */
+function Recortable({ texto }: { texto: string }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [todo, setTodo] = useState(false);
+  const [cortado, setCortado] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || todo) return;
+    const medir = () => setCortado(el.scrollHeight > el.clientHeight + 1);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [texto, todo]);
+  return (
+    <button ref={ref} type="button" className="ms-recorte" aria-expanded={cortado || todo ? todo : undefined} data-tip={cortado && !todo ? texto : undefined} onClick={() => setTodo((v) => !v)}>
+      {texto}
+    </button>
+  );
+}
 
 /** Un punto del camino: el ícono sobre la línea punteada y, al lado, su tarjeta. */
 function Nodo({ s, icono, children }: { s: "marcha" | "espera" | "mal"; icono: ReactNode; children: ReactNode }) {
@@ -379,20 +422,22 @@ const MARCHA = {
   frenado: { icono: CircleSlash, s: "mal", clave: "mision.worker.frenado" },
 } as const;
 
-function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbrir: () => void }) {
+function WorkerEnMarcha({ m, modeloLider, ahora, alAbrir }: { m: Marcha; modeloLider: string; ahora: number; alAbrir: () => void }) {
   const { h } = m;
   const e = MARCHA[m.estado];
   const Icono = e.icono;
+  const nombre = h.titulo || h.tarea || t("comun.arrancando");
+  const modelo = modeloCorto(h.modelo);
   const meta = [
-    modeloCorto(h.modelo),
+    modelo === modeloLider ? null : modelo, // El del líder ya está en el encabezado.
     e.clave ? t(e.clave) : null,
     m.estado !== "cola" && h.inicio ? duracion(Math.max(0, ahora - h.inicio)) : null,
     h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null,
   ].filter(Boolean);
   return (
     <Nodo s={e.s} icono={<Icono size={14} strokeWidth={2} aria-hidden />}>
-      <button type="button" className="ms-carta ms-carta-boton" onClick={alAbrir}>
-        <span className="ms-tit">{h.titulo || h.tarea || t("comun.arrancando")}</span>
+      <button type="button" className="ms-carta ms-carta-boton" data-tip={nombre} onClick={alAbrir}>
+        <span className="ms-tit">{nombre}</span>
         <span className="ms-meta">{meta.join(" · ")}</span>
       </button>
     </Nodo>
@@ -405,7 +450,11 @@ function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolea
     <Nodo s="espera" icono={<CircleHelp size={14} strokeWidth={2} aria-hidden />}>
       <div className="ms-carta ms-pregunta">
         <p className="ms-tit">{titulo(p)}</p>
-        {p.contexto.trim() ? <p className="ms-meta">{p.contexto.trim()}</p> : null}
+        {p.contexto.trim() ? (
+          <p className="ms-meta">
+            <Recortable texto={p.contexto.trim()} />
+          </p>
+        ) : null}
         {ops.length ? (
           <div className="ms-ops" role="group" aria-label={titulo(p)}>
             {ops.map((o) => (
@@ -459,7 +508,9 @@ function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrir
     <li className="ms-fila" data-tipo={x.tipo}>
       <Icono size={16} strokeWidth={1.9} aria-hidden />
       <div>
-        <p className="ms-tit">{x.titulo}</p>
+        <p className="ms-tit" data-tip={x.titulo}>
+          {x.titulo}
+        </p>
         {sub ? <p className="ms-meta">{sub}</p> : null}
         {error ? (
           <p className="ms-aviso" role="alert">

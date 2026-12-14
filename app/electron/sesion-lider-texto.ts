@@ -2,19 +2,29 @@
 // lo integrado y lo hecho. Puro (sin archivos): lo arma el main (sesion-lider.ts) y lo usan los fixtures. Lo cubre tests/mision.test.ts.
 import { leerManual, pendientes } from "./cli/pa/sesion.ts";
 
-export type PendienteSesion = { n: number; hecho: boolean; texto: string; /** El número del tablero que enlaza, o `null`. */ tablero: number | null };
+export type PendienteSesion = {
+  n: number;
+  hecho: boolean;
+  texto: string;
+  /** El número del tablero que enlaza, o `null`. */
+  tablero: number | null;
+  /** Cuándo se cerró (epoch s); `null` si sigue abierto. */
+  cerrado: number | null;
+};
 export type IntegradoSesion = { id: string; proyecto: string; titulo: string; /** epoch s; `null` si la línea no dice cuándo. */ cuando: number | null };
 export type HechoSesion = { texto: string; cuando: number | null };
 
 export type SesionLider = {
   /** Vacío si la sesión no anotó objetivo (o todavía no hay bitácora). */
   objetivo: string;
+  /** Cuándo se anotó (epoch s); `null` en una bitácora vieja, que no lo dice. */
+  objetivoEn: number | null;
   pendientes: PendienteSesion[];
   integrado: IntegradoSesion[];
   hecho: HechoSesion[];
 };
 
-export const SESION_VACIA: SesionLider = { objetivo: "", pendientes: [], integrado: [], hecho: [] };
+export const SESION_VACIA: SesionLider = { objetivo: "", objetivoEn: null, pendientes: [], integrado: [], hecho: [] };
 
 const SELLO = /(\d\d)-(\d\d) (\d\d):(\d\d)/;
 
@@ -28,7 +38,7 @@ export function epochDeSello(sello: string, ahora: Date): number | null {
   return Math.floor(d.getTime() / 1000);
 }
 
-const RE_PENDIENTE = /^- \[( |x)\] p(\d+) · (?:\d\d-\d\d \d\d:\d\d · )?(.*?)(?: · hecho \d\d-\d\d \d\d:\d\d)?$/;
+const RE_PENDIENTE = /^- \[( |x)\] p(\d+) · (?:\d\d-\d\d \d\d:\d\d · )?(.*?)(?: · hecho (\d\d-\d\d \d\d:\d\d))?$/;
 const RE_HECHO = /^- (?:(\d\d-\d\d \d\d:\d\d) · )?(.*)$/;
 const RE_INTEGRADO = /^- (.+?) · (\d{8}-\d{6}-\d+) · (.*?) · integrada(?: (\d\d-\d\d \d\d:\d\d))?$/;
 
@@ -44,13 +54,15 @@ function seccion(texto: string, titulo: string): string[] {
 
 export function leerSesionTexto(texto: string, ahora = new Date()): SesionLider {
   const m = leerManual(texto);
+  const objetivo = RE_HECHO.exec(m.objetivo.at(-1) ?? "");
   return {
-    objetivo: (m.objetivo.at(-1) ?? "").replace(/^- /, "").trim(),
+    objetivo: (objetivo?.[2] ?? "").trim(),
+    objetivoEn: objetivo?.[1] ? epochDeSello(objetivo[1], ahora) : null,
     pendientes: pendientes(m).flatMap((p) => {
       const x = RE_PENDIENTE.exec(p.linea);
       if (!x) return [];
       const num = /\s*\(#(\d+)\)\s*$/.exec(x[3]!);
-      return [{ n: p.n, hecho: p.hecho, texto: (num ? x[3]!.slice(0, num.index) : x[3]!).trim(), tablero: num ? Number(num[1]) : null }];
+      return [{ n: p.n, hecho: p.hecho, texto: (num ? x[3]!.slice(0, num.index) : x[3]!).trim(), tablero: num ? Number(num[1]) : null, cerrado: x[4] ? epochDeSello(x[4], ahora) : null }];
     }),
     integrado: seccion(texto, "Integrado").flatMap((l) => {
       const x = RE_INTEGRADO.exec(l);

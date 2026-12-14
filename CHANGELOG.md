@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- «Misión» más limpia: el objetivo en dos renglones (atenuado si quedó viejo), los pasos, «Ya hecho» y las preguntas son sólo de la misión actual, con las 3 últimas a la vista y el resto plegado.
+
 ## 0.3.63
 
 - Panel derecho nuevo, «Misión»: el objetivo de la sesión y los pasos que faltan, lo que está en marcha, las preguntas para contestar de un toque y lo ya hecho, con el contexto y el cupo siempre a la vista. Reemplaza a «Contexto»; los paneles de antes siguen en el menú de paneles. En Privado muestra el modelo local, internet, las consultas y el contexto del chat.

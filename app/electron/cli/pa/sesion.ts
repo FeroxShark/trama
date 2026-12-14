@@ -103,7 +103,8 @@ export type Anotacion = { objetivo?: string; pedido?: string[]; hecho?: string[]
 export function anotarEn(m: Manual, a: Anotacion, ahora = new Date()): number[] {
   const h = sello(ahora);
   const nuevos: number[] = [];
-  if (a.objetivo) m.objetivo = [limpio(a.objetivo)];
+  // Con la hora: el panel «Misión» cuenta lo de la misión desde que se anotó.
+  if (a.objetivo) m.objetivo = [`- ${h} · ${limpio(a.objetivo)}`];
   for (const t of a.pedido ?? []) m.pedidos.push(`- ${h} · ${limpio(t)}`);
   for (const t of a.hecho ?? []) m.hecho.push(`- ${h} · ${limpio(t)}`);
   for (const t of a.noPerder ?? []) m.noPerder.push(`- ${limpio(t)}`);

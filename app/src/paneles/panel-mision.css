@@ -79,8 +79,30 @@
   font-size: var(--letra-6);
   font-weight: 600;
   line-height: 1.3;
-  text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.ms-mision h3[data-viejo] {
+  color: var(--txt-3);
+  font-weight: 500;
+}
+.ms-viejo {
+  margin-top: var(--esp-1) !important;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+/* A lo sumo dos renglones; tocándolo se ve entero. */
+.ms .ms-recorte {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ms .ms-recorte[aria-expanded="true"] {
+  display: block;
 }
 .ms-pasos {
   display: flex;
@@ -94,6 +116,21 @@
   border-radius: var(--r-cap);
   background: var(--capa-track);
   transition: background var(--t-smooth);
+}
+/* Con muchos pasos, una sola barra repartida: los puntitos no se cuentan. */
+.ms-pasos[data-continua] {
+  gap: 2px;
+}
+.ms-pasos[data-continua] i {
+  flex-basis: 0;
+  min-width: 0.25rem;
+  border-radius: 0;
+}
+.ms-pasos[data-continua] i:first-child {
+  border-radius: var(--r-cap) 0 0 var(--r-cap);
+}
+.ms-pasos[data-continua] i:last-child {
+  border-radius: 0 var(--r-cap) var(--r-cap) 0;
 }
 .ms-pasos [data-s="hecho"] {
   background: var(--ok);
@@ -202,11 +239,11 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.ms-carta-boton .ms-tit {
-  display: -webkit-box;
+.ms-carta-boton .ms-tit,
+.ms-fila .ms-tit {
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ms-meta {
   color: var(--txt-4);
@@ -296,12 +333,6 @@
 .ms-fila > div {
   min-width: 0;
   flex: 1;
-}
-.ms-fila .ms-tit {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 /* --- El contexto anclado --- */

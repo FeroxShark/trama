@@ -4,15 +4,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { anotarEn, armarTexto, cerrarEn, type Manual } from "../electron/cli/pa/sesion.ts";
 import { leerSesionTexto, SESION_VACIA } from "../electron/sesion-lider-texto.ts";
-import { armarMision, TOPE_HECHO, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
+import { armarMision, inicioMision, preguntasDeMision, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
 
 const AHORA = new Date(2026, 11, 13, 15, 0);
+const ahora = AHORA.getTime() / 1000;
+const HORA = 3600;
 
 const hilo = (id: string, extra: Partial<Hilo> = {}): Hilo =>
-  ({ id, proyecto: "atlas", tarea: `tarea ${id}`, modelo: "sonnet", effort: "medium", origen: "pa", sigue_de: null, estado: "trabajando", en_cola: false, inicio: 1000, duracion_s: null, puesto: null, rama: `pa/atlas/${id}`, commits: 0, ...extra }) as Hilo;
+  ({ id, proyecto: "atlas", tarea: `tarea ${id}`, modelo: "sonnet", effort: "medium", origen: "pa", sigue_de: null, estado: "trabajando", en_cola: false, inicio: ahora - 600, duracion_s: null, puesto: null, rama: `pa/atlas/${id}`, commits: 0, ...extra }) as Hilo;
 
 /** La bitácora tal cual la escribe `pa`. */
 function bitacora(): string {
@@ -27,10 +29,11 @@ describe("la bitácora en el panel", () => {
   test("objetivo, pendientes, integrado y hecho salen del archivo que escribe pa", () => {
     const s = leerSesionTexto(bitacora(), AHORA);
     assert.equal(s.objetivo, "Cerrar Privado");
+    assert.equal(s.objetivoEn, ahora - HORA);
     assert.deepEqual(s.pendientes, [
-      { n: 1, hecho: true, texto: "bitácora", tablero: 2962 },
-      { n: 2, hecho: false, texto: "bocetos", tablero: null },
-      { n: 3, hecho: false, texto: "versión", tablero: null },
+      { n: 1, hecho: true, texto: "bitácora", tablero: 2962, cerrado: ahora - HORA },
+      { n: 2, hecho: false, texto: "bocetos", tablero: null, cerrado: null },
+      { n: 3, hecho: false, texto: "versión", tablero: null, cerrado: null },
     ]);
     assert.deepEqual(s.integrado, [{ proyecto: "atlas", id: "20261213-135800-1", titulo: "Bajar el modelo al bloquear", cuando: new Date(2026, 11, 13, 14, 58).getTime() / 1000 }]);
     assert.deepEqual(s.hecho, [{ texto: "Publicada 0.3.62", cuando: new Date(2026, 11, 13, 14, 0).getTime() / 1000 }]);
@@ -38,6 +41,11 @@ describe("la bitácora en el panel", () => {
 
   test("un archivo vacío da una sesión vacía", () => {
     assert.deepEqual(leerSesionTexto(""), SESION_VACIA);
+  });
+
+  test("un objetivo de una bitácora vieja, sin hora, se lee igual", () => {
+    const s = leerSesionTexto("## Objetivo\n- Cerrar Privado\n", AHORA);
+    assert.deepEqual([s.objetivo, s.objetivoEn], ["Cerrar Privado", null]);
   });
 
   test("una hora que caería en el futuro es del año pasado", () => {
@@ -50,20 +58,20 @@ describe("armar la misión", () => {
   const sesion = leerSesionTexto(bitacora(), AHORA);
 
   test("pasos: hechas, en marcha, te espera y faltan", () => {
-    const m = armarMision({ sesion, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: 1 });
+    const m = armarMision({ sesion, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: 1, ahora });
     assert.equal(m.objetivo, "Cerrar Privado");
     assert.deepEqual(m.marcha.map((x) => [x.h.id, x.estado]), [["w1", "trabajando"], ["w2", "cola"]]);
     assert.deepEqual(m.pasos, { hechas: 1, enMarcha: 2, esperan: 1, faltan: 3, total: 4, segmentos: ["hecho", "marcha", "marcha", "espera"] });
   });
 
   test("sin bitácora el objetivo es el nombre del líder y no hay barra", () => {
-    const m = armarMision({ sesion: SESION_VACIA, nombreLider: "líder", hilos: [], preguntas: 0 });
+    const m = armarMision({ sesion: SESION_VACIA, nombreLider: "líder", hilos: [], preguntas: 0, ahora });
     assert.equal(m.objetivo, "líder");
     assert.equal(m.pasos.total, 0);
   });
 
   test("los pendientes abiertos sin nadie encima quedan como faltan", () => {
-    const m = armarMision({ sesion, nombreLider: "l", hilos: [], preguntas: 0 });
+    const m = armarMision({ sesion, nombreLider: "l", hilos: [], preguntas: 0, ahora });
     assert.deepEqual([m.pasos.faltan, m.pasos.segmentos], [2, ["hecho", "falta", "falta"]]);
   });
 });
@@ -82,11 +90,66 @@ describe("ya hecho", () => {
     assert.equal(yaHecho(sesion, [hilo(id, { estado: "revertido" })]).some((x) => x.tipo === "integrado"), false);
   });
 
-  test("un integrado que la bitácora no trae igual aparece, y se muestran pocos", () => {
+  test("un integrado que la bitácora no trae igual aparece", () => {
     const hilos = Array.from({ length: 9 }, (_, i) => hilo(`x${i}`, { estado: "integrado", duracion_s: i }));
-    const m = armarMision({ sesion, nombreLider: "l", hilos, preguntas: 0 });
-    assert.equal(m.hecho.length, TOPE_HECHO);
-    assert.equal(m.hechoTotal, 11);
+    const m = armarMision({ sesion, nombreLider: "l", hilos, preguntas: 0, ahora });
+    assert.equal(m.hecho.length, 11);
+  });
+});
+
+describe("la misión actual", () => {
+  const sesion = leerSesionTexto(bitacora(), AHORA);
+  const viejo = (id: string, extra: Partial<Hilo> = {}) => hilo(id, { estado: "integrado", inicio: ahora - 30 * HORA, duracion_s: 60, ...extra });
+
+  test("arranca cuando se anotó el objetivo; sin él, 12 horas atrás", () => {
+    assert.equal(inicioMision(sesion, ahora), ahora - HORA);
+    assert.equal(inicioMision(SESION_VACIA, ahora), ahora - 12 * HORA);
+  });
+
+  test("contadores, barra y «Ya hecho» no arrastran lo de antes", () => {
+    const hilos = [viejo("a"), viejo("b"), viejo("c", { inicio: ahora - 300 })];
+    const m = armarMision({ sesion: { ...sesion, integrado: [], hecho: [] }, nombreLider: "l", hilos, preguntas: 0, ahora });
+    assert.deepEqual(m.hecho.map((x) => x.clave), ["c"]);
+    assert.deepEqual([m.pasos.hechas, m.pasos.faltan, m.pasos.total], [1, 2, 3]);
+    // Un pendiente cerrado antes del objetivo tampoco cuenta.
+    const antes = { ...sesion, integrado: [], hecho: [], objetivoEn: ahora - 60 };
+    assert.equal(armarMision({ sesion: antes, nombreLider: "l", hilos: [], preguntas: 0, ahora }).pasos.hechas, 0);
+  });
+
+  test("sin objetivo, lo de las últimas 12 horas", () => {
+    const hilos = [viejo("a"), viejo("b", { inicio: ahora - 11 * HORA })];
+    assert.deepEqual(armarMision({ sesion: SESION_VACIA, nombreLider: "l", hilos, preguntas: 0, ahora }).hecho.map((x) => x.clave), ["b"]);
+  });
+
+  test("el objetivo es viejo pasadas 6 horas y sólo si hubo actividad después", () => {
+    const hace7 = { ...SESION_VACIA, objetivo: "x", objetivoEn: ahora - 7 * HORA };
+    const v = (s: typeof hace7, actividad: number) => armarMision({ sesion: s, nombreLider: "l", hilos: [], preguntas: 0, ahora, actividad }).viejoDesde;
+    assert.equal(v(hace7, ahora), hace7.objetivoEn);
+    assert.equal(v(hace7, hace7.objetivoEn), null);
+    assert.equal(v({ ...hace7, objetivoEn: ahora - 5 * HORA }, ahora), null);
+  });
+});
+
+describe("preguntas de la misión", () => {
+  const q = (id: number, proyecto: string, extra: Record<string, unknown> = {}) => ({ id, columna: "espera-dueno", proyecto, titulo: `q${id}`, tipo: "pregunta", ...extra });
+  const t = validar({
+    version: 1,
+    vista: {
+      columnas: {
+        "espera-dueno": [q(1, "servicios"), q(2, "trama"), q(3, "otro", { clave: "pa:w1:p1" }), q(4, "otro"), q(5, ""), q(6, "trama", { tipo: "prueba", prueba: "x" })],
+      },
+    },
+  });
+
+  test("son las de los proyectos con corridas, las de esas corridas y las enlazadas en la bitácora", () => {
+    const corridas = [hilo("w1", { proyecto: "trama" })];
+    assert.deepEqual(preguntasDeMision(t, { sesion: SESION_VACIA, corridas, slugs: {} }).map((i) => i.id).sort(), [2, 3]);
+    const sesion = { ...SESION_VACIA, pendientes: [{ n: 1, hecho: false, texto: "x", tablero: 4, cerrado: null }] };
+    assert.deepEqual(preguntasDeMision(t, { sesion, corridas, slugs: {} }).map((i) => i.id).sort(), [2, 3, 4]);
+  });
+
+  test("sin corridas no trae las del directorio donde arrancó", () => {
+    assert.deepEqual(preguntasDeMision(t, { sesion: SESION_VACIA, corridas: [], slugs: {} }), []);
   });
 });
 

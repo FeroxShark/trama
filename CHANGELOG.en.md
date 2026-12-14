@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- A cleaner “Mission”: the goal fits in two lines (dimmed once it is stale), steps, “Already done” and questions cover only the current mission, with the last 3 in view and the rest folded.
+
 ## 0.3.63
 
 - New right panel, “Mission”: the session goal and the steps left, what is running, questions you answer with one tap and what is already done, with context and quota always in view. It replaces “Context”; the old panels are still in the panels menu. In Private it shows the local model, internet, consultations and the chat context.

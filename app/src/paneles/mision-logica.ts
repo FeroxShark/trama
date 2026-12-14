@@ -2,10 +2,18 @@
 // (`pa --sesion`), las corridas del líder y las preguntas del tablero. Puro, con extensión en los imports: lo prueba tests/mision.test.ts.
 // Acá no hay ninguna acción para integrar ni aprobar: integran y publican los agentes; la persona contesta preguntas y, a lo sumo, deshace.
 import type { Hilo, Uso } from "../datos/contrato.ts";
+import type { Item, Tablero } from "../datos/tablero.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
+import { esDeCarpeta } from "./panel-tablero-logica.ts";
 
-/** Cuántas cosas de «Ya hecho» se muestran. */
-export const TOPE_HECHO = 4;
+/** Cuántas cosas de «Ya hecho» quedan a la vista: el resto, plegado. */
+export const TOPE_HECHO = 3;
+/** Sin objetivo anotado (o sin su hora), la misión son las últimas horas. */
+export const MISION_SIN_OBJETIVO_S = 12 * 3600;
+/** Desde acá un objetivo con actividad posterior se muestra como viejo. */
+export const OBJETIVO_VIEJO_S = 6 * 3600;
+/** Con más pasos que estos, la barra es continua. */
+export const TOPE_PUNTOS = 12;
 
 /** Entre armar «Deshacer» y confirmarlo tiene que pasar esto, para que un doble clic no haga el revert de una. */
 export const ESPERA_CONFIRMAR_MS = 500;
@@ -26,7 +34,15 @@ export type Hecho =
   | { clave: string; tipo: "integrado"; titulo: string; cuando: number | null; h: Hilo | null; acciones: Accion[] }
   | { clave: string; tipo: "publicado" | "hecho"; titulo: string; cuando: number | null; h: null; acciones: Accion[] };
 
-export type Mision = { objetivo: string; pasos: Pasos; marcha: Marcha[]; hecho: Hecho[]; hechoTotal: number };
+export type Mision = {
+  objetivo: string;
+  /** Cuándo se anotó un objetivo que quedó viejo (epoch s); `null` si está al día. */
+  viejoDesde: number | null;
+  pasos: Pasos;
+  marcha: Marcha[];
+  /** Todo lo hecho en la misión; a la vista van los primeros `TOPE_HECHO`. */
+  hecho: Hecho[];
+};
 
 /** Lo que corre o espera su turno: lo demás ya terminó. Un worker en cola tiene `en_cola`. */
 export function estaEnMarcha(h: Hilo): boolean {
@@ -54,17 +70,47 @@ export function yaHecho(sesion: SesionLider, hilos: readonly Hilo[], todos: read
     integrados.set(id, { clave: id, tipo: "integrado", titulo: h?.titulo || titulo || h?.tarea || id, cuando, h, acciones });
   };
   for (const i of sesion.integrado) poner(i.id, i.titulo, i.cuando);
-  for (const h of hilos) if (h.estado === "integrado" && !integrados.has(h.id)) poner(h.id, h.tarea, finDe(h));
+  for (const h of hilos) if (h.estado === "integrado" && !integrados.has(h.id)) poner(h.id, h.tarea, finDe(h) ?? (h.inicio || null));
   const anotado: Hecho[] = sesion.hecho.map((x, n) => ({ clave: `h${n}`, tipo: PUBLICADA.test(x.texto) ? "publicado" : "hecho", titulo: x.texto, cuando: x.cuando, h: null, acciones: [] }));
   return [...integrados.values(), ...anotado].sort((a, b) => (b.cuando ?? 0) - (a.cuando ?? 0));
+}
+
+/** Desde cuándo corre la misión actual (epoch s): desde que se anotó el objetivo vigente. */
+export const inicioMision = (sesion: SesionLider, ahora: number): number => sesion.objetivoEn ?? ahora - MISION_SIN_OBJETIVO_S;
+
+/** Las corridas de la misión: las lanzadas desde que empezó y las que siguen en marcha. */
+export const corridasDeMision = (hilos: readonly Hilo[], desde: number): Hilo[] => hilos.filter((h) => h.inicio >= desde || estaEnMarcha(h));
+
+/**
+ * Las preguntas sin contestar que son de este líder: las de los proyectos donde lanzó corridas en la misión, las que salieron de esas
+ * corridas y las que enlaza un pendiente de su bitácora. Nunca las del directorio donde arrancó sólo por eso.
+ */
+export function preguntasDeMision(t: Tablero | null, o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; maquina?: string }): Item[] {
+  if (!t) return [];
+  const proyectos = [...new Set(o.corridas.map((h) => h.proyecto))].filter((p) => p && p !== "general");
+  const claves = o.corridas.map((h) => `pa:${h.id.slice(h.id.indexOf(":") + 1)}`);
+  const enlazados = new Set(o.sesion.pendientes.flatMap((p) => (p.tablero === null || p.hecho ? [] : [o.maquina ? `${o.maquina}:${p.tablero}` : String(p.tablero)])));
+  return t.columnas["espera-dueno"]
+    .filter((i) => i.tipo === "pregunta" && !i.respuesta)
+    .filter((i) => enlazados.has(String(i.id)) || claves.some((c) => i.clave === c || i.clave.startsWith(`${c}:`)) || proyectos.some((p) => esDeCarpeta(i, p, o.slugs)))
+    .sort((a, b) => (Date.parse(b.creado) || 0) - (Date.parse(a.creado) || 0));
+}
+
+/** El objetivo quedó viejo: tiene más de `OBJETIVO_VIEJO_S` y pasó algo después de anotarlo. */
+function viejoDesde(sesion: SesionLider, hilos: readonly Hilo[], actividad: number, ahora: number): number | null {
+  const en = sesion.objetivoEn;
+  if (en === null || ahora - en <= OBJETIVO_VIEJO_S) return null;
+  // Lo anotado en la misma llamada que el objetivo lleva su misma hora (al minuto): no es «después».
+  const despues = [actividad, ...hilos.map((h) => h.inicio), ...[...sesion.hecho, ...sesion.integrado].map((x) => x.cuando), ...sesion.pendientes.map((p) => p.cerrado)];
+  return despues.some((x) => x !== null && x >= en + 60) ? en : null;
 }
 
 /**
  * La barra de pasos. Hechas: los pendientes cerrados o lo integrado, lo que sea más (la bitácora recorta los cerrados, y contar los dos
  * sumaría dos veces lo mismo). Faltan: los pendientes abiertos, y nunca menos que lo que está en marcha más lo que espera a la persona.
  */
-export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: number, esperan: number): Pasos {
-  const hechas = Math.max(sesion.pendientes.filter((p) => p.hecho).length, integradas);
+export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: number, esperan: number, desde: number): Pasos {
+  const hechas = Math.max(sesion.pendientes.filter((p) => p.hecho && p.cerrado !== null && p.cerrado >= desde).length, integradas);
   const faltan = Math.max(sesion.pendientes.filter((p) => !p.hecho).length, enMarcha + esperan);
   const de = (s: Segmento, n: number): Segmento[] => Array.from({ length: n }, () => s);
   return {
@@ -77,15 +123,25 @@ export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: nu
   };
 }
 
-export function armarMision(o: { sesion: SesionLider; nombreLider: string; hilos: readonly Hilo[]; todos?: readonly Hilo[]; preguntas: number }): Mision {
+export function armarMision(o: {
+  sesion: SesionLider;
+  nombreLider: string;
+  hilos: readonly Hilo[];
+  todos?: readonly Hilo[];
+  preguntas: number;
+  ahora: number;
+  /** La última actividad del líder (epoch s). */
+  actividad?: number;
+}): Mision {
+  const desde = inicioMision(o.sesion, o.ahora);
   const marcha = o.hilos.filter(estaEnMarcha).sort((a, b) => Number(a.en_cola) - Number(b.en_cola) || a.inicio - b.inicio);
-  const hecho = yaHecho(o.sesion, o.hilos, o.todos);
+  const hecho = yaHecho(o.sesion, o.hilos, o.todos).filter((x) => x.cuando !== null && x.cuando >= desde);
   return {
     objetivo: o.sesion.objetivo || o.nombreLider,
-    pasos: armarPasos(o.sesion, hecho.filter((x) => x.tipo === "integrado").length, marcha.length, o.preguntas),
+    viejoDesde: viejoDesde(o.sesion, o.hilos, o.actividad ?? 0, o.ahora),
+    pasos: armarPasos(o.sesion, hecho.filter((x) => x.tipo === "integrado").length, marcha.length, o.preguntas, desde),
     marcha: marcha.map((h) => ({ h, estado: estadoMarcha(h) })),
-    hecho: hecho.slice(0, TOPE_HECHO),
-    hechoTotal: hecho.length,
+    hecho,
   };
 }
 
