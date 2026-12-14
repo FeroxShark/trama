@@ -11,6 +11,7 @@ import { resumen } from "../programados-logica";
 import { useProgramados } from "../programados";
 import { cuandoFuturo } from "../tiempo";
 import "../hilo/programar-globo.css";
+import { Tooltip } from "../ui/apoyo";
 
 const hora = (ms: number) => cuandoFuturo(ms / 1000);
 
@@ -60,7 +61,9 @@ export const AvisoProgramados = memo(function AvisoProgramados() {
                 {mensajes.map((m) => (
                   <li key={m.id} className="avs-f" data-id={m.id} data-error={m.error ? "" : undefined}>
                     <div className="avs-x">
-                      <div className="avs-n" title={m.texto}>{resumen(m.texto, 80)}</div>
+                      <Tooltip texto={m.texto} alPaso>
+                        <div tabIndex={0} className="avs-n">{resumen(m.texto, 80)}</div>
+                      </Tooltip>
                       <div className="avc-n">{t("progr.para", { nombre: m.nombre || t("lider.sesionJefe") })}</div>
                       <div className="avc-n apr-cuando" data-error={m.error ? "" : undefined}>{m.error ? t("progr.fallo", { e: m.error }) : hora(m.cuando)}</div>
                     </div>
@@ -79,7 +82,9 @@ export const AvisoProgramados = memo(function AvisoProgramados() {
                 {pospuestos.map((p) => (
                   <li key={p.sid} className="avs-f" data-sid={p.sid}>
                     <div className="avs-x">
-                      <div className="avs-n" title={p.nombre || p.sid}>{p.nombre || t("lider.sesionJefe")}</div>
+                      <Tooltip texto={p.nombre || p.sid} alPaso>
+                        <div tabIndex={0} className="avs-n">{p.nombre || t("lider.sesionJefe")}</div>
+                      </Tooltip>
                       <div className="avc-n apr-cuando">{t("progr.vuelveEn", { cuando: hora(p.hasta) })}</div>
                     </div>
                     <div className="avs-acciones">

@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODELOS_WORKER, modeloDe, nombreModelo } from "../hilo/opciones";
 import { SeguirCon } from "../hilo/SeguirCon";
+import { Tooltip } from "../ui/apoyo";
 
 type Relanzo = "relanzando" | "hecho" | { error: string };
 
@@ -35,8 +36,10 @@ const CartelMuertes = memo(function CartelMuertes() {
       onFocus={() => pausarCartelMuertes(true)}
       onBlur={() => pausarCartelMuertes(false)}
     >
-      <div className="avm-c" title={c.motivo ? `${texto}. ${c.motivo}` : texto}>
-        <span className="avm-t">{texto}</span>
+      <div className="avm-c">
+        <Tooltip texto={c.motivo ? `${texto}. ${c.motivo}` : texto}>
+          <span className="avm-t" tabIndex={0}>{texto}</span>
+        </Tooltip>
         <button type="button" className="avm-x" aria-label={t("avisoW.cerrarMuerte")} onClick={cerrarCartelMuertes}>
           <X size={12} aria-hidden="true" />
         </button>
@@ -105,7 +108,9 @@ const PastillaWorkers = memo(function PastillaWorkers() {
               return (
                 <li key={a.clave} className="avs-f" data-id={a.id} data-tipo={a.tipo}>
                   <div className="avs-x">
-                    <div className="avs-n" title={a.tarea || a.id}>{a.tarea || a.id}</div>
+                    <Tooltip texto={a.tarea || a.id} alPaso>
+                      <div tabIndex={0} className="avs-n">{a.tarea || a.id}</div>
+                    </Tooltip>
                     <div className="avc-n">{textoMotivo(a)}</div>
                     {r && typeof r === "object" ? <div className="avc-n avw-e">{t("avisoW.relanzarFallo", { e: r.error })}</div> : null}
                   </div>

@@ -26,6 +26,7 @@ import {
 } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import "./acople-paneles.css";
+import { Tooltip } from "../ui/apoyo";
 
 export type PanelDef = {
   titulo: string;
@@ -617,54 +618,57 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             </span>
           ) : null}
           <span className="acople-esp" />
-          <button
-            ref={(el) => {
-              tiraBtnRefs.current[id] = el;
-            }}
-            type="button"
-            className="acople-cab-btn acople-panel-plegar"
-            aria-expanded={enTiraForzada ? abiertoEnCajon : !plegado}
-            aria-label={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })}
-            title={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })}
-            onClick={() => {
-              if (cerrado) abrirDesdeTira(id);
-              else if (enTiraForzada && (zona === "izq" || zona === "der")) alternarCajon(id, zona);
-              else plegar(id);
-            }}
-          >
-            <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="acople-cab-btn"
-            aria-haspopup="menu"
-            aria-expanded={menuAbiertoAqui}
-            aria-label={t("acople.masAcciones", { panel: def.titulo })}
-            title={t("acople.masAccionesTitulo")}
-            onClick={(e) => {
-              const btn = e.currentTarget;
-              if (menuAbiertoAqui) {
-                setMenu(null);
-              } else {
-                const r = btn.getBoundingClientRect();
-                setMenu({ id, boton: btn, x: r.right, y: r.bottom });
-              }
-            }}
-          >
-            <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="acople-cab-btn"
-            aria-label={t("acople.cerrar", { panel: def.titulo })}
-            title={t("acople.cerrar", { panel: def.titulo })}
-            onClick={() => {
-              if (menuAbiertoAqui) setMenu(null);
-              cerrar(id);
-            }}
-          >
-            <X size={15} strokeWidth={1.8} aria-hidden />
-          </button>
+          <Tooltip texto={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })} lado="abajo">
+            <button
+              ref={(el) => {
+                tiraBtnRefs.current[id] = el;
+              }}
+              type="button"
+              className="acople-cab-btn acople-panel-plegar"
+              aria-expanded={enTiraForzada ? abiertoEnCajon : !plegado}
+              aria-label={plegado ? t("acople.desplegar", { panel: def.titulo }) : t("acople.plegar", { panel: def.titulo })}
+              onClick={() => {
+                if (cerrado) abrirDesdeTira(id);
+                else if (enTiraForzada && (zona === "izq" || zona === "der")) alternarCajon(id, zona);
+                else plegar(id);
+              }}
+            >
+              <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+          </Tooltip>
+          <Tooltip texto={t("acople.masAccionesTitulo")} lado="abajo">
+            <button
+              type="button"
+              className="acople-cab-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuAbiertoAqui}
+              aria-label={t("acople.masAcciones", { panel: def.titulo })}
+              onClick={(e) => {
+                const btn = e.currentTarget;
+                if (menuAbiertoAqui) {
+                  setMenu(null);
+                } else {
+                  const r = btn.getBoundingClientRect();
+                  setMenu({ id, boton: btn, x: r.right, y: r.bottom });
+                }
+              }}
+            >
+              <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+          </Tooltip>
+          <Tooltip texto={t("acople.cerrar", { panel: def.titulo })} lado="abajo">
+            <button
+              type="button"
+              className="acople-cab-btn"
+              aria-label={t("acople.cerrar", { panel: def.titulo })}
+              onClick={() => {
+                if (menuAbiertoAqui) setMenu(null);
+                cerrar(id);
+              }}
+            >
+              <X size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+          </Tooltip>
         </header>
         {enTiraForzada || cerrado ? null : (
           <div className="acople-panel-cuerpo" hidden={plegado}>
@@ -702,38 +706,40 @@ export function Acople({ paneles, vivos, centro, control }: AcopleProps) {
             </span>
           ) : null}
           <span className="acople-esp" />
-          <button
-            type="button"
-            className="acople-cab-btn"
-            aria-haspopup="menu"
-            aria-expanded={menuAbiertoAqui}
-            aria-label={t("acople.masAcciones", { panel: def.titulo })}
-            title={t("acople.masAccionesTitulo")}
-            onClick={(e) => {
-              const btn = e.currentTarget;
-              if (menuAbiertoAqui) {
-                setMenu(null);
-              } else {
-                const r = btn.getBoundingClientRect();
-                setMenu({ id: cajon.id, boton: btn, x: r.right, y: r.bottom });
-              }
-            }}
-          >
-            <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="acople-cab-btn acople-panel-plegar"
-            aria-label={t("acople.plegar", { panel: def.titulo })}
-            title={t("acople.plegar", { panel: def.titulo })}
-            onClick={() => {
-              if (menuAbiertoAqui) setMenu(null);
-              devolverFocoTiraRef.current = cajon.id;
-              setCajon(null);
-            }}
-          >
-            <X size={15} strokeWidth={1.8} aria-hidden />
-          </button>
+          <Tooltip texto={t("acople.masAccionesTitulo")} lado="abajo">
+            <button
+              type="button"
+              className="acople-cab-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuAbiertoAqui}
+              aria-label={t("acople.masAcciones", { panel: def.titulo })}
+              onClick={(e) => {
+                const btn = e.currentTarget;
+                if (menuAbiertoAqui) {
+                  setMenu(null);
+                } else {
+                  const r = btn.getBoundingClientRect();
+                  setMenu({ id: cajon.id, boton: btn, x: r.right, y: r.bottom });
+                }
+              }}
+            >
+              <Ellipsis size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+          </Tooltip>
+          <Tooltip texto={t("acople.plegar", { panel: def.titulo })} lado="abajo">
+            <button
+              type="button"
+              className="acople-cab-btn acople-panel-plegar"
+              aria-label={t("acople.plegar", { panel: def.titulo })}
+              onClick={() => {
+                if (menuAbiertoAqui) setMenu(null);
+                devolverFocoTiraRef.current = cajon.id;
+                setCajon(null);
+              }}
+            >
+              <X size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+          </Tooltip>
         </header>
         <div className="acople-panel-cuerpo">
           {def.contenido}

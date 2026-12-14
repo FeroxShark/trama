@@ -15,6 +15,7 @@ import { useIdioma } from "../i18n/react";
 import { pintorHace } from "../tiempo";
 import "../hilo/seguir-dialogo.css";
 import "./buscar-memoria.css";
+import { Tooltip } from "../ui/apoyo";
 
 /** Cuánto se espera desde la última tecla antes de buscar. */
 const ESPERA_MS = 200;
@@ -197,9 +198,11 @@ export function VistaMemoria({ id, texto, busqueda, filtro, marcado, ahora, alTe
                     <span>{t(fuente.clave, { n: 0 }).split(" · ")[0]}</span>
                     <span className="bm-origen">{t(ORIGEN[r.origen])}</span>
                     {r.proyecto ? <span>{r.proyecto}</span> : null}
-                    <span className="bm-ruta" title={r.ruta}>
-                      {rutaCorta(r.ruta, r.linea_inicio)}
-                    </span>
+                    <Tooltip texto={r.ruta} alPaso>
+                      <span className="bm-ruta">
+                        {rutaCorta(r.ruta, r.linea_inicio)}
+                      </span>
+                    </Tooltip>
                     {r.maquina ? <span>{r.maquina}</span> : null}
                   </span>
                 </span>

@@ -35,7 +35,7 @@ test("el globito de workers es más ancho que el de un aviso común", () => {
   assert.match(bloque(".avs .avc-g"), /width: min\(20rem,/);
 });
 
-test("el título lleva el texto completo en title y el descartar va antes del botón en el marcado", () => {
-  assert.match(tsx, /className="avs-n" title=/);
+test("el título lleva el texto completo en su Tooltip y el descartar va antes del botón en el marcado", () => {
+  assert.match(tsx, /<Tooltip texto=\{a\.tarea \|\| a\.id\}[^>]*>\s*<div tabIndex=\{0\} className="avs-n"/);
   assert.ok(tsx.indexOf('className="avs-d"') < tsx.indexOf('className="avs-a"'));
 });

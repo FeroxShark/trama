@@ -16,6 +16,7 @@ import { Boton, Chip } from "../ui/componentes";
 import { aArchivar, candidatosLimpiar, DIAS_DEFECTO, DIAS_LIMPIAR, type CandidatoLimpiar, type EntradaLimpiar } from "./limpiar-logica";
 import "../hilo/seguir-dialogo.css";
 import "./limpiar-chats.css";
+import { Tooltip } from "../ui/apoyo";
 
 type Props = {
   /** Los líderes a la vista de la barra (`entradasLimpiar`); se mira en vivo: lo que se archivó o cambió sale o entra. */
@@ -152,9 +153,11 @@ function Fila({ c, marcado, alAlternar, nombreCarpeta, ahora }: { c: CandidatoLi
       <label className="lim-label">
         <input type="checkbox" className="lim-chk" checked={marcado} onChange={() => alAlternar(c.sid)} />
         <span className="lim-txt">
-          <span className="lim-nombre" title={nombre}>
-            {nombre}
-          </span>
+          <Tooltip texto={nombre} alPaso>
+            <span className="lim-nombre">
+              {nombre}
+            </span>
+          </Tooltip>
           <span className="lim-meta">
             {nombreCarpeta(c.proyecto)} · {hace}
           </span>

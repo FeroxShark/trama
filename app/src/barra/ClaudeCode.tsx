@@ -77,7 +77,7 @@ export function ClaudeCode({ ref, convs, abierta, alPlegar, alAbrir, conCarpeta,
                   <button type="button" className="cc-fila" data-sin={no ? "" : undefined} aria-busy={abriendo === c.sid} onClick={() => abrir(c)} data-tip={c.cwd}>
                     <span className="t">{c.titulo}</span>
                     <span className="m">
-                      <span title={cuandoLargo(c.ms / 1000)}>{cuando(c.ms / 1000)}</span>
+                      <span data-tip={cuandoLargo(c.ms / 1000)}>{cuando(c.ms / 1000)}</span>
                       {!c.existe ? <span className="cc-etiqueta">{tr("barra.claudeSinCarpeta")}</span> : c.ajena ? <span className="cc-etiqueta">{tr("barra.claudeOtraCuenta")}</span> : null}
                       {modeloLindo(c.modelo) ? <span>{modeloLindo(c.modelo)}</span> : null}
                       {conCarpeta ? <span className="cc-carpeta">{carpetaCorta(c.cwd)}</span> : null}
