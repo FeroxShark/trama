@@ -36,11 +36,11 @@ export function useResumenContextoLider(lider: Lider | null) {
 export function ResumenLiderCab({ lider }: { lider: Lider | null }) {
   useIdioma();
   const cache = useMemo(() => {
-    if (!lider || lider.ocupado || lider.subagentes) return null;
+    if (!lider || lider.ocupado) return null;
     if (lider.cache_vence === null || !cacheAplica(lider.modelo)) return null;
     return pintorCache(lider.id, lider.cache_vence, lider.cache_ttl_s, false);
   }, [lider]);
-  const sinTtl = Boolean(lider && !lider.ocupado && !lider.caido && !lider.subagentes && lider.actividad > 0 && !cache && cacheSinTtlDe(lider.modelo));
+  const sinTtl = Boolean(lider && !lider.ocupado && !lider.caido && lider.actividad > 0 && !cache && cacheSinTtlDe(lider.modelo));
 
   if (!lider) return null;
 
