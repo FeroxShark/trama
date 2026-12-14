@@ -1,6 +1,56 @@
 /* Estadísticas: la nota de cada medidor de cuota baja a su propia línea, entera (antes se cortaba). */
-.pn section.pn-cifras {
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+/* Las cuatro cifras, en una fila; de a dos si el panel es angosto. */
+.est-caja {
+  container-type: inline-size;
+}
+.pn:not(.pn-ajustes, .pn-tablero) .pn-cifras.est-cifras {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 35rem) {
+  .pn:not(.pn-ajustes, .pn-tablero) .pn-cifras.est-cifras {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.est-cifras .pn-h {
+  align-items: center;
+}
+.est-h-fin {
+  margin-left: auto;
+}
+.est-cifra-fila {
+  display: flex;
+  min-height: 2.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-2);
+}
+.pn .est-cifra-fila .apoyo-anillo-cifra {
+  font-size: var(--cifra-2);
+  letter-spacing: -0.02em;
+}
+/* El detalle de una flecha: de a pares (qué se compara / los números). */
+.est-tip p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.est-tip p:nth-child(2n) {
+  font-weight: 600;
+}
+.est-tip p:nth-child(2n + 3) {
+  margin-top: var(--esp-1-5);
+}
+.pn .pn-cab.est-cab {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+}
+.pn-cab .est-solo {
+  margin-left: auto;
+}
+.pn:not(.pn-ajustes, .pn-tablero) .est-cifras .pn-cifra {
+  padding-inline: var(--esp-3);
 }
 /* Medidor: nombre y % arriba, riel entero abajo y la nota debajo, sin cortarse. */
 .pn-medidor {

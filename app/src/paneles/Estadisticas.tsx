@@ -3,7 +3,8 @@
 // librerías de gráficos; cada sección nombra su ventana de tiempo, porque hay
 // cuatro (ver resumen.ts). La plata no se muestra salvo el costo equivalente por modelo (precios de API, no lo que se paga:
 // la suscripción no cobra por token; ver CostoPorModelo.tsx).
-import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, FoldVertical, Minus, Users } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type Corrida, type Muestra, type Sustitucion } from "../datos/paneles";
 import { MODO } from "../modo";
@@ -13,6 +14,8 @@ import { ErrorCarga } from "./ErrorCarga";
 import { Historial } from "./Historial";
 import { CostoPorModelo } from "./CostoPorModelo";
 import { Vacio } from "./Vacio";
+import { Anillo, Info, Pastilla, Tooltip } from "../ui/apoyo";
+import { tendenciaTiempoCache } from "./estadisticas-logica";
 import "./estadisticas-vista.css";
 import { mensaje } from "../puente";
 import { useNombreProyecto } from "../datos/proyectos";
@@ -94,6 +97,7 @@ export function Estadisticas() {
     const { corridas: cs, desde, ahora } = datos;
     return {
       tendencia: tendencia(cs, ahora, desde),
+      extra: tendenciaTiempoCache(cs, ahora, desde),
       semanas: semanas(cs, ahora, desde),
       cuota: cuota(datos.cuota, cs, ahora),
       sesenta: diario(cs, 60, ahora),
@@ -112,9 +116,56 @@ export function Estadisticas() {
   const { ahora, desde } = datos;
   const evaluadas = r.bien.si + r.bien.parcial + r.bien.no;
   const faltan = desde === null ? t("est.sinCorridas") : t("est.faltan", { f: fecha(desde) });
+
+  // Las flechas: siempre 7 días corridos contra los 7 anteriores, elijas 7 o 30 (es lo que mostraba el bloque «Tendencia»).
+  const { tendencia: te, semanas: se, extra } = fijo;
+  const promedio = t("est.promedio", { hay: te.dias < 7 ? t("est.hay", { n: decimal(te.dias) }) : "" });
+  const contra = (a: string, b: string | null) => (
+    <>
+      <p>{promedio}</p>
+      <p>{b === null ? `${a} · ${faltan}` : t("est.ahoraAntes", { a, b })}</p>
+    </>
+  );
+  const semana = (k: keyof Suma, f: (n: number) => string) => (
+    <>
+      <p>{t("est.semana", { f: diaMes(se.lunes) })}</p>
+      <p>
+        {se.aLaAltura && se.pasada
+          ? `${f(se.actual[k])}, ${t("est.antesEntera", { b: f(se.aLaAltura[k]), e: f(se.pasada[k]) })} (${signo(cambio(se.actual[k], se.aLaAltura[k]))})`
+          : `${f(se.actual[k])} · ${faltan}`}
+      </p>
+    </>
+  );
+  const tendCorridas = (
+    <Flecha c={te.anterior ? cambio(te.actual.n, te.anterior.n) : null}>
+      {contra(decimal(te.actual.n), te.anterior ? decimal(te.anterior.n) : null)}
+      {semana("n", String)}
+    </Flecha>
+  );
+  const tendTokens = (
+    <Flecha c={te.anterior ? cambio(te.actual.tokens, te.anterior.tokens) : null}>
+      {contra(tokens(te.actual.tokens), te.anterior ? tokens(te.anterior.tokens) : null)}
+      {semana("tokens", tokens)}
+    </Flecha>
+  );
+  const tendTiempo = (
+    <Flecha c={extra.tiempo.antes === null ? null : cambio(extra.tiempo.actual, extra.tiempo.antes)}>
+      {contra(duracion(extra.tiempo.actual), extra.tiempo.antes === null ? null : duracion(extra.tiempo.antes))}
+    </Flecha>
+  );
+  // El caché es un porcentaje: la diferencia va en puntos, no en porcentaje del porcentaje.
+  const { actual: cAhora, antes: cAntes } = extra.cache;
+  const tendCache = (
+    <Flecha c={cAhora === null || cAntes === null ? null : cAhora - cAntes} puntos>
+      <p>{t("est.cacheTendencia")}</p>
+      <p>
+        {cAhora === null ? "—" : cAntes === null ? `${pct(cAhora)} · ${faltan}` : t("est.ahoraAntes", { a: pct(cAhora), b: pct(cAntes) })}
+      </p>
+    </Flecha>
+  );
   return (
     <>
-      <div className="pn-cab">
+      <div className="pn-cab est-cab">
         <div className="pn-seg" role="group" aria-label={t("est.periodo")}>
           {RANGOS.map((d) => (
             <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>
@@ -122,27 +173,43 @@ export function Estadisticas() {
             </button>
           ))}
         </div>
-        <div className="pn-periodo">
-          {t("est.ultimos", { n: dias })}
-          {r.desde !== null ? t("est.desde", { f: fecha(r.desde) }) : ""}
-          <span>{t("est.soloWorkers")}</span>
-        </div>
+        {r.desde !== null ? <span className="pn-periodo">{t("est.desde", { f: fecha(r.desde) })}</span> : null}
+        <Tooltip texto={t("est.soloWorkersInfo")} lado="abajo">
+          <Pastilla icono={Users} tabIndex={0} className="est-solo">
+            {t("est.soloWorkers")}
+          </Pastilla>
+        </Tooltip>
       </div>
 
-      <section className="pn-cifras">
-        <Cifra nombre={t("est.corridas")} valor={r.corridas.toLocaleString(locale())} sub={t("est.corridasSub")} />
-        <Cifra nombre={t("est.tiempo")} valor={r.corridas ? duracion(r.tiempo_s) : "0 m"} sub={t("est.tiempoSub")} />
-        <Cifra nombre={t("est.tokens")} valor={tokens(r.tokens)} sub={t("est.tokensSub")} />
-        <Cifra nombre={t("est.cache")} valor={r.cache === null ? "—" : pct(r.cache)} sub={t("est.cacheSub")} />
-        <Cifra
-          nombre={t("est.compact")}
-          valor={r.conCompactaciones ? r.compactaciones.toLocaleString(locale()) : "—"}
-          sub={t("est.compactSub")}
-        />
-      </section>
+      <div className="est-caja">
+        <section className="pn-cifras est-cifras">
+          <Cifra nombre={t("est.corridas")} valor={r.corridas.toLocaleString(locale())} info={t("est.corridasSub")} flecha={tendCorridas} />
+          <Cifra nombre={t("est.tiempo")} valor={r.corridas ? duracion(r.tiempo_s) : "0 m"} info={t("est.tiempoSub")} flecha={tendTiempo} />
+          <Cifra nombre={t("est.tokens")} valor={tokens(r.tokens)} info={t("est.tokensSub")} flecha={tendTokens} />
+          <Cifra
+            nombre={t("est.cache")}
+            valor={
+              <Anillo fraccion={r.cache} tamano={24} tono="acento" donde="lado">
+                {r.cache === null ? "—" : pct(r.cache)}
+              </Anillo>
+            }
+            info={t("est.cacheSub")}
+            flecha={tendCache}
+          />
+        </section>
+      </div>
 
       <section className="pn-sec">
-        <h2 className="pn-h">{t("est.porDia", { n: dias })}</h2>
+        <h2 className="pn-h">
+          {t("est.porDia", { n: dias })}
+          {r.conCompactaciones ? (
+            <Tooltip texto={t("est.compactSub")}>
+              <Pastilla icono={FoldVertical} tabIndex={0} className="est-h-fin">
+                {t(r.compactaciones === 1 ? "est.compact1" : "est.compactN", { n: r.compactaciones.toLocaleString(locale()) })}
+              </Pastilla>
+            </Tooltip>
+          ) : null}
+        </h2>
         <Barras dias={r.porDia} valor={(d) => d.n} texto={String} tip={(d) => corridas(d.n)} ahora={ahora} />
       </section>
 
@@ -237,13 +304,32 @@ export function Estadisticas() {
   );
 }
 
-function Cifra({ nombre, valor, sub }: { nombre: string; valor: string; sub?: string }) {
+function Cifra({ nombre, valor, info, flecha }: { nombre: string; valor: ReactNode; info: string; flecha: ReactNode }) {
   return (
     <div className="pn-cifra">
-      <div className="pn-h">{nombre}</div>
-      <b>{valor}</b>
-      {sub ? <div className="pn-cifra-sub">{sub}</div> : null}
+      <div className="pn-h">
+        {nombre}
+        <Info className="est-h-fin">{info}</Info>
+      </div>
+      <div className="est-cifra-fila">
+        <b>{valor}</b>
+        {flecha}
+      </div>
     </div>
+  );
+}
+
+/** Cuánto subió o bajó: flecha y número (nunca sólo color); el detalle, en el tooltip. `c` es una fracción; `null`: sin con qué comparar. */
+function Flecha({ c, puntos, children }: { c: number | null; puntos?: boolean; children: ReactNode }) {
+  const n = c === null ? null : Math.round(c * 100);
+  const texto = n === null ? "—" : puntos ? t("est.pts", { n: Math.abs(n) }) : `${Math.abs(n)} %`;
+  const nombre = n === null ? t("est.tendSin") : n === 0 ? t("est.tendIgual") : t(n > 0 ? "est.tendSube" : "est.tendBaja", { v: texto });
+  return (
+    <Tooltip texto={<div className="est-tip">{children}</div>} lado="abajo">
+      <Pastilla icono={n === null || n === 0 ? Minus : n > 0 ? ArrowUp : ArrowDown} role="img" aria-label={nombre} tabIndex={0}>
+        {texto}
+      </Pastilla>
+    </Tooltip>
   );
 }
 
