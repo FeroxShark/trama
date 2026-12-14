@@ -133,14 +133,7 @@ import { entradasLimpiar } from "./limpiar-logica";
 import { accionesCarpeta, accionesLider, accionesWorker, type LugarMenu, type Opcion } from "./menu-logica";
 import { Menu, Renombre, type ItemMenu } from "./Menu";
 import { armarTips } from "./tooltip";
-import { AvisoClaude } from "./AvisoClaude";
-import { AvisoNovedades } from "./AvisoNovedades";
-import { AvisoPath } from "./AvisoPath";
-import { AvisoVuelta } from "./AvisoVuelta";
-import { AvisoSetup } from "./AvisoSetup";
-import { AvisoWorkers } from "./AvisoWorkers";
 import { useAvisosWorkers } from "./useAvisosWorkers";
-import { Pc } from "./Pc";
 import { Calientes } from "./Calientes";
 import { Archivados } from "./Archivados";
 import { ResumenWorkers } from "./ResumenWorkers";
@@ -148,11 +141,9 @@ import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALa
 import { proximoVencimientoFallo } from "./fallos-vista";
 import { registrarFoco, useFocoVentana } from "./ventana-foco";
 import { useAlAbrirEspera, useEspera } from "./useEspera";
-import { AvisoProgramados } from "./AvisoProgramados";
 import { useProgramados } from "../programados";
 import { sinPospuestas } from "../programados-logica";
-import { Reinicio } from "./Reinicio";
-import { AvisoMaquinas } from "./Maquina";
+import { AvisosRiel } from "./AvisosRiel";
 import { es } from "../atajos";
 import { abrirSalir } from "../paneles/Salir";
 import { abrirAtajos } from "../paneles/Atajos";
@@ -2406,6 +2397,8 @@ export function Barra() {
     }}
     alMenu={menuDeRiel}
     alOcultar={alternarBarra}
+    // En la carcasa de Windows el .exe se actualiza con lo suyo (Ajustes > Trama para Windows): acá no.
+    avisos={<AvisosRiel trama={!carcasa() && !carcasaActualiza} />}
     cupos={<CuposRiel contexto={contextoCupos} soloEsta={cuposDeEsta} />}
     pie={
       <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>
@@ -2681,20 +2674,6 @@ export function Barra() {
     <div ref={linea} className="cae" aria-hidden="true" />
   </motion.div>
 
-  <AvisoMaquinas />
-  <Pc />
-  <Reinicio />
-  <AvisoClaude />
-  <AvisoClaude cual="agy" />
-  <AvisoClaude cual="codex" />
-  {/* En la carcasa de Windows el .exe se actualiza con lo suyo (Ajustes > Trama para Windows): acá no. */}
-  {carcasa() || carcasaActualiza ? null : <AvisoClaude cual="trama" />}
-  <AvisoNovedades />
-  <AvisoWorkers />
-  <AvisoProgramados />
-  <AvisoVuelta />
-  <AvisoPath />
-  <AvisoSetup />
   </div>
   );
   const centroEl = (
