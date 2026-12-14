@@ -112,9 +112,22 @@ export function resolverMotor(env: Env = process.env, o: OpcionesMotor = {}): Mo
     }
   }
   const tiene = (d: string, marcas: string[]) => marcas.some((m) => existe(c.join(d, m)));
-  const lista = cand.map((x) => ({ ...x, binOk: tiene(x.bin, BIN_MARCAS), hooksOk: tiene(x.hooks, HOOKS_MARCAS) }));
-  const buscado = lista.map((x) => x.bin);
-  const elegida = lista.find((x) => x.binOk && x.hooksOk) ?? lista.find((x) => x.binOk) ?? lista[0]!;
+  // Se mira de a una forma y se corta en la primera completa: las que siguen caen al lado del checkout (`../bin`, `../fuente`),
+  // que no es nuestro y en una corrida de prueba cuenta como tocar datos del usuario (electron/aislar.ts, sale con 97).
+  let completa: Omit<Motor, "buscado"> | undefined;
+  let conBin: Omit<Motor, "buscado"> | undefined;
+  let primera: Omit<Motor, "buscado"> | undefined;
+  for (const x of cand) {
+    const m = { ...x, binOk: tiene(x.bin, BIN_MARCAS), hooksOk: tiene(x.hooks, HOOKS_MARCAS) };
+    primera ??= m;
+    if (m.binOk) conBin ??= m;
+    if (m.binOk && m.hooksOk) {
+      completa = m;
+      break;
+    }
+  }
+  const elegida = completa ?? conBin ?? primera!;
+  const buscado = cand.map((x) => x.bin);
   return { dir: elegida.dir, bin: elegida.bin, hooks: elegida.hooks, via: elegida.via, binOk: elegida.binOk, hooksOk: elegida.hooksOk, buscado };
 }
 

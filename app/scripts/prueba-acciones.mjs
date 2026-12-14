@@ -30,6 +30,15 @@ Object.assign(process.env, {
 const log = path.join(tmp, "pa-falso.log");
 const logClaude = path.join(tmp, "claude-falso.log");
 const logNpm = path.join(tmp, "npm-falso.log");
+const logAislar = path.join(tmp, "aislar.log");
+/** Las rutas del usuario que tocó la app (electron/aislar.ts, sale con 97). */
+const tocadas = () => {
+  try {
+    return readFileSync(logAislar, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
 const puerto = 9300 + Math.floor(Math.random() * 600);
 // "Atlas Web" vive en la carpeta atlas: `pa --hilos` dice "atlas", `pa <proy>` necesita "Atlas Web".
 for (const d of ["atlas", "brote", "viejo"]) mkdirSync(path.join(tmp, "proy", d), { recursive: true });
@@ -100,6 +109,7 @@ const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz,
     PA_FALSO_INTEGRAR: "13131:80,14141:93",
     PA_STATE: path.join(tmp, "pa"),
     HILOS_STATE: path.join(tmp, "hilos"),
+    HILOS_AISLAR_LOG: logAislar,
     HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"),
     PROYECTOS_REGISTRY: path.join(tmp, "registry.json"),
     HILOS_SESIONES: sesiones,
@@ -121,6 +131,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 app.on("exit", (codigo, senal) => {
   if (cerrando) return;
   console.log(`FALLA la app se cerró sola a mitad de la prueba (código ${codigo}, señal ${senal})`);
+  if (tocadas()) console.log(`La app tocó datos del usuario:\n${tocadas()}`);
   process.exit(1);
 });
 let cerrando = false;
@@ -1139,6 +1150,7 @@ try {
   cerrando = true;
   ws.close();
   app.kill();
+  ok(!tocadas(), `la app no tocó datos del usuario${tocadas() ? `:\n${tocadas()}` : ""}`);
   console.log(`log: ${log}`);
   console.log(fallas ? `${fallas} fallas` : "todo ok");
   process.exit(fallas ? 1 : 0);
