@@ -3170,11 +3170,6 @@ export function Carpeta({
           {estado !== "corre" && corriendo > 0 ? <EnMarcha n={corriendo} /> : null}
           {tiempo ? <Reloj className="proy-tiempo" pintor={tiempo} /> : null}
         </button>
-        {abierto && !filtrando && (resto > 0 || (verQuietos && hayMas)) ? (
-          <button type="button" className="proy-mas" aria-expanded={verQuietos} data-tip={tipQuietos(g)} onClick={alternarQuietos}>
-            {verQuietos ? tr("barra.verMenos") : tr("barra.verMas", { n: resto })}
-          </button>
-        ) : null}
         <button
           type="button"
           className="proy-filtro"
@@ -3185,6 +3180,11 @@ export function Carpeta({
         >
           {solo ? <FunnelX size={14} aria-hidden="true" /> : <Funnel size={14} aria-hidden="true" />}
         </button>
+        {abierto && !filtrando && (resto > 0 || (verQuietos && hayMas)) ? (
+          <button type="button" className="proy-mas" aria-expanded={verQuietos} data-tip={tipQuietos(g)} onClick={alternarQuietos}>
+            {verQuietos ? tr("barra.verMenos") : tr("barra.verMas", { n: resto })}
+          </button>
+        ) : null}
         {alNueva && !otras ? (
           <button
             type="button"

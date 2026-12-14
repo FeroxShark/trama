@@ -826,13 +826,14 @@
   outline: 2px solid var(--azul);
   outline-offset: -2px;
 }
-/* Reservar el lugar evita que el nombre y las señales se corran al pasar el mouse. Tab llega aun en reposo. */
+/* En reposo no le quita lugar al detalle ni a la cuenta de hilos. Tab llega aun con el botón oculto. */
 .proy-filtro {
   display: grid;
-  width: var(--alto-chip);
+  width: 0;
   height: var(--alto-chip);
   flex: none;
   place-items: center;
+  overflow: hidden;
   padding: 0;
   border: 0;
   border-radius: var(--r-xs);
@@ -842,6 +843,7 @@
   pointer-events: none;
 }
 .proy-cab:is(:hover, :focus-within) .proy-filtro {
+  width: var(--alto-chip);
   opacity: 1;
   pointer-events: auto;
 }
