@@ -77,7 +77,9 @@ test("en el marco: un solo árbol, un solo Uso, ninguna ficha y los controles de
   assert.equal(cuantos(html, "ARBOL-DE-CHATS"), 1);
   assert.equal(cuantos(html, "uso-de-prueba"), 1);
   assert.doesNotMatch(html, /riel-p"|riel-todos/);
-  assert.match(html, /class="riel-cab">.*class="acople-marco-controles">.*acople-agarradera.*aria-label="Plegar Chats".*aria-label="Más acciones de Chats"/);
+  assert.match(html, /class="riel-cab">.*class="acople-marco-controles">.*acople-agarradera.*aria-label="Más acciones de Chats"/);
+  // Plegar el panel va en el menú «⋯», no suelto en la cabecera.
+  assert.doesNotMatch(html, /aria-label="Plegar Chats"/);
   assert.ok(html.indexOf('data-panel="chats"') < html.indexOf("riel-cab"), "el riel va adentro del panel");
 });
 

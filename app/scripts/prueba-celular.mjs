@@ -17,7 +17,7 @@ import path from "node:path";
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 if (fotos) mkdirSync(fotos, { recursive: true });
-const ANCHOS = [360, 400, 430];
+const ANCHOS = [360, 400, 412, 430];
 const ALTO = 800;
 /** Lo que deja el teclado en pantalla abierto. */
 const ALTO_TECLADO = 460;
@@ -34,8 +34,10 @@ const ok = (cond, que) => {
 /** Abre la app con `env` (y, si se da, ese `maquinas.json` en su estado propio) y devuelve cómo manejarla. */
 async function abrir(env, maquinas = null) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-celular-"));
+  mkdirSync(path.join(tmp, "hilos"));
+  // La guía de pantalla taparía lo que se mide: apagada.
+  writeFileSync(path.join(tmp, "hilos", "preferencias.json"), JSON.stringify({ guias: { off: true, vistas: {} } }));
   if (maquinas) {
-    mkdirSync(path.join(tmp, "hilos"));
     writeFileSync(path.join(tmp, "hilos", "maquinas.json"), JSON.stringify(maquinas));
   }
   const puerto = 9300 + Math.floor(Math.random() * 600);
@@ -312,7 +314,7 @@ try {
           d = await a.en(desbordes);
           ok(d.length === 0, `${ancho}: con la fila abierta nada se sale de la pantalla${d.length ? `: ${d.join(" | ")}` : ""}`);
           await a.foto(`${ancho}-chat-fila`);
-          await a.en(() => document.querySelector(".cab").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" })));
+          await a.en(() => document.querySelector(".hilo:not(.pn-main) .migas").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" })));
           ok(await a.en(() => !document.querySelector(".am[data-sobre]")), `${ancho}: tocar fuera de la conversación cierra la fila`);
         }
 

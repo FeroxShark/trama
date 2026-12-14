@@ -601,33 +601,20 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
     );
   };
 
-  /** La columna única: el riel de marco, con Chats adentro y sus controles (agarre, plegar, menú) en la cabecera. */
+  /** La columna única: el riel de marco, con Chats adentro y sus controles (agarre y menú, donde está «Plegar») en la cabecera. */
   const renderMarco = (def: PanelDef) => {
     const id: PanelId = "chats";
-    const etiqueta = t("acople.plegar", { panel: def.titulo });
     const controles = (
-      <div className="acople-marco-controles">
+      <div
+        className="acople-marco-controles"
+        // Al desplegar desde la tira el foco vuelve a este menú, que es el que pliega.
+        ref={(el) => {
+          tiraBtnRefs.current[id] = el?.querySelector("button") ?? null;
+        }}
+      >
         <span className="acople-agarradera" aria-hidden onPointerDown={(e) => iniciarArrastrePanel(e, id)}>
           <GripVertical size={16} strokeWidth={1.8} />
         </span>
-        <Tooltip texto={etiqueta} lado="abajo">
-          <button
-            ref={(el) => {
-              tiraBtnRefs.current[id] = el;
-            }}
-            type="button"
-            className="acople-cab-btn acople-panel-plegar"
-            aria-expanded
-            aria-label={etiqueta}
-            onClick={() => {
-              plegar(id);
-              // El marco se va con el clic: el foco sigue en «Desplegar», en la tira.
-              requestAnimationFrame(() => tiraBtnRefs.current[id]?.focus());
-            }}
-          >
-            <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
-          </button>
-        </Tooltip>
         {botonMenu(id, def.titulo)}
       </div>
     );
@@ -1039,6 +1026,23 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
             </button>
           ))}
           <div className="acople-menu-sep" role="separator" />
+          {menu.id === "chats" && estadoRiel === "marco" ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="acople-menu-op"
+              onClick={() => {
+                const id = menu.id;
+                setMenu(null);
+                plegar(id);
+                // El marco se va con el clic: el foco sigue en «Desplegar», en la tira.
+                requestAnimationFrame(() => tiraBtnRefs.current[id]?.focus());
+              }}
+            >
+              <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
+              <span>{t("acople.plegar", { panel: defMenu.titulo })}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"

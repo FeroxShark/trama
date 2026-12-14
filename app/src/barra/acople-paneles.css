@@ -269,11 +269,19 @@
 .acople-marco-controles {
   position: absolute;
   top: 0;
-  right: var(--esp-2);
+  /* Plegar («) va en la esquina; éstos, a su izquierda. */
+  right: calc(var(--esp-2) + 2rem);
   display: flex;
   height: 2rem;
   align-items: center;
   gap: var(--esp-0-5);
+  opacity: 0;
+  transition: opacity var(--t-snappy);
+}
+/* En reposo la cabecera es la marca y plegar: el agarre y «⋯» salen al pasar, con el foco del teclado o con su menú abierto. */
+.acople-panel[data-marco] .riel-arriba:is(:hover, :has(:focus-visible)) .acople-marco-controles,
+.acople-marco-controles:has([aria-expanded="true"]) {
+  opacity: 1;
 }
 .acople-marco-controles > .acople-agarradera {
   height: 1.75rem;
@@ -292,7 +300,23 @@
   container: marco-cab / inline-size;
 }
 .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
-  padding-right: 5.5rem;
+  padding-right: 5.75rem;
+}
+/* Con el dedo no hay «pasar»: a la vista y de 44 px. */
+@media (pointer: coarse) {
+  .acople-marco-controles {
+    right: calc(var(--esp-2) + 2.75rem);
+    height: 2.75rem;
+    opacity: 1;
+  }
+  .acople-marco-controles > .acople-agarradera,
+  .acople-marco-controles .acople-cab-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
+    padding-right: 9.25rem;
+  }
 }
 @container marco-cab (max-width: 22rem) {
   .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
