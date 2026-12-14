@@ -208,6 +208,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ramas.verPedido": "Ver el pedido entero",
   "ramas.ocultarPedido": "Ocultar el pedido",
   "ramas.mas": "Más acciones",
+  "ramas.copiarRama": "Copiar la rama",
   "lec.motivo": "{l} líneas, {c} caracteres (tope 30 / 3000)",
   "gu.intro": "Lo mínimo para trabajar bien con trama. Tocá un tema o buscalo arriba.",
   "ramas.veredictoDe": "Veredicto: {v}",

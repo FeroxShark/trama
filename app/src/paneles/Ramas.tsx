@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { AnimatePresence, motion } from "motion/react";
 import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, CircleOff, Clock, Eye, GitBranch, GitCommitHorizontal, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
 import { RESORTE } from "../barra/Fila";
+import { copiarConAviso } from "../copiar";
 import { Reloj, tareaDe, tipoDe } from "../barra/piezas";
 import { errorCorto } from "../barra/arbol";
 import { tituloTarea } from "../../electron/titulo-tarea";
@@ -804,6 +805,22 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
         {tr(verPedido ? "ramas.ocultarPedido" : "ramas.verPedido")}
       </button>,
     );
+  // La rama y el «sin verificar» también van en el menú: en la fila sólo se leen en una burbuja.
+  const sinVerificar = h.verificado === false && !vivo;
+  if (h.rama)
+    extras.push(
+      <button key="rama" type="button" className={M} data-copiar-rama onClick={() => void copiarConAviso(h.rama!)}>
+        {tr("ramas.copiarRama")}
+        <span className="pn-mas-dato">{h.rama}</span>
+      </button>,
+    );
+  if (sinVerificar)
+    extras.push(
+      <p key="sinverif" className="pn-mas-nota">
+        <span>{tr("ramas.sinVerificar")}</span>
+        {tr("ramas.sinVerificarQue")}
+      </p>,
+    );
   const Ie = ICONO_E[estado] ?? CircleCheck;
   const Iv = juicio ? ICONO_V[juicio.veredicto] : null;
   const malo = Boolean(rojo || err);
@@ -867,7 +884,7 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
             </button>
           </Tooltip>
           {salud ? <span className="pn-proy">{nombreProy(h.proyecto)}</span> : null}
-          {h.verificado === false && !vivo ? (
+          {sinVerificar ? (
             <Tooltip texto={tr("ramas.sinVerificarQue")}>
               <span className="pn-sinverif" tabIndex={0}>
                 <ShieldAlert size={12} strokeWidth={2} aria-hidden="true" />

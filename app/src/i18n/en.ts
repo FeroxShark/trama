@@ -218,6 +218,7 @@ export const en = {
   "ramas.verPedido": "Show the whole request",
   "ramas.ocultarPedido": "Hide the request",
   "ramas.mas": "More actions",
+  "ramas.copiarRama": "Copy branch name",
   "lec.motivo": "{l} lines, {c} characters (limit 30 / 3000)",
   "gu.intro": "The minimum to work well with trama. Pick a topic or search for it above.",
   "ramas.veredictoDe": "Verdict: {v}",
