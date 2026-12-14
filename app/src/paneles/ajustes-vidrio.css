@@ -696,3 +696,15 @@
   }
 }
 
+
+/* Celular, «Tu plan en cada suscripción»: el selector a todo el ancho aplastaba el texto (una letra por renglón); baja a su propia línea. */
+@media (max-width: 35rem) {
+  .aj-raiz [data-planes] .aj-fila-cuerpo {
+    flex-wrap: wrap;
+  }
+  .aj-raiz [data-planes] .aj-fila-txt,
+  .aj-raiz [data-planes] .aj-fila-cuerpo > :not(.aj-fila-txt, .aj-fila-ico) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
