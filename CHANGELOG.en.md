@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Less text, more visual cues** on almost every screen: explanations moved to an ⓘ, percentages are rings or bars with the figure, and states are pills with an icon and a number.
+  - Statistics: four figures on top with a trend arrow, quota as rings (a tap opens Plans and quotas), long history folded.
+  - Branches: one line per branch, filters with counts (All, Need you, Ready, Failed, Running) and the branch name in the “more” menu.
+  - Settings: “Would pick today” as a grid, quota once per provider, Plans and quotas with 5 h and weekly rings, unconnected providers in one row; the phone guide folds once one is connected.
+  - Board, chat and Context: counters with icons, the worker brief folded, a context ring in the leader header, the cache dialog with bars, and batch-finished notices as ✓ ? ✕.
+  - Chat list: no more “Hot” strip (it repeated what was below) and short times (“12 m”).
+- Custom tooltips instead of the system ones: they show after a moment with the mouse, instantly with the keyboard, and with a long press on touch; Esc closes only the tooltip, not the dialog.
+- Motion and focus: no exit starts slow, nothing grows from zero, and everything focusable shows a visible ring.
 - Engine logos are now the same everywhere: OpenAI's for Codex, Anthropic's for Fable, and Google's “G” with an Anthropic badge for Claude and GPT on the Google quota (usage, model picker, chat chips and Settings). Gemini keeps its star.
 - **Mission:** the bar only counts questions from the mission or its runs; the context of a chat on the other machine now shows (it used to say “Invalid session”); Quota and Board leave the right column and Mission takes the full height.
 - Sidebar: notices no longer sit at the bottom of the chat list; they are at the top of the rail, next to “Trama” (“Update” and “What's new”), with one line for the other machine and the rest. On the narrow rail and on phones, a dot on the logo opens a menu with all of them.

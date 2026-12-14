@@ -2,6 +2,14 @@
 
 ## Sin publicar
 
+- **Menos texto, más apoyo visual** en casi todas las pantallas: las explicaciones pasaron a un ⓘ, los porcentajes son anillos o barras con la cifra y los estados son pastillas con ícono y número.
+  - Estadísticas: cuatro cifras arriba con su flecha de tendencia, cupo en anillos (un toque abre Plan y cupos) y el historial largo plegado.
+  - Ramas: una línea por rama, filtros con contador (Todas, Te necesitan, Listas, Con falla, En curso) y la rama en el menú «más».
+  - Ajustes: «Hoy elegiría» en grilla, el cupo una vez por proveedor, Plan y cupos con anillos de 5 h y semana, los no conectados en una fila; la guía del celular se pliega cuando ya hay uno.
+  - Tablero, chat y Contexto: contadores con ícono, la consigna del worker plegada, anillo de contexto en la cabecera del líder, el diálogo de caché con barras y los avisos de fin de tanda como ✓ ? ✕.
+  - Lista de chats: sin la tira «Calientes» (repetía lo de abajo) y tiempos cortos («12 m»).
+- Ayudas emergentes propias en vez de las del sistema: aparecen al rato con el mouse, al instante con el teclado y con el dedo manteniendo apretado; Esc cierra sólo la ayuda, no el diálogo.
+- Animaciones y foco: ninguna salida arranca lenta, nada nace desde cero y todo lo que se puede enfocar muestra un anillo visible.
 - Logos de motor iguales en todos lados: Codex con el de OpenAI, Fable con el de Anthropic, y Claude y GPT por el cupo de Google con la «G» de Google y la insignia de Anthropic (uso, selector de modelo, chips de los chats y Ajustes). Gemini sigue con su estrella.
 - **Misión:** la barra cuenta sólo las preguntas de la misión o de sus corridas; el contexto de un chat de la otra máquina se ve (antes salía «Invalid session»); Cupo y Tablero salen de la columna derecha y ella usa todo el alto.
 - Barra: los avisos ya no van al pie de la lista de chats; están arriba en el riel, junto a «Trama» («Actualizar» y «Novedades»), con una línea para la otra máquina y los demás. Con el riel angosto y en el celular, un punto sobre el logo abre un menú con todos.
