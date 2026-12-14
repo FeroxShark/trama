@@ -419,6 +419,37 @@
 .hilo[data-chat-lider] .caja .modo[aria-label*="bypass permissions on"]::after {
   content: var(--modo-bypass-corto);
 }
+/* Desde el paso 2 el chip de permisos es un círculo con su ícono, también el de bypass (su texto corto va en un `::after`). El
+   nombre accesible y el tooltip siguen diciendo el modo entero. */
+.hilo .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo {
+  width: 2rem;
+  padding: 0;
+}
+.hilo[data-chat-lider] .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo[aria-label*="bypass permissions on"]::after {
+  content: none;
+}
+/* Último paso: el modelo arranca en un piso donde todavía se leen sus puntos suspensivos y la flecha, y crece hasta su nombre.
+   Parar cede margen. Si ni así entra (cuenta, máquina y contexto a la vez), lo de la derecha baja de renglón: nada se corta. */
+.hilo .caja .barra-c[data-nivel="3"] {
+  flex-wrap: wrap;
+  row-gap: var(--esp-1-5);
+  column-gap: var(--esp-1);
+}
+.hilo .caja .barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .pbtn > .pbtn-t) {
+  /* Crece antes que el espacio libre del medio (`.esp`). */
+  flex: 999 1 3.5rem;
+  max-width: max-content;
+}
+.hilo .caja .barra-c[data-nivel="3"] .pbtn:has(> .pbtn-t) {
+  gap: var(--esp-1);
+  padding-inline: var(--esp-2);
+}
+.hilo .caja .barra-c[data-nivel="3"] .pbtn:has(> .pbtn-t) > svg {
+  flex: none;
+}
+.hilo .caja .barra-c[data-nivel="3"] .caja-parar {
+  padding-inline: var(--esp-2);
+}
 /* Enviar: el círculo celeste, el protagonista de la fila. Con el texto ("Responder") sigue siendo la cápsula de siempre. */
 .hilo .caja .barra-der {
   gap: var(--esp-1-5);

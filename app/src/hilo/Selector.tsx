@@ -521,7 +521,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
         {reserva ? (
           <Reserva texto={nombreDe(actual)} reserva={[...opciones.filter((o) => o !== actual).map(nombreDe), ...reserva]} />
         ) : (
-          nombreDe(actual)
+          <span className="pbtn-t">{nombreDe(actual)}</span>
         )}
         {cupoActual?.sin ? <Ban className="pbtn-cupo" size={12} strokeWidth={2.2} aria-hidden="true" /> : null}
         {pendiente ? (

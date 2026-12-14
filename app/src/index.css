@@ -2234,18 +2234,18 @@ html[data-titulo-nativo] #root::after {
 .barra-c:is([data-nivel="2"], [data-nivel="3"]) .pbtn-pend-t {
   display: none;
 }
-/* Paso 1: el modo de permisos queda en su símbolo (el tooltip dice el nombre entero). */
-.barra-c:not([data-nivel="0"]) .modo-t {
+/* Paso 2: el modo de permisos queda en su símbolo (el tooltip dice el nombre entero). El esfuerzo ya perdió la palabra en el paso 1. */
+.barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo-t {
   display: none;
 }
-.barra-c:not([data-nivel="0"]) .modo {
+.barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo {
   justify-content: center;
   min-width: 2rem;
   margin-right: 0;
   padding: 0 var(--esp-1-5);
 }
-/* Paso 3: sin adornos y, si aun así no entra, el nombre del modelo cede con puntos suspensivos. */
-.barra-c[data-nivel="3"] .pbtn :is(.chev, .chip) {
+/* Paso 3: sin adornos y, si aun así no entra, el nombre del modelo cede con puntos suspensivos. Su flecha queda. */
+.barra-c[data-nivel="3"] :is(.pbtn .chip, .esf-chip .chev) {
   display: none;
 }
 .barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .pbtn) {
@@ -2255,6 +2255,15 @@ html[data-titulo-nativo] #root::after {
 .barra-c[data-nivel="3"] .pbtn {
   max-width: 100%;
   padding: 0 var(--esp-2);
+}
+.barra-c[data-nivel="3"] .pbtn-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* El de esfuerzo ya es sólo las barritas: el que cede es el del modelo. */
+.barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .esf-chip) {
+  flex: none;
 }
 /* Contexto, Parar, programar, micrófono y enviar se alinean a la derecha. */
 .barra-der {
@@ -2346,11 +2355,11 @@ html[data-titulo-nativo] #root::after {
   flex: none;
   color: var(--texto-4);
 }
-/* Con la barra apretada (pasos 2 y 3) el chip queda en las barritas: el tooltip y el nombre accesible dicen el nivel. */
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) .esf-chip-n {
+/* Con la barra apretada (desde el paso 1) el chip queda en las barritas: el tooltip y el nombre accesible dicen el nivel. */
+.barra-c:not([data-nivel="0"]) .esf-chip-n {
   display: none;
 }
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) .barra-selectores > .pick:has([data-sin-esfuerzo]) {
+.barra-c:not([data-nivel="0"]) .barra-selectores > .pick:has([data-sin-esfuerzo]) {
   display: none;
 }
 /* Ultracode prendido: «máximo poder». Un campo de cuadraditos pixelados violeta, rosa y rojo que se corre y cambia de color
