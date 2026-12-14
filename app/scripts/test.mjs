@@ -98,7 +98,14 @@ delete env.HILOS_STATE;
 delete env.HILOS_LOCAL;
 delete env.HILOS_CLAUDE;
 delete env.HILOS_AISLAR_PERMITE;
-process.on("exit", () => rmSync(casa, { recursive: true, force: true }));
+// Borrar la casa nunca cambia el resultado de la corrida: podman rootless (lo llaman tests de hooks y agy) deja en
+// .local/share/containers carpetas de overlay sin permiso de lectura, y rmSync tiraba EACCES al salir (CI rojo con
+// 655/655 en verde). Se devuelven los permisos y se reintenta; si igual queda algo, sólo se avisa.
+process.on("exit", () => {
+  try { rmSync(casa, { recursive: true, force: true }); return; } catch {}
+  if (process.platform !== "win32") spawnSync("chmod", ["-R", "u+rwX", casa], { stdio: "ignore" });
+  try { rmSync(casa, { recursive: true, force: true }); } catch (e) { console.error(`aviso: no se pudo borrar ${casa}: ${e.code ?? e}`); }
+});
 
 // Cada archivo arranca con electron/aislar.ts armado (scripts/aislar-pruebas.mjs): un acceso al home de la persona queda anotado
 // y el archivo falla. Lo permitido es el checkout entero (el repo, no sólo app/).
