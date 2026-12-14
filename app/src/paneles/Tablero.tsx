@@ -63,6 +63,7 @@ import { Vacio } from "./Vacio";
 import { ListaRenglones, useRenglones } from "./RenglonesLista";
 import { hechos, renglonesDe, type Renglon } from "../datos/tablero-renglones";
 import "./tablero-logica.css";
+import "./tablero-pestanas.css";
 
 const NOMBRE: Record<Columna, ClaveSola> = {
   bandeja: "tablero.col.bandeja",

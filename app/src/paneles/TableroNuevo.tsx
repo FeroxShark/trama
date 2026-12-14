@@ -38,6 +38,7 @@ import { AvisoLimpieza, LimpiarTablero, type Resultado } from "./LimpiarTablero"
 import { alPedirItem, hayPedido, tomarPedido } from "./tablero-abrir";
 import "./pendientes.css";
 import "./tablero-vista.css";
+import "./tablero-pestanas.css";
 import "./limpiar-tablero.css";
 
 type Props = Pick<PropsTablero, "carpetas" | "lideres" | "alRedactar" | "avisar"> & {

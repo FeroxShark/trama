@@ -30,6 +30,7 @@ test("los CSS ya pasados a tokens no tienen literales", () => {
   const hechos = [
     "src/index.css",
     "src/paneles/tablero-logica.css",
+    "src/paneles/tablero-pestanas.css",
     "src/paneles/paneles.css",
     "src/paneles/pendientes.css",
     "src/paneles/contexto-panel.css",

@@ -1,0 +1,30 @@
+/* Las pestañas del Tablero («Te esperan | Todo» y «Tablero | Proyectos»). Aparte: «Te esperan» se ve sin haber cargado el tablero entero. */
+.tb-vistas {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  padding: var(--esp-0-5);
+  border: 1px solid var(--borde-2);
+  border-radius: var(--radio-2);
+}
+.tb-vistas button {
+  height: 1.625rem;
+  padding: 0 var(--esp-2-5);
+  border: 0;
+  border-radius: var(--radio-2);
+  background: transparent;
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+}
+.tb-vistas button:hover {
+  color: var(--txt-1);
+}
+.tb-vistas button[aria-selected="true"] {
+  background: var(--sup-3);
+  color: var(--texto-1);
+}
+@media (pointer: coarse) {
+  .tb-vistas button {
+    height: 2.75rem;
+  }
+}
