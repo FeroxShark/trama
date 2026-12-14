@@ -239,7 +239,12 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.ms-carta-boton .ms-tit,
+.ms-carta-boton .ms-tit {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .ms-fila .ms-tit {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -250,8 +255,12 @@
   font-size: var(--letra-3);
   line-height: 1.4;
 }
+/* Un `Tooltip` sin texto (lo que entra entero) no dibuja burbuja. */
+.apoyo-tip:empty {
+  display: none;
+}
 /* En la tarjeta de una pregunta, el porqué en un renglón: mandan la pregunta y sus botones. */
-.ms .ms-pregunta .ms-recorte {
+.ms .ms-pregunta .ms-meta .ms-recorte {
   -webkit-line-clamp: 1;
 }
 .ms-pregunta {

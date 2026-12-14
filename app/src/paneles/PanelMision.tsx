@@ -15,6 +15,7 @@ import type { Categoria, Desglose } from "../../electron/contexto-desglose";
 import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
+import { Tooltip } from "../ui/apoyo";
 import { useCompactar } from "../hilo/compactar";
 import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
 import { modeloDe, nombreModelo } from "../hilo/opciones";
@@ -433,7 +434,7 @@ function Contenido({
 
 const titulo = (i: ItemTablero): string => i.tituloSimple.trim() || i.titulo;
 
-/** Un texto a lo sumo en dos renglones: entero en el tooltip o al tocarlo. */
+/** Un texto a lo sumo en dos renglones (la pista de una pregunta, en uno): entero en el tooltip o al tocarlo. */
 function Recortable({ texto }: { texto: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [todo, setTodo] = useState(false);
@@ -447,10 +448,13 @@ function Recortable({ texto }: { texto: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [texto, todo]);
+  // Siempre adentro del `Tooltip` (envolverlo sólo al cortar lo remontaría); sin texto, la burbuja vacía no se ve.
   return (
-    <button ref={ref} type="button" className="ms-recorte" aria-expanded={cortado || todo ? todo : undefined} data-tip={cortado && !todo ? texto : undefined} onClick={() => setTodo((v) => !v)}>
-      {texto}
-    </button>
+    <Tooltip texto={cortado && !todo ? texto : null}>
+      <button ref={ref} type="button" className="ms-recorte" aria-expanded={cortado || todo ? todo : undefined} onClick={() => setTodo((v) => !v)}>
+        {texto}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -485,10 +489,12 @@ function WorkerEnMarcha({ m, modeloLider, ahora, alAbrir }: { m: Marcha; modeloL
   ].filter(Boolean);
   return (
     <Nodo s={e.s} icono={<Icono size={14} strokeWidth={2} aria-hidden />}>
-      <button type="button" className="ms-carta ms-carta-boton" data-tip={nombre} onClick={alAbrir}>
-        <span className="ms-tit">{nombre}</span>
-        <span className="ms-meta">{meta.join(" · ")}</span>
-      </button>
+      <Tooltip texto={nombre}>
+        <button type="button" className="ms-carta ms-carta-boton" onClick={alAbrir}>
+          <span className="ms-tit">{nombre}</span>
+          <span className="ms-meta">{meta.join(" · ")}</span>
+        </button>
+      </Tooltip>
     </Nodo>
   );
 }
@@ -498,7 +504,9 @@ function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolea
   return (
     <Nodo s="espera" icono={<CircleHelp size={14} strokeWidth={2} aria-hidden />}>
       <div className="ms-carta ms-pregunta">
-        <p className="ms-tit">{titulo(p)}</p>
+        <p className="ms-tit">
+          <Recortable texto={titulo(p)} />
+        </p>
         {p.contexto.trim() ? (
           <p className="ms-meta">
             <Recortable texto={p.contexto.trim()} />
