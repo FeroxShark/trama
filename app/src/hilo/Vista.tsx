@@ -6,7 +6,7 @@
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Cpu, MessageSquare, Square } from "lucide-react";
+import { Cpu, MessageSquare, Square, Timer } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { Lado } from "./Lado";
@@ -25,8 +25,7 @@ import { lineaCabeceraWorker } from "./cabecera-worker";
 import { Leyendo } from "./Leyendo";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { pintorBarato } from "../tiempo";
-import { cacheAplica } from "../../electron/cache";
+import { pintorDura } from "../tiempo";
 import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
 import { MaquinaDelChat } from "./maquina-chat";
@@ -42,7 +41,9 @@ import { Compactando } from "./Posta";
 import { useSeguir } from "./useSeguir";
 import { mensaje } from "../puente";
 import { usePasos } from "./usePasos";
-import { VistaWorker, WorkerExtras } from "./Worker";
+import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
+import { durCorta } from "./worker-datos";
+import { Info } from "../ui/apoyo";
 import { SubagenteMigas, VistaSubagente } from "./Subagente";
 import type { Subagente } from "../../electron/subagentes";
 import { activo as subActivo } from "../barra/subagentes-logica";
@@ -78,8 +79,6 @@ export type FlujoVista = {
   alCerrarDetalle: () => void;
   acciones: AccionesCajon;
 };
-
-const puesto = (p: string) => (p === "aca" ? tr("vista.aca") : tr("vista.puesto", { p }));
 
 /** Lo que manda la caja de un líder: texto, modelo y esfuerzo. */
 export type Envio = { texto: string; modelo: string; effort: string; de?: string };
@@ -246,7 +245,20 @@ export function Vista({
                 <span className="estado-t">{textoEstado(h, estado) ?? cierre(estado)}</span>
               </span>
             )}
-            {conPasos ? <WorkerExtras h={h} vista={conPasos} vive={vive} /> : null}
+            {conPasos ? (
+              <WorkerExtras h={h} vista={conPasos} vive={vive} />
+            ) : (
+              <Info lado="abajo" etiqueta={tr("wk.info")}>
+                <dl className="wk-datos">
+                  {filasPlaza(h, vive).map(([k, dato, mono]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd className={mono ? "mono" : undefined}>{dato}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Info>
+            )}
           </>
         ) : sub && !lider ? (
           <>
@@ -571,7 +583,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
     });
   };
 
-  const barato = useMemo(() => pintorBarato(h.cache_vence, h.cache_frio !== null), [h]);
+  const dura = useMemo(() => pintorDura(h.inicio), [h.inicio]);
   // `decision` sólo llega acá sin líder (con líder se ve "Terminó", `estadoVisto`).
   const decide = estado === "decision";
   // La pregunta entera sale de la última respuesta (la de `pa` viene en un renglón y
@@ -659,9 +671,12 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
         {errorPie ? <div className="caja-error" role="alert">{errorPie}</div> : null}
         <div className="meta">
           {pag?.usage ? <Contexto usage={pag.usage} tope={h.autocompact ?? null} modelo={h.modelo} vence={vive ? null : h.cache_vence} frio={h.cache_frio !== null} lado="izq" /> : null}
-          {h.puesto ? <span>{puesto(h.puesto)}</span> : null}
-          <span>{h.rama ?? (h.en_cola || arrancando(h, Math.floor(Date.now() / 1000)) ? "…" : tr("comun.sinRama"))}</span>
-          {h.cache_vence !== null && !vive && cacheAplica(h.modelo) ? <Reloj pintor={barato} /> : null}
+          {vive || h.duracion_s !== null ? (
+            <span className="pie-dur">
+              <Timer size={12} strokeWidth={2} aria-hidden="true" />
+              {vive ? <Reloj pintor={dura} /> : durCorta((h.duracion_s ?? 0) * 1000)}
+            </span>
+          ) : null}
         </div>
       </div>
     </>

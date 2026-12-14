@@ -64,6 +64,34 @@
   background: var(--capa-tile);
 }
 
+/* ---- Worker: el pie lleva sólo la duración; puesto y rama, en el ⓘ ---- */
+.meta .pie-dur {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  font-variant-numeric: tabular-nums;
+}
+.wk-datos {
+  display: grid;
+  margin: 0;
+  gap: var(--esp-1) var(--esp-4);
+}
+.wk-datos > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-4);
+}
+.wk-datos dt {
+  color: var(--apagado);
+}
+.wk-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wk-datos dd.mono {
+  font-family: var(--font-mono);
+}
+
 /* ---- La línea de lo que cambia del líder (caché, subagentes, dormido): chips calmos ---- */
 .hilo .lider-linea {
   align-items: center;

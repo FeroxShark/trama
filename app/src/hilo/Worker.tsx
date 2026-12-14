@@ -18,7 +18,9 @@ import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
 import type { Pintor } from "../reloj";
 import { Boton } from "../ui/componentes";
-import { esperaTexto, pintorDura } from "../tiempo";
+import { esperaTexto, pintorBarato, pintorDura } from "../tiempo";
+import { arrancando } from "../barra/arbol";
+import { cacheAplica } from "../../electron/cache";
 import "./worker-logica.css";
 import "./atencion.css";
 import { Entero } from "./Entero";
@@ -101,8 +103,21 @@ function Cursor() {
 
 // ---- La cabecera: la hora y el ⓘ con lo que no cambia una decisión ------------------------------------------------------
 
+/** Una fila del ⓘ: dato, valor y si va en mono. */
+export type FilaInfo = [string, ReactNode, boolean?];
+
+/** Dónde corre un worker (puesto, rama y cuánto le queda de caché barata): sólo se ve en el ⓘ. */
+export function filasPlaza(h: Hilo, vive: boolean): FilaInfo[] {
+  const rama = h.rama ?? (h.en_cola || arrancando(h, Math.floor(Date.now() / 1000)) ? "…" : t("comun.sinRama"));
+  const filas: FilaInfo[] = [];
+  if (h.puesto) filas.push([t("wk.infoPuesto"), h.puesto === "aca" ? t("vista.aca") : h.puesto]);
+  filas.push([t("wk.infoRama"), rama, true]);
+  if (h.cache_vence !== null && !vive && cacheAplica(h.modelo)) filas.push([t("wk.infoCache"), <Reloj pintor={pintorBarato(h.cache_vence, h.cache_frio !== null)} />]);
+  return filas;
+}
+
 /** Lo que va a la derecha de las migas: cuánto lleva o cuánto tardó, y el ⓘ con `filas` (dato, valor, si va en mono). */
-export function Extras({ inicio, dur, vive, filas: filasInfo }: { inicio: number; dur: number | null; vive: boolean; filas: [string, string, boolean?][] }) {
+export function Extras({ inicio, dur, vive, filas: filasInfo }: { inicio: number; dur: number | null; vive: boolean; filas: FilaInfo[] }) {
   const pintor = useMemo(() => pintorDura(inicio), [inicio]);
   return (
     <>
@@ -129,17 +144,17 @@ export function Extras({ inicio, dur, vive, filas: filasInfo }: { inicio: number
 /** Los tokens del ⓘ: el total y cuánto vino del caché. */
 export const tokensInfo = (e: VistaPasos["encabezado"]) => `${compacto(e.total)}${e.cache !== null ? ` · ${Math.round(e.cache * 100)} %` : ""}`;
 
-/** Lo que va a la derecha de las migas de un worker: cuánto lleva o cuánto tardó, y el ⓘ (modelo, turnos, tokens y rama). */
+/** Lo que va a la derecha de las migas de un worker: cuánto lleva o cuánto tardó, y el ⓘ (modelo, turnos, tokens, puesto y rama). */
 export function WorkerExtras({ h, vista, vive }: { h: Hilo; vista: VistaPasos; vive: boolean }) {
   useIdioma();
   const e = vista.encabezado;
   const dur = e.dur ?? (h.duracion_s !== null ? h.duracion_s * 1000 : null);
   const modelo = e.modelo ?? h.modelo;
-  const filasInfo: [string, string, boolean?][] = [
+  const filasInfo: FilaInfo[] = [
     [t("wk.infoModelo"), `${defDe(modelo)?.nombre ?? modelo}${e.effort ?? h.effort ? ` ${e.effort ?? h.effort}` : ""}`],
     [t("wk.infoTurnos"), String(e.turnos)],
     [t("wk.infoTokens"), tokensInfo(e)],
-    [t("wk.infoRama"), h.rama ?? t("comun.sinRama"), true],
+    ...filasPlaza(h, vive),
   ];
   // Sólo si esperó un puesto o lugar: el texto va visible, no en el ⓘ.
   return (
