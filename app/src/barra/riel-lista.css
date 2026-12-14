@@ -1038,9 +1038,9 @@
   min-width: 0;
   flex: 1 1 0;
   align-items: center;
-  gap: var(--esp-1-5);
+  gap: var(--esp-1);
   margin: 0;
-  padding: 0 var(--esp-2);
+  padding: 0 var(--esp-1-5);
 }
 .riel[data-marco] .riel-r:not([aria-pressed="true"]) {
   background: var(--capa-card);
