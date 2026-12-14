@@ -92,6 +92,7 @@
   z-index: 25;
   max-width: 100%;
   border-color: var(--borde-4);
+  background: var(--sup-0);
   box-shadow: 0 0.75rem 2rem var(--sombra-popover);
 }
 .acople-panel.acople-cajon[data-zona="izq"] {
@@ -159,7 +160,8 @@
   display: none;
 }
 
-/* Panel acoplable. */
+/* Panel acoplable. En reposo va liso sobre el fondo de la ventana: la única tarjeta es la del centro (el chat). El borde
+   queda transparente para que el cajón, la tira abierta y el arrastre lo pinten sin mover nada. */
 .acople-panel {
   position: relative;
   display: flex;
@@ -167,12 +169,18 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--borde-3);
+  border: 1px solid transparent;
   border-radius: var(--r-md);
-  background: var(--sup-0);
 }
+/* El que se está arrastrando recupera su marco. */
 .acople-panel[data-origen] {
+  border-color: var(--borde-3);
+  background: var(--sup-0);
   opacity: 0.38;
+}
+/* El pliegue abierto de la lista queda fijo al scrollear: tapa con el color de lo que tiene detrás, que acá es el fondo. */
+.acople-panel:not(.acople-cajon, [data-origen]) .lista .pliegue[data-abierto] {
+  background: var(--fondo);
 }
 
 .acople-panel-cab {
@@ -185,9 +193,6 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-}
-.acople-panel:not([data-plegado]) .acople-panel-cab {
-  border-bottom: 1px solid var(--borde-3);
 }
 .acople-agarradera {
   display: inline-flex;
