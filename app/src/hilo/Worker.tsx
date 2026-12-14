@@ -76,6 +76,7 @@ import {
   type Nudo,
   type Tramo,
 } from "./worker-datos";
+import { Tooltip } from "../ui/apoyo";
 
 /** El dibujo de cada tipo de paso: pensar y texto son propios; las herramientas salen del mapa único de ./accion-tipo.ts. */
 const PROPIOS: Record<string, LucideIcon> = { pensar: Brain, texto: MessageSquare };
@@ -713,10 +714,12 @@ function Nodo({ p, vive, colgado }: { p: Paso; vive: boolean; colgado: boolean }
 }
 
 const NudoHilo = ({ nudo, sel }: { nudo: Nudo; sel: number | null }) => (
-  <span className="wk-nudo" data-sel={sel !== null && nudo.ns.includes(sel) ? "" : undefined} title={t("wk.nudo", { d: durCorta(nudo.ms) })}>
-    <i aria-hidden="true" />
-    {nudo.ms >= 1000 ? durCorta(nudo.ms) : null}
-  </span>
+  <Tooltip texto={t("wk.nudo", { d: durCorta(nudo.ms) })}>
+    <span tabIndex={0} className="wk-nudo" data-sel={sel !== null && nudo.ns.includes(sel) ? "" : undefined}>
+      <i aria-hidden="true" />
+      {nudo.ms >= 1000 ? durCorta(nudo.ms) : null}
+    </span>
+  </Tooltip>
 );
 
 const Hebra = ({ tr, abierto, colgado }: { tr: { t0: number; seg: number } | undefined; abierto?: boolean; colgado?: boolean }) =>

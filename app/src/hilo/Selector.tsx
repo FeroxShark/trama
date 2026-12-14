@@ -15,6 +15,7 @@ import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import type { EstadoCupo } from "./cupo-modelos.ts";
 import { bloquesPlegables, filtrar, grupoExpandido, repartir } from "./selector-columnas";
 import { filtrarLista, moverResaltada } from "./selector-lista.ts";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 export type Opcion = {
   id: string;
@@ -396,80 +397,84 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
 
   // `i` (solo con buscador) es el lugar en la lista filtrada: la resaltada se marca y el puntero la pasa a ella.
   const opcion = (o: Opcion, i?: number) => (
-    <button
-      key={o.id}
-      id={i === undefined ? undefined : idOpcion(i)}
-      type="button"
-      role="option"
-      className="op"
-      data-logo={o.logo ? "" : undefined}
-      tabIndex={-1}
-      disabled={o.deshabilitada}
-      aria-selected={o.id === actual.id}
-      data-resaltada={i !== undefined && i === res ? "" : undefined}
-      onMouseEnter={i === undefined ? undefined : () => setResaltada(i)}
-      data-sin-conectar={o.sinConectar ? "" : undefined}
-      title={enColumnas ? `${o.nombre}${o.desc ? ` · ${o.desc}` : ""}` : undefined}
-      onClick={() => tocar(o)}
-    >
-      {o.logo ? <span className="op-logo">{o.logo}</span> : null}
-      <span className="on1">
-        {o.marca}
-        {o.fuente ? <span style={{ fontFamily: o.fuente }}>{o.nombre}</span> : <span className="on-n">{o.nombre}</span>}
-        {o.local ? <ChipLocal /> : null}
-        {o.rec ? <span className="rec">{t("selector.default")}</span> : null}
-        {o.sinConectar ? <span className="oc-tag" data-tag="sin-conectar">{t("selector.sinConectar")}</span> : null}
-      </span>
-      <span className="md">{o.desc}</span>
-      <Check className="ok" size={14} strokeWidth={2.2} />
-    </button>
+    <Tooltip key={o.id} texto={enColumnas ? `${o.nombre}${o.desc ? ` · ${o.desc}` : ""}` : undefined} alPaso>
+      <button
+        id={i === undefined ? undefined : idOpcion(i)}
+        type="button"
+        role="option"
+        className="op"
+        data-logo={o.logo ? "" : undefined}
+        tabIndex={-1}
+        disabled={o.deshabilitada}
+        aria-selected={o.id === actual.id}
+        data-resaltada={i !== undefined && i === res ? "" : undefined}
+        onMouseEnter={i === undefined ? undefined : () => setResaltada(i)}
+        data-sin-conectar={o.sinConectar ? "" : undefined}
+        onClick={() => tocar(o)}
+      >
+        {o.logo ? <span className="op-logo">{o.logo}</span> : null}
+        <span className="on1">
+          {o.marca}
+          {o.fuente ? <span style={{ fontFamily: o.fuente }}>{o.nombre}</span> : <span className="on-n">{o.nombre}</span>}
+          {o.local ? <ChipLocal /> : null}
+          {o.rec ? <span className="rec">{t("selector.default")}</span> : null}
+          {o.sinConectar ? <span className="oc-tag" data-tag="sin-conectar">{t("selector.sinConectar")}</span> : null}
+        </span>
+        <span className="md">{o.desc}</span>
+        <Check className="ok" size={14} strokeWidth={2.2} />
+      </button>
+    </Tooltip>
   );
 
   /** Un modelo en la lista compacta: un renglón (nombre y, a la derecha, "Gratis" / "De pago" / "por defecto"); la descripción, sólo en el resaltado. */
   const opcionCompacta = (o: Opcion, colNombre: string) => {
     const nom = o.nombre.replace(/\s·\s(?:por\s)?([^·]+)$/, (m, g: string) => (g === colNombre || g === o.colNombre || g === o.grupo || (o.gratis && g === "Gratis") || (o.go && g === "Plan Go") ? "" : m));
     return (
-      <button
-        key={o.id}
-        type="button"
-        role="option"
-        className="op op-c"
-        tabIndex={-1}
-        disabled={o.deshabilitada}
-        aria-selected={o.id === actual.id}
-        data-agotada={cupos?.get(o.id)?.sin ? "" : undefined}
-        data-sin-conectar={o.sinConectar ? "" : undefined}
-        title={`${o.nombre}${o.desc ? ` · ${o.desc}` : ""}${o.sinConectar ? ` · ${t("selector.sinConectar")}` : ""}${cupos?.get(o.id)?.sin ? ` · ${textoSinCupo(cupos.get(o.id)!)}` : ""}`}
-        onClick={() => tocar(o)}
-      >
-        <span className="on1">
-          {/* Claude y GPT por Google: la columna de Google los mezcla con Gemini, así que la fila lleva su logo. */}
-          {o.id.startsWith("agy:") ? <Logo empresa="agy" /> : null}
-          {o.fuente ? <span style={{ fontFamily: o.fuente }}>{nom}</span> : <span className="on-n">{nom}</span>}
-          {o.local ? <ChipLocal /> : null}
-        </span>
-        <span className="oc-meta">
-          {/* «Sin conectar» lo dice el encabezado del proveedor; la fila lo lleva para el lector. */}
-          {o.sinConectar ? <span className="oculto">{t("selector.sinConectar")}</span> : null}
-          {o.gratis ? <span className="oc-tag" data-tag="gratis">{t("selector.gratis")}</span> : null}
-          {o.go ? <span className="oc-tag" data-tag="go">{t("selector.planGo")}</span> : null}
-          {cupos?.get(o.id)?.sin ? (
-            // En la columna angosta la hora de vuelta va en el tooltip (y para el lector): el renglón dice sólo «Sin cupo».
-            <span className="oc-tag" data-tag="agotado" title={textoSinCupo(cupos.get(o.id)!)}>
-              <Ban size={11} strokeWidth={2.2} aria-hidden="true" /> {t("selector.sinCupo")}
-              <span className="oculto">{textoSinCupo(cupos.get(o.id)!)}</span>
-            </span>
-          ) : null}
-          {cupos?.get(o.id)?.poco ? (
-            <span className="oc-tag" data-tag="poco" title={textoPocoCupo(cupos.get(o.id)!)}>
-              <span className="oc-punto" aria-hidden="true" /> {t("selector.pocoCupo")}
-            </span>
-          ) : null}
-          {o.pago ? <span className="oc-tag" data-tag="pago">{t("selector.pago")}</span> : null}
-          {o.rec ? <span className="rec">{t("selector.default")}</span> : null}
-        </span>
-        <Check className="ok" size={14} strokeWidth={2.2} />
-      </button>
+      <Tooltip key={o.id} texto={`${o.nombre}${o.desc ? ` · ${o.desc}` : ""}${o.sinConectar ? ` · ${t("selector.sinConectar")}` : ""}${cupos?.get(o.id)?.sin ? ` · ${textoSinCupo(cupos.get(o.id)!)}` : ""}`} alPaso>
+        <button
+          type="button"
+          role="option"
+          className="op op-c"
+          tabIndex={-1}
+          disabled={o.deshabilitada}
+          aria-selected={o.id === actual.id}
+          data-agotada={cupos?.get(o.id)?.sin ? "" : undefined}
+          data-sin-conectar={o.sinConectar ? "" : undefined}
+          onClick={() => tocar(o)}
+        >
+          <span className="on1">
+            {/* Claude y GPT por Google: la columna de Google los mezcla con Gemini, así que la fila lleva su logo. */}
+            {o.id.startsWith("agy:") ? <Logo empresa="agy" /> : null}
+            {o.fuente ? <span style={{ fontFamily: o.fuente }}>{nom}</span> : <span className="on-n">{nom}</span>}
+            {o.local ? <ChipLocal /> : null}
+          </span>
+          <span className="oc-meta">
+            {/* «Sin conectar» lo dice el encabezado del proveedor; la fila lo lleva para el lector. */}
+            {o.sinConectar ? <span className="oculto">{t("selector.sinConectar")}</span> : null}
+            {o.gratis ? <span className="oc-tag" data-tag="gratis">{t("selector.gratis")}</span> : null}
+            {o.go ? <span className="oc-tag" data-tag="go">{t("selector.planGo")}</span> : null}
+            {cupos?.get(o.id)?.sin ? (
+              // En la columna angosta la hora de vuelta va en el tooltip (y para el lector): el renglón dice sólo «Sin cupo».
+              <Tooltip texto={textoSinCupo(cupos.get(o.id)!)} alPaso>
+                <span className="oc-tag" data-tag="agotado">
+                  <Ban size={11} strokeWidth={2.2} aria-hidden="true" /> {t("selector.sinCupo")}
+                  <span className="oculto">{textoSinCupo(cupos.get(o.id)!)}</span>
+                </span>
+              </Tooltip>
+            ) : null}
+            {cupos?.get(o.id)?.poco ? (
+              <Tooltip texto={textoPocoCupo(cupos.get(o.id)!)} alPaso>
+                <span className="oc-tag" data-tag="poco">
+                  <span className="oc-punto" aria-hidden="true" /> {t("selector.pocoCupo")}
+                </span>
+              </Tooltip>
+            ) : null}
+            {o.pago ? <span className="oc-tag" data-tag="pago">{t("selector.pago")}</span> : null}
+            {o.rec ? <span className="rec">{t("selector.default")}</span> : null}
+          </span>
+          <Check className="ok" size={14} strokeWidth={2.2} />
+        </button>
+      </Tooltip>
     );
   };
 

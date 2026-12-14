@@ -30,6 +30,7 @@ import {
   useArchivoVisto,
   useVisible,
 } from "./VerArchivo";
+import { Tooltip } from "../ui/apoyo";
 
 // Las capturas del visor abren la segunda imagen del chat (así se ven «2 de 5» y las dos flechas).
 let imagenesDeCaptura = 0;
@@ -166,9 +167,11 @@ export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMenciona
         </span>
         <div className="tarjeta-ruta-texto">
           <span className="tarjeta-ruta-nombre">{nombre}</span>
-          <span className="tarjeta-ruta-ruta" title={item.ruta}>
-            {corta}
-          </span>
+          <Tooltip texto={item.ruta}>
+            <span tabIndex={0} className="tarjeta-ruta-ruta">
+              {corta}
+            </span>
+          </Tooltip>
         </div>
         <button
           type="button"
@@ -342,28 +345,31 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
       : null;
   return (
     <div ref={caja} className="tarjeta-img" role="listitem">
-      <button
-        type="button"
-        className="tarjeta-img-btn"
-        data-imagen-ruta={item.ruta}
-        aria-label={t("archivo.ver", { nombre })}
-        title={item.ruta}
-        onClick={() => setVer(true)}
-      >
-        {src ? (
-          <img
-            src={src}
-            alt={nombre}
-            decoding="async"
-            onError={() => setFallo(true)}
-          />
-        ) : (
-          <span className="tarjeta-img-cargando" aria-hidden="true" />
-        )}
-      </button>
-      <span className="tarjeta-img-nombre" title={item.ruta}>
-        {nombre}
-      </span>
+      <Tooltip texto={item.ruta}>
+        <button
+          type="button"
+          className="tarjeta-img-btn"
+          data-imagen-ruta={item.ruta}
+          aria-label={t("archivo.ver", { nombre })}
+          onClick={() => setVer(true)}
+        >
+          {src ? (
+            <img
+              src={src}
+              alt={nombre}
+              decoding="async"
+              onError={() => setFallo(true)}
+            />
+          ) : (
+            <span className="tarjeta-img-cargando" aria-hidden="true" />
+          )}
+        </button>
+      </Tooltip>
+      <Tooltip texto={item.ruta}>
+        <span tabIndex={0} className="tarjeta-img-nombre">
+          {nombre}
+        </span>
+      </Tooltip>
       {ver ? (
         <VerArchivo
           a={{

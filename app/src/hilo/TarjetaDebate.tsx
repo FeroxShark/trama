@@ -19,6 +19,7 @@ import { tiempoCorrido } from "./revision-logica";
 import { contarTarjetas, verTarjeta } from "./revision-ver";
 import "./tarjeta-revision.css";
 import "./debate.css";
+import { Tooltip } from "../ui/apoyo";
 
 /** Un tic por segundo mientras el debate sigue: el reloj del subtítulo y la cuenta de la pregunta. */
 function useAhora(activo: boolean): number {
@@ -98,10 +99,12 @@ const Linea = memo(function Linea({ l }: { l: LineaDebate }) {
 
 /** Lo que un modelo leyó o está leyendo, en palabras: el más nuevo primero, con el nombre entero en el `title`. */
 const Paso = ({ p, vivo }: { p: PasoRevision; vivo: boolean }) => (
-  <li title={p.v}>
-    <Eye size={12} strokeWidth={2} aria-hidden="true" />
-    <span>{(t as (k: string, v?: Record<string, string | number>) => string)(`debate.${vivo ? "leyendo" : "leyo"}.${p.k === "otro" ? "leer" : p.k}`, { v: p.v })}</span>
-  </li>
+  <Tooltip texto={p.v} alPaso>
+    <li tabIndex={0}>
+      <Eye size={12} strokeWidth={2} aria-hidden="true" />
+      <span>{(t as (k: string, v?: Record<string, string | number>) => string)(`debate.${vivo ? "leyendo" : "leyo"}.${p.k === "otro" ? "leer" : p.k}`, { v: p.v })}</span>
+    </li>
+  </Tooltip>
 );
 
 /** La columna de un modelo en la mesa: su postura en palabras e ícono, lo que dijo (o va diciendo), y abajo lo que leyó y usó. */
@@ -156,10 +159,12 @@ const Columna = memo(function Columna({ c, tono }: { c: ColumnaDebate; tono: str
             <Paso key={`${x.p.k}:${x.p.v}`} p={x.p} vivo={x.vivo} />
           ))}
           {c.uso.slice(0, 2).map((u) => (
-            <li key={u} title={u}>
-              <Sparkles size={12} strokeWidth={2} aria-hidden="true" />
-              <span>{t("debate.uso", { v: u })}</span>
-            </li>
+            <Tooltip key={u} texto={u} alPaso>
+              <li tabIndex={0}>
+                <Sparkles size={12} strokeWidth={2} aria-hidden="true" />
+                <span>{t("debate.uso", { v: u })}</span>
+              </li>
+            </Tooltip>
           ))}
         </ul>
       ) : null}

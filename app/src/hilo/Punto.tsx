@@ -14,6 +14,7 @@ import { archivosAlVolver, parsearDif, sumaDe } from "./punto-logica";
 import { extension } from "./worker-datos";
 import "./worker-logica.css";
 import "./punto-hilo.css";
+import { Tooltip } from "../ui/apoyo";
 
 /** Las capturas `lider-puntos`: la lista abierta con su primer diff (`abierto`) o el diálogo de volver atrás (`confirmar`). */
 const CAPTURA = MODO.captura === "lider-puntos" ? MODO.variante : null;
@@ -162,20 +163,21 @@ export const PuntoTurno = memo(function PuntoTurno({ sid, punto, puntos, ocupado
             {t("punto.vuelto")}
           </span>
         ) : null}
-        <button
-          type="button"
-          className="cp-volver"
-          data-punto-volver
-          disabled={ocupado}
-          title={ocupado ? t("punto.volverEspera") : undefined}
-          onClick={() => {
-            setError(null);
-            setConfirmando(true);
-          }}
-        >
-          <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
-          {t("punto.volver")}
-        </button>
+        <Tooltip texto={ocupado ? t("punto.volverEspera") : undefined}>
+          <button
+            type="button"
+            className="cp-volver"
+            data-punto-volver
+            disabled={ocupado}
+            onClick={() => {
+              setError(null);
+              setConfirmando(true);
+            }}
+          >
+            <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
+            {t("punto.volver")}
+          </button>
+        </Tooltip>
       </div>
       {abierto ? (
         <ul className="cp-lista">

@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import type { ResultadoExtras } from "../datos/fuente";
 import { acumularRueda, cabeceraEsfuerzo, colorNivel, fraccion, indiceDe, indiceDesdeX, moverNivel, nivelEn, nivelPorPasos } from "../../electron/esfuerzo-extras";
 import { colocar, type Opcion } from "./Selector";
+import { Tooltip } from "../ui/apoyo";
 
 type Props = {
   /** El nombre del modelo, corto («Opus 5.5»): va en la cabecera. */
@@ -252,16 +253,20 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
                 {alUltracode || alFast ? (
                   <div className="esf-pie">
                     {alUltracode ? (
-                      <button type="button" className="esf-tog" data-tipo="ultracode" aria-pressed={ultracode} aria-busy={ocupado || undefined} title={t("esfuerzo.ultracodeTip")} onClick={() => void cambiar("ultracode")}>
-                        {ultracode ? <Check size={12} strokeWidth={2.4} aria-hidden="true" /> : <Workflow size={12} strokeWidth={2} aria-hidden="true" />}
-                        {t("esfuerzo.ultracode")}
-                      </button>
+                      <Tooltip texto={t("esfuerzo.ultracodeTip")}>
+                        <button type="button" className="esf-tog" data-tipo="ultracode" aria-pressed={ultracode} aria-busy={ocupado || undefined} onClick={() => void cambiar("ultracode")}>
+                          {ultracode ? <Check size={12} strokeWidth={2.4} aria-hidden="true" /> : <Workflow size={12} strokeWidth={2} aria-hidden="true" />}
+                          {t("esfuerzo.ultracode")}
+                        </button>
+                      </Tooltip>
                     ) : null}
                     <span className="esp" />
                     {alFast ? (
-                      <button type="button" className="esf-tog esf-tog-ico" data-tipo="fast" aria-pressed={fast} aria-busy={ocupado || undefined} aria-label={t("esfuerzo.fast")} title={t("esfuerzo.fastTip")} onClick={() => void cambiar("fast")}>
-                        <Zap size={16} strokeWidth={2} aria-hidden="true" />
-                      </button>
+                      <Tooltip texto={t("esfuerzo.fastTip")}>
+                        <button type="button" className="esf-tog esf-tog-ico" data-tipo="fast" aria-pressed={fast} aria-busy={ocupado || undefined} aria-label={t("esfuerzo.fast")} onClick={() => void cambiar("fast")}>
+                          <Zap size={16} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
                     ) : null}
                   </div>
                 ) : null}

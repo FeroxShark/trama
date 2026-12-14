@@ -27,6 +27,7 @@ import { usePasos } from "../usePasos";
 import { indicador, suscribir } from "../vivo";
 import { frasePaso } from "../worker-datos";
 import type { EstadoNodo, NodoFlujo } from "./flujo-logica";
+import { Tooltip } from "../../ui/apoyo";
 
 function icono(e: EstadoNodo) {
   switch (e) {
@@ -75,16 +76,18 @@ type LineaPaso = { id: string | number; texto: string; estado: "vivo" | "hecho" 
 
 function PasoCajon({ paso }: { paso: LineaPaso }) {
   return (
-    <div className="flujo-cajon-paso" data-estado={paso.estado} title={paso.texto}>
-      {paso.estado === "fallo" ? (
-        <XCircle size={11} strokeWidth={2} aria-label={tr("flujo.estado.error")} />
-      ) : paso.estado === "vivo" ? (
-        <Play size={11} strokeWidth={2} aria-hidden />
-      ) : (
-        <CheckCircle2 size={11} strokeWidth={2} aria-hidden />
-      )}
-      <span>{paso.texto}</span>
-    </div>
+    <Tooltip texto={paso.texto} alPaso>
+      <div tabIndex={0} className="flujo-cajon-paso" data-estado={paso.estado}>
+        {paso.estado === "fallo" ? (
+          <XCircle size={11} strokeWidth={2} aria-label={tr("flujo.estado.error")} />
+        ) : paso.estado === "vivo" ? (
+          <Play size={11} strokeWidth={2} aria-hidden />
+        ) : (
+          <CheckCircle2 size={11} strokeWidth={2} aria-hidden />
+        )}
+        <span>{paso.texto}</span>
+      </div>
+    </Tooltip>
   );
 }
 
@@ -94,7 +97,9 @@ function FichaCajon({ filas }: { filas: [string, ReactNode][] }) {
       {filas.map(([k, v]) => (
         <div key={k} className="flujo-cajon-kv">
           <span>{k}</span>
-          <span title={typeof v === "string" ? v : undefined}>{v}</span>
+          <Tooltip texto={typeof v === "string" ? v : undefined}>
+            <span tabIndex={typeof v === "string" ? 0 : undefined}>{v}</span>
+          </Tooltip>
         </div>
       ))}
     </>
@@ -185,12 +190,16 @@ export function CajonNodo({
     <div className="flujo-cajon" role="region" aria-label={tr("flujo.inspAria")}>
       <div className="flujo-cajon-cab">
         <span className="flujo-dot" data-estado={nodo.estado} aria-hidden="true" />
-        <span className="flujo-cajon-tit" title={nodo.titulo}>{nodo.titulo}</span>
+        <Tooltip texto={nodo.titulo}>
+          <span tabIndex={0} className="flujo-cajon-tit">{nodo.titulo}</span>
+        </Tooltip>
         <span className="flujo-pill" data-estado={nodo.estado}>
           {icono(nodo.estado)}
           {etiquetaEstado(nodo.estado)}
         </span>
-        <span className="flujo-cajon-meta" title={meta}>{meta}</span>
+        <Tooltip texto={meta}>
+          <span tabIndex={0} className="flujo-cajon-meta">{meta}</span>
+        </Tooltip>
         {remoto ? (
           remoto.estado === "conectada" ? (
             <MaquinaMigas maquina={remoto.id} />
@@ -235,19 +244,20 @@ export function CajonNodo({
               {tr("flujo.abrirSub")}
             </button>
           ) : null}
-          <button
-            type="button"
-            className="flujo-cajon-btn flujo-cajon-cerrar"
-            aria-label={tr("flujo.cerrarDetalle")}
-            title={tr("flujo.cerrarDetalle")}
-            onClick={alCerrar}
-          >
-            <X size={13} strokeWidth={2} aria-hidden />
-          </button>
+          <Tooltip texto={tr("flujo.cerrarDetalle")}>
+            <button
+              type="button"
+              className="flujo-cajon-btn flujo-cajon-cerrar"
+              aria-label={tr("flujo.cerrarDetalle")}
+              onClick={alCerrar}
+            >
+              <X size={13} strokeWidth={2} aria-hidden />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
-      {desc ? <p className="flujo-cajon-desc" title={desc}>{desc}</p> : null}
+      {desc ? <Tooltip texto={desc}><p tabIndex={0} className="flujo-cajon-desc">{desc}</p></Tooltip> : null}
 
       <div className="flujo-cajon-grid">
         <div className="flujo-cajon-caja">
@@ -283,13 +293,15 @@ export function CajonNodo({
                 {tr("flujo.archivos")} ({archivos.length})
               </div>
               {archivos.slice(0, 5).map((a) => (
-                <div key={a.ruta} className="flujo-cajon-arch" title={a.ruta}>
-                  <span>{a.ruta.split(/[\\/]/).pop()}</span>
-                  <span className="insp-arch-diff">
-                    {a.mas > 0 ? <span className="insp-arch-mas">+{a.mas}</span> : null}
-                    {a.menos > 0 ? <span className="insp-arch-menos">−{a.menos}</span> : null}
-                  </span>
-                </div>
+                <Tooltip key={a.ruta} texto={a.ruta} alPaso>
+                  <div tabIndex={0} className="flujo-cajon-arch">
+                    <span>{a.ruta.split(/[\\/]/).pop()}</span>
+                    <span className="insp-arch-diff">
+                      {a.mas > 0 ? <span className="insp-arch-mas">+{a.mas}</span> : null}
+                      {a.menos > 0 ? <span className="insp-arch-menos">−{a.menos}</span> : null}
+                    </span>
+                  </div>
+                </Tooltip>
               ))}
             </>
           ) : (

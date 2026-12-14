@@ -125,6 +125,7 @@ import { aparecioTanda, contarPendientes, tandasPendientes } from "./preguntas-l
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
+import { Tooltip } from "../ui/apoyo.tsx";
 
 /** Lo que tarda (como mucho) la caja de un líder nuevo en bajar antes de abrirlo. */
 const BAJAR_MS = 260;
@@ -1604,7 +1605,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           ) : null}
           {l.subagentes ? <ChipSubagentes n={l.subagentes} clave={l.id} /> : null}
           {app && !l.vivo && !l.caido ? <span className="tenue">{tr("lider.dormido")}</span> : null}
-          {l.caido ? <span className={l.caido === "murio" ? "c-fallo" : "tenue"} title={l.motivo}>{tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado")}</span> : null}
+          {l.caido ? <Tooltip texto={l.motivo}><span tabIndex={l.motivo ? 0 : undefined} className={l.caido === "murio" ? "c-fallo" : "tenue"}>{tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado")}</span></Tooltip> : null}
         </div>
       ) : null}
       <div
@@ -1955,7 +1956,9 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           </div>
         ) : l?.caido ? (
           <div className="caja lider-ajeno" data-caido={l.caido}>
-            <span title={l.motivo}>{tr(noRetoma ? NO_RETOMA[noRetoma] : l.caido === "murio" ? (l.otraCuenta ? "lider.otraCuenta" : "lider.caidoMurio") : "lider.caidoCerro")}</span>
+            <Tooltip texto={l.motivo}>
+              <span tabIndex={l.motivo ? 0 : undefined}>{tr(noRetoma ? NO_RETOMA[noRetoma] : l.caido === "murio" ? (l.otraCuenta ? "lider.otraCuenta" : "lider.caidoMurio") : "lider.caidoCerro")}</span>
+            </Tooltip>
             <span className="esp" />
             {/* Sólo se retoma lo que murió: lo que cerró normalmente no se ofrece. */}
             {l.caido === "murio" &&

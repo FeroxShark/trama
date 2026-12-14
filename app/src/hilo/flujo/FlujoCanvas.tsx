@@ -42,6 +42,7 @@ import {
   type NodoHistorial,
 } from "./flujo-logica";
 import "./flujo.css";
+import { Tooltip } from "../../ui/apoyo";
 
 const COLOR_ESTADO: Record<EstadoNodo, string> = {
   lider: "var(--fam-sonnet)",
@@ -363,32 +364,36 @@ export function FlujoCanvas({
         <span className="flujo-cab-tit">{tr("flujo.cabTitulo", { nombre: tituloSesion })}</span>
         <span className="flujo-cab-resumen">{resumenTexto}</span>
         {hayOcultos ? (
-          <button
-            ref={histBtnRef}
-            type="button"
-            className="flujo-hist-btn"
-            aria-expanded={histVisible}
-            aria-controls={histVisible ? idHist : undefined}
-            aria-label={tr("flujo.historialAria")}
-            title={tr("flujo.historialAria")}
-            onClick={() => setHistAbierto((v) => !v)}
-          >
-            {tr("flujo.historial", { n: grafo.ocultos.length })}
-          </button>
+          <Tooltip texto={tr("flujo.historialAria")} lado="abajo">
+            <button
+              ref={histBtnRef}
+              type="button"
+              className="flujo-hist-btn"
+              aria-expanded={histVisible}
+              aria-controls={histVisible ? idHist : undefined}
+              aria-label={tr("flujo.historialAria")}
+              onClick={() => setHistAbierto((v) => !v)}
+            >
+              {tr("flujo.historial", { n: grafo.ocultos.length })}
+            </button>
+          </Tooltip>
         ) : null}
-        <button type="button" className="flujo-cab-btn" title={tr("flujo.encuadrar")} aria-label={tr("flujo.encuadrar")} onClick={() => encuadrar()}>
-          <Scan size={14} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          className="flujo-cab-btn"
-          title={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")}
-          aria-label={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")}
-          aria-pressed={maximizado}
-          onClick={alAlternarMaximizar}
-        >
-          {maximizado ? <Minimize2 size={14} strokeWidth={1.8} /> : <Maximize2 size={14} strokeWidth={1.8} />}
-        </button>
+        <Tooltip texto={tr("flujo.encuadrar")} lado="abajo">
+          <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.encuadrar")} onClick={() => encuadrar()}>
+            <Scan size={14} strokeWidth={1.8} />
+          </button>
+        </Tooltip>
+        <Tooltip texto={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")} lado="abajo">
+          <button
+            type="button"
+            className="flujo-cab-btn"
+            aria-label={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")}
+            aria-pressed={maximizado}
+            onClick={alAlternarMaximizar}
+          >
+            {maximizado ? <Minimize2 size={14} strokeWidth={1.8} /> : <Maximize2 size={14} strokeWidth={1.8} />}
+          </button>
+        </Tooltip>
       </header>
 
       <div
@@ -536,13 +541,17 @@ export function FlujoCanvas({
         </div>
 
         <div className="flujo-hud" role="toolbar" aria-label={tr("flujo.controles")}>
-          <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(-0.12)} title={tr("flujo.alejar")} aria-label={tr("flujo.alejar")}>
-            −
-          </button>
+          <Tooltip texto={tr("flujo.alejar")}>
+            <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(-0.12)} aria-label={tr("flujo.alejar")}>
+              −
+            </button>
+          </Tooltip>
           <span className="flujo-zoom-val">{Math.round(cam.z * 100)}%</span>
-          <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(0.12)} title={tr("flujo.acercar")} aria-label={tr("flujo.acercar")}>
-            +
-          </button>
+          <Tooltip texto={tr("flujo.acercar")}>
+            <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(0.12)} aria-label={tr("flujo.acercar")}>
+              +
+            </button>
+          </Tooltip>
           <span className="flujo-hud-sep" aria-hidden="true" />
           <button type="button" className="flujo-hud-btn" onClick={() => encuadrar()}>
             {tr("flujo.encuadrar")}
@@ -577,11 +586,15 @@ export function FlujoCanvas({
                 const contenido = (
                   <>
                     <span className="flujo-dot" data-estado={o.estado} aria-hidden="true" />
-                    <span className="flujo-hist-ico" data-estado={o.estado} title={textoEstadoNodo(o.estado)}>
-                      {iconoEstado(o.estado)}
-                      <span className="flujo-solo-lector">{textoEstadoNodo(o.estado)}</span>
-                    </span>
-                    <span className="flujo-hist-tit" title={o.titulo}>{o.titulo}</span>
+                    <Tooltip texto={textoEstadoNodo(o.estado)} alPaso>
+                      <span tabIndex={abrir ? undefined : 0} className="flujo-hist-ico" data-estado={o.estado}>
+                        {iconoEstado(o.estado)}
+                        <span className="flujo-solo-lector">{textoEstadoNodo(o.estado)}</span>
+                      </span>
+                    </Tooltip>
+                    <Tooltip texto={o.titulo} alPaso>
+                      <span tabIndex={abrir ? undefined : 0} className="flujo-hist-tit">{o.titulo}</span>
+                    </Tooltip>
                     <span className="flujo-hist-t">{hace(o.finEn)}</span>
                   </>
                 );

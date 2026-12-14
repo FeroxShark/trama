@@ -44,7 +44,7 @@ import { mensaje } from "../puente";
 import { usePasos } from "./usePasos";
 import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
 import { durCorta } from "./worker-datos";
-import { Info } from "../ui/apoyo";
+import { Info, Tooltip } from "../ui/apoyo";
 import { SubagenteMigas, VistaSubagente } from "./Subagente";
 import type { Subagente } from "../../electron/subagentes";
 import { activo as subActivo } from "../barra/subagentes-logica";
@@ -346,15 +346,16 @@ export function Vista({
             <div className="hilo-b3-chat" data-plegado={chatPlegado ? "true" : undefined} style={chatPlegado ? undefined : { width: `${anchoChat}px` }}>
               {chatPlegado ? (
                 <>
-                  <button
-                    type="button"
-                    className="flujo-cab-btn"
-                    title={tr("flujo.mostrarChat")}
-                    aria-label={tr("flujo.mostrarChat")}
-                    onClick={() => setChatPlegado(false)}
-                  >
-                    <MessageSquare size={15} strokeWidth={1.8} />
-                  </button>
+                  <Tooltip texto={tr("flujo.mostrarChat")}>
+                    <button
+                      type="button"
+                      className="flujo-cab-btn"
+                      aria-label={tr("flujo.mostrarChat")}
+                      onClick={() => setChatPlegado(false)}
+                    >
+                      <MessageSquare size={15} strokeWidth={1.8} />
+                    </button>
+                  </Tooltip>
                   <span className="hilo-b3-tira-rot">{tr("flujo.chatTira")}</span>
                 </>
               ) : (

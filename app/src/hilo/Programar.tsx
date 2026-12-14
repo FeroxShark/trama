@@ -16,6 +16,7 @@ import { cuandoFuturo } from "../tiempo";
 import { deLider, leerHora, resumen } from "../programados-logica";
 import { useProgramados } from "../programados";
 import "./programar-globo.css";
+import { Tooltip } from "../ui/apoyo";
 
 type Props = {
   sid: string;
@@ -194,7 +195,9 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
                   <p className="pr-n-txt" role="status">{tr("progr.sinTexto")}</p>
                 ) : (
                   <>
-                    <p className="pr-cita" title={texto1}>{resumen(texto1)}</p>
+                    <Tooltip texto={texto1}>
+                      <p tabIndex={0} className="pr-cita">{resumen(texto1)}</p>
+                    </Tooltip>
                     <Cuando id={idMsg} valor={horaMsg} alCambiar={(v) => (setHoraMsg(v), setError(null))} alEnter={() => void programar()} />
                     <div className="pr-pie">
                       <span className="pr-previa" aria-live="polite">
@@ -229,7 +232,9 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
                     {mios.map((m) => (
                       <li key={m.id} className="pr-fila" data-error={m.error ? "" : undefined}>
                         <div className="pr-fila-x">
-                          <div className="pr-fila-t" title={m.texto}>{resumen(m.texto, 70)}</div>
+                          <Tooltip texto={m.texto} alPaso>
+                            <div tabIndex={0} className="pr-fila-t">{resumen(m.texto, 70)}</div>
+                          </Tooltip>
                           <div className="pr-fila-c">{m.error ? tr("progr.fallo", { e: m.error }) : cuandoTxt(m.cuando)}</div>
                           {m.error ? (
                             <button type="button" className="pr-re" onClick={() => void fuente.programadoReprogramar(m.id, Date.now() + 60_000).catch((e) => setError(mensaje(e)))}>

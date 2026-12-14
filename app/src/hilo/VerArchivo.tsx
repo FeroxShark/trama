@@ -41,6 +41,7 @@ import {
   type Punto,
   type Tamano,
 } from "./visor-zoom";
+import { Tooltip } from "../ui/apoyo";
 
 /* Los ya leídos, para que volver a abrir (o repintar la línea) no los pida otra vez: pocos y chicos, un PDF pesa megas. */
 const LEIDOS_MAX = 10;
@@ -353,9 +354,11 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
           <span className="visor-img-icono" aria-hidden="true">
             <ImageIcon size={15} strokeWidth={1.8} />
           </span>
-          <span className="visor-img-nombre" data-tip={a.ruta} data-tip-abajo="" title={a.ruta}>
-            {nombre}
-          </span>
+          <Tooltip texto={a.ruta} lado="abajo">
+            <span tabIndex={0} className="visor-img-nombre">
+              {nombre}
+            </span>
+          </Tooltip>
           {medida ? <span className="visor-img-chip">{t("visor.medida", { ancho: medida.ancho, alto: medida.alto })}</span> : null}
           {galeria ? <span className="visor-img-chip">{t("visor.posicion", { n: galeria.n, total: galeria.total })}</span> : null}
         </div>
