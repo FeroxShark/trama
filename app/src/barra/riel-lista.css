@@ -552,7 +552,7 @@
   transition: opacity 0.09s;
 }
 
-/* --- Uso: una columna por motor (ancho) o un renglón con dos barritas (angosto). */
+/* --- Uso: una columna por motor (ancho) o un renglón con su número (angosto). */
 .riel .cupos-riel {
   display: flex;
   width: 100%;
@@ -811,39 +811,53 @@
   display: flex;
   align-items: center;
   gap: var(--esp-0-5);
-  font-size: var(--letra-4);
+  margin-bottom: var(--esp-1);
+  font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
-.uso-peor svg {
-  width: 0.75rem;
-  height: 0.75rem;
+.uso-peor > svg,
+.uso-marca {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
 }
+/* Angosto: logo, lugar para el aviso y el número, en columnas fijas para que los números queden encolumnados. */
 .uso-fila {
-  display: flex;
+  display: grid;
   height: 1.125rem;
+  grid-template-columns: 0.875rem 0.625rem 2rem;
   align-items: center;
-  gap: var(--esp-1);
+  column-gap: 1px;
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1rem;
 }
-.uso-fila .uso-par {
-  flex-direction: column;
-  gap: 0.1875rem;
+.uso-marca {
+  grid-column: 2;
+  color: var(--decision-texto);
 }
-.uso-fila .uso-barra {
-  width: 1.625rem;
-  height: 0.25rem;
+.uso-marca[data-nivel="rojo"] {
+  color: var(--fallo-texto);
 }
-.uso-fila .uso-barra > i {
-  width: var(--p);
-  height: 100%;
+.uso-fila > :is(.uso-n, b, .uso-libre) {
+  grid-column: 3;
+  text-align: right;
 }
-.uso-fila .uso-barra > b {
-  display: none;
+.uso-fila > .uso-n::after {
+  content: "%";
 }
-.uso-fila .uso-libre {
+.uso-fila > .uso-n[data-nivel="ambar"] {
+  color: var(--decision-texto);
+}
+.uso-fila > .uso-n[data-nivel="rojo"] {
+  color: var(--fallo-texto);
+}
+.uso-fila > .uso-libre {
   display: block;
-  width: 1.625rem;
   height: auto;
+  font-weight: 500;
 }
 
 /* --- Pie: en fila (ancho; `--n`: cuántos hay) o en dos columnas (angosto), para no quitarle alto a la lista. */
@@ -1026,7 +1040,7 @@
     gap: 0;
   }
   .uso-fila {
-    height: 0.875rem;
+    height: 1rem;
   }
   .riel[data-modo="angosto"] .riel-proys {
     min-height: 8.5rem;

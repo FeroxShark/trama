@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { ariaProyecto, modoVisto, avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, verDe } from "../src/barra/riel-lista-logica.ts";
+import { ariaProyecto, modoVisto, avisoUso, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe } from "../src/barra/riel-lista-logica.ts";
 import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -148,6 +148,12 @@ test("el uso: una columna por motor con 5 h y semana, la cuenta de Claude en con
   assert.equal(peorUso(cols)?.pct, 96);
   assert.equal(avisoUso(columnasUso([limite("claude:claude:5h", "claude", "Claude", 10, false)], [], null, AHORA)), null);
   assert.equal(peorUso([]), null);
+  // Angosto: un renglón por motor (los grupos de un mismo motor se juntan) con la ventana más apretada de todas.
+  const motores = usoPorMotor(cols);
+  assert.equal(new Set(motores.map((m) => m.proveedor)).size, motores.length);
+  assert.equal(motores.flatMap((m) => m.columnas).length, cols.length);
+  assert.equal(Math.max(...motores.map((m) => m.peor?.pct ?? -1)), peorUso(cols)?.pct);
+  assert.deepEqual(usoPorMotor([]), []);
 });
 
 test("el filtro del resumen en 0 deja de valer (la barra lo suelta)", () => {

@@ -1,5 +1,5 @@
 // Los cupos en el riel (tablero #2964): bajo «Uso», una columna por motor con dos barras (5 h y semana), lo usado y la rayita del ritmo parejo;
-// en el riel angosto, un renglón por motor con dos barritas y arriba el peor porcentaje. Salen TODAS las suscripciones conectadas (la cuenta de
+// en el riel angosto, un renglón por motor (logo y el % más apretado) y arriba el peor de todos si ya avisa. Salen TODAS las suscripciones conectadas (la cuenta de
 // Claude en contexto, el límite propio de un modelo como Fable, cada grupo de Google, Codex…) y la que no tiene tope medido lo dice. La ventana
 // más apretada se avisa además en palabras. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
 // semana, por modelo), cada una con su barra, su % usado y cuándo vuelve. Ámbar desde 80 %, rojo sólo sin cupo, y lo agotado lo dice en
@@ -20,7 +20,7 @@ import { LogoProveedor } from "../ui/logos";
 import { AMBAR_DESDE, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
 import { familiaDe } from "./marca-familia";
 import { MarcaFamilia } from "./MarcaFamilia";
-import { avisoUso, columnasUso, peorUso, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
+import { avisoUso, columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import { PerfilRiel } from "./PerfilRiel";
@@ -102,12 +102,14 @@ const pintorColumnaTip =
 /** El ícono de una columna: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
 function IconoMotor({ c }: { c: ColumnaUso }) {
   if (c.clave.startsWith("claude:modelo:")) return <MarcaFamilia familia={familiaDe(c.nombre)} />;
-  return c.proveedor in MARCA ? <LogoProveedor id={c.proveedor as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />;
+  return <IconoProveedor id={c.proveedor} />;
 }
+
+const IconoProveedor = ({ id }: { id: string }) => (id in MARCA ? <LogoProveedor id={id as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />);
 
 const alto = (v: VentanaUso) => `${Math.min(100, v.pct ?? 0)}%`;
 
-/** Una barra: lo usado y la rayita de dónde se estaría gastando parejo. `vertical` en el riel ancho; acostada en el angosto. */
+/** Una barra: lo usado y la rayita de dónde se estaría gastando parejo. */
 function Barra({ v }: { v: VentanaUso | null }) {
   return (
     <span className="uso-barra" data-nivel={v && v.pct !== null && v.nivel !== "ok" ? v.nivel : undefined} data-sin={!v || v.pct === null ? "" : undefined}>
@@ -305,7 +307,9 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const ahora = Math.floor(Date.now() / 1000);
   const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
   const aviso = avisoUso(columnas);
-  const peor = peorUso(columnas);
+  const motores = usoPorMotor(columnas);
+  // El motor más apretado de todos, sólo si ya avisa (ámbar o sin cupo): arriba, con su logo.
+  const alerta = motores.reduce<(typeof motores)[number] | null>((m, x) => (x.peor && x.peor.nivel !== "ok" && (x.peor.pct ?? 0) > (m?.peor?.pct ?? -1) ? x : m), null);
   const bloques = bloquesMotores(cupos.filas, Date.now() / 1000);
   // «Trama no cambia de cuenta sola» sólo dice algo cuando hay una cuenta para cambiar.
   const hayCuentas = varias || cupos.filas.some((f, i, todas) => todas.findIndex((x) => x.proveedor === f.proveedor) !== i);
@@ -357,24 +361,27 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
             </span>
             <span className="uso-mini" aria-hidden="true">
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
-              {peor ? (
-                <span className="uso-peor" data-nivel={peor.nivel !== "ok" ? peor.nivel : undefined}>
-                  {peor.nivel !== "ok" ? <IcAtencion strokeWidth={2.5} /> : null}
-                  {Math.round(peor.pct ?? 0)}%
+              {alerta?.peor ? (
+                <span className="uso-peor" data-nivel={alerta.peor.nivel}>
+                  <IcAtencion strokeWidth={2.5} />
+                  <span className="uso-ico">
+                    <IconoProveedor id={alerta.proveedor} />
+                  </span>
+                  {Math.round(alerta.peor.pct ?? 0)}%
                 </span>
               ) : null}
-              {columnas.map((c) => (
-                <span key={c.clave} className="uso-fila" data-tip={`${c.nombre}\n${dice(c)}`}>
+              {motores.map((m) => (
+                <span key={m.proveedor} className="uso-fila" data-tip={m.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
                   <span className="uso-ico">
-                    <IconoMotor c={c} />
+                    <IconoProveedor id={m.proveedor} />
                   </span>
-                  {c.sinTope ? (
+                  {m.sinTope ? (
                     <span className="uso-libre">{t("riel.sinTopeCorto")}</span>
                   ) : (
-                    <span className="uso-par">
-                      <Barra v={c.h5} />
-                      <Barra v={c.sem} />
-                    </span>
+                    <>
+                      {m.peor && m.peor.nivel !== "ok" ? <IcAtencion className="uso-marca" data-nivel={m.peor.nivel} strokeWidth={2.5} /> : null}
+                      <Cifra v={m.peor} />
+                    </>
                   )}
                 </span>
               ))}

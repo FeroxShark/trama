@@ -296,3 +296,13 @@ export function peorUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
   for (const c of columnas) for (const v of [c.h5, c.sem]) if (v && v.pct !== null && pctDe(v) > pctDe(peor)) peor = v;
   return peor;
 }
+
+/** Un motor del riel angosto: un número solo, el de su ventana más apretada (5 h, semana o el tope de un modelo); `peor` null: sin dato. */
+export type MotorUso = { proveedor: string; peor: VentanaUso | null; sinTope: boolean; columnas: ColumnaUso[] };
+
+/** Las columnas juntas por motor (los grupos de Google o Fable comparten logo: separados no se distinguían), en el orden en que salen. */
+export function usoPorMotor(columnas: readonly ColumnaUso[]): MotorUso[] {
+  const motores = new Map<string, ColumnaUso[]>();
+  for (const c of columnas) motores.set(c.proveedor, [...(motores.get(c.proveedor) ?? []), c]);
+  return [...motores].map(([proveedor, de]) => ({ proveedor, peor: peorUso(de), sinTope: de.every((c) => c.sinTope), columnas: de }));
+}
