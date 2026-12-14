@@ -2442,6 +2442,8 @@ export function Barra() {
       },
       restablecer: () => {
         acopleCtrl.restablecer();
+        // De fábrica es la columna única abierta, también si estaba achicada con Ctrl+B.
+        if (rielPlegado.current) alternarModoRiel();
         setAbierta(true);
         setConsumo(true);
         if (esVentana()) fuente.guardarConsumo(true);

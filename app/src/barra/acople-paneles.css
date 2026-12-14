@@ -262,6 +262,10 @@
 .acople-panel[data-marco] .riel-cont > .barra-col {
   min-height: 0;
 }
+/* La columna cambia de ancho con el divisor: el ícono del perfil la sigue sin quedarse atrás (y sin salirse). */
+.acople-panel[data-marco] .riel .uso-cab .perfil-riel {
+  transition: none;
+}
 .acople-marco-controles {
   position: absolute;
   top: 0;

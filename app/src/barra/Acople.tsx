@@ -612,6 +612,9 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
         </span>
         <Tooltip texto={etiqueta} lado="abajo">
           <button
+            ref={(el) => {
+              tiraBtnRefs.current[id] = el;
+            }}
             type="button"
             className="acople-cab-btn acople-panel-plegar"
             aria-expanded
@@ -725,7 +728,11 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
               onClick={() => {
                 if (cerrado) abrirDesdeTira(id);
                 else if (enTiraForzada && (zona === "izq" || zona === "der")) alternarCajon(id, zona);
-                else plegar(id);
+                else {
+                  plegar(id);
+                  // Desplegar Chats lo pasa al marco, con otro botón: el foco va con él.
+                  if (id === "chats") requestAnimationFrame(() => tiraBtnRefs.current[id]?.focus());
+                }
               }}
             >
               <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
