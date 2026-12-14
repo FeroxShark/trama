@@ -356,6 +356,16 @@ function useUltimo<T>(valor: T) {
   return ref;
 }
 
+/** Desplaza sólo Chats y deja la fila entera debajo de la cabecera fija. */
+function mostrarFila(lista: HTMLElement, fila: HTMLElement) {
+  const caja = lista.getBoundingClientRect();
+  const cab = fila.closest(".proy")?.querySelector<HTMLElement>(".proy-cab");
+  const arriba = caja.top + (cab?.offsetHeight ?? 0);
+  const r = fila.getBoundingClientRect();
+  if (r.top < arriba) lista.scrollTop += r.top - arriba;
+  else if (r.bottom > caja.bottom) lista.scrollTop += r.bottom - caja.bottom;
+}
+
 export function Barra() {
   // Lo que no es `memo` se re-renderiza desde acá al cambiar de idioma.
   useIdioma();
@@ -1533,21 +1543,21 @@ export function Barra() {
   useEffect(() => {
     if (!cursor || !listaEl || MODO.captura || pedirBuscador) return;
     const enfocar = () => {
-      const fila = listaEl.querySelector<HTMLButtonElement>(`[data-fila="${CSS.escape(cursor)}"] .wbtn`);
+      const fila = listaEl.querySelector<HTMLButtonElement>(`[data-fila="${CSS.escape(cursor)}"] .wbtn[data-cursor]`);
       if (!fila) return false;
       fila.focus({ preventScroll: true });
-      const caja = listaEl.getBoundingClientRect();
-      const cab = fila.closest(".proy")?.querySelector<HTMLElement>(".proy-cab");
-      const arriba = caja.top + (cab?.offsetHeight ?? 0);
-      const r = fila.getBoundingClientRect();
-      if (r.top < arriba) listaEl.scrollTop += r.top - arriba;
-      else if (r.bottom > caja.bottom) listaEl.scrollTop += r.bottom - caja.bottom;
+      mostrarFila(listaEl, fila);
       return true;
     };
     if (enfocar() || !irA(cursor)) return;
+    // El cambio de tramo puede tardar más de un cuadro. Esperá el montaje de esta fila
+    // y dejá de observar también si se mueve el cursor o se desmonta la lista.
+    const montaje = new MutationObserver(() => {
+      if (enfocar()) montaje.disconnect();
+    });
+    montaje.observe(listaEl, { childList: true, subtree: true });
     avisarVentana();
-    const id = requestAnimationFrame(enfocar);
-    return () => cancelAnimationFrame(id);
+    return () => montaje.disconnect();
   }, [cursor, listaEl, pedirBuscador]);
 
   // Teclado: un solo listener para toda la barra.
@@ -1846,7 +1856,12 @@ export function Barra() {
   });
   useLayoutEffect(() => {
     if (!listaEl) return;
-    const ro = new ResizeObserver(avisarVentana);
+    const ro = new ResizeObserver(() => {
+      // Al volver al riel, el resumen y Uso pueden achicar la lista después de restaurar el foco.
+      const fila = listaEl.querySelector<HTMLElement>(".wbtn[data-cursor]:focus");
+      if (fila) mostrarFila(listaEl, fila);
+      avisarVentana();
+    });
     ro.observe(listaEl);
     return () => ro.disconnect();
   }, [listaEl]);
