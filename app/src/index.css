@@ -3399,20 +3399,47 @@ html[data-titulo-nativo] #root::after {
   flex-direction: column;
   gap: var(--esp-2);
 }
+.cache-intro {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.cache-intro p {
+  margin: 0;
+}
+.cache-ayuda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+}
+/* El encabezado de la columna de barras: a la derecha, sobre las cifras. */
+.cache-col {
+  margin-bottom: calc(var(--esp-2) * -1);
+  padding-right: var(--esp-3);
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+  text-align: right;
+}
 .cache-op {
   display: flex;
-  align-items: flex-start;
-  gap: var(--esp-3);
-  padding: var(--esp-3);
+  align-items: center;
+  gap: var(--esp-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--esp-2) var(--esp-3);
   border: 1px solid var(--borde-3);
   border-radius: var(--radio-3);
   background: var(--sup-2);
   color: var(--texto);
   text-align: left;
   cursor: pointer;
+  transition: scale 120ms ease-out;
 }
 .cache-op:hover {
   background: var(--acento-tinte);
+}
+.cache-op:active {
+  scale: 0.97;
 }
 .cache-op:focus-visible {
   outline: 2px solid var(--acento);
@@ -3423,70 +3450,51 @@ html[data-titulo-nativo] #root::after {
 }
 .cache-op-ico {
   flex: none;
-  margin-top: var(--esp-0-5);
   color: var(--texto-3);
 }
 .cache-op-prim .cache-op-ico {
   color: var(--acento);
 }
-.cache-op-txt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-1);
-  min-width: 0;
-}
-.cache-op-nueva {
-  color: var(--texto);
-  font-size: var(--letra-4);
-  font-weight: 500;
-}
 .cache-op-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--letra-5);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cache-op-d {
-  color: var(--texto-3);
+.cache-op-barra {
+  display: flex;
+  flex: none;
+  width: 5rem;
+  height: 0.375rem;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.cache-op-barra span {
+  border-radius: inherit;
+  background: var(--apagado);
+}
+.cache-op-k {
+  flex: none;
+  min-width: 3.25rem;
+  color: var(--texto);
   font-size: var(--letra-4);
-  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .cache-op-comp {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
-  cursor: default;
-}
-.cache-op-comp:hover {
-  background: var(--sup-2);
-}
-.cache-op-btn {
   display: flex;
-  align-items: flex-start;
-  gap: var(--esp-3);
-  width: 100%;
-  padding: var(--esp-3);
-  border: 0;
-  border-radius: var(--radio-3);
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.cache-op-btn:hover {
-  background: var(--acento-tinte);
-}
-.cache-op-btn:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: -2px;
+  flex-direction: column;
 }
 .cache-op-sel {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--esp-1-5);
-  padding: var(--esp-2) var(--esp-3) var(--esp-2-5);
-  padding-left: calc(var(--esp-3) + 1.25rem + var(--esp-3));
-  border-top: 1px solid var(--sup-4);
+  padding: var(--esp-2) var(--esp-3) 0;
+  padding-left: calc(var(--esp-3) + 1.125rem + var(--esp-2));
 }
 .cache-op-sel-l {
   color: var(--texto-3);
@@ -3519,6 +3527,11 @@ html[data-titulo-nativo] #root::after {
 .cache-chip:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cache-op:active {
+    scale: 1;
+  }
 }
 .cache-recordar {
   display: flex;

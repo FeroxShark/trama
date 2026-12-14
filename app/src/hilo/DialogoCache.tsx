@@ -3,8 +3,9 @@
 // mismo modelo). «Seguir la misma sesión» va siempre primero, marcada y con el foco. Esc, el fondo o «Ahora no» = el mensaje sigue en la caja.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircle, MessageSquarePlus, Minimize2, ScrollText, Snowflake } from "lucide-react";
+import { MessageCircle, MessageSquarePlus, Minimize2, ScrollText, Snowflake, type LucideIcon } from "lucide-react";
 import { t } from "../i18n";
+import { Info } from "../ui/apoyo";
 import type { EleccionCache, VeredictoCache } from "../../electron/cache-pregunta";
 import type { OpcionCompactarCache } from "./cache-compactar";
 
@@ -58,35 +59,43 @@ export function DialogoCache({
   };
   // Claude abre otra conversación: el ícono lo dice antes que el texto.
   const IconoResumen = datos.nueva ? MessageSquarePlus : ScrollText;
+  const gemini = datos.compactar?.tipo === "gemini" ? datos.compactar : null;
+  const maxTokens = Math.max(v.tokensSeguir, v.tokensResumen, 1);
+  const detSeguir = t("cache.seguirDet", { k: mil(v.tokensSeguir), modelo: datos.modeloNombre });
+  const detResumen = t("cache.resumenDet", { k: mil(v.tokensResumen), modelo: datos.modeloNombre });
+  const detCompactar =
+    datos.compactar?.tipo === "claude" && elegido
+      ? t("cache.compactarClaudeDet", { k: mil(v.tokensSeguir), barato: elegido.nombre, modelo: datos.modeloNombre })
+      : gemini
+        ? t("cache.compactarGeminiDet", { k: mil(v.tokensSeguir), modelo: datos.modeloNombre })
+        : null;
+  // Cada opción en una línea: ícono, nombre y cuánto tiene que leer, comparado con la más cara. La frase entera va al ⓘ.
+  const fila = (Icono: LucideIcon, titulo: string, tokens: number, detalle: string | null) => (
+    <>
+      <Icono className="cache-op-ico" size={18} strokeWidth={2} aria-hidden="true" />
+      <span className="cache-op-t">{titulo}</span>
+      <span className="cache-op-barra" aria-hidden="true">
+        <span style={{ width: `${(tokens / maxTokens) * 100}%` }} />
+      </span>
+      <span className="cache-op-k" aria-hidden="true">{t("cache.miles", { k: mil(tokens) })}</span>
+      <span className="oculto">{detalle}</span>
+    </>
+  );
   const opSeguir = (
     <button ref={seguir} type="button" className="cache-op cache-op-prim" data-cache-seguir onClick={() => alElegir("seguir", recordar)}>
-      <MessageCircle className="cache-op-ico" size={20} strokeWidth={1.75} aria-hidden="true" />
-      <span className="cache-op-txt">
-        <span className="cache-op-t">{t("cache.seguir")}</span>
-        <span className="cache-op-d">{t("cache.seguirDet", { k: mil(v.tokensSeguir), modelo: datos.modeloNombre })}</span>
-      </span>
+      {fila(MessageCircle, t("cache.seguir"), v.tokensSeguir, detSeguir)}
     </button>
   );
   const opResumen = (
     <button type="button" className="cache-op" data-cache-resumen onClick={() => alElegir("resumen", recordar)}>
-      <IconoResumen className="cache-op-ico" size={20} strokeWidth={1.75} aria-hidden="true" />
-      <span className="cache-op-txt">
-        <span className="cache-op-t">{t("cache.resumen")}</span>
-        {datos.nueva ? <span className="cache-op-nueva">{t("cache.resumenClaude")}</span> : null}
-        <span className="cache-op-d">{t("cache.resumenDet", { k: mil(v.tokensResumen), modelo: datos.modeloNombre })}</span>
-      </span>
+      {fila(IconoResumen, t(datos.nueva ? "cache.resumenNueva" : "cache.resumen"), v.tokensResumen, datos.nueva ? `${t("cache.resumenClaude")} ${detResumen}` : detResumen)}
     </button>
   );
-  const gemini = datos.compactar?.tipo === "gemini" ? datos.compactar : null;
   const opCompactar =
     datos.compactar?.tipo === "claude" && elegido ? (
-      <div className="cache-op cache-op-comp">
-        <button type="button" className="cache-op-btn" data-cache-compactar onClick={() => alCompactar?.(elegido.id)}>
-          <Minimize2 className="cache-op-ico" size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span className="cache-op-txt">
-            <span className="cache-op-t">{t("cache.compactarClaude", { barato: elegido.nombre, modelo: datos.modeloNombre })}</span>
-            <span className="cache-op-d">{t("cache.compactarClaudeDet", { k: mil(v.tokensSeguir), barato: elegido.nombre, modelo: datos.modeloNombre })}</span>
-          </span>
+      <div className="cache-op-comp">
+        <button type="button" className="cache-op" data-cache-compactar onClick={() => alCompactar?.(elegido.id)}>
+          {fila(Minimize2, candidatos.length > 1 ? t("cache.compactarGemini") : t("cache.compactarUno", { barato: elegido.nombre }), v.tokensSeguir, detCompactar)}
         </button>
         {candidatos.length > 1 ? (
           <div className="cache-op-sel" role="group" aria-label={t("cache.compactarCon")}>
@@ -110,11 +119,7 @@ export function DialogoCache({
       </div>
     ) : gemini ? (
       <button type="button" className="cache-op" data-cache-compactar onClick={() => alCompactar?.(gemini.modelo)}>
-        <Minimize2 className="cache-op-ico" size={20} strokeWidth={1.75} aria-hidden="true" />
-        <span className="cache-op-txt">
-          <span className="cache-op-t">{t("cache.compactarGemini")}</span>
-          <span className="cache-op-d">{t("cache.compactarGeminiDet", { k: mil(v.tokensSeguir), modelo: datos.modeloNombre })}</span>
-        </span>
+        {fila(Minimize2, t("cache.compactarGemini"), v.tokensSeguir, detCompactar)}
       </button>
     ) : null;
   return createPortal(
@@ -124,9 +129,27 @@ export function DialogoCache({
           <Snowflake size={16} strokeWidth={2} aria-hidden="true" />
           {t("cache.titulo")}
         </h3>
-        <p id={`${id}-d`} className="cambio-d">
-          {t(v.ttlSupuesto ? "cache.textoProbable" : "cache.texto")}
-        </p>
+        <div className="cambio-d cache-intro">
+          <p id={`${id}-d`}>{t(v.ttlSupuesto ? "cache.cortoProbable" : "cache.corto")}</p>
+          <Info lado="abajo">
+            <span className="cache-ayuda">
+              <span>{t(v.ttlSupuesto ? "cache.textoProbable" : "cache.texto")}</span>
+              <span>
+                <b>{t("cache.seguir")}.</b> {detSeguir}
+              </span>
+              <span>
+                <b>{t("cache.resumen")}.</b> {datos.nueva ? `${t("cache.resumenClaude")} ` : ""}
+                {detResumen}
+              </span>
+              {detCompactar ? (
+                <span>
+                  <b>{t("cache.compactarGemini")}.</b> {detCompactar}
+                </span>
+              ) : null}
+            </span>
+          </Info>
+        </div>
+        <div className="cache-col" aria-hidden="true">{t("cache.col")}</div>
         <div className="cache-opciones">
           {opSeguir}
           {opResumen}
