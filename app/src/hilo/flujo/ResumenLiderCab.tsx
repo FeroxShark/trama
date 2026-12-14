@@ -1,4 +1,4 @@
-// Resumen de contexto y caché (p. ej. "19k · ⚡ 4m" o "19k · ⚡ ?") para la cabecera izquierda del chat del líder.
+// Resumen de contexto (un anillo; la cifra, en su tooltip) y caché ("⚡ 4m" o "⚡ ?") para la cabecera del chat del líder.
 // Se actualiza por frame vía `contextoVivo` sin repintar durante el streaming.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Lider } from "../../datos/contrato";
@@ -8,6 +8,7 @@ import { tokens as tokensCorto } from "../../paneles/resumen";
 import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import { pintorCache } from "../../tiempo";
+import { Anillo, Tooltip } from "../../ui/apoyo";
 import { cuenta, umbralDeLider, ventanaDe, ventanaDicha } from "../contexto-logica";
 import { contextoDe, escucharContexto, leerUmbral, suscribirContexto, suscribirUmbral, umbralLeido } from "../contextoVivo";
 
@@ -46,14 +47,12 @@ export function ResumenLiderCab({ lider }: { lider: Lider | null }) {
   return (
     <span className="lider-resumen-cab">
       {ctx.textoCorto ? (
-        <span
-          className="lider-ctx-pill"
-          data-nivel={ctx.nivel}
-          data-tip={t("contexto.tip", { pct: ctx.pct })}
-          aria-label={t("contexto.tip", { pct: ctx.pct })}
-        >
-          {ctx.textoCorto}
-        </span>
+        // La cifra va en el tooltip; el aviso de ventana casi llena sigue en el anillo de la caja.
+        <Tooltip texto={`${t("contexto.tip", { pct: ctx.pct })} · ${ctx.textoCorto}`} lado="abajo">
+          <span className="lider-ctx-anillo" tabIndex={0}>
+            <Anillo fraccion={ctx.pct / 100} tamano={16} tono="neutro" etiqueta={`${t("contexto.tip", { pct: ctx.pct })} · ${ctx.textoCorto}`} />
+          </span>
+        </Tooltip>
       ) : null}
       {cache ? <Reloj pintor={cache} className="cache" /> : sinTtl ? <CacheSinTtl modelo={lider.modelo} /> : null}
     </span>

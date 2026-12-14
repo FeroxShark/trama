@@ -8,30 +8,22 @@
   gap: var(--esp-1-5);
   flex: none;
 }
-.lider-ctx-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1);
+.lider-ctx-anillo {
+  position: relative;
+  display: grid;
+  width: 1.5rem;
   height: 1.5rem;
-  padding: 0 var(--esp-2);
+  place-items: center;
   border-radius: var(--r-cap);
-  background: var(--capa-card);
-  box-shadow: var(--vidrio-borde);
-  color: var(--apagado);
-  font-size: var(--letra-3);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
-.lider-ctx-pill[data-nivel="aviso"] {
-  background: var(--decision-fondo);
-  box-shadow: inset 0 0 0 1px var(--decision-borde);
-  color: var(--decision-texto);
+.lider-ctx-anillo::after {
+  position: absolute;
+  content: "";
+  inset: -0.25rem;
 }
-.lider-ctx-pill[data-nivel="critico"] {
-  background: var(--fallo-fondo);
-  box-shadow: inset 0 0 0 1px var(--fallo-borde);
-  color: var(--fallo-texto);
+.lider-ctx-anillo:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
 }
 .lider-resumen-cab .cache {
   display: inline-flex;

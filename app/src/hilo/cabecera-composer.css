@@ -36,6 +36,55 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* El modelo del líder: marca de la familia y esfuerzo en rayitas. */
+.ruta-sub.cab-lider {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cab-lider > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cab-modelo {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  border-radius: var(--r-xs);
+  color: var(--texto-6);
+}
+.cab-modelo::after {
+  position: absolute;
+  content: "";
+  inset: -0.375rem;
+}
+.cab-modelo:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.cab-modelo .mf {
+  width: 0.5rem;
+  height: 0.5rem;
+  color: var(--familia-otro);
+}
+.cab-modelo .mf[data-familia="opus"] {
+  color: var(--familia-opus);
+}
+.cab-modelo .mf[data-familia="sonnet"] {
+  color: var(--familia-sonnet);
+}
+.cab-modelo .mf[data-familia="haiku"] {
+  color: var(--familia-haiku);
+}
+.cab-modelo .mf[data-familia="fable"] {
+  color: var(--familia-fable);
+}
+.cab-modelo .mf[data-familia="fable"],
+.cab-modelo .logo-motor {
+  width: 0.75rem;
+  height: 0.75rem;
+}
 /* El estado, en cápsula: el punto y la palabra (y, en un líder, cuánto lleva) en el tono del estado. */
 .migas:has(.ruta-sub) .estado {
   height: 1.875rem;

@@ -28,6 +28,7 @@ import { useIdioma } from "../i18n/react";
 import { pintorDura } from "../tiempo";
 import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
+import { CabeceraModelo } from "./CabeceraModelo";
 import { MaquinaDelChat } from "./maquina-chat";
 import { Marca } from "./Marca";
 import { Texto } from "./Texto";
@@ -276,11 +277,14 @@ export function Vista({
           <>
             <div className="ruta" data-desliza>
               <b>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
-              <span className="ruta-sub">
-                {lider
-                  ? [nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto]), lider.titulo, lider.effort && effortsDe(lider.modelo).length ? lider.effort : ""].filter(Boolean).join(" · ")
-                  : tr("lider.nuevoSub")}
-              </span>
+              {lider ? (
+                <span className="ruta-sub cab-lider">
+                  <span>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
+                  <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
+                </span>
+              ) : (
+                <span className="ruta-sub">{tr("lider.nuevoSub")}</span>
+              )}
             </div>
             {lider ? <ResumenLiderCab lider={lider} /> : null}
             <MaquinaMigas maquina={lider?.maquina} />
