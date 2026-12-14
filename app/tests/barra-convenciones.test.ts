@@ -37,7 +37,7 @@ Object.assign(globalThis, {
   matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
   location: { search: "", hash: "" },
   document: {
-    documentElement: { addEventListener: noop, removeEventListener: noop },
+    documentElement: { addEventListener: noop, removeEventListener: noop, style: { setProperty: noop, removeProperty: noop }, setAttribute: noop, removeAttribute: noop },
     addEventListener: noop,
     removeEventListener: noop,
     getElementsByClassName: () => [],
