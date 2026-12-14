@@ -1467,17 +1467,12 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
 
 /**
  * El chat sigue en un líder nuevo (no es una rama que se pidió: «Empezar con resumen», o editar antes de una compactación): se
- * lleva el nombre, a mano o automático, y no lleva el «↳ » de las ramas.
+ * lleva el nombre, a mano o automático. `origen` se queda: con el automático, el «↳ » lo distingue del chat que quedó atrás.
  */
 async function seguirNombre(de: string, a: string): Promise<void> {
   await titulosFijos.heredar(de, a);
   const aMano = (await nombresChats.leer()).titulos[de];
   if (aMano) await nombresChats.titulo(a, aMano);
-  const g = (await lideresApp()).find((l) => l.sid === a);
-  if (g?.origen) {
-    delete g.origen;
-    await guardar();
-  }
   alCambio();
 }
 

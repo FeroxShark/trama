@@ -18,12 +18,12 @@ async function carpeta<T>(f: (ruta: string) => Promise<T>) {
   }
 }
 
-test("cada --resume trae otro nombre derivado («ferox-a7», «ferox-c2»): no cambia el título ni entra como puesto a mano", () =>
+test("cada --resume trae otro nombre derivado («casa-a7», «casa-c2»): no cambia el título ni entra como puesto a mano", () =>
   carpeta(async (ruta) => {
     const a = almacenTitulos(ruta, escribir);
     const t = { custom: "trama-3fa9", primero: PRIMERO };
-    assert.equal(await a.titulo("s1", t, "ferox-a7", "mic por Moonlight"), "mic por Moonlight");
-    assert.equal(await a.titulo("s1", t, "ferox-c2"), "mic por Moonlight");
+    assert.equal(await a.titulo("s1", t, "casa-a7", "mic por Moonlight"), "mic por Moonlight");
+    assert.equal(await a.titulo("s1", t, "casa-c2"), "mic por Moonlight");
     await a.vaciar();
   }));
 
@@ -35,8 +35,8 @@ test("un nombre de código ya guardado como manual se descarta; el /rename no", 
     assert.equal(await a.titulo("s2", t, "servicios-02", "riel nuevo"), "riel nuevo");
     assert.equal(await a.titulo("s3", t, "servicios-02"), "el del mic");
     // Un /rename con forma de código es de la persona: está en el transcript.
-    assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "ferox-a7"), "release-02");
-    assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "ferox-b1"), "release-02");
+    assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "casa-a7"), "release-02");
+    assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "casa-b1"), "release-02");
     await a.vaciar();
   }));
 
@@ -47,6 +47,6 @@ test("la conversación sigue en otro session_id: el nombre puesto a mano va con 
     await a.heredar("viejo", "nuevo");
     await a.vaciar();
     const b = almacenTitulos(ruta, escribir);
-    assert.equal(await b.titulo("nuevo", { custom: "trama-bbbb", primero: PRIMERO }, "ferox-a7", "otra cosa"), "el del mic");
+    assert.equal(await b.titulo("nuevo", { custom: "trama-bbbb", primero: PRIMERO }, "casa-a7", "otra cosa"), "el del mic");
     await b.vaciar();
   }));

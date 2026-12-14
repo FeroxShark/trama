@@ -55,7 +55,7 @@ export const TEMA0: Tema = { custom: null, ai: null, primero: null, creado: null
 export const nombreInterno = (s: string) => /^trama-[0-9a-f]{4}$/.test(s);
 
 /**
- * Un nombre que no eligió nadie: el interno de la app o el que Claude Code le deriva a la sesión de la carpeta («ferox-a7»,
+ * Un nombre que no eligió nadie: el interno de la app o el que Claude Code le deriva a la sesión de la carpeta («casa-a7»,
  * «servicios-02»), que cambia en cada `--resume`.
  */
 export const nombreDeCodigo = (s: string) => nombreInterno(s) || /^\S+-[0-9a-f]{2}$/.test(s);
