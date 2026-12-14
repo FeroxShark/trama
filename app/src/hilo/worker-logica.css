@@ -292,6 +292,9 @@
   white-space: nowrap;
   mask-image: linear-gradient(to right, var(--negro) calc(100% - 3rem), transparent);
 }
+.wk-consigna:not([data-abierta]) .wk-consigna-t {
+  cursor: pointer;
+}
 .wk-consigna[data-abierta] .wk-consigna-t {
   max-height: 12rem;
   overflow-y: auto;

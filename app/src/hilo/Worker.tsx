@@ -860,17 +860,17 @@ export function Chips({ resultado, vista, pasos, vive, alElegir }: { resultado: 
   );
 }
 
-/** La consigna plegada en una línea, con su flecha: abierta se lee entera. Lo que el usuario elige se respeta aunque cambie el estado. */
-function Consigna({ texto, deEntrada }: { texto: string; deEntrada: boolean }) {
-  const [eleccion, setEleccion] = useState<boolean | null>(null);
-  const abierta = eleccion ?? deEntrada;
+/** La consigna plegada en una línea, con su flecha: se abre tocando la flecha o la línea, y abierta se lee entera. */
+function Consigna({ texto, deEntrada = false }: { texto: string; deEntrada?: boolean }) {
+  const [abierta, setAbierta] = useState(deEntrada);
   return (
     <div className="wk-consigna" data-abierta={abierta ? "" : undefined}>
-      <button type="button" className="wk-consigna-b" aria-expanded={abierta} onClick={() => setEleccion(!abierta)}>
+      <button type="button" className="wk-consigna-b" aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
         <ChevronRight size={14} strokeWidth={2} className="wk-caret" aria-hidden="true" />
         {t("wk.consigna")}
       </button>
-      <div className="wk-consigna-t" tabIndex={abierta ? 0 : undefined}>
+      {/* La línea también abre; con el teclado alcanza el botón de al lado. */}
+      <div className="wk-consigna-t" tabIndex={abierta ? 0 : undefined} onClick={abierta ? undefined : () => setAbierta(true)}>
         {texto}
       </div>
     </div>
@@ -1216,7 +1216,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
                   <Texto texto={pregunta} />
                 </div>
               ) : null}
-              {(e.tarea ?? h.tarea) ? <Consigna texto={e.tarea ?? h.tarea} deEntrada={estado === "trabajando"} /> : null}
+              {(e.tarea ?? h.tarea) ? <Consigna texto={e.tarea ?? h.tarea} /> : null}
               <div className="wk-pie-caja">
                 <Chips resultado={h.resultado} vista={vista} pasos={r.pasos} vive={vive} alElegir={r.alElegir} />
                 <div className="wk-acc">
