@@ -170,7 +170,7 @@ function Dato({ nombre, que, icono, children }: { nombre: ClaveSola; que: ClaveS
         <div className="pn-dato-txt">
           <div className="pn-nom-fila">
             <div className="pn-nom" data-tip={t(nombre)}>
-              {t(nombre)}
+              {nombre === "ajustes.compactar" ? <Fijo k={nombre} /> : t(nombre)}
             </div>
             <Info>{t(que)}</Info>
           </div>

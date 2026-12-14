@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prueba de reordenar la barra arrastrando: abre la app offscreen (HILOS_PRUEBA, sin ventana) con
-// el `pa` falso y cuatro líderes de mentira (cada uno un `sleep` con su sesión), y con el mouse de
+// el `pa` falso y cinco líderes de mentira (cada uno un `sleep` con su sesión), y con el mouse de
 // verdad por CDP: un clic sin mover sigue abriendo, arrastrar un líder lo cambia de lugar en su
 // carpeta (con la línea que dice dónde cae), Escape y soltar afuera cancelan, las carpetas se
 // reordenan igual, el orden queda en nombres.json y vuelve tal cual al abrir la app de nuevo.
@@ -37,13 +37,15 @@ writeFileSync(
   }),
 );
 
-// Cuatro líderes de terminal de mentira: un `sleep` cada uno, con su sesión (pid y arranque reales).
-// Tres viven en atlas (los movió el usuario: nombres.json) y el cuarto en brote, con los workers del `pa` falso.
+// Cinco líderes de terminal de mentira: un `sleep` cada uno, con su sesión (pid y arranque reales).
+// Tres viven en atlas (los movió el usuario: nombres.json) el cuarto en brote y el quinto hace visible la carpeta personal.
+const ahora = Date.now();
 const LIDERES = [
   { sid: "0a000000-0000-4000-8000-000000000001", nombre: "ana-uno", carpeta: "atlas" },
   { sid: "0a000000-0000-4000-8000-000000000002", nombre: "ana-dos", carpeta: "atlas" },
   { sid: "0a000000-0000-4000-8000-000000000003", nombre: "ana-tres", carpeta: "atlas" },
   { sid: "0a000000-0000-4000-8000-000000000004", nombre: "ana-cuatro", carpeta: "brote" },
+  { sid: "0a000000-0000-4000-8000-000000000005", nombre: "ana-casa", carpeta: "general" },
 ];
 const [UNO, DOS, TRES, CUATRO] = LIDERES.map((l) => l.sid);
 const sesiones = path.join(tmp, "sesiones");
@@ -56,20 +58,20 @@ const procesos = LIDERES.map((l, i) => {
     JSON.stringify({
       pid: p.pid,
       sessionId: l.sid,
-      cwd: path.join(tmp, "proy", l.carpeta),
+      cwd: l.carpeta === "general" ? os.homedir() : path.join(tmp, "proy", l.carpeta),
       kind: "interactive",
       entrypoint: "cli",
       name: l.nombre,
       // Creados con una hora de diferencia: el orden por defecto es uno, dos, tres.
       startedAt: Date.now() - (LIDERES.length - i) * 3_600_000,
-      updatedAt: Date.now(),
+      updatedAt: ahora,
       procStart: arranque,
     }),
   );
   return p;
 });
 const nombresJson = path.join(tmp, "hilos", "nombres.json");
-// Orden fijo desde el arranque: de fábrica el orden es por prioridad y ahí no se arrastra.
+// Orden fijo desde el arranque: los proyectos no flotan mientras se prueba el orden a mano.
 writeFileSync(nombresJson, JSON.stringify({ version: 1, titulos: {}, proyectos: Object.fromEntries(LIDERES.map((l) => [l.sid, l.carpeta])), ocultos: [], orden: { carpetas: [], lideres: {}, prioridad: false } }));
 const guardado = () => {
   try {
@@ -82,13 +84,13 @@ const guardado = () => {
 /** Abre la app sobre el mismo estado y devuelve cómo manejarla. */
 async function abrir() {
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "90",
       HILOS_FIXTURES: "0",
       HILOS_IDIOMA: "es",
-      HILOS_TAM: "900 760",
+      HILOS_TAM: "1560 1100",
       HILOS_PA: path.join(raiz, "scripts/pa-falso.sh"),
       PA_FALSO_LOG: path.join(tmp, "pa-falso.log"),
       PA_FALSO_LIDER: CUATRO,
@@ -180,7 +182,7 @@ async function abrir() {
   }
   /** Los líderes de una carpeta y las carpetas, como se ven. */
   const lideresDe = (carpeta) =>
-    en((carpeta) => [...document.querySelectorAll(`.proy:has(> [data-carpeta="${carpeta}"]) .lider[data-lider]`)].map((e) => e.dataset.lider), carpeta);
+    en((carpeta) => [...document.querySelectorAll(`.proy:has(> .proy-cab [data-carpeta="${carpeta}"]) .lider[data-lider]`)].map((e) => e.dataset.lider), carpeta);
   const carpetas = () => en(() => [...document.querySelectorAll(".proy-nom[data-carpeta]")].map((e) => e.dataset.carpeta));
   const abierto = () => en(() => document.querySelector(".lider[data-activa]")?.dataset.lider ?? null);
   /** Lo que se ve del arrastre: la línea, lo apagado y la marca en la raíz. */
@@ -201,17 +203,24 @@ async function abrir() {
     app.kill();
     await espera(400);
   };
-  return { cdp, en, hasta, caja, raton, llevar, soltar, foto, lideresDe, carpetas, abierto, arrastrando, cerrar };
+  async function tecla(key, modifiers = 0) {
+    const windowsVirtualKeyCode = { Escape: 27, Enter: 13, Home: 36, End: 35, ArrowUp: 38, ArrowDown: 40 }[key] ?? key.toUpperCase().charCodeAt(0);
+    const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+    for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+  }
+  return { cdp, en, hasta, tecla, caja, raton, llevar, soltar, foto, lideresDe, carpetas, abierto, arrastrando, cerrar };
 }
 
 const fila = (sid) => `.lider[data-lider="${sid}"]`;
 const centro = (c) => ({ x: c.x + Math.min(c.w / 2, 60), y: c.y + c.h / 2 });
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-let a = await abrir();
+let a;
 try {
-  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cuatro líderes en la barra", LIDERES.length);
-  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `por defecto, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
+  a = await abrir();
+  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cinco líderes en la barra", LIDERES.length);
+  ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
+  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   const carpetas0 = await a.carpetas();
   ok(carpetas0[0] === "general" && carpetas0.includes("atlas") && carpetas0.includes("brote"), `las carpetas, la del home primera: ${carpetas0.join(", ")}`);
 
@@ -276,20 +285,35 @@ try {
   ok(v.moviendo && !v.linea, "afuera de la barra no hay línea");
   await a.soltar({ x: 700, y: cajaTres.y + 3 });
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), "soltar afuera no mueve nada");
-  // Un líder no cambia de carpeta arrastrando: fuera de la suya tampoco hay dónde caer.
-  const otra = await a.caja(`.proy:has(> [data-carpeta="brote"])`);
-  const deDos3 = centro(await a.caja(fila(DOS)));
-  await a.llevar(deDos3, { x: deDos3.x, y: otra.y + otra.h / 2 });
-  ok(!(await a.arrastrando()).linea, "sobre otra carpeta no hay línea");
-  await a.soltar({ x: deDos3.x, y: otra.y + otra.h / 2 });
-  ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]) && igual(await a.lideresDe("brote"), [CUATRO]), "y el líder sigue en la suya");
+  // Sobre otro proyecto cambia la marca: hay destino, sin línea. Escape conserva la carpeta.
+  const destino = async (sid, carpeta) => {
+    const p = centro(await a.caja(`.proy-nom[data-carpeta="${carpeta}"]`));
+    await a.llevar(centro(await a.caja(fila(sid))), p);
+    ok(!(await a.arrastrando()).linea && await a.en((c) => !!document.querySelector(`.proy[data-destino] .proy-nom[data-carpeta="${c}"]`), carpeta), `se marca ${carpeta} sin línea de orden`);
+    return p;
+  };
+  const aBrote = await destino(DOS, "brote");
+  await a.tecla("Escape");
+  await a.soltar(aBrote);
+  ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]) && igual(await a.lideresDe("brote"), [CUATRO]), "cancelar sobre otra carpeta deja al líder en la suya");
+
+  const cambiarProyecto = async (sid, carpeta) => {
+    await a.soltar(await destino(sid, carpeta));
+    ok(await a.hasta((s, c) => {
+      const filas = document.querySelectorAll(`.lider[data-lider="${s}"]`);
+      return filas.length === 1 && filas[0].closest(".proy").querySelector(".proy-nom").dataset.carpeta === c && !document.querySelector("[data-destino]");
+    }, "líder movido", sid, carpeta), `al soltar, el líder queda en ${carpeta}`);
+  };
+  await cambiarProyecto(DOS, "brote");
+  ok(guardado()?.proyectos?.[DOS] === "brote", "nombres.json conserva el proyecto elegido");
+  await cambiarProyecto(DOS, "atlas");
 
   // Las carpetas entre sí: la segunda, arriba de la primera que se mueve (la del home no se mueve).
   const movibles = (await a.carpetas()).filter((c) => c !== "general");
   const ultima = movibles[1];
   const abiertaAntes = await a.en((c) => document.querySelector(`.proy-nom[data-carpeta="${c}"]`)?.getAttribute("aria-expanded"), ultima);
   const deCarpeta = centro(await a.caja(`.proy-nom[data-carpeta="${ultima}"]`));
-  const cajaPrimera = await a.caja(`.proy:has(> [data-carpeta="${movibles[0]}"])`);
+  const cajaPrimera = await a.caja(`.proy:has(> .proy-cab [data-carpeta="${movibles[0]}"])`);
   const hastaCarpeta = { x: deCarpeta.x + 6, y: cajaPrimera.y + 6 };
   await a.llevar(deCarpeta, hastaCarpeta, 12);
   v = await a.arrastrando();
@@ -315,7 +339,7 @@ try {
   // Cerrar la app y abrirla de nuevo: el mismo orden.
   await a.cerrar();
   a = await abrir();
-  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cuatro líderes, otra vez", LIDERES.length);
+  await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length >= n, "los cinco líderes, otra vez", LIDERES.length);
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   ok(igual(await a.carpetas(), esperadas), `y las carpetas: ${(await a.carpetas()).join(", ")}`);
 
@@ -369,7 +393,7 @@ try {
   await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await espera(150);
 } finally {
-  await a.cerrar();
+  await a?.cerrar();
   for (const p of procesos) p.kill();
   rmSync(tmp, { recursive: true, force: true });
 }

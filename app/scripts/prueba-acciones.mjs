@@ -347,7 +347,7 @@ try {
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta");
   const opsC = (await opciones()).join(" ");
   // De fábrica el orden de la barra es por prioridad: la carpeta ofrece "Orden fijo"; Subir / Bajar siguen (lo caliente sale de su carpeta, el resto se acomoda igual).
-  ok(opsC === "nueva ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
+  ok(opsC === "nueva filtrar ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
   await tecla("Escape");
   // Un proyecto del registry sí se puede borrar (cauce no está en el registry: arriba no se ofrece).
   ok(await derecho('[data-carpeta="atlas"]'), "clic derecho en una carpeta del registry");
@@ -473,9 +473,9 @@ try {
     const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .v-ventana, .v-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
-    // El riel trae una columna por motor conectado (también los gratis de OpenCode, sin dato): acá se mira la de Claude.
-    const claude = [...document.querySelectorAll(".uso-col")].find((c) => c.querySelector(".uso-nom")?.textContent === "Claude");
-    const cifras = [...(claude?.querySelectorAll(".uso-cifras > *") ?? [])];
+    // La tabla trae una fila por motor conectado. Se miden las dos cifras de Claude, sin contar las barras ni el aviso.
+    const claude = [...document.querySelectorAll(".uso-riel .uso-renglon")].find((c) => c.querySelector(".uso-nom")?.textContent === "Claude");
+    const cifras = [...(claude?.querySelectorAll(".uso-dato .uso-n") ?? [])];
     return {
       usos: cifras.length,
       logo: !!document.querySelector(".riel-logo svg"),
@@ -512,7 +512,7 @@ try {
       path.join(tmp, "pa", "statusline", "s-uso-agotado.json"),
       JSON.stringify({ version: 1, ts: ahora, rate_limits: { five_hour: limite(74, 4 * 3600), seven_day: limite(100, 23 * 3600 + 50 * 60) } }),
     );
-    ok(await hasta(() => document.querySelectorAll('.uso-col .uso-cifras > [data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
+    ok(await hasta(() => document.querySelectorAll('.uso-riel .uso-renglon .uso-n[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
     cab = await en(cabecera);
     ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
     ok(!cab.desborda.length, `sin cupo tampoco desborda con la barra en su mínimo: ${JSON.stringify(cab.desborda)}`);
@@ -706,9 +706,8 @@ try {
   ok(await hasta(() => !document.querySelector(".pn"), "sin panel"), "Esc cierra Ramas");
 
   // --- Nuevo líder (claude falso: contesta "eco: …") ------------------------------------
-  // La carpeta del home: primera, con el usuario del sistema por nombre.
+  // La carpeta personal aparece con el primer líder que viva ahí. En orden fijo va primera (prueba-orden).
   const usuario = os.userInfo().username;
-  // Sin líderes en el home la carpeta no se pinta (el líder nuevo se abre con Ctrl+N o el + de arriba): aparece, primera, con el primero.
   ok(await en((u) => ![...document.querySelectorAll(".proy")].some((p) => p.getAttribute("aria-label") === u), usuario), "sin líderes en el home, su carpeta no se pinta");
   await tecla("N", CTRL | SHIFT);
   ok(await hasta(() => document.querySelector(".migas .ruta b")?.textContent.includes("Nuevo líder"), "chat nuevo"), "Ctrl+Shift+N también abre un líder nuevo");
@@ -748,10 +747,15 @@ try {
   const eco = (t) => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes(`eco: ${t}`));
   ok(await hasta(eco, "eco", "usá una herramienta"), "la respuesta llega por el stream");
   // La herramienta va colapsada en "Trabajó …", como en la vista de hilo: una línea por llamada (B19).
-  await clic(".conv details.trabajo summary");
+  ok(await hasta(() => {
+    const b = document.querySelector(".conv .trabajo [data-linea-pasos]");
+    if (!b) return false;
+    if (b.getAttribute("aria-expanded") !== "true") b.click();
+    return true;
+  }, "pasos del líder"), "se despliega el trabajo del líder");
   ok(
     await hasta(() => {
-      const l = document.querySelector(".conv details.trabajo .ll");
+      const l = document.querySelector(".conv .trabajo .ll");
       return l?.querySelector(".ll-n")?.textContent === "Bash" && l.querySelector(".ll-r")?.textContent === "ls -la ~";
     }, "Bash"),
     "la herramienta, en su línea",
@@ -820,12 +824,14 @@ try {
       clave,
     );
   ok(await hasta(marcado, "líder marcado", sid), "el líder abierto está marcado en la barra");
-  ok(await en((u) => document.querySelector(".proy")?.getAttribute("aria-label") === u, usuario), `con su primer líder, la carpeta del home (${usuario}) va primera`);
   // Nació en la carpeta de atlas: en la barra queda en atlas (el líder real no salta al home al reemplazar al fantasma).
   ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector("[data-carpeta]")?.dataset.carpeta === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en la carpeta de ese proyecto");
   const casa = "atlas";
-  await clic('[data-carpeta="cauce"]');
-  ok(await hasta(plegada, "cauce plegada", "cauce"), "se pliega otra carpeta a mano");
+  ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
+  ok(await hasta((u, s) => document.querySelector(`.lider[data-lider="${s}"]`)?.closest(".proy")?.getAttribute("aria-label") === u, "carpeta personal", usuario, sid), "la carpeta personal aparece con el nombre del usuario");
+  ok(await moverA("a:atlas") && await hasta(marcado, "líder en la lista", sid) && await en(carpetaDe, sid) === casa, "el líder vuelve a atlas");
+  // Al salir el líder, estos proyectos quedan quietos y se pliegan solos. Un clic los abriría.
+  ok(await hasta(plegada, "cauce plegada", "cauce"), "cauce está plegada antes de mover el líder");
   ok(await moverA("a:cauce"), "el líder se mueve a la carpeta plegada");
   ok(await hasta((s) => !!document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector('[data-carpeta="cauce"]'), "en cauce", sid), "la carpeta se despliega sola y el líder se ve");
   await clic('[data-carpeta="cauce"]');
@@ -834,8 +840,7 @@ try {
   ok(await en(plegada, "cauce"), "y se queda plegada: no se vuelve a abrir sola");
   await clic('[data-carpeta="cauce"]');
   await hasta(marcado, "líder otra vez a la vista", sid);
-  await clic(`[data-carpeta="${casa}"]`);
-  ok(await hasta(plegada, "casa plegada", casa), "se pliega la carpeta de antes");
+  ok(await hasta(plegada, "casa plegada", casa), "la carpeta de antes se pliega al quedar quieta");
   ok(await moverA(`a:${casa}`), "el líder vuelve a su carpeta");
   ok(await hasta((s, c) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`)?.closest(".proy")?.querySelector(`[data-carpeta="${c}"]`), "de vuelta", sid, casa), "que también se despliega sola");
 
