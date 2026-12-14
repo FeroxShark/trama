@@ -10,6 +10,7 @@ import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { Info } from "../ui/apoyo";
 import { agrupar, carpetaCorta, enCurso, pendientesDe, recortar, resumenArchivos, totales, vistaDe, type GrupoArchivo } from "./contexto-auditoria";
 
 const miles = (n: number) => n.toLocaleString(locale());
@@ -214,8 +215,8 @@ export function AuditoriaContexto({ proyecto, puede }: { proyecto: string; puede
     <section className="cp-au" ref={raiz} aria-label={t("ctxp.aud.titulo")}>
       <h4 className="cp-h">
         <span>{t("ctxp.aud.titulo")}</span>
+        <Info lado="abajo">{t("ctxp.aud.intro")}</Info>
       </h4>
-      <p className="cp-nota">{t("ctxp.aud.intro")}</p>
       {puede ? (
         <div className="cp-au-form">
           <label className="cp-previa-campo" htmlFor={`${uid}-mod`}>

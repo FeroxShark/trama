@@ -5,7 +5,7 @@
 // es el catálogo de skills (buscar, filtrar, ver tokens, prender y apagar). Los datos: src/datos/contexto.ts; la cuenta y el mapa: contexto-vista.ts.
 // En el celular ocupa la pantalla y sólo se mira (apagar es de la PC).
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleMinus, Info, Lock, Minimize2, PanelRightClose, RefreshCw, Scissors, Search, X, Zap } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleMinus, Eye, Lock, Minimize2, PanelRightClose, Pin, Recycle, RefreshCw, Scissors, Search, X, Zap } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import type { Categoria, Desglose } from "../../electron/contexto-desglose";
 import type { UsosCatalogo } from "../../electron/skills-catalogo";
@@ -22,6 +22,7 @@ import { useCompactar } from "../hilo/compactar";
 import { useGastoSubagentes } from "../hilo/gasto-sub";
 import { claveEstadoSub, ordenSubs, pctContexto, tipoEstadoSub } from "../hilo/gasto-sub-logica";
 import { useAngosto } from "../angosto";
+import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { esVentana, mensaje } from "../puente";
 import { MODO } from "../modo";
 import { AuditoriaContexto } from "./AuditoriaContexto";
@@ -154,26 +155,20 @@ function Interruptor({ x, nombre, protegida }: { x: { tipo: TipoApagado; nombre:
   );
 }
 
-/**
- * El "?" chico de una categoría o de una pieza: abre debajo una explicación de una o dos líneas en palabras simples. Es un botón (se llega
- * con el teclado), dice qué explica y si está abierto (`aria-expanded`); el texto no se esconde con el color ni con el mouse encima.
- * Va en una fila de flex que envuelve: el texto ocupa su propia línea.
- */
+/** El ⓘ de una categoría o de una pieza: una explicación de una o dos líneas en palabras simples. */
 function Ayuda({ k, nombre }: { k: string; nombre: string }) {
-  const [abierta, setAbierta] = useState(MODO.captura === "contexto-panel-ayuda");
-  const id = useId();
-  const etq = t(abierta ? "ctxp.ayuda.cerrar" : "ctxp.ayuda.abrir", { nombre });
+  return <Info etiqueta={t("ctxp.ayuda.abrir", { nombre })}>{t(k as "ctxp.ayuda.mensajes")}</Info>;
+}
+
+/** Arriba de los interruptores: hasta dónde llega apagar. No se dibuja donde sólo se mira. */
+function Alcance() {
+  const { puede, lectura, ajeno } = useContext(Acc);
+  if (!puede || lectura || ajeno) return null;
   return (
-    <>
-      <button type="button" className="cp-ay" aria-expanded={abierta} aria-controls={id} aria-label={etq} data-tip={etq} onClick={() => setAbierta(!abierta)}>
-        <span aria-hidden>?</span>
-      </button>
-      {abierta ? (
-        <p id={id} className="cp-ay-txt" role="note">
-          {t(k as "ctxp.ayuda.mensajes")}
-        </p>
-      ) : null}
-    </>
+    <p className="cp-alcance">
+      {t("ctxp.alcance")}
+      <Info lado="abajo">{t("ctxp.aviso")}</Info>
+    </p>
   );
 }
 
@@ -355,7 +350,11 @@ function FilaItem({ it, uid, foco, estimado, cat, hijo }: { it: Item; uid: strin
     <li id={`${uid}-${it.clave}`} className="cp-it" data-apagado={apagado ? "" : undefined} data-foco={foco ? "" : undefined} data-fantasma={it.fantasma ? "" : undefined}>
       <div className="cp-it-nom">
         <b>{nombre}</b>
-        {detalle ? <small title={detalle}>{detalle}</small> : null}
+        {detalle ? (
+          <Tooltip texto={detalle}>
+            <small>{detalle}</small>
+          </Tooltip>
+        ) : null}
       </div>
       <span className="cp-num" data-tip={apagado ? t("ctxp.noSuma") : estimado ? t("ctxp.estimado") : undefined}>
         {it.tokens === null ? (it.fantasma ? "—" : t(it.diferida ? "ctxp.soloNombre" : "ctxp.sinTokens")) : `${estimado ? "≈" : ""}${miles(it.tokens)}`}
@@ -499,9 +498,18 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
     <div className="cp-det">
       <div className="cp-det-izq">
       {fijo && fijo.fijo > 0 ? (
-        <p className="cp-fijo" data-tip={t("ctxp.vd.resumenTip")}>
-          {t("ctxp.vd.resumen", { fijo: `${tokensCorto(fijo.fijo)}`, recuperable: tokensCorto(fijo.recuperable) })}
-        </p>
+        <div className="cp-fijo">
+          <Tooltip texto={t("ctxp.vd.fijoTip")} lado="abajo">
+            <Pastilla icono={Pin} contador={tokensCorto(fijo.fijo)} tabIndex={0}>
+              {t("ctxp.vd.fijo")}
+            </Pastilla>
+          </Tooltip>
+          <Tooltip texto={t("ctxp.vd.recuperableTip")} lado="abajo">
+            <Pastilla icono={Recycle} tono="acento" contador={tokensCorto(fijo.recuperable)} tabIndex={0}>
+              {t("ctxp.vd.recuperable")}
+            </Pastilla>
+          </Tooltip>
+        </div>
       ) : null}
       {usado !== null && d.ventana ? (
         <div className="cp-ventana" data-nivel={lec?.nivel === "rojo" ? "lleno" : lec?.nivel === "ambar" ? "casi" : undefined}>
@@ -575,6 +583,7 @@ function Detalle({ d, uid, inicial, lider, alRefrescar, sub }: { d: Desglose; ui
                 <div id={idCuerpo} className="cp-cuerpo">
                   {c.id === "prefacio" ? <p className="cp-nota">{t("ctxp.prefacio.nota")}</p> : null}
                   {c.id === "sistema" && d.sistema.some((p) => p.tipo === "prompt") ? <p className="cp-nota">{d.promptVersion ? t("ctxp.sis.notaVersion", { version: d.promptVersion }) : t("ctxp.sis.nota")}</p> : null}
+                  {items.some((it) => !it.sis && it.cortados === null) ? <Alcance /> : null}
                   {items.length ? (
                     <ul className="cp-items" aria-label={nombreCat(c.id)}>
                       {items.map((it, k) => (
@@ -700,7 +709,9 @@ function FilaSubagente({ s, abierto, foco, refresco, alAlternar }: { s: Subagent
         <button type="button" className="cp-w-btn" aria-expanded={abierto} aria-controls={id} onClick={alAlternar}>
           <ChevronRight size={14} strokeWidth={2} className="cp-chev" aria-hidden />
           <span className="cp-w-nom">
-            <b title={s.descripcion}>{s.descripcion}</b>
+            <Tooltip texto={s.descripcion}>
+              <b>{s.descripcion}</b>
+            </Tooltip>
             <span className="cp-w-est" data-tipo={tipoEstadoSub(s.estado)}>
               <i aria-hidden />
               {t(claveEstadoSub(s.estado))}
@@ -889,6 +900,7 @@ function CatalogoSkills({ cat, error, alReintentar, desgloses }: { cat: Catalogo
       {usos ? <p className="cp-nota">{t("ctxp.usosRecientes", { dias: usos.dias, n: usos.sesiones })}</p> : <p className="cp-nota">{t("ctxp.sinUsosRecientes")}</p>}
       {f.solo === "nunca" && !sabe ? <p className="cp-nada">{t("ctxp.nuncaSinDato")}</p> : null}
       {mostradas.length === 0 && !(f.solo === "nunca" && !sabe) ? <p className="cp-nada">{t("ctxp.sinResultados")}</p> : null}
+      {mostradas.length ? <Alcance /> : null}
       <ul className="cp-items">
         {mostradas.slice(0, limite).map((s) => (
           <FilaSkill
@@ -1238,6 +1250,13 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
       <RefreshCw size={14} strokeWidth={1.8} />
     </button>
   );
+  // Captura "contexto-panel-ayuda": abre el primer ⓘ de la lista, cuando ya llegó el desglose.
+  useEffect(() => {
+    if (MODO.captura !== "contexto-panel-ayuda") return;
+    const x = setTimeout(() => document.querySelector<HTMLElement>(".cp-cats .apoyo-info")?.click(), 400);
+    return () => clearTimeout(x);
+  }, []);
+
   const tablist = (
     <div className="cp-pestanas" role="tablist" aria-label={t("ctxp.pestanas")}>
       {pestanas.map(([k, etq]) => (
@@ -1260,9 +1279,13 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
           {botonRefrescar}
         </header>
         )}
-        <div className="cp-aviso">
-          <Info size={15} strokeWidth={1.8} aria-hidden />
-          <p>{puede ? t("ctxp.aviso") : t("ctxp.soloPc")}</p>
+        <div className="cp-arriba">
+          {puede ? null : (
+            <p className="cp-solo">
+              <Pastilla icono={Eye}>{t("ctxp.soloMirar")}</Pastilla>
+              <Info lado="abajo">{ajeno ? t("ctxp.otraMaquina") : t("ctxp.soloPc")}</Info>
+            </p>
+          )}
           <p className="cp-vivo" role={aviso && !aviso.ok ? "alert" : "status"} data-error={aviso && !aviso.ok ? "" : undefined}>
             {aviso?.texto}
           </p>

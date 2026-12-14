@@ -68,29 +68,39 @@
   color: var(--txt-1);
 }
 
-/* El aviso de que apagar vale para todo, siempre a la vista: una tarjeta calma (el ámbar queda para lo que pide una decisión);
-   debajo, lo que pasó con el último cambio. */
-.cp-aviso {
-  display: grid;
+/* Arriba de las pestañas: "Sólo mirar" si desde acá no se apaga, y lo que pasó con el último cambio. Vacío no ocupa nada. */
+.cp-arriba {
+  display: flex;
   flex: none;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--esp-1) var(--esp-2);
-  margin: 0 var(--esp-3) var(--esp-2);
-  padding: var(--esp-2-5) var(--esp-3);
-  border-radius: var(--r-md);
-  background: var(--capa-card);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+  margin: 0 var(--esp-3);
   color: var(--txt-3);
   font-size: var(--letra-4);
   line-height: 1.45;
 }
-.cp-aviso > svg {
-  margin-top: var(--esp-0-5);
-  color: var(--acento);
+.cp-arriba > p:not(:empty) {
+  margin: 0 0 var(--esp-2);
 }
-.cp-aviso p {
-  grid-column: 2;
+.cp-solo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+/* El alcance de los interruptores, alineado sobre su columna. */
+.cp-alcance {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-2);
   margin: 0;
+  padding: 0 var(--esp-1);
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+.cp-h > .apoyo-info {
+  align-self: center;
 }
 .cp-vivo:empty {
   display: none;
@@ -577,18 +587,12 @@
   min-width: 0;
   color: var(--txt-3);
 }
-/* La línea de arriba del panel: lo fijo por mensaje y lo recuperable, sin tarjeta (el anillo de abajo ya es la protagonista). */
+/* Arriba del panel: lo fijo por mensaje y lo recuperable, en dos pastillas (el anillo de abajo sigue siendo el protagonista). */
 .cp-fijo {
-  margin: 0;
-  color: var(--txt-3);
-  font-size: var(--letra-4);
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
 }
-.cp-fijo b {
-  color: var(--txt-1);
-  font-weight: 500;
-}
-
 /* Cargada por un hook: palabra, ícono y tinte de acento (no hace falta usarla, así que no es candidata a apagar por "nunca usada"). */
 .cp-uso[data-hook] {
   padding: 0 var(--esp-2);
@@ -1053,41 +1057,6 @@
   min-width: 0;
   flex: 1;
 }
-.cp-ay {
-  position: relative;
-  display: inline-grid;
-  width: 1.125rem;
-  height: 1.125rem;
-  flex: none;
-  place-items: center;
-  border-radius: var(--radio-pastilla);
-  background: var(--capa-tile);
-  color: var(--txt-3);
-  font-size: var(--letra-3);
-  font-weight: 600;
-  line-height: 1;
-  transition: background var(--t-snappy), color var(--t-snappy);
-}
-.cp-ay::after {
-  position: absolute;
-  inset: -0.4375rem;
-  content: "";
-}
-.cp-ay:hover,
-.cp-ay[aria-expanded="true"] {
-  background: var(--acento-tinte);
-  color: var(--txt-1);
-}
-.cp-ay-txt {
-  flex-basis: 100%;
-  margin: var(--esp-1) 0 var(--esp-2);
-  padding: var(--esp-2) var(--esp-2-5);
-  border-radius: var(--r-sm);
-  background: var(--capa-card);
-  color: var(--txt-3);
-  font-size: var(--letra-3);
-  line-height: 1.45;
-}
 /* El título de un grupo dentro de una lista de ítems (Herramientas: cargadas y diferidas). */
 .cp-sub {
   list-style: none;
@@ -1510,7 +1479,7 @@
   background: transparent;
   box-shadow: none;
 }
-.cs[data-acoplado] .cp-aviso {
+.cs[data-acoplado] .cp-arriba {
   margin-top: var(--esp-3);
 }
 .cp-barra-tabs {
@@ -1549,12 +1518,10 @@
   }
 }
 
-/* Menos de 360 px: el aviso baja un paso de letra, la lista esconde la píldora de porcentaje antes que el número y los tokens envuelven limpio. */
+/* Menos de 360 px: la lista esconde la píldora de porcentaje antes que el número y los tokens envuelven limpio. */
 @container (max-width: 22.4375rem) {
-  .cs[data-acoplado] .cp-aviso {
+  .cs[data-acoplado] .cp-arriba {
     margin-inline: var(--esp-2-5);
-    padding: var(--esp-2) var(--esp-2-5);
-    font-size: var(--letra-3);
   }
   .cs[data-acoplado] .cp-barra-tabs {
     margin-inline: var(--esp-2-5);
