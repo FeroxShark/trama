@@ -16,7 +16,7 @@ import { caminoDe, plataformaActual, type Plataforma } from "./rutas.ts";
  * Lo que se sabe de un transcript leído hasta `bytes`. `resto`: la última línea, si quedó a medias.
  * `creado`: la hora (epoch) de su primera línea fechada, o sea cuándo empezó la conversación.
  */
-export type Tema = { custom: string | null; ai: string | null; primero: string | null; creado: number | null; bytes: number; resto: string; respondio?: boolean; usos?: Usos };
+export type Tema = { custom: string | null; ai: string | null; primero: string | null; creado: number | null; bytes: number; resto: string; pedidos?: string[]; usos?: Usos };
 
 /**
  * Lo que el líder hizo y dice dónde trabaja (de sus `tool_use`): los comandos Bash que lanzan `pa` y los archivos que editó
@@ -63,6 +63,9 @@ export const nombreDeCodigo = (s: string) => nombreInterno(s) || /^\S+-[0-9a-f]{
 /** Lo del primer mensaje que se guarda: alcanza para buscar proyectos. */
 const PRIMERO_MAX = 4000;
 
+/** Cuántos mensajes de la persona se guardan para nombrar el chat (`nombre-corto.ts`): los primeros pueden ser saludos. */
+const PEDIDOS_MAX = 5;
+
 /** El texto de un mensaje del usuario (no un tool_result, ni lo que inyecta Claude Code). */
 function textoUsuario(o: any): string | null {
   if (o.isMeta === true || o.isSidechain === true) return null;
@@ -86,16 +89,14 @@ export function avanzarTema(t: Tema, pedazo: string, n: number = Buffer.byteLeng
   const lineas = (t.resto + pedazo).split("\n");
   const resto = lineas.pop() ?? "";
   let { custom, ai, primero, creado } = t;
-  let respondio = t.respondio ?? false;
+  let pedidos = t.pedidos ?? [];
   let usos = t.usos;
   for (const l of lineas) {
-    // El primer intercambio ya pasó cuando hay una línea del modelo después del primer mensaje (el título generado espera a esto).
-    if (!respondio && primero !== null && l.includes('"type":"assistant"')) respondio = true;
     // Sin parsear lo que seguro no sirve: casi todo el transcript, una vez que se tiene el primer mensaje.
     const titulo = l.includes('"custom-title"') || l.includes('"ai-title"');
     const fechada = creado === null && l.includes('"timestamp"');
     const hace = l.includes('"type":"tool_use"') && (l.includes('"name":"Bash"') || l.includes('"file_path"') || l.includes('"notebook_path"'));
-    if (!titulo && !fechada && !hace && (primero !== null || !l.includes('"user"'))) continue;
+    if (!titulo && !fechada && !hace && (pedidos.length >= PEDIDOS_MAX || !l.includes('"user"'))) continue;
     let o: any;
     try {
       o = JSON.parse(l);
@@ -108,10 +109,14 @@ export function avanzarTema(t: Tema, pedazo: string, n: number = Buffer.byteLeng
     }
     if (o?.type === "custom-title" && typeof o.customTitle === "string") custom = o.customTitle.trim() || null;
     else if (o?.type === "ai-title" && typeof o.aiTitle === "string") ai = o.aiTitle.trim() || null;
-    else if (o?.type === "user" && primero === null) primero = textoUsuario(o)?.slice(0, PRIMERO_MAX) ?? null;
+    else if (o?.type === "user" && pedidos.length < PEDIDOS_MAX) {
+      const dicho = textoUsuario(o)?.slice(0, PRIMERO_MAX);
+      if (dicho) pedidos = [...pedidos, dicho];
+      primero ??= dicho ?? null;
+    }
     else if (hace) usos = sumarUsos(usos, o);
   }
-  return { custom, ai, primero, creado, bytes: t.bytes + n, resto, respondio, ...(usos ? { usos } : {}) };
+  return { custom, ai, primero, creado, bytes: t.bytes + n, resto, pedidos, ...(usos ? { usos } : {}) };
 }
 
 /**
@@ -138,13 +143,10 @@ export const unaLinea = (s: string) =>
  * mensaje en una línea. Nada: "" (la barra dice "Sesión jefe"). El rename de
  * trama gana sobre todo esto, pero vive en el renderer (`nombres.json`).
  */
-export function tituloLider(t: Pick<Tema, "custom" | "ai" | "primero">, sesion: string, generado?: string | null): string {
+export function tituloLider(t: Pick<Tema, "custom" | "ai" | "primero">, sesion: string): string {
   const util = (s: string | null | undefined) => (s && !nombreInterno(s) ? s : null);
-  return util(t.custom) ?? util(sesion) ?? t.ai ?? (generado || null) ?? (t.primero ? tituloCorto(t.primero) : "");
+  return util(t.custom) ?? util(sesion) ?? t.ai ?? (t.primero ? tituloCorto(t.primero) : "");
 }
-
-/** Hay un título puesto por Claude Code o por la persona (un /rename, el nombre de su sesión, el que generó solo): no hace falta generar uno. */
-export const tienePropio = (t: Pick<Tema, "custom" | "ai">, sesion: string) => !!(t.ai || (t.custom && !nombreInterno(t.custom)) || (sesion && !nombreInterno(sesion)));
 
 const TOPE_TITULO = 60;
 const SALUDO = /^(?:hola+|holi+|buen(?:os|as)(?:\s+(?:d[ií]as|tardes|noches))?|buen\s+d[ií]a|hey|ey|che|hi|hello|good\s+(?:morning|afternoon|evening))(?:\s+(?:a\s+todos|equipo|claude|gente))?[\s,!.:;¡-]*/iu;
@@ -239,7 +241,7 @@ type Coincidencia = {
   peso: number;
 };
 
-const nombresDe = (p: ProyectoTexto) => {
+export const nombresDe = (p: ProyectoTexto) => {
   const alias = [...(p.alias ?? []), ...(ALIAS_DEFECTO[p.slug] ?? ALIAS_DEFECTO[p.nombre] ?? [])];
   return [...new Set([p.nombre, p.slug, path.basename(p.ruta), ...(p.titulo ? [p.titulo] : []), ...alias])].filter((x) => x.length >= 2);
 };

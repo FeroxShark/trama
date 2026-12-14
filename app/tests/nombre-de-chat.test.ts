@@ -21,9 +21,9 @@ async function carpeta<T>(f: (ruta: string) => Promise<T>) {
 test("cada --resume trae otro nombre derivado («ferox-a7», «ferox-c2»): no cambia el título ni entra como puesto a mano", () =>
   carpeta(async (ruta) => {
     const a = almacenTitulos(ruta, escribir);
-    const t = { custom: "trama-3fa9", ai: "Micrófono por Moonlight", primero: PRIMERO };
-    assert.equal(await a.titulo("s1", t, "ferox-a7"), "Micrófono por Moonlight");
-    assert.equal(await a.titulo("s1", t, "ferox-c2"), "Micrófono por Moonlight");
+    const t = { custom: "trama-3fa9", primero: PRIMERO };
+    assert.equal(await a.titulo("s1", t, "ferox-a7", "mic por Moonlight"), "mic por Moonlight");
+    assert.equal(await a.titulo("s1", t, "ferox-c2"), "mic por Moonlight");
     await a.vaciar();
   }));
 
@@ -31,8 +31,8 @@ test("un nombre de código ya guardado como manual se descarta; el /rename no", 
   carpeta(async (ruta) => {
     await writeFile(ruta, JSON.stringify({ version: 1, fijos: { s2: { titulo: "trama-cc", fase: "manual" }, s3: { titulo: "el del mic", fase: "manual" } } }));
     const a = almacenTitulos(ruta, escribir);
-    const t = { custom: "trama-58a0", ai: "Riel nuevo", primero: PRIMERO };
-    assert.equal(await a.titulo("s2", t, "servicios-02"), "Riel nuevo");
+    const t = { custom: "trama-58a0", primero: PRIMERO };
+    assert.equal(await a.titulo("s2", t, "servicios-02", "riel nuevo"), "riel nuevo");
     assert.equal(await a.titulo("s3", t, "servicios-02"), "el del mic");
     // Un /rename con forma de código es de la persona: está en el transcript.
     assert.equal(await a.titulo("s4", { ...t, custom: "release-02" }, "ferox-a7"), "release-02");
@@ -43,10 +43,10 @@ test("un nombre de código ya guardado como manual se descarta; el /rename no", 
 test("la conversación sigue en otro session_id: el nombre puesto a mano va con ella", () =>
   carpeta(async (ruta) => {
     const a = almacenTitulos(ruta, escribir);
-    await a.titulo("viejo", { custom: "el del mic", ai: null, primero: PRIMERO }, "trama-aaaa");
+    await a.titulo("viejo", { custom: "el del mic", primero: PRIMERO }, "trama-aaaa");
     await a.heredar("viejo", "nuevo");
     await a.vaciar();
     const b = almacenTitulos(ruta, escribir);
-    assert.equal(await b.titulo("nuevo", { custom: "trama-bbbb", ai: "Otra cosa", primero: PRIMERO }, "ferox-a7"), "el del mic");
+    assert.equal(await b.titulo("nuevo", { custom: "trama-bbbb", primero: PRIMERO }, "ferox-a7", "otra cosa"), "el del mic");
     await b.vaciar();
   }));

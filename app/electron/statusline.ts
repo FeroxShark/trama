@@ -18,9 +18,9 @@ import { lideresApp, procDe, transcriptDe, transcriptDsh, transcriptFamilia, tra
 import { claseDeModelo, familiaDeModelo } from "./modelos-config.js";
 import { real, registro, rutasDeBarra, vivosDe, type Proyecto } from "./registro.js";
 import { sesiones, type Sesion } from "./sesiones.js";
-import { cargarGenerados, generadoDe, generarSiHaceFalta } from "./titulo-chat.js";
+import { nombreDePedidos } from "./nombre-corto.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
-import { creadoEn, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
+import { creadoEn, nombresDe, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
 import { hayClaves, leerClavesSync } from "./claves.ts";
 import { cuposActuales, cuposLeyendo, lecturaClaudeDeCupos, type SuscripcionCupo } from "./cupos.js";
 import { modelosNim, TOPE_NIM_MIN } from "./nvidia-nim.ts";
@@ -165,13 +165,11 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   const clase = modelo ? claseDeModelo(modelo) : "claude";
   const archivo = cwd === null ? (clase === "gemini" ? transcriptGemini(sid) : clase === "dsh" ? transcriptDsh(sid) : clase === "opencode" ? transcriptOpencode(sid) : clase === "codex" ? transcriptCodex(sid) : transcriptPorDefecto(sid)) : (await transcriptFamilia(sid, familiaDeModelo(modelo ?? "claude"), cwd).catch(() => null)) ?? (await transcriptDe(sid, cwd).catch(() => null));
   const t = await temaDe(sid, archivo);
-  // El título corto de Haiku, si ya llegó; mientras tanto (o sin modelo) vale el recorte del primer mensaje (`tituloCorto`).
-  await cargarGenerados();
-  generarSiHaceFalta(sid, t, sesion);
-  // Lo ya mostrado no se recalcula (titulo-estable.ts): un /rename lo reemplaza, un título automático mejor sólo si todavía era el recorte.
+  // La «tarea corta» del primer pedido que sirva (nombre-corto.ts); lo ya fijado no se recalcula (titulo-estable.ts).
+  const corto = nombreDePedidos(t.pedidos ?? [], regs.flatMap(nombresDe));
   // El renombre hecho desde Trama sale del motor: así se ve igual en la otra máquina, que no lee nuestro `nombres.json`.
   const aMano = (await nombresChats.leer()).titulos[sid];
-  return { nombre: aMano || tituloDeRama(await titulosFijos.titulo(sid, t, sesion, generadoDe(sid)), origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
+  return { nombre: aMano || tituloDeRama(await titulosFijos.titulo(sid, t, sesion, corto), origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
 }
 
 

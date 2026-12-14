@@ -52,7 +52,7 @@ import { cuentasClaude } from "./uso-cuentas.ts";
 import { leerUmbrales } from "./contexto.js";
 import { iconosDe } from "./iconos.js";
 import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
-import { nombresChats } from "./titulo-fijo.js";
+import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { almacenPendientes } from "./pendientes.js";
 import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias } from "./preferencias.js";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
@@ -1895,7 +1895,9 @@ export function armarNucleo() {
   };
   manejar("historialChats:listar", async () => {
     const { vistas, hechos } = await vistasHistorial();
-    return armarHistorial(vistas, hechos);
+    // Un chat que sale de la barra se sigue llamando como se llamaba.
+    await titulosFijos.cargar();
+    return armarHistorial(vistas.map((v) => ({ ...v, titulo: titulosFijos.visto(v.sid) ?? v.titulo })), hechos);
   });
   manejar("historialChats:borrar", (_e, sid: unknown) =>
     borrarDelHistorial(sid, {

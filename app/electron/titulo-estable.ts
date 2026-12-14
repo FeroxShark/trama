@@ -1,17 +1,14 @@
-// El título de un chat (líder) que ya se mostró no cambia solo. `tituloLider` (tema.ts) lo recalcula en cada lectura del
-// transcript, y su entrada cambia sola: Claude Code reescribe su `ai-title`, llega el generado por Haiku, un transcript
-// ilegible un instante o releído tras un reinicio da otra cosa, y la barra se ve distinta ("los nombres se movieron").
-// Acá se guarda, por sesión, lo que se mostró (`titulos-fijos.json`, estado de la app):
-//   - `manual`: lo puesto a mano en Claude Code (`/rename`, el `name` de la sesión). Manda sobre todo lo inferido, se vuelve a
-//     leer en cada vuelta (un /rename nuevo lo reemplaza) y, si por un instante no se lo ve (la sesión murió, el transcript no
-//     se pudo leer), se sigue mostrando: lo puesto a mano no se pierde ni cae al título automático.
-//   - `provisorio`: el recorte del primer mensaje (`tituloCorto`). Lo único que lo reemplaza es el primer título "bueno".
-//   - `final`: el de Claude Code (`ai-title`) o el generado. Ya no se recalcula nunca más.
-// El rename hecho desde Trama vive aparte (`nombres.json`, `titulos`) y gana en la barra sobre todo esto.
-// Sin imports locales salvo tema.ts (el archivo y su escritura atómica llegan por parámetro): lo prueba
-// `tests/titulo-estable.test.ts`.
+// El título de un chat (líder) que ya se mostró no cambia solo. Lo que dice un transcript cambia solo (Claude Code reescribe su
+// `ai-title`, un transcript ilegible un instante o releído tras un reinicio da otra cosa) y la barra se veía distinta. Acá se
+// guarda, por sesión, lo que se mostró (`titulos-fijos.json`, estado de la app):
+//   - `manual`: lo puesto a mano en Claude Code (`/rename`, el nombre de sesión que eligió la persona). Manda sobre todo, se
+//     vuelve a leer en cada vuelta (un /rename nuevo lo reemplaza) y, si por un instante no se lo ve, se sigue mostrando.
+//   - `provisorio`: mientras ningún mensaje alcanza para nombrar el chat (un «hola»), el recorte del primero (`tituloCorto`).
+//   - `final`: la «tarea corta» del primer pedido que sirva (`nombre-corto.ts`). No se regenera nunca.
+// El rename hecho desde Trama vive aparte (`nombres.json`, `titulos`) y gana sobre todo esto.
+// El archivo y su escritura atómica llegan por parámetro: lo prueba `tests/titulo-estable.test.ts`.
 import { readFile } from "node:fs/promises";
-import { nombreDeCodigo, nombreInterno, type Tema, tituloLider } from "./tema.ts";
+import { nombreDeCodigo, nombreInterno, type Tema, tituloCorto } from "./tema.ts";
 
 export type Fase = "manual" | "provisorio" | "final";
 export type Fijo = { titulo: string; fase: Fase };
@@ -24,21 +21,19 @@ export const manualDe = (t: Pick<Tema, "custom">, sesion: string): string | null
 
 /**
  * Qué título mostrar y qué hay que guardar (`fijar`, o `null` si ya está guardado). Puro.
- * `fijo`: lo que se mostró antes. `generado`: el de Haiku, si ya llegó.
+ * `fijo`: lo que se mostró antes. `corto`: la «tarea corta» de sus pedidos, si ya hay uno que sirva.
  */
-export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "ai" | "primero">, sesion: string, generado?: string | null): { titulo: string; fijar: Fijo | null } {
+export function decidirTitulo(fijo: Fijo | undefined, t: Pick<Tema, "custom" | "primero">, sesion: string, corto?: string | null): { titulo: string; fijar: Fijo | null } {
   // Lo guardado como «a mano» que en realidad era un nombre de código (de antes de distinguirlos) no vale.
   if (fijo?.fase === "manual" && nombreDeCodigo(fijo.titulo)) fijo = undefined;
-  if (nombreDeCodigo(sesion)) sesion = "";
   const manual = manualDe(t, sesion);
   if (manual) return { titulo: manual, fijar: fijo?.fase === "manual" && fijo.titulo === manual ? null : { titulo: manual, fase: "manual" } };
-  // Lo puesto a mano que dejó de verse no vuelve a lo automático.
+  // Lo puesto a mano que dejó de verse no vuelve a lo automático, y lo automático no se regenera.
   if (fijo && (fijo.fase === "manual" || fijo.fase === "final")) return { titulo: fijo.titulo, fijar: null };
-  const calculado = tituloLider(t, sesion, generado);
-  const bueno = !!(t.ai || generado);
-  if (!calculado) return { titulo: fijo?.titulo ?? "", fijar: null };
-  if (fijo && !bueno) return { titulo: fijo.titulo, fijar: null };
-  return { titulo: calculado, fijar: { titulo: calculado, fase: bueno ? "final" : "provisorio" } };
+  if (corto) return { titulo: corto, fijar: { titulo: corto, fase: "final" } };
+  if (fijo) return { titulo: fijo.titulo, fijar: null };
+  const recorte = t.primero ? tituloCorto(t.primero) : "";
+  return { titulo: recorte, fijar: recorte ? { titulo: recorte, fase: "provisorio" } : null };
 }
 
 const VERSION = 1;
@@ -95,9 +90,9 @@ export function almacenTitulos(archivo: string, escribir: (archivo: string, text
 
   return {
     /** El título a mostrar para `sid`, guardando lo que haga falta. */
-    async titulo(sid: string, t: Pick<Tema, "custom" | "ai" | "primero">, sesion: string, generado?: string | null): Promise<string> {
+    async titulo(sid: string, t: Pick<Tema, "custom" | "primero">, sesion: string, corto?: string | null): Promise<string> {
       const f = await cargar();
-      const r = decidirTitulo(f[sid], t, sesion, generado);
+      const r = decidirTitulo(f[sid], t, sesion, corto);
       if (r.fijar && seguro) {
         f[sid] = r.fijar;
         if (fijos) guardar(f);
