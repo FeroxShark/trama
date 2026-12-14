@@ -53,7 +53,8 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { Fila, FilaLider, PliegueTerminados } = await import("../src/barra/Fila.tsx");
-const { Carpeta, despliegueDeLista, leerAperturas } = await import("../src/barra/Barra.tsx");
+const { Carpeta, FiltroLista, accionesFiltro, cabecerasDeLista, despliegueDeLista, leerAperturas } = await import("../src/barra/Barra.tsx");
+const { filasVisibles } = await import("../src/barra/arbol.ts");
 const { fichasRiel } = await import("../src/barra/riel-lista-logica.ts");
 const { pintorCache, pintorDura, pintorEdad, pintorHace } = await import("../src/tiempo.ts");
 cambiarIdioma("es");
@@ -374,21 +375,79 @@ const sinJefe = (h: Hilo, terminado = false): Rama => {
   return { tipo: "sinjefe", clave: "sinjefe:atlas", lider: null, vivas: terminado ? [] : items, viejas: terminado ? items : [] };
 };
 const quieto: Rama = { tipo: "lider", clave: "lider:s-inventado", lider: lider(), vivas: [], viejas: [] };
-const pintaCarpeta = (ramas: Rama[], { guardado = "{}", buscando = false, ver = null, seleccion = null }: {
-  guardado?: string; buscando?: boolean; ver?: Resumen | null; seleccion?: string | null;
+const pintaCarpeta = (ramas: Rama[], { guardado = "{}", buscando = false, ver = null, seleccion = null, solo = false, apagado = false, plegadoEnFiltro = false }: {
+  guardado?: string; buscando?: boolean; ver?: Resumen | null; seleccion?: string | null; solo?: boolean; apagado?: boolean; plegadoEnFiltro?: boolean;
 } = {}) => {
   const g = { proyecto: "atlas", ramas, espera: [], dormidos: [], cuenta: ramas.length };
-  const [ficha] = fichasRiel([g], { integrar: new Set() });
+  const [ficha] = fichasRiel([g], { integrar: new Set() }, { conResultados: apagado ? new Set() : null });
   const desplegada = despliegueDeLista([g], new Map([[g.proyecto, ficha]]), leerAperturas(guardado), new Set(), {
-    buscando, ver, seleccion, filtroProy: null, ahora: AHORA,
+    buscando, ver, seleccion, filtroProy: solo ? "atlas" : null, plegadoEnFiltro, ahora: AHORA,
   });
   return renderToStaticMarkup(h(Carpeta, {
-    g, ficha, desplegada, viendo: false, liderActivo: null, virtual: false, conTerminados: buscando, buscando, filtrando: !!ver,
+    g, ficha, desplegada, solo, alFiltrar: noop, viendo: false, liderActivo: null, virtual: false, conTerminados: buscando, buscando, filtrando: !!ver,
     alAbrirLider: noop, alCerrarLider: noop, alSettleLider: noop, alAlternar: noop, alPlegar: noop, alNueva: noop,
     fila: (it) => h("li", null, it.h.tarea), workersPlegados: () => false, resueltos: new Set(), mueve: true,
     claude: [], archivados: [], alAbrirClaude: async () => null, alDesarchivar: async () => null,
   }));
 };
+
+test("el filtro abre sólo su proyecto y se puede plegar sin cambiar lo guardado", () => {
+  const grupos = ["atlas", "eco", "brote"].map((proyecto) => ({
+    proyecto, ramas: [sinJefe(hilo("trabajando", { id: proyecto, proyecto }))], espera: [], dormidos: [], cuenta: 1,
+  }));
+  const fichas = fichasRiel(grupos, { integrar: new Set() }, { extras: ["archivo"] });
+  const guardado = leerAperturas('{"atlas":false,"eco":true,"brote":false,"archivo":true}');
+  const vista = { seleccion: null, buscando: false, filtroProy: null, ver: null, ahora: AHORA };
+  const todas = () => despliegueDeLista(grupos, cabecerasDeLista(fichas, grupos, ["archivo"]), guardado, new Set(), vista);
+  const abiertos = (ver: (p: string) => boolean) => fichas.map((f) => f.proyecto).filter(ver);
+  assert.deepEqual(abiertos(todas()), ["eco", "archivo"]);
+  const cabeceras = cabecerasDeLista(fichas, [grupos[0]], []);
+  assert.deepEqual([...cabeceras.values()].map((f) => f.apagado), [false, true, true, true]);
+  const filtrar = (plegadoEnFiltro: boolean) => despliegueDeLista([grupos[0]], cabeceras, guardado, new Set(), {
+    ...vista, filtroProy: "atlas", plegadoEnFiltro,
+  });
+  assert.deepEqual(abiertos(filtrar(false)), ["atlas"]);
+  assert.deepEqual(abiertos(filtrar(true)), []);
+  assert.deepEqual(abiertos(todas()), ["eco", "archivo"]);
+  const arbol = { carpetas: grupos, activas: [], cerrados: [], aCargo: new Set<string>(), lideres: new Map(), decididas: new Map() };
+  for (const filtro of [{ buscando: true }, { ver: "corriendo" as const }]) {
+    const ver = despliegueDeLista(grupos, cabeceras, new Map([["eco", true]]), new Set(), { ...vista, ...filtro });
+    assert.deepEqual(filasVisibles(arbol, ver, false).map((f) => f.h.id), ["atlas"]);
+  }
+});
+
+test("la cabecera separa el botón de filtro del pliegue y conserva el nombre accesible al activarlo", () => {
+  const normal = pintaCarpeta([quieto]);
+  assert.match(normal, /<\/button><button [^>]*class="proy-filtro" aria-label="Ver sólo este proyecto" aria-pressed="false"/);
+  const activa = pintaCarpeta([quieto], { solo: true, plegadoEnFiltro: true });
+  assert.match(activa, /aria-expanded="false"/);
+  assert.match(activa, /class="proy-filtro" aria-label="Ver sólo este proyecto" aria-pressed="true" data-tip="Ver todos los proyectos".*lucide-funnel-x/);
+  const sinResultados = pintaCarpeta([], { buscando: true, apagado: true, guardado: '{"atlas":true}' });
+  assert.match(sinResultados, /data-apagado="".*aria-expanded="false" aria-disabled="true"/);
+  assert.doesNotMatch(sinResultados, /proy-cuerpo/);
+});
+
+test("«Ver todos» quita el proyecto y el resumen, también cuando se combinaron desde el riel", () => {
+  let proyecto: { proyecto: string; plegado: boolean } | null = null;
+  let ver: Resumen | null = "corriendo";
+  const acciones = accionesFiltro(null, (p) => { proyecto = p; }, (v) => { ver = v; });
+  const pintar = () => FiltroLista({ proyecto: proyecto?.proyecto ?? null, ver, alTodos: acciones.verTodos });
+  assert.match(renderToStaticMarkup(pintar()), />Corriendo<.*>Ver todos</);
+  acciones.filtrarProyecto("atlas");
+  const renglon = pintar()!;
+  assert.match(renderToStaticMarkup(renglon), />Sólo atlas · Corriendo</);
+  renglon.props.children[1].props.onClick();
+  assert.equal(proyecto, null);
+  assert.equal(ver, null);
+  assert.equal(pintar(), null);
+  acciones.alternarProyecto("eco");
+  assert.deepEqual(proyecto, { proyecto: "eco", plegado: false });
+  assert.match(renderToStaticMarkup(pintar()), />Sólo eco</);
+  for (const k of ["riel.verSolo", "riel.soloProyecto", "riel.verTodos"] as const) {
+    assert.ok(es[k] && en[k]);
+    assert.deepEqual(es[k].match(/\{\w+\}/g), en[k].match(/\{\w+\}/g));
+  }
+});
 
 test("cabecera: el monograma, el estado con su ícono, el detalle, el contador y el reloj de la ficha", () => {
   const html = pintaCarpeta([sinJefe(hilo("trabajando"))]);

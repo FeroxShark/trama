@@ -583,6 +583,40 @@
 .historial-abrir + .orden {
   margin-left: 0;
 }
+.filtro-lista {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1-5) var(--esp-1) var(--esp-3);
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.filtro-lista > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.filtro-lista > button {
+  flex: none;
+  min-height: var(--alto-chip);
+  margin-left: auto;
+  padding: 0 var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--acento);
+}
+.filtro-lista > button:is(:hover, :focus-visible) {
+  background: var(--capa-tile);
+}
+@media (pointer: coarse) {
+  .filtro-lista > button {
+    min-height: var(--alto-fila);
+    padding-inline: var(--esp-3);
+  }
+}
 
 /* --- La lista -------------------------------------------------------------- */
 .barra-col .lista {
@@ -791,6 +825,48 @@
 .proy-nueva:focus-visible {
   outline: 2px solid var(--azul);
   outline-offset: -2px;
+}
+/* Reservar el lugar evita que el nombre y las señales se corran al pasar el mouse. Tab llega aun en reposo. */
+.proy-filtro {
+  display: grid;
+  width: var(--alto-chip);
+  height: var(--alto-chip);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--apagado);
+  opacity: 0;
+  pointer-events: none;
+}
+.proy-cab:focus-within .proy-filtro {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .proy-cab:hover .proy-filtro {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: none) {
+  .proy-filtro {
+    display: none;
+  }
+}
+.proy-filtro:is(:hover, :focus-visible) {
+  background: var(--capa-tile);
+  color: var(--texto);
+}
+.proy-filtro[aria-pressed="true"] {
+  background: var(--acento-tinte);
+  color: var(--acento);
+}
+.proy-filtro:focus-visible,
+.filtro-lista > button:focus-visible {
+  outline-offset: calc(-1 * var(--esp-0-5));
 }
 
 /* --- Una línea por hilo: 28 px el líder, 26 px el worker -------------------- */

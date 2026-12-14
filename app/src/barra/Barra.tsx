@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, X, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Funnel, FunnelX, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -222,18 +222,53 @@ export function leerAperturas(crudo: string): Map<string, boolean> {
   return manual;
 }
 
+type FiltroProyecto = { proyecto: string; plegado: boolean };
+
+/** La ficha clásica se puede combinar con el resumen. El botón y el menú del árbol aíslan el proyecto. */
+export function accionesFiltro(
+  vigente: string | null,
+  setFiltroProy: (filtro: FiltroProyecto | null) => void,
+  setFiltroVer: (ver: Resumen | null) => void,
+) {
+  const verTodos = () => {
+    setFiltroProy(null);
+    setFiltroVer(null);
+  };
+  const filtrarProyecto = (proyecto: string | null) => {
+    setFiltroProy(proyecto === null ? null : { proyecto, plegado: false });
+  };
+  const alternarProyecto = (proyecto: string) => {
+    if (proyecto === vigente) return verTodos();
+    setFiltroVer(null);
+    filtrarProyecto(proyecto);
+  };
+  return { verTodos, filtrarProyecto, alternarProyecto };
+}
+
+/** Las cabeceras conservan su lugar aunque el árbol filtrado ya no tenga filas de ese proyecto. */
+export function cabecerasDeLista(
+  fichas: readonly FichaProyecto[],
+  grupos: readonly DatosCarpeta[],
+  extras: readonly string[],
+) {
+  const conResultados = new Set([...grupos.map((g) => g.proyecto), ...extras]);
+  return new Map(fichas.map((f) => [f.proyecto, conResultados.has(f.proyecto) ? f : { ...f, apagado: true }]));
+}
+
 /** La cabecera y el recorrido del teclado usan la misma decisión. Los pliegues internos conservan sus reglas al filtrar. */
 export function despliegueDeLista(
   grupos: readonly DatosCarpeta[],
   fichas: ReadonlyMap<string, FichaProyecto>,
   aperturas: ReadonlyMap<string, boolean>,
   pliegues: ReadonlySet<string>,
-  vista: Omit<Parameters<typeof proyectoAbierto>[2], "manual">,
+  vista: Omit<Parameters<typeof proyectoAbierto>[2], "manual"> & { plegadoEnFiltro?: boolean },
 ) {
   const carpetas = new Map(grupos.map((g) => [g.proyecto, g]));
   const colapsados = new Set<string>();
   for (const [p, ficha] of fichas) {
-    if (!proyectoAbierto(ficha, carpetas.get(p), { ...vista, manual: aperturas.get(p) })) colapsados.add(p);
+    // El filtro abre su proyecto una vez. Plegarlo mientras se mira no pisa lo guardado para la lista completa.
+    const manual = p === vista.filtroProy ? !vista.plegadoEnFiltro : aperturas.get(p);
+    if (ficha.apagado || !proyectoAbierto(ficha, carpetas.get(p), { ...vista, manual })) colapsados.add(p);
   }
   const internos = { buscando: vista.buscando, filtrando: !!vista.ver, filtroProy: vista.filtroProy, colapsados, pliegues };
   return (k: string) => k.includes(":") ? estaDesplegada(k, internos) : !colapsados.has(k);
@@ -427,7 +462,7 @@ export function Barra() {
   const [memoria, setMemoria] = useState(false);
   // «Borrar proyecto…»: el diálogo abierto para un proyecto (slug). En la captura `borrar-proyecto` nace abierto.
   const [borrando, setBorrando] = useState<{ slug: string; origen: HTMLElement | null } | null>(MODO.captura === "borrar-proyecto" ? { slug: "atlas", origen: null } : null);
-  const [filtroProy, setFiltroProy] = useState<string | null>(null);
+  const [filtroProy, setFiltroProy] = useState<FiltroProyecto | null>(null);
   const [filtroVer, setFiltroVer] = useState<Resumen | null>(null);
   // El riel ancho (lista con palabras) o angosto (fichas): se recuerda entre reinicios. Capturas: `HILOS_VARIANTE=riel-angosto`.
   const [modoRiel, setModoRiel] = useState<ModoRiel>(() => (MODO.datosFijos ? (MODO.variante?.includes("riel-angosto") ? "angosto" : "ancho") : leerModo()));
@@ -794,8 +829,15 @@ export function Barra() {
       }),
     [arbolSinBuscar, buscando, arbol, archivadosHallados, ctxResumen, extrasRiel, nombres.titulos],
   );
+  // La búsqueda también encuentra proyectos que sólo tienen hilos cerrados y no figuran en el riel.
+  const fichasLista = useMemo(() => {
+    if (!buscando) return fichas;
+    const conocidas = new Set(fichas.map((f) => f.proyecto));
+    const faltan = arbol.carpetas.filter((g) => !conocidas.has(g.proyecto));
+    return [...fichas, ...fichasRiel(faltan, ctxResumen, { titulos: nombres.titulos })];
+  }, [buscando, fichas, arbol, ctxResumen, nombres.titulos]);
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
-  const filtroVigente = filtroProy !== null && fichas.some((x) => x.proyecto === filtroProy) ? filtroProy : null;
+  const filtroVigente = filtroProy && fichasLista.some((x) => x.proyecto === filtroProy.proyecto) ? filtroProy.proyecto : null;
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
   const arbolVisto = useMemo(() => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, ctxResumen), [arbol, filtroVigente, verVigente, ctxResumen]);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
@@ -821,18 +863,13 @@ export function Barra() {
   const sidActivo = activa?.startsWith(LIDER) && activa !== LIDER_NUEVO ? activa.slice(LIDER.length) : null;
   const deSub = deClaveSub(activa);
   const seleccion = sidActivo ?? deSub?.sid ?? (activa === LIDER_NUEVO ? null : activa);
-  const fichaPorProyecto = useMemo(() => {
-    const mapa = new Map(fichas.map((f) => [f.proyecto, f]));
-    // La búsqueda también encuentra proyectos que sólo tienen hilos cerrados y no figuran en el riel.
-    if (buscando) {
-      const faltan = grupos.filter((g) => !mapa.has(g.proyecto));
-      for (const f of fichasRiel(faltan, ctxResumen, { titulos: nombres.titulos })) mapa.set(f.proyecto, f);
-    }
-    return mapa;
-  }, [fichas, buscando, grupos, ctxResumen, nombres.titulos]);
+  const fichaPorProyecto = useMemo(() => cabecerasDeLista(fichasLista, grupos, extrasCC), [fichasLista, grupos, extrasCC]);
+  const grupoPorProyecto = useMemo(() => new Map(grupos.map((g) => [g.proyecto, g])), [grupos]);
   const desplegada = useMemo(
-    () => despliegueDeLista(grupos, fichaPorProyecto, aperturas, pliegues, { seleccion, buscando, filtroProy: filtroVigente, ver: verVigente, ahora: Math.floor(Date.now() / 1000) }),
-    [grupos, fichaPorProyecto, aperturas, pliegues, seleccion, buscando, filtroVigente, verVigente],
+    () => despliegueDeLista(grupos, fichaPorProyecto, aperturas, pliegues, {
+      seleccion, buscando, filtroProy: filtroVigente, plegadoEnFiltro: filtroProy?.plegado, ver: verVigente, ahora: Math.floor(Date.now() / 1000),
+    }),
+    [grupos, fichaPorProyecto, aperturas, pliegues, seleccion, buscando, filtroVigente, filtroProy, verVigente],
   );
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
@@ -934,12 +971,13 @@ export function Barra() {
 
   const alternar = useCallback((proyecto: string) => {
     const abrir = !ultimo.current.desplegada(proyecto);
+    if (proyecto === filtroVigente) return setFiltroProy({ proyecto, plegado: !abrir });
     setAperturas((s) => {
       const n = new Map(s).set(proyecto, abrir);
       guardar(CLAVE_COLAPSADOS, JSON.stringify(Object.fromEntries(n)));
       return n;
     });
-  }, [ultimo]);
+  }, [ultimo, filtroVigente]);
 
   const plegar = useCallback((clave: string) => {
     setPliegues((s) => {
@@ -992,6 +1030,8 @@ export function Barra() {
     },
     [abrir, abrirLider, ultimo],
   );
+
+  const { verTodos, filtrarProyecto, alternarProyecto } = accionesFiltro(filtroVigente, setFiltroProy, setFiltroVer);
 
   // Un renglón del resumen: filtra por lo suyo («Te necesita» además abre el primero); otra vez, quita el filtro.
   const alternarVer = (v: Resumen) => {
@@ -1937,7 +1977,7 @@ export function Barra() {
     const el = e.target as HTMLElement;
     const w = el.closest<HTMLElement>("[data-fila]");
     const l = el.closest<HTMLElement>("[data-lider]");
-    const c = el.closest<HTMLElement>("[data-carpeta]");
+    const c = el.closest(".proy-cab")?.querySelector<HTMLElement>("[data-carpeta]") ?? null;
     const de: MenuAbierto["de"] | null = w
       ? { tipo: "worker", id: w.dataset.fila! }
       : l
@@ -2335,7 +2375,7 @@ export function Barra() {
       borrar: tr(ocupado ? "menu.borrarOcupadoSeguro" : "menu.borrarSeguro"),
       descartar: tr("menu.descartarSeguro"),
     };
-    return ops.map((o) => ({
+    const items: ItemMenu[] = ops.map((o) => ({
       clave: o.a,
       texto: texto[o.a],
       seguro: o.confirmar ? seguro[o.a] : undefined,
@@ -2343,6 +2383,18 @@ export function Barra() {
       sub: o.a === "mover",
       alElegir: () => hacer(m, o),
     }));
+    if (de.tipo === "carpeta") {
+      items.splice(1, 0, {
+        clave: "filtrar",
+        texto: tr(de.proyecto === filtroVigente ? "riel.todoTip" : "riel.verSolo"),
+        alElegir: () => {
+          cerrarMenu();
+          abrirChats();
+          alternarProyecto(de.proyecto);
+        },
+      });
+    }
+    return items;
   };
 
   const fila = (it: Item, quieta?: boolean) => (
@@ -2412,15 +2464,12 @@ export function Barra() {
     cuentas={cuentasResumen}
     ver={verVigente}
     alVer={alternarVer}
-    alTodos={() => {
-      setFiltroProy(null);
-      setFiltroVer(null);
-    }}
+    alTodos={verTodos}
     filtro={filtroVigente}
     viendo={carpetaActiva ?? null}
     alFiltrar={(p) => {
       abrirChats();
-      setFiltroProy(p);
+      filtrarProyecto(p);
     }}
     alMenu={menuDeRiel}
     alOcultar={alternarBarra}
@@ -2511,12 +2560,6 @@ export function Barra() {
       </button>
     </div>
     <div className="resumen">
-      {verVigente ? (
-        <button type="button" className="chip-at pil filtro-res" data-filtro={verVigente} aria-label={tr("riel.quitarFiltro", { filtro: tr(`riel.res.${verVigente}`) })} onClick={() => setFiltroVer(null)}>
-          {tr(`riel.res.${verVigente}`)}
-          <X size={11} strokeWidth={3} aria-hidden="true" />
-        </button>
-      ) : null}
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
       <button
         type="button"
@@ -2547,6 +2590,7 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
+    <FiltroLista proyecto={filtroVigente === null ? null : nombreDeTira(filtroVigente)} ver={verVigente} alTodos={verTodos} />
   </div>
 
   <motion.div
@@ -2575,63 +2619,6 @@ export function Barra() {
       // Recién con los datos: si no, la primera carga entraría animada.
       <LoBuscado.Provider value={busqueda}>
       <AnimatePresence mode="popLayout" initial={false}>
-        {grupos.map((g) => (
-          <Carpeta
-            key={g.proyecto}
-            g={g}
-            ficha={fichaPorProyecto.get(g.proyecto)!}
-            viendo={g.proyecto === carpetaActiva}
-            liderActivo={activa}
-            alAbrirLider={abrirLider}
-            alCerrarLider={cerrarLider}
-            alSettleLider={settleLiderYa}
-            desplegada={desplegada}
-            alAlternar={alternar}
-            alPlegar={plegar}
-            fila={fila}
-            virtual={virtual}
-            conTerminados={buscando}
-            filtrando={!!verVigente}
-            resueltos={resueltosLista}
-            orden={nombres.orden}
-            recientes={recientes}
-            mueve={!buscando && !filtroVigente && !verVigente && !MODO.captura}
-            claude={buscando ? SIN_CONVS : (porCarpetaCC.get(g.proyecto) ?? SIN_CONVS)}
-            archivados={archivadosDe(g.proyecto)}
-            alDesarchivar={desarchivar}
-            workersPlegados={workersPlegados}
-            buscando={buscando}
-            alAbrirClaude={abrirClaude}
-            alNueva={nuevaAqui}
-          />
-        ))}
-        {extrasCC.map((k) => (
-          <Carpeta
-            key={k}
-            g={{ proyecto: k, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
-            ficha={fichaPorProyecto.get(k)!}
-            viendo={false}
-            liderActivo={activa}
-            alAbrirLider={abrirLider}
-            alCerrarLider={cerrarLider}
-            alSettleLider={settleLiderYa}
-            desplegada={desplegada}
-            alAlternar={alternar}
-            alPlegar={plegar}
-            fila={fila}
-            virtual={virtual}
-            conTerminados={buscando}
-            resueltos={resueltos}
-            mueve={false}
-            claude={buscando ? SIN_CONVS : (porCarpetaCC.get(k) ?? SIN_CONVS)}
-            archivados={archivadosDe(k)}
-            alDesarchivar={desarchivar}
-            workersPlegados={workersPlegados}
-            buscando={buscando}
-            alAbrirClaude={abrirClaude}
-            alNueva={nuevaAqui}
-          />
-        ))}
         {grupos.length === 0 && extrasCC.length === 0 ? (
           <motion.div
             key="vacio"
@@ -2644,6 +2631,42 @@ export function Barra() {
             {buscando ? (cerrados.length ? tr("barra.soloCerrados") : tr("barra.sinResultados")) : tr("barra.nadaActivo")}
           </motion.div>
         ) : null}
+        {[...fichaPorProyecto.values()].map((ficha) => {
+          const p = ficha.proyecto;
+          const g = grupoPorProyecto.get(p);
+          return (
+            <Carpeta
+              key={p}
+              g={g ?? { proyecto: p, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
+              ficha={ficha}
+              viendo={p === carpetaActiva}
+              solo={p === filtroVigente}
+              alFiltrar={alternarProyecto}
+              liderActivo={activa}
+              alAbrirLider={abrirLider}
+              alCerrarLider={cerrarLider}
+              alSettleLider={settleLiderYa}
+              desplegada={desplegada}
+              alAlternar={alternar}
+              alPlegar={plegar}
+              fila={fila}
+              virtual={virtual}
+              conTerminados={buscando}
+              filtrando={!!verVigente}
+              resueltos={resueltosLista}
+              orden={nombres.orden}
+              recientes={recientes}
+              mueve={!!g && !buscando && !filtroVigente && !verVigente && !MODO.captura}
+              claude={buscando || verVigente || ficha.apagado ? SIN_CONVS : (porCarpetaCC.get(p) ?? SIN_CONVS)}
+              archivados={ficha.apagado ? SIN_ARCHIVADOS : archivadosDe(p)}
+              alDesarchivar={desarchivar}
+              workersPlegados={workersPlegados}
+              buscando={buscando}
+              alAbrirClaude={abrirClaude}
+              alNueva={nuevaAqui}
+            />
+          );
+        })}
         {cerrados.length > 0 ? (
           <motion.div
             key="cerrados"
@@ -2982,6 +3005,18 @@ export function Barra() {
   );
 }
 
+/** El riel clásico permite elegir una ficha dentro del resumen. En ese caso se ven los dos filtros. */
+export function FiltroLista({ proyecto, ver, alTodos }: { proyecto: string | null; ver: Resumen | null; alTodos: () => void }) {
+  if (proyecto === null && ver === null) return null;
+  const etiqueta = [proyecto !== null && tr("riel.soloProyecto", { proyecto }), ver && tr(`riel.res.${ver}`)].filter(Boolean).join(" · ");
+  return (
+    <div className="filtro-lista">
+      <span role="status" data-tip={etiqueta}>{etiqueta}</span>
+      <button type="button" onClick={alTodos}>{tr("riel.verTodos")}</button>
+    </div>
+  );
+}
+
 type PropsCarpeta = {
   /** Lo pone AnimatePresence (popLayout). */
   ref?: Ref<HTMLElement>;
@@ -2996,6 +3031,8 @@ type PropsCarpeta = {
   alSettleLider: (id: string) => void;
   desplegada: (clave: string) => boolean;
   alAlternar: (proyecto: string) => void;
+  solo: boolean;
+  alFiltrar: (proyecto: string) => void;
   alPlegar: (clave: string) => void;
   fila: (item: Item, quieta?: boolean) => ReactNode;
   virtual: boolean;
@@ -3041,6 +3078,8 @@ export function Carpeta({
   alSettleLider,
   desplegada,
   alAlternar,
+  solo,
+  alFiltrar,
   alPlegar,
   fila,
   virtual,
@@ -3073,8 +3112,10 @@ export function Carpeta({
   const { estado, corriendo, detalle, desde } = ficha;
   const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
   const hilos = hilosCarpeta(g) + claude.length + archivados.length;
-  if (!hilos) return null;
-  const cuenta = tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: hilos });
+  if (!hilos && !ficha.apagado) return null;
+  const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: hilos });
+  // En táctil, sin data-tip sobre el nombre, mantener apretado abre el menú de la carpeta (tooltip.ts).
+  const tactil = esTactil();
   const palabra = estado === "quieto" ? tr("limpiar.estadoQuieto") : tr(`riel.estado.${estado}`);
   const marcha = corriendo ? tr("barra.enMarcha", { n: corriendo }) : "";
   const etiqueta = [
@@ -3097,19 +3138,29 @@ export function Carpeta({
       transition={RESORTE}
       className="proy"
       style={estiloProyecto(g.proyecto)}
+      data-apagado={ficha.apagado ? "" : undefined}
       data-viendo={viendo ? "" : undefined}
       data-mueve={mueve && g.proyecto !== GENERAL ? g.proyecto : undefined}
       data-grupo={mueve && g.proyecto !== GENERAL ? CARPETAS : undefined}
       aria-label={nombre}
     >
       <div className="proy-cab">
-        <button type="button" className="proy-nom" data-carpeta={g.proyecto} aria-expanded={abierto} aria-label={etiqueta} data-tip={etiqueta} onClick={() => alAlternar(g.proyecto)}>
+        <button
+          type="button"
+          className={ficha.apagado ? "proy-nom opacity-50" : "proy-nom"}
+          data-carpeta={g.proyecto}
+          aria-expanded={abierto}
+          aria-disabled={ficha.apagado || undefined}
+          aria-label={etiqueta}
+          data-tip={tactil ? undefined : etiqueta}
+          onClick={() => !ficha.apagado && alAlternar(g.proyecto)}
+        >
           <ChevronDown className="chevron" size={12} strokeWidth={2} aria-hidden="true" />
           <LogoCab proyecto={g.proyecto} titulo={titulo} otras={otras} />
           <span className="n" data-aqui={tr("barra.moverAqui")}>
             <Resalte texto={nombre} />
           </span>
-          <span className="proy-estado" data-estado={estado} data-tip={estado === "corre" && marcha ? marcha : undefined}>
+          <span className="proy-estado" data-estado={estado} data-tip={!tactil && estado === "corre" && marcha ? marcha : undefined}>
             {estado === "corre" ? <LoaderCircle size={13} aria-hidden="true" /> :
               estado === "quieto" ? <Moon size={12} aria-hidden="true" /> : <Glifo g={estado === "fallo" ? "falla" : "pide"} />}
             {estado === "corre" && corriendo ? tr("riel.estado.corriendoN", { n: corriendo }) : palabra}
@@ -3124,6 +3175,16 @@ export function Carpeta({
             {verQuietos ? tr("barra.verMenos") : tr("barra.verMas", { n: resto })}
           </button>
         ) : null}
+        <button
+          type="button"
+          className="proy-filtro"
+          aria-label={tr("riel.verSolo")}
+          aria-pressed={solo}
+          data-tip={tr(solo ? "riel.todoTip" : "riel.verSolo")}
+          onClick={() => alFiltrar(g.proyecto)}
+        >
+          {solo ? <FunnelX size={14} aria-hidden="true" /> : <Funnel size={14} aria-hidden="true" />}
+        </button>
         {alNueva && !otras ? (
           <button
             type="button"
@@ -3201,7 +3262,7 @@ export function Carpeta({
 function EnMarcha({ n }: { n: number }) {
   const frase = tr("barra.enMarcha", { n });
   return (
-    <span className="en-marcha" role="img" aria-label={frase} data-tip={frase}>
+    <span className="en-marcha" role="img" aria-label={frase} data-tip={esTactil() ? undefined : frase}>
       <LoaderCircle size={13} strokeWidth={2.4} aria-hidden="true" />
       {n}
     </span>
