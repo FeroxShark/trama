@@ -1463,7 +1463,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ramas.salud.revertida": "Se revirtió",
   "ramas.salud.bien_no": "Anotada como que salió mal",
   "ramas.salud.rc": "Los tests en main fallaron (rc {rc})",
-  "ramas.arreglar": "Mandar a verificar y arreglar",
+  "ramas.arreglar": "Arreglar",
   "ramas.arreglarQue": "Un líder nuevo en este proyecto encuentra qué se rompió y lo arregla con un worker (o revierte la integración)",
   "adjunto.adjuntar": "Adjuntar archivos",
   "adjunto.quitar": "Quitar",

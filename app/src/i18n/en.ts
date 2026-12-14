@@ -1475,7 +1475,7 @@ export const en = {
   "ramas.salud.revertida": "Reverted",
   "ramas.salud.bien_no": "Marked as gone wrong",
   "ramas.salud.rc": "Tests on main failed (rc {rc})",
-  "ramas.arreglar": "Send to verify and fix",
+  "ramas.arreglar": "Fix",
   "ramas.arreglarQue": "A new leader in this project finds what broke and fixes it with a worker (or reverts the merge)",
   "adjunto.adjuntar": "Attach files",
   "adjunto.quitar": "Remove",

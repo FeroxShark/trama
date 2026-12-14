@@ -1,4 +1,4 @@
-/* Ramas: filtros por veredicto, encabezados plegables y tarjetas compactas. Todo con ícono y texto, no sólo color. */
+/* Ramas: filtros, encabezados plegables y una línea por rama. Todo con ícono y palabra (o su texto en tooltip), no sólo color. */
 .pn-sr {
   position: absolute;
   width: 1px;
@@ -15,11 +15,6 @@
   flex-wrap: wrap;
   gap: var(--esp-2);
   margin: var(--esp-3) 0;
-}
-.pn-plegar:focus-visible,
-.pn-motivo:focus-visible {
-  outline: 2px solid var(--texto-3);
-  outline-offset: 2px;
 }
 .pn-h-plegable {
   display: flex;
@@ -54,72 +49,155 @@
   text-transform: none;
   letter-spacing: 0;
 }
-/* La tarjeta: título de hasta 2 líneas, chips, motivo de 1 línea y las acciones al costado. */
-.pn-rama {
-  align-items: flex-start;
+/* Cada rama, una línea: estado (ícono), título, commits, hora y botón. Lo demás, en tooltips y en el menú.
+   Los selectores arrancan en `.pn .pn-ramas` para ganarles a los de paneles-vidrio.css sin depender del orden de carga. */
+.pn .pn-ramas > li.pn-rama.pn-linea {
+  display: block;
+  min-height: var(--alto-fila);
+  margin: 0;
+  padding: var(--esp-1-5) 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
-.pn-tarea {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.pn .pn-ramas > li.pn-rama.pn-linea:not(:first-child) {
+  border-top-color: var(--capa-div);
 }
-.pn-estado {
+.pn-linea-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1-5) var(--esp-3);
+}
+.pn-est {
   display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  color: var(--apagado);
+}
+.pn-est[data-tono="ok"] {
+  background: var(--ok-tinte);
+  color: var(--ok);
+}
+.pn-est[data-tono="aviso"] {
+  background: var(--aviso-tinte);
+  color: var(--aviso);
+}
+.pn-est[data-tono="error"] {
+  background: var(--critico-tinte);
+  color: var(--critico);
+}
+/* El título se queda con lo que sobra y se corta con puntos; si el panel es angosto, los datos bajan de renglón. */
+.pn-linea-centro {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 8rem;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.pn .pn-ramas .pn-linea-centro > .pn-tarea {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto);
+}
+.pn-linea-centro > :not(.pn-tarea) {
+  flex: none;
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.pn-linea-centro > .pn-error {
+  min-width: 7rem;
+  flex: 0 100 auto;
+  overflow: hidden;
+  font-size: var(--letra-4);
+  text-overflow: ellipsis;
+}
+.pn-proy,
+.pn-verificando {
+  color: var(--apagado);
+}
+.pn-dato-n {
+  display: inline-flex;
+  min-width: 2.5rem;
+  flex: none;
   align-items: center;
   gap: var(--esp-1);
-  padding: 0 var(--esp-2);
-  border: 1px solid var(--borde-3);
-  border-radius: 999px;
-  font-size: var(--letra-3);
-  font-weight: 500;
-  line-height: 1.5;
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-/* El veredicto es una etiqueta, no un botón: sin borde ni fondo, chica y apagada (la acción es el botón de la derecha). */
+.pn-dato-hora {
+  min-width: 4.25rem;
+}
+/* Los botones de la fila miden lo mismo y el menú cae siempre en la misma columna. */
+.pn-linea .pn-acc {
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.pn .pn-ramas .pn-linea .pn-acc > .mini:not(.pn-mas-btn) {
+  min-width: 6rem;
+  justify-content: center;
+}
+/* Sin botón (trabajando) la columna no se corre: mide lo que «Integrar» más el menú. */
+.pn-linea .pn-acc[data-ancho] {
+  min-width: 9rem;
+}
+/* El primario sigue lleno también en una fila que pide atención. */
+.pn .pn-ramas .pn-linea .pn-acc > .mini.pn-primario:not(.pn-descartar) {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.pn-mas-hueco {
+  width: 2.625rem;
+  flex: none;
+}
+.pn-tip-titulo {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pn-tip-rama {
+  display: block;
+  color: var(--apagado);
+  overflow-wrap: anywhere;
+}
+/* El veredicto: ícono y palabra; el motivo, al tocarlo. */
 .pn-veredicto {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1);
-  color: var(--texto-5);
-  font-size: var(--letra-3);
-  line-height: 1.5;
-  cursor: default;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--apagado);
+  cursor: help;
 }
 .pn-sinverif {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1);
-  padding: 0 var(--esp-2);
-  border: 1px dashed var(--texto-5);
-  border-radius: 999px;
-  color: var(--texto-3);
-  font-size: var(--letra-3);
-  font-weight: 500;
-  line-height: 1.5;
+  color: var(--aviso);
 }
-.pn-motivo {
-  display: -webkit-box;
-  max-width: 100%;
-  margin-top: var(--esp-1);
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--texto-5);
-  font-size: var(--letra-4);
-  text-align: left;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  cursor: pointer;
-}
-.pn-motivo[data-largo] {
-  -webkit-line-clamp: unset;
-  line-clamp: unset;
-  color: var(--texto-3);
+.pn-plegar:focus-visible,
+.pn-veredicto:focus-visible,
+.pn-est:focus-visible,
+.pn-dato-n:focus-visible,
+.pn-linea-centro > [tabindex]:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
 }
 /* El pedido entero, al desplegar la rama: el brief tal cual (con sus saltos de línea), sin cortar. */
 .pn-pedido {
@@ -129,14 +207,6 @@
   line-height: 1.5;
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-/* La flecha del botón «Ver el pedido entero» da vuelta cuando está abierto (el texto también cambia: no sólo el ícono). */
-.pn-ver-pedido svg {
-  margin-right: var(--esp-1);
-  vertical-align: -1px;
-}
-.pn-ver-pedido[aria-expanded="true"] svg {
-  transform: rotate(180deg);
 }
 .pn-mas {
   position: relative;
@@ -164,11 +234,6 @@
 .pn-mas-it:focus-visible {
   background: var(--borde-1);
   color: var(--texto-1);
-}
-@media (max-width: 640px) {
-  .pn-acc {
-    flex-basis: 100%;
-  }
 }
 .pn-ramas-cab {
   flex-wrap: wrap;

@@ -11,7 +11,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, Eye, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
+import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, Clock, Eye, GitCommitHorizontal, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
 import { RESORTE } from "../barra/Fila";
 import { Reloj, tareaDe, tipoDe } from "../barra/piezas";
 import { errorCorto } from "../barra/arbol";
@@ -26,6 +26,8 @@ import { effortDe, fantasma, MODELO_DEFAULT, MODELOS_WORKER, modeloDe } from "..
 import { auditorCruzado, habilitadoParaAuditar } from "../../electron/auditor-cruzado";
 import { MODO } from "../modo";
 import { pintorHace } from "../tiempo";
+import type { Pintor } from "../reloj";
+import { Tooltip } from "../ui/apoyo";
 import { t as tr } from "../i18n";
 import { mensaje } from "../puente";
 import { pasoAuditar, pasoLider, pasoWorker } from "./PasoLanzar";
@@ -91,6 +93,19 @@ const guardarAnalisis = (a: Analisis) => {
 };
 
 const commits = (n: number) => tr(n === 1 ? "comun.commit" : "comun.commits", { n });
+
+/** La hora de la fila, corta («13 m», «1 h»): el ícono de reloj ya dice que es hace cuánto. Pasada una semana, la fecha. */
+const pintorCorto =
+  (desde: number): Pintor =>
+  (a) => {
+    const d = Math.max(0, a - desde);
+    const t = (n: number, u: "tiempo.unidadMinCorta" | "tiempo.unidadH" | "tiempo.unidadD", paso: number) => ({ texto: `${n} ${tr(u)}`, en: paso - (d % paso) });
+    if (d < 60) return { texto: `<1 ${tr("tiempo.unidadMinCorta")}`, en: 60 - d };
+    if (d < 3600) return t(Math.floor(d / 60), "tiempo.unidadMinCorta", 60);
+    if (d < 86400) return t(Math.floor(d / 3600), "tiempo.unidadH", 3600);
+    if (d >= 2 * 86400 && d < 7 * 86400) return t(Math.floor(d / 86400), "tiempo.unidadD", 86400);
+    return pintorHace(desde)(a);
+  };
 
 /** "Integrar solo lo seguro": lo que dice el main, y lo que cambia. */
 function useAuto(): [EstadoAuto | null, (si: boolean) => void] {
@@ -676,7 +691,8 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
   const rojo = salud?.rojo ? salud : null;
   // Lo que murió con commits: lo primero es retomarlo (integrar queda, pero no adelante).
   const murio = estado === "murio";
-  const hace = useMemo(() => pintorHace(vivo ? h.inicio : h.inicio + (h.duracion_s ?? 0)), [h, vivo]);
+  const desde = vivo ? h.inicio : h.inicio + (h.duracion_s ?? 0);
+  const hace = useMemo(() => pintorCorto(desde), [desde]);
   const t = tipoDe(h, estado);
   const err = error;
   const corto = err ? errorCorto(err) : null;
@@ -741,12 +757,53 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
           ? [botonActualizar(P), [botonIntegrar(M), descartar(M)]]
           : [botonIntegrar("mini"), [descartar(M)]];
   if (libre && h.rama) secundarias.push(botonAuditar(M));
-  const [largo, setLargo] = useState(false);
-  // El pedido entero sólo se muestra al desplegar, y sólo si el título no es ya el pedido.
+  // El pedido entero sólo se muestra al desplegar (desde el menú), y sólo si el título no es ya el pedido.
   const [verPedido, setVerPedido] = useState(false);
   const pedidoLargo = Boolean(h.tarea) && tituloDe(h) !== h.tarea;
-  const Ie = ICONO_E[estado];
+  // La fila es una sola línea: lo que no es la acción de la rama va al menú "más", también cuando no hay acciones.
+  const extras: ReactNode[] = [];
+  if (alVerAnalisis)
+    extras.push(
+      <button key="analisis" type="button" className={M} data-ver-analisis onClick={alVerAnalisis}>
+        {tr("ramas.verAnalisis")}
+      </button>,
+    );
+  if (pedidoLargo)
+    extras.push(
+      <button key="pedido" type="button" className={M} data-ver-pedido aria-expanded={verPedido} aria-controls={`pedido-${h.id}`} onClick={() => setVerPedido((x) => !x)}>
+        {tr(verPedido ? "ramas.ocultarPedido" : "ramas.verPedido")}
+      </button>,
+    );
+  const Ie = ICONO_E[estado] ?? CircleCheck;
   const Iv = juicio ? ICONO_V[juicio.veredicto] : null;
+  const malo = Boolean(rojo || err);
+  const tono = malo || t?.tipo === "fallo" ? "error" : t?.tipo === "nec" || t?.tipo === "falta" ? "aviso" : t?.tipo === "term" || salud ? "ok" : "neutro";
+  const IconoEstado = tono === "error" ? X : Ie;
+  const palabra = t?.texto ?? (salud ? tr(rojo ? `ramas.salud.${rojo.motivo}` : "cierre.integrado") : "");
+  const verificando = salud?.rojo === false && salud.verificando;
+  const accion = vivo ? null : auto ? (
+    <span className="pn-espera">{tr(auto === "integrando" ? "ramas.autoIntegrando" : "ramas.autoActualizando")}</span>
+  ) : enCurso ? (
+    <span className="pn-espera">{integrada ? tr("ramas.integrando") : "…"}</span>
+  ) : aviso ? (
+    <span className="pn-espera" data-sin-maquina>{tr(aviso.soloLectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: aviso.maquina })}</span>
+  ) : salud ? (
+    <>
+      {rojo ? (
+        <button type="button" className="mini pn-primario" data-arreglar data-tip={tr("ramas.arreglarQue")} onClick={arreglar}>
+          {tr("ramas.arreglar")}
+        </button>
+      ) : null}
+      {integrada ? (
+        <button type="button" className="mini" onClick={() => alActuar(h.id, "revertir")}>
+          {tr("ramas.deshacer")}
+        </button>
+      ) : null}
+    </>
+  ) : (
+    primario
+  );
+  const menu = [...(libre ? secundarias : []), ...extras];
   return (
     <motion.li
       ref={ref}
@@ -755,106 +812,102 @@ function FilaRama({ ref, h, estado, error, enCurso, auto, sola, salud, alArregla
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={RESORTE}
-      className="pn-rama"
+      className="pn-rama pn-linea"
       data-salud={salud ? (rojo ? "mal" : "bien") : undefined}
       data-atencion={t?.tipo === "fallo" || murio || rojo ? "fallo" : t?.tipo === "nec" ? "decision" : undefined}
     >
-      <div className="pn-rama-txt">
-        <button type="button" className="pn-tarea" data-id={h.id} data-tip={tr("ramas.abrir")} onClick={() => alAbrir(h.id)}>
-          {tituloDe(h)}
-        </button>
-        <div className="pn-chips">
-          {t ? (
-            <span className={`pn-estado c-${t.tipo}`}>
-              {Ie ? <Ie size={12} strokeWidth={2} aria-hidden="true" /> : null}
-              {t.texto}
-            </span>
-          ) : null}
+      <div className="pn-linea-fila">
+        <Tooltip texto={palabra}>
+          <span className="pn-est" data-tono={tono} tabIndex={0}>
+            <IconoEstado size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="pn-sr">{palabra}</span>
+          </span>
+        </Tooltip>
+        <div className="pn-linea-centro">
+          <Tooltip
+            texto={
+              <>
+                <span className="pn-tip-titulo">{tituloDe(h)}</span>
+                {h.rama ? <span className="pn-tip-rama">{h.rama}</span> : null}
+              </>
+            }
+          >
+            <button type="button" className="pn-tarea" data-id={h.id} onClick={() => alAbrir(h.id)}>
+              {tituloDe(h)}
+            </button>
+          </Tooltip>
+          {salud ? <span className="pn-proy">{nombreProy(h.proyecto)}</span> : null}
           {h.verificado === false && !vivo ? (
-            <span className="pn-sinverif" data-tip={tr("ramas.sinVerificarQue")}>
-              <ShieldAlert size={12} strokeWidth={2} aria-hidden="true" />
-              {tr("ramas.sinVerificar")}
-            </span>
+            <Tooltip texto={tr("ramas.sinVerificarQue")}>
+              <span className="pn-sinverif" tabIndex={0}>
+                <ShieldAlert size={12} strokeWidth={2} aria-hidden="true" />
+                {tr("ramas.sinVerificar")}
+              </span>
+            </Tooltip>
           ) : null}
           {juicio && Iv ? (
-            <span className="pn-veredicto" data-veredicto={juicio.veredicto}>
-              <Iv size={11} strokeWidth={2} aria-hidden="true" />
-              {tr("ramas.veredictoDe", { v: tr(`ramas.v.${juicio.veredicto}`).toLowerCase() })}
-            </span>
+            <Tooltip
+              alClic
+              texto={
+                <>
+                  <span className="pn-tip-titulo">{tr("ramas.veredictoDe", { v: tr(`ramas.v.${juicio.veredicto}`).toLowerCase() })}</span>
+                  {juicio.motivo}
+                </>
+              }
+            >
+              <button type="button" className="pn-veredicto" data-veredicto={juicio.veredicto} aria-label={tr("ramas.veredictoDe", { v: tr(`ramas.v.${juicio.veredicto}`).toLowerCase() })}>
+                <Iv size={11} strokeWidth={2} aria-hidden="true" />
+                {tr(`ramas.v.${juicio.veredicto}`)}
+              </button>
+            </Tooltip>
           ) : null}
-          {alVerAnalisis ? (
-            <button type="button" className="mini" data-ver-analisis onClick={alVerAnalisis}>
-              <Sparkles size={11} strokeWidth={1.8} aria-hidden="true" />
-              {tr("ramas.verAnalisis")}
-            </button>
+          {sola ? (
+            <Tooltip texto={tr("ramas.autoQue")}>
+              <span className="pn-auto" tabIndex={0}>{tr("ramas.autoBadge")}</span>
+            </Tooltip>
           ) : null}
-          {pedidoLargo ? (
-            <button type="button" className="mini pn-ver-pedido" data-ver-pedido aria-expanded={verPedido} aria-controls={`pedido-${h.id}`} onClick={() => setVerPedido((x) => !x)}>
-              <ChevronDown size={11} strokeWidth={1.8} aria-hidden="true" />
-              {tr(verPedido ? "ramas.ocultarPedido" : "ramas.verPedido")}
-            </button>
-          ) : null}
-        </div>
-        {pedidoLargo ? (
-          <p className="pn-pedido" id={`pedido-${h.id}`} hidden={!verPedido}>
-            {h.tarea}
-          </p>
-        ) : null}
-        <div className="pn-sub">
-          {salud ? (
-            <span className="pn-salud" data-tip={tr(rojo ? `ramas.salud.${rojo.motivo}` : salud.rojo === false && salud.verificando ? "ramas.salud.verificando" : "ramas.salud.bien")}>
-              {rojo ? <X size={12} strokeWidth={2.2} /> : <Check size={12} strokeWidth={2.2} />}
-            </span>
-          ) : null}
-          {salud ? <span>{nombreProy(h.proyecto)}</span> : null}
-          {h.commits ? <span>{commits(h.commits)}</span> : null}
-          <Reloj pintor={hace} />
-          {sola ? <span className="pn-auto" data-tip={tr("ramas.autoQue")}>{tr("ramas.autoBadge")}</span> : null}
-          {h.rama ? <span className="pn-mono">{h.rama}</span> : null}
-        </div>
-        {juicio?.motivo ? (
-          <button type="button" className="pn-motivo" aria-expanded={largo} data-largo={largo ? "" : undefined} onClick={() => setLargo((x) => !x)} data-tip={largo ? undefined : tr("ramas.verMotivo")}>
-            {juicio.motivo}
-          </button>
-        ) : null}
-        {rojo ? (
-          <div className="pn-error pn-rojo" data-tip={rojo.cola ?? (rojo.rc != null ? tr("ramas.salud.rc", { rc: rojo.rc }) : undefined)}>
-            {tr(`ramas.salud.${rojo.motivo}`)}
-          </div>
-        ) : salud?.rojo === false && salud.verificando ? (
-          <div className="pn-nota pn-verificando">{tr("ramas.salud.verificando")}</div>
-        ) : null}
-        {err ? (
-          <div className="pn-error" data-tip={corto !== err ? err : undefined}>
-            {corto}
-          </div>
-        ) : null}
-      </div>
-      {vivo ? null : auto ? (
-        <span className="pn-espera">{tr(auto === "integrando" ? "ramas.autoIntegrando" : "ramas.autoActualizando")}</span>
-      ) : enCurso ? (
-        <span className="pn-espera">{integrada ? tr("ramas.integrando") : "…"}</span>
-      ) : aviso ? (
-        <span className="pn-espera" data-sin-maquina>{tr(aviso.soloLectura ? "maquina.soloLectura" : "maquina.sinConexion", { maquina: aviso.maquina })}</span>
-      ) : salud ? (
-        <div className="pn-acc">
           {rojo ? (
-            <button type="button" className="mini pn-primario" data-arreglar data-tip={tr("ramas.arreglarQue")} onClick={arreglar}>
-              {tr("ramas.arreglar")}
-            </button>
+            <Tooltip texto={rojo.cola ?? (rojo.rc != null ? tr("ramas.salud.rc", { rc: rojo.rc }) : tr(`ramas.salud.${rojo.motivo}`))}>
+              <span className="pn-error pn-rojo" tabIndex={0}>
+                {tr(`ramas.salud.${rojo.motivo}`)}
+              </span>
+            </Tooltip>
+          ) : verificando ? (
+            <span className="pn-verificando">{tr("ramas.salud.verificando")}</span>
           ) : null}
-          {integrada ? (
-            <button type="button" className="mini" onClick={() => alActuar(h.id, "revertir")}>
-              {tr("ramas.deshacer")}
-            </button>
+          {err ? (
+            <Tooltip texto={err}>
+              <span className="pn-error" tabIndex={0}>
+                {corto}
+              </span>
+            </Tooltip>
           ) : null}
         </div>
-      ) : (
-        <div className="pn-acc">
-          {primario}
-          {secundarias.length ? <MenuMas>{secundarias}</MenuMas> : null}
+        {h.commits ? (
+          <Tooltip texto={commits(h.commits)}>
+            <span className="pn-dato-n" tabIndex={0}>
+              <GitCommitHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span aria-hidden="true">{h.commits}</span>
+              <span className="pn-sr">{commits(h.commits)}</span>
+            </span>
+          </Tooltip>
+        ) : (
+          <span className="pn-dato-n" aria-hidden="true" />
+        )}
+        <span className="pn-dato-n pn-dato-hora">
+          <Clock size={13} strokeWidth={1.8} aria-hidden="true" />
+          <Reloj pintor={hace} />
+        </span>
+        <div className="pn-acc" data-ancho={salud ? undefined : ""}>
+          {accion}
+          {menu.length && !enCurso && !auto ? <MenuMas>{menu}</MenuMas> : <span className="pn-mas-hueco" aria-hidden="true" />}
         </div>
-      )}
+      </div>
+      {pedidoLargo ? (
+        <p className="pn-pedido" id={`pedido-${h.id}`} hidden={!verPedido}>
+          {h.tarea}
+        </p>
+      ) : null}
     </motion.li>
   );
 }
