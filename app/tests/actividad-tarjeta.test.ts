@@ -1,5 +1,4 @@
-// La tarjeta de un líder trabajando (src/hilo/Actividad.tsx, dirección C · Anillo), estado por estado sobre su render, con datos inventados: el anillo con su
-// arco, un verbo y el detalle, varias herramientas a la vez, «Sin novedades», modelo y esfuerzo, el error abierto y un solo Parar (el de la caja).
+// La actividad de un líder con datos inventados: la línea plegada, sus detalles y el error a la vista.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
@@ -50,6 +49,8 @@ const { createElement: h } = await import("react");
 const { cambiarIdioma, t } = await import("../src/i18n/index.ts");
 const { pintorDura } = await import("../src/tiempo.ts");
 const { Actividad } = await import("../src/hilo/Actividad.tsx");
+const { Turno } = await import("../src/hilo/Turno.tsx");
+const { turnos } = await import("../src/hilo/turnos.ts");
 const { clasificar, clasificarPedido } = await import("../src/hilo/actividad-logica.ts");
 
 const AHORA = Math.floor(Date.now() / 1000);
@@ -81,17 +82,13 @@ const de = (html: string, clase: string) => {
 };
 const sinMarcas = (html: string) => html.replace(/<[^>]+>/g, " ");
 
-test("corriendo: un verbo, «en Bash», el comando en mono, Ver todo y el modelo con su familia", () => {
+test("corriendo: estado, reloj y último paso en un solo botón, plegado por defecto", () => {
   cambiarIdioma("es");
   const html = tarjeta({ hace: bash("tablero lista --abiertas", "Revisando workers y tablero") });
-  assert.equal(de(html, "tv-v"), "Corriendo un comando");
-  assert.equal(de(html, "tv-sub"), "en Bash");
-  assert.match(html, /class="tv-out" data-mono="">tablero lista --abiertas</);
+  const fila = /<button[^>]*data-linea-pasos[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "";
+  assert.match(fila, /Corriendo un comando.*aria-live="off".*en Bash · tablero lista --abiertas/);
   assert.match(html, /data-estado="corre"/);
-  assert.ok(sinMarcas(html).includes("Ver todo"));
-  assert.match(html, /class="tv-ver" aria-expanded="false"/);
-  assert.match(sinMarcas(html), /Opus 5\.5\s+high/);
-  assert.match(html, /class="tv-fam" data-familia="opus"/);
+  assert.doesNotMatch(html, /tv-tar|tv-cuerpo|tv-chips|Revisando workers y tablero|Opus 5\.5/);
 });
 
 test("el verbo no se repite y no queda un «Ran» suelto mientras sigue corriendo", () => {
@@ -104,30 +101,19 @@ test("el verbo no se repite y no queda un «Ran» suelto mientras sigue corriend
   cambiarIdioma("es");
 });
 
-test("el anillo: el arco gira con vida, con el color de la clase del ícono; quieto no gira", () => {
-  cambiarIdioma("es");
-  const vivo = tarjeta({ hace: bash("npm test", "Probando") });
-  assert.match(vivo, /class="tv-an" data-clase="comando"[^>]*><i class="tv-arco gira-arco"/);
-  const lee = tarjeta({ hace: { que: "herramienta", nombre: "Read", detalle: "/a/b.ts" } });
-  assert.match(lee, /data-clase="leer"/);
-  const quieto = tarjeta({ hace: bash("sleep 900", "Esperando"), quieto: Date.now() - 125_000 });
-  assert.match(quieto, /<i class="tv-arco"/);
-  assert.doesNotMatch(quieto, /gira-arco/);
-});
-
 test("pensando: un verbo y lo que piensa; nunca la salida cruda de un comando", () => {
   cambiarIdioma("es");
   const pensando = { que: "pensando" as const, nombre: null, detalle: null };
   const html = tarjeta({ hace: pensando, salida: { linea: "cauce-f2  corriendo  4 m", error: false }, razon: { lineas: [], pensando: "Miro el parser. Lo leo al cerrar el turno." } });
-  assert.equal(de(html, "tv-v"), "Pensando");
+  assert.match(sinMarcas(html), /Pensando/);
   assert.ok(html.includes("Lo leo al cerrar el turno."));
   assert.ok(!html.includes("cauce-f2"));
   const mudo = tarjeta({ hace: pensando, salida: { linea: "cauce-f2  corriendo  4 m", error: false } });
   assert.ok(!mudo.includes("cauce-f2"));
-  assert.doesNotMatch(mudo, /class="tv-out"/);
+  assert.doesNotMatch(mudo, /cauce-f2/);
 });
 
-test("varias herramientas a la vez: el círculo muestra el número, un resumen y una ficha con palabra por herramienta", () => {
+test("varias herramientas a la vez: una línea de resumen y las fichas con palabra al abrir", () => {
   cambiarIdioma("es");
   const paralelas = [
     { nombre: "Task", icono: "delegar" as const, estado: "espera" as const, detalle: "explorar" },
@@ -135,15 +121,10 @@ test("varias herramientas a la vez: el círculo muestra el número, un resumen y
     { nombre: "Grep", icono: "buscar" as const, estado: "listo" as const, detalle: "«x»" },
   ];
   const html = tarjeta({ hace: bash("npm test"), paralelas });
-  assert.equal(de(html, "tv-v"), "Esperando 3 cosas en paralelo");
-  assert.equal(de(html, "tv-sub"), "1 lista · 1 corriendo · 1 en espera");
-  assert.match(html, /<span class="tv-n">3<\/span>/);
-  assert.match(html, /data-clase="paralelo"/);
-  const texto = sinMarcas(html);
-  assert.ok(texto.includes("Subagente · en espera"));
-  assert.ok(texto.includes("Bash · corriendo"));
-  assert.ok(texto.includes("Grep · listo"));
-  assert.match(html, /class="tv-chips" aria-label="Herramientas en paralelo"/);
+  assert.match(sinMarcas(html), /Esperando 3 cosas en paralelo.*1 lista · 1 corriendo · 1 en espera/);
+  assert.doesNotMatch(html, /tv-chips|Subagente · en espera|explorar/);
+  const abierta = sinMarcas(tarjeta({ hace: bash("npm test"), paralelas, abierto: true }));
+  assert.match(abierta, /Subagente · en espera.*Bash · corriendo.*Grep · listo/);
 });
 
 test("un solo estado: sin «En curso» ni «Trabajando» escritos, y sin Parar en la tarjeta", () => {
@@ -158,41 +139,25 @@ test("un solo estado: sin «En curso» ni «Trabajando» escritos, y sin Parar e
 test("sin descripción: el mismo verbo, y la descripción va en «Ver todo»", () => {
   cambiarIdioma("es");
   const html = tarjeta({ hace: bash("npm test") });
-  assert.equal(de(html, "tv-v"), "Corriendo un comando");
+  assert.match(sinMarcas(html), /Corriendo un comando/);
   const con = tarjeta({ hace: bash("npm test", "Probando la barra"), abierto: true });
   assert.ok(con.includes("Probando la barra"));
 });
 
-test("con lo que devolvió el comando: Corrió un comando, el comando abajo y la salida sólo en «Ver todo»", () => {
+test("el resultado, el comando completo y el modelo con su cuenta quedan disponibles al abrir", () => {
   cambiarIdioma("es");
-  const html = tarjeta({ hace: bash("npm test", "Probando"), salida: { linea: "12 passing", error: false } });
-  assert.equal(de(html, "tv-v"), "Corrió un comando");
-  const fila = /class="tv-2"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? "";
-  assert.ok(!fila.includes("12 passing"));
-  assert.ok(html.includes("Salida: 12 passing"));
-});
-
-test("tokens y pasos van en el tooltip del pie, no a la vista", () => {
-  cambiarIdioma("es");
-  const html = tarjeta({ hace: bash("npm test", "Probando"), pasosN: 4, pasos: [leyo("a.ts", 3)] });
-  assert.match(html, /tv-modelo"[^>]*data-tip="1\.280 tokens · 4 pasos"/);
-  const fila = /class="tv-der">(.*?)class="tv-ver"/.exec(html)?.[1] ?? "";
-  assert.doesNotMatch(fila.replace(/data-tip="[^"]*"|aria-label="[^"]*"/g, ""), /1\.280 tokens/);
-});
-
-test("plegada no se llega con el teclado; abierta muestra el comando entero, los pasos y dice Ver menos", () => {
-  cambiarIdioma("es");
-  const hace = bash("npm test --reporter dot", "Probando");
-  const crudo = "npm test \\\n  --reporter dot";
-  const plegada = tarjeta({ hace, crudo, pasos: [leyo("a.ts", 3)], pasosN: 1 });
-  assert.match(plegada, /class="tv-cuerpo" inert=""/);
-  const abierta = tarjeta({ hace, crudo, pasos: [leyo("a.ts", 3)], pasosN: 1, abierto: true });
-  assert.doesNotMatch(abierta, /class="tv-cuerpo" inert/);
-  assert.match(abierta, /data-abierto=""/);
+  const hace = bash("npm test --reporter dot", "Probando la barra");
+  const datos = { hace, crudo: "npm test\n  --reporter dot", salida: { linea: "12 passing", error: false }, pasos: [leyo("a.ts", 3)], pasosN: 4 };
+  const plegada = tarjeta(datos);
+  assert.match(sinMarcas(plegada), /Corrió un comando/);
+  assert.doesNotMatch(plegada, /tv-cuerpo|12 passing|Probando la barra|a\.ts|Opus 5\.5/);
+  const abierta = tarjeta({ ...datos, abierto: true });
   assert.match(abierta, /aria-expanded="true"/);
-  assert.ok(abierta.includes("--reporter dot"));
-  assert.ok(abierta.includes("a.ts"));
-  assert.ok(sinMarcas(abierta).includes("Ver menos"));
+  assert.match(abierta, /class="tv-cuerpo">/);
+  assert.match(abierta, /npm test\n  --reporter dot/);
+  assert.match(abierta, /a\.ts/);
+  assert.match(abierta, /Salida: 12 passing/);
+  assert.match(abierta, /tv-modelo"[^>]*data-tip="1\.280 tokens · 4 pasos"/);
 });
 
 test("varias herramientas: «+N pasos» cuando los de atrás no entran", () => {
@@ -202,7 +167,7 @@ test("varias herramientas: «+N pasos» cuando los de atrás no entran", () => {
   assert.match(html, /class="tv-mas"/);
 });
 
-test("sin novedades: ámbar con la palabra, el arco quieto", () => {
+test("sin novedades: el estado mantiene el reloj y la leyenda", () => {
   cambiarIdioma("es");
   const html = tarjeta({ hace: bash("sleep 900", "Esperando"), quieto: Date.now() - 125_000 });
   assert.match(html, /data-estado="quieto"/);
@@ -215,11 +180,11 @@ test("sin novedades: ámbar con la palabra, el arco quieto", () => {
   cambiarIdioma("es");
 });
 
-test("un comando largo y callado no es un cuelgue: sigue como trabajando, con el arco girando y hace cuánto no sale nada", () => {
+test("un comando largo y callado conserva el estado y el tiempo sin salida en el detalle", () => {
   cambiarIdioma("es");
-  const html = tarjeta({ hace: bash("make build", "Compilando"), callado: Date.now() - 360_000 });
+  const html = tarjeta({ hace: bash("make build", "Compilando"), callado: Date.now() - 360_000, abierto: true });
   assert.match(html, /data-estado="corre"/);
-  assert.match(html, /gira-arco/);
+  assert.match(sinMarcas(html), /Corriendo un comando/);
   assert.doesNotMatch(html, /data-estado="quieto"/);
   assert.equal(pintorDura(AHORA - 360, () => `${t("hz.callado")} `)(AHORA).texto, "sin salida hace 6 m");
   cambiarIdioma("en");
@@ -229,9 +194,9 @@ test("un comando largo y callado no es un cuelgue: sigue como trabajando, con el
 
 test("un permiso: Te necesita, con qué", () => {
   cambiarIdioma("es");
-  const pide = { id: "p1", nombre: "Bash", detalle: "git push origin main", tipo: "permiso" };
-  const html = tarjeta({ act: clasificarPedido(pide as never), hace: bash("git push origin main") });
-  assert.equal(de(html, "tv-v"), "Te necesita");
+  const pide = { herramienta: "Bash", detalle: "git push origin main", plan: null, preguntas: null };
+  const html = tarjeta({ act: clasificarPedido(pide), hace: bash("git push origin main") });
+  assert.match(sinMarcas(html), /Te necesita.*git push origin main/);
   assert.match(html, /data-t="permiso"/);
   assert.doesNotMatch(html, /gira-arco/);
 });
@@ -250,9 +215,24 @@ test("falló: queda abierta con el error en palabras y su ícono, sin arco que g
   assert.doesNotMatch(html, /gira-arco/);
 });
 
-test("el pliegue: al irse deja de girar y lo marca para animar", () => {
+test("al cerrar el turno, la línea viva cede el lugar al resumen", () => {
+  assert.equal(tarjeta({ hace: bash("npm test", "Probando"), saliendo: true }), "");
+});
+
+test("dos turnos del líder: un resumen por turno, con duración y conversación a la vista", () => {
   cambiarIdioma("es");
-  const html = tarjeta({ hace: bash("npm test", "Probando"), saliendo: true });
-  assert.match(html, /data-saliendo=""/);
-  assert.doesNotMatch(html, /gira-arco/);
+  const ms = turnos([
+    { rol: "user", texto: "Primer pedido", herramientas: [] },
+    { rol: "assistant", texto: "Primero reviso", herramientas: ["Read: a.ts"] },
+    { rol: "assistant", texto: "Ahora pruebo", herramientas: ["Bash: npm test"] },
+    { rol: "assistant", texto: "Primera respuesta", herramientas: [] },
+    { rol: "user", texto: "Segundo pedido", herramientas: [] },
+    { rol: "assistant", texto: "", herramientas: ["Grep: ejemplo"] },
+    { rol: "assistant", texto: "Segunda respuesta", herramientas: [] },
+  ].map((m, i) => ({ ...m, rol: m.rol as "user" | "assistant", i, ts: new Date(i * 10000).toISOString(), modelo: null })));
+  const html = renderToStaticMarkup(ms.map((m) => m.tipo === "turno" ? h(Turno, { key: m.key, t: m, vivo: false, enCurso: false }) : m.tipo === "yo" ? m.texto : null));
+  assert.equal((html.match(/data-linea-pasos=""[^>]*aria-expanded="false"/g) ?? []).length, 2);
+  assert.match(sinMarcas(html), /Primer pedido.*Primero reviso.*Ahora pruebo.*Corrió un comando, leyó un archivo.*30 s.*Primera respuesta/);
+  assert.match(sinMarcas(html), /Segundo pedido.*Buscó una vez.*20 s.*Segunda respuesta/);
+  assert.doesNotMatch(html, /<ul|npm test|a\.ts/);
 });

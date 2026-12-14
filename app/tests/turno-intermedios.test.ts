@@ -1,5 +1,4 @@
-// Un turno con textos entre las herramientas: cada texto queda en la conversación, en orden, con sus herramientas plegadas en medio
-// (src/hilo/Turno.tsx, Intercalado; src/hilo/turnos.ts, `orden`). Sin DOM: se renderiza a texto con react-dom/server.
+// Un turno del líder conserva los textos intermedios en orden y pliega las herramientas en una sola línea.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFileSync } from "node:fs";
@@ -72,27 +71,25 @@ test("dos textos intermedios con herramientas en medio: los dos se ven, en orden
     const a = html.indexOf("Primero miro el log.");
     const b = html.indexOf("Se cae el test de migración, ahora miro la migración.");
     assert.ok(a >= 0 && b > a, "los dos textos intermedios están y en orden");
-    // Cada grupo de herramientas va entre su texto y el que sigue.
-    const g1 = html.indexOf("Corrió un comando");
-    const g2 = html.indexOf("Leyó un archivo, buscó una vez");
-    assert.ok(g1 > a && g1 < b, "el primer grupo va entre los dos textos");
-    assert.ok(g2 > b, "el segundo grupo va después del segundo texto");
   }
   const fin = pintar(dos);
-  assert.ok(fin.indexOf("Listo: el test esperaba la versión 7.") > fin.indexOf("Leyó un archivo"), "la respuesta va al final");
+  const resumen = fin.indexOf("Corrió un comando, leyó un archivo, buscó una vez");
+  assert.ok(resumen > fin.indexOf("Se cae el test de migración"));
+  assert.ok(fin.indexOf("Listo: el test esperaba la versión 7.") > resumen);
 });
 
-test("el trabajo sigue plegado: sin la lista de llamadas hasta abrirlo", () => {
+test("el trabajo se pliega en un botón por turno y se muestra al terminar", () => {
   const html = pintar(dos);
-  assert.equal((html.match(/<details/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /<details[^>]* open/);
+  assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
+  assert.match(html, /<button[^>]*data-linea-pasos=""[^>]*aria-expanded="false"/);
   assert.doesNotMatch(html, /<ul/);
+  assert.doesNotMatch(pintar(dos.slice(0, 3), true), /data-linea-pasos=|<ul/);
 });
 
-test("un solo texto (la respuesta): sigue siendo el trabajo en una línea y la respuesta", () => {
+test("un solo texto (la respuesta): una línea de resumen seguida de la respuesta", () => {
   const html = pintar([yo(0, "x", 1), el(1, "", ["Read: a"], 2), el(2, "Listo.", [], 3)]);
-  assert.equal((html.match(/<details/g) ?? []).length, 1);
-  assert.match(html, /Listo\./);
+  assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
+  assert.match(html, /Leyó un archivo.*2 s.*Listo\./);
 });
 
 test("turnos(): `orden` lleva cada texto con las herramientas que usó después, el que contesta incluido", () => {

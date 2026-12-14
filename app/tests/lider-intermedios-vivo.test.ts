@@ -1,5 +1,5 @@
 // El chat de un líder (src/hilo/Lider.tsx): cada texto que el modelo escribe entre herramientas queda en la conversación, en orden y con su
-// grupo plegado después, mientras el turno corre y al terminar. Con Claude razonando a la vista (`pensamiento`), `vivo.razona` prende
+// resumen plegado del turno al terminar. Con Claude razonando a la vista (`pensamiento`), `vivo.razona` prende
 // `razon` en el turno y antes el turno caía en `Lineal`: sólo se veía el último texto. Los eventos entran como del main, por un
 // `window.hilos` falso (como tests/vivo.test.ts), y se pintan con react-dom/server (como tests/turno-intermedios.test.ts).
 import assert from "node:assert/strict";
@@ -70,18 +70,22 @@ function pintar(ms: Mensaje[], enCursoAhora: boolean, razon: boolean) {
   return renderToStaticMarkup(h("div", null, h(Turno, { t, vivo: false, enCurso: enCursoAhora, razon })));
 }
 
-/** Los tres textos están, en orden, y cada grupo plegado va después de su texto y antes del siguiente. */
-function intercalados(html: string, conC: boolean) {
+/** Los textos se leen en orden. El resumen sólo reemplaza al estado en vivo cuando termina el turno. */
+function intercalados(html: string, conC: boolean, terminado = false) {
   const a = html.indexOf(A);
   const b = html.indexOf(B);
   assert.ok(a >= 0, "el primer texto sigue en el chat");
   assert.ok(b > a, "el segundo texto, después del primero");
-  const g1 = html.indexOf("Corrió 3 comandos");
-  const g2 = html.indexOf("Leyó 2 archivos");
-  assert.ok(g1 > a && g1 < b, "las 3 herramientas, entre el primer texto y el segundo");
-  assert.ok(g2 > b, "las 2 herramientas, después del segundo texto");
-  if (conC) assert.ok(html.indexOf(C) > g2, "el texto final, al final");
-  assert.doesNotMatch(html, /<details[^>]* open/, "los grupos siguen plegados");
+  if (conC) assert.ok(html.indexOf(C) > b, "el texto final, al final");
+  const resumen = "Corrió 3 comandos, leyó 2 archivos";
+  if (terminado) {
+    assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
+    assert.match(html, /aria-expanded="false"/);
+    assert.ok(html.indexOf(resumen) > b && html.indexOf(resumen) < html.indexOf(C));
+  } else {
+    assert.doesNotMatch(html, /data-linea-pasos=|Corrió 3 comandos|Leyó 2 archivos/);
+  }
+  assert.doesNotMatch(html, /<ul/);
 }
 
 test("turno EN CURSO de un líder con razonamiento: los textos intermedios no desaparecen", () => {
@@ -100,7 +104,7 @@ test("turno EN CURSO de un líder con razonamiento: los textos intermedios no de
   intercalados(pintar(mensajesVistos(PAG, enCurso(sid)), true, true), true);
 });
 
-test("turno TERMINADO (cargado del transcript): los tres textos, en orden, cada uno con sus herramientas", () => {
+test("turno TERMINADO (cargado del transcript): los tres textos, en orden, y un solo resumen", () => {
   cambiarIdioma("es");
   const el = (i: number, texto: string, herramientas: string[]): Mensaje => ({ i, rol: "assistant", texto, herramientas, ts: new Date((100 + i) * 1000).toISOString(), modelo: "claude-opus-5-5", pensado: "Pienso qué sigue." });
   const ms: Mensaje[] = [
@@ -111,5 +115,5 @@ test("turno TERMINADO (cargado del transcript): los tres textos, en orden, cada 
     el(5, C, []),
   ];
   // Con razonamiento (Claude con `thinking`, Gemini) y sin él: igual.
-  for (const razon of [true, false]) intercalados(pintar(ms, false, razon), true);
+  for (const razon of [true, false]) intercalados(pintar(ms, false, razon), true, true);
 });

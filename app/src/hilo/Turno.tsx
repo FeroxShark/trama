@@ -20,7 +20,7 @@ import { IconosAccion } from "./IconoAccion";
 import { MODO } from "../modo";
 import { pasoActual, type Item, type Paso } from "./turnos";
 import { alScroll, bajar, seguidor, seguir } from "./seguir";
-import { Pensados, PensamientosGrupo } from "./Actividad";
+import { claseEstadoPasos, claseTextoPasos, LineaPasos, Pensados, PensamientosGrupo } from "./Actividad";
 import { resumenPasos } from "./resumen-pasos";
 
 /** Lo que pesa releer la conversación entera: entrada + caché leído + caché escrito del último turno. */
@@ -61,7 +61,7 @@ export function Hora({ ts, dura = null, der = false }: { ts: number; dura?: numb
 type PropsTurno = {
   t: Extract<Item, { tipo: "turno" }>;
   vivo: boolean;
-  /** Todavía no terminó (un líder de la app respondiendo): sin la hora abajo. */
+  /** Los líderes pasan si el turno está en curso. La vista de un worker omite esta propiedad. */
   enCurso?: boolean;
   /** De quién es el turno (el id del worker): su frase tierna es la misma que en su fila. */
   semilla?: string;
@@ -145,8 +145,78 @@ const textosDe = (x: PropsTurno["t"]) => x.orden?.reduce((n, p) => n + (p.texto 
  * intermedios también quedan: Claude con razonamiento visible prende `razon` y antes sólo se veía el último texto del turno.
  */
 export const Turno = memo(function Turno(p: PropsTurno) {
+  if (p.enCurso !== undefined) return <TurnoLider {...p} />;
   return textosDe(p.t) > 1 ? <Intercalado {...p} /> : <Lineal {...p} />;
 }, igual);
+
+/** El chat conserva los textos intermedios y agrupa todas las herramientas del turno en una sola línea. */
+function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin }: PropsTurno) {
+  useIdioma();
+  const tierno = useTiernos();
+  const [abierto, setAbierto] = useState(MODO.captura === "lider-pensando" && MODO.variante === "abierto");
+  const lista = useRef<HTMLUListElement>(null);
+  const seg = useRef(seguidor()).current;
+  const abrio = useRef(false);
+  useLayoutEffect(() => {
+    const u = lista.current;
+    if (!u) return void (abrio.current = false);
+    if (!abrio.current && vivo) bajar(u, seg);
+    else if (vivo) seguir(u, seg);
+    abrio.current = true;
+  });
+  const reloj = useMemo(() => (vivo && turno.desde !== null ? pintorDura(turno.desde) : null), [vivo, turno.desde]);
+  const textos = turno.orden?.filter((p) => p.texto).map((p) => p.texto) ?? [...(turno.cerrados ?? []), ...(turno.texto ? [turno.texto] : [])];
+  const intercalado = textos.length > 1;
+  const pasos = intercalado ? (turno.orden ?? turno.pasos).filter((p) => p.usos.length) : turno.pasos;
+  const pens = pensamientosDe(turno);
+  const hayTrabajo = pasos.length > 0 || pens.length > 0;
+  const resumen = enCurso ? "" : resumenPasos(pasos.flatMap((p) => p.usos)) || t(pasos.length ? "turno.trabajoSolo" : "turno.penso");
+  const dura = fin?.dura ?? (turno.desde !== null && turno.hasta !== null ? turno.hasta - turno.desde : null);
+  const actual = vivo ? pasoActual(pasos) : null;
+  const detalle = actual ? [actual.nombre, actual.texto].filter(Boolean).join(" · ") + (actual.veces > 1 ? ` ×${actual.veces}` : "") : "";
+  const estado = razon ? (enCurso ? "vivo" : "fin") : undefined;
+  const trabajo = (vivo || (!enCurso && hayTrabajo)) ? (
+    <div className="trabajo">
+      <LineaPasos abierto={abierto && hayTrabajo} alAbrir={hayTrabajo ? setAbierto : undefined}>
+        {vivo ? (
+          <>
+            {tierno ? <Tierno semilla={semilla ?? turno.key} className={claseEstadoPasos} limpia /> : <span className={claseEstadoPasos}>{t("estado.trabajando")}</span>}
+            {reloj ? <span className="shrink-0" aria-live="off">· <Reloj pintor={reloj} /></span> : null}
+            {detalle ? <span className={claseTextoPasos} title={detalle}>· {detalle}</span> : null}
+          </>
+        ) : (
+          <>
+            <span className={claseTextoPasos} title={resumen}>{fin?.estado === "parado" ? `${t("hz.f.parado")} · ` : ""}{resumen}</span>
+            {dura !== null ? <span className="shrink-0">· {duracionFina(dura)}</span> : null}
+          </>
+        )}
+      </LineaPasos>
+      {abierto && hayTrabajo ? (
+        <ul ref={lista} onScroll={(e) => alScroll(e.currentTarget, seg)}>
+          {pens.length ? <li><Pensado items={pens} vivo={false} /></li> : null}
+          {pasos.map((p, i) => (
+            <li key={i}>
+              {!intercalado && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
+              {agrupar(p.usos).map((g, k) => <Llamada key={k} g={g} estado={estado} />)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  ) : null;
+  const ultimo = textos.length - 1;
+  const textoFinal = turno.texto ?? textos[ultimo];
+  const textoVivo = !!enCurso && (!intercalado || !turno.orden?.at(-1)?.usos.length);
+  return (
+    <>
+      {textos.slice(0, ultimo).map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
+      {enCurso ? null : trabajo}
+      {textoFinal ? <CuerpoTexto key={ultimo} texto={textoFinal} vivo={textoVivo} turnoKey={turno.key} /> : null}
+      {enCurso ? trabajo : null}
+      {!enCurso && turno.hasta !== null && (textos.length || hayTrabajo) ? <Hora ts={turno.hasta} dura={dura} /> : null}
+    </>
+  );
+}
 
 /** Un turno con un solo texto: el trabajo colapsado ("Trabajó 12 m") y lo que contestó. */
 /** Lo que está en vuelo lo cuenta la tarjeta («Corriendo»): mientras el turno corre, la línea del trabajo resume sólo lo que ya volvió. */

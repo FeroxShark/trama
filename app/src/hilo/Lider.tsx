@@ -33,7 +33,8 @@ import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { esAngosto, esTactil } from "../angosto";
-import { pintorCache } from "../tiempo";
+import { pintorCache, pintorDura } from "../tiempo";
+import { LineaPasos } from "./Actividad";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
 import { effortPara } from "./elegir";
@@ -1635,7 +1636,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                   app={app}
                   ocupado={ocupado}
                   pasando={pasando}
-                  pensando={app && ocupado && vivo.ind.hace?.que === "pensando"}
                   fin={app && !ocupado ? vivo.fin : null}
                   razon={app && piensa}
                   relevo={relevo}
@@ -2128,8 +2128,6 @@ type PropsMensajes = {
   app: boolean;
   ocupado: boolean;
   pasando: boolean;
-  /** Está razonando ahora: el bloque del último turno dice "Pensando…". */
-  pensando: boolean;
   /** Un motor que deja ver su razonamiento y sus comandos (Gemini). */
   razon: boolean;
   /** Cómo cerró el último turno: si terminó bien, su línea de trabajo es la tarjeta plegada. */
@@ -2158,7 +2156,14 @@ const cuentaFallo = (a: AvisoVisto) => a.clase === "error" || a.clase === "salio
  * La conversación. Aparte de la caja para que cada tecla no la recorra entera: lo que se escribe es estado de `ChatLider`, y con
  * 3000 mensajes volver a armarlos en cada letra tardaba más de 50 ms. Sólo se repinta cuando cambian los mensajes o el turno.
  */
-const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, pensando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
+const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
+  // Entre el pedido y la primera respuesta, el último turno del historial ya terminó.
+  const ultimoPedido = items.findLastIndex((x) => x.tipo === "yo");
+  const enCurso = ocupado && ultimoTurno > ultimoPedido ? ultimoTurno : -1;
+  const pedido = items[ultimoPedido];
+  const desde = pedido?.tipo === "yo" ? pedido.ts : null;
+  const esperaTerminal = ocupado && !app && !pasando && enCurso < 0;
+  const reloj = useMemo(() => esperaTerminal && desde !== null ? pintorDura(desde) : null, [esperaTerminal, desde]);
   return (
     <>
       {items.map((x, i) =>
@@ -2174,10 +2179,10 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
         ) : (
           <Fragment key={x.key}>
             <Marca k={x.key} />
-            {/* Uno de la app dice qué hace abajo (HaceChat); uno de terminal, "Trabajando X s" en su turno. */}
-            <Turno t={x} vivo={!app && ocupado && i === ultimoTurno && !pasando} enCurso={ocupado && i === ultimoTurno} pensando={pensando && i === ultimoTurno} razon={razon} fin={i === ultimoTurno && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
-            {app && !(ocupado && i === ultimoTurno) ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
-            {x.texto && !(ocupado && i === ultimoTurno) ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
+            {/* El líder de la app tiene su línea en HaceChat. El de terminal usa la del turno. */}
+            <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
+            {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
+            {x.texto && i !== enCurso ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}
             {x.dejados ? <DejadoTablero refs={x.dejados} /> : null}
             {relevo?.hecho && relevo.k === i ? (
@@ -2186,6 +2191,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
           </Fragment>
         ),
       )}
+      {esperaTerminal ? <LineaPasos abierto={false}>{tr("estado.trabajando")}{reloj ? <span aria-live="off">· <Reloj pintor={reloj} /></span> : null}</LineaPasos> : null}
     </>
   );
 });

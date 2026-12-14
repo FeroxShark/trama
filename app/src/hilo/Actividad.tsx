@@ -1,10 +1,8 @@
-// La tarjeta de un líder de la app mientras responde (dirección C · Anillo): un círculo con el ícono de lo que hace y un arco que gira como
-// señal de vida; dos renglones (qué pasa, con un solo verbo, y el detalle); a la derecha el tiempo y el modelo, y «Ver todo» con el comando
-// entero, los pasos y el progreso. Qué dice cada renglón: `vistaDe` en src/hilo/actividad-logica.ts. El arco lo mueve src/barra/latido.ts.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Brain, ChevronDown, ChevronRight, Hand, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
+// La actividad de un líder de la app: una línea con el estado, el tiempo y el último paso.
+// El detalle, las herramientas en paralelo y el progreso se ven al abrirla. Un error queda a la vista.
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Brain, ChevronDown, ChevronRight, Hand, MessageSquare, X, type LucideIcon } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
-import { latir } from "../barra/latido";
 import { Reloj } from "../barra/piezas";
 import { t } from "../i18n";
 import { duracionFina, pintorDura } from "../tiempo";
@@ -14,11 +12,25 @@ import type { LineaTiempo } from "./linea-tiempo";
 import { Tierno } from "./Tierno";
 import { EnlaceArchivo } from "./VerArchivo";
 import { familiaDe } from "../barra/marca-familia";
-import { claseAccion, TIPO_DE_CLAVE } from "./accion-tipo";
 import { IconoClave } from "./IconoAccion";
 
 /** Los dibujos que no son una herramienta; los de las herramientas salen del mapa único (./accion-tipo.ts) con su color suave. */
 const PROPIOS: Record<string, LucideIcon> = { pensar: Brain, texto: MessageSquare, permiso: Hand };
+
+const claseLineaPasos = "flex w-full min-w-0 items-center gap-[var(--esp-2)] px-[var(--esp-1)] min-h-[var(--esp-8)] text-left text-[length:var(--letra-5)] text-[color:var(--texto-5)] tabular-nums whitespace-nowrap";
+export const claseTextoPasos = "min-w-0 truncate";
+export const claseEstadoPasos = "max-w-[50%] shrink-0 truncate";
+
+/** El mismo control para el progreso en vivo y el resumen de un turno terminado. */
+export function LineaPasos({ children, abierto, alAbrir }: { children: ReactNode; abierto: boolean; alAbrir?: (abierto: boolean) => void }) {
+  if (!alAbrir) return <div className={claseLineaPasos}>{children}</div>;
+  return (
+    <button type="button" data-linea-pasos="" className={`${claseLineaPasos} cursor-pointer rounded-[var(--r-xs)] hover:text-[color:var(--texto-3)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--texto-5)]`} aria-expanded={abierto} onClick={() => alAbrir(!abierto)}>
+      <ChevronRight className="shrink-0 data-[abierto]:rotate-90" data-abierto={abierto ? "" : undefined} size={13} aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
 
 /** Un texto entero: lo muy largo se pliega (con fundido abajo) y "Ver todo" lo despliega. Nunca se corta con "…". */
 function Entero({ texto, className }: { texto: string; className: string }) {
@@ -222,25 +234,7 @@ const ESTADO_PARALELA = { corriendo: "hz.c.e.corriendo", espera: "hz.c.e.espera"
 /** Cómo se llama una herramienta en su ficha: un subagente, por su nombre en palabras. */
 const nombreFicha = (x: Paralela) => (x.icono === "delegar" && (x.nombre === "Task" || x.nombre === "Agent") ? t("hz.c.subagente") : x.nombre);
 
-/** El color del anillo y de su arco: el de la clase del ícono (los de las herramientas, los mismos que en el chat) o el del estado. */
-function claseAnillo(act: Act, o: { fallo: boolean; quieto: boolean; paralelo: boolean }): string {
-  if (o.fallo) return "fallo";
-  if (o.quieto) return "quieto";
-  if (act.tipo === "permiso") return "permiso";
-  if (o.paralelo) return "paralelo";
-  if (act.icono === "pensar" || act.icono === "texto") return act.icono;
-  return claseAccion(TIPO_DE_CLAVE[act.icono] ?? "otra");
-}
-
-/**
- * La tarjeta de un líder trabajando (dirección C · Anillo): una cápsula baja hermana de la caja. A la izquierda el círculo con el ícono de la
- * herramienta (o el número, con varias a la vez) y un arco que gira mientras está vivo (quieto, pidiendo permiso o fallado, no gira); en el medio
- * dos renglones; a la derecha el tiempo, el modelo y «Ver todo». Parar queda sólo en la caja: siempre a la vista, aunque se suba por la conversación.
- */
 export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, razon, paralelas = [], modelo, effort, salida, crudo, quieto = null, callado = null, abierto, alAbrir, fallo, saliendo }: Props) {
-  // El latido (el arco y la escena) corre mientras la tarjeta está viva.
-  const viva = !fallo && !saliendo;
-  useEffect(() => (viva ? latir() : undefined), [viva]);
   const [todos, setTodos] = useState(false);
   const dura = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
   const sinNovedad = useMemo(() => (quieto !== null ? pintorDura(quieto / 1000, () => `${t("hz.quieto")} `) : null), [quieto]);
@@ -260,84 +254,71 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   const hayProgreso = conRazon && (razon.lineas.length > 0 || !!razon.pensando.trim());
   const hayCuerpo = !!entero || !!descripcion || !!devuelto || enParalelo || lineas.length > 0 || hayProgreso;
   const cuenta = [tokens, pasosN ? cuentaPasos(pasosN) : null].filter(Boolean).join(" · ");
-  const clase = claseAnillo(act, { fallo: !!fallo, quieto: quieto !== null, paralelo: enParalelo });
-  // El arco sólo gira con vida: quieto, esperando al usuario, fallado o yéndose, queda fijo.
-  const gira = viva && clase !== "quieto" && clase !== "permiso";
   const detalle = vista.detalle;
-  // Abierta, el comando (o el permiso) ya se lee entero abajo: no va dos veces.
-  const detalleArriba = !(abierto && entero && (detalle.tipo === "mono" || act.tipo === "permiso"));
+  const anterior = detalle.tipo === "texto" && act.tipo !== "permiso" && razon?.pensando.trim() && lineas[0]?.l;
+  const ultimo = anterior ? t("hz.c.antes", { d: anterior }) : detalle.tipo === "texto" || detalle.tipo === "mono" ? detalle.texto : null;
+  const detalleVivo = [vista.sub, ultimo].filter(Boolean).join(" · ");
+  const hayDetalleVivo = hayCuerpo || !!modelo || !!cuenta || !!sinSalida;
+  const modeloDetalle = modelo ? (
+    <span className="tv-modelo" aria-label={[t("hz.modelo"), modelo, effort, cuenta].filter(Boolean).join(" · ")} data-tip={cuenta || undefined} tabIndex={cuenta ? 0 : undefined}>
+      <i className="tv-fam" data-familia={familiaDe(modelo)} aria-hidden="true" />
+      {modelo}
+      {effort ? <span className="tv-ef">{effort}</span> : null}
+    </span>
+  ) : null;
+  if (saliendo) return null;
   return (
-    <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined} data-saliendo={saliendo ? "" : undefined} role="status">
-      <div className="tv-tar">
-        <span className="tv-an" data-clase={clase} aria-hidden="true">
-          <i className={gira ? "tv-arco gira-arco" : "tv-arco"} />
-          {fallo ? <X size={16} strokeWidth={2.2} /> : quieto !== null ? <Pause size={16} strokeWidth={2} /> : vista.n !== null ? <span className="tv-n">{vista.n}</span> : <IconoClave key={act.icono} clave={act.icono} propios={PROPIOS} className="tv-ic" size={18} />}
-        </span>
-        <div className="tv-cu">
-          <div className="tv-1">
-            {/* La clave cambia con el paso: la frase nueva entra. */}
-            {tierno ? <Tierno semilla={tierno} className="tv-v" limpia /> : <span className="tv-v" key={vista.verbo} data-tip={vista.verbo}>{vista.verbo}</span>}
-            {vista.sub ? <span className="tv-sub">{vista.sub}</span> : null}
-          </div>
-          {/* `aria-live` apagado: lo que cambia solo no se anuncia de a pedazos. */}
-          <div className="tv-2" aria-live="off">
-            {!detalleArriba ? null : detalle.tipo === "chips" ? (
-              <ul className="tv-chips" aria-label={t("hz.c.paralelas")}>
-                {detalle.items.map((x, i) => (
-                  <li key={i} className="tv-chip" data-e={x.estado}>
-                    <IconoClave clave={x.icono} propios={PROPIOS} className="tv-ic" size={12} />
-                    <span>{`${nombreFicha(x)} · ${t(ESTADO_PARALELA[x.estado])}`}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : detalle.tipo === "vacio" ? null : (
-              <span className="tv-out" key={detalle.texto} data-mono={detalle.tipo === "mono" ? "" : undefined}>
-                {detalle.texto}
+    <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined}>
+      <div className={fallo ? "tv-tar" : undefined}>
+        {fallo ? (
+          <>
+            <span className="tv-an" data-clase="fallo" aria-hidden="true">
+              <i className="tv-arco" />
+              <X size={16} strokeWidth={2.2} />
+            </span>
+            <div className="tv-cu">
+              <div className="tv-1">
+                <span className="tv-v">{vista.verbo}</span>
+                {vista.sub ? <span className="tv-sub">{vista.sub}</span> : null}
+              </div>
+              {/* `aria-live` apagado: lo que cambia solo no se anuncia de a pedazos. */}
+              <div className="tv-2" aria-live="off">
+                {detalle.tipo === "mono" || detalle.tipo === "texto" ? (
+                  <span className="tv-out" key={detalle.texto} data-mono={detalle.tipo === "mono" ? "" : undefined}>
+                    {detalle.texto}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="tv-der">
+              <span className="tv-est">
+                <X size={14} strokeWidth={2.4} aria-hidden="true" />
+                {t("hz.t.error")}
+                {fallo.dura !== null ? ` · ${duracionFina(fallo.dura)}` : ""}
               </span>
-            )}
-          </div>
-        </div>
-        <div className="tv-der">
-          {fallo ? (
-            <span className="tv-est">
-              <X size={14} strokeWidth={2.4} aria-hidden="true" />
-              {t("hz.t.error")}
-              {fallo.dura !== null ? ` · ${duracionFina(fallo.dura)}` : ""}
-            </span>
-          ) : sinNovedad ? (
-            <span className="tv-est">
-              <Reloj pintor={sinNovedad} className="tv-x" />
-            </span>
-          ) : dura ? (
-            <span className="tv-est" aria-label={t("estado.trabajando")}>
-              <Reloj pintor={dura} className="tv-x" />
-              {sinSalida ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <Reloj pintor={sinSalida} className="tv-x" />
-                </>
-              ) : null}
-            </span>
-          ) : null}
-          {modelo ? (
-            <span className="tv-modelo" aria-label={[t("hz.modelo"), modelo, effort, cuenta].filter(Boolean).join(" · ")} data-tip={cuenta || undefined} tabIndex={cuenta ? 0 : undefined}>
-              <i className="tv-fam" data-familia={familiaDe(modelo)} aria-hidden="true" />
-              {modelo}
-              {effort ? <span className="tv-ef">{effort}</span> : null}
-            </span>
-          ) : null}
-        </div>
-        {hayCuerpo ? (
-          <button type="button" className="tv-ver" aria-expanded={abierto} onClick={() => alAbrir(!abierto)}>
-            {abierto ? t("hz.menos") : t("hz.todo")}
-            <ChevronDown className="tv-fl" size={12} strokeWidth={2} aria-hidden="true" />
-          </button>
-        ) : null}
-        {fallo ? <div className="tv-err">{fallo.error}</div> : null}
-        {hayCuerpo ? (
-          // Siempre armado, para plegarse con su transición; cerrado no se llega con el teclado.
+              {modeloDetalle}
+            </div>
+            {hayCuerpo ? (
+              <button type="button" className="tv-ver" aria-expanded={abierto} onClick={() => alAbrir(!abierto)}>
+                {abierto ? t("hz.menos") : t("hz.todo")}
+                <ChevronDown className="tv-fl" size={12} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+            <div className="tv-err" role="status">{fallo.error}</div>
+          </>
+        ) : (
+          <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
+            {sinNovedad ? <Reloj pintor={sinNovedad} className={claseEstadoPasos} /> : tierno ? <Tierno semilla={tierno} className={claseEstadoPasos} limpia /> : <span className={claseEstadoPasos} title={vista.verbo}>{vista.verbo}</span>}
+            {dura ? <span className="shrink-0" aria-live="off">· <Reloj pintor={dura} className="tv-x" /></span> : null}
+            {detalleVivo ? <span className={claseTextoPasos} title={detalleVivo}>· {detalleVivo}</span> : null}
+          </LineaPasos>
+        )}
+        {(fallo ? hayCuerpo : abierto && hayDetalleVivo) ? (
+          // En el error el pliegue conserva su transición. En vivo los pasos se arman al abrir.
           <div className="tv-plieg">
             <div className="tv-cuerpo" inert={!abierto}>
+              {fallo ? null : modeloDetalle}
+              {sinSalida ? <Reloj pintor={sinSalida} className="tv-cuenta" /> : null}
               {descripcion ? (
                 <div className="tv-det" data-fija="">
                   <span className="tv-dt">{descripcion}</span>
