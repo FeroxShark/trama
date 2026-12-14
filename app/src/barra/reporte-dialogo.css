@@ -43,3 +43,9 @@
   overflow-wrap: anywhere;
   color: var(--texto);
 }
+
+/* El ⓘ al final de una línea. */
+.rep .seg-d .apoyo-info,
+.rep .lim-nota .apoyo-info {
+  margin-left: var(--esp-1-5);
+}

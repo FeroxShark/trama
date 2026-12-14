@@ -12,6 +12,7 @@ import { MODO } from "../modo";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana, mensaje } from "../puente";
+import { Info, Tooltip } from "../ui/apoyo";
 import { Boton } from "../ui/componentes";
 import { avisoGit, puedeConfirmar } from "./borrar-logica";
 import "../hilo/seguir-dialogo.css";
@@ -50,7 +51,9 @@ export function BorrarProyecto({ slug, nombre, alCerrar: alCerrarYa }: Props) {
   }, [slug]);
 
   const nombreVisto = vista?.nombre ?? nombre;
-  useFoco(raiz, { alCerrar: ocupado ? undefined : alCerrar, enfocar: "primero" });
+  // El foco arranca en Cancelar, no en un ⓘ (va después de `useFoco`, que anota a dónde volver).
+  useFoco(raiz, { alCerrar: ocupado ? undefined : alCerrar, enfocar: false });
+  useEffect(() => raiz.current?.querySelector<HTMLElement>(".seg-cancelar")?.focus({ preventScroll: true }), []);
 
   const puede = puedeConfirmar({ vista, papelera, escrito, ocupado });
   const confirmar = async () => {
@@ -94,7 +97,8 @@ export function BorrarProyecto({ slug, nombre, alCerrar: alCerrarYa }: Props) {
               {resultado ? t("bp.hecho", { p: nombreVisto }) : t("bp.titulo", { p: nombreVisto })}
             </h3>
             <p id={`${id}-d`} className="seg-d">
-              {resultado ? t(resultado === "ok" ? "bp.papeleraOk" : resultado === "sin" ? "bp.papeleraSin" : resultado === "fallo" ? "bp.papeleraFallo" : "bp.quitarDesc") : t("bp.desc")}
+              {resultado ? t(resultado === "ok" ? "bp.papeleraOk" : resultado === "sin" ? "bp.papeleraSin" : resultado === "fallo" ? "bp.papeleraFallo" : "bp.quitado") : t("bp.desc")}
+              {resultado ? <Info lado="abajo">{t(resultado === "ok" ? "bp.papeleraOkMas" : resultado === "quitado" ? "bp.quitarDesc" : "bp.sigueQuitado")}</Info> : null}
             </p>
           </div>
         </div>
@@ -114,8 +118,8 @@ export function BorrarProyecto({ slug, nombre, alCerrar: alCerrarYa }: Props) {
                 <div className="bp-nivel">
                   <span className="bp-nivel-t">
                     <Check size={13} strokeWidth={2.4} aria-hidden="true" /> {t("bp.quitarTitulo")}
+                    <Info>{t("bp.quitarDesc")}</Info>
                   </span>
-                  <span className="bp-nivel-d">{t("bp.quitarDesc")}</span>
                 </div>
                 {vista.negado ? (
                   <p className="bp-negado" role="alert">
@@ -139,7 +143,9 @@ export function BorrarProyecto({ slug, nombre, alCerrar: alCerrarYa }: Props) {
                       <>
                         <p className="bp-ruta">
                           <span className="bp-ruta-t">{t("bp.ruta")}</span>
-                          <code title={vista.ruta}>{vista.ruta}</code>
+                          <Tooltip texto={vista.ruta}>
+                            <code tabIndex={0}>{vista.ruta}</code>
+                          </Tooltip>
                         </p>
                         {git ? (
                           <p className="bp-git" data-sucio={git.tipo === "sucio" ? "" : undefined} role={git.tipo === "sucio" ? "alert" : "status"}>

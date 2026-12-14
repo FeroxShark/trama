@@ -13,6 +13,7 @@ import { fuente } from "../datos/fuente";
 import { useFoco } from "../foco";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { Info } from "../ui/apoyo";
 import { Boton } from "../ui/componentes";
 import "../hilo/seguir-dialogo.css";
 import "./limpiar-chats.css";
@@ -54,7 +55,10 @@ export function Reporte({ captura, alCerrar: alCerrarYa }: Props) {
   const [conLog, setConLog] = useState(true);
   const [estado, setEstado] = useState<Estado>({ fase: "escribiendo" });
   const [anonimo, setAnonimo] = useState(false);
-  useFoco(raiz, { alCerrar, enfocar: "primero" });
+  // El foco arranca en el texto, no en el ⓘ de la cabecera (va después de `useFoco`, que anota a dónde volver).
+  const campo = useRef<HTMLTextAreaElement>(null);
+  useFoco(raiz, { alCerrar, enfocar: false });
+  useEffect(() => campo.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
     let vivo = true;
     void fuente.reporteAnonimo().then((v) => vivo && setAnonimo(v), () => undefined);
@@ -106,6 +110,7 @@ export function Reporte({ captura, alCerrar: alCerrarYa }: Props) {
             </h3>
             <p id={`${id}-d`} className="seg-d">
               {enviado ? t("reporte.enviadoDesc") : listo ? t("reporte.listoDesc") : anonimo ? t("reporte.descAnonimo") : t("reporte.desc")}
+              {enviado ? null : <Info lado="abajo">{listo ? t("reporte.listoMas") : anonimo ? t("reporte.descAnonimoMas") : t("reporte.descMas")}</Info>}
             </p>
           </div>
         </div>
@@ -119,6 +124,7 @@ export function Reporte({ captura, alCerrar: alCerrarYa }: Props) {
             <label className="rep-campo">
               <span className="rep-campo-t">{t("reporte.quepaso")}</span>
               <textarea
+                ref={campo}
                 className="lz-texto rep-texto"
                 value={texto}
                 rows={5}
@@ -144,7 +150,10 @@ export function Reporte({ captura, alCerrar: alCerrarYa }: Props) {
                 <span className="rep-adj-t">{t("reporte.conLog")}</span>
               </label>
             </div>
-            <p className="lim-nota">{anonimo ? t("reporte.notaAnonimo") : t("reporte.nota")}</p>
+            <p className="lim-nota">
+              {anonimo ? t("reporte.notaAnonimo") : t("reporte.nota")}
+              <Info>{anonimo ? t("reporte.notaAnonimoMas") : t("reporte.notaMas")}</Info>
+            </p>
             {estado.fase === "error" ? (
               <p className="bv-error" role="alert">
                 {t("reporte.error", { error: estado.error })}

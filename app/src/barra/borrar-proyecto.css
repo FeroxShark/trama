@@ -158,3 +158,8 @@
   background: var(--capa-tile);
   color: var(--inactivo);
 }
+
+/* El ⓘ al final de una línea. */
+.bp .seg-d .apoyo-info {
+  margin-left: var(--esp-1-5);
+}
