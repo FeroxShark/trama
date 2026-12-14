@@ -50,7 +50,7 @@ export function variantesPanel(reducir: boolean) {
   return {
     initial: { opacity: 0, y },
     animate: { opacity: 1, y: 0, transition: reducir ? FUNDIDO : RESORTE_SUAVE },
-    exit: { opacity: 0, y: desplaza(DESPLAZA.panel / 2, reducir), transition: { duration: DUR.sale / 1000, ease: "easeIn" as const } },
+    exit: { opacity: 0, y: desplaza(DESPLAZA.panel / 2, reducir), transition: { duration: DUR.sale / 1000, ease: "easeOut" as const } },
   };
 }
 

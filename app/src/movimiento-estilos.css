@@ -73,11 +73,11 @@
 }
 .seg-fondo[data-saliendo],
 .at[data-saliendo] {
-  animation: mov-fundido-sale var(--mov-sale) ease-in both;
+  animation: mov-fundido-sale var(--mov-sale) ease-out both;
 }
 [data-saliendo] > .seg,
 [data-saliendo] > .at-caja {
-  animation: mov-panel-sale var(--mov-sale) ease-in both;
+  animation: mov-panel-sale var(--mov-sale) ease-out both;
 }
 
 /* 2. Mensajes nuevos del chat: suben unos píxeles con fundido. Sólo los que llegan con la conversación ya asentada (`useEntradas` les pone
