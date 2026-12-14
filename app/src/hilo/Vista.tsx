@@ -6,7 +6,7 @@
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Cpu, MessageSquare, Square, Timer } from "lucide-react";
+import { Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { Lado } from "./Lado";
@@ -300,7 +300,7 @@ export function Vista({
                 onClick={flujo.alAlternar}
               >
                 <Cpu size={13} strokeWidth={1.9} aria-hidden />
-                <span>{tr("flujo.boton")}</span>
+                <span className="flujo-toggle-t">{tr("flujo.boton")}</span>
                 {cuentaFlujo > 0 || totalFlujo > 0 ? (
                   <span className="flujo-toggle-n">{cuentaFlujo > 0 ? cuentaFlujo : totalFlujo}</span>
                 ) : null}
@@ -317,9 +317,10 @@ export function Vista({
             alSettle={alSettleLider}
             className="btn2"
             armado={MODO.captura === "settle-confirmar"}
+            icono={<Archive className="cab-ico" size={14} strokeWidth={1.9} aria-hidden />}
           />
         ) : !h && lider?.origen === "app" ? (
-          <CerrarLider key={lider.id} l={lider} alCerrar={alCerrarLider} className="btn2" />
+          <CerrarLider key={lider.id} l={lider} alCerrar={alCerrarLider} className="btn2" icono={<X className="cab-ico" size={14} strokeWidth={1.9} aria-hidden />} />
         ) : null}
       </header>
       <MaquinaDelChat.Provider value={maquinaVista}>

@@ -145,6 +145,93 @@
   }
 }
 
+/* ---- Cabecera del líder angosta (el panel Contexto abierto, el celular): manda el nombre ----
+   El nombre se queda con un ancho mínimo y las píldoras ceden por pasos, según el ancho de la cabecera: primero Flujo, máquina,
+   «trabajando» y «te espera» quedan en ícono (y número); después, también Cerrar líder / Archivar. La palabra sigue para el lector
+   de pantalla y en el tooltip. */
+.migas:has(.cab-lider) {
+  container: cab / inline-size;
+  gap: var(--esp-2);
+}
+.migas:has(.cab-lider) .ruta {
+  min-width: min(9rem, 40cqw);
+}
+/* Armada la confirmación, la pregunta va entera: el nombre cede lo que haga falta. */
+.migas:has(.cab-lider):has(.btn2[aria-pressed="true"]) .ruta {
+  min-width: 0;
+}
+.migas:has(.cab-lider):has(.settle-conf) {
+  flex-wrap: wrap;
+}
+.cab-ico {
+  display: none;
+  flex: none;
+}
+@container cab (max-width: 36rem) {
+  /* La pregunta de «Archivar» baja a su renglón: a la izquierda del nombre se lo comía. */
+  .migas .settle-conf {
+    order: 1;
+    flex: 0 0 100%;
+    margin: 0;
+    text-align: end;
+    white-space: normal;
+  }
+  .migas .flujo-toggle-t,
+  .migas .maq-m-t,
+  .migas .te-espera-t,
+  .migas .estado[data-pildora-trabajando] .estado-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .migas :is(.te-espera, .estado[data-pildora-trabajando]) i {
+    display: none;
+  }
+  .migas :is(.te-espera, .estado[data-pildora-trabajando]) .cab-ico {
+    display: block;
+  }
+  .migas .flujo-toggle {
+    gap: var(--esp-1);
+    padding-inline: var(--esp-2);
+  }
+  .migas:has(.ruta-sub) .estado[data-pildora-trabajando] {
+    width: 1.875rem;
+    justify-content: center;
+    padding: 0;
+  }
+}
+@container cab (max-width: 30rem) {
+  .migas .btn2[data-cerrar-lider]:not([aria-pressed="true"]),
+  .migas .btn2[data-settle-lider]:not([aria-pressed="true"]) {
+    position: relative;
+    display: inline-grid;
+    width: 1.875rem;
+    flex: none;
+    place-items: center;
+    padding: 0;
+  }
+  .migas .btn2:not([aria-pressed="true"]) .cab-ico {
+    display: block;
+  }
+  .migas .btn2:not([aria-pressed="true"]) .btn2-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Más zona para el dedo, sin agrandar el dibujo. */
+  .migas .btn2::after {
+    position: absolute;
+    content: "";
+    inset: -0.375rem -0.25rem;
+  }
+}
+
 /* ---- Worker: el pie lleva sólo la duración; puesto y rama, en el ⓘ ---- */
 .meta .pie-dur {
   display: inline-flex;

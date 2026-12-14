@@ -2,6 +2,7 @@
 // cuánto lleva, nunca sólo el color. Lo de si trabaja sale igual que en el chat (lo que dice el stream, o la lista si todavía no
 // dijo nada); el tiempo, del indicador del turno (src/hilo/vivo.ts). Un líder de terminal no lo tiene y dice sólo la palabra. Con la tarjeta
 // del chat a la vista no se pinta: repetiría su estado.
+import { LoaderCircle } from "lucide-react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Reloj } from "../barra/piezas";
 import type { Lider } from "../datos/contrato";
@@ -22,8 +23,9 @@ export function PildoraTrabajando({ l }: { l: Lider }) {
   // La tarjeta del chat ya dice todo esto: un solo estado a la vista. La píldora queda para lo que no tiene tarjeta (un líder de terminal, compactar).
   if (l.origen === "app" && hace && hace.que !== "compactando") return null;
   return (
-    <span className="estado c-trab" role="status" data-pildora-trabajando>
+    <span className="estado c-trab" role="status" data-pildora-trabajando data-tip={t("estado.trabajando")}>
       <i />
+      <LoaderCircle className="cab-ico" size={14} strokeWidth={2} aria-hidden />
       <span className="estado-t">
         {t("estado.trabajando")}
         {dura ? <Reloj pintor={dura} /> : null}

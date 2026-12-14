@@ -371,25 +371,31 @@ export function CerrarLider({
   alCerrar,
   className,
   quitar = false,
+  icono,
 }: {
   l: Lider;
   alCerrar: (id: string, motivo: string) => void;
   className: string;
   quitar?: boolean;
+  /** Sólo en la cabecera del chat: con el chat angosto queda este ícono en lugar de la palabra (cabecera-composer.css). */
+  icono?: ReactNode;
 }) {
   const [seguro, setSeguro] = useState(false);
+  const texto = seguro ? tr(l.ocupado ? "lider.cortarCerrar" : "lider.cerrarSeguro") : tr(quitar ? "accion.quitar" : "lider.cerrar");
   return (
     <button
       type="button"
       className={className}
       data-cerrar-lider
       data-quitar-lider={quitar ? "" : undefined}
+      data-tip={icono ? tr("lider.cerrar") : undefined}
       aria-pressed={seguro || undefined}
       onBlur={() => setSeguro(false)}
       onKeyDown={(e) => e.key === "Escape" && seguro && (e.stopPropagation(), setSeguro(false))}
       onClick={() => (seguro ? alCerrar(l.id, quitar ? "quitar" : "cerrar") : setSeguro(true))}
     >
-      {seguro ? tr(l.ocupado ? "lider.cortarCerrar" : "lider.cerrarSeguro") : tr(quitar ? "accion.quitar" : "lider.cerrar")}
+      {icono}
+      {icono ? <span className="btn2-t">{texto}</span> : texto}
     </button>
   );
 }
@@ -406,9 +412,11 @@ type PropsSettle = {
   className: string;
   /** Para la captura: nace con la confirmación armada. */
   armado?: boolean;
+  /** Como en `CerrarLider`. */
+  icono?: ReactNode;
 };
 
-export function SettleLider({ l, ramas, alSettle, className, armado = false }: PropsSettle) {
+export function SettleLider({ l, ramas, alSettle, className, armado = false, icono }: PropsSettle) {
   const pregunta = ramas > 0 || l.origen === "app";
   const [seguro, setSeguro] = useState(armado && pregunta);
   return (
@@ -423,7 +431,8 @@ export function SettleLider({ l, ramas, alSettle, className, armado = false }: P
         onKeyDown={(e) => e.key === "Escape" && seguro && (e.stopPropagation(), setSeguro(false))}
         onClick={() => (pregunta && !seguro ? setSeguro(true) : alSettle(l.id))}
       >
-        {tr("accion.archivar")}
+        {icono}
+        {icono ? <span className="btn2-t">{tr("accion.archivar")}</span> : tr("accion.archivar")}
       </button>
       {seguro ? (
         <span className="settle-conf" role="alert">
