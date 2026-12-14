@@ -222,6 +222,9 @@ button.apoyo-pastilla:focus-visible,
     scale: 0.97;
   }
 }
+.apoyo-tip[data-al-paso] {
+  pointer-events: none;
+}
 .apoyo-tip[data-instante] {
   transition: none;
 }

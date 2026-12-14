@@ -123,10 +123,11 @@ interface Disparador {
 
 /**
  * La burbuja de ayuda de un elemento. `children` es UN elemento del DOM (o una `Pastilla`) que reciba eventos; si no se llega con
- * Tab, ponerle `tabIndex={0}`. `alClic`: el clic la abre en vez de cerrarla (lo usa `Info`). Sin texto no hay burbuja; el hijo
- * queda en el mismo lugar del árbol, así no se remonta cuando el texto aparece.
+ * Tab, ponerle `tabIndex={0}`. `alClic`: el clic la abre en vez de cerrarla (lo usa `Info`). `alPaso`: la burbuja no atrapa el mouse
+ * (filas de una lista: taparía a la vecina). Sin texto no hay burbuja; el hijo queda en el mismo lugar del árbol, así no se remonta
+ * cuando el texto aparece.
  */
-export function Tooltip({ texto, lado = "arriba", alClic, children }: { texto: ReactNode; lado?: Lado; alClic?: boolean; children: ReactElement }) {
+export function Tooltip({ texto, lado = "arriba", alClic, alPaso, children }: { texto: ReactNode; lado?: Lado; alClic?: boolean; alPaso?: boolean; children: ReactElement }) {
   const id = useId();
   const [estado, setEstado] = useState({ abierto: false, instante: false });
   const [control] = useState(() => controlTip((abierto, instante) => setEstado({ abierto, instante })));
@@ -248,6 +249,7 @@ export function Tooltip({ texto, lado = "arriba", alClic, children }: { texto: R
               popover="manual"
               className="apoyo-tip"
               data-instante={estado.instante || undefined}
+              data-al-paso={alPaso || undefined}
               onPointerEnter={() => control.entrar()}
               onPointerLeave={() => control.salir()}
               // El portal hace burbujear los eventos al árbol de React: tocar la ayuda no es tocar la fila de atrás.
