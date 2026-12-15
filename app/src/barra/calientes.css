@@ -1,0 +1,241 @@
+/* El bloque «Calientes» (Calientes.tsx), arriba de la lista de chats: una isla por chat, con sus workers adentro. Piel «Islas»: la isla es
+   `.isla` / `.isla-elegida` de index.css; acá sólo lo propio (el relleno, las filas y el estado). Sólo tokens de tokens.css.
+   Nada depende sólo del color: el estado lleva ícono y palabra, y la isla abierta, además, el título en negrita. Nada se mueve en bucle. */
+.calientes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  margin: 0 0 var(--esp-3);
+  padding-right: var(--esp-2);
+}
+.cal-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: var(--esp-1) var(--esp-1) 0;
+  color: var(--texto-2);
+  font-size: var(--letra-6);
+  font-weight: 600;
+}
+.cal-ico {
+  flex: none;
+}
+.cal-n {
+  color: var(--texto-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.cal-lista,
+.cal-wlista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 6 px de aire entre una isla y otra. */
+.cal-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+}
+
+/* La isla: sin relleno propio (lo da `.isla`), así el botón del chat ocupa toda su cara y el clic cae en cualquier parte. */
+.cal-isla {
+  display: flex;
+  min-height: 3.5rem;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.cal-abrir {
+  display: flex;
+  min-height: 3.5rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--esp-1);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-2) var(--esp-3);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-snappy);
+}
+.cal-abrir:hover {
+  background: var(--capa-hover);
+}
+.cal-abrir:focus-visible,
+.cal-wtog:focus-visible,
+.cal-wbtn:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+
+/* Renglón 1: el título (una línea, con puntos suspensivos) y, a la derecha, el estado con ícono y palabra. */
+.cal-r1 {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+.cal-tit-chat {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--letra-6);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.isla-elegida .cal-tit-chat {
+  font-weight: 700;
+}
+.cal-est {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cal-est svg {
+  flex: none;
+}
+.cal-est[data-estado="espera"] {
+  color: var(--aviso);
+  font-weight: 600;
+}
+.cal-est[data-estado="corre"] {
+  color: var(--texto-2);
+}
+
+/* Renglón 2: el punto del proyecto, su nombre y la marca del modelo. */
+.cal-r2 {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-width: 0;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+.cal-punto {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--h, var(--texto));
+}
+.cal-proy {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Cede primero el nombre del proyecto; la marca del modelo no se aplasta. */
+.cal-r2 .marca-modelo {
+  flex: none;
+}
+
+/* Los workers de su líder, adentro de la isla: un renglón «3 workers» que se pliega y debajo uno por worker. */
+.cal-workers {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--esp-2) var(--esp-2);
+}
+.cal-wtog {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 var(--esp-1);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--texto-3);
+  font: inherit;
+  font-size: var(--letra-4);
+  text-align: left;
+  cursor: pointer;
+}
+.cal-wtog:hover {
+  background: var(--capa-hover);
+  color: var(--texto-2);
+}
+.cal-chev {
+  flex: none;
+  transition: transform var(--t-snappy) ease;
+}
+.cal-wtog[aria-expanded="false"] .cal-chev {
+  transform: rotate(-90deg);
+}
+.cal-wlista {
+  padding-left: var(--esp-4);
+}
+.cal-w {
+  display: block;
+}
+/* El botón comparte clase con la fila de la lista (`wbtn`: el cursor del teclado lo busca por ahí); acá se le sacan sus medidas. */
+.cal-wlista .cal-wbtn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  width: 100%;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0 var(--esp-1);
+  border-radius: var(--r-xs);
+  color: var(--texto-3);
+  font: inherit;
+  font-size: var(--letra-4);
+  cursor: pointer;
+}
+.cal-wlista .cal-wbtn:hover {
+  background: var(--capa-hover);
+  color: var(--texto-2);
+}
+.cal-wlista .cal-wbtn[data-activa] {
+  background: var(--isla-elegida);
+  color: var(--texto);
+}
+.cal-wlista .cal-wbtn[data-activa] .cal-wn {
+  font-weight: 600;
+}
+.cal-wn {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-we {
+  flex: none;
+  white-space: nowrap;
+}
+/* Lo que pide algo o falló resalta con su palabra, no sólo con el color. */
+.cal-wbtn[data-tipo="nec"] .cal-we,
+.cal-wbtn[data-tipo="falta"] .cal-we {
+  color: var(--aviso);
+  font-weight: 600;
+}
+.cal-wbtn[data-tipo="fallo"] .cal-we {
+  color: var(--critico);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-abrir,
+  .cal-chev {
+    transition: none;
+  }
+}

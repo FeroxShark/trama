@@ -136,6 +136,8 @@ import { Menu, Renombre, type ItemMenu } from "./Menu";
 import { armarTips } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
+import { Calientes, useVencimiento } from "./Calientes";
+import { calientesDe, sinCalientes, workersRecorribles } from "./calientes-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
 import { proximoVencimientoFallo } from "./fallos-vista";
@@ -874,13 +876,20 @@ export function Barra() {
     () => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos: resueltosParaFilas, integrar }),
     [arbol, filtroVigente, verVigente, resueltosParaFilas, integrar],
   );
+  // «Calientes» (arriba de la lista): los chats que esperan, corren o tienen el caché tibio, con lo que dejan los filtros. Buscando no hay
+  // bloque (la búsqueda muestra todo en la lista). Cada chat va sólo ahí: la lista de abajo parte del árbol sin ellos.
+  const ticCalientes = useVencimiento(lideresVistos);
+  const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolVisto.carpetas, Math.floor(Date.now() / 1000))), [arbolVisto, buscando, ticCalientes]);
+  const arbolLista = useMemo(() => sinCalientes(arbolVisto, calientes), [arbolVisto, calientes]);
+  const [calPlegados, setCalPlegados] = useState<ReadonlySet<string>>(new Set());
+  const plegarCaliente = useCallback((sid: string) => setCalPlegados((s) => (s.has(sid) ? new Set([...s].filter((k) => k !== sid)) : new Set(s).add(sid))), []);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
   const vistosRef = useRef<ReadonlySet<string>>(new Set());
   const arbolQuieto = useMemo(() => {
-    const a = mirando.mouse && !buscando && !verVigente ? retener(arbolVisto, vistosRef.current) : arbolVisto;
+    const a = mirando.mouse && !buscando && !verVigente ? retener(arbolLista, vistosRef.current) : arbolLista;
     vistosRef.current = idsALaVista(a);
     return a;
-  }, [arbolVisto, mirando.mouse, buscando, verVigente]);
+  }, [arbolLista, mirando.mouse, buscando, verVigente]);
   const { carpetas: grupos, cerrados } = arbolQuieto;
   // Filtrando por «falló» o «espera» los archivados no van.
   const archivadosDe = (p: string): readonly Archivado[] => (verVigente ? SIN_ARCHIVADOS : (archivadosHallados.get(p) ?? SIN_ARCHIVADOS));
@@ -908,7 +917,8 @@ export function Barra() {
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
   const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
-  const visibles = filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados);
+  // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes», después la lista.
+  const visibles = [...workersRecorribles(calientes, calPlegados), ...filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)];
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
@@ -2701,6 +2711,17 @@ export function Barra() {
     onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMirando((m) => (m.foco ? { ...m, foco: false } : m))}
     onContextMenu={abrirMenu}
   >
+    <Calientes
+      items={calientes}
+      nombreDe={nombreDeTira}
+      liderAbierto={sidActivo}
+      workerAbierto={activa}
+      cursor={cursor}
+      plegados={calPlegados}
+      alPlegar={plegarCaliente}
+      alAbrirLider={abrirLider}
+      alAbrirWorker={abrir}
+    />
     {/* El error de `pa` va arriba sin tapar lo último que se leyó bien. */}
     {errorDatos ? (
       <div className="lista-aviso" data-error="" role="alert">
