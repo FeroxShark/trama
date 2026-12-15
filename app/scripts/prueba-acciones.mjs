@@ -284,12 +284,13 @@ try {
   // --- El árbol: el líder vivo con su worker vivo; lo que terminó se esconde solo (B15) ---
   ok(
     await hasta(
-      () => document.querySelector('.lider[data-lider="s-falso-lider"]')?.textContent.includes("ana-prueba"),
+      // Con un worker vivo corre: vive en «Calientes» (isla) y no en la lista de su proyecto.
+      () => document.querySelector('[data-lider="s-falso-lider"]')?.textContent.includes("ana-prueba"),
       "líder",
     ),
     "el líder vivo aparece con su nombre",
   );
-  const cuelgan = (ids) => ids.every((id) => !!document.querySelector(`[data-fila="${id}"]`)?.closest(".arbol")?.querySelector(".lider"));
+  const cuelgan = (ids) => ids.every((id) => !!document.querySelector(`[data-fila="${id}"]`)?.closest(".arbol, .cal-isla")?.querySelector("[data-lider]"));
   const sinFila = (ids) => ids.every((id) => !document.querySelector(`[data-fila="${id}"]`));
   const TERMINADOS = ["20261003-100200-33333", "20261003-100500-77777"];
   // Lo terminado no se lista ni se cuenta en la barra (sin pliegue ni "N terminados"): sólo aparece buscando.

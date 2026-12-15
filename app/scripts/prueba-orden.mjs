@@ -46,8 +46,10 @@ const LIDERES = [
   { sid: "0a000000-0000-4000-8000-000000000003", nombre: "ana-tres", carpeta: "atlas" },
   { sid: "0a000000-0000-4000-8000-000000000004", nombre: "ana-cuatro", carpeta: "brote" },
   { sid: "0a000000-0000-4000-8000-000000000005", nombre: "ana-casa", carpeta: "general" },
+  // Quieto en brote: ana-cuatro corre (tiene un worker vivo) y vive en «Calientes», no en la lista; este deja la carpeta a la vista como destino del arrastre.
+  { sid: "0a000000-0000-4000-8000-000000000006", nombre: "ana-quieto", carpeta: "brote" },
 ];
-const [UNO, DOS, TRES, CUATRO] = LIDERES.map((l) => l.sid);
+const [UNO, DOS, TRES, CUATRO, , QUIETO] = LIDERES.map((l) => l.sid);
 const sesiones = path.join(tmp, "sesiones");
 mkdirSync(sesiones);
 const procesos = LIDERES.map((l, i) => {
@@ -299,7 +301,7 @@ try {
   const aBrote = await destino(DOS, "brote");
   await a.tecla("Escape");
   await a.soltar(aBrote);
-  ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]) && igual(await a.lideresDe("brote"), [CUATRO]), "cancelar sobre otra carpeta deja al líder en la suya");
+  ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]) && igual(await a.lideresDe("brote"), [QUIETO]), "cancelar sobre otra carpeta deja al líder en la suya");
 
   const cambiarProyecto = async (sid, carpeta) => {
     await a.soltar(await destino(sid, carpeta));
