@@ -375,7 +375,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
             <button type="button" className="uso-mini" aria-expanded={abierto} aria-haspopup="dialog" aria-label={aria} onClick={(e) => { boton.current = e.currentTarget; setAbierto((x) => !x); }}>
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
               {alerta?.peor ? (
-                <span className="uso-peor" data-nivel={alerta.peor.nivel}>
+                <span className="uso-peor" data-nivel={alerta.peor.nivel} data-tip={alerta.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
                   <IcAtencion strokeWidth={2.5} />
                   <span className="uso-ico">
                     <IconoProveedor id={alerta.proveedor} />
@@ -383,7 +383,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   {Math.round(alerta.peor.pct ?? 0)}%
                 </span>
               ) : null}
-              {motores.map((m) => (
+              {/* El motor que ya sale arriba en la pastilla (el más apretado) no se repite en la lista. */}
+              {motores.filter((m) => m !== alerta).map((m) => (
                 <span key={m.proveedor} className="uso-fila" data-tip={m.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
                   <span className="uso-ico">
                     <IconoProveedor id={m.proveedor} />
