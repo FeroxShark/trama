@@ -1668,8 +1668,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "cola.guardar": "Guardar",
   "cola.cancelar": "Cancelar",
   "cola.editarCampo": "Editar el mensaje en cola",
-  "cola.verTodo": "Ver todo",
-  "cola.verMenos": "Ver menos",
   "cola.imagenUna": "Una imagen",
   "cola.imagenN": "{n} imágenes",
   "cola.soloArchivos": "Sólo archivos",
