@@ -334,7 +334,7 @@ try {
     const a = await abrir({ HILOS_FIXTURES: "1" });
     try {
       await a.pantalla(ANCHOS[0]);
-      ok(await a.hasta(() => !!document.querySelector(".lider[data-lider]"), "filas"), "barra: llegan las filas");
+      ok(await a.hasta(() => !!document.querySelector("[data-lider]"), "filas"), "barra: llegan las filas");
       // Que terminen de llegar las carpetas que sólo tienen archivados o conversaciones de Claude Code.
       await espera(1500);
       for (const ancho of ANCHOS) {
@@ -379,7 +379,7 @@ try {
     const a = await abrir({ HILOS_FIXTURES: "1" });
     try {
       await a.pantalla(ANCHOS[0]);
-      ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector(".lider[data-lider]"), "filas"), "llega la barra de fixtures");
+      ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "llega la barra de fixtures");
       ok(await a.en(() => matchMedia("(pointer: coarse)").matches && matchMedia("(max-width: 35rem)").matches), "la página se cree un celular (angosta y con dedo)");
       for (const ancho of ANCHOS) {
         await a.pantalla(ancho);
@@ -392,7 +392,7 @@ try {
         await a.foto(`${ancho}-lista`);
 
         // Un líder: su chat ocupa la pantalla y la caja no roba el foco (no abre el teclado).
-        ok(await a.tocar(".lider[data-lider]"), `${ancho}: toque en un líder`);
+        ok(await a.tocar("[data-lider]"), `${ancho}: toque en un líder`);
         v = await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "abierto").then(() => espera(300)).then(() => a.en(seVe));
         ok(v.abierto && v.anchoHilo === ancho, `${ancho}: se ve sólo su chat, a todo el ancho (${JSON.stringify(v)})`);
         ok(await a.en(() => document.activeElement?.tagName !== "TEXTAREA"), `${ancho}: abrirlo no enfoca la caja (el teclado no tapa lo que se vino a leer)`);
@@ -525,7 +525,7 @@ try {
       // De fábrica el orden es por prioridad: su menú no trae Subir / Bajar, sólo "Orden fijo", y es lo que se toca para pasar a mano.
       await a.tocarEn(200, 8);
       await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-      const primero = await a.en(() => document.querySelector(".lider[data-lider]")?.dataset.lider ?? null);
+      const primero = await a.en(() => document.querySelector("[data-lider]")?.dataset.lider ?? null);
       ok(primero !== null && (await a.tocar(`.lider[data-lider="${primero}"]`, null, 800)), "mantener apretado un líder con el orden de fábrica");
       const fijo = await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="prioridad"]'), "menú del líder (orden de fábrica)");
       ok(!!fijo && (await a.en(() => !document.querySelector('[role="menu"] [data-accion="subir"], [role="menu"] [data-accion="bajar"]'))), "por prioridad, el menú no trae Subir ni Bajar");
@@ -533,12 +533,12 @@ try {
       await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado tras Orden fijo");
       await a.tocarEn(200, 8);
       await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-      const lideres = () => a.en(() => [...document.querySelectorAll(".lider[data-lider]")].map((e) => e.dataset.lider));
+      const lideres = () => a.en(() => [...document.querySelectorAll("[data-lider]")].map((e) => e.dataset.lider));
       const antes = await lideres();
       // El primero de una carpeta con más de uno: no puede subir, sí bajar.
       const par = await a.en(() => {
         for (const p of document.querySelectorAll(".proy")) {
-          const l = p.querySelectorAll(".lider[data-lider]");
+          const l = p.querySelectorAll("[data-lider]");
           if (l.length >= 2) return l[0].dataset.lider;
         }
         return null;
@@ -648,7 +648,7 @@ try {
       await a.foto("400-respuesta");
       // De vuelta en la lista, el líder nuevo está en la barra.
       ok(await a.tocar(".hilo:not(.pn-main) .migas .lado"), "toque en la flecha de volver");
-      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".lider[data-activa]"), "lista"), "vuelve a la lista, con el líder marcado");
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector('[data-lider][aria-current="true"]'), "lista"), "vuelve a la lista, con el líder marcado");
       await a.foto("400-lista-despues");
     } finally {
       a.cerrar();
