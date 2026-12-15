@@ -67,7 +67,8 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  color: var(--sup-0);
+  /* La letra va sobre un tono medio fijo (`PALETA`, igual en todos los temas): siempre oscura, no la superficie del tema (en claro es blanca y no llega a AA). */
+  color: var(--negro);
   font-size: var(--letra-6);
   font-weight: 700;
   letter-spacing: -0.02em;
