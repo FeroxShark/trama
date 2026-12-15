@@ -345,20 +345,26 @@ try {
         ok(c.chicos.length === 0, `${ancho}: barra: todo mide para el dedo${c.chicos.length ? `: ${c.chicos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra`);
 
-        // El filtro por proyecto: mantener apretada la cabecera abre su menú.
-        const proyectos = () => a.en(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length);
-        const antes = await proyectos();
+        // El filtro por proyecto: en el celular se elige desde el riel (su ficha filtra; «Todo» lo quita). Mantener apretada la ficha abre su
+        // menú, que también ofrece filtrar. La bandeja de logos de la lista no se dibuja (los logos ya están en el riel).
+        ok(await a.en(() => !document.querySelector(".bandeja-proy")), `${ancho}: barra: la bandeja de logos no se repite junto al riel`);
+        const enLista = () => a.en(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length);
+        const antes = await a.en(() => document.querySelectorAll(".riel-p").length);
+        ok(antes >= 2 && (await enLista()) === 0, `${ancho}: barra: con «Todo» la lista es plana, sin carpetas (${await enLista()} carpetas, ${antes} proyectos en el riel)`);
+        ok(await a.tocar(".riel-p[data-proy]"), `${ancho}: barra: toque en la ficha de un proyecto del riel`);
+        ok(!!(await a.hasta(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length === 1 && document.querySelectorAll('.riel-p[aria-pressed="true"]').length === 1, "filtrado")), `${ancho}: barra: queda sólo ese proyecto (de ${antes})`);
+        // Ya filtrado, mantener apretada la cabecera del proyecto abre su menú, que ofrece volver a todos (en el riel la ficha sólo muestra su globo).
         await a.tocar(".proy-nom", null, 800);
-        ok(!!(await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="filtrar"]'), "filtrar en el menú")), `${ancho}: barra: el menú de la cabecera ofrece filtrar por el proyecto`);
-        await a.tocar('[role="menu"] [data-accion="filtrar"]');
-        ok(!!(await a.hasta(() => !!document.querySelector(".filtro-lista") && document.querySelectorAll(".lista .proy:not([data-apagado])").length === 1, "filtrado")), `${ancho}: barra: queda sólo ese proyecto (de ${antes})`);
+        ok(!!(await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="filtrar"]'), "filtrar en el menú")), `${ancho}: barra: el menú de la cabecera ofrece quitar el filtro por proyecto`);
+        await a.tocarEn(ancho / 2, 8);
+        await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
         await a.en(() => (document.documentElement.dataset.tema = "claro"));
         await espera(400);
         const flojos = await a.en(sinContraste);
         ok(flojos.length === 0, `${ancho}: barra: en claro y filtrada, los textos pasan AA${flojos.length ? `: ${flojos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra-claro`);
-        ok(await a.tocar(".filtro-lista button"), `${ancho}: barra: toque en «Ver todos»`);
-        ok(!!(await a.hasta((n) => !document.querySelector(".filtro-lista") && document.querySelectorAll(".lista .proy:not([data-apagado])").length === n, "todos", antes)), `${ancho}: barra: vuelven todos`);
+        ok(await a.tocar(".riel-todos"), `${ancho}: barra: toque en «Todo»`);
+        ok(!!(await a.hasta(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length === 0 && !document.querySelector('.riel-p[aria-pressed="true"]'), "todos")), `${ancho}: barra: vuelven todos`);
         await espera(400);
         const todos = await a.en(sinContraste);
         ok(todos.length === 0, `${ancho}: barra: en claro, los textos pasan AA${todos.length ? `: ${todos.join(" | ")}` : ""}`);
