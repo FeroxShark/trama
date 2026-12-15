@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conversacionDe } from "../electron/lider-arma.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
-import { cartas, dejadoDeLlamada, dejadosDeAviso, dejadosDeMensaje, esDelWorker, sentencias } from "../src/hilo/tablero-dejado.ts";
+import { cartas, esPreguntaAbierta, preguntaDelWorker, preguntasDelChat, refsDelChat, dejadoDeLlamada, dejadosDeAviso, dejadosDeMensaje, esDelWorker, sentencias } from "../src/hilo/tablero-dejado.ts";
 import { turnos } from "../src/hilo/turnos.ts";
 import { avisoDeTexto } from "../electron/avisos-worker.ts";
 import { validar } from "../src/datos/tablero.ts";
@@ -156,4 +156,46 @@ test("un aviso con el resultado compacto y la integración debajo sigue dando lo
   ]);
   const uno = avisoDeTexto("[Aviso automático de Trama] Worker «hacer A» terminó. Id: w-1.\n    Integración: integrada sola\n    RESULTADO: hecho");
   assert.deepEqual(uno?.trabajos, [{ tarea: "hacer A", id: "w-1", falla: false, estado: "termino" }]);
+});
+
+// --- Las preguntas del chat entero -----------------------------------------------------------------------------------------------
+
+test("refsDelChat: lo de cada turno y de cada aviso del chat, sin repetir", () => {
+  const aviso = avisoDeTexto("[Aviso automático de Trama] Terminaron los 2 workers que lanzaste:\n- «hacer A» (w-1): terminó\n- «hacer B» (w-2): falló\nRevisá cada uno con `pa --hilo <id>`.");
+  assert.ok(aviso);
+  const refs = refsDelChat([
+    { tipo: "yo" },
+    { tipo: "turno", dejados: [{ por: "llamada", id: 3, titulo: "a" }] },
+    { tipo: "turno", dejados: [{ por: "llamada", id: 3, titulo: "a" }, { por: "llamada", id: 4, titulo: "b" }] },
+    { tipo: "sistema", s: { tipo: "linea", clase: "aviso", aviso } },
+    { tipo: "sistema", s: { tipo: "linea", clase: "limite" } },
+  ]);
+  assert.deepEqual(refs, [{ por: "llamada", id: 3, titulo: "a" }, { por: "llamada", id: 4, titulo: "b" }, { por: "worker", worker: "w-1" }]);
+});
+
+test("preguntasDelChat: las preguntas del chat que siguen abiertas o contestadas sin cerrar; ni pruebas ni cerradas ni sin tablero", () => {
+  const w = "20261215-100000-111";
+  const t = tablero(
+    [
+      crudo(1, { tipo: "pregunta" }),
+      crudo(2, { tipo: "pregunta", respuesta: { texto: "sí", fecha: "2026-11-05T11:00:00Z" } }),
+      crudo(3, { tipo: "prueba", prueba: "abrir" }),
+      crudo(4, { tipo: "pregunta", clave: `pa:${w}` }),
+      crudo(5, { tipo: "pregunta" }), // no es de este chat
+    ],
+    [crudo(6, { tipo: "pregunta", columna: "hecho", cerrado: "2026-11-05T12:00:00Z" })],
+  );
+  const refs = [1, 2, 3, 6].map((id) => ({ por: "llamada" as const, id, titulo: `t${id}` })).concat([] as never[]);
+  const todas = [...refs, { por: "worker" as const, worker: w }];
+  assert.deepEqual(preguntasDelChat(todas, t).map((i) => i.id), [1, 2, 4]);
+  assert.deepEqual(preguntasDelChat(todas, null), []);
+  assert.equal(preguntaDelWorker(w, t)?.id, 4);
+  assert.equal(preguntaDelWorker("otro", t), null);
+});
+
+test("esPreguntaAbierta: sólo la pregunta que espera; no una prueba, un renglón ni lo ya respondido", () => {
+  assert.equal(esPreguntaAbierta({ tipo: "pregunta", estado: "abierto" }), true);
+  assert.equal(esPreguntaAbierta({ tipo: "pregunta", estado: "respondido" }), false);
+  assert.equal(esPreguntaAbierta({ tipo: "prueba", estado: "abierto" }), false);
+  assert.equal(esPreguntaAbierta({ tipo: "pregunta", estado: "abierto", renglon: { n: 1, hecho: false } }), false);
 });

@@ -35,6 +35,7 @@ import { Texto } from "./Texto";
 import { iconoAccion, TIPO_DE_CLAVE } from "./accion-tipo";
 import { useCompactando } from "./compactando";
 import { partirDecision } from "./turnos";
+import { pasarConRespuesta, TarjetaDecision } from "./Preguntas";
 import { useSeguir } from "./useSeguir";
 import {
   baseTira,
@@ -1213,7 +1214,8 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
                   {errorPie}
                 </div>
               ) : null}
-              {decide && pregunta ? (
+              {decide && pregunta && manda ? <TarjetaDecision clave={`d:${h.id}`} worker={h.id} texto={pregunta} alContestar={(dicho) => pasarConRespuesta(() => alPasar(h), dicho)} /> : null}
+              {decide && pregunta && !manda ? (
                 <div className="pregunta">
                   <div className="q">{t("estado.decision")}</div>
                   <Texto texto={pregunta} />

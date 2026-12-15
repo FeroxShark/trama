@@ -39,5 +39,10 @@ function suscribir(f: () => void) {
   };
 }
 
-/** El tablero leído (o el último que se leyó); `null` hasta que llega. Cada tarjeta que lo usa lo mantiene al día. */
-export const useTableroDejado = (): Tablero | null => useSyncExternalStore(suscribir, () => datos);
+/**
+ * El tablero leído (o el último que se leyó); `null` hasta que llega. Cada tarjeta que lo usa lo mantiene al día. Con `activo` en falso no se
+ * suscribe (no lee ni mira nada): el chat sin nada en el tablero no paga la lectura.
+ */
+export const useTableroDejado = (activo = true): Tablero | null => useSyncExternalStore(activo ? suscribir : sinSuscribir, () => (activo ? datos : null));
+
+const sinSuscribir = () => () => {};

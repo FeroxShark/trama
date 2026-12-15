@@ -105,7 +105,8 @@ import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
 import { juntar, turnos, type Item, type Punto } from "./turnos";
 import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
-import { dejadosDeAviso } from "./tablero-dejado.ts";
+import { dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
+import { useTableroDejado } from "./tablero-dejado-fuente";
 import { anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
@@ -121,8 +122,8 @@ import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { PedidoPreguntas } from "./Preguntas";
-import { aparecioTanda, contarPendientes, tandasPendientes } from "./preguntas-logica";
+import { PreguntasDelChat, responderConTexto } from "./Preguntas";
+import { aparecioTanda, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -800,6 +801,10 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     const k = todos.findIndex((x) => (x.tipo === "yo" || x.tipo === "turno") && x.punto?.uuid === volver.uuid);
     return k < 0 ? todos : todos.slice(0, k + 1);
   }, [todos, volver]);
+  // Lo que el chat dejó en el tablero para la persona: sus preguntas se contestan en la tarjeta sobre la caja (sin nada dejado no se lee el tablero).
+  const refsChat = useMemo(() => refsDelChat(items), [items]);
+  const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
+  const preguntasTablero = useMemo(() => preguntasDelChat(refsChat, tableroChat), [refsChat, tableroChat]);
   // Los mensajes que llegan con la conversación ya abierta entran con un deslizamiento (movimiento-estilos.css); el historial al abrir, no.
   const asentado = useAsentado(clave, items.length > 0 || !sid || pag?.total === 0);
   const conv = useRef<HTMLDivElement>(null);
@@ -1128,13 +1133,19 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     );
   };
 
-  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache) => {
+  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache, comoRespuesta = false) => {
     const archivos = archivosDe(adjuntos);
     // Los archivos que no son imágenes van como rutas al final del texto: Claude los lee con Read.
     const t = textoConArchivos(crudo.trim(), archivos, (ruta) => tr("adjunto.linea", { ruta }));
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
     if ((!t && !imagenes) || enviando || !puede) return;
+    // Con una pregunta abierta sobre la caja, lo escrito la contesta (la del modelo lo consume; la del tablero queda guardada y el mensaje sale igual).
+    if (l && app && !volver && !comoRespuesta && !imagenes && !archivos.length && responderConTexto(l.id, t) === "consumido") {
+      setTexto(""); setCaret(0);
+      ponerBorrador(clave, { texto: "", error: null });
+      return;
+    }
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
     // Volver acá: lo que se escribe sigue desde ese mensaje.
     if (l && volver) {
@@ -1694,7 +1705,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
         {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
-        {app && sid && tandas[0] ? <PedidoPreguntas key={tandas[0].id} sid={sid} p={tandas[0]} preguntas={tandas[0].preguntas} n={1} total={tandas.length} pendientes={contarPendientes(tandas)} /> : null}
+        {app && sid ? <PreguntasDelChat sid={sid} tandas={tandas} items={preguntasTablero} alMandar={(x) => enviar(x, undefined, undefined, true)} /> : null}
         {ajeno ? (
           <div className="caja-ajeno" data-espera={enEspera ? "" : undefined}>
             <span>{tr(enEspera ? "lider.ajenoEspera" : ocupado ? "lider.ajenoOcupado" : "lider.ajenoNota")}</span>
@@ -2182,7 +2193,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             <Marca k={x.key} />
             <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} />
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
-            {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} /> : null}
+            {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
           </Fragment>
         ) : (
           <Fragment key={x.key}>
@@ -2192,7 +2203,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
             {x.texto && i !== enCurso ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}
-            {x.dejados ? <DejadoTablero refs={x.dejados} /> : null}
+            {x.dejados ? <DejadoTablero refs={x.dejados} conTarjeta={app && !!sid} /> : null}
             {relevo?.hecho && relevo.k === i ? (
               <Sigue nombre={sigue?.nombre ?? nombre ?? null} alAbrir={sigue && alAbrirLider ? () => alAbrirLider(sigue.id) : null} />
             ) : null}

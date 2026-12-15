@@ -1,0 +1,159 @@
+/* La tarjeta de pregunta del chat (Preguntas.tsx): una isla arriba de la caja con la pregunta en negrita, una línea de contexto, las opciones
+   como cápsulas y al pie «o escribí tu respuesta». Usa las piezas Islas (.isla, .capsula, .pozo); sólo tokens que ya existen.
+   Conserva la clase `pide` (la de los pedidos de permiso) y el selector `.caja-zona .pide` de «Responder en el chat» (Misión). Lo que `.pide`
+   trae de index.css (borde ámbar a la izquierda, radio, fondo) se reemplaza acá con más especificidad. */
+.tp-pila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0 0 var(--esp-2-5);
+  /* Varias abiertas: la pila scrollea sola y la conversación (el último mensaje) queda a la vista arriba. */
+  max-height: min(24rem, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+.pide.tp {
+  flex: none;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: var(--esp-3);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+}
+.tp-cab {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+.tp-icono {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--acento);
+}
+.tp-q {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  /* Una o dos líneas: más largo se recorta (la pregunta entera sigue en el aria-label del grupo). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.tp-n {
+  flex: none;
+  color: var(--texto-6);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.tp-ctx {
+  margin: 0 0 0 calc(18px + var(--esp-2));
+  color: var(--texto-4);
+  font-size: var(--letra-5);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.tp-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+  margin: var(--esp-1) 0 0 calc(18px + var(--esp-2));
+}
+/* La cápsula crece con el texto: con una etiqueta larga baja de renglón en vez de cortarse. */
+.capsula.tp-op,
+.capsula.tp-enviar {
+  height: auto;
+  min-height: var(--alto-boton);
+  max-width: 100%;
+  padding-block: var(--esp-1);
+  white-space: normal;
+  text-align: left;
+}
+.capsula.tp-op[data-sugerida] {
+  font-weight: 600;
+}
+.tp-sug {
+  flex: none;
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+  font-weight: 500;
+}
+.capsula.tp-op:focus-visible,
+.capsula.tp-enviar:focus-visible,
+.tp-saltar:focus-visible,
+.tp-campo:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.tp-det {
+  min-height: 1.45em;
+  margin: 0 0 0 calc(18px + var(--esp-2));
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+}
+.tp-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  margin-left: calc(18px + var(--esp-2));
+}
+.tp-escribi {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.tp-campo {
+  width: 100%;
+  max-width: 28rem;
+  padding: 0 var(--esp-3);
+  text-align: left;
+}
+.tp-saltar {
+  flex: none;
+  min-height: var(--alto-capsula);
+  padding: 0 var(--esp-2);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--texto-5);
+  font: inherit;
+  font-size: var(--letra-4);
+  cursor: pointer;
+}
+.tp-saltar:hover {
+  color: var(--texto-2);
+  text-decoration: underline;
+}
+.tp-saltar:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* Contestada: un renglón que queda en el chat. Con ícono y palabra («Elegiste: …»), no sólo con el tono. */
+.tp-hecha {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: var(--esp-1-5) var(--esp-3);
+  color: var(--texto-4);
+  font-size: var(--letra-5);
+  line-height: 1.4;
+}
+.tp-hecha svg {
+  flex: none;
+  color: var(--acento);
+}
+.tp-hecha span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

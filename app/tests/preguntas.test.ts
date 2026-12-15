@@ -1,10 +1,12 @@
 // AskUserQuestion: las preguntas del can_use_tool (main), lo que Ana elige,
 // las answers que vuelven al líder y el resumen leído del tool_result.
 import { test } from "node:test";
+import { validar } from "../src/datos/tablero.ts";
+import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { alternar, alternarOtro, armar, completo, escribirOtro, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { abiertasDelChat, contestarConTexto, dichoPor, hechasDelChat, mandaSola, quienContestaConTexto, respuestaDeItem, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, alternarOtro, armar, completo, escribirOtro, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -172,4 +174,110 @@ test("aparecioTanda: sólo cuando llega un pedido distinto del que ya estaba", (
   assert.equal(aparecioTanda("a", "b"), true);
   assert.equal(aparecioTanda("a", null), false);
   assert.equal(aparecioTanda(undefined, undefined), false);
+});
+
+// --- La tarjeta de pregunta del chat ------------------------------------------------------------------------------------------
+
+const itemsDe = (...crudos: Record<string, unknown>[]) => {
+  const t = validar({ version: 1, vista: { columnas: { "espera-dueno": crudos, bandeja: [] }, contadores: {} }, hecho: [], proyectos: [], pospuestosLista: [], aviso: null });
+  return t.columnas["espera-dueno"];
+};
+const crudo = (id: number, extra: Record<string, unknown> = {}) => ({ id, columna: "espera-dueno", proyecto: "trama", titulo: `item ${id}`, detalle: "", prueba: "", origen: "pa", clave: "", creado: "2026-12-01T10:00:00Z", tocado: "2026-12-01T10:00:00Z", tipo: "pregunta", ...extra });
+
+test("una pregunta del modelo como tarjeta: la opción «(Recommended)» va primera y marcada, sin la marca en la etiqueta", () => {
+  const q = { question: "¿Dónde va el logo?", header: "Logo", multiSelect: false, options: [{ label: "Arriba", description: "en la bandeja" }, { label: "Al costado (Recommended)", description: "en el riel" }] };
+  const t = tarjetaDePregunta("p1", q, 0);
+  assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Al costado", true], ["Arriba", false]]);
+  assert.equal(t.opciones[0].id, "Al costado (Recommended)"); // el id sigue siendo la etiqueta que espera el modelo
+  assert.equal(t.clave, "p1#0");
+  assert.equal(t.origen, "modelo");
+  assert.equal(t.contexto, "Logo");
+});
+
+test("un pedido del tablero como tarjeta: título simple, contexto y la opción por defecto primera y sugerida", () => {
+  const [i] = itemsDe(crudo(5, { titulo_simple: "Elegí la columna izquierda", contexto: "Cómo comparten proyectos y chats.", opciones: [{ id: "a", texto: "Bandeja arriba" }, { id: "b", texto: "Riel al costado" }], por_defecto: "b" }));
+  const t = tarjetaDeItem(desdeItem(i));
+  assert.equal(t.pregunta, "Elegí la columna izquierda");
+  assert.equal(t.contexto, "Cómo comparten proyectos y chats.");
+  assert.deepEqual(t.opciones.map((o) => [o.id, o.etiqueta, o.sugerida]), [["b", "Riel al costado", true], ["a", "Bandeja arriba", false]]);
+  assert.equal(t.clave, "i5");
+  // Sin opciones (un item viejo): sólo se contesta escribiendo.
+  const [v] = itemsDe(crudo(6));
+  assert.deepEqual(tarjetaDeItem(desdeItem(v)).opciones, []);
+});
+
+test("el «Te necesita» escrito en el texto: la pregunta, la lista como opciones y lo que sigue a los dos puntos como aclaración", () => {
+  const t = tarjetaDeDecision("d:w", "Hasta cuándo se sigue leyendo el YAML, prefiero que lo elijas vos:\n1. Un release más con las dos: nadie se entera, pero queda código para borrar después.\n2. Cortar ya: más simple, y el que tenga YAML ve un error claro con el comando para convertir.");
+  assert.ok(t);
+  assert.equal(t.origen, "texto");
+  assert.equal(t.pregunta, "Hasta cuándo se sigue leyendo el YAML, prefiero que lo elijas vos");
+  assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.detalle.slice(0, 20)]), [["Un release más con las dos", "nadie se entera, per"], ["Cortar ya", "más simple, y el que"]]);
+  // Viñetas, negritas y una recomendación: la sugerida primero.
+  const u = tarjetaDeDecision("d:x", "**¿Qué hacemos?**\n- Borrar la tabla\n- Dejarla (recomiendo)")!;
+  assert.deepEqual(u.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Dejarla", true], ["Borrar la tabla", false]]);
+  assert.equal(u.pregunta, "¿Qué hacemos?");
+  // Sin lista: sólo la pregunta (y la primera frase, si hay más, es la pregunta; el resto el contexto). Vacío: nada.
+  const w = tarjetaDeDecision("d:y", "¿Publico la versión ya? Falta sólo la prueba en Windows.")!;
+  assert.equal(w.pregunta, "¿Publico la versión ya?");
+  assert.equal(w.contexto, "Falta sólo la prueba en Windows.");
+  assert.deepEqual(w.opciones, []);
+  assert.equal(tarjetaDeDecision("d:z", "  \n "), null);
+});
+
+test("las abiertas de un chat: primero las del modelo por tanda, después las del tablero la más vieja primero; lo contestado no cuenta", () => {
+  const q = (question: string) => ({ question, header: "", multiSelect: false, options: [{ label: "Sí", description: "" }] });
+  const items = itemsDe(
+    crudo(9, { creado: "2026-12-03T10:00:00Z" }),
+    crudo(7, { creado: "2026-12-01T10:00:00Z" }),
+    crudo(8, { creado: "2026-12-02T10:00:00Z", respuesta: { texto: "ya", fecha: "2026-12-02T11:00:00Z" } }),
+    crudo(10, { tipo: "prueba", prueba: "abrir" }),
+  );
+  const a = abiertasDelChat([{ id: "t1", preguntas: [q("A"), q("B")] }, { id: "t2", preguntas: [q("C")] }], items);
+  assert.deepEqual(a.map((t) => t.clave), ["t1#0", "t1#1", "t2#0", "i7", "i9"]);
+  assert.deepEqual(abiertasDelChat([], []), []);
+  assert.equal(quienContestaConTexto(a)?.clave, "t1#0");
+  assert.equal(quienContestaConTexto([]), null);
+});
+
+test("contestar una pregunta del tablero: la opción por su id o lo escrito; sin nada, nada", () => {
+  const [i] = itemsDe(crudo(5, { opciones: [{ id: "a", texto: "Bandeja arriba" }], por_defecto: "a" }));
+  const p = desdeItem(i);
+  const o = tarjetaDeItem(p).opciones[0];
+  assert.deepEqual(tocadaDe(p, o), { pend: p, cli: { tipo: "pregunta", opcion: "a" }, dice: "Bandeja arriba" });
+  assert.deepEqual(tocadaDe(p, null, "  mejor ninguna  ")?.cli, { tipo: "pregunta", texto: "mejor ninguna" });
+  assert.equal(tocadaDe(p, null, "   "), null);
+  assert.equal(dichoPor(o), "Bandeja arriba");
+  assert.equal(dichoPor(null, " hola "), "hola");
+});
+
+test("lo escrito en la caja contesta la primera pregunta sin respuesta de la tanda; con todas contestadas, pisa la última", () => {
+  const unica = { question: "U", header: "", multiSelect: false, options: [{ label: "Sí", description: "" }, { label: "No", description: "" }] };
+  const varias = { question: "V", header: "", multiSelect: true, options: [{ label: "x", description: "" }, { label: "y", description: "" }] };
+  const qs = [unica, varias];
+  const es1 = contestarConTexto(qs, [NADA, NADA], " lo que quiera ");
+  assert.deepEqual(es1[0], { elegidas: [], otro: "lo que quiera" });
+  assert.equal(completo(qs, es1), false);
+  const es2 = contestarConTexto(qs, [{ elegidas: ["Sí"], otro: null }, NADA], "otra");
+  assert.equal(completo(qs, es2), true);
+  assert.deepEqual(armar(qs, es2), { U: "Sí", V: "otra" });
+  // Una de varias: el texto se suma a lo ya marcado.
+  assert.deepEqual(contestarConTexto([varias], [{ elegidas: ["x"], otro: null }, ], "z")[0], { elegidas: ["x"], otro: "z" });
+  assert.deepEqual(contestarConTexto([], [], "z"), []);
+  // Las de una sola opción se mandan solas; con alguna de varias hace falta «Enviar».
+  assert.equal(mandaSola([unica]), true);
+  assert.equal(mandaSola([unica, varias]), false);
+  assert.equal(mandaSola([]), false);
+});
+
+test("los renglones plegados: lo contestado del tablero y del modelo, los últimos tres, con lo elegido en palabras", () => {
+  const items = itemsDe(
+    crudo(1, { titulo_simple: "Columna", opciones: [{ id: "a", texto: "Bandeja arriba" }], respuesta: { texto: "", opcion: "a", opcion_texto: "Bandeja arriba", fecha: "2026-12-02T10:00:00Z" } }),
+    crudo(2, { titulo_simple: "Otra", respuesta: { texto: "mejor mañana", fecha: "2026-12-02T09:00:00Z" } }),
+    crudo(3, { titulo_simple: "Abierta" }),
+  );
+  assert.equal(respuestaDeItem(items[0]), "Bandeja arriba");
+  assert.equal(respuestaDeItem(items[2]), "");
+  const h = hechasDelChat(items, [{ clave: "t#0", pregunta: "P", respuesta: "R" }]);
+  assert.deepEqual(h.map((x) => [x.clave, x.respuesta]), [["i2", "mejor mañana"], ["i1", "Bandeja arriba"], ["t#0", "R"]]);
+  assert.equal(hechasDelChat(items, [{ clave: "a", pregunta: "", respuesta: "1" }, { clave: "b", pregunta: "", respuesta: "2" }], 2).length, 2);
 });

@@ -35,6 +35,7 @@ import { Texto } from "./Texto";
 import { Hora, Turno } from "./Turno";
 import { Sistema, type IntegrarAviso } from "./Sistema";
 import { juntar, partirDecision, turnos, type Item } from "./turnos";
+import { pasarConRespuesta, TarjetaDecision } from "./Preguntas";
 import { anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
@@ -642,7 +643,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
             ),
           )}
           {compacta !== null ? <Compactando desde={compacta} /> : null}
-          {decide && pregunta ? (
+          {decide && pregunta && !manda ? (
             <div className="pregunta">
               <div className="q">{tr("estado.decision")}</div>
               <Texto texto={pregunta} />
@@ -657,6 +658,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       </div>
 
       <div className="caja-zona solo-lectura" data-desliza>
+        {/* El «Te necesita» del worker: la tarjeta de preguntas, con sus opciones como cápsulas (Preguntas.tsx). */}
+        {decide && pregunta && manda ? <TarjetaDecision clave={`d:${h.id}`} worker={h.id} texto={pregunta} alContestar={(dicho) => pasarConRespuesta(() => alPasar(h), dicho)} /> : null}
         {/* Vivo, Parar al medio; terminado, cómo terminó y su Settle (o Quitar). */}
         <div className="pie-worker" data-fin={manda && (vive || decide) ? undefined : ""}>
           {manda && vive ? (

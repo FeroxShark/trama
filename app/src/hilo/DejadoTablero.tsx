@@ -10,7 +10,7 @@ import { fuenteTablero } from "../datos/fuenteTablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pedirItem } from "../paneles/tablero-abrir";
-import { cartas, type Carta, type EstadoDejado, type RefDejado } from "./tablero-dejado.ts";
+import { cartas, esPreguntaAbierta, type Carta, type EstadoDejado, type RefDejado } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import "./dejado-tablero.css";
 
@@ -24,10 +24,14 @@ const ESTADO: Record<Exclude<EstadoDejado, "sin-leer">, { clave: "dejado.abierto
   cerrado: { clave: "dejado.cerrado", Icono: Check },
 };
 
-export function DejadoTablero({ refs }: { refs: readonly RefDejado[] }) {
+/**
+ * `conTarjeta`: el chat tiene la tarjeta de preguntas sobre la caja (Preguntas.tsx): una pregunta que sigue esperando se contesta ahí, así que acá no
+ * se repite. Respondida o cerrada, y las pruebas, siguen como renglón.
+ */
+export function DejadoTablero({ refs, conTarjeta = false }: { refs: readonly RefDejado[]; conTarjeta?: boolean }) {
   useIdioma();
   const tablero = useTableroDejado();
-  const lista = useMemo(() => cartas(refs, tablero), [refs, tablero]);
+  const lista = useMemo(() => cartas(refs, tablero).filter((c) => !(conTarjeta && esPreguntaAbierta(c))), [refs, tablero, conTarjeta]);
   if (!lista.length) return null;
   const vistas = lista.slice(0, MAX);
   return (

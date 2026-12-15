@@ -34,6 +34,9 @@ export type RenglonCarta = { n: number; hecho: boolean };
 
 export type Carta = { key: string; id: ItemId; titulo: string; tipo: "pregunta" | "prueba"; proyecto: string; estado: EstadoDejado; renglon?: RenglonCarta };
 
+/** Una pregunta que sigue esperando a la persona (no una prueba ni un renglón): la contesta la tarjeta del chat. */
+export const esPreguntaAbierta = (c: Pick<Carta, "tipo" | "estado" | "renglon">): boolean => c.tipo === "pregunta" && !c.renglon && c.estado === "abierto";
+
 // --- La llamada del líder -------------------------------------------------------------
 
 /**
@@ -229,4 +232,39 @@ export function cartas(refs: readonly RefDejado[], t: Tablero | null): Carta[] {
     }
   }
   return fuera;
+}
+
+// --- Lo que el chat entero dejó para la persona --------------------------------------------------------------------------------
+
+/** Todo lo que el chat dejó en el tablero: lo de cada turno del líder y lo de los workers de cada aviso, sin repetir. */
+export function refsDelChat(items: readonly { tipo: string; dejados?: RefDejado[]; s?: { tipo: string; clase?: string; aviso?: Pick<AvisoTexto, "trabajos"> } }[]): RefDejado[] {
+  const vistos = new Set<string>();
+  const fuera: RefDejado[] = [];
+  for (const x of items) {
+    const refs = x.tipo === "turno" ? (x.dejados ?? []) : x.tipo === "sistema" && x.s?.tipo === "linea" && x.s.clase === "aviso" && x.s.aviso ? dejadosDeAviso(x.s.aviso) : [];
+    for (const r of refs) {
+      const k = r.por === "llamada" ? `i${r.id}` : `w${r.worker}`;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      fuera.push(r);
+    }
+  }
+  return fuera;
+}
+
+/**
+ * Los items de tipo pregunta que dejó el chat y siguen en el tablero (abiertos, o ya contestados que el líder todavía no cerró), para la
+ * tarjeta de preguntas del chat. Un renglón de prueba o algo ya cerrado no entra. Sin tablero leído: ninguno.
+ */
+export function preguntasDelChat(refs: readonly RefDejado[], t: Tablero | null): Item[] {
+  if (!t) return [];
+  const lista = todos(t);
+  const ids = new Set(cartas(refs, t).filter((c) => !c.renglon && c.tipo === "pregunta" && (c.estado === "abierto" || c.estado === "respondido")).map((c) => c.id));
+  return lista.filter((x) => !x.cerrado && ids.has(x.i.id) && x.i.tipo === "pregunta" && !x.i.maquina).map((x) => x.i);
+}
+
+/** El item de un worker que espera a la persona (`pa:<id>…` en `espera-dueno`, de tipo pregunta): la tarjeta de su DECISION lo usa para tener sus opciones. */
+export function preguntaDelWorker(worker: string, t: Tablero | null): Item | null {
+  if (!t) return null;
+  return t.columnas["espera-dueno"].find((i) => i.tipo === "pregunta" && !i.maquina && esDelWorker(i.clave, worker)) ?? null;
 }
