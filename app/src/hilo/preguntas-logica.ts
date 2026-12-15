@@ -21,14 +21,6 @@ export function alternar(q: Pregunta, e: Eleccion, label: string): Eleccion {
   return { ...e, elegidas: ya ? e.elegidas.filter((x) => x !== label) : [...e.elegidas, label] };
 }
 
-/** Clic en "Otro": en una de una sola, saca la opción elegida; en multiSelect se suma a las elegidas. */
-export function alternarOtro(q: Pregunta, e: Eleccion): Eleccion {
-  if (e.otro !== null) return { ...e, otro: null };
-  return q.multiSelect ? { ...e, otro: "" } : { elegidas: [], otro: "" };
-}
-
-export const escribirOtro = (e: Eleccion, texto: string): Eleccion => ({ ...e, otro: texto });
-
 /** El texto de una respuesta: las etiquetas en el orden de las opciones y, al final, "Otro". "" si no hay nada. */
 export function respuesta(q: Pregunta, e: Eleccion | undefined): string {
   const x = e ?? NADA;
@@ -102,32 +94,6 @@ export const resumenRespondidas = (rs: readonly Respondida[]) => rs.map((r) => (
  */
 export const tandasPendientes = <T extends { preguntas: Pregunta[] | null }>(pide: readonly T[]): (T & { preguntas: Pregunta[] })[] =>
   pide.filter((p): p is T & { preguntas: Pregunta[] } => !!p.preguntas?.length);
-
-/**
- * Cuántas preguntas esperan a la persona en total (todas las tandas pendientes): es el número del renglón
- * con el panel plegado ("3 preguntas pendientes").
- */
-export const contarPendientes = (tandas: readonly { preguntas: readonly unknown[] }[]) => tandas.reduce((n, t) => n + t.preguntas.length, 0);
-
-/** Pedidos con el panel plegado (por id del pedido: cambiar de líder y volver no lo desplega). */
-export type Plegados = ReadonlySet<string>;
-
-export const estaPlegado = (p: Plegados, id: string) => p.has(id);
-
-/** Plegar o desplegar un pedido; devuelve un conjunto nuevo. */
-export function alternarPlegado(p: Plegados, id: string): Plegados {
-  const n = new Set(p);
-  if (!n.delete(id)) n.add(id);
-  return n;
-}
-
-/** El pedido ya se contestó (o se negó): no queda nada que recordar de él. */
-export function olvidarPlegado(p: Plegados, id: string): Plegados {
-  if (!p.has(id)) return p;
-  const n = new Set(p);
-  n.delete(id);
-  return n;
-}
 
 /**
  * Hay que dejar la conversación pegada al fondo cuando aparece una tanda nueva (otro id que el anterior):

@@ -6,7 +6,7 @@ import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { abiertasDelChat, contestarConTexto, dichoPor, hechasDelChat, mandaSola, quienContestaConTexto, respuestaDeItem, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, alternarOtro, armar, completo, escribirOtro, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { abiertasDelChat, contestarConTexto, dichoPor, hechasDelChat, mandaSola, quienContestaConTexto, respuestaDeItem, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -89,10 +89,7 @@ test("una sola: elegir reemplaza; Otro saca la opción y manda lo escrito", () =
   e = alternar(COLOR, e, "Red");
   e = alternar(COLOR, e, "Blue");
   assert.equal(respuesta(COLOR, e), "Blue");
-  e = alternarOtro(COLOR, e);
-  assert.deepEqual(e, { elegidas: [], otro: "" });
-  assert.equal(respuesta(COLOR, e), "");
-  e = escribirOtro(e, "  verde agua ");
+  e = { elegidas: [], otro: "  verde agua " };
   assert.equal(respuesta(COLOR, e), "verde agua");
   // Elegir una opción cierra Otro.
   assert.deepEqual(alternar(COLOR, e, "Red"), { elegidas: ["Red"], otro: null });
@@ -105,18 +102,18 @@ test("multiSelect: prende y apaga, en el orden de las opciones, con Otro al fina
   e = alternar(FRUTAS, e, "Pear");
   e = alternar(FRUTAS, e, "Pear");
   assert.equal(respuesta(FRUTAS, e), "Apple, Plum");
-  e = escribirOtro(alternarOtro(FRUTAS, e), "kiwi");
+  e = { ...e, otro: "kiwi" };
   assert.equal(respuesta(FRUTAS, e), "Apple, Plum, kiwi");
   // Cerrar Otro lo saca; las elegidas quedan.
-  assert.equal(respuesta(FRUTAS, alternarOtro(FRUTAS, e)), "Apple, Plum");
+  assert.equal(respuesta(FRUTAS, { ...e, otro: null }), "Apple, Plum");
 });
 
 test("completo y armar: cada pregunta necesita algo", () => {
   const qs = [COLOR, FRUTAS];
   const color = alternar(COLOR, NADA, "Red");
   assert.equal(completo(qs, [color]), false);
-  assert.equal(completo(qs, [color, alternarOtro(FRUTAS, NADA)]), false);
-  const frutas = escribirOtro(alternarOtro(FRUTAS, NADA), "kiwi");
+  assert.equal(completo(qs, [color, { elegidas: [], otro: "" }]), false);
+  const frutas: Eleccion = { elegidas: [], otro: "kiwi" };
   assert.equal(completo(qs, [color, frutas]), true);
   assert.deepEqual(armar(qs, [color, frutas]), { [COLOR.question]: "Red", [FRUTAS.question]: "kiwi" });
 });
@@ -147,26 +144,7 @@ test("respondidas: lee el tool_result del CLI (las dos formas), con comillas ade
   assert.equal(respondidas(INPUT, null), null);
 });
 
-// El panel de preguntas se pliega a una línea "N preguntas pendientes" y la conversación sigue a la vista.
-import { alternarPlegado, aparecioTanda, contarPendientes, estaPlegado, olvidarPlegado } from "../src/hilo/preguntas-logica.ts";
-
-test("contarPendientes suma las preguntas de todas las tandas", () => {
-  assert.equal(contarPendientes([]), 0);
-  assert.equal(contarPendientes([{ preguntas: [1, 2, 3, 4] }, { preguntas: [1, 2] }]), 6);
-});
-
-test("plegar y desplegar un pedido no toca a los demás ni al conjunto anterior", () => {
-  const vacio = new Set<string>();
-  const uno = alternarPlegado(vacio, "a");
-  assert.equal(estaPlegado(uno, "a"), true);
-  assert.equal(estaPlegado(uno, "b"), false);
-  assert.equal(vacio.size, 0);
-  assert.equal(estaPlegado(alternarPlegado(uno, "a"), "a"), false);
-  const dos = alternarPlegado(uno, "b");
-  assert.equal(olvidarPlegado(dos, "a").has("b"), true);
-  assert.equal(olvidarPlegado(dos, "a").has("a"), false);
-  assert.equal(olvidarPlegado(dos, "z"), dos);
-});
+import { aparecioTanda } from "../src/hilo/preguntas-logica.ts";
 
 test("aparecioTanda: sólo cuando llega un pedido distinto del que ya estaba", () => {
   assert.equal(aparecioTanda(null, "a"), true);
