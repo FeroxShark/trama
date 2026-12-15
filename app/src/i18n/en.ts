@@ -1680,8 +1680,6 @@ export const en = {
   "cola.guardar": "Save",
   "cola.cancelar": "Cancel",
   "cola.editarCampo": "Edit the queued message",
-  "cola.verTodo": "Show all",
-  "cola.verMenos": "Show less",
   "cola.imagenUna": "One image",
   "cola.imagenN": "{n} images",
   "cola.soloArchivos": "Files only",
