@@ -166,6 +166,8 @@ import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-
 import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
+import { BandejaProyectos } from "./BandejaProyectos";
+import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
 import { LoBuscado, Resalte } from "./Resalte";
@@ -862,6 +864,11 @@ export function Barra() {
   }, [buscando, fichas, arbol, ctxResumen, nombres.titulos]);
   // Un proyecto que ya no está (se archivó lo último que tenía) deja de filtrar.
   const filtroVigente = filtroProy && fichasLista.some((x) => x.proyecto === filtroProy.proyecto) ? filtroProy.proyecto : null;
+  // La bandeja de proyectos de arriba de la lista: todos los proyectos a la vista (también los que sólo se ven buscando).
+  const bandeja = useMemo(
+    () => fichasBandeja(arbolSinBuscar, { resueltos: resueltosLista, ahora: Math.floor(Date.now() / 1000) }, [...extrasRiel, ...fichasLista.map((f) => f.proyecto)]),
+    [arbolSinBuscar, resueltosLista, extrasRiel, fichasLista],
+  );
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
   const arbolVisto = useMemo(
     () => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos: resueltosParaFilas, integrar }),
@@ -2636,6 +2643,16 @@ export function Barra() {
         <Plus size={16} strokeWidth={2.2} />
       </button>
     </div>
+    <BandejaProyectos
+      fichas={bandeja}
+      filtro={filtroVigente}
+      nombreDe={nombreDeTira}
+      alElegir={(p) => {
+        abrirChats();
+        alternarProyecto(p);
+      }}
+      alTodos={verTodos}
+    />
     <div className="resumen">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
       <button
