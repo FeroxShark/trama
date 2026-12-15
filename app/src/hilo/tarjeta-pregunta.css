@@ -94,11 +94,14 @@
   outline-offset: 2px;
 }
 .tp-det {
-  min-height: 1.45em;
   margin: 0 0 0 calc(18px + var(--esp-2));
   color: var(--texto-4);
   font-size: var(--letra-4);
   line-height: 1.45;
+}
+.tp-det b {
+  color: var(--texto-3);
+  font-weight: 600;
 }
 .tp-pie {
   display: flex;

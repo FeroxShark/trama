@@ -228,6 +228,8 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, eleg
   const [aclara, setAclara] = useState<number | null>(null);
   const [escrito, setEscrito] = useState("");
   const hayDetalle = t.opciones.some((o) => o.detalle);
+  // La aclaración de la opción señalada o con el foco; sin ninguna, la de la primera (la sugerida), así la línea nunca queda vacía.
+  const vista = hayDetalle ? t.opciones[aclara ?? activo] : undefined;
   const flechas = (ev: KeyboardEvent<HTMLDivElement>) => {
     const botones = [...(grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op") ?? [])];
     const k = botones.indexOf(document.activeElement as HTMLButtonElement);
@@ -290,7 +292,11 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, eleg
           ) : null}
         </div>
       ) : null}
-      {hayDetalle ? <p className="tp-det" aria-live="polite">{aclara !== null ? t.opciones[aclara]?.detalle : ""}</p> : null}
+      {hayDetalle && vista?.detalle ? (
+        <p className="tp-det" aria-live="polite">
+          <b>{vista.etiqueta}:</b> {vista.detalle}
+        </p>
+      ) : null}
       <div className="tp-pie">
         {campo ? (
           <input
