@@ -8,6 +8,7 @@ import { Folders, Hand, Home, X } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { OTRAS } from "./claude-code";
 import { inicialesBandeja, totalChats, type FichaBandeja } from "./bandeja-proyectos-logica";
+import { armarArrastreBandeja } from "./arrastre-bandeja";
 import { descartar, useIconos } from "./Logo";
 import { tono } from "./logo-logica";
 import { useIdioma } from "../i18n/react";
@@ -27,6 +28,18 @@ type Props = {
   alTodos: () => void;
   /** Clic derecho (o la tecla de menú) en una ficha: el mismo menú de proyecto que abría la cabecera del proyecto en la lista. */
   alMenu?: (proyecto: string, e: MouseEvent<HTMLElement>) => void;
+  /**
+   * Arrastrar (`arrastre-bandeja.ts`): reordenar los proyectos arrastrando su ficha y mover un chat soltándolo sobre una. Sin esto la bandeja
+   * sólo se hace clic. `lista`: el elemento de donde salen los chats.
+   */
+  arrastre?: {
+    raiz: () => HTMLElement | null;
+    lista: HTMLElement | null;
+    proyectoDe: (sid: string) => string | undefined;
+    alReordenar: (proyecto: string, junto: string, antes: boolean) => void;
+    alMoverChat: (sid: string, proyecto: string) => void;
+    alArrastrar?: (si: boolean) => void;
+  };
 };
 
 const chatsTxt = (n: number) => (n === 1 ? t("bandejaProyectos.chats1") : t("bandejaProyectos.chatsN", { n }));
@@ -35,7 +48,7 @@ const estadoTxt = (f: FichaBandeja) => t(`bandejaProyectos.estado.${f.estado}`);
 
 type Globo = { texto: string; x: number; y: number; visible: boolean };
 
-export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, alMenu }: Props) {
+export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, alMenu, arrastre }: Props) {
   useIdioma();
   const iconos = useIconos();
   const raiz = useRef<HTMLDivElement>(null);
@@ -78,6 +91,45 @@ export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, 
     },
     onBlur: ocultar,
   });
+
+  // Los oyentes duran lo que dure la bandeja y usan la última versión de lo que pasa por `arrastre`.
+  const ultimoArrastre = useRef(arrastre);
+  ultimoArrastre.current = arrastre;
+  const lista = arrastre?.lista ?? null;
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el || !lista) return;
+    return armarArrastreBandeja(el, {
+      raiz: () => ultimoArrastre.current?.raiz() ?? null,
+      lista: () => lista,
+      proyectoDe: (sid) => ultimoArrastre.current?.proyectoDe(sid),
+      alReordenar: (p, j, a) => ultimoArrastre.current?.alReordenar(p, j, a),
+      alMoverChat: (sid, p) => ultimoArrastre.current?.alMoverChat(sid, p),
+      alArrastrar: (si) => {
+        ocultar();
+        ultimoArrastre.current?.alArrastrar?.(si);
+      },
+    });
+  }, [lista, ocultar]);
+
+  // La ficha sobre la que está un chat que se arrastra (`data-destino`, la pone `arrastre-bandeja.ts` o `arrastre.ts`): su globo dice qué pasa al soltar.
+  const nombreRef = useRef(nombreDe);
+  nombreRef.current = nombreDe;
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el) return;
+    const ver = () => {
+      const f = el.querySelector<HTMLElement>("[data-ficha][data-destino]");
+      const p = f?.dataset.ficha;
+      if (f && p) mostrar(f, t("bandejaProyectos.moverA", { nombre: nombreRef.current(p) }), true);
+      else ocultar();
+    };
+    const mo = new MutationObserver(ver);
+    mo.observe(el, { attributes: true, attributeFilter: ["data-destino"], subtree: true });
+    return () => mo.disconnect();
+    // `mostrar` sólo usa refs y el estado del globo: su identidad no cambia lo que hace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ocultar]);
 
   const mover = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") return ocultar();
@@ -122,6 +174,8 @@ export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, 
               key={f.proyecto}
               type="button"
               data-bp=""
+              data-ficha={f.proyecto}
+              data-fijo={f.proyecto === GENERAL ? "" : undefined}
               className="bp-ficha"
               data-estado={f.estado}
               data-elegida={elegida ? "" : undefined}
@@ -144,6 +198,8 @@ export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, 
             </button>
           );
         })}
+        {/* Dónde cae la ficha que se arrastra: la ubica `arrastre-bandeja.ts`, sin render. */}
+        <span className="bp-linea" aria-hidden="true" />
       </div>
       {createPortal(
         <div className="bandeja-globo" role="tooltip" data-visible={globo.visible && globo.texto ? "" : undefined} style={{ left: globo.x, top: globo.y }}>

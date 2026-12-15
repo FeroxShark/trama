@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { fichasBandeja, inicialesBandeja, totalChats } from "../src/barra/bandeja-proyectos-logica.ts";
+import { destinoDeChat, fichaBajo, fichasBandeja, huecoEntre, inicialesBandeja, ordenAlSoltar, totalChats } from "../src/barra/bandeja-proyectos-logica.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
 const AHORA = Math.floor(Date.now() / 1000);
@@ -115,4 +115,66 @@ test("el componente: un alto de Tab, flechas, aria-pressed y animación sólo de
   assert.match(tsx, /tabIndex=\{/);
   assert.match(css, /prefers-reduced-motion/);
   for (const [, prop] of css.matchAll(/transition:\s*([^;]+);/g)) assert.doesNotMatch(prop, /\b(width|height|top|left|margin|padding|all)\b/, `transición no permitida: ${prop}`);
+});
+
+test("el orden puesto a mano manda en la bandeja: lo listado primero y en su orden, el home primero, el resto como siempre", () => {
+  const cs = [carpeta("atlas", [rama(lider("a"))]), carpeta("boreal", [rama(lider("b", { espera: ESPERA }))]), carpeta("cobre", [rama(lider("c"))]), carpeta("general", [rama(lider("g"))])];
+  const sin = fichasBandeja({ carpetas: cs }, ctx).map((f) => f.proyecto);
+  assert.equal(sin[0], "boreal", "sin orden a mano, lo que te necesita va primero");
+  const con = fichasBandeja({ carpetas: cs }, ctx, [], ["cobre", "atlas"]).map((f) => f.proyecto);
+  assert.deepEqual(con, ["general", "cobre", "atlas", "boreal"]);
+  assert.deepEqual(fichasBandeja({ carpetas: cs }, ctx, [], []).map((f) => f.proyecto), sin, "una lista vacía deja el orden de siempre");
+});
+
+// Cuatro fichas de 36 px en una fila (x: 0-36, 44-80, 88-124, 132-168) y una quinta en la fila de abajo.
+const caja = (i: number, fila = 0) => ({ left: i * 44, right: i * 44 + 36, top: fila * 44, bottom: fila * 44 + 36 });
+const fila0 = [0, 1, 2, 3].map((i) => caja(i));
+
+test("hueco: entre qué dos fichas cae el punto, también en la segunda fila y fuera de la bandeja", () => {
+  assert.equal(huecoEntre(fila0, -10, 18), 0, "antes de la primera");
+  assert.equal(huecoEntre(fila0, 40, 18), 1, "entre la primera y la segunda");
+  assert.equal(huecoEntre(fila0, 100, 18), 2, "antes del centro de la tercera: cae delante de ella");
+  assert.equal(huecoEntre(fila0, 110, 18), 3, "pasado su centro: cae detrás de ella");
+  assert.equal(huecoEntre(fila0, 400, 18), 4, "después de la última");
+  const dos = [...fila0, caja(0, 1)];
+  assert.equal(huecoEntre(dos, 10, 60), 4, "la fila de abajo, antes de su ficha");
+  assert.equal(huecoEntre(dos, 30, 60), 5, "la fila de abajo, después de su ficha");
+  assert.equal(huecoEntre(dos, 100, 300), 5, "muy por debajo: la fila más cercana");
+  assert.equal(huecoEntre([], 5, 5), 0);
+});
+
+test("soltar una ficha: al lado de qué proyecto y si antes; donde ya está, nada; el home no se mueve ni es vecino", () => {
+  const ids = ["general", "a", "b", "c"];
+  const fijos = new Set(["general"]);
+  assert.deepEqual(ordenAlSoltar(ids, "c", 2, fijos), { junto: "b", antes: true }, "c entre a y b: antes de b");
+  assert.deepEqual(ordenAlSoltar(ids, "a", 4, fijos), { junto: "c", antes: false }, "a al final: después de c");
+  assert.deepEqual(ordenAlSoltar(ids, "c", 0, fijos), { junto: "a", antes: true }, "antes del home: antes de la primera que se mueve");
+  assert.equal(ordenAlSoltar(ids, "b", 2, fijos), null, "justo antes de sí misma");
+  assert.equal(ordenAlSoltar(ids, "b", 3, fijos), null, "justo después de sí misma");
+  assert.equal(ordenAlSoltar(ids, "general", 3, fijos), null, "el home no se arrastra");
+  assert.equal(ordenAlSoltar(["general", "a"], "a", 0, fijos), null, "con una sola que se mueve no hay a dónde");
+});
+
+test("soltar un chat: el proyecto de la ficha bajo el puntero; sobre el propio o afuera, nada", () => {
+  const fichas = [
+    { proyecto: "atlas", caja: caja(0) },
+    { proyecto: "boreal", caja: caja(1) },
+  ];
+  assert.equal(fichaBajo(fichas, 60, 10), "boreal");
+  assert.equal(fichaBajo(fichas, 40, 10), null, "entre dos fichas");
+  assert.equal(fichaBajo(fichas, 10, 200), null, "afuera");
+  assert.equal(destinoDeChat("boreal", "atlas"), "boreal");
+  assert.equal(destinoDeChat("atlas", "atlas"), null, "su propio proyecto no hace nada");
+  assert.equal(destinoDeChat(null, "atlas"), null);
+});
+
+test("la bandeja se arrastra con el mismo gesto que la lista y sin romper el clic ni el teclado", () => {
+  const armer = readFileSync(new URL("../src/barra/arrastre-bandeja.ts", import.meta.url), "utf8");
+  const tsx = readFileSync(new URL("../src/barra/BandejaProyectos.tsx", import.meta.url), "utf8");
+  assert.match(armer, /pointerType === "touch"/, "con el dedo, arrastrar es scrollear");
+  assert.match(armer, /UMBRAL/, "un clic sin mover sigue siendo un clic");
+  assert.match(armer, /Escape/);
+  assert.match(armer, /data-fijo/, "el home no se arrastra");
+  assert.match(tsx, /data-ficha=/);
+  assert.match(tsx, /bandejaProyectos\.moverA/, "el globo dice qué pasa al soltar, con palabras");
 });

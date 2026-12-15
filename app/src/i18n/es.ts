@@ -4415,6 +4415,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "bandejaProyectos.fichaAria": "{nombre}, {estado}, {chats}",
   "bandejaProyectos.fichaAriaEsperan": "{nombre}, {estado}, {chats}, {esperan}",
   "bandejaProyectos.quitar": "Quitar el filtro de {nombre}",
+  "bandejaProyectos.moverA": "Mover a {nombre}",
   "riel.uso": "Uso",
   "riel.usoLeyenda": "% usado · 5 h | semana",
   "riel.medidorPorGoogle": "por Google",

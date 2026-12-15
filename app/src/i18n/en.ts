@@ -4429,6 +4429,7 @@ export const en = {
   "bandejaProyectos.fichaAria": "{nombre}, {estado}, {chats}",
   "bandejaProyectos.fichaAriaEsperan": "{nombre}, {estado}, {chats}, {esperan}",
   "bandejaProyectos.quitar": "Clear the {nombre} filter",
+  "bandejaProyectos.moverA": "Move to {nombre}",
   "riel.uso": "Usage",
   "riel.usoLeyenda": "% used · 5 h | week",
   "riel.medidorPorGoogle": "by Google",

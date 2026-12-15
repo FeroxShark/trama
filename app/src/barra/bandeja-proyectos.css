@@ -1,6 +1,7 @@
 /* La bandeja de proyectos de arriba de la lista de chats (BandejaProyectos.tsx): «Todos N» y una ficha redonda de 36 px por proyecto.
    Ocupa hasta tres filas; con más proyectos se desplaza adentro de esas tres filas, sin empujar la lista. Sólo tokens existentes. */
 .bandeja-proy {
+  position: relative;
   --bp-ficha: 2.25rem; /* 36 */
   --bp-gap: var(--esp-2);
   display: flex;
@@ -171,6 +172,40 @@ img.bp-logo {
     transform: none;
   }
   .bandeja-globo {
+    transform: none;
+  }
+}
+
+/* Arrastrar (arrastre-bandeja.ts). La ficha agarrada queda tenue ([data-movida], index.css); una línea marca dónde cae entre dos fichas. */
+.bp-linea {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.1875rem;
+  border-radius: var(--r-cap);
+  background: var(--acento);
+  opacity: 0;
+  pointer-events: none;
+}
+.bp-linea[data-ve] {
+  opacity: 1;
+}
+.app[data-moviendo] .bp-ficha,
+.app[data-moviendo] .bp-todos {
+  cursor: grabbing;
+  pointer-events: none;
+}
+.bp-ficha:not([data-fijo]):not([data-elegida]) {
+  cursor: grab;
+}
+/* Un chat arrastrado sobre una ficha: anillo (forma, no sólo color) y su globo dice «Mover a …». */
+.bp-ficha[data-destino] {
+  outline: 0.125rem solid var(--acento);
+  outline-offset: 0.125rem;
+  transform: scale(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-ficha[data-destino] {
     transform: none;
   }
 }

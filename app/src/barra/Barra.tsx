@@ -883,8 +883,8 @@ export function Barra() {
   const filtroVigente = filtroProy && fichasLista.some((x) => x.proyecto === filtroProy.proyecto) ? filtroProy.proyecto : null;
   // La bandeja de proyectos de arriba de la lista: todos los proyectos a la vista (también los que sólo se ven buscando).
   const bandeja = useMemo(
-    () => fichasBandeja(arbolSinBuscar, { resueltos: resueltosLista, ahora: Math.floor(Date.now() / 1000) }, [...extrasRiel, ...fichasLista.map((f) => f.proyecto)]),
-    [arbolSinBuscar, resueltosLista, extrasRiel, fichasLista],
+    () => fichasBandeja(arbolSinBuscar, { resueltos: resueltosLista, ahora: Math.floor(Date.now() / 1000) }, [...extrasRiel, ...fichasLista.map((f) => f.proyecto)], nombres.orden.carpetas),
+    [arbolSinBuscar, resueltosLista, extrasRiel, fichasLista, nombres.orden.carpetas],
   );
   // Lo que se ve con los filtros. `arbol` sigue siendo el de todo: dice quién es quién, y lo abierto no depende de lo que se filtra.
   const arbolVisto = useMemo(
@@ -948,7 +948,7 @@ export function Barra() {
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
-  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes });
+  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes, bandeja });
 
   // Integrar, Descartar y Deshacer del panel de Ramas: optimistas como Cerrar.
   const actuar = useCallback(
@@ -2222,6 +2222,7 @@ export function Barra() {
       raiz: () => raiz.current,
       linea: () => linea.current,
       puede: () => !ultimo.current.busqueda.trim(),
+      bandeja: () => raiz.current?.querySelector<HTMLElement>(".bandeja-proy") ?? null,
       // Mientras se arrastra, "Activas" y los proyectos no se reacomodan (`diferir`): lo que se agarra no se mueve de lugar.
       alArrastrar: (si) => setMirando((m) => (m.arrastre === si ? m : { ...m, arrastre: si })),
       alSoltar: (m) => {
@@ -2246,6 +2247,22 @@ export function Barra() {
     });
     setNombres((n) => ({ ...n, orden: nuevo }));
     fuente.guardarOrden(nuevo);
+  };
+
+  /**
+   * Arrastrar con la bandeja de logos (`arrastre-bandeja.ts`): una ficha entre otras reordena los proyectos (el mismo `reordenar` y la misma
+   * persistencia que el menú «Subir/Bajar», sobre las fichas tal como se ven) y un chat soltado sobre una ficha corre `moverA`, la del menú «Mover».
+   */
+  const arrastreBandeja = {
+    raiz: () => raiz.current,
+    lista: listaEl,
+    proyectoDe: (sid: string) => ultimo.current.arbol.lideres.get(sid)?.proyecto,
+    alReordenar: (proyecto: string, junto: string, antes: boolean) => {
+      const { orden, bandeja: fichas } = ultimo.current;
+      asentarOrden(reordenar(orden, null, fichas.map((f) => f.proyecto).filter((p) => p !== GENERAL), proyecto, junto, antes));
+    },
+    alMoverChat: (sid: string, proyecto: string) => moverARef.current(sid, proyecto),
+    alArrastrar: (si: boolean) => setMirando((m) => (m.arrastre === si ? m : { ...m, arrastre: si })),
   };
 
   /** Vuelve al orden automático: borra lo que se acomodó a mano (carpetas y líderes); el interruptor de prioridad queda como estaba. */
@@ -2718,6 +2735,7 @@ export function Barra() {
       }}
       alTodos={verTodos}
       alMenu={menuDeRiel}
+      arrastre={MODO.captura ? undefined : arrastreBandeja}
     />
     <div className="resumen">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
