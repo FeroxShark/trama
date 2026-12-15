@@ -120,6 +120,11 @@ export function Esfuerzo({ niveles, valor, alElegir, pendiente, ultracode = fals
     }
     const ops = [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
     const en = ops.indexOf(document.activeElement as HTMLElement);
+    // Enter elige el nivel con el foco (sin esperar al clic nativo del botón: así anda igual con cualquier teclado).
+    if (e.key === "Enter" && en >= 0 && filas[en]) {
+      e.preventDefault();
+      return elegir(filas[en].id);
+    }
     const a = en < 0 ? null : moverFoco(ops.length, en, e.key);
     if (a !== null) {
       e.preventDefault();

@@ -616,16 +616,20 @@ try {
   const effortBtn = (z) => document.querySelectorAll(`${z} .pick > .pbtn`)[1].textContent;
   ok((await en(effortBtn, zonaLider)) === "high", "Opus arranca en high (default de la tabla)");
   ok(await elegir(zonaLider, 0, "Sonnet"), "se elige Sonnet");
-  // El esfuerzo tiene su propio deslizador: no ofrece opciones de un menú como el modelo.
+  // El esfuerzo tiene su propia cápsula: con un clic abre un menú corto con los niveles del modelo, el puesto con tilde.
   await clic(`${zonaLider} [data-esf-chip] > .pbtn`);
   ok(
-    await hasta(() => document.activeElement?.matches('.esf-pop [role="slider"][aria-valuetext="high"]'), "deslizador con foco"),
-    "el esfuerzo abre el deslizador en high, con el foco",
+    await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][aria-selected="true"][data-nivel-esf="high"]'), "menú con foco"),
+    "el esfuerzo abre el menú de niveles con el foco en high (el puesto)",
   );
-  await tecla("ArrowDown");
-  ok(await hasta(() => document.querySelector('.esf-pop [role="slider"]')?.getAttribute("aria-valuetext") === "medium", "esfuerzo medium"), "Sonnet en medium");
+  await tecla("ArrowUp");
+  ok(await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][data-nivel-esf="medium"]'), "foco en medium"), "la flecha recorre los niveles");
+  await tecla("Enter");
+  ok(await hasta((z) => !document.querySelector(".esf-pop") && document.querySelectorAll(`${z} .pick > .pbtn`)[1].textContent === "medium", "esfuerzo medium", zonaLider), "Enter elige medium (Sonnet) y cierra el menú");
+  await clic(`${zonaLider} [data-esf-chip] > .pbtn`);
+  ok(await hasta(() => !!document.querySelector(".esf-pop"), "menú abierto otra vez"), "se vuelve a abrir");
   await tecla("Escape");
-  ok(await hasta(() => !document.querySelector(".esf-pop"), "deslizador cerrado"), "Esc cierra el deslizador de esfuerzo");
+  ok(await hasta(() => !document.querySelector(".esf-pop"), "menú cerrado"), "Esc cierra el menú de esfuerzo");
   ok(await elegir(zonaLider, 0, "Opus"), "se vuelve a Opus");
   ok((await en(effortBtn, zonaLider)) === "high", "Opus vuelve con high");
   ok(await elegir(zonaLider, 0, "Sonnet"), "otra vez Sonnet");
