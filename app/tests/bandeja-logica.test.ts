@@ -18,34 +18,62 @@ const conEspanol = <T>(f: () => T): T => {
     cambiarIdioma(antes);
   }
 };
+const conEnIngles = <T>(f: () => T): T => {
+  const antes = idioma();
+  cambiarIdioma("en");
+  try {
+    return f();
+  } finally {
+    cambiarIdioma(antes);
+  }
+};
 const base = { enEspera: 0, enCamino: 0, fallo: false, canal: "turno" as const, paso: null, cortable: true };
 
-test("punto 2: la bandeja va pegada sobre la caja; en la conversación ya no hay fila de cola", () => {
+test("punto 2: la cola va DENTRO del bloque del compositor, arriba del campo; en la conversación no hay fila de cola", () => {
   const v = leer("hilo/Lider.tsx");
-  const zona = v.indexOf('className="caja-zona"');
-  const band = v.indexOf("<Bandeja ", zona);
-  const caja = v.indexOf('<div className="caja" data-arrastra', zona);
-  assert.ok(zona > 0 && band > zona && caja > band, "la bandeja está en la zona de la caja, justo antes");
-  assert.equal(v.slice(band, caja).includes('className="caja-ajeno"'), false, "entre la bandeja y la caja no hay nada más");
+  const caja = v.indexOf('<div className="caja pozo" data-arrastra');
+  const dentro = v.indexOf("<Bandeja ", caja);
+  const campo = v.indexOf("<textarea", caja);
+  assert.ok(caja > 0 && dentro > caja && campo > dentro, "la bandeja está adentro de la caja, antes del campo de texto");
+  assert.match(v.slice(dentro, dentro + 40), /dentro/, "se monta como parte del bloque");
+  const suelta = v.indexOf("<Bandeja ");
+  assert.ok(suelta > 0 && suelta < caja && /!puede/.test(v.slice(suelta - 160, suelta)), "sin caja para escribir queda suelta, en su isla");
   assert.doesNotMatch(v, /data-cola-resumen|encolado-x|encolado-re/);
-  assert.match(leer("hilo/solapa-cola.css"), /\.band-marco \+ \.caja/);
+  const css = leer("hilo/solapa-cola.css");
+  assert.doesNotMatch(css, /\.band-marco \+ \.caja/, "ya no hay solapa pegada a la caja");
+  assert.match(css, /\.band \{[^}]*border-radius: var\(--radio-isla\)/, "es una isla de la piel");
 });
 
-test("punto 5: el estado en palabras, según por dónde entra", () => {
+test("punto 5: la cabecera dice cuántos hay y cuándo salen, en palabras, según por dónde entra", () => {
   conEspanol(() => {
     assert.deepEqual(
       { ...cabecera({ ...base, enEspera: 1 }) },
-      { tono: "espera", icono: "reloj", titulo: "En cola", nota: "entra tras este paso", tiempo: null, parar: false },
+      { tono: "espera", icono: "reloj", titulo: "En cola", nota: "Después de este paso", tiempo: null, parar: false, enviar: true },
     );
     const tres = cabecera({ ...base, enEspera: 3 });
     assert.equal(tres.titulo, "3 en cola");
-    assert.equal(tres.nota, "entran juntos tras este paso");
+    assert.equal(tres.nota, "Después de este paso", "la misma frase para uno o para varios: la cuenta ya está en el título");
     assert.equal(tres.icono, "capas");
-    assert.equal(cabecera({ ...base, enEspera: 2, canal: "fin" }).nota, "entran juntos al terminar el turno");
-    assert.equal(cabecera({ ...base, enEspera: 1, canal: "terminal" }).nota, "entra cuando termine en la terminal");
+    assert.equal(cabecera({ ...base, enEspera: 2, canal: "fin" }).nota, "Al terminar el turno");
+    assert.equal(cabecera({ ...base, enEspera: 1, canal: "terminal" }).nota, "Cuando termine en la terminal");
+    assert.equal(cabecera({ ...base, enEspera: 2, canal: "ahora" }).nota, "Ahora");
     assert.equal(cabecera({ ...base, enCamino: 1 }).titulo, "En camino");
     assert.equal(cabecera({ ...base, enEspera: 1, enCamino: 1 }).titulo, "2 en cola", "lo que espera y lo que ya salió se cuentan juntos");
   });
+  conEnIngles(() => {
+    const c = cabecera({ ...base, enEspera: 3 });
+    assert.equal(c.titulo, "3 queued");
+    assert.equal(c.nota, "After this step");
+  });
+});
+
+test("«Enviar ahora ↗» se ofrece sólo si hay algo que cortar para mandar, y nunca con un fallo pendiente", () => {
+  assert.equal(cabecera({ ...base, enEspera: 2 }).enviar, true);
+  assert.equal(cabecera({ ...base, enEspera: 2, canal: "ahora" }).enviar, true, "sin paso en curso sale ya, sin preguntar");
+  assert.equal(cabecera({ ...base, enCamino: 1 }).enviar, true, "lo que ya salió también se puede apurar mientras el paso corre");
+  assert.equal(cabecera({ ...base, enCamino: 1, canal: "ahora" }).enviar, false, "ya salió y no hay paso: no hay nada que apurar");
+  assert.equal(cabecera({ ...base, enEspera: 2, fallo: true }).enviar, false, "primero se resuelve lo que no salió (Reintentar)");
+  assert.equal(cabecera({ ...base, enEspera: 1, paso: { segundos: 300, comando: null } }).enviar, true, "un paso largo ofrece Parar y Enviar ahora");
 });
 
 test("canal: terminal, a mitad de turno, al terminar el turno o ya", () => {
@@ -64,7 +92,7 @@ test("punto 5: pasados los 2 minutos dice que espera un comando largo, cuánto l
     const p = pasoDe(bash, inicio + 180_000);
     assert.equal(esLargo(p), true, "a los 3 m, sí");
     const c = cabecera({ ...base, enEspera: 1, paso: p });
-    assert.deepEqual({ ...c }, { tono: "largo", icono: "arena", titulo: "Esperando un comando largo", nota: null, tiempo: "3 m", parar: true });
+    assert.deepEqual({ ...c }, { tono: "largo", icono: "arena", titulo: "Esperando un comando largo", nota: null, tiempo: "3 m", parar: true, enviar: true });
 
     const leyendo = pasoDe({ hace: { que: "herramienta", nombre: "Read", detalle: "src/x.ts" }, inicio }, inicio + 180_000);
     assert.equal(leyendo?.comando, null, "lo que no es un comando no se nombra como comando");
@@ -79,7 +107,7 @@ test("punto 6: lo que no salió se dice primero, aunque el paso sea largo; nunca
   conEspanol(() => {
     const p = { segundos: 300, comando: "npm test" };
     const c = cabecera({ ...base, enEspera: 3, fallo: true, paso: p });
-    assert.deepEqual({ ...c }, { tono: "fallo", icono: "error", titulo: "1 no se pudo enviar", nota: "2 esperan", tiempo: null, parar: false });
+    assert.deepEqual({ ...c }, { tono: "fallo", icono: "error", titulo: "1 no se pudo enviar", nota: "2 esperan", tiempo: null, parar: false, enviar: false });
     assert.equal(cabecera({ ...base, enEspera: 2, fallo: true }).nota, "1 espera");
     assert.equal(cabecera({ ...base, enEspera: 1, fallo: true }).nota, null);
   });
@@ -101,8 +129,12 @@ test("punto 3: «Enviar ahora» pregunta qué corta y qué pasa con los mensajes
   });
 });
 
-test("punto 3: Editar, Borrar y Enviar ahora están en la fila; la pregunta arranca en lo que no corta", () => {
+test("punto 3: Editar y Borrar están en la fila (asoman con mouse o foco) y Enviar ahora en la cabecera; la pregunta arranca en lo que no corta", () => {
   const v = leer("hilo/Bandeja.tsx");
+  assert.ok(v.indexOf("data-enviar-cola") < v.indexOf("data-editar-cola"), "Enviar ahora está en la cabecera, antes que las filas");
+  const css = leer("hilo/solapa-cola.css");
+  assert.match(css, /\.band-fila:focus-within \.band-acc-hover/, "con el foco también se ven (el teclado las alcanza)");
+  assert.match(css, /\.band-fila:hover \.band-acc-hover/);
   for (const m of ["data-editar-cola", "data-borrar-cola", "data-enviar-cola", "data-reintentar-cola", "data-cortar-y-enviar", "data-seguir-esperando"]) assert.ok(v.includes(m), m);
   assert.match(v, /ref=\{seguirBtn\}[^>]*data-seguir-esperando/, "el foco por defecto es «Seguir esperando»");
   assert.match(v, /cola\.ya\(sid, true\)/, "cortar y dejar que la cola siga");
@@ -158,8 +190,20 @@ test("punto 7: el texto va primero y la miniatura, chica, después; un clic la a
   assert.match(leer("hilo/solapa-cola.css"), /\.band-mini \{[^}]*width: 2\.25rem/);
 });
 
+test("una línea por mensaje, y con más de cuatro la lista se desplaza dentro de su alto", () => {
+  const css = leer("hilo/solapa-cola.css");
+  assert.match(css, /\.band-t \{[^}]*white-space: nowrap/, "texto en una línea con puntos suspensivos");
+  assert.match(css, /\.band-t \{[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.band-lista\[data-larga\] \{[^}]*max-height:[^}]*overflow: hidden auto/, "la lista se desplaza adentro");
+  const v = leer("hilo/Bandeja.tsx");
+  assert.match(v, /FILAS_SIN_SCROLL = 4/, "el límite es de cuatro");
+  assert.match(v, /larga = n > FILAS_SIN_SCROLL/);
+  assert.match(v, /MINIS_MAX = 1/, "una miniatura a la derecha");
+});
+
 test("el marcador de la caja sigue diciendo cuándo se suma", () => {
-  assert.equal(es["lider.phOcupado"], "Se suma al terminar este paso");
+  assert.equal(es["lider.phOcupado"], "Se suma cuando termine este paso");
+  assert.equal(en["lider.phOcupado"], "Joins when this step finishes");
 });
 
 test("los textos de la cola están en los dos idiomas, con las mismas variables", () => {

@@ -55,13 +55,16 @@ export type Cabecera = {
   tiempo: string | null;
   /** Ofrece Parar: el paso lleva demasiado y se puede cortar desde acá. */
   parar: boolean;
+  /** Ofrece «Enviar ahora»: hay algo que todavía no salió y no hay un fallo que resolver primero. */
+  enviar: boolean;
 };
 
-const NOTA: Record<Canal, { uno: ClaveSola; varios: ClaveSola }> = {
-  turno: { uno: "cola.trasUno", varios: "cola.trasN" },
-  fin: { uno: "cola.finUno", varios: "cola.finN" },
-  terminal: { uno: "cola.terminalUno", varios: "cola.terminalN" },
-  ahora: { uno: "cola.ahoraUno", varios: "cola.ahoraN" },
+/** Cuándo salen, en palabras: la misma frase para uno o para varios (la cuenta ya está en el título). */
+const NOTA: Record<Canal, ClaveSola> = {
+  turno: "cola.canalTurno",
+  fin: "cola.canalFin",
+  terminal: "cola.canalTerminal",
+  ahora: "cola.canalAhora",
 };
 
 /**
@@ -72,14 +75,14 @@ export function cabecera(o: { enEspera: number; enCamino: number; fallo: boolean
   const n = o.enEspera + o.enCamino;
   if (o.fallo) {
     const resto = n - 1;
-    return { tono: "fallo", icono: "error", titulo: t("cola.falloT"), nota: resto <= 0 ? null : resto === 1 ? t("cola.falloEspera1") : t("cola.falloEsperaN", { n: resto }), tiempo: null, parar: false };
+    return { tono: "fallo", icono: "error", titulo: t("cola.falloT"), nota: resto <= 0 ? null : resto === 1 ? t("cola.falloEspera1") : t("cola.falloEsperaN", { n: resto }), tiempo: null, parar: false, enviar: false };
   }
   if ((o.canal === "turno" || o.canal === "fin") && esLargo(o.paso)) {
-    return { tono: "largo", icono: "arena", titulo: t(o.paso.comando ? "cola.largoComando" : "cola.largoPaso"), nota: null, tiempo: duracion(o.paso.segundos), parar: o.cortable };
+    return { tono: "largo", icono: "arena", titulo: t(o.paso.comando ? "cola.largoComando" : "cola.largoPaso"), nota: null, tiempo: duracion(o.paso.segundos), parar: o.cortable, enviar: true };
   }
   const soloCamino = o.enEspera === 0 && o.enCamino > 0;
   const titulo = soloCamino ? (n === 1 ? t("cola.caminoUno") : t("cola.caminoN", { n })) : n === 1 ? t("cola.uno") : t("cola.n", { n });
-  return { tono: "espera", icono: soloCamino ? "camino" : n === 1 ? "reloj" : "capas", titulo, nota: t(n === 1 ? NOTA[o.canal].uno : NOTA[o.canal].varios), tiempo: null, parar: false };
+  return { tono: "espera", icono: soloCamino ? "camino" : n === 1 ? "reloj" : "capas", titulo, nota: t(NOTA[o.canal]), tiempo: null, parar: false, enviar: o.enEspera > 0 || (o.enCamino > 0 && o.canal !== "ahora") };
 }
 
 /** Lo que pregunta «Enviar ahora» antes de cortar. Sin un minuto cumplido no dice cuánto lleva. */

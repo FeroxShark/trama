@@ -1,96 +1,78 @@
-/* La bandeja de la cola: una solapa que asoma de atrás de la caja de escribir. La pestaña lleva el estado y tiñe toda la hoja. */
+/* La cola de mensajes: una lista plana adentro del bloque del compositor (arriba del campo de texto). Un renglón de cabecera (cuántos, cuándo
+   salen, «Enviar ahora ↗») y un renglón por mensaje, sin caja: los separa el aire. Lo que se puede hacer con cada uno (ordenar, editar, borrar)
+   asoma con el mouse o con el foco; el estado se dice siempre con palabras, el color sólo acompaña. */
 .band-marco {
   min-width: 0;
 }
+/* La cola es un grupo (una isla) dentro del compositor; suelta, la misma isla con aire abajo. */
 .band {
   --band-tinta: var(--acento);
   --band-texto: var(--acento);
-  --band-fill: color-mix(in srgb, var(--acento) 15%, var(--sup-0));
+  --band-borde: var(--contorno-isla);
+  padding: var(--esp-1) var(--esp-2) var(--esp-1-5);
+  border: 1px solid var(--band-borde);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
   container-type: inline-size;
+}
+.band-marco:not([data-dentro]) {
+  margin-bottom: var(--esp-2);
 }
 .band[data-tono="largo"] {
   --band-tinta: var(--aviso);
   --band-texto: var(--decision-texto);
-  --band-fill: color-mix(in srgb, var(--aviso) 15%, var(--sup-0));
+  --band-borde: color-mix(in srgb, var(--aviso) 45%, transparent);
 }
 .band[data-tono="fallo"] {
   --band-tinta: var(--critico);
   --band-texto: var(--fallo-texto);
-  --band-fill: color-mix(in srgb, var(--critico) 15%, var(--sup-0));
+  --band-borde: color-mix(in srgb, var(--critico) 45%, transparent);
 }
 .band p {
   margin: 0;
 }
 
-/* --- La pestaña --- */
+/* --- La cabecera: un renglón --- */
 .band-tope {
   display: flex;
   min-height: 2rem;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--esp-3);
 }
 .band-tab {
-  position: relative;
   display: inline-flex;
-  height: 2rem;
   min-width: 0;
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--esp-1-5);
-  margin-left: 1.25rem;
-  padding: 0 var(--esp-4) 0 var(--esp-3);
-  border-radius: var(--r-md) var(--r-md) 0 0;
-  background: var(--band-fill);
+  gap: var(--esp-2);
   color: var(--band-texto);
   font-size: var(--letra-5);
   white-space: nowrap;
-  transition: background-color var(--t-smooth), color var(--t-smooth);
 }
 .band-tab > svg {
   flex: none;
 }
 .band-tab b {
   flex: none;
+  color: var(--texto);
   font-weight: 600;
+}
+.band[data-tono="fallo"] .band-tab b {
+  color: var(--band-texto);
 }
 .band-nota {
   min-width: 0;
   overflow: hidden;
-  color: var(--texto);
-  opacity: 0.86;
+  color: var(--apagado);
+  font-size: var(--letra-4);
   text-overflow: ellipsis;
-}
-.band-nota::before {
-  content: "·";
-  margin-right: var(--esp-1-5);
-  opacity: 0.7;
 }
 .band-tiempo {
   flex: none;
   color: var(--band-texto);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  opacity: 1;
-}
-/* Las esquinas que abren la pestaña hacia la hoja: el mismo color, recortado con una máscara (así acompañan el cambio de tono). */
-.band-tab::before,
-.band-tab::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  width: var(--r-md);
-  height: var(--r-md);
-  background: var(--band-fill);
-  transition: background-color var(--t-smooth);
-}
-.band-tab::after {
-  left: 100%;
-  mask: radial-gradient(circle at 100% 0, transparent calc(var(--r-md) - 0.5px), var(--sup-0) var(--r-md));
-}
-.band-tab::before {
-  right: 100%;
-  mask: radial-gradient(circle at 0 0, transparent calc(var(--r-md) - 0.5px), var(--sup-0) var(--r-md));
 }
 .band-der {
   display: flex;
@@ -98,8 +80,7 @@
   flex: 1 1 0;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--esp-2);
-  padding: 0 var(--esp-2) var(--esp-1);
+  gap: var(--esp-1-5);
 }
 .band-primero {
   min-width: 0;
@@ -111,7 +92,7 @@
 }
 .band-parar {
   display: inline-flex;
-  height: 1.875rem;
+  height: 1.75rem;
   flex: none;
   align-items: center;
   gap: var(--esp-1-5);
@@ -121,7 +102,7 @@
   background: var(--decision-fondo-fuerte);
   box-shadow: inset 0 0 0 1px var(--decision-borde);
   color: var(--decision-texto);
-  font-size: var(--letra-5);
+  font-size: var(--letra-4);
   font-weight: 500;
   transition: background-color var(--t-snappy);
 }
@@ -129,35 +110,23 @@
   background: var(--decision-luz);
 }
 
-/* --- La hoja --- */
+/* --- La lista --- */
 .band-hoja {
   position: relative;
-  margin-bottom: -1.25rem;
-  padding: var(--esp-1-5) var(--esp-1-5) calc(1.25rem + var(--esp-1-5));
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  background: var(--band-fill);
-  transition: background-color var(--t-smooth);
-}
-.band[data-plegada] .band-hoja {
-  padding-block: 0 calc(1.25rem + var(--esp-1));
-}
-/* La caja tapa el borde de abajo de la hoja: con su mismo tono, pero opaca. */
-.hilo .band-marco + .caja {
-  position: relative;
-  background: linear-gradient(var(--capa-input), var(--capa-input)), var(--sup-0);
 }
 .band-lista {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-0-5);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Más de cuatro: la lista se desplaza en su alto (y deja ver media fila de la siguiente, así se nota que sigue). */
 .band-lista[data-larga] {
-  max-height: min(38vh, 18rem);
+  max-height: calc(4.5 * 2.25rem);
   overflow: hidden auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .band-li {
   position: relative;
@@ -166,11 +135,11 @@
 .band-fila {
   position: relative;
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.25rem;
   align-items: center;
   gap: var(--esp-2);
-  padding: var(--esp-1) var(--esp-2) var(--esp-1) var(--esp-1-5);
-  border-radius: var(--r-md);
+  padding: var(--esp-0-5) var(--esp-1) var(--esp-0-5) 0;
+  border-radius: var(--r-sm);
   background: transparent;
   transition: background-color var(--t-snappy), transform var(--t-snappy);
 }
@@ -179,7 +148,7 @@
   background: var(--capa-hover);
 }
 .band-fila[data-solo] {
-  padding-left: var(--esp-3);
+  padding-left: var(--esp-1);
 }
 .band-agarre {
   display: grid;
@@ -192,18 +161,28 @@
   border-radius: var(--r-xs);
   background: none;
   color: var(--inactivo);
+  opacity: 0;
   touch-action: none;
+  transition: opacity var(--t-snappy), color var(--t-snappy);
+}
+/* El agarre asoma con el mouse o con el foco (también el del teclado), sin correr nada de lugar. */
+.band-fila:hover .band-agarre,
+.band-fila:focus-within .band-agarre,
+.band-fila[data-alza] .band-agarre {
+  opacity: 1;
 }
 button.band-agarre {
   cursor: grab;
 }
-button.band-agarre:disabled {
+.band-fila:hover button.band-agarre:disabled,
+.band-fila:focus-within button.band-agarre:disabled {
   opacity: 0.4;
   cursor: default;
 }
 button.band-agarre:not(:disabled):hover {
   color: var(--texto);
 }
+/* El número: llano, sin círculo (sólo lo que no salió o ya salió lleva su marca). */
 .band-num {
   display: grid;
   width: 1.375rem;
@@ -211,45 +190,26 @@ button.band-agarre:not(:disabled):hover {
   flex: none;
   place-items: center;
   border-radius: 50%;
-  background: var(--capa-tile);
-  color: var(--texto);
+  color: var(--apagado);
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 500;
 }
 .band-cuerpo {
   min-width: 0;
   flex: 1 1 0;
 }
+/* El texto, en una línea con puntos suspensivos. */
 .band-t {
-  display: -webkit-box;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   color: var(--texto);
   font-size: var(--letra-5);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-.band-t[data-abierto] {
-  display: block;
-  max-height: 14rem;
-  overflow-y: auto;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .band-t[data-vacio] {
   color: var(--apagado);
-}
-.band-ver {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--band-texto);
-  font-size: var(--letra-4);
-  font-weight: 500;
-}
-.band-ver:hover {
-  text-decoration: underline;
 }
 .band-archivos {
   display: flex;
@@ -288,7 +248,7 @@ button.band-agarre:not(:disabled):hover {
   display: block;
   overflow: hidden;
   width: 2.25rem;
-  height: 2.25rem;
+  height: 1.5rem;
   flex: none;
   padding: 0;
   border: 0;
@@ -325,6 +285,17 @@ button.band-mini:hover img {
   align-items: center;
   gap: var(--esp-0-5);
 }
+/* Editar y Borrar ocupan siempre su lugar (nada se corre al pasar el mouse) y se ven con el mouse o con el foco. */
+.band-acc-hover {
+  min-width: 3.5rem;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity var(--t-snappy);
+}
+.band-fila:hover .band-acc-hover,
+.band-fila:focus-within .band-acc-hover {
+  opacity: 1;
+}
 .band-ic {
   display: inline-grid;
   width: 1.75rem;
@@ -347,13 +318,13 @@ button.band-mini:hover img {
 .band[data-plegada] .band-chev svg {
   rotate: 180deg;
 }
+/* «Enviar ahora ↗» (a la derecha de la cabecera): texto con el acento, sin caja hasta que se pasa por encima. */
 .band-ya {
   display: inline-flex;
   height: 1.75rem;
   flex: none;
   align-items: center;
   gap: var(--esp-1);
-  margin-left: var(--esp-1);
   padding: 0 var(--esp-2-5);
   border: 0;
   border-radius: var(--r-cap);
@@ -365,12 +336,11 @@ button.band-mini:hover img {
   transition: background-color var(--t-snappy), color var(--t-snappy);
 }
 .band-ya:hover,
-.band-fila:hover .band-ya,
 .band-ya[data-activo] {
   background: var(--acento-tinte);
   color: var(--acento);
 }
-.band[data-tono="largo"] :is(.band-ya:hover, .band-fila:hover .band-ya, .band-ya[data-activo]) {
+.band[data-tono="largo"] :is(.band-ya:hover, .band-ya[data-activo]) {
   background: var(--decision-fondo-fuerte);
   color: var(--decision-texto);
 }
@@ -453,6 +423,9 @@ button.band-mini:hover img {
   background: var(--acento-tinte);
   color: var(--acento);
 }
+.band-fila[data-camino] .band-esp {
+  color: var(--acento);
+}
 
 /* --- La fila levantada: su lugar queda marcado --- */
 .band-li:has(> .band-fila[data-alza])::before {
@@ -481,14 +454,11 @@ button.band-mini:hover img {
   align-items: center;
   justify-content: space-between;
   gap: var(--esp-4);
-  margin: var(--esp-0-5) 0 var(--esp-1) 3.25rem;
+  margin: var(--esp-1) 0 var(--esp-1-5);
   padding: var(--esp-2-5) var(--esp-3);
   border-radius: var(--r-md);
   background: var(--decision-fondo-fuerte);
   box-shadow: inset 0 0 0 1px var(--decision-luz);
-}
-.band-fila[data-solo] + .band-conf-marco .band-conf {
-  margin-left: 0;
 }
 .band-conf-txt {
   min-width: 0;
@@ -584,20 +554,13 @@ button.band-mini:hover img {
 
 /* Angosta (el celular, una ventana chica): las acciones se achican antes que el texto. */
 @container (max-width: 34rem) {
-  .band-ya {
-    width: 1.75rem;
-    justify-content: center;
-    margin-left: 0;
-    padding: 0;
-  }
-  .band-ya > span {
+  .band-primero {
     display: none;
   }
   .band-conf {
     flex-direction: column;
     align-items: stretch;
     gap: var(--esp-2);
-    margin-left: 0;
   }
   .band-conf-acc {
     justify-content: flex-end;
@@ -609,10 +572,6 @@ button.band-mini:hover img {
     flex-basis: 100%;
     justify-content: flex-end;
   }
-  .band-tab {
-    margin-left: var(--esp-3);
-    padding-inline: var(--esp-2-5);
-  }
 }
 
 /* Con el dedo crece dónde se los toca, no ellos. */
@@ -620,14 +579,17 @@ button.band-mini:hover img {
   .band-agarre,
   .band-ic,
   .band-ya,
-  .band-ver,
   .band-mini-x {
     position: relative;
+  }
+  /* Sin mouse no hay «pasar por encima»: lo que asoma con él se ve siempre. */
+  .band-agarre,
+  .band-acc-hover {
+    opacity: 1;
   }
   .band-agarre::after,
   .band-ic::after,
   .band-ya::after,
-  .band-ver::after,
   .band-mini-x::after {
     content: "";
     position: absolute;
@@ -640,9 +602,8 @@ button.band-mini:hover img {
 
 @media (prefers-reduced-motion: reduce) {
   .band-tab,
-  .band-tab::before,
-  .band-tab::after,
-  .band-hoja,
+  .band-agarre,
+  .band-acc-hover,
   .band-fila,
   .band-chev svg,
   .band-mini img {

@@ -9,7 +9,7 @@ import { es } from "../src/i18n/es.ts";
 
 test("la caja mientras responde dice cuándo entra: al terminar el paso en curso", () => {
   assert.equal(en["lider.phOcupado"], "Joins when this step finishes");
-  assert.equal(es["lider.phOcupado"], "Se suma al terminar este paso");
+  assert.equal(es["lider.phOcupado"], "Se suma cuando termine este paso");
 });
 
 test("no queda el aviso de arriba de la caja ni sus textos", () => {

@@ -19,7 +19,7 @@
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { VERSION, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
 import { fuente, type EnvioLider, type ResultadoExtras } from "../datos/fuente";
@@ -908,7 +908,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const bypass = modo === "bypassPermissions";
   const etiquetaModo = tr(bypass ? "modo.bypassCorto" : ASPECTO[modo].clave);
   // En angosto el bypass conserva su texto corto. Los otros modos quedan en ícono.
-  const modoSinTexto = nivel >= 2 || (angosto && !bypass);
+  const modoSinTexto = nivel >= 1 || (angosto && !bypass);
   const globoModo = modoFijo ? tr(modoFijo) : modoSinTexto ? (esTactil() ? etiquetaModo : `${etiquetaModo} · Shift+Tab`) : undefined;
   const cambiarModo = (m: Modo) => {
     if (!puede) return;
@@ -1721,10 +1721,13 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             ) : null}
           </div>
         ) : null}
-        {l ? <Bandeja key={l.id} sid={l.id} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
+        {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
+        {l && !puede ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {puede ? (
-          <div className="caja" data-arrastra={arrastra ? "" : undefined}>
+          <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
+            {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
+            {l ? <Bandeja key={l.id} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
             {menu.length ? (
               <div className="menu-cmd" ref={menuCmd} role="listbox" aria-label={tr("comando.menu")}>
                 {menu.map((s, k) => (
@@ -1860,7 +1863,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               </button>
               <button
                 type="button"
-                className="modo"
+                className="modo capsula"
                 style={{ color: ASPECTO[modo].color }}
                 data-tip={globoModo}
                 data-modo={modo}
@@ -1886,16 +1889,15 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                   alElegir={elegirModelo}
                   confirmar={datosCambio}
                   confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
-                  chip={<MarcaModelo modelo={modelo} parte="logo" />}
+                  chip={<MarcaModelo modelo={modelo} tam="normal" parte="logo" />}
                   columnas
                   pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
                   abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}
                 />
                 {/* Un modelo sin niveles (Ollama) no tiene qué elegir acá. */}
                 {effortsDe(modelo).length ? (
-                  // El chip con el nivel; abre un deslizador con Ultracode y Fast (sólo en los modelos de Anthropic que los traen). La rueda sobre el chip lo sube o lo baja.
+                  // La cápsula con el nivel; con un clic abre un menú corto con los niveles del modelo, y debajo Ultracode y Fast (sólo en los modelos de Anthropic que los traen). La rueda sobre la cápsula lo sube o lo baja.
                   <Esfuerzo
-                    modelo={nombreModelo(modelo).split(" · ")[0]!}
                     niveles={effortsOpciones(modelo)}
                     valor={effort}
                     alElegir={elegirEffort}
@@ -1907,13 +1909,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                     abierto={MODO.captura === "esfuerzo" || MODO.captura === "local-esfuerzo"}
                     avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
                   />
-                ) : esOpencode(modelo) || esDsh(modelo) ? (
-                  // Sin niveles que elegir: la píldora sigue, apagada y diciendo por qué (así no parece que falta algo).
-                  <div className="pick" data-tip={tr(esOpencode(modelo) ? "effort.sinNivelesOpencodeTip" : "effort.sinNivelesTip")}>
-                    <button type="button" className="pbtn" data-sin-esfuerzo disabled aria-label={`${tr("comun.esfuerzo")}: ${tr("effort.sinNiveles")}`}>
-                      {tr("effort.sinNiveles")}
-                    </button>
-                  </div>
                 ) : null}
                 {!l && hayVarias(maquinas) ? (
                   <Selector
@@ -1936,6 +1931,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               {enCabecera ? null : <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />}
               {app && ocupado ? (
                 <button type="button" className="btn2 caja-parar" data-quieto={sinNovedad !== null ? "" : undefined} disabled={vivo.parando} onClick={parar}>
+                  <Square size={11} strokeWidth={2.4} aria-hidden="true" />
                   {vivo.parando ? tr("accion.parando") : tr("accion.parar")}
                 </button>
               ) : null}

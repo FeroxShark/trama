@@ -1,21 +1,20 @@
-// El esfuerzo de un líder en la barra de la caja: un chip («▂▄▆ high») que abre un popover con un deslizador, un punto por nivel del modelo, y
-// debajo Ultracode (a la izquierda) y Fast (a la derecha). La rueda sobre el chip sube o baja el nivel sin abrir. El color del relleno y de la
-// perilla cambia con el nivel (de frío a caliente, `esfuerzo-extras.ts`), pero el nivel siempre se dice también con texto. Lo puro (nivel ↔ posición,
-// color, cabecera) está en `electron/esfuerzo-extras.ts` y lo cubre `tests/esfuerzo-extras.test.ts`.
+// El esfuerzo de un líder en la barra de la caja: una cápsula («▂▄▆ high») que con un clic abre un menú corto con los niveles que el modelo
+// permite (el actual con tilde y palabra), y debajo Ultracode (a la izquierda) y Fast (a la derecha). Flechas recorren, Enter elige, Esc cierra; la
+// rueda sobre la cápsula sube o baja el nivel sin abrir. Sin niveles no se dibuja. Lo puro del menú (filas, foco) está en `esfuerzo-menu.ts`
+// (`tests/esfuerzo-menu.test.ts`); el de la rueda, en `electron/esfuerzo-extras.ts` (`tests/esfuerzo-extras.test.ts`).
 import { Barritas } from "../ui/MarcaModelo";
 import { llenasDe } from "../ui/marca-modelo";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as PunteroEvento } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronUp, Clock, Workflow, Zap } from "lucide-react";
 import { t } from "../i18n";
 import type { ResultadoExtras } from "../datos/fuente";
-import { acumularRueda, cabeceraEsfuerzo, colorNivel, fraccion, indiceDe, indiceDesdeX, moverNivel, nivelEn, nivelPorPasos } from "../../electron/esfuerzo-extras";
+import { acumularRueda, indiceDe, nivelEn, nivelPorPasos } from "../../electron/esfuerzo-extras";
+import { filaInicial, filasEsfuerzo, hayEsfuerzo, moverFoco } from "./esfuerzo-menu";
 import { colocar, type Opcion } from "./Selector";
 import { Tooltip } from "../ui/apoyo";
 
 type Props = {
-  /** El nombre del modelo, corto («Opus 5.5»): va en la cabecera. */
-  modelo: string;
   /** Los niveles del modelo, en su orden (`effortsOpciones`); sin niveles no se dibuja nada. */
   niveles: Opcion[];
   valor: string;
@@ -36,22 +35,16 @@ type Props = {
 /** Cuánto tarda la rueda quieta en olvidar lo que llevaba acumulado (ms). */
 const OLVIDO_RUEDA_MS = 350;
 
-export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracode = false, alUltracode, fast = false, alFast, abierto: deEntrada = false, avisoInicial }: Props) {
+export function Esfuerzo({ niveles, valor, alElegir, pendiente, ultracode = false, alUltracode, fast = false, alFast, abierto: deEntrada = false, avisoInicial }: Props) {
   const [abierto, setAbierto] = useState(deEntrada);
-  // El lugar que lleva el dedo mientras arrastra la perilla: recién al soltar se elige (así no sale un pedido por cada nivel que se cruza).
-  const [arrastre, setArrastre] = useState<number | null>(null);
   const [aviso, setAviso] = useState<string | null>(avisoInicial ?? null);
   const [ocupado, setOcupado] = useState(false);
   const boton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const carril = useRef<HTMLDivElement>(null);
-  const pulgar = useRef<HTMLButtonElement>(null);
 
   const ids = useMemo(() => niveles.map((n) => n.id), [niveles]);
-  const i = arrastre ?? indiceDe(ids, valor);
-  const nivel = nivelEn(ids, i);
-  const color = colorNivel(ids, nivel);
-  const cabecera = cabeceraEsfuerzo({ modelo, nivel, ultracode, fast, palabras: { ultracode: t("esfuerzo.ultracode"), fast: t("esfuerzo.fast") } });
+  const nivel = nivelEn(ids, indiceDe(ids, valor));
+  const filas = useMemo(() => filasEsfuerzo(niveles, valor), [niveles, valor]);
   const etiqueta = t("comun.esfuerzo");
 
   // La rueda sobre el chip sube (hacia arriba) o baja el nivel sin abrirlo. Un oyente nativo, no `onWheel`: React los registra pasivos y no dejaría frenar el scroll.
@@ -82,12 +75,11 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
 
   const cerrar = (conFoco = true) => {
     setAbierto(false);
-    setArrastre(null);
     setAviso(null);
     if (conFoco) boton.current?.focus();
   };
 
-  // Pegado al chip (arriba si entra, si no abajo), y siguiéndolo si se hace scroll o cambia el tamaño.
+  // Pegado a la cápsula (arriba si entra, si no abajo), y siguiéndolo si se hace scroll o cambia el tamaño.
   useLayoutEffect(() => {
     if (!abierto) return;
     const poner = () => {
@@ -105,52 +97,34 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
       window.removeEventListener("scroll", alMover, true);
     };
   }, [abierto]);
-  // Al abrir, el foco va a la perilla.
+  // Al abrir, el foco va al nivel puesto.
   useLayoutEffect(() => {
-    if (abierto) pulgar.current?.focus();
+    if (!abierto) return;
+    menu.current?.querySelectorAll<HTMLElement>('[role="option"]')[filaInicial(filas)]?.focus();
+    // Sólo al abrir: elegir otro nivel cierra el menú.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto]);
 
-  if (!niveles.length) return null;
+  if (!hayEsfuerzo(niveles)) return null;
 
-  const elegirIndice = (k: number) => {
-    const n = nivelEn(ids, k);
-    if (n && n !== valor) alElegir(n);
-  };
-
-  // --- El carril: clic en un punto o arrastre de la perilla ---
-  const indiceDeX = (x: number) => {
-    const r = carril.current?.getBoundingClientRect();
-    const p = pulgar.current?.offsetWidth ?? 0;
-    return r ? indiceDesdeX(niveles.length, x - r.left - p / 2, r.width - p) : 0;
-  };
-  const alBajar = (e: PunteroEvento) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setArrastre(indiceDeX(e.clientX));
-    pulgar.current?.focus();
-  };
-  const alMover = (e: PunteroEvento) => {
-    if (arrastre !== null) setArrastre(indiceDeX(e.clientX));
-  };
-  const alSoltar = (e: PunteroEvento) => {
-    if (arrastre === null) return;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    elegirIndice(indiceDeX(e.clientX));
-    setArrastre(null);
+  const elegir = (id: string) => {
+    if (id !== valor) alElegir(id);
+    cerrar();
   };
 
-  const teclaPulgar = (e: KeyboardEvent) => {
-    const n = moverNivel(ids, valor, e.key);
-    if (n === null) return;
-    e.preventDefault();
-    alElegir(n);
-  };
-
-  // Esc cierra (sin que llegue a la barra); Tab recorre lo del popover sin salirse de él.
+  // Esc cierra (sin que llegue a la barra); las flechas recorren los niveles; Tab recorre lo del menú sin salirse de él.
   const teclaMenu = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
       return cerrar();
+    }
+    const ops = [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    const en = ops.indexOf(document.activeElement as HTMLElement);
+    const a = en < 0 ? null : moverFoco(ops.length, en, e.key);
+    if (a !== null) {
+      e.preventDefault();
+      ops[a]?.focus();
+      return;
     }
     if (e.key !== "Tab") return;
     const f = [...(menu.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].filter((x) => !x.classList.contains("fondo"));
@@ -173,8 +147,6 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
     setAviso(r.motivo ? t(cual === "ultracode" ? "esfuerzo.ultracodeNoMotivo" : "esfuerzo.fastNoMotivo", { motivo: r.motivo }) : t(cual === "ultracode" ? "esfuerzo.ultracodeNo" : "esfuerzo.fastNo"));
   };
 
-  const pos = (k: number) => `calc(var(--esf-pulgar) / 2 + ${fraccion(niveles.length, k)} * (100% - var(--esf-pulgar)))`;
-
   return (
     <div className="pick" data-esf-chip>
       <button
@@ -182,7 +154,6 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
         type="button"
         className="pbtn esf-chip"
         data-ultra={ultracode ? "" : undefined}
-        style={{ ["--esf-color" as string]: color }}
         aria-haspopup="dialog"
         aria-expanded={abierto}
         aria-label={`${etiqueta}: ${nivel}${ultracode ? `, ${t("esfuerzo.ultracode")}` : ""}${fast ? `, ${t("esfuerzo.fast")}` : ""}${pendiente ? `, ${t("selector.pendienteEtiqueta")}` : ""}`}
@@ -212,44 +183,18 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
         ? createPortal(
             <>
               <button type="button" className="fondo" tabIndex={-1} aria-label={t("comun.cerrarMenu")} onClick={() => cerrar(false)} />
-              <div ref={menu} className="menu esf-pop" data-ultra={ultracode ? "" : undefined} role="dialog" aria-label={etiqueta} style={{ ["--esf-color" as string]: color }} onKeyDown={teclaMenu}>
-                <div className="esf-cab" aria-live="polite">
-                  {/* El modelo fuerte y el resto (nivel, Ultracode, Fast) apagado, como «Opus 5.5 High». */}
-                  <span className="esf-cab-m">{cabecera.split(" · ")[0]}</span> <span className="esf-cab-r">{cabecera.split(" · ").slice(1).join(" · ")}</span>
-                </div>
-                {/* La zona entera (carril y nombres) es el blanco del clic y del arrastre; la perilla es lo único que recibe el foco. */}
-                <div
-                  className="esf-zona"
-                  data-arrastrando={arrastre !== null ? "" : undefined}
-                  onPointerDown={alBajar}
-                  onPointerMove={alMover}
-                  onPointerUp={alSoltar}
-                  onPointerCancel={() => setArrastre(null)}
-                >
-                  <div ref={carril} className="esf-carril">
-                    <div className="esf-pista" aria-hidden="true">
-                      <div className="esf-relleno" style={{ width: `calc(${pos(i)} + var(--esf-pulgar) / 2)` }}>
-                        <span className="esf-chispas" />
-                      </div>
-                    </div>
-                    {niveles.map((n, k) => (
-                      <span key={n.id} className="esf-punto" data-lleno={k <= i ? "" : undefined} style={{ left: pos(k) }} aria-hidden="true" />
-                    ))}
-                    <button
-                      ref={pulgar}
-                      type="button"
-                      role="slider"
-                      className="esf-pulgar"
-                      style={{ left: pos(i) }}
-                      aria-label={etiqueta}
-                      aria-orientation="horizontal"
-                      aria-valuemin={0}
-                      aria-valuemax={niveles.length - 1}
-                      aria-valuenow={i}
-                      aria-valuetext={nivel}
-                      onKeyDown={teclaPulgar}
-                    />
-                  </div>
+              <div ref={menu} className="menu esf-pop" data-ultra={ultracode ? "" : undefined} role="dialog" aria-label={etiqueta} onKeyDown={teclaMenu}>
+                <div className="esf-lista" role="listbox" aria-label={etiqueta}>
+                  {filas.map((f) => (
+                    <button key={f.id} type="button" role="option" className="op esf-fila" tabIndex={-1} aria-selected={f.actual} data-nivel-esf={f.id} onClick={() => elegir(f.id)}>
+                      <span className="on1">
+                        <Barritas llenas={f.llenas} />
+                        <span className="on-n">{f.nombre}</span>
+                      </span>
+                      {f.desc ? <span className="md">{f.desc}</span> : null}
+                      <Check className="ok" size={14} strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                  ))}
                 </div>
                 {alUltracode || alFast ? (
                   <div className="esf-pie">

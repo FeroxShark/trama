@@ -1,11 +1,13 @@
-// La bandeja de la cola: lo que el usuario mandó con el líder trabajando, en una solapa pegada arriba de la caja de escribir.
-// El mensaje no está en la conversación hasta que entra (electron/cola.ts): recién ahí salta al chat. La solapa dice en palabras
-// qué pasa (cuándo entra, un paso largo, lo que no salió); el color sólo acompaña. Se puede editar, borrar, ordenar (arrastrando o con
-// las flechas sobre el agarre) y plegar; «Enviar ahora» corta el paso, siempre preguntando antes. Lo que ya se le pasó al motor (`camino`) sigue
-// acá hasta que entra, sin Editar ni Borrar: ya no se puede retirar. Mientras se edita, se arrastra o se confirma, la cola no sale (`cola.retener`).
+// La bandeja de la cola: lo que el usuario mandó con el líder trabajando, como una lista plana DENTRO del bloque del compositor (arriba del campo).
+// El mensaje no está en la conversación hasta que entra (electron/cola.ts): recién ahí salta al chat. La cabecera es un renglón que dice en
+// palabras cuántos hay y cuándo salen (o un paso largo, o lo que no salió); el color sólo acompaña. «Enviar ahora ↗» (a la derecha) corta el paso y
+// manda toda la cola, siempre preguntando antes. Cada mensaje es un renglón sin caja: número, texto en una línea y su miniatura a la derecha;
+// Editar, Borrar y el agarre de ordenar aparecen con el mouse o con el foco y andan con teclado (flechas sobre el agarre). Lo que ya se le pasó
+// al motor (`camino`) sigue acá hasta que entra, sin Editar ni Borrar: ya no se puede retirar. Mientras se edita, se arrastra o se confirma, la
+// cola no sale (`cola.retener`). Con más de cuatro, la lista se desplaza en su alto. Sin caja para escribir (`dentro={false}`) queda suelta, en una isla.
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as PE } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronDown, CircleX, Clock, FileText, GripVertical, Hourglass, Layers, Pencil, RotateCw, Scissors, Send, Square, Trash2, X, Zap } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CircleX, Clock, FileText, GripVertical, Hourglass, Layers, Pencil, RotateCw, Scissors, Send, Square, Trash2, X } from "lucide-react";
 import { separarAdjuntos } from "../../electron/adjunto";
 import type { Imagen } from "../../electron/imagenes";
 import { t, textoMain } from "../i18n";
@@ -29,11 +31,12 @@ const RENOVAR_MS = 60_000;
 const MIRAR_MS = 5_000;
 /** Más filas que esto: la lista se scrollea adentro de la solapa (y no le come el lugar a la conversación). */
 const FILAS_SIN_SCROLL = 4;
-const MINIS_MAX = 3;
+/** Una sola miniatura a la derecha del renglón; las otras se cuentan («+2») y se ven al editar. */
+const MINIS_MAX = 1;
 
 const ICONO: Record<IconoTab, typeof Clock> = { reloj: Clock, capas: Layers, arena: Hourglass, error: CircleX, camino: Send };
 
-type Abierta = { tipo: "editar" | "confirmar"; id: number } | null;
+type Abierta = { tipo: "editar"; id: number } | { tipo: "confirmar" } | null;
 type Arrastre = { id: number; desde: number; hasta: number; dy: number; alturas: number[]; gap: number; y0: number; scroll0: number };
 
 const callado = (p: unknown) => void Promise.resolve(p).catch(() => {});
@@ -51,6 +54,8 @@ function useAhora(activo: boolean) {
 
 type Props = {
   sid: string;
+  /** Dentro del bloque del compositor (lo normal); `false`: suelta, con su propia isla. */
+  dentro: boolean;
   /** Abierto en una terminal: entra cuando termine ahí. */
   ajeno: boolean;
   /** Tiene canal a mitad de turno: entra tras este paso; si no, al terminar el turno. */
@@ -79,6 +84,7 @@ export function Bandeja(p: Props) {
         <motion.section
           key="bandeja"
           className="band-marco"
+          data-dentro={p.dentro ? "" : undefined}
           aria-label={t("cola.region")}
           data-bandeja
           initial={quieto ? false : { height: 0, opacity: 0 }}
@@ -94,7 +100,7 @@ export function Bandeja(p: Props) {
   );
 }
 
-function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbrirHilo, integrar, alError, lista, camino, error, errorId, quieto }: Props & { lista: readonly Encolado[]; camino: readonly Encolado[]; error: string | null; errorId: number | null; quieto: boolean }) {
+function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar, alAbrirHilo, integrar, alError, lista, camino, error, errorId, quieto }: Props & { lista: readonly Encolado[]; camino: readonly Encolado[]; error: string | null; errorId: number | null; quieto: boolean }) {
   const ahora = useAhora(ocupado);
   const canal = canalDe({ ocupado, ajeno, directo });
   const paso = canal === "turno" || canal === "fin" ? pasoDe(ind, ahora) : null;
@@ -106,6 +112,7 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
   const [voz, setVoz] = useState("");
   const raiz = useRef<HTMLDivElement>(null);
   const lis = useRef<HTMLOListElement>(null);
+  const seguirBtn = useRef<HTMLButtonElement>(null);
   const focoAgarre = useRef<number | null>(null);
 
   useEffect(() => setPedido(null), [lista]);
@@ -127,8 +134,9 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
     if (abierta?.tipo === "confirmar" && canal === "ahora") setAbierta(null);
   }, [abierta, canal]);
 
-  // La fila que se cierra le devuelve el foco a su botón.
-  const volverFoco = (id: number, sel: string) => requestAnimationFrame(() => raiz.current?.querySelector<HTMLElement>(`[data-fila-cola="${id}"] ${sel}`)?.focus());
+  // Lo que se cierra le devuelve el foco a su botón.
+  const volverFoco = (sel: string) => requestAnimationFrame(() => raiz.current?.querySelector<HTMLElement>(sel)?.focus());
+  const volverFocoFila = (id: number, sel: string) => volverFoco(`[data-fila-cola="${id}"] ${sel}`);
 
   const ordenada = aplicarOrden(lista, pedido);
   const visual = arrastre ? mover(ordenada, arrastre.desde, arrastre.hasta) : ordenada;
@@ -148,15 +156,19 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
   };
 
   const quitar = (x: Encolado) => {
-    if (abierta?.id === x.id) setAbierta(null);
+    if (abierta?.tipo === "editar" && abierta.id === x.id) setAbierta(null);
     callado(cola.quitar(sid, x.id));
   };
-  const enviarYa = (x: Encolado) => {
+  const enviarYa = () => {
     // Sin nada que cortar no hay nada que preguntar: sale ya.
     if (canal === "ahora") return void Promise.resolve(cola.ya(sid, false)).catch((e) => alError(String((e as Error)?.message ?? e)));
-    const cierra = abierta?.tipo === "confirmar" && abierta.id === x.id;
-    setAbierta(cierra ? null : { tipo: "confirmar", id: x.id });
-    if (cierra) volverFoco(x.id, "[data-enviar-cola]");
+    const cierra = abierta?.tipo === "confirmar";
+    setAbierta(cierra ? null : { tipo: "confirmar" });
+    if (cierra) volverFoco("[data-enviar-cola]");
+  };
+  const seguirEsperando = () => {
+    setAbierta(null);
+    volverFoco("[data-enviar-cola]");
   };
   const cortarYEnviar = () => {
     setAbierta(null);
@@ -228,6 +240,11 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
 
   const conf = abierta?.tipo === "confirmar" ? confirmacion({ canal, paso, n }) : null;
   const larga = n > FILAS_SIN_SCROLL;
+  // Al abrir la pregunta, el foco va a «Seguir esperando» (lo que no corta).
+  const preguntando = !!conf;
+  useEffect(() => {
+    if (preguntando) seguirBtn.current?.focus();
+  }, [preguntando]);
 
   const fila = (x: Encolado, k: number, enCamino: boolean) => {
     const a = arrastre?.id === x.id ? arrastre : null;
@@ -241,26 +258,18 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
         fallo={!enCamino && x.id === idFalla ? textoMain(error) : null}
         espera={!enCamino && idFalla !== null && x.id !== idFalla ? posFalla + camino.length + 1 : null}
         puedeOrdenar={!enCamino && lista.length > 1 && !abierta}
-        puedeEnviar={canal !== "ahora" || !enCamino}
         editando={abierta?.tipo === "editar" && abierta.id === x.id}
-        confirmando={abierta?.tipo === "confirmar" && abierta.id === x.id ? conf : null}
         alza={a ? a.dy - corrimiento(a.alturas, a.desde, a.hasta, a.gap) : null}
         quieto={quieto}
         ligada={!arrastre}
         alEditar={() => setAbierta({ tipo: "editar", id: x.id })}
         alCerrarEditor={() => {
           setAbierta(null);
-          volverFoco(x.id, "[data-editar-cola]");
+          volverFocoFila(x.id, "[data-editar-cola]");
         }}
         sid={sid}
         alQuitar={() => quitar(x)}
-        alEnviarYa={() => enviarYa(x)}
         alReintentar={() => callado(cola.ya(sid, false))}
-        alSeguir={() => {
-          setAbierta(null);
-          volverFoco(x.id, "[data-enviar-cola]");
-        }}
-        alCortar={cortarYEnviar}
         agarre={{
           onPointerDown: (e) => empezarArrastre(e, x, k),
           onPointerMove: moverArrastre,
@@ -275,7 +284,7 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
   };
 
   return (
-    <div ref={raiz} className="band" data-tono={cab.tono} data-plegada={plegada ? "" : undefined}>
+    <div ref={raiz} className="band" data-tono={cab.tono} data-plegada={plegada ? "" : undefined} data-dentro={dentro ? "" : undefined}>
       <div className="band-tope">
         <div className="band-tab" role="status">
           <Icono size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -291,6 +300,12 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
               {t("cola.parar")}
             </button>
           ) : null}
+          {cab.enviar ? (
+            <button type="button" className="band-ya" data-enviar-cola data-activo={conf ? "" : undefined} aria-expanded={!!conf} data-tip={t("cola.enviarYaTip")} onClick={enviarYa}>
+              <span>{t("cola.enviarYa")}</span>
+              <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          ) : null}
           {n > 1 ? (
             <button type="button" className="band-ic band-chev" data-plegar-cola aria-expanded={!plegada} aria-label={t(plegada ? "cola.abrir" : "cola.plegar")} data-tip={t(plegada ? "cola.abrir" : "cola.plegar")} onClick={plegar}>
               <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
@@ -298,6 +313,46 @@ function Contenido({ sid, ajeno, directo, ocupado, ind, parando, alParar, alAbri
           ) : null}
         </div>
       </div>
+      <AnimatePresence initial={false}>
+        {conf ? (
+          <motion.div
+            key="conf"
+            className="band-conf-marco"
+            initial={quieto ? false : { height: 0, opacity: 0, overflow: "hidden" }}
+            animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
+            exit={quieto ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden", transition: { duration: 0.12 } }}
+            transition={{ duration: quieto ? 0 : 0.16, ease: [0.2, 0, 0, 1] }}
+          >
+            <div
+              className="band-conf"
+              role="alertdialog"
+              aria-label={conf.titulo}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                seguirEsperando();
+              }}
+            >
+              <div className="band-conf-txt">
+                <p className="band-conf-t">
+                  <Scissors size={15} strokeWidth={2} aria-hidden="true" />
+                  {conf.titulo}
+                </p>
+                <p className="band-conf-b">{conf.cuerpo}</p>
+              </div>
+              <div className="band-conf-acc">
+                <button ref={seguirBtn} type="button" className="band-sec" data-seguir-esperando onClick={seguirEsperando}>
+                  {t("cola.seguir")}
+                </button>
+                <button type="button" className="band-prim" data-cortar-y-enviar onClick={cortarYEnviar}>
+                  {t("cola.cortar")}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       <div className="band-hoja">
         <AnimatePresence initial={false}>
           {!plegada ? (
@@ -350,9 +405,7 @@ type FilaProps = {
   /** Espera al que falló: su número. */
   espera: number | null;
   puedeOrdenar: boolean;
-  puedeEnviar: boolean;
   editando: boolean;
-  confirmando: { titulo: string; cuerpo: string } | null;
   /** Levantada: cuánto se corre de su lugar, siguiendo al puntero. */
   alza: number | null;
   quieto: boolean;
@@ -362,10 +415,7 @@ type FilaProps = {
   alEditar: () => void;
   alCerrarEditor: () => void;
   alQuitar: () => void;
-  alEnviarYa: () => void;
   alReintentar: () => void;
-  alSeguir: () => void;
-  alCortar: () => void;
   agarre: {
     onPointerDown: (e: PE<HTMLButtonElement>) => void;
     onPointerMove: (e: PE<HTMLButtonElement>) => void;
@@ -381,11 +431,6 @@ function Fila(p: FilaProps) {
   const { x, numero, solo, enCamino, fallo, espera, quieto, alza } = p;
   const separado = separarAdjuntos(x.texto);
   const imagenes = x.imagenes ?? [];
-  const seguirBtn = useRef<HTMLButtonElement>(null);
-  const abierto = !!p.confirmando;
-  useEffect(() => {
-    if (abierto) seguirBtn.current?.focus();
-  }, [abierto]);
   return (
     <motion.li
       className="band-li"
@@ -440,115 +485,51 @@ function Fila(p: FilaProps) {
             ) : null}
           </div>
           {imagenes.length ? <Minis imagenes={imagenes} /> : null}
-          <div className="band-acc">
-            {enCamino ? (
-              <span className="band-esp" data-camino-cola data-tip={t("cola.caminoTip")}>
-                {t("cola.caminoUno")}
-              </span>
-            ) : (
-              <>
-                {x.aviso ? null : (
-                  <button type="button" className="band-ic" data-editar-cola aria-label={t("cola.editar")} data-tip={t("cola.editar")} onClick={p.alEditar}>
-                    <Pencil size={14} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                )}
-                <button type="button" className="band-ic" data-borrar-cola aria-label={t("cola.borrar")} data-tip={t("cola.borrar")} onClick={p.alQuitar}>
-                  <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
-                </button>
-              </>
-            )}
-            {fallo !== null ? (
+          {fallo !== null ? (
+            <div className="band-acc band-acc-fija">
               <button type="button" className="band-prim" data-reintentar-cola onClick={p.alReintentar}>
                 <RotateCw size={13} strokeWidth={2.2} aria-hidden="true" />
                 {t("lider.colaReintentar")}
               </button>
-            ) : espera !== null ? (
-              <span className="band-esp">{t("cola.espera", { n: espera })}</span>
-            ) : p.puedeEnviar ? (
-              <button type="button" className="band-ya" data-enviar-cola data-activo={abierto ? "" : undefined} aria-expanded={abierto} aria-label={t("cola.enviarYa")} data-tip={t("cola.enviarYaTip")} onClick={p.alEnviarYa}>
-                <Zap size={13} strokeWidth={2.2} aria-hidden="true" />
-                <span>{t("cola.enviarYa")}</span>
+            </div>
+          ) : null}
+          {enCamino ? (
+            <span className="band-esp" data-camino-cola data-tip={t("cola.caminoTip")}>
+              {t("cola.caminoUno")}
+            </span>
+          ) : espera !== null ? (
+            <span className="band-esp">{t("cola.espera", { n: espera })}</span>
+          ) : null}
+          {enCamino ? null : (
+            <div className="band-acc band-acc-hover">
+              {x.aviso ? null : (
+                <button type="button" className="band-ic" data-editar-cola aria-label={t("cola.editar")} data-tip={t("cola.editar")} onClick={p.alEditar}>
+                  <Pencil size={14} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+              <button type="button" className="band-ic" data-borrar-cola aria-label={t("cola.borrar")} data-tip={t("cola.borrar")} onClick={p.alQuitar}>
+                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
               </button>
-            ) : null}
-          </div>
+            </div>
+          )}
         </div>
       )}
-      <AnimatePresence initial={false}>
-        {p.confirmando ? (
-          <motion.div
-            key="conf"
-            className="band-conf-marco"
-            initial={quieto ? false : { height: 0, opacity: 0, overflow: "hidden" }}
-            animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
-            exit={quieto ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden", transition: { duration: 0.12 } }}
-            transition={{ duration: quieto ? 0 : 0.16, ease: [0.2, 0, 0, 1] }}
-          >
-            <div
-              className="band-conf"
-              role="alertdialog"
-              aria-label={p.confirmando.titulo}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape") return;
-                e.preventDefault();
-                e.stopPropagation();
-                p.alSeguir();
-              }}
-            >
-              <div className="band-conf-txt">
-                <p className="band-conf-t">
-                  <Scissors size={15} strokeWidth={2} aria-hidden="true" />
-                  {p.confirmando.titulo}
-                </p>
-                <p className="band-conf-b">{p.confirmando.cuerpo}</p>
-              </div>
-              <div className="band-conf-acc">
-                <button ref={seguirBtn} type="button" className="band-sec" data-seguir-esperando onClick={p.alSeguir}>
-                  {t("cola.seguir")}
-                </button>
-                <button type="button" className="band-prim" data-cortar-y-enviar onClick={p.alCortar}>
-                  {t("cola.cortar")}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </motion.li>
   );
 }
 
-/** El texto primero: dos líneas, y si hay más, «Ver todo». */
+/** El texto en una línea, con puntos suspensivos; entero en el globo y, para cambiarlo, en el editor. */
 const Texto = memo(function Texto({ texto, vacio }: { texto: string; vacio: string }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [abierto, setAbierto] = useState(false);
-  const [desborda, setDesborda] = useState(false);
-  useLayoutEffect(() => {
-    const p = ref.current;
-    if (!p || abierto) return;
-    const medir = () => setDesborda(p.scrollHeight > p.clientHeight + 1);
-    medir();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(medir);
-    ro.observe(p);
-    return () => ro.disconnect();
-  }, [texto, abierto]);
-  const limpio = texto.trim();
+  const limpio = texto.replace(/\s+/g, " ").trim();
   if (!limpio) return vacio ? <p className="band-t" data-vacio>{vacio}</p> : null;
   return (
-    <>
-      <p ref={ref} className="band-t" data-abierto={abierto ? "" : undefined}>
-        {limpio}
-      </p>
-      {desborda || abierto ? (
-        <button type="button" className="band-ver" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
-          {t(abierto ? "cola.verMenos" : "cola.verTodo")}
-        </button>
-      ) : null}
-    </>
+    <p className="band-t" data-tip={limpio.length > 70 ? limpio.slice(0, 500) : undefined}>
+      {limpio}
+    </p>
   );
 });
 
-/** Después del texto y chicas; un clic, grande. Las que no entran se ven al editar. */
+/** Una miniatura a la derecha del texto (y cuántas más hay); un clic, grande. Todas se ven al editar. */
 const Minis = memo(function Minis({ imagenes }: { imagenes: readonly Imagen[] }) {
   const [abierta, setAbierta] = useState<Imagen | null>(MODO.captura === "lider-cola" && MODO.variante === "visor" ? (imagenes[0] ?? null) : null);
   const ven = imagenes.slice(0, MINIS_MAX);

@@ -290,14 +290,17 @@
   color: var(--fallo-texto);
 }
 
-/* ---- Composer: superficie neutra con chips cápsula ---- */
-.hilo .caja {
+/* ---- Composer: un solo pozo grande (la cola si hay, el campo y la fila de controles) con tres cápsulas: permisos, modelo y esfuerzo ---- */
+.hilo .caja.pozo {
   gap: var(--esp-2);
-  padding: var(--esp-3-5) var(--esp-3) var(--esp-3) var(--esp-5);
+  padding: var(--esp-2-5) var(--esp-3) var(--esp-3) var(--esp-3);
   border-radius: var(--r-xl);
-  background: var(--capa-input);
   box-shadow: none;
   transition: none;
+}
+/* Lo que se escribe queda alineado con la cola de arriba (ella lleva su propio aire). */
+.hilo .caja.pozo > textarea {
+  padding-inline: var(--esp-2);
 }
 /* El foco visible usa el mismo contorno que los otros campos (index.css). */
 .hilo .caja:focus-within {
@@ -316,19 +319,19 @@
 }
 /* Chips: modelo, esfuerzo, máquina, cuenta, carpeta. */
 .hilo .caja .pbtn {
-  height: 2rem;
-  background: var(--capa-tile);
+  height: var(--alto-capsula);
   font-size: var(--letra-5);
 }
-/* Con la fila apretada (la compacta Lider.tsx por pasos) los chips vuelven a su letra de siempre: así entran donde antes entraban. */
-.hilo .caja .barra-c:not([data-nivel="0"]) :is(.pbtn, .modo) {
+/* Con la fila apretada (la compacta Lider.tsx por pasos: 1 sin la palabra de permisos, 2 también sin la del esfuerzo, 3 sin adornos) los chips
+   vuelven a su letra de siempre desde el paso 2: así entran donde antes entraban. */
+.hilo .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) :is(.pbtn, .modo) {
   font-size: var(--letra-4);
 }
-.hilo .caja .barra-c:not([data-nivel="0"]) .pbtn {
+.hilo .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .pbtn {
   padding-inline: var(--esp-2-5);
 }
 .hilo .caja .pbtn:is(:hover, [aria-expanded="true"]) {
-  background: var(--capa-track);
+  background: var(--control-realce);
 }
 .hilo .caja .pbtn:disabled {
   background: transparent;
@@ -341,41 +344,37 @@
 }
 /* Adjuntar: un círculo del mismo alto que los chips. */
 .hilo .caja .clip {
-  width: 2rem;
-  height: 2rem;
+  width: var(--alto-capsula);
+  height: var(--alto-capsula);
+  border: 1px solid var(--contorno-vidrio);
   border-radius: var(--r-cap);
-  background: var(--capa-tile);
+  background: var(--control-relleno);
 }
 .hilo .caja .clip:hover {
-  background: var(--capa-track);
+  background: var(--control-realce);
 }
+/* La cápsula de permisos (clase `capsula` de la piel): el ícono lleva el color del modo; la palabra, el texto de siempre. */
 .hilo .caja .modo {
-  height: 2rem;
+  height: var(--alto-capsula);
   padding: 0 var(--esp-3);
-  border-radius: var(--r-cap);
-  background: color-mix(in srgb, currentColor 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+  border-color: var(--contorno-vidrio);
+  background: var(--control-relleno);
   font-family: inherit;
   font-size: var(--letra-5);
   font-weight: 500;
 }
 .hilo .caja .modo .modo-t {
-  color: color-mix(in srgb, currentColor 65%, var(--texto-1));
+  color: var(--texto-1);
 }
 .hilo .caja .modo:hover {
-  background: color-mix(in srgb, currentColor 22%, transparent);
+  background: var(--control-realce);
 }
 .hilo .caja .modo[data-fijo]:hover {
-  background: color-mix(in srgb, currentColor 13%, transparent);
+  background: var(--control-relleno);
 }
 /* El bypass tiene su propio tratamiento visual. El ícono de avance también se usa para aceptar ediciones. */
 .hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"] {
-  background: var(--capa-tile);
-  box-shadow: none;
   color: var(--texto-3) !important;
-}
-.hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"]:not([data-fijo]):hover {
-  background: var(--capa-track);
 }
 .hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"] .modo-t {
   display: none;
@@ -383,14 +382,22 @@
 .hilo[data-chat-lider] .caja .modo[data-modo="bypassPermissions"]::after {
   content: var(--modo-bypass-corto);
 }
-/* Desde el paso 2 el chip de permisos es un círculo con su ícono, también el de bypass (su texto corto va en un `::after`). El
-   nombre accesible y el tooltip conservan el rótulo del modo. */
-.hilo .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo {
-  width: 2rem;
+/* Lo primero que cede cuando la fila no entra (paso 1): la palabra de la cápsula de permisos. Queda su ícono, en un círculo, también el de
+   bypass (su texto corto va en un `::after`); el nombre accesible y el tooltip conservan el rótulo del modo. */
+.hilo .caja .barra-c:not([data-nivel="0"]) .modo {
+  width: var(--alto-capsula);
+  min-width: var(--alto-capsula);
   padding: 0;
 }
-.hilo[data-chat-lider] .caja .barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo[data-modo="bypassPermissions"]::after {
+.hilo .caja .barra-c:not([data-nivel="0"]) .modo .modo-t {
+  display: none;
+}
+.hilo[data-chat-lider] .caja .barra-c:not([data-nivel="0"]) .modo[data-modo="bypassPermissions"]::after {
   content: none;
+}
+/* Lo segundo (paso 2): la palabra de la cápsula de esfuerzo; quedan las barritas. El paso 1 la conserva (index.css la ocultaba desde ahí). */
+.hilo .caja .barra-c[data-nivel="1"] .esf-chip-n {
+  display: inline;
 }
 /* Último paso: el modelo arranca en un piso donde todavía se leen sus puntos suspensivos y la flecha, y crece hasta su nombre.
    Parar cede margen. Si ni así entra (cuenta, máquina y contexto a la vez), lo de la derecha baja de renglón: nada se corta. */
@@ -429,6 +436,43 @@
 }
 .hilo .caja .caja-carpeta-t {
   font-size: var(--letra-4);
+}
+
+/* Detener (mientras corre): una cápsula con su cuadradito, del alto de las demás. */
+.hilo .caja .caja-parar {
+  display: inline-flex;
+  height: var(--alto-capsula);
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding-inline: var(--esp-3);
+  border-radius: var(--r-cap);
+}
+.hilo .caja .caja-parar > svg {
+  flex: none;
+}
+
+/* El menú corto del esfuerzo (Esfuerzo.tsx): un nivel por renglón con sus barritas y, el puesto, con tilde y la palabra en negrita. */
+body .menu.esf-pop {
+  width: 17rem;
+  max-width: calc(100vw - 1rem);
+  padding: var(--esp-1);
+  overflow: hidden auto;
+}
+.esf-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.esf-fila .on1 {
+  gap: var(--esp-2-5);
+}
+.esf-fila[aria-selected="true"] .on-n {
+  font-weight: 600;
+}
+.esf-pop .esf-pie {
+  margin-top: var(--esp-1);
+  padding: var(--esp-1-5) var(--esp-1) var(--esp-0-5);
+  border-top: 1px solid var(--borde-2);
 }
 
 /* ---- La pantalla vacía de "Nuevo líder": la frase a la vista y la caja al medio ---- */
