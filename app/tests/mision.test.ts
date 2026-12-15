@@ -78,28 +78,31 @@ describe("la bitácora en el panel", () => {
 describe("armar la misión", () => {
   const sesion = leerSesionTexto(bitacora(), AHORA);
 
-  test("pasos: hechas, en marcha, te espera y faltan", () => {
-    const m = armarMision({ sesion, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: 1, ahora });
+  test("tareas: hechas, te espera y faltan, cada una con su texto", () => {
+    const m = armarMision({ sesion, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: [{ id: "7", texto: "¿Un archivo o una base?" }], ahora });
     assert.equal(m.objetivo, "Cerrar Privado");
     assert.deepEqual(m.marcha.map((x) => [x.h.id, x.estado]), [["w1", "trabajando"], ["w2", "cola"]]);
-    assert.deepEqual(m.pasos, { hechas: 1, enMarcha: 2, esperan: 1, faltan: 3, total: 4, segmentos: ["hecho", "marcha", "marcha", "espera"] });
+    assert.deepEqual([m.tareas.hechas, m.tareas.esperan, m.tareas.faltan, m.tareas.total], [1, 1, 2, 4]);
+    assert.deepEqual(m.tareas.segmentos, ["hecho", "espera", "falta", "falta"]);
+    // Primero la que espera, después las que faltan, al final las hechas.
+    assert.deepEqual(m.tareas.lista.map((x) => [x.estado, x.texto]), [["espera", "¿Un archivo o una base?"], ["falta", "bocetos"], ["falta", "versión"], ["hecha", "bitácora"]]);
   });
 
   test("sin bitácora el objetivo es el nombre del líder y no hay barra", () => {
-    const m = armarMision({ sesion: SESION_VACIA, nombreLider: "líder", hilos: [], preguntas: 0, ahora });
+    const m = armarMision({ sesion: SESION_VACIA, nombreLider: "líder", hilos: [], preguntas: [], ahora });
     assert.equal(m.objetivo, "líder");
-    assert.equal(m.pasos.total, 0);
+    assert.equal(m.tareas.total, 0);
   });
 
   test("un líder remoto sin «cerrado» (0.3.63) igual cuenta lo hecho", () => {
     const remoto = { ...SESION_VACIA, pendientes: [{ n: 1, hecho: true, texto: "a", tablero: null }, { n: 2, hecho: false, texto: "b", tablero: null }] } as unknown as typeof sesion;
-    const m = armarMision({ sesion: remoto, nombreLider: "l", hilos: [], preguntas: 0, ahora });
-    assert.deepEqual([m.pasos.hechas, m.pasos.faltan], [1, 1]);
+    const m = armarMision({ sesion: remoto, nombreLider: "l", hilos: [], preguntas: [], ahora });
+    assert.deepEqual([m.tareas.hechas, m.tareas.faltan], [1, 1]);
   });
 
   test("los pendientes abiertos sin nadie encima quedan como faltan", () => {
-    const m = armarMision({ sesion, nombreLider: "l", hilos: [], preguntas: 0, ahora });
-    assert.deepEqual([m.pasos.faltan, m.pasos.segmentos], [2, ["hecho", "falta", "falta"]]);
+    const m = armarMision({ sesion, nombreLider: "l", hilos: [], preguntas: [], ahora });
+    assert.deepEqual([m.tareas.faltan, m.tareas.segmentos], [2, ["hecho", "falta", "falta"]]);
   });
 });
 
@@ -119,7 +122,7 @@ describe("ya hecho", () => {
 
   test("un integrado que la bitácora no trae igual aparece", () => {
     const hilos = Array.from({ length: 9 }, (_, i) => hilo(`x${i}`, { estado: "integrado", duracion_s: i }));
-    const m = armarMision({ sesion, nombreLider: "l", hilos, preguntas: 0, ahora });
+    const m = armarMision({ sesion, nombreLider: "l", hilos, preguntas: [], ahora });
     assert.equal(m.hecho.length, 11);
   });
 });
@@ -135,22 +138,22 @@ describe("la misión actual", () => {
 
   test("contadores, barra y «Ya hecho» no arrastran lo de antes", () => {
     const hilos = [viejo("a"), viejo("b"), viejo("c", { inicio: ahora - 300 })];
-    const m = armarMision({ sesion: { ...sesion, integrado: [], hecho: [] }, nombreLider: "l", hilos, preguntas: 0, ahora });
+    const m = armarMision({ sesion: { ...sesion, integrado: [], hecho: [] }, nombreLider: "l", hilos, preguntas: [], ahora });
     assert.deepEqual(m.hecho.map((x) => x.clave), ["c"]);
-    assert.deepEqual([m.pasos.hechas, m.pasos.faltan, m.pasos.total], [1, 2, 3]);
+    assert.deepEqual([m.tareas.hechas, m.tareas.faltan, m.tareas.total], [1, 2, 3]);
     // Un pendiente cerrado antes del objetivo tampoco cuenta.
     const antes = { ...sesion, integrado: [], hecho: [], objetivoEn: ahora - 60 };
-    assert.equal(armarMision({ sesion: antes, nombreLider: "l", hilos: [], preguntas: 0, ahora }).pasos.hechas, 0);
+    assert.equal(armarMision({ sesion: antes, nombreLider: "l", hilos: [], preguntas: [], ahora }).tareas.hechas, 0);
   });
 
   test("sin objetivo, lo de las últimas 12 horas", () => {
     const hilos = [viejo("a"), viejo("b", { inicio: ahora - 11 * HORA })];
-    assert.deepEqual(armarMision({ sesion: SESION_VACIA, nombreLider: "l", hilos, preguntas: 0, ahora }).hecho.map((x) => x.clave), ["b"]);
+    assert.deepEqual(armarMision({ sesion: SESION_VACIA, nombreLider: "l", hilos, preguntas: [], ahora }).hecho.map((x) => x.clave), ["b"]);
   });
 
   test("el objetivo es viejo pasadas 6 horas y sólo si hubo actividad después", () => {
     const hace7 = { ...SESION_VACIA, objetivo: "x", objetivoEn: ahora - 7 * HORA };
-    const v = (s: typeof hace7, actividad: number) => armarMision({ sesion: s, nombreLider: "l", hilos: [], preguntas: 0, ahora, actividad }).viejoDesde;
+    const v = (s: typeof hace7, actividad: number) => armarMision({ sesion: s, nombreLider: "l", hilos: [], preguntas: [], ahora, actividad }).viejoDesde;
     assert.equal(v(hace7, ahora), hace7.objetivoEn);
     assert.equal(v(hace7, hace7.objetivoEn), null);
     assert.equal(v({ ...hace7, objetivoEn: ahora - 5 * HORA }, ahora), null);

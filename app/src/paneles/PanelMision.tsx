@@ -1,7 +1,8 @@
-// El panel «Misión»: resumen del líder, actividad y preguntas, Contexto en la misma columna y una línea de cupo al pie.
+// El panel «Misión»: dice con palabras qué pasa en el chat y qué le toca a la persona (franja de estado, «Tu turno», tareas, workers e imágenes),
+// con Contexto en la misma columna y una línea de cupo al pie.
 // El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
-import { memo, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, CircleCheck, CircleHelp, ChevronDown, Crown, GitMerge, LoaderCircle, PanelRightClose, CircleDashed, Check, TriangleAlert, Hourglass, CircleSlash } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, CircleSlash, FolderOpen, Hand, Hourglass, LoaderCircle, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuentePaneles } from "../datos/paneles";
 import { fuenteTablero } from "../datos/fuenteTablero";
@@ -12,9 +13,8 @@ import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
 import { Anillo, Info, Tooltip } from "../ui/apoyo";
-import { modeloDe, nombreModelo } from "../hilo/opciones";
 import { useAngosto } from "../angosto";
-import { cuando, duracion } from "../tiempo";
+import { cuando } from "../tiempo";
 import { PanelTablero } from "./PanelTablero";
 import { TODOS } from "./panel-tablero-logica";
 import { mensaje } from "../puente";
@@ -22,10 +22,15 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, estaEnMarcha, guardarContextoAbierto, inicioMision, leerContextoAbierto, lineaCupo, preguntasDeMision, toqueDeshacer, TOPE_HECHO, TOPE_PUNTOS, type Hecho, type Marcha, type Mision } from "./mision-logica";
+import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, guardarContextoAbierto, imagenesDelChat, inicioMision, leerContextoAbierto, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, toqueDeshacer, totalEspera, tramo, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type Tarea, type Tramo } from "./mision-logica";
+import { enCurso, suscribir } from "../hilo/vivo";
+import { fuente } from "../datos/fuente";
+import { Visor } from "../hilo/Imagenes";
+import { urlDe } from "../hilo/adjuntos";
+import { MarcaModelo } from "../ui/MarcaModelo";
 import { opcionesDe } from "./panel-tablero-logica";
 import { PanelContexto } from "./PanelContexto";
-import "./panel-mision.css";
+import "./mision.css";
 
 /** Cada cuánto se relee la bitácora y se repinta lo que dice «hace N min». */
 const RELEER_MS = 8000;
@@ -33,7 +38,6 @@ const RELEER_MS = 8000;
 const ARMADO_MS = 5000;
 /** Cuántas preguntas se ven a la vez: el resto está en el tablero del proyecto. */
 const PREGUNTAS = 2;
-const modeloCorto = (m: string | null | undefined) => (m ? nombreModelo(modeloDe(m) ?? m) : "");
 
 type Vista = "mision" | "cupo" | "tablero";
 type Contestada = { item: ItemTablero; texto: string };
@@ -119,8 +123,8 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
     [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
   );
   const mision = useMemo(
-    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.length, ahora, actividad: lider.actividad }) : null),
-    [sesion, corridas, hilos, preguntas.length, lider?.id, lider?.nombre, lider?.actividad, ahora],
+    () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.map((p) => ({ id: String(p.id), texto: titulo(p) })), maquina: lider.maquina, ahora, actividad: lider.actividad }) : null),
+    [sesion, corridas, hilos, preguntas, lider?.id, lider?.nombre, lider?.actividad, lider?.maquina, ahora],
   );
   /** La carpeta del tablero que abre «Más preguntas»: la de las que quedaron afuera, o todas si son de varios proyectos. */
   const [deQuien, setDeQuien] = useState<string | null>(null);
@@ -243,6 +247,96 @@ export function IndicadorMision({ lider, hilos, slugs }: Pick<PropsMision, "lide
 
 // --- El medio -----------------------------------------------------------------------------------------------------------------------------------
 
+/** Una duración o un cuánto hace, con las palabras del idioma. */
+function escribirTramo(x: Tramo): string {
+  if (x.d > 0) return t("mision.t.d", { n: x.d });
+  if (x.h > 0) return x.m > 0 ? t("mision.t.hm", { h: x.h, m: x.m }) : t("mision.t.h", { h: x.h });
+  return x.m > 0 ? t("mision.t.min", { n: x.m }) : t("mision.t.menos");
+}
+const escribirHace = (x: Tramo): string => (x.d + x.h + x.m === 0 ? t("mision.haceAhora") : t("mision.hace", { t: escribirTramo(x) }));
+
+/** «1 pregunta», «2 permisos», «3 cosas»: de una sola clase, su nombre; de varias, «cosas». */
+function escribirEspera(e: Espera): string {
+  const clases = [
+    ["pregunta", e.preguntas],
+    ["permiso", e.permisos],
+    ["plan", e.planes],
+  ] as const;
+  const con = clases.filter(([, n]) => n > 0);
+  const total = totalEspera(e);
+  if (con.length === 1 && e.otros === 0) {
+    const [clave, n] = con[0]!;
+    return t(n === 1 ? `mision.que.${clave}` : clave === "plan" ? "mision.que.planes" : `mision.que.${clave}s`, { n });
+  }
+  return t(total === 1 ? "mision.que.cosa" : "mision.que.cosas", { n: total });
+}
+
+const ICONO_ESTADO = { espera: Hand, trabajando: LoaderCircle, termino: CircleCheck, fallo: CircleAlert, reposo: Moon } as const;
+
+function textoEstado(e: EstadoMision): string {
+  switch (e.tipo) {
+    case "espera":
+      return t("mision.estado.espera", { que: escribirEspera(e.espera) });
+    case "trabajando":
+      return t("mision.estado.trabajando", { t: escribirTramo(e.hace) });
+    case "termino":
+      return t("mision.estado.termino", { t: escribirHace(e.hace) });
+    case "fallo":
+      return t("mision.estado.fallo", { motivo: e.motivo });
+    default:
+      return t("mision.estado.reposo");
+  }
+}
+
+/** La franja de estado: qué pasa en el chat y, si el motor lo informa, cómo está el caché. Con palabra e ícono: nunca sólo el color. */
+function Franja({ estado, cache }: { estado: EstadoMision; cache: EstadoCache | null }) {
+  const Icono = ICONO_ESTADO[estado.tipo];
+  return (
+    <section className="ms-franja isla" data-s={estado.tipo} aria-label={t("mision.titulo")}>
+      <Icono className="ms-franja-icono" size={18} strokeWidth={2} aria-hidden />
+      <div className="ms-franja-texto" role="status">
+        <p className="ms-franja-estado">{textoEstado(estado)}</p>
+        {cache ? (
+          <p className="ms-franja-cache">
+            <Zap size={12} strokeWidth={2} aria-hidden />
+            {cache.tipo === "tibia" ? t("mision.cache.tibia", { t: escribirTramo(cache.queda) }) : t("mision.cache.fria")}
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Lleva al lugar del chat donde se contesta (la tarjeta del permiso, del plan o de las preguntas) y le da el foco; sin tarjeta, a la caja. */
+function irAlChat(): void {
+  const tarjeta = document.querySelector<HTMLElement>(".caja-zona .pide");
+  const destino = tarjeta?.querySelector<HTMLElement>("button:not(:disabled)") ?? tarjeta ?? document.querySelector<HTMLElement>(".caja-zona textarea, .caja textarea");
+  if (!destino) return;
+  if (!destino.hasAttribute("tabindex") && !/^(BUTTON|TEXTAREA|INPUT|A)$/.test(destino.tagName)) destino.tabIndex = -1;
+  destino.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  destino.focus({ preventScroll: true });
+}
+
+/** Cuántas imágenes lleva el chat; se relee cuando el líder hizo algo nuevo. */
+function useImagenes(sid: string, actividad: number, fines: number): ImagenChat[] {
+  const [leidas, setLeidas] = useState<{ sid: string; lista: ImagenChat[] } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    fuente.liderConversacion(sid, null).then(
+      (r) => {
+        if (!vivo) return;
+        const lista = imagenesDelChat(r.mensajes);
+        setLeidas((v) => (v && v.sid === sid && mismasImagenes(v.lista, lista) ? v : { sid, lista }));
+      },
+      () => {}, // Sin transcript legible, sin miniaturas: el resto del panel sigue igual.
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [sid, actividad, fines]);
+  return leidas && leidas.sid === sid ? leidas.lista : [];
+}
+
 function Contenido({
   bitacoraEn,
   lider,
@@ -270,11 +364,23 @@ function Contenido({
   alAbrirHilo: (id: string) => void;
   alVerTablero: (proyecto: string) => void;
 }) {
-  const { pasos } = mision;
-  const [todoHecho, setTodoHecho] = useState(false);
+  const { tareas } = mision;
+  const vivo = useSyncExternalStore(
+    (f) => suscribir(lider.id, f),
+    () => enCurso(lider.id),
+  );
   const [ocupados, setOcupados] = useState<ReadonlySet<ItemId>>(new Set());
   const [contestadas, setContestadas] = useState<readonly Contestada[]>([]);
   const [falla, setFalla] = useState<string | null>(null);
+  const [verHechas, setVerHechas] = useState(false);
+  const [verWorkers, setVerWorkers] = useState(false);
+  const [visor, setVisor] = useState<number | null>(null);
+  const idTareas = useId();
+  const idWorkers = useId();
+  const idImagenes = useId();
+  const idTurno = useId();
+  const idListaWorkers = useId();
+  const idListaHechas = useId();
 
   const tocarPregunta = async (id: ItemId, accion: () => Promise<void>, despues: () => void) => {
     if (ocupados.has(id)) return;
@@ -307,89 +413,36 @@ function Contenido({
       () => setContestadas((l) => l.filter((c) => c.item.id !== item.id)),
     );
 
+  // --- Tu turno: lo que hay que contestar en el chat y las preguntas del tablero ---
   const abiertas = preguntas.filter((p) => !contestadas.some((c) => c.item.id === p.id));
   // Lo que no sale como tarjeta: lo suyo que no entra y lo que ya estaba en el tablero.
   const afuera = [...abiertas.slice(PREGUNTAS), ...otras.filter((p) => !contestadas.some((c) => c.item.id === p.id))];
-  const hayCamino = mision.marcha.length + abiertas.length + contestadas.length > 0;
-  const resumenBreve = !hayCamino;
-  const espera = !!(lider.pide || lider.espera);
-  const modelo = lider.titulo || modeloCorto(lider.modelo);
-  const hace = lider.creado ? duracion(Math.max(0, ahora - lider.creado)) : "";
+  const delChat = useMemo(() => pendientesDelChat(vivo.pide), [vivo.pide]);
+  // Un líder de terminal dice que pide algo y no se sabe qué: se cuenta una cosa y se lleva a su ventana.
+  const sinDetalle = !!(lider.pide || lider.espera?.motivo === "pide") && delChat.length === 0;
+  const espera = contarEspera(delChat, abiertas.length, sinDetalle);
+  const hayTurno = totalEspera(espera) > 0 || contestadas.length > 0;
 
-  const objetivo = (
-    <section className="ms-mision" aria-label={t("mision.objetivo")}>
-      <h3 data-viejo={mision.viejoDesde !== null ? "" : undefined}>
-        <Recortable texto={mision.objetivo} />
-      </h3>
-      {mision.viejoDesde !== null ? <p className="ms-viejo">{t("mision.objetivoViejo", { t: duracion(Math.max(0, ahora - mision.viejoDesde)) })}</p> : null}
-      {pasos.total > 0 ? (
-        <>
-          <div className="ms-pasos" data-continua={pasos.total > TOPE_PUNTOS ? "" : undefined} role="img" aria-label={t("mision.pasos.aria", { hechas: pasos.hechas, marcha: pasos.enMarcha, esperan: pasos.esperan, faltan: pasos.faltan, total: pasos.total })}>
-            {pasos.total > TOPE_PUNTOS
-              ? (["hecho", "marcha", "espera", "falta"] as const).map((s) => {
-                  const n = pasos.segmentos.filter((x) => x === s).length;
-                  return n ? <i key={s} data-s={s} style={{ flexGrow: n }} /> : null;
-                })
-              : pasos.segmentos.map((s, i) => <i key={i} data-s={s} />)}
-          </div>
-          <p className="ms-cuentas">
-            <span data-s="hecho">
-              <Check size={13} strokeWidth={2.4} aria-hidden />
-              {t(pasos.hechas === 1 ? "mision.pasos.hecha" : "mision.pasos.hechas", { n: pasos.hechas })}
-            </span>
-            {pasos.enMarcha ? (
-              <span data-s="marcha">
-                <LoaderCircle size={13} strokeWidth={2} aria-hidden />
-                {t("mision.pasos.marcha", { n: pasos.enMarcha })}
-              </span>
-            ) : null}
-            {pasos.esperan ? (
-              <span data-s="espera">
-                <CircleHelp size={13} strokeWidth={2} aria-hidden />
-                {t(pasos.esperan === 1 ? "mision.pasos.espera" : "mision.pasos.esperan", { n: pasos.esperan })}
-              </span>
-            ) : null}
-            <b>{t("mision.pasos.faltan", { n: pasos.faltan, total: pasos.total })}</b>
-          </p>
-        </>
-      ) : null}
-    </section>
-  );
+  // --- La franja ---
+  const marcha = mision.marcha;
+  const falloTexto =
+    lider.caido ? (lider.motivo?.trim() || t(lider.caido === "murio" ? "mision.fallo.murio" : "mision.fallo.cerro")) : vivo.fin?.estado === "error" ? (vivo.avisos.flatMap((a) => (a.clase === "error" || a.clase === "salio" ? [a.texto ?? ""] : [])).find(Boolean) ?? t("mision.fallo.turno")) : null;
+  const estado = estadoMision({ fallo: falloTexto, espera, ocupado: lider.ocupado, marcha, desde: vivo.desde, actividad: lider.actividad, ahora });
+  const cache = lider.caido ? null : estadoCache({ modelo: lider.modelo, vence: lider.cache_vence, ahora });
 
-  const hecho = mision.hecho.length ? (
-    <section className="ms-hecho" aria-label={t("mision.hecho")}>
-      <h4>
-        {t("mision.hecho")}
-        <span>{mision.hecho.length}</span>
-      </h4>
-      <ul id="ms-hecho-lista">
-        {(todoHecho ? mision.hecho : mision.hecho.slice(0, TOPE_HECHO)).map((x) => (
-          <FilaHecho key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
-        ))}
-      </ul>
-      {mision.hecho.length > TOPE_HECHO ? (
-        <button type="button" className="ms-link" aria-expanded={todoHecho} aria-controls="ms-hecho-lista" onClick={() => setTodoHecho((v) => !v)}>
-          {todoHecho ? t("mision.verMenos") : t("mision.verMas", { n: mision.hecho.length - TOPE_HECHO })}
-        </button>
-      ) : null}
-    </section>
-  ) : null;
+  // --- Imágenes ---
+  const todas = [...useImagenes(lider.id, lider.actividad, vivo.fines), ...imagenesDelChat(vivo.tanda)];
+  const total = imagenesDelChat([{ imagenes: todas }]);
+  const minis = miniaturasDe(total);
+
+  const hechasVisibles = verHechas ? tareas.lista.filter((x) => x.estado === "hecha") : tareas.lista.filter((x) => x.estado === "hecha").slice(0, TOPE_HECHO);
+  const pendientes = tareas.lista.filter((x) => x.estado !== "hecha");
+  const hechasTodas = tareas.lista.filter((x) => x.estado === "hecha").length;
+  const objetivo = mision.objetivo && mision.objetivo !== (lider.nombre || t("lider.sesionJefe")) ? mision.objetivo : null;
 
   return (
     <>
-      {resumenBreve ? <h3 className="ms-chat-titulo"><Recortable texto={lider.nombre || t("lider.sesionJefe")} /></h3> : null}
-      <p className="ms-lider">
-        <Crown size={15} strokeWidth={1.9} aria-hidden />
-        <b>{lider.ocupado ? t("mision.lider.trabajando") : espera ? t("mision.lider.teEspera") : t("mision.lider.quieto")}</b>
-        <span>{[modelo, lider.effort].filter(Boolean).join(" · ")}</span>
-        {hace && !resumenBreve ? (
-          <span className="ms-lider-hace" data-tip={t("mision.lider.sesion", { t: hace })}>
-            {hace}
-          </span>
-        ) : null}
-      </p>
-
-      {resumenBreve ? null : objetivo}
+      <Franja estado={estado} cache={cache} />
 
       {bitacoraEn ? (
         <p className="ms-aviso" role="status">
@@ -407,48 +460,170 @@ function Contenido({
         </p>
       ) : null}
 
-      {hayCamino ? (
-        <ol className="ms-camino">
-          {mision.marcha.map((m) => (
-            <WorkerEnMarcha key={m.h.id} m={m} modeloLider={modeloCorto(lider.modelo) || lider.titulo} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
-          ))}
-          {abiertas.slice(0, PREGUNTAS).map((p) => (
-            <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
-          ))}
-          {contestadas.map((c) => (
-            <Nodo key={`c${c.item.id}`} s="marcha" icono={<Check size={14} strokeWidth={2.2} aria-hidden />}>
-              <div className="ms-carta">
-                <div className="ms-carta-cab">
-                  <p className="ms-tit">
-                    {titulo(c.item)}: {c.texto}
-                  </p>
-                  <button type="button" className="ms-link" disabled={ocupados.has(c.item.id)} onClick={() => void cambiar(c.item)}>
-                    {t("mision.cambiar")}
-                  </button>
-                </div>
-                <p className="ms-meta">{t("mision.contestada")}</p>
+      {/* Las secciones 2 a 5 comparten una sola superficie: la del panel, con aire entre ellas. */}
+      <div className="ms-hoja">
+        {hayTurno ? (
+          <section className="ms-sec" aria-labelledby={idTurno}>
+            <h4 id={idTurno}>{t("mision.turno")}</h4>
+            {delChat.length || sinDetalle ? (
+              <div className="ms-turno isla">
+                <ul className="ms-turno-lista">
+                  {delChat.slice(0, 3).map((x) => (
+                    <li key={x.clave}>
+                      {x.tipo === "pregunta" ? <CircleHelp size={14} strokeWidth={2} aria-hidden /> : <ShieldQuestion size={14} strokeWidth={2} aria-hidden />}
+                      <span>
+                        {x.tipo === "pregunta"
+                          ? (x.texto ?? t("mision.que.pregunta", { n: 1 }))
+                          : x.tipo === "plan"
+                            ? x.texto
+                              ? t("mision.turno.plan", { que: x.texto })
+                              : t("mision.turno.planSolo")
+                            : t("mision.turno.permiso", { que: x.texto ?? "?" })}
+                      </span>
+                    </li>
+                  ))}
+                  {sinDetalle ? (
+                    <li>
+                      <CircleHelp size={14} strokeWidth={2} aria-hidden />
+                      <span>{t("mision.turno.abierto")}</span>
+                    </li>
+                  ) : null}
+                  {delChat.length > 3 ? <li className="ms-turno-mas">{t("mision.turno.mas", { n: delChat.length - 3 })}</li> : null}
+                </ul>
+                <button type="button" className="capsula ms-responder" onClick={irAlChat}>
+                  {t("mision.turno.responder")}
+                </button>
               </div>
-            </Nodo>
-          ))}
-        </ol>
-      ) : (
-        <p className="ms-vacio">{t(espera || afuera.length ? "mision.sinNada" : "mision.enReposo")}</p>
-      )}
-      {afuera.length ? (
-        <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(afuera.map((p) => p.proyecto.trim())).size > 1 ? TODOS : afuera[0]!.proyecto.trim())}>
-          {t("mision.masPreguntas", { n: afuera.length })}
-        </button>
-      ) : null}
+            ) : null}
+            <ol className="ms-preguntas">
+              {abiertas.slice(0, PREGUNTAS).map((p) => (
+                <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
+              ))}
+              {contestadas.map((c) => (
+                <li key={`c${c.item.id}`} className="ms-pregunta isla">
+                  <div className="ms-carta-cab">
+                    <p className="ms-tit">
+                      <Check size={14} strokeWidth={2.2} aria-hidden /> {titulo(c.item)}: {c.texto}
+                    </p>
+                    <button type="button" className="ms-link" disabled={ocupados.has(c.item.id)} onClick={() => void cambiar(c.item)}>
+                      {t("mision.cambiar")}
+                    </button>
+                  </div>
+                  <p className="ms-meta">{t("mision.contestada")}</p>
+                </li>
+              ))}
+            </ol>
+            {afuera.length ? (
+              <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(afuera.map((p) => p.proyecto.trim())).size > 1 ? TODOS : afuera[0]!.proyecto.trim())}>
+                {t("mision.masPreguntas", { n: afuera.length })}
+              </button>
+            ) : null}
+          </section>
+        ) : null}
 
-      {resumenBreve ? null : hecho}
+        {tareas.total > 0 ? (
+          <section className="ms-sec" aria-labelledby={idTareas}>
+            <h4 id={idTareas}>{t("mision.tareas", { hechas: tareas.hechas, total: tareas.total })}</h4>
+            {objetivo ? (
+              <p className="ms-objetivo" data-viejo={mision.viejoDesde !== null ? "" : undefined}>
+                <Recortable texto={objetivo} />
+              </p>
+            ) : null}
+            <div className="ms-barra" data-continua={tareas.total > TOPE_PUNTOS ? "" : undefined} role="img" aria-label={t("mision.tareas.aria", { hechas: tareas.hechas, esperan: tareas.esperan, faltan: tareas.faltan, total: tareas.total })}>
+              {tareas.total > TOPE_PUNTOS
+                ? (["hecho", "espera", "falta"] as const).map((s) => {
+                    const n = tareas.segmentos.filter((x) => x === s).length;
+                    return n ? <i key={s} data-s={s} style={{ flexGrow: n }} /> : null;
+                  })
+                : tareas.segmentos.map((s, i) => <i key={i} data-s={s} />)}
+            </div>
+            <p className="ms-leyenda">
+              <span data-s="hecho">
+                <Check size={13} strokeWidth={2.4} aria-hidden />
+                {t(tareas.hechas === 1 ? "mision.tareas.hecha" : "mision.tareas.hechas", { n: tareas.hechas })}
+              </span>
+              {tareas.esperan ? (
+                <span data-s="espera">
+                  <Hand size={13} strokeWidth={2} aria-hidden />
+                  {t(tareas.esperan === 1 ? "mision.tareas.espera" : "mision.tareas.esperan", { n: tareas.esperan })}
+                </span>
+              ) : null}
+              {tareas.faltan ? (
+                <span data-s="falta">
+                  <Circle size={13} strokeWidth={2} aria-hidden />
+                  {t(tareas.faltan === 1 ? "mision.tareas.falta" : "mision.tareas.faltan", { n: tareas.faltan })}
+                </span>
+              ) : null}
+            </p>
+            <ul className="ms-tareas" id={idListaHechas}>
+              {pendientes.map((x) => (
+                <FilaTarea key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
+              ))}
+              {hechasVisibles.map((x) => (
+                <FilaTarea key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
+              ))}
+            </ul>
+            {hechasTodas > TOPE_HECHO ? (
+              <button type="button" className="ms-link ms-plegar" aria-expanded={verHechas} aria-controls={idListaHechas} onClick={() => setVerHechas((v) => !v)}>
+                {verHechas ? t("mision.verMenos") : t("mision.tareas.mas", { n: hechasTodas - TOPE_HECHO })}
+                <ChevronDown size={13} strokeWidth={2} aria-hidden />
+              </button>
+            ) : null}
+          </section>
+        ) : null}
+
+        {marcha.length + mision.terminados > 0 ? (
+          <section className="ms-sec" aria-labelledby={idWorkers}>
+            <h4 id={idWorkers}>{t("mision.workers")}</h4>
+            <button type="button" className="ms-workers" disabled={marcha.length === 0} aria-expanded={marcha.length ? verWorkers : undefined} aria-controls={idListaWorkers} onClick={() => setVerWorkers((v) => !v)}>
+              {marcha.length ? (
+                <span data-s="marcha">
+                  <LoaderCircle size={14} strokeWidth={2} aria-hidden />
+                  {t("mision.workers.corriendo", { n: marcha.length })}
+                </span>
+              ) : null}
+              {marcha.length && mision.terminados ? <span aria-hidden="true">·</span> : null}
+              {mision.terminados ? (
+                <span data-s="hecho">
+                  <Check size={14} strokeWidth={2.2} aria-hidden />
+                  {t(mision.terminados === 1 ? "mision.workers.terminado" : "mision.workers.terminados", { n: mision.terminados })}
+                </span>
+              ) : null}
+              {marcha.length ? <ChevronDown className="ms-workers-flecha" size={14} strokeWidth={2} aria-hidden /> : null}
+            </button>
+            <ul id={idListaWorkers} className="ms-lista-workers" hidden={!verWorkers || marcha.length === 0}>
+              {marcha.map((m) => (
+                <WorkerEnMarcha key={m.h.id} m={m} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {minis.length > 0 ? (
+          <section className="ms-sec" aria-labelledby={idImagenes}>
+            <h4 id={idImagenes}>{t("mision.imagenes")}</h4>
+            <div className="ms-minis">
+              {minis.map((img, k) => (
+                <button key={k} type="button" className="ms-mini" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={() => setVisor(k)}>
+                  <img src={urlDe(img)} alt="" loading="lazy" decoding="async" />
+                </button>
+              ))}
+            </div>
+            <div className="ms-imagenes-pie">
+              <span>{t(total.length === 1 ? "mision.imagenes.una" : "mision.imagenes.varias", { n: total.length })}</span>
+              {lider.cwd ? (
+                <button type="button" className="capsula" onClick={() => void fuente.carpetaAbrir(lider.cwd!).catch(() => {})}>
+                  <FolderOpen size={14} strokeWidth={2} aria-hidden />
+                  {t("mision.imagenes.carpeta")}
+                </button>
+              ) : null}
+            </div>
+            {visor !== null && minis[visor] ? <Visor img={minis[visor]} alCerrar={() => setVisor(null)} /> : null}
+          </section>
+        ) : null}
+      </div>
+
       {contexto}
-      {resumenBreve && (mision.objetivo !== (lider.nombre || t("lider.sesionJefe")) || pasos.total > 0 || hecho) ? (
-        <details className="ms-historial">
-          <summary>{t("mision.detalle")}</summary>
-          {objetivo}
-          {hecho}
-        </details>
-      ) : null}
     </>
   );
 }
@@ -479,86 +654,87 @@ function Recortable({ texto }: { texto: string }) {
   );
 }
 
-/** Un punto del camino: el ícono sobre la línea punteada y, al lado, su tarjeta. */
-function Nodo({ s, icono, children }: { s: "marcha" | "espera" | "mal"; icono: ReactNode; children: ReactNode }) {
-  return (
-    <li className="ms-nodo" data-s={s}>
-      <span className="ms-punto">{icono}</span>
-      {children}
-    </li>
-  );
-}
-
 const MARCHA = {
-  trabajando: { icono: LoaderCircle, s: "marcha", clave: null },
-  colgado: { icono: TriangleAlert, s: "espera", clave: "mision.worker.colgado" },
-  cola: { icono: Hourglass, s: "marcha", clave: "mision.worker.cola" },
-  frenado: { icono: CircleSlash, s: "mal", clave: "mision.worker.frenado" },
+  trabajando: { icono: LoaderCircle, clave: null },
+  colgado: { icono: TriangleAlert, clave: "mision.worker.colgado" },
+  cola: { icono: Hourglass, clave: "mision.worker.cola" },
+  frenado: { icono: CircleSlash, clave: "mision.worker.frenado" },
 } as const;
 
-function WorkerEnMarcha({ m, modeloLider, ahora, alAbrir }: { m: Marcha; modeloLider: string; ahora: number; alAbrir: () => void }) {
+/** Un worker corriendo: su nombre, su marca de modelo (logo, nombre, barritas) y desde cuándo. */
+function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbrir: () => void }) {
   const { h } = m;
   const e = MARCHA[m.estado];
   const Icono = e.icono;
   const nombre = h.titulo || h.tarea || t("comun.arrancando");
-  const modelo = modeloCorto(h.modelo);
   const meta = [
-    modelo === modeloLider ? null : modelo, // El del líder ya está en el encabezado.
     e.clave ? t(e.clave) : null,
-    m.estado !== "cola" && h.inicio ? duracion(Math.max(0, ahora - h.inicio)) : null,
+    m.estado !== "cola" && h.inicio ? escribirTramo(tramo(ahora - h.inicio)) : null,
     h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null,
   ].filter(Boolean);
   return (
-    <Nodo s={e.s} icono={<Icono size={14} strokeWidth={2} aria-hidden />}>
+    <li>
       <Tooltip texto={nombre}>
-        <button type="button" className="ms-carta ms-carta-boton" onClick={alAbrir}>
-          <span className="ms-tit">{nombre}</span>
-          <span className="ms-meta">{meta.join(" · ")}</span>
+        <button type="button" className="ms-worker isla" data-s={m.estado} onClick={alAbrir}>
+          <Icono size={14} strokeWidth={2} aria-hidden />
+          <span className="ms-worker-texto">
+            <span className="ms-tit">{nombre}</span>
+            <span className="ms-meta">
+              <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" />
+              {meta.length ? <span>{meta.join(" · ")}</span> : null}
+            </span>
+          </span>
         </button>
       </Tooltip>
-    </Nodo>
+    </li>
   );
 }
 
 function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolean; alContestar: (i: ItemTablero, opcion: string, texto: string) => void }) {
   const ops = opcionesDe(p);
   return (
-    <Nodo s="espera" icono={<CircleHelp size={14} strokeWidth={2} aria-hidden />}>
-      <div className="ms-carta ms-pregunta">
-        <p className="ms-tit">
-          <Recortable texto={titulo(p)} />
+    <li className="ms-pregunta isla" data-s="espera">
+      <p className="ms-tit">
+        <CircleHelp size={14} strokeWidth={2} aria-hidden />
+        <Recortable texto={titulo(p)} />
+      </p>
+      {p.contexto.trim() ? (
+        <p className="ms-meta">
+          <Recortable texto={p.contexto.trim()} />
         </p>
-        {p.contexto.trim() ? (
-          <p className="ms-meta">
-            <Recortable texto={p.contexto.trim()} />
-          </p>
-        ) : null}
-        {ops.length ? (
-          <div className="ms-ops" role="group" aria-label={titulo(p)}>
-            {ops.map((o) => (
-              <button key={o.id} type="button" className="ms-op" data-sugerida={o.sugerida ? "" : undefined} disabled={ocupado} onClick={() => alContestar(p, o.id, o.texto)}>
-                {o.texto}
-                {o.sugerida ? <small>{t("ptab.sugerida")}</small> : null}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="ms-meta">{t("ptab.sinBotones")}</p>
-        )}
-      </div>
-    </Nodo>
+      ) : null}
+      {ops.length ? (
+        <div className="ms-ops" role="group" aria-label={titulo(p)}>
+          {ops.map((o) => (
+            <button key={o.id} type="button" className="capsula ms-op" data-sugerida={o.sugerida ? "" : undefined} disabled={ocupado} onClick={() => alContestar(p, o.id, o.texto)}>
+              {o.texto}
+              {o.sugerida ? <small>{t("ptab.sugerida")}</small> : null}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="ms-meta">{t("ptab.sinBotones")}</p>
+      )}
+    </li>
   );
 }
 
-function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrirHilo: (id: string) => void }) {
+const ICONO_TAREA = { espera: Hand, falta: Circle, hecha: Check } as const;
+
+/**
+ * Una tarea: su ícono y su palabra (Te espera, Falta, Hecha; la palabra sólo para el lector de pantalla y el ícono a la vista), su texto y,
+ * en las hechas, la marca de cuándo («integrada 20:40»). Lo integrado con su worker a mano se puede ver y deshacer.
+ */
+function FilaTarea({ x, ahora, alAbrirHilo }: { x: Tarea; ahora: number; alAbrirHilo: (id: string) => void }) {
   const [fase, setFase] = useState<"reposo" | "armado" | "yendo">("reposo");
   const [error, setError] = useState<string | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (reloj.current && clearTimeout(reloj.current)), []);
   const armadoEn = useRef(0);
+  const h = x.hecho;
   // Deshacer crea un revert: el primer toque lo arma (la palabra cambia) y el segundo lo hace; a los pocos segundos se desarma solo.
   const deshacer = async (detalle: number) => {
-    if (!x.h || fase === "yendo") return;
+    if (!h?.h || fase === "yendo") return;
     const toque = toqueDeshacer(fase === "armado" ? armadoEn.current : null, Date.now(), detalle);
     if (toque === "nada") return;
     if (reloj.current) clearTimeout(reloj.current);
@@ -571,41 +747,43 @@ function FilaHecho({ x, ahora, alAbrirHilo }: { x: Hecho; ahora: number; alAbrir
     setFase("yendo");
     setError(null);
     try {
-      await fuentePaneles.rama("revertir", x.h);
+      await fuentePaneles.rama("revertir", h.h);
     } catch (e) {
       setError(mensaje(e));
     }
     setFase("reposo");
   };
-  const Icono = x.tipo === "integrado" ? GitMerge : x.tipo === "publicado" ? CircleCheck : CircleDashed;
-  // En la última hora, cuántos minutos hace; antes, la hora o el día.
-  const min = x.cuando ? Math.max(0, Math.round((ahora - x.cuando) / 60)) : null;
-  const hace = min === null ? null : min < 60 ? t("tiempo.haceM", { n: Math.max(1, min) }) : cuando(x.cuando!);
-  const sub = [x.tipo === "integrado" ? t("mision.integrado") : null, hace].filter(Boolean).join(" ");
+  const Icono = ICONO_TAREA[x.estado];
+  const marca = x.estado === "hecha" && x.cuando ? t(x.integrada ? "mision.tarea.marcaIntegrada" : "mision.tarea.marcaHecha", { t: cuando(x.cuando, ahora) }) : null;
   return (
-    <li className="ms-fila" data-tipo={x.tipo}>
-      <Icono size={16} strokeWidth={1.9} aria-hidden />
-      <div>
-        <p className="ms-tit" data-tip={x.titulo}>
-          {x.titulo}
+    <li className="ms-tarea" data-s={x.estado}>
+      <Icono size={15} strokeWidth={x.estado === "hecha" ? 2.4 : 2} aria-hidden />
+      <div className="ms-tarea-cuerpo">
+        <p className="ms-tit">
+          <span className="ms-solo-lector">{t(`mision.tarea.${x.estado}`)}: </span>
+          {x.texto}
         </p>
-        {sub ? <p className="ms-meta">{sub}</p> : null}
-        {error ? (
-          <p className="ms-aviso" role="alert">
-            {error}
+        {h?.acciones.length || error ? (
+          <p className="ms-tarea-acciones">
+            {h?.acciones.includes("ver") && h.h ? (
+              <button type="button" className="ms-link" aria-label={t("mision.verDe", { titulo: x.texto })} onClick={() => alAbrirHilo(h.h!.id)}>
+                {t("mision.ver")}
+              </button>
+            ) : null}
+            {h?.acciones.includes("deshacer") ? (
+              <button type="button" className="ms-link" data-armado={fase === "armado" ? "" : undefined} disabled={fase === "yendo"} onClick={(e) => void deshacer(e.detail)}>
+                {t(fase === "armado" ? "mision.deshacerOtra" : fase === "yendo" ? "mision.deshaciendo" : "mision.deshacer")}
+              </button>
+            ) : null}
+            {error ? (
+              <span className="ms-aviso" role="alert">
+                {error}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </div>
-      {x.acciones.includes("ver") && x.h ? (
-        <button type="button" className="ms-link" aria-label={t("mision.verDe", { titulo: x.titulo })} onClick={() => alAbrirHilo(x.h!.id)}>
-          {t("mision.ver")}
-        </button>
-      ) : null}
-      {x.acciones.includes("deshacer") ? (
-        <button type="button" className="ms-link" data-armado={fase === "armado" ? "" : undefined} disabled={fase === "yendo"} onClick={(e) => void deshacer(e.detail)}>
-          {t(fase === "armado" ? "mision.deshacerOtra" : fase === "yendo" ? "mision.deshaciendo" : "mision.deshacer")}
-        </button>
-      ) : null}
+      {marca ? <span className="ms-meta ms-marca">{marca}</span> : null}
     </li>
   );
 }

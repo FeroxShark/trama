@@ -1,9 +1,12 @@
 // El armado del panel «Misión» (PanelMision.tsx): la barra de pasos, lo que está en marcha y lo ya hecho, a partir de la bitácora de la sesión
 // (`pa --sesion`), las corridas del líder y las preguntas del tablero. Puro, con extensión en los imports: lo prueba tests/mision.test.ts.
 // Acá no hay ninguna acción para integrar ni aprobar: integran y publican los agentes; la persona contesta preguntas y, a lo sumo, deshace.
+// El panel dice con palabras qué pasa en el chat (la franja de estado), qué le toca a la persona («Tu turno») y qué tareas hay: todo lo que
+// decide qué frase y en qué orden está acá, puro y probado; el componente sólo dibuja.
 import type { Hilo, Uso } from "../datos/contrato.ts";
 import type { Item, Tablero } from "../datos/tablero.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
+import { cacheAplica } from "../../electron/cache.ts";
 import { esDeCarpeta } from "./panel-tablero-logica.ts";
 
 const CLAVE_CONTEXTO = "trama.mision.contextoAbierto";
@@ -24,13 +27,13 @@ export function guardarContextoAbierto(abierto: boolean, almacen?: Pick<Storage,
   }
 }
 
-/** Cuántas cosas de «Ya hecho» quedan a la vista: el resto, plegado. */
+/** Cuántas tareas hechas quedan a la vista: el resto, plegado en «N más». */
 export const TOPE_HECHO = 3;
 /** Sin objetivo anotado (o sin su hora), la misión son las últimas horas. */
 export const MISION_SIN_OBJETIVO_S = 12 * 3600;
 /** Desde acá un objetivo con actividad posterior se muestra como viejo. */
 export const OBJETIVO_VIEJO_S = 6 * 3600;
-/** Con más pasos que estos, la barra es continua. */
+/** Con más tareas que estas, la barra es continua. */
 export const TOPE_PUNTOS = 12;
 
 /** Entre armar «Deshacer» y confirmarlo tiene que pasar esto, para que un doble clic no haga el revert de una. */
@@ -42,8 +45,8 @@ export function toqueDeshacer(armadoEn: number | null, ahora: number, detalle: n
   return ahora - armadoEn >= ESPERA_CONFIRMAR_MS ? "confirmar" : "nada";
 }
 
-export type Segmento = "hecho" | "marcha" | "espera" | "falta";
-export type Pasos = { hechas: number; enMarcha: number; esperan: number; faltan: number; total: number; segmentos: Segmento[] };
+/** Un tramo de la barra de tareas: una tarea hecha, una que espera a la persona o una que falta. */
+export type Segmento = "hecho" | "espera" | "falta";
 
 export type Marcha = { h: Hilo; estado: "trabajando" | "colgado" | "cola" | "frenado" };
 
@@ -56,9 +59,11 @@ export type Mision = {
   objetivo: string;
   /** Cuándo se anotó un objetivo que quedó viejo (epoch s); `null` si está al día. */
   viejoDesde: number | null;
-  pasos: Pasos;
+  tareas: Tareas;
   marcha: Marcha[];
-  /** Todo lo hecho en la misión; a la vista van los primeros `TOPE_HECHO`. */
+  /** Las corridas del líder que ya no están en marcha (terminadas, integradas, descartadas…): sólo se cuentan. */
+  terminados: number;
+  /** Todo lo hecho en la misión, con sus acciones. */
   hecho: Hecho[];
 };
 
@@ -133,23 +138,154 @@ function viejoDesde(sesion: SesionLider, hilos: readonly Hilo[], actividad: numb
   return despues.some((x) => x !== null && x >= en + 60) ? en : null;
 }
 
+/** Una pregunta del tablero que espera a la persona: su id (el que enlaza un pendiente) y su texto. */
+export type PreguntaEspera = { id: string; texto: string };
+
+/** Una tarea de la misión. `hecho`: lo integrado que la respalda (para Ver y Deshacer), si lo hay. */
+export type Tarea = { clave: string; estado: "espera" | "falta" | "hecha"; texto: string; cuando: number | null; integrada: boolean; hecho: Hecho | null };
+export type Tareas = {
+  hechas: number;
+  esperan: number;
+  faltan: number;
+  total: number;
+  /** Un tramo por tarea, en el orden de la barra: hechas, las que esperan y las que faltan. */
+  segmentos: Segmento[];
+  /** Con su texto y en el orden en que se leen: primero la que espera a la persona, después las que faltan, al final las hechas (la más nueva arriba). */
+  lista: Tarea[];
+};
+
+const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
+const coincide = (a: string, b: string) => {
+  const x = norm(a);
+  const y = norm(b);
+  return x !== "" && y !== "" && (x === y || x.includes(y) || y.includes(x));
+};
+
 /**
- * La barra de pasos. Hechas: los pendientes cerrados o lo integrado, lo que sea más (la bitácora recorta los cerrados, y contar los dos
- * sumaría dos veces lo mismo). Faltan: los pendientes abiertos, y nunca menos que lo que está en marcha más lo que espera a la persona.
+ * Las tareas de la misión, con su texto. Hechas: los pendientes cerrados desde que empezó la misión, o lo integrado si es más (la bitácora
+ * recorta los cerrados, y contar los dos sumaría dos veces lo mismo: lo integrado que sobra entra con el título de su worker). Esperan: los
+ * pendientes enlazados a una pregunta abierta del tablero y las preguntas que ningún pendiente enlaza. Faltan: los demás pendientes abiertos.
+ * `integradas`: lo integrado de la misión (`yaHecho`), la más nueva primero.
  */
-export function armarPasos(sesion: SesionLider, integradas: number, enMarcha: number, esperan: number, desde: number): Pasos {
+export function armarTareas(sesion: SesionLider, o: { integradas: readonly Hecho[]; preguntas: readonly PreguntaEspera[]; desde: number; maquina?: string }): Tareas {
   // `cerrado` undefined: un líder remoto viejo (0.3.63) no lo manda; se cuenta como antes, sin la hora.
-  const hechas = Math.max(sesion.pendientes.filter((p) => p.hecho && (p.cerrado === undefined || (p.cerrado !== null && p.cerrado >= desde))).length, integradas);
-  const faltan = Math.max(sesion.pendientes.filter((p) => !p.hecho).length, enMarcha + esperan);
+  const cerradas = sesion.pendientes.filter((p) => p.hecho && (p.cerrado === undefined || (p.cerrado !== null && p.cerrado >= o.desde)));
+  const usadas = new Set<string>();
+  const hechas: Tarea[] = cerradas.map((p) => {
+    const i = o.integradas.find((x) => !usadas.has(x.clave) && coincide(x.titulo, p.texto)) ?? null;
+    if (i) usadas.add(i.clave);
+    return { clave: `p${p.n}`, estado: "hecha", texto: p.texto, cuando: p.cerrado ?? i?.cuando ?? null, integrada: i !== null, hecho: i };
+  });
+  const sobran = o.integradas.filter((x) => !usadas.has(x.clave)).slice(0, Math.max(0, o.integradas.length - cerradas.length));
+  for (const x of sobran) hechas.push({ clave: x.clave, estado: "hecha", texto: x.titulo, cuando: x.cuando, integrada: true, hecho: x });
+  hechas.sort((a, b) => (b.cuando ?? 0) - (a.cuando ?? 0));
+
+  const enlazada = (p: { tablero: number | null }) => (p.tablero === null ? null : o.maquina ? `${o.maquina}:${p.tablero}` : String(p.tablero));
+  const ids = new Set(o.preguntas.map((q) => q.id));
+  const tomadas = new Set<string>();
+  const esperan: Tarea[] = [];
+  const faltan: Tarea[] = [];
+  for (const p of sesion.pendientes.filter((x) => !x.hecho)) {
+    const id = enlazada(p);
+    const espera = id !== null && ids.has(id);
+    const t: Tarea = { clave: `p${p.n}`, estado: espera ? "espera" : "falta", texto: p.texto, cuando: null, integrada: false, hecho: null };
+    if (espera) {
+      tomadas.add(id);
+      esperan.push(t);
+    } else faltan.push(t);
+  }
+  for (const q of o.preguntas) if (!tomadas.has(q.id)) esperan.push({ clave: `q${q.id}`, estado: "espera", texto: q.texto, cuando: null, integrada: false, hecho: null });
+
   const de = (s: Segmento, n: number): Segmento[] => Array.from({ length: n }, () => s);
   return {
-    hechas,
-    enMarcha,
-    esperan,
-    faltan,
-    total: hechas + faltan,
-    segmentos: [...de("hecho", hechas), ...de("marcha", enMarcha), ...de("espera", esperan), ...de("falta", faltan - enMarcha - esperan)],
+    hechas: hechas.length,
+    esperan: esperan.length,
+    faltan: faltan.length,
+    total: hechas.length + esperan.length + faltan.length,
+    segmentos: [...de("hecho", hechas.length), ...de("espera", esperan.length), ...de("falta", faltan.length)],
+    lista: [...esperan, ...faltan, ...hechas],
   };
+}
+
+// --- La franja de estado: qué pasa en el chat, en palabras ----------------------------------------------------------------------------------------
+
+/** Lo que espera a la persona en el chat, por clase: la franja dice «1 pregunta», «2 permisos» o «3 cosas». */
+export type Espera = { preguntas: number; permisos: number; planes: number; otros: number };
+export const SIN_ESPERA: Espera = { preguntas: 0, permisos: 0, planes: 0, otros: 0 };
+export const totalEspera = (e: Espera) => e.preguntas + e.permisos + e.planes + e.otros;
+
+/** Una duración partida en días, horas y minutos: el componente la escribe en el idioma. Menos de un minuto: todo en cero. */
+export type Tramo = { d: number; h: number; m: number };
+export function tramo(segundos: number): Tramo {
+  const s = Math.max(0, Math.floor(segundos));
+  const d = Math.floor(s / 86400);
+  if (d >= 1) return { d, h: 0, m: 0 };
+  return { d: 0, h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) };
+}
+
+export type EstadoMision =
+  | { tipo: "espera"; espera: Espera }
+  | { tipo: "fallo"; motivo: string }
+  | { tipo: "trabajando"; hace: Tramo }
+  | { tipo: "termino"; hace: Tramo }
+  /** Sin ninguna actividad conocida todavía. */
+  | { tipo: "reposo" };
+
+/** Un motivo para el renglón de la franja: una sola línea, sin saltos ni espacios de más y a lo sumo `max` caracteres. */
+export function motivoCorto(texto: string, max = 60): string {
+  const t = texto.replace(/\s+/g, " ").trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Qué pasa en el chat, con este orden de prioridad: falló, te espera, trabajando y terminó. `fallo`: por qué falló (el líder murió o su
+ * último turno terminó en error), o `null`. `desde`: cuándo empezó a responder (epoch s); sin él, el worker en marcha más viejo.
+ */
+export function estadoMision(o: { fallo: string | null; espera: Espera; ocupado: boolean; marcha: readonly Marcha[]; desde: number | null; actividad: number; ahora: number }): EstadoMision {
+  if (o.fallo !== null) return { tipo: "fallo", motivo: motivoCorto(o.fallo) };
+  if (totalEspera(o.espera) > 0) return { tipo: "espera", espera: o.espera };
+  if (o.ocupado || o.marcha.length > 0) {
+    const inicio = o.desde ?? Math.min(...o.marcha.map((m) => m.h.inicio || o.ahora), o.ahora);
+    return { tipo: "trabajando", hace: tramo(o.ahora - inicio) };
+  }
+  return o.actividad > 0 ? { tipo: "termino", hace: tramo(o.ahora - o.actividad) } : { tipo: "reposo" };
+}
+
+/** El caché de prompt: tibio con lo que le queda, o frío. `null`: no se dice nada (otro motor, o el motor no informa vencimiento). */
+export type EstadoCache = { tipo: "tibia"; queda: Tramo } | { tipo: "fria" };
+export function estadoCache(o: { modelo: string | null | undefined; vence: number | null | undefined; ahora: number }): EstadoCache | null {
+  if (!cacheAplica(o.modelo) || o.vence === null || o.vence === undefined) return null;
+  return o.vence > o.ahora ? { tipo: "tibia", queda: tramo(o.vence - o.ahora) } : { tipo: "fria" };
+}
+
+// --- «Tu turno»: lo que la persona tiene que contestar en el chat ---------------------------------------------------------------------------------
+
+/** Lo mínimo de un pedido abierto del líder (`Pedido` de src/hilo/vivo.ts) que hace falta para contarlo y nombrarlo. */
+export type PedidoMin = { id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: readonly { question: string; header?: string }[] | null };
+export type PendienteChat = { clave: string; tipo: "pregunta" | "permiso" | "plan"; texto: string | null };
+
+/** La primera línea con letras de un texto, sin el marcado de markdown de adelante. */
+function primeraLinea(texto: string | null | undefined): string | null {
+  for (const linea of (texto ?? "").split("\n")) {
+    const l = linea.replace(/^[\s#>*_`-]+/, "").replace(/[*_`]+/g, "").trim();
+    if (l) return motivoCorto(l, 120);
+  }
+  return null;
+}
+
+/** Los pedidos abiertos del chat como cosas a contestar: una por pregunta, y un permiso o un plan por pedido. */
+export function pendientesDelChat(pide: readonly PedidoMin[]): PendienteChat[] {
+  return pide.flatMap((p): PendienteChat[] => {
+    if (p.preguntas?.length) return p.preguntas.map((q, k) => ({ clave: `${p.id}:${k}`, tipo: "pregunta", texto: primeraLinea(q.question) ?? primeraLinea(q.header) }));
+    if (p.herramienta === "ExitPlanMode") return [{ clave: p.id, tipo: "plan", texto: primeraLinea(p.plan) }];
+    return [{ clave: p.id, tipo: "permiso", texto: [p.herramienta, primeraLinea(p.detalle)].filter(Boolean).join(": ") || null }];
+  });
+}
+
+/** Cuántas cosas espera de cada clase: las del chat y las preguntas del tablero. `sinDetalle`: el líder dice que pide algo y no se sabe qué (uno de terminal). */
+export function contarEspera(chat: readonly PendienteChat[], preguntasTablero: number, sinDetalle = false): Espera {
+  const n = (t: PendienteChat["tipo"]) => chat.filter((x) => x.tipo === t).length;
+  return { preguntas: n("pregunta") + preguntasTablero, permisos: n("permiso"), planes: n("plan"), otros: sinDetalle && chat.length === 0 ? 1 : 0 };
 }
 
 export function armarMision(o: {
@@ -157,7 +293,9 @@ export function armarMision(o: {
   nombreLider: string;
   hilos: readonly Hilo[];
   todos?: readonly Hilo[];
-  preguntas: number;
+  /** Las preguntas del tablero que esperan a la persona (las suyas, sin contestar). */
+  preguntas: readonly PreguntaEspera[];
+  maquina?: string;
   ahora: number;
   /** La última actividad del líder (epoch s). */
   actividad?: number;
@@ -168,11 +306,45 @@ export function armarMision(o: {
   return {
     objetivo: o.sesion.objetivo || o.nombreLider,
     viejoDesde: viejoDesde(o.sesion, o.hilos, o.actividad ?? 0, o.ahora),
-    pasos: armarPasos(o.sesion, hecho.filter((x) => x.tipo === "integrado").length, marcha.length, o.preguntas, desde),
+    tareas: armarTareas(o.sesion, { integradas: hecho.filter((x) => x.tipo === "integrado"), preguntas: o.preguntas, desde, maquina: o.maquina }),
     marcha: marcha.map((h) => ({ h, estado: estadoMarcha(h) })),
+    terminados: o.hilos.length - marcha.length,
     hecho,
   };
 }
+
+// --- «Hecho en este chat»: las imágenes ------------------------------------------------------------------------------------------------------------
+
+/** Una imagen del chat, como la manda o la recibe un líder (`Imagen` de electron/imagenes.ts). */
+export type ImagenChat = { tipo: string; datos: string };
+/** Cuántas miniaturas se ven: dos filas de tres. */
+export const TOPE_IMAGENES = 6;
+
+/** Lo que se mira de un mensaje: las imágenes que mandó la persona y las que devolvió una herramienta. */
+export type MensajeConImagenes = { imagenes?: readonly ImagenChat[]; det?: readonly { resultado?: { imagenes?: readonly ImagenChat[] } | null }[] };
+
+const claveImagen = (i: ImagenChat) => `${i.tipo}:${i.datos.length}:${i.datos.slice(0, 96)}:${i.datos.slice(-32)}`;
+
+/** Todas las imágenes de la conversación, en orden y sin repetir la misma (un mensaje leído del transcript y el mismo en la tanda viva). */
+export function imagenesDelChat(mensajes: readonly MensajeConImagenes[]): ImagenChat[] {
+  const vistas = new Set<string>();
+  const res: ImagenChat[] = [];
+  for (const m of mensajes)
+    for (const i of [...(m.imagenes ?? []), ...(m.det ?? []).flatMap((d) => d.resultado?.imagenes ?? [])]) {
+      if (typeof i?.datos !== "string" || !i.datos) continue;
+      const k = claveImagen(i);
+      if (vistas.has(k)) continue;
+      vistas.add(k);
+      res.push(i);
+    }
+  return res;
+}
+
+/** Las que se ven: las más nuevas primero, hasta `TOPE_IMAGENES`. */
+export const miniaturasDe = (todas: readonly ImagenChat[]): ImagenChat[] => todas.slice(-TOPE_IMAGENES).reverse();
+
+/** ¿Es la misma lista? (para no repintar cada vez que se relee el transcript). */
+export const mismasImagenes = (a: readonly ImagenChat[], b: readonly ImagenChat[]) => a.length === b.length && a.every((x, k) => claveImagen(x) === claveImagen(b[k]!));
 
 // --- El pie: una línea de cupo ----------------------------------------------------------------------------------------------------------------
 
