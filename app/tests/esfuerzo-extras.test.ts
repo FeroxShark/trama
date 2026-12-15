@@ -6,17 +6,11 @@ import {
   ajustesExtras,
   argvFast,
   fastDesfasado,
-  cabeceraEsfuerzo,
-  colorNivel,
   esClaudeOficial,
-  fraccion,
   indiceDe,
-  indiceDesdeX,
-  moverNivel,
   nivelBonito,
   nivelEn,
   nivelPorPasos,
-  RAMPA,
   soportaFast,
   ultracodeEnVigor,
 } from "../electron/esfuerzo-extras.ts";
@@ -25,7 +19,7 @@ import { argvLider, escribirGuardados, leerGuardados, lineaAjustes, lineaAjustes
 const CINCO = ["low", "medium", "high", "xhigh", "max"];
 const SID = "36ac312b-6241-4230-b3b3-c3decacc39c0";
 
-test("nivel ↔ posición: lugar en la lista del modelo, fracción del carril y el punto más cercano a un clic", () => {
+test("nivel ↔ posición: lugar en la lista del modelo y el nivel de cada lugar", () => {
   assert.equal(indiceDe(CINCO, "high"), 2);
   // Un nivel que el modelo no tiene (lista de otro modelo) cae al primero, nunca a -1.
   assert.equal(indiceDe(CINCO, "ultra"), 0);
@@ -33,36 +27,6 @@ test("nivel ↔ posición: lugar en la lista del modelo, fracción del carril y 
   assert.equal(nivelEn(CINCO, 99), "max");
   assert.equal(nivelEn(CINCO, -4), "low");
   assert.equal(nivelEn([], 0), "");
-  assert.equal(fraccion(5, 0), 0);
-  assert.equal(fraccion(5, 2), 0.5);
-  assert.equal(fraccion(5, 4), 1);
-  // Con un solo nivel no hay carril que recorrer.
-  assert.equal(fraccion(1, 0), 0);
-  assert.equal(fraccion(0, 0), 0);
-  // Un carril de 200 px con 5 niveles: un punto cada 50 px.
-  assert.equal(indiceDesdeX(5, 0, 200), 0);
-  assert.equal(indiceDesdeX(5, 74, 200), 1);
-  assert.equal(indiceDesdeX(5, 76, 200), 2);
-  assert.equal(indiceDesdeX(5, 200, 200), 4);
-  // Fuera del carril se sujeta a los extremos.
-  assert.equal(indiceDesdeX(5, -30, 200), 0);
-  assert.equal(indiceDesdeX(5, 900, 200), 4);
-  assert.equal(indiceDesdeX(1, 50, 200), 0);
-  assert.equal(indiceDesdeX(5, 50, 0), 0);
-});
-
-test("teclado del deslizador: flechas, Inicio y Fin; en los extremos no hay cambio", () => {
-  assert.equal(moverNivel(CINCO, "high", "ArrowRight"), "xhigh");
-  assert.equal(moverNivel(CINCO, "high", "ArrowUp"), "xhigh");
-  assert.equal(moverNivel(CINCO, "high", "ArrowLeft"), "medium");
-  assert.equal(moverNivel(CINCO, "high", "ArrowDown"), "medium");
-  assert.equal(moverNivel(CINCO, "high", "Home"), "low");
-  assert.equal(moverNivel(CINCO, "high", "End"), "max");
-  assert.equal(moverNivel(CINCO, "max", "ArrowRight"), null);
-  assert.equal(moverNivel(CINCO, "low", "ArrowLeft"), null);
-  assert.equal(moverNivel(CINCO, "low", "Home"), null);
-  assert.equal(moverNivel(CINCO, "high", "Tab"), null);
-  assert.equal(moverNivel(["max"], "max", "End"), null);
 });
 
 test("rueda: hacia arriba sube, hacia abajo baja; un trackpad se acumula y no dispara un cambio por píxel", () => {
@@ -84,29 +48,9 @@ test("rueda: hacia arriba sube, hacia abajo baja; un trackpad se acumula y no di
   assert.equal(nivelPorPasos(CINCO, "low", 0), null);
 });
 
-test("color por nivel: de frío a caliente con tokens que ya existen; el mismo nivel, el mismo color en todos los modelos", () => {
-  assert.deepEqual(
-    CINCO.map((n) => colorNivel(CINCO, n)),
-    RAMPA.map((t) => `var(${t})`),
-  );
-  // Un modelo de tres niveles: «high» sigue siendo el de «high» (no se reparte la rampa de nuevo).
-  assert.equal(colorNivel(["low", "medium", "high"], "high"), colorNivel(CINCO, "high"));
-  assert.equal(colorNivel(["off", "low", "high"], "off"), "var(--inactivo)");
-  // Un nivel que Claude no conoce (de otro motor) cae por su lugar en la lista.
-  assert.equal(colorNivel(["a", "b", "c"], "a"), `var(${RAMPA[0]})`);
-  assert.equal(colorNivel(["a", "b", "c"], "c"), `var(${RAMPA[4]})`);
-  assert.equal(colorNivel(["solo"], "solo"), `var(${RAMPA[0]})`);
-  // Sólo tokens de tokens.css: nada de colores sueltos.
-  for (const t of RAMPA) assert.match(t, /^--[a-z-]+$/);
-});
-
-test("cabecera: «Modelo · Nivel», y Ultracode y Fast prendidos se dicen con palabras", () => {
-  const palabras = { ultracode: "Ultracode", fast: "Fast" };
+test("nivelBonito: el nivel como se dice en la cabecera («high» → «High»)", () => {
   assert.equal(nivelBonito("high"), "High");
   assert.equal(nivelBonito(""), "");
-  assert.equal(cabeceraEsfuerzo({ modelo: "Opus 5.5", nivel: "high", palabras }), "Opus 5.5 · High");
-  assert.equal(cabeceraEsfuerzo({ modelo: "Opus 5.5", nivel: "xhigh", fast: true, palabras }), "Opus 5.5 · Xhigh · Fast");
-  assert.equal(cabeceraEsfuerzo({ modelo: "Opus 5.5", nivel: "max", ultracode: true, fast: true, palabras }), "Opus 5.5 · Max · Ultracode · Fast");
 });
 
 test("Ultracode y Fast: sólo modelos oficiales de Anthropic; Fast, sólo Opus y Fable", () => {
