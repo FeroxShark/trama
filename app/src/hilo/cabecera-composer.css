@@ -489,60 +489,70 @@ body .menu.esf-pop {
 
 @media (max-width: 35rem) {
   .hilo .caja:has(.barra-c) {
-    padding-inline: var(--esp-3);
+    padding-inline: var(--esp-2-5);
   }
   .hilo .caja .barra-c {
     flex-wrap: wrap;
-    gap: var(--esp-1);
+    gap: var(--esp-0-5);
     reading-flow: flex-visual;
   }
-  /* Los selectores pasan arriba. Si hay más de los que entran, bajan de a un chip entero. */
+  /* Una sola fila: adjuntar, permisos, modelo, esfuerzo y, a la derecha, contexto, micrófono y enviar. Las cápsulas se achican a su
+     ícono (el nombre queda en el tooltip y en el `aria-label`) antes de partirse; sólo si aun así no entra (cuenta, máquina) baja de renglón un chip entero. */
   .barra-c .barra-selectores {
-    display: flex;
-    flex: 0 0 100%;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--esp-1);
-    order: -1;
+    display: contents;
   }
   .barra-selectores > .pick {
     max-width: 100%;
   }
   .hilo .caja .barra-selectores .pbtn {
-    max-width: 100%;
-    height: auto;
-    padding: var(--esp-1) var(--esp-2);
-    overflow-wrap: anywhere;
-    text-align: start;
-    white-space: normal;
+    justify-content: center;
+    padding-inline: var(--esp-1-5);
   }
-  .barra-selectores .pbtn :is(.chev, .chip),
+  .barra-selectores .pbtn :is(.chev, .chip, .pbtn-t, .esf-chip-n, .pbtn-pend-t),
   .barra-selectores .cl-chip svg,
-  .barra-c .modo-t {
+  .barra-c .modo-t,
+  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"]::after {
     display: none;
   }
   .hilo .caja .barra-der {
-    max-width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: flex-end;
     gap: var(--esp-1);
   }
+  /* El blanco del dedo es de 44 px de alto; de ancho, las cápsulas ceden hasta 36 para que entren las ocho piezas de «respondiendo»
+     (Parar queda en su cuadradito: la palabra sigue en el nombre accesible y en el tooltip). */
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 2.25rem;
+    min-height: 2.75rem;
   }
-  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .prim) {
-    width: 44px;
-    height: 44px;
+  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar) {
+    width: 2.25rem;
+    height: 2.75rem;
+    padding: 0;
   }
-  .hilo .caja .barra-c .modo {
+  .hilo .caja .barra-c .prim {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .hilo .caja .barra-c .caja-parar {
+    justify-content: center;
+  }
+  .hilo .caja .barra-c .parar-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hilo .caja .barra-c .modo,
+  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"] {
     justify-content: center;
     margin-right: 0;
     padding: 0;
   }
-  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"] {
-    width: auto;
-    padding-inline: var(--esp-2-5);
+  .hilo .caja .barra-c .barra-selectores .pbtn {
+    height: 2.75rem;
   }
 }
 

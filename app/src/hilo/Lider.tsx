@@ -142,6 +142,11 @@ escuchar();
 
 type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean };
 
+/** Lo de la derecha de la fila de la caja (contexto, Parar, programar, micrófono, enviar). En angosto va suelto, en la misma fila que el resto: una sola fila con el enviar al final. */
+function Derecha({ plano, children }: { plano: boolean; children: ReactNode }) {
+  return plano ? <>{children}</> : <div className="barra-der">{children}</div>;
+}
+
 type Props = {
   l: Lider | null;
   /** Nació un líder nuevo (la barra lo abre). */
@@ -1927,12 +1932,12 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
               </div>
               <span className="esp" />
-              <div className="barra-der">
+              <Derecha plano={angosto}>
               {enCabecera ? null : <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />}
               {app && ocupado ? (
                 <button type="button" className="btn2 caja-parar" data-quieto={sinNovedad !== null ? "" : undefined} disabled={vivo.parando} onClick={parar}>
                   <Square size={11} strokeWidth={2.4} aria-hidden="true" />
-                  {vivo.parando ? tr("accion.parando") : tr("accion.parar")}
+                  <span className="parar-t">{vivo.parando ? tr("accion.parando") : tr("accion.parar")}</span>
                 </button>
               ) : null}
               {/* Programar un mensaje o posponer la conversación (electron/programados.ts): sólo con un líder de esta máquina. */}
@@ -1965,7 +1970,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               >
                 <ArrowUp size={14} strokeWidth={2.4} />
               </button>
-              </div>
+              </Derecha>
             </div>
           </div>
         ) : l?.caido ? (
