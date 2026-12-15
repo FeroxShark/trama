@@ -1207,6 +1207,11 @@
 
 /* Con los dedos, 44 px también en el riel (va después de «ventana baja», que lo aprieta). */
 @media (pointer: coarse) {
+  /* El uso del riel angosto es un solo botón: 44 px de alto con las cifras al medio (en ancho está plegado a 0 y no se toca). */
+  .riel[data-modo="angosto"] .uso-mini {
+    min-height: 2.75rem;
+    justify-content: center;
+  }
   .riel-cab {
     height: 2.75rem;
   }

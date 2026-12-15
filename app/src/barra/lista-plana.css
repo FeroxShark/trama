@@ -180,6 +180,13 @@
   visibility: hidden;
 }
 
+/* Con los dedos, el renglón mide 44 px (el mínimo del dedo; en el escritorio queda de 36). */
+@media (pointer: coarse) {
+  .lp-fila .lp-abrir {
+    min-height: 2.75rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lp-fila .lp-abrir {
     transition: none;

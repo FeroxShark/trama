@@ -288,3 +288,11 @@
 .cal-w:has(> .acc):is(:hover, :focus-within) .cal-we {
   visibility: hidden;
 }
+
+/* Con los dedos, el renglón «N workers» y cada worker miden 44 px (el mínimo del dedo; en el escritorio quedan de 28). */
+@media (pointer: coarse) {
+  .cal-wtog,
+  .cal-wlista .cal-wbtn {
+    min-height: 2.75rem;
+  }
+}
