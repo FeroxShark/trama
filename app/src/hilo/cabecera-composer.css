@@ -453,8 +453,6 @@
 
 /* El menú corto del esfuerzo (Esfuerzo.tsx): un nivel por renglón con sus barritas y, el puesto, con tilde y la palabra en negrita. */
 body .menu.esf-pop {
-  /* El color del carril viejo (index.css) ya no cambia con el nivel: el nivel se dice con barritas, palabra y tilde. */
-  --esf-color: var(--acento);
   width: 17rem;
   max-width: calc(100vw - 1rem);
   padding: var(--esp-1);
