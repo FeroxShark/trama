@@ -2738,6 +2738,7 @@ export function Barra() {
     <Calientes
       items={calientes}
       sueltos={sueltos}
+      filaSuelta={fila}
       nombreDe={nombreDeTira}
       liderAbierto={sidActivo}
       workerAbierto={activa}

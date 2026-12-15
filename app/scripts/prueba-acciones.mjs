@@ -363,14 +363,16 @@ try {
   // La carpeta se ordena a mano sólo sin buscar: se limpia la búsqueda.
   await buscar("");
   ok(await hasta(() => !document.querySelector('[data-fila="20261003-100400-66666"]'), "sin búsqueda"), "limpiada la búsqueda vuelve la barra normal");
-  ok(await derecho('[data-carpeta="cauce"]'), "clic derecho en la carpeta");
+  // Con «Todos» no hay cabeceras de proyecto: el menú de proyecto sale con el clic derecho en su ficha de la bandeja.
+  ok(await en(() => document.querySelectorAll(".lista .proy-cab").length === 0), "con «Todos» no hay cabeceras de proyecto");
+  ok(await derecho('.bp-ficha[aria-label^="cauce"]'), "clic derecho en la ficha del proyecto");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta");
   const opsC = (await opciones()).join(" ");
   // De fábrica el orden de la barra es por prioridad: la carpeta ofrece "Orden fijo"; Subir / Bajar siguen (lo caliente sale de su carpeta, el resto se acomoda igual).
   ok(opsC === "nueva filtrar ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
   await tecla("Escape");
   // Un proyecto del registry sí se puede borrar (cauce no está en el registry: arriba no se ofrece).
-  ok(await derecho('[data-carpeta="atlas"]'), "clic derecho en una carpeta del registry");
+  ok(await derecho('.bp-ficha[aria-label^="atlas"]'), "clic derecho en una ficha del registry");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta del registry");
   const opsReg = await opciones();
   ok(opsReg.at(-1) === "borrarProyecto", `una carpeta del registry ofrece Borrar proyecto al final: ${opsReg.join(" ")}`);
@@ -732,7 +734,7 @@ try {
   // --- Nuevo líder (claude falso: contesta "eco: …") ------------------------------------
   // La carpeta personal aparece con el primer líder que viva ahí. En orden fijo va primera (prueba-orden).
   const usuario = os.userInfo().username;
-  ok(await en((u) => ![...document.querySelectorAll(".proy")].some((p) => p.getAttribute("aria-label") === u), usuario), "sin líderes en el home, su carpeta no se pinta");
+  ok(await en((u) => ![...document.querySelectorAll(".proy")].some((p) => p.getAttribute("aria-label") === u) && !document.querySelector(".lista-plana .lp-fila[data-proyecto='general']"), usuario), "sin líderes en el home, no hay chats de su carpeta");
   await tecla("N", CTRL | SHIFT);
   ok(await hasta(() => document.querySelector(".migas .ruta b")?.textContent.includes("Nuevo líder"), "chat nuevo"), "Ctrl+Shift+N también abre un líder nuevo");
   // Lo que pasa por los avisos (el de reintento se va apenas llega la respuesta).
@@ -828,9 +830,8 @@ try {
   const marcado = (s) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`);
   const enCarpeta = (s, c) => {
     const filas = document.querySelectorAll(`.lider[data-lider="${s}"]`);
-    return filas.length === 1 && filas[0].closest(".proy").querySelector(".proy-nom").dataset.carpeta === c;
+    return filas.length === 1 && filas[0].closest(".lp-fila")?.dataset.proyecto === c;
   };
-  const plegada = (p) => document.querySelector(`[data-carpeta="${p}"]`)?.getAttribute("aria-expanded") === "false";
   // En cada vuelta se hace el paso que toque (abrir el menú, «Mover», el destino), buscando y tocando de una: la barra puede
   // repintar la fila y cerrar el menú en el medio (pasaba de a ratos, también en CI).
   const moverA = (clave) =>
@@ -852,24 +853,15 @@ try {
     );
   ok(await hasta(marcado, "líder marcado", sid), "el líder abierto está marcado en la barra");
   // Nació en la carpeta de atlas: en la barra queda en atlas (el líder real no salta al home al reemplazar al fantasma).
-  ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector("[data-carpeta]")?.dataset.carpeta === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en la carpeta de ese proyecto");
+  ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.dataset.proyecto === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en ese proyecto (la isla «Anteriores» dice cuál)");
   const casa = "atlas";
   ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
-  ok(await hasta((u, s) => document.querySelector(`.lider[data-lider="${s}"]`)?.closest(".proy")?.getAttribute("aria-label") === u, "carpeta personal", usuario, sid), "la carpeta personal aparece con el nombre del usuario");
+  ok(await hasta((u, s) => document.querySelector(`.lider[data-lider="${s}"]`)?.closest(".lp-fila")?.querySelector(".lp-proy-n")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
   ok(await moverA("a:atlas") && await hasta(enCarpeta, "de vuelta en atlas", sid, casa), "el líder vuelve a atlas");
-  // Al salir el líder, estos proyectos quedan quietos y se pliegan solos. Un clic los abriría.
-  ok(await hasta(plegada, "cauce plegada", "cauce"), "cauce está plegada antes de mover el líder");
-  ok(await moverA("a:cauce"), "el líder se mueve a la carpeta plegada");
-  ok(await hasta((s) => !!document.querySelector(`[data-lider="${s}"]`)?.closest(".proy")?.querySelector('[data-carpeta="cauce"]'), "en cauce", sid), "la carpeta se despliega sola y el líder se ve");
-  await clic('[data-carpeta="cauce"]');
-  ok(await hasta(plegada, "cauce plegada otra vez", "cauce"), "el usuario la pliega con el líder adentro");
-  await espera(400);
-  ok(await en(plegada, "cauce"), "y se queda plegada: no se vuelve a abrir sola");
-  await clic('[data-carpeta="cauce"]');
+  ok(await moverA("a:cauce") && await hasta(enCarpeta, "en cauce", sid, "cauce"), "el líder se mueve a cauce y la isla lo muestra con ese proyecto");
+  ok(await moverA(`a:${casa}`) && await hasta(enCarpeta, "de vuelta", sid, casa), "el líder vuelve a su proyecto");
   await hasta(marcado, "líder otra vez a la vista", sid);
-  ok(await hasta(plegada, "casa plegada", casa), "la carpeta de antes se pliega al quedar quieta");
-  ok(await moverA(`a:${casa}`), "el líder vuelve a su carpeta");
-  ok(await hasta((s, c) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`)?.closest(".proy")?.querySelector(`[data-carpeta="${c}"]`), "de vuelta", sid, casa), "que también se despliega sola");
+  ok(await en(marcado, sid), "y sigue marcado en la barra");
 
   // --- El anillo de contexto (B16): el usage del stream contra el umbral del relevo (plan max) ---
   const anillo = () => {
@@ -1085,8 +1077,7 @@ try {
 
   // --- Archivar el líder de la app: quieto y sin workers, lo cierra y lo saca ------------
   ok(await libre(), "quieto");
-  // /clear deja al líder sin seleccionar. Con el proyecto quieto y plegado, se lo abre antes de archivar.
-  if (await en(plegada, casa)) await clic(`.proy-nom[data-carpeta="${casa}"]`);
+  // /clear deja al líder sin seleccionar; en la isla «Anteriores» no hay carpetas que abrir: el líder ya está a la vista.
   ok(await hasta((s) => !!document.querySelector(`.lw:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
   ok(
     await en(() => !document.querySelector('.lw:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),

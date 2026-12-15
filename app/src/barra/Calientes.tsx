@@ -2,7 +2,7 @@
 // tiene el caché tibio, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Qué dice cada señal: CONVENCIONES.md.
-import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Hand, LoaderCircle, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
@@ -20,6 +20,8 @@ type Props = {
   items: readonly Caliente[];
   /** Los chats sin líder que esperan una decisión del dueño: van al final del bloque, con su proyecto. */
   sueltos?: readonly Suelto[];
+  /** La fila de siempre de un worker (`Fila.tsx`): la de un chat suelto la usa para heredar el chip, las acciones y el menú. Sin ella, la compacta de la isla. */
+  filaSuelta?: (it: Item) => ReactNode;
   nombreDe: (proyecto: string) => string;
   /** El chat abierto (el id del líder) y el worker abierto (su id), si los hay. */
   liderAbierto: string | null;
@@ -60,7 +62,7 @@ const pintorTibia =
     return { texto: tr("calientes.tibia", { t }), en: r < 60 ? r : r % 60 || 60 };
   };
 
-export function Calientes({ items, sueltos = [], nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
+export function Calientes({ items, sueltos = [], filaSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
   useIdioma();
   if (!items.length && !sueltos.length) return null;
   return (
@@ -86,7 +88,7 @@ export function Calientes({ items, sueltos = [], nombreDe, liderAbierto, workerA
           />
         ))}
         {sueltos.map((x) => (
-          <IslaSuelta key={x.item.h.id} x={x} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} />
+          <IslaSuelta key={x.item.h.id} x={x} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} fila={filaSuelta} />
         ))}
       </ul>
     </section>
@@ -94,12 +96,12 @@ export function Calientes({ items, sueltos = [], nombreDe, liderAbierto, workerA
 }
 
 /** Un chat sin líder que espera tu decisión: su isla lleva el mismo botón que un worker (`wbtn`, así el cursor y el menú lo encuentran) y su proyecto. */
-const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void }) {
+const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir, fila }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; fila?: (it: Item) => ReactNode }) {
   useIdioma();
   return (
     <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado="espera" style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
       <ul className="cal-wlista">
-        <Worker it={x.item} abierto={abierto} cursor={cursor} alAbrir={alAbrir} />
+        {fila ? fila(x.item) : <Worker it={x.item} abierto={abierto} cursor={cursor} alAbrir={alAbrir} />}
       </ul>
       <span className="cal-r2 cal-suelta-proy">
         <span className="cal-punto" aria-hidden="true" />
