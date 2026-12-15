@@ -1062,27 +1062,45 @@
     padding-left: 6.5rem;
   }
 }
+/* Los tres contadores son UNA cápsula translúcida partida en tres tramos con una línea fina entre uno y otro (boceto v5-islas). Cada tramo
+   sigue siendo su botón; el activo se rellena (y lleva `aria-pressed`, con la palabra y el número en negrita), no sólo cambia de color. */
 .riel[data-marco] .riel-res {
   flex-direction: row;
-  gap: var(--esp-1-5);
-  padding: 0 var(--esp-2);
+  gap: 0;
+  margin: 0 var(--esp-2);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
   container: riel-res / inline-size;
 }
 .riel[data-marco] .riel-r {
   display: flex;
-  height: 2rem;
+  height: calc(var(--alto-capsula) - 2px);
   min-width: 0;
   flex: 1 1 0;
   align-items: center;
   gap: var(--esp-1);
   margin: 0;
-  padding: 0 var(--esp-1-5);
+  padding: 0 var(--esp-2);
+  border-radius: 0;
+}
+.riel[data-marco] .riel-r + .riel-r {
+  border-left: 1px solid var(--contorno-isla);
 }
 .riel[data-marco] .riel-r:not([aria-pressed="true"]) {
-  background: var(--capa-card);
+  background: transparent;
 }
 .riel[data-marco] .riel-r:not([aria-pressed="true"], [aria-disabled="true"]):hover {
-  background: var(--capa-tile);
+  background: var(--control-realce);
+}
+.riel[data-marco] .riel-r[aria-pressed="true"] {
+  background: var(--isla-elegida);
+  box-shadow: none;
+}
+.riel[data-marco] .riel-r[aria-pressed="true"] .riel-r-t {
+  font-weight: 650;
 }
 .riel[data-marco] .riel-r > :is(svg, .riel-r-t, b) {
   position: static;
