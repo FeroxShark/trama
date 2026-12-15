@@ -240,11 +240,51 @@
   }
 }
 
-/* Un chat sin líder que espera tu decisión: su worker y debajo su proyecto, en la misma isla. */
-.cal-suelta {
-  gap: var(--esp-1);
+/* El botón de la isla comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
+.cal-isla > .cal-abrir.wbtn {
+  width: 100%;
+  margin-left: 0;
   padding: var(--esp-2) var(--esp-3);
+  user-select: auto;
 }
-.cal-suelta .cal-wlista {
-  padding-left: 0;
+
+/* Los botones que salen con el hover (Integrar, Archivar…) de un chat suelto o de un worker: a la derecha del renglón 1, donde se va el estado. */
+.cal-isla,
+.cal-w {
+  position: relative;
+}
+.lista .cal-isla > .acc {
+  top: var(--esp-2);
+  right: var(--esp-3);
+  bottom: auto;
+  left: auto;
+  height: 1.375rem;
+}
+.lista .cal-w > .acc {
+  top: 0;
+  right: var(--esp-1);
+  bottom: 0;
+  left: auto;
+  height: auto;
+}
+.cal-isla:hover > .acc,
+.cal-isla:focus-within > .acc,
+.cal-isla:has(> .wbtn[data-cursor]) > .acc,
+.cal-w:hover > .acc,
+.cal-w:focus-within > .acc,
+.cal-w:has(> .wbtn[data-cursor]) > .acc {
+  opacity: 1;
+}
+.cal-isla:hover > .acc > *,
+.cal-isla:focus-within > .acc > *,
+.cal-isla:has(> .wbtn[data-cursor]) > .acc > *,
+.cal-w:hover > .acc > *,
+.cal-w:focus-within > .acc > *,
+.cal-w:has(> .wbtn[data-cursor]) > .acc > * {
+  pointer-events: auto;
+}
+/* Con los botones a la vista el estado les cede el lugar. */
+.cal-isla:has(> .acc):is(:hover, :focus-within) .cal-est,
+.cal-w:has(> .acc):is(:hover, :focus-within) .cal-we {
+  visibility: hidden;
 }

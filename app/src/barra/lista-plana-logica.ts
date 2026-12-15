@@ -5,7 +5,7 @@ import { fin, normal, recienteLider, type Carpeta, type Item, type Rama } from "
 import { modoOrden } from "./orden.ts";
 import type { Recientes } from "./recientes.ts";
 
-/** Un chat de la isla: la rama de un líder o, sin líder, lo que cuelga suelto de su carpeta. */
+/** Un chat de la isla: la rama de un líder o, sin líder, un worker suelto de su carpeta (una entrada por worker, con una rama de sólo ése). */
 export type EntradaPlana = {
   clave: string;
   proyecto: string;
@@ -32,7 +32,17 @@ export function entradasPlanas(carpetas: readonly Carpeta[], orden?: Orden, reci
   const out: EntradaPlana[] = [];
   for (const c of carpetas)
     for (const rama of [...c.ramas, ...c.espera, ...c.dormidos]) {
-      if (!rama.lider && !rama.vivas.length) continue;
+      if (!rama.lider) {
+        // Cada worker suelto es un chat: un renglón suyo, no uno por carpeta.
+        for (const it of rama.vivas) {
+          const clave = `suelto:${it.h.id}`;
+          if (vistas.has(clave)) continue;
+          vistas.add(clave);
+          const sola: Rama = { ...rama, clave, vivas: [it], viejas: [] };
+          out.push({ clave, proyecto: c.proyecto, rama: sola, reciente: fin(it.h), nombre: nombreDe(sola) });
+        }
+        continue;
+      }
       if (vistas.has(rama.clave)) continue;
       vistas.add(rama.clave);
       out.push({ clave: rama.clave, proyecto: c.proyecto, rama, reciente: reciente(rama, recientes), nombre: nombreDe(rama) });

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entradasPlanas, filasVisiblesPlanas } from "../src/barra/lista-plana-logica.ts";
-import { calientesDe, sinCalientes, sinSueltos, sueltosEsperan, workersRecorribles } from "../src/barra/calientes-logica.ts";
+import { calientesDe, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, plegarTerminados } from "../src/barra/arbol.ts";
 import { aRiel } from "../src/barra/riel-logica.ts";
 import { filtrarResumen } from "../src/barra/riel-lista-logica.ts";
@@ -106,7 +106,7 @@ test("ningún chat de Calientes se repite en la isla, ni sus sueltos", () => {
   const suelto = W("s", null, "decision", AHORA - 10 * MIN);
   const arbol = arbolDe([...lideres, caliente, espera], [...hilos, W("k1", caliente, "trabajando"), suelto]);
   const cal = calientesDe(arbol.carpetas, AHORA);
-  const sueltos = sueltosEsperan(arbol.carpetas);
+  const sueltos = sueltosCalientes(arbol.carpetas);
   assert.deepEqual(new Set(cal.map((c) => c.lider.id)), new Set(["k", "e"]));
   assert.deepEqual(sueltos.map((x) => x.item.h.id), ["s"]);
   const abajo = entradasPlanas(sinSueltos(sinCalientes(arbol, cal), sueltos).carpetas);
@@ -141,7 +141,7 @@ test("el teclado recorre Calientes (islas y sueltos) y después la isla, en el o
   const hilos = [W("a1", a, "falta-info"), W("b1", b, "falta-info"), W("k1", k, "trabajando"), W("s", null, "decision", AHORA - 9 * MIN)];
   const arbol = arbolDe([a, b, k], hilos);
   const cal = calientesDe(arbol.carpetas, AHORA);
-  const sueltos = sueltosEsperan(arbol.carpetas);
+  const sueltos = sueltosCalientes(arbol.carpetas);
   const abajo = sinSueltos(sinCalientes(arbol, cal), sueltos);
   const entradas = entradasPlanas(abajo.carpetas);
   assert.deepEqual(claves(entradas), ["b", "a"]);

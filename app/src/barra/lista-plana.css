@@ -1,6 +1,8 @@
-/* La isla «Anteriores» (ListaPlana.tsx), debajo de «Calientes»: una sola isla (`.isla` de index.css) con los chats planos. Entre un chat y otro,
-   aire y nada más: sin línea ni caja por fila. El elegido lleva `.isla-elegida` (contorno y relleno de acento) y su título en negrita: nunca sólo
-   el color. Sólo tokens de tokens.css. */
+/* La isla «Anteriores» (ListaPlana.tsx), debajo de «Calientes»: una sola isla (`.isla` de index.css) con los chats planos. Cada chat es UN renglón: título
+   a la izquierda (con puntos suspensivos) y, a la derecha y en gris, el estado (si no está quieto), el punto del proyecto con su nombre y hace cuánto.
+   Entre un renglón y el siguiente, una línea fina (`--contorno-isla`). El elegido lleva `.isla-elegida` (contorno y relleno de acento) y su título en
+   negrita: nunca sólo el color. Un líder con workers lleva debajo la línea «N workers» de Calientes (`.cal-workers`, calientes-islas.css).
+   Sólo tokens de tokens.css. */
 .lista-plana {
   display: flex;
   flex: none;
@@ -30,41 +32,156 @@
 .lp-lista {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* El chat: su fila de siempre y debajo el proyecto. Sin relleno propio salvo el del aire que lo separa del borde de la isla elegida. */
+/* El chat: su renglón y, si es un líder con workers, su línea «N workers». La línea fina de arriba es un pseudo-elemento (el borde del elegido es suyo). */
 .lp-fila {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--esp-1) var(--esp-1-5);
   border: 1px solid transparent;
   border-radius: var(--radio-isla);
 }
-.lp-fila.isla-elegida .nom {
+.lp-fila + .lp-fila::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: var(--esp-3);
+  left: var(--esp-3);
+  height: 1px;
+  background: var(--contorno-isla);
+}
+/* Pegada al elegido, la línea sobra: el contorno ya separa. */
+.lp-fila.isla-elegida::before,
+.lp-fila.isla-elegida + .lp-fila::before {
+  display: none;
+}
+.lp-chat {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+/* El botón del renglón comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
+.lp-fila .lp-abrir {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--esp-2);
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: var(--esp-1-5) var(--esp-3);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: auto;
+  transition: background-color var(--t-snappy);
+}
+.lp-fila .lp-abrir:hover,
+.lp-fila .lp-abrir[data-cursor] {
+  background: var(--capa-hover);
+}
+.lp-abrir:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.lp-nom {
+  flex: 1 1 auto;
+  min-width: 3rem;
+  overflow: hidden;
+  font-size: var(--letra-6);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp-nom[data-nuevo],
+.isla-elegida .lp-nom {
   font-weight: 700;
 }
-/* La fila elegida ya la marca la isla: la de la lista no repite el relleno. */
-.lp-fila.isla-elegida .fila.lider[data-activa] {
-  background: none;
-  box-shadow: none;
+/* Lo de la derecha, en gris: cede primero el nombre del proyecto. */
+.lp-meta {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--esp-2);
+  min-width: 0;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
 }
-/* El proyecto: logo chico y nombre, alineados con el título de la fila (la corona ocupa su lugar). */
+.lp-est {
+  flex: none;
+  color: var(--texto-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp-est[data-tipo="decision"],
+.lp-est[data-tipo="nec"],
+.lp-est[data-tipo="falta"] {
+  color: var(--aviso);
+}
+.lp-est[data-tipo="fallo"] {
+  color: var(--critico);
+}
 .lp-proy {
   display: flex;
   align-items: center;
   gap: var(--esp-1-5);
   min-width: 0;
-  padding: 0 var(--esp-2) var(--esp-1);
-  color: var(--texto-3);
-  font-size: var(--letra-4);
+}
+.lp-punto {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--h, var(--texto));
 }
 .lp-proy-n {
   min-width: 0;
+  max-width: 7rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lp-cuando {
+  flex: none;
+  min-width: 2.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Los botones que salen con el hover (Integrar, Archivar, Cerrar líder…): a la derecha del renglón; lo gris de la derecha les cede el lugar. */
+.lista .lp-chat > .acc {
+  top: 0;
+  right: var(--esp-2);
+  bottom: 0;
+  left: auto;
+  height: auto;
+}
+.lp-chat:hover > .acc,
+.lp-chat:focus-within > .acc,
+.lp-chat:has(> .wbtn[data-cursor]) > .acc {
+  opacity: 1;
+}
+.lp-chat:hover > .acc > *,
+.lp-chat:focus-within > .acc > *,
+.lp-chat:has(> .wbtn[data-cursor]) > .acc > * {
+  pointer-events: auto;
+}
+.lp-chat:has(> .acc):is(:hover, :focus-within) .lp-meta {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-fila .lp-abrir {
+    transition: none;
+  }
 }

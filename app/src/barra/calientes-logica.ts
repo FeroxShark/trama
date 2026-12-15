@@ -76,26 +76,32 @@ export function sinCalientes(a: Arbol, calientes: readonly Pick<Caliente, "lider
   return { ...a, carpetas: a.carpetas.map((c) => ({ ...c, ramas: sin(c.ramas), espera: sin(c.espera), dormidos: sin(c.dormidos) })) };
 }
 
-/** Un chat suelto (sin líder: lo lanzó el usuario o su líder ya no está) que espera una decisión del dueño: va arriba, con los que te necesitan. */
-export type Suelto = { item: Item; proyecto: string };
+/** Un chat suelto (sin líder: lo lanzó el usuario o su líder ya no está) que espera una decisión del dueño o corre: va arriba, con los calientes. */
+export type Suelto = { item: Item; proyecto: string; estado: "espera" | "corre" };
 
 /**
- * Los chats sueltos que esperan al dueño (los que cuenta la píldora «Te necesita»): el que espera hace más, primero. `resueltos`: lo que ya se
- * contestó o se vio y no cuenta (`atencion-vigente.ts`). Sólo lo que está a la vista (`vivas`) de una rama sin líder.
+ * Los chats sueltos calientes: los que esperan al dueño (los que cuenta la píldora «Te necesita»; el que espera hace más, primero) y, después, los
+ * que corren (el que arrancó último, primero). `resueltos`: lo que ya se contestó o se vio y no cuenta (`atencion-vigente.ts`). Sólo lo que está a
+ * la vista (`vivas`) de una rama sin líder; uno en cola no corre todavía y se queda abajo.
  */
-export function sueltosEsperan(carpetas: readonly Carpeta[], resueltos?: ReadonlySet<string>): Suelto[] {
+export function sueltosCalientes(carpetas: readonly Carpeta[], resueltos?: ReadonlySet<string>): Suelto[] {
   const visto = new Set<string>();
   const out: Suelto[] = [];
   for (const c of carpetas)
     for (const r of [...c.ramas, ...c.espera, ...c.dormidos]) {
       if (r.lider) continue;
       for (const item of r.vivas) {
-        if (visto.has(item.h.id) || atencionItem(item, resueltos) !== "decision") continue;
+        if (visto.has(item.h.id)) continue;
+        const estado = atencionItem(item, resueltos) === "decision" ? "espera" : item.estado === "trabajando" && !item.h.en_cola ? "corre" : null;
+        if (!estado) continue;
         visto.add(item.h.id);
-        out.push({ item, proyecto: c.proyecto });
+        out.push({ item, proyecto: c.proyecto, estado });
       }
     }
-  return out.sort((a, b) => a.item.h.inicio - b.item.h.inicio || (a.item.h.id < b.item.h.id ? -1 : 1));
+  const porId = (a: Suelto, b: Suelto) => (a.item.h.id < b.item.h.id ? -1 : 1);
+  return out.sort((a, b) =>
+    a.estado !== b.estado ? (a.estado === "espera" ? -1 : 1) : a.estado === "espera" ? a.item.h.inicio - b.item.h.inicio || porId(a, b) : b.item.h.inicio - a.item.h.inicio || porId(a, b),
+  );
 }
 
 /** El árbol sin los sueltos que ya están arriba: así no se repiten en la lista de abajo. */

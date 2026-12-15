@@ -115,7 +115,7 @@ import { armarArrastre, CARPETAS } from "./arrastre";
 import { asignacionAlMover, carpetaDeLiderNuevo, carpetasParaMover, lideresUbicados } from "./mover-logica";
 import { diferir, MOVIDO_MS, workerVivo, type Trabajador } from "./activas";
 import { control } from "./control";
-import { Fila, FilaLider, PliegueTerminados, RESORTE } from "./Fila";
+import { Acciones, AccionesWorker, CerrarLider, Fila, FilaLider, PliegueTerminados, RESORTE, SettleLider } from "./Fila";
 import { Subagentes } from "./Subagentes";
 import { archivarTodosSubs, claveSub, corriendo, deClaveSub, SubAbierto, useTicSubagentes, useTodosSubagentes } from "./subagentes-logica";
 import type { Subagente } from "../../electron/subagentes";
@@ -137,7 +137,7 @@ import { armarTips } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
-import { calientesDe, sinCalientes, sinSueltos, sueltosEsperan, workersRecorribles } from "./calientes-logica";
+import { calientesDe, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
 import { proximoVencimientoFallo } from "./fallos-vista";
@@ -170,7 +170,7 @@ import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
 import { BandejaProyectos } from "./BandejaProyectos";
 import { ListaPlana } from "./ListaPlana";
-import { entradasPlanas, filasVisiblesPlanas } from "./lista-plana-logica";
+import { entradasPlanas, filasVisiblesPlanas, type EntradaPlana } from "./lista-plana-logica";
 import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
@@ -895,8 +895,8 @@ export function Barra() {
   // bloque (la búsqueda muestra todo en la lista). Cada chat va sólo ahí: la lista de abajo parte del árbol sin ellos.
   const ticCalientes = useVencimiento(lideresVistos);
   const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolVisto.carpetas, Math.floor(Date.now() / 1000))), [arbolVisto, buscando, ticCalientes]);
-  // Y los chats sueltos (sin líder) que esperan una decisión: también arriba, con lo que cuenta «Te necesita».
-  const sueltos = useMemo(() => (buscando ? [] : sueltosEsperan(arbolVisto.carpetas, resueltosParaFilas)), [arbolVisto, buscando, resueltosParaFilas]);
+  // Y los chats sueltos (sin líder) que esperan una decisión o corren: también arriba, con los calientes.
+  const sueltos = useMemo(() => (buscando ? [] : sueltosCalientes(arbolVisto.carpetas, resueltosParaFilas)), [arbolVisto, buscando, resueltosParaFilas]);
   const arbolLista = useMemo(() => sinSueltos(sinCalientes(arbolVisto, calientes), sueltos), [arbolVisto, calientes, sueltos]);
   const [calPlegados, setCalPlegados] = useState<ReadonlySet<string>>(new Set());
   const plegarCaliente = useCallback((sid: string) => setCalPlegados((s) => (s.has(sid) ? new Set([...s].filter((k) => k !== sid)) : new Set(s).add(sid))), []);
@@ -934,6 +934,8 @@ export function Barra() {
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
   const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
+  // En la isla plana los workers de un líder van siempre en su línea «N workers», plegada de fábrica (salvo filtrando, o con uno de ellos abierto).
+  const workersPlanaPlegados = (r: Rama) => !verVigente && !!r.lider && r.vivas.length > 0 && !desplegada(claveWorkers(r.lider.id)) && !r.vivas.some((it) => it.h.id === activa);
   // Con «Todos» elegido en la bandeja y sin buscar, debajo de «Calientes» va la isla plana «Anteriores»; con un proyecto elegido, sólo ese proyecto.
   const plano = !buscando && filtroVigente === null;
   const entradasPlana = useMemo(() => (plano ? entradasPlanas(grupos, nombres.orden, recientes) : []), [plano, grupos, nombres.orden, recientes]);
@@ -941,7 +943,7 @@ export function Barra() {
   // o el proyecto elegido.
   const visibles = [
     ...workersRecorribles(calientes, calPlegados, sueltos),
-    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlegados) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
+    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlanaPlegados) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
   ];
   const virtual = visibles.length > UMBRAL;
 
@@ -2152,7 +2154,7 @@ export function Barra() {
     if (!el) return;
     const r = el.getBoundingClientRect();
     // El campo llega hasta el borde de la fila: el título puede crecer.
-    const f = (el.closest<HTMLElement>(".w, .lw") ?? el).getBoundingClientRect();
+    const f = (el.closest<HTMLElement>(".w, .lw, .lp-chat, .cal-isla, .cal-w") ?? el).getBoundingClientRect();
     const caja = { left: r.left, top: r.top, width: Math.max(r.width, f.right - r.left - 8), height: r.height };
     setRenombrando({ id, valor, original, caja, letra: getComputedStyle(el).font, origen });
   };
@@ -2317,7 +2319,7 @@ export function Barra() {
       const visto = todos.find((x) => x.id === id) ?? h;
       if (o.a === "renombrar") {
         setMenu(null);
-        return empezarRenombre(id, `[data-fila="${CSS.escape(id)}"] .l1 .t`, h.tarea, visto.tarea, m.origen);
+        return empezarRenombre(id, `[data-fila="${CSS.escape(id)}"] :is(.l1 .t, [data-titulo])`, h.tarea, visto.tarea, m.origen);
       }
       listo();
       // El menú pudo quedar abierto mientras se cortaba la conexión.
@@ -2336,7 +2338,7 @@ export function Barra() {
       if (o.a === "renombrar") {
         setMenu(null);
         const original = lideres.find((l) => l.id === sid)?.nombre ?? "";
-        return empezarRenombre(sid, `[data-lider="${CSS.escape(sid)}"] .nom`, original, arbol.lideres.get(sid)?.nombre ?? original, m.origen);
+        return empezarRenombre(sid, `[data-lider="${CSS.escape(sid)}"] :is(.nom, [data-titulo])`, original, arbol.lideres.get(sid)?.nombre ?? original, m.origen);
       }
       listo();
       if (o.a === "subir" || o.a === "bajar") asentarOrden(pasoOrden(m.de, o.a === "subir" ? -1 : 1));
@@ -2515,6 +2517,35 @@ export function Barra() {
       alRetomar={retomarId}
     />
   );
+
+  /** Los botones que salen con el hover de un worker (Integrar, Archivar, Retomar…): los mismos de su fila, para las islas de «Calientes» y «Anteriores». */
+  const botonesWorker = (it: Item): ReactNode => {
+    const salida = salidaWorker(it.h, it.estado, arbol.aCargo);
+    if (!salida || sinMando(it.h, maquinas)) return null;
+    return (
+      <Acciones>
+        <AccionesWorker id={it.h.id} salida={salida} como={comoSettle(it.h)} alCerrar={cerrar} alRetomar={retomarId} className="mini" />
+      </Acciones>
+    );
+  };
+  /** Y los de un renglón de «Anteriores»: los de un worker o, sin él, Settle o Cerrar líder (los de la fila del líder). */
+  const botonesPlana = (e: EntradaPlana, it: Item | null): ReactNode => {
+    if (it) return botonesWorker(it);
+    const l = e.rama.lider;
+    if (!l) return null;
+    const ramas = settleDe(e.rama);
+    if (ramas !== null)
+      return (
+        <Acciones>
+          <SettleLider l={l} ramas={ramas} alSettle={settleLiderYa} className="mini" />
+        </Acciones>
+      );
+    return l.origen === "app" ? (
+      <Acciones>
+        <CerrarLider l={l} alCerrar={cerrarLider} className="mini" />
+      </Acciones>
+    ) : null;
+  };
 
   const controlAcople = useMemo<UseAcople>(
     () => ({
@@ -2738,7 +2769,7 @@ export function Barra() {
     <Calientes
       items={calientes}
       sueltos={sueltos}
-      filaSuelta={fila}
+      accionesSuelta={botonesWorker}
       nombreDe={nombreDeTira}
       liderAbierto={sidActivo}
       workerAbierto={activa}
@@ -2763,25 +2794,16 @@ export function Barra() {
         <ListaPlana
           entradas={entradasPlana}
           nombreDe={nombreDeTira}
-          elegida={(e) => !!e.rama.lider && activa === e.rama.clave}
-          dibujar={(e, proyecto) => (
-            <Arbol
-              r={e.rama}
-              grupo={null}
-              activo={activa === e.rama.clave}
-              alAbrirLider={abrirLider}
-              alCerrarLider={cerrarLider}
-              alSettleLider={settleLiderYa}
-              plegada={!desplegada(e.rama.clave)}
-              alPlegar={plegar}
-              fila={fila}
-              virtual={virtual}
-              conTerminados={false}
-              workersPlegados={workersPlegados}
-              resueltos={resueltosLista}
-              proyecto={proyecto}
-            />
-          )}
+          elegida={(e) => (e.rama.lider ? activa === e.rama.clave : activa === e.rama.vivas[0]?.h.id)}
+          workerAbierto={activa}
+          cursor={cursor}
+          plegados={workersPlanaPlegados}
+          alPlegar={(r) => plegar(claveWorkers(r.lider!.id))}
+          alAbrirLider={abrirLider}
+          alAbrirWorker={abrir}
+          resueltos={resueltosLista}
+          nuevo={(it) => novedad(it.h, it.estado, leidos)}
+          acciones={botonesPlana}
         />
       ) : null}
       <AnimatePresence mode="popLayout" initial={false}>

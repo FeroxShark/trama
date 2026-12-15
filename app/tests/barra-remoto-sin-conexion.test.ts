@@ -166,12 +166,8 @@ function* nodos(x: unknown): Generator<Nodo> {
   }
 }
 const buscar = (f: (p: Record<string, any>) => boolean) => [...nodos(arbol)].find((n) => f(n.props))?.props;
-/** Las filas como las arma la barra, con el mismo `fila` que le pasa a «Calientes» (para los chats sueltos) y a cada carpeta o isla. */
-const filas = () => {
-  const c = buscar((p) => typeof p.filaSuelta === "function")!;
-  return datos.hilos.map((h) => c.filaSuelta({ h, estado: h.estado }).props as Record<string, any>);
-};
-const cursor = () => filas().find((f) => f.cursor)?.h.id ?? null;
+/** Dónde está el cursor del teclado: el id que la barra le pasa a «Calientes» (la isla de un chat suelto es su botón de worker). */
+const cursor = (): string | null => buscar((p) => typeof p.alAbrirWorker === "function" && "sueltos" in p)?.cursor ?? null;
 
 async function montar(maquina: EstadoMaquina, hilos: Hilo[], lideres: Lider[] = []) {
   for (const c of celdas) if (typeof c.limpiar === "function" && c.deps) c.limpiar();

@@ -258,7 +258,7 @@ const textoError = errorCorto;
  * Los botones que salen con el hover de una fila. Le avisan a la fila cuánto miden (`--acc-w`, en el padre) para que su texto
  * se corte antes de llegar a ellos en vez de quedar tapado a medias (index.css, `.acc`).
  */
-function Acciones({ children }: { children: ReactNode }) {
+export function Acciones({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;

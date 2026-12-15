@@ -1,7 +1,9 @@
 // El bloque «Calientes», arriba de la lista de chats (debajo de la bandeja de proyectos): una isla por chat que espera tu respuesta, corre o
 // tiene el caché tibio, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
-// menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Qué dice cada señal: CONVENCIONES.md.
+// menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Un chat suelto (sin líder) que espera o corre tiene la
+// MISMA isla que un líder (título y estado arriba; proyecto, modelo y esfuerzo abajo), con el botón de un worker (`wbtn`: el cursor lo busca ahí).
+// Qué dice cada señal: CONVENCIONES.md.
 import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Hand, LoaderCircle, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
@@ -9,6 +11,7 @@ import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { Pintor } from "../reloj";
 import { MarcaModelo } from "../ui/MarcaModelo";
+import { esfuerzoDe } from "./esfuerzo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type Suelto } from "./calientes-logica";
@@ -18,10 +21,10 @@ import "./calientes-islas.css";
 
 type Props = {
   items: readonly Caliente[];
-  /** Los chats sin líder que esperan una decisión del dueño: van al final del bloque, con su proyecto. */
+  /** Los chats sin líder que esperan una decisión del dueño o corren: van al final del bloque, con su proyecto. */
   sueltos?: readonly Suelto[];
-  /** La fila de siempre de un worker (`Fila.tsx`): la de un chat suelto la usa para heredar el chip, las acciones y el menú. Sin ella, la compacta de la isla. */
-  filaSuelta?: (it: Item) => ReactNode;
+  /** Los botones que salen con el hover de un chat suelto (Integrar, Archivar…): los arma `Barra`, que sabe qué le toca. */
+  accionesSuelta?: (it: Item) => ReactNode;
   nombreDe: (proyecto: string) => string;
   /** El chat abierto (el id del líder) y el worker abierto (su id), si los hay. */
   liderAbierto: string | null;
@@ -62,7 +65,7 @@ const pintorTibia =
     return { texto: tr("calientes.tibia", { t }), en: r < 60 ? r : r % 60 || 60 };
   };
 
-export function Calientes({ items, sueltos = [], filaSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
+export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
   useIdioma();
   if (!items.length && !sueltos.length) return null;
   return (
@@ -88,28 +91,71 @@ export function Calientes({ items, sueltos = [], filaSuelta, nombreDe, liderAbie
           />
         ))}
         {sueltos.map((x) => (
-          <IslaSuelta key={x.item.h.id} x={x} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} fila={filaSuelta} />
+          <IslaSuelta key={x.item.h.id} x={x} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
         ))}
       </ul>
     </section>
   );
 }
 
-/** Un chat sin líder que espera tu decisión: su isla lleva el mismo botón que un worker (`wbtn`, así el cursor y el menú lo encuentran) y su proyecto. */
-const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir, fila }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; fila?: (it: Item) => ReactNode }) {
+/** Un chat sin líder que espera tu decisión o corre: la forma de la isla de un líder, con el botón de un worker (`wbtn`, así el cursor y el menú lo encuentran). */
+const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir, acciones }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
+  const h = x.item.h;
+  const titulo = h.titulo || tareaDe(h);
+  const esfuerzo = esfuerzoDe(h.modelo, h.effort);
+  const tip = [titulo, tr("ficha.proyecto", { v: nombre }), h.modelo ? tr("ficha.modelo", { v: `${h.modelo}${esfuerzo ? ` · ${esfuerzo.nivel}` : ""}` }) : null].filter(Boolean).join("\n");
   return (
-    <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado="espera" style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
-      <ul className="cal-wlista">
-        {fila ? fila(x.item) : <Worker it={x.item} abierto={abierto} cursor={cursor} alAbrir={alAbrir} />}
-      </ul>
-      <span className="cal-r2 cal-suelta-proy">
-        <span className="cal-punto" aria-hidden="true" />
-        <span className="cal-proy">{nombre}</span>
-      </span>
+    <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado={x.estado} data-fila={h.id} style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
+      <button
+        type="button"
+        className="cal-abrir wbtn"
+        data-cursor={cursor ? "" : undefined}
+        data-activa={abierto ? "" : undefined}
+        aria-current={abierto ? "true" : undefined}
+        data-tip={tip}
+        onClick={() => alAbrir(h.id)}
+      >
+        <span className="cal-r1">
+          <span className="cal-tit-chat" data-titulo="">
+            {titulo}
+          </span>
+          <Estado estado={x.estado} />
+        </span>
+        <span className="cal-r2">
+          <span className="cal-punto" aria-hidden="true" />
+          <span className="cal-proy">{nombre}</span>
+          {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" /> : null}
+        </span>
+      </button>
+      {acciones?.(x.item)}
     </li>
   );
 });
+
+/** El estado de una isla, a la derecha del título: ícono y palabra (nunca sólo el color). */
+function Estado({ estado, pintor }: { estado: "espera" | "corre" | "tibia"; pintor?: Pintor | null }) {
+  return (
+    <span className="cal-est" data-estado={estado}>
+      {estado === "espera" ? (
+        <>
+          <Hand size={14} strokeWidth={2} aria-hidden="true" />
+          {tr("estado.decision")}
+        </>
+      ) : estado === "corre" ? (
+        <>
+          <LoaderCircle size={14} strokeWidth={2} aria-hidden="true" />
+          {tr("calientes.corriendo")}
+        </>
+      ) : (
+        <>
+          <Zap size={14} strokeWidth={2} aria-hidden="true" />
+          {pintor ? <Reloj pintor={pintor} /> : null}
+        </>
+      )}
+    </span>
+  );
+}
 
 type PropsIsla = {
   c: Caliente;
@@ -128,30 +174,14 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
   const pintor = useMemo(() => (c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null), [c.estado, c.vence]);
-  const n = c.workers.length;
   return (
     <li className={elegida ? "cal-isla isla-elegida" : "cal-isla isla"} data-estado={c.estado} style={{ "--h": tonoRiel(c.proyecto) } as CSSProperties}>
       <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
         <span className="cal-r1">
-          <span className="cal-tit-chat">{titulo}</span>
-          <span className="cal-est" data-estado={c.estado}>
-            {c.estado === "espera" ? (
-              <>
-                <Hand size={14} strokeWidth={2} aria-hidden="true" />
-                {tr("estado.decision")}
-              </>
-            ) : c.estado === "corre" ? (
-              <>
-                <LoaderCircle size={14} strokeWidth={2} aria-hidden="true" />
-                {tr("calientes.corriendo")}
-              </>
-            ) : (
-              <>
-                <Zap size={14} strokeWidth={2} aria-hidden="true" />
-                {pintor ? <Reloj pintor={pintor} /> : null}
-              </>
-            )}
+          <span className="cal-tit-chat" data-titulo="">
+            {titulo}
           </span>
+          <Estado estado={c.estado} pintor={pintor} />
         </span>
         <span className="cal-r2">
           <span className="cal-punto" aria-hidden="true" />
@@ -159,33 +189,47 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
           {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
         </span>
       </button>
-      {n > 0 ? (
-        <div className="cal-workers">
-          <button
-            type="button"
-            className="cal-wtog"
-            aria-expanded={!plegada}
-            aria-label={tr("calientes.workersDe", { c: titulo })}
-            onClick={() => alPlegar(l.id)}
-          >
-            <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
-            {n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}
-          </button>
-          {plegada ? null : (
-            <ul className="cal-wlista">
-              {c.workers.map((it) => (
-                <Worker key={it.h.id} it={it} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} />
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+      <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
     </li>
   );
 });
 
+type PropsWorkers = {
+  titulo: string;
+  workers: readonly Item[];
+  plegada: boolean;
+  alPlegar: () => void;
+  workerAbierto: string | null;
+  cursor: string | null;
+  alAbrirWorker: (id: string) => void;
+  /** Los botones que salen con el hover de un worker (sólo la isla «Anteriores» los pasa). */
+  acciones?: (it: Item) => ReactNode;
+};
+
+/** Los workers de un chat, adentro de su isla: la línea «N workers» que se pliega y, abierta, un renglón por worker. Sin workers no hay nada. */
+export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
+  useIdioma();
+  const n = workers.length;
+  if (n === 0) return null;
+  return (
+    <div className="cal-workers">
+      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo })} onClick={alPlegar}>
+        <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
+        {n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}
+      </button>
+      {plegada ? null : (
+        <ul className="cal-wlista">
+          {workers.map((it) => (
+            <Worker key={it.h.id} it={it} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} acciones={acciones} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-const Worker = memo(function Worker({ it, abierto, cursor, alAbrir }: { it: Item; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void }) {
+const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: { it: Item; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
@@ -201,9 +245,12 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir }: { it: Item
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <span className="cal-wn">{h.titulo || tareaDe(h)}</span>
+        <span className="cal-wn" data-titulo="">
+          {h.titulo || tareaDe(h)}
+        </span>
         <span className="cal-we">{palabra}</span>
       </button>
+      {acciones?.(it)}
     </li>
   );
 });
