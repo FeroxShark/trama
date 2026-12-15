@@ -20,8 +20,6 @@ function cssDe(dir: string): string[] {
 const PERMITIDAS: Record<string, string> = {
   "index.css:ultra-color": "el chip de ultracode: se pausa sin foco ([data-sin-foco])",
   "index.css:ultra-pixeles": "el chip de ultracode: se pausa sin foco ([data-sin-foco])",
-  "index.css:esf-chispas-corren": "sólo con el menú de esfuerzo abierto",
-  "index.css:esf-chispas-titilan": "sólo con el menú de esfuerzo abierto",
   "index.css:avz-va": "barra de avance sin porcentaje, mientras dura algo que se pidió; se pausa sin foco",
   "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto",
   "paneles/ramas-tarjetas.css:pn-gira": "aplicando ramas, mientras dura lo pedido",
