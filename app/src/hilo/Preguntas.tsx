@@ -293,7 +293,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, eleg
         </div>
       ) : null}
       {hayDetalle && vista?.detalle ? (
-        <p className="tp-det" aria-live="polite">
+        <p className="tp-det">
           <b>{vista.etiqueta}:</b> {vista.detalle}
         </p>
       ) : null}
