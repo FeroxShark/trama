@@ -2727,6 +2727,8 @@ export function Barra() {
         <Plus size={16} strokeWidth={2.2} />
       </button>
     </div>
+    {/* En el celular el riel angosto de la izquierda ya trae un logo por proyecto (y «Todo»): la bandeja de la lista no se dibuja, así no salen dos veces. */}
+    {angosto ? null : (
     <BandejaProyectos
       fichas={bandeja}
       filtro={filtroVigente}
@@ -2739,6 +2741,7 @@ export function Barra() {
       alMenu={menuDeRiel}
       arrastre={MODO.captura ? undefined : arrastreBandeja}
     />
+    )}
     <div className="resumen">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
       <button
