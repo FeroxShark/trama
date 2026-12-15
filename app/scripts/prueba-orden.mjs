@@ -236,11 +236,11 @@ let a;
 try {
   a = await abrir();
   // La carpeta personal arranca plegada por estar quieta.
-  ok(await a.hasta(() => document.querySelectorAll(".lider[data-lider]").length >= 4 && !!document.querySelector(".lista-plana"), "los líderes en la isla «Anteriores»"), "llegaron los líderes a la barra");
+  ok(await a.hasta(() => document.querySelectorAll(".lista-plana [data-lider]").length >= 4 && !!document.querySelector(".lista-plana"), "los líderes en la isla «Anteriores»"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
   // «Todos»: una sola isla plana, sin cabeceras de proyecto, y ningún líder de Calientes repetido abajo.
   ok(await a.en((c) => document.querySelectorAll(".lista .proy").length === 0 && document.querySelectorAll(".lista .proy-cab").length === 0 && document.querySelectorAll(`.lista-plana [data-lider="${c}"]`).length === 0, CUATRO), "«Todos»: isla plana sin cabeceras de proyecto ni el chat caliente repetido");
-  ok(await a.en(() => document.querySelectorAll(".lista-plana .lider[data-lider]").length >= 4), "«Anteriores» trae los chats quietos de todos los proyectos");
+  ok(await a.en(() => document.querySelectorAll(".lista-plana [data-lider]").length >= 4), "«Anteriores» trae los chats quietos de todos los proyectos");
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `con atlas elegido, a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".lista-plana")), "y se dibuja sólo ese proyecto");
@@ -311,7 +311,7 @@ try {
   // Cerrar la app y abrirla de nuevo: el mismo orden.
   await a.cerrar();
   a = await abrir();
-  ok(await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length === n - 1, "los líderes quietos, otra vez", LIDERES.length), "vuelven los líderes a la isla plana (el que corre vive en Calientes)");
+  ok(await a.hasta((n) => document.querySelectorAll(".lista-plana [data-lider]").length === n - 1, "los líderes quietos, otra vez", LIDERES.length), "vuelven los líderes a la isla plana (el que corre vive en Calientes)");
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
 
@@ -391,7 +391,7 @@ try {
   const inicio = Math.floor(Date.now() / 1000);
   writeFileSync(path.join(tmp, "pa", "lanzados.tsv"), ids.map((id, i) => [id, "teclado", `Fila de prueba ${i + 1}`, "prueba", "medium", "", inicio - i].join("\t")).join("\n") + "\n");
   a = await abrir();
-  ok(await a.hasta(() => document.querySelectorAll("[data-marco] [data-fila]").length > 0 && !!document.querySelector('[data-marco] .lista-plana [data-proyecto="teclado"]'), "proyecto de 201 filas"), "llegaron los 201 workers");
+  ok(await a.hasta(() => document.querySelectorAll("[data-marco] .calientes [data-fila]").length >= 201, "proyecto de 201 filas"), "llegaron los 201 workers");
   await a.tecla("f", 2);
   await a.hasta(() => document.activeElement.matches(".buscar input"), "buscador");
   await a.cdp("Input.insertText", { text: "teclado" });
