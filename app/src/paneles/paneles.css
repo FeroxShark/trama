@@ -826,23 +826,10 @@
 .mdl-hoy-modelo svg {
   flex: none;
 }
-/* Al pie, así las rayitas de una fila quedan a la misma altura aunque un nombre ocupe dos renglones. */
-.mdl-hoy-effort {
-  display: flex;
-  align-items: center;
-  margin-top: auto;
-  color: var(--apagado);
-  font-size: var(--letra-3);
-}
-.mdl-hoy-effort .ui-esf {
-  margin-left: 0;
-}
-.mdl-hoy-effort .ui-esf i {
-  width: 3px;
-}
-.mdl-hoy-effort .ui-esf-p {
-  margin-left: var(--esp-1-5);
-  font-size: inherit;
+/* La marca en una tarjeta angosta deja que el nombre largo baje de renglón en vez de cortarse. */
+.mdl-hoy-modelo .marca-modelo {
+  flex-wrap: wrap;
+  white-space: normal;
 }
 .mdl-hoy-vacio {
   color: var(--texto-7);

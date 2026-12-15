@@ -2350,11 +2350,8 @@ html[data-titulo-nativo] #root::after {
 .nivel i[data-on] {
   background: var(--texto-3);
 }
-/* El esfuerzo (Esfuerzo.tsx): el chip lleva las barritas en el color del nivel (de frío a caliente, esfuerzo-extras.ts) y el popover un deslizador con un punto
+/* El esfuerzo (Esfuerzo.tsx): el chip lleva las barritas de la marca (`ui/MarcaModelo.tsx`) y el popover un deslizador con un punto
    por nivel, Ultracode a la izquierda y Fast a la derecha. El nivel se dice siempre con texto (el chip, la cabecera y los nombres bajo el carril). */
-.esf-chip .nivel i[data-on] {
-  background: var(--esf-color, var(--texto-3));
-}
 .esf-chip-ex {
   flex: none;
   color: var(--texto-4);
@@ -4096,10 +4093,6 @@ html[data-titulo-nativo] #root::after {
 }
 .tv[data-e="error"] {
   --e: var(--rojo-texto);
-}
-.tv-ef::before {
-  color: var(--texto-6);
-  content: " · ";
 }
 .tv-x {
   color: var(--texto-4);

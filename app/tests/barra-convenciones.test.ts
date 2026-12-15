@@ -166,38 +166,26 @@ test("el rayito en Codex y Gemini: señal informativa sin vencimiento inventado 
   assert.equal(es["cache.geminiTip"].length > 0 && en["cache.geminiTip"].length > 0, true);
 });
 
-test("el modelo y esfuerzo (sin caja) va en cada worker y en el líder, con la forma larga y la corta", () => {
+test("la marca única del modelo (logo, nombre, barritas y esfuerzo) va en cada worker y en el líder, sin caja ni figuras de color", () => {
   const w = pintaFila(hilo("trabajando", { modelo: "claude-sonnet-5-5", effort: "high" }));
-  assert.match(w, /data-chip-mod[^>]*data-tip="Modelo: Sonnet 5\.5\. Esfuerzo: high\."/);
-  assert.match(w, /<span class="mc-l">Sonnet high<\/span><span class="mc-c" aria-hidden="true">S high<\/span>/);
+  assert.match(w, /data-chip-mod[^>]*><span class="marca-modelo" data-tam="compacto"[^>]*role="img" aria-label="Sonnet 5\.5, esfuerzo high" data-tip="Sonnet 5\.5, esfuerzo high"/);
+  assert.match(w, /<span class="mm-nombre" aria-hidden="true">Sonnet 5\.5<\/span>.*<span class="mm-palabra" aria-hidden="true">high<\/span>/);
+  assert.equal((w.match(/<i data-on=""><\/i>/g) ?? []).length, 3, "high llena tres de las cuatro barritas");
   assert.match(pintaFila(hilo("listo")), /data-chip-mod/);
-  assert.match(pintaLider(lider()), /<span class="mc-l">Opus high<\/span>/);
+  assert.match(pintaLider(lider()), /aria-label="Opus 5\.5, esfuerzo high"/);
   assert.doesNotMatch(pintaLider(lider({ modelo: null })), /data-chip-mod/);
   assert.doesNotMatch(pintaLider(lider({ caido: "murio" })), /data-chip-mod/, "un líder sin proceso ya dice Murió");
-  // Marca geométrica por familia delante del texto (líder y worker), con forma propia por familia.
-  assert.match(w, /data-chip-mod[^>]*><svg class="mf" data-familia="sonnet"[^>]*aria-hidden="true">.*<span class="mc-l">Sonnet high<\x2fspan>/);
-  assert.match(pintaLider(lider()), /data-chip-mod[^>]*><svg class="mf" data-familia="opus"[^>]*aria-hidden="true">.*<span class="mc-l">Opus high<\x2fspan>/);
-  const formas = new Set(
-    [
-      ["claude-opus-5-5", "opus"],
-      ["claude-sonnet-5-5", "sonnet"],
-      ["claude-haiku-5-5", "haiku"],
-      ["claude-fable-5-1", "fable"],
-      ["ollama:qwen3-30b", "otro"],
-    ].map(([modelo, fam]) => {
-      const html = pintaFila(hilo("listo", { modelo }));
-      const m = html.match(new RegExp(`<svg class="mf" data-familia="${fam}"[^>]*>(.*?)<\\/svg>`));
-      assert.ok(m, `falta marca ${fam} en ${modelo}`);
-      return m[1];
-    }),
-  );
-  assert.equal(formas.size, 5, "cada familia tiene su propia forma sin depender del color");
-  assert.match(pintaFila(hilo("listo", { modelo: "gemini-3.8-flash-high" })), /data-chip-mod[^>]*><svg[^>]*class="logo-motor"/, "Gemini lleva su estrella");
-  // La barra angosta abrevia con el CSS: la larga queda para el lector de pantalla, no se saca con display:none.
+  // Sin esfuerzo conocido, la marca va sin barritas ni palabra; sin fabricante conocido, con el ícono genérico.
+  const sin = pintaFila(hilo("listo", { modelo: "claude-opus-5-5", effort: "-" }));
+  assert.doesNotMatch(sin, /mm-barras|mm-palabra/);
+  assert.match(pintaFila(hilo("listo", { modelo: "ollama:qwen3-30b", effort: "off" })), /data-fab="generico"[^>]*>.*<svg/);
+  assert.match(pintaFila(hilo("listo", { modelo: "gemini-3.8-flash-high" })), /data-fab="google"/, "Gemini lleva su estrella");
+  assert.doesNotMatch(w, /class="mf"|data-familia/, "ya no hay figuras de color por familia");
+  // La palabra del esfuerzo pasa al tooltip (y al aria-label) con el CSS cuando no entra: no se saca del render.
   const riel = leer("../src/barra/riel-estilos.css");
-  assert.match(riel, /\.lista \.fila \.chip-mod \{[^}]*flex:\s*none/, "el chip no cede");
-  assert.match(riel, /\.lista\[data-estrecha\] \.fila \.chip-mod \.mc-l \{[^}]*clip-path/);
-  assert.match(leer("../src/barra/CONVENCIONES.md"), /Sonnet high/);
+  assert.match(riel, /\.lista \.fila \.chip-mod \{[^}]*flex:\s*none/, "la marca no cede");
+  assert.match(leer("../src/ui/marca-modelo.css"), /\.lista\[data-estrecha\] \.marca-modelo\[data-tam="compacto"\] \.mm-palabra \{\s*display: none/);
+  assert.match(leer("../src/barra/CONVENCIONES.md"), /Marca única del modelo/);
 });
 
 test("lo que corre dice «corre 4 m» y desde cuándo en el tooltip; Uncached pasa al tooltip y a la vista queda un anillo", () => {
@@ -219,7 +207,7 @@ test("sin cajas (#2988): modelo y rayito sin fondo, cabecera de proyecto sin tin
   assert.match(riel, /\n\.lista \.fila \.cache \{[^}]*padding: 0;\s*background: none;/);
   assert.doesNotMatch(riel, /--proy-fondo/);
   assert.match(riel, /\.barra-col \.proy\[data-viendo\] > \.proy-cab \.proy-nom \{\s*font-weight: 700;/, "la que se mira se marca con peso, no sólo color");
-  assert.match(riel, /\.w\[data-apagada\] > \.fila\.wbtn[^{]*\.chip-mod \.mf \{\s*color: var\(--familia-otro\)/, "fría: la marca en gris");
+  assert.match(riel, /\.w\[data-apagada\] > \.fila\.wbtn[^{]*:is\(\.chip-mod, \.cuando\) \{\s*color: var\(--txt-4\)/, "fría: la marca en gris");
   assert.match(riel, /\.lider:is\(\[data-caido\], \[data-calmo\]:has\(\.cache\[data-frio\]\)\)/);
   assert.match(leer("../src/barra/CONVENCIONES.md"), /Fila fría/);
 });

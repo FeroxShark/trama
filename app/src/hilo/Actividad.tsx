@@ -11,7 +11,8 @@ import { cuentaMas, cuentaPasos, estadoDe, iconoDe, lineaPaso, muyLargo, PASOS, 
 import type { LineaTiempo } from "./linea-tiempo";
 import { Tierno } from "./Tierno";
 import { EnlaceArchivo } from "./VerArchivo";
-import { familiaDe } from "../barra/marca-familia";
+import { marcaModelo } from "../ui/marca-modelo";
+import { MarcaModelo } from "../ui/MarcaModelo";
 import { IconoClave } from "./IconoAccion";
 
 /** Los dibujos que no son una herramienta; los de las herramientas salen del mapa único (./accion-tipo.ts) con su color suave. */
@@ -207,7 +208,7 @@ type Props = {
   razon?: { lineas: LineaTiempo[]; pensando: string };
   /** Las herramientas que el último mensaje lanzó juntas y cómo va cada una (`paralelasDe`): con dos o más sin terminar, la tarjeta las cuenta. */
   paralelas?: Paralela[];
-  /** Qué modelo y esfuerzo corre ("Sonnet 5.5", "high"), cuando se saben. */
+  /** Qué modelo (su id) y esfuerzo corre ("claude-sonnet-5-5", "high"), cuando se saben. */
   modelo?: string | null;
   effort?: string | null;
   /** La última línea de lo que devolvió el comando. */
@@ -259,11 +260,10 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   const ultimo = anterior ? t("hz.c.antes", { d: anterior }) : detalle.tipo === "texto" || detalle.tipo === "mono" ? detalle.texto : null;
   const detalleVivo = [vista.sub, ultimo].filter(Boolean).join(" · ");
   const hayDetalleVivo = hayCuerpo || !!modelo || !!cuenta || !!sinSalida;
-  const modeloDetalle = modelo ? (
-    <span className="tv-modelo" aria-label={[t("hz.modelo"), modelo, effort, cuenta].filter(Boolean).join(" · ")} data-tip={cuenta || undefined} tabIndex={cuenta ? 0 : undefined}>
-      <i className="tv-fam" data-familia={familiaDe(modelo)} aria-hidden="true" />
-      {modelo}
-      {effort ? <span className="tv-ef">{effort}</span> : null}
+  const marca = marcaModelo(modelo, effort);
+  const modeloDetalle = marca ? (
+    <span className="tv-modelo" aria-label={[t("hz.modelo"), marca.nombre, marca.esfuerzo, cuenta].filter(Boolean).join(" · ")} data-tip={cuenta || undefined} tabIndex={cuenta ? 0 : undefined}>
+      <MarcaModelo modelo={modelo} effort={effort} tam="compacto" tip={false} />
     </span>
   ) : null;
   if (saliendo) return null;

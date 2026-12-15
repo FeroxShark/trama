@@ -184,31 +184,6 @@
   font-size: var(--letra-3);
   white-space: nowrap;
 }
-.tv-fam {
-  flex: none;
-  width: 0.375rem;
-  height: 0.375rem;
-  margin-right: var(--esp-1-5);
-  border-radius: 50%;
-  background: var(--familia-otro);
-}
-.tv-fam[data-familia="opus"] {
-  background: var(--fam-opus);
-}
-.tv-fam[data-familia="sonnet"] {
-  background: var(--fam-sonnet);
-}
-.tv-fam[data-familia="haiku"] {
-  background: var(--fam-haiku);
-}
-.tv-fam[data-familia="fable"] {
-  background: var(--familia-fable);
-}
-/* El esfuerzo, tras el nombre del modelo, con su punto medio (el de index.css lleva un espacio que acá el flex se come). */
-.tv-modelo .tv-ef::before {
-  margin: 0 var(--esp-1-5);
-  content: "·";
-}
 /* «Ver todo ⌄»: un botón redondeado con su rótulo. */
 .tv-ver {
   display: inline-flex;

@@ -1,23 +1,15 @@
-// El modelo del líder en la cabecera, sin texto largo: la marca de su familia (o el logo del motor) y el esfuerzo en rayitas; el nombre y el
-// nivel, en el tooltip. Un modelo sin marca propia (local, OpenCode) se sigue leyendo por su nombre: un cuadrado no diría cuál es.
-import { familiaDe, logoDeModelo } from "../barra/marca-familia";
-import { MarcaFamilia } from "../barra/MarcaFamilia";
-import { Tooltip } from "../ui/apoyo";
-import { Esfuerzo } from "../ui/componentes";
-import { Logo } from "./Logos";
+// El modelo del líder en la cabecera: su marca única (logo, nombre corto, barritas y palabra del esfuerzo, `ui/MarcaModelo.tsx`).
+// Un modelo que no se pudo nombrar sigue leyéndose por su título.
+import { marcaModelo } from "../ui/marca-modelo";
+import { MarcaModelo } from "../ui/MarcaModelo";
 
 export function CabeceraModelo({ modelo, titulo, effort, niveles }: { modelo: string | null; titulo: string; effort: string | null; niveles: readonly string[] }) {
-  const logo = logoDeModelo(modelo);
-  const familia = familiaDe(modelo);
+  // Un modelo sin niveles (local, sin esfuerzo que elegir) va sin barritas.
   const nivel = effort && niveles.length ? effort : null;
-  const dicho = [titulo, nivel].filter(Boolean).join(" · ");
-  if (!dicho) return null;
+  if (!marcaModelo(modelo, nivel)) return titulo ? <span className="cab-modelo">{titulo}</span> : null;
   return (
-    <Tooltip texto={dicho} lado="abajo">
-      <span className="cab-modelo" tabIndex={0} role="img" aria-label={dicho}>
-        {logo ? <Logo empresa={logo} /> : familia !== "otro" ? <MarcaFamilia familia={familia} /> : <span>{titulo}</span>}
-        {nivel ? <Esfuerzo nivel={nivel} niveles={niveles} lleno={niveles.indexOf(nivel) + 1} /> : null}
-      </span>
-    </Tooltip>
+    <span className="cab-modelo">
+      <MarcaModelo modelo={modelo} effort={nivel} />
+    </span>
   );
 }

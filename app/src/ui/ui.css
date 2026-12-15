@@ -160,34 +160,6 @@
   height: 0.875rem;
 }
 
-/* Esfuerzo: barritas de 2 px que suben por nivel; apagadas casi invisibles, llenas en el color del texto, y el tope en el acento. */
-.ui-esf {
-  display: inline-flex;
-  flex: none;
-  align-items: flex-end;
-  gap: 1px;
-  height: 0.625rem;
-  margin-left: var(--esp-1-5);
-}
-.ui-esf i {
-  display: block;
-  width: 2px;
-  border-radius: 1px;
-  background: currentcolor;
-  opacity: 0.22;
-}
-.ui-esf i[data-on] {
-  opacity: 0.85;
-}
-.ui-esf-p {
-  margin-left: var(--esp-1);
-  font-size: var(--letra-2);
-  opacity: 0.8;
-}
-.ui-esf[data-tope] i[data-on] {
-  background: var(--acento);
-  opacity: 1;
-}
 .ui-sw:disabled {
   opacity: 0.45;
   cursor: not-allowed;

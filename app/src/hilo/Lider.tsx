@@ -120,7 +120,7 @@ import { Fondo } from "./Fondo";
 import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
-import { logoDeModelo } from "../barra/marca-familia";
+import { MarcaModelo } from "../ui/MarcaModelo";
 import { PedidoPreguntas } from "./Preguntas";
 import { aparecioTanda, contarPendientes, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
@@ -1674,7 +1674,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             </div>
           ) : null}
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
-          {pasando ? <Pasando /> : app && sid ? <HaceChat sid={sid} piensa={piensa} modelo={nombreModelo(modeloDe(l?.modelo) ?? modelo)} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={errorEnTarjeta ? <Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} /> : null} /> : compacta !== null ? <Compactando desde={compacta} /> : null}
+          {pasando ? <Pasando /> : app && sid ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={errorEnTarjeta ? <Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} /> : null} /> : compacta !== null ? <Compactando desde={compacta} /> : null}
           {error ? (
             <div className="lista-aviso" data-error="" role="alert">
               {error}
@@ -1875,7 +1875,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                   alElegir={elegirModelo}
                   confirmar={datosCambio}
                   confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
-                  chip={logoDeModelo(modelo) ? <Logo empresa="anthropic" modelo={modelo} /> : <span className="chip" />}
+                  chip={<MarcaModelo modelo={modelo} parte="logo" />}
                   columnas
                   pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
                   abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}

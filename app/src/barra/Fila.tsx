@@ -9,7 +9,7 @@ import { MODO } from "../modo";
 import { cuando as cuandoEpoch, pintorCache, pintorDura, pintorEdad } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { atencionItem, errorCorto, fin, liderEspera, type Atencion, type Como, type Salida } from "./arbol";
-import { chipModelo, chipModeloTip, ficha, type ChipModelo } from "./ficha";
+import { ficha } from "./ficha";
 import { Glifo, glifoDe } from "./Glifo";
 import { latir } from "./latido";
 import { tonoRiel } from "./logo-logica";
@@ -25,8 +25,7 @@ import { motion } from "motion/react";
 import { RESORTE } from "../movimiento";
 import { IconoMaquina } from "./Maquina";
 import { nombreMaquina, useMaquinas } from "../maquinas";
-import { MarcaFamilia } from "./MarcaFamilia";
-import { Logo } from "../hilo/Logos";
+import { MarcaModelo } from "../ui/MarcaModelo";
 
 // El resorte de las filas vive con el resto del movimiento (src/movimiento.ts); acá se reexporta porque la barra y Ramas lo importan de este archivo.
 export { RESORTE } from "../movimiento";
@@ -86,7 +85,6 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   // Lo que corre dice cuánto lleva ("38 s", "1 h 05 m"); lo demás, hace cuánto terminó ("3 h", "ayer", "27 oct").
   // Corriendo, con la palabra: «corre 4 m» (sin ella, «4 m» se confundía con lo que terminó); cuándo empezó, en el tooltip.
   const cuando = useMemo(() => (corre ? pintorDura(h.inicio, () => tr("tiempo.correPre")) : pintorEdad(fin(h))), [h, corre]);
-  const chip = useMemo(() => chipModelo(h.modelo, h.effort), [h.modelo, h.effort]);
   const tierno = useTiernos();
   const cache = useMemo(
     () =>
@@ -151,7 +149,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {/* La máquina va acá y no con el título: con la frase tierna, `.l1` baja lo que sigue a una línea recortada. */}
           {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
           {/* Sin poder mandarle nada, el lugar del modelo (queda en el tooltip) es del aviso: el título no se aplasta. */}
-          {remoto && !remoto.manda ? null : <ChipMod c={chip} />}
+          {remoto && !remoto.manda ? null : <ChipMod modelo={h.modelo} effort={h.effort} />}
           {cache && t && !corre && !at ? <Reloj pintor={cache} className="cache" /> : null}
           {at ? (
             <span className="chip-at" data-at={at} data-tip={at === "fallo" ? textoEstado(h, estado) : tr("fila.chipDecision")}>
@@ -203,16 +201,14 @@ function HiloVivo() {
 }
 
 /**
- * El modelo y esfuerzo en gris, sin caja («Sonnet high»; en la barra angosta «S high», lo decide el CSS con las dos formas). El título se
- * corta antes que él. La versión del modelo, en el tooltip.
+ * La marca del modelo en gris, sin caja (logo, nombre, barritas y palabra; en la barra angosta la palabra queda en el tooltip). El título
+ * se corta antes que ella. Sin modelo no hay nada (no se inventa).
  */
-function ChipMod({ c }: { c: ChipModelo | null }) {
-  if (!c) return null;
+function ChipMod({ modelo, effort }: { modelo: string | null | undefined; effort: string | null | undefined }) {
+  if (!modelo?.trim()) return null;
   return (
-    <span className="chip-mod" data-chip-mod data-tip={chipModeloTip(c)}>
-      {c.logo ? <Logo empresa={c.logo} /> : <MarcaFamilia familia={c.familia} />}
-      <span className="mc-l">{c.largo}</span>
-      <span className="mc-c" aria-hidden="true">{c.corto}</span>
+    <span className="chip-mod" data-chip-mod>
+      <MarcaModelo modelo={modelo} effort={effort} tam="compacto" />
     </span>
   );
 }
@@ -499,7 +495,6 @@ export const FilaLider = memo(function FilaLider({
   const corre = !l.caido && (l.ocupado || vivos > 0 || (l.subagentes ?? 0) > 0);
   const estado = l.caido === "murio" ? "murio" : l.caido ? "cerrado" : l.ocupado || (l.subagentes ?? 0) > 0 ? "responde" : vivos > 0 ? "dirige" : "quieto";
   const espera = liderEspera(l) ? l.espera : null;
-  const chip = useMemo(() => chipModelo(l.modelo, l.effort), [l.modelo, l.effort]);
 
   return (
     <div className="lw">
@@ -526,7 +521,7 @@ export const FilaLider = memo(function FilaLider({
           </span>
           {espera || duraCompacta ? null : <FraseFila sid={l.id} />}
         </span>
-        {l.caido ? null : <ChipMod c={chip} />}
+        {l.caido ? null : <ChipMod modelo={l.modelo} effort={l.effort} />}
         {cache ? (
           <Reloj pintor={cache} className="cache" />
         ) : cacheSinTtl ? (

@@ -5,13 +5,14 @@
 // carga ninguno. Sólo se edita desde la PC (por la tailnet el main rechaza guardar).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { FileClock, Plus, X } from "lucide-react";
-import { Esfuerzo, Interruptor } from "../ui/componentes";
+import { Interruptor } from "../ui/componentes";
+import { MarcaModelo } from "../ui/MarcaModelo";
 import { VERSION, type Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
 import { avisarPerfil, EVENTO_PERFIL, perfilDe, type Perfil } from "../datos/perfil-reparto";
 import { fuentePaneles, type Bajada, type EntornoOllama, type EstadoModelos, type Sondeo } from "../datos/paneles";
-import { defDe, effortsDe, EMPRESAS, type Empresa } from "../hilo/modelos";
+import { defDe, EMPRESAS, type Empresa } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { effortsOpciones } from "../hilo/opciones";
 import { Selector, type Opcion } from "../hilo/Selector";
@@ -75,7 +76,7 @@ import {
   type Proveedor,
   type Tipo,
 } from "./modelos-borrador";
-import { esAgy, esClaude, esCodex, esDsh, esGemini, esOllama, esOpencode, urlOllama } from "../../electron/modelos-tipos";
+import { esClaude, urlOllama } from "../../electron/modelos-tipos";
 import type { EfectivoPa } from "../../electron/modelos-config";
 
 /** Para las capturas: `mdl` (con archivo), `mdl-agregar` (con el panel de otra dirección abierto), `mdl-lider` (el selector del líder abierto), `mdl-bajando` (un modelo a mitad de bajada), `mdl-sinollama` (Ollama sin instalar), `mdl-apagado` (instalado y apagado), `mdl-sugeridos` (los modelos sugeridos), `mdl-servidores` (lo que se detecta en la máquina), `mdl-prender` (con el aviso de prender abierto), `mdl-guias` (las guías de instalación), `mdl-win` (lo mismo visto desde Windows), `mdl-tope` (el aviso de un tope cruzado) y `sinmdl` (sin archivo). */
@@ -128,25 +129,14 @@ function opcionesDe(modelos: Modelo[], comoHoy: boolean): Opcion[] {
   return [...cab, ...ops];
 }
 
-/** Lo que hoy tocaría en una tarjeta de «Hoy elegiría»: logo del motor, modelo y el esfuerzo en rayitas con su palabra. */
+/** Lo que hoy tocaría en una tarjeta de «Hoy elegiría»: la marca del modelo (logo, nombre, rayitas y esfuerzo). */
 function HoyElige({ id, effort, locales }: { id: string; effort: string | null | undefined; locales: Parameters<typeof nombreDe>[1] }) {
   // Los de Gemini traen el esfuerzo pegado al nombre («Gemini 4 Argon · high»): se separa para que vaya con las rayitas.
   const [modelo, pegado] = nombreDe(id, locales).split(" · ");
-  const nivel = effort ?? pegado;
-  const niveles = effortsDe(id);
-  const empresa = defDe(id)?.empresa ?? (esGemini(id) || esAgy(id) ? "google" : esClaude(id) ? "anthropic" : esOllama(id) ? "ollama" : esCodex(id) ? "openai" : esOpencode(id) ? "opencode" : esDsh(id) ? "dsh" : null);
   return (
-    <>
-      <span className="mdl-hoy-modelo">
-        {empresa ? <Logo empresa={empresa} modelo={id} /> : null}
-        <span>{modelo}</span>
-      </span>
-      {nivel ? (
-        <span className="mdl-hoy-effort">
-          {niveles.includes(nivel) && niveles.length > 1 ? <Esfuerzo nivel={nivel} niveles={niveles} lleno={niveles.indexOf(nivel) + 1} palabra /> : nivel}
-        </span>
-      ) : null}
-    </>
+    <span className="mdl-hoy-modelo">
+      <MarcaModelo modelo={id} effort={effort ?? pegado} nombre={modelo} />
+    </span>
   );
 }
 

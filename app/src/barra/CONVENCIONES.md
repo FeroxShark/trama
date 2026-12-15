@@ -28,7 +28,7 @@ En escritorio, con Chats solo y desplegado a la izquierda, el riel lo enmarca en
 | **Nunca ✓ en un líder** | | El ✓ marca un worker que terminó. La conversación del líder sigue. | igual |
 | `2 sub.` con punto que late | Corren N subagentes: la sesión trabaja, no se enfría. Con eso no se muestra el caché. | `sub.chipTip`. | recuperada la palabra (el Riel dejaba un número suelto) |
 | Ícono de máquina | El líder corre en otra máquina (la cuenta del escritorio remoto). | Saber dónde está. | igual |
-| **Marca de familia y `Opus high` en texto gris, sin caja** (angosta: `O high`), junto al ⚡ | Con qué familia, modelo y esfuerzo habla. Delante del texto lleva su marca de 8 px (Opus = rombo, Sonnet = círculo, Haiku = triángulo, Fable = estrella de cuatro puntas, otros = cuadrado) en color propio suave; la forma distingue sin depender del color y la versión (`Opus 5.5`) va en su tooltip. Un líder sin proceso no lo lleva: ya dice `Murió`/`Cerrado`. | Saber con qué gasta cupo sin abrirlo (#1919). | cambió: suma la marca geométrica por familia delante del texto. Sin chip con fondo (pedido del dueño, dirección B, tablero #2988): la única caja de una fila es la que pide algo. |
+| **Marca única del modelo, en texto gris y sin caja**, junto al ⚡ (ver «Marca única del modelo») | Con qué modelo y esfuerzo habla. En la barra angosta la palabra del esfuerzo pasa al tooltip y al `aria-label`. Un líder sin proceso no la lleva: ya dice `Murió`/`Cerrado`. | Saber con qué gasta cupo sin abrirlo (#1919). | cambió: la marca única reemplaza a las figuras de color por familia (rombo, círculo, triángulo, cuadrado). Sin chip con fondo (pedido del dueño, dirección B, tablero #2988): la única caja de una fila es la que pide algo. |
 | Lo que hace ahora (`Corriendo Bash`) + cuánto lleva | Sólo líderes de la app, que cuentan lo que hacen. | B12. | recuperada: el tiempo del turno (`12 s`) en la columna del tiempo, lo que hace en su tooltip; la frase entera no entra en una línea. |
 | `Archivar` / `Cerrar líder` al pasar el mouse | Quieto se archiva; respondiendo se cierra. Con ramas sin integrar o siendo de la app, pregunta en el mismo botón (otro clic confirma, Esc o irse cancela). | No perder nada de un clic. | igual |
 
@@ -81,9 +81,9 @@ Cuelga de su líder por el hilo del proyecto. Se abre tocando cualquier parte de
 | ✓ turquesa | Sólo en la fila de un worker que **terminó**. El tooltip y el lector de pantalla dicen `Terminó`. | Ahí sí es verdad. | igual |
 | Título en negrita (`data-nuevo`) | Trajo algo que todavía no abriste. | | igual |
 | Apagado (`data-apagada`) | Es de un líder y ya terminó: no compite con lo que trabaja. | | igual (ver «Fila fría») |
-| **Fila fría** (worker apagado; líder sin proceso o con el caché vencido) | Título, modelo y tiempo en un gris más bajo que el de una fila viva, peso normal y la marca de familia en gris. Nunca sólo el color: siguen `Murió`/`Cerrado`, el anillo vacío o el ✓. La que se mira, pide algo o trae algo sin abrir no se enfría. | Se distingue de un vistazo lo vivo de lo que ya se enfrió. | cambió (pedido del dueño, dirección B, tablero #2988): antes sólo el nombre, y en el worker no llegaba a verse. |
+| **Fila fría** (worker apagado; líder sin proceso o con el caché vencido) | Título, modelo y tiempo en un gris más bajo que el de una fila viva, peso normal y la marca del modelo en gris. Nunca sólo el color: siguen `Murió`/`Cerrado`, el anillo vacío o el ✓. La que se mira, pide algo o trae algo sin abrir no se enfría. | Se distingue de un vistazo lo vivo de lo que ya se enfrió. | cambió (pedido del dueño, dirección B, tablero #2988): antes sólo el nombre, y en el worker no llegaba a verse. |
 | Hojas + `compactando` + duración | Está compactando su contexto. | B19. | igual |
-| **Marca de familia y `Sonnet high` en texto gris, sin caja** (angosta, hasta 340 px: `S high`; sin esfuerzo, el nombre entero) | Con qué familia, modelo y esfuerzo corre (misma marca de 8 px por forma y color delante del texto). Va a la derecha, antes del rayito y del tiempo, y **no cede: se corta el título primero**. | Pedido del dueño (#1919). | **recuperada** y con marca por familia. Sin chip con fondo (pedido del dueño, dirección B, tablero #2988). |
+| **Marca única del modelo, en texto gris y sin caja** | Con qué modelo y esfuerzo corre (ver «Marca única del modelo»). Va a la derecha, antes del rayito y del tiempo, y **no cede: se corta el título primero**. | Pedido del dueño (#1919). | **recuperada**; la marca única reemplaza a las figuras de color. Sin chip con fondo (pedido del dueño, dirección B, tablero #2988). |
 | Título real: `pa --titulo`; sin él, el objetivo del brief | Cómo se llama el worker. Sin `--titulo` ni «Objetivo:», la primera línea con la tarea: se saltean las de reglas (`Seguí AGENTS.md…`, `Usá <skill>…`, `Reglas:`). | Casi todos los briefs empiezan con las reglas: los títulos eran iguales (#1919). | cambió |
 | Rama, máquina y commits | En el tooltip de la derecha, con el título entero y el estado. | | cambió: de segunda línea al tooltip, por la línea única. El laptop se fue: siempre decía lo mismo. |
 | `Integrar`, `Archivar`, `Retomar`, `Quitar` al pasar el mouse | Lo que le toca (`comoSettle`). `Quitar` con commits pide un segundo clic. | Lo que borra una rama confirma. | igual |
@@ -158,6 +158,16 @@ En escritorio (`Acople.tsx`), Chats se acopla a la izquierda, a la derecha o aba
 ## Pasos del chat
 
 El trabajo de cada turno del líder queda plegado en un renglón. En vivo muestra lo que está haciendo y cuánto lleva. Al terminar muestra el resumen y la duración, cuando hay dato. Tocá el renglón para desplegar los pasos. El texto de la conversación y los pedidos aparecen en el chat.
+
+## Marca única del modelo
+
+Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en `src/ui/marca-modelo.ts`, CSS en `src/ui/marca-modelo.css`; `tests/marca-modelo.test.ts`). De izquierda a derecha: **logo del fabricante, nombre corto con su versión, cuatro barritas de esfuerzo y la palabra del esfuerzo** («Fable 5.2 ▂▃▅▇ xhigh»). Reemplaza a las figuras de color por familia (rombo, círculo, triángulo, cuadrado), al nombre solo, al logo solo y al esfuerzo como texto suelto: **no se vuelven a dibujar.**
+
+- Barritas: `low` 1, `medium` 2, `high` 3, `xhigh` 4; `max` las cuatro llenas y la palabra «max». Siempre son cuatro, de ancho fijo: el nivel no mueve el renglón.
+- Logo: Anthropic, OpenAI, Google, la «G» con Anthropic (`agy`) u OpenCode; un modelo sin fabricante conocido (local, gratuito) lleva el ícono genérico, nunca un hueco.
+- Sin esfuerzo conocido (o `off`): la marca va sin barritas ni palabra.
+- Dos tamaños: **compacto** (filas de la lista, línea de actividad) y **normal** (cabecera del chat, compositor). El esfuerzo nunca se lee sólo por las barritas: la palabra va al lado y, en el compacto cuando no entra (lista angosta o panel acoplado estrecho), queda en el tooltip y en el `aria-label` («Fable 5.2, esfuerzo xhigh»; clave `marca.aria`).
+- Las cápsulas del compositor (modelo y esfuerzo) llevan cada una su parte (`parte="logo"` y las barritas de `Barritas`); su texto va aparte.
 
 ## Forma
 

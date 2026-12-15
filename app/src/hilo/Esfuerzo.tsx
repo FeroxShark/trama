@@ -2,6 +2,8 @@
 // debajo Ultracode (a la izquierda) y Fast (a la derecha). La rueda sobre el chip sube o baja el nivel sin abrir. El color del relleno y de la
 // perilla cambia con el nivel (de frío a caliente, `esfuerzo-extras.ts`), pero el nivel siempre se dice también con texto. Lo puro (nivel ↔ posición,
 // color, cabecera) está en `electron/esfuerzo-extras.ts` y lo cubre `tests/esfuerzo-extras.test.ts`.
+import { Barritas } from "../ui/MarcaModelo";
+import { llenasDe } from "../ui/marca-modelo";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as PunteroEvento } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronUp, Clock, Workflow, Zap } from "lucide-react";
@@ -49,7 +51,6 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
   const i = arrastre ?? indiceDe(ids, valor);
   const nivel = nivelEn(ids, i);
   const color = colorNivel(ids, nivel);
-  const actual = niveles.find((n) => n.id === nivel);
   const cabecera = cabeceraEsfuerzo({ modelo, nivel, ultracode, fast, palabras: { ultracode: t("esfuerzo.ultracode"), fast: t("esfuerzo.fast") } });
   const etiqueta = t("comun.esfuerzo");
 
@@ -195,7 +196,7 @@ export function Esfuerzo({ modelo, niveles, valor, alElegir, pendiente, ultracod
           }
         }}
       >
-        {actual?.marca}
+        <Barritas llenas={llenasDe(nivel)} />
         <span className="esf-chip-n">{nivel}</span>
         {ultracode ? <Workflow className="esf-chip-ex" size={12} strokeWidth={2} aria-hidden="true" /> : null}
         {fast ? <Zap className="esf-chip-ex" size={12} strokeWidth={2} aria-hidden="true" /> : null}

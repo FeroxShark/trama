@@ -20,6 +20,7 @@ import { peorCasoLlamadas, sugeridosDebate } from "./debate-logica.ts";
 import { claveResaltada, filasSeguir, listaSeguir, moverSeguir, noElegible, plegadasAbiertas, resaltadaInicial, sinSesionDe, type FilaSeguir, type OpcionSeguir, type SinSesion } from "./seguir-con.ts";
 import "./seguir-dialogo.css";
 import "./debate.css";
+import { MarcaModelo } from "../ui/MarcaModelo";
 
 type Props = {
   /** Qué se sigue: cambia lo que el diálogo dice que va a pasar. `revisar`: la segunda opinión sobre un plan (los mismos modelos, otro título y otro verbo). */
@@ -204,7 +205,10 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
           else elegir(f.opcion.id);
         }}
       >
-        <span className="seg-n">{f.opcion.nombre}</span>
+        <span className="seg-n">
+          <MarcaModelo modelo={f.opcion.id} parte="logo" tam="compacto" />
+          {f.opcion.nombre}
+        </span>
         <span className="seg-m">{f.sinSesion ? <MotivoSesion s={f.sinSesion} /> : f.opcion.desc}</span>
         {enviando === f.opcion.id ? (
           <span className="seg-e" data-e="envio" role="status">
@@ -343,7 +347,9 @@ export function SeguirCon({ de, opciones, actual, alElegir, alDebatir, alCerrar:
                   const nivel = esfuerzoDe(m);
                   return (
                     <li key={m} className="dbt-el">
-                      <span className="dbt-el-n">{nombreDe(m)}</span>
+                      <span className="dbt-el-n">
+                        <MarcaModelo modelo={m} effort={nivel} />
+                      </span>
                       {o && o.niveles.length ? (
                         <div className="seg-esf" role="radiogroup" aria-label={t("revision.esfuerzoDe", { modelo: nombreDe(m) })}>
                           {o.niveles.map((n) => (

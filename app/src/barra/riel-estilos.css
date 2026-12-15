@@ -1031,76 +1031,16 @@
 .lista .fila .pal[data-caido="murio"] {
   color: var(--fallo-texto);
 }
-/* Modelo y esfuerzo («Sonnet high»): texto gris sin caja, no pide nada. No cede: el título se corta antes. En la barra angosta, la inicial («S high»); la
-   forma larga queda para el lector de pantalla. */
+/* La marca del modelo (MarcaModelo.tsx, compacta): texto gris sin caja, no pide nada. No cede: el título se corta antes. En la barra angosta
+   la palabra del esfuerzo pasa al tooltip y al `aria-label` (la regla vive en `ui/marca-modelo.css`). */
 .lista .fila .chip-mod {
   display: inline-flex;
   height: 1rem;
   flex: none;
   align-items: center;
-  gap: var(--esp-1);
   color: var(--apagado);
   font-size: var(--letra-2);
   white-space: nowrap;
-}
-.lista .fila .chip-mod .mf {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: none;
-  color: var(--familia-otro);
-}
-.lista .fila .chip-mod .mf[data-familia="opus"] {
-  color: var(--familia-opus);
-}
-.lista .fila .chip-mod .mf[data-familia="sonnet"] {
-  color: var(--familia-sonnet);
-}
-.lista .fila .chip-mod .mf[data-familia="haiku"] {
-  color: var(--familia-haiku);
-}
-.lista .fila .chip-mod .mf[data-familia="fable"] {
-  color: var(--familia-fable);
-}
-/* Los logos (Fable, Codex, Gemini, Claude por Google) necesitan más cuerpo que las formas para leerse. */
-.lista .fila .chip-mod .mf[data-familia="fable"],
-.lista .fila .chip-mod .logo-motor {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-.lista .fila .chip-mod .logo-motor[data-logo="agy"] {
-  width: 0.9375rem;
-  height: 0.9375rem;
-}
-.lista .fila .chip-mod .mc-c {
-  display: none;
-}
-.lista[data-estrecha] .fila .chip-mod {
-  position: relative;
-}
-.lista[data-estrecha] .fila .chip-mod .mc-c {
-  display: inline;
-}
-.lista[data-estrecha] .fila .chip-mod .mc-l {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-@container (max-width: 18.75rem) {
-  .acople-panel-cuerpo .lista .fila .chip-mod {
-    position: relative;
-  }
-  .acople-panel-cuerpo .lista .fila .chip-mod .mc-c {
-    display: inline;
-  }
-  .acople-panel-cuerpo .lista .fila .chip-mod .mc-l {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 .lista .fila .chip-at {
   height: 1rem;
@@ -1176,10 +1116,6 @@
 .lista .fila.lider:is([data-caido], [data-calmo]:has(.cache[data-frio])):not([data-activa], [data-atencion], [data-espera-tu]) :is(.chip-mod, .cuando),
 .lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) :is(.chip-mod, .cuando) {
   color: var(--txt-4);
-}
-.lista .fila.lider:is([data-caido], [data-calmo]:has(.cache[data-frio])):not([data-activa], [data-atencion], [data-espera-tu]) .chip-mod .mf,
-.lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) .chip-mod .mf {
-  color: var(--familia-otro);
 }
 /* El que se está viendo: se encuentra de un vistazo aunque la lista sea larga. Fondo de mosaico, barra gruesa a la izquierda con el
    color de su carpeta (no es color de estado) y el nombre en negrita. */
