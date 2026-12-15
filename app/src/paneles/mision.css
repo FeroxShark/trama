@@ -183,7 +183,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 .ms-turno-mas {
   color: var(--txt-4);
@@ -193,39 +193,6 @@
   margin-left: auto;
   font-size: var(--letra-4);
   text-align: center;
-}
-.ms-preguntas {
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-2);
-}
-.ms-pregunta {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--esp-1);
-}
-.ms-pregunta[data-s="espera"] {
-  border-color: var(--decision-borde);
-  background: var(--decision-fondo);
-}
-.ms-pregunta .ms-tit {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--esp-2);
-}
-.ms-pregunta .ms-tit > svg {
-  flex: none;
-  margin-top: 0.1875rem;
-  color: var(--decision-texto);
-}
-.ms-carta-cab {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--esp-2);
-}
-.ms-carta-cab p {
-  flex: 1;
 }
 .ms-tit {
   color: var(--txt-1);
@@ -237,32 +204,6 @@
   color: var(--txt-4);
   font-size: var(--letra-3);
   line-height: 1.4;
-}
-/* En la tarjeta de una pregunta, el porqué en un renglón: mandan la pregunta y sus botones. */
-.ms .ms-pregunta .ms-meta .ms-recorte {
-  -webkit-line-clamp: 1;
-}
-.ms-ops {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--esp-2);
-  margin-top: var(--esp-1-5);
-}
-.ms .ms-op {
-  height: auto;
-  min-height: var(--alto-capsula);
-  max-width: 100%;
-  padding-block: var(--esp-1);
-  line-height: 1.25;
-  text-align: left;
-  white-space: normal;
-}
-.ms .ms-op[data-sugerida] {
-  border-color: var(--aviso);
-}
-.ms-op small {
-  color: var(--decision-texto);
-  font-size: var(--letra-2);
 }
 .ms-link {
   flex: none;

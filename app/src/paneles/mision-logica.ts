@@ -277,6 +277,24 @@ export function pendientesDelChat(pide: readonly PedidoMin[]): PendienteChat[] {
   });
 }
 
+/** Cuántos renglones muestra «Tu turno»; el resto se cuenta en «N más». */
+export const TOPE_TURNO = 3;
+/** Un renglón de «Tu turno»: `abierto` es el líder de terminal que pide algo sin decir qué. */
+export type RenglonTurno = { clave: string; tipo: PendienteChat["tipo"] | "abierto"; texto: string | null };
+
+/**
+ * Lo que la persona tiene que contestar, en orden: primero lo del chat (preguntas, permisos y planes), después un líder que pide sin detalle
+ * y al final las preguntas del tablero de este chat. Devuelve hasta `tope` renglones y cuántos quedaron sin mostrar.
+ */
+export function renglonesDeTurno(chat: readonly PendienteChat[], tablero: readonly PreguntaEspera[], sinDetalle = false, tope = TOPE_TURNO): { visibles: RenglonTurno[]; resto: number } {
+  const todos: RenglonTurno[] = [
+    ...chat,
+    ...(sinDetalle && chat.length === 0 ? [{ clave: "abierto", tipo: "abierto" as const, texto: null }] : []),
+    ...tablero.map((p) => ({ clave: `tablero:${p.id}`, tipo: "pregunta" as const, texto: p.texto })),
+  ];
+  return { visibles: todos.slice(0, Math.max(0, tope)), resto: Math.max(0, todos.length - Math.max(0, tope)) };
+}
+
 /** Cuántas cosas espera de cada clase: las del chat y las preguntas del tablero. `sinDetalle`: el líder dice que pide algo y no se sabe qué (uno de terminal). */
 export function contarEspera(chat: readonly PendienteChat[], preguntasTablero: number, sinDetalle = false): Espera {
   const n = (t: PendienteChat["tipo"]) => chat.filter((x) => x.tipo === t).length;

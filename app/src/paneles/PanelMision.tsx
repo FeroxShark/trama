@@ -5,10 +5,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, use
 import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, CircleSlash, FolderOpen, Hand, Hourglass, LoaderCircle, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuentePaneles } from "../datos/paneles";
-import { fuenteTablero } from "../datos/fuenteTablero";
 import { useTableroVivo } from "../datos/tablero-vivo";
 import { leerSesion, SESION_VACIA, type SesionLider } from "../datos/sesion";
-import type { Item as ItemTablero, ItemId } from "../datos/tablero";
+import type { Item as ItemTablero } from "../datos/tablero";
 import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
@@ -22,13 +21,12 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, guardarContextoAbierto, imagenesDelChat, inicioMision, leerContextoAbierto, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, toqueDeshacer, totalEspera, tramo, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type Tarea, type Tramo } from "./mision-logica";
+import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, guardarContextoAbierto, imagenesDelChat, inicioMision, leerContextoAbierto, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, toqueDeshacer, totalEspera, tramo, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type Tarea, type Tramo } from "./mision-logica";
 import { enCurso, suscribir } from "../hilo/vivo";
 import { fuente } from "../datos/fuente";
 import { Visor } from "../hilo/Imagenes";
 import { urlDe } from "../hilo/adjuntos";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { opcionesDe } from "./panel-tablero-logica";
 import { PanelContexto } from "./PanelContexto";
 import "./mision.css";
 
@@ -36,11 +34,8 @@ import "./mision.css";
 const RELEER_MS = 8000;
 /** Cuánto queda pedido el segundo toque de «Deshacer». */
 const ARMADO_MS = 5000;
-/** Cuántas preguntas se ven a la vez: el resto está en el tablero del proyecto. */
-const PREGUNTAS = 2;
 
 type Vista = "mision" | "cupo" | "tablero";
-type Contestada = { item: ItemTablero; texto: string };
 
 export type PropsMision = {
   lider: Lider | null;
@@ -166,7 +161,6 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
                 mision={mision}
                 preguntas={preguntas}
                 otras={otras}
-                releerTablero={tablero.releer}
                 errorTablero={tablero.error}
                 ahora={ahora}
                 contexto={
@@ -343,7 +337,6 @@ function Contenido({
   mision,
   preguntas,
   otras,
-  releerTablero,
   errorTablero,
   ahora,
   contexto,
@@ -357,7 +350,6 @@ function Contenido({
   preguntas: ItemTablero[];
   /** Las que ya estaban en el tablero: sólo se cuentan. */
   otras: ItemTablero[];
-  releerTablero: () => void;
   errorTablero: string | null;
   ahora: number;
   contexto: ReactNode;
@@ -369,9 +361,6 @@ function Contenido({
     (f) => suscribir(lider.id, f),
     () => enCurso(lider.id),
   );
-  const [ocupados, setOcupados] = useState<ReadonlySet<ItemId>>(new Set());
-  const [contestadas, setContestadas] = useState<readonly Contestada[]>([]);
-  const [falla, setFalla] = useState<string | null>(null);
   const [verHechas, setVerHechas] = useState(false);
   const [verWorkers, setVerWorkers] = useState(false);
   const [visor, setVisor] = useState<number | null>(null);
@@ -382,46 +371,14 @@ function Contenido({
   const idListaWorkers = useId();
   const idListaHechas = useId();
 
-  const tocarPregunta = async (id: ItemId, accion: () => Promise<void>, despues: () => void) => {
-    if (ocupados.has(id)) return;
-    setOcupados((s) => new Set(s).add(id));
-    setFalla(null);
-    try {
-      await accion();
-      despues();
-      releerTablero();
-    } catch (e) {
-      setFalla(t("ptab.error.accion", { motivo: mensaje(e) }));
-    } finally {
-      setOcupados((s) => {
-        const n = new Set(s);
-        n.delete(id);
-        return n;
-      });
-    }
-  };
-  const contestar = (item: ItemTablero, opcion: string, texto: string) =>
-    tocarPregunta(
-      item.id,
-      () => fuenteTablero.responder(item.id, { tipo: "pregunta", opcion }),
-      () => setContestadas((l) => [...l.filter((c) => c.item.id !== item.id), { item, texto }]),
-    );
-  const cambiar = (item: ItemTablero) =>
-    tocarPregunta(
-      item.id,
-      () => fuenteTablero.responder(item.id, null),
-      () => setContestadas((l) => l.filter((c) => c.item.id !== item.id)),
-    );
-
   // --- Tu turno: lo que hay que contestar en el chat y las preguntas del tablero ---
-  const abiertas = preguntas.filter((p) => !contestadas.some((c) => c.item.id === p.id));
-  // Lo que no sale como tarjeta: lo suyo que no entra y lo que ya estaba en el tablero.
-  const afuera = [...abiertas.slice(PREGUNTAS), ...otras.filter((p) => !contestadas.some((c) => c.item.id === p.id))];
+  // Las preguntas del tablero de este chat se cuentan acá; las de otros chats, sólo en el enlace de abajo.
   const delChat = useMemo(() => pendientesDelChat(vivo.pide), [vivo.pide]);
   // Un líder de terminal dice que pide algo y no se sabe qué: se cuenta una cosa y se lleva a su ventana.
   const sinDetalle = !!(lider.pide || lider.espera?.motivo === "pide") && delChat.length === 0;
-  const espera = contarEspera(delChat, abiertas.length, sinDetalle);
-  const hayTurno = totalEspera(espera) > 0 || contestadas.length > 0;
+  const espera = contarEspera(delChat, preguntas.length, sinDetalle);
+  const hayTurno = totalEspera(espera) > 0;
+  const turno = useMemo(() => renglonesDeTurno(delChat, preguntas.map((p) => ({ id: String(p.id), texto: titulo(p) })), sinDetalle), [delChat, preguntas, sinDetalle]);
 
   // --- La franja ---
   const marcha = mision.marcha;
@@ -454,68 +411,39 @@ function Contenido({
           {t("ptab.errorLeer", { motivo: errorTablero })}
         </p>
       ) : null}
-      {falla ? (
-        <p className="ms-aviso" role="alert">
-          {falla}
-        </p>
-      ) : null}
 
       {/* Las secciones 2 a 5 comparten una sola superficie: la del panel, con aire entre ellas. */}
       <div className="ms-hoja">
         {hayTurno ? (
           <section className="ms-sec" aria-labelledby={idTurno}>
             <h4 id={idTurno}>{t("mision.turno")}</h4>
-            {delChat.length || sinDetalle ? (
-              <div className="ms-turno isla">
-                <ul className="ms-turno-lista">
-                  {delChat.slice(0, 3).map((x) => (
-                    <li key={x.clave}>
-                      {x.tipo === "pregunta" ? <CircleHelp size={14} strokeWidth={2} aria-hidden /> : <ShieldQuestion size={14} strokeWidth={2} aria-hidden />}
-                      <span>
-                        {x.tipo === "pregunta"
-                          ? (x.texto ?? t("mision.que.pregunta", { n: 1 }))
+            <div className="ms-turno isla">
+              <ul className="ms-turno-lista">
+                {turno.visibles.map((x) => (
+                  <li key={x.clave}>
+                    {x.tipo === "pregunta" || x.tipo === "abierto" ? <CircleHelp size={14} strokeWidth={2} aria-hidden /> : <ShieldQuestion size={14} strokeWidth={2} aria-hidden />}
+                    <span>
+                      {x.tipo === "pregunta"
+                        ? (x.texto ?? t("mision.que.pregunta", { n: 1 }))
+                        : x.tipo === "abierto"
+                          ? t("mision.turno.abierto")
                           : x.tipo === "plan"
                             ? x.texto
                               ? t("mision.turno.plan", { que: x.texto })
                               : t("mision.turno.planSolo")
                             : t("mision.turno.permiso", { que: x.texto ?? "?" })}
-                      </span>
-                    </li>
-                  ))}
-                  {sinDetalle ? (
-                    <li>
-                      <CircleHelp size={14} strokeWidth={2} aria-hidden />
-                      <span>{t("mision.turno.abierto")}</span>
-                    </li>
-                  ) : null}
-                  {delChat.length > 3 ? <li className="ms-turno-mas">{t("mision.turno.mas", { n: delChat.length - 3 })}</li> : null}
-                </ul>
-                <button type="button" className="capsula ms-responder" onClick={irAlChat}>
-                  {t("mision.turno.responder")}
-                </button>
-              </div>
-            ) : null}
-            <ol className="ms-preguntas">
-              {abiertas.slice(0, PREGUNTAS).map((p) => (
-                <Pregunta key={String(p.id)} p={p} ocupado={ocupados.has(p.id)} alContestar={contestar} />
-              ))}
-              {contestadas.map((c) => (
-                <li key={`c${c.item.id}`} className="ms-pregunta isla">
-                  <div className="ms-carta-cab">
-                    <p className="ms-tit">
-                      <Check size={14} strokeWidth={2.2} aria-hidden /> {titulo(c.item)}: {c.texto}
-                    </p>
-                    <button type="button" className="ms-link" disabled={ocupados.has(c.item.id)} onClick={() => void cambiar(c.item)}>
-                      {t("mision.cambiar")}
-                    </button>
-                  </div>
-                  <p className="ms-meta">{t("mision.contestada")}</p>
-                </li>
-              ))}
-            </ol>
-            {afuera.length ? (
-              <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(afuera.map((p) => p.proyecto.trim())).size > 1 ? TODOS : afuera[0]!.proyecto.trim())}>
-                {t("mision.masPreguntas", { n: afuera.length })}
+                    </span>
+                  </li>
+                ))}
+                {turno.resto > 0 ? <li className="ms-turno-mas">{t("mision.turno.mas", { n: turno.resto })}</li> : null}
+              </ul>
+              <button type="button" className="capsula ms-responder" onClick={irAlChat}>
+                {t("mision.turno.responder")}
+              </button>
+            </div>
+            {otras.length ? (
+              <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(otras.map((p) => p.proyecto.trim())).size > 1 ? TODOS : otras[0]!.proyecto.trim())}>
+                {t("mision.masPreguntas", { n: otras.length })}
               </button>
             ) : null}
           </section>
@@ -686,35 +614,6 @@ function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbr
           </span>
         </button>
       </Tooltip>
-    </li>
-  );
-}
-
-function Pregunta({ p, ocupado, alContestar }: { p: ItemTablero; ocupado: boolean; alContestar: (i: ItemTablero, opcion: string, texto: string) => void }) {
-  const ops = opcionesDe(p);
-  return (
-    <li className="ms-pregunta isla" data-s="espera">
-      <p className="ms-tit">
-        <CircleHelp size={14} strokeWidth={2} aria-hidden />
-        <Recortable texto={titulo(p)} />
-      </p>
-      {p.contexto.trim() ? (
-        <p className="ms-meta">
-          <Recortable texto={p.contexto.trim()} />
-        </p>
-      ) : null}
-      {ops.length ? (
-        <div className="ms-ops" role="group" aria-label={titulo(p)}>
-          {ops.map((o) => (
-            <button key={o.id} type="button" className="capsula ms-op" data-sugerida={o.sugerida ? "" : undefined} disabled={ocupado} onClick={() => alContestar(p, o.id, o.texto)}>
-              {o.texto}
-              {o.sugerida ? <small>{t("ptab.sugerida")}</small> : null}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="ms-meta">{t("ptab.sinBotones")}</p>
-      )}
     </li>
   );
 }

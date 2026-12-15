@@ -1,7 +1,7 @@
 // El panel «Misión» con palabras: la franja de estado, el caché, «Tu turno» y cómo se ordenan y se cuentan las tareas (mision-logica.ts).
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { armarTareas, contarEspera, estadoCache, estadoMision, imagenesDelChat, mismasImagenes, miniaturasDe, motivoCorto, pendientesDelChat, SIN_ESPERA, totalEspera, tramo, yaHecho, type Espera } from "../src/paneles/mision-logica.ts";
+import { armarTareas, contarEspera, estadoCache, estadoMision, imagenesDelChat, mismasImagenes, miniaturasDe, motivoCorto, pendientesDelChat, renglonesDeTurno, SIN_ESPERA, totalEspera, tramo, yaHecho, type Espera } from "../src/paneles/mision-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 
@@ -84,6 +84,24 @@ describe("«Tu turno»: lo que hay que contestar en el chat", () => {
     assert.deepEqual(contarEspera(pendientesDelChat([pregunta, plan, permiso]), 2), { preguntas: 4, permisos: 1, planes: 1, otros: 0 });
     assert.deepEqual(contarEspera([], 0, true), { preguntas: 0, permisos: 0, planes: 0, otros: 1 });
     assert.deepEqual(contarEspera(pendientesDelChat([permiso]), 0, true), { preguntas: 0, permisos: 1, planes: 0, otros: 0 });
+  });
+
+  test("renglones: lo del chat primero, después las del tablero, hasta 3 y el resto contado", () => {
+    const chat = pendientesDelChat([pregunta, plan, permiso]);
+    const tablero = [{ id: "7", texto: "¿Borro la rama vieja?" }, { id: "8", texto: "¿Publico?" }];
+    const r = renglonesDeTurno(chat, tablero);
+    assert.deepEqual(r.visibles.map((x) => x.clave), ["p1:0", "p1:1", "p2"]);
+    assert.equal(r.resto, 3);
+    const solo = renglonesDeTurno([], tablero);
+    assert.deepEqual(solo.visibles, [{ clave: "tablero:7", tipo: "pregunta", texto: "¿Borro la rama vieja?" }, { clave: "tablero:8", tipo: "pregunta", texto: "¿Publico?" }]);
+    assert.equal(solo.resto, 0);
+    assert.deepEqual(renglonesDeTurno(chat.slice(0, 1), tablero).visibles.map((x) => x.clave), ["p1:0", "tablero:7", "tablero:8"]);
+  });
+
+  test("renglones: un líder que pide sin detalle cuenta uno; sin nada, vacío", () => {
+    assert.deepEqual(renglonesDeTurno([], [], true), { visibles: [{ clave: "abierto", tipo: "abierto", texto: null }], resto: 0 });
+    assert.deepEqual(renglonesDeTurno(pendientesDelChat([permiso]), [], true).visibles.map((x) => x.tipo), ["permiso"]);
+    assert.deepEqual(renglonesDeTurno([], []), { visibles: [], resto: 0 });
   });
 });
 
