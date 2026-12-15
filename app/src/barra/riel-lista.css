@@ -1158,8 +1158,46 @@
 .riel[data-marco] .uso-cab .perfil-riel {
   left: calc(100% - 2.875rem);
 }
-.riel[data-marco] .pie button {
-  left: calc(0.5rem + var(--i) * (100% - 3rem) / (var(--n) - 1));
+/* El pie de la columna: una fila repartida a lo ancho (el mismo reparto de siempre, ahora en flujo para que crezca si lleva palabras) y, en
+   la columna ancha, la palabra de cada botón debajo de su ícono (`.pie-etq`); más angosta, sólo íconos. El contenedor es el pie mismo. */
+.riel[data-marco] .pie {
+  container: pie-riel / inline-size;
+  display: flex;
+  height: auto;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0 var(--esp-2);
+}
+.riel[data-marco] .pie button,
+.riel[data-marco] .pie button[data-actividad] {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 2rem;
+  min-height: 1.875rem;
+}
+@container pie-riel (min-width: 23.5rem) {
+  .riel[data-marco] .pie button,
+  .riel[data-marco] .pie button[data-actividad] {
+    width: auto;
+    min-width: 3.25rem;
+    height: auto;
+    align-content: center;
+    grid-auto-flow: row;
+    gap: var(--esp-0-5);
+    padding: var(--esp-1) var(--esp-1) var(--esp-1-5);
+  }
+  .riel[data-marco] .pie .pie-etq {
+    display: block;
+    color: var(--texto-3);
+    font-size: var(--letra-2);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .riel[data-marco] .pie button:is(:hover, [aria-pressed="true"]) .pie-etq {
+    color: var(--texto-2);
+  }
 }
 
 /* Con los dedos, 44 px también en el riel (va después de «ventana baja», que lo aprieta). */

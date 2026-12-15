@@ -2645,6 +2645,7 @@ export function Barra() {
             panel="privado"
             icono={privadoAbierto ? LockOpen : Lock}
             etq={tr(claveBotonPrivado(privadoAbierto))}
+            palabra={tr("pie.palabra.privado")}
             activo={panel === "privado"}
             actividad={actividadPrivado}
             alClic={() => alternarPanel("privado")}
@@ -2656,6 +2657,7 @@ export function Barra() {
             data-tip={puedeReportar(privadoAbierto) ? tr("reporte.boton") : tr("reporte.noPrivado")} data-panel="reporte" aria-pressed={reporte !== undefined}
             aria-disabled={!puedeReportar(privadoAbierto) || undefined} onClick={(e) => void abrirReporte(e.currentTarget)}>
             <Bug size={16} strokeWidth={1.8} />
+            <span className="pie-etq" aria-hidden="true">{tr("pie.palabra.reporte")}</span>
           </button>
         ) : null}
         {angosto ? (
@@ -3566,15 +3568,17 @@ function Filas({ items, virtual, fila }: { items: Item[]; virtual: boolean; fila
  * Arriba de la lista: "N falló" (coral) y "N esperan" (ámbar), sólo si hay alguno. Cada uno filtra la lista y abre el primero; otro clic quita el
  * filtro. Con ícono y palabra: el color no es lo único que lo dice.
  */
-type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; activo: boolean; alClic: () => void; n?: number; actividad?: EstadoActividad | null };
+type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; /** La palabra de abajo del ícono (columna ancha), si la etiqueta entera es larga. */ palabra?: string; activo: boolean; alClic: () => void; n?: number; actividad?: EstadoActividad | null };
 
-function BotonPie({ panel, icono: I, etq, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {
+function BotonPie({ panel, icono: I, etq, palabra, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {
   const nombre = actividad ? `${etq} · ${tr(CLAVE_ACTIVIDAD[actividad])}` : etq;
   useEffect(() => (actividad === "trabajando" ? latir() : undefined), [actividad]);
   return (
     <button type="button" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
       data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic}>
       <I size={16} strokeWidth={1.8} />
+      {/* La palabra sólo se ve con la columna ancha (consulta de contenedor en riel-lista.css); el nombre accesible es el de arriba. */}
+      <span className="pie-etq" aria-hidden="true">{palabra ?? etq}</span>
       {n > 0 ? (
         <span className="pie-n" aria-hidden="true">
           {cuentaCorta(n)}

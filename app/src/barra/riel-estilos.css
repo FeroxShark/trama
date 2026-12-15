@@ -201,6 +201,10 @@
   background: var(--capa-hover);
   color: var(--texto);
 }
+/* La palabra de cada botón: sólo la columna ancha la muestra (riel-lista.css, consulta de contenedor del pie); si no, sólo íconos. */
+.pie-etq {
+  display: none;
+}
 .riel .pie button[aria-pressed="true"] {
   background: var(--capa-tile);
   color: var(--texto);

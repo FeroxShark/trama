@@ -1155,6 +1155,8 @@ export const en = {
   "historial.noBorrado.fallo": "Could not send “{nombre}” to the trash: nothing was deleted.",
   "atajos.historial": "Open the chat history",
   "pie.mas": "More panels",
+  "pie.palabra.privado": "Private",
+  "pie.palabra.reporte": "Report",
   "reporte.boton": "Report a bug",
   "reporte.titulo": "Report a bug",
   "reporte.noPrivado": "Not available while Private is open",
