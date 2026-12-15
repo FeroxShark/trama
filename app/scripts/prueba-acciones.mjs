@@ -493,13 +493,13 @@ try {
     const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .v-ventana, .v-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
-    // La tabla trae una fila por motor conectado. Se miden las dos cifras de Claude, sin contar las barras ni el aviso.
-    const claude = [...document.querySelectorAll(".uso-riel .uso-renglon")].find((c) => c.querySelector(".uso-nom")?.textContent === "Claude");
-    const cifras = [...(claude?.querySelectorAll(".uso-dato .uso-n") ?? [])];
+    // El bloque es una fila de medidores (un botón `.med` por motor, con sus dos cifras: 5 h y semana). Se miden las dos cifras de Claude.
+    const claude = [...document.querySelectorAll(".cupos-riel .med")].find((c) => c.querySelector(".med-nombre")?.textContent === "Claude");
+    const cifras = [...(claude?.querySelectorAll(".med-cifras .med-n") ?? [])];
     return {
       usos: cifras.length,
       logo: !!document.querySelector(".riel-logo svg"),
-      botones: document.querySelectorAll(".cupos-riel .uso-riel").length,
+      botones: [...document.querySelectorAll(".cupos-riel button.med")].filter((c) => c.querySelector(".med-nombre")?.textContent === "Claude").length,
       desborda: [...desbordaRiel, ...vueloFuera, ...cajas.filter((e) => !entra(e)).map((e) => e.className)],
       texto: [...document.querySelectorAll(".v-nota")].map((e) => e.textContent).join(" | "),
       niveles: cifras.map((e) => e.dataset.nivel ?? "ok").join(","),
@@ -511,7 +511,7 @@ try {
     en((key, n) => {
       for (let i = 0; i < n; i++) document.querySelector(".acople-divisor").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     }, key, n);
-  ok(await clic(".cupos-riel .uso-riel"), "el bloque de uso abre el detalle de cupos");
+  ok(await clic(".cupos-riel .med"), "el medidor de Claude abre el detalle de cupos");
   ok(await hasta(() => document.querySelectorAll(".vuelo .v-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
   await rielQuieto();
   let cab = await en(cabecera);
@@ -532,7 +532,7 @@ try {
       path.join(tmp, "pa", "statusline", "s-uso-agotado.json"),
       JSON.stringify({ version: 1, ts: ahora, rate_limits: { five_hour: limite(74, 4 * 3600), seven_day: limite(100, 23 * 3600 + 50 * 60) } }),
     );
-    ok(await hasta(() => document.querySelectorAll('.uso-riel .uso-renglon .uso-n[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
+    ok(await hasta(() => document.querySelectorAll('.cupos-riel .med .med-n[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
     cab = await en(cabecera);
     ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
     ok(!cab.desborda.length, `sin cupo tampoco desborda con la barra en su mínimo: ${JSON.stringify(cab.desborda)}`);
@@ -572,15 +572,19 @@ try {
   ok((await prefsCon((p) => p.fuente === "inter" && p.mono === "jetbrains"))?.mono === "jetbrains", "preferencias.json vuelve al default");
   // --- Mensajes tiernos (B17): prendidos por default; Ajustes los apaga al toque y a preferencias.json ---
   // B17 (CONVENCIONES.md, «Frase tierna»): el worker que corre lleva su frase en la fila, antes del tiempo y en una sola línea (28 px).
+  // Sin buscar, el worker que corre vive en la isla de «Calientes» de su líder, que lo dice en palabras (sin frase tierna: es a propósito).
+  // La fila de la lista, la que lleva la frase, sale buscando al líder (buscando no hay «Calientes»).
+  await buscar("ana-prueba");
   ok(
     await hasta(() => {
-      const f = document.querySelector("[data-fila] .tierno-fila");
+      const f = document.querySelector(".arbol [data-fila] .tierno-fila");
       const fila = f?.closest("[data-fila]");
       const c = fila?.querySelector(".cuando");
       return !!f && !!c && f.textContent.trim() !== "" && !f.textContent.includes("*") && !!(f.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) && fila.querySelector(".fila").getBoundingClientRect().height <= 30;
     }, "la fila de un worker que corre lleva su frase tierna"),
     "la fila de un worker que corre lleva su frase tierna, antes del tiempo y en una línea (B17)",
   );
+  await buscar("");
   ok(await elegir('[data-opc="ajustes.tiernos"]', 0, "Apagados"), "se apagan los mensajes tiernos");
   let prefsTiernos;
   for (let i = 0; i < 30 && prefsTiernos !== false; i++) {
