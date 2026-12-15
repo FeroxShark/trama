@@ -161,7 +161,7 @@ El trabajo de cada turno del líder queda plegado en un renglón. En vivo muestr
 
 ## Marca única del modelo
 
-Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en `src/ui/marca-modelo.ts`, CSS en `src/ui/marca-modelo.css`; `tests/marca-modelo.test.ts`). De izquierda a derecha: **logo del fabricante, nombre corto con su versión, cuatro barritas de esfuerzo y la palabra del esfuerzo** («Fable 5.2 ▂▃▅▇ xhigh»). Reemplaza a las figuras de color por familia (rombo, círculo, triángulo, cuadrado), al nombre solo, al logo solo y al esfuerzo como texto suelto: **no se vuelven a dibujar.**
+Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en `src/ui/marca-modelo.ts`, CSS en `src/ui/marca-modelo-estilos.css`; `tests/marca-modelo.test.ts`). De izquierda a derecha: **logo del fabricante, nombre corto con su versión, cuatro barritas de esfuerzo y la palabra del esfuerzo** («Fable 5.2 ▂▃▅▇ xhigh»). Reemplaza a las figuras de color por familia (rombo, círculo, triángulo, cuadrado), al nombre solo, al logo solo y al esfuerzo como texto suelto: **no se vuelven a dibujar.**
 
 - Barritas: `low` 1, `medium` 2, `high` 3, `xhigh` 4; `max` las cuatro llenas y la palabra «max». Siempre son cuatro, de ancho fijo: el nivel no mueve el renglón.
 - Logo: Anthropic, OpenAI, Google, la «G» con Anthropic (`agy`) u OpenCode; un modelo sin fabricante conocido (local, gratuito) lleva el ícono genérico, nunca un hueco.

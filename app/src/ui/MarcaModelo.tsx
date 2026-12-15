@@ -1,11 +1,11 @@
 // La marca única de un modelo, igual en toda la app: logo del fabricante, nombre corto, cuatro barritas de esfuerzo y la palabra del esfuerzo.
 // Dos tamaños: `compacto` (filas de la lista, líneas de actividad) y `normal` (cabecera, compositor). El esfuerzo nunca se lee sólo por las
 // barritas: la palabra va al lado y, en el compacto cuando no entra, queda en el tooltip y en el `aria-label`. Las barritas tienen ancho fijo.
-// La lógica (fabricante, nombre, barritas llenas) es de `marca-modelo.ts`; el CSS, de `marca-modelo.css`.
+// La lógica (fabricante, nombre, barritas llenas) es de `marca-modelo.ts`; el CSS, de `marca-modelo-estilos.css`.
 import { Logo } from "../hilo/Logos";
 import { t } from "../i18n";
 import { BARRITAS, marcaModelo, type Fabricante } from "./marca-modelo";
-import "./marca-modelo.css";
+import "./marca-modelo-estilos.css";
 
 const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", generico: "local" } as const satisfies Record<Fabricante, string>;
 
