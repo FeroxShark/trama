@@ -48,6 +48,17 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+/* Una ruta del título con sus íconos (abrir, carpeta, copiar) no se parte, y el signo que sigue (el punto) queda pegado al último ícono. */
+.tp-q .ruta-linea {
+  white-space: nowrap;
+}
+.tp-q .ruta-linea::after {
+  content: "\2060";
+}
+.tp-q .ruta-carpeta {
+  max-width: 100%;
+  white-space: normal;
+}
 .tp-n {
   flex: none;
   color: var(--texto-6);
