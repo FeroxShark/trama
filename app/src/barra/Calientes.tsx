@@ -14,7 +14,7 @@ import type { Item } from "./arbol";
 import { quedan, type Caliente } from "./calientes-logica";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, tipoDe } from "./piezas";
-import "./calientes.css";
+import "./calientes-islas.css";
 
 type Props = {
   items: readonly Caliente[];
