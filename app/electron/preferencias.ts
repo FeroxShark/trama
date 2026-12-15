@@ -76,6 +76,8 @@ export type Preferencias = {
   tiernos?: boolean;
   terminalAgentes?: TerminalAgentes;
   avisarEspera?: boolean;
+  /** `vidrio`: la ventana translúcida (vidrio.ts); sin el campo, según la sesión (prendida con Hyprland). Se aplica al reiniciar. */
+  vidrio?: boolean;
   avisarWorkers?: boolean;
   /** `avisoLider`: cómo se avisa al líder de un worker que termina (avisos-worker.ts); sin el campo, al terminar la tanda. */
   avisoLider?: ModoAvisoLider;
@@ -115,6 +117,7 @@ function desde(j: {
   tiernos?: unknown;
   terminalAgentes?: unknown;
   avisarEspera?: unknown;
+  vidrio?: unknown;
   avisarWorkers?: unknown;
   avisoLider?: unknown;
   cacheVencida?: unknown;
@@ -140,6 +143,7 @@ function desde(j: {
   if (typeof j.tiernos === "boolean") p.tiernos = j.tiernos;
   if (esTerminalAgentes(j.terminalAgentes)) p.terminalAgentes = j.terminalAgentes;
   if (typeof j.avisarEspera === "boolean") p.avisarEspera = j.avisarEspera;
+  if (typeof j.vidrio === "boolean") p.vidrio = j.vidrio;
   if (typeof j.avisarWorkers === "boolean") p.avisarWorkers = j.avisarWorkers;
   if (esAvisoLider(j.avisoLider)) p.avisoLider = j.avisoLider;
   if (esPrefCache(j.cacheVencida) && j.cacheVencida !== "preguntar") p.cacheVencida = j.cacheVencida;
@@ -284,6 +288,23 @@ export async function guardarAvisarEspera(si: unknown) {
   const p = await leerPreferencias();
   if ((p.avisarEspera !== false) === si) return;
   p.avisarEspera = si;
+  await guardar(p);
+}
+
+/** La ventana translúcida elegida, síncrona: la lee main.ts al crear la ventana. `undefined`: sin elegir. */
+export function vidrioGuardado(): boolean | undefined {
+  try {
+    return (prefs ?? desde(JSON.parse(readFileSync(ARCHIVO, "utf8")))).vidrio;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function guardarVidrio(si: unknown) {
+  if (typeof si !== "boolean") return;
+  const p = await leerPreferencias();
+  if (p.vidrio === si) return;
+  p.vidrio = si;
   await guardar(p);
 }
 

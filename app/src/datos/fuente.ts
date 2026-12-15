@@ -122,6 +122,7 @@ export interface Fuente {
   guardarTiernos(si: boolean): void;
   /** La notificación de "te espera" (Ajustes), en el mismo archivo. */
   guardarAvisarEspera(si: boolean): void;
+  guardarVidrio(si: boolean): void;
   guardarAvisarWorkers(si: boolean): void;
   /** La terminal de los agentes en Windows (Ajustes > General): PowerShell o Git Bash. */
   guardarTerminalAgentes(t: "powershell" | "gitbash"): void;
@@ -2082,6 +2083,7 @@ const fija: Fuente = {
   guardarApariencia() {},
   guardarTiernos() {},
   guardarAvisarEspera() {},
+  guardarVidrio() {},
   guardarAvisarWorkers() {},
   guardarTerminalAgentes() {},
   guardarAvisoLider() {},
@@ -2990,6 +2992,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   guardarAvisarEspera(si) {
     void m.preferencias.avisarEspera(si).catch(() => {});
+  },
+  guardarVidrio(si) {
+    void m.preferencias.vidrio(si).catch(() => {});
   },
   guardarConsumo(si) {
     void m.preferencias.consumo(si).catch(() => {});

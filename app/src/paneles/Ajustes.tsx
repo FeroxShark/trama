@@ -24,7 +24,8 @@ import { VolverVersion } from "./AjustesVolver";
 import { Proyectos } from "./AjustesProyectos";
 import { alCambiarCorrector, cambiarCorrector, corrector as correctorPref } from "./ajustes-corrector";
 import { alCambiarAplicarAuto, aplicarAuto, cambiarAplicarAuto } from "./aplicar-auto";
-import { IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcLetra, IcTiernos, IcTipografia } from "../ui/iconos";
+import { Interruptor } from "../ui/componentes";
+import { IcApariencia, IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcLetra, IcTiernos, IcTipografia } from "../ui/iconos";
 import { carcasaActualiza } from "../carcasa";
 import { Carcasa } from "./AjustesCarcasa";
 import { Novedades } from "./AjustesNovedades";
@@ -36,6 +37,7 @@ import { useIdioma } from "../i18n/react";
 import { enOtros, Fijo } from "../i18n/Fijo";
 import { cambiarTiernos } from "../hilo/tierno-logica";
 import { useTiernos } from "../hilo/Tierno";
+import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioSoportado } from "../vidrio";
 import { alCambiarAvisarEspera, avisarEspera, cambiarAvisarEspera } from "../espera";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "../hilo/cache-eleccion";
 import { esPrefCache } from "../../electron/cache-pregunta";
@@ -74,9 +76,17 @@ const opcionesFuente = (fuentes: readonly Fuente[]): Opcion[] =>
 /** Tamaño de letra y fuentes: se aplican al toque a toda la app y se guardan en preferencias.json. */
 function Apariencia() {
   const a = useSyncExternalStore(alCambiarApariencia, apariencia);
+  const vidrio = useSyncExternalStore(alCambiarVidrio, vidrioElegido);
   return (
     <>
       <AjustesTema Dato={Dato} />
+      {vidrioSoportado ? (
+        <DatoConTexto nombre="ajustes.vidrio" que="ajustes.vidrioQue" icono={<IcApariencia {...ICONO} />}>
+          <div className="pn-sel">
+            <Interruptor activo={vidrio} aria-label={t("ajustes.vidrio")} alCambiar={elegirVidrio} />
+          </div>
+        </DatoConTexto>
+      ) : null}
       <Dato nombre="ajustes.letra" que="ajustes.letraQue" icono={<IcLetra {...ICONO} />}>
         <div className="pn-letra" role="radiogroup" aria-label={t("ajustes.letra")}>
           {LETRAS.map((n) => (
@@ -120,6 +130,12 @@ function Apariencia() {
       </Dato>
     </>
   );
+}
+
+/** La ventana translúcida: se guarda al toque, pero la ventana se crea al abrir (se aplica al reiniciar). */
+function elegirVidrio(si: boolean) {
+  cambiarVidrio(si);
+  fuente.guardarVidrio(si);
 }
 
 /** La notificación de "te espera": igual, al toque y a preferencias.json. */

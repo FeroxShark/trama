@@ -42,6 +42,7 @@
     ["preferencias:apariencia","invoke"],
     ["preferencias:tiernos","invoke"],
     ["preferencias:avisarEspera","invoke"],
+    ["preferencias:vidrio","invoke"],
     ["preferencias:avisarWorkers","invoke"],
     ["preferencias:terminalAgentes","invoke"],
     ["preferencias:avisoLider","invoke"],

@@ -2385,6 +2385,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "espera.varios": "{n} líderes te esperan",
   "ajustes.avisarEspera": "Avisar cuando un líder te espera",
   "ajustes.avisarEsperaQue": "Una notificación de escritorio cuando un líder termina o te pregunta algo y trama no es la ventana en la que estás. Una por líder y por turno; al tocarla se abre esa conversación.",
+  "ajustes.vidrio": "Ventana translúcida",
+  "ajustes.vidrioQue": "El desenfoque lo pone el sistema. Se aplica al reiniciar Trama.",
   "ajustes.avisarWorkers": "Si un worker falla",
   "ajustes.avisarWorkersQue": "Una notificación de escritorio (y en el celular, si lo conectaste y diste permiso) cuando un worker falla, se cuelga o se queda sin cupo, y cuando terminan todos los de una tanda. Un worker que termina bien sólo suma un punto en la bandeja. El líder que lo lanzó se entera siempre, con esto prendido o no.",
   "ajustes.avisoLider": "Avisar al líder",

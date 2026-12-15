@@ -39,6 +39,7 @@
 #                    con `modelo`, HILOS_VARIANTE=sin-cupo: el selector con las cinco columnas, Google con Claude/GPT y Argon sin cupo, Gemini Flash con poco cupo, OpenCode gratis agotado, y Argon elegido (la marca del chip)
 #                    con `lider-avisos`, HILOS_VARIANTE=seguir-con: «Seguir con otro modelo» (#1791) abierto; sin variante, el botón en la línea del límite de uso
 #   ej: scripts/captura.sh hover
+#   VIDRIO=/ruta/img  fuerza `<html data-vidrio="si">` y pinta esa imagen desenfocada detrás de la raíz (un escritorio de fondo; sólo en capturas)
 #   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.
 #
 # Deja bench-resultados/captura/[<DIR>/]<estado>.png (esa carpeta no va al repo). Requiere el build: `npm run build`
@@ -82,6 +83,13 @@ trap 'rm -rf "$casa"' EXIT
 camino="$(printf %s "$PATH" | tr ':' '\n' | grep -v "^$HOME\(/\|$\)" | paste -sd: || true)"
 # La app lee de motor/ (fuera de app/): los topes de Go (motor/opencode/go-topes.{json,mjs}, electron/opencode-go.ts). Esa carpeta del checkout es lo que se permite además de app/.
 motor="$(cd "$raiz/.." && pwd)/motor"
+# VIDRIO=/ruta/a/imagen: se copia a la casa de prueba (la app nunca lee el home de verdad) y el main la pasa a la página.
+vidrio_env=()
+if [[ -n "${VIDRIO:-}" ]]; then
+  [[ -f "$VIDRIO" ]] || { echo "VIDRIO: no existe $VIDRIO"; exit 1; }
+  cp "$VIDRIO" "$casa/vidrio-fondo.${VIDRIO##*.}"
+  vidrio_env=(HILOS_VIDRIO="$casa/vidrio-fondo.${VIDRIO##*.}")
+fi
 set +e
 tam_def="1920 1200"
 [[ "$estado" == acople-angosto* ]] && tam_def="1425 1200"
@@ -89,7 +97,7 @@ tam_def="1920 1200"
 env -u CLAUDE_CONFIG_DIR -u PA_STATE -u PROYECTOS_REGISTRY -u TABLERO_DIR -u TABLERO_VISTA \
   HOME="$casa" XDG_CONFIG_HOME="$casa/.config" XDG_DATA_HOME="$casa/.local/share" XDG_CACHE_HOME="$casa/.cache" XDG_STATE_HOME="$casa/.local/state" \
   PATH="$camino" HILOS_STATE="$casa/estado" HILOS_PERFIL="$casa/perfil" HILOS_AISLAR_PERMITE="$motor${HILOS_AISLAR_PERMITE:+:$HILOS_AISLAR_PERMITE}" \
-  HILOS_CAPTURA="$estado" HILOS_CAPTURA_PNG="$out" HILOS_TAM="${TAM:-$tam_def}" HILOS_ESCALA="${ESCALA:-1.5}" HILOS_IDIOMA="${HILOS_IDIOMA:-es}" "$@" \
+  HILOS_CAPTURA="$estado" HILOS_CAPTURA_PNG="$out" HILOS_TAM="${TAM:-$tam_def}" HILOS_ESCALA="${ESCALA:-1.5}" HILOS_IDIOMA="${HILOS_IDIOMA:-es}" ${vidrio_env[@]+"${vidrio_env[@]}"} "$@" \
   timeout 15 "$bin" "$raiz" 2>"$casa/err" >/dev/null
 rc=$?
 set -e

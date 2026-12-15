@@ -81,12 +81,26 @@
           if (ac) ponerAcento(ac);
         }
         root.setAttribute("data-tema", t);
+        // Ventana translúcida: lo dice el main (la ventana se creó transparente); sin la query, no hay atributo.
+        if (q.get("vidrio") === "si") {
+          root.setAttribute("data-vidrio", "si");
+          // Sólo en capturas (VIDRIO=ruta): la imagen de un escritorio, desenfocada, detrás de la raíz.
+          var img = q.get("vidrioimg");
+          if (img) {
+            var fondo = document.createElement("div");
+            fondo.setAttribute("aria-hidden", "true");
+            fondo.style.cssText = "position:fixed;inset:-5%;z-index:-1;background:center/cover no-repeat url(\"" + img.replace(/["\\]/g, "") + "\");filter:blur(28px) saturate(1.1)";
+            root.appendChild(fondo);
+          }
+        }
       })();
     </script>
     <style>
       html, body { background: #08080a; margin: 0; }
       html[data-tema="claro"], html[data-tema="claro"] body { background: #e9ecf1; }
       html[data-tema="mio"], html[data-tema="mio"] body { background: var(--fondo, #08080a); }
+      /* Ventana transparente: nada de fondo liso antes del primer pintado (el tinte de los paneles lo pone el CSS de la piel). */
+      html[data-vidrio="si"][data-tema], html[data-vidrio="si"][data-tema] body { background: transparent; }
     </style>
   </head>
   <body>

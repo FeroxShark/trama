@@ -104,6 +104,7 @@ export const ITEMS: readonly Item[] = [
 
   { cat: "general", nombre: "ajustes.idioma", que: "ajustes.idiomaQue", sin: "language english espanol ingles spanish traduccion idioma" },
   { cat: "general", nombre: "ajustes.tema", que: "ajustes.temaQue", sin: "theme tema color colores oscuro dark claro light sistema system modo apariencia appearance grafito graphite tinta ink carbon charcoal shell catppuccin tokyo gruvbox nord rosepine dracula contraste contrast daltonismo mio personalizado" },
+  { cat: "general", nombre: "ajustes.vidrio", que: "ajustes.vidrioQue", sin: "translucida translucent transparente transparent vidrio glass blur desenfoque escritorio desktop ventana window hyprland acrilico acrylic mica" },
   { cat: "general", nombre: "ajustes.acento", que: "ajustes.acentoQue", sin: "accent acento color colors highlight primario boton focus foco muestra swatch paleta palette" },
   { cat: "general", nombre: "ajustes.temaMio", que: "ajustes.temaMioQue", sin: "custom tema personalizado mio theme builder paleta palette fondo background superficie surface texto text contraste contrast" },
   { cat: "general", nombre: "ajustes.letra", que: "ajustes.letraQue", sin: "tamano size texto text zoom font fuente grande chico letra" },

@@ -249,6 +249,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "preferencias:apariencia": "local",
   "preferencias:tiernos": "local",
   "preferencias:avisarEspera": "local",
+  "preferencias:vidrio": "local",
   "preferencias:avisarWorkers": "local",
   "preferencias:terminalAgentes": "local",
   "preferencias:avisoLider": "local",

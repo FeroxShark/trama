@@ -2396,6 +2396,8 @@ export const en = {
   "espera.pide": "It's asking for a permission or an answer",
   "espera.uno": "1 leader is waiting for you",
   "espera.varios": "{n} leaders are waiting for you",
+  "ajustes.vidrio": "Translucent window",
+  "ajustes.vidrioQue": "Blur comes from your system. Applies after restarting Trama.",
   "ajustes.avisarEspera": "Notify when a leader waits for you",
   "ajustes.avisarEsperaQue": "A desktop notification when a leader finishes or asks something and trama is not the window you're on. One per leader and per turn; clicking it opens that conversation.",
   "ajustes.avisarWorkers": "Notify when a worker fails",

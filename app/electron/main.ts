@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { armarBench } from "./bench.js";
 import { armarBandeja, type Bandeja } from "./bandeja.js";
 import { armarCorrector } from "./corrector.js";
@@ -31,6 +32,8 @@ import { acomodar, crearGuardadoVolver, guardarVolver, leerVolver, lugarDeVentan
 import { silencio } from "./log.js";
 import { empezar, enMarcha, marcar, type Corrida } from "./reinicio-marcas.js";
 import { aplicarWayland } from "./wayland.js";
+import { opcionesVidrio, ventanaTranslucida } from "./vidrio.js";
+import { vidrioGuardado } from "./preferencias.js";
 import { prepararComandos } from "./comandos-instalar.js";
 import { reiniciarVentana } from "./reiniciar-ventana.js";
 
@@ -212,8 +215,17 @@ let llegaDeReinicio = false;
 let guardando: Promise<void> = Promise.resolve();
 
 /** Carga el frontend en la ventana; `extra` va en la query (`cartel=<detalle>`: sólo el cartel de error, sin la app). */
+/** El estado real de la ventana: si se creó transparente (vidrio.ts). La página lo pone en `<html data-vidrio="si">` antes del primer pintado. */
+let vidrioReal = false;
+
 function cargar(ventana: BrowserWindow, extra: Record<string, string> = {}) {
   const q = { ...consulta(), ...extra };
+  if (vidrioReal) q.vidrio = "si";
+  // Sólo en capturas (scripts/captura.sh, VIDRIO=ruta): fuerza el atributo y pinta esa imagen desenfocada detrás de la raíz.
+  if (process.env.HILOS_VIDRIO && (png || pantalla)) {
+    q.vidrio = "si";
+    q.vidrioimg = pathToFileURL(process.env.HILOS_VIDRIO).href;
+  }
   const dev = process.env.HILOS_DEV_URL;
   if (dev) void ventana.loadURL(`${dev}?${new URLSearchParams(q)}`);
   else void ventana.loadFile(path.join(aqui, "..", "dist", "index.html"), { query: q });
@@ -233,6 +245,8 @@ function crearVentana() {
   // Residente y escondida (la unidad): sin ventana a la vista, salvo que la hayan dejado pedida.
   const mostrar = residente ? pedida() : null;
   const visible = !png && !pantalla && !prueba && (!(residente && escondida) || mostrar !== null);
+  // Transparente sólo si la sesión lo soporta y está elegido (vidrio.ts); fuera de pantalla (capturas, pruebas) siempre opaca.
+  vidrioReal = !png && !pantalla && !prueba && ventanaTranslucida({ plataforma: process.platform, env: process.env, ajuste: vidrioGuardado() });
   const ventana = new BrowserWindow({
     title: "trama",
     // La marca (public/favicon.svg, en PNG: Electron no abre SVG). En Wayland el ícono de la
@@ -245,7 +259,7 @@ function crearVentana() {
     minHeight: 420,
     frame: false,
     show: visible && mostrar !== "sin-foco",
-    backgroundColor: "#0a0a0a",
+    ...opcionesVidrio(vidrioReal, "#0a0a0a"),
     webPreferences: {
       preload: path.join(aqui, "preload.cjs"),
       contextIsolation: true,

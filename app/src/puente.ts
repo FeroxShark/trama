@@ -72,6 +72,7 @@ export type Main = {
     tiernos(si: boolean): Promise<void>;
     /** La notificación de "te espera", prendida o apagada. */
     avisarEspera(si: boolean): Promise<void>;
+    vidrio(si: boolean): Promise<void>;
     /** La notificación de un worker que falla o de una tanda que terminó, prendida o apagada. */
     avisarWorkers(si: boolean): Promise<void>;
     /** La terminal de líderes y workers en Windows (Ajustes > General): PowerShell o Git Bash. */

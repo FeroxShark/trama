@@ -55,7 +55,7 @@ import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
-import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias } from "./preferencias.js";
+import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias } from "./preferencias.js";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
 import { aplicarLimpieza, pasadaAutomatica, programarPasadas, verLimpieza } from "./limpieza-pa.js";
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
@@ -2192,6 +2192,7 @@ export function armarNucleo() {
   manejar("preferencias:apariencia", (_e, a: unknown) => guardarApariencia(a));
   manejar("preferencias:tiernos", (_e, si: unknown) => guardarTiernos(si));
   manejar("preferencias:avisarEspera", (_e, si: unknown) => guardarAvisarEspera(si));
+  manejar("preferencias:vidrio", (_e, si: unknown) => guardarVidrio(si));
   manejar("preferencias:avisarWorkers", (_e, si: unknown) => guardarAvisarWorkers(si));
   manejar("preferencias:terminalAgentes", (_e, t: unknown) => guardarTerminalAgentes(t));
   manejar("preferencias:avisoLider", (_e, v: unknown) => guardarAvisoLider(v));
