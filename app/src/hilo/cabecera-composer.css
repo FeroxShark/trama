@@ -75,13 +75,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* El modelo del líder: marca de la familia y esfuerzo en rayitas. */
-.ruta-sub.cab-lider {
+/* El modelo del líder o del worker: su marca única (logo, nombre, rayitas y esfuerzo) entre el proyecto y lo demás. */
+.ruta-sub:is(.cab-lider, .cab-worker) {
   display: flex;
   align-items: center;
   gap: var(--esp-2);
 }
-.cab-lider > span:first-child {
+.ruta-sub:is(.cab-lider, .cab-worker) > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
 }

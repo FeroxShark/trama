@@ -166,7 +166,7 @@ Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en 
 - Barritas: `low` 1, `medium` 2, `high` 3, `xhigh` 4; `max` las cuatro llenas y la palabra «max». Siempre son cuatro, de ancho fijo: el nivel no mueve el renglón.
 - Logo: Anthropic, OpenAI, Google, la «G» con Anthropic (`agy`) u OpenCode; un modelo sin fabricante conocido (local, gratuito) lleva el ícono genérico, nunca un hueco.
 - Sin esfuerzo conocido (o `off`): la marca va sin barritas ni palabra.
-- Dos tamaños: **compacto** (filas de la lista, línea de actividad) y **normal** (cabecera del chat, compositor). El esfuerzo nunca se lee sólo por las barritas: la palabra va al lado y, en el compacto cuando no entra (lista angosta o panel acoplado estrecho), queda en el tooltip y en el `aria-label` («Fable 5.2, esfuerzo xhigh»; clave `marca.aria`).
+- Dos tamaños: **compacto** (filas de la lista, línea de actividad) y **normal** (cabecera del chat, compositor). El esfuerzo nunca se lee sólo por las barritas: la palabra va al lado y, en el compacto cuando no entra (columna de Chats de 340 px o menos), queda en el tooltip y en el `aria-label` («Fable 5.2, esfuerzo xhigh»; clave `marca.aria`).
 - Las cápsulas del compositor (modelo y esfuerzo) llevan cada una su parte (`parte="logo"` y las barritas de `Barritas`); su texto va aparte.
 
 ## Forma

@@ -184,7 +184,7 @@ test("la marca única del modelo (logo, nombre, barritas y esfuerzo) va en cada 
   // La palabra del esfuerzo pasa al tooltip (y al aria-label) con el CSS cuando no entra: no se saca del render.
   const riel = leer("../src/barra/riel-estilos.css");
   assert.match(riel, /\.lista \.fila \.chip-mod \{[^}]*flex:\s*none/, "la marca no cede");
-  assert.match(leer("../src/ui/marca-modelo-estilos.css"), /\.lista\[data-estrecha\] \.marca-modelo\[data-tam="compacto"\] \.mm-palabra \{\s*display: none/);
+  assert.match(leer("../src/ui/marca-modelo-estilos.css"), /@container \(max-width: 21\.25rem\) \{\s*\.acople-panel-cuerpo \.lista \.marca-modelo\[data-tam="compacto"\] \.mm-palabra \{\s*display: none/);
   assert.match(leer("../src/barra/CONVENCIONES.md"), /Marca única del modelo/);
 });
 

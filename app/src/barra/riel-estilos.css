@@ -1032,7 +1032,7 @@
   color: var(--fallo-texto);
 }
 /* La marca del modelo (MarcaModelo.tsx, compacta): texto gris sin caja, no pide nada. No cede: el título se corta antes. En la barra angosta
-   la palabra del esfuerzo pasa al tooltip y al `aria-label` (la regla vive en `ui/marca-modelo.css`). */
+   la palabra del esfuerzo pasa al tooltip y al `aria-label` (la regla, por contenedor, vive en `ui/marca-modelo-estilos.css`). */
 .lista .fila .chip-mod {
   display: inline-flex;
   height: 1rem;

@@ -21,7 +21,7 @@ import { latir } from "../barra/latido";
 import type { Como, Salida } from "../barra/arbol";
 import { AccionesWorker, CerrarLider, SettleLider, useRemoto } from "../barra/Fila";
 import { cierre, ChipFalta, Reloj, tareaDe, textoEstado, tipoDe } from "../barra/piezas";
-import { lineaCabeceraWorker } from "./cabecera-worker";
+import { colaCabeceraWorker } from "./cabecera-worker";
 import { Leyendo } from "./Leyendo";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -158,6 +158,7 @@ export function Vista({
   // Los pasos de un worker (src/hilo/Worker.tsx): `undefined` leyendo, `null` o sin transcript, la vista de siempre.
   const pasos = usePasos(h && estado ? h.id : sub && !lider ? sub.clave : null);
   const conPasos = pasos && pasos.hay ? pasos : null;
+  const cola = h ? colaCabeceraWorker({ commits: h.commits, archivos: conPasos?.encabezado.archivos.length ?? 0 }) : "";
   const vive = sub && !h ? (sub.u ? subActivo(sub.u) : false) : estado === "trabajando" || estado === "colgado";
   const [anchoChat, setAnchoChat] = useState(leerAnchoChat);
   const [chatPlegado, setChatPlegado] = useState(false);
@@ -227,14 +228,10 @@ export function Vista({
           <>
             <div className="ruta" data-desliza>
               <b>{tareaDe(h)}</b>
-              <span className="ruta-sub">
-                {lineaCabeceraWorker({
-                  proyecto: nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto]),
-                  modelo: conPasos?.encabezado.modelo ?? h.modelo,
-                  effort: conPasos?.encabezado.effort ?? h.effort,
-                  commits: h.commits,
-                  archivos: conPasos?.encabezado.archivos.length ?? 0,
-                })}
+              <span className="ruta-sub cab-worker">
+                <span>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
+                <CabeceraModelo modelo={conPasos?.encabezado.modelo ?? h.modelo} titulo="" effort={conPasos?.encabezado.effort ?? h.effort ?? null} niveles={effortsDe(conPasos?.encabezado.modelo ?? h.modelo)} />
+                {cola ? <span>{`· ${cola}`}</span> : null}
               </span>
             </div>
             {remoto && !remoto.manda ? (
