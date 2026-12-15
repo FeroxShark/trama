@@ -32,8 +32,8 @@
 /* El panel flotante: lo que hay adentro (paneles apilados, riel) va sobre este vidrio, así que lo «de fondo» pasa a ser el tinte del panel. */
 .acople-zona,
 .acople-centro {
-  --fondo: var(--tinte-panel-opaco);
-  --fondo-ventana: var(--tinte-panel-opaco);
+  --fondo: var(--tinte-panel-fijo);
+  --fondo-ventana: var(--tinte-panel-fijo);
   border: 1px solid var(--contorno-vidrio);
   border-radius: var(--radio-panel);
   background: var(--tinte-panel);
@@ -43,6 +43,14 @@
 .acople-zona[data-zona="der"] {
   flex-direction: column;
   min-width: 15rem;
+}
+/* Celular: a sangre, sin marco ni sombra (la separación entre paneles es su propio tinte). */
+@media (max-width: 430px) {
+  .acople-zona,
+  .acople-centro {
+    border-width: 0;
+    box-shadow: none;
+  }
 }
 .acople-zona[data-zona="abajo"] {
   flex-direction: row;
@@ -196,7 +204,7 @@
 }
 /* El pliegue abierto de la lista queda fijo al scrollear: tapa con el color de lo que tiene detrás, que acá es el tinte del panel. */
 .acople-panel:not(.acople-cajon, [data-origen]) .lista .pliegue[data-abierto] {
-  background: var(--tinte-panel-opaco);
+  background: var(--tinte-panel-fijo);
 }
 .acople-panel:is(.acople-cajon, [data-origen]) .proy-cab {
   background: var(--sup-0);
@@ -418,9 +426,9 @@
 }
 .acople-soltar-zona span {
   padding: var(--esp-1-5) var(--esp-3-5);
-  border: 1px solid var(--borde-5);
+  border: 1px solid var(--contorno-vidrio);
   border-radius: var(--r-cap);
-  background: var(--sup-2);
+  background: var(--tinte-panel-opaco);
   color: var(--texto);
   font-size: var(--letra-5);
   font-weight: 500;
@@ -470,9 +478,10 @@
   z-index: 50;
   min-width: 14.75rem;
   padding: var(--esp-1);
-  border: 1px solid var(--borde-5);
-  border-radius: var(--r-md);
-  background: var(--sup-2);
+  border: 1px solid var(--contorno-vidrio);
+  border-radius: var(--radio-isla);
+  background: var(--tinte-panel-opaco);
+  box-shadow: var(--luz-panel), var(--sombra-panel);
   color: var(--texto);
 }
 .acople-menu-tit {

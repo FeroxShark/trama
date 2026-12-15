@@ -274,7 +274,9 @@
 :root {
   --tinte-panel: var(--vidrio); /* lo que pinta un panel flotante (columnas) */
   --tinte-panel-centro: var(--vidrio); /* el del chat: con vidrio lleva más cuerpo, porque ahí se lee mucho texto */
-  --tinte-panel-opaco: var(--vidrio); /* lo que tapa lo que se desplaza pegado arriba de un panel (siempre sólido) */
+  --tinte-panel-opaco: var(--vidrio); /* siempre sólido: cajón, menús y el panel que se arrastra */
+  --tinte-panel-fijo: var(--vidrio); /* lo que tapa lo que se desplaza pegado arriba de un panel (cabeceras de proyecto): con vidrio, casi sólido */
+  --tinte-hilo: var(--vidrio); /* el scroll del chat: sólido (se compone en la GPU); con vidrio, el panel ya lo tiñe */
   --isla-relleno: color-mix(in srgb, var(--blanco) 5%, transparent); /* una isla: el grupo que va dentro de un panel */
   --isla-elegida: var(--acento-tinte); /* la isla o fila elegida (acento α .22); lleva además palabra, ícono o tilde */
   --contorno-vidrio: color-mix(in srgb, color-mix(in srgb, var(--texto) 75%, var(--acento)) 30%, transparent); /* 1 px de panel, control y cápsula */
@@ -296,6 +298,15 @@
 :root[data-vidrio="si"] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) 45%, transparent);
   --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 72%, transparent);
+  --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 60%, transparent);
+  --tinte-hilo: transparent;
   --pozo: color-mix(in srgb, var(--negro) 55%, transparent);
   --lienzo: transparent;
+}
+/* Celular (hasta 430 px): los paneles van a sangre, sin márgenes ni esquinas que quiten ancho. */
+@media (max-width: 430px) {
+  :root {
+    --gap-islas: 0px;
+    --radio-panel: 0px;
+  }
 }

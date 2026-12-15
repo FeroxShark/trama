@@ -11,10 +11,12 @@
 .cmenu,
 .menu-cmd {
   border: 0;
-  border-radius: var(--r-lg);
+  border-radius: var(--radio-isla);
   background: var(--popover-fondo);
   backdrop-filter: var(--popover-desenfoque);
+  /* El contorno de vidrio va como anillo de afuera (sin sumar 1 px al tamaño): el mismo de los paneles, los controles y las cápsulas. */
   box-shadow:
+    0 0 0 1px var(--contorno-vidrio),
     var(--popover-luz),
     var(--popover-sombra);
   scrollbar-color: var(--capa-track) transparent;
@@ -251,8 +253,8 @@
   padding: 0 var(--esp-3);
   border: 0;
   border-radius: var(--r-cap);
-  background: var(--capa-input);
-  box-shadow: var(--vidrio-borde);
+  background: var(--pozo);
+  box-shadow: inset 0 0 0 1px var(--contorno-vidrio);
   color: var(--apagado);
   transition:
     background-color var(--t-snappy),
@@ -401,7 +403,7 @@
   margin: calc(-1 * var(--esp-1-5)) calc(-1 * var(--esp-1-5)) var(--esp-1-5);
   padding: var(--esp-2-5) var(--esp-4);
   border-bottom: 0;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-radius: var(--radio-isla) var(--radio-isla) 0 0;
   background: var(--popover-fondo-tit);
   backdrop-filter: var(--popover-desenfoque);
   box-shadow: 0 1px 0 var(--popover-divisor);
@@ -439,10 +441,11 @@
 /* --- El tooltip: una burbuja chica de vidrio, calma (no es un panel, no pide nada) --- */
 #tip {
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--radio-isla);
   background: var(--popover-tip-fondo);
   backdrop-filter: var(--popover-desenfoque);
   box-shadow:
+    0 0 0 1px var(--contorno-vidrio),
     var(--popover-luz),
     var(--popover-sombra);
   color: var(--texto);
@@ -455,12 +458,13 @@
   background: var(--popover-tip-fondo);
   backdrop-filter: var(--popover-desenfoque);
   box-shadow:
+    0 0 0 1px var(--contorno-vidrio),
     var(--popover-luz),
     var(--popover-sombra);
 }
 .tip {
   padding: var(--esp-1-5) var(--esp-2-5);
-  border-radius: var(--r-md);
+  border-radius: var(--radio-isla);
   color: var(--texto);
 }
 .tip-l {
