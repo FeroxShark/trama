@@ -290,7 +290,7 @@ try {
     ),
     "el líder vivo aparece con su nombre",
   );
-  const cuelgan = (ids) => ids.every((id) => !!document.querySelector(`[data-fila="${id}"]`)?.closest(".arbol, .cal-isla")?.querySelector("[data-lider]"));
+  const cuelgan = (ids) => ids.every((id) => !!document.querySelector(`[data-fila="${id}"]`)?.closest(".arbol, .cal-isla, .lp-fila")?.querySelector("[data-lider]"));
   const sinFila = (ids) => ids.every((id) => !document.querySelector(`[data-fila="${id}"]`));
   const TERMINADOS = ["20261003-100200-33333", "20261003-100500-77777"];
   // Lo terminado no se lista ni se cuenta en la barra (sin pliegue ni "N terminados"): sólo aparece buscando.
@@ -395,9 +395,10 @@ try {
   ok(cv.instalada === "2.1.300" && cv.chequeado > 0, `claude-version.json: ${JSON.stringify(cv)}`);
   ok(readFileSync(logNpm, "utf8").trim().split("\n").length === 1, "a npm se le preguntó una sola vez");
   // --- Idioma: arranca en inglés (no hay nada guardado); Ajustes lo pasa a español al toque ---
-  const fila55 = () => document.querySelector('[data-fila="20261003-100400-55555"] .chip-at')?.textContent ?? "";
-  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando")].map((f) => f.textContent).join("|");
-  ok((await en(fila55)) === "decide", "sin idioma guardado arranca en inglés (chip decide)");
+  // Ese chat suelto espera una decisión: vive en «Calientes» y su estado dice «Needs you» / «Te necesita».
+  const fila55 = () => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent ?? "";
+  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
+  ok((await en(fila55)) === "Needs you", "sin idioma guardado arranca en inglés (estado «Needs you»)");
   // El reloj de la fila dice «N m» / «yesterday» / «running N m», sin «hace» ni «ago».
   const relojesEn = await en(relojes);
   ok(/\d [mhd]\b|\byesterday\b/.test(relojesEn) && !/\bhace\b|\bayer\b|\bcorre\b/.test(relojesEn), `el reloj de las filas habla en inglés: ${relojesEn}`);
@@ -429,10 +430,10 @@ try {
   const geoEs = await en(geometria);
   const distintas = geoEn.split("\n").flatMap((l, i) => (l === geoEs.split("\n")[i] ? [] : [`${l} → ${geoEs.split("\n")[i]}`]));
   ok(geoEn.split("\n").length > 30 && geoEs.split("\n").length === geoEn.split("\n").length && distintas.length === 0, `ES ↔ EN no mueve nada (${geoEn.split("\n").length} cajas): ${distintas.slice(0, 6).join(" | ")}`);
-  ok((await en(fila55)) === "decidir", "la barra cambia al toque (chip decidir)");
+  ok((await en(fila55)) === "Te necesita", "la barra cambia al toque (estado «Te necesita»)");
   // Repinta en español: «N m» / «ayer» / «corre N m», sin el «ago» ni el «running» del inglés.
   const relojesEs = await hasta(() => {
-    const r = [...document.querySelectorAll("[data-fila] .cuando")].map((f) => f.textContent).join("|");
+    const r = [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
     return /\d [mhd]\b|\bayer\b/.test(r) && !/\bago\b|\byesterday\b|\brunning\b/.test(r) ? r : null;
   }, "el reloj repinta en español");
   ok(!!relojesEs, `el reloj repinta en español: ${relojesEs}`);
@@ -602,8 +603,8 @@ try {
   ok(await hasta(() => !document.querySelector(".pn"), "sin panel"), "Esc cierra Ajustes");
 
   ok(
-    await en(() => document.querySelector('[data-fila="20261003-100400-55555"] .chip-at')?.textContent === "decidir"),
-    "lo de la app que pregunta lleva el chip decidir",
+    await en(() => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent === "Te necesita"),
+    "lo de la app que pregunta lleva su estado «Te necesita»",
   );
 
   // --- Ctrl+N abre un LÍDER (los workers los lanza él); Opus/high por default ---------
@@ -831,9 +832,9 @@ try {
   ok(JSON.stringify(guardados).includes(sid), "lideres.json lo guarda");
 
   // --- El líder que se está viendo queda a la vista: su carpeta se abre sola al cambiar de carpeta ---
-  const marcado = (s) => !!document.querySelector(`.lider[data-activa][data-lider="${s}"]`);
+  const marcado = (s) => !!document.querySelector(`[data-lider="${s}"][aria-current="true"]`);
   const enCarpeta = (s, c) => {
-    const filas = document.querySelectorAll(`.lider[data-lider="${s}"]`);
+    const filas = document.querySelectorAll(`[data-lider="${s}"]`);
     return filas.length === 1 && filas[0].closest(".lp-fila")?.dataset.proyecto === c;
   };
   // En cada vuelta se hace el paso que toque (abrir el menú, «Mover», el destino), buscando y tocando de una: la barra puede
@@ -860,7 +861,7 @@ try {
   ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.dataset.proyecto === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en ese proyecto (la isla «Anteriores» dice cuál)");
   const casa = "atlas";
   ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
-  ok(await hasta((u, s) => document.querySelector(`.lider[data-lider="${s}"]`)?.closest(".lp-fila")?.querySelector(".lp-proy-n")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
+  ok(await hasta((u, s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.querySelector(".lp-proy-n")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
   ok(await moverA("a:atlas") && await hasta(enCarpeta, "de vuelta en atlas", sid, casa), "el líder vuelve a atlas");
   ok(await moverA("a:cauce") && await hasta(enCarpeta, "en cauce", sid, "cauce"), "el líder se mueve a cauce y la isla lo muestra con ese proyecto");
   ok(await moverA(`a:${casa}`) && await hasta(enCarpeta, "de vuelta", sid, casa), "el líder vuelve a su proyecto");
@@ -1082,17 +1083,17 @@ try {
   // --- Archivar el líder de la app: quieto y sin workers, lo cierra y lo saca ------------
   ok(await libre(), "quieto");
   // /clear deja al líder sin seleccionar; en la isla «Anteriores» no hay carpetas que abrir: el líder ya está a la vista.
-  ok(await hasta((s) => !!document.querySelector(`.lw:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
+  ok(await hasta((s) => !!document.querySelector(`.lp-chat:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
   ok(
-    await en(() => !document.querySelector('.lw:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),
+    await en(() => !document.querySelector('.lp-chat:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),
     "el de terminal con un worker trabajando no tiene Archivar ni Cerrar",
   );
   const sigue = () => JSON.stringify(JSON.parse(readFileSync(path.join(tmp, "hilos", "lideres.json"), "utf8"))).includes(sid);
-  await en((s) => document.querySelector(`.lw:has([data-lider="${s}"]) [data-settle-lider]`).click(), sid);
-  ok(await hasta((s) => !!document.querySelector(`.lw:has([data-lider="${s}"]) .settle-conf`), "confirmación", sid), "Archivar un líder de la app pide un segundo clic");
+  await en((s) => document.querySelector(`.lp-chat:has([data-lider="${s}"]) [data-settle-lider]`).click(), sid);
+  ok(await hasta((s) => !!document.querySelector(`.lp-chat:has([data-lider="${s}"]) .settle-conf`), "confirmación", sid), "Archivar un líder de la app pide un segundo clic");
   await espera(300);
   ok(sigue(), "con un solo clic el líder sigue en lideres.json");
-  await en((s) => document.querySelector(`.lw:has([data-lider="${s}"]) [data-settle-lider]`).click(), sid);
+  await en((s) => document.querySelector(`.lp-chat:has([data-lider="${s}"]) [data-settle-lider]`).click(), sid);
   const fuera = () => !JSON.stringify(JSON.parse(readFileSync(path.join(tmp, "hilos", "lideres.json"), "utf8"))).includes(sid);
   for (let i = 0; i < 50 && !fuera(); i++) await espera(100);
   ok(fuera(), "Archivar lo saca de lideres.json");
