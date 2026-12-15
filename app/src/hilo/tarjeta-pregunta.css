@@ -15,6 +15,8 @@
   scrollbar-color: var(--borde-3) transparent;
 }
 .pide.tp {
+  /* El ancho del ícono de pregunta (18 px): la sangría del contexto, las opciones y el pie se cuenta con él. */
+  --tp-icono: 1.125rem;
   flex: none;
   gap: var(--esp-1-5);
   margin: 0;
@@ -66,7 +68,7 @@
   font-variant-numeric: tabular-nums;
 }
 .tp-ctx {
-  margin: 0 0 0 calc(18px + var(--esp-2));
+  margin: 0 0 0 calc(var(--tp-icono) + var(--esp-2));
   color: var(--texto-4);
   font-size: var(--letra-5);
   line-height: 1.45;
@@ -76,7 +78,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--esp-2);
-  margin: var(--esp-1) 0 0 calc(18px + var(--esp-2));
+  margin: var(--esp-1) 0 0 calc(var(--tp-icono) + var(--esp-2));
 }
 /* La cápsula crece con el texto: con una etiqueta larga baja de renglón en vez de cortarse. */
 .capsula.tp-op,
@@ -105,7 +107,7 @@
   outline-offset: 2px;
 }
 .tp-det {
-  margin: 0 0 0 calc(18px + var(--esp-2));
+  margin: 0 0 0 calc(var(--tp-icono) + var(--esp-2));
   color: var(--texto-4);
   font-size: var(--letra-4);
   line-height: 1.45;
@@ -119,7 +121,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--esp-2);
-  margin-left: calc(18px + var(--esp-2));
+  margin-left: calc(var(--tp-icono) + var(--esp-2));
 }
 .tp-escribi {
   color: var(--texto-5);
