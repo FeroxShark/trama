@@ -755,6 +755,12 @@ const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], orden: 
 // Los líderes con fixtures: la charla vive en memoria y la respuesta llega por
 // pedacitos, como el stream de `claude`.
 const oyentesLider = new Set<(sid: string, e: EventoLider) => void>();
+/**
+ * Lo que emitió `escenaFija` (capturas y pruebas): se guarda y cada oyente que se anota después lo recibe al anotarse. La escena
+ * se arma al montar la barra y quien dibuja la conversación (`hilo/vivo.ts`) recién escucha cuando abre el chat: sin esto la tarjeta
+ * de actividad nunca llegaba a dibujarse. El stream real del main no pasa por acá.
+ */
+const escenaEmitida: Array<[string, EventoLider]> = [];
 // La captura `lider-muerto`: un líder que mataron, con su worker colgando; retomado, pasa a ser de la app.
 const oyentesLideres = new Set<(r: RespuestaLideres) => void>();
 
@@ -1501,7 +1507,10 @@ function escenaCola(sid: string, ev: (e: EventoLider) => void) {
 }
 
 export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan" | "permiso" | "preguntas" | "preguntas-dos" | "compactando" | "relevo" | "relevado" | "pensando" | "gemini" | "cola") {
-  const ev = (e: EventoLider) => emitir(sid, e);
+  const ev = (e: EventoLider) => {
+    escenaEmitida.push([sid, e]);
+    emitir(sid, e);
+  };
   const ahora = Math.floor(Date.now() / 1000);
   ev({ tipo: "estado", ocupado: true, vivo: true });
   // `lider-trabajando` con `HILOS_VARIANTE=turno` (scripts/prueba-chat-activo.mjs): el turno que llega lo maneja la prueba, por los
@@ -2514,6 +2523,7 @@ const fija: Fuente = {
   },
   alEventoLider(fn) {
     oyentesLider.add(fn);
+    for (const [sid, e] of escenaEmitida) fn(sid, e);
     return () => void oyentesLider.delete(fn);
   },
   alTranscript() {

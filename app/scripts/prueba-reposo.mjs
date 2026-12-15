@@ -176,7 +176,7 @@ const metricas = async () => Object.fromEntries((await cdp("Performance.getMetri
 
 let codigo = 0;
 try {
-  if (!(await hasta(() => !!document.querySelector(".conv-zona .tv"), 20))) throw new Error("no apareció la tarjeta de actividad (`.tv`): la escena `lider-trabajando` emite sus eventos al montar y se pierden si todavía no hay oyentes del stream)");
+  if (!(await hasta(() => !!document.querySelector(".conv-zona .tv"), 20))) throw new Error("no apareció la tarjeta de actividad");
   // Que termine de acomodarse (fuentes, la entrada de la tarjeta). espera-justificada: lo que se mide es el reposo, no hay condición que esperar.
   await espera(2500);
   const escena = await en(() => ({
