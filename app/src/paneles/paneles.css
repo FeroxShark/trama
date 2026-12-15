@@ -232,8 +232,10 @@
 /* Tema de color: una cápsula por tema con su muestra (fondo, panel, acento). Cada <i> lleva su `data-tema`, así toma
    los tokens de ese tema aunque la app tenga otro puesto. */
 .pn-temas {
-  display: flex;
-  flex-wrap: wrap;
+  /* Columnas parejas: los nombres cambian de largo entre idiomas y, con cápsulas de ancho libre, el corte de renglón (y el
+     alto del bloque) cambiaba al pasar de ES a EN. */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   justify-content: flex-start;
   gap: var(--esp-2);
 }
