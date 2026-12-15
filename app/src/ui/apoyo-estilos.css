@@ -72,7 +72,7 @@
 /* --- Pastilla --- */
 .apoyo-pastilla {
   --tono: var(--apagado);
-  --relleno: var(--capa-tile);
+  --relleno: var(--control-relleno); /* translúcido como las .capsula: con la ventana de vidrio no queda como un parche opaco */
   position: relative;
   display: inline-flex;
   min-width: 0;

@@ -594,10 +594,6 @@
   flex-wrap: wrap;
   gap: var(--esp-2);
 }
-/* La pastilla neutra del panel (Fijo, Pie…) es una cápsula de isla: sin el relleno opaco del componente compartido. */
-.cp .apoyo-pastilla[data-tono="neutro"] {
-  --relleno: var(--control-relleno);
-}
 /* Cargada por un hook: palabra, ícono y tinte de acento (no hace falta usarla, así que no es candidata a apagar por "nunca usada"). */
 .cp-uso[data-hook] {
   padding: 0 var(--esp-2);
