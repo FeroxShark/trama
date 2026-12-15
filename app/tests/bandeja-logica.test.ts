@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { aplicarOrden, cabecera, canalDe, comandoCorto, confirmacion, corrimiento, destinoArrastre, esLargo, mover, pasoDe, PASO_LARGO_S } from "../src/hilo/bandeja-logica.ts";
+import { aplicarOrden, cabecera, canalDe, comandoCorto, confirmacion, corrimiento, destinoArrastre, esLargo, mover, pasoDe, PASO_LARGO_S, sobraConfirmar } from "../src/hilo/bandeja-logica.ts";
 import { cambiarIdioma, idioma } from "../src/i18n/index.ts";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
@@ -42,6 +42,17 @@ test("punto 2: la cola va DENTRO del bloque del compositor, arriba del campo; en
   const css = leer("hilo/solapa-cola.css");
   assert.doesNotMatch(css, /\.band-marco \+ \.caja/, "ya no hay solapa pegada a la caja");
   assert.match(css, /\.band \{[^}]*border-radius: var\(--radio-isla\)/, "es una isla de la piel");
+});
+
+test("la pregunta de «Enviar ahora» se cierra sola si no queda paso que cortar o si el botón ya no se ofrece (fallo)", () => {
+  assert.equal(sobraConfirmar({ canal: "ahora", enviar: true }), true);
+  assert.equal(sobraConfirmar({ canal: "turno", enviar: false }), true, "tono fallo: sin botón no hay pregunta");
+  assert.equal(sobraConfirmar({ canal: "fin", enviar: true }), false);
+  const cab = cabecera({ enEspera: 1, enCamino: 0, fallo: true, canal: "fin", paso: null, cortable: false });
+  assert.equal(cab.enviar, false);
+  assert.equal(sobraConfirmar({ canal: "fin", enviar: cab.enviar }), true);
+  const comp = leer("hilo/Bandeja.tsx");
+  assert.match(comp, /sobraConfirmar\(\{ canal, enviar: cab\.enviar \}\)/, "el componente usa la regla");
 });
 
 test("punto 5: la cabecera dice cuántos hay y cuándo salen, en palabras, según por dónde entra", () => {

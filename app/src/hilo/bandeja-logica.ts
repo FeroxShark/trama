@@ -17,6 +17,9 @@ export type Canal = "turno" | "fin" | "terminal" | "ahora";
 
 export const canalDe = (o: { ocupado: boolean; ajeno: boolean; directo: boolean }): Canal => (!o.ocupado ? "ahora" : o.ajeno ? "terminal" : o.directo ? "turno" : "fin");
 
+/** La pregunta de «Enviar ahora» ya no tiene sentido: no queda paso que cortar (`ahora`) o el botón ya no se ofrece (`cab.enviar` en falso, p. ej. por un fallo). */
+export const sobraConfirmar = (o: { canal: Canal; enviar: boolean }): boolean => o.canal === "ahora" || !o.enviar;
+
 /** El paso en curso: cuánto lleva y, si es un comando, cuál. */
 export type Paso = { segundos: number; comando: string | null };
 

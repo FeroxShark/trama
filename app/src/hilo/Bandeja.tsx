@@ -14,7 +14,7 @@ import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { urlDe } from "./adjuntos";
-import { aplicarOrden, cabecera, canalDe, confirmacion, corrimiento, destinoArrastre, mover, pasoDe, type IconoTab } from "./bandeja-logica";
+import { aplicarOrden, cabecera, canalDe, confirmacion, corrimiento, destinoArrastre, mover, pasoDe, sobraConfirmar, type IconoTab } from "./bandeja-logica";
 import type { Encolado } from "./cola";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { Visor } from "./Imagenes";
@@ -129,11 +129,6 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
     };
   }, [retiene, sid]);
 
-  // Terminó el paso con la pregunta abierta: ya no hay nada que cortar, sale solo.
-  useEffect(() => {
-    if (abierta?.tipo === "confirmar" && canal === "ahora") setAbierta(null);
-  }, [abierta, canal]);
-
   // Lo que se cierra le devuelve el foco a su botón.
   const volverFoco = (sel: string) => requestAnimationFrame(() => raiz.current?.querySelector<HTMLElement>(sel)?.focus());
   const volverFocoFila = (id: number, sel: string) => volverFoco(`[data-fila-cola="${id}"] ${sel}`);
@@ -145,6 +140,11 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   const posFalla = idFalla === null ? -1 : visual.findIndex((x) => x.id === idFalla);
   const cab = cabecera({ enEspera: lista.length, enCamino: camino.length, fallo: !!error, canal, paso, cortable: !!alParar && !parando });
   const Icono = ICONO[cab.icono];
+
+  // Terminó el paso, o la cola pasó a «fallo» (ya no hay «Enviar ahora»), con la pregunta abierta: sale sola y suelta la cola.
+  useEffect(() => {
+    if (abierta?.tipo === "confirmar" && sobraConfirmar({ canal, enviar: cab.enviar })) setAbierta(null);
+  }, [abierta, canal, cab.enviar]);
   const plegada = plegadaSid && n > 1 && !error && !abierta;
   const primero = camino[0] ?? visual[0];
 
