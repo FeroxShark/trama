@@ -11,13 +11,15 @@ import type { Pintor } from "../reloj";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
-import { quedan, type Caliente } from "./calientes-logica";
+import { quedan, type Caliente, type Suelto } from "./calientes-logica";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, tipoDe } from "./piezas";
 import "./calientes-islas.css";
 
 type Props = {
   items: readonly Caliente[];
+  /** Los chats sin líder que esperan una decisión del dueño: van al final del bloque, con su proyecto. */
+  sueltos?: readonly Suelto[];
   nombreDe: (proyecto: string) => string;
   /** El chat abierto (el id del líder) y el worker abierto (su id), si los hay. */
   liderAbierto: string | null;
@@ -58,15 +60,15 @@ const pintorTibia =
     return { texto: tr("calientes.tibia", { t }), en: r < 60 ? r : r % 60 || 60 };
   };
 
-export function Calientes({ items, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
+export function Calientes({ items, sueltos = [], nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
   useIdioma();
-  if (!items.length) return null;
+  if (!items.length && !sueltos.length) return null;
   return (
     <section className="calientes" aria-label={tr("calientes.aria")}>
       <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
         <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
         <span className="cal-tit">{tr("calientes.titulo")}</span>
-        <span className="cal-n">{items.length}</span>
+        <span className="cal-n">{items.length + sueltos.length}</span>
       </h3>
       <ul className="cal-lista">
         {items.map((c) => (
@@ -83,10 +85,29 @@ export function Calientes({ items, nombreDe, liderAbierto, workerAbierto, cursor
             alAbrirWorker={alAbrirWorker}
           />
         ))}
+        {sueltos.map((x) => (
+          <IslaSuelta key={x.item.h.id} x={x} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} />
+        ))}
       </ul>
     </section>
   );
 }
+
+/** Un chat sin líder que espera tu decisión: su isla lleva el mismo botón que un worker (`wbtn`, así el cursor y el menú lo encuentran) y su proyecto. */
+const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void }) {
+  useIdioma();
+  return (
+    <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado="espera" style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
+      <ul className="cal-wlista">
+        <Worker it={x.item} abierto={abierto} cursor={cursor} alAbrir={alAbrir} />
+      </ul>
+      <span className="cal-r2 cal-suelta-proy">
+        <span className="cal-punto" aria-hidden="true" />
+        <span className="cal-proy">{nombre}</span>
+      </span>
+    </li>
+  );
+});
 
 type PropsIsla = {
   c: Caliente;

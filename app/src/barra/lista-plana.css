@@ -1,0 +1,70 @@
+/* La isla «Anteriores» (ListaPlana.tsx), debajo de «Calientes»: una sola isla (`.isla` de index.css) con los chats planos. Entre un chat y otro,
+   aire y nada más: sin línea ni caja por fila. El elegido lleva `.isla-elegida` (contorno y relleno de acento) y su título en negrita: nunca sólo
+   el color. Sólo tokens de tokens.css. */
+.lista-plana {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  margin: 0 var(--esp-2) var(--esp-3) 0;
+  padding: var(--esp-2);
+}
+.lp-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: var(--esp-1) var(--esp-1) var(--esp-1-5);
+  color: var(--texto-2);
+  font-size: var(--letra-6);
+  font-weight: 600;
+}
+.lp-ico {
+  flex: none;
+}
+.lp-n {
+  color: var(--texto-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lp-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* El chat: su fila de siempre y debajo el proyecto. Sin relleno propio salvo el del aire que lo separa del borde de la isla elegida. */
+.lp-fila {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--esp-1) var(--esp-1-5);
+  border: 1px solid transparent;
+  border-radius: var(--radio-isla);
+}
+.lp-fila.isla-elegida .nom {
+  font-weight: 700;
+}
+/* La fila elegida ya la marca la isla: la de la lista no repite el relleno. */
+.lp-fila.isla-elegida .fila.lider[data-activa] {
+  background: none;
+  box-shadow: none;
+}
+/* El proyecto: logo chico y nombre, alineados con el título de la fila (la corona ocupa su lugar). */
+.lp-proy {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-width: 0;
+  padding: 0 var(--esp-2) var(--esp-1);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+.lp-proy-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

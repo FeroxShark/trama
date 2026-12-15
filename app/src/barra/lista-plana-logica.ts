@@ -1,0 +1,61 @@
+// La isla «Anteriores» de la barra (`ListaPlana.tsx`), sin React: los chats que no están en «Calientes», planos (sin cabeceras de proyecto),
+// en el orden que dice el selector «Recientes / A-Z». Pura: la prueba `tests/lista-plana.test.ts`.
+import type { Orden } from "../datos/contrato.ts";
+import { fin, normal, recienteLider, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { modoOrden } from "./orden.ts";
+import type { Recientes } from "./recientes.ts";
+
+/** Un chat de la isla: la rama de un líder o, sin líder, lo que cuelga suelto de su carpeta. */
+export type EntradaPlana = {
+  clave: string;
+  proyecto: string;
+  rama: Rama;
+  /** Lo último que pasó (epoch s): ordena en «Recientes». */
+  reciente: number;
+  /** Cómo se llama el chat: ordena en «A-Z». */
+  nombre: string;
+};
+
+const reciente = (r: Rama, recientes?: Recientes): number =>
+  r.lider ? recienteLider(r.lider, { recientes }) : Math.max(0, ...r.vivas.map((it) => fin(it.h)));
+
+const nombreDe = (r: Rama): string => r.lider?.nombre || r.vivas[0]?.h.titulo || r.vivas[0]?.h.tarea || "";
+
+/**
+ * Los chats de la lista, planos. `carpetas` es lo que dejan los filtros (el estado, el proyecto) y sin los chats de «Calientes»
+ * (`sinCalientes`): acá no se repite ninguno. En «Recientes» va primero lo último que se usó; en «A-Z», por nombre sin mayúsculas ni
+ * tildes; a igual, por clave, para que no salten. Lo movido a mano dentro de un proyecto no rige en la lista plana (se ve al elegir el
+ * proyecto en la bandeja).
+ */
+export function entradasPlanas(carpetas: readonly Carpeta[], orden?: Orden, recientes?: Recientes): EntradaPlana[] {
+  const vistas = new Set<string>();
+  const out: EntradaPlana[] = [];
+  for (const c of carpetas)
+    for (const rama of [...c.ramas, ...c.espera, ...c.dormidos]) {
+      if (!rama.lider && !rama.vivas.length) continue;
+      if (vistas.has(rama.clave)) continue;
+      vistas.add(rama.clave);
+      out.push({ clave: rama.clave, proyecto: c.proyecto, rama, reciente: reciente(rama, recientes), nombre: nombreDe(rama) });
+    }
+  const porClave = (a: EntradaPlana, b: EntradaPlana) => (a.clave < b.clave ? -1 : a.clave > b.clave ? 1 : 0);
+  if (modoOrden(orden) === "az")
+    return out.sort((a, b) => {
+      const x = normal(a.nombre);
+      const y = normal(b.nombre);
+      return x < y ? -1 : x > y ? 1 : porClave(a, b);
+    });
+  return out.sort((a, b) => b.reciente - a.reciente || porClave(a, b));
+}
+
+/** Cuántos chats cuenta el título «Anteriores N»: uno por entrada. */
+export const totalPlanas = (e: readonly EntradaPlana[]): number => e.length;
+
+/**
+ * Las filas que el teclado recorre en la isla, en el orden en que se dibujan: los workers a la vista de cada chat (menos los que van plegados
+ * en su línea resumen) y, si están abiertos, los cerrados que siguen debajo.
+ */
+export function filasVisiblesPlanas(entradas: readonly EntradaPlana[], cerrados: readonly Item[], verCerrados: boolean, plegados: (r: Rama) => boolean = () => false): Item[] {
+  const out = entradas.flatMap((e) => (plegados(e.rama) ? [] : e.rama.vivas));
+  if (verCerrados) out.push(...cerrados);
+  return out;
+}

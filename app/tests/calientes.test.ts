@@ -2,7 +2,7 @@
 // los workers de cada isla son los de su líder. Datos inventados; sin reloj de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calientesDe, estadoCaliente, quedan, sinCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
+import { calientesDe, estadoCaliente, quedan, sinCalientes, sinSueltos, sueltosEsperan, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, filasVisibles } from "../src/barra/arbol.ts";
 import { aRiel, filtrarArbol } from "../src/barra/riel-logica.ts";
 import { filtrarResumen } from "../src/barra/riel-lista-logica.ts";
@@ -170,6 +170,32 @@ test("el teclado recorre los workers de las islas desplegadas, en el orden en qu
   assert.deepEqual(ids(cal), ["b", "a"]);
   assert.deepEqual(workersRecorribles(cal, new Set()).map(({ h }) => h.id), ["b1", "b2", "a1"]);
   assert.deepEqual(workersRecorribles(cal, new Set(["b"])).map(({ h }) => h.id), ["a1"]);
+});
+
+// Un chat sin líder (lo lanzó el dueño a mano): `origen: "app"` y sin jefe.
+const S = (id: string, estado: Hilo["estado"], proyecto = "atlas", inicio = AHORA - MIN): Hilo => ({ ...W(id, L("x"), estado, inicio), jefe: "", jefe_id: null, origen: "app", proyecto });
+
+test("los chats sueltos que esperan al dueño suben a Calientes: sólo los de «decidir», el que espera hace más, primero", () => {
+  const hilos = [S("s2", "decision", "cauce", AHORA - 5 * MIN), S("s1", "decision", "atlas", AHORA - 20 * MIN), S("corre", "trabajando"), S("ok", "listo", "atlas", AHORA - 3 * 3600)];
+  const arbol = arbolDe([], hilos);
+  const sueltos = sueltosEsperan(arbol.carpetas);
+  assert.deepEqual(sueltos.map((x) => [x.item.h.id, x.proyecto]), [["s1", "atlas"], ["s2", "cauce"]]);
+  // Lo ya contestado o visto (`resueltos`) no cuenta, como en la píldora «Te necesita».
+  assert.deepEqual(sueltosEsperan(arbol.carpetas, new Set(["s1"])).map((x) => x.item.h.id), ["s2"]);
+  // Y no se repiten abajo.
+  const abajo = sinSueltos(arbol, sueltos);
+  const quedan = filasVisibles(abajo, () => true, false).map(({ h }) => h.id);
+  assert.ok(quedan.includes("corre"));
+  assert.equal(quedan.some((id) => id === "s1" || id === "s2"), false);
+  assert.equal(sinSueltos(arbol, []), arbol);
+  // El teclado los recorre después de los workers de las islas.
+  assert.deepEqual(workersRecorribles([], new Set(), sueltos).map(({ h }) => h.id), ["s1", "s2"]);
+});
+
+test("un worker que decide bajo un líder no es un chat suelto", () => {
+  const a = L("a");
+  const arbol = arbolDe([a], [W("a1", a, "decision")]);
+  assert.deepEqual(sueltosEsperan(arbol.carpetas), []);
 });
 
 test("quedan: horas y minutos enteros", () => {

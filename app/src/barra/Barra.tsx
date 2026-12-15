@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Funnel, FunnelX, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -137,7 +137,7 @@ import { armarTips } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
-import { calientesDe, sinCalientes, workersRecorribles } from "./calientes-logica";
+import { calientesDe, sinCalientes, sinSueltos, sueltosEsperan, workersRecorribles } from "./calientes-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
 import { proximoVencimientoFallo } from "./fallos-vista";
@@ -169,6 +169,8 @@ import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
 import { BandejaProyectos } from "./BandejaProyectos";
+import { ListaPlana } from "./ListaPlana";
+import { entradasPlanas, filasVisiblesPlanas } from "./lista-plana-logica";
 import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
@@ -194,7 +196,7 @@ const CLAVE_ABIERTA = "hilos:barra:abierta";
 
 const ANCHO = 320;
 const ANCHO_MIN = 240;
-/** Hasta este ancho (la barra de siempre mide 320) es «estrecha»: los chips de modelo van abreviados. */
+/** Hasta este ancho (px de pantalla de la columna de chats, medida de verdad) es «estrecha»: los chips de modelo van abreviados. */
 const ESTRECHA = 340;
 const ANCHO_MAX = 520;
 /** Soltar el borde más acá de esto esconde la barra. */
@@ -586,6 +588,19 @@ export function Barra() {
     setListaEl(el);
   }, []);
 
+  // «Estrecha» sale del ancho real de la columna (no de `ancho`, que guarda 320 aunque la columna mida 416 en el marco de paneles).
+  const [estrecha, setEstrecha] = useState(false);
+  useEffect(() => {
+    if (!listaEl) return;
+    const columna = listaEl.closest<HTMLElement>(".barra-col") ?? listaEl;
+    const medir = () => setEstrecha(columna.getBoundingClientRect().width <= ESTRECHA);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(columna);
+    return () => ro.disconnect();
+  }, [listaEl]);
+
   // Datos: lo guardado de la vez anterior (si `pa` todavía no contestó), una
   // lectura al abrir y otra cada vez que `pa` avisa.
   useEffect(() => {
@@ -880,7 +895,9 @@ export function Barra() {
   // bloque (la búsqueda muestra todo en la lista). Cada chat va sólo ahí: la lista de abajo parte del árbol sin ellos.
   const ticCalientes = useVencimiento(lideresVistos);
   const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolVisto.carpetas, Math.floor(Date.now() / 1000))), [arbolVisto, buscando, ticCalientes]);
-  const arbolLista = useMemo(() => sinCalientes(arbolVisto, calientes), [arbolVisto, calientes]);
+  // Y los chats sueltos (sin líder) que esperan una decisión: también arriba, con lo que cuenta «Te necesita».
+  const sueltos = useMemo(() => (buscando ? [] : sueltosEsperan(arbolVisto.carpetas, resueltosParaFilas)), [arbolVisto, buscando, resueltosParaFilas]);
+  const arbolLista = useMemo(() => sinSueltos(sinCalientes(arbolVisto, calientes), sueltos), [arbolVisto, calientes, sueltos]);
   const [calPlegados, setCalPlegados] = useState<ReadonlySet<string>>(new Set());
   const plegarCaliente = useCallback((sid: string) => setCalPlegados((s) => (s.has(sid) ? new Set([...s].filter((k) => k !== sid)) : new Set(s).add(sid))), []);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
@@ -917,8 +934,15 @@ export function Barra() {
   const verCerrados = cerradosAbiertos;
   // Los workers de un chat se pliegan en una línea cuando son más de 2 (no filtrando, ni con uno de ellos abierto).
   const workersPlegados = (r: Rama) => !verVigente && sePliegan(r) && !desplegada(claveWorkers(r.lider!.id)) && !r.vivas.some((it) => it.h.id === activa);
-  // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes», después la lista.
-  const visibles = [...workersRecorribles(calientes, calPlegados), ...filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)];
+  // Con «Todos» elegido en la bandeja y sin buscar, debajo de «Calientes» va la isla plana «Anteriores»; con un proyecto elegido, sólo ese proyecto.
+  const plano = !buscando && filtroVigente === null;
+  const entradasPlana = useMemo(() => (plano ? entradasPlanas(grupos, nombres.orden, recientes) : []), [plano, grupos, nombres.orden, recientes]);
+  // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes» (y los sueltos que esperan), después la isla plana
+  // o el proyecto elegido.
+  const visibles = [
+    ...workersRecorribles(calientes, calPlegados, sueltos),
+    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlegados) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
+  ];
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
@@ -2662,6 +2686,7 @@ export function Barra() {
         alternarProyecto(p);
       }}
       alTodos={verTodos}
+      alMenu={menuDeRiel}
     />
     <div className="resumen">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
@@ -2694,7 +2719,6 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
-    <FiltroLista proyecto={filtroVigente === null ? null : nombreDeTira(filtroVigente)} ver={verVigente} alTodos={verTodos} />
   </div>
 
   <motion.div
@@ -2702,7 +2726,7 @@ export function Barra() {
     layoutScroll
     className="lista"
     // Barra angosta (≤ 340 px de la letra 13): el chip de modelo dice «S high» en vez de «Sonnet high».
-    data-estrecha={ancho <= ESTRECHA ? "" : undefined}
+    data-estrecha={estrecha ? "" : undefined}
     onScroll={virtual ? avisarVentana : undefined}
     onPointerMove={() => !MODO.datosFijos && ultimo.current.cursor && setCursor(null)}
     onPointerEnter={() => setMirando((m) => (m.mouse ? m : { ...m, mouse: true }))}
@@ -2713,6 +2737,7 @@ export function Barra() {
   >
     <Calientes
       items={calientes}
+      sueltos={sueltos}
       nombreDe={nombreDeTira}
       liderAbierto={sidActivo}
       workerAbierto={activa}
@@ -2733,8 +2758,33 @@ export function Barra() {
     {hilos ? (
       // Recién con los datos: si no, la primera carga entraría animada.
       <LoBuscado.Provider value={busqueda}>
+      {plano ? (
+        <ListaPlana
+          entradas={entradasPlana}
+          nombreDe={nombreDeTira}
+          elegida={(e) => !!e.rama.lider && activa === e.rama.clave}
+          dibujar={(e, proyecto) => (
+            <Arbol
+              r={e.rama}
+              grupo={null}
+              activo={activa === e.rama.clave}
+              alAbrirLider={abrirLider}
+              alCerrarLider={cerrarLider}
+              alSettleLider={settleLiderYa}
+              plegada={!desplegada(e.rama.clave)}
+              alPlegar={plegar}
+              fila={fila}
+              virtual={virtual}
+              conTerminados={false}
+              workersPlegados={workersPlegados}
+              resueltos={resueltosLista}
+              proyecto={proyecto}
+            />
+          )}
+        />
+      ) : null}
       <AnimatePresence mode="popLayout" initial={false}>
-        {grupos.length === 0 && extrasCC.length === 0 ? (
+        {(plano ? entradasPlana.length === 0 && calientes.length === 0 && sueltos.length === 0 && extrasCC.length === 0 : grupos.length === 0 && extrasCC.length === 0) ? (
           <motion.div
             key="vacio"
             layout="position"
@@ -2746,7 +2796,8 @@ export function Barra() {
             {buscando ? (cerrados.length ? tr("barra.soloCerrados") : tr("barra.sinResultados")) : tr("barra.nadaActivo")}
           </motion.div>
         ) : null}
-        {[...fichaPorProyecto.values()].map((ficha) => {
+        {/* Con un proyecto elegido se dibuja sólo ése; con «Todos» (sin buscar) lo reemplaza la isla plana de arriba. */}
+        {(plano ? [] : [...fichaPorProyecto.values()].filter((f) => !filtroVigente || f.proyecto === filtroVigente)).map((ficha) => {
           const p = ficha.proyecto;
           const g = grupoPorProyecto.get(p);
           return (
@@ -2755,8 +2806,6 @@ export function Barra() {
               g={g ?? { proyecto: p, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
               ficha={ficha}
               viendo={p === carpetaActiva}
-              solo={p === filtroVigente}
-              alFiltrar={alternarProyecto}
               liderActivo={activa}
               alAbrirLider={abrirLider}
               alCerrarLider={cerrarLider}
@@ -2771,7 +2820,7 @@ export function Barra() {
               resueltos={resueltosLista}
               orden={nombres.orden}
               recientes={recientes}
-              mueve={!!g && !buscando && !filtroVigente && !verVigente && !MODO.captura}
+              mueve={!!g && !buscando && !verVigente && !MODO.captura}
               claude={buscando || verVigente || ficha.apagado ? SIN_CONVS : (porCarpetaCC.get(p) ?? SIN_CONVS)}
               archivados={ficha.apagado ? SIN_ARCHIVADOS : archivadosDe(p)}
               alDesarchivar={desarchivar}
@@ -3119,18 +3168,6 @@ export function Barra() {
   );
 }
 
-/** El riel clásico permite elegir una ficha dentro del resumen. En ese caso se ven los dos filtros. */
-export function FiltroLista({ proyecto, ver, alTodos }: { proyecto: string | null; ver: Resumen | null; alTodos: () => void }) {
-  if (proyecto === null && ver === null) return null;
-  const etiqueta = [proyecto !== null && tr("riel.soloProyecto", { proyecto }), ver && tr(`riel.res.${ver}`)].filter(Boolean).join(" · ");
-  return (
-    <div className="filtro-lista">
-      <span role="status" data-tip={etiqueta}>{etiqueta}</span>
-      <button type="button" onClick={alTodos}>{tr("riel.verTodos")}</button>
-    </div>
-  );
-}
-
 type PropsCarpeta = {
   /** Lo pone AnimatePresence (popLayout). */
   ref?: Ref<HTMLElement>;
@@ -3145,8 +3182,6 @@ type PropsCarpeta = {
   alSettleLider: (id: string) => void;
   desplegada: (clave: string) => boolean;
   alAlternar: (proyecto: string) => void;
-  solo: boolean;
-  alFiltrar: (proyecto: string) => void;
   alPlegar: (clave: string) => void;
   fila: (item: Item, quieta?: boolean) => ReactNode;
   virtual: boolean;
@@ -3192,8 +3227,6 @@ export function Carpeta({
   alSettleLider,
   desplegada,
   alAlternar,
-  solo,
-  alFiltrar,
   alPlegar,
   fila,
   virtual,
@@ -3283,16 +3316,6 @@ export function Carpeta({
           {!abierto && !corriendo ? <span className="cuenta">{cuenta}</span> : null}
           {estado !== "corre" && corriendo > 0 ? <EnMarcha n={corriendo} /> : null}
           {tiempo ? <Reloj className="proy-tiempo" pintor={tiempo} /> : null}
-        </button>
-        <button
-          type="button"
-          className="proy-filtro"
-          aria-label={tr("riel.verSolo")}
-          aria-pressed={solo}
-          data-tip={tr(solo ? "riel.todoTip" : "riel.verSolo")}
-          onClick={() => alFiltrar(g.proyecto)}
-        >
-          {solo ? <FunnelX size={14} aria-hidden="true" /> : <Funnel size={14} aria-hidden="true" />}
         </button>
         {abierto && !filtrando && (resto > 0 || (verQuietos && hayMas)) ? (
           <button type="button" className="proy-mas" aria-expanded={verQuietos} data-tip={tipQuietos(g)} onClick={alternarQuietos}>
@@ -3412,6 +3435,8 @@ type PropsArbol = {
   conTerminados: boolean;
   workersPlegados: (r: Rama) => boolean;
   resueltos: ReadonlySet<string>;
+  /** En la isla plana «Anteriores»: la línea con el logo y el nombre del proyecto, bajo el título del chat. */
+  proyecto?: ReactNode;
 };
 
 /**
@@ -3419,7 +3444,7 @@ type PropsArbol = {
  * terminó se esconde solo (`r.viejas`, `plegarTerminados`) en "N terminados"; a la vista, lo que trabaja o pide algo.
  * Lo que lanzó el usuario sin líder cuelga directo de la carpeta.
  */
-function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados, workersPlegados, resueltos }: PropsArbol) {
+function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLider, plegada, alPlegar, fila, virtual, conTerminados, workersPlegados, resueltos, proyecto }: PropsArbol) {
   // Carpeta sólo trae la rama «sin jefe» cuando tiene filas a la vista. Los huérfanos cuelgan sin cabecera.
   const viejas = terminadosVisibles(r, conTerminados);
   const n = viejas.length;
@@ -3452,6 +3477,7 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
           alSettle={alSettleLider}
         />
       ) : null}
+      {proyecto}
       {r.lider ? <Subagentes sid={r.lider.id} conTerminados={conTerminados} /> : null}
       {r.tipo === "sinjefe" ? <p className="sin-lider">{tr("barra.sinJefe")}</p> : null}
       <ul className="ramas">

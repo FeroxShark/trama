@@ -239,3 +239,12 @@
     transition: none;
   }
 }
+
+/* Un chat sin líder que espera tu decisión: su worker y debajo su proyecto, en la misma isla. */
+.cal-suelta {
+  gap: var(--esp-1);
+  padding: var(--esp-2) var(--esp-3);
+}
+.cal-suelta .cal-wlista {
+  padding-left: 0;
+}

@@ -2,7 +2,7 @@
 // Un clic en una ficha deja en la lista sólo los chats de ese proyecto (el mismo filtro de siempre: lo guarda `Barra`, no esta bandeja) y la
 // ficha se estira en una cápsula con el nombre; otro clic en ella, o en «Todos», lo quita. Un solo alto de Tab: las flechas pasan de una
 // ficha a otra. La lógica (estado, cuentas, orden, iniciales) vive en `bandeja-proyectos-logica.ts`.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Folders, Hand, Home, X } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
@@ -25,6 +25,8 @@ type Props = {
   /** Elegir un proyecto, o quitar el filtro si ya era el elegido. */
   alElegir: (proyecto: string) => void;
   alTodos: () => void;
+  /** Clic derecho (o la tecla de menú) en una ficha: el mismo menú de proyecto que abría la cabecera del proyecto en la lista. */
+  alMenu?: (proyecto: string, e: MouseEvent<HTMLElement>) => void;
 };
 
 const chatsTxt = (n: number) => (n === 1 ? t("bandejaProyectos.chats1") : t("bandejaProyectos.chatsN", { n }));
@@ -33,7 +35,7 @@ const estadoTxt = (f: FichaBandeja) => t(`bandejaProyectos.estado.${f.estado}`);
 
 type Globo = { texto: string; x: number; y: number; visible: boolean };
 
-export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos }: Props) {
+export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, alMenu }: Props) {
   useIdioma();
   const iconos = useIconos();
   const raiz = useRef<HTMLDivElement>(null);
@@ -127,6 +129,7 @@ export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos }
               aria-pressed={elegida}
               aria-label={aria}
               onClick={() => alElegir(f.proyecto)}
+              onContextMenu={alMenu ? (e) => { ocultar(); alMenu(f.proyecto, e); } : undefined}
               {...oyentes(i, globoDe(f))}
             >
               {logo}

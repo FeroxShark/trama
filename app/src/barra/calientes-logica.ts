@@ -3,7 +3,7 @@
 // con sus workers adentro de su isla.
 import type { Lider } from "../datos/contrato.ts";
 import { cacheAplica } from "../../electron/cache.ts";
-import { liderEspera, type Arbol, type Carpeta, type Item } from "./arbol.ts";
+import { atencionItem, liderEspera, type Arbol, type Carpeta, type Item } from "./arbol.ts";
 import { workerVivo } from "./activas.ts";
 
 /** Por qué un chat es caliente: te espera, corre (él, sus subagentes o sus workers) o su caché sigue tibio. En ese orden de prioridad. */
@@ -76,9 +76,39 @@ export function sinCalientes(a: Arbol, calientes: readonly Pick<Caliente, "lider
   return { ...a, carpetas: a.carpetas.map((c) => ({ ...c, ramas: sin(c.ramas), espera: sin(c.espera), dormidos: sin(c.dormidos) })) };
 }
 
+/** Un chat suelto (sin líder: lo lanzó el usuario o su líder ya no está) que espera una decisión del dueño: va arriba, con los que te necesitan. */
+export type Suelto = { item: Item; proyecto: string };
+
+/**
+ * Los chats sueltos que esperan al dueño (los que cuenta la píldora «Te necesita»): el que espera hace más, primero. `resueltos`: lo que ya se
+ * contestó o se vio y no cuenta (`atencion-vigente.ts`). Sólo lo que está a la vista (`vivas`) de una rama sin líder.
+ */
+export function sueltosEsperan(carpetas: readonly Carpeta[], resueltos?: ReadonlySet<string>): Suelto[] {
+  const visto = new Set<string>();
+  const out: Suelto[] = [];
+  for (const c of carpetas)
+    for (const r of [...c.ramas, ...c.espera, ...c.dormidos]) {
+      if (r.lider) continue;
+      for (const item of r.vivas) {
+        if (visto.has(item.h.id) || atencionItem(item, resueltos) !== "decision") continue;
+        visto.add(item.h.id);
+        out.push({ item, proyecto: c.proyecto });
+      }
+    }
+  return out.sort((a, b) => a.item.h.inicio - b.item.h.inicio || (a.item.h.id < b.item.h.id ? -1 : 1));
+}
+
+/** El árbol sin los sueltos que ya están arriba: así no se repiten en la lista de abajo. */
+export function sinSueltos(a: Arbol, sueltos: readonly Suelto[]): Arbol {
+  if (!sueltos.length) return a;
+  const ids = new Set(sueltos.map((s) => s.item.h.id));
+  const sin = (rs: Carpeta["ramas"]) => rs.map((r) => (r.lider || !r.vivas.some((it) => ids.has(it.h.id)) ? r : { ...r, vivas: r.vivas.filter((it) => !ids.has(it.h.id)) }));
+  return { ...a, carpetas: a.carpetas.map((c) => ({ ...c, ramas: sin(c.ramas), espera: sin(c.espera), dormidos: sin(c.dormidos) })) };
+}
+
 /** Los workers que el teclado recorre en el bloque: los de las islas que no están plegadas, en el orden en que se ven. */
-export function workersRecorribles(calientes: readonly Caliente[], plegados: ReadonlySet<string>): Item[] {
-  return calientes.flatMap((c) => (plegados.has(c.lider.id) ? [] : [...c.workers]));
+export function workersRecorribles(calientes: readonly Caliente[], plegados: ReadonlySet<string>, sueltos: readonly Suelto[] = []): Item[] {
+  return [...calientes.flatMap((c) => (plegados.has(c.lider.id) ? [] : [...c.workers])), ...sueltos.map((s) => s.item)];
 }
 
 /** Lo que le queda al caché, en horas y minutos enteros (`r` en segundos). */

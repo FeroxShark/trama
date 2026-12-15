@@ -583,41 +583,6 @@
 .historial-abrir + .orden {
   margin-left: 0;
 }
-.filtro-lista {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  padding: 0 var(--esp-1-5) var(--esp-1) var(--esp-3);
-  color: var(--texto);
-  font-size: var(--letra-4);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.filtro-lista > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.filtro-lista > button {
-  flex: none;
-  min-height: var(--alto-chip);
-  margin-left: auto;
-  padding: 0 var(--esp-1-5);
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--acento);
-}
-.filtro-lista > button:is(:hover, :focus-visible) {
-  background: var(--capa-tile);
-}
-@media (pointer: coarse) {
-  .filtro-lista > button {
-    min-height: var(--alto-fila);
-    padding-inline: var(--esp-3);
-  }
-}
-
 /* --- La lista -------------------------------------------------------------- */
 .barra-col .lista {
   gap: 0;
@@ -849,45 +814,6 @@
   outline: 2px solid var(--azul);
   outline-offset: -2px;
 }
-/* En reposo no le quita lugar al detalle ni a la cuenta de hilos. Tab llega aun con el botón oculto. */
-.proy-filtro {
-  display: grid;
-  width: 0;
-  height: var(--alto-chip);
-  flex: none;
-  place-items: center;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--apagado);
-  opacity: 0;
-  pointer-events: none;
-}
-.proy-cab:is(:hover, :focus-within) .proy-filtro {
-  width: var(--alto-chip);
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) and (pointer: coarse) {
-  .proy-filtro {
-    display: none;
-  }
-}
-.proy-filtro:is(:hover, :focus-visible) {
-  background: var(--capa-tile);
-  color: var(--texto);
-}
-.proy-filtro[aria-pressed="true"] {
-  background: var(--acento-tinte);
-  color: var(--acento);
-}
-.proy-filtro:focus-visible,
-.filtro-lista > button:focus-visible {
-  outline-offset: calc(-1 * var(--esp-0-5));
-}
-
 /* --- Una línea por hilo: 28 px el líder, 26 px el worker -------------------- */
 .lista .fila.lider,
 .lista .fila.wbtn {
