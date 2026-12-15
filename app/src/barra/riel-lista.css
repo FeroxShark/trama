@@ -1180,19 +1180,24 @@
 @container pie-riel (min-width: 23.5rem) {
   .riel[data-marco] .pie button,
   .riel[data-marco] .pie button[data-actividad] {
+    /* Todos del mismo ancho: cambiar de idioma cambia la palabra, no el lugar de cada botón. */
+    flex: 1 1 0;
     width: auto;
-    min-width: 3.25rem;
+    min-width: 0;
     height: auto;
     align-content: center;
     grid-auto-flow: row;
     gap: var(--esp-0-5);
-    padding: var(--esp-1) var(--esp-1) var(--esp-1-5);
+    padding: var(--esp-1) 0 var(--esp-1-5);
   }
   .riel[data-marco] .pie .pie-etq {
     display: block;
     color: var(--texto-3);
     font-size: var(--letra-2);
     line-height: 1.1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .riel[data-marco] .pie button:is(:hover, [aria-pressed="true"]) .pie-etq {
