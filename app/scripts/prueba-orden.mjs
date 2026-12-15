@@ -2,11 +2,11 @@
 // Prueba de reordenar la barra arrastrando: abre la app offscreen (HILOS_PRUEBA, sin ventana) con
 // el `pa` falso y cinco líderes de mentira (cada uno un `sleep` con su sesión), y con el mouse de
 // verdad por CDP: un clic sin mover sigue abriendo, arrastrar un líder lo cambia de lugar en su
-// carpeta (con la línea que dice dónde cae), Escape y soltar afuera cancelan, las carpetas se
-// reordenan igual, el orden queda en nombres.json y vuelve tal cual al abrir la app de nuevo.
+// carpeta (con la línea que dice dónde cae), Escape y soltar afuera cancelan, el orden queda en nombres.json y vuelve tal cual al abrir la app de nuevo.
 // No toca `pa`, ni `claude`, ni el estado de verdad.
 //   npm run build && node scripts/prueba-orden.mjs
-//   FOTOS=<carpeta>   además deja la captura del arrastre a mitad de camino (de un líder y de una carpeta)
+//   FOTOS=<carpeta>   además deja la captura del arrastre a mitad de camino (de un líder)
+// Con «Todos» la lista es la isla plana «Anteriores» (sin cabeceras de proyecto): reordenar a mano se hace con un proyecto elegido en la bandeja.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -218,6 +218,17 @@ async function abrir() {
 }
 
 const fila = (sid) => `.lider[data-lider="${sid}"]`;
+/** Elige un proyecto en la bandeja (la ficha cuyo nombre accesible empieza con su nombre) y espera a que la lista sea la de ese proyecto. */
+const elegirProyecto = async (nombre) => {
+  ok(await a.en((n) => {
+    const f = [...document.querySelectorAll(".bp-ficha")].find((b) => b.getAttribute("aria-label")?.startsWith(n));
+    if (!f) return false;
+    if (f.getAttribute("aria-pressed") !== "true") f.click();
+    return true;
+  }, nombre), `la bandeja tiene la ficha de ${nombre}`);
+  await a.hasta((n) => document.querySelectorAll(".lista .proy").length === 1, "lista del proyecto", nombre);
+  await espera(300);
+};
 const centro = (c) => ({ x: c.x + Math.min(c.w / 2, 60), y: c.y + c.h / 2 });
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -225,11 +236,14 @@ let a;
 try {
   a = await abrir();
   // La carpeta personal arranca plegada por estar quieta.
-  ok(await a.hasta(() => document.querySelectorAll(".lider[data-lider]").length >= 4 && !!document.querySelector('[data-carpeta="general"]'), "los cuatro líderes y la carpeta personal"), "llegaron los líderes a la barra");
+  ok(await a.hasta(() => document.querySelectorAll(".lider[data-lider]").length >= 4 && !!document.querySelector(".lista-plana"), "los líderes en la isla «Anteriores»"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
-  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
-  const carpetas0 = await a.carpetas();
-  ok(carpetas0[0] === "general" && carpetas0.includes("atlas") && carpetas0.includes("brote"), `las carpetas, la del home primera: ${carpetas0.join(", ")}`);
+  // «Todos»: una sola isla plana, sin cabeceras de proyecto, y ningún líder de Calientes repetido abajo.
+  ok(await a.en((c) => document.querySelectorAll(".lista .proy").length === 0 && document.querySelectorAll(".lista .proy-cab").length === 0 && document.querySelectorAll(`.lista-plana [data-lider="${c}"]`).length === 0, CUATRO), "«Todos»: isla plana sin cabeceras de proyecto ni el chat caliente repetido");
+  ok(await a.en(() => document.querySelectorAll(".lista-plana .lider[data-lider]").length >= 4), "«Anteriores» trae los chats quietos de todos los proyectos");
+  await elegirProyecto("atlas");
+  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `con atlas elegido, a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
+  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".lista-plana")), "y se dibuja sólo ese proyecto");
 
   // Un clic sin mover abre la sesión, como siempre. Antes, que la barra deje de acomodarse (las filas entran animadas).
   let quieta = null;
@@ -291,63 +305,15 @@ try {
   ok(v.moviendo && !v.linea, "afuera de la barra no hay línea");
   await a.soltar({ x: 700, y: cajaTres.y + 3 });
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), "soltar afuera no mueve nada");
-  // Sobre otro proyecto cambia la marca: hay destino, sin línea. Escape conserva la carpeta.
-  const destino = async (sid, carpeta) => {
-    const p = centro(await a.caja(`.proy-nom[data-carpeta="${carpeta}"]`));
-    await a.llevar(centro(await a.caja(fila(sid))), p);
-    ok(!(await a.arrastrando()).linea && await a.en((c) => !!document.querySelector(`.proy[data-destino] .proy-nom[data-carpeta="${c}"]`), carpeta), `se marca ${carpeta} sin línea de orden`);
-    return p;
-  };
-  const aBrote = await destino(DOS, "brote");
-  await a.tecla("Escape");
-  await a.soltar(aBrote);
-  ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]) && igual(await a.lideresDe("brote"), [QUIETO]), "cancelar sobre otra carpeta deja al líder en la suya");
-
-  const cambiarProyecto = async (sid, carpeta) => {
-    await a.soltar(await destino(sid, carpeta));
-    ok(await a.hasta((s, c) => {
-      const filas = document.querySelectorAll(`.lider[data-lider="${s}"]`);
-      return filas.length === 1 && filas[0].closest(".proy").querySelector(".proy-nom").dataset.carpeta === c && !document.querySelector("[data-destino]");
-    }, "líder movido", sid, carpeta), `al soltar, el líder queda en ${carpeta}`);
-  };
-  await cambiarProyecto(DOS, "brote");
-  ok(guardado()?.proyectos?.[DOS] === "brote", "nombres.json conserva el proyecto elegido");
-  await cambiarProyecto(DOS, "atlas");
-
-  // Las carpetas entre sí: la segunda, arriba de la primera que se mueve (la del home no se mueve).
-  const movibles = (await a.carpetas()).filter((c) => c !== "general");
-  const ultima = movibles[1];
-  const abiertaAntes = await a.en((c) => document.querySelector(`.proy-nom[data-carpeta="${c}"]`)?.getAttribute("aria-expanded"), ultima);
-  const deCarpeta = centro(await a.caja(`.proy-nom[data-carpeta="${ultima}"]`));
-  const cajaPrimera = await a.caja(`.proy:has(> .proy-cab [data-carpeta="${movibles[0]}"])`);
-  const hastaCarpeta = { x: deCarpeta.x + 6, y: cajaPrimera.y + 6 };
-  await a.llevar(deCarpeta, hastaCarpeta, 12);
-  v = await a.arrastrando();
-  ok(v.moviendo && v.movida === ultima && v.linea, `una carpeta se arrastra de su nombre (${ultima}), con su línea`);
-  await a.foto("arrastre-carpeta");
-  await a.soltar(hastaCarpeta);
-  const esperadas = ["general", ultima, movibles[0], ...movibles.slice(2)];
-  ok(igual(await a.carpetas(), esperadas), `la carpeta queda donde se soltó: ${(await a.carpetas()).join(", ")}`);
-  ok((await a.en((c) => document.querySelector(`.proy-nom[data-carpeta="${c}"]`)?.getAttribute("aria-expanded"), ultima)) === abiertaAntes, "y no se pliega por haberla arrastrado");
-  for (let i = 0; i < 30 && !guardado()?.orden?.carpetas?.length; i++) await espera(100);
-  ok(igual(guardado()?.orden?.carpetas, esperadas.slice(1)), `nombres.json guarda el orden de las carpetas: ${JSON.stringify(guardado()?.orden?.carpetas)}`);
-  // La del home no se arrastra.
-  const home = centro(await a.caja(`.proy-nom[data-carpeta="general"]`));
-  await a.llevar(home, { x: home.x, y: home.y + 200 });
-  ok(!(await a.arrastrando()).moviendo, "la carpeta del home no se arrastra: queda primera");
-  await a.soltar({ x: home.x, y: home.y + 200 });
-  // El clic de arriba pudo plegarla: se la deja abierta.
-  if ((await a.en(() => document.querySelector('.proy-nom[data-carpeta="general"]')?.getAttribute("aria-expanded"))) === "false") {
-    await a.raton("mousePressed", home, true);
-    await a.raton("mouseReleased", home, false);
-  }
+  // Sin otro proyecto a la vista no hay cabeceras donde soltar: mover un chat de proyecto se hace con el menú; la carpeta del home no se arrastra.
+  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1), "con un proyecto elegido no hay otras cabeceras donde soltar");
 
   // Cerrar la app y abrirla de nuevo: el mismo orden.
   await a.cerrar();
   a = await abrir();
-  ok(await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length === n, "los cinco líderes, otra vez", LIDERES.length), "la carpeta personal sigue abierta");
+  ok(await a.hasta((n) => document.querySelectorAll(".lider[data-lider]").length === n - 1, "los líderes quietos, otra vez", LIDERES.length), "vuelven los líderes a la isla plana (el que corre vive en Calientes)");
+  await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
-  ok(igual(await a.carpetas(), esperadas), `y las carpetas: ${(await a.carpetas()).join(", ")}`);
 
   // El menú (clic derecho): Subir / Bajar mueven un lugar, Orden por defecto limpia todo lo puesto a mano.
   const menuDe = async (css) => {
@@ -380,17 +346,11 @@ try {
   ok(ac.includes("subir") && !ac.includes("bajar"), `el último ofrece Subir y no Bajar: ${ac.join(" ")}`);
   await elegir("subir");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `Subir lo pasa un lugar: ${JSON.stringify(await a.lideresDe("atlas"))}`);
-  await menuDe(`.proy-nom[data-carpeta="atlas"]`);
-  ac = await acciones();
-  ok(ac.includes("subir") && ac.includes("bajar") && ac.includes("defecto"), `la carpeta del medio: Subir, Bajar y Orden por defecto: ${ac.join(" ")}`);
+  await menuDe(fila(DOS));
+  ok((await acciones()).includes("defecto"), "con algo puesto a mano el menú ofrece Orden por defecto");
   await a.foto("menu-orden");
-  await elegir("bajar");
-  ok(igual(await a.carpetas(), ["general", "brote", "cauce", "atlas"]), `Bajar en una carpeta la pasa un lugar: ${(await a.carpetas()).join(", ")}`);
-  await menuDe(`.proy-nom[data-carpeta="general"]`);
-  ac = await acciones();
-  ok(!ac.includes("subir") && !ac.includes("bajar") && ac.includes("defecto"), `la del home no se mueve: ${ac.join(" ")}`);
   await elegir("defecto");
-  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]) && igual(await a.carpetas(), carpetas0), `Orden por defecto: todo vuelve a lo de siempre (${(await a.carpetas()).join(", ")})`);
+  ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `Orden por defecto: todo vuelve a lo de siempre (${JSON.stringify(await a.lideresDe("atlas"))})`);
   for (let i = 0; i < 30 && guardado()?.orden?.carpetas?.length; i++) await espera(100);
   ok(!guardado()?.orden?.carpetas?.length && !Object.keys(guardado()?.orden?.lideres ?? {}).length, `nombres.json queda sin orden: ${JSON.stringify(guardado()?.orden)}`);
   await menuDe(fila(DOS));
@@ -423,8 +383,6 @@ try {
     ok((await a.arrastrando()).linea, `línea de orden en ${zona}`);
     await a.soltar(p);
     ok(igual(await a.lideresDe("atlas"), [segundo, primero, TRES]), `se reordena en ${zona}`);
-    await cambiarProyecto(TRES, "brote");
-    await cambiarProyecto(TRES, "atlas");
   }
 
   // Con un único proyecto de 201 workers se cruza el umbral justo. Las fechas fijan el orden.
@@ -433,7 +391,7 @@ try {
   const inicio = Math.floor(Date.now() / 1000);
   writeFileSync(path.join(tmp, "pa", "lanzados.tsv"), ids.map((id, i) => [id, "teclado", `Fila de prueba ${i + 1}`, "prueba", "medium", "", inicio - i].join("\t")).join("\n") + "\n");
   a = await abrir();
-  ok(await a.hasta(() => !!document.querySelector('[data-marco] [data-carpeta="teclado"]'), "proyecto de 201 filas"), "llegaron los 201 workers");
+  ok(await a.hasta(() => document.querySelectorAll("[data-marco] [data-fila]").length > 0 && !!document.querySelector('[data-marco] .lista-plana [data-proyecto="teclado"]'), "proyecto de 201 filas"), "llegaron los 201 workers");
   await a.tecla("f", 2);
   await a.hasta(() => document.activeElement.matches(".buscar input"), "buscador");
   await a.cdp("Input.insertText", { text: "teclado" });
