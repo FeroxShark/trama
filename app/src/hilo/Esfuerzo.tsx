@@ -132,10 +132,11 @@ export function Esfuerzo({ niveles, valor, alElegir, pendiente, ultracode = fals
       return;
     }
     if (e.key !== "Tab") return;
-    const f = [...(menu.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].filter((x) => !x.classList.contains("fondo"));
+    const f = [...(menu.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([role="option"])') ?? [])].filter((x) => !x.classList.contains("fondo"));
     if (!f.length) return;
     const k = f.indexOf(document.activeElement as HTMLElement);
-    const sig = f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length];
+    // Desde una fila de nivel (k < 0) Tab va al primer control que sigue y Mayús+Tab al último.
+    const sig = k < 0 ? f[e.shiftKey ? f.length - 1 : 0] : f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length];
     e.preventDefault();
     sig?.focus();
   };

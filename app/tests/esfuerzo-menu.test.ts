@@ -51,3 +51,9 @@ test("el menú se opera con el teclado: Enter elige, Escape cierra y devuelve el
   assert.match(v, /aria-selected=\{f\.actual\}/);
   assert.match(v, /e\.key === "Escape"/);
 });
+
+test("Tab del menú no recorre las filas de nivel (role option): las flechas sí", () => {
+  const comp = leer("hilo/Esfuerzo.tsx");
+  assert.match(comp, /button:not\(:disabled\):not\(\[role="option"\]\)/);
+  assert.match(comp, /k < 0 \? f\[e\.shiftKey \? f\.length - 1 : 0\]/, "desde una fila Tab va al primer control y Mayús+Tab al último");
+});
