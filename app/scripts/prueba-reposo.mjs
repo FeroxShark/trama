@@ -176,14 +176,15 @@ const metricas = async () => Object.fromEntries((await cdp("Performance.getMetri
 
 let codigo = 0;
 try {
-  if (!(await hasta(() => !!document.querySelector(".conv-zona .tv"), 20))) throw new Error("no apareció la tarjeta de actividad");
+  if (!(await hasta(() => !!document.querySelector(".conv-zona .tv"), 20))) throw new Error("no apareció la tarjeta de actividad (`.tv`): la escena `lider-trabajando` emite sus eventos al montar y se pierden si todavía no hay oyentes del stream)");
   // Que termine de acomodarse (fuentes, la entrada de la tarjeta). espera-justificada: lo que se mide es el reposo, no hay condición que esperar.
   await espera(2500);
   const escena = await en(() => ({
     tarjeta: document.querySelector(".conv-zona .tv")?.dataset.t ?? null,
-    reloj: document.querySelector(".conv-zona .tv .tv-est .tv-x")?.textContent ?? "",
+    reloj: document.querySelector(".conv-zona .tv .tv-x")?.textContent ?? "",
     fondo: !!document.querySelector(".bgt .gira-arco"),
-    corren: document.querySelectorAll(".lista .onda, .lista .lanzadera").length,
+    // Las filas que corren: la palabra «Corriendo» de las islas de Calientes (el chat suelto o el líder) y, en la lista de abajo, la onda y la lanzadera de un worker.
+    corren: document.querySelectorAll(".calientes .cal-est[data-estado=\"corre\"], .lista .onda, .lista .lanzadera").length,
     infinitas: document
       .getAnimations()
       .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
@@ -215,7 +216,7 @@ try {
     ok(r.script_ms_s <= t.script, `${modo}: ${r.script_ms_s} ms de script por segundo (techo ${t.script})`);
     ok(r.cuadros_s >= 1, `${modo}: los íconos se siguen moviendo (${r.cuadros_s} cuadros/s)`);
   }
-  const reloj = await en(() => document.querySelector(".conv-zona .tv .tv-est .tv-x")?.textContent ?? "");
+  const reloj = await en(() => document.querySelector(".conv-zona .tv .tv-x")?.textContent ?? "");
   ok(reloj !== escena.reloj, `el reloj de la tarjeta avanzó: «${escena.reloj}» → «${reloj}»`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);

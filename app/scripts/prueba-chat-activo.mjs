@@ -315,8 +315,10 @@ function masCaras(p) {
 
 let codigo = 0;
 try {
-  if (!(await hasta(() => !!document.querySelector(".conv-zona .tv") && typeof window.__turno === "function", 20))) throw new Error("no apareció la tarjeta de actividad o el gancho __turno");
-  // Que termine de acomodarse (fuentes, la entrada de la tarjeta). espera-justificada: el turno arranca con la vista quieta, no hay condición que esperar.
+  // Desde 2026-12-14 el trabajo de un turno se pliega en una línea (`.trabajo`) y la tarjeta de actividad (`.tv`) sólo existe mientras
+  // llegan eventos del turno: no hay ninguna antes de empezar, así que se espera la conversación y el gancho, no la tarjeta.
+  if (!(await hasta(() => !!document.querySelector(".conv-zona") && typeof window.__turno === "function", 20))) throw new Error("no apareció la conversación o el gancho __turno");
+  // Que termine de acomodarse (fuentes y la historia). espera-justificada: el turno arranca con la vista quieta, no hay condición que esperar.
   await espera(2500);
   await cdp("Performance.enable", { timeDomain: "timeTicks" });
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
