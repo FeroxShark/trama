@@ -187,6 +187,23 @@ async function abrir() {
     en((carpeta) => [...document.querySelectorAll(`.proy:has(> .proy-cab [data-carpeta="${carpeta}"]) .lider[data-lider]`)].map((e) => e.dataset.lider), carpeta);
   const carpetas = () => en(() => [...document.querySelectorAll(".proy-nom[data-carpeta]")].map((e) => e.dataset.carpeta));
   const abierto = () => en(() => document.querySelector(".lider[data-activa]")?.dataset.lider ?? null);
+  /** Las fichas de la bandeja, en el orden en que se ven. */
+  const fichas = () => en(() => [...document.querySelectorAll(".bandeja-proy [data-ficha]")].map((e) => e.dataset.ficha));
+  /** Lo que se ve de un arrastre sobre la bandeja: la línea entre fichas, la ficha apagada, la que recibe un chat y su globo. */
+  const arrastrandoFicha = () =>
+    en(() => {
+      const l = document.querySelector(".bp-linea");
+      const g = document.querySelector(".bandeja-globo");
+      const d = document.querySelector(".bandeja-proy [data-destino]");
+      return {
+        moviendo: !!document.querySelector(".app[data-moviendo]"),
+        movida: document.querySelector(".bandeja-proy [data-movida]")?.dataset.ficha ?? null,
+        linea: !!l?.hasAttribute("data-ve") && getComputedStyle(l).opacity === "1",
+        destino: d?.dataset.ficha ?? null,
+        anillo: d ? getComputedStyle(d).outlineStyle !== "none" && parseFloat(getComputedStyle(d).outlineWidth) >= 2 : false,
+        globo: g?.hasAttribute("data-visible") ? g.textContent : null,
+      };
+    });
   /** Lo que se ve del arrastre: la línea, lo apagado y la marca en la raíz. */
   const arrastrando = () =>
     en(() => {
@@ -214,7 +231,7 @@ async function abrir() {
     await cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...datos, text });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...datos });
   }
-  return { cdp, en, hasta, tecla, caja, raton, llevar, soltar, foto, lideresDe, carpetas, abierto, arrastrando, cerrar };
+  return { cdp, en, hasta, tecla, caja, raton, llevar, soltar, foto, lideresDe, carpetas, abierto, fichas, arrastrandoFicha, arrastrando, cerrar };
 }
 
 const fila = (sid) => `.lider[data-lider="${sid}"]`;
@@ -233,6 +250,7 @@ const centro = (c) => ({ x: c.x + Math.min(c.w / 2, 60), y: c.y + c.h / 2 });
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let a;
+let esperado = [];
 try {
   a = await abrir();
   // La carpeta personal arranca plegada por estar quieta.
@@ -305,6 +323,123 @@ try {
   ok(v.moviendo && !v.linea, "afuera de la barra no hay línea");
   await a.soltar({ x: 700, y: cajaTres.y + 3 });
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), "soltar afuera no mueve nada");
+  // La bandeja: arrastrar la ficha de un proyecto lo reordena (el home no se arrastra) y un clic sin mover la sigue eligiendo.
+  const ficha = (proy) => `.bandeja-proy [data-ficha="${proy}"]`;
+  const centroFicha = async (proy) => {
+    const c = await a.caja(ficha(proy));
+    return { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+  };
+  const antes = await a.fichas();
+  console.log("      fichas:", antes.join(" "));
+  const libres = antes.filter((f) => f !== "general");
+  ok(libres.length >= 2 && antes.includes("general"), `la bandeja tiene el home y al menos dos proyectos: ${antes.join(" ")}`);
+  const movida = libres.at(-1);
+  const objetivo = libres[0];
+  esperado = [movida, ...libres.slice(0, -1)];
+  // El home no se arrastra.
+  let pf = await centroFicha("general");
+  await a.llevar(pf, { x: pf.x + 80, y: pf.y }, 6);
+  ok(!(await a.arrastrandoFicha()).moviendo, "la ficha del home no se arrastra");
+  await a.soltar({ x: pf.x + 80, y: pf.y });
+  await a.en(() => document.activeElement?.blur?.());
+  await elegirProyecto("atlas");
+  // Un temblor sobre una ficha es un clic: la elige y no reordena.
+  const otro = libres.find((f) => f !== "atlas");
+  pf = await centroFicha(otro);
+  await a.llevar(pf, { x: pf.x + 2, y: pf.y + 1 }, 2);
+  ok(!(await a.arrastrandoFicha()).moviendo, "mover un par de píxeles sobre una ficha no empieza el arrastre");
+  await a.soltar({ x: pf.x + 2, y: pf.y + 1 });
+  ok(await a.hasta((n) => document.querySelector(`.bandeja-proy [data-ficha="${n}"]`)?.getAttribute("aria-pressed") === "true", "ficha elegida", otro), "y un clic con el mouse la elige");
+  ok(igual(await a.fichas(), antes) && !guardado()?.orden?.carpetas?.length, "los clics no reordenan ni guardan nada");
+  await elegirProyecto("atlas");
+  // Arrastrar la última ficha al principio de las que se mueven.
+  const de1 = await centroFicha(movida);
+  const cObj = await a.caja(ficha(objetivo));
+  const a1 = { x: cObj.x + 3, y: cObj.y + cObj.h / 2 };
+  await a.llevar(de1, a1);
+  let vf = await a.arrastrandoFicha();
+  ok(vf.moviendo && vf.movida === movida && vf.linea, `arrastrar una ficha: queda apagada en su lugar y una línea marca dónde cae (${JSON.stringify(vf)})`);
+  ok(igual(await a.fichas(), antes), "mientras se arrastra no cambia nada de lugar");
+  await a.foto("bandeja-arrastre");
+  await a.soltar(a1);
+  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), `al soltar, la ficha queda donde decía la línea: ${JSON.stringify(await a.fichas())}`);
+  vf = await a.arrastrandoFicha();
+  ok(!vf.moviendo && !vf.movida && !vf.linea, "y no queda nada del arrastre a la vista");
+  for (let i = 0; i < 30 && !guardado()?.orden?.carpetas?.length; i++) await espera(100);
+  // Una ficha sin chats ni registro no se guarda (`podar`): no cuenta como orden puesto a mano.
+  const guardadas = guardado()?.orden?.carpetas ?? [];
+  ok(guardadas.length > 0 && igual(guardadas.filter((f) => f !== "general"), esperado.filter((f) => guardadas.includes(f))), `nombres.json guarda el orden de los proyectos (el de siempre: orden.carpetas): ${JSON.stringify(guardadas)} para ${JSON.stringify(esperado)}`);
+  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1), "arrastrar una ficha no cambia el proyecto elegido");
+  // Escape cancela.
+  await a.llevar(await centroFicha(objetivo), { x: (await centroFicha(movida)).x - 6, y: (await centroFicha(movida)).y });
+  ok((await a.arrastrandoFicha()).moviendo, "otro arrastre de ficha");
+  await a.tecla("Escape");
+  await espera(100);
+  ok(!(await a.arrastrandoFicha()).moviendo, "Escape corta el arrastre de la ficha");
+  await a.soltar({ x: 5, y: 5 });
+  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), "y no mueve nada");
+
+  // Mover un chat: soltarlo sobre la ficha de otro proyecto corre lo mismo que el menú «Mover». Con atlas elegido, desde su fila.
+  const enAtlas = () => a.lideresDe("atlas");
+  ok(igual(await enAtlas(), [TRES, UNO, DOS]) || (await enAtlas()).includes(TRES), "(el chat que se mueve está en atlas)");
+  const deChat = centro(await a.caja(fila(TRES)));
+  const cBrote = await a.caja(ficha("brote"));
+  const aBrote = { x: cBrote.x + cBrote.w / 2, y: cBrote.y + cBrote.h / 2 };
+  await a.llevar(deChat, aBrote);
+  vf = await a.arrastrandoFicha();
+  ok(vf.moviendo && vf.destino === "brote" && vf.anillo, `un chat sobre la ficha de otro proyecto: la ficha se marca con anillo (${JSON.stringify(vf)})`);
+  ok(/^Mover a /.test(vf.globo ?? "") && /brote/i.test(vf.globo ?? ""), `y su globo dice «Mover a …»: ${vf.globo}`);
+  await a.foto("bandeja-mover");
+  await a.soltar(aBrote);
+  for (let i = 0; i < 30 && guardado()?.proyectos?.[TRES] !== "brote"; i++) await espera(100);
+  await a.hasta(async () => true, "");
+  await espera(600);
+  ok(guardado()?.proyectos?.[TRES] === "brote" && !(await enAtlas()).includes(TRES), `soltado sobre brote, el chat se mueve ahí (${guardado()?.proyectos?.[TRES]}; en atlas quedan ${JSON.stringify(await enAtlas())})`);
+  ok(!(await a.arrastrandoFicha()).moviendo, "y no queda nada del arrastre");
+  // Soltar sobre su propio proyecto, o afuera, no hace nada.
+  await elegirProyecto("brote");
+  const deChat2 = centro(await a.caja(fila(TRES)));
+  const cBr = await a.caja(ficha("brote"));
+  const sobreSi = { x: cBr.x + cBr.w / 2, y: cBr.y + cBr.h / 2 };
+  await a.llevar(deChat2, sobreSi);
+  vf = await a.arrastrandoFicha();
+  ok(vf.moviendo && !vf.destino && !vf.globo, "sobre la ficha de su propio proyecto no se marca nada");
+  await a.soltar(sobreSi);
+  ok(guardado()?.proyectos?.[TRES] === "brote", "y soltarlo ahí no lo mueve");
+  await a.llevar(centro(await a.caja(fila(TRES))), { x: 700, y: 500 });
+  await a.soltar({ x: 700, y: 500 });
+  ok(guardado()?.proyectos?.[TRES] === "brote", "soltarlo afuera tampoco");
+  // Y de vuelta: sobre la ficha de atlas.
+  const deChat3 = centro(await a.caja(fila(TRES)));
+  const cAt = await a.caja(ficha("atlas"));
+  const aAtlas = { x: cAt.x + cAt.w / 2, y: cAt.y + cAt.h / 2 };
+  await a.llevar(deChat3, aAtlas);
+  await a.soltar(aAtlas);
+  for (let i = 0; i < 30 && guardado()?.proyectos?.[TRES] === "brote"; i++) await espera(100);
+  ok(guardado()?.proyectos?.[TRES] !== "brote", `de vuelta sobre atlas: ${guardado()?.proyectos?.[TRES] ?? "(sin asignación a mano)"}`);
+  // Con «Todos»: un renglón de «Anteriores» soltado sobre una ficha.
+  await a.en(() => document.querySelector(".bp-todos").click());
+  ok(await a.hasta(() => !!document.querySelector(".lista-plana [data-lider]"), "isla plana"), "con «Todos» vuelve la isla «Anteriores»");
+  await espera(300);
+  const deRenglon = centro(await a.caja(`.lista-plana [data-lider="${QUIETO}"]`));
+  const cAt2 = await a.caja(ficha("atlas"));
+  const aAtlas2 = { x: cAt2.x + cAt2.w / 2, y: cAt2.y + cAt2.h / 2 };
+  await a.llevar(deRenglon, aAtlas2);
+  vf = await a.arrastrandoFicha();
+  ok(vf.moviendo && vf.destino === "atlas" && /^Mover a /.test(vf.globo ?? ""), `un renglón de «Anteriores» sobre una ficha: se marca y dice «Mover a …» (${JSON.stringify(vf)})`);
+  await a.soltar(aAtlas2);
+  for (let i = 0; i < 30 && guardado()?.proyectos?.[QUIETO] !== "atlas"; i++) await espera(100);
+  ok(guardado()?.proyectos?.[QUIETO] === "atlas", `el renglón se mueve a atlas (${guardado()?.proyectos?.[QUIETO]})`);
+  const deRenglon2 = centro(await a.caja(`.lista-plana [data-lider="${QUIETO}"]`));
+  const cBr2 = await a.caja(ficha("brote"));
+  const aBrote2 = { x: cBr2.x + cBr2.w / 2, y: cBr2.y + cBr2.h / 2 };
+  await a.llevar(deRenglon2, aBrote2);
+  await a.soltar(aBrote2);
+  for (let i = 0; i < 30 && guardado()?.proyectos?.[QUIETO] === "atlas"; i++) await espera(100);
+  ok(guardado()?.proyectos?.[QUIETO] !== "atlas", "y de vuelta a brote");
+  await elegirProyecto("atlas");
+  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), "mover chats no toca el orden de las fichas");
+
   // Sin otro proyecto a la vista no hay cabeceras donde soltar: mover un chat de proyecto se hace con el menú; la carpeta del home no se arrastra.
   ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1), "con un proyecto elegido no hay otras cabeceras donde soltar");
 
@@ -312,6 +447,7 @@ try {
   await a.cerrar();
   a = await abrir();
   ok(await a.hasta((n) => document.querySelectorAll(".lista-plana [data-lider]").length === n - 1, "los líderes quietos, otra vez", LIDERES.length), "vuelven los líderes a la isla plana (el que corre vive en Calientes)");
+  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), `tras abrir de nuevo, las fichas como quedaron: ${JSON.stringify(await a.fichas())}`);
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
 
