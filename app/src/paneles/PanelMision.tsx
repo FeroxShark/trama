@@ -112,7 +112,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   }, [pedido?.n, lider?.id]);
 
   // La captura de Misión también puede mostrar el mismo líder entre tandas.
-  const capturaReposo = MODO.captura === "mision" && MODO.variante === "quieto";
+  const capturaReposo = MODO.captura === "mision" && (MODO.variante === "quieto" || MODO.variante === "vacio");
   const corridas = useMemo(() => (lider && !capturaReposo ? hilos.filter((h) => h.jefe_id === lider.id) : []), [hilos, lider?.id, capturaReposo]);
   const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
   const { s: sesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma);

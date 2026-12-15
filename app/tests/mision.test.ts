@@ -79,13 +79,14 @@ describe("armar la misión", () => {
   const sesion = leerSesionTexto(bitacora(), AHORA);
 
   test("tareas: hechas, te espera y faltan, cada una con su texto", () => {
-    const m = armarMision({ sesion, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: [{ id: "7", texto: "¿Un archivo o una base?" }], ahora });
+    const conPregunta = { ...sesion, pendientes: sesion.pendientes.map((x) => (x.n === 2 ? { ...x, tablero: 7 } : x)) };
+    const m = armarMision({ sesion: conPregunta, nombreLider: "líder", hilos: [hilo("w1"), hilo("w2", { en_cola: true, estado: "entregado" }), hilo("w3", { estado: "entregado" })], preguntas: [{ id: "7", texto: "¿Un archivo o una base?" }], ahora });
     assert.equal(m.objetivo, "Cerrar Privado");
     assert.deepEqual(m.marcha.map((x) => [x.h.id, x.estado]), [["w1", "trabajando"], ["w2", "cola"]]);
-    assert.deepEqual([m.tareas.hechas, m.tareas.esperan, m.tareas.faltan, m.tareas.total], [1, 1, 2, 4]);
-    assert.deepEqual(m.tareas.segmentos, ["hecho", "espera", "falta", "falta"]);
+    assert.deepEqual([m.tareas.hechas, m.tareas.esperan, m.tareas.faltan, m.tareas.total], [1, 1, 1, 3]);
+    assert.deepEqual(m.tareas.segmentos, ["hecho", "espera", "falta"]);
     // Primero la que espera, después las que faltan, al final las hechas.
-    assert.deepEqual(m.tareas.lista.map((x) => [x.estado, x.texto]), [["espera", "¿Un archivo o una base?"], ["falta", "bocetos"], ["falta", "versión"], ["hecha", "bitácora"]]);
+    assert.deepEqual(m.tareas.lista.map((x) => [x.estado, x.texto]), [["espera", "bocetos"], ["falta", "versión"], ["hecha", "bitácora"]]);
   });
 
   test("sin bitácora el objetivo es el nombre del líder y no hay barra", () => {

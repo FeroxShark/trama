@@ -1007,7 +1007,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "mision" && MISION_LLENA ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1022,6 +1022,15 @@ const paraFijo = new Set<string>();
 if (MODO.captura === "lider-formato" && MODO.variante === "larga")
   (globalThis as { __pararTrabajo?: (sid: string) => void }).__pararTrabajo = (sid) => void paraFijo.add(sid);
 let creados = 0;
+
+/** Captura `mision`: con todo (la de siempre) o `HILOS_VARIANTE=vacio`, un chat sin pendientes ni preguntas ni imágenes (el panel no deja huecos). */
+const MISION_LLENA = MODO.variante !== "vacio";
+/** Captura `mision`: la charla de siempre con un pedido que trae seis capturas (la sección «Hecho en este chat»). */
+function charlaMision(sid: string): Mensaje[] {
+  const c = charlaLider(sid);
+  const yo: Mensaje = { i: 0, rol: "user", texto: "Rehacé las capturas al tamaño de mi monitor.", herramientas: [], ts: c[0]?.ts ?? null, modelo: null, imagenes: [210, 30, 120, 300, 60, 160].map((tono) => imagenFija(1280, 800, tono)) };
+  return [yo, ...c].map((m, i) => ({ ...m, i }));
+}
 
 /** Captura `lider-imagenes`: la charla de siempre con un pedido que trae dos capturas. */
 function charlaImagenes(sid: string): Mensaje[] {
@@ -2315,6 +2324,9 @@ const fija: Fuente = {
     if (ok && id === "f-plan") emitir(sid, { tipo: "modo", modo: "bypassPermissions" });
   },
   async liderPendientes() {
+    // Captura `mision`: el líder tiene una pregunta abierta en su chat («Tu turno»); con `vacio`, nada.
+    if (MODO.captura === "mision" && MODO.variante !== "vacio" && MODO.variante !== "quieto")
+      return [{ tipo: "permiso" as const, id: "f-mision", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_FIJAS, tool_use_id: "toolu_m1" }];
     return [];
   },
   async liderComandos() {

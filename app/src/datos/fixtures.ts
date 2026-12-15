@@ -431,6 +431,7 @@ export const LIDERES: RespuestaLideres = {
       ocupado: false,
       modelo: "claude-opus-5-5",
       effort: "high",
+      cwd: "/home/ana/atlas",
     },
     {
       ...E9,

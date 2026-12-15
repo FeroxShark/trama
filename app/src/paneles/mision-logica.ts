@@ -138,7 +138,7 @@ function viejoDesde(sesion: SesionLider, hilos: readonly Hilo[], actividad: numb
   return despues.some((x) => x !== null && x >= en + 60) ? en : null;
 }
 
-/** Una pregunta del tablero que espera a la persona: su id (el que enlaza un pendiente) y su texto. */
+/** Una pregunta del tablero que espera a la persona: su id (el que enlaza un pendiente) y su texto (para el aria de «Tu turno»). */
 export type PreguntaEspera = { id: string; texto: string };
 
 /** Una tarea de la misión. `hecho`: lo integrado que la respalda (para Ver y Deshacer), si lo hay. */
@@ -164,7 +164,7 @@ const coincide = (a: string, b: string) => {
 /**
  * Las tareas de la misión, con su texto. Hechas: los pendientes cerrados desde que empezó la misión, o lo integrado si es más (la bitácora
  * recorta los cerrados, y contar los dos sumaría dos veces lo mismo: lo integrado que sobra entra con el título de su worker). Esperan: los
- * pendientes enlazados a una pregunta abierta del tablero y las preguntas que ningún pendiente enlaza. Faltan: los demás pendientes abiertos.
+ * pendientes enlazados a una pregunta abierta del tablero (las demás preguntas no son tareas: salen en «Tu turno»). Faltan: los demás pendientes abiertos.
  * `integradas`: lo integrado de la misión (`yaHecho`), la más nueva primero.
  */
 export function armarTareas(sesion: SesionLider, o: { integradas: readonly Hecho[]; preguntas: readonly PreguntaEspera[]; desde: number; maquina?: string }): Tareas {
@@ -182,19 +182,14 @@ export function armarTareas(sesion: SesionLider, o: { integradas: readonly Hecho
 
   const enlazada = (p: { tablero: number | null }) => (p.tablero === null ? null : o.maquina ? `${o.maquina}:${p.tablero}` : String(p.tablero));
   const ids = new Set(o.preguntas.map((q) => q.id));
-  const tomadas = new Set<string>();
   const esperan: Tarea[] = [];
   const faltan: Tarea[] = [];
   for (const p of sesion.pendientes.filter((x) => !x.hecho)) {
     const id = enlazada(p);
     const espera = id !== null && ids.has(id);
     const t: Tarea = { clave: `p${p.n}`, estado: espera ? "espera" : "falta", texto: p.texto, cuando: null, integrada: false, hecho: null };
-    if (espera) {
-      tomadas.add(id);
-      esperan.push(t);
-    } else faltan.push(t);
+    (espera ? esperan : faltan).push(t);
   }
-  for (const q of o.preguntas) if (!tomadas.has(q.id)) esperan.push({ clave: `q${q.id}`, estado: "espera", texto: q.texto, cuando: null, integrada: false, hecho: null });
 
   const de = (s: Segmento, n: number): Segmento[] => Array.from({ length: n }, () => s);
   return {
@@ -323,7 +318,11 @@ export const TOPE_IMAGENES = 6;
 /** Lo que se mira de un mensaje: las imágenes que mandó la persona y las que devolvió una herramienta. */
 export type MensajeConImagenes = { imagenes?: readonly ImagenChat[]; det?: readonly { resultado?: { imagenes?: readonly ImagenChat[] } | null }[] };
 
-const claveImagen = (i: ImagenChat) => `${i.tipo}:${i.datos.length}:${i.datos.slice(0, 96)}:${i.datos.slice(-32)}`;
+/** Una huella barata de la imagen (largo y ocho pedazos repartidos): sin recorrer megas de base64 en cada pintada. */
+const claveImagen = (i: ImagenChat) => {
+  const n = i.datos.length;
+  return `${i.tipo}:${n}:${Array.from({ length: 8 }, (_, k) => i.datos.slice(Math.floor((n * k) / 8), Math.floor((n * k) / 8) + 16)).join("|")}`;
+};
 
 /** Todas las imágenes de la conversación, en orden y sin repetir la misma (un mensaje leído del transcript y el mismo en la tanda viva). */
 export function imagenesDelChat(mensajes: readonly MensajeConImagenes[]): ImagenChat[] {

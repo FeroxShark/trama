@@ -1,7 +1,7 @@
 // El panel «Misión» con palabras: la franja de estado, el caché, «Tu turno» y cómo se ordenan y se cuentan las tareas (mision-logica.ts).
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { armarTareas, contarEspera, estadoCache, estadoMision, motivoCorto, pendientesDelChat, SIN_ESPERA, totalEspera, tramo, yaHecho, type Espera } from "../src/paneles/mision-logica.ts";
+import { armarTareas, contarEspera, estadoCache, estadoMision, imagenesDelChat, mismasImagenes, miniaturasDe, motivoCorto, pendientesDelChat, SIN_ESPERA, totalEspera, tramo, yaHecho, type Espera } from "../src/paneles/mision-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 
@@ -103,13 +103,16 @@ describe("las tareas", () => {
   test("la barra tiene un segmento por tarea: hechas, te esperan y faltan", () => {
     const s = sesion([p(1, true, "a"), p(2, true, "b"), p(3, false, "c"), p(4, false, "d")]);
     const t = armarTareas(s, { integradas: [], preguntas: [{ id: "9", texto: "¿Sí o no?" }], desde });
-    assert.deepEqual(t.segmentos, ["hecho", "hecho", "espera", "falta", "falta"]);
+    assert.deepEqual(t.segmentos, ["hecho", "hecho", "falta", "falta"]);
     assert.equal(t.segmentos.length, t.total);
+    const enlazada = armarTareas(sesion([p(1, true, "a"), p(2, false, "c", 9), p(3, false, "d")]), { integradas: [], preguntas: [{ id: "9", texto: "¿Sí o no?" }], desde });
+    assert.deepEqual(enlazada.segmentos, ["hecho", "espera", "falta"]);
   });
 
-  test("una pregunta del tablero que ningún pendiente enlaza igual es una tarea que te espera, con el texto de la pregunta", () => {
+  test("una pregunta del tablero que ningún pendiente enlaza no es una tarea: sale en «Tu turno», no infla la cuenta", () => {
     const t = armarTareas(sesion([p(1, false, "Documentar")]), { integradas: [], preguntas: [{ id: "9", texto: "¿Sí o no?" }], desde });
-    assert.deepEqual(t.lista.map((x) => [x.estado, x.texto]), [["espera", "¿Sí o no?"], ["falta", "Documentar"]]);
+    assert.deepEqual(t.lista.map((x) => [x.estado, x.texto]), [["falta", "Documentar"]]);
+    assert.equal(t.total, 1);
   });
 
   test("el pendiente enlazado de otra máquina se reconoce con el prefijo de su máquina", () => {
@@ -143,5 +146,35 @@ describe("las tareas", () => {
   test("sin pendientes ni preguntas no hay tareas", () => {
     const t = armarTareas(sesion([]), { integradas: [], preguntas: [], desde });
     assert.deepEqual([t.total, t.lista, t.segmentos], [0, [], []]);
+  });
+});
+
+describe("hecho en este chat: las imágenes", () => {
+  const img = (datos: string) => ({ tipo: "image/png", datos });
+  const mil = (c: string) => c.repeat(1000);
+
+  test("salen las que mandó la persona y las que devolvió una herramienta, sin repetir ni contar vacías", () => {
+    const a = img(mil("a"));
+    const lista = imagenesDelChat([{ imagenes: [a, img("")] }, { det: [{ resultado: { imagenes: [img(mil("b"))] } }, { resultado: null }] }, { imagenes: [a] }, {}]);
+    assert.deepEqual(lista.map((x) => x.datos[0]), ["a", "b"]);
+  });
+
+  test("imágenes que sólo difieren en el medio no se toman por la misma", () => {
+    const x = img(mil("a") + "x" + mil("a"));
+    const y = img(mil("a") + "y" + mil("a"));
+    assert.equal(imagenesDelChat([{ imagenes: [x, y] }]).length, 2);
+  });
+
+  test("se ven las seis más nuevas, la más nueva primero", () => {
+    const todas = Array.from({ length: 9 }, (_, k) => img(String(k).repeat(40)));
+    assert.deepEqual(miniaturasDe(todas).map((x) => x.datos[0]), ["8", "7", "6", "5", "4", "3"]);
+    assert.equal(miniaturasDe(todas.slice(0, 2)).length, 2);
+    assert.deepEqual(miniaturasDe([]), []);
+  });
+
+  test("la misma lista no es un cambio", () => {
+    const l = [img(mil("a")), img(mil("b"))];
+    assert.equal(mismasImagenes(l, [...l]), true);
+    assert.equal(mismasImagenes(l, l.slice(0, 1)), false);
   });
 });
