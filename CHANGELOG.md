@@ -15,6 +15,7 @@
 - **Compositor:** la cola va dentro del bloque como lista plana y el esfuerzo se elige en un menú corto con un clic.
 - **Marca única del modelo** en toda la app: logo del fabricante, nombre corto y cuatro barritas de esfuerzo.
 - Chat del líder: el trabajo de cada turno se pliega en una línea («Corrió 2 comandos · 2 m»).
+- Celular: la lista nueva («Calientes» y «Anteriores») con el riel de logos al costado; la caja del chat vuelve a una sola fila y todo lo que se toca mide 44 px de alto.
 - Cola: la pregunta de «Enviar ahora» se cierra sola si la cola falla (antes la cola quedaba retenida).
 
 ## 0.3.65

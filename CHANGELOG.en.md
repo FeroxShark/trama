@@ -15,6 +15,7 @@
 - **Composer:** the queue lives inside the block as a flat list and effort is picked from a short menu in one click.
 - **One model mark** across the app: the maker's logo, a short name and four effort bars.
 - Leader chat: each turn's work folds into one line (“Ran 2 commands · 2 m”).
+- Phone: the new list (“Hot” and “Earlier”) with the logo rail on the side; the chat composer is back to one row and every touch target is 44 px tall.
 - Queue: the “Send now” question closes on its own if the queue fails (the queue used to stay held).
 
 ## 0.3.65
