@@ -166,10 +166,10 @@ function* nodos(x: unknown): Generator<Nodo> {
   }
 }
 const buscar = (f: (p: Record<string, any>) => boolean) => [...nodos(arbol)].find((n) => f(n.props))?.props;
-/** Las filas como las arma la barra, con el `fila` que le pasa a cada carpeta. */
+/** Las filas como las arma la barra, con el mismo `fila` que le pasa a «Calientes» (para los chats sueltos) y a cada carpeta o isla. */
 const filas = () => {
-  const c = buscar((p) => typeof p.fila === "function" && !!p.g)!;
-  return datos.hilos.map((h) => c.fila({ h, estado: h.estado }).props as Record<string, any>);
+  const c = buscar((p) => typeof p.filaSuelta === "function")!;
+  return datos.hilos.map((h) => c.filaSuelta({ h, estado: h.estado }).props as Record<string, any>);
 };
 const cursor = () => filas().find((f) => f.cursor)?.h.id ?? null;
 
