@@ -94,7 +94,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "calientes.quedanPoco": "menos de 1 min",
   "calientes.worker1": "1 worker",
   "calientes.workersN": "{n} workers",
-  "calientes.workersDe": "Workers de {c}",
+  "calientes.workersDe": "{n} workers de {c}",
   "listaPlana.titulo": "Anteriores",
   "listaPlana.aria": "Anteriores: los demás chats, del más reciente al más viejo (o por nombre), de todos los proyectos",
   "listaPlana.tip": "Los chats que no están en Calientes, de todos los proyectos. Elegí un proyecto arriba para verlo aparte.",

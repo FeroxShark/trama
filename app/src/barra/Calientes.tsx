@@ -213,7 +213,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
   if (n === 0) return null;
   return (
     <div className="cal-workers">
-      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo })} onClick={alPlegar}>
+      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n })} onClick={alPlegar}>
         <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
         {n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}
       </button>

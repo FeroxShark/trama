@@ -97,7 +97,7 @@ export const en = {
   "calientes.quedanPoco": "under 1 min",
   "calientes.worker1": "1 worker",
   "calientes.workersN": "{n} workers",
-  "calientes.workersDe": "Workers of {c}",
+  "calientes.workersDe": "{n} workers of {c}",
   "listaPlana.titulo": "Earlier",
   "listaPlana.aria": "Earlier: the other chats, newest first (or by name), from every project",
   "listaPlana.tip": "The chats that are not in Hot, from every project. Pick a project above to see it on its own.",
