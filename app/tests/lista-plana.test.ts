@@ -154,3 +154,25 @@ test("el teclado recorre Calientes (islas y sueltos) y después la isla, en el o
   assert.deepEqual(filasVisiblesPlanas(entradas, [cerrado], true).map(({ h }) => h.id), ["b1", "a1", "z"]);
   assert.deepEqual(filasVisiblesPlanas(entradas, [cerrado], false).map(({ h }) => h.id), ["b1", "a1"]);
 });
+
+test("cada chat suelto es una entrada (un renglón), y el que corre sube a Calientes y no está abajo", () => {
+  const { lideres, hilos } = frios();
+  const corre = W("corre", null, "trabajando", AHORA - 5 * MIN);
+  const cola = { ...W("cola", null, "trabajando", AHORA - 4 * MIN), en_cola: true };
+  const otro = W("otro", null, "colgado", AHORA - 30 * MIN);
+  const arbol = arbolDe(lideres, [...hilos, corre, cola, otro]);
+  // Sin subir nada: cada worker suelto es su propia entrada, con su proyecto.
+  const todos = entradasPlanas(arbol.carpetas).filter((x) => !x.rama.lider);
+  assert.deepEqual(todos.map((x) => x.rama.vivas.map((it) => it.h.id)).sort(), [["cola"], ["corre"], ["otro"]]);
+  assert.equal(todos.every((x) => x.rama.vivas.length === 1), true);
+  // El que corre sube; abajo quedan el que espera turno y el trabado.
+  const sueltos = sueltosCalientes(arbol.carpetas);
+  assert.deepEqual(sueltos.map((x) => [x.item.h.id, x.estado]), [["corre", "corre"]]);
+  const abajo = entradasPlanas(sinSueltos(arbol, sueltos).carpetas).filter((x) => !x.rama.lider);
+  assert.deepEqual(abajo.map((x) => x.rama.vivas[0].h.id).sort(), ["cola", "otro"]);
+  // El teclado: Calientes (el suelto que corre), después «Anteriores» sin los workers plegados de un líder.
+  const entradas = entradasPlanas(sinSueltos(arbol, sueltos).carpetas);
+  const orden = [...workersRecorribles([], new Set(), sueltos), ...filasVisiblesPlanas(entradas, [], false, (r) => !!r.lider)].map(({ h }) => h.id);
+  assert.equal(orden[0], "corre");
+  assert.deepEqual(orden.slice(1).sort(), ["cola", "otro"]);
+});
