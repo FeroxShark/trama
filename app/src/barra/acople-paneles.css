@@ -1,5 +1,7 @@
 /* Paneles acoplables (src/barra/Acople.tsx): tres zonas (izq, der, abajo) alrededor del centro. */
-/* Sólo tokens de src/tokens.css, medidas en rem, sin sombras ni degradados. */
+/* Piel «Islas»: la columna izquierda, el chat y la columna derecha son paneles de vidrio flotantes (contorno de 1 px, anillo de luz,
+   brillo arriba y sombra suave), separados entre sí y del borde por `--gap-islas`, sin líneas entre ellos. Sólo tokens de src/tokens.css
+   (el bloque «Islas»), medidas en rem, sin degradados ni `backdrop-filter`: el desenfoque lo pone el compositor. */
 .acople {
   position: relative;
   display: flex;
@@ -7,8 +9,8 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: var(--esp-2);
-  background: var(--fondo);
+  padding: var(--gap-islas);
+  background: var(--lienzo);
   color: var(--texto);
   font-size: var(--letra-5);
 }
@@ -26,6 +28,16 @@
   flex: 0 1 auto;
   min-width: 0;
   min-height: 0;
+}
+/* El panel flotante: lo que hay adentro (paneles apilados, riel) va sobre este vidrio, así que lo «de fondo» pasa a ser el tinte del panel. */
+.acople-zona,
+.acople-centro {
+  --fondo: var(--tinte-panel-opaco);
+  --fondo-ventana: var(--tinte-panel-opaco);
+  border: 1px solid var(--contorno-vidrio);
+  border-radius: var(--radio-panel);
+  background: var(--tinte-panel);
+  box-shadow: var(--luz-panel), var(--sombra-panel);
 }
 .acople-zona[data-zona="izq"],
 .acople-zona[data-zona="der"] {
@@ -66,14 +78,11 @@
   cursor: pointer;
 }
 .acople-zona[data-forzado-tira] .acople-panel[data-cajon-abierto] {
-  border-color: var(--borde-4);
-  background: var(--acento-tinte);
+  border-color: var(--ajustes-acento-borde);
+  background: var(--isla-elegida);
 }
 .acople-zona[data-forzado-tira] .acople-panel[data-cajon-abierto] .acople-panel-ico {
   color: var(--acento);
-}
-.acople-zona[data-forzado-tira] + .acople-divisor {
-  width: var(--esp-1);
 }
 
 .acople-medio {
@@ -91,9 +100,10 @@
   bottom: 0;
   z-index: 25;
   max-width: 100%;
-  border-color: var(--borde-4);
-  background: var(--sup-0);
-  box-shadow: 0 0.75rem 2rem var(--sombra-popover);
+  border-color: var(--contorno-vidrio);
+  border-radius: var(--radio-panel);
+  background: var(--tinte-panel-opaco);
+  box-shadow: var(--luz-panel), var(--sombra-panel);
 }
 .acople-panel.acople-cajon[data-zona="izq"] {
   left: 0;
@@ -112,28 +122,34 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--borde-3);
-  border-radius: var(--r-md);
-  background: var(--sup-0);
+  background: var(--tinte-panel-centro);
 }
 
 /* Divisores entre zonas y entre paneles apilados. */
 .acople-divisor {
   position: relative;
   flex: none;
-  width: var(--esp-2);
+  width: var(--gap-islas);
   cursor: col-resize;
   touch-action: none;
 }
 .acople-divisor[aria-orientation="horizontal"] {
   width: auto;
-  height: var(--esp-2);
+  height: var(--gap-islas);
   cursor: row-resize;
+}
+/* Entre paneles apilados de una misma columna: sólo la franja de agarre, sin línea. */
+.acople-zona .acople-divisor {
+  width: var(--esp-2);
+}
+.acople-zona .acople-divisor[aria-orientation="horizontal"] {
+  width: auto;
+  height: var(--esp-2);
 }
 .acople-divisor::after {
   position: absolute;
   inset-block: var(--esp-3);
-  inset-inline: 0.1875rem;
+  inset-inline: 0.3125rem;
   border-radius: var(--radio-1);
   background: var(--acento);
   opacity: 0;
@@ -141,7 +157,7 @@
   transition: opacity var(--t-snappy);
 }
 .acople-divisor[aria-orientation="horizontal"]::after {
-  inset-block: 0.1875rem;
+  inset-block: 0.3125rem;
   inset-inline: var(--esp-3);
 }
 .acople-divisor:hover::after,
@@ -170,17 +186,17 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: var(--r-md);
+  border-radius: calc(var(--radio-panel) - 1px);
 }
 /* El que se está arrastrando recupera su marco. */
 .acople-panel[data-origen] {
-  border-color: var(--borde-3);
-  background: var(--sup-0);
+  border-color: var(--contorno-isla);
+  background: var(--tinte-panel-opaco);
   opacity: 0.38;
 }
-/* El pliegue abierto de la lista queda fijo al scrollear: tapa con el color de lo que tiene detrás, que acá es el fondo. */
+/* El pliegue abierto de la lista queda fijo al scrollear: tapa con el color de lo que tiene detrás, que acá es el tinte del panel. */
 .acople-panel:not(.acople-cajon, [data-origen]) .lista .pliegue[data-abierto] {
-  background: var(--fondo);
+  background: var(--tinte-panel-opaco);
 }
 .acople-panel:is(.acople-cajon, [data-origen]) .proy-cab {
   background: var(--sup-0);
@@ -397,7 +413,7 @@
   display: grid;
   place-items: center;
   border: 0.125rem dashed color-mix(in srgb, var(--acento) 55%, transparent);
-  border-radius: var(--r-md);
+  border-radius: var(--radio-panel);
   background: color-mix(in srgb, var(--fondo) 68%, transparent);
 }
 .acople-soltar-zona span {

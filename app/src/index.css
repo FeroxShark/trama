@@ -109,7 +109,7 @@ html,
 body,
 #root {
   height: 100%;
-  background: var(--fondo);
+  background: var(--lienzo);
   color: var(--texto-1);
   overflow: hidden;
 }
@@ -122,7 +122,7 @@ body,
   min-width: 20rem;
   gap: var(--gap-paneles);
   padding: var(--gap-paneles);
-  background: var(--fondo-ventana);
+  background: var(--lienzo);
   font-size: var(--letra-5);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
@@ -132,9 +132,9 @@ body,
 }
 .app[data-acople],
 .app[data-acople][data-oculta] {
-  padding: var(--esp-2);
-  gap: var(--esp-2);
-  background: var(--fondo);
+  padding: var(--gap-islas);
+  gap: var(--gap-islas);
+  background: var(--lienzo);
 }
 :where(.app) button {
   cursor: pointer;

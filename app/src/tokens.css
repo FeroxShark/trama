@@ -15,9 +15,9 @@
   --luz: #34343b; /* borde de luz de un panel */
   --luz-arriba: #34343b;
 
-  --texto: #f5f5f6;
-  --apagado: #d2d2d7;
-  --inactivo: #9c9ca6; /* texto terciario: ≥ 4,5 sobre el vidrio (antes 0,36 = 3,3) */
+  --texto: #f6f7fa;
+  --apagado: #dcdee5;
+  --inactivo: #b9b9c4; /* texto terciario: ≥ 4,5 sobre el vidrio (antes 0,36 = 3,3) */
 
   --acento: #8fb5f0;
   --acento-texto: #08080a; /* texto sobre el acento */
@@ -126,10 +126,10 @@
   --rojo: var(--critico);
 
   /* Texto de la barra, de más a menos importante. */
-  --txt-1: #f5f5f6;
-  --txt-2: #d2d2d7;
-  --txt-3: #b7b7bf;
-  --txt-4: #9c9ca6;
+  --txt-1: #f6f7fa;
+  --txt-2: #dcdee5;
+  --txt-3: #cbcdd6;
+  --txt-4: #b9b9c4;
 
   --negro: #08080a;
   --blanco: #ffffff;
@@ -150,13 +150,13 @@
   --borde-6: #73737d;
 
   /* Texto, del más claro al más apagado. */
-  --texto-1: #f5f5f6;
-  --texto-2: #e4e4e7;
-  --texto-3: #d2d2d7;
-  --texto-4: #bcbcc3;
-  --texto-5: #9c9ca6;
-  --texto-6: #9c9ca6;
-  --texto-7: #9c9ca6; /* el escalón más tenue que aún es texto: ≥ 4,5 sobre sup-0…sup-3 y el vidrio (antes #5f626a = 3,0) */
+  --texto-1: #f6f7fa;
+  --texto-2: #ebedf2;
+  --texto-3: #dcdee5;
+  --texto-4: #cbcdd6;
+  --texto-5: #b9b9c4;
+  --texto-6: #b9b9c4;
+  --texto-7: #b9b9c4; /* el escalón más tenue que aún es texto: ≥ 4,5 sobre sup-0…sup-3 y el vidrio (antes #5f626a = 3,0) */
   --texto-8: #4a4a53;
 
   --azul-palido: #dde9fb;
@@ -262,4 +262,40 @@
   --popover-fila-activa-borde: var(--ajustes-acento-borde);
   --popover-divisor: var(--capa-div);
   --popover-tip-fondo: color-mix(in srgb, var(--vidrio) 86%, transparent);
+}
+
+/* --- Islas (piel «Islas», tablero #2988): tres paneles flotantes (columna izquierda, chat, columna derecha) con islas, pozos y cápsulas adentro.
+   Todo sale de los tokens del tema con color-mix, así los once temas y los que arma la persona lo heredan sin repetir valores; sólo el claro
+   afina las que dependen de que la tinta sea clara. Dos modos que cambian sólo estos tokens: sin atributo el panel lleva tinte opaco (es el
+   respaldo y se ve bien solo); con `<html data-vidrio="si">` el tinte es translúcido y deja pasar el fondo de escritorio (el desenfoque lo pone el
+   compositor del sistema: ningún panel lleva `backdrop-filter`). La receta del vidrio es la del estándar: contorno de 1 px, anillo de luz
+   interior, brillo de .07 arriba y sombra suave (blur 32, desplazamiento 8).
+   Reusados, sin duplicar: la isla elegida es `--acento-tinte` (acento α .22), el radio de isla es `--r-md` (14) y la cápsula `--r-cap`. --- */
+:root {
+  --tinte-panel: var(--vidrio); /* lo que pinta un panel flotante (columnas) */
+  --tinte-panel-centro: var(--vidrio); /* el del chat: con vidrio lleva más cuerpo, porque ahí se lee mucho texto */
+  --tinte-panel-opaco: var(--vidrio); /* lo que tapa lo que se desplaza pegado arriba de un panel (siempre sólido) */
+  --isla-relleno: color-mix(in srgb, var(--blanco) 5%, transparent); /* una isla: el grupo que va dentro de un panel */
+  --isla-elegida: var(--acento-tinte); /* la isla o fila elegida (acento α .22); lleva además palabra, ícono o tilde */
+  --contorno-vidrio: color-mix(in srgb, color-mix(in srgb, var(--texto) 75%, var(--acento)) 30%, transparent); /* 1 px de panel, control y cápsula */
+  --contorno-isla: color-mix(in srgb, var(--contorno-vidrio) 55%, transparent); /* el de una isla: más suave que el del panel */
+  --pozo: color-mix(in srgb, var(--negro) 65%, transparent); /* donde se escribe: más hondo que el panel */
+  --control-relleno: color-mix(in srgb, var(--blanco) 7%, transparent); /* botón, pestaña, segmentado y cápsula */
+  --control-realce: color-mix(in srgb, var(--blanco) 12%, transparent); /* ese mismo con el mouse encima */
+  --luz-panel:
+    inset 0 0 0 1px color-mix(in srgb, var(--blanco) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--blanco) 8%, transparent),
+    inset 0 0.875rem 1.125rem -1.0625rem color-mix(in srgb, var(--texto) 7%, transparent); /* anillo de luz + brillo α .07 arriba */
+  --sombra-panel: 0 0.5rem 2rem rgb(0 0 0 / 0.16); /* blur 32, desplazamiento 8, nunca dura */
+  --radio-panel: 1.5rem; /* 24 */
+  --radio-isla: var(--r-md); /* 14 */
+  --alto-capsula: 2rem; /* botón, pestaña, segmentado y cápsula chicos: 32 (los grandes usan --alto-boton: 36) */
+  --gap-islas: 0.875rem; /* entre paneles y al borde de la ventana: 14 */
+  --lienzo: var(--fondo); /* el fondo de la ventana (html, body, raíz y .app): liso; con vidrio, transparente */
+}
+/* Con vidrio: el panel deja ver el fondo. El α .45 y .72 son los del boceto; el texto se lee sobre cualquier fondo (probado con una montaña). */
+:root[data-vidrio="si"] {
+  --tinte-panel: color-mix(in srgb, var(--vidrio) 45%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 72%, transparent);
+  --pozo: color-mix(in srgb, var(--negro) 55%, transparent);
+  --lienzo: transparent;
 }
