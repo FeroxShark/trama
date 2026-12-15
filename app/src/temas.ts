@@ -40,7 +40,7 @@ export type BaseTema = {
 export const BASE_TEMA_DEF: BaseTema = {
   fondo: "#08080a",
   superficie: "#17171a",
-  texto: "#f5f5f6",
+  texto: "#f6f7fa",
   acento: "#8fb5f0",
 };
 
