@@ -1399,3 +1399,11 @@ button.wk-ruta:hover {
     transition: none;
   }
 }
+
+/* En el celular la consigna cerrada es una línea con puntos suspensivos (no un recorte con velo): lo que no entra se avisa. */
+@media (max-width: 35rem) {
+  .wk-consigna:not([data-abierta]) .wk-consigna-t {
+    text-overflow: ellipsis;
+    mask-image: none;
+  }
+}

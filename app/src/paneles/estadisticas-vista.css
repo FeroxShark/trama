@@ -391,3 +391,10 @@
     min-height: 2.75rem;
   }
 }
+
+/* En el celular, el selector de rol dentro de un pliegue cerrado (que mide lo que su título) baja de renglón en vez de salirse de la tarjeta. */
+@media (max-width: 35rem) {
+  .pn .pn-seg {
+    flex-wrap: wrap;
+  }
+}
