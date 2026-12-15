@@ -4432,7 +4432,6 @@ export const en = {
   "bandejaProyectos.fichaAriaEsperan": "{nombre}, {estado}, {chats}, {esperan}",
   "bandejaProyectos.quitar": "Clear the {nombre} filter",
   "riel.uso": "Usage",
-  "riel.usoSemana": "week",
   "riel.usoLeyenda": "% used · 5 h | week",
   "riel.medidorPorGoogle": "by Google",
   "riel.usoEsta": "This machine",
