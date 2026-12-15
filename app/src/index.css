@@ -6310,6 +6310,16 @@ summary.sis-div-t:hover,
   }
 }
 @media (pointer: coarse) {
+  /* El botón del contexto: 44 px, sin correr su centro (el margen negativo lo deja donde estaba el de 32). */
+  .ctx-boton {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: -0.375rem -0.375rem 0 0;
+  }
+  /* La línea de pasos de la actividad (clases de Tailwind en Actividad.tsx). */
+  button[data-linea-pasos] {
+    min-height: 2.75rem;
+  }
   /* Para el dedo: 2.75rem (44 px). */
   .lado,
   .nueva,

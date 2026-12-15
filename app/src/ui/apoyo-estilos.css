@@ -252,3 +252,10 @@ button.apoyo-pastilla:focus-visible,
     scale: 1;
   }
 }
+
+/* Con el dedo el ⓘ sigue de 14 px, pero se lo toca en una zona de 46 de alto. */
+@media (pointer: coarse) {
+  .apoyo-info::after {
+    inset: -1rem -0.5rem;
+  }
+}

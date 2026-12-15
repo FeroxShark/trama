@@ -422,3 +422,18 @@
     transition: none;
   }
 }
+
+/* Con el dedo: «plegar» sigue de su tamaño y se lo toca en una zona de 44 de alto; los botones de la fila miden lo que el dedo pide. */
+@media (pointer: coarse) {
+  .pn-plegar {
+    position: relative;
+  }
+  .pn-plegar::after {
+    position: absolute;
+    content: "";
+    inset: -0.875rem 0;
+  }
+  .pn:not(.pn-ajustes, .pn-tablero) .pn-acc .mini {
+    height: 2.75rem;
+  }
+}

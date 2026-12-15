@@ -384,3 +384,10 @@
     scale: 1;
   }
 }
+
+/* Con el dedo el título de la cuota mide lo que el dedo pide (su zona ya cubre la tarjeta). */
+@media (pointer: coarse) {
+  .est-cupo-abre {
+    min-height: 2.75rem;
+  }
+}

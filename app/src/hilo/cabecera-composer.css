@@ -564,3 +564,21 @@ body .menu.esf-pop {
     display: none;
   }
 }
+
+/* Con el dedo (sin mouse) el blanco mide 44 px de alto; el dibujo sigue igual donde se puede (se agranda dónde se toca). */
+@media (pointer: coarse) {
+  .hilo .caja .pbtn {
+    height: 2.75rem;
+  }
+  .hilo .caja textarea {
+    min-height: 2.75rem;
+  }
+  .migas .btn2 {
+    position: relative;
+  }
+  .migas .btn2::after {
+    position: absolute;
+    content: "";
+    inset: -0.5rem -0.25rem;
+  }
+}
