@@ -1,5 +1,22 @@
 # Cambios
 
+## Sin publicar
+
+- **Piel nueva, «Islas»:** cada chat y cada panel es una isla redondeada con contorno, los controles llevan borde, los campos van hundidos y las opciones son cápsulas. El texto es más claro y hay aire entre un chat y otro.
+- **Ventana translúcida** (Ajustes, sólo Linux por ahora): el fondo del escritorio se ve a través de los paneles.
+- **Columna izquierda única:** el riel y «Chats» son una sola columna.
+  - Arriba, los tres contadores en una cápsula y la bandeja de proyectos: «Todos» y una ficha redonda con el logo de cada uno. Un toque filtra, arrastrar una ficha reordena y soltar un chat sobre una ficha lo mueve a ese proyecto.
+  - «Calientes» vuelve como bloque de islas: lo que corre o te necesita, con los workers dentro de su líder.
+  - «Anteriores»: el resto, un renglón por chat (título, estado, proyecto y hace cuánto).
+  - «Uso»: una fila de medidores angostos, uno por cupo, con aviso por ícono y el detalle en un globo.
+  - Pie: con la columna ancha cada botón lleva su palabra debajo del ícono.
+- **Misión en palabras:** franja de estado, «Tu turno», tareas, workers y «Hecho en este chat» con las imágenes; el desglose de Contexto va debajo.
+- **Preguntas en el chat:** la pregunta del modelo, el pedido del tablero y el «Te necesita» de un worker son una tarjeta con las opciones como cápsulas. «Tu turno» en Misión las resume y lleva al chat.
+- **Compositor:** la cola va dentro del bloque como lista plana y el esfuerzo se elige en un menú corto con un clic.
+- **Marca única del modelo** en toda la app: logo del fabricante, nombre corto y cuatro barritas de esfuerzo.
+- Chat del líder: el trabajo de cada turno se pliega en una línea («Corrió 2 comandos · 2 m»).
+- Cola: la pregunta de «Enviar ahora» se cierra sola si la cola falla (antes la cola quedaba retenida).
+
 ## 0.3.65
 
 - **Menos texto, más apoyo visual** en casi todas las pantallas: las explicaciones pasaron a un ⓘ, los porcentajes son anillos o barras con la cifra y los estados son pastillas con ícono y número.

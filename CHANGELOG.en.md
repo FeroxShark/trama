@@ -1,5 +1,22 @@
 # Changes
 
+## Unreleased
+
+- **New skin, “Islands”:** every chat and every panel is a rounded island with an outline, controls have a border, fields are sunken and options are capsules. Text is brighter and there is air between one chat and the next.
+- **Translucent window** (Settings, Linux only for now): the desktop wallpaper shows through the panels.
+- **Single left column:** the rail and “Chats” are one column.
+  - On top, the three counters in one capsule and the project tray: “All” and a round tile with each project's logo. A tap filters, dragging a tile reorders, and dropping a chat on a tile moves it to that project.
+  - “Hot” is back as a block of islands: what is running or needs you, with workers inside their leader.
+  - “Earlier”: everything else, one line per chat (title, state, project and how long ago).
+  - “Usage”: a row of narrow meters, one per quota, with an icon warning and the detail in a balloon.
+  - Footer: with a wide column every button has its word under the icon.
+- **Mission in words:** status strip, “Your turn”, tasks, workers and “Made in this chat” with the images; the Context breakdown sits below.
+- **Questions in the chat:** the model's question, a board request and a worker's “Needs you” are a card with the options as capsules. “Your turn” in Mission sums them up and takes you to the chat.
+- **Composer:** the queue lives inside the block as a flat list and effort is picked from a short menu in one click.
+- **One model mark** across the app: the maker's logo, a short name and four effort bars.
+- Leader chat: each turn's work folds into one line (“Ran 2 commands · 2 m”).
+- Queue: the “Send now” question closes on its own if the queue fails (the queue used to stay held).
+
 ## 0.3.65
 
 - **Less text, more visual cues** on almost every screen: explanations moved to an ⓘ, percentages are rings or bars with the figure, and states are pills with an icon and a number.
