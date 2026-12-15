@@ -275,6 +275,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   useIdioma();
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
+  // Cuál medidor abrió el detalle: sólo ése marca `aria-expanded` (los demás no abrieron nada).
+  const [abrio, setAbrio] = useState<string | null>(null);
   const caja = useRef<HTMLDivElement>(null);
   // El botón que abrió el detalle: a él vuelve el foco con Esc. Y el ancho útil del bloque, para repartir los medidores en una o dos filas.
   const boton = useRef<HTMLButtonElement | null>(null);
@@ -360,9 +362,10 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   <MedidorUso
                     key={m.clave}
                     m={m}
-                    abierto={abierto}
+                    abierto={abierto && abrio === m.clave}
                     alTocar={(b) => {
                       boton.current = b;
+                      setAbrio(m.clave);
                       setAbierto((x) => !x);
                     }}
                   />

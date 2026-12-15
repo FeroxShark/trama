@@ -102,6 +102,13 @@ test("el componente: un botón por medidor con globo, ícono distinto para aviso
   assert.match(comp, /data-guia="uso"/);
 });
 
+test("el detalle marca aria-expanded sólo en el medidor que lo abrió", () => {
+  const comp = readFileSync(new URL("../src/barra/CuposRiel.tsx", import.meta.url), "utf8");
+  assert.match(comp, /abierto=\{abierto && abrio === m\.clave\}/);
+  assert.match(comp, /setAbrio\(m\.clave\)/);
+  assert.doesNotMatch(comp, /<MedidorUso[^>]*abierto=\{abierto\}/s);
+});
+
 test("los textos nuevos están en español e inglés con las mismas claves", () => {
   for (const clave of ["riel.usoLeyenda", "riel.medidorPorGoogle"] as const) {
     assert.ok(es[clave], clave);
