@@ -490,15 +490,14 @@ test("cabecera: no queda «sin líder» sin filas ni un cuerpo en blanco", () =>
   assert.equal(pintaCarpeta([]), "");
 });
 
-test("uso del riel: barras con la rayita del ritmo, ámbar y rojo por tokens y el triángulo en la columna con poco cupo", () => {
+test("uso del riel: medidores con barras verticales, ámbar y rojo por tokens y el ícono del aviso (triángulo o círculo tachado)", () => {
   const css = leer("../src/barra/riel-lista.css");
-  assert.match(css, /\.uso-barra\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
-  assert.match(css, /\.uso-barra\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
+  assert.match(css, /\.med-barra\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
+  assert.match(css, /\.med-barra\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
   assert.match(css, /prefers-reduced-motion/);
   const comp = leer("../src/barra/CuposRiel.tsx");
-  assert.match(comp, /nivel \? <IcAtencion className="uso-alerta"/, "nunca sólo color: forma en la columna que llegó al aviso");
+  assert.match(comp, /<IcAtencion className="uso-alerta"/, "nunca sólo color: forma en el medidor que llegó al aviso");
   assert.match(css, /\.uso-alerta\[data-nivel="rojo"\] \{\s*color: var\(--fallo-texto\)/);
-  assert.match(comp, /v\.esperado !== null/, "la rayita");
 });
 test("AvisoVuelta, AvisoSetup y Reporte: el aviso de rollback persiste al desmontar la barra y los rechazos IPC no traban la UI", async () => {
   const { descartarAvisoVuelta, leerAvisoVuelta } = await import("../src/barra/AvisoVuelta.tsx");

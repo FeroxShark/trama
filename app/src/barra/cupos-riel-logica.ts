@@ -8,6 +8,7 @@ import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, 
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
 import { nombreGrupo, nombreGrupoCorto, nombreGrupoDetalle } from "./cuposNombres.ts";
 import { filaDe } from "./usoFila.ts";
+import type { ColumnaUso, VentanaUso } from "./riel-lista-logica.ts";
 
 /** Una ventana de los anillos: `pct` null = sin dato; `hasta` en epoch s (0: no se sabe cuándo vuelve). */
 export type VentanaRiel = { pct: number | null; hasta: number };
@@ -417,3 +418,86 @@ export function elegirContextoCupo(entrada: EntradaContextoCupo): ContextoCupo {
 
 /** ¿Lo abierto corre en otra máquina? Los cupos que se ven son siempre los de ésta, y entonces hay que decirlo. */
 export const abiertoEnOtra = (abierta: string | null | undefined, esta: string): boolean => !!abierta && abierta !== esta;
+
+// --- Los medidores del bloque «Uso»: un medidor angosto por cupo, todos a la vez ---
+
+/** Ancho mínimo de un medidor en px: lo que ocupa su nombre más largo («por Google», «OpenCode») a 10 px, sin partirlo. */
+export const MEDIDOR_MIN_PX = 56;
+/** Cuántos medidores entran en una fila como mucho: con más pasan a dos filas. */
+export const MEDIDORES_POR_FILA = 7;
+/** El ancho útil del bloque con la columna de fábrica (416 px menos sus márgenes), mientras no se midió. */
+export const ANCHO_UTIL_FABRICA_PX = 400;
+
+/** Cómo se reparten `n` medidores en `anchoPx` de ancho: una fila si entran (hasta siete, cada uno con su mínimo); si no, las filas justas y parejas. */
+export function disposicionMedidores(n: number, anchoPx: number | null | undefined): { filas: number; columnas: number } {
+  if (n <= 0) return { filas: 0, columnas: 0 };
+  const ancho = anchoPx && anchoPx > 0 ? anchoPx : ANCHO_UTIL_FABRICA_PX;
+  const tope = Math.max(1, Math.min(MEDIDORES_POR_FILA, Math.floor(ancho / MEDIDOR_MIN_PX)));
+  const filas = Math.ceil(n / tope);
+  return { filas, columnas: Math.ceil(n / filas) };
+}
+
+export type AvisoMedidor = "ambar" | "rojo";
+
+/** Una de las dos barras de un medidor: `pct` null = sin dato (barra vacía y raya, nunca un 0 inventado). */
+export type BarraMedidor = {
+  pct: number | null;
+  /** Cuánto se llena la barra, de 0 a 100. */
+  llena: number;
+  /** Lo que dice debajo: el número redondeado o la raya. */
+  cifra: string;
+  aviso: AvisoMedidor | null;
+};
+
+export type Medidor = {
+  clave: string;
+  proveedor: string;
+  /** El nombre corto de debajo: «Claude», «Fable», «Gemini», «por Google»… */
+  nombre: string;
+  h5: BarraMedidor;
+  sem: BarraMedidor;
+  /** El peor aviso de las dos ventanas: lleva su ícono (triángulo en ámbar, círculo tachado sin cupo) además del color. */
+  aviso: AvisoMedidor | null;
+  /** Sin ninguna ventana medida: las dos barras vacías y el globo lo dice. */
+  sinTope: boolean;
+  col: ColumnaUso;
+};
+
+const RAYA = "–";
+
+const barraDe = (v: VentanaUso | null): BarraMedidor =>
+  !v || v.pct === null
+    ? { pct: null, llena: 0, cifra: RAYA, aviso: null }
+    : { pct: v.pct, llena: Math.max(0, Math.min(100, v.pct)), cifra: String(Math.round(v.pct)), aviso: v.nivel === "ok" ? null : v.nivel };
+
+/** Cuántas letras entran bajo un medidor sin partir el nombre; uno más largo pierde su primera palabra («Gemini Hydrogen» → «Hydrogen») y, si aún sobra, se acorta con «…» (el globo lo dice entero). */
+export const NOMBRE_MEDIDOR_MAX = 10;
+
+/** El nombre corto de un medidor: el de la columna; «Claude y GPT por Google» comparte su logo con Gemini y se distingue por «por Google». */
+export function nombreMedidor(c: Pick<ColumnaUso, "clave" | "nombre">): string {
+  if (c.clave.endsWith(":claude-gpt")) return t("riel.medidorPorGoogle");
+  let n = c.nombre.trim();
+  if (n.length > NOMBRE_MEDIDOR_MAX) {
+    const resto = n.replace(/^\S+\s+/, "");
+    if (resto.length >= 3 && resto !== n) n = resto;
+  }
+  return n.length > NOMBRE_MEDIDOR_MAX ? `${n.slice(0, NOMBRE_MEDIDOR_MAX - 1)}…` : n;
+}
+
+/** Los medidores, uno por columna y en su orden (Claude primero, luego sus modelos, luego cada grupo de las otras suscripciones). */
+export function medidoresDe(columnas: readonly ColumnaUso[]): Medidor[] {
+  return columnas.map((c) => {
+    const h5 = barraDe(c.h5);
+    const sem = barraDe(c.sem);
+    const avisos = [h5.aviso, sem.aviso];
+    return { clave: c.clave, proveedor: c.proveedor, nombre: nombreMedidor(c), h5, sem, aviso: avisos.includes("rojo") ? "rojo" : avisos.includes("ambar") ? "ambar" : null, sinTope: c.sinTope, col: c };
+  });
+}
+
+/** Lo que lee un lector de pantalla de un medidor (el globo tiene el detalle con la hora de vuelta): «Codex: 5 h: 91 % usado; semana: 95 % usado, queda poco cupo». */
+export function dichoMedidor(m: Medidor): string {
+  if (m.sinTope) return t("riel.sinTopeTip", { motor: m.nombre });
+  const dice = (v: VentanaUso | null) => (v ? (v.pct === null ? t("riel.anilloSinDato", { ventana: v.nombre }) : t("riel.anilloTipSolo", { ventana: v.nombre, pct: Math.round(v.pct) })) : null);
+  const estado = m.aviso === "rojo" ? t("riel.anilloSinCupo") : m.aviso === "ambar" ? t("riel.anilloPoco") : "";
+  return [m.nombre, [dice(m.col.h5), dice(m.col.sem)].filter(Boolean).join("; "), estado].filter(Boolean).join(". ");
+}

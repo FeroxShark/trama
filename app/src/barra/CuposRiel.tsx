@@ -5,22 +5,20 @@
 // semana, por modelo), cada una con su barra, su % usado y cuándo vuelve. Ámbar desde 80 %, rojo sólo sin cupo, y lo agotado lo dice en
 // palabras: nunca sólo el color. La cuenta la elige la persona: Trama no cambia de cuenta sola. Un dato de hace más de 15 min se apaga
 // (`data-viejo`). El botón de releer le pide a `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Cpu, RotateCw } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Ban, Cpu, RotateCw } from "lucide-react";
 import { cuentaParaElegir, filasDeCupos, MARCA, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { Hilos } from "../paneles/Hilos";
 import { abrirAjustes } from "../paneles/ajustes-nav";
-import type { Pintor } from "../reloj";
+import { suscribir, type Pintor } from "../reloj";
 import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
 import { Logo } from "../hilo/Logos";
 import { LogoProveedor } from "../ui/logos";
-import { AMBAR_DESDE, bloquesMotores, cuentasClaude, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
-import { familiaDe } from "./marca-familia";
-import { MarcaFamilia } from "./MarcaFamilia";
+import { AMBAR_DESDE, bloquesMotores, cuentasClaude, dichoMedidor, disposicionMedidores, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, medidoresDe, nivelCupo, type BarraMedidor, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type Medidor, type VentanaRiel } from "./cupos-riel-logica";
 import { columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
@@ -100,52 +98,72 @@ const pintorColumnaTip =
     return { texto: "", en: Math.min(Infinity, ...de.map((x) => x.en)), attrs: { "data-tip": texto } };
   };
 
-/** El ícono del motor: el del proveedor; un modelo de Claude con tope propio lleva la marca de su familia. */
-function IconoMotor({ c }: { c: ColumnaUso }) {
-  if (c.clave.startsWith("claude:modelo:")) return <MarcaFamilia familia={familiaDe(c.nombre)} />;
-  // El cupo de Claude y GPT por Google lleva su logo; Gemini (y lo demás) el del proveedor.
+/** El logo del fabricante del medidor: el mismo de `MarcaModelo`; Claude y GPT por Google lleva el de agy (la «G» con Anthropic). */
+function IconoMotor({ c }: { c: Medidor["col"] }) {
   if (c.clave === "google:claude-gpt") return <Logo empresa="agy" />;
   return <IconoProveedor id={c.proveedor} />;
 }
 
 const IconoProveedor = ({ id }: { id: string }) => (id in MARCA ? <LogoProveedor id={id as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />);
 
-function Cifra({ v }: { v: VentanaUso | null }) {
+/** La cifra de una barra: la raya si falta el dato (nunca un 0 inventado); si no, el número, apagado si el dato es viejo. */
+function Cifra({ b, v }: { b: BarraMedidor; v: VentanaUso | null }) {
+  const numero = useMemo(() => pintorNumero(Math.round(b.pct ?? 0), v?.ts ?? 0), [b.pct, v?.ts]);
+  return !v || b.pct === null ? <b>{b.cifra}</b> : <Reloj pintor={numero} className="med-n" data-nivel={b.aviso ?? undefined} />;
+}
+
+/** El ícono del aviso: triángulo si queda poco, círculo tachado si no hay cupo; el color nunca va solo. */
+const IconoAviso = ({ aviso }: { aviso: "ambar" | "rojo" }) =>
+  aviso === "rojo" ? <Ban className="uso-alerta" data-nivel="rojo" strokeWidth={2.5} /> : <IcAtencion className="uso-alerta" data-nivel="ambar" strokeWidth={2.5} />;
+
+/** La cifra del riel angosto: el % más apretado del motor, con la raya si falta el dato. */
+function CifraMini({ v }: { v: VentanaUso | null }) {
   const numero = useMemo(() => pintorNumero(Math.round(v?.pct ?? 0), v?.ts ?? 0), [v?.pct, v?.ts]);
   return !v || v.pct === null ? <b>–</b> : <Reloj pintor={numero} className="uso-n" data-nivel={v.nivel !== "ok" ? v.nivel : undefined} />;
 }
 
-function CeldaUso({ v }: { v: VentanaUso | null }) {
-  return (
-    <span className="uso-dato">
-      {v && v.pct !== null ? (
-        <span className="uso-barra" data-nivel={v.nivel !== "ok" ? v.nivel : undefined}>
-          <i style={{ "--p": `${Math.min(100, v.pct)}%` } as CSSProperties} />
-          {v.esperado !== null ? <b style={{ "--r": `${v.esperado * 100}%` } as CSSProperties} /> : null}
-        </span>
-      ) : null}
-      <Cifra v={v} />
-    </span>
-  );
-}
+const BarraVertical = ({ b }: { b: BarraMedidor }) => (
+  <span className="med-barra" data-nivel={b.aviso ?? undefined} data-sin={b.pct === null ? "" : undefined}>
+    <i style={{ "--p": `${b.llena}%` } as CSSProperties} />
+  </span>
+);
 
-function RenglonUso({ c }: { c: ColumnaUso }) {
-  const tip = useMemo(() => pintorColumnaTip(c), [c]);
-  const nivel = [c.h5?.nivel, c.sem?.nivel].includes("rojo") ? "rojo" : [c.h5?.nivel, c.sem?.nivel].includes("ambar") ? "ambar" : null;
+/**
+ * Un medidor: logo (con su aviso), dos barras que se llenan desde abajo (5 h a la izquierda, semana a la derecha), las dos cifras y el nombre corto.
+ * Es un botón que abre el detalle; con el mouse o el foco del teclado muestra su globo (`data-tip`, que el reloj repinta con la hora de vuelta).
+ * El reloj reescribe el texto del nodo que anota: el pintor devuelve el que ya tiene para no pisar a los hijos.
+ */
+function MedidorUso({ m, abierto, alTocar }: { m: Medidor; abierto: boolean; alTocar: (b: HTMLButtonElement) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const tip = useMemo(() => pintorColumnaTip(m.col), [m.col]);
+  useLayoutEffect(() => suscribir(ref.current!, (a) => ({ ...tip(a), texto: ref.current?.textContent ?? "" })), [tip]);
   return (
-    <span className="uso-renglon">
-      <span className="uso-motor">
+    <button
+      ref={ref}
+      type="button"
+      className="med"
+      data-aviso={m.aviso ?? undefined}
+      aria-expanded={abierto}
+      aria-haspopup="dialog"
+      aria-label={t("riel.cuposAria", { lista: dichoMedidor(m) })}
+      onClick={(e) => alTocar(e.currentTarget)}
+    >
+      <span className="med-cab">
         <span className="uso-ico">
-          <IconoMotor c={c} />
+          <IconoMotor c={m.col} />
         </span>
-        <span className="uso-nom">{c.nombre}</span>
-        {nivel ? <IcAtencion className="uso-alerta" data-nivel={nivel} strokeWidth={2.5} /> : null}
-        {c.sinTope ? <span className="uso-sin-tope">{t("riel.sinTope")}</span> : null}
+        {m.aviso ? <IconoAviso aviso={m.aviso} /> : null}
       </span>
-      <CeldaUso v={c.h5} />
-      <CeldaUso v={c.sem} />
-      <Reloj pintor={tip} className="uso-tip" />
-    </span>
+      <span className="med-barras">
+        <BarraVertical b={m.h5} />
+        <BarraVertical b={m.sem} />
+      </span>
+      <span className="med-cifras">
+        <Cifra b={m.h5} v={m.col.h5} />
+        <Cifra b={m.sem} v={m.col.sem} />
+      </span>
+      <span className="med-nombre">{m.nombre}</span>
+    </button>
   );
 }
 
@@ -258,7 +276,10 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
   const caja = useRef<HTMLDivElement>(null);
-  const boton = useRef<HTMLButtonElement>(null);
+  // El botón que abrió el detalle: a él vuelve el foco con Esc. Y el ancho útil del bloque, para repartir los medidores en una o dos filas.
+  const boton = useRef<HTMLButtonElement | null>(null);
+  const medidores = useRef<HTMLSpanElement>(null);
+  const [ancho, setAncho] = useState<number | null>(null);
   const [cuentas, releerCuentas] = useCuentasBarra();
 
   // Se cierra con Esc (el foco vuelve a los anillos) o con un clic afuera.
@@ -293,6 +314,19 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const ahora = Math.floor(Date.now() / 1000);
   const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
   const motores = usoPorMotor(columnas);
+  const filaMedidores = medidoresDe(columnas);
+  const hay = columnas.length > 0;
+  const { columnas: porFila } = disposicionMedidores(filaMedidores.length, ancho);
+  // El ancho de la fila de medidores decide cuántos van por fila; lo mide el navegador (con el ancho de fábrica entran siete en una).
+  useLayoutEffect(() => {
+    const el = medidores.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const medir = () => setAncho(el.clientWidth || null);
+    medir();
+    const o = new ResizeObserver(medir);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [hay]);
   // El motor más apretado de todos, sólo si ya avisa (ámbar o sin cupo): arriba, con su logo.
   const alerta = motores.reduce<(typeof motores)[number] | null>((m, x) => (x.peor && x.peor.nivel !== "ok" && (x.peor.pct ?? 0) > (m?.peor?.pct ?? -1) ? x : m), null);
   const bloques = bloquesMotores(cupos.filas, Date.now() / 1000);
@@ -313,32 +347,29 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   return (
     <div ref={caja} className="cupos-riel" data-fallo={fallo ? "" : undefined}>
       <div className="uso-cab">
-        <span className="uso-titulo">{t("riel.uso")}</span>
-        {soloEsta ? <span className="uso-leyenda">{t("riel.usoEsta")}</span> : null}
+        <span className="uso-titulo">{soloEsta ? `${t("riel.uso")} · ${t("riel.usoEstaCorto")}` : t("riel.uso")}</span>
+        <span className="uso-leyenda">{t("riel.usoLeyenda")}</span>
         <PerfilRiel alAbrir={() => setAbierto(false)} />
       </div>
-      <button
-        ref={boton}
-        type="button"
-        className="uso-riel"
-        data-guia="uso"
-        aria-expanded={abierto}
-        aria-haspopup="dialog"
-        aria-label={aria}
-        onClick={() => setAbierto((x) => !x)}
-      >
-        {columnas.length ? (
+      <div className="uso-riel" data-guia="uso">
+        {hay ? (
           <>
-            <span className="uso-ancho" aria-hidden="true">
-              <span className="uso-rotulos">
-                <span>{t("cupos.w5h")}</span>
-                <span>{t("riel.usoSemana")}</span>
+            <span className="uso-ancho">
+              <span ref={medidores} className="med-fila" style={{ "--cols": porFila } as CSSProperties}>
+                {filaMedidores.map((m) => (
+                  <MedidorUso
+                    key={m.clave}
+                    m={m}
+                    abierto={abierto}
+                    alTocar={(b) => {
+                      boton.current = b;
+                      setAbierto((x) => !x);
+                    }}
+                  />
+                ))}
               </span>
-              {columnas.map((c) => (
-                <RenglonUso key={c.clave} c={c} />
-              ))}
             </span>
-            <span className="uso-mini" aria-hidden="true">
+            <button type="button" className="uso-mini" aria-expanded={abierto} aria-haspopup="dialog" aria-label={aria} onClick={(e) => { boton.current = e.currentTarget; setAbierto((x) => !x); }}>
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
               {alerta?.peor ? (
                 <span className="uso-peor" data-nivel={alerta.peor.nivel}>
@@ -359,17 +390,19 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   ) : (
                     <>
                       {m.peor && m.peor.nivel !== "ok" ? <IcAtencion className="uso-marca" data-nivel={m.peor.nivel} strokeWidth={2.5} /> : null}
-                      <Cifra v={m.peor} />
+                      <CifraMini v={m.peor} />
                     </>
                   )}
                 </span>
               ))}
-            </span>
+            </button>
           </>
         ) : (
-          <span className="uso-vacio">{error ? t("riel.noActualizo") : t("riel.sinDato")}</span>
+          <button ref={(b) => { if (b) boton.current = b; }} type="button" className="uso-vacio" aria-expanded={abierto} aria-haspopup="dialog" aria-label={aria} onClick={(e) => { boton.current = e.currentTarget; setAbierto((x) => !x); }}>
+            {error ? t("riel.noActualizo") : t("riel.sinDato")}
+          </button>
         )}
-      </button>
+      </div>
       {abierto ? (
         <section className="vuelo" role="dialog" aria-label={t("cupos.titulo")}>
           <header className="v-cab">

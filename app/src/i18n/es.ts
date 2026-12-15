@@ -4391,6 +4391,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "riel.estado.corriendoN": "{n} corriendo",
   "riel.uso": "Uso",
   "riel.usoSemana": "semana",
+  "riel.usoLeyenda": "% usado · 5 h | semana",
+  "riel.medidorPorGoogle": "por Google",
   "riel.usoEsta": "Esta máquina",
   "riel.usoEstaCorto": "Esta PC",
   "riel.sinTope": "sin tope",
