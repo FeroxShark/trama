@@ -334,7 +334,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, eleg
  */
 export async function pasarConRespuesta(pasar: () => Promise<void>, dicho: string): Promise<void> {
   await pasar();
-  llenarBorrador(BORRADOR_LIDER, sumarAlBorrador(leerBorrador(BORRADOR_LIDER).texto, `Mi respuesta a la DECISION del worker: ${dicho}`));
+  llenarBorrador(BORRADOR_LIDER, sumarAlBorrador(leerBorrador(BORRADOR_LIDER).texto, tr("pregunta.respuestaDecision", { respuesta: dicho })));
 }
 
 /**

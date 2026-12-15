@@ -1546,6 +1546,7 @@ export const en = {
   "pregunta.saltar": "Don't answer",
   "pregunta.falta": "Answer every question",
   "pregunta.sugerida": "suggested",
+  "pregunta.respuestaDecision": "My answer to the worker's DECISION: {respuesta}",
   "pregunta.escribi": "or just type your answer",
   "pregunta.elegiste": "You chose: {respuesta}",
   "main.respuestasRaras": "Missing answers",
