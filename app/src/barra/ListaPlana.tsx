@@ -114,12 +114,12 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   );
 });
 
-function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+function Renglon({ titulo, nuevo, estado, marca, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
   return (
     <>
       <MarcaProyecto proyecto={proyecto} nombre={nombre} />
       <span className="lp-proy-n">{nombre}</span>
-      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}</span>
+      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
       <Reloj pintor={cuando} className="lp-cuando" />
       {estado}
     </>
@@ -137,7 +137,7 @@ const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, 
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
       </button>
       {acciones}
     </div>

@@ -626,13 +626,16 @@ img.logo-carpeta {
 /* Un chat que se sigue desde el celular (Remote Control): el ícono va al lado del nombre, con su tooltip y aria-label. */
 .lider .celular,
 .cal-r2 .celular,
-.lp-abrir .celular,
+.lp-nom .celular,
 .cab-celular {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1);
   flex: none;
   color: var(--txt-2);
+}
+.lp-nom .celular {
+  vertical-align: text-bottom;
 }
 
 .lider:has(.cache[data-frio]) .nom {
