@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.67
 
 - **Líderes desde afuera (MCP de Trama):** se pueden listar, leer, abrir y escribirles por su nombre; abrir uno nunca es en bypass y tiene tope por hora.
 - **Aviso al celular si no contestás** (Ajustes > General): cuando un líder termina o te pregunta algo y pasan 30 minutos sin respuesta, Trama manda un solo aviso a tu panel del celular, sin usar ningún modelo. Hace falta cargar la dirección del panel.
