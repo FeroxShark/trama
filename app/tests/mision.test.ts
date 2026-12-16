@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { anotarEn, armarTexto, cerrarEn, type Manual } from "../electron/cli/pa/sesion.ts";
 import { leerSesionTexto, SESION_VACIA } from "../electron/sesion-lider-texto.ts";
-import { armarMision, guardarContextoAbierto, inicioMision, leerContextoAbierto, preguntasDeMision, toqueDeshacer, yaHecho } from "../src/paneles/mision-logica.ts";
+import { armarMision, filaImagenes, inicioMision, preguntasDeMision, resumenWorkers, tareaEnCurso, toqueDeshacer, yaHecho, type Marcha, type Tarea } from "../src/paneles/mision-logica.ts";
+import { ubicarAlCostado } from "../src/ui/apoyo-logica.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
@@ -24,27 +25,6 @@ function bitacora(): string {
   cerrarEn(m, 1, antes);
   return armarTexto({ nombre: "líder", id: "s1", dueno: "la persona", m, auto: { curso: [], espera: [], integrado: ["- atlas · 20261213-135800-1 · Bajar el modelo al bloquear · integrada 12-13 14:58"] }, ahora: AHORA });
 }
-
-describe("contexto de Misión", () => {
-  test("arranca abierto y recuerda si se plegó o se volvió a abrir", () => {
-    const datos = new Map<string, string>();
-    const almacen = {
-      getItem: (clave: string) => datos.get(clave) ?? null,
-      setItem: (clave: string, valor: string) => { datos.set(clave, valor); },
-    };
-    assert.equal(leerContextoAbierto(almacen), true);
-    guardarContextoAbierto(false, almacen);
-    assert.equal(leerContextoAbierto(almacen), false);
-    guardarContextoAbierto(true, almacen);
-    assert.equal(leerContextoAbierto(almacen), true);
-  });
-
-  test("si el almacenamiento falla, Contexto arranca abierto", () => {
-    const sinPermiso = () => { throw new Error("sin permiso"); };
-    assert.equal(leerContextoAbierto({ getItem: sinPermiso }), true);
-    assert.doesNotThrow(() => guardarContextoAbierto(false, { setItem: sinPermiso }));
-  });
-});
 
 describe("la bitácora en el panel", () => {
   test("objetivo, pendientes, integrado y hecho salen del archivo que escribe pa", () => {
@@ -255,5 +235,49 @@ describe("deshacer: dos toques separados", () => {
     assert.equal(toqueDeshacer(1000, 1499, 1), "nada");
     assert.equal(toqueDeshacer(1000, 1500, 1), "confirmar");
     assert.equal(toqueDeshacer(1000, 1500, 0), "confirmar");
+  });
+});
+
+describe("el resumen de Misión", () => {
+  const w = (id: string, estado: Marcha["estado"]): Marcha => ({ h: hilo(id), estado });
+  const tarea = (clave: string, estado: Tarea["estado"]): Tarea => ({ clave, estado, texto: clave, cuando: null, integrada: false, hecho: null });
+  const tareas = (lista: Tarea[]) => ({ hechas: 0, esperan: 0, faltan: 0, total: lista.length, segmentos: [], lista });
+
+  test("Tareas: sólo la primera sin hacer; con todo hecho, ninguna", () => {
+    assert.equal(tareaEnCurso(tareas([tarea("a", "espera"), tarea("b", "falta"), tarea("c", "hecha")]))?.clave, "a");
+    assert.equal(tareaEnCurso(tareas([tarea("c", "hecha")])), null);
+  });
+
+  test("Workers: cuántos corren, dos renglones y «+N»", () => {
+    const r = resumenWorkers([w("1", "trabajando"), w("2", "cola"), w("3", "colgado"), w("4", "frenado")]);
+    assert.equal(r.corriendo, 2);
+    assert.deepEqual(r.visibles.map((m) => m.h.id), ["1", "3"]);
+    assert.equal(r.resto, 2);
+  });
+
+  test("Workers: con ninguno corriendo quedan los que esperan", () => {
+    const r = resumenWorkers([w("2", "cola")]);
+    assert.equal(r.corriendo, 0);
+    assert.equal(r.visibles.length, 1);
+    assert.equal(r.resto, 0);
+  });
+
+  test("Imágenes: una fila y «+N» en la última, contando la tapada", () => {
+    assert.deepEqual(filaImagenes([1, 2, 3], 3), { visibles: [1, 2, 3], mas: 0 });
+    assert.deepEqual(filaImagenes([1, 2, 3, 4], 4), { visibles: [1, 2, 3, 4], mas: 0 });
+    assert.deepEqual(filaImagenes([1, 2, 3, 4, 5, 6], 9), { visibles: [1, 2, 3, 4], mas: 6 });
+  });
+
+  test("La tarjeta sale a la izquierda, alineada con su bloque y sin salirse", () => {
+    const vista = { ancho: 1366, alto: 768 };
+    const u = ubicarAlCostado({ left: 1000, right: 1366 }, { top: 600 }, { ancho: 420, alto: 500 }, vista);
+    assert.deepEqual(u, { x: 574, y: 260, ancho: 420, lado: "izquierda" });
+  });
+
+  test("Sin lugar a la izquierda la tarjeta va al otro costado; en una ventana chica se angosta", () => {
+    assert.equal(ubicarAlCostado({ left: 0, right: 360 }, { top: 100 }, { ancho: 420, alto: 200 }, { ancho: 1366, alto: 768 }).lado, "derecha");
+    const u = ubicarAlCostado({ left: 340, right: 700 }, { top: 0 }, { ancho: 420, alto: 200 }, { ancho: 700, alto: 500 });
+    assert.equal(u.lado, "izquierda");
+    assert.ok(u.ancho >= 320 && u.x >= 8 && u.x + u.ancho <= 692, JSON.stringify(u));
   });
 });

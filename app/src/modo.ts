@@ -348,8 +348,10 @@ const realAccion =
   captura === "lider-trabajando" && (vReal === "real-pensando" || vReal === "real-leyendo" || vReal === "real-editando")
     ? (vReal.slice(5) as "pensando" | "leyendo" | "editando")
     : null;
+// `abierto-<bloque>` (o `real-abierto-<bloque>`): la captura de Misión con la tarjeta de ese bloque fija.
+const vTarjeta = /^(real-)?abierto-([a-z]+)$/.exec(vReal ?? "");
 const real =
-  (vReal === "real" || realAccion !== null) &&
+  (vReal === "real" || realAccion !== null || vTarjeta?.[1] !== undefined) &&
   (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
@@ -392,6 +394,7 @@ export const MODO = {
    * DeepSeek Harness (`AjustesDsh.tsx`): `dsh` instalado y con la key de OpenCode guardada, `dsh-sin` sin instalar y sin keys, `dsh-falla` donde Instalar falla y DeepSeek rechaza su key; `dsh-menu` (con `modelo`) el selector con los modelos de dsh.
    */
   variante: real ? "real" : vReal,
+  tarjeta: vTarjeta?.[2] ?? null,
   /** Fixtures de Estadísticas con pocos datos: lo que se ve los primeros días (`HILOS_POCOS=1`). */
   pocos: q.has("pocos"),
   /** Capturas y mediciones no recuerdan nada entre corridas (ni ancho, ni colapsados, ni leídos). */

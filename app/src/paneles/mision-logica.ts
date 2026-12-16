@@ -9,24 +9,6 @@ import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 import { cacheAplica } from "../../electron/cache.ts";
 import { esDeCarpeta } from "./panel-tablero-logica.ts";
 
-const CLAVE_CONTEXTO = "trama.mision.contextoAbierto";
-
-export function leerContextoAbierto(almacen?: Pick<Storage, "getItem">): boolean {
-  try {
-    return (almacen ?? localStorage).getItem(CLAVE_CONTEXTO) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-export function guardarContextoAbierto(abierto: boolean, almacen?: Pick<Storage, "setItem">): void {
-  try {
-    (almacen ?? localStorage).setItem(CLAVE_CONTEXTO, abierto ? "1" : "0");
-  } catch {
-    // Sin almacenamiento, el estado sigue en la ventana hasta que se cierre.
-  }
-}
-
 /** Cuántas tareas hechas quedan a la vista: el resto, plegado en «N más». */
 export const TOPE_HECHO = 3;
 /** Sin objetivo anotado (o sin su hora), la misión son las últimas horas. */
@@ -362,6 +344,34 @@ export const miniaturasDe = (todas: readonly ImagenChat[]): ImagenChat[] => toda
 
 /** ¿Es la misma lista? (para no repintar cada vez que se relee el transcript). */
 export const mismasImagenes = (a: readonly ImagenChat[], b: readonly ImagenChat[]) => a.length === b.length && a.every((x, k) => claveImagen(x) === claveImagen(b[k]!));
+
+// --- El resumen: lo poco que entra de cada bloque (el resto, en su tarjeta) -----------------------------------------------------------------------
+
+/** La tarea que se muestra: la primera sin hacer (la que te espera va antes que las que faltan). `null`: no queda ninguna. */
+export const tareaEnCurso = (t: Tareas): Tarea | null => t.lista.find((x) => x.estado !== "hecha") ?? null;
+
+/** Cuántos renglones de workers lleva el resumen. */
+export const TOPE_WORKERS = 2;
+
+/**
+ * El bloque de workers: cuántos corren de verdad (en cola y frenados no), los primeros `tope` de lo que está en marcha (los que corren van
+ * primero; con ninguno corriendo quedan los que esperan, con su motivo) y cuántos no entraron.
+ */
+export function resumenWorkers(marcha: readonly Marcha[], tope = TOPE_WORKERS): { corriendo: number; visibles: Marcha[]; resto: number } {
+  const corre = (m: Marcha) => m.estado === "trabajando" || m.estado === "colgado";
+  const orden = [...marcha].sort((a, b) => Number(corre(b)) - Number(corre(a)));
+  const visibles = orden.slice(0, Math.max(0, tope));
+  return { corriendo: marcha.filter(corre).length, visibles, resto: marcha.length - visibles.length };
+}
+
+/** Cuántas miniaturas entran en la fila del resumen. */
+export const TOPE_FILA_IMAGENES = 4;
+
+/** La fila de miniaturas: las más nuevas y el «+N» que tapa la última (N cuenta las que no se ven, la tapada incluida). */
+export function filaImagenes<T>(minis: readonly T[], total: number, tope = TOPE_FILA_IMAGENES): { visibles: T[]; mas: number } {
+  const visibles = minis.slice(0, tope);
+  return { visibles, mas: total > visibles.length ? total - visibles.length + 1 : 0 };
+}
 
 // --- El pie: una línea de cupo ----------------------------------------------------------------------------------------------------------------
 

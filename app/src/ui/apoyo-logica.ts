@@ -38,12 +38,14 @@ export interface ControlTip {
   soltar(): void;
 }
 
-// El estado es de toda la app: hay una sola burbuja a la vez y «caliente» vale para todos.
-let actual: { cerrar(instante: boolean): void } | null = null;
-let caliente = false;
-let reloj: ReturnType<typeof setTimeout> | undefined;
+/** Lo que comparten las que no pueden verse juntas: cuál está a la vista y si sigue «caliente». */
+export type Grupo = { actual: { cerrar(instante: boolean): void } | null; caliente: boolean; reloj: ReturnType<typeof setTimeout> | undefined };
+export const grupoTip = (): Grupo => ({ actual: null, caliente: false, reloj: undefined });
+// El de los tooltips es de toda la app: hay una sola burbuja a la vez y «caliente» vale para todos.
+const TIPS = grupoTip();
 
-export function controlTip(alCambiar: AlCambiar): ControlTip {
+/** `demora` y `cruce`: otros tiempos de salida y de cruce. `grupo`: otro conjunto (las tarjetas de Misión no cierran sus propios tooltips). */
+export function controlTip(alCambiar: AlCambiar, { demora = DEMORA_MS, cruce = CRUCE_MS, grupo = TIPS }: { demora?: number; cruce?: number; grupo?: Grupo } = {}): ControlTip {
   let abierto = false;
   let abre: ReturnType<typeof setTimeout> | undefined;
   let cierra: ReturnType<typeof setTimeout> | undefined;
@@ -57,34 +59,34 @@ export function controlTip(alCambiar: AlCambiar): ControlTip {
       frenar();
       if (!abierto) return;
       abierto = false;
-      actual = null;
-      caliente = true;
-      clearTimeout(reloj);
-      reloj = setTimeout(() => (caliente = false), ENFRIA_MS);
+      grupo.actual = null;
+      grupo.caliente = true;
+      clearTimeout(grupo.reloj);
+      grupo.reloj = setTimeout(() => (grupo.caliente = false), ENFRIA_MS);
       alCambiar(false, instante);
     },
   };
   const abrir = () => {
     frenar();
     if (abierto) return;
-    actual?.cerrar(true);
-    const instante = caliente;
-    clearTimeout(reloj);
-    caliente = true;
+    grupo.actual?.cerrar(true);
+    const instante = grupo.caliente;
+    clearTimeout(grupo.reloj);
+    grupo.caliente = true;
     abierto = true;
-    actual = yo;
+    grupo.actual = yo;
     alCambiar(true, instante);
   };
   return {
     entrar() {
       clearTimeout(cierra);
       if (abierto || abre !== undefined) return;
-      if (caliente) abrir();
-      else abre = setTimeout(abrir, DEMORA_MS);
+      if (grupo.caliente) abrir();
+      else abre = setTimeout(abrir, demora);
     },
     salir() {
       frenar();
-      if (abierto) cierra = setTimeout(() => yo.cerrar(false), CRUCE_MS);
+      if (abierto) cierra = setTimeout(() => yo.cerrar(false), cruce);
     },
     abrirYa: abrir,
     tocar() {
@@ -170,8 +172,8 @@ export function toqueLargo(alLargo: () => void): Dedo {
  * vista y devuelve `true`.
  */
 export function escaparTip(): boolean {
-  if (!actual) return false;
-  actual.cerrar(false);
+  if (!TIPS.actual) return false;
+  TIPS.actual.cerrar(false);
   return true;
 }
 
@@ -215,6 +217,30 @@ export function ubicar(de: Caja, tam: { ancho: number; alto: number }, vista: { 
   const y = Math.round(Math.max(BORDE, Math.min(libre, vista.alto - tam.alto - BORDE)));
   return { x, y, lado, origen: Math.round(Math.max(0, Math.min(centro - x, tam.ancho))) };
 }
+
+/**
+ * Dónde va una tarjeta que sale del costado de un panel, alineada con la fila que la abre: del lado pedido y, si ahí no entra, del que
+ * tenga más lugar; se angosta hasta `minimo` y nunca se sale de la ventana. `alto` es el de la tarjeta, ya topado por la ventana.
+ */
+export function ubicarAlCostado(
+  panel: { left: number; right: number },
+  fila: { top: number },
+  tam: { ancho: number; alto: number },
+  vista: { ancho: number; alto: number },
+  pedido: Costado = "izquierda",
+  minimo = 320,
+): { x: number; y: number; ancho: number; lado: Costado } {
+  const libre = { izquierda: panel.left - SEPARA - BORDE, derecha: vista.ancho - panel.right - SEPARA - BORDE };
+  const otro: Costado = pedido === "izquierda" ? "derecha" : "izquierda";
+  const piso = Math.min(minimo, tam.ancho);
+  const lado = libre[pedido] >= piso || libre[pedido] >= libre[otro] ? pedido : otro;
+  const ancho = Math.round(Math.min(tam.ancho, Math.max(libre[lado], Math.min(minimo, vista.ancho - 2 * BORDE))));
+  const ideal = lado === "izquierda" ? panel.left - SEPARA - ancho : panel.right + SEPARA;
+  const x = Math.round(Math.max(BORDE, Math.min(ideal, vista.ancho - ancho - BORDE)));
+  const y = Math.round(Math.max(BORDE, Math.min(fila.top, vista.alto - tam.alto - BORDE)));
+  return { x, y, ancho, lado };
+}
+export type Costado = "izquierda" | "derecha";
 
 export type Tono = "ok" | "aviso" | "error" | "neutro" | "acento";
 

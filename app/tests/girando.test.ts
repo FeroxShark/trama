@@ -198,12 +198,13 @@ test("PanelMision e IndicadorMision: giran sólo cuando hay trabajo vivo, no si 
 
   const htmlVivo = panelCon(lider({ ocupado: true }), [wVivo]);
   assert.match(htmlVivo, /ms-franja-icono[\s\S]*?ui-girando-arco gira-arco/, "la franja en trabajando gira");
-  assert.match(htmlVivo, /class="ms-workers"[\s\S]*?data-s="marcha"[\s\S]*?ui-girando-arco gira-arco/, "la fila de workers vivos gira");
+  assert.match(htmlVivo, /<li class="ms-res-worker" data-s="trabajando">[\s\S]*?ui-girando-arco gira-arco/, "el renglón del worker vivo gira");
 
   const htmlSoloCola = panelCon(lider({ ocupado: false }), [wCola]);
-  const botonWorkersCola = htmlSoloCola.match(/<button[^>]*class="ms-workers"[\s\S]*?<\/button>/)?.[0] ?? "";
-  assert.ok(botonWorkersCola.includes('data-s="marcha"'), "existe el resumen de workers activos");
-  assert.doesNotMatch(botonWorkersCola, /gira-arco/, "sin workers vivos (sólo en cola) el botón de workers no gira");
+  const renglonCola = htmlSoloCola.match(/<li class="ms-res-worker"[\s\S]*?<\/li>/)?.[0] ?? "";
+  assert.ok(renglonCola.includes('data-s="cola"'), "existe el renglón del worker en cola");
+  assert.match(htmlSoloCola, />ninguno corriendo<|>none running</);
+  assert.doesNotMatch(renglonCola, /gira-arco/, "en cola no gira");
 
   const htmlTermino = panelCon(lider({ ocupado: false }), []);
   assert.doesNotMatch(htmlTermino, /gira-arco/, "en terminó / reposo no gira nada");

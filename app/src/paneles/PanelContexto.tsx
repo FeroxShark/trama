@@ -22,7 +22,7 @@ import { useCompactar } from "../hilo/compactar";
 import { useGastoSubagentes } from "../hilo/gasto-sub";
 import { claveEstadoSub, ordenSubs, pctContexto, tipoEstadoSub } from "../hilo/gasto-sub-logica";
 import { useAngosto } from "../angosto";
-import { Info, Pastilla, Tooltip } from "../ui/apoyo";
+import { Anillo, Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { esVentana, mensaje } from "../puente";
 import { MODO } from "../modo";
 import { AuditoriaContexto } from "./AuditoriaContexto";
@@ -468,6 +468,38 @@ export function FilaCompactar({ c, sinLider }: { c: ReturnType<typeof useCompact
 function useAutoCompact(): number | null {
   useEffect(leerUmbral, []);
   return useSyncExternalStore(suscribirUmbral, umbralLeido).autoCompact;
+}
+
+/** Lo que mide el líder, para el resumen de «Misión»: el anillo, cuánto va de la ventana y la barra de colores. Sin listas. */
+export function ResumenContexto({ d, apagados }: { d: Desglose | null; apagados: VistaApagados["apagados"] | null }) {
+  const autoCompact = useAutoCompact();
+  const usado = d ? usadoNeto(d, apagados) : null;
+  if (!d || usado === null) return <p className="ms-res-nada">{t("mision.contexto.midiendo")}</p>;
+  const lec = lecturaUsada(d, apagados, autoCompact);
+  const umbral = d.ventana ? (lec?.umbral ?? d.ventana) : null;
+  const cats = categorias(d, apagados).filter((c) => c.tokens > 0);
+  return (
+    <div className="cp ms-res-ctx">
+      {lec ? (
+        <Anillo fraccion={lec.pct / 100} tamano={40} tono={lec.nivel === "rojo" ? "error" : lec.nivel === "ambar" ? "aviso" : "acento"}>
+          {Math.round(lec.pct)}%
+        </Anillo>
+      ) : null}
+      <p>
+        <b>
+          {d.estimado ? "≈" : ""}
+          {umbral !== null ? t("mision.contexto.usadoCorto", { usado: tokensCorto(usado), ventana: tokensCorto(umbral) }) : t("ctxp.usado", { usado: miles(usado) })}
+        </b>
+        {lec && lec.nivel !== "normal" ? (
+          <span data-nivel={lec.nivel}>
+            <TriangleAlert size={13} strokeWidth={2} aria-hidden />
+            {t(lec.nivel === "rojo" ? "ctxp.ventanaLlena" : "ctxp.ventanaCasi")}
+          </span>
+        ) : null}
+      </p>
+      <Barra cats={cats} d={d} fina />
+    </div>
+  );
 }
 
 const CATEGORIAS_ABIERTAS: readonly Categoria[] = ["mcp", "skills", "memoria"];
@@ -1109,6 +1141,8 @@ type Props = {
   alAbrirHilo: (id: string) => void;
   acoplado?: boolean;
   enMision?: boolean;
+  /** Cada vez que cambia lo medido del líder: con esto «Misión» arma su resumen sin pedirlo dos veces. */
+  alMedir?: (d: Desglose | null, apagados: VistaApagados["apagados"] | null) => void;
 };
 
 type Pestana = "desglose" | "sesiones" | "skills" | "previa";
@@ -1282,7 +1316,7 @@ function VistaPreviaTab({ refresco, accion }: { refresco: number; accion?: React
   );
 }
 
-export const PanelContexto = memo(function PanelContexto({ lider, workers, alCerrar, alAbrirHilo, acoplado = false, enMision = false }: Props) {
+export const PanelContexto = memo(function PanelContexto({ lider, workers, alCerrar, alAbrirHilo, acoplado = false, enMision = false, alMedir }: Props) {
   useIdioma();
   const angosto = useAngosto();
   const [pestana, setPestana] = useState<Pestana>(() => {
@@ -1292,8 +1326,6 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
     return enMision ? "desglose" : "sesiones";
   });
   const idTabs = useId();
-  const raizRef = useRef<HTMLDivElement>(null);
-  const bajoMision = useRef(false);
   const [apagados, setApagados] = useState<VistaApagados | null>(null);
   const [pendientes, setPendientes] = useState<ReadonlySet<string>>(new Set());
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -1405,6 +1437,9 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
     setSubFoco(pedido.id);
   }, [pedido?.n]);
   const deLider = lider ? cargas.get(lider.id) : undefined;
+  const medido = deLider?.d ?? null;
+  const sinApagados = acciones.apagados;
+  useEffect(() => alMedir?.(medido, sinApagados), [alMedir, medido, sinApagados]);
   const todos = useMemo(() => [...cargas.values()].map((c) => c.d).filter((d): d is Desglose => !!d), [cargas]);
 
   const pestanas: [Pestana, "mision.contexto.desglose" | "ctxp.sesiones" | "ctxp.catalogo" | "ctxp.previa"][] = [
@@ -1446,19 +1481,6 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
     const x = setTimeout(() => document.querySelector<HTMLElement>(".cp-cats .apoyo-info")?.click(), 400);
     return () => clearTimeout(x);
   }, []);
-  // Captura `mision` con `HILOS_VARIANTE=contexto` (y variantes de pestaña): desplaza el panel Misión hasta Contexto.
-  useEffect(() => {
-    if (!enMision || MODO.captura !== "mision" || !MODO.variante?.startsWith("contexto")) return;
-    if (bajoMision.current || !deLider?.d) return;
-    bajoMision.current = true;
-    const x = setTimeout(() => {
-      const sec = raizRef.current?.closest<HTMLElement>(".ms-contexto");
-      const cuerpo = sec?.closest<HTMLElement>(".ms-cuerpo");
-      if (sec && cuerpo) cuerpo.scrollTop += sec.getBoundingClientRect().top - cuerpo.getBoundingClientRect().top;
-    }, 150);
-    return () => clearTimeout(x);
-  }, [enMision, deLider?.d]);
-
   const tablist = (
     <div className="cp-pestanas" role="tablist" aria-label={t("ctxp.pestanas")}>
       {pestanas.map(([k, etq]) => (
@@ -1472,7 +1494,7 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
   const Marco = enMision ? "div" : "aside";
   return (
     <Acc.Provider value={acciones}>
-      <Marco ref={raizRef} className={enMision ? "cp cp-en-mision" : "cs cp"} aria-label={enMision ? undefined : t("ctxp.titulo")} data-acoplado={acoplado ? "" : undefined}>
+      <Marco className={enMision ? "cp cp-en-mision" : "cs cp"} aria-label={enMision ? undefined : t("ctxp.titulo")} data-acoplado={acoplado ? "" : undefined}>
         {acoplado || enMision ? null : (
         <header className="cp-cab">
           <button type="button" className="lado" aria-label={angosto ? t("comun.aLista") : t("ctxp.ocultar")} data-tip={angosto ? t("comun.aLista") : t("ctxp.ocultar")} onClick={alCerrar}>

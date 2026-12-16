@@ -365,10 +365,10 @@ test("ventanaDe: cada motor la suya; Claude sigue igual", () => {
 });
 
 
-test("Misión usa el desglose de Contexto dentro de su sección plegable", () => {
+test("Misión usa el desglose de Contexto dentro de su tarjeta", () => {
   const mision = readFileSync(new URL("../src/paneles/PanelMision.tsx", import.meta.url), "utf8");
   const contexto = readFileSync(new URL("../src/paneles/PanelContexto.tsx", import.meta.url), "utf8");
-  assert.match(mision, /<div id=\{contextoId\} hidden=\{!contextoAbierto\}>\s*<PanelContexto enMision/);
+  assert.match(mision, /<Bloque id="contexto"[\s\S]+?<PanelContexto enMision/);
   assert.match(contexto, /const Marco = enMision \? "div" : "aside"/);
   assert.match(contexto, /pestana === "desglose"[\s\S]+?<Detalle [^>]+ tabla \/>/);
   assert.match(contexto, /const CATEGORIAS_ABIERTAS[^=]*= \["mcp", "skills", "memoria"\]/);

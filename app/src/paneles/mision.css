@@ -1,4 +1,5 @@
-/* Misión (PanelMision.tsx): la franja de estado, las secciones y Contexto comparten el área desplazable. El cupo queda al pie. */
+/* Misión (PanelMision.tsx): la franja de estado y un bloque de resumen por tema, que entran sin desplazar; el detalle de cada uno, en su
+   tarjeta (TarjetaMision.tsx). El cupo queda al pie. */
 .ms {
   font-variant-numeric: tabular-nums;
 }
@@ -17,7 +18,8 @@
   outline-offset: 2px;
 }
 .ms-cuerpo > :is(h3, p, ol),
-.ms :is(.ms-franja, .ms-hoja, .ms-cupo-fila) :is(h3, h4, p, ul, ol) {
+.ms :is(.ms-franja, .ms-resumen, .ms-cupo-fila) :is(h3, h4, p, ul, ol),
+.ms-tarjeta .ms-sec :is(h4, p, ul, ol) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -27,7 +29,7 @@
   min-height: 0;
   flex: 1 1 0%;
   flex-direction: column;
-  gap: var(--esp-4);
+  gap: var(--esp-2);
   overflow: hidden auto;
   padding: var(--esp-2) var(--esp-4) var(--esp-3);
 }
@@ -108,12 +110,11 @@
   color: var(--txt-4);
 }
 
-/* --- Las secciones 2 a 5 comparten una sola superficie: la del panel, con aire entre ellas y su título en negrita --- */
-.ms-hoja {
+/* --- El resumen: un bloque por tema, todo él un botón que abre su detalle --- */
+.ms-resumen {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-3);
-  padding: 0 var(--esp-1);
+  gap: var(--esp-2);
 }
 .ms-sec {
   display: flex;
@@ -121,16 +122,248 @@
   flex-direction: column;
   gap: var(--esp-1-5);
 }
-.ms-sec + .ms-sec {
-  border-top: 1px solid var(--contorno-isla);
-  padding-top: var(--esp-3);
-}
 .ms-sec > h4 {
   color: var(--txt-1);
   font-size: var(--letra-6);
   font-weight: 700;
   line-height: 1.3;
 }
+.ms-bloque {
+  position: relative;
+  padding: var(--esp-2) var(--esp-3) var(--esp-2-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-md);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+  transition:
+    background-color var(--t-snappy) ease-out,
+    border-color var(--t-snappy) ease-out;
+}
+.ms-bloque:hover {
+  background: var(--control-realce);
+}
+.ms-bloque[data-abierto] {
+  border-color: color-mix(in srgb, var(--acento) 60%, transparent);
+}
+.ms-bloque > h4 {
+  font-size: var(--letra-5);
+}
+.ms .ms-abrir {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ms-abrir > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* El blanco es el bloque entero. */
+.ms-abrir::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+}
+.ms .ms-abrir:focus-visible {
+  outline: none;
+}
+.ms .ms-abrir:focus-visible::after {
+  outline: 2px solid var(--acento);
+}
+.ms-flecha {
+  flex: none;
+  color: var(--txt-4);
+}
+.ms-bloque:is(:hover, [data-abierto]) .ms-flecha {
+  color: var(--acento);
+}
+.ms-bloque[data-abierto] .ms-flecha.lucide-chevron-down {
+  transform: rotate(180deg);
+}
+/* Lo que se toca adentro del resumen va por encima del blanco del bloque. */
+.ms .ms-bloque .ms-res-turno button,
+.ms .ms-bloque .ms-res-minis button {
+  position: relative;
+  z-index: 1;
+}
+
+.ms-res-turno {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  color: var(--txt-1);
+}
+.ms-res-pregunta {
+  display: -webkit-box;
+  min-height: 2lh;
+  overflow: hidden;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ms-res-mas,
+.ms-res-nada {
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+}
+.ms-res-tarea,
+.ms-res-worker {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--txt-2);
+  font-size: var(--letra-4);
+}
+.ms-res-tarea > svg,
+.ms-res-worker > svg {
+  flex: none;
+  color: var(--txt-4);
+}
+.ms-res-tarea[data-s="espera"] > svg,
+.ms-res-worker[data-s="colgado"] > svg {
+  color: var(--aviso);
+}
+.ms-res-worker[data-s="trabajando"] > svg {
+  color: var(--acento);
+}
+.ms-res-texto {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-res-estado {
+  flex: none;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.ms-res-equipo,
+.ms-res-workers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.ms-res-cuantos {
+  color: var(--txt-3);
+  font-size: var(--letra-4);
+}
+/* En cola: el motivo de la espera baja a su propio renglón. */
+.ms-res-worker[data-s="cola"] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.ms-res-worker[data-s="cola"] .ms-res-texto {
+  flex-basis: 0;
+}
+.ms-res-worker[data-s="cola"] .ms-res-estado {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-left: calc(0.875rem + var(--esp-2));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-res-minis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-2);
+}
+.ms-mini-mas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--velo);
+  color: #fff;
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+
+.ms-res-ctx {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+}
+.ms-res-ctx p {
+  display: flex;
+  flex-direction: column;
+  color: var(--txt-1);
+  font-size: var(--letra-5);
+}
+.ms-res-ctx p span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--txt-3);
+  font-size: var(--letra-3);
+}
+.ms-res-ctx > .cp-barra {
+  grid-column: 1 / -1;
+}
+
+/* --- La tarjeta del detalle: flota al costado; sin mouse, se despliega adentro del bloque --- */
+.ms-tarjeta {
+  position: fixed;
+  z-index: 90;
+  width: 27rem;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: var(--esp-3) var(--esp-3-5);
+  border-radius: var(--r-lg);
+  background: var(--popover-fondo);
+  backdrop-filter: var(--popover-desenfoque);
+  box-shadow: var(--popover-luz), var(--popover-sombra);
+  color: var(--texto);
+  container-type: inline-size;
+  animation: ms-tarjeta-entra var(--t-snappy) ease-out;
+}
+.ms-tarjeta[data-lado="derecha"] {
+  --ms-desde: -0.375rem;
+}
+.ms-tarjeta[hidden] {
+  display: none;
+}
+.ms .ms-tarjeta,
+.ms-tarjeta:focus-visible {
+  outline: none;
+}
+.ms-tarjeta[data-en-lugar] {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  margin-top: var(--esp-3);
+  padding: var(--esp-3) 0 0;
+  border-top: 1px solid var(--contorno-isla);
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  cursor: auto;
+}
+@keyframes ms-tarjeta-entra {
+  from {
+    opacity: 0;
+    translate: var(--ms-desde, 0.375rem) 0;
+  }
+}
+
 .ms-solo-lector {
   position: absolute;
   width: 1px;
@@ -201,10 +434,6 @@
 }
 .ms-turno-lista li > span {
   overflow-wrap: anywhere;
-}
-.ms-turno-mas {
-  color: var(--txt-4);
-  font-size: var(--letra-3);
 }
 .ms .ms-responder {
   margin-left: auto;
@@ -440,6 +669,7 @@
   gap: var(--esp-2);
 }
 .ms .ms-mini {
+  position: relative;
   aspect-ratio: 112 / 70;
   overflow: hidden;
   padding: 0;
@@ -471,30 +701,6 @@
   text-align: center;
 }
 
-/* --- Contexto dentro de Misión --- */
-.ms-contexto {
-  border-top: 1px solid var(--borde-2);
-  padding-top: var(--esp-1);
-}
-.ms .ms-contexto-abrir {
-  display: flex;
-  width: 100%;
-  min-height: 2rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--txt-3);
-  font-size: var(--letra-4);
-  font-weight: 600;
-}
-.ms .ms-contexto-abrir:hover {
-  color: var(--txt-1);
-}
-.ms-contexto-abrir[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
 .ms-cupo-fila {
   display: flex;
   flex: none;
@@ -563,8 +769,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ms-tarea {
+  .ms-tarea,
+  .ms-tarjeta {
     animation: none;
+  }
+  .ms-bloque {
+    transition: none;
   }
   .ms-barra i,
   .ms-workers-flecha,
