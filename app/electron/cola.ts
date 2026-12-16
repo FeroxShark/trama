@@ -41,7 +41,7 @@ export type Encolado = {
  * un envío a medias), traerlo de la terminal (`terminal`, en reposo), esperar a que la terminal
  * termine el turno (`terminalOcupada`), o retomarlo (`nadie`: ningún proceso y no es de la app).
  */
-export type Disponible = "app" | "ocupado" | "terminal" | "terminalOcupada" | "nadie";
+export type Disponible = "app" | "ocupado" | "terminal" | "terminalOcupada" | "nadie" | "celular";
 
 /** Lo que se le avisa a las vistas: cómo quedó la cola y, si corresponde, qué salió o qué volvió. */
 export type AvisoCola = {
@@ -419,6 +419,11 @@ export function crearCola(d: Deps) {
   /** Un intento de sacar todo lo que espera, junto. `true`: salió (puede seguir lo que quedó). */
   async function intento(sid: string, cortar: boolean): Promise<boolean> {
     const disp = await d.disponible(sid);
+    // Lo sigue el celular (Remote Control): no se le manda nada; lo encolado queda con el error, sin esperar para siempre.
+    if (disp === "celular") {
+      if (lista(sid).length) fallar(sid, d.textoError({ motivo: "celular" }), lista(sid)[0]?.id ?? null);
+      return false;
+    }
     if (disp === "ocupado") soltarGracia(sid);
     else if (caminoDe(sid).length) {
       // Primero lo que ya se le pasó al motor: si no entró, va adelante de lo que sigue esperando.

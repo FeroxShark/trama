@@ -56,6 +56,10 @@ type Lider = {
   /** Cuándo vence su caché (epoch s); `null`: no se sabe (nunca se lo afirma vencido sin dato). */
   cache_vence: number | null;
   origen: "terminal" | "app";
+  /** Se maneja desde el celular (Remote Control): `origen` es "terminal" (se lee nomás), con esta marca para pintarlo. */
+  remota?: boolean;
+  /** La carpeta de la sesión (para abrir sus rutas relativas); sin ella, no. */
+  cwd?: string;
   pid: number | null;
   vivo: boolean;
   ocupado: boolean;
@@ -131,9 +135,21 @@ function proyectoDe(cwd: string, rutas: [string, string][]): string {
  */
 async function lideresVivos(app: Set<string>, ahora: number): Promise<{ vivos: Sesion[]; caidos: Caido[] }> {
   const { vivas, muertas } = await sesiones();
-  const vivos = vivas.filter((s) => s.kind === "interactive" && (s.entrypoint !== "sdk-cli" || app.has(s.id)));
+  const vivos: Sesion[] = [];
+  for (const s of vivas) {
+    if (s.kind !== "interactive") continue;
+    // Una remota (el celular) cuenta desde su primer mensaje: los servicios dejan sesiones vacías abiertas. Las muertas nunca son caídas (sdk-cli).
+    if (s.entrypoint !== "sdk-cli" || app.has(s.id) || (s.remota && (await conMensajes(s)))) vivos.push(s);
+  }
   const terminal = muertas.filter((s) => s.kind === "interactive" && s.entrypoint !== "sdk-cli");
   return { vivos, caidos: await caidosDe(terminal, new Set(vivos.map((s) => s.id)), ahora) };
+}
+
+/** Una remota tiene mensajes si su transcript existe y no está vacío. */
+async function conMensajes(s: Sesion): Promise<boolean> {
+  const f = await transcriptDe(s.id, s.cwd || undefined).catch(() => null);
+  if (!f) return false;
+  return ((await stat(f).catch(() => null))?.size ?? 0) > 0;
 }
 
 const CAIDOS = path.join(ESTADO, "caidos.json");
@@ -305,6 +321,8 @@ export async function leerStatusline(): Promise<Statusline> {
       // El statusline de uno que se trajo a la app quedó viejo: vale lo último que se vio, de cualquiera de los dos.
       ...cacheDe(cacheSl(a), g ? { ultimo: g.ultimo, pedido: p?.pedido ?? 0, ttl: g.cache_ttl_s } : null, modelo),
       origen: mia ? "app" : "terminal",
+      // Una sesión de la app sigue siendo `app`, aunque también tenga el puente.
+      ...(s.remota && !mia ? { remota: true } : {}),
       pid: s.pid,
       vivo: true,
       ocupado: mia ? p.ocupado : s.status === "busy",

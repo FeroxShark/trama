@@ -217,6 +217,10 @@ export type Lider = {
    * abierto en otro lado (kitty, otra trama): se lee nomás.
    */
   origen: "terminal" | "app";
+  /**
+   * Se maneja desde el celular (Claude Code Remote Control): `origen` es "terminal" y no se le escribe desde Trama. Sin venir, no.
+   */
+  remota?: boolean;
   /** El pid de su proceso (para "Ir a la ventana"), o `null` si no corre. */
   pid: number | null;
   /** Hay un proceso vivo con la sesión (un líder de la app puede estar dormido: se retoma con `--resume`). */

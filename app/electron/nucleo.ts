@@ -404,6 +404,7 @@ const sinHistorial =
 const ARCHIVO_COLA = path.join(ESTADO, "cola.json");
 const NO_TRAE: Record<string, string> = {
   abierto: textoT("lider.noTraer"),
+  celular: textoT("lider.noCelular"),
   sinSesion: textoT("lider.noSesion"),
   sinCarpeta: textoT("lider.noCarpeta"),
   noEntro: textoT("lider.colaNoEntro"),
@@ -2519,6 +2520,8 @@ export function armarNucleo() {
     // Por nombre (`lider`): si no es uno solo, tira con los candidatos y no sale nada. Por `sid`, lo de la bóveda no existe.
     const sid = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
     if (lideresMcp.enBoveda((await lider.lideresApp()).find((l) => l.sid === sid)?.cwd, depsLideres.boveda)) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
+    // Desde el celular (Remote Control): no se le escribe desde Trama. Sin este error la cola lo dejaría esperando para siempre.
+    if (await lider.seguidoDesdeCelular(sid)) throw errorT("main.mcpLiderCelular", { v: sid.slice(0, 40) });
     const sel = await lider.seleccionGuardadaDe(sid);
     if (!sel) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
     const { item } = lider.paraCola({ sid, texto: x?.texto, modelo: sel.modelo, effort: sel.effort || "medium" });
@@ -2535,14 +2538,16 @@ export function armarNucleo() {
       const guardados = new Map(propios.map((g) => [g.sid, g]));
       return sl.lideres.lideres.flatMap((l) => {
         const g = guardados.get(l.id);
-        if (!g) return [];
+        // Los de la app, y los que se siguen desde el celular (sólo lectura, con su modelo del statusline).
+        if (!g && !l.remota) return [];
         return [
           {
             sid: l.id,
-            nombre: n.titulos[l.id] || l.nombre || g.nombre,
-            proyecto: n.proyectos[l.id] || n.fijadas[l.id] || (g.cwd ? l.proyecto : l.inferido || l.proyecto),
-            modelo: g.modelo,
-            cwd: g.cwd,
+            nombre: n.titulos[l.id] || l.nombre || g?.nombre || "",
+            proyecto: n.proyectos[l.id] || n.fijadas[l.id] || (g?.cwd ? l.proyecto : l.inferido || l.proyecto),
+            modelo: g?.modelo ?? l.modelo ?? "",
+            cwd: g?.cwd ?? l.cwd,
+            remota: l.remota === true,
             ocupado: l.ocupado,
             pide: l.pide === true,
             vivo: l.vivo,

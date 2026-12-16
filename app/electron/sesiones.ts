@@ -32,6 +32,11 @@ export type Sesion = {
   inicio: number;
   /** El arranque que anotó Claude Code (campo 22 de `/proc/<pid>/stat`): distingue un pid reusado. */
   procStart: string | null;
+  /**
+   * Se maneja desde el celular (Claude Code Remote Control): `sdk-cli` con `bridgeSessionId`. Corre en esta máquina, pero no es de
+   * la app ni de una terminal: se lee nomás. El id del puente no sale de acá (ni a la ventana ni a un log).
+   */
+  remota: boolean;
 };
 
 /** Del proceso (`/proc/<pid>/stat`): su estado (campo 3) y su arranque (campo 22); `null` si no se puede leer. */
@@ -74,6 +79,12 @@ export async function esElProceso(pid: number, procStart: string | null): Promis
   return p !== null && p.arranque === procStart && !zombi(p.estado);
 }
 
+/**
+ * ¿Es una sesión de Remote Control (el celular)? `sdk-cli` con id de puente. Sólo se mira la presencia del id: su valor nunca se guarda.
+ */
+export const esRemota = (s: { entrypoint?: unknown; bridgeSessionId?: unknown }): boolean =>
+  String(s.entrypoint ?? "") === "sdk-cli" && typeof s.bridgeSessionId === "string" && s.bridgeSessionId !== "";
+
 /** Las vivas de la última lectura: lo que mira el vigía (vigia.ts) sin volver a leer la carpeta. */
 let vistas: Sesion[] = [];
 export const sesionesVistas = (): readonly Sesion[] => vistas;
@@ -115,6 +126,7 @@ export async function sesiones(): Promise<{ vivas: Sesion[]; muertas: Sesion[] }
           actividad: Math.floor(ms / 1000),
           inicio: typeof s.startedAt === "number" ? Math.floor(s.startedAt / 1000) : 0,
           procStart: typeof s.procStart === "string" ? s.procStart : null,
+          remota: esRemota(s),
           vive: await vive(s.pid, s.procStart),
         };
       } catch {

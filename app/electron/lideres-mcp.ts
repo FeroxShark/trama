@@ -17,10 +17,12 @@ export const enBoveda = (cwd: string | null | undefined, boveda: string): boolea
 };
 
 /** Un líder de la app como lo sabe el motor. `actividad` en epoch s. */
-export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo: string; cwd?: string; ocupado: boolean; pide: boolean; vivo: boolean; actividad: number };
+/** `remota`: se maneja desde el celular (Remote Control): se lee, no se le escribe. */
+export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo: string; cwd?: string; ocupado: boolean; pide: boolean; vivo: boolean; actividad: number; remota?: boolean };
 
 /** Un mensaje de `conversacionLider`. */
-export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[] };
+/** `origen`: el `origin.kind` del transcript (`peer`: lo mandó otra sesión, no el dueño). */
+export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[]; origen?: unknown };
 
 export type Autor = "dueño" | "lider" | "aviso";
 export type MensajeAgente = { hora: string | null; autor: Autor; texto: string };
@@ -43,7 +45,7 @@ const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje
 
 export function autorDe(m: MensajeCrudo): Autor {
   if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
-  return m.meta || m.resumen || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
+  return m.meta || m.resumen || m.origen === "peer" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
 }
 
 const hora = (ts: unknown): string | null => {
@@ -93,6 +95,7 @@ export async function listarLideres(d: DepsLideres, x: { proyecto?: unknown; tod
         estado: estadoDe(l, dichos, ahora),
         ultimo_lider: dichos.findLast((m) => m.autor === "lider")?.hora ?? null,
         ultima_respuesta: dichos.findLast((m) => m.autor === "dueño")?.hora ?? null,
+        ...(l.remota ? { desde_celular: true } : {}),
       };
     }),
   );

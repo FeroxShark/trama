@@ -1261,12 +1261,20 @@ async function ajeno(sid: string): Promise<boolean> {
  * Qué se puede hacer con un líder ahora (para la cola, electron/cola.ts): escribirle, esperar
  * a que termine el turno (el de la app o el de la terminal), traerlo de la terminal o retomarlo.
  */
-export async function disponible(sid: string): Promise<"app" | "ocupado" | "terminal" | "terminalOcupada" | "nadie"> {
+export async function disponible(sid: string): Promise<"app" | "ocupado" | "terminal" | "terminalOcupada" | "nadie" | "celular"> {
   const p = procs.get(sid);
   if (mandando.has(sid) || p?.ocupado) return "ocupado";
   const otras = (await sesionesVivas()).filter((s) => s.id === sid && s.pid !== p?.p.pid);
+  // Desde el celular (Remote Control): no se le escribe desde Trama, ni se trae ni se espera.
+  if (otras.length && otras.every((s) => s.remota)) return "celular";
   if (otras.length) return otras.some((s) => s.status !== "idle") ? "terminalOcupada" : "terminal";
   return (await lideresApp()).some((l) => l.sid === sid) ? "app" : "nadie";
+}
+
+/** ¿Lo tiene abierto el celular (Remote Control) y no un proceso de la app? Sólo se lee. */
+export async function seguidoDesdeCelular(sid: string): Promise<boolean> {
+  const mio = procs.get(sid)?.p.pid;
+  return (await sesionesVivas()).some((s) => s.id === sid && s.remota && s.pid !== mio);
 }
 
 /** El texto de un envío; puede ir vacío si lleva imágenes (B26). */
@@ -2839,7 +2847,9 @@ export const transcriptPorDefecto = (sid: string) => path.join(PROYECTOS, dirPro
 /** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. */
 export async function conversacionLider(x: { sid: string; n?: number; antes?: number | null }) {
   const g = (await lideresApp()).find((l) => l.sid === x.sid);
-  const t = await transcriptDe(String(x.sid), g?.cwd);
+  // Un chat que no es de la app (una terminal, el celular) sólo se conoce por su sesión viva: de ahí sale su carpeta.
+  const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === x.sid)?.cwd || undefined);
+  const t = await transcriptDe(String(x.sid), cwd);
   const pag = { n: Number(x.n) || 50, antes: x.antes ?? null };
   if (g && conVista(g)) return paginaDe(await convUnida(g), x.sid, t, pag);
   // Una rama sin su primer turno no tiene transcript: se ve lo que tiene el líder de origen hasta el mensaje de donde sale.
