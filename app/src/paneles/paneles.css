@@ -4381,3 +4381,8 @@
     visibility: hidden;
   }
 }
+
+/* El encabezado de una columna no se parte al medio. */
+.pn-h-sub {
+  white-space: nowrap;
+}

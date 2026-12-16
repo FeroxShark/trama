@@ -228,9 +228,9 @@ export function Vista({
         {h && estado ? (
           <>
             <div className="ruta" data-desliza>
-              <b>{tareaDe(h)}</b>
+              <b title={tareaDe(h)}>{tareaDe(h)}</b>
               <span className="ruta-sub cab-worker">
-                <span>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
+                <span title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
                 <CabeceraModelo modelo={conPasos?.encabezado.modelo ?? h.modelo} titulo="" effort={conPasos?.encabezado.effort ?? h.effort ?? null} niveles={effortsDe(conPasos?.encabezado.modelo ?? h.modelo)} />
                 {cola ? <span>{`· ${cola}`}</span> : null}
               </span>
@@ -281,10 +281,10 @@ export function Vista({
         ) : lider || liderNuevo ? (
           <>
             <div className="ruta" data-desliza>
-              <b>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
+              <b title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
-                  <span>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
+                  <span title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
                   <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
                 </span>
               ) : (
