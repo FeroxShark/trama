@@ -85,7 +85,9 @@ test("el catálogo vivo invalida el segundo nivel de /model y la lista de Seguir
   const valores = lider.slice(lider.indexOf("const valores ="), lider.indexOf("const mn ="));
   assert.match(valores, /lista: modelos\.map\(/);
   assert.match(valores, /\[[^\n]*, modelos\],/);
-  assert.match(lider, /<SeguirCon\s+de="lider"\s+opciones=\{modelos\}/);
+  const tarjeta = readFileSync(path.join(import.meta.dirname, "..", "src", "hilo", "TarjetaCierre.tsx"), "utf8");
+  assert.match(lider, /<CupoDelChat[^>]*\bopciones=\{modelos\}/);
+  assert.match(tarjeta, /<SeguirCon\s+de="lider"\s+opciones=\{opciones\}/);
 });
 
 test("una lectura que no cambia nada no avisa", async () => {
