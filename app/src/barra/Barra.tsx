@@ -2737,6 +2737,22 @@ export function Barra() {
         <Plus size={16} strokeWidth={2.2} />
       </button>
     </div>
+  </div>
+
+  <motion.div
+    ref={ponerRefLista}
+    layoutScroll
+    className="lista"
+    // Barra angosta (≤ 340 px de la letra 13): el chip de modelo dice «S high» en vez de «Sonnet high».
+    data-estrecha={estrecha ? "" : undefined}
+    onScroll={virtual ? avisarVentana : undefined}
+    onPointerMove={() => !MODO.datosFijos && ultimo.current.cursor && setCursor(null)}
+    onPointerEnter={() => setMirando((m) => (m.mouse ? m : { ...m, mouse: true }))}
+    onPointerLeave={() => setMirando((m) => (m.mouse ? { ...m, mouse: false } : m))}
+    onFocus={() => setMirando((m) => (m.foco ? m : { ...m, foco: true }))}
+    onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMirando((m) => (m.foco ? { ...m, foco: false } : m))}
+    onContextMenu={abrirMenu}
+  >
     {/* En el celular el riel angosto de la izquierda ya trae un logo por proyecto (y «Todo»): la bandeja de la lista no se dibuja, así no salen dos veces. */}
     {angosto ? null : (
     <BandejaProyectos
@@ -2783,22 +2799,6 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
-  </div>
-
-  <motion.div
-    ref={ponerRefLista}
-    layoutScroll
-    className="lista"
-    // Barra angosta (≤ 340 px de la letra 13): el chip de modelo dice «S high» en vez de «Sonnet high».
-    data-estrecha={estrecha ? "" : undefined}
-    onScroll={virtual ? avisarVentana : undefined}
-    onPointerMove={() => !MODO.datosFijos && ultimo.current.cursor && setCursor(null)}
-    onPointerEnter={() => setMirando((m) => (m.mouse ? m : { ...m, mouse: true }))}
-    onPointerLeave={() => setMirando((m) => (m.mouse ? { ...m, mouse: false } : m))}
-    onFocus={() => setMirando((m) => (m.foco ? m : { ...m, foco: true }))}
-    onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMirando((m) => (m.foco ? { ...m, foco: false } : m))}
-    onContextMenu={abrirMenu}
-  >
     <Calientes
       items={calientes}
       sueltos={sueltos}

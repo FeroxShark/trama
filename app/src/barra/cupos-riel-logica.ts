@@ -421,8 +421,8 @@ export const abiertoEnOtra = (abierta: string | null | undefined, esta: string):
 
 // --- Los medidores del bloque «Uso»: un medidor angosto por cupo, todos a la vez ---
 
-/** Ancho mínimo de un medidor en px: lo que ocupa su nombre más largo («por Google», «OpenCode») a 10 px, sin partirlo. */
-export const MEDIDOR_MIN_PX = 56;
+/** Dos cifras por ventana más el espacio entre ellas. El nombre puede ocupar dos líneas. */
+export const MEDIDOR_MIN_PX = 46;
 /** Cuántos medidores entran en una fila como mucho: con más pasan a dos filas. */
 export const MEDIDORES_POR_FILA = 7;
 /** El ancho útil del bloque con la columna de fábrica (416 px menos sus márgenes), mientras no se midió. */

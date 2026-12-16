@@ -10,7 +10,6 @@ import { OTRAS } from "./claude-code";
 import { inicialesBandeja, totalChats, type FichaBandeja } from "./bandeja-proyectos-logica";
 import { armarArrastreBandeja } from "./arrastre-bandeja";
 import { descartar, useIconos } from "./Logo";
-import { tono } from "./logo-logica";
 import { useIdioma } from "../i18n/react";
 import { t } from "../i18n";
 import "./bandeja-proyectos.css";
@@ -211,7 +210,7 @@ export function BandejaProyectos({ fichas, filtro, nombreDe, alElegir, alTodos, 
   );
 }
 
-/** El logo del proyecto, redondo: su ícono, el del home, o su inicial sobre un color que sale del nombre (siempre el mismo). */
+/** El logo del proyecto, redondo: su ícono, el del home, o su inicial sobre el tinte del tema. */
 function Logo({ ficha, src, inicial }: { ficha: FichaBandeja; src: string | undefined; inicial: string | undefined }) {
   const p = ficha.proyecto;
   if (p === GENERAL)
@@ -228,7 +227,7 @@ function Logo({ ficha, src, inicial }: { ficha: FichaBandeja; src: string | unde
     );
   if (src) return <img className="bp-logo" src={src} alt="" draggable={false} onError={() => descartar(p)} />;
   return (
-    <span className="bp-logo" style={{ background: tono(p) }} aria-hidden="true">
+    <span className="bp-logo" aria-hidden="true">
       {inicial}
     </span>
   );

@@ -1,27 +1,33 @@
-/* La bandeja de proyectos de arriba de la lista de chats (BandejaProyectos.tsx): «Todos N» y una ficha redonda de 36 px por proyecto.
-   Ocupa hasta tres filas; con más proyectos se desplaza adentro de esas tres filas, sin empujar la lista. Sólo tokens existentes. */
+/* La bandeja comparte desplazamiento con los chats. El blanco mínimo del mouse es de 24 px y el táctil, de 44. */
 .bandeja-proy {
   position: relative;
-  --bp-ficha: 2.25rem; /* 36 */
-  --bp-gap: var(--esp-2);
+  --bp-ficha: max(24px, 1.3125rem);
+  --bp-gap: var(--esp-0-5);
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  align-content: flex-start;
-  gap: var(--bp-gap);
-  /* Arriba y a la derecha queda lugar para la marca de lo que espera, que sobresale de la ficha. */
-  padding: var(--esp-2) var(--esp-3) var(--esp-1) var(--esp-2);
-  /* Tres filas de fichas con sus huecos, más el relleno de arriba y de abajo. */
-  max-height: calc(3 * var(--bp-ficha) + 2 * var(--bp-gap) + var(--esp-2) + var(--esp-1));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  align-items: center;
+  gap: var(--esp-1) var(--bp-gap);
+  margin: var(--esp-1) var(--esp-2) var(--esp-1) 0;
+  padding: var(--esp-1-5) var(--esp-1);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
 }
 .bandeja-proy > * {
   flex: none;
 }
-.bp-todos {
-  gap: var(--esp-2);
+.bandeja-proy .bp-todos {
+  height: var(--bp-ficha);
+  gap: var(--esp-0-5);
+  padding-inline: var(--esp-1);
+  font-size: var(--letra-3);
+}
+@media (pointer: coarse) {
+  .bandeja-proy {
+    --bp-ficha: 2.75rem;
+  }
 }
 .bp-n {
   color: var(--texto-2);
@@ -42,7 +48,7 @@
   align-items: center;
   gap: var(--esp-2);
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--r-cap);
   background: transparent;
   color: var(--texto-1);
@@ -67,10 +73,11 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  /* La letra va sobre un tono medio fijo (`PALETA`, igual en todos los temas): siempre oscura, no la superficie del tema (en claro es blanca y no llega a AA). */
-  color: var(--negro);
-  font-size: var(--letra-6);
-  font-weight: 700;
+  background: var(--control-relleno);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  color: var(--texto-2);
+  font-size: var(--letra-3);
+  font-weight: 550;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -89,7 +96,7 @@ img.bp-logo {
 /* Elegida: la isla elegida de la piel, con el nombre y una X para quitarla (no depende sólo del color). */
 .bp-ficha[data-elegida] {
   padding: 0 var(--esp-3) 0 0;
-  border-color: color-mix(in srgb, var(--acento) 75%, transparent);
+  border: 1px solid var(--isla-borde-activo);
   background: var(--isla-elegida);
   font-weight: 600;
 }

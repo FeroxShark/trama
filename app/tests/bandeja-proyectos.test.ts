@@ -179,10 +179,12 @@ test("la bandeja se arrastra con el mismo gesto que la lista y sin romper el cli
   assert.match(tsx, /bandejaProyectos\.moverA/, "el globo dice qué pasa al soltar, con palabras");
 });
 
-test("la letra del logo sin ícono es oscura en todos los temas y en el celular la bandeja no se dibuja", () => {
+test("el monograma usa la tinta y el fondo del tema y en el celular la bandeja no se dibuja", () => {
   const css = readFileSync(new URL("../src/barra/bandeja-proyectos.css", import.meta.url), "utf8");
   const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
   const logo = css.match(/\.bp-logo\s*\{[^}]*\}/)?.[0] ?? "";
-  assert.match(logo, /color:\s*var\(--negro\)/, "el tono de fondo es fijo (PALETA): la letra no puede seguir a la superficie del tema (en claro es blanca: 2,6 a 1)");
+  assert.match(logo, /color:\s*var\(--texto-2\)/);
+  assert.match(logo, /background:\s*var\(--control-relleno\)/);
+  assert.doesNotMatch(css.match(/\.bandeja-proy\s*\{[^}]*\}/)?.[0] ?? "", /overflow-y|max-height/, "los proyectos se desplazan con los chats");
   assert.match(barra, /\{angosto \? null : \(\s*<BandejaProyectos/, "en el celular los logos ya están en el riel: la bandeja de la lista no se repite");
 });

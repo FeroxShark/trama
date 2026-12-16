@@ -482,7 +482,7 @@
   display: flex;
   align-items: center;
   gap: var(--esp-1-5);
-  padding: var(--esp-3) var(--esp-3) var(--esp-1-5) var(--esp-2);
+  padding: var(--esp-2) var(--esp-3) var(--esp-1) var(--esp-2);
 }
 .barra-col .buscar {
   height: 2rem;
@@ -491,7 +491,11 @@
   gap: var(--esp-2);
   padding: 0 var(--esp-3) 0 var(--esp-2-5);
   border-radius: var(--r-cap);
-  background: var(--capa-tile);
+  background: var(--pozo);
+  box-shadow: var(--isla-luz);
+}
+.barra-col .buscar:not(:hover, :focus-within) {
+  border-color: var(--contorno-vidrio);
 }
 .barra-col .buscar input {
   font-size: var(--letra-5);

@@ -348,8 +348,8 @@
   height: 1.875rem;
   place-items: center;
   border-radius: 0.5625rem;
-  background: color-mix(in srgb, var(--h, var(--apagado)) 17%, transparent);
-  color: var(--hilo);
+  background: var(--isla-relleno);
+  color: var(--texto-2);
   font-size: var(--letra-3);
   font-weight: 650;
   line-height: 1;
@@ -1078,12 +1078,13 @@
 .riel[data-marco] .riel-r {
   display: flex;
   height: calc(var(--alto-capsula) - 2px);
+  font-size: var(--letra-3);
   min-width: 0;
   flex: 1 1 0;
   align-items: center;
   gap: var(--esp-1);
   margin: 0;
-  padding: 0 var(--esp-2);
+  padding: 0 var(--esp-1-5);
   border-radius: 0;
 }
 .riel[data-marco] .riel-r + .riel-r {
@@ -1118,7 +1119,7 @@
   margin-left: auto;
 }
 /* Sin lugar cede la palabra (queda en el nombre accesible y en el globo), nunca el número. */
-@container riel-res (max-width: 23rem) {
+@container riel-res (max-width: 310px) {
   .riel[data-marco] .riel-r {
     justify-content: center;
   }
@@ -1147,19 +1148,63 @@
   flex: 1 1 0;
   flex-direction: column;
 }
+/* El uso comparte una sola superficie. Cada medidor deja lugar para dos cifras y su nombre completo. */
+.riel[data-marco] .cupos-riel {
+  width: auto;
+  margin: var(--esp-1) var(--esp-2);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.riel[data-marco] .uso-cab {
+  display: flex;
+  height: 1.875rem;
+  align-items: center;
+  gap: var(--esp-2);
+  padding-inline: var(--esp-2);
+}
+.riel[data-marco] .uso-cab :is(.uso-titulo, .uso-leyenda) {
+  position: static;
+  width: auto;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+}
+.riel[data-marco] .uso-cab .uso-titulo {
+  color: var(--texto);
+  font-weight: 650;
+}
+.riel[data-marco] .uso-cab .perfil-riel {
+  position: static;
+  width: 1.75rem;
+  height: 1.5rem;
+  margin-left: auto;
+  border-radius: var(--r-cap);
+}
+.riel[data-marco] .med {
+  gap: var(--esp-0-5);
+}
+.riel[data-marco] .med-barras {
+  height: 1.375rem;
+}
+.riel[data-marco] .med-barra {
+  background: var(--control-realce);
+}
+.riel[data-marco] .med-cifras {
+  font-size: var(--letra-2);
+}
+.riel[data-marco] .med-nombre {
+  font-size: min(var(--letra-2), 11px);
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* Uso y pie, a lo ancho de la columna. */
 .riel[data-marco] .uso-ancho,
 .app[data-acople] .riel[data-marco] .uso-ancho {
   width: 100%;
+  padding: 0 var(--esp-1) var(--esp-1);
 }
-.riel[data-marco] .uso-leyenda {
-  width: calc(100% - 7.125rem);
-}
-.riel[data-marco] .uso-cab .perfil-riel {
-  left: calc(100% - 2.875rem);
-}
-/* El pie de la columna: una fila repartida a lo ancho (el mismo reparto de siempre, ahora en flujo para que crezca si lleva palabras) y, en
-   la columna ancha, la palabra de cada botón debajo de su ícono (`.pie-etq`); más angosta, sólo íconos. El contenedor es el pie mismo. */
 .riel[data-marco] .pie {
   container: pie-riel / inline-size;
   display: flex;
@@ -1177,7 +1222,7 @@
   width: 2rem;
   min-height: 1.875rem;
 }
-@container pie-riel (min-width: 23.5rem) {
+@container pie-riel (min-width: 320px) {
   .riel[data-marco] .pie button,
   .riel[data-marco] .pie button[data-actividad] {
     /* Todos del mismo ancho: cambiar de idioma cambia la palabra, no el lugar de cada botón. */

@@ -347,7 +347,7 @@
     padding-right: 9.25rem;
   }
 }
-@container marco-cab (max-width: 22rem) {
+@container marco-cab (max-width: 18rem) {
   .app[data-acople] .acople-panel[data-marco] .riel .ra-pas {
     position: static;
     height: auto;

@@ -19,6 +19,8 @@ test("disposición: con el ancho de fábrica entran siete en una fila; con más 
   assert.deepEqual(disposicionMedidores(7, ANCHO_UTIL_FABRICA_PX), { filas: 1, columnas: 7 });
   assert.deepEqual(disposicionMedidores(9, ANCHO_UTIL_FABRICA_PX), { filas: 2, columnas: 5 });
   assert.deepEqual(disposicionMedidores(8, 1000), { filas: 2, columnas: 4 });
+  // Columna de 370 px, con borde, márgenes y letra de 15.
+  assert.deepEqual(disposicionMedidores(7, 334), { filas: 1, columnas: 7 });
   // Columna más angosta que siete mínimos: siete pasan a dos filas, parejas.
   assert.deepEqual(disposicionMedidores(7, 7 * MEDIDOR_MIN_PX - 1), { filas: 2, columnas: 4 });
   assert.deepEqual(disposicionMedidores(7, 7 * MEDIDOR_MIN_PX), { filas: 1, columnas: 7 });
