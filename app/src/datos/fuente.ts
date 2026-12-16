@@ -856,10 +856,11 @@ const conEspera = (r: RespuestaLideres): RespuestaLideres =>
           l.id === "s-fix-a3" ? { ...l, espera: { motivo: "listo" as const, desde: 1 } } : l.id === "s-fix-c7" ? { ...l, espera: { motivo: "pide" as const, desde: 2 }, pide: true } : l,
         ),
       };
+const capturaCupoGoogle = MODO.captura === "lider-cierre" && MODO.variante?.startsWith("google-");
 const lideresFijos = (): RespuestaLideres =>
   conEspera(
-    MODO.captura === "lider-gemini"
-      ? conGemini(lideresBase())
+    MODO.captura === "lider-gemini" || capturaCupoGoogle
+      ? conGemini(lideresBase(), capturaCupoGoogle ? "gemini-4-neon" : undefined)
       : MODO.captura === "contexto-prefacio-codex"
         ? conCodex(lideresBase())
         : MODO.captura === "lider-aviso-cambio"
@@ -867,9 +868,9 @@ const lideresFijos = (): RespuestaLideres =>
           : lideresBase(),
   );
 /** Captura `lider-gemini`: el líder de la app que se abre corre con Gemini (su razonamiento y sus comandos se ven, no la frase tierna). */
-const conGemini = (r: RespuestaLideres): RespuestaLideres => {
+const conGemini = (r: RespuestaLideres, modelo = "gemini-4-hydrogen"): RespuestaLideres => {
   const id = r.lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? r.lideres[0]?.id;
-  return { ...r, lideres: r.lideres.map((l) => (l.id === id ? { ...l, modelo: "gemini-4-hydrogen", effort: "low" } : l)) };
+  return { ...r, lideres: r.lideres.map((l) => (l.id === id ? { ...l, modelo, effort: "low" } : l)) };
 };
 /** Captura `contexto-prefacio-codex`: el líder de la app que se abre corre con ChatGPT (Codex). */
 const conCodex = (r: RespuestaLideres): RespuestaLideres => {
@@ -1566,6 +1567,19 @@ export const planDiaValido = (x: unknown): EstadoPlanDia => {
 };
 
 const usoFixture = (): Uso => {
+  if (capturaCupoGoogle && "suscripciones" in USO_GOOGLE) {
+    const vuelve = new Date();
+    vuelve.setHours(18, 44, 0, 0);
+    if (vuelve.getTime() <= Date.now()) vuelve.setDate(vuelve.getDate() + 1);
+    const pct = MODO.variante === "google-agotado" ? 100 : 95;
+    return {
+      ...USO_GOOGLE,
+      suscripciones: USO_GOOGLE.suscripciones?.map((s) => ({
+        ...s,
+        grupos: s.grupos?.map((g) => g.id === "gemini" ? { ...g, ventanas: [{ id: "5h", pct, vuelve: vuelve.getTime() / 1000 }] } : g),
+      })),
+    };
+  }
   if (MODO.real) return USO_REAL;
   if (MODO.captura === "uso-sin-hora") return USO_SIN_HORA;
   if (MODO.captura === "uso-sin-dato" || MODO.variante === "sin-uso") return { version: 1, ts: 0, five_hour: null, seven_day: null };

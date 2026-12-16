@@ -1,23 +1,25 @@
-// La tarjeta del cierre por cupo en el chat de un líder: «Cupo bajo: cerré en este punto». Mientras su turno sigue dice «Cerrando…»; al terminar, cuánto
-// quedaba (anillo), cuándo vuelve el cupo (la frase entera va al ⓘ), el resumen para retomar y las acciones para seguir. Mismo molde que la del revisor
-// (tarjeta-cierre.css); cada estado lleva ícono y palabra (nada depende sólo del color).
-import { memo, useState } from "react";
-import { ArrowRightLeft, Clock, FileText, PauseCircle, RotateCcw } from "lucide-react";
+// El aviso y las acciones de cupo viven junto a la caja en la que se sigue el chat.
+import { memo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ArrowRightLeft, Ban, FileText, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
 import { entradaRigeAModelo, suscripcionDeModelo } from "../../electron/cierre-cupo";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { Interruptor } from "../ui/componentes";
-import { Anillo, Info } from "../ui/apoyo";
-import type { Lider } from "../datos/contrato";
+import type { Lider, Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { mensaje } from "../puente";
 import { hora } from "./Hace";
-import { ponerRetomar } from "./cierre-vivo";
+import { SeguirCon } from "./SeguirCon";
+import { ponerRetomar, useCierre } from "./cierre-vivo";
+import { estadoCupoModelo, ubicacionDe, type EstadoCupo } from "./cupo-modelos";
+import type { Opcion } from "./Selector";
+import { filasSeguir, listaSeguir, resaltadaInicial } from "./seguir-con";
 import "./tarjeta-cierre.css";
 
-const nombreSuscripcion = (s: string) => (s === "google" ? "Google" : s === "chatgpt" ? "ChatGPT" : "Claude");
+const SUSCRIPCION: Record<string, string> = { google: "Google", chatgpt: "ChatGPT", claude: "Claude", opencode: "OpenCode" };
 
-/** El cierre tiene que seguir rigiendo al modelo y la cuenta del líder que informa el servidor. */
+/** El cierre tiene que seguir rigiendo al modelo y la cuenta del líder. */
 export function cierreRigeAlLider(c: Pick<CierreVisto, "proveedor" | "cuenta"> & { grupo?: string }, l: Pick<Lider, "modelo" | "cuenta">): boolean {
   return (
     suscripcionDeModelo(l.modelo) === c.proveedor &&
@@ -26,69 +28,169 @@ export function cierreRigeAlLider(c: Pick<CierreVisto, "proveedor" | "cuenta"> &
   );
 }
 
-export const TarjetaCierre = memo(function TarjetaCierre({ c, alSeguir }: { c: CierreVisto; alSeguir?: () => void }) {
-  useIdioma();
+function cupoDelCierre(c: CierreVisto | null, ahora: number): EstadoCupo | null {
+  if (!c || (c.fase !== "cerrando" && c.fase !== "cerrado") || (c.vuelve !== null && c.vuelve <= ahora)) return null;
+  return { sin: c.restante <= 0, poco: c.restante > 0, libre: c.restante, vuelve: c.vuelve };
+}
+
+type PropsTarjeta = {
+  c?: CierreVisto | null;
+  lectura?: EstadoCupo | null;
+  proveedor?: string;
+  borrador?: boolean;
+  alSeguir?: () => void;
+  sugerido?: { nombre: string; alSeguir: () => void };
+  abriendo?: boolean;
+  error?: string | null;
+};
+
+export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
   const [noAbrio, setNoAbrio] = useState(false);
-  const h = c.vuelve !== null ? hora(c.vuelve) : null;
-  const vars = { pct: c.restante, h: h ?? "", s: nombreSuscripcion(c.proveedor) };
-  const sub =
-    c.fase === "cerrando"
-      ? t(h ? "cierre.sub.cerrando" : "cierre.sub.cerrandoSinHora", vars)
-      : c.fase === "cerrado"
-        ? t(h ? "cierre.sub.cerrado" : "cierre.sub.cerradoSinHora", vars)
-        : t(c.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", vars);
-  const Icono = c.fase === "retomado" || c.fase === "volvio" ? RotateCcw : PauseCircle;
-  const puedeRetomar = !c.duenoEscribio && (c.fase === "cerrando" || c.fase === "cerrado");
+  const idioma = useIdioma();
+  const cupo = lectura ?? cupoDelCierre(c ?? null, Date.now() / 1000);
+  if (!c && !cupo) return null;
+  const s = SUSCRIPCION[proveedor ?? c?.proveedor ?? ""] ?? "";
+  const vuelve = cupo ? cupo.vuelve : (c?.vuelve ?? null);
+  const h = vuelve === null ? null : hora(vuelve);
+  const pct = new Intl.NumberFormat(idioma, { maximumFractionDigits: 1 }).format(Math.max(0.1, cupo?.libre ?? 0));
+  const titulo = cupo?.sin
+    ? t(h ? "cierre.agotadoHora" : "cierre.agotado", { s, h: h ?? "" })
+    : cupo
+      ? t("cierre.bajo", { s, pct })
+      : t(c?.fase === "retomado" ? "cierre.titulo.retomado" : "cierre.titulo.volvio");
+  const sub = cupo
+    ? t(borrador ? "cierre.borrador" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
+    : t(c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
+  const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;
+  const retomarHora = c?.vuelve == null ? null : hora(c.vuelve);
   return (
-    <section className="cq" data-fase={c.fase} aria-label={t("cierre.tarjeta")} role="status">
-      <header className="cq-cab">
-        <span className="cq-ico" aria-hidden="true">
-          <Icono size={15} strokeWidth={2.2} />
-        </span>
-        <div className="cq-txt">
-          <h4 className="cq-t">{t(`cierre.titulo.${c.fase}`)}</h4>
-          {c.fase === "cerrando" || c.fase === "cerrado" ? (
-            <div className="cq-cupo">
-              <Anillo fraccion={c.restante / 100} tono="aviso">
-                {t("cierre.cupoLibre", vars)}
-              </Anillo>
-              {h ? (
-                <span className="cq-vuelve">
-                  <Clock size={14} strokeWidth={2} aria-hidden="true" />
-                  {t("cierre.cupoVuelve", vars)}
-                </span>
-              ) : null}
-              <Info>{sub}</Info>
-            </div>
-          ) : (
-            <p className="cq-s">{sub}</p>
-          )}
+    <section className="cq isla" data-fase={c?.fase} data-cupo={cupo?.sin ? "sin" : cupo ? "poco" : undefined} aria-label={titulo}>
+      <div className="cq-cab" role="status">
+        <span className="cq-ico" aria-hidden="true"><Icono size={16} strokeWidth={2} /></span>
+        <div>
+          <h4 className="cq-t">{titulo}</h4>
+          <p className="cq-s">{sub}</p>
         </div>
-      </header>
-      <div className="cq-pie">
-        <button
-          type="button"
-          className="cq-enlace"
-          onClick={() => void fuente.archivoAbrir(c.relevo).then((ok) => setNoAbrio(!ok), () => setNoAbrio(true))}
-          data-tip={c.relevo}
-        >
-          <FileText size={14} strokeWidth={2.2} aria-hidden="true" />
-          {t("cierre.resumen")}
-        </button>
-        {c.fase === "cerrado" && alSeguir ? (
-          <button type="button" className="cq-enlace" onClick={alSeguir} aria-haspopup="dialog">
-            <ArrowRightLeft size={14} strokeWidth={2.2} aria-hidden="true" />
-            {t("seguir.titulo")}
-          </button>
+      </div>
+      <div className="cq-acciones">
+        {cupo && c?.fase !== "cerrando" && alSeguir ? (
+          <div className="cq-seguir">
+            <button type="button" className="cq-prim capsula" onClick={alSeguir} aria-haspopup="dialog" disabled={abriendo}>
+              <ArrowRightLeft size={14} strokeWidth={2} aria-hidden="true" />
+              {t("aviso.seguir")}
+            </button>
+            {sugerido ? (
+              <button type="button" className="capsula cq-directo" onClick={sugerido.alSeguir} disabled={abriendo} aria-busy={abriendo || undefined}>
+                {abriendo ? <LoaderCircle size={14} className="gira" aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
+                {t("cierre.seguirCon", { modelo: sugerido.nombre })}
+              </button>
+            ) : null}
+          </div>
         ) : null}
-        {puedeRetomar && h ? (
-          <label className="cq-retomar">
-            <Interruptor activo={c.retomar} alCambiar={(v) => ponerRetomar(c.sid, v)} aria-label={t("cierre.retomarHora", { h })} />
-            <span>{t("cierre.retomarHora", { h })}</span>
-          </label>
+        {c ? (
+          <div className="cq-sec">
+            <button type="button" className="cq-enlace" onClick={() => void fuente.archivoAbrir(c.relevo).then((ok) => setNoAbrio(!ok), () => setNoAbrio(true))}>
+              <FileText size={14} strokeWidth={2} aria-hidden="true" />
+              {t("cierre.resumen")}
+            </button>
+            {retomarHora && !c.duenoEscribio && (c.fase === "cerrando" || c.fase === "cerrado") ? (
+              <label className="cq-retomar" data-tip={t("cierre.retomarHora", { h: retomarHora })}>
+                <Interruptor activo={c.retomar} alCambiar={(v) => ponerRetomar(c.sid, v)} aria-label={t("cierre.retomarHora", { h: retomarHora })} />
+                <span>{t("cierre.retomar")}</span>
+              </label>
+            ) : null}
+          </div>
         ) : null}
       </div>
-      {noAbrio ? <p className="cq-s" role="alert">{c.relevo}</p> : null}
+      {error || noAbrio ? <p className="cq-s" role="alert">{error ?? t("archivo.noAbrio")}</p> : null}
     </section>
   );
 });
+
+export function sugerenciaConCupo(opciones: readonly Opcion[], cupos: ReadonlyMap<string, EstadoCupo>, actual: string) {
+  // El mismo orden inicial de SeguirCon, sólo entre modelos conectados con cupo medido.
+  const disponibles = opciones.filter((o) => {
+    const c = cupos.get(o.id);
+    return !o.sinConectar && c && !c.sin && (c.libre ?? 0) > 0;
+  });
+  const filas = filasSeguir(listaSeguir(disponibles, cupos, actual, ""));
+  return filas[resaltadaInicial(filas)]?.opcion;
+}
+
+export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, seguirAbierto, abrirSeguir, cerrarSeguir, alSeguir, alElegirModelo, esEnvio, children }: {
+  lider: Lider | null;
+  modelo: string;
+  uso: Uso | null;
+  cupos: ReadonlyMap<string, EstadoCupo>;
+  opciones: readonly Opcion[];
+  ocupado: boolean;
+  seguirAbierto: boolean;
+  abrirSeguir: () => void;
+  cerrarSeguir: () => void;
+  alSeguir: (modelo: string, conBorrador: boolean) => Promise<void>;
+  alElegirModelo: () => void;
+  esEnvio: () => boolean;
+  children: (cupos: ReadonlyMap<string, EstadoCupo>, frenarEnvio: () => boolean) => ReactNode;
+}) {
+  const cierre = useCierre(lider?.id ?? "");
+  const c = lider && cierre && cierreRigeAlLider(cierre, lider) && cierreRigeAlLider(cierre, { modelo, cuenta: lider.cuenta }) ? cierre : null;
+  const ahora = Date.now() / 1000;
+  const lectura = estadoCupoModelo(modelo, uso, ahora, lider?.cuenta);
+  const delCierre = cupoDelCierre(c, ahora);
+  // El dato actual distingue los cierres preventivos de los que llegaron a cero.
+  const cupo = lectura?.sin || lectura?.poco ? lectura : delCierre;
+  const agotado = !!cupo?.sin;
+  const [frenado, setFrenado] = useState<string | null>(null);
+  const borrador = agotado && frenado === modelo;
+  const enVuelo = useRef(false);
+  const [abriendo, setAbriendo] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cuposCaja = new Map(cupos);
+  if (cupo ?? lectura) cuposCaja.set(modelo, (cupo ?? lectura)!);
+  else cuposCaja.delete(modelo);
+  const sugerido = lider && cupo && !ocupado
+    ? sugerenciaConCupo(opciones, lider.cuenta && suscripcionDeModelo(lider.modelo) === "claude"
+        ? new Map(opciones.flatMap((o) => {
+            const disponible = estadoCupoModelo(o.id, uso, ahora, lider.cuenta);
+            return disponible ? [[o.id, disponible] as const] : [];
+          }))
+        : cupos, modelo)
+    : undefined;
+  const continuar = async (elegido: string) => {
+    if (enVuelo.current) return;
+    enVuelo.current = true;
+    setAbriendo(true);
+    setError(null);
+    try {
+      await alSeguir(elegido, borrador);
+    } finally {
+      enVuelo.current = false;
+      setAbriendo(false);
+    }
+  };
+  return (
+    <>
+      {c || cupo ? (
+        <TarjetaCierre
+          c={c}
+          lectura={cupo}
+          proveedor={ubicacionDe(modelo)?.suscripcion}
+          borrador={borrador}
+          alSeguir={ocupado ? undefined : lider ? abrirSeguir : alElegirModelo}
+          sugerido={sugerido ? {
+            nombre: sugerido.nombre.split(" · ")[0],
+            alSeguir: () => void continuar(sugerido.id).catch((e) => setError(mensaje(e))),
+          } : undefined}
+          abriendo={abriendo}
+          error={error}
+        />
+      ) : null}
+      {children(cuposCaja, () => {
+        if (!agotado || !esEnvio()) return false;
+        setFrenado(modelo);
+        return true;
+      })}
+      {seguirAbierto && lider ? <SeguirCon de="lider" opciones={opciones} actual={modelo} preferido={sugerido?.id} alElegir={continuar} alCerrar={cerrarSeguir} /> : null}
+    </>
+  );
+}

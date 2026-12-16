@@ -26,13 +26,18 @@ function asegurar() {
 /** La captura `lider-cierre`: el chat de la captura, cerrado por cupo (variante `cerrando`, `cerrada` o `apagado`). */
 export function cierreDeCaptura(sid: string, variante: string | null, ahora = Math.floor(Date.now() / 1000)): CierreVisto {
   const cerrando = variante === "cerrando";
+  const google = variante?.startsWith("google-");
+  const proveedor = google ? "google" : "claude";
+  const vuelve = new Date(ahora * 1000);
+  vuelve.setHours(18, 44, 0, 0);
+  if (vuelve.getTime() <= ahora * 1000) vuelve.setDate(vuelve.getDate() + 1);
   return {
     sid,
-    proveedor: "claude",
-    cuenta: "claude",
+    proveedor,
+    cuenta: proveedor,
     ventana: "5h",
-    restante: 4,
-    vuelve: ahora + 2 * 3600 + 14 * 60,
+    restante: google ? 5 : 4,
+    vuelve: google ? vuelve.getTime() / 1000 : ahora + 2 * 3600 + 14 * 60,
     desde: ahora - 600,
     estado: cerrando ? "cerrando" : "cerrado",
     retomar: variante !== "apagado",

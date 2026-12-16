@@ -48,8 +48,9 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
 const { LIDERES } = await import("../src/datos/fixtures.ts");
 const { ChatLider } = await import("../src/hilo/Lider.tsx");
-const { cierreRigeAlLider, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
+const { cierreRigeAlLider, CupoDelChat, sugerenciaConCupo, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
 const { cierreDeCaptura } = await import("../src/hilo/cierre-vivo.ts");
+const { Selector } = await import("../src/hilo/Selector.tsx");
 
 const lider = { ...LIDERES.lideres.find((l) => l.origen === "app")!, modelo: "claude-opus-5-5", cuenta: undefined, ocupado: false };
 const cierre = cierreDeCaptura(lider.id, "cerrada", 1_800_000_000);
@@ -62,12 +63,51 @@ test("el chat ofrece seguir con otro modelo en el cierre vigente y ocioso", () =
   assert.doesNotMatch(chat({ ocupado: true }), botonSeguir);
 });
 
+test("el aviso de cupo aparece antes de la caja de escribir", () => {
+  const html = chat();
+  assert.match(html, /class="cq isla"/);
+  assert.ok(html.indexOf('class="cq') < html.indexOf('class="caja pozo"'));
+});
+
+test("el estado distingue cupo agotado de cupo bajo", () => {
+  assert.match(tarjeta({ restante: 0, proveedor: "google", vuelve: null }), /Google se quedó sin cupo/);
+  assert.match(tarjeta({ restante: 5, proveedor: "google", vuelve: null }), /A Google le queda 5 %/);
+});
+
 test("el chat oculta el cierre anterior al cambiar de proveedor o de cuenta", () => {
-  assert.match(chat(), /class="cq"/);
-  assert.doesNotMatch(chat({ modelo: "codex:gpt-6.2-sol" }), /class="cq"/);
-  assert.doesNotMatch(chat({ modelo: "agy:claude-opus-5-5" }), /class="cq"/);
-  assert.doesNotMatch(chat({ cuenta: "claude-otra" }), /class="cq"/);
-  assert.doesNotMatch(chat({ modelo: null }), /class="cq"/);
+  assert.match(chat(), /class="cq isla"/);
+  assert.doesNotMatch(chat({ modelo: "codex:gpt-6.2-sol" }), /class="cq isla"/);
+  assert.doesNotMatch(chat({ modelo: "agy:claude-opus-5-5" }), /class="cq isla"/);
+  assert.doesNotMatch(chat({ cuenta: "claude-otra" }), /class="cq isla"/);
+  assert.doesNotMatch(chat({ modelo: null }), /class="cq isla"/);
+});
+
+test("el uso actual avisa y marca el selector aunque ese chat no haya cerrado", () => {
+  const modelo = "gemini-4-neon";
+  const opciones = [{ id: modelo, nombre: "Neon", desc: "" }];
+  const vuelve = Date.now() / 1000 + 3600;
+  const html = renderToStaticMarkup(h(CupoDelChat, {
+    lider: { ...lider, modelo }, modelo, opciones, cupos: new Map(), ocupado: false,
+    uso: { version: 1, ts: vuelve - 3600, five_hour: null, seven_day: null, suscripciones: [{
+      id: "google", nombre: "Google", ts: vuelve - 3600,
+      grupos: [{ id: "gemini", nombre: "Gemini", ventanas: [{ id: "5h", pct: 100, vuelve }] }],
+    }] },
+    seguirAbierto: false, abrirSeguir: noop, cerrarSeguir: noop, alSeguir: async () => {}, alElegirModelo: noop, esEnvio: () => true,
+    children: (cupos) => h(Selector, { etiqueta: "Modelo", opciones, cupos, valor: modelo, alElegir: noop }),
+  }));
+  assert.match(html, /Google se quedó sin cupo · vuelve/);
+  assert.match(html, /class="pbtn"[^>]*aria-label="Modelo: Neon, Sin cupo/i);
+  assert.match(html, /class="cq-prim capsula"/);
+  assert.doesNotMatch(html, /Abrir el resumen/);
+});
+
+test("el acceso directo sigue el orden del selector y exige cupo conocido y sesión conectada", () => {
+  const opciones = ["actual", "agotado", "desconectado", "sin-lectura", "disponible"].map((id) => ({ id, nombre: id, desc: "", sinConectar: id === "desconectado" }));
+  const libre = { sin: false, vuelve: null, poco: false, libre: 40 };
+  const cupos = new Map([["actual", libre], ["agotado", { ...libre, sin: true, libre: 0 }], ["desconectado", libre], ["disponible", libre]]);
+  assert.equal(sugerenciaConCupo(opciones, cupos, "actual")?.id, "disponible");
+  cupos.delete("disponible");
+  assert.equal(sugerenciaConCupo(opciones, cupos, "actual"), undefined);
 });
 
 test("los cierres de Google y ChatGPT rigen a sus propios modelos", () => {

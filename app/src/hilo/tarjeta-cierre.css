@@ -1,19 +1,19 @@
-/* La tarjeta del cierre por cupo (src/hilo/TarjetaCierre.tsx). Mismo molde que la del revisor; sólo tokens de src/tokens.css; fondo liso, sin degradados. */
-.cq {
+/* El aviso ocupa el mismo ancho que la caja y sus acciones se acomodan al espacio del chat. */
+.cq.isla {
   display: grid;
-  gap: var(--esp-3);
-  max-width: 100%;
+  gap: var(--esp-2);
+  min-width: 0;
   margin-bottom: var(--esp-2);
-  padding: var(--esp-3) var(--esp-4);
-  border-radius: var(--r-lg);
-  background: var(--capa-card);
-  box-shadow: var(--vidrio-borde);
+  padding: var(--esp-3);
+  color: var(--texto);
 }
+
 .cq-cab {
   display: flex;
-  align-items: center;
-  gap: var(--esp-3);
+  align-items: flex-start;
+  gap: var(--esp-2);
 }
+
 .cq-ico {
   display: grid;
   flex: none;
@@ -21,80 +21,111 @@
   width: var(--alto-chip);
   height: var(--alto-chip);
   border-radius: var(--r-cap);
-  background: var(--acento-tinte);
-  color: var(--decision-texto);
-}
-.cq[data-fase="retomado"] .cq-ico,
-.cq[data-fase="volvio"] .cq-ico {
+  background: var(--ok-tinte);
   color: var(--ok);
 }
-.cq-txt {
-  min-width: 0;
+
+.cq[data-cupo="poco"] .cq-ico {
+  background: var(--aviso-tinte);
+  color: var(--cupo-poco-texto);
 }
-.cq-t {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--texto);
+
+.cq[data-cupo="sin"] .cq-ico {
+  background: var(--cupo-agotado-fondo);
+  color: var(--cupo-agotado-texto);
 }
+
+.cq-t,
 .cq-s {
   margin: 0;
-  font-size: 0.8125rem;
-  color: var(--inactivo);
+  text-wrap: pretty;
 }
-.cq-cupo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-3);
-  margin-top: var(--esp-1);
-}
-.cq-vuelve {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1);
-  color: var(--texto);
-  font-size: var(--letra-4);
+
+.cq-t {
+  font-size: var(--letra-lista);
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.cq-pie {
+
+.cq-s {
+  font-size: var(--letra-4);
+}
+
+.cq-acciones,
+.cq-seguir,
+.cq-sec {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  min-width: 0;
+}
+
+.cq-acciones {
   justify-content: space-between;
-  gap: var(--esp-2) var(--esp-4);
-  padding: var(--esp-2) var(--esp-3);
-  border-radius: var(--r-md);
-  background: var(--capa-tile);
 }
-.cq-enlace {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1);
-  min-height: 2rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--acento);
-  cursor: pointer;
+
+.cq-acciones:empty {
+  display: none;
 }
-.cq-enlace:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: 2px;
+
+.cq .capsula {
+  max-width: 100%;
+  min-height: var(--alto-capsula);
+  height: auto;
+  padding-block: var(--esp-1);
+  white-space: normal;
 }
+
+.cq-seguir .cq-prim {
+  border-color: transparent;
+  background: var(--probar);
+  color: var(--negro);
+  font-weight: 650;
+}
+
+.cq-seguir .cq-prim:hover:enabled {
+  background: color-mix(in srgb, var(--probar) 82%, var(--blanco));
+}
+
+.cq-seguir .cq-directo {
+  color: var(--texto);
+}
+
+.cq-seguir svg {
+  flex: none;
+}
+
+.cq-enlace,
 .cq-retomar {
   display: inline-flex;
   align-items: center;
-  gap: var(--esp-2);
-  min-height: 2rem;
+  gap: var(--esp-1-5);
+  min-height: var(--alto-capsula);
   color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-4);
   cursor: pointer;
 }
-@media (pointer: coarse), (max-width: 40rem) {
-  .cq-enlace,
-  .cq-retomar {
-    min-height: 2.75rem;
+
+.cq-enlace {
+  padding: 0 var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+}
+
+.cq-enlace:hover {
+  background: var(--control-realce);
+}
+
+.cq :is(button, [role="switch"]):focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .cq :is(.capsula, .cq-enlace, .cq-retomar) {
+    min-height: var(--alto-boton);
   }
 }

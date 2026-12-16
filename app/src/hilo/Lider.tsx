@@ -56,8 +56,7 @@ import { proyectosDe, useProyectos, type ProyectoNombre } from "../datos/proyect
 import { CuentaLider, cuentasDeClaude, nombreCuentaClaude, useCuentasClaude } from "./CuentaLider";
 import { filasDeCupos } from "../datos/cuentas";
 import { OfertaCuenta } from "./OfertaCuenta";
-import { cierreRigeAlLider, TarjetaCierre } from "./TarjetaCierre";
-import { useCierre } from "./cierre-vivo";
+import { CupoDelChat } from "./TarjetaCierre";
 import { cuentasClaude, ofertaDeCambio } from "../barra/cupos-riel-logica";
 import { elegidoAca, estadoInicialCaja, llegaServidor, opcionesEnTurno, pendienteDe, sincronizarCajaGuardada, type Seguimiento, type Seleccion } from "./pendiente";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
@@ -199,7 +198,6 @@ function estadoInicialCambio(): EstadoCambioCompactado {
 export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
   const corrige = useCorrector();
   const sid = l?.id ?? "";
-  const cierreCupo = useCierre(sid);
   const clave = l ? `lider:${l.id}` : BORRADOR_LIDER;
   const vivo = useSyncExternalStore(
     useCallback((fn: () => void) => suscribir(sid, fn), [sid]),
@@ -1744,7 +1742,41 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {l && !puede ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
-        {puede ? (
+        <CupoDelChat
+          key={clave}
+          lider={l}
+          modelo={modelo}
+          uso={uso}
+          cupos={cupos}
+          opciones={modelos}
+          ocupado={ocupado}
+          seguirAbierto={seguirCon}
+          abrirSeguir={abrirSeguir}
+          cerrarSeguir={() => {
+            setSeguirCon(false);
+            caja.current?.focus();
+          }}
+          alElegirModelo={() => setSenalModelo((n) => n + 1)}
+          alSeguir={async (elegido, conBorrador) => {
+            if (!l) return;
+            const e = { texto: "", modelo: elegido, effort: effortPara(elegido, effortsLeidos() ?? {}), de: l.id };
+            const nuevo = await fuente.liderSeguirCon(l.id, { modelo: e.modelo, effort: e.effort });
+            if (conBorrador) {
+              const destino = `lider:${nuevo}`;
+              ponerBorrador(destino, { texto: leerBorrador(clave).texto });
+              agregarAdjuntos(destino, leerAdjuntos(clave));
+            }
+            setSeguirCon(false);
+            alCreado(nuevo, e);
+            alAbrirLider?.(nuevo);
+          }}
+          esEnvio={() => {
+            if (cajaSoloLectura || (!texto.trim() && !adjuntos.length)) return false;
+            const a = parsearComando(texto, MODELOS, effortsDe(modelo), listaEstilos, modelo);
+            return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
+          }}
+        >
+        {(cuposCaja, frenarEnvio) => puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
             {l ? <Bandeja key={l.id} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
@@ -1813,7 +1845,10 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               // Esc (o salir de la caja) cierra el menú; volver a la caja lo abre de nuevo.
               onFocus={() => setSinMenu(false)}
               onBlur={() => setSinMenu(true)}
-              onKeyDown={tecla}
+              onKeyDown={(e) => {
+                if (!menu.length && !e.nativeEvent.isComposing && !esTactil() && es("enviar", e) && frenarEnvio()) e.preventDefault();
+                else tecla(e);
+              }}
               onPaste={pegar}
             />
             {!l ? (
@@ -1904,7 +1939,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                   opciones={modelosEnTurno}
                   senalAbrir={senalModelo}
                   pestana={proveedorLibre(MODELOS, cupos)}
-                  cupos={cupos}
+                  cupos={cuposCaja}
                   cuposColumnas={cuposColumnas}
                   valor={modelo}
                   alElegir={elegirModelo}
@@ -1982,7 +2017,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 aria-label={tr("lider.mandar")}
                 data-tip="Enter"
                 disabled={(!texto.trim() && !adjuntos.length) || cajaSoloLectura}
-                onClick={() => ejecutar(texto)}
+                onClick={() => { if (!frenarEnvio()) ejecutar(texto); }}
               >
                 <ArrowUp size={14} strokeWidth={2.4} />
               </button>
@@ -2012,8 +2047,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             {enCabecera ? null : <Contexto sid={sid} modelo={l?.modelo ?? null} vence={l?.cache_vence ?? null} />}
           </div>
         )}
+        </CupoDelChat>
         {errorCaja ? <div className="caja-error" role="alert">{errorCaja}</div> : null}
-        {cierreCupo && l && cierreRigeAlLider(cierreCupo, l) ? <TarjetaCierre c={cierreCupo} alSeguir={ocupado ? undefined : abrirSeguir} /> : null}
         {ofertaCuenta ? <OfertaCuenta oferta={ofertaCuenta} alPasar={() => elegirCuenta(ofertaCuenta.otra.id)} deshabilitado={ocupado} /> : null}
         {cruceDatos ? (
           <DialogoCambio
@@ -2040,25 +2075,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             alCompactar={compactarDesdeCache}
             alCancelar={() => {
               setPreguntaCache(null);
-              caja.current?.focus();
-            }}
-          />
-        ) : null}
-        {seguirCon && l ? (
-          <SeguirCon
-            de="lider"
-            opciones={modelos}
-            actual={modeloDe(l.modelo)}
-            alElegir={async (elegido) => {
-              // Un líder nuevo con el resumen de éste como primer mensaje (lo arma el main); éste queda como está.
-              const e = { texto: "", modelo: elegido, effort: effortPara(elegido, effortsLeidos() ?? {}) };
-              const nuevo = await fuente.liderSeguirCon(l.id, { modelo: e.modelo, effort: e.effort });
-              setSeguirCon(false);
-              alCreado(nuevo, e);
-              alAbrirLider?.(nuevo);
-            }}
-            alCerrar={() => {
-              setSeguirCon(false);
               caja.current?.focus();
             }}
           />
