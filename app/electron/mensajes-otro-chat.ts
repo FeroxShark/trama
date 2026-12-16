@@ -29,7 +29,7 @@ export function notaDeOtroChat(content: string): { nota: string; citas: string[]
 }
 
 /** Lo que se ve de una nota: las citas del dueño entre comillas y después la nota. */
-export const textoDeNota = (x: { nota: string; citas: string[] }): string => [...x.citas.map((c) => `«${c}»`), x.nota].join("\n\n");
+export const textoDeNota = (x: { nota: string; citas: string[] }): string => [...x.citas.map((c) => `«${c.replace(/^«|»$/g, "")}»`), x.nota].join("\n\n");
 
 /** Un mensaje de otra sesión (`<cross-session-message>`) como se ve: sólo lo de adentro, sin el párrafo técnico. Sin la etiqueta, el texto como vino. */
 export function textoDeOtraSesion(texto: string): string {

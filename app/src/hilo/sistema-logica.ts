@@ -14,7 +14,7 @@
 // ("[Request interrupted by user]" es un mensaje de usuario común), se mira cómo
 // empieza el texto, que son constantes de Claude Code. Una etiqueta a mitad de
 // un mensaje del usuario no cuenta: sigue siendo suyo.
-import { textoDeOtraSesion } from "../../electron/mensajes-otro-chat";
+import { textoDeOtraSesion } from "../../electron/mensajes-otro-chat.ts";
 import type { Mensaje } from "../datos/contrato";
 import { avisoDeTexto, esAvisoTrama, type AvisoTexto, type EstadoAviso } from "../../electron/avisos-worker.ts";
 import { vieneDeRelevo } from "./herramientas.ts";

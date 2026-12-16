@@ -13,6 +13,7 @@ import { MODO } from "../modo";
 import type { Pintor } from "../reloj";
 import { pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
+import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
@@ -208,6 +209,11 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
           <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
           <span className="cal-proy">{nombre}</span>
           {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
+          {l.remota ? (
+            <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
+              <IcCelular size={14} strokeWidth={1.8} aria-hidden />
+            </span>
+          ) : null}
         </span>
       </button>
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />

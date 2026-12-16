@@ -1266,7 +1266,6 @@ export function hastaUuid(est: EstadoConv, uuid: string): EstadoConv {
   return { ...est, todos: est.todos.slice(0, k === undefined ? 0 : k + 1) };
 }
 
-/** Suma al estado las líneas de `texto` (un transcript entero o sólo lo que creció). */
 /** Las notas que `ReadNotifications` trajo de otro chat (`toolUseResult.notifications`, `origin: mcp_send_message`), una tarjeta de mensaje cada una. */
 function notasDeOtroChat(o: any, ts: string | null): Crudo[] {
   const ns: any[] = Array.isArray(o.toolUseResult?.notifications) ? o.toolUseResult.notifications : [];
@@ -1278,9 +1277,11 @@ function notasDeOtroChat(o: any, ts: string | null): Crudo[] {
 
 /** La cola de notificaciones (`queued-remote-notifications`) no se dibuja cuando la lectura que le sigue trajo mensajes. */
 function ocultarColaRemota(todos: Crudo[]): void {
-  for (const m of todos) if (m.marcas.origen === "task-notification" && m.texto.includes("queued-remote-notifications")) m.marcas.oculto = true;
+  const m = todos.findLast((x) => x.marcas.origen === "task-notification" && x.texto.includes("queued-remote-notifications"));
+  if (m) m.marcas.oculto = true;
 }
 
+/** Suma al estado las líneas de `texto` (un transcript entero o sólo lo que creció). */
 export function avanzarConv(est: EstadoConv, texto: string): void {
   const { todos, porId } = est;
   for (const linea of texto.split("\n")) {

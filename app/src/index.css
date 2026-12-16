@@ -625,6 +625,8 @@ img.logo-carpeta {
 }
 /* Un chat que se sigue desde el celular (Remote Control): el ícono va al lado del nombre, con su tooltip y aria-label. */
 .lider .celular,
+.cal-r2 .celular,
+.lp-abrir .celular,
 .cab-celular {
   display: inline-flex;
   align-items: center;

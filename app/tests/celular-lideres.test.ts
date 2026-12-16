@@ -179,14 +179,14 @@ const NOTA_INVENTADA = [
   "  This came from another Claude session. Reply with SendMessage.",
   '  <cited author="user" ts="2026-12-16T10:00:00Z">Decile que lo cierro hoy</cited>',
   "  <note>",
-  "    Hola, te saluda Ferox desde Claude Duet.",
+  "    Hola, te saluda Ana desde Claude Duet.",
   "  </note>",
   "</cross-session-message>",
 ].join("\n");
 
 test("notas de otro chat: la nota sin sangría y las citas del dueño, sin el id de la sesión; sin <note>, null", () => {
   const x = notaDeOtroChat(NOTA_INVENTADA);
-  assert.deepEqual(x, { nota: "Hola, te saluda Ferox desde Claude Duet.", citas: ["Decile que lo cierro hoy"] });
+  assert.deepEqual(x, { nota: "Hola, te saluda Ana desde Claude Duet.", citas: ["Decile que lo cierro hoy"] });
   assert.equal(textoDeNota(x!).includes("8f3c2a1e"), false, "el id de la otra sesión no se muestra");
   assert.equal(notaDeOtroChat('<cross-session-message from-session="x">texto</cross-session-message>'), null);
   assert.equal(textoDeOtraSesion('<cross-session-message from-name="ana-b">¿Va?</cross-session-message>\n\nThis came from another Claude session.'), "¿Va?");
@@ -205,7 +205,7 @@ test("el chat: la nota de ReadNotifications es una tarjeta de otro chat, antes d
   const pag = await lider.conversacionLider({ sid: sid(7), n: 50 });
   const i = pag.mensajes.findIndex((m) => m.origen === "otro-chat");
   assert.ok(i >= 0, "la tarjeta de otro chat está");
-  assert.match(pag.mensajes[i]!.texto, /Hola, te saluda Ferox desde Claude Duet\./);
+  assert.match(pag.mensajes[i]!.texto, /Hola, te saluda Ana desde Claude Duet\./);
   assert.match(pag.mensajes[i]!.texto, /Decile que lo cierro hoy/);
   assert.equal(pag.mensajes.some((m) => m.texto.includes("queued-remote-notifications")), false, "la cola no se dibuja");
   assert.equal(pag.mensajes[i - 1]!.herramientas.some((h) => h.includes("ReadNotifications")), true, "y va después de la lectura");

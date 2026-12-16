@@ -9,6 +9,7 @@ import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorEdad } from "../tiempo";
 import { atencionItem, fin, type Item, type Rama } from "./arbol";
+import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
@@ -132,11 +133,11 @@ const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, 
   const titulo = l.nombre || tr("lider.sesionJefe");
   const palabra = l.caido ? tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado") : null;
   const esf = esfuerzoDe(l.modelo, l.effort);
-  const tip = [titulo, tr("ficha.proyecto", { v: nombre }), l.modelo ? tr("ficha.modelo", { v: `${l.modelo}${esf ? ` · ${esf.nivel}` : ""}` }) : null].filter(Boolean).join("\n");
+  const tip = [titulo, tr("ficha.proyecto", { v: nombre }), l.modelo ? tr("ficha.modelo", { v: `${l.modelo}${esf ? ` · ${esf.nivel}` : ""}` }) : null, l.remota ? tr("lider.celular") : null].filter(Boolean).join("\n");
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
       </button>
       {acciones}
     </div>
