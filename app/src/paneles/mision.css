@@ -137,18 +137,32 @@
 }
 
 /* A lo sumo dos renglones; tocándolo se ve entero. */
+/* El botón es el blanco (con el dedo, 44 px); el recorte a dos renglones va adentro, así el alto de más no asoma un tercero. */
 .ms .ms-recorte {
-  display: -webkit-box;
+  display: flex;
   width: 100%;
-  overflow: hidden;
+  align-items: flex-start;
   padding: 0;
   border: 0;
   background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.ms-recorte-t {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.ms .ms-recorte[aria-expanded="true"] {
+.ms .ms-recorte[aria-expanded="true"] .ms-recorte-t {
   display: block;
+}
+@media (pointer: coarse) {
+  .ms button.ms-recorte {
+    min-height: 2.75rem;
+  }
 }
 
 /* --- Tu turno --- */

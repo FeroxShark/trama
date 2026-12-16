@@ -560,9 +560,10 @@ const titulo = (i: ItemTablero): string => i.tituloSimple.trim() || i.titulo;
 
 /** Un texto a lo sumo en dos renglones (la pista de una pregunta, en uno): entero en el tooltip o al tocarlo. */
 function Recortable({ texto }: { texto: string }) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   const [todo, setTodo] = useState(false);
   const [cortado, setCortado] = useState(false);
+  const boton = cortado || todo;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || todo) return;
@@ -571,12 +572,19 @@ function Recortable({ texto }: { texto: string }) {
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [texto, todo]);
-  // Siempre adentro del `Tooltip` (envolverlo sólo al cortar lo remontaría); sin texto no hay burbuja.
+    // `boton` cambia la envoltura y con ella el nodo que se mide.
+  }, [texto, todo, boton]);
+  const cuerpo = (
+    <span ref={ref} className="ms-recorte-t">
+      {texto}
+    </span>
+  );
+  // Sólo es botón si hay algo que abrir: lo que entra entero no se toca (ni pide un blanco de dedo).
+  if (!boton) return <span className="ms-recorte">{cuerpo}</span>;
   return (
-    <Tooltip texto={cortado && !todo ? texto : null}>
-      <button ref={ref} type="button" className="ms-recorte" aria-expanded={cortado || todo ? todo : undefined} onClick={() => setTodo((v) => !v)}>
-        {texto}
+    <Tooltip texto={todo ? null : texto}>
+      <button type="button" className="ms-recorte" aria-expanded={todo} onClick={() => setTodo((v) => !v)}>
+        {cuerpo}
       </button>
     </Tooltip>
   );
@@ -660,7 +668,7 @@ function FilaTarea({ x, ahora, alAbrirHilo }: { x: Tarea; ahora: number; alAbrir
       <div className="ms-tarea-cuerpo">
         <p className="ms-tit">
           <span className="ms-solo-lector">{t(`mision.tarea.${x.estado}`)}: </span>
-          {x.texto}
+          <Recortable texto={x.texto} />
         </p>
         {h?.acciones.length || error ? (
           <p className="ms-tarea-acciones">
