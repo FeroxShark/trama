@@ -1,74 +1,235 @@
-// ChatGPT/codex: el porcentaje sale de la medición más nueva por su timestamp, no del transcript modificado hace menos. Un rollout viejo que
-// recibe una escritura sin medición no tapa a otro con una lectura posterior.
-import { after } from "node:test";
-import { testPosix as test } from "./plataforma.ts";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { archivoCupoCodex, leerCupoCodexVivo, refrescarCupoCodex } from "../electron/cli/cupo-codex.ts";
 
 const REPARTO_TS = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-codex-medicion-"));
-after(() => rmSync(tmp, { recursive: true, force: true }));
-const AHORA = "2026-11-22T12:00:00Z";
-const T = (iso: string) => Math.round(Date.parse(iso) / 1000);
+const AHORA = "2026-12-16T12:00:00Z";
+const T = (iso: string) => Date.parse(iso) / 1000;
+const VUELVE_5H = T("2026-12-16T16:00:00Z");
+const VUELVE_7D = T("2026-12-21T00:00:00Z");
+const win = process.platform === "win32";
 
-const medicion = (ts: string, p5: number, p7: number) =>
-  JSON.stringify({ timestamp: ts, payload: { rate_limits: { primary: { used_percent: p5, window_minutes: 300, resets_at: T("2026-11-22T16:00:00Z") }, secondary: { used_percent: p7, window_minutes: 10080, resets_at: T("2026-11-25T00:00:00Z") } } } });
+const corto = (usedPercent: number, resetsAt = VUELVE_5H) => ({ usedPercent, windowDurationMins: 300, resetsAt });
+const semanal = (usedPercent: number) => ({ usedPercent, windowDurationMins: 10080, resetsAt: VUELVE_7D });
+
+const FALSO = String.raw`
+import assert from "node:assert/strict";
+import { createInterface } from "node:readline";
+import { appendFileSync, readFileSync } from "node:fs";
+assert.deepEqual(process.argv.slice(2), ["app-server"]);
+assert.equal(process.env.OPENAI_API_KEY, undefined);
+assert.equal(process.env.CODEX_API_KEY, undefined);
+appendFileSync(process.env.CODEX_INTENTOS, "intento\n");
+const cfg = JSON.parse(readFileSync(process.env.CODEX_RESPUESTA, "utf8"));
+let paso = 0;
+const enviar = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+for await (const linea of createInterface({ input: process.stdin })) {
+  const m = JSON.parse(linea);
+  paso++;
+  if (paso === 1) {
+    assert.equal(m.id, 1);
+    assert.equal(m.method, "initialize");
+    assert.equal(m.params.clientInfo.name, "trama");
+    enviar({ id: 1, result: {} });
+  } else if (paso === 2) {
+    assert.deepEqual(m, { method: "initialized" });
+  } else {
+    assert.equal(paso, 3);
+    assert.deepEqual(m, { id: 2, method: "account/rateLimits/read" });
+    if (cfg.error) {
+      enviar({ id: 2, error: { message: "sin sesión" } });
+    } else {
+      const respuesta = JSON.stringify({ id: 2, result: {
+        rateLimits: { ...cfg, accountId: "identificador-falso", credits: { resetId: "reinicio-falso" } },
+        rateLimitsByLimitId: { sobrante: "credencial-falsa" },
+      } });
+      enviar({ method: "account/rateLimits/updated" });
+      process.stdout.write(respuesta.slice(0, 12));
+      process.stdout.write(respuesta.slice(12) + "\r\n");
+    }
+  }
+}
+`;
+
+function entorno(t: TestContext, tieneAuth = true) {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-codex-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const home = path.join(tmp, "perfil");
+  const bin = path.join(tmp, "bin");
+  mkdirSync(home);
+  mkdirSync(bin);
+  if (tieneAuth) writeFileSync(path.join(home, "auth.json"), "{}");
+  const falso = path.join(bin, "servidor-falso.mjs");
+  const codex = path.join(bin, win ? "codex.cmd" : "codex");
+  writeFileSync(falso, FALSO);
+  writeFileSync(codex, win ? '@ECHO off\r\n"%_prog%" "%dp0%\\servidor-falso.mjs" %*\r\n' : '#!/bin/sh\nexec "$CODEX_NODE" "$CODEX_FALSO" "$@"\n', { mode: 0o755 });
+
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|REPARTO_|TRAMA_|CODEX_)/.test(k) && k.toUpperCase() !== "PATH" && k !== "STATE"));
+  const env = {
+    ...base,
+    HOME: tmp,
+    USERPROFILE: tmp,
+    LOCALAPPDATA: tmp,
+    APPDATA: tmp,
+    CODEX_HOME: home,
+    CODEX_NODE: process.execPath,
+    CODEX_FALSO: falso,
+    CODEX_INTENTOS: path.join(tmp, "intentos"),
+    CODEX_RESPUESTA: path.join(tmp, "respuesta.json"),
+    OPENAI_API_KEY: "clave-falsa",
+    CODEX_API_KEY: "clave-falsa",
+    HILOS_CODEX: codex,
+    PATH: path.dirname(process.execPath),
+    REPARTO_STATE: path.join(tmp, "estado"),
+    REPARTO_AGY: "0",
+    REPARTO_CLAUDE: "0",
+    REPARTO_CUENTAS_BIN: path.join(tmp, "no-hay-cuentas"),
+    REPARTO_AVISAR: "0",
+    REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":false}',
+    REPARTO_OPENCODE_FIJO: "[]",
+    TRAMA_MODELOS: path.join(tmp, "no-hay.json"),
+    PA_STATE: path.join(tmp, "pa-estado"),
+  };
+  const archivo = archivoCupoCodex(env.REPARTO_STATE, env.CODEX_HOME);
+  const responder = (o: object) => writeFileSync(env.CODEX_RESPUESTA, JSON.stringify(o));
+  const intentos = () => existsSync(env.CODEX_INTENTOS) ? readFileSync(env.CODEX_INTENTOS, "utf8").trimEnd().split("\n").length : 0;
+
+  async function leer(ahora = AHORA, vivo = "1") {
+    const stdout = await new Promise<string>((resolver, rechazar) => {
+      execFile(process.execPath, [REPARTO_TS, "--cupos", "--json"], {
+        env: { ...env, REPARTO_AHORA: ahora, REPARTO_CODEX_VIVO: vivo }, windowsHide: true, timeout: 15_000,
+      }, (error, salida, stderr) => {
+        if (error || stderr) rechazar(error ?? new Error(stderr));
+        else resolver(salida);
+      });
+    });
+    const s = JSON.parse(stdout).suscripciones.find((s: { id: string }) => s.id === "openai");
+    if (!s) return null;
+    const w = (id: string) => s.grupos[0].ventanas.find((v: { id: string }) => v.id === id).usado;
+    return { h5: w("5h"), d7: w("7d") };
+  }
+
+  return { home, env, archivo, codex, responder, intentos, leer };
+}
+
+function medicion(ts: string, p5: number, p7?: number) {
+  const primary = { used_percent: p5, window_minutes: 300, resets_at: VUELVE_5H };
+  const secondary = p7 === undefined ? undefined : { used_percent: p7, window_minutes: 10080, resets_at: VUELVE_7D };
+  return JSON.stringify({ timestamp: ts, payload: { rate_limits: { primary, secondary } } });
+}
 
 function rollout(home: string, nombre: string, lineas: string[], mtimeIso: string) {
-  const dir = path.join(home, "sessions", "2026", "11", "22");
+  const dir = path.join(home, "sessions", "2026", "12", "16");
   mkdirSync(dir, { recursive: true });
   const f = path.join(dir, `rollout-${nombre}.jsonl`);
   writeFileSync(f, lineas.join("\n") + "\n");
   utimesSync(f, T(mtimeIso), T(mtimeIso));
 }
 
-function leer(home: string) {
-  const bin = path.join(tmp, "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(path.join(bin, "codex"), "#!/bin/sh\nexit 0\n");
-  chmodSync(path.join(bin, "codex"), 0o755);
-  writeFileSync(path.join(home, "auth.json"), "{}");
-  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|REPARTO_|TRAMA_)/.test(k) && k !== "STATE"));
-  const r = spawnSync(process.execPath, [REPARTO_TS, "--cupos", "--json"], {
-    encoding: "utf8",
-    env: {
-      ...base,
-      HOME: tmp,
-      CODEX_HOME: home,
-      PATH: `${bin}:${process.env.PATH}`,
-      REPARTO_STATE: path.join(tmp, "estado"),
-      REPARTO_AHORA: AHORA,
-      REPARTO_AGY: "0",
-      REPARTO_CLAUDE: "0",
-      PA_STATE: path.join(tmp, "pa-estado"),
-      REPARTO_CUENTAS_BIN: path.join(tmp, "no-hay-cuentas"),
-      REPARTO_AVISAR: "0",
-      REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":false}',
-      REPARTO_OPENCODE_FIJO: "[]",
-      TRAMA_MODELOS: path.join(tmp, "no-hay.json"),
-    },
-  });
-  assert.equal(r.status, 0, r.stderr);
-  const s = JSON.parse(r.stdout).suscripciones.find((x: { id: string }) => x.id === "openai");
-  const w = (id: string) => s.grupos[0].ventanas.find((v: { id: string }) => v.id === id).usado;
-  return { h5: w("5h"), d7: w("7d") };
-}
-
-test("gana la medición más nueva por timestamp aunque su archivo se haya tocado antes", () => {
-  const home = path.join(tmp, "c1");
-  // A: medición de las 11:00 (90 %); su archivo no se toca desde entonces.
-  rollout(home, "a", [medicion("2026-11-22T11:00:00Z", 90, 80)], "2026-11-22T11:00:01Z");
-  // B: medición vieja (08:00, 30 %), pero el archivo recibió escrituras sin medición a las 11:30.
-  rollout(home, "b", [medicion("2026-11-22T08:00:00Z", 30, 20), JSON.stringify({ timestamp: "2026-11-22T11:30:00Z", payload: { type: "mensaje" } })], "2026-11-22T11:30:00Z");
-  assert.deepEqual(leer(home), { h5: 0.9, d7: 0.8 });
+test("rollouts: gana el timestamp de la medición aunque su archivo se haya tocado antes", async (t) => {
+  const x = entorno(t);
+  const vieja = medicion("2026-12-16T08:00:00Z", 30, 20);
+  const posterior = medicion("2026-12-16T11:00:00Z", 90, 80);
+  rollout(x.home, "a", [posterior], "2026-12-16T11:00:01Z");
+  rollout(x.home, "b", [vieja, JSON.stringify({ timestamp: "2026-12-16T11:30:00Z", payload: { type: "mensaje" } })], "2026-12-16T11:30:00Z");
+  assert.deepEqual(await x.leer(AHORA, "0"), { h5: 0.9, d7: 0.8 });
+  assert.equal(x.intentos(), 0);
 });
 
-test("por ventana: cada una sale de su medición más reciente", () => {
-  const home = path.join(tmp, "c2");
-  rollout(home, "a", [medicion("2026-11-22T10:00:00Z", 10, 70)], "2026-11-22T10:00:00Z");
-  rollout(home, "b", [JSON.stringify({ timestamp: "2026-11-22T11:00:00Z", payload: { rate_limits: { primary: { used_percent: 55, window_minutes: 300, resets_at: T("2026-11-22T16:00:00Z") } } } })], "2026-11-22T11:00:00Z");
-  assert.deepEqual(leer(home), { h5: 0.55, d7: 0.7 });
+test("rollouts: cada ventana sale de su medición más reciente", async (t) => {
+  const x = entorno(t);
+  rollout(x.home, "a", [medicion("2026-12-16T10:00:00Z", 10, 70)], "2026-12-16T10:00:00Z");
+  rollout(x.home, "b", [medicion("2026-12-16T11:00:00Z", 55)], "2026-12-16T11:00:00Z");
+  assert.deepEqual(await x.leer(AHORA, "0"), { h5: 0.55, d7: 0.7 });
+});
+
+test("el 0 % en vivo gana al 95 % del rollout y se guarda sin datos de la cuenta", async (t) => {
+  const x = entorno(t);
+  const antes = "2026-12-15T11:38:00Z";
+  rollout(x.home, "viejo", [medicion(antes, 95, 95)], antes);
+  const limites = { primary: corto(0), secondary: semanal(0) };
+  x.responder(limites);
+  assert.deepEqual(await x.leer(), { h5: 0, d7: 0 });
+  assert.deepEqual(JSON.parse(readFileSync(x.archivo, "utf8")), {
+    intento: Date.parse(AHORA), lectura: { hora: Date.parse(AHORA), limites },
+  });
+  assert.equal(x.intentos(), 1);
+  assert.deepEqual(await x.leer("2026-12-16T12:00:59Z"), { h5: 0, d7: 0 });
+  assert.equal(x.intentos(), 1);
+});
+
+test("si falla el vivo, usa por ventana la lectura guardada o el rollout más nuevo y pausa 60 s", async (t) => {
+  const x = entorno(t);
+  x.responder({ primary: corto(20), secondary: semanal(30) });
+  assert.deepEqual(await x.leer(), { h5: 0.2, d7: 0.3 });
+  const nuevo = "2026-12-16T12:00:30Z";
+  rollout(x.home, "nuevo", [medicion(nuevo, 40)], nuevo);
+  x.responder({ error: true });
+  assert.deepEqual(await x.leer("2026-12-16T12:01:00Z"), { h5: 0.4, d7: 0.3 });
+  assert.deepEqual(await x.leer("2026-12-16T12:01:59Z"), { h5: 0.4, d7: 0.3 });
+  assert.equal(x.intentos(), 2);
+  x.responder({ primary: corto(50), secondary: semanal(60) });
+  assert.deepEqual(await x.leer("2026-12-16T12:02:00Z"), { h5: 0.5, d7: 0.6 });
+  assert.equal(x.intentos(), 3);
+});
+
+test("una ventana que se reinició queda sin dato al vencer, también si luego falla el vivo", async (t) => {
+  const x = entorno(t);
+  const antes = "2026-12-16T11:00:00Z";
+  const vencida = JSON.parse(medicion(antes, 95));
+  vencida.payload.rate_limits.primary.resets_at = T(AHORA);
+  rollout(x.home, "viejo", [JSON.stringify(vencida)], antes);
+  x.responder({ primary: corto(95, T("2026-12-16T12:00:10Z")), secondary: semanal(0) });
+  assert.deepEqual(await x.leer(), { h5: 0.95, d7: 0 });
+  assert.deepEqual(await x.leer("2026-12-16T12:00:10Z"), { h5: null, d7: 0 });
+  x.responder({ error: true });
+  assert.deepEqual(await x.leer("2026-12-16T12:01:00Z"), { h5: null, d7: 0 });
+});
+
+test("sin auth.json no arranca el servidor", async (t) => {
+  const x = entorno(t, false);
+  assert.equal(await x.leer(), null);
+  assert.equal(x.intentos(), 0);
+});
+
+test("las lecturas simultáneas comparten un único servidor", async (t) => {
+  const x = entorno(t);
+  const limites = { primary: corto(0), secondary: semanal(0) };
+  x.responder(limites);
+  const opciones = { env: x.env, reloj: () => Date.parse(AHORA) };
+  const lecturas = await Promise.all([
+    refrescarCupoCodex(x.archivo, x.codex, opciones),
+    refrescarCupoCodex(x.archivo, x.codex, opciones),
+  ]);
+  assert.deepEqual(lecturas, Array(2).fill({ hora: Date.parse(AHORA), limites }));
+  assert.equal(x.intentos(), 1);
+});
+
+test("a los 5 s cierra el PID del servidor que no contesta", async (t) => {
+  const x = entorno(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const arrancado = Promise.withResolvers<ReturnType<typeof spawn>>();
+  const cerrado = Promise.withResolvers<unknown[]>();
+  const lectura = leerCupoCodexVivo(process.execPath, {
+    env: x.env,
+    lanzar: (bin, _args, opciones) => {
+      assert.equal(opciones.windowsHide, true);
+      const hijo = spawn(bin, ["-e", "process.stdin.resume()"], { ...opciones, windowsHide: true });
+      hijo.once("spawn", () => arrancado.resolve(hijo));
+      hijo.once("close", (...args) => cerrado.resolve(args));
+      return hijo;
+    },
+  });
+  const hijo = await arrancado.promise;
+  t.mock.timers.tick(4_999);
+  assert.equal(hijo.killed, false);
+  t.mock.timers.tick(1);
+  assert.equal(await lectura, null);
+  assert.equal(hijo.killed, true);
+  assert.deepEqual(await cerrado.promise, [null, "SIGKILL"]);
 });

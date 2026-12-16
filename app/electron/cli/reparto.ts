@@ -21,6 +21,7 @@ import { tomar } from "./base/lock.ts";
 import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
+import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
 import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
 import {
   costoMedio,
@@ -1606,10 +1607,21 @@ function agyDisponible(): boolean {
   return hallarAgy(E, home()) !== null;
 }
 
-function codexDisponible(): boolean {
-  if (E.REPARTO_CODEX === "0") return false;
+function codexConSesion(): string | null {
+  if (E.REPARTO_CODEX === "0" || !esArchivo(path.join(codexHome(), "auth.json"))) return null;
   // Como Cuentas: también el `codex.cmd` del prefijo de npm en Windows, que `enPath` no ve.
-  return hallarCodex(E, home()) !== null && esArchivo(path.join(codexHome(), "auth.json"));
+  return hallarCodex(E, home());
+}
+
+const codexDisponible = () => codexConSesion() !== null;
+const archivoDeCupoCodex = () => archivoCupoCodex(stateDir(), codexHome());
+
+async function prepararCupoCodex(): Promise<LecturaCodex | null> {
+  if (E.REPARTO_CUPOS_FIJOS || E.REPARTO_CODEX_VIVO === "0") return null;
+  const bin = codexConSesion();
+  return bin ? refrescarCupoCodex(archivoDeCupoCodex(), bin, {
+    env: { ...E, CODEX_HOME: path.resolve(codexHome()) }, reloj: () => ahora().getTime(),
+  }) : null;
 }
 
 // --- dsh (DeepSeek Harness) --------------------------------------------------------------------------
@@ -1944,7 +1956,19 @@ export function claudeConSesion(): boolean {
   return hayEntradaAlternativaClaude(E, dir) || haySesionClaude(dir);
 }
 
-function rateLimitsCodex(now: Date): Obj {
+function rateLimitsCodex(now: Date, lectura?: LecturaCodex | null): Obj {
+  const mejor: Record<string, { t: number; w: Obj }> = {};
+  const aVentanas = () => Object.fromEntries(Object.entries(mejor).map(([wid, c]) => [wid, c.w]));
+  const guardada = E.REPARTO_CODEX_VIVO === "0" ? null : lectura ?? leerCupoCodexGuardado(archivoDeCupoCodex());
+  if (guardada) {
+    for (const [k, w] of Object.entries(guardada.limites)) {
+      const vuelve = w.resetsAt === null ? null : new Date(w.resetsAt * 1000);
+      if (vuelve !== null && vuelve <= now) continue;
+      const wid = ventanaCodex(k, w.windowDurationMins);
+      mejor[wid] = { t: guardada.hora, w: ventana(wid, w.usedPercent / 100, iso(vuelve)) };
+    }
+    if (cupoCodexFresco(guardada.hora, now.getTime())) return aVentanas();
+  }
   const base = path.join(codexHome(), "sessions");
   const archivos: string[] = [];
   const hijos = (d: string) => {
@@ -1963,7 +1987,6 @@ function rateLimitsCodex(now: Date): Obj {
   }
   // Por ventana vale la medición más nueva por su timestamp (el mtime del archivo sólo cuando el evento no trae uno): un transcript viejo
   // que sigue recibiendo escrituras sin medición no tapa a otro con una lectura posterior. A igual hora gana el archivo más reciente.
-  const mejor: Record<string, { t: number; w: Obj }> = {};
   for (const f of archivos.slice(0, 8)) {
     let filas: string[];
     try {
@@ -1971,7 +1994,6 @@ function rateLimitsCodex(now: Date): Obj {
     } catch {
       continue;
     }
-    const delArchivo: Record<string, { t: number; w: Obj }> = {};
     for (const linea of [...filas].reverse()) {
       if (!linea.includes("rate_limits")) continue;
       let ev: Obj;
@@ -1995,9 +2017,9 @@ function rateLimitsCodex(now: Date): Obj {
       for (const k of ["primary", "secondary"]) {
         const w = get(rl, k);
         if (!esDict(w) || !esNumPy(w.used_percent)) continue;
-        const mins = get(w, "window_minutes");
-        const wid = esNumPy(mins) && Number(mins) <= 720 ? "5h" : verdad(mins) ? "7d" : k === "primary" ? "5h" : "7d";
-        if (wid in delArchivo) continue;
+        const wid = ventanaCodex(k, get(w, "window_minutes"));
+        const t = tEv.getTime();
+        if (mejor[wid] && t <= mejor[wid].t) continue;
         const ra = get(w, "resets_at");
         let vuelve: Date | null;
         if (esNumPy(ra)) vuelve = new Date(Number(ra) * 1000);
@@ -2005,19 +2027,17 @@ function rateLimitsCodex(now: Date): Obj {
         else if (esNumPy(get(w, "resets_in_seconds"))) vuelve = new Date(tEv.getTime() + Number(w.resets_in_seconds) * 1000);
         else vuelve = null;
         if (vuelve !== null && vuelve <= now) continue;
-        delArchivo[wid] = { t: tEv.getTime(), w: ventana(wid, Number(w.used_percent) / 100.0, iso(vuelve)) };
+        mejor[wid] = { t, w: ventana(wid, Number(w.used_percent) / 100.0, iso(vuelve)) };
       }
-      if ("5h" in delArchivo && "7d" in delArchivo) break;
     }
-    for (const [wid, c] of Object.entries(delArchivo)) if (!(wid in mejor) || c.t > mejor[wid]!.t) mejor[wid] = c;
   }
-  const out: Obj = {};
-  for (const [wid, c] of Object.entries(mejor)) out[wid] = c.w;
-  return out;
+  return aVentanas();
 }
 
-function cuposOpenai(cfg: Obj, now: Date): Obj {
-  const vs = rateLimitsCodex(now);
+const ventanaCodex = (k: string, mins: unknown) => esNumPy(mins) && Number(mins) <= 720 ? "5h" : verdad(mins) ? "7d" : k === "primary" ? "5h" : "7d";
+
+function cuposOpenai(cfg: Obj, now: Date, lectura?: LecturaCodex | null): Obj {
+  const vs = rateLimitsCodex(lectura ? ahora() : now, lectura);
   const grupos: Obj[] = [];
   const efsPorId = new Map(modelosCodexCatalogo().map((m) => [m.id, effortsCodexSoportados(m)]));
   for (const [gid, nombre, wids, bases] of gruposOpenai()) {
@@ -2384,11 +2404,12 @@ function cuentasGoogleALeer(): (Obj | null)[] {
 
 /** Lanza juntas, con topes cortos, las lecturas lentas que van a hacer `leerCupos` y la tabla (sólo las que no tienen caché
  *  fresca) y deja las salidas en SALIDAS/SALIDAS_GET; desde acá, las funciones de siempre las toman en vez de lanzarlas de nuevo. */
-async function leerEnParalelo(now: Date, elegir = false): Promise<void> {
+async function leerEnParalelo(now: Date, elegir = false): Promise<LecturaCodex | null> {
   topesCortos = true;
   if (elegir) topeElegir = pyFloat(E.REPARTO_ELEGIR_S ?? 5);
-  if (E.REPARTO_CUPOS_FIJOS) return;
+  if (E.REPARTO_CUPOS_FIJOS) return null;
   const state = stateDir();
+  const codex = prepararCupoCodex();
   const tareas: Promise<void>[] = [];
   const pedir = (cmd: string, args: string[], o: { timeoutS: number; cwd?: string; env?: NodeJS.ProcessEnv }) => {
     const k = claveSalida(cmd, args, o.env);
@@ -2422,9 +2443,10 @@ async function leerEnParalelo(now: Date, elegir = false): Promise<void> {
     /* lo que no se pudo preparar acá se lee como siempre, una tras otra */
   }
   await Promise.all(tareas);
+  return codex;
 }
 
-function leerCupos(cfg: Obj, now: Date): Obj {
+function leerCupos(cfg: Obj, now: Date, codex?: LecturaCodex | null): Obj {
   const state = stateDir();
   const fijos = E.REPARTO_CUPOS_FIJOS;
   if (fijos) {
@@ -2438,7 +2460,7 @@ function leerCupos(cfg: Obj, now: Date): Obj {
   if (cs.every((c) => c.defecto) && cs.length === 2) {
     subs = [cuposClaude(E.PA_STATE, now)];
     if (agyDisponible()) subs.push(cuposGoogle(cfg, state, now));
-    if (codexDisponible()) subs.push(cuposOpenai(cfg, now));
+    if (codexDisponible()) subs.push(cuposOpenai(cfg, now, codex));
     const nom: Obj = {};
     for (const c of cs) nom[c.id] = c.nombre;
     for (const x of subs) x.nombre = nom[x.id] ?? x.nombre;
@@ -2447,7 +2469,7 @@ function leerCupos(cfg: Obj, now: Date): Obj {
     for (const c of cs) {
       if (c.proveedor === "claude") subs.push(cuposClaude(E.PA_STATE, now, c));
       else if (c.proveedor === "google" && agyDisponible()) subs.push(cuposGoogle(cfg, state, now, c));
-      else if (c.proveedor === "chatgpt" && c.defecto && codexDisponible()) subs.push(cuposOpenai(cfg, now));
+      else if (c.proveedor === "chatgpt" && c.defecto && codexDisponible()) subs.push(cuposOpenai(cfg, now, codex));
       else {
         const nota =
           c.proveedor === "chatgpt" && c.defecto
@@ -4428,12 +4450,12 @@ function textoPlan(plan: Plan, ritmo: Obj[]): string {
   return L.join("\n");
 }
 
-function cmdPlan(args: string[], jsonOut: boolean, cfg: Obj, now: Date): number {
+function cmdPlan(args: string[], jsonOut: boolean, cfg: Obj, now: Date, codex: LecturaCodex | null): number {
   const sub = (args.length ? args[0]! : "ver").toLowerCase();
   let plan = planLeer(now);
   let cupos: Obj;
   try {
-    cupos = leerCupos(cfg, now);
+    cupos = leerCupos(cfg, now, codex);
   } catch {
     cupos = { suscripciones: [] };
   }
@@ -4516,7 +4538,7 @@ function libreDeFila(f: Obj): number | null {
  * `reparto --examen-obediencia`: el único disparador del examen, siempre a mano. Los candidatos son los permitidos de --tabla.
  * Sin `--correr` imprime el plan y el costo estimado; con `--correr` corre y guarda `obediencia.json`. `inyectado` es de los tests.
  */
-async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, inyectado: { ejecutor?: Ejecutor }): Promise<number> {
+async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, inyectado: { ejecutor?: Ejecutor }, codex: LecturaCodex | null): Promise<number> {
   const banderas = new Set<string>();
   let soloModelo: string | null = null;
   for (let i = 0; i < args.length; i++) {
@@ -4533,7 +4555,10 @@ async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, 
   const obed = await import("./obediencia-correr.ts");
   const { claveObediencia, leerObediencia } = await import("./obediencia-estado.ts");
 
-  const filasDe = (cuando: Date): Obj[] => soloLaPreferida(tabla(cfg, leerCupos(cfg, cuando), cuando), leerCupos(cfg, cuando));
+  const filasDe = (cuando: Date): Obj[] => {
+    const cupos = leerCupos(cfg, cuando, cuando === now ? codex : null);
+    return soloLaPreferida(tabla(cfg, cupos, cuando), cupos);
+  };
   const id = (m: unknown) => canonico(pyStr(m)).modelo;
   let filas = filasDe(now);
   if (soloModelo !== null) {
@@ -4700,26 +4725,26 @@ export async function main(argv: string[], inyectado: { ejecutor?: Ejecutor } = 
   if (!a.length || a[0] === "-h" || a[0] === "--help") return uso();
   const cfg = cargarConfig();
   const now = ahora();
+  let codex: LecturaCodex | null = null;
   const cupos = (): Obj | null => {
     try {
-      return leerCupos(cfg, now);
+      return leerCupos(cfg, now, codex);
     } catch (e) {
       err(`no pude leer los cupos: ${textoError(e)}`);
       return null;
     }
   };
-  if (a[0] === "--plan") return cmdPlan(a.slice(1), jsonOut, cfg, now);
+  if (a[0] === "--plan") return cmdPlan(a.slice(1), jsonOut, cfg, now, await prepararCupoCodex());
   if (a[0] === "--examen-obediencia") {
-    await leerEnParalelo(now);
-    return cmdExamen(a.slice(1), jsonOut, cfg, now, inyectado);
+    return cmdExamen(a.slice(1), jsonOut, cfg, now, inyectado, await leerEnParalelo(now));
   }
   // Los listados que se piden desde afuera con un tope (ia-elegir-y-correr, el panel del celu): lecturas juntas y con tope corto.
-  if (a[0] === "--cupos" || ((a[0] === "--tabla" || a[0] === "--resumen") && a.length === 1)) await leerEnParalelo(now);
+  if (a[0] === "--cupos" || ((a[0] === "--tabla" || a[0] === "--resumen") && a.length === 1)) codex = await leerEnParalelo(now);
   // Elegir modelo: `pa` corta a los 15 s. Con agy sin sesión de Google cada lectura colgaba 40 + 20 s, `pa` mataba a reparto antes de que dejara la
   // pausa de agy (agyFallo) y se repetía en cada corrida. Ahora: lecturas juntas y de a REPARTO_ELEGIR_S (5) s; si agy no contesta vale la última caché.
-  if (a[0] === "--tipo") await leerEnParalelo(now, true);
+  if (a[0] === "--tipo") codex = await leerEnParalelo(now, true);
   if (a[0] === "--cupos") {
-    const d = leerCupos(cfg, now);
+    const d = leerCupos(cfg, now, codex);
     console.log(jsonOut ? jsonPy(d, { indent: process.stdout.isTTY ? 2 : null }) : textoCupos(d, now));
     return 0;
   }

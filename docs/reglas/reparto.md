@@ -95,3 +95,10 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **5 h del líder:** `reserva_lider_5h` fijo por perfil (10 % en `ahorro` y `agresivo`, 0 en los demás).
 - **Mensajes:** cada freno dice la ventana y la hora («semanal llena: vuelve lun 12:00, va con Gemini»; `cli/cupo-ventana.ts`).
 - Python y bash congelados: los casos afectados llevan `DIVERGEN_2026_12_13` en `tests/paridad/casos-reparto.ts`. Lo cubren `tests/reparto-5h-semanal.test.ts` y `tests/cli-pa-cupo-ventana.test.ts`.
+
+## Cupo en vivo de Codex (2026-12-16, sólo en el TS)
+
+- `--cupos`, `--tabla`, `--resumen`, `--tipo` y `--plan` consultan `account/rateLimits/read` a `codex app-server` por stdio cuando está instalado y existe `auth.json`. La lectura tiene un tope de 5 s y cierra al hijo por su PID. Usa el resolvedor de Codex en Linux y Windows, también para `.cmd`, con la consola oculta.
+- `cli/cupo-codex.ts` guarda en el estado de reparto la hora del último intento y la última lectura buena por `CODEX_HOME`. Durante 60 s reutiliza la lectura o la pausa tras un fallo. El lock comparte la consulta entre procesos. Sólo se guardan la hora, el porcentaje usado, la duración y el reinicio de cada ventana.
+- La lectura fresca tiene prioridad. Si falta, por ventana manda el dato vigente con la hora más nueva entre la última lectura buena y los rollouts, que usan el timestamp del evento o la fecha de modificación del archivo si falta. Una ventana cuyo reinicio ya pasó queda sin dato si no hay otra medición vigente. El resumen corto y los comandos que sólo consultan el estado aprovechan la lectura guardada.
+- `REPARTO_CODEX_VIVO=0` deja sólo la lectura de rollouts. La precarga de pruebas lo desactiva y `tests/reparto-codex-medicion.test.ts` lo activa con un servidor falso y un `CODEX_HOME` temporal. La paridad usa sus cupos fijos o Codex desactivado.
