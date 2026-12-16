@@ -1,18 +1,18 @@
 // La bandeja de proyectos de arriba de la lista de chats (tablero #2988, encargo 6), sin React: por proyecto, su estado en palabras,
 // cuántos chats tiene y cuántos esperan al dueño; el orden de las fichas y las iniciales de los que no tienen logo. Pura: la prueba
 // `tests/bandeja-proyectos.test.ts`.
-import { cacheAplica } from "../../electron/cache.ts";
+import { vigenciaEnReposo } from "./activas.ts";
 import { activo, atencionItem, fin, liderEspera, type Arbol, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { monogramas } from "./logo-logica.ts";
 import { porManual } from "./orden.ts";
 import { GENERAL } from "../datos/contrato.ts";
 import { enMarcha } from "./riel-logica.ts";
 
-/** En palabras: lo que te necesita (falló o espera una respuesta), lo que corre, lo tibio (caché vivo) y lo quieto. */
-export type EstadoBandeja = "necesita" | "corriendo" | "tibio" | "quieto";
+/** En palabras: lo que te necesita (falló o espera una respuesta), lo que corre, lo tibio (caché vivo), lo reciente y lo quieto. */
+export type EstadoBandeja = "necesita" | "corriendo" | "tibio" | "reciente" | "quieto";
 
 /** El orden de los grupos: primero lo que espera al dueño. */
-export const ESTADOS_BANDEJA: readonly EstadoBandeja[] = ["necesita", "corriendo", "tibio", "quieto"];
+export const ESTADOS_BANDEJA: readonly EstadoBandeja[] = ["necesita", "corriendo", "tibio", "reciente", "quieto"];
 
 export type FichaBandeja = {
   proyecto: string;
@@ -36,10 +36,15 @@ function ramasDe(c: Carpeta, activas: readonly Rama[]): Rama[] {
   return [...c.ramas, ...c.espera, ...c.dormidos, ...activas.filter((r) => r.lider && calientes.has(r.lider.id))];
 }
 
-const tibioEn = (r: Rama, ahora: number) => {
-  const l = r.lider;
-  return !!l && !l.caido && cacheAplica(l.modelo) && l.cache_vence != null && l.cache_vence > ahora;
-};
+function estadoEnReposo(ramas: Rama[], ahora: number): EstadoBandeja {
+  let estado: EstadoBandeja = "quieto";
+  for (const r of ramas) {
+    const vigencia = r.lider && vigenciaEnReposo(r.lider, ahora);
+    if (vigencia?.estado === "tibia") return "tibio";
+    if (vigencia) estado = "reciente";
+  }
+  return estado;
+}
 
 function fichaDe(c: Carpeta, activas: readonly Rama[], resueltos: ReadonlySet<string> | undefined, ahora: number): FichaBandeja {
   const ramas = ramasDe(c, activas);
@@ -47,7 +52,7 @@ function fichaDe(c: Carpeta, activas: readonly Rama[], resueltos: ReadonlySet<st
   const esperan = ramas.filter((r) => r.lider && liderEspera(r.lider)).length + items.filter((it) => atencionItem(it, resueltos)).length;
   const chats = ramas.reduce((n, r) => n + (r.lider ? 1 : itemsDe(r).length), 0);
   const vivo = enMarcha(c) > 0 || ramas.some(liderCorre) || items.some(activo);
-  const estado: EstadoBandeja = esperan > 0 ? "necesita" : vivo ? "corriendo" : ramas.some((r) => tibioEn(r, ahora)) ? "tibio" : "quieto";
+  const estado: EstadoBandeja = esperan > 0 ? "necesita" : vivo ? "corriendo" : estadoEnReposo(ramas, ahora);
   const reciente = Math.max(0, c.reciente ?? 0, ...items.map((it) => fin(it.h)), ...ramas.map((r) => r.lider?.actividad ?? 0));
   return { proyecto: c.proyecto, estado, chats, esperan, reciente };
 }
@@ -72,7 +77,7 @@ export function fichasBandeja(arbol: Entrada, { resueltos, ahora }: { resueltos?
     vistas.add(p);
     fichas.push({ proyecto: p, estado: "quieto", chats: 0, esperan: 0, reciente: 0 });
   }
-  const rango = (f: FichaBandeja) => ESTADOS_BANDEJA.indexOf(f.estado);
+  const rango = (f: FichaBandeja) => ESTADOS_BANDEJA.indexOf(f.estado === "reciente" ? "tibio" : f.estado);
   const defecto = (a: FichaBandeja, b: FichaBandeja) => rango(a) - rango(b) || b.reciente - a.reciente || (a.proyecto < b.proyecto ? -1 : a.proyecto > b.proyecto ? 1 : 0);
   const aMano = porManual(manual, (f: FichaBandeja) => f.proyecto, defecto);
   // Como en la lista de proyectos, el home va primero cuando hay un orden puesto a mano.

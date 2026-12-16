@@ -3,7 +3,7 @@
 // cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
 import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderEspera, terminadosVisibles, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { cerrado } from "../datos/contrato.ts";
-import { cacheAplica } from "../../electron/cache.ts";
+import { vigenciaEnReposo } from "./activas.ts";
 import { enMarcha } from "./riel-logica.ts";
 import { estadoAnillo, MARGEN_MARCA_S, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
 import type { FilaSusc } from "../datos/cuentas.ts";
@@ -226,7 +226,7 @@ export function leerAperturas(crudo: string): Map<string, boolean> {
 
 /**
  * ¿Va abierto un proyecto en la lista única? Primero la búsqueda, después los filtros y luego la elección manual.
- * En automático se abre con atención, actividad, el chat seleccionado o un líder con la caché caliente.
+ * En automático se abre con atención, actividad, el chat seleccionado o un líder tibio o reciente.
  * `carpeta`: `undefined` en los proyectos que sólo tienen conversaciones de Claude Code o archivados.
  */
 export function proyectoAbierto(
@@ -241,7 +241,7 @@ export function proyectoAbierto(
   return (carpeta ? ramasDe(carpeta) : []).some(
     (r) =>
       (v.seleccion !== null && (r.lider?.id === v.seleccion || itemsDe(r).some((it) => it.h.id === v.seleccion))) ||
-      (!!r.lider && cacheAplica(r.lider.modelo) && (r.lider.cache_vence ?? 0) > v.ahora),
+      (!!r.lider && !!vigenciaEnReposo(r.lider, v.ahora)),
   );
 }
 

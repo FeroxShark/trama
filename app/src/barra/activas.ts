@@ -5,7 +5,7 @@
 //   0  te necesita: pide un permiso o una pregunta, o terminó su turno y no lo viste (`Lider.pide` / `espera`);
 //   1  corre un turno ahora (`ocupado`);
 //   2  tiene workers vivos (trabajando, trabados o en cola) o subagentes corriendo;
-//   3  tiene el caché caliente (`cache_vence` en el futuro, sólo en Claude: fuera de él no hay vencimiento que afirmar, `cacheAplica`).
+//   3  tiene el caché caliente o, si el motor no informa vencimiento, tuvo actividad en la última hora.
 // Uno sin proceso (`caido`) nunca lo está. Mientras está caliente vive sólo en "Activas" (no se repite en su
 // proyecto); al enfriarse vuelve a su lugar de siempre, el que le dio el usuario arrastrando (`orden.ts`).
 // Un proyecto con algo caliente (un líder o workers vivos) flota arriba de los fríos; entre sí, y los fríos
@@ -31,17 +31,29 @@ export type Trabajador = { jefe_id: string | null; proyecto: string; vivo: boole
 
 type DeLider = Pick<Lider, "id" | "espera" | "pide" | "ocupado" | "cache_vence" | "caido" | "actividad" | "subagentes"> & { modelo?: string | null };
 
+type EnReposo = Pick<DeLider, "cache_vence" | "caido" | "modelo"> & { actividad?: number };
+
+/** Hasta cuándo sigue en Calientes si se queda quieto. Sólo «tibia» habla del caché. */
+export function vigenciaEnReposo(l: EnReposo, ahora: number) {
+  if (l.caido) return null;
+  if (cacheAplica(l.modelo)) {
+    return l.cache_vence != null && l.cache_vence > ahora ? { estado: "tibia" as const, vence: l.cache_vence } : null;
+  }
+  if (!l.actividad) return null;
+  const vence = l.actividad + 60 * 60;
+  return vence > ahora ? { estado: "reciente" as const, vence } : null;
+}
+
 /** Un worker que sigue en marcha: trabaja, está trabado o espera en la cola. */
 export const workerVivo = (h: { estado: string; en_cola?: boolean }): boolean => h.estado === "trabajando" || h.estado === "colgado" || !!h.en_cola;
 
 /** El calor de un líder, o `null` si está frío. `trabajan`: cuántos workers suyos están vivos. */
-export function calorLider(l: Omit<DeLider, "id" | "actividad">, trabajan: number, ahora: number): Calor | null {
+export function calorLider(l: EnReposo & Pick<DeLider, "espera" | "pide" | "ocupado" | "subagentes">, trabajan: number, ahora: number): Calor | null {
   if (l.caido) return null;
   if (l.espera || l.pide) return 0;
   if (l.ocupado) return 1;
   if (trabajan > 0 || (l.subagentes ?? 0) > 0) return 2;
-  if (cacheAplica(l.modelo) && l.cache_vence != null && l.cache_vence > ahora) return 3;
-  return null;
+  return vigenciaEnReposo(l, ahora) ? 3 : null;
 }
 
 /** La foto de lo caliente: cada líder con su calor y los proyectos con workers vivos que no cuelgan de un líder caliente. */
@@ -69,10 +81,13 @@ export function igualFoto(a: Foto | undefined, b: Foto | undefined): boolean {
   return true;
 }
 
-/** Cuándo (epoch s) vence el primer caché que hoy está vivo: ahí hay que volver a mirar. `null`: ninguno. */
-export function proximoVencimiento(lideres: readonly (Pick<Lider, "cache_vence" | "caido"> & { modelo?: string | null })[], ahora: number): number | null {
+/** Primer vencimiento de caché o fin de la hora de actividad reciente (epoch s). */
+export function proximoVencimiento(lideres: readonly EnReposo[], ahora: number): number | null {
   let min: number | null = null;
-  for (const l of lideres) if (!l.caido && cacheAplica(l.modelo) && l.cache_vence != null && l.cache_vence > ahora && (min === null || l.cache_vence < min)) min = l.cache_vence;
+  for (const l of lideres) {
+    const vigencia = vigenciaEnReposo(l, ahora);
+    if (vigencia && (min === null || vigencia.vence < min)) min = vigencia.vence;
+  }
   return min;
 }
 

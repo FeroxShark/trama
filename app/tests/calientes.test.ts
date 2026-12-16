@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { calientesDe, estadoCaliente, quedan, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, filasVisibles } from "../src/barra/arbol.ts";
 import { aRiel, filtrarArbol } from "../src/barra/riel-logica.ts";
-import { filtrarResumen } from "../src/barra/riel-lista-logica.ts";
+import { calorLider, proximoVencimiento } from "../src/barra/activas.ts";
+import { fichasBandeja } from "../src/barra/bandeja-proyectos-logica.ts";
+import { fichasRiel, filtrarResumen, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
 import type { Hilo, Lider } from "../src/datos/contrato.ts";
 
 const AHORA = 2_000_000_000;
@@ -101,13 +103,41 @@ test("estadoCaliente: te espera gana a corre y corre gana a tibia; sin proceso o
   assert.equal(estadoCaliente(L("a", { ...tibia, caido: "murio", vivo: false, ocupado: true }), 0, AHORA), null);
 });
 
-test("motores sin vencimiento informado cuentan sólo si esperan o corren", () => {
-  const tibio = { cache_vence: AHORA + 10 * MIN };
-  for (const modelo of ["codex:gpt-6.2-sol", "opencode:opencode/deepseek-v4.1-flash-free", "agy:gemini-3.5-pro"]) {
-    assert.equal(estadoCaliente(L("x", { ...tibio, modelo }), 0, AHORA), null, modelo);
-    assert.equal(estadoCaliente(L("x", { modelo, ocupado: true }), 0, AHORA), "corre", modelo);
-    assert.equal(estadoCaliente(L("x", { modelo, espera: { motivo: "listo", desde: 1 } }), 0, AHORA), "espera", modelo);
+test("sin vencimiento, las cuatro vistas cuentan la actividad de los últimos 60 minutos", () => {
+  for (const modelo of ["gemini-4-neon-xhigh", "agy:gemini-3.5-pro", "codex:gpt-6.2-sol", "opencode:opencode/deepseek-v4.1-flash-free", "dsh:x", "ollama:local"]) {
+    const l = L("x", { modelo, actividad: AHORA - 4 * MIN, cache_vence: null });
+    const arbol = arbolDe([l]);
+    const [ficha] = fichasRiel(arbol.carpetas, { resueltos: new Set(), integrar: new Set() });
+    const vista = { manual: undefined, seleccion: null, buscando: false, filtroProy: null, ver: null };
+    for (const minutos of [4, 59, 60, 61]) {
+      const ahora = l.actividad + minutos * MIN;
+      const reciente = minutos < 60;
+      assert.equal(estadoCaliente(l, 0, ahora), reciente ? "reciente" : null, modelo);
+      assert.equal(calorLider(l, 0, ahora), reciente ? 3 : null, modelo);
+      assert.equal(proximoVencimiento([l], ahora), reciente ? l.actividad + 60 * MIN : null, modelo);
+      assert.equal(fichasBandeja(arbol, { ahora })[0].estado, reciente ? "reciente" : "quieto", modelo);
+      assert.equal(proyectoAbierto(ficha, arbol.carpetas[0], { ...vista, ahora }), reciente, modelo);
+    }
+    const caido = { ...l, caido: "cerro" as const };
+    assert.equal(estadoCaliente(caido, 0, AHORA), null);
+    assert.equal(proximoVencimiento([caido], AHORA), null);
+    assert.equal(estadoCaliente({ ...l, ocupado: true }, 0, AHORA), "corre");
+    assert.equal(estadoCaliente({ ...l, espera: { motivo: "listo", desde: 1 } }, 0, AHORA), "espera");
+    assert.equal(estadoCaliente({ ...l, actividad: AHORA - 61 * MIN, cache_vence: AHORA + MIN }, 0, AHORA), null);
   }
+});
+
+test("recientes y tibios se mezclan por hora de salida y el reloj pasa al próximo vencimiento", () => {
+  const lideres = [
+    L("t2", { cache_vence: AHORA + 58 * MIN }),
+    L("r", { modelo: "gemini-4-neon", actividad: AHORA - 4 * MIN }),
+    L("t1", { cache_vence: AHORA + 12 * MIN }),
+  ];
+  const { carpetas } = arbolDe(lideres);
+  assert.deepEqual(ids(calientesDe(carpetas, AHORA)), ["t1", "r", "t2"]);
+  assert.equal(proximoVencimiento(lideres, AHORA), AHORA + 12 * MIN);
+  assert.equal(proximoVencimiento(lideres, AHORA + 12 * MIN), AHORA + 56 * MIN);
+  assert.deepEqual(ids(calientesDe(carpetas, AHORA + 56 * MIN)), ["t2"]);
 });
 
 test("un caché que vence justo ahora ya no es tibio", () => {

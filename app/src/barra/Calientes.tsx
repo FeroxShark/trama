@@ -1,11 +1,11 @@
 // El bloque «Calientes», arriba de la lista de chats (debajo de la bandeja de proyectos): una isla por chat que espera tu respuesta, corre o
-// tiene el caché tibio, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
+// sigue tibio o reciente, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Un chat suelto (sin líder) que espera o corre tiene la
 // MISMA isla que un líder (título y estado arriba; proyecto, modelo y esfuerzo abajo), con el botón de un worker (`wbtn`: el cursor lo busca ahí).
 // Qué dice cada señal: CONVENCIONES.md.
 import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Hand, Zap } from "lucide-react";
+import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -15,7 +15,7 @@ import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
-import { quedan, type Caliente, type Suelto } from "./calientes-logica";
+import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
 import { tonoRiel } from "./logo-logica";
 import { DetalleWorker, globoWorker } from "./DetalleWorker";
 import { Reloj, tareaDe, tipoDe } from "./piezas";
@@ -41,15 +41,15 @@ type Props = {
 };
 
 /**
- * La vuelta a mirar: cuando vence el primer caché que está vivo, el bloque se pone al día justo ahí (un timeout al vencimiento, no un
+ * La vuelta a mirar: cuando vence un caché o se cumple la hora de un chat reciente, el bloque se pone al día justo ahí (un timeout al vencimiento, no un
  * intervalo). Devuelve un contador que sube en ese momento; quien lo lee recalcula con la hora de ahora.
  */
 export function useVencimiento(lideres: readonly Lider[]): number {
   const [tic, setTic] = useState(0);
-  const proximo = useMemo(() => proximoVencimiento(lideres, Math.floor(Date.now() / 1000)), [lideres]);
+  const proximo = useMemo(() => proximoVencimiento(lideres, Math.floor(Date.now() / 1000)), [lideres, tic]);
   useEffect(() => {
     if (proximo === null) return;
-    // 100 ms después del vencimiento: a esa hora el caché ya cuenta como vencido.
+    // Al vencer se recalcula también el próximo, aunque la lista de líderes siga igual.
     const id = setTimeout(() => setTic((n) => n + 1), Math.max(0, proximo * 1000 - Date.now()) + 100);
     return () => clearTimeout(id);
   }, [proximo]);
@@ -65,6 +65,14 @@ const pintorTibia =
     const { h, m } = quedan(r);
     const t = h > 0 ? tr("calientes.quedanHoras", { h, m }) : m > 0 ? tr("calientes.quedanMin", { m }) : tr("calientes.quedanPoco");
     return { texto: tr("calientes.tibia", { t }), en: r < 60 ? r : r % 60 || 60 };
+  };
+
+const pintorReciente =
+  (actividad: number): Pintor =>
+  (ahora) => {
+    const segundos = Math.max(0, ahora - actividad);
+    const m = Math.floor(segundos / 60);
+    return { texto: tr("calientes.reciente", { m: m || "<1" }), en: 60 - (segundos % 60) };
   };
 
 export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
@@ -138,7 +146,7 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
 });
 
 /** El estado de una isla, a la derecha del título: ícono y palabra (nunca sólo el color). */
-function Estado({ estado, pintor }: { estado: "espera" | "corre" | "tibia"; pintor?: Pintor | null }) {
+function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
   return (
     <span className="cal-est" data-estado={estado}>
       {estado === "espera" ? (
@@ -153,7 +161,7 @@ function Estado({ estado, pintor }: { estado: "espera" | "corre" | "tibia"; pint
         </>
       ) : (
         <>
-          <Zap size={14} strokeWidth={2} aria-hidden="true" />
+          {estado === "reciente" ? <Clock size={14} aria-hidden="true" /> : <Zap size={14} strokeWidth={2} aria-hidden="true" />}
           {pintor ? <Reloj pintor={pintor} /> : null}
         </>
       )}
@@ -177,7 +185,10 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   useIdioma();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
-  const pintor = useMemo(() => (c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null), [c.estado, c.vence]);
+  const pintor = useMemo(() => {
+    if (c.estado === "reciente") return pintorReciente(l.actividad);
+    return c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null;
+  }, [c.estado, c.vence, l.actividad]);
   return (
     <li className={elegida ? "cal-isla isla-elegida" : "cal-isla isla"} data-estado={c.estado} style={{ "--h": tonoRiel(c.proyecto) } as CSSProperties}>
       <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>

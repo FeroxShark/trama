@@ -2,43 +2,41 @@
 // `tests/calientes.test.ts`. Un chat caliente sale de su proyecto en la lista y vive sólo en el bloque (una sola vez en toda la columna),
 // con sus workers adentro de su isla.
 import type { Lider } from "../datos/contrato.ts";
-import { cacheAplica } from "../../electron/cache.ts";
 import { atencionItem, liderEspera, type Arbol, type Carpeta, type Item } from "./arbol.ts";
-import { workerVivo } from "./activas.ts";
+import { vigenciaEnReposo, workerVivo } from "./activas.ts";
 
-/** Por qué un chat es caliente: te espera, corre (él, sus subagentes o sus workers) o su caché sigue tibio. En ese orden de prioridad. */
-export type EstadoCaliente = "espera" | "corre" | "tibia";
+/** Por qué un chat es caliente: te espera, corre (él, sus subagentes o sus workers) o sigue tibio o reciente. En ese orden de prioridad. */
+export type EstadoCaliente = "espera" | "corre" | "tibia" | "reciente";
 
 export type Caliente = {
   lider: Lider;
   /** La carpeta donde la lista lo mostraría (la del árbol). */
   proyecto: string;
   estado: EstadoCaliente;
-  /** Cuándo (epoch s) vence su caché, si el motor lo informa. */
+  /** Cuándo (epoch s) se enfría por caché o por antigüedad. */
   vence: number | null;
   /** Sus workers a la vista (los que trabajan o piden algo), en el orden del árbol. */
   workers: readonly Item[];
 };
 
-const RANGO: Record<EstadoCaliente, number> = { espera: 0, corre: 1, tibia: 2 };
+const RANGO: Record<EstadoCaliente, number> = { espera: 0, corre: 1, tibia: 2, reciente: 2 };
 
-/**
- * ¿Es caliente? Un chat sin proceso (`caido`) no. Si te espera, lo es; si corre, también; y si no, mientras su caché siga tibio
- * (`cacheAplica`: los motores que no informan vencimiento —Codex, Gemini, OpenCode— cuentan sólo si esperan o corren).
- */
-export function estadoCaliente(l: Lider, vivos: number, ahora: number): EstadoCaliente | null {
+function calorChat(l: Lider, vivos: number, ahora: number): Pick<Caliente, "estado" | "vence"> | null {
   if (l.caido) return null;
-  if (liderEspera(l)) return "espera";
-  if (l.ocupado || (l.subagentes ?? 0) > 0 || vivos > 0) return "corre";
-  if (cacheAplica(l.modelo) && l.cache_vence != null && l.cache_vence > ahora) return "tibia";
-  return null;
+  if (liderEspera(l)) return { estado: "espera", vence: null };
+  if (l.ocupado || (l.subagentes ?? 0) > 0 || vivos > 0) return { estado: "corre", vence: null };
+  return vigenciaEnReposo(l, ahora);
+}
+
+export function estadoCaliente(l: Lider, vivos: number, ahora: number): EstadoCaliente | null {
+  return calorChat(l, vivos, ahora)?.estado ?? null;
 }
 
 const porId = (a: Caliente, b: Caliente) => (a.lider.id < b.lider.id ? -1 : a.lider.id > b.lider.id ? 1 : 0);
 
-/** Primero los que esperan (el que espera hace más, primero), después los que corren (lo último movido, primero), después los tibios (el que se enfría antes, primero). */
+/** Primero los que esperan (el que espera hace más, primero), después los que corren (lo último movido, primero), después los tibios y recientes (el que se enfría antes, primero). */
 function comparar(a: Caliente, b: Caliente): number {
-  if (a.estado !== b.estado) return RANGO[a.estado] - RANGO[b.estado];
+  if (RANGO[a.estado] !== RANGO[b.estado]) return RANGO[a.estado] - RANGO[b.estado];
   const d =
     a.estado === "espera"
       ? (a.lider.espera?.desde ?? 0) - (b.lider.espera?.desde ?? 0)
@@ -61,8 +59,8 @@ export function calientesDe(carpetas: readonly Carpeta[], ahora: number): Calien
       if (!l || visto.has(l.id)) continue;
       visto.add(l.id);
       const vivos = r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola })).length;
-      const estado = estadoCaliente(l, vivos, ahora);
-      if (estado) out.push({ lider: l, proyecto: c.proyecto, estado, vence: l.cache_vence, workers: r.vivas });
+      const calor = calorChat(l, vivos, ahora);
+      if (calor) out.push({ lider: l, proyecto: c.proyecto, ...calor, workers: r.vivas });
     }
   }
   return out.sort(comparar);
