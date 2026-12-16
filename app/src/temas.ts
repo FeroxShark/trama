@@ -248,8 +248,8 @@ export function derivarTema(base: BaseTema): { colorScheme: "dark" | "light"; va
   const borde4 = mix(19);
   const borde5 = mix(24);
   const borde6 = mix(40);
-  const apagado = mix(85);
-  const inactivo = mix(65);
+  const apagado = mix(90);
+  const inactivo = mix(77);
 
   const vars: Record<string, string> = {
     "--fondo": fondo,
@@ -270,7 +270,7 @@ export function derivarTema(base: BaseTema): { colorScheme: "dark" | "light"; va
     "--capa-input": sup1,
     "--txt-1": texto,
     "--txt-2": apagado,
-    "--txt-3": mix(73),
+    "--txt-3": mix(83),
     "--txt-4": inactivo,
     "--negro": esClaro ? "#ffffff" : fondo,
     "--blanco": esClaro ? "#000000" : "#ffffff",
@@ -288,7 +288,7 @@ export function derivarTema(base: BaseTema): { colorScheme: "dark" | "light"; va
     "--texto-1": texto,
     "--texto-2": mix(93),
     "--texto-3": apagado,
-    "--texto-4": mix(76),
+    "--texto-4": mix(83),
     "--texto-5": inactivo,
     "--texto-6": inactivo,
     "--texto-7": inactivo,

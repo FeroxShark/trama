@@ -297,16 +297,18 @@
   gap: var(--esp-2);
   padding: var(--esp-2-5) var(--esp-3) var(--esp-3) var(--esp-3);
   border-radius: var(--r-xl);
-  box-shadow: none;
-  transition: none;
+  border-color: var(--borde-caja);
+  background: var(--fondo-caja);
+  box-shadow: var(--isla-luz);
+  transition: border-color var(--t-snappy);
 }
 /* Lo que se escribe queda alineado con la cola de arriba (ella lleva su propio aire). */
 .hilo .caja.pozo > textarea {
   padding-inline: var(--esp-2);
 }
 /* El foco visible usa el mismo contorno que los otros campos (index.css). */
-.hilo .caja:focus-within {
-  box-shadow: none;
+.hilo .caja.pozo:focus-within {
+  border-color: var(--isla-borde-activo);
 }
 .hilo .caja textarea {
   min-height: 2.5rem;

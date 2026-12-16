@@ -766,6 +766,8 @@ const oyentesLider = new Set<(sid: string, e: EventoLider) => void>();
  * de actividad nunca llegaba a dibujarse. El stream real del main no pasa por acá.
  */
 const escenaEmitida: Array<[string, EventoLider]> = [];
+// La cola puede llegar antes de que se monte el chat. Al suscribirse pide el estado inicial, como en el motor.
+let colaDeEscena: AvisoCola | undefined;
 // La captura `lider-muerto`: un líder que mataron, con su worker colgando; retomado, pasa a ser de la app.
 const oyentesLideres = new Set<(r: RespuestaLideres) => void>();
 
@@ -1533,7 +1535,9 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle: "npm run check:changed" } });
     if (escena === "cola") {
       const mensaje = { id: 1, texto: "Cuando termines, mostrame también cómo queda en el celular.", modelo, effort: "xhigh" };
-      oyentesCola.forEach((f) => f({ sid, lista: [], error: null, camino: [mensaje] }));
+      const aviso = { sid, lista: [], error: null, camino: [mensaje] };
+      colaDeEscena = aviso;
+      oyentesCola.forEach((f) => f(aviso));
     }
     return;
   }
@@ -2518,7 +2522,7 @@ const fija: Fuente = {
     void colaFija().ya(sid, cortar);
   },
   async liderColas() {
-    return colaFija().todas();
+    return colaDeEscena ? [colaDeEscena] : colaFija().todas();
   },
   // Sin motor (fixtures, capturas, navegador de prueba): lo programado vive en memoria y no sale solo.
   async programados() {

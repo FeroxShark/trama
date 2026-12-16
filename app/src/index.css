@@ -1939,7 +1939,8 @@ html[data-titulo-nativo] #root::after {
   align-self: flex-end;
   padding: var(--esp-3) var(--esp-4);
   border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg);
-  background: var(--capa-tile);
+  background: var(--mensaje-propio);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
   color: var(--texto);
   line-height: 1.55;
 }
@@ -7347,9 +7348,11 @@ button.mcx-main:hover {
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
   background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
 }
 .isla-elegida {
-  border: 1px solid color-mix(in srgb, var(--acento) 75%, transparent);
+  border: 1px solid var(--isla-borde-activo);
+  box-shadow: var(--isla-luz);
   border-radius: var(--radio-isla);
   background: var(--isla-elegida);
 }

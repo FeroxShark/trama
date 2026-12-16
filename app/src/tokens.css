@@ -265,38 +265,48 @@
    respaldo y se ve bien solo); con `<html data-vidrio="si">` el tinte es translúcido y deja pasar el fondo de escritorio (el desenfoque lo pone el
    compositor del sistema: ningún panel lleva `backdrop-filter`). La receta del vidrio es la del estándar: contorno de 1 px, anillo de luz
    interior, brillo de .07 arriba y sombra suave (blur 32, desplazamiento 8).
-   Reusados, sin duplicar: la isla elegida es `--acento-tinte` (acento α .22), el radio de isla es `--r-md` (14) y la cápsula `--r-cap`. --- */
+   El vidrio del panel, la isla y la selección toman luz del texto y tono del acento, incluso con una superficie casi negra. --- */
 :root {
   --tinte-panel: var(--vidrio); /* lo que pinta un panel flotante (columnas) */
   --tinte-panel-centro: var(--vidrio); /* el del chat: con vidrio lleva más cuerpo, porque ahí se lee mucho texto */
   --tinte-panel-opaco: var(--vidrio); /* siempre sólido: cajón, menús y el panel que se arrastra */
   --tinte-panel-fijo: var(--vidrio); /* lo que tapa lo que se desplaza pegado arriba de un panel (cabeceras de proyecto): con vidrio, casi sólido */
   --tinte-hilo: var(--vidrio); /* el scroll del chat: sólido (se compone en la GPU); con vidrio, el panel ya lo tiñe */
-  --isla-relleno: color-mix(in srgb, var(--blanco) 5%, transparent); /* una isla: el grupo que va dentro de un panel */
-  --isla-elegida: var(--acento-tinte); /* la isla o fila elegida (acento α .22); lleva además palabra, ícono o tilde */
-  --contorno-vidrio: color-mix(in srgb, color-mix(in srgb, var(--texto) 75%, var(--acento)) 30%, transparent); /* 1 px de panel, control y cápsula */
-  --contorno-isla: color-mix(in srgb, var(--contorno-vidrio) 55%, transparent); /* el de una isla: más suave que el del panel */
-  --pozo: color-mix(in srgb, var(--negro) 65%, transparent); /* donde se escribe: más hondo que el panel */
-  --control-relleno: color-mix(in srgb, var(--blanco) 7%, transparent); /* botón, pestaña, segmentado y cápsula */
-  --control-realce: color-mix(in srgb, var(--blanco) 12%, transparent); /* ese mismo con el mouse encima */
+  --cristal: color-mix(in srgb, var(--vidrio) 94%, var(--acento));
+  --isla-base: color-mix(in srgb, var(--cristal) 92%, var(--texto));
+  --isla-relleno: color-mix(in srgb, var(--isla-base) 70%, transparent);
+  --isla-elegida: color-mix(in srgb, color-mix(in srgb, var(--acento) 29%, var(--cristal)) 79%, transparent);
+  --isla-borde-activo: color-mix(in srgb, var(--acento) 78%, var(--texto));
+  --isla-luz: inset 0 1px 0 color-mix(in srgb, var(--texto) 7%, transparent);
+  --contorno-vidrio: color-mix(in srgb, color-mix(in srgb, var(--texto) 67%, var(--acento)) 36%, transparent);
+  --contorno-isla: color-mix(in srgb, var(--contorno-vidrio) 56%, transparent);
+  --pozo: color-mix(in srgb, var(--negro) 68%, transparent);
+  --fondo-caja: color-mix(in srgb, var(--cristal) 76%, transparent);
+  --borde-caja: color-mix(in srgb, var(--isla-borde-activo) 62%, transparent);
+  --mensaje-propio: color-mix(in srgb, color-mix(in srgb, var(--acento) 18%, var(--cristal)) 84%, transparent);
+  --control-relleno: color-mix(in srgb, var(--texto) 8%, transparent);
+  --control-realce: color-mix(in srgb, var(--texto) 13%, transparent);
   --luz-panel:
     inset 0 0 0 1px color-mix(in srgb, var(--blanco) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--blanco) 8%, transparent),
     inset 0 0.875rem 1.125rem -1.0625rem color-mix(in srgb, var(--texto) 7%, transparent); /* anillo de luz + brillo α .07 arriba */
   --sombra-panel: 0 0.5rem 2rem rgb(0 0 0 / 0.16); /* blur 32, desplazamiento 8, nunca dura */
   --radio-panel: 1.5rem; /* 24 */
-  --radio-isla: var(--r-md); /* 14 */
+  --radio-isla: var(--r-lg);
   --alto-capsula: 2rem; /* botón, pestaña, segmentado y cápsula chicos: 32 (los grandes usan --alto-boton: 36) */
   --gap-islas: 0.875rem; /* entre paneles y al borde de la ventana: 14 */
   --lienzo: var(--fondo); /* el fondo de la ventana (html, body, raíz y .app): liso; con vidrio, transparente */
 }
-/* Con vidrio: el panel deja ver el fondo. El α .45 y .72 son los del boceto; el texto se lee sobre cualquier fondo (probado con una montaña). */
+/* El texto necesita un piso de contraste si atrás aparece una ventana blanca. En el centro dejamos ver un poco más del fondo. */
 :root[data-vidrio="si"] {
-  --tinte-panel: color-mix(in srgb, var(--vidrio) 45%, transparent);
-  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 72%, transparent);
-  --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 60%, transparent);
+  --tinte-panel: color-mix(in srgb, var(--cristal) 68%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 64%, transparent);
+  --tinte-panel-fijo: color-mix(in srgb, var(--cristal) 93%, transparent);
   --tinte-hilo: transparent;
-  --pozo: color-mix(in srgb, var(--negro) 55%, transparent);
   --lienzo: transparent;
+}
+:root[data-vidrio="si"][data-tema="claro"] {
+  --tinte-panel: color-mix(in srgb, var(--vidrio) 81%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 83%, transparent);
 }
 /* Celular (hasta 430 px): los paneles van a sangre, sin márgenes ni esquinas que quiten ancho. */
 @media (max-width: 430px) {
