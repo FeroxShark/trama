@@ -471,3 +471,18 @@ test("Riel sin contenido, o angosto: las fichas de siempre y ningún marco", () 
   assert.doesNotMatch(segmentos(hoy).join(""), /data-tip/);
   assert.equal(dibujarRiel({ modo: "angosto", contenido: "ARBOL-DE-CHATS" }), dibujarRiel({ modo: "angosto" }));
 });
+
+test("Riel: «Corriendo» gira con el arco cuando hay trabajo y queda quieto con anillo completo en cero", () => {
+  cambiarIdioma("es");
+  const activo = segmentos(dibujarRiel({ contenido: "x", cuentas: { necesita: 0, corriendo: 2, integrar: 0 } }))[1]!;
+  assert.match(activo, /<svg[^>]*class="ui-girando"[^>]*>/);
+  assert.doesNotMatch(activo, /<svg[^>]*gira-arco/, "el giro va sólo en el arco, no en el svg entero");
+  assert.match(activo, /<circle class="ui-girando-pista"/);
+  assert.match(activo, /<path class="ui-girando-arco gira-arco"/);
+  assert.match(activo, />Corriendo</);
+
+  const cero = segmentos(dibujarRiel({ contenido: "x", cuentas: { necesita: 0, corriendo: 0, integrar: 0 } }))[1]!;
+  assert.doesNotMatch(cero, /gira-arco/, "con cero no gira ni engancha latido.ts");
+  assert.match(cero, /<svg[^>]*class="ui-girando"[^>]*><circle[^>]*><\/circle><\/svg>/, "anillo completo, no roto");
+  assert.match(cero, />Corriendo</);
+});

@@ -5,7 +5,7 @@ import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderE
 import { cerrado } from "../datos/contrato.ts";
 import { cacheAplica } from "../../electron/cache.ts";
 import { enMarcha } from "./riel-logica.ts";
-import { estadoAnillo, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
+import { estadoAnillo, MARGEN_MARCA_S, type LimiteRiel, type NivelAnillo, type VentanaRiel } from "./cupos-riel-logica.ts";
 import type { FilaSusc } from "../datos/cuentas.ts";
 
 // --- El modo del riel ---
@@ -290,6 +290,7 @@ export function columnasUso(limites: readonly LimiteRiel[], filas: readonly Fila
   const columnas = new Map<string, ColumnaUso>();
   const cuentas = [...new Set(limites.filter((l) => l.proveedor === "claude" && !l.clave.startsWith("claude:modelo:")).map((l) => l.clave.split(":")[1]))];
   const cuenta = cuentaClaude && cuentas.includes(cuentaClaude) ? cuentaClaude : (cuentas[0] ?? null);
+  const marcas: { clave: string; l: LimiteRiel }[] = [];
   for (const l of limites) {
     let clave: string;
     let nombre = l.quien;
@@ -302,12 +303,40 @@ export function columnasUso(limites: readonly LimiteRiel[], filas: readonly Fila
       nombre = "Claude";
     } else {
       clave = l.clave.slice(0, l.clave.lastIndexOf(":"));
-      // Un 429 sin ventanas: ocupa la semana. Una ventana que no es de 5 h ni de semana (un minuto) va como la corta.
-      if (l.clave.endsWith(":marca")) ventana = "sem";
+      if (l.clave.endsWith(":marca")) {
+        if (!columnas.has(clave)) columnas.set(clave, { clave, proveedor: l.proveedor, nombre, h5: null, sem: null, sinTope: false });
+        marcas.push({ clave, l });
+        continue;
+      }
     }
     const col = columnas.get(clave) ?? { clave, proveedor: l.proveedor, nombre, h5: null, sem: null, sinTope: false };
     if (!col[ventana]) col[ventana] = ventanaDe(l, ahoraS);
     columnas.set(clave, col);
+  }
+  for (const { clave, l } of marcas) {
+    const col = columnas.get(clave)!;
+    const medidas = ([["h5", col.h5], ["sem", col.sem]] as const).filter(([, v]) => v !== null && v.pct !== null);
+    if (!medidas.length) {
+      // Un 429 sin ninguna ventana medida ocupa la semana, como siempre.
+      if (!col.sem) col.sem = ventanaDe(l, ahoraS);
+      continue;
+    }
+    // Con ventanas medidas la marca no las tapa: el 100 va en la llena o en la que vuelve a la misma hora que `agotado`.
+    const destino =
+      medidas.find(([, v]) => (v!.pct ?? 0) >= 100)?.[0] ??
+      medidas.find(([, v]) => v!.hasta > 0 && Math.abs(v!.hasta - l.v.hasta) <= MARGEN_MARCA_S)?.[0] ??
+      (col.h5 !== null && col.h5.pct === null
+        ? "h5"
+        : col.sem !== null && col.sem.pct === null
+          ? "sem"
+          : medidas.length === 1
+            ? medidas[0]![0]
+            : (col.h5!.pct ?? -1) > (col.sem!.pct ?? -1)
+              ? "h5"
+              : "sem");
+    const previa = col[destino]!;
+    const hasta = (previa.pct ?? 0) >= 100 && previa.hasta > 0 ? previa.hasta : l.v.hasta;
+    col[destino] = ventanaDe({ ...l, clave: `${clave}:${destino === "sem" ? "7d" : "5h"}`, nombre: previa.nombre, semanal: previa.semanal, v: { pct: 100, hasta } }, ahoraS);
   }
   const out = [...columnas.values()];
   for (const f of filas) {

@@ -5,12 +5,13 @@
 // dice cuál se está filtrando y cuál se está mirando. Con `contenido` (columna única) el riel ancho es el marco: cabecera, resumen en una
 // fila, ese contenido, uso y pie.
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ChevronsLeft, ChevronsRight, CircleX, CircleQuestionMark, Folders, GitMerge, Hand, Home, LayoutGrid, LoaderCircle, PanelLeft, type LucideIcon } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, CircleX, CircleQuestionMark, Folders, GitMerge, Hand, Home, LayoutGrid, PanelLeft, type LucideIcon } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorDura, pintorEdad } from "../tiempo";
+import { Girando } from "../ui/Girando";
 import { OTRAS } from "./claude-code";
 import { cuentaCorta } from "./cuenta";
 import { useMenuAvisos } from "./AvisosRiel";
@@ -60,7 +61,7 @@ type Props = {
 /** El color de un proyecto, el mismo en su ficha del riel y en su encabezado de la lista. */
 export const estiloProyecto = (proyecto: string): CSSProperties => ({ "--h": tonoRiel(proyecto) }) as CSSProperties;
 
-const ICONO: Record<Resumen, LucideIcon> = { necesita: Hand, corriendo: LoaderCircle, integrar: GitMerge };
+const ICONO: Record<Exclude<Resumen, "corriendo">, LucideIcon> = { necesita: Hand, integrar: GitMerge };
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
@@ -201,7 +202,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
       </div>
       <div className="riel-res" role="group" aria-label={t("riel.res.aria")}>
         {RESUMENES.map((r) => {
-          const I = ICONO[r];
+          const Icono = r === "corriendo" ? null : ICONO[r];
           const n = cuentas[r];
           const nombre = t(CLAVE_RESUMEN[r]);
           return (
@@ -218,7 +219,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
               data-tip={angosto || marco ? `${nombre}: ${n}` : undefined}
               onClick={() => (n > 0 || ver === r) && alVer(r)}
             >
-              <I strokeWidth={2} aria-hidden="true" />
+              {Icono ? <Icono strokeWidth={2} aria-hidden="true" /> : <Girando activo={n > 0} strokeWidth={2} />}
               <span className="riel-r-t">{nombre}</span>
               <b>{cuentaCorta(n)}</b>
             </button>

@@ -301,10 +301,35 @@ export const AROS_AUTO = 2;
 
 type UsoLimites = Pick<Extract<Uso, { ts: number }>, "por_modelo" | "ts">;
 
+/** Margen (s) para emparejar `agotado` (a veces redondeado al minuto) con la hora de vuelta de una ventana. */
+export const MARGEN_MARCA_S = 120;
+
+/**
+ * Con ventanas medidas y una marca `agotado` (429), elige qué ventana se llenó sin tapar los % reales de las demás:
+ * primero la que ya llegó al 100 %, después la que vuelve a la misma hora que `agotado`, después una sin dato y por
+ * último la más usada (en empate, la semanal).
+ */
+function ventanaAgotada(activas: readonly VentanaCupo[], agotado: number): VentanaCupo | null {
+  if (!activas.length) return null;
+  const cercanas = (xs: readonly VentanaCupo[]) =>
+    xs
+      .filter((w) => w.vuelve !== null && Math.abs(w.vuelve - agotado) <= MARGEN_MARCA_S)
+      .sort((a, b) => Math.abs(a.vuelve! - agotado) - Math.abs(b.vuelve! - agotado) || (b.pct ?? -1) - (a.pct ?? -1));
+  const llenas = activas.filter((w) => (w.pct ?? -1) >= 100);
+  if (llenas.length) return cercanas(llenas)[0] ?? llenas[0]!;
+  const mismaHora = cercanas(activas);
+  if (mismaHora.length) return mismaHora[0]!;
+  if (activas.length === 1) return activas[0]!;
+  const sinDato = activas.find((w) => w.pct === null);
+  if (sinDato) return sinDato;
+  return activas.reduce((m, w) => ((w.pct ?? -1) > (m.pct ?? -1) || ((w.pct ?? -1) === (m.pct ?? -1) && w.id === "7d") ? w : m));
+}
+
 /**
  * Todos los límites con los que cuenta el riel hoy: las dos ventanas de cada cuenta de Claude, el límite semanal propio de cada modelo de Claude
  * (`por_modelo`, sólo de la cuenta de siempre) y cada ventana de cada grupo de las demás suscripciones. Una ventana que no rige ahora (Google con la
- * semana agotada) no es un límite; un grupo marcado sin cupo por un 429 cuenta como 100 %. En el orden de la barra: Claude primero.
+ * semana agotada) no es un límite; con ventanas medidas, una marca `agotado` (429) pone el 100 % en la ventana llena sin tapar las demás, y sólo sin
+ * ninguna medición emite `…:marca`. En el orden de la barra: Claude primero.
  */
 export function limitesRiel(uso: UsoLimites | null | undefined, cuentas: readonly CuentaRiel[], filas: readonly FilaSusc[]): LimiteRiel[] {
   const out: LimiteRiel[] = [];
@@ -332,13 +357,17 @@ export function limitesRiel(uso: UsoLimites | null | undefined, cuentas: readonl
       : [{ id: "", quien: sinGrupos, entero: f.proveedor === "chatgpt" ? `${f.nombre} · ${sinGrupos}` : f.nombre, ventanas: f.s.ventanas ?? [], agotado: f.s.agotado }];
     for (const p of partes) {
       const base = `${f.s.id}:${p.id}`;
-      if (p.agotado !== undefined && p.agotado > 0) {
-        out.push({ clave: `${base}:marca`, proveedor: f.proveedor, nombre: `${p.entero} · ${t("cu.tj.marcada")}`, quien: p.quien, ventana: t("cu.w.marcadoCorto"), v: { pct: 100, hasta: p.agotado }, semanal: false, ts });
+      const activas = p.ventanas.filter((w) => !w.deshabilitada);
+      const medidas = activas.filter((w) => w.pct !== null);
+      const marcado = p.agotado !== undefined && p.agotado > 0;
+      if (marcado && medidas.length === 0) {
+        out.push({ clave: `${base}:marca`, proveedor: f.proveedor, nombre: `${p.entero} · ${t("cu.tj.marcada")}`, quien: p.quien, ventana: t("cu.w.marcadoCorto"), v: { pct: 100, hasta: p.agotado! }, semanal: false, ts });
         continue;
       }
-      for (const w of p.ventanas) {
-        if (w.deshabilitada) continue;
-        out.push({ clave: `${base}:${w.id}`, proveedor: f.proveedor, nombre: `${p.entero} · ${nombreVentanaRiel(w.id, true)}`, quien: p.quien, ventana: nombreVentanaRiel(w.id), v: ventanaCupo(w), semanal: w.id === "7d", ts });
+      const marcada = marcado ? ventanaAgotada(activas, p.agotado!) : null;
+      for (const w of activas) {
+        const v = w === marcada ? { pct: 100, hasta: (w.pct ?? 0) >= 100 && w.vuelve ? w.vuelve : p.agotado! } : ventanaCupo(w);
+        out.push({ clave: `${base}:${w.id}`, proveedor: f.proveedor, nombre: `${p.entero} · ${nombreVentanaRiel(w.id, true)}`, quien: p.quien, ventana: nombreVentanaRiel(w.id), v, semanal: w.id === "7d", ts });
       }
     }
   }

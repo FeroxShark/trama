@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
 import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerAperturas, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe, muestraSinLider, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
-import { abiertoEnOtra, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
+import { abiertoEnOtra, limitesRiel, medidoresDe, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
@@ -159,6 +159,72 @@ test("el uso: datos para siete renglones con 5 h y semana, incluida la cuenta de
   assert.equal(motores.flatMap((m) => m.columnas).length, cols.length);
   assert.equal(Math.max(...motores.map((m) => m.peor?.pct ?? -1)), peorUso(cols)?.pct);
   assert.deepEqual(usoPorMotor([]), []);
+});
+
+test("uso con marca 429 (Codex): las ventanas medidas se muestran en su columna y el 100 va en la que se llenó", () => {
+  const vuelve5h = AHORA + 7200;
+  const vuelve7d = AHORA + 5 * 86400;
+  const susc = (ventanas: { id: string; pct: number | null; vuelve: number | null; deshabilitada?: boolean }[], agotado: number): FilaSusc =>
+    ({ s: { id: "chatgpt", nombre: "ChatGPT", proveedor: "chatgpt", ts: AHORA, ventanas, agotado }, nombre: "ChatGPT", corto: "ChatGPT", proveedor: "chatgpt", primera: true, cuenta: true }) as FilaSusc;
+
+  // Caso exacto: Codex 5 h al 100 % y semana al 16 %, con `agotado` igual a la vuelta de las 5 h.
+  const codex = susc([{ id: "5h", pct: 100, vuelve: vuelve5h }, { id: "7d", pct: 16, vuelve: vuelve7d }], vuelve5h);
+  const [col] = columnasUso(limitesRiel(null, [], [codex]), [codex], null, AHORA);
+  assert.equal(col.h5?.pct, 100);
+  assert.equal(col.h5?.nivel, "rojo");
+  assert.equal(col.h5?.hasta, vuelve5h);
+  assert.equal(col.sem?.pct, 16);
+  assert.equal(col.sem?.nivel, "ok");
+  assert.equal(col.sem?.hasta, vuelve7d);
+  const [med] = medidoresDe([col]);
+  assert.deepEqual([med.h5.cifra, med.sem.cifra, med.aviso], ["100", "16", "rojo"]);
+
+  // Ninguna llegó al 100 todavía, pero `agotado` coincide con la vuelta de las 5 h (exacta o redondeada al minuto).
+  for (const ag of [vuelve5h, vuelve5h - 30]) {
+    const parcial = susc([{ id: "5h", pct: 92, vuelve: vuelve5h }, { id: "7d", pct: 16, vuelve: vuelve7d }], ag);
+    const [c] = columnasUso(limitesRiel(null, [], [parcial]), [parcial], null, AHORA);
+    assert.equal(c.h5?.pct, 100);
+    assert.equal(c.h5?.nivel, "rojo");
+    assert.equal(c.h5?.hasta, ag);
+    assert.equal(c.sem?.pct, 16);
+  }
+
+  // Ventana llena sin `vuelve` propio: conserva la hora de vuelta de `agotado`.
+  const sinHora = susc([{ id: "5h", pct: 100, vuelve: null }, { id: "7d", pct: 16, vuelve: vuelve7d }], vuelve5h);
+  const [cHora] = columnasUso(limitesRiel(null, [], [sinHora]), [sinHora], null, AHORA);
+  assert.equal(cHora.h5?.pct, 100);
+  assert.equal(cHora.h5?.hasta, vuelve5h);
+  assert.equal(cHora.sem?.pct, 16);
+
+  // Semana llena: 5 h conserva su porcentaje real y el 100 queda en la semana.
+  const semanaLlena = susc([{ id: "5h", pct: 24, vuelve: vuelve5h }, { id: "7d", pct: 100, vuelve: vuelve7d }], vuelve7d);
+  const [cSem] = columnasUso(limitesRiel(null, [], [semanaLlena]), [semanaLlena], null, AHORA);
+  assert.equal(cSem.h5?.pct, 24);
+  assert.equal(cSem.sem?.pct, 100);
+  assert.equal(cSem.sem?.nivel, "rojo");
+
+  // Sin ninguna medición: la marca sigue ocupando la semana como antes.
+  const sinMedir = susc([], AHORA + 600);
+  const [cVacia] = columnasUso(limitesRiel(null, [], [sinMedir]), [sinMedir], null, AHORA);
+  assert.equal(cVacia.h5, null);
+  assert.equal(cVacia.sem?.pct, 100);
+  assert.equal(cVacia.sem?.nivel, "rojo");
+  assert.equal(cVacia.sem?.hasta, AHORA + 600);
+
+  // `columnasUso` directo si le llega `:marca` junto a ventanas medidas: tampoco tapa la otra columna.
+  const [cDirecta] = columnasUso(
+    [
+      limite("chatgpt::5h", "chatgpt", "Codex", 92, false, vuelve5h),
+      limite("chatgpt::7d", "chatgpt", "Codex", 16, true, vuelve7d),
+      limite("chatgpt::marca", "chatgpt", "Codex", 100, false, vuelve5h),
+    ],
+    [codex],
+    null,
+    AHORA,
+  );
+  assert.equal(cDirecta.h5?.pct, 100);
+  assert.equal(cDirecta.h5?.nivel, "rojo");
+  assert.equal(cDirecta.sem?.pct, 16);
 });
 
 test("el filtro del resumen en 0 deja de valer (la barra lo suelta)", () => {

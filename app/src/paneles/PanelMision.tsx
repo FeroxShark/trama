@@ -2,7 +2,7 @@
 // con Contexto en la misma columna y una línea de cupo al pie.
 // El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
 import { memo, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, FolderOpen, Hand, LoaderCircle, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, FolderOpen, Hand, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuentePaneles } from "../datos/paneles";
 import { useTableroVivo } from "../datos/tablero-vivo";
@@ -12,6 +12,7 @@ import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { PanelCupo } from "../barra/PanelCupo";
 import { Anillo, Info, Tooltip } from "../ui/apoyo";
+import { Girando } from "../ui/Girando";
 import { useAngosto } from "../angosto";
 import { cuando } from "../tiempo";
 import { PanelTablero } from "./PanelTablero";
@@ -216,11 +217,12 @@ export function IndicadorMision({ lider, hilos, slugs }: Pick<PropsMision, "lide
   if (!lider) return null;
   // El permiso o la pregunta que el líder tiene abiertos en su chat también son algo que espera.
   const esperan = preguntas + (lider.pide || lider.espera?.motivo === "pide" ? 1 : 0);
-  const marcha = corridas.filter(estaEnMarcha).length;
-  const corre = marcha > 0 || lider.ocupado;
+  const marcha = corridas.filter(estaEnMarcha);
+  const corre = marcha.length > 0 || lider.ocupado;
   if (!esperan && !corre) return null;
+  const vivo = lider.ocupado || marcha.some((h) => h.estado === "trabajando" && !h.en_cola && !h.frenado_en);
   const textoEsperan = t(esperan === 1 ? "mision.pasos.espera" : "mision.pasos.esperan", { n: esperan });
-  const textoCorre = marcha ? t("mision.pasos.marcha", { n: marcha }) : t("mision.lider.trabajando");
+  const textoCorre = marcha.length ? t("mision.pasos.marcha", { n: marcha.length }) : t("mision.lider.trabajando");
   return (
     <span className="ms-tira">
       {esperan ? (
@@ -231,8 +233,8 @@ export function IndicadorMision({ lider, hilos, slugs }: Pick<PropsMision, "lide
       ) : null}
       {corre ? (
         <span className="ms-tira-dato" data-s="marcha" role="img" aria-label={textoCorre} data-tip={textoCorre}>
-          <LoaderCircle size={14} strokeWidth={2.2} aria-hidden />
-          {marcha || null}
+          <Girando activo={vivo} size={14} strokeWidth={2.2} />
+          {marcha.length || null}
         </span>
       ) : null}
     </span>
@@ -265,7 +267,13 @@ function escribirEspera(e: Espera): string {
   return t(total === 1 ? "mision.que.cosa" : "mision.que.cosas", { n: total });
 }
 
-const ICONO_ESTADO = { espera: Hand, trabajando: LoaderCircle, termino: CircleCheck, fallo: CircleAlert, reposo: Moon } as const;
+const ICONO_ESTADO = { espera: Hand, termino: CircleCheck, fallo: CircleAlert, reposo: Moon } as const;
+
+function IconoFranja({ tipo }: { tipo: EstadoMision["tipo"] }) {
+  if (tipo === "trabajando") return <Girando className="ms-franja-icono" size={18} strokeWidth={2} />;
+  const Icono = ICONO_ESTADO[tipo];
+  return <Icono className="ms-franja-icono" size={18} strokeWidth={2} aria-hidden />;
+}
 
 function textoEstado(e: EstadoMision): string {
   switch (e.tipo) {
@@ -284,10 +292,9 @@ function textoEstado(e: EstadoMision): string {
 
 /** La franja de estado: qué pasa en el chat y, si el motor lo informa, cómo está el caché. Con palabra e ícono: nunca sólo el color. */
 function Franja({ estado, cache }: { estado: EstadoMision; cache: EstadoCache | null }) {
-  const Icono = ICONO_ESTADO[estado.tipo];
   return (
     <section className="ms-franja isla" data-s={estado.tipo} aria-label={t("mision.titulo")}>
-      <Icono className="ms-franja-icono" size={18} strokeWidth={2} aria-hidden />
+      <IconoFranja tipo={estado.tipo} />
       <div className="ms-franja-texto" role="status">
         <p className="ms-franja-estado">{textoEstado(estado)}</p>
         {cache ? (
@@ -508,7 +515,7 @@ function Contenido({
             <button type="button" className="ms-workers" disabled={marcha.length === 0} aria-expanded={marcha.length ? verWorkers : undefined} aria-controls={idListaWorkers} onClick={() => setVerWorkers((v) => !v)}>
               {marcha.length ? (
                 <span data-s="marcha">
-                  <LoaderCircle size={14} strokeWidth={2} aria-hidden />
+                  <Girando activo={marcha.some((m) => m.estado === "trabajando")} size={14} strokeWidth={2} />
                   {t(marcha.some((m) => m.estado !== "trabajando") ? "mision.workers.activos" : "mision.workers.corriendo", { n: marcha.length })}
                 </span>
               ) : null}

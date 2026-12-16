@@ -2,13 +2,13 @@
 // cuánto lleva, nunca sólo el color. Lo de si trabaja sale igual que en el chat (lo que dice el stream, o la lista si todavía no
 // dijo nada); el tiempo, del indicador del turno (src/hilo/vivo.ts). Un líder de terminal no lo tiene y dice sólo la palabra. Con la tarjeta
 // del chat a la vista no se pinta: repetiría su estado.
-import { LoaderCircle } from "lucide-react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Reloj } from "../barra/piezas";
 import type { Lider } from "../datos/contrato";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorDura } from "../tiempo";
+import { Girando } from "../ui/Girando";
 import { enCurso, suscribir } from "./vivo";
 
 export function PildoraTrabajando({ l }: { l: Lider }) {
@@ -25,7 +25,7 @@ export function PildoraTrabajando({ l }: { l: Lider }) {
   return (
     <span className="estado c-trab" role="status" data-pildora-trabajando data-tip={t("estado.trabajando")}>
       <i />
-      <LoaderCircle className="cab-ico" size={14} strokeWidth={2} aria-hidden />
+      <Girando className="cab-ico" size={14} strokeWidth={2} />
       <span className="estado-t">
         {t("estado.trabajando")}
         {dura ? <Reloj pintor={dura} /> : null}

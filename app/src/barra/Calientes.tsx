@@ -5,12 +5,13 @@
 // MISMA isla que un líder (título y estado arriba; proyecto, modelo y esfuerzo abajo), con el botón de un worker (`wbtn`: el cursor lo busca ahí).
 // Qué dice cada señal: CONVENCIONES.md.
 import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Hand, LoaderCircle, Zap } from "lucide-react";
+import { ChevronDown, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { Pintor } from "../reloj";
 import { pintorDura } from "../tiempo";
+import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
@@ -147,7 +148,7 @@ function Estado({ estado, pintor }: { estado: "espera" | "corre" | "tibia"; pint
         </>
       ) : estado === "corre" ? (
         <>
-          <LoaderCircle size={14} strokeWidth={2} aria-hidden="true" />
+          <Girando size={14} strokeWidth={2} />
           {tr("calientes.corriendo")}
         </>
       ) : (

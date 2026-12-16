@@ -1,11 +1,12 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
 import { useMemo } from "react";
-import { CircleAlert, Hand, Hourglass, LoaderCircle } from "lucide-react";
+import { CircleAlert, Hand, Hourglass } from "lucide-react";
 import type { Estado, Hilo } from "../datos/contrato";
 import { useCompactando } from "../hilo/compactando";
 import { t } from "../i18n";
 import { MODO } from "../modo";
 import { duracion, pintorDura } from "../tiempo";
+import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { ficha } from "./ficha";
 import { cierre, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
@@ -28,12 +29,12 @@ export function DetalleWorker({ h, estado }: { h: Hilo; estado: Estado }) {
   const corre = tipo === "trab" || tipo === "trabado";
   const compacta = useCompactando(corre ? h.id : null);
   const reloj = useMemo(() => corre && h.inicio > 0 ? pintorDura(h.inicio) : null, [corre, h.inicio]);
-  const Icono = cola ? Hourglass : tipo === "trab" ? LoaderCircle : tipo === "nec" || tipo === "falta" ? Hand : tipo === "fallo" || tipo === "trabado" ? CircleAlert : null;
+  const Icono = cola ? Hourglass : tipo === "nec" || tipo === "falta" ? Hand : tipo === "fallo" || tipo === "trabado" ? CircleAlert : null;
   return (
     <span className="dw" data-tipo={tipo}>
       <span className="dw-nombre" data-titulo="">{h.titulo || tareaDe(h)}</span>
       <span className="dw-estado">
-        {Icono ? <Icono size={13} strokeWidth={2} aria-hidden /> : null}
+        {tipo === "trab" ? <Girando size={13} strokeWidth={2} /> : Icono ? <Icono size={13} strokeWidth={2} aria-hidden /> : null}
         {compacta !== null ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
       </span>
       <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
