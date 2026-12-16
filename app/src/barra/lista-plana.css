@@ -87,110 +87,7 @@
   color: var(--texto-3);
 }
 /* El logo ya está en el encabezado: el renglón no lo repite. */
-.lp-grupo .lp-abrir .lp-proy {
-  visibility: hidden;
-}
-
-/* El chat: su renglón y, si es un líder con workers, su línea «N workers». La línea fina de arriba es un pseudo-elemento (el borde del elegido es suyo). */
-.lp-fila {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radio-isla);
-}
-.lp-fila + .lp-fila::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  right: var(--esp-3);
-  left: var(--esp-3);
-  height: 1px;
-  background: var(--contorno-isla);
-}
-/* Pegada al elegido, la línea sobra: el contorno ya separa. */
-.lp-fila.isla-elegida::before,
-.lp-fila.isla-elegida + .lp-fila::before {
-  display: none;
-}
-.lp-chat {
-  position: relative;
-  display: flex;
-  min-width: 0;
-}
-/* El botón del renglón comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
-.lp-fila .lp-abrir {
-  display: grid;
-  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-1-5);
-  width: 100%;
-  min-width: 0;
-  min-height: 1.875rem;
-  margin: 0;
-  padding: var(--esp-1-5) var(--esp-1);
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  color: var(--texto);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  user-select: auto;
-  transition: background-color var(--t-snappy);
-}
-.lp-abrir.wbtn .marca-modelo,
-.lp-abrir .lp-est {
-  grid-column: 2 / -1;
-  color: var(--texto-3);
-  font-size: var(--letra-3);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.lp-fila .lp-abrir:hover,
-.lp-fila .lp-abrir[data-cursor] {
-  background: var(--capa-hover);
-}
-.lp-abrir:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: -2px;
-}
-.lp-nom {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--letra-4);
-  line-height: 1.3;
-  font-weight: 500;
-  white-space: normal;
-}
-.lp-nom[data-nuevo],
-.isla-elegida .lp-nom {
-  font-weight: 700;
-}
-.lp-est[data-tipo="decision"],
-.lp-est[data-tipo="nec"],
-.lp-est[data-tipo="falta"] {
-  color: var(--aviso);
-}
-.lp-est[data-tipo="fallo"] {
-  color: var(--critico);
-}
-.lp-proy {
-  display: grid;
-  width: 1.125rem;
-  aspect-ratio: 1;
-  place-items: center;
-  overflow: hidden;
-  border-radius: var(--r-cap);
-  background: var(--control-relleno);
-  box-shadow: inset 0 0 0 1px var(--contorno-isla);
-  color: var(--texto-2);
-  font-size: var(--letra-2);
-  font-weight: 550;
-  text-transform: lowercase;
-}
-/* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
+.lp-grupo .lp-abrir /* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
 .lp-proy-n {
   position: absolute;
   width: 1px;
@@ -198,11 +95,6 @@
   overflow: hidden;
   white-space: nowrap;
   clip-path: inset(50%);
-}
-.lp-proy img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .lp-cuando {
   font-variant-numeric: tabular-nums;
@@ -246,7 +138,7 @@
 @media (pointer: coarse) {
   .lp-fila .lp-abrir,
   .lp-grupo-cab {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }
 

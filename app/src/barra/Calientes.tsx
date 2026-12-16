@@ -4,7 +4,7 @@
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Un chat suelto (sin líder) que espera o corre tiene la
 // MISMA isla que un líder (título y estado arriba; proyecto, modelo y esfuerzo abajo), con el botón de un worker (`wbtn`: el cursor lo busca ahí).
 // Qué dice cada señal: CONVENCIONES.md.
-import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
@@ -16,8 +16,9 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
-import { tonoRiel } from "./logo-logica";
-import { DetalleWorker, globoWorker } from "./DetalleWorker";
+import { Marca } from "./Marca";
+import { resumenWorkers } from "./lista-logica";
+import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
 import { Reloj, tareaDe, tipoDe } from "./piezas";
 import "./calientes-islas.css";
 
@@ -113,17 +114,16 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
   useIdioma();
   const h = x.item.h;
   const titulo = h.titulo || tareaDe(h);
-  const tip = globoWorker(h, x.item.estado);
   const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
   return (
-    <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado={x.estado} data-fila={h.id} style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
+    <li className="cal-isla cal-suelta" data-estado={x.estado} data-fila={h.id}>
       <button
         type="button"
-        className="cal-abrir wbtn"
+        className={abierto ? "cal-abrir wbtn isla-elegida" : "cal-abrir wbtn isla"}
         data-cursor={cursor ? "" : undefined}
         data-activa={abierto ? "" : undefined}
         aria-current={abierto ? "true" : undefined}
-        data-tip={tip}
+        {...ayudaWorker(h, x.item.estado)}
         onClick={() => alAbrir(h.id)}
       >
         <span className="cal-r1">
@@ -133,9 +133,9 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
           {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
         </span>
         <span className="cal-r2">
-          <span className="cal-punto" aria-hidden="true" />
+          <Marca proyecto={x.proyecto} nombre={nombre} />
           <span className="cal-proy">{nombre}</span>
-          {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" /> : null}
+          {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
           {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
         </span>
         {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
@@ -190,8 +190,8 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
     return c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null;
   }, [c.estado, c.vence, l.actividad]);
   return (
-    <li className={elegida ? "cal-isla isla-elegida" : "cal-isla isla"} data-estado={c.estado} style={{ "--h": tonoRiel(c.proyecto) } as CSSProperties}>
-      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
+    <li className="cal-isla" data-estado={c.estado}>
+      <button type="button" className={elegida ? "cal-abrir isla-elegida" : "cal-abrir isla"} data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
         <span className="cal-r1">
           <span className="cal-tit-chat" data-titulo="">
             {titulo}
@@ -199,7 +199,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
           <Estado estado={c.estado} pintor={pintor} />
         </span>
         <span className="cal-r2">
-          <span className="cal-punto" aria-hidden="true" />
+          <Marca proyecto={c.proyecto} nombre={nombre} />
           <span className="cal-proy">{nombre}</span>
           {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
         </span>
@@ -224,13 +224,14 @@ type PropsWorkers = {
 /** Los workers de un chat, adentro de su isla: la línea «N workers» que se pliega y, abierta, un renglón por worker. Sin workers no hay nada. */
 export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
   useIdioma();
-  const n = workers.length;
-  if (n === 0) return null;
+  if (!workers.length) return null;
+  const { n, corriendo } = resumenWorkers(workers, Math.floor(Date.now() / 1000));
+  const marcha = corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "";
   return (
-    <div className="cal-workers">
-      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n })} onClick={alPlegar}>
+    <div className="cal-workers pozo">
+      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} onClick={alPlegar}>
         <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
-        {n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}
+        <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{marcha}</span>
       </button>
       {plegada ? null : (
         <ul className="cal-wlista">
@@ -256,7 +257,7 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: 
         data-cursor={cursor ? "" : undefined}
         data-activa={abierto ? "" : undefined}
         data-tipo={tipo?.tipo}
-        data-tip={globoWorker(h, it.estado)}
+        {...ayudaWorker(h, it.estado)}
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >

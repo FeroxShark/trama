@@ -7,16 +7,15 @@ import { ChevronDown, ChevronRight, History } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { MODO } from "../modo";
 import { pintorEdad } from "../tiempo";
 import { atencionItem, fin, type Item, type Rama } from "./arbol";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
-import { ficha } from "./ficha";
+import { globoWorker } from "./DetalleWorker";
 import { gruposPlanos, totalPlanas, type EntradaPlana } from "./lista-plana-logica";
-import { descartar, useIconos, useMonogramas } from "./Logo";
-import { monogramaDe, tonoRiel } from "./logo-logica";
+import { Marca } from "./Marca";
+import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
 
@@ -63,7 +62,7 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
     }
     const titulo = l.nombre || tr("lider.sesionJefe");
     return (
-      <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} style={estilo}>
+      <li key={e.clave} className="lp-fila" data-proyecto={e.proyecto} style={estilo}>
         <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
         <Workers
           titulo={titulo}
@@ -114,18 +113,6 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   );
 });
 
-/** El logo del proyecto o su monograma: en cada renglón y, agrupado, en el encabezado. */
-function Marca({ proyecto, nombre }: { proyecto: string; nombre: string }) {
-  const iconos = useIconos();
-  const monogramas = useMonogramas();
-  const src = iconos?.[proyecto];
-  return (
-    <span className="lp-proy" aria-hidden="true">
-      {src ? <img src={src} alt="" draggable={false} onError={() => descartar(proyecto)} /> : monogramaDe(monogramas, proyecto, nombre)}
-    </span>
-  );
-}
-
 function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
   return (
     <>
@@ -147,7 +134,7 @@ const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, 
   const esf = esfuerzoDe(l.modelo, l.effort);
   const tip = [titulo, tr("ficha.proyecto", { v: nombre }), l.modelo ? tr("ficha.modelo", { v: `${l.modelo}${esf ? ` · ${esf.nivel}` : ""}` }) : null].filter(Boolean).join("\n");
   return (
-    <div className="lp-chat">
+    <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
         <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
       </button>
@@ -165,7 +152,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
   const at = atencionItem(it, resueltos);
   const palabra = at === "fallo" ? tr("fila.chipFallo") : at === "decision" ? tr("barra.chipDecidir") : t ? (t.tipo === "term" ? (h.commits > 0 ? tr("riel.res.integrar") : null) : t.tipo === "trab" ? null : textoEstado(h, it.estado)) : (cierreDe(it.estado) ?? null);
   const titulo = h.titulo || tareaDe(h);
-  const tip = [titulo, h.tarea !== titulo ? h.tarea : null, palabra, ficha(h, MODO.maquina)].filter(Boolean).join("\n");
+  const tip = [globoWorker(h, it.estado), tr("ficha.proyecto", { v: nombre })].join("\n");
   const marca = at ?? (t && (t.tipo === "fallo" || t.tipo === "trabado" || t.tipo === "nec" || t.tipo === "falta") ? t.tipo : undefined);
   return (
     <div className="lp-chat">

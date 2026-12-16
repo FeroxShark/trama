@@ -40,34 +40,37 @@
   gap: var(--esp-1-5);
 }
 
-/* La isla: sin relleno propio (lo da `.isla`), así el botón del chat ocupa toda su cara y el clic cae en cualquier parte. */
+/* El chat y el pozo son hermanos: la selección tiñe sólo el botón que se abrió. */
 .cal-isla {
   display: flex;
-  min-height: 3.5rem;
   flex-direction: column;
-  padding: 0;
-  overflow: hidden;
+  gap: var(--esp-1);
+  min-width: 0;
 }
-.cal-abrir {
+.cal-isla > .cal-abrir {
   display: flex;
-  min-height: 3.5rem;
+  min-height: max(44px, 3.5rem);
   flex-direction: column;
   justify-content: center;
   gap: var(--esp-1);
   width: 100%;
   min-width: 0;
   padding: var(--esp-2) var(--esp-3);
-  border: 0;
-  border-radius: inherit;
-  background: none;
+  margin: 0;
+  user-select: auto;
   color: var(--texto);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: background-color var(--t-snappy);
 }
-.cal-abrir:hover {
-  background: var(--capa-hover);
+@media (hover: hover) {
+  .cal-abrir.isla:hover {
+    background-color: color-mix(in srgb, var(--isla-relleno) 94%, var(--texto));
+  }
+  .cal-abrir.isla-elegida:hover {
+    background-color: color-mix(in srgb, var(--isla-elegida) 94%, var(--texto));
+  }
 }
 .cal-abrir:focus-visible,
 .cal-wtog:focus-visible,
@@ -115,7 +118,7 @@
   color: var(--texto-2);
 }
 
-/* Renglón 2: el punto del proyecto, su nombre y la marca del modelo. */
+/* Renglón 2: el logo del proyecto, su nombre y la marca del modelo. */
 .cal-r2 {
   display: flex;
   align-items: center;
@@ -124,12 +127,8 @@
   color: var(--texto-3);
   font-size: var(--letra-4);
 }
-.cal-punto {
-  flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-radius: 50%;
-  background: var(--h, var(--texto));
+.cal-r2 .lp-proy {
+  width: clamp(20px, 1.375rem, 22px);
 }
 .cal-proy {
   flex: 0 1 auto;
@@ -143,11 +142,18 @@
   flex: none;
 }
 
-/* Los workers de su líder, adentro de la isla: un renglón «3 workers» que se pliega y debajo uno por worker. */
-.cal-workers {
+/* La sangría vincula el pozo con el chat. El borde queda quieto al entrar con el puntero o el teclado. */
+.cal-workers.pozo {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  padding: 0 var(--esp-2) var(--esp-2);
+  margin-left: var(--esp-3);
+  padding: var(--esp-1);
+  border-color: var(--contorno-isla);
+  border-radius: var(--r-md);
+}
+.lp-fila .cal-workers {
+  margin-block: var(--esp-1);
 }
 .cal-wtog {
   display: flex;
@@ -155,19 +161,17 @@
   gap: var(--esp-1-5);
   width: 100%;
   min-height: 1.75rem;
-  padding: 0 var(--esp-1);
+  padding: 0 var(--esp-1-5);
   border: 0;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   background: none;
-  color: var(--texto-3);
+  color: var(--texto-2);
   font: inherit;
-  font-size: var(--letra-4);
+  font-size: var(--letra-3);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
-}
-.cal-wtog:hover {
-  background: var(--capa-hover);
-  color: var(--texto-2);
 }
 .cal-chev {
   flex: none;
@@ -176,53 +180,51 @@
 .cal-wtog[aria-expanded="false"] .cal-chev {
   transform: rotate(-90deg);
 }
-.cal-w + .cal-w {
-  border-top: 1px solid var(--contorno-isla);
+.cal-wlista {
+  display: grid;
+  gap: var(--esp-1-5);
+  margin-top: var(--esp-1);
 }
 .cal-w {
-  display: block;
+  min-width: 0;
 }
-/* El botón comparte clase con la fila de la lista (`wbtn`: el cursor del teclado lo busca por ahí); acá se le sacan sus medidas. */
+/* El botón comparte clase con la fila de la lista (`wbtn`: el cursor del teclado lo busca por ahí). */
 .cal-wlista .cal-wbtn {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--esp-2);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: 44px;
   margin: 0;
-  padding: var(--esp-1) var(--esp-1);
-  border-radius: var(--r-xs);
-  color: var(--texto-3);
+  padding: var(--esp-1-5) var(--esp-2);
+  border-radius: var(--r-sm);
+  background: var(--control-relleno);
+  box-shadow: var(--isla-luz);
   font: inherit;
-  font-size: var(--letra-4);
   cursor: pointer;
+  transition: background-color var(--t-snappy);
 }
-.cal-wlista .cal-wbtn:hover {
-  background: var(--capa-hover);
-  color: var(--texto-2);
+@media (hover: hover) {
+  .cal-wtog:hover {
+    background-color: var(--control-relleno);
+  }
+  .cal-wlista .cal-wbtn:hover {
+    background-color: var(--control-realce);
+  }
+}
+.cal-wlista .cal-wbtn[data-cursor] {
+  background-color: var(--control-realce);
 }
 .cal-wlista .cal-wbtn[data-activa] {
-  background: var(--isla-elegida);
-  color: var(--texto);
+  background-color: var(--isla-elegida);
+  box-shadow: inset 0 0 0 1px var(--isla-borde-activo);
 }
 .cal-wlista .cal-wbtn[data-activa] .dw-nombre {
-  font-weight: 600;
+  font-weight: 700;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cal-abrir,
+  .cal-isla > .cal-abrir,
+  .cal-wlista .cal-wbtn,
   .cal-chev {
     transition: none;
   }
-}
-
-/* El botón de la isla comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
-.cal-isla > .cal-abrir.wbtn {
-  width: 100%;
-  margin-left: 0;
-  padding: var(--esp-2) var(--esp-3);
-  user-select: auto;
 }
 
 /* Los botones que salen con el hover (Integrar, Archivar…) de un chat suelto o de un worker: a la derecha del renglón 1, donde se va el estado. */
@@ -262,14 +264,28 @@
 }
 /* Con los botones a la vista el estado les cede el lugar. */
 .cal-isla:has(> .acc):is(:hover, :focus-within) .cal-est,
-.cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) :is(.dw-estado, .dw-tiempo) {
+.cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) .dw-tiempo {
   visibility: hidden;
 }
 
-/* Con los dedos, el renglón «N workers» y cada worker miden 44 px como mínimo. */
-@media (pointer: coarse) {
-  .cal-wtog,
-  .cal-wlista .cal-wbtn {
-    min-height: 2.75rem;
+/* Las acciones ocupan su propio ancho. No tapan ni el título ni los avisos. */
+.cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+  background: var(--control-realce);
+}
+.lista .cal-w:is(:hover, :focus-within, :has(> .wbtn[data-cursor])) > .acc {
+  position: static;
+  padding-right: var(--esp-1);
+}
+.cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) .cal-wbtn {
+  min-width: 0;
+  background: none;
+}
+/* En el celular, 44 px incluso con la letra chica. */
+@media (pointer: coarse), (max-width: 35rem) {
+  .cal-wtog {
+    min-height: 44px;
   }
 }

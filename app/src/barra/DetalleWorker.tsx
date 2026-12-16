@@ -1,25 +1,52 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
 import { useMemo } from "react";
-import { CircleAlert, Hand, Hourglass } from "lucide-react";
+import { CircleAlert, Layers } from "lucide-react";
+import { tituloTarea } from "../../electron/titulo-tarea";
 import type { Estado, Hilo } from "../datos/contrato";
 import { useCompactando } from "../hilo/compactando";
 import { t } from "../i18n";
-import { MODO } from "../modo";
-import { duracion, pintorDura } from "../tiempo";
+import { duracionFina, pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { ficha } from "./ficha";
+import { marcaModelo } from "../ui/marca-modelo";
+import { Glifo, glifoDe } from "./Glifo";
 import { cierre, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./detalle-worker.css";
 
-export function globoWorker(h: Hilo, estado: Estado, maquina = h.maquina ?? MODO.maquina) {
+const linea = (texto: string) => texto.replace(/\s+/g, " ").trim();
+const tituloDe = (h: Hilo) => linea(h.titulo || tituloTarea(h.tarea) || tareaDe(h));
+
+/** El brief puede venir con saltos o aplastado. El encargo completo se lee en la vista del worker. */
+function extracto(tarea: string, titulo: string) {
+  const objetivo = /(?:^|\s)(?:objetivo|goal)\s*:\s*/i.exec(tarea);
+  const pedido = objetivo ? tarea.slice(objetivo.index + objetivo[0].length) : tarea.replace(/^\s*(?:t[ií]tulo|title)\s*:[^\n]*/i, "");
+  let texto = linea(pedido.split(/\s(?:contexto|context|archivos|files|listo cuando|done when|c[oó]mo verificar|how to verify|no tocar|do not touch)\s*:/i, 1)[0]);
+  if (texto.toLowerCase().startsWith(titulo.toLowerCase())) texto = texto.slice(titulo.length).replace(/^[\s:.,–—-]+/, "");
+  return texto.length > 140 ? texto.slice(0, 139).trimEnd() + "…" : texto;
+}
+
+export function globoWorker(h: Hilo, estado: Estado, ahora = Date.now() / 1000) {
+  const titulo = tituloDe(h);
+  const tipo = tipoDe(h, estado)?.tipo;
+  const tiempo = (tipo === "trab" || tipo === "trabado") && h.inicio > 0
+    ? pintorDura(h.inicio)(ahora).texto
+    : tipo !== "cola" && h.duracion_s != null ? duracionFina(h.duracion_s) : null;
+  const commits = h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null;
+  const marca = marcaModelo(h.modelo, h.effort);
   return [
-    h.titulo && h.titulo !== h.tarea ? h.titulo : null,
-    tareaDe(h),
-    textoEstado(h, estado) ?? cierre(estado),
-    h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null,
-    ficha(h, maquina),
+    titulo,
+    extracto(h.tarea, titulo),
+    [textoEstado(h, estado) ?? cierre(estado), tiempo, commits].filter(Boolean).join(" · "),
+    [marca?.nombre, marca?.esfuerzo].filter(Boolean).join(" · "),
   ].filter(Boolean).join("\n");
+}
+
+/** Al entrar, actualizá la duración sin repintar cada fila en cada tic. */
+export function ayudaWorker(h: Hilo, estado: Estado) {
+  const actualizar = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    currentTarget.dataset.tip = globoWorker(h, estado);
+  };
+  return { "data-tip": globoWorker(h, estado), onPointerEnter: actualizar, onFocus: actualizar };
 }
 
 export function DetalleWorker({ h, estado }: { h: Hilo; estado: Estado }) {
@@ -28,17 +55,22 @@ export function DetalleWorker({ h, estado }: { h: Hilo; estado: Estado }) {
   const cola = tipo === "cola";
   const corre = tipo === "trab" || tipo === "trabado";
   const compacta = useCompactando(corre ? h.id : null);
-  const reloj = useMemo(() => corre && h.inicio > 0 ? pintorDura(h.inicio) : null, [corre, h.inicio]);
-  const Icono = cola ? Hourglass : tipo === "nec" || tipo === "falta" ? Hand : tipo === "fallo" || tipo === "trabado" ? CircleAlert : null;
+  const inicio = compacta ?? h.inicio;
+  const reloj = useMemo(() => corre && inicio > 0 ? pintorDura(inicio) : null, [corre, inicio]);
   return (
     <span className="dw" data-tipo={tipo}>
-      <span className="dw-nombre" data-titulo="">{h.titulo || tareaDe(h)}</span>
-      <span className="dw-estado">
-        {tipo === "trab" ? <Girando size={13} strokeWidth={2} /> : Icono ? <Icono size={13} strokeWidth={2} aria-hidden /> : null}
-        {compacta !== null ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
+      <span className="dw-ico" aria-hidden="true">
+        {tipo === "trabado" ? <CircleAlert size={16} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
+          compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
       </span>
-      <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
-      {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s ? <span className="dw-tiempo">{duracion(h.duracion_s)}</span> : null}
+      <span className="dw-nombre" data-titulo="">{tituloDe(h)}</span>
+      <span className="dw-datos">
+        <span className={tipo === "trab" && compacta === null ? "sr-only" : "dw-estado"}>
+          {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
+        </span>
+        <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
+      </span>
+      {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
       {cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
     </span>
   );

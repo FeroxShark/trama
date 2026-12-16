@@ -33,7 +33,8 @@ export function mostrarTip(el: Element) {
   // `data-tip-abajo`: siempre debajo (una barra pegada al borde de arriba, como la del visor de imágenes).
   const abajo = el.hasAttribute("data-tip-abajo") || arriba < 4;
   t.style.setProperty("--x", `${Math.round(x)}px`);
-  t.style.setProperty("--y", `${Math.round(abajo ? r.bottom + 6 : arriba)}px`);
+  const y = Math.max(4, Math.min(abajo ? r.bottom + 6 : arriba, innerHeight - t.offsetHeight - 4));
+  t.style.setProperty("--y", `${Math.round(y)}px`);
   t.dataset.visible = "";
 }
 

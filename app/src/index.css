@@ -3475,6 +3475,14 @@ html[data-titulo-nativo] #root::after {
   color: var(--blanco);
 }
 
+/* Los globos de Misión también pueden traer un encargo con saltos y palabras largas. */
+.apoyo-tip {
+  overflow-wrap: anywhere;
+}
+.apoyo-tip:has(+ .ms-worker) {
+  white-space: pre-line;
+}
+
 /* --- Tooltip (src/barra/tooltip.ts) --------------------------------------- */
 #tip {
   position: fixed;
@@ -3488,8 +3496,12 @@ html[data-titulo-nativo] #root::after {
   color: var(--texto-2);
   font-size: var(--letra-4);
   line-height: 1.4;
-  /* Un renglón, salvo que el texto traiga saltos (la ficha de un worker). */
-  white-space: pre;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(0.98);
@@ -6069,11 +6081,6 @@ summary.sis-div-t:hover,
     max-width: none;
   }
   /* Nada más ancho que la pantalla. */
-  #tip {
-    max-width: calc(100vw - 0.5rem);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
   .cmenu {
     max-width: calc(100vw - 1rem);
   }
