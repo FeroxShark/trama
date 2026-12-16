@@ -95,7 +95,7 @@ test("la caja no bloquea los selectores por un turno en curso", () => {
 
 // El bug del selector que iba y volvía sin parar (Compactar con Haiku y seguir con Fable, 2026-11-24: 241 `set_model` en 9 s):
 // la caja seguía cada eco del servidor y le devolvía lo seguido. Simulación: la caja manda sólo lo elegido acá y los ecos llegan tarde.
-const { elegidoAca, llegaServidor } = await import("../src/hilo/pendiente.ts");
+const { elegidoAca, estadoInicialCaja, llegaServidor } = await import("../src/hilo/pendiente.ts");
 type Sel = { modelo: string; effort: string };
 const H: Sel = { modelo: "claude-haiku-5-5", effort: "max" };
 const F: Sel = { modelo: "claude-fable-5-2", effort: "high" };
@@ -215,4 +215,15 @@ test("salir a otro chat y volver conserva el esfuerzo/modelo pendiente (p. ej. H
   const ini3 = estadoInicialCaja("sid-h", hXHigh);
   assert.deepEqual(ini3.caja, hXHigh);
   assert.equal(ini3.s.propio, null);
+});
+
+test("la ventana abierta antes de que llegue la lista toma el modelo del líder, no se queda con el de por defecto", () => {
+  const porDefecto = { modelo: "claude-opus-5-5", effort: "xhigh" };
+  const delLider = { modelo: "claude-fable-5-2", effort: "high" };
+  const { caja, s } = estadoInicialCaja("sid-reinicio", null);
+  assert.equal(caja, null);
+  assert.deepEqual(llegaServidor(porDefecto, s, delLider), { caja: delLider, s: { visto: delLider, propio: null } });
+  // Lo que la persona sí eligió antes de que llegara no se pisa.
+  const elegido = { modelo: "claude-sonnet-5-5", effort: "high" };
+  assert.deepEqual(llegaServidor(elegido, elegidoAca(s, elegido), delLider).caja, elegido);
 });

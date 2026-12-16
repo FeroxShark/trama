@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Chat: when Trama reopens, the selector takes the model the chat was using; sometimes it stayed on the default one and offered to switch. The model-switch notice is clearer.
+
 ## 0.3.68
 
 - Sidebar: the list order now offers **By project**: “Earlier” shows chats grouped by project and each group can be folded.

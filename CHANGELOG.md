@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Chat: al reabrir Trama, el selector toma el modelo con el que venía el chat; a veces quedaba en el de por defecto y ofrecía cambiar. El aviso de cambio de modelo se entiende mejor.
+
 ## 0.3.68
 
 - Barra: en el orden de la lista se puede elegir **Por proyecto**: «Anteriores» muestra los chats agrupados por proyecto y cada grupo se pliega.

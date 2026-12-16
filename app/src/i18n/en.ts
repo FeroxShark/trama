@@ -172,7 +172,7 @@ export const en = {
   "resumen.cortada1": "1 stopped",
   "resumen.cortadas": "{n} stopped",
   "hz.d.enCarpeta": "in {e}",
-  "aviso.cambiar": "Switching to {modelo} rereads the whole conversation",
+  "aviso.cambiar": "Your next message goes to {modelo} and rereads the whole chat",
   "aviso.tokens": ": ~{k} k tokens of your limit",
   "aviso.volver": "Back to {modelo}",
   "aviso.compactarYCambiar": "Compact and switch",

@@ -167,7 +167,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "resumen.cortada1": "1 cortada",
   "resumen.cortadas": "{n} cortadas",
   "hz.d.enCarpeta": "en {e}",
-  "aviso.cambiar": "Cambiar a {modelo} relee toda la conversación",
+  "aviso.cambiar": "El próximo mensaje va con {modelo} y relee todo el chat",
   "aviso.tokens": ": ~{k} k tokens de tu límite",
   "aviso.volver": "Volver a {modelo}",
   "aviso.compactarYCambiar": "Compactar y cambiar",

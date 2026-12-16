@@ -40,8 +40,11 @@ export function llegaServidor(caja: Seleccion, s: Seguimiento, nuevo: Seleccion)
   if (igual(nuevo, s.visto)) return { caja, s };
   if (s.propio) return { caja, s: { visto: nuevo, propio: igual(nuevo, s.propio) ? null : s.propio } };
   const antes = s.visto;
-  const modelo = seguirServidor(caja.modelo, antes?.modelo, nuevo.modelo);
-  const effort = caja.modelo === antes?.modelo ? seguirServidor(caja.effort, antes.effort, nuevo.effort) : caja.effort;
+  // Todavía no se sabía nada del servidor (la ventana se abrió en el chat antes de que llegara la lista): lo que muestra la caja es el
+  // modelo por defecto, no una elección. Sin esto, al reiniciar un chat de Fable quedaba en Opus y avisaba que cambiar relee todo (2026-12-16).
+  if (!antes) return { caja: nuevo, s: { visto: nuevo, propio: null } };
+  const modelo = seguirServidor(caja.modelo, antes.modelo, nuevo.modelo);
+  const effort = caja.modelo === antes.modelo ? seguirServidor(caja.effort, antes.effort, nuevo.effort) : caja.effort;
   return { caja: { modelo, effort }, s: { visto: nuevo, propio: null } };
 }
 
