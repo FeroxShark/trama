@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.66
 
 - **Piel nueva, «Islas»:** cada chat y cada panel es una isla redondeada con contorno, los controles llevan borde, los campos van hundidos y las opciones son cápsulas. El texto es más claro y hay aire entre un chat y otro.
 - **Ventana translúcida** (Ajustes, sólo Linux por ahora): el fondo del escritorio se ve a través de los paneles.

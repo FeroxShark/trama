@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.66
 
 - **New skin, “Islands”:** every chat and every panel is a rounded island with an outline, controls have a border, fields are sunken and options are capsules. Text is brighter and there is air between one chat and the next.
 - **Translucent window** (Settings, Linux only for now): the desktop wallpaper shows through the panels.
