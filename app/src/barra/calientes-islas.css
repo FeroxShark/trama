@@ -177,8 +177,8 @@
 .cal-wtog[aria-expanded="false"] .cal-chev {
   transform: rotate(-90deg);
 }
-.cal-wlista {
-  padding-left: var(--esp-4);
+.cal-w + .cal-w {
+  border-top: 1px solid var(--contorno-isla);
 }
 .cal-w {
   display: block;
@@ -193,7 +193,7 @@
   width: 100%;
   min-height: 1.75rem;
   margin: 0;
-  padding: 0 var(--esp-1);
+  padding: var(--esp-1-5) var(--esp-1);
   border-radius: var(--r-xs);
   color: var(--texto-3);
   font: inherit;
@@ -208,31 +208,9 @@
   background: var(--isla-elegida);
   color: var(--texto);
 }
-.cal-wlista .cal-wbtn[data-activa] .cal-wn {
+.cal-wlista .cal-wbtn[data-activa] .dw-nombre {
   font-weight: 600;
 }
-.cal-wn {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cal-we {
-  flex: none;
-  white-space: nowrap;
-}
-/* Lo que pide algo o falló resalta con su palabra, no sólo con el color. */
-.cal-wbtn[data-tipo="nec"] .cal-we,
-.cal-wbtn[data-tipo="falta"] .cal-we {
-  color: var(--aviso);
-  font-weight: 600;
-}
-.cal-wbtn[data-tipo="fallo"] .cal-we {
-  color: var(--critico);
-  font-weight: 600;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cal-abrir,
   .cal-chev {
@@ -285,11 +263,11 @@
 }
 /* Con los botones a la vista el estado les cede el lugar. */
 .cal-isla:has(> .acc):is(:hover, :focus-within) .cal-est,
-.cal-w:has(> .acc):is(:hover, :focus-within) .cal-we {
+.cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) :is(.dw-estado, .dw-tiempo) {
   visibility: hidden;
 }
 
-/* Con los dedos, el renglón «N workers» y cada worker miden 44 px (el mínimo del dedo; en el escritorio quedan de 28). */
+/* Con los dedos, el renglón «N workers» y cada worker miden 44 px como mínimo. */
 @media (pointer: coarse) {
   .cal-wtog,
   .cal-wlista .cal-wbtn {

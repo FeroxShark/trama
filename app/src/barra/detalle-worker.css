@@ -1,0 +1,44 @@
+/* El título se puede partir. El esfuerzo y el tiempo tienen un segundo renglón propio. */
+.dw {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+.dw-nombre {
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.dw-estado {
+  display: inline-flex;
+  gap: var(--esp-1);
+  align-items: center;
+  justify-self: end;
+}
+.dw[data-tipo="trab"] .dw-estado {
+  color: var(--tinta-acento);
+}
+.dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) .dw-estado {
+  color: var(--aviso);
+}
+.dw[data-tipo="fallo"] .dw-estado {
+  color: var(--critico);
+}
+.dw-tiempo {
+  grid-column: 2;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+.dw-motivo {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}

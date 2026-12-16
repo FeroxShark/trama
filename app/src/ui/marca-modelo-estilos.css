@@ -71,7 +71,7 @@
 }
 /* Compacto y sin lugar (la columna de Chats a 340 px o menos): la palabra queda en el tooltip y en el `aria-label`. Se mide la columna
    acoplada (un contenedor), no el ancho guardado de la barra: éste ya no dice cuánto mide la lista. */
-@container (max-width: 21.25rem) {
+@container (max-width: 340px) {
   .acople-panel-cuerpo .lista .marca-modelo[data-tam="compacto"] .mm-palabra {
     display: none;
   }

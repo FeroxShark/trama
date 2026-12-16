@@ -145,7 +145,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {enVivo && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
         </span>
         {/* Con qué modelo, dónde corre y lo demás: en el tooltip (`ficha`). */}
-        <span className="l2" data-tip={[titulo, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n")}>
+        <span className="l2" data-tip={[titulo, h.tarea !== titulo ? h.tarea : null, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n")}>
           {/* La máquina va acá y no con el título: con la frase tierna, `.l1` baja lo que sigue a una línea recortada. */}
           {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
           {/* Sin poder mandarle nada, el lugar del modelo (queda en el tooltip) es del aviso: el título no se aplasta. */}

@@ -2,7 +2,7 @@
 // con Contexto en la misma columna y una línea de cupo al pie.
 // El armado es puro (mision-logica.ts); la bitácora llega por datos/sesion.ts.
 import { memo, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, CircleSlash, FolderOpen, Hand, Hourglass, LoaderCircle, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleHelp, FolderOpen, Hand, LoaderCircle, PanelRightClose, Moon, TriangleAlert, Zap, ShieldQuestion } from "lucide-react";
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuentePaneles } from "../datos/paneles";
 import { useTableroVivo } from "../datos/tablero-vivo";
@@ -26,7 +26,7 @@ import { enCurso, suscribir } from "../hilo/vivo";
 import { fuente } from "../datos/fuente";
 import { Visor } from "../hilo/Imagenes";
 import { urlDe } from "../hilo/adjuntos";
-import { MarcaModelo } from "../ui/MarcaModelo";
+import { DetalleWorker, globoWorker } from "../barra/DetalleWorker";
 import { PanelContexto } from "./PanelContexto";
 import "./mision.css";
 
@@ -362,7 +362,7 @@ function Contenido({
     () => enCurso(lider.id),
   );
   const [verHechas, setVerHechas] = useState(false);
-  const [verWorkers, setVerWorkers] = useState(false);
+  const [verWorkers, setVerWorkers] = useState(true);
   const [visor, setVisor] = useState<number | null>(null);
   const idTareas = useId();
   const idWorkers = useId();
@@ -507,7 +507,7 @@ function Contenido({
               {marcha.length ? (
                 <span data-s="marcha">
                   <LoaderCircle size={14} strokeWidth={2} aria-hidden />
-                  {t("mision.workers.corriendo", { n: marcha.length })}
+                  {t(marcha.some((m) => m.estado !== "trabajando") ? "mision.workers.activos" : "mision.workers.corriendo", { n: marcha.length })}
                 </span>
               ) : null}
               {marcha.length && mision.terminados ? <span aria-hidden="true">·</span> : null}
@@ -521,7 +521,7 @@ function Contenido({
             </button>
             <ul id={idListaWorkers} className="ms-lista-workers" hidden={!verWorkers || marcha.length === 0}>
               {marcha.map((m) => (
-                <WorkerEnMarcha key={m.h.id} m={m} ahora={ahora} alAbrir={() => alAbrirHilo(m.h.id)} />
+                <WorkerEnMarcha key={m.h.id} m={m} alAbrir={() => alAbrirHilo(m.h.id)} />
               ))}
             </ul>
           </section>
@@ -590,36 +590,14 @@ function Recortable({ texto }: { texto: string }) {
   );
 }
 
-const MARCHA = {
-  trabajando: { icono: LoaderCircle, clave: null },
-  colgado: { icono: TriangleAlert, clave: "mision.worker.colgado" },
-  cola: { icono: Hourglass, clave: "mision.worker.cola" },
-  frenado: { icono: CircleSlash, clave: "mision.worker.frenado" },
-} as const;
-
-/** Un worker corriendo: su nombre, su marca de modelo (logo, nombre, barritas) y desde cuándo. */
-function WorkerEnMarcha({ m, ahora, alAbrir }: { m: Marcha; ahora: number; alAbrir: () => void }) {
+function WorkerEnMarcha({ m, alAbrir }: { m: Marcha; alAbrir: () => void }) {
   const { h } = m;
-  const e = MARCHA[m.estado];
-  const Icono = e.icono;
-  const nombre = h.titulo || h.tarea || t("comun.arrancando");
-  const meta = [
-    e.clave ? t(e.clave) : null,
-    m.estado !== "cola" && h.inicio ? escribirTramo(tramo(ahora - h.inicio)) : null,
-    h.commits ? t(h.commits === 1 ? "mision.worker.commit" : "mision.worker.commits", { n: h.commits }) : null,
-  ].filter(Boolean);
+  const estado = m.estado === "cola" ? "trabajando" : m.estado === "frenado" ? "murio" : m.estado;
   return (
     <li>
-      <Tooltip texto={nombre}>
-        <button type="button" className="ms-worker isla" data-s={m.estado} onClick={alAbrir}>
-          <Icono size={14} strokeWidth={2} aria-hidden />
-          <span className="ms-worker-texto">
-            <span className="ms-tit">{nombre}</span>
-            <span className="ms-meta">
-              <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" />
-              {meta.length ? <span>{meta.join(" · ")}</span> : null}
-            </span>
-          </span>
+      <Tooltip texto={globoWorker(h, estado)}>
+        <button type="button" className="ms-worker" data-s={m.estado} onClick={alAbrir}>
+          <DetalleWorker h={h} estado={estado} />
         </button>
       </Tooltip>
     </li>

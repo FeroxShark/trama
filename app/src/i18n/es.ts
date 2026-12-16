@@ -4746,6 +4746,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "mision.tarea.marcaHecha": "hecha {t}",
   "mision.tareas.mas": "{n} más",
   "mision.workers": "Workers",
+  "mision.workers.activos": "{n} activos",
   "mision.workers.corriendo": "{n} corriendo",
   "mision.workers.terminado": "{n} terminado",
   "mision.workers.terminados": "{n} terminados",

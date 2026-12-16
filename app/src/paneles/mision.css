@@ -401,54 +401,19 @@
 .ms-workers[aria-expanded="true"] .ms-workers-flecha {
   transform: rotate(180deg);
 }
-.ms-lista-workers {
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-2);
-}
-.ms-lista-workers[hidden] {
-  display: none;
+.ms-lista-workers > li + li {
+  border-top: 1px solid var(--contorno-isla);
 }
 .ms .ms-worker {
-  display: grid;
   width: 100%;
-  grid-template-columns: 1rem minmax(0, 1fr);
-  align-items: start;
-  gap: var(--esp-2);
-  padding: var(--esp-2) var(--esp-3);
+  padding: var(--esp-2) var(--esp-1);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
   transition: background var(--t-snappy);
 }
 .ms-worker:hover {
   background: var(--control-realce);
-}
-.ms-worker > svg {
-  margin-top: 0.1875rem;
-  color: var(--acento);
-}
-.ms-worker[data-s="colgado"] > svg {
-  color: var(--aviso);
-}
-.ms-worker[data-s="frenado"] > svg,
-.ms-worker[data-s="cola"] > svg {
-  color: var(--txt-4);
-}
-.ms-worker-texto {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--esp-1);
-}
-.ms-worker .ms-tit {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.ms-worker .ms-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-2);
 }
 
 /* --- Hecho en este chat: las imágenes en miniaturas de 112×70, dos filas de tres --- */

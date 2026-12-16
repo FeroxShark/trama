@@ -10,13 +10,14 @@ import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { Pintor } from "../reloj";
+import { pintorDura } from "../tiempo";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { esfuerzoDe } from "./esfuerzo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type Suelto } from "./calientes-logica";
 import { tonoRiel } from "./logo-logica";
-import { cierre as cierreDe, Reloj, tareaDe, tipoDe } from "./piezas";
+import { DetalleWorker, globoWorker } from "./DetalleWorker";
+import { Reloj, tareaDe, tipoDe } from "./piezas";
 import "./calientes-islas.css";
 
 type Props = {
@@ -103,8 +104,8 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
   useIdioma();
   const h = x.item.h;
   const titulo = h.titulo || tareaDe(h);
-  const esfuerzo = esfuerzoDe(h.modelo, h.effort);
-  const tip = [titulo, tr("ficha.proyecto", { v: nombre }), h.modelo ? tr("ficha.modelo", { v: `${h.modelo}${esfuerzo ? ` · ${esfuerzo.nivel}` : ""}` }) : null].filter(Boolean).join("\n");
+  const tip = globoWorker(h, x.item.estado);
+  const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
   return (
     <li className={abierto ? "cal-isla cal-suelta isla-elegida" : "cal-isla cal-suelta isla"} data-estado={x.estado} data-fila={h.id} style={{ "--h": tonoRiel(x.proyecto) } as CSSProperties}>
       <button
@@ -120,13 +121,15 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
           <span className="cal-tit-chat" data-titulo="">
             {titulo}
           </span>
-          <Estado estado={x.estado} />
+          {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
         </span>
         <span className="cal-r2">
           <span className="cal-punto" aria-hidden="true" />
           <span className="cal-proy">{nombre}</span>
           {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" /> : null}
+          {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
         </span>
+        {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
       </button>
       {acciones?.(x.item)}
     </li>
@@ -233,7 +236,6 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: 
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
-  const palabra = tipo?.texto ?? cierreDe(it.estado) ?? "";
   return (
     <li data-fila={h.id} className="cal-w">
       <button
@@ -242,13 +244,11 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: 
         data-cursor={cursor ? "" : undefined}
         data-activa={abierto ? "" : undefined}
         data-tipo={tipo?.tipo}
+        data-tip={globoWorker(h, it.estado)}
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <span className="cal-wn" data-titulo="">
-          {h.titulo || tareaDe(h)}
-        </span>
-        <span className="cal-we">{palabra}</span>
+        <DetalleWorker h={h} estado={it.estado} />
       </button>
       {acciones?.(it)}
     </li>

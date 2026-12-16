@@ -4760,6 +4760,7 @@ export const en = {
   "mision.tarea.marcaHecha": "done {t}",
   "mision.tareas.mas": "{n} more",
   "mision.workers": "Workers",
+  "mision.workers.activos": "{n} active",
   "mision.workers.corriendo": "{n} running",
   "mision.workers.terminado": "{n} finished",
   "mision.workers.terminados": "{n} finished",

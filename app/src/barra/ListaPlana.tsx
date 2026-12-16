@@ -13,6 +13,7 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { pintorEdad } from "../tiempo";
 import { atencionItem, fin, type Item, type Rama } from "./arbol";
+import { MarcaModelo } from "../ui/MarcaModelo";
 import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { ficha } from "./ficha";
@@ -135,7 +136,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
   const at = atencionItem(it, resueltos);
   const palabra = at === "fallo" ? tr("fila.chipFallo") : at === "decision" ? tr("barra.chipDecidir") : t ? (t.tipo === "term" ? (h.commits > 0 ? tr("riel.res.integrar") : null) : t.tipo === "trab" ? null : textoEstado(h, it.estado)) : (cierreDe(it.estado) ?? null);
   const titulo = h.titulo || tareaDe(h);
-  const tip = [titulo, palabra, ficha(h, MODO.maquina)].filter(Boolean).join("\n");
+  const tip = [titulo, h.tarea !== titulo ? h.tarea : null, palabra, ficha(h, MODO.maquina)].filter(Boolean).join("\n");
   const marca = at ?? (t && (t.tipo === "fallo" || t.tipo === "trabado" || t.tipo === "nec" || t.tipo === "falta") ? t.tipo : undefined);
   return (
     <div className="lp-chat">
@@ -149,6 +150,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
         onClick={() => alAbrir(h.id)}
       >
         <Renglon titulo={titulo} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
+        <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
       </button>
       {acciones}
     </div>

@@ -85,6 +85,16 @@
   user-select: auto;
   transition: background-color var(--t-snappy);
 }
+.lp-fila .lp-abrir.wbtn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--esp-1);
+}
+.lp-abrir.wbtn .marca-modelo {
+  grid-column: 1 / -1;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+}
 .lp-fila .lp-abrir:hover,
 .lp-fila .lp-abrir[data-cursor] {
   background: var(--capa-hover);
