@@ -182,12 +182,25 @@
 .ms-flecha {
   flex: none;
   color: var(--txt-4);
+  /* Cerrada, apunta hacia el costado por donde sale la tarjeta; abierta a mano, hacia abajo. Sin mouse: abajo, y arriba si está abierta. */
+  transform: rotate(var(--giro, 0deg));
+  transition: transform 250ms ease-out;
 }
 .ms-bloque:is(:hover, [data-abierto]) .ms-flecha {
   color: var(--acento);
 }
-.ms-bloque[data-abierto] .ms-flecha.lucide-chevron-down {
-  transform: rotate(180deg);
+.ms-bloque[data-flecha="izquierda"] {
+  --giro: 90deg;
+}
+.ms-bloque[data-flecha="derecha"] {
+  --giro: -90deg;
+}
+.ms-bloque[data-flecha="abajo"][data-fijada] {
+  --giro: 180deg;
+}
+.ms-bloque[data-fijada][data-flecha="izquierda"],
+.ms-bloque[data-fijada][data-flecha="derecha"] {
+  --giro: 0deg;
 }
 /* Lo que se toca adentro del resumen va por encima del blanco del bloque. */
 .ms .ms-bloque .ms-res-turno button,
@@ -243,6 +256,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* La tarea que se muestra se lee en hasta dos renglones; el ícono se alinea con el primero. */
+.ms-res-tarea {
+  align-items: flex-start;
+}
+.ms-res-tarea > svg {
+  margin-top: 0.1875rem;
+}
+.ms-res-tarea .ms-res-texto {
+  display: -webkit-box;
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .ms-res-estado {
   flex: none;
@@ -366,10 +394,20 @@
 .ms-tarjeta[data-en-lugar] .ms-sec > h4 {
   display: none;
 }
+/* Abierta en el lugar (a mano o sin mouse), se despliega en 250 ms: sube y aparece. */
+.ms-tarjeta[data-en-lugar] {
+  animation: ms-abre 250ms ease-out;
+}
 @keyframes ms-tarjeta-entra {
   from {
     opacity: 0;
     translate: var(--ms-desde, 0.375rem) 0;
+  }
+}
+@keyframes ms-abre {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
   }
 }
 
@@ -401,6 +439,10 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+/* Las tareas de la tarjeta, hasta tres renglones. */
+.ms-recorte-t[data-renglones="3"] {
+  -webkit-line-clamp: 3;
 }
 .ms .ms-recorte[aria-expanded="true"] .ms-recorte-t {
   display: block;
@@ -779,12 +821,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ms-tarea,
-  .ms-tarjeta {
+  .ms-tarjeta,
+  .ms-tarjeta[data-en-lugar] {
     animation: none;
   }
   .ms-bloque {
     transition: none;
   }
+  .ms-flecha,
   .ms-barra i,
   .ms-workers-flecha,
   .ms-worker,

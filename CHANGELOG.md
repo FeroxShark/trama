@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - **Los chats del celular se ven en Trama:** los que manejás con Remote Control salen en su proyecto, con un ícono de celular, y se leen en vivo, también los mensajes que les manda otro chat. Para escribirles, seguís desde el celular.
+- **Misión: bloques que quedan abiertos:** tocar el título o la flecha de Tu turno, Tareas, Workers, Imágenes o Contexto lo deja abierto hacia abajo, dentro del panel, y la flecha gira; otro toque lo cierra, y queda recordado entre reinicios. Pasar el mouse sigue mostrando la tarjeta al costado. Las tareas se leen en hasta dos renglones (en la tarjeta, hasta tres).
 
 ## 0.3.69
 

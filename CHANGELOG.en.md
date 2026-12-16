@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Phone chats show up in Trama:** the ones you run with Remote Control appear in their project, with a phone icon, and can be read live, including messages another chat sends them. To write to them, continue on your phone.
+- **Mission: blocks that stay open:** tapping the title or arrow of Your turn, Tasks, Workers, Images or Context leaves it open downward, inside the panel, and the arrow turns; another tap closes it, and it is remembered across restarts. Hovering still shows the card to the side. Tasks read in up to two lines (in the card, up to three).
 
 ## 0.3.69
 
