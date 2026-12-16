@@ -124,6 +124,7 @@ export const en = {
   "lider.cerrar": "Close leader",
   "lider.cortarCerrar": "Stop and close?",
   "lider.dormido": "asleep: writing to it resumes it",
+  "lider.phDormido": "Asleep: write to resume it",
   "lider.nuevoSub": "Claude Code in the folder you pick, without asking for permissions",
   "lider.vacio": "Whatever you write is its first message.",
   "lider.label": "Message to the leader",

@@ -266,9 +266,11 @@
   font-family: var(--font-mono);
 }
 
-/* ---- La línea de lo que cambia del líder (caché, subagentes, dormido): chips calmos ---- */
+/* ---- La línea de lo que cambia del líder (caché, subagentes, si cayó): chips calmos ---- */
 .hilo .lider-linea {
   align-items: center;
+  /* Lo que se desplaza abajo se corta acá: que no quede pegado a un chip. */
+  padding-bottom: var(--esp-1-5);
   gap: var(--esp-1-5);
 }
 .hilo .lider-linea:empty {

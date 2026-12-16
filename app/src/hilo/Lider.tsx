@@ -1618,7 +1618,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
 
   return (
     <>
-      {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes, si duerme o cayó). Un líder nuevo no tiene nada. */}
+      {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
       {l ? (
         <div className="lider-linea" data-desliza>
           {enCabecera ? null : !ocupado && cache ? (
@@ -1627,7 +1627,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             <CacheSinTtl modelo={l.modelo} />
           ) : null}
           {l.subagentes ? <ChipSubagentes n={l.subagentes} clave={l.id} /> : null}
-          {app && !l.vivo && !l.caido ? <span className="tenue">{tr("lider.dormido")}</span> : null}
           {l.caido ? <Tooltip texto={l.motivo}><span tabIndex={l.motivo ? 0 : undefined} className={l.caido === "murio" ? "c-fallo" : "tenue"}>{tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado")}</span></Tooltip> : null}
         </div>
       ) : null}
@@ -1784,7 +1783,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               readOnly={cajaSoloLectura}
               // Con el dedo, enfocar abre el teclado y tapa lo que se vino a leer: se toca la caja.
               autoFocus={!MODO.captura && !esTactil()}
-              placeholder={ocupado ? tr("lider.phOcupado") : l ? tr("vista.ph") : tr("lider.ph")}
+              // Que esté dormido se dice acá, donde se le escribe: un cartel arriba de la conversación tapaba los mensajes.
+              placeholder={ocupado ? tr("lider.phOcupado") : l ? tr(app && !l.vivo && !l.caido ? "lider.phDormido" : "vista.ph") : tr("lider.ph")}
               onChange={(e) => escribir(e.target.value, e.target.selectionStart)}
               // El cursor se mueve con las flechas o el mouse, sin tecla que cambie el texto: el menú sigue al token.
               onSelect={(e) => {

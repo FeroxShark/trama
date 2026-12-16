@@ -120,6 +120,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "lider.cerrar": "Cerrar líder",
   "lider.cortarCerrar": "¿Cortar y cerrar?",
   "lider.dormido": "dormido: escribirle lo retoma",
+  "lider.phDormido": "Dormido: escribile y se retoma",
   "lider.nuevoSub": "Claude Code en la carpeta que elijas, sin pedir permisos",
   "lider.vacio": "Lo que le escribas es su primer mensaje.",
   "lider.label": "Mensaje al líder",
