@@ -3,6 +3,12 @@
 ## Unreleased
 
 - Sidebar: the list order now offers **By project**: “Earlier” shows chats grouped by project and each group can be folded.
+- **Leader status always in view:** what it is doing and for how long, on a fixed line above the composer. A message the engine already received no longer says it is on its way.
+- **Workers with their details:** short name, model, effort, time and whether they are waiting, in the sidebar and in Mission.
+- Islands: more light and tone over dark desktops, and full chat names next to the project logo.
+- Translucent window: the chat in the middle is almost solid, so a colorful wallpaper doesn't stain the text; transparency shows in the columns.
+- Mission: arranged in sections, with the full question next to its answer.
+- Phone: the chat title and the follow-up use two lines, and a long press on a chat or worker row opens its menu.
 
 ## 0.3.67
 

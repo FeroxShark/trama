@@ -3,6 +3,12 @@
 ## Sin publicar
 
 - Barra: en el orden de la lista se puede elegir **Por proyecto**: «Anteriores» muestra los chats agrupados por proyecto y cada grupo se pliega.
+- **Estado del líder siempre a la vista:** qué está haciendo y hace cuánto, en una línea fija sobre la caja de escribir. Un mensaje que el motor ya recibió deja de decir que está en camino.
+- **Workers con sus datos:** nombre corto, modelo, esfuerzo, tiempo y si esperan, en la barra y en Misión.
+- Islas: más luz y tono sobre escritorios oscuros, y los nombres de los chats enteros junto al logo del proyecto.
+- Ventana translúcida: el chat del centro queda casi sólido, así un fondo de colores no mancha el texto; la transparencia se nota en las columnas.
+- Misión: ordenada por secciones, con la pregunta completa junto a su respuesta.
+- Celular: el título del chat y el seguimiento usan dos líneas, y mantener apretada la fila de un chat o un worker abre su menú.
 
 ## 0.3.67
 

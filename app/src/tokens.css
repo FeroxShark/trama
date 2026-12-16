@@ -297,10 +297,10 @@
   --gap-islas: 0.875rem; /* entre paneles y al borde de la ventana: 14 */
   --lienzo: var(--fondo); /* el fondo de la ventana (html, body, raíz y .app): liso; con vidrio, transparente */
 }
-/* El texto necesita un piso de contraste si atrás aparece una ventana blanca. En el centro dejamos ver un poco más del fondo. */
+/* El texto necesita un piso de contraste si atrás aparece una ventana blanca. El centro va casi sólido: con un fondo de colores, las manchas ensucian el texto del chat. */
 :root[data-vidrio="si"] {
   --tinte-panel: color-mix(in srgb, var(--cristal) 68%, transparent);
-  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 64%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 88%, transparent);
   --tinte-panel-fijo: color-mix(in srgb, var(--cristal) 93%, transparent);
   --tinte-hilo: transparent;
   --lienzo: transparent;
