@@ -132,9 +132,14 @@ function claveDe(texto) {
   const m = moldes.find((m) => m.re.test(v) && m.letras >= v.replace(/[^\p{L}]/gu, "").length * 0.4);
   return m?.clave ?? null;
 }
+/** Los medidores (contadores, duraciones, fechas cortas) también son de la interfaz: «14», «1 m 30 s», «16/12». */
+const MEDIDOR = /^(?=.*\d)[\d\s.,:/%+-]+(?:(?:ms|m|s|h|d|k|min|MB|GB|px)(?![\p{L}])[\d\s.,:/%+-]*)*$/u;
 const claveDeHallazgo = (h) => {
   for (const t of h.textos) {
-    const k = claveDe(t) ?? t.split(" · ").map(claveDe).find(Boolean);
+    if (MEDIDOR.test(t)) return "medidor";
+    // Un texto armado con partes («a · b», «Corrió 3 comandos, leyó un archivo»): con « · » alcanza una; con comas, todas.
+    const comas = t.split(", ");
+    const k = claveDe(t) ?? t.split(" · ").map(claveDe).find(Boolean) ?? (comas.length > 1 && comas.every(claveDe) ? claveDe(comas[0]) : null);
     if (k) return k;
   }
   return null;
@@ -201,10 +206,23 @@ function medir(ajenos) {
     // Un renglón apretado (line-height 1) deja asomar unos píxeles del alto de la fuente sin cortar ninguna letra.
     const margenY = Math.max(2, renglon * 0.25);
     const textos = [...nodos.map((n) => n.textContent), el.textContent];
+    // Una palabra partida al medio («OpenCod/e») también se lee cortada.
+    buscar: for (const n of nodos) {
+      for (const m of n.textContent.matchAll(/\p{L}{4,24}/gu)) {
+        rango.setStart(n, m.index);
+        rango.setEnd(n, m.index + m[0].length);
+        const tops = [...rango.getClientRects()].filter((r) => r.width > 0.5).map((r) => r.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > renglon * 0.5 && !/[\/\\_.@:~]/.test(n.textContent)) {
+          anotar(el, textos, 0, "palabra partida");
+          break buscar;
+        }
+      }
+    }
     let libreX = false; // hay un scroll horizontal en el medio: de ahí para afuera no se corta en x
     let libreY = false;
     let caja = false; // ya se miró la primera caja visible que lo contiene
     let suelto = null; // position del último salido del flujo: los overflow de en medio no lo recortan
+    let flota = false; // puesto aparte (absolute/fixed): asomar de la caja de su padre es a propósito
     let cortado = false;
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
       const cs = getComputedStyle(e);
@@ -234,7 +252,7 @@ function medir(ajenos) {
           break;
         }
         const visible = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderBottomWidth) > 0 || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(cs.backgroundColor) || e.tagName === "BUTTON";
-        if (!caja && visible && e !== document.body) {
+        if (!caja && !flota && visible && e !== document.body) {
           caja = true;
           const sx = !libreX && cs.overflowX === "visible" ? Math.max(u.r - b.right, b.left - u.l) : 0;
           const sy = !libreY && cs.overflowY === "visible" ? Math.max(u.b - b.bottom, b.top - u.t) : 0;
@@ -243,7 +261,10 @@ function medir(ajenos) {
         if (cs.overflowX === "auto" || cs.overflowX === "scroll") { libreX = true; u = { ...u, l: Math.max(u.l, l), r: Math.min(u.r, r) }; }
         if (cs.overflowY === "auto" || cs.overflowY === "scroll") { libreY = true; u = { ...u, t: Math.max(u.t, t), b: Math.min(u.b, d) }; }
       }
-      if (cs.position === "absolute" || cs.position === "fixed") suelto = cs.position;
+      if (cs.position === "absolute" || cs.position === "fixed") {
+        suelto = cs.position;
+        flota = true;
+      }
     }
     if (!cortado && !libreX) {
       const falta = Math.max(u.r - innerWidth, -u.l);

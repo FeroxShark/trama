@@ -686,7 +686,8 @@
 .med-fila {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 1), minmax(min-content, 1fr));
+  column-gap: var(--esp-0-5);
   row-gap: var(--esp-1);
 }
 .med {
@@ -1082,7 +1083,8 @@
   height: calc(var(--alto-capsula) - 2px);
   font-size: var(--letra-3);
   min-width: 0;
-  flex: 1 1 0;
+  /* Cada tramo parte de lo que mide su palabra: en partes iguales, la más larga terminaba en «…» con lugar de sobra al lado. */
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--esp-1);
   margin: 0;
@@ -1120,8 +1122,23 @@
   flex: none;
   margin-left: auto;
 }
-/* Sin lugar cede la palabra (queda en el nombre accesible y en el globo), nunca el número. */
-@container riel-res (max-width: 310px) {
+/* Sin lugar ceden primero los íconos; recién después la palabra (queda en el nombre accesible y en el globo), nunca el número.
+   En rem: crecen con el tamaño de letra, igual que las palabras. */
+@container riel-res (max-width: 21.5rem) {
+  .riel[data-marco] .riel-r {
+    justify-content: center;
+  }
+  .riel[data-marco] .riel-r > svg {
+    display: none;
+  }
+  .riel[data-marco] .riel-r > b {
+    margin-left: 0;
+  }
+}
+@container riel-res (max-width: 16.5rem) {
+  .riel[data-marco] .riel-r > svg {
+    display: block;
+  }
   .riel[data-marco] .riel-r {
     justify-content: center;
   }
