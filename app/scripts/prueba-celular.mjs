@@ -57,7 +57,8 @@ async function abrir(env, maquinas = null) {
   writeFileSync(path.join(tmp, "settings.json"), JSON.stringify({ autoCompactWindow: 200_000 }));
   writeFileSync(path.join(tmp, "plan"), "max\n");
   writeFileSync(path.join(tmp, "CLAUDE.md"), "");
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  // Igual que en prueba-acciones: la guardia aísla la prueba de la sesión gráfica.
+  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "400", // segundos hasta que la app se cierra sola: la barra en cuatro anchos tarda más de 90
