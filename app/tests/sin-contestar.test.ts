@@ -1,0 +1,296 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, origenDe,
+  textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
+} from "../electron/sin-contestar.ts";
+import { tareasDeFondo } from "../src/hilo/fondo-logica.ts";
+
+const MIN = 60_000;
+
+/** Reloj falso: `pasar` adelanta el tiempo y corre lo vencido, en orden. */
+function mundo(o: { mirado?: Partial<Mirado> | null; config?: Partial<ConfigSinContestar>; falla?: () => boolean; disco?: { json: string | null } } = {}) {
+  let ahora = 1_000_000_000_000;
+  let n = 0;
+  const relojes = new Map<number, { en: number; f: () => void }>();
+  const enviados: Aviso[] = [];
+  const intentos: number[] = [];
+  const logs: string[] = [];
+  const disco = o.disco ?? { json: null as string | null };
+  const config: ConfigSinContestar = { ...CONFIG_SIN_CONTESTAR, panel: "http://panel.test", ...o.config };
+  let mirado: Mirado | null =
+    o.mirado === null ? null : { lider: "Líder A", proyecto: "trama", cacheVence: 123, ocupado: false, workers: 0, fondo: false, cola: false, ultimo: { rol: "assistant", texto: "¿**Sigo** con esto?" }, ...o.mirado };
+  const deps: DepsSinContestar = {
+    ahora: () => ahora,
+    poner: (ms, f) => (relojes.set(++n, { en: ahora + ms, f }), n),
+    soltar: (h) => void relojes.delete(h as number),
+    config: async () => config,
+    mirar: async () => mirado,
+    enviar: async (_panel, a) => {
+      intentos.push(ahora);
+      if (o.falla?.()) throw new Error("HTTP 500");
+      enviados.push(a);
+    },
+    origen: () => "pc",
+    guardar: (json) => (disco.json = json),
+    log: (l) => logs.push(l),
+  };
+  const asentar = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  return {
+    sc: crearSinContestar(deps),
+    enviados,
+    intentos,
+    logs,
+    disco,
+    config,
+    cambiar: (x: Partial<Mirado>) => (mirado = { ...mirado!, ...x }),
+    asentar,
+    /** La PC apagada: el tiempo pasa sin que corra nada. */
+    saltar: (ms: number) => (ahora += ms),
+    ahora: () => ahora,
+    async pasar(ms: number) {
+      const hasta = ahora + ms;
+      await asentar();
+      for (;;) {
+        const prox = [...relojes].filter(([, r]) => r.en <= hasta).sort((a, b) => a[1].en - b[1].en)[0];
+        if (!prox) break;
+        relojes.delete(prox[0]);
+        ahora = Math.max(ahora, prox[1].en);
+        prox[1].f();
+        await asentar();
+      }
+      ahora = hasta;
+    },
+  };
+}
+
+test("avisa a los 30 minutos, una sola vez, con el texto plano", async () => {
+  const m = mundo();
+  m.sc.termino("s1");
+  await m.pasar(29 * MIN);
+  assert.equal(m.enviados.length, 0);
+  await m.pasar(MIN);
+  assert.deepEqual(m.enviados, [
+    { origen: "pc", sid: "s1", turno: "s1:1000000000", lider: "Líder A", proyecto: "trama", texto: "¿Sigo con esto?", cache_vence: 123, minutos: 30 },
+  ]);
+  await m.pasar(5 * 3_600_000);
+  assert.equal(m.enviados.length, 1);
+});
+
+test("un `fin` repetido no avisa dos veces; un turno nuevo sí vuelve a avisar", async () => {
+  const m = mundo();
+  m.sc.termino("s1");
+  await m.pasar(MIN);
+  m.sc.termino("s1");
+  await m.pasar(40 * MIN);
+  m.sc.termino("s1");
+  await m.pasar(60 * MIN);
+  assert.equal(m.enviados.length, 1);
+  m.sc.cancelar("s1");
+  m.sc.termino("s1");
+  await m.pasar(30 * MIN);
+  assert.equal(m.enviados.length, 2);
+  assert.notEqual(m.enviados[0].turno, m.enviados[1].turno);
+});
+
+test("contestar antes (o cerrar) cancela", async () => {
+  const m = mundo();
+  m.sc.termino("s1");
+  await m.pasar(20 * MIN);
+  m.sc.cancelar("s1");
+  await m.pasar(60 * MIN);
+  assert.equal(m.enviados.length, 0);
+  assert.deepEqual(JSON.parse(m.disco.json!).esperas, {});
+});
+
+for (const [que, mirado] of Object.entries<Partial<Mirado>>({
+  "workers vivos": { workers: 2 },
+  "tareas de fondo vivas": { fondo: true },
+  "mensajes en cola": { cola: true },
+  "otro turno en curso": { ocupado: true },
+  "el último mensaje es del dueño": { ultimo: { rol: "user", texto: "dale" } },
+})) {
+  test(`no avisa con ${que}`, async () => {
+    const m = mundo({ mirado });
+    m.sc.termino("s1");
+    await m.pasar(3 * 3_600_000);
+    assert.equal(m.enviados.length, 0);
+  });
+}
+
+test("sin saber de los workers espera a saberlo", async () => {
+  const m = mundo({ mirado: { workers: null } });
+  m.sc.termino("s1");
+  await m.pasar(31 * MIN);
+  assert.equal(m.enviados.length, 0);
+  m.cambiar({ workers: 0 });
+  await m.pasar(2 * MIN);
+  assert.equal(m.enviados.length, 1);
+});
+
+test("una pregunta sin contestar avisa con la pregunta, aunque el turno siga y haya workers", async () => {
+  const m = mundo({ mirado: { ocupado: true, workers: 1 } });
+  m.sc.pregunto("s1", "¿Publico la versión?");
+  await m.pasar(30 * MIN);
+  assert.equal(m.enviados[0].texto, "¿Publico la versión?");
+});
+
+test("sin dirección o apagado no manda nada", async () => {
+  for (const config of [{ panel: "" }, { activo: false }]) {
+    const m = mundo({ config });
+    m.sc.termino("s1");
+    await m.pasar(60 * MIN);
+    assert.equal(m.intentos.length, 0);
+  }
+});
+
+test("reinicio: no lo pierde, no lo repite y no avisa de turnos viejos", async () => {
+  const disco = { json: null as string | null };
+  const a = mundo({ disco });
+  a.sc.termino("s1");
+  await a.pasar(10 * MIN);
+  a.sc.parar();
+  const b = mundo({ disco });
+  b.saltar(10 * MIN);
+  await b.sc.cargar(disco.json);
+  await b.pasar(19 * MIN);
+  assert.equal(b.enviados.length, 0);
+  await b.pasar(MIN);
+  assert.equal(b.enviados.length, 1);
+  assert.equal(b.enviados[0].turno, "s1:1000000000");
+
+  const c = mundo({ disco });
+  c.saltar(31 * MIN);
+  await c.sc.cargar(disco.json);
+  await c.pasar(3_600_000);
+  assert.equal(c.enviados.length, 0);
+
+  const nuevo = mundo();
+  await nuevo.sc.cargar(null);
+  await nuevo.pasar(3_600_000);
+  assert.equal(nuevo.enviados.length, 0);
+});
+
+test("PC apagada: avisa si pasaron menos de 2 h del plazo, si no lo descarta", async () => {
+  for (const [pasado, n] of [[VENCIDO_MS - MIN, 1], [VENCIDO_MS + MIN, 0]]) {
+    const disco = { json: null as string | null };
+    const a = mundo({ disco });
+    a.sc.termino("s1");
+    await a.pasar(MIN);
+    const b = mundo({ disco });
+    b.saltar(30 * MIN + pasado);
+    await b.sc.cargar(disco.json);
+    await b.pasar(MIN);
+    assert.equal(b.enviados.length, n);
+  }
+});
+
+test("Privado: un chat que no es líder de la app no se lee ni se manda", async () => {
+  const leido: string[] = [];
+  const nada = (que: string) => () => {
+    leido.push(que);
+    throw new Error("no se lee");
+  };
+  const fuentes: Fuentes = {
+    lideres: async () => [{ sid: "s1" }, { sid: "analista", rol: "analista" }],
+    barra: nada("barra"),
+    ocupado: nada("ocupado"),
+    workers: nada("workers"),
+    subagentes: nada("subagentes"),
+    cola: nada("cola"),
+    mensajes: nada("mensajes"),
+    conProceso: nada("proceso"),
+  };
+  for (const sid of ["privado-1", "analista"]) assert.equal(await mirarLider(fuentes, sid), null);
+  assert.deepEqual(leido, []);
+  const m = mundo({ mirado: null });
+  m.sc.termino("privado-1");
+  m.sc.pregunto("privado-2", null);
+  await m.pasar(3_600_000);
+  assert.equal(m.intentos.length, 0);
+  assert.ok(!m.disco.json!.includes("privado"));
+});
+
+test("panel caído: 3 reintentos espaciados y una sola línea en el log, sin el texto", async () => {
+  const m = mundo({ falla: () => true });
+  m.sc.termino("s1");
+  await m.pasar(3_600_000);
+  assert.deepEqual(m.intentos.map((t) => t - m.intentos[0]), [0, 30_000, 150_000, 450_000]);
+  assert.equal(m.logs.length, 1);
+  assert.match(m.logs[0], /HTTP 500/);
+  assert.ok(!m.logs[0].includes("Sigo"));
+});
+
+test("contestar entre reintentos los corta", async () => {
+  const m = mundo({ falla: () => true });
+  m.sc.termino("s1");
+  await m.pasar(30 * MIN);
+  m.sc.cancelar("s1");
+  await m.pasar(3_600_000);
+  assert.equal(m.intentos.length, 1);
+});
+
+test("el envío pega en /api/trama/sin-contestar con X-Panel, y un 500 o un panel colgado fallan", async () => {
+  const pedidos: { url?: string; metodo?: string; panel?: unknown; cuerpo: string }[] = [];
+  const servidor = createServer((req, res) => {
+    let cuerpo = "";
+    req.on("data", (t) => (cuerpo += t));
+    req.on("end", () => {
+      pedidos.push({ url: req.url, metodo: req.method, panel: req.headers["x-panel"], cuerpo });
+      if (req.url!.startsWith("/colgado")) return;
+      res.statusCode = req.url!.startsWith("/roto") ? 500 : 200;
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+  const aviso: Aviso = { origen: "laptop", sid: "s1", turno: "s1:1", lider: "L", proyecto: "p", texto: "hola", cache_vence: null, minutos: 30 };
+  try {
+    await enviarAlPanel(base, aviso);
+    assert.equal(pedidos[0].url, "/api/trama/sin-contestar");
+    assert.equal(pedidos[0].metodo, "POST");
+    assert.equal(pedidos[0].panel, "1");
+    assert.deepEqual(JSON.parse(pedidos[0].cuerpo), aviso);
+    await assert.rejects(enviarAlPanel(`${base}/roto`, aviso), /HTTP 500/);
+    await assert.rejects(enviarAlPanel(`${base}/colgado`, aviso, fetch, 100));
+  } finally {
+    servidor.closeAllConnections();
+    await new Promise((ok) => servidor.close(ok));
+  }
+});
+
+test("el texto: plano, el final y hasta 300 letras", () => {
+  assert.equal(textoPlano("## Listo\n\n- **uno** y [el enlace](http://x.test)\n```js\nx()\n```\n¿Sigo?"), "Listo uno y el enlace ¿Sigo?");
+  const t = finalDe("palabra ".repeat(100) + "final");
+  assert.ok([...t].length <= 300);
+  assert.ok(t.startsWith("…palabra") && t.endsWith("final"));
+});
+
+test("la configuración: topes de minutos y direcciones que no sirven", () => {
+  assert.equal(configSinContestar(CONFIG_SIN_CONTESTAR, { minutos: 1 }).minutos, 5);
+  assert.equal(configSinContestar(CONFIG_SIN_CONTESTAR, { minutos: 999 }).minutos, 240);
+  assert.equal(direccionPanel(" http://panel.test:8080/ "), "http://panel.test:8080");
+  for (const mala of ["panel.test", "file:///etc", "http://a:b@panel.test", "http://panel.test/?x=1"]) assert.equal(direccionPanel(mala), "");
+  const con = { ...CONFIG_SIN_CONTESTAR, panel: "http://panel.test" };
+  assert.equal(configSinContestar(con, { panel: "cualquiera" }).panel, "http://panel.test");
+  assert.equal(configSinContestar(con, { panel: "" }).panel, "");
+  assert.equal(origenDe(["ferox-laptop"], false), "laptop");
+  assert.equal(origenDe(["PC"], false), "pc");
+  assert.equal(origenDe(["pc"], true), "laptop");
+});
+
+test("las tareas de fondo se cuentan igual que en la ventana", () => {
+  const acuse = { nombre: "Bash", entrada: { command: "npm test", run_in_background: true }, resultado: { texto: "Command running in background with ID: b1. Output is being written to: /tmp/x/tasks/b1.output", error: false } };
+  const agente = { nombre: "Agent", entrada: { run_in_background: true }, resultado: { texto: "agentId: a1", error: false } };
+  const base = { i: 0, herramientas: [], ts: null, modelo: null };
+  const casos = [
+    [{ ...base, rol: "assistant" as const, texto: "", det: [acuse, agente] }],
+    [{ ...base, rol: "assistant" as const, texto: "", det: [acuse], cierres: ["b1"] }],
+    [{ ...base, rol: "assistant" as const, texto: "", det: [acuse] }, { ...base, rol: "user" as const, origen: "task-notification", texto: "<task-notification><task-id>b1</task-id></task-notification>" }],
+  ];
+  for (const c of casos) assert.equal(fondoAbierto(c as never), tareasDeFondo(c as never).length > 0);
+});

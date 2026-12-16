@@ -1,0 +1,324 @@
+// El aviso de «sin contestar»: un líder termina su turno (o hace una pregunta), el dueño no contesta en N minutos y el motor manda UN
+// aviso al panel del celular. Sin ningún modelo: un reloj y texto que ya existe. Corre en el motor, no en la ventana; el cableado está
+// en nucleo.ts y la regla entera en docs/reglas/lideres.md. Acá va lo puro, con el reloj, el envío y las lecturas inyectados: lo
+// prueba `tests/sin-contestar.test.ts`. Sin imports.
+
+export type ConfigSinContestar = { activo: boolean; minutos: number; panel: string };
+export const CONFIG_SIN_CONTESTAR: ConfigSinContestar = { activo: true, minutos: 30, panel: "" };
+export const MINUTOS_MIN = 5;
+export const MINUTOS_MAX = 240;
+/** Pasado este rato desde el plazo (la PC estuvo apagada o suspendida), el aviso ya no sirve. */
+export const VENCIDO_MS = 2 * 3_600_000;
+/** Espera antes de cada reintento si el panel no contesta. */
+export const REINTENTOS_MS = [30_000, 120_000, 300_000] as const;
+/** Sin saber si quedan workers vivos (la lista de `pa` no llegó), se vuelve a mirar en este rato. */
+export const LUEGO_MS = 60_000;
+export const TOPE_ENVIO_MS = 10_000;
+const TOPE_TEXTO = 300;
+const TOPE_PANEL = 300;
+/** Una espera guardada más vieja que esto no sirve ni para no repetir. */
+const OLVIDO_MS = 7 * 86_400_000;
+
+/** La dirección del panel, sin barra al final; "" si no es `http(s)://…`. */
+export function direccionPanel(v: unknown): string {
+  if (typeof v !== "string" || !v.trim() || v.trim().length > TOPE_PANEL) return "";
+  try {
+    const u = new URL(v.trim());
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password || u.search || u.hash) return "";
+    return u.href.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Lo guardado más lo que viene: sólo los campos válidos; los minutos, dentro de los topes. */
+export function configSinContestar(antes: ConfigSinContestar, x: unknown): ConfigSinContestar {
+  const o = (x && typeof x === "object" ? x : {}) as { activo?: unknown; minutos?: unknown; panel?: unknown };
+  return {
+    activo: typeof o.activo === "boolean" ? o.activo : antes.activo,
+    minutos: typeof o.minutos === "number" && Number.isFinite(o.minutos) ? Math.min(MINUTOS_MAX, Math.max(MINUTOS_MIN, Math.round(o.minutos))) : antes.minutos,
+    // Vacío la borra; una dirección mal escrita no pisa la que había.
+    panel: typeof o.panel === "string" ? (o.panel.trim() ? direccionPanel(o.panel) || antes.panel : "") : antes.panel,
+  };
+}
+
+/** Markdown a texto corrido: sin bloques de código, marcas ni direcciones de los enlaces. */
+export function textoPlano(md: string): string {
+  return md
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<\/?[a-zA-Z][^>]*>/g, " ")
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/^\s*\|?[\s:|-]{3,}\|?\s*$/gm, " ")
+    .replace(/(\*\*|__|~~|`|\*)/g, "")
+    .replace(/\|/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** El final del texto, hasta `tope` letras, cortado en una palabra. */
+export function finalDe(texto: string, tope = TOPE_TEXTO): string {
+  const letras = [...texto];
+  if (letras.length <= tope) return texto;
+  const cola = letras.slice(-(tope - 1)).join("");
+  const espacio = cola.indexOf(" ");
+  return "…" + (espacio >= 0 && espacio < 40 ? cola.slice(espacio + 1) : cola);
+}
+
+type MensajeFondo = {
+  rol?: string;
+  texto?: string;
+  origen?: string | null;
+  cierres?: string[];
+  det?: { nombre: string; entrada: Record<string, unknown>; resultado?: { texto: string; error?: boolean } | null }[];
+};
+// Las mismas formas que lee `tareasDeFondo` (src/hilo/fondo-logica.ts), que el motor no puede importar: un test los compara.
+const ID_BASH = /^[^\n]*?(?:running in background with ID|moved to the background \(ID): ?([\w-]+)/;
+const ID_AGENT = /\bagentId: ?([\w-]+)/;
+const CIERRE = /<task-id>\s*([^<\s]+)\s*<\/task-id>/g;
+
+/** ¿Quedó algo lanzado en segundo plano que todavía no avisó que terminó? */
+export function fondoAbierto(mensajes: readonly MensajeFondo[]): boolean {
+  const abiertas = new Set<string>();
+  for (const m of mensajes) {
+    if (m.rol === "user" && m.origen !== "human" && m.texto?.includes("<task-notification>")) for (const c of m.texto.matchAll(CIERRE)) abiertas.delete(c[1]);
+    for (const h of m.det ?? []) {
+      if (h.nombre === "TaskStop" || h.nombre === "KillShell") {
+        const id = h.entrada.task_id || h.entrada.shell_id;
+        if (typeof id === "string" && h.resultado && !h.resultado.error) abiertas.delete(id.trim());
+        continue;
+      }
+      const r = h.resultado;
+      if (!r || r.error) continue;
+      const bash = h.nombre === "Bash";
+      if (!bash && !((h.nombre === "Agent" || h.nombre === "Task") && h.entrada.run_in_background === true)) continue;
+      const id = (bash ? ID_BASH : ID_AGENT).exec(r.texto)?.[1];
+      if (id) abiertas.add(id);
+    }
+    for (const id of m.cierres ?? []) abiertas.delete(id);
+  }
+  return abiertas.size > 0;
+}
+
+/** Lo que hace falta saber de un líder en el momento de avisar. */
+export type Mirado = {
+  lider: string;
+  proyecto: string;
+  /** Epoch s, sólo si cache.ts lo sabe. */
+  cacheVence: number | null;
+  /** Está en un turno. */
+  ocupado: boolean;
+  /** Workers vivos suyos; `null`: todavía no se sabe. */
+  workers: number | null;
+  /** Tareas de fondo o subagentes vivos. */
+  fondo: boolean;
+  /** Algo en su cola de mensajes (esperando o en camino). */
+  cola: boolean;
+  /** El último mensaje con texto de la conversación. */
+  ultimo: { rol: string; texto: string } | null;
+};
+
+/** De dónde sale lo de `Mirado`; en la app, `lideres.json`, la barra, `pa` y el transcript. */
+export type Fuentes = {
+  lideres: () => Promise<readonly { sid: string; rol?: string }[]>;
+  barra: (sid: string) => Promise<{ lider: string; proyecto: string; cacheVence: number | null } | null>;
+  ocupado: (sid: string) => boolean;
+  workers: (sid: string) => Promise<number | null>;
+  subagentes: (sid: string) => Promise<boolean>;
+  cola: (sid: string) => boolean;
+  mensajes: (sid: string) => Promise<readonly MensajeFondo[]>;
+  /** ¿Tiene proceso? Sin él no queda nada de fondo vivo. */
+  conProceso: (sid: string) => boolean;
+};
+
+/**
+ * Lo de un líder, o `null` si no es un líder de la app. Los chats de Privado no están en `lideres.json` (viven en su bóveda): de ellos no
+ * se lee ni el nombre ni el texto. Tampoco el analista de Ramas ni uno cerrado o archivado (ya salieron de la lista).
+ */
+export async function mirarLider(f: Fuentes, sid: string): Promise<Mirado | null> {
+  if (!(await f.lideres()).some((l) => l.sid === sid && l.rol !== "analista")) return null;
+  const barra = await f.barra(sid);
+  if (!barra) return null;
+  const mensajes = await f.mensajes(sid);
+  const ultimo = mensajes.findLast((m) => m.texto?.trim() && (m.rol === "assistant" || m.rol === "user"));
+  return {
+    ...barra,
+    ocupado: f.ocupado(sid),
+    workers: await f.workers(sid),
+    fondo: f.conProceso(sid) && (fondoAbierto(mensajes) || (await f.subagentes(sid))),
+    cola: f.cola(sid),
+    ultimo: ultimo ? { rol: ultimo.rol!, texto: ultimo.texto! } : null,
+  };
+}
+
+export type Aviso = {
+  origen: "pc" | "laptop";
+  sid: string;
+  turno: string;
+  lider: string;
+  proyecto: string;
+  texto: string;
+  cache_vence: number | null;
+  minutos: number;
+};
+
+/** El POST al panel, con 10 s de tope. El error lleva sólo el estado HTTP o el código de red: nunca lo mandado. */
+export async function enviarAlPanel(panel: string, aviso: Aviso, pedir: typeof fetch = fetch, topeMs = TOPE_ENVIO_MS): Promise<void> {
+  const r = await pedir(`${panel}/api/trama/sin-contestar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Panel": "1" },
+    body: JSON.stringify(aviso),
+    redirect: "error",
+    signal: AbortSignal.timeout(topeMs),
+  });
+  await r.body?.cancel().catch(() => {});
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+}
+
+/** `laptop` si la máquina se llama así o (Linux) tiene batería; si no, `pc`. */
+export function origenDe(nombres: readonly string[], conBateria: boolean): "pc" | "laptop" {
+  return conBateria || nombres.some((n) => /laptop|notebook|port[aá]til/i.test(n)) ? "laptop" : "pc";
+}
+
+/** Lo que se guarda de cada líder que espera: nada del chat salvo la pregunta que hizo. */
+type Espera = { turno: string; desde: number; pide?: boolean; pregunta?: string; avisado?: boolean; intentos?: number; proximo?: number };
+
+export type DepsSinContestar = {
+  /** Epoch ms. */
+  ahora: () => number;
+  poner: (ms: number, f: () => void) => unknown;
+  soltar: (reloj: unknown) => void;
+  config: () => Promise<ConfigSinContestar>;
+  mirar: (sid: string) => Promise<Mirado | null>;
+  enviar: (panel: string, aviso: Aviso) => Promise<void>;
+  origen: () => "pc" | "laptop";
+  guardar: (json: string) => unknown;
+  log: (linea: string) => void;
+};
+
+export function crearSinContestar(d: DepsSinContestar) {
+  const esperas = new Map<string, Espera>();
+  const relojes = new Map<string, unknown>();
+  const enVuelo = new Set<Espera>();
+
+  const guardar = () => void d.guardar(JSON.stringify({ version: 1, esperas: Object.fromEntries(esperas) }));
+  function soltar(sid: string) {
+    if (relojes.has(sid)) d.soltar(relojes.get(sid));
+    relojes.delete(sid);
+  }
+  function poner(sid: string, ms: number) {
+    soltar(sid);
+    relojes.set(sid, d.poner(Math.max(0, ms), () => {
+      relojes.delete(sid);
+      void disparar(sid).catch((e) => d.log(`no se pudo revisar la espera: ${String((e as Error)?.name ?? "error")}`));
+    }));
+  }
+  async function programar(sid: string) {
+    const e = esperas.get(sid);
+    if (!e || e.avisado) return soltar(sid);
+    const { minutos } = await d.config();
+    if (esperas.get(sid) !== e) return;
+    poner(sid, Math.max(e.desde + minutos * 60_000, e.proximo ?? 0) - d.ahora());
+  }
+  function quitar(sid: string) {
+    soltar(sid);
+    if (esperas.delete(sid)) guardar();
+  }
+
+  async function disparar(sid: string) {
+    const e = esperas.get(sid);
+    if (!e || e.avisado || enVuelo.has(e)) return;
+    enVuelo.add(e);
+    try {
+      await avisar(sid, e);
+    } finally {
+      enVuelo.delete(e);
+    }
+  }
+
+  async function avisar(sid: string, e: Espera) {
+    const cfg = await d.config();
+    if (esperas.get(sid) !== e) return;
+    const plazo = e.desde + cfg.minutos * 60_000;
+    if (d.ahora() < Math.max(plazo, e.proximo ?? 0)) return programar(sid);
+    if (d.ahora() > plazo + VENCIDO_MS || !cfg.activo || !cfg.panel) return quitar(sid);
+    const m = await d.mirar(sid);
+    if (esperas.get(sid) !== e) return;
+    if (!m || m.cola) return quitar(sid);
+    // Con una pregunta abierta el turno sigue y lo frena el dueño, haya o no workers: sólo un turno terminado mira lo demás.
+    if (!e.pide) {
+      if (m.ocupado || m.fondo || (m.workers ?? 0) > 0 || m.ultimo?.rol === "user") return quitar(sid);
+      if (m.workers === null) {
+        e.proximo = d.ahora() + LUEGO_MS;
+        return programar(sid);
+      }
+    }
+    const texto = finalDe(textoPlano(e.pregunta ?? m.ultimo?.texto ?? ""));
+    if (!texto) return quitar(sid);
+    try {
+      await d.enviar(cfg.panel, {
+        origen: d.origen(),
+        sid,
+        turno: e.turno,
+        lider: m.lider,
+        proyecto: m.proyecto,
+        texto,
+        cache_vence: m.cacheVence,
+        minutos: Math.round((d.ahora() - e.desde) / 60_000),
+      });
+      e.avisado = true;
+      delete e.proximo;
+    } catch (err) {
+      e.intentos = (e.intentos ?? 0) + 1;
+      if (e.intentos > REINTENTOS_MS.length) {
+        e.avisado = true;
+        d.log(`no se pudo avisar al panel (turno ${e.turno}, ${e.intentos} intentos): ${String((err as Error)?.message ?? "error").slice(0, 80)}`);
+      } else e.proximo = d.ahora() + REINTENTOS_MS[e.intentos - 1];
+    }
+    if (esperas.get(sid) !== e) return;
+    guardar();
+    await programar(sid);
+  }
+
+  function empezar(sid: string, extra: Pick<Espera, "pide" | "pregunta">) {
+    const antes = esperas.get(sid);
+    // El mismo turno avisado dos veces (un `fin` repetido): sin un mensaje o un turno nuevo en el medio no vuelve a empezar.
+    if (antes && !antes.pide && !extra.pide) return;
+    const desde = d.ahora();
+    esperas.set(sid, { turno: `${sid}:${Math.floor(desde / 1000)}`, desde, ...extra });
+    guardar();
+    void programar(sid);
+  }
+
+  return {
+    /** Terminó un turno. */
+    termino: (sid: string) => empezar(sid, {}),
+    /** Quedó una pregunta o un permiso sin contestar (el turno sigue abierto). `pregunta`: su texto, si es una pregunta. */
+    pregunto: (sid: string, pregunta: string | null) => empezar(sid, { pide: true, ...(pregunta ? { pregunta: finalDe(textoPlano(pregunta)) } : {}) }),
+    /** Entró un mensaje, arrancó otro turno, contestó lo que se le pedía, o se cerró o archivó. */
+    cancelar: quitar,
+    /** Cambiaron los minutos. */
+    reprogramar: () => Promise.all([...esperas.keys()].map(programar)).then(() => {}),
+    /** Lo guardado antes de reiniciar. Lo que ya se anotó en esta vida gana; sin archivo no hay nada viejo que avisar. */
+    async cargar(json: string | null) {
+      let j: { version?: unknown; esperas?: unknown };
+      try {
+        j = JSON.parse(json ?? "");
+      } catch {
+        return;
+      }
+      if (j?.version !== 1 || !j.esperas || typeof j.esperas !== "object") return;
+      for (const [sid, x] of Object.entries(j.esperas as Record<string, Espera>)) {
+        if (esperas.has(sid) || typeof x?.turno !== "string" || typeof x.desde !== "number" || d.ahora() - x.desde > OLVIDO_MS) continue;
+        esperas.set(sid, x);
+        await programar(sid);
+      }
+    },
+    parar() {
+      for (const sid of [...relojes.keys()]) soltar(sid);
+    },
+  };
+}
+
+export type SinContestar = ReturnType<typeof crearSinContestar>;
