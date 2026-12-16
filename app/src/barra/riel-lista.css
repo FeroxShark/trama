@@ -1219,6 +1219,7 @@
   font-size: var(--letra-2);
 }
 .riel[data-marco] .med-nombre {
+  width: min-content;
   font-size: var(--letra-2);
   line-height: 1.15;
   white-space: normal;

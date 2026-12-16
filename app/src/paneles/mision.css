@@ -291,7 +291,7 @@
   display: grid;
   place-items: center;
   background: var(--velo);
-  color: #fff;
+  color: var(--blanco);
   font-size: var(--letra-5);
   font-weight: 600;
 }
