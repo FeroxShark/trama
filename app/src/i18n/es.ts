@@ -1541,6 +1541,9 @@ export const es: { [K in keyof typeof en]: string } = {
   "pregunta.respuestaDecision": "Mi respuesta a la DECISION del worker: {respuesta}",
   "pregunta.escribi": "o escribí tu respuesta",
   "pregunta.elegiste": "Elegiste: {respuesta}",
+  "pregunta.elegida": "elegida",
+  "pregunta.noContestada": "No se contestó",
+  "pregunta.opciones": "Opciones",
   "main.respuestasRaras": "faltan respuestas",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Tablero",

@@ -9,13 +9,14 @@
 // ExitPlanMode) y los slash commands que dijo la sesión (el menú de "/").
 // Y la cola (electron/cola.ts, espejada en src/hilo/cola.ts): lo que el usuario manda con el líder a
 // mitad de un turno espera en el main y sale al quedar libre; acá llega lo que salió.
-import type { ComandoClaude, Estilos, EventoLider, HaceLider, Mensaje } from "../datos/contrato";
+import type { ComandoClaude, Estilos, EventoLider, HaceLider, Herramienta, Mensaje } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { enElCuadro } from "../cuadro";
 import { sinReintento, sumarAviso, type AvisoVisto } from "./avisos";
 import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, type Salida } from "./actividad-logica";
 import { lineaDeTiempo, paralelasDe, type LineaTiempo } from "./linea-tiempo";
 import { crearEspejo, type AvisoCola, type Encolado } from "./cola";
+import { HERRAMIENTA_PREGUNTAS } from "./preguntas-logica";
 
 /** El indicador: el mismo objeto mientras no cambie (la fila se suscribe sólo a esto). */
 export type Indicador = {
@@ -97,6 +98,8 @@ export type EnCurso = {
   novedad: number;
   /** La última línea de lo que devolvió el último comando (`null`: todavía no volvió; se borra al empezar otra herramienta). */
   salida: Salida | null;
+  /** Resultados que llegaron para llamadas que ya estaban en el transcript (p. ej. tras recargar la ventana a mitad de turno). */
+  resultados: Record<string, NonNullable<Herramienta["resultado"]>>;
   /** Cómo cerró el último turno (`null`: está en curso o todavía no hubo). */
   fin: FinTurno | null;
 };
@@ -125,6 +128,7 @@ const VACIO: EnCurso = {
   directos: 0,
   novedad: 0,
   salida: null,
+  resultados: {},
   fin: null,
 };
 
@@ -217,6 +221,18 @@ function cambiarPor(sid: string, ev: EventoLider) {
         const pensado = ev.pensado || e.pensando;
         const razona = e.razona || !!pensado;
         const ult = e.tanda[e.tanda.length - 1];
+        // Los resultados que llegaron antes de este mensaje (o por contestar una pregunta al toque) se pegan a su `det`.
+        const detEv = ev.det?.map((d) =>
+          d.id && !d.resultado && e.resultados[d.id]
+            ? {
+                ...d,
+                resultado:
+                  d.nombre === HERRAMIENTA_PREGUNTAS
+                    ? e.resultados[d.id]
+                    : { texto: e.resultados[d.id].texto, error: e.resultados[d.id].error, ...(e.resultados[d.id].imagenes ? { imagenes: e.resultados[d.id].imagenes } : {}) },
+              }
+            : d,
+        );
         // Los bloques del mismo mensaje van juntos, como en el transcript.
         if (ult?.rol === "assistant" && ev.mid && (ult as Mensaje & { mid?: string }).mid === ev.mid) {
           const junto = {
@@ -224,20 +240,37 @@ function cambiarPor(sid: string, ev: EventoLider) {
             texto: [ult.texto, ev.texto].filter(Boolean).join("\n"),
             ...(pensado || ult.pensado ? { pensado: [ult.pensado, pensado].filter(Boolean).join("\n\n") } : {}),
             herramientas: [...ult.herramientas, ...ev.herramientas],
-            ...(ult.det || ev.det?.length ? { det: [...(ult.det ?? []), ...(ev.det ?? [])] } : {}),
+            ...(ult.det || detEv?.length ? { det: [...(ult.det ?? []), ...(detEv ?? [])] } : {}),
           };
           return { ...e, parcial: "", pensando: "", razona, tanda: [...e.tanda.slice(0, -1), junto], avisos: sinReintento(e.avisos) };
         }
-        const m = { ...msj(e, { rol: "assistant", texto: ev.texto, herramientas: ev.herramientas, ts: new Date().toISOString(), modelo: ev.modelo, ...(ev.det?.length ? { det: ev.det } : {}), ...(pensado ? { pensado } : {}) }), mid: ev.mid };
+        const m = { ...msj(e, { rol: "assistant", texto: ev.texto, herramientas: ev.herramientas, ts: new Date().toISOString(), modelo: ev.modelo, ...(detEv?.length ? { det: detEv } : {}), ...(pensado ? { pensado } : {}) }), mid: ev.mid };
         return { ...e, parcial: "", pensando: "", razona, tanda: [...e.tanda, m], avisos: sinReintento(e.avisos) };
       }
       case "resultado": {
         // El final de lo que devolvió una herramienta: a su llamada, por id (B19).
         let k = e.tanda.length - 1;
         while (k >= 0 && !e.tanda[k].det?.some((d) => d.id === ev.id)) k--;
-        if (k < 0) return e;
+        const ts = ev.ts ?? new Date().toISOString();
+        if (k < 0) {
+          // La llamada vive en el transcript ya leído (ventana recargada a mitad de turno): se guarda aparte para pegarla en `mensajesVistos`.
+          const res = { texto: ev.texto, error: ev.error, ...(ev.imagenes ? { imagenes: ev.imagenes } : {}), ts };
+          return { ...e, resultados: { ...e.resultados, [ev.id]: res } };
+        }
         const m = e.tanda[k];
-        const det = m.det!.map((d) => (d.id === ev.id ? { ...d, resultado: { texto: ev.texto, error: ev.error, ...(ev.imagenes ? { imagenes: ev.imagenes } : {}) } } : d));
+        const det = m.det!.map((d) =>
+          d.id === ev.id
+            ? {
+                ...d,
+                resultado: {
+                  texto: ev.texto,
+                  error: ev.error,
+                  ...(ev.imagenes ? { imagenes: ev.imagenes } : {}),
+                  ...(d.nombre === HERRAMIENTA_PREGUNTAS ? { ts } : {}),
+                },
+              }
+            : d,
+        );
         // La salida de un comando es lo que la tarjeta muestra en una línea; lo que devuelve un Read o un Grep no dice nada ahí.
         const esComando = m.det!.some((d) => d.id === ev.id && d.nombre === "Bash");
         return { ...e, tanda: e.tanda.map((x, j) => (j === k ? { ...m, det } : x)), salida: esComando ? { linea: ultimaLinea(ev.texto), error: ev.error } : e.salida };
@@ -303,24 +336,46 @@ function cambiarPor(sid: string, ev: EventoLider) {
   });
 }
 
+/** Pega a las llamadas del transcript los resultados que llegaron por el stream tras recargar a mitad de turno. */
+function pegarResultados(ms: Mensaje[], rs: EnCurso["resultados"] | undefined): Mensaje[] {
+  if (!rs || !Object.keys(rs).length) return ms;
+  let cambio = false;
+  const out = ms.map((m) => {
+    if (!m.det?.some((d) => d.id && rs[d.id] && !d.resultado)) return m;
+    cambio = true;
+    return {
+      ...m,
+      det: m.det.map((d) => {
+        if (!d.id || !rs[d.id] || d.resultado) return d;
+        const r = rs[d.id];
+        return {
+          ...d,
+          resultado: d.nombre === HERRAMIENTA_PREGUNTAS ? r : { texto: r.texto, error: r.error, ...(r.imagenes ? { imagenes: r.imagenes } : {}) },
+        };
+      }),
+    };
+  });
+  return cambio ? out : ms;
+}
+
 /**
  * Lo que se ve de la conversación: lo del transcript y, detrás, lo que llegó por el stream y
  * todavía no está en él. El texto que va llegando (`parcial`) es un mensaje más del asistente, al
  * final y con el `i` que va a tener el entero: cuando ése llega lo reemplaza en su lugar (mismo
  * turno, misma key), así nunca se ve dos veces ni salta.
  */
-export function mensajesVistos(pag: { mensajes: Mensaje[]; total: number } | null, v: Pick<EnCurso, "ocupado" | "base" | "tanda" | "parcial" | "pensando"> & Partial<Pick<EnCurso, "baseSabida">>): Mensaje[] {
+export function mensajesVistos(pag: { mensajes: Mensaje[]; total: number } | null, v: Pick<EnCurso, "ocupado" | "base" | "tanda" | "parcial" | "pensando"> & Partial<Pick<EnCurso, "baseSabida" | "resultados">>): Mensaje[] {
   const ms = pag?.mensajes ?? [];
   const total = pag?.total ?? 0;
   const cubierto = !v.ocupado && total >= v.base + v.tanda.length;
-  if (cubierto && !v.parcial && !v.pensando) return ms;
+  if (cubierto && !v.parcial && !v.pensando) return pegarResultados(ms, v.resultados);
   // Respondiendo, del transcript sólo lo de antes de la tanda: lo demás ya está en ella (si un
   // mensaje de la cola salió antes de releerlo, el transcript puede traer el turno anterior y el nuevo).
   // Un turno que ya corría al abrir la vista no sabe dónde empieza: va todo el transcript leído (es de antes de lo que llega por el
   // stream, porque mientras responde no se relee) y la tanda detrás. Cortarlo en 0 escondía toda la conversación.
   const corta = !!v.ocupado && v.baseSabida !== false;
   const desde = corta ? v.base : total;
-  const previos = corta ? ms.filter((m) => m.i < desde) : ms;
+  const previos = pegarResultados(corta ? ms.filter((m) => m.i < desde) : ms, v.resultados);
   const extra: Mensaje[] = cubierto ? [] : v.tanda.map((m) => ({ ...m, i: desde + m.i }));
   if (v.parcial || v.pensando)
     extra.push({ i: desde + extra.length, rol: "assistant", texto: v.parcial, herramientas: [], ts: null, modelo: null, ...(v.pensando ? { pensado: v.pensando } : {}) });
@@ -423,7 +478,7 @@ export function enviado(sid: string, texto: string, base: number, imagenes?: Men
     const tanda = (primero ? [yo, ...e.tanda] : [...e.tanda, yo]).map((m, i) => ({ ...m, i }));
     const turno = primero ? 0 : tanda.length - 1;
     const desde = e.desde ?? ahora();
-    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, fin: null };
+    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: {}, fin: null };
     return conInd(x, { hace: { que: "pidiendo", nombre: null, detalle: null }, desde, salida: 0 });
   });
 }
@@ -473,7 +528,7 @@ export const parando = (sid: string) => cambiar(sid, (e) => ({ ...e, parando: tr
  */
 export function confirmar(sid: string, total: number, forzar = false) {
   const e = estados.get(sid);
-  if (!e || !e.tanda.length) return;
+  if (!e || (!e.tanda.length && !Object.keys(e.resultados).length)) return;
   if (e.ocupado) {
     const k = e.turno;
     if (!k || (!forzar && total < e.base + k)) return;
@@ -481,7 +536,7 @@ export function confirmar(sid: string, total: number, forzar = false) {
     return;
   }
   if (!forzar && total < e.base + e.tanda.length) return;
-  cambiar(sid, (x) => ({ ...x, tanda: [], turno: 0, parcial: "", pensando: "", base: total, baseSabida: true }));
+  cambiar(sid, (x) => ({ ...x, tanda: [], turno: 0, parcial: "", pensando: "", base: total, baseSabida: true, resultados: {} }));
 }
 
 const espejo = crearEspejo();
@@ -510,6 +565,24 @@ export const ponerModo = (sid: string, modo: string) => cambiar(sid, (e) => (e.m
 
 /** Se contestó un pedido: sale de la vista sin esperar al main. */
 export const contestado = (sid: string, id: string) => cambiar(sid, (e) => ({ ...e, pide: e.pide.filter((x) => x.id !== id) }));
+
+/**
+ * Se contestó (o descartó) una pregunta de AskUserQuestion: saca la tarjeta y anota el resultado en su llamada al instante,
+ * para que quede en el hilo sin esperar el eco del CLI (cuando llega el `tool_result` de verdad lo reemplaza en su lugar).
+ */
+export function contestarPregunta(sid: string, id: string, toolUseId: string | null, resultado: { texto: string; error: boolean }) {
+  cambiar(sid, (e) => {
+    const pide = e.pide.filter((x) => x.id !== id);
+    if (!toolUseId) return { ...e, pide };
+    const res = { texto: resultado.texto, error: resultado.error, ts: new Date().toISOString() };
+    let k = e.tanda.length - 1;
+    while (k >= 0 && !e.tanda[k].det?.some((d) => d.id === toolUseId)) k--;
+    if (k < 0) return { ...e, pide, resultados: { ...e.resultados, [toolUseId]: res } };
+    const m = e.tanda[k];
+    const det = m.det!.map((d) => (d.id === toolUseId && !d.resultado ? { ...d, resultado: res } : d));
+    return { ...e, pide, tanda: e.tanda.map((x, j) => (j === k ? { ...m, det } : x)) };
+  });
+}
 
 // Los slash commands de Claude Code (de la última sesión que los dijo; al
 // arrancar, los que recordó el main en comandos.json).

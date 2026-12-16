@@ -8,8 +8,8 @@
 // Un clic en una opción contesta; lo que se escribe en la caja mientras la tarjeta está abierta también (`responderConTexto`). Contestada,
 // queda un renglón («Elegiste: …»). Varias abiertas: una debajo de la otra, la más vieja primero, con «1 de 3». Lo puro (qué está abierto, en
 // qué orden, qué pasa al contestar) está en ./preguntas-logica.ts. La clase `pide` dentro de `.caja-zona` la usa «Responder en el chat» de Misión.
-import { memo, useEffect, useReducer, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronRight, CircleHelp, Send } from "lucide-react";
+import { Fragment, memo, useEffect, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { Check, CircleHelp, CircleSlash, Send } from "lucide-react";
 import type { Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
@@ -19,19 +19,16 @@ import type { Item } from "../datos/tablero";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
+import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { abiertasDelChat, alternar, armar, completo, contestarConTexto, dichoPor, hechasDelChat, mandaSola, NADA, quienContestaConTexto, respuesta, resumenRespondidas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type Hecha, type OpcionTarjeta, type Respondida, type Tarjeta } from "./preguntas-logica";
-import { EnLinea } from "./Texto";
+import { abiertasDelChat, alternar, armar, completo, contestarConTexto, dichoPor, mandaSola, NADA, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
-import { contestado, type Pedido } from "./vivo";
+import { contestarPregunta, type Pedido } from "./vivo";
 import "./tarjeta-pregunta.css";
 
 /** Lo elegido en cada pedido sin mandar: cambiar de líder y volver no lo pierde. */
 const elecciones = new Map<string, Eleccion[]>();
-
-/** Lo contestado al modelo, por chat: el renglón plegado sigue ahí aunque el pedido ya se haya ido. */
-const hechasModelo = new Map<string, Hecha[]>();
-const TOPE_HECHAS = 3;
 
 /** Lo que lee el modelo si el usuario no contesta (como Esc en la terminal). */
 const NO_CONTESTA = "The user declined to answer the questions.";
@@ -63,7 +60,6 @@ export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string
   const [error, setError] = useState<string | null>(null);
   const [ocupadas, setOcupadas] = useState<ReadonlySet<string>>(new Set());
   const abiertas = abiertasDelChat(tandas, items);
-  const hechas = hechasDelChat(items, hechasModelo.get(sid) ?? [], TOPE_HECHAS);
   const marcar = (clave: string, si: boolean) =>
     setOcupadas((o) => {
       const n = new Set(o);
@@ -81,13 +77,12 @@ export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string
   const enviarTanda = (tanda: Tanda, es: Eleccion[]) => {
     if (ocupadas.has(tanda.id)) return;
     marcar(tanda.id, true);
+    const answers = armar(tanda.preguntas, es);
     fuente
-      .liderPermiso(sid, tanda.id, true, undefined, armar(tanda.preguntas, es))
+      .liderPermiso(sid, tanda.id, true, undefined, answers)
       .then(() => {
         elecciones.delete(tanda.id);
-        const nuevas = tanda.preguntas.map((q, n): Hecha => ({ clave: `${tanda.id}#${n}`, pregunta: q.question, respuesta: respuesta(q, es[n]) }));
-        hechasModelo.set(sid, [...(hechasModelo.get(sid) ?? []), ...nuevas].slice(-TOPE_HECHAS));
-        contestado(sid, tanda.id);
+        contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: resultadoRespuestas(answers), error: false });
         marcar(tanda.id, false);
         repintar();
       })
@@ -103,7 +98,7 @@ export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string
       .liderPermiso(sid, tanda.id, false, NO_CONTESTA)
       .then(() => {
         elecciones.delete(tanda.id);
-        contestado(sid, tanda.id);
+        contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: NO_CONTESTA, error: true });
         marcar(tanda.id, false);
       })
       .catch((e) => {
@@ -161,15 +156,9 @@ export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string
     return () => void respondedores.delete(sid);
   }, [sid]);
 
-  if (!abiertas.length && !hechas.length) return null;
+  if (!abiertas.length) return null;
   return (
     <div className="tp-pila" data-guia="preguntas-chat">
-      {hechas.map((h) => (
-        <p key={h.clave} className="tp-hecha" title={h.pregunta}>
-          <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-          <span>{tr("pregunta.elegiste", { respuesta: h.respuesta })}</span>
-        </p>
-      ))}
       {abiertas.map((t, k) => {
         const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
         const es = tanda ? esDe(tanda) : null;
@@ -389,30 +378,53 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   );
 }
 
-/** La llamada ya contestada: "AskUserQuestion  Color: Red · Frutas: Apple, Pear"; abierta, pregunta por pregunta. */
-export const LlamadaPreguntas = memo(function LlamadaPreguntas({ nombre, rs }: { nombre: string; rs: Respondida[] }) {
+/**
+ * Una tanda de AskUserQuestion ya contestada (o descartada), como conversación en el hilo (fuera del plegado de herramientas).
+ * Con varias preguntas, un bloque por pregunta: del lado del líder, la pregunta entera y sus opciones en chico (la elegida con tilde
+ * y palabra); del lado del dueño, su respuesta como un mensaje propio con su hora.
+ */
+export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: TandaHilo }) {
   useIdioma();
-  const [abierta, setAbierta] = useState(false);
   return (
-    <div className="ll" data-abierta={abierta ? "" : undefined}>
-      <button type="button" className="ll-b" aria-expanded={abierta} onClick={() => setAbierta((a) => !a)}>
-        <ChevronRight className="ll-f" size={10} strokeWidth={2} />
-        <span className="ll-n">{nombre}</span>
-        <span className="ll-r">{resumenRespondidas(rs)}</span>
-      </button>
-      {abierta ? (
-        <div className="ll-c pq-hecho">
-          {rs.map((r) => (
-            <div key={r.question} className="pq-r">
-              <div className="pq-cab">
-                {r.header ? <span className="pq-chip">{r.header}</span> : null}
-                <span className="pq-q">{r.question}</span>
-              </div>
-              <div className="pq-a">{r.respuesta}</div>
+    <>
+      {tanda.preguntas.map((p, k) => (
+        <Fragment key={`${tanda.id}#${k}`}>
+          <section className="pq-hilo isla" data-pregunta-hilo="" aria-label={tr("pregunta.titulo")}>
+            <div className="pq-hilo-cab">
+              <CircleHelp className="tp-icono" size={17} strokeWidth={2} aria-hidden="true" />
+              <p className="pq-hilo-q">
+                <EnLinea texto={p.question} />
+              </p>
             </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
+            {p.opciones.length ? (
+              <ul className="pq-hilo-ops" aria-label={tr("pregunta.opciones")}>
+                {p.opciones.map((o) => (
+                  <li key={o.id} className="pq-hilo-op" data-elegida={o.elegida ? "" : undefined}>
+                    {o.elegida ? <Check className="pq-hilo-ok" size={12} strokeWidth={2.6} aria-hidden="true" /> : null}
+                    <span className="pq-hilo-et">{o.etiqueta}</span>
+                    {o.elegida ? <span className="pq-hilo-marca">{tr("pregunta.elegida")}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+          {p.descartada ? (
+            <div className="yo pq-resp pq-descartada" data-pregunta-descartada="">
+              <CircleSlash size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{tr("pregunta.noContestada")}</span>
+            </div>
+          ) : p.respuesta !== null ? (
+            <div className="yo pq-resp" data-pregunta-resp="">
+              <Texto texto={p.respuesta} propio />
+            </div>
+          ) : null}
+          {tanda.ts !== null && (p.descartada || p.respuesta !== null) ? (
+            <div className="hora" data-der="">
+              <span data-tip={cuandoLargo(tanda.ts)}>{cuando(tanda.ts)}</span>
+            </div>
+          ) : null}
+        </Fragment>
+      ))}
+    </>
   );
 });

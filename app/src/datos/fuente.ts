@@ -1023,7 +1023,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1046,6 +1046,121 @@ function charlaMision(sid: string): Mensaje[] {
   const c = charlaLider(sid);
   const yo: Mensaje = { i: 0, rol: "user", texto: "Rehacé las capturas al tamaño de mi monitor.", herramientas: [], ts: c[0]?.ts ?? null, modelo: null, imagenes: [210, 30, 120, 300, 60, 160].map((tono) => imagenFija(1280, 800, tono)) };
   return [yo, ...c].map((m, i) => ({ ...m, i }));
+}
+
+/** Captura `lider-preguntas` (`HILOS_VARIANTE=contestada`): un turno que sólo corrió comandos y preguntó; sigue trabajando tras la respuesta. */
+function charlaPreguntaContestada(): Mensaje[] {
+  const base = Math.floor(Date.now() / 1000) - 8 * 60;
+  return [
+    {
+      i: 0,
+      rol: "user",
+      texto: "Tengo un problema con Tailscale en el celular: a veces Immich tarda en cargar o no resuelve DNS hasta que apago y vuelvo a prender Tailscale.",
+      herramientas: [],
+      ts: new Date(base * 1000).toISOString(),
+      modelo: null,
+    },
+  ];
+}
+
+/** Captura `lider-preguntas` (`HILOS_VARIANTE=terminada`): turno terminado con herramientas previas, preguntas contestadas (única y múltiple), una descartada y respuesta final. */
+function charlaPreguntaTerminada(): Mensaje[] {
+  const base = Math.floor(Date.now() / 1000) - 12 * 60;
+  const iso = (s: number) => new Date((base + s) * 1000).toISOString();
+  const cmds = [
+    "tailscale status --json",
+    "tailscale dns status",
+    "resolvectl status",
+    "dig +short immich.feroxshark.com",
+    "ss -tulnp | grep 53",
+    "systemctl status tailscaled --no-pager",
+    "cat /etc/resolv.conf",
+    "ip route show table 52",
+    "tailscale ping --c 1 cel",
+  ];
+  const resp1 =
+    'The user answered: "¿Dónde corre el chequeo de salud?"="En el main (Recommended)", "¿Qué se muestra en la fila? La maqueta está en ~/diseno/maquetas/fila.html."="Punto rojo, Hora". Read the answers carefully.';
+  const qDesc = {
+    question: "¿Querés que también reinicie el resolver DNS del router ahora?",
+    header: "Router",
+    multiSelect: false,
+    options: [
+      { label: "Sí, reiniciar ahora", description: "Corta la red unos segundos." },
+      { label: "Dejarlo para después", description: "Sólo ajustar la configuración local." },
+    ],
+  };
+  return [
+    {
+      i: 0,
+      rol: "user",
+      texto: "Revisá cómo dejamos el chequeo de salud y el DNS de Tailscale para que no se corte en el celular.",
+      herramientas: [],
+      ts: iso(0),
+      modelo: null,
+    },
+    {
+      i: 1,
+      rol: "assistant",
+      texto: "",
+      herramientas: cmds.map((c) => `Bash: ${c}`),
+      det: cmds.map((c, k) => ({ nombre: "Bash", entrada: { command: c }, id: `toolu_pt_${k}`, resultado: { texto: "ok", error: false } })),
+      ts: iso(45),
+      modelo: "claude-opus-5-5",
+    },
+    {
+      i: 2,
+      rol: "assistant",
+      texto: "",
+      herramientas: ["AskUserQuestion"],
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          entrada: { questions: PREGUNTAS_FIJAS },
+          id: "toolu_pq_1",
+          resultado: { texto: resp1, error: false, ts: iso(180) },
+        },
+      ],
+      ts: iso(90),
+      modelo: "claude-opus-5-5",
+    },
+    {
+      i: 3,
+      rol: "assistant",
+      texto: "",
+      herramientas: ["Read: /etc/systemd/resolved.conf", "Read: /etc/tailscale/dns.json"],
+      det: [
+        { nombre: "Read", entrada: { file_path: "/etc/systemd/resolved.conf" }, id: "toolu_pr_1", resultado: { texto: "DNSStubListener=yes", error: false } },
+        { nombre: "Read", entrada: { file_path: "/etc/tailscale/dns.json" }, id: "toolu_pr_2", resultado: { texto: "{}", error: false } },
+      ],
+      ts: iso(210),
+      modelo: "claude-opus-5-5",
+    },
+    {
+      i: 4,
+      rol: "assistant",
+      texto: "",
+      herramientas: ["AskUserQuestion"],
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          entrada: { questions: [qDesc] },
+          id: "toolu_pq_2",
+          resultado: { texto: "The user declined to answer the questions.", error: true, ts: iso(260) },
+        },
+      ],
+      ts: iso(230),
+      modelo: "claude-opus-5-5",
+    },
+    {
+      i: 5,
+      rol: "assistant",
+      texto: "Listo: el chequeo corre en el main con el punto rojo y la hora en cada fila, y dejo el ajuste del router sin tocar hasta que quieras probarlo.",
+      herramientas: ["WebSearch: tailscale forwarder.go DoH"],
+      det: [{ nombre: "WebSearch", entrada: { query: "tailscale forwarder.go DoH" }, id: "toolu_pw_1", resultado: { texto: "ok", error: false } }],
+      ts: iso(380),
+      modelo: "claude-opus-5-5",
+    },
+  ];
 }
 
 /** Captura `lider-imagenes`: la charla de siempre con un pedido que trae dos capturas. */
@@ -1613,6 +1728,69 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     return;
   }
   if (escena === "preguntas") {
+    if (MODO.variante === "terminada") {
+      ev({ tipo: "estado", ocupado: false, vivo: true });
+      return;
+    }
+    if (MODO.variante === "contestada") {
+      const modelo = "claude-opus-5-5";
+      const cmds = [
+        "tailscale status --json",
+        "tailscale dns status",
+        "resolvectl status",
+        "dig +short immich.feroxshark.com",
+        "ss -tulnp | grep 53",
+        "systemctl status tailscaled --no-pager",
+        "cat /etc/resolv.conf",
+        "ip route show table 52",
+        "tailscale ping --c 1 cel",
+      ];
+      ev({
+        tipo: "mensaje",
+        mid: "f-pq-pre",
+        texto: "",
+        herramientas: cmds.map((c) => `Bash: ${c}`),
+        modelo,
+        det: cmds.map((c, k) => ({ nombre: "Bash", entrada: { command: c }, id: `toolu_pc_${k}` })),
+      });
+      cmds.forEach((_, k) => ev({ tipo: "resultado", id: `toolu_pc_${k}`, texto: "ok", error: false }));
+      const qs = [
+        {
+          question: "¿Cómo preferís resolver el acceso a Immich desde el celular?",
+          header: "Acceso",
+          multiSelect: false,
+          options: [
+            { label: "Arreglar el DNS de Tailscale (Recommended)", description: "Mantiene todo privado en la tailnet." },
+            { label: "Exponerlo con proxy inverso", description: "Acceso directo sin depender del DNS de la VPN." },
+            { label: "Usar IP directa de Tailscale", description: "Evita el resolver de nombres." },
+          ],
+        },
+        {
+          question: "¿Qué querés que verifique también mientras investigo?",
+          header: "Alcance",
+          multiSelect: true,
+          options: [
+            { label: "Split DNS", description: "Dominios internos por Tailscale." },
+            { label: "Fallback DoH", description: "Qué pasa cuando no responde el upstream." },
+            { label: "Logs del celular", description: "Errores de conectividad en Android." },
+          ],
+        },
+      ];
+      ev({
+        tipo: "mensaje",
+        mid: "f-pq-ask",
+        texto: "",
+        herramientas: ["AskUserQuestion"],
+        modelo,
+        det: [{ nombre: "AskUserQuestion", entrada: { questions: qs }, id: "toolu_pc_q" }],
+      });
+      const resp =
+        'The user answered: "¿Cómo preferís resolver el acceso a Immich desde el celular?"="Como tenemos feroxshark.com podríamos tal vez hacer una pública pero segura", "¿Qué querés que verifique también mientras investigo?"="Split DNS, Fallback DoH". Read the answers carefully.';
+      ev({ tipo: "resultado", id: "toolu_pc_q", texto: resp, error: false, ts: new Date((ahora - 4 * 60) * 1000).toISOString() });
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "WebSearch", detalle: 'tailscale forwarder.go "Only known DoH provider"' } });
+      ev({ tipo: "hace", hace: { que: "pensando", nombre: null, detalle: null } });
+      return;
+    }
     // AskUserQuestion: dos preguntas, una de varias opciones.
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
     ev({ tipo: "permiso", id: "f-preguntas", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_FIJAS, tool_use_id: "toolu_f3" });

@@ -16,6 +16,8 @@ import { partirNotaCompactar } from "./nota-compactar";
 import { TarjetaNota } from "./TarjetaNota";
 import { agrupar, type Uso } from "./herramientas";
 import { Llamada } from "./Llamada";
+import { PreguntaEnHilo } from "./Preguntas";
+import { esPreguntaDeHilo, HERRAMIENTA_PREGUNTAS, preguntasDeLlamada, type TandaHilo } from "./preguntas-logica";
 import { IconosAccion } from "./IconoAccion";
 import { MODO } from "../modo";
 import { pasoActual, type Item, type Paso } from "./turnos";
@@ -60,7 +62,9 @@ export function Hora({ ts, dura = null, der = false }: { ts: number; dura?: numb
 
 type TramoTurno = Extract<Item, { tipo: "turno" }>;
 
-/** La tarjeta de skill queda en su lugar, entre los tramos del mismo turno. */
+const turnoTienePregunta = (t: TramoTurno) => (t.orden ?? t.pasos).some((p) => p.usos.some((u) => !!preguntasDeLlamada(u.det, "")));
+
+/** La tarjeta de skill queda en su lugar, entre los tramos del mismo turno (una pregunta contestada corta la unión). */
 export function trabajoEntreSkills(items: Item[]): Map<string, TramoTurno[] | null> {
   const trabajo = new Map<string, TramoTurno[] | null>();
   let tramos: TramoTurno[] = [];
@@ -75,6 +79,7 @@ export function trabajoEntreSkills(items: Item[]): Map<string, TramoTurno[] | nu
       } else {
         tramos = [item];
       }
+      if (turnoTienePregunta(item)) tramos = [];
       entreSkills = false;
     } else if (item.tipo === "sistema" && item.s.clase === "skill") {
       entreSkills = true;
@@ -141,13 +146,27 @@ const igual = ({ t: a, vivo: va, enCurso: ca, razon: ra, fin: fa, trabajoPrevio:
   a.orden?.length === b.orden?.length &&
   a.orden?.at(-1)?.texto === b.orden?.at(-1)?.texto &&
   a.orden?.at(-1)?.usos.length === b.orden?.at(-1)?.usos.length &&
-  resultados(a) === resultados(b);
+  resultados(a) === resultados(b) &&
+  firmaPreguntas(a) === firmaPreguntas(b);
 
 /** Los pensamientos del turno, uno por mensaje (un turno armado a mano trae sólo el texto junto). */
 const pensamientosDe = (x: PropsTurno["t"]) => x.pensamientos ?? (x.pensado ? [x.pensado] : []);
 
 /** Cuántas llamadas ya tienen resultado (llegan después que la llamada). */
 const resultados = (x: PropsTurno["t"]) => x.pasos.reduce((n, p) => n + p.usos.filter((u) => u.det?.resultado).length, 0);
+
+/** Firma de las AskUserQuestion del turno: detecta cuando pasa de abierta a contestada o llega el eco real del CLI. */
+function firmaPreguntas(x: PropsTurno["t"]): string {
+  let f = "";
+  for (const p of x.orden ?? x.pasos) {
+    for (const u of p.usos) {
+      if (u.nombre !== HERRAMIENTA_PREGUNTAS) continue;
+      const r = u.det?.resultado;
+      f += `${u.det?.id ?? ""}:${r ? `${r.error ? "e" : "o"}:${r.ts ?? ""}:${r.texto}` : "-"};`;
+    }
+  }
+  return f;
+}
 
 /**
  * El razonamiento del modelo (un líder de la app): uno solo es una línea plegada ("Pensó: …", un clic lo abre); varios, una sola fila
@@ -177,11 +196,95 @@ export const Turno = memo(function Turno(p: PropsTurno) {
   return textosDe(p.t) > 1 ? <Intercalado {...p} /> : <Lineal {...p} />;
 }, igual);
 
-/** El chat conserva los textos intermedios y agrupa todas las herramientas del turno en una sola línea. */
-function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio }: PropsTurno) {
+/** Un tramo de trabajo y textos entre preguntas (o el turno entero, sin preguntas). */
+export type SegmentoTurno = {
+  textos: string[];
+  pasos: Paso[];
+  /** El último texto del tramo vino después de las herramientas (p. ej. una frase antes de preguntar). */
+  textoAlFinal: boolean;
+};
+
+export type ParteTurno =
+  | { tipo: "tramo"; tramo: SegmentoTurno }
+  | { tipo: "pregunta"; tanda: TandaHilo };
+
+/**
+ * Parte un turno del líder alrededor de cada AskUserQuestion ya resuelta (contestada o descartada): cada tanda queda en su lugar del
+ * hilo como conversación, fuera del plegado de herramientas. Una AskUserQuestion todavía abierta arriba de la caja se saca del conteo
+ * para que no aparezca como «usó 1 herramienta más».
+ */
+export function partesDeTurno(turno: TramoTurno): ParteTurno[] {
+  const fuente: Paso[] = turno.orden ?? [
+    ...turno.pasos.map((p): Paso => ({ texto: "", usos: p.usos })),
+    ...(turno.cerrados ?? []).map((texto): Paso => ({ texto, usos: [] })),
+    ...(turno.texto ? [{ texto: turno.texto, usos: [] }] : []),
+  ];
+  const partes: ParteTurno[] = [];
+  let tramo: SegmentoTurno = { textos: [], pasos: [], textoAlFinal: false };
+  let q = 0;
+  for (const p of fuente) {
+    let textoPaso = p.texto;
+    if (textoPaso) {
+      tramo.textos.push(textoPaso);
+      tramo.textoAlFinal = true;
+    }
+    let usos: Uso[] = [];
+    for (const u of p.usos) {
+      if (esPreguntaDeHilo(u.det)) {
+        const tanda = preguntasDeLlamada(u.det, `${turno.key}-q${q++}`);
+        if (tanda) {
+          if (usos.length) {
+            tramo.pasos.push({ texto: textoPaso, usos });
+            textoPaso = "";
+            usos = [];
+            tramo.textoAlFinal = false;
+          }
+          if (tramo.textos.length || tramo.pasos.length) partes.push({ tipo: "tramo", tramo });
+          partes.push({ tipo: "pregunta", tanda });
+          tramo = { textos: [], pasos: [], textoAlFinal: false };
+        }
+        continue;
+      }
+      usos.push(u);
+    }
+    if (usos.length) {
+      tramo.pasos.push({ texto: textoPaso, usos });
+      tramo.textoAlFinal = false;
+    }
+  }
+  partes.push({ tipo: "tramo", tramo });
+  return partes;
+}
+
+/** Una fila plegada de herramientas/pensamientos de un tramo (estado abierto independiente por tramo). */
+function TrabajoBloque({
+  pasos,
+  pens,
+  vivo,
+  desde,
+  dura,
+  semilla,
+  fin,
+  estado,
+  intercalado,
+  sinPasoTexto,
+  abrirInicial = false,
+}: {
+  pasos: Paso[];
+  pens: string[];
+  vivo: boolean;
+  desde: number | null;
+  dura: number | null;
+  semilla: string;
+  fin?: FinVisto;
+  estado?: "vivo" | "fin";
+  intercalado: boolean;
+  sinPasoTexto: boolean;
+  abrirInicial?: boolean;
+}) {
   useIdioma();
   const tierno = useTiernos();
-  const [abierto, setAbierto] = useState(MODO.captura === "lider-pensando" && MODO.variante === "abierto");
+  const [abierto, setAbierto] = useState(abrirInicial);
   const lista = useRef<HTMLUListElement>(null);
   const seg = useRef(seguidor()).current;
   const abrio = useRef(false);
@@ -192,25 +295,18 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
     else if (vivo) seguir(u, seg);
     abrio.current = true;
   });
-  const desde = trabajoPrevio?.[0]?.desde ?? turno.desde;
   const reloj = useMemo(() => (vivo && desde !== null ? pintorDura(desde) : null), [vivo, desde]);
-  const textos = turno.orden?.filter((p) => p.texto).map((p) => p.texto) ?? [...(turno.cerrados ?? []), ...(turno.texto ? [turno.texto] : [])];
-  const intercalado = textos.length > 1;
-  const pasosActuales = intercalado ? (turno.orden ?? turno.pasos).filter((p) => p.usos.length) : turno.pasos;
-  const pasos = trabajoPrevio ? [...trabajoPrevio.flatMap((tramo) => tramo.pasos.filter((p) => p.usos.length)), ...pasosActuales] : pasosActuales;
-  const pens = trabajoPrevio ? [...trabajoPrevio.flatMap(pensamientosDe), ...pensamientosDe(turno)] : pensamientosDe(turno);
   const hayTrabajo = pasos.length > 0 || pens.length > 0;
-  const resumen = enCurso || trabajoPrevio === null ? "" : resumenDeLider(pasos) || t(pasos.length ? "turno.trabajoSolo" : "turno.penso");
-  const dura = fin?.dura ?? (desde !== null && turno.hasta !== null ? turno.hasta - desde : null);
+  if (!vivo && !hayTrabajo) return null;
+  const resumen = vivo ? "" : resumenDeLider(pasos) || t(pasos.length ? "turno.trabajoSolo" : "turno.penso");
   const actual = vivo ? pasoActual(pasos) : null;
   const detalle = actual ? [actual.nombre, actual.texto].filter(Boolean).join(" · ") + (actual.veces > 1 ? ` ×${actual.veces}` : "") : "";
-  const estado = razon ? (enCurso ? "vivo" : "fin") : undefined;
-  const trabajo = trabajoPrevio !== null && (vivo || (!enCurso && hayTrabajo)) ? (
+  return (
     <div className="trabajo">
       <LineaPasos abierto={abierto && hayTrabajo} alAbrir={hayTrabajo ? setAbierto : undefined}>
         {vivo ? (
           <>
-            {tierno ? <Tierno semilla={semilla ?? turno.key} className={claseEstadoPasos} limpia /> : <span className={claseEstadoPasos}>{t("estado.trabajando")}</span>}
+            {tierno ? <Tierno semilla={semilla} className={claseEstadoPasos} limpia /> : <span className={claseEstadoPasos}>{t("estado.trabajando")}</span>}
             {reloj ? <span className="shrink-0" aria-live="off">· <Reloj pintor={reloj} /></span> : null}
             {detalle ? <span className={claseTextoPasos} title={detalle}>· {detalle}</span> : null}
           </>
@@ -226,24 +322,116 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
           {pens.length ? <li><Pensado items={pens} /></li> : null}
           {pasos.map((p, i) => (
             <li key={i}>
-              {!intercalado && !trabajoPrevio && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
+              {!intercalado && !sinPasoTexto && p.texto ? <span className="paso">{p.texto.split("\n")[0].slice(0, 240)}</span> : null}
               {agrupar(p.usos).map((g, k) => <Llamada key={k} g={g} estado={estado} />)}
             </li>
           ))}
         </ul>
       ) : null}
     </div>
-  ) : null;
-  const ultimo = textos.length - 1;
-  const textoFinal = turno.texto ?? textos[ultimo];
-  const textoVivo = !!enCurso && (!intercalado || !turno.orden?.at(-1)?.usos.length);
+  );
+}
+
+/** El chat conserva los textos intermedios, deja cada pregunta contestada en su lugar y pliega las herramientas de cada tramo en una línea. */
+function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio }: PropsTurno) {
+  useIdioma();
+  const basePartes = partesDeTurno(turno);
+  const pasosPrevios = trabajoPrevio ? trabajoPrevio.flatMap((tramo) => tramo.pasos.filter((p) => p.usos.length)) : [];
+  // Si el turno empezó preguntando justo después de una skill, el trabajo de antes de la skill va antes de la pregunta.
+  const partes: ParteTurno[] =
+    pasosPrevios.length && basePartes[0]?.tipo === "pregunta"
+      ? [{ tipo: "tramo", tramo: { textos: [], pasos: [], textoAlFinal: false } }, ...basePartes]
+      : basePartes;
+  const hayPreguntas = partes.some((p) => p.tipo === "pregunta");
+  const sinContenidoVisible = !hayPreguntas && partes.every((p) => p.tipo === "tramo" && p.tramo.textos.length === 0);
+  const pens = trabajoPrevio ? [...trabajoPrevio.flatMap(pensamientosDe), ...pensamientosDe(turno)] : pensamientosDe(turno);
+  const desde = trabajoPrevio?.[0]?.desde ?? turno.desde;
+  const dura = fin?.dura ?? (desde !== null && turno.hasta !== null ? turno.hasta - desde : null);
+  const estado = razon ? (enCurso ? "vivo" : "fin") : undefined;
+  const abrirPensando = MODO.captura === "lider-pensando" && MODO.variante === "abierto";
+  const ultimo = partes.length - 1;
+  const ultimoParte = partes[ultimo];
+  const ultimoTramo = ultimoParte.tipo === "tramo" ? ultimoParte.tramo : { textos: [], pasos: [], textoAlFinal: false };
+  const ultimoPasos = ultimo === 0 && pasosPrevios.length ? [...pasosPrevios, ...ultimoTramo.pasos] : ultimoTramo.pasos;
+  // Con una pregunta al final y sin nada después, la respuesta ya lleva su hora a la derecha: no se repite una suelta a la izquierda.
+  const hayCierre = ultimoTramo.textos.length > 0 || ultimoPasos.length > 0 || pens.length > 0;
   return (
     <>
-      {textos.slice(0, ultimo).map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
-      {enCurso ? null : trabajo}
-      {textoFinal ? <CuerpoTexto key={ultimo} texto={textoFinal} vivo={textoVivo} turnoKey={turno.key} /> : null}
-      {enCurso ? trabajo : null}
-      {!enCurso && turno.hasta !== null && (textos.length || hayTrabajo) ? <Hora ts={turno.hasta} dura={dura} /> : null}
+      {partes.map((parte, idx) => {
+        if (parte.tipo === "pregunta") return <PreguntaEnHilo key={parte.tanda.id} tanda={parte.tanda} />;
+        const esUltimo = idx === ultimo;
+        const pasosBase = idx === 0 && pasosPrevios.length ? [...pasosPrevios, ...parte.tramo.pasos] : parte.tramo.pasos;
+        const textos = parte.tramo.textos;
+        const intercalado = textos.length > 1;
+        if (!esUltimo) {
+          // Trabajo previo a una pregunta: ya terminó antes de preguntar, así que se muestra siempre, también con el turno en marcha.
+          const trabajo =
+            trabajoPrevio !== null && pasosBase.length > 0 ? (
+              <TrabajoBloque
+                pasos={pasosBase}
+                pens={[]}
+                vivo={false}
+                desde={null}
+                dura={null}
+                semilla={semilla ?? turno.key}
+                estado={estado}
+                intercalado={intercalado}
+                sinPasoTexto={!!trabajoPrevio}
+              />
+            ) : null;
+          if (parte.tramo.textoAlFinal && textos.length > 0) {
+            return (
+              <Fragment key={`t${idx}`}>
+                {textos.slice(0, -1).map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
+                {trabajo}
+                <CuerpoTexto key={textos.length - 1} texto={textos[textos.length - 1]} vivo={false} turnoKey={turno.key} intermedio="" />
+              </Fragment>
+            );
+          }
+          return (
+            <Fragment key={`t${idx}`}>
+              {textos.map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
+              {trabajo}
+            </Fragment>
+          );
+        }
+        // Un turno en marcha sin texto ni pregunta todavía muestra lo que ya corrió: nunca deja el chat en blanco.
+        const pasosActivos =
+          enCurso && !vivo && sinContenidoVisible
+            ? pasosBase.map((p) => ({ ...p, usos: p.usos.filter(yaVolvio) })).filter((p) => p.usos.length > 0)
+            : pasosBase;
+        const pensTramo = enCurso && !vivo ? [] : pens;
+        const mostrarTrabajo =
+          trabajoPrevio !== null &&
+          (vivo || (!enCurso && (pasosBase.length > 0 || pens.length > 0)) || (!!enCurso && sinContenidoVisible && pasosActivos.length > 0));
+        const trabajo = mostrarTrabajo ? (
+          <TrabajoBloque
+            pasos={pasosActivos}
+            pens={pensTramo}
+            vivo={vivo}
+            desde={desde}
+            dura={enCurso ? null : dura}
+            semilla={semilla ?? turno.key}
+            fin={enCurso ? undefined : fin}
+            estado={estado}
+            intercalado={intercalado}
+            sinPasoTexto={!!trabajoPrevio}
+            abrirInicial={abrirPensando}
+          />
+        ) : null;
+        const ultTxt = textos.length - 1;
+        const textoFinal = ultTxt >= 0 ? textos[ultTxt] : null;
+        const textoVivo = !!enCurso && (!intercalado || !turno.orden?.at(-1)?.usos.length);
+        return (
+          <Fragment key={`t${idx}`}>
+            {textos.slice(0, ultTxt).map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
+            {enCurso ? null : trabajo}
+            {textoFinal ? <CuerpoTexto key={ultTxt} texto={textoFinal} vivo={textoVivo} turnoKey={turno.key} /> : null}
+            {enCurso ? trabajo : null}
+          </Fragment>
+        );
+      })}
+      {!enCurso && turno.hasta !== null && hayCierre ? <Hora ts={turno.hasta} dura={dura} /> : null}
     </>
   );
 }

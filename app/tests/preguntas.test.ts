@@ -6,7 +6,7 @@ import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { abiertasDelChat, contestarConTexto, dichoPor, hechasDelChat, mandaSola, quienContestaConTexto, respuestaDeItem, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { abiertasDelChat, contestarConTexto, dichoPor, elegidasDe, esPreguntaDeHilo, mandaSola, preguntasDeLlamada, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -247,15 +247,87 @@ test("lo escrito en la caja contesta la primera pregunta sin respuesta de la tan
   assert.equal(mandaSola([]), false);
 });
 
-test("los renglones plegados: lo contestado del tablero y del modelo, los últimos tres, con lo elegido en palabras", () => {
-  const items = itemsDe(
-    crudo(1, { titulo_simple: "Columna", opciones: [{ id: "a", texto: "Bandeja arriba" }], respuesta: { texto: "", opcion: "a", opcion_texto: "Bandeja arriba", fecha: "2026-12-02T10:00:00Z" } }),
-    crudo(2, { titulo_simple: "Otra", respuesta: { texto: "mejor mañana", fecha: "2026-12-02T09:00:00Z" } }),
-    crudo(3, { titulo_simple: "Abierta" }),
+test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opciones, texto libre, comas en etiqueta y descartada", () => {
+  const recInput = {
+    questions: [
+      {
+        question: "¿Dónde corre?",
+        header: "Dónde",
+        multiSelect: false,
+        options: [
+          { label: "En el worker", description: "" },
+          { label: "En el main (Recommended)", description: "" },
+        ],
+      },
+      {
+        question: "¿Qué frutas?",
+        header: "Frutas",
+        multiSelect: true,
+        options: [
+          { label: "Manzana, roja", description: "" },
+          { label: "Pera", description: "" },
+          { label: "Ciruela", description: "" },
+        ],
+      },
+    ],
+  };
+  assert.equal(esPreguntaDeHilo({ nombre: "AskUserQuestion", entrada: recInput }), true);
+  assert.equal(esPreguntaDeHilo({ nombre: "AskUserQuestion", entrada: {} }), false);
+  assert.equal(esPreguntaDeHilo({ nombre: "Bash", entrada: recInput }), false);
+
+  // Pendiente (sin resultado todavía): todavía no va al hilo.
+  assert.equal(preguntasDeLlamada({ nombre: "AskUserQuestion", entrada: recInput, id: "t0", resultado: null }, "fb"), null);
+
+  // Contestada: la recomendada queda primera y limpia; la multi elige etiqueta con coma + otra + texto libre.
+  const texto = resultadoRespuestas({
+    "¿Dónde corre?": "En el main (Recommended)",
+    "¿Qué frutas?": "Manzana, roja, Pera, kiwi",
+  });
+  const tsIso = "2026-12-16T13:36:00.000Z";
+  const t = preguntasDeLlamada({ nombre: "AskUserQuestion", entrada: recInput, id: "t1", resultado: { texto, error: false, ts: tsIso } }, "fb")!;
+  assert.equal(t.id, "t1");
+  assert.equal(t.ts, Date.parse(tsIso) / 1000);
+  assert.equal(t.preguntas.length, 2);
+  assert.deepEqual(
+    t.preguntas[0].opciones.map((o) => [o.etiqueta, o.elegida]),
+    [["En el main", true], ["En el worker", false]],
   );
-  assert.equal(respuestaDeItem(items[0]), "Bandeja arriba");
-  assert.equal(respuestaDeItem(items[2]), "");
-  const h = hechasDelChat(items, [{ clave: "t#0", pregunta: "P", respuesta: "R" }]);
-  assert.deepEqual(h.map((x) => [x.clave, x.respuesta]), [["i2", "mejor mañana"], ["i1", "Bandeja arriba"], ["t#0", "R"]]);
-  assert.equal(hechasDelChat(items, [{ clave: "a", pregunta: "", respuesta: "1" }, { clave: "b", pregunta: "", respuesta: "2" }], 2).length, 2);
+  assert.equal(t.preguntas[0].respuesta, "En el main");
+  assert.equal(t.preguntas[0].descartada, false);
+  assert.deepEqual(
+    t.preguntas[1].opciones.map((o) => [o.etiqueta, o.elegida]),
+    [["Manzana, roja", true], ["Pera", true], ["Ciruela", false]],
+  );
+  assert.equal(t.preguntas[1].respuesta, "Manzana, roja, Pera, kiwi");
+
+  // Texto libre en pregunta de una sola opción: no marca ninguna opción y conserva el texto tal cual.
+  const libre = preguntasDeLlamada(
+    {
+      nombre: "AskUserQuestion",
+      entrada: INPUT,
+      id: "t2",
+      resultado: { texto: 'The user answered: "Which color do you prefer?"="Red, pero más oscuro", "Which fruits do you like?"="mandarina".', error: false },
+    },
+    "fb",
+  )!;
+  assert.equal(libre.ts, null);
+  assert.equal(libre.preguntas[0].opciones.some((o) => o.elegida), false);
+  assert.equal(libre.preguntas[0].respuesta, "Red, pero más oscuro");
+  assert.equal(libre.preguntas[1].opciones.some((o) => o.elegida), false);
+  assert.equal(libre.preguntas[1].respuesta, "mandarina");
+
+  // Descartada (error o sin respuestas): ninguna marcada y `descartada: true`.
+  const desc = preguntasDeLlamada(
+    {
+      nombre: "AskUserQuestion",
+      entrada: INPUT,
+      id: "t3",
+      resultado: { texto: "The user declined to answer the questions.", error: true, ts: tsIso },
+    },
+    "fb",
+  )!;
+  assert.equal(desc.preguntas.length, 2);
+  assert.ok(desc.preguntas.every((q) => q.descartada && q.respuesta === null && q.opciones.every((o) => !o.elegida)));
+  assert.deepEqual([...elegidasDe(FRUTAS.options, "Apple, Plum", true)], ["Apple", "Plum"]);
+  assert.deepEqual([...elegidasDe(COLOR.options, "Red, blue", false)], []);
 });

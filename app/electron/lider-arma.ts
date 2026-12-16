@@ -597,7 +597,7 @@ export type Evento =
   | { tipo: "pensamiento"; texto: string }
   | { tipo: "mensaje"; mid: string | null; texto: string; herramientas: string[]; modelo: string | null; det: Det[]; pensado?: string }
   /** Lo que devolvió una herramienta (el final): va a su `det` por `id` (src/hilo/vivo.ts). */
-  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[] }
+  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[]; ts?: string }
   | { tipo: "fin"; error: string | null; ttl: number | null }
   /** El eco de un mensaje del usuario (`--replay-user-messages`): el CLI lo entregó al modelo. Sólo el texto; lo cruza `lider.ts` con lo que mandó. */
   | { tipo: "replay"; texto: string }
@@ -817,7 +817,7 @@ export type Det = {
   entrada: Record<string, unknown>;
   cortado?: boolean;
   id: string | null;
-  resultado?: { texto: string; error: boolean; imagenes?: Imagen[] } | null;
+  resultado?: { texto: string; error: boolean; imagenes?: Imagen[]; ts?: string | null } | null;
 };
 
 /** Un `tool_use` → nombre y entrada con los textos recortados (como `pa --hilo`). */
@@ -887,7 +887,10 @@ export function parsearLinea(linea: string): Evento[] {
   if (o.type === "stream_event") return deStream(o.event);
   if (o.type === "system") return deSistema(o);
   if (o.type === "user" && o.isReplay === true) return [{ tipo: "replay", texto: textoDeContenido(o.message?.content) }];
-  if (o.type === "user") return resultadosDe(o.message?.content).map((r) => ({ tipo: "resultado" as const, ...r }));
+  if (o.type === "user") {
+    const ts = typeof o.timestamp === "string" ? o.timestamp : null;
+    return resultadosDe(o.message?.content).map((r) => ({ tipo: "resultado" as const, ...r, ...(ts ? { ts } : {}) }));
+  }
   if (o.type === "assistant") {
     const c: any[] = Array.isArray(o.message?.content) ? o.message.content : [];
     const texto = c
@@ -1326,9 +1329,16 @@ export function avanzarConv(est: EstadoConv, texto: string): void {
     const c = o.message?.content;
     let m: Crudo;
     if (o.type === "user") {
+      const ts = typeof o.timestamp === "string" ? o.timestamp : null;
       for (const r of resultadosDe(c)) {
         const d = porId.get(r.id);
-        if (d) d.resultado = { texto: r.texto, error: r.error, ...(r.imagenes ? { imagenes: r.imagenes } : {}) };
+        if (d)
+          d.resultado = {
+            texto: r.texto,
+            error: r.error,
+            ...(r.imagenes ? { imagenes: r.imagenes } : {}),
+            ...(d.nombre === HERRAMIENTA_PREGUNTAS && ts ? { ts } : {}),
+          };
       }
       const t = textoDeContenido(c);
       const imagenes = imagenesDeContenido(c);

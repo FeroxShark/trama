@@ -11,10 +11,8 @@ import { pedirSubagenteEnPanel } from "../paneles/contexto-pedido";
 import { tokens as tokensCorto } from "../paneles/resumen";
 import { GastoSubagentesCtx } from "./gasto-sub";
 import { archivoDe, cambios, cuerpo, type Grupo, type LineaDiff, type Uso } from "./herramientas";
-import { HERRAMIENTA_PREGUNTAS, respondidas } from "./preguntas-logica";
 import { IconoLlamada } from "./IconoAccion";
 import { Miniaturas } from "./Imagenes";
-import { LlamadaPreguntas } from "./Preguntas";
 import { EnlaceArchivo } from "./VerArchivo";
 
 /** Las líneas de un Write largo que se muestran antes de "… N líneas más". */
@@ -94,9 +92,6 @@ export const Llamada = memo(function Llamada({ g, estado }: { g: Grupo; estado?:
     null,
   );
   const error = todos.some((x) => x.det?.resultado?.error);
-  // AskUserQuestion contestada: lo elegido en el renglón (./Preguntas.tsx).
-  const rs = u.nombre === HERRAMIENTA_PREGUNTAS && todos.length === 1 && !error ? respondidas(u.det?.entrada, u.det?.resultado?.texto) : null;
-  if (rs) return <LlamadaPreguntas nombre={u.nombre} rs={rs} />;
   // Un fallo se dice con texto aunque el motor no muestre estados: el rojo solo no alcanza (daltonismo).
   const est = estado ? estadoLlamada(todos, estado === "vivo") : error ? "error" : null;
   const linea = (

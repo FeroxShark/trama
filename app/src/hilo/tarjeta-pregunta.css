@@ -173,3 +173,110 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Pregunta contestada o descartada en el hilo (PreguntaEnHilo): conversación a la vista, fuera del plegado de herramientas.
+   Izquierda: la pregunta del líder en una isla con su texto entero y las opciones en chico (la elegida con tilde y palabra).
+   Derecha: lo que contestó el dueño como mensaje propio (.yo) con su hora; si la descartó, «No se contestó» con ícono y borde punteado. */
+.pq-hilo.isla {
+  --tp-icono: 1.0625rem;
+  display: flex;
+  max-width: min(88%, 38rem);
+  flex-direction: column;
+  align-self: flex-start;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-3-5);
+}
+.pq-hilo-cab {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+.pq-hilo-q {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--texto);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.pq-hilo-q .ruta-linea {
+  white-space: nowrap;
+}
+.pq-hilo-q .ruta-linea::after {
+  content: "\2060";
+}
+.pq-hilo-q .ruta-carpeta {
+  max-width: 100%;
+  white-space: normal;
+}
+.pq-hilo-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+  margin: 0 0 0 calc(var(--tp-icono) + var(--esp-2));
+  padding: 0;
+  list-style: none;
+}
+.pq-hilo-op {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-0-5) var(--esp-2-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  line-height: 1.35;
+}
+.pq-hilo-op[data-elegida] {
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+  color: var(--texto);
+  font-weight: 600;
+}
+.pq-hilo-ok {
+  flex: none;
+  color: var(--tinta-acento);
+}
+.pq-hilo-et {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pq-hilo-marca {
+  flex: none;
+  color: var(--tinta-acento);
+  font-size: var(--letra-3);
+  font-weight: 500;
+}
+/* Pregunta y respuesta van más juntas entre sí que con el resto del chat, para leer cada par de un vistazo. */
+.conv > .pq-hilo + .yo.pq-resp {
+  margin-top: calc(var(--esp-2-5) - var(--gap-conv));
+}
+.yo.pq-descartada {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-2) var(--esp-3-5);
+  border: 1px dashed var(--contorno-vidrio);
+  background: transparent;
+  box-shadow: none;
+  color: var(--texto-3);
+  font-size: var(--letra-5);
+}
+.yo.pq-descartada svg {
+  flex: none;
+  color: var(--texto-5);
+}
+@media (max-width: 35rem) {
+  .pq-hilo.isla {
+    max-width: 94%;
+    padding: var(--esp-2-5) var(--esp-3);
+  }
+  .pq-hilo-ops {
+    margin-left: 0;
+  }
+}

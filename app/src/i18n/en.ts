@@ -1553,6 +1553,9 @@ export const en = {
   "pregunta.respuestaDecision": "My answer to the worker's DECISION: {respuesta}",
   "pregunta.escribi": "or just type your answer",
   "pregunta.elegiste": "You chose: {respuesta}",
+  "pregunta.elegida": "chosen",
+  "pregunta.noContestada": "Not answered",
+  "pregunta.opciones": "Options",
   "main.respuestasRaras": "Missing answers",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Board",

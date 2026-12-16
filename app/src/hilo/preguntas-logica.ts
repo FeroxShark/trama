@@ -2,7 +2,7 @@
 // respuesta que se le manda al líder (pregunta → texto, como la terminal: varias
 // opciones unidas con ", ", "Otro" con lo escrito) y, ya contestada, lo que se
 // eligió leído del tool_result. Puro: lo prueba `tests/preguntas.test.ts`.
-import type { Pregunta } from "../datos/contrato";
+import type { Herramienta, Pregunta } from "../datos/contrato";
 import { corto, desdeItem, type Pend } from "../datos/pendientes.ts";
 import type { Item } from "../datos/tablero.ts";
 import type { Tocada } from "../datos/pendientes.ts";
@@ -45,13 +45,28 @@ export type Respondida = { header: string; question: string; respuesta: string }
 
 const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x : null);
 
-/** Las preguntas de la entrada de la llamada (las que importan para leer el resultado). */
-function preguntasDeEntrada(entrada: Record<string, unknown> | undefined): { question: string; header: string }[] {
+/** Una pregunta con sus opciones, leída de la entrada cruda de AskUserQuestion. */
+type PreguntaEntrada = {
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: { label: string; description: string }[];
+};
+
+/** Las preguntas de la entrada de la llamada (con sus opciones, si vienen). */
+function preguntasDeEntrada(entrada: Record<string, unknown> | undefined): PreguntaEntrada[] {
   const qs = entrada?.questions;
   if (!Array.isArray(qs)) return [];
   return qs.flatMap((q) => {
     const question = str(q?.question);
-    return question ? [{ question, header: str(q?.header) ?? "" }] : [];
+    if (!question) return [];
+    const ops = Array.isArray(q?.options)
+      ? (q.options as Record<string, unknown>[]).flatMap((o) => {
+          const label = str(o?.label);
+          return label ? [{ label, description: typeof o?.description === "string" ? o.description : "" }] : [];
+        })
+      : [];
+    return [{ question, header: str(q?.header) ?? "", multiSelect: q?.multiSelect === true, options: ops }];
   });
 }
 
@@ -87,6 +102,121 @@ export function respondidas(entrada: Record<string, unknown> | undefined, texto:
 
 /** El renglón de la llamada: "Color: Red · Frutas: Apple, Pear". */
 export const resumenRespondidas = (rs: readonly Respondida[]) => rs.map((r) => (r.header ? `${r.header}: ${r.respuesta}` : r.respuesta)).join(" · ");
+
+/** Una opción de una pregunta ya resuelta en el hilo: etiqueta limpia (sin «(Recommended)») y si el dueño la eligió. */
+export type OpcionHilo = { id: string; etiqueta: string; elegida: boolean };
+
+/** Una pregunta de AskUserQuestion ya resuelta, dibujada como conversación en el hilo (no dentro de las herramientas plegadas). */
+export type PreguntaHilo = {
+  header: string;
+  question: string;
+  opciones: OpcionHilo[];
+  /** Lo que contestó el dueño (`null` si la descartó o si un recorte viejo dejó sin texto esta pregunta). */
+  respuesta: string | null;
+  /** `true` si el dueño la descartó o no la contestó. */
+  descartada: boolean;
+};
+
+/** Una tanda de AskUserQuestion resuelta en el hilo, con la hora de la respuesta del dueño (epoch s, o `null` si no se sabe). */
+export type TandaHilo = {
+  id: string;
+  preguntas: PreguntaHilo[];
+  ts: number | null;
+};
+
+/** El formato del tool_result que arma el CLI: sirve para pintar la respuesta en el hilo al instante, antes de que llegue el eco. */
+export const resultadoRespuestas = (answers: Record<string, string>): string =>
+  `The user answered: ${Object.entries(answers)
+    .map(([q, a]) => `"${q}"="${a}"`)
+    .join(", ")}.`;
+
+/** La llamada es una AskUserQuestion con preguntas válidas (conversación, no una herramienta más de «Corrió N comandos»). */
+export const esPreguntaDeHilo = (det: Pick<Herramienta, "nombre" | "entrada"> | null | undefined): boolean =>
+  !!det && det.nombre === HERRAMIENTA_PREGUNTAS && preguntasDeEntrada(det.entrada).length > 0;
+
+/**
+ * Recorre el texto de una respuesta contra las opciones de la pregunta: devuelve cuáles etiquetas de opción se eligieron y el texto con
+ * los marcadores «(Recommended)» quitados sólo en las opciones que coincidieron (el texto libre queda intacto).
+ */
+function analizarRespuesta(opciones: readonly { label: string }[], texto: string, multiSelect: boolean): { elegidas: Set<string>; limpia: string } {
+  const elegidas = new Set<string>();
+  const exacta = opciones.find((o) => o.label === texto || sinMarca(o.label).texto === texto);
+  if (exacta) {
+    elegidas.add(exacta.label);
+    return { elegidas, limpia: sinMarca(exacta.label).texto };
+  }
+  if (!multiSelect) return { elegidas, limpia: texto };
+  const candidatas = [...opciones].sort((a, b) => b.label.length - a.label.length);
+  const partes: string[] = [];
+  let pos = 0;
+  while (pos < texto.length) {
+    const resto = texto.slice(pos);
+    let hit: { label: string; largo: number; limpia: string } | null = null;
+    for (const o of candidatas) {
+      const m = sinMarca(o.label).texto;
+      for (const cand of o.label === m ? [o.label] : [o.label, m]) {
+        if (!cand) continue;
+        if (resto === cand || resto.startsWith(`${cand}, `)) {
+          hit = { label: o.label, largo: cand.length, limpia: m };
+          break;
+        }
+      }
+      if (hit) break;
+    }
+    if (hit) {
+      elegidas.add(hit.label);
+      partes.push(hit.limpia);
+      pos += hit.largo + (resto.length > hit.largo ? 2 : 0);
+    } else {
+      const coma = texto.indexOf(", ", pos);
+      if (coma < 0) {
+        partes.push(texto.slice(pos));
+        break;
+      }
+      partes.push(texto.slice(pos, coma));
+      pos = coma + 2;
+    }
+  }
+  return { elegidas, limpia: partes.join(", ") };
+}
+
+/** Qué opciones (por su `label` original) fueron elegidas en la respuesta `texto`. */
+export const elegidasDe = (opciones: readonly { label: string }[], texto: string | null | undefined, multiSelect: boolean): Set<string> =>
+  texto ? analizarRespuesta(opciones, texto, multiSelect).elegidas : new Set();
+
+const epochIso = (ts: string | null | undefined): number | null => {
+  const t = ts ? Date.parse(ts) / 1000 : NaN;
+  return Number.isFinite(t) ? t : null;
+};
+
+/**
+ * Una llamada a AskUserQuestion ya resuelta (contestada o descartada) → su tanda lista para dibujar en el hilo.
+ * Sin resultado todavía (sigue abierta arriba de la caja), o si no trae preguntas válidas → `null`.
+ */
+export function preguntasDeLlamada(det: Pick<Herramienta, "nombre" | "entrada" | "id" | "resultado"> | null | undefined, claveFallback: string): TandaHilo | null {
+  if (!det || det.nombre !== HERRAMIENTA_PREGUNTAS || !det.resultado) return null;
+  const qs = preguntasDeEntrada(det.entrada);
+  if (!qs.length) return null;
+  const rs = !det.resultado.error ? respondidas(det.entrada, det.resultado.texto) : null;
+  const descartada = !rs;
+  const preguntas = qs.map((q): PreguntaHilo => {
+    const r = rs?.find((x) => x.question === q.question) ?? null;
+    const analisis = r ? analizarRespuesta(q.options, r.respuesta, q.multiSelect) : null;
+    const ops = q.options.map((o) => {
+      const m = sinMarca(o.label);
+      return { id: o.label, etiqueta: m.texto, sugerida: m.sugerida, elegida: analisis ? analisis.elegidas.has(o.label) : false };
+    });
+    const ordenadas = [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)].map(({ id, etiqueta, elegida }): OpcionHilo => ({ id, etiqueta, elegida }));
+    return {
+      header: q.header,
+      question: q.question,
+      opciones: ordenadas,
+      respuesta: analisis ? analisis.limpia : null,
+      descartada,
+    };
+  });
+  return { id: det.id || claveFallback, preguntas, ts: epochIso(det.resultado.ts) };
+}
 
 /**
  * Las tandas de preguntas pendientes, en el orden en que llegaron: se muestran de a una (la más vieja
@@ -230,18 +360,3 @@ export const mandaSola = (qs: readonly Pregunta[]): boolean => qs.length > 0 && 
 
 /** Lo escrito en la caja contesta algo del chat: lo dice la primera tarjeta abierta (`null`: no hay ninguna). */
 export const quienContestaConTexto = (abiertas: readonly Tarjeta[]): Tarjeta | null => abiertas[0] ?? null;
-
-/** Una pregunta ya contestada, para el renglón que queda plegado en el chat («Elegiste: …»). */
-export type Hecha = { clave: string; pregunta: string; respuesta: string };
-
-/** Lo que la persona contestó de un item del tablero (la etiqueta de la opción o lo escrito); "" si no hay nada. */
-export const respuestaDeItem = (i: Pick<Item, "respuesta">): string => (i.respuesta ? i.respuesta.opcionTexto || i.respuesta.texto : "").trim();
-
-/** Los renglones plegados: los items del tablero ya contestados y lo que se contestó al modelo, los últimos `max` (los del tablero primero). */
-export function hechasDelChat(items: readonly Item[], delModelo: readonly Hecha[], max = 3): Hecha[] {
-  const tablero = items
-    .filter((i) => i.tipo === "pregunta" && i.respuesta && respuestaDeItem(i))
-    .sort((a, b) => (Date.parse(a.respuesta!.fecha) || 0) - (Date.parse(b.respuesta!.fecha) || 0))
-    .map((i): Hecha => ({ clave: `i${i.id}`, pregunta: desdeItem(i).titulo, respuesta: respuestaDeItem(i) }));
-  return [...tablero, ...delModelo].slice(-max);
-}

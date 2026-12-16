@@ -54,7 +54,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { comandoCrudo, confirmar, contestado, enCurso, enviado, enviadoDirecto, falloDirecto, lineasDelTurno, mensajesVistos, parando, pensandoAhora, quietoDesde, suscribir } = await import("../src/hilo/vivo.ts");
+const { comandoCrudo, confirmar, contestado, contestarPregunta, enCurso, enviado, enviadoDirecto, falloDirecto, lineasDelTurno, mensajesVistos, parando, pensandoAhora, quietoDesde, suscribir } = await import("../src/hilo/vivo.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
 const { tandasPendientes } = await import("../src/hilo/preguntas-logica.ts");
 const { fuente } = await import("../src/datos/fuente.ts");
@@ -563,4 +563,31 @@ test("estado ocupado sin `hace` previo muestra «pidiendo» enseguida (tras reem
   emitir({ sid, e: { tipo: "estado", ocupado: true, vivo: true } });
   assert.equal(enCurso(sid).ocupado, true);
   assert.deepEqual(enCurso(sid).ind.hace, { que: "pidiendo", nombre: null, detalle: null });
+});
+
+test("contestarPregunta y resultado tras recarga a mitad de turno: la respuesta se pega al instante a la llamada del transcript", () => {
+  const sid = "recarga-pregunta";
+  suscribir(sid, () => {});
+  const qs = [{ question: "¿Puerto?", header: "Puerto", multiSelect: false, options: [{ label: "8080", description: "" }] }];
+  const pag = {
+    mensajes: [
+      viejo(0, "user", "arreglá el servidor"),
+      { i: 1, rol: "assistant" as const, texto: "", herramientas: ["AskUserQuestion"], det: [{ nombre: "AskUserQuestion", entrada: { questions: qs }, id: "tu-q" }], ts: "2026-12-16T13:35:00.000Z", modelo: "claude-opus-5-5" },
+    ],
+    total: 2,
+  };
+  emitir({ sid, e: { tipo: "estado", ocupado: true, vivo: true } });
+  emitir({ sid, e: { tipo: "permiso", id: "p-q", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: qs, tool_use_id: "tu-q" } });
+  contestarPregunta(sid, "p-q", "tu-q", { texto: 'The user answered: "¿Puerto?"="8080".', error: false });
+  assert.equal(enCurso(sid).pide.length, 0);
+  const v1 = mensajesVistos(pag, enCurso(sid));
+  assert.equal(v1[1].det?.[0].resultado?.texto, 'The user answered: "¿Puerto?"="8080".');
+  assert.ok(v1[1].det?.[0].resultado?.ts, "anota la hora al contestar");
+  // Cuando llega el tool_result real con su timestamp del CLI, reemplaza al optimista.
+  emitir({ sid, e: { tipo: "resultado", id: "tu-q", texto: 'The user answered: "¿Puerto?"="8080". Read the answers.', error: false, ts: "2026-12-16T13:36:00.000Z" } });
+  const v2 = mensajesVistos(pag, enCurso(sid));
+  assert.equal(v2[1].det?.[0].resultado?.ts, "2026-12-16T13:36:00.000Z");
+  terminar(sid);
+  confirmar(sid, 2);
+  assert.deepEqual(enCurso(sid).resultados, {});
 });
