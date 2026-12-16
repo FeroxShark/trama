@@ -259,6 +259,38 @@ try {
   // «Todos»: una sola isla plana, sin cabeceras de proyecto, y ningún líder de Calientes repetido abajo.
   ok(await a.en((c) => document.querySelectorAll(".lista .proy").length === 0 && document.querySelectorAll(".lista .proy-cab").length === 0 && document.querySelectorAll(`.lista-plana [data-lider="${c}"]`).length === 0, CUATRO), "«Todos»: isla plana sin cabeceras de proyecto ni el chat caliente repetido");
   ok(await a.en(() => document.querySelectorAll(".lista-plana [data-lider]").length >= 4), "«Anteriores» trae los chats quietos de todos los proyectos");
+  // «Por proyecto»: la isla agrupada, un grupo plegado, y las dos cosas se recuerdan al abrir de nuevo. Al final vuelve a «Recientes».
+  const elegirModo = async (modo) => {
+    const q = centro(await a.caja('button.orden[aria-haspopup="menu"]'));
+    await a.raton("mouseMoved", q, false);
+    await a.raton("mousePressed", q, true);
+    await a.raton("mouseReleased", q, false);
+    await espera(300);
+
+    await a.en((m) => document.querySelector(`[role="menu"] [data-accion="${m}"]`).click(), modo);
+    await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
+    await espera(300);
+  };
+  const grupo = () => a.en(() => {
+    const b = document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab');
+    return b ? { abierto: b.getAttribute("aria-expanded"), filas: document.querySelectorAll('.lp-grupo[data-grupo="atlas"] .lp-fila').length, boton: document.querySelector('button.orden[aria-haspopup="menu"]').textContent.trim() } : null;
+  });
+  await elegirModo("proyecto");
+  let g = await grupo();
+  ok(g?.abierto === "true" && g.filas > 0 && g.boton === "Por proyecto", `«Por proyecto» agrupa la isla: ${JSON.stringify(g)}`);
+  await a.en(() => document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab').click());
+  await espera(300);
+  ok((await grupo())?.abierto === "false" && (await grupo()).filas === 0, "el encabezado pliega su grupo");
+  for (let i = 0; i < 30 && guardado()?.orden?.modo !== "proyecto"; i++) await espera(100);
+  ok(guardado()?.orden?.modo === "proyecto", `el modo queda guardado: ${guardado()?.orden?.modo}`);
+  await a.cdp("Page.reload", {});
+  await espera(500);
+  ok(await a.hasta(() => !!document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab'), "los grupos tras recargar"), "al recargar sigue «Por proyecto»");
+  g = await grupo();
+  ok(g.abierto === "false" && g.filas === 0 && g.boton === "Por proyecto", `y el grupo sigue plegado: ${JSON.stringify(g)}`);
+  await elegirModo("recientes");
+  ok(await a.en(() => !document.querySelector(".lp-grupo") && !!document.querySelector(".lista-plana [data-lider]")), "«Recientes» vuelve a la isla plana");
+
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `con atlas elegido, a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
   ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".lista-plana")), "y se dibuja sólo ese proyecto");
