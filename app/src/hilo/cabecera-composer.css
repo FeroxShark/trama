@@ -512,7 +512,8 @@ body .menu.esf-pop {
   }
   .barra-selectores .pbtn :is(.chev, .chip, .pbtn-t, .esf-chip-n, .pbtn-pend-t),
   .barra-selectores .cl-chip svg,
-  .barra-c .modo-t {
+  .barra-c .modo-t,
+  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"]::after {
     display: none;
   }
   .hilo .caja .barra-der {
@@ -520,28 +521,24 @@ body .menu.esf-pop {
     justify-content: flex-end;
     gap: var(--esp-1);
   }
-  /* El dibujo de cada cápsula es un círculo de 36 px (así entran las ocho piezas de «respondiendo»; Parar queda en su cuadradito:
-     la palabra sigue en el nombre accesible y en el tooltip). El blanco del dedo sigue midiendo 44 de alto: lo pone un `::after` transparente. */
+  /* El blanco del dedo mide 36 de ancho (así entran las ocho piezas de «respondiendo») por 44 de alto; el dibujo, un círculo de 36
+     (Parar queda en su cuadradito: la palabra sigue en el nombre accesible y en el tooltip). Lo de más son 4 px de borde transparente
+     arriba y abajo que el fondo no pinta; el radio 18/22 deja redondo lo de adentro y el contorno va como sombra interior. */
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
     min-width: 2.25rem;
-    min-height: 2.25rem;
+    min-height: 2.75rem;
   }
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar) {
-    position: relative;
     width: 2.25rem;
-    height: 2.25rem;
-    overflow: visible;
+    height: 2.75rem;
     padding: 0;
-    border-radius: var(--r-cap);
+    border: solid transparent;
+    border-width: var(--esp-1) 0;
+    border-radius: 1.125rem / 1.375rem;
+    background-clip: padding-box !important;
   }
-  /* El `[data-modo]` repetido le gana a las reglas del `::after` de bypass (su texto corto, que en el teléfono no se ve). */
-  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar)::after,
-  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo][data-modo="bypassPermissions"]::after {
-    position: absolute;
-    display: block;
-    content: "";
-    /* `inset` cuenta desde adentro del borde de 1 px. */
-    inset: calc(-0.25rem - 1px) -1px;
+  .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .caja-parar) {
+    box-shadow: inset 0 0 0 1px var(--contorno-vidrio);
   }
   .hilo .caja .barra-c .prim {
     width: 2.75rem;
@@ -565,7 +562,7 @@ body .menu.esf-pop {
     padding: 0;
   }
   .hilo .caja .barra-c .barra-selectores .pbtn {
-    height: 2.25rem;
+    height: 2.75rem;
   }
 }
 
