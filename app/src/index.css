@@ -5369,8 +5369,9 @@ summary.sis-div-t:hover,
   flex-wrap: wrap;
   gap: var(--esp-1-5);
 }
+/* Las imágenes arrancan en el mismo borde que el texto y crecen hasta llenar el renglón: el globo no deja hueco al lado. */
 .yo .minis {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .yo .minis + * {
   margin-top: var(--esp-2);
@@ -5391,6 +5392,17 @@ summary.sis-div-t:hover,
 .yo .miniatura {
   width: 7.5rem;
   height: 5.625rem;
+}
+/* El ancho (7.5rem) es lo que pesa al medir el globo: con texto corto sigue chico; con uno largo la imagen ocupa lo que mide el texto. */
+.yo button.miniatura {
+  height: auto;
+  flex: 1 0 7.5rem;
+  aspect-ratio: 4 / 3;
+  max-height: 14rem;
+}
+/* Con imagen el globo tiene tope de lectura: sin él, la miniatura se estiraba a todo el chat. */
+.yo:has(> .minis > button.miniatura) {
+  max-width: min(80%, 26rem);
 }
 .adjuntos .miniatura {
   overflow: visible;
@@ -6025,6 +6037,9 @@ summary.sis-div-t:hover,
   }
   .yo {
     max-width: 90%;
+  }
+  .yo:has(> .minis > button.miniatura) {
+    max-width: min(90%, 26rem);
   }
   .caja-zona {
     padding: 0 0.625rem calc(0.625rem + env(safe-area-inset-bottom, 0rem));
