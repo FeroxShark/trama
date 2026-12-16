@@ -252,9 +252,10 @@ function useSinMouse(): boolean {
   return angosto || tactil;
 }
 
-/** La tarjeta que una captura pide abierta: `HILOS_VARIANTE=abierto-<bloque>` o las pestañas de Contexto (`contexto-*`). */
-function tarjetaDeCaptura(): string | null {
-  return MODO.tarjeta ?? (MODO.captura === "mision" && MODO.variante?.startsWith("contexto") ? "contexto" : null);
+/** Los bloques que una captura pide abiertos: `HILOS_VARIANTE=real-abierto-<bloque>[+<bloque>]` o las pestañas de Contexto (`contexto-*`). */
+function tarjetaDeCaptura(): string[] {
+  if (MODO.tarjeta) return MODO.tarjeta.split("+");
+  return MODO.captura === "mision" && MODO.variante?.startsWith("contexto") ? ["contexto"] : [];
 }
 
 /** Una duración o un cuánto hace, con las palabras del idioma. */
@@ -699,8 +700,8 @@ function RenglonWorker({ m }: { m: Marcha }) {
 
 const titulo = (i: ItemTablero): string => i.tituloSimple.trim() || i.titulo;
 
-/** Un texto a lo sumo en dos renglones (la pista de una pregunta, en uno): entero en el tooltip o al tocarlo. */
-function Recortable({ texto }: { texto: string }) {
+/** Un texto a lo sumo en `renglones` (dos, o tres en las tareas): entero en el tooltip o al tocarlo. */
+function Recortable({ texto, renglones = 2 }: { texto: string; renglones?: 2 | 3 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [todo, setTodo] = useState(false);
   const [cortado, setCortado] = useState(false);
@@ -716,7 +717,7 @@ function Recortable({ texto }: { texto: string }) {
     // `boton` cambia la envoltura y con ella el nodo que se mide.
   }, [texto, todo, boton]);
   const cuerpo = (
-    <span ref={ref} className="ms-recorte-t">
+    <span ref={ref} className="ms-recorte-t" data-renglones={renglones === 3 ? 3 : undefined}>
       {texto}
     </span>
   );
@@ -785,7 +786,7 @@ function FilaTarea({ x, ahora, alAbrirHilo }: { x: Tarea; ahora: number; alAbrir
       <div className="ms-tarea-cuerpo">
         <p className="ms-tit">
           <span className="ms-solo-lector">{t(`mision.tarea.${x.estado}`)}: </span>
-          <Recortable texto={x.texto} />
+          <Recortable texto={x.texto} renglones={3} />
         </p>
         {h?.acciones.length || error ? (
           <p className="ms-tarea-acciones">

@@ -350,8 +350,8 @@ const realAccion =
   captura === "lider-trabajando" && (vReal === "real-pensando" || vReal === "real-leyendo" || vReal === "real-editando")
     ? (vReal.slice(5) as "pensando" | "leyendo" | "editando")
     : null;
-// `abierto-<bloque>` (o `real-abierto-<bloque>`): la captura de Misión con la tarjeta de ese bloque fija.
-const vTarjeta = /^(real-)?abierto-([a-z]+)$/.exec(vReal ?? "");
+// `real-abierto-<bloque>[+<bloque>]`: la captura de Misión con esos bloques abiertos a mano (`tareas+contexto` abre dos).
+const vTarjeta = /^(real-)?abierto-([a-z]+(?:\+[a-z]+)*)$/.exec(vReal ?? "");
 const real =
   (vReal === "real" || realAccion !== null || vTarjeta?.[1] !== undefined) &&
   (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");

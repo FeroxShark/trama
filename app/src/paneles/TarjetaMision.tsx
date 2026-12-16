@@ -1,33 +1,42 @@
-// Los bloques del resumen de «Misión» y la tarjeta con el detalle de cada uno. Con mouse la tarjeta sale al costado del panel (al
-// dejarlo encima, o fija con un clic); en el celular el bloque se despliega en el lugar. La demora, el cruce hasta la tarjeta y el
-// «una sola a la vez» son los de los tooltips (`controlTip`), en un grupo propio.
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+// Los bloques del resumen de «Misión» y la tarjeta con el detalle de cada uno. Con mouse, pasar por un bloque deja su detalle flotando al
+// costado del panel; tocar su título o su flecha lo abre hacia abajo, dentro del panel, y queda así hasta que se vuelva a tocar (se recuerda
+// entre reinicios, `mision-logica.ts`). Sin mouse (celular) el detalle sólo se despliega adentro del bloque. La demora, el cruce hasta la
+// tarjeta y el «una sola a la vez» son los de los tooltips (`controlTip`), en un grupo propio.
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { controlTip, escaparTip, grupoTip, ubicarAlCostado, type ControlTip, type Costado } from "../ui/apoyo-logica";
+import { MODO } from "../modo";
+import { alternarAbierto, CLAVE_ABIERTOS_MISION, flotaAlPasar, leerAbiertos } from "./mision-logica";
 
 /** Lo que tarda en salir con el mouse quieto encima y lo que da para cruzar hasta la tarjeta. */
 const DEMORA_MS = 150;
 const CRUCE_MS = 180;
 
 export type Tarjetas = {
-  abierta: string | null;
-  /** La abierta quedó fija con un clic. */
-  fija: boolean;
+  /** Los bloques abiertos a mano: quedan abiertos en el panel y se recuerdan. */
+  abiertos: readonly string[];
   /** Sin mouse: el detalle va adentro del bloque. */
   enLugar: boolean;
+  /** La tarjeta que flota al costado ahora (mouse encima de un bloque que no está abierto a mano). */
+  flotante: string | null;
   entrar(id: string): void;
   salir(id: string): void;
+  /** Abre o cierra a mano el bloque (su título o su flecha). */
   alternar(id: string): void;
+  /** Abre a mano el bloque, sin cerrar los demás (los enlaces que piden verlo). */
   fijar(id: string): void;
+  /** Cierra la tarjeta flotante. No toca los bloques abiertos a mano. */
   cerrar(): void;
 };
 
-export function useTarjetas(enLugar: boolean, inicial: string | null): Tarjetas {
-  const [fija, setFija] = useState<string | null>(inicial);
+/** `inicial`: los bloques que una captura pide abiertos. Con `MODO.datosFijos` no se lee ni se guarda nada del usuario. */
+export function useTarjetas(enLugar: boolean, inicial: readonly string[]): Tarjetas {
+  const [abiertos, setAbiertos] = useState<string[]>(() => (MODO.datosFijos ? [...inicial] : leerAbiertos(guardado())));
+  useEffect(() => {
+    if (!MODO.datosFijos) guardar(abiertos);
+  }, [abiertos]);
   const [encima, setEncima] = useState<string | null>(null);
-  const fijaRef = useRef(fija);
-  fijaRef.current = fija;
   const [grupo] = useState(grupoTip);
   const controles = useRef(new Map<string, ControlTip>());
   const control = useCallback(
@@ -44,23 +53,22 @@ export function useTarjetas(enLugar: boolean, inicial: string | null): Tarjetas 
   useEffect(() => () => controles.current.forEach((c) => c.soltar()), []);
   const cerrar = useCallback(() => {
     controles.current.forEach((c) => c.cerrarYa());
-    setFija(null);
     setEncima(null);
   }, []);
-  const fijar = useCallback(
-    (id: string) => {
-      if (!enLugar) control(id).abrirYa();
-      setFija(id);
-    },
-    [control, enLugar],
-  );
-  const abierta = fija ?? (enLugar ? null : encima);
+  const alternar = useCallback((id: string) => {
+    // Al cerrarlo con el mouse todavía encima, no vuelve a flotar hasta que el mouse salga y entre de nuevo.
+    setEncima((e) => (e === id && abiertos.includes(id) ? null : e));
+    setAbiertos((v) => alternarAbierto(v, id));
+  }, [abiertos]);
+  const fijar = useCallback((id: string) => setAbiertos((v) => (v.includes(id) ? v : [...v, id])), []);
 
-  // Escape y el clic afuera la cierran. En el celular no: queda desplegada hasta que se vuelve a tocar.
+  const flotante = encima !== null && flotaAlPasar(abiertos.includes(encima), enLugar) ? encima : null;
+
+  // Escape y el clic afuera cierran la flotante. Las abiertas a mano no se cierran así: se cierran con su título o su flecha.
   useEffect(() => {
-    if (!abierta || enLugar) return;
-    const tarjeta = () => document.querySelector<HTMLElement>(`[data-tarjeta="${abierta}"]`);
-    const bloque = () => document.querySelector<HTMLElement>(`[data-bloque="${abierta}"]`);
+    if (!flotante) return;
+    const tarjeta = () => document.querySelector<HTMLElement>(`[data-tarjeta="${flotante}"]`);
+    const bloque = () => document.querySelector<HTMLElement>(`[data-bloque="${flotante}"]`);
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelector(".visor, dialog[open]")) return;
       e.preventDefault();
@@ -81,22 +89,36 @@ export function useTarjetas(enLugar: boolean, inicial: string | null): Tarjetas 
       removeEventListener("keydown", tecla, true);
       removeEventListener("pointerdown", tocar, true);
     };
-  }, [abierta, enLugar, cerrar]);
+  }, [flotante, cerrar]);
 
   return {
-    abierta,
-    fija: fija !== null,
+    abiertos,
     enLugar,
+    flotante,
     entrar: (id) => {
-      if (!enLugar && fijaRef.current === null) control(id).entrar();
+      if (!enLugar && !abiertos.includes(id)) control(id).entrar();
     },
     salir: (id) => {
       if (!enLugar) control(id).salir();
     },
-    alternar: (id) => (fijaRef.current === id ? cerrar() : fijar(id)),
+    alternar,
     fijar,
     cerrar,
   };
+}
+
+function guardado(): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(CLAVE_ABIERTOS_MISION);
+  } catch {
+    return null;
+  }
+}
+
+function guardar(lista: readonly string[]) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(CLAVE_ABIERTOS_MISION, JSON.stringify(lista));
+  } catch {}
 }
 
 /** De qué lado del panel salen las tarjetas: hacia donde hay más ventana. */
@@ -119,14 +141,18 @@ export function Bloque({ id, titulo, tarjetas, resumen, children }: { id: string
   const idCab = useId();
   const idTarjeta = useId();
   const lado = useCostado(ref);
-  const abierta = tarjetas.abierta === id;
-  const Flecha = tarjetas.enLugar ? ChevronDown : lado === "izquierda" ? ChevronLeft : ChevronRight;
+  const fijada = tarjetas.abiertos.includes(id);
+  const flotante = tarjetas.flotante === id;
+  // Abierta a mano (o sin mouse), la tarjeta va dentro del bloque; flotando, sale al costado.
+  const dentro = fijada || tarjetas.enLugar;
   return (
     <section
       ref={ref}
       className="ms-sec ms-bloque"
       data-bloque={id}
-      data-abierto={abierta || undefined}
+      data-abierto={fijada || flotante || undefined}
+      data-fijada={fijada || undefined}
+      data-flecha={tarjetas.enLugar ? "abajo" : lado}
       aria-labelledby={idCab}
       onPointerEnter={(e) => e.pointerType !== "touch" && tarjetas.entrar(id)}
       onPointerLeave={(e) => e.pointerType !== "touch" && tarjetas.salir(id)}
@@ -136,20 +162,21 @@ export function Bloque({ id, titulo, tarjetas, resumen, children }: { id: string
         <button
           type="button"
           className="ms-abrir"
-          aria-expanded={abierta}
+          aria-expanded={fijada}
           aria-controls={idTarjeta}
           onClick={(e) => {
+            const abre = !fijada;
             tarjetas.alternar(id);
-            // Con el teclado, el foco entra a la tarjeta que quedó fija.
-            if (e.detail === 0 && !tarjetas.enLugar) requestAnimationFrame(() => document.getElementById(idTarjeta)?.focus({ preventScroll: true }));
+            // Con el teclado, al abrirlo el foco entra a la tarjeta.
+            if (abre && e.detail === 0 && !tarjetas.enLugar) requestAnimationFrame(() => document.getElementById(idTarjeta)?.focus({ preventScroll: true }));
           }}
         >
           <span>{titulo}</span>
-          <Flecha className="ms-flecha" size={15} strokeWidth={2} aria-hidden />
+          <ChevronDown className="ms-flecha" size={15} strokeWidth={2} aria-hidden />
         </button>
       </h4>
       {resumen}
-      <Tarjeta id={idTarjeta} bloque={id} titulo={titulo} abierta={abierta} enLugar={tarjetas.enLugar} fila={ref} alEntrar={() => tarjetas.entrar(id)}>
+      <Tarjeta id={idTarjeta} bloque={id} titulo={titulo} abierta={fijada || flotante} enLugar={dentro} fila={ref} alEntrar={() => tarjetas.entrar(id)}>
         {children}
       </Tarjeta>
     </section>
