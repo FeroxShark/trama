@@ -7,6 +7,8 @@ import { cacheAplica, cacheSinTtlDe } from "../../../electron/cache";
 import { CacheSinTtl, Reloj } from "../../barra/piezas";
 import { tokens as tokensCorto } from "../../paneles/resumen";
 import { useIdioma } from "../../i18n/react";
+import { t as tr } from "../../i18n";
+import { IcCelular } from "../../ui/iconos";
 import { pintorCache } from "../../tiempo";
 import { MODO } from "../../modo";
 import { Contexto } from "../Contexto";
@@ -48,6 +50,12 @@ export function ResumenLiderCab({ lider }: { lider: Lider | null }) {
     <span className="lider-resumen-cab">
       <Contexto key={lider.id} sid={lider.id} modelo={lider.modelo} vence={lider.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />
       {cache ? <Reloj pintor={cache} className="cache" /> : sinTtl ? <CacheSinTtl modelo={lider.modelo} /> : null}
+      {lider.remota ? (
+        <span className="cab-celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
+          <IcCelular size={14} strokeWidth={1.8} aria-hidden />
+          <span>{tr("lider.celular")}</span>
+        </span>
+      ) : null}
     </span>
   );
 }

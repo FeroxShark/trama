@@ -623,6 +623,16 @@ img.logo-carpeta {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Un chat que se sigue desde el celular (Remote Control): el ícono va al lado del nombre, con su tooltip y aria-label. */
+.lider .celular,
+.cab-celular {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  color: var(--txt-2);
+}
+
 .lider:has(.cache[data-frio]) .nom {
   color: var(--txt-3);
 }

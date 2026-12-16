@@ -216,8 +216,10 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     else if (vivo.ocupado) setTraido(true);
   }, [deApp, vivo.ocupado]);
   const app = deApp || traido;
+  // Desde el celular (Remote Control): sólo se lee; no se le escribe, ni se trae ni se para desde acá.
+  const remota = !!l && !app && !!l.remota;
   // Abierto en una terminal: se le escribe igual (el primer mensaje lo trae a la app).
-  const ajeno = !!l && !app && l.vivo && !l.caido;
+  const ajeno = !!l && !app && l.vivo && !l.caido && !remota;
   // Murió o cerró (también uno de la app al que mataron): no hay caja hasta retomarlo.
   // Volver acá en uno sin proceso (Murió, Cerrado): la caja aparece, y su primer mensaje lo retoma desde ese punto.
   const [volver, setVolver] = useState<Punto | null>(null);
@@ -1723,6 +1725,11 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
         {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
         {app && sid ? <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} plegadas={plegadas} alPlegar={plegarPregunta} alMandar={(x) => enviar(x, undefined, undefined, true)} /> : null}
+        {remota ? (
+          <div className="caja-ajeno" data-celular="">
+            <span>{tr("lider.celularSolo")}</span>
+          </div>
+        ) : null}
         {ajeno ? (
           <div className="caja-ajeno" data-espera={enEspera ? "" : undefined}>
             <span>{tr(enEspera ? "lider.ajenoEspera" : ocupado ? "lider.ajenoOcupado" : "lider.ajenoNota")}</span>
@@ -1739,7 +1746,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           </div>
         ) : null}
         {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
-        {l && !puede ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
+        {l && !puede && !remota ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
         <CupoDelChat

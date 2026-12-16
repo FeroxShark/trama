@@ -16,6 +16,7 @@ import { tonoRiel } from "./logo-logica";
 import { CacheSinTtl, cierre as cierreDe, ChipFalta, Punto, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import { Resalte } from "./Resalte";
 import { t as tr } from "../i18n";
+import { IcCelular } from "../ui/iconos";
 import { useIdioma } from "../i18n/react";
 import { useCompactando } from "../hilo/compactando";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
@@ -518,6 +519,11 @@ export const FilaLider = memo(function FilaLider({
               <Resalte texto={l.nombre || tr("lider.sesionJefe")} />
             </span>
             <IconoMaquina maquina={l.maquina} />
+            {l.remota ? (
+              <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
+                <IcCelular size={12} strokeWidth={1.8} aria-hidden />
+              </span>
+            ) : null}
           </span>
           {espera || duraCompacta ? null : <FraseFila sid={l.id} />}
         </span>
