@@ -138,6 +138,8 @@ import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
 import { calientesDe, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
+import { DeslizarChats } from "./deslizar-chats";
+import { contextoDeslizar, entradasFirma, firmaTexto } from "./deslizar-chats-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
 import { proximoVencimientoFallo } from "./fallos-vista";
@@ -945,6 +947,26 @@ export function Barra() {
   const porProyecto = modoOrden(nombres.orden) === "proyecto";
   const grupoPlegado = porProyecto ? (p: string) => !verVigente && aperturas.get(claveGrupo(p)) === false : undefined;
   const manual = hayOrdenManual(nombres.orden) && !(porProyecto && plano);
+  const ordenChats = useMemo(
+    () => entradasFirma(calientes, sueltos, plano ? entradasPlana : [], grupoPlegado),
+    [calientes, sueltos, plano, entradasPlana, porProyecto, verVigente, aperturas],
+  );
+  const firmaChats = useMemo(() => firmaTexto(ordenChats), [ordenChats]);
+  const corteChats = useMemo(
+    () =>
+      contextoDeslizar({
+        filtro: filtroVigente,
+        ver: verVigente,
+        modo: modoOrden(nombres.orden),
+        prioridad: prioridadPrendida(nombres.orden),
+        calPlegados,
+        pliegues,
+        aperturas,
+        angosto,
+      }),
+    [filtroVigente, verVigente, nombres.orden, calPlegados, pliegues, aperturas, angosto],
+  );
+  const animarChats = Boolean(hilos) && listosLideres && nombresListos && (listosPa || errorDatos !== null) && !buscando && !mirando.arrastre && !MODO.captura;
   // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes» (y los sueltos que esperan), después la isla plana
   // o el proyecto elegido.
   const visibles = [
@@ -2809,6 +2831,7 @@ export function Barra() {
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
+    <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
     <Calientes
       items={calientes}
       sueltos={sueltos}
@@ -2937,6 +2960,7 @@ export function Barra() {
       </AnimatePresence>
       </LoBuscado.Provider>
     ) : null}
+    </DeslizarChats>
     {/* Dónde cae lo que se arrastra: la ubica `arrastre.ts`, sin render. */}
     <div ref={linea} className="cae" aria-hidden="true" />
   </motion.div>

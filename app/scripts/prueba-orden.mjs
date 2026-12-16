@@ -553,6 +553,110 @@ try {
     ok(igual(await a.lideresDe("atlas"), [segundo, primero, TRES]), `se reordena en ${zona}`);
   }
 
+  // Transición de chats («Anteriores» → «Calientes»): al mandar un mensaje a un chat quieto de abajo, su fila viaja con
+  // transform distinto de cero a mitad de la animación, los vecinos se corren, y al final queda en cero (escritorio y 412 px).
+  await a.cerrar();
+  const VIAJE_ESC = "0b000000-0000-4000-8000-000000000001";
+  const VIAJE_CEL = "0b000000-0000-4000-8000-000000000002";
+  const lideresJson = path.join(tmp, "hilos", "lideres.json");
+  const cwdAtlas = path.join(tmp, "proy", "atlas");
+  const hace2h = Math.floor(Date.now() / 1000) - 7200;
+  writeFileSync(
+    lideresJson,
+    JSON.stringify({
+      version: 1,
+      lideres: [
+        { sid: VIAJE_ESC, nombre: "viaje-escritorio", modelo: "claude-opus-5-5", effort: "high", creado: hace2h, ultimo: hace2h, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: cwdAtlas },
+        { sid: VIAJE_CEL, nombre: "viaje-celular", modelo: "claude-opus-5-5", effort: "high", creado: hace2h - 60, ultimo: hace2h - 60, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: cwdAtlas },
+      ],
+    }),
+  );
+  {
+    const dirTr = path.join(tmp, "claude", "projects", cwdAtlas.replace(/[^A-Za-z0-9]/g, "-"));
+    mkdirSync(dirTr, { recursive: true });
+    writeFileSync(path.join(dirTr, `${VIAJE_ESC}.jsonl`), "");
+    writeFileSync(path.join(dirTr, `${VIAJE_CEL}.jsonl`), "");
+  }
+  a = await abrir();
+  ok(
+    await a.hasta(
+      (s1, s2) => !!document.querySelector(`.lista-plana [data-lider="${s1}"]`) && !!document.querySelector(`.lista-plana [data-lider="${s2}"]`) && !!document.querySelector(".calientes .cal-isla"),
+      "chats de viaje en «Anteriores»",
+      VIAJE_ESC,
+      VIAJE_CEL,
+    ),
+    "los chats quietos arrancan en «Anteriores» (con «Calientes» arriba)",
+  );
+  const probarViaje = async (sid, etiqueta) => {
+    ok(await a.en((s) => {
+      const b = document.querySelector(`.lista-plana [data-lider="${s}"]`);
+      if (!b) return false;
+      b.click();
+      return true;
+    }, sid), `${etiqueta}: se abre el chat desde «Anteriores»`);
+    ok(await a.hasta(() => !!document.querySelector(".caja-zona textarea"), `caja de texto (${etiqueta})`), `${etiqueta}: abre la caja del chat`);
+    await a.hasta(() => ![...document.querySelectorAll(".lista, .lista .cal-isla, .lista .lista-plana, .lista .lp-fila")].some((n) => n.getAnimations().length > 0), `lista quieta (${etiqueta})`);
+    // Sonda en el DOM: mide transform/z-index a mitad de la animación y espera al cierre.
+    await a.en((s) => {
+      const lista = document.querySelector(".lista");
+      const estado = { vioEnCalientes: false, dyMax: 0, cuadros: 0, zMax: 0, vecinoMovio: false, finalTransform: null, finalZ: null, listo: false };
+      window.__viaje = estado;
+      const dyDe = (el) => {
+        if (!el) return 0;
+        const t = getComputedStyle(el).transform;
+        if (!t || t === "none") return 0;
+        return Math.abs(new DOMMatrixReadOnly(t).m42);
+      };
+      const paso = (enCuadro) => {
+        const li = lista.querySelector(`.calientes [data-lider="${s}"]`)?.closest(".cal-isla");
+        if (!li) return false;
+        estado.vioEnCalientes = true;
+        const dy = dyDe(li);
+        if (dy > estado.dyMax) estado.dyMax = dy;
+        if (enCuadro && dy > 1) estado.cuadros++;
+        const z = Number(getComputedStyle(li).zIndex) || 0;
+        if (z > estado.zMax) estado.zMax = z;
+        const ant = lista.querySelector(".lista-plana");
+        const vecinos = [...lista.querySelectorAll(".calientes .cal-isla, .lista-plana .lp-fila")].filter((n) => n !== li);
+        if (dyDe(ant) > 1 || vecinos.some((n) => dyDe(n) > 1)) estado.vecinoMovio = true;
+        const siguen = [li, ant, ...vecinos].some((n) => n && n.getAnimations().length > 0);
+        if (siguen) requestAnimationFrame(() => paso(true));
+        else {
+          estado.finalTransform = getComputedStyle(li).transform;
+          estado.finalZ = li.style.zIndex;
+          estado.listo = true;
+        }
+        return true;
+      };
+      const obs = new MutationObserver(() => {
+        if (paso(false)) obs.disconnect();
+      });
+      obs.observe(lista, { childList: true, subtree: true });
+    }, sid);
+    await a.en(() => {
+      const ta = document.querySelector(".caja-zona textarea");
+      ta.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ta, "despacio");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await a.tecla("Enter");
+    const r = await a.hasta(() => (window.__viaje?.listo ? window.__viaje : null), `fin de animación (${etiqueta})`);
+    ok(!!r?.vioEnCalientes, `${etiqueta}: el chat pasó a «Calientes»`);
+    ok(!!r && r.dyMax > 10 && r.cuadros >= 1, `${etiqueta}: a mitad de la animación tiene transform distinto de cero (${JSON.stringify(r)})`);
+    ok(!!r?.vecinoMovio && r.zMax >= 2, `${etiqueta}: viaja por encima (z=${r?.zMax}) y los vecinos se corren`);
+    ok(r?.finalTransform === "none" && r?.finalZ === "", `${etiqueta}: al terminar queda en transform none y sin z-index (${JSON.stringify(r)})`);
+  };
+  await probarViaje(VIAJE_ESC, "escritorio");
+  // Ancho de celular (412 px): el mismo viaje de «Anteriores» a «Calientes».
+  await a.cdp("Emulation.setDeviceMetricsOverride", { width: 412, height: 844, deviceScaleFactor: 1, mobile: true });
+  ok(await a.hasta(() => innerWidth === 412 && !document.querySelector(".app[data-acople]"), "modo celular 412 px"), "pasa a ancho de celular (412 px)");
+  await a.en(() => document.querySelector(".migas .lado")?.click());
+  ok(await a.hasta((s) => !document.querySelector(".app[data-oculta]") && !!document.querySelector(`.lista-plana [data-lider="${s}"]`), "lista visible en 412 px", VIAJE_CEL), "en 412 px se ve la lista con el segundo chat en «Anteriores»");
+  await a.hasta(() => !document.querySelector(".barra-cuerpo")?.getAnimations().length, "barra quieta en 412 px");
+  await probarViaje(VIAJE_CEL, "celular 412 px");
+  await a.cdp("Emulation.clearDeviceMetricsOverride");
+  writeFileSync(lideresJson, JSON.stringify({ version: 1, lideres: [] }));
+
   // Con un único proyecto de 201 workers se cruza el umbral justo. Las fechas fijan el orden.
   await a.cerrar();
   const ids = Array.from({ length: 201 }, (_, i) => `20261004-${100000 + i}-${10000 + i}`);
