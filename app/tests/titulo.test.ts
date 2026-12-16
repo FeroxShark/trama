@@ -34,6 +34,13 @@ test("con la carcasa de Windows, marca la página y le pasa el texto del tema", 
   assert.deepEqual(pedido, { simbolo: "#0e1118" });
 });
 
+test("con el tema «sistema» además lo dice: la carcasa deja que el acrílico siga a Windows", () => {
+  let pedido: unknown = null;
+  montar({ plataforma: "win32", tituloTema: async (t: unknown) => (pedido = t) }, "#f4f5f7");
+  sincronizarTitulo(true);
+  assert.deepEqual(pedido, { simbolo: "#f4f5f7", sigueSistema: true });
+});
+
 test("fuera de Windows (la carcasa dice otra plataforma) no marca nada", () => {
   for (const plataforma of ["linux", "darwin"]) {
     let llamada = false;

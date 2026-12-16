@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld("carcasa", {
   restosQuitar: (ids) => invocar("restos:quitar", ids),
   // La página lo lee al pintar: el sistema se sabe antes del primer cuadro (la franja no puede aparecer después).
   plataforma: process.platform,
+  // Cómo se creó ESTA ventana (vidrio.js). Va por acá y no por la URL: la misma página la abren el navegador y el celular, que no tienen carcasa.
+  vidrio: { real: process.argv.includes("--trama-vidrio=si"), soportado: !process.argv.includes("--trama-vidrio=sin") },
   tituloTema: (t) => invocar("ventana:titulo", t),
   onEvento: (cb) => ipcRenderer.on("asistente:evento", (_e, ev) => cb(ev)),
   onActualizacion: (cb) => ipcRenderer.on("actualizar:cambio", (_e, ev) => cb(ev)),

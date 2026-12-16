@@ -38,7 +38,7 @@ import { useIdioma } from "../i18n/react";
 import { enOtros, Fijo } from "../i18n/Fijo";
 import { cambiarTiernos } from "../hilo/tierno-logica";
 import { useTiernos } from "../hilo/Tierno";
-import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioSoportado } from "../vidrio";
+import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioSoportado } from "../vidrio";
 import { alCambiarAvisarEspera, avisarEspera, cambiarAvisarEspera } from "../espera";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "../hilo/cache-eleccion";
 import { esPrefCache } from "../../electron/cache-pregunta";
@@ -82,7 +82,7 @@ function Apariencia() {
     <>
       <AjustesTema Dato={Dato} />
       {vidrioSoportado ? (
-        <DatoConTexto nombre="ajustes.vidrio" que="ajustes.vidrioQue" icono={<IcApariencia {...ICONO} />}>
+        <DatoConTexto nombre="ajustes.vidrio" que={vidrioEnWindows ? "ajustes.vidrioQueWindows" : "ajustes.vidrioQue"} icono={<IcApariencia {...ICONO} />}>
           <div className="pn-sel">
             <Interruptor activo={vidrio} aria-label={t("ajustes.vidrio")} alCambiar={elegirVidrio} />
           </div>

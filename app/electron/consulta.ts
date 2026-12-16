@@ -7,7 +7,7 @@ import { identidadDe, type Identidad } from "./identidad.js";
 import { leerMaquinas, SOLA } from "./maquinas-config.js";
 import { aparienciaGuardada, avisarEsperaGuardado, avisarWorkersGuardado, avisoLiderGuardado, consumoGuardado, idiomaGuardado, terminalAgentesGuardada, tiernosGuardados, vidrioGuardado } from "./preferencias.js";
 import { plataformaActual } from "./rutas.ts";
-import { soportaVidrio, ventanaTranslucida } from "./vidrio.js";
+import { compilacionDe, soportaVidrio, ventanaTranslucida } from "./vidrio.js";
 
 /** Lo fijo: si hay fixtures, y con datos de verdad el nombre de esta máquina (ficha de cada worker) y el usuario (la carpeta del home en la barra). */
 export function baseConsulta(fixtures: boolean): Record<string, string> {
@@ -60,9 +60,10 @@ export function crearConsulta(base: Record<string, string>, modo: boolean): () =
     if (letra) q.letra = String(letra);
     if (fuente) q.fuente = fuente;
     if (mono) q.mono = mono;
-    // La ventana translúcida elegida (Ajustes > Apariencia), sólo donde la sesión la soporta; lo real (`vidrio=si`) lo agrega main.ts al cargar.
-    if (!modo && soportaVidrio(plataformaActual())) {
-      q.vidrioaj = ventanaTranslucida({ plataforma: plataformaActual(), env: process.env, ajuste: vidrioGuardado() }) ? "si" : "no";
+    // La ventana translúcida elegida (Ajustes > Apariencia), sólo donde la sesión la soporta; lo real lo agrega main.ts al cargar (`vidrio=si`) o lo dice la carcasa de Windows (`carcasa.vidrio`).
+    const compilacion = compilacionDe(os.release());
+    if (!modo && soportaVidrio(plataformaActual(), compilacion)) {
+      q.vidrioaj = ventanaTranslucida({ plataforma: plataformaActual(), env: process.env, ajuste: vidrioGuardado(), compilacion }) ? "si" : "no";
     }
     // El panel de consumo, igual: sólo viaja cuando está a la vista.
     const consumo = process.env.HILOS_CONSUMO;

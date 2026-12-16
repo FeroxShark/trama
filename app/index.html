@@ -81,8 +81,8 @@
           if (ac) ponerAcento(ac);
         }
         root.setAttribute("data-tema", t);
-        // Ventana translúcida: lo dice el main (la ventana se creó transparente); sin la query, no hay atributo.
-        if (q.get("vidrio") === "si") {
+        // Ventana translúcida: lo dice el main (la query) o la carcasa de Windows (su preload). Un navegador o el celular no tienen ninguna.
+        if (q.get("vidrio") === "si" || (window.carcasa && window.carcasa.vidrio && window.carcasa.vidrio.real)) {
           root.setAttribute("data-vidrio", "si");
           // Sólo en capturas (VIDRIO=ruta): la imagen de un escritorio, desenfocada, detrás de la raíz.
           var img = q.get("vidrioimg");

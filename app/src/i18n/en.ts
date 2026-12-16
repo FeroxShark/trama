@@ -2428,6 +2428,7 @@ export const en = {
   "espera.varios": "{n} leaders are waiting for you",
   "ajustes.vidrio": "Translucent window",
   "ajustes.vidrioQue": "Blur comes from your system. Applies after restarting Trama.",
+  "ajustes.vidrioQueWindows": "Windows provides the blur. Applies after you quit Trama from the tray and open it again.",
   "ajustes.avisarEspera": "Notify when a leader waits for you",
   "ajustes.avisarEsperaQue": "A desktop notification when a leader finishes or asks something and trama is not the window you're on. One per leader and per turn; clicking it opens that conversation.",
   "ajustes.sinContestar": "Ping your phone if you don't answer",

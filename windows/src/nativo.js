@@ -39,6 +39,8 @@ function rutasNativas(env = process.env) {
     token: w.join(raiz, "config", "token"),
     dueno: w.join(raiz, "estado", "hilos", "dueno"),
     logMotor: w.join(raiz, "estado", "motor.log"),
+    // Lo que se elige en Ajustes (lo escribe el motor): la carcasa lee la ventana translúcida y el tema.
+    preferencias: w.join(env.HILOS_STATE || w.join(raiz, "estado", "hilos"), "preferencias.json"),
   };
 }
 

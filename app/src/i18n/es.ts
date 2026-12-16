@@ -2417,6 +2417,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.avisarEsperaQue": "Una notificación de escritorio cuando un líder termina o te pregunta algo y trama no es la ventana en la que estás. Una por líder y por turno; al tocarla se abre esa conversación.",
   "ajustes.vidrio": "Ventana translúcida",
   "ajustes.vidrioQue": "El desenfoque lo pone el sistema. Se aplica al reiniciar Trama.",
+  "ajustes.vidrioQueWindows": "El desenfoque lo pone Windows. Se aplica al salir de Trama desde la bandeja y abrirla de nuevo.",
   "ajustes.sinContestar": "Avisar al celular si no contestás",
   "ajustes.sinContestarQue": "Si un líder termina o te pregunta algo y no le contestás a tiempo, Trama manda un solo aviso a tu panel del celular, con el final de su mensaje o la pregunta. No usa ningún modelo. No avisa si el líder todavía tiene workers o tareas corriendo, ni de los chats de Privado.",
   "ajustes.sinContestarMin": "Cuánto esperar antes de avisar",

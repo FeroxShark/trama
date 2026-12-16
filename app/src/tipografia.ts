@@ -142,7 +142,7 @@ export function aplicarTema(tema: Tema, acento: string | null = null, mio: BaseT
       for (const [k, v] of Object.entries(derivarAcento(acentoHex))) estilo.setProperty(k, v);
     }
     // Los símbolos de los botones nativos (la carcasa de Windows) siguen al tema que quedó pintado.
-    sincronizarTitulo();
+    sincronizarTitulo(tema === "sistema");
   };
   pintar();
   try {

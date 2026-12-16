@@ -5,7 +5,7 @@
 // todo listo y sólo entonces carga la página; acá sólo se conecta con Windows. Todo lo que la página le pide al main sale del
 // contrato único de canales (app/electron/canales/contrato.ts, vía canales.json): ver ventana.js.
 
-const { app, BrowserWindow, ipcMain, session, shell, Menu, Tray, dialog, clipboard, Notification, nativeImage, powerMonitor } = require("electron");
+const { app, BrowserWindow, ipcMain, session, shell, Menu, Tray, dialog, clipboard, Notification, nativeImage, powerMonitor, nativeTheme } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -17,6 +17,7 @@ const { iniciarActualizador } = require("./actualizar");
 const { crearLimpieza } = require("./limpieza");
 const { opcionesTitulo, overlayDesde } = require("./titulo");
 const nativo = require("./nativo");
+const vidrio = require("./vidrio");
 const { crearAsistenteNativo } = require("./pasos-nativo");
 const { ENTRADAS_NATIVO } = require("./manifiesto-nativo");
 const { crearCanalesVentana } = require("./ventana");
@@ -60,6 +61,8 @@ else {
 const SEGUNDO_PLANO = process.argv.includes(nativo.SEGUNDO_PLANO);
 
 let ventana = null;
+// La ventana actual se creó con el material acrílico (vidrio.js).
+let acrilico = false;
 let bandeja = null;
 let saliendo = false;
 let enMotor = false;
@@ -362,17 +365,24 @@ function arrancar() {
   Menu.setApplicationMenu(null);
   // Corrector en español e inglés (Chromium trae sólo el idioma del sistema); el interruptor de Ajustes sólo apaga el subrayado.
   armarCorrector(session.defaultSession);
+  // El material se decide al crear la ventana: el ajuste «se aplica al reiniciar».
+  const guardadas = vidrio.leerPreferencias(rutasNativas.preferencias);
+  const estado = CAPTURA
+    ? "sin"
+    : vidrio.estadoVidrio({ plataforma: process.platform, compilacion: vidrio.compilacionDe(os.release()), efectos: !nativeTheme.prefersReducedTransparency, ajuste: guardadas.vidrio });
+  acrilico = estado === "si";
+  if (acrilico) nativeTheme.themeSource = vidrio.modoGuardado(guardadas);
   ventana = new BrowserWindow({
     width: 1180,
     height: 760,
     minWidth: 720,
     minHeight: 520,
     show: false,
-    backgroundColor: COLOR_FONDO,
+    ...vidrio.opcionesVidrio(acrilico, COLOR_FONDO),
     title: "Trama",
     icon: path.join(__dirname, "..", "build", "icon.png"),
     ...opcionesTitulo(),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: !!CAPTURA },
+    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: !!CAPTURA, additionalArguments: [`--trama-vidrio=${estado}`] },
   });
   // La página del motor trae su propio <title> (app/index.html): la ventana se llama Trama aunque la página diga otra cosa.
   ventana.webContents.on("page-title-updated", (e) => e.preventDefault());
@@ -425,6 +435,7 @@ function arrancar() {
 ipcMain.handle("ventana:titulo", (e, t) => {
   const v = BrowserWindow.fromWebContents(e.sender);
   if (v && !v.isDestroyed() && process.platform === "win32") v.setTitleBarOverlay(overlayDesde(t?.simbolo));
+  if (acrilico) nativeTheme.themeSource = vidrio.modoPintado(t);
 });
 ipcMain.handle("asistente:pasos", () => asistente.PASOS);
 ipcMain.handle("asistente:avanzar", protegido(() => correrAsistente()));
