@@ -7460,3 +7460,15 @@ button.mcx-main:hover {
     flex-shrink: 0;
   }
 }
+
+/* Un mensaje de otra sesión o de otro chat: su texto a la vista, debajo de la etiqueta. */
+.sis-tw {
+  display: grid;
+  gap: var(--esp-1);
+}
+
+.sis-texto {
+  margin: 0 0 var(--esp-1) var(--esp-5);
+  white-space: pre-wrap;
+  color: var(--txt-2);
+}

@@ -1269,6 +1269,7 @@ export const en = {
   "sistema.tareaParada": "stopped",
   "sistema.mensaje": "Message from {n}",
   "sistema.mensajeSin": "Message from another session",
+  "sistema.mensajeChat": "Message from another chat",
   "sistema.comando": "Command {c}",
   "sistema.comandoSin": "Command",
   "sistema.salida": "Command output: {d}",

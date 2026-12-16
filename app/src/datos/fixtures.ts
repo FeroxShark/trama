@@ -763,7 +763,8 @@ export function charlaCelular(_sid: string): Mensaje[] {
     { i: 1, rol: "assistant", texto: "Va bien: falta correr la migración del martes. La corro ahora.", herramientas: ["Bash"], ts: ts(11 * MIN), modelo: "claude-opus-5-5" },
     { i: 2, rol: "user", texto: "<cross-session-message from-name=\"ana-b\">¿Ya cerraste el turno de migraciones?</cross-session-message>", herramientas: [], ts: ts(7 * MIN), modelo: null, origen: "peer" },
     { i: 3, rol: "assistant", texto: "", herramientas: ["ReadNotifications"], ts: ts(6 * MIN), modelo: "claude-opus-5-5" },
-    { i: 4, rol: "assistant", texto: "Sí: las migraciones corrieron sin errores. Le contesto a ana-b que el turno está cerrado.", herramientas: [], ts: ts(5 * MIN), modelo: "claude-opus-5-5" },
+    { i: 4, rol: "user", texto: "«Lo cierro hoy»\n\nHola, te saluda Ferox desde Claude Duet.", herramientas: [], ts: ts(6 * MIN), modelo: null, origen: "otro-chat" },
+    { i: 5, rol: "assistant", texto: "Sí: las migraciones corrieron sin errores. Le contesto a ana-b que el turno está cerrado.", herramientas: [], ts: ts(5 * MIN), modelo: "claude-opus-5-5" },
   ];
 }
 

@@ -1258,6 +1258,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "sistema.tareaParada": "parada",
   "sistema.mensaje": "Mensaje de {n}",
   "sistema.mensajeSin": "Mensaje de otra sesión",
+  "sistema.mensajeChat": "Mensaje de otro chat",
   "sistema.comando": "Comando {c}",
   "sistema.comandoSin": "Comando",
   "sistema.salida": "Salida del comando: {d}",

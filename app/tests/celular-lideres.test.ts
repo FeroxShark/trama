@@ -1,6 +1,7 @@
 // Los chats que se manejan desde el celular (Claude Code Remote Control: `sdk-cli` con `bridgeSessionId`).
 // Corren en esta máquina, pero Trama sólo los lee: salen en la barra (statusline), no se les escribe (cola,
 // traer, MCP) y su chat muestra también lo que llegó de otra sesión y lo que trajo ReadNotifications.
+import { notaDeOtroChat, textoDeNota, textoDeOtraSesion } from "../electron/mensajes-otro-chat.ts";
 import { after, before } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
@@ -171,4 +172,66 @@ test("el chat: lo que llegó de otra sesión y lo que trajo ReadNotifications ta
   assert.ok(uso, "la llamada a ReadNotifications está");
   assert.match(String(uso.resultado?.texto ?? ""), /mañana lo cierro/, "y su resultado se lee");
   assert.equal(pag.mensajes.at(-1)?.texto, "Bien, lo anoto.");
+});
+
+const NOTA_INVENTADA = [
+  '<cross-session-message from-session="8f3c2a1e-0000-4000-8000-000000000001">',
+  "  This came from another Claude session. Reply with SendMessage.",
+  '  <cited author="user" ts="2026-12-16T10:00:00Z">Decile que lo cierro hoy</cited>',
+  "  <note>",
+  "    Hola, te saluda Ferox desde Claude Duet.",
+  "  </note>",
+  "</cross-session-message>",
+].join("\n");
+
+test("notas de otro chat: la nota sin sangría y las citas del dueño, sin el id de la sesión; sin <note>, null", () => {
+  const x = notaDeOtroChat(NOTA_INVENTADA);
+  assert.deepEqual(x, { nota: "Hola, te saluda Ferox desde Claude Duet.", citas: ["Decile que lo cierro hoy"] });
+  assert.equal(textoDeNota(x!).includes("8f3c2a1e"), false, "el id de la otra sesión no se muestra");
+  assert.equal(notaDeOtroChat('<cross-session-message from-session="x">texto</cross-session-message>'), null);
+  assert.equal(textoDeOtraSesion('<cross-session-message from-name="ana-b">¿Va?</cross-session-message>\n\nThis came from another Claude session.'), "¿Va?");
+  assert.equal(textoDeOtraSesion("sin etiqueta"), "sin etiqueta");
+});
+
+test("el chat: la nota de ReadNotifications es una tarjeta de otro chat, antes de la respuesta; la cola no se dibuja", async () => {
+  const p = vivo();
+  sesion({ id: 7, pid: p.pid!, bridge: true });
+  transcript(7, [
+    { type: "user", uuid: "q7", timestamp: ts(1), cwd: CARPETA, origin: { kind: "task-notification" }, message: { role: "user", content: "<task-notification>\n<task-type>queued-remote-notifications</task-type>\n</task-notification>" } },
+    asistente("a7", 2, [{ type: "tool_use", id: "tool-7", name: "ReadNotifications", input: {} }]),
+    { type: "user", uuid: "r7", timestamp: ts(3), cwd: CARPETA, toolUseResult: { notifications: [{ notification_id: "n1", origin: "mcp_send_message", queued_at: ts(1), content: NOTA_INVENTADA }], remaining: 0 }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tool-7", content: "1 notificación" }] } },
+    asistente("a8", 4, [{ type: "text", text: "Listo, se lo digo." }]),
+  ]);
+  const pag = await lider.conversacionLider({ sid: sid(7), n: 50 });
+  const i = pag.mensajes.findIndex((m) => m.origen === "otro-chat");
+  assert.ok(i >= 0, "la tarjeta de otro chat está");
+  assert.match(pag.mensajes[i]!.texto, /Hola, te saluda Ferox desde Claude Duet\./);
+  assert.match(pag.mensajes[i]!.texto, /Decile que lo cierro hoy/);
+  assert.equal(pag.mensajes.some((m) => m.texto.includes("queued-remote-notifications")), false, "la cola no se dibuja");
+  assert.equal(pag.mensajes[i - 1]!.herramientas.some((h) => h.includes("ReadNotifications")), true, "y va después de la lectura");
+  assert.equal(pag.mensajes[i + 1]!.texto, "Listo, se lo digo.", "antes de la respuesta");
+  assert.equal(JSON.stringify(pag).includes("8f3c2a1e"), false, "el id de la otra sesión no sale");
+});
+
+test("sin <note> la lectura queda como hoy: sin tarjeta y con su cola", async () => {
+  const p = vivo();
+  sesion({ id: 9, pid: p.pid!, bridge: true });
+  transcript(9, [
+    { type: "user", uuid: "q9", timestamp: ts(1), cwd: CARPETA, origin: { kind: "task-notification" }, message: { role: "user", content: "<task-notification>\n<task-type>queued-remote-notifications</task-type>\n</task-notification>" } },
+    asistente("a9", 2, [{ type: "tool_use", id: "tool-9", name: "ReadNotifications", input: {} }]),
+    { type: "user", uuid: "r9", timestamp: ts(3), cwd: CARPETA, toolUseResult: { notifications: [{ origin: "mcp_send_message", content: "<cross-session-message>sin nota</cross-session-message>" }], remaining: 0 }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tool-9", content: "x" }] } },
+  ]);
+  const pag = await lider.conversacionLider({ sid: sid(9), n: 50 });
+  assert.equal(pag.mensajes.some((m) => m.origen === "otro-chat"), false);
+  assert.equal(pag.mensajes.some((m) => m.texto.includes("queued-remote-notifications")), true);
+});
+
+test("mandar_mensaje a un chat del celular: error claro (no se encola)", async () => {
+  const { textoT } = await import("../electron/errores.ts");
+  const p = vivo();
+  sesion({ id: 10, pid: p.pid!, bridge: true });
+  transcript(10, [usuario("u10", 0, "hola")]);
+  assert.equal(await lider.seguidoDesdeCelular(sid(10)), true);
+  // El texto lo arma la ventana (i18n): acá se ve la clave del error.
+  assert.match(textoT("main.mcpLiderCelular", { v: sid(10).slice(0, 40) }), /main\.mcpLiderCelular/);
 });

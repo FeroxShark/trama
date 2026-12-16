@@ -157,7 +157,7 @@ function etiqueta(s: Tarjeta): string {
       return e ? `${base} (${e})` : base;
     }
     case "mensaje":
-      return d ? t("sistema.mensaje", { n: d }) : t("sistema.mensajeSin");
+      return s.chat ? t("sistema.mensajeChat") : d ? t("sistema.mensaje", { n: d }) : t("sistema.mensajeSin");
     case "comando":
       return d ? t("sistema.comando", { c: d }) : t("sistema.comandoSin");
     case "salida":
@@ -181,7 +181,7 @@ function Tarjeta_({ s }: { s: Tarjeta }) {
   // Captura con `HILOS_VARIANTE=abierta`: la de la skill, abierta.
   const [abierta, setAbierta] = useState(() => MODO.captura !== null && MODO.variante === "abierta" && s.clase === "skill");
   const Icono = ICONO[s.clase];
-  return (
+  const cuerpo = (
     <details className="sis-t" open={abierta} onToggle={(e) => setAbierta(e.currentTarget.open)}>
       <summary>
         <Icono size={12} strokeWidth={2} />
@@ -191,6 +191,15 @@ function Tarjeta_({ s }: { s: Tarjeta }) {
       {/* El texto crudo se arma recién al abrir: el resumen de compactar pesa. */}
       {abierta ? <pre>{s.crudo.trim()}</pre> : null}
     </details>
+  );
+  // El texto de un mensaje se ve sin desplegar: de otra sesión o de otro chat.
+  return s.texto ? (
+    <div className="sis-tw">
+      {cuerpo}
+      <p className="sis-texto">{s.texto}</p>
+    </div>
+  ) : (
+    cuerpo
   );
 }
 

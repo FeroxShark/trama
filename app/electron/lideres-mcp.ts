@@ -45,7 +45,7 @@ const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje
 
 export function autorDe(m: MensajeCrudo): Autor {
   if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
-  return m.meta || m.resumen || m.origen === "peer" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
+  return m.meta || m.resumen || m.origen === "peer" || m.origen === "otro-chat" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
 }
 
 const hora = (ts: unknown): string | null => {

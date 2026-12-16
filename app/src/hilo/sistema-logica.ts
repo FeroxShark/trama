@@ -14,6 +14,7 @@
 // ("[Request interrupted by user]" es un mensaje de usuario común), se mira cómo
 // empieza el texto, que son constantes de Claude Code. Una etiqueta a mitad de
 // un mensaje del usuario no cuenta: sigue siendo suyo.
+import { textoDeOtraSesion } from "../../electron/mensajes-otro-chat";
 import type { Mensaje } from "../datos/contrato";
 import { avisoDeTexto, esAvisoTrama, type AvisoTexto, type EstadoAviso } from "../../electron/avisos-worker.ts";
 import { vieneDeRelevo } from "./herramientas.ts";
@@ -52,7 +53,8 @@ export type ClaseTarjeta =
   | "meta";
 
 /** `dato`: lo que va en la etiqueta (el nombre de la skill, el comando…); `estado`: el de una tarea de fondo. */
-export type Tarjeta = { tipo: "tarjeta"; clase: ClaseTarjeta; dato: string | null; estado: string | null; crudo: string };
+/** `texto`: lo que se ve sin desplegar (un mensaje de otra sesión o de otro chat). `chat`: llegó por ReadNotifications de otro chat. */
+export type Tarjeta = { tipo: "tarjeta"; clase: ClaseTarjeta; dato: string | null; estado: string | null; crudo: string; texto?: string; chat?: boolean };
 
 export type Sistema = Linea | Tarjeta;
 
@@ -126,6 +128,7 @@ function deUsuario(m: Mensaje): Sistema | null {
   if (r) return { tipo: "linea", clase: "viene", texto: m.texto, traspaso: r.traspaso };
   // Lo que tecleó una persona es suyo aunque empiece con una etiqueta.
   if (m.origen === "human") return null;
+  if (m.origen === "otro-chat") return { ...tarjeta("mensaje", m.texto), texto: m.texto, chat: true };
   const t = m.texto;
   const s = t.trimStart();
   if (m.resumen || s.startsWith("This session is being continued from a previous conversation")) return tarjeta("resumen", t);
@@ -135,7 +138,7 @@ function deUsuario(m: Mensaje): Sistema | null {
     return tarjeta("tarea", t, r?.match(/^\w+ "(.+)" \w+\.?$/)?.[1] ?? r, etiqueta(t, "status"));
   }
   if (m.origen === "peer" || s.startsWith("Another Claude session sent a message:") || s.startsWith("<cross-session-message"))
-    return tarjeta("mensaje", t, t.match(/<cross-session-message\b[^>]*\bfrom-name="([^"]+)"/)?.[1] ?? null);
+    return { ...tarjeta("mensaje", t, t.match(/<cross-session-message\b[^>]*\bfrom-name="([^"]+)"/)?.[1] ?? null), texto: textoDeOtraSesion(t) };
   if (m.origen === "auto-continuation") return tarjeta("continua", t);
   if (INTERRUMPIDO.test(s.trim())) return { tipo: "linea", clase: "interrumpido", texto: s.trim() };
   if (s.startsWith(SKILL)) {

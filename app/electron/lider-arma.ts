@@ -2,6 +2,7 @@
 // `claude`, el parser de su stream-json, el de su transcript y el formato de
 // `lideres.json`. Sin imports locales ni efectos al importar: lo prueba
 // `tests/lider.test.ts`.
+import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
 import path from "node:path";
 import { ttlDeUso } from "./cache.ts";
 import { clavePath, pathConLocal } from "./binario.ts";
@@ -1197,6 +1198,8 @@ export type Crudo = {
 
 type Marcas = {
   meta?: boolean;
+  /** La cola de notificaciones de otro chat (`queued-remote-notifications`), cuando la lectura que le siguió trajo mensajes: no se dibuja. */
+  oculto?: boolean;
   resumen?: boolean;
   origen?: string | null;
   error?: string | null;
@@ -1264,6 +1267,20 @@ export function hastaUuid(est: EstadoConv, uuid: string): EstadoConv {
 }
 
 /** Suma al estado las líneas de `texto` (un transcript entero o sólo lo que creció). */
+/** Las notas que `ReadNotifications` trajo de otro chat (`toolUseResult.notifications`, `origin: mcp_send_message`), una tarjeta de mensaje cada una. */
+function notasDeOtroChat(o: any, ts: string | null): Crudo[] {
+  const ns: any[] = Array.isArray(o.toolUseResult?.notifications) ? o.toolUseResult.notifications : [];
+  return ns.flatMap((n) => {
+    const x = n?.origin === "mcp_send_message" && typeof n.content === "string" ? notaDeOtroChat(n.content) : null;
+    return x ? [{ rol: "user" as const, texto: textoDeNota(x), herramientas: [], det: [], ts, modelo: null, mid: null, usage: null, uuid: null, marcas: { origen: "otro-chat" } }] : [];
+  });
+}
+
+/** La cola de notificaciones (`queued-remote-notifications`) no se dibuja cuando la lectura que le sigue trajo mensajes. */
+function ocultarColaRemota(todos: Crudo[]): void {
+  for (const m of todos) if (m.marcas.origen === "task-notification" && m.texto.includes("queued-remote-notifications")) m.marcas.oculto = true;
+}
+
 export function avanzarConv(est: EstadoConv, texto: string): void {
   const { todos, porId } = est;
   for (const linea of texto.split("\n")) {
@@ -1340,6 +1357,9 @@ export function avanzarConv(est: EstadoConv, texto: string): void {
             ...(d.nombre === HERRAMIENTA_PREGUNTAS && ts ? { ts } : {}),
           };
       }
+      // Lo que ReadNotifications trajo de otro chat: una tarjeta por nota, en el lugar de la lectura.
+      const notas = notasDeOtroChat(o, ts);
+      if (notas.length) ocultarColaRemota(todos);
       const t = textoDeContenido(c);
       const imagenes = imagenesDeContenido(c);
       if (!t && !imagenes.length) {
@@ -1349,10 +1369,12 @@ export function avanzarConv(est: EstadoConv, texto: string): void {
           ult.uuid = uuid;
           est.posDe.set(uuid, todos.length - 1);
         }
+        todos.push(...notas);
         continue;
       }
       m = { rol: "user", texto: sinAviso(t), herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid, marcas: marcasDe(o) };
       if (imagenes.length) m.imagenes = imagenes;
+      todos.push(...notas);
     } else {
       // El mensaje sintético (límite, error de la API) no pasó por el modelo: su `usage` va en cero.
       if (o.message?.usage && o.message?.model !== "<synthetic>") est.compactada = false;
@@ -1414,7 +1436,7 @@ function previoDe(lista: Crudo[], i: number): string | undefined {
 export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null }: Pagina = {}) {
   const { todos, compactaciones, compactada } = est;
   // Un paso que sólo razonó (Gemini: el razonamiento y su herramienta son mensajes aparte) cuenta: la tanda del stream lo tiene igual.
-  const lista = todos.filter((m) => m.texto !== "" || m.herramientas.length > 0 || m.pensado || m.marcas.compacto || m.marcas.destrabo || m.marcas.cambio || m.imagenes);
+  const lista = todos.filter((m) => !m.marcas.oculto && (m.texto !== "" || m.herramientas.length > 0 || m.pensado || m.marcas.compacto || m.marcas.destrabo || m.marcas.cambio || m.imagenes));
   const total = lista.length;
   const k = Math.max(1, Math.min(500, Math.floor(n) || 50));
   const hasta = antes == null ? total : Math.min(total, Math.max(0, Math.floor(antes)));
