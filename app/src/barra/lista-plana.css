@@ -1,15 +1,12 @@
-/* La isla «Anteriores» (ListaPlana.tsx), debajo de «Calientes»: una sola isla (`.isla` de index.css) con los chats planos. Cada chat es UN renglón: título
-   a la izquierda (con puntos suspensivos) y, a la derecha y en gris, el estado (si no está quieto), el punto del proyecto con su nombre y hace cuánto.
-   Entre un renglón y el siguiente, una línea fina (`--contorno-isla`). El elegido lleva `.isla-elegida` (contorno y relleno de acento) y su título en
-   negrita: nunca sólo el color. Un líder con workers lleva debajo la línea «N workers» de Calientes (`.cal-workers`, calientes-islas.css).
-   Sólo tokens de tokens.css. */
+/* Anteriores: logo del proyecto, título sin recorte y reloj. Las acciones aparecen sobre el reloj.
+   El elegido lleva borde y texto en negrita. Los workers comparten la fila con Calientes. */
 .lista-plana {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--esp-1-5);
+  gap: var(--esp-0-5);
   margin: 0 var(--esp-2) var(--esp-3) 0;
-  padding: var(--esp-2);
+  padding: var(--esp-2) var(--esp-1);
 }
 .lp-cab {
   display: flex;
@@ -66,15 +63,15 @@
 }
 /* El botón del renglón comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
 .lp-fila .lp-abrir {
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--esp-2);
+  gap: var(--esp-1) var(--esp-1-5);
   width: 100%;
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: 1.875rem;
   margin: 0;
-  padding: var(--esp-1-5) var(--esp-3);
+  padding: var(--esp-1-5) var(--esp-1);
   border: 0;
   border-radius: inherit;
   background: none;
@@ -85,15 +82,13 @@
   user-select: auto;
   transition: background-color var(--t-snappy);
 }
-.lp-fila .lp-abrir.wbtn {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: var(--esp-1);
-}
-.lp-abrir.wbtn .marca-modelo {
-  grid-column: 1 / -1;
+.lp-abrir.wbtn .marca-modelo,
+.lp-abrir .lp-est {
+  grid-column: 2 / -1;
   color: var(--texto-3);
   font-size: var(--letra-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .lp-fila .lp-abrir:hover,
 .lp-fila .lp-abrir[data-cursor] {
@@ -104,33 +99,16 @@
   outline-offset: -2px;
 }
 .lp-nom {
-  flex: 1 1 auto;
-  min-width: 3rem;
-  overflow: hidden;
-  font-size: var(--letra-6);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--letra-4);
+  line-height: 1.35;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 .lp-nom[data-nuevo],
 .isla-elegida .lp-nom {
   font-weight: 700;
-}
-/* Lo de la derecha, en gris: cede primero el nombre del proyecto. */
-.lp-meta {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--esp-2);
-  min-width: 0;
-  color: var(--texto-3);
-  font-size: var(--letra-4);
-}
-.lp-est {
-  flex: none;
-  color: var(--texto-2);
-  font-weight: 600;
-  white-space: nowrap;
 }
 .lp-est[data-tipo="decision"],
 .lp-est[data-tipo="nec"],
@@ -141,29 +119,28 @@
   color: var(--critico);
 }
 .lp-proy {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-1-5);
-  min-width: 0;
-}
-.lp-punto {
-  flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-radius: 50%;
-  background: var(--h, var(--texto));
-}
-.lp-proy-n {
-  min-width: 0;
-  max-width: 7rem;
+  display: grid;
+  width: 1.125rem;
+  aspect-ratio: 1;
+  place-items: center;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  color: var(--texto-2);
+  font-size: var(--letra-2);
+  font-weight: 550;
+  text-transform: lowercase;
+}
+.lp-proy img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .lp-cuando {
-  flex: none;
-  min-width: 2.25rem;
   font-variant-numeric: tabular-nums;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
   text-align: right;
   white-space: nowrap;
 }
@@ -186,11 +163,11 @@
 .lp-chat:has(> .wbtn[data-cursor]) > .acc > * {
   pointer-events: auto;
 }
-.lp-chat:has(> .acc):is(:hover, :focus-within) .lp-meta {
+.lp-chat:has(> .acc):is(:hover, :focus-within, :has(.wbtn[data-cursor])) .lp-cuando {
   visibility: hidden;
 }
 
-/* Con los dedos, el renglón mide 44 px (el mínimo del dedo; en el escritorio queda de 36). */
+/* Con los dedos, el renglón mide 44 px como mínimo. */
 @media (pointer: coarse) {
   .lp-fila .lp-abrir {
     min-height: 2.75rem;

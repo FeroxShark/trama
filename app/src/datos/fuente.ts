@@ -2389,10 +2389,10 @@ const fija: Fuente = {
   },
   async liderCerrar() {},
   async claudeCodeListar() {
-    return claudeCodeFijas();
+    return MODO.real ? [] : claudeCodeFijas();
   },
   async historialChats() {
-    return historialFijo().filter((c) => !borradosFijos.has(c.sid));
+    return MODO.real ? [] : historialFijo().filter((c) => !borradosFijos.has(c.sid));
   },
   async historialBorrar(sid) {
     if (/en-curso/.test(sid)) return { ok: false, motivo: "enCurso" };

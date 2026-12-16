@@ -76,7 +76,7 @@
   outline-offset: -2px;
 }
 
-/* Renglón 1: el título (una línea, con puntos suspensivos) y, a la derecha, el estado con ícono y palabra. */
+/* Renglón 1: el título completo y, a la derecha, el estado con ícono y palabra. */
 .cal-r1 {
   display: flex;
   align-items: center;
@@ -86,11 +86,10 @@
 .cal-tit-chat {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  font-size: var(--letra-6);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-size: var(--letra-5);
+  font-weight: 550;
+  white-space: normal;
 }
 .isla-elegida .cal-tit-chat {
   font-weight: 700;
@@ -101,7 +100,7 @@
   align-items: center;
   gap: var(--esp-1);
   color: var(--texto-3);
-  font-size: var(--letra-4);
+  font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -193,7 +192,7 @@
   width: 100%;
   min-height: 1.75rem;
   margin: 0;
-  padding: var(--esp-1-5) var(--esp-1);
+  padding: var(--esp-1) var(--esp-1);
   border-radius: var(--r-xs);
   color: var(--texto-3);
   font: inherit;

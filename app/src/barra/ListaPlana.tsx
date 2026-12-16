@@ -1,10 +1,6 @@
-// La isla «Anteriores N», debajo de «Calientes» cuando la bandeja de proyectos dice «Todos»: los chats que no están en Calientes, planos
-// (sin cabeceras de proyecto), en el orden de «Recientes / A-Z». Cada chat es UN renglón: a la izquierda el título (con puntos suspensivos); a
-// la derecha, en gris, el estado (sólo si no está quieto), el punto del proyecto con su nombre y hace cuánto. El modelo y el esfuerzo quedan en
-// el globo del renglón. Entre un renglón y el siguiente, una línea fina; el elegido lleva `.isla-elegida`. Un líder con workers lleva debajo la
-// misma línea plegable «N workers» de las islas de Calientes (plegada de fábrica). Clic, clic derecho, renombrar y flechas son los de siempre:
-// el renglón de un líder lleva `data-lider`; el de un chat suelto, `data-fila` y el botón `wbtn` de un worker (`Barra` los busca por ahí).
-// Elegido un proyecto en la bandeja, esta isla no se dibuja: se ve sólo ese proyecto con su cabecera (`Carpeta`). La lógica: `lista-plana-logica.ts`.
+// «Anteriores» agrupa los chats de todos los proyectos. El logo libera lugar para el título completo.
+// El nombre del proyecto queda en el globo y el texto accesible. Los botones conservan las señales de
+// teclado, menú y edición de la lista de proyectos. El orden lo da lista-plana-logica.ts.
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import { History } from "lucide-react";
 import type { Lider } from "../datos/contrato";
@@ -18,7 +14,8 @@ import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { ficha } from "./ficha";
 import { totalPlanas, type EntradaPlana } from "./lista-plana-logica";
-import { tonoRiel } from "./logo-logica";
+import { descartar, useIconos, useMonogramas } from "./Logo";
+import { monogramaDe, tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
 
@@ -71,7 +68,7 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
           const titulo = l.nombre || tr("lider.sesionJefe");
           return (
             <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} style={estilo}>
-              <RenglonLider l={l} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
+              <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
               <Workers
                 titulo={titulo}
                 workers={e.rama.vivas}
@@ -90,27 +87,24 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   );
 });
 
-/** El renglón: título a la izquierda y, a la derecha, el estado (si lo hay), el proyecto y hace cuánto. */
-function Renglon({ titulo, nuevo, estado, nombre, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; cuando: ReturnType<typeof pintorEdad> }) {
+function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+  const iconos = useIconos();
+  const monogramas = useMonogramas();
+  const src = iconos?.[proyecto];
   return (
     <>
-      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>
-        {titulo}
+      <span className="lp-proy" role="img" aria-label={nombre}>
+        {src ? <img src={src} alt="" draggable={false} onError={() => descartar(proyecto)} /> : monogramaDe(monogramas, proyecto, nombre)}
       </span>
-      <span className="lp-meta">
-        {estado}
-        <span className="lp-proy">
-          <span className="lp-punto" aria-hidden="true" />
-          <span className="lp-proy-n">{nombre}</span>
-        </span>
-        <Reloj pintor={cuando} className="lp-cuando" />
-      </span>
+      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}</span>
+      <Reloj pintor={cuando} className="lp-cuando" />
+      {estado}
     </>
   );
 }
 
 /** El de un líder. Sin proceso (`caido`), la palabra de por qué; quieto, nada. */
-const RenglonLider = memo(function RenglonLider({ l, nombre, elegido, alAbrir, acciones }: { l: Lider; nombre: string; elegido: boolean; alAbrir: (id: string) => void; acciones: ReactNode }) {
+const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, alAbrir, acciones }: { l: Lider; proyecto: string; nombre: string; elegido: boolean; alAbrir: (id: string) => void; acciones: ReactNode }) {
   useIdioma();
   const cuando = useMemo(() => pintorEdad(l.actividad), [l.actividad]);
   const titulo = l.nombre || tr("lider.sesionJefe");
@@ -120,7 +114,7 @@ const RenglonLider = memo(function RenglonLider({ l, nombre, elegido, alAbrir, a
   return (
     <div className="lp-chat">
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
       </button>
       {acciones}
     </div>
@@ -149,7 +143,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
         data-tip={tip}
         onClick={() => alAbrir(h.id)}
       >
-        <Renglon titulo={titulo} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={h.proyecto} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
         <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
       </button>
       {acciones}

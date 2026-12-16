@@ -1,15 +1,16 @@
 /* La bandeja comparte desplazamiento con los chats. El blanco mínimo del mouse es de 24 px y el táctil, de 44. */
 .bandeja-proy {
   position: relative;
-  --bp-ficha: max(24px, 1.3125rem);
-  --bp-gap: var(--esp-0-5);
+  --bp-ficha: max(24px, 1.25rem);
+  --bp-gap: 2px;
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-1) var(--bp-gap);
   margin: var(--esp-1) var(--esp-2) var(--esp-1) 0;
-  padding: var(--esp-1-5) var(--esp-1);
+  padding: var(--esp-1-5) var(--esp-0-5);
+  justify-content: center;
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
   background: var(--isla-relleno);
@@ -18,11 +19,11 @@
 .bandeja-proy > * {
   flex: none;
 }
-.bandeja-proy .bp-todos {
+.bandeja-proy .bp-todos[data-alto] {
   height: var(--bp-ficha);
   gap: var(--esp-0-5);
   padding-inline: var(--esp-1);
-  font-size: var(--letra-3);
+  font-size: var(--letra-2);
 }
 @media (pointer: coarse) {
   .bandeja-proy {

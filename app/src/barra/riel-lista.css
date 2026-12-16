@@ -1181,6 +1181,11 @@
   margin-left: auto;
   border-radius: var(--r-cap);
 }
+.riel[data-marco] .perfil-btn {
+  height: 100%;
+  width: 100%;
+  border-radius: var(--r-cap);
+}
 .riel[data-marco] .med {
   gap: var(--esp-0-5);
 }
@@ -1194,7 +1199,7 @@
   font-size: var(--letra-2);
 }
 .riel[data-marco] .med-nombre {
-  font-size: min(var(--letra-2), 11px);
+  font-size: var(--letra-2);
   line-height: 1.15;
   white-space: normal;
   overflow-wrap: anywhere;
