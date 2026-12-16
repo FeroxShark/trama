@@ -152,6 +152,9 @@
   border-color: var(--contorno-isla);
   border-radius: var(--r-md);
 }
+.cal-workers.pozo:is(:hover, :focus-within) {
+  border-color: var(--contorno-isla);
+}
 .lp-fila .cal-workers {
   margin-block: var(--esp-1);
 }
@@ -211,6 +214,10 @@
 }
 .cal-wlista .cal-wbtn[data-cursor] {
   background-color: var(--control-realce);
+}
+.cal-wlista .cal-wbtn[data-tipo="fallo"] .dw-nombre,
+.cal-wlista .cal-wbtn:is([data-tipo="nec"], [data-tipo="trabado"]) .dw-nombre {
+  font-weight: 650;
 }
 .cal-wlista .cal-wbtn[data-activa] {
   background-color: var(--isla-elegida);
@@ -282,6 +289,7 @@
 .cal-w:has(> .acc):is(:hover, :focus-within, :has(> .wbtn[data-cursor])) .cal-wbtn {
   min-width: 0;
   background: none;
+  box-shadow: none;
 }
 /* En el celular, 44 px incluso con la letra chica. */
 @media (pointer: coarse), (max-width: 35rem) {

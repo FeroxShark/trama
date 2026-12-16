@@ -604,7 +604,7 @@ function WorkerEnMarcha({ m, alAbrir }: { m: Marcha; alAbrir: () => void }) {
   const estado = m.estado === "cola" ? "trabajando" : m.estado === "frenado" ? "murio" : m.estado;
   return (
     <li>
-      <Tooltip texto={globoWorker(h, estado)}>
+      <Tooltip texto={<span style={{ whiteSpace: "pre-line" }}>{globoWorker(h, estado)}</span>}>
         <button type="button" className="ms-worker" data-s={m.estado} onClick={alAbrir}>
           <DetalleWorker h={h} estado={estado} />
         </button>

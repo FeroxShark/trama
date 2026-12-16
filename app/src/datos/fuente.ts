@@ -37,7 +37,7 @@ import { cambioDe, vistaDe, type CambioPasos, type VistaPasos } from "./pasos";
 import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type VarianteHilo } from "./pasos-fixture";
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
-import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, ICONOS_REAL, LIDERES_REAL, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
+import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_DELL, PENSANDO_FIJO, charlaFormato, charlaLarga, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
@@ -900,7 +900,7 @@ const conAvisoCambio = (r: RespuestaLideres): RespuestaLideres => {
 };
 const lideresBase = (): RespuestaLideres =>
   MODO.real
-    ? LIDERES_REAL
+    ? (MODO.captura === "calientes" ? LIDERES_REAL_CALIENTES : LIDERES_REAL)
     :
   MODO.captura === "activas"
     ? { ...LIDERES, lideres: LIDERES_ACTIVAS }
@@ -2173,7 +2173,7 @@ const fija: Fuente = {
   },
   async hilos() {
     return MODO.real
-      ? (MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
+      ? (MODO.captura === "calientes" ? HILOS_REAL_CALIENTES : MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
       : MODO.captura === "activas"
       ? HILOS_ACTIVAS
       : MODO.captura === "calientes"

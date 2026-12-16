@@ -153,6 +153,29 @@ const EN_MARCHA = ACTIVOS.map(([titulo, modelo, effort, minutos], i) => hilo({
 export const HILOS_REAL: RespuestaHilos = { version: 1, hilos: [...WORKERS, ...SUELTOS] };
 export const HILOS_REAL_ACTIVOS: RespuestaHilos = { version: 1, hilos: [...EN_MARCHA, ...HILOS_REAL.hilos] };
 
+/** La captura de Calientes muestra un chat reciente de Gemini y otro con dos workers en marcha y uno trabado. */
+export const LIDERES_REAL_CALIENTES: RespuestaLideres = {
+  ...LIDERES_REAL,
+  lideres: [
+    ...LIDERES_REAL.lideres,
+    lider("s-real-reciente", "veleta-mapas", "Exportar mapas para el celular", 4 * MIN, {
+      cache_ttl_s: null, cache_vence: null, vivo: true, modelo: "gemini-4-neon", effort: "high",
+    }),
+  ],
+};
+export const HILOS_REAL_CALIENTES: RespuestaHilos = {
+  ...HILOS_REAL,
+  hilos: [
+    {
+      ...EN_MARCHA[0],
+      tarea: "Título: Mostrar los logos de proyecto en las tarjetas de Calientes\nObjetivo: Usar el logo en el chat y delinear las filas de los workers para que cada una se pueda identificar y abrir con un toque. Verificar el resultado en escritorio y en un celular de 412 px.",
+    },
+    EN_MARCHA[2],
+    { ...EN_MARCHA[1], estado: "colgado" },
+    ...HILOS_REAL.hilos,
+  ],
+};
+
 const FORMAS = ["<circle cx='16' cy='16' r='8'/>", "<path d='M16 6l10 18H6z'/>", "<rect x='8' y='8' width='16' height='16' rx='3'/>", "<path d='M7 9h18v4h-7v13h-4V13H7z'/>", "<path d='M16 5l11 11-11 11L5 16z'/>"];
 const COLORES = ["#2b2160", "#17391f", "#0c3a4d", "#f4f4f4", "#4a1d2c", "#3d3410", "#123c38", "#2f2f36", "#532a0c", "#1d2a57"];
 export const ICONOS_REAL: Record<string, string> = Object.fromEntries(

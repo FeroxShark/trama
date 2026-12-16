@@ -43,7 +43,7 @@ export function modeloCorto(modelo: string | null | undefined): string | null {
     return v ? `${CORTO[f]} ${v[1]}${v[2] ? `.${v[2]}` : ""}` : CORTO[f];
   }
   // Lo demás: sin el motor (agy:, opencode:, dsh:), el proveedor (opencode/), "-free" ni el esfuerzo pegado al final.
-  const base = id.replace(/^[\w-]+:/, "").replace(/^.*\//, "").replace(/-free$/, "").replace(/-(?:minimal|low|medium|high|max)$/, "");
+  const base = id.replace(/^[\w-]+:/, "").replace(/^.*\//, "").replace(/-free$/, "").replace(/-(?:minimal|low|medium|high|xhigh|max)$/, "");
   const p = base.split(/[-_:\s]+/).filter(Boolean);
   const cap = (w: string) => (/^v?\d/.test(w) ? w.toUpperCase().replace(/^V/, "V") : w[0].toUpperCase() + w.slice(1));
   // Gemini: la variante y la versión ("gemini-4-hydrogen" → "Hydrogen 4"), que es lo que cambia entre uno y otro.

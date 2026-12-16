@@ -299,6 +299,21 @@ try {
   const pliegues = () => document.querySelectorAll(".mini-pliegue").length;
   // Con `hasta`: al aparecer el líder, las filas que estaban como huérfanas salen animadas y un rato hay dos.
   ok(await hasta(cuelgan, "worker bajo el líder", ["20261003-100300-44444"]), "su worker vivo cuelga de él");
+  const workerCaliente = '.cal-w[data-fila="20261003-100300-44444"] .cal-wbtn';
+  await en((sel) => document.querySelector(sel)?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })), workerCaliente);
+  ok(await hasta(() => !!document.querySelector("#tip[data-visible]"), "globo del worker"), "el worker muestra su globo al pasar el mouse");
+  ok(await en(() => {
+    const tip = document.querySelector("#tip[data-visible]");
+    if (!tip) return false;
+    const estilo = getComputedStyle(tip);
+    const altoTexto = tip.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom);
+    const { left, right } = tip.getBoundingClientRect();
+    const [titulo, objetivo] = tip.textContent.split("\n");
+    return titulo === "Sigue trabajando" && objetivo.length <= 140 && objetivo.endsWith("…")
+      && !/Título:|Objetivo:|El detalle completo|pa\/brote\//.test(tip.textContent)
+      && altoTexto / parseFloat(estilo.lineHeight) <= 6.05 && left >= 0 && right <= innerWidth;
+  }), "el globo del worker entra en seis renglones y recorta el encargo");
+  await tecla("Escape");
   ok(await hasta(sinFila, "terminados sin fila", TERMINADOS), "los que terminaron bajo el líder no tienen fila");
   ok((await en(pliegues)) === 0, "no hay pliegue de terminados ni «N terminados»");
   ok(await en(sinFila, ["20261003-100100-22222", "20261003-100000-11111", "20261003-100400-66666"]), "lo terminado sin líder tampoco tiene fila");

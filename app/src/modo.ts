@@ -350,7 +350,7 @@ const realAccion =
     : null;
 const real =
   (vReal === "real" || realAccion !== null) &&
-  (captura === "normal" || captura === "proyectos" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
+  (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
   /**

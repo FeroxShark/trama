@@ -205,6 +205,7 @@ button.apoyo-pastilla:focus-visible,
   text-align: start;
   text-wrap: pretty;
   white-space: normal;
+  overflow-wrap: anywhere;
   opacity: 0;
   scale: 0.97;
   transition:

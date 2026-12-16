@@ -88,7 +88,7 @@ if [[ "${1:-}" == --hilos ]]; then
       hilo("20261003-100000-11111"; "atlas"; "Cerrar con rama (integra)"; "listo"; 900; "pa/atlas/20261003-100000-11111"; false) + $app,
       hilo("20261003-100100-22222"; "atlas"; "Cerrar sin rama (archiva)"; "entregado"; 1200; null; false) + $app,
       hilo("20261003-100200-33333"; "brote"; "Consulta de sólo lectura (Settle archiva)"; "listo"; 600; null; true) + $lider,
-      hilo("20261003-100300-44444"; "brote"; "Sigue trabajando"; "trabajando"; 60; "pa/brote/20261003-100300-44444"; false) + $lider,
+      hilo("20261003-100300-44444"; "brote"; "Título: Sigue trabajando Objetivo: Revisar el listado de proyectos activos y comprobar que el nombre, el logo y las tareas asociadas aparezcan al abrir la barra de conversaciones en una ventana angosta. El detalle completo queda para la vista del worker."; "trabajando"; 60; "pa/brote/20261003-100300-44444"; false) + $lider,
       hilo("20261003-100500-77777"; "brote"; "De un líder con rama (Settle archiva)"; "listo"; 700; "pa/brote/20261003-100500-77777"; false) + $lider,
       hilo("20261003-100400-55555"; "atlas"; "Necesita que elijas"; "decision"; 300; "pa/atlas/20261003-100400-55555"; false) + $app,
       hilo("20261003-090000-55555"; "brote"; "Integrada hace poco (Deshacer revierte)"; "integrado"; 5400; "pa/brote/20261003-090000-55555"; false)
