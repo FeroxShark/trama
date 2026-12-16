@@ -133,4 +133,11 @@
   .cq .capsula {
     padding-inline: var(--esp-2);
   }
+
+  .cq-sec:has(.cq-retomar) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    width: 100%;
+    column-gap: var(--esp-1);
+  }
 }
