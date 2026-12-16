@@ -618,3 +618,26 @@ body .menu.esf-pop {
     inset: -0.5rem -0.25rem;
   }
 }
+
+/* En el subtítulo, los contadores bajan de renglón antes que cortarse; la frase de un chat nuevo se lee entera. */
+.ruta-sub.cab-worker {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.migas.migas-chat .ruta-sub:not(.cab-lider, .cab-worker) {
+  white-space: normal;
+}
+
+/* En el celular, la cabecera de un worker no estruja su título: el estado y el tiempo bajan de renglón. */
+@media (max-width: 35rem) {
+  .migas:has(.cab-worker),
+  .migas:has(.wk-tiempo),
+  .migas:has(.ruta b):has(.estado):not(:has(.cab-lider)) {
+    flex-wrap: wrap;
+  }
+  .migas:has(.cab-worker) .ruta,
+  .migas:has(.wk-tiempo) .ruta,
+  .migas:has(.estado):not(:has(.cab-lider)) .ruta {
+    flex: 1 1 11rem;
+  }
+}

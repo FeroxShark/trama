@@ -22,6 +22,7 @@
   overflow: hidden;
   border-radius: var(--r-cap);
   background: var(--capa-track);
+  flex-wrap: wrap;
 }
 .lim-seg-b {
   display: inline-flex;
@@ -150,6 +151,7 @@
 }
 .lim-pie {
   gap: var(--esp-2);
+  flex-wrap: wrap;
 }
 .lim-archivar {
   height: var(--alto-chip);

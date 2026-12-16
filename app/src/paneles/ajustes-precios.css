@@ -50,5 +50,6 @@
   margin-top: var(--esp-2);
 }
 .ajp-agregar input {
-  min-width: 16rem;
+  min-width: min(16rem, 100%);
+  flex: 1 1 20rem;
 }

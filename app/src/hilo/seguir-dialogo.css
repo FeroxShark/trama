@@ -208,7 +208,7 @@
   font-size: var(--letra-5);
   font-weight: 600;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 .seg-m {
   grid-column: 1;
@@ -216,7 +216,7 @@
   color: var(--apagado);
   font-size: var(--letra-4);
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 .seg-op[data-cupo="sin"] .seg-n,
 .seg-op[data-cupo="sin"] .seg-m {

@@ -483,3 +483,27 @@
     backdrop-filter: none;
   }
 }
+
+/* El nombre de un modelo y su nivel se leen enteros: pasan a otro renglón. */
+.menu .op .on1 > .on-n,
+.menu .op[data-logo] .on1 > .on-n {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Las descripciones de los comandos son texto de la interfaz: enteras, en los renglones que hagan falta. */
+.menu-cmd .cmd .cmd-d {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+.menu-cmd .cmd .cmd-n {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Sin esto la columna de la descripción no baja de su palabra más larga y la fila se pasa del menú. */
+.menu-cmd .cmd > * {
+  min-width: 0;
+}

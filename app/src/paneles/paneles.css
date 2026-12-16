@@ -1328,10 +1328,9 @@
   padding: var(--esp-1) 0;
 }
 .pn-parte-n {
-  overflow: hidden;
   color: var(--texto-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .pn-riel i {
   transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1346,12 +1345,11 @@
   margin-top: 0;
 }
 .pn-mix {
-  overflow: hidden;
   color: var(--texto-7);
   font-family: var(--font-mono);
   font-size: var(--letra-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .pn-num {
   color: var(--texto-3);
@@ -1513,7 +1511,7 @@
   }
   .pn-nuevo .pn-campo {
     min-width: 0;
-    flex: 1 1 9rem;
+    flex: 1 1 17rem;
   }
   .pn-sel {
     position: relative;
@@ -2117,10 +2115,9 @@
 .mdl-baja-nom {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
   font-size: var(--letra-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .mdl-barra {
   height: 0.25rem;
@@ -4282,14 +4279,15 @@
   border: 1px solid var(--borde-2);
   border-radius: var(--r-sm);
   background: var(--capa-div);
+  flex-wrap: wrap;
 }
 .mdl-presets-tipo-nom {
   min-width: 0;
-  overflow: hidden;
   color: var(--texto-2);
   font-size: var(--letra-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal;
+  flex: 1 0 auto;
 }
 .mdl-presets-sel {
   width: auto;
@@ -4328,6 +4326,7 @@
   font-size: var(--letra-4);
   line-height: 1.5;
   resize: vertical;
+  field-sizing: content;
 }
 .mdl-presets-nota {
   margin: 0;
@@ -4374,4 +4373,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-2);
+}
+
+/* En el celular los 30 días no entran uno al lado del otro: se rotula uno de cada dos (el dato entero está en cada globo). */
+@media (max-width: 35rem) {
+  .pn-barras[data-denso] .pn-b:nth-child(odd) :is(.pn-b-dia, .pn-b-num) {
+    visibility: hidden;
+  }
 }

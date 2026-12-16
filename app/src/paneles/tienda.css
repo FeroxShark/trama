@@ -101,7 +101,7 @@
 .ti-buscar {
   position: relative;
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1 1 17rem;
   align-items: center;
   min-width: 0;
   color: var(--texto-7);
@@ -324,11 +324,10 @@
   white-space: nowrap;
 }
 .ti-origen {
-  overflow: hidden;
   color: var(--texto-7);
   font-size: var(--letra-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .ti-accion {
   position: relative;

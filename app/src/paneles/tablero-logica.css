@@ -91,7 +91,7 @@
 .tb-cols {
   display: flex;
   min-width: 0;
-  min-height: 0;
+  min-height: 9rem;
   flex: 1;
   gap: var(--esp-1-5);
   overflow: auto hidden;

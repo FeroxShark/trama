@@ -556,22 +556,22 @@
   flex: none;
   align-items: center;
   gap: var(--esp-3);
-  height: 3.5rem;
-  padding: 0 var(--esp-4);
+  padding: var(--esp-1) var(--esp-4);
   border-bottom: 1px solid var(--borde-3);
+  min-height: 3.5rem;
+  flex-wrap: wrap;
 }
 .acople-demo-cab-txt {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 14rem;
 }
 .acople-demo-cab h1 {
   margin: 0;
-  overflow: hidden;
   color: var(--texto);
   font-size: var(--letra-6);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .acople-demo-cab p {
   margin: 0;
@@ -580,15 +580,15 @@
 }
 .acople-demo-acciones {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--esp-2);
+  min-width: 0;
 }
 .acople-demo-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1-5);
-  height: 2rem;
   padding: 0 var(--esp-3);
   border: 1px solid var(--borde-4);
   border-radius: var(--r-xs);
@@ -597,6 +597,7 @@
   font-size: var(--letra-4);
   font-weight: 500;
   cursor: pointer;
+  min-height: 2rem;
 }
 .acople-demo-btn:hover,
 .acople-demo-btn:focus-visible {
@@ -713,4 +714,8 @@
   .acople-menu-op {
     transition: none;
   }
+}
+
+.acople-demo-acciones {
+  flex-wrap: wrap;
 }

@@ -207,11 +207,10 @@
   white-space: nowrap;
 }
 .his-meta {
-  overflow: hidden;
   color: var(--inactivo);
   font-size: var(--letra-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .his-abrir {
   height: 1.75rem;

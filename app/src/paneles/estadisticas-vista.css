@@ -251,6 +251,7 @@
   justify-items: center;
   gap: var(--esp-1);
   border-radius: var(--r-sm);
+  grid-template-columns: minmax(0, 1fr);
 }
 .est-cola li:focus-visible {
   outline: 2px solid var(--acento);
@@ -397,4 +398,12 @@
   .pn .pn-seg {
     flex-wrap: wrap;
   }
+}
+
+/* La primera y la última fecha crecen hacia adentro: centradas en una columna angosta, la tarjeta las cortaba. */
+.est-cola[data-denso] li:first-child .est-cola-dia {
+  justify-self: start;
+}
+.est-cola[data-denso] li:last-child .est-cola-dia {
+  justify-self: end;
 }

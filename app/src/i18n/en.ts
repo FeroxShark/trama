@@ -2952,7 +2952,7 @@ export const en = {
   "ajustes.precioAgregado": "added",
   "ajustes.precioVolver": "Back to public",
   "ajustes.precioQuitar": "Remove",
-  "ajustes.precioIdEjemplo": "model id, e.g. claude-opus-5-5",
+  "ajustes.precioIdEjemplo": "id, e.g. claude-opus-5-5",
   "ajustes.precioIdAgregar": "Model id to add",
   "ajustes.precioAgregar": "Add model",
   "ajustes.precioRestaurar": "Restore all public prices",

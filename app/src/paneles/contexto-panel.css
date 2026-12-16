@@ -423,9 +423,8 @@
 }
 .cp-cat-n {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .cp-cat h4 .cp-pct {
   padding: 0 var(--esp-1-5);
@@ -491,11 +490,10 @@
   min-width: 0;
   flex: none;
   max-width: 100%;
-  overflow: hidden;
   color: var(--txt-1);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .cp-it-nom small {
   min-width: 0;
@@ -899,11 +897,12 @@
   min-width: 0;
   align-items: center;
   gap: var(--esp-2);
+  flex-wrap: wrap;
 }
 .cp-buscar {
   display: flex;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 19rem;
   min-height: var(--alto-boton);
   align-items: center;
   gap: var(--esp-2);

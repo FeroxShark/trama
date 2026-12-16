@@ -30,7 +30,10 @@ const FOTO = opcion("foto");
  * Textos fijos que sí pueden llevar «…», cada uno con su motivo. `texto` es la clave del diccionario o el
  * selector; que la lista siga corta.
  */
-const EXCEPCIONES = [];
+const EXCEPCIONES = [
+  // El mapa de bloques del contexto: el tamaño de cada bloque es el dato; el nombre entero está en su globo y en la lista de abajo.
+  { texto: "cp-bq", motivo: "bloque de un mapa proporcional" },
+];
 
 /** Lo que se rehace aparte: se lista, no hace fallar. */
 const AJENOS = ".mision, [class*='mision-'], [class^='mis-'], [class*=' mis-']";

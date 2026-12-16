@@ -3316,6 +3316,7 @@ html[data-titulo-nativo] #root::after {
   text-align: left;
   cursor: pointer;
   transition: scale 120ms ease-out;
+  flex-wrap: wrap;
 }
 .cache-op:hover {
   background: var(--acento-tinte);
@@ -3338,13 +3339,12 @@ html[data-titulo-nativo] #root::after {
   color: var(--acento);
 }
 .cache-op-t {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
-  overflow: hidden;
   font-size: var(--letra-5);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .cache-op-barra {
   display: flex;
@@ -4502,9 +4502,8 @@ html[data-titulo-nativo] #root::after {
   flex: none;
 }
 .sis-t summary span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .sis-t .sis-f {
   margin-left: auto;
@@ -5110,9 +5109,8 @@ summary.sis-div-t:hover,
 .cmenu-t {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .cmenu-op[data-peligro]:is(:hover, :focus-visible, :focus, [data-armado]) {
   color: var(--rojo);
@@ -6642,9 +6640,8 @@ summary.sis-div-t:hover,
 }
 .menu[data-columnas] .op .on-n {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .oc-meta {
   display: inline-flex;
@@ -7419,5 +7416,37 @@ button.mcx-main:hover {
 @media (prefers-reduced-motion: reduce) {
   .capsula {
     transition: none;
+  }
+}
+
+/* Sin lugar para el nombre y el estado en un renglón (celular), el estado del conector pasa abajo. */
+@media (max-width: 35rem) {
+  .mcx-fila-cab,
+  .mcx-main {
+    flex-wrap: wrap;
+  }
+  .mcx-fila-cab > .mcx-main {
+    flex: 1 1 14rem;
+  }
+  .mcx-main > .mcx-txt {
+    flex: 1 1 9rem;
+  }
+}
+
+/* Las filas de estas listas no ceden alto: apretadas, el texto se salía de la fila o quedaba cortado. */
+.menu-cmd > .cmd,
+.mcx-cuerpo > .mcx-g,
+.mcx-g > * {
+  flex-shrink: 0;
+}
+
+/* En el celular el panel de conectores se desplaza por dentro: debajo de la caja, lo que sobraba quedaba cortado. */
+@media (max-width: 35rem) {
+  .mcp-panel {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .mcp-panel > * {
+    flex-shrink: 0;
   }
 }

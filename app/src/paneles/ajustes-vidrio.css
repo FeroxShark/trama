@@ -769,3 +769,26 @@
     min-width: 0;
   }
 }
+
+/* El título de la tarjeta y su pastilla («Sin archivo todavía») no se aprietan: la pastilla baja. */
+.aj-raiz .mdl-cab,
+.aj-raiz .wk-aa-cab {
+  flex-wrap: wrap;
+}
+
+/* El alto de los campos es el de un renglón: el área de varios crece con su texto. */
+.aj-raiz textarea.pn-campo {
+  height: auto;
+}
+/* Un nivel de esfuerzo nunca se parte al medio. */
+.aj-raiz .wk-chip-n {
+  white-space: nowrap;
+}
+
+/* «vuelve en 19 h 59 min» baja de renglón cuando no entra al lado del anillo. */
+.aj-raiz .wk-cupo,
+.aj-raiz .wk-vuelve-c {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  white-space: normal;
+}

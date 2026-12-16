@@ -136,10 +136,13 @@
   padding: var(--esp-6);
   background: var(--fondo-ventana);
   font-size: var(--letra-5);
+  flex-wrap: wrap;
+  overflow: auto;
+  align-content: flex-start;
 }
 .bcupo-demo-panel {
   display: grid;
-  width: 18rem;
+  width: min(18rem, 100%);
   gap: var(--esp-4);
   padding: var(--esp-4);
   border-radius: var(--r-lg);

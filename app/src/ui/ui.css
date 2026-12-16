@@ -70,6 +70,8 @@
   color: var(--apagado);
   font-size: var(--letra-4);
   font-weight: 500;
+  flex: none;
+  white-space: nowrap;
 }
 .ui-chip[data-tono="ok"] {
   color: var(--ok);
@@ -163,4 +165,16 @@
 .ui-sw:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* El botón y la pastilla de una fila no se aprietan hasta partir su palabra: bajan de renglón. */
+.ui-fila {
+  flex-wrap: wrap;
+}
+.ui-fila > .ui-fila-txt {
+  flex: 1 1 11rem;
+}
+.ui-fila > .ui-btn {
+  flex: none;
+  white-space: nowrap;
 }

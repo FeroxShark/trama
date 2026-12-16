@@ -560,3 +560,18 @@
     font-size: var(--letra-4);
   }
 }
+
+/* El detalle de lo que está haciendo ocupa hasta tres renglones antes de recortarse (gana a `truncate`). */
+.tv-detalle {
+  white-space: normal;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* El resumen de lo que hizo («Corrió 3 comandos, leyó un archivo…») baja de renglón en vez de cortarse. */
+.trabajo > button > .truncate {
+  white-space: normal;
+  overflow-wrap: break-word;
+}

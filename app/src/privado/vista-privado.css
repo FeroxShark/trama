@@ -225,6 +225,7 @@
 }
 .privado .pv-chat-titulo,
 .privado .pv-chat-meta {
+  white-space: normal;
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -1048,4 +1049,9 @@ p.pv-mision { padding: var(--esp-4); }
   text-overflow: ellipsis;
   font-size: var(--letra-4);
   color: var(--texto-5);
+}
+
+/* El renglón de datos del chat (marca, modelo, hora) pasa abajo antes que cortarse. */
+.privado .pv-chat-meta {
+  white-space: normal;
 }
