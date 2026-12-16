@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CATALOGO_FALSO, desgloseFalso, previaFalsa } from "../src/datos/fixtures-contexto.ts";
-import { bloques, categorias, claveSkill, estaApagado, filtrarSkills, fraccionUsada, itemsDe, lecturaUsada, ORDEN, pluginsDe, porcentaje, sabeUsos, treemap, usadas } from "../src/paneles/contexto-vista.ts";
+import { bloques, carpetaPadre, categorias, claveSkill, estaApagado, filtrarSkills, fraccionUsada, itemsDe, lecturaUsada, nombreLegible, ORDEN, pluginsDe, porcentaje, sabeUsos, treemap, usadas } from "../src/paneles/contexto-vista.ts";
 
 const lider = desgloseFalso({ lider: "s-1" });
 const worker = desgloseFalso({ worker: "20261003-103620-49377" });
@@ -265,4 +265,21 @@ test("CTX-43: el panel de un worker lee el tope de su corrida y avisa en los mis
   assert.equal(lecturaUsada({ ...sinTope, usado: 700_000 }, null, null)?.nivel, "ambar");
   assert.equal(lecturaUsada({ ...sinTope, usado: 900_000 }, null, null)?.nivel, "rojo");
   assert.equal(lecturaUsada({ ...sinTope, usado: null }, null, null), null);
+});
+
+test("nombreLegible y carpetaPadre: limpia nombres técnicos de MCP y skills, y extrae la carpeta padre en Linux y Windows", () => {
+  assert.equal(nombreLegible("claude_ai_Google_Drive", "mcp"), "Google Drive");
+  assert.equal(nombreLegible("claude_ai_Claude_Docs", "mcp"), "Claude Docs");
+  assert.equal(nombreLegible("claude_ai_Notion", "mcp"), "Notion");
+  assert.equal(nombreLegible("claude.ai Google Calendar", "mcp"), "Google Calendar");
+  assert.equal(nombreLegible("plugin:design:figma_pro", "mcp"), "figma pro");
+  assert.equal(nombreLegible("repo-remoto", "mcp"), "repo-remoto");
+  assert.equal(nombreLegible("caveman:caveman", "skills"), "caveman");
+  assert.equal(nombreLegible("oficina:informe-pdf", "skills"), "oficina:informe-pdf");
+  assert.equal(nombreLegible("ui-ux-pro-max", "skills"), "ui-ux-pro-max");
+  assert.equal(carpetaPadre("/home/persona/proyectos/atlas/CLAUDE.md"), "atlas");
+  assert.equal(carpetaPadre("/home/persona/.claude/CLAUDE.md"), ".claude");
+  assert.equal(carpetaPadre("C:\\Users\\ana\\trama\\CLAUDE.md"), "trama");
+  assert.equal(carpetaPadre("CLAUDE.md"), null);
+  assert.equal(carpetaPadre(null), null);
 });

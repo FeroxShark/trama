@@ -121,6 +121,33 @@ export type Item = {
 
 const ultimo = (ruta: string) => ruta.split(/[\\/]/).filter(Boolean).pop() ?? ruta;
 
+/** La carpeta inmediata de una ruta (`.../atlas/CLAUDE.md` → `atlas`), para distinguir dos archivos con igual nombre. */
+export function carpetaPadre(ruta: string | null | undefined): string | null {
+  if (!ruta) return null;
+  const partes = ruta.split(/[\\/]/).filter(Boolean);
+  return partes.length >= 2 ? partes[partes.length - 2]! : null;
+}
+
+/**
+ * El nombre legible de un ítem (el nombre técnico queda en el globo):
+ * - MCP de claude.ai: `claude_ai_Google_Drive` / `claude.ai Google Drive` → `Google Drive`.
+ * - MCP de plugin: `plugin:design:figma` → `figma`.
+ * - Skill con prefijo repetido (`caveman:caveman`) → `caveman`.
+ */
+export function nombreLegible(nombre: string, cat?: Categoria): string {
+  if (cat === "mcp" || /^claude[._]ai[_\s]/i.test(nombre)) {
+    const ai = /^claude[._]ai[_\s]+(.+)$/i.exec(nombre);
+    if (ai) return ai[1]!.replace(/_+/g, " ").replace(/\s+/g, " ").trim() || nombre;
+    const pl = /^plugin:[^:]+:(.+)$/i.exec(nombre);
+    if (pl) return pl[1]!.replace(/_+/g, " ").replace(/\s+/g, " ").trim() || nombre;
+  }
+  if (cat === "skills") {
+    const rep = /^([^:]+):\1$/.exec(nombre);
+    if (rep) return rep[1]!;
+  }
+  return nombre;
+}
+
 /** El servidor como aparece en `mcp__<servidor>__…`: lo que no es letra, número, `_` o `-` pasa a `_`. */
 export const servidorNormalizado = (n: string) => n.replace(/[^A-Za-z0-9_-]/g, "_");
 

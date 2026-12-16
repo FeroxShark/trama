@@ -894,8 +894,16 @@
   flex-direction: column;
   gap: var(--esp-3);
 }
+.cp-buscar-fila {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+}
 .cp-buscar {
   display: flex;
+  min-width: 0;
+  flex: 1;
   min-height: var(--alto-boton);
   align-items: center;
   gap: var(--esp-2);
@@ -1090,9 +1098,16 @@
   align-items: flex-end;
   gap: var(--esp-3);
 }
-.cp-previa-tipos {
+.cp-previa-tipos-fila {
   display: flex;
   flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+.cp-previa-tipos {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--esp-1);
 }
 .cp-previa-campo {
@@ -1593,71 +1608,126 @@
   }
 }
 
-/* El desglose de Misión comparte los controles de Contexto, en filas llanas con una sola columna de cifras. */
+/* --- Contexto dentro de Misión: piel «Islas» (una isla de resumen + barra de colores, leyenda sin rayas, ítems en pozo, interruptores calmos) --- */
 .cp-en-mision {
-  --c-herramientas: color-mix(in srgb, var(--acento) 80%, var(--capa-track));
-  --c-sistema: color-mix(in srgb, var(--acento) 65%, var(--capa-track));
-  --c-mcp: color-mix(in srgb, var(--acento) 52%, var(--capa-track));
-  --c-skills: color-mix(in srgb, var(--acento) 45%, var(--capa-track));
-  --c-memoria: color-mix(in srgb, var(--acento) 38%, var(--capa-track));
-  --c-agentes: color-mix(in srgb, var(--probar) 70%, var(--capa-track));
-  --c-prefacio: color-mix(in srgb, var(--ok) 60%, var(--capa-track));
-  --c-otro: color-mix(in srgb, var(--texto-5) 65%, var(--capa-track));
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--esp-2);
 }
-.ms .cp-en-mision :is(.cp-arriba, .cp-barra-tabs) {
+.ms .cp-en-mision :is(.cp-arriba, .cp-barra-tabs, .cp-pestanas) {
   margin: 0;
 }
 .cp-en-mision .cp-arriba:not(:has(> p:not(:empty))) {
   display: none;
 }
+.cp-en-mision .cp-arriba:has(> p:not(:empty)) {
+  margin-bottom: var(--esp-2);
+}
 .cp-en-mision .cp-cuerpo-panel {
   gap: var(--esp-3);
   overflow: visible;
-  padding: var(--esp-2) 0 0;
+  padding: var(--esp-3) 0 0;
 }
+
+/* Pestañas en control segmentado dentro de un pozo cápsula, en una sola fila sin huérfanas. */
 .cp-en-mision .cp-pestanas {
-  gap: var(--esp-3);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  display: flex;
+  gap: var(--esp-0-5);
+  padding: var(--esp-1);
+  overflow-x: auto;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--pozo);
+  scrollbar-width: none;
+}
+.cp-en-mision .cp-pestanas::-webkit-scrollbar {
+  display: none;
 }
 .cp-en-mision .cp-pestanas button {
-  flex: 0 0 auto;
-  padding: 0;
-  border-radius: 0;
-  border-bottom: 1px solid transparent;
+  display: inline-flex;
+  min-height: var(--alto-capsula);
+  min-width: 0;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--esp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--txt-3);
   font-size: var(--letra-4);
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-snappy) ease-out,
+    border-color var(--t-snappy) ease-out,
+    color var(--t-snappy) ease-out,
+    transform var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-pestanas button:active {
+  transform: scale(0.97);
 }
 .cp-en-mision .cp-pestanas button[aria-selected="true"] {
-  border-bottom-color: var(--borde-5);
-  background: transparent;
-  box-shadow: none;
+  border-color: color-mix(in srgb, var(--acento) 75%, transparent);
+  background: var(--isla-elegida);
+  box-shadow: var(--isla-luz);
+  color: var(--txt-1);
+  font-weight: 600;
 }
-.cp-en-mision :is(.cp-ventana, .cp-cats) {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+
+/* Botón de ícono (refrescar): redondo, esquina de la isla o al lado del buscador. */
+.cp-en-mision .cp-ico {
+  width: var(--alto-capsula);
+  height: var(--alto-capsula);
+  border: 1px solid transparent;
+  border-radius: var(--r-cap);
+  color: var(--txt-3);
+  text-align: center;
+  transition:
+    background-color var(--t-snappy) ease-out,
+    border-color var(--t-snappy) ease-out,
+    color var(--t-snappy) ease-out,
+    transform var(--t-snappy) ease-out;
 }
-.cp-en-mision .cp-nivel {
-  padding: 0;
-  background: transparent;
-  color: var(--txt-2);
+.cp-en-mision .cp-ico:active {
+  transform: scale(0.97);
 }
-.cp-en-mision :is(.cp-barra i, .cp-color)[data-cat="reserva"],
-.cp-en-mision [data-cat="reserva"] .cp-color {
-  background: var(--borde-5);
-  box-shadow: none;
+
+/* Isla de resumen: aro con %, cifra grande, libre chico, refrescar en la esquina y barra de colores pegada abajo. */
+.cp-en-mision .cp-det {
+  gap: var(--esp-3);
 }
-.cp-en-mision .cp-barra i[data-cat="libre"] {
-  min-width: 0;
+.cp-en-mision .cp-ventana {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-3);
+  padding: var(--esp-3-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
 }
-.cp-en-mision .cp-sw[aria-checked="true"] .cp-sw-p {
-  color: var(--acento);
+.cp-en-mision .cp-ventana[data-nivel="casi"] {
+  border-color: var(--decision-borde);
+  background: var(--decision-fondo);
 }
-.cp-en-mision .cp-aro-tabla {
+.cp-en-mision .cp-ventana[data-nivel="lleno"] {
+  border-color: var(--fallo-borde);
+  background: var(--fallo-fondo);
+}
+.cp-ventana-top {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+}
+.cp-ventana-acc {
+  align-self: flex-start;
+  flex: none;
+  margin: calc(var(--esp-1) * -1) calc(var(--esp-1) * -1) 0 0;
+}
+.cp-aro-tabla {
   display: grid;
   flex: none;
   place-items: center;
@@ -1665,96 +1735,554 @@
 .cp-aro-tabla > * {
   grid-area: 1 / 1;
 }
+.cp-en-mision .cp-anillo {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.cp-en-mision .cp-anillo circle {
+  stroke-width: 3.6;
+}
 .cp-aro-tabla b {
   color: var(--txt-1);
-  font-size: var(--letra-7);
+  font-size: var(--letra-6);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.cp-en-mision .cp-det[data-tabla] {
-  gap: var(--esp-2);
-}
-.cp-en-mision [data-tabla] .cp-ventana {
-  margin-bottom: var(--esp-1-5);
-}
-.cp-en-mision [data-tabla] .cp-uso-total {
-  flex-flow: row wrap;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-2);
-}
-.cp-en-mision [data-tabla] .cp-nivel {
-  flex-basis: 100%;
-}
-.cp-en-mision [data-tabla] :is(.cp-cat-cab, .cp-it) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 2.5rem;
-  align-items: center;
-  gap: var(--esp-2-5);
-  min-height: 1.875rem;
-}
-.cp-en-mision [data-tabla] .cp-cat h4 {
+.cp-en-mision .cp-uso-total {
+  display: flex;
   min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-0-5);
 }
-.cp-en-mision [data-tabla] .cp-cat h4 button {
-  min-height: 1.875rem;
-  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
-  padding: 0 var(--esp-1) 0 0;
-}
-.cp-en-mision [data-tabla] .cp-color {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: var(--radio-2);
-}
-.cp-en-mision [data-tabla] .cp-cat-cab > .cp-num {
+.cp-cifra-pri {
   color: var(--txt-1);
+  font-size: var(--letra-7);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.cp-cifra-sec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-1-5);
+  color: var(--txt-3);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.cp-ahorro-chip {
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--acento-tinte);
+  color: var(--txt-1);
+  font-size: var(--letra-3);
   font-weight: 500;
 }
-.cp-en-mision [data-tabla] .cp-it {
-  padding: 0 0 0 var(--esp-4);
-  border-top: 1px solid var(--contorno-isla);
-  border-radius: 0;
+.cp-med-det {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
 }
-.cp-en-mision [data-tabla] .cp-it-nom b {
+.cp-en-mision .cp-nivel {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: var(--esp-0-5) var(--esp-2);
+  border-radius: var(--r-cap);
+  font-size: var(--letra-3);
+  font-weight: 600;
+}
+.cp-en-mision .cp-barra {
+  height: 0.5rem;
+  gap: 2px;
+  border-radius: var(--r-cap);
+  background: var(--pozo);
+}
+.cp-en-mision .cp-barra i {
+  border-radius: var(--radio-1);
+}
+.cp-en-mision .cp-barra i[data-cat="libre"] {
+  min-width: 0;
+}
+
+/* Leyenda de categorías debajo del resumen: sin rayas, separadas con espacio y realce al pasar el mouse. */
+.cp-en-mision .cp-cats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-0-5);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cp-en-mision .cp-cat {
+  border-top: 0;
+}
+.cp-en-mision .cp-cat-cab {
+  display: flex;
+  min-height: 2.125rem;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2);
+  border-radius: var(--r-sm);
+  transition: background-color var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-cat h4 {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.cp-en-mision .cp-cat h4 button {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-height: 2.125rem;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--txt-1);
+  font-size: var(--letra-5);
+  font-weight: 500;
+  text-align: left;
+  transition: transform var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-cat h4 button:hover {
+  background: transparent;
+}
+.cp-en-mision .cp-cat h4 button:active {
+  transform: scale(0.98);
+}
+.cp-en-mision .cp-color {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: var(--r-cap);
+}
+.cp-en-mision .cp-cat h4 button .cp-chev {
+  flex: none;
+  margin-left: calc(var(--esp-1) * -1);
+  color: var(--txt-4);
+  transition:
+    transform var(--t-snappy) ease-out,
+    color var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-cat[data-abierta] h4 button .cp-chev {
+  color: var(--txt-2);
+}
+/* La ayuda de cada categoría no va fija: aparece al pasar o con foco (en táctil, cuando la categoría está abierta o manteniendo apretado). */
+.cp-en-mision .cp-cat-ayuda {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-cat-cab:focus-within .cp-cat-ayuda {
+  opacity: 1;
+}
+.cp-en-mision .cp-cat-cab > .cp-pct {
+  margin-left: auto;
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
   color: var(--txt-3);
+  font-size: var(--letra-3);
+}
+.cp-en-mision .cp-cat-cab > .cp-num {
+  margin-left: auto;
+  flex: none;
+  color: var(--txt-1);
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+.cp-en-mision .cp-cat-cab > .cp-pct + .cp-num {
+  margin-left: var(--esp-1);
+}
+
+/* Pozo hundido de una categoría abierta: sin rayas por ítem, radios concéntricos (r-md afuera, r-sm adentro). */
+.cp-en-mision .cp-pozo {
+  margin: var(--esp-1) 0 var(--esp-2);
+  padding: var(--esp-1-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-md);
+  background: var(--pozo);
+}
+.cp-en-mision .cp-pozo.cp-cuerpo {
+  padding: var(--esp-2);
+}
+.cp-en-mision .cp-pozo > .cp-nada {
+  padding: var(--esp-1-5) var(--esp-2);
+  color: var(--txt-3);
+  font-size: var(--letra-4);
+}
+.cp-en-mision .cp-items {
+  gap: var(--esp-0-5);
+}
+.cp-en-mision .cp-it {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 2rem;
+  column-gap: var(--esp-2-5);
+  padding: var(--esp-1-5) var(--esp-2);
+  border-top: 0;
+  border-radius: var(--r-sm);
+  transition: background-color var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-it + .cp-it {
+  border-top: 0;
+}
+.cp-en-mision .cp-it-nom {
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.cp-en-mision .cp-it-nom b {
+  color: var(--txt-1);
+  font-size: var(--letra-4);
   font-weight: 400;
 }
-.cp-en-mision [data-tabla] .cp-it-control {
-  display: grid;
-  justify-items: end;
+.cp-en-mision .cp-it-padre {
+  flex: none;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
 }
-.cp-en-mision [data-tabla] .cp-sw::before {
-  inset-block: 0;
+.cp-en-mision .cp-it-off {
+  flex: none;
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
+  color: var(--txt-4);
+  font-size: var(--letra-2);
+  font-weight: 500;
+  line-height: 1.5;
 }
-.cp-en-mision [data-tabla] .cp-tabla-mas {
-  border-top: 1px solid var(--contorno-isla);
-  padding-left: var(--esp-4);
+.cp-en-mision .cp-it > .cp-num {
+  color: var(--txt-2);
+  font-size: var(--letra-4);
 }
-.cp-en-mision [data-tabla] .cp-link {
-  min-height: 1.875rem;
+/* Apagado sin tachar: se lee por el interruptor (aro hueco a la izquierda), el nombre atenuado y la etiqueta «Apagada» / «Off». */
+.cp-en-mision .cp-it[data-apagado] .cp-it-nom b,
+.cp-en-mision .cp-it[data-apagado] > .cp-num {
+  color: var(--txt-4);
+  text-decoration: none;
 }
-.cp-en-mision [data-tabla] .cp-compactar {
+.cp-en-mision .cp-it-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Interruptor más chico y calmo (32×18 px): prendido = acento calmo + punto sólido a la derecha; apagado = pista neutra + aro hueco a la izquierda. */
+.cp-en-mision .cp-sw {
+  width: 2rem;
+  height: 1.125rem;
+  border: 1px solid color-mix(in srgb, var(--acento) 78%, transparent);
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, var(--acento) 48%, var(--vidrio));
+  transition:
+    background-color var(--t-snappy) ease-out,
+    border-color var(--t-snappy) ease-out,
+    transform var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-sw::before {
+  display: none;
+}
+/* El blanco extendido va en ::after (prueba-celular.mjs mide ::after). */
+.cp-en-mision .cp-sw::after {
+  content: "";
+  position: absolute;
+  inset: -0.375rem -0.25rem;
+}
+.cp-en-mision .cp-sw:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.cp-en-mision .cp-sw[aria-checked="false"] {
+  border-color: var(--contorno-vidrio);
+  background: var(--control-relleno);
+}
+.cp-en-mision .cp-sw-p {
+  top: 0.125rem;
+  left: 0.125rem;
+  translate: 0.875rem 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--txt-1);
+  color: var(--negro);
+  transition:
+    translate var(--t-snappy) ease-out,
+    background-color var(--t-snappy) ease-out,
+    box-shadow var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-sw[aria-checked="false"] .cp-sw-p {
+  translate: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--txt-4);
+  color: var(--txt-4);
+}
+.cp-en-mision .cp-sw[data-protegida] .cp-sw-p {
+  background: var(--control-realce);
+  box-shadow: none;
+  color: var(--txt-2);
+}
+.cp-en-mision .cp-sw-hueco {
+  width: 2rem;
+}
+
+/* Ver más dentro del pozo: acción suave sin subrayado de planilla. */
+.cp-en-mision .cp-tabla-mas {
+  margin-top: var(--esp-0-5);
+  padding: 0;
+  border-top: 0;
+}
+.cp-en-mision .cp-ver-mas {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  padding: 0 var(--esp-2);
+  border-radius: var(--r-sm);
+  color: var(--txt-3);
+  font-size: var(--letra-3);
+  font-weight: 500;
+  transition:
+    background-color var(--t-snappy) ease-out,
+    color var(--t-snappy) ease-out,
+    transform var(--t-snappy) ease-out;
+}
+.cp-en-mision .cp-ver-mas:active {
+  transform: scale(0.97);
+}
+
+/* Compactar y Lo que más pesa, con la misma piel. */
+.cp-en-mision .cp-compactar {
   padding: var(--esp-1) 0 0;
-  border-top: 1px solid var(--contorno-isla);
+  border-top: 0;
+}
+.cp-en-mision .cp-compactar-btn {
+  text-align: center;
 }
 .cp-pesadas {
-  color: var(--txt-4);
+  color: var(--txt-3);
   font-size: var(--letra-4);
 }
 .cp-pesadas summary {
-  min-height: 1.875rem;
-  padding-block: var(--esp-1);
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--r-sm);
+  color: var(--txt-3);
+  font-weight: 500;
+  list-style: none;
   cursor: pointer;
+  transition:
+    background-color var(--t-snappy) ease-out,
+    color var(--t-snappy) ease-out;
+}
+.cp-pesadas summary::-webkit-details-marker {
+  display: none;
+}
+.cp-pesadas[open] summary .cp-chev {
+  transform: rotate(90deg);
 }
 .cp-pesadas ul {
-  display: grid;
-  gap: var(--esp-1-5);
-  margin: 0;
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  margin: var(--esp-1) 0 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-md);
   list-style: none;
 }
 .cp-pesadas li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--esp-2);
+  color: var(--txt-1);
+  font-size: var(--letra-4);
+}
+.cp-pesadas li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-pesadas li b {
+  color: var(--txt-2);
+  font-weight: 500;
+}
+
+/* Sesiones, Catálogo de skills y Vista previa con la misma piel Islas. */
+.cp-en-mision .cp-h {
+  padding: 0 var(--esp-1);
+  color: var(--txt-3);
+}
+.cp-en-mision .cp-h b {
+  color: var(--txt-1);
+  font-weight: 600;
+}
+.cp-en-mision .cp-w {
+  border-color: var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.cp-en-mision .cp-w-cuerpo {
+  border-top-color: var(--contorno-isla);
+}
+.cp-en-mision .cp-cat-skills > .cp-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-1-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--pozo);
+}
+.cp-en-mision .cp-sk {
+  padding: var(--esp-2);
+}
+.cp-en-mision .cp-sk .cp-it-nom b {
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+.cp-en-mision .cp-sk-desc {
+  color: var(--txt-3);
+}
+.cp-en-mision .cp-cuenta {
+  color: var(--txt-1);
+}
+.cp-en-mision .cp-cuenta span {
+  color: var(--txt-3);
+}
+.cp-en-mision .cp-chip {
+  text-align: center;
+}
+.cp-en-mision .cp-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--acento) 75%, transparent);
+  background: var(--isla-elegida);
+  color: var(--txt-1);
+  font-weight: 600;
+}
+.cp-en-mision :is(.cp-plugin, .cp-previa-campo) select {
+  min-height: var(--alto-capsula);
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--contorno-vidrio);
+  border-radius: var(--r-cap);
+  background: var(--pozo);
+  color: var(--txt-1);
+}
+.cp-en-mision :is(.cp-plugin, .cp-previa-campo) select option {
+  background: var(--sup-2);
+  color: var(--txt-1);
+}
+.cp-en-mision .cp-previa-tipos {
+  padding: var(--esp-1);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--pozo);
+}
+.cp-en-mision .cp-previa-tipos .cp-chip {
+  height: auto;
+  min-height: 1.75rem;
+  border-color: transparent;
+  background: transparent;
+}
+.cp-en-mision .cp-previa-tipos .cp-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--acento) 75%, transparent);
+  background: var(--isla-elegida);
+}
+.cp-en-mision .cp-previa-base,
+.cp-en-mision .cp-hooks,
+.cp-en-mision .cp-au-resumen,
+.cp-en-mision .cp-au-h {
+  box-shadow: var(--isla-luz);
+}
+
+/* Hover sólo donde hay puntero fino: en táctil no queda pegado al soltar. */
+@media (hover: hover) and (pointer: fine) {
+  .cp-en-mision .cp-pestanas button:hover:not([aria-selected="true"]) {
+    color: var(--txt-1);
+  }
+  .cp-en-mision .cp-ico:hover {
+    border-color: var(--contorno-isla);
+    background: var(--control-realce);
+    color: var(--txt-1);
+  }
+  .cp-en-mision .cp-cat-cab:hover {
+    background: var(--control-relleno);
+  }
+  .cp-en-mision .cp-cat-cab:hover .cp-cat-ayuda {
+    opacity: 1;
+  }
+  .cp-en-mision .cp-it:hover {
+    background: var(--control-relleno);
+  }
+  .cp-en-mision .cp-ver-mas:hover,
+  .cp-pesadas summary:hover {
+    background: var(--control-relleno);
+    color: var(--txt-1);
+  }
+}
+
+/* Con el dedo (celular): blancos de 44 px (2.75 rem) y forma directa de llegar a la ayuda de cada categoría abierta. */
+@media (pointer: coarse) {
+  .cp-en-mision .cp-pestanas button,
+  .cp-en-mision .cp-ico,
+  .cp-en-mision .cp-cat-cab,
+  .cp-en-mision .cp-cat h4 button,
+  .cp-en-mision .cp-it,
+  .cp-en-mision .cp-ver-mas,
+  .cp-en-mision .cp-compactar-btn,
+  .cp-en-mision .cp-mas,
+  .cp-en-mision .cp-chip,
+  .cp-en-mision :is(.cp-plugin, .cp-previa-campo) select,
+  .cp-en-mision .cp-pesadas summary {
+    min-height: 2.75rem;
+  }
+  .cp-en-mision .cp-ico {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  /* 1.125 + 2 × 0.8125 = 2.75 rem (44 px) de alto; 2 + 2 × 0.375 = 2.75 rem de ancho, sin pisar la fila vecina. */
+  .cp-en-mision .cp-sw::after {
+    inset: -0.8125rem -0.375rem;
+  }
+  .cp-en-mision .cp-cat[data-abierta] .cp-cat-ayuda {
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-en-mision .cp-pestanas button,
+  .cp-en-mision .cp-ico,
+  .cp-en-mision .cp-cat-cab,
+  .cp-en-mision .cp-cat h4 button,
+  .cp-en-mision .cp-cat-ayuda,
+  .cp-en-mision .cp-it,
+  .cp-en-mision .cp-sw,
+  .cp-en-mision .cp-sw-p,
+  .cp-en-mision .cp-ver-mas,
+  .cp-pesadas summary {
+    transition: none;
+  }
+  .cp-en-mision .cp-pestanas button:active,
+  .cp-en-mision .cp-ico:active,
+  .cp-en-mision .cp-cat h4 button:active,
+  .cp-en-mision .cp-sw:active:not(:disabled),
+  .cp-en-mision .cp-ver-mas:active {
+    transform: none;
+  }
 }
 
 .app[data-sin-consumo] > .cs,
