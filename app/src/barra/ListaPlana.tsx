@@ -1,8 +1,9 @@
-// «Anteriores» agrupa los chats de todos los proyectos. El logo libera lugar para el título completo.
-// El nombre del proyecto queda en el globo y el texto accesible. Los botones conservan las señales de
+// «Anteriores» junta los chats de todos los proyectos. El logo libera lugar para el título completo.
+// El nombre del proyecto queda en el globo y el texto accesible. En «Por proyecto» van en grupos con su
+// encabezado (logo, nombre, cantidad y flecha) dentro de la misma isla, y el renglón no repite el logo. Los botones conservan las señales de
 // teclado, menú y edición de la lista de proyectos. El orden lo da lista-plana-logica.ts.
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
-import { History } from "lucide-react";
+import { ChevronDown, ChevronRight, History } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -13,7 +14,7 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { ficha } from "./ficha";
-import { totalPlanas, type EntradaPlana } from "./lista-plana-logica";
+import { gruposPlanos, totalPlanas, type EntradaPlana } from "./lista-plana-logica";
 import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
@@ -30,6 +31,9 @@ type Props = {
   /** ¿Van plegados los workers de este líder? Y cómo se pliegan o despliegan. */
   plegados: (r: Rama) => boolean;
   alPlegar: (r: Rama) => void;
+  /** Sólo en «Por proyecto»: ¿va plegado el grupo? Con esto la isla va agrupada. Y cómo se pliega. */
+  grupoPlegado?: (proyecto: string) => boolean;
+  alPlegarGrupo: (proyecto: string) => void;
   alAbrirLider: (id: string) => void;
   alAbrirWorker: (id: string) => void;
   /** Lo ya contestado o visto: no cuenta como «falló» ni «te necesita». */
@@ -40,9 +44,40 @@ type Props = {
   acciones: (e: EntradaPlana, it: Item | null) => ReactNode;
 };
 
-export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker, resueltos, nuevo, acciones }: Props) {
+export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida, workerAbierto, cursor, plegados, alPlegar, grupoPlegado, alPlegarGrupo, alAbrirLider, alAbrirWorker, resueltos, nuevo, acciones }: Props) {
   useIdioma();
   if (!entradas.length) return null;
+  const fila = (e: EntradaPlana) => {
+    const nombre = nombreDe(e.proyecto);
+    const sel = elegida(e);
+    const estilo = { "--h": tonoRiel(e.proyecto) } as CSSProperties;
+    const l = e.rama.lider;
+    if (!l) {
+      const it = e.rama.vivas[0];
+      if (!it) return null;
+      return (
+        <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} data-fila={it.h.id} style={estilo}>
+          <RenglonSuelto it={it} nombre={nombre} elegido={sel} cursor={cursor === it.h.id} nuevo={nuevo(it)} resueltos={resueltos} alAbrir={alAbrirWorker} acciones={acciones(e, it)} />
+        </li>
+      );
+    }
+    const titulo = l.nombre || tr("lider.sesionJefe");
+    return (
+      <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} style={estilo}>
+        <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
+        <Workers
+          titulo={titulo}
+          workers={e.rama.vivas}
+          plegada={plegados(e.rama)}
+          alPlegar={() => alPlegar(e.rama)}
+          workerAbierto={workerAbierto}
+          cursor={cursor}
+          alAbrirWorker={alAbrirWorker}
+          acciones={(it) => acciones(e, it)}
+        />
+      </li>
+    );
+  };
   return (
     <section className="lista-plana isla" aria-label={tr("listaPlana.aria")}>
       <h3 className="lp-cab" data-tip={tr("listaPlana.tip")}>
@@ -50,52 +85,51 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
         <span className="lp-tit">{tr("listaPlana.titulo")}</span>
         <span className="lp-n">{totalPlanas(entradas)}</span>
       </h3>
-      <ul className="lp-lista">
-        {entradas.map((e) => {
-          const nombre = nombreDe(e.proyecto);
-          const sel = elegida(e);
-          const estilo = { "--h": tonoRiel(e.proyecto) } as CSSProperties;
-          const l = e.rama.lider;
-          if (!l) {
-            const it = e.rama.vivas[0];
-            if (!it) return null;
+      {grupoPlegado ? (
+        <ul className="lp-grupos">
+          {gruposPlanos(entradas).map((g) => {
+            const nombre = nombreDe(g.proyecto);
+            const plegado = grupoPlegado(g.proyecto);
+            const Flecha = plegado ? ChevronRight : ChevronDown;
             return (
-              <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} data-fila={it.h.id} style={estilo}>
-                <RenglonSuelto it={it} nombre={nombre} elegido={sel} cursor={cursor === it.h.id} nuevo={nuevo(it)} resueltos={resueltos} alAbrir={alAbrirWorker} acciones={acciones(e, it)} />
+              <li key={g.proyecto} className="lp-grupo" data-grupo={g.proyecto} style={{ "--h": tonoRiel(g.proyecto) } as CSSProperties}>
+                <h4 className="lp-grupo-h">
+                  <button type="button" className="lp-grupo-cab" aria-expanded={!plegado} onClick={() => alPlegarGrupo(g.proyecto)}>
+                    <Marca proyecto={g.proyecto} nombre={nombre} />
+                    <span className="lp-grupo-nom">
+                      {nombre} <span className="lp-n">{totalPlanas(g.entradas)}</span>
+                    </span>
+                    <Flecha className="lp-grupo-flecha" size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </h4>
+                {plegado ? null : <ul className="lp-lista">{g.entradas.map(fila)}</ul>}
               </li>
             );
-          }
-          const titulo = l.nombre || tr("lider.sesionJefe");
-          return (
-            <li key={e.clave} className={sel ? "lp-fila isla-elegida" : "lp-fila"} data-proyecto={e.proyecto} style={estilo}>
-              <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
-              <Workers
-                titulo={titulo}
-                workers={e.rama.vivas}
-                plegada={plegados(e.rama)}
-                alPlegar={() => alPlegar(e.rama)}
-                workerAbierto={workerAbierto}
-                cursor={cursor}
-                alAbrirWorker={alAbrirWorker}
-                acciones={(it) => acciones(e, it)}
-              />
-            </li>
-          );
-        })}
-      </ul>
+          })}
+        </ul>
+      ) : (
+        <ul className="lp-lista">{entradas.map(fila)}</ul>
+      )}
     </section>
   );
 });
 
-function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+/** El logo del proyecto o su monograma: en cada renglón y, agrupado, en el encabezado. */
+function Marca({ proyecto, nombre }: { proyecto: string; nombre: string }) {
   const iconos = useIconos();
   const monogramas = useMonogramas();
   const src = iconos?.[proyecto];
   return (
+    <span className="lp-proy" aria-hidden="true">
+      {src ? <img src={src} alt="" draggable={false} onError={() => descartar(proyecto)} /> : monogramaDe(monogramas, proyecto, nombre)}
+    </span>
+  );
+}
+
+function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+  return (
     <>
-      <span className="lp-proy" aria-hidden="true">
-        {src ? <img src={src} alt="" draggable={false} onError={() => descartar(proyecto)} /> : monogramaDe(monogramas, proyecto, nombre)}
-      </span>
+      <Marca proyecto={proyecto} nombre={nombre} />
       <span className="lp-proy-n">{nombre}</span>
       <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}</span>
       <Reloj pintor={cuando} className="lp-cuando" />

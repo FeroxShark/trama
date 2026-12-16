@@ -377,7 +377,7 @@ export function compararCarpetas(
   reciente?: (proyecto: string) => number,
 ): (a: string, b: string) => number {
   const porNombre = (a: string, b: string) => ordenCarpetas(a, b, titulos);
-  const defecto = reciente && modoOrden(orden) === "recientes" ? (a: string, b: string) => reciente(b) - reciente(a) || porNombre(a, b) : porNombre;
+  const defecto = reciente && modoOrden(orden) !== "az" ? (a: string, b: string) => reciente(b) - reciente(a) || porNombre(a, b) : porNombre;
   const manual = porManual<string>(orden?.carpetas, (p) => p, defecto);
   return (a, b) => (a === b ? 0 : a === GENERAL || b === GENERAL ? (a === GENERAL ? -1 : 1) : manual(a, b));
 }

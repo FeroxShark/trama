@@ -97,12 +97,15 @@ export function ordenDe(x: unknown): Orden {
       const ids = lista(v);
       if (ids.length) lideres[p] = ids;
     }
-  return { carpetas: lista(o.carpetas), lideres, ...(typeof o.prioridad === "boolean" ? { prioridad: o.prioridad } : {}), ...(o.modo === "az" || o.modo === "recientes" ? { modo: o.modo } : {}) };
+  return { carpetas: lista(o.carpetas), lideres, ...(typeof o.prioridad === "boolean" ? { prioridad: o.prioridad } : {}), ...(o.modo === "az" || o.modo === "recientes" || o.modo === "proyecto" ? { modo: o.modo } : {}) };
 }
 
 /** "Activas" y los proyectos que flotan (`activas.ts`) están prendidos de fábrica: sólo `false` (desde el menú) los apaga. El orden a mano rige igual. */
 export const prioridadPrendida = (orden: Orden | undefined): boolean => orden?.prioridad !== false;
 
-/** Cómo se ordena lo que el usuario no movió a mano: por lo último que se usó (de fábrica) o por nombre. */
-export type ModoOrden = "recientes" | "az";
-export const modoOrden = (orden: Orden | undefined): ModoOrden => (orden?.modo === "az" ? "az" : "recientes");
+/**
+ * Cómo se ordena lo que el usuario no movió a mano: por lo último que se usó (de fábrica), por nombre o por proyecto. «Por proyecto» sólo
+ * agrupa la isla «Anteriores»; en el resto de la barra se ordena como «Recientes» (por eso se pregunta por `"az"` y no por `"recientes"`).
+ */
+export type ModoOrden = "recientes" | "az" | "proyecto";
+export const modoOrden = (orden: Orden | undefined): ModoOrden => (orden?.modo === "az" || orden?.modo === "proyecto" ? orden.modo : "recientes");

@@ -77,7 +77,7 @@ export type FilaCarpeta = { r: Rama; tipo: "lider" | "espera" | "dormidos" };
 export function filasCarpeta(c: Carpeta, abierto: boolean, orden?: Orden, recientes?: Recientes): { filas: FilaCarpeta[]; resto: number } {
   const { ver, resto } = quietosDe(c, abierto);
   const filas: FilaCarpeta[] = [...c.ramas.map((r) => ({ r, tipo: "lider" as const })), ...ver];
-  if (!recientes || modoOrden(orden) !== "recientes" || orden?.lideres[c.proyecto]?.length) return { filas, resto };
+  if (!recientes || modoOrden(orden) === "az" || orden?.lideres[c.proyecto]?.length) return { filas, resto };
   const cmp = compararLideres(orden, c.proyecto, recientes);
   const conLider = filas.filter((f) => f.r.lider).sort((a, b) => cmp(a.r.lider!, b.r.lider!));
   return { filas: [...conLider, ...filas.filter((f) => !f.r.lider)], resto };

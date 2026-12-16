@@ -16,7 +16,7 @@
 #           novedades (el aviso «Novedades de la vX.Y.Z» del pie, abierto; con `ajustes` + HILOS_VARIANTE=novedades, Ajustes > Actualizaciones con el historial) |
 #           lider-relevo | lider-imagenes | lider-editar | lider-puntos[HILOS_VARIANTE=abierto|confirmar] | lider-tabla | lider-formato | lider-listas | lider-pensando | lider-intermedios | lider-cola[HILOS_VARIANTE=uno|largo|largo-tres|fallo|camino|aviso|visor|muchos] | lider-gemini | herramientas-resultados | lider-hover | te-espera | atencion[-300] |
 #           tablero | tablero-detalle | tablero-proyectos | tablero-iniciar | tablero-pospuestos | tablero-maquinas | tablero-vacio | maquinas-selector[-caida] | acople-app-tira[HILOS_VARIANTE=abierta] (la columna derecha plegada) | tablero-nuevo[-proyecto|-chat|-avisar] | lider-muerto | lider-app-muerto |
-#           apoyo-demo | compactando | mision[HILOS_VARIANTE=contexto] (el panel «Misión») | contexto-panel[HILOS_VARIANTE=refrescado] | contexto-panel-cat | contexto-panel-ayuda | contexto-panel-skills[HILOS_VARIANTE=buscar] | contexto-panel-previa[HILOS_VARIANTE=sin-base] | contexto-panel-sub | orden-arrastrando | orden-menu | orden-prioridad | activas[plegada|fijo] | calientes (líderes con el caché caliente) | mover-menu | pc-apagada | pc-prendiendo | pc-prendida   (ver `Captura` en src/modo.ts)
+#           apoyo-demo | compactando | mision[HILOS_VARIANTE=contexto] (el panel «Misión») | contexto-panel[HILOS_VARIANTE=refrescado] | contexto-panel-cat | contexto-panel-ayuda | contexto-panel-skills[HILOS_VARIANTE=buscar] | contexto-panel-previa[HILOS_VARIANTE=sin-base] | contexto-panel-sub | orden-arrastrando | orden-menu | orden-prioridad | proyectos | activas[plegada|fijo] | calientes (líderes con el caché caliente) | mover-menu | pc-apagada | pc-prendiendo | pc-prendida   (ver `Captura` en src/modo.ts)
 #   DIR=prueba       subcarpeta de bench-resultados/captura/ donde va el PNG (default: la carpeta misma);
 #                    con una "/" es la ruta entera (DIR=/tmp/capturas)
 #   TAM="1920 1200"  tamaño del PNG en px
@@ -38,7 +38,7 @@
 #                    con `atencion` (la lista con un fallo, una decisión, un líder que espera y workers corriendo), HILOS_VARIANTE=atencion-300 la barra a 300 px; HILOS_VARIANTE=resuelto lo mismo con todo ya resuelto (sin chips ni ámbar); HILOS_TEMA=claro el tema claro
 #                    con `modelo`, HILOS_VARIANTE=sin-cupo: el selector con las cinco columnas, Google con Claude/GPT y Argon sin cupo, Gemini Flash con poco cupo, OpenCode gratis agotado, y Argon elegido (la marca del chip)
 #                    con `lider-avisos`, HILOS_VARIANTE=seguir-con: «Seguir con otro modelo» (#1791) abierto; sin variante, el botón en la línea del límite de uso
-#   HILOS_VARIANTE=real (con `normal`, `mision` y `lider-cola`): datos con la forma de una barra muy usada (src/datos/fixtures-real.ts),
+#   HILOS_VARIANTE=real (con `normal`, `proyectos`, `mision` y `lider-cola`): datos con la forma de una barra muy usada (src/datos/fixtures-real.ts),
 #                    columna de 370 px. Igual a la pantalla del dueño (HILOS_TEMA=mio toma los colores de HILOS_MIO):
 #                    ESCALA=1 TAM="1898 1058" HILOS_IDIOMA=en HILOS_TEMA=mio HILOS_MIO='{"fondo":"#000000","superficie":"#131014","texto":"#ffffff","acento":"#ac69e2"}' HILOS_LETRA=15 HILOS_FUENTE=geist HILOS_VARIANTE=real VIDRIO=<imagen> scripts/captura.sh mision
 #   ej: scripts/captura.sh hover

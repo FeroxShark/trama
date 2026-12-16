@@ -1,5 +1,5 @@
 // La isla «Anteriores» de la barra (`ListaPlana.tsx`), sin React: los chats que no están en «Calientes», planos (sin cabeceras de proyecto),
-// en el orden que dice el selector «Recientes / A-Z». Pura: la prueba `tests/lista-plana.test.ts`.
+// en el orden que dice el selector «Recientes / A-Z / Por proyecto». Pura: la prueba `tests/lista-plana.test.ts`.
 import type { Orden } from "../datos/contrato.ts";
 import { fin, normal, recienteLider, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { modoOrden } from "./orden.ts";
@@ -23,7 +23,7 @@ const nombreDe = (r: Rama): string => r.lider?.nombre || r.vivas[0]?.h.titulo ||
 
 /**
  * Los chats de la lista, planos. `carpetas` es lo que dejan los filtros (el estado, el proyecto) y sin los chats de «Calientes»
- * (`sinCalientes`): acá no se repite ninguno. En «Recientes» va primero lo último que se usó; en «A-Z», por nombre sin mayúsculas ni
+ * (`sinCalientes`): acá no se repite ninguno. En «Recientes» y «Por proyecto» (que después agrupa con `gruposPlanos`) va primero lo último que se usó; en «A-Z», por nombre sin mayúsculas ni
  * tildes; a igual, por clave, para que no salten. Lo movido a mano dentro de un proyecto no rige en la lista plana (se ve al elegir el
  * proyecto en la bandeja).
  */
@@ -60,12 +60,34 @@ export function entradasPlanas(carpetas: readonly Carpeta[], orden?: Orden, reci
 /** Cuántos chats cuenta el título «Anteriores N»: uno por entrada. */
 export const totalPlanas = (e: readonly EntradaPlana[]): number => e.length;
 
+/** Un proyecto de «Por proyecto» con sus chats. */
+export type GrupoPlano = { proyecto: string; entradas: EntradaPlana[] };
+
+/** La clave con la que se recuerda el pliegue de un grupo, junto a la de los proyectos (`aperturas`); sin nada, abierto. */
+export const claveGrupo = (proyecto: string): string => `anteriores:${proyecto}`;
+
+/**
+ * Las entradas agrupadas por proyecto, respetando el orden en que vienen: con las de `entradasPlanas` (lo más reciente primero) quedan
+ * los proyectos por su chat más reciente y, adentro, los chats por recencia.
+ */
+export function gruposPlanos(entradas: readonly EntradaPlana[]): GrupoPlano[] {
+  const grupos = new Map<string, EntradaPlana[]>();
+  for (const e of entradas) {
+    const g = grupos.get(e.proyecto);
+    if (g) g.push(e);
+    else grupos.set(e.proyecto, [e]);
+  }
+  return [...grupos].map(([proyecto, suyas]) => ({ proyecto, entradas: suyas }));
+}
+
 /**
  * Las filas que el teclado recorre en la isla, en el orden en que se dibujan: los workers a la vista de cada chat (menos los que van plegados
- * en su línea resumen) y, si están abiertos, los cerrados que siguen debajo.
+ * en su línea resumen) y, si están abiertos, los cerrados que siguen debajo. Con `grupoPlegado` (modo «Por proyecto») el orden es el de
+ * los grupos, y uno plegado no entra.
  */
-export function filasVisiblesPlanas(entradas: readonly EntradaPlana[], cerrados: readonly Item[], verCerrados: boolean, plegados: (r: Rama) => boolean = () => false): Item[] {
-  const out = entradas.flatMap((e) => (plegados(e.rama) ? [] : e.rama.vivas));
+export function filasVisiblesPlanas(entradas: readonly EntradaPlana[], cerrados: readonly Item[], verCerrados: boolean, plegados: (r: Rama) => boolean = () => false, grupoPlegado?: (proyecto: string) => boolean): Item[] {
+  const dibujadas = grupoPlegado ? gruposPlanos(entradas).flatMap((g) => (grupoPlegado(g.proyecto) ? [] : g.entradas)) : entradas;
+  const out = dibujadas.flatMap((e) => (plegados(e.rama) ? [] : e.rama.vivas));
   if (verCerrados) out.push(...cerrados);
   return out;
 }

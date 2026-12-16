@@ -2,9 +2,11 @@
 // ninguno de Calientes repetido; respeta el filtro de estado; y el teclado los recorre en el orden en que se dibujan. Datos inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entradasPlanas, filasVisiblesPlanas } from "../src/barra/lista-plana-logica.ts";
+import { claveGrupo, entradasPlanas, filasVisiblesPlanas, gruposPlanos } from "../src/barra/lista-plana-logica.ts";
 import { calientesDe, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, plegarTerminados } from "../src/barra/arbol.ts";
+import { modoOrden, ordenDe } from "../src/barra/orden.ts";
+import { limpiarOrden } from "../electron/nombres.ts";
 import { aRiel } from "../src/barra/riel-logica.ts";
 import { filtrarResumen } from "../src/barra/riel-lista-logica.ts";
 import type { Hilo, Lider } from "../src/datos/contrato.ts";
@@ -175,4 +177,42 @@ test("cada chat suelto es una entrada (un renglón), y el que corre sube a Calie
   const orden = [...workersRecorribles([], new Set(), sueltos), ...filasVisiblesPlanas(entradas, [], false, (r) => !!r.lider)].map(({ h }) => h.id);
   assert.equal(orden[0], "corre");
   assert.deepEqual(orden.slice(1).sort(), ["cola", "otro"]);
+});
+
+const PROYECTO = { carpetas: [], lideres: {}, modo: "proyecto" as const };
+
+// Dos proyectos intercalados en el tiempo: el más reciente de todos es de «cauce», el segundo de «atlas».
+const mezclados = () => {
+  const lideres = [
+    L("a1", { proyecto: "atlas", actividad: AHORA - 2 * 3600 }),
+    L("a2", { proyecto: "atlas", actividad: AHORA - 5 * 3600 }),
+    L("c1", { proyecto: "cauce", actividad: AHORA - 1 * 3600 }),
+    L("c2", { proyecto: "cauce", actividad: AHORA - 4 * 3600 }),
+    L("b1", { proyecto: "brote", actividad: AHORA - 3 * 3600 }),
+  ];
+  return arbolDe(lideres, lideres.map((l) => W(`${l.id}-w`, l, "falta-info", AHORA - 6 * 3600))).carpetas;
+};
+
+test("«Por proyecto»: los proyectos por su chat más reciente y adentro por recencia", () => {
+  const g = gruposPlanos(entradasPlanas(mezclados(), PROYECTO));
+  assert.deepEqual(g.map((x) => [x.proyecto, claves(x.entradas)]), [["cauce", ["c1", "c2"]], ["atlas", ["a1", "a2"]], ["brote", ["b1"]]]);
+  assert.deepEqual(gruposPlanos([]), []);
+});
+
+test("«Por proyecto»: el teclado sigue el orden dibujado y un grupo plegado no entra", () => {
+  const e = entradasPlanas(mezclados(), PROYECTO);
+  const ids = (plegado: (p: string) => boolean) => filasVisiblesPlanas(e, [], false, () => false, plegado).map(({ h }) => h.id);
+  assert.deepEqual(ids(() => false), ["c1-w", "c2-w", "a1-w", "a2-w", "b1-w"]);
+  assert.deepEqual(ids((p) => p === "atlas"), ["c1-w", "c2-w", "b1-w"]);
+  assert.deepEqual(ids(() => true), []);
+  // Sin agrupar (los otros modos) sigue el orden plano.
+  assert.deepEqual(filasVisiblesPlanas(e, [], false).map(({ h }) => h.id), ["c1-w", "a1-w", "b1-w", "c2-w", "a2-w"]);
+  assert.notEqual(claveGrupo("atlas"), "atlas"); // no pisa el pliegue del proyecto
+});
+
+test("el modo «proyecto» se guarda y se lee; uno desconocido cae en «Recientes»", () => {
+  const leido = ordenDe(JSON.parse(JSON.stringify(limpiarOrden(PROYECTO))));
+  assert.equal(leido.modo, "proyecto");
+  assert.equal(modoOrden(leido), "proyecto");
+  for (const raro of [limpiarOrden({ modo: "tamaño" }), ordenDe({ modo: "tamaño" })]) assert.equal(modoOrden(raro), "recientes");
 });

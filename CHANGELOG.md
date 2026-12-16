@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Barra: en el orden de la lista se puede elegir **Por proyecto**: «Anteriores» muestra los chats agrupados por proyecto y cada grupo se pliega.
+
 ## 0.3.67
 
 - **Líderes desde afuera (MCP de Trama):** se pueden listar, leer, abrir y escribirles por su nombre; abrir uno nunca es en bypass y tiene tope por hora.

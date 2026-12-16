@@ -37,7 +37,7 @@ export function limpiarOrden(x: unknown): Orden {
       const ids = lista(v);
       if (ids.length) lideres[p] = ids;
     }
-  return { carpetas: lista(o.carpetas), lideres, ...(typeof o.prioridad === "boolean" ? { prioridad: o.prioridad } : {}), ...(o.modo === "az" || o.modo === "recientes" ? { modo: o.modo } : {}) };
+  return { carpetas: lista(o.carpetas), lideres, ...(typeof o.prioridad === "boolean" ? { prioridad: o.prioridad } : {}), ...(o.modo === "az" || o.modo === "recientes" || o.modo === "proyecto" ? { modo: o.modo } : {}) };
 }
 
 /** Un título como se guarda: una línea, sin espacios de más, corto. */

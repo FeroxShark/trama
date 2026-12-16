@@ -256,6 +256,8 @@ const CAPTURAS = [
   "orden-menu",
   // El orden por prioridad, el de fábrica (`Orden.prioridad`): te necesita, caché vivo y el resto por actividad.
   "orden-prioridad",
+  // La lista con el orden «Por proyecto» puesto; con `HILOS_VARIANTE=real`, abierta como la `normal`.
+  "proyectos",
   // "Activas": la sección de arriba con líderes calientes de tres proyectos (te necesita, responde, workers vivos, caché caliente) y los fríos en su proyecto, con los proyectos calientes arriba.
   // `HILOS_VARIANTE=plegada` la deja plegada; `fijo` apaga la sección (cada líder en su proyecto).
   "activas",
@@ -340,7 +342,7 @@ export type Captura = (typeof CAPTURAS)[number];
 const captura = q.get("captura");
 const guion = q.get("guion");
 // `HILOS_VARIANTE=real`: datos con la forma de una barra muy usada (src/datos/fixtures-real.ts).
-const real = q.get("variante") === "real" && (captura === "normal" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
+const real = q.get("variante") === "real" && (captura === "normal" || captura === "proyectos" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
   /**
@@ -348,9 +350,11 @@ export const MODO = {
    * medición. `paneles`: lo mismo con los paneles del pie (src/paneles/guion.ts).
    */
   guion: guion === "b0" || guion === "barra" || guion === "paneles" ? guion : null,
+  /** Captura `proyectos`: la barra con el orden «Por proyecto» (con datos reales, `captura` ya es `lider`). */
+  porProyecto: captura === "proyectos",
   /** Estado forzado para las capturas (sin mouse ni teclado). */
   // La `normal` real es `lider` por dentro: abre el chat caliente. El PNG sigue llamándose `normal` (lo nombra scripts/captura.sh).
-  captura: (CAPTURAS as readonly string[]).includes(captura ?? "") ? ((real && captura === "normal" ? "lider" : captura) as Captura) : null,
+  captura: (CAPTURAS as readonly string[]).includes(captura ?? "") ? ((real && (captura === "normal" || captura === "proyectos") ? "lider" : captura) as Captura) : null,
   real,
   /** La captura se puede manejar (clic, teclas): la ventana de `pantalla` (#1869). Una captura común es sólo una foto y no deja tocar nada. */
   interactivo: q.has("interactivo"),

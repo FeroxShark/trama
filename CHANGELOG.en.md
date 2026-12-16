@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Sidebar: the list order now offers **By project**: “Earlier” shows chats grouped by project and each group can be folded.
+
 ## 0.3.67
 
 - **Leaders from outside (Trama MCP):** they can be listed, read, opened and messaged by name; opening one is never in bypass and has an hourly cap.

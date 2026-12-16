@@ -170,7 +170,7 @@ import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
 import { BandejaProyectos } from "./BandejaProyectos";
 import { ListaPlana } from "./ListaPlana";
-import { entradasPlanas, filasVisiblesPlanas, type EntradaPlana } from "./lista-plana-logica";
+import { claveGrupo, entradasPlanas, filasVisiblesPlanas, type EntradaPlana } from "./lista-plana-logica";
 import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
@@ -333,10 +333,11 @@ const BOTONES_PIE: [CualPanel, LucideIcon][] = [
   ["tablero", SquareKanban],
 ];
 
-/** Cómo se ordena lo que no se movió a mano: lo último que se usó arriba, o por nombre. */
-const MODOS: [ModoOrden, "orden.recientes" | "orden.az"][] = [
+/** Cómo se ordena lo que no se movió a mano: lo último que se usó arriba, por nombre o agrupado por proyecto. */
+const MODOS: [ModoOrden, "orden.recientes" | "orden.az" | "orden.proyecto"][] = [
   ["recientes", "orden.recientes"],
   ["az", "orden.az"],
+  ["proyecto", "orden.proyecto"],
 ];
 const SIN_FILAS: Item[] = [];
 
@@ -939,11 +940,16 @@ export function Barra() {
   // Con «Todos» elegido en la bandeja y sin buscar, debajo de «Calientes» va la isla plana «Anteriores»; con un proyecto elegido, sólo ese proyecto.
   const plano = !buscando && filtroVigente === null;
   const entradasPlana = useMemo(() => (plano ? entradasPlanas(grupos, nombres.orden, recientes) : []), [plano, grupos, nombres.orden, recientes]);
+  // «Por proyecto»: la isla va agrupada y cada grupo recuerda su pliegue (filtrando por estado, todos abiertos). Los grupos van por
+  // su chat más reciente: ahí el orden puesto a mano no rige, y el botón dice el modo y no «Manual».
+  const porProyecto = modoOrden(nombres.orden) === "proyecto";
+  const grupoPlegado = porProyecto ? (p: string) => !verVigente && aperturas.get(claveGrupo(p)) === false : undefined;
+  const manual = hayOrdenManual(nombres.orden) && !(porProyecto && plano);
   // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes» (y los sueltos que esperan), después la isla plana
   // o el proyecto elegido.
   const visibles = [
     ...workersRecorribles(calientes, calPlegados, sueltos),
-    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlanaPlegados) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
+    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlanaPlegados, grupoPlegado) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
   ];
   const virtual = visibles.length > UMBRAL;
 
@@ -1094,6 +1100,7 @@ export function Barra() {
       const d = ds[(i + 1) % ds.length];
       const [proyecto, ...pliegues] = d.abrir;
       fijarApertura(proyecto, true);
+      fijarApertura(claveGrupo(proyecto), true);
       if (!d.lider && !d.viva) pliegues.push(d.rama);
       if (pliegues.length) setPliegues((s) => (pliegues.every((k) => s.has(k)) ? s : new Set([...s, ...pliegues])));
       if (d.lider) abrirLider(d.id);
@@ -1866,6 +1873,7 @@ export function Barra() {
     }
     if (c === "activas" && MODO.variante === "plegada") setAperturas(plegadas([ACTIVAS]));
     if (c === "activas" && MODO.variante === "fijo") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: false } }));
+    if (MODO.porProyecto) setNombres((n) => ({ ...n, orden: { ...n.orden, modo: "proyecto" } }));
     if (c === "orden-prioridad") setNombres((n) => ({ ...n, orden: { ...n.orden, prioridad: true } }));
     if (c === "mover-menu") {
       setTimeout(() => {
@@ -1879,7 +1887,7 @@ export function Barra() {
     if (c === "colapsado") setAperturas(plegadas(proyectos.slice(1, 2)));
     if (c === "oculta") cerrarChats();
     // Angosto se ve lo abierto; la lista, con HILOS_VARIANTE=lista (o si no hay nada que abrir).
-    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
+    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "proyectos" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
     if (c === "ajustes" || c === "ajustes-cierre" || c === "ajustes-sin-contestar") setPanel("ajustes");
     // Las guías de pantalla: el panel que cada una necesita abierto.
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
@@ -2284,7 +2292,7 @@ export function Barra() {
     fuente.guardarOrden(sin);
   };
 
-  /** Elige cómo se ordena (Recientes o A-Z): lo acomodado a mano se borra, así el modo se ve entero. */
+  /** Elige cómo se ordena (Recientes, A-Z o Por proyecto): lo acomodado a mano se borra, así el modo se ve entero. */
   const ponerModo = (modo: ModoOrden) => {
     const nuevo: Orden = { ...ultimo.current.orden, carpetas: [], lideres: {}, modo };
     setNombres((n) => ({ ...n, orden: nuevo }));
@@ -2797,7 +2805,7 @@ export function Barra() {
           setMenuOrden({ x: c.left, y: c.bottom + 4, origen: e.currentTarget });
         }}
       >
-        {hayOrdenManual(nombres.orden) ? tr("orden.manual") : tr(modoOrden(nombres.orden) === "az" ? "orden.az" : "orden.recientes")}
+        {manual ? tr("orden.manual") : tr(MODOS.find(([m]) => m === modoOrden(nombres.orden))![1])}
         <ChevronDown size={12} strokeWidth={2} />
       </button>
     </div>
@@ -2834,6 +2842,8 @@ export function Barra() {
           cursor={cursor}
           plegados={workersPlanaPlegados}
           alPlegar={(r) => plegar(claveWorkers(r.lider!.id))}
+          grupoPlegado={grupoPlegado}
+          alPlegarGrupo={(p) => fijarApertura(claveGrupo(p), aperturas.get(claveGrupo(p)) === false)}
           alAbrirLider={abrirLider}
           alAbrirWorker={abrir}
           resueltos={resueltosLista}
@@ -3123,7 +3133,7 @@ export function Barra() {
               setMenuOrden(null);
             }}
             items={[
-              ...MODOS.map(([m, etq]) => ({ clave: m, fijo: true, texto: tr(etq), marcado: !hayOrdenManual(nombres.orden) && modoOrden(nombres.orden) === m, alElegir: () => { ponerModo(m); setMenuOrden(null); } })),
+              ...MODOS.map(([m, etq]) => ({ clave: m, fijo: true, texto: tr(etq), marcado: !manual && modoOrden(nombres.orden) === m, alElegir: () => { ponerModo(m); setMenuOrden(null); } })),
               { clave: "limpiar", fijo: true, texto: tr("limpiar.menu"), alElegir: () => { setLimpiando({ origen: menuOrden.origen }); setMenuOrden(null); } },
               { clave: "historial", fijo: true, texto: tr("historial.menu"), alElegir: () => { setHistorial({ origen: menuOrden.origen }); setMenuOrden(null); } },
             ]}
