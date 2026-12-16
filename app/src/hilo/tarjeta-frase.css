@@ -420,7 +420,7 @@
   --senal: var(--decision-texto);
 }
 .caja-zona > .tv [role="status"] > :is(button, div) {
-  min-height: var(--alto-nav);
+  min-height: max(44px, var(--alto-nav));
   padding-inline: var(--esp-3);
   border-radius: var(--radio-isla);
   color: var(--apagado);
@@ -469,7 +469,7 @@
 }
 @container (max-width: 23rem) {
   .caja-zona > .tv [role="status"] > :is(button, div) {
-    min-height: var(--alto-nav);
+    min-height: max(44px, var(--alto-nav));
     padding-inline: var(--esp-2);
     gap: var(--esp-1-5);
   }
