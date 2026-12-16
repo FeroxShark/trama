@@ -15,7 +15,7 @@ import path from "node:path";
 import { escribirAtomico } from "./pa.js";
 import { textoT } from "./errores.js";
 import { avisoDe, CADA_MS, comparar, desdeArchivo, hayQueConsultar, normal, type Aviso, type Chequeo } from "./version.js";
-import { silencio } from "./log.js";
+import { log, silencio } from "./log.js";
 import { esWindows, delimitadorDe, plataformaActual } from "./rutas.ts";
 import { clavePath, paraLanzar } from "./binario.ts";
 import { envoltorioWindows, resolverTerminal } from "./terminal-lanzar.js";
@@ -223,12 +223,19 @@ export function crearActualizador(cfg: Config) {
   /** Las últimas líneas con algo de lo que dijo el comando (o `null`). */
   const ultimas = (s: string) => s.trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(-6).join("\n") || null;
 
+  /** El motivo en una sola línea: la última que dijo el comando. */
+  const ultimaLinea = (s: string | null) => s?.split("\n").at(-1) ?? null;
+
   /** Corre Actualizar: `{ args }` (execFile) o `{ terminal }` (una ventana que se espera). */
   function correr(a: Orden, bin: string): Promise<Corrida> {
     if ("terminal" in a) return enTerminal(a.terminal, cfg.entornoActualizar());
     return new Promise((listo) =>
       execLanzable(a.bin ?? bin, a.args, { timeout: 5 * 60_000, env: cfg.entornoActualizar(), maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) =>
-        listo({ err: err ? err.message : null, dijo: ultimas(`${String(stderr ?? "")}\n${String(stdout ?? "")}`) }),
+        listo({
+          err: err ? (err.killed ? textoT("main.actTardo") : err.message) : null,
+          // Lo de error va último: la línea que se muestra es la última.
+          dijo: err?.killed ? null : ultimas(`${String(stdout ?? "")}\n${String(stderr ?? "")}`),
+        }),
       ),
     );
   }
@@ -244,6 +251,7 @@ export function crearActualizador(cfg: Config) {
       const bin = binario();
       const orden = typeof cfg.actualizar === "function" ? cfg.actualizar(bin) : cfg.actualizar;
       if ("error" in orden) return { ok: false, error: orden.error };
+      log.escribir("info", cfg.nombre, `actualizar: ${bin}`);
       const { err, dijo } = await correr(orden, bin);
       // Si un chequeo leyó la versión antes de la instalación, se guarda primero.
       await enCurso;
@@ -254,9 +262,16 @@ export function crearActualizador(cfg: Config) {
         await guardar(estado);
         publicar(armarAviso(estado, bin), avisoDe(c));
       }
-      if (err) return { ok: false, error: dijo ?? err };
-      if (!version) return { ok: false, error: dijo ?? `${path.basename(bin)} --version` };
-      if (c.ultima && comparar(version, c.ultima) < 0) return { ok: false, error: dijo ?? version };
+      // Lo de una terminal ya viene como texto propio; lo de un comando se resume en su última línea.
+      const motivo = "terminal" in orden ? dijo : ultimaLinea(dijo);
+      const fallo = (error: string): Actualizado => {
+        log.escribir("aviso", cfg.nombre, `actualizar falló (${c.instalada} → ${version ?? "?"}): ${dijo ?? err ?? ""}`);
+        return { ok: false, error };
+      };
+      if (err) return fallo(motivo ?? err);
+      if (!version) return fallo(motivo ?? `${path.basename(bin)} --version`);
+      if (c.ultima && comparar(version, c.ultima) < 0) return fallo("terminal" in orden ? (motivo ?? version) : textoT("main.actSinSubir", { v: version, dijo: motivo ?? "-" }));
+      log.escribir("info", cfg.nombre, `actualizado a ${version}`);
       return { ok: true, version };
     })().finally(() => (actualizando = null));
     return actualizando;
