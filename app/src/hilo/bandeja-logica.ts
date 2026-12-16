@@ -80,12 +80,21 @@ export function cabecera(o: { enEspera: number; enCamino: number; fallo: boolean
     const resto = n - 1;
     return { tono: "fallo", icono: "error", titulo: t("cola.falloT"), nota: resto <= 0 ? null : resto === 1 ? t("cola.falloEspera1") : t("cola.falloEsperaN", { n: resto }), tiempo: null, parar: false, enviar: false };
   }
-  if ((o.canal === "turno" || o.canal === "fin") && esLargo(o.paso)) {
-    return { tono: "largo", icono: "arena", titulo: t(o.paso.comando ? "cola.largoComando" : "cola.largoPaso"), nota: null, tiempo: duracion(o.paso.segundos), parar: o.cortable, enviar: true };
+  const largo = (o.canal === "turno" || o.canal === "fin") && esLargo(o.paso) ? o.paso : null;
+  const tiempo = largo ? duracion(largo.segundos) : null;
+  // En camino ya no se edita, pero todavía no llegó el eco. Ni el paso largo ni
+  // un segundo mensaje editable tienen que volver a presentarlo como pendiente.
+  if (o.enCamino > 0) {
+    const mixto = o.enEspera > 0;
+    const enviados = o.enCamino === 1 ? t("cola.caminoUno") : t("cola.caminoN", { n: o.enCamino });
+    const titulo = mixto ? t("cola.mezcla", { enviados, esperan: o.enEspera }) : enviados;
+    const nota = o.canal === "ahora" ? t("cola.confirmando") : o.canal === "turno" ? t("cola.lectura") : t(NOTA[o.canal]);
+    return { tono: largo ? "largo" : "espera", icono: "camino", titulo, nota, tiempo, parar: !!largo && o.cortable, enviar: mixto || o.canal !== "ahora" };
   }
-  const soloCamino = o.enEspera === 0 && o.enCamino > 0;
-  const titulo = soloCamino ? (n === 1 ? t("cola.caminoUno") : t("cola.caminoN", { n })) : n === 1 ? t("cola.uno") : t("cola.n", { n });
-  return { tono: "espera", icono: soloCamino ? "camino" : n === 1 ? "reloj" : "capas", titulo, nota: t(NOTA[o.canal]), tiempo: null, parar: false, enviar: o.enEspera > 0 || (o.enCamino > 0 && o.canal !== "ahora") };
+  if (largo) {
+    return { tono: "largo", icono: "arena", titulo: t(largo.comando ? "cola.largoComando" : "cola.largoPaso"), nota: null, tiempo, parar: o.cortable, enviar: true };
+  }
+  return { tono: "espera", icono: n === 1 ? "reloj" : "capas", titulo: n === 1 ? t("cola.uno") : t("cola.n", { n }), nota: t(NOTA[o.canal]), tiempo: null, parar: false, enviar: n > 0 };
 }
 
 /** Lo que pregunta «Enviar ahora» antes de cortar. Sin un minuto cumplido no dice cuánto lleva. */

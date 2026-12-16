@@ -7,7 +7,7 @@
 /* La cola es un grupo (una isla) dentro del compositor; suelta, la misma isla con aire abajo. */
 .band {
   --band-tinta: var(--acento);
-  --band-texto: var(--acento);
+  --band-texto: var(--tinta-acento);
   --band-borde: var(--contorno-isla);
   padding: var(--esp-1) var(--esp-2) var(--esp-1-5);
   border: 1px solid var(--band-borde);
@@ -49,6 +49,9 @@
   color: var(--band-texto);
   font-size: var(--letra-5);
   white-space: nowrap;
+}
+.band-tab[data-camino-cola] > svg {
+  color: var(--ok);
 }
 .band-tab > svg {
   flex: none;
@@ -554,6 +557,21 @@ button.band-mini:hover img {
 
 /* Angosta (el celular, una ventana chica): las acciones se achican antes que el texto. */
 @container (max-width: 34rem) {
+  .band-tope {
+    gap: var(--esp-1);
+  }
+  .band-tab {
+    flex-wrap: wrap;
+    gap: var(--esp-0-5) var(--esp-1);
+    padding-block: var(--esp-1);
+  }
+  .band-tab b,
+  .band-nota {
+    white-space: normal;
+  }
+  .band-nota {
+    flex-basis: 100%;
+  }
   .band-primero {
     display: none;
   }

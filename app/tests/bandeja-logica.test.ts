@@ -68,13 +68,25 @@ test("punto 5: la cabecera dice cuántos hay y cuándo salen, en palabras, segú
     assert.equal(cabecera({ ...base, enEspera: 2, canal: "fin" }).nota, "Al terminar el turno");
     assert.equal(cabecera({ ...base, enEspera: 1, canal: "terminal" }).nota, "Cuando termine en la terminal");
     assert.equal(cabecera({ ...base, enEspera: 2, canal: "ahora" }).nota, "Ahora");
-    assert.equal(cabecera({ ...base, enCamino: 1 }).titulo, "En camino");
-    assert.equal(cabecera({ ...base, enEspera: 1, enCamino: 1 }).titulo, "2 en cola", "lo que espera y lo que ya salió se cuentan juntos");
+    assert.equal(cabecera({ ...base, enCamino: 1 }).titulo, "Enviado");
+    assert.equal(cabecera({ ...base, enEspera: 1, enCamino: 1 }).titulo, "Enviado · 1 en cola", "distingue lo que ya salió de lo que se puede editar");
   });
   conEnIngles(() => {
     const c = cabecera({ ...base, enEspera: 3 });
     assert.equal(c.titulo, "3 queued");
     assert.equal(c.nota, "After this step");
+  });
+});
+
+test("enviado no significa leído: distingue el paso en curso, la confirmación y los mensajes editables", () => {
+  conEnIngles(() => {
+    const enviado = { ...base, enCamino: 1, paso: { segundos: 200, comando: "npm test" } };
+    const c = cabecera(enviado);
+    assert.equal(c.titulo, "Sent");
+    assert.match(c.nota!, /can read it after this step/);
+    assert.equal(c.parar, true);
+    assert.equal(cabecera({ ...enviado, canal: "ahora" }).nota, "Waiting for the chat to confirm");
+    assert.equal(cabecera({ ...enviado, enCamino: 2, enEspera: 1 }).titulo, "2 sent · 1 queued");
   });
 });
 

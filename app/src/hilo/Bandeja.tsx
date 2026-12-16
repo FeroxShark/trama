@@ -7,7 +7,7 @@
 // cola no sale (`cola.retener`). Con más de cuatro, la lista se desplaza en su alto. Sin caja para escribir (`dentro={false}`) queda suelta, en una isla.
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as PE } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChevronDown, CircleX, Clock, FileText, GripVertical, Hourglass, Layers, Pencil, RotateCw, Scissors, Send, Square, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, CircleX, Clock, FileText, GripVertical, Hourglass, Layers, Pencil, RotateCw, Scissors, Send, Square, Trash2, X } from "lucide-react";
 import { separarAdjuntos } from "../../electron/adjunto";
 import type { Imagen } from "../../electron/imagenes";
 import { t, textoMain } from "../i18n";
@@ -34,7 +34,7 @@ const FILAS_SIN_SCROLL = 4;
 /** Una sola miniatura a la derecha del renglón; las otras se cuentan («+2») y se ven al editar. */
 const MINIS_MAX = 1;
 
-const ICONO: Record<IconoTab, typeof Clock> = { reloj: Clock, capas: Layers, arena: Hourglass, error: CircleX, camino: Send };
+const ICONO: Record<IconoTab, typeof Clock> = { reloj: Clock, capas: Layers, arena: Hourglass, error: CircleX, camino: Check };
 
 type Abierta = { tipo: "editar"; id: number } | { tipo: "confirmar" } | null;
 type Arrastre = { id: number; desde: number; hasta: number; dy: number; alturas: number[]; gap: number; y0: number; scroll0: number };
@@ -140,6 +140,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   const posFalla = idFalla === null ? -1 : visual.findIndex((x) => x.id === idFalla);
   const cab = cabecera({ enEspera: lista.length, enCamino: camino.length, fallo: !!error, canal, paso, cortable: !!alParar && !parando });
   const Icono = ICONO[cab.icono];
+  const enviados = cab.icono === "camino" && !lista.length;
 
   // Terminó el paso, o la cola pasó a «fallo» (ya no hay «Enviar ahora»), con la pregunta abierta: sale sola y suelta la cola.
   useEffect(() => {
@@ -239,6 +240,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   });
 
   const conf = abierta?.tipo === "confirmar" ? confirmacion({ canal, paso, n }) : null;
+  const tituloConf = enviados ? t("cola.confEnviado") : conf?.titulo;
   const larga = n > FILAS_SIN_SCROLL;
   // Al abrir la pregunta, el foco va a «Seguir esperando» (lo que no corta).
   const preguntando = !!conf;
@@ -286,7 +288,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   return (
     <div ref={raiz} className="band" data-tono={cab.tono} data-plegada={plegada ? "" : undefined} data-dentro={dentro ? "" : undefined}>
       <div className="band-tope">
-        <div className="band-tab" role="status">
+        <div className="band-tab" role="status" data-camino-cola={enviados ? "" : undefined} data-tip={enviados ? t("cola.caminoTip") : undefined}>
           <Icono size={14} strokeWidth={2.2} aria-hidden="true" />
           <b>{cab.titulo}</b>
           {cab.nota ? <span className="band-nota">{cab.nota}</span> : null}
@@ -301,9 +303,9 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
             </button>
           ) : null}
           {cab.enviar ? (
-            <button type="button" className="band-ya" data-enviar-cola data-activo={conf ? "" : undefined} aria-expanded={!!conf} data-tip={t("cola.enviarYaTip")} onClick={enviarYa}>
-              <span>{t("cola.enviarYa")}</span>
-              <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
+            <button type="button" className="band-ya" data-enviar-cola data-activo={conf ? "" : undefined} aria-expanded={!!conf} data-tip={t(enviados ? "cola.interrumpirTip" : "cola.enviarYaTip")} onClick={enviarYa}>
+              <span>{t(enviados ? "cola.interrumpir" : "cola.enviarYa")}</span>
+              {enviados ? null : <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />}
             </button>
           ) : null}
           {n > 1 ? (
@@ -326,7 +328,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
             <div
               className="band-conf"
               role="alertdialog"
-              aria-label={conf.titulo}
+              aria-label={tituloConf}
               onKeyDown={(e) => {
                 if (e.key !== "Escape") return;
                 e.preventDefault();
@@ -337,7 +339,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
               <div className="band-conf-txt">
                 <p className="band-conf-t">
                   <Scissors size={15} strokeWidth={2} aria-hidden="true" />
-                  {conf.titulo}
+                  {tituloConf}
                 </p>
                 <p className="band-conf-b">{conf.cuerpo}</p>
               </div>
@@ -346,7 +348,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
                   {t("cola.seguir")}
                 </button>
                 <button type="button" className="band-prim" data-cortar-y-enviar onClick={cortarYEnviar}>
-                  {t("cola.cortar")}
+                  {t(enviados ? "cola.interrumpir" : "cola.cortar")}
                 </button>
               </div>
             </div>
@@ -493,7 +495,7 @@ function Fila(p: FilaProps) {
               </button>
             </div>
           ) : null}
-          {enCamino ? (
+          {enCamino && !solo ? (
             <span className="band-esp" data-camino-cola data-tip={t("cola.caminoTip")}>
               {t("cola.caminoUno")}
             </span>

@@ -229,14 +229,9 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   // Lo que gastó cada subagente que lanzó con la herramienta Agent: las burbujas de esas llamadas lo muestran. Se relee al terminar el turno.
   const gastoSub = useGastoSubagentes(sid || null, ocupado);
   const ctxGasto = useMemo(() => contextoGasto(sid || null, gastoSub), [sid, gastoSub]);
-  const encolados = useSyncExternalStore(
+  const { lista: encolados, camino, error: errorCola } = useSyncExternalStore(
     useCallback((fn: () => void) => cola.suscribir(sid, fn), [sid]),
-    () => cola.lista(sid),
-  );
-  // Lo primero de la cola no pudo salir: por qué (no se reintenta solo).
-  const errorCola = useSyncExternalStore(
-    useCallback((fn: () => void) => cola.suscribir(sid, fn), [sid]),
-    () => cola.error(sid),
+    () => cola.estado(sid),
   );
 
   // El de la terminal con algo en la cola: sale cuando termine su turno.
@@ -1791,7 +1786,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               // Con el dedo, enfocar abre el teclado y tapa lo que se vino a leer: se toca la caja.
               autoFocus={!MODO.captura && !esTactil()}
               // Que esté dormido se dice acá, donde se le escribe: un cartel arriba de la conversación tapaba los mensajes.
-              placeholder={ocupado ? tr("lider.phOcupado") : l ? tr(app && !l.vivo && !l.caido ? "lider.phDormido" : "vista.ph") : tr("lider.ph")}
+              placeholder={ocupado ? tr(camino.length || encolados.length ? "lider.phSeguimiento" : ajeno || !puedeDirecto ? "lider.phFin" : "lider.phOcupado") : l ? tr(app && !l.vivo && !l.caido ? "lider.phDormido" : "vista.ph") : tr("lider.ph")}
               onChange={(e) => escribir(e.target.value, e.target.selectionStart)}
               // El cursor se mueve con las flechas o el mouse, sin tecla que cambie el texto: el menú sigue al token.
               onSelect={(e) => {
