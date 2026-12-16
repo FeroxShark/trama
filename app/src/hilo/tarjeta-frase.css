@@ -412,7 +412,8 @@
   margin-block: var(--esp-1) var(--esp-2);
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
-  background: var(--isla-relleno);
+  background: var(--mensaje-propio);
+  box-shadow: var(--isla-luz);
   animation: none;
 }
 .caja-zona > .tv:is([data-estado="quieto"], [data-t="permiso"]) {

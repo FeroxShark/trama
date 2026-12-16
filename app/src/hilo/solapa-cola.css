@@ -211,6 +211,14 @@ button.band-agarre:not(:disabled):hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Un envío solo puede ocupar dos líneas: en el celular se llega a leer el pedido. */
+.band-fila[data-solo][data-camino] .band-t {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .band-t[data-vacio] {
   color: var(--apagado);
 }

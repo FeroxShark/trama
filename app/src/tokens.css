@@ -199,6 +199,7 @@
 
   /* Letra: 9, 10, 11, 12, 13, 14, 16 y 18 px a letra 13 (crecen con Ajustes, son rem). */
   --letra-1: 0.5625rem;
+  --letra-lista: max(var(--letra-3), 13px);
   --letra-2: 0.625rem;
   --letra-3: 0.6875rem;
   --letra-4: 0.75rem;

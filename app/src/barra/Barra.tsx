@@ -1762,6 +1762,8 @@ export function Barra() {
       if (p) llenarBorrador(`lider:${app}`, armarMensaje(p.nombre, tocadas(p, muestraTocada())));
     }
     if (MODO.real && (c === "lider-trabajando" || c === "lider-cola")) {
+      // En la foto de la cola se ven también los chats anteriores. Misión mantiene los cuatro workers desplegados.
+      if (c === "lider-cola") setCalPlegados(new Set([app]));
       // El reloj arranca al recibir los eventos, igual que en la captura de un paso largo.
       const real = Date.now;
       try {

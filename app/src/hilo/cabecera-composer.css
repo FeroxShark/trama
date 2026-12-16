@@ -266,6 +266,30 @@
   font-family: var(--font-mono);
 }
 
+/* En el teléfono el título puede ocupar dos líneas. La marca cede antes de cortar el esfuerzo por la mitad. */
+@media (max-width: 35rem) {
+  .migas:has(.cab-lider) .ruta b {
+    display: -webkit-box;
+    overflow-wrap: anywhere;
+    font-size: var(--letra-5);
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .ruta-sub.cab-lider {
+    gap: var(--esp-1);
+    font-size: var(--letra-3);
+  }
+  .ruta-sub.cab-lider .cab-modelo {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .ruta-sub.cab-lider > span:first-child {
+    flex: 1 1 0;
+  }
+}
+
 /* ---- La línea de lo que cambia del líder (caché, subagentes, si cayó): chips calmos ---- */
 .hilo .lider-linea {
   align-items: center;

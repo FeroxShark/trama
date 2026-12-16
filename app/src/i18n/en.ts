@@ -4692,7 +4692,7 @@ export const en = {
   "mision.pasos.marcha": "{n} running",
   "mision.pasos.espera": "{n} waiting for you",
   "mision.pasos.esperan": "{n} waiting for you",
-  "mision.masPreguntas": "More questions on the board: {n}",
+  "mision.masPreguntas": "More on the board ({n})",
   "mision.ver": "View",
   "mision.verDe": "View {titulo}",
   "mision.deshacer": "Undo",
