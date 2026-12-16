@@ -2,7 +2,7 @@
 // nunca una animación CSS infinita). Con movimiento reducido, o con `activo={false}`, queda un anillo completo, no uno roto. Hereda `currentColor`.
 import { useEffect } from "react";
 import { latir } from "../barra/latido";
-import "./girando.css";
+import "./girando-estilos.css";
 
 type Props = {
   /** Tamaño en px (como los íconos de lucide; por defecto 24, y el CSS puede fijarlo). */

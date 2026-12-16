@@ -118,7 +118,7 @@ test("Girando: pista tenue + arco con gira-arco; quieto es anillo completo; CSS 
   assert.doesNotMatch(quieto, /gira-arco|ui-girando-pista|<path/);
   assert.match(quieto, /<circle cx="12" cy="12" r="9"><\/circle>/);
 
-  const css = readFileSync(new URL("../src/ui/girando.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/ui/girando-estilos.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /@keyframes|animation\s*:/);
   assert.match(css, /transform-box:\s*view-box/);
   assert.match(css, /transform-origin:\s*50% 50%/);
