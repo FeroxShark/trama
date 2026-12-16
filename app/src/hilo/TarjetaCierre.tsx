@@ -37,6 +37,7 @@ type PropsTarjeta = {
   c?: CierreVisto | null;
   lectura?: EstadoCupo | null;
   proveedor?: string;
+  nuevo?: boolean;
   borrador?: boolean;
   alSeguir?: () => void;
   sugerido?: { nombre: string; alSeguir: () => void };
@@ -44,7 +45,7 @@ type PropsTarjeta = {
   error?: string | null;
 };
 
-export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
+export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, nuevo, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
   const [noAbrio, setNoAbrio] = useState(false);
   const idioma = useIdioma();
   const cupo = lectura !== undefined ? lectura : cupoDelCierre(c ?? null, Date.now() / 1000);
@@ -59,7 +60,7 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
       ? t("cierre.bajo", { s, pct })
       : t(c?.fase === "retomado" ? "cierre.titulo.retomado" : "cierre.titulo.volvio");
   const sub = cupo
-    ? t(borrador ? "cierre.borrador" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
+    ? t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
     : t(c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
   const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;
   const retomarHora = c?.vuelve == null ? null : hora(c.vuelve);
@@ -176,6 +177,7 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
           c={c}
           lectura={cupo}
           proveedor={ubicacionDe(modelo)?.suscripcion}
+          nuevo={!lider}
           borrador={borrador}
           alSeguir={ocupado ? undefined : lider ? abrirSeguir : alElegirModelo}
           sugerido={sugerido ? {

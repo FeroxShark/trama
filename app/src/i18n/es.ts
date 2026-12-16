@@ -822,6 +822,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "cierre.enCurso": "Estoy guardando el avance para que puedas seguir con otro modelo.",
   "cierre.guardado": "El trabajo quedó guardado. Podés seguir ahora con otro modelo.",
   "cierre.historial": "El chat quedó guardado. Podés seguir ahora con otro modelo.",
+  "cierre.elegir": "Podés elegir otro modelo para mandar el mensaje.",
   "cierre.borrador": "Tu mensaje quedó en la caja. Podés seguir ahora con otro modelo.",
   "cierre.sub.volvio": "Volvió el cupo de {s}. Escribile a este chat para seguir desde el resumen.",
   "cierre.sub.retomado": "Seguí desde el resumen y con los workers que quedaron cortados.",

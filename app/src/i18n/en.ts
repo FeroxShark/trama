@@ -833,6 +833,7 @@ export const en = {
   "cierre.enCurso": "I’m saving the work so you can continue with another model.",
   "cierre.guardado": "Your work is saved. You can continue now with another model.",
   "cierre.historial": "This chat is saved. You can continue now with another model.",
+  "cierre.elegir": "You can choose another model to send your message.",
   "cierre.borrador": "Your message is saved in the composer. You can continue now with another model.",
   "cierre.sub.volvio": "The quota of {s} is back. Write to this chat to pick up from the summary.",
   "cierre.sub.retomado": "I picked up from the summary and carried on with the workers that were cut off.",
