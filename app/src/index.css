@@ -3475,14 +3475,6 @@ html[data-titulo-nativo] #root::after {
   color: var(--blanco);
 }
 
-/* Los globos de Misión también pueden traer un encargo con saltos y palabras largas. */
-.apoyo-tip {
-  overflow-wrap: anywhere;
-}
-.apoyo-tip:has(+ .ms-worker) {
-  white-space: pre-line;
-}
-
 /* --- Tooltip (src/barra/tooltip.ts) --------------------------------------- */
 #tip {
   position: fixed;

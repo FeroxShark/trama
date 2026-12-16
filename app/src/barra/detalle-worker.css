@@ -76,3 +76,6 @@
   grid-column: 2 / -1;
   overflow-wrap: anywhere;
 }
+.dw-tip {
+  white-space: pre-line;
+}
