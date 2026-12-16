@@ -5,6 +5,7 @@ import { MODO } from "../modo";
 import { t } from "../i18n";
 import { main, mensaje } from "../puente";
 import { conDejados, tableroFijo } from "./fixtures-tablero";
+import { tableroReal } from "./fixtures-real";
 import { ErrorTablero, validar, type Abierta, type ItemId, type Tablero } from "./tablero";
 import type { RespuestaCli } from "../../electron/tablero";
 import { preguntasEsperan } from "../../electron/tablero-cuenta.ts";
@@ -78,7 +79,7 @@ const fija: FuenteTablero = (() => {
   // Sin tablero todavía (`tablero-vacio`): la vista no existe, como en una instalación nueva.
   const sinVista = MODO.captura === "tablero-vacio";
   return {
-    leer: async () => mirado(sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-tablero-dejado" ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
+    leer: async () => mirado(MODO.real ? tableroReal(ahora) : sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-tablero-dejado" ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
     guardado: () => ultimo,
     alCambiar: () => () => {},
     mover: accion,
@@ -89,7 +90,7 @@ const fija: FuenteTablero = (() => {
     agregar: accion,
     responder: accion,
     // `HILOS_VARIANTE=pie-130`: un número de tres cifras en el pie.
-    esperan: async () => (MODO.variante?.includes("pie-130") ? 130 : conPendientes ? esperanDe(mirado(tableroFijo(ahora, true))) : 0),
+    esperan: async () => (MODO.real ? esperanDe(mirado(tableroReal(ahora))) : MODO.variante?.includes("pie-130") ? 130 : conPendientes ? esperanDe(mirado(tableroFijo(ahora, true))) : 0),
   };
 })();
 

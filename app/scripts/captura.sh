@@ -38,6 +38,9 @@
 #                    con `atencion` (la lista con un fallo, una decisión, un líder que espera y workers corriendo), HILOS_VARIANTE=atencion-300 la barra a 300 px; HILOS_VARIANTE=resuelto lo mismo con todo ya resuelto (sin chips ni ámbar); HILOS_TEMA=claro el tema claro
 #                    con `modelo`, HILOS_VARIANTE=sin-cupo: el selector con las cinco columnas, Google con Claude/GPT y Argon sin cupo, Gemini Flash con poco cupo, OpenCode gratis agotado, y Argon elegido (la marca del chip)
 #                    con `lider-avisos`, HILOS_VARIANTE=seguir-con: «Seguir con otro modelo» (#1791) abierto; sin variante, el botón en la línea del límite de uso
+#   HILOS_VARIANTE=real (con `normal`, `mision` y `lider-cola`): datos con la forma de una barra muy usada (src/datos/fixtures-real.ts),
+#                    columna de 370 px. Igual a la pantalla del dueño (HILOS_TEMA=mio toma los colores de HILOS_MIO):
+#                    ESCALA=1 TAM="1898 1058" HILOS_IDIOMA=en HILOS_TEMA=mio HILOS_MIO='{"fondo":"#000000","superficie":"#131014","texto":"#ffffff","acento":"#ac69e2"}' HILOS_LETRA=15 HILOS_FUENTE=geist HILOS_VARIANTE=real VIDRIO=<imagen> scripts/captura.sh mision
 #   ej: scripts/captura.sh hover
 #   VIDRIO=/ruta/img  fuerza `<html data-vidrio="si">` y pinta esa imagen desenfocada detrás de la raíz (un escritorio de fondo; sólo en capturas)
 #   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.

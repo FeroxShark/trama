@@ -391,6 +391,8 @@ const fija: FuentePaneles = {
   },
   async modelos() {
     if (MODO.variante === "cargando") return new Promise(() => {});
+    // La barra del dueño está en perfil de ahorro (el chanchito bajo los cupos).
+    if (MODO.real) modelosFijos ??= { ...MODELOS_FIJOS(false), config: { ...MODELOS_FIJOS(false).config, perfil: "ahorro" } };
     modelosFijos ??= MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante === "mdl-auto");
     // Como el real: la config enseguida, sin `efectivo` (eso va por `efectivoModelos`).
     return { ...structuredClone(modelosFijos), efectivo: null };

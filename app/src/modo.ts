@@ -338,6 +338,8 @@ export type Captura = (typeof CAPTURAS)[number];
 
 const captura = q.get("captura");
 const guion = q.get("guion");
+// `HILOS_VARIANTE=real`: datos con la forma de una barra muy usada (src/datos/fixtures-real.ts).
+const real = q.get("variante") === "real" && (captura === "normal" || captura === "mision" || captura === "lider-cola");
 
 export const MODO = {
   /**
@@ -346,7 +348,9 @@ export const MODO = {
    */
   guion: guion === "b0" || guion === "barra" || guion === "paneles" ? guion : null,
   /** Estado forzado para las capturas (sin mouse ni teclado). */
-  captura: (CAPTURAS as readonly string[]).includes(captura ?? "") ? (captura as Captura) : null,
+  // La `normal` real es `lider` por dentro: abre el chat caliente. El PNG sigue llamándose `normal` (lo nombra scripts/captura.sh).
+  captura: (CAPTURAS as readonly string[]).includes(captura ?? "") ? ((real && captura === "normal" ? "lider" : captura) as Captura) : null,
+  real,
   /** La captura se puede manejar (clic, teclas): la ventana de `pantalla` (#1869). Una captura común es sólo una foto y no deja tocar nada. */
   interactivo: q.has("interactivo"),
   /** El reloj quieto de las capturas comparadas (`?ahora=`, src/reloj-fijo.ts): sin fase en lo que late. */
@@ -385,7 +389,7 @@ export const MODO = {
   fixtures: q.has("fixtures") ? q.get("fixtures") !== "0" : true,
   /** La vista de la barra al abrir (preferencias.json): todo o sólo líderes. */
   /** El panel de contexto (a la derecha) a la vista al abrir (preferencias.json); sin nada guardado, oculto. */
-  consumo: q.get("consumo") === "1" || captura === "mision" || (captura?.startsWith("contexto") ?? false) || (captura?.startsWith("acople-app") ?? false) || captura === "acople-cupo" || captura === "acople-tablero" || (captura?.startsWith("acople-angosto") ?? false) || captura === "worker-vista-rutas" || captura === "privado",
+  consumo: q.get("consumo") === "1" || real || captura === "mision" || (captura?.startsWith("contexto") ?? false) || (captura?.startsWith("acople-app") ?? false) || captura === "acople-cupo" || captura === "acople-tablero" || (captura?.startsWith("acople-angosto") ?? false) || captura === "worker-vista-rutas" || captura === "privado",
   /** Cómo se llama esta máquina (lo pasa el main con datos reales): va en la ficha de cada worker. */
   maquina: q.get("maquina"),
   /** La ventana es cliente del motor (electron/ventana-cliente.ts): lo que se cae es el motor, no la PC. */

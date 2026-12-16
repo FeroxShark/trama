@@ -26,7 +26,7 @@ export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
   if (p.datosFijos) {
     // De fábrica (columna única de 416 px y «Misión»): su captura, la de Privado y «normal»; las demás siguen con los paneles sueltos para
     // no cambiarles el lugar.
-    const conMision = p.captura === "mision" || p.captura === "privado" || p.captura === "normal";
+    const conMision = p.variante === "real" || p.captura === "mision" || p.captura === "privado" || p.captura === "normal";
     let a = conMision ? acopleDeFabrica() : acopleClasico();
     if (p.captura === "acople-app-tira") {
       a = cerrar(a, "contexto");
@@ -40,6 +40,8 @@ export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
       a = alternarPlegado(a, "cupo");
       if (p.variante === "abajo") a = mover(a, "cupo", "abajo");
     } else if (p.captura === "oculta") a = cerrar(a, "chats");
+    // La barra del dueño: 370 px la columna y 386 el panel de la derecha, en pantalla a letra 15 (acá van en px de letra 13).
+    if (p.variante === "real") a = redimensionar(redimensionar(a, "izq", 321), "der", 335);
     if (p.variante?.endsWith("-angosta") || p.variante?.endsWith("-300")) a = redimensionar(a, "izq", p.ancho);
     // «Tablero» sólo se ve en su propia captura (abierto); en las demás se cierra para no cambiarles el lugar.
     if (conMision) {
