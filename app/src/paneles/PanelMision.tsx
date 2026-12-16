@@ -252,11 +252,9 @@ function useSinMouse(): boolean {
   return angosto || tactil;
 }
 
-/** La tarjeta que una captura pide abierta: `HILOS_VARIANTE=abierto-<bloque>`, las pestañas de Contexto o las capturas `contexto-*`. */
+/** La tarjeta que una captura pide abierta: `HILOS_VARIANTE=abierto-<bloque>` o las pestañas de Contexto (`contexto-*`). */
 function tarjetaDeCaptura(): string | null {
-  if (MODO.tarjeta) return MODO.tarjeta;
-  if (MODO.captura === "mision") return MODO.variante?.startsWith("contexto") ? "contexto" : null;
-  return MODO.captura?.startsWith("contexto-") && MODO.captura !== "contexto-panel" ? "contexto" : null;
+  return MODO.tarjeta ?? (MODO.captura === "mision" && MODO.variante?.startsWith("contexto") ? "contexto" : null);
 }
 
 /** Una duración o un cuánto hace, con las palabras del idioma. */
@@ -692,8 +690,9 @@ function RenglonWorker({ m }: { m: Marcha }) {
     <li className="ms-res-worker" data-s={m.estado}>
       <Icono size={14} strokeWidth={2} aria-hidden />
       <span className="ms-res-texto">{nombre}</span>
-      <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
       <span className="ms-res-estado">{estado}</span>
+      {/* En cola importa el motivo, no el modelo: la palabra con su motivo ocupa el segundo renglón. */}
+      {m.estado === "cola" ? null : <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />}
     </li>
   );
 }

@@ -31,6 +31,8 @@
   flex-direction: column;
   gap: var(--esp-2);
   overflow: hidden auto;
+  /* Se mide a sí mismo: con poco alto el resumen se aprieta (al final de este archivo). */
+  container: ms-cuerpo / size;
   padding: var(--esp-2) var(--esp-4) var(--esp-3);
 }
 .ms-cuerpo > * {
@@ -258,18 +260,22 @@
   color: var(--txt-3);
   font-size: var(--letra-4);
 }
-/* En cola: el motivo de la espera baja a su propio renglón. */
-.ms-res-worker[data-s="cola"] {
-  flex-wrap: wrap;
+/* El nombre se lleva el renglón; abajo, el modelo. */
+.ms-res-worker {
+  display: grid;
+  grid-template-columns: 0.875rem minmax(0, 1fr) auto;
   row-gap: 0;
 }
-.ms-res-worker[data-s="cola"] .ms-res-texto {
-  flex-basis: 0;
+.ms-res-worker > .marca-modelo {
+  grid-column: 2 / -1;
+  justify-self: start;
+  color: var(--txt-4);
+  font-size: var(--letra-3);
 }
+/* En cola: la palabra y el motivo de la espera, en el segundo renglón. */
 .ms-res-worker[data-s="cola"] .ms-res-estado {
-  flex: 0 0 100%;
+  grid-column: 2 / -1;
   min-width: 0;
-  padding-left: calc(0.875rem + var(--esp-2));
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -802,4 +808,38 @@
 }
 .ms-tira-dato[data-s="espera"] {
   color: var(--decision-texto);
+}
+
+/* Poco alto (1366×768, o el panel compartiendo la columna): primero se achican las imágenes, después el aire y los renglones de workers. */
+@container ms-cuerpo (max-height: 46rem) {
+  .ms-resumen {
+    gap: var(--esp-1);
+  }
+  .ms-franja {
+    padding-block: var(--esp-1-5);
+  }
+  .ms-bloque {
+    padding-block: var(--esp-1) var(--esp-1-5);
+  }
+  .ms-resumen .ms-sec {
+    gap: var(--esp-1);
+  }
+  .ms .ms-res-minis .ms-mini {
+    height: 2rem;
+    aspect-ratio: auto;
+  }
+  .ms-res-turno {
+    gap: var(--esp-1);
+  }
+  .ms-res-equipo,
+  .ms-res-workers,
+  .ms-res-ctx {
+    row-gap: var(--esp-0-5);
+  }
+}
+/* Más bajo todavía: cada worker en un renglón (el modelo queda en la tarjeta). */
+@container ms-cuerpo (max-height: 36rem) {
+  .ms-res-worker:not([data-s="cola"]) > .marca-modelo {
+    display: none;
+  }
 }
