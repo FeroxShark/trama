@@ -16,6 +16,8 @@ export const LUEGO_MS = 60_000;
 export const TOPE_ENVIO_MS = 10_000;
 const TOPE_TEXTO = 300;
 const TOPE_PANEL = 300;
+/** El panel rechaza un nombre de líder o de proyecto más largo, o con saltos de línea. */
+const TOPE_NOMBRE = 80;
 /** Una espera guardada más vieja que esto no sirve ni para no repetir. */
 const OLVIDO_MS = 7 * 86_400_000;
 
@@ -65,6 +67,8 @@ export function finalDe(texto: string, tope = TOPE_TEXTO): string {
   const espacio = cola.indexOf(" ");
   return "…" + (espacio >= 0 && espacio < 40 ? cola.slice(espacio + 1) : cola);
 }
+
+const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").trim()].slice(0, TOPE_NOMBRE).join("").trim();
 
 type MensajeFondo = {
   rol?: string;
@@ -261,8 +265,8 @@ export function crearSinContestar(d: DepsSinContestar) {
         origen: d.origen(),
         sid,
         turno: e.turno,
-        lider: m.lider,
-        proyecto: m.proyecto,
+        lider: nombreDePanel(m.lider) || sid.slice(0, 8),
+        proyecto: nombreDePanel(m.proyecto),
         texto,
         cache_vence: m.cacheVence,
         minutos: Math.round((d.ahora() - e.desde) / 60_000),

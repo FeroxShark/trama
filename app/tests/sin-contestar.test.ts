@@ -81,6 +81,14 @@ test("avisa a los 30 minutos, una sola vez, con el texto plano", async () => {
   assert.equal(m.enviados.length, 1);
 });
 
+test("un nombre largo o con saltos de línea va como lo acepta el panel (una línea, hasta 80 letras)", async () => {
+  const m = mundo({ mirado: { lider: `Dejar\nlisto ${"x".repeat(100)}`, proyecto: "p".repeat(90) } });
+  m.sc.termino("s1");
+  await m.pasar(30 * MIN);
+  assert.equal(m.enviados[0]!.lider, `Dejar listo ${"x".repeat(68)}`);
+  assert.equal(m.enviados[0]!.proyecto, "p".repeat(80));
+});
+
 test("un `fin` repetido no avisa dos veces; un turno nuevo sí vuelve a avisar", async () => {
   const m = mundo();
   m.sc.termino("s1");

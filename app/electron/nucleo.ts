@@ -2564,7 +2564,7 @@ export function armarNucleo() {
     modelos: async () => {
       const esfuerzos = (await leerPreferencias()).effort;
       const de = (id: string, familia: string, modo?: "auto" | "default", effort = "medium") => ({ id, familia, ...(modo ? { modo } : {}), effort: esfuerzos[id] || effort });
-      const claude = [...new Set([...(modelosClaudeCuenta() ?? []).map((m) => m.id), "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])];
+      const claude = [...new Set([...(modelosClaudeCuenta() ?? []).map((m) => m.id), "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])];
       const gemini = hayAgy() ? ((await agyOfrecidos()) ?? []) : [];
       const cfg = modelosConfig();
       return [
