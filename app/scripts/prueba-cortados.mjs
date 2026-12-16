@@ -1,0 +1,431 @@
+#!/usr/bin/env node
+// Busca textos cortados: abre la app offscreen (HILOS_PRUEBA, sin ventana) con los datos de ejemplo, recorre los
+// estados de captura (src/modo.ts) en español e inglés, con letra 15 y 17, a 1898×1058, 1366×768 y 412×915, y
+// mide cada texto contra lo que lo recorta. Un texto FIJO de la interfaz (está en el diccionario) cortado es un
+// error; lo que escribe la persona o viene de sus datos (títulos, rutas, nombres) puede llevar «…» y sólo se lista.
+//   npx vite build && npx tsc -p tsconfig.electron.json && node scripts/prueba-cortados.mjs
+//   --estados=lider,ajustes   sólo esos estados (con sus variantes)    --idiomas=es    --letras=17
+//   --anchos=412              --procesos=4    --detalle (lista también lo que no falla)    --json=<archivo>
+//   --foto=<carpeta>          además guarda un PNG de cada combinación con un texto fijo cortado
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const raiz = path.resolve(import.meta.dirname, "..");
+const opcion = (n, def) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? def;
+const DETALLE = process.argv.includes("--detalle");
+const IDIOMAS = opcion("idiomas", "es,en").split(",");
+const LETRAS = opcion("letras", "15,17").split(",").map(Number);
+const TAMANOS = [
+  { ancho: 1898, alto: 1058 },
+  { ancho: 1366, alto: 768 },
+  { ancho: 412, alto: 915, dedo: true },
+].filter((t) => !opcion("anchos") || opcion("anchos").split(",").includes(String(t.ancho)));
+const PROCESOS = Number(opcion("procesos", Math.max(2, Math.min(6, Math.floor(os.cpus().length / 2)))));
+const FOTO = opcion("foto");
+
+/**
+ * Textos fijos que sí pueden llevar «…», cada uno con su motivo. `texto` es la clave del diccionario o el
+ * selector; que la lista siga corta.
+ */
+const EXCEPCIONES = [];
+
+/** Lo que se rehace aparte: se lista, no hace fallar. */
+const AJENOS = ".mision, [class*='mision-'], [class^='mis-'], [class*=' mis-']";
+
+// ---------------------------------------------------------------- los estados
+
+const modo = readFileSync(path.join(raiz, "src/modo.ts"), "utf8");
+const CAPTURAS = [...modo.slice(modo.indexOf("const CAPTURAS = ["), modo.indexOf("] as const;")).matchAll(/^\s*"([a-z0-9-]+)",/gm)].map((m) => m[1]);
+/** Las variantes que cambian qué textos hay a la vista (ver `variante` en src/modo.ts y scripts/captura.sh). */
+const VARIANTES = {
+  normal: ["cupos-todo", "cupos-google", "cupos-sin-cupo", "cupos-todo-angosta", "lista"],
+  uso: ["cupos-fable"],
+  modelo: ["sin-cupo"],
+  esfuerzo: ["rechazo"],
+  ajustes: [
+    "cuentas", "celular", "prendiendo", "editando", "editando-mal", "novedades", "error", "salud", "trama-instalando",
+    "mdl", "mdl-agregar", "mdl-lider", "mdl-bajando", "mdl-sinollama", "mdl-apagado", "mdl-sugeridos", "mdl-servidores",
+    "mdl-prender", "mdl-guias", "mdl-win", "mdl-tope", "mdl-compactar", "mdl-wk", "mdl-wk-todo", "mdl-wk-sin",
+    "mdl-wk-aa", "mdl-wk-sin-planes", "sinmdl", "oc-sin", "oc-sin-login", "oc-go", "mcp", "mcp-vacio", "plugins",
+    "plugins-vacio", "descubrir", "descubrir-vacio", "descubrir-falla", "tienda-detalle", "tienda-categoria", "nim",
+    "nim-falla", "cupos-nim", "cupos-planes", "cupos-cuentas", "cupos-tres", "dsh", "dsh-sin", "dsh-falla",
+  ],
+  estadisticas: ["error"],
+  "lider-trabajando": ["pendiente", "pendiente-modelo", "fondo"],
+  "lider-avisos": ["seguir-con"],
+  "lider-plan": ["revisar"],
+  "lider-preguntas": ["contestada", "terminada"],
+  "lider-cola": ["uno", "largo", "fallo", "camino", "aviso", "muchos"],
+  "lider-comandos": ["agy"],
+  "lider-mcp": ["mcp-vacio"],
+  "lider-dictado": ["grabando", "transcribiendo", "error", "inseguro"],
+  "local-ctx": ["error", "vram"],
+  "lider-cierre": ["cerrando", "cerrada", "apagado"],
+  "lider-puntos": ["abierto", "confirmar"],
+  "lider-cambio-motor": ["menu", "confirmar"],
+  "lider-nuevo-carpeta": ["buscar", "buscar-nada"],
+  "lider-relevo": ["compactando", "error", "vencido", "hecho"],
+  "lider-tablero-dejado": ["respondida", "cerrada", "muchas"],
+  "lider-sistema": ["ocho"],
+  "lider-muerto": ["no"],
+  compactando: ["lider"],
+  leyendo: ["lider"],
+  "avisos-muerte": ["varias"],
+  "worker-vista": ["falla", "decision", "falta-info"],
+  "worker-vista-hilo": ["trabado", "termino", "fallo"],
+  "subagente-vista": ["terminado"],
+  privado: ["bloqueado", "crear", "permiso", "plan", "preguntas", "consulta", "consulta-hecha", "herramientas", "sin-internet"],
+  "tablero-nuevo": ["parados", "mandadas", "todo"],
+  "tablero-nuevo-avisar": ["elegir", "sin"],
+  "tablero-lecciones": ["editor"],
+  "borrar-proyecto": ["vivos", "papelera"],
+  historial: ["borrar"],
+  reporte: ["reporte-falla"],
+  "contexto-panel": ["lleno"],
+  "contexto-panel-previa": ["sin-base"],
+  "contexto-panel-skills": ["buscar"],
+  "contexto-auditoria": ["angosto"],
+  "contexto-prefacio-codex": ["angosto"],
+  "acople-tablero": ["vacio"],
+  mision: ["vacio", "contexto"],
+  bienvenida: ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "maquinas", "celular"],
+};
+/** Las categorías de Ajustes van en el hash de la página (src/paneles/ajustes-nav.ts). */
+const AJUSTES = ["cuentas", "modelos", "cupos", "locales", "opencode", "dsh", "conectores", "celular", "actualizaciones", "proyectos", "privado", "general", "guia"];
+const soloEstados = opcion("estados")?.split(",");
+const ESTADOS = CAPTURAS.flatMap((c) => [
+  { captura: c },
+  ...(VARIANTES[c] ?? []).map((v) => ({ captura: c, variante: v })),
+  ...(c === "ajustes" ? AJUSTES.map((h) => ({ captura: c, hash: `ajustes/${h}` })) : []),
+]).filter((e) => !soloEstados || soloEstados.includes(e.captura));
+const nombre = (e) => e.captura + (e.variante ? `[${e.variante}]` : "") + (e.hash ? `#${e.hash.split("/")[1]}` : "");
+
+// ---------------------------------------------------------------- qué es un texto fijo
+
+const normal = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+const exactos = new Map();
+const moldes = [];
+for (const i of ["es", "en"]) {
+  const d = (await import(pathToFileURL(path.join(raiz, `src/i18n/${i}.ts`)).href))[i];
+  for (const [clave, valor] of Object.entries(d)) {
+    for (const parte of [valor, ...valor.split("\n")]) {
+      const v = normal(parte);
+      if (!v) continue;
+      if (!v.includes("{")) exactos.set(v, clave);
+      else {
+        const letras = v.replace(/\{\w+\}/g, "").replace(/[^\p{L}]/gu, "").length;
+        if (letras < 4) continue;
+        const re = v.split(/\{\w+\}/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)");
+        moldes.push({ clave, re: new RegExp(`^${re}$`), letras });
+      }
+    }
+  }
+}
+/** La clave del diccionario que dice `texto`, o null. Con variables, lo fijo tiene que ser una buena parte del texto. */
+function claveDe(texto) {
+  const v = normal(texto);
+  if (!v) return null;
+  if (exactos.has(v)) return exactos.get(v);
+  const m = moldes.find((m) => m.re.test(v) && m.letras >= v.replace(/[^\p{L}]/gu, "").length * 0.4);
+  return m?.clave ?? null;
+}
+const claveDeHallazgo = (h) => {
+  for (const t of h.textos) {
+    const k = claveDe(t) ?? t.split(" · ").map(claveDe).find(Boolean);
+    if (k) return k;
+  }
+  return null;
+};
+
+// ---------------------------------------------------------------- la medición (corre en la página)
+
+function medir(ajenos) {
+  const salida = [];
+  const rango = document.createRange();
+  const selector = (el) => {
+    const uno = (e) => e.tagName.toLowerCase() + [...e.classList].slice(0, 3).map((c) => `.${c}`).join("");
+    const partes = [];
+    for (let e = el; e && e !== document.body && partes.length < 3; e = e.parentElement) partes.unshift(uno(e));
+    return partes.join(" > ");
+  };
+  const entero = (el) => !!el.closest("[title], [data-tip], [aria-label], [aria-describedby]");
+  const anotar = (el, textos, falta, tipo) =>
+    salida.push({
+      selector: selector(el),
+      textos: textos.map((t) => t.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean),
+      falta: Math.ceil(falta),
+      tipo,
+      legible: entero(el),
+      ajeno: !!el.closest(ajenos),
+    });
+
+  for (const el of document.body.querySelectorAll("*")) {
+    if (el.closest("svg, script, style, .xterm, [aria-hidden='true']")) continue;
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+
+    // El texto de ejemplo de un campo vacío: no tiene nodos, se mide aparte.
+    if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.placeholder && !el.value && el.clientWidth > 4) {
+      const cs = getComputedStyle(el);
+      const molde = document.createElement("div");
+      const interior = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      molde.style.cssText = `position:absolute;visibility:hidden;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};` +
+        (el.tagName === "INPUT" ? "white-space:pre;width:max-content" : `white-space:pre-wrap;overflow-wrap:break-word;width:${interior}px`);
+      molde.textContent = el.placeholder;
+      document.body.append(molde);
+      const falta = el.tagName === "INPUT"
+        ? molde.getBoundingClientRect().width - interior
+        : molde.getBoundingClientRect().height - (el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+      molde.remove();
+      if (falta > (el.tagName === "INPUT" ? 1 : parseFloat(cs.fontSize) * 0.5)) anotar(el, [el.placeholder], falta, "placeholder");
+      continue;
+    }
+
+    const nodos = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!nodos.length) continue;
+    let u = null;
+    let renglon = 0;
+    for (const n of nodos) {
+      rango.selectNodeContents(n);
+      for (const r of rango.getClientRects()) {
+        if (r.width < 0.5) continue;
+        renglon = Math.max(renglon, r.height);
+        u = u
+          ? { l: Math.min(u.l, r.left), t: Math.min(u.t, r.top), r: Math.max(u.r, r.right), b: Math.max(u.b, r.bottom) }
+          : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+      }
+    }
+    if (!u) continue;
+    // Un renglón apretado (line-height 1) deja asomar unos píxeles del alto de la fuente sin cortar ninguna letra.
+    const margenY = Math.max(2, renglon * 0.25);
+    const textos = [...nodos.map((n) => n.textContent), el.textContent];
+    let libreX = false; // hay un scroll horizontal en el medio: de ahí para afuera no se corta en x
+    let libreY = false;
+    let caja = false; // ya se miró la primera caja visible que lo contiene
+    let suelto = null; // position del último salido del flujo: los overflow de en medio no lo recortan
+    let cortado = false;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (suelto) {
+        const contiene = cs.transform !== "none" || cs.filter !== "none" || (suelto === "absolute" && cs.position !== "static");
+        if (!contiene) continue;
+        suelto = null;
+      }
+      const b = e.getBoundingClientRect();
+      // Un elemento de 1 px es texto sólo para el lector de pantalla.
+      if (b.width <= 2 && cs.overflowX !== "visible") { cortado = true; break; }
+      if (cs.display !== "inline" && cs.display !== "contents") {
+        const l = b.left + parseFloat(cs.borderLeftWidth);
+        const r = b.right - parseFloat(cs.borderRightWidth);
+        const t = b.top + parseFloat(cs.borderTopWidth);
+        const d = b.bottom - parseFloat(cs.borderBottomWidth);
+        // Del todo afuera: plegado o fuera de escena a propósito.
+        const afuera = (cs.overflowX !== "visible" && (u.l >= r - 1 || u.r <= l + 1)) || (cs.overflowY !== "visible" && (u.t >= d - 1 || u.b <= t + 1));
+        if (afuera) { cortado = true; break; }
+        const recortaX = !libreX && (cs.overflowX === "hidden" || cs.overflowX === "clip");
+        const recortaY = !libreY && (cs.overflowY === "hidden" || cs.overflowY === "clip");
+        const faltaX = recortaX ? Math.max(u.r - r, l - u.l) : 0;
+        const faltaY = recortaY ? Math.max(u.b - d, t - u.t) : 0;
+        if (faltaX > 1 || faltaY > margenY) {
+          anotar(el, textos, faltaX > 1 ? faltaX : faltaY, cs.textOverflow === "ellipsis" || cs.webkitLineClamp !== "none" ? "puntos" : "recortado");
+          cortado = true;
+          break;
+        }
+        const visible = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderBottomWidth) > 0 || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(cs.backgroundColor) || e.tagName === "BUTTON";
+        if (!caja && visible && e !== document.body) {
+          caja = true;
+          const sx = !libreX && cs.overflowX === "visible" ? Math.max(u.r - b.right, b.left - u.l) : 0;
+          const sy = !libreY && cs.overflowY === "visible" ? Math.max(u.b - b.bottom, b.top - u.t) : 0;
+          if (sx > 1 || sy > margenY) anotar(el, textos, sx > 1 ? sx : sy, "se sale de su caja");
+        }
+        if (cs.overflowX === "auto" || cs.overflowX === "scroll") { libreX = true; u = { ...u, l: Math.max(u.l, l), r: Math.min(u.r, r) }; }
+        if (cs.overflowY === "auto" || cs.overflowY === "scroll") { libreY = true; u = { ...u, t: Math.max(u.t, t), b: Math.min(u.b, d) }; }
+      }
+      if (cs.position === "absolute" || cs.position === "fixed") suelto = cs.position;
+    }
+    if (!cortado && !libreX) {
+      const falta = Math.max(u.r - innerWidth, -u.l);
+      if (falta > 1 && u.l < innerWidth && u.r > 0) anotar(el, textos, falta, "se sale de la ventana");
+    }
+  }
+  return salida;
+}
+
+/** Espera a que la página quede quieta: sin cambios en el DOM un rato y con las fuentes puestas. */
+function quieta(minimo, calma, tope) {
+  return new Promise((listo) => {
+    const t0 = performance.now();
+    let ultimo = t0;
+    const o = new MutationObserver(() => (ultimo = performance.now()));
+    o.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+    const mirar = () => {
+      const ya = performance.now();
+      if (ya - t0 > tope || (ya - t0 > minimo && ya - ultimo > calma)) {
+        o.disconnect();
+        document.fonts.ready.then(() => listo(!!document.querySelector("#root > *, body > div")));
+      } else setTimeout(mirar, 50);
+    };
+    mirar();
+  });
+}
+
+// ---------------------------------------------------------------- la app
+
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-cortados-"));
+const apps = [];
+process.on("exit", () => apps.forEach((a) => a.kill()));
+
+async function abrir(n) {
+  const casa = path.join(tmp, `casa${n}`);
+  mkdirSync(casa);
+  const puerto = 9300 + n * 40 + Math.floor(Math.random() * 40);
+  // Nunca con lo de la persona: HOME, XDG, estado y perfil temporales, sin ventana (headless).
+  const env = {
+    ...process.env,
+    HOME: casa,
+    XDG_CONFIG_HOME: path.join(casa, ".config"),
+    XDG_DATA_HOME: path.join(casa, ".local/share"),
+    XDG_CACHE_HOME: path.join(casa, ".cache"),
+    XDG_STATE_HOME: path.join(casa, ".local/state"),
+    HILOS_PRUEBA: "1800",
+    HILOS_FIXTURES: "1",
+    HILOS_TAM: "1366 768",
+    HILOS_STATE: path.join(casa, "hilos"),
+    PA_STATE: path.join(casa, "pa"),
+    HILOS_PRUEBA_PERFIL: path.join(casa, "perfil"),
+    HILOS_AISLAR_LOG: path.join(casa, "aislar.log"),
+    HILOS_AISLAR_PERMITE: path.resolve(raiz, "../motor"),
+    HILOS_AGY: "/nonexistent/agy",
+  };
+  delete env.CLAUDE_CONFIG_DIR;
+  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env, stdio: "ignore" });
+  apps.push(app);
+  let url = null;
+  for (let i = 0; i < 200 && !url; i++) {
+    try {
+      url = (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find((t) => t.type === "page")?.webSocketDebuggerUrl;
+    } catch {}
+    if (!url) await espera(100);
+  }
+  if (!url) throw new Error("la app no abrió el puerto de CDP");
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let id = 0;
+  const pend = new Map();
+  let alCargar = null;
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.method === "Page.loadEventFired") alCargar?.();
+    pend.get(m.id)?.(m);
+    pend.delete(m.id);
+  });
+  const cdp = (method, params = {}) =>
+    new Promise((r, mal) => {
+      const n = ++id;
+      const tope = setTimeout(() => mal(new Error(`${method}: sin respuesta`)), 20_000);
+      pend.set(n, (m) => (clearTimeout(tope), r(m)));
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const en = async (fn, ...args) => {
+    const r = await cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+    return r.result?.result?.value;
+  };
+  const navegar = async (destino) => {
+    const cargada = new Promise((r) => (alCargar = r));
+    await cdp("Page.navigate", { url: destino });
+    await Promise.race([cargada, espera(8000)]);
+  };
+  await cdp("Page.enable");
+  return { cdp, en, navegar };
+}
+
+const vistos = new Map();
+const rotos = [];
+let medidas = 0;
+
+async function recorrer(pagina, estado, idioma) {
+  const base = pathToFileURL(path.join(raiz, "dist/index.html")).href;
+  const q = new URLSearchParams({ fixtures: "1", captura: estado.captura, idioma, letra: String(LETRAS[0]), ...(estado.variante ? { variante: estado.variante } : {}) });
+  // El celular se decide al montar: se carga de nuevo; entre los anchos de escritorio alcanza con redimensionar.
+  for (const dedo of [false, true]) {
+    const tamanos = TAMANOS.filter((t) => !!t.dedo === dedo);
+    if (!tamanos.length) continue;
+    const medidasDe = (t) => pagina.cdp("Emulation.setDeviceMetricsOverride", { width: t.ancho, height: t.alto, deviceScaleFactor: 1, mobile: false });
+    await medidasDe(tamanos[0]);
+    await pagina.cdp("Emulation.setTouchEmulationEnabled", dedo ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await pagina.navegar("about:blank");
+    await pagina.navegar(`${base}?${q}${estado.hash ? `#${estado.hash}` : ""}`);
+    if (!(await pagina.en(quieta, 700, 250, 4000))) throw new Error("la página no pintó");
+    for (const tam of tamanos) {
+      await medidasDe(tam);
+      for (const letra of LETRAS) {
+        await pagina.en((l) => document.documentElement.style.setProperty("--letra", String(l)), letra);
+        await pagina.en(quieta, 250, 150, 1500);
+        const hallazgos = await pagina.en(medir, AJENOS);
+        medidas++;
+        let fijos = 0;
+        for (const h of hallazgos) {
+          const clave = claveDeHallazgo(h);
+          const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
+          const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : clave ? "fijo" : "dato";
+          if (clase === "fijo") fijos++;
+          const k = `${clase}|${idioma}|${h.selector}|${h.textos[0]}`;
+          const donde = `${nombre(estado)} ${tam.ancho} letra ${letra}`;
+          const ya = vistos.get(k);
+          if (!ya) vistos.set(k, { ...h, clase, clave, idioma, donde, veces: 1 });
+          else {
+            ya.veces++;
+            if (h.falta > ya.falta) Object.assign(ya, { falta: h.falta, donde });
+          }
+        }
+        if (FOTO && fijos) {
+          mkdirSync(FOTO, { recursive: true });
+          const png = await pagina.cdp("Page.captureScreenshot", {});
+          writeFileSync(path.join(FOTO, `${nombre(estado).replace(/[^\w-]+/g, "_")}-${tam.ancho}-${letra}-${idioma}.png`), Buffer.from(png.result.data, "base64"));
+        }
+      }
+    }
+  }
+}
+
+const cola = IDIOMAS.flatMap((idioma) => ESTADOS.map((estado) => ({ estado, idioma })));
+const total = cola.length;
+console.log(`${ESTADOS.length} estados × ${IDIOMAS.length} idiomas × ${LETRAS.length} letras × ${TAMANOS.length} anchos, ${PROCESOS} procesos`);
+await Promise.all(
+  Array.from({ length: Math.min(PROCESOS, total) }, async (_, n) => {
+    let pagina = await abrir(n);
+    for (let t = cola.shift(); t; t = cola.shift()) {
+      try {
+        await recorrer(pagina, t.estado, t.idioma);
+      } catch (e) {
+        if (t.reintento) rotos.push(`${nombre(t.estado)} ${t.idioma}: ${e.message.split("\n")[0]}`);
+        else cola.push({ ...t, reintento: true });
+        pagina = await abrir(PROCESOS + apps.length);
+      }
+    }
+  }),
+);
+apps.forEach((a) => a.kill());
+
+// ---------------------------------------------------------------- el informe
+
+const todos = [...vistos.values()];
+const de = (clase) => todos.filter((h) => h.clase === clase).sort((a, b) => a.selector.localeCompare(b.selector) || b.falta - a.falta);
+const linea = (h) => `  ${h.donde} ${h.idioma} | ${h.selector} | «${h.textos[0]?.slice(0, 90)}» | ${h.tipo}, faltan ${h.falta} px${h.clave ? ` | ${h.clave}` : ""}${h.veces > 1 ? ` | ×${h.veces}` : ""}`;
+if (opcion("json")) writeFileSync(opcion("json"), JSON.stringify(todos, null, 1));
+const fijos = de("fijo");
+const datos = de("dato");
+const sinLectura = datos.filter((h) => !h.legible);
+console.log(`${medidas} medidas`);
+if (rotos.length) console.log(`\nNO SE PUDIERON MEDIR (${rotos.length}):\n  ${rotos.join("\n  ")}`);
+if (de("ajeno").length) console.log(`\nEn «Misión» (se rehace aparte, no falla): ${de("ajeno").length}\n${de("ajeno").map(linea).join("\n")}`);
+if (de("excepcion").length) console.log(`\nExcepciones: ${de("excepcion").length}`);
+console.log(`\nDatos cortados (nombres, rutas, pedidos): ${datos.length}; sin forma de leerlos enteros: ${sinLectura.length}`);
+if (DETALLE) console.log(datos.map((h) => `${linea(h)}${h.legible ? "" : " | SIN TÍTULO"}`).join("\n"));
+console.log(`\nTextos fijos cortados: ${fijos.length}`);
+if (fijos.length) console.log(fijos.map(linea).join("\n"));
+process.exit(fijos.length || rotos.length ? 1 : 0);
