@@ -21,7 +21,7 @@ import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, guardarContextoAbierto, imagenesDelChat, inicioMision, leerContextoAbierto, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, toqueDeshacer, totalEspera, tramo, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type Tarea, type Tramo } from "./mision-logica";
+import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, guardarContextoAbierto, imagenesDelChat, inicioMision, leerContextoAbierto, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, toqueDeshacer, totalEspera, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type Tarea, type Tramo } from "./mision-logica";
 import { enCurso, suscribir } from "../hilo/vivo";
 import { fuente } from "../datos/fuente";
 import { Visor } from "../hilo/Imagenes";

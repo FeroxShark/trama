@@ -340,7 +340,7 @@ export type Captura = (typeof CAPTURAS)[number];
 const captura = q.get("captura");
 const guion = q.get("guion");
 // `HILOS_VARIANTE=real`: datos con la forma de una barra muy usada (src/datos/fixtures-real.ts).
-const real = q.get("variante") === "real" && (captura === "normal" || captura === "mision" || captura === "lider-cola");
+const real = q.get("variante") === "real" && (captura === "normal" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
   /**

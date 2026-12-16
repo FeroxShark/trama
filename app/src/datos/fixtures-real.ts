@@ -1,7 +1,7 @@
-// `HILOS_VARIANTE=real` (capturas `normal`, `mision` y `lider-cola`, ver `MODO.real`): datos inventados con la FORMA de una barra muy
+// `HILOS_VARIANTE=real` (capturas `normal`, `mision`, `lider-trabajando` y `lider-cola`, ver `MODO.real`): datos inventados con la FORMA de una barra muy
 // usada, para mirar el diseño en esas condiciones y no con los fixtures chicos. 23 proyectos (10 con logo), 360 chats (uno en Calientes
 // y 15 en Anteriores; el resto, terminados que sólo cuentan en la bandeja), 7 cupos, una Misión con textos largos y 68 workers
-// terminados, 4 ramas sin integrar y un tablero con más de 99 preguntas.
+// terminados, 3 en marcha y uno en cola, 4 ramas sin integrar y un tablero con más de 99 preguntas.
 import type { SesionLider } from "../../electron/sesion-lider-texto";
 import type { Hilo, Lider, Mensaje, RespuestaHilos, RespuestaLideres, Uso } from "./contrato";
 import { tableroFijo } from "./fixtures-tablero";
@@ -127,7 +127,31 @@ const SUELTOS: Hilo[] = Array.from({ length: 360 - LIDERES_REAL.lideres.length }
   });
 });
 
+// Con el formato de pa: el esfuerzo de algunos motores viene en el nombre y no en el campo aparte.
+const ACTIVOS = [
+  ["Barra de proyectos", "codex:gpt-6.2-sol-high", "-", 12],
+  ["Contraste del vidrio", "claude-sonnet-5-5", "medium", 8],
+  ["Vista del celular", "gemini-4-neon-high", "-", 5],
+  ["Pruebas de la cola", "claude-opus-5-5", "xhigh", 2],
+] as const;
+const EN_MARCHA = ACTIVOS.map(([titulo, modelo, effort, minutos], i) => hilo({
+  id: idDe(100 + i),
+  tarea: `Título: ${titulo}\nObjetivo: Revisar la interfaz en la ventana de escritorio y en el celular.`,
+  proyecto: "tramoya",
+  origen: "jefe",
+  jefe: "captura de la interfaz",
+  jefe_id: CALIENTE,
+  estado: "trabajando",
+  resultado: null,
+  duracion_s: null,
+  inicio: AHORA - minutos * MIN,
+  modelo,
+  effort,
+  ...(i === 3 ? { en_cola: true, cola_motivo: "Los 3 puestos ocupados" } : { puesto: String(i + 1) }),
+}));
+
 export const HILOS_REAL: RespuestaHilos = { version: 1, hilos: [...WORKERS, ...SUELTOS] };
+export const HILOS_REAL_ACTIVOS: RespuestaHilos = { version: 1, hilos: [...EN_MARCHA, ...HILOS_REAL.hilos] };
 
 const FORMAS = ["<circle cx='16' cy='16' r='8'/>", "<path d='M16 6l10 18H6z'/>", "<rect x='8' y='8' width='16' height='16' rx='3'/>", "<path d='M7 9h18v4h-7v13h-4V13H7z'/>", "<path d='M16 5l11 11-11 11L5 16z'/>"];
 const COLORES = ["#2b2160", "#17391f", "#0c3a4d", "#f4f4f4", "#4a1d2c", "#3d3410", "#123c38", "#2f2f36", "#532a0c", "#1d2a57"];
@@ -220,13 +244,15 @@ export function tableroReal(ahora: number): unknown {
 }
 
 /** La conversación del chat caliente: el final de una publicación, con lista. */
-export function charlaReal(): Mensaje[] {
+export function charlaReal(imagenes: Mensaje["imagenes"]): Mensaje[] {
   const m = "claude-opus-5-5";
   const ts = (min: number) => new Date((AHORA - min * MIN) * 1000).toISOString();
   return [
-    { i: 0, rol: "user", texto: "ok", herramientas: [], ts: ts(14), modelo: null },
+    { i: 0, rol: "user", texto: "Publicá la versión cuando pasen las pruebas.", herramientas: [], ts: ts(14), modelo: null },
     { i: 1, rol: "assistant", texto: "La versión nueva está publicada y subida a los dos repositorios. Cerré el pendiente en el tablero.\n\nAhora se arman el instalador y la AppImage, más las pruebas en una máquina limpia. Te aviso cuando terminen.", herramientas: [], ts: ts(13), modelo: m },
     { i: 2, rol: "assistant", texto: "", herramientas: ["Bash: gh run list", "Bash: gh release view", "Bash: tablero listar"], ts: ts(8), modelo: m },
     { i: 3, rol: "assistant", texto: "La versión salió bien: todo terminó sin fallas.\n\n- **Publicada** con el instalador de Windows y la AppImage de Linux.\n- **Pruebas** de la rama principal y del tag, en Linux y Windows: pasaron.\n- **AppImage en una máquina limpia:** arranca.\n\nLas instaladas deberían ofrecer «Actualizar» solas.", herramientas: [], ts: ts(3), modelo: m },
+    { i: 4, rol: "user", texto: "Así se ve con mi fondo y todos los proyectos. Me cuesta saber qué está trabajando.", imagenes, herramientas: [], ts: ts(2), modelo: null },
+    { i: 5, rol: "assistant", texto: "Veo dónde se pierde el estado. Voy a dejarlo junto a la caja de texto y a mostrar el modelo y el tiempo de cada worker.", herramientas: [], ts: ts(1), modelo: m },
   ];
 }

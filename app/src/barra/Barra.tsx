@@ -422,7 +422,7 @@ export function Barra() {
     [],
   );
   const acopleCtrl = useAcople(acopleInicial);
-  const [consumo, setConsumo] = useState(() => (!esAngosto() ? contextoAbiertoEn(acopleInicial) : MODO.consumo && MODO.captura !== null));
+  const [consumo, setConsumo] = useState(() => (!esAngosto() ? contextoAbiertoEn(acopleInicial) : MODO.consumo && MODO.captura !== null && (!MODO.real || MODO.captura === "mision")));
   const [abierta, setAbierta] = useState(() => (!esAngosto() ? chatsAbiertoEn(acopleInicial) : vueltaInicial()?.abierta ?? guardado(CLAVE_ABIERTA, (c) => c !== "0", true)));
   const [cerradosAbiertos, setCerradosAbiertos] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -1761,9 +1761,19 @@ export function Barra() {
       const p = armarProyectos(validar(tableroFijo(ahora, true)), ahora).find((x) => x.nombre === "atlas");
       if (p) llenarBorrador(`lider:${app}`, armarMensaje(p.nombre, tocadas(p, muestraTocada())));
     }
-    if (c === "lider-trabajando" || c === "lider-hover") escenaFija(app, "trabajando");
+    if (MODO.real && (c === "lider-trabajando" || c === "lider-cola")) {
+      // El reloj arranca al recibir los eventos, igual que en la captura de un paso largo.
+      const real = Date.now;
+      try {
+        Date.now = () => real() - 42_000;
+        enviado(app, "Dale, fijate también que se lean bien los nombres.", 6);
+        escenaFija(app, c === "lider-cola" ? "cola" : "trabajando");
+      } finally {
+        Date.now = real;
+      }
+    } else if (c === "lider-trabajando" || c === "lider-hover") escenaFija(app, "trabajando");
     if (c === "lider-avisos") escenaFija(app, "avisos");
-    if (c === "lider-cola") {
+    if (c === "lider-cola" && !MODO.real) {
       enviado(app, idioma() === "en" ? "Run the cauce suite and tell me what fails before you touch anything." : "Corré la suite de cauce y decime qué falla antes de tocar nada.", 6);
       escenaFija(app, "cola");
     }
@@ -1867,7 +1877,7 @@ export function Barra() {
     if (c === "colapsado") setAperturas(plegadas(proyectos.slice(1, 2)));
     if (c === "oculta") cerrarChats();
     // Angosto se ve lo abierto; la lista, con HILOS_VARIANTE=lista (o si no hay nada que abrir).
-    if (esAngosto()) setAbierta(!!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
+    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
     if (c === "ajustes" || c === "ajustes-cierre" || c === "ajustes-sin-contestar") setPanel("ajustes");
     // Las guías de pantalla: el panel que cada una necesita abierto.
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
