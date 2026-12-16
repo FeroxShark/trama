@@ -686,7 +686,8 @@
 .med-fila {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(var(--cols, 1), minmax(min-content, 1fr));
+  /* De 0 al ancho del nombre: los cortos entran enteros y, si falta lugar, ceden sólo los largos (con «…»). */
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, auto));
   column-gap: var(--esp-0-5);
   row-gap: var(--esp-1);
 }
