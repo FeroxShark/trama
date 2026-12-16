@@ -63,7 +63,17 @@ export const TIPO_DE_CLAVE: Readonly<Record<string, TipoAccion>> = {
   correr: "comando",
   web: "web",
   delegar: "agente",
+  esperar: "esperar",
+  fondo: "fondo",
+  mcp: "mcp",
+  skill: "skill",
   otro: "otra",
+};
+
+/** La clase de color suave de una clave propia de la tarjeta o del worker (mismo mapa que las pastillas y filas). */
+export const claseDeClave = (clave: string): ClaseAccion => {
+  const tipo = TIPO_DE_CLAVE[clave];
+  return tipo ? claseAccion(tipo) : "neutro";
 };
 
 const LEER = new Set(["Read", "NotebookRead"]);

@@ -1,24 +1,31 @@
 // La actividad de un líder de la app: una línea con el estado, el tiempo y el último paso.
 // El detalle, las herramientas en paralelo y el progreso se ven al abrirla. Un error queda a la vista.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Brain, ChevronDown, ChevronRight, Hand, LoaderCircle, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
+import { Activity, Brain, ChevronDown, ChevronRight, FoldVertical, Hand, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
 import { latir } from "../barra/latido";
 import { Reloj } from "../barra/piezas";
 import { t } from "../i18n";
 import { duracionFina, pintorDura } from "../tiempo";
 import { alScroll, bajar, seguidor, seguir } from "./seguir";
-import { cuentaMas, cuentaPasos, estadoDe, iconoDe, lineaPaso, muyLargo, PASOS, primeraLineaPensada, textoDetalle, ultimaFrasePensada, vistaDe, type Actividad as Act, type EstadoParalela, type Icono, type Paralela, type Paso, type Salida } from "./actividad-logica";
+import { cuentaMas, cuentaPasos, detalleLinea, estadoDe, iconoDe, lineaPaso, muyLargo, ocultarSecretos, PASOS, primeraLineaPensada, textoDetalle, ultimaFrasePensada, vistaDe, type Actividad as Act, type EstadoParalela, type Icono, type Paralela, type Paso, type Salida } from "./actividad-logica";
 import type { LineaTiempo } from "./linea-tiempo";
 import { Tierno } from "./Tierno";
 import { EnlaceArchivo } from "./VerArchivo";
 import { marcaModelo } from "../ui/marca-modelo";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { esEspera } from "./accion-tipo";
+import { claseDeClave, esEspera, type ClaseAccion } from "./accion-tipo";
 import { IconoClave } from "./IconoAccion";
 
 /** Los dibujos que no son una herramienta; los de las herramientas salen del mapa único (./accion-tipo.ts) con su color suave. */
-const PROPIOS: Record<string, LucideIcon> = { pensar: Brain, texto: MessageSquare, permiso: Hand };
+const PROPIOS: Record<string, LucideIcon> = {
+  pensar: Brain,
+  texto: MessageSquare,
+  permiso: Hand,
+  compactar: FoldVertical,
+  quieto: Pause,
+  trabajo: Activity,
+};
 
 const claseLineaPasos = "flex w-full min-w-0 items-center gap-[var(--esp-2)] px-[var(--esp-1)] min-h-[var(--esp-8)] text-left text-[length:var(--letra-5)] text-[color:var(--texto-5)] tabular-nums whitespace-nowrap";
 export const claseTextoPasos = "min-w-0 truncate";
@@ -35,23 +42,39 @@ export function LineaPasos({ children, abierto, alAbrir }: { children: ReactNode
   );
 }
 
-/** El giro usa el latido que ya comparten las filas. Se detiene con movimiento reducido y ventana oculta. */
-function Senal({ permiso = false, quieto = false }) {
+/**
+ * La señal de vida de la línea de estado: pista circular completa y tenue con un arco que gira (`gira-arco` de `latido.ts`)
+ * alrededor del ícono derecho de la acción. En permiso, espera, quieto o movimiento reducido queda un anillo entero sin giro.
+ */
+function Senal({ clave = "trabajo", clase = "neutro", gira = true }: { clave?: string; clase?: ClaseAccion; gira?: boolean }) {
   useEffect(() => {
-    if (!permiso && !quieto) latir();
-  }, [permiso, quieto]);
-  const Icono = permiso ? Hand : quieto ? Pause : LoaderCircle;
-  return <Icono className={permiso || quieto ? "tv-senal" : "tv-senal gira-arco"} size={16} strokeWidth={2.2} aria-hidden />;
+    if (gira) latir();
+  }, [gira]);
+  return (
+    <span className="tv-senal" data-icono={clave} data-clase={clase} data-quieto={gira ? undefined : ""} aria-hidden="true">
+      <svg className="tv-pista" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      </svg>
+      {gira ? (
+        <svg className="tv-aro gira-arco" viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeDasharray="24 55" transform="rotate(-90 14 14)" />
+        </svg>
+      ) : null}
+      <span className="tv-senal-ic" key={clave}>
+        <IconoClave clave={clave} propios={PROPIOS} className="tv-senal-svg" size={14} />
+      </span>
+    </span>
+  );
 }
 
 /** Antes del primer dato del motor, o en un líder de terminal que sólo avisa que está ocupado. */
 export function TrabajoSinDetalle({ desde }: { desde: number | null }) {
-  const reloj = useMemo(() => desde !== null ? pintorDura(desde) : null, [desde]);
+  const reloj = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
   return (
-    <div className="tv" data-estado="corre">
+    <div className="tv" data-estado="corre" data-clase="neutro">
       <div role="status">
         <LineaPasos abierto={false}>
-          <Senal />
+          <Senal clave="trabajo" clase="neutro" gira />
           <span className="tv-accion">{t("estado.trabajando")}</span>
           {reloj ? <Reloj className="tv-tiempo" aria-live="off" pintor={reloj} /> : null}
         </LineaPasos>
@@ -270,24 +293,30 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   const conRazon = !!razon && !fallo;
   const vista = vistaDe({ act, hace, pasos, salida, pensando: razon?.pensando, fallo: !!fallo, paralelas });
   const enParalelo = vista.n !== null;
-  const lineas = pasos.map((p) => ({ l: lineaPaso(p), i: iconoDe(p.hace) })).filter((x): x is { l: string; i: Icono } => x.l !== null);
+  const lineas = pasos
+    .map((p) => ({ l: lineaPaso(p), i: iconoDe(p.hace) }))
+    .filter((x): x is { l: string; i: Icono } => x.l !== null)
+    .map((x) => ({ ...x, l: ocultarSecretos(x.l) }));
   // Con el progreso a la vista (pensamientos y herramientas en orden) los pasos de atrás sobran: serían lo mismo dos veces.
   const vis = conRazon ? [] : todos ? lineas : lineas.slice(0, PASOS);
   const ocultos = conRazon ? 0 : lineas.length - PASOS;
   const estado = estadoDe(act);
   // Lo entero de lo que arriba se ve en una línea: el comando con sus renglones, la pregunta o el permiso. Con varias a la vez no es de ninguna.
-  const entero = enParalelo ? "" : act.tipo === "permiso" ? textoDetalle(act) : hace?.que === "herramienta" ? (crudo ?? (act.detalle !== hace.nombre ? act.detalle : "")) : "";
-  const descripcion = !enParalelo && act.tipo !== "permiso" && hace?.que === "herramienta" ? (hace.desc ?? "") : "";
+  const entero = ocultarSecretos(enParalelo ? "" : act.tipo === "permiso" ? textoDetalle(act) : hace?.que === "herramienta" ? (crudo ?? (act.detalle !== hace.nombre ? act.detalle : "")) : "");
+  const descripcion = ocultarSecretos(!enParalelo && act.tipo !== "permiso" && hace?.que === "herramienta" ? (hace.desc ?? "") : "");
   const devuelto = !enParalelo && hace?.que === "herramienta" ? (salida?.linea ?? "") : "";
   const hayProgreso = conRazon && (razon.lineas.length > 0 || !!razon.pensando.trim());
   const hayCuerpo = !!entero || !!descripcion || !!devuelto || enParalelo || lineas.length > 0 || hayProgreso;
   const cuenta = [tokens, pasosN ? cuentaPasos(pasosN) : null].filter(Boolean).join(" · ");
   const detalle = vista.detalle;
-  const anterior = detalle.tipo === "texto" && act.tipo !== "permiso" && razon?.pensando.trim() && lineas[0]?.l;
-  const ultimo = anterior ? t("hz.c.antes", { d: anterior }) : detalle.tipo === "texto" || detalle.tipo === "mono" ? detalle.texto : null;
+  const anterior = detalle.tipo === "texto" && act.tipo !== "permiso" && razon?.pensando.trim() && lineas[0]?.l ? t("hz.c.antes", { d: lineas[0].l }) : null;
   const esperaTarea = !enParalelo && !salida && act.tipo !== "permiso" && hace?.que === "herramienta" && esEspera(hace.nombre, hace.detalle);
   const accion = esperaTarea ? t("hz.c.esperaTarea") : vista.verbo;
-  const detalleVivo = [vista.sub, ultimo].filter(Boolean).join(" · ");
+  const claveSenal = sinNovedad ? "quieto" : act.tipo === "permiso" ? "permiso" : enParalelo ? "fondo" : esperaTarea ? "esperar" : act.icono;
+  const claseSenal = claseDeClave(claveSenal);
+  const paralelasEnEspera = enParalelo && !paralelas.some((x) => x.estado === "corriendo");
+  const giraSenal = !sinNovedad && act.tipo !== "permiso" && !esperaTarea && !paralelasEnEspera;
+  const detalleBar = detalleLinea({ act, hace, vista, salida, anterior, fallo: !!fallo, esperaTarea });
   const hayDetalleVivo = hayCuerpo || !!modelo || !!cuenta || !!sinSalida;
   const marca = marcaModelo(modelo, effort);
   const modeloDetalle = marca ? (
@@ -297,7 +326,7 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   ) : null;
   if (saliendo) return null;
   return (
-    <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined}>
+    <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-clase={claseSenal} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined}>
       <div className={fallo ? "tv-tar" : undefined}>
         {fallo ? (
           <>
@@ -338,18 +367,20 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
         ) : (
           <div role="status">
             <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
-              <Senal permiso={act.tipo === "permiso"} quieto={!!sinNovedad} />
+              <Senal clave={claveSenal} clase={claseSenal} gira={giraSenal} />
               <span className="tv-accion" data-tip={accion}>{accion}</span>
               {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
               {/* El reloj y las frases rotativas no se anuncian a cada cambio. */}
               {sinNovedad ? (
                 <>
                   <span className="sr-only">{t("hz.sinNovedad")}</span>
-                  <Reloj pintor={sinNovedad} className={claseTextoPasos} aria-hidden="true" />
+                  <Reloj pintor={sinNovedad} className={`${claseTextoPasos} tv-detalle`} aria-hidden="true" />
                 </>
               ) : tierno ? (
-                <span className={claseTextoPasos} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
-              ) : detalleVivo ? <span className={claseTextoPasos} data-tip={detalleVivo}>{detalleVivo}</span> : null}
+                <span className={`${claseTextoPasos} tv-detalle`} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
+              ) : detalleBar.texto ? (
+                <span className={`${claseTextoPasos} tv-detalle`} data-tip={detalleBar.tip || undefined}>{detalleBar.texto}</span>
+              ) : null}
             </LineaPasos>
           </div>
         )}
@@ -366,7 +397,7 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
               ) : null}
               {entero ? (
                 <div className="tv-det" data-fija={act.tipo === "permiso" ? "" : undefined}>
-                  {act.tipo === "permiso" ? null : <IconoClave clave={act.icono} propios={PROPIOS} className="tv-ic" size={13} />}
+                  {act.tipo === "permiso" ? null : <IconoClave clave={claveSenal} propios={PROPIOS} className="tv-ic" size={13} />}
                   <span className="tv-dt">{entero}</span>
                 </div>
               ) : null}

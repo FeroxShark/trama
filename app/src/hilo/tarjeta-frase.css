@@ -408,13 +408,28 @@
 /* Al pie, fuera del desplazamiento del hilo. La acción y el reloj tienen prioridad
    sobre el detalle, que se puede consultar aun en una columna angosta. */
 .caja-zona > .tv {
-  --senal: var(--tinta-acento);
+  --senal: var(--tipo-neutro);
   margin-block: var(--esp-1) var(--esp-2);
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
   background: var(--mensaje-propio);
   box-shadow: var(--isla-luz);
   animation: none;
+}
+.caja-zona > .tv[data-clase="leer"] {
+  --senal: var(--tipo-leer);
+}
+.caja-zona > .tv[data-clase="escribir"] {
+  --senal: var(--tipo-escribir);
+}
+.caja-zona > .tv[data-clase="comando"] {
+  --senal: var(--tipo-comando);
+}
+.caja-zona > .tv[data-clase="web"] {
+  --senal: var(--tipo-web);
+}
+.caja-zona > .tv[data-clase="neutro"] {
+  --senal: var(--tipo-neutro);
 }
 .caja-zona > .tv:is([data-estado="quieto"], [data-t="permiso"]) {
   --senal: var(--decision-texto);
@@ -439,10 +454,68 @@
     background: var(--control-relleno);
   }
 }
-.tv-senal,
+/* El anillo fijo alrededor del ícono: pista entera siempre visible, arco girando sólo sobre ella (latido.ts) e ícono derecho. */
+.tv-senal {
+  position: relative;
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--senal) 8%, transparent);
+  color: var(--senal);
+  transition: color var(--mov-fundido) ease-out, background-color var(--mov-fundido) ease-out;
+}
+.tv-pista,
+.tv-aro {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tv-pista {
+  opacity: 0.24;
+  transition: opacity var(--mov-fundido) ease-out;
+}
+.tv-senal[data-quieto] .tv-pista {
+  opacity: 0.56;
+}
+.tv-senal-ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  animation: tv-senal-entra var(--mov-fundido) ease-out backwards;
+}
+.tv-senal-svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@keyframes tv-senal-entra {
+  from {
+    opacity: 0;
+    scale: 0.88;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-aro {
+    display: none;
+  }
+  .tv-pista {
+    opacity: 0.56;
+  }
+  .tv-senal-ic {
+    animation-name: mov-fundido-entra;
+  }
+}
 .tv-tiempo {
   flex: none;
+  padding-right: var(--esp-1);
   color: var(--senal);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--mov-fundido) ease-out;
 }
 .tv-accion {
   flex: 0 0 auto;
@@ -453,10 +526,8 @@
   font-size: var(--letra-5);
   text-overflow: ellipsis;
 }
-.tv-tiempo {
-  padding-right: var(--esp-1);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.tv-detalle {
+  color: var(--texto-5);
 }
 .caja-zona > .tv[data-abierto] .tv-cuerpo {
   max-height: min(32vh, 18rem);
@@ -467,11 +538,22 @@
 .caja-zona > .tv .tv-cuerpo > * {
   flex-shrink: 0;
 }
+.caja-zona > .tv .tv-cuerpo .tv-det > .tv-ic {
+  display: block;
+}
 @container (max-width: 23rem) {
   .caja-zona > .tv [role="status"] > :is(button, div) {
     min-height: max(44px, var(--alto-nav));
     padding-inline: var(--esp-2);
     gap: var(--esp-1-5);
+  }
+  .tv-senal {
+    width: 1.625rem;
+    height: 1.625rem;
+  }
+  .tv-senal-svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
   }
   .tv-accion {
     max-width: 64%;

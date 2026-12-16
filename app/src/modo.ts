@@ -342,7 +342,11 @@ export type Captura = (typeof CAPTURAS)[number];
 const captura = q.get("captura");
 const guion = q.get("guion");
 // `HILOS_VARIANTE=real`: datos con la forma de una barra muy usada (src/datos/fixtures-real.ts).
-const real = q.get("variante") === "real" && (captura === "normal" || captura === "proyectos" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
+// Con `lider-trabajando`, `real-pensando` / `real-leyendo` / `real-editando` fijan los otros estados de la línea viva.
+const vReal = q.get("variante");
+const real =
+  (vReal === "real" || (captura === "lider-trabajando" && (vReal === "real-pensando" || vReal === "real-leyendo" || vReal === "real-editando"))) &&
+  (captura === "normal" || captura === "proyectos" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
   /**

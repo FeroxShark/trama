@@ -48,10 +48,10 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
 const { cambiarIdioma, t } = await import("../src/i18n/index.ts");
 const { pintorDura } = await import("../src/tiempo.ts");
-const { Actividad } = await import("../src/hilo/Actividad.tsx");
+const { Actividad, TrabajoSinDetalle } = await import("../src/hilo/Actividad.tsx");
 const { Turno } = await import("../src/hilo/Turno.tsx");
 const { turnos } = await import("../src/hilo/turnos.ts");
-const { clasificar, clasificarPedido } = await import("../src/hilo/actividad-logica.ts");
+const { clasificar, clasificarPedido, nombreArchivo, ocultarSecretos } = await import("../src/hilo/actividad-logica.ts");
 
 const AHORA = Math.floor(Date.now() / 1000);
 const bash = (detalle: string, desc?: string): HaceLider => ({ que: "herramienta", nombre: "Bash", detalle, ...(desc ? { desc } : {}) });
@@ -82,14 +82,19 @@ const de = (html: string, clase: string) => {
 };
 const sinMarcas = (html: string) => html.replace(/<[^>]+>/g, " ");
 
-test("corriendo: estado, reloj y último paso en un solo botón, plegado por defecto", () => {
+test("corriendo: estado, reloj y detalle útil en un solo botón, plegado por defecto", () => {
   cambiarIdioma("es");
   const html = tarjeta({ hace: bash("tablero lista --abiertas", "Revisando workers y tablero") });
   const fila = /<button[^>]*data-linea-pasos[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "";
-  assert.match(fila, /Corriendo un comando.*aria-live="off".*en Bash · tablero lista --abiertas/);
+  assert.match(fila, /Corriendo un comando.*aria-live="off".*Revisando workers y tablero/);
+  assert.doesNotMatch(fila, /en Bash|in Bash/);
   assert.match(html, /data-estado="corre"/);
-  assert.match(fila, /tv-senal gira-arco/);
-  assert.doesNotMatch(html, /tv-tar|tv-cuerpo|tv-chips|Revisando workers y tablero|Opus 5\.5/);
+  assert.match(html, /data-clase="comando"/);
+  assert.match(fila, /class="tv-senal"[^>]*data-icono="correr"[^>]*data-clase="comando"[^>]*aria-hidden="true"/);
+  assert.match(fila, /class="tv-pista"/);
+  assert.match(fila, /class="tv-aro gira-arco"/);
+  assert.doesNotMatch(fila, /tv-senal-svg[^"]*gira-arco|gira-arco[^"]*tv-senal-svg/);
+  assert.doesNotMatch(html, /tv-tar|tv-cuerpo|tv-chips|Opus 5\.5/);
 });
 
 test("la barra fija muestra la espera de una tarea y el estado de escritura", () => {
@@ -159,7 +164,8 @@ test("el resultado, el comando completo y el modelo con su cuenta quedan disponi
   const datos = { hace, crudo: "npm test\n  --reporter dot", salida: { linea: "12 passing", error: false }, pasos: [leyo("a.ts", 3)], pasosN: 4 };
   const plegada = tarjeta(datos);
   assert.match(sinMarcas(plegada), /Corrió un comando/);
-  assert.doesNotMatch(plegada, /tv-cuerpo|12 passing|Probando la barra|a\.ts|Opus 5\.5/);
+  assert.match(sinMarcas(plegada), /Probando la barra/);
+  assert.doesNotMatch(plegada, /tv-cuerpo|12 passing|a\.ts|Opus 5\.5/);
   const abierta = tarjeta({ ...datos, abierto: true });
   assert.match(abierta, /aria-expanded="true"/);
   assert.match(abierta, /class="tv-cuerpo">/);
@@ -244,4 +250,111 @@ test("dos turnos del líder: un resumen por turno, con duración y conversación
   assert.match(sinMarcas(html), /Primer pedido.*Primero reviso.*Ahora pruebo.*Corrió un comando, leyó un archivo.*30 s.*Primera respuesta/);
   assert.match(sinMarcas(html), /Segundo pedido.*Buscó una vez.*20 s.*Segunda respuesta/);
   assert.doesNotMatch(html, /<ul|npm test|a\.ts/);
+});
+
+/** Extrae el SVG interior de la señal (el ícono de la acción, no la pista ni el arco). */
+const iconoSenalSvg = (html: string) => /<span class="tv-senal-ic">(<svg[\s\S]*?<\/svg>)<\/span>/.exec(html)?.[1] ?? "";
+
+test("cada acción muestra su propio ícono derecho dentro del anillo, con su color suave y aria-hidden", () => {
+  cambiarIdioma("es");
+  const herr = (nombre: string, detalle: string | null, extra?: string): HaceLider => ({ que: "herramienta", nombre, detalle, ...(extra ? { extra } : {}) });
+  const casos: { hace: HaceLider; icono: string; clase: string; gira: boolean }[] = [
+    { hace: { que: "pensando", nombre: null, detalle: null }, icono: "pensar", clase: "neutro", gira: true },
+    { hace: bash("npm test"), icono: "correr", clase: "comando", gira: true },
+    { hace: herr("Read", "/home/ana/trama/app/src/hilo/Actividad.tsx"), icono: "leer", clase: "leer", gira: true },
+    { hace: herr("Edit", "/home/ana/trama/app/src/hilo/Actividad.tsx"), icono: "editar", clase: "escribir", gira: true },
+    { hace: herr("Write", "/home/ana/trama/app/src/hilo/Nuevo.tsx"), icono: "escribir", clase: "escribir", gira: true },
+    { hace: herr("Grep", "tv-senal", "app/src/hilo"), icono: "buscar", clase: "leer", gira: true },
+    { hace: herr("WebFetch", "https://developer.mozilla.org/es/docs/Web"), icono: "web", clase: "web", gira: true },
+    { hace: herr("Agent", "revisar el módulo", "Explore"), icono: "delegar", clase: "neutro", gira: true },
+    { hace: bash('pa trama "arreglar íconos"'), icono: "delegar", clase: "neutro", gira: true },
+    { hace: { que: "escribiendo", nombre: null, detalle: null }, icono: "texto", clase: "neutro", gira: true },
+    { hace: bash("pa --esperar 123"), icono: "esperar", clase: "neutro", gira: false },
+    { hace: herr("TaskOutput", "123"), icono: "esperar", clase: "neutro", gira: false },
+    { hace: herr("ExitPlanMode", null), icono: "permiso", clase: "neutro", gira: false },
+    { hace: { que: "compactando", nombre: null, detalle: null }, icono: "compactar", clase: "neutro", gira: true },
+    { hace: herr("HerramientaNueva", "dato"), icono: "otro", clase: "neutro", gira: true },
+  ];
+  const svgs = new Map<string, string>();
+  for (const c of casos) {
+    const html = tarjeta({ hace: c.hace });
+    assert.match(html, new RegExp(`class="tv-senal"[^>]*data-icono="${c.icono}"[^>]*data-clase="${c.clase}"`), c.icono);
+    assert.match(html, /class="tv-senal"[^>]*aria-hidden="true"/, c.icono);
+    assert.match(html, /class="tv-pista"/, c.icono);
+    assert.match(html, /class="tv-accion"[^>]*>[^<]+<\/span>/, c.icono);
+    if (c.gira) {
+      assert.match(html, /class="tv-aro gira-arco"/, `${c.icono} debe girar`);
+      assert.doesNotMatch(html, /class="tv-senal"[^>]*data-quieto/, c.icono);
+    } else {
+      assert.doesNotMatch(html, /gira-arco/, `${c.icono} no debe girar`);
+      assert.match(html, /class="tv-senal"[^>]*data-quieto=""/, c.icono);
+    }
+    const svg = iconoSenalSvg(html);
+    assert.ok(svg.includes('aria-hidden="true"'), `${c.icono}: ícono debe ser aria-hidden`);
+    assert.ok(!svg.includes("gira-arco"), `${c.icono}: el ícono queda derecho`);
+    svgs.set(c.icono, svg);
+  }
+  // Los 13 íconos distintos tienen trazos distintos (en particular pensar, comando, leer y editar se distinguen a simple vista).
+  const formas = new Set([...svgs.values()].map((s) => s.replace(/class="[^"]*"|data-clase="[^"]*"/g, "")));
+  assert.equal(formas.size, svgs.size);
+  // TrabajoSinDetalle también usa el anillo completo con ícono neutro.
+  const sinDet = renderToStaticMarkup(h(TrabajoSinDetalle, { desde: AHORA - 3 }));
+  assert.match(sinDet, /class="tv-senal"[^>]*data-icono="trabajo"[^>]*aria-hidden="true"/);
+  assert.match(sinDet, /class="tv-pista"/);
+  assert.match(sinDet, /class="tv-aro gira-arco"/);
+});
+
+test("el detalle en gris sirve: descripción o comando, nombre de archivo, búsqueda, paso anterior y nunca secretos", () => {
+  cambiarIdioma("en");
+  // Comando sin descripción: muestra el comando limpio, sin "in Bash".
+  const cmdSinDesc = tarjeta({ hace: bash("cd /home/ana/trama && npm run check:changed") });
+  assert.match(sinMarcas(cmdSinDesc), /Running a command.*npm run check:changed/);
+  assert.doesNotMatch(sinMarcas(cmdSinDesc), /in Bash/);
+  // Archivo (Linux y Windows): nombre corto en la barra y ruta completa en el tooltip.
+  const leerLinux = tarjeta({ hace: { que: "herramienta", nombre: "Read", detalle: "/home/ana/Proyectos/trama/app/src/hilo/Actividad.tsx" } });
+  assert.equal(de(leerLinux, "min-w-0 truncate tv-detalle"), "Actividad.tsx");
+  assert.match(leerLinux, /data-tip="~\/Proyectos\/trama\/app\/src\/hilo\/Actividad\.tsx"/);
+  assert.doesNotMatch(sinMarcas(leerLinux), /in Read/);
+  assert.equal(nombreArchivo("C:\\Users\\ana\\trama\\src\\tarjeta-frase.css"), "tarjeta-frase.css");
+  // Editar: sólo el nombre del archivo, sin "in Edit".
+  const editar = tarjeta({ hace: { que: "herramienta", nombre: "Edit", detalle: "/home/ana/trama/app/src/hilo/tarjeta-frase.css" } });
+  assert.equal(de(editar, "min-w-0 truncate tv-detalle"), "tarjeta-frase.css");
+  assert.doesNotMatch(sinMarcas(editar), /in Edit/);
+  // Búsqueda: qué busca, sin "in Grep".
+  const grep = tarjeta({ hace: { que: "herramienta", nombre: "Grep", detalle: "tv-senal", extra: "app/src/hilo" } });
+  assert.equal(de(grep, "min-w-0 truncate tv-detalle"), "«tv-senal» in app/src/hilo");
+  assert.doesNotMatch(sinMarcas(grep), /in Grep/);
+  // Pensando con paso anterior: usa lineaPaso en vez de "hidden content".
+  const pensando = tarjeta({ hace: { que: "pensando", nombre: null, detalle: null }, pasos: [leyo("src/hilo/Actividad.tsx", 2)] });
+  assert.match(de(pensando, "min-w-0 truncate tv-detalle") ?? "", /^Before: Read src\/hilo\/Actividad\.tsx$/);
+  assert.doesNotMatch(sinMarcas(pensando), /hidden content/);
+  // Secretos: nunca aparecen en la barra, ni en el tooltip, ni al abrir.
+  const cmdSecreto =
+    'ANTHROPIC_API_KEY=sk-ant-api03-secretovalor123456 curl -H "Authorization: Bearer toksupersecreto999" --token otrosecreto888 https://ana:claveurl99@api.ejemplo.com';
+  const htmlSecreto = tarjeta({ hace: bash(cmdSecreto), abierto: true });
+  for (const fuga of ["sk-ant-api03-secretovalor123456", "toksupersecreto999", "otrosecreto888", "claveurl99"]) {
+    assert.ok(!htmlSecreto.includes(fuga), `se filtró el secreto ${fuga}`);
+  }
+  assert.ok(ocultarSecretos("sort --key=2 src/clave.ts").includes("--key=2"));
+  cambiarIdioma("es");
+});
+
+test("al abrir la línea, los pasos y el detalle actual conservan el mismo color suave e ícono que arriba", () => {
+  cambiarIdioma("es");
+  const pasos = [
+    leyo("src/hilo/Actividad.tsx", 2),
+    { hace: bash("npm test"), seg: 4 },
+    { hace: bash("pa --esperar 123"), seg: 5 },
+  ];
+  const html = tarjeta({
+    hace: { que: "herramienta", nombre: "Edit", detalle: "/home/ana/trama/app/src/hilo/tarjeta-frase.css" },
+    pasos,
+    pasosN: 3,
+    abierto: true,
+  });
+  assert.match(html, /class="tv-senal"[^>]*data-icono="editar"[^>]*data-clase="escribir"/);
+  assert.match(html, /class="tv-det"[^>]*><svg[^>]*class="[^"]*tv-ic[^"]*"[^>]*data-clase="escribir"/);
+  const clasesPasos = [...html.matchAll(/<ul class="tv-pasos">([\s\S]*?)<\/ul>/g)]
+    .flatMap((u) => [...u[1].matchAll(/class="[^"]*tv-ic[^"]*"[^>]*data-clase="([^"]+)"/g)].map((m) => m[1]));
+  assert.deepEqual(clasesPasos, ["leer", "comando", "neutro"]);
 });

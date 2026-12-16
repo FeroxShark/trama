@@ -2,7 +2,7 @@
 // del resumen o el nombre de la herramienta ya dicen lo mismo, y el estado (listo, error, corriendo) va aparte con su palabra.
 import type { Uso } from "./herramientas";
 import type { LucideIcon } from "lucide-react";
-import { claseAccion, iconoAccion, TIPO_DE_CLAVE, tiposDe, tipoAccion, type TipoAccion } from "./accion-tipo";
+import { claseAccion, claseDeClave, iconoAccion, TIPO_DE_CLAVE, tiposDe, tipoAccion, type TipoAccion } from "./accion-tipo";
 
 export function IconoAccion({ tipo, size = 14 }: { tipo: TipoAccion; size?: number }) {
   const I = iconoAccion(tipo);
@@ -32,5 +32,5 @@ export const IconoLlamada = ({ u }: { u: Pick<Uso, "nombre" | "det"> }) => <Icon
 export function IconoClave({ clave, propios, className, size = 12 }: { clave: string; propios: Record<string, LucideIcon>; className: string; size?: number }) {
   const tipo = TIPO_DE_CLAVE[clave];
   const I = tipo ? iconoAccion(tipo) : (propios[clave] ?? iconoAccion("otra"));
-  return <I className={className} size={size} strokeWidth={1.9} aria-hidden="true" data-clase={tipo ? claseAccion(tipo) : "neutro"} />;
+  return <I className={className} size={size} strokeWidth={1.9} aria-hidden="true" data-clase={claseDeClave(clave)} />;
 }

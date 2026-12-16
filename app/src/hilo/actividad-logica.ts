@@ -4,6 +4,7 @@
 // (`hz.*`) y textos ya limpios; los traduce la vista.
 import type { HaceLider } from "../datos/contrato";
 import { t, type Clave } from "../i18n/index.ts";
+import { esEspera } from "./accion-tipo.ts";
 
 // Los contadores del pie de la tarjeta, con el plural bien: una clave para el 1 y otra para el resto (como directo.espera / directo.esperaN).
 export const cuentaPasos = (n: number) => (n === 1 ? t("hz.paso1") : t("hz.pasos", { n }));
@@ -48,12 +49,16 @@ export function estadoDe(a: Actividad): Estado {
 }
 
 /** La clase de icono de lo que hace o hizo (la vista elige el dibujo). */
-export type Icono = "pensar" | "leer" | "buscar" | "editar" | "escribir" | "correr" | "web" | "delegar" | "texto" | "permiso" | "otro";
+export type Icono = "pensar" | "leer" | "buscar" | "editar" | "escribir" | "correr" | "web" | "delegar" | "esperar" | "texto" | "permiso" | "compactar" | "mcp" | "skill" | "fondo" | "otro";
 
 export function iconoDe(h: HaceLider): Icono {
   if (h.que === "pensando" || h.que === "pidiendo") return "pensar";
   if (h.que === "escribiendo") return "texto";
+  if (h.que === "compactando") return "compactar";
   if (h.que !== "herramienta") return "otro";
+  if (esEspera(h.nombre, h.detalle)) return "esperar";
+  if (h.nombre.startsWith("mcp__")) return "mcp";
+  if (h.nombre === "Skill") return "skill";
   const p = partes(h);
   switch (p.tipo) {
     case "web":
@@ -153,7 +158,8 @@ function partes(h: HaceLider): Partes {
   if (h.que === "pidiendo") return { tipo: "pensando", verbo: "hz.pensando", paso: "hz.p.penso", d: null, fija: "hz.d.esperando" };
   if (h.que === "pensando") return { tipo: "pensando", verbo: "hz.pensando", paso: "hz.p.penso", d: null, fija: "hz.d.oculto" };
   if (h.que === "escribiendo") return { tipo: "escribiendo", verbo: "hz.escribiendo", paso: "hz.p.escribio", d: null, fija: "hz.d.respuesta" };
-  if (h.que !== "herramienta") return { tipo: "pensando", verbo: "hz.pensando", paso: "hz.p.uso", d: null }; // compactando
+  if (h.que === "compactando") return { tipo: "pensando", verbo: "hace.compactando", paso: "hz.p.uso", d: null };
+  if (h.que !== "herramienta") return { tipo: "pensando", verbo: "hz.pensando", paso: "hz.p.uso", d: null };
   const { nombre: n, detalle: d, extra } = h;
   if (n === "ExitPlanMode") return { tipo: "permiso", verbo: "hz.permiso", paso: "hz.p.uso", d: null, fija: "hz.d.plan" };
   if (n === "AskUserQuestion") return { tipo: "permiso", verbo: "hz.permiso", paso: "hz.p.uso", d: null, fija: "hz.d.pregunta" };
@@ -162,6 +168,7 @@ function partes(h: HaceLider): Partes {
   if (LEER.has(n)) return { tipo: "codigo", verbo: "hz.leer", paso: "hz.p.leyo", d: d ? rutaLegible(d) : n };
   if (n === "Grep") return { tipo: "codigo", verbo: "hz.buscar", paso: "hz.p.busco", d: d ? buscando(d, extra) : n };
   if (n === "Glob") return { tipo: "codigo", verbo: "hz.buscarArchivos", paso: "hz.p.busco", d: d ? buscando(d, extra) : n };
+  if (n === "ToolSearch") return { tipo: "codigo", verbo: "hz.buscar", paso: "hz.p.busco", d: d ? unaLinea(`«${d}»`) : n };
   if (EDITAR.has(n)) return { tipo: "editando", verbo: "hz.editar", paso: "hz.p.edito", d: d ? rutaLegible(d) : n };
   if (ESCRIBIR.has(n)) return { tipo: "editando", verbo: "hz.escribirArchivo", paso: "hz.p.escribioArchivo", d: d ? rutaLegible(d) : n };
   if (DELEGAR.has(n)) return { tipo: "delegando", verbo: "hz.delegar", paso: "hz.p.delego", d: d ? unaLinea(extra ? `${extra} · ${d}` : d) : (extra ?? n) };
@@ -369,4 +376,114 @@ export function vistaDe({ act, hace, pasos, salida = null, pensando = "", fallo 
   const frase = pensando.trim() ? ultimaFrasePensada(pensando) : "";
   const sub = act.tipo === "pensando" && act.detalleClave && !(frase && act.detalleClave === "hz.d.oculto") ? tx(act.detalleClave) : null;
   return { verbo, sub, detalle: frase ? { tipo: "texto", texto: frase } : deAntes, n: null };
+}
+
+/** Lo más largo que muestra el detalle en gris en la línea compacta (el CSS igual trunca con el ancho). */
+export const MAX_DETALLE_LINEA = 120;
+
+const OCULTO = "••••";
+const NOMBRE_SECRETO = "(?:(?:api|access|private|secret)[-_]?key|token|secret|passw(?:or)?d|passwd|auth(?:orization)?|bearer|credential|cookie)";
+const FORMA_CLAVE = /\b(?:sk-ant-|sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+const RE_ASIGNACION = new RegExp(`(\\b[\\w.-]*${NOMBRE_SECRETO}[\\w.-]*["']?)(\\s*[=:]\\s*)((?:(?:bearer|basic)\\s+)?(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s&"'\\],;}]+))`, "gi");
+const RE_CLAVE_ENV = /(\b[\w.-]*clave[\w.-]*["']?)(\s*=\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s&"'\],;}]+)/gi;
+const RE_BANDERA = new RegExp(`(^|\\s)(--?[\\w-]*(?:${NOMBRE_SECRETO}|clave)[\\w-]*)(\\s+)(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|(?!--)[^\\s"'&;|]+)`, "gi");
+
+/** Enmascara claves, tokens y credenciales antes de mostrarlos en la línea de estado, su tooltip o sus pasos. */
+export function ocultarSecretos(s: string): string {
+  return s
+    .replace(RE_ASIGNACION, (_m, k: string, sep: string) => `${k}${sep}${OCULTO}`)
+    .replace(RE_CLAVE_ENV, (_m, k: string, sep: string) => `${k}${sep}${OCULTO}`)
+    .replace(RE_BANDERA, `$1$2$3${OCULTO}`)
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_m, k: string) => `${k} ${OCULTO}`)
+    .replace(/(:\/\/[^/\s:@]+:)[^@\s/]+@/g, `$1${OCULTO}@`)
+    .replace(FORMA_CLAVE, OCULTO);
+}
+
+/** El nombre del archivo al final de una ruta de Linux o Windows, sin la carpeta. */
+export function nombreArchivo(ruta: string): string {
+  const limpio = unaLinea(ruta).replace(/[\\/]+$/, "");
+  const partesRuta = limpio.split(/[\\/]/).filter(Boolean);
+  return partesRuta.at(-1) ?? limpio;
+}
+
+/** Una sola línea recortada a `max` caracteres con puntos suspensivos reales. */
+export function recortarDetalle(s: string, max = MAX_DETALLE_LINEA): string {
+  const limpio = unaLinea(s);
+  return limpio.length > max ? `${limpio.slice(0, max - 1).trimEnd()}…` : limpio;
+}
+
+/**
+ * El detalle útil en gris de la línea de estado compacta (arriba de la caja de escribir):
+ * nunca repite «en Bash» ni «en Read», sube la descripción del comando o recorta el comando,
+ * deja sólo el nombre del archivo (la ruta completa queda en el tooltip), muestra qué busca
+ * o lo último calculado por `lineaPaso`, y nunca deja ver un secreto.
+ */
+export function detalleLinea({
+  act,
+  hace,
+  vista,
+  salida = null,
+  anterior = null,
+  fallo = false,
+  esperaTarea = false,
+}: {
+  act: Actividad;
+  hace: HaceLider | null;
+  vista: Vista;
+  salida?: Salida | null;
+  anterior?: string | null;
+  fallo?: boolean;
+  esperaTarea?: boolean;
+}): { texto: string; tip: string } {
+  if (act.tipo === "permiso") {
+    const crudo = ocultarSecretos(vista.detalle.tipo === "texto" || vista.detalle.tipo === "mono" ? vista.detalle.texto : textoDetalle(act));
+    return { texto: recortarDetalle(crudo), tip: crudo };
+  }
+  if (vista.n !== null) {
+    const s = vista.sub ?? "";
+    return { texto: s, tip: s };
+  }
+  if (hace?.que === "herramienta") {
+    const desc = hace.desc?.trim() ? unaLinea(hace.desc) : "";
+    if (esperaTarea) {
+      const cmd = hace.detalle ? (hace.nombre === "Bash" ? limpiarComando(hace.detalle) : unaLinea(hace.detalle)) : "";
+      const base = ocultarSecretos(desc || cmd);
+      const tip = ocultarSecretos(desc && cmd && desc !== cmd ? `${desc} · ${cmd}` : base);
+      return { texto: recortarDetalle(base), tip };
+    }
+    if (act.tipo === "comando" && hace.nombre === "Bash") {
+      const cmd = hace.detalle ? limpiarComando(hace.detalle) : "";
+      const base = ocultarSecretos(desc || cmd);
+      const err = salida?.error && !fallo ? t("hz.c.salioMal") : "";
+      const texto = [recortarDetalle(base), err].filter(Boolean).join(" · ");
+      const tipBase = ocultarSecretos(desc && cmd && desc !== cmd ? `${desc} · ${cmd}` : base);
+      const tip = [tipBase, err].filter(Boolean).join(" · ");
+      return { texto, tip };
+    }
+    if (act.icono === "leer" || act.icono === "editar" || act.icono === "escribir") {
+      if (!hace.detalle) return { texto: "", tip: "" };
+      const corto = ocultarSecretos(nombreArchivo(hace.detalle));
+      const largo = ocultarSecretos(rutaLegible(hace.detalle));
+      return { texto: recortarDetalle(corto), tip: largo };
+    }
+    if (act.verbo === "hz.usar") {
+      const det = hace.detalle ? unaLinea(hace.detalle) : "";
+      const base = ocultarSecretos(desc ? `${hace.nombre} · ${desc}` : det ? `${hace.nombre}: ${det}` : hace.nombre);
+      return { texto: recortarDetalle(base), tip: base };
+    }
+    const concreto = act.detalle === hace.nombre ? "" : act.detalle;
+    const base = ocultarSecretos(concreto || desc);
+    return { texto: recortarDetalle(base), tip: base };
+  }
+  if (hace?.que === "compactando") return { texto: "", tip: "" };
+  const ultimo = anterior ?? (vista.detalle.tipo === "texto" || vista.detalle.tipo === "mono" ? vista.detalle.texto : "");
+  if (ultimo) {
+    const limpio = ocultarSecretos(ultimo);
+    return { texto: recortarDetalle(limpio), tip: limpio };
+  }
+  if (act.tipo === "pensando" && act.detalleClave === "hz.d.esperando") {
+    const esp = tx("hz.d.esperando");
+    return { texto: esp, tip: esp };
+  }
+  return { texto: "", tip: "" };
 }
