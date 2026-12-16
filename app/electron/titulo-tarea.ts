@@ -1,12 +1,14 @@
-// El título de un worker en la barra: no el brief entero sino su objetivo. De la línea «Objetivo:» (sin el rótulo); sin ella, la
-// primera línea que no sea «Contexto:» ni un encabezado de reglas («Seguí AGENTS.md…»). Recortado a ~60 caracteres en una palabra entera. El brief completo sigue en `h.tarea` (la
-// vista del worker lo muestra). Lo prueba `tests/titulo-tarea.test.ts`. Sin imports: lo usan la barra (`src/barra/Barra.tsx`) y los avisos (`tareaCorta`, avisos-worker.ts).
+// Nombre para la barra y los avisos. El texto original queda en h.tarea, para el globo y la vista del worker.
+import { nombreCorto } from "./nombre-corto.ts";
 
 export const TITULO_TAREA_MAX = 60;
 
 /** Los rótulos de un brief (Objetivo / Archivos / Listo cuando / Cómo verificar / No tocar, y Contexto). */
 const ROTULO = "(?:objetivo|goal|contexto|context|archivos|files|listo\\s+cuando|done\\s+when|c[oó]mo\\s+verificar|how\\s+to\\s+verify|no\\s+tocar|do\\s+not\\s+touch)";
 const OBJETIVO = new RegExp(`(?:^|\\n|\\s)(?:objetivo|goal)\\s*:\\s*([\\s\\S]*?)(?=\\n\\s*${ROTULO}\\s*:|\\s${ROTULO}\\s*:|$)`, "i");
+// En la cola y en el .hilo también llega el brief aplastado en un solo renglón.
+const TITULO = new RegExp(`(?:^|[.!?…]\\s+|^\\[[^\\]]+\\]\\s*)[ \\t]*(?:t[ií]tulo|title)[ \\t]*:[ \\t]*(.+?)(?=\\s${ROTULO}\\s*:|$)`, "im");
+const SILENCIO = /^(?:importante|important)\s*:\s*(?:trabaj[aá] en silencio|work (?:in silence|silently))\b/i;
 const ES_CONTEXTO = /^\s*(?:\[[^\]]*\]\s*)?(?:contexto|context)\s*:/i;
 
 /**
@@ -32,22 +34,30 @@ const corto = (s: string, tope: number) => {
   return `${(i > tope / 2 ? corte.slice(0, i) : corte).replace(/[\s,;:.-]+$/u, "")}…`;
 };
 
-/** El objetivo o la línea tal como se escribieron (sin tocar la mayúscula). */
-function tituloTal(tarea: string | null | undefined, tope: number): string {
-  const t = (tarea ?? "").trim();
-  if (!t) return "";
+/** El objetivo, o la primera línea de trabajo después de las instrucciones. */
+function tema(t: string): string {
   const o = OBJETIVO.exec(t)?.[1]?.replace(/\s+/g, " ").trim();
-  if (o) return corto(o, tope);
+  if (o) return o;
   for (const linea of t.split("\n")) {
     const l = linea.replace(/^\s*(\[[^\]]*\]\s*)?/, "").trim();
-    if (l && !ES_CONTEXTO.test(linea) && !esReglas(l)) return corto(l, tope);
+    if (l && !ES_CONTEXTO.test(linea) && !esReglas(l) && !SILENCIO.test(l)) return l;
   }
   // Todo era «Contexto:» o reglas: mejor ese texto que nada.
-  return corto(t.replace(ES_CONTEXTO, ""), tope);
+  return t.replace(ES_CONTEXTO, "").trim();
 }
 
-/** Cómo se llama un worker en la barra, de su tarea (brief o texto suelto). "" si no hay nada que decir. Con la primera letra en mayúscula; el resto, como lo escribió quien lo lanzó. */
+/** Respetá el título explícito. Sin él, conservá los pedidos cortos y resumí los demás en dos a cinco palabras. */
 export function tituloTarea(tarea: string | null | undefined, tope = TITULO_TAREA_MAX): string {
-  const t = tituloTal(tarea, tope);
+  const brief = tarea?.trim();
+  if (!brief) return "";
+  const titulo = TITULO.exec(brief)?.[1]?.trim();
+  if (titulo) return corto(titulo, tope);
+  const pedido = tema(brief);
+  const palabras = pedido.split(/\s+/);
+  const inicio = palabras.slice(0, 5).join(" ").replace(/(?:\s+(?:que|se|el|la|de|con|para|the|of|to))+$/i, "");
+  const nombre = palabras.length <= 5 && pedido.length <= 32
+    ? pedido
+    : nombreCorto(pedido) ?? inicio;
+  const t = corto(nombre, tope);
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
