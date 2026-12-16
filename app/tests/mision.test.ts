@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { anotarEn, armarTexto, cerrarEn, type Manual } from "../electron/cli/pa/sesion.ts";
 import { leerSesionTexto, SESION_VACIA } from "../electron/sesion-lider-texto.ts";
-import { armarMision, filaImagenes, inicioMision, preguntasDeMision, resumenWorkers, tareaEnCurso, toqueDeshacer, yaHecho, type Marcha, type Tarea } from "../src/paneles/mision-logica.ts";
+import { alternarAbierto, armarMision, filaImagenes, flotaAlPasar, inicioMision, leerAbiertos, preguntasDeMision, resumenWorkers, tareaEnCurso, toqueDeshacer, yaHecho, type Marcha, type Tarea } from "../src/paneles/mision-logica.ts";
 import { ubicarAlCostado } from "../src/ui/apoyo-logica.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { gruposDelProyecto, opcionesDe } from "../src/paneles/panel-tablero-logica.ts";
@@ -216,6 +216,36 @@ describe("preguntas", () => {
     const q = gruposDelProyecto(t, "atlas", {}).preguntas;
     assert.deepEqual(q.map((i) => i.id), [1]);
     assert.deepEqual(opcionesDe(q[0]!).map((o) => o.sugerida), [true, false]);
+  });
+});
+
+describe("bloques de Misión abiertos a mano y recordados", () => {
+  test("tocar un bloque lo abre; tocarlo de nuevo lo cierra; los demás no se mueven", () => {
+    const a = alternarAbierto([], "contexto");
+    assert.deepEqual(a, ["contexto"]);
+    const b = alternarAbierto(a, "tareas");
+    assert.deepEqual(b, ["contexto", "tareas"]);
+    assert.deepEqual(alternarAbierto(b, "contexto"), ["tareas"]);
+    assert.deepEqual(alternarAbierto(["tareas"], "tareas"), []);
+  });
+
+  test("lo abierto se recuerda: lo que se guarda vuelve igual al leerlo", () => {
+    const guardado = JSON.stringify(alternarAbierto(["contexto"], "tareas"));
+    assert.deepEqual(leerAbiertos(guardado), ["contexto", "tareas"]);
+  });
+
+  test("lectura tolerante: sin nada, con basura, con ids viejos o repetidos", () => {
+    assert.deepEqual(leerAbiertos(null), []);
+    assert.deepEqual(leerAbiertos(""), []);
+    assert.deepEqual(leerAbiertos("{no es json"), []);
+    assert.deepEqual(leerAbiertos('{"tareas":true}'), []);
+    assert.deepEqual(leerAbiertos('["tareas","viejo",7,"tareas","contexto"]'), ["tareas", "contexto"]);
+  });
+
+  test("con el bloque abierto, pasar el mouse no abre la tarjeta flotante; en el celular nunca flota", () => {
+    assert.equal(flotaAlPasar(false, false), true);
+    assert.equal(flotaAlPasar(true, false), false);
+    assert.equal(flotaAlPasar(false, true), false);
   });
 });
 

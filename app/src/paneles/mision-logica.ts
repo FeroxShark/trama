@@ -373,6 +373,34 @@ export function filaImagenes<T>(minis: readonly T[], total: number, tope = TOPE_
   return { visibles, mas: total > visibles.length ? total - visibles.length + 1 : 0 };
 }
 
+// --- Los bloques abiertos a mano: se recuerdan entre reinicios --------------------------------------------------------------------------------------
+
+/** Los bloques del resumen que se pueden dejar abiertos (los ids de `Bloque` en PanelMision.tsx). */
+export const BLOQUES_MISION = ["turno", "tareas", "workers", "imagenes", "contexto"] as const;
+/** Clave de localStorage: los bloques que quedaron abiertos, en el orden en que se abrieron. */
+export const CLAVE_ABIERTOS_MISION = "trama:mision:abiertos";
+
+/** Lo guardado (un JSON con ids de bloque) como lista. Sin nada, con basura o con ids que no existen: ninguno abierto. */
+export function leerAbiertos(crudo: string | null | undefined): string[] {
+  if (!crudo) return [];
+  try {
+    const v: unknown = JSON.parse(crudo);
+    if (!Array.isArray(v)) return [];
+    const conocidos: readonly string[] = BLOQUES_MISION;
+    return [...new Set(v)].filter((x): x is string => typeof x === "string" && conocidos.includes(x));
+  } catch {
+    return [];
+  }
+}
+
+/** Abre el bloque si estaba cerrado y lo cierra si estaba abierto; los demás quedan como están. */
+export function alternarAbierto(abiertos: readonly string[], id: string): string[] {
+  return abiertos.includes(id) ? abiertos.filter((x) => x !== id) : [...abiertos, id];
+}
+
+/** Al pasar el mouse por un bloque sale su tarjeta flotando al costado, salvo que ya esté abierta en el panel o que no haya mouse (celular). */
+export const flotaAlPasar = (abierto: boolean, sinMouse: boolean): boolean => !abierto && !sinMouse;
+
 // --- El pie: una línea de cupo ----------------------------------------------------------------------------------------------------------------
 
 /** Desde acá Claude está por quedarse: se nombra quién tiene lugar. */
