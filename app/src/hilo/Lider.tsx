@@ -33,8 +33,8 @@ import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { esAngosto, esTactil, useAngosto } from "../angosto";
-import { pintorCache, pintorDura } from "../tiempo";
-import { LineaPasos } from "./Actividad";
+import { pintorCache } from "../tiempo";
+import { TrabajoSinDetalle } from "./Actividad";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
 import { effortPara } from "./elegir";
@@ -1611,6 +1611,12 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     [preguntaCache, l?.modelo, modelo, tablaModelos, configModelos, vivoCtx.ventanas],
   );
 
+  // El detalle del error queda en el historial. El estado vivo comparte el pie con la caja,
+  // así se ve aun leyendo mensajes anteriores o si hay tareas en segundo plano.
+  const actividad = pasando ? <Pasando /> : app && sid ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={errorEnTarjeta ? <Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} /> : null} /> : compacta !== null ? <Compactando desde={compacta} /> : null;
+  const sinDetalle = ocupado && !pasando && !errorEnTarjeta && !l?.caido && (app ? !vivo.ind.hace : compacta === null);
+  const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
+
   const alMedio = !l && !items.length && !partio;
   // La cabecera de la vista ya lleva el anillo de contexto y el «⚡» de este líder (flujo/ResumenLiderCab): acá no se repiten.
   // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
@@ -1689,7 +1695,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             </div>
           ) : null}
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
-          {pasando ? <Pasando /> : app && sid ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={errorEnTarjeta ? <Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} /> : null} /> : compacta !== null ? <Compactando desde={compacta} /> : null}
+          {errorEnTarjeta ? actividad : null}
           {error ? (
             <div className="lista-aviso" data-error="" role="alert">
               {error}
@@ -1728,6 +1734,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
         {l && !puede ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
+        {errorEnTarjeta ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
         {puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
@@ -2179,10 +2186,6 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
   // Entre el pedido y la primera respuesta, el último turno del historial ya terminó.
   const ultimoPedido = items.findLastIndex((x) => x.tipo === "yo");
   const enCurso = ocupado && ultimoTurno > ultimoPedido ? ultimoTurno : -1;
-  const pedido = items[ultimoPedido];
-  const desde = pedido?.tipo === "yo" ? pedido.ts : null;
-  const esperaTerminal = ocupado && !app && !pasando && enCurso < 0;
-  const reloj = useMemo(() => esperaTerminal && desde !== null ? pintorDura(desde) : null, [esperaTerminal, desde]);
   const trabajoPrevio = useMemo(() => trabajoEntreSkills(items), [items]);
   return (
     <>
@@ -2211,7 +2214,6 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
           </Fragment>
         ),
       )}
-      {esperaTerminal ? <LineaPasos abierto={false}>{tr("estado.trabajando")}{reloj ? <span aria-live="off">· <Reloj pintor={reloj} /></span> : null}</LineaPasos> : null}
     </>
   );
 });

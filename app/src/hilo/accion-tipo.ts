@@ -72,11 +72,15 @@ const BUSCAR = new Set(["Grep", "Glob", "ToolSearch"]);
 const WEB = new Set(["WebSearch", "WebFetch"]);
 const TAREAS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
 const AGENTE = new Set(["Task", "Agent", "SendMessage"]);
-const ESPERAR = new Set(["TaskOutput", "Monitor", "ScheduleWakeup", "Sleep"]);
+const ESPERAR = new Set(["TaskOutput", "Monitor", "ScheduleWakeup", "Sleep", "wait_agent"]);
 /** `pa --esperar …` o `sleep N` por Bash: se espera a un worker o al reloj, no se corre nada. */
 const BASH_ESPERA = /(?:^|&&|;|\|\||\n)\s*(?:\S*\/)?(?:pa\b[^\n;&|]*--esperar|sleep\s)/;
 /** `pa <proyecto> "<tarea>"` (sin las formas de gestión) lanza un worker: es delegar. */
 const BASH_LANZA = /(?:^|&&|;|\|\||\n)\s*(?:\S*\/)?pa\s+(?!-)[\w.-]+\s+\S/;
+
+/** El resumen del turno y el estado junto a la caja reconocen las mismas esperas. */
+export const esEspera = (nombre: string, comando: unknown) =>
+  ESPERAR.has(nombre) || (nombre === "Bash" && typeof comando === "string" && BASH_ESPERA.test(comando));
 
 /** La clase de acción de una llamada. Una tarea en segundo plano (`run_in_background`) manda sobre el resto, como en el resumen de la pastilla. */
 export function tipoAccion(u: Pick<Uso, "nombre" | "det">): TipoAccion {
@@ -91,11 +95,10 @@ export function tipoAccion(u: Pick<Uso, "nombre" | "det">): TipoAccion {
   if (WEB.has(n)) return "web";
   if (TAREAS.has(n)) return "tareas";
   if (AGENTE.has(n)) return "agente";
-  if (ESPERAR.has(n)) return "esperar";
+  if (esEspera(n, u.det?.entrada?.command)) return "esperar";
   if (n === "Bash") {
     const c = u.det?.entrada?.command;
     if (typeof c === "string") {
-      if (BASH_ESPERA.test(c)) return "esperar";
       if (BASH_LANZA.test(c) && !/--(?:integrar|hilos?|parar|revertir|nota|rinde|leer|tests|archivar|descartar|retomar|ayuda|json)\b/.test(c)) return "agente";
     }
     return "comando";

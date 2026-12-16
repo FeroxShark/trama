@@ -3657,6 +3657,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "hz.c.delegar": "Delegando una tarea",
   "hz.c.usar": "Usando una herramienta",
   "hz.c.respuesta": "Escribiendo la respuesta",
+  "hz.c.esperaTarea": "Esperando una tarea",
   "hz.c.paralelo": "Esperando {n} cosas en paralelo",
   "hz.c.en": "en {h}",
   "hz.c.antes": "Antes: {d}",

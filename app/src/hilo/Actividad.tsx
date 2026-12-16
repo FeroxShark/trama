@@ -1,8 +1,9 @@
 // La actividad de un líder de la app: una línea con el estado, el tiempo y el último paso.
 // El detalle, las herramientas en paralelo y el progreso se ven al abrirla. Un error queda a la vista.
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Brain, ChevronDown, ChevronRight, Hand, MessageSquare, X, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Brain, ChevronDown, ChevronRight, Hand, LoaderCircle, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
+import { latir } from "../barra/latido";
 import { Reloj } from "../barra/piezas";
 import { t } from "../i18n";
 import { duracionFina, pintorDura } from "../tiempo";
@@ -13,6 +14,7 @@ import { Tierno } from "./Tierno";
 import { EnlaceArchivo } from "./VerArchivo";
 import { marcaModelo } from "../ui/marca-modelo";
 import { MarcaModelo } from "../ui/MarcaModelo";
+import { esEspera } from "./accion-tipo";
 import { IconoClave } from "./IconoAccion";
 
 /** Los dibujos que no son una herramienta; los de las herramientas salen del mapa único (./accion-tipo.ts) con su color suave. */
@@ -30,6 +32,31 @@ export function LineaPasos({ children, abierto, alAbrir }: { children: ReactNode
       <ChevronRight className="shrink-0 data-[abierto]:rotate-90" data-abierto={abierto ? "" : undefined} size={13} aria-hidden="true" />
       {children}
     </button>
+  );
+}
+
+/** El giro usa el latido que ya comparten las filas. Se detiene con movimiento reducido y ventana oculta. */
+function Senal({ permiso = false, quieto = false }) {
+  useEffect(() => {
+    if (!permiso && !quieto) latir();
+  }, [permiso, quieto]);
+  const Icono = permiso ? Hand : quieto ? Pause : LoaderCircle;
+  return <Icono className={permiso || quieto ? "tv-senal" : "tv-senal gira-arco"} size={16} strokeWidth={2.2} aria-hidden />;
+}
+
+/** Antes del primer dato del motor, o en un líder de terminal que sólo avisa que está ocupado. */
+export function TrabajoSinDetalle({ desde }: { desde: number | null }) {
+  const reloj = useMemo(() => desde !== null ? pintorDura(desde) : null, [desde]);
+  return (
+    <div className="tv" data-estado="corre">
+      <div role="status">
+        <LineaPasos abierto={false}>
+          <Senal />
+          <span className="tv-accion">{t("estado.trabajando")}</span>
+          {reloj ? <Reloj className="tv-tiempo" aria-live="off" pintor={reloj} /> : null}
+        </LineaPasos>
+      </div>
+    </div>
   );
 }
 
@@ -258,6 +285,8 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   const detalle = vista.detalle;
   const anterior = detalle.tipo === "texto" && act.tipo !== "permiso" && razon?.pensando.trim() && lineas[0]?.l;
   const ultimo = anterior ? t("hz.c.antes", { d: anterior }) : detalle.tipo === "texto" || detalle.tipo === "mono" ? detalle.texto : null;
+  const esperaTarea = !enParalelo && !salida && act.tipo !== "permiso" && hace?.que === "herramienta" && esEspera(hace.nombre, hace.detalle);
+  const accion = esperaTarea ? t("hz.c.esperaTarea") : vista.verbo;
   const detalleVivo = [vista.sub, ultimo].filter(Boolean).join(" · ");
   const hayDetalleVivo = hayCuerpo || !!modelo || !!cuenta || !!sinSalida;
   const marca = marcaModelo(modelo, effort);
@@ -309,20 +338,18 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
         ) : (
           <div role="status">
             <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
-              {/* Los relojes y las frases que rotan quedan a la vista sin repetir el anuncio. */}
+              <Senal permiso={act.tipo === "permiso"} quieto={!!sinNovedad} />
+              <span className="tv-accion" data-tip={accion}>{accion}</span>
+              {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
+              {/* El reloj y las frases rotativas no se anuncian a cada cambio. */}
               {sinNovedad ? (
                 <>
                   <span className="sr-only">{t("hz.sinNovedad")}</span>
-                  <Reloj pintor={sinNovedad} className={claseEstadoPasos} aria-hidden="true" />
+                  <Reloj pintor={sinNovedad} className={claseTextoPasos} aria-hidden="true" />
                 </>
               ) : tierno ? (
-                <>
-                  <span className="sr-only">{vista.verbo}</span>
-                  <span className={claseEstadoPasos} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
-                </>
-              ) : <span className={claseEstadoPasos} title={vista.verbo}>{vista.verbo}</span>}
-              {dura ? <span className="shrink-0" aria-live="off" aria-hidden="true">· <Reloj pintor={dura} className="tv-x" /></span> : null}
-              {detalleVivo ? <span className={claseTextoPasos} title={detalleVivo}>· {detalleVivo}</span> : null}
+                <span className={claseTextoPasos} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
+              ) : detalleVivo ? <span className={claseTextoPasos} data-tip={detalleVivo}>{detalleVivo}</span> : null}
             </LineaPasos>
           </div>
         )}

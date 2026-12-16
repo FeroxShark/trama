@@ -88,7 +88,16 @@ test("corriendo: estado, reloj y último paso en un solo botón, plegado por def
   const fila = /<button[^>]*data-linea-pasos[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "";
   assert.match(fila, /Corriendo un comando.*aria-live="off".*en Bash · tablero lista --abiertas/);
   assert.match(html, /data-estado="corre"/);
+  assert.match(fila, /tv-senal gira-arco/);
   assert.doesNotMatch(html, /tv-tar|tv-cuerpo|tv-chips|Revisando workers y tablero|Opus 5\.5/);
+});
+
+test("la barra fija muestra la espera de una tarea y el estado de escritura", () => {
+  cambiarIdioma("es");
+  for (const hace of [bash("pa --esperar 123"), { que: "herramienta" as const, nombre: "TaskOutput", detalle: "123" }]) {
+    assert.match(tarjeta({ hace }), /Esperando una tarea/);
+  }
+  assert.match(tarjeta({ hace: { que: "escribiendo", nombre: null, detalle: null } }), /tv-accion.*Escribiendo/);
 });
 
 test("el verbo no se repite y no queda un «Ran» suelto mientras sigue corriendo", () => {

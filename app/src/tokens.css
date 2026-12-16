@@ -20,6 +20,7 @@
   --inactivo: #b9b9c4; /* texto terciario: ≥ 4,5 sobre el vidrio (antes 0,36 = 3,3) */
 
   --acento: #8fb5f0;
+  --tinta-acento: color-mix(in srgb, var(--acento) 52%, var(--texto)); /* Texto de acción sobre el vidrio, también con un acento oscuro. */
   --acento-texto: #08080a; /* texto sobre el acento */
   --ok: #55d0c8; /* turquesa y no verde: contra el rojo de lo crítico se confunde con deuteranomalía */
   --aviso: #e3b65a;

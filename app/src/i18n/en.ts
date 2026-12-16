@@ -3671,6 +3671,7 @@ export const en = {
   "hz.c.delegar": "Delegating a task",
   "hz.c.usar": "Using a tool",
   "hz.c.respuesta": "Writing the answer",
+  "hz.c.esperaTarea": "Waiting for a task",
   "hz.c.paralelo": "Waiting on {n} things in parallel",
   "hz.c.en": "in {h}",
   "hz.c.antes": "Before: {d}",

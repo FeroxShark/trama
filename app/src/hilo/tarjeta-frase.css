@@ -404,3 +404,76 @@
   color: var(--decision-sobre);
   filter: brightness(1.08);
 }
+
+/* Al pie, fuera del desplazamiento del hilo. La acción y el reloj tienen prioridad
+   sobre el detalle, que se puede consultar aun en una columna angosta. */
+.caja-zona > .tv {
+  --senal: var(--tinta-acento);
+  margin-block: var(--esp-1) var(--esp-2);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  animation: none;
+}
+.caja-zona > .tv:is([data-estado="quieto"], [data-t="permiso"]) {
+  --senal: var(--decision-texto);
+}
+.caja-zona > .tv [role="status"] > :is(button, div) {
+  min-height: var(--alto-nav);
+  padding-inline: var(--esp-3);
+  border-radius: var(--radio-isla);
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  transition: background-color var(--t-snappy);
+}
+.caja-zona > .tv [data-linea-pasos] > svg:first-child {
+  order: 1;
+  margin-left: auto;
+}
+.caja-zona > .tv [data-linea-pasos]:focus-visible {
+  outline-color: var(--senal);
+}
+@media (hover: hover) and (pointer: fine) {
+  .caja-zona > .tv [data-linea-pasos]:hover {
+    background: var(--control-relleno);
+  }
+}
+.tv-senal,
+.tv-tiempo {
+  flex: none;
+  color: var(--senal);
+}
+.tv-accion {
+  flex: 0 0 auto;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--texto);
+  font-weight: 600;
+  font-size: var(--letra-5);
+  text-overflow: ellipsis;
+}
+.tv-tiempo {
+  padding-right: var(--esp-1);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.caja-zona > .tv[data-abierto] .tv-cuerpo {
+  max-height: min(32vh, 18rem);
+  padding: var(--esp-1) var(--esp-3) var(--esp-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.caja-zona > .tv .tv-cuerpo > * {
+  flex-shrink: 0;
+}
+@container (max-width: 23rem) {
+  .caja-zona > .tv [role="status"] > :is(button, div) {
+    min-height: var(--alto-nav);
+    padding-inline: var(--esp-2);
+    gap: var(--esp-1-5);
+  }
+  .tv-accion {
+    max-width: 64%;
+    font-size: var(--letra-4);
+  }
+}
