@@ -34,7 +34,7 @@ const codex = [
   { id: "openai", nombre: "ChatGPT", proveedor: "openai", ventanas: [{ id: "5h", usado: 0.1, vuelve: "2026-11-29T15:00:00Z" }], grupos: [{ id: "codex", nombre: "Codex", ventanas: [{ id: "5h", usado: 0.1, vuelve: "2026-11-29T15:00:00Z" }] }] },
 ];
 
-function reparto(args: string[], estado: string) {
+function reparto(args: string[], estado: string, cupos = arch({ version: 1, leido: AHORA, suscripciones: codex })) {
   return spawnSync(process.execPath, [BIN, ...args], {
     encoding: "utf8",
     env: {
@@ -50,7 +50,7 @@ function reparto(args: string[], estado: string) {
       REPARTO_DSH: "0",
       REPARTO_CLAUDE: "0",
       REPARTO_OPENCODE: "0",
-      REPARTO_CUPOS_FIJOS: arch({ version: 1, leido: AHORA, suscripciones: codex }),
+      REPARTO_CUPOS_FIJOS: cupos,
       REPARTO_AGY_MODELOS_FIJO: "",
       TRAMA_MODELOS: arch({ version: 1 }),
       PA_STATE: carpeta(),
@@ -102,4 +102,25 @@ test("reparto --tipo no elige Codex con el grupo agotado (y sin marca sí lo ele
   const con = reparto(["--tipo", "codigo-acotado", "--json"], estado);
   const cm = JSON.parse(con.stdout || "{}") as { modelo?: string | null; todo_lleno?: boolean };
   assert.ok(!String(cm.modelo ?? "").startsWith("codex:"), `no debería elegir Codex agotado, eligió ${cm.modelo}`);
+});
+
+test("con las 5 h de Codex agotadas, la semana conserva lo medido en vez de quedar en cero", () => {
+  const medido = (cinco: number) => arch({
+    version: 1, leido: AHORA,
+    suscripciones: [{ id: "openai", nombre: "ChatGPT", proveedor: "openai", grupos: [{ id: "codex", nombre: "Codex", ventanas: [
+      { id: "5h", usado: cinco, vuelve: "2026-11-29T15:00:00Z" },
+      { id: "7d", usado: 0.16, vuelve: "2026-12-05T12:00:00Z" },
+    ] }] }],
+  });
+  const leer = (cinco: number) => {
+    const estado = carpeta();
+    assert.equal(reparto(["--agotar", "codex", "--hasta", "2026-11-29T15:00:00Z"], estado).status, 0);
+    const r = reparto(["--cupos", "--json"], estado, medido(cinco));
+    const g = (JSON.parse(r.stdout) as { suscripciones: { grupos: { agotado?: string; ventanas: { id: string; usado: number }[] }[] }[] }).suscripciones[0]!.grupos[0]!;
+    assert.ok(g.agotado, "el grupo sigue marcado");
+    return g.ventanas.map((w) => w.usado);
+  };
+  assert.deepEqual(leer(1), [1, 0.16]);
+  // Sin una ventana medida en 100 %, no se sabe cuál cortó: las dos valen llenas.
+  assert.deepEqual(leer(0.5), [1, 1]);
 });

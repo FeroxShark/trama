@@ -2210,6 +2210,8 @@ function aplicarAgotados(d: Obj, state: string, now: Date): Obj {
         const hasta = ag[g.id + sf];
         g.agotado = hasta;
         const vs = verdad(get(g, "ventanas")) ? g.ventanas : [ventana("5h", null, null)];
+        // Codex dice cuál de sus ventanas se llenó: la otra conserva lo medido (las 5 h agotadas no dejan la semana en 0 % libre).
+        if (g.id === "codex" && vs.some((w: Obj) => esNumPy(w.usado) && Number(w.usado) >= 1)) continue;
         g.ventanas = vs.map((w: Obj) => ventana(w.id, 1.0, vuelveMarcada(w, hasta)));
       }
     }
