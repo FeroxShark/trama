@@ -17,13 +17,13 @@ type Env = Record<string, string | undefined>;
 export const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Los modos de permisos que maneja la app (los de Claude Code menos `dontAsk`). El default es bypass, como el usuario en la terminal.
- * `auto` no está en `MODOS` (la ventana no lo ofrece): sólo nace con él un líder abierto por el MCP de Trama (lideres-mcp.ts).
+ * Los modos de permisos que maneja la app (los de Claude Code menos `auto`,
+ * que no está habilitado, y `dontAsk`). El default es bypass, como el usuario en la terminal.
  */
 export const MODOS = ["default", "acceptEdits", "plan", "bypassPermissions"] as const;
-export type Modo = (typeof MODOS)[number] | "auto";
+export type Modo = (typeof MODOS)[number];
 export const MODO_DEFAULT: Modo = "bypassPermissions";
-export const esModo = (m: unknown): m is Modo => m === "auto" || (MODOS as readonly unknown[]).includes(m);
+export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
 export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[]; privado?: boolean; sinMcp?: boolean };
@@ -75,6 +75,8 @@ export type ArmarLider = {
   advisor?: string | null;
   /** Fast prendido (`--fast-mode on`, sólo Opus y Fable): el modo rápido de Claude Code. Ultracode no va en el argv: se aplica tras el arranque (`lineaAjustes`). */
   fast?: boolean;
+  /** Abierto por el MCP de Trama: donde iría `default` va `--permission-mode auto` (lideres-mcp.ts). */
+  permisoAuto?: boolean;
 };
 
 /**
@@ -178,12 +180,12 @@ const ESASESOR = /^(haiku|sonnet|opus|fable)$/;
  * y los contesta la app. Sesión nueva: `--session-id` + `--name`; retomada:
  * `--resume` (el nombre ya está en el transcript).
  */
-export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEFAULT, local, ollama, desde, rama, relevo, lineaSistema, mcpConfig, cierreCupo, autocompact, advisor, fast }: ArmarLider): string[] {
+export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEFAULT, local, ollama, desde, rama, relevo, lineaSistema, mcpConfig, cierreCupo, autocompact, advisor, fast, permisoAuto }: ArmarLider): string[] {
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
   for (const u of [desde, rama?.de, rama?.hasta]) if (u !== undefined && !SID.test(u)) throw errorT("main.sesionRara", { v: u });
   if (!esModo(modo)) throw errorT("main.modoRaro", { v: String(modo) });
-  // El clasificador de `auto` no corre con un modelo local ni con Ollama: ahí pregunta.
-  const permisos = modo === "auto" && (local || ollama) ? "default" : modo;
+  // `auto` no es un modo de la app (la ventana no lo ofrece). Su clasificador no corre con un modelo local ni con Ollama: ahí pregunta.
+  const permisos = permisoAuto && modo === "default" && !local && !ollama ? "auto" : modo;
   for (const [clave, v] of [
     ["main.modeloRaro", ollama ? ollama.modelo : modelo],
     ["main.effortRaro", effort],
@@ -201,7 +203,7 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
     // Un mensaje mandado a mitad de un turno ("Mandar ya") se entrega en el próximo límite de tool_result y el stream no dice nada;
     // con esto trae un `user` con `isReplay` al entregarlo (`replay`).
     "--replay-user-messages",
-    ...(permisos === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--allow-dangerously-skip-permissions", "--permission-mode", permisos]),
+    ...(modo === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--allow-dangerously-skip-permissions", "--permission-mode", permisos]),
     "--permission-prompt-tool",
     "stdio",
     "--model",
@@ -1009,6 +1011,8 @@ export type Guardado = {
   ultracode?: boolean;
   /** Fast prendido (modo rápido de Claude Code, `--fast-mode on`): sólo Opus y Fable. Sin él, apagado. */
   fast?: boolean;
+  /** Lo abrió el MCP de Trama: en `default` se relanza en `auto`. Se borra cuando alguien le cambia el modo. */
+  permisoAuto?: true;
   /** Al retomar con `--resume` salió «No conversation found» y la conversación está con otra cuenta: su id (`claude`, la de siempre). Lo borra el cambio de cuenta o un arranque bueno. */
   otraCuenta?: string;
   /** La cuenta de Claude que tenía antes del último cambio que hizo la persona (id; `claude`, la de siempre): el aviso de razonamiento de otra cuenta ofrece volver a ella. */
@@ -1095,6 +1099,7 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(typeof l.cwd === "string" && path.isAbsolute(l.cwd) ? { cwd: l.cwd } : {}),
         ...(l.ultracode === true ? { ultracode: true } : {}),
         ...(l.fast === true ? { fast: true } : {}),
+        ...(l.permisoAuto === true ? { permisoAuto: true as const } : {}),
         ...(Number(l.retomado) > 0 ? { retomado: Number(l.retomado) } : {}),
         ...(Number(l.murio) > 0 ? { murio: Number(l.murio) } : {}),
         ...(typeof l.motivo === "string" && l.motivo ? { motivo: l.motivo.slice(0, 300) } : {}),

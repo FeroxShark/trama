@@ -613,3 +613,16 @@ test("argv (B23): nada que pise los settings de Ana (output style, prompt de sis
     for (const f of ["--setting-sources", "--settings", "--system-prompt", "--append-system-prompt", "--bare"]) assert.ok(!a.includes(f), f);
   }
 });
+
+test("un líder abierto por el MCP (permisoAuto) sale con `--permission-mode auto` sólo estando en default, y sobrevive a lideres.json", () => {
+  const base = { modelo: "claude-opus-5-5", effort: "high", sid: "00000000-0000-4000-8000-000000000001", nombre: "x", resume: false };
+  const modoDeArgv = (x: object) => {
+    const a = argvLider({ ...base, ...x });
+    return a.includes("--dangerously-skip-permissions") ? "bypass" : a[a.indexOf("--permission-mode") + 1];
+  };
+  assert.equal(modoDeArgv({ modo: "default", permisoAuto: true }), "auto");
+  assert.equal(modoDeArgv({ modo: "plan", permisoAuto: true }), "plan");
+  assert.equal(modoDeArgv({ modo: "default" }), "default");
+  const g = { ...base, creado: 1, ultimo: 0, cache_ttl_s: null, modo: "default", permisoAuto: true };
+  assert.equal(leerGuardados(JSON.stringify({ version: 1, lideres: [g] }))[0]!.permisoAuto, true);
+});

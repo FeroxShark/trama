@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Leaders from outside (Trama MCP):** they can be listed, read, opened and messaged by name; opening one is never in bypass and has an hourly cap.
+
 ## 0.3.66
 
 - **New skin, “Islands”:** every chat and every panel is a rounded island with an outline, controls have a border, fields are sunken and options are capsules. Text is brighter and there is air between one chat and the next.

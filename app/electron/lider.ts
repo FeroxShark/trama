@@ -796,7 +796,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // El mismo Electron/Node que el motor, como Node pelado. Agy no lee CLAUDE.md: lo recibe en el prefacio.
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
-      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } });
+      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } });
   const x: Proc = { p, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
@@ -1371,7 +1371,7 @@ export async function carpetaDe(v: unknown, home = HOME): Promise<string | undef
  * Un líder nuevo con su primer mensaje. Carpeta: la que viene en `carpeta` (elegida a mano, manda siempre); si no viene y `auto` es
  * `true`, el proyecto que nombra el mensaje (`carpeta-auto.ts`, con el registry de esta máquina); si tampoco, `~`. Devuelve su session_id.
  */
-export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown }): Promise<string> {
+export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean }): Promise<string> {
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const modo = modoDe(x.modo);
@@ -1399,6 +1399,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
     ...(x.ultracode === true && esClaudeOficial(modelo) ? { ultracode: true } : {}),
     ...(x.fast === true && esClaudeOficial(modelo) ? { fast: true } : {}),
+    ...(x.permisoAuto === true ? { permisoAuto: true as const } : {}),
     ...(x.rol === "analista" ? { rol: "analista" as const } : {}),
   };
   ls.push(g);
@@ -2347,6 +2348,11 @@ export async function cambiarModo(sid: string, m: unknown): Promise<void> {
   const modo = modoDe(m);
   const g = (await lideresApp()).find((l) => l.sid === sid);
   if (!g) throw errorT("main.noEsDeLaApp");
+  // Elegido a mano: deja de nacer en `auto`.
+  if (g.permisoAuto) {
+    delete g.permisoAuto;
+    await guardar();
+  }
   const p = procs.get(sid);
   if (p) {
     p.p.stdin!.write(lineaModo(idPedido(), modo));

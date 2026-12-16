@@ -2500,7 +2500,8 @@ export function armarNucleo() {
       ];
     },
     excluir: excluirGuardado,
-    nuevo: (x) => lider.nuevo(x),
+    // `auto` va como `default` más la marca: la ventana no conoce ese modo.
+    nuevo: (x) => lider.nuevo(x.modo === "auto" ? { ...x, modo: "default", permisoAuto: true } : x),
     titular: async (sid, nombre) => {
       await nombresChats.titulo(sid, nombre);
       void avisarSl().catch(silencio("nombres"));

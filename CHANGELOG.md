@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Líderes desde afuera (MCP de Trama):** se pueden listar, leer, abrir y escribirles por su nombre; abrir uno nunca es en bypass y tiene tope por hora.
+
 ## 0.3.66
 
 - **Piel nueva, «Islas»:** cada chat y cada panel es una isla redondeada con contorno, los controles llevan borde, los campos van hundidos y las opciones son cápsulas. El texto es más claro y hay aire entre un chat y otro.
