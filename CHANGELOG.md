@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.68
 
 - Barra: en el orden de la lista se puede elegir **Por proyecto**: «Anteriores» muestra los chats agrupados por proyecto y cada grupo se pliega.
 - **Estado del líder siempre a la vista:** qué está haciendo y hace cuánto, en una línea fija sobre la caja de escribir. Un mensaje que el motor ya recibió deja de decir que está en camino.

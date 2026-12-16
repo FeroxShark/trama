@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.68
 
 - Sidebar: the list order now offers **By project**: “Earlier” shows chats grouped by project and each group can be folded.
 - **Leader status always in view:** what it is doing and for how long, on a fixed line above the composer. A message the engine already received no longer says it is on its way.
