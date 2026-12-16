@@ -71,6 +71,17 @@ function notaPreviaCompacto(items: Item[]): string | undefined {
 }
 
 /**
+ * Claude Code anota después de un pedido con imágenes un mensaje automático `[Image: source: …]` (también `[Image: original …]`, si la
+ * achicó). `true` si no trae otra cosa y el pedido de arriba muestra por lo menos tantas imágenes como rutas nombra.
+ */
+function repiteImagen(s: Sistema, antes: Item | undefined): boolean {
+  if (s.tipo !== "tarjeta" || s.clase !== "imagen" || antes?.tipo !== "yo" || !antes.imagenes?.length) return false;
+  const lineas = s.crudo.split("\n").map((x) => x.trim()).filter(Boolean);
+  const rutas = lineas.filter((x) => x.startsWith("[Image: source:")).length;
+  return lineas.every((x) => /^\[Image\b[^\]]*\]$/.test(x)) && rutas <= antes.imagenes.length;
+}
+
+/**
  * `transcript`: la ruta del transcript, para mostrar las rutas relativas al
  * proyecto (src/hilo/herramientas.ts, `relativa`).
  */
@@ -82,6 +93,11 @@ export function turnos(mensajes: Mensaje[], transcript: string | null = null): I
     const m = mensajes[i];
     const s = sis[i];
     if (s) {
+      // La ruta de una imagen que el globo de justo antes ya muestra: no se repite en una tarjeta aparte.
+      if (repiteImagen(s, items.at(-1))) {
+        i++;
+        continue;
+      }
       // Compactó y siguió con el resumen: una sola raya, que se abre al resumen.
       const r = sis[i + 1];
       if (s.tipo === "linea" && s.clase === "compacto") {

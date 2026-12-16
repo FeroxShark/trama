@@ -110,3 +110,19 @@ test("el razonamiento de un turno: un texto por mensaje, en orden, y el junto de
   assert.deepEqual(t.pensamientos, ["uno", "dos", "tres"]);
   assert.equal(t.pensado, "uno\n\ndos\n\ntres");
 });
+
+test("la ruta automática de una imagen no se repite bajo el globo que ya la muestra", () => {
+  n = 0;
+  const img = { tipo: "image/png", datos: "AAAA" };
+  const auto = (texto: string, s: number): Mensaje => ({ ...yo(texto, s), meta: true });
+  const clases = (ms: Mensaje[]) => turnos(ms).map((x) => (x.tipo === "sistema" && x.s.tipo === "tarjeta" ? x.s.clase : x.tipo));
+  const ruta = "[Image: source: /tmp/inventada/1.png]";
+  const pedido = (s: number): Mensaje => ({ ...yo("mirá", s), imagenes: [img] });
+  assert.deepEqual(clases([pedido(1000), auto(ruta, 1000), el("Veo.", [], 1010)]), ["yo", "turno"]);
+  // Dos mensajes automáticos seguidos, y la forma de una imagen achicada: tampoco.
+  assert.deepEqual(clases([pedido(1000), auto("[Image: original 2560x1440, displayed at 2000x1125.]", 1000), auto(ruta, 1000)]), ["yo"]);
+  // Más rutas que imágenes a la vista, sin imagen en el pedido o después de una respuesta (una herramienta leyó un archivo): se ve.
+  assert.deepEqual(clases([pedido(1000), auto(`${ruta}\n[Image: source: /tmp/inventada/2.png]`, 1000)]), ["yo", "imagen"]);
+  assert.deepEqual(clases([yo("mirá", 1000), auto(ruta, 1000)]), ["yo", "imagen"]);
+  assert.deepEqual(clases([pedido(1000), el("Leo.", ["Read"], 1005), auto(ruta, 1010)]), ["yo", "turno", "imagen"]);
+});
