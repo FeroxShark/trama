@@ -510,8 +510,7 @@ body .menu.esf-pop {
   }
   .barra-selectores .pbtn :is(.chev, .chip, .pbtn-t, .esf-chip-n, .pbtn-pend-t),
   .barra-selectores .cl-chip svg,
-  .barra-c .modo-t,
-  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo="bypassPermissions"]::after {
+  .barra-c .modo-t {
     display: none;
   }
   .hilo .caja .barra-der {
@@ -519,16 +518,28 @@ body .menu.esf-pop {
     justify-content: flex-end;
     gap: var(--esp-1);
   }
-  /* El blanco del dedo es de 44 px de alto; de ancho, las cápsulas ceden hasta 36 para que entren las ocho piezas de «respondiendo»
-     (Parar queda en su cuadradito: la palabra sigue en el nombre accesible y en el tooltip). */
+  /* El dibujo de cada cápsula es un círculo de 36 px (así entran las ocho piezas de «respondiendo»; Parar queda en su cuadradito:
+     la palabra sigue en el nombre accesible y en el tooltip). El blanco del dedo sigue midiendo 44 de alto: lo pone un `::after` transparente. */
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
     min-width: 2.25rem;
-    min-height: 2.75rem;
+    min-height: 2.25rem;
   }
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar) {
+    position: relative;
     width: 2.25rem;
-    height: 2.75rem;
+    height: 2.25rem;
+    overflow: visible;
     padding: 0;
+    border-radius: var(--r-cap);
+  }
+  /* El `[data-modo]` repetido le gana a las reglas del `::after` de bypass (su texto corto, que en el teléfono no se ve). */
+  .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar)::after,
+  .hilo[data-chat-lider] .caja .barra-c .modo[data-modo][data-modo="bypassPermissions"]::after {
+    position: absolute;
+    display: block;
+    content: "";
+    /* `inset` cuenta desde adentro del borde de 1 px. */
+    inset: calc(-0.25rem - 1px) -1px;
   }
   .hilo .caja .barra-c .prim {
     width: 2.75rem;
@@ -552,7 +563,7 @@ body .menu.esf-pop {
     padding: 0;
   }
   .hilo .caja .barra-c .barra-selectores .pbtn {
-    height: 2.75rem;
+    height: 2.25rem;
   }
 }
 
