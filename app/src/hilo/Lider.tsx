@@ -123,7 +123,7 @@ import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { PreguntasDelChat, responderConTexto } from "./Preguntas";
-import { aparecioTanda, tandasPendientes } from "./preguntas-logica";
+import { abiertasDelChat, aparecioPregunta, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -207,8 +207,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   );
   // Hace 2 min que no llega nada: el Parar de la caja lo marca, como la tarjeta.
   const sinNovedad = useQuietoDesde(sid);
-  // Varias tandas de preguntas a la vez: de a una, la más vieja primero.
-  const tandas = tandasPendientes(vivo.pide);
+  const tandas = useMemo(() => tandasPendientes(vivo.pide), [vivo.pide]);
   // Recién traído de la terminal: es de la app aunque la lista todavía no lo diga.
   const [traido, setTraido] = useState(false);
   const deApp = !l || l.origen === "app";
@@ -660,15 +659,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const pidiendo = useRef(false);
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
-  // Aparece una tanda de preguntas: el panel le saca alto a la lista, y lo último que dijo el líder queda pegado al fondo,
-  // justo arriba del panel (sin scroll animado). Si el panel sólo se pliega o crece, lo sigue el observador de la zona.
-  const tandaId = tandas[0]?.id ?? null;
-  const tandaVista = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const z = zona.current;
-    if (z && aparecioTanda(tandaVista.current, tandaId)) bajar(z, seg);
-    tandaVista.current = tandaId;
-  }, [tandaId, seg]);
   // Uno de terminal: que compacta lo dice la marca del hook (uno de la app lo dice en su stream, HaceChat); la caja mira el hook también para «Compactar y cambiar».
   const compactaHook = useCompactando(l && !l.caido ? l.id : null);
   const compacta = !app ? compactaHook : null;
@@ -805,6 +795,17 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const refsChat = useMemo(() => refsDelChat(items), [items]);
   const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
   const preguntasTablero = useMemo(() => preguntasDelChat(refsChat, tableroChat), [refsChat, tableroChat]);
+  const preguntas = useMemo(() => app && sid ? abiertasDelChat(tandas, preguntasTablero) : [], [app, sid, tandas, preguntasTablero]);
+  const [plegadas, setPlegadas] = useState<ReadonlySet<string>>(() => new Set());
+  const plegarPregunta = (clave: string) => {
+    setPlegadas((previas) => {
+      const nuevas = new Set(previas);
+      if (!nuevas.delete(clave)) nuevas.add(clave);
+      return nuevas;
+    });
+  };
+  const preguntaEnActividad = vivo.pide[0];
+  const preguntaVisible = preguntaEnActividad?.preguntas?.length && preguntas.some((p) => p.pedido === preguntaEnActividad.id && !plegadas.has(p.clave));
   // Los mensajes que llegan con la conversación ya abierta entran con un deslizamiento (movimiento-estilos.css); el historial al abrir, no.
   const asentado = useAsentado(clave, items.length > 0 || !sid || pag?.total === 0);
   const conv = useRef<HTMLDivElement>(null);
@@ -879,6 +880,19 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     if (pag && sid && !seg.pegado) anotarScroll(clave, z);
     if (pag && pag.desde > 0 && (z.scrollHeight <= z.clientHeight + MARGEN_PAGINA || faltaLlegar(clave))) anterior();
   }, [pag, mensajes.length, vivo.parcial, vivo.pensando, anterior, seg]);
+
+  // Una pregunta nueva reduce el alto del historial: deja lo último justo arriba de la tarjeta.
+  // Si la tarjeta se pliega, se aplica el seguimiento habitual del scroll.
+  const preguntasVistas = useRef<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const claves = preguntas.map((p) => p.clave);
+    const z = zona.current;
+    if (z && aparecioPregunta(preguntasVistas.current, claves)) {
+      soltarScroll(clave);
+      bajar(z, seg);
+    }
+    preguntasVistas.current = claves;
+  }, [preguntas, clave, seg]);
 
   // La solapa de la cola (o la caja) crece, se pliega o se va: la zona cambia de alto. Pegado al fondo, sigue pegado.
   useEffect(() => {
@@ -1710,7 +1724,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
         {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
-        {app && sid ? <PreguntasDelChat sid={sid} tandas={tandas} items={preguntasTablero} alMandar={(x) => enviar(x, undefined, undefined, true)} /> : null}
+        {app && sid ? <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} plegadas={plegadas} alPlegar={plegarPregunta} alMandar={(x) => enviar(x, undefined, undefined, true)} /> : null}
         {ajeno ? (
           <div className="caja-ajeno" data-espera={enEspera ? "" : undefined}>
             <span>{tr(enEspera ? "lider.ajenoEspera" : ocupado ? "lider.ajenoOcupado" : "lider.ajenoNota")}</span>
@@ -1729,7 +1743,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
         {l && !puede ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
-        {errorEnTarjeta ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
+        {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
         {puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}

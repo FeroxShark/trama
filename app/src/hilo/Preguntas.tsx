@@ -8,20 +8,19 @@
 // Un clic en una opción contesta; lo que se escribe en la caja mientras la tarjeta está abierta también (`responderConTexto`). Contestada,
 // queda un renglón («Elegiste: …»). Varias abiertas: una debajo de la otra, la más vieja primero, con «1 de 3». Lo puro (qué está abierto, en
 // qué orden, qué pasa al contestar) está en ./preguntas-logica.ts. La clase `pide` dentro de `.caja-zona` la usa «Responder en el chat» de Misión.
-import { Fragment, memo, useEffect, useReducer, useRef, useState, type KeyboardEvent } from "react";
-import { Check, CircleHelp, CircleSlash, Send } from "lucide-react";
+import { Fragment, memo, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { Check, ChevronDown, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
 import type { Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { desdeItem, sumarAlBorrador } from "../datos/pendientes";
-import type { Item } from "../datos/tablero";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { abiertasDelChat, alternar, armar, completo, contestarConTexto, dichoPor, mandaSola, NADA, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { alternar, armar, completo, contestarConTexto, dichoPor, mandaSola, NADA, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, type Pedido } from "./vivo";
@@ -50,16 +49,20 @@ export const responderConTexto = (sid: string, texto: string): ResultadoTexto =>
 // --- La pila del chat -----------------------------------------------------------------------------------------------------------
 
 /**
- * Las preguntas abiertas del chat `sid` y las que se contestaron hace poco. `tandas`: lo del modelo (las más viejas primero); `refsActivas`:
- * si el chat dejó algo en el tablero (sin eso no se lee el tablero); `delTablero`: sus items de tipo pregunta; `alMandar`: sale como mensaje de
- * la persona (la caja del chat). No dibuja nada si no hay nada.
+ * Las preguntas pendientes del modelo y del tablero. `alMandar` avisa al líder por la caja del chat.
  */
-export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string; tandas: readonly Tanda[]; items: readonly Item[]; alMandar: (texto: string) => void }) {
+export function PreguntasDelChat({ sid, tandas, abiertas, plegadas, alPlegar, alMandar }: {
+  sid: string;
+  tandas: readonly Tanda[];
+  abiertas: readonly Tarjeta[];
+  plegadas: ReadonlySet<string>;
+  alPlegar: (clave: string) => void;
+  alMandar: (texto: string) => void;
+}) {
   useIdioma();
   const [, repintar] = useReducer((n: number) => n + 1, 0);
   const [error, setError] = useState<string | null>(null);
   const [ocupadas, setOcupadas] = useState<ReadonlySet<string>>(new Set());
-  const abiertas = abiertasDelChat(tandas, items);
   const marcar = (clave: string, si: boolean) =>
     setOcupadas((o) => {
       const n = new Set(o);
@@ -170,6 +173,8 @@ export function PreguntasDelChat({ sid, tandas, items, alMandar }: { sid: string
             t={t}
             n={k + 1}
             total={abiertas.length}
+            plegada={plegadas.has(t.clave)}
+            alPlegar={() => alPlegar(t.clave)}
             elegidas={e?.elegidas ?? []}
             ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
             alElegir={(o) => elegir(t, o)}
@@ -194,6 +199,8 @@ type PropsTarjeta = {
   /** «1 de 3»: cuál es, de cuántas abiertas (sólo se dice con más de una). */
   n: number;
   total: number;
+  plegada: boolean;
+  alPlegar: () => void;
   /** Lo ya marcado (ids de opción), si la pregunta tiene varias o hay otras de su tanda sin contestar. */
   elegidas: readonly string[];
   ocupada: boolean;
@@ -207,18 +214,17 @@ type PropsTarjeta = {
 };
 
 /**
- * La tarjeta: ícono de pregunta, la pregunta en negrita, una línea de contexto, las opciones como cápsulas (la sugerida va primera y lo dice
- * con la palabra) y al pie «o escribí tu respuesta». Tab entra en la primera cápsula; las flechas pasan de una a otra; Enter elige.
+ * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, elegidas, ocupada, alElegir, alEnviar, alSaltar, campo }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, ocupada, alElegir, alEnviar, alSaltar, campo }: PropsTarjeta) {
   useIdioma();
+  const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
   const [activo, setActivo] = useState(0);
-  const [aclara, setAclara] = useState<number | null>(null);
   const [escrito, setEscrito] = useState("");
   const hayDetalle = t.opciones.some((o) => o.detalle);
-  // La aclaración de la opción señalada o con el foco; sin ninguna, la de la primera (la sugerida), así la línea nunca queda vacía.
-  const vista = hayDetalle ? t.opciones[aclara ?? activo] : undefined;
+  const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
+  const Flecha = plegada ? ChevronDown : ChevronUp;
   const flechas = (ev: KeyboardEvent<HTMLDivElement>) => {
     const botones = [...(grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op") ?? [])];
     const k = botones.indexOf(document.activeElement as HTMLButtonElement);
@@ -230,86 +236,85 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, eleg
     botones[nuevo].focus();
   };
   return (
-    <section className="pide tp isla" data-origen={t.origen} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
+    <section className="pide tp isla" data-origen={t.origen} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       <div className="tp-cab">
         <CircleHelp className="tp-icono" size={18} strokeWidth={2} aria-hidden="true" />
-        <h3 className="tp-q">
-          <EnLinea texto={t.pregunta} />
+        <h3 className="tp-q" data-larga={t.pregunta.length > 120 || undefined}>
+          {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
         </h3>
         {total > 1 ? <span className="tp-n">{tr("pregunta.tanda", { n, total })}</span> : null}
+        <button type="button" className="capsula tp-pliegue" aria-label={etiquetaPliegue} data-tip={etiquetaPliegue} aria-expanded={!plegada} aria-controls={id} onClick={alPlegar}>
+          <Flecha size={16} aria-hidden="true" />
+        </button>
       </div>
-      {t.contexto ? (
-        <p className="tp-ctx">
-          <EnLinea texto={t.contexto} />
-        </p>
-      ) : null}
-      {t.opciones.length ? (
-        <div className="tp-ops" role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
-          {t.opciones.map((o, k) => {
-            const si = elegidas.includes(o.id);
-            return (
-              <button
-                key={o.id}
-                type="button"
-                className="capsula tp-op"
-                data-alto="boton"
-                data-sugerida={o.sugerida ? "" : undefined}
-                aria-pressed={si}
-                title={o.detalle || undefined}
-                tabIndex={k === activo ? 0 : -1}
-                disabled={ocupada}
-                onFocus={() => {
-                  setActivo(k);
-                  setAclara(k);
-                }}
-                onBlur={() => setAclara(null)}
-                onMouseEnter={() => setAclara(k)}
-                onMouseLeave={() => setAclara(null)}
-                onClick={() => alElegir(o)}
-              >
-                {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
-                <span className="tp-et">{o.etiqueta}</span>
-                {o.sugerida ? <span className="tp-sug">{tr("pregunta.sugerida")}</span> : null}
-              </button>
-            );
-          })}
+      <div id={id} className="tp-cuerpo" hidden={plegada}>
+        {t.contexto ? (
+          <p className="tp-ctx">
+            <EnLinea texto={t.contexto} />
+          </p>
+        ) : null}
+        {t.opciones.length ? (
+          <div className="tp-opciones">
+            <div className="tp-ops" data-detalladas={hayDetalle || undefined} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
+              {t.opciones.map((o, k) => {
+                const si = elegidas.includes(o.id);
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className="capsula tp-op"
+                    data-alto="boton"
+                    data-sugerida={o.sugerida ? "" : undefined}
+                    aria-pressed={si}
+                    tabIndex={k === activo ? 0 : -1}
+                    disabled={ocupada}
+                    onFocus={() => setActivo(k)}
+                    onClick={() => alElegir(o)}
+                  >
+                    <span className="tp-op-nombre">
+                      {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
+                      <span>{o.etiqueta}</span>
+                      {o.sugerida ? <span className="tp-sug">{tr("pregunta.sugerida")}</span> : null}
+                    </span>
+                    {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="tp-borde" aria-hidden="true" />
+          </div>
+        ) : null}
+        <div className="tp-pie">
+          {campo ? (
+            <input
+              className="pozo capsula tp-campo"
+              type="text"
+              value={escrito}
+              placeholder={tr("pregunta.escribi")}
+              aria-label={tr("pregunta.escribi")}
+              disabled={ocupada}
+              onChange={(ev) => setEscrito(ev.target.value)}
+              onKeyDown={(ev) => {
+                if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
+                ev.preventDefault();
+                campo.escribir(escrito);
+              }}
+            />
+          ) : (
+            <span className="tp-escribi">{tr("pregunta.escribi")}</span>
+          )}
           {alEnviar ? (
             <button type="button" className="capsula tp-enviar" data-alto="boton" disabled={!alEnviar.listo || ocupada} data-tip={alEnviar.listo ? undefined : tr("pregunta.falta")} onClick={alEnviar.mandar}>
               <Send size={14} strokeWidth={2.2} aria-hidden="true" />
               {tr("pregunta.enviar")}
             </button>
           ) : null}
+          {alSaltar ? (
+            <button type="button" className="tp-saltar" disabled={ocupada} onClick={alSaltar}>
+              {tr("pregunta.saltar")}
+            </button>
+          ) : null}
         </div>
-      ) : null}
-      {hayDetalle && vista?.detalle ? (
-        <p className="tp-det">
-          <b>{vista.etiqueta}:</b> {vista.detalle}
-        </p>
-      ) : null}
-      <div className="tp-pie">
-        {campo ? (
-          <input
-            className="pozo capsula tp-campo"
-            type="text"
-            value={escrito}
-            placeholder={tr("pregunta.escribi")}
-            aria-label={tr("pregunta.escribi")}
-            disabled={ocupada}
-            onChange={(ev) => setEscrito(ev.target.value)}
-            onKeyDown={(ev) => {
-              if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
-              ev.preventDefault();
-              campo.escribir(escrito);
-            }}
-          />
-        ) : (
-          <span className="tp-escribi">{tr("pregunta.escribi")}</span>
-        )}
-        {alSaltar ? (
-          <button type="button" className="tp-saltar" disabled={ocupada} onClick={alSaltar}>
-            {tr("pregunta.saltar")}
-          </button>
-        ) : null}
       </div>
     </section>
   );
@@ -335,6 +340,7 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   const tablero = useTableroDejado();
   const [dicho, setDicho] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
+  const [plegada, setPlegada] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const item = (tablero?.columnas["espera-dueno"] ?? []).find((i) => i.tipo === "pregunta" && !i.maquina && /^pa:/.test(i.clave) && i.clave.split(":")[1] === worker) ?? null;
   const pend = item ? desdeItem(item) : null;
@@ -368,7 +374,7 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   if (!t) return null;
   return (
     <>
-      <TarjetaPregunta t={t} n={1} total={1} elegidas={[]} ocupada={ocupada} alElegir={(o) => contestar(o)} campo={{ escribir: (x) => contestar(null, x) }} />
+      <TarjetaPregunta key={t.clave} t={t} n={1} total={1} plegada={plegada === t.clave} alPlegar={() => setPlegada(plegada === t.clave ? null : t.clave)} elegidas={[]} ocupada={ocupada} alElegir={(o) => contestar(o)} campo={{ escribir: (x) => contestar(null, x) }} />
       {error ? (
         <div className="caja-error" role="alert">
           {error}

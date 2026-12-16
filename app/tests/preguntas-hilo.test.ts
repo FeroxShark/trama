@@ -53,8 +53,8 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { contestarPregunta, enCurso, enviado, mensajesVistos, suscribir } = await import("../src/hilo/vivo.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
 const { partesDeTurno, Turno } = await import("../src/hilo/Turno.tsx");
-const { PreguntasDelChat } = await import("../src/hilo/Preguntas.tsx");
-const { resultadoRespuestas } = await import("../src/hilo/preguntas-logica.ts");
+const { PreguntasDelChat, TarjetaPregunta } = await import("../src/hilo/Preguntas.tsx");
+const { resultadoRespuestas, tarjetaDePregunta } = await import("../src/hilo/preguntas-logica.ts");
 
 const QS = [
   {
@@ -77,6 +77,25 @@ const QS = [
     ],
   },
 ];
+
+test("la tarjeta muestra cada explicación en su propio botón y se puede plegar sin descartar la selección", () => {
+  cambiarIdioma("es");
+  const t = tarjetaDePregunta("p", QS[0], 0);
+  const props = { t, n: 1, total: 1, elegidas: ["Proxy público"], ocupada: false, alElegir: () => {}, alPlegar: () => {} };
+  const abierta = renderToStaticMarkup(h(TarjetaPregunta, { ...props, plegada: false }));
+  assert.match(abierta, /aria-label="Achicar"[^>]+aria-expanded="true"/);
+  const [sugerida, elegida] = abierta.match(/<button[^>]+class="capsula tp-op"[^>]*>.*?<\/button>/g) ?? [];
+  assert.match(sugerida, /Sólo Tailscale.*sugerida.*<span class="tp-op-detalle">Privado<\/span>/);
+  assert.match(elegida, /aria-pressed="true".*Proxy público.*<span class="tp-op-detalle">Directo<\/span>/);
+  assert.doesNotMatch(abierta, /title="(?:Privado|Directo)"|class="tp-det"/);
+  const plegada = renderToStaticMarkup(h(TarjetaPregunta, { ...props, plegada: true }));
+  assert.match(plegada, /aria-label="Ver la pregunta"[^>]+aria-expanded="false"/);
+  assert.match(plegada, /class="tp-cuerpo" hidden=""/);
+  assert.match(plegada, /aria-pressed="true"/);
+
+  const sinDetalle = renderToStaticMarkup(h(TarjetaPregunta, { ...props, t: tarjetaDePregunta("p", QS[1], 1), plegada: false }));
+  assert.doesNotMatch(sinDetalle, /data-detalladas|tp-op-detalle/);
+});
 
 const pintarTurno = (ms: Mensaje[], enCursoAhora: boolean) => {
   const t = turnos(ms).filter((x) => x.tipo === "turno").at(-1);
@@ -128,7 +147,7 @@ test("turno que sólo corre herramientas y pregunta: durante el turno y al recar
   assert.doesNotMatch(durante, /You chose|used 1 more tool/);
 
   // PreguntasDelChat ya no pinta ningún «You chose: …» suelto al pie.
-  const pie = renderToStaticMarkup(h(PreguntasDelChat, { sid, tandas: [], items: [], alMandar: () => {} }));
+  const pie = renderToStaticMarkup(h(PreguntasDelChat, { sid, tandas: [], abiertas: [], plegadas: new Set(), alPlegar: () => {}, alMandar: () => {} }));
   assert.equal(pie, "");
 });
 

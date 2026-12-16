@@ -1,33 +1,34 @@
-/* La tarjeta de pregunta del chat (Preguntas.tsx): una isla arriba de la caja con la pregunta en negrita, una línea de contexto, las opciones
-   como cápsulas y al pie «o escribí tu respuesta». Usa las piezas Islas (.isla, .capsula, .pozo); sólo tokens que ya existen.
+/* La tarjeta de pregunta del chat (Preguntas.tsx): una isla arriba de la caja con la pregunta, las opciones y el pie.
    Conserva la clase `pide` (la de los pedidos de permiso) y el selector `.caja-zona .pide` de «Responder en el chat» (Misión). Lo que `.pide`
    trae de index.css (borde ámbar a la izquierda, radio, fondo) se reemplaza acá con más especificidad. */
+:is(.hilo, .hilo-b3-chat):has(.tp) {
+  container-type: size;
+}
 .tp-pila {
   display: flex;
   flex-direction: column;
   gap: var(--esp-2);
   margin: 0 0 var(--esp-2-5);
-  /* Varias abiertas: la pila scrollea sola y la conversación (el último mensaje) queda a la vista arriba. */
-  max-height: min(24rem, 45vh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--borde-3) transparent;
+  /* Si hay muchos pedidos juntos, también se puede recorrer la pila sin achicar más la conversación. */
+  max-height: 45cqh;
 }
 .pide.tp {
   /* El ancho del ícono de pregunta (18 px): la sangría del contexto, las opciones y el pie se cuenta con él. */
   --tp-icono: 1.125rem;
   flex: none;
+  max-height: 45cqh;
   gap: var(--esp-1-5);
   margin: 0;
   padding: var(--esp-3);
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
   background: var(--isla-relleno);
+  animation: none;
 }
 .tp-cab {
   display: flex;
   align-items: flex-start;
+  flex: none;
   gap: var(--esp-2);
 }
 .tp-icono {
@@ -44,11 +45,29 @@
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  /* Una o dos líneas: más largo se recorta (la pregunta entera sigue en el aria-label del grupo). */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+}
+.tp-q[data-larga] {
+  font-size: var(--letra-5);
+}
+.tp[data-plegada] .tp-cab {
+  align-items: center;
+}
+.tp[data-plegada] .tp-q {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.capsula.tp-pliegue {
+  width: var(--alto-capsula);
+  margin-block: calc(-1 * var(--esp-1));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--texto-3);
+}
+.capsula.tp-pliegue:hover {
+  background: var(--control-realce);
+  color: var(--texto-1);
 }
 /* Una ruta del título con sus íconos (abrir, carpeta, copiar) no se parte, y el signo que sigue (el punto) queda pegado al último ícono. */
 .tp-q .ruta-linea {
@@ -63,22 +82,59 @@
 }
 .tp-n {
   flex: none;
+  padding-top: var(--esp-0-5);
   color: var(--texto-6);
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
 }
+.tp-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  min-height: 0;
+  margin-inline-start: calc(var(--tp-icono) + var(--esp-2));
+}
 .tp-ctx {
-  margin: 0 0 0 calc(var(--tp-icono) + var(--esp-2));
-  color: var(--texto-4);
+  flex: none;
+  margin: 0;
+  color: var(--texto-3);
   font-size: var(--letra-5);
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+:is(.tp-pila, .pide.tp, .tp-opciones) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+.tp-opciones {
+  container-type: scroll-state;
+  min-height: var(--alto-capsula);
+  margin-inline: calc(-1 * var(--esp-1));
+  scroll-padding-block: var(--esp-1);
 }
 .tp-ops {
   display: flex;
   flex-wrap: wrap;
   gap: var(--esp-2);
-  margin: var(--esp-1) 0 0 calc(var(--tp-icono) + var(--esp-2));
+  padding: var(--esp-1);
+}
+.tp-ops[data-detalladas] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 11rem), calc((100% - 2 * var(--esp-2)) / 3)), 1fr));
+  grid-auto-rows: 1fr;
+}
+.tp-borde {
+  position: sticky;
+  bottom: 0;
+  border-bottom: 1px solid transparent;
+  pointer-events: none;
+}
+@container scroll-state(scrollable: bottom) {
+  .tp-borde {
+    border-bottom-color: var(--borde-3);
+  }
 }
 /* La cápsula crece con el texto: con una etiqueta larga baja de renglón en vez de cortarse. */
 .capsula.tp-op,
@@ -88,10 +144,36 @@
   max-width: 100%;
   padding-block: var(--esp-1);
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
 }
+.tp-ops[data-detalladas] .tp-op {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding-block: var(--esp-2);
+  border-radius: var(--radio-3);
+}
+.tp-op-nombre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--esp-1-5);
+  min-width: 0;
+  max-width: 100%;
+}
+.tp-op-nombre svg {
+  flex: none;
+}
+.tp-ops[data-detalladas] .tp-op-nombre,
 .capsula.tp-op[data-sugerida] {
   font-weight: 600;
+}
+.tp-op-detalle {
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  font-weight: 400;
+  line-height: 1.4;
 }
 .tp-sug {
   flex: none;
@@ -101,29 +183,21 @@
 }
 .capsula.tp-op:focus-visible,
 .capsula.tp-enviar:focus-visible,
+.capsula.tp-pliegue:focus-visible,
 .tp-saltar:focus-visible,
 .tp-campo:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 2px;
 }
-.tp-det {
-  margin: 0 0 0 calc(var(--tp-icono) + var(--esp-2));
-  color: var(--texto-4);
-  font-size: var(--letra-4);
-  line-height: 1.45;
-}
-.tp-det b {
-  color: var(--texto-3);
-  font-weight: 600;
-}
 .tp-pie {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--esp-2);
-  margin-left: calc(var(--tp-icono) + var(--esp-2));
 }
 .tp-escribi {
+  flex: 1;
   color: var(--texto-5);
   font-size: var(--letra-4);
 }
@@ -152,6 +226,41 @@
 .tp-saltar:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+@media (max-width: 35rem) {
+  .pide.tp {
+    gap: var(--esp-1);
+    padding: var(--esp-2);
+  }
+  .tp:not([data-plegada]) .tp-cab .tp-icono {
+    display: none;
+  }
+  .tp-q {
+    line-height: 1.3;
+  }
+  .tp-cuerpo {
+    gap: var(--esp-1);
+    margin-inline-start: 0;
+  }
+  .tp-ctx {
+    font-size: var(--letra-4);
+    line-height: 1.2;
+  }
+  .tp-ops[data-detalladas] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--esp-1);
+  }
+  .tp-ops[data-detalladas] .tp-op {
+    gap: var(--esp-0-5);
+    padding: var(--esp-0-5) var(--esp-2);
+    line-height: 1.2;
+  }
+  .tp-op-detalle {
+    line-height: 1.3;
+  }
+  .capsula.tp-enviar {
+    min-height: var(--alto-capsula);
+  }
 }
 /* Contestada: un renglón que queda en el chat. Con ícono y palabra («Elegiste: …»), no sólo con el tono. */
 .tp-hecha {

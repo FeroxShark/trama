@@ -1538,6 +1538,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "pregunta.saltar": "No contestar",
   "pregunta.falta": "Contestá todas las preguntas",
   "pregunta.sugerida": "sugerida",
+  "pregunta.plegar": "Achicar",
+  "pregunta.desplegar": "Ver la pregunta",
   "pregunta.respuestaDecision": "Mi respuesta a la DECISION del worker: {respuesta}",
   "pregunta.escribi": "o escribí tu respuesta",
   "pregunta.elegiste": "Elegiste: {respuesta}",

@@ -219,18 +219,15 @@ export function preguntasDeLlamada(det: Pick<Herramienta, "nombre" | "entrada" |
 }
 
 /**
- * Las tandas de preguntas pendientes, en el orden en que llegaron: se muestran de a una (la más vieja
- * primero) y al contestarla aparece la siguiente. Los pedidos de permiso que no son preguntas no entran.
+ * Las tandas de preguntas pendientes, en el orden en que llegaron. Los demás pedidos de permiso no entran.
  */
 export const tandasPendientes = <T extends { preguntas: Pregunta[] | null }>(pide: readonly T[]): (T & { preguntas: Pregunta[] })[] =>
   pide.filter((p): p is T & { preguntas: Pregunta[] } => !!p.preguntas?.length);
 
 /**
- * Hay que dejar la conversación pegada al fondo cuando aparece una tanda nueva (otro id que el anterior):
- * el panel le saca alto a la lista y lo último que dijo el líder tiene que quedar justo arriba. Que el
- * mismo panel se pliegue o crezca lo sigue el observador del alto de la zona, no esto.
+ * Al aparecer una pregunta nueva (del modelo o del tablero), el último mensaje queda arriba de la tarjeta.
  */
-export const aparecioTanda = (anterior: string | null | undefined, actual: string | null | undefined) => !!actual && actual !== anterior;
+export const aparecioPregunta = (anteriores: readonly string[], actuales: readonly string[]) => actuales.some((clave) => !anteriores.includes(clave));
 
 // --- La tarjeta de pregunta del chat -------------------------------------------------------------------------------------------
 // Tres clases de pedido al dueño llegan a la MISMA tarjeta (Preguntas.tsx): la pregunta con opciones del propio modelo (AskUserQuestion),

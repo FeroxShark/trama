@@ -144,14 +144,15 @@ test("respondidas: lee el tool_result del CLI (las dos formas), con comillas ade
   assert.equal(respondidas(INPUT, null), null);
 });
 
-import { aparecioTanda } from "../src/hilo/preguntas-logica.ts";
+import { aparecioPregunta } from "../src/hilo/preguntas-logica.ts";
 
-test("aparecioTanda: sólo cuando llega un pedido distinto del que ya estaba", () => {
-  assert.equal(aparecioTanda(null, "a"), true);
-  assert.equal(aparecioTanda("a", "a"), false);
-  assert.equal(aparecioTanda("a", "b"), true);
-  assert.equal(aparecioTanda("a", null), false);
-  assert.equal(aparecioTanda(undefined, undefined), false);
+test("la conversación baja al llegar cualquier pregunta nueva, también del tablero o detrás de otra", () => {
+  assert.equal(aparecioPregunta([], ["a#0"]), true);
+  assert.equal(aparecioPregunta(["a#0"], ["a#0", "b#0"]), true);
+  assert.equal(aparecioPregunta(["a#0"], ["a#0", "i7"]), true);
+  assert.equal(aparecioPregunta(["a#0", "i7"], ["i7"]), false);
+  assert.equal(aparecioPregunta(["a#0"], ["a#0"]), false);
+  assert.equal(aparecioPregunta(["a#0"], []), false);
 });
 
 // --- La tarjeta de pregunta del chat ------------------------------------------------------------------------------------------
