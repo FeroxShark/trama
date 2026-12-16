@@ -52,6 +52,51 @@ describe("ventanaDeCupo", () => {
 });
 
 describe("armarSuscripcionesPanel", () => {
+  const panelCon = (suscripciones: Extract<Uso, { ts: number }>["suscripciones"]) =>
+    armarSuscripcionesPanel({ version: 1, ts: AHORA, five_hour: null, seven_day: null, suscripciones }, null, AHORA, NOMBRES);
+
+  it("con un 429 en las 5 h conserva el 16 % y el reinicio de la semana", () => {
+    const agotado = AHORA + 7200;
+    const [, cuenta] = panelCon([{
+      id: "chatgpt", nombre: "ChatGPT", ts: AHORA, agotado,
+      ventanas: [
+        { id: "5h", pct: 100, vuelve: agotado },
+        { id: "7d", pct: 16, vuelve: AHORA + SEMANA },
+      ],
+    }]);
+    assert.deepEqual(cuenta.grupos[0].ventanas, [
+      { id: "5h", pct: 100, nivel: "agotado", vuelve: agotado, marcado: true },
+      { id: "7d", pct: 16, nivel: "bien", vuelve: AHORA + SEMANA },
+    ]);
+  });
+
+  it("ubica el 429 del grupo por la hora de vuelta redondeada e ignora la marca vencida", () => {
+    const agotado = AHORA + 86400;
+    const ventanas = [
+      { id: "5h", pct: 82, vuelve: AHORA + 600 },
+      { id: "7d", pct: 67, vuelve: agotado + 30 },
+    ];
+    const [, cuenta] = panelCon([{
+      id: "google", nombre: "Google", ts: AHORA,
+      grupos: [
+        { id: "a", nombre: "A", ventanas, agotado },
+        { id: "b", nombre: "B", ventanas, agotado: AHORA },
+      ],
+    }]);
+    assert.deepEqual(cuenta.grupos[0].ventanas, [
+      { id: "5h", pct: 82, nivel: "atencion", vuelve: AHORA + 600 },
+      { id: "7d", pct: 100, nivel: "agotado", vuelve: agotado, marcado: true },
+    ]);
+    assert.deepEqual(cuenta.grupos[1].ventanas, ventanas.map((v) => ventanaDeCupo(v, AHORA)));
+  });
+
+  it("sin ventanas conserva la marca 429 hasta el reinicio", () => {
+    const agotado = AHORA + 900;
+    const [, cuenta] = panelCon([{ id: "opencode", nombre: "OpenCode", ts: AHORA, agotado }]);
+    assert.deepEqual(cuenta.grupos[0].ventanas, [{ id: "opencode", pct: 100, nivel: "agotado", vuelve: agotado, marcado: true }]);
+    assert.ok(!cuenta.grupos[0].sinLimite);
+  });
+
   it("arma una cuenta de Claude y las demás suscripciones con sus grupos", () => {
     const uso: Extract<Uso, { ts: number }> = {
       version: 1,

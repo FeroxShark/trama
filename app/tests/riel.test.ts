@@ -354,6 +354,24 @@ test("bloquesMotores: una fila por ventana (5 h y semana de Codex) con cuándo v
   assert.equal(bloquesMotores([libre], AHORA)[0].lineas[0].ventanas, undefined);
 });
 
+test("bloquesMotores: un 429 deja visibles las otras ventanas y sin mediciones conserva el aviso general", () => {
+  const agotado = AHORA + 7200;
+  const semana = { id: "7d", pct: 16, vuelve: AHORA + 86400 };
+  const cuenta = fila("chatgpt", "chatgpt", { agotado, ventanas: [{ id: "5h", pct: 100, vuelve: agotado }, semana] });
+  const grupos = fila("google", "google", {
+    grupos: [
+      { id: "a", nombre: "A", agotado, ventanas: [{ id: "5h", pct: 92, vuelve: agotado + 30 }, semana] },
+      { id: "b", nombre: "B", agotado, ventanas: [] },
+    ],
+  });
+  const [simple, agrupado] = bloquesMotores([cuenta, grupos], AHORA);
+  for (const linea of [simple.lineas[0], agrupado.lineas[0]]) {
+    assert.deepEqual(linea.ventanas?.map((v) => [v.clave, v.pct, v.hasta]), [["5h", 100, agotado], ["7d", 16, semana.vuelve]]);
+  }
+  assert.equal(agrupado.lineas[1].estado, "marcado");
+  assert.equal(agrupado.lineas[1].ventanas, undefined);
+});
+
 test("lineasModelos: cada modelo de Claude con su ventana semanal; agotado dice cuándo vuelve", () => {
   cambiarIdioma("es");
   const ls = lineasModelos({ por_modelo: [{ modelo: "Fable", pct: 100, resets_at: AHORA + 3600 }, { modelo: "Claude Opus", pct: 12, resets_at: null }] });
