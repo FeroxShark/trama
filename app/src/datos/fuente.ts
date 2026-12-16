@@ -1532,12 +1532,12 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     const modelo = "claude-opus-5-5";
     ev({ tipo: "mensaje", mid: "real-1", texto: "Los proyectos ya entran sin otra barra de desplazamiento. Estoy probando cómo se ve el chat mientras corren las pruebas.", herramientas: [], modelo });
     ev({ tipo: "tokens", salida: 729, nuevo: true });
-    if (MODO.variante === "real-pensando") {
+    if (MODO.realAccion === "pensando") {
       ev({ tipo: "hace", hace: { que: "pensando", nombre: null, detalle: null } });
       ev({ tipo: "pensamiento", texto: "Checking how each action icon sits inside the status ring before running the suite." });
-    } else if (MODO.variante === "real-leyendo") {
+    } else if (MODO.realAccion === "leyendo") {
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Read", detalle: "/home/ana/Proyectos/trama/app/src/hilo/Actividad.tsx" } });
-    } else if (MODO.variante === "real-editando") {
+    } else if (MODO.realAccion === "editando") {
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Edit", detalle: "/home/ana/Proyectos/trama/app/src/hilo/tarjeta-frase.css" } });
     } else {
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle: "npm run check:changed" } });

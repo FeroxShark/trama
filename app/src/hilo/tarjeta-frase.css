@@ -436,7 +436,7 @@
 }
 .caja-zona > .tv [role="status"] > :is(button, div) {
   min-height: max(44px, var(--alto-nav));
-  padding-inline: var(--esp-3);
+  padding-inline: var(--esp-2) var(--esp-3);
   border-radius: var(--radio-isla);
   color: var(--apagado);
   font-size: var(--letra-4);

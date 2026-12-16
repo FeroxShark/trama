@@ -342,10 +342,14 @@ export type Captura = (typeof CAPTURAS)[number];
 const captura = q.get("captura");
 const guion = q.get("guion");
 // `HILOS_VARIANTE=real`: datos con la forma de una barra muy usada (src/datos/fixtures-real.ts).
-// Con `lider-trabajando`, `real-pensando` / `real-leyendo` / `real-editando` fijan los otros estados de la línea viva.
+// Con `lider-trabajando`, `real-pensando` / `real-leyendo` / `real-editando` conservan el mismo marco real y fijan la acción de la línea viva.
 const vReal = q.get("variante");
+const realAccion =
+  captura === "lider-trabajando" && (vReal === "real-pensando" || vReal === "real-leyendo" || vReal === "real-editando")
+    ? (vReal.slice(5) as "pensando" | "leyendo" | "editando")
+    : null;
 const real =
-  (vReal === "real" || (captura === "lider-trabajando" && (vReal === "real-pensando" || vReal === "real-leyendo" || vReal === "real-editando"))) &&
+  (vReal === "real" || realAccion !== null) &&
   (captura === "normal" || captura === "proyectos" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
@@ -360,6 +364,7 @@ export const MODO = {
   // La `normal` real es `lider` por dentro: abre el chat caliente. El PNG sigue llamándose `normal` (lo nombra scripts/captura.sh).
   captura: (CAPTURAS as readonly string[]).includes(captura ?? "") ? ((real && (captura === "normal" || captura === "proyectos") ? "lider" : captura) as Captura) : null,
   real,
+  realAccion,
   /** La captura se puede manejar (clic, teclas): la ventana de `pantalla` (#1869). Una captura común es sólo una foto y no deja tocar nada. */
   interactivo: q.has("interactivo"),
   /** El reloj quieto de las capturas comparadas (`?ahora=`, src/reloj-fijo.ts): sin fase en lo que late. */
@@ -386,7 +391,7 @@ export const MODO = {
    * NVIDIA NIM (`AjustesNvidia.tsx`, en Ajustes > OpenCode): `nim` con la clave guardada y dos modelos prendidos, `nim-falla` donde Probar falla; sin variante, sin clave. `cupos-nim`: Plan y cupos con la tarjeta y la fila de la barra con 25 de 40 pedidos. `cupos-planes`: Plan y cupos con «Tu plan en cada suscripción» y el crédito de Priors a la vista.
    * DeepSeek Harness (`AjustesDsh.tsx`): `dsh` instalado y con la key de OpenCode guardada, `dsh-sin` sin instalar y sin keys, `dsh-falla` donde Instalar falla y DeepSeek rechaza su key; `dsh-menu` (con `modelo`) el selector con los modelos de dsh.
    */
-  variante: q.get("variante"),
+  variante: real ? "real" : vReal,
   /** Fixtures de Estadísticas con pocos datos: lo que se ve los primeros días (`HILOS_POCOS=1`). */
   pocos: q.has("pocos"),
   /** Capturas y mediciones no recuerdan nada entre corridas (ni ancho, ni colapsados, ni leídos). */
