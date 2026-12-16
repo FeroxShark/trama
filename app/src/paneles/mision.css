@@ -47,7 +47,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--esp-3);
-  padding: var(--esp-3) var(--esp-3-5);
+  padding: var(--esp-2-5) var(--esp-3);
 }
 .ms-franja-icono {
   flex: none;
@@ -112,14 +112,18 @@
 .ms-hoja {
   display: flex;
   flex-direction: column;
-  gap: var(--esp-6);
+  gap: var(--esp-3);
   padding: 0 var(--esp-1);
 }
 .ms-sec {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--esp-2-5);
+  gap: var(--esp-1-5);
+}
+.ms-sec + .ms-sec {
+  border-top: 1px solid var(--contorno-isla);
+  padding-top: var(--esp-3);
 }
 .ms-sec > h4 {
   color: var(--txt-1);
@@ -166,20 +170,22 @@
 }
 
 /* --- Tu turno --- */
-.ms-turno {
+.ms-turno,
+.ms-turno-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  color: var(--txt-1);
+}
+.ms-turno-acciones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--esp-1);
   justify-content: space-between;
-  gap: var(--esp-2-5) var(--esp-3);
 }
-.ms-turno-lista {
-  display: flex;
-  min-width: 10rem;
-  flex: 1 1 10rem;
-  flex-direction: column;
-  gap: var(--esp-1-5);
-  color: var(--txt-1);
+.ms-turno-acciones .ms-link {
+  font-size: var(--letra-3);
 }
 .ms-turno-lista li {
   display: flex;
@@ -194,10 +200,7 @@
   color: var(--decision-texto);
 }
 .ms-turno-lista li > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 .ms-turno-mas {
   color: var(--txt-4);
@@ -205,6 +208,8 @@
 }
 .ms .ms-responder {
   margin-left: auto;
+  background: var(--isla-elegida);
+  border-color: var(--borde-caja);
   font-size: var(--letra-4);
   text-align: center;
 }
@@ -257,7 +262,7 @@
   gap: var(--esp-1);
 }
 .ms-barra i {
-  height: 0.4375rem;
+  height: 0.25rem;
   min-width: 0;
   flex: 1;
   border-radius: var(--r-cap);
@@ -319,7 +324,7 @@
   grid-template-columns: 1rem minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--esp-2);
-  padding: var(--esp-1-5) 0;
+  padding: var(--esp-1) 0;
   animation: ms-entra var(--t-smooth) ease-out;
 }
 .ms-tarea > svg {
@@ -367,8 +372,19 @@
 }
 
 /* --- Workers: un renglón en palabras que se despliega con la lista de los que corren --- */
+.ms-equipo {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.ms-equipo .ms-lista-workers {
+  flex: 0 0 100%;
+  min-width: 0;
+}
 .ms .ms-workers {
   display: flex;
+  flex-wrap: wrap;
   min-height: 2rem;
   align-items: center;
   gap: var(--esp-2);
@@ -376,7 +392,7 @@
   border: 0;
   background: none;
   color: var(--txt-2);
-  font-size: var(--letra-5);
+  font-size: var(--letra-3);
 }
 .ms .ms-workers:disabled {
   cursor: default;
@@ -406,7 +422,7 @@
 }
 .ms .ms-worker {
   width: 100%;
-  padding: var(--esp-2) var(--esp-1);
+  padding: var(--esp-1-5) var(--esp-1);
   border: 0;
   border-radius: var(--r-xs);
   background: none;

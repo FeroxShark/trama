@@ -417,7 +417,7 @@ function Contenido({
         {hayTurno ? (
           <section className="ms-sec" aria-labelledby={idTurno}>
             <h4 id={idTurno}>{t("mision.turno")}</h4>
-            <div className="ms-turno isla">
+            <div className="ms-turno">
               <ul className="ms-turno-lista">
                 {turno.visibles.map((x) => (
                   <li key={x.clave}>
@@ -437,15 +437,17 @@ function Contenido({
                 ))}
                 {turno.resto > 0 ? <li className="ms-turno-mas">{t("mision.turno.mas", { n: turno.resto })}</li> : null}
               </ul>
-              <button type="button" className="capsula ms-responder" onClick={irAlChat}>
-                {t("mision.turno.responder")}
-              </button>
+              <div className="ms-turno-acciones">
+                {otras.length ? (
+                  <button type="button" className="ms-link" onClick={() => alVerTablero(new Set(otras.map((p) => p.proyecto.trim())).size > 1 ? TODOS : otras[0]!.proyecto.trim())}>
+                    {t("mision.masPreguntas", { n: otras.length })}
+                  </button>
+                ) : null}
+                <button type="button" className="capsula ms-responder" onClick={irAlChat}>
+                  {t("mision.turno.responder")}
+                </button>
+              </div>
             </div>
-            {otras.length ? (
-              <button type="button" className="ms-link ms-mas" onClick={() => alVerTablero(new Set(otras.map((p) => p.proyecto.trim())).size > 1 ? TODOS : otras[0]!.proyecto.trim())}>
-                {t("mision.masPreguntas", { n: otras.length })}
-              </button>
-            ) : null}
           </section>
         ) : null}
 
@@ -465,7 +467,7 @@ function Contenido({
                   })
                 : tareas.segmentos.map((s, i) => <i key={i} data-s={s} />)}
             </div>
-            <p className="ms-leyenda">
+            {tareas.hechas !== tareas.total ? <p className="ms-leyenda">
               <span data-s="hecho">
                 <Check size={13} strokeWidth={2.4} aria-hidden />
                 {t(tareas.hechas === 1 ? "mision.tareas.hecha" : "mision.tareas.hechas", { n: tareas.hechas })}
@@ -482,7 +484,7 @@ function Contenido({
                   {t(tareas.faltan === 1 ? "mision.tareas.falta" : "mision.tareas.faltan", { n: tareas.faltan })}
                 </span>
               ) : null}
-            </p>
+            </p> : null}
             <ul className="ms-tareas" id={idListaHechas}>
               {pendientes.map((x) => (
                 <FilaTarea key={x.clave} x={x} ahora={ahora} alAbrirHilo={alAbrirHilo} />
@@ -501,7 +503,7 @@ function Contenido({
         ) : null}
 
         {marcha.length + mision.terminados > 0 ? (
-          <section className="ms-sec" aria-labelledby={idWorkers}>
+          <section className="ms-sec ms-equipo" aria-labelledby={idWorkers}>
             <h4 id={idWorkers}>{t("mision.workers")}</h4>
             <button type="button" className="ms-workers" disabled={marcha.length === 0} aria-expanded={marcha.length ? verWorkers : undefined} aria-controls={idListaWorkers} onClick={() => setVerWorkers((v) => !v)}>
               {marcha.length ? (
