@@ -132,6 +132,32 @@ test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; u
   }
 });
 
+test("MCP de Trama: abrir un líder lo deja en auto, en la carpeta del proyecto y a la vista", async () => {
+  const lider = await import("../electron/lider.ts");
+  const { registroProyectos } = await import("../electron/rutas.ts");
+  const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;
+  const registry = registroProyectos();
+  const antes = existsSync(registry) ? readFileSync(registry, "utf8") : null;
+  const ruta = mkdtempSync(path.join(tmp, "abrir-"));
+  mkdirSync(path.dirname(registry), { recursive: true });
+  writeFileSync(registry, JSON.stringify({ projects: [{ name: "abrible", path: ruta }] }));
+  try {
+    await assert.rejects(pedir("lider:abrirAgente", { proyecto: "no-hay", modelo: "claude-sonnet-5-5", mensaje: "x" }), /proyecto desconocido.*Sirven: abrir-/);
+    const r = await pedir("lider:abrirAgente", { proyecto: "abrible", modelo: "claude-sonnet-5-5", mensaje: "hola", nombre: "Abierto" });
+    try {
+      const g = (await lider.lideresApp()).find((l) => l.sid === r.sid)!;
+      assert.deepEqual([g.modo, g.cwd], ["auto", realpathSync(ruta)]);
+      const lista = await pedir("lider:listarAgente", {});
+      assert.ok(lista.some((l: any) => l.sid === r.sid && l.nombre === "Abierto" && l.proyecto === path.basename(ruta).toLowerCase()));
+    } finally {
+      await lider.cerrar(r.sid);
+    }
+  } finally {
+    if (antes === null) rmSync(registry, { force: true });
+    else writeFileSync(registry, antes);
+  }
+});
+
 test("la carcasa de Windows atiende cada canal que el motor le niega a la página en local", () => {
   // windows/src/ventana.js es puro (sin Electron): la carcasa arma su tabla con fakes. Tiene que tener los canales de
   // SOLO_VENTANA_LOCAL, y sólo esos: un canal nuevo de la ventana sin manejador en la carcasa falla acá.

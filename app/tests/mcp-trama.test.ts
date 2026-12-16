@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
-import { atender, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
+import { ancestroWorker, atender, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
 import { encargosRemotos } from "../electron/cli/pa/traspaso.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
@@ -97,7 +97,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });
@@ -433,4 +433,37 @@ test("mandar_mensaje por nombre: el motor lo resuelve y el texto lleva el rótul
   const dos = await herramienta("mandar_mensaje", { sid: SID, lider: "canto", texto: "x" }, () => null);
   assert.equal(dos.fallo, true);
   assert.equal(dos.pedidos.length, 0);
+});
+
+test("abrir_lider: manda al motor el mensaje con rótulo y devuelve el sid; sin datos, con permisos o sin Trama falla", async () => {
+  const args = { proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "arrancá", nombre: "Demo" };
+  const r = await herramienta("abrir_lider", args, () => ({ sid: SID }), { PA_JEFE: "puente" });
+  assert.deepEqual(r.pedidos, [["lider:abrirAgente", [{ proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "Mensaje de puente (por el MCP de Trama):\n\narrancá", nombre: "Demo" }]]]);
+  assert.equal(JSON.parse(r.texto).sid, SID);
+  for (const [a, re] of [[{ ...args, mensaje: " " }, /falta el mensaje/], [{ ...args, modelo: "" }, /faltan/], [{ ...args, modo: "bypassPermissions" }, /nunca en bypass/]] as const) {
+    const m = await herramienta("abrir_lider", a, () => ({ sid: SID }));
+    assert.equal(m.fallo, true);
+    assert.match(m.texto, re);
+    assert.equal(m.pedidos.length, 0);
+  }
+  assert.match((await herramienta("abrir_lider", args, cerrado)).texto, /Trama no está abierta/);
+});
+
+test("abrir_lider: un worker de pa no puede, por su entorno o por el de un proceso de arriba", async () => {
+  const args = { proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "x" };
+  const porEntorno = await herramienta("abrir_lider", args, () => ({ sid: SID }), { PA_WORKER: "1" });
+  assert.match(porEntorno.texto, /un worker de pa no puede/);
+  assert.equal(porEntorno.pedidos.length, 0);
+  const d = { pa: sinPa, motor: async () => assert.fail("no llega al motor"), ancestroWorker: () => true };
+  assert.match(((await atender(llamada("abrir_lider", args), d, {})) as any).result.content[0].text, /un worker de pa no puede/);
+  // `/proc` de mentira: 30 (el CLI) → 20 (con PA_WORKER) → 1.
+  const proc = path.join(raiz, "proc");
+  for (const [pid, padre, env] of [[30, 20, "A=1\0"], [20, 1, "PA_WORKER=1\0"], [40, 1, "PA_WORKER=0\0"]] as const) {
+    mkdirSync(path.join(proc, String(pid)), { recursive: true });
+    writeFileSync(path.join(proc, String(pid), "environ"), env);
+    writeFileSync(path.join(proc, String(pid), "stat"), `${pid} (un (nombre)) S ${padre} 0`);
+  }
+  assert.equal(ancestroWorker(30, proc), true);
+  assert.equal(ancestroWorker(40, proc), false);
+  assert.match(bloqueCodex(S), /env_vars = \["PA_WORKER"\]/);
 });

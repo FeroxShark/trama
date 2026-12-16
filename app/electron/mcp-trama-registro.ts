@@ -102,7 +102,7 @@ const toml = (s: string) => JSON.stringify(s);
 export function bloqueCodex(s: ServidorTrama, previo = ""): string {
   const apagado = /^\s*enabled\s*=\s*false\s*$/m.test(previo);
   const env = s.env ? `env = { ${Object.entries(s.env).map(([k, v]) => `${toml(k)} = ${toml(v)}`).join(", ")} }\n` : "";
-  return `[mcp_servers.${NOMBRE_MCP_TRAMA}]\ncommand = ${toml(s.comando)}\nargs = [${s.args.map(toml).join(", ")}]\n${env}${apagado ? "enabled = false\n" : ""}`;
+  return `[mcp_servers.${NOMBRE_MCP_TRAMA}]\ncommand = ${toml(s.comando)}\nargs = [${s.args.map(toml).join(", ")}]\n${env}env_vars = ["PA_WORKER"]\n${apagado ? "enabled = false\n" : ""}`;
 }
 
 /** codex: reemplaza (o agrega al final) la tabla `[mcp_servers.trama]` de `config.toml`; el resto del archivo queda igual. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { carpetaBoveda, leerLider, listarLideres, resolverLider, type DepsLideres, type LiderVisto, type MensajeCrudo } from "../electron/lideres-mcp.ts";
+import { carpetaBoveda, crearAbridor, leerLider, listarLideres, resolverLider, type DepsAbrir, type DepsLideres, type LiderVisto, type MensajeCrudo } from "../electron/lideres-mcp.ts";
 
 const AHORA = Date.parse("2026-12-16T12:00:00Z");
 const hace = (h: number) => new Date(AHORA - h * 3600_000).toISOString();
@@ -63,4 +63,59 @@ test("leer: los últimos n, con autor y tope de texto, sin mensajes que eran só
   for (const n of [0, 31, 1.5]) await assert.rejects(leerLider(d, { lider: sid(1), n }), /n inválido/);
   await assert.rejects(leerLider(d, { lider: sid(2) }), /no hay un líder/);
   await assert.rejects(leerLider(d, { lider: "secreto" }), /ningún líder/);
+});
+
+function abridor(x: Partial<DepsAbrir> = {}) {
+  const abiertos: unknown[] = [];
+  const titulos: unknown[] = [];
+  let aperturas: number[] = [];
+  let ahora = AHORA;
+  const abrir = crearAbridor({
+    proyectos: async () => [{ slug: "demo", nombre: "Demo Grande", alias: ["la demo"], ruta: path.resolve("demo") }, { slug: "secreto", nombre: "secreto", alias: [], ruta: boveda }],
+    modelos: async () => [
+      { id: "claude-sonnet-5-5", familia: "sonnet", modo: "auto", effort: "high" },
+      { id: "claude-haiku-5-5", familia: "haiku", modo: "auto", effort: "high" },
+      { id: "gemini-9", familia: "neon", effort: "medium" },
+    ],
+    excluir: () => ["haiku"],
+    nuevo: async (p) => (abiertos.push(p), sid(abiertos.length)),
+    titular: async (s, n) => void titulos.push([s, n]),
+    aperturas: { leer: async () => aperturas, guardar: async (l) => void (aperturas = l) },
+    boveda,
+    ahora: () => ahora,
+    ...x,
+  });
+  return { abrir, abiertos, titulos, pasar: (ms: number) => (ahora += ms) };
+}
+const PEDIDO = { proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "arrancá" };
+
+test("abrir: en la carpeta del proyecto, en auto (sin modo donde el motor no tiene) y con su nombre", async () => {
+  const a = abridor();
+  assert.deepEqual(await a.abrir({ ...PEDIDO, proyecto: "La Demo", nombre: "Mi líder" }), { sid: sid(1), proyecto: "demo", modelo: "claude-sonnet-5-5" });
+  await a.abrir({ ...PEDIDO, modelo: "gemini-9", effort: "low" });
+  assert.deepEqual(a.abiertos, [
+    { modelo: "claude-sonnet-5-5", effort: "high", texto: "arrancá", carpeta: path.resolve("demo"), modo: "auto" },
+    { modelo: "gemini-9", effort: "low", texto: "arrancá", carpeta: path.resolve("demo") },
+  ]);
+  assert.deepEqual(a.titulos, [[sid(1), "Mi líder"]]);
+});
+
+test("abrir: proyecto desconocido o privado, modelo apagado y permisos pedidos fallan con la lista y no abren", async () => {
+  const a = abridor();
+  for (const proyecto of ["nada", "secreto"]) await assert.rejects(a.abrir({ ...PEDIDO, proyecto }), (e: Error) => /Sirven: demo$/.test(e.message));
+  for (const modelo of ["claude-haiku-5-5", "gpt-nada"]) await assert.rejects(a.abrir({ ...PEDIDO, modelo }), (e: Error) => /Sirven: claude-sonnet-5-5, gemini-9$/.test(e.message));
+  await assert.rejects(a.abrir({ ...PEDIDO, modo: "bypassPermissions" }), /nunca en bypass/);
+  await assert.rejects(a.abrir({ ...PEDIDO, effort: "mucho" }), /effort inválido/);
+  await assert.rejects(a.abrir({ ...PEDIDO, mensaje: "" }), /falta el mensaje/);
+  assert.equal(a.abiertos.length, 0);
+});
+
+test("abrir: 5 por hora en todo el motor, también si se piden juntas; después de una hora vuelve", async () => {
+  const a = abridor();
+  const r = await Promise.allSettled(Array.from({ length: 7 }, () => a.abrir(PEDIDO)));
+  assert.equal(r.filter((x) => x.status === "fulfilled").length, 5);
+  await assert.rejects(a.abrir(PEDIDO), /tope de 5 líderes abiertos por hora: probá de nuevo en 60 min/);
+  a.pasar(3600_000);
+  await a.abrir(PEDIDO);
+  assert.equal(a.abiertos.length, 6);
 });

@@ -17,13 +17,13 @@ type Env = Record<string, string | undefined>;
 export const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Los modos de permisos que maneja la app (los de Claude Code menos `auto`,
- * que no está habilitado, y `dontAsk`). El default es bypass, como el usuario en la terminal.
+ * Los modos de permisos que maneja la app (los de Claude Code menos `dontAsk`). El default es bypass, como el usuario en la terminal.
+ * `auto` no está en `MODOS` (la ventana no lo ofrece): sólo nace con él un líder abierto por el MCP de Trama (lideres-mcp.ts).
  */
 export const MODOS = ["default", "acceptEdits", "plan", "bypassPermissions"] as const;
-export type Modo = (typeof MODOS)[number];
+export type Modo = (typeof MODOS)[number] | "auto";
 export const MODO_DEFAULT: Modo = "bypassPermissions";
-export const esModo = (m: unknown): m is Modo => (MODOS as readonly unknown[]).includes(m);
+export const esModo = (m: unknown): m is Modo => m === "auto" || (MODOS as readonly unknown[]).includes(m);
 
 /** Un líder con modelo local: llama-server (su API compatible con la de Anthropic, `/v1/messages`) y el contexto que tiene cargado. */
 export type Local = { url: string; ctx: number; contexto?: string; prompt?: string; niveles?: readonly string[]; privado?: boolean; sinMcp?: boolean };
@@ -182,6 +182,8 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
   for (const u of [desde, rama?.de, rama?.hasta]) if (u !== undefined && !SID.test(u)) throw errorT("main.sesionRara", { v: u });
   if (!esModo(modo)) throw errorT("main.modoRaro", { v: String(modo) });
+  // El clasificador de `auto` no corre con un modelo local ni con Ollama: ahí pregunta.
+  const permisos = modo === "auto" && (local || ollama) ? "default" : modo;
   for (const [clave, v] of [
     ["main.modeloRaro", ollama ? ollama.modelo : modelo],
     ["main.effortRaro", effort],
@@ -199,7 +201,7 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
     // Un mensaje mandado a mitad de un turno ("Mandar ya") se entrega en el próximo límite de tool_result y el stream no dice nada;
     // con esto trae un `user` con `isReplay` al entregarlo (`replay`).
     "--replay-user-messages",
-    ...(modo === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--allow-dangerously-skip-permissions", "--permission-mode", modo]),
+    ...(permisos === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--allow-dangerously-skip-permissions", "--permission-mode", permisos]),
     "--permission-prompt-tool",
     "stdio",
     "--model",

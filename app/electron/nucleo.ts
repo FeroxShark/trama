@@ -94,7 +94,7 @@ import { crearAvisosWorker, REVISAR_MS } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
-import { destinos, real, registro, rutasDeBarra, slugsPorNombre } from "./registro.js";
+import { destinos, real, registro, rutasDeBarra, slugsPorNombre, vivosDe as proyectosVivos } from "./registro.js";
 import { estadoHilos, homeDe, indiceMemoria, plataformaActual, registroProyectos } from "./rutas.ts";
 import { capacidades, hayAgy, hayDsh } from "./capacidades.js";
 import { estadoDsh, instalarDsh, probarProveedor } from "./dsh-ajustes.ts";
@@ -128,6 +128,8 @@ import { esLoopback, modoLocal } from "./modo-local.js";
 import { DIR, leerStatusline, SESIONES, type Statusline } from "./statusline.js";
 import * as tablero from "./tablero.js";
 import * as lideresMcp from "./lideres-mcp.ts";
+import { familiaClaude } from "./reparto-claude.ts";
+import { leerCodexModelos } from "./cli/codex-modelos.ts";
 import { proximoReinicio } from "./uso.ts";
 import { log, silencio } from "./log.js";
 import { privadoAbierta } from "./privado/estado.ts";
@@ -2479,6 +2481,38 @@ export function armarNucleo() {
   };
   manejar("lider:listarAgente", (_e, x: { proyecto?: unknown; todos?: unknown }) => lideresMcp.listarLideres(depsLideres, x ?? {}));
   manejar("lider:leerAgente", (_e, x: { lider?: unknown; n?: unknown }) => lideresMcp.leerLider(depsLideres, x ?? {}));
+  // Abrir un líder desde el MCP de Trama: el mismo camino que `lider:nuevo`, con proyecto del registry, modelo prendido y sin bypass.
+  const APERTURAS = path.join(ESTADO, "aperturas-mcp.json");
+  const abrirAgente = lideresMcp.crearAbridor({
+    proyectos: async () => proyectosVivos(await registro()),
+    modelos: async () => {
+      const esfuerzos = (await leerPreferencias()).effort;
+      const de = (id: string, familia: string, modo?: "auto" | "default", effort = "medium") => ({ id, familia, ...(modo ? { modo } : {}), effort: esfuerzos[id] || effort });
+      const claude = [...new Set([...(modelosClaudeCuenta() ?? []).map((m) => m.id), "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])];
+      const gemini = hayAgy() ? ((await agyOfrecidos()) ?? []) : [];
+      const cfg = modelosConfig();
+      return [
+        ...claude.map((id) => de(id, familiaClaude(id), "auto", "high")),
+        ...leerCodexModelos().map((m) => de(`codex:${m.slug}`, "codex", "default")),
+        ...gemini.map((m) => de(m.id, /^gemini-[\d.]+-([a-z]+)/.exec(m.id)?.[1] ?? "")),
+        ...modelosOpencode().map((m) => de(`opencode:${m}`, "opencode")),
+        ...[...vistaLocales(), ...(cfg?.locales ?? [])].map((m) => de(m.id, "local", "default")),
+      ];
+    },
+    excluir: excluirGuardado,
+    nuevo: (x) => lider.nuevo(x),
+    titular: async (sid, nombre) => {
+      await nombresChats.titulo(sid, nombre);
+      void avisarSl().catch(silencio("nombres"));
+    },
+    aperturas: {
+      leer: () => readFile(APERTURAS, "utf8").then((t) => (JSON.parse(t) as number[]).filter(Number.isFinite), () => []),
+      guardar: (l) => escribirAtomico(APERTURAS, JSON.stringify(l)),
+    },
+    boveda: depsLideres.boveda,
+    ahora: () => Date.now(),
+  });
+  manejar("lider:abrirAgente", (_e, x: Parameters<typeof abrirAgente>[0]) => abrirAgente(x ?? {}));
   manejar("lider:colaQuitar", (_e, x: { sid: string; id: number }) => cola.quitar(String(x?.sid), Number(x?.id)));
   manejar("lider:colaEditar", (_e, x: { sid: string; id: number; texto: string; sinImagenes?: unknown }) => {
     const sin = Array.isArray(x?.sinImagenes) ? x.sinImagenes.filter((k): k is number => Number.isInteger(k)) : [];

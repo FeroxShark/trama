@@ -3,6 +3,7 @@
 // Privado: los chats de la bóveda no están en `lideres.json`; además se descarta todo líder cuya carpeta caiga dentro de ella.
 // No importa nada de `privado/`.
 import path from "node:path";
+import { reglaDeExcluir } from "./reparto-claude.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -131,4 +132,69 @@ export async function leerLider(d: DepsLideres, x: { lider?: unknown; n?: unknow
   if (!Number.isInteger(n) || n < 1 || n > LEER_TOPE) throw new Error(`n inválido: tiene que ser un número entero de 1 a ${LEER_TOPE}`);
   const l = await resolverLider(d, x.lider);
   return { sid: l.sid, nombre: l.nombre, proyecto: l.proyecto, mensajes: mensajesDichos(await d.mensajes(l.sid)).slice(-n) };
+}
+
+// ---------------------------------------------------------------- abrir
+
+export const TOPE_APERTURAS = 5;
+export const VENTANA_APERTURAS_MS = 3600_000;
+const EFFORTS = ["off", "low", "medium", "high", "xhigh", "max"];
+
+/** Un modelo con el que se puede abrir. `familia`: la de `excluir`. `modo`: el de permisos con que nace; sin él, ese motor no tiene modos. */
+export type ModeloAbrible = { id: string; familia: string; modo?: "auto" | "default"; effort: string };
+
+export type DepsAbrir = {
+  proyectos(): Promise<{ slug: string; nombre: string; alias: string[]; ruta: string }[]>;
+  modelos(): Promise<ModeloAbrible[]>;
+  /** Las reglas de Ajustes > Modelos que apagan modelos. */
+  excluir(): string[];
+  /** El mismo camino que `lider:nuevo`. */
+  nuevo(x: { modelo: string; effort: string; texto: string; modo?: string; carpeta: string }): Promise<string>;
+  titular(sid: string, nombre: string): Promise<void>;
+  /** Cuándo se abrió cada uno (epoch ms), en disco: el tope es del motor entero y sobrevive a un reinicio. */
+  aperturas: { leer(): Promise<number[]>; guardar(l: number[]): Promise<void> };
+  boveda: string;
+  ahora(): number;
+};
+
+export function crearAbridor(d: DepsAbrir) {
+  let cola: Promise<unknown> = Promise.resolve();
+  // De a una: dos pedidos juntos no pasan los dos por el último lugar del tope.
+  const enFila = <T>(f: () => Promise<T>): Promise<T> => {
+    const r = cola.then(f, f);
+    cola = r.catch(() => {});
+    return r;
+  };
+  return (x: { proyecto?: unknown; modelo?: unknown; mensaje?: unknown; effort?: unknown; nombre?: unknown; modo?: unknown; permisos?: unknown }) =>
+    enFila(async () => {
+      const t = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+      if (x.modo !== undefined || x.permisos !== undefined) throw new Error("los permisos no se eligen: el líder nace en modo auto (o el de la app sin preguntar nada de más), nunca en bypass");
+      const mensaje = t(x.mensaje);
+      if (!mensaje) throw new Error("falta el mensaje");
+
+      const proyectos = (await d.proyectos()).filter((p) => !enBoveda(p.ruta, d.boveda));
+      const pedido = plano(t(x.proyecto));
+      const proyecto = proyectos.find((p) => plano(p.slug) === pedido || plano(p.nombre) === pedido) ?? proyectos.find((p) => p.alias.some((a) => plano(a) === pedido));
+      if (!pedido || !proyecto) throw new Error(`proyecto desconocido: «${t(x.proyecto).slice(0, 60)}». Sirven: ${proyectos.map((p) => p.slug).join(", ") || "ninguno (el registry está vacío)"}`);
+
+      const reglas = d.excluir();
+      const prendidos = (await d.modelos()).filter((m) => !reglaDeExcluir(reglas, m.id, m.familia));
+      const modelo = prendidos.find((m) => m.id === t(x.modelo));
+      if (!modelo) throw new Error(`modelo desconocido o apagado en Ajustes: «${t(x.modelo).slice(0, 60)}». Sirven: ${prendidos.map((m) => m.id).join(", ")}`);
+      const effort = t(x.effort) || modelo.effort;
+      if (!EFFORTS.includes(effort)) throw new Error(`effort inválido: «${effort.slice(0, 20)}». Sirven: ${EFFORTS.join(", ")}`);
+
+      const ahora = d.ahora();
+      const recientes = (await d.aperturas.leer()).filter((h) => ahora - h < VENTANA_APERTURAS_MS);
+      if (recientes.length >= TOPE_APERTURAS) {
+        const min = Math.ceil((Math.min(...recientes) + VENTANA_APERTURAS_MS - ahora) / 60_000);
+        throw new Error(`tope de ${TOPE_APERTURAS} líderes abiertos por hora: probá de nuevo en ${min} min`);
+      }
+      // El lugar se anota antes de abrir: si la apertura falla a medias, no queda un líder sin contar.
+      await d.aperturas.guardar([...recientes, ahora]);
+      const sid = await d.nuevo({ modelo: modelo.id, effort, texto: mensaje, carpeta: proyecto.ruta, ...(modelo.modo ? { modo: modelo.modo } : {}) });
+      const nombre = t(x.nombre);
+      if (nombre) await d.titular(sid, nombre);
+      return { sid, proyecto: proyecto.slug, modelo: modelo.id };
+    });
 }

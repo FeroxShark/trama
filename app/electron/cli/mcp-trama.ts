@@ -6,6 +6,7 @@
 // Uso: `node mcp-trama.js` (lo lanza el motor; a mano no sirve de nada). Lo prueba tests/mcp-trama.test.ts con un `pa` de mentira.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
@@ -22,6 +23,8 @@ const PROTOCOLOS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 /** Lo de afuera: correr `pa` y pedirle algo al motor. Los tests lo cambian. */
 export type Deps = {
+  /** ¿Algún proceso de arriba es un worker de pa? (para un motor que no le pasa el entorno al MCP). */
+  ancestroWorker?(): boolean;
   pa(args: string[], ms: number): Promise<{ rc: number; out: string; err: string }>;
   motor(canal: string, args: unknown[]): Promise<unknown>;
 };
@@ -47,6 +50,23 @@ export function paReal(env: Env = process.env): Deps["pa"] {
         resolve({ rc: rc ?? 1, out, err });
       });
     });
+}
+
+/**
+ * ¿Lo lanzó un worker de pa? Sólo Linux (`/proc`): mira `PA_WORKER` en los tres procesos de arriba (el motor y sus envoltorios). Codex
+ * no le pasa todo el entorno a un MCP; en Windows alcanza con el `env_vars` de su config.
+ */
+export function ancestroWorker(pid = process.ppid, proc = "/proc"): boolean {
+  for (let p = pid, i = 0; p > 1 && i < 3; i++) {
+    try {
+      if (readFileSync(`${proc}/${p}/environ`, "utf8").split("\0").includes("PA_WORKER=1")) return true;
+      const st = readFileSync(`${proc}/${p}/stat`, "utf8");
+      p = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 /** Un pedido al motor de Trama por su socket local (el mismo `/rpc` que la ventana: electron/remoto.ts). */
@@ -186,6 +206,22 @@ export const HERRAMIENTAS = [
         n: { type: "number", minimum: 1, maximum: 30, default: 6, description: "Cuántos mensajes (default 6, máximo 30)." },
       },
       required: ["lider"],
+    },
+  },
+  {
+    name: "abrir_lider",
+    description:
+      "Abre un líder nuevo en Trama (aparece en la ventana como cualquier otro) con su primer mensaje y devuelve el sid. Nace con permisos en modo auto, nunca bypass. Como mucho 5 por hora; un worker de pa no puede usarla. Necesita Trama abierta.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        proyecto: { type: "string", description: "El proyecto (slug o nombre del registry de pa)." },
+        modelo: { type: "string", description: "El id del modelo (p. ej. claude-sonnet-5-5). Si no sirve, el error lista los que sí." },
+        mensaje: { type: "string", description: "El primer mensaje: qué tiene que hacer." },
+        effort: { type: "string", description: "Opcional: el esfuerzo (low, medium, high, xhigh, max)." },
+        nombre: { type: "string", description: "Opcional: el nombre con que se ve en la barra." },
+      },
+      required: ["proyecto", "modelo", "mensaje"],
     },
   },
   {
@@ -463,6 +499,20 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!lider) falla("falta el líder (sid o nombre)");
     return JSON.stringify(await d.motor("lider:leerAgente", [{ lider, ...(a.n === undefined ? {} : { n: a.n }) }]));
   }
+  if (nombre === "abrir_lider") {
+    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no puede abrir líderes: pedilo en tu resultado y que lo decida el líder");
+    if (a.modo !== undefined || a.permisos !== undefined) falla("los permisos no se eligen: el líder nace en modo auto, nunca en bypass");
+    const proyecto = texto(a.proyecto);
+    const modelo = texto(a.modelo);
+    const mensaje = typeof a.mensaje === "string" ? a.mensaje.trim() : "";
+    if (!proyecto || !modelo) falla("faltan el proyecto y el modelo");
+    if (!mensaje) falla("falta el mensaje");
+    const effort = texto(a.effort);
+    const titulo = texto(a.nombre);
+    const r = (await d.motor("lider:abrirAgente", [{ proyecto, modelo, mensaje: conRotulo(mensaje, env), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) }])) as J | null;
+    if (typeof r?.sid !== "string") falla("Trama no devolvió el sid del líder nuevo");
+    return JSON.stringify(r);
+  }
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);
     const cuerpo = typeof a.texto === "string" ? a.texto.trim() : "";
@@ -511,7 +561,7 @@ export async function atender(m: Pedido, d: Deps, env: Env = process.env): Promi
         protocolVersion: PROTOCOLOS.includes(pedido) ? pedido : PROTOCOLOS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "trama", version: VERSION_MCP },
-        instructions: "Trama: lanzar workers de pa, ver su estado, buscar en el historial de hilos, dejarle un mensaje a otro líder y encargar tareas al orquestador.",
+        instructions: "Trama: lanzar workers de pa, ver su estado, buscar en el historial de hilos, listar, leer y abrir líderes, dejarle un mensaje a otro líder y encargar tareas al orquestador.",
       });
     }
     case "ping":
@@ -561,5 +611,5 @@ export function servir(entrada: NodeJS.ReadableStream, salida: (linea: string) =
 }
 
 if (esPrincipal(import.meta.url)) {
-  await servir(process.stdin, (l) => process.stdout.write(l + "\n"), { pa: paReal(), motor: motorReal() });
+  await servir(process.stdin, (l) => process.stdout.write(l + "\n"), { pa: paReal(), motor: motorReal(), ancestroWorker });
 }
