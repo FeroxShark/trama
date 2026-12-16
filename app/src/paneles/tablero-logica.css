@@ -939,7 +939,12 @@ button.tb-pr:hover {
   /* Dos renglones: las vistas y el filtro; debajo, el buscador y la cuenta. */
   .tb-barra .tb-buscar {
     max-width: none;
-    flex: 1 1 8rem;
+    flex: 1 1 13rem;
+  }
+  /* La confirmación de «Iniciar» no puede dejar sin alto a las columnas (y cortar la plegada): se desplaza ella. */
+  .tb-ini {
+    max-height: 30dvh;
+    overflow-y: auto;
   }
   .tb-filtro {
     position: static;

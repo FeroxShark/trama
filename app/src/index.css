@@ -3758,6 +3758,12 @@ html[data-titulo-nativo] #root::after {
   scrollbar-width: thin;
   scrollbar-color: var(--borde-3) transparent;
 }
+/* En una ventana baja el plan (que ya se desplaza) cede alto: si no, los controles de la caja quedaban fuera de la pantalla. */
+@media (max-height: 50rem) {
+  .pide-plan {
+    max-height: min(12rem, 18vh);
+  }
+}
 .pide-detalle {
   margin: 0;
   overflow-x: auto;
@@ -3768,6 +3774,7 @@ html[data-titulo-nativo] #root::after {
 }
 .pide-b {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--esp-2);
 }
 .pide-nota {
