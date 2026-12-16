@@ -353,14 +353,18 @@
   max-width: none;
   max-height: none;
   overflow: visible;
-  margin-top: var(--esp-3);
-  padding: var(--esp-3) 0 0;
-  border-top: 1px solid var(--contorno-isla);
+  margin-top: var(--esp-2);
+  padding: 0;
   border-radius: 0;
   background: none;
   backdrop-filter: none;
   box-shadow: none;
   cursor: auto;
+}
+/* Desplegado en el lugar, el detalle reemplaza al resumen: ni el título ni las filas se repiten. */
+.ms-bloque:has(> .ms-tarjeta[data-en-lugar]:not([hidden])) > :not(h4, .ms-tarjeta),
+.ms-tarjeta[data-en-lugar] .ms-sec > h4 {
+  display: none;
 }
 @keyframes ms-tarjeta-entra {
   from {
@@ -837,7 +841,7 @@
   }
 }
 /* Más bajo todavía: cada worker en un renglón (el modelo queda en la tarjeta). */
-@container ms-cuerpo (max-height: 36rem) {
+@container ms-cuerpo (max-height: 32rem) {
   .ms-res-worker:not([data-s="cola"]) > .marca-modelo {
     display: none;
   }
