@@ -15,6 +15,7 @@ import { abrirAtajos } from "./Atajos";
 import { abrirBienvenida } from "./Bienvenida";
 import { abrirMaquinas } from "./Maquinas";
 import { BarraGuardar, Celular } from "./AjustesEditar";
+import { AjustesSinContestar } from "./AjustesSinContestar";
 import { AjustesCuentas } from "./AjustesCuentas";
 import { AjustesModelos } from "./AjustesModelos";
 import { Compactar } from "./AjustesCompactar";
@@ -281,6 +282,7 @@ export function Ajustes() {
           />
         </div>
       </Dato>
+      <AjustesSinContestar Dato={Dato} />
       <Dato nombre="ajustes.avisarWorkers" que="ajustes.avisarWorkersQue" icono={<IcAviso {...ICONO} />}>
         <div className="pn-sel">
           <Selector

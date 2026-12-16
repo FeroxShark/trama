@@ -123,7 +123,7 @@ export type Mirado = {
 export type Fuentes = {
   lideres: () => Promise<readonly { sid: string; rol?: string }[]>;
   barra: (sid: string) => Promise<{ lider: string; proyecto: string; cacheVence: number | null } | null>;
-  ocupado: (sid: string) => boolean;
+  ocupado: (sid: string) => boolean | Promise<boolean>;
   workers: (sid: string) => Promise<number | null>;
   subagentes: (sid: string) => Promise<boolean>;
   cola: (sid: string) => boolean;
@@ -144,7 +144,7 @@ export async function mirarLider(f: Fuentes, sid: string): Promise<Mirado | null
   const ultimo = mensajes.findLast((m) => m.texto?.trim() && (m.rol === "assistant" || m.rol === "user"));
   return {
     ...barra,
-    ocupado: f.ocupado(sid),
+    ocupado: await f.ocupado(sid),
     workers: await f.workers(sid),
     fondo: f.conProceso(sid) && (fondoAbierto(mensajes) || (await f.subagentes(sid))),
     cola: f.cola(sid),

@@ -27,7 +27,7 @@ import { comandosGpu, estadoJuego, evaluarGuardiaGpu } from "./memoria-gpu.ts";
 import { buscarHibrido } from "./memoria-hibrida.ts";
 import { crearServicioMemoria, type ServicioMemoria } from "./memoria-servicio.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat as statArchivo } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -55,7 +55,7 @@ import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
-import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias } from "./preferencias.js";
+import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias, guardarSinContestar, sinContestarGuardado } from "./preferencias.js";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
 import { aplicarLimpieza, pasadaAutomatica, programarPasadas, verLimpieza } from "./limpieza-pa.js";
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
@@ -90,6 +90,7 @@ import { crearCola, entroEn } from "./cola.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
 import { crearEspera } from "./espera.js";
+import { crearSinContestar, enviarAlPanel, mirarLider, origenDe, type Fuentes } from "./sin-contestar.ts";
 import { crearAvisosWorker, REVISAR_MS } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
@@ -425,6 +426,58 @@ const respaldoDeCola = async (motivo: "ilegible" | "version") => {
   if (r.ok) log.escribir("info", "cola", `respaldo de la cola (${r.motivo}): ${r.archivo}`);
   else if (r.porque === "noSePudo") log.escribir("aviso", "cola", `no pude respaldar la cola (${r.motivo})`);
 };
+// El aviso de «sin contestar» (sin-contestar.ts): al panel del celular, sin ningún modelo. Lo guardado sobrevive a un reinicio.
+const ARCHIVO_SIN_CONTESTAR = path.join(ESTADO, "sin-contestar.json");
+const FUENTES_SIN_CONTESTAR: Fuentes = {
+  lideres: () => lider.lideresApp(),
+  barra: async (sid) => {
+    const l = (await leerStatusline()).lideres.lideres.find((x) => x.id === sid);
+    if (!l) return null;
+    // La carpeta como en la barra: lo movido a mano, la de sus workers, la de su primer mensaje y recién la de donde corre.
+    const aMano = (await nombresChats.leer()).proyectos[sid];
+    const deWorkers = (ultimosHilos as readonly { jefe_id?: unknown; proyecto?: unknown }[]).findLast((h) => h.jefe_id === sid)?.proyecto;
+    return { lider: l.nombre || lider.nombreDe(sid) || sid.slice(0, 8), proyecto: aMano || (typeof deWorkers === "string" && deWorkers) || l.inferido || l.proyecto, cacheVence: l.cache_vence ?? null };
+  },
+  ocupado: async (sid) => ["ocupado", "terminalOcupada"].includes(await lider.disponible(sid)),
+  workers: async (sid) => {
+    const l = await leerHilos().catch(() => null);
+    const datos = l && "datos" in l ? (l.datos as { version?: unknown; hilos?: unknown }) : null;
+    if (datos?.version !== 1 || !Array.isArray(datos.hilos)) return null;
+    // Más los encargados a otra máquina que no terminaron.
+    const r = (await cableadoWorkers?.local({ op: "encargos", jefe: sid })) as { valor?: { estado?: string }[] } | undefined;
+    const remotos = (r?.valor ?? []).filter((e) => !["terminado", "rechazado", "cancelado", "cortado"].includes(String(e.estado))).length;
+    return workersEsperados(datos.hilos as readonly { estado?: unknown; en_cola?: unknown; jefe_id?: unknown }[], [sid]) + remotos;
+  },
+  subagentes: async (sid) => ((await subagentes.leer())[sid] ?? []).some((u) => u.estado === "corriendo"),
+  cola: (sid) => cola.lista(sid).length > 0 || cola.camino(sid).length > 0,
+  mensajes: async (sid) => (await lider.conversacionLider({ sid, n: 200 })).mensajes as Awaited<ReturnType<Fuentes["mensajes"]>>,
+  conProceso: (sid) => lider.seleccionDe(sid) !== null,
+};
+/** Una batería propia (Linux): para decir si el aviso sale de la laptop. En Windows lo dice el nombre de la máquina. */
+const conBateria = () => {
+  try {
+    return readdirSync("/sys/class/power_supply").some((n) => n.startsWith("BAT"));
+  } catch {
+    return false;
+  }
+};
+const sinContestar = crearSinContestar({
+  ahora: () => Date.now(),
+  poner: (ms, fn) => setTimeout(fn, ms).unref(),
+  soltar: (h) => clearTimeout(h as NodeJS.Timeout),
+  config: () => sinContestarGuardado(),
+  mirar: async (sid) => {
+    await leerCola();
+    return mirarLider(FUENTES_SIN_CONTESTAR, sid);
+  },
+  enviar: (panel, aviso) => enviarAlPanel(panel, aviso),
+  origen: () => {
+    const c = leerMaquinas(ARCHIVO_MAQUINAS);
+    return origenDe(["error" in c ? "" : `${c.esta} ${c.nombre ?? ""}`, os.hostname()], conBateria());
+  },
+  guardar: (json) => void escribirAtomico(ARCHIVO_SIN_CONTESTAR, json).catch(silencio("sin-contestar")),
+  log: (linea) => log.escribir("aviso", "sin-contestar", linea),
+});
 const cola = crearCola({
   disponible: async (sid) => (saliendo ? "ocupado" : lider.disponible(sid)),
   traer: (sid, x, cortar) => lider.traer({ sid, modelo: x.modelo, effort: x.effort, nombre: x.nombre, modo: x.modo, cortar }),
@@ -453,7 +506,12 @@ const cola = crearCola({
   },
   // «Cortar y enviar ahora» con un líder de la app: se para el turno; al terminar (el evento `estado`) la cola sigue sola.
   cortar: (sid) => lider.parar(sid),
-  avisar: (a) => (movio(a.sid), enviar("lider:cola", a)),
+  avisar: (a) => {
+    movio(a.sid);
+    // Entró un mensaje para ese líder: ya no hay nada sin contestar.
+    if (a.lista.length) sinContestar.cancelar(a.sid);
+    enviar("lider:cola", a);
+  },
   // Los avisos de workers que llevaba un mensaje: entregados sólo cuando de verdad salió (avisos-pendientes.ts).
   salida: (sid, claves, que) => avisosL.salida(sid, claves, que),
 });
@@ -1644,6 +1702,8 @@ export function armarNucleo() {
     pc?.cerrar();
   });
   alSalir(() => subagentes.cerrar());
+  void readFile(ARCHIVO_SIN_CONTESTAR, "utf8").then(sinContestar.cargar, () => {});
+  alSalir(() => sinContestar.parar());
   manejarMemoria();
   armarMemoria();
   alSalir(() => void cerrarMemoria().catch(silencio("memoria")));
@@ -2195,6 +2255,11 @@ export function armarNucleo() {
   manejar("preferencias:apariencia", (_e, a: unknown) => guardarApariencia(a));
   manejar("preferencias:tiernos", (_e, si: unknown) => guardarTiernos(si));
   manejar("preferencias:avisarEspera", (_e, si: unknown) => guardarAvisarEspera(si));
+  manejar("preferencias:sinContestar", async (_e, x: unknown) => {
+    const c = await guardarSinContestar(x);
+    await sinContestar.reprogramar();
+    return c;
+  });
   manejar("preferencias:vidrio", (_e, si: unknown) => guardarVidrio(si));
   manejar("preferencias:avisarWorkers", (_e, si: unknown) => guardarAvisarWorkers(si));
   manejar("preferencias:terminalAgentes", (_e, t: unknown) => guardarTerminalAgentes(t));
@@ -2230,6 +2295,10 @@ export function armarNucleo() {
   lider.alEvento((sid, e) => {
     movio(sid);
     enviar("lider:evento", { sid, e });
+    // El reloj del aviso «sin contestar»: arranca al terminar el turno o al quedar una pregunta, y se corta con otro turno.
+    if (e.tipo === "fin") sinContestar.termino(sid);
+    if (e.tipo === "permiso") sinContestar.pregunto(sid, e.preguntas?.map((q) => q.question).join(" ") ?? null);
+    if (e.tipo === "permisoFuera" || (e.tipo === "estado" && e.ocupado)) sinContestar.cancelar(sid);
     if (e.tipo === "aviso" && e.aviso.clase === "limite" && !e.aviso.cierre) revisarCierrePronto();
     // Terminó el turno de un chat que cerraba por cupo: la tarjeta pasa de «Cerrando…» a «cerré en este punto».
     if (e.tipo === "estado" || e.tipo === "salio") cierreChats.revisar();
@@ -2265,6 +2334,7 @@ export function armarNucleo() {
   manejar("lider:cierres", () => cierreChats.lista());
   manejar("lider:cierreRetomar", (_e, x: { sid: string; on: boolean }) => cierreChats.ponerRetomar(String(x?.sid), x?.on === true));
   manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown }) => {
+    sinContestar.cancelar(String(x?.sid));
     cierreChats.duenoEscribio(String(x?.sid));
     verEspera(String(x?.sid));
     return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar });
@@ -2277,6 +2347,7 @@ export function armarNucleo() {
   });
   // Editar y Volver acá: seguir desde un mensaje anterior de la conversación (`lider.rebobinar`); Ramificar: un líder nuevo hasta ese mensaje.
   manejar("lider:rebobinar", (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }) => {
+    sinContestar.cancelar(String(x?.sid));
     verEspera(String(x?.sid));
     return lider.rebobinar({ sid: x?.sid, uuid: x?.uuid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, previa: x?.previa });
   });
@@ -2379,13 +2450,15 @@ export function armarNucleo() {
     cierreChats.revisarIdentidad(sid, identidadParaCierre(sid, await lider.lideresApp()));
   });
   manejar("lider:extras", (_e, x: { sid: string; ultracode?: unknown; fast?: unknown }) => lider.cambiarExtras(String(x?.sid), { ultracode: x?.ultracode, fast: x?.fast }));
-  manejar("lider:permiso", (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) =>
-    lider.responderPermiso(String(x?.sid), String(x?.id), {
+  manejar("lider:permiso", (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
+    // Contestó el pedido: no queda nada sin contestar (el fin del turno vuelve a armar el reloj).
+    sinContestar.cancelar(String(x?.sid));
+    return lider.responderPermiso(String(x?.sid), String(x?.id), {
       ok: x?.ok === true,
       mensaje: typeof x?.mensaje === "string" ? x.mensaje : undefined,
       respuestas: x?.respuestas,
-    }),
-  );
+    });
+  });
   manejar("lider:pendientes", (_e, sid: string) => lider.pendientes(String(sid)));
   manejar("lider:comandos", () => lider.comandosConocidos());
   manejar("lider:estilos", () => lider.estilosConocidos());
@@ -2409,6 +2482,7 @@ export function armarNucleo() {
   // Una imagen pegada, a su archivo por hash (una vez por imagen): devuelve el hash y la foto guarda sólo la referencia.
   manejar("borradores:imagen", (_e, tipo: unknown, datos: unknown) => borradores.guardarImagen(tipo, datos));
   manejar("lider:cerrar", async (_e, sid: string, motivo?: unknown) => {
+    sinContestar.cancelar(String(sid));
     await cerrarLiderConCola(String(sid), motivo, { cerrar: lider.cerrar, vaciar: cola.vaciar });
     // Queda anotado cómo salió (archivado o cerrado) para el historial de chats; un fallo del registro no frena el cierre.
     await cierres.anotar(String(sid), motivo).catch(silencio("historial-chats"));
@@ -2424,6 +2498,7 @@ export function armarNucleo() {
   });
   // La cola: encolar, sacar, editar, ordenar, frenar su salida un rato, lo que hay (una vista que recién abre) y "ahora" (reintentar, o cortar el turno y que siga).
   manejar("lider:encolar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string }) => {
+    sinContestar.cancelar(String(x?.sid));
     const { sid, item } = lider.paraCola(x ?? {});
     cierreChats.duenoEscribio(sid);
     verEspera(sid);
@@ -2450,6 +2525,7 @@ export function armarNucleo() {
     verEspera(sid);
     await leerCola();
     cola.encolar(sid, item);
+    sinContestar.cancelar(sid);
     return { sid, nombre: lider.nombreDe(sid) };
   });
   // Lo que el MCP de Trama sabe de los líderes (lideres-mcp.ts): los de la app, con el nombre y la carpeta que muestra la barra.

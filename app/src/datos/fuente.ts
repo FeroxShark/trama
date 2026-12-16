@@ -1,6 +1,7 @@
 // De dónde saca los datos la app: de `pa` por el main (`window.hilos`) o, en
 // bench y capturas (o con HILOS_FIXTURES=1), de los fixtures. La UI no se entera.
 import type { CierreVisto } from "../../electron/cierre-chats";
+import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "../../electron/sin-contestar";
 import type { Compactando } from "../../electron/compactando";
 import type { Subagente, Subagentes } from "../../electron/subagentes";
 import type { EncargoOrquestador } from "../../electron/orquestador-texto";
@@ -123,6 +124,9 @@ export interface Fuente {
   guardarTiernos(si: boolean): void;
   /** La notificación de "te espera" (Ajustes), en el mismo archivo. */
   guardarAvisarEspera(si: boolean): void;
+  /** El aviso al celular de un líder sin contestar (Ajustes), en el mismo archivo: lo guardado y el guardado, que devuelve lo que quedó. */
+  sinContestar(): Promise<ConfigSinContestar>;
+  guardarSinContestar(c: ConfigSinContestar): Promise<ConfigSinContestar>;
   guardarVidrio(si: boolean): void;
   guardarAvisarWorkers(si: boolean): void;
   /** La terminal de los agentes en Windows (Ajustes > General): PowerShell o Git Bash. */
@@ -1207,6 +1211,7 @@ function responderFijo(sid: string, texto: string, modelo: string, imagenes?: Im
 }
 const effortsFijos: Record<string, string> = {};
 let cacheFija: PrefCache = "preguntar";
+let sinContestarFijo: ConfigSinContestar = CONFIG_SIN_CONTESTAR;
 
 /** Las guías sin motor (el navegador): en el almacenamiento local, si hay; si no (ventana privada, bloqueado) valen sólo mientras la página siga abierta. Las capturas no recuerdan nada. */
 let guiasMemoria: EstadoGuias = GUIAS_VACIO;
@@ -2110,6 +2115,12 @@ const fija: Fuente = {
   guardarApariencia() {},
   guardarTiernos() {},
   guardarAvisarEspera() {},
+  async sinContestar() {
+    return sinContestarFijo;
+  },
+  async guardarSinContestar(c) {
+    return (sinContestarFijo = configSinContestar(sinContestarFijo, c));
+  },
   guardarVidrio() {},
   guardarAvisarWorkers() {},
   guardarTerminalAgentes() {},
@@ -3021,6 +3032,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       throw new Error(mensaje(e));
     })) as { rc?: number; dijo?: string } | undefined;
     if (r && r.rc !== 0) throw new Error(r.dijo || `pa: ${r.rc}`);
+  },
+  async sinContestar() {
+    return (await m.preferencias.leer()).sinContestar ?? CONFIG_SIN_CONTESTAR;
+  },
+  guardarSinContestar(c) {
+    return m.preferencias.sinContestar(c);
   },
   guardarAvisarEspera(si) {
     void m.preferencias.avisarEspera(si).catch(() => {});

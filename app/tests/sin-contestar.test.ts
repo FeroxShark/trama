@@ -278,7 +278,7 @@ test("la configuración: topes de minutos y direcciones que no sirven", () => {
   const con = { ...CONFIG_SIN_CONTESTAR, panel: "http://panel.test" };
   assert.equal(configSinContestar(con, { panel: "cualquiera" }).panel, "http://panel.test");
   assert.equal(configSinContestar(con, { panel: "" }).panel, "");
-  assert.equal(origenDe(["ferox-laptop"], false), "laptop");
+  assert.equal(origenDe(["mi-laptop"], false), "laptop");
   assert.equal(origenDe(["PC"], false), "pc");
   assert.equal(origenDe(["pc"], true), "laptop");
 });

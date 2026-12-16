@@ -64,3 +64,12 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Abrir:** proyecto del registry, modelo que no saque `excluir`, mismo camino que `lider:nuevo`. Nace en `auto` (Claude; con un modelo local, Ollama o Codex, `default`; Gemini, OpenCode y DSH no tienen modos), nunca en bypass. `auto` no es un modo de la app: se guarda `default` con `permisoAuto` (la ventana dice «default»), que se borra al cambiarle el modo a mano. Tope de 5 por hora en todo el motor (`aperturas-mcp.json`).
 - **Un worker no abre líderes:** el MCP mira `PA_WORKER` en su entorno y, en Linux, en los tres procesos de arriba; en Codex lo pasa `env_vars`. Es un freno contra accidentes, no una barrera contra quien habla directo con el socket.
 - Todo lo que un agente le escribe a un líder lleva el rótulo «Mensaje de … (por el MCP de Trama)».
+
+## Aviso al celular de un líder sin contestar
+
+- **`app/electron/sin-contestar.ts`** (cableado en `nucleo.ts`, corre en el motor): un reloj y texto que ya existe, sin ningún modelo. Arranca al terminar un turno (`fin`) o al quedar una pregunta o un permiso abierto (`permiso`). Lo cancela cualquier mensaje a ese líder (mandar, rebobinar, la cola, contestar el pedido), otro turno o cerrarlo / archivarlo; «visto» no. No avisa con workers vivos (también los encargados a otra máquina), tareas de fondo, subagentes o mensajes en cola (con una pregunta abierta sólo cuenta la cola: el turno está frenado por el dueño).
+- **Un aviso por turno**, guardado en `sin-contestar.json` del estado (sin texto del chat, salvo la pregunta): un reinicio no lo repite ni lo pierde; sin archivo no se avisa de nada viejo; pasadas 2 h del plazo (PC apagada) se descarta.
+- **Privado y el analista:** `mirarLider` sólo lee a quien está en `lideres.json`; de lo demás no se toca ni el nombre.
+- **Envío:** `POST <panel>/api/trama/sin-contestar` con `X-Panel: 1` y `{origen, sid, turno, lider, proyecto, texto, cache_vence, minutos}`; `texto` en plano, hasta 300 letras (el final); 10 s de tope, 3 reintentos (30 s, 2 min, 5 min) y una línea en el log sin el texto.
+- **Ajustes > General:** `sinContestar` en `preferencias.json` (`activo`, `minutos` de 5 a 240, `panel`); sin dirección no manda nada. La dirección nunca va al repo (es público).
+- **`fondoAbierto`** repite las formas de `tareasDeFondo` (`src/hilo/fondo-logica.ts`): si cambia uno, cambia el otro. Lo cubre `tests/sin-contestar.test.ts`.

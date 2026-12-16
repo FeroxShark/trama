@@ -13,6 +13,7 @@ import { aplicarOpGuias, normalizarGuias, type EstadoGuias } from "./guias-estad
 import type { ModoAvisoLider } from "./avisos-worker.ts";
 import { CONFIG_LIMPIEZA_DEFAULT, configLimpieza, type ConfigLimpieza } from "./limpieza-pa.ts";
 import { esPrefCache, type PrefCache } from "./cache-pregunta.ts";
+import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "./sin-contestar.ts";
 import { compararVersiones, versionNormal } from "./novedades-cambios.ts";
 import { esTerminalAgentes, TERMINAL_AGENTES_DEFAULT, type TerminalAgentes } from "./terminal-agentes.ts";
 
@@ -93,6 +94,8 @@ export type Preferencias = {
   guias?: EstadoGuias;
   /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): pasada automática (por defecto APAGADA) y días de antigüedad (7). */
   limpieza?: ConfigLimpieza;
+  /** `sinContestar`: el aviso al panel del celular de un líder sin contestar (sin-contestar.ts); sin el campo, prendido a los 30 min y sin dirección (no manda nada). */
+  sinContestar?: ConfigSinContestar;
 } & Apariencia;
 
 let prefs: Preferencias | null = null;
@@ -129,6 +132,7 @@ function desde(j: {
   novedades?: unknown;
   guias?: unknown;
   limpieza?: unknown;
+  sinContestar?: unknown;
 }): Preferencias {
   if (j.version !== VERSION) return { effort: {} };
   const p: Preferencias = { effort: texto(j.effort) ? j.effort : {} };
@@ -154,6 +158,7 @@ function desde(j: {
   if (versionNormal(j.novedades)) p.novedades = versionNormal(j.novedades)!;
   if (j.guias && typeof j.guias === "object") p.guias = normalizarGuias(j.guias);
   if (j.limpieza && typeof j.limpieza === "object") p.limpieza = configLimpieza(CONFIG_LIMPIEZA_DEFAULT, j.limpieza);
+  if (j.sinContestar && typeof j.sinContestar === "object") p.sinContestar = configSinContestar(CONFIG_SIN_CONTESTAR, j.sinContestar);
   return p;
 }
 
@@ -504,4 +509,16 @@ export async function guardarCacheVencida(v: unknown) {
   if (v === "preguntar") delete p.cacheVencida;
   else p.cacheVencida = v;
   await guardar(p);
+}
+
+export async function sinContestarGuardado(): Promise<ConfigSinContestar> {
+  return (await leerPreferencias()).sinContestar ?? CONFIG_SIN_CONTESTAR;
+}
+
+/** Devuelve lo que quedó guardado (los minutos, dentro de los topes; una dirección mal escrita no pisa la anterior). */
+export async function guardarSinContestar(x: unknown): Promise<ConfigSinContestar> {
+  const p = await leerPreferencias();
+  p.sinContestar = configSinContestar(p.sinContestar ?? CONFIG_SIN_CONTESTAR, x);
+  await guardar(p);
+  return p.sinContestar;
 }

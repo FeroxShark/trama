@@ -63,6 +63,7 @@ const puente = {
     apariencia: (a: unknown): Promise<void> => invocar("preferencias:apariencia", a),
     tiernos: (si: boolean): Promise<void> => invocar("preferencias:tiernos", si),
     avisarEspera: (si: boolean): Promise<void> => invocar("preferencias:avisarEspera", si),
+    sinContestar: (c: unknown): Promise<unknown> => invocar("preferencias:sinContestar", c),
     vidrio: (si: boolean): Promise<void> => invocar("preferencias:vidrio", si),
     avisarWorkers: (si: boolean): Promise<void> => invocar("preferencias:avisarWorkers", si),
     terminalAgentes: (t: string): Promise<void> => invocar("preferencias:terminalAgentes", t),
