@@ -13,6 +13,9 @@
 - **Workers más claros en la barra:** cada uno en su fila, con un globo corto al pasar el mouse. Los chats de «Calientes» llevan el logo del proyecto, y los de cualquier modelo cuentan como calientes durante una hora.
 - **Sin cupo, se ve:** si el modelo del chat se quedó sin cupo, un aviso sobre la caja dice cuándo vuelve y ofrece seguir con otro.
 - Uso: los medidores van en una sola fila aunque haya más de siete, y cuando se agota una ventana (5 horas o semana) se marca sólo ésa.
+- **Misión entra en una sola vista:** un resumen por tema, y el detalle sale al costado al pasar el mouse; con un clic queda fijo.
+- **Windows 11 (22H2 o más nuevo): ventana translúcida,** con su interruptor en Ajustes. En versiones anteriores, o con los efectos de transparencia apagados, sigue opaca.
+- Textos que se veían cortados, sobre todo en español y en el celular: ahora se leen enteros.
 
 ## 0.3.68
 

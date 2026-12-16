@@ -13,6 +13,9 @@
 - **Clearer workers in the sidebar:** each one on its own row, with a short tooltip on hover. “Hot” chats carry the project logo, and chats on any model count as hot for an hour.
 - **Out of quota, you can see it:** if the chat's model ran out of quota, a notice above the box says when it returns and offers to continue with another.
 - Usage: the meters stay on a single row even with more than seven, and when one window runs out (5 hours or week) only that one is marked.
+- **Mission fits in a single view:** one summary per topic, with the detail opening to the side on hover; a click pins it.
+- **Windows 11 (22H2 or later): translucent window,** with its switch in Settings. On earlier versions, or with transparency effects off, it stays opaque.
+- Texts that looked cut off, mostly in Spanish and on the phone, can now be read in full.
 
 ## 0.3.68
 
