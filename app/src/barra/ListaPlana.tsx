@@ -14,7 +14,7 @@ import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { globoWorker } from "./DetalleWorker";
 import { gruposPlanos, totalPlanas, type EntradaPlana } from "./lista-plana-logica";
-import { Marca } from "./Marca";
+import { MarcaProyecto } from "./MarcaProyecto";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
@@ -94,7 +94,7 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
               <li key={g.proyecto} className="lp-grupo" data-grupo={g.proyecto} style={{ "--h": tonoRiel(g.proyecto) } as CSSProperties}>
                 <h4 className="lp-grupo-h">
                   <button type="button" className="lp-grupo-cab" aria-expanded={!plegado} onClick={() => alPlegarGrupo(g.proyecto)}>
-                    <Marca proyecto={g.proyecto} nombre={nombre} />
+                    <MarcaProyecto proyecto={g.proyecto} nombre={nombre} />
                     <span className="lp-grupo-nom">
                       {nombre} <span className="lp-n">{totalPlanas(g.entradas)}</span>
                     </span>
@@ -116,7 +116,7 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
 function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
   return (
     <>
-      <Marca proyecto={proyecto} nombre={nombre} />
+      <MarcaProyecto proyecto={proyecto} nombre={nombre} />
       <span className="lp-proy-n">{nombre}</span>
       <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}</span>
       <Reloj pintor={cuando} className="lp-cuando" />

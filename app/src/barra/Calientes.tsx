@@ -16,7 +16,7 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
-import { Marca } from "./Marca";
+import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
 import { Reloj, tareaDe, tipoDe } from "./piezas";
@@ -133,7 +133,7 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
           {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
         </span>
         <span className="cal-r2">
-          <Marca proyecto={x.proyecto} nombre={nombre} />
+          <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />
           <span className="cal-proy">{nombre}</span>
           {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
           {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
@@ -199,7 +199,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
           <Estado estado={c.estado} pintor={pintor} />
         </span>
         <span className="cal-r2">
-          <Marca proyecto={c.proyecto} nombre={nombre} />
+          <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
           <span className="cal-proy">{nombre}</span>
           {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
         </span>
