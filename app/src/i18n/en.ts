@@ -1647,7 +1647,7 @@ export const en = {
   "lider.noTraer": "Couldn't close it in the terminal, so nothing was sent. Close it there and send again.",
   "lider.noCelular": "It can't be written to from Trama: your phone is following it. What you send stays in the queue, with this error.",
   "lider.celular": "From your phone",
-  "lider.celularSolo": "This chat is followed from your phone. You can read what's said here, but writing happens from the phone.",
+  "lider.celularSolo": "You run this chat from your phone. You can read it here; to write, continue there.",
   "comun.aLista": "Back to the list",
   "remoto.reconectando": "Reconnecting to the PC…",
   "remoto.reconectandoMotor": "Reconnecting to trama's engine…",

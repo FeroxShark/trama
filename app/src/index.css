@@ -628,7 +628,7 @@ img.logo-carpeta {
 .cab-celular {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--esp-1);
   flex: none;
   color: var(--txt-2);
 }

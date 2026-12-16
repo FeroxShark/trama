@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Chats driven from your phone (Remote Control) now show in the sidebar and can be read in Trama, including messages from other sessions and what ReadNotifications pulled in. Trama can't write to them; the chat says so.
+- **Phone chats show up in Trama:** the ones you run with Remote Control appear in their project, with a phone icon, and can be read live, including messages another chat sends them. To write to them, continue on your phone.
 
 ## 0.3.69
 

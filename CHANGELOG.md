@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- Los chats que se manejan desde el celular (Remote Control) salen en la barra y se leen en Trama, con los mensajes de otra sesión y lo que trajo ReadNotifications. Desde Trama no se les escribe: el chat lo dice.
+- **Los chats del celular se ven en Trama:** los que manejás con Remote Control salen en su proyecto, con un ícono de celular, y se leen en vivo, también los mensajes que les manda otro chat. Para escribirles, seguís desde el celular.
 
 ## 0.3.69
 

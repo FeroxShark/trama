@@ -1635,7 +1635,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "lider.noTraer": "No se lo pudo cerrar en la terminal, así que no se mandó nada. Cerralo ahí y volvé a mandar.",
   "lider.noCelular": "No se le puede escribir desde Trama: lo sigue el celular. Lo que mandes se queda en la cola, con este error.",
   "lider.celular": "Desde el celular",
-  "lider.celularSolo": "Este chat se sigue desde el celular. Lo que se diga se ve acá, pero se escribe desde el celular.",
+  "lider.celularSolo": "Este chat lo manejás desde el celular. Acá lo podés leer; para escribir, seguí desde ahí.",
   "comun.aLista": "Volver a la lista",
   "remoto.reconectando": "Reconectando con la PC…",
   "remoto.reconectandoMotor": "Reconectando con el motor de trama…",
