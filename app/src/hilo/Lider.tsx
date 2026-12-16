@@ -1750,6 +1750,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           cupos={cupos}
           opciones={modelos}
           ocupado={ocupado}
+          hayBorrador={!!texto.trim() || adjuntos.length > 0}
           seguirAbierto={seguirCon}
           abrirSeguir={abrirSeguir}
           cerrarSeguir={() => {
@@ -1770,9 +1771,9 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             alCreado(nuevo, e);
             alAbrirLider?.(nuevo);
           }}
-          esEnvio={() => {
-            if (cajaSoloLectura || (!texto.trim() && !adjuntos.length)) return false;
-            const a = parsearComando(texto, MODELOS, effortsDe(modelo), listaEstilos, modelo);
+          esEnvio={(crudo) => {
+            if (cajaSoloLectura || (!crudo.trim() && !adjuntos.length)) return false;
+            const a = parsearComando(crudo, MODELOS, effortsDe(modelo), listaEstilos, modelo);
             return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
           }}
         >
@@ -1793,7 +1794,10 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                     className="cmd"
                     onMouseDown={(e) => e.preventDefault()}
                     onMouseEnter={() => setSel(k)}
-                    onClick={() => elegirComando(s, true)}
+                    onClick={() => {
+                      if (mn?.ini === 0 && !s.ajeno && directo(s) && frenarEnvio(reemplazar(texto, mn, s).texto)) return;
+                      elegirComando(s, true);
+                    }}
                   >
                     <span className="cmd-m" aria-hidden="true">
                       {s.ajeno ? <Logo empresa={s.ajeno} modelo={s.valor} /> : null}
@@ -1846,8 +1850,14 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               onFocus={() => setSinMenu(false)}
               onBlur={() => setSinMenu(true)}
               onKeyDown={(e) => {
-                if (!menu.length && !e.nativeEvent.isComposing && !esTactil() && es("enviar", e) && frenarEnvio()) e.preventDefault();
-                else tecla(e);
+                if (!e.nativeEvent.isComposing && e.key === "Enter") {
+                  const s = menu[Math.min(sel, menu.length - 1)];
+                  const intento = s
+                    ? mn?.ini === 0 && !s.ajeno && directo(s) ? reemplazar(texto, mn, s).texto : null
+                    : !esTactil() && es("enviar", e) ? texto : null;
+                  if (intento !== null && frenarEnvio(intento)) return e.preventDefault();
+                }
+                tecla(e);
               }}
               onPaste={pegar}
             />
@@ -2017,7 +2027,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 aria-label={tr("lider.mandar")}
                 data-tip="Enter"
                 disabled={(!texto.trim() && !adjuntos.length) || cajaSoloLectura}
-                onClick={() => { if (!frenarEnvio()) ejecutar(texto); }}
+                onClick={() => { if (!frenarEnvio(texto)) ejecutar(texto); }}
               >
                 <ArrowUp size={14} strokeWidth={2.4} />
               </button>

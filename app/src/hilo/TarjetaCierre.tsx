@@ -47,7 +47,7 @@ type PropsTarjeta = {
 export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
   const [noAbrio, setNoAbrio] = useState(false);
   const idioma = useIdioma();
-  const cupo = lectura ?? cupoDelCierre(c ?? null, Date.now() / 1000);
+  const cupo = lectura !== undefined ? lectura : cupoDelCierre(c ?? null, Date.now() / 1000);
   if (!c && !cupo) return null;
   const s = SUSCRIPCION[proveedor ?? c?.proveedor ?? ""] ?? "";
   const vuelve = cupo ? cupo.vuelve : (c?.vuelve ?? null);
@@ -80,9 +80,9 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
               {t("aviso.seguir")}
             </button>
             {sugerido ? (
-              <button type="button" className="capsula cq-directo" onClick={sugerido.alSeguir} disabled={abriendo} aria-busy={abriendo || undefined}>
+              <button type="button" className="capsula cq-directo" onClick={sugerido.alSeguir} disabled={abriendo} aria-busy={abriendo || undefined} aria-label={t("cierre.seguirCon", { modelo: sugerido.nombre })}>
                 {abriendo ? <LoaderCircle size={14} className="gira" aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
-                {t("cierre.seguirCon", { modelo: sugerido.nombre })}
+                {sugerido.nombre}
               </button>
             ) : null}
           </div>
@@ -93,7 +93,7 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
               <FileText size={14} strokeWidth={2} aria-hidden="true" />
               {t("cierre.resumen")}
             </button>
-            {retomarHora && !c.duenoEscribio && (c.fase === "cerrando" || c.fase === "cerrado") ? (
+            {cupo && retomarHora && !c.duenoEscribio && (c.fase === "cerrando" || c.fase === "cerrado") ? (
               <label className="cq-retomar" data-tip={t("cierre.retomarHora", { h: retomarHora })}>
                 <Interruptor activo={c.retomar} alCambiar={(v) => ponerRetomar(c.sid, v)} aria-label={t("cierre.retomarHora", { h: retomarHora })} />
                 <span>{t("cierre.retomar")}</span>
@@ -117,20 +117,21 @@ export function sugerenciaConCupo(opciones: readonly Opcion[], cupos: ReadonlyMa
   return filas[resaltadaInicial(filas)]?.opcion;
 }
 
-export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, seguirAbierto, abrirSeguir, cerrarSeguir, alSeguir, alElegirModelo, esEnvio, children }: {
+export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayBorrador, seguirAbierto, abrirSeguir, cerrarSeguir, alSeguir, alElegirModelo, esEnvio, children }: {
   lider: Lider | null;
   modelo: string;
   uso: Uso | null;
   cupos: ReadonlyMap<string, EstadoCupo>;
   opciones: readonly Opcion[];
   ocupado: boolean;
+  hayBorrador: boolean;
   seguirAbierto: boolean;
   abrirSeguir: () => void;
   cerrarSeguir: () => void;
   alSeguir: (modelo: string, conBorrador: boolean) => Promise<void>;
   alElegirModelo: () => void;
-  esEnvio: () => boolean;
-  children: (cupos: ReadonlyMap<string, EstadoCupo>, frenarEnvio: () => boolean) => ReactNode;
+  esEnvio: (texto: string) => boolean;
+  children: (cupos: ReadonlyMap<string, EstadoCupo>, frenarEnvio: (texto: string) => boolean) => ReactNode;
 }) {
   const cierre = useCierre(lider?.id ?? "");
   const c = lider && cierre && cierreRigeAlLider(cierre, lider) && cierreRigeAlLider(cierre, { modelo, cuenta: lider.cuenta }) ? cierre : null;
@@ -138,10 +139,10 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, segu
   const lectura = estadoCupoModelo(modelo, uso, ahora, lider?.cuenta);
   const delCierre = cupoDelCierre(c, ahora);
   // El dato actual distingue los cierres preventivos de los que llegaron a cero.
-  const cupo = lectura?.sin || lectura?.poco ? lectura : delCierre;
+  const cupo = lectura?.sin || lectura?.poco ? lectura : lectura && delCierre?.sin ? null : delCierre;
   const agotado = !!cupo?.sin;
   const [frenado, setFrenado] = useState<string | null>(null);
-  const borrador = agotado && frenado === modelo;
+  const borrador = agotado && hayBorrador && frenado === modelo;
   const enVuelo = useRef(false);
   const [abriendo, setAbriendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -185,8 +186,8 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, segu
           error={error}
         />
       ) : null}
-      {children(cuposCaja, () => {
-        if (!agotado || !esEnvio()) return false;
+      {children(cuposCaja, (texto) => {
+        if (!agotado || !esEnvio(texto)) return false;
         setFrenado(modelo);
         return true;
       })}

@@ -87,7 +87,7 @@ test("el uso actual avisa y marca el selector aunque ese chat no haya cerrado", 
   const opciones = [{ id: modelo, nombre: "Neon", desc: "" }];
   const vuelve = Date.now() / 1000 + 3600;
   const html = renderToStaticMarkup(h(CupoDelChat, {
-    lider: { ...lider, modelo }, modelo, opciones, cupos: new Map(), ocupado: false,
+    lider: { ...lider, modelo }, modelo, opciones, cupos: new Map(), ocupado: false, hayBorrador: false,
     uso: { version: 1, ts: vuelve - 3600, five_hour: null, seven_day: null, suscripciones: [{
       id: "google", nombre: "Google", ts: vuelve - 3600,
       grupos: [{ id: "gemini", nombre: "Gemini", ventanas: [{ id: "5h", pct: 100, vuelve }] }],

@@ -51,6 +51,26 @@ test("un modelo de Claude sigue la ventana de 5 h y la semana, con la misma cifr
   assert.deepEqual(lleno, { sin: true, vuelve: AHORA + HORA, poco: false, libre: 0 });
 });
 
+test("cada chat de Claude mira su cuenta y el límite propio del modelo", () => {
+  const u: Uso = {
+    ...claude(100, 20),
+    por_modelo: [{ modelo: "Fable", pct: 100, resets_at: AHORA + 3 * HORA }],
+    suscripciones: [{ id: "trabajo", proveedor: "claude", cuenta: "trabajo", nombre: "Trabajo", ts: AHORA,
+      ventanas: [{ id: "5h", pct: 7, vuelve: AHORA + HORA }] }],
+  };
+  assert.equal(estadoCupoModelo("claude-fable-5-1", u, AHORA, "trabajo")?.libre, 93);
+  assert.equal(estadoCupoModelo("claude-fable-5-1", u, AHORA)?.vuelve, AHORA + 3 * HORA);
+  assert.equal(estadoCupoModelo("claude-opus-5-5", u, AHORA)?.vuelve, AHORA + HORA);
+  assert.equal(estadoCupoModelo("claude-opus-5-5", u, AHORA, "ausente"), null);
+});
+
+test("ChatGPT usa las ventanas de su suscripción y descarta las que ya reiniciaron", () => {
+  const u: Uso = { ...claude(10, 20), suscripciones: [{ id: "openai", nombre: "ChatGPT", ts: AHORA,
+    ventanas: [{ id: "5h", pct: 100, vuelve: AHORA + HORA }, { id: "7d", pct: 95, vuelve: AHORA + 24 * HORA }] }] };
+  assert.equal(estadoCupoModelo("codex:gpt-6.2-sol", u, AHORA)?.sin, true);
+  assert.deepEqual(estadoCupoModelo("codex:gpt-6.2-sol", u, AHORA + HORA), { sin: false, vuelve: null, poco: true, libre: 5 });
+});
+
 test("un modelo de Google con su grupo lleno sale sin cupo hasta la hora del grupo", () => {
   const u = google(91, 100);
   assert.deepEqual(estadoCupoModelo("agy:claude-opus-5-5", u, AHORA), { sin: true, vuelve: AHORA + 3 * 86400 + 10 * HORA, poco: false, libre: 0 });

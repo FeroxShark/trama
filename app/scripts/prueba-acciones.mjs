@@ -932,6 +932,31 @@ try {
   const lim = await en(enAvisos);
   ok(lim.length === 1 && lim[0][1] === "grave" && /llegaste al tope · se reinicia/.test(lim[0][0]), `una sola línea, en rojo: ${JSON.stringify(lim)}`);
 
+  const avisoCupo = '.caja-zona .cq[data-cupo="sin"]';
+  ok(await hasta((sel) => !!document.querySelector(sel), "tarjeta de cupo", avisoCupo), "el cupo agotado aparece arriba de la caja");
+  ok(await en(() => !!document.querySelector(".barra-selectores .pbtn[data-agotada] .pbtn-cupo")), "el modelo de la caja lleva la marca de cupo agotado");
+  const borradorCupo = "guardá este pedido hasta que pueda seguir";
+  await escribir(".caja-zona textarea", borradorCupo);
+  await tecla("Enter");
+  const guardado = (t) => document.querySelector(".caja-zona textarea")?.value === t
+    && !document.querySelector("[data-camino-cola], [data-fila-cola]") && !document.querySelector(".conv")?.textContent.includes(t);
+  ok(await hasta(guardado, "borrador después de Enter", borradorCupo), "Enter conserva el borrador fuera de la cola y la conversación");
+  await clic('.caja-zona button[aria-label="Mandar"]');
+  ok(await en(guardado, borradorCupo), "el botón Mandar también conserva el borrador");
+  await clic(".cq-prim");
+  ok(await hasta(() => !!document.querySelector('.seg[role="dialog"]'), "selector para seguir"), "el botón principal abre el selector para seguir");
+  await tecla("Escape");
+  ok(await hasta(() => !document.querySelector(".seg"), "cerró el selector"), "se puede volver al borrador sin cambiar de modelo");
+
+  // El servicio de prueba publica una ventana nueva para que los casos siguientes puedan seguir con el mismo chat.
+  {
+    const ahora = Math.floor(Date.now() / 1000);
+    writeFileSync(path.join(tmp, "pa", "statusline", "s-uso-renovado.json"), JSON.stringify({ version: 1, ts: ahora, rate_limits: {
+      five_hour: { used_percentage: 0, resets_at: ahora + 5 * 3600 },
+      seven_day: { used_percentage: 0, resets_at: ahora + 7 * 86400 },
+    } }));
+  }
+  ok(await hasta((sel) => !document.querySelector(sel), "se renovó el cupo", avisoCupo), "la caja vuelve a mandar al renovarse el cupo");
   ok(await mandar("morite"), "Mandar morite");
   ok(
     await hasta(() => document.querySelector(".avisos .aviso")?.textContent === "El proceso salió con código 1: Error: socket hang up", "salio"),

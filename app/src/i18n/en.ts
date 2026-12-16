@@ -838,7 +838,7 @@ export const en = {
   "cierre.sub.retomado": "I picked up from the summary and carried on with the workers that were cut off.",
   "cierre.seguirCon": "Continue with {modelo}",
   "cierre.resumen": "Open the summary",
-  "cierre.retomar": "Resume when quota is back",
+  "cierre.retomar": "Resume when it’s back",
   "cierre.retomarHora": "Resume on my own when the quota is back ({h})",
   "aviso.cupoBajo": "Quota running low on {s}: I closed the jobs with a summary; it comes back at {h}",
   "aviso.cupoBajoSinHora": "Quota running low on {s}: I closed the jobs with a summary",

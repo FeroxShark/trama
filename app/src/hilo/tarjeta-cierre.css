@@ -89,6 +89,7 @@
 }
 
 .cq-seguir .cq-directo {
+  padding-inline: var(--esp-2);
   color: var(--texto);
 }
 
@@ -127,5 +128,9 @@
 @media (pointer: coarse) {
   .cq :is(.capsula, .cq-enlace, .cq-retomar) {
     min-height: var(--alto-boton);
+  }
+
+  .cq .capsula {
+    padding-inline: var(--esp-2);
   }
 }
