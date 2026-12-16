@@ -335,13 +335,14 @@ test("lista única: se abre con algo que te necesita o algo corriendo", () => {
   assert.equal(abre(carpeta("atlas", [rama(lider("s", { ocupado: true }))])), true);
 });
 
-test("lista única: un líder con la caché caliente abre su proyecto; vencida o de un motor sin reloj, no", () => {
+test("lista única: un líder tibio o reciente abre su proyecto", () => {
   const con = (p: Partial<Lider>) => carpeta("atlas", [rama(lider("l", p))]);
   assert.equal(abre(con({ cache_vence: AHORA + 60 })), true);
   assert.equal(abre({ ...con({}), ramas: [], espera: con({ cache_vence: AHORA + 60 }).ramas }), true);
   assert.equal(abre(con({ cache_vence: AHORA })), false);
   assert.equal(abre(con({ cache_vence: null })), false);
-  assert.equal(abre(con({ cache_vence: AHORA + 60, modelo: "codex:x" })), false);
+  assert.equal(abre(con({ cache_vence: null, modelo: "codex:x" })), true);
+  assert.equal(abre(con({ cache_vence: AHORA + 60, modelo: "codex:x", actividad: AHORA - 3600 })), false);
 });
 
 test("lista única: se abre el proyecto filtrado y el que cumple el resumen aunque estén plegados a mano", () => {
