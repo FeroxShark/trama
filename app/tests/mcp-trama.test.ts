@@ -97,7 +97,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "mandar_mensaje"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "listar_lideres", "mandar_mensaje"]);
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });
@@ -387,4 +387,24 @@ test("traspaso: los encargos remotos salen con su id; sin Trama abierta lo dice 
     throw new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió");
   });
   assert.match(sin.join("\n"), /no se pueden ver ahora/);
+});
+
+/** Corre una herramienta contra un motor de mentira y devuelve su texto, si falló y lo que se le pidió al motor. */
+async function herramienta(name: string, arguments_: Record<string, unknown>, motor: (c: string, a: unknown[]) => unknown, env: Record<string, string> = {}) {
+  const pedidos: Llamada[] = [];
+  const r = (await atender(llamada(name, arguments_), { pa: sinPa, motor: async (c, a) => (pedidos.push([c, a]), motor(c, a)) }, env)) as any;
+  return { texto: r.result.content[0].text as string, fallo: r.result.isError === true, pedidos };
+}
+const cerrado = () => {
+  throw new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió");
+};
+
+test("listar_lideres: pide al motor y devuelve las filas; sin Trama abierta falla con el motivo", async () => {
+  const fila = { sid: SID, nombre: "Líder demo", estado: "inactivo" };
+  const r = await herramienta("listar_lideres", { proyecto: "demo", todos: true }, () => [fila]);
+  assert.deepEqual(r.pedidos, [["lider:listarAgente", [{ proyecto: "demo", todos: true }]]]);
+  assert.deepEqual(JSON.parse(r.texto), [fila]);
+  const mal = await herramienta("listar_lideres", {}, cerrado);
+  assert.equal(mal.fallo, true);
+  assert.match(mal.texto, /Trama no está abierta/);
 });

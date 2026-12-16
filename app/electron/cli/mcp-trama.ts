@@ -165,6 +165,18 @@ export const HERRAMIENTAS = [
     },
   },
   {
+    name: "listar_lideres",
+    description:
+      "Los líderes de Trama, también los que no tienen workers: sid, nombre, proyecto, modelo, estado (trabajando, esperando_al_dueño o inactivo), hora del último mensaje del líder y de la última respuesta del dueño. Por defecto los vivos y los de las últimas 48 h. Necesita Trama abierta.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        proyecto: { type: "string", description: "Opcional: sólo los de este proyecto." },
+        todos: { type: "boolean", description: "También los más viejos (hasta 60, los más recientes primero)." },
+      },
+    },
+  },
+  {
     name: "mandar_mensaje",
     description:
       "Le deja un mensaje a otro líder de Trama: entra por su cola, como lo que escribe el usuario, y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
@@ -424,6 +436,11 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
       return palabras.every((p) => t.includes(p));
     });
     return respuestaConTope(l.slice(0, limite).map(fila), "pedí menos con `limite` más chico, o acotá con `proyecto` o con más palabras en `texto`.");
+  }
+  if (nombre === "listar_lideres") {
+    const proyecto = texto(a.proyecto);
+    const r = (await d.motor("lider:listarAgente", [{ ...(proyecto ? { proyecto } : {}), todos: a.todos === true }])) as J[] | null;
+    return respuestaConTope(Array.isArray(r) ? r : [], "pedí menos con `proyecto`, o sin `todos`.");
   }
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);

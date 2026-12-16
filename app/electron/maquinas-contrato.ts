@@ -80,6 +80,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "lider:colaYa": "maquina",
   // El MCP de Trama de esta máquina (cli/mcp-trama.ts) le deja un mensaje a un líder de esta máquina.
   "lider:encolarAgente": "local",
+  "lider:listarAgente": "local",
   // Lo programado y lo pospuesto es de esta máquina (sus líderes): no se junta con el de la otra.
   "programados:leer": "local",
   "programados:programar": "local",

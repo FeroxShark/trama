@@ -1,0 +1,98 @@
+// Lo que ve y hace el MCP de Trama sobre los líderes (canales `lider:*Agente` de nucleo.ts): listarlos, leerlos, encontrarlos
+// por nombre y abrir uno. Puro (lo de afuera llega por parámetro): lo prueba tests/lideres-mcp.test.ts.
+// Privado: los chats de la bóveda no están en `lideres.json`; además se descarta todo líder cuya carpeta caiga dentro de ella.
+// No importa nada de `privado/`.
+import path from "node:path";
+
+type Env = Record<string, string | undefined>;
+
+/** Dónde se monta la bóveda (la misma ruta que privado-canales.ts y cli/pa/privado.ts). */
+export const carpetaBoveda = (env: Env, home: string): string => path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "trama", "boveda");
+
+export const enBoveda = (cwd: string | null | undefined, boveda: string): boolean => {
+  if (!cwd) return false;
+  const r = path.relative(boveda, path.resolve(cwd));
+  return r === "" || (!r.startsWith("..") && !path.isAbsolute(r));
+};
+
+/** Un líder de la app como lo sabe el motor. `actividad` en epoch s. */
+export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo: string; cwd?: string; ocupado: boolean; pide: boolean; vivo: boolean; actividad: number };
+
+/** Un mensaje de `conversacionLider`. */
+export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[] };
+
+export type Autor = "dueño" | "lider" | "aviso";
+export type MensajeAgente = { hora: string | null; autor: Autor; texto: string };
+
+export type DepsLideres = {
+  /** Sólo líderes de la app (sin el analista). */
+  lideres(): Promise<LiderVisto[]>;
+  /** Los últimos mensajes de su conversación, del más viejo al más nuevo. */
+  mensajes(sid: string): Promise<MensajeCrudo[]>;
+  boveda: string;
+  ahora(): number;
+};
+
+export const RECIENTE_MS = 48 * 3600_000;
+export const TOPE_LISTA = 60;
+export const TOPE_TEXTO = 2000;
+
+/** Los marcadores con que empieza lo que Trama u otro agente meten como si fuera un mensaje del usuario. */
+const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje de [^\n]* \(por el MCP de Trama\))/;
+
+export function autorDe(m: MensajeCrudo): Autor {
+  if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
+  return m.meta || m.resumen || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
+}
+
+const hora = (ts: unknown): string | null => {
+  const t = typeof ts === "string" || typeof ts === "number" ? new Date(ts).getTime() : NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+};
+
+/** Sólo lo que se dijo: sin herramientas (no viajan) ni mensajes vacíos, con tope por texto. */
+export function mensajesDichos(ms: readonly MensajeCrudo[]): MensajeAgente[] {
+  return ms.flatMap((m) => {
+    const t = (m.texto ?? "").trim() || (m.imagenes?.length ? "(imagen)" : "");
+    return t ? [{ hora: hora(m.ts), autor: autorDe(m), texto: t.length > TOPE_TEXTO ? `${t.slice(0, TOPE_TEXTO - 1)}…` : t }] : [];
+  });
+}
+
+export type Estado = "trabajando" | "esperando_al_dueño" | "inactivo";
+
+/** Espera al dueño: tiene un pedido sin contestar, o terminó su turno con la última palabra (vivo, o hace menos de 48 h). */
+export function estadoDe(l: Pick<LiderVisto, "ocupado" | "pide" | "vivo">, dichos: readonly MensajeAgente[], ahora: number): Estado {
+  if (l.pide) return "esperando_al_dueño";
+  if (l.ocupado) return "trabajando";
+  const u = dichos.at(-1);
+  if (u?.autor !== "lider") return "inactivo";
+  return l.vivo || (u.hora !== null && ahora - Date.parse(u.hora) < RECIENTE_MS) ? "esperando_al_dueño" : "inactivo";
+}
+
+/** Los líderes que el MCP puede ver: sin lo de la bóveda, los más recientes primero. */
+export async function visibles(d: DepsLideres): Promise<LiderVisto[]> {
+  return (await d.lideres()).filter((l) => !enBoveda(l.cwd, d.boveda)).sort((a, b) => b.actividad - a.actividad);
+}
+
+export async function listarLideres(d: DepsLideres, x: { proyecto?: unknown; todos?: unknown } = {}) {
+  const proyecto = typeof x.proyecto === "string" ? x.proyecto.trim().toLowerCase() : "";
+  const ahora = d.ahora();
+  const elegidos = (await visibles(d))
+    .filter((l) => !proyecto || l.proyecto.toLowerCase() === proyecto)
+    .filter((l) => x.todos === true || l.vivo || ahora - l.actividad * 1000 < RECIENTE_MS)
+    .slice(0, TOPE_LISTA);
+  return Promise.all(
+    elegidos.map(async (l) => {
+      const dichos = mensajesDichos(await d.mensajes(l.sid).catch(() => []));
+      return {
+        sid: l.sid,
+        nombre: l.nombre,
+        proyecto: l.proyecto,
+        modelo: l.modelo,
+        estado: estadoDe(l, dichos, ahora),
+        ultimo_lider: dichos.findLast((m) => m.autor === "lider")?.hora ?? null,
+        ultima_respuesta: dichos.findLast((m) => m.autor === "dueño")?.hora ?? null,
+      };
+    }),
+  );
+}

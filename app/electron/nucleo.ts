@@ -127,6 +127,7 @@ import { alCambiarCupos, cuposActuales, refrescarCupos, sondeoDeFondo } from "./
 import { esLoopback, modoLocal } from "./modo-local.js";
 import { DIR, leerStatusline, SESIONES, type Statusline } from "./statusline.js";
 import * as tablero from "./tablero.js";
+import * as lideresMcp from "./lideres-mcp.ts";
 import { proximoReinicio } from "./uso.ts";
 import { log, silencio } from "./log.js";
 import { privadoAbierta } from "./privado/estado.ts";
@@ -2447,6 +2448,34 @@ export function armarNucleo() {
     cola.encolar(sid, item);
     return { sid, nombre: lider.nombreDe(sid) };
   });
+  // Lo que el MCP de Trama sabe de los líderes (lideres-mcp.ts): los de la app, con el nombre y la carpeta que muestra la barra.
+  const depsLideres: lideresMcp.DepsLideres = {
+    lideres: async () => {
+      const [sl, propios, n] = await Promise.all([leerStatusline(), lider.lideresApp(), nombresChats.leer()]);
+      const guardados = new Map(propios.map((g) => [g.sid, g]));
+      return sl.lideres.lideres.flatMap((l) => {
+        const g = guardados.get(l.id);
+        if (!g) return [];
+        return [
+          {
+            sid: l.id,
+            nombre: n.titulos[l.id] || l.nombre || g.nombre,
+            proyecto: n.proyectos[l.id] || n.fijadas[l.id] || (g.cwd ? l.proyecto : l.inferido || l.proyecto),
+            modelo: g.modelo,
+            cwd: g.cwd,
+            ocupado: l.ocupado,
+            pide: l.pide === true,
+            vivo: l.vivo,
+            actividad: l.actividad,
+          },
+        ];
+      });
+    },
+    mensajes: async (sid) => (await lider.conversacionLider({ sid, n: 500 })).mensajes as lideresMcp.MensajeCrudo[],
+    boveda: lideresMcp.carpetaBoveda(process.env, os.homedir()),
+    ahora: () => Date.now(),
+  };
+  manejar("lider:listarAgente", (_e, x: { proyecto?: unknown; todos?: unknown }) => lideresMcp.listarLideres(depsLideres, x ?? {}));
   manejar("lider:colaQuitar", (_e, x: { sid: string; id: number }) => cola.quitar(String(x?.sid), Number(x?.id)));
   manejar("lider:colaEditar", (_e, x: { sid: string; id: number; texto: string; sinImagenes?: unknown }) => {
     const sin = Array.isArray(x?.sinImagenes) ? x.sinImagenes.filter((k): k is number => Number.isInteger(k)) : [];
