@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Chats driven from your phone (Remote Control) now show in the sidebar and can be read in Trama, including messages from other sessions and what ReadNotifications pulled in. Trama can't write to them; the chat says so.
+
 ## 0.3.69
 
 - **Status bar with icons:** each action (thinking, running a command, reading, editing, searching) has its icon inside a spinning ring, next to the file, the search or the command.

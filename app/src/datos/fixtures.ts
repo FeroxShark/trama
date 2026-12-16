@@ -735,6 +735,38 @@ export function charlaLimite(sid: string): Mensaje[] {
   return [...l, { i: ultimo.i + 1, rol: "assistant", texto: LIMITE, herramientas: [], modelo: "<synthetic>", error: "rate_limit", ts: ultimo.ts ? new Date(Date.parse(ultimo.ts) + MIN * 1000).toISOString() : null }];
 }
 
+/** Un chat que se sigue desde el celular (Remote Control): sólo está con la captura `lider-celular`, para no cambiar las demás. */
+export const LIDER_CELULAR: Lider = {
+  ...A3,
+  id: "s-fix-celular",
+  nombre: "ana-celular",
+  proyecto: "trama",
+  titulo: "Opus 5.5",
+  actividad: AHORA - 4 * MIN,
+  creado: AHORA - 2 * HORA,
+  cache_ttl_s: HORA,
+  cache_vence: AHORA + 40 * MIN + COLCHON,
+  origen: "terminal",
+  remota: true,
+  pid: 5301,
+  vivo: true,
+  ocupado: false,
+  modelo: "claude-opus-5-5",
+  effort: null,
+};
+
+/** La charla de `LIDER_CELULAR`: un mensaje de otra sesión (`peer`) y lo que trajo ReadNotifications, con la respuesta. */
+export function charlaCelular(_sid: string): Mensaje[] {
+  const ts = (s: number) => new Date((LIDER_CELULAR.actividad - s) * 1000).toISOString();
+  return [
+    { i: 0, rol: "user", texto: "¿Cómo viene el deploy de staging?", herramientas: [], ts: ts(12 * MIN), modelo: null },
+    { i: 1, rol: "assistant", texto: "Va bien: falta correr la migración del martes. La corro ahora.", herramientas: ["Bash"], ts: ts(11 * MIN), modelo: "claude-opus-5-5" },
+    { i: 2, rol: "user", texto: "<cross-session-message from-name=\"ana-b\">¿Ya cerraste el turno de migraciones?</cross-session-message>", herramientas: [], ts: ts(7 * MIN), modelo: null, origen: "peer" },
+    { i: 3, rol: "assistant", texto: "", herramientas: ["ReadNotifications"], ts: ts(6 * MIN), modelo: "claude-opus-5-5" },
+    { i: 4, rol: "assistant", texto: "Sí: las migraciones corrieron sin errores. Le contesto a ana-b que el turno está cerrado.", herramientas: [], ts: ts(5 * MIN), modelo: "claude-opus-5-5" },
+  ];
+}
+
 export function charlaLider(sid: string): Mensaje[] {
   const l = [...LIDERES.lideres, LIDER_MUERTO, LIDER_DELL].find((x) => x.id === sid);
   if (!l) return [];

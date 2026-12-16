@@ -1836,6 +1836,7 @@ export function Barra() {
       if (terminal) compactarFijo(terminal, true);
     }
     if (c === "lider-terminal") setActiva(LIDER + (lideres.find((l) => l.origen === "terminal")?.id ?? ""));
+    if (c === "lider-celular") setActiva(LIDER + (lideres.find((l) => l.remota)?.id ?? ""));
     if (c === "lider-muerto" || c === "lider-app-muerto") setActiva(LIDER + (lideres.find((l) => l.caido)?.id ?? ""));
     if (c === "maquinas-lider") setActiva(LIDER + (lideres.find((l) => l.maquina)?.id ?? ""));
     if (c === "arrancando") setActiva(ARRANCANDO.id);

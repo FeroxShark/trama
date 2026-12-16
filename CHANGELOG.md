@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Los chats que se manejan desde el celular (Remote Control) salen en la barra y se leen en Trama, con los mensajes de otra sesión y lo que trajo ReadNotifications. Desde Trama no se les escribe: el chat lo dice.
+
 ## 0.3.69
 
 - **Barra de estado con íconos:** cada acción (pensar, correr un comando, leer, editar, buscar) lleva su ícono dentro de un anillo que gira, y al lado el archivo, la búsqueda o el comando.

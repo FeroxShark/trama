@@ -24,6 +24,8 @@ const CAPTURAS = [
   "buscar",
   "lider",
   "lider-terminal",
+  // Un chat que se sigue desde el celular (Remote Control): sólo lectura, con la marca y la línea de arriba de la caja.
+  "lider-celular",
   // Un líder que mataron, con Retomar (`HILOS_VARIANTE=no`: no se pudo).
   "lider-muerto",
   // Lo mismo con un líder de Trama al que mataron su `claude` (era de la app, no de una terminal): Murió + Retomar, sin caja.
