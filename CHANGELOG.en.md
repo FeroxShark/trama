@@ -4,6 +4,10 @@
 
 - **Leaders from outside (Trama MCP):** they can be listed, read, opened and messaged by name; opening one is never in bypass and has an hourly cap.
 - **A ping on your phone if you don't answer** (Settings > General): when a leader finishes or asks something and 30 minutes go by without a reply, Trama sends a single notice to your phone panel, using no model. It needs the panel address.
+- **Live Codex quota:** the 5-hour and weekly usage comes from the account, same as `/status`; it could go stale before.
+- Chat: an image you send lines up with its text and is no longer repeated in another card; the sleeping-leader notice sits in the composer and doesn't cover messages.
+- Mission: each task takes two lines at most, with the full text in the tooltip.
+- Phone: the composer buttons are smaller circles that are just as easy to tap (44 px tall).
 
 ## 0.3.66
 

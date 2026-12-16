@@ -4,6 +4,10 @@
 
 - **Líderes desde afuera (MCP de Trama):** se pueden listar, leer, abrir y escribirles por su nombre; abrir uno nunca es en bypass y tiene tope por hora.
 - **Aviso al celular si no contestás** (Ajustes > General): cuando un líder termina o te pregunta algo y pasan 30 minutos sin respuesta, Trama manda un solo aviso a tu panel del celular, sin usar ningún modelo. Hace falta cargar la dirección del panel.
+- **Cupo de Codex en vivo:** el uso de 5 horas y de la semana sale de la cuenta, igual que en `/status`; antes podía quedar viejo.
+- Chat: una imagen mandada se ve alineada con su texto y no se repite en otra tarjeta; el aviso de líder dormido va en la caja y no tapa mensajes.
+- Misión: cada tarea ocupa a lo sumo dos renglones, con el texto entero en la ayuda.
+- Celular: los botones de la caja son círculos más chicos que se tocan igual de fácil (44 px de alto).
 
 ## 0.3.66
 
