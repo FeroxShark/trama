@@ -463,18 +463,16 @@ export const abiertoEnOtra = (abierta: string | null | undefined, esta: string):
 
 // --- Los medidores del bloque «Uso»: un medidor angosto por cupo, todos a la vez ---
 
-/** Dos cifras por ventana más el espacio entre ellas. El nombre puede ocupar dos líneas. */
-export const MEDIDOR_MIN_PX = 46;
-/** Cuántos medidores entran en una fila como mucho: con más pasan a dos filas. */
-export const MEDIDORES_POR_FILA = 7;
+/** Lo mínimo para dos cifras juntas. El nombre puede ocupar dos líneas. */
+export const MEDIDOR_MIN_PX = 34;
 /** El ancho útil del bloque con la columna de fábrica (416 px menos sus márgenes), mientras no se midió. */
 export const ANCHO_UTIL_FABRICA_PX = 400;
 
-/** Cómo se reparten `n` medidores en `anchoPx` de ancho: una fila si entran (hasta siete, cada uno con su mínimo); si no, las filas justas y parejas. */
+/** Cómo se reparten `n` medidores en `anchoPx` de ancho: una sola fila mientras entre cada uno con su mínimo, sean los que sean; si no, las filas justas y parejas. */
 export function disposicionMedidores(n: number, anchoPx: number | null | undefined): { filas: number; columnas: number } {
   if (n <= 0) return { filas: 0, columnas: 0 };
   const ancho = anchoPx && anchoPx > 0 ? anchoPx : ANCHO_UTIL_FABRICA_PX;
-  const tope = Math.max(1, Math.min(MEDIDORES_POR_FILA, Math.floor(ancho / MEDIDOR_MIN_PX)));
+  const tope = Math.max(1, Math.floor(ancho / MEDIDOR_MIN_PX));
   const filas = Math.ceil(n / tope);
   return { filas, columnas: Math.ceil(n / filas) };
 }

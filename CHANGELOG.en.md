@@ -9,6 +9,10 @@
 - Mission: the Context block is a clear card, with each part on its own row and the switches grouped.
 - Usage: when a provider is out of quota, each percentage shows in its own column (5 hours or week).
 - Chat: when Trama reopens, the selector takes the model the chat was using; sometimes it stayed on the default one and offered to switch. The model-switch notice is clearer.
+- **Questions in the chat can be read in full** and collapsed to keep the conversation in view.
+- **Clearer workers in the sidebar:** each one on its own row, with a short tooltip on hover. “Hot” chats carry the project logo, and chats on any model count as hot for an hour.
+- **Out of quota, you can see it:** if the chat's model ran out of quota, a notice above the box says when it returns and offers to continue with another.
+- Usage: the meters stay on a single row even with more than seven, and when one window runs out (5 hours or week) only that one is marked.
 
 ## 0.3.68
 

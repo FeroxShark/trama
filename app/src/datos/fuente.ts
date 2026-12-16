@@ -1588,7 +1588,7 @@ const usoFixture = (): Uso => {
   if ((MODO.captura === "modelo" && MODO.variante === "sin-cupo") || MODO.variante?.startsWith("cupos-sin-cupo")) return USO_SIN_CUPO;
   if (MODO.variante === "cupos-cuentas") return USO_CUENTAS;
   if (MODO.variante === "cupos-tres") return USO_TRES;
-  if (MODO.variante === "cupos-nim") return USO_NIM;
+  if (MODO.variante?.startsWith("cupos-nim")) return USO_NIM;
   if (MODO.variante?.startsWith("cupos-fable")) return USO_FABLE;
   if (MODO.variante?.startsWith("cupos-todo-dos")) return USO_TODO_DOS;
   if (MODO.variante?.startsWith("cupos-todo")) return USO_TODO;

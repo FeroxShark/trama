@@ -319,7 +319,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const filaMedidores = medidoresDe(columnas);
   const hay = columnas.length > 0;
   const { columnas: porFila } = disposicionMedidores(filaMedidores.length, ancho);
-  // El ancho de la fila de medidores decide cuántos van por fila; lo mide el navegador (con el ancho de fábrica entran siete en una).
+  // El ancho de la fila de medidores decide cuántos van por fila; lo mide el navegador (con el ancho de fábrica entran todos en una).
   useLayoutEffect(() => {
     const el = medidores.current;
     if (!el || typeof ResizeObserver === "undefined") return;

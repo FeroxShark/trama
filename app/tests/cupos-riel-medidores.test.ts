@@ -14,17 +14,19 @@ const v = (pct: number | null, nivel: VentanaUso["nivel"] = "ok", nombre = "Clau
 const col = (clave: string, nombre: string, h5: VentanaUso | null, sem: VentanaUso | null, sinTope = false): ColumnaUso => ({ clave, proveedor: clave.split(":")[0], nombre, h5, sem, sinTope });
 const nCols = (n: number): ColumnaUso[] => Array.from({ length: n }, (_, i) => col(`x${i}:g`, `Cupo${i}`, v(i), v(i)));
 
-test("disposición: con el ancho de fábrica entran siete en una fila; con más de siete o más angosto, dos", () => {
+test("disposición: una sola fila con los que haya mientras entren; dos sólo si la columna es muy angosta", () => {
   assert.deepEqual(disposicionMedidores(3, ANCHO_UTIL_FABRICA_PX), { filas: 1, columnas: 3 });
   assert.deepEqual(disposicionMedidores(7, ANCHO_UTIL_FABRICA_PX), { filas: 1, columnas: 7 });
-  assert.deepEqual(disposicionMedidores(9, ANCHO_UTIL_FABRICA_PX), { filas: 2, columnas: 5 });
-  assert.deepEqual(disposicionMedidores(8, 1000), { filas: 2, columnas: 4 });
+  assert.deepEqual(disposicionMedidores(9, ANCHO_UTIL_FABRICA_PX), { filas: 1, columnas: 9 });
+  assert.deepEqual(disposicionMedidores(8, 1000), { filas: 1, columnas: 8 });
   // Columna de 370 px, con borde, márgenes y letra de 15.
   assert.deepEqual(disposicionMedidores(7, 334), { filas: 1, columnas: 7 });
+  // Con NIM son ocho: también en una.
+  assert.deepEqual(disposicionMedidores(8, 334), { filas: 1, columnas: 8 });
   // Columna más angosta que siete mínimos: siete pasan a dos filas, parejas.
   assert.deepEqual(disposicionMedidores(7, 7 * MEDIDOR_MIN_PX - 1), { filas: 2, columnas: 4 });
   assert.deepEqual(disposicionMedidores(7, 7 * MEDIDOR_MIN_PX), { filas: 1, columnas: 7 });
-  assert.deepEqual(disposicionMedidores(3, 130), { filas: 2, columnas: 2 });
+  assert.deepEqual(disposicionMedidores(3, 100), { filas: 2, columnas: 2 });
   // Sin medir todavía, el ancho de fábrica; sin cupos, nada.
   assert.deepEqual(disposicionMedidores(7, null), { filas: 1, columnas: 7 });
   assert.deepEqual(disposicionMedidores(0, 400), { filas: 0, columnas: 0 });

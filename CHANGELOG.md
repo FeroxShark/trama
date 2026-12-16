@@ -9,6 +9,10 @@
 - Misión: el bloque Contexto va en una tarjeta clara, con cada parte en su fila y los interruptores agrupados.
 - Uso: con un motor sin cupo, cada porcentaje aparece en su columna (5 horas o semana).
 - Chat: al reabrir Trama, el selector toma el modelo con el que venía el chat; a veces quedaba en el de por defecto y ofrecía cambiar. El aviso de cambio de modelo se entiende mejor.
+- **Las preguntas del chat se leen completas** y se pueden achicar para seguir viendo la conversación.
+- **Workers más claros en la barra:** cada uno en su fila, con un globo corto al pasar el mouse. Los chats de «Calientes» llevan el logo del proyecto, y los de cualquier modelo cuentan como calientes durante una hora.
+- **Sin cupo, se ve:** si el modelo del chat se quedó sin cupo, un aviso sobre la caja dice cuándo vuelve y ofrece seguir con otro.
+- Uso: los medidores van en una sola fila aunque haya más de siete, y cuando se agota una ventana (5 horas o semana) se marca sólo ésa.
 
 ## 0.3.68
 

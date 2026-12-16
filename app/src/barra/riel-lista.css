@@ -754,7 +754,9 @@
 .med-cifras {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  justify-content: center;
+  column-gap: 0.1875rem;
   color: var(--texto-3);
   font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
@@ -1202,7 +1204,8 @@
   font-size: var(--letra-2);
   line-height: 1.15;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Uso y pie, a lo ancho de la columna. */
 .riel[data-marco] .uso-ancho,

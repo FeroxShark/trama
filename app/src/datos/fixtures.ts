@@ -1564,11 +1564,16 @@ export const USO_TODO_DOS: Uso = {
   ],
 };
 
-/** La variante `cupos-nim`: lo de `cupos-todo` y la fila de NVIDIA NIM con 25 de 40 pedidos en el último minuto del modelo más cargado. */
+/** La variante `cupos-nim` (ocho medidores): lo de `cupos-todo`, el límite de Fable, un grupo más de Google y la fila de NVIDIA NIM con 25 de 40 pedidos en el último minuto del modelo más cargado. */
 export const USO_NIM: Uso = {
   ...USO_TODO,
+  por_modelo: USO_FABLE.por_modelo!.slice(0, 1),
   suscripciones: [
-    ...USO_TODO.suscripciones!,
+    ...USO_TODO.suscripciones!.map((s) =>
+      s.grupos?.some((g) => g.id.startsWith("gemini"))
+        ? { ...s, grupos: [...(s.grupos ?? []), { id: "claude-gpt", nombre: "Claude y GPT", ventanas: [{ id: "5h", pct: 100, vuelve: AHORA + 2 * HORA }, { id: "7d", pct: 100, vuelve: AHORA + 2 * DIA }] }] }
+        : s,
+    ),
     {
       id: "nvidia-nim",
       nombre: "NVIDIA",
