@@ -107,6 +107,31 @@ for (const informe of [undefined, false] as const) {
   });
 }
 
+test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; uno con carpeta en la bóveda no existe", async () => {
+  const lider = await import("../electron/lider.ts");
+  const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;
+  const boveda = path.join(casa, ".local", "share", "trama", "boveda");
+  mkdirSync(boveda, { recursive: true });
+  const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const privado = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "secreto", carpeta: boveda });
+  try {
+    const nombres = new Map(nucleo.manejadoresAnotados()).get("nombres:titulo")!;
+    await nombres({}, sid, "Canto Estudio");
+    await nombres({}, privado, "Canto privado");
+    const lista = await pedir("lider:listarAgente", {});
+    assert.ok(lista.some((l: any) => l.sid === sid && l.nombre === "Canto Estudio"));
+    assert.ok(!lista.some((l: any) => l.sid === privado));
+    assert.equal((await pedir("lider:leerAgente", { lider: "canto" })).sid, sid, "el privado ni siquiera hace ambiguo el nombre");
+    await assert.rejects(pedir("lider:leerAgente", { lider: privado }), /no hay un líder/);
+    assert.equal((await pedir("lider:encolarAgente", { lider: "canto", texto: "x" })).sid, sid);
+    await assert.rejects(pedir("lider:encolarAgente", { sid: privado, texto: "x" }), /mcpLiderDesconocido/);
+    await assert.rejects(pedir("lider:encolarAgente", { lider: "Canto privado", texto: "x" }), /ningún líder/);
+  } finally {
+    await lider.cerrar(sid);
+    await lider.cerrar(privado);
+  }
+});
+
 test("la carcasa de Windows atiende cada canal que el motor le niega a la página en local", () => {
   // windows/src/ventana.js es puro (sin Electron): la carcasa arma su tabla con fakes. Tiene que tener los canales de
   // SOLO_VENTANA_LOCAL, y sólo esos: un canal nuevo de la ventana sin manejador en la carcasa falla acá.

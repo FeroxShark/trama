@@ -191,14 +191,15 @@ export const HERRAMIENTAS = [
   {
     name: "mandar_mensaje",
     description:
-      "Le deja un mensaje a otro líder de Trama: entra por su cola, como lo que escribe el usuario, y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
+      "Le deja un mensaje a otro líder de Trama, por `sid` o por `lider` (nombre; si no es uno solo no manda nada y lista los candidatos): entra por su cola, como lo que escribe el usuario, y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
         sid: { type: "string", description: "El id de sesión del líder (el jefe_id de sus workers en estado_workers)." },
+        lider: { type: "string", description: "En vez de `sid`: el nombre del líder (o su sid)." },
         texto: { type: "string", description: "El mensaje." },
       },
-      required: ["sid", "texto"],
+      required: ["texto"],
     },
   },
   {
@@ -390,6 +391,9 @@ export function textoEncargo(e: J): string {
   return `en ${String(e.maquina)} · ${String(e.proyecto ?? "")} · id ${corrida} · ${String(e.estado)}`;
 }
 
+/** El rótulo de origen de todo lo que un agente le escribe a un líder. */
+const conRotulo = (cuerpo: string, env: Env) => `Mensaje de ${texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE) || "otro agente"} (por el MCP de Trama):\n\n${cuerpo}`;
+
 /** Corre una herramienta; devuelve el texto para el modelo (o tira con el motivo). */
 export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env = process.env): Promise<string> {
   if (nombre === "lanzar_worker") {
@@ -462,11 +466,12 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);
     const cuerpo = typeof a.texto === "string" ? a.texto.trim() : "";
-    if (!SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder");
+    const lider = texto(a.lider);
+    if (sid && lider) falla("va `sid` o `lider`, no los dos");
+    if (!lider && !SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder (para usar su nombre, pasalo en `lider`)");
     if (!cuerpo) falla("falta el texto");
-    const de = texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE) || "otro agente";
-    const r = (await d.motor("lider:encolarAgente", [{ sid, texto: `Mensaje de ${de} (por el MCP de Trama):\n\n${cuerpo}` }])) as J | null;
-    return `encolado para ${typeof r?.nombre === "string" && r.nombre ? r.nombre : sid}: le llega cuando pueda recibirlo`;
+    const r = (await d.motor("lider:encolarAgente", [{ ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env) }])) as J | null;
+    return `encolado para ${typeof r?.nombre === "string" && r.nombre ? r.nombre : lider || sid}: le llega cuando pueda recibirlo`;
   }
   if (nombre === "encargar_orquestador") {
     const proyecto = texto(a.proyecto);

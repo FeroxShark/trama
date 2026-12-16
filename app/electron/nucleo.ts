@@ -2438,8 +2438,10 @@ export function armarNucleo() {
   });
   // El MCP de Trama (cli/mcp-trama.ts): otro líder o un worker le deja un mensaje a un líder. Entra por la misma cola que lo del usuario,
   // con el modelo y el esfuerzo del líder (los de su proceso, o los guardados si no tiene).
-  manejar("lider:encolarAgente", async (_e, x: { sid?: unknown; texto?: unknown }) => {
-    const sid = String(x?.sid);
+  manejar("lider:encolarAgente", async (_e, x: { sid?: unknown; lider?: unknown; texto?: unknown }) => {
+    // Por nombre (`lider`): si no es uno solo, tira con los candidatos y no sale nada. Por `sid`, lo de la bóveda no existe.
+    const sid = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
+    if (lideresMcp.enBoveda((await lider.lideresApp()).find((l) => l.sid === sid)?.cwd, depsLideres.boveda)) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
     const sel = await lider.seleccionGuardadaDe(sid);
     if (!sel) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
     const { item } = lider.paraCola({ sid, texto: x?.texto, modelo: sel.modelo, effort: sel.effort || "medium" });

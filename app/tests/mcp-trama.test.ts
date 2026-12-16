@@ -420,3 +420,17 @@ test("leer_lider: pide al motor por sid o nombre; sin líder o con el motivo del
   assert.equal(mal.fallo, true);
   assert.match(mal.texto, /ningún líder/);
 });
+
+test("mandar_mensaje por nombre: el motor lo resuelve y el texto lleva el rótulo; ambiguo no manda y lista; sid y lider juntos fallan", async () => {
+  const r = await herramienta("mandar_mensaje", { lider: "canto", texto: "hola" }, () => ({ sid: SID, nombre: "Canto Estudio" }), { PA_JEFE: "puente" });
+  assert.deepEqual(r.pedidos, [["lider:encolarAgente", [{ lider: "canto", texto: "Mensaje de puente (por el MCP de Trama):\n\nhola" }]]]);
+  assert.match(r.texto, /Canto Estudio/);
+  const varios = await herramienta("mandar_mensaje", { lider: "canto", texto: "hola" }, () => {
+    throw new Error("«canto» es ambiguo, usá el sid:\n- «Canto A»");
+  });
+  assert.equal(varios.fallo, true);
+  assert.match(varios.texto, /ambiguo[\s\S]*Canto A/);
+  const dos = await herramienta("mandar_mensaje", { sid: SID, lider: "canto", texto: "x" }, () => null);
+  assert.equal(dos.fallo, true);
+  assert.equal(dos.pedidos.length, 0);
+});
