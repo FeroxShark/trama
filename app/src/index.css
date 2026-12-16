@@ -7472,3 +7472,10 @@ button.mcx-main:hover {
   white-space: pre-wrap;
   color: var(--txt-2);
 }
+
+/* En un celular angosto, el texto «Desde el celular» se corta: queda el ícono (con su aria-label y tooltip). */
+@media (max-width: 520px) {
+  .cab-celular > span {
+    display: none;
+  }
+}

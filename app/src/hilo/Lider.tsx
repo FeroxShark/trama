@@ -2057,7 +2057,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 </button>
               ))}
           </div>
-        ) : (
+        ) : remota ? null : (
           <div className="caja lider-ajeno">
             <span>{tr("lider.ajeno")}</span>
             <span className="esp" />
