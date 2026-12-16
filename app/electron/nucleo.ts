@@ -2476,6 +2476,7 @@ export function armarNucleo() {
     ahora: () => Date.now(),
   };
   manejar("lider:listarAgente", (_e, x: { proyecto?: unknown; todos?: unknown }) => lideresMcp.listarLideres(depsLideres, x ?? {}));
+  manejar("lider:leerAgente", (_e, x: { lider?: unknown; n?: unknown }) => lideresMcp.leerLider(depsLideres, x ?? {}));
   manejar("lider:colaQuitar", (_e, x: { sid: string; id: number }) => cola.quitar(String(x?.sid), Number(x?.id)));
   manejar("lider:colaEditar", (_e, x: { sid: string; id: number; texto: string; sinImagenes?: unknown }) => {
     const sin = Array.isArray(x?.sinImagenes) ? x.sinImagenes.filter((k): k is number => Number.isInteger(k)) : [];

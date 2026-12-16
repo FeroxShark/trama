@@ -97,7 +97,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "listar_lideres", "mandar_mensaje"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });
@@ -407,4 +407,16 @@ test("listar_lideres: pide al motor y devuelve las filas; sin Trama abierta fall
   const mal = await herramienta("listar_lideres", {}, cerrado);
   assert.equal(mal.fallo, true);
   assert.match(mal.texto, /Trama no está abierta/);
+});
+
+test("leer_lider: pide al motor por sid o nombre; sin líder o con el motivo del motor, falla", async () => {
+  const r = await herramienta("leer_lider", { lider: "canto", n: 3 }, () => ({ sid: SID, mensajes: [] }));
+  assert.deepEqual(r.pedidos, [["lider:leerAgente", [{ lider: "canto", n: 3 }]]]);
+  assert.equal(JSON.parse(r.texto).sid, SID);
+  assert.equal((await herramienta("leer_lider", {}, () => null)).pedidos.length, 0);
+  const mal = await herramienta("leer_lider", { lider: "x" }, () => {
+    throw new Error("ningún líder se llama «x»");
+  });
+  assert.equal(mal.fallo, true);
+  assert.match(mal.texto, /ningún líder/);
 });

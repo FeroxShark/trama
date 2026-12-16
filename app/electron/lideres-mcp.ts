@@ -96,3 +96,39 @@ export async function listarLideres(d: DepsLideres, x: { proyecto?: unknown; tod
     }),
   );
 }
+
+/** Sin mayúsculas, tildes ni espacios de más: como se comparan los nombres. */
+export const plano = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const fila = (l: LiderVisto) => `- «${l.nombre}» (proyecto ${l.proyecto}): ${l.sid}`;
+const candidatos = (ls: readonly LiderVisto[]) => (ls.length ? `\n${ls.slice(0, 20).map(fila).join("\n")}${ls.length > 20 ? `\n… y ${ls.length - 20} más` : ""}` : " (no hay ninguno)");
+
+/** El líder que nombra `quien` (sid, o nombre igual; si no hay igual, el único que lo contiene). Con cero o varios, tira con los candidatos. */
+export async function resolverLider(d: DepsLideres, quien: unknown): Promise<LiderVisto> {
+  const pedido = typeof quien === "string" ? quien.trim() : "";
+  if (!pedido) throw new Error("falta el líder (sid o nombre)");
+  const todos = await visibles(d);
+  if (SID.test(pedido)) {
+    const l = todos.find((x) => x.sid === pedido.toLowerCase());
+    if (l) return l;
+    throw new Error(`no hay un líder de Trama con ese sid. Los que hay:${candidatos(todos)}`);
+  }
+  const n = plano(pedido);
+  const iguales = todos.filter((l) => plano(l.nombre) === n);
+  const hallados = iguales.length ? iguales : n ? todos.filter((l) => plano(l.nombre).includes(n)) : [];
+  if (hallados.length === 1) return hallados[0]!;
+  const corto = pedido.slice(0, 60);
+  if (!hallados.length) throw new Error(`ningún líder se llama «${corto}». Los que hay:${candidatos(todos)}`);
+  throw new Error(`«${corto}» es ambiguo, usá el sid:${candidatos(hallados)}`);
+}
+
+export const LEER_DEFECTO = 6;
+export const LEER_TOPE = 30;
+
+export async function leerLider(d: DepsLideres, x: { lider?: unknown; n?: unknown }) {
+  const n = x.n === undefined ? LEER_DEFECTO : Number(x.n);
+  if (!Number.isInteger(n) || n < 1 || n > LEER_TOPE) throw new Error(`n inválido: tiene que ser un número entero de 1 a ${LEER_TOPE}`);
+  const l = await resolverLider(d, x.lider);
+  return { sid: l.sid, nombre: l.nombre, proyecto: l.proyecto, mensajes: mensajesDichos(await d.mensajes(l.sid)).slice(-n) };
+}

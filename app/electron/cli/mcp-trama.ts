@@ -177,6 +177,18 @@ export const HERRAMIENTAS = [
     },
   },
   {
+    name: "leer_lider",
+    description: "Los últimos mensajes de un líder de Trama, con hora y autor (dueño, lider o aviso), sin las herramientas y con cada texto recortado a 2000 letras. Necesita Trama abierta.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lider: { type: "string", description: "El sid o el nombre del líder (ver listar_lideres)." },
+        n: { type: "number", minimum: 1, maximum: 30, default: 6, description: "Cuántos mensajes (default 6, máximo 30)." },
+      },
+      required: ["lider"],
+    },
+  },
+  {
     name: "mandar_mensaje",
     description:
       "Le deja un mensaje a otro líder de Trama: entra por su cola, como lo que escribe el usuario, y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
@@ -441,6 +453,11 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const proyecto = texto(a.proyecto);
     const r = (await d.motor("lider:listarAgente", [{ ...(proyecto ? { proyecto } : {}), todos: a.todos === true }])) as J[] | null;
     return respuestaConTope(Array.isArray(r) ? r : [], "pedí menos con `proyecto`, o sin `todos`.");
+  }
+  if (nombre === "leer_lider") {
+    const lider = texto(a.lider);
+    if (!lider) falla("falta el líder (sid o nombre)");
+    return JSON.stringify(await d.motor("lider:leerAgente", [{ lider, ...(a.n === undefined ? {} : { n: a.n }) }]));
   }
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);
