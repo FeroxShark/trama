@@ -108,14 +108,14 @@ test("turno que sólo corre herramientas y pregunta: durante el turno y al recar
 
   // El dueño contesta la 1ª con texto libre y la 2ª eligiendo dos opciones: queda en el hilo AL INSTANTE, durante el turno.
   const answers = {
-    [QS[0].question]: "Como tenemos feroxshark.com podríamos hacer una pública pero segura",
+    [QS[0].question]: "Como tenemos mi-casa.example podríamos hacer una pública pero segura",
     [QS[1].question]: "Split DNS, AdGuard",
   };
   contestarPregunta(sid, "p1", "tq1", { texto: resultadoRespuestas(answers), error: false });
   const durante = pintarTurno(mensajesVistos(pag, enCurso(sid)), true);
   const idxRan = durante.indexOf("Ran 9 commands");
   const idxQ1 = durante.indexOf("¿Cómo exponemos Immich?");
-  const idxA1 = durante.indexOf("Como tenemos feroxshark.com podríamos hacer una pública pero segura");
+  const idxA1 = durante.indexOf("Como tenemos mi-casa.example podríamos hacer una pública pero segura");
   const idxQ2 = durante.indexOf("¿Qué revisamos además?");
   const idxA2 = durante.indexOf("Split DNS, AdGuard");
   assert.ok(idxRan >= 0 && idxQ1 > idxRan && idxA1 > idxQ1 && idxQ2 > idxA1 && idxA2 > idxQ2, "orden cronológico: trabajo previo → P1 → R1 → P2 → R2");

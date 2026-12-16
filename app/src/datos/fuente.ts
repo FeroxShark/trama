@@ -1071,7 +1071,7 @@ function charlaPreguntaTerminada(): Mensaje[] {
     "tailscale status --json",
     "tailscale dns status",
     "resolvectl status",
-    "dig +short immich.feroxshark.com",
+    "dig +short immich.mi-casa.example",
     "ss -tulnp | grep 53",
     "systemctl status tailscaled --no-pager",
     "cat /etc/resolv.conf",
@@ -1738,7 +1738,7 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
         "tailscale status --json",
         "tailscale dns status",
         "resolvectl status",
-        "dig +short immich.feroxshark.com",
+        "dig +short immich.mi-casa.example",
         "ss -tulnp | grep 53",
         "systemctl status tailscaled --no-pager",
         "cat /etc/resolv.conf",
@@ -1785,7 +1785,7 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
         det: [{ nombre: "AskUserQuestion", entrada: { questions: qs }, id: "toolu_pc_q" }],
       });
       const resp =
-        'The user answered: "¿Cómo preferís resolver el acceso a Immich desde el celular?"="Como tenemos feroxshark.com podríamos tal vez hacer una pública pero segura", "¿Qué querés que verifique también mientras investigo?"="Split DNS, Fallback DoH". Read the answers carefully.';
+        'The user answered: "¿Cómo preferís resolver el acceso a Immich desde el celular?"="Como tenemos mi-casa.example podríamos tal vez hacer una pública pero segura", "¿Qué querés que verifique también mientras investigo?"="Split DNS, Fallback DoH". Read the answers carefully.';
       ev({ tipo: "resultado", id: "toolu_pc_q", texto: resp, error: false, ts: new Date((ahora - 4 * 60) * 1000).toISOString() });
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "WebSearch", detalle: 'tailscale forwarder.go "Only known DoH provider"' } });
       ev({ tipo: "hace", hace: { que: "pensando", nombre: null, detalle: null } });
