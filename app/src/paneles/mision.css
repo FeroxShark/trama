@@ -343,7 +343,6 @@
 .ms-tarjeta[hidden] {
   display: none;
 }
-.ms .ms-tarjeta,
 .ms-tarjeta:focus-visible {
   outline: none;
 }
