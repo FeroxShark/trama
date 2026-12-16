@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.69
 
 - **Barra de estado con íconos:** cada acción (pensar, correr un comando, leer, editar, buscar) lleva su ícono dentro de un anillo que gira, y al lado el archivo, la búsqueda o el comando.
 - **«Corriendo» gira de verdad** en la barra, los workers y Misión; quieto, es un anillo entero.

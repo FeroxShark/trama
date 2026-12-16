@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.69
 
 - **Status bar with icons:** each action (thinking, running a command, reading, editing, searching) has its icon inside a spinning ring, next to the file, the search or the command.
 - **"Running" really spins** in the sidebar, the workers and Mission; when idle it is a full ring.
