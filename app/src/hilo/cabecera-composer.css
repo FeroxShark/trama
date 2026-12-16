@@ -12,6 +12,9 @@
   padding-block: var(--esp-3);
   border-bottom: 0;
 }
+.hilo[data-chat-lider] {
+  container-type: size;
+}
 .hilo:has(> .migas-chat) {
   --ancho-columna-chat: 45rem;
   --margen-columna-chat: var(--esp-6);
@@ -23,32 +26,21 @@
   padding-inline: var(--margen-columna-chat);
 }
 .hilo > .migas-chat {
-  /* El ancho útil de la conversación descuenta su padding de los dos lados. */
-  width: calc(min(100%, var(--ancho-columna-chat)) - 2 * var(--margen-columna-chat));
-  margin-inline: auto;
-  padding-inline: 0 calc(var(--esp-8) + var(--esp-2));
+  padding-inline: var(--esp-2) calc(var(--esp-3) + var(--esp-8) + var(--esp-2));
   anchor-name: --cabecera-chat;
-}
-.hilo > .migas-chat > .lado {
-  position: absolute;
-  right: 100%;
-  width: var(--margen-columna-chat);
 }
 /* El botón vive junto a la vista y también se usa cuando hay un panel encima del chat. */
 @supports (right: anchor(right)) {
   .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas-chat) ~ .ctx-boton {
     position-anchor: --cabecera-chat;
-    top: calc(anchor(top) + var(--esp-4));
-    right: anchor(right);
+    top: anchor(center);
+    right: calc(anchor(right) + var(--esp-3));
+    translate: 0 -50%;
   }
 }
 @media (max-width: 35rem) {
   .hilo:has(> .migas-chat) {
     --margen-columna-chat: var(--esp-3-5);
-  }
-  .hilo > .migas-chat > .lado {
-    position: static;
-    width: 1.75rem;
   }
 }
 .migas:has(.ruta-sub) .ruta {
@@ -268,6 +260,9 @@
 
 /* En el teléfono el título puede ocupar dos líneas. La marca cede antes de cortar el esfuerzo por la mitad. */
 @media (max-width: 35rem) {
+  .hilo > .migas-chat {
+    gap: var(--esp-1-5);
+  }
   .migas:has(.cab-lider) .ruta b {
     display: -webkit-box;
     overflow-wrap: anywhere;
@@ -318,6 +313,7 @@
 
 /* ---- Composer: un solo pozo grande (la cola si hay, el campo y la fila de controles) con tres cápsulas: permisos, modelo y esfuerzo ---- */
 .hilo .caja.pozo {
+  max-block-size: max(40cqh, calc(var(--esp-8) * 7));
   gap: var(--esp-2);
   padding: var(--esp-2-5) var(--esp-3) var(--esp-3) var(--esp-3);
   border-radius: var(--r-xl);
@@ -326,9 +322,27 @@
   box-shadow: var(--isla-luz);
   transition: border-color var(--t-snappy);
 }
+.hilo .caja.pozo > :not(textarea) {
+  flex-shrink: 0;
+}
 /* Lo que se escribe queda alineado con la cola de arriba (ella lleva su propio aire). */
 .hilo .caja.pozo > textarea {
-  padding-inline: var(--esp-2);
+  max-block-size: 12lh;
+  padding: 0 var(--esp-2);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+/* Una sola tira de adjuntos en el flujo de la caja, con lugar para los botones de quitar. */
+.hilo .caja.pozo > .adjuntos {
+  flex: none;
+  flex-wrap: nowrap;
+  padding: var(--esp-1-5) var(--esp-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.hilo .caja.pozo .adjuntos > .miniatura:not(.chip-archivo) {
+  inline-size: calc(var(--esp-8) + var(--esp-4));
+  block-size: calc(var(--esp-8) + var(--esp-4));
 }
 /* El foco visible usa el mismo contorno que los otros campos (index.css). */
 .hilo .caja.pozo:focus-within {
@@ -603,6 +617,12 @@ body .menu.esf-pop {
 
 /* Con el dedo (sin mouse) el blanco mide 44 px de alto; el dibujo sigue igual donde se puede (se agranda dónde se toca). */
 @media (pointer: coarse) {
+  .hilo > .migas-chat {
+    padding-inline-end: calc(var(--esp-3) + var(--esp-8) + var(--esp-6));
+  }
+  .hilo:has(> .migas-chat) ~ .ctx-boton {
+    margin: 0;
+  }
   .hilo .caja .pbtn {
     height: 2.75rem;
   }

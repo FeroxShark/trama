@@ -44,7 +44,7 @@ export function LineaPasos({ children, abierto, alAbrir }: { children: ReactNode
 
 /**
  * La señal de vida de la línea de estado: pista circular completa y tenue con un arco que gira (`gira-arco` de `latido.ts`)
- * alrededor del ícono derecho de la acción. En permiso, espera, quieto o movimiento reducido queda un anillo entero sin giro.
+ * alrededor del ícono de la acción. En permiso, espera, quieto o movimiento reducido queda un anillo entero sin giro.
  */
 function Senal({ clave = "trabajo", clase = "neutro", gira = true }: { clave?: string; clase?: ClaseAccion; gira?: boolean }) {
   useEffect(() => {
@@ -72,11 +72,13 @@ export function TrabajoSinDetalle({ desde }: { desde: number | null }) {
   const reloj = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
   return (
     <div className="tv" data-estado="corre" data-clase="neutro">
-      <div role="status">
+      <div className="tv-viva" role="status">
         <LineaPasos abierto={false}>
           <Senal clave="trabajo" clase="neutro" gira />
-          <span className="tv-accion">{t("estado.trabajando")}</span>
-          {reloj ? <Reloj className="tv-tiempo" aria-live="off" pintor={reloj} /> : null}
+          <span className="tv-encabezado">
+            <span className="tv-accion">{t("estado.trabajando")}</span>
+            {reloj ? <Reloj className="tv-tiempo" aria-live="off" pintor={reloj} /> : null}
+          </span>
         </LineaPasos>
       </div>
     </div>
@@ -365,11 +367,13 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
             <div className="tv-err" role="status">{fallo.error}</div>
           </>
         ) : (
-          <div role="status">
+          <div className="tv-viva" role="status">
             <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
               <Senal clave={claveSenal} clase={claseSenal} gira={giraSenal} />
-              <span className="tv-accion" data-tip={accion}>{accion}</span>
-              {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
+              <span className="tv-encabezado">
+                <span className="tv-accion" data-tip={accion}>{accion}</span>
+                {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
+              </span>
               {/* El reloj y las frases rotativas no se anuncian a cada cambio. */}
               {sinNovedad ? (
                 <>

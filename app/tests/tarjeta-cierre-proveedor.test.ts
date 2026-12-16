@@ -46,8 +46,9 @@ createRequire(import.meta.url)("react").useSyncExternalStore = (_suscribir: unkn
 
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
-const { LIDERES } = await import("../src/datos/fixtures.ts");
+const { LIDERES, LIDER_CELULAR } = await import("../src/datos/fixtures.ts");
 const { ChatLider } = await import("../src/hilo/Lider.tsx");
+const { Vista } = await import("../src/hilo/Vista.tsx");
 const { cierreRigeAlLider, CupoDelChat, sugerenciaConCupo, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
 const { cierreDeCaptura } = await import("../src/hilo/cierre-vivo.ts");
 const { Selector } = await import("../src/hilo/Selector.tsx");
@@ -135,4 +136,29 @@ test("el resumen sigue disponible y el interruptor exige hora y que la persona n
     assert.match(html, /Abrir el resumen/);
     assert.doesNotMatch(html, /role="switch"/);
   }
+});
+
+test("la cabecera de un chat del celular oculta Archivar aunque el turno esté cerrado", () => {
+  const cabecera = (l: Lider) => renderToStaticMarkup(h(Vista, {
+    h: null,
+    estado: null,
+    settle: null,
+    lider: l,
+    settleLider: 0,
+    liderNuevo: false,
+    alLiderCreado: noop,
+    alLiderNuevo: noop,
+    alCerrarLider: noop,
+    alSettleLider: noop,
+    barraAbierta: true,
+    alAlternarBarra: noop,
+    alCerrar: noop,
+    alPasar: async () => {},
+    alRetomar: noop,
+  })).split("</header>")[0];
+
+  const remota = cabecera(LIDER_CELULAR);
+  assert.match(remota, /class="cab-celular"/);
+  assert.doesNotMatch(remota, /data-settle-lider/);
+  assert.match(cabecera({ ...LIDER_CELULAR, remota: false }), /data-settle-lider/);
 });

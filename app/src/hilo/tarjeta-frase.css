@@ -570,6 +570,71 @@
   -webkit-line-clamp: 3;
 }
 
+/* Ancho reservado para el resumen: la acción, el reloj y el detalle cambian sin mover la tarjeta. */
+.caja-zona > .tv:has(.tv-viva) {
+  width: min(100%, calc(var(--esp-8) * 8));
+  margin-inline: auto;
+  border-radius: var(--r-cap);
+}
+.caja-zona > .tv[data-abierto]:has(.tv-viva) {
+  border-radius: var(--r-lg);
+}
+.caja-zona > .tv .tv-viva > :is(button, div) {
+  display: grid;
+  grid-template: "senal encabezado abrir" auto
+                 "senal detalle    abrir" auto / auto minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: var(--esp-2-5);
+  row-gap: var(--esp-0-5);
+  min-height: calc(var(--esp-8) * 2);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: inherit;
+}
+.caja-zona > .tv:has(.tv-viva) > div:first-child,
+.caja-zona > .tv .tv-viva {
+  border-radius: inherit;
+}
+.caja-zona > .tv .tv-viva [data-linea-pasos] > svg:first-child {
+  grid-area: abrir;
+  order: 0;
+  margin: 0;
+}
+.tv-viva .tv-senal {
+  grid-area: senal;
+  width: calc(var(--esp-8) + var(--esp-1));
+  height: calc(var(--esp-8) + var(--esp-1));
+}
+.tv-viva .tv-senal-svg {
+  width: var(--esp-4);
+  height: var(--esp-4);
+}
+.tv-encabezado {
+  grid-area: encabezado;
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+.tv-viva .tv-accion {
+  min-width: 0;
+  max-width: none;
+  flex: 0 1 auto;
+  font-size: var(--letra-4);
+}
+.tv-viva .tv-tiempo {
+  padding: 0;
+}
+.tv-viva .tv-detalle {
+  grid-area: detalle;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.caja-zona > .tv .tv-viva > :is(button, div):not(:has(.tv-detalle)) {
+  grid-template-areas: "senal encabezado abrir";
+  grid-template-rows: auto;
+}
+
 /* El resumen de lo que hizo («Corrió 3 comandos, leyó un archivo…») baja de renglón en vez de cortarse. */
 .trabajo > button > .truncate {
   white-space: normal;

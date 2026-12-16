@@ -314,7 +314,7 @@ export function Vista({
           </>
         ) : null}
         {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
-        {!h && lider && settleLider !== null ? (
+        {!h && lider && !lider.remota && settleLider !== null ? (
           <SettleLider
             key={lider.id}
             l={lider}

@@ -117,6 +117,7 @@ import { esVentana, main, mensaje } from "../puente";
 import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunto, escucharAdjuntos, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
+import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
@@ -179,9 +180,18 @@ const NO_TRAE: Record<Exclude<MotivoTraer, "trabajando">, "lider.noTraer" | "lid
   sinCarpeta: "lider.noCarpeta",
 };
 
+const borradorLargo = MODO.captura === "lider-trabajando" && MODO.variante === "borrador-largo";
+const lineasBorrador = [
+  "Revisá el flujo de inicio a fin.",
+  "Compará lo que se ve con las capturas adjuntas.",
+  "Probá con una sesión nueva y con una abierta.",
+  "Anotá los pasos que necesitan un ajuste.",
+];
+
 /** El texto de la caja con que arranca una captura (`lider-comandos`: el menú de "/" abierto; `lider-valores`, el de /output-style). */
 const textoCaptura = () =>
-  MODO.captura === "lider-comandos" ? "/" : MODO.captura === "programar" ? "Seguí con el paso 2 y avisame cuando termine" : MODO.captura === "lider-valores" ? "/output-style " : MODO.captura === "lider-nuevo-proyecto" ? "Revisá el build de atlas" : null;
+  borradorLargo ? Array.from({ length: 20 }, (_, i) => `${i + 1}. ${lineasBorrador[i % lineasBorrador.length]}`).join("\n")
+  : MODO.captura === "lider-comandos" ? "/" : MODO.captura === "programar" ? "Seguí con el paso 2 y avisame cuando termine" : MODO.captura === "lider-valores" ? "/output-style " : MODO.captura === "lider-nuevo-proyecto" ? "Revisá el build de atlas" : null;
 
 const nombreCorto = (id: string) => nombreModelo(id).split(" · ")[0]!;
 
@@ -368,6 +378,10 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     useCallback((fn: () => void) => escucharAdjuntos(clave, fn), [clave]),
     () => leerAdjuntos(clave),
   );
+  useEffect(() => {
+    if (!borradorLargo || leerAdjuntos(clave).length) return;
+    agregarAdjuntos(clave, [265, 193, 331, 45, 140].map((tono) => imagenFija(320, 200, tono)));
+  }, [clave]);
   const [arrastra, setArrastra] = useState(false);
   // El uso gratis de OpenCode es uno solo: acabado, todos sus modelos gratis llevan «sin cupo hasta…» en el selector, y el aviso de error
   // trae «Cambiar de modelo», que abre el selector en un proveedor que no sea OpenCode.

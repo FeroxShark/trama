@@ -117,6 +117,11 @@
 }
 /* Angosto (360 px): la salida parte las líneas largas en vez de empujar el ancho. */
 @media (max-width: 35rem) {
+  .bgt-p .bgt-que {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: start;
+  }
   .bgt-s {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

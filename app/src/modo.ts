@@ -353,7 +353,7 @@ const realAccion =
 // `real-abierto-<bloque>[+<bloque>]`: la captura de Misión con esos bloques abiertos a mano (`tareas+contexto` abre dos).
 const vTarjeta = /^(real-)?abierto-([a-z]+(?:\+[a-z]+)*)$/.exec(vReal ?? "");
 const real =
-  (vReal === "real" || realAccion !== null || vTarjeta?.[1] !== undefined) &&
+  (vReal === "real" || (captura === "lider-trabajando" && vReal === "borrador-largo") || realAccion !== null || vTarjeta?.[1] !== undefined) &&
   (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
 
 export const MODO = {
@@ -395,7 +395,7 @@ export const MODO = {
    * NVIDIA NIM (`AjustesNvidia.tsx`, en Ajustes > OpenCode): `nim` con la clave guardada y dos modelos prendidos, `nim-falla` donde Probar falla; sin variante, sin clave. `cupos-nim`: Plan y cupos con la tarjeta y la fila de la barra con 25 de 40 pedidos. `cupos-planes`: Plan y cupos con «Tu plan en cada suscripción» y el crédito de Priors a la vista.
    * DeepSeek Harness (`AjustesDsh.tsx`): `dsh` instalado y con la key de OpenCode guardada, `dsh-sin` sin instalar y sin keys, `dsh-falla` donde Instalar falla y DeepSeek rechaza su key; `dsh-menu` (con `modelo`) el selector con los modelos de dsh.
    */
-  variante: real ? "real" : vReal,
+  variante: real && vReal !== "borrador-largo" ? "real" : vReal,
   tarjeta: vTarjeta?.[2] ?? null,
   /** Fixtures de Estadísticas con pocos datos: lo que se ve los primeros días (`HILOS_POCOS=1`). */
   pocos: q.has("pocos"),
