@@ -201,11 +201,12 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+/* Una ruta larga con sus íconos envuelve dentro de la isla sin desbordar en pantallas angostas. */
 .pq-hilo-q .ruta-linea {
-  white-space: nowrap;
-}
-.pq-hilo-q .ruta-linea::after {
-  content: "\2060";
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
 }
 .pq-hilo-q .ruta-carpeta {
   max-width: 100%;
@@ -256,6 +257,10 @@
 .conv > .pq-hilo + .yo.pq-resp {
   margin-top: calc(var(--esp-2-5) - var(--gap-conv));
 }
+/* La hora siempre deja 4 px debajo de la burbuja de respuesta, también en celular (--gap-conv: 1rem). */
+.conv > .yo.pq-resp + .hora {
+  margin-top: calc(var(--esp-1) - var(--gap-conv));
+}
 .yo.pq-descartada {
   display: inline-flex;
   align-items: center;
@@ -273,7 +278,7 @@
 }
 @media (max-width: 35rem) {
   .pq-hilo.isla {
-    max-width: 94%;
+    max-width: 100%;
     padding: var(--esp-2-5) var(--esp-3);
   }
   .pq-hilo-ops {

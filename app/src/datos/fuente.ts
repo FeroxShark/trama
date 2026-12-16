@@ -1079,7 +1079,7 @@ function charlaPreguntaTerminada(): Mensaje[] {
     "tailscale ping --c 1 cel",
   ];
   const resp1 =
-    'The user answered: "¿Dónde corre el chequeo de salud?"="En el main (Recommended)", "¿Qué se muestra en la fila? La maqueta está en ~/diseno/maquetas/fila.html."="Punto rojo, Hora". Read the answers carefully.';
+    'The user answered: "¿Qué se muestra en la fila? La maqueta está en ~/diseno/maquetas/fila.html."="Punto rojo, Hora". Read the answers carefully.';
   const qDesc = {
     question: "¿Querés que también reinicie el resolver DNS del router ahora?",
     header: "Router",
@@ -1115,7 +1115,7 @@ function charlaPreguntaTerminada(): Mensaje[] {
       det: [
         {
           nombre: "AskUserQuestion",
-          entrada: { questions: PREGUNTAS_FIJAS },
+          entrada: { questions: [PREGUNTAS_FIJAS[1]] },
           id: "toolu_pq_1",
           resultado: { texto: resp1, error: false, ts: iso(180) },
         },
