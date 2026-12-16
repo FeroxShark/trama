@@ -4,7 +4,7 @@
 import type { Hilo, Lider, Uso, VentanaCupo } from "../datos/contrato";
 import { t } from "../i18n/index.ts";
 import { MARCA, type FilaSusc, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas.ts";
-import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, type EstadoGrupo } from "./cuposVista.ts";
+import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, type EstadoGrupo, type ResumenCupo } from "./cuposVista.ts";
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
 import { nombreGrupo, nombreGrupoCorto, nombreGrupoDetalle } from "./cuposNombres.ts";
 import { filaDe } from "./usoFila.ts";
@@ -213,10 +213,16 @@ export function nombreVentanaRiel(id: string, largo = false): string {
 }
 
 /** Las ventanas de un renglón del detalle, una fila cada una, en el orden de `reparto`; sin ninguna que se pueda dibujar (gratis, sin límite), nada: el renglón dice su palabra. */
-const filasDeVentanas = (ventanas: readonly VentanaCupo[]): FilaVentana[] | undefined => {
+const filasDeVentanas = (ventanas: readonly VentanaCupo[], resumen: ResumenCupo): FilaVentana[] | undefined => {
+  const marca = resumen.estado === "marcado" && resumen.vuelve !== null ? marcaDeVentanas(ventanas, resumen.vuelve) : null;
+  if (resumen.estado === "marcado" && !marca) return undefined;
   const filas = ventanas
-    .filter((v) => v.pct !== null || v.deshabilitada)
-    .map((v): FilaVentana => ({ clave: v.id, nombre: nombreVentanaRiel(v.id, true), pct: v.deshabilitada ? null : v.pct, hasta: v.vuelve ?? 0, ...(v.deshabilitada ? { noAplica: true } : null) }));
+    .filter((v) => v === marca?.ventana || v.pct !== null || v.deshabilitada)
+    .map((v): FilaVentana => {
+      const fila = { clave: v.id, nombre: nombreVentanaRiel(v.id, true) };
+      if (v === marca?.ventana) return { ...fila, pct: 100, hasta: marca.hasta };
+      return { ...fila, pct: v.deshabilitada ? null : v.pct, hasta: v.vuelve ?? 0, ...(v.deshabilitada ? { noAplica: true } : null) };
+    });
   return filas.length ? filas : undefined;
 };
 
@@ -238,7 +244,7 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
       const ventanas = f.s.ventanas ?? [];
       const r = resumenVentanas(ventanas, f.s.agotado, ahoraS);
       const gratis = r.pct === null && r.pedidos !== undefined && ventanas.some(sinTope);
-      const filas = r.estado === "marcado" ? undefined : filasDeVentanas(ventanas);
+      const filas = filasDeVentanas(ventanas, r);
       b.lineas.push({
         clave: f.s.id,
         nombre: f.corto,
@@ -256,7 +262,7 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
     }
     renglonesDeGrupos(grupos, ahoraS).forEach(({ g, r, sinLimite }, i) => {
       const gratis = r.pct === null && r.pedidos !== undefined && g.ventanas.some(sinTope);
-      const filas = r.estado === "marcado" ? undefined : filasDeVentanas(g.ventanas);
+      const filas = filasDeVentanas(g.ventanas, r);
       b!.lineas.push({
         clave: `${f.s.id}:${g.id}`,
         nombre: cuantas(f.proveedor) > 1 ? `${f.corto} · ${nombreGrupoCorto(g)}` : nombreGrupoDetalle(g),
@@ -310,7 +316,6 @@ export const MARGEN_MARCA_S = 120;
  * último la más usada (en empate, la semanal).
  */
 function ventanaAgotada(activas: readonly VentanaCupo[], agotado: number): VentanaCupo | null {
-  if (!activas.length) return null;
   const cercanas = (xs: readonly VentanaCupo[]) =>
     xs
       .filter((w) => w.vuelve !== null && Math.abs(w.vuelve - agotado) <= MARGEN_MARCA_S)
@@ -319,10 +324,19 @@ function ventanaAgotada(activas: readonly VentanaCupo[], agotado: number): Venta
   if (llenas.length) return cercanas(llenas)[0] ?? llenas[0]!;
   const mismaHora = cercanas(activas);
   if (mismaHora.length) return mismaHora[0]!;
+  if (!activas.some((v) => v.pct !== null)) return null;
   if (activas.length === 1) return activas[0]!;
   const sinDato = activas.find((w) => w.pct === null);
   if (sinDato) return sinDato;
   return activas.reduce((m, w) => ((w.pct ?? -1) > (m.pct ?? -1) || ((w.pct ?? -1) === (m.pct ?? -1) && w.id === "7d") ? w : m));
+}
+
+/** El riel y los dos detalles comparten la ventana del corte y su reinicio. Sin porcentajes ni hora coincidente queda la marca general. */
+export function marcaDeVentanas(ventanas: readonly VentanaCupo[], agotado: number) {
+  const ventana = ventanaAgotada(ventanas.filter((v) => !v.deshabilitada), agotado);
+  if (!ventana) return null;
+  const hasta = (ventana.pct ?? 0) >= 100 && ventana.vuelve ? ventana.vuelve : agotado;
+  return { ventana, hasta };
 }
 
 /**
@@ -357,16 +371,15 @@ export function limitesRiel(uso: UsoLimites | null | undefined, cuentas: readonl
       : [{ id: "", quien: sinGrupos, entero: f.proveedor === "chatgpt" ? `${f.nombre} · ${sinGrupos}` : f.nombre, ventanas: f.s.ventanas ?? [], agotado: f.s.agotado }];
     for (const p of partes) {
       const base = `${f.s.id}:${p.id}`;
-      const activas = p.ventanas.filter((w) => !w.deshabilitada);
-      const medidas = activas.filter((w) => w.pct !== null);
-      const marcado = p.agotado !== undefined && p.agotado > 0;
-      if (marcado && medidas.length === 0) {
-        out.push({ clave: `${base}:marca`, proveedor: f.proveedor, nombre: `${p.entero} · ${t("cu.tj.marcada")}`, quien: p.quien, ventana: t("cu.w.marcadoCorto"), v: { pct: 100, hasta: p.agotado! }, semanal: false, ts });
+      const agotado = p.agotado ?? 0;
+      const marca = agotado > 0 ? marcaDeVentanas(p.ventanas, agotado) : null;
+      if (agotado > 0 && !marca) {
+        out.push({ clave: `${base}:marca`, proveedor: f.proveedor, nombre: `${p.entero} · ${t("cu.tj.marcada")}`, quien: p.quien, ventana: t("cu.w.marcadoCorto"), v: { pct: 100, hasta: agotado }, semanal: false, ts });
         continue;
       }
-      const marcada = marcado ? ventanaAgotada(activas, p.agotado!) : null;
-      for (const w of activas) {
-        const v = w === marcada ? { pct: 100, hasta: (w.pct ?? 0) >= 100 && w.vuelve ? w.vuelve : p.agotado! } : ventanaCupo(w);
+      for (const w of p.ventanas) {
+        if (w.deshabilitada) continue;
+        const v = w === marca?.ventana ? { pct: 100, hasta: marca.hasta } : ventanaCupo(w);
         out.push({ clave: `${base}:${w.id}`, proveedor: f.proveedor, nombre: `${p.entero} · ${nombreVentanaRiel(w.id, true)}`, quien: p.quien, ventana: nombreVentanaRiel(w.id), v, semanal: w.id === "7d", ts });
       }
     }

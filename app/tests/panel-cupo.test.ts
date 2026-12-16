@@ -90,6 +90,23 @@ describe("armarSuscripcionesPanel", () => {
     assert.deepEqual(cuenta.grupos[1].ventanas, ventanas.map((v) => ventanaDeCupo(v, AHORA)));
   });
 
+  it("sin porcentajes usa el reinicio de la ventana activa y deja las otras sin dato o deshabilitadas", () => {
+    const agotado = AHORA + 900;
+    const [, cuenta] = panelCon([{
+      id: "google", nombre: "Google", ts: AHORA, agotado,
+      ventanas: [
+        { id: "5h", pct: null, vuelve: agotado, deshabilitada: true },
+        { id: "7d", pct: null, vuelve: agotado + 30 },
+        { id: "1m", pct: null, vuelve: null },
+      ],
+    }]);
+    assert.deepEqual(cuenta.grupos[0].ventanas, [
+      { id: "5h", pct: null, nivel: "off", vuelve: null },
+      { id: "7d", pct: 100, nivel: "agotado", vuelve: agotado, marcado: true },
+      { id: "1m", pct: null, nivel: "sin", vuelve: null },
+    ]);
+  });
+
   it("sin ventanas conserva la marca 429 hasta el reinicio", () => {
     const agotado = AHORA + 900;
     const [, cuenta] = panelCon([{ id: "opencode", nombre: "OpenCode", ts: AHORA, agotado }]);

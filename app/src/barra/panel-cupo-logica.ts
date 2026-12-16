@@ -3,7 +3,7 @@
 import type { SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato.ts";
 import { filasDeCupos, type ListaCuentas } from "../datos/cuentas.ts";
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
-import { AMBAR_DESDE, cuentasClaude, estadoAnillo } from "./cupos-riel-logica.ts";
+import { AMBAR_DESDE, cuentasClaude, estadoAnillo, marcaDeVentanas } from "./cupos-riel-logica.ts";
 import { nombreGrupo } from "./cuposNombres.ts";
 import { renglonesDeGrupos } from "./cuposVista.ts";
 import { formatearHasta } from "./usoFila.ts";
@@ -120,20 +120,15 @@ export function ventanaDeCupo(v: VentanaCupo, ahoraS: number, opts?: { marcado?:
   };
 }
 
-function ventanasDeSuscripcionSinGrupos(s: SuscripcionCupo, ahoraS: number): { ventanas: VentanaPanel[]; sinLimite: boolean } {
-  const marcadoActivo = s.agotado !== undefined && s.agotado > ahoraS;
-  const vs = s.ventanas ?? [];
-  if (!vs.length && marcadoActivo) {
-    return {
-      ventanas: [ventanaDeCupo({ id: s.id, pct: 100, vuelve: s.agotado ?? null }, ahoraS, { marcado: s.agotado })],
-      sinLimite: false,
-    };
-  }
-  if (!vs.length) return { ventanas: [], sinLimite: true };
-  return {
-    ventanas: vs.map((v) => ventanaDeCupo(v, ahoraS, { marcado: s.agotado })),
-    sinLimite: false,
-  };
+/** Las ventanas propias de una suscripción o de uno de sus grupos. */
+function ventanasDelPanel({ id, ventanas = [], agotado }: Pick<SuscripcionCupo, "id" | "ventanas" | "agotado">, ahoraS: number): VentanaPanel[] {
+  if (agotado === undefined || agotado <= ahoraS) return ventanas.map((v) => ventanaDeCupo(v, ahoraS));
+  if (!ventanas.length) return [ventanaDeCupo({ id, pct: 100, vuelve: agotado }, ahoraS, { marcado: agotado })];
+  const marca = marcaDeVentanas(ventanas, agotado);
+  return ventanas.map((v) => {
+    if (marca && v !== marca.ventana) return ventanaDeCupo(v, ahoraS);
+    return ventanaDeCupo(v, ahoraS, { marcado: marca?.hasta ?? agotado });
+  });
 }
 
 /** Arma la lista ordenada de tarjetas de suscripciones para el panel de Cupo. */
@@ -173,29 +168,22 @@ export function armarSuscripcionesPanel(
     const cuenta = { proveedor: f.proveedor, id: s.cuenta ?? s.id };
     const gruposRaw = s.grupos ?? [];
     const grupos: GrupoPanel[] = gruposRaw.length
-      ? renglonesDeGrupos(gruposRaw, ahoraS).map(({ g, sinLimite }) => {
-          const marcadoActivo = g.agotado !== undefined && g.agotado > ahoraS;
-          const ventanas =
-            !g.ventanas.length && marcadoActivo
-              ? [ventanaDeCupo({ id: g.id, pct: 100, vuelve: g.agotado ?? null }, ahoraS, { marcado: g.agotado })]
-              : g.ventanas.map((v) => ventanaDeCupo(v, ahoraS, { marcado: g.agotado }));
-          return {
-            clave: `${s.id}:${g.id}`,
-            id: g.id,
-            nombre: nombreGrupo(g),
-            ...(g.hasta ? { hasta: g.hasta } : null),
-            ...(sinLimite ? { sinLimite: true } : null),
-            ventanas,
-          };
-        })
+      ? renglonesDeGrupos(gruposRaw, ahoraS).map(({ g, sinLimite }) => ({
+          clave: `${s.id}:${g.id}`,
+          id: g.id,
+          nombre: nombreGrupo(g),
+          ...(g.hasta ? { hasta: g.hasta } : null),
+          ...(sinLimite ? { sinLimite: true } : null),
+          ventanas: ventanasDelPanel(g, ahoraS),
+        }))
       : (() => {
-          const { ventanas, sinLimite } = ventanasDeSuscripcionSinGrupos(s, ahoraS);
+          const ventanas = ventanasDelPanel(s, ahoraS);
           return [
             {
               clave: `${s.id}:unica`,
               id: s.id,
               nombre: "",
-              ...(sinLimite ? { sinLimite: true } : null),
+              ...(!ventanas.length ? { sinLimite: true } : null),
               ventanas,
             },
           ];
