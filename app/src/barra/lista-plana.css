@@ -87,24 +87,6 @@
   color: var(--texto-3);
 }
 /* El logo ya está en el encabezado: el renglón no lo repite. */
-.lp-grupo .lp-abrir /* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
-.lp-proy-n {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
-}
-.lp-cuando {
-  font-variant-numeric: tabular-nums;
-  color: var(--texto-3);
-  font-size: var(--letra-3);
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* El logo ya está en el encabezado del grupo. */
 .lp-grupo .lp-abrir .lp-proy {
   visibility: hidden;
 }
@@ -129,8 +111,7 @@
 }
 /* Pegada al elegido, la línea sobra: el contorno ya separa. */
 .lp-fila:has(> .isla-elegida)::before,
-.lp-fila:has(> .isla-elegida) + .lp-fila::before
- {
+.lp-fila:has(> .isla-elegida) + .lp-fila::before {
   display: none;
 }
 .lp-chat {
@@ -141,7 +122,6 @@
 /* El botón del renglón comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
 .lp-fila .lp-abrir {
   display: grid;
-  flex: none;
   grid-template-columns: 1.125rem minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--esp-1) var(--esp-1-5);
@@ -196,6 +176,22 @@
 .lp-est[data-tipo="fallo"] {
   color: var(--critico);
 }
+/* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
+.lp-proy-n {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+.lp-cuando {
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+  text-align: right;
+  white-space: nowrap;
+}
 
 /* Los botones que salen con el hover (Integrar, Archivar, Cerrar líder…): a la derecha del renglón; lo gris de la derecha les cede el lugar. */
 .lista .lp-chat > .acc {
@@ -231,7 +227,7 @@
 @media (pointer: coarse) {
   .lp-fila .lp-abrir,
   .lp-grupo-cab {
-    min-height: 44px;
+    min-height: 2.75rem;
   }
 }
 
