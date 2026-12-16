@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Status bar with icons:** each action (thinking, running a command, reading, editing, searching) has its icon inside a spinning ring, next to the file, the search or the command.
+- **"Running" really spins** in the sidebar, the workers and Mission; when idle it is a full ring.
+- **What a leader asked you stays in the conversation,** with its options and your answer as a message of yours; it used to vanish once answered and the chat looked empty.
+- Chats: when one changes place in the list, it slides to the new spot and its neighbours make room.
+- Mission: the Context block is a clear card, with each part on its own row and the switches grouped.
+- Usage: when a provider is out of quota, each percentage shows in its own column (5 hours or week).
 - Chat: when Trama reopens, the selector takes the model the chat was using; sometimes it stayed on the default one and offered to switch. The model-switch notice is clearer.
 
 ## 0.3.68

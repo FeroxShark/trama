@@ -2,6 +2,12 @@
 
 ## Sin publicar
 
+- **Barra de estado con íconos:** cada acción (pensar, correr un comando, leer, editar, buscar) lleva su ícono dentro de un anillo que gira, y al lado el archivo, la búsqueda o el comando.
+- **«Corriendo» gira de verdad** en la barra, los workers y Misión; quieto, es un anillo entero.
+- **Lo que un líder te preguntó queda en la conversación,** con las opciones y tu respuesta como un mensaje tuyo; antes desaparecía al contestar y el chat parecía vacío.
+- Chats: cuando uno cambia de lugar en la lista, se desliza hasta el nuevo y los vecinos se acomodan.
+- Misión: el bloque Contexto va en una tarjeta clara, con cada parte en su fila y los interruptores agrupados.
+- Uso: con un motor sin cupo, cada porcentaje aparece en su columna (5 horas o semana).
 - Chat: al reabrir Trama, el selector toma el modelo con el que venía el chat; a veces quedaba en el de por defecto y ofrecía cambiar. El aviso de cambio de modelo se entiende mejor.
 
 ## 0.3.68
