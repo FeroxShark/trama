@@ -21,6 +21,8 @@ import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./pieza
 import "./lista-plana.css";
 
 type Props = {
+  /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
+  controles?: ReactNode;
   entradas: readonly EntradaPlana[];
   nombreDe: (proyecto: string) => string;
   /** ¿Es el chat que está abierto? */
@@ -44,7 +46,7 @@ type Props = {
   acciones: (e: EntradaPlana, it: Item | null) => ReactNode;
 };
 
-export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida, workerAbierto, cursor, plegados, alPlegar, grupoPlegado, alPlegarGrupo, alAbrirLider, alAbrirWorker, resueltos, nuevo, acciones }: Props) {
+export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida, workerAbierto, cursor, plegados, alPlegar, grupoPlegado, alPlegarGrupo, alAbrirLider, alAbrirWorker, resueltos, nuevo, acciones, controles }: Props) {
   useIdioma();
   if (!entradas.length) return null;
   const fila = (e: EntradaPlana) => {
@@ -80,11 +82,14 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   };
   return (
     <section className="lista-plana isla" aria-label={tr("listaPlana.aria")}>
-      <h3 className="lp-cab" data-tip={tr("listaPlana.tip")}>
-        <History className="lp-ico" size={14} strokeWidth={2} aria-hidden="true" />
-        <span className="lp-tit">{tr("listaPlana.titulo")}</span>
-        <span className="lp-n">{totalPlanas(entradas)}</span>
-      </h3>
+      <div className="tit-fila">
+        <h3 className="lp-cab" data-tip={tr("listaPlana.tip")}>
+          <History className="lp-ico" size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="lp-tit">{tr("listaPlana.titulo")}</span>
+          <span className="lp-n">{totalPlanas(entradas)}</span>
+        </h3>
+        {controles}
+      </div>
       {grupoPlegado ? (
         <ul className="lp-grupos">
           {gruposPlanos(entradas).map((g) => {

@@ -2741,6 +2741,44 @@ export function Barra() {
       });
     },
   };
+  // Las carpetas que se dibujan debajo: sólo sin la isla plana.
+  const fichasDibujadas = plano ? [] : [...fichaPorProyecto.values()].filter((f) => !filtroVigente || f.proyecto === filtroVigente);
+  // El historial y el orden van en el renglón del primer título que haya; sin títulos (cargando, lista vacía), en un renglón propio.
+  const dondeControles =
+    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && entradasPlana.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : "fila";
+  const controles = (
+    <div className="tit-controles">
+      {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
+      <button
+        type="button"
+        className="orden historial-abrir"
+        aria-haspopup="dialog"
+        aria-expanded={historial !== null}
+        aria-label={tr("historial.abrirTip")}
+        data-tip={tr("historial.abrirTip")}
+        onClick={(e) => setHistorial({ origen: e.currentTarget })}
+      >
+        <History size={13} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {/* Cómo se acomoda lo que no se movió a mano. */}
+      <button
+        type="button"
+        className="orden"
+        data-guia="limpiar-chats"
+        aria-haspopup="menu"
+        aria-expanded={menuOrden !== null}
+        aria-label={tr("orden.aria")}
+        data-tip={tr("orden.aria")}
+        onClick={(e) => {
+          const c = e.currentTarget.getBoundingClientRect();
+          setMenuOrden({ x: c.left, y: c.bottom + 4, origen: e.currentTarget });
+        }}
+      >
+        {manual ? tr("orden.manual") : tr(MODOS.find(([m]) => m === modoOrden(nombres.orden))![1])}
+        <ChevronDown size={12} strokeWidth={2} />
+      </button>
+    </div>
+  );
   const barraColEl = (
   <div className="barra-col">
   <div className="top">
@@ -2801,39 +2839,10 @@ export function Barra() {
       arrastre={MODO.captura ? undefined : arrastreBandeja}
     />
     )}
-    <div className="resumen">
-      {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
-      <button
-        type="button"
-        className="orden historial-abrir"
-        aria-haspopup="dialog"
-        aria-expanded={historial !== null}
-        aria-label={tr("historial.abrirTip")}
-        data-tip={tr("historial.abrirTip")}
-        onClick={(e) => setHistorial({ origen: e.currentTarget })}
-      >
-        <History size={13} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {/* Cómo se acomoda lo que no se movió a mano. */}
-      <button
-        type="button"
-        className="orden"
-        data-guia="limpiar-chats"
-        aria-haspopup="menu"
-        aria-expanded={menuOrden !== null}
-        aria-label={tr("orden.aria")}
-        data-tip={tr("orden.aria")}
-        onClick={(e) => {
-          const c = e.currentTarget.getBoundingClientRect();
-          setMenuOrden({ x: c.left, y: c.bottom + 4, origen: e.currentTarget });
-        }}
-      >
-        {manual ? tr("orden.manual") : tr(MODOS.find(([m]) => m === modoOrden(nombres.orden))![1])}
-        <ChevronDown size={12} strokeWidth={2} />
-      </button>
-    </div>
+    {dondeControles === "fila" ? <div className="resumen">{controles}</div> : null}
     <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
     <Calientes
+      controles={dondeControles === "calientes" ? controles : null}
       items={calientes}
       sueltos={sueltos}
       accionesSuelta={botonesWorker}
@@ -2859,6 +2868,7 @@ export function Barra() {
       <LoBuscado.Provider value={busqueda}>
       {plano ? (
         <ListaPlana
+          controles={dondeControles === "plana" ? controles : null}
           entradas={entradasPlana}
           nombreDe={nombreDeTira}
           elegida={(e) => (e.rama.lider ? activa === e.rama.clave : activa === e.rama.vivas[0]?.h.id)}
@@ -2889,12 +2899,13 @@ export function Barra() {
           </motion.div>
         ) : null}
         {/* Con un proyecto elegido se dibuja sólo ése; con «Todos» (sin buscar) lo reemplaza la isla plana de arriba. */}
-        {(plano ? [] : [...fichaPorProyecto.values()].filter((f) => !filtroVigente || f.proyecto === filtroVigente)).map((ficha) => {
+        {fichasDibujadas.map((ficha, i) => {
           const p = ficha.proyecto;
           const g = grupoPorProyecto.get(p);
           return (
             <Carpeta
               key={p}
+              controles={dondeControles === "carpeta" && i === 0 ? controles : null}
               g={g ?? { proyecto: p, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
               ficha={ficha}
               viendo={p === carpetaActiva}
@@ -3262,6 +3273,8 @@ export function Barra() {
 }
 
 type PropsCarpeta = {
+  /** El historial y el orden, al final de la cabecera (sólo si es el primer título de la lista). */
+  controles?: ReactNode;
   /** Lo pone AnimatePresence (popLayout). */
   ref?: Ref<HTMLElement>;
   g: DatosCarpeta;
@@ -3336,6 +3349,7 @@ export function Carpeta({
   workersPlegados,
   buscando,
   filtrando,
+  controles,
 }: PropsCarpeta) {
   const abierto = desplegada(g.proyecto);
   const titulo = useTitulos()[g.proyecto];
@@ -3352,7 +3366,8 @@ export function Carpeta({
   const { estado, corriendo, detalle, desde } = ficha;
   const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
   const hilos = hilosCarpeta(g) + claude.length + archivados.length;
-  if (!hilos && !ficha.apagado) return null;
+  // Si no hay nada que dibujar, el historial y el orden no se pierden con la carpeta.
+  if (!hilos && !ficha.apagado) return controles ? <div className="resumen">{controles}</div> : null;
   const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: cuentaCorta(hilos) });
   // En táctil, sin data-tip sobre el nombre, mantener apretado abre el menú de la carpeta (tooltip.ts).
   const tactil = esTactil();
@@ -3426,6 +3441,7 @@ export function Carpeta({
             <Plus size={13} strokeWidth={2.2} />
           </button>
         ) : null}
+        {controles}
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
         {abierto ? (

@@ -491,11 +491,12 @@
   gap: var(--esp-2);
   padding: 0 var(--esp-3) 0 var(--esp-2-5);
   border-radius: var(--r-cap);
-  background: var(--pozo);
+  /* La superficie y el borde de las islas de la barra, no un pozo negro. */
+  background: var(--isla-relleno);
   box-shadow: var(--isla-luz);
 }
 .barra-col .buscar:not(:hover, :focus-within) {
-  border-color: var(--contorno-vidrio);
+  border-color: var(--contorno-isla);
 }
 .barra-col .buscar input {
   font-size: var(--letra-5);
@@ -601,6 +602,26 @@
 .historial-abrir + .orden {
   margin-left: 0;
 }
+/* El historial y el orden viven a la derecha del primer título de la lista (Hot, Anteriores o el proyecto): sin renglón propio. */
+.tit-fila {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.tit-fila > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.tit-controles {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.tit-controles .orden {
+  margin-left: 0;
+}
+
 /* --- La lista -------------------------------------------------------------- */
 .barra-col .lista {
   gap: 0;

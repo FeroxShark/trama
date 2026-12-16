@@ -2770,6 +2770,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.terminalNo": "no hay terminal ({t}) para la contraseña",
   "main.terminalCerro": "Se cerró la terminal antes de que quedara la versión nueva",
   "main.terminalFallo": "Falló la actualización en la terminal (código {rc})",
+  "main.actSinSubir": "Sigue en {v}. Dijo: {dijo}",
+  "main.actTardo": "El comando tardó más de 5 minutos y se cortó",
   "menu.buscar": "Buscar proyecto…",
   "menu.sinResultados": "Sin resultados",
   "menu.moverActual": "actual",

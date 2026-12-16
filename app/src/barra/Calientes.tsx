@@ -26,6 +26,8 @@ import { armarTips } from "./tooltip";
 import "./calientes-islas.css";
 
 type Props = {
+  /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
+  controles?: ReactNode;
   items: readonly Caliente[];
   /** Los chats sin líder que esperan una decisión del dueño o corren: van al final del bloque, con su proyecto. */
   sueltos?: readonly Suelto[];
@@ -79,7 +81,7 @@ const pintorReciente =
     return { texto: tr("calientes.reciente", { m: m || "<1" }), en: 60 - (segundos % 60) };
   };
 
-export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
+export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker, controles }: Props) {
   useIdioma();
   useEffect(() => {
     // La foto fija no arma los globos. Con pantalla interactiva se pueden abrir como en la lista real.
@@ -88,11 +90,14 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
   if (!items.length && !sueltos.length) return null;
   return (
     <section className="calientes" aria-label={tr("calientes.aria")}>
-      <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
-        <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
-        <span className="cal-tit">{tr("calientes.titulo")}</span>
-        <span className="cal-n">{items.length + sueltos.length}</span>
-      </h3>
+      <div className="tit-fila">
+        <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
+          <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="cal-tit">{tr("calientes.titulo")}</span>
+          <span className="cal-n">{items.length + sueltos.length}</span>
+        </h3>
+        {controles}
+      </div>
       <ul className="cal-lista">
         {items.map((c) => (
           <Isla

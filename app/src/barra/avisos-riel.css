@@ -38,6 +38,41 @@
   font-size: var(--letra-3);
   line-height: 1.3;
 }
+/* El renglón de una novedad de un CLI: el texto abre el detalle y, a la derecha, el botón que actualiza. */
+.ra-lin .avc-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.riel-avisos .ra-lin .avc-fila > .avc-b {
+  flex: 1;
+  min-width: 0;
+}
+.riel-avisos .ra-lin .avc-etq {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avc-ya {
+  flex: none;
+  min-height: 1.5rem;
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--acento-tinte);
+  color: var(--texto);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--t-snappy);
+}
+.avc-ya:is(:hover, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--acento) 30%, var(--sup-1));
+}
+.avc-ya:disabled {
+  color: var(--apagado);
+  cursor: default;
+}
 .riel-avisos .ra-lin .avc-flecha {
   display: none;
 }
@@ -251,7 +286,7 @@
   color: var(--texto);
 }
 @media (pointer: coarse) {
-  .riel .riel-avisos :is(.avc-b, .maq-av, .rei-p, .ra-ocultar) {
+  .riel .riel-avisos :is(.avc-b, .avc-ya, .maq-av, .rei-p, .ra-ocultar) {
     min-height: 2.75rem;
   }
 }

@@ -2922,7 +2922,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     const r = (await m.claude.actualizar().catch((e) => ({ ok: false, error: mensaje(e) }))) as Record<string, unknown> | null;
     const abiertos = typeof r?.abiertos === "number" ? r.abiertos : 0;
     if (r?.ok === true && typeof r.version === "string") return { ok: true, version: r.version, abiertos };
-    return { ok: false, error: typeof r?.error === "string" && r.error ? r.error : "?", abiertos };
+    return { ok: false, error: typeof r?.error === "string" && r.error ? textoMain(r.error) : "?", abiertos };
   },
   async avisoAgy() {
     return avisoValido(await m.agy.version().catch(() => null));

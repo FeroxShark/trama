@@ -9,7 +9,8 @@
 /* --- El vidrio: una sola receta para todo lo que flota --- */
 .menu,
 .cmenu,
-.menu-cmd {
+.menu-cmd,
+.avc-g {
   border: 0;
   border-radius: var(--radio-isla);
   background: var(--popover-fondo);
@@ -40,6 +41,7 @@
   .menu,
   .cmenu,
   .menu-cmd,
+  .avc-g,
   #tip {
     background: var(--vidrio-opaco);
   }
@@ -48,6 +50,7 @@
   .menu,
   .cmenu,
   .menu-cmd,
+  .avc-g,
   #tip,
   .mc-prov,
   .cmenu-buscar {

@@ -1,6 +1,6 @@
-// El aviso de Claude Code nuevo, arriba en el riel (AvisosRiel.tsx): un puntito y "Claude Code
-// 2.1.300 available". El clic abre un globito con instalada → nueva, Actualizar
-// (`claude update` en el main, sin shell; el progreso y el resultado acá mismo),
+// El aviso de Claude Code nuevo, arriba en el riel (AvisosRiel.tsx): un puntito, "Claude Code
+// 2.1.300 available" y un botón Actualizar que actualiza directo. Tocar el resto del renglón abre un globito con instalada → nueva,
+// Actualizar (`claude update` en el main, sin shell; el progreso y el resultado acá mismo; si falla se abre solo con el motivo),
 // el link al CHANGELOG (navegador) y Dismiss (no avisa más de esa versión). Lo
 // chequea el main (electron/actualizacion.ts) al abrir y cada 6 h. Actualizado,
 // dice qué falta: trama no se reinicia, los líderes nuevos ya usan la nueva y los
@@ -41,7 +41,7 @@ const ACCIONES = {
 /** El primer renglón de un error, recortado (el entero va en el tooltip). */
 const corto = (s: string) => {
   const l = s.trim().split("\n")[0] ?? "";
-  return l.length > 90 ? `${l.slice(0, 89)}…` : l;
+  return l.length > 160 ? `${l.slice(0, 159)}…` : l;
 };
 
 /** Cuánto trabajo hay, en palabras ("2 líderes trabajando, 1 worker vivo"). */
@@ -98,14 +98,13 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     };
   }, [acciones]);
 
-  // Trama: al enfocar la ventana, al volver la red y al volver a mostrarse se vuelve a preguntar (el motor sólo consulta a GitHub si
-  // hace falta). Si salió una versión más nueva, el aviso cambia a esa; si no, queda como estaba.
+  // Al enfocar la ventana, al volver la red y al volver a mostrarse se vuelve a preguntar (el motor sólo consulta afuera si hace
+  // falta; la instalada se relee siempre, así una actualización hecha desde una terminal saca el aviso).
   useEffect(() => {
-    if (!trama) return;
     let vivo = true;
     const pedir = () => {
       if (document.visibilityState !== "visible") return;
-      void fuente.avisoTrama().then((a) => {
+      void acciones.leer().then((a) => {
         if (!vivo) return;
         setAviso(a);
         if (!a && !enFase.current) setAbierto(false);
@@ -120,7 +119,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
       window.removeEventListener("online", pedir);
       document.removeEventListener("visibilitychange", pedir);
     };
-  }, [trama]);
+  }, [acciones]);
 
   useEffect(() => {
     if (!trama) return;
@@ -207,12 +206,21 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     fuente.limpiarTrama();
     fuente.reiniciarVentana();
   };
-  const actualizar = () => {
+  /** `directo`: desde el botón del renglón, sin abrir. El globito se abre sólo si hay algo que decir: falló, o quedan líderes por relanzar. */
+  const actualizar = (directo = false) => {
     if (cual === "trama") return pedirTrama("ya");
     setFase({ tipo: "actualizando" });
+    const fallar = (texto: string) => {
+      setFase({ tipo: "error", texto });
+      if (directo) setAbierto(true);
+    };
     void ACCIONES[cual].actualizar().then(
-      (r) => setFase(r.ok ? { tipo: "hecho", version: r.version, abiertos: r.abiertos } : { tipo: "error", texto: r.error }),
-      (e) => setFase({ tipo: "error", texto: e instanceof Error ? e.message : String(e) }),
+      (r) => {
+        if (!r.ok) return fallar(r.error);
+        if (directo && r.abiertos > 0) setAbierto(true);
+        setFase(directo && r.abiertos === 0 ? { tipo: "nada" } : { tipo: "hecho", version: r.version, abiertos: r.abiertos });
+      },
+      (e) => fallar(e instanceof Error ? e.message : String(e)),
     );
   };
   const reiniciar = (version: string) => {
@@ -223,29 +231,46 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     );
   };
 
+  // El botón del renglón: con algo que instalar y sin comando a mano. Trama es una pastilla y todo va en su globito.
+  const directo = !trama && !comando && !!aviso && (faseEf.tipo === "nada" || faseEf.tipo === "actualizando" || faseEf.tipo === "error");
+  const etiqueta = !trama && faseEf.tipo === "error" ? t(K[cual].fallo, { e: corto(faseEf.texto) }) : titulo;
+  const textoBoton = (
+    <Reserva
+      texto={t(faseEf.tipo === "actualizando" ? "claude.actualizando" : "claude.actualizar")}
+      reserva={[...enOtros("claude.actualizar"), ...enOtros("claude.actualizando"), t(faseEf.tipo === "actualizando" ? "claude.actualizar" : "claude.actualizando")]}
+    />
+  );
+
   return (
     <div className="avc" data-cual={cual} ref={caja}>
-      <button
-        ref={boton}
-        type="button"
-        className="avc-b"
-        aria-haspopup="dialog"
-        aria-expanded={abierto}
-        aria-label={trama ? `${corto2}: ${titulo}` : undefined}
-        data-tip={trama && !abierto ? titulo : undefined}
-        onClick={() => setAbierto((x) => !x)}
-      >
-        <span className="avc-p" aria-hidden="true" />
-        {trama ? (
-          <span className="avc-etq">
-            <span className="ra-corta">{corto2}</span>
-            <span className="ra-larga">{titulo}</span>
-          </span>
-        ) : (
-          <span className="avc-etq">{titulo}</span>
-        )}
-        <ChevronUp className="avc-flecha" aria-hidden="true" />
-      </button>
+      <div className="avc-fila">
+        <button
+          ref={boton}
+          type="button"
+          className="avc-b"
+          aria-haspopup="dialog"
+          aria-expanded={abierto}
+          aria-label={trama ? `${corto2}: ${titulo}` : undefined}
+          data-tip={!abierto && (trama || faseEf.tipo === "error") ? etiqueta : undefined}
+          onClick={() => setAbierto((x) => !x)}
+        >
+          <span className="avc-p" aria-hidden="true" />
+          {trama ? (
+            <span className="avc-etq">
+              <span className="ra-corta">{corto2}</span>
+              <span className="ra-larga">{titulo}</span>
+            </span>
+          ) : (
+            <span className="avc-etq">{etiqueta}</span>
+          )}
+          <ChevronUp className="avc-flecha" aria-hidden="true" />
+        </button>
+        {directo ? (
+          <button type="button" className="avc-ya" disabled={faseEf.tipo === "actualizando"} onClick={() => actualizar(true)}>
+            {textoBoton}
+          </button>
+        ) : null}
+      </div>
       {abierto ? (
         <div ref={globo} className="avc-g" role="dialog" aria-label={t(K[cual].titulo)} tabIndex={-1}>
           <div className="avc-t">{t(K[cual].titulo)}</div>
@@ -333,11 +358,8 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
                 {t("codex.copiar")}
               </button>
             ) : (
-              <button type="button" className="avc-u" disabled={faseEf.tipo === "actualizando" || (trama && a.sucio === true)} onClick={actualizar}>
-                <Reserva
-                  texto={t(faseEf.tipo === "actualizando" ? "claude.actualizando" : "claude.actualizar")}
-                  reserva={[...enOtros("claude.actualizar"), ...enOtros("claude.actualizando"), t(faseEf.tipo === "actualizando" ? "claude.actualizar" : "claude.actualizando")]}
-                />
+              <button type="button" className="avc-u" disabled={faseEf.tipo === "actualizando" || (trama && a.sucio === true)} onClick={() => actualizar()}>
+                {textoBoton}
               </button>
             )}
             <span className="esp" />

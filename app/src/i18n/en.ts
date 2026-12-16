@@ -2784,6 +2784,8 @@ export const en = {
   "main.terminalNo": "there's no terminal ({t}) to enter the password",
   "main.terminalCerro": "The terminal closed before the new version was installed",
   "main.terminalFallo": "The update command failed in the terminal (exit code {rc})",
+  "main.actSinSubir": "Still on {v}. It said: {dijo}",
+  "main.actTardo": "The command took more than 5 minutes and was stopped",
   "menu.buscar": "Search project…",
   "menu.sinResultados": "No matches",
   "menu.moverActual": "current",
