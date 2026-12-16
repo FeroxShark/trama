@@ -9,6 +9,7 @@ import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
 import type { Pintor } from "../reloj";
 import { pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
@@ -20,6 +21,7 @@ import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
 import { Reloj, tareaDe, tipoDe } from "./piezas";
+import { armarTips } from "./tooltip";
 import "./calientes-islas.css";
 
 type Props = {
@@ -78,6 +80,10 @@ const pintorReciente =
 
 export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
   useIdioma();
+  useEffect(() => {
+    // La foto fija no arma los globos. Con pantalla interactiva se pueden abrir como en la lista real.
+    if (MODO.captura === "calientes" && MODO.interactivo) armarTips();
+  }, []);
   if (!items.length && !sueltos.length) return null;
   return (
     <section className="calientes" aria-label={tr("calientes.aria")}>
