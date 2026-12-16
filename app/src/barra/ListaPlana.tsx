@@ -93,9 +93,10 @@ function Renglon({ titulo, nuevo, estado, nombre, proyecto, cuando }: { titulo: 
   const src = iconos?.[proyecto];
   return (
     <>
-      <span className="lp-proy" role="img" aria-label={nombre}>
+      <span className="lp-proy" aria-hidden="true">
         {src ? <img src={src} alt="" draggable={false} onError={() => descartar(proyecto)} /> : monogramaDe(monogramas, proyecto, nombre)}
       </span>
+      <span className="lp-proy-n">{nombre}</span>
       <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}</span>
       <Reloj pintor={cuando} className="lp-cuando" />
       {estado}

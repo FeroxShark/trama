@@ -132,6 +132,15 @@
   font-weight: 550;
   text-transform: lowercase;
 }
+/* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
+.lp-proy-n {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
 .lp-proy img {
   width: 100%;
   height: 100%;
