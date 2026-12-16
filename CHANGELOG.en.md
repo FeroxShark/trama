@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Leaders from outside (Trama MCP):** they can be listed, read, opened and messaged by name; opening one is never in bypass and has an hourly cap.
+- **A ping on your phone if you don't answer** (Settings > General): when a leader finishes or asks something and 30 minutes go by without a reply, Trama sends a single notice to your phone panel, using no model. It needs the panel address.
 
 ## 0.3.66
 

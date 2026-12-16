@@ -553,5 +553,8 @@ export function crearSubagentes(o: Opciones) {
     seguidas.clear();
   }
 
-  return { sincronizar, leer, informe, cerrar };
+  /** ¿Algún subagente de esa sesión seguía corriendo en la última lectura? Sólo mira lo ya leído: no le saca a la vista un cambio pendiente (`leer` sí). */
+  const corriendo = (sid: string) => !!seguidas.get(sid)?.lista.some((u) => u.estado === "corriendo");
+
+  return { sincronizar, leer, informe, cerrar, corriendo };
 }

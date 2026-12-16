@@ -637,6 +637,28 @@
   flex-basis: 100%;
 }
 
+/* Aviso al celular (General): campos con borde (su fondo es el de la tarjeta) y la nota del panel en su propio renglón. */
+.aj-raiz :is([data-opc="ajustes.sinContestarMin"], [data-opc="ajustes.sinContestarPanel"]) .pn-campo:not(:focus-visible, [aria-invalid="true"]) {
+  box-shadow: var(--vidrio-borde);
+}
+.aj-raiz [data-opc="ajustes.sinContestarMin"] .pn-campo-num {
+  width: 5rem;
+  text-align: center;
+}
+.aj-raiz [data-opc="ajustes.sinContestarPanel"] .pn-sel {
+  flex-wrap: wrap;
+}
+.aj-raiz [data-opc="ajustes.sinContestarPanel"] .pn-campo {
+  width: 18rem;
+  max-width: 100%;
+}
+.aj-raiz [data-opc="ajustes.sinContestarPanel"] :is(.pn-nota, .pn-error) {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+  white-space: normal;
+}
+
 /* --- «Modelos para workers»: una línea por modelo; el cupo, una vez por proveedor --- */
 .aj-raiz .wk-cab {
   flex-wrap: wrap;

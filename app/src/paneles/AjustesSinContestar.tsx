@@ -1,7 +1,7 @@
 // Ajustes > General: el aviso al panel del celular cuando un líder queda sin contestar (electron/sin-contestar.ts). Lo manda el motor,
 // sin ningún modelo; acá sólo se guarda si está prendido, a los cuántos minutos y la dirección del panel. Cada cambio se guarda al salir
 // del campo (o con Enter).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 import { CONFIG_SIN_CONTESTAR, direccionPanel, MINUTOS_MAX, MINUTOS_MIN, type ConfigSinContestar } from "../../electron/sin-contestar";
 import { fuente } from "../datos/fuente";
@@ -16,7 +16,6 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
   const [c, setC] = useState<ConfigSinContestar | null>(null);
   const [minutos, setMinutos] = useState("");
   const [panel, setPanel] = useState("");
-  const raiz = useRef<HTMLDivElement>(null);
   const poner = (x: ConfigSinContestar) => {
     setC(x);
     setMinutos(String(x.minutos));
@@ -28,7 +27,7 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
   // Captura `ajustes-sin-contestar`: las filas a la vista.
   const cargado = c !== null;
   useEffect(() => {
-    if (cargado && MODO.captura === "ajustes-sin-contestar") raiz.current?.scrollIntoView({ block: "center" });
+    if (cargado && MODO.captura === "ajustes-sin-contestar") document.querySelector('[data-opc="ajustes.sinContestarPanel"]')?.scrollIntoView({ block: "center" });
   }, [cargado]);
   if (!c) return null;
   const guardar = (x: Partial<ConfigSinContestar>) => void fuente.guardarSinContestar({ ...c, ...x }).then(poner, () => {});
@@ -45,7 +44,7 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
     if (e.key === "Enter") e.currentTarget.blur();
   };
   return (
-    <div ref={raiz} style={{ display: "contents" }}>
+    <>
       <Dato nombre="ajustes.sinContestar" que="ajustes.sinContestarQue" icono={<BellRing size={16} strokeWidth={2} aria-hidden="true" />}>
         <div className="pn-sel">
           <Interruptor activo={c.activo} aria-label={t("ajustes.sinContestar")} alCambiar={(v) => guardar({ activo: v })} />
@@ -100,6 +99,6 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
           ) : null}
         </div>
       </Dato>
-    </div>
+    </>
   );
 }

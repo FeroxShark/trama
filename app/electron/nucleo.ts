@@ -448,7 +448,7 @@ const FUENTES_SIN_CONTESTAR: Fuentes = {
     const remotos = (r?.valor ?? []).filter((e) => !["terminado", "rechazado", "cancelado", "cortado"].includes(String(e.estado))).length;
     return workersEsperados(datos.hilos as readonly { estado?: unknown; en_cola?: unknown; jefe_id?: unknown }[], [sid]) + remotos;
   },
-  subagentes: async (sid) => ((await subagentes.leer())[sid] ?? []).some((u) => u.estado === "corriendo"),
+  subagentes: async (sid) => subagentes.corriendo(sid),
   cola: (sid) => cola.lista(sid).length > 0 || cola.camino(sid).length > 0,
   mensajes: async (sid) => (await lider.conversacionLider({ sid, n: 200 })).mensajes as Awaited<ReturnType<Fuentes["mensajes"]>>,
   conProceso: (sid) => lider.seleccionDe(sid) !== null,
