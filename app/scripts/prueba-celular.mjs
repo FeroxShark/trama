@@ -520,6 +520,7 @@ try {
       // Una fila: su menú (el del clic derecho), que trae lo que en el escritorio sale con el hover.
       // Con los nombres completos el primer worker puede quedar debajo del pliegue.
       await a.en(() => document.querySelector("[data-fila] .wbtn")?.scrollIntoView({ block: "center", behavior: "instant" }));
+      await espera(300);
       await a.tocar("[data-fila] .wbtn", null, 800);
       const menu = await a.hasta(() => !!document.querySelector('[role="menu"]'), "menú de la fila");
       ok(!!menu && (await a.en(() => !document.querySelector(".app").hasAttribute("data-oculta"))), "mantener apretada una fila abre su menú, y no la abre a ella");

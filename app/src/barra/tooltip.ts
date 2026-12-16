@@ -76,8 +76,8 @@ export function armarTips() {
 }
 
 // Con el dedo no hay hover ni clic derecho: las dos cosas salen al mantener apretado, y ese toque
-// no cuenta como clic. Sobre algo con tooltip sale el tooltip; en cualquier otro lado, el menú de
-// lo que haya debajo (el de la fila). Android avisa del toque largo con su propio `contextmenu`,
+// no cuenta como clic. Sobre algo con tooltip sale el tooltip; en cualquier otro lado, y sobre la fila
+// de un chat o de un worker, el menú de lo que haya debajo. Android avisa del toque largo con su propio `contextmenu`,
 // otros navegadores no: si a los LARGO_MS no llegó, lo manda la app, y el que llegue después se descarta.
 function armarDedo() {
   let dedo: Element | null = null;
@@ -117,6 +117,8 @@ function armarDedo() {
       return;
     }
     dedo = blanco.closest?.("[data-tip]") ?? null;
+    // La fila entera de un chat o de un worker lleva ayuda para el mouse, pero con el dedo gana su menú: no hay otra forma de abrirlo.
+    if (dedo?.matches(".wbtn, [data-lider]")) dedo = null;
     x = e.clientX;
     y = e.clientY;
     largo = window.setTimeout(alLargo, LARGO_MS);
