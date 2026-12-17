@@ -62,9 +62,14 @@ const caso = (nombre: string, args: string[], rc: number, guion: Respuesta[], la
   preparar: (c) => ponerGuion(c, guion),
 });
 
+const DIVERGE_RAMA_VACIA = {
+  divergenciaSalida: "sólo el TS (bash congelado): borra la rama vacía al cerrar y el resultado dice «no cambió nada» sin pedir --descartar",
+  divergenciaEstado: "sólo el TS (bash congelado): marca rama_vacia=1 en .corrida al borrar la rama vacía",
+};
+
 export const casosLanzar: CasoLanzar[] = [
   caso("resultado completo en el tree principal", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 0, [ok(BLOQUE)]),
-  caso("worktree, resultado sin verificar y con DECISION", ["demo", "--sin-jefe", "-m", M, BRIEF], 0, [ok(BLOQUE_SIN_VERIF)]),
+  { ...caso("worktree, resultado sin verificar y con DECISION", ["demo", "--sin-jefe", "-m", M, BRIEF], 0, [ok(BLOQUE_SIN_VERIF)]), ...DIVERGE_RAMA_VACIA },
   caso("sin RESULTADO y con un archivo nuevo del worker", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 78, [{ ...ok("terminé, te aviso por mensaje"), crear: ["nuevo.txt"] }]),
   caso("FRENÓ con texto: queda en medicion.tsv", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 0, [ok(BLOQUE + "\nFRENÓ: el test de paridad se colgó dos veces.")]),
   caso("FRENO en negrita, con el SIGUE vacío antes", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 0, [ok("RESULTADO: hice x.\nARCHIVOS: a.ts\nVERIFICACION: npm test\n  ok 3 tests\nDECISION: nada\nSIGUE:\n**FRENO:** el entorno tardó en levantarse.")]),
@@ -73,10 +78,13 @@ export const casosLanzar: CasoLanzar[] = [
   caso("límite de sesión", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 76, [
     { json: { type: "result", subtype: "success", is_error: true, result: "Claude AI usage limit reached. You've hit your session limit · resets 7pm (UTC)", session_id: "@SID@" }, rc: 1 },
   ]),
-  caso("sin turnos y el auto-cierre reporta", ["demo", "--sin-jefe", "-m", M, BRIEF], 0, [
-    { json: { type: "result", subtype: "error_max_turns", is_error: true, session_id: "@SID@", num_turns: 100, duration_ms: 90000, total_cost_usd: 1.5 }, rc: 1 },
-    ok(BLOQUE),
-  ]),
+  {
+    ...caso("sin turnos y el auto-cierre reporta", ["demo", "--sin-jefe", "-m", M, BRIEF], 0, [
+      { json: { type: "result", subtype: "error_max_turns", is_error: true, session_id: "@SID@", num_turns: 100, duration_ms: 90000, total_cost_usd: 1.5 }, rc: 1 },
+      ok(BLOQUE),
+    ]),
+    ...DIVERGE_RAMA_VACIA,
+  },
   caso("sin turnos y el auto-cierre tampoco termina", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 78, [
     { json: { type: "result", subtype: "error_max_turns", is_error: true, session_id: "@SID@", num_turns: 100 }, rc: 1, crear: ["a.ts"] },
   ]),

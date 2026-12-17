@@ -85,8 +85,8 @@ const caso = (
   },
   env: entorno(o.env),
   pasos: o.pasos,
-  ...(o.divergenciaSalida ? { divergenciaSalida: o.divergenciaSalida } : {}),
-  ...(o.divergenciaEstado ? { divergenciaEstado: o.divergenciaEstado } : {}),
+  divergenciaSalida: o.divergenciaSalida ?? "sólo el TS (bash congelado): borra las ramas vacías al cerrar y el resultado dice «no cambió nada» sin pedir --descartar",
+  divergenciaEstado: o.divergenciaEstado ?? "sólo el TS (bash congelado): marca rama_vacia=1 en .corrida al borrar la rama vacía",
   ...(o.divergenciaPasos ? { divergenciaPasos: o.divergenciaPasos } : {}),
   divergencia: "el argv de claude del TS difiere del bash congelado a propósito (MCP apagado, sin comandos de slash, sin subagentes, system prompt estable)",
 });

@@ -19,7 +19,12 @@ for (const caso of casosRamas) {
       if (rc !== undefined) assert.equal(a.pasos[i]?.rc, rc, `el bash dio otro código en el paso ${i + 1}: ${a.pasos[i]?.stderr}`);
     });
     const b = correr(caso, B);
-    const dif = diferencias(a, b);
+    const dif = diferencias(a, b, {
+      ignorar: [
+        ...(caso.divergenciaSalida ? ["salida" as const] : []),
+        ...(caso.divergenciaEstado ? ["estado" as const] : []),
+      ],
+    });
     assert.equal(dif, "", `bash y TS difieren:\n${dif}`);
   });
 }

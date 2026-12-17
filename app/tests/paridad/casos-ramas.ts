@@ -85,6 +85,8 @@ export const casosRamas: Caso[] = [
     nombre: "ramas: una pendiente y una vacía",
     args: ["demo", "--ramas"],
     rc: 0,
+    divergenciaSalida: "sólo el TS (bash congelado): --ramas poda las ramas vacías de corridas muertas en vez de listarlas",
+    divergenciaEstado: "sólo el TS (bash congelado): marca rama_vacia=1 en .corrida al podar la rama vacía",
     preparar: (c) => {
       una(c);
       corrida(c, ID2, null);
