@@ -381,7 +381,7 @@ export function crearAvisosPendientes(d: Deps) {
         const raw = h.estado === "murio" ? "" : await d.leerResultado?.(h).catch(() => "") ?? "";
         const resumen = raw ? compactarResultado(raw) : { texto: "", recortado: false };
         const dl = raw ? decisionParaLiderDe(raw) : { paraLider: false, texto: "", esNada: false };
-        const conDecision = (h.estado === "decision" && !dl.esNada) || dl.paraLider;
+        const conDecision = h.estado === "decision" || dl.paraLider;
         const a: AvisoWorker = {
           tipo: h.estado === "murio" ? "falla" : "fin",
           clave: `${h.id}:${h.estado === "murio" ? "falla" : "fin"}`,

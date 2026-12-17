@@ -38,17 +38,16 @@ function paFalso(raiz: string, extraEnv: Record<string, string | undefined> = {}
     io: { out: () => {}, err: () => {} },
     plat: process.platform === "win32" ? "win32" : "linux",
     home,
-    bin: path.join(raiz, "bin"),
+    bin: path.join(raiz, "motor", "bin"),
     state: path.join(raiz, "state"),
-    dueno: "Ana",
+    lockdir: path.join(raiz, "state", "lock"),
     plan: "pro",
     puestos: 2,
     tope: 4,
-    ramMb: 1800,
-    autocompact: "",
-    motor: path.join(raiz, "motor"),
-    origenMotor: "test",
-    buscados: [],
+    autocompact: null,
+    ramWorkerMb: 2048,
+    ramReservaMb: 6144,
+    ramRecienMin: 3,
   };
 }
 
@@ -62,22 +61,26 @@ function corrida(raiz: string, extra: Partial<Corrida> = {}): Corrida {
     base: "",
     puesto: "aca",
     usaWorktree: false,
+    tengoLock: true,
     ts: "20261217-200000-1",
     origen: "",
     modelo: "claude-sonnet-5-5",
     esfuerzo: "medium",
-    efVacio: "",
     cuenta: "claude",
     maxTurns: "50",
     maxBudget: "",
+    autocompact: "",
+    baseDelta: [],
     leer: false,
     resume: false,
     conMcp: false,
+    sid: "00000000-0000-4000-8000-000000000001",
     jefe: "",
     jefeId: "",
+    async: false,
     lanzo: "jefe",
     tarea: "hacer algo",
-    tipo: "codigo-acotado",
+    tareaJefe: "hacer algo",
     ...extra,
   };
 }
@@ -281,9 +284,9 @@ test("4. titulosCasiIguales: une versiones y títulos casi iguales; evita falsos
 
 test("4. tablero agregar a espera-dueno: une casi-duplicado del mismo proyecto (TS y Python), suma detalle y avisa por stderr", async () => {
   await conTmp("tablero-dedup-", async (dir) => {
-    const r1 = await correrTablero(dir, ["agregar", "Probar X 0.3.52", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "primer detalle"]);
+    const r1 = await correrTablero(dir, ["agregar", "Probar Trama 0.3.52", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "primer detalle"]);
     assert.equal(r1.rc, 0, r1.err);
-    const r2 = await correrTablero(dir, ["agregar", "Probar X 0.3.59", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "segundo detalle"]);
+    const r2 = await correrTablero(dir, ["agregar", "Probar Trama 0.3.59", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "segundo detalle"]);
     assert.equal(r2.rc, 0, r2.err);
     assert.equal(r2.out, r1.out, "debe devolver el id existente");
     assert.match(r2.err, /parecido|existe/, "debe avisar por stderr");
@@ -294,7 +297,7 @@ test("4. tablero agregar a espera-dueno: une casi-duplicado del mismo proyecto (
     assert.notEqual(r3.out, r1.out);
 
     // Mismo título en OTRO proyecto sí crea otro item.
-    const r4 = await correrTablero(dir, ["agregar", "Probar X 0.3.59", "--columna", "espera-dueno", "--proyecto", "otro", "--origen", "pa"]);
+    const r4 = await correrTablero(dir, ["agregar", "Probar Trama 0.3.59", "--columna", "espera-dueno", "--proyecto", "otro", "--origen", "pa"]);
     assert.equal(r4.rc, 0, r4.err);
     assert.notEqual(r4.out, r1.out);
 
@@ -409,9 +412,9 @@ testPosix("4 y 5. motor/bin/tablero (Python) tiene el mismo comportamiento en de
       TRAMA_TABLERO: "py",
     };
     const py = (...args: string[]) => spawnSync(CLI_PY, args, { env, encoding: "utf8" });
-    const a1 = py("agregar", "Probar X 0.3.52", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "uno");
+    const a1 = py("agregar", "Probar Trama 0.3.52", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "uno");
     assert.equal(a1.status, 0, a1.stderr);
-    const a2 = py("agregar", "Probar X 0.3.59", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "dos");
+    const a2 = py("agregar", "Probar Trama 0.3.59", "--columna", "espera-dueno", "--proyecto", "trama", "--origen", "pa", "--detalle", "dos");
     assert.equal(a2.status, 0, a2.stderr);
     assert.equal(a2.stdout.trim(), a1.stdout.trim());
     assert.match(a2.stderr, /parecido|existe/);
@@ -429,7 +432,7 @@ test("6. Instrucciones en contrato, lider-arma y ayuda de tablero agregar (sin a
     assert.match(texto, /MOTIVO:\s*publicar\s*\|\s*borrar\s*\|\s*plata\s*\|\s*alcance\s*\|\s*se-ve/);
     assert.match(texto, /tablero listar --proyecto/);
     assert.match(texto, /sobrevive a la sesión/);
-    assert.match(texto, /quedó sin terminar/i);
+    assert.match(texto, /quedó\s+sin terminar/i);
   }
   // El contrato base antes pesaba ~4250 chars; no debe haberse alargado.
   assert.ok(CONTRATO.length <= 4250, `contrato demasiado largo (${CONTRATO.length} chars)`);

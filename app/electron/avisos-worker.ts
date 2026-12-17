@@ -298,8 +298,8 @@ export function crearAvisosWorker(d: Deps) {
     }
     if (TERMINADOS.has(h.estado)) {
       const armarExtra = (res: Awaited<ReturnType<typeof conResumen>>) => {
-        const { decisionEsNada, ...resto } = res;
-        const conDec = (h.estado === "decision" && !decisionEsNada) || Boolean(resto.decisionLider);
+        const { decisionEsNada: _nada, ...resto } = res;
+        const conDec = h.estado === "decision" || Boolean(resto.decisionLider);
         return {
           ...(conDec ? { decision: true } : {}),
           ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
