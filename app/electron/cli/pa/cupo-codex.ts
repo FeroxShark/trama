@@ -10,12 +10,17 @@ export const CODEX_AGOTADO_H = 5;
 /** ¿El texto de la corrida de Codex es un corte por cupo del plan? */
 export const codexSinCupo = (texto: string): boolean => /hit your (?:usage )?limit|usage limit (?:reached|exceeded)/i.test(texto);
 
+/** La hora de reinicio que dice el texto (epoch s), o null: entonces la pone reparto con la ventana que de verdad está llena. */
+export function codexResetDicho(texto: string, env: Env, ahoraS: number): number | null {
+  const reset = epochReset(texto, env, ahoraS * 1000);
+  return reset !== null && reset > ahoraS ? reset : null;
+}
+
 /**
  * Hasta cuándo marcar Codex agotado (epoch s): la hora de reset que diga el texto, o `ahoraS` + 5 h. `null` si el texto no es un corte
  * por cupo de Codex (no hay nada que marcar).
  */
 export function codexAgotadoHasta(texto: string, env: Env, ahoraS: number): number | null {
   if (!codexSinCupo(texto)) return null;
-  const reset = epochReset(texto, env, ahoraS * 1000);
-  return reset !== null && reset > ahoraS ? reset : ahoraS + CODEX_AGOTADO_H * 3600;
+  return codexResetDicho(texto, env, ahoraS) ?? ahoraS + CODEX_AGOTADO_H * 3600;
 }

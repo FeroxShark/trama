@@ -57,7 +57,7 @@ import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
-import { codexAgotadoHasta } from "./cupo-codex.ts";
+import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import { conBajaPrioridad } from "./prioridad.ts";
@@ -1284,8 +1284,10 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     const hastaCodex = c.motor === "codex" ? codexAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
     if (hastaCodex !== null) {
       l.cupoCorte = true;
-      await g.agotar?.(c.modelo, { cuenta: c.cuenta || undefined, hasta: new Date(hastaCodex * 1000).toISOString() }).catch(() => {});
-      io.err(`pa: Codex cortó por cupo con ${c.modelo}: lo marco agotado hasta ${new Date(hastaCodex * 1000).toISOString()} en reparto; no se lanzan más corridas a Codex hasta entonces.\n`);
+      const dicho = codexResetDicho(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000));
+      const hasta = dicho === null ? undefined : new Date(dicho * 1000).toISOString();
+      await g.agotar?.(c.modelo, { cuenta: c.cuenta || undefined, hasta }).catch(() => {});
+      io.err(`pa: Codex cortó por cupo con ${c.modelo}: lo marco agotado en reparto ${hasta ? `hasta ${hasta}` : "hasta que vuelva la ventana llena"} o hasta que una lectura nueva diga que hay lugar.\n`);
     }
     // 0. OpenCode cortó por límite de uso (los gratis lo hacen seguido): código propio, y ESE modelo queda enfriado en reparto.
     if (c.motor === "dsh" && esOpencode(c.modelo) && dshSinCupo(l.err, texto)) {

@@ -121,6 +121,6 @@ test("con las 5 h de Codex agotadas, la semana conserva lo medido en vez de qued
     return g.ventanas.map((w) => w.usado);
   };
   assert.deepEqual(leer(1), [1, 0.16]);
-  // Sin una ventana medida en 100 %, no se sabe cuál cortó: las dos valen llenas.
-  assert.deepEqual(leer(0.5), [1, 1]);
+  // Sin una ventana medida en 100 %, cortó la que vuelve a la hora que dijo el corte (la de 5 h): la semana conserva lo medido.
+  assert.deepEqual(leer(0.5), [1, 0.16]);
 });

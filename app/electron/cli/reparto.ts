@@ -22,6 +22,7 @@ import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
+import { borrar, causaDe, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
 import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
 import {
   costoMedio,
@@ -1466,8 +1467,8 @@ function cacheQuota(state: string, cuenta: Obj | null, now: Date): { fresca: Obj
     const c = leerJson(readFileSync(path.join(state, `quota${suf(get(cuenta, "id"))}.json`), "utf8"));
     if (!verdad(c.json)) return { fresca: null, respaldo: null };
     const edad = ahoraS() - c.leido;
-    if (edad <= ttlCache(c.json) && !cruzoReinicio(c.json, c.leido, now)) return { fresca: c.json, respaldo: null };
-    return { fresca: null, respaldo: edad <= pyFloat(E.REPARTO_CACHE_RESPALDO_S ?? CACHE_RESPALDO_S) ? c.json : null };
+    if (edad <= ttlCache(c.json) && !cruzoReinicio(c.json, c.leido, now)) return { fresca: conHora(c.json, c.leido), respaldo: null };
+    return { fresca: null, respaldo: edad <= pyFloat(E.REPARTO_CACHE_RESPALDO_S ?? CACHE_RESPALDO_S) ? conHora(c.json, c.leido) : null };
   } catch {
     return { fresca: null, respaldo: null };
   }
@@ -1476,6 +1477,13 @@ function cacheQuota(state: string, cuenta: Obj | null, now: Date): { fresca: Obj
 /** `reparto --resumen --corto` (el hook de arranque): nunca llama a agy; sólo la caché, con su edad si venció (ver textoResumenCorto). */
 let soloCaché = false;
 const EDAD_CUPO: { min: number | null; vencida: boolean } = { min: null, vencida: false };
+
+/** A qué hora (epoch ms) se tomó cada lectura de `/quota` que devolvió `quotaAgy`. */
+const LEIDO_QUOTA = new WeakMap<object, number>();
+const conHora = (j: Obj, leidoS: unknown): Obj => {
+  if (typeof leidoS === "number") LEIDO_QUOTA.set(j, leidoS * 1000);
+  return j;
+};
 
 function quotaAgy(state: string, _now: Date, cuenta: Obj | null = null): Obj | null {
   const cid = get(cuenta, "id");
@@ -1487,7 +1495,7 @@ function quotaAgy(state: string, _now: Date, cuenta: Obj | null = null): Obj | n
       const edad = ahoraS() - c.leido;
       EDAD_CUPO.min = Math.max(EDAD_CUPO.min ?? 0, edad / 60);
       EDAD_CUPO.vencida = EDAD_CUPO.vencida || edad > ttlCache(c.json);
-      return c.json;
+      return conHora(c.json, c.leido);
     } catch {
       return null;
     }
@@ -1505,6 +1513,7 @@ function quotaAgy(state: string, _now: Date, cuenta: Obj | null = null): Obj | n
     return agyFallo(state, cuenta), respaldo;
   }
   agyOk(state, cuenta);
+  conHora(j, ahoraS());
   try {
     mkdirSync(state, { recursive: true });
     grabarJson(cache, conFloat({ leido: ahoraS(), json: j }, "leido"));
@@ -1591,6 +1600,7 @@ function cuposGoogle(cfg: Obj, state: string, now: Date, cuenta: Obj | null = nu
     const g: Obj = { id: gid, nombre, modelos, ventanas: wids.map((w) => vs[w] || ventana(w, null, null)) };
     const h = cfg.grupos_hasta[gid];
     if (verdad(h)) g.hasta = h;
+    oculto(g, "_lectura", { hora: j ? (LEIDO_QUOTA.get(j) ?? null) : null, ventanas: g.ventanas });
     grupos.push(g);
   }
   const ms = modelosAgy(state, cuenta);
@@ -1958,7 +1968,13 @@ export function claudeConSesion(): boolean {
 
 function rateLimitsCodex(now: Date, lectura?: LecturaCodex | null): Obj {
   const mejor: Record<string, { t: number; w: Obj }> = {};
-  const aVentanas = () => Object.fromEntries(Object.entries(mejor).map(([wid, c]) => [wid, c.w]));
+  // la hora de la lectura es la de su ventana más vieja (cupo-marca.ts: una marca posterior a cualquiera de ellas no se borra)
+  const aVentanas = (): Obj => {
+    const vs: Obj = Object.fromEntries(Object.entries(mejor).map(([wid, c]) => [wid, c.w]));
+    const horas = Object.values(mejor).map((c) => c.t);
+    if (horas.length) oculto(vs, "_hora", Math.min(...horas));
+    return vs;
+  };
   const guardada = E.REPARTO_CODEX_VIVO === "0" ? null : lectura ?? leerCupoCodexGuardado(archivoDeCupoCodex());
   if (guardada) {
     for (const [k, w] of Object.entries(guardada.limites)) {
@@ -2045,6 +2061,8 @@ function cuposOpenai(cfg: Obj, now: Date, lectura?: LecturaCodex | null): Obj {
     const g: Obj = { id: gid, nombre, modelos, ventanas: wids.map((w) => vs[w] || ventana(w, null, null)) };
     const h = cfg.grupos_hasta[gid];
     if (verdad(h)) g.hasta = h;
+    // una ventana que el plan no tiene no viene en la lectura: para la marca de agotado valen las que sí
+    oculto(g, "_lectura", { hora: vs._hora ?? null, ventanas: wids.map((w) => vs[w]).filter(Boolean) });
     grupos.push(g);
   }
   return { id: "openai", nombre: "ChatGPT", grupos };
@@ -2165,26 +2183,48 @@ async function registrarAsignacion(grupo: string, now: Date) {
   }
 }
 
-function leerAgotados(state: string, now: Date): Obj {
+/** Las entradas de agotado.json tal cual (cupo-marca.ts), vivas o vencidas. */
+function leerMarcas(state: string): Record<string, Marca> {
   let d: unknown;
   try {
     d = leerJson(readFileSync(path.join(state, "agotado.json"), "utf8"));
   } catch {
     return {};
   }
+  const out: Record<string, Marca> = {};
+  for (const [gid, v] of esDict(d) ? Object.entries(d) : []) if (esDict(v) && typeof v.hasta === "string" && parseIso(v.hasta)) out[gid] = { ...(v as Marca) };
+  return out;
+}
+
+function leerAgotados(state: string, now: Date): Obj {
   const out: Obj = {};
-  for (const [gid, v] of esDict(d) ? Object.entries(d) : []) {
-    const dt = parseIso(esDict(v) ? get(v, "hasta") : null);
-    if (dt && dt > now) out[gid] = iso(dt);
+  for (const [gid, m] of Object.entries(leerMarcas(state))) {
+    const dt = parseIso(m.hasta);
+    if (dt && dt > now && !BORRADAS.has(gid)) out[gid] = iso(dt);
   }
   return out;
 }
 
-function grabarAgotados(state: string, d: Obj) {
+/** Las marcas a las que una lectura más nueva les ganó en esta ejecución: `main` las deja vencidas en el archivo al salir. */
+const BORRADAS = new Map<string, Marca>();
+
+async function grabarBorradas(now: Date): Promise<void> {
+  if (!BORRADAS.size) return;
+  const f = path.join(stateDir(), "agotado.json");
+  try {
+    await bloqueo(f, () => {
+      const ms = leerMarcas(stateDir());
+      for (const [k, m] of BORRADAS) if (ms[k] && ms[k]!.puesta === m.puesta && ms[k]!.hasta === m.hasta) ms[k] = borrar(m, now);
+      grabarMarcas(stateDir(), ms, now);
+    });
+  } catch {
+    /* la próxima lectura la vuelve a borrar */
+  }
+}
+
+function grabarMarcas(state: string, d: Record<string, Marca>, now: Date) {
   mkdirSync(state, { recursive: true });
-  const o: Obj = {};
-  for (const [k, v] of Object.entries(d)) o[k] = { hasta: v };
-  grabarJson(path.join(state, "agotado.json"), o);
+  grabarJson(path.join(state, "agotado.json"), Object.fromEntries(Object.entries(d).filter(([, m]) => seConserva(m, now))));
 }
 
 /** Con una marca de agotado la ventana vale lleno hasta `hasta`, pero un reinicio medido más tardío (la semana) no se pisa con esa hora. */
@@ -2194,9 +2234,29 @@ function vuelveMarcada(w: Obj, hasta: string | null): string | null {
   return medido && marca && medido > marca ? iso(medido) : hasta;
 }
 
+/** A qué hora a más tardar se puso una marca sin `puesta` (las de antes del 2026-12-17, o del python): la fecha del archivo. */
+function fechaMarcas(state: string): number | null {
+  if (E.REPARTO_CUPOS_FIJOS) return null;
+  try {
+    return mtime(path.join(state, "agotado.json")) * 1000;
+  } catch {
+    return null;
+  }
+}
+
+/** ¿Una lectura del grupo posterior a la marca, con lugar en todas sus ventanas, la borra? (cupo-marca.ts) */
+function ganaLaLectura(d: Obj, g: Obj, clave: string, m: Marca, state: string): boolean {
+  const fijos = parseIso(get(d, "leido"));
+  const l = g._lectura ?? { hora: E.REPARTO_CUPOS_FIJOS && fijos ? fijos.getTime() : null, ventanas: get(g, "ventanas", []) || [] };
+  if (!vencidaPorLectura(m, l, fechaMarcas(state))) return false;
+  BORRADAS.set(clave, m);
+  return true;
+}
+
 function aplicarAgotados(d: Obj, state: string, now: Date): Obj {
   const ag = leerAgotados(state, now);
   if (!Object.keys(ag).length) return d;
+  const marcas = leerMarcas(state);
   for (const s of get(d, "suscripciones", [])) {
     const sf = suf(cuentaDe(s));
     if (provDe(s) === "claude" && CLAUDE_OFICIAL + sf in ag) {
@@ -2206,13 +2266,17 @@ function aplicarAgotados(d: Obj, state: string, now: Date): Obj {
       s.ventanas = vs.map((w: Obj) => ventana(w.id, 1.0, vuelveMarcada(w, hasta)));
     }
     for (const g of get(s, "grupos", []) || []) {
-      if (pyStr(get(g, "id", "")) + sf in ag) {
-        const hasta = ag[g.id + sf];
+      const clave = pyStr(get(g, "id", "")) + sf;
+      if (clave in ag) {
+        const m = marcas[clave]!;
+        if (ganaLaLectura(d, g, clave, m, state)) continue;
+        const hasta = ag[clave];
         g.agotado = hasta;
-        const vs = verdad(get(g, "ventanas")) ? g.ventanas : [ventana("5h", null, null)];
-        // Codex dice cuál de sus ventanas se llenó: la otra conserva lo medido (las 5 h agotadas no dejan la semana en 0 % libre).
-        if (g.id === "codex" && vs.some((w: Obj) => esNumPy(w.usado) && Number(w.usado) >= 1)) continue;
-        g.ventanas = vs.map((w: Obj) => ventana(w.id, 1.0, vuelveMarcada(w, hasta)));
+        const vs: Obj[] = verdad(get(g, "ventanas")) ? g.ventanas : [ventana("5h", null, null)];
+        // Sólo la ventana que causó el corte vale llena: la otra conserva lo medido (las 5 h agotadas no dejan la semana en 0 % libre ni
+        // hacen decir que vuelve con la semana).
+        const causa = m.ventana && vs.some((w) => w.id === m.ventana) ? m.ventana : causaDe(vs, hasta, now);
+        g.ventanas = vs.map((w) => (w.id === causa ? ventana(w.id, 1.0, vuelveMarcada(w, hasta)) : w));
       }
     }
   }
@@ -2334,8 +2398,37 @@ async function sondearOpencode(cfg: Obj, now: Date): Promise<number> {
     return 2;
   }
   if ((await agotarGratisOpencode((r.stdout ?? "") + (r.stderr ?? ""), cfg, now)) === 0) return 0;
-  console.log("opencode contesta: el grupo opencode-free no se toca");
+  // OpenCode no informa % usado: que conteste es la única lectura buena que hay, y le gana a una marca anterior
+  const m = leerMarcas(stateDir())["opencode-free"];
+  if (m && leerAgotados(stateDir(), now)["opencode-free"]) {
+    BORRADAS.set("opencode-free", m);
+    console.log("opencode contesta: borro la marca de agotado del grupo opencode-free");
+  } else console.log("opencode contesta: el grupo opencode-free no se toca");
   return 1;
+}
+
+/** Un grupo cuyo cupo se mide por ventanas (agy y Codex; los de OpenCode y dsh no se miden). */
+const grupoConCupo = (gid: string): boolean => [...GRUPOS_GOOGLE, ...gruposOpenai()].some((g) => g[0] === gid);
+
+/** Las ventanas medidas de un grupo SIN las marcas de agotado, sólo de lo ya leído (nunca llama a agy ni a Codex). [] si no se sabe. */
+function ventanasDelGrupo(cfg: Obj, gid: string, cuenta: string | null, now: Date): Obj[] {
+  const antes = soloCaché;
+  soloCaché = true;
+  try {
+    let subs: Obj[];
+    if (E.REPARTO_CUPOS_FIJOS) subs = get(leerJson(readFileSync(E.REPARTO_CUPOS_FIJOS, "utf8")), "suscripciones", []);
+    else if (gruposOpenai().some((g) => g[0] === gid)) subs = [cuposOpenai(cfg, now)];
+    else {
+      const c = suf(cuenta) ? (listaCuentas().find((x) => x.id === cuenta) ?? null) : null;
+      subs = [cuposGoogle(cfg, stateDir(), now, c)];
+    }
+    for (const s of subs) if (suf(cuentaDe(s)) === suf(cuenta)) for (const g of get(s, "grupos", []) || []) if (get(g, "id") === gid) return get(g, "ventanas", []) || [];
+  } catch {
+    /* sin lectura */
+  } finally {
+    soloCaché = antes;
+  }
+  return [];
 }
 
 async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date, cuenta: string | null = null): Promise<number> {
@@ -2352,7 +2445,16 @@ async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date,
   }
   if (!hasta && gid === "opencode-free") hasta = new Date(now.getTime() + VENCE_FREE_H * 3600_000);
   if (!hasta && gid.startsWith(OC_GO_PREFIJO)) hasta = new Date(now.getTime() + VENCE_GO_H * 3600_000);
-  if (!hasta) {
+  // La ventana que causó el corte y su hora de vuelta salen de lo medido (la caché: marcar no lee el cupo otra vez), no de la semanal por defecto
+  let ventanas: Obj[] = [];
+  if (gid !== CLAUDE_OFICIAL && grupoConCupo(gid)) ventanas = ventanasDelGrupo(cfg, gid, cuenta, now);
+  if (!hasta && ventanas.length) {
+    const causa = causaDe(ventanas, null, now);
+    const v = parseIso(get(ventanas.find((w) => w.id === causa) ?? {}, "vuelve"));
+    if (v && v > now) hasta = v;
+    else if (causa === "5h") hasta = new Date(now.getTime() + VENCE_CORTE_H * 3600_000);
+  }
+  if (!hasta && gid === CLAUDE_OFICIAL) {
     try {
       const cand: Record<string, Date | null> = {};
       // Las ventanas que de verdad bloquean (llenas según los topes) mandan: con la semana llena y la de 5 h libre, vuelve con la semana.
@@ -2370,9 +2472,6 @@ async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date,
           if (vs.length) cand["5h"] = parseIso(vs[0]!.vuelve);
           for (const v of get(sus, "ventanas", []) as Obj[]) mirar(sus, null, v);
         }
-        for (const g of get(sus, "grupos", []) || []) {
-          if (get(g, "id") === gid) for (const v of get(g, "ventanas", [])) mirar(sus, gid, v);
-        }
       }
       hasta = llenas.length ? new Date(Math.max(...llenas.map((d) => d.getTime()))) : cand["5h"] || cand["7d"] || null;
     } catch {
@@ -2381,12 +2480,14 @@ async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date,
   }
   if (!hasta) hasta = new Date(now.getTime() + 3600_000);
   gid += suf(cuenta);
+  const causa = ventanas.length ? causaDe(ventanas, hasta, now) : null;
   try {
     mkdirSync(state, { recursive: true });
     await bloqueo(path.join(state, "agotado.json"), () => {
-      const ag = leerAgotados(state, now);
-      ag[gid!] = iso(hasta);
-      grabarAgotados(state, ag);
+      const ms = leerMarcas(state);
+      ms[gid!] = marcaNueva(ms[gid!], now, hasta!, causa);
+      grabarMarcas(state, ms, now);
+      BORRADAS.delete(gid!);
     });
   } catch (e) {
     err(`no pude guardar la marca: ${textoError(e)}`);
@@ -4697,6 +4798,14 @@ async function cmdExamen(args: string[], jsonOut: boolean, cfg: Obj, now: Date, 
 }
 
 export async function main(argv: string[], inyectado: { ejecutor?: Ejecutor } = {}): Promise<number> {
+  try {
+    return await mainDe(argv, inyectado);
+  } finally {
+    await grabarBorradas(ahora());
+  }
+}
+
+async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promise<number> {
   let a = [...argv];
   const jsonOut = a.includes("--json");
   const expl = a.includes("--explicar");
@@ -4833,7 +4942,11 @@ export async function main(argv: string[], inyectado: { ejecutor?: Ejecutor } = 
     // el límite gratis es de toda la cuenta: un gratis de OpenCode figura enfriado por el grupo
     if (!hasta && grupoDeModelo(mid) === "opencode-free") hasta = leerAgotados(stateDir(), now)["opencode-free"];
     // Codex cortó por cupo del plan: el grupo `codex` agotado vale para todo `codex:*` (pa -m no lo lanza hasta el reset)
-    if (!hasta && grupoDeModelo(mid) === "codex") hasta = leerAgotados(stateDir(), now)["codex"];
+    if (!hasta && grupoDeModelo(mid) === "codex") {
+      // una lectura ya guardada, posterior a la marca y con lugar, le gana (sin consultar a Codex otra vez)
+      if (leerAgotados(stateDir(), now)["codex"]) aplicarAgotados(E.REPARTO_CUPOS_FIJOS ? leerJson(readFileSync(E.REPARTO_CUPOS_FIJOS, "utf8")) : { suscripciones: [cuposOpenai(cfg, now)] }, stateDir(), now);
+      hasta = leerAgotados(stateDir(), now)["codex"];
+    }
     if (hasta) console.log(hasta);
     return hasta ? 0 : 1;
   }

@@ -50,11 +50,11 @@ test("sólo la de 5 h llena: dura hasta ese reinicio", () => {
   assert.equal(hastaDe(correr(["--agotar", "gemini-4-neon"], google(1, 0.2), e)), H5);
 });
 
-test("con la marca vigente, --cupos conserva el reinicio semanal medido", () => {
+test("con la marca vigente, --cupos da llena sólo la ventana que causó el corte y conserva lo medido de la semanal", () => {
   const e = mkdtempSync(path.join(tmp, "e-"));
   const cupos = google(0.1, 0.5);
   assert.equal(correr(["--agotar", "gemini-4-neon", "--hasta", "2026-11-22T14:00:00Z"], cupos, e).status, 0);
   const j = JSON.parse(correr(["--cupos", "--json"], cupos, e).stdout);
   const g = j.suscripciones[0].grupos[0];
-  assert.deepEqual(g.ventanas.map((w: { id: string; usado: number; vuelve: string }) => [w.id, w.usado, w.vuelve]), [["5h", 1, H5], ["7d", 1, H7]]);
+  assert.deepEqual(g.ventanas.map((w: { id: string; usado: number; vuelve: string }) => [w.id, w.usado, w.vuelve]), [["5h", 1, H5], ["7d", 0.5, H7]]);
 });
