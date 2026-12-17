@@ -49,7 +49,8 @@ const postas = de("posta");
 const lanzaderas = de("lanzadera");
 /** El cursor de la salida de un comando que todavía corre (la vista de worker): prende y apaga. */
 const parpadean = de("parpadea");
-const todas = [ondas, laten, halos, giran, arcos, brillos, fulgores, pliegan, postas, parpadean, lanzaderas];
+const cantos = de("recorre-canto");
+const todas = [cantos, ondas, laten, halos, giran, arcos, brillos, fulgores, pliegan, postas, parpadean, lanzaderas];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -84,6 +85,7 @@ function limpiar() {
   for (const n of postas) n.style.cssText = "";
   for (const n of parpadean) n.style.opacity = "";
   for (const n of lanzaderas) n.style.cssText = "";
+  for (const n of cantos) n.style.removeProperty("--recorrido-canto");
   limpiarEscenas();
 }
 
@@ -126,6 +128,9 @@ function tic() {
   for (const n of arcos) n.style.transform = arco;
   const brillo = `${(100 - 100 * fase(t, BRILLO_MS)).toFixed(1)}% 0`;
   for (const n of brillos) n.style.backgroundPosition = brillo;
+  // Va y vuelve por el canto sin saltar de una punta a la otra.
+  const canto = 50 - 78 * Math.cos(2 * Math.PI * fase(t, BRILLO_MS));
+  for (const n of cantos) n.style.setProperty("--recorrido-canto", `${canto.toFixed(1)}%`);
   // El fulgor respira: va y vuelve, sin saltos (sólo opacity y transform).
   const f = 0.5 - 0.5 * Math.cos(2 * Math.PI * fase(t, FULGOR_MS));
   for (const n of fulgores) {

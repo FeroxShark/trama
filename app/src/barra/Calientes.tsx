@@ -24,6 +24,7 @@ import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
 import { Reloj, tareaDe, tipoDe } from "./piezas";
 import { armarTips } from "./tooltip";
+import { latir } from "./latido";
 import "./calientes-islas.css";
 
 type Props = {
@@ -153,8 +154,12 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
   const h = x.item.h;
   const titulo = h.titulo || tareaDe(h);
   const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
+  const enMarcha = x.estado === "corre" && !h.en_cola;
+  useEffect(() => {
+    if (enMarcha) latir();
+  }, [enMarcha]);
   return (
-    <li className="cal-isla cal-suelta" data-estado={x.estado} data-fila={h.id}>
+    <li className={enMarcha ? "cal-isla cal-suelta recorre-canto" : "cal-isla cal-suelta"} data-en-marcha={enMarcha || undefined} data-estado={x.estado} data-fila={h.id}>
       <button
         type="button"
         className={abierto ? "cal-abrir wbtn isla-elegida" : "cal-abrir wbtn isla"}
@@ -228,8 +233,12 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
     if (c.estado === "reciente") return pintorReciente(l.actividad);
     return c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null;
   }, [c.estado, c.vence, l.actividad]);
+  const enMarcha = c.estado === "corre";
+  useEffect(() => {
+    if (enMarcha) latir();
+  }, [enMarcha]);
   return (
-    <li className="cal-isla" data-estado={c.estado}>
+    <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
       <button type="button" className={elegida ? "cal-abrir isla-elegida" : "cal-abrir isla"} data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
         <span className="cal-r1">
           <span className="cal-tit-chat" data-titulo="">

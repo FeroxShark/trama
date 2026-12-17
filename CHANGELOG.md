@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Preguntas en la conversación:** cada pregunta queda en el chat, donde se hizo, y se contesta ahí con sus botones. Arriba de la caja, un chip («2 preguntas») te lleva a la siguiente. Con preguntas pendientes, el borrador se achica a unas cuatro líneas para que se siga viendo el chat.
+- **Logos oficiales y nuevo ícono de esfuerzo:** Claude y Gemini van con los colores de su marca y ChatGPT con el color del tema. El esfuerzo se muestra con un dial cuya aguja gira al cambiar de nivel.
+- **Trama más viva:** las superficies tienen un grano fino y un brillo en el borde de arriba. Mientras un chat trabaja, una luz recorre el borde de su tarjeta en «Calientes»; cuando nada trabaja, todo queda quieto. El chip de preguntas y la caja de escribir comparten un mismo bloque, con un canto del color de acento.
 - «Calientes»: los workers van adentro de la tarjeta de su líder, y cada chat muestra cuánto le queda de caché.
 - **Actualizar Claude Code se hace desde el aviso:** tiene su botón «Actualizar», y si falla dice en una línea por qué.
 - Barra: el buscador tiene la misma superficie que las otras cajas, y el orden de los chats va en el renglón de «Calientes».

@@ -368,3 +368,43 @@
     min-height: 44px;
   }
 }
+
+.cal-isla:not(.cal-suelta),
+.cal-isla:not(.cal-suelta):has(> .isla-elegida),
+.cal-suelta > .cal-abrir {
+  background-image: var(--vidrio-grano);
+}
+
+/* El reflejo viaja por el canto superior. La tarjeta y su contenido quedan quietos. */
+.cal-isla[data-en-marcha] {
+  position: relative;
+}
+.cal-isla[data-en-marcha]::after {
+  position: absolute;
+  top: 0;
+  left: var(--esp-2);
+  /* Una cápsula lisa de color: recorre el canto (de 0 a 100 %, lo que deja libre su 38 %) sin degradé. */
+  width: calc((100% - 2 * var(--esp-2)) * 0.38);
+  height: var(--esp-0-5);
+  border-radius: var(--r-cap);
+  background: var(--vivo-canto);
+  translate: calc(var(--recorrido-canto, 50%) * 1.6316) 0;
+  content: "";
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .cal-isla > .cal-abrir:is(.isla, .isla-elegida):hover {
+    box-shadow: inset 0 0 0 var(--esp-0-5) var(--vivo-respuesta);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-isla > .cal-abrir {
+    transition: none;
+  }
+}
+
+/* La mano y el texto de espera siguen en la tarjeta; el canto los vincula con la mesa del chat. */
+.cal-isla[data-estado="espera"]:not(.cal-suelta),
+.cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
+  border-inline-start: var(--esp-0-5) solid var(--turno-guia);
+}

@@ -317,3 +317,25 @@
     --radio-panel: 0px;
   }
 }
+
+/* Rugosidad fina de las superficies y reflejo interior, sin sombra proyectada. */
+:root {
+  --vidrio-grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cfilter id='g' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.12'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='white' d='M0 0h192v192H0z' filter='url(%23g)'/%3E%3C/svg%3E");
+  --vidrio-reflejo: color-mix(in srgb, var(--acento) 37%, var(--texto));
+  --vidrio-canto: color-mix(in srgb, var(--vidrio-reflejo) 48%, transparent);
+  --vidrio-canto-isla: color-mix(in srgb, var(--vidrio-reflejo) 25%, transparent);
+  --sombra-panel: var(--sombra-vidrio);
+  --luz-panel: inset 0 1px 0 var(--vidrio-canto);
+  --isla-luz: inset 0 1px 0 var(--vidrio-canto-isla);
+  --isla-base: color-mix(in srgb, var(--cristal) 87%, var(--texto));
+}
+
+:root {
+  --vivo-canto: color-mix(in srgb, var(--acento) 70%, var(--texto));
+  --vivo-respuesta: color-mix(in srgb, var(--acento) 16%, transparent);
+}
+
+:root {
+  --turno-guia: color-mix(in srgb, var(--acento) 62%, var(--contorno-isla));
+  --turno-mesa: color-mix(in srgb, var(--vidrio) 93%, var(--acento));
+}

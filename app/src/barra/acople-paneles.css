@@ -719,3 +719,8 @@
 .acople-demo-acciones {
   flex-wrap: wrap;
 }
+
+.acople-zona,
+.acople-centro {
+  background-image: var(--vidrio-grano);
+}

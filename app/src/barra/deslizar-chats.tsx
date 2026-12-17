@@ -2,7 +2,7 @@
 // desde donde estaba y los vecinos se acomodan. Sin cambio de firma no mide nada (cero costo de layout en redibujos comunes).
 // Sólo `transform` (translateY) y `opacity`, tiempos y curva de `movimiento.ts`, sin bloquear clics y conservando el foco del teclado.
 import { Component, type ReactNode, type RefObject } from "react";
-import { CURVA_SUAVE, DUR, reducido } from "../movimiento";
+import { CURVA_SUAVE, DESPLAZA, DUR, reducido } from "../movimiento";
 import {
   margenVista,
   planificarDeslizar,
@@ -276,7 +276,11 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
       const el = despues.nodos.get(paso.clave);
       if (!el) continue;
       if (paso.dy === 0 && paso.fundir) {
-        this.animar(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fundido, easing: "ease-out" }, paso.capa, false);
+        const entraCorriendo = !reducir && el.hasAttribute("data-en-marcha");
+        const frames = entraCorriendo
+          ? [{ transform: `translateY(${DESPLAZA.lista}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]
+          : [{ opacity: 0 }, { opacity: 1 }];
+        this.animar(el, frames, { duration: entraCorriendo ? DUR.entra : DUR.fundido, easing: CURVA_SUAVE }, paso.capa, false);
       } else if (paso.dy !== 0) {
         const frames: Keyframe[] = paso.fundir
           ? [{ transform: `translateY(${paso.dy}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]

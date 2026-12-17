@@ -394,3 +394,129 @@
     margin-left: 0;
   }
 }
+
+/* Limita el borrador cuando hay decisiones pendientes, con scroll dentro de la caja. */
+:is(.hilo, .hilo-b3-chat):has(.caja-zona[data-preguntas]) {
+  container-type: size;
+}
+.caja-zona[data-preguntas] .caja textarea,
+.hilo .caja-zona[data-preguntas] .caja.pozo > textarea {
+  max-height: min(calc(var(--esp-8) * 4), 14cqh);
+  max-block-size: min(calc(var(--esp-8) * 4), 14cqh);
+}
+.tp-pendientes {
+  box-sizing: border-box;
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+}
+.tp-pendientes button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.tp-contador {
+  color: var(--texto-3);
+  font-variant-numeric: tabular-nums;
+}
+.pide.tp[data-compacta] {
+  max-height: none;
+  min-width: 0;
+  gap: var(--esp-1);
+  overflow: visible;
+  padding: var(--esp-2) var(--esp-3);
+}
+.tp[data-compacta] .tp-q {
+  font-size: var(--letra-5);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.tp[data-compacta] .tp-cuerpo {
+  margin-inline-start: 0;
+  gap: 0 var(--esp-2);
+}
+.tp[data-compacta] .tp-ops:not([data-detalladas]) {
+  gap: var(--esp-1-5);
+}
+.tp[data-compacta] .tp-ctx {
+  margin-bottom: var(--esp-1);
+}
+.tp[data-compacta] .tp-opciones {
+  overflow: visible;
+}
+.tp[data-compacta] .tp-pie:empty {
+  display: none;
+}
+.tp[data-compacta] .tp-enviar {
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+}
+.tp[data-compacta] .tp-enviar:hover {
+  background: var(--control-realce);
+}
+
+.tp-mensaje {
+  width: fit-content;
+  max-width: 100%;
+  max-height: 20cqh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: var(--radio-isla);
+}
+.tp-mensaje[data-pareja] {
+  max-height: 10cqh;
+}
+.tp-mensaje:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.tp-mensaje .pide.tp[data-compacta] {
+  border-inline-start-color: var(--isla-borde-activo);
+}
+.tp-mensaje .tp-cuerpo[data-con-opciones]:not(:has(.tp-ops[data-detalladas])) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tp-mensaje .tp-cuerpo[data-con-opciones] .tp-ctx {
+  flex-basis: 100%;
+}
+.tp-mensaje .tp-ops {
+  padding-block: 0;
+}
+.tp-salto {
+  margin-bottom: var(--esp-1);
+}
+.capsula.tp-chip {
+  gap: var(--esp-2);
+  color: var(--texto-1);
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+}
+.tp-chip > svg {
+  color: var(--tinta-acento);
+}
+
+.pide.tp {
+  background-image: var(--vidrio-grano);
+  box-shadow: var(--isla-luz);
+}
+
+/* Con la forma B las preguntas van en el chat; el chip que las señala y el borrador
+   comparten una mesa de trabajo, y el canto une lo que se contesta en este turno. */
+.caja-zona:has(.tp-salto) {
+  background: var(--turno-mesa);
+  border-inline-start: var(--esp-0-5) solid var(--turno-guia);
+  border-radius: var(--radio-isla);
+  padding: var(--esp-3);
+}
+.caja-zona:has(.tp-salto) .caja.pozo {
+  border-color: var(--contorno-isla);
+}
+.caja-zona:has(.tp-salto) .caja.pozo:focus-within {
+  border-color: var(--isla-borde-activo);
+}
+@media (max-width: 430px) {
+  .caja-zona:has(.tp-salto) {
+    padding: var(--esp-1-5);
+  }
+}

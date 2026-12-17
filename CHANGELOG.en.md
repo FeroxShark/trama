@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Questions in the conversation:** each question stays in the chat, where it was asked, and you answer it there with its buttons. Above the composer, a chip (“2 questions”) takes you to the next one. While questions are pending, the draft shrinks to about four lines so the chat stays visible.
+- **Official logos and a new effort icon:** Claude and Gemini use their brand colors, and ChatGPT uses the theme color. Effort is shown as a dial whose needle turns when the level changes.
+- **A livelier Trama:** surfaces have a fine grain and a light along their top edge. While a chat works, a light travels along its card's edge in “Hot”; when nothing is working, everything stays still. The questions chip and the composer share one block, with an edge in the accent color.
 - “Hot”: workers sit inside their leader's card, and every chat shows how much cache time it has left.
 - **Update Claude Code right from the notice:** it has its own “Update” button, and if it fails it says why in one line.
 - Sidebar: the search box has the same surface as the other boxes, and the chat order sits on the “Hot” row.
