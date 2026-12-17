@@ -262,6 +262,8 @@
 @media (max-width: 35rem) {
   .hilo {
     --blanco-dedo: calc(var(--esp-8) + var(--esp-3));
+    /* Dentro de la fila de la caja el blanco es más angosto (nueve piezas en 360 px) y alto como el dedo. */
+    --blanco-ancho: calc(var(--esp-8) + var(--esp-1));
   }
   .hilo > .migas-chat {
     gap: var(--esp-1);
@@ -598,15 +600,15 @@ body .menu.esf-pop {
   }
   /* El borde transparente conserva el dibujo chico dentro de su blanco táctil. */
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
-    min-width: var(--blanco-dedo);
+    min-width: var(--blanco-ancho);
     min-height: var(--blanco-dedo);
   }
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar) {
-    width: var(--blanco-dedo);
+    width: var(--blanco-ancho);
     height: var(--blanco-dedo);
     padding: 0;
     border: solid transparent;
-    border-width: var(--esp-1);
+    border-width: var(--esp-1) 0;
     border-radius: var(--r-cap);
     background-clip: padding-box !important;
   }

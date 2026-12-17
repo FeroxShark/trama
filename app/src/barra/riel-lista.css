@@ -1421,6 +1421,7 @@
   min-height: 0;
 }
 .riel-nav-celular {
+  padding: var(--esp-1);
   border-radius: var(--radio-isla);
   background: var(--isla-relleno);
   box-shadow: var(--isla-luz);
@@ -1457,18 +1458,32 @@
 .riel[data-celular] .uso-peor {
   margin: 0;
 }
-.riel[data-celular] .pie {
+/* El pie del celular es una sola fila de blancos para el dedo: pisa el modo angosto (columnas) y la posición absoluta del ancho. */
+.riel[data-celular][data-modo] .pie {
   display: flex;
+  height: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  overflow: visible;
   justify-content: space-evenly;
   padding: 0;
 }
-.riel[data-celular] .pie button {
+.riel[data-celular][data-modo] .pie button {
+  position: relative;
+  top: auto;
+  left: auto;
   width: auto;
   min-width: var(--blanco-dedo);
   height: var(--blanco-dedo);
   flex: 1;
+  grid-column: auto;
   margin: 0;
   padding: 0;
+  border-radius: var(--r-cap);
+}
+.riel[data-celular] :is(.uso-cab, .uso-cab .perfil-btn) {
+  border-radius: var(--r-cap);
 }
 .riel[data-celular] .pie button[data-actividad] {
   padding-bottom: var(--esp-3);
