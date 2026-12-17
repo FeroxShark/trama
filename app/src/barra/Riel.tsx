@@ -54,6 +54,8 @@ type Props = {
    * desplaza solo: la zona no recorta, para no cortar sus desplegables) y el resumen va en una fila. Angosto no lo usa: los monogramas.
    */
   contenido?: ReactNode;
+  /** En el celular, las fichas y el pie enmarcan la lista de ancho completo. */
+  celular?: boolean;
   /** Sólo en el marco: los controles del panel de Chats, en la cabecera. */
   controles?: ReactNode;
 };
@@ -65,7 +67,7 @@ const ICONO: Record<Exclude<Resumen, "corriendo">, LucideIcon> = { necesita: Han
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles, celular }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -157,8 +159,29 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
   };
 
   const etiquetaModo = angosto ? t("riel.agrandar") : t("riel.achicar");
+  const proyectos = (
+    <>
+      <button type="button" className="riel-todos" aria-pressed={filtro === null && ver === null} aria-label={t("riel.todoTip")} onClick={alTodos}>
+        <LayoutGrid strokeWidth={1.8} aria-hidden="true" />
+        <span className="riel-todos-l">{t("riel.todosProyectos")}</span>
+        <span className="riel-todos-n">{cuentaCorta(fichas.length)}</span>
+        <span className="riel-todos-c">{t("riel.todo")}</span>
+      </button>
+      <nav className="riel-proys" aria-label={t("riel.aria")} data-guia="riel">
+        {GRUPOS_RIEL.map((g) => {
+          const de = visibles.filter((f) => grupoDe(f.estado) === g);
+          return de.length ? (
+            <div key={g} className="riel-grupo" data-grupo-riel={g}>
+              <h2 className="riel-g">{t(CLAVE_GRUPO[g])}</h2>
+              {de.map((f) => fila(f, g))}
+            </div>
+          ) : null;
+        })}
+      </nav>
+    </>
+  );
   return (
-    <div className="riel" data-modo={modo} data-marco={marco ? "" : undefined}>
+    <div className="riel" data-celular={celular ? "" : undefined} data-modo={modo} data-marco={marco ? "" : undefined}>
       <div ref={arriba} className="riel-arriba" data-menu={menu.abierto ? "" : undefined}>
         <div className="riel-cab">
           <button
@@ -231,28 +254,14 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           {contenido}
         </div>
       ) : (
-        <>
-          <button type="button" className="riel-todos" aria-pressed={filtro === null && ver === null} aria-label={t("riel.todoTip")} onClick={alTodos}>
-            <LayoutGrid strokeWidth={1.8} aria-hidden="true" />
-            <span className="riel-todos-l">{t("riel.todosProyectos")}</span>
-            <span className="riel-todos-n">{cuentaCorta(fichas.length)}</span>
-            <span className="riel-todos-c">{t("riel.todo")}</span>
-          </button>
-          <nav className="riel-proys" aria-label={t("riel.aria")} data-guia="riel">
-            {GRUPOS_RIEL.map((g) => {
-              const de = visibles.filter((f) => grupoDe(f.estado) === g);
-              return de.length ? (
-                <div key={g} className="riel-grupo" data-grupo-riel={g}>
-                  <h2 className="riel-g">{t(CLAVE_GRUPO[g])}</h2>
-                  {de.map((f) => fila(f, g))}
-                </div>
-              ) : null;
-            })}
-          </nav>
-        </>
+        celular ? <div className="riel-tira-proyectos">{proyectos}</div> : proyectos
       )}
-      {cupos}
-      {pie}
+      {celular ? (
+        <>
+          <div className="riel-cont">{contenido}</div>
+          <div className="riel-nav-celular">{cupos}{pie}</div>
+        </>
+      ) : <>{cupos}{pie}</>}
     </div>
   );
 }

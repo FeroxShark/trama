@@ -1910,7 +1910,7 @@ export function Barra() {
     if (c === "colapsado") setAperturas(plegadas(proyectos.slice(1, 2)));
     if (c === "oculta") cerrarChats();
     // Angosto se ve lo abierto; la lista, con HILOS_VARIANTE=lista (o si no hay nada que abrir).
-    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "proyectos" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
+    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "calientes" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "proyectos" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
     if (c === "ajustes" || c === "ajustes-cierre" || c === "ajustes-sin-contestar") setPanel("ajustes");
     // Las guías de pantalla: el panel que cada una necesita abierto.
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
@@ -2652,6 +2652,7 @@ export function Barra() {
   const rielCon = (propio: { modo: ModoRiel; alOcultar: () => void; contenido?: ReactNode; controles?: ReactNode }) => (
   <Riel
     fichas={fichas}
+    celular={angosto}
     {...propio}
     alModo={angosto ? undefined : alternarModoRiel}
     cuentas={cuentasResumen}
@@ -3111,8 +3112,7 @@ export function Barra() {
         ) : (
           <aside className="barra" aria-label={tr("barra.aria")} inert={!abiertaVista}>
             <div className="barra-cuerpo">
-              {rielCon({ modo: modoClasico(rielJusto.current), alOcultar: alternarBarra })}
-              {barraColEl}
+              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraColEl })}
             </div>
           <div
             role="separator"

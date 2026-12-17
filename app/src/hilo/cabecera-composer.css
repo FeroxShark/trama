@@ -258,11 +258,22 @@
   font-family: var(--font-mono);
 }
 
-/* En el teléfono el título puede ocupar dos líneas. La marca cede antes de cortar el esfuerzo por la mitad. */
+/* En el teléfono el título y la marca del modelo tienen su propio renglón, antes de los controles. */
 @media (max-width: 35rem) {
+  .hilo {
+    --blanco-dedo: calc(var(--esp-8) + var(--esp-3));
+  }
   .hilo > .migas-chat {
-    gap: var(--esp-1-5);
-    padding-inline-start: 0;
+    gap: var(--esp-1);
+    padding-inline: var(--esp-1) calc(var(--blanco-dedo) + var(--esp-4));
+  }
+  .hilo > .migas-chat:has(.cab-lider) {
+    flex-wrap: wrap;
+    padding-block: var(--esp-1);
+  }
+  .migas:has(.cab-lider) > .ruta {
+    flex: 1 1 calc(100% - var(--blanco-dedo) - var(--esp-1));
+    min-width: 0;
   }
   .migas:has(.cab-lider) .ruta b {
     display: -webkit-box;
@@ -274,15 +285,31 @@
     white-space: normal;
   }
   .ruta-sub.cab-lider {
-    gap: var(--esp-1);
+    flex-wrap: wrap;
+    gap: var(--esp-0-5) var(--esp-2);
     font-size: var(--letra-3);
   }
   .ruta-sub.cab-lider .cab-modelo {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: none;
   }
   .ruta-sub.cab-lider > span:first-child {
-    flex: 1 1 0;
+    flex: 0 1 auto;
+  }
+  .migas:has(.cab-lider) > .lider-resumen-cab {
+    margin-inline-start: var(--esp-2);
+  }
+  .migas:has(.cab-lider) :is(.ctx, .btn2[data-settle-lider], .btn2[data-cerrar-lider]) {
+    min-width: var(--blanco-dedo);
+    min-height: var(--blanco-dedo);
+  }
+  .migas:has(.cab-lider) :is(.ctx::before, .btn2::after) {
+    content: none;
+  }
+  @supports (right: anchor(right)) {
+    .app:not([data-panel], [data-consumo="solo"]) .hilo:has(.cab-lider) ~ .ctx-boton {
+      top: calc(anchor(top) + var(--esp-1));
+      translate: none;
+    }
   }
 }
 
@@ -538,7 +565,8 @@ body .menu.esf-pop {
 
 @media (max-width: 35rem) {
   .hilo .caja:has(.barra-c) {
-    padding-inline: var(--esp-2-5);
+    gap: var(--esp-0-5);
+    padding: var(--esp-1) var(--esp-2);
   }
   .hilo .caja .barra-c {
     flex-wrap: wrap;
@@ -566,30 +594,28 @@ body .menu.esf-pop {
   .hilo .caja .barra-der {
     flex-wrap: nowrap;
     justify-content: flex-end;
-    gap: var(--esp-1);
+    gap: var(--esp-0-5);
   }
-  /* El blanco del dedo mide 36 de ancho (así entran las ocho piezas de «respondiendo») por 44 de alto; el dibujo, un círculo de 36
-     (Parar queda en su cuadradito: la palabra sigue en el nombre accesible y en el tooltip). Lo de más son 4 px de borde transparente
-     arriba y abajo que el fondo no pinta; el radio 18/22 deja redondo lo de adentro y el contorno va como sombra interior. */
+  /* El borde transparente conserva el dibujo chico dentro de su blanco táctil. */
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .prim, .caja-parar, .pbtn, .cl-chip) {
-    min-width: 2.25rem;
-    min-height: 2.75rem;
+    min-width: var(--blanco-dedo);
+    min-height: var(--blanco-dedo);
   }
   .hilo .caja .barra-c :is(.clip, .modo, .ctx, .dic-b, .pbtn, .caja-parar) {
-    width: 2.25rem;
-    height: 2.75rem;
+    width: var(--blanco-dedo);
+    height: var(--blanco-dedo);
     padding: 0;
     border: solid transparent;
-    border-width: var(--esp-1) 0;
-    border-radius: 1.125rem / 1.375rem;
+    border-width: var(--esp-1);
+    border-radius: var(--r-cap);
     background-clip: padding-box !important;
   }
   .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .caja-parar) {
     box-shadow: inset 0 0 0 1px var(--contorno-vidrio);
   }
   .hilo .caja .barra-c .prim {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--blanco-dedo);
+    height: var(--blanco-dedo);
   }
   .hilo .caja .barra-c .caja-parar {
     justify-content: center;
@@ -609,11 +635,20 @@ body .menu.esf-pop {
     padding: 0;
   }
   .hilo .caja .barra-c .barra-selectores .pbtn {
-    height: 2.75rem;
+    height: var(--blanco-dedo);
   }
 }
 
 @media (max-width: 23rem) {
+  .hilo:has(.barra-c) .caja-zona {
+    padding-inline: var(--esp-0-5);
+  }
+  .hilo .caja:has(.barra-c) {
+    padding-inline: var(--esp-0-5);
+  }
+  .hilo .caja :is(.barra-c, .barra-der) {
+    gap: 0;
+  }
   .hilo .caja .barra-selectores .pbtn {
     padding-inline: var(--esp-1-5);
   }
@@ -666,5 +701,11 @@ body .menu.esf-pop {
   .migas:has(.wk-tiempo) .ruta,
   .migas:has(.estado):not(:has(.cab-lider)) .ruta {
     flex: 1 1 11rem;
+  }
+}
+
+@media (max-width: 35rem) and (pointer: coarse) {
+  .hilo > .migas-chat {
+    padding-inline-end: calc(var(--blanco-dedo) + var(--esp-4));
   }
 }

@@ -976,19 +976,6 @@
 .riel .pie-n {
   left: calc(50% + 0.125rem);
 }
-/* Celular (la misma consulta que src/angosto.ts): el pie en una sola columna, con blancos para el dedo. */
-@media (max-width: 35rem) {
-  .riel[data-modo="angosto"] .pie {
-    grid-template-columns: 3.5rem;
-    gap: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0rem);
-  }
-  .riel[data-modo="angosto"] .pie button {
-    width: 3.5rem;
-    height: 2.75rem;
-  }
-}
-
 /* --- Ventana baja (hasta ~850 px de alto): se aprietan el resumen, la cabecera de Uso y su cara angosta. */
 @media (max-height: 53rem) {
   .riel-r,
@@ -1333,4 +1320,156 @@
     transition-delay: 0s !important;
     transition-duration: 0.1s !important;
   }
+}
+
+/* En el teléfono, el resumen y los proyectos quedan arriba y la navegación al alcance del pulgar. */
+.riel[data-celular] {
+  --blanco-dedo: calc(var(--esp-8) + var(--esp-3));
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: var(--esp-1);
+  padding: var(--esp-1) var(--esp-2) max(var(--esp-2), env(safe-area-inset-bottom));
+  box-shadow: none;
+}
+.riel[data-celular] .riel-cab {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+}
+.riel[data-celular] .riel-logo {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  translate: none;
+}
+.riel[data-celular] .riel-res {
+  flex-direction: row;
+  gap: var(--esp-0-5);
+  border-radius: var(--r-cap);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.riel[data-celular] .riel-r {
+  display: flex;
+  height: var(--blanco-dedo);
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1);
+  border-radius: var(--r-cap);
+}
+.riel[data-celular] .riel-r > :is(svg, b) {
+  position: static;
+  translate: none;
+}
+.riel[data-celular] .riel-r-t {
+  pointer-events: none;
+}
+.riel[data-celular] > :is(.riel-tira-proyectos, .riel-cont, .riel-nav-celular) {
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+.riel-tira-proyectos {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-0-5);
+  border-radius: var(--r-cap);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.riel[data-celular] .riel-todos {
+  width: calc(var(--blanco-dedo) + var(--esp-2));
+  height: var(--blanco-dedo);
+  flex: none;
+  margin: 0;
+  border-radius: var(--r-cap);
+}
+.riel[data-celular] .riel-proys {
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+}
+.riel[data-celular] .riel-grupo {
+  flex-direction: row;
+}
+.riel[data-celular] :is(.riel-g, .riel-tx, .riel-d) {
+  display: none;
+}
+.riel[data-celular] .riel-p {
+  display: grid;
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  place-items: center;
+  border-radius: var(--r-cap);
+}
+.riel[data-celular] .riel-p[aria-pressed="true"] {
+  background: var(--control-realce);
+}
+.riel[data-celular] .riel-p .riel-ficha {
+  position: relative;
+  inset: auto;
+  width: var(--esp-8);
+  height: var(--esp-8);
+  border-radius: var(--r-cap);
+}
+.riel[data-celular] .barra-col {
+  min-height: 0;
+}
+.riel-nav-celular {
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.riel[data-celular] .cupos-riel {
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+}
+.riel[data-celular] .uso-cab {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+}
+.riel[data-celular] .uso-cab .perfil-riel {
+  left: 0;
+}
+.riel[data-celular] .uso-cab .perfil-btn {
+  width: var(--blanco-dedo);
+  min-height: var(--blanco-dedo);
+}
+.riel[data-celular] :is(.uso-mini, .uso-vacio) {
+  width: 100%;
+  min-height: var(--blanco-dedo);
+}
+.riel[data-celular] .uso-mini {
+  flex-flow: row wrap;
+  justify-content: center;
+  column-gap: var(--esp-2);
+}
+.riel[data-celular] .uso-fila {
+  display: flex;
+  gap: var(--esp-0-5);
+}
+.riel[data-celular] .uso-peor {
+  margin: 0;
+}
+.riel[data-celular] .pie {
+  display: flex;
+  justify-content: space-evenly;
+  padding: 0;
+}
+.riel[data-celular] .pie button {
+  width: auto;
+  min-width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+.riel[data-celular] .pie button[data-actividad] {
+  padding-bottom: var(--esp-3);
 }
