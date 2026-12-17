@@ -262,6 +262,7 @@
 @media (max-width: 35rem) {
   .hilo > .migas-chat {
     gap: var(--esp-1-5);
+    padding-inline-start: 0;
   }
   .migas:has(.cab-lider) .ruta b {
     display: -webkit-box;
