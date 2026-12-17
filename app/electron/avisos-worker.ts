@@ -5,6 +5,7 @@
 // `rc`). Sin Electron, sin disco ni reloj propio: lo de afuera (leer el `.err`, los cupos, entregar) se inyecta, y lo prueba
 // tests/avisos-worker.test.ts con workers falsos.
 
+import { decisionParaLiderDe } from "./cli/pa/decision-bloque.ts";
 import { tituloTarea } from "./titulo-tarea.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
@@ -60,6 +61,10 @@ export type AvisoWorker = {
   leer?: boolean;
   /** `fin`: terminó pidiendo una decisión. */
   decision?: boolean;
+  /** `fin`: la DECISION no entró al tablero (prosa o PREGUNTA sin MOTIVO válido); le toca resolverla al líder. */
+  decisionLider?: boolean;
+  /** `fin`: texto entero de la DECISION para el líder (por si su sesión desaparece antes de entregar y hay que caer al tablero). */
+  decisionTexto?: string;
   /** `fin`: frenó porque le faltó información (FALTA en su resultado; estado `falta-info`): no «terminó», dejó algo que el líder tiene que dar. */
   faltaInfo?: boolean;
   /** `fin`: terminó sin el bloque RESULTADO, pero con commits y el repo limpio (el trabajo está). */
@@ -250,10 +255,16 @@ export function crearAvisosWorker(d: Deps) {
     tandaDe(a.jefe_id ?? "").lineas.set(a.id, aviso);
   }
 
-  /** El resultado compacto de un worker que terminó bien, para el aviso del líder (nada si no se puede leer). */
-  async function conResumen(h: FilaWorker): Promise<Pick<AvisoWorker, "resumen" | "recortado">> {
-    const r = compactarResultado(await d.leerResultado?.(h).catch(() => "") ?? "");
-    return r.texto ? { resumen: r.texto, ...(r.recortado ? { recortado: true } : {}) } : {};
+  /** El resultado compacto de un worker que terminó bien, para el aviso del líder (nada si no se puede leer), más si la DECISION le toca al líder. */
+  async function conResumen(h: FilaWorker): Promise<Pick<AvisoWorker, "resumen" | "recortado" | "decisionLider" | "decisionTexto"> & { decisionEsNada?: boolean }> {
+    const raw = await d.leerResultado?.(h).catch(() => "") ?? "";
+    const r = compactarResultado(raw);
+    const dl = raw ? decisionParaLiderDe(raw) : { paraLider: false, texto: "", esNada: false };
+    return {
+      ...(r.texto ? { resumen: r.texto, ...(r.recortado ? { recortado: true } : {}) } : {}),
+      ...(dl.paraLider ? { decisionLider: true, ...(dl.texto ? { decisionTexto: dl.texto } : {}) } : {}),
+      ...(dl.esNada ? { decisionEsNada: true } : {}),
+    };
   }
 
   const base_ = (h: FilaWorker) => ({
@@ -286,18 +297,25 @@ export function crearAvisosWorker(d: Deps) {
       return true;
     }
     if (TERMINADOS.has(h.estado)) {
-      const extra = h.estado === "decision" ? { decision: true } : h.estado === "falta-info" ? { faltaInfo: true } : {};
+      const baseExtra = h.estado === "decision" ? { decision: true } : h.estado === "falta-info" ? { faltaInfo: true } : {};
+      const armarExtra = (res: Awaited<ReturnType<typeof conResumen>>) => {
+        const { decisionEsNada, ...resto } = res;
+        const extra = { ...baseExtra, ...resto };
+        if (decisionEsNada && extra.decision) delete extra.decision;
+        if (extra.decisionLider) extra.decision = true;
+        return extra;
+      };
       if (rc !== undefined && rc !== 0) {
         // Sin el bloque RESULTADO pero con commits y el repo limpio: el trabajo está, no es una falla (se lo dice «terminó sin resumen»).
         const rastro = await d.leerRastro(h).catch(() => "");
         if (rc === RC_SIN_RESUMEN && (h.commits ?? 0) > 0 && REPO_LIMPIO.test(rastro)) {
-          avisarWorker({ ...base_(h), tipo: "fin", motivo: "", ...extra, sinResumen: true, ...(await conResumen(h)) });
+          avisarWorker({ ...base_(h), tipo: "fin", motivo: "", sinResumen: true, ...armarExtra(await conResumen(h)) });
           return false;
         }
         await falla(h, rc, rastro);
         return true;
       }
-      avisarWorker({ ...base_(h), tipo: "fin", motivo: "", ...extra, ...(await conResumen(h)) });
+      avisarWorker({ ...base_(h), tipo: "fin", motivo: "", ...armarExtra(await conResumen(h)) });
     }
     return false;
   }
@@ -451,9 +469,17 @@ export function avisoDeRemoto(maquina: string, r: AvisoRemoto, ts: number): Avis
     case "fin":
     case "falta": {
       const c = compactarResultado(r.resultado);
+      const dl = r.tipo === "fin" ? decisionParaLiderDe(r.resultado) : { paraLider: false, texto: "", esNada: false };
       // Sin bloque RESULTADO (o recortado antes de él), lo que faltó igual tiene que llegar.
       const resumen = c.texto || (r.tipo === "falta" ? `${FRENO_FALTA}\nFALTA: ${una(r.falta, 290)}` : "");
-      return { ...base, tipo: "fin", motivo: "", ...(r.tipo === "falta" ? { faltaInfo: true } : {}), ...(resumen ? { resumen, ...(c.recortado ? { recortado: true } : {}) } : {}) };
+      return {
+        ...base,
+        tipo: "fin",
+        motivo: "",
+        ...(r.tipo === "falta" ? { faltaInfo: true } : {}),
+        ...(dl.paraLider ? { decision: true, decisionLider: true, ...(dl.texto ? { decisionTexto: dl.texto } : {}) } : {}),
+        ...(resumen ? { resumen, ...(c.recortado ? { recortado: true } : {}) } : {}),
+      };
     }
     case "falla":
       return falla(detalle || `salió con código ${r.rc ?? "?"}`);
@@ -486,7 +512,7 @@ const PARTES_CON_AVISOS: readonly (readonly [string, number])[] = [["FALTA", 290
 /** La primera línea del resumen cuando el worker frenó por falta de información. */
 export const FRENO_FALTA = "Frenó: le faltó información.";
 /** Cualquier encabezado del bloque del worker (`RESULTADO:`, `ARCHIVOS:`, `FRENÓ:`…): corta la parte anterior. */
-const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA|CONTEXTO|OPCION|DEFECTO)\**:\**[ \t]*/;
+const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA|MOTIVO|CONTEXTO|OPCI[OÓ]N|DEFECTO)\**:\**[ \t]*/;
 
 /**
  * El bloque que dejó un worker (`result` de su `.json`) en poco: RESULTADO, VERIFICACION, DECISION y SIGUE, cada uno con su tope
@@ -569,6 +595,10 @@ function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): 
     // Uno de otra máquina no se explica con las instrucciones de uno de acá, ni al revés.
     const igual = yaExplicado && !yaExplicado.maquina === !a.maquina;
     extra.push(...(igual ? [`Resolvelo como el de ${yaExplicado.id} (más arriba): ${como}.`] : comoResolverFalta(a)));
+  }
+  // Una DECISION que no entró al tablero (prosa o PREGUNTA sin MOTIVO válido): le toca al líder.
+  if (a.tipo === "fin" && a.decisionLider) {
+    extra.push("Decisión (no entró al tablero) — te toca a vos: resolvela o, si es de la persona, preguntásela.");
   }
   return extra.map((l) => sangria + l);
 }

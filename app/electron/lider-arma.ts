@@ -85,12 +85,17 @@ export type ArmarLider = {
  * contexto de un modelo local es de 32K): corto, sin jefe ni `pa` ni tablero. Un líder local no lanza workers (no entran
  * dos modelos en la VRAM): `pa` además se niega solo con un `ANTHROPIC_BASE_URL` local (sale 88).
  */
+/** Regla corta de cuándo usar el tablero (líderes): qué va, qué no y chequear duplicados antes. */
+export const REGLA_TABLERO_LIDER =
+  "El tablero es sólo para lo que sobrevive a la sesión y espera a una persona. Qué va: publicar, borrar sin vuelta, plata, alcance, un cambio grande que se ve, o algo que sólo la persona puede probar. Qué no va: decisiones técnicas, integrar o relanzar, «quedó sin terminar», pruebas que podés correr vos, supuestos ni lo que se resuelve en este mismo chat. Antes de agregar, corré `tablero listar --proyecto <X>`.";
+
 export const PROMPT_LOCAL = [
   "Sos un asistente que corre entero en la GPU de esta máquina (un modelo local, no Claude), dentro de trama.",
   "Contestá en el idioma en que te escriben, claro y al grano.",
   "Tenés herramientas para leer, buscar y editar archivos y para correr comandos en esta máquina: usalas cuando hagan falta y contá qué hiciste.",
   "No lanzás workers ni delegás (no hay `pa` ni subagentes para vos): el trabajo lo hacés vos, acá.",
   `Los pendientes ${deDueno()} viven en \`tablero\`, que tenés por Bash: \`tablero listar\`, \`tablero ver <id>\`, \`tablero agregar\`, \`tablero cerrar <id>\`. Si no sabés algo ${deDueno()}, de sus proyectos o de sus pendientes, mirá abajo o consultalo ahí antes de decir que no existe.`,
+  REGLA_TABLERO_LIDER,
   "Antes de algo que no se deshace (borrar, sobrescribir, publicar), preguntá.",
 ].join("\n");
 

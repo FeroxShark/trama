@@ -1,16 +1,21 @@
 // Lo que `al_salir` de motor/bin/pa hace después de la corrida y que `lanzarClaude` recibe como `Ganchos` (etapa 11): la fila de
 // medicion.tsv (`medir`), el estado de la tarea madre (`anotar_estado`) y lo que la corrida dejó abierto para el dueño en el tablero
 // (`anotar_tablero`: preguntas, DECISION, PROBAR y SIGUE). Cada uno es un `|| true` en el bash: nunca tira.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { estadoHilos } from "../../rutas.ts";
 import { git } from "../base/git.ts";
 import { tomar } from "../base/lock.ts";
+import { vivo } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import type { Ganchos, Lanzamiento } from "./lanzar.ts";
 import type { Llamada } from "./politica.ts";
 import { isoSegundos, tableroMudo } from "./ramas.ts";
+import { bloqueDe, decisionEmpiezaConNada, MOTIVOS_PREGUNTA, motivoPreguntaDe, type Bloque, type MotivoPregunta, type Pregunta } from "./decision-bloque.ts";
 import { frenoEsNada } from "./decision-nada.ts";
 import { contarCompactaciones, decisionDe, decisionEsNada, faltaDe, frenoDe, leerSalida, sigueDe, textoResultado, transcriptDe } from "./resultado-lanzar.ts";
+
+export { bloqueDe, decisionEmpiezaConNada, MOTIVOS_PREGUNTA, motivoPreguntaDe, type Bloque, type MotivoPregunta, type Pregunta };
 
 export const MEDICION_HEADER_VIEJO = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tseguir\tis_error\tnum_turns\tduration_s\ttokens\tcosto_usd\tbien";
 // Las últimas son `pisado` y `indivisible` (el motivo de `--indivisible`; sólo TS). `pisado`: 1 = otra corrida que ya corría en paralelo cuando esta se integró le reescribió
@@ -150,101 +155,6 @@ export async function anotarEstado(pa: Pa, l: Lanzamiento, rc: number, usd: stri
 
 // ---------------------------------------------------------------- tablero
 
-export interface Pregunta {
-  p: string;
-  c: string;
-  o: string[];
-  d: string;
-}
-export interface Bloque {
-  /** null = sin preguntas válidas (sin bloque, o alguna con menos de 2 o más de 4 opciones). */
-  preguntas: Pregunta[] | null;
-  pruebas: string[];
-}
-
-const limpio = (t: string) => t.replace(/^[*_ \t]+|[*_ \t]+$/g, "");
-const valor = (s: string) => limpio(s.replace(/^[^:]*:/, ""));
-
-/** `bloque_de` (el awk): las PREGUNTA/CONTEXTO/OPCION/DEFECTO y los PROBAR del RESULTADO. */
-export function bloqueDe(res: string): Bloque {
-  const ps: { p: string; c: string; o: string[]; d: string }[] = [];
-  const pruebas: string[] = [];
-  let q: (typeof ps)[number] | null = null;
-  let enctx = false;
-  let entest = 0;
-  const cierra = () => {
-    enctx = false;
-    entest = 0;
-  };
-  const lineas = res.split("\n");
-  if (lineas[lineas.length - 1] === "") lineas.pop();
-  for (const linea of lineas) {
-    const s = linea.replace(/^[*#> \t-]+/, "");
-    const h = s.toUpperCase();
-    if (/^[ \t]*$/.test(s)) {
-      cierra();
-      continue;
-    }
-    if (/^(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA)[ \t*_]*:/.test(h)) {
-      q = null;
-      cierra();
-      continue;
-    }
-    if (/^PROBAR[ \t*_]*:/.test(h)) {
-      q = null;
-      cierra();
-      const v = valor(s);
-      entest = 1;
-      if (v !== "") pruebas.push(v);
-      else entest = 2;
-      continue;
-    }
-    if (entest && !/^(PREGUNTA|CONTEXTO|OPCI(O|Ó)N|DEFECTO)[ \t*_]*:/.test(h)) {
-      const v = limpio(s);
-      if (entest === 2 || /^[ \t]*[-*•][ \t]/.test(linea)) pruebas.push(v);
-      continue;
-    }
-    if (/^PREGUNTA[ \t*_]*:/.test(h)) {
-      cierra();
-      q = { p: valor(s), c: "", o: [], d: "" };
-      ps.push(q);
-      continue;
-    }
-    if (!q) continue;
-    if (/^CONTEXTO[ \t*_]*:/.test(h)) {
-      cierra();
-      q.c = valor(s);
-      enctx = true;
-      continue;
-    }
-    if (/^OPCI(O|Ó)N[ \t*_]*:/.test(h)) {
-      cierra();
-      q.o.push(valor(s));
-      continue;
-    }
-    if (/^(DEFECTO|POR DEFECTO|DEFAULT)[ \t*_]*:/.test(h)) {
-      cierra();
-      q.d = valor(s);
-      continue;
-    }
-    if (enctx && q.c !== "") q.c += ` ${limpio(s)}`;
-  }
-  const defecto = (v0: string, q2: { o: string[] }): string => {
-    let v = limpio(v0).toLowerCase();
-    v = v.replace(/^opci(o|ó)n[ \t]+/, "").replace(/[.)]$/, "");
-    const n = q2.o.length;
-    if (/^[0-9]+$/.test(v)) return Number(v) >= 1 && Number(v) <= n ? String(Number(v)) : "";
-    if (/^[a-d]$/.test(v)) {
-      const i = "abcd".indexOf(v) + 1;
-      return i <= n ? String(i) : "";
-    }
-    for (let i = 0; i < n; i++) if (q2.o[i]!.toLowerCase().replace(/[.]$/, "") === v) return String(i + 1);
-    return "";
-  };
-  const ok = ps.length > 0 && ps.every((x) => x.p !== "" && x.o.length >= 2 && x.o.length <= 4);
-  return { preguntas: ok ? ps.map((x) => ({ ...x, d: x.d === "" ? "" : defecto(x.d, x) })) : null, pruebas };
-}
-
 /** `prueba_es_comando`: ¿la PROBAR es algo que el worker podría haber corrido él? */
 export function pruebaEsComando(texto: string): boolean {
   let t = texto.replace(/^[ \t\n\v\f\r]+/, "");
@@ -260,6 +170,40 @@ const corte = (t: string, n: number) => Array.from(t).slice(0, n).join("");
 const SESION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * ¿Sigue existiendo la sesión del líder que lanzó la corrida? Mira `lideres.json` (Trama, Linux y Windows),
+ * `PA_JEFE_MAQUINA` (líder remoto: el aviso viaja por la bandeja) y `~/.claude/sessions/<pid>.json` con pid vivo.
+ * Si no existe más, una DECISION en prosa cae al tablero para no perderse.
+ */
+export function sesionLiderExiste(pa: Pa, jefeId: string): boolean {
+  const sid = jefeId.trim();
+  if (!SESION.test(sid)) return false;
+  if (pa.env.PA_JEFE_MAQUINA?.trim()) return true;
+  const lideres = path.join(estadoHilos(pa.env, pa.home, pa.plat), "lideres.json");
+  try {
+    const j = JSON.parse(readFileSync(lideres, "utf8")) as { lideres?: unknown };
+    if (Array.isArray(j?.lideres) && j.lideres.some((l) => l && typeof l === "object" && (l as { sid?: unknown }).sid === sid)) return true;
+  } catch {
+    /* sin lideres.json o ilegible */
+  }
+  const sesDir = path.join(pa.env.CLAUDE_CONFIG_DIR || path.join(pa.home, ".claude"), "sessions");
+  try {
+    for (const f of readdirSync(sesDir)) {
+      const m = /^(\d+)\.json$/.exec(f);
+      if (!m) continue;
+      try {
+        const j = JSON.parse(readFileSync(path.join(sesDir, f), "utf8")) as { sessionId?: unknown };
+        if (j?.sessionId === sid && vivo(Number(m[1]))) return true;
+      } catch {
+        /* sesión ilegible */
+      }
+    }
+  } catch {
+    /* sin carpeta de sesiones */
+  }
+  return false;
+}
+
+/**
  * Sólo-TS: ¿lo que dejó abierto la corrida lo resuelve su líder y no el dueño? Sí cuando frenó por falta de información (FALTA de
  * verdad) y la lanzó una sesión: el líder recibe el aviso «frenó: le falta información», contesta con `pa --seguir --id` (mismo
  * worker), lo relanza con lo que haga falta (`--mcp` si le faltó una herramienta) o lo cierra. Al dueño sólo le llega si el líder lo
@@ -270,23 +214,34 @@ export function faltaParaLider(res: string, jefeId: string): boolean {
   return SESION.test(jefeId.trim()) && f.replace(/\*/g, "").trim() !== "" && !decisionEsNada(f);
 }
 
-/** `anotar_tablero`: lo que la corrida dejó abierto entra solo al tablero. Si frenó por falta de información y tiene líder, no (`faltaParaLider`). */
-export async function anotarTablero(pa: Pa, l: Lanzamiento): Promise<void> {
+/**
+ * `anotar_tablero`: lo que la corrida dejó abierto entra solo al tablero.
+ * - Si frenó por falta de información y tiene líder, no (`faltaParaLider`).
+ * - Una DECISION que empieza con «nada» (+ puntuación o fin) nunca crea item.
+ * - Con líder vivo (`jefe_id` es una sesión que sigue existiendo): sólo entran bloques PREGUNTA válidos con MOTIVO válido
+ *   (`publicar | borrar | plata | alcance | se-ve`); la prosa o una PREGUNTA sin MOTIVO válido van al líder en su aviso.
+ *   Si la sesión del líder ya no existe (o no hubo líder), cae al tablero como antes para no perder ninguna.
+ */
+export async function anotarTablero(pa: Pa, l: Lanzamiento, opts: { sesionExiste?: (sid: string) => boolean } = {}): Promise<void> {
   const c = l.c;
   const res = textoResultado(leerSalida(l.out));
   if (faltaParaLider(res, c.jefeId)) return;
   const d = decisionDe(res);
-  const decision = decisionEsNada(d) ? "" : decisionDe(res, true);
+  const nadaDec = d !== "" && (decisionEsNada(d) || decisionEmpiezaConNada(d));
+  const decision = nadaDec ? "" : decisionDe(res, true);
   const s = sigueDe(res);
   const sigue = s && !decisionEsNada(s) ? s : "";
   const bloque = bloqueDe(res);
   const clave = `pa:${c.origen || c.ts}`;
   const t = (topeS: number, args: string[]) => tableroMudo(pa, topeS, args).catch(() => false);
+  const sid = c.jefeId.trim();
+  const liderVivo = SESION.test(sid) && (opts.sesionExiste ? opts.sesionExiste(sid) : sesionLiderExiste(pa, sid));
   let preguntasOk = false;
-  if (bloque.preguntas) {
+  if (!nadaDec && bloque.preguntas) {
+    const elegibles = liderVivo ? bloque.preguntas.filter((q) => q.m !== undefined) : bloque.preguntas;
     let ok = 0;
     let n = 0;
-    for (const q of bloque.preguntas) {
+    for (const q of elegibles) {
       n++;
       const a = [`--simple=${q.p}`];
       if (decision) a.push(`--detalle=${decision}`);
@@ -300,7 +255,7 @@ export async function anotarTablero(pa: Pa, l: Lanzamiento): Promise<void> {
       preguntasOk = true;
     }
   }
-  if (!preguntasOk && decision) {
+  if (!liderVivo && !preguntasOk && decision) {
     const titulo = decision.split("\n")[0]!;
     await t(5, ["agregar", corte(titulo, 90), "--columna", "espera-dueno", "--proyecto", c.slug, "--detalle", decision, "--origen", "pa", "--clave", clave]);
   }

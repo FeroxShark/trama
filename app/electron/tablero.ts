@@ -4,6 +4,7 @@
 // app nunca toca `items.jsonl`. Node puro, como pa.ts, para probarlo con un tablero temporal:
 //   TABLERO_DIR=$(mktemp -d) node --test tests/tablero.test.ts
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -298,4 +299,82 @@ export async function responder(id: unknown, r: unknown): Promise<void> {
 export async function agregar(texto: unknown, proyecto: unknown): Promise<number | null> {
   const n = Number((await correr(argvAgregar(texto, proyecto))).trim().split(/\s+/)[0]);
   return Number.isInteger(n) ? n : null;
+}
+
+/** Argumentos para anotar en `espera-dueno` una DECISION de un worker cuyo líder ya no existe (respaldo). */
+export function argvAgregarDecisionPa(a: { id: string; proyecto: string; decisionTexto?: string; tarea?: string }): string[] {
+  const detalle = String(a.decisionTexto || a.tarea || "").trim();
+  const primera = (detalle.split("\n")[0] ?? "").trim();
+  const letras = [...primera].filter((c) => /\p{L}/u.test(c)).length;
+  const titulo = (letras >= 8 ? primera : `Decisión de corrida ${a.id}`).slice(0, 90);
+  const p = String(a.proyecto ?? "").replace(/[\r\n\0]+/g, " ").trim();
+  return [
+    "agregar",
+    "--columna=espera-dueno",
+    "--origen=pa",
+    ...(p ? [`--proyecto=${p}`] : []),
+    `--clave=pa:${a.id}`,
+    ...(detalle ? [`--detalle=${detalle}`] : []),
+    "--",
+    titulo,
+  ];
+}
+
+/** Respaldo: anota en el tablero una DECISION de un worker cuando su líder ya no existe. */
+export async function agregarDecisionPa(a: { id: string; proyecto: string; decisionTexto?: string; tarea?: string }): Promise<void> {
+  await correr(argvAgregarDecisionPa(a));
+}
+
+/** `tablero vencer`: vence pruebas (>21d) y preguntas (>45d) sin tocar en `espera-dueno`. */
+export async function vencer(): Promise<string> {
+  return correr(["vencer"]);
+}
+
+export const DIA_MS = 86_400_000;
+
+/** Corre `tablero vencer` sólo si pasaron al menos `diaMs` desde la última vez guardada en `marca`. */
+export async function vencerSiToca(o: {
+  marca: string;
+  correr?: () => Promise<unknown>;
+  ahora?: () => number;
+  diaMs?: number;
+}): Promise<boolean> {
+  const ahora = o.ahora ?? Date.now;
+  const diaMs = o.diaMs ?? DIA_MS;
+  const t = ahora();
+  try {
+    if (existsSync(o.marca)) {
+      const prev = Number(readFileSync(o.marca, "utf8").trim());
+      if (Number.isFinite(prev) && t - prev < diaMs) return false;
+    }
+  } catch {
+    /* sin marca legible: correr */
+  }
+  await (o.correr ?? vencer)();
+  try {
+    mkdirSync(path.dirname(o.marca), { recursive: true });
+    writeFileSync(o.marca, `${t}\n`);
+  } catch {
+    /* sin marca sólo volvería a correr en el próximo ciclo */
+  }
+  return true;
+}
+
+/**
+ * Corre `tablero vencer` una vez por día (al arrancar y revisando cada hora, recordando la marca en disco).
+ * Funciona igual en Linux y Windows dentro del motor de Trama. Devuelve cómo detener el reloj.
+ */
+export function programarVencerDiario(o: {
+  marca: string;
+  correr?: () => Promise<unknown>;
+  ahora?: () => number;
+  cadaMs?: number;
+  diaMs?: number;
+  alFallo?: (e: unknown) => void;
+}): () => void {
+  const vuelta = () => void vencerSiToca(o).catch((e) => o.alFallo?.(e));
+  vuelta();
+  const reloj = setInterval(vuelta, o.cadaMs ?? 3_600_000);
+  reloj.unref();
+  return () => clearInterval(reloj);
 }

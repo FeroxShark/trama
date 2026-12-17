@@ -41,6 +41,38 @@ const TITULO_MAX = 120; // tope del título de una integrada sacado del RESULTAD
 const TIPOS = ["pregunta", "prueba"];
 // `agregar`: el título tiene que decir algo (un #2287 entró titulado "nada."). Se cuentan letras.
 const TITULO_MIN_LETRAS = 8;
+// `vencer`: sin tocar hace tantos días en espera-dueno -> pruebas a tirado, preguntas a ideas.
+export const VENCER_PRUEBA_DIAS = 21;
+export const VENCER_PREGUNTA_DIAS = 45;
+const ORIGENES_PERSONA = new Set(["usuario", "dueno", "dueño", "persona", "manual", "humano", "trama", "shark"]);
+const STOP_TITULO = new Set(["a", "al", "con", "de", "del", "el", "en", "es", "la", "las", "lo", "los", "o", "para", "por", "que", "se", "si", "sin", "su", "sus", "un", "una", "unas", "unos", "y", "ya"]);
+
+/** Tokens significativos de un título (minúscula, sin tildes, sin versiones `v?X.Y(.Z)` ni stopwords) para detectar duplicados. */
+function tokensTitulo(t: string): Set<string> {
+  const s = t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\bv?\d+(?:\.\d+)+\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (!s) return new Set();
+  return new Set(s.split(" ").filter((w) => w && !STOP_TITULO.has(w)));
+}
+
+/**
+ * Comparación simple y determinista de dos títulos del mismo proyecto: iguales salvo versiones/puntuación/stopwords,
+ * o solapamiento de Jaccard >= 0,75 sobre palabras significativas. Evita falsos positivos en preguntas distintas.
+ */
+export function titulosCasiIguales(a: string, b: string): boolean {
+  const sa = tokensTitulo(a);
+  const sb = tokensTitulo(b);
+  if (!sa.size || !sb.size) return false;
+  let inter = 0;
+  for (const w of sa) if (sb.has(w)) inter++;
+  const union = sa.size + sb.size - inter;
+  return union > 0 && inter / union >= 0.75;
+}
 // Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
 // opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
 // reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
@@ -1080,13 +1112,27 @@ export class Tablero {
     const hasta = a.hasta !== null ? this.fechaArg(a.hasta) : null;
     a.detalle = this.textoOArchivo(a, "detalle");
     a.prueba = this.textoOArchivo(a, "prueba");
-    const it = await this.escritura((tx) => {
+    const colDest = a.columna || "bandeja";
+    const { it, unido } = await this.escritura((tx) => {
       const ts = isoLocal();
       let it = verdad(a.clave) ? porClave(tx.items, a.clave) : null;
       if (it === null) {
-        this.poner_pregunta({}, a); // valida antes de gastar un id
+        const tmp: Item = { columna: colDest, prueba: a.prueba || "" };
+        this.poner_pregunta(tmp, a); // valida antes de gastar un id o fusionar
+        this.validarPreguntaEspera(tmp, a);
+        const parecido =
+          colDest === "espera-dueno" && proy
+            ? tx.items.find((x) => abierto(x) && x.columna === "espera-dueno" && x.proyecto === proy && titulosCasiIguales(String(x.titulo ?? ""), titulo)) ?? null
+            : null;
+        if (parecido !== null) {
+          const extra = strip(a.detalle ?? "") || (titulo !== parecido.titulo ? titulo : "");
+          if (extra) parecido.detalle = (verdad(parecido.detalle) ? String(parecido.detalle).replace(/\n+$/, "") + "\n" : "") + extra;
+          parecido.tocado = ts;
+          tx.cambio = true;
+          return { it: parecido, unido: true };
+        }
         it = { id: this.nuevoId(tx.items), columna: null, proyecto: proy || "", titulo, detalle: a.detalle || "", prueba: a.prueba || "", origen: a.origen || "", clave: a.clave || "", head: null, creado: ts, tocado: ts, cerrado: null, hasta };
-        ponerColumna(it, a.columna || "bandeja", ts);
+        ponerColumna(it, colDest, ts);
         this.poner_pregunta(it, a);
         tx.items.push(it);
       } else {
@@ -1095,7 +1141,7 @@ export class Tablero {
         if (!abierto(it)) {
           it.cerrado = null;
           it.creado = ts;
-          ponerColumna(it, a.columna || "bandeja", ts);
+          ponerColumna(it, colDest, ts);
         } else if (a.columna) ponerColumna(it, a.columna, ts);
         it.titulo = titulo;
         for (const k of ["detalle", "prueba", "origen"]) if (a[k] !== null && a[k] !== undefined) it[k] = a[k];
@@ -1105,10 +1151,11 @@ export class Tablero {
       }
       this.validarPreguntaEspera(it, a);
       tx.cambio = true;
-      return it;
+      return { it, unido: false };
     });
+    if (unido) this.aviso(`ya existe un item parecido abierto (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí`);
     this.print(String(it.id));
-    await this.mandarAlPanel(it);
+    if (!unido) await this.mandarAlPanel(it);
   }
 
   async cmdMover(a: Item) {
@@ -1373,6 +1420,61 @@ export class Tablero {
       }
     });
     this.print(`archivados: ${n}`);
+  }
+
+  private esDePersona(it: Item): boolean {
+    const o = strip(strPyVacio(it.origen)).toLowerCase();
+    if (!o) return false;
+    if (ORIGENES_PERSONA.has(o)) return true;
+    const d = this.dueno.toLowerCase();
+    return d !== "el usuario" && o === d;
+  }
+
+  /** Vence items viejos en espera-dueno: pruebas >=21d -> tirado; preguntas >=45d -> ideas. Nunca toca hasta futuro, respondidos ni de la persona. */
+  async cmdVencer(a: Item) {
+    const ahoraSeg = Date.now() / 1000;
+    const hoy = hoyStr();
+    const evaluar = (items: Item[]) => {
+      const movs: { it: Item; tipo: "prueba" | "pregunta"; destino: "tirado" | "ideas"; dias: number }[] = [];
+      for (const it of items) {
+        if (it.columna !== "espera-dueno") continue;
+        if (pospuesto(it, hoy)) continue;
+        if ("respuesta" in it && verdad(it.respuesta)) continue;
+        if (this.esDePersona(it)) continue;
+        const f = leerIso(verdad(it.tocado) ? it.tocado : verdad(it.creado) ? it.creado : "");
+        if (!f) continue;
+        const dias = Math.floor((ahoraSeg - f.seg) / 86400);
+        const tipo = tipoDe(it) === "prueba" ? "prueba" : "pregunta";
+        const limite = tipo === "prueba" ? VENCER_PRUEBA_DIAS : VENCER_PREGUNTA_DIAS;
+        if (dias < limite) continue;
+        movs.push({ it, tipo, destino: tipo === "prueba" ? "tirado" : "ideas", dias });
+      }
+      return movs;
+    };
+    const suf = a.seco ? " (seco)" : "";
+    if (a.seco || !existsSync(this.items)) {
+      const movs = evaluar(this.leerItems());
+      for (const m of movs) this.print(`  ${strPy(m.it.id)}  ${m.destino}  ${verdad(m.it.proyecto) ? m.it.proyecto : "-"}  ${verdad(m.it.titulo) ? m.it.titulo : ""}  (${m.tipo}, ${m.dias}d sin tocar)`);
+      const np = movs.filter((m) => m.tipo === "prueba").length;
+      const nq = movs.length - np;
+      return this.print(movs.length ? `vencidos${suf}: ${movs.length} (${np} pruebas -> tirado, ${nq} preguntas -> ideas)` : `vencidos${suf}: 0`);
+    }
+    const movs = await this.escritura((tx) => {
+      const lista = evaluar(tx.items);
+      const ts = isoLocal();
+      for (const m of lista) {
+        ponerColumna(m.it, m.destino, ts);
+        m.it.tocado = ts;
+        const nota = `vencido (${hoy}): ${m.tipo} en espera-dueno sin tocar hace ${m.dias} días -> ${m.destino} (reversible: tablero mover ${strPy(m.it.id)} --columna espera-dueno)`;
+        m.it.detalle = (verdad(m.it.detalle) ? String(m.it.detalle).replace(/\n+$/, "") + "\n" : "") + nota;
+        tx.cambio = true;
+      }
+      return lista;
+    });
+    for (const m of movs) this.print(`  ${strPy(m.it.id)}  ${m.destino}  ${verdad(m.it.proyecto) ? m.it.proyecto : "-"}  ${verdad(m.it.titulo) ? m.it.titulo : ""}  (${m.tipo}, ${m.dias}d sin tocar)`);
+    const np = movs.filter((m) => m.tipo === "prueba").length;
+    const nq = movs.length - np;
+    this.print(movs.length ? `vencidos: ${movs.length} (${np} pruebas -> tirado, ${nq} preguntas -> ideas)` : "vencidos: 0");
   }
 
   // ------------------------------------------------------------------------------------------ comandos que leen
@@ -1727,6 +1829,7 @@ function parsers(t: Tablero): Record<string, Parser> {
     hoy: ajuste("hoy", [json(), val("--fecha")]),
     resumen: ajuste("resumen", [json(), val("--max", { conv: "int", defecto: 12 })]),
     archivar: ajuste("archivar", [val("--dias", { conv: "int", defecto: 30 })]),
+    vencer: ajuste("vencer", [bandera("--seco")]),
     init: ajuste("init", []),
   };
 }
@@ -1744,7 +1847,7 @@ export async function main(argv: string[], env: Env = process.env, io: Io = porD
     const f: Record<string, (a: Item) => void | Promise<void>> = {
       agregar: (x) => t.cmdAgregar(x), listar: (x) => t.cmdListar(x), ver: (x) => t.cmdVer(x), mover: (x) => t.cmdMover(x), editar: (x) => t.cmdEditar(x), responder: (x) => t.cmdResponder(x),
       posponer: (x) => t.cmdPosponer(x), cerrar: (x) => t.cmdCerrar(x), tirar: (x) => t.cmdTirar(x), sigue: (x) => t.cmdSigue(x), probar: (x) => t.cmdProbar(x), tildar: (x) => t.cmdTildar(x), ficha: (x) => t.cmdFicha(x), proyectos: (x) => t.cmdProyectos(x),
-      hoy: (x) => t.cmdHoy(x), resumen: (x) => t.cmdResumen(x), archivar: (x) => t.cmdArchivar(x), init: () => t.cmdInit(), respuestas: () => t.cmdRespuestas(),
+      hoy: (x) => t.cmdHoy(x), resumen: (x) => t.cmdResumen(x), archivar: (x) => t.cmdArchivar(x), vencer: (x) => t.cmdVencer(x), init: () => t.cmdInit(), respuestas: () => t.cmdRespuestas(),
     };
     await f[r.cmd]!(a);
     return 0;

@@ -444,6 +444,8 @@ export const respondiendo = () => respondiendoSids().length;
 export const respondiendoSids = () => [...new Set([...mandando, ...[...procs].filter(([, p]) => p.ocupado).map(([sid]) => sid)])];
 /** El nombre con que se recuerda a un líder de la app (`null`: no se sabe). */
 export const nombreDe = (sid: string) => guardados?.find((g) => g.sid === sid)?.nombre ?? null;
+/** ¿El líder sigue existiendo (tiene proceso, está en `lideres.json`, o todavía no se cargó `lideres.json`)? */
+export const existeLider = (sid: string): boolean => guardados === null || procs.has(sid) || guardados.some((g) => g.sid === sid);
 
 /**
  * Tras actualizar Claude Code: cierra los procesos de la app que no están respondiendo

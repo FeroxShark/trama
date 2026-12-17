@@ -9,13 +9,13 @@
 const PASOS_WORKER = {
   es: [
     "1) Commiteá, archivo por archivo, SOLO lo que tocaste vos (nada de `git add -A`, `-u` ni `.`).",
-    "2) Respondé con el bloque RESULTADO / ARCHIVOS / DECISION / SIGUE / FRENÓ, y en DECISION decí explícitamente",
+    "2) Respondé con el bloque RESULTADO / ARCHIVOS / DECISION / SIGUE / FRENÓ, y en SIGUE decí explícitamente",
     "   qué quedó sin terminar.",
     "Si no hay nada tuyo para commitear, decilo y reportá igual. Nada de empezar trabajo nuevo.",
   ],
   en: [
     "1) Commit, file by file, ONLY what you touched yourself (no `git add -A`, `-u` or `.`).",
-    "2) Answer with the RESULTADO / ARCHIVOS / DECISION / SIGUE / FRENÓ block, and say explicitly in DECISION",
+    "2) Answer with the RESULTADO / ARCHIVOS / DECISION / SIGUE / FRENÓ block, and say explicitly in SIGUE",
     "   what was left unfinished.",
     "If you have nothing of your own to commit, say so and report anyway. Do not start any new work.",
   ],

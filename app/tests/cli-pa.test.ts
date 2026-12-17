@@ -158,13 +158,21 @@ testPosix("el contrato y sus variantes coinciden con el bash salvo los cambios d
   const r = spawnSync("bash", ["-c", `${bloque}\nfor v in ${vars.join(" ")}; do printf '%s\\0' "\${!v}"; done`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const [contrato, cierre, sinJefe, agy, codex] = r.stdout.split("\0");
-  // La frase de «si tu contexto se compacta» es sólo del TS (el bash está congelado): se saca para comparar.
-  const sinFrase = (t: string) => t.replace(`\n${FRASE_COMPACTA}`, "").replace(`\n${FRASE_GUARDIA}`, "").replace(`\n${FRASE_PRUEBAS}`, "").replace(`\n${LINEAS_OPCIONALES}`, "");
-  assert.equal(sinFrase(CONTRATO), contrato);
-  assert.equal(CIERRE_TAREA, cierre);
+  // Las reglas del tablero/MOTIVO y las frases nuevas son sólo del TS (el bash está congelado): se comparan las secciones comunes
+  // y que el contrato TS no haya quedado más largo que el del bash.
+  const normal = (t: string) =>
+    t
+      .replace(`\n${FRASE_COMPACTA}`, "")
+      .replace(`\n${FRASE_GUARDIA}`, "")
+      .replace(`\n${FRASE_PRUEBAS}`, "")
+      .replace(`\n${LINEAS_OPCIONALES}`, "")
+      .replace(/\n(?:Qué merece DECISION|Tablero \(DECISION)[\s\S]*?(?=\nThink and talk)/, "\n<TABLERO>");
+  assert.equal(normal(CONTRATO), normal(contrato!));
+  assert.ok(CONTRATO.length <= contrato!.length, `el contrato TS (${CONTRATO.length}) no debe alargar el anterior (${contrato!.length})`);
+  assert.equal(CIERRE_TAREA.replace("y en SIGUE decí", "y en DECISION decí"), cierre);
   assert.equal(SIN_JEFE.split("\n")[0], sinJefe!.split("\n")[0]);
-  assert.equal(sinFrase(CONTRATO_AGY), agy);
-  assert.equal(sinFrase(CONTRATO_CODEX), codex);
+  assert.equal(normal(CONTRATO_AGY), normal(agy!));
+  assert.equal(normal(CONTRATO_CODEX), normal(codex!));
 });
 
 test("con jefe vivo, consulta una sola vez antes de editar si la duda cambia el resultado", () => {

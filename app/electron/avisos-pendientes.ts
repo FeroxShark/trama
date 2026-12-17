@@ -18,6 +18,7 @@
 import { anotar as anotarSalud } from "./salud-eventos.ts";
 import { avisoDeRemoto, compactarResultado, jefeLocal, motivoDe, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
+import { decisionParaLiderDe } from "./cli/pa/decision-bloque.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
@@ -56,6 +57,10 @@ export type Deps = {
   env?: Env;
   /** El modelo y el esfuerzo del líder de la app con proceso, o `null` si no tiene (no se lo despierta por un aviso). */
   proceso: (sid: string) => { modelo: string; effort: string } | null;
+  /** ¿La sesión del líder todavía existe (en `lideres.json` o viva)? Sin esto se asume que sí. Si ya no existe, una `decisionLider` cae al tablero. */
+  existeLider?: (sid: string) => boolean;
+  /** Respaldo: anota en el tablero una `decisionLider` cuyo líder desapareció antes de recibir el aviso. */
+  alTablero?: (a: AvisoWorker) => Promise<void> | void;
   /** ¿Está a mitad de un turno, y acepta mensajes ahí? */
   puedeEnTurno: (sid: string) => boolean;
   encolar: (sid: string, x: ParaCola) => void;
@@ -303,6 +308,15 @@ export function crearAvisosPendientes(d: Deps) {
         const proc = d.proceso(jefe);
         if (!proc) {
           soltarReloj(jefe);
+          if (d.existeLider && !d.existeLider(jefe)) {
+            for (const e of pend) {
+              if (e.aviso.decisionLider) void Promise.resolve(d.alTablero?.(e.aviso)).catch(() => {});
+              e.estado = "descartado";
+              anotarSalud({ tipo: "aviso-descartado", motivo: "sin-lider" });
+              cambio = true;
+            }
+            continue;
+          }
           for (const e of pend) if (!e.ausente) ((e.ausente = true), (cambio = true));
           continue;
         }
@@ -364,7 +378,10 @@ export function crearAvisosPendientes(d: Deps) {
         if (entradas.some((e) => e.worker === h.id && e.ts >= fin * 1000)) continue;
         if (h.estado === "murio" && (await d.procesoVivo?.(h).catch(() => false))) continue;
         const detalle = motivoDe(h.resultado ?? "");
-        const resumen = h.estado === "murio" ? { texto: "", recortado: false } : compactarResultado(await d.leerResultado?.(h).catch(() => "") ?? "");
+        const raw = h.estado === "murio" ? "" : await d.leerResultado?.(h).catch(() => "") ?? "";
+        const resumen = raw ? compactarResultado(raw) : { texto: "", recortado: false };
+        const dl = raw ? decisionParaLiderDe(raw) : { paraLider: false, texto: "", esNada: false };
+        const conDecision = (h.estado === "decision" && !dl.esNada) || dl.paraLider;
         const a: AvisoWorker = {
           tipo: h.estado === "murio" ? "falla" : "fin",
           clave: `${h.id}:${h.estado === "murio" ? "falla" : "fin"}`,
@@ -375,7 +392,8 @@ export function crearAvisosPendientes(d: Deps) {
           jefe_id: jefe,
           jefe: h.jefe ?? null,
           motivo: h.estado === "murio" ? detalle : "",
-          ...(h.estado === "decision" ? { decision: true } : {}),
+          ...(conDecision ? { decision: true } : {}),
+          ...(dl.paraLider ? { decisionLider: true, ...(dl.texto ? { decisionTexto: dl.texto } : {}) } : {}),
           ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
           ...(h.sin_arrancar ? { sinArrancar: true } : {}),
           ...(resumen.texto ? { resumen: resumen.texto, ...(resumen.recortado ? { recortado: true } : {}) } : {}),

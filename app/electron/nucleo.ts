@@ -531,6 +531,8 @@ const avisosL = crearAvisosPendientes({
   confirmar: (json) => escribirAtomico(ARCHIVO_AVISOS, json),
   emitir: (a) => enviar("workers:aviso", a),
   proceso: (sid) => lider.seleccionDe(sid),
+  existeLider: (sid) => lider.existeLider(sid),
+  alTablero: (a) => tablero.agregarDecisionPa(a).catch(silencio("tablero-fallback")),
   puedeEnTurno: (sid) => lider.puedeEnTurno(sid),
   encolar: (sid, x) => void leerCola().then(() => cola.encolar(sid, x), silencio("cola")),
   filas: () => ultimosHilos as readonly FilaHilo[],
@@ -2194,7 +2196,10 @@ export function armarNucleo() {
   manejar("opencode:actualizar", () => actualizarOpencode());
   // OpenCode Go (plan pago, apagado por defecto): el plan y los topes por modelo; elegir el plan es sólo de la PC (`SOLO_PC_TAILNET`).
   // Los topes se leen de opencode.ai/go al arrancar y cada día (caché en el estado de trama; sin red queda el respaldo go-topes.json).
-  if (!aislado()) mantenerTopesGo();
+  if (!aislado()) {
+    mantenerTopesGo();
+    alSalir(tablero.programarVencerDiario({ marca: path.join(ESTADO, "tablero-vencer-ultimo"), alFallo: silencio("tablero-vencer") }));
+  }
   manejar("opencode:plan", () => vistaPlanGo());
   manejar("opencode:planGuardar", async (_e, plan: unknown) => {
     await guardarPlanOpencode(plan);
@@ -2485,6 +2490,7 @@ export function armarNucleo() {
   manejar("lider:cerrar", async (_e, sid: string, motivo?: unknown) => {
     sinContestar.cancelar(String(sid));
     await cerrarLiderConCola(String(sid), motivo, { cerrar: lider.cerrar, vaciar: cola.vaciar });
+    conAvisos(() => avisosL.entregar(String(sid)));
     // Queda anotado cómo salió (archivado o cerrado) para el historial de chats; un fallo del registro no frena el cierre.
     await cierres.anotar(String(sid), motivo).catch(silencio("historial-chats"));
   });

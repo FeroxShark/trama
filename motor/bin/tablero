@@ -23,6 +23,7 @@ import socket
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +47,29 @@ TITULO_MAX = 120      # tope del título de una integrada sacado del RESULTADO
 TIPOS = ("pregunta", "prueba")
 # `agregar`: el título tiene que decir algo (un #2287 entró titulado "nada."). Se cuentan letras.
 TITULO_MIN_LETRAS = 8
+# `vencer`: sin tocar hace tantos días en espera-dueno -> pruebas a tirado, preguntas a ideas.
+VENCER_PRUEBA_DIAS = 21
+VENCER_PREGUNTA_DIAS = 45
+ORIGENES_PERSONA = {"usuario", "dueno", "dueño", "persona", "manual", "humano", "trama", "shark"}
+STOP_TITULO = {"a", "al", "con", "de", "del", "el", "en", "es", "la", "las", "lo", "los", "o", "para", "por", "que", "se", "si", "sin", "su", "sus", "un", "una", "unas", "unos", "y", "ya"}
+
+
+def tokens_titulo(t):
+    s = "".join(c for c in unicodedata.normalize("NFD", str(t)) if unicodedata.category(c) != "Mn").lower()
+    s = re.sub(r"\bv?\d+(?:\.\d+)+\b", " ", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    if not s:
+        return set()
+    return {w for w in s.split(" ") if w and w not in STOP_TITULO}
+
+
+def titulos_casi_iguales(a, b):
+    sa, sb = tokens_titulo(a), tokens_titulo(b)
+    if not sa or not sb:
+        return False
+    inter = len(sa & sb)
+    union = len(sa | sb)
+    return union > 0 and (inter / union) >= 0.75
 # Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
 # opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
 # reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
@@ -1072,18 +1096,40 @@ def cmd_agregar(a):
     proy = Registro().canon(a.proyecto) if a.proyecto is not None else None
     hasta = fecha_arg(a.hasta) if a.hasta is not None else None
     a.detalle, a.prueba = texto_o_archivo(a, "detalle"), texto_o_archivo(a, "prueba")
+    col_dest = a.columna or "bandeja"
+    unido = False
     with escritura() as tx:
         ts = ahora()
         it = por_clave(tx.items, a.clave) if a.clave else None
         if it is None:
-            poner_pregunta({}, a)  # valida antes de gastar un id
-            it = {
-                "id": nuevo_id(tx.items), "columna": None, "proyecto": proy or "", "titulo": titulo,
-                "detalle": a.detalle or "", "prueba": a.prueba or "", "origen": a.origen or "",
-                "clave": a.clave or "", "head": None, "creado": ts, "tocado": ts, "cerrado": None, "hasta": hasta}
-            poner_columna(it, a.columna or "bandeja", ts)
-            poner_pregunta(it, a)
-            tx.items.append(it)
+            tmp = {"columna": col_dest, "prueba": a.prueba or ""}
+            poner_pregunta(tmp, a)  # valida antes de gastar un id o fusionar
+            validar_pregunta_espera(tmp, a)
+            parecido = None
+            if col_dest == "espera-dueno" and proy:
+                for x in tx.items:
+                    if abierto(x) and x.get("columna") == "espera-dueno" and x.get("proyecto") == proy and titulos_casi_iguales(x.get("titulo") or "", titulo):
+                        parecido = x
+                        break
+            if parecido is not None:
+                extra = (a.detalle or "").strip() or (titulo if titulo != parecido.get("titulo") else "")
+                if extra:
+                    prev = parecido.get("detalle") or ""
+                    parecido["detalle"] = (prev.rstrip("\n") + "\n" if prev else "") + extra
+                parecido["tocado"] = ts
+                it = parecido
+                unido = True
+                tx.cambio = True
+            else:
+                it = {
+                    "id": nuevo_id(tx.items), "columna": None, "proyecto": proy or "", "titulo": titulo,
+                    "detalle": a.detalle or "", "prueba": a.prueba or "", "origen": a.origen or "",
+                    "clave": a.clave or "", "head": None, "creado": ts, "tocado": ts, "cerrado": None, "hasta": hasta}
+                poner_columna(it, col_dest, ts)
+                poner_pregunta(it, a)
+                tx.items.append(it)
+                validar_pregunta_espera(it, a)
+                tx.cambio = True
         else:
             poner_pregunta(it, a)
             # Clave que ya está: se actualiza, no se duplica. Si estaba cerrada vuelve a abrirse
@@ -1091,7 +1137,7 @@ def cmd_agregar(a):
             if not abierto(it):
                 it["cerrado"] = None
                 it["creado"] = ts
-                poner_columna(it, a.columna or "bandeja", ts)
+                poner_columna(it, col_dest, ts)
             elif a.columna:
                 poner_columna(it, a.columna, ts)
             it["titulo"] = titulo
@@ -1103,10 +1149,13 @@ def cmd_agregar(a):
             if a.hasta is not None:
                 it["hasta"] = hasta
             it["tocado"] = ts
-        validar_pregunta_espera(it, a)
-        tx.cambio = True
+            validar_pregunta_espera(it, a)
+            tx.cambio = True
+    if unido:
+        aviso(f"ya existe un item parecido abierto (#{it['id']} «{it['titulo']}»); sumé el detalle ahí")
     print(it["id"])
-    mandar_al_panel(it)
+    if not unido:
+        mandar_al_panel(it)
 
 
 def cmd_mover(a):
@@ -1397,6 +1446,69 @@ def cmd_archivar(a):
             tx.items[:] = quedan
             tx.cambio = True
     print(f"archivados: {n}")
+
+
+def es_de_persona(it):
+    o = str(it.get("origen") or "").strip().lower()
+    if not o:
+        return False
+    if o in ORIGENES_PERSONA:
+        return True
+    d = nombre_dueno().lower()
+    return d != "el usuario" and o == d
+
+
+def cmd_vencer(a):
+    ahora_dt = datetime.now().astimezone()
+    hoy = hoy_str()
+
+    def evaluar(items):
+        movs = []
+        for it in items:
+            if it.get("columna") != "espera-dueno":
+                continue
+            if pospuesto(it, hoy):
+                continue
+            if "respuesta" in it and it.get("respuesta"):
+                continue
+            if es_de_persona(it):
+                continue
+            try:
+                f = datetime.fromisoformat(it.get("tocado") or it.get("creado") or "")
+                if f.tzinfo is None:
+                    f = f.astimezone()
+            except ValueError:
+                continue
+            dias = int((ahora_dt - f).total_seconds() // 86400)
+            tipo = "prueba" if tipo_de(it) == "prueba" else "pregunta"
+            limite = VENCER_PRUEBA_DIAS if tipo == "prueba" else VENCER_PREGUNTA_DIAS
+            if dias < limite:
+                continue
+            movs.append((it, tipo, "tirado" if tipo == "prueba" else "ideas", dias))
+        return movs
+
+    suf = " (seco)" if a.seco else ""
+    if a.seco or not os.path.exists(ITEMS):
+        movs = evaluar(leer_items())
+    else:
+        with escritura() as tx:
+            movs = evaluar(tx.items)
+            ts = ahora()
+            for it, tipo, destino, dias in movs:
+                poner_columna(it, destino, ts)
+                it["tocado"] = ts
+                nota = f"vencido ({hoy}): {tipo} en espera-dueno sin tocar hace {dias} días -> {destino} (reversible: tablero mover {it['id']} --columna espera-dueno)"
+                prev = it.get("detalle") or ""
+                it["detalle"] = (prev.rstrip("\n") + "\n" if prev else "") + nota
+                tx.cambio = True
+    for it, tipo, destino, dias in movs:
+        print(f"  {it.get('id')}  {destino}  {it.get('proyecto') or '-'}  {it.get('titulo') or ''}  ({tipo}, {dias}d sin tocar)")
+    np = sum(1 for _, t, _, _ in movs if t == "prueba")
+    nq = len(movs) - np
+    if movs:
+        print(f"vencidos{suf}: {len(movs)} ({np} pruebas -> tirado, {nq} preguntas -> ideas)")
+    else:
+        print(f"vencidos{suf}: 0")
 
 
 # ---- comandos que leen ----
@@ -1735,8 +1847,12 @@ def main():
         epilog=AYUDA, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", metavar="<comando>")
 
-    def cmd(nombre, fn, ayuda, json_=False):
-        p = sub.add_parser(nombre, help=ayuda, description=ayuda)
+    def cmd(nombre, fn, ayuda, json_=False, epilog=None):
+        kw = {"help": ayuda, "description": ayuda}
+        if epilog is not None:
+            kw["epilog"] = epilog
+            kw["formatter_class"] = argparse.RawDescriptionHelpFormatter
+        p = sub.add_parser(nombre, **kw)
         p.set_defaults(fn=fn)
         if json_:
             p.add_argument("--json", action="store_true", help="salida JSON")
@@ -1744,7 +1860,15 @@ def main():
 
     cmd("respuestas", cmd_respuestas, "trae las respuestas del panel del Dell y las guarda en sus items")
 
-    p = cmd("agregar", cmd_agregar, "agrega un item (a bandeja si no hay --columna) e imprime su id")
+    ayuda_agregar = (
+        "para qué sirve el tablero: sólo para lo que sobrevive a la sesión y espera a una persona.\n"
+        "qué va:    publicar, borrar sin vuelta, plata, alcance, un cambio grande que se ve, algo que\n"
+        "           sólo la persona puede probar.\n"
+        "qué no va: decisiones técnicas, integrar o relanzar, «quedó sin terminar», pruebas que podés\n"
+        "           correr vos, supuestos, ni lo que se resuelve en este mismo chat.\n"
+        "antes de agregar, corré `tablero listar --proyecto <X>`."
+    )
+    p = cmd("agregar", cmd_agregar, "agrega un item (a bandeja si no hay --columna) e imprime su id", epilog=ayuda_agregar)
     p.add_argument("titulo", metavar="<título>")
     p.add_argument("--columna", type=col_arg, choices=COLUMNAS)
     p.add_argument("--proyecto")
@@ -1839,6 +1963,9 @@ def main():
 
     p = cmd("archivar", cmd_archivar, "mueve hecho y tirado viejos a hecho/AAAA-MM.jsonl")
     p.add_argument("--dias", type=int, default=30, help="cerrados hace más de N días (default 30)")
+
+    p = cmd("vencer", cmd_vencer, "vence pruebas (>21d -> tirado) y preguntas (>45d -> ideas) en espera-dueno")
+    p.add_argument("--seco", action="store_true", help="muestra qué vencería sin cambiar nada")
 
     cmd("init", cmd_init, "crea el directorio del tablero (repo git, hecho/, items.jsonl) si no existe")
 
