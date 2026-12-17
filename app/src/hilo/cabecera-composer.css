@@ -313,7 +313,7 @@
 
 /* ---- Composer: un solo pozo grande (la cola si hay, el campo y la fila de controles) con tres cápsulas: permisos, modelo y esfuerzo ---- */
 .hilo .caja.pozo {
-  max-block-size: max(40cqh, calc(var(--esp-8) * 7));
+  max-block-size: 40cqb;
   gap: var(--esp-2);
   padding: var(--esp-2-5) var(--esp-3) var(--esp-3) var(--esp-3);
   border-radius: var(--r-xl);
@@ -322,8 +322,14 @@
   box-shadow: var(--isla-luz);
   transition: border-color var(--t-snappy);
 }
-.hilo .caja.pozo > :not(textarea) {
+.hilo .caja.pozo > :not(textarea, .band-marco) {
   flex-shrink: 0;
+}
+.hilo .caja.pozo > .band-marco {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
 /* Lo que se escribe queda alineado con la cola de arriba (ella lleva su propio aire). */
 .hilo .caja.pozo > textarea {
