@@ -42,6 +42,7 @@ import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa 
 import { cmdParar, matarProyecto } from "./matar.ts";
 import { cerrarSobrantes, listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
 import { claudeFalla, mostrarResultado } from "./resultado.ts";
+import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
 
 /** Interno entre `--esperar-todos` y su `--esperar --id`: el resultado ya lo entregó otra espera. Nunca sale de pa. */
 export const OTRA_ESPERA = 94;
@@ -603,8 +604,10 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
         if (existsSync(path.join(d, `${id}.pid`))) {
           const log = path.join(d, `${id}.log`);
           if (existsSync(path.join(d, `${id}.leer`))) io.err(`pa: la corrida --leer ${id} de '${slug}' murió sin dejar resultado (el proceso ya no vive). Mirá ${log}.\n`);
-          else if (existsSync(path.join(d, `${id}.puesto`)) || existsSync(path.join(d, `${id}.corrida`)))
+          else if (existsSync(path.join(d, `${id}.puesto`)) || existsSync(path.join(d, `${id}.corrida`))) {
+            await podarRamaVaciaPorCorrida(pa, slug, id).catch(() => {});
             io.err(`pa: la corrida ${id} de '${slug}' murió corriendo (ya había tomado puesto) sin dejar resultado. Mirá ${log}.\n`);
+          }
           else io.err(`pa: la corrida ${id} de '${slug}' murió en cola (el proceso ya no vive) sin dejar resultado. Mirá ${log}.\n`);
           salir(82);
         }

@@ -16,6 +16,7 @@ import { consultar } from "../base/lock.ts";
 import { arbol, listarPares, pidDeCampoRunning } from "../base/proc.ts";
 import { anotarFin, dormir, esArchivo, evento, fijarProyecto, leerCampo, listar, pidCorridaVivo, runningVivo, usarId, vive } from "./corridas.ts";
 import { jefeId, salir, type Pa } from "./entorno.ts";
+import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
 
 /** El mensaje que el pa de una corrida atiende en el canal de control de su lock de puesto para salir por las suyas. */
 export const ORDEN_PARAR = { orden: "parar" } as const;
@@ -171,16 +172,19 @@ export async function matarRun(pa: Pa, run: string, o: OpcionesMatar = {}): Prom
   const pidReal = pidDeCampoRunning(run, "pid", { plat: pa.plat });
   const paPidReal = pidDeCampoRunning(run, "pa_pid", { plat: pa.plat });
   const sid = leerCampo(run, "sid");
+  const id = leerCampo(run, "id");
+  const ruta = leerCampo(run, "ruta");
   const leer = leerCampo(run, "leer") === "1";
-  const que = leer ? `worker --leer ${leerCampo(run, "id")}` : "worker";
+  const que = leer ? `worker --leer ${id}` : "worker";
   const puesto = leerCampo(run, "puesto");
   const canal = !leer && puesto !== "aca" ? lockDePuesto(pa.lockdir, slug, puesto) : undefined;
   // el pa primero (padres primero): matar sólo al claude hacía que el pa viejo lo relanzara
   const quedan = await matarArbolPa(sid, paPidReal ?? undefined, [paPidReal, pidReal].filter((x): x is number => x !== null), { plat: pa.plat, canal, ...o });
   if (!quedan.length) {
-    await anotarFin(path.join(pa.state, slug), leerCampo(run, "id"));
+    await anotarFin(path.join(pa.state, slug), id);
     const base = run.replace(/\.running$/, "");
     for (const f of [run, `${base}.heartbeat`, `${base}.heartbeat.turnos`]) rmSync(f, { force: true });
+    if (!leer && id) await podarRamaVaciaPorCorrida(pa, slug, id, ruta).catch(() => {});
     pa.io.out(`pa: ${que} de '${slug}' matado (claude ${pid} y su árbol).\n`);
     return 0;
   }
@@ -214,10 +218,14 @@ function runningObsoletoDeId(pa: Pa, slug: string, id: string): string {
  * fila diga `murió` y no `trabajando` para siempre) y fuera el `.running` con sus `.heartbeat*`. No señala a nadie: quien llama ya comprobó (con
  * `runningVivo`/`pidDeRunning`) que no hay proceso. Lo usan `pa --parar <id>` y `pa --limpiar`.
  */
-export async function cerrarRunningMuerto(dir: string, running: string, id: string): Promise<void> {
+export async function cerrarRunningMuerto(dir: string, running: string, id: string, pa?: Pa): Promise<void> {
+  const slug = leerCampo(running, "proyecto") || path.basename(dir);
+  const ruta = leerCampo(running, "ruta");
+  const leer = leerCampo(running, "leer") === "1";
   await anotarFin(dir, id);
   const base = running.replace(/\.running$/, "");
   for (const f of [running, `${base}.heartbeat`, `${base}.heartbeat.turnos`]) rmSync(f, { force: true });
+  if (pa && !leer && id) await podarRamaVaciaPorCorrida(pa, slug, id, ruta).catch(() => {});
 }
 
 /** `pa --parar <id>`: baja esa corrida, esté corriendo o en cola (el pa hijo de --async que espera puesto). */
@@ -250,7 +258,7 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
   // se cierra con la hora de ahora para que la fila diga `murió` y no `trabajando` para siempre. No se señala a nadie.
   const viejo = runningObsoletoDeId(pa, p.slug, id);
   if (viejo) {
-    await cerrarRunningMuerto(p.dir, viejo, id);
+    await cerrarRunningMuerto(p.dir, viejo, id, pa);
     await evento(pa, "parar", id, p.slug);
     pa.io.out(`pa: la corrida ${id} de '${p.slug}' ya no tenía ningún proceso (murió sin avisar); cerré su rastro.\n`);
     return 0;

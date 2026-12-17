@@ -81,3 +81,9 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 
 - `cli/pa/instalar.ts`: tras el ff-only, si `proyecto.toml` declara `[instalar] instalar`, el host coincide y lo integrado toca algo instalable, `--integrar` lo corre desde el tree principal (nunca un worktree, nunca con sudo, no en Windows), lista las copias que cambiaron, las que siguen distintas y las units a reiniciar. Reinicia solas únicamente las de `[integrar] reiniciar = [...]`. `PA_INSTALAR=0` lo apaga. Log: `<id>.instalar.log`.
 - `pa <proyecto> --instalado` sale 1 si hay copias instaladas distintas del repo. Pruebas: `tests/cli-pa-instalar.test.ts`.
+
+## Ramas vacías de workers (2026-12-17, sólo en el TS)
+
+- Al cerrar una corrida en worktree (bien, error, 130, 76, `--parar`/`--matar`, o `--esperar` con 82), si su rama no tiene commits respecto de `base` ni de `HEAD` y su árbol está limpio, `pa` deja el worktree en HEAD suelto y borra la rama con `branch -d`, nunca `-D` (`borrarRamaVacia`, `cli/pa/worktrees.ts`). Con cambios sin commitear, commits, checkouteada en otro worktree o worker vivo no se toca; `commitearHuerfano` sigue corriendo antes.
+- El `.corrida` se conserva con `rama_vacia=1` (también en `pa --limpiar --si`): `lineaRama` (`resultado.ts`, `resultado-lanzar.ts`) dice «no cambió nada» sin pedir `--descartar`, y `pa --seguir --id` recrea la rama desde `base` o desde `main` (`puestoParaRetomar`, `prepararWorktree`).
+- Red de seguridad para cortes sin cierre (`kill -9`): `--ramas`, `--integrar` y `prepararWorktree` podan ramas vacías de corridas muertas de ese proyecto (`podarRamasVaciasDeProyecto`, un solo `for-each-ref` si no hay vacías). Sin cambios para `--leer`, `--aca` ni proyectos sin git. Pruebas: `tests/cli-pa-ramas-vacias.test.ts`.

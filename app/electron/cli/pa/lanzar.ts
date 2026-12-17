@@ -56,7 +56,7 @@ import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
-import { commitearCambiosDelWorker } from "./worktrees.ts";
+import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
@@ -1071,7 +1071,10 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}): Prom
   if (hayOut && g.medir) await nunca(() => g.medir!(l.out, l));
   if (hayOut && c.tareaId && g.anotarEstado) await nunca(() => g.anotarEstado!(rc, l));
   if (hayOut) await nunca(() => anotarDecision(l));
-  if (c.tengoLock && c.usaWorktree) await nunca(() => limpiarBuild(c.rutaTrabajo, pa.state, pa.env));
+  if (c.tengoLock && c.usaWorktree) {
+    await nunca(() => limpiarBuild(c.rutaTrabajo, pa.state, pa.env));
+    await nunca(() => podarRamaVaciaDeCorrida(pa, c));
+  }
   const linea = `salida=${l.out}\nrc=${rc}\nsid=${c.sid}\n`;
   const listo = path.join(l.dir, `${c.ts}.listo`);
   if (c.tengoLock) {
@@ -1237,6 +1240,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         }
       }
     }
+    await podarRamaVaciaDeCorrida(pa, c).catch(() => {});
     io.out(await mostrarResultado(l.out, { proj, env: pa.env, solapamiento: g.solapamiento }));
   };
 

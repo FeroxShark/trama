@@ -198,8 +198,12 @@ export async function lineaRama(out: string, env: Env, solapamiento?: Solapamien
   const r = leerCampo(c, "rama");
   const bc = leerCampo(c, "base");
   const repo = leerCampo(c, "ruta_trabajo");
-  if (!r || !repo || !existsSync(repo)) return "";
-  if ((await g(repo, ["rev-parse", "-q", "--verify", `refs/heads/${r}`], env)) === null) return "";
+  if (!r) return "";
+  const vacia = leerCampo(c, "rama_vacia") === "1";
+  if (!repo || !existsSync(repo)) return vacia ? `— sin commits: no cambió nada (rama ${r} borrada).\n` : "";
+  if ((await g(repo, ["rev-parse", "-q", "--verify", `refs/heads/${r}`], env)) === null) {
+    return vacia ? `— sin commits: no cambió nada (rama ${r} borrada).\n` : "";
+  }
   const lista = await g(repo, ["worktree", "list", "--porcelain"], env);
   const ppal = (lista ?? "").split("\n")[0]?.replace(/^worktree /, "") || repo;
   const b = (await g(ppal, ["merge-base", "HEAD", r], env)) ?? bc;

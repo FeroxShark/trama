@@ -24,7 +24,7 @@ import { pidCorridaVivo } from "./corridas.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
-import { mismaRuta } from "./worktrees.ts";
+import { mismaRuta, podarRamasVaciasDeProyecto } from "./worktrees.ts";
 import {
   adoptarHuerfanas,
   archivosCon,
@@ -430,6 +430,7 @@ export async function podarIntegradas(x: Proy): Promise<void> {
 export async function cmdRamas(x: Proy): Promise<number> {
   await adoptarHuerfanas(x);
   await podarIntegradas(x);
+  await podarRamasVaciasDeProyecto({ ...x, ts: "" }, { esperarGitMs: 5_000 }).catch(() => {});
   const pend = await ramasSinIntegrar(x);
   for (const p of pend) x.pa.io.out(`${p.id}  ${p.n} commit(s) sin integrar  ${p.subject}  (integrar: pa ${comoQ(x.proyecto)} --integrar ${p.id})\n`);
   if (!pend.length) x.pa.io.out(`pa: '${x.slug}' no tiene ramas sin integrar.\n`);
@@ -608,6 +609,10 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     if (!(await existeRama(x, x.ruta, r))) {
       if (!cerradaAntes) detached = await buscarWtDetached(x, t, r, fila);
       if (!detached) {
+        if (leerCampo(c, "rama_vacia") === "1") {
+          io.err(`pa: la rama ${r} no tenía commits (no cambió nada) y ya se borró; no hay nada que integrar.\n`);
+          return 1;
+        }
         rmSync(c, { force: true });
         if (yaResuelta(pa, t)) return 0;
         io.err(`pa: la rama ${r} ya no existe (¿ya integrada o descartada?).\n`);
@@ -871,6 +876,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   }
   const entraron = await gs(x, x.ruta, ["diff", "--name-only", b, headPpal]);
   await solapamiento(x, t, [entraron, tocados].join("\n"), "entró a main");
+  await podarRamasVaciasDeProyecto({ ...x, ts: "" }, { excluirRama: r }).catch(() => {});
   await empujarMain(x, x.ruta);
   await recompilarDistElectron(x.ruta);
   // lo que corre puede ser una copia de lo instalado: se reinstala desde el tree principal y se dice qué cambió (instalar.ts)

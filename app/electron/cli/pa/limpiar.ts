@@ -19,7 +19,7 @@ import { anotarFin, esArchivo, esCarpeta, hiloPoner, leerCampo, listar, masViejo
 import { v, type Pa } from "./entorno.ts";
 import { cerrarRunningMuerto } from "./matar.ts";
 import { isoSegundos } from "./ramas.ts";
-import { dirsDeBuild, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
+import { dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
 
 const esDirReal = (p: string) => {
   try {
@@ -294,6 +294,7 @@ export async function cmdLimpiar(pa: Pa, args: string[]): Promise<number> {
           if ((await gi(pa, arbol, ["branch", "-q", "-d", rama])).codigo !== 0) continue;
           // como podar_integradas: con commits propios la .corrida ya no sirve; la de una rama vacía se queda (un --seguir vuelve por ella)
           if (commits > 0) rmSync(c, { force: true });
+          else marcarRamaVaciaEnCorridas(dir, rama, [f.slice(0, -".corrida".length)]);
         } finally {
           await lgit.liberar();
         }
@@ -324,7 +325,7 @@ export async function cmdLimpiar(pa: Pa, args: string[]): Promise<number> {
     const id = /^[A-Za-z0-9._-]+$/.test(idDoc) ? idDoc : "";
     huerfanos.push({ proyecto: slug, id, archivo: n, dias: diasDe(Math.max(...toques.map(mtimeDe))) });
     dec(`  huérfano ${slug}${id ? ` (id ${id})` : ""}: .running sin proceso, de hace ${huerfanos[huerfanos.length - 1]!.dias} días\n`);
-    if (aplicar) await cerrarRunningMuerto(path.join(pa.state, slug), f, id);
+    if (aplicar) await cerrarRunningMuerto(path.join(pa.state, slug), f, id, pa);
   }
   for (const c of corridasSinPuesto(pa.state)) {
     if (c.estado !== "murio" || !masViejoQue(c.pid, MIN_RASTRO)) continue;

@@ -146,8 +146,12 @@ export async function lineaRama(pa: Pa, json: string): Promise<string> {
   const r = leerCampo(c, "rama");
   const bc = leerCampo(c, "base");
   const repo = leerCampo(c, "ruta_trabajo");
-  if (!r || !esCarpeta(repo)) return "";
-  if ((await git(["-C", repo, "rev-parse", "-q", "--verify", `refs/heads/${r}`], { env: pa.env })).codigo !== 0) return "";
+  if (!r) return "";
+  const vacia = leerCampo(c, "rama_vacia") === "1";
+  if (!esCarpeta(repo)) return vacia ? `— sin commits: no cambió nada (rama ${r} borrada).\n` : "";
+  if ((await git(["-C", repo, "rev-parse", "-q", "--verify", `refs/heads/${r}`], { env: pa.env })).codigo !== 0) {
+    return vacia ? `— sin commits: no cambió nada (rama ${r} borrada).\n` : "";
+  }
   const ppal = (await treePrincipal(repo, pa.env)) || repo;
   // la base real es el merge-base con el HEAD (una rama rebaseada con --actualizar ya no sale de `base=`)
   const b = (await gitSal(["-C", ppal, "merge-base", "HEAD", r], pa.env)) ?? bc;

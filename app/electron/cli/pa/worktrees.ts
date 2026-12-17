@@ -19,6 +19,7 @@ import { raizWindows } from "../../rutas.ts";
 import { enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
 import { git, gitOk, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
+import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 
@@ -705,19 +706,40 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
       base = leerCampo(c, "base");
-      const r = await g(x, wt, ["checkout", "-q", rama]);
-      if (r.codigo !== 0) {
-        const err = r.errores.slice(0, 300).replace(/\n/g, " ");
-        return await fallo(
-          `pa: no pude volver a la rama ${rama} en ${wt}: ${err}\npa: NO corro en el tree principal. Mirá la rama con: git -C '${x.ruta}' worktree list\n`,
-        );
+      if (await verifica(x, x.ruta, `refs/heads/${rama}`)) {
+        const r = await g(x, wt, ["checkout", "-q", rama]);
+        if (r.codigo !== 0) {
+          const err = r.errores.slice(0, 300).replace(/\n/g, " ");
+          return await fallo(
+            `pa: no pude volver a la rama ${rama} en ${wt}: ${err}\npa: NO corro en el tree principal. Mirá la rama con: git -C '${x.ruta}' worktree list\n`,
+          );
+        }
+      } else if (leerCampo(c, "rama_vacia") === "1") {
+        // la rama vacía se borró al cerrar la corrida anterior: se recrea desde su base o, si ya no existe, desde main
+        const baseOk = Boolean(base) && (await verifica(x, x.ruta, `${base}^{commit}`));
+        const desde = baseOk ? base : (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.trim();
+        if (!desde || (await g(x, wt, ["checkout", "-qB", rama, desde])).codigo !== 0) {
+          return await fallo(`pa: no pude recrear la rama ${rama} en ${wt}. NO corro en el tree principal.\n`);
+        }
+        base = desde;
+        desmarcarRamaVaciaEnCorridas(x.dir, rama, [retomada, leerCampo(c, "origen")].filter(Boolean), baseOk ? undefined : desde);
+      } else {
+        const r = await g(x, wt, ["checkout", "-q", rama]);
+        if (r.codigo !== 0) {
+          const err = r.errores.slice(0, 300).replace(/\n/g, " ");
+          return await fallo(
+            `pa: no pude volver a la rama ${rama} en ${wt}: ${err}\npa: NO corro en el tree principal. Mirá la rama con: git -C '${x.ruta}' worktree list\n`,
+          );
+        }
       }
     } else {
-      base = (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.replace(/\n$/, "");
+      base = (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.trim();
       rama = `pa/${x.slug}/${x.ts}`;
       if ((await g(x, wt, ["checkout", "-qB", rama, base])).codigo !== 0)
         return await fallo(`pa: no pude sacar la rama ${rama} en ${wt}. NO corro en el tree principal.\n`);
     }
+    // Red de seguridad: poda ramas vacías de corridas muertas de este proyecto (después de rescatar huérfanos y mover este worktree).
+    await podarRamasVaciasDeProyecto(x, { tieneGitLock: true, excluirRama: rama, puestoTomado: puesto }).catch(() => {});
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
@@ -729,7 +751,7 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
 
 /**
  * `puesto_para_retomar`: el puesto que le toca a un --seguir (el de la corrida que retoma: su transcript vive bajo ese cwd). Si
- * esa corrida corrió en el tree principal o su rama ya no existe, el tree principal (`aca`).
+ * esa corrida corrió en el tree principal o su rama ya no existe (salvo vacía borrada por `pa`), el tree principal (`aca`).
  */
 export async function puestoParaRetomar(x: Proyecto, retomada: string): Promise<string> {
   if (retomada === "-") return "aca";
@@ -738,8 +760,303 @@ export async function puestoParaRetomar(x: Proyecto, retomada: string): Promise<
   const r = leerCampo(c, "rama");
   if (!r) return "aca";
   if (!(await verifica(x, x.ruta, `refs/heads/${r}`))) {
+    if (leerCampo(c, "rama_vacia") === "1") return puestoDeCorrida(x, c);
     x.pa.io.err(`pa: la rama ${r} de la corrida ${retomada} ya no existe (¿integrada o descartada?): la retomo en el tree principal.\n`);
     return "aca";
   }
   return puestoDeCorrida(x, c);
+}
+
+// ---------------------------------------------------------------- ramas vacías
+
+/** Actualiza `rama_vacia` (y opcionalmente `base`) en un archivo `.corrida` existente sin perder sus demás campos. Nunca tira. */
+export function marcarCorridaRamaVacia(archivo: string, vacia: boolean, nuevaBase?: string): void {
+  try {
+    if (!existsSync(archivo)) return;
+    const ls = readFileSync(archivo, "utf8").split(/\r?\n/);
+    if (ls[ls.length - 1] === "") ls.pop();
+    const out = ls.filter((l) => !l.startsWith("rama_vacia=") && (!nuevaBase || !l.startsWith("base=")));
+    if (nuevaBase) out.push(`base=${nuevaBase}`);
+    if (vacia) out.push("rama_vacia=1");
+    writeFileSync(archivo, out.join("\n") + "\n");
+  } catch {
+    /* nunca rompe a pa */
+  }
+}
+
+/** Todos los `.corrida` de `dir` que apuntan a `rama` (más los `ids` explícitos si existen). */
+function corridasDeRama(dir: string, rama: string, ids: string[] = []): string[] {
+  const vistos = new Set<string>();
+  for (const id of ids) {
+    if (!id) continue;
+    const f = path.join(dir, `${id}.corrida`);
+    if (existsSync(f)) vistos.add(f);
+  }
+  try {
+    for (const n of readdirSync(dir)) {
+      if (!n.endsWith(".corrida")) continue;
+      const f = path.join(dir, n);
+      if (leerCampo(f, "rama") === rama) vistos.add(f);
+    }
+  } catch {
+    /* sin dir */
+  }
+  return [...vistos];
+}
+
+/** Marca `rama_vacia=1` en todas las `.corrida` de esa rama (la original y cualquier `--seguir`). */
+export function marcarRamaVaciaEnCorridas(dir: string, rama: string, ids: string[] = []): void {
+  for (const f of corridasDeRama(dir, rama, ids)) marcarCorridaRamaVacia(f, true);
+}
+
+/** Quita `rama_vacia=1` (y actualiza `base` si se recreó desde main) al retomar con `--seguir`. */
+function desmarcarRamaVaciaEnCorridas(dir: string, rama: string, ids: string[] = [], nuevaBase?: string): void {
+  for (const f of corridasDeRama(dir, rama, ids)) marcarCorridaRamaVacia(f, false, nuevaBase);
+}
+
+/** ¿El worktree está estrictamente limpio (sin cambios trackeados ni archivos nuevos, ignorando cachés y dirs de build)? Falla cerrado. */
+async function worktreeLimpio(x: Proyecto, wt: string): Promise<boolean> {
+  await desenlazarCaches(x, wt);
+  const st = await g(x, wt, ["status", "--porcelain"]);
+  if (st.codigo !== 0) return false;
+  const build = await dirsDeBuild(x, wt);
+  for (const l of st.salida.split(/\r?\n/)) {
+    if (!l) continue;
+    const p = rutaPorcelain(l).replace(/\/$/, "");
+    if (build.length && l.startsWith("??") && build.includes(p)) continue;
+    if (l.startsWith("??") && esLink(path.join(wt, p))) {
+      const resuelto = real(path.join(wt, p));
+      if (resuelto && !adentro(x.pa, resuelto, wt)) continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** El tree principal de un repo a partir de cualquiera de sus worktrees, o "" si no se puede resolver. */
+async function arbolPrincipalDe(pa: Pa, desde: string): Promise<string> {
+  if (!desde || !existsSync(desde)) return "";
+  const r = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: desde, env: pa.env });
+  if (r.codigo !== 0) return "";
+  const comun = r.salida.trim();
+  return /[\\/]\.git$/.test(comun) ? path.normalize(comun.slice(0, -5)) : "";
+}
+
+/** ¿Hay un worker vivo (en `.running` del proyecto o con `.pid` vivo en alguna `.corrida` de esa rama) usando esta rama o corrida? */
+function ramaEnUsoVivo(pa: Pa, slug: string, rama: string, id: string): boolean {
+  const dir = path.join(pa.state, slug);
+  let ns: string[] = [];
+  try {
+    ns = readdirSync(pa.state);
+  } catch {
+    ns = [];
+  }
+  for (const n of ns) {
+    if (!n.endsWith(".running")) continue;
+    if (n !== `${slug}.running` && !n.startsWith(`${slug}@`) && !n.startsWith(`${slug}.leer-`)) continue;
+    const f = path.join(pa.state, n);
+    if (pidDeRunning(f, { plat: pa.plat }) === null) continue;
+    if (leerCampo(f, "id") === id || leerCampo(f, "rama") === rama) return true;
+  }
+  if (id && pidDeCorrida(path.join(dir, `${id}.pid`), { plat: pa.plat }) !== null) return true;
+  for (const f of corridasDeRama(dir, rama)) {
+    const cid = path.basename(f).slice(0, -".corrida".length);
+    if (cid !== id && pidDeCorrida(path.join(dir, `${cid}.pid`), { plat: pa.plat }) !== null) return true;
+  }
+  return false;
+}
+
+export interface OpcionesRamaVacia {
+  /** Ya se tiene el candado de git (`tomarGit`), no se vuelve a pedir. */
+  tieneGitLock?: boolean;
+  /** Ya se tiene el candado de ese puesto (ej. al cerrar `lanzarClaude`). */
+  puestoTomado?: string;
+  /** Worktree esperado de la corrida: si la rama está checkouteada en otro, no se toca. */
+  wtEsperado?: string;
+  /** Base de la corrida (evita releer `.corrida`). */
+  base?: string;
+  /** Ids de `.corrida` conocidos de esta rama. */
+  ids?: string[];
+  /** Cuánto esperar el candado de git (ms; default 5000). */
+  esperarGitMs?: number;
+}
+
+/**
+ * Borra una rama vacía de corrida: sólo si existe, tiene 0 commits respecto de `base` y de `HEAD` del tree principal,
+ * no está checkouteada fuera de los puestos de `pa` ni en un puesto ocupado, y su árbol está limpio.
+ * Deja el worktree en HEAD suelto y borra con `branch -d` (nunca `-D`). Conserva `.corrida` con `rama_vacia=1`.
+ */
+export async function borrarRamaVacia(x: Proyecto, rama: string, o: OpcionesRamaVacia = {}): Promise<boolean> {
+  if (!rama || !x.ruta || !existsSync(x.ruta)) return false;
+  const lg = o.tieneGitLock ? null : await tomarGit(x, o.esperarGitMs ?? 5_000);
+  if (!o.tieneGitLock && !lg) return false;
+  try {
+    if (!(await verifica(x, x.ruta, `refs/heads/${rama}`))) return false;
+    const base =
+      o.base ||
+      corridasDeRama(x.dir, rama, o.ids)
+        .map((f) => leerCampo(f, "base"))
+        .find(Boolean) ||
+      "";
+    if (base) {
+      const rBase = await g(x, x.ruta, ["rev-list", "--count", `${base}..${rama}`]);
+      if (rBase.codigo !== 0 || rBase.salida.trim() !== "0") return false;
+    }
+    const rHead = await g(x, x.ruta, ["rev-list", "--count", `HEAD..${rama}`]);
+    if (rHead.codigo !== 0 || rHead.salida.trim() !== "0") return false;
+
+    const wr = await wtDeRama(x, rama);
+    if (wr) {
+      if (o.wtEsperado && !mismaRuta(x.pa, wr, o.wtEsperado)) return false;
+      const p = puestoDeRuta(x, wr);
+      if (p === "aca") return false;
+      let lPuesto: Lock | null = null;
+      if (p !== o.puestoTomado) {
+        const runP = path.join(x.pa.state, `${x.slug}${sufPuesto(p)}.running`);
+        if (existsSync(runP) && pidDeRunning(runP, { plat: x.pa.plat }) !== null) return false;
+        const fLock = camino(x.pa).join(x.pa.lockdir, `${x.slug}${sufPuesto(p)}`);
+        lPuesto = await tomar(fLock, { plat: x.pa.plat, env: x.pa.env });
+        if (!lPuesto) return false;
+        if (existsSync(runP) && pidDeRunning(runP, { plat: x.pa.plat }) !== null) {
+          await lPuesto.liberar();
+          return false;
+        }
+      }
+      try {
+        if (!(await worktreeLimpio(x, wr))) {
+          enlazarCaches(x, x.ruta, wr);
+          return false;
+        }
+        const det = await g(x, wr, ["checkout", "-q", "--detach"]);
+        if (det.codigo !== 0) {
+          enlazarCaches(x, x.ruta, wr);
+          return false;
+        }
+        const del = await g(x, x.ruta, ["branch", "-q", "-d", rama]);
+        if (del.codigo !== 0) {
+          await g(x, wr, ["checkout", "-q", rama]);
+          enlazarCaches(x, x.ruta, wr);
+          return false;
+        }
+      } finally {
+        await lPuesto?.liberar();
+      }
+    } else {
+      const del = await g(x, x.ruta, ["branch", "-q", "-d", rama]);
+      if (del.codigo !== 0) return false;
+    }
+    marcarRamaVaciaEnCorridas(x.dir, rama, o.ids);
+    return true;
+  } finally {
+    await lg?.liberar();
+  }
+}
+
+/** Al terminar una corrida en worktree (`lanzar.ts`): si no commiteó nada y el árbol está limpio, borra la rama. */
+export async function podarRamaVaciaDeCorrida(
+  pa: Pa,
+  c: {
+    proyecto: string;
+    slug: string;
+    ts: string;
+    ruta: string;
+    rutaTrabajo: string;
+    rama: string;
+    base: string;
+    origen?: string;
+    puesto: string;
+    leer: boolean;
+    usaWorktree: boolean;
+    tengoLock: boolean;
+  },
+): Promise<boolean> {
+  if (c.leer || !c.usaWorktree || !c.tengoLock || !c.rama || c.puesto === "aca") return false;
+  const x: Proyecto = { pa, proyecto: c.proyecto, ruta: c.ruta, slug: c.slug, dir: path.join(pa.state, c.slug), ts: c.ts };
+  return borrarRamaVacia(x, c.rama, {
+    puestoTomado: c.puesto,
+    wtEsperado: c.rutaTrabajo,
+    base: c.base,
+    ids: c.origen ? [c.ts, c.origen] : [c.ts],
+  });
+}
+
+/** Tras matar o detectar muerta una corrida (`matar.ts`, `async.ts`): si su rama quedó vacía y limpia (y nadie la usa), la borra. */
+export async function podarRamaVaciaPorCorrida(pa: Pa, slug: string, id: string, rutaConocida?: string): Promise<boolean> {
+  if (!slug || !id) return false;
+  const dir = path.join(pa.state, slug);
+  const c = path.join(dir, `${id}.corrida`);
+  if (!existsSync(c)) return false;
+  if (leerCampo(c, "leer") === "1") return false;
+  const rama = leerCampo(c, "rama");
+  const puesto = leerCampo(c, "puesto");
+  if (!rama || puesto === "aca") return false;
+  if (ramaEnUsoVivo(pa, slug, rama, id)) return false;
+  const base = leerCampo(c, "base");
+  const origen = leerCampo(c, "origen");
+  const proyecto = leerCampo(c, "proyecto") || slug;
+  const xTmp: Proyecto = { pa, proyecto, ruta: "", slug, dir, ts: id };
+  let ruta = rutaConocida && existsSync(rutaConocida) ? rutaConocida : "";
+  if (!ruta) {
+    const rt = leerCampo(c, "ruta_trabajo");
+    ruta = (await arbolPrincipalDe(pa, rt)) || (await arbolPrincipalDe(pa, wtDePuesto(xTmp, "1")));
+  }
+  if (!ruta) return false;
+  return borrarRamaVacia({ ...xTmp, ruta }, rama, {
+    base,
+    ids: origen ? [id, origen] : [id],
+  });
+}
+
+export interface OpcionesPodarVacias {
+  tieneGitLock?: boolean;
+  excluirRama?: string;
+  puestoTomado?: string;
+  esperarGitMs?: number;
+}
+
+/**
+ * Red de seguridad (corte de luz, kill -9): poda las ramas `pa/<slug>/*` vacías de corridas muertas de este proyecto
+ * cuyo árbol está limpio. Barato: si no hay candidatas vacías sólo corre un `git for-each-ref`.
+ */
+export async function podarRamasVaciasDeProyecto(x: Proyecto, o: OpcionesPodarVacias = {}): Promise<string[]> {
+  if (!x.ruta || !existsSync(x.ruta)) return [];
+  const prefijo = `pa/${x.slug}/`;
+  const ref = await g(x, x.ruta, ["for-each-ref", "--format=%(refname:short)%09%(objectname)", `refs/heads/${prefijo}`]);
+  if (ref.codigo !== 0 || !ref.salida.trim()) return [];
+  const cands: { rama: string; id: string; base: string }[] = [];
+  for (const l of ref.salida.split(/\r?\n/)) {
+    if (!l) continue;
+    const tab = l.indexOf("\t");
+    if (tab < 0) continue;
+    const rama = l.slice(0, tab);
+    const sha = l.slice(tab + 1).trim();
+    if (!rama || rama === o.excluirRama) continue;
+    const id = rama.slice(prefijo.length);
+    if (!id || id === x.ts || id.startsWith("huerfano-")) continue;
+    const c = path.join(x.dir, `${id}.corrida`);
+    if (!existsSync(c) || leerCampo(c, "origen")) continue;
+    const base = leerCampo(c, "base");
+    if (!base) continue;
+    if (/^[0-9a-f]{40}$/i.test(base) && sha.toLowerCase() !== base.toLowerCase()) continue;
+    if (ramaEnUsoVivo(x.pa, x.slug, rama, id)) continue;
+    cands.push({ rama, id, base });
+  }
+  if (!cands.length) return [];
+  const lg = o.tieneGitLock ? null : await tomarGit(x, o.esperarGitMs ?? 0);
+  if (!o.tieneGitLock && !lg) return [];
+  const borradas: string[] = [];
+  try {
+    for (const c of cands) {
+      const ok = await borrarRamaVacia(x, c.rama, {
+        tieneGitLock: true,
+        puestoTomado: o.puestoTomado,
+        base: c.base,
+        ids: [c.id],
+      });
+      if (ok) borradas.push(c.rama);
+    }
+  } finally {
+    await lg?.liberar();
+  }
+  return borradas;
 }
