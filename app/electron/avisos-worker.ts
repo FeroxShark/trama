@@ -297,13 +297,14 @@ export function crearAvisosWorker(d: Deps) {
       return true;
     }
     if (TERMINADOS.has(h.estado)) {
-      const baseExtra = h.estado === "decision" ? { decision: true } : h.estado === "falta-info" ? { faltaInfo: true } : {};
       const armarExtra = (res: Awaited<ReturnType<typeof conResumen>>) => {
         const { decisionEsNada, ...resto } = res;
-        const extra = { ...baseExtra, ...resto };
-        if (decisionEsNada && extra.decision) delete extra.decision;
-        if (extra.decisionLider) extra.decision = true;
-        return extra;
+        const conDec = (h.estado === "decision" && !decisionEsNada) || Boolean(resto.decisionLider);
+        return {
+          ...(conDec ? { decision: true } : {}),
+          ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
+          ...resto,
+        };
       };
       if (rc !== undefined && rc !== 0) {
         // Sin el bloque RESULTADO pero con commits y el repo limpio: el trabajo está, no es una falla (se lo dice «terminó sin resumen»).
