@@ -256,6 +256,13 @@ export type Tarjeta = {
   varias: boolean;
 };
 
+/** Si el contexto empieza repitiendo la pregunta, conserva sólo lo que agrega. */
+export function contextoDePregunta(pregunta: string, contexto: string): string {
+  const partes = pregunta.trim().replace(/[.!?:…]+$/, "").split(/\s+/);
+  const patron = partes.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return patron ? contexto.trim().replace(new RegExp(`^${patron}(?:[.!?:…]+(?:\\s+|$)|$)`, "iu"), "") : contexto;
+}
+
 const SUGERIDA = /\s*[(\[](?:recommended|recomiendo|recomendad[oa]|sugerid[oa]|suggested)[)\]]\s*/i;
 
 /** Saca el marcador de «sugerida» del texto de una opción: dice si lo tenía. */

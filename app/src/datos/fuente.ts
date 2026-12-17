@@ -28,7 +28,7 @@ import type { EstadoServicio } from "../../electron/memoria-servicio";
 import { aplicarDif, esDif } from "./hilos-dif";
 import { MODO } from "../modo";
 import { idioma, t, textoMain } from "../i18n";
-import { borradoChatDe, chatsHistorialDe, comoSettle, convsClaudeCodeDe, GENERAL, type AvisoWorker, type ChatHistorial, type ConvClaudeCode, type ResultadoBorrarChat, type ComandoClaude, type Estilos, type EventoLider, type EventoPa, type Hilo, type Leidos, type Mensaje, type Nombres, type Orden, type PuntoControl, puntosValidos, type RespuestaHilo, type RespuestaHilos, type RespuestaLideres, type Retomado, retomadoDe, type Statusline, type Traido, traidoDe, type Tokens, type Uso } from "./contrato";
+import { borradoChatDe, chatsHistorialDe, comoSettle, convsClaudeCodeDe, GENERAL, type AvisoWorker, type ChatHistorial, type ConvClaudeCode, type ResultadoBorrarChat, type ComandoClaude, type Estilos, type EventoLider, type EventoPa, type Hilo, type Leidos, type Mensaje, type Nombres, type Orden, type PuntoControl, type Pregunta, puntosValidos, type RespuestaHilo, type RespuestaHilos, type RespuestaLideres, type Retomado, retomadoDe, type Statusline, type Traido, traidoDe, type Tokens, type Uso } from "./contrato";
 import { hiloDePa } from "./paHilo";
 import { listaValida, resultadoValido, type ListaCuentas, type PerfilCuenta, type PlanCuentaClaude, type PlanCuentaOc, type ProveedorCuenta, type ResultadoCuenta } from "./cuentas";
 import { ordenDe } from "../barra/orden";
@@ -1805,6 +1805,24 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       ev({ tipo: "resultado", id: "toolu_pc_q", texto: resp, error: false, ts: new Date((ahora - 4 * 60) * 1000).toISOString() });
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "WebSearch", detalle: 'tailscale forwarder.go "Only known DoH provider"' } });
       ev({ tipo: "hace", hace: { que: "pensando", nombre: null, detalle: null } });
+      return;
+    }
+    if (MODO.real) {
+      const modelo = "claude-opus-5-5";
+      const ejemplos: Pregunta[] = [
+        { header: "Where should the project shortcuts go?", question: "Where should the project shortcuts go?", multiSelect: false, options: [
+          { label: "Sidebar", description: "" }, { label: "Header", description: "" }, { label: "Both", description: "" },
+        ] },
+        { header: "", question: "What should we check before launch?", multiSelect: false, options: [] },
+      ];
+      ev({ tipo: "mensaje", mid: "preguntas-intro", texto: "The layouts are ready to compare. The first decision is where to keep the project shortcuts.", herramientas: [], modelo });
+      ejemplos.forEach((pregunta, n) => {
+        const id = `preguntas-ronda-${n}`;
+        ev({ tipo: "mensaje", mid: id, texto: n ? "There’s one more thing to settle before we ship." : "", herramientas: ["AskUserQuestion"], modelo,
+          det: [{ nombre: "AskUserQuestion", entrada: { questions: [pregunta] }, id }],
+        });
+        ev({ tipo: "permiso", id, herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: [pregunta], tool_use_id: id });
+      });
       return;
     }
     // AskUserQuestion: dos preguntas, una de varias opciones.

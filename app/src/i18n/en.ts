@@ -1546,6 +1546,11 @@ export const en = {
   "main.archivoRaro": "Malformed file",
   "main.archivoGrande": "File too large (max {n} MB)",
   // AskUserQuestion: the card above the box (src/hilo/Preguntas.tsx).
+  "pregunta.responder": "Reply",
+  "pregunta.descartar": "Dismiss",
+  "pregunta.pendiente": "Pending question",
+  "pregunta.cantidad": "{n} questions",
+  "pregunta.ver": "View pending questions",
   "pregunta.titulo": "Claude asks",
   "pregunta.varias": "Pick any",
   "pregunta.otro": "Other",

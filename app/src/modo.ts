@@ -354,7 +354,7 @@ const realAccion =
 const vTarjeta = /^(real-)?abierto-([a-z]+(?:\+[a-z]+)*)$/.exec(vReal ?? "");
 const real =
   (vReal === "real" || (captura === "lider-trabajando" && vReal === "borrador-largo") || realAccion !== null || vTarjeta?.[1] !== undefined) &&
-  (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando");
+  (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando" || captura === "lider-preguntas");
 
 export const MODO = {
   /**

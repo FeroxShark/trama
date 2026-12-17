@@ -90,7 +90,7 @@ test("la tarjeta muestra cada explicación en su propio botón y se puede plegar
   assert.doesNotMatch(abierta, /title="(?:Privado|Directo)"|class="tp-det"/);
   const plegada = renderToStaticMarkup(h(TarjetaPregunta, { ...props, plegada: true }));
   assert.match(plegada, /aria-label="Ver la pregunta"[^>]+aria-expanded="false"/);
-  assert.match(plegada, /class="tp-cuerpo" hidden=""/);
+  assert.match(plegada, /class="tp-cuerpo"[^>]* hidden=""/);
   assert.match(plegada, /aria-pressed="true"/);
 
   const sinDetalle = renderToStaticMarkup(h(TarjetaPregunta, { ...props, t: tarjetaDePregunta("p", QS[1], 1), plegada: false }));
@@ -147,7 +147,7 @@ test("turno que sólo corre herramientas y pregunta: durante el turno y al recar
   assert.doesNotMatch(durante, /You chose|used 1 more tool/);
 
   // PreguntasDelChat ya no pinta ningún «You chose: …» suelto al pie.
-  const pie = renderToStaticMarkup(h(PreguntasDelChat, { sid, tandas: [], abiertas: [], plegadas: new Set(), alPlegar: () => {}, alMandar: () => {} }));
+  const pie = renderToStaticMarkup(h(PreguntasDelChat, { sid, tandas: [], abiertas: [], plegadas: new Set(), alPlegar: () => {}, alMandar: () => {}, children: (p: unknown) => p }));
   assert.equal(pie, "");
 });
 

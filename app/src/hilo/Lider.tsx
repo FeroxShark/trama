@@ -104,7 +104,7 @@ import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
 import { juntar, turnos, type Item, type Punto } from "./turnos";
 import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
-import { dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
+import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
@@ -122,8 +122,8 @@ import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { PreguntasDelChat, responderConTexto } from "./Preguntas";
-import { abiertasDelChat, aparecioPregunta, tandasPendientes } from "./preguntas-logica";
+import { citaPregunta, preguntaCitada, PreguntasDelChat, PreguntasEnLugar, responderConTexto } from "./Preguntas";
+import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, tandasPendientes, type Tarjeta } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -191,7 +191,29 @@ const lineasBorrador = [
 /** El texto de la caja con que arranca una captura (`lider-comandos`: el menú de "/" abierto; `lider-valores`, el de /output-style). */
 const textoCaptura = () =>
   borradorLargo ? Array.from({ length: 20 }, (_, i) => `${i + 1}. ${lineasBorrador[i % lineasBorrador.length]}`).join("\n")
-  : MODO.captura === "lider-comandos" ? "/" : MODO.captura === "programar" ? "Seguí con el paso 2 y avisame cuando termine" : MODO.captura === "lider-valores" ? "/output-style " : MODO.captura === "lider-nuevo-proyecto" ? "Revisá el build de atlas" : null;
+  : MODO.captura === "lider-preguntas" && MODO.real ? [
+    "For the next pass, keep the existing navigation.",
+    "Use the current spacing and type scale.",
+    "Leave room for a second panel on desktop.",
+    "Check the narrow layout with the sidebar closed.",
+    "Keep the primary actions easy to reach.",
+    "Compare the three drafts side by side.",
+    "Keep the copy short and specific.",
+    "Use the same examples on desktop and mobile.",
+    "Try a question with three short choices.",
+    "Try a question with a written answer.",
+    "Make sure the draft stays in the composer.",
+    "Keep the conversation visible while I type.",
+    "Check how a long answer wraps.",
+    "Show where the pending questions live.",
+    "Keep the controls reachable by keyboard.",
+    "Preserve the existing chat history.",
+    "Include both desktop and phone views.",
+    "Use the existing dark theme.",
+    "Check the layout with the longest labels.",
+    "I'll review the options together.",
+  ].join("\n") :
+  MODO.captura === "lider-comandos" ? "/" : MODO.captura === "programar" ? "Seguí con el paso 2 y avisame cuando termine" : MODO.captura === "lider-valores" ? "/output-style " : MODO.captura === "lider-nuevo-proyecto" ? "Revisá el build de atlas" : null;
 
 const nombreCorto = (id: string) => nombreModelo(id).split(" · ")[0]!;
 
@@ -813,16 +835,29 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
   const preguntasTablero = useMemo(() => preguntasDelChat(refsChat, tableroChat), [refsChat, tableroChat]);
   const preguntas = useMemo(() => app && sid ? abiertasDelChat(tandas, preguntasTablero) : [], [app, sid, tandas, preguntasTablero]);
-  const [plegadas, setPlegadas] = useState<ReadonlySet<string>>(() => new Set());
-  const plegarPregunta = (clave: string) => {
-    setPlegadas((previas) => {
-      const nuevas = new Set(previas);
-      if (!nuevas.delete(clave)) nuevas.add(clave);
-      return nuevas;
-    });
-  };
+  const posicionesPreguntas = useMemo(() => {
+    const posiciones = new Map<string, string>();
+    const llamadas = new Set<string>();
+    for (const item of items) {
+      for (const carta of cartas(refsDelChat([item]), tableroChat)) {
+        if (!posiciones.has(`i${carta.id}`)) posiciones.set(`i${carta.id}`, item.key);
+      }
+      if (item.tipo === "turno") {
+        for (const paso of item.orden ?? item.pasos) {
+          for (const uso of paso.usos) {
+            if (uso.det?.id && !uso.det.resultado && esPreguntaDeHilo(uso.det)) llamadas.add(uso.det.id);
+          }
+        }
+      }
+    }
+    for (const t of preguntas) {
+      const id = tandas.find((x) => x.id === t.pedido)?.tool_use_id;
+      if (id && llamadas.has(id)) posiciones.set(t.clave, `llamada:${id}`);
+    }
+    return posiciones;
+  }, [items, tableroChat, preguntas, tandas]);
   const preguntaEnActividad = vivo.pide[0];
-  const preguntaVisible = preguntaEnActividad?.preguntas?.length && preguntas.some((p) => p.pedido === preguntaEnActividad.id && !plegadas.has(p.clave));
+  const preguntaVisible = preguntaEnActividad?.preguntas?.length && preguntas.some((p) => p.pedido === preguntaEnActividad.id);
   // Los mensajes que llegan con la conversación ya abierta entran con un deslizamiento (movimiento-estilos.css); el historial al abrir, no.
   const asentado = useAsentado(clave, items.length > 0 || !sid || pag?.total === 0);
   const conv = useRef<HTMLDivElement>(null);
@@ -931,6 +966,15 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     setSel(null);
     setNota(null);
     ponerBorrador(clave, { texto: v });
+  };
+
+  const citarPregunta = (t: Tarjeta) => {
+    const anterior = preguntaCitada(preguntas, texto.trim());
+    const borrador = anterior ? texto.trim().slice(citaPregunta(anterior).length).trimStart() : texto;
+    const nuevo = `${citaPregunta(t)}\n\n${borrador}`;
+    pendiente.current = nuevo.length;
+    escribir(nuevo);
+    caja.current?.focus();
   };
 
   // Gemini, OpenCode y DeepSeek Harness no tienen modos de permisos: su puente contesta siempre el mismo (bypass o accept edits).
@@ -1171,6 +1215,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
     if ((!t && !imagenes) || enviando || !puede) return;
+    const citada = preguntaCitada(preguntas, crudo.trim());
+    if (citada && crudo.trim() === citaPregunta(citada) && !imagenes && !archivos.length) return;
     // Con una pregunta abierta sobre la caja, lo escrito la contesta (la del modelo lo consume; la del tablero queda guardada y el mensaje sale igual).
     if (l && app && !volver && !comoRespuesta && !imagenes && !archivos.length && responderConTexto(l.id, t) === "consumido") {
       setTexto(""); setCaret(0);
@@ -1648,7 +1694,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
   const enCabecera = conCabecera && !!l;
 
-  return (
+  const vista = (piePreguntas: ReactNode) => (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
       {l ? (
@@ -1720,6 +1766,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               {tr("lider.vacio")}
             </div>
           ) : null}
+          <PreguntasEnLugar lugar="final" />
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
           {errorEnTarjeta ? actividad : null}
           {error ? (
@@ -1732,6 +1779,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
 
       <motion.div
         className="caja-zona"
+        data-preguntas={preguntas.length > 0 || undefined}
         data-desliza
         layout={l ? false : "position"}
         transition={quieto ? { duration: 0 } : BAJAR}
@@ -1741,7 +1789,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
         {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
-        {app && sid ? <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} plegadas={plegadas} alPlegar={plegarPregunta} alMandar={(x) => enviar(x, undefined, undefined, true)} /> : null}
+        {piePreguntas}
         {remota ? (
           <div className="caja-ajeno" data-celular="">
             <span>{tr("lider.celularSolo")}</span>
@@ -2193,6 +2241,12 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
       {alMedio ? <div className="caja-bajo" /> : null}
     </>
   );
+  return app && sid ? (
+    <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} posiciones={posicionesPreguntas}
+      alCitar={citarPregunta} alMandar={(x) => enviar(x, undefined, undefined, true)}>
+      {vista}
+    </PreguntasDelChat>
+  ) : vista(null);
 }
 
 /**
@@ -2257,6 +2311,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} />
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
             {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
+            <PreguntasEnLugar lugar={x.key} />
           </Fragment>
         ) : (
           <Fragment key={x.key}>
@@ -2267,6 +2322,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             {x.texto && i !== enCurso ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}
             {x.dejados ? <DejadoTablero refs={x.dejados} conTarjeta={app && !!sid} /> : null}
+            <PreguntasEnLugar lugar={x.key} />
             {relevo?.hecho && relevo.k === i ? (
               <Sigue nombre={sigue?.nombre ?? nombre ?? null} alAbrir={sigue && alAbrirLider ? () => alAbrirLider(sigue.id) : null} />
             ) : null}

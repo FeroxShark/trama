@@ -16,7 +16,7 @@ import { partirNotaCompactar } from "./nota-compactar";
 import { TarjetaNota } from "./TarjetaNota";
 import { agrupar, type Uso } from "./herramientas";
 import { Llamada } from "./Llamada";
-import { PreguntaEnHilo } from "./Preguntas";
+import { PreguntaEnHilo, useLugaresPregunta } from "./Preguntas";
 import { esPreguntaDeHilo, HERRAMIENTA_PREGUNTAS, preguntasDeLlamada, type TandaHilo } from "./preguntas-logica";
 import { IconosAccion } from "./IconoAccion";
 import { MODO } from "../modo";
@@ -206,14 +206,15 @@ export type SegmentoTurno = {
 
 export type ParteTurno =
   | { tipo: "tramo"; tramo: SegmentoTurno }
-  | { tipo: "pregunta"; tanda: TandaHilo };
+  | { tipo: "pregunta"; tanda: TandaHilo }
+  | { tipo: "pendiente"; lugar: string };
 
 /**
  * Parte un turno del líder alrededor de cada AskUserQuestion ya resuelta (contestada o descartada): cada tanda queda en su lugar del
  * hilo como conversación, fuera del plegado de herramientas. Una AskUserQuestion todavía abierta arriba de la caja se saca del conteo
  * para que no aparezca como «usó 1 herramienta más».
  */
-export function partesDeTurno(turno: TramoTurno): ParteTurno[] {
+export function partesDeTurno(turno: TramoTurno, tienePendiente?: (lugar: string) => boolean): ParteTurno[] {
   const fuente: Paso[] = turno.orden ?? [
     ...turno.pasos.map((p): Paso => ({ texto: "", usos: p.usos })),
     ...(turno.cerrados ?? []).map((texto): Paso => ({ texto, usos: [] })),
@@ -232,7 +233,9 @@ export function partesDeTurno(turno: TramoTurno): ParteTurno[] {
     for (const u of p.usos) {
       if (esPreguntaDeHilo(u.det)) {
         const tanda = preguntasDeLlamada(u.det, `${turno.key}-q${q++}`);
-        if (tanda) {
+        const lugar = u.det?.id ? `llamada:${u.det.id}` : "";
+        const pendiente = !tanda && lugar && tienePendiente?.(lugar);
+        if (tanda || pendiente) {
           if (usos.length) {
             tramo.pasos.push({ texto: textoPaso, usos });
             textoPaso = "";
@@ -240,7 +243,7 @@ export function partesDeTurno(turno: TramoTurno): ParteTurno[] {
             tramo.textoAlFinal = false;
           }
           if (tramo.textos.length || tramo.pasos.length) partes.push({ tipo: "tramo", tramo });
-          partes.push({ tipo: "pregunta", tanda });
+          partes.push(tanda ? { tipo: "pregunta", tanda } : { tipo: "pendiente", lugar });
           tramo = { textos: [], pasos: [], textoAlFinal: false };
         }
         continue;
@@ -335,14 +338,15 @@ function TrabajoBloque({
 /** El chat conserva los textos intermedios, deja cada pregunta contestada en su lugar y pliega las herramientas de cada tramo en una línea. */
 function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio }: PropsTurno) {
   useIdioma();
-  const basePartes = partesDeTurno(turno);
+  const lugares = useLugaresPregunta();
+  const basePartes = partesDeTurno(turno, (lugar) => lugares.has(lugar));
   const pasosPrevios = trabajoPrevio ? trabajoPrevio.flatMap((tramo) => tramo.pasos.filter((p) => p.usos.length)) : [];
   // Si el turno empezó preguntando justo después de una skill, el trabajo de antes de la skill va antes de la pregunta.
   const partes: ParteTurno[] =
-    pasosPrevios.length && basePartes[0]?.tipo === "pregunta"
+    pasosPrevios.length && basePartes[0]?.tipo !== "tramo"
       ? [{ tipo: "tramo", tramo: { textos: [], pasos: [], textoAlFinal: false } }, ...basePartes]
       : basePartes;
-  const hayPreguntas = partes.some((p) => p.tipo === "pregunta");
+  const hayPreguntas = partes.some((p) => p.tipo !== "tramo");
   const sinContenidoVisible = !hayPreguntas && partes.every((p) => p.tipo === "tramo" && p.tramo.textos.length === 0);
   const pens = trabajoPrevio ? [...trabajoPrevio.flatMap(pensamientosDe), ...pensamientosDe(turno)] : pensamientosDe(turno);
   const desde = trabajoPrevio?.[0]?.desde ?? turno.desde;
@@ -359,6 +363,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
     <>
       {partes.map((parte, idx) => {
         if (parte.tipo === "pregunta") return <PreguntaEnHilo key={parte.tanda.id} tanda={parte.tanda} />;
+        if (parte.tipo === "pendiente") return <Fragment key={parte.lugar}>{lugares.get(parte.lugar)}</Fragment>;
         const esUltimo = idx === ultimo;
         const pasosBase = idx === 0 && pasosPrevios.length ? [...pasosPrevios, ...parte.tramo.pasos] : parte.tramo.pasos;
         const textos = parte.tramo.textos;
