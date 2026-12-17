@@ -555,7 +555,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   // Los del otro proveedor: la búsqueda del menú también los muestra (marcados, sin poder usarse con este modelo).
   const deOtro = useSyncExternalStore(suscribirComandos, agy ? comandosClaude : comandosAgy);
   // El menú de "/": la fila elegida y si el usuario lo cerró con Esc (vuelve al cambiar el texto).
-  const [sel, setSel] = useState(0);
+  // `null`: nadie la movió todavía.
+  const [elegida, setSel] = useState<number | null>(null);
   const [sinMenu, setSinMenu] = useState(false);
   const estilos = useSyncExternalStore(suscribirEstilos, estilosClaude);
   const listaEstilos = estilos.lista.length ? estilos.lista : ESTILOS_FABRICA;
@@ -576,6 +577,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     [puede, sinMenu, compactoCacheActivo, texto, caret, comandos, valores, modelo, deOtro],
   );
   const menu = mn?.filas ?? [];
+  // Sin moverla es la primera; en los valores de /effort, el nivel puesto (la primera es la más alta: Enter no la elige sola).
+  const sel = elegida ?? (menu[0]?.nombre === "effort" && menu[0].valor !== undefined ? Math.max(0, menu.findIndex((s) => s.actual)) : 0);
   const [nota, setNota] = useState<string | null>(null);
   /** El panel de `/mcp` (PanelMcp.tsx). */
   const [mcpAbierto, setMcpAbierto] = useState(MODO.captura === "lider-mcp");
@@ -925,7 +928,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     setTexto(v);
     setCaret(c);
     setSinMenu(false);
-    setSel(0);
+    setSel(null);
     setNota(null);
     ponerBorrador(clave, { texto: v });
   };
@@ -1864,7 +1867,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
                 const c = e.currentTarget.selectionStart;
                 if (c !== caret) {
                   setCaret(c);
-                  setSel(0);
+                  setSel(null);
                 }
               }}
               // Esc (o salir de la caja) cierra el menú; volver a la caja lo abre de nuevo.

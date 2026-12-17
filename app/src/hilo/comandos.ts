@@ -191,7 +191,8 @@ export function sugerencias(
   const de = cmd ? valores[cmd] : undefined;
   if (v && de) {
     const q = v[2].toLowerCase();
-    const lista = de.lista;
+    // El menú está arriba de la caja: en /effort el nivel más alto va arriba y el más bajo abajo.
+    const lista = cmd === "effort" ? [...de.lista].reverse() : de.lista;
     const filas: Sugerencia[] = lista.map((x) => ({
       nombre: cmd!,
       args: null,

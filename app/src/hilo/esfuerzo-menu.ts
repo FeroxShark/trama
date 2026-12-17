@@ -20,13 +20,16 @@ export type FilaEsfuerzo = {
 /** La cápsula sólo se dibuja si el modelo ofrece al menos un nivel. */
 export const hayEsfuerzo = (niveles: readonly NivelOpcion[]): boolean => niveles.length > 0;
 
-/** Las filas del menú, en el orden de los niveles del modelo. Si el valor no es de la lista, ninguna queda marcada como actual. */
+/** Las filas del menú: el menú se abre hacia arriba, así que el nivel más alto va arriba y el más bajo pegado al botón. Si el valor no es de la lista, ninguna queda marcada como actual. */
 export function filasEsfuerzo(niveles: readonly NivelOpcion[], valor: string): FilaEsfuerzo[] {
-  return niveles.map((n) => ({ id: n.id, nombre: n.nombre, desc: n.desc ?? "", llenas: llenasDe(n.id), actual: n.id === valor }));
+  return niveles.map((n) => ({ id: n.id, nombre: n.nombre, desc: n.desc ?? "", llenas: llenasDe(n.id), actual: n.id === valor })).reverse();
 }
 
-/** La fila donde cae el foco al abrir: la actual, o la primera. */
-export const filaInicial = (filas: readonly FilaEsfuerzo[]): number => Math.max(0, filas.findIndex((f) => f.actual));
+/** La fila donde cae el foco al abrir: la actual, o la de abajo (la más baja, junto al botón). */
+export const filaInicial = (filas: readonly FilaEsfuerzo[]): number => {
+  const i = filas.findIndex((f) => f.actual);
+  return i < 0 ? Math.max(0, filas.length - 1) : i;
+};
 
 /**
  * Adónde va el foco con una tecla. Las flechas recorren la lista sin dar la vuelta (el borde se queda donde está); Inicio y Fin van a los

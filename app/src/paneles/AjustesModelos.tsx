@@ -14,7 +14,7 @@ import { avisarPerfil, EVENTO_PERFIL, perfilDe, type Perfil } from "../datos/per
 import { fuentePaneles, type Bajada, type EntornoOllama, type EstadoModelos, type Sondeo } from "../datos/paneles";
 import { defDe, EMPRESAS, type Empresa } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
-import { effortsOpciones } from "../hilo/opciones";
+import { effortsDeMenu } from "../hilo/opciones";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { t, textoMain, type ClaveSola } from "../i18n";
 import { enOtros, Fijo } from "../i18n/Fijo";
@@ -170,7 +170,7 @@ export function EleccionSel({
       {claude ? (
         <Selector
           etiqueta={t("ajustes.mdlSelEsfuerzo", { que: etiqueta })}
-          opciones={effortsOpciones(valor.modelo).map(sinMarca)}
+          opciones={effortsDeMenu(valor.modelo).map(sinMarca)}
           valor={valor.effort ?? ""}
           alElegir={alEffort}
           reserva={[]}

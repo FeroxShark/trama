@@ -305,3 +305,8 @@ test("los comandos de pantalla de la terminal no se ofrecen y, escritos a mano, 
   // Lo que sí corre con -p sigue yendo al líder.
   for (const t of ["/compact", "/review 1", "/init"]) assert.deepEqual(p(t), { tipo: "texto" });
 });
+
+test("los valores de /effort salen con el nivel más alto arriba", () => {
+  const v = { effort: { lista: ["low", "medium", "high"].map((valor) => ({ valor, desc: null })), actual: "low" } };
+  assert.deepEqual(sugerencias("/effort ", [], v).map((s) => s.valor), ["high", "medium", "low"]);
+});

@@ -7,12 +7,12 @@ import { filaInicial, filasEsfuerzo, hayEsfuerzo, moverFoco } from "../src/hilo/
 const leer = (r: string) => readFileSync(new URL(`../src/${r}`, import.meta.url), "utf8");
 const niveles = ["low", "medium", "high", "xhigh"].map((id) => ({ id, nombre: id, desc: `para ${id}` }));
 
-test("ofrece sólo los niveles que el modelo permite, en su orden, con las barritas de cada uno", () => {
+test("ofrece sólo los niveles que el modelo permite, el más alto arriba, con las barritas de cada uno", () => {
   const f = filasEsfuerzo(niveles, "high");
-  assert.deepEqual(f.map((x) => x.id), ["low", "medium", "high", "xhigh"]);
-  assert.deepEqual(f.map((x) => x.llenas), [1, 2, 3, 4]);
+  assert.deepEqual(f.map((x) => x.id), ["xhigh", "high", "medium", "low"]);
+  assert.deepEqual(f.map((x) => x.llenas), [4, 3, 2, 1]);
   assert.equal(filasEsfuerzo([{ id: "low", nombre: "low" }, { id: "max", nombre: "max" }], "low").length, 2, "un modelo con dos niveles, dos filas");
-  assert.equal(f[0].desc, "para low");
+  assert.equal(f[0].desc, "para xhigh");
   assert.equal(filasEsfuerzo([{ id: "raro", nombre: "raro" }], "raro")[0].desc, "", "sin descripción, vacía");
 });
 
@@ -20,8 +20,8 @@ test("el nivel puesto es el único marcado; uno fuera de la lista no marca ningu
   const f = filasEsfuerzo(niveles, "medium");
   assert.deepEqual(f.filter((x) => x.actual).map((x) => x.id), ["medium"]);
   assert.equal(filasEsfuerzo(niveles, "nada").some((x) => x.actual), false);
-  assert.equal(filaInicial(f), 1, "el foco arranca en el actual");
-  assert.equal(filaInicial(filasEsfuerzo(niveles, "nada")), 0, "sin actual, en el primero");
+  assert.equal(filaInicial(f), 2, "el foco arranca en el actual");
+  assert.equal(filaInicial(filasEsfuerzo(niveles, "nada")), 3, "sin actual, en el de abajo");
 });
 
 test("sin niveles no hay cápsula", () => {

@@ -136,6 +136,9 @@ export function effortsOpciones(modelo: string | null | undefined): Opcion[] {
   return effortsDe(modelo).map((id, i) => desc({ id, nombre: id, marca: <Nivel n={i} />, ...((def?.effortDefecto ?? "high") === id ? { rec: true } : {}) }, DESC_EFFORT[id] ?? "effort.otro"));
 }
 
+/** Para un desplegable (se abre hacia arriba): el nivel más alto arriba y el más bajo pegado al botón. */
+export const effortsDeMenu = (modelo: string | null | undefined): Opcion[] => effortsOpciones(modelo).reverse();
+
 export let MODELO_DEFAULT = "claude-opus-5-5";
 
 /** El id del selector para el modelo de un hilo ("claude-sonnet-5-5[1m]" → Sonnet). */

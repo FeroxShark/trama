@@ -10,7 +10,7 @@ import { Info } from "../ui/apoyo";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { effortPara } from "../hilo/elegir";
 import { effortsLeidos } from "../hilo/efforts";
-import { effortsOpciones, MODELO_DEFAULT, MODELOS, MODELOS_WORKER } from "../hilo/opciones";
+import { effortsDeMenu, effortsOpciones, MODELO_DEFAULT, MODELOS, MODELOS_WORKER } from "../hilo/opciones";
 import { effortDeModelo, esOpencode } from "../hilo/modelos";
 import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -153,7 +153,7 @@ function Dialogo({ p }: { p: PedidoLanzar }) {
             {effortsOpciones(modelo).length ? (
               <Selector
                 etiqueta={t("lanzar.effort")}
-                opciones={effortsOpciones(modelo)}
+                opciones={effortsDeMenu(modelo)}
                 valor={effort}
                 alElegir={(e) => (setEffort(e), setTocado(true))}
                 disabled={yendo}
