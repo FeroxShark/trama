@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Phone layout like a real app:** the list uses the full width, with counters and projects on top and usage, board and settings in a row within thumb reach. In a chat, the title fits on one line, the model name is never cut, and the composer stays inside the screen at 360 px. Stats no longer cuts its sections.
+
 ## 0.3.70
 
 - **Questions in the conversation:** each question stays in the chat, where it was asked, and you answer it there with its buttons. Above the composer, a chip (“2 questions”) takes you to the next one. While questions are pending, the draft shrinks to about four lines so the chat stays visible.

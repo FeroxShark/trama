@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Celular con forma de app:** la lista ocupa todo el ancho, con los contadores y los proyectos arriba y los cupos, el tablero y los ajustes en una fila al alcance del pulgar. En el chat, el título entra en un renglón, el modelo se lee entero y la caja de escribir no se sale a 360 px. Estadísticas ya no corta sus secciones.
+
 ## 0.3.70
 
 - **Preguntas en la conversación:** cada pregunta queda en el chat, donde se hizo, y se contesta ahí con sus botones. Arriba de la caja, un chip («2 preguntas») te lleva a la siguiente. Con preguntas pendientes, el borrador se achica a unas cuatro líneas para que se siga viendo el chat.
