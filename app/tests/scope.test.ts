@@ -5,7 +5,7 @@ import { testPosix as test } from "./plataforma.ts";
 import { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -132,6 +132,36 @@ test("real: muere sólo el scope del que come memoria, el hermano sigue, y se sa
   process.kill(-h.pid!, "SIGKILL");
   await new Promise((ok) => h.on("exit", ok));
   assert.equal(await murioPorMemoria(hermano), false);
+});
+
+test("real: el pa --async que lanza un chat sigue vivo cuando matan el scope de ese chat", REAL, async () => {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-scope-pa-")));
+  const dir = path.join(raiz, "estado", "demo");
+  mkdirSync(dir, { recursive: true });
+  const el = (f: string) => JSON.stringify(new URL(`../electron/cli/pa/${f}`, import.meta.url).href);
+  // Lo que correría el Bash del chat: el lanzarAsync de verdad, con un pa falso que toma puesto y se queda.
+  const falso = `require("fs").writeFileSync(${JSON.stringify(dir)}+"/"+process.env.PA_TS+".puesto","2");setTimeout(()=>{},60000)`;
+  const guion = path.join(raiz, "chat.mjs");
+  writeFileSync(guion, `import { lanzarAsync } from ${el("async.ts")}; import { prologo } from ${el("entorno.ts")};
+const pa = prologo([], process.env, { out() {}, err() {} });
+await lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir: ${JSON.stringify(dir)}, leer: false, hijoArgs: [], comando: [process.execPath, "-e", ${JSON.stringify(falso)}] });
+setTimeout(() => {}, 60000);`);
+  const unidad = unidadNueva("prueba", "chat");
+  // Sin las PA_* de quien corre la prueba, como scripts/test.mjs.
+  const limpio = Object.entries(process.env).filter(([k]) => !k.startsWith("PA_"));
+  const env = { ...Object.fromEntries(limpio), HOME: raiz, PA_STATE: path.join(raiz, "estado") } as NodeJS.ProcessEnv;
+  const e = enScope(process.execPath, [guion], { unidad, slice: SLICE, env, propio: {} });
+  const chat = spawn(e.cmd, e.args, { env, stdio: "ignore", detached: true });
+  hijos.push(chat);
+  const rastro = (ext: string) => readdirSync(dir).find((n) => n.endsWith(ext));
+  await esperarHasta(() => !!rastro(".puesto") && !!rastro(".pid"), { tope: 10_000 });
+  const pid = Number(readFileSync(path.join(dir, rastro(".pid")!), "utf8"));
+  hijos.push({ kill: () => process.kill(pid, "SIGKILL") } as unknown as ChildProcess);
+  assert.match(cgroup(pid), new RegExp(`/${SLICE_PA}/trama-pa-[^/]+\\.scope$`));
+  assert.ok(cgroup(chat.pid!).endsWith(unidad));
+  sys("kill", "--signal=KILL", unidad);
+  await new Promise((ok) => chat.on("exit", ok));
+  assert.ok(vivo(pid), "la corrida sigue");
 });
 
 test("real: un nombre repetido no impide abrir", REAL, async () => {

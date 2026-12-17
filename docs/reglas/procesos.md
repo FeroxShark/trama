@@ -36,6 +36,15 @@ Nada de `path.join(…, "..", "motor")` suelto. Si un worker sale siempre con el
 - **No hay `pactl` en el repo:** el watcher lo lanza una herramienta del líder o un script del usuario. «Un solo suscriptor» no se puede imponer desde el motor; lo que sí garantiza el motor es que no queden huérfanos.
 - Sólo Linux (lee `/proc`); en Windows es no-op. Test: `app/tests/huerfanos.test.ts`.
 
+## Cada chat en su propio scope (2026-12-17, Linux)
+
+- **Por qué:** systemd-oomd mata cgroups enteros. Con los chats como hijos del motor, uno que llenaba la RAM tiraba `trama-motor.service` con todos (2026-11-28, dos veces).
+- **Cómo (`electron/scope.ts`, `enScope`):** cada chat (los cinco motores) y cada revisor nace en `trama-chats.slice/trama-chat-<sid>-<azar>.scope`, con todo lo que lance; cada `pa --async`, en `trama-pa.slice` (el worker de adentro sigue en `trama-workers.slice`). Estos dos slices no bajan la prioridad. Un `sh` le pide el scope a systemd con su propio pid y hace `exec`: mismo pid, grupo y stdio. Cualquier fallo lanza igual, en el cgroup del motor; por eso no es `systemd-run --scope`, que si falla no corre nada. Un motor nuevo que se lance desde `lider.ts` va por `nacer`, nunca con `spawn` directo.
+- **`OOMPolicy=continue`** en el scope: si el kernel mata sólo a un hijo (un build), el chat sigue. **`Before=<unidad del motor>`:** al apagar la máquina para primero el motor, que cierra bien a sus chats.
+- **«Lo cerró por falta de memoria»:** con un SIGKILL que no mandó Trama, `murioPorMemoria` busca en el journal del scope el aviso del kernel o de oomd (por `MESSAGE_ID`, no por texto). El motivo viaja como `main.chatSinMemoria`.
+- `ManagedOOMPreference=avoid` en la unidad del motor vale sólo por presión de memoria: con la swap llena, oomd ignora esa preferencia en las unidades de usuario (man systemd.resource-control).
+- `PA_SIN_SLICE=1` lo apaga (lo pone `scripts/test.mjs`). En Windows no hace nada: ahí no hay oomd ni cgroups. Test: `tests/scope.test.ts`; lo real, en un slice temporal, con `TRAMA_PRUEBA_SCOPE=1 node --test tests/scope.test.ts`.
+
 ## Consolas en Windows (medido en el CI de Windows, 2026-11-22)
 
 - Un proceso de consola lanzado con `windowsHide` (SW_HIDE) queda oculto, también con Windows Terminal como terminal por defecto.
