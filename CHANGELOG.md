@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.70
 
 - **Preguntas en la conversación:** cada pregunta queda en el chat, donde se hizo, y se contesta ahí con sus botones. Arriba de la caja, un chip («2 preguntas») te lleva a la siguiente. Con preguntas pendientes, el borrador se achica a unas cuatro líneas para que se siga viendo el chat.
 - **Logos oficiales y nuevo ícono de esfuerzo:** Claude y Gemini van con los colores de su marca y ChatGPT con el color del tema. El esfuerzo se muestra con un dial cuya aguja gira al cambiar de nivel.

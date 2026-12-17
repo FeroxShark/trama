@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.70
 
 - **Questions in the conversation:** each question stays in the chat, where it was asked, and you answer it there with its buttons. Above the composer, a chip (“2 questions”) takes you to the next one. While questions are pending, the draft shrinks to about four lines so the chat stays visible.
 - **Official logos and a new effort icon:** Claude and Gemini use their brand colors, and ChatGPT uses the theme color. Effort is shown as a dial whose needle turns when the level changes.
