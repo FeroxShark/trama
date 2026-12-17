@@ -5,8 +5,7 @@
 - “Hot”: workers sit inside their leader's card, and every chat shows how much cache time it has left.
 - **Update Claude Code right from the notice:** it has its own “Update” button, and if it fails it says why in one line.
 - Sidebar: the search box has the same surface as the other boxes, and the chat order sits on the “Hot” row.
-- **Chat:** the status bar is centered, long drafts scroll inside the composer with attachments above, and the header spans the full width. Phone chats hide the Archive button.
-
+- **Chat:** the status bar is centered and shows the command or file; open, it has a fixed height. Long drafts scroll inside the composer with attachments above, the header spans the full width, and effort menus list the highest level on top. Phone chats hide the Archive button.
 - **Phone chats show up in Trama:** the ones you run with Remote Control appear in their project, with a phone icon, and can be read live, including messages another chat sends them. To write to them, continue on your phone.
 - **Mission: blocks that stay open:** tapping the title or arrow of Your turn, Tasks, Workers, Images or Context leaves it open downward, inside the panel, and the arrow turns; another tap closes it, and it is remembered across restarts. Hovering still shows the card to the side. Tasks read in up to two lines (in the card, up to three).
 

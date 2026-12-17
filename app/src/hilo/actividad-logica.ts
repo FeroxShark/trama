@@ -414,7 +414,7 @@ export function recortarDetalle(s: string, max = MAX_DETALLE_LINEA): string {
 
 /**
  * El detalle útil en gris de la línea de estado compacta (arriba de la caja de escribir):
- * nunca repite «en Bash» ni «en Read», sube la descripción del comando o recorta el comando,
+ * nunca repite «en Bash» ni «en Read», muestra el comando (su descripción va en el tooltip y al abrir),
  * deja sólo el nombre del archivo (la ruta completa queda en el tooltip), muestra qué busca
  * o lo último calculado por `lineaPaso`, y nunca deja ver un secreto.
  */
@@ -453,7 +453,7 @@ export function detalleLinea({
     }
     if (act.tipo === "comando" && hace.nombre === "Bash") {
       const cmd = hace.detalle ? limpiarComando(hace.detalle) : "";
-      const base = ocultarSecretos(desc || cmd);
+      const base = ocultarSecretos(cmd || desc);
       const err = salida?.error && !fallo ? t("hz.c.salioMal") : "";
       const texto = [recortarDetalle(base), err].filter(Boolean).join(" · ");
       const tipBase = ocultarSecretos(desc && cmd && desc !== cmd ? `${desc} · ${cmd}` : base);

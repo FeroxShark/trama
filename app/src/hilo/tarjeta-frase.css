@@ -530,7 +530,7 @@
   color: var(--texto-5);
 }
 .caja-zona > .tv[data-abierto] .tv-cuerpo {
-  max-height: min(32vh, 18rem);
+  height: min(var(--alto-actividad), 32vh);
   padding: var(--esp-1) var(--esp-3) var(--esp-3);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -572,7 +572,7 @@
 
 /* Ancho reservado para el resumen: la acción, el reloj y el detalle cambian sin mover la tarjeta. */
 .caja-zona > .tv:has(.tv-viva) {
-  width: min(100%, calc(var(--esp-8) * 8));
+  width: min(100%, calc(var(--esp-8) * 12));
   margin-inline: auto;
   border-radius: var(--r-cap);
 }

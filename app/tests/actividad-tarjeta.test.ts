@@ -86,7 +86,7 @@ test("corriendo: estado, reloj y detalle útil en un solo botón, plegado por de
   cambiarIdioma("es");
   const html = tarjeta({ hace: bash("tablero lista --abiertas", "Revisando workers y tablero") });
   const fila = /<button[^>]*data-linea-pasos[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "";
-  assert.match(fila, /Corriendo un comando.*aria-live="off".*Revisando workers y tablero/);
+  assert.match(fila, /Corriendo un comando.*aria-live="off".*>tablero lista --abiertas</);
   assert.doesNotMatch(fila, /en Bash|in Bash/);
   assert.match(html, /data-estado="corre"/);
   assert.match(html, /data-clase="comando"/);
@@ -164,11 +164,13 @@ test("el resultado, el comando completo y el modelo con su cuenta quedan disponi
   const datos = { hace, crudo: "npm test\n  --reporter dot", salida: { linea: "12 passing", error: false }, pasos: [leyo("a.ts", 3)], pasosN: 4 };
   const plegada = tarjeta(datos);
   assert.match(sinMarcas(plegada), /Corrió un comando/);
-  assert.match(sinMarcas(plegada), /Probando la barra/);
+  assert.match(sinMarcas(plegada), /npm test --reporter dot/);
+  assert.doesNotMatch(sinMarcas(plegada), /Probando la barra/);
   assert.doesNotMatch(plegada, /tv-cuerpo|12 passing|a\.ts|Opus 5\.5/);
   const abierta = tarjeta({ ...datos, abierto: true });
   assert.match(abierta, /aria-expanded="true"/);
   assert.match(abierta, /class="tv-cuerpo">/);
+  assert.match(abierta, /Probando la barra/);
   assert.match(abierta, /npm test\n  --reporter dot/);
   assert.match(abierta, /a\.ts/);
   assert.match(abierta, /Salida: 12 passing/);
@@ -304,7 +306,7 @@ test("cada acción muestra su propio ícono derecho dentro del anillo, con su co
   assert.match(sinDet, /class="tv-aro gira-arco"/);
 });
 
-test("el detalle en gris sirve: descripción o comando, nombre de archivo, búsqueda, paso anterior y nunca secretos", () => {
+test("el detalle en gris sirve: comando, nombre de archivo, búsqueda, paso anterior y nunca secretos", () => {
   cambiarIdioma("en");
   // Comando sin descripción: muestra el comando limpio, sin "in Bash".
   const cmdSinDesc = tarjeta({ hace: bash("cd /home/ana/trama && npm run check:changed") });
@@ -357,4 +359,12 @@ test("al abrir la línea, los pasos y el detalle actual conservan el mismo color
   const clasesPasos = [...html.matchAll(/<ul class="tv-pasos">([\s\S]*?)<\/ul>/g)]
     .flatMap((u) => [...u[1].matchAll(/class="[^"]*tv-ic[^"]*"[^>]*data-clase="([^"]+)"/g)].map((m) => m[1]));
   assert.deepEqual(clasesPasos, ["leer", "comando", "neutro"]);
+});
+
+test("abierta, la tarjeta mide siempre lo mismo y se desplaza adentro", () => {
+  const css = readFileSync(new URL("../src/hilo/tarjeta-frase.css", import.meta.url), "utf8");
+  const regla = /\.caja-zona > \.tv\[data-abierto\] \.tv-cuerpo \{[^}]*\}/.exec(css)?.[0] ?? "";
+  assert.match(regla, /height: min\(var\(--alto-actividad\), 32vh\);/);
+  assert.match(regla, /overflow-y: auto/);
+  assert.doesNotMatch(regla, /max-height/);
 });
