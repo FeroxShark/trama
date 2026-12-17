@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { caminoDe, configTrama, homeDe, plataformaActual } from "../../rutas.ts";
+import { enScope, SLICE_PA, unidadNueva } from "../../scope.ts";
 import { probar } from "../base/lock.ts";
 import { lanzarSuelto } from "../base/proc.ts";
 import { esPrincipal } from "../base/principal.ts";
@@ -869,7 +870,9 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   delete env[ENV_ID_RESERVADO];
   let lanzado: number | undefined;
   try {
-    lanzado = lanzarSuelto(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { env, log, plat: pa.plat });
+    // En su propio scope (Linux): si al chat que lo lanzó lo matan por memoria, esta corrida sigue. El pid es el mismo.
+    const e = enScope(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { unidad: unidadNueva("pa", ts), slice: SLICE_PA, env, plat: pa.plat });
+    lanzado = lanzarSuelto(e.cmd, e.args, { env, log, plat: pa.plat });
   } catch {
     lanzado = undefined;
   }

@@ -93,7 +93,8 @@ import { parsearModelo as parsearOpencode } from "./opencode.ts";
 import { pedidoDe } from "./cache.ts";
 import { convDe } from "./conv-cache.ts";
 import { guardada, igual, juntar, lecturaDe, oficialDe, type Lectura } from "./uso.ts";
-import { errorT } from "./errores.ts";
+import { errorT, textoT } from "./errores.ts";
+import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
 import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
@@ -121,10 +122,11 @@ const PUENTE_AGY = path.join(import.meta.dirname, `agy-puente${path.extname(impo
 const PUENTE_DSH = path.join(import.meta.dirname, `dsh-puente${path.extname(import.meta.filename)}`);
 /** El puente de un líder de ChatGPT (electron/codex-puente.ts): habla como `claude -p` y por dentro corre `codex exec --json`, un proceso por turno. */
 const PUENTE_CODEX = path.join(import.meta.dirname, `codex-puente${path.extname(import.meta.filename)}`);
+const spawnTal = (file: string, args: string[], op: SpawnOptions): ChildProcess => spawn(file, args, { ...op, windowsHide: true });
 /** `claude` por `resolverClaude` + `paraLanzar` (en Windows un `.cmd` de npm no se lanza directo). */
-const spawnClaude = (args: string[], op: SpawnOptions): ChildProcess => {
+const spawnClaude = (args: string[], op: SpawnOptions, nacer: typeof spawnTal = spawnTal): ChildProcess => {
   const l = paraLanzar(CLAUDE, args);
-  return spawn(l.file, l.args, { ...op, windowsHide: true, ...(l.verbatim ? { windowsVerbatimArguments: true } : {}) });
+  return nacer(l.file, l.args, { ...op, windowsHide: true, ...(l.verbatim ? { windowsVerbatimArguments: true } : {}) });
 };
 const PROYECTOS = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude"), "projects");
 /** Si el interrupt no contesta en esto, SIGINT (en Windows, matar el árbol: más margen, `plazoParar`). */
@@ -768,23 +770,30 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
       ? lineaSistemaLider(plat, terminal, { delegar: true, avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo })
       : lineaSistemaLider(plat, terminal);
   const bin = clase === "gemini" ? "agy" : clase === "dsh" ? "dsh" : clase === "opencode" ? "opencode" : clase === "codex" ? "codex" : path.basename(CLAUDE).replace(/\.(exe|cmd|bat)$/i, "");
+  // En su propio scope de systemd (Linux, scope.ts): si el sistema mata por falta de memoria, cae este chat y no el motor con todos.
+  let unidad: string | null = null;
+  const nacer = (file: string, args: string[], op: SpawnOptions): ChildProcess => {
+    const e = enScope(file, args, { unidad: unidadNueva("chat", g.sid), slice: SLICE_CHATS, antesDe: unidadPropia(".service"), env: op.env ?? process.env, plat });
+    unidad = e.unidad;
+    return spawnTal(e.cmd, e.args, op);
+  };
   const p =
     clase === "codex"
-      ? spawn(
+      ? nacer(
           process.execPath,
           [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
           // Como el de Gemini: el Electron del motor como Node pelado. Codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY).
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: undefined, TRAMA_CODEX_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_CODEX_RELEVO: relevo } },
         )
       : clase === "opencode"
-      ? spawn(
+      ? nacer(
           process.execPath,
           [PUENTE_DSH, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--cwd", base.cwd, ...(g.effort ? ["--effort", g.effort] : [])],
           // Sin las keys de dsh: opencode usa su propio login (el de la persona). El prefacio va por el entorno.
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_DSH_PREFACIO: extra.prefacio ?? "", ...(mcpAcp ? { TRAMA_MCP_ACP: mcpAcp } : {}), ...(relevo ? { TRAMA_DSH_RELEVO: relevo } : {}) } },
         )
       : clase === "dsh"
-      ? spawn(
+      ? nacer(
           process.execPath,
           [PUENTE_DSH, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--cwd", base.cwd],
           // Como el de Gemini: el Electron del motor como Node pelado. dsh no lee CLAUDE.md: el prefacio va por el entorno, y las keys guardadas
@@ -792,13 +801,13 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...conClaves(base.env), ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_DSH_PREFACIO: extra.prefacio ?? "", ...(mcpAcp ? { TRAMA_MCP_ACP: mcpAcp } : {}), ...(relevo ? { TRAMA_DSH_RELEVO: relevo } : {}), ...(extra.dshUrl ? { TRAMA_DSH_URL: extra.dshUrl } : {}) } },
         )
       : clase === "gemini"
-      ? spawn(
+      ? nacer(
           process.execPath,
           [PUENTE_AGY, "--sid", g.sid, "--nombre", g.nombre, "--modelo", idAgy(g.modelo, g.effort), "--cwd", base.cwd],
           // El mismo Electron/Node que el motor, como Node pelado. Agy no lee CLAUDE.md: lo recibe en el prefacio.
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
-      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } });
+      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
   const x: Proc = { p, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
@@ -941,7 +950,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     procs.delete(g.sid);
     // Ya no tiene proceso: no es uno que trama se haya cortado con él vivo (`marcarCortados`).
     delete g.corriendo;
-    const dijo = x.stderr.trim().split("\n").filter(Boolean).slice(-2).join(" · ");
+    const dijo = error === textoT("main.chatSinMemoria") ? "" : x.stderr.trim().split("\n").filter(Boolean).slice(-2).join(" · ");
     // Lo levantó Trama sola al arrancar y se cayó sin contestar: no es un fallo del líder, queda sin proceso pero retomable (escribirle lo relanza).
     if (seMurio && x.arranque) {
       seMurio = false;
@@ -975,7 +984,15 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   };
   // No se pudo ni lanzar (la carpeta ya no está, `claude` no existe): Murió con el motivo, no un líder callado.
   p.on("error", (e) => fin(null, `${bin}: ${e.message}`, !x.adrede));
-  p.on("exit", (code) => fin(code, code ? "" : null, murioProceso(x.adrede, code, code ? "" : null)));
+  p.on("exit", (code, senal) => {
+    const cerrar = (dicho: string | null) => fin(code, code ? "" : dicho, murioProceso(x.adrede, code, code ? "" : null));
+    if (senal !== "SIGKILL" || !unidad || x.adrede) return cerrar(null);
+    // Un SIGKILL que no mandó Trama: si fue el sistema por falta de memoria (systemd lo anota en el scope), el chat lo dice y se puede retomar.
+    void murioPorMemoria(unidad).then((si) => {
+      if (si) log.escribir("aviso", "lider", `${g.sid}: el sistema lo cerró por falta de memoria (${unidad})`);
+      cerrar(si ? textoT("main.chatSinMemoria") : null);
+    });
+  });
   return x;
 }
 

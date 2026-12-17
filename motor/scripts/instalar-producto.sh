@@ -549,6 +549,8 @@ SuccessExitStatus=3
 # Sólo el proceso del motor: los workers que lanza (pa, con setsid) quedan en este cgroup y sobreviven al relanzo.
 KillMode=process
 OOMPolicy=continue
+# systemd-oomd: el motor, último (los chats van en su propio scope, electron/scope.ts).
+ManagedOOMPreference=avoid
 TimeoutStopSec=30
 
 [Install]

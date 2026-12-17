@@ -35,6 +35,8 @@ import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaC
 import { ESTADO } from "./estado.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
+import { textoT } from "./errores.ts";
+import { murioPorMemoria, unidadPropia } from "./scope.ts";
 import { SESIONES } from "./sesiones.ts";
 
 /** El `agy` de verdad: bajo la unidad de systemd el PATH no trae `~/.local/bin` y el binario pelado no se encuentra. */
@@ -413,7 +415,11 @@ function correrAgy(prompt: string, conversacion: string | null, tr: Traductor): 
       ok(v);
     };
     p.on("error", (e) => fin(null, `${path.basename(AGY)}: ${e.message}`));
-    p.on("close", (codigo) => fin(codigo, null));
+    p.on("close", (codigo, senal) => {
+      if (senal !== "SIGKILL" || interrumpido || v.corte || v.bucle || v.exito !== null) return fin(codigo, null);
+      // Lo mató otro: si fue el sistema por falta de memoria (este puente y su hijo comparten el scope del chat, scope.ts), se dice.
+      void murioPorMemoria(unidadPropia(".scope")).then((si) => fin(null, si ? textoT("main.chatSinMemoria") : "agy: SIGKILL"));
+    });
   });
 }
 

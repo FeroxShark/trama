@@ -21,7 +21,7 @@ import { TODOS } from "./panel-tablero-logica";
 import { mensaje } from "../puente";
 import { MODO } from "../modo";
 import { usePedidoSub } from "./contexto-pedido";
-import { t } from "../i18n";
+import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, filaImagenes, imagenesDelChat, inicioMision, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, resumenWorkers, tareaEnCurso, toqueDeshacer, totalEspera, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type RenglonTurno, type Tarea, type Tareas, type Tramo } from "./mision-logica";
 import { enCurso, suscribir } from "../hilo/vivo";
@@ -412,7 +412,7 @@ function Contenido({
   // --- La franja ---
   const marcha = mision.marcha;
   const falloTexto =
-    lider.caido ? (lider.motivo?.trim() || t(lider.caido === "murio" ? "mision.fallo.murio" : "mision.fallo.cerro")) : vivo.fin?.estado === "error" ? (vivo.avisos.flatMap((a) => (a.clase === "error" || a.clase === "salio" ? [a.texto ?? ""] : [])).find(Boolean) ?? t("mision.fallo.turno")) : null;
+    lider.caido ? (textoMain(lider.motivo?.trim() ?? "") || t(lider.caido === "murio" ? "mision.fallo.murio" : "mision.fallo.cerro")) : vivo.fin?.estado === "error" ? (vivo.avisos.flatMap((a) => (a.clase === "error" || a.clase === "salio" ? [textoMain(a.texto ?? "")] : [])).find(Boolean) ?? t("mision.fallo.turno")) : null;
   const estado = estadoMision({ fallo: falloTexto, espera, ocupado: lider.ocupado, marcha, desde: vivo.desde, actividad: lider.actividad, ahora });
   const cache = lider.caido ? null : estadoCache({ modelo: lider.modelo, vence: lider.cache_vence, ahora });
 

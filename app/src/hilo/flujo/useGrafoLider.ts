@@ -7,7 +7,7 @@ import { cacheAplica, cacheSinTtlDe } from "../../../electron/cache";
 import { tareaDe } from "../../barra/piezas";
 import type { EncargoOrquestador } from "../../../electron/orquestador-texto";
 import { fuente } from "../../datos/fuente";
-import { t as tr } from "../../i18n";
+import { t as tr, textoMain } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import { clasificar } from "../actividad-logica";
 import { modeloDe, nombreModelo, useModelosVivos } from "../opciones";
@@ -90,7 +90,7 @@ export function useGrafoLider(params: {
     const ahora = Date.now() * 0.001;
     const grafo = armarGrafo({
       ahora,
-      lider,
+      lider: lider?.motivo ? { ...lider, motivo: textoMain(lider.motivo) } : lider,
       liderNuevo,
       actividadLider,
       contextoLider,

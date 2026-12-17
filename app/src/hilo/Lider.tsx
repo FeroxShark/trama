@@ -45,7 +45,7 @@ import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
 import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
-import { idioma, t as tr } from "../i18n";
+import { idioma, t as tr, textoMain } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { useIdioma } from "../i18n/react";
 import { contextoGasto, GastoSubagentesCtx, useGastoSubagentes } from "./gasto-sub";
@@ -1705,7 +1705,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
             <CacheSinTtl modelo={l.modelo} />
           ) : null}
           {l.subagentes ? <ChipSubagentes n={l.subagentes} clave={l.id} /> : null}
-          {l.caido ? <Tooltip texto={l.motivo}><span tabIndex={l.motivo ? 0 : undefined} className={l.caido === "murio" ? "c-fallo" : "tenue"}>{tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado")}</span></Tooltip> : null}
+          {l.caido ? <Tooltip texto={l.motivo && textoMain(l.motivo)}><span tabIndex={l.motivo ? 0 : undefined} className={l.caido === "murio" ? "c-fallo" : "tenue"}>{tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado")}</span></Tooltip> : null}
         </div>
       ) : null}
       <div
@@ -2108,8 +2108,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
           </div>
         ) : l?.caido ? (
           <div className="caja lider-ajeno" data-caido={l.caido}>
-            <Tooltip texto={l.motivo}>
-              <span tabIndex={l.motivo ? 0 : undefined}>{tr(noRetoma ? NO_RETOMA[noRetoma] : l.caido === "murio" ? (l.otraCuenta ? "lider.otraCuenta" : "lider.caidoMurio") : "lider.caidoCerro")}</span>
+            <Tooltip texto={l.motivo && textoMain(l.motivo)}>
+              <span tabIndex={l.motivo ? 0 : undefined}>{tr(noRetoma ? NO_RETOMA[noRetoma] : l.caido === "murio" ? (l.otraCuenta ? "lider.otraCuenta" : l.motivo?.includes("main.chatSinMemoria") ? "lider.caidoMemoria" : "lider.caidoMurio") : "lider.caidoCerro")}</span>
             </Tooltip>
             <span className="esp" />
             {/* Sólo se retoma lo que murió: lo que cerró normalmente no se ofrece. */}

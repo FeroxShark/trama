@@ -31,9 +31,14 @@ RestartSec=500ms
 # 3 = ya había un motor escuchando en el socket (el candado es el socket): no se insiste.
 RestartPreventExitStatus=3
 SuccessExitStatus=3
-# Sólo el proceso del motor. Los workers que lanzan los líderes (`pa`, con setsid) quedan en este cgroup:
-# con el default (control-group) cada relanzo del motor los mataría a todos.
+# Sólo el proceso del motor. Los chats y los workers tienen su propio scope, pero si no se pudo crear quedan en este
+# cgroup: con el default (control-group) cada relanzo del motor los mataría a todos.
 KillMode=process
+# Si el kernel mata a un proceso de acá por memoria, el motor sigue (el default, stop, bajaba la unidad entera).
+OOMPolicy=continue
+# systemd-oomd mata cgroups enteros. Los chats y los `pa --async` van en su propio scope (electron/scope.ts), y acá se le
+# pide que deje al motor para el final. En una unidad de usuario vale sólo por presión de memoria, no por swap llena (man systemd.resource-control).
+ManagedOOMPreference=avoid
 # Con SIGTERM el motor guarda lo leído, cierra a los líderes (tope 10 s) y sale.
 TimeoutStopSec=30
 

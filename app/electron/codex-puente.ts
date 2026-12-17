@@ -32,6 +32,8 @@ import { ESTADO } from "./estado.ts";
 import { avancesVivoGuardado, notaCompactarGuardado, orquestacionGuardada } from "./modelos-config.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
+import { textoT } from "./errores.ts";
+import { murioPorMemoria, unidadPropia } from "./scope.ts";
 import { SESIONES } from "./sesiones.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
 
@@ -347,7 +349,11 @@ function correrCodex(prompt: string, thread: string | null, imagenes: string[], 
       ok(v);
     };
     p.on("error", (e) => fin(null, `${path.basename(CODEX)}: ${e.message}`));
-    p.on("close", (codigo) => fin(codigo, null));
+    p.on("close", (codigo, senal) => {
+      if (senal !== "SIGKILL" || interrumpido) return fin(codigo, null);
+      // Lo mató otro: si fue el sistema por falta de memoria (este puente y su hijo comparten el scope del chat, scope.ts), se dice.
+      void murioPorMemoria(unidadPropia(".scope")).then((si) => fin(null, si ? textoT("main.chatSinMemoria") : "codex: SIGKILL"));
+    });
   });
 }
 

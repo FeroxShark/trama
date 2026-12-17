@@ -18,6 +18,7 @@ import { entornoLider } from "./lider-arma.ts";
 import { claseDeModelo, idAgy, modeloAgy, partirGemini } from "./modelos-config.ts";
 import { reglaDeExcluir, familiaClaude } from "./reparto-claude.ts";
 import { hijoEnGrupo, matarArbol } from "./procesos.ts";
+import { enScope, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { plataformaActual, type Plataforma } from "./rutas.ts";
 import { LectorAgy, LectorClaude, LectorCodex, type Avance } from "./revision-flujo.ts";
 import { mensajeParaLider, parsearRevision, PLAN_MAX, promptRevisor, sinComillas, type ArchivoAdjunto, type RevisionVista } from "./revision-plan-texto.ts";
@@ -194,7 +195,9 @@ type Salida = { rc: number | null; out: string; err: string };
 export function ejecutar(file: string, args: string[], opc: { cwd: string; env: NodeJS.ProcessEnv; stdin: string; verbatim: boolean; espera: number; señal: AbortSignal; linea?: (l: string) => void; quien: string; matarArbol?: typeof matarArbol; graciaMs?: number }): Promise<Salida> {
   return new Promise((ok, no) => {
     if (opc.señal.aborted) return no(errorT("main.revisionCancelada"));
-    const p = spawn(file, args, { cwd: opc.cwd, env: opc.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, windowsVerbatimArguments: opc.verbatim, detached: hijoEnGrupo() });
+    // Su propio scope (Linux): un revisor que se come la memoria no se lleva al motor.
+    const e = enScope(file, args, { unidad: unidadNueva("revision"), slice: SLICE_CHATS, antesDe: unidadPropia(".service"), env: opc.env });
+    const p = spawn(e.cmd, e.args, { cwd: opc.cwd, env: opc.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, windowsVerbatimArguments: opc.verbatim, detached: hijoEnGrupo() });
     let out = "";
     let err = "";
     let resto = "";
