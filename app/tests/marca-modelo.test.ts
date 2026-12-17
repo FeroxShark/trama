@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BARRITAS, fabricanteDe, llenasDe, marcaModelo } from "../src/ui/marca-modelo.ts";
+import { fabricanteDe, llenasDe, marcaModelo } from "../src/ui/marca-modelo.ts";
 
-test("marcaModelo: fabricante, nombre corto y barritas de un Claude", () => {
+test("marcaModelo: fabricante, nombre corto y nivel de un Claude", () => {
   assert.deepEqual(marcaModelo("claude-fable-5-2", "xhigh"), { fabricante: "anthropic", nombre: "Fable 5.2", esfuerzo: "xhigh", llenas: 4 });
   assert.deepEqual(marcaModelo("claude-opus-5-5", "high"), { fabricante: "anthropic", nombre: "Opus 5.5", esfuerzo: "high", llenas: 3 });
   assert.deepEqual(marcaModelo("claude-sonnet-5-5[1m]", "medium"), { fabricante: "anthropic", nombre: "Sonnet 5.5", esfuerzo: "medium", llenas: 2 });
   assert.deepEqual(marcaModelo("claude-haiku-5-5", "low"), { fabricante: "anthropic", nombre: "Haiku 5.5", esfuerzo: "low", llenas: 1 });
 });
 
-test("marcaModelo: max llena las cuatro y conserva la palabra", () => {
+test("marcaModelo: max tiene índice cinco y conserva la palabra", () => {
   const m = marcaModelo("claude-opus-5-5", "max")!;
-  assert.equal(m.llenas, BARRITAS);
+  assert.equal(m.llenas, 5);
   assert.equal(m.esfuerzo, "max");
 });
 
@@ -35,7 +35,7 @@ test("marcaModelo: sin fabricante conocido (local, gratuito) lleva el ícono gen
   assert.equal(fabricanteDe(""), "generico");
 });
 
-test("marcaModelo: sin esfuerzo conocido va sin barritas ni palabra", () => {
+test("marcaModelo: sin esfuerzo conocido va sin ícono ni palabra", () => {
   for (const effort of [null, undefined, "", "-", "off", "ultra", "raro"]) {
     const m = marcaModelo("claude-opus-5-5", effort)!;
     assert.equal(m.llenas, 0, String(effort));
@@ -50,7 +50,7 @@ test("marcaModelo: sin modelo no hay marca", () => {
   assert.equal(marcaModelo(undefined), null);
 });
 
-test("llenasDe: low 1, medium 2, high 3, xhigh 4, max 4", () => {
-  assert.deepEqual(["low", "medium", "high", "xhigh", "max"].map(llenasDe), [1, 2, 3, 4, 4]);
+test("llenasDe: low 1, medium 2, high 3, xhigh 4, max 5", () => {
+  assert.deepEqual(["low", "medium", "high", "xhigh", "max"].map(llenasDe), [1, 2, 3, 4, 5]);
   assert.equal(llenasDe(null), 0);
 });

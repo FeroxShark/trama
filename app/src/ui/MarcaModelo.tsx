@@ -1,10 +1,7 @@
-// La marca única de un modelo, igual en toda la app: logo del fabricante, nombre corto, cuatro barritas de esfuerzo y la palabra del esfuerzo.
-// Dos tamaños: `compacto` (filas de la lista, líneas de actividad) y `normal` (cabecera, compositor). El esfuerzo nunca se lee sólo por las
-// barritas: la palabra va al lado y, en el compacto cuando no entra, queda en el tooltip y en el `aria-label`. Las barritas tienen ancho fijo.
-// La lógica (fabricante, nombre, barritas llenas) es de `marca-modelo.ts`; el CSS, de `marca-modelo-estilos.css`.
+// Logo, nombre corto, ícono y palabra del esfuerzo. En tamaño compacto, si la palabra no entra, queda en el tooltip y el aria-label.
 import { Logo } from "../hilo/Logos";
 import { t } from "../i18n";
-import { BARRITAS, marcaModelo, type Fabricante } from "./marca-modelo";
+import { marcaModelo, type Fabricante } from "./marca-modelo";
 import "./marca-modelo-estilos.css";
 
 const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", generico: "local" } as const satisfies Record<Fabricante, string>;
@@ -12,7 +9,7 @@ const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", ag
 type Props = {
   /** El id del modelo (o su nombre): de ahí salen el fabricante y el nombre corto. */
   modelo: string | null | undefined;
-  /** El esfuerzo; si el id ya lo trae (Codex, Gemini), manda el del id. Sin uno conocido la marca va sin barritas ni palabra. */
+  /** El esfuerzo; si el id ya lo trae (Codex, Gemini), manda el del id. Sin uno conocido la marca va sin ícono ni palabra. */
   effort?: string | null;
   /** El nombre a escribir si el id no alcanza (un modelo local con nombre propio); por defecto, el corto de `modeloCorto`. */
   nombre?: string;
@@ -24,14 +21,17 @@ type Props = {
   className?: string;
 };
 
-/** Las cuatro barritas, que suben de a una; llenas las primeras `llenas`. Siempre ocupan lo mismo. */
-export function Barritas({ llenas }: { llenas: number }) {
+// El arco queda fijo y la aguja señala cinco posiciones, de izquierda a derecha.
+export function IconoEsfuerzo({ llenas }: { llenas: number }) {
   return (
-    <span className="mm-barras" aria-hidden="true">
-      {Array.from({ length: BARRITAS }, (_, k) => (
-        <i key={k} data-on={k < llenas ? "" : undefined} />
-      ))}
-    </span>
+    <svg className="mm-esfuerzo" aria-hidden="true" viewBox="0 0 14 14">
+      {llenas > 0 && (
+        <g fill="none" stroke="currentColor" strokeLinecap="round">
+          <path d="M2.15 9.86a5.25 5.25 0 1 1 9.7 0" strokeWidth="1.4" />
+          <path className="mm-aguja" d="M7 8V4.9" strokeWidth="1.8" style={{ rotate: `${(llenas - 3) * 54}deg` }} />
+        </g>
+      )}
+    </svg>
   );
 }
 
@@ -65,7 +65,7 @@ export function MarcaModelo({ modelo, effort, tam = "normal", parte = "todo", no
       ) : null}
       {parte !== "logo" && m.esfuerzo ? (
         <>
-          <Barritas llenas={m.llenas} />
+          <IconoEsfuerzo llenas={m.llenas} />
           <span className="mm-palabra" aria-hidden="true">
             {m.esfuerzo}
           </span>

@@ -617,7 +617,7 @@ body .menu.esf-pop {
   .hilo .caja .barra-selectores .pbtn {
     padding-inline: var(--esp-1-5);
   }
-  .barra-selectores .esf-chip .mm-barras {
+  .barra-selectores .esf-chip .mm-esfuerzo {
     display: none;
   }
 }

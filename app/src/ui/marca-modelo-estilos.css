@@ -1,4 +1,4 @@
-/* La marca única de un modelo (MarcaModelo.tsx): logo, nombre corto, cuatro barritas de esfuerzo y la palabra. Sólo tokens que ya existen. */
+/* La marca única de un modelo (MarcaModelo.tsx): logo, nombre corto, ícono de esfuerzo y la palabra. Sólo tokens que ya existen. */
 .marca-modelo {
   display: inline-flex;
   min-width: 0;
@@ -34,36 +34,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Cuatro barritas de ancho fijo (4 × 2 px y 3 huecos de 1 px): el nivel cambia cuántas están llenas, nunca cuánto ocupa el renglón. */
-.mm-barras {
-  display: inline-grid;
+.mm-esfuerzo {
+  width: var(--esp-3-5);
+  height: var(--esp-3-5);
   flex: none;
-  grid-template-columns: repeat(4, 2px);
-  gap: 1px;
-  align-items: end;
-  width: 11px;
-  height: 0.625rem;
 }
-.mm-barras i {
-  display: block;
-  border-radius: 1px;
-  background: currentcolor;
-  opacity: 0.22;
+.mm-aguja {
+  transform-origin: 7px 8px;
 }
-.mm-barras i:nth-child(1) {
-  height: 0.25rem;
-}
-.mm-barras i:nth-child(2) {
-  height: 0.375rem;
-}
-.mm-barras i:nth-child(3) {
-  height: 0.5rem;
-}
-.mm-barras i:nth-child(4) {
-  height: 0.625rem;
-}
-.mm-barras i[data-on] {
-  opacity: 0.9;
+@media (prefers-reduced-motion: no-preference) {
+  .mm-aguja {
+    transition: rotate var(--t-snappy) ease-out;
+  }
 }
 .mm-palabra {
   flex: none;

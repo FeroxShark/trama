@@ -1,8 +1,8 @@
-// El esfuerzo de un líder en la barra de la caja: una cápsula («▂▄▆ high») que con un clic abre un menú corto con los niveles que el modelo
+// El esfuerzo de un líder en la barra de la caja: una cápsula («high») que con un clic abre un menú corto con los niveles que el modelo
 // permite (el actual con tilde y palabra), y debajo Ultracode (a la izquierda) y Fast (a la derecha). Flechas recorren, Enter elige, Esc cierra; la
 // rueda sobre la cápsula sube o baja el nivel sin abrir. Sin niveles no se dibuja. Lo puro del menú (filas, foco) está en `esfuerzo-menu.ts`
 // (`tests/esfuerzo-menu.test.ts`); el de la rueda, en `electron/esfuerzo-extras.ts` (`tests/esfuerzo-extras.test.ts`).
-import { Barritas } from "../ui/MarcaModelo";
+import { IconoEsfuerzo } from "../ui/MarcaModelo";
 import { llenasDe } from "../ui/marca-modelo";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -173,7 +173,7 @@ export function Esfuerzo({ niveles, valor, alElegir, pendiente, ultracode = fals
           }
         }}
       >
-        <Barritas llenas={llenasDe(nivel)} />
+        <IconoEsfuerzo llenas={llenasDe(nivel)} />
         <span className="esf-chip-n">{nivel}</span>
         {ultracode ? <Workflow className="esf-chip-ex" size={12} strokeWidth={2} aria-hidden="true" /> : null}
         {fast ? <Zap className="esf-chip-ex" size={12} strokeWidth={2} aria-hidden="true" /> : null}
@@ -194,7 +194,7 @@ export function Esfuerzo({ niveles, valor, alElegir, pendiente, ultracode = fals
                   {filas.map((f) => (
                     <button key={f.id} type="button" role="option" className="op esf-fila" tabIndex={-1} aria-selected={f.actual} data-nivel-esf={f.id} onClick={() => elegir(f.id)}>
                       <span className="on1">
-                        <Barritas llenas={f.llenas} />
+                        <IconoEsfuerzo llenas={f.llenas} />
                         <span className="on-n">{f.nombre}</span>
                       </span>
                       {f.desc ? <span className="md">{f.desc}</span> : null}

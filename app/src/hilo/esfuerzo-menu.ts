@@ -11,7 +11,7 @@ export type FilaEsfuerzo = {
   nombre: string;
   /** Una frase corta de para qué sirve; vacía si no hay. */
   desc: string;
-  /** Barritas llenas de 0 a 4. */
+  /** Índice del nivel, de 0 a 5. */
   llenas: number;
   /** Es el nivel puesto: lleva tilde y `aria-selected`. */
   actual: boolean;

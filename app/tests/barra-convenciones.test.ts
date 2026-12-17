@@ -166,11 +166,11 @@ test("el rayito en Codex y Gemini: señal informativa sin vencimiento inventado 
   assert.equal(es["cache.geminiTip"].length > 0 && en["cache.geminiTip"].length > 0, true);
 });
 
-test("la marca única del modelo (logo, nombre, barritas y esfuerzo) va en cada worker y en el líder, sin caja ni figuras de color", () => {
+test("la marca única del modelo (logo, nombre, dial y esfuerzo) va en cada worker y en el líder, sin caja ni figuras de color", () => {
   const w = pintaFila(hilo("trabajando", { modelo: "claude-sonnet-5-5", effort: "high" }));
   assert.match(w, /data-chip-mod[^>]*><span class="marca-modelo" data-tam="compacto"[^>]*role="img" aria-label="Sonnet 5\.5, esfuerzo high" data-tip="Sonnet 5\.5, esfuerzo high"/);
   assert.match(w, /<span class="mm-nombre" aria-hidden="true">Sonnet 5\.5<\/span>.*<span class="mm-palabra" aria-hidden="true">high<\/span>/);
-  assert.equal((w.match(/<i data-on=""><\/i>/g) ?? []).length, 3, "high llena tres de las cuatro barritas");
+  assert.match(w, /class="mm-aguja"[^>]*style="rotate:0deg"/, "high deja la aguja del dial en el medio");
   assert.match(pintaFila(hilo("listo")), /data-chip-mod/);
   assert.match(pintaLider(lider()), /aria-label="Opus 5\.5, esfuerzo high"/);
   assert.doesNotMatch(pintaLider(lider({ modelo: null })), /data-chip-mod/);

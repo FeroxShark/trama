@@ -638,7 +638,8 @@ try {
     await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][aria-selected="true"][data-nivel-esf="high"]'), "menú con foco"),
     "el esfuerzo abre el menú de niveles con el foco en high (el puesto)",
   );
-  await tecla("ArrowUp");
+  // El menú pone el nivel más alto arriba (Max): medium queda debajo de high.
+  await tecla("ArrowDown");
   ok(await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][data-nivel-esf="medium"]'), "foco en medium"), "la flecha recorre los niveles");
   await tecla("Enter");
   ok(await hasta((z) => !document.querySelector(".esf-pop") && document.querySelectorAll(`${z} .pick > .pbtn`)[1].textContent === "medium", "esfuerzo medium", zonaLider), "Enter elige medium (Sonnet) y cierra el menú");
