@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.71
 
 - **Phone layout like a real app:** the list uses the full width, with counters and projects on top and usage, board and settings in a row within thumb reach. In a chat, the title fits on one line, the model name is never cut, and the composer stays inside the screen at 360 px. Stats no longer cuts its sections.
 

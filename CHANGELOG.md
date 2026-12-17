@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.71
 
 - **Celular con forma de app:** la lista ocupa todo el ancho, con los contadores y los proyectos arriba y los cupos, el tablero y los ajustes en una fila al alcance del pulgar. En el chat, el título entra en un renglón, el modelo se lee entero y la caja de escribir no se sale a 360 px. Estadísticas ya no corta sus secciones.
 
