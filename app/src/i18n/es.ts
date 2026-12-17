@@ -90,6 +90,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "calientes.corriendo": "Corriendo",
   "calientes.tibia": "Tibia · quedan {t}",
   "calientes.enfriada": "Se enfrió",
+  "calientes.cache": "Caché restante",
   "calientes.quedanMin": "{m} min",
   "calientes.quedanHoras": "{h} h {m} min",
   "calientes.quedanPoco": "menos de 1 min",

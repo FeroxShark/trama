@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- «Calientes»: los workers van adentro de la tarjeta de su líder, y cada chat muestra cuánto le queda de caché.
 - **Actualizar Claude Code se hace desde el aviso:** tiene su botón «Actualizar», y si falla dice en una línea por qué.
 - Barra: el buscador tiene la misma superficie que las otras cajas, y el orden de los chats va en el renglón de «Calientes».
 - **Los chats del celular se ven en Trama:** los que manejás con Remote Control salen en su proyecto, con un ícono de celular, y se leen en vivo, también los mensajes que les manda otro chat. Para escribirles, seguís desde el celular.

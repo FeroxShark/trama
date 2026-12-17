@@ -7,6 +7,7 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
+import { cacheAplica } from "../../electron/cache";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -62,15 +63,40 @@ export function useVencimiento(lideres: readonly Lider[]): number {
   return tic;
 }
 
+/** «55 min», «1 h 5 min» o «menos de 1 min» (`r` en segundos, positivo). */
+const textoQueda = (r: number) => {
+  const { h, m } = quedan(r);
+  return h > 0 ? tr("calientes.quedanHoras", { h, m }) : m > 0 ? tr("calientes.quedanMin", { m }) : tr("calientes.quedanPoco");
+};
+
+/** Lo que le queda al caché de un chat que espera o corre: el estado ya dice otra cosa, así que el tiempo va aparte. */
+const pintorQueda =
+  (vence: number): Pintor =>
+  (a) => {
+    const r = vence - a;
+    return r <= 0 ? { texto: tr("calientes.enfriada"), en: Infinity } : { texto: textoQueda(r), en: r < 60 ? r : r % 60 || 60 };
+  };
+
+/** El rayito con lo que queda de caché. Sin vencimiento (un motor que no lo informa) no hay dato y no se dibuja nada. */
+function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: number | null | undefined }) {
+  const pintor = useMemo(() => (vence != null && cacheAplica(modelo) ? pintorQueda(vence) : null), [modelo, vence]);
+  if (!pintor) return null;
+  return (
+    <span className="cal-queda" data-tip={tr("calientes.cache")}>
+      <Zap size={12} strokeWidth={2} aria-hidden="true" />
+      <span className="sr-only">{tr("calientes.cache")}</span>
+      <Reloj pintor={pintor} />
+    </span>
+  );
+}
+
 /** «Tibia · quedan 55 min»: lo escribe el reloj compartido (un tic no re-renderiza el bloque). */
 const pintorTibia =
   (vence: number): Pintor =>
   (a) => {
     const r = vence - a;
     if (r <= 0) return { texto: tr("calientes.enfriada"), en: Infinity };
-    const { h, m } = quedan(r);
-    const t = h > 0 ? tr("calientes.quedanHoras", { h, m }) : m > 0 ? tr("calientes.quedanMin", { m }) : tr("calientes.quedanPoco");
-    return { texto: tr("calientes.tibia", { t }), en: r < 60 ? r : r % 60 || 60 };
+    return { texto: tr("calientes.tibia", { t: textoQueda(r) }), en: r < 60 ? r : r % 60 || 60 };
   };
 
 const pintorReciente =
@@ -149,6 +175,7 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
           <span className="cal-proy">{nombre}</span>
           {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
           {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
+          <Queda modelo={h.modelo} vence={h.cache_vence} />
         </span>
         {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
       </button>
@@ -219,6 +246,8 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
               <IcCelular size={14} strokeWidth={1.8} aria-hidden />
             </span>
           ) : null}
+          {/* Tibio ya lo dice arriba, junto al estado. */}
+          {c.estado === "tibia" ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
         </span>
       </button>
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />

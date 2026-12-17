@@ -48,10 +48,12 @@
   flex: 1;
   min-width: 0;
 }
+/* Hasta dos líneas: con la barra angosta no se pierde la versión. */
 .riel-avisos .ra-lin .avc-etq {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .avc-ya {
   flex: none;

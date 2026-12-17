@@ -40,7 +40,9 @@
   gap: var(--esp-1-5);
 }
 
-/* El chat y el pozo son hermanos: la selección tiñe sólo el botón que se abrió. */
+/* Un líder y sus workers son UNA tarjeta: la superficie y el borde son del `li`, y adentro van el botón del chat y, tras una línea, los
+   workers, con el ícono en la misma columna que el título. Elegido el líder, se tiñe la tarjeta. El chat suelto no tiene workers y conserva
+   su botón-isla. */
 .cal-isla {
   display: flex;
   flex-direction: column;
@@ -77,6 +79,30 @@
 .cal-wbtn:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: -2px;
+}
+
+.cal-isla:not(.cal-suelta) {
+  gap: 0;
+  overflow: clip;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  box-shadow: var(--isla-luz);
+}
+.cal-isla:not(.cal-suelta):has(> .isla-elegida) {
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+}
+.cal-isla:not(.cal-suelta) > .cal-abrir {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .cal-isla:not(.cal-suelta) > .cal-abrir:is(.isla, .isla-elegida):hover {
+    background-color: color-mix(in srgb, var(--texto) 6%, transparent);
+  }
 }
 
 /* Renglón 1: el título completo y, a la derecha, el estado con ícono y palabra. */
@@ -118,9 +144,10 @@
   color: var(--texto-2);
 }
 
-/* Renglón 2: el logo del proyecto, su nombre y la marca del modelo. */
+/* Renglón 2: el logo del proyecto, su nombre, la marca del modelo y, a la derecha, lo que queda de caché (con la barra angosta baja de línea). */
 .cal-r2 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-1-5);
   min-width: 0;
@@ -142,7 +169,51 @@
   flex: none;
 }
 
-/* La sangría vincula el pozo con el chat. El borde queda quieto al entrar con el puntero o el teclado. */
+.cal-queda {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-left: auto;
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Los workers adentro de la tarjeta de su líder: sin caja propia, separados por una línea. */
+.cal-isla > .cal-workers.pozo {
+  margin: 0;
+  padding: var(--esp-1) var(--esp-1) var(--esp-1-5);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cal-isla > .cal-workers::before {
+  content: "";
+  margin: 0 calc(var(--esp-3) - var(--esp-1)) var(--esp-1);
+  border-top: 1px solid var(--contorno-isla);
+}
+.cal-isla > .cal-workers .cal-wtog {
+  padding-inline: calc(var(--esp-3) - var(--esp-1));
+}
+.cal-isla > .cal-workers .cal-wlista {
+  gap: var(--esp-0-5);
+}
+.cal-isla > .cal-workers .cal-wbtn:not([data-activa], [data-cursor]) {
+  background-color: transparent;
+  box-shadow: none;
+}
+.cal-isla > .cal-workers .cal-wbtn {
+  padding-inline: calc(var(--esp-3) - var(--esp-1));
+}
+@media (hover: hover) {
+  .cal-isla > .cal-workers .cal-wbtn:not([data-activa]):hover {
+    background-color: var(--control-realce);
+  }
+}
+
+/* El pozo de «Anteriores» (ListaPlana.tsx). La sangría lo vincula con el chat. El borde queda quieto al entrar con el puntero o el teclado. */
 .cal-workers.pozo {
   display: flex;
   min-width: 0;

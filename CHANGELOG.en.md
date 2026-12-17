@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- “Hot”: workers sit inside their leader's card, and every chat shows how much cache time it has left.
 - **Update Claude Code right from the notice:** it has its own “Update” button, and if it fails it says why in one line.
 - Sidebar: the search box has the same surface as the other boxes, and the chat order sits on the “Hot” row.
 - **Phone chats show up in Trama:** the ones you run with Remote Control appear in their project, with a phone icon, and can be read live, including messages another chat sends them. To write to them, continue on your phone.

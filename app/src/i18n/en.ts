@@ -93,6 +93,7 @@ export const en = {
   "calientes.corriendo": "Running",
   "calientes.tibia": "Warm · {t} left",
   "calientes.enfriada": "Cooled off",
+  "calientes.cache": "Cache left",
   "calientes.quedanMin": "{m} min",
   "calientes.quedanHoras": "{h} h {m} min",
   "calientes.quedanPoco": "under 1 min",
