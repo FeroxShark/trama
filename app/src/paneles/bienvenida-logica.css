@@ -256,3 +256,46 @@
     animation: none;
   }
 }
+
+/* Paso «Modelos automáticos»: la key de Artificial Analysis, opcional, en su propia tarjeta (AjustesWorkersAA.tsx, modo `bienvenida`).
+   Los estados llevan ícono y palabra; a 412 px el campo y su botón bajan en renglones (`.pn-nuevo` ya envuelve). */
+.wk-aa.bv-aa {
+  gap: var(--esp-2);
+  padding: var(--esp-4);
+}
+.bv-aa-t {
+  margin: 0;
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+.bv-aa-d {
+  margin: 0;
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.bv-aa .dsh-clave {
+  margin-bottom: 0;
+}
+.bv-aa .wk-aa-estado {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+.bv-aa .wk-aa-enlace {
+  display: inline-block;
+  padding-block: var(--esp-1);
+}
+.bv-aa .wk-aa-enlace:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+@media (pointer: coarse) {
+  .bv-aa .wk-aa-enlace {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
+}

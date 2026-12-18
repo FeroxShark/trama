@@ -20,6 +20,7 @@ import type { ResultadoDeteccion } from "../../electron/locales-deteccion";
 import { cuentasDe, AgregarCuenta, CuentaFila, useCuentas } from "./CuentasVarias";
 import { UmbralCompactar } from "./UmbralCompactar";
 import { CuerpoMaquinas, useMaquinas } from "./Maquinas";
+import { ClaveArtificialAnalysis } from "./AjustesWorkersAA";
 import {
   automaticoPrendido,
   COMPACTACION_SUGERIDA,
@@ -108,7 +109,7 @@ function Dialogo() {
     ]).then(([modelos, ajustes, remoto, cuentas]) => {
       if (!vivo) return;
       setD({ modelos, ajustes, remoto, cuentas });
-      const ya = pasosVisibles(remoto?.editable === true).indexOf(MODO.captura === "bienvenida" ? (MODO.variante as Paso) : "idioma");
+      const ya = pasosVisibles(remoto?.editable === true).indexOf(MODO.captura === "bienvenida" ? (MODO.variante?.replace(/-.*/, "") as Paso) : "idioma");
       if (ya > 0) setI(ya);
     });
     return () => void (vivo = false);
@@ -420,6 +421,9 @@ function PasoAutomatico({ ctx }: { ctx: Ctx }) {
         <FilaAjuste titulo={<span id="bv-auto">{t("bv.autoFila")}</span>} detalle={t("bv.autoFilaD")}>
           <Interruptor activo={on} alCambiar={setOn} aria-labelledby="bv-auto" disabled={!!fallo} />
         </FilaAjuste>
+      </Tarjeta>
+      <Tarjeta>
+        <ClaveArtificialAnalysis bienvenida medida={false} alActualizar={() => undefined} />
       </Tarjeta>
       <Pie nav={ctx.nav} guarda alPrimario={() => void correr(() => ctx.guardarModelos({ reparto: on ? "auto" : "fijo" }))} ocupado={ocupado} error={error ?? fallo} deshabilitado={!!fallo} />
     </Hoja>

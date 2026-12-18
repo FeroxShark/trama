@@ -10,8 +10,11 @@ import { mensaje } from "../puente";
 import { Boton } from "../ui/componentes";
 import { Info, Pastilla } from "../ui/apoyo";
 import { CampoClave, Estado } from "./AjustesDsh";
+import { situacionAA } from "./bienvenida-pasos";
 
 export const URL_ARTIFICIAL_ANALYSIS = "https://artificialanalysis.ai";
+/** Dónde se saca una key gratis (la página de la API de Artificial Analysis). */
+export const URL_KEY_ARTIFICIAL_ANALYSIS = "https://artificialanalysis.ai/api-reference";
 
 /** «Datos: Artificial Analysis» con el enlace: va donde se muestran los números. */
 export function AtribucionAA() {
@@ -36,8 +39,12 @@ export function fraseFalloAA(r: Extract<ResultadoAA, { ok: false }>): string {
   }
 }
 
-/** `medida`: los números de la tabla ya salen de Artificial Analysis (con clave propia o de la foto que trae Trama). */
-export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar: () => void; medida: boolean }) {
+/**
+ * `medida`: los números de la tabla ya salen de Artificial Analysis (con clave propia o de la foto que trae Trama).
+ * `bienvenida`: la versión del primer arranque (paso «Modelos automáticos»): sin pastilla ni botones de probar; al guardar la key la
+ * prueba sola y lo dice ahí mismo. Una key mala no frena nada: la guarda igual y se puede reemplazar, borrar o seguir.
+ */
+export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = false }: { alActualizar: () => void; medida: boolean; bienvenida?: boolean }) {
   const [e, setE] = useState<EstadoAA | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [bajando, setBajando] = useState<"probar" | "actualizar" | null>(null);
@@ -55,8 +62,15 @@ export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar
     vivo.current = true;
     return () => void (vivo.current = false);
   }, []);
+  // Bienvenida: una key que ya estaba puesta y sin datos todavía se prueba sola al abrir el paso, para decir ahí mismo si sirve.
+  const probadaAlAbrir = useRef(false);
   const mirar = useCallback(() => fuentePaneles.estadoAA().then((x) => vivo.current && setE(x), () => undefined), []);
   useEffect(() => void mirar(), [mirar]);
+  useEffect(() => {
+    if (!bienvenida || probadaAlAbrir.current || !e?.hayClave || e.fecha || e.soloPc) return;
+    probadaAlAbrir.current = true;
+    void bajar("probar");
+  });
 
   const guardar = async (valor: string | null): Promise<boolean> => {
     setOcupado(true);
@@ -64,6 +78,7 @@ export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar
     try {
       await fuentePaneles.claveDsh("ARTIFICIAL_ANALYSIS_API_KEY", valor);
       await mirar();
+      if (bienvenida && valor !== null && !e?.soloPc) void bajar("probar");
       return true;
     } catch (x) {
       if (vivo.current) setRes({ ok: false, tipo: "red", detalle: mensaje(x) });
@@ -89,6 +104,53 @@ export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar
   };
 
   const fecha = e?.fecha ? new Date(e.fecha).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) : null;
+  // Lo que pasó con la key: el rechazo, el resultado de la prueba, o lo que ya hay bajado.
+  const estado = (
+    <span role="status" className="wk-aa-estado">
+      {rechazo ? (
+        <Estado ok={false} texto={rechazo} />
+      ) : bienvenida && bajando ? (
+        <span className="mdl-estado">{t("ajustes.aaProbando")}</span>
+      ) : res ? (
+        res.ok ? <Estado ok texto={t("ajustes.aaProbadaOk", { n: res.modelos })} /> : <Estado ok={false} texto={fraseFalloAA(res)} />
+      ) : e?.fecha ? (
+        <Estado ok texto={t("ajustes.aaAlDia", { n: e.modelos, fecha: fecha ?? "" })} />
+      ) : (
+        <span className="mdl-estado">{t("ajustes.aaSinDatos")}</span>
+      )}
+    </span>
+  );
+  if (bienvenida) {
+    const sit = situacionAA(e, res, rechazo, bajando !== null);
+    return (
+      <div className="wk-aa bv-aa" data-aa ref={caja}>
+        <h3 className="bv-aa-t">{t("bv.aaT")}</h3>
+        <p className="bv-aa-d">{t("bv.aaD")}</p>
+        <p className="bv-aa-d">
+          <a className="wk-aa-enlace" href={URL_KEY_ARTIFICIAL_ANALYSIS} target="_blank" rel="noopener noreferrer">
+            {t("bv.aaEnlace")}
+          </a>
+        </p>
+        {e ? (
+          <CampoClave
+            nombre="ARTIFICIAL_ANALYSIS_API_KEY"
+            que={t("ajustes.aaClave")}
+            hay={e.hayClave}
+            ocupado={ocupado}
+            alGuardar={(v) => guardar(v)}
+            alBorrar={() => void guardar(null)}
+          />
+        ) : null}
+        {e?.hayClave ? (
+          <div className="dsh-fila">
+            {estado}
+            {e.soloPc ? <span className="mdl-estado">{t("ajustes.aaSoloPc")}</span> : null}
+          </div>
+        ) : null}
+        {sit === "key-mala" || sit === "no-se-pudo" ? <p className="bv-aa-d">{t("bv.aaSeguir")}</p> : null}
+      </div>
+    );
+  }
   return (
     <div className="wk-aa" data-aa ref={caja}>
       <div className="wk-aa-cab">
@@ -126,17 +188,7 @@ export function ClaveArtificialAnalysis({ alActualizar, medida }: { alActualizar
             </Boton>
           ) : null}
           {e.soloPc ? <span className="mdl-estado">{t("ajustes.aaSoloPc")}</span> : null}
-          <span role="status" className="wk-aa-estado">
-            {rechazo ? (
-              <Estado ok={false} texto={rechazo} />
-            ) : res ? (
-              res.ok ? <Estado ok texto={t("ajustes.aaProbadaOk", { n: res.modelos })} /> : <Estado ok={false} texto={fraseFalloAA(res)} />
-            ) : e.fecha ? (
-              <Estado ok texto={t("ajustes.aaAlDia", { n: e.modelos, fecha: fecha ?? "" })} />
-            ) : (
-              <span className="mdl-estado">{t("ajustes.aaSinDatos")}</span>
-            )}
-          </span>
+          {estado}
         </div>
       ) : null}
       {res && !res.ok && res.detalle && !e?.hayClave ? <div className="pn-error" role="alert">{textoMain(res.detalle)}</div> : null}

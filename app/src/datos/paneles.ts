@@ -331,10 +331,10 @@ const cambiarPluginFijo = async (plugin: string, catalogo: string, instalado: bo
   if (p) p.instalado = instalado;
   return structuredClone(catalogosFijos);
 };
-/** Artificial Analysis en las capturas: la caché es de ayer en las variantes `mdl-wk-aa*` y no hay en las demás hasta que se refresca. */
+/** Artificial Analysis en las capturas: la caché es de ayer en las variantes `mdl-wk-aa*` y `automatico-key` (bienvenida) y no hay en las demás hasta que se refresca. */
 let aaFecha: number | null | undefined;
 const estadoAAFijo = () => {
-  aaFecha ??= MODO.variante?.startsWith("mdl-wk-aa") ? Date.now() - 20 * 3_600_000 : null;
+  aaFecha ??= MODO.variante?.startsWith("mdl-wk-aa") || MODO.variante === "automatico-key" ? Date.now() - 20 * 3_600_000 : null;
   return { version: 1 as const, hayClave: (dshFijo ?? ESTADO_DSH(MODO.variante)).claves.ARTIFICIAL_ANALYSIS_API_KEY, fecha: aaFecha, modelos: aaFecha ? 187 : 0 };
 };
 let ocFijo: EstadoOpencodeUi | undefined;
@@ -575,7 +575,7 @@ const fija: FuentePaneles = {
   async refrescarAA() {
     await espera(700);
     if (!dshFijo?.claves.ARTIFICIAL_ANALYSIS_API_KEY && !ESTADO_DSH(MODO.variante).claves.ARTIFICIAL_ANALYSIS_API_KEY) return { resultado: { ok: false, tipo: "sin-clave" }, estado: estadoAAFijo() };
-    if (MODO.variante === "mdl-wk-aa-mala") return { resultado: { ok: false, tipo: "clave" }, estado: estadoAAFijo() };
+    if (MODO.variante === "mdl-wk-aa-mala" || MODO.variante === "automatico-mala") return { resultado: { ok: false, tipo: "clave" }, estado: estadoAAFijo() };
     aaFecha = Date.now();
     return { resultado: { ok: true, vigente: false, modelos: 187, fetched: new Date(aaFecha).toISOString() }, estado: estadoAAFijo() };
   },

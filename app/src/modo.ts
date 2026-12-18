@@ -295,7 +295,7 @@ const CAPTURAS = [
   "worker-vista-rutas",
   // La vista grande de un subagente (src/hilo/Subagente.tsx): el que corre `npm test`; `HILOS_VARIANTE=terminado`, el que terminó.
   "subagente-vista",
-  // La bienvenida del primer arranque (src/paneles/Bienvenida.tsx); `HILOS_VARIANTE=<paso>` abre en ese paso.
+  // La bienvenida del primer arranque (src/paneles/Bienvenida.tsx); `HILOS_VARIANTE=<paso>` abre en ese paso; `automatico-key` (key puesta con 187 modelos) y `automatico-mala` (key puesta que Artificial Analysis rechaza) abren «Modelos automáticos».
   "bienvenida",
   // Las otras máquinas (src/paneles/Maquinas.tsx), el diálogo desde Ajustes > General.
   "maquinas-config",

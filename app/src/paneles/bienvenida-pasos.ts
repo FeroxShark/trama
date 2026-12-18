@@ -2,6 +2,7 @@
 // se arma la lista `excluir` de modelos.json sin pisar lo que la persona ya tenía. Sin React ni imports de la app: la prueba el test.
 import { validarRed } from "../../electron/valida-ajustes";
 import type { ResultadoDeteccion } from "../../electron/locales-deteccion";
+import type { ResultadoAA } from "../../electron/artificial-analysis";
 
 export const PASOS = ["idioma", "proveedores", "automatico", "excluir", "max", "compactacion", "maquinas", "celular"] as const;
 export type Paso = (typeof PASOS)[number];
@@ -16,6 +17,7 @@ export const FAMILIAS = [
   { id: "sonnet", nombre: "Sonnet", empresa: "anthropic", sugerida: false },
   { id: "haiku", nombre: "Haiku", empresa: "anthropic", sugerida: false },
   { id: "neon", nombre: "Gemini Neon", empresa: "google", sugerida: false },
+  { id: "helium", nombre: "Gemini Helium", empresa: "google", sugerida: false },
   { id: "argon", nombre: "Gemini Argon", empresa: "google", sugerida: false },
   { id: "hydrogen", nombre: "Gemini Hydrogen", empresa: "google", sugerida: false },
 ] as const;
@@ -67,4 +69,21 @@ export function estadoLocales(r: ResultadoDeteccion | null): { estado: Situacion
   const arneses = r.arneses.filter((a) => a.instalado).map((a) => a.nombre);
   const estado: SituacionLocales = andando > 0 ? "andando" : r.modelos.length > 0 ? "apagado" : arneses.length > 0 ? "instalado" : "ninguno";
   return { estado, andando, apagados, arneses };
+}
+
+/**
+ * La key de Artificial Analysis en el paso «Modelos automáticos»: qué se le dice a la persona. Nunca frena nada (es opcional: el botón
+ * principal no mira esto) y nunca lleva el valor de la key, que no vuelve del main: sólo si hay y cuántos modelos trae.
+ * `sin-key` no hay; `probando` se está comprobando; `bien` la prueba anduvo; `key-mala` Artificial Analysis la rechazó;
+ * `no-se-pudo` falló otra cosa (red, límite, respuesta rara; la key puede estar bien); `al-dia` hay una key y datos bajados;
+ * `sin-datos` hay una key y todavía nada bajado.
+ */
+export type SituacionAA = "sin-key" | "probando" | "bien" | "key-mala" | "no-se-pudo" | "al-dia" | "sin-datos";
+
+export function situacionAA(e: { hayClave: boolean; fecha: number | null } | null, res: ResultadoAA | null, rechazo: string | null, bajando: boolean): SituacionAA {
+  if (!e?.hayClave) return "sin-key";
+  if (rechazo) return "no-se-pudo";
+  if (bajando) return "probando";
+  if (res) return res.ok ? "bien" : res.tipo === "clave" ? "key-mala" : "no-se-pudo";
+  return e.fecha ? "al-dia" : "sin-datos";
 }
