@@ -687,6 +687,15 @@ try {
         throw new Error("ningún chat a la vista");
       });
       const g = () => a.en(geometria);
+      // Los tiempos del dedo son los que se quieren probar, incluso cuando la máquina tarda en procesar cada evento CDP.
+      const envion = async ({ x, y, dx, pasos = 5 }) => {
+        const t0 = Date.now() / 1000 - 0.1;
+        await a.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }], timestamp: t0 });
+        for (let i = 1; i <= pasos; i++) {
+          await a.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx * i / pasos, y }], timestamp: t0 + i * 0.012 });
+        }
+        await a.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: t0 + (pasos + 1) * 0.012 });
+      };
       // Abrir un chat con un toque: sigue andando.
       let p = await lider();
       await a.tocarEn(p.x, p.y);
@@ -819,11 +828,11 @@ try {
 
       // Envión corto de la lista al chat: cambia.
       p = await lider();
-      await a.arrastrar({ x: p.x, y: p.y, dx: -90, pasos: 4, cada: 12 });
+      await envion({ x: p.x, y: p.y, dx: -90, pasos: 4 });
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat"), "arrastre: un envión corto de la lista al chat cambia");
       await espera(400);
       // Envión corto del chat a la lista: cambia.
-      await a.arrastrar({ x: 80, y: 500, dx: 90, pasos: 4, cada: 12 });
+      await envion({ x: 80, y: 500, dx: 90, pasos: 4 });
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: un envión corto del chat a la lista cambia");
       await espera(400);
 
@@ -864,7 +873,7 @@ try {
 
       // Interrumpible: con el final en marcha, apoyar el dedo lo agarra desde donde está.
       p = await lider();
-      await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+      await envion({ x: p.x, y: p.y, dx: -150, pasos: 5 });
       await espera(60);
       await a.dedo.apoyar(200, 400);
       r = await g();
@@ -876,15 +885,15 @@ try {
       ok(r.oculta && r.hiloIzq === 0 && !r.inline && r.anim === 0, `arrastre: y queda en el chat, que es a donde iba, sin nada puesto a mano (${JSON.stringify(r)})`);
       // Ir y volver sin pausa: cada gesto vale, y el «atrás» del historial no pisa al siguiente.
       for (const cada of [0, 40, 120, 260]) {
-        await a.arrastrar({ x: 80, y: 500, dx: 150, pasos: 5, cada: 12 });
+        await envion({ x: 80, y: 500, dx: 150, pasos: 5 });
         await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
         await espera(cada);
         p = await lider();
-        await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+        await envion({ x: p.x, y: p.y, dx: -150, pasos: 5 });
         await espera(700);
         r = await g();
         ok(r.oculta && r.hiloIzq === 0 && !r.inline, `arrastre: lista y de vuelta al chat a los ${cada} ms termina en el chat (${JSON.stringify(r)})`);
-        if (!r.oculta) await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+        if (!r.oculta) await envion({ x: p.x, y: p.y, dx: -150, pasos: 5 });
         await espera(400);
       }
 
@@ -969,10 +978,10 @@ try {
 
       // «Atrás» del sistema después de abrir la lista con el gesto: gasta la misma entrada.
       p = await lider();
-      await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
-      await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
+      await envion({ x: p.x, y: p.y, dx: -150, pasos: 5 });
+      ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat"), "arrastre: abrir el chat antes de comprobar el historial");
       await espera(400);
-      await a.arrastrar({ x: 60, y: 500, dx: 150, pasos: 5, cada: 12 });
+      await envion({ x: 60, y: 500, dx: 150, pasos: 5 });
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: abrir la lista con el gesto");
       await espera(400);
       const historialGesto = await a.en(() => JSON.stringify([history.state, history.length]));
