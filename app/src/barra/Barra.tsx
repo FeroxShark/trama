@@ -1573,7 +1573,11 @@ export function Barra() {
     listaVisible: abierta,
     alMostrarLista: abierta ? undefined : volverALista,
     alMostrarChat: abierta ? cerrarChats : undefined,
-    alTomar: cancelarToqueLargo,
+    // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
+    alTomar: () => {
+      cancelarToqueLargo();
+      setMenu(null);
+    },
   });
 
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un

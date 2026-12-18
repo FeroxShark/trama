@@ -88,7 +88,8 @@ async function abrir(env, maquinas = null) {
   for (let i = 0; i < 150 && !url; i++) {
     try {
       const ts = await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json();
-      url = ts.find((t) => t.type === "page")?.webSocketDebuggerUrl ?? null;
+      // Con la página ya pedida: recargar una ventana que todavía no cargó nada le corta la carga y queda en blanco.
+      url = ts.find((t) => t.type === "page" && /^(file|https?):/.test(t.url))?.webSocketDebuggerUrl ?? null;
     } catch {}
     if (!url) await espera(100);
   }
@@ -134,6 +135,7 @@ async function abrir(env, maquinas = null) {
   await cdp("Page.enable");
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
   await cdp("Page.reload");
+  await hasta(() => !!document.querySelector(".app"), "la app montada");
   await espera(500);
   /** La pantalla del teléfono: ancho, alto y el dedo en vez del mouse. */
   async function pantalla(ancho, alto = ALTO) {
@@ -348,9 +350,10 @@ const chicos = (dedo) => {
     }
     if (oculto) continue;
     // El campo de texto dentro de su etiqueta: se toca la etiqueta entera.
-    const r = ((el.tagName === "INPUT" && el.closest("label")) || el).getBoundingClientRect();
+    const caja = (el.tagName === "INPUT" && el.closest("label")) || el;
+    const r = caja.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight) continue;
-    const a = getComputedStyle(el, "::after");
+    const a = getComputedStyle(caja, "::after");
     const extra = a.content !== "none" && a.position === "absolute" ? -(parseFloat(a.top || "0") + parseFloat(a.bottom || "0")) : 0;
     const alto = r.height + (extra > 0 ? extra : 0);
     if (alto < dedo) mal.add(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(r.width)}×${Math.round(alto)}`);
@@ -652,8 +655,14 @@ try {
       ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "arrastre: llegan las filas");
       await espera(1200);
       const lider = async () => a.en(() => {
-        const r = document.querySelector("[data-lider]").getBoundingClientRect();
-        return { x: Math.round(r.left + r.width * 0.7), y: Math.round(r.top + r.height / 2) };
+        // El primero que está de verdad a la vista: si la lista quedó corrida, el de arriba de todo cae debajo de la cabecera.
+        for (const el of document.querySelectorAll("[data-lider]")) {
+          const r = el.getBoundingClientRect();
+          const x = Math.round(r.left + r.width * 0.7);
+          const y = Math.round(r.top + r.height / 2);
+          if (el.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+        throw new Error("ningún chat a la vista");
       });
       const g = () => a.en(geometria);
       // Abrir un chat con un toque: sigue andando.
@@ -773,13 +782,19 @@ try {
       ok(await a.hasta(() => !document.querySelector(".app > .barra > .barra-cuerpo").getAnimations().some((x) => !(x instanceof CSSTransition)), "termina"), "arrastre: soltado sin mover, termina donde iba");
       await espera(500);
       r = await g();
-      ok(!r.inline && r.anim === 0 && (r.hiloIzq === 0 || r.hiloIzq === W), `arrastre: y termina en un lado, sin nada puesto a mano (${JSON.stringify(r)})`);
-      // Para lo que sigue: el chat adelante.
-      if (!r.oculta) {
+      ok(r.oculta && r.hiloIzq === 0 && !r.inline && r.anim === 0, `arrastre: y queda en el chat, que es a donde iba, sin nada puesto a mano (${JSON.stringify(r)})`);
+      // Ir y volver sin pausa: cada gesto vale, y el «atrás» del historial no pisa al siguiente.
+      for (const cada of [0, 40, 120, 260]) {
+        await a.arrastrar({ x: 80, y: 500, dx: 150, pasos: 5, cada: 12 });
+        await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+        await espera(cada);
         p = await lider();
         await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
-        await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
-        await espera(500);
+        await espera(700);
+        r = await g();
+        ok(r.oculta && r.hiloIzq === 0 && !r.inline, `arrastre: lista y de vuelta al chat a los ${cada} ms termina en el chat (${JSON.stringify(r)})`);
+        if (!r.oculta) await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+        await espera(400);
       }
 
       // Reducir movimiento: sigue al dedo y al soltar cambia de golpe, sin animación.

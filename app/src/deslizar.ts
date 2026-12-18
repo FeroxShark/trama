@@ -287,8 +287,11 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (!(e.target instanceof Element) || inicioReservado(e.target)) return;
       // Ajustes con un detalle abierto tiene su propio «atrás».
       if (raiz.querySelector("[data-detalle]")) return;
-      const enMovimiento = fase === "suelta" || fase === "asentando";
-      if (enMovimiento) {
+      // Un toque nuevo es otro gesto: lo que quedaba por tragar del anterior ya no cuenta.
+      quitarClic?.();
+      // Sólo mientras se mueve. Asentando ya llegó y el cambio está pedido: abrir la lista es un `history.back()`, que avisa
+      // después; agarrarla ahí dejaría que ese aviso pise lo que se decida ahora.
+      if (fase === "suelta") {
         // Se agarra desde donde va: sin esperar al umbral.
         p = leerProgreso();
         const vaA = destinoEnCurso;
