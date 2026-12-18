@@ -451,4 +451,77 @@
   .pn-ajustes .aj-raiz .wk-pie {
     grid-column: 2;
   }
+
+  /* --- Estadísticas ----------------------------------------------------------------------------------------------------------
+     Las cuatro cifras: el valor en su renglón y la variación SIEMPRE debajo, a la izquierda (antes, según cabía, iba al lado o abajo y las
+     tarjetas quedaban cada una de su manera). El período y «Sólo workers» comparten los 36 px de los demás controles. */
+  .pn-main .est-cifra-fila {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: var(--esp-1);
+  }
+  .pn-main .est-cifra-fila > b {
+    display: flex;
+    min-height: var(--dibujo);
+    align-items: center;
+  }
+  .pn-main .pn-seg {
+    padding: 1px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--control-relleno);
+    box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  }
+  .pn-main .pn-seg button {
+    position: relative;
+    height: calc(var(--dibujo) - 0.125rem);
+    padding: 0 var(--esp-3);
+    border-radius: calc(var(--r-sm) - 1px);
+    font-size: var(--letra-5);
+  }
+  .pn-main .pn-seg button::after {
+    position: absolute;
+    inset: -0.25rem 0;
+    content: "";
+  }
+  .pn-main .pn-seg button[aria-pressed="true"] {
+    background: var(--acento-tinte);
+    box-shadow: inset 0 0 0 1px var(--ajustes-acento-borde);
+    color: var(--texto);
+  }
+  .pn-main .est-cab .est-solo {
+    height: var(--dibujo);
+    padding: 0 var(--esp-3);
+    border-radius: var(--r-sm);
+    font-size: var(--letra-5);
+  }
+
+  /* --- Nuevo líder: «Carpeta» y su selector -------------------------------------------------------------------------------------
+     La fila de la carpeta usa la misma caja de 44 px que la de íconos de abajo: su ícono es del mismo tamaño y cae en la misma vertical que
+     el clip, y el selector se dibuja de 36 centrado en esa altura. Sólo alinea; el resto de la caja es del chat. */
+  .app .hilo .caja .caja-carpeta {
+    min-height: var(--dedo);
+    padding-left: 0.5625rem;
+    gap: var(--esp-2);
+  }
+  .app .hilo .caja .caja-carpeta > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .app .hilo .caja .caja-carpeta .caja-carpeta-t {
+    font-size: var(--letra-5);
+  }
+  .app .hilo .caja .caja-carpeta .pbtn {
+    position: relative;
+    height: var(--dibujo);
+    border-radius: var(--r-sm);
+    font-size: var(--letra-5);
+  }
+  .app .hilo .caja .caja-carpeta .pbtn::after {
+    position: absolute;
+    inset: -0.25rem 0;
+    content: "";
+  }
 }
