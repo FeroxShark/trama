@@ -128,9 +128,10 @@ export function useAtrasMenu(cerrar: () => void) {
   useLayoutEffect(() => {
     if (!esAngosto()) return;
     const entrada = history.state;
+    const url = location.href;
     if (entrada?.trama !== MARCA && entrada?.trama !== MARCA_VISOR) return;
     const alVolver = () => {
-      history.pushState(entrada, "");
+      history.pushState(entrada, "", url);
       ref.current();
     };
     volverMenu = alVolver;
