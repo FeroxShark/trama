@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- **Workers no longer get lost when quota runs out:** Trama skips a model if the task won't fit in what's left (if you picked the model yourself, it warns you or queues the task), shares quota between workers launched together and, if one is cut off, another model continues on the same branch. Those cut-offs no longer lower a model's measured performance.
+- **Each chat runs separately from the engine (Linux):** if one runs out of memory, the system closes only that one. Trama and the others keep going, and the chat says what happened and can be resumed.
+- **A quieter board:** a worker's technical decisions go to the lead that launched it instead of your board, near-identical titles merge into one, and untouched items expire on their own: tests after 21 days and questions, into ideas, after 45. `tablero vencer --seco` shows what would move.
+- **No more empty branches:** a worker that finishes without changes deletes its branch, and resuming it creates the branch again.
+
 ## 0.3.71
 
 - **Phone layout like a real app:** the list uses the full width, with counters and projects on top and usage, board and settings in a row within thumb reach. In a chat, the title fits on one line, the model name is never cut, and the composer stays inside the screen at 360 px. Stats no longer cuts its sections.

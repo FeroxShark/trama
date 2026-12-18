@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **Los workers ya no se pierden por falta de cupo:** Trama no manda una tarea que no entra en lo que queda (si elegiste vos el modelo, te avisa o la deja en cola), reparte el cupo entre los que lanzás juntos y, si uno se corta, otro modelo sigue en la misma rama. Esos cortes ya no bajan el rendimiento medido de un modelo.
+- **Cada chat corre aparte del motor (Linux):** si uno se queda sin memoria, el sistema cierra sólo ése. Trama y los demás siguen, y el chat dice qué pasó y se puede retomar.
+- **Tablero sin ruido:** las decisiones técnicas de un worker van al líder que lo lanzó y no a tu tablero, los títulos casi iguales se juntan en uno, y lo que nadie toca se vence solo: las pruebas a los 21 días y las preguntas, a ideas, a los 45. `tablero vencer --seco` muestra qué se movería.
+- **Sin ramas vacías:** un worker que termina sin cambios borra su rama, y si después lo retomás, la vuelve a crear.
+
 ## 0.3.71
 
 - **Celular con forma de app:** la lista ocupa todo el ancho, con los contadores y los proyectos arriba y los cupos, el tablero y los ajustes en una fila al alcance del pulgar. En el chat, el título entra en un renglón, el modelo se lee entero y la caja de escribir no se sale a 360 px. Estadísticas ya no corta sus secciones.
