@@ -1,5 +1,15 @@
 # Cambios
 
+## Sin publicar
+
+- **Modelos nuevos sin tocar nada:** Trama lee la lista completa de Artificial Analysis (antes, sólo la primera página), la renueva sola cada 6 horas y toma el costo por tarea que publica. Un modelo que sale hoy aparece con su puntaje sin esperar una versión nueva. Entra **Gemini Helium**.
+- **Animaciones fluidas y más livianas:** pasan de 24 a 60 cuadros por segundo con la ventana enfocada y de 10 a 30 sin foco, y gastan menos que antes.
+- **La tarjeta de actividad ya no tapa el texto:** abierta tiene un solo desplazamiento, un degradado del lado donde hay más y el último mensaje del chat queda entero encima.
+- **Un mensaje del chat es sólo un mensaje:** con una pregunta pendiente, lo que escribías en la caja podía quedar guardado como respuesta. Ahora una pregunta se contesta tocando una opción o en su propio campo.
+- **Preguntas en el celular:** la tarjeta se ve entera, con el contexto largo detrás de «ver más», y la caja de abajo ocupa menos.
+- **Elegir modelo tarda menos de un segundo:** con Codex instalado, lanzar un worker sumaba unos 5 segundos.
+- Si actualizar Claude, agy o Codex falla y después quedan al día, el aviso de error se va solo.
+
 ## 0.3.74
 
 - **Celular: la lista sigue tu dedo.** La lista de chats y el chat van lado a lado y se arrastran juntos: podés frenar a mitad de camino, volver atrás o agarrarla mientras termina. También desde el Tablero y los demás paneles.

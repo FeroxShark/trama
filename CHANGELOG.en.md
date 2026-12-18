@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- **New models with nothing to do:** Trama reads the full Artificial Analysis list (it used to read only the first page), refreshes it on its own every 6 hours and uses the cost per task it publishes. A model released today shows up with its score without waiting for a new version. **Gemini Helium** is in.
+- **Smooth, lighter animations:** from 24 to 60 frames per second with the window focused and from 10 to 30 without focus, while using less than before.
+- **The activity card no longer covers the text:** when open it has a single scroll, a fade on the side with more content, and the last chat message stays fully visible above it.
+- **A chat message is just a message:** with a question pending, what you typed in the message box could be saved as its answer. Now a question is answered by tapping an option or in its own field.
+- **Questions on the phone:** the card shows in full, with long context behind “show more”, and the bottom box takes less room.
+- **Picking a model takes under a second:** with Codex installed, launching a worker added about 5 seconds.
+- If updating Claude, agy or Codex fails and they end up current later, the error notice goes away on its own.
+
 ## 0.3.74
 
 - **Phone: the list follows your finger.** The chat list and the chat sit side by side and move together: you can stop halfway, go back or grab it while it settles. It also works from the Board and the other panels.
