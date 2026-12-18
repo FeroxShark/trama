@@ -77,3 +77,20 @@ export function anotar(z: Zona, s: Seguidor) {
   s.alto = z.scrollHeight;
   s.pegado = lejos(z) < UMBRAL;
 }
+
+/** A menos de esto del final (px: un par de renglones) el último mensaje todavía se estaba viendo: no se lo tapa al achicarse la zona. */
+export const UMBRAL_ANCLA = 48;
+
+/**
+ * La zona cambió de alto (la tarjeta de actividad se desplegó o se plegó, la caja creció). `altoAntes`: lo que medía su `clientHeight`.
+ * Pegado, sigue pegado. Suelto pero con el final a la vista, el final se queda donde estaba: el último mensaje no queda tapado por lo
+ * de abajo (se corre lo que haga falta, o vuelve al plegarse). Suelto y leyendo más arriba, no se mueve nada.
+ */
+export function anclarFondo(z: Zona, s: Seguidor, altoAntes: number) {
+  if (escondida(z)) return;
+  if (s.pegado) return bajar(z, s);
+  const lejosAntes = z.scrollHeight - z.scrollTop - altoAntes;
+  if (!altoAntes || lejosAntes >= UMBRAL_ANCLA) return;
+  z.scrollTop += altoAntes - z.clientHeight;
+  anotar(z, s);
+}

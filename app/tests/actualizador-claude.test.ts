@@ -63,3 +63,10 @@ test("`claude update` anda: se relee la versión y el aviso se va", async () => 
   assert.deepEqual(await a.actualizar(), { ok: true, version: "2.1.351" });
   assert.equal(await a.leerAviso(), null);
 });
+
+test("el comando falla pero la versión instalada ya es la última (otro camino la instaló): no hay error y el aviso se va", async () => {
+  const a = claudeFalso("sube-y-falla", `echo 2.1.350 > "$V"; echo "Error: terminal cerrada" >&2; exit 1`);
+  await a.leerAviso();
+  assert.deepEqual(await a.actualizar(), { ok: true, version: "2.1.350" });
+  assert.equal(await a.leerAviso(), null);
+});

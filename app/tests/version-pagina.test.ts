@@ -23,3 +23,11 @@ test("faseVigente: el error de Actualizar de un CLI se va si el aviso se fue o c
   assert.deepEqual(faseVigente(err, { instalada: "1.4.3", ultima: "1.4.4" }), { tipo: "nada" }, "otra versión: el error era de la anterior");
   assert.deepEqual(faseVigente({ tipo: "hecho", version: "1.4.3", abiertos: 1 }, null), { tipo: "hecho", version: "1.4.3", abiertos: 1 }, "lo demás no se toca");
 });
+
+test("faseVigente: vale igual para Claude, agy y Codex (la instalada ya es la última: el error se va)", () => {
+  for (const cual of ["claude", "agy", "codex"]) {
+    const err = { tipo: "error" as const, texto: `${cual}: The terminal closed`, aviso: claveAviso({ instalada: "0.3.73", ultima: "0.3.74" }) };
+    assert.deepEqual(faseVigente(err, { instalada: "0.3.73", ultima: "0.3.74" }), err, `${cual}: sigue el aviso`);
+    assert.deepEqual(faseVigente(err, null), { tipo: "nada" }, `${cual}: instalada = última`);
+  }
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alScroll, anotar, bajar, seguidor, seguir, type Zona } from "../src/hilo/seguir.ts";
+import { alScroll, anclarFondo, anotar, bajar, seguidor, seguir, type Zona } from "../src/hilo/seguir.ts";
 import { pasoActual, turnos } from "../src/hilo/turnos.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
 
@@ -200,4 +200,32 @@ test("el paso en curso: la misma herramienta repetida se cuenta, y sin herramien
     veces: 1,
   });
   assert.equal(pasoActual([]), null);
+});
+
+test("anclarFondo: la zona se achica (se despliega la tarjeta); pegado sigue pegado y suelto con el final a la vista no lo tapa", () => {
+  // Pegado: al fondo del contenido nuevo.
+  const p = { scrollTop: 600, scrollHeight: 1000, clientHeight: 400 };
+  const sp = seguidor();
+  anotar(p, sp);
+  p.clientHeight = 150;
+  anclarFondo(p, sp, 400);
+  assert.equal(p.scrollTop, 1000);
+  assert.equal(sp.pegado, true);
+  // Suelto pero a 30 px del final: el último mensaje sigue entero (se corre lo que se achicó) y no se pega.
+  const c = { scrollTop: 570, scrollHeight: 1000, clientHeight: 400 };
+  const sc = seguidor();
+  anotar(c, sc);
+  sc.pegado = false;
+  c.clientHeight = 150;
+  anclarFondo(c, sc, 400);
+  assert.equal(c.scrollTop, 820);
+  assert.equal(c.scrollHeight - c.scrollTop - c.clientHeight, 30, "la distancia al final no cambió");
+  assert.equal(sc.pegado, false);
+  // Leyendo más arriba: no salta.
+  const l = { scrollTop: 100, scrollHeight: 1000, clientHeight: 400 };
+  const sl = seguidor();
+  sl.pegado = false;
+  l.clientHeight = 150;
+  anclarFondo(l, sl, 400);
+  assert.equal(l.scrollTop, 100);
 });

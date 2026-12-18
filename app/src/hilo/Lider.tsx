@@ -106,7 +106,7 @@ import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, type Ac
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
-import { anotar, bajar, seguir } from "./seguir";
+import { anclarFondo, anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
@@ -950,8 +950,11 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   useEffect(() => {
     const z = zona.current;
     if (!z || typeof ResizeObserver === "undefined") return;
+    let alto = z.clientHeight;
     const ro = new ResizeObserver(() => {
-      if (seg.pegado && z.clientHeight) bajar(z, seg);
+      const antes = alto;
+      alto = z.clientHeight;
+      anclarFondo(z, seg, antes);
     });
     ro.observe(z);
     return () => ro.disconnect();
