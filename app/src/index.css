@@ -6042,10 +6042,27 @@ summary.sis-div-t:hover,
     width: 100%;
     border-right: 0;
   }
-  /* Con la lista adelante, lo de atrás no se toca ni se enfoca (se esconde cuando terminó de taparlo). */
-  .app:not([data-oculta]) > .hilo {
+  /* La lista y lo abierto (chat o panel) van lado a lado, pegados: la lista de -100 % a 0 y lo abierto de 0 a +100 %, con
+     la misma curva. Nada se superpone; el fondo de `.app` queda quieto y lo que sale de la pantalla no genera scroll. El
+     dedo los mueve a mano (`useDeslizar`, src/deslizar.ts) y al terminar vuelve a mandar esto. */
+  .app {
+    overflow: clip;
+  }
+  .app > :is(.hilo, .ctx-boton) {
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Con la lista adelante, lo abierto espera a la derecha: sin foco ni toque (se esconde cuando terminó de salir). */
+  .app:not([data-oculta]) > :is(.hilo, .ctx-boton) {
     visibility: hidden;
-    transition: visibility 0s 0.22s;
+    transition:
+      transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.22s;
+  }
+  .app:not([data-oculta]) > .hilo {
+    transform: translateX(100%);
+  }
+  .app:not([data-oculta]) > .ctx-boton {
+    transform: translateX(100vw);
   }
   /* No hay borde que arrastrar ni barra que ocultar, y los atajos no se anuncian donde no hay teclado. */
   .tirador,
@@ -6061,9 +6078,6 @@ summary.sis-div-t:hover,
   .ctx-boton {
     top: calc(var(--franja-titulo, 0px) + 1rem);
     right: var(--esp-3);
-  }
-  .app:not([data-oculta]) > .ctx-boton {
-    display: none;
   }
   .conv {
     --gap-conv: var(--esp-4);

@@ -133,7 +133,7 @@ import { Reporte } from "./Reporte";
 import { entradasLimpiar } from "./limpiar-logica";
 import { accionesCarpeta, accionesLider, accionesWorker, type LugarMenu, type Opcion } from "./menu-logica";
 import { Menu, Renombre, type ItemMenu } from "./Menu";
-import { armarTips } from "./tooltip";
+import { armarTips, cancelarToqueLargo } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
@@ -1567,11 +1567,13 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
-  const deslizarActivo = angosto && esTactil() && !!activa && !panel && !tapa;
+  const deslizarActivo = angosto && esTactil() && (!!activa || !!panel) && !tapa;
   useDeslizar(raiz, {
     activo: deslizarActivo,
-    alDerecha: abierta ? undefined : volverALista,
-    alIzquierda: abierta ? cerrarChats : undefined,
+    listaVisible: abierta,
+    alMostrarLista: abierta ? undefined : volverALista,
+    alMostrarChat: abierta ? cerrarChats : undefined,
+    alTomar: cancelarToqueLargo,
   });
 
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un

@@ -80,6 +80,12 @@ export function armarTips() {
 // no cuenta como clic. Sobre algo con tooltip sale el tooltip; en cualquier otro lado, y sobre la fila
 // de un chat o de un worker, el menú de lo que haya debajo. Android avisa del toque largo con su propio `contextmenu`,
 // otros navegadores no: si a los LARGO_MS no llegó, lo manda la app, y el que llegue después se descarta.
+/** Un gesto de la app se quedó con el dedo (deslizar la lista): que no salga el toque largo. */
+export function cancelarToqueLargo() {
+  detenerToqueLargo();
+}
+let detenerToqueLargo = () => {};
+
 function armarDedo() {
   let dedo: Element | null = null;
   let blanco: Element | null = null;
@@ -104,6 +110,10 @@ function armarDedo() {
       propio = false;
       tragar = ev.defaultPrevented;
     }
+  };
+  detenerToqueLargo = () => {
+    clearTimeout(largo);
+    hecho = true;
   };
   document.addEventListener("pointerdown", (e) => {
     clearTimeout(largo);

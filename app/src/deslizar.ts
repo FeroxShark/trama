@@ -1,66 +1,397 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
-type Punto = { x: number; y: number };
+// Celular: la lista de chats y lo abierto (chat o panel) van lado a lado y se arrastran con el dedo. `p` es cuánto de
+// la lista se ve: 1 la lista entera, 0 lo abierto. La lista está en (p − 1)·ancho y lo abierto en p·ancho, pegados.
+// Esta parte es pura (la prueba `tests/deslizar.test.ts`); el DOM va más abajo.
 
-export function direccionDeslizar(inicio: Punto, fin: Punto, duracionMs: number): "derecha" | "izquierda" | null {
-  const dx = fin.x - inicio.x;
-  const horizontal = Math.abs(dx);
-  const vertical = Math.abs(fin.y - inicio.y);
-  if (horizontal < 60 || horizontal < 2 * vertical || duracionMs >= 600) return null;
-  return dx > 0 ? "derecha" : "izquierda";
+/** Lo que hay que mover el dedo, en horizontal, para tomar el gesto. */
+export const UMBRAL_TOMA = 8;
+/** Tramo (px) en que se recupera lo no seguido hasta tomar el gesto: sin salto al tomarlo, 1 a 1 después. */
+const TRAMO_ALCANCE = 40;
+/** Velocidad (px/ms) desde la que lo del final cuenta como un envión. */
+export const VELOCIDAD_ENVION = 0.45;
+/** Ventana (ms) del final del gesto con la que se mide la velocidad. */
+const VENTANA_VELOCIDAD = 100;
+export const DURACION_MIN = 150;
+export const DURACION_MAX = 300;
+
+export type Toma = "esperar" | "tomar" | "ceder";
+export type Muestra = { t: number; x: number };
+
+/**
+ * Qué hacer con un dedo que se movió (dx, dy) desde que se apoyó: tomarlo (horizontal), cederlo al navegador (más vertical
+ * que horizontal: es scroll) o seguir esperando. Sin límite de tiempo.
+ */
+export function tomarGesto(dx: number, dy: number, umbral = UMBRAL_TOMA): Toma {
+  const h = Math.abs(dx);
+  const v = Math.abs(dy);
+  if (h >= umbral && h > v) return "tomar";
+  if (v >= umbral && v >= h) return "ceder";
+  return "esperar";
 }
 
-function inicioReservado(origen: Element, limite: HTMLElement): boolean {
-  if ((origen instanceof HTMLInputElement || origen instanceof HTMLTextAreaElement) && origen.selectionStart !== origen.selectionEnd) return true;
+/** Cuánto sigue la lista al dedo (px con signo): nada hasta el umbral y, desde ahí, alcanza al dedo sin saltar. */
+export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA, tramo = TRAMO_ALCANCE): number {
+  const h = Math.abs(dx);
+  if (h < umbral) return 0;
+  const atraso = umbral * Math.max(0, 1 - (h - umbral) / tramo);
+  return Math.sign(dx) * (h - atraso);
+}
 
-  // El dedo puede caer en el texto o en un ícono dentro de la caja que se desplaza.
+/** Dónde queda la lista (0 a 1) con el dedo `desplazamiento` px desde `p0`. */
+export function progresoLista(p0: number, desplazamiento: number, ancho: number): number {
+  if (ancho <= 0) return p0;
+  return Math.min(1, Math.max(0, p0 + desplazamiento / ancho));
+}
+
+/** Velocidad horizontal (px/ms, con signo) de lo que va de los últimos 100 ms: 0 si el dedo estuvo quieto. */
+export function velocidadFinal(muestras: readonly Muestra[], fin: number): number {
+  const recientes = muestras.filter((m) => fin - m.t <= VENTANA_VELOCIDAD);
+  if (recientes.length < 2) return 0;
+  const a = recientes[0];
+  const b = recientes[recientes.length - 1];
+  return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+}
+
+/** A dónde termina: un envión decide por su sentido (derecha = la lista entra); si no, la mitad. */
+export function destinoAlSoltar(p: number, velocidad: number): 0 | 1 {
+  if (Math.abs(velocidad) >= VELOCIDAD_ENVION) return velocidad > 0 ? 1 : 0;
+  return p > 0.5 ? 1 : 0;
+}
+
+/** Cuánto dura lo que falta (150 a 300 ms): más cuanto más resta, y menos si el dedo ya iba rápido hacia el destino. */
+export function duracionFinal(p: number, destino: 0 | 1, velocidad: number, ancho: number): number {
+  const falta = Math.abs(destino - p);
+  let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * falta;
+  const hacia = destino === 1 ? velocidad : -velocidad;
+  if (hacia > 0 && ancho > 0) ms = Math.min(ms, (falta * ancho) / hacia);
+  return Math.round(Math.min(DURACION_MAX, Math.max(DURACION_MIN, ms)));
+}
+
+// --- DOM ---------------------------------------------------------------------------------------
+
+/** Una caja con scroll horizontal que todavía puede correrse hacia ese lado se queda con el gesto. */
+function puedeDesplazar(el: HTMLElement, dx: number): boolean {
+  const resto = el.scrollWidth - el.clientWidth - 1;
+  // El dedo a la derecha lleva el contenido hacia la izquierda: necesita lugar atrás; a la izquierda, lugar adelante.
+  return dx > 0 ? el.scrollLeft > 0 : el.scrollLeft < resto;
+}
+
+function cajasHorizontales(origen: Element, limite: HTMLElement): HTMLElement[] {
+  const cajas: HTMLElement[] = [];
   for (let el: Element | null = origen; el; el = el.parentElement) {
-    if (el.scrollWidth > el.clientWidth) {
+    if (el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1) {
       const { overflowX } = getComputedStyle(el);
-      if (overflowX === "auto" || overflowX === "scroll") return true;
+      if (overflowX === "auto" || overflowX === "scroll") cajas.push(el);
     }
     if (el === limite) break;
   }
-  return false;
+  return cajas;
 }
+
+function inicioReservado(origen: Element): boolean {
+  return (origen instanceof HTMLInputElement || origen instanceof HTMLTextAreaElement) && origen.selectionStart !== origen.selectionEnd;
+}
+
+const CURVA = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 type Opciones = {
   activo: boolean;
-  alDerecha?: () => void;
-  alIzquierda?: () => void;
+  /** La lista está a la vista (si no, lo abierto). */
+  listaVisible: boolean;
+  /** Pasar de lo abierto a la lista (sin función no hay gesto hacia ese lado). */
+  alMostrarLista?: () => void;
+  /** Pasar de la lista a lo abierto. */
+  alMostrarChat?: () => void;
+  /** Se tomó el gesto: que nada más reaccione al mismo dedo (el toque largo, por ejemplo). */
+  alTomar?: () => void;
 };
 
-export function useDeslizar(elemento: RefObject<HTMLElement | null>, { alDerecha, alIzquierda, activo }: Opciones) {
-  useEffect(() => {
-    const el = elemento.current;
-    if (!activo || !el) return;
+type Fase = "reposo" | "pendiente" | "arrastre" | "suelta" | "asentando";
 
-    let inicio: PointerEvent | null = null;
+export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: Opciones) {
+  const op = useRef(opciones);
+  op.current = opciones;
+  const { activo } = opciones;
+
+  useEffect(() => {
+    const raiz = elemento.current;
+    if (!activo || !raiz) return;
+
+    let fase: Fase = "reposo";
+    let id = -1;
+    let x0 = 0;
+    let y0 = 0;
+    /** Dónde estaba la lista (0 a 1) al apoyar el dedo (o al agarrarla en pleno movimiento). */
+    let p0 = 0;
+    let p = 0;
+    let agarrado = false;
+    let destinoEnCurso: 0 | 1 = 0;
+    let cajas: HTMLElement[] = [];
+    let muestras: Muestra[] = [];
+    let cuadro = 0;
+    let animaciones: Animation[] = [];
+    let parar: (() => void) | null = null;
+    let quitarClic: (() => void) | null = null;
+
+    const ancho = () => raiz.clientWidth;
+    const lista = () => raiz.querySelector<HTMLElement>(":scope > .barra > .barra-cuerpo");
+    const vistas = () => [...raiz.querySelectorAll<HTMLElement>(":scope > .hilo, :scope > .ctx-boton")];
+    const estadoActual = (): 0 | 1 => (op.current.listaVisible ? 1 : 0);
+
+    const poner = (valor: number) => {
+      const w = ancho();
+      const l = lista();
+      if (l) l.style.transform = `translate3d(${(valor - 1) * w}px, 0, 0)`;
+      for (const v of vistas()) v.style.transform = `translate3d(${valor * w}px, 0, 0)`;
+    };
+    const preparar = () => {
+      const todos = [lista(), ...vistas()];
+      for (const n of todos) {
+        if (!n) continue;
+        n.style.transition = "none";
+        n.style.visibility = "visible";
+        n.style.willChange = "transform";
+      }
+      raiz.style.userSelect = "none";
+      raiz.style.setProperty("-webkit-user-select", "none");
+    };
+    const limpiar = () => {
+      for (const n of [lista(), ...vistas()]) {
+        if (!n) continue;
+        n.style.removeProperty("transform");
+        n.style.removeProperty("transition");
+        n.style.removeProperty("visibility");
+        n.style.removeProperty("will-change");
+      }
+      raiz.style.removeProperty("user-select");
+      raiz.style.removeProperty("-webkit-user-select");
+    };
+    const frenar = () => {
+      for (const a of animaciones) a.cancel();
+      animaciones = [];
+      parar?.();
+      parar = null;
+    };
+    /** Dónde está la lista ahora, leído de lo que se ve (para agarrarla en pleno movimiento). */
+    const leerProgreso = () => {
+      const l = lista();
+      const w = ancho();
+      if (!l || w <= 0) return estadoActual();
+      return Math.min(1, Math.max(0, new DOMMatrix(getComputedStyle(l).transform).m41 / w + 1));
+    };
+    const comoSigue = () => {
+      cuadro = 0;
+      poner(p);
+    };
+
+    /** Termina el movimiento en `destino` (0 o 1) desde donde esté: con animación, o de golpe si se pidió menos movimiento. */
+    const terminarEn = (destino: 0 | 1, velocidad: number) => {
+      if (cuadro) cancelAnimationFrame(cuadro);
+      cuadro = 0;
+      destinoEnCurso = destino;
+      fase = "suelta";
+      const w = ancho();
+      const duracion = duracionFinal(p, destino, velocidad, w);
+      const sinAnimar = matchMedia("(prefers-reduced-motion: reduce)").matches || duracion <= 0 || p === destino;
+      const asentar = () => {
+        animaciones = [];
+        p = destino;
+        poner(destino);
+        asentado(destino);
+      };
+      if (sinAnimar) {
+        asentar();
+        return;
+      }
+      const piezas: [HTMLElement, number, number][] = [];
+      const l = lista();
+      if (l) piezas.push([l, p - 1, destino - 1]);
+      for (const v of vistas()) piezas.push([v, p, destino]);
+      animaciones = piezas.map(([n, de, a]) =>
+        n.animate(
+          [{ transform: `translate3d(${de * w}px, 0, 0)` }, { transform: `translate3d(${a * w}px, 0, 0)` }],
+          { duration: duracion, easing: CURVA, fill: "forwards" },
+        ),
+      );
+      animaciones[0].onfinish = asentar;
+    };
+
+    /** Ya está en su lugar: si cambia lo que se ve, avisa; lo puesto a mano se quita cuando React ya lo dibujó (sin segundo movimiento). */
+    const asentado = (destino: 0 | 1) => {
+      if (destino === estadoActual()) {
+        fase = "reposo";
+        limpiar();
+        return;
+      }
+      fase = "asentando";
+      const termina = () => {
+        parar?.();
+        parar = null;
+        if (fase !== "asentando") return;
+        fase = "reposo";
+        limpiar();
+      };
+      const mira = new MutationObserver(() => requestAnimationFrame(() => requestAnimationFrame(termina)));
+      mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel"] });
+      const tope = window.setTimeout(termina, 600);
+      parar = () => {
+        mira.disconnect();
+        clearTimeout(tope);
+      };
+      if (destino === 1) op.current.alMostrarLista?.();
+      else op.current.alMostrarChat?.();
+    };
+
+    const tragarClic = () => {
+      quitarClic?.();
+      const tragar = (e: Event) => {
+        e.stopPropagation();
+        e.preventDefault();
+      };
+      window.addEventListener("click", tragar, true);
+      const reloj = window.setTimeout(() => quitarClic?.(), 350);
+      quitarClic = () => {
+        clearTimeout(reloj);
+        window.removeEventListener("click", tragar, true);
+        quitarClic = null;
+      };
+    };
+
+    const soltarTodo = () => {
+      id = -1;
+      cajas = [];
+      muestras = [];
+    };
+    const cancelar = () => {
+      if (fase === "pendiente") {
+        fase = "reposo";
+        soltarTodo();
+      } else if (fase === "arrastre") {
+        tragarClic();
+        const vuelve = agarrado ? destinoEnCurso : estadoActual();
+        soltarTodo();
+        terminarEn(vuelve, 0);
+      }
+    };
+
     const bajar = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
-      inicio = e.isPrimary && e.target instanceof Element && !inicioReservado(e.target, el) ? e : null;
+      // Un segundo dedo (zoom): lo que se llevaba vuelve a donde estaba.
+      if (!e.isPrimary) {
+        cancelar();
+        return;
+      }
+      if (!(e.target instanceof Element) || inicioReservado(e.target)) return;
+      // Ajustes con un detalle abierto tiene su propio «atrás».
+      if (raiz.querySelector("[data-detalle]")) return;
+      const enMovimiento = fase === "suelta" || fase === "asentando";
+      if (enMovimiento) {
+        // Se agarra desde donde va: sin esperar al umbral.
+        p = leerProgreso();
+        const vaA = destinoEnCurso;
+        frenar();
+        fase = "reposo";
+        preparar();
+        poner(p);
+        agarrado = true;
+        destinoEnCurso = vaA;
+      } else if (fase !== "reposo") return;
+      else {
+        agarrado = false;
+        p = estadoActual();
+      }
+      id = e.pointerId;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      p0 = p;
+      cajas = cajasHorizontales(e.target, raiz);
+      muestras = [{ t: e.timeStamp, x: e.clientX }];
+      if (agarrado) {
+        fase = "arrastre";
+        op.current.alTomar?.();
+        raiz.setPointerCapture(e.pointerId);
+      } else fase = "pendiente";
     };
-    const cancelar = (e: PointerEvent) => {
-      if (inicio?.pointerId === e.pointerId) inicio = null;
+
+    const mover = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x0;
+      const dy = e.clientY - y0;
+      if (fase === "pendiente") {
+        const toma = tomarGesto(dx, dy);
+        if (toma === "esperar") return;
+        // La lista entra con el dedo a la derecha y sale con el dedo a la izquierda, y sólo si hay a dónde ir.
+        const hay = dx > 0 ? p0 === 0 && op.current.alMostrarLista : p0 === 1 && op.current.alMostrarChat;
+        if (toma === "ceder" || !hay || cajas.some((c) => puedeDesplazar(c, dx))) {
+          fase = "reposo";
+          soltarTodo();
+          return;
+        }
+        fase = "arrastre";
+        op.current.alTomar?.();
+        preparar();
+        try {
+          raiz.setPointerCapture(e.pointerId);
+        } catch {
+          // El puntero ya terminó: el gesto se cancela solo.
+        }
+      }
+      if (fase !== "arrastre") return;
+      muestras.push({ t: e.timeStamp, x: e.clientX });
+      if (muestras.length > 24) muestras.shift();
+      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho());
+      if (!cuadro) cuadro = requestAnimationFrame(comoSigue);
     };
+
     const subir = (e: PointerEvent) => {
-      if (!inicio || inicio.pointerId !== e.pointerId) return;
-      const direccion = direccionDeslizar(inicio, e, e.timeStamp - inicio.timeStamp);
-      inicio = null;
-      if (direccion === "derecha") alDerecha?.();
-      if (direccion === "izquierda") alIzquierda?.();
+      if (e.pointerId !== id) return;
+      if (fase === "pendiente") {
+        fase = "reposo";
+        soltarTodo();
+        return;
+      }
+      if (fase !== "arrastre") return;
+      tragarClic();
+      const v = velocidadFinal(muestras, e.timeStamp);
+      // Agarrado y sin moverlo (un toque): sigue a donde iba.
+      const quieto = agarrado && Math.abs(e.clientX - x0) < 4 && Math.abs(e.clientY - y0) < 4;
+      const destino = quieto ? destinoEnCurso : destinoAlSoltar(p, v);
+      soltarTodo();
+      terminarEn(destino, quieto ? 0 : v);
+    };
+
+    const cancelado = (e: PointerEvent) => {
+      if (e.pointerId === id) cancelar();
+    };
+    // Con el gesto tomado, el navegador no se lleva el dedo (ni selecciona texto).
+    const sinScroll = (e: TouchEvent) => {
+      if (fase === "arrastre" && e.cancelable) e.preventDefault();
+    };
+    const sinSeleccion = (e: Event) => {
+      if (fase === "arrastre") e.preventDefault();
     };
 
     // El navegador conserva el scroll vertical y cancela el puntero si se lo queda.
-    el.addEventListener("pointerdown", bajar, { capture: true, passive: true });
-    el.addEventListener("pointerup", subir, { passive: true });
-    el.addEventListener("pointercancel", cancelar, { passive: true });
-    el.addEventListener("lostpointercapture", cancelar, { passive: true });
+    raiz.addEventListener("pointerdown", bajar, { capture: true, passive: true });
+    raiz.addEventListener("pointermove", mover, { passive: true });
+    raiz.addEventListener("pointerup", subir, { passive: true });
+    raiz.addEventListener("pointercancel", cancelado, { passive: true });
+    raiz.addEventListener("lostpointercapture", cancelado, { passive: true });
+    raiz.addEventListener("touchmove", sinScroll, { passive: false });
+    raiz.addEventListener("selectstart", sinSeleccion);
     return () => {
-      el.removeEventListener("pointerdown", bajar, true);
-      el.removeEventListener("pointerup", subir);
-      el.removeEventListener("pointercancel", cancelar);
-      el.removeEventListener("lostpointercapture", cancelar);
+      raiz.removeEventListener("pointerdown", bajar, true);
+      raiz.removeEventListener("pointermove", mover);
+      raiz.removeEventListener("pointerup", subir);
+      raiz.removeEventListener("pointercancel", cancelado);
+      raiz.removeEventListener("lostpointercapture", cancelado);
+      raiz.removeEventListener("touchmove", sinScroll);
+      raiz.removeEventListener("selectstart", sinSeleccion);
+      if (cuadro) cancelAnimationFrame(cuadro);
+      quitarClic?.();
+      frenar();
+      if (fase !== "reposo") limpiar();
     };
-  }, [elemento, alDerecha, alIzquierda, activo]);
+  }, [elemento, activo]);
 }
