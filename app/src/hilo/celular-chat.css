@@ -166,11 +166,11 @@
   /* ---- La caja: en reposo, un renglón y la fila de botones (92 px); crece al escribir ---- */
   .app .hilo .caja.pozo:has(.barra-c) {
     gap: 0;
-    padding: var(--esp-1);
+    padding: 0 var(--esp-1) var(--esp-1);
   }
   .app .hilo .caja.pozo > textarea {
-    min-height: 2.5rem;
-    padding: var(--esp-2) var(--esp-2) 0;
+    min-height: var(--blanco-dedo);
+    padding: var(--esp-3) var(--esp-2) 0;
   }
   /* Acciones sin aro ni fondo, todas con el ícono de 20; el único botón con color es enviar. */
   .app .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .caja-parar, .pr-boton) {
