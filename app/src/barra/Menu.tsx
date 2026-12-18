@@ -9,6 +9,7 @@ import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t as tr } from "../i18n";
 import { soloCierra } from "../toque-afuera";
+import { esAngosto, useAtrasMenu } from "../angosto";
 import { filtrarItemsMenu } from "./menu-logica";
 
 export type ItemMenu = {
@@ -113,6 +114,16 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
   }, [x, y, nivel]);
 
   useAncla(ancla, caja, () => cerrar.current());
+  useAtrasMenu(() => cerrar.current());
+  useEffect(() => {
+    if (!esAngosto()) return;
+    const raiz = document.querySelector(".app");
+    if (!raiz) return;
+    // Los menús viven en un portal y la conversación sigue montada detrás de la lista o de un panel.
+    const mira = new MutationObserver(() => cerrar.current());
+    mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel", "data-vista"] });
+    return () => mira.disconnect();
+  }, []);
 
   // Afuera, ventana sin foco o cambiar de tamaño: se cierra.
   useEffect(() => {

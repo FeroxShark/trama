@@ -100,3 +100,23 @@ export function useAtrasVisor(cerrar: () => void) {
   }, []);
   return useCallback(() => (history.state?.trama === MARCA_VISOR ? history.back() : ref.current()), []);
 }
+
+
+/** Si hay una vista abierta bajo el menú, su entrada se conserva al gastar un Atrás en el menú.
+ * El listener de captura corre antes de los de la vista y el visor. Cerrar por toque o elegir una acción no toca el historial.
+ */
+export function useAtrasMenu(cerrar: () => void) {
+  const ref = useRef(cerrar);
+  ref.current = cerrar;
+  useEffect(() => {
+    if (!esAngosto()) return;
+    const entrada = history.state;
+    if (entrada?.trama !== MARCA && entrada?.trama !== MARCA_VISOR) return;
+    const alVolver = () => {
+      history.pushState(entrada, "");
+      ref.current();
+    };
+    addEventListener("popstate", alVolver, true);
+    return () => removeEventListener("popstate", alVolver, true);
+  }, []);
+}

@@ -3107,6 +3107,7 @@ export function Barra() {
         data-acople={acoplado ? "" : undefined}
         data-oculta={abiertaVista ? undefined : ""}
         data-panel={panel ?? undefined}
+        data-vista={angosto ? activa ?? "" : undefined}
         data-consumo={tapa ? "solo" : undefined}
         data-sin-consumo={consumoVisible || !consumoVista ? undefined : ""}
         data-reinicio={reinicio.hay ? "" : undefined}

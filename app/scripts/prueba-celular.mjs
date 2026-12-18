@@ -716,6 +716,20 @@ try {
         await a.en(() => document.querySelector("#reserva-prueba").remove());
       }
 
+      // El menú de la cabecera tiene prioridad sobre Atrás; al segundo Atrás vuelve la lista.
+      ok(await a.tocar(".hilo .cab-mas"), "arrastre: abrir el menú de cabecera");
+      ok(await a.hasta(() => !!document.querySelector(".cab-menu"), "menú de cabecera"), "arrastre: el menú de cabecera está abierto");
+      const historialMenu = await a.en(() => JSON.stringify([history.state, history.length]));
+      await a.en(() => history.back());
+      ok(await a.hasta(() => !document.querySelector(".cab-menu"), "menú cerrado por atrás"), "arrastre: Atrás cierra el menú");
+      ok((await g()).oculta && await a.en(() => JSON.stringify([history.state, history.length])) === historialMenu, "arrastre: el chat y su historial siguen abiertos");
+      // Abrirlo y cambiar de vista por afuera (la flecha accionada por teclado) también lo cierra.
+      await espera(350);
+      await a.tocar(".hilo .cab-mas");
+      await a.hasta(() => !!document.querySelector(".cab-menu"), "menú abierto otra vez");
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".cab-menu"), "menú cerrado otra vez");
+
       // Volver a la lista con la flecha para empezar desde la lista.
       ok(await a.tocar(".hilo:not(.pn-main) .migas .lado"), "arrastre: flecha de volver");
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: vuelve a la lista");
