@@ -352,22 +352,31 @@
   /* --- Ajustes ---------------------------------------------------------------------------------------------------------------
      Botones, selectores y campos de 36 px dibujados (el dedo llega a 44 con el `::after` de los botones; los campos tienen su propio aire).
      La fila de un ajuste centra el nombre sobre el control y no sobre todo lo que baja debajo de él. */
-  .pn-ajustes :is(.btn2, .ui-btn, .pbtn) {
+  .pn-ajustes .aj-raiz :is(.btn2, .ui-btn, .pbtn) {
     position: relative;
     height: var(--dibujo);
     min-height: 0;
+    padding-block: 0;
     border-radius: var(--r-sm);
     font-size: var(--letra-5);
   }
-  .pn-ajustes :is(.btn2, .ui-btn, .pbtn)::after {
+  .pn-ajustes .aj-raiz :is(.btn2, .ui-btn, .pbtn)::after {
     position: absolute;
     inset: -0.25rem 0;
     content: "";
   }
-  .pn-ajustes .pn-campo {
+  /* Los campos se ven como el buscador del Tablero: una caja con su contorno (su fondo es el de la tarjeta, sin ella no parecían campos). */
+  .pn-ajustes .aj-raiz .pn-campo {
     height: var(--dibujo);
     border-radius: var(--r-sm);
+    box-shadow: inset 0 0 0 1px var(--contorno-isla);
     font-size: var(--letra-5);
+  }
+  .pn-ajustes .aj-raiz .pn-campo:focus-visible {
+    box-shadow: inset 0 0 0 1.5px var(--acento);
+  }
+  .pn-ajustes .aj-raiz .pn-campo[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 1px var(--critico);
   }
   .pn-ajustes .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) {
     align-items: flex-start;
