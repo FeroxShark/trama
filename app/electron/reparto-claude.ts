@@ -14,11 +14,11 @@ export type CacheAAMinima = { fetched: string; modelos: { slug: string; intellig
 /** Las familias de Claude que Trama conoce (las mismas que `excluir` acepta). */
 const FAMILIAS_CLAUDE = ["fable", "opus", "sonnet", "haiku"];
 
-/** La familia de un id de Claude ("claude-fable-5-2" → "fable"); "" si no es de una familia conocida. */
+/** La familia de un id de Claude ("claude-fable-5-2" → "fable"; una familia nueva como "claude-nova-6-0" → "nova"); "" si no es Claude. */
 export function familiaClaude(id: string): string {
   const m = id.toLowerCase();
   for (const f of FAMILIAS_CLAUDE) if (m.includes(f)) return f;
-  return "";
+  return /^claude-([a-z]+)/.exec(m)?.[1] ?? "";
 }
 
 /** En `excluir`, los ids que llevan esfuerzo apuntan al modelo entero. */

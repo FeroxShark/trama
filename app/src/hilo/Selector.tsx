@@ -395,9 +395,12 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
     }
   };
 
+  // En inglés «· por Google» del nombre de agy sale traducido en el tooltip («· via Google»).
+  const nombreTip = (n: string) => n.replace(/ · por Google\b/g, ` · ${t("selector.porGoogle")}`);
+
   // `i` (solo con buscador) es el lugar en la lista filtrada: la resaltada se marca y el puntero la pasa a ella.
   const opcion = (o: Opcion, i?: number) => (
-    <Tooltip key={o.id} texto={enColumnas ? `${o.nombre}${o.desc ? ` · ${o.desc}` : ""}` : undefined} alPaso>
+    <Tooltip key={o.id} texto={enColumnas ? `${nombreTip(o.nombre)}${o.desc ? ` · ${o.desc}` : ""}` : undefined} alPaso>
       <button
         id={i === undefined ? undefined : idOpcion(i)}
         type="button"
@@ -430,7 +433,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
   const opcionCompacta = (o: Opcion, colNombre: string) => {
     const nom = o.nombre.replace(/\s·\s(?:por\s)?([^·]+)$/, (m, g: string) => (g === colNombre || g === o.colNombre || g === o.grupo || (o.gratis && g === "Gratis") || (o.go && g === "Plan Go") ? "" : m));
     return (
-      <Tooltip key={o.id} texto={`${o.nombre}${o.desc ? ` · ${o.desc}` : ""}${o.sinConectar ? ` · ${t("selector.sinConectar")}` : ""}${cupos?.get(o.id)?.sin ? ` · ${textoSinCupo(cupos.get(o.id)!)}` : ""}`} alPaso>
+      <Tooltip key={o.id} texto={`${nombreTip(o.nombre)}${o.desc ? ` · ${o.desc}` : ""}${o.sinConectar ? ` · ${t("selector.sinConectar")}` : ""}${cupos?.get(o.id)?.sin ? ` · ${textoSinCupo(cupos.get(o.id)!)}` : ""}`} alPaso>
         <button
           type="button"
           role="option"

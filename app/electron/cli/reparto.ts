@@ -42,7 +42,8 @@ import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { carpetaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
-import { reglaDeExcluir } from "../reparto-claude.ts";
+import { modelosClaudeCuenta } from "../claude-catalogo.ts";
+import { familiaClaude, reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
 import type { Ejecutor } from "./obediencia-correr.ts";
 import { claveObediencia, leerObediencia, puntosObediencia, type Obediencia } from "./obediencia-estado.ts";
@@ -115,7 +116,7 @@ export function viejaAAa(q: number): number {
 
 // --- defaults ----------------------------------------------------------------------------------------
 const CALIDAD: Obj = {
-  opus: 100, fable: 93, neon: 92, sonnet: 88, hydrogen: 88, argon: 85, haiku: 60, "gpt-oss": 45,
+  opus: 100, fable: 93, neon: 92, helium: 90, sonnet: 88, hydrogen: 88, argon: 85, haiku: 60, "gpt-oss": 45,
   astra: 85, sol: 88, luna: 60,
   "dsh:opencode/big-pickle": 60, "dsh:opencode/deepseek-v4.1-flash-free": 60, "dsh:opencode/glm-5.3-flash-free": 55,
   "dsh:opencode/longcat-2.5-preview-free": 45, "dsh:opencode/flint-40b-free": 40,
@@ -128,9 +129,9 @@ const CALIDAD: Obj = {
   "opencode:nvidia/deepseek-ai/deepseek-v4.1-flash": 60,
 };
 const MINIMO_POR_TIPO: Obj = {
-  debug: "argon", diseno: "sonnet",
+  debug: "opus", diseno: "sonnet",
   "codigo-multi": "sonnet", frontend: "sonnet",
-  final: "argon",
+  final: "opus",
   "codigo-acotado": "haiku",
   lectura: "haiku", mecanico: "haiku",
 };
@@ -147,12 +148,12 @@ const EFFORT_POR_TIPO: Obj = {
   debug: "high", diseno: "high", "codigo-multi": "high", frontend: "high", final: "high",
   "codigo-acotado": "medium", lectura: "medium", mecanico: "high",
 };
-const COSTO: Obj = { opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, sonnet: 0.35, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.12, astra: 1.0, sol: 0.6, terra: 0.3, luna: 0.08 };
+const COSTO: Obj = { opus: 1.0, fable: 2.5, argon: 0.6, neon: 0.35, helium: 0.3, sonnet: 0.35, hydrogen: 0.3, "gpt-oss": 0.15, haiku: 0.12, astra: 1.0, sol: 0.6, terra: 0.3, luna: 0.08 };
 const COSTO_FLOAT = ["opus", "astra"]; // los 1.0 de COSTO (en JS no se distinguen de un 1)
 const RESERVA = null;
 const AVISO_USO = 0.85;
 const SIN_CUPO = ["otro", "esperar", "fallar"];
-const FAMILIAS_EXCLUIBLES = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
+const FAMILIAS_EXCLUIBLES = ["fable", "opus", "sonnet", "haiku", "neon", "helium", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
 /** Modelos que sólo corren a pedido (`pa -m`, debate y «Revisar con otro modelo»): reparto no los elige solo por calidad. */
 const SOLO_A_PEDIDO = ["codex:gpt-6.3-astra"];
 const LLENA = 0.03;
@@ -232,7 +233,7 @@ const GRUPOS_HASTA: Obj = {};
 
 type Grupo = [string, string, string[], string[]];
 const GRUPOS_GOOGLE: Grupo[] = [
-  ["gemini", "Gemini", ["5h", "7d"], ["gemini-4-neon", "gemini-4-hydrogen"]],
+  ["gemini", "Gemini", ["5h", "7d"], ["gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"]],
   ["claude-gpt", "Claude y GPT por Google", ["5h", "7d"], ["agy:claude-opus-5-5", "agy:claude-sonnet-5-5", "agy:gpt-oss-120b"]],
   ["gemini-4-argon", "Gemini 4 Argon", ["7d"], ["gemini-4-argon"]],
 ];
@@ -279,6 +280,7 @@ const FAMILIAS_BASE: Familia[] = [
   ["agy:claude-sonnet-5-5", "sonnet", "Claude Sonnet 5.5 (por Google)", "google", "claude-gpt", "claude-sonnet-5-5", EFFORTS_AGY],
   ["agy:gpt-oss-120b", "gpt-oss", "GPT-OSS 120B", "google", "claude-gpt", "gpt-oss-120b", ["medium"]],
   ["gemini-4-neon", "neon", "Gemini 4 Neon", "google", "gemini", "gemini-4-neon", EFFORTS_HYDROGEN],
+  ["gemini-helium", "helium", "Gemini Helium", "google", "gemini", "gemini-helium", EFFORTS_HYDROGEN],
   ["gemini-4-argon", "argon", "Gemini 4 Argon", "google", "gemini-4-argon", "gemini-4-argon", EFFORTS_AGY],
   ["gemini-4-hydrogen", "hydrogen", "Gemini 4 Hydrogen", "google", "gemini", "gemini-4-hydrogen", EFFORTS_HYDROGEN],
 ];
@@ -841,36 +843,54 @@ function aaEsfuerzoInfo(m: Obj): [string | null, string] {
   return [null, "pelado"];
 }
 
-type EntradaAA = Record<string, [number, string, string]>;
+type EntradaAA = Record<string, [number, string, string, boolean?]>;
 type EfAA = Record<string, [number, number, Obj]>;
-type IndiceAA = { fecha: string | null; foto: boolean; exacto: Map<string, EntradaAA>; conjunto: Map<string, EntradaAA>; ex_ef: Map<string, EfAA>; co_ef: Map<string, EfAA>; suplemento: Obj | null };
+type IndiceAA = { fecha: string | null; foto: boolean; indice?: number | null; exacto: Map<string, EntradaAA>; conjunto: Map<string, EntradaAA>; ex_ef: Map<string, EfAA>; co_ef: Map<string, EfAA>; suplemento: Obj | null };
 const claveConjunto = (tk: string[]) => [...new Set(tk)].sort().join(" ");
 
+/** Resuelve esfuerzo y tokens (nombre + slug) de una entrada de AA, igual para el cruce API/suplemento y el índice. */
+function aaResolverEntrada(m: Obj, bases: Set<string>): [string | null, string, string[][]] {
+  const tks: string[][] = [aaTokens(m.name), aaTokens(m.slug)];
+  let [nivel, tipo] = aaEsfuerzoInfo(m);
+  if (nivel === null && tipo !== "sin_razonar" && tks[0]!.slice(-1)[0] !== "max" && tks[1]!.length > 2 && tks[1]![tks[1]!.length - 1] === "max" && bases.has(aaPelar(tks[1]!.slice(0, -1)).join(" "))) {
+    [nivel, tipo] = ["max", "explicito"];
+    tks[1] = aaPelar(tks[1]!.slice(0, -1));
+  }
+  if (nivel === null && tipo === "pelado" && AA_CON_NIVEL_DEFECTO.test((pyStr(m.name || "") + " " + pyStr(m.slug || "")).toLowerCase())) nivel = AA_NIVEL_DEFECTO;
+  return [nivel, tipo, tks];
+}
+
+function aaClavesCruce(m: Obj, bases: Set<string>): string[] {
+  const [nivel, , tks] = aaResolverEntrada(m, bases);
+  const out: string[] = [];
+  for (const tk of tks) {
+    if (!tk.length) continue;
+    out.push(`ex:${tk.join(" ")}\0${nivel}`, `co:${claveConjunto(tk)}\0${nivel}`);
+  }
+  return out;
+}
+
 function aaIndice(modelos: Obj[]): [Map<string, EntradaAA>, Map<string, EntradaAA>, Map<string, EfAA>, Map<string, EfAA>] {
-  const ents: [Obj, [number, string], string[][]][] = [];
+  const ents: [Obj, [number, string]][] = [];
   for (const m of modelos) {
     const pm = aaPuntajeM(m);
     if (pm === null) continue;
-    ents.push([m, pm, [aaTokens(m.name), aaTokens(m.slug)]]);
+    ents.push([m, pm]);
   }
   const bases = new Set<string>();
-  for (const [, , tks] of ents) for (const tk of tks) if (tk.length) bases.add(tk.join(" "));
+  for (const [m] of ents) for (const tk of [aaTokens(m.name), aaTokens(m.slug)]) if (tk.length) bases.add(tk.join(" "));
   const exacto = new Map<string, EntradaAA>();
   const conjunto = new Map<string, EntradaAA>();
   const exEf = new Map<string, EfAA>();
   const coEf = new Map<string, EfAA>();
-  for (const [m, [p, met], tks] of ents) {
-    let [nivel, tipo] = aaEsfuerzoInfo(m);
-    if (nivel === null && tipo !== "sin_razonar" && tks[0]!.slice(-1)[0] !== "max" && tks[1]!.length > 2 && tks[1]![tks[1]!.length - 1] === "max" && bases.has(aaPelar(tks[1]!.slice(0, -1)).join(" "))) {
-      [nivel, tipo] = ["max", "explicito"];
-      tks[1] = aaPelar(tks[1]!.slice(0, -1));
-    }
-    if (nivel === null && tipo === "pelado" && AA_CON_NIVEL_DEFECTO.test((pyStr(m.name || "") + " " + pyStr(m.slug || "")).toLowerCase())) nivel = AA_NIVEL_DEFECTO;
+  for (const [m, [p, met]] of ents) {
+    const [nivel, tipo, tks] = aaResolverEntrada(m, bases);
     const prio = AA_PRIORIDAD[tipo] as number;
+    const esSupl = verdad(m._suplemento);
     const extra: Obj = {};
     for (const k of ["coding", "agentic", "cost", "tokens", "time"]) if (_num(m[k]) !== null) extra[k] = _num(m[k]);
     extra.intel = p;
-    if (verdad(m._suplemento)) {
+    if (esSupl) {
       extra.suplemento = true;
       if (verdad(m.aproximado)) extra.aproximado = true;
     }
@@ -879,12 +899,17 @@ function aaIndice(modelos: Obj[]): [Map<string, EntradaAA>, Map<string, EntradaA
       for (const [d, de, k] of [[exacto, exEf, tk.join(" ")], [conjunto, coEf, claveConjunto(tk)]] as [Map<string, EntradaAA>, Map<string, EfAA>, string][]) {
         let e = d.get(k);
         if (!e) d.set(k, (e = {}));
-        if (!(met in e) || p > e[met]![0]) e[met] = [p, m.name || m.slug, m.slug || ""];
+        const antE = e[met];
+        // La API siempre le gana al suplemento (aunque el suplemento traiga una cifra más alta de una escala vieja).
+        const ganaE = !antE || (Boolean(antE[3]) && !esSupl) || (Boolean(antE[3]) === esSupl && p > antE[0]);
+        if (ganaE) e[met] = [p, m.name || m.slug, m.slug || "", esSupl];
         if (nivel && EFFORTS_AA.includes(nivel)) {
           let ef = de.get(k);
           if (!ef) de.set(k, (ef = {}));
           const ant = ef[nivel];
-          if (!ant || prio > ant[0] || (prio === ant[0] && p > ant[1])) ef[nivel] = [prio, p, extra];
+          const antSupl = Boolean(ant?.[2]?.suplemento);
+          const ganaEf = !ant || (antSupl && !esSupl) || (antSupl === esSupl && (prio > ant[0] || (prio === ant[0] && p > ant[1])));
+          if (ganaEf) ef[nivel] = [prio, p, extra];
         }
       }
     }
@@ -942,28 +967,28 @@ const aaSuplementoRuta = () => aaDatosRuta(E.REPARTO_AA_SUPLEMENTO, "aa-suplemen
  * (sin API key). Con REPARTO_AA puesto (una caché fija o "0") no se mira, salvo que REPARTO_AA_FOTO la nombre: así los tests que fijan
  * la caché no se mezclan con la del repo. REPARTO_AA_FOTO=0 la apaga.
  */
-function aaFoto(): { fecha: string | null; modelos: Obj[] } | null {
+function aaFoto(): { fecha: string | null; indice: number | null; modelos: Obj[] } | null {
   if (E.REPARTO_AA && !E.REPARTO_AA_FOTO) return null;
   const ruta = aaDatosRuta(E.REPARTO_AA_FOTO, "aa-foto.json");
   if (!ruta) return null;
   try {
     const j = leerJson(readFileSync(ruta, "utf8"));
     const modelos = (j.modelos as unknown[]).filter(esDict);
-    return modelos.length ? { fecha: pyStr(j.fecha || "").slice(0, 10) || null, modelos } : null;
+    return modelos.length ? { fecha: pyStr(j.fecha || "").slice(0, 10) || null, indice: _num(j.indice), modelos } : null;
   } catch {
     return null;
   }
 }
 
-function aaSuplemento(): [string | null, string | null, Obj[]] {
+function aaSuplemento(): [string | null, string | null, number | null, Obj[]] {
   const ruta = aaSuplementoRuta();
-  if (!ruta) return [null, null, []];
+  if (!ruta) return [null, null, null, []];
   try {
     const j = leerJson(readFileSync(ruta, "utf8"));
     const ms = (j.modelos as unknown[]).filter((m): m is Obj => esDict(m) && aaPuntajeM(m) !== null).map((m) => ({ ...m, _suplemento: true }));
-    return [pyStr(j.fecha || "").slice(0, 10) || null, pyStr(j.fuente || "") || null, ms];
+    return [pyStr(j.fecha || "").slice(0, 10) || null, pyStr(j.fuente || "") || null, _num(j.indice), ms];
   } catch {
-    return [null, null, []];
+    return [null, null, null, []];
   }
 }
 
@@ -971,35 +996,56 @@ function aaCargar(): IndiceAA | null {
   const ruta = E.REPARTO_AA || path.join(stateDir(), "aa-modelos.json");
   if (ruta === "0") return null;
   let fecha: string | null;
+  let indiceApi: number | null = null;
   let modelos: Obj[];
   let deFoto = false;
   try {
     const j = leerJson(readFileSync(ruta, "utf8"));
     modelos = (j.modelos as unknown[]).filter(esDict);
     fecha = pyStr(j.fetched || "").slice(0, 10) || null;
+    indiceApi = _num(j.indice);
   } catch {
     const foto = aaFoto();
     if (!foto) return null;
     modelos = foto.modelos;
     fecha = foto.fecha;
+    indiceApi = foto.indice;
     deFoto = true;
   }
-  const [fechaS, fuenteS, supl] = aaSuplemento();
+  const [fechaS, fuenteS, indiceSupl, supl] = aaSuplemento();
   if (supl.length) {
-    const clave = (m: Obj) => `${(aaTokens(m.name).length ? aaTokens(m.name) : aaTokens(m.slug)).join(" ")}\0${aaEsfuerzoInfo(m)[0]}`;
+    const bases = new Set<string>();
+    for (const m of [...modelos, ...supl]) for (const tk of [aaTokens(m.name), aaTokens(m.slug)]) if (tk.length) bases.add(tk.join(" "));
     const api = new Map<string, Obj>();
-    for (const m of modelos) if (aaPuntajeM(m)) if (!api.has(clave(m))) api.set(clave(m), m);
+    for (const m of modelos) {
+      if (!aaPuntajeM(m)) continue;
+      for (const k of aaClavesCruce(m, bases)) if (!api.has(k)) api.set(k, m);
+    }
     for (const m of supl) {
-      const k = clave(m);
-      const a = api.get(k);
+      const mIndice = _num(m.indice) ?? indiceSupl;
+      // Si la API trae la versión del índice (5.1…) y el suplemento es de otra (o no la declara), no se mezclan escalas sin avisar:
+      // los huecos del suplemento se marcan aproximados y sus costos (de corrida entera) no se copian a entradas de la API.
+      const distintaEscala = indiceApi !== null && mIndice !== indiceApi;
+      let a: Obj | undefined;
+      for (const k of aaClavesCruce(m, bases)) {
+        a = api.get(k);
+        if (a) break;
+      }
       if (a) {
-        for (const campo of ["cost", "tokens", "time"]) if (_num(a[campo]) === null && _num(m[campo]) !== null) a[campo] = m[campo];
-      } else modelos.push(m);
+        if (!distintaEscala) {
+          for (const campo of ["cost", "tokens", "time"]) if (_num(a[campo]) === null && _num(m[campo]) !== null) a[campo] = m[campo];
+        }
+      } else {
+        if (distintaEscala) {
+          const { cost: _c, ...sinCosto } = m;
+          modelos.push({ ...sinCosto, aproximado: true });
+        } else modelos.push(m);
+      }
     }
   }
   const [exacto, conjunto, exEf, coEf] = aaIndice(modelos);
   if (!exacto.size) return null;
-  return { fecha, foto: deFoto, exacto, conjunto, ex_ef: exEf, co_ef: coEf, suplemento: supl.length ? { fecha: fechaS, fuente: fuenteS } : null };
+  return { fecha, foto: deFoto, indice: indiceApi, exacto, conjunto, ex_ef: exEf, co_ef: coEf, suplemento: supl.length ? { fecha: fechaS, fuente: fuenteS } : null };
 }
 
 function aaCalidad(aa: IndiceAA | null, mid: string): [number, string] | null {
@@ -1127,8 +1173,8 @@ export function familiasSinFilaAA(): string[] {
   const aa = aaCargar();
   return familiasRespaldoAA().filter(([base]) => !aaCalidad(aa, base) && !HEREDAN_CALIDAD_DE_FAMILIA.includes(base)).map(([base]) => base);
 }
-/** GPT-6.3 Astra y GPT-6.2 Sol todavía no tienen fila de Artificial Analysis: heredan la calidad de su familia (astra y sol), no la de fábrica. Sacalos de esta lista cuando AA los mida. */
-const HEREDAN_CALIDAD_DE_FAMILIA = ["codex:gpt-6.3-astra", "codex:gpt-6.2-sol"];
+/** Todos los modelos de respaldo tienen fila de Artificial Analysis en la foto 5.1 o el suplemento. */
+const HEREDAN_CALIDAD_DE_FAMILIA: string[] = [];
 
 function mapaEfforts(cfg: Obj, clave: string, mid: string | null = null): MapaEf {
   const usr: Obj = cfg.calidad_effort_usuario?.[clave] || {};
@@ -1694,7 +1740,7 @@ function cuposGoogle(cfg: Obj, state: string, now: Date, cuenta: Obj | null = nu
   const grupos: Obj[] = [];
   for (const [gid, nombre, wids, baseModelos] of GRUPOS_GOOGLE) {
     const modelos: string[] = [];
-    for (const b of baseModelos) for (const e of b.includes("gpt-oss") ? ["medium"] : b.includes("hydrogen") || b.includes("neon") ? EFFORTS_HYDROGEN : EFFORTS_AGY) modelos.push(`${b}-${e}`);
+    for (const b of baseModelos) for (const e of b.includes("gpt-oss") ? ["medium"] : b.includes("hydrogen") || b.includes("neon") || b.includes("helium") ? EFFORTS_HYDROGEN : EFFORTS_AGY) modelos.push(`${b}-${e}`);
     const vs = porId[gid] ?? {};
     const g: Obj = { id: gid, nombre, modelos, ventanas: wids.map((w) => vs[w] || ventana(w, null, null)) };
     const h = cfg.grupos_hasta[gid];
@@ -3428,35 +3474,59 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     for (const w of get(cuentaS, "ventanas", []) || []) clVent[w.id] = w;
     const cuenta = cuentaDe(cuentaS);
     if (suf(cuenta)) nombre = `${nombre} · ${get(cuentaS, "nombre") || cuenta}`;
-    const esOpenai = sus === "openai";
-    const usrModelo = esOpenai && Boolean(cfg.calidad_usuario?.has(base));
-    const aaModelo = esOpenai && !usrModelo && Boolean(cfg.calidad_modelo && base in cfg.calidad_modelo);
-    const calidadMejor = aaModelo ? cfg.calidad_modelo[base] : usrModelo ? cfg.calidad[base] : get(cfg.calidad, fam, 0);
-    const mapaEfx = aaModelo ? mapaEfforts(cfg, base, base) : usrModelo ? mapaEfforts(cfg, base) : mapaEfforts(cfg, fam);
-    const origenCand = aaModelo ? cfg.origen_modelo[base] : usrModelo ? get(cfg.origen, base, "usuario") : get(cfg.origen, fam, "estimada");
-    const tieneDato = usrModelo || aaModelo || fam in cfg.calidad;
+    const usrModelo = Boolean(cfg.calidad_usuario?.has(base));
+    const usrFam = !usrModelo && Boolean(cfg.calidad_usuario?.has(fam));
+    const usrEfFam = !usrModelo && verdad(cfg.calidad_effort_usuario?.[fam]);
+    const aaDirecto = !usrModelo && !usrFam && !usrEfFam
+      ? (cfg.calidad_modelo && base in cfg.calidad_modelo ? cfg.calidad_modelo[base] : aaCalidad(cfg.aa, base)?.[0] ?? null)
+      : null;
+    const aaModelo = aaDirecto !== null;
+    const tieneDato = usrModelo || usrFam || aaModelo || fam in cfg.calidad;
+    const calidadMejor = usrModelo
+      ? cfg.calidad[base]
+      : usrFam || usrEfFam
+        ? get(cfg.calidad, fam, 0)
+        : aaModelo
+          ? aaDirecto
+          : fam in cfg.calidad
+            ? cfg.calidad[fam]
+            : calidadEstimada(base);
+    const mapaEfx = usrModelo
+      ? mapaEfforts(cfg, base)
+      : usrFam || usrEfFam
+        ? mapaEfforts(cfg, fam)
+        : aaModelo
+          ? mapaEfforts(cfg, base, base)
+          : mapaEfforts(cfg, fam);
+    const origenCand = usrModelo
+      ? get(cfg.origen, base, "usuario")
+      : usrFam
+        ? get(cfg.origen, fam, "usuario")
+        : aaModelo
+          ? "artificial-analysis"
+          : get(cfg.origen, fam, "estimada");
     let notaEffort: string | null = null;
     let ePerm: string | null;
     let modelo: string;
     let effortC: string | null;
     let eCal: string;
     let sinEfforts = false;
-    const fijoAgy = efs !== null && efs.length === 0; // un modelo de agy que FAMILIAS no conoce: su id ya trae el esfuerzo (o no tiene)
+    const fijoAgy = efs !== null && efs.length === 0; // un modelo de agy sin sufijo de esfuerzo (ej. claude-sonnet-4-6-thinking)
     if (efs !== null && sus === "google" && !fijoAgy && get(cuentaS, "agy_modelos") != null) {
       // el agy de esta cuenta ofrece otros modelos que los de siempre: sólo valen los esfuerzos que lista
       const ids = new Set((cuentaS.agy_modelos as Obj[]).map((m) => m.id));
       efs = efs.filter((e) => ids.has(`${agyBase}-${e}`));
       if (!efs.length) return;
     }
-    if (efs === null) {
-      [ePerm, notaEffort] = effortPermitido(cfg, base, fam, eTipo);
+    if (sus === "claude" || efs === null) {
+      const disp = efs && efs.length ? efs.filter((x) => EFFORTS_AA.includes(x)) : EFFORTS_AA;
+      [ePerm, notaEffort] = effortPermitido(cfg, base, fam, eTipo, disp.length ? disp : EFFORTS_AA);
       [modelo, effortC] = [base, ePerm || eTipo];
       eCal = effortC;
     } else if (fijoAgy) {
-      // Sin dato de calidad para este modelo (versión que esta cuenta tiene y la tabla no): se estima de forma conservadora con el esfuerzo más bajo
-      // de su familia (sin familia conocida, 0: no se elige solo) y --tabla lo marca estimado.
-      [ePerm, notaEffort] = [null, `calidad estimada: la de ${fam} al esfuerzo low (sin dato propio de este modelo)`];
-      [modelo, effortC, eCal] = [base, null, "low"];
+      // Sin sufijo de esfuerzo: si AA lo midió directo vale su dato; si no, estimación conservadora con el esfuerzo low de su familia.
+      [ePerm, notaEffort] = aaModelo ? [null, null] : [null, `calidad estimada: la de ${fam} al esfuerzo low (sin dato propio de este modelo)`];
+      [modelo, effortC, eCal] = [base, null, aaModelo ? eTipo : "low"];
       // una lista de esfuerzos vacía en Ajustes lo apaga aunque su id no admita un esfuerzo aparte
       if (effortsDe(cfg, base, fam)?.length === 0) {
         [ePerm, notaEffort] = [null, `efforts_permitidos deja sin ningún effort a ${fam || base}`];
@@ -3471,13 +3541,14 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     }
     const hayMapa = Object.keys(mapaEfx).length > 0;
     const calidad = calidadEnEffort(mapaEfx, eCal, calidadMejor);
+    const esEstimada = (fijoAgy && !aaModelo && !usrModelo) || !tieneDato;
     const cand: Obj = {
       modelo, effort: effortC, nombre, familia: fam, calidad,
       calidad_mejor: calidadMejor, calidad_por_effort: mapaEfx, effort_calidad: hayMapa ? eCal : null,
       efforts_posibles: hayMapa ? EFFORTS_AA.filter((x) => efs === null || efs.includes(x)) : [],
       cupo_libre: null, vuelve: null, puntaje: null, descartado_por: null,
       aviso: null, grupo: gid || "claude-oficial", cuenta, proveedor: sus,
-      estimada: fijoAgy || !tieneDato, origen: fijoAgy ? "estimada" : origenCand, nota_effort: notaEffort,
+      estimada: esEstimada, origen: esEstimada ? "estimada" : origenCand, nota_effort: notaEffort,
     };
     if (ePerm === null && notaEffort && (!fijoAgy || sinEfforts)) {
       cand.descartado_por = `excluido en modelos.json (${notaEffort})`;
@@ -3505,10 +3576,15 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       }
       if (!vents.length) vents = [ventana("7d", null, null)];
     }
-    if (calidad < minimo) {
+    // Un modelo sin dato de AA (familia nueva o no medida) queda visible en --tabla, pero reparto no lo elige solo para código.
+    if (cand.estimada && !cand.duro && !cfg.tipos_poco_importantes.includes(tipo)) {
+      cand.descartado_por = "sin dato de Artificial Analysis (calidad estimada: no se elige solo para código)";
+      cand.duro = true;
+    }
+    if (calidad < minimo && !cand.duro) {
       cand.descartado_por = `calidad ${fn(calidad)} menor que la ${fn(minimo)} que pide ${tipo}`;
       cand.duro = true;
-    } else if (fam in cfg.solo_en && !cfg.solo_en[fam].includes(tipo)) {
+    } else if (!cand.duro && fam in cfg.solo_en && !cfg.solo_en[fam].includes(tipo)) {
       cand.descartado_por = `${nombre} sólo sirve para ${cfg.solo_en[fam].join(" y ")}`;
       cand.duro = true;
     }
@@ -3681,8 +3757,14 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     cand.carga = get(carga, cand.clave, 0);
     const multCosto = sinRitmo ? 1.0 : perfil.costo;
     // El costo que entra en el puntaje: el real medido por corrida (relativo a Opus, la escala de los pesos) si lo hay;
-    // si no, el de la familia (los pesos corregidos sólo cuando hay medición).
-    const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : get(cfg.costo, fam, 0.3);
+    // si no, el de la familia (o el costo por tarea de AA relativo a Opus para una familia nueva que no está en COSTO).
+    let costoFamilia = get(cfg.costo, fam, null);
+    if (costoFamilia === null) {
+      const cM = aaModelo ? _num(aaBuscarExtras(cfg.aa, base)[eCal]?.cost) : null;
+      const cO = aaModelo ? _num(aaBuscarExtras(cfg.aa, "claude-opus-5-5").high?.cost) : null;
+      costoFamilia = cM !== null && cO !== null && cM > 0 && cO > 0 ? pyRound(Math.max(0.05, Math.min(3.0, cM / cO)), 3) : 0.3;
+    }
+    const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : costoFamilia;
     let pts = pyRound(util + cfg.peso_urgencia * urg - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
     oculto(cand, "_costo_base", costoPuntaje);
     oculto(cand, "_pierde", 0.0);
@@ -3710,11 +3792,65 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   for (const c of familiasTodas()) {
     for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : googles) hacer(c, cs);
   }
-  // Los modelos que el agy de la cuenta ofrece y FAMILIAS no conoce (p. ej. 'Claude Sonnet 4.6 (Thinking)'): entran con calidad estimada
+  // Familias nuevas de Claude que ofrece el catálogo de esta cuenta y FAMILIAS_BASE no conoce: entran solas con sus efforts y AA (o estimadas).
+  if (!E.REPARTO_CUPOS_FIJOS || E.CLAUDE_CONFIG_DIR) {
+    for (const cs of claudes) {
+      const envCat = get(cs, "dir") ? { ...E, CLAUDE_CONFIG_DIR: pyStr(cs.dir) } : E;
+      for (const m of modelosClaudeCuenta(envCat, home()) ?? []) {
+        if (!m.principal) continue;
+        if (FAMILIAS_BASE.some((f) => f[3] === "claude" && f[0].toLowerCase() === m.id.toLowerCase())) continue;
+        const fam = (m.familia || familiaClaude(m.id) || m.id).toLowerCase();
+        const nom = /^claude/i.test(m.nombre) ? m.nombre : `Claude ${m.nombre}`;
+        const efs = m.efforts.length ? m.efforts.filter((e) => EFFORTS_AA.includes(e)) : null;
+        hacer([m.id, fam, nom, "claude", null, null, efs && efs.length ? efs : null], cs);
+      }
+    }
+  }
+  // Familias nuevas que lista `agy models` y FAMILIAS_BASE no conoce (incluidos Gemini nuevos, salvo Flash y Orchestrator): se agrupan por
+  // base con sus efforts, entran en su grupo de cupo y toman calidad/costo de AA (o quedan visibles como estimadas, fuera de código).
+  const esAgyIgnorado = (id: string) => /^gemini-(?:[\d.]+-flash|pro-orchestrator)(?:-|$)/i.test(id);
+  const familiaAgyNueva = (baseAgy: string, mid: string): string => {
+    const f = familiaDe(mid);
+    if (f) return f;
+    if (baseAgy.startsWith("gemini-")) {
+      const partes = baseAgy.slice("gemini-".length).split("-").filter(Boolean);
+      for (let i = partes.length - 1; i >= 0; i--) if (/^[a-z][a-z0-9]*$/i.test(partes[i]!)) return partes[i]!.toLowerCase();
+      return baseAgy.toLowerCase();
+    }
+    return "agy";
+  };
+  const nombreAgyNuevo = (baseAgy: string, raw: string, esGem: boolean): string => {
+    const limpio = raw.replace(/\s*\((?:low|medium|high|xhigh)\)\s*$/i, "").trim();
+    const siglas: Record<string, string> = { gpt: "GPT", oss: "OSS" };
+    const bonito = !limpio || limpio.toLowerCase() === baseAgy.toLowerCase() || limpio.toLowerCase().startsWith(baseAgy.toLowerCase() + "-")
+      ? baseAgy.split("-").filter(Boolean).map((p) => siglas[p.toLowerCase()] ?? (/^\d/.test(p) ? p : p[0]!.toUpperCase() + p.slice(1))).join(" ")
+      : limpio;
+    return esGem || /\(por google\)/i.test(bonito) ? bonito : `${bonito} (por Google)`;
+  };
   for (const cs of googles) {
+    const agrupados = new Map<string, { nombre: string; efforts: string[] }>();
+    const sueltos: { id: string; nombre: string }[] = [];
     for (const m of (get(cs, "agy_modelos", []) || []) as { id: string; nombre: string }[]) {
-      if (m.id.startsWith("gemini-")) continue;
-      if (FAMILIAS_BASE.some((f) => f[3] === "google" && m.id.startsWith(f[5] + "-") && f[6]!.includes(m.id.slice(f[5]!.length + 1)))) continue;
+      if (esAgyIgnorado(m.id)) continue;
+      if (FAMILIAS_BASE.some((f) => f[3] === "google" && (m.id === f[5] || (f[5] && m.id.startsWith(f[5] + "-") && f[6]!.includes(m.id.slice(f[5]!.length + 1)))))) continue;
+      const sufEf = /^(.+)-(low|medium|high|xhigh)$/.exec(m.id);
+      if (sufEf) {
+        const [, baseAgy, ef] = sufEf;
+        const g = agrupados.get(baseAgy!) ?? { nombre: m.nombre, efforts: [] };
+        if (!g.efforts.includes(ef!)) g.efforts.push(ef!);
+        agrupados.set(baseAgy!, g);
+      } else {
+        sueltos.push(m);
+      }
+    }
+    for (const [baseAgy, g] of agrupados) {
+      const mid = agyIdReparto(baseAgy);
+      const fam = familiaAgyNueva(baseAgy, mid);
+      const nom = nombreAgyNuevo(baseAgy, g.nombre, baseAgy.startsWith("gemini-"));
+      const efs = EFFORTS_AA.filter((e) => g.efforts.includes(e));
+      hacer([mid, fam, nom, "google", idGrupo(nom || baseAgy), baseAgy, efs], cs);
+    }
+    for (const m of sueltos) {
       const mid = agyIdReparto(m.id);
       const fam = familiaDe(mid);
       hacer([mid, fam || "agy", `${m.nombre} (por Google)`, "google", idGrupo(m.nombre || m.id), m.id, []], cs);
@@ -4546,6 +4682,7 @@ function paraQueSirve(f: Obj): string {
     sonnet: "pedido ambiguo, varias partes, o si Haiku ya falló",
     haiku: "default si la tarea se describe con precisión (archivos, qué cambiar, listo, chequeo): lectura, mecánico, código e interfaz chica",
     neon: "código, interfaz, diseño y bugs difíciles; cupo de Gemini, contexto largo (1M)",
+    helium: "código e interfaz; cupo de Gemini, contexto largo (1M)",
     argon: "diseño y segunda opinión; contexto largo (1M)",
     hydrogen: "código e interfaz al nivel de Sonnet; cupo de Gemini",
     "gpt-oss": "mecánico simple; sigue poco el contrato",

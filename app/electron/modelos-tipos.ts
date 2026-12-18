@@ -21,6 +21,10 @@ export const GEMINI = [
   "gemini-4-neon-medium",
   "gemini-4-neon-high",
   "gemini-4-neon-xhigh",
+  "gemini-helium-low",
+  "gemini-helium-medium",
+  "gemini-helium-high",
+  "gemini-helium-xhigh",
   "gemini-4-argon-low",
   "gemini-4-argon-medium",
   "gemini-4-argon-high",
@@ -126,7 +130,7 @@ export const sinCupoDe = (v: SinClaude): SinCupo => (v === "claude" ? "otro" : v
 /** Cuánto del cupo de Claude no tocan los workers cuando el archivo no dice nada (`RESERVA` de `reparto`: 15 % libre = tope de 85 %). */
 export const TOPE_CLAUDE_DEFECTO = 85;
 /** Familias de modelo que `reparto` conoce por nombre (`excluir` las acepta además de ids y patrones con `*`). */
-export const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss"] as const;
+export const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "helium", "argon", "hydrogen", "gpt-oss"] as const;
 /** Más entradas en `excluir` que esto no es una lista que alguien arme a mano. */
 export const EXCLUIR_MAX = 50;
 /** Una entrada de `excluir`: una familia, un id o un prefijo con `*` al final; sin espacios ni comillas. */

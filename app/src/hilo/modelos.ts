@@ -138,6 +138,7 @@ export function claudeDeCuenta(base: readonly ModeloDef[], cat: readonly ModeloC
  */
 const GEMINI: ModeloDef[] = [
   { id: "gemini-4-neon", clave: "gemini-4-neon", empresa: "google", nombre: "Gemini 4 Neon · por Google", desc: "modelo.neon", soloLider: true, efforts: EFFORTS_HYDROGEN, effortDefecto: "high" },
+  { id: "gemini-helium", clave: "gemini-helium", empresa: "google", nombre: "Gemini Helium · por Google", desc: "modelo.helium", soloLider: true, efforts: EFFORTS_HYDROGEN, effortDefecto: "high" },
   { id: "gemini-4-argon", clave: "gemini-4-argon", empresa: "google", nombre: "Gemini 4 Argon · por Google", desc: "modelo.gemini4", soloLider: true, efforts: EFFORTS_GEMINI, effortDefecto: "high" },
   { id: "gemini-4-hydrogen", clave: "gemini-4-hydrogen", empresa: "google", nombre: "Gemini 4 Hydrogen · por Google", desc: "modelo.hydrogen", soloLider: true, efforts: EFFORTS_HYDROGEN, effortDefecto: "high" },
   { id: "agy:claude-opus-5-5", clave: "agy:claude-opus-5-5", empresa: "google", nombre: "Claude Opus 5.5 · por Google", desc: "modelo.agyOpus", soloLider: true, efforts: EFFORTS_GEMINI, effortDefecto: "high" },
@@ -255,7 +256,7 @@ export function agyDeCuenta(ofrecidos: readonly { id: string; nombre: string }[]
     // Flash y los «Orchestrator» de agy no se ofrecen. Otro Gemini que no conocemos (Google cambia nombres, y el agy de Windows
     // puede venir con otra versión) entra con el nombre de agy: descartarlo dejaba a Windows sin ningún Gemini.
     if (!conocido && /^gemini-(?:[\d.]+-flash|pro-orchestrator)/.test(id)) return [];
-    const niveles = (conocido?.efforts ?? EFFORTS_GEMINI).filter((e) => g.niveles.includes(e));
+    const niveles = (conocido?.efforts ?? EFFORTS_HYDROGEN).filter((e) => g.niveles.includes(e));
     const effortDefecto = niveles.includes(conocido?.effortDefecto as never) ? conocido!.effortDefecto : niveles.includes("high") ? "high" : (niveles[0] ?? "high");
     return [
       conocido

@@ -325,7 +325,7 @@ export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador;
   const hayAA = filas.some((f) => f.origen === "artificial-analysis");
   // La barra de inteligencia se llena con 100 (o con el número más alto, si alguien fijó uno mayor): así se comparan entre proveedores.
   const tope = Math.max(100, ...filas.map((f) => inteligenciaDe(f, b).valor));
-  const nombreRegla = (id: string) => ({ fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", neon: "Gemini Neon", argon: "Gemini Argon", hydrogen: "Gemini Hydrogen", "gpt-oss": "GPT-OSS" } as Record<string, string>)[id] ?? id;
+  const nombreRegla = (id: string) => ({ fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", neon: "Gemini Neon", helium: "Gemini Helium", argon: "Gemini Argon", hydrogen: "Gemini Hydrogen", "gpt-oss": "GPT-OSS" } as Record<string, string>)[id] ?? id;
 
   return (
     <div className="mdl-wk" data-wk data-opc="ajustes.mdlWk">

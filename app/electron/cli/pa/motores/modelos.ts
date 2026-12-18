@@ -11,7 +11,7 @@ import type { Env } from "../entorno.ts";
 export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
 export type Proveedor = "claude" | "google" | "chatgpt" | "opencode" | "";
 
-export const GEMINI_MODELOS = "gemini-4-neon-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
+export const GEMINI_MODELOS = "gemini-4-neon-(low|medium|high|xhigh)|gemini-helium-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
 export { CODEX_MODELOS } from "../../codex-modelos.ts";
 /** `[^[:space:]]` del bash: sin blancos ASCII. */
 const NO_BLANCO = "[^ \\t\\n\\v\\f\\r]";
@@ -106,6 +106,10 @@ export function geminiEquivalente(m: string): string {
     "gemini-4-neon-high": "claude-opus-5-5 medium",
     "gemini-4-neon-medium": "claude-sonnet-5-5 high",
     "gemini-4-neon-low": "claude-sonnet-5-5 medium",
+    "gemini-helium-xhigh": "claude-opus-5-5 medium",
+    "gemini-helium-high": "claude-sonnet-5-5 high",
+    "gemini-helium-medium": "claude-sonnet-5-5 medium",
+    "gemini-helium-low": "claude-haiku-5-5 xhigh",
     "gemini-4-argon-high": "claude-opus-5-5 medium",
     "gemini-4-argon-medium": "claude-sonnet-5-5 high",
     "gemini-4-argon-low": "claude-sonnet-5-5 medium",
