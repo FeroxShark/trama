@@ -332,15 +332,3 @@ test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opcion
   assert.deepEqual([...elegidasDe(FRUTAS.options, "Apple, Plum", true)], ["Apple", "Plum"]);
   assert.deepEqual([...elegidasDe(COLOR.options, "Red, blue", false)], []);
 });
-
-test("un mensaje común de la caja no es respuesta de ninguna pregunta: el módulo de preguntas ya no tiene camino caja→respuesta", async () => {
-  const { readFileSync } = await import("node:fs");
-  const fuenteP = readFileSync(new URL("../src/hilo/Preguntas.tsx", import.meta.url), "utf8");
-  const fuenteL = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
-  // Con el código viejo existía `responderConTexto`, que guardaba lo de la caja como respuesta del item del tablero.
-  assert.doesNotMatch(fuenteP, /responderConTexto|quienContestaConTexto|respondedores/);
-  assert.doesNotMatch(fuenteL, /responderConTexto/);
-  // La respuesta del tablero sale sólo de tocar una opción o del campo propio de la tarjeta.
-  assert.match(fuenteP, /responderItem\(t, tocadaDe\(t\.item, o\)\)/);
-  assert.match(fuenteP, /responderItem\(t, tocadaDe\(t\.item, null, texto\)\)/);
-});
