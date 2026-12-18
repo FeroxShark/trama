@@ -63,6 +63,39 @@ test("13/11: con la semanal de agy en 0 % libre no va ninguno de los tres", () =
   for (let i = 0; i < 3; i++) assert.match(m.elegir("codigo-multi").modelo, /^claude-/);
 });
 
+test("tanda de 3: cada asignada reserva su estimado y la tercera ya no entra en Codex", () => {
+  const m = mundo([codex(0.6, 0.3)], { REPARTO_CLAUDE: "0", REPARTO_AGY: "0", REPARTO_RESERVAR: "1" });
+  const tres = [1, 2, 3].map(() => m.elegir("codigo-multi"));
+  assert.deepEqual(tres.map((r) => r.todo_lleno), [false, false, true], "40 % libre: entran dos de 15 %");
+  assert.match(delGrupo(tres[2]!, "codex")[0]!.descartado_por ?? "", /30 % reservado por 2 workers en curso/);
+});
+
+test("tanda lanzada a la vez (tres procesos): tampoco cuentan todos con el mismo cupo", async () => {
+  const { spawn } = await import("node:child_process");
+  const m = mundo([codex(0.6, 0.3)], { REPARTO_CLAUDE: "0", REPARTO_AGY: "0", REPARTO_RESERVAR: "1" });
+  const env = { ...process.env, HOME: m.raiz, REPARTO_CUPOS_FIJOS: path.join(m.raiz, "cupos.json"), REPARTO_AHORA: AHORA, REPARTO_STATE: path.join(m.raiz, "estado"), PA_STATE: path.join(m.raiz, "pa"), REPARTO_AGY: "0", REPARTO_CLAUDE: "0", REPARTO_DSH: "0", REPARTO_OPENCODE: "0", REPARTO_AA: "0", REPARTO_AA_FOTO: "0", TRAMA_MODELOS: path.join(m.raiz, "modelos.json"), REPARTO_MEDICION: path.join(m.raiz, "no"), REPARTO_RESERVAR: "1", REPARTO_CARGA_FIJA: "" };
+  const uno = () => new Promise<Sal>((si) => {
+    const h = spawn(process.execPath, [REPARTO, "--tipo", "codigo-multi", "--json"], { env, windowsHide: true });
+    let s = "";
+    h.stdout.on("data", (d) => (s += d));
+    h.on("close", () => si(JSON.parse(s) as Sal));
+  });
+  const rs = await Promise.all([uno(), uno(), uno()]);
+  assert.equal(rs.filter((r) => r.todo_lleno).length, 1);
+});
+
+test("una corrida viva reserva según su tipo y su arranque; la muerta no", () => {
+  const m = mundo([codex(0.75, 0.3)], { REPARTO_CLAUDE: "0", REPARTO_AGY: "0" });
+  const dir = path.join(m.raiz, "pa", "demo");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "w1.hilo"), `modelo=codex:gpt-6.2-sol-high\ncuenta=chatgpt\ntipo=debug\ninicio=${Date.parse(AHORA) / 1000 - 60}\n`);
+  assert.equal(m.elegir("codigo-multi").todo_lleno, false, "sin un pid vivo no hay corrida");
+  writeFileSync(path.join(dir, "w1.pid"), String(process.pid));
+  const r = m.elegir("codigo-multi");
+  assert.equal(r.todo_lleno, true);
+  assert.match(delGrupo(r, "codex")[0]!.descartado_por ?? "", /14 % reservado por 1 worker en curso/);
+});
+
 test("la tabla dice por qué no entra", () => {
   const m = mundo([codex(0.96, 0.3)]);
   const filas = (JSON.parse(m.correr("--tabla", "--json").stdout) as { modelos: { grupo: string; motivo_cupo?: string }[] }).modelos.filter((f) => f.grupo === "codex");

@@ -23,7 +23,7 @@ import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from 
 import { esPrincipal } from "./base/principal.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
 import { borrar, causaDe, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
-import { duracion, estimar, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
+import { duracion, estimar, reservado, sinAnotadas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
 import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
 import {
   costoMedio,
@@ -1371,10 +1371,12 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
     vent.push(m ? ventana(wid, m[1], iso(new Date(m[2] * 1000))) : ventana(wid, null, null));
   }
   // Sin ningún límite por modelo el objeto queda como siempre (el JSON de `--cupos` no gana nada).
+  const horas = Object.values(mejor).flatMap((m) => (m ? [Number(m[0]) * 1000] : []));
+  const conSuHora = (o: Obj): Obj => (oculto(o, "_hora", horas.length ? Math.min(...horas) : null), o);
   const modelos = [...porModelo.entries()].map(([nombre, m]) => ({ id: familiaDeLimite(nombre) || nombre.toLowerCase(), nombre, ventanas: [ventana("7d", m[1], iso(new Date(m[2] * 1000)))] }));
   const extra = modelos.length ? { modelos } : {};
-  if (!cuenta) return { id: "claude", nombre: "Claude", ventanas: vent, ...extra };
-  return { id: cuenta.id, nombre: cuenta.nombre, proveedor: "claude", cuenta: cuenta.id, ventanas: vent, ...extra };
+  if (!cuenta) return conSuHora({ id: "claude", nombre: "Claude", ventanas: vent, ...extra });
+  return conSuHora({ id: cuenta.id, nombre: cuenta.nombre, proveedor: "claude", cuenta: cuenta.id, ventanas: vent, ...extra });
 }
 
 function ttlCache(j: unknown): number {
@@ -2185,7 +2187,15 @@ function ventanaAsignacion(): number {
   }
 }
 
+/** Cuánto reserva cupo una asignación que todavía no es una corrida (s): lo que tarda `pa` en armar el worktree y anotar la ficha, con margen. */
+const RESERVA_ASIGNACION_S = 120;
+
+/** Las corridas vivas y las recién asignadas, para reservar lo que les falta gastar (gasto-cupo.ts). La llena `cargaPorGrupo`. */
+let enCurso: Viva[] = [];
+
 function cargaPorGrupo(now: Date): Obj {
+  enCurso = [];
+  const vivas: Viva[] = [];
   const fija = E.REPARTO_CARGA_FIJA;
   if (fija) {
     try {
@@ -2199,11 +2209,12 @@ function cargaPorGrupo(now: Date): Obj {
   const out: Obj = {};
   const base = estadoPaPlat();
   const vistos = new Set<string>();
-  const sumar = (m: string | null, cu: string | null) => {
+  const sumar = (m: string | null, cu: string | null, tipo: string, inicio: string) => {
     let g = m ? grupoDeModelo(m) : null;
     if (g) {
       g += suf(cu);
       out[g] = (out[g] ?? 0) + 1;
+      vivas.push({ clave: g, tipo, inicio: Number(inicio) || now.getTime() / 1000 });
     }
   };
   let subdirs: string[] = [];
@@ -2223,17 +2234,21 @@ function cargaPorGrupo(now: Date): Obj {
       const pidf = path.join(base, sd, n);
       let m: string | null = null;
       let cu: string | null = null;
+      let tipo = "";
+      let inicio = "";
       try {
         if (pidDeCorrida(pidf) === null) continue; // muerto, un hilo o un pid reciclado
         for (const ln of lineasTexto(readFileSync(pidf.slice(0, -4) + ".hilo", "latin1"))) {
           if (ln.startsWith("modelo=")) m = ln.slice(7).trim();
           else if (ln.startsWith("cuenta=")) cu = ln.slice(7).trim();
+          else if (ln.startsWith("tipo=")) tipo = ln.slice(5).trim();
+          else if (ln.startsWith("inicio=")) inicio = ln.slice(7).trim();
         }
       } catch {
         continue;
       }
       vistos.add(`${sd}\0${n.slice(0, -4)}`);
-      sumar(m, cu);
+      sumar(m, cu, tipo, inicio);
     }
   }
   let runs: string[] = [];
@@ -2255,36 +2270,58 @@ function cargaPorGrupo(now: Date): Obj {
       continue;
     }
     if (vistos.has(`${c.proyecto}\0${c.id}`)) continue;
-    sumar(c.modelo ?? null, c.cuenta ?? null);
+    let tipo = "";
+    try {
+      tipo = /^tipo=(.*)$/m.exec(readFileSync(path.join(base, String(c.proyecto), `${c.id}.hilo`), "utf8"))?.[1]?.trim() ?? "";
+    } catch {
+      /* sin ficha: vale como corta */
+    }
+    sumar(c.modelo ?? null, c.cuenta ?? null, tipo, c.inicio ?? "");
   }
+  const asignadas: Viva[] = [];
   try {
     for (const a of leerJson(readFileSync(path.join(stateDir(), "asignaciones.json"), "utf8"))) {
+      const edad = now.getTime() / 1000 - get(a, "t", 0);
+      if (ventanaAsignacion() > 0 && edad < RESERVA_ASIGNACION_S && verdad(get(a, "grupo"))) asignadas.push({ clave: a.grupo, tipo: pyStr(get(a, "tipo") || ""), inicio: a.t });
       if (now.getTime() / 1000 - get(a, "t", 0) < ventanaAsignacion() && verdad(get(a, "grupo"))) out[a.grupo] = (out[a.grupo] ?? 0) + 1;
     }
   } catch {
     /* sin anotaciones */
   }
+  enCurso = sinAnotadas(vivas, asignadas);
   return out;
 }
 
-async function registrarAsignacion(grupo: string, now: Date) {
-  const d = stateDir();
-  const f = path.join(d, "asignaciones.json");
+/**
+ * Elige y anota la asignación con el mismo lock: varios `pa` lanzados a la vez esperan su turno y cada uno ve lo que reservó el anterior
+ * (leer el cupo ya pasó: acá adentro no se llama a nadie).
+ */
+async function elegirYAnotar(tipo: string, now: Date, elige: () => Eleccion): Promise<Eleccion> {
+  if (E.REPARTO_RESERVAR !== "1") return elige();
+  const f = path.join(stateDir(), "asignaciones.json");
+  let r: Eleccion | null = null;
   try {
-    mkdirSync(d, { recursive: true });
-    await bloqueo(f, () => {
+    mkdirSync(path.dirname(f), { recursive: true });
+  } catch {
+    return elige();
+  }
+  await bloqueo(f, () => {
+    r = elige();
+    if (r._reservar === undefined) return;
+    try {
       let lst: Obj[];
       try {
-        lst = (leerJson(readFileSync(f, "utf8")) as Obj[]).filter((a) => now.getTime() / 1000 - get(a, "t", 0) < ventanaAsignacion());
+        lst = (leerJson(readFileSync(f, "utf8")) as Obj[]).filter((a) => now.getTime() / 1000 - get(a, "t", 0) < Math.max(ventanaAsignacion(), RESERVA_ASIGNACION_S));
       } catch {
         lst = [];
       }
-      lst.push(conFloat({ grupo, t: now.getTime() / 1000 }, "t"));
+      lst.push(conFloat({ grupo: r._reservar, t: now.getTime() / 1000, tipo }, "t"));
       grabarJson(f, lst);
-    });
-  } catch {
-    /* no importa */
-  }
+    } catch {
+      /* no importa */
+    }
+  });
+  return r ?? elige();
 }
 
 /** Las entradas de agotado.json tal cual (cupo-marca.ts), vivas o vencidas. */
@@ -3573,20 +3610,26 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     }
     // ¿Entra la tarea en lo que queda? La primera ventana en que el estimado de este tipo no cabe (gasto-cupo.ts). No entra: se descarta con el
     // motivo; si es la de 5 h y vuelve pronto, queda en cola como con la ventana llena.
+    // Lo que otras corridas en curso todavía van a gastar no está libre (menos la parte que la lectura ya incluye).
+    const lectura = sus === "claude" ? cuentaS._hora : (grupos.get(gid)?._lectura?.hora ?? null);
+    const fijos = E.REPARTO_CUPOS_FIJOS ? parseIso(get(cupos, "leido")) : null;
+    const lecturaS = typeof lectura === "number" ? lectura / 1000 : fijos ? fijos.getTime() / 1000 : null;
     for (const w of [...conocidas].sort((a, b) => (a.id === "7d" ? -1 : 0) - (b.id === "7d" ? -1 : 0))) {
       const libre = 1 - w.usado;
       const est = { ...gasto.de(tipo, cand.clave, w.id) };
       // un tope puesto a mano en modelos.json (topes_uso, reserva) dice hasta dónde quiere usarla la persona: le gana al piso, no a lo medido
       const tope = sus === "claude" ? reservaUsr(w) : topeUsoDe(cfg, sus, gid);
       if (!est.n && tope !== null && tope !== undefined) est.gasto = Math.min(est.gasto, sus === "claude" ? tope : 1 - tope / 100);
-      if (libre >= est.gasto - 1e-9) continue;
+      const res = reservado(enCurso, cand.clave, lecturaS, (t) => gasto.de(t, cand.clave, w.id).gasto, (t) => gasto.dura(t, cand.clave));
+      if (libre - res.total >= est.gasto - 1e-9) continue;
       const cual = w.id === "7d" ? "semanal" : "de 5 h";
       const cuanto = `~${fn(pyRound(est.gasto * 100, est.gasto < 0.1 ? 1 : 0))} % (${est.n ? `medido en ${est.n} corridas` : "piso fijo, sin corridas medidas"})`;
-      const texto = `no entra: a ${nombreSus} le queda ${pyRound(libre * 100)} % de la ventana ${cual} y ${tipo} gasta ${cuanto}${vuelveTxt(get(w, "vuelve"))}`;
+      const yaRes = res.n ? `, ${pyRound(res.total * 100)} % reservado por ${res.n} worker${res.n === 1 ? "" : "s"} en curso,` : "";
+      const texto = `no entra: a ${nombreSus} le queda ${pyRound(libre * 100)} % de la ventana ${cual}${yaRes} y ${tipo} gasta ${cuanto}${vuelveTxt(get(w, "vuelve"))}`;
       oculto(cand, "_no_entra", { ventana: w.id, vuelve: get(w, "vuelve"), texto });
       if (cand.descartado_por || cand.espera) break;
       if (w.id === "5h" && esperaVentana("5h", get(w, "vuelve"), now)) {
-        cand.espera = { ventana: "5h", vuelve: get(w, "vuelve"), texto: `${nombreSus}: lo que queda de la ventana de 5 h no alcanza para ${tipo} (${pyRound(libre * 100)} % libre, gasta ${cuanto}), vuelve ${horaVuelve(parseIso(get(w, "vuelve"))!, now)}` };
+        cand.espera = { ventana: "5h", vuelve: get(w, "vuelve"), texto: `${nombreSus}: lo que queda de la ventana de 5 h no alcanza para ${tipo} (${pyRound(libre * 100)} % libre${yaRes}, gasta ${cuanto}), vuelve ${horaVuelve(parseIso(get(w, "vuelve"))!, now)}` };
         oculto(cand, "_espera_por", texto);
       } else {
         cand.descartado_por = texto;
@@ -5029,8 +5072,7 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
   if (a[0] === "--tipo" && a.length === 2) {
     const d = cupos();
     if (!d) return 1;
-    const r = elegir(a[1]!, cfg, d, now, opt["--mismo-proveedor"] ?? null, opt["--cuenta"] ?? null);
-    if (r._reservar !== undefined) await registrarAsignacion(r._reservar, now);
+    const r = await elegirYAnotar(a[1]!, now, () => elegir(a[1]!, cfg, d, now, opt["--mismo-proveedor"] ?? null, opt["--cuenta"] ?? null));
     if (expl) r.explicacion = explicar(r, now, d, cfg);
     if (jsonOut) salidaJson(r);
     else if (expl) console.log(r.explicacion);
@@ -5147,7 +5189,7 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
   return uso();
 }
 
-const AYUDA = "reparto — qué modelo conviene para un tipo de tarea según la calidad que pide y el cupo que sobra.\n\n  reparto --cupos [--json]                     cupo de cada suscripción (Claude oficial, Google AI Pro/agy y ChatGPT/codex)\n  reparto --tabla [--json]                     todos los modelos que conoce: id, inteligencia (~ = estimada), gratis/pago,\n                                               cupo libre y cuándo vuelve, urgencia y si modelos.json los permite\n  reparto --resumen [--json]                   bloque corto (~30 líneas) para que el LÍDER elija modelo y effort: por modelo habilitado, id para `-m`,\n                                               inteligencia (AA) por effort, costo relativo, gratis/pago, cupo libre y cuándo vuelve, y para qué sirve\n  reparto --aa-diag [--json]                   por modelo local: con qué entrada de Artificial Analysis se emparejó, índice de inteligencia de AA (sin calibrar) por effort, medido o estimado\n  reparto --tipo T [--json] [--explicar]       modelo y effort que conviene para el tipo T\n  reparto --resolver ID [--json]               cómo se lanza un id de modelo (claude / agy / codex / ollama / dsh)\n  reparto --entra ID --tipo T [--json]         ¿el tipo T entra en lo que queda de cupo de ese modelo? Sale 0, o 1 y dice qué ventana no alcanza y cuándo vuelve\n  reparto --sustituir ID [--tipo T] [--effort E] [--registrar] [--json]\n                                               ¿conviene correr ese claude-* por agy (el mismo modelo, effort equivalente low|medium|high)? Compara el cupo libre\n                                               (el peor de 5 h y semanal) de agy con el del Claude oficial; sale 0 si conviene (`a` = id de agy), 1 si no. frontend y\n                                               diseno (necesitan Skill), xhigh y max quedan en Claude. --registrar anota la sustitución (<estado>/sustituciones.jsonl)\n  reparto --otro-camino ID [--json]            un worker de agy falló por cupo con ese agy:claude-*: ¿el mismo modelo se puede correr por el Claude oficial (habilitado, sin agotar,\n                                               en la cuenta que eligió la persona)? Sale 0 y dice modelo y effort, o 1 y por qué no. Nunca otro modelo ni otra cuenta\n  reparto --agotar ID [--hasta ISO]            marca agotado el grupo de agy o de codex de ese modelo (o grupo), o el\n                                               Claude oficial (claude-*), hasta que vuelve\n  reparto --enfriar ID [--horas N]             un modelo cortó por límite (pa sale 97): no es candidato N horas (default 5); es por modelo, no por grupo\n  reparto --opencode-limite                    lee por stdin la salida de OpenCode: si dice \"Free usage limit\", agota el grupo opencode-free (24 h, o el \"retrying in N\" del mensaje);\n                                               si dice \"usage limit\" (el corte de un worker de -m opencode:*), también (5 h, o el \"retrying in N\")\n  reparto --sondear-opencode                   un pedido mínimo a un modelo gratis de OpenCode; si dice el límite gratis (\"Free usage limit\", \"usage limit\")\n                                               agota el grupo (gasta cupo: sólo a mano, nunca solo)\n  reparto --enfriado ID                        si ese modelo sigue enfriado: imprime hasta cuándo y sale 0; si no, sale 1\n  reparto --excluido ID                        si modelos.json excluye ese id: imprime la regla y sale 0; si no, sale 1\n  reparto --agy-modelos [--refrescar] [--cuenta C] [--json]\n                                               los modelos que ofrece el agy de esta máquina y cuenta (`agy models`, se guarda 6 h; --refrescar la vuelve a pedir)\n  reparto --olvidar-agotados                   borra las marcas de agotado y de enfriado\n  reparto --plan ausente F[,F..] | presente F  días que no se trabaja (AAAA-MM-DD, hoy, manana, o A..B): el presupuesto semanal se reparte\n                                               entre los demás días (antes de una ausencia + reinicio, hoy se gasta más)\n  reparto --plan gastar-hoy | ahorrar-hoy      pisa el ritmo sólo por hoy (vence solo a medianoche)\n  reparto --plan ver [--json] | borrar         lo que hay guardado (<estado>/plan.json) y el ritmo de cada ventana semanal | lo borra\n  reparto --cuenta-para ID [--json]            la cuenta de su proveedor que eligió la persona (`cuentas preferir`) para ese modelo\n\nVarias cuentas por proveedor (bin/cuentas, ~/.config/trama/cuentas.json): cada cuenta es una suscripción aparte\nen --cupos (campos proveedor y cuenta), los candidatos salen de la cuenta preferida de cada proveedor (`cuentas preferir`; sin\nelegir, la de siempre) y --tipo dice la cuenta (campo cuenta). Nunca se pasa sola de una cuenta a otra, ni con el cupo agotado: eso\nlo decide la persona. --agotar ID --cuenta C marca agotado el grupo de esa cuenta; --tipo T --cuenta C elige sólo entre los\nmodelos de esa cuenta (pa --cuenta sin -m, aunque no sea la preferida); --tipo T --mismo-proveedor P prefiere\nlos modelos de P (el relanzamiento por falta de cupo de pa: el mismo proveedor, en la misma cuenta, antes de cambiar).\n\nInteligencia (`calidad`): en UNIDADES REALES del ÍNDICE DE INTELIGENCIA de Artificial Analysis (el general, el que AA mide completo; sin calibrar a 100).\nCoding y agentic de AA quedan como datos extra (--tabla: coding_por_effort / agentic_por_effort), nunca como base.\nSale de modelos.json (con \"calidad_unidades\": \"aa\"; sin eso son números de la escala vieja 0-100 y se migran al leer, ver vieja_a_aa);\nun modelo de opencode/dsh sin entrada se estima por el nombre (base 50, +10 con ultra/super/pro/max, -10 con flash/lightning/mini/nano,\nde la escala vieja, convertido a AA) y --tabla lo marca estimada. Los mínimos por tipo (\"sonnet\"...) valen el índice de inteligencia de esa familia\nal esfuerzo del tipo. `efforts_permitidos` {\"sonnet\": [\"low\",\"high\"]}: los esfuerzos que los workers pueden usar por familia o id. Cuenta igual en el puntaje.\nSi la app bajó los índices de Artificial Analysis (<estado>/aa-modelos.json; REPARTO_AA=<archivo> lo cambia, 0 lo apaga) valen antes que los\ndefaults y la estimación, pero después de lo que fija modelos.json. --tabla dice de dónde sale cada cifra en `origen`\n(usuario | artificial-analysis | defecto | estimada) y la fecha del dato en `aa_fecha`. Por esfuerzo, `calidad_por_effort` es lo MEDIDO (de la API o de\ndatos/aa-suplemento.json: REPARTO_AA_SUPLEMENTO=<archivo> lo cambia, 0 lo apaga; la API manda) y `efforts_estimados` + `calidad_estimada_por_effort`\nlo que se estima por interpolación (ver `fuente_por_effort`: api | suplemento | suplemento~ si la cifra es aproximada).\n\nRitmo y perfil (2026-10-26): cada ventana SEMANAL de una suscripción tiene un ritmo = usado / esperado; \"esperado\" = qué fracción de la\nsemana (ponderada por los días de trabajo del plan) ya pasó. Pasarse del ritmo resta puntos; ir por debajo y cerca del reinicio suma.\nmodelos.json `perfil` = equilibrado (default) | ahorro (workers a gratis/Google casi siempre, Claude sólo si nada más llega o si va\natrasado) | agresivo (el más barato que supere el piso\nde `minimo_por_tipo`, que no se relaja; un gratis sin historial en `pa --rinde` no escribe y Flash sólo lee; reserva del líder 0,35) | rendimiento (calidad primero); `reserva_lider` = fracción de la semana de Claude que queda para el líder (ver RITMO abajo).\n\nDónde deja de usarse cada proveedor (2026-10-27): `topes_uso` {\"google\": 90, \"google:claude-gpt\": 80, \"openai\": 95} = desde qué % USADO de una ventana no se elige\n(el del grupo gana al del proveedor; sin entrada, `llena`: 97 %). Claude se dice con `reserva` ({\"5h\": 0.2, \"7d\": 0.2} = lo que se guarda libre; sin ella, 97 %\nmás la reserva de `perfil`/`reserva_lider` en la semanal). `agy_min_libre_5h` (0,30 = desde 70 % usado) es el tope aparte de Google para trabajo de código en 5 h.\nOpenCode no informa % usado: se deja de usar cuando corta por límite (`--enfriar` ese modelo, y `--opencode-limite`/`--agotar` el grupo `opencode-free` entero,\nque es de toda la cuenta: \"Free usage limit\" 24 h, \"usage limit\" 5 h, o el \"retrying in N\" del mensaje).\n\nSin dependencias (python3 estándar).\nEntorno (para tests): REPARTO_CUPOS_FIJOS=archivo.json (mismo formato que `--cupos --json`, no lee\nnada real), REPARTO_AHORA=ISO (la hora de \"ahora\"), REPARTO_STATE (caché de agy y grupos agotados; default\n<PA_STATE o ~/.local/state/pa>/reparto: el MISMO lugar para `pa` y para quien lo llame a mano), PA_STATE\n(statusline de Claude; también dónde mira los workers vivos para repartir la carga), TRAMA_MODELOS (modelos.json), REPARTO_CACHE_S (vida de la caché de agy: 120 s, y 30 s\nsi algún grupo tiene menos de la mitad de su ventana de 5 h o semanal), REPARTO_CON_CHEQUEO=1 (la tarea trae su chequeo: mecanico y lectura ofrecen primero los gratis de OpenCode con todo el cupo; lo pone pa), REPARTO_CARGA_FIJA='{\"grupo\": n}' (workers vivos por grupo,\nsin mirar el estado de pa), REPARTO_ASIGNACION_S (vida de esa anotación, 20; 0 la apaga), REPARTO_RESERVAR=1 (anota el grupo elegido: lo pone pa en su elección real),\nCODEX_HOME (credenciales y sesiones de codex; default ~/.codex), REPARTO_CODEX=0 (como si codex no estuviera).\nModelos de agy (`agy models`, por cuenta; cambian con la cuenta, la región y la versión): reparto sólo elige entre los que agy lista (los que no conoce entran con la calidad\nestimada, esfuerzo low de su familia, y --tabla los marca ~). REPARTO_AGY_MODELOS_FIJO=<salida de agy models> (tests: no lee nada real), REPARTO_AGY_MODELOS_S (vida de la lista, 21600 s).\ndsh (DeepSeek Harness: modelos gratis de OpenCode u Ollama, o DeepSeek): sus modelos son candidatos sólo si `dsh` está instalado y,\nsegún el proveedor, hay key (OPENCODE_API_KEY / DEEPSEEK_API_KEY en el entorno o en ~/.config/trama/claves.env) o Ollama responde\n(OLLAMA_HOST, default http://localhost:11434; la lista de modelos se guarda 60 s). REPARTO_DSH=0 los apaga (REPARTO_SIN_DSH=1 también:\nlo pone pa en --leer, donde dsh no va), REPARTO_CLAUDE=0 (como si claude no estuviera), REPARTO_DSH_FIJO='{\"ollama\":[\"m\"],\"opencode\":true,\n\"deepseek\":false}' (tests: no mira nada real). La calidad de cada modelo de dsh sale de `calidad` de modelos.json (\"dsh:opencode/glm-5.3-flash-free\": 55;\nadmite patrones con *); sin Claude, Gemini ni Codex y con la calidad por debajo de lo que pide el tipo, igual se elige el mejor gratis de dsh.\nopencode (el programa `opencode`: sus modelos gratis, `opencode:opencode/<modelo>`; grupo `opencode-free`): candidatos sólo si `opencode` está instalado;\nla lista sale de `opencode models` (los `*-free` y `big-pickle` de `opencode/`; se guarda 1 h), REPARTO_OPENCODE=0 los apaga (REPARTO_SIN_DSH=1 también),\nREPARTO_OPENCODE_FIJO='[\"opencode/beam-free\"]' (tests: no mira nada real). Los gratis de OpenCode por dsh (`dsh:opencode/*-free`) ya no se ofrecen solos:\nOpenCode los rechaza desde cualquier programa que no sea opencode (REPARTO_DSH_OPENCODE=1 los vuelve a ofrecer, con OPENCODE_API_KEY). La calidad sale de\n`calidad` (\"opencode:opencode/glm-5.3-flash-free\": 55; admite *), como la de dsh.\nOpenCode Go (plan pago de OpenCode, APAGADO por defecto): con `\"opencode_plan\": \"go\"` o `\"go-plus\"` en modelos.json los modelos de motor/opencode/go-topes.json\n(se leen de opencode.ai/go con motor/opencode/go-topes.mjs a un caché en ~/.local/state/hilos; go-topes.json es el respaldo sin red; REPARTO_GO_TABLA=<archivo> lo cambia) entran como candidatos `opencode:opencode-go/<modelo>` con costo marginal ~0\n(`costo[\"opencode-go\"]`, 0,02), por calidad de AA al esfuerzo que se usaría, como cualquier otro. Cada modelo de Go tiene su cupo: un 429 (`--agotar`) marca agotado SOLO\nese modelo (5 h), no el grupo `opencode-free`. Sin esa clave (o con \"gratis\") no cambia nada.\nNVIDIA NIM (build.nvidia.com, gratis, ~40 pedidos por minuto por modelo; por opencode, `opencode:nvidia/<modelo>`; grupo `nvidia-nim`): candidatos sólo con NVIDIA_API_KEY\n(entorno o ~/.config/trama/claves.env) y `opencode` instalado. Los modelos salen de `nvidia_modelos` de modelos.json (default [\"deepseek-ai/deepseek-v4.1-flash\"]; [] lo apaga),\nREPARTO_NVIDIA=0 los apaga. Un 429 es por minuto: pa enfría SÓLO ese modelo unos minutos (`--enfriar ID --horas`), no hay grupo que agotar. La calidad sale de `calidad`.\n";
+const AYUDA = "reparto — qué modelo conviene para un tipo de tarea según la calidad que pide y el cupo que sobra.\n\n  reparto --cupos [--json]                     cupo de cada suscripción (Claude oficial, Google AI Pro/agy y ChatGPT/codex)\n  reparto --tabla [--json]                     todos los modelos que conoce: id, inteligencia (~ = estimada), gratis/pago,\n                                               cupo libre y cuándo vuelve, urgencia y si modelos.json los permite\n  reparto --resumen [--json]                   bloque corto (~30 líneas) para que el LÍDER elija modelo y effort: por modelo habilitado, id para `-m`,\n                                               inteligencia (AA) por effort, costo relativo, gratis/pago, cupo libre y cuándo vuelve, y para qué sirve\n  reparto --aa-diag [--json]                   por modelo local: con qué entrada de Artificial Analysis se emparejó, índice de inteligencia de AA (sin calibrar) por effort, medido o estimado\n  reparto --tipo T [--json] [--explicar]       modelo y effort que conviene para el tipo T\n  reparto --resolver ID [--json]               cómo se lanza un id de modelo (claude / agy / codex / ollama / dsh)\n  reparto --sustituir ID [--tipo T] [--effort E] [--registrar] [--json]\n                                               ¿conviene correr ese claude-* por agy (el mismo modelo, effort equivalente low|medium|high)? Compara el cupo libre\n                                               (el peor de 5 h y semanal) de agy con el del Claude oficial; sale 0 si conviene (`a` = id de agy), 1 si no. frontend y\n                                               diseno (necesitan Skill), xhigh y max quedan en Claude. --registrar anota la sustitución (<estado>/sustituciones.jsonl)\n  reparto --otro-camino ID [--json]            un worker de agy falló por cupo con ese agy:claude-*: ¿el mismo modelo se puede correr por el Claude oficial (habilitado, sin agotar,\n                                               en la cuenta que eligió la persona)? Sale 0 y dice modelo y effort, o 1 y por qué no. Nunca otro modelo ni otra cuenta\n  reparto --agotar ID [--hasta ISO]            marca agotado el grupo de agy o de codex de ese modelo (o grupo), o el\n                                               Claude oficial (claude-*), hasta que vuelve\n  reparto --enfriar ID [--horas N]             un modelo cortó por límite (pa sale 97): no es candidato N horas (default 5); es por modelo, no por grupo\n  reparto --opencode-limite                    lee por stdin la salida de OpenCode: si dice \"Free usage limit\", agota el grupo opencode-free (24 h, o el \"retrying in N\" del mensaje);\n                                               si dice \"usage limit\" (el corte de un worker de -m opencode:*), también (5 h, o el \"retrying in N\")\n  reparto --sondear-opencode                   un pedido mínimo a un modelo gratis de OpenCode; si dice el límite gratis (\"Free usage limit\", \"usage limit\")\n                                               agota el grupo (gasta cupo: sólo a mano, nunca solo)\n  reparto --enfriado ID                        si ese modelo sigue enfriado: imprime hasta cuándo y sale 0; si no, sale 1\n  reparto --excluido ID                        si modelos.json excluye ese id: imprime la regla y sale 0; si no, sale 1\n  reparto --agy-modelos [--refrescar] [--cuenta C] [--json]\n                                               los modelos que ofrece el agy de esta máquina y cuenta (`agy models`, se guarda 6 h; --refrescar la vuelve a pedir)\n  reparto --olvidar-agotados                   borra las marcas de agotado y de enfriado\n  reparto --plan ausente F[,F..] | presente F  días que no se trabaja (AAAA-MM-DD, hoy, manana, o A..B): el presupuesto semanal se reparte\n                                               entre los demás días (antes de una ausencia + reinicio, hoy se gasta más)\n  reparto --plan gastar-hoy | ahorrar-hoy      pisa el ritmo sólo por hoy (vence solo a medianoche)\n  reparto --plan ver [--json] | borrar         lo que hay guardado (<estado>/plan.json) y el ritmo de cada ventana semanal | lo borra\n  reparto --cuenta-para ID [--json]            la cuenta de su proveedor que eligió la persona (`cuentas preferir`) para ese modelo\n\nVarias cuentas por proveedor (bin/cuentas, ~/.config/trama/cuentas.json): cada cuenta es una suscripción aparte\nen --cupos (campos proveedor y cuenta), los candidatos salen de la cuenta preferida de cada proveedor (`cuentas preferir`; sin\nelegir, la de siempre) y --tipo dice la cuenta (campo cuenta). Nunca se pasa sola de una cuenta a otra, ni con el cupo agotado: eso\nlo decide la persona. --agotar ID --cuenta C marca agotado el grupo de esa cuenta; --tipo T --cuenta C elige sólo entre los\nmodelos de esa cuenta (pa --cuenta sin -m, aunque no sea la preferida); --tipo T --mismo-proveedor P prefiere\nlos modelos de P (el relanzamiento por falta de cupo de pa: el mismo proveedor, en la misma cuenta, antes de cambiar).\n\nInteligencia (`calidad`): en UNIDADES REALES del ÍNDICE DE INTELIGENCIA de Artificial Analysis (el general, el que AA mide completo; sin calibrar a 100).\nCoding y agentic de AA quedan como datos extra (--tabla: coding_por_effort / agentic_por_effort), nunca como base.\nSale de modelos.json (con \"calidad_unidades\": \"aa\"; sin eso son números de la escala vieja 0-100 y se migran al leer, ver vieja_a_aa);\nun modelo de opencode/dsh sin entrada se estima por el nombre (base 50, +10 con ultra/super/pro/max, -10 con flash/lightning/mini/nano,\nde la escala vieja, convertido a AA) y --tabla lo marca estimada. Los mínimos por tipo (\"sonnet\"...) valen el índice de inteligencia de esa familia\nal esfuerzo del tipo. `efforts_permitidos` {\"sonnet\": [\"low\",\"high\"]}: los esfuerzos que los workers pueden usar por familia o id. Cuenta igual en el puntaje.\nSi la app bajó los índices de Artificial Analysis (<estado>/aa-modelos.json; REPARTO_AA=<archivo> lo cambia, 0 lo apaga) valen antes que los\ndefaults y la estimación, pero después de lo que fija modelos.json. --tabla dice de dónde sale cada cifra en `origen`\n(usuario | artificial-analysis | defecto | estimada) y la fecha del dato en `aa_fecha`. Por esfuerzo, `calidad_por_effort` es lo MEDIDO (de la API o de\ndatos/aa-suplemento.json: REPARTO_AA_SUPLEMENTO=<archivo> lo cambia, 0 lo apaga; la API manda) y `efforts_estimados` + `calidad_estimada_por_effort`\nlo que se estima por interpolación (ver `fuente_por_effort`: api | suplemento | suplemento~ si la cifra es aproximada).\n\nRitmo y perfil (2026-10-26): cada ventana SEMANAL de una suscripción tiene un ritmo = usado / esperado; \"esperado\" = qué fracción de la\nsemana (ponderada por los días de trabajo del plan) ya pasó. Pasarse del ritmo resta puntos; ir por debajo y cerca del reinicio suma.\nmodelos.json `perfil` = equilibrado (default) | ahorro (workers a gratis/Google casi siempre, Claude sólo si nada más llega o si va\natrasado) | agresivo (el más barato que supere el piso\nde `minimo_por_tipo`, que no se relaja; un gratis sin historial en `pa --rinde` no escribe y Flash sólo lee; reserva del líder 0,35) | rendimiento (calidad primero); `reserva_lider` = fracción de la semana de Claude que queda para el líder (ver RITMO abajo).\n\nDónde deja de usarse cada proveedor (2026-10-27): `topes_uso` {\"google\": 90, \"google:claude-gpt\": 80, \"openai\": 95} = desde qué % USADO de una ventana no se elige\n(el del grupo gana al del proveedor; sin entrada, `llena`: 97 %). Claude se dice con `reserva` ({\"5h\": 0.2, \"7d\": 0.2} = lo que se guarda libre; sin ella, 97 %\nmás la reserva de `perfil`/`reserva_lider` en la semanal). `agy_min_libre_5h` (0,30 = desde 70 % usado) es el tope aparte de Google para trabajo de código en 5 h.\nOpenCode no informa % usado: se deja de usar cuando corta por límite (`--enfriar` ese modelo, y `--opencode-limite`/`--agotar` el grupo `opencode-free` entero,\nque es de toda la cuenta: \"Free usage limit\" 24 h, \"usage limit\" 5 h, o el \"retrying in N\" del mensaje).\n\nSin dependencias (python3 estándar).\nEntorno (para tests): REPARTO_CUPOS_FIJOS=archivo.json (mismo formato que `--cupos --json`, no lee\nnada real), REPARTO_AHORA=ISO (la hora de \"ahora\"), REPARTO_STATE (caché de agy y grupos agotados; default\n<PA_STATE o ~/.local/state/pa>/reparto: el MISMO lugar para `pa` y para quien lo llame a mano), PA_STATE\n(statusline de Claude; también dónde mira los workers vivos para repartir la carga), TRAMA_MODELOS (modelos.json), REPARTO_CACHE_S (vida de la caché de agy: 120 s, y 30 s\nsi algún grupo tiene menos de la mitad de su ventana de 5 h o semanal), REPARTO_CON_CHEQUEO=1 (la tarea trae su chequeo: mecanico y lectura ofrecen primero los gratis de OpenCode con todo el cupo; lo pone pa), REPARTO_CARGA_FIJA='{\"grupo\": n}' (workers vivos por grupo,\nsin mirar el estado de pa), REPARTO_ASIGNACION_S (vida de esa anotación, 20; 0 la apaga), REPARTO_RESERVAR=1 (anota el grupo elegido: lo pone pa en su elección real),\nCODEX_HOME (credenciales y sesiones de codex; default ~/.codex), REPARTO_CODEX=0 (como si codex no estuviera).\nModelos de agy (`agy models`, por cuenta; cambian con la cuenta, la región y la versión): reparto sólo elige entre los que agy lista (los que no conoce entran con la calidad\nestimada, esfuerzo low de su familia, y --tabla los marca ~). REPARTO_AGY_MODELOS_FIJO=<salida de agy models> (tests: no lee nada real), REPARTO_AGY_MODELOS_S (vida de la lista, 21600 s).\ndsh (DeepSeek Harness: modelos gratis de OpenCode u Ollama, o DeepSeek): sus modelos son candidatos sólo si `dsh` está instalado y,\nsegún el proveedor, hay key (OPENCODE_API_KEY / DEEPSEEK_API_KEY en el entorno o en ~/.config/trama/claves.env) o Ollama responde\n(OLLAMA_HOST, default http://localhost:11434; la lista de modelos se guarda 60 s). REPARTO_DSH=0 los apaga (REPARTO_SIN_DSH=1 también:\nlo pone pa en --leer, donde dsh no va), REPARTO_CLAUDE=0 (como si claude no estuviera), REPARTO_DSH_FIJO='{\"ollama\":[\"m\"],\"opencode\":true,\n\"deepseek\":false}' (tests: no mira nada real). La calidad de cada modelo de dsh sale de `calidad` de modelos.json (\"dsh:opencode/glm-5.3-flash-free\": 55;\nadmite patrones con *); sin Claude, Gemini ni Codex y con la calidad por debajo de lo que pide el tipo, igual se elige el mejor gratis de dsh.\nopencode (el programa `opencode`: sus modelos gratis, `opencode:opencode/<modelo>`; grupo `opencode-free`): candidatos sólo si `opencode` está instalado;\nla lista sale de `opencode models` (los `*-free` y `big-pickle` de `opencode/`; se guarda 1 h), REPARTO_OPENCODE=0 los apaga (REPARTO_SIN_DSH=1 también),\nREPARTO_OPENCODE_FIJO='[\"opencode/beam-free\"]' (tests: no mira nada real). Los gratis de OpenCode por dsh (`dsh:opencode/*-free`) ya no se ofrecen solos:\nOpenCode los rechaza desde cualquier programa que no sea opencode (REPARTO_DSH_OPENCODE=1 los vuelve a ofrecer, con OPENCODE_API_KEY). La calidad sale de\n`calidad` (\"opencode:opencode/glm-5.3-flash-free\": 55; admite *), como la de dsh.\nOpenCode Go (plan pago de OpenCode, APAGADO por defecto): con `\"opencode_plan\": \"go\"` o `\"go-plus\"` en modelos.json los modelos de motor/opencode/go-topes.json\n(se leen de opencode.ai/go con motor/opencode/go-topes.mjs a un caché en ~/.local/state/hilos; go-topes.json es el respaldo sin red; REPARTO_GO_TABLA=<archivo> lo cambia) entran como candidatos `opencode:opencode-go/<modelo>` con costo marginal ~0\n(`costo[\"opencode-go\"]`, 0,02), por calidad de AA al esfuerzo que se usaría, como cualquier otro. Cada modelo de Go tiene su cupo: un 429 (`--agotar`) marca agotado SOLO\nese modelo (5 h), no el grupo `opencode-free`. Sin esa clave (o con \"gratis\") no cambia nada.\nNVIDIA NIM (build.nvidia.com, gratis, ~40 pedidos por minuto por modelo; por opencode, `opencode:nvidia/<modelo>`; grupo `nvidia-nim`): candidatos sólo con NVIDIA_API_KEY\n(entorno o ~/.config/trama/claves.env) y `opencode` instalado. Los modelos salen de `nvidia_modelos` de modelos.json (default [\"deepseek-ai/deepseek-v4.1-flash\"]; [] lo apaga),\nREPARTO_NVIDIA=0 los apaga. Un 429 es por minuto: pa enfría SÓLO ese modelo unos minutos (`--enfriar ID --horas`), no hay grupo que agotar. La calidad sale de `calidad`.\n";
 
 if (esPrincipal(import.meta.url)) {
   fijarAlmacenAgy(); // agy lee la sesión siempre del archivo (ver binario.ts)

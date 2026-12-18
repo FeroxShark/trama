@@ -601,10 +601,23 @@ const DIVERGEN_2026_12_03 = new Set<string>([
 const DIVERGE_5H_SEMANAL = "5 h llena que vuelve pronto: mismo modelo en cola, y la 5 h fuera del puntaje (sólo en el TS; reparto de python congelado)";
 const DIVERGEN_2026_12_13 = new Set<string>(["--tipo debug (texto)", "--tipo final (texto)", "--tipo lectura (texto)"]);
 
+/** Sólo en el TS (2026-12-17): las marcas guardan `puesta`, `ventana` y `veces`, las asignaciones su `tipo`, y sólo la ventana que causó el corte vale llena (cupo-marca.ts, gasto-cupo.ts). */
+const DIVERGE_CUPO_WORKERS = "marca de agotado con su hora y su ventana, y reserva de cupo por tipo (sólo en el TS; reparto de python congelado)";
+const DIVERGEN_ESTADO_2026_12_17 = /^(--agotar |agotar y ver los cupos|agy de otra cuenta: --agotar|el corte de un worker de opencode|--opencode-limite con|--sondear-opencode con el límite|REPARTO_RESERVAR anota)/;
+const DIVERGEN_SALIDA_2026_12_17 = /^(agotar y ver los cupos|--cupos --json con agotados|--sustituir con el grupo de agy agotado)/;
+const conCupoWorkers = (c: Caso): Caso => {
+  const nombre = c.nombre.replace(/^reparto: /, "");
+  return {
+    ...c,
+    ...(DIVERGEN_ESTADO_2026_12_17.test(nombre) ? { divergenciaEstado: DIVERGE_CUPO_WORKERS } : {}),
+    ...(DIVERGEN_SALIDA_2026_12_17.test(nombre) ? (c.pasos ? { divergenciaPasos: DIVERGE_CUPO_WORKERS } : { divergenciaSalida: DIVERGE_CUPO_WORKERS }) : {}),
+  };
+};
+
 /** Sólo en el TS (2026-11-11): `--tabla` suma a Fable 5.2 (`FAMILIAS`; no se elige solo, pero Ajustes lo muestra). El python congelado no lo conoce: los casos con `--tabla` no comparan stdout. */
 const DIVERGE_FABLE = "--tabla suma claude-fable-5-2 (sólo en el TS; reparto de python congelado)";
 const conTabla = (c: Caso): boolean => [c.args ?? [], ...(c.pasos ?? []).map((p) => p.args)].some((a) => a.includes("--tabla"));
-export const casosReparto: Caso[] = casosReparto0.map((c) => {
+export const casosReparto: Caso[] = casosReparto0.map(conCupoWorkers).map((c) => {
   if (c.divergenciaSalida) return c;
   if (conTabla(c)) return { ...c, divergenciaSalida: DIVERGE_FABLE };
   const nombre = c.nombre.replace(/^reparto: /, "");
