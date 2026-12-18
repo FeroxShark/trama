@@ -446,8 +446,10 @@ const casosReparto0: Caso[] = [
   // las demás consultas
   rp("--tabla", ["--tabla"], 0),
   rp("--tabla --json con cupos raros", ["--tabla", "--json"], 0, { cupos: CUPOS_RAROS }),
-  rp("--aa-diag", ["--aa-diag"], 0),
-  rp("--aa-diag --json", ["--aa-diag", "--json"], 0),
+  // Sin el suplemento: con él, el TS elige como «entrada de AA» la de la API aunque el suplemento (escala vieja) traiga una cifra más alta
+  // (API > suplemento, `tests/reparto-aa-completo.test.ts`) y el python congelado elige la más alta. Lo que no se compara acá: esa precedencia.
+  rp("--aa-diag", ["--aa-diag"], 0, { env: { REPARTO_AA_SUPLEMENTO: "0" } }),
+  rp("--aa-diag --json", ["--aa-diag", "--json"], 0, { env: { REPARTO_AA_SUPLEMENTO: "0" } }),
   rp("--aa-diag sin caché de AA", ["--aa-diag"], 0, { env: { REPARTO_AA: "0" } }),
   rp("--resolver claude", ["--resolver", "claude-opus-5-5"], 0),
   rp("--resolver agy --json", ["--resolver", "agy:gpt-oss-120b-medium", "--json"], 0),
