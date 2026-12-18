@@ -16,7 +16,7 @@ import { ChevronUp } from "lucide-react";
 import { Avance } from "../ui/Avance";
 import { copiarConAviso } from "../copiar";
 import { fuente, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
-import { faseEfectiva, yaEstrenada, type FaseAct as Fase } from "./version-pagina";
+import { claveAviso, faseEfectiva, faseVigente, yaEstrenada, type FaseAct as Fase } from "./version-pagina";
 import { useFoco } from "../foco";
 import { t } from "../i18n";
 import { enOtros, Fijo, Reserva } from "../i18n/Fijo";
@@ -69,11 +69,16 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   const acciones = ACCIONES[cual];
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [abierto, setAbierto] = useState(MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" || (trama && (MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura?.startsWith("instalando-") === true)));
-  const [fase, setFase] = useState<Fase>(faseInicial);
+  const [faseLocal, setFase] = useState<Fase>(faseInicial);
   // Sólo Trama: en qué anda Actualizar (lo lleva el main), qué cortaría hoy, y si se está confirmando "Actualizar ya".
   const [act, setAct] = useState<EstadoActTrama>({ fase: "nada" });
   const [ocup, setOcup] = useState<OcupacionTrama>(SIN_OCUPAR);
   const [confirmando, setConfirmando] = useState(false);
+  // Un error de Actualizar de un CLI no sobrevive a su aviso: si se instaló por otro camino, el renglón se limpia solo.
+  const fase = trama ? faseLocal : faseVigente(faseLocal, aviso);
+  useEffect(() => {
+    if (fase !== faseLocal) setFase(fase);
+  }, [fase, faseLocal]);
   const faseEf: Fase = faseEfectiva(trama, fase, act);
   // La ventana ya estrenó la instalada: el «hecho» del main se limpia solo, sin pedir otro reinicio.
   const estrenada = trama && act.fase === "hecho" && yaEstrenada(act.version);
@@ -214,7 +219,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     if (cual === "trama") return pedirTrama("ya");
     setFase({ tipo: "actualizando" });
     const fallar = (texto: string) => {
-      setFase({ tipo: "error", texto });
+      setFase({ tipo: "error", texto, aviso: claveAviso(aviso) });
       if (directo) setAbierto(true);
     };
     void ACCIONES[cual].actualizar().then(

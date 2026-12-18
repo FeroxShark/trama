@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { faseEfectiva, yaEstrenada } from "../src/barra/version-pagina.ts";
+import { claveAviso, faseEfectiva, faseVigente, yaEstrenada } from "../src/barra/version-pagina.ts";
 
 test("yaEstrenada: si la página ya corre la versión instalada no se pide reiniciar la ventana; sin saberla, sí", () => {
   assert.equal(yaEstrenada("0.2.76", "0.2.76"), true);
@@ -14,4 +14,12 @@ test("faseEfectiva: al reintentar tras un error de Trama, fase actualizando gana
   assert.deepEqual(faseEfectiva(true, { tipo: "actualizando" }, errMain, "0.2.75"), { tipo: "actualizando" });
   assert.deepEqual(faseEfectiva(true, { tipo: "error", texto: "nuevo fallo" }, errMain, "0.2.75"), { tipo: "error", texto: "nuevo fallo" });
   assert.deepEqual(faseEfectiva(false, { tipo: "actualizando" }, errMain, "0.2.75"), { tipo: "actualizando" });
+});
+
+test("faseVigente: el error de Actualizar de un CLI se va si el aviso se fue o cambió (ya está instalada la última)", () => {
+  const err = { tipo: "error" as const, texto: "The terminal closed", aviso: claveAviso({ instalada: "1.4.2", ultima: "1.4.3" }) };
+  assert.deepEqual(faseVigente(err, { instalada: "1.4.2", ultima: "1.4.3" }), err, "mismo aviso: el error sigue");
+  assert.deepEqual(faseVigente(err, null), { tipo: "nada" }, "ya no hay aviso: instalada = última");
+  assert.deepEqual(faseVigente(err, { instalada: "1.4.3", ultima: "1.4.4" }), { tipo: "nada" }, "otra versión: el error era de la anterior");
+  assert.deepEqual(faseVigente({ tipo: "hecho", version: "1.4.3", abiertos: 1 }, null), { tipo: "hecho", version: "1.4.3", abiertos: 1 }, "lo demás no se toca");
 });

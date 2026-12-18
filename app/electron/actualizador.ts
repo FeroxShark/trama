@@ -268,8 +268,11 @@ export function crearActualizador(cfg: Config) {
         log.escribir("aviso", cfg.nombre, `actualizar falló (${c.instalada} → ${version ?? "?"}): ${dijo ?? err ?? ""}`);
         return { ok: false, error };
       };
-      if (err) return fallo(motivo ?? err);
-      if (!version) return fallo(motivo ?? `${path.basename(bin)} --version`);
+      if (!version) return fallo(motivo ?? err ?? `${path.basename(bin)} --version`);
+      // Lo que cuenta es lo que quedó: si ya está la última (aunque la terminal o el comando digan otra cosa, o se haya
+      // instalado por otro camino), no hubo falla.
+      const quedoLaUltima = !!c.ultima && comparar(version, c.ultima) >= 0;
+      if (err && !quedoLaUltima) return fallo(motivo ?? err);
       if (c.ultima && comparar(version, c.ultima) < 0) return fallo("terminal" in orden ? (motivo ?? version) : textoT("main.actSinSubir", { v: version, dijo: motivo ?? "-" }));
       log.escribir("info", cfg.nombre, `actualizado a ${version}`);
       return { ok: true, version };

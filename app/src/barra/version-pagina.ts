@@ -15,7 +15,7 @@ export type FaseAct =
   | { tipo: "nada" }
   | { tipo: "actualizando" }
   | { tipo: "hecho"; version: string; abiertos: number }
-  | { tipo: "error"; texto: string }
+  | { tipo: "error"; texto: string; /** A qué aviso (claveAviso) falló: si el aviso cambia o se va, el error ya no vale. */ aviso?: string | null }
   | { tipo: "esperando" }
   | { tipo: "instalada"; version: string }
   | { tipo: "reiniciando"; version: string }
@@ -42,3 +42,14 @@ export const faseEfectiva = (trama: boolean, fase: FaseAct, act: EstadoActTrama,
               : act.fase === "error"
                 ? { tipo: "error", texto: act.error }
                 : fase;
+
+/** Qué aviso es (instalada → última): lo que identifica a un error de Actualizar con la versión que no pudo instalar. */
+export const claveAviso = (a: { instalada: string; ultima: string } | null | undefined): string | null => (a ? `${a.instalada}>${a.ultima}` : null);
+
+/**
+ * El error de Actualizar de un CLI (Claude, agy, Codex) sólo vale mientras siga el mismo aviso. Si ya no hay (la instalada es la
+ * última: se actualizó desde una terminal, por otro camino o al reiniciar) o cambió de versión, el error se descarta: si no, el
+ * renglón se quedaba con «No se pudo actualizar» y el botón para algo que ya está instalado.
+ */
+export const faseVigente = (fase: FaseAct, aviso: { instalada: string; ultima: string } | null | undefined): FaseAct =>
+  fase.tipo === "error" && fase.aviso !== undefined && fase.aviso !== claveAviso(aviso) ? { tipo: "nada" } : fase;
