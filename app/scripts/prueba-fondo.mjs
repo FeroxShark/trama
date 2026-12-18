@@ -6,9 +6,10 @@
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
 //   npm run build && node scripts/prueba-fondo.mjs [contraste|cuadros|fotos]   TEMAS=nord,claro  FOTO=<imagen para las capturas>
-// Requiere ImageMagick (`magick`).
+// Requiere ImageMagick (`magick`) y, para los cuadros, Chrome (`CHROME=<binario>`).
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -36,14 +37,29 @@ const foto = {
 execFileSync("magick", ["-size", "1600x1200", "gradient:#ffffff-#dfe8f2", "-quality", "92", foto.clara]);
 execFileSync("magick", ["-size", "6x8", "pattern:gray50", "-filter", "point", "-resize", "1200x1600!", foto.contraste]);
 
-async function abrir(estado, extra = {}) {
+/** Chrome de verdad con la GPU, para los cuadros: la ventana offscreen de Electron dibuja por software y ya va a 10 por segundo sin fondo. */
+async function chrome(puerto, perfil, consulta) {
+  const dist = path.join(raiz, "dist");
+  const tipos = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+  const srv = http.createServer((q, r) => {
+    const f = path.join(dist, path.normalize(new URL(q.url, "http://x").pathname));
+    if (!f.startsWith(dist) || !existsSync(f)) return void r.writeHead(404).end();
+    r.writeHead(200, { "content-type": tipos[path.extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  srv.unref();
+  return spawn(process.env.CHROME ?? "google-chrome-stable", ["--headless=new", "--no-first-run", "--disable-extensions", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", `--user-data-dir=${perfil}`, `--remote-debugging-port=${puerto}`, `--window-size=${ANCHO},${ALTO}`, `http://127.0.0.1:${srv.address().port}/index.html?${consulta}`], { stdio: "ignore" });
+}
+
+async function abrir(estado, extra = {}, navegador = null) {
   const tmp = mkdtempSync(path.join(taller, "app-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
+  const app = navegador ? await chrome(puerto, path.join(tmp, "perfil"), navegador) : spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
     env: { ...process.env, HILOS_CAPTURA: estado, HILOS_CAPTURA_MS: "900000", HILOS_PRUEBA: "900", HILOS_IDIOMA: "es", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), PA_STATE: path.join(tmp, "pa"), HILOS_TABLERO: "/bin/false", HILOS_AGY: "/nonexistent/agy", ...extra },
     stdio: ["ignore", "ignore", process.env.DEPURAR ? "inherit" : "ignore"],
   });
-  app.on("exit", (c, senal) => senal !== "SIGTERM" && (console.log(`FALLA la app se cerró sola (${c ?? senal})`), process.exit(1)));
+  let cerrando = false;
+  app.on("exit", (c, senal) => !cerrando && (console.log(`FALLA la app se cerró sola (${c ?? senal})`), process.exit(1)));
   let url = null;
   for (let i = 0; i < 150 && !url; i++) {
     try {
@@ -106,7 +122,12 @@ async function abrir(estado, extra = {}) {
     },
     /** De lo abierto a la lista, o a Ajustes > General con la fila del fondo a la vista. */
     async ir(vista) {
-      if (vista === "lista") await en(() => document.querySelector(".hilo .lado, .migas button")?.click());
+      if (vista === "lista") {
+        for (let i = 0; i < 20 && (await en(() => document.querySelector(".app").hasAttribute("data-oculta"))); i++) {
+          await en(() => document.querySelector(".hilo .lado, .migas button")?.click());
+          await espera(400);
+        }
+      }
       if (vista === "ajustes") {
         for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="general"]')?.getClientRects().length)); i++) {
           await en(() => document.querySelector(".pn-main .migas button, .pn-main header button")?.click());
@@ -139,7 +160,7 @@ async function abrir(estado, extra = {}) {
           g.onsuccess = () => (p.result.close(), r(g.result ? { oscuro: g.result.oscuro.size, claro: g.result.claro.size, tipo: g.result.oscuro.type } : null));
         };
       })),
-    cerrar: () => (ws.close(), app.kill()),
+    cerrar: () => ((cerrando = true), ws.close(), app.kill()),
   };
   return a;
 }
@@ -275,7 +296,7 @@ async function traza(a, hacer) {
     if (m.method === "Tracing.tracingComplete") fin();
   };
   a.eventos.add(oye);
-  await a.cdp("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline.frame", "devtools.timeline.frame"] } });
+  await a.cdp("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "cc", "benchmark"] } });
   await a.en(() => {
     window.__cuadros = [];
     let antes = performance.now();
@@ -287,33 +308,42 @@ async function traza(a, hacer) {
   await a.cdp("Tracing.end");
   await listo;
   a.eventos.delete(oye);
-  const cuenta = (n) => ev.filter((e) => e.name === n).length;
+  if (process.env.TRAZA) writeFileSync(process.env.TRAZA, JSON.stringify(ev));
+  // Cada cuadro del compositor (lo que de verdad llega a la pantalla, también cuando el hilo principal está ocupado).
+  const estados = ev.filter((e) => e.name === "PipelineReporter" && e.ph === "b").map((e) => e.args?.chrome_frame_reporter ?? e.args?.frame_reporter ?? {});
+  const dibujados = estados.filter((e) => /PRESENTED/.test(e.state)).length;
+  const perdidos = estados.filter((e) => /DROPPED/.test(e.state) && e.affects_smoothness).length;
   const suma = (n) => ev.filter((e) => e.name === n).reduce((s, e) => s + (e.dur ?? 0), 0) / 1000;
   raf.sort((p, q) => p - q);
-  return { dibujados: cuenta("DrawFrame"), perdidos: cuenta("DroppedFrame"), lentos: raf.filter((x) => x > 25).length, p95: raf[Math.floor(raf.length * 0.95)] ?? 0, cuadros: raf.length, pintar: suma("Paint") + suma("RasterTask") };
+  return { dibujados, perdidos, lentos: raf.filter((x) => x > 25).length, p95: raf[Math.floor(raf.length * 0.95)] ?? 0, cuadros: raf.length, pintar: suma("Paint") + suma("RasterTask") };
 }
 
 async function cuadros() {
-  const a = await abrir("lider-formato", { HILOS_VARIANTE: "larga" });
+  const a = await abrir(null, {}, "captura=lider-formato&fixtures=1&idioma=es");
   try {
     await a.poner("grafito", "aurora");
     await ponerFotoDirecta(a, foto.contraste);
     const peso = await a.pesoFoto();
     ok(peso.oscuro + peso.claro < 40_000, `lo guardado pesa ${((peso.oscuro + peso.claro) / 1000).toFixed(1)} KB (${peso.tipo}: ${peso.oscuro} + ${peso.claro} bytes)`);
+    console.log(`      dibuja: ${await a.en(() => { const g = document.createElement("canvas").getContext("webgl"); return g ? g.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER) : "sin GPU"; })}`);
     const VUELTAS = Number(process.env.VUELTAS ?? 4);
     const junto = {};
-    for (let v = 0; v < VUELTAS; v++) {
-      for (const fondo of [null, "aurora", "foto"]) {
+    for (let v = 0; v <= VUELTAS; v++) {
+      for (const fondo of [null, "aurora", "foto", null, "aurora", "foto"].slice(v % 3, (v % 3) + 3)) {
         await a.poner("grafito", fondo, "mucha");
+        // En modo captura la app no atiende el puntero: acá hace falta el dedo.
+        await a.en(() => document.head.insertAdjacentHTML("beforeend", "<style>.app{pointer-events:auto!important}</style>"));
         await a.cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
         await espera(800);
         const toque = (type, x, y = 500) => a.cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
         const mide = {
           scroll: async () => {
             for (let n = 0; n < 4; n++) {
-              await toque("touchStart", 200, 250);
+              // Ida y vuelta, así no se queda sin conversación.
+              const [de, sentido] = n % 2 ? [700, -1] : [250, 1];
+              await toque("touchStart", 200, de);
               for (let i = 1; i <= 30; i++) {
-                await toque("touchMove", 200, 250 + i * 15);
+                await toque("touchMove", 200, de + sentido * i * 15);
                 await espera(16);
               }
               await toque("touchEnd");
@@ -335,13 +365,16 @@ async function cuadros() {
         for (const [que, f] of Object.entries(mide)) {
           const t0 = Date.now();
           const r = await traza(a, f);
+          if (process.env.DEPURAR) writeFileSync(`/tmp/celu/d-${que}-${fondo}.png`, await a.captura());
           if (process.env.DEPURAR) console.log(`      ${v} ${que} ${fondo} ${Date.now() - t0} ms`, JSON.stringify(r));
           const k = `${que} ${fondo ?? "sin fondo"}`;
-          (junto[k] ??= []).push(r);
+          // La primera vuelta calienta (compilar, texturas) y no cuenta.
+          if (v > 0) (junto[k] ??= []).push(r);
         }
         await a.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
       }
     }
+    for (const [k, rs] of Object.entries(junto)) ok(rs.every((r) => r.dibujados > 40), `${k}: de verdad se movió (${rs.map((r) => r.dibujados).join(", ")} cuadros dibujados)`);
     const tot = (k, c) => junto[k].reduce((s, r) => s + r[c], 0);
     for (const que of ["scroll", "arrastre"]) {
       for (const f of ["sin fondo", "aurora", "foto"]) {
@@ -350,10 +383,16 @@ async function cuadros() {
         const p = tot(k, "perdidos");
         console.log(`      ${k.padEnd(20)} dibujados ${d}, perdidos ${p}; rAF ${tot(k, "cuadros")} cuadros, ${tot(k, "lentos")} de más de 25 ms, p95 ${(tot(k, "p95") / VUELTAS).toFixed(1)} ms; pintar ${(tot(k, "pintar") / VUELTAS).toFixed(0)} ms`);
         if (f !== "sin fondo") {
+          // Por vuelta y con la mediana: la máquina hace otras cosas. El margen es lo que «Sin fondo» varía contra sí mismo, con un piso de 3 puntos.
+          const serie = (x, f) => junto[x].map(f).sort((p, q) => p - q);
+          const medio = (l) => (l[Math.floor((l.length - 1) / 2)] + l[Math.ceil((l.length - 1) / 2)]) / 2;
           const b = `${que} sin fondo`;
-          const perdidos = (x) => tot(x, "perdidos") / Math.max(1, tot(x, "perdidos") + tot(x, "dibujados"));
-          const lentos = (x) => tot(x, "lentos") / tot(x, "cuadros");
-          ok(perdidos(k) <= perdidos(b) + 0.02 && lentos(k) <= lentos(b) + 0.02, `${que} con ${f}: no pierde más cuadros que sin fondo`);
+          for (const [nombre, f] of [["perdidos", (r) => r.perdidos / (r.perdidos + r.dibujados)], ["lentos", (r) => r.lentos / r.cuadros]]) {
+            const [con, sin] = [serie(k, f), serie(b, f)];
+            const margen = Math.max(0.03, (sin[Math.floor(sin.length * 0.75)] - sin[Math.floor(sin.length * 0.25)]) / 2);
+            const pct = (n) => `${(n * 100).toFixed(1)} %`;
+            ok(medio(con) <= medio(sin) + margen, `${k}: ${nombre}, mediana ${pct(medio(con))} contra ${pct(medio(sin))} sin fondo (de ${pct(sin[0])} a ${pct(sin.at(-1))}; margen ${pct(margen)})`);
+          }
         }
       }
     }

@@ -7,7 +7,10 @@
   position: fixed;
   z-index: -1;
   inset: 0;
-  background: var(--fondo-dibujo) center / cover no-repeat;
+  background-image: var(--fondo-dibujo);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   contain: strict;
   pointer-events: none;
   will-change: transform;
@@ -109,6 +112,10 @@ html[data-fondo][data-vidrio][data-tema] {
   --aviso: var(--decision-texto);
   --critico: var(--fallo-texto);
 }
+/* «Murió» sobre la tarjeta, que ahora deja pasar el fondo: en su tono de texto. */
+:root[data-fondo] .dw[data-tipo="fallo"] .dw-estado {
+  color: var(--fallo-texto);
+}
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
 }
@@ -169,7 +176,11 @@ html[data-fondo][data-vidrio][data-tema] {
   aspect-ratio: 4 / 5;
   place-items: center;
   border-radius: var(--r-md);
-  background: var(--fondo-dibujo, none) center / cover no-repeat var(--fondo);
+  background-color: var(--fondo);
+  background-image: var(--fondo-dibujo);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   box-shadow: inset 0 0 0 1px var(--contorno-isla);
 }
 .fondo-op[aria-checked="true"] {
