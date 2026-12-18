@@ -365,6 +365,8 @@ test("abierta, la tarjeta mide siempre lo mismo y se desplaza adentro", () => {
   const css = readFileSync(new URL("../src/hilo/tarjeta-frase.css", import.meta.url), "utf8");
   const regla = /\.caja-zona > \.tv\[data-abierto\] \.tv-cuerpo \{[^}]*\}/.exec(css)?.[0] ?? "";
   assert.match(regla, /height: min\(var\(--alto-actividad\), 32vh\);/);
-  assert.match(regla, /overflow-y: auto/);
+  // El scroll es uno solo: la lista de progreso si hay (`tv-lt`) o el cuerpo si no (tests/tarjeta-scroll.test.ts).
+  assert.match(regla, /overflow: hidden/);
+  assert.match(/\.tv-cuerpo:not\(:has\(\.tv-lt\)\) \{[^}]*overflow-y: auto/.exec(css)?.[0] ?? "", /overflow-y: auto/);
   assert.doesNotMatch(regla, /max-height/);
 });
