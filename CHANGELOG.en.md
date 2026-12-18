@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.75
 
 - **New models with nothing to do:** Trama reads the full Artificial Analysis list (it used to read only the first page), refreshes it on its own every 6 hours and uses the cost per task it publishes. A model released today shows up with its score without waiting for a new version. **Gemini Helium** is in.
 - **Smooth, lighter animations:** from 24 to 60 frames per second with the window focused and from 10 to 30 without focus, while using less than before.

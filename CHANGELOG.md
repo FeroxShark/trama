@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.75
 
 - **Modelos nuevos sin tocar nada:** Trama lee la lista completa de Artificial Analysis (antes, sólo la primera página), la renueva sola cada 6 horas y toma el costo por tarea que publica. Un modelo que sale hoy aparece con su puntaje sin esperar una versión nueva. Entra **Gemini Helium**.
 - **Animaciones fluidas y más livianas:** pasan de 24 a 60 cuadros por segundo con la ventana enfocada y de 10 a 30 sin foco, y gastan menos que antes.
