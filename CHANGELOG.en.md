@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.74
+
+- **Phone: the list follows your finger.** The chat list and the chat sit side by side and move together: you can stop halfway, go back or grab it while it settles. It also works from the Board and the other panels.
+- **Redesigned for phones:** smaller controls that are just as easy to tap, less rounded cards, a single-row footer, a one-line chat header with its “⋯”, a shorter message box, and a Board with two rows of controls and one column per screen.
+- **Background and transparency on phones:** in Settings > Appearance you pick one of six backgrounds or your own photo, and how see-through it is. The photo is prepared only once, takes a few KB and never leaves your phone.
+- **Tapping outside a menu only closes it:** it no longer opens what was underneath. The phone's back button also closes the menu before going back.
+- The Board keeps a half-written task if you fold the add row.
+
 ## 0.3.73
 
 - **Windows:** when a worker finishes with no changes, the notice no longer tells you to delete by hand a branch Trama already deleted.

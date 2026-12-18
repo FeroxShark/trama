@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.3.74
+
+- **Celular: la lista sigue tu dedo.** La lista de chats y el chat van lado a lado y se arrastran juntos: podés frenar a mitad de camino, volver atrás o agarrarla mientras termina. También desde el Tablero y los demás paneles.
+- **Celular rediseñado:** controles más chicos que se tocan igual de fácil, tarjetas menos redondas, un pie de una sola fila, la cabecera del chat en un solo piso con su «⋯», la caja de escribir más baja y el Tablero con dos filas de controles y una columna por pantalla.
+- **Fondo y transparencia en el celular:** en Ajustes > Apariencia elegís uno de seis fondos o una foto tuya, y cuánto se transparenta. La foto se prepara una sola vez, pesa unos pocos KB y no sale de tu teléfono.
+- **Con el dedo, tocar afuera de un menú sólo lo cierra:** ya no abre lo que había debajo. El «atrás» del teléfono también cierra el menú antes de volver.
+- El Tablero guarda la tarea a medio escribir si plegás el renglón de anotar.
+
 ## 0.3.73
 
 - **Windows:** cuando un worker termina sin cambios, el aviso ya no manda a borrar a mano una rama que Trama ya borró.
