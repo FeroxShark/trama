@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Prueba del fondo del celular (src/fondo.ts) en un teléfono de mentira: la app offscreen con fixtures, 412×915 a densidad 2, con el
-// dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Tres partes, sin tocar nada de la persona:
+// dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Cuatro partes, sin tocar nada de la persona:
 //   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
 //              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
-//   npm run build && node scripts/prueba-fondo.mjs [contraste|cuadros|fotos]   TEMAS=nord,claro  FOTO=<imagen para las capturas>
+//   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
+//   npm run build && node scripts/prueba-fondo.mjs [contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
 // Requiere ImageMagick (`magick`) y, para los cuadros, Chrome (`CHROME=<binario>`).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -246,7 +247,7 @@ async function medir(a) {
 }
 
 async function contraste() {
-  const VISTAS = [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  const VISTAS = process.env.VISTAS?.split(",").map((e) => [e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
   for (const [estado, vista] of VISTAS) {
     const a = await abrir(estado);
     try {
@@ -408,12 +409,47 @@ async function cuadros() {
   }
 }
 
+// --- Arranque --------------------------------------------------------------------------------------
+
+async function arranque() {
+  const a = await abrir("ajustes");
+  try {
+    const nada = () => ({ capa: !!document.getElementById("fondo-app"), datos: Object.keys(document.documentElement.dataset).filter((k) => /fondo|vidrio/.test(k)), guardado: localStorage.getItem("trama.fondo"), modulo: performance.getEntriesByType("resource").some((e) => /fondo-foto/.test(e.name)) });
+    await a.poner("grafito", "aurora");
+    await ponerFotoDirecta(a, foto.contraste);
+    await a.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((_, m) => {
+      const app = document.querySelector(".app");
+      if (!app) return;
+      m.disconnect();
+      const capa = document.getElementById("fondo-app");
+      window.__primero = { capa: capa ? getComputedStyle(capa).backgroundImage.slice(0, 9) : null, vidrio: document.documentElement.dataset.vidrio, tardo: Math.round(performance.now()) };
+    }).observe(document, { childList: true, subtree: true });` });
+    await a.poner("grafito", "foto");
+    const p = await a.en(() => window.__primero);
+    ok(p?.capa?.startsWith("url(") && p.vidrio === "si", `con una foto, la app nace con el fondo pintado (${JSON.stringify(p)})`);
+    await a.ir("ajustes");
+    await a.en(() => document.querySelector('[data-fondo-id="marea"]').click());
+    await a.en(() => [...document.querySelectorAll(".fondo-pie .pn-seg button")].at(-1).click());
+    const v = await a.en(() => [document.documentElement.dataset.fondo, document.documentElement.dataset.fondoPaso, localStorage.getItem("trama.fondo")]);
+    ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha"}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
+    await a.en(() => document.querySelector('[data-fondo-id="sin"]').click());
+    const s = await a.en(nada);
+    ok(!s.capa && s.datos.length === 0 && s.guardado === null, "«Sin fondo» no deja capa, ni atributos, ni nada guardado");
+    await a.poner("grafito", null);
+    const r = await a.en(nada);
+    ok(!r.capa && r.datos.length === 0, "y al recargar tampoco");
+  } finally {
+    a.cerrar();
+  }
+}
+
 // --- Fotos -----------------------------------------------------------------------------------------
 
 async function fotos() {
   mkdirSync(DIR, { recursive: true });
   const paisaje = process.env.FOTO ?? foto.contraste;
-  for (const [estado, vista] of [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]]) {
+  const vistas = process.env.VISTAS?.split(",").map((e) => [e, e]) ?? [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  for (const [estado, vista] of vistas) {
     const a = await abrir(estado);
     try {
       for (const tema of TEMAS) {
@@ -434,6 +470,7 @@ async function fotos() {
 
 if (!solo || solo === "contraste") await contraste();
 if (!solo || solo === "cuadros") await cuadros();
+if (!solo || solo === "arranque") await arranque();
 if (!solo || solo === "fotos") await fotos();
 console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo ok");
 process.exit(fallas ? 1 : 0);

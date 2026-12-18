@@ -94,21 +94,21 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 
 /* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas. */
-:root[data-fondo] :is(.barra-cuerpo, .hilo) {
+:root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
   --capa-card: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
   --capa-input: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
   --capa-tile: color-mix(in srgb, var(--sup-2) var(--f-tarjeta), transparent);
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
 }
 /* El texto más tenue sube un escalón (dos con «Mucha»): atrás ya no hay un color liso. En el claro, además, el ámbar y el rojo van en su tono de texto. */
-:root[data-fondo] :is(.barra-cuerpo, .hilo) {
+:root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
   --inactivo: var(--texto-4);
   --txt-4: var(--texto-4);
   --texto-5: var(--texto-4);
   --texto-6: var(--texto-4);
   --texto-7: var(--texto-4);
 }
-:root[data-fondo][data-fondo-paso="mucha"] :is(.barra-cuerpo, .hilo) {
+:root[data-fondo][data-fondo-paso="mucha"] :is(.barra-cuerpo, .hilo, .cs) {
   --inactivo: var(--texto-3);
   --txt-4: var(--texto-3);
   --texto-4: var(--texto-3);
@@ -116,7 +116,7 @@ html[data-fondo][data-vidrio][data-tema] {
   --texto-6: var(--texto-3);
   --texto-7: var(--texto-3);
 }
-:root[data-fondo][data-tema="claro"] :is(.barra-cuerpo, .hilo) {
+:root[data-fondo][data-tema="claro"] :is(.barra-cuerpo, .hilo, .cs) {
   --aviso: var(--decision-texto);
   --critico: var(--fallo-texto);
 }
@@ -127,7 +127,7 @@ html[data-fondo][data-vidrio][data-tema] {
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
 }
-:root[data-fondo] .app:not([data-acople]) .hilo {
+:root[data-fondo] .app:not([data-acople]) :is(.hilo, .cs) {
   background: var(--tinte-panel-centro);
 }
 :root[data-fondo] .lista .pliegue[data-abierto] {
