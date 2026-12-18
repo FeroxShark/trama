@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.72
 
 - **Los workers ya no se pierden por falta de cupo:** Trama no manda una tarea que no entra en lo que queda (si elegiste vos el modelo, te avisa o la deja en cola), reparte el cupo entre los que lanzás juntos y, si uno se corta, otro modelo sigue en la misma rama. Esos cortes ya no bajan el rendimiento medido de un modelo.
 - **Cada chat corre aparte del motor (Linux):** si uno se queda sin memoria, el sistema cierra sólo ése. Trama y los demás siguen, y el chat dice qué pasó y se puede retomar.

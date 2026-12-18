@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.72
 
 - **Workers no longer get lost when quota runs out:** Trama skips a model if the task won't fit in what's left (if you picked the model yourself, it warns you or queues the task), shares quota between workers launched together and, if one is cut off, another model continues on the same branch. Those cut-offs no longer lower a model's measured performance.
 - **Each chat runs separately from the engine (Linux):** if one runs out of memory, the system closes only that one. Trama and the others keep going, and the chat says what happened and can be resumed.
