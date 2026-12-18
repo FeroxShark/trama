@@ -279,6 +279,14 @@
 .bv-aa .dsh-clave {
   margin-bottom: 0;
 }
+/* El campo ocupa su renglón entero (debajo de «Sin clave») y su botón no parte la frase. */
+.bv-aa .dsh-form {
+  flex: 1 1 100%;
+}
+.bv-aa .dsh-form .ui-btn {
+  flex: none;
+  white-space: nowrap;
+}
 .bv-aa .wk-aa-estado {
   flex: 1 1 100%;
   overflow-wrap: anywhere;
