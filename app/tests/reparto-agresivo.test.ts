@@ -93,7 +93,7 @@ const comparable = (crudo: string) => {
   const { motivo: _m, candidatos, ...resto } = j;
   if (/argon/.test(String(resto.modelo))) delete resto.modelo;
   const cs = candidatos
-    .filter((c) => !/^gemini-4-(?:hydrogen|neon|argon)|^gemini-3\.8-flash/.test(c.modelo))
+    .filter((c) => !/^gemini-4-(?:hydrogen|neon|argon)|^gemini-helium|^gemini-3\.8-flash/.test(c.modelo))
     .map((c) => JSON.stringify([c.modelo, c.effort, c.calidad, c.cupo_libre, c.descartado_por]))
     .sort();
   return JSON.stringify({ ...resto, candidatos: cs });
