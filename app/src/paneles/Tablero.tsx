@@ -1033,6 +1033,7 @@ const Tarjeta = memo(function Tarjeta({ i, ahora, activa, llevada, marcada, alAg
   return (
     <div
       className="tb-card"
+      data-agarre
       role="button"
       tabIndex={0}
       data-id={i.id}

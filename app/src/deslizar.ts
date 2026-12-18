@@ -89,8 +89,15 @@ function cajasHorizontales(origen: Element, limite: HTMLElement): HTMLElement[] 
   return cajas;
 }
 
-function inicioReservado(origen: Element): boolean {
-  return (origen instanceof HTMLInputElement || origen instanceof HTMLTextAreaElement) && origen.selectionStart !== origen.selectionEnd;
+function inicioReservado(origen: Element, raiz: HTMLElement): boolean {
+  if ((origen instanceof HTMLInputElement || origen instanceof HTMLTextAreaElement) && origen.selectionStart !== origen.selectionEnd) return true;
+  // La raíz reserva el paneo horizontal para este gesto; los controles de adentro pueden reservarlo para el suyo.
+  for (let el: Element | null = origen; el && el !== raiz; el = el.parentElement) {
+    if (el.matches('input[type="range"], [role="slider"], [data-agarre], [role="separator"][aria-valuenow]')) return true;
+    const accion = getComputedStyle(el).touchAction;
+    if (!accion.split(" ").some((a) => ["auto", "manipulation", "pan-x", "pan-left", "pan-right"].includes(a))) return true;
+  }
+  return false;
 }
 
 const CURVA = "cubic-bezier(0.2, 0.8, 0.2, 1)";
@@ -284,7 +291,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         cancelar();
         return;
       }
-      if (!(e.target instanceof Element) || inicioReservado(e.target)) return;
+      if (!(e.target instanceof Element) || inicioReservado(e.target, raiz)) return;
       // Ajustes con un detalle abierto tiene su propio «atrás».
       if (raiz.querySelector("[data-detalle]")) return;
       // Un toque nuevo es otro gesto: lo que quedaba por tragar del anterior ya no cuenta.

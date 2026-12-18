@@ -277,6 +277,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
           onPointerMove: moverArrastre,
           onPointerUp: () => soltar(x),
           onPointerCancel: () => setArrastre(null),
+          onLostPointerCapture: () => setArrastre(null),
           onKeyDown: (e) => teclaAgarre(e, x, k),
         }}
         alAbrirHilo={alAbrirHilo}
@@ -423,6 +424,7 @@ type FilaProps = {
     onPointerMove: (e: PE<HTMLButtonElement>) => void;
     onPointerUp: () => void;
     onPointerCancel: () => void;
+    onLostPointerCapture: () => void;
     onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
   };
   alAbrirHilo?: (id: string) => void;

@@ -692,6 +692,30 @@ try {
       await a.tocarEn(p.x, p.y);
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "abierto"), "arrastre: un toque normal en una fila abre el chat");
       await espera(400);
+      // Controles que se quedan con el dedo, incluso cuando se toca un descendiente del agarre.
+      for (const tipo of ["none", "pan-y pinch-zoom", "range", "slider", "agarre"]) {
+        await a.en((tipo) => {
+          const el = document.createElement(tipo === "range" ? "input" : "div");
+          el.id = "reserva-prueba";
+          el.style.cssText = "position: absolute; z-index: 10; left: 50px; top: 400px; width: 280px; height: 60px";
+          if (tipo === "range") el.type = "range";
+          else {
+            el.append(document.createElement("span"));
+            el.firstChild.style.cssText = "display: block; width: 100%; height: 100%";
+            if (tipo === "slider") el.setAttribute("role", "slider");
+            else if (tipo === "agarre") el.setAttribute("data-agarre", "");
+            else el.style.touchAction = tipo;
+          }
+          document.querySelector(".app > .hilo:not(.pn-main)").append(el);
+        }, tipo);
+        await a.arrastrar({ x: 100, y: 430, dx: 140, pasos: 5, cada: 12, soltar: false });
+        const reservado = await g();
+        ok(reservado.oculta && !reservado.inline && reservado.hiloIzq === 0, `arrastre: el control ${tipo} conserva el dedo`);
+        await a.dedo.cancelar();
+        await a.hasta(() => !document.querySelector(".app > .hilo").style.transform, "fin del control");
+        await a.en(() => document.querySelector("#reserva-prueba").remove());
+      }
+
       // Volver a la lista con la flecha para empezar desde la lista.
       ok(await a.tocar(".hilo:not(.pn-main) .migas .lado"), "arrastre: flecha de volver");
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: vuelve a la lista");
@@ -856,6 +880,43 @@ try {
       await espera(400);
       const historialGesto = await a.en(() => JSON.stringify([history.state, history.length]));
       ok(historialGesto === historialFlecha, `arrastre: el historial queda igual que volviendo con la flecha (${historialFlecha} y ${historialGesto})`);
+    } finally {
+      a.cerrar();
+    }
+  }
+
+  // El agarre real de la cola: el soltar y la pérdida de captura bajan la fila y liberan la retención.
+  {
+    const a = await abrir({ HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-cola", HILOS_CAPTURA_MS: "60000" });
+    try {
+      await a.pantalla(412);
+      await a.en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
+      ok(await a.hasta(() => document.querySelectorAll("[data-agarre]:not(:disabled)").length >= 2, "agarres de cola"), "arrastre: llega la cola para ordenar");
+      const punto = await a.en(() => {
+        const r = document.querySelector("[data-agarre]:not(:disabled)").getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      for (const fin of ["levantar", "cancelar", "perder"]) {
+        await a.en(() => {
+          document.querySelector("[data-agarre]:not(:disabled)").addEventListener("pointerdown", (e) => {
+            window.punteroCola = e.pointerId;
+          }, { once: true });
+        });
+        await a.arrastrar({ ...punto, dx: 60, pasos: 5, cada: 12, soltar: false });
+        ok(await a.hasta(() => !!document.querySelector("[data-alza]"), "fila levantada") && !(await a.en(geometria)).inline, `arrastre: el agarre de cola conserva la captura (${fin})`);
+        if (fin === "perder") {
+          await a.en(() => {
+            const el = document.querySelector("[data-alza] [data-agarre]");
+            el.releasePointerCapture(window.punteroCola);
+          });
+          await a.dedo.mover(punto.x + 65, punto.y);
+          ok(await a.hasta(() => !document.querySelector("[data-alza]"), "fila sin captura"), "arrastre: perder la captura baja la fila");
+          await a.dedo.levantar();
+        } else {
+          await a.dedo[fin]();
+          ok(await a.hasta(() => !document.querySelector("[data-alza]"), "fila suelta"), `arrastre: ${fin} baja la fila`);
+        }
+      }
     } finally {
       a.cerrar();
     }
