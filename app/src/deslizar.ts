@@ -195,9 +195,11 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       const duracion = duracionFinal(p, destino, velocidad, w);
       const sinAnimar = matchMedia("(prefers-reduced-motion: reduce)").matches || duracion <= 0 || p === destino;
       const asentar = () => {
-        animaciones = [];
         p = destino;
         poner(destino);
+        // Lo que se dibujó con `fill: forwards` taparía al CSS cuando se quite lo puesto a mano.
+        for (const a of animaciones) a.cancel();
+        animaciones = [];
         asentado(destino);
       };
       if (sinAnimar) {
@@ -364,6 +366,9 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     const cancelado = (e: PointerEvent) => {
       if (e.pointerId === id) cancelar();
     };
+    const perdido = (e: PointerEvent) => {
+      if (e.target === raiz) cancelado(e);
+    };
     // Con el gesto tomado, el navegador no se lleva el dedo (ni selecciona texto).
     const sinScroll = (e: TouchEvent) => {
       if (fase === "arrastre" && e.cancelable) e.preventDefault();
@@ -377,7 +382,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     raiz.addEventListener("pointermove", mover, { passive: true });
     raiz.addEventListener("pointerup", subir, { passive: true });
     raiz.addEventListener("pointercancel", cancelado, { passive: true });
-    raiz.addEventListener("lostpointercapture", cancelado, { passive: true });
+    // El toque se captura solo en lo que se apoyó: al pasarlo a la raíz éste avisa (y burbujea). Sólo cuenta el de la raíz.
+    raiz.addEventListener("lostpointercapture", perdido, { passive: true });
     raiz.addEventListener("touchmove", sinScroll, { passive: false });
     raiz.addEventListener("selectstart", sinSeleccion);
     return () => {
@@ -385,7 +391,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       raiz.removeEventListener("pointermove", mover);
       raiz.removeEventListener("pointerup", subir);
       raiz.removeEventListener("pointercancel", cancelado);
-      raiz.removeEventListener("lostpointercapture", cancelado);
+      raiz.removeEventListener("lostpointercapture", perdido);
       raiz.removeEventListener("touchmove", sinScroll);
       raiz.removeEventListener("selectstart", sinSeleccion);
       if (cuadro) cancelAnimationFrame(cuadro);

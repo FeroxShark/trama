@@ -6,6 +6,7 @@
 // (escribirle a un líder y mandarlo con el teclado abierto). Nada toca `pa` de verdad.
 //   npm run build && node scripts/prueba-celular.mjs
 //   FOTOS=<carpeta>   además deja capturas de cada paso (default: no saca)
+//   SOLO=arrastre     sólo el arrastre con el dedo (la lista y lo abierto lado a lado)
 //   SOLO=barra        sólo la barra (columna única): sin scroll horizontal, blancos, filtro por proyecto y contraste en claro
 // Y un caso por máquina (la PC y la otra máquina, `maquinas.json` de cada una): la app anda igual de angosta y la página que
 // sirve la red lleva su título, su color, su manifest y su ícono, así el celular tiene un acceso directo por máquina.
@@ -167,6 +168,22 @@ async function abrir(env, maquinas = null) {
     await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await espera(60);
   }
+  /** El dedo suelto: apoyar, mover, levantar y cancelar (lo que pasa con un segundo dedo o si el navegador se lo lleva). */
+  const dedo = {
+    apoyar: (x, y) => cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }),
+    mover: (x, y) => cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] }),
+    levantar: () => cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+    cancelar: () => cdp("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }),
+  };
+  /** Un arrastre: apoya en (x, y) y recorre (dx, dy) en `pasos` movimientos, uno cada `cada` ms. Con `soltar: false` deja el dedo puesto. */
+  async function arrastrar({ x, y, dx, dy = 0, pasos = 10, cada = 16, soltar = true }) {
+    await dedo.apoyar(x, y);
+    for (let i = 1; i <= pasos; i++) {
+      await dedo.mover(x + (dx * i) / pasos, y + (dy * i) / pasos);
+      await espera(cada);
+    }
+    if (soltar) await dedo.levantar();
+  }
   async function foto(nombre) {
     if (!fotos) return;
     // Que termine lo que se está moviendo (la lista se desliza 220 ms).
@@ -178,7 +195,7 @@ async function abrir(env, maquinas = null) {
     ws.close();
     app.kill();
   };
-  return { cdp, en, hasta, pantalla, tocar, tocarEn, foto, cerrar, tmp };
+  return { cdp, en, hasta, pantalla, tocar, tocarEn, dedo, arrastrar, foto, cerrar, tmp };
 }
 
 // --- Lo que se mira en la página (se manda como texto) ----------------------------------------
@@ -249,7 +266,39 @@ const seVe = () => {
   const hilo = [...document.querySelectorAll(".app > .hilo")].find(visible);
   const lista = !document.querySelector(".app").hasAttribute("data-oculta");
   const w = (el) => Math.round(el.getBoundingClientRect().width);
-  return { lista, abierto: !!hilo && !lista, anchoLista: w(document.querySelector(".barra-cuerpo")), anchoHilo: hilo ? w(hilo) : 0, ancho: innerWidth };
+  const cuerpo = document.querySelector(".barra-cuerpo");
+  return { lista, abierto: !!hilo && !lista, anchoLista: cuerpo ? w(cuerpo) : 0, anchoHilo: hilo ? w(hilo) : 0, ancho: innerWidth };
+};
+
+/** Dónde están la lista y lo abierto (lado a lado) y si lo abierto se ve; lo que sigue moviéndose queda en `anim`. */
+const geometria = () => {
+  const app = document.querySelector(".app");
+  const cuerpo = document.querySelector(".app > .barra > .barra-cuerpo");
+  const hilo = [...document.querySelectorAll(".app > .hilo")].find((e) => e.getClientRects().length > 0);
+  const l = cuerpo.getBoundingClientRect();
+  const h = hilo.getBoundingClientRect();
+  return {
+    listaDer: l.right,
+    listaIzq: l.left,
+    hiloIzq: h.left,
+    hiloVisible: getComputedStyle(hilo).visibility !== "hidden",
+    listaVisible: getComputedStyle(cuerpo).visibility !== "hidden",
+    oculta: app.hasAttribute("data-oculta"),
+    scrollX: document.documentElement.scrollWidth - innerWidth,
+    anim: [...cuerpo.getAnimations(), ...hilo.getAnimations()].filter((x) => !(x instanceof CSSTransition)).length,
+    inline: cuerpo.style.transform !== "" || hilo.style.transform !== "",
+  };
+};
+/** Muestrea (cada cuadro) hasta que lo abierto y la lista dejan de moverse; devuelve la serie de `hiloIzq`. */
+const serieHilo = async (ms) => {
+  const serie = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < ms) {
+    const hilo = [...document.querySelectorAll(".app > .hilo")].find((e) => e.getClientRects().length > 0);
+    serie.push(Math.round(hilo.getBoundingClientRect().left * 10) / 10);
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  return serie;
 };
 
 /** Lo que se sale de la pantalla por un costado sin que nada lo recorte (hasta 6). */
@@ -277,6 +326,8 @@ const desbordes = () => {
     const s = getComputedStyle(el);
     if (!["hidden", "clip"].includes(s.overflowX) || s.textOverflow === "ellipsis" || !el.getClientRects().length || el.clientWidth <= 1) continue;
     if (s.visibility === "hidden" || el.closest(".barra") && document.querySelector(".app").hasAttribute("data-oculta")) continue;
+    // `.app` recorta a propósito lo que espera fuera de la pantalla (la lista o lo abierto, lado a lado): no es texto cortado.
+    if (el.matches(".app")) continue;
     // El riel angosto recorta a propósito los textos del ancho (quedan con opacidad 0 y vuelven al agrandarlo); sus blancos y que no corra de costado se miran aparte.
     if (el.closest('.riel[data-modo="angosto"]')) continue;
     if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) mal.push(`cortado: ${el.tagName.toLowerCase()}.${String(el.className.baseVal ?? el.className).split(" ")[0]} ${el.scrollWidth} en ${el.clientWidth}`);
@@ -331,7 +382,7 @@ const filaCaja = () => {
 
 try {
   // --- 0. La barra (columna única) en los cuatro anchos, en oscuro y en claro -----------------
-  {
+  if (process.env.SOLO !== "arrastre") {
     const a = await abrir({ HILOS_FIXTURES: "1" });
     try {
       await a.pantalla(ANCHOS[0]);
@@ -382,7 +433,7 @@ try {
   }
 
   // --- 1. Con fixtures: la barra llena, en los tres anchos ---------------------------------
-  {
+  if (process.env.SOLO !== "arrastre") {
     const a = await abrir({ HILOS_FIXTURES: "1" });
     try {
       await a.pantalla(ANCHOS[0]);
@@ -590,6 +641,192 @@ try {
     } finally {
       a.cerrar();
     }
+  }
+
+  // --- 1b. Arrastrar con el dedo: la lista y lo abierto lado a lado, pegados al dedo ----------------
+  {
+    const a = await abrir({ HILOS_FIXTURES: "1" });
+    try {
+      const W = 412;
+      await a.pantalla(W);
+      ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "arrastre: llegan las filas");
+      await espera(1200);
+      const lider = async () => a.en(() => {
+        const r = document.querySelector("[data-lider]").getBoundingClientRect();
+        return { x: Math.round(r.left + r.width * 0.7), y: Math.round(r.top + r.height / 2) };
+      });
+      const g = () => a.en(geometria);
+      // Abrir un chat con un toque: sigue andando.
+      let p = await lider();
+      await a.tocarEn(p.x, p.y);
+      ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "abierto"), "arrastre: un toque normal en una fila abre el chat");
+      await espera(400);
+      // Volver a la lista con la flecha para empezar desde la lista.
+      ok(await a.tocar(".hilo:not(.pn-main) .migas .lado"), "arrastre: flecha de volver");
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: vuelve a la lista");
+      await espera(500);
+      const historialFlecha = await a.en(() => JSON.stringify([history.state, history.length]));
+      let r = await g();
+      ok(r.listaDer === W && r.hiloIzq === W && !r.inline, `arrastre: en reposo, la lista llena la pantalla y lo abierto espera a la derecha, pegado (${JSON.stringify(r)})`);
+
+      // Mitad de camino, de la lista al chat (dedo a la izquierda): la lista está donde está el dedo y lo de atrás se ve.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -206, pasos: 16, cada: 24, soltar: false });
+      await espera(120);
+      r = await g();
+      ok(Math.abs(r.listaDer - (W - 206)) <= 2, `arrastre: a mitad de camino la lista sigue al dedo (borde derecho ${r.listaDer.toFixed(1)}, esperado ${W - 206})`);
+      ok(Math.abs(r.listaDer - r.hiloIzq) <= 1, `arrastre: el borde de la lista coincide con el del chat (${r.listaDer.toFixed(1)} y ${r.hiloIzq.toFixed(1)})`);
+      ok(r.hiloVisible && r.listaVisible && r.scrollX <= 0, `arrastre: se ven los dos y la página no corre de costado (${JSON.stringify(r)})`);
+      await a.foto("arrastre-mitad");
+      // Seguir al dedo hacia atrás: sin límite de tiempo, se puede volver y quedarse a mitad.
+      await a.dedo.mover(p.x - 60, p.y);
+      await espera(1700);
+      r = await g();
+      ok(Math.abs(r.listaDer - (W - 60)) <= 2, `arrastre: se puede volver atrás y quedarse quieto más de 1,5 s (${r.listaDer.toFixed(1)}, esperado ${W - 60})`);
+      await a.dedo.levantar();
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !document.querySelector(".app > .barra > .barra-cuerpo").getAnimations().some((x) => !(x instanceof CSSTransition)), "lista"), "arrastre: soltado antes de la mitad y sin envión, vuelve a la lista");
+      await espera(300);
+
+      // Lento y pasada la mitad (más de 1,5 s): cambia, y termina sin un segundo movimiento ni parpadeo.
+      p = await lider();
+      const t0 = Date.now();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -260, pasos: 20, cada: 80, soltar: false });
+      ok(Date.now() - t0 > 1500, `arrastre: el gesto lento duró ${Date.now() - t0} ms`);
+      await a.dedo.levantar();
+      let serie = await a.en(serieHilo, 700);
+      const sube = serie.some((v, i) => i > 0 && v > serie[i - 1] + 0.5);
+      ok(!sube && serie.at(-1) === 0, `arrastre: lento y pasada la mitad cambia al chat, de corrido y sin rebote (termina en ${serie.at(-1)}; ${serie.filter((_, i) => i % 4 === 0).join(" ")})`);
+      r = await g();
+      ok(r.oculta && !r.inline && r.anim === 0, `arrastre: el estado quedó en el chat y no queda nada puesto a mano (${JSON.stringify(r)})`);
+
+      // Del chat a la lista (dedo a la derecha), lento y antes de la mitad: vuelve al chat.
+      await a.arrastrar({ x: 100, y: 500, dx: 150, pasos: 20, cada: 80, soltar: false });
+      await espera(120);
+      r = await g();
+      ok(Math.abs(r.listaDer - 150) <= 2 && Math.abs(r.listaDer - r.hiloIzq) <= 1, `arrastre: del chat, la lista entra con el dedo (borde ${r.listaDer.toFixed(1)}, chat ${r.hiloIzq.toFixed(1)}, esperado 150)`);
+      ok(r.hiloVisible && r.listaVisible, "arrastre: del chat, se ven los dos");
+      await a.dedo.levantar();
+      serie = await a.en(serieHilo, 700);
+      r = await g();
+      ok(r.oculta && serie.at(-1) === 0 && !r.inline, `arrastre: del chat, antes de la mitad y lento vuelve al chat (${JSON.stringify(r)})`);
+
+      // Del chat a la lista, lento y pasado la mitad: cambia.
+      await a.arrastrar({ x: 60, y: 500, dx: 260, pasos: 20, cada: 80 });
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: del chat, lento y pasada la mitad abre la lista");
+      serie = await a.en(serieHilo, 600);
+      r = await g();
+      ok(serie.at(-1) === W && !serie.some((v, i) => i > 0 && v < serie[i - 1] - 0.5) && !r.inline, `arrastre: y termina de corrido en la lista (${serie.filter((_, i) => i % 4 === 0).join(" ")})`);
+
+      // Envión corto de la lista al chat: cambia.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -90, pasos: 4, cada: 12 });
+      ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat"), "arrastre: un envión corto de la lista al chat cambia");
+      await espera(400);
+      // Envión corto del chat a la lista: cambia.
+      await a.arrastrar({ x: 80, y: 500, dx: 90, pasos: 4, cada: 12 });
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: un envión corto del chat a la lista cambia");
+      await espera(400);
+
+      // Arrastre vertical: no mueve nada.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: 10, dy: -200, pasos: 10, cada: 16, soltar: false });
+      r = await g();
+      ok(r.listaDer === W && r.hiloIzq === W && !r.inline && !r.oculta, `arrastre: uno vertical no mueve nada (${JSON.stringify(r)})`);
+      await a.dedo.levantar();
+      await espera(300);
+      r = await g();
+      ok(!r.oculta && r.listaDer === W, "arrastre: y al soltarlo sigue la lista, sin abrir la fila que se tocó");
+
+      // Pasar el dedo por una fila no la abre ni abre su menú (aunque se mantenga apretado antes de moverlo).
+      p = await lider();
+      await a.dedo.apoyar(p.x, p.y);
+      await espera(700);
+      for (let i = 1; i <= 8; i++) {
+        await a.dedo.mover(p.x - i * 30, p.y);
+        await espera(16);
+      }
+      const menu = await a.en(() => !!document.querySelector(".cmenu, [role='menu']"));
+      await a.dedo.levantar();
+      await espera(500);
+      r = await g();
+      ok(!menu && r.oculta, `arrastre: con el dedo mantenido y luego movido no sale el menú y cambia al chat (menú: ${menu})`);
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+      await espera(400);
+
+      // Cancelación (un segundo dedo o el navegador): vuelve a donde estaba.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -200, pasos: 10, cada: 16, soltar: false });
+      await a.dedo.cancelar();
+      await espera(500);
+      r = await g();
+      ok(!r.oculta && r.listaDer === W && !r.inline, `arrastre: cancelado, vuelve a donde estaba (${JSON.stringify(r)})`);
+
+      // Interrumpible: con el final en marcha, apoyar el dedo lo agarra desde donde está.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+      await espera(60);
+      await a.dedo.apoyar(200, 400);
+      r = await g();
+      ok(r.anim === 0 && r.inline, `arrastre: apoyar el dedo en pleno final lo agarra (${JSON.stringify(r)})`);
+      await a.dedo.levantar();
+      ok(await a.hasta(() => !document.querySelector(".app > .barra > .barra-cuerpo").getAnimations().some((x) => !(x instanceof CSSTransition)), "termina"), "arrastre: soltado sin mover, termina donde iba");
+      await espera(500);
+      r = await g();
+      ok(!r.inline && r.anim === 0 && (r.hiloIzq === 0 || r.hiloIzq === W), `arrastre: y termina en un lado, sin nada puesto a mano (${JSON.stringify(r)})`);
+      // Para lo que sigue: el chat adelante.
+      if (!r.oculta) {
+        p = await lider();
+        await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+        await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
+        await espera(500);
+      }
+
+      // Reducir movimiento: sigue al dedo y al soltar cambia de golpe, sin animación.
+      await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      await a.arrastrar({ x: 80, y: 500, dx: 150, pasos: 10, cada: 20, soltar: false });
+      r = await g();
+      ok(Math.abs(r.listaDer - 150) <= 2, `arrastre: con «reducir movimiento» sigue al dedo (${r.listaDer.toFixed(1)})`);
+      await a.dedo.levantar();
+      await espera(60);
+      r = await g();
+      ok(r.anim === 0, "arrastre: con «reducir movimiento», al soltar no hay animación");
+      await a.cdp("Emulation.setEmulatedMedia", { features: [] });
+      await espera(800);
+
+      // Un panel (Tablero): arrastrar a la derecha vuelve a la lista, como su flecha.
+      await a.hasta(() => !!document.querySelector(".pie"), "pie");
+      if (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))) {
+        await a.en(() => history.back());
+        await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+        await espera(400);
+      }
+      ok(await a.tocar('.pie button[data-panel="tablero"]'), "arrastre: toque en el Tablero");
+      ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".pn-main"), "panel"), "arrastre: el panel se abre");
+      await espera(500);
+      await a.arrastrar({ x: 60, y: 600, dx: 280, pasos: 6, cada: 12 });
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !document.querySelector(".pn-main"), "lista"), "arrastre: en un panel, deslizar a la derecha vuelve a la lista");
+      await espera(400);
+      ok((await g()).listaDer === W, "arrastre: y la lista queda a todo el ancho");
+
+      // «Atrás» del sistema después de abrir la lista con el gesto: gasta la misma entrada.
+      p = await lider();
+      await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
+      await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
+      await espera(400);
+      await a.arrastrar({ x: 60, y: 500, dx: 150, pasos: 5, cada: 12 });
+      ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: abrir la lista con el gesto");
+      await espera(400);
+      const historialGesto = await a.en(() => JSON.stringify([history.state, history.length]));
+      ok(historialGesto === historialFlecha, `arrastre: el historial queda igual que volviendo con la flecha (${historialFlecha} y ${historialGesto})`);
+    } finally {
+      a.cerrar();
+    }
+  }
+
+  if (process.env.SOLO === "arrastre") {
+    console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo ok");
+    process.exit(fallas ? 1 : 0);
   }
 
   // --- 2. Con el `claude` falso: escribirle a un líder y mandarlo ---------------------------
