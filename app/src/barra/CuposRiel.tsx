@@ -19,6 +19,7 @@ import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
 import { Logo } from "../hilo/Logos";
 import { LogoProveedor } from "../ui/logos";
+import { soloCierra } from "../toque-afuera";
 import { AMBAR_DESDE, bloquesMotores, cuentasClaude, dichoMedidor, disposicionMedidores, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, medidoresDe, nivelCupo, type BarraMedidor, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type Medidor, type VentanaRiel } from "./cupos-riel-logica";
 import { columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
@@ -290,7 +291,9 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;

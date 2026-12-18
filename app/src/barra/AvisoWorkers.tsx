@@ -15,6 +15,7 @@ import { useIdioma } from "../i18n/react";
 import { MODELOS_WORKER, modeloDe, nombreModelo } from "../hilo/opciones";
 import { SeguirCon } from "../hilo/SeguirCon";
 import { Tooltip } from "../ui/apoyo";
+import { soloCierra } from "../toque-afuera";
 
 type Relanzo = "relanzando" | "hecho" | { error: string };
 
@@ -74,7 +75,9 @@ const PastillaWorkers = memo(function PastillaWorkers() {
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

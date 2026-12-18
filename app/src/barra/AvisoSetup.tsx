@@ -11,6 +11,7 @@ import { useIdioma } from "../i18n/react";
 import { carcasa } from "../carcasa";
 import { MODO } from "../modo";
 import { abrirAjustes, type CatId } from "../paneles/ajustes-nav";
+import { soloCierra } from "../toque-afuera";
 
 /** Las claves de cada una (literales: `t` las comprueba contra el diccionario). */
 const K = {
@@ -51,7 +52,9 @@ export const AvisoSetup = memo(function AvisoSetup() {
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

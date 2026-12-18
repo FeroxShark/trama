@@ -12,6 +12,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { Vinetas } from "../ui/Vinetas";
+import { soloCierra } from "../toque-afuera";
 import "./novedades.css";
 
 export const AvisoNovedades = memo(function AvisoNovedades() {
@@ -44,7 +45,9 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
   useEffect(() => {
     if (!abierto || !version) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) listo();
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      listo();
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

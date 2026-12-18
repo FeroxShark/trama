@@ -29,6 +29,7 @@ import {
 import { useAcople, type UseAcople } from "./useAcople";
 import "./acople-paneles.css";
 import { Tooltip } from "../ui/apoyo";
+import { soloCierra } from "../toque-afuera";
 
 export type PanelDef = {
   titulo: string;
@@ -280,6 +281,7 @@ export function Acople({ paneles, vivos, centro, control, riel }: AcopleProps) {
     const alAfuera = (ev: PointerEvent) => {
       const tEl = ev.target as Node | null;
       if (menuRef.current?.contains(tEl) || menu.boton.contains(tEl)) return;
+      soloCierra(ev);
       setMenu(null);
     };
     const alTeclado = (ev: globalThis.KeyboardEvent) => {

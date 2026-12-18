@@ -4,6 +4,7 @@
 // `avisos-riel.css`): cambiar de ancho no vuelve a montar ningún aviso ni le hace perder lo que estaba contando.
 import { memo, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { MODO } from "../modo";
+import { soloCierra } from "../toque-afuera";
 import { AvisoClaude } from "./AvisoClaude";
 import { AvisoNovedades } from "./AvisoNovedades";
 import { AvisoPath } from "./AvisoPath";
@@ -77,7 +78,9 @@ export function useMenuAvisos(caja: RefObject<HTMLDivElement | null>, angosto: b
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) cerrar();
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      cerrar();
     };
     const tecla = (e: KeyboardEvent) => {
       // Con un globito abierto, Esc es de él.

@@ -17,6 +17,7 @@ import { deLider, leerHora, resumen } from "../programados-logica";
 import { useProgramados } from "../programados";
 import "./programar-globo.css";
 import { Tooltip } from "../ui/apoyo";
+import { soloCierra } from "../toque-afuera";
 
 type Props = {
   sid: string;
@@ -123,7 +124,9 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
     setNota(null);
     const afuera = (e: PointerEvent) => {
       const n = e.target as Node;
-      if (!globo.current?.contains(n) && !boton.current?.contains(n)) setAbierto(false);
+      if (globo.current?.contains(n) || boton.current?.contains(n)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

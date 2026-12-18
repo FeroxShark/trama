@@ -22,6 +22,7 @@ import { t } from "../i18n";
 import { enOtros, Fijo, Reserva } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
+import { soloCierra } from "../toque-afuera";
 
 /** Los textos de cada uno (las claves literales: `t` las comprueba contra el diccionario). */
 const K = {
@@ -174,7 +175,9 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

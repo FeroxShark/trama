@@ -11,6 +11,7 @@ import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { useFoco } from "../foco";
 import { IcOk, IcPerfilAgresivo, IcPerfilAhorro, IcPerfilEquilibrado, IcPerfilRendimiento } from "../ui/iconos";
+import { soloCierra } from "../toque-afuera";
 
 const ICONOS = { equilibrado: IcPerfilEquilibrado, ahorro: IcPerfilAhorro, agresivo: IcPerfilAgresivo, rendimiento: IcPerfilRendimiento } as const;
 
@@ -75,7 +76,9 @@ export function PerfilRiel({ alAbrir }: { alAbrir?: () => void }) {
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     document.addEventListener("pointerdown", afuera, true);
     return () => document.removeEventListener("pointerdown", afuera, true);

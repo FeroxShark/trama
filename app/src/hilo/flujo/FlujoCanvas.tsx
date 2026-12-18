@@ -43,6 +43,7 @@ import {
 } from "./flujo-logica";
 import "./flujo.css";
 import { Tooltip } from "../../ui/apoyo";
+import { soloCierra } from "../../toque-afuera";
 
 const COLOR_ESTADO: Record<EstadoNodo, string> = {
   lider: "var(--fam-sonnet)",
@@ -325,7 +326,9 @@ export function FlujoCanvas({
     };
     const afuera = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!histPopRef.current?.contains(t) && !histBtnRef.current?.contains(t)) setHistAbierto(false);
+      if (histPopRef.current?.contains(t) || histBtnRef.current?.contains(t)) return;
+      soloCierra(e);
+      setHistAbierto(false);
     };
     document.addEventListener("keydown", tecla, true);
     document.addEventListener("pointerdown", afuera, true);

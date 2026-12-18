@@ -9,6 +9,7 @@ import { useFoco } from "../foco";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { useReinicio } from "../reinicio";
+import { soloCierra } from "../toque-afuera";
 
 /** Lo que espera, en palabras: "Espera a que termine ana-ab". Sin nombres (no se sabe quién) vale la cuenta de tareas. */
 function esperaDe(r: { tareas: number; espera: string[]; integrando: boolean }): string {
@@ -36,7 +37,9 @@ export const Reinicio = memo(function Reinicio() {
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);

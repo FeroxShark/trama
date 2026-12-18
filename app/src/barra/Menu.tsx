@@ -3,16 +3,19 @@
 // fija: flechas, Inicio/Fin, Enter o Espacio; Esc vuelve un nivel o cierra; un
 // clic afuera, Tab, irse de la ventana o que la fila se corra (scroll) también
 // cierran. Qué ofrece cada fila lo decide `menu-logica.ts`.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t as tr } from "../i18n";
+import { soloCierra } from "../toque-afuera";
 import { filtrarItemsMenu } from "./menu-logica";
 
 export type ItemMenu = {
   clave: string;
   texto: string;
+  /** Un ícono delante del texto. */
+  icono?: ReactNode;
   /** Lo que dice armado: el primer Enter/clic sólo pregunta, el segundo hace. */
   seguro?: string;
   peligro?: boolean;
@@ -51,6 +54,8 @@ type Props = {
   ariaLabel?: string;
   /** Una frase corta y apagada al pie (en «Mover a proyecto…»: que sólo cambia la carpeta de la barra). */
   pie?: string;
+  /** Datos que sólo se leen, arriba de las acciones (el «⋯» de la cabecera en el celular). Sin ítems, el menú es un diálogo. */
+  datos?: ReactNode;
 };
 
 const MARGEN = 8;
@@ -77,7 +82,7 @@ function useAncla(ancla: HTMLElement | null | undefined, propio: RefObject<HTMLE
   }, [ancla, propio]);
 }
 
-export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, className, tema, ariaLabel, pie }: Props) {
+export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, className, tema, ariaLabel, pie, datos }: Props) {
   const caja = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: x, top: y });
   const [armado, setArmado] = useState<string | null>(null);
@@ -95,12 +100,12 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
     if (!el) return;
     const r = el.getBoundingClientRect();
     setPos({
-      left: Math.max(MARGEN, Math.min(x, innerWidth - r.width - MARGEN)),
+      left: Math.max(MARGEN, Math.min(x, innerWidth - el.offsetWidth - MARGEN)),
       top: Math.max(MARGEN, y + r.height > innerHeight - MARGEN ? y - r.height : y),
     });
     // Con el dedo el campo no se enfoca solo (levantaría el teclado).
     if (conBuscador && !matchMedia("(pointer: coarse)").matches) campo.current?.focus();
-    else el.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+    else (el.querySelector<HTMLElement>('[role^="menuitem"]') ?? el).focus();
     // La carpeta marcada a la vista aunque la lista sea larga.
     el.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ block: "nearest" });
     setArmado(null);
@@ -112,7 +117,9 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
   // Afuera, ventana sin foco o cambiar de tamaño: se cierra.
   useEffect(() => {
     const afuera = (e: Event) => {
-      if (!caja.current?.contains(e.target as Node)) cerrar.current();
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      cerrar.current();
     };
     const fuera = () => cerrar.current();
     document.addEventListener("pointerdown", afuera, true);
@@ -180,7 +187,8 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
   return createPortal(
     <motion.div
       ref={caja}
-      role="menu"
+      role={items.length ? "menu" : "dialog"}
+      tabIndex={-1}
       aria-label={ariaLabel ?? tr("menu.aria")}
       className={className ? `cmenu ${className}` : "cmenu"}
       data-tema={tema}
@@ -210,6 +218,8 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
           onChange={(e) => setFiltro(e.target.value)}
         />
       ) : null}
+      {datos}
+      {datos && items.length ? <div className="cmenu-sep" role="separator" /> : null}
       {pie ? <div className="cmenu-pie">{pie}</div> : null}
       {visibles.map((it, k) => (
         <Fragment key={it.clave}>
@@ -227,6 +237,7 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
             onFocus={() => armado !== it.clave && setArmado(null)}
             onClick={() => (it.deshabilitado ? undefined : it.seguro && armado !== it.clave ? setArmado(it.clave) : it.alElegir())}
           >
+            {it.icono}
             <span className="cmenu-t">{armado === it.clave ? it.seguro : it.texto}</span>
             {it.nota && !it.marcado ? <span className="cmenu-nota">{it.nota}</span> : null}
             {it.sub ? <ChevronRight size={12} strokeWidth={2} /> : it.marcado ? <span className="cmenu-ok">✓</span> : null}

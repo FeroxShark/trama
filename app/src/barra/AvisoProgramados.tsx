@@ -12,6 +12,7 @@ import { useProgramados } from "../programados";
 import { cuandoFuturo } from "../tiempo";
 import "../hilo/programar-globo.css";
 import { Tooltip } from "../ui/apoyo";
+import { soloCierra } from "../toque-afuera";
 
 const hora = (ms: number) => cuandoFuturo(ms / 1000);
 
@@ -29,7 +30,9 @@ export const AvisoProgramados = memo(function AvisoProgramados() {
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setAbierto(false);
+      if (caja.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
     };
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);
