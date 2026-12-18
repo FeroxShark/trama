@@ -258,60 +258,12 @@
   font-family: var(--font-mono);
 }
 
-/* En el teléfono el título y la marca del modelo tienen su propio renglón, antes de los controles. */
+/* En el teléfono: los blancos para el dedo. La cabecera de un solo piso está en celular-chat.css. */
 @media (max-width: 35rem) {
   .hilo {
     --blanco-dedo: calc(var(--esp-8) + var(--esp-3));
     /* Dentro de la fila de la caja el blanco es más angosto (nueve piezas en 360 px) y alto como el dedo. */
     --blanco-ancho: calc(var(--esp-8) + var(--esp-1));
-  }
-  .hilo > .migas-chat {
-    gap: var(--esp-1);
-    padding-inline: var(--esp-1) calc(var(--blanco-dedo) + var(--esp-4));
-  }
-  .hilo > .migas-chat:has(.cab-lider) {
-    flex-wrap: wrap;
-    padding-block: var(--esp-1);
-  }
-  .migas:has(.cab-lider) > .ruta {
-    flex: 1 1 calc(100% - var(--blanco-dedo) - var(--esp-1));
-    min-width: 0;
-  }
-  .migas:has(.cab-lider) .ruta b {
-    display: -webkit-box;
-    overflow-wrap: anywhere;
-    font-size: var(--letra-5);
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-  }
-  .ruta-sub.cab-lider {
-    flex-wrap: wrap;
-    gap: var(--esp-0-5) var(--esp-2);
-    font-size: var(--letra-3);
-  }
-  .ruta-sub.cab-lider .cab-modelo {
-    flex: none;
-  }
-  .ruta-sub.cab-lider > span:first-child {
-    flex: 0 1 auto;
-  }
-  .migas:has(.cab-lider) > .lider-resumen-cab {
-    margin-inline-start: var(--esp-2);
-  }
-  .migas:has(.cab-lider) :is(.ctx, .btn2[data-settle-lider], .btn2[data-cerrar-lider]) {
-    min-width: var(--blanco-dedo);
-    min-height: var(--blanco-dedo);
-  }
-  .migas:has(.cab-lider) :is(.ctx::before, .btn2::after) {
-    content: none;
-  }
-  @supports (right: anchor(right)) {
-    .app:not([data-panel], [data-consumo="solo"]) .hilo:has(.cab-lider) ~ .ctx-boton {
-      top: calc(anchor(top) + var(--esp-1));
-      translate: none;
-    }
   }
 }
 
@@ -687,24 +639,4 @@ body .menu.esf-pop {
 }
 .migas.migas-chat .ruta-sub:not(.cab-lider, .cab-worker) {
   white-space: normal;
-}
-
-/* En el celular, la cabecera de un worker no estruja su título: el estado y el tiempo bajan de renglón. */
-@media (max-width: 35rem) {
-  .migas:has(.cab-worker),
-  .migas:has(.wk-tiempo),
-  .migas:has(.ruta b):has(.estado):not(:has(.cab-lider)) {
-    flex-wrap: wrap;
-  }
-  .migas:has(.cab-worker) .ruta,
-  .migas:has(.wk-tiempo) .ruta,
-  .migas:has(.estado):not(:has(.cab-lider)) .ruta {
-    flex: 1 1 11rem;
-  }
-}
-
-@media (max-width: 35rem) and (pointer: coarse) {
-  .hilo > .migas-chat {
-    padding-inline-end: calc(var(--blanco-dedo) + var(--esp-4));
-  }
 }

@@ -1,37 +1,213 @@
 /* El chat en el teléfono: como en la lista (barra/celular-lista.css), el dedo tiene 44 px y lo dibujado mide 36 o menos. */
 @media (max-width: 35rem) {
-  /* Cerrar o archivar: el ícono, sin caja. La zona que se toca sigue en 44. */
-  .app .migas:has(.cab-lider) .btn2:not([aria-pressed="true"]) {
-    border-color: transparent;
+  /* ---- La cabecera: un solo piso de 52 px (volver, título y renglón, anillo, panel y «⋯») ---- */
+  .app .hilo > .migas {
+    --piso: calc(var(--blanco-dedo) + var(--esp-2));
+    /* El botón del panel es fijo (`.ctx-boton`) y cae en el hueco que le deja el «⋯». */
+    height: var(--piso);
+    min-height: var(--piso);
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0 calc(var(--blanco-dedo) + var(--esp-1)) 0 var(--esp-1);
+    border-bottom: 1px solid var(--capa-div);
+    background: var(--vidrio);
+  }
+  .app .hilo > .migas:has(.cab-mas) {
+    padding-right: var(--esp-1);
+  }
+  .app .hilo > .migas .ruta {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 0;
+    padding-inline: var(--esp-1);
+  }
+  .app .hilo > .migas .ruta b {
+    display: block;
+    overflow: hidden;
+    font-size: var(--letra-5);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app .hilo > .migas .ruta-sub {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    gap: var(--esp-1-5);
+    font-size: var(--letra-3);
+    white-space: nowrap;
+  }
+  .app .hilo > .migas .ruta-sub > * {
+    flex: none;
+  }
+  .app .hilo > .migas .ruta-sub > .cab-proy {
+    overflow: hidden;
+    flex: 0 1 auto;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  /* Con el estado a la vista, el esfuerzo queda en su palabra: el nombre del proyecto se lee también a 360 px. */
+  .app .hilo > .migas .ruta-sub:has(.estado, .te-espera, .chip-at) .mm-esfuerzo {
+    display: none;
+  }
+  /* El estado, adelante en el renglón: el punto y la palabra, sin cápsula. */
+  .app .hilo > .migas .ruta-sub :is(.estado, .te-espera, .chip-at) {
+    width: auto;
+    height: auto;
+    gap: var(--esp-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: inherit;
+  }
+  .app .hilo > .migas .ruta-sub :is(.estado-t, .te-espera-t) {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .app .hilo > .migas .ruta-sub :is(.estado, .te-espera) i {
+    display: block;
+  }
+  .app .hilo > .migas .ruta-sub .cab-ico {
+    display: none;
+  }
+  .app .hilo > .migas .ctx,
+  .cab-mas {
+    display: grid;
+    width: var(--blanco-dedo);
+    height: var(--blanco-dedo);
+    flex: none;
+    place-items: center;
+  }
+  .app .hilo > .migas .lider-resumen-cab {
+    margin: 0;
+  }
+  .cab-mas {
+    margin-left: var(--blanco-dedo);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-cap);
     background: transparent;
-    box-shadow: none;
+    color: var(--apagado);
   }
-  /* La caja: acciones sin aro ni fondo, íconos de 20 y un solo botón con color, el de enviar. */
-  .app .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .caja-parar) {
-    background-color: transparent;
-    box-shadow: none;
+  .cab-mas:is(:active, [aria-expanded="true"]) {
+    color: var(--texto);
   }
-  .app .hilo .caja .barra-c :is(.clip, .modo, .dic-b, .prim, .caja-parar) > svg {
+  .app:not([data-panel], [data-consumo="solo"]) .hilo ~ .ctx-boton {
+    top: calc(var(--franja-titulo, 0px) + var(--esp-1));
+    right: var(--esp-1);
+    margin: 0;
+    translate: none;
+  }
+  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas .cab-mas) ~ .ctx-boton {
+    right: calc(var(--esp-1) + 2.75rem);
+  }
+  .app .ctx-boton > svg {
     width: 1.25rem;
     height: 1.25rem;
   }
-  .app .hilo .caja .barra-c .prim {
-    border: 0.25rem solid transparent;
-    background-clip: padding-box;
+  /* Lo del «⋯»: los datos arriba y las acciones abajo. */
+  .cab-menu.cmenu {
+    width: 17.5rem;
+    max-width: calc(100vw - 1rem);
+    max-height: 80vh;
+    transform-origin: top right;
   }
-  /* Grabando: el punto y el tiempo adentro de una pastilla que crece con ellos. */
-  .app .hilo .caja .barra-c .dic-b[data-fase="grabando"] {
-    width: auto;
-    padding-inline: var(--esp-2);
+  .cab-menu svg {
+    flex: none;
+  }
+  .cab-menu .cmenu-op {
+    gap: var(--esp-2-5);
+    color: var(--texto-1);
+  }
+  .cab-datos {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: var(--esp-1) var(--esp-2-5);
+    font-size: var(--letra-5);
+  }
+  .cab-datos > div {
+    display: flex;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--esp-4);
+  }
+  .cab-datos dt {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--esp-2-5);
+    color: var(--apagado);
+  }
+  .cab-datos dt:only-child {
+    flex: 1;
+  }
+  .cab-datos dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--texto);
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+  .cab-datos dd.mono {
+    font-family: var(--font-mono);
+    font-size: var(--letra-4);
+  }
+  /* ---- La caja: en reposo, un renglón y la fila de botones (92 px); crece al escribir ---- */
+  .app .hilo .caja.pozo:has(.barra-c) {
+    gap: 0;
+    padding: var(--esp-1);
+  }
+  .app .hilo .caja.pozo > textarea {
+    min-height: 2.5rem;
+    padding: var(--esp-2) var(--esp-2) 0;
+  }
+  /* Acciones sin aro ni fondo, todas con el ícono de 20; el único botón con color es enviar. */
+  .app .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .caja-parar, .pr-boton) {
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .app .hilo .caja .barra-c :is(.clip, .dic-b, .pbtn) {
+    color: var(--texto-3);
+  }
+  .app .hilo .caja .barra-c :is(.clip, .modo, .pbtn, .dic-b, .prim) svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .app .hilo .caja .barra-c .modo > span:first-child {
+    display: grid;
+  }
+  .app .hilo .caja .barra-c .pbtn .logo-motor {
+    filter: grayscale(1);
+  }
+  /* 36 dibujados dentro de los 44 que se tocan. */
+  .app .hilo .caja .barra-c .prim:not([data-texto]) {
+    border: var(--esp-1) solid transparent;
+    border-radius: calc(var(--r-cap) + var(--esp-1));
+    background-clip: padding-box !important;
+  }
+  /* Grabando: el punto, el tiempo y el cuadradito adentro de una pastilla de ancho fijo (el tope es 5:00). */
+  .app .hilo .caja .barra-c .dic-b[data-fase="grabando"] {
+    width: 5.25rem;
+    flex: none;
+    gap: var(--esp-1-5);
+    border-radius: calc(var(--r-cap) + var(--esp-1));
+    background-color: var(--rojo-tinte);
+    color: var(--rojo-claro);
+  }
+  .app .hilo .caja .barra-c .dic-b[data-fase="grabando"] > svg {
+    width: 0.6875rem;
+    height: 0.6875rem;
   }
   /* El renglón de pasos se toca en 44 px sin sumar ese alto al aire entre bloques. */
   .app .conv button[data-linea-pasos] {
     margin-block: calc(-1 * var(--esp-2));
   }
-  /* Las opciones de una pregunta: el mismo relleno arriba y abajo. */
-  .app .hilo .pq-op {
-    height: auto;
-    padding: var(--esp-2-5) var(--esp-3);
+  /* Las opciones de una pregunta, una debajo de la otra: cada una con el alto de lo suyo, así el relleno es parejo. */
+  .app .hilo .tp-ops[data-detalladas] {
+    grid-auto-rows: auto;
   }
 }

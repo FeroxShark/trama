@@ -8,7 +8,7 @@ import { useIdioma } from "../i18n/react";
 import { conAviso, hayVarias, nombreMaquina, useMaquinas } from "../maquinas";
 
 /** La máquina de esta trama es la PC; la otra, un servidor. */
-const Icono = ({ id, size }: { id: string; size: number }) =>
+export const Icono = ({ id, size }: { id: string; size: number }) =>
   id === "pc" ? <Monitor size={size} strokeWidth={2} aria-hidden /> : <Server size={size} strokeWidth={2} aria-hidden />;
 
 /** El ícono de la fila de un líder: de qué máquina es (`maquina`: la de la fila; sin venir, la de esta trama). */

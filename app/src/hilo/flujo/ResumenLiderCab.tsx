@@ -35,22 +35,29 @@ export function useResumenContextoLider(lider: Lider | null) {
   }, [lider, vivo.usage, vivo.ventanas, tope, autoCompact]);
 }
 
-export function ResumenLiderCab({ lider }: { lider: Lider | null }) {
-  useIdioma();
+/** El caché de un líder quieto: su cuenta regresiva, o que su motor no informa vencimiento (`sinTtl`). */
+export function useCacheLider(lider: Lider | null) {
   const cache = useMemo(() => {
     if (!lider || lider.ocupado) return null;
     if (lider.cache_vence === null || !cacheAplica(lider.modelo)) return null;
     return pintorCache(lider.id, lider.cache_vence, lider.cache_ttl_s, false);
   }, [lider]);
   const sinTtl = Boolean(lider && !lider.ocupado && !lider.caido && lider.actividad > 0 && !cache && cacheSinTtlDe(lider.modelo));
+  return { cache, sinTtl };
+}
+
+/** `soloAnillo`: en el celular el caché y «Desde el celular» van en el «⋯» (src/hilo/MasCabecera.tsx). */
+export function ResumenLiderCab({ lider, soloAnillo = false }: { lider: Lider | null; soloAnillo?: boolean }) {
+  useIdioma();
+  const { cache, sinTtl } = useCacheLider(lider);
 
   if (!lider) return null;
 
   return (
     <span className="lider-resumen-cab">
       <Contexto key={lider.id} sid={lider.id} modelo={lider.modelo} vence={lider.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />
-      {cache ? <Reloj pintor={cache} className="cache" /> : sinTtl ? <CacheSinTtl modelo={lider.modelo} /> : null}
-      {lider.remota ? (
+      {soloAnillo ? null : cache ? <Reloj pintor={cache} className="cache" /> : sinTtl ? <CacheSinTtl modelo={lider.modelo} /> : null}
+      {lider.remota && !soloAnillo ? (
         <span className="cab-celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
           <IcCelular size={14} strokeWidth={1.8} aria-hidden />
           <span>{tr("lider.celular")}</span>

@@ -9,7 +9,9 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useM
 import { Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
+import { useAngosto } from "../angosto";
 import { Lado } from "./Lado";
+import { MasDeLider, MasDeWorker } from "./MasCabecera";
 import { effortsDe } from "./modelos";
 import { PildoraTrabajando } from "./PildoraTrabajando";
 import "./cabecera-composer.css";
@@ -46,7 +48,7 @@ import { usePasos } from "./usePasos";
 import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
 import { durCorta } from "./worker-datos";
 import { Info, Tooltip } from "../ui/apoyo";
-import { SubagenteMigas, VistaSubagente } from "./Subagente";
+import { EstadoSub, SubagenteMigas, VistaSubagente } from "./Subagente";
 import type { Subagente } from "../../electron/subagentes";
 import { activo as subActivo } from "../barra/subagentes-logica";
 import type { GrafoFlujo } from "./flujo/flujo-logica";
@@ -151,6 +153,8 @@ export function Vista({
   flujo,
 }: Props) {
   useIdioma();
+  // En el celular la cabecera es un solo piso: el estado va en el renglón del título y lo demás, en el «⋯» (MasCabecera.tsx).
+  const angosto = useAngosto();
   const lado = barraAbierta ? tr("comun.ocultarBarra") : tr("comun.mostrarBarra");
   const titulos = useTitulos();
   // Encargo en otra máquina sin poder mandarle nada: se dice en la cabecera, como en la fila.
@@ -217,6 +221,24 @@ export function Vista({
       ? (sub.lider?.maquina ?? (sub.lider ? sinMaquina(sub.lider.id).maquina : undefined) ?? null)
       : (lider?.maquina ?? (lider ? sinMaquina(lider.id).maquina : undefined) ?? null);
 
+  const estadoWorker =
+    h && estado ? (
+      t?.tipo === "falta" ? (
+        <ChipFalta className="chip-falta-cab" />
+      ) : (
+        <span className={`estado c-${t?.tipo ?? "cerrado"}`}>
+          <i>{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
+          <span className="estado-t">{textoEstado(h, estado) ?? cierre(estado)}</span>
+        </span>
+      )
+    ) : null;
+  const estadoLider = lider ? (
+    <>
+      {lider.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} /> : null}
+      <PildoraTrabajando l={lider} />
+    </>
+  ) : null;
+
   return (
     <main
       className="hilo"
@@ -230,40 +252,40 @@ export function Vista({
             <div className="ruta" data-desliza>
               <b title={tareaDe(h)}>{tareaDe(h)}</b>
               <span className="ruta-sub cab-worker">
-                <span title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
+                {angosto ? estadoWorker : null}
+                <span className="cab-proy" title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
                 <CabeceraModelo modelo={conPasos?.encabezado.modelo ?? h.modelo} titulo="" effort={conPasos?.encabezado.effort ?? h.effort ?? null} niveles={effortsDe(conPasos?.encabezado.modelo ?? h.modelo)} />
-                {cola ? <span>{`· ${cola}`}</span> : null}
+                {cola && !angosto ? <span>{`· ${cola}`}</span> : null}
               </span>
             </div>
-            {remoto && !remoto.manda ? (
-              <span className="maq-m" data-maquina-estado={remoto.estado} role="status" data-tip={remoto.estado === "soloLectura" ? tr("maquina.soloLecturaTip", { maquina: remoto.nombre }) : undefined}>
-                <IconoMaquina maquina={remoto.id} />
-                {tr(remoto.estado === "sinConexion" ? "maquina.estadoCaida" : remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
-              </span>
+            {angosto ? (
+              <MasDeWorker h={h} vista={conPasos} vive={vive} cola={cola} remoto={remoto} />
             ) : (
-              <MaquinaMigas maquina={h.maquina} />
-            )}
-            {t?.tipo === "falta" ? (
-              <ChipFalta className="chip-falta-cab" />
-            ) : (
-              <span className={`estado c-${t?.tipo ?? "cerrado"}`}>
-                <i>{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
-                <span className="estado-t">{textoEstado(h, estado) ?? cierre(estado)}</span>
-              </span>
-            )}
-            {conPasos ? (
-              <WorkerExtras h={h} vista={conPasos} vive={vive} />
-            ) : (
-              <Info lado="abajo" etiqueta={tr("wk.info")}>
-                <dl className="wk-datos">
-                  {filasPlaza(h, vive).map(([k, dato, mono]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd className={mono ? "mono" : undefined}>{dato}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </Info>
+              <>
+                {remoto && !remoto.manda ? (
+                  <span className="maq-m" data-maquina-estado={remoto.estado} role="status" data-tip={remoto.estado === "soloLectura" ? tr("maquina.soloLecturaTip", { maquina: remoto.nombre }) : undefined}>
+                    <IconoMaquina maquina={remoto.id} />
+                    {tr(remoto.estado === "sinConexion" ? "maquina.estadoCaida" : remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando")}
+                  </span>
+                ) : (
+                  <MaquinaMigas maquina={h.maquina} />
+                )}
+                {estadoWorker}
+                {conPasos ? (
+                  <WorkerExtras h={h} vista={conPasos} vive={vive} />
+                ) : (
+                  <Info lado="abajo" etiqueta={tr("wk.info")}>
+                    <dl className="wk-datos">
+                      {filasPlaza(h, vive).map(([k, dato, mono]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd className={mono ? "mono" : undefined}>{dato}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </Info>
+                )}
+              </>
             )}
           </>
         ) : sub && !lider ? (
@@ -272,11 +294,12 @@ export function Vista({
               <b>{sub.u?.descripcion ?? tr("subv.marca")}</b>
               {sub.lider ? (
                 <span className="ruta-sub">
+                  {angosto ? <EstadoSub u={sub.u} vive={vive} /> : null}
                   {nombreCarpeta(sub.lider.proyecto, MODO.usuario, tr("barra.home"), titulos[sub.lider.proyecto])} / {sub.lider.nombre}
                 </span>
               ) : null}
             </div>
-            <SubagenteMigas u={sub.u} lider={sub.lider} vista={conPasos} vive={vive} />
+            <SubagenteMigas u={sub.u} lider={sub.lider} vista={conPasos} vive={vive} angosto={angosto} />
           </>
         ) : lider || liderNuevo ? (
           <>
@@ -284,18 +307,18 @@ export function Vista({
               <b title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
-                  <span title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
+                  {angosto ? estadoLider : null}
+                  <span className="cab-proy" title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
                   <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
                 </span>
               ) : (
                 <span className="ruta-sub">{tr("lider.nuevoSub")}</span>
               )}
             </div>
-            {lider ? <ResumenLiderCab lider={lider} /> : null}
-            <MaquinaMigas maquina={lider?.maquina} />
-            {lider?.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} /> : null}
-            {lider ? <PildoraTrabajando l={lider} /> : null}
-            {flujo?.disponible ? (
+            {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
+            {angosto ? null : <MaquinaMigas maquina={lider?.maquina} />}
+            {angosto ? null : estadoLider}
+            {flujo?.disponible && !(angosto && lider) ? (
               <button
                 type="button"
                 className="flujo-toggle"
@@ -314,7 +337,9 @@ export function Vista({
           </>
         ) : null}
         {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
-        {!h && lider && !lider.remota && settleLider !== null ? (
+        {angosto && !h && lider ? (
+          <MasDeLider key={lider.id} l={lider} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
+        ) : !h && lider && !lider.remota && settleLider !== null ? (
           <SettleLider
             key={lider.id}
             l={lider}

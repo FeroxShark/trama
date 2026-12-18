@@ -120,10 +120,9 @@ export function filasPlaza(h: Hilo, vive: boolean): FilaInfo[] {
 
 /** Lo que va a la derecha de las migas: cuánto lleva o cuánto tardó, y el ⓘ con `filas` (dato, valor, si va en mono). */
 export function Extras({ inicio, dur, vive, filas: filasInfo }: { inicio: number; dur: number | null; vive: boolean; filas: FilaInfo[] }) {
-  const pintor = useMemo(() => pintorDura(inicio), [inicio]);
   return (
     <>
-      <span className="wk-tiempo">{vive ? <Reloj pintor={pintor} /> : dur !== null ? durCorta(dur) : null}</span>
+      <span className="wk-tiempo"><Tiempo inicio={inicio} dur={dur} vive={vive} /></span>
       <div className="wk-info">
         <button type="button" aria-label={t("wk.info")}>
           <Info size={16} strokeWidth={1.8} />
@@ -146,18 +145,31 @@ export function Extras({ inicio, dur, vive, filas: filasInfo }: { inicio: number
 /** Los tokens del ⓘ: el total y cuánto vino del caché. */
 export const tokensInfo = (e: VistaPasos["encabezado"]) => `${compacto(e.total)}${e.cache !== null ? ` · ${Math.round(e.cache * 100)} %` : ""}`;
 
-/** Lo que va a la derecha de las migas de un worker: cuánto lleva o cuánto tardó, y el ⓘ (modelo, turnos, tokens, puesto y rama). */
-export function WorkerExtras({ h, vista, vive }: { h: Hilo; vista: VistaPasos; vive: boolean }) {
-  useIdioma();
+/** Las filas del ⓘ de un worker con pasos: modelo, turnos, tokens, puesto y rama. */
+export function filasWorker(h: Hilo, vista: VistaPasos, vive: boolean): FilaInfo[] {
   const e = vista.encabezado;
-  const dur = e.dur ?? (h.duracion_s !== null ? h.duracion_s * 1000 : null);
   const modelo = e.modelo ?? h.modelo;
-  const filasInfo: FilaInfo[] = [
+  return [
     [t("wk.infoModelo"), `${defDe(modelo)?.nombre ?? modelo}${e.effort ?? h.effort ? ` ${e.effort ?? h.effort}` : ""}`],
     [t("wk.infoTurnos"), String(e.turnos)],
     [t("wk.infoTokens"), tokensInfo(e)],
     ...filasPlaza(h, vive),
   ];
+}
+
+/** Cuánto lleva o cuánto tardó (`dur`, ms). */
+export function Tiempo({ inicio, dur, vive }: { inicio: number; dur: number | null; vive: boolean }) {
+  const pintor = useMemo(() => pintorDura(inicio), [inicio]);
+  return vive ? <Reloj pintor={pintor} /> : <>{dur !== null ? durCorta(dur) : null}</>;
+}
+
+export const durWorker = (h: Hilo, vista: VistaPasos | null) => vista?.encabezado.dur ?? (h.duracion_s !== null ? h.duracion_s * 1000 : null);
+
+/** Lo que va a la derecha de las migas de un worker: cuánto lleva o cuánto tardó, y el ⓘ (`filasWorker`). */
+export function WorkerExtras({ h, vista, vive }: { h: Hilo; vista: VistaPasos; vive: boolean }) {
+  useIdioma();
+  const dur = durWorker(h, vista);
+  const filasInfo = filasWorker(h, vista, vive);
   // Sólo si esperó un puesto o lugar: el texto va visible, no en el ⓘ.
   return (
     <>

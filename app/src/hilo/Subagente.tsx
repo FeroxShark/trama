@@ -10,9 +10,10 @@ import { pintaSub } from "../barra/subagentes-logica";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { Entero } from "./Entero";
+import { MasCabecera } from "./MasCabecera";
 import { defDe } from "./modelos";
 import { frasePaso, pensarConFila, resumenDe, textoFinal } from "./worker-datos";
-import { Chips, Consigna, Extras, Portada, Recorrido, subVivo, tokensInfo, ultimoPaso, useRecorrido } from "./Worker";
+import { Chips, Consigna, Extras, Portada, Recorrido, subVivo, Tiempo, tokensInfo, ultimoPaso, useRecorrido } from "./Worker";
 
 /** El modelo que se muestra: el del subagente, o el que dice su transcript. */
 const modeloDe = (u: Subagente | null, vista: VistaPasos | null) => {
@@ -20,12 +21,23 @@ const modeloDe = (u: Subagente | null, vista: VistaPasos | null) => {
   return m ? (defDe(m)?.nombre ?? m) : null;
 };
 
+export function EstadoSub({ u, vive }: { u: Subagente | null; vive: boolean }) {
+  if (!u) return null;
+  const pinta = pintaSub(u, vive);
+  return (
+    <span className={`estado c-${pinta.tipo}`}>
+      <i />
+      {t(pinta.clave)}
+    </span>
+  );
+}
+
 /** Lo de la cabecera después de las migas: que es un subagente y con qué modelo, su estado en palabras, el tiempo y el ⓘ. */
-export function SubagenteMigas({ u, lider, vista, vive }: { u: Subagente | null; lider: Lider | null; vista: VistaPasos | null; vive: boolean }) {
+/** `angosto`: en el celular el estado va en el renglón del título (`EstadoSub`) y lo demás, en el «⋯». */
+export function SubagenteMigas({ u, lider, vista, vive, angosto = false }: { u: Subagente | null; lider: Lider | null; vista: VistaPasos | null; vive: boolean; angosto?: boolean }) {
   useIdioma();
   const modeloSolo = modeloDe(u, vista);
   const modelo = modeloSolo && u?.modelo_heredado ? t("sub.heredado", { v: modeloSolo }) : modeloSolo;
-  const pinta = u ? pintaSub(u, vive) : null;
   const e = vista?.encabezado;
   const filas: [string, string, boolean?][] = [
     ...(lider ? [[t("subv.infoLider"), lider.nombre] as [string, string]] : []),
@@ -35,18 +47,24 @@ export function SubagenteMigas({ u, lider, vista, vive }: { u: Subagente | null;
     ...(e ? [[t("wk.infoTurnos"), String(e.turnos)] as [string, string], [t("wk.infoTokens"), tokensInfo(e)] as [string, string]] : []),
   ];
   const dur = e?.dur ?? (u ? (u.ultimo_en - u.inicio) * 1000 : null);
+  if (angosto)
+    return (
+      <MasCabecera
+        items={[]}
+        datos={[
+          { clave: "sub", icono: <Users size={18} strokeWidth={1.8} aria-hidden />, texto: t("subv.marca") },
+          ...(u ? [{ clave: "tiempo", texto: t("cab.tiempo"), valor: <Tiempo inicio={u.inicio} dur={dur} vive={vive} /> }] : []),
+          ...filas.map(([k, v, mono]) => ({ clave: k, texto: k, valor: v, mono })),
+        ]}
+      />
+    );
   return (
     <>
       <span className="subv-marca" data-tip={lider ? t("subv.deTip", { lider: lider.nombre }) : undefined}>
         <Users size={14} strokeWidth={1.8} aria-hidden />
         {modelo ? t("subv.marcaModelo", { modelo }) : t("subv.marca")}
       </span>
-      {pinta ? (
-        <span className={`estado c-${pinta.tipo}`}>
-          <i />
-          {t(pinta.clave)}
-        </span>
-      ) : null}
+      <EstadoSub u={u} vive={vive} />
       {u ? <Extras inicio={u.inicio} dur={dur} vive={vive} filas={filas} /> : null}
     </>
   );

@@ -44,6 +44,7 @@
 #   ej: scripts/captura.sh hover
 #   VIDRIO=/ruta/img  fuerza `<html data-vidrio="si">` y pinta esa imagen desenfocada detrás de la raíz (un escritorio de fondo; sólo en capturas)
 #   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.
+#                    Con HILOS_VARIANTE=mas, el «⋯» de la cabecera abierto; el dictado, con `lider-dictado` HILOS_VARIANTE=grabando.
 #
 # Deja bench-resultados/captura/[<DIR>/]<estado>.png (esa carpeta no va al repo). Requiere el build: `npm run build`
 # y ImageMagick (`magick`).
