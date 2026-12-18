@@ -16,6 +16,7 @@ import "./ui/ui.css";
 import "./barra/riel-estilos.css";
 import "./barra/riel-lista.css";
 import "./barra/celular-lista.css";
+import "./hilo/celular-chat.css";
 import "./movimiento-estilos.css";
 import { MODO } from "./modo";
 import { traerVuelta } from "./volver";
