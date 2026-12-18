@@ -252,6 +252,15 @@ const casosEsperar: Caso[] = [
     args: ["--esperar", "demo"],
     rc: 0,
   }),
+  pa("esperar: la rama vacía ya borrada de la corrida", {
+    preparar: (c) => {
+      yaCorrio(c);
+      terminada(c, T1, 0);
+      escribir(en(c, `${T1}.corrida`), `rama=pa/proy/x\nruta_trabajo=${c.proyecto}\nproyecto=demo\nrama_vacia=1\n`);
+    },
+    args: ["--esperar", "demo"],
+    rc: 0,
+  }),
 ];
 
 // ============================================================================ --esperar-todos

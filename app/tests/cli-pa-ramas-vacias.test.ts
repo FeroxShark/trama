@@ -174,6 +174,30 @@ test("corrida terminada bien sin commits y árbol limpio: borra la rama, deja de
   assert.equal(l2, l1);
 });
 
+test("aviso de rama vacía después de limpiar el build listado como archivos sueltos", async () => {
+  const s = armar();
+  const ts = "20261217-100010-102";
+  const t = await prepararWorktree(s.proy(ts), "", "1");
+  assert.equal(t.codigo, 0);
+  // Git puede listar los archivos sueltos uno por uno. Antes de limpiar el build,
+  // worktreeLimpio no reconoce «dist/out.js» como el directorio de build «dist».
+  assert.equal(s.git(s.ruta, "config", "status.showUntrackedFiles", "all").status, 0);
+  const dist = path.join(t.rutaTrabajo, "dist");
+  mkdirSync(dist);
+  writeFileSync(path.join(dist, "out.js"), "x");
+  assert.equal(s.git(t.rutaTrabajo, "status", "--porcelain").stdout.trim(), "?? dist/out.js");
+  const rc = await lanzarClaude(s.pa, corridaBase(s, ts, t), {
+    senalesProceso: false,
+    ejecutar: async (l) => (writeFileSync(l.out, RES_OK), 0),
+  });
+  assert.equal(rc, 0);
+  assert.equal(existsSync(dist), false);
+  assert.equal(s.existeRama(t.rama), false);
+  assert.equal(leerCampo(path.join(s.dir, `${ts}.corrida`), "rama_vacia"), "1");
+  assert.match(s.out(), /no cambió nada/i);
+  assert.doesNotMatch(s.out(), /--descartar/);
+});
+
 test("corrida que falla (rc 1), corta por señal (130) o por límite (76) sin commits y árbol limpio: borra la rama", async () => {
   const s = armar();
   // 1) error rc 1

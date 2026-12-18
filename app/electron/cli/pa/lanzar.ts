@@ -1065,7 +1065,7 @@ export function claudeFalla(pa: Pa, rc: 81 | 84, error: string): string {
  * `al_salir` (el trap de EXIT): fin en el .hilo, medir, estado de la tarea, DECISION/SIGUE, build del puesto, `.ultimo` (si
  * tenemos el lock) y `.listo` (si es async), borra el rastro vivo, suelta el puesto, tablero y el evento `fin`. Nunca tira.
  */
-export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}): Promise<void> {
+export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entregarResultado?: () => Promise<void>): Promise<void> {
   const nunca = async (f: () => Promise<unknown> | unknown) => {
     try {
       await f();
@@ -1083,6 +1083,9 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}): Prom
     await nunca(() => limpiarBuild(c.rutaTrabajo, pa.state, pa.env));
     await nunca(() => podarRamaVaciaDeCorrida(pa, c));
   }
+  // La rama puede recién quedar limpia después de borrar el build. Entregar el resultado
+  // después de la poda definitiva, mientras todavía tenemos el puesto.
+  if (entregarResultado) await nunca(entregarResultado);
   const linea = `salida=${l.out}\nrc=${rc}\nsid=${c.sid}\n`;
   const listo = path.join(l.dir, `${c.ts}.listo`);
   if (c.tengoLock) {
@@ -1196,7 +1199,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   };
 
   let topeTurnos = false;
-  const salir = async (rc: number) => {
+  const salir = async (rc: number, entregarResultado?: () => Promise<void>) => {
     if (escuchar) {
       process.off("SIGTERM", matar);
       process.off("SIGINT", matar);
@@ -1214,7 +1217,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       topeTurnos,
       limiteSesion: rc === 76 || rc === 97 || l.cupoCorte === true,
     }).catch(() => "");
-    await alSalir(l, rc, g);
+    await alSalir(l, rc, g, entregarResultado);
     if (autopsia) io.out(`autopsia: ${autopsia}\n`);
     return rc;
   };
@@ -1237,7 +1240,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       .filter((x, i, a) => x !== "" || i < a.length - 1)
       .map((x) => `pa: ${x}\n`)
       .join("");
-  const mostrar = async () => {
+  const verificarResultado = async () => {
     if (!pa.env.PA_INTENTO_OBJETIVO) {
       const j = leerSalida(l.out);
       if (typeof j?.result === "string") {
@@ -1257,7 +1260,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         }
       }
     }
-    await podarRamaVaciaDeCorrida(pa, c).catch(() => {});
+  };
+  const mostrar = async () => {
     io.out(await mostrarResultado(l.out, { proj, env: pa.env, solapamiento: g.solapamiento }));
   };
 
@@ -1388,11 +1392,11 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       if (!fallo(rc) && res().includes("RESULTADO:")) {
         io.err("pa: cerrado. (El worker se había quedado sin turnos; esto es el resultado del cierre.)\n");
         await guardarCambios();
-        await mostrar();
+        await verificarResultado();
         const s2 = campoJson(leerSalida(l.out), "session_id");
         if (s2) guardarSesion(l, s2);
         io.err(conPa((await delta()).msg));
-        return salir(0);
+        return salir(0, mostrar);
       }
       io.err("pa: el cierre automático tampoco terminó bien.\n");
     }
@@ -1424,7 +1428,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   // --- salida
   // El resumen de la rama ya tiene que contar el commit antes de anunciar que la corrida terminó.
   await guardarCambios();
-  await mostrar();
+  await verificarResultado();
   const nuevoSid = campoJson(leerSalida(l.out), "session_id");
   if (nuevoSid) guardarSesion(l, nuevoSid);
 
@@ -1434,9 +1438,11 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     const msg = d.msg.replace(/\n$/, "");
     if (d.hay) io.err(`pa: ${msg} Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
     else io.err(`pa: ${msg} No hay nada que cerrar. Si te mandó el resultado por SendMessage, ése es el bueno; si no, pedíselo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'reportá lo que hiciste'.\n`);
-    return salir(78);
+    return salir(78, mostrar);
   }
 
-  if (c.resume && c.edadH != null && c.edadH >= 24) io.out(`— (retomaste una sesión de hace ${c.edadH}h; sin --seguir arranca limpia y pesa menos)\n`);
-  return salir(0);
+  return salir(0, async () => {
+    await mostrar();
+    if (c.resume && c.edadH != null && c.edadH >= 24) io.out(`— (retomaste una sesión de hace ${c.edadH}h; sin --seguir arranca limpia y pesa menos)\n`);
+  });
 }

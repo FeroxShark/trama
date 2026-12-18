@@ -5382,8 +5382,12 @@ linea_rama() {   # $1 = json de salida
   local c="${1%.json}.corrida" r b bc repo n t p ppal
   [[ -f "$c" ]] || return 0
   r="$(leer_campo "$c" rama)"; bc="$(leer_campo "$c" base)"; repo="$(leer_campo "$c" ruta_trabajo)"
-  [[ -n "$r" && -d "$repo" ]] || return 0
-  git -C "$repo" rev-parse -q --verify "refs/heads/$r" >/dev/null 2>&1 || return 0
+  [[ -n "$r" ]] || return 0
+  if [[ ! -d "$repo" ]] || ! git -C "$repo" rev-parse -q --verify "refs/heads/$r" >/dev/null 2>&1; then
+    # También puede entregar una corrida cuya rama vacía ya podó el motor TS.
+    [[ "$(leer_campo "$c" rama_vacia)" == 1 ]] && echo "— sin commits: no cambió nada (rama $r borrada)."
+    return 0
+  fi
   ppal="$(tree_principal "$repo")"; [[ -n "$ppal" ]] || ppal="$repo"
   # la base real es el merge-base con el HEAD (una rama rebaseada con --actualizar ya no sale de `base=`)
   b="$(git -C "$ppal" merge-base HEAD "$r" 2>/dev/null)" || b="$bc"
