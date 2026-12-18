@@ -529,14 +529,68 @@
 .tv-detalle {
   color: var(--texto-5);
 }
+/* Desplegada, la tarjeta tiene UN solo scroll: el de la lista de progreso (`.tv-lt`) si hay, o el del cuerpo si no. Nunca uno dentro del otro.
+   Con el fondo nítido (modo sin desenfoque) el texto no se apoya en lo de atrás: el cuerpo lleva el tinte casi sólido del panel. */
+.caja-zona > .tv[data-abierto] > div:first-child {
+  background: var(--tinte-panel-fijo);
+}
 .caja-zona > .tv[data-abierto] .tv-cuerpo {
-  height: min(var(--alto-actividad), 32vh);
+  max-height: min(calc(var(--alto-actividad) * 1.5), 40vh);
   padding: var(--esp-1) var(--esp-3) var(--esp-3);
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
+}
+.caja-zona > .tv[data-abierto] .tv-cuerpo:not(:has(.tv-lt)) {
+  overflow-y: auto;
 }
 .caja-zona > .tv .tv-cuerpo > * {
   flex-shrink: 0;
+}
+.caja-zona > .tv .tv-cuerpo > .tv-lt {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: none;
+  box-shadow: none;
+}
+.caja-zona > .tv .tv-cuerpo .tv-pasos {
+  max-height: none;
+  overflow: visible;
+}
+
+/* El degradado sólo del lado donde queda contenido: se mueve con el scroll (sin JS) y no existe si todo entra. */
+@property --vela-arriba {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --vela-abajo {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes vela-arriba {
+  to {
+    --vela-arriba: var(--esp-6);
+  }
+}
+@keyframes vela-abajo {
+  from {
+    --vela-abajo: var(--esp-6);
+  }
+  to {
+    --vela-abajo: 0px;
+  }
+}
+.caja-zona > .tv[data-abierto] .tv-cuerpo > .tv-lt,
+.caja-zona > .tv[data-abierto] .tv-cuerpo:not(:has(.tv-lt)) {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--vela-arriba), #000 calc(100% - var(--vela-abajo)), transparent);
+  animation: vela-arriba linear both, vela-abajo linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range: 0px var(--esp-6), calc(100% - var(--esp-6)) 100%;
 }
 .caja-zona > .tv .tv-cuerpo .tv-det > .tv-ic {
   display: block;

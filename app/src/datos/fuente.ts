@@ -1697,6 +1697,11 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     paso("g2", "**Buscando el índice**\nFalla el índice de cauce: busco dónde se arma antes de tocar nada.", "", "Bash", { command: "grep -rn \"armarIndice\" src/", description: "Dónde se arma el índice" }, "tg2", 'grep -rn "armarIndice" src/');
     ev({ tipo: "resultado", id: "tg2", texto: "src/cauce/indice.ts:41:export function armarIndice(cauces: Cauce[]) {", error: false });
     paso("g3", "**Leyendo el código**\nLa función no filtra los cauces vacíos: leo el archivo entero para ver el contexto antes de editar.", "", "Read", { file_path: "src/cauce/indice.ts" }, "tg3", "src/cauce/indice.ts");
+    // `HILOS_VARIANTE=abierta`: la tarjeta desplegada con una lista larga (más de lo que entra), para ver su único scroll y su degradado.
+    if (MODO.variante === "abierta") {
+      for (let i = 4; i <= 12; i++)
+        paso(`g${i}`, "", "", "Bash", { command: `npm test -- caso${i}`, description: `Corre el caso ${i} de los tests y mira por qué se corta el renglón de abajo` }, `tg${i}`, `npm test -- caso${i}`);
+    }
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Read", detalle: "src/cauce/indice.ts" } });
     ev({ tipo: "pensamiento", texto: "**Planeando el arreglo**\nDespués de leerlo, filtro los vacíos al armar el índice y agrego el caso a los tests." });
     return;
