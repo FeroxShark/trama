@@ -22,13 +22,14 @@ const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-reposo-")));
 const puerto = 9300 + Math.floor(Math.random() * 600);
 const SEG = Number(process.env.SEG ?? 6);
 /**
- * Techos del reposo (antes: 60 cuadros/s y ~7 ms de script por segundo con foco o sin él). Los cuadros salen de latido.ts
- * (PASOS_SIN_FOCO = 10, PASOS_FOCO = 24) más el segundero; el script es holgado para una máquina lenta del CI, pero un
- * contador que vuelva a renderizar medio árbol cada segundo, o un bucle de requestAnimationFrame, lo pasa.
+ * Techos del reposo con cosas en marcha: `recorre-canto` y los spinners corren en el compositor (WAAPI en escalones,
+ * src/barra/latido-compositor.ts: 60 pasos/s con foco, 30 sin foco), así que el hilo principal casi no comitea (sólo el
+ * reloj de 1 Hz) ni dispara layout ni recalcs de estilo en cada cuadro. Un regreso al timer de 24-60 pasos, a `--recorrido-canto`,
+ * a girar un `<path>` SVG o a animar un ícono `display: none` rompe estos techos al instante.
  */
 const TECHOS = {
-  "sin foco": { cuadros: 15, script: 20 },
-  "con foco": { cuadros: 32, script: 30 },
+  "sin foco": { cuadros: 8, script: 15, layout: 6, estilo: 20, fpsMin: 20, fpsMax: 36 },
+  "con foco": { cuadros: 8, script: 15, layout: 6, estilo: 20, fpsMin: 55, fpsMax: 65 },
 };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const casa = path.join(tmp, "casa");
@@ -187,8 +188,9 @@ try {
     corren: document.querySelectorAll(".calientes .cal-est[data-estado=\"corre\"], .lista .onda, .lista .lanzadera").length,
     infinitas: document
       .getAnimations()
-      .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
-      .map((a) => a.animationName ?? "?"),
+      .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity && a.id !== "latido-compositor")
+      .map((a) => a.animationName ?? a.id ?? "?"),
+    compositor: document.getAnimations().filter((a) => a.playState === "running" && a.id === "latido-compositor").length,
   }));
   if (process.env.FOTO) writeFileSync(process.env.FOTO, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   await cdp("Performance.enable", { timeDomain: "timeTicks" });
@@ -200,24 +202,76 @@ try {
   ok(escena.tarjeta === "comando" && /^\d+ s$/.test(escena.reloj), `la tarjeta de un comando con su reloj: ${escena.tarjeta} «${escena.reloj}»`);
   ok(escena.fondo, "la pastilla de tareas de fondo con su ícono que gira");
   ok(escena.corren > 0, `${escena.corren} filas de la barra con algo corriendo`);
-  ok(escena.infinitas.length === 0, `ninguna animación CSS infinita corriendo: ${JSON.stringify(escena.infinitas)}`);
+  ok(escena.infinitas.length === 0, `ninguna animación CSS infinita colada: ${JSON.stringify(escena.infinitas)}`);
+  ok(escena.compositor > 0, `${escena.compositor} piezas en marcha en el compositor (latido-compositor)`);
+  /** Mide los cuadros reales por segundo a los que cambian `recorre-canto` y el spinner `Girando`. */
+  const medirFps = () =>
+    en(async () => {
+      const canto = document.querySelector(".cal-isla.recorre-canto");
+      const gira = [...document.querySelectorAll(".cal-isla .ui-girando.gira-arco")].find((n) => n.checkVisibility?.({ visibilityProperty: true }) !== false) ?? null;
+      const t0 = performance.now();
+      let lc = "";
+      let lg = "";
+      let cc = 0;
+      let cg = 0;
+      let rafs = 0;
+      await new Promise((res) => {
+        const paso = () => {
+          rafs++;
+          const cv = canto ? getComputedStyle(canto, "::after").translate : "";
+          const gv = gira ? getComputedStyle(gira).transform : "";
+          if (cv !== lc) {
+            lc = cv;
+            cc++;
+          }
+          if (gv !== lg) {
+            lg = gv;
+            cg++;
+          }
+          if (performance.now() - t0 < 1500) requestAnimationFrame(paso);
+          else res();
+        };
+        requestAnimationFrame(paso);
+      });
+      const s = (performance.now() - t0) / 1000;
+      return { rafs_s: +(rafs / s).toFixed(1), canto_fps: +(cc / s).toFixed(1), gira_fps: +(cg / s).toFixed(1) };
+    });
   for (const modo of ["sin foco", "con foco"]) {
     // Una ventana offscreen no tiene el foco; con el foco emulado de DevTools, `document.hasFocus()` da true.
     await cdp("Emulation.setFocusEmulationEnabled", { enabled: modo === "con foco" });
     await espera(300);
     const r = await medir();
+    const fps = await medirFps();
     r.modo = modo;
     r.foco = await en(() => document.hasFocus());
+    r.canto_fps = fps.canto_fps;
+    r.gira_fps = fps.gira_fps;
+    r.rafs_s = fps.rafs_s;
     console.log(process.env.JSON ? JSON.stringify(r) : `${modo}: ${JSON.stringify(r)}`);
     if (process.env.TECHOS === "0") continue;
     const t = TECHOS[modo];
+    // En un runner lento del CI `rAF` puede bajar de 60 Hz: el piso se ajusta si rAF cae por debajo de 58 Hz.
+    const pisoFps = modo === "con foco" && fps.rafs_s < 58 ? Math.floor(fps.rafs_s * 0.88) : t.fpsMin;
     ok(r.foco === (modo === "con foco"), `${modo}: document.hasFocus() da ${r.foco}`);
-    ok(r.cuadros_s <= t.cuadros, `${modo}: ${r.cuadros_s} cuadros/s (techo ${t.cuadros}; antes 60)`);
+    ok(r.cuadros_s <= t.cuadros, `${modo}: ${r.cuadros_s} cuadros/s del hilo principal (techo ${t.cuadros}; antes 25-60)`);
     ok(r.script_ms_s <= t.script, `${modo}: ${r.script_ms_s} ms de script por segundo (techo ${t.script})`);
-    ok(r.cuadros_s >= 1, `${modo}: los íconos se siguen moviendo (${r.cuadros_s} cuadros/s)`);
+    ok(r.layout_s <= t.layout, `${modo}: ${r.layout_s} layouts/s (techo ${t.layout}; SVG <path> daba 60)`);
+    ok(r.estilo_s <= t.estilo, `${modo}: ${r.estilo_s} recalcs de estilo/s (techo ${t.estilo})`);
+    ok(fps.canto_fps >= pisoFps && fps.canto_fps <= t.fpsMax, `${modo}: luz del canto a ${fps.canto_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
+    ok(fps.gira_fps >= pisoFps && fps.gira_fps <= t.fpsMax, `${modo}: spinner a ${fps.gira_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
   }
   const reloj = await en(() => document.querySelector(".tv .tv-tiempo")?.textContent ?? "");
   ok(reloj !== escena.reloj, `el reloj de la tarjeta avanzó: «${escena.reloj}» → «${reloj}»`);
+  // Sin nada animado el compositor suelta todas las piezas y deja de componer a 60 Hz.
+  if (process.env.TECHOS !== "0") {
+    await en(() => {
+      for (const c of ["recorre-canto", "gira-arco", "gira", "lanzadera", "onda", "late", "halo", "brillo", "fulgor", "pliega", "posta", "parpadea"]) {
+        for (const n of [...document.getElementsByClassName(c)]) n.classList.remove(c);
+      }
+    });
+    const solto = await hasta(() => document.getAnimations().filter((a) => a.playState === "running" && a.id === "latido-compositor").length === 0, 3);
+    ok(solto, "sin piezas animadas, el compositor suelta todas las animaciones (0 activas)");
+  }
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;

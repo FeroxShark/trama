@@ -54,11 +54,198 @@ test("la pastilla de tareas de fondo gira con latido.ts, no con CSS", () => {
   assert.doesNotMatch(readFileSync(path.join(src, "hilo/fondo-pastilla.css"), "utf8"), /@keyframes/);
 });
 
-test("el latido va lejos de 60 pasos: menos con foco y menos todavía sin foco", () => {
+test("el latido por timer va lejos de 60 pasos y el compositor va en escalones (60/30, 24/10 en batería, 0 oculta)", () => {
   const ts = readFileSync(path.join(src, "barra/latido.ts"), "utf8");
   const foco = Number(/export const PASOS_FOCO = (\d+);/.exec(ts)?.[1]);
   const sinFoco = Number(/export const PASOS_SIN_FOCO = (\d+);/.exec(ts)?.[1]);
-  assert.ok(foco > 0 && foco <= 30, `con foco: ${foco} pasos/s`);
-  assert.ok(sinFoco > 0 && sinFoco < foco && sinFoco <= 12, `sin foco: ${sinFoco} pasos/s`);
+  assert.ok(foco > 0 && foco <= 30, `timer con foco: ${foco} pasos/s`);
+  assert.ok(sinFoco > 0 && sinFoco < foco && sinFoco <= 24, `timer sin foco: ${sinFoco} pasos/s`);
   assert.match(ts, /document\.hidden/, "oculta o minimizada no late");
+
+  const comp = readFileSync(path.join(src, "barra/latido-compositor.ts"), "utf8");
+  const compFoco = Number(/export const PASOS_COMPOSITOR_FOCO = (\d+);/.exec(comp)?.[1]);
+  const compSinFoco = Number(/export const PASOS_COMPOSITOR_SIN_FOCO = (\d+);/.exec(comp)?.[1]);
+  const ahorroFoco = Number(/export const PASOS_AHORRO_FOCO = (\d+);/.exec(comp)?.[1]);
+  const ahorroSinFoco = Number(/export const PASOS_AHORRO_SIN_FOCO = (\d+);/.exec(comp)?.[1]);
+  assert.ok(compFoco >= 55 && compFoco <= 60, `compositor con foco: ${compFoco} pasos/s`);
+  assert.ok(compSinFoco >= 24 && compSinFoco <= 30, `compositor sin foco: ${compSinFoco} pasos/s`);
+  assert.equal(ahorroFoco, 24, "en batería con foco cae a 24 pasos/s");
+  assert.equal(ahorroSinFoco, 10, "en batería sin foco cae a 10 pasos/s");
+  assert.match(comp, /steps\(/, "el compositor va en escalones para no componer a 200 Hz");
+  assert.match(comp, /document\.hidden/, "oculta o minimizada suelta las animaciones del compositor");
+  assert.match(comp, /checkVisibility/, "no anima piezas ocultas (display: none caería al hilo principal)");
+
+  const islas = readFileSync(path.join(src, "barra/calientes-islas.css"), "utf8");
+  assert.doesNotMatch(islas, /--recorrido-canto/, "la luz del canto no recalcula el estilo de la tarjeta por variable CSS");
+});
+
+test("latido-compositor: escala por foco, salta nodos ocultos, frena al ocultar o con movimiento reducido y baja en batería", async () => {
+  const colecciones: Record<string, FakeEl[]> = { "recorre-canto": [], "gira-arco": [], gira: [], lanzadera: [] };
+  let hidden = false;
+  let hasFocus = true;
+  let reducido = false;
+  let charging = true;
+  const batListeners: Array<() => void> = [];
+  const timers = new Map<number, () => void>();
+  let nextTimer = 1;
+
+  type FakeAnim = {
+    keyframes: unknown;
+    opts: Record<string, unknown>;
+    cancelled: boolean;
+    startTime: number | null;
+    currentTime: number | null;
+    paused: boolean;
+    cancel: () => void;
+    pause: () => void;
+  };
+  type FakeEl = {
+    isConnected: boolean;
+    visible: boolean;
+    anims: FakeAnim[];
+    checkVisibility: () => boolean;
+    animate: (keyframes: unknown, opts: Record<string, unknown>) => FakeAnim;
+  };
+  const crear = (visible = true): FakeEl => {
+    const el: FakeEl = {
+      isConnected: true,
+      visible,
+      anims: [],
+      checkVisibility: () => el.visible,
+      animate(keyframes, opts) {
+        const a: FakeAnim = {
+          keyframes,
+          opts,
+          cancelled: false,
+          startTime: null,
+          currentTime: null,
+          paused: false,
+          cancel() {
+            a.cancelled = true;
+          },
+          pause() {
+            a.paused = true;
+          },
+        };
+        el.anims.push(a);
+        return a;
+      },
+    };
+    return el;
+  };
+
+  const prev = {
+    window: (globalThis as Record<string, unknown>).window,
+    document: (globalThis as Record<string, unknown>).document,
+    matchMedia: (globalThis as Record<string, unknown>).matchMedia,
+    location: (globalThis as Record<string, unknown>).location,
+    navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"),
+  };
+  try {
+    Object.assign(globalThis, {
+      location: { search: "", hash: "" },
+      matchMedia: () => ({
+        get matches() {
+          return reducido;
+        },
+        addEventListener() {},
+      }),
+      document: {
+        get hidden() {
+          return hidden;
+        },
+        hasFocus: () => hasFocus,
+        getElementsByClassName: (c: string) => colecciones[c] ?? [],
+      },
+      window: {
+        setTimeout: (fn: () => void) => {
+          const id = nextTimer++;
+          timers.set(id, fn);
+          return id;
+        },
+        clearTimeout: (id: number) => timers.delete(id),
+      },
+    });
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        getBattery: () =>
+          Promise.resolve({
+            get charging() {
+              return charging;
+            },
+            addEventListener: (_t: string, f: () => void) => batListeners.push(f),
+          }),
+      },
+    });
+
+    const mod = await import(`../src/barra/latido-compositor.ts?prueba=${Date.now()}`);
+    assert.equal(mod.pasosCompositor(true, false), 60);
+    assert.equal(mod.pasosCompositor(false, false), 30);
+    assert.equal(mod.pasosCompositor(true, true), 24);
+    assert.equal(mod.pasosCompositor(false, true), 10);
+
+    // En reposo (0 piezas): nada corriendo ni barrido pendiente.
+    assert.equal(mod.sincronizarCompositor(), false);
+    assert.equal(mod.piezasDelCompositor(), 0);
+    assert.equal(timers.size, 0);
+
+    const canto = crear(true);
+    const gira = crear(true);
+    const oculto = crear(false);
+    colecciones["recorre-canto"].push(canto);
+    colecciones["gira-arco"].push(gira, oculto);
+
+    // Con foco: anima los visibles a 60 pasos/s, salta el oculto (`display: none`).
+    assert.equal(mod.sincronizarCompositor(), true);
+    assert.equal(mod.piezasDelCompositor(), 2);
+    assert.equal(oculto.anims.length, 0, "un ícono oculto nunca abre animación WAAPI");
+    assert.equal(gira.anims.at(-1)?.opts.id, mod.ID_ANIMACION);
+    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(84, jump-end)");
+    assert.equal(canto.anims.at(-1)?.opts.pseudoElement, "::after");
+    assert.equal((canto.anims.at(-1)?.keyframes as unknown[]).length, 145, "144 escalones (60×2,4 s) + cierre");
+
+    // Sin foco: baja a 30 pasos/s.
+    hasFocus = false;
+    mod.sincronizarCompositor();
+    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(42, jump-end)");
+    assert.equal(gira.anims[0]?.cancelled, true);
+
+    // En batería: cae a 10 sin foco y 24 con foco al dispararse `chargingchange`.
+    await Promise.resolve();
+    charging = false;
+    for (const f of batListeners) f();
+    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(14, jump-end)", "10 pasos/s × 1,4 s = 14");
+    hasFocus = true;
+    mod.sincronizarCompositor();
+    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(34, jump-end)", "24 pasos/s × 1,4 s ≈ 34");
+    charging = true;
+    for (const f of batListeners) f();
+    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(84, jump-end)");
+
+    // Ventana oculta (`document.hidden`): suelta todas las animaciones y frena el barrido.
+    hidden = true;
+    assert.equal(mod.sincronizarCompositor(), false);
+    assert.equal(mod.piezasDelCompositor(), 0);
+    assert.equal(timers.size, 0);
+
+    // Al volver a verse, retoma; con `prefers-reduced-motion`, suelta todo.
+    hidden = false;
+    assert.equal(mod.sincronizarCompositor(), true);
+    assert.equal(mod.piezasDelCompositor(), 2);
+    reducido = true;
+    assert.equal(mod.sincronizarCompositor(), false);
+    assert.equal(mod.piezasDelCompositor(), 0);
+    assert.equal(timers.size, 0);
+  } finally {
+    if (prev.window === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prev.window;
+    if (prev.document === undefined) delete (globalThis as Record<string, unknown>).document;
+    else (globalThis as Record<string, unknown>).document = prev.document;
+    if (prev.matchMedia === undefined) delete (globalThis as Record<string, unknown>).matchMedia;
+    else (globalThis as Record<string, unknown>).matchMedia = prev.matchMedia;
+    if (prev.location === undefined) delete (globalThis as Record<string, unknown>).location;
+    else (globalThis as Record<string, unknown>).location = prev.location;
+    if (prev.navigator) Object.defineProperty(globalThis, "navigator", prev.navigator);
+  }
 });

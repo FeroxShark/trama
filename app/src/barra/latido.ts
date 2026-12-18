@@ -6,11 +6,11 @@
 // nada. Así son unos pocos pasos por segundo, sólo mientras haya algo que
 // animar y la ventana esté a la vista.
 //
-// Cada paso es un cuadro entero (estilo, commit, composición de toda la ventana): lo que cuesta es la cantidad de pasos, no
-// lo que mueve cada uno. A 60 por segundo, con un comando corriendo y workers en marcha, el renderer gastaba 45-50 % de un
-// núcleo y la GPU 22 % sin que nadie escribiera (laptop, 2026-12-08; `scripts/medir-reposo.mjs`: 60 cuadros/s). Por eso:
-//   - con la ventana enfocada, PASOS_FOCO (24: fluido para íconos de 10-40 px, como el cine);
-//   - a la vista pero sin foco (la persona trabaja en otra ventana y la mira de reojo), PASOS_SIN_FOCO: sigue viva, a saltos;
+// Cada paso del timer es un cuadro entero del hilo principal (estilo, commit, composición): por eso lo que viaja o gira a la
+// vista (`recorre-canto`, `gira-arco`, `gira`, `lanzadera`) vive en src/barra/latido-compositor.ts (WAAPI en escalones sobre el
+// compositor: 60 pasos/s con foco, 30 sin foco, 24/10 en batería, 0 oculta). Acá queda lo que apenas late o parpadea:
+//   - con la ventana enfocada, PASOS_FOCO (24: fluido para puntos y halos chicos);
+//   - a la vista pero sin foco (varios monitores, de reojo), PASOS_SIN_FOCO (15; en batería cae a 10);
 //   - oculta o minimizada (`document.hidden`), nada.
 // Los contadores de 1 Hz no pasan por acá: actualizan sólo su texto.
 //
@@ -19,15 +19,27 @@
 
 import { correrPendientes, pasoEn } from "../cuadro";
 import { MODO } from "../modo";
-import { sincronizarCompositor } from "./latido-compositor";
+import { ahorroActivo, PASOS_AHORRO_FOCO, PASOS_AHORRO_SIN_FOCO, sincronizarCompositor, suscribirAhorro } from "./latido-compositor";
 import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 
-/** Pasos por segundo con la ventana enfocada y a la vista sin foco (ver arriba). */
-export const PASOS_FOCO = 30;
-export const PASOS_SIN_FOCO = 24;
+/**
+ * Pasos por segundo de lo que apenas late o parpadea (timer): menos que lo que viaja o gira (latido-compositor.ts, 60/30).
+ * Con foco 24 (suave para puntos/halos chicos); sin foco a la vista 15 (vivo de reojo sin desperdiciar cuadros).
+ * En batería caen a 24 / 10 (PASOS_AHORRO_*).
+ */
+export const PASOS_FOCO = 24;
+export const PASOS_SIN_FOCO = 15;
 /** Si la ventana tiene el foco (los tests sin DOM entero no traen `hasFocus`: cuentan como enfocada). */
 const enfocada = () => typeof document.hasFocus !== "function" || document.hasFocus();
-const pasoMs = () => 1000 / (enfocada() ? PASOS_FOCO : PASOS_SIN_FOCO);
+const pasosTimer = () =>
+  ahorroActivo()
+    ? enfocada()
+      ? PASOS_AHORRO_FOCO
+      : PASOS_AHORRO_SIN_FOCO
+    : enfocada()
+      ? PASOS_FOCO
+      : PASOS_SIN_FOCO;
+const pasoMs = () => 1000 / pasosTimer();
 
 const de = (clase: string) => document.getElementsByClassName(clase) as HTMLCollectionOf<HTMLElement>;
 
@@ -145,8 +157,16 @@ export function latir() {
   if (!timer && haySuyas()) programar(pasoMs());
 }
 
-document.addEventListener("visibilitychange", () => !document.hidden && latir());
+document.addEventListener("visibilitychange", () => {
+  sincronizarCompositor();
+  if (!document.hidden) latir();
+});
 quieto.addEventListener("change", latir);
+suscribirAhorro(() => {
+  if (!timer) return;
+  clearTimeout(timer);
+  programar(pasoMs());
+});
 // Sin foco, las pocas animaciones CSS infinitas que quedan (el chip de ultracode, la barra de avance sin porcentaje) se
 // pausan desde index.css con `[data-sin-foco]`: con la ventana oculta Chromium ya no las pinta.
 const marcarFoco = () => document.documentElement.toggleAttribute?.("data-sin-foco", !enfocada());

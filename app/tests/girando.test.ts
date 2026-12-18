@@ -107,12 +107,12 @@ const lider = (extra: Partial<Lider> = {}): Lider =>
     ...extra,
   }) as Lider;
 
-test("Girando: pista tenue + arco con gira-arco; quieto es anillo completo; CSS respeta movimiento reducido sin keyframes", () => {
+test("Girando: pista tenue + arco; gira el <svg> entero en el compositor; quieto es anillo completo; CSS respeta movimiento reducido sin keyframes", () => {
   const vivo = renderToStaticMarkup(h(Girando, { size: 14, strokeWidth: 2, className: "extra" }));
-  assert.match(vivo, /<svg class="ui-girando extra" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">/);
-  assert.doesNotMatch(vivo, /<svg[^>]*gira-arco/);
+  assert.match(vivo, /<svg class="ui-girando extra gira-arco" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">/);
+  assert.doesNotMatch(vivo, /<path[^>]*gira-arco/, "gira el <svg> raíz para que Chromium lo componga sin layout SVG");
   assert.match(vivo, /<circle class="ui-girando-pista" cx="12" cy="12" r="9"><\/circle>/);
-  assert.match(vivo, /<path class="ui-girando-arco gira-arco" d="M12 3a9 9 0 0 1 9 9"><\/path>/);
+  assert.match(vivo, /<path class="ui-girando-arco" d="M12 3a9 9 0 0 1 9 9"><\/path>/);
 
   const quieto = renderToStaticMarkup(h(Girando, { size: 14, activo: false }));
   assert.doesNotMatch(quieto, /gira-arco|ui-girando-pista|<path/);
@@ -120,7 +120,6 @@ test("Girando: pista tenue + arco con gira-arco; quieto es anillo completo; CSS 
 
   const css = readFileSync(new URL("../src/ui/girando-estilos.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /@keyframes|animation\s*:/);
-  assert.match(css, /transform-box:\s*view-box/);
   assert.match(css, /transform-origin:\s*50% 50%/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ui-girando-pista\s*\{\s*opacity:\s*1;[\s\S]*\.ui-girando-arco\s*\{\s*display:\s*none;/);
 
@@ -146,7 +145,7 @@ test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en 
     );
 
   const corre = pinta([{ lider: lider({ ocupado: true }), proyecto: "atlas", estado: "corre", vence: null, workers: [] }]);
-  assert.match(corre, /class="ui-girando-arco gira-arco"/);
+  assert.match(corre, /class="ui-girando gira-arco"/);
   assert.match(corre, />Corriendo</);
 
   const espera = pinta([{ lider: lider(), proyecto: "atlas", estado: "espera", vence: null, workers: [] }]);
@@ -161,7 +160,7 @@ test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en 
 
 test("DetalleWorker: gira sólo con tipo «trab» (corriendo de verdad), no en cola, trabado ni terminado", () => {
   const trab = renderToStaticMarkup(h(DetalleWorker, { h: hilo("trabajando"), estado: "trabajando" }));
-  assert.match(trab, /class="ui-girando-arco gira-arco"/);
+  assert.match(trab, /class="ui-girando gira-arco"/);
   assert.match(trab, />Trabajando</);
 
   for (const [x, est] of [
@@ -177,8 +176,8 @@ test("DetalleWorker: gira sólo con tipo «trab» (corriendo de verdad), no en c
 
 test("PildoraTrabajando: gira con clase cab-ico cuando el líder trabaja", () => {
   const html = renderToStaticMarkup(h(PildoraTrabajando, { l: lider({ origen: "terminal", ocupado: true }) }));
-  assert.match(html, /class="ui-girando cab-ico"/);
-  assert.match(html, /class="ui-girando-arco gira-arco"/);
+  assert.match(html, /class="ui-girando cab-ico gira-arco"/);
+  assert.match(html, /class="ui-girando-arco"/);
   assert.match(html, />Trabajando</);
 });
 
@@ -187,9 +186,9 @@ test("PanelMision e IndicadorMision: giran sólo cuando hay trabajo vivo, no si 
   const wCola = hilo("trabajando", { id: "w2", jefe_id: "l1", en_cola: true });
 
   const indVivo = renderToStaticMarkup(h(IndicadorMision, { lider: lider({ ocupado: false }), hilos: [wVivo], slugs: {} }));
-  assert.match(indVivo, /class="ui-girando-arco gira-arco"/);
+  assert.match(indVivo, /class="ui-girando gira-arco"/);
   const indLider = renderToStaticMarkup(h(IndicadorMision, { lider: lider({ ocupado: true }), hilos: [], slugs: {} }));
-  assert.match(indLider, /class="ui-girando-arco gira-arco"/);
+  assert.match(indLider, /class="ui-girando gira-arco"/);
   const indSoloCola = renderToStaticMarkup(h(IndicadorMision, { lider: lider({ ocupado: false }), hilos: [wCola], slugs: {} }));
   assert.doesNotMatch(indSoloCola, /gira-arco/, "sólo en cola: muestra el número con anillo quieto, no gira");
 
@@ -197,8 +196,8 @@ test("PanelMision e IndicadorMision: giran sólo cuando hay trabajo vivo, no si 
     renderToStaticMarkup(h(PanelMision, { lider: l, workers: hilos, hilos, carpeta: "atlas", slugs: {}, alCerrar: noop, alAbrirHilo: noop }));
 
   const htmlVivo = panelCon(lider({ ocupado: true }), [wVivo]);
-  assert.match(htmlVivo, /ms-franja-icono[\s\S]*?ui-girando-arco gira-arco/, "la franja en trabajando gira");
-  assert.match(htmlVivo, /<li class="ms-res-worker" data-s="trabajando">[\s\S]*?ui-girando-arco gira-arco/, "el renglón del worker vivo gira");
+  assert.match(htmlVivo, /class="ui-girando ms-franja-icono gira-arco"/, "la franja en trabajando gira");
+  assert.match(htmlVivo, /<li class="ms-res-worker" data-s="trabajando">[\s\S]*?ui-girando gira-arco/, "el renglón del worker vivo gira");
 
   const htmlSoloCola = panelCon(lider({ ocupado: false }), [wCola]);
   const renglonCola = htmlSoloCola.match(/<li class="ms-res-worker"[\s\S]*?<\/li>/)?.[0] ?? "";

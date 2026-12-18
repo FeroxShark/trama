@@ -1,14 +1,11 @@
-/* Anillo de actividad (src/ui/Girando.tsx): pista entera y tenue y un arco encima que gira con src/barra/latido.ts (`gira-arco`).
-   Sin animaciones CSS infinitas. Con movimiento reducido se ve un anillo completo, nunca roto. */
+/* Anillo de actividad (src/ui/Girando.tsx): pista entera y tenue y un arco encima; el `<svg>` entero gira en el compositor
+   (`gira-arco`, src/barra/latido-compositor.ts), sin animaciones CSS infinitas ni layout SVG. Con movimiento reducido queda un anillo completo. */
 .ui-girando {
   flex: none;
+  transform-origin: 50% 50%;
 }
 .ui-girando-pista {
   opacity: 0.25;
-}
-.ui-girando-arco {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-girando-pista {

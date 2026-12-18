@@ -493,10 +493,10 @@ test("Riel sin contenido, o angosto: las fichas de siempre y ningún marco", () 
 test("Riel: «Corriendo» gira con el arco cuando hay trabajo y queda quieto con anillo completo en cero", () => {
   cambiarIdioma("es");
   const activo = segmentos(dibujarRiel({ contenido: "x", cuentas: { necesita: 0, corriendo: 2, integrar: 0 } }))[1]!;
-  assert.match(activo, /<svg[^>]*class="ui-girando"[^>]*>/);
-  assert.doesNotMatch(activo, /<svg[^>]*gira-arco/, "el giro va sólo en el arco, no en el svg entero");
+  assert.match(activo, /<svg[^>]*class="ui-girando gira-arco"[^>]*>/);
+  assert.doesNotMatch(activo, /<path[^>]*gira-arco/, "gira el <svg> raíz para componer en GPU sin layout SVG");
   assert.match(activo, /<circle class="ui-girando-pista"/);
-  assert.match(activo, /<path class="ui-girando-arco gira-arco"/);
+  assert.match(activo, /<path class="ui-girando-arco"/);
   assert.match(activo, />Corriendo</);
 
   const cero = segmentos(dibujarRiel({ contenido: "x", cuentas: { necesita: 0, corriendo: 0, integrar: 0 } }))[1]!;
