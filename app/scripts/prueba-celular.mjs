@@ -25,6 +25,8 @@ const ALTO = 800;
 const ALTO_TECLADO = 460;
 /** El blanco del dedo: 2.75rem (44 px), con un px de gracia por el redondeo. */
 const DEDO = 43;
+// El selector de modelos vive en un portal a <body>, fuera de la caja que lo abre.
+const MENU_MODELO = ".menu[data-columnas]";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;
@@ -338,9 +340,11 @@ const desbordes = () => {
 };
 
 /** Lo que se toca y mide menos que el dedo (contando el `::after` que agranda a los chiquitos). */
-const chicos = (dedo) => {
+const chicos = (dedo, selector = null) => {
   const mal = new Set();
-  for (const el of document.querySelectorAll("button, summary, textarea, input:not([hidden]), [role='button'], [role='option'], [role='menuitem']")) {
+  const raiz = selector ? document.querySelector(selector) : document;
+  if (!raiz) return [`no está ${selector}`];
+  for (const el of raiz.querySelectorAll("button, summary, textarea, input:not([hidden]), [role='button'], [role='option'], [role='menuitem']")) {
     const s = getComputedStyle(el);
     if (s.visibility === "hidden" || s.pointerEvents === "none" || !el.getClientRects().length || el.closest("[inert]")) continue;
     let oculto = false;
@@ -352,11 +356,12 @@ const chicos = (dedo) => {
     // El campo de texto dentro de su etiqueta: se toca la etiqueta entera.
     const caja = (el.tagName === "INPUT" && el.closest("label")) || el;
     const r = caja.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > innerHeight) continue;
+    // En un menú con scroll se mide también lo que queda por recorrer.
+    if (!selector && (r.bottom < 0 || r.top > innerHeight)) continue;
     const a = getComputedStyle(caja, "::after");
     const extra = a.content !== "none" && a.position === "absolute" ? -(parseFloat(a.top || "0") + parseFloat(a.bottom || "0")) : 0;
     const alto = r.height + (extra > 0 ? extra : 0);
-    if (alto < dedo) mal.add(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(r.width)}×${Math.round(alto)}`);
+    if (alto < dedo || (selector && r.width < dedo)) mal.add(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(r.width)}×${Math.round(alto)}`);
   }
   return [...mal];
 };
@@ -493,15 +498,25 @@ try {
         }
 
         // Los menús de la caja entran en la pantalla.
-        if (await a.tocar(".caja .pick > .pbtn")) {
-          await a.hasta(() => !!document.querySelector(".caja .menu"), "menú del modelo");
-          await espera(250);
+        ok(await a.tocar(".caja .barra-selectores > .pick > .pbtn[aria-haspopup='listbox']"), `${ancho}: toque en el selector de modelo`);
+        const modeloAbierto = await a.hasta((sel) => {
+          const m = document.querySelector(sel);
+          return !!m?.querySelector("[role='option']") && m.getAnimations().length === 0;
+        }, "menú del modelo", MENU_MODELO);
+        ok(modeloAbierto, `${ancho}: abre el menú del modelo`);
+        if (modeloAbierto) {
+          const r = await a.en((sel) => {
+            const { left, right, top, bottom } = document.querySelector(sel).getBoundingClientRect();
+            return { left, right, top, bottom, cabe: left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight };
+          }, MENU_MODELO);
           d = await a.en(desbordes);
-          ok(d.length === 0, `${ancho}: el menú del modelo entra en la pantalla${d.length ? `: ${d.join(" | ")}` : ""}`);
+          ok(r.cabe && d.length === 0, `${ancho}: el menú del modelo entra en la pantalla (${JSON.stringify(r)})${d.length ? `: ${d.join(" | ")}` : ""}`);
+          c = await a.en(chicos, DEDO, MENU_MODELO);
+          ok(c.length === 0, `${ancho}: en el menú del modelo todo mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
           await a.foto(`${ancho}-chat-modelo`);
           // Afuera del menú, arriba: el centro de la pantalla cae adentro si el menú es alto.
           await a.tocarEn(ancho / 2, 20);
-          ok(await a.hasta(() => !document.querySelector(".caja .menu"), "menú cerrado"), `${ancho}: tocar afuera cierra el menú del modelo`);
+          ok(await a.hasta((sel) => !document.querySelector(sel), "menú cerrado", MENU_MODELO), `${ancho}: tocar afuera cierra el menú del modelo`);
         }
 
         // Volver: la flecha de arriba a la izquierda.
