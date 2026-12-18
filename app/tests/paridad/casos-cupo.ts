@@ -91,12 +91,17 @@ const caso = (
   divergencia: "el argv de claude del TS difiere del bash congelado a propósito (MCP apagado, sin comandos de slash, sin subagentes, system prompt estable)",
 });
 
+/** Sólo en el TS (2026-12-17): un corte por cupo no cuenta como fallo del modelo, en cualquier motor, y lo hecho sigue en la misma rama (pa/cupo.ts `seguirTrasCorte`). */
+const DIVERGE_CORTE = "un corte por cupo deja is_error vacío, marca lo agotado también con -m o sin_cupo=fallar y, si hay trabajo hecho, sigue en la misma rama (sólo en el TS; bash congelado)";
+const DIVERGEN_CORTE = /: (agy sin cupo con sin_cupo=fallar|agy sin cupo y Claude tampoco|con sin_cupo=fallar no relanza|dice límite y reparto (está todo lleno|no ofrece otro)|si el worker ya dejó trabajo|un -m del jefe no se relanza)/;
+const conCorte = (c: Caso): Caso => (DIVERGEN_CORTE.test(c.nombre) ? { ...c, divergenciaEstado: DIVERGE_CORTE, divergenciaPasos: DIVERGE_CORTE, divergenciaSalida: DIVERGE_CORTE } : c);
+
 const lanzar = (rc: number, ...extra: string[]): Paso => ({ args: ["demo", "--sin-jefe", "--tipo", "codigo-acotado", ...extra, BRIEF], rc });
 /** Lanza con --async y le da 3 s al hijo para esperar el cupo y correr (--esperar no ve una corrida que sólo está en cola). */
 const asincrono: Paso = { ...lanzar(0, "--async"), pausaMs: 3000 };
 const esperar = (rc: number): Paso => ({ args: ["--esperar", "demo", "--timeout", "60"], rc });
 
-export const casosCupo: Caso[] = [
+const casosCupo0: Caso[] = [
   // Un -m a mano (o sustituido) por agy que choca el cupo al arrancar: ese camino queda agotado y sigue el MISMO modelo por el Claude oficial.
   caso("agy sin cupo con un -m a mano: se agota ese camino y sigue el mismo modelo por Claude", {
     respuestas: [SONNET],
@@ -230,3 +235,5 @@ export const casosCupo: Caso[] = [
     pasos: [lanzar(76)],
   }),
 ];
+
+export const casosCupo: Caso[] = casosCupo0.map(conCorte);
