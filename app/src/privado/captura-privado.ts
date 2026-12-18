@@ -140,7 +140,12 @@ export function puentePrivadoDeCaptura(variante: string | null = null): PuentePr
     transcribir: falta,
     tocar: () => {},
     vista: async (visible) => ({ ok: true, pantalla: visible && estado.abierta ? estado.pantalla : null }),
-    ajustes: async () => ({ bloqueoMin: estado.bloqueoMin, pantallaNegra: false, local: null }),
+    ajustes: async () => ({
+      bloqueoMin: estado.bloqueoMin,
+      pantallaNegra: true,
+      local: "qwen-local",
+      locales: [{ id: "qwen-local", nombre: "Qwen 3.8 sin censura" }, { id: "bonsai-local", nombre: "Bonsai 2" }],
+    }),
     ajustar: falta,
     cambiarFrase: falta,
     modeloInfo: async () => ({

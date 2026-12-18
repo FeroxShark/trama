@@ -99,6 +99,9 @@ export const ITEMS: readonly Item[] = [
   { cat: "privado", nombre: "aj.privado.bloqueo", que: "aj.privado.bloqueoQue", sin: "privado private bloqueo lock bloquear inactividad inactivity minutos minutes auto tiempo timeout" },
   { cat: "privado", nombre: "aj.privado.pantalla", que: "aj.privado.pantallaQue", sin: "privado private pantalla screen negro black capturas screenshot compartir share captura sharing" },
   { cat: "privado", nombre: "aj.privado.modelo", que: "aj.privado.modeloQue", sin: "privado private modelo model local ollama llama gpu chat" },
+  { cat: "privado", nombre: "aj.privado.internet", que: "aj.privado.internetQue", sin: "privado private internet red network web curl fetch desconectado offline aislado sandbox" },
+  { cat: "privado", nombre: "aj.privado.consultas", que: "aj.privado.consultasQue", sin: "privado private consultar claude nube cloud delegar permiso aprobacion" },
+  { cat: "privado", nombre: "aj.privado.prohibidas", que: "aj.privado.prohibidasQue", sin: "privado private prohibidas palabras filtro bloquear nombres secretos lista" },
   { cat: "privado", nombre: "aj.privado.frase", que: "aj.privado.fraseQue", sin: "privado private frase contraseña contrasena password passphrase cambiar change clave key repetir" },
   { cat: "privado", nombre: "aj.privado.rescate", que: "aj.privado.rescateQue", sin: "privado private clave rescate recovery key respaldo backup perder lose bóveda vault cifrado" },
 

@@ -196,6 +196,20 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
     const https = await curl("https://example.com");
     assert.equal(https.salida, "200", https.error);
 
+    // Un proceso hijo (sh o node que lanza curl) hereda la misma red que el proceso principal.
+    const hijoSh = (url: string) => [
+      "/usr/bin/sh", "-c", `/usr/bin/curl -sS --noproxy "*" --max-time 8 -o /dev/null -w "%{http_code}" "${url}"`,
+    ];
+    const hijoNode = (url: string) => [
+      "/usr/bin/node", "-e",
+      `const r = require("node:child_process").spawnSync("/usr/bin/curl", ["-sS", "--noproxy", "*", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code}", ${JSON.stringify(url)}], { encoding: "utf8" }); process.stdout.write(r.stdout || ""); process.exit(r.status ?? 1);`,
+    ];
+    for (const cmd of [hijoSh("https://example.com"), hijoNode("https://example.com")]) {
+      const r = await adentro(...cmd);
+      assert.equal(r.codigo, 0, r.error);
+      assert.equal(r.salida, "200", r.error);
+    }
+
     // Control: el loopback de adentro llega al modelo por el relevo; así un fallo de los de abajo no es un curl roto.
     assert.equal((await curl(`http://127.0.0.1:${puerto}/`)).salida, "200");
     for (const url of [`http://127.0.0.1:${puertoHost}/`, `http://${RED.puerta}:${puertoHost}/`]) {
@@ -220,6 +234,11 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
       if (!url) continue;
       const r = await curlSinRed(url);
       assert.notEqual(r.codigo, 0, `salió sin internet: ${url}`);
+      assert.equal(r.salida, "000");
+    }
+    for (const cmd of [hijoSh("https://example.com"), hijoNode("https://example.com")]) {
+      const r = await apagado(...cmd);
+      assert.notEqual(r.codigo, 0, `un proceso hijo salió sin internet: ${cmd[0]}`);
       assert.equal(r.salida, "000");
     }
     assert.notEqual((await apagado("/usr/bin/getent", "hosts", "example.com")).codigo, 0, "resolvió un nombre sin internet");

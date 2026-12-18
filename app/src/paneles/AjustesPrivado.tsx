@@ -2,11 +2,13 @@
 // guardan al tocarlos (`ajustar`), como el Celular; la frase se cambia aparte, con sus tres campos. Los valores de las frases viven
 // sólo en el estado de este componente: nunca en localStorage, en un borrador, en la URL ni en un log. Lo puro (validar minutos y
 // frase, opciones del modelo) está en ajustes-privado.ts. Donde no hay puente (Windows, celular) sólo se muestra por qué no anda.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, CircleAlert, Lock, LockOpen } from "lucide-react";
 import { Selector } from "../hilo/Selector";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
+import { puentePrivadoDeCaptura } from "../privado/captura-privado";
 import type { AjustesPrivado as Valores, EstadoPrivado, PuentePrivado } from "../privado/tipos.ts";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { AjustesConsultas } from "./AjustesConsultas";
@@ -21,7 +23,7 @@ const puente = (): PuentePrivado | undefined => window.trama?.privado as PuenteP
 
 export function AjustesPrivado({ Dato }: { Dato: FilaDato }) {
   useIdioma();
-  const p = puente();
+  const p = useMemo(() => (MODO.captura === "ajustes" && MODO.variante === "privado" ? puentePrivadoDeCaptura() : puente()), []);
   const vivo = useRef(true);
   const ids = useId();
   const [estado, setEstado] = useState<EstadoPrivado | null>(null);

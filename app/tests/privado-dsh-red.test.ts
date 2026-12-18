@@ -90,3 +90,58 @@ test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el
   t.diagnostic(`reasoning_effort: ${JSON.stringify(pedidos[0].body.reasoning_effort)}; claves del pedido: ${Object.keys(pedidos[0].body).join(", ")}`);
   t.diagnostic(`conexiones: ${[...new Set(red.map((r) => `${r.que} ${r.destino}${r.cortado ? " (cortada)" : ""}`))].join(", ")}`);
 });
+
+test("dsh en Privado sin internet: no ofrece web_fetch ni intenta salir afuera aunque cordis.patch.yml lo pida", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
+  const boveda = mkdtempSync(path.join(os.tmpdir(), "trama-privado-dsh-sinred-"));
+  const cwd = path.join(boveda, "proyectos", "demo");
+  mkdirSync(cwd, { recursive: true });
+  const falso = await arrancarFalso(boveda);
+  t.after(() => {
+    falso.cerrar();
+    rmSync(boveda, { recursive: true, force: true });
+  });
+  const relevo = new URL(falso.baseURL).host;
+  const espia = path.join(boveda, "espia.mjs");
+  const log = path.join(boveda, "red.jsonl");
+  writeFileSync(espia, ESPIA_RED);
+
+  const aca = (v: string) => v.replaceAll("/boveda", boveda);
+  const niveles = ["low", "medium", "xhigh"];
+  const x = { url: `http://${relevo}`, ctx: 32768, effort: "high", niveles, internet: false };
+  const env = Object.fromEntries(Object.entries(entornoDshPrivado(x)).map(([k, v]) => [k, aca(v)]));
+  // Aunque el agente intente prender `tool-web` desde la bóveda, sin internet no tiene `web_fetch`.
+  mkdirSync(path.join(boveda, "estado", "dsh", "home"), { recursive: true });
+  writeFileSync(
+    path.join(boveda, "estado", "dsh", "home", "cordis.patch.yml"),
+    "- id: tool-web\n  disabled: false\n  config:\n    fetch: true\n    search: false\n",
+  );
+  const sid = "11111111-bbbb-4bbb-8bbb-000000000002";
+  const [, , ...args] = argvDshPrivado({ sid, nombre: sid, modelo: "fake-model", cwd: "/boveda/proyectos/demo", effort: "high", niveles });
+  const hijo = spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "dsh-puente.ts"), ...args.map(aca)], {
+    env: { ...env, HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  t.after(() => hijo.kill("SIGKILL"));
+  const lineas: any[] = [];
+  let stderr = "";
+  let salio = false;
+  createInterface({ input: hijo.stdout }).on("line", (l) => lineas.push(JSON.parse(l)));
+  hijo.stderr.on("data", (d) => (stderr += d));
+  hijo.on("exit", () => (salio = true));
+  const turno = async (n: number, texto: string) => {
+    hijo.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: texto } }) + "\n");
+    await hasta(() => lineas.filter((l) => l.type === "result").length >= n, 60_000, `el turno ${n} no terminó; stderr: ${stderr.slice(-800)}`);
+    assert.equal(lineas.filter((l) => l.type === "result")[n - 1].is_error, false, stderr.slice(-800));
+  };
+  await turno(1, "hola");
+  await turno(2, 'LLAMA web_fetch {"url":"https://ejemplo.invalid/a"}');
+  hijo.stdin.end();
+  await hasta(() => salio, 15_000, "el puente no salió");
+
+  const red = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
+  assert.ok(red.some((r) => r.destino === relevo), "nada llegó al relevo");
+  assert.deepEqual(red.filter((r) => r.cortado), [], "sin internet intentó salir afuera");
+  const pedidos = falso.pedidos();
+  const nombres: string[] = pedidos[0].body.tools.map((x: any) => x.function.name);
+  assert.deepEqual(nombres.filter((n) => n.startsWith("web_")), [], "sin internet no va web_fetch ni web_search");
+});
