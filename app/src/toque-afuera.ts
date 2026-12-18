@@ -1,6 +1,9 @@
 // Con el dedo, tocar afuera de un menú lo cierra al apoyar (`pointerdown`) y, al levantar, el navegador manda el clic a lo que
 // quedó debajo: abría un chat sin querer. `soloCierra` se come ese clic (y el foco que lo antecede). Con el mouse no hace nada.
 
+/** Con objeto y no con `true`: Node 22 (el de las pruebas del CI) ignora el `true` al quitar y la trampa quedaba puesta. */
+const CAPTURA = { capture: true };
+
 /** El quitar de la trampa puesta, si hay una. */
 let soltar: (() => void) | null = null;
 
@@ -17,15 +20,15 @@ export function soloCierra(e: Event) {
   };
   // Si se arrastró (no hay clic) o no llegó, la trampa se va: con el gesto cancelado o con el próximo toque.
   const quitar = () => {
-    removeEventListener("mousedown", comer, true);
-    removeEventListener("click", comer, true);
-    removeEventListener("pointercancel", quitar, true);
-    removeEventListener("pointerdown", quitar, true);
+    removeEventListener("mousedown", comer, CAPTURA);
+    removeEventListener("click", comer, CAPTURA);
+    removeEventListener("pointercancel", quitar, CAPTURA);
+    removeEventListener("pointerdown", quitar, CAPTURA);
     soltar = null;
   };
-  addEventListener("mousedown", comer, true);
-  addEventListener("click", comer, true);
-  addEventListener("pointercancel", quitar, true);
-  addEventListener("pointerdown", quitar, true);
+  addEventListener("mousedown", comer, CAPTURA);
+  addEventListener("click", comer, CAPTURA);
+  addEventListener("pointercancel", quitar, CAPTURA);
+  addEventListener("pointerdown", quitar, CAPTURA);
   soltar = quitar;
 }
