@@ -82,11 +82,12 @@ export function acotarLuz(px: Uint8ClampedArray, claro: boolean) {
   const min = todas[Math.floor(todas.length * 0.02)] ?? 0;
   const max = todas[Math.floor(todas.length * 0.98)] ?? 255;
   const [desde, hasta] = claro ? [190, 250] : [12, 84];
-  // Sin estirar de más una foto casi lisa: saldría el ruido.
+  // Sin estirar de más una foto casi lisa (saldría el ruido), y la mitad de la cuenta es su luz de verdad: la nieve no queda negra.
   const rango = Math.max(max - min, 60);
+  const piso = (min + max - rango) / 2;
   for (let i = 0; i < px.length; i += 4) {
     const y = luma(i);
-    const meta = desde + Math.min(1, Math.max(0, (y - min) / rango)) * (hasta - desde);
+    const meta = desde + ((Math.min(1, Math.max(0, (y - piso) / rango)) + y / 255) / 2) * (hasta - desde);
     let c = [px[i], px[i + 1], px[i + 2]];
     // El color se conserva: en oscuro se escala hacia el negro; en claro, hacia el blanco.
     c = claro ? c.map((v) => 255 - ((255 - v) * (255 - meta)) / Math.max(255 - y, 1)) : c.map((v) => (v * meta) / Math.max(y, 1));

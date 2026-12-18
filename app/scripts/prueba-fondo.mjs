@@ -1,0 +1,393 @@
+#!/usr/bin/env node
+// Prueba del fondo del celular (src/fondo.ts) en un teléfono de mentira: la app offscreen con fixtures, 412×915 a densidad 2, con el
+// dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Tres partes, sin tocar nada de la persona:
+//   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
+//              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
+//   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
+//   fotos      las capturas, en DIR (default /tmp/celu/fondo)
+//   npm run build && node scripts/prueba-fondo.mjs [contraste|cuadros|fotos]   TEMAS=nord,claro  FOTO=<imagen para las capturas>
+// Requiere ImageMagick (`magick`).
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const raiz = path.resolve(import.meta.dirname, "..");
+const solo = process.argv[2] ?? null;
+const DIR = path.resolve(process.env.DIR ?? "/tmp/celu/fondo");
+const TEMAS = (process.env.TEMAS ?? "grafito,claro").split(",");
+const FONDOS = ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque"];
+const PASOS = ["poca", "media", "mucha"];
+const ANCHO = 412;
+const ALTO = 915;
+const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+let fallas = 0;
+const ok = (cond, que) => {
+  console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
+  if (!cond) fallas++;
+};
+
+const taller = mkdtempSync(path.join(os.tmpdir(), "trama-fondo-"));
+const foto = {
+  clara: path.join(taller, "clara.jpg"),
+  contraste: path.join(taller, "contraste.png"),
+};
+execFileSync("magick", ["-size", "1600x1200", "gradient:#ffffff-#dfe8f2", "-quality", "92", foto.clara]);
+execFileSync("magick", ["-size", "6x8", "pattern:gray50", "-filter", "point", "-resize", "1200x1600!", foto.contraste]);
+
+async function abrir(estado, extra = {}) {
+  const tmp = mkdtempSync(path.join(taller, "app-"));
+  const puerto = 9300 + Math.floor(Math.random() * 600);
+  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
+    env: { ...process.env, HILOS_CAPTURA: estado, HILOS_CAPTURA_MS: "900000", HILOS_PRUEBA: "900", HILOS_IDIOMA: "es", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), PA_STATE: path.join(tmp, "pa"), HILOS_TABLERO: "/bin/false", HILOS_AGY: "/nonexistent/agy", ...extra },
+    stdio: ["ignore", "ignore", process.env.DEPURAR ? "inherit" : "ignore"],
+  });
+  app.on("exit", (c, senal) => senal !== "SIGTERM" && (console.log(`FALLA la app se cerró sola (${c ?? senal})`), process.exit(1)));
+  let url = null;
+  for (let i = 0; i < 150 && !url; i++) {
+    try {
+      url = (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find((t) => t.type === "page")?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!url) await espera(100);
+  }
+  if (!url) throw new Error("la app no abrió el puerto de CDP");
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let n = 0;
+  const pend = new Map();
+  const eventos = new Set();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) pend.get(m.id)?.(m), pend.delete(m.id);
+    else for (const f of eventos) f(m);
+  });
+  const cdp = (method, params = {}) =>
+    new Promise((r) => {
+      pend.set(++n, r);
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const en = async (fn, ...args) => {
+    const r = await cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+    return r.result?.result?.value;
+  };
+  const hasta = async (fn, ...args) => {
+    for (let i = 0; i < 100; i++) {
+      if (await en(fn, ...args).catch(() => null)) return true;
+      await espera(100);
+    }
+    return false;
+  };
+  await cdp("Page.enable");
+  await cdp("DOM.enable");
+  await cdp("Runtime.enable");
+  eventos.add((m) => m.method === "Runtime.exceptionThrown" && console.log("      (error en la página)", m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text));
+  await cdp("Emulation.setUserAgentOverride", { userAgent: UA });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: ANCHO, height: ALTO, deviceScaleFactor: 2, mobile: true });
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const a = {
+    cdp, en, hasta, eventos,
+    /** Recarga con ese tema, fondo y paso: pasa por el camino de verdad (el script de index.html). */
+    async poner(tema, fondo, paso = "media") {
+      const url = await en((tema, fondo) => {
+        const q = new URLSearchParams(location.search);
+        q.set("tema", tema);
+        localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }));
+        if (fondo) localStorage.setItem("trama.fondo", fondo);
+        else localStorage.removeItem("trama.fondo");
+        return `${location.origin === "null" ? "file://" : location.origin}${location.pathname}?${q}`;
+      }, tema, fondo ? JSON.stringify({ id: fondo, paso }) : null);
+      // La app no deja navegar desde la página: se pide de afuera.
+      await cdp("Page.navigate", { url });
+      await espera(250);
+      await hasta(() => document.readyState === "complete" && !!document.querySelector(".app .hilo"));
+      await espera(700);
+    },
+    /** De lo abierto a la lista, o a Ajustes > General con la fila del fondo a la vista. */
+    async ir(vista) {
+      if (vista === "lista") await en(() => document.querySelector(".hilo .lado, .migas button")?.click());
+      if (vista === "ajustes") {
+        for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="general"]')?.getClientRects().length)); i++) {
+          await en(() => document.querySelector(".pn-main .migas button, .pn-main header button")?.click());
+          await espera(400);
+        }
+        await en(() => document.querySelector('.aj-it[data-cat="general"]')?.click());
+        await espera(400);
+        await en(() => document.querySelector('[data-opc="ajustes.fondo"]')?.scrollIntoView({ block: "start" }));
+      }
+      await espera(500);
+    },
+    async captura() {
+      return Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64");
+    },
+    /** La foto por el camino de la persona: el campo de archivo de Ajustes. */
+    async elegirFoto(archivo) {
+      const raizDom = (await cdp("DOM.getDocument", { depth: 0 })).result.root.nodeId;
+      const { nodeId } = (await cdp("DOM.querySelector", { nodeId: raizDom, selector: '[data-opc="ajustes.fondo"] input[type="file"]' })).result;
+      await cdp("DOM.setFileInputFiles", { nodeId, files: [archivo] });
+      await espera(200);
+      const puesta = await hasta(() => document.documentElement.dataset.fondo === "foto" && document.getElementById("fondo-app")?.style.backgroundImage.includes("blob:"));
+      await espera(400);
+      return puesta;
+    },
+    pesoFoto: () =>
+      en(() => new Promise((r) => {
+        const p = indexedDB.open("trama-fondo", 1);
+        p.onsuccess = () => {
+          const g = p.result.transaction("foto").objectStore("foto").get("actual");
+          g.onsuccess = () => (p.result.close(), r(g.result ? { oscuro: g.result.oscuro.size, claro: g.result.claro.size, tipo: g.result.oscuro.type } : null));
+        };
+      })),
+    cerrar: () => (ws.close(), app.kill()),
+  };
+  return a;
+}
+
+// --- Contraste -------------------------------------------------------------------------------------
+
+/** Cada renglón de texto a la vista: dónde está, su color, su opacidad y si es grande. */
+const textos = () => {
+  const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  const rgba = (c) => {
+    g.clearRect(0, 0, 1, 1);
+    g.fillStyle = c;
+    g.fillRect(0, 0, 1, 1);
+    const [r, v, a, o] = g.getImageData(0, 0, 1, 1).data;
+    return [r, v, a, o / 255];
+  };
+  const sale = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || !el || el.closest("script, style, [aria-disabled='true'], [data-cero], [data-apagado], :disabled, .oculto")) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden") continue;
+    let opacidad = 1;
+    for (let p = el; p; p = p.parentElement) opacidad *= Number(getComputedStyle(p).opacity);
+    if (opacidad < 0.05) continue;
+    const rango = document.createRange();
+    rango.selectNodeContents(n);
+    for (const r of rango.getClientRects()) {
+      if (r.width < 3 || r.height < 5 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) continue;
+      const arriba = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!arriba || !(el.contains(arriba) || arriba.contains(el))) continue;
+      const c = rgba(s.color);
+      const px = parseFloat(s.fontSize);
+      sale.push({ x: r.left, y: r.top, w: r.width, h: r.height, c, o: opacidad * c[3], grande: px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700), que: `${String(el.className.baseVal ?? el.className).split(" ")[0] || el.tagName.toLowerCase()} «${n.textContent.trim().slice(0, 22)}»` });
+    }
+  }
+  return sale;
+};
+const lineal = Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+const luz = (r, g, b) => 0.2126 * lineal[Math.round(r)] + 0.7152 * lineal[Math.round(g)] + 0.0722 * lineal[Math.round(b)];
+
+/** El contraste de cada texto contra lo que de verdad quedó pintado detrás (la captura con las letras transparentes): el 2 % peor. */
+async function medir(a) {
+  const lista = await a.en(textos);
+  await a.en(() => {
+    const s = document.createElement("style");
+    s.id = "sin-letras";
+    s.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}body *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-decoration-color:transparent!important}body svg{visibility:hidden!important}";
+    document.head.append(s);
+  });
+  await espera(150);
+  const png = await a.captura();
+  await a.en(() => document.getElementById("sin-letras").remove());
+  const px = execFileSync("magick", ["png:-", "-depth", "8", "rgb:-"], { input: png, maxBuffer: 1 << 28 });
+  const W = ANCHO * 2;
+  const mal = new Map();
+  let peor = { r: 99, que: "" };
+  for (const t of lista) {
+    const rs = [];
+    // La franja de las letras: la caja del renglón es más alta que un botón o una marca redonda y se llevaba lo de afuera.
+    for (let y = Math.round((t.y + t.h * 0.25) * 2); y < Math.round((t.y + t.h * 0.75) * 2); y += 2)
+      for (let x = Math.round(t.x * 2); x < Math.round((t.x + t.w) * 2); x += 3) {
+        const i = (y * W + x) * 3;
+        const f = [px[i], px[i + 1], px[i + 2]];
+        const lf = luz(...f);
+        const lt = luz(...f.map((v, k) => v + (t.c[k] - v) * t.o));
+        rs.push((Math.max(lf, lt) + 0.05) / (Math.min(lf, lt) + 0.05));
+      }
+    rs.sort((p, q) => p - q);
+    const r = rs[Math.floor(rs.length * 0.02)];
+    if (!t.grande && r < peor.r) peor = { r, que: t.que };
+    if (r < (t.grande ? 3 : 4.5)) mal.set(t.que, r.toFixed(2));
+  }
+  return { n: lista.length, mal, peor };
+}
+
+async function contraste() {
+  const VISTAS = [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  for (const [estado, vista] of VISTAS) {
+    const a = await abrir(estado);
+    try {
+      // La foto se elige en Ajustes y queda en este perfil: en las otras vistas se abre Ajustes una vez para ponerla.
+      for (const tema of TEMAS) {
+        await a.poner(tema, null);
+        await a.ir(vista);
+        const base = (await medir(a)).mal;
+        for (const fondo of [...FONDOS, "clara", "contraste"]) {
+          if (foto[fondo]) {
+            await a.poner(tema, "aurora");
+            await ponerFotoDirecta(a, foto[fondo]);
+          }
+          for (const paso of PASOS) {
+            await a.poner(tema, foto[fondo] ? "foto" : fondo, paso);
+            await a.ir(vista);
+            const m = await medir(a);
+            const nuevas = [...m.mal].filter(([q, r]) => !base.has(q) || r < base.get(q) - 0.05);
+            ok(nuevas.length === 0, `${tema} ${estado}/${vista} ${fondo} ${paso}: ${m.n} textos, el peor ${m.peor.r.toFixed(2)} ${m.peor.que}${nuevas.length ? ` | bajo AA: ${nuevas.slice(0, 8).map(([q, r]) => `${r} ${q}`).join(" · ")}` : ""}`);
+          }
+        }
+        if (base.size) console.log(`      (ya estaban bajo AA sin fondo, ${tema} ${estado}/${vista}: ${[...base].map(([q, r]) => `${r} ${q}`).join(" · ")})`);
+      }
+    } finally {
+      a.cerrar();
+    }
+  }
+}
+
+/** La foto, desde cualquier vista: abre el panel de Ajustes por su botón de la lista y usa el campo de archivo. */
+async function ponerFotoDirecta(a, archivo) {
+  if (!(await a.en(() => !!document.querySelector('[data-opc="ajustes.fondo"] input')))) {
+    await a.ir("lista");
+    await a.en(() => [...document.querySelectorAll(".riel button")].find((b) => /ajustes/i.test(b.getAttribute("aria-label") ?? b.dataset.tip ?? ""))?.click());
+    await a.hasta(() => !!document.querySelector(".pn-main"));
+    await espera(500);
+    await a.ir("ajustes");
+  }
+  if (!(await a.elegirFoto(archivo))) {
+    writeFileSync(path.join(taller, "no-quedo.png"), await a.captura());
+    const que = await a.en(() => ({ url: location.href.slice(-160), listo: document.readyState, raiz: document.getElementById("root")?.innerHTML.length, ua: navigator.userAgent.slice(0, 40), fondo: document.documentElement.dataset.fondo, campo: !!document.querySelector('[data-opc="ajustes.fondo"] input'), aviso: document.querySelector(".fondo-pie")?.textContent, vista: document.querySelector(".hilo")?.textContent.slice(0, 80) }));
+    throw new Error(`la foto no quedó puesta: ${JSON.stringify(que)} (${taller}/no-quedo.png)`);
+  }
+}
+
+// --- Cuadros ---------------------------------------------------------------------------------------
+
+async function traza(a, hacer) {
+  const ev = [];
+  let fin;
+  const listo = new Promise((r) => (fin = r));
+  const oye = (m) => {
+    if (m.method === "Tracing.dataCollected") ev.push(...m.params.value);
+    if (m.method === "Tracing.tracingComplete") fin();
+  };
+  a.eventos.add(oye);
+  await a.cdp("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline.frame", "devtools.timeline.frame"] } });
+  await a.en(() => {
+    window.__cuadros = [];
+    let antes = performance.now();
+    const f = (t) => (window.__cuadros.push(t - antes), (antes = t), (window.__raf = requestAnimationFrame(f)));
+    window.__raf = requestAnimationFrame(f);
+  });
+  await hacer();
+  const raf = await a.en(() => (cancelAnimationFrame(window.__raf), window.__cuadros.slice(2)));
+  await a.cdp("Tracing.end");
+  await listo;
+  a.eventos.delete(oye);
+  const cuenta = (n) => ev.filter((e) => e.name === n).length;
+  const suma = (n) => ev.filter((e) => e.name === n).reduce((s, e) => s + (e.dur ?? 0), 0) / 1000;
+  raf.sort((p, q) => p - q);
+  return { dibujados: cuenta("DrawFrame"), perdidos: cuenta("DroppedFrame"), lentos: raf.filter((x) => x > 25).length, p95: raf[Math.floor(raf.length * 0.95)] ?? 0, cuadros: raf.length, pintar: suma("Paint") + suma("RasterTask") };
+}
+
+async function cuadros() {
+  const a = await abrir("lider-formato", { HILOS_VARIANTE: "larga" });
+  try {
+    await a.poner("grafito", "aurora");
+    await ponerFotoDirecta(a, foto.contraste);
+    const peso = await a.pesoFoto();
+    ok(peso.oscuro + peso.claro < 40_000, `lo guardado pesa ${((peso.oscuro + peso.claro) / 1000).toFixed(1)} KB (${peso.tipo}: ${peso.oscuro} + ${peso.claro} bytes)`);
+    const VUELTAS = Number(process.env.VUELTAS ?? 4);
+    const junto = {};
+    for (let v = 0; v < VUELTAS; v++) {
+      for (const fondo of [null, "aurora", "foto"]) {
+        await a.poner("grafito", fondo, "mucha");
+        await a.cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await espera(800);
+        const toque = (type, x, y = 500) => a.cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+        const mide = {
+          scroll: async () => {
+            for (let n = 0; n < 4; n++) {
+              await toque("touchStart", 200, 250);
+              for (let i = 1; i <= 30; i++) {
+                await toque("touchMove", 200, 250 + i * 15);
+                await espera(16);
+              }
+              await toque("touchEnd");
+              await espera(150);
+            }
+          },
+          arrastre: async () => {
+            for (const [de, hacia] of [[60, 380], [380, 60], [60, 380]]) {
+              await toque("touchStart", de);
+              for (let i = 1; i <= 30; i++) {
+                await toque("touchMove", de + ((hacia - de) * i) / 30);
+                await espera(16);
+              }
+              await toque("touchEnd", hacia);
+              await espera(500);
+            }
+          },
+        };
+        for (const [que, f] of Object.entries(mide)) {
+          const t0 = Date.now();
+          const r = await traza(a, f);
+          if (process.env.DEPURAR) console.log(`      ${v} ${que} ${fondo} ${Date.now() - t0} ms`, JSON.stringify(r));
+          const k = `${que} ${fondo ?? "sin fondo"}`;
+          (junto[k] ??= []).push(r);
+        }
+        await a.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
+      }
+    }
+    const tot = (k, c) => junto[k].reduce((s, r) => s + r[c], 0);
+    for (const que of ["scroll", "arrastre"]) {
+      for (const f of ["sin fondo", "aurora", "foto"]) {
+        const k = `${que} ${f}`;
+        const d = tot(k, "dibujados");
+        const p = tot(k, "perdidos");
+        console.log(`      ${k.padEnd(20)} dibujados ${d}, perdidos ${p}; rAF ${tot(k, "cuadros")} cuadros, ${tot(k, "lentos")} de más de 25 ms, p95 ${(tot(k, "p95") / VUELTAS).toFixed(1)} ms; pintar ${(tot(k, "pintar") / VUELTAS).toFixed(0)} ms`);
+        if (f !== "sin fondo") {
+          const b = `${que} sin fondo`;
+          const perdidos = (x) => tot(x, "perdidos") / Math.max(1, tot(x, "perdidos") + tot(x, "dibujados"));
+          const lentos = (x) => tot(x, "lentos") / tot(x, "cuadros");
+          ok(perdidos(k) <= perdidos(b) + 0.02 && lentos(k) <= lentos(b) + 0.02, `${que} con ${f}: no pierde más cuadros que sin fondo`);
+        }
+      }
+    }
+  } finally {
+    a.cerrar();
+  }
+}
+
+// --- Fotos -----------------------------------------------------------------------------------------
+
+async function fotos() {
+  mkdirSync(DIR, { recursive: true });
+  const paisaje = process.env.FOTO ?? foto.contraste;
+  for (const [estado, vista] of [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]]) {
+    const a = await abrir(estado);
+    try {
+      for (const tema of TEMAS) {
+        await a.poner(tema, "aurora");
+        await ponerFotoDirecta(a, paisaje);
+        for (const fondo of process.env.FONDOS?.split(",") ?? ["aurora", "crepusculo", "foto"]) {
+          await a.poner(tema, fondo, process.env.PASO ?? "media");
+          await a.ir(vista);
+          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}.png`), await a.captura());
+        }
+      }
+    } finally {
+      a.cerrar();
+    }
+  }
+  console.log(`      capturas en ${DIR}`);
+}
+
+if (!solo || solo === "contraste") await contraste();
+if (!solo || solo === "cuadros") await cuadros();
+if (!solo || solo === "fotos") await fotos();
+console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo ok");
+process.exit(fallas ? 1 : 0);

@@ -25,11 +25,11 @@ html[data-fondo][data-vidrio][data-tema] {
   --f-rosa: color-mix(in srgb, var(--rosa) var(--f-tinta), var(--fondo));
   --f-naranja: color-mix(in srgb, var(--carpeta) var(--f-tinta), var(--fondo));
   --f-verde: color-mix(in srgb, var(--fam-sonnet) var(--f-tinta), var(--fondo));
-  --f-tinta: 42%;
+  --f-tinta: 56%;
 }
 :root[data-fondo-luz="claro"],
 [data-tema="claro"] [data-fondo-muestra] {
-  --f-tinta: 34%;
+  --f-tinta: 40%;
 }
 :root[data-fondo="aurora"],
 [data-fondo-muestra="aurora"] {
@@ -38,7 +38,7 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 :root[data-fondo="horizonte"],
 [data-fondo-muestra="horizonte"] {
-  --fondo-dibujo: linear-gradient(to bottom, var(--fondo) 5%, var(--f-acento) 62%, var(--fondo) 63%, var(--f-acento) 130%);
+  --fondo-dibujo: linear-gradient(to bottom, var(--fondo) 12%, var(--f-acento) 58%, var(--f-violeta) 70%, var(--fondo) 100%);
 }
 :root[data-fondo="marea"],
 [data-fondo-muestra="marea"] {
@@ -59,11 +59,16 @@ html[data-fondo][data-vidrio][data-tema] {
     radial-gradient(80% 40% at 0% 30%, var(--f-acento), transparent);
 }
 
+[data-fondo-muestra="sin"],
+[data-fondo-muestra="foto"] {
+  --fondo-dibujo: none;
+}
+
 /* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. */
-:root[data-fondo] {
-  --f-panel: 70%;
-  --f-centro: 74%;
-  --f-tarjeta: 62%;
+:root[data-fondo][data-vidrio][data-tema] {
+  --f-panel: 58%;
+  --f-centro: 64%;
+  --f-tarjeta: 56%;
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
   --tinte-panel-centro: color-mix(in srgb, var(--vidrio) var(--f-centro), transparent);
   --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 97%, transparent);
@@ -74,24 +79,35 @@ html[data-fondo][data-vidrio][data-tema] {
   --popover-tip-fondo: var(--vidrio-opaco);
   --popover-desenfoque: none;
 }
-:root[data-fondo][data-fondo-paso="poca"] {
-  --f-panel: 84%;
-  --f-centro: 86%;
-  --f-tarjeta: 78%;
+:root[data-fondo][data-vidrio][data-tema][data-fondo-paso="poca"] {
+  --f-panel: 76%;
+  --f-centro: 80%;
+  --f-tarjeta: 72%;
 }
-:root[data-fondo][data-fondo-paso="mucha"] {
-  --f-panel: 52%;
-  --f-centro: 58%;
-  --f-tarjeta: 46%;
+:root[data-fondo][data-vidrio][data-tema][data-fondo-paso="mucha"] {
+  --f-panel: 38%;
+  --f-centro: 46%;
+  --f-tarjeta: 40%;
 }
 
-/* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas; el texto más tenue sube un escalón porque atrás ya no hay un
-   color liso. */
+/* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas. */
 :root[data-fondo] :is(.barra-cuerpo, .hilo) {
   --capa-card: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
   --capa-input: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
   --capa-tile: color-mix(in srgb, var(--sup-2) var(--f-tarjeta), transparent);
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
+}
+/* El texto más tenue sube un escalón: atrás ya no hay un color liso. En el claro, además, el ámbar y el rojo van en su tono de texto. */
+:root[data-fondo] :is(.barra-cuerpo, .hilo) {
+  --inactivo: var(--texto-4);
+  --txt-4: var(--texto-4);
+  --texto-5: var(--texto-4);
+  --texto-6: var(--texto-4);
+  --texto-7: var(--texto-4);
+}
+:root[data-fondo][data-tema="claro"] :is(.barra-cuerpo, .hilo) {
+  --aviso: var(--decision-texto);
+  --critico: var(--fallo-texto);
 }
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
@@ -115,7 +131,7 @@ html[data-fondo][data-vidrio][data-tema] {
 
 /* «Reducir transparencia» del sistema: el fondo asoma apenas. */
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-fondo][data-fondo-paso] {
+  :root[data-fondo][data-vidrio][data-tema][data-fondo-paso] {
     --f-panel: 94%;
     --f-centro: 95%;
     --f-tarjeta: 94%;
