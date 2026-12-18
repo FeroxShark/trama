@@ -6414,6 +6414,7 @@ summary.sis-div-t:hover,
   .sub-ver,
   .cmenu-op,
   .op,
+  .menu[data-columnas] :is(.mc-busca input, .mc-sub-btn, .mc-conectar-btn),
   .cmd,
   .pq-op {
     min-height: 2.75rem;

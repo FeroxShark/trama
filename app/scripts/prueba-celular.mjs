@@ -553,6 +553,13 @@ try {
           c = await a.en(chicos, DEDO);
           ok(c.length === 0, `${ancho}: en ${nombre} todo lo que se toca mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
           await a.foto(`${ancho}-${nombre}`);
+          if (nombre === "ramas") {
+            ok(await a.tocar(".pn-mas-btn"), `${ancho}: toque en el menú de una rama`);
+            ok(await a.hasta(() => !!document.querySelector(".pn-mas-lista"), "menú de Ramas"), `${ancho}: abre el menú de Ramas`);
+            ok(await a.tocar(".pn-main .migas .lado"), `${ancho}: toque en volver con el menú abierto`);
+            ok(await a.hasta(() => !document.querySelector(".pn-mas-lista"), "menú de Ramas cerrado"), `${ancho}: cierra el menú de Ramas`);
+            ok(await a.en(() => !!document.querySelector(".pn-main") && document.querySelector(".app").hasAttribute("data-oculta")), `${ancho}: sigue en Ramas (el toque sólo cerró el menú)`);
+          }
           if (nombre === "tablero") {
             // El Tablero abre en "Te esperan" (prueba-pendientes.mjs prueba esa vista); el kanban es la pestaña "Todo".
             ok(await a.tocar(".pd .tb-vistas button", "Todo"), `${ancho}: toque en la pestaña Todo`);
