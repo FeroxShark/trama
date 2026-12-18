@@ -1,10 +1,10 @@
 // El fondo del celular, la parte pura (sin DOM: la prueba `tests/fondo-celular.test.ts`): qué se puede elegir, cómo se guarda y la
 // cuenta que deja una foto lista (chica, desenfocada y con la luz acotada). Lo que toca la página va en src/fondo.ts.
 
-/** Los fondos incluidos (degradés de src/fondo.css, con los colores del tema). Los mismos ids que el script de index.html. */
+/** Los fondos incluidos (degradés de src/fondo-celular.css, con los colores del tema). Los mismos ids que el script de index.html. */
 export const FONDOS = ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque"] as const;
 export const FONDO_FOTO = "foto";
-/** Cuánto deja ver el panel: los tintes están en src/fondo.css. */
+/** Cuánto deja ver el panel: los tintes están en src/fondo-celular.css. */
 export const PASOS = ["poca", "media", "mucha"] as const;
 
 export type FondoIncluido = (typeof FONDOS)[number];

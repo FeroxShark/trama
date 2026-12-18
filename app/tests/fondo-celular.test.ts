@@ -64,7 +64,7 @@ test("index.html conoce los mismos fondos, y en vivo no se desenfoca nada", () =
   const ids = html.match(/\[("aurora"[^\]]+)\]\.indexOf/);
   assert.deepEqual(JSON.parse(`[${ids?.[1]}]`), [...FONDOS, FONDO_FOTO]);
   assert.ok(html.includes('localStorage.getItem("trama.fondo")'));
-  const css = leer("src", "fondo.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = leer("src", "fondo-celular.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /backdrop-filter|[^-]filter:|blur\(/);
   for (const id of FONDOS) assert.ok(css.includes(`[data-fondo="${id}"]`), id);
 });

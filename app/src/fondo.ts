@@ -1,5 +1,5 @@
 // El fondo del celular: en un navegador no hay escritorio detrás de la ventana, así que la persona elige qué se ve a través de los
-// paneles. Una sola capa fija (`#fondo-app`, fuera de React) y la página pasa a `data-vidrio="si"` con los tintes de src/fondo.css:
+// paneles. Una sola capa fija (`#fondo-app`, fuera de React) y la página pasa a `data-vidrio="si"` con los tintes de src/fondo-celular.css:
 // ni un `backdrop-filter`, ni un `filter`. La elección es de este dispositivo (localStorage) y la foto, ya achicada y desenfocada,
 // también (IndexedDB, src/fondo-foto.ts): nada de esto viaja al motor. El script de index.html la pone antes del primer pintado.
 import { CLAVE_FONDO, FONDO_FOTO, leerEleccion, SIN_FONDO, type Eleccion } from "./fondo-puro";

@@ -19,7 +19,7 @@ import "./barra/celular-lista.css";
 import "./hilo/celular-chat.css";
 import "./paneles/celular-paneles.css";
 import "./movimiento-estilos.css";
-import "./fondo.css";
+import "./fondo-celular.css";
 import { fondoListo } from "./fondo";
 import { MODO } from "./modo";
 import { traerVuelta } from "./volver";
