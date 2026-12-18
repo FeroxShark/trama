@@ -4,6 +4,8 @@
 // el celular: AjustesEditar.tsx. El modelo con que se dicta (Handy) también se guarda al elegir (preferencias.json).
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { elegirApariencia } from "../apariencia";
+import { fondoDisponible } from "../fondo";
+import { AjustesFondo } from "./AjustesFondo";
 import { VERSION } from "../datos/contrato";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
 import { fuente } from "../datos/fuente";
@@ -81,6 +83,7 @@ function Apariencia() {
   return (
     <>
       <AjustesTema Dato={Dato} />
+      {fondoDisponible ? <AjustesFondo Dato={Dato} /> : null}
       {vidrioSoportado ? (
         <DatoConTexto nombre="ajustes.vidrio" que={vidrioEnWindows ? "ajustes.vidrioQueWindows" : "ajustes.vidrioQue"} icono={<IcApariencia {...ICONO} />}>
           <div className="pn-sel">

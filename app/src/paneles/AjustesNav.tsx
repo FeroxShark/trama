@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { ArrowLeft, BookOpen, Braces, ChevronRight, Cpu, Download, FolderOpen, Gauge, HardDrive, Lock, Plug, Search, Smartphone, SlidersHorizontal, SquareTerminal, UserRound, X, type LucideIcon } from "lucide-react";
 import { useAngosto, useAtras } from "../angosto";
 import { carcasa, carcasaActualiza } from "../carcasa";
+import { fondoDisponible } from "../fondo";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { t, type Clave, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -77,7 +78,7 @@ function Buscador({ presentes }: { presentes: ReturnType<typeof presentesDe> }) 
   const [cursor, setCursor] = useState(0);
   const campo = useRef<HTMLInputElement>(null);
   const lista = useId();
-  const res: Resultado[] = q.trim() ? buscar(q, t as (k: ClaveSola) => string, (c) => t(TEXTOS[c].nombre), (c, item) => hay(c, presentes) && (!item.soloWindows || carcasaActualiza !== null)) : [];
+  const res: Resultado[] = q.trim() ? buscar(q, t as (k: ClaveSola) => string, (c) => t(TEXTOS[c].nombre), (c, item) => hay(c, presentes) && (!item.soloWindows || carcasaActualiza !== null) && (!item.soloNavegador || fondoDisponible)) : [];
   const abierto = foco && q.trim() !== "";
   const actual = Math.min(cursor, Math.max(res.length - 1, 0));
 

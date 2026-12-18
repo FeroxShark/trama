@@ -1,0 +1,207 @@
+/* El fondo elegido en el navegador del teléfono (src/fondo.ts): `<html data-fondo data-fondo-paso data-fondo-luz data-vidrio="si">`.
+   Una capa quieta detrás de todo y los paneles con los tintes del vidrio. Nada acá se calcula en cada cuadro: sin `backdrop-filter`
+   ni `filter`; la foto ya viene desenfocada. Sin fondo elegido no hay atributo, ni capa, ni regla que aplique. Se importa al final. */
+
+/* --- La capa: fija, en su propia textura, así ni el arrastre ni el scroll la vuelven a pintar. */
+#fondo-app {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: var(--fondo-dibujo) center / cover no-repeat;
+  contain: strict;
+  pointer-events: none;
+  will-change: transform;
+}
+html[data-fondo][data-vidrio][data-tema] {
+  background: var(--fondo);
+}
+
+/* --- Los fondos incluidos: los colores del tema, con el acento siempre presente, sobre su fondo. */
+:root[data-fondo],
+[data-fondo-muestra] {
+  --f-acento: color-mix(in srgb, var(--acento) var(--f-tinta), var(--fondo));
+  --f-agua: color-mix(in srgb, var(--ok) var(--f-tinta), var(--fondo));
+  --f-violeta: color-mix(in srgb, var(--probar) var(--f-tinta), var(--fondo));
+  --f-rosa: color-mix(in srgb, var(--rosa) var(--f-tinta), var(--fondo));
+  --f-naranja: color-mix(in srgb, var(--carpeta) var(--f-tinta), var(--fondo));
+  --f-verde: color-mix(in srgb, var(--fam-sonnet) var(--f-tinta), var(--fondo));
+  --f-tinta: 42%;
+}
+:root[data-fondo-luz="claro"],
+[data-tema="claro"] [data-fondo-muestra] {
+  --f-tinta: 34%;
+}
+:root[data-fondo="aurora"],
+[data-fondo-muestra="aurora"] {
+  --fondo-dibujo: radial-gradient(90% 45% at 12% 8%, var(--f-acento), transparent), radial-gradient(95% 45% at 100% 45%, var(--f-agua), transparent),
+    radial-gradient(90% 40% at 10% 95%, var(--f-violeta), transparent);
+}
+:root[data-fondo="horizonte"],
+[data-fondo-muestra="horizonte"] {
+  --fondo-dibujo: linear-gradient(to bottom, var(--fondo) 5%, var(--f-acento) 62%, var(--fondo) 63%, var(--f-acento) 130%);
+}
+:root[data-fondo="marea"],
+[data-fondo-muestra="marea"] {
+  --fondo-dibujo: radial-gradient(140% 60% at 50% 110%, var(--f-agua), transparent), radial-gradient(110% 45% at 85% 0%, var(--f-acento), transparent);
+}
+:root[data-fondo="crepusculo"],
+[data-fondo-muestra="crepusculo"] {
+  --fondo-dibujo: linear-gradient(165deg, var(--f-acento), var(--f-violeta) 45%, var(--f-rosa) 80%, var(--f-naranja));
+}
+:root[data-fondo="brasa"],
+[data-fondo-muestra="brasa"] {
+  --fondo-dibujo: radial-gradient(120% 55% at 90% 100%, var(--f-naranja), transparent), radial-gradient(90% 45% at 0% 55%, var(--f-rosa), transparent),
+    radial-gradient(80% 30% at 80% 0%, var(--f-acento), transparent);
+}
+:root[data-fondo="bosque"],
+[data-fondo-muestra="bosque"] {
+  --fondo-dibujo: linear-gradient(200deg, var(--f-verde), transparent 55%), radial-gradient(130% 50% at 20% 100%, var(--f-agua), transparent),
+    radial-gradient(80% 40% at 0% 30%, var(--f-acento), transparent);
+}
+
+/* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. */
+:root[data-fondo] {
+  --f-panel: 70%;
+  --f-centro: 74%;
+  --f-tarjeta: 62%;
+  --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) var(--f-centro), transparent);
+  --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 97%, transparent);
+  --lienzo: transparent;
+  /* Lo que flota encima de texto queda sólido y sin desenfoque en vivo. */
+  --popover-fondo: var(--vidrio-opaco);
+  --popover-fondo-tit: var(--vidrio-opaco);
+  --popover-tip-fondo: var(--vidrio-opaco);
+  --popover-desenfoque: none;
+}
+:root[data-fondo][data-fondo-paso="poca"] {
+  --f-panel: 84%;
+  --f-centro: 86%;
+  --f-tarjeta: 78%;
+}
+:root[data-fondo][data-fondo-paso="mucha"] {
+  --f-panel: 52%;
+  --f-centro: 58%;
+  --f-tarjeta: 46%;
+}
+
+/* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas; el texto más tenue sube un escalón porque atrás ya no hay un
+   color liso. */
+:root[data-fondo] :is(.barra-cuerpo, .hilo) {
+  --capa-card: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
+  --capa-input: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
+  --capa-tile: color-mix(in srgb, var(--sup-2) var(--f-tarjeta), transparent);
+  --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
+}
+:root[data-fondo] .barra-cuerpo {
+  background: var(--tinte-panel);
+}
+:root[data-fondo] .app:not([data-acople]) .hilo {
+  background: var(--tinte-panel-centro);
+}
+:root[data-fondo] .lista .pliegue[data-abierto] {
+  background: var(--tinte-panel-fijo);
+}
+@media (max-width: 35rem) {
+  /* La cabecera y el pie no tapan nada que se desplace (cada uno tiene su fila): les alcanza el tinte del panel y su línea. */
+  :root[data-fondo] .app .hilo > .migas,
+  :root[data-fondo] .riel-nav-celular {
+    background: transparent;
+  }
+  :root[data-fondo] .riel-nav-celular::before {
+    content: none;
+  }
+}
+
+/* «Reducir transparencia» del sistema: el fondo asoma apenas. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-fondo][data-fondo-paso] {
+    --f-panel: 94%;
+    --f-centro: 95%;
+    --f-tarjeta: 94%;
+  }
+}
+
+/* --- Ajustes > Apariencia: las miniaturas y el control de transparencia. */
+.fondo-ops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-3) var(--esp-2);
+  max-width: 26rem;
+}
+.pn-dato .pn-val .fondo-op {
+  display: flex;
+  min-width: 0;
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--apagado);
+  font: inherit;
+  font-size: var(--letra-3);
+  line-height: 1.25;
+  text-align: center;
+}
+.fondo-mini {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  place-items: center;
+  border-radius: var(--r-md);
+  background: var(--fondo-dibujo, none) center / cover no-repeat var(--fondo);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+}
+.fondo-op[aria-checked="true"] {
+  color: var(--texto);
+  font-weight: 600;
+}
+.fondo-op[aria-checked="true"] .fondo-mini {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.fondo-op:active .fondo-mini {
+  scale: 0.97;
+}
+/* La tilde: la elegida no se distingue sólo por el color. */
+.fondo-tilde {
+  position: absolute;
+  right: var(--esp-1-5);
+  bottom: var(--esp-1-5);
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.fondo-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  margin-top: var(--esp-3);
+}
+.fondo-nota {
+  margin: 0;
+  flex: 1 1 12rem;
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+.fondo-nota[role="alert"] {
+  flex-basis: 100%;
+  color: var(--fallo-texto);
+}
+.pn-dato:has(> .pn-val > .fondo-ops) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-3);
+}
+.pn-dato:has(> .pn-val > .fondo-ops) > .pn-val {
+  text-align: start;
+  white-space: normal;
+}

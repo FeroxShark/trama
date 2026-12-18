@@ -19,6 +19,8 @@ import "./barra/celular-lista.css";
 import "./hilo/celular-chat.css";
 import "./paneles/celular-paneles.css";
 import "./movimiento-estilos.css";
+import "./fondo.css";
+import { fondoListo } from "./fondo";
 import { MODO } from "./modo";
 import { traerVuelta } from "./volver";
 
@@ -45,4 +47,4 @@ const pintar = () =>
 // Tras el reinicio que pidió el usuario (o una recarga en el celular) arranca como estaba: se espera, apenas, a saber cómo.
 // Antes, los modelos de modelos.json (Gemini, Ollama, el líder por defecto): los selectores se arman con ellos y después se mantienen vivos (modelos-vivos.ts).
 const vuelta = MODO.cartel === null ? traerVuelta() : null;
-void (MODO.cartel === null ? Promise.all([arrancarModelosVivos(), pedirDueno()]) : Promise.resolve()).then(() => (vuelta ? vuelta.then(pintar) : pintar()));
+void (MODO.cartel === null ? Promise.all([arrancarModelosVivos(), pedirDueno(), fondoListo()]) : Promise.resolve()).then(() => (vuelta ? vuelta.then(pintar) : pintar()));

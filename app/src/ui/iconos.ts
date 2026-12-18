@@ -17,6 +17,7 @@ export {
   Folder as IcCarpeta,
   GitBranch as IcRama,
   Heart as IcTiernos,
+  Image as IcImagen,
   Keyboard as IcAtajos,
   Languages as IcIdioma,
   KeyRound as IcCuentas,

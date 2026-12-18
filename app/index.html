@@ -93,6 +93,50 @@
             root.appendChild(fondo);
           }
         }
+        // El fondo elegido en el navegador del teléfono (src/fondo.ts): la capa, los tintes y, si es una foto, su lectura arrancan acá,
+        // antes del primer pintado. En la ventana de la PC no existe. Los ids y la base tienen que coincidir con src/fondo-puro.ts y src/fondo-foto.ts.
+        if (!/\bElectron\//.test(navigator.userAgent)) {
+          var f = null;
+          try { f = JSON.parse(localStorage.getItem("trama.fondo")); } catch (e) {}
+          if (f && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
+            var luz = t === "claro" || (t === "mio" && st.colorScheme === "light") ? "claro" : "oscuro";
+            root.setAttribute("data-fondo", f.id);
+            root.setAttribute("data-fondo-paso", ["poca", "media", "mucha"].indexOf(f.paso) >= 0 ? f.paso : "media");
+            root.setAttribute("data-fondo-luz", luz);
+            root.setAttribute("data-vidrio", "si");
+            var capa = document.createElement("div");
+            capa.id = "fondo-app";
+            capa.setAttribute("aria-hidden", "true");
+            root.appendChild(capa);
+            if (f.id === "foto") {
+              window.__fondo = new Promise(function (listo) {
+                var nada = function () { listo(null); };
+                try {
+                  var p = indexedDB.open("trama-fondo", 1);
+                  p.onupgradeneeded = function () { p.result.createObjectStore("foto"); };
+                  p.onerror = nada;
+                  p.onsuccess = function () {
+                    var g = p.result.transaction("foto").objectStore("foto").get("actual");
+                    g.onerror = nada;
+                    g.onsuccess = function () {
+                      p.result.close();
+                      var x = g.result;
+                      if (!x || !x.oscuro || !x.claro) return nada();
+                      var url = { oscuro: URL.createObjectURL(x.oscuro), claro: URL.createObjectURL(x.claro) };
+                      // Decodificada antes de ponerla: aparece entera, no a medias.
+                      var i = new Image();
+                      i.onload = i.onerror = function () {
+                        capa.style.backgroundImage = 'url("' + url[luz] + '")';
+                        listo(url);
+                      };
+                      i.src = url[luz];
+                    };
+                  };
+                } catch (e) { nada(); }
+              });
+            }
+          }
+        }
       })();
     </script>
     <style>
@@ -101,6 +145,8 @@
       html[data-tema="mio"], html[data-tema="mio"] body { background: var(--fondo, #08080a); }
       /* Ventana transparente: nada de fondo liso antes del primer pintado (el tinte de los paneles lo pone el CSS de la piel). */
       html[data-vidrio="si"][data-tema], html[data-vidrio="si"][data-tema] body { background: transparent; }
+      html[data-fondo][data-vidrio][data-tema] { background: var(--fondo, #08080a); }
+      html[data-fondo][data-fondo-luz="claro"][data-tema] { background: var(--fondo, #e9ecf1); }
     </style>
   </head>
   <body>
