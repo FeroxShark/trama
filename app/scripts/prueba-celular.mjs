@@ -896,6 +896,33 @@ try {
       ok(await a.tocar('.pie button[data-panel="tablero"]'), "arrastre: toque en el Tablero");
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".pn-main"), "panel"), "arrastre: el panel se abre");
       await espera(500);
+      await a.tocar(".pd .tb-vistas button", "Todo");
+      await a.hasta(() => !!document.querySelector(".tb-buscar input"), "buscar del Tablero");
+      await a.tocar(".tb-mas-alta");
+      await a.hasta(() => !!document.querySelector(".tb-alta input"), "alta del Tablero");
+      for (const sel of [".tb-buscar input", ".tb-alta input"]) {
+        await a.en((sel) => document.querySelector(sel).focus(), sel);
+        await a.cdp("Input.insertText", { text: "texto para ubicar el cursor" });
+        const cursor = await a.en((sel) => {
+          const el = document.querySelector(sel);
+          el.setSelectionRange(el.value.length, el.value.length);
+          const r = el.getBoundingClientRect();
+          const x = Math.round(r.left + 12);
+          const y = Math.round(r.top + r.height / 2);
+          return { x, y, campo: document.elementFromPoint(x, y) === el };
+        }, sel);
+        await a.tocarEn(cursor.x, cursor.y);
+        ok(cursor.campo && await a.en((sel) => {
+          const el = document.querySelector(sel);
+          return document.activeElement === el && el.selectionStart < el.value.length;
+        }, sel), `Tablero: se puede ubicar el cursor con el dedo en ${sel}`);
+        await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 2 });
+        await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 2 });
+        await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace" });
+        await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace" });
+      }
+      await a.tocar(".tb-mas-alta");
+      await a.tocar(".pd .tb-vistas button", "Te esperan");
       await a.arrastrar({ x: 60, y: 600, dx: 280, pasos: 6, cada: 12 });
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !document.querySelector(".pn-main"), "lista"), "arrastre: en un panel, deslizar a la derecha vuelve a la lista");
       await espera(400);
