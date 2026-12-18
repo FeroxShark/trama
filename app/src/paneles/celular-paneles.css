@@ -2,10 +2,13 @@
    Regla de todo el celular (la misma de barra/celular-lista.css): lo DIBUJADO mide 36 px (32 en lo más chico) y el dedo llega a 44 con un
    `::after` transparente, sin que dos zonas se pisen (entre un control y el siguiente van 8 px). Se importa después de todo lo demás. */
 @media (max-width: 35rem) {
-  .pn-main {
-    --orilla: var(--esp-3); /* el margen de la pantalla: el mismo que la lista de chats */
+  :root {
+    --cab-alto: 3.25rem; /* la cabecera de todos los paneles: flecha, título y botón del panel, en la misma línea */
     --dibujo: 2.25rem; /* alto de lo que se ve */
     --dedo: 2.75rem; /* alto de lo que se toca */
+  }
+  .pn-main {
+    --orilla: var(--esp-3); /* el margen de la pantalla: el mismo que la lista de chats */
   }
 
   /* --- Tablero: dos filas de controles --------------------------------------------------------------------------------------------
@@ -276,5 +279,73 @@
   .pn-main .tb-plegada > svg {
     order: 2;
     margin-left: auto;
+  }
+
+  /* --- Cabeceras de todos los paneles --------------------------------------------------------------------------------------------
+     Misma altura (52 px), la flecha a la izquierda y el botón del panel a la derecha con la misma caja de 36 (el dedo llega a 44),
+     y el título en la misma línea y con el mismo cuerpo: Tablero, Estadísticas, Misión y Contexto (`.migas`, `.cp-cab`) y el detalle de
+     Ajustes (`.aj-volver`, que ahí hace de cabecera). El botón del panel (`.ctx-boton`, fijo arriba a la derecha) se centra en esa altura. */
+  .pn-main > .migas,
+  .cp-cab.cp-cab,
+  .pn-ajustes .aj-volver {
+    box-sizing: border-box;
+    height: var(--cab-alto);
+    min-height: 0;
+    align-items: center;
+    gap: var(--esp-2);
+    padding: 0 calc(var(--esp-1) + var(--dibujo) + var(--esp-2)) 0 var(--esp-1);
+    border-bottom: 1px solid var(--capa-div);
+  }
+  .pn-main > .migas :is(.lado, .pn-volver),
+  .cp-cab.cp-cab :is(.cp-ico, .lado) {
+    position: relative;
+    width: var(--dibujo);
+    height: var(--dibujo);
+    border-radius: var(--r-sm);
+    color: var(--texto);
+  }
+  .pn-main > .migas .lado::after,
+  .cp-cab.cp-cab :is(.cp-ico, .lado)::after {
+    position: absolute;
+    inset: -0.25rem;
+    content: "";
+  }
+  .pn-main > .migas .ruta b,
+  .cp-cab.cp-cab b,
+  .pn-ajustes .aj-volver {
+    color: var(--texto);
+    font-size: var(--letra-7);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  /* En Ajustes la flecha es un ícono dentro del texto: se le da la misma caja de 36 que a las demás. */
+  .pn-ajustes .aj-volver {
+    gap: 0;
+  }
+  .pn-ajustes .aj-volver > svg {
+    box-sizing: content-box;
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    margin-right: var(--esp-2);
+    padding: calc((var(--dibujo) - 1.125rem) / 2);
+  }
+  .app:is([data-panel], [data-consumo="solo"]) > .ctx-boton {
+    top: calc(var(--franja-titulo, 0px) + (var(--cab-alto) - var(--dibujo)) / 2);
+    right: var(--esp-1);
+    width: var(--dibujo);
+    height: var(--dibujo);
+    margin: 0;
+    border-radius: var(--r-sm);
+  }
+  .app:is([data-panel], [data-consumo="solo"]) > .ctx-boton::after {
+    position: absolute;
+    inset: -0.25rem;
+    content: "";
+  }
+  /* Abierto o cerrado, la misma caja y sin fondo: lo abierto se dice con el color del ícono, no con un cuadro de más. */
+  .app:is([data-panel], [data-consumo="solo"]) > .ctx-boton[aria-pressed="true"] {
+    background: transparent;
+    color: var(--acento);
   }
 }
