@@ -348,4 +348,107 @@
     background: transparent;
     color: var(--acento);
   }
+
+  /* --- Ajustes ---------------------------------------------------------------------------------------------------------------
+     Botones, selectores y campos de 36 px dibujados (el dedo llega a 44 con el `::after` de los botones; los campos tienen su propio aire).
+     La fila de un ajuste centra el nombre sobre el control y no sobre todo lo que baja debajo de él. */
+  .pn-ajustes :is(.btn2, .ui-btn, .pbtn) {
+    position: relative;
+    height: var(--dibujo);
+    min-height: 0;
+    border-radius: var(--r-sm);
+    font-size: var(--letra-5);
+  }
+  .pn-ajustes :is(.btn2, .ui-btn, .pbtn)::after {
+    position: absolute;
+    inset: -0.25rem 0;
+    content: "";
+  }
+  .pn-ajustes .pn-campo {
+    height: var(--dibujo);
+    border-radius: var(--r-sm);
+    font-size: var(--letra-5);
+  }
+  .pn-ajustes .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) {
+    align-items: flex-start;
+  }
+  .pn-ajustes .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) > .pn-dato-id {
+    min-height: var(--dibujo);
+  }
+  /* Un ajuste cuyo control es un selector: el nombre arriba y el selector debajo, a todo el ancho y a su misma izquierda. */
+  .pn-ajustes .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)):has(> .pn-val .pbtn) > .pn-val {
+    flex: 1 1 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+  .pn-ajustes .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)):has(> .pn-val .pbtn) .pn-sel {
+    justify-content: flex-start;
+  }
+  /* «Cómo funciona» y la pastilla de estado, con aire antes del primer ajuste («Líder»). */
+  .pn-ajustes .aj-raiz .mdl-cab {
+    min-height: var(--dibujo);
+    margin-bottom: var(--esp-2);
+  }
+  .pn-ajustes .aj-raiz .mdl-cab + .pn-dato {
+    border-top-color: var(--capa-div);
+  }
+
+  /* La lista de modelos para workers: el nombre arriba y, debajo y a su misma izquierda, «≈ 58» con su barra. Antes el número y la
+     barra quedaban sueltos contra el borde derecho, lejos del modelo al que hablan. */
+  .pn-ajustes .aj-raiz .wk-fila {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: var(--esp-1) var(--esp-3);
+    min-height: 0;
+    padding: var(--esp-2) 0;
+  }
+  .pn-ajustes .aj-raiz .wk-fila > .ui-sw {
+    align-self: center;
+    grid-row: 1 / span 2;
+  }
+  .pn-ajustes .aj-raiz .wk-datos {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .pn-ajustes .aj-raiz .wk-nombre {
+    font-size: var(--letra-6);
+    line-height: 1.5rem;
+  }
+  .pn-ajustes .aj-raiz .wk-q {
+    grid-column: 2;
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--esp-2);
+  }
+  .pn-ajustes .aj-raiz .wk-q > .wk-aprox {
+    order: 1;
+    width: 0.75rem;
+    text-align: center;
+  }
+  .pn-ajustes .aj-raiz .wk-q > .wk-num {
+    order: 2;
+    width: 3.5rem;
+    height: var(--dibujo);
+    padding: 0 var(--esp-1);
+    text-align: center;
+  }
+  .pn-ajustes .aj-raiz .wk-q > .wk-barra {
+    order: 3;
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+  .pn-ajustes .aj-raiz .wk-q > .wk-est {
+    min-width: 0;
+    text-align: left;
+  }
+  .pn-ajustes .aj-raiz .wk-plan {
+    grid-column: 2;
+    text-align: left;
+  }
+  .pn-ajustes .aj-raiz .wk-pie {
+    grid-column: 2;
+  }
 }
