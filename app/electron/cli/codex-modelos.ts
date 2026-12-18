@@ -1,7 +1,7 @@
 // Modelos de Codex (ChatGPT) leídos del caché local que deja el CLI `codex` (`$CODEX_HOME/models_cache.json` o
 // `~/.codex/models_cache.json`; `%USERPROFILE%\.codex\models_cache.json` en Windows). Puro y tolerante: ante un
 // archivo ausente, vacío o roto devuelve el catálogo de respaldo sin tirar ni asumir que `codex` esté instalado.
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { caminoDe, homeDe, plataformaActual, type Plataforma } from "../rutas.ts";
 
 /** Ventana de contexto por defecto cuando el caché no la informa. */
@@ -208,6 +208,8 @@ export function parsearCodexCache(texto: string): CodexModelo[] | null {
   return salida.length ? salida : null;
 }
 
+const MEMO_CATALOGO = new Map<string, CodexModelo[]>();
+
 /** Lee `models_cache.json` (tolerante: nunca tira) y dice si usó el caché o el respaldo de siempre. */
 export function leerCatalogoCodex(opc?: string | OpcionesCodexCache): { modelos: CodexModelo[]; fallback: boolean; ruta: string } {
   const o: OpcionesCodexCache = typeof opc === "string" ? { ruta: opc } : (opc ?? {});
@@ -216,8 +218,27 @@ export function leerCatalogoCodex(opc?: string | OpcionesCodexCache): { modelos:
   const ruta = o.ruta ?? rutaCodexCache(env, o.home, plat);
   const leer = o.leer ?? ((r: string) => readFileSync(r, "utf8"));
   try {
+    // `reparto` pregunta por el catálogo muchas veces por corrida y el archivo pesa ~600 KB (4 s de CPU en total): con la lectura de
+    // siempre se parsea una sola vez mientras no cambien el tamaño ni la hora del archivo. Un `leer` inyectado (tests) no se memoriza.
+    let marca: string | null = null;
+    if (!o.leer) {
+      try {
+        const st = statSync(ruta);
+        marca = `${ruta}\0${st.size}\0${st.mtimeMs}`;
+      } catch {
+        marca = null;
+      }
+      const previo = marca !== null ? MEMO_CATALOGO.get(marca) : undefined;
+      if (previo) return { modelos: previo.map(clonar), fallback: false, ruta };
+    }
     const ms = parsearCodexCache(leer(ruta));
-    if (ms && ms.length) return { modelos: ms, fallback: false, ruta };
+    if (ms && ms.length) {
+      if (marca !== null) {
+        if (MEMO_CATALOGO.size > 8) MEMO_CATALOGO.clear();
+        MEMO_CATALOGO.set(marca, ms.map(clonar));
+      }
+      return { modelos: ms, fallback: false, ruta };
+    }
   } catch {
     /* archivo ausente o ilegible: va el respaldo */
   }

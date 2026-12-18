@@ -401,3 +401,17 @@ testPosix("pa --modelos --json lista codex:gpt-6.2-sol con caché y usa respaldo
   assert.ok("codex:gpt-6.1-sol-high" in j2.inteligencia);
   assert.ok(!Object.keys(j2.inteligencia).some((k) => k.includes("gpt-6.2-astra")));
 });
+
+test("leerCatalogoCodex: la lectura de siempre se memoriza por tamaño y hora del archivo, y no se contamina entre llamadas", () => {
+  const ruta = path.join(tmp, "memo-cache.json");
+  const cat = (slugs: string[]) => JSON.stringify({ models: slugs.map((slug) => ({ slug, visibility: "list", supported_reasoning_levels: ["low", "high"] })) });
+  writeFileSync(ruta, cat(["gpt-9-sol"]));
+  const a = leerCatalogoCodex(ruta);
+  assert.deepEqual(a.modelos.map((m) => m.slug), ["gpt-9-sol"]);
+  a.modelos[0]!.efforts.push("inventado"); // quien lo muta no ensucia la próxima lectura
+  const b = leerCatalogoCodex(ruta);
+  assert.deepEqual(b.modelos[0]!.efforts, ["low", "high"]);
+  // si el archivo cambia (otro tamaño), se vuelve a leer sin esperar nada
+  writeFileSync(ruta, cat(["gpt-9-sol", "gpt-9-luna"]));
+  assert.deepEqual(leerCatalogoCodex(ruta).modelos.map((m) => m.slug), ["gpt-9-sol", "gpt-9-luna"]);
+});
