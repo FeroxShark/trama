@@ -250,7 +250,7 @@ export function HaceChat({ sid, modelo, effort, piensa = false, error }: { sid: 
   const pensando = usePensando(sid);
   const paralelas = useParalelas(sid);
   // Vive acá, no en la tarjeta: quien lo abrió lo sigue viendo abierto en el próximo turno.
-  const [abierto, setAbierto] = useState((MODO.captura === "lider-trabajando" && MODO.variante === "detalle") || (MODO.captura === "lider-gemini" && MODO.variante === "abierta"));
+  const [abierto, setAbierto] = useState((MODO.captura === "lider-trabajando" && MODO.variante === "detalle") || (MODO.captura === "lider-gemini" && MODO.variante?.startsWith("abierta") === true));
   // Lo último que se pintó, para que la tarjeta se pliegue al terminar el turno en vez de desaparecer de golpe.
   const ultima = useRef<ComponentProps<typeof Actividad> | null>(null);
   const [saliendo, setSaliendo] = useState(false);

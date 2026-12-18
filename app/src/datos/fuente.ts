@@ -1698,7 +1698,7 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     ev({ tipo: "resultado", id: "tg2", texto: "src/cauce/indice.ts:41:export function armarIndice(cauces: Cauce[]) {", error: false });
     paso("g3", "**Leyendo el código**\nLa función no filtra los cauces vacíos: leo el archivo entero para ver el contexto antes de editar.", "", "Read", { file_path: "src/cauce/indice.ts" }, "tg3", "src/cauce/indice.ts");
     // `HILOS_VARIANTE=abierta`: la tarjeta desplegada con una lista larga (más de lo que entra), para ver su único scroll y su degradado.
-    if (MODO.variante === "abierta") {
+    if (MODO.variante?.startsWith("abierta")) {
       for (let i = 4; i <= 12; i++)
         paso(`g${i}`, "", "", "Bash", { command: `npm test -- caso${i}`, description: `Corre el caso ${i} de los tests y mira por qué se corta el renglón de abajo` }, `tg${i}`, `npm test -- caso${i}`);
     }

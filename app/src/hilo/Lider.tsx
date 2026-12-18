@@ -960,6 +960,15 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     return () => ro.disconnect();
   }, [seg]);
 
+  // Sólo capturas (`lider-gemini` con `HILOS_VARIANTE=abierta-arriba`): el chat desplazado un poco hacia arriba, con la tarjeta abierta.
+  useEffect(() => {
+    if (MODO.captura !== "lider-gemini" || MODO.variante !== "abierta-arriba") return;
+    const id = setTimeout(() => {
+      if (zona.current) zona.current.scrollTop -= 160;
+    }, 700);
+    return () => clearTimeout(id);
+  }, []);
+
   // --- La caja ---
 
   const escribir = (v: string, c = v.length) => {

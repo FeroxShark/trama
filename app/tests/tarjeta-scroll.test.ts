@@ -14,5 +14,5 @@ test("tarjeta de actividad desplegada: un solo scroll (la lista o el cuerpo, nun
 
 test("tarjeta desplegada: el degradado sigue al scroll y la superficie es casi sólida para el fondo nítido", () => {
   assert.match(css, /animation-timeline:\s*scroll\(self\)/);
-  assert.match(regla(".caja-zona > .tv[data-abierto] > div:first-child"), /--tinte-panel-fijo/);
+  assert.match(regla(".caja-zona > .tv[data-abierto] > div:first-child"), /color-mix\(in srgb, var\(--cristal\) 84%, transparent\)/);
 });

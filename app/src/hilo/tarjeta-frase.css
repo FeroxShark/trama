@@ -530,12 +530,13 @@
   color: var(--texto-5);
 }
 /* Desplegada, la tarjeta tiene UN solo scroll: el de la lista de progreso (`.tv-lt`) si hay, o el del cuerpo si no. Nunca uno dentro del otro.
-   Con el fondo nítido (modo sin desenfoque) el texto no se apoya en lo de atrás: el cuerpo lleva el tinte casi sólido del panel. */
+   Con el fondo nítido (modo sin desenfoque) el texto necesita un piso: el tinte del cristal con algo más de cuerpo que la cápsula, sin llegar
+   a ser un bloque opaco (la transparencia general no cambia). */
 .caja-zona > .tv[data-abierto] > div:first-child {
-  background: var(--tinte-panel-fijo);
+  background: color-mix(in srgb, var(--cristal) 84%, transparent);
 }
 .caja-zona > .tv[data-abierto] .tv-cuerpo {
-  max-height: min(calc(var(--alto-actividad) * 1.5), 40vh);
+  height: min(var(--alto-actividad), 32vh);
   padding: var(--esp-1) var(--esp-3) var(--esp-3);
   overflow: hidden;
   overscroll-behavior: contain;
