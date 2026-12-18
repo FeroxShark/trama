@@ -2388,6 +2388,7 @@ function fechaMarcas(state: string): number | null {
 /** ¿Una lectura del grupo posterior a la marca, con lugar en todas sus ventanas, la borra? (cupo-marca.ts) */
 function ganaLaLectura(d: Obj, g: Obj, clave: string, m: Marca, state: string): boolean {
   const fijos = parseIso(get(d, "leido"));
+  if (E.REPARTO_MARCA_FIRME === "1") return false; // pa acaba de chocar: una lectura que no se enteró no vale en este pedido
   const l = g._lectura ?? { hora: E.REPARTO_CUPOS_FIJOS && fijos ? fijos.getTime() : null, ventanas: get(g, "ventanas", []) || [] };
   if (!vencidaPorLectura(m, l, fechaMarcas(state))) return false;
   BORRADAS.set(clave, m);

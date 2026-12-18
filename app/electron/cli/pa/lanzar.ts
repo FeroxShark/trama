@@ -54,7 +54,7 @@ import {
 } from "./resultado-lanzar.ts";
 import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { verificarBrief } from "./objetivo.ts";
-import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar } from "./procesos-corrida.ts";
+import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar, avisoServicios, serviciosDeCorrida } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
@@ -220,6 +220,10 @@ export interface Lanzamiento {
   eventoInicio: boolean;
   /** Cortó por cupo del plan (Codex): `medir` no lo cuenta como fallo del modelo (la fila queda sin `is_error`). */
   cupoCorte?: boolean;
+  /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
+  matado?: boolean;
+  /** La tarea sin la nota de «ya está empezada» (continuar.ts), para no apilar notas si se corta otra vez. */
+  tareaEntera?: string;
   /** Por qué Qwen 4 no levantó ya admitido (lo pone `ejecutarOtro`; `relanzarPorCupo` pasa la corrida a Claude). */
   qwen4Caido?: string;
   /** Ya se relanzó con Claude por Qwen 4: no se repite en la misma corrida. */
@@ -1117,6 +1121,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   const matar = () => {
     if (matado) return;
     matado = true;
+    l.matado = true;
     if (l.hijo) {
       try {
         matarArbol(l.hijo, "SIGTERM", { plat: pa.plat });
@@ -1164,14 +1169,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     }
   };
 
-  let topeTurnos = false;
-  const salir = async (rc: number) => {
-    if (escuchar) {
-      process.off("SIGTERM", matar);
-      process.off("SIGINT", matar);
-    }
-    o.senal?.removeEventListener("abort", matar);
-    await guardarCambios();
+  const bajarRestos = async () => {
     // Lo que el worker dejó corriendo (un servidor de prueba, un script de espera) se baja si está en el cgroup de pa; lo que no se
     // puede bajar se avisa (procesos-corrida.ts). Nunca rompe a pa.
     try {
@@ -1184,9 +1182,21 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         io.err(avisoBajados(c.ts, bajados));
         io.err(avisoQuedaron(c.ts, procesosDeCorrida(c.ts, { plat: pa.plat }).filter((p) => !bajados.some((b) => b.pid === p.pid))));
       } else io.err(avisoQuedaron(c.ts, q));
+      io.err(avisoServicios(c.ts, c.usaWorktree ? serviciosDeCorrida(c.rutaTrabajo, { plat: pa.plat }) : []));
     } catch {
       /* sin aviso */
     }
+  };
+
+  let topeTurnos = false;
+  const salir = async (rc: number) => {
+    if (escuchar) {
+      process.off("SIGTERM", matar);
+      process.off("SIGINT", matar);
+    }
+    o.senal?.removeEventListener("abort", matar);
+    await guardarCambios();
+    await bajarRestos();
     const autopsia = await guardarAutopsia(l.out, {
       proj,
       rc,
@@ -1250,9 +1260,12 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     return salir(130);
   }
 
-  // sin cupo al arrancar: lo decide quien tenga reparto (hasta 3 veces)
+  // sin cupo, al arrancar o a la mitad: lo decide quien tenga reparto (hasta 3 veces). Antes se baja lo que dejó el intento cortado.
   for (let i = 1; i <= 3 && g.relanzarPorCupo && fallo(rc); i++) {
-    if (!(await g.relanzarPorCupo(l, i))) break;
+    await bajarRestos();
+    const sigue = await g.relanzarPorCupo(l, i);
+    if (matado) return salir(130);
+    if (!sigue) break;
     l.settings = settingsWorker(pa, {
       hb: l.hb,
       leer: l.c.leer,
@@ -1281,7 +1294,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     const texto = res();
     // 00. Codex cortó por cupo del plan: se marca el grupo agotado hasta el reset (reparto lo saltea y `-m codex:*` no arranca) y la
     // corrida no cuenta como fallo del modelo en medicion.tsv. La salida sigue como cualquier fallo.
-    const hastaCodex = c.motor === "codex" ? codexAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
+    const hastaCodex = c.motor === "codex" && !l.cupoCorte ? codexAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
     if (hastaCodex !== null) {
       l.cupoCorte = true;
       const dicho = codexResetDicho(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000));

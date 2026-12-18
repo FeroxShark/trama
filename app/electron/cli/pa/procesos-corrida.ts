@@ -156,6 +156,47 @@ export function avisoBajados(id: string, q: Quedo[]): string {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Cierre de sobrantes: lo que una corrida TERMINADA dejó vivo y que es de su worktree o de un /tmp/pa-prueba-* se baja solo.
 
+/** El servicio de systemd de un cgroup («…/app.slice/api.service» → «api.service»), o "". Los `user@1000.service` son el gestor, no un servicio. */
+const servicioDe = (cgroup: string): string => {
+  const u = cgroup.trim().split("\n").pop()!.split("/").reverse().find((x) => x.endsWith(".service")) ?? "";
+  return /^user@\d+\.service$/.test(u) ? "" : u;
+};
+
+/**
+ * Los servicios de systemd que arrancó el worker (`systemd-run`, `systemctl start`): viven en otro cgroup y sin la etiqueta de la corrida, así
+ * que no se bajan solos, pero su proceso corre en el worktree o lo nombra. `propios`: los que no cuentan (el servicio donde corre `pa`).
+ */
+export function serviciosDeCorrida(worktree: string, o: OpcionesProc & { propios?: string[] } = {}): string[] {
+  if ((o.plat ?? plataformaActual()) !== "linux" || !worktree) return [];
+  const procDir = o.procDir ?? "/proc";
+  const propios = o.propios ?? [servicioDe(leerProc(procDir, "self", "cgroup"))];
+  const out = new Set<string>();
+  let pids: string[] = [];
+  try {
+    pids = readdirSync(procDir).filter((x) => /^\d+$/.test(x));
+  } catch {
+    return [];
+  }
+  const adentro = (p: string) => p === worktree || p.startsWith(`${worktree}/`);
+  for (const pid of pids) {
+    const s = servicioDe(leerProc(procDir, pid, "cgroup"));
+    if (!s || propios.includes(s)) continue;
+    let cwd = "";
+    try {
+      cwd = readlinkSync(path.join(procDir, pid, "cwd"));
+    } catch {
+      /* de otro usuario */
+    }
+    if (adentro(cwd) || leerProc(procDir, pid, "cmdline").split("\0").some(adentro)) out.add(s);
+  }
+  return [...out].sort();
+}
+
+/** El aviso de los servicios que quedaron, por nombre, o "". */
+export function avisoServicios(id: string, s: string[]): string {
+  return s.length ? `pa: aviso: la corrida ${id} dejó ${s.length === 1 ? "un servicio" : `${s.length} servicios`} de systemd con su worktree: ${s.join(", ")}. Para bajarlos: systemctl --user stop ${s.join(" ")}\n` : "";
+}
+
 /** Los directorios de prueba que dejan los workers en /tmp (un `watch.py /tmp/pa-prueba-*` de un worker de wallpaper). */
 const TMP_PRUEBA = "/tmp/pa-prueba-";
 /** Un proceso sólo se cierra si lleva ese tiempo vivo (no se mata lo que acaba de lanzar alguien). */

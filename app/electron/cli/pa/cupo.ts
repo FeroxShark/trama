@@ -11,7 +11,11 @@ import { git } from "../base/git.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { entornoCmd } from "../../binario.ts";
 import { avisarFalta, type Pa } from "./entorno.ts";
-import { carpetaProyectos, contratoClaude, escapar, hiloPoner, limiteDe, type Corrida, type Ganchos, type Lanzamiento } from "./lanzar.ts";
+import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
+import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
+import { horaVuelve } from "../cupo-ventana.ts";
+import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
+import { carpetaProyectos, colaDe, contratoClaude, dshSinCupo, escapar, escribirRunning, hiloPoner, limiteDe, type Corrida, type Ganchos, type Lanzamiento } from "./lanzar.ts";
 import { Modelos, esCodex, esDsh, esGemini, esLocal } from "./modelos.ts";
 import { textoDe } from "./motores/chequeo.ts";
 import { cuentaProveedor, modeloFlojo, proveedorDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
@@ -393,12 +397,13 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
     /* sin stderr */
   }
   const texto = `${err}\n${textoResultado(leerSalida(lz.out))}`;
-  if (!agySinCupo(texto) || !(await sinTrabajoHecho(pa, c))) return null;
+  if (!agySinCupo(texto) || (await guardarLoHecho(pa, lz)) === "ajeno") return null;
   const { io } = pa;
   const mAnt = c.modelo;
   const hasta = agyResetHasta(texto, Math.floor(Date.now() / 1000));
   await reparto(pa, ["--agotar", mAnt, ...(hasta !== null ? ["--hasta", iso(hasta)] : []), ...(c.cuenta ? ["--cuenta", c.cuenta] : [])], false);
-  if (l.politica.sinCupo !== "otro") return false;
+  // sin otro camino para el mismo modelo, el corte sigue como el de cualquier motor (espera o dice cómo seguir)
+  if (l.politica.sinCupo !== "otro") return null;
   const r = await reparto(pa, ["--otro-camino", mAnt, "--json"], true);
   const cand = r.rc === 0 ? candidatoDe(r.salida) : candidatoDe("");
   const camino = (() => {
@@ -408,10 +413,10 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
       return false;
     }
   })();
-  const sinOtro = () => io.err(`pa: agy dijo sin cupo con ${mAnt}, lo marqué como agotado, pero no hay otro camino con cupo para el mismo modelo; sigo como falló.\n`);
+  const sinOtro = () => io.err(`pa: agy dijo sin cupo con ${mAnt}, lo marqué como agotado, pero no hay otro camino con cupo para el mismo modelo.\n`);
   if (!camino || !cand.modelo) {
     sinOtro();
-    return false;
+    return null;
   }
   const pRep = proveedorDe(cand.modelo);
   const cRep = cand.cuenta && cuentaProveedor(cand.cuenta, pa) === pRep ? cand.cuenta : pRep;
@@ -421,16 +426,17 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
     return false;
   }
   io.err(`pa: agy dijo sin cupo con ${mAnt}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}: ${cand.motivo}\n`);
+  const nota = (await guardarLoHecho(pa, lz)) === "rama" ? await notaDeLoHecho(pa, lz) : null;
   await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
+  nota?.aplicar();
   return true;
 }
 
 /**
- * El gancho `relanzarPorCupo` de `lanzarClaude`: si el Claude oficial dijo límite al arrancar (sin trabajo hecho) y el modelo lo había
- * elegido reparto, marca agotado el grupo hasta su reset y cambia la corrida al candidato que reparto ofrece ahora, con la misma sesión
- * de pa y el mismo id. true si cambió y hay que correr de nuevo.
+ * El gancho `relanzarPorCupo` de `lanzarClaude`: Qwen 4 que no levantó, un modelo que agy no conoce, el mismo modelo por otro camino o,
+ * en cualquier motor, un corte por cupo (`seguirTrasCorte`). true si cambió la corrida y hay que correr de nuevo.
  */
-export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = motoresDe(pa)): NonNullable<Ganchos["relanzarPorCupo"]> {
+export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = motoresDe(pa), reloj: Reloj = RELOJ): NonNullable<Ganchos["relanzarPorCupo"]> {
   return async (lz: Lanzamiento) => {
     const sinQwen = await relanzarPorQwen4(pa, l, lz);
     if (sinQwen !== null) return sinQwen;
@@ -438,62 +444,166 @@ export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = 
     if (rechazo !== null) return rechazo;
     const otroCamino = await relanzarPorOtroCamino(pa, l, lz);
     if (otroCamino !== null) return otroCamino;
-    const tipo = l.repartoTipoRelanzable;
-    if (l.politica.sinCupo !== "otro" || !tipo || !comandoReparto(pa)) return false;
-    const c = lz.c;
-    const texto = textoResultado(leerSalida(lz.out));
-    if (!claudeSinCupo(texto) || !(await sinTrabajoHecho(pa, c))) return false;
-    const { io } = pa;
-    const mAnt = c.modelo;
-    const quien = "Claude dijo límite";
-    const hastaArgs: string[] = [];
-    const hasta = epochReset(texto, pa.env);
-    if (hasta !== null) {
-      try {
-        writeFileSync(limiteDe(pa, c.cuenta), String(hasta));
-      } catch {
-        /* nada */
-      }
-      hastaArgs.push("--hasta", iso(hasta));
-    }
-    // Se agota el grupo de ESA cuenta; el siguiente candidato es del mismo proveedor (en la misma cuenta) o de otro, nunca de otra cuenta.
-    const cAnt = c.cuenta;
-    const pAnt = proveedorDe(mAnt);
-    await reparto(pa, ["--agotar", mAnt, ...hastaArgs, ...(cAnt ? ["--cuenta", cAnt] : [])], false);
-    const r = await reparto(pa, ["--tipo", tipo, ...(pAnt ? ["--mismo-proveedor", pAnt] : []), "--json"], true);
-    const cand = r.rc === 0 ? candidatoDe(r.salida) : candidatoDe("");
-    const mRep = cand.todoLleno ? "" : cand.modelo;
-    const pRep = proveedorDe(mRep);
-    const cRep = cand.cuenta && cuentaProveedor(cand.cuenta, pa) === pRep ? cand.cuenta : pRep;
-    const sinOtro = () => io.err(`pa: ${quien} (sin cupo) con ${mAnt}, lo marqué como agotado, pero reparto no ofrece otro candidato con cupo; sigo como falló.\n`);
-    // Nunca de una cuenta a otra del mismo proveedor por falta de cupo: esa elección es de la persona (`cuentas preferir`, --cuenta).
-    if (!mRep || (mRep === mAnt && cRep === (cAnt || pAnt)) || (pAnt && pRep === pAnt && cRep !== (cAnt || pAnt)) || esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|dsh:|opencode:)/i.test(mRep)) {
-      sinOtro();
-      return false;
-    }
-    // dsh no usa cuenta de Claude: el resto, la de reparto (o la de siempre del proveedor) si es del proveedor del modelo.
-    const otroMotor = esGemini(mRep) || esCodex(mRep) || esDsh(mRep);
-    const cuenta = esDsh(mRep) ? { cuenta: "", env: { poner: {}, quitar: [] } } : await prepararCuenta(pa, cRep, pRep);
-    if (!cuenta) {
-      sinOtro();
-      return false;
-    }
-    if (otroMotor) {
-      // el candidato pasa por los mismos candados que el primero (privacidad, el programa en el PATH, la sesión, la key)
-      const chequeo = esCodex(mRep) ? motores.chequearCodex : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
-      const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
-      if (motivo) {
-        io.err(`pa: ${quien} (sin cupo) con ${mAnt}; reparto ofrece ${mRep} pero no puede correr (${motivo}); sigo como falló.\n`);
-        return false;
-      }
-    }
-    const cTxt = cuenta.cuenta !== cAnt && !["", "claude", "google", "chatgpt"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
-    io.err(`pa: ${quien} (sin cupo) con ${mAnt}: lo marco agotado hasta que vuelva y relanzo con ${mRep}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}: ${cand.motivo}\n`);
-
-    if (otroMotor) await pasarAOtroMotor(pa, lz, mRep, cuenta.cuenta ? cuenta : null);
-    else await pasarAClaude(pa, lz, mRep, cand.effort, cuenta);
-    return true;
+    const corte = corteDeCupo(pa, lz, reloj.ahora());
+    // `-m a,b,c`: el siguiente de la lista lo elige relanzarPorFallback
+    if (!corte || (lz.c.motor === "dsh" && l.fbResto)) return false;
+    return seguirTrasCorte(pa, l, lz, corte, motores, reloj);
   };
+}
+
+type Corte = { quien: string; hasta: number | null; texto: string };
+
+/** ¿La corrida se cortó por cupo? Quién lo dijo y, si el texto lo dice, cuándo vuelve (epoch s). null = falló por otra cosa. */
+function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
+  const c = lz.c;
+  const res = textoResultado(leerSalida(lz.out));
+  const texto = `${colaDe(lz.err)}\n${res}`;
+  const ahoraS = Math.floor(ahoraMs / 1000);
+  if (c.motor === "codex") return codexSinCupo(texto) ? { quien: "Codex", hasta: codexResetDicho(texto, pa.env, ahoraS), texto } : null;
+  if (c.motor === "agy") return agySinCupo(texto) ? { quien: "agy", hasta: agyResetHasta(texto, ahoraS), texto } : null;
+  if (c.motor === "dsh") return esOpencode(c.modelo) && dshSinCupo(lz.err, res) ? { quien: "OpenCode", hasta: null, texto } : null;
+  if (c.motor === "ollama" || !claudeSinCupo(res)) return null;
+  return { quien: "Claude", hasta: epochReset(res, pa.env), texto: res };
+}
+
+/** Marca en reparto lo que se acabó (el grupo, o ese modelo de OpenCode) y devuelve hasta cuándo (epoch ms), o null si no se sabe. */
+async function marcarCorte(pa: Pa, c: Corrida, corte: Corte): Promise<number | null> {
+  const hastaArgs = corte.hasta !== null ? ["--hasta", iso(corte.hasta)] : [];
+  let dicho = "";
+  if (c.motor === "dsh") {
+    if (!esNvidia(c.modelo)) await repartoProceso(pa).opencodeLimite?.(corte.texto);
+    await repartoProceso(pa).enfriar?.(c.modelo, horasEnfriar(c.modelo, pa.env));
+    dicho = (await repartoProceso(pa).enfriado(c.modelo)) ?? "";
+  } else dicho = (await reparto(pa, ["--agotar", c.modelo, ...hastaArgs, ...(c.cuenta ? ["--cuenta", c.cuenta] : [])], false)).salida;
+  const t = Date.parse(/\d{4}-\d\d-\d\dT[\d:.]+Z/.exec(dicho)?.[0] ?? "");
+  return Number.isFinite(t) ? t : corte.hasta !== null ? corte.hasta * 1000 : null;
+}
+
+/** El candidato que ofrece reparto tras el corte, ya con su cuenta y chequeado; un texto = por qué no hay. */
+async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, motores: Partial<Motores>, mismoVale: boolean): Promise<{ cand: Candidato; cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> }; otroMotor: boolean } | { no: string; antes: number | null }> {
+  const mAnt = c.modelo;
+  const cAnt = c.cuenta;
+  // Se agotó el grupo de ESA cuenta; el siguiente candidato es del mismo proveedor (en la misma cuenta) o de otro, nunca de otra cuenta.
+  const pAnt = proveedorDe(mAnt);
+  // la marca es de recién: una lectura que todavía no se enteró del corte no la borra en este pedido
+  const r = await reparto(pa, ["--tipo", tipo, ...(pAnt ? ["--mismo-proveedor", pAnt] : []), "--json"], true, mismoVale ? {} : { REPARTO_MARCA_FIRME: "1" });
+  const cand = candidatoDe(r.rc === 0 ? r.salida : "");
+  const antes = Date.parse(/"vuelve_antes": ?"([^"]+)"/.exec(r.salida)?.[1] ?? "");
+  const no = (x: string) => ({ no: x, antes: Number.isFinite(antes) ? antes : null });
+  const mRep = cand.todoLleno ? "" : cand.modelo;
+  const pRep = proveedorDe(mRep);
+  const cRep = cand.cuenta && cuentaProveedor(cand.cuenta, pa) === pRep ? cand.cuenta : pRep;
+  // Nunca de una cuenta a otra del mismo proveedor por falta de cupo: esa elección es de la persona (`cuentas preferir`, --cuenta).
+  const mismo = mRep === mAnt && (cRep === (cAnt || pAnt) || !pRep);
+  if (!mRep || (mismo && !mismoVale) || (pAnt && pRep === pAnt && cRep !== (cAnt || pAnt)) || esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|dsh:|opencode:)/i.test(mRep))
+    return no("reparto no ofrece otro candidato con cupo");
+  // dsh no usa cuenta de Claude: el resto, la de reparto (o la de siempre del proveedor) si es del proveedor del modelo.
+  const otroMotor = esGemini(mRep) || esCodex(mRep) || esDsh(mRep);
+  const cuenta = esDsh(mRep) ? { cuenta: "", env: { poner: {}, quitar: [] } } : await prepararCuenta(pa, cRep, pRep);
+  if (!cuenta) return no("reparto no ofrece otro candidato con cupo");
+  if (otroMotor) {
+    // el candidato pasa por los mismos candados que el primero (privacidad, el programa en el PATH, la sesión, la key)
+    const chequeo = esCodex(mRep) ? motores.chequearCodex : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
+    const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
+    if (motivo) return no(`reparto ofrece ${mRep} pero no puede correr (${motivo})`);
+  }
+  return { cand, cuenta, otroMotor };
+}
+
+/**
+ * Espera en cola a que vuelva el cupo, con el puesto tomado (adentro está la rama con lo hecho). El `.running` queda a nombre de `pa`, que
+ * sigue vivo. false si bajaron la corrida mientras esperaba.
+ */
+async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Reloj): Promise<boolean> {
+  const cola = path.join(lz.dir, `${lz.c.ts}.cola`);
+  const paso = Math.max(1, Math.min(5, num(pa.env.PA_ESPERA_PASO_S, 5))) * 1000;
+  escribirRunning(lz);
+  try {
+    writeFileSync(cola, `sin cupo: ${lz.c.modelo} vuelve ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))}; lo hecho está en la rama y sigue sola`);
+  } catch {
+    /* sin aviso en la cola */
+  }
+  while (reloj.ahora() < hasta && !lz.matado) {
+    try {
+      writeFileSync(lz.hb, "");
+    } catch {
+      /* sin latido */
+    }
+    await reloj.dormir(Math.min(paso, hasta - reloj.ahora()));
+  }
+  rmSync(cola, { force: true });
+  return !lz.matado;
+}
+
+/**
+ * Un corte por cupo, al arrancar o a la mitad: marca lo agotado, guarda lo hecho en la rama y cambia la corrida al candidato que reparto
+ * ofrece ahora (el mismo id, el mismo puesto y la misma rama). Sin candidato, o con un modelo pedido con -m (no se cambia a escondidas),
+ * --async espera el reinicio y sigue; en primer plano dice la hora y cómo seguir. true si hay que correr de nuevo.
+ */
+async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte, motores: Partial<Motores>, reloj: Reloj): Promise<boolean> {
+  const c = lz.c;
+  const { io } = pa;
+  const mAnt = c.modelo;
+  lz.cupoCorte = true;
+  if (corte.quien === "Claude" && corte.hasta !== null) {
+    try {
+      writeFileSync(limiteDe(pa, c.cuenta), String(corte.hasta));
+    } catch {
+      /* nada */
+    }
+  }
+  if (!comandoReparto(pa)) return false;
+  let vuelve = await marcarCorte(pa, c, corte);
+  const hecho = await guardarLoHecho(pa, lz);
+  const quien = `${corte.quien} dijo límite (sin cupo) con ${mAnt}`;
+  if (hecho === "ajeno") {
+    io.err(`pa: ${quien}, lo marqué como agotado; hay cambios sin commitear en el tree principal (pueden ser de otro): no sigo solo.\n`);
+    return false;
+  }
+  const nota = hecho === "rama" ? await notaDeLoHecho(pa, lz) : null;
+  const tipo = l.politica.sinCupo === "fallar" ? "" : l.repartoTipoRelanzable;
+  const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
+  let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
+  for (let vuelta = 0; ; vuelta++) {
+    if (tipo && (l.politica.sinCupo === "otro" || vuelta > 0)) {
+      const x = await candidatoTrasCorte(pa, l, c, tipo, motores, vuelta > 0);
+      if ("cand" in x) {
+        const { cand, cuenta, otroMotor } = x;
+        const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
+        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${nota ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
+        if (otroMotor) await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null);
+        else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
+        nota?.aplicar();
+        lz.cupoCorte = false;
+        return true;
+      }
+      porque = x.no;
+      if (x.antes !== null && x.antes > reloj.ahora()) vuelve = vuelve === null || vuelve <= reloj.ahora() ? x.antes : Math.min(vuelve, x.antes);
+    } else if (vuelta > 0) {
+      // -m: el mismo modelo, cuando volvió
+      io.err(`pa: volvió el cupo: sigo con ${mAnt}${nota ? ` en la misma rama (${c.rama}) con lo ya hecho` : ""}.\n`);
+      if (!c.motor || c.motor === "claude") await pasarAClaude(pa, lz, mAnt, c.esfuerzo, { cuenta: c.cuenta, env: c.cuentaEnv ?? { poner: {}, quitar: [] } });
+      nota?.aplicar();
+      lz.cupoCorte = false;
+      return true;
+    }
+    const hasta = vuelve === null ? null : Math.max(vuelve, reloj.ahora()) + num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
+    // OpenCode no dice cuándo vuelve (la hora es una suposición): con -m no se espera a ciegas, sale 97 como siempre
+    const esperable = Boolean(tipo) || c.motor !== "dsh";
+    if (pa.env.PA_ASYNC && esperable && l.politica.sinCupo !== "fallar" && hasta !== null && hasta <= limite) {
+      io.err(`pa: ${quien}, lo marqué como agotado (${porque || "modelos.json dice sin_cupo=esperar"}): queda en cola hasta las ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))} y sigue sola.\n`);
+      if (!(await esperarVuelta(pa, lz, hasta, reloj))) return false;
+      vuelve = null;
+      // si al volver reparto todavía no ofrece nada ni dice cuándo, se vuelve a preguntar cada PA_GEMINI_ESPERA_S
+      if (tipo) vuelve = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
+      continue;
+    }
+    const cuando = vuelve !== null ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";
+    const seguir = !c.motor || c.motor === "claude" ? "--seguir" : `--seguir-con ${mAnt}`;
+    io.err(`pa: ${quien}, lo marqué como agotado: ${cuando}. ${porque ? `No sigo solo: ${porque}; ` : ""}sigo como falló.\n`);
+    io.err(`pa: ${hecho === "rama" ? `lo hecho quedó en la rama ${c.rama || "actual"}. ` : ""}Para seguir cuando vuelva: pa '${c.proyecto}' ${seguir} --id ${c.ts} 'seguí con lo que falta'\n`);
+    return false;
+  }
 }
 
 /**
@@ -505,7 +615,9 @@ export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = 
 export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["relanzarPorFallback"]> {
   return async (lz: Lanzamiento) => {
     const c = lz.c;
-    if (!pa.env.PA_ASYNC || !l.fbResto || !(await sinTrabajoHecho(pa, c))) return false;
+    if (!pa.env.PA_ASYNC || !l.fbResto) return false;
+    const hecho = await guardarLoHecho(pa, lz);
+    if (hecho === "ajeno") return false;
     const { io } = pa;
     const modelos = new Modelos(pa.env, io, pa.home, pa.plat);
     const ef = l.esfPedido ? l.esfuerzo : "";
@@ -536,6 +648,7 @@ export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["re
       }
       io.err(`pa: OpenCode cortó por límite con ${mAnt}: sigo con ${x} (lista de fallback, mismo id).\n`);
       // cambiar_de_modelo (dsh): modelo y motor, sin effort ni cuenta de Claude
+      const nota = hecho === "rama" ? await notaDeLoHecho(pa, lz) : null;
       c.modelo = x;
       c.esfuerzo = "";
       c.efVacio = "-";
@@ -546,6 +659,7 @@ export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["re
         await hiloPoner(lz.dir, c.ts, "effort", "-");
         await hiloPoner(lz.dir, c.ts, "cuenta", "");
       }
+      nota?.aplicar();
       l.fbResto = items.slice(i + 1).join(",");
       return true;
     }
