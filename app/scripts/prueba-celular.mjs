@@ -765,6 +765,23 @@ try {
       r = await g();
       ok(r.oculta && serie.at(-1) === 0 && !r.inline, `arrastre: del chat, antes de la mitad y lento vuelve al chat (${JSON.stringify(r)})`);
 
+      // Atrás del sistema mientras un gesto corto vuelve al chat: gana la lista.
+      await a.arrastrar({ x: 100, y: 500, dx: 140, pasos: 8, cada: 45, soltar: false });
+      await espera(150); // espera-justificada: soltar sin envión
+      await a.dedo.levantar();
+      ok(await a.en(() => document.querySelector(".barra-cuerpo").getAnimations().some((x) => !(x instanceof CSSTransition))), "arrastre: el final corto está en curso");
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "atrás durante el final");
+      await a.en(serieHilo, 700);
+      r = await g();
+      ok(!r.oculta && r.listaDer === W && !r.inline, `arrastre: Atrás durante el final gana al gesto (${JSON.stringify(r)})`);
+      if (!r.oculta) {
+        p = await lider();
+        await a.tocarEn(p.x, p.y);
+        await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
+        await espera(400);
+      }
+
       // Del chat a la lista, lento y pasado la mitad: cambia.
       await a.arrastrar({ x: 60, y: 500, dx: 260, pasos: 20, cada: 80 });
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), "arrastre: del chat, lento y pasada la mitad abre la lista");

@@ -134,6 +134,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     let p = 0;
     let agarrado = false;
     let destinoEnCurso: 0 | 1 = 0;
+    let estadoInicial: 0 | 1 = 0;
     let cajas: HTMLElement[] = [];
     let muestras: Muestra[] = [];
     let cuadro = 0;
@@ -202,6 +203,13 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       const duracion = duracionFinal(p, destino, velocidad, w);
       const sinAnimar = matchMedia("(prefers-reduced-motion: reduce)").matches || duracion <= 0 || p === destino;
       const asentar = () => {
+        // Si se usó «Atrás» (u otra navegación) mientras terminaba el gesto, manda la vista nueva.
+        if (estadoActual() !== estadoInicial) {
+          frenar();
+          fase = "reposo";
+          limpiar();
+          return;
+        }
         p = destino;
         poner(destino);
         // Lo que se dibujó con `fill: forwards` taparía al CSS cuando se quite lo puesto a mano.
@@ -311,7 +319,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       } else if (fase !== "reposo") return;
       else {
         agarrado = false;
-        p = estadoActual();
+        estadoInicial = estadoActual();
+        p = estadoInicial;
       }
       id = e.pointerId;
       x0 = e.clientX;
