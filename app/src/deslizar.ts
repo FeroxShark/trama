@@ -176,7 +176,10 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       raiz.style.removeProperty("-webkit-user-select");
     };
     const frenar = () => {
-      for (const a of animaciones) a.cancel();
+      for (const a of animaciones) {
+        a.onfinish = null;
+        a.cancel();
+      }
       animaciones = [];
       parar?.();
       parar = null;
@@ -231,7 +234,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
           { duration: duracion, easing: CURVA, fill: "forwards" },
         ),
       );
-      animaciones[0].onfinish = asentar;
+      if (animaciones.length) animaciones[0].onfinish = asentar;
+      else asentar();
     };
 
     /** Ya está en su lugar: si cambia lo que se ve, avisa; lo puesto a mano se quita cuando React ya lo dibujó (sin segundo movimiento). */
@@ -279,6 +283,20 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       id = -1;
       cajas = [];
       muestras = [];
+    };
+    // Si cambió el tamaño ya no vale la geometría medida al apoyar ni la animación en píxeles.
+    const descartar = () => {
+      if (cuadro) cancelAnimationFrame(cuadro);
+      cuadro = 0;
+      if (fase === "arrastre") tragarClic();
+      fase = "reposo";
+      if (id !== -1 && raiz.hasPointerCapture(id)) raiz.releasePointerCapture(id);
+      soltarTodo();
+      frenar();
+      limpiar();
+    };
+    const alRedimensionar = () => {
+      if (fase !== "reposo") descartar();
     };
     const cancelar = () => {
       if (fase === "pendiente") {
@@ -405,6 +423,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     raiz.addEventListener("lostpointercapture", perdido, { passive: true });
     raiz.addEventListener("touchmove", sinScroll, { passive: false });
     raiz.addEventListener("selectstart", sinSeleccion);
+    window.addEventListener("resize", alRedimensionar);
+    window.visualViewport?.addEventListener("resize", alRedimensionar);
     return () => {
       raiz.removeEventListener("pointerdown", bajar, true);
       raiz.removeEventListener("pointermove", mover);
@@ -413,10 +433,10 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       raiz.removeEventListener("lostpointercapture", perdido);
       raiz.removeEventListener("touchmove", sinScroll);
       raiz.removeEventListener("selectstart", sinSeleccion);
-      if (cuadro) cancelAnimationFrame(cuadro);
+      window.removeEventListener("resize", alRedimensionar);
+      window.visualViewport?.removeEventListener("resize", alRedimensionar);
+      if (fase !== "reposo") descartar();
       quitarClic?.();
-      frenar();
-      if (fase !== "reposo") limpiar();
     };
   }, [elemento, activo]);
 }

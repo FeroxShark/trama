@@ -928,6 +928,31 @@ try {
       await espera(400);
       ok((await g()).listaDer === W, "arrastre: y la lista queda a todo el ancho");
 
+      // Cambia el tamaño con el dedo puesto: el CSS vuelve a mandar en la geometría nueva.
+      p = await lider();
+      await a.tocarEn(p.x, p.y);
+      await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat");
+      await espera(400);
+      for (const [ancho, alto] of [[W, ALTO_TECLADO], [800, W], [360, ALTO]]) {
+        await a.arrastrar({ x: 80, y: 300, dx: 130, pasos: 5, cada: 12, soltar: false });
+        ok((await g()).inline, "arrastre: el dedo deja la lista a mitad de camino antes del cambio de pantalla");
+        await a.pantalla(ancho, alto);
+        await a.dedo.levantar();
+        const limpio = await a.hasta(() => {
+          const raiz = document.querySelector(".app");
+          return !raiz.style.userSelect && [...raiz.querySelectorAll(":scope > .barra > .barra-cuerpo, :scope > .hilo, :scope > .ctx-boton")].every((n) =>
+            !n.style.transform && !n.style.transition && !n.style.visibility && !n.style.willChange && !n.getAnimations().some((x) => !(x instanceof CSSTransition)));
+        }, "sin estilos del gesto");
+        ok(limpio, `arrastre: al cambiar a ${ancho}×${alto} no quedan estilos ni animaciones del gesto`);
+        await a.pantalla(W);
+        await a.en(serieHilo, 500);
+        r = await g();
+        ok(r.oculta && r.hiloIzq === 0 && r.listaDer === 0 && !r.inline, `arrastre: al volver al ancho inicial el chat llena la pantalla (${JSON.stringify(r)})`);
+      }
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+      await espera(400);
+
       // «Atrás» del sistema después de abrir la lista con el gesto: gasta la misma entrada.
       p = await lider();
       await a.arrastrar({ x: p.x, y: p.y, dx: -150, pasos: 5, cada: 12 });
@@ -982,10 +1007,13 @@ try {
 
   // Tablero con dos máquinas: el «+» pliega los controles, conservando el borrador.
   {
-    const a = await abrir({ HILOS_FIXTURES: "1", HILOS_CAPTURA: "tablero-maquinas", HILOS_CAPTURA_MS: "60000" });
+    const a = await abrir({ HILOS_FIXTURES: "1", HILOS_CAPTURA: "maquinas", HILOS_CAPTURA_MS: "60000" });
     try {
       await a.pantalla(412);
       await a.en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
+      await a.tocar('.pie button[data-panel="tablero"]');
+      await a.hasta(() => !!document.querySelector(".pd .tb-vistas"), "panel del tablero");
+      await a.tocar(".pd .tb-vistas button", "Todo");
       await a.hasta(() => !!document.querySelector(".tb-mas-alta"), "alta del tablero");
       await a.tocar(".tb-mas-alta");
       await a.hasta(() => document.querySelectorAll(".tb-alta .pbtn").length === 2, "selectores de alta");
