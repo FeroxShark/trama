@@ -394,7 +394,8 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
 
   const agarrar = useCallback(
     (e: PunteroReact<HTMLElement>, item: Item) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      // Con el dedo, arrastrar es desplazar el tablero o volver a la lista de chats: la tarjeta no se lleva.
+      if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
       const caja = e.currentTarget.getBoundingClientRect();
       agarre.current = { item, x0: e.clientX, y0: e.clientY, dx: e.clientX - caja.left, dy: e.clientY - caja.top, x: e.clientX, y: e.clientY, ancho: caja.width, vivo: false };
       const mover = (ev: PointerEvent) => {
@@ -1036,7 +1037,6 @@ const Tarjeta = memo(function Tarjeta({ i, ahora, activa, llevada, marcada, alAg
   return (
     <div
       className="tb-card"
-      data-agarre
       role="button"
       tabIndex={0}
       data-id={i.id}
