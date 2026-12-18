@@ -10,8 +10,8 @@
 import {
   memo,
   useCallback,
-  useDeferredValue,
   useContext,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,22 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  Check,
-  ChevronsLeft,
-  ChevronsRight,
-  CircleDashed,
-  Clock,
-  Copy,
-  Hand,
-  Play,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronsLeft, ChevronsRight, CircleDashed, Clock, Copy, Hand, Play, Plus, Search, X } from "lucide-react";
 import { Pastilla, Tooltip } from "../ui/apoyo";
 import { nombreCarpeta } from "../barra/arbol";
 import { copiarConAviso } from "../copiar";
@@ -46,16 +31,7 @@ import { useTitulos } from "../barra/titulos";
 import { GENERAL } from "../datos/contrato";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import type { LiderAviso } from "../datos/avisar";
-import {
-  NUEVO,
-  agrupar,
-  cambiaElModelo,
-  claveGrupo,
-  destinoDe,
-  promptIniciar,
-  type Grupo,
-  type LiderDe,
-} from "../datos/iniciar";
+import { NUEVO, agrupar, cambiaElModelo, claveGrupo, destinoDe, promptIniciar, type Grupo, type LiderDe } from "../datos/iniciar";
 import {
   ABIERTAS,
   altoDe,
@@ -85,13 +61,7 @@ import { useIdioma } from "../i18n/react";
 import { useNombreProyecto } from "../datos/proyectos";
 import { MODO } from "../modo";
 import { MaquinaMigas } from "../barra/Maquina";
-import {
-  hayVarias,
-  nombreMaquina,
-  opcionesMaquina,
-  puedeMaquina,
-  useMaquinas,
-} from "../maquinas";
+import { hayVarias, nombreMaquina, opcionesMaquina, puedeMaquina, useMaquinas } from "../maquinas";
 import { Vacio } from "./Vacio";
 import { ListaRenglones, useRenglones } from "./RenglonesLista";
 import { hechos, renglonesDe, type Renglon } from "../datos/tablero-renglones";
@@ -142,61 +112,37 @@ export type PropsTablero = {
    * Manda `texto` a ese líder o, con `lider: null`, a uno nuevo en esa carpeta (`null`: Inicio).
    * Devuelve el id del líder; rechaza si no se pudo.
    */
-  alIniciar: (x: {
-    carpeta: string | null;
-    lider: string | null;
-    texto: string;
-    modelo: string | null;
-  }) => Promise<string>;
+  alIniciar: (x: { carpeta: string | null; lider: string | null; texto: string; modelo: string | null }) => Promise<string>;
   /** Deja a la vista la conversación de ese líder. */
   alAbrirLider: (sid: string) => void;
   /**
    * El tablero nuevo: deja `texto` armado en la caja de ese líder (o de uno nuevo en esa carpeta; `null`:
    * Inicio) y abre su conversación. No lo envía: El usuario elige el modo y aprieta enviar.
    */
-  alRedactar: (x: {
-    carpeta: string | null;
-    lider: string | null;
-    texto: string;
-  }) => void;
+  alRedactar: (x: { carpeta: string | null; lider: string | null; texto: string }) => void;
   /**
    * El tablero nuevo, "Responder y avisar": los líderes vivos (de la app o de una terminal) a los que se les puede escribir, de qué
    * líder es un worker (`pa:<id>` de la clave de un item) y cómo se le manda `texto` a uno (por su cola, como la caja). Rechaza si no se pudo.
    */
-  avisar: {
-    lideres: readonly LiderAviso[];
-    jefeDe: (worker: string) => string | null;
-    alAvisar: (lider: string, texto: string) => Promise<void>;
-  };
+  avisar: { lideres: readonly LiderAviso[]; jefeDe: (worker: string) => string | null; alAvisar: (lider: string, texto: string) => Promise<void> };
 };
 
 const SIN_MARCAS: ReadonlySet<ItemId> = new Set();
 /** "Sin elegir modelo": el del líder, o el de siempre si es uno nuevo (un id de modelo no puede ser vacío). */
 const SIN_MODELO = "";
 
-const rem = () =>
-  parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 const columnaEn = (x: number, y: number) =>
-  (document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-columna]")
-    ?.dataset.columna ?? null) as Columna | null;
+  (document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-columna]")?.dataset.columna ?? null) as Columna | null;
 
-export function Tablero({
-  carpetas,
-  lideres,
-  alIniciar,
-  alAbrirLider,
-}: Omit<PropsTablero, "alRedactar">) {
+export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<PropsTablero, "alRedactar">) {
   useIdioma();
-  const [datos, setDatos] = useState<Datos | null>(() =>
-    fuenteTablero.guardado(),
-  );
+  const [datos, setDatos] = useState<Datos | null>(() => fuenteTablero.guardado());
   const [errorLeer, setErrorLeer] = useState<string | null>(null);
   const [falla, setFalla] = useState<string | null>(null);
   const [pend, setPend] = useState(() => new Map<ItemId, Columna | null>());
-  const [vista, setVista] = useState<Vista>(
-    MODO.captura === "tablero-proyectos" ? "proyectos" : "tablero",
-  );
+  const [vista, setVista] = useState<Vista>(MODO.captura === "tablero-proyectos" ? "proyectos" : "tablero");
   const [proyecto, setProyecto] = useState(NINGUNO);
   const [texto, setTexto] = useState("");
   const [abierto, setAbierto] = useState<ItemId | null>(null);
@@ -205,9 +151,7 @@ export function Tablero({
   const [llevando, setLlevando] = useState<Item | null>(null);
   // Iniciar: lo marcado, lo que se está por mandar (la confirmación) y a quién eligió el usuario que vaya cada proyecto.
   const [marcadas, setMarcadas] = useState(SIN_MARCAS);
-  const [porIniciar, setPorIniciar] = useState<readonly ItemId[] | null>(
-    MODO.captura === "tablero-iniciar" ? [] : null,
-  );
+  const [porIniciar, setPorIniciar] = useState<readonly ItemId[] | null>(MODO.captura === "tablero-iniciar" ? [] : null);
   const [elegidos, setElegidos] = useState<Record<string, string>>({});
   // Proyecto → el modelo que eligió el usuario para sus tareas (`SIN_MODELO`: el de siempre).
   const [modelos, setModelos] = useState<Record<string, string>>({});
@@ -216,22 +160,13 @@ export function Tablero({
   const [volverA, setVolverA] = useState<ItemId | null>(null);
   const cortado = useRef(false);
   // Lo escrito en "posponer hasta" del detalle sobrevive a cerrarlo para mirar otra cosa (Iniciar) y volver.
-  const [escritoHasta, setEscritoHasta] = useState<{
-    id: ItemId;
-    texto: string;
-  } | null>(null);
-  const [verPospuestos, setVerPospuestos] = useState(
-    MODO.captura === "tablero-pospuestos",
-  );
-  const [retiradosAbiertos, setRetiradosAbiertos] = useState(
-    MODO.captura === "tablero-proyectos",
-  );
+  const [escritoHasta, setEscritoHasta] = useState<{ id: ItemId; texto: string } | null>(null);
+  const [verPospuestos, setVerPospuestos] = useState(MODO.captura === "tablero-pospuestos");
+  const [retiradosAbiertos, setRetiradosAbiertos] = useState(MODO.captura === "tablero-proyectos");
   // Celular: las opciones van en el «⋯» de la barra de arriba (portal en su ranura) y el alta, detrás del «+».
   const angosto = useAngosto();
   const mas = useContext(ContextoMas);
-  const [altaAbierta, setAltaAbierta] = useState(
-    MODO.captura === "tablero" && MODO.variante === "alta",
-  );
+  const [altaAbierta, setAltaAbierta] = useState(MODO.captura === "tablero" && MODO.variante === "alta");
   const ponerActivos = mas?.ponerActivos;
   const nActivos = (proyecto ? 1 : 0) + (vista === "proyectos" ? 1 : 0);
   useEffect(() => {
@@ -290,52 +225,28 @@ export function Tablero({
   const soltarEn = useCallback(
     (i: Item, destino: Columna) => {
       if (destino === i.columna) return;
-      if (destino === "hecho")
-        void actuar(i.id, "hecho", () => fuenteTablero.cerrar(i.id));
+      if (destino === "hecho") void actuar(i.id, "hecho", () => fuenteTablero.cerrar(i.id));
       else void actuar(i.id, destino, () => fuenteTablero.mover(i.id, destino));
     },
     [actuar],
   );
 
-  const visto = useMemo(
-    () => (datos ? aplicar(datos, pend) : null),
-    [datos, pend],
-  );
+  const visto = useMemo(() => (datos ? aplicar(datos, pend) : null), [datos, pend]);
   // Las edades se calculan cuando llegan datos: nada de reloj corriendo.
   const ahora = useMemo(() => Date.now(), [datos]);
-  const filtro = useMemo(
-    () => ({ proyecto: proyecto || null, texto: buscado }),
-    [proyecto, buscado],
-  );
+  const filtro = useMemo(() => ({ proyecto: proyecto || null, texto: buscado }), [proyecto, buscado]);
   const columnas = useMemo(
-    () =>
-      visto
-        ? (Object.fromEntries(
-            ABIERTAS.map((k) => [k, filtrar(visto.columnas[k], filtro)]),
-          ) as Record<Abierta, Item[]>)
-        : null,
+    () => (visto ? (Object.fromEntries(ABIERTAS.map((k) => [k, filtrar(visto.columnas[k], filtro)])) as Record<Abierta, Item[]>) : null),
     [visto, filtro],
   );
-  const hecho = useMemo(
-    () => (visto ? filtrar(visto.hecho, filtro) : []),
-    [visto, filtro],
-  );
+  const hecho = useMemo(() => (visto ? filtrar(visto.hecho, filtro) : []), [visto, filtro]);
   const lista = useMemo(() => (visto ? nombres(visto) : []), [visto]);
-  const filas = useMemo(
-    () =>
-      visto ? filasProyectos(visto, parados) : { activos: [], retirados: [] },
-    [visto, parados],
-  );
+  const filas = useMemo(() => (visto ? filasProyectos(visto, parados) : { activos: [], retirados: [] }), [visto, parados]);
   // La barra de «Quieto» se llena con el proyecto más quieto; con todo fresco, el tope es un mes y no se ve llena por dos días.
   const topeQuieto = Math.max(30, ...filas.activos.map((p) => p.dias ?? 0));
-  const pospuestosVistos = useMemo(
-    () => (visto ? filtrar(visto.pospuestosLista, filtro) : []),
-    [visto, filtro],
-  );
+  const pospuestosVistos = useMemo(() => (visto ? filtrar(visto.pospuestosLista, filtro) : []), [visto, filtro]);
   const detalle = visto && abierto !== null ? buscar(visto, abierto) : null;
-  const abiertos = visto
-    ? ABIERTAS.reduce((s, k) => s + visto.columnas[k].length, 0)
-    : 0;
+  const abiertos = visto ? ABIERTAS.reduce((s, k) => s + visto.columnas[k].length, 0) : 0;
 
   // --- Iniciar ----------------------------------------------------------------------
   // Lo que se cerró o se tiró mientras estaba marcado ya no cuenta.
@@ -346,19 +257,9 @@ export function Tablero({
     },
     [visto],
   );
-  const nMarcadas = useMemo(
-    () => [...marcadas].filter(viva).length,
-    [marcadas, viva],
-  );
+  const nMarcadas = useMemo(() => [...marcadas].filter(viva).length, [marcadas, viva]);
   const grupos = useMemo(
-    () =>
-      porIniciar
-        ? agrupar(
-            porIniciar.map(viva).filter((i): i is Item => !!i),
-            carpetas,
-            lideres,
-          )
-        : [],
+    () => (porIniciar ? agrupar(porIniciar.map(viva).filter((i): i is Item => !!i), carpetas, lideres) : []),
     [porIniciar, viva, carpetas, lideres],
   );
   const marcar = useCallback(
@@ -371,19 +272,13 @@ export function Tablero({
     [],
   );
   /** Abre la confirmación con esas tareas (una sola: su ▶; varias: las marcadas). Lo ya elegido se queda; si venía del detalle de una, cancelar vuelve a él. */
-  const pedirIniciar = useCallback(
-    (ids: readonly ItemId[], desde: ItemId | null = null) => {
-      setAbierto(null);
-      setFalla(null);
-      setVolverA(desde);
-      setPorIniciar(ids);
-    },
-    [],
-  );
-  const iniciarUna = useCallback(
-    (id: ItemId) => pedirIniciar([id], id),
-    [pedirIniciar],
-  );
+  const pedirIniciar = useCallback((ids: readonly ItemId[], desde: ItemId | null = null) => {
+    setAbierto(null);
+    setFalla(null);
+    setVolverA(desde);
+    setPorIniciar(ids);
+  }, []);
+  const iniciarUna = useCallback((id: ItemId) => pedirIniciar([id], id), [pedirIniciar]);
   /** Cancelar (o Esc): no sale nada y se vuelve a donde se estaba. Con un envío en marcha, los proyectos que todavía no salieron no salen. */
   const cancelarIniciar = useCallback(() => {
     cortado.current = true;
@@ -415,29 +310,14 @@ export function Tablero({
         salieron++;
         primero ??= sid;
         const ids = new Set(g.items.map((i) => i.id));
-        setMarcadas((m) =>
-          ids.size && [...ids].some((id) => m.has(id))
-            ? new Set([...m].filter((id) => !ids.has(id)))
-            : m,
-        );
-        for (const i of g.items)
-          if (i.columna !== "en-curso")
-            movidas.push(
-              actuar(i.id, "en-curso", () =>
-                fuenteTablero.mover(i.id, "en-curso"),
-              ),
-            );
+        setMarcadas((m) => (ids.size && [...ids].some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.has(id))) : m));
+        for (const i of g.items) if (i.columna !== "en-curso") movidas.push(actuar(i.id, "en-curso", () => fuenteTablero.mover(i.id, "en-curso")));
       } catch (e) {
-        fallas.push(
-          `${g.proyecto || t("tablero.sinProyecto")}: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        fallas.push(`${g.proyecto || t("tablero.sinProyecto")}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     const movio = (await Promise.all(movidas)).every(Boolean);
-    const aviso =
-      cortado.current && salieron < grupos.length
-        ? t("tablero.ini.cortado", { n: salieron, m: grupos.length })
-        : null;
+    const aviso = cortado.current && salieron < grupos.length ? t("tablero.ini.cortado", { n: salieron, m: grupos.length }) : null;
     setEnviando(false);
     setPorIniciar(null);
     setVolverA(null);
@@ -447,24 +327,18 @@ export function Tablero({
       setModelos({});
     }
     // Si algo no salió, se queda acá con el error a la vista (el líder que sí arrancó está en la barra).
-    if (fallas.length || aviso)
-      setFalla([...fallas, ...(aviso ? [aviso] : [])].join(" · "));
+    if (fallas.length || aviso) setFalla([...fallas, ...(aviso ? [aviso] : [])].join(" · "));
     else if (movio && primero) alAbrirLider(primero);
   };
 
   // La captura de la confirmación: dos tareas de un proyecto y una de otro, de "Sigue".
   const capturada = useRef(false);
   useEffect(() => {
-    if (MODO.captura !== "tablero-iniciar" || !datos || capturada.current)
-      return;
+    if (MODO.captura !== "tablero-iniciar" || !datos || capturada.current) return;
     capturada.current = true;
     const s = datos.columnas.sigue;
     const otra = s.find((i) => i.proyecto !== s[0]?.proyecto);
-    const ids = [
-      s[0],
-      s.find((i, k) => k > 0 && i.proyecto === s[0].proyecto),
-      otra,
-    ].flatMap((i) => (i ? [i.id] : []));
+    const ids = [s[0], s.find((i, k) => k > 0 && i.proyecto === s[0].proyecto), otra].flatMap((i) => (i ? [i.id] : []));
     setMarcadas(new Set(ids));
     setPorIniciar(ids);
   }, [datos]);
@@ -472,12 +346,7 @@ export function Tablero({
   // La captura del detalle: la primera tarjeta de "Te esperan".
   const detalleCapturado = useRef(false);
   useEffect(() => {
-    if (
-      MODO.captura !== "tablero-detalle" ||
-      !datos ||
-      detalleCapturado.current
-    )
-      return;
+    if (MODO.captura !== "tablero-detalle" || !datos || detalleCapturado.current) return;
     detalleCapturado.current = true;
     setAbierto(datos.columnas["espera-dueno"][0]?.id ?? null);
   }, [datos]);
@@ -490,26 +359,13 @@ export function Tablero({
   // nada: la copia y la columna marcada se tocan directo en el DOM.
   const fantasma = useRef<HTMLDivElement>(null);
   const zona = useRef<HTMLDivElement>(null);
-  const agarre = useRef<{
-    item: Item;
-    x0: number;
-    y0: number;
-    dx: number;
-    dy: number;
-    x: number;
-    y: number;
-    ancho: number;
-    vivo: boolean;
-  } | null>(null);
+  const agarre = useRef<{ item: Item; x0: number; y0: number; dx: number; dy: number; x: number; y: number; ancho: number; vivo: boolean } | null>(null);
   const sobre = useRef<HTMLElement | null>(null);
   const soltar = useRef<() => void>(() => {});
 
   const marcarCol = (col: Columna | null) => {
     const a = agarre.current;
-    const el =
-      col && a && col !== a.item.columna
-        ? document.querySelector<HTMLElement>(`[data-columna="${col}"]`)
-        : null;
+    const el = col && a && col !== a.item.columna ? document.querySelector<HTMLElement>(`[data-columna="${col}"]`) : null;
     if (el === sobre.current) return;
     sobre.current?.removeAttribute("data-sobre");
     el?.setAttribute("data-sobre", "");
@@ -540,17 +396,7 @@ export function Tablero({
     (e: PunteroReact<HTMLElement>, item: Item) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
       const caja = e.currentTarget.getBoundingClientRect();
-      agarre.current = {
-        item,
-        x0: e.clientX,
-        y0: e.clientY,
-        dx: e.clientX - caja.left,
-        dy: e.clientY - caja.top,
-        x: e.clientX,
-        y: e.clientY,
-        ancho: caja.width,
-        vivo: false,
-      };
+      agarre.current = { item, x0: e.clientX, y0: e.clientY, dx: e.clientX - caja.left, dy: e.clientY - caja.top, x: e.clientX, y: e.clientY, ancho: caja.width, vivo: false };
       const mover = (ev: PointerEvent) => {
         const a = agarre.current;
         if (!a) return;
@@ -606,9 +452,7 @@ export function Tablero({
   /** Despostergar: el item vuelve ya a su columna; `ya` borra su `hasta`. */
   const traer = useCallback(
     (i: Item) => {
-      const columna = (ABIERTAS as readonly string[]).includes(i.columna)
-        ? (i.columna as Columna)
-        : "bandeja";
+      const columna = (ABIERTAS as readonly string[]).includes(i.columna) ? (i.columna as Columna) : "bandeja";
       void actuar(i.id, columna, () => fuenteTablero.posponer(i.id, "ya"));
     },
     [actuar],
@@ -616,28 +460,15 @@ export function Tablero({
 
   const nombreProy = useNombreProyecto();
   const opcionesFiltro = useMemo<Opcion[]>(
-    () => [
-      { id: NINGUNO, nombre: t("tablero.todos"), desc: "" },
-      ...lista.map((p) => ({
-        id: p,
-        nombre: nombreProy(p),
-        desc: "",
-        marca: <Punto proyecto={p} />,
-      })),
-    ],
+    () => [{ id: NINGUNO, nombre: t("tablero.todos"), desc: "" }, ...lista.map((p) => ({ id: p, nombre: nombreProy(p), desc: "", marca: <Punto proyecto={p} /> }))],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lista, nombreProy, t("tablero.todos")],
   );
 
   if (!visto || !columnas)
-    return (
-      <p className={errorLeer ? "pn-aviso pn-error" : "pn-aviso"}>
-        {errorLeer ?? t("tablero.cargando")}
-      </p>
-    );
+    return <p className={errorLeer ? "pn-aviso pn-error" : "pn-aviso"}>{errorLeer ?? t("tablero.cargando")}</p>;
 
-  const alAgregar = (texto: string, p: string | null, m?: string) =>
-    fuenteTablero.agregar(texto, p, m).then(leer);
+  const alAgregar = (texto: string, p: string | null, m?: string) => fuenteTablero.agregar(texto, p, m).then(leer);
   // Sin tablero todavía: el alta de arriba crea el primero (`tablero agregar` arma el tablero) y abajo se explica qué es.
   if (visto.sinVista)
     return (
@@ -656,51 +487,27 @@ export function Tablero({
   const vistas = (
     <div className="tb-vistas" role="tablist" aria-label={t("tablero.vistas")}>
       {(["tablero", "proyectos"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          aria-selected={vista === v}
-          onClick={() => setVista(v)}
-        >
-          {t(
-            v === "tablero" ? "tablero.vistaTablero" : "tablero.vistaProyectos",
-          )}
+        <button key={v} type="button" role="tab" aria-selected={vista === v} onClick={() => setVista(v)}>
+          {t(v === "tablero" ? "tablero.vistaTablero" : "tablero.vistaProyectos")}
         </button>
       ))}
     </div>
   );
   const selFiltro = (
     <div className="pn-abajo tb-filtro">
-      <Selector
-        etiqueta={t("tablero.filtro")}
-        opciones={opcionesFiltro}
-        valor={proyecto}
-        alElegir={setProyecto}
-      />
+      <Selector etiqueta={t("tablero.filtro")} opciones={opcionesFiltro} valor={proyecto} alElegir={setProyecto} />
     </div>
   );
   const buscador = (
     <label className="buscar tb-buscar">
       <Search size={14} strokeWidth={1.8} />
-      <input
-        value={texto}
-        placeholder={t("tablero.buscarPh")}
-        aria-label={t("tablero.buscarPh")}
-        spellCheck={false}
-        onChange={(e) => setTexto(e.target.value)}
-      />
+      <input value={texto} placeholder={t("tablero.buscarPh")} aria-label={t("tablero.buscarPh")} spellCheck={false} onChange={(e) => setTexto(e.target.value)} />
     </label>
   );
   const cuenta = (
     <span className="tb-cuenta">
       <Tooltip texto={t("tablero.abiertos", { n: abiertos })} lado="abajo">
-        <Pastilla
-          icono={CircleDashed}
-          contador={abiertos}
-          role="img"
-          aria-label={t("tablero.abiertos", { n: abiertos })}
-        />
+        <Pastilla icono={CircleDashed} contador={abiertos} role="img" aria-label={t("tablero.abiertos", { n: abiertos })} />
       </Tooltip>
       {visto.pospuestos ? (
         <Tooltip texto={t("tablero.pos.ver")} lado="abajo">
@@ -726,30 +533,11 @@ export function Tablero({
           {/* Celular: una fila de buscar y «+»; lo demás, en el «⋯» de arriba. El alta se abre debajo del «+». */}
           <div className="tb-barra tb-barra-c">
             {buscador}
-            <button
-              type="button"
-              className="tb-mas-alta"
-              aria-expanded={altaAbierta}
-              aria-label={t("tablero.altaAbrir")}
-              data-tip={t("tablero.altaAbrir")}
-              onClick={() => setAltaAbierta((a) => !a)}
-            >
-              <Plus
-                size={18}
-                strokeWidth={2}
-                aria-hidden="true"
-                data-abierta={altaAbierta ? "" : undefined}
-              />
+            <button type="button" className="tb-mas-alta" aria-expanded={altaAbierta} aria-label={t("tablero.altaAbrir")} data-tip={t("tablero.altaAbrir")} onClick={() => setAltaAbierta((a) => !a)}>
+              <Plus size={18} strokeWidth={2} aria-hidden="true" data-abierta={altaAbierta ? "" : undefined} />
             </button>
           </div>
-          {altaAbierta ? (
-            <Alta
-              proyectos={lista}
-              alAgregar={alAgregar}
-              alFallar={setFalla}
-              enfocar
-            />
-          ) : null}
+          {altaAbierta ? <Alta proyectos={lista} alAgregar={alAgregar} alFallar={setFalla} enfocar /> : null}
           {mas?.ranura
             ? createPortal(
                 <div className="tb-mas-caja">
@@ -774,77 +562,41 @@ export function Tablero({
       )}
       {falla || errorLeer || visto.aviso || visto.caidas.length ? (
         <p className="tb-falla" role="alert">
-          <span>
-            {[falla ?? errorLeer ?? visto.aviso, textoCaidas(visto.caidas)]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          <span>{[falla ?? errorLeer ?? visto.aviso, textoCaidas(visto.caidas)].filter(Boolean).join(" · ")}</span>
           {falla ? (
-            <button
-              type="button"
-              aria-label={t("tablero.descartarError")}
-              onClick={() => setFalla(null)}
-            >
+            <button type="button" aria-label={t("tablero.descartarError")} onClick={() => setFalla(null)}>
               <X size={13} strokeWidth={2} />
             </button>
           ) : null}
         </p>
       ) : null}
-      {verPospuestos ? (
-        <Pospuestos
-          items={pospuestosVistos}
-          alTraer={traer}
-          alCerrar={() => setVerPospuestos(false)}
-        />
-      ) : null}
+      {verPospuestos ? <Pospuestos items={pospuestosVistos} alTraer={traer} alCerrar={() => setVerPospuestos(false)} /> : null}
       {porIniciar ? (
         <Confirmar
           grupos={grupos}
           elegidos={elegidos}
           modelos={modelos}
           enviando={enviando}
-          alElegir={(clave, lider) =>
-            setElegidos((e) => ({ ...e, [clave]: lider }))
-          }
-          alModelo={(clave, modelo) =>
-            setModelos((m) => ({ ...m, [clave]: modelo }))
-          }
+          alElegir={(clave, lider) => setElegidos((e) => ({ ...e, [clave]: lider }))}
+          alModelo={(clave, modelo) => setModelos((m) => ({ ...m, [clave]: modelo }))}
           alEnviar={() => void enviar()}
           alCancelar={cancelarIniciar}
         />
       ) : nMarcadas ? (
         <div className="tb-ini tb-ini-m">
-          <span>
-            {nMarcadas === 1
-              ? t("tablero.marcadas1")
-              : t("tablero.marcadasN", { n: nMarcadas })}
-          </span>
-          <button
-            type="button"
-            className="btn2 tb-iniciar"
-            data-primario=""
-            onClick={() => pedirIniciar([...marcadas])}
-          >
+          <span>{nMarcadas === 1 ? t("tablero.marcadas1") : t("tablero.marcadasN", { n: nMarcadas })}</span>
+          <button type="button" className="btn2 tb-iniciar" data-primario="" onClick={() => pedirIniciar([...marcadas])}>
             <Play size={12} strokeWidth={2.2} />
             {t("tablero.iniciarN", { n: nMarcadas })}
           </button>
-          <button
-            type="button"
-            className="btn2"
-            onClick={() => setMarcadas(SIN_MARCAS)}
-          >
+          <button type="button" className="btn2" onClick={() => setMarcadas(SIN_MARCAS)}>
             {t("tablero.desmarcarTodas")}
           </button>
         </div>
       ) : null}
       <div className="tb-cuerpo">
         {vista === "tablero" ? (
-          <div
-            ref={zona}
-            className="tb-cols"
-            data-llevando={llevando ? "" : undefined}
-            data-marcando={nMarcadas ? "" : undefined}
-          >
+          <div ref={zona} className="tb-cols" data-llevando={llevando ? "" : undefined} data-marcando={nMarcadas ? "" : undefined}>
             {ABIERTAS.map((k) => (
               <Col
                 key={k}
@@ -875,14 +627,7 @@ export function Tablero({
                 alPlegar={() => setHechoAbierto(false)}
               />
             ) : (
-              <button
-                type="button"
-                className="tb-plegada"
-                data-columna="hecho"
-                aria-expanded="false"
-                data-tip={t("tablero.hechoDias", { n: DIAS_HECHO })}
-                onClick={() => setHechoAbierto(true)}
-              >
+              <button type="button" className="tb-plegada" data-columna="hecho" aria-expanded="false" data-tip={t("tablero.hechoDias", { n: DIAS_HECHO })} onClick={() => setHechoAbierto(true)}>
                 <ChevronsLeft size={14} strokeWidth={1.8} />
                 <span className="tb-n">{hecho.length}</span>
                 <span className="tb-vertical">{t(NOMBRE.hecho)}</span>
@@ -890,66 +635,27 @@ export function Tablero({
             )}
           </div>
         ) : (
-          <div
-            className="tb-proy"
-            role="table"
-            aria-label={t("tablero.vistaProyectos")}
-          >
+          <div className="tb-proy" role="table" aria-label={t("tablero.vistaProyectos")}>
             <div className="tb-pr tb-pr-h" role="row">
               <span role="columnheader">{t("tablero.proy.proyecto")}</span>
               <span role="columnheader">{t("tablero.proy.etapa")}</span>
-              <button
-                type="button"
-                role="columnheader"
-                aria-label={t("tablero.proy.orden")}
-                data-tip={t("tablero.proy.orden")}
-                onClick={() => setParados((p) => !p)}
-              >
+              <button type="button" role="columnheader" aria-label={t("tablero.proy.orden")} data-tip={t("tablero.proy.orden")} onClick={() => setParados((p) => !p)}>
                 {t("tablero.proy.dias")}
-                {parados ? (
-                  <ArrowDown size={11} strokeWidth={2} />
-                ) : (
-                  <ArrowUp size={11} strokeWidth={2} />
-                )}
+                {parados ? <ArrowDown size={11} strokeWidth={2} /> : <ArrowUp size={11} strokeWidth={2} />}
               </button>
               <span role="columnheader">{t("tablero.proy.abiertos")}</span>
               <span role="columnheader">{t("tablero.proy.espera")}</span>
             </div>
             {filas.activos.map((p) => (
-              <FilaProy
-                key={p.proyecto}
-                p={p}
-                tope={topeQuieto}
-                alElegir={elegirProyecto}
-              />
+              <FilaProy key={p.proyecto} p={p} tope={topeQuieto} alElegir={elegirProyecto} />
             ))}
             {filas.retirados.length ? (
               <>
-                <button
-                  type="button"
-                  className="tb-pr-grupo"
-                  aria-expanded={retiradosAbiertos}
-                  data-tip={t("tablero.proy.retiradosTip")}
-                  onClick={() => setRetiradosAbiertos((v) => !v)}
-                >
-                  <ChevronsRight
-                    size={12}
-                    strokeWidth={1.8}
-                    data-abierto={retiradosAbiertos ? "" : undefined}
-                    aria-hidden="true"
-                  />
+                <button type="button" className="tb-pr-grupo" aria-expanded={retiradosAbiertos} data-tip={t("tablero.proy.retiradosTip")} onClick={() => setRetiradosAbiertos((v) => !v)}>
+                  <ChevronsRight size={12} strokeWidth={1.8} data-abierto={retiradosAbiertos ? "" : undefined} aria-hidden="true" />
                   {t("tablero.proy.retirados", { n: filas.retirados.length })}
                 </button>
-                {retiradosAbiertos
-                  ? filas.retirados.map((p) => (
-                      <FilaProy
-                        key={p.proyecto}
-                        p={p}
-                        tope={topeQuieto}
-                        alElegir={elegirProyecto}
-                      />
-                    ))
-                  : null}
+                {retiradosAbiertos ? filas.retirados.map((p) => <FilaProy key={p.proyecto} p={p} tope={topeQuieto} alElegir={elegirProyecto} />) : null}
               </>
             ) : null}
           </div>
@@ -960,29 +666,21 @@ export function Tablero({
             item={detalle}
             ahora={ahora}
             hasta={escritoHasta?.id === detalle.id ? escritoHasta.texto : ""}
-            alEscribirHasta={(texto) =>
-              setEscritoHasta({ id: detalle.id, texto })
-            }
+            alEscribirHasta={(texto) => setEscritoHasta({ id: detalle.id, texto })}
             alCerrar={() => setAbierto(null)}
             alMover={(c) => soltarEn(detalle, c)}
             alIniciar={() => iniciarUna(detalle.id)}
             alHecho={() => {
               setAbierto(null);
-              void actuar(detalle.id, "hecho", () =>
-                fuenteTablero.cerrar(detalle.id),
-              );
+              void actuar(detalle.id, "hecho", () => fuenteTablero.cerrar(detalle.id));
             }}
             alTirar={() => {
               setAbierto(null);
-              void actuar(detalle.id, null, () =>
-                fuenteTablero.tirar(detalle.id),
-              );
+              void actuar(detalle.id, null, () => fuenteTablero.tirar(detalle.id));
             }}
             alPosponer={(hasta) => {
               setAbierto(null);
-              void actuar(detalle.id, null, () =>
-                fuenteTablero.posponer(detalle.id, hasta),
-              );
+              void actuar(detalle.id, null, () => fuenteTablero.posponer(detalle.id, hasta));
             }}
           />
         ) : null}
@@ -1016,113 +714,54 @@ type PropsConfirmar = {
 };
 
 /** La confirmación: por proyecto, sus tareas (como van numeradas en el mensaje) y el líder que las recibe. */
-function Confirmar({
-  grupos,
-  elegidos,
-  modelos,
-  enviando,
-  alElegir,
-  alModelo,
-  alEnviar,
-  alCancelar,
-}: PropsConfirmar) {
+function Confirmar({ grupos, elegidos, modelos, enviando, alElegir, alModelo, alEnviar, alCancelar }: PropsConfirmar) {
   useModelosVivos();
   const caja = useRef<HTMLDivElement>(null);
   // Es una barra, no un modal: Tab puede salir. Al cancelar o enviar, el foco vuelve al botón Iniciar de la barra de marcadas.
-  useFoco(caja, {
-    alCerrar: alCancelar,
-    atrapar: false,
-    ignorar: '[role="listbox"]',
-    devolver: () =>
-      document.querySelector<HTMLElement>(".tb-ini-m .tb-iniciar"),
-  });
+  useFoco(caja, { alCerrar: alCancelar, atrapar: false, ignorar: '[role="listbox"]', devolver: () => document.querySelector<HTMLElement>(".tb-ini-m .tb-iniciar") });
   const titulos = useTitulos();
   const maquinas = useMaquinas();
-  const carpeta = (slug: string) =>
-    nombreCarpeta(slug, MODO.usuario, t("barra.home"), titulos[slug]);
+  const carpeta = (slug: string) => nombreCarpeta(slug, MODO.usuario, t("barra.home"), titulos[slug]);
   return (
-    <div
-      ref={caja}
-      className="tb-ini tb-ini-c"
-      role="group"
-      aria-label={t("tablero.ini.titulo")}
-    >
+    <div ref={caja} className="tb-ini tb-ini-c" role="group" aria-label={t("tablero.ini.titulo")}>
       <ul>
         {grupos.map((g) => {
           const clave = claveGrupo(g);
           const nuevo = g.maquina
-            ? t("tablero.ini.nuevoEnMaquina", {
-                maquina: nombreMaquina(maquinas, g.maquina),
-              })
+            ? t("tablero.ini.nuevoEnMaquina", { maquina: nombreMaquina(maquinas, g.maquina) })
             : g.carpeta
               ? t("tablero.ini.nuevoEn", { c: carpeta(g.carpeta) })
               : t("tablero.ini.nuevoEn", { c: carpeta(GENERAL) });
           const opciones: Opcion[] = [
-            ...g.lideres.map((l) => ({
-              id: l.id,
-              nombre: l.nombre || t("lider.sesionJefe"),
-              desc: l.ocupado ? t("tablero.ini.ocupado") : "",
-            })),
+            ...g.lideres.map((l) => ({ id: l.id, nombre: l.nombre || t("lider.sesionJefe"), desc: l.ocupado ? t("tablero.ini.ocupado") : "" })),
             { id: NUEVO, nombre: nuevo, desc: "" },
           ];
           const destino = destinoDe(g, elegidos[clave]);
           const modelo = modelos[clave] ?? SIN_MODELO;
-          const modelosOpc: Opcion[] = [
-            {
-              id: SIN_MODELO,
-              nombre: t("tablero.ini.modeloDefecto"),
-              desc: t("tablero.ini.modeloDefectoDesc"),
-            },
-            ...MODELOS,
-          ];
+          const modelosOpc: Opcion[] = [{ id: SIN_MODELO, nombre: t("tablero.ini.modeloDefecto"), desc: t("tablero.ini.modeloDefectoDesc") }, ...MODELOS];
           // Con el caché del líder vivo, otro modelo se lo cambia: se dice.
           const cambia = cambiaElModelo(destino, modelo, modeloDe);
           return (
             <li key={clave} data-proyecto={g.proyecto} data-maquina={g.maquina}>
               <div className="tb-ini-h">
-                {g.proyecto ? (
-                  <Chip proyecto={g.proyecto} />
-                ) : (
-                  <span className="tb-ini-sin">{t("tablero.sinProyecto")}</span>
-                )}
+                {g.proyecto ? <Chip proyecto={g.proyecto} /> : <span className="tb-ini-sin">{t("tablero.sinProyecto")}</span>}
                 {g.maquina ? <MaquinaMigas maquina={g.maquina} /> : null}
                 <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
                 {g.lideres.length ? (
                   <div className="pn-abajo tb-filtro tb-ini-d">
-                    <Selector
-                      etiqueta={t("tablero.ini.destino")}
-                      opciones={opciones}
-                      valor={destinoDe(g, elegidos[clave])?.id ?? NUEVO}
-                      alElegir={(l) => alElegir(clave, l)}
-                      disabled={enviando}
-                    />
+                    <Selector etiqueta={t("tablero.ini.destino")} opciones={opciones} valor={destinoDe(g, elegidos[clave])?.id ?? NUEVO} alElegir={(l) => alElegir(clave, l)} disabled={enviando} />
                   </div>
                 ) : (
-                  <span
-                    className="tb-ini-d"
-                    data-tip={
-                      g.carpeta ? undefined : t("tablero.ini.inicioTip")
-                    }
-                  >
+                  <span className="tb-ini-d" data-tip={g.carpeta ? undefined : t("tablero.ini.inicioTip")}>
                     {nuevo}
                   </span>
                 )}
               </div>
               <div className="tb-ini-m2">
                 <div className="pn-abajo tb-filtro tb-ini-d">
-                  <Selector
-                    etiqueta={t("tablero.ini.modelo")}
-                    opciones={modelosOpc}
-                    valor={modelo}
-                    alElegir={(m) => alModelo(clave, m)}
-                    disabled={enviando}
-                  />
+                  <Selector etiqueta={t("tablero.ini.modelo")} opciones={modelosOpc} valor={modelo} alElegir={(m) => alModelo(clave, m)} disabled={enviando} />
                 </div>
-                {cambia ? (
-                  <span className="tb-ini-av">
-                    {t("tablero.ini.cambiaModelo")}
-                  </span>
-                ) : null}
+                {cambia ? <span className="tb-ini-av">{t("tablero.ini.cambiaModelo")}</span> : null}
               </div>
               <ol data-una={g.items.length === 1 ? "" : undefined}>
                 {g.items.map((i) => (
@@ -1136,13 +775,7 @@ function Confirmar({
         })}
       </ul>
       <div className="tb-ini-b">
-        <button
-          type="button"
-          className="btn2 tb-iniciar"
-          data-primario=""
-          disabled={enviando || !grupos.length}
-          onClick={alEnviar}
-        >
+        <button type="button" className="btn2 tb-iniciar" data-primario="" disabled={enviando || !grupos.length} onClick={alEnviar}>
           <Play size={12} strokeWidth={2.2} />
           {t("tablero.ini.enviar")}
         </button>
@@ -1157,23 +790,13 @@ function Confirmar({
 // --- Proyectos y pospuestos ----------------------------------------------------------
 
 /** `tope`: los días que llenan la barra de «Quieto». */
-type PropsFilaProy = {
-  p: FilaProyecto;
-  tope: number;
-  alElegir: (proyecto: string) => void;
-};
+type PropsFilaProy = { p: FilaProyecto; tope: number; alElegir: (proyecto: string) => void };
 
 /** Una fila de la vista Proyectos; un clic filtra el kanban por ese proyecto. Un retirado se ve apagado. */
 const FilaProy = memo(function FilaProy({ p, tope, alElegir }: PropsFilaProy) {
   useIdioma();
   return (
-    <button
-      type="button"
-      role="row"
-      className="tb-pr"
-      data-etapa={p.etapa}
-      onClick={() => alElegir(p.proyecto)}
-    >
+    <button type="button" role="row" className="tb-pr" data-etapa={p.etapa} onClick={() => alElegir(p.proyecto)}>
       <span role="cell" className="tb-pr-n">
         <Chip proyecto={p.proyecto} />
       </span>
@@ -1186,39 +809,21 @@ const FilaProy = memo(function FilaProy({ p, tope, alElegir }: PropsFilaProy) {
         ) : (
           <>
             <span className="tb-quieto-barra" aria-hidden="true">
-              <span
-                style={{ width: `${Math.min(100, (p.dias / tope) * 100)}%` }}
-              />
+              <span style={{ width: `${Math.min(100, (p.dias / tope) * 100)}%` }} />
             </span>
-            <span className="tb-quieto-d">
-              {t("tablero.proy.d", { n: p.dias })}
-            </span>
+            <span className="tb-quieto-d">{t("tablero.proy.d", { n: p.dias })}</span>
           </>
         )}
       </span>
-      <span
-        role="cell"
-        className="tb-num"
-        data-cero={p.abiertos ? undefined : ""}
-      >
+      <span role="cell" className="tb-num" data-cero={p.abiertos ? undefined : ""}>
         {p.abiertos}
       </span>
       <span role="cell" className="tb-pr-e">
         {p.esperan.length ? (
           <>
             <span className="tb-pr-que">
-              <Tooltip
-                texto={t("tablero.proy.teEsperan", { n: p.esperan.length })}
-              >
-                <Pastilla
-                  icono={Hand}
-                  tono="aviso"
-                  contador={p.esperan.length}
-                  role="img"
-                  aria-label={t("tablero.proy.teEsperan", {
-                    n: p.esperan.length,
-                  })}
-                />
+              <Tooltip texto={t("tablero.proy.teEsperan", { n: p.esperan.length })}>
+                <Pastilla icono={Hand} tono="aviso" contador={p.esperan.length} role="img" aria-label={t("tablero.proy.teEsperan", { n: p.esperan.length })} />
               </Tooltip>
             </span>
             <span className="tb-pr-tit">{p.esperan[0].titulo}</span>
@@ -1234,33 +839,18 @@ const FilaProy = memo(function FilaProy({ p, tope, alElegir }: PropsFilaProy) {
   );
 });
 
-type PropsPospuestos = {
-  items: Item[];
-  alTraer: (i: Item) => void;
-  alCerrar: () => void;
-};
+type PropsPospuestos = { items: Item[]; alTraer: (i: Item) => void; alCerrar: () => void };
 
 /** Los pospuestos, con su día: cada uno se puede traer de vuelta a su columna sin esperar a ese día. */
 function Pospuestos({ items, alTraer, alCerrar }: PropsPospuestos) {
   const caja = useRef<HTMLDivElement>(null);
-  useFoco(caja, {
-    alCerrar,
-    atrapar: false,
-    devolver: () => document.querySelector<HTMLElement>(".tb-pos-b"),
-  });
+  useFoco(caja, { alCerrar, atrapar: false, devolver: () => document.querySelector<HTMLElement>(".tb-pos-b") });
   const dia = (hasta: string | null) => {
     const ms = hasta ? Date.parse(`${hasta.slice(0, 10)}T12:00:00`) : NaN;
-    return Number.isFinite(ms)
-      ? new Date(ms).toLocaleDateString(locale(), { dateStyle: "medium" })
-      : "";
+    return Number.isFinite(ms) ? new Date(ms).toLocaleDateString(locale(), { dateStyle: "medium" }) : "";
   };
   return (
-    <div
-      ref={caja}
-      className="tb-pos"
-      role="group"
-      aria-label={t("tablero.pos.titulo")}
-    >
+    <div ref={caja} className="tb-pos" role="group" aria-label={t("tablero.pos.titulo")}>
       {items.length ? (
         <ul>
           {items.map((i) => (
@@ -1268,15 +858,8 @@ function Pospuestos({ items, alTraer, alCerrar }: PropsPospuestos) {
               <Chip proyecto={i.proyecto} />
               <span className="tb-id">{etiqueta(i)}</span>
               <span className="tb-pos-t">{i.titulo}</span>
-              <span className="tb-edad">
-                {t("tablero.pos.hasta", { d: dia(i.hasta) })}
-              </span>
-              <button
-                type="button"
-                className="btn2"
-                data-tip={t("tablero.pos.traerTip")}
-                onClick={() => alTraer(i)}
-              >
+              <span className="tb-edad">{t("tablero.pos.hasta", { d: dia(i.hasta) })}</span>
+              <button type="button" className="btn2" data-tip={t("tablero.pos.traerTip")} onClick={() => alTraer(i)}>
                 <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
                 {t("tablero.pos.traer")}
               </button>
@@ -1294,11 +877,7 @@ function Pospuestos({ items, alTraer, alCerrar }: PropsPospuestos) {
 
 type PropsAlta = {
   proyectos: string[];
-  alAgregar: (
-    texto: string,
-    proyecto: string | null,
-    maquina?: string,
-  ) => Promise<void>;
+  alAgregar: (texto: string, proyecto: string | null, maquina?: string) => Promise<void>;
   alFallar: (e: string | null) => void;
   /** Celular: el campo toma el foco al abrirse con el «+». */
   enfocar?: boolean;
@@ -1314,12 +893,7 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar }: PropsAlta) {
   const nombreProy = useNombreProyecto();
   const opciones: Opcion[] = [
     { id: NINGUNO, nombre: t("tablero.sinProyecto"), desc: "" },
-    ...proyectos.map((p) => ({
-      id: p,
-      nombre: nombreProy(p),
-      desc: "",
-      marca: <Punto proyecto={p} />,
-    })),
+    ...proyectos.map((p) => ({ id: p, nombre: nombreProy(p), desc: "", marca: <Punto proyecto={p} /> })),
   ];
   const mandar = (e: FormEvent) => {
     e.preventDefault();
@@ -1327,11 +901,7 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar }: PropsAlta) {
     if (!limpio || mandando) return;
     setMandando(true);
     alFallar(null);
-    alAgregar(
-      limpio,
-      proyecto || null,
-      maquina && maquina !== maquinas.esta.id ? maquina : undefined,
-    )
+    alAgregar(limpio, proyecto || null, maquina && maquina !== maquinas.esta.id ? maquina : undefined)
       .then(
         () => {
           setTexto("");
@@ -1345,37 +915,17 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar }: PropsAlta) {
     <form className="tb-barra tb-alta" onSubmit={mandar}>
       <label className="buscar">
         <Plus size={14} strokeWidth={1.8} />
-        <input
-          value={texto}
-          placeholder={t("tablero.altaPh")}
-          aria-label={t("tablero.altaPh")}
-          autoFocus={enfocar}
-          onChange={(e) => setTexto(e.target.value)}
-        />
+        <input value={texto} placeholder={t("tablero.altaPh")} aria-label={t("tablero.altaPh")} autoFocus={enfocar} onChange={(e) => setTexto(e.target.value)} />
       </label>
       <div className="pn-abajo tb-filtro">
-        <Selector
-          etiqueta={t("tablero.proyectoAlta")}
-          opciones={opciones}
-          valor={proyecto}
-          alElegir={setProyecto}
-        />
+        <Selector etiqueta={t("tablero.proyectoAlta")} opciones={opciones} valor={proyecto} alElegir={setProyecto} />
       </div>
       {hayVarias(maquinas) ? (
         <div className="pn-abajo tb-filtro">
-          <Selector
-            etiqueta={t("tablero.agregarEn")}
-            opciones={opcionesMaquina(maquinas)}
-            valor={maquina ?? maquinas.esta.id}
-            alElegir={setMaquina}
-          />
+          <Selector etiqueta={t("tablero.agregarEn")} opciones={opcionesMaquina(maquinas)} valor={maquina ?? maquinas.esta.id} alElegir={setMaquina} />
         </div>
       ) : null}
-      <button
-        type="submit"
-        className="btn2"
-        disabled={!texto.trim() || mandando}
-      >
+      <button type="submit" className="btn2" disabled={!texto.trim() || mandando}>
         {t("tablero.agregar")}
       </button>
     </form>
@@ -1402,20 +952,7 @@ type PropsCol = {
   alPlegar?: () => void;
 };
 
-const Col = memo(function Col({
-  k,
-  items,
-  total,
-  ahora,
-  activa,
-  llevada,
-  marcadas,
-  alAgarrar,
-  alAbrir,
-  alMarcar,
-  alIniciar,
-  alPlegar,
-}: PropsCol) {
+const Col = memo(function Col({ k, items, total, ahora, activa, llevada, marcadas, alAgarrar, alAbrir, alMarcar, alIniciar, alPlegar }: PropsCol) {
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
   const t0 = useMemo(() => tramos(items), [items]);
@@ -1445,29 +982,16 @@ const Col = memo(function Col({
     <section className="tb-col" data-columna={k} aria-label={t(NOMBRE[k])}>
       <header className="tb-col-h">
         <b>{t(NOMBRE[k])}</b>
-        <span className="tb-n">
-          {total === null ? n : t("tablero.de", { n, total })}
-        </span>
+        <span className="tb-n">{total === null ? n : t("tablero.de", { n, total })}</span>
         {alPlegar ? (
-          <button
-            type="button"
-            className="tb-plegar"
-            aria-label={t("tablero.plegar")}
-            data-tip={t("tablero.plegar")}
-            onClick={alPlegar}
-          >
+          <button type="button" className="tb-plegar" aria-label={t("tablero.plegar")} data-tip={t("tablero.plegar")} onClick={alPlegar}>
             <ChevronsRight size={14} strokeWidth={1.8} />
           </button>
         ) : null}
       </header>
       <div ref={caja} className="tb-lista" onScroll={calcular}>
         {n ? (
-          <div
-            style={{
-              paddingTop: `${t0[desde]}rem`,
-              paddingBottom: `${t0[n] - t0[hasta]}rem`,
-            }}
-          >
+          <div style={{ paddingTop: `${t0[desde]}rem`, paddingBottom: `${t0[n] - t0[hasta]}rem` }}>
             {items.slice(desde, hasta).map((i) => (
               <Tarjeta
                 key={i.id}
@@ -1484,11 +1008,7 @@ const Col = memo(function Col({
             ))}
           </div>
         ) : (
-          <p className="tb-vacia">
-            {k === "hecho"
-              ? t("tablero.hechoDias", { n: DIAS_HECHO })
-              : t("tablero.vacia")}
-          </p>
+          <p className="tb-vacia">{k === "hecho" ? t("tablero.hechoDias", { n: DIAS_HECHO }) : t("tablero.vacia")}</p>
         )}
       </div>
     </section>
@@ -1507,17 +1027,7 @@ type PropsTarjeta = {
   alIniciar?: (id: ItemId) => void;
 };
 
-const Tarjeta = memo(function Tarjeta({
-  i,
-  ahora,
-  activa,
-  llevada,
-  marcada,
-  alAgarrar,
-  alAbrir,
-  alMarcar,
-  alIniciar,
-}: PropsTarjeta) {
+const Tarjeta = memo(function Tarjeta({ i, ahora, activa, llevada, marcada, alAgarrar, alAbrir, alMarcar, alIniciar }: PropsTarjeta) {
   useIdioma();
   const puede = puedeMaquina(useMaquinas(), i.maquina);
   return (
@@ -1532,11 +1042,7 @@ const Tarjeta = memo(function Tarjeta({
       style={{ "--alto": `${altoDe(i)}rem` } as CSSProperties}
       onPointerDown={(e) => alAgarrar(e, i)}
       onKeyDown={(e) => {
-        if (
-          e.target !== e.currentTarget ||
-          (e.key !== "Enter" && e.key !== " ")
-        )
-          return;
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
         e.preventDefault();
         alAbrir(i.id);
       }}
@@ -1555,13 +1061,7 @@ const Tarjeta = memo(function Tarjeta({
             >
               {marcada ? <Check size={11} strokeWidth={3} /> : null}
             </button>
-            <button
-              type="button"
-              className="tb-play"
-              aria-label={t("tablero.iniciar")}
-              data-tip={t("tablero.iniciarTip")}
-              onClick={() => alIniciar(i.id)}
-            >
+            <button type="button" className="tb-play" aria-label={t("tablero.iniciar")} data-tip={t("tablero.iniciarTip")} onClick={() => alIniciar(i.id)}>
               <Play size={12} strokeWidth={2.2} />
             </button>
           </span>
@@ -1572,15 +1072,7 @@ const Tarjeta = memo(function Tarjeta({
 });
 
 /** Lo que dice una tarjeta: título, chip del proyecto, edad y, si tiene, la prueba exacta con su botón de copiar. */
-function Cara({
-  i,
-  ahora,
-  children,
-}: {
-  i: Item;
-  ahora: number;
-  children?: ReactNode;
-}) {
+function Cara({ i, ahora, children }: { i: Item; ahora: number; children?: ReactNode }) {
   return (
     <>
       <div className="tb-t">{i.titulo}</div>
@@ -1608,17 +1100,9 @@ function PruebaResumen({ i }: { i: Item }) {
   }
   const todo = hechos(rs) === rs.length;
   return (
-    <div
-      className="tb-p tb-p-renglones"
-      data-todo={todo ? "" : undefined}
-      role="status"
-    >
+    <div className="tb-p tb-p-renglones" data-todo={todo ? "" : undefined} role="status">
       {todo ? <Check size={12} strokeWidth={2.25} aria-hidden="true" /> : null}
-      <span>
-        {todo
-          ? t("pd.pasosTodo")
-          : t("pd.pasosN", { n: hechos(rs), total: rs.length })}
-      </span>
+      <span>{todo ? t("pd.pasosTodo") : t("pd.pasosN", { n: hechos(rs), total: rs.length })}</span>
     </div>
   );
 }
@@ -1641,17 +1125,12 @@ function RenglonesDetalle({ i, base }: { i: Item; base: Renglon[] }) {
 }
 
 /** `#12`, y con la máquina de la que viene si es de otra: `#12 · Servidor`. */
-const etiqueta = (i: Item) =>
-  `#${numero(i.id)}${i.maquina ? ` · ${i.maquinaNombre ?? i.maquina}` : ""}`;
+const etiqueta = (i: Item) => `#${numero(i.id)}${i.maquina ? ` · ${i.maquinaNombre ?? i.maquina}` : ""}`;
 
 /** Las otras máquinas que no se pudieron leer, en una línea (sus items no aparecen). */
-const textoCaidas = (caidas: readonly string[]) =>
-  caidas.length
-    ? t("tablero.maquinaCaida", { maquina: caidas.join(", ") })
-    : null;
+const textoCaidas = (caidas: readonly string[]) => (caidas.length ? t("tablero.maquinaCaida", { maquina: caidas.join(", ") }) : null);
 
-const color = (proyecto: string) =>
-  ({ "--tono": tono(proyecto) }) as CSSProperties;
+const color = (proyecto: string) => ({ "--tono": tono(proyecto) }) as CSSProperties;
 
 /** El chip de un proyecto: el mismo nombre da siempre el mismo color. */
 function Chip({ proyecto }: { proyecto: string }) {
@@ -1665,9 +1144,7 @@ function Chip({ proyecto }: { proyecto: string }) {
 }
 
 /** El color solo, para los menús. */
-const Punto = ({ proyecto }: { proyecto: string }) => (
-  <i className="tb-punto" style={color(proyecto)} />
-);
+const Punto = ({ proyecto }: { proyecto: string }) => <i className="tb-punto" style={color(proyecto)} />;
 
 function Copiar({ texto }: { texto: string }) {
   const [copiado, setCopiado] = useState(false);
@@ -1687,18 +1164,11 @@ function Copiar({ texto }: { texto: string }) {
           if (!ok) return;
           setCopiado(true);
           clearTimeout(reloj.current);
-          reloj.current = window.setTimeout(
-            () => setCopiado(false),
-            COPIADO_MS,
-          );
+          reloj.current = window.setTimeout(() => setCopiado(false), COPIADO_MS);
         });
       }}
     >
-      {copiado ? (
-        <Check size={13} strokeWidth={2.2} />
-      ) : (
-        <Copy size={13} strokeWidth={1.8} />
-      )}
+      {copiado ? <Check size={13} strokeWidth={2.2} /> : <Copy size={13} strokeWidth={1.8} />}
     </button>
   );
 }
@@ -1725,18 +1195,7 @@ const POSPONER: [string, ClaveSola][] = [
   ["+1s", "tablero.semana"],
 ];
 
-function Detalle({
-  item: i,
-  ahora,
-  hasta,
-  alEscribirHasta,
-  alCerrar,
-  alMover,
-  alIniciar,
-  alHecho,
-  alTirar,
-  alPosponer,
-}: PropsDetalle) {
+function Detalle({ item: i, ahora, hasta, alEscribirHasta, alCerrar, alMover, alIniciar, alHecho, alTirar, alPosponer }: PropsDetalle) {
   const maquinas = useMaquinas();
   const caja = useRef<HTMLElement>(null);
   useFoco(caja, { alCerrar, ignorar: '[role="listbox"]' });
@@ -1744,20 +1203,10 @@ function Detalle({
   const [armado, setArmado] = useState(false);
   const fecha = (iso: string | null) => {
     const ms = iso ? Date.parse(iso) : NaN;
-    return Number.isFinite(ms)
-      ? new Date(ms).toLocaleString(locale(), {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : null;
+    return Number.isFinite(ms) ? new Date(ms).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : null;
   };
-  const columnas: Opcion[] = ABIERTAS.map((k) => ({
-    id: k,
-    nombre: t(NOMBRE[k]),
-    desc: "",
-  }));
-  if (i.columna === "hecho")
-    columnas.push({ id: "hecho", nombre: t(NOMBRE.hecho), desc: "" });
+  const columnas: Opcion[] = ABIERTAS.map((k) => ({ id: k, nombre: t(NOMBRE[k]), desc: "" }));
+  if (i.columna === "hecho") columnas.push({ id: "hecho", nombre: t(NOMBRE.hecho), desc: "" });
   const datos: [ClaveSola, string | null][] = [
     ["tablero.det.origen", i.origen || null],
     ["tablero.det.fuente", i.clave || null],
@@ -1772,13 +1221,7 @@ function Detalle({
         <Chip proyecto={i.proyecto} />
         <span className="tb-id">{etiqueta(i)}</span>
         <span className="tb-edad">{edad(i.creado, ahora)}</span>
-        <button
-          type="button"
-          className="lado"
-          aria-label={t("tablero.det.cerrar")}
-          data-tip={t("tablero.det.cerrar")}
-          onClick={alCerrar}
-        >
+        <button type="button" className="lado" aria-label={t("tablero.det.cerrar")} data-tip={t("tablero.det.cerrar")} onClick={alCerrar}>
           <X size={15} strokeWidth={1.8} />
         </button>
       </header>
@@ -1794,12 +1237,7 @@ function Detalle({
         <dl className="tb-dl">
           <dt>{t("tablero.det.columna")}</dt>
           <dd className="pn-abajo">
-            <Selector
-              etiqueta={t("tablero.det.columna")}
-              opciones={columnas}
-              valor={i.columna}
-              alElegir={(c) => alMover(c as Columna)}
-            />
+            <Selector etiqueta={t("tablero.det.columna")} opciones={columnas} valor={i.columna} alElegir={(c) => alMover(c as Columna)} />
           </dd>
           {datos.map(([k, v]) =>
             v ? (
@@ -1816,12 +1254,7 @@ function Detalle({
           <div className="tb-posponer">
             <span>{t("tablero.posponer")}</span>
             {POSPONER.map(([h, k]) => (
-              <button
-                key={h}
-                type="button"
-                className="btn2"
-                onClick={() => alPosponer(h)}
-              >
+              <button key={h} type="button" className="btn2" onClick={() => alPosponer(h)}>
                 {t(k)}
               </button>
             ))}
@@ -1831,25 +1264,13 @@ function Detalle({
                 if (hasta.trim()) alPosponer(hasta.trim());
               }}
             >
-              <input
-                value={hasta}
-                placeholder={t("tablero.hastaPh")}
-                aria-label={t("tablero.hastaAria")}
-                spellCheck={false}
-                onChange={(e) => alEscribirHasta(e.target.value)}
-              />
+              <input value={hasta} placeholder={t("tablero.hastaPh")} aria-label={t("tablero.hastaAria")} spellCheck={false} onChange={(e) => alEscribirHasta(e.target.value)} />
             </form>
           </div>
           <div className="tb-acc">
             {/* Iniciar va al líder de la máquina del item; con ella en otra versión (o caída) no se ofrece. */}
             {!puedeMaquina(maquinas, i.maquina) ? null : (
-              <button
-                type="button"
-                className="btn2 tb-iniciar"
-                data-primario=""
-                data-tip={t("tablero.iniciarTip")}
-                onClick={alIniciar}
-              >
+              <button type="button" className="btn2 tb-iniciar" data-primario="" data-tip={t("tablero.iniciarTip")} onClick={alIniciar}>
                 <Play size={12} strokeWidth={2.2} />
                 {t("tablero.iniciar")}
               </button>
