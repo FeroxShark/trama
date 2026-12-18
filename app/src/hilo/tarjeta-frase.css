@@ -588,7 +588,7 @@
 }
 .caja-zona > .tv[data-abierto] .tv-cuerpo > .tv-lt,
 .caja-zona > .tv[data-abierto] .tv-cuerpo:not(:has(.tv-lt)) {
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--vela-arriba), #000 calc(100% - var(--vela-abajo)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black var(--vela-arriba), black calc(100% - var(--vela-abajo)), transparent);
   animation: vela-arriba linear both, vela-abajo linear both;
   animation-timeline: scroll(self), scroll(self);
   animation-range: 0px var(--esp-6), calc(100% - var(--esp-6)) 100%;
