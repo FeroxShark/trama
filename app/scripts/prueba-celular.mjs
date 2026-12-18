@@ -1012,12 +1012,20 @@ try {
     try {
       await a.pantalla(412);
       await a.en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
-      await a.tocar('.pie button[data-panel="tablero"]');
-      await a.hasta(() => !!document.querySelector(".pd .tb-vistas"), "panel del tablero");
+      if (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))) {
+        await a.tocar(".hilo .migas .lado");
+        await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista de las dos máquinas");
+      }
+      await a.hasta(() => {
+        const el = document.querySelector(".barra-cuerpo");
+        return el.getBoundingClientRect().left === 0 && el.getAnimations().length === 0;
+      }, "lista visible");
+      ok(await a.tocar('.pie button[data-panel="tablero"]'), "Tablero: abrir el panel de las dos máquinas");
+      if (!await a.hasta(() => !!document.querySelector(".pd .tb-vistas"), "panel del tablero")) throw new Error("no se abrió el Tablero");
       await a.tocar(".pd .tb-vistas button", "Todo");
       await a.hasta(() => !!document.querySelector(".tb-mas-alta"), "alta del tablero");
       await a.tocar(".tb-mas-alta");
-      await a.hasta(() => document.querySelectorAll(".tb-alta .pbtn").length === 2, "selectores de alta");
+      if (!await a.hasta(() => document.querySelectorAll(".tb-alta .pbtn").length === 2, "selectores de alta")) throw new Error("faltan los selectores del alta");
       await a.tocar(".tb-alta input");
       await a.cdp("Input.insertText", { text: "Borrador para el tablero" });
       for (const campo of ['[aria-label^="Proyecto del item nuevo"]', '[aria-label^="Agregar en"]']) {
