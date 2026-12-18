@@ -113,7 +113,7 @@ export async function fondoListo() {
   await Promise.race([arranque, tope]);
 }
 
-if (fondoDisponible && typeof document !== "undefined") {
+if (fondoDisponible && typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
   // El tema puede cambiar por Ajustes o por el sistema: la foto tiene una versión para cada luz.
   new MutationObserver(() => elegido.id && pintar()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema", "style"] });
 }
