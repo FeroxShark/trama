@@ -722,12 +722,13 @@ try {
       const historialMenu = await a.en(() => JSON.stringify([history.state, history.length]));
       await a.en(() => history.back());
       ok(await a.hasta(() => !document.querySelector(".cab-menu"), "menú cerrado por atrás"), "arrastre: Atrás cierra el menú");
-      ok((await g()).oculta && await a.en(() => JSON.stringify([history.state, history.length])) === historialMenu, "arrastre: el chat y su historial siguen abiertos");
-      // Abrirlo y cambiar de vista por afuera (la flecha accionada por teclado) también lo cierra.
+      const trasMenu = await a.en(() => JSON.stringify([history.state, history.length]));
+      ok((await g()).oculta && trasMenu === historialMenu, `arrastre: el chat y su historial siguen abiertos (${historialMenu} → ${trasMenu})`);
+      // Abrirlo otra vez y cerrar por toque deja la entrada del chat lista para el siguiente Atrás.
       await espera(350);
       await a.tocar(".hilo .cab-mas");
       await a.hasta(() => !!document.querySelector(".cab-menu"), "menú abierto otra vez");
-      await a.en(() => history.back());
+      await a.tocarEn(20, 250);
       await a.hasta(() => !document.querySelector(".cab-menu"), "menú cerrado otra vez");
 
       // Volver a la lista con la flecha para empezar desde la lista.

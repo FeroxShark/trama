@@ -54,6 +54,15 @@ export function useJusto() {
 }
 
 const MARCA = "abierto";
+let volverMenu: (() => void) | null = null;
+
+function cerrarMenuAlVolver() {
+  const cerrar = volverMenu;
+  if (!cerrar) return false;
+  volverMenu = null;
+  cerrar();
+  return true;
+}
 
 /**
  * El "atrás" del celular (el gesto o el botón de Android): con algo abierto hay una entrada de más
@@ -68,6 +77,7 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
     if (capa && history.state?.tramaCapa !== capa) history.pushState({ ...history.state, tramaCapa: capa }, "");
     // Si después del atrás seguimos en la entrada propia, el atrás era de algo abierto encima (el visor): no se vuelve.
     const alVolver = () => {
+      if (cerrarMenuAlVolver()) return;
       if (capa ? history.state?.tramaCapa !== capa : history.state?.trama !== MARCA) volver();
     };
     addEventListener("popstate", alVolver);
@@ -93,6 +103,7 @@ export function useAtrasVisor(cerrar: () => void) {
     // Una sola entrada aunque el efecto corra dos veces (StrictMode en desarrollo).
     if (history.state?.trama !== MARCA_VISOR) history.pushState({ trama: MARCA_VISOR }, "");
     const alVolver = () => {
+      if (cerrarMenuAlVolver()) return;
       if (history.state?.trama !== MARCA_VISOR) ref.current();
     };
     addEventListener("popstate", alVolver);
@@ -103,7 +114,7 @@ export function useAtrasVisor(cerrar: () => void) {
 
 
 /** Si hay una vista abierta bajo el menú, su entrada se conserva al gastar un Atrás en el menú.
- * El listener de captura corre antes de los de la vista y el visor. Cerrar por toque o elegir una acción no toca el historial.
+ * Los manejadores de Atrás consultan el menú antes de volver. Cerrar por toque o elegir una acción no toca el historial.
  */
 export function useAtrasMenu(cerrar: () => void) {
   const ref = useRef(cerrar);
@@ -116,7 +127,9 @@ export function useAtrasMenu(cerrar: () => void) {
       history.pushState(entrada, "");
       ref.current();
     };
-    addEventListener("popstate", alVolver, true);
-    return () => removeEventListener("popstate", alVolver, true);
+    volverMenu = alVolver;
+    return () => {
+      if (volverMenu === alVolver) volverMenu = null;
+    };
   }, []);
 }
