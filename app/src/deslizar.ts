@@ -106,6 +106,8 @@ type Opciones = {
   activo: boolean;
   /** La lista está a la vista (si no, lo abierto). */
   listaVisible: boolean;
+  /** Qué chat o panel ocupa la vista. */
+  vista: string | null;
   /** Pasar de lo abierto a la lista (sin función no hay gesto hacia ese lado). */
   alMostrarLista?: () => void;
   /** Pasar de la lista a lo abierto. */
@@ -118,6 +120,8 @@ type Fase = "reposo" | "pendiente" | "arrastre" | "suelta" | "asentando";
 
 export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: Opciones) {
   const op = useRef(opciones);
+  const revision = useRef(0);
+  if (op.current.listaVisible !== opciones.listaVisible || op.current.vista !== opciones.vista) revision.current++;
   op.current = opciones;
   const { activo } = opciones;
 
@@ -134,7 +138,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     let p = 0;
     let agarrado = false;
     let destinoEnCurso: 0 | 1 = 0;
-    let estadoInicial: 0 | 1 = 0;
+    let revisionInicial = 0;
     let cajas: HTMLElement[] = [];
     let muestras: Muestra[] = [];
     let cuadro = 0;
@@ -207,10 +211,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       const sinAnimar = matchMedia("(prefers-reduced-motion: reduce)").matches || duracion <= 0 || p === destino;
       const asentar = () => {
         // Si se usó «Atrás» (u otra navegación) mientras terminaba el gesto, manda la vista nueva.
-        if (estadoActual() !== estadoInicial) {
-          frenar();
-          fase = "reposo";
-          limpiar();
+        if (revision.current !== revisionInicial) {
+          descartar();
           return;
         }
         p = destino;
@@ -324,6 +326,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       quitarClic?.();
       // Sólo mientras se mueve. Asentando ya llegó y el cambio está pedido: abrir la lista es un `history.back()`, que avisa
       // después; agarrarla ahí dejaría que ese aviso pise lo que se decida ahora.
+      if (fase === "suelta" && revision.current !== revisionInicial) descartar();
       if (fase === "suelta") {
         // Se agarra desde donde va: sin esperar al umbral.
         p = leerProgreso();
@@ -337,8 +340,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       } else if (fase !== "reposo") return;
       else {
         agarrado = false;
-        estadoInicial = estadoActual();
-        p = estadoInicial;
+        revisionInicial = revision.current;
+        p = estadoActual();
       }
       id = e.pointerId;
       x0 = e.clientX;
@@ -355,6 +358,10 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
 
     const mover = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
+      if (revision.current !== revisionInicial) {
+        descartar();
+        return;
+      }
       const dx = e.clientX - x0;
       const dy = e.clientY - y0;
       if (fase === "pendiente") {

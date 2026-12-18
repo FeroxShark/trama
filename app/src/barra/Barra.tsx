@@ -1571,6 +1571,7 @@ export function Barra() {
   useDeslizar(raiz, {
     activo: deslizarActivo,
     listaVisible: abierta,
+    vista: panel ?? activa,
     alMostrarLista: abierta ? undefined : volverALista,
     alMostrarChat: abierta ? cerrarChats : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
