@@ -980,6 +980,18 @@ try {
         const r = document.querySelector("[data-agarre]:not(:disabled)").getBoundingClientRect();
         return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
       });
+      // La captura sobrevive al cambio de posición de la fila en el DOM.
+      const orden = () => a.en(() => [...document.querySelectorAll("[data-en-lista]")].map((e) => e.dataset.filaCola));
+      const antes = await orden();
+      const dy = await a.en(() => {
+        const [uno, dos] = document.querySelectorAll("[data-en-lista]");
+        return dos.getBoundingClientRect().top - uno.getBoundingClientRect().top;
+      });
+      await a.arrastrar({ ...punto, dx: 15, dy: dy + 5, pasos: 8, cada: 30, soltar: false });
+      ok(await a.hasta(() => !!document.querySelector("[data-alza]"), "fila movida"), "arrastre: ordenar la cola no pierde la captura al cambiar el DOM");
+      await a.dedo.levantar();
+      ok(await a.hasta((primero) => !document.querySelector("[data-alza]") && document.querySelector("[data-en-lista]").dataset.filaCola !== primero, "orden guardado", antes[0]), "arrastre: al soltar se guarda el orden de la cola");
+      await a.hasta(() => !document.querySelector(".band-lista").getAnimations({ subtree: true }).length, "cola quieta");
       for (const fin of ["levantar", "cancelar", "perder"]) {
         await a.en(() => {
           document.querySelector("[data-agarre]:not(:disabled)").addEventListener("pointerdown", (e) => {
@@ -990,8 +1002,7 @@ try {
         ok(await a.hasta(() => !!document.querySelector("[data-alza]"), "fila levantada") && !(await a.en(geometria)).inline, `arrastre: el agarre de cola conserva la captura (${fin})`);
         if (fin === "perder") {
           await a.en(() => {
-            const el = document.querySelector("[data-alza] [data-agarre]");
-            el.releasePointerCapture(window.punteroCola);
+            document.querySelector(".band-lista").releasePointerCapture(window.punteroCola);
           });
           await a.dedo.mover(punto.x + 65, punto.y);
           ok(await a.hasta(() => !document.querySelector("[data-alza]"), "fila sin captura"), "arrastre: perder la captura baja la fila");

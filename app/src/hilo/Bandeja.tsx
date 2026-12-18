@@ -37,7 +37,7 @@ const MINIS_MAX = 1;
 const ICONO: Record<IconoTab, typeof Clock> = { reloj: Clock, capas: Layers, arena: Hourglass, error: CircleX, camino: Check };
 
 type Abierta = { tipo: "editar"; id: number } | { tipo: "confirmar" } | null;
-type Arrastre = { id: number; desde: number; hasta: number; dy: number; alturas: number[]; gap: number; y0: number; scroll0: number };
+type Arrastre = { puntero: number; id: number; desde: number; hasta: number; dy: number; alturas: number[]; gap: number; y0: number; scroll0: number };
 
 const callado = (p: unknown) => void Promise.resolve(p).catch(() => {});
 
@@ -154,6 +154,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
     if (si) PLEGADAS.add(sid);
     else PLEGADAS.delete(sid);
     setPlegadaSid(si);
+    if (si) setArrastre(null);
   };
 
   const quitar = (x: Encolado) => {
@@ -183,29 +184,34 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
     callado(cola.ordenar(sid, ids));
   };
   const empezarArrastre = (e: PE<HTMLButtonElement>, x: Encolado, k: number) => {
-    if (e.button !== 0 || visual.length < 2 || abierta) return;
+    if (e.button !== 0 || !e.isPrimary || arrastre || visual.length < 2 || abierta) return;
     const ol = lis.current;
     if (!ol) return;
     e.preventDefault();
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      // La fila cambia de lugar en el DOM al ordenarla; la lista no. La captura tiene que sobrevivir ese cambio.
+      ol.setPointerCapture(e.pointerId);
     } catch {
       // Sin captura, el arrastre sigue por los eventos del propio agarre.
     }
     const filas = [...ol.querySelectorAll<HTMLElement>(":scope > [data-en-lista]")];
-    setArrastre({ id: x.id, desde: k, hasta: k, dy: 0, alturas: filas.map((f) => f.getBoundingClientRect().height), gap: parseFloat(getComputedStyle(ol).rowGap) || 0, y0: e.clientY, scroll0: ol.scrollTop });
+    setArrastre({ puntero: e.pointerId, id: x.id, desde: k, hasta: k, dy: 0, alturas: filas.map((f) => f.getBoundingClientRect().height), gap: parseFloat(getComputedStyle(ol).rowGap) || 0, y0: e.clientY, scroll0: ol.scrollTop });
   };
-  const moverArrastre = (e: PE<HTMLButtonElement>) => {
+  const moverArrastre = (e: PE<HTMLOListElement>) => {
     setArrastre((a) => {
-      if (!a) return a;
+      if (!a || a.puntero !== e.pointerId) return a;
       const dy = e.clientY - a.y0 + (lis.current?.scrollTop ?? a.scroll0) - a.scroll0;
       return { ...a, dy, hasta: destinoArrastre(a.alturas, a.desde, dy, a.gap) };
     });
   };
-  const soltar = (x: Encolado) => {
+  const cancelarArrastre = (e: PE<HTMLOListElement>) => {
+    setArrastre((a) => a?.puntero === e.pointerId ? null : a);
+  };
+  const soltar = (e: PE<HTMLOListElement>) => {
     const a = arrastre;
+    if (!a || a.puntero !== e.pointerId) return;
     setArrastre(null);
-    if (!a || a.desde === a.hasta || a.id !== x.id) return;
+    if (a.desde === a.hasta) return;
     pedirOrden(mover(ordenada, a.desde, a.hasta).map((y) => y.id));
     setVoz(t("cola.movido", { n: a.hasta + camino.length + 1, total: n }));
   };
@@ -274,10 +280,6 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
         alReintentar={() => callado(cola.ya(sid, false))}
         agarre={{
           onPointerDown: (e) => empezarArrastre(e, x, k),
-          onPointerMove: moverArrastre,
-          onPointerUp: () => soltar(x),
-          onPointerCancel: () => setArrastre(null),
-          onLostPointerCapture: () => setArrastre(null),
           onKeyDown: (e) => teclaAgarre(e, x, k),
         }}
         alAbrirHilo={alAbrirHilo}
@@ -366,7 +368,19 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
               exit={quieto ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}
               transition={{ duration: quieto ? 0 : 0.16, ease: [0.2, 0, 0, 1] }}
             >
-              <motion.ol ref={lis} className="band-lista" data-larga={larga ? "" : undefined} layoutScroll>
+              <motion.ol
+                ref={lis}
+                className="band-lista"
+                data-larga={larga ? "" : undefined}
+                layoutScroll
+                onPointerMove={moverArrastre}
+                onPointerUp={soltar}
+                onPointerCancel={cancelarArrastre}
+                onLostPointerCapture={(e) => {
+                  // El agarre pierde su captura implícita al pasarla a la lista: ésa no cuenta.
+                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) cancelarArrastre(e);
+                }}
+              >
                 <AnimatePresence initial={false}>
                   {camino.map((x, k) => fila(x, k, true))}
                   {visual.map((x, k) => fila(x, k, false))}
@@ -421,10 +435,6 @@ type FilaProps = {
   alReintentar: () => void;
   agarre: {
     onPointerDown: (e: PE<HTMLButtonElement>) => void;
-    onPointerMove: (e: PE<HTMLButtonElement>) => void;
-    onPointerUp: () => void;
-    onPointerCancel: () => void;
-    onLostPointerCapture: () => void;
     onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
   };
   alAbrirHilo?: (id: string) => void;
