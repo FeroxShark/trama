@@ -60,7 +60,8 @@ function correr(args: string[], extra: Record<string, string | undefined> = {}) 
       ...extra,
     },
   });
-  assert.equal(r.status, 0, r.stderr);
+  // --tipo sale 1 cuando ningún candidato sirve: igual imprime el JSON con los descartados
+  assert.ok(r.status === 0 || (r.status === 1 && args[0] === "--tipo"), r.stderr);
   return JSON.parse(r.stdout);
 }
 

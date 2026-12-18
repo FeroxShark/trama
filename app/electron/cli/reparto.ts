@@ -3418,6 +3418,11 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   let googles = subs.filter((s) => provDe(s) === "google");
   if (!googles.length) googles = [{ id: "google" }];
   if (!agyDisponible()) googles = [];
+  // Con cupos fijos (tests) la lista de agy no viene en el archivo: REPARTO_AGY_MODELOS_FIJO la pone igual.
+  else if (E.REPARTO_CUPOS_FIJOS && E.REPARTO_AGY_MODELOS_FIJO !== undefined) {
+    const fijoMs = agyParsearModelos(E.REPARTO_AGY_MODELOS_FIJO);
+    if (fijoMs.length) googles = googles.map((g) => (get(g, "agy_modelos") == null ? { ...g, agy_modelos: fijoMs } : g));
+  }
   const openais = subs.filter((s) => get(s, "id") === "openai" || provDe(s) === "openai");
 
   const ofertasDsh = dshOfertas(cfg, now);
