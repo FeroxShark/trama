@@ -47,3 +47,12 @@ test("un clic del teclado o de código pasa", () => {
   assert.equal(llega(ev("click", { detail: 0 })), true);
   assert.equal(llega(ev("click", { detail: 1 })), false);
 });
+
+test("si dos menús cierran con el mismo toque, sólo se come un clic", () => {
+  const e = ev("pointerdown", { pointerType: "touch" });
+  soloCierra(e);
+  soloCierra(e);
+  assert.equal(llega(ev("mousedown")), false);
+  assert.equal(llega(ev("click", { detail: 1 })), false);
+  assert.equal(llega(ev("click", { detail: 1 })), true);
+});

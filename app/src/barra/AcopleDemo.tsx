@@ -15,6 +15,7 @@ import {
   type PanelId,
 } from "./acople-logica";
 import { useAcople } from "./useAcople";
+import { soloCierra } from "../toque-afuera";
 
 const VIVOS: readonly PanelId[] = ["chats", "contexto", "cupo"];
 const AHORA = new Date(2026, 10, 11, 15, 0).getTime() * 0.001;
@@ -70,6 +71,7 @@ export function AcopleDemo({ movido = false }: { movido?: boolean }) {
     const alAfuera = (ev: PointerEvent) => {
       const n = ev.target as Node | null;
       if (menuPanelesRef.current?.contains(n) || btnPanelesRef.current?.contains(n)) return;
+      soloCierra(ev);
       setMenuAbierto(false);
     };
     const alEsc = (ev: KeyboardEvent) => {

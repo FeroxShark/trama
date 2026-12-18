@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { controlTip, escaparTip, grupoTip, ubicarAlCostado, type ControlTip, type Costado } from "../ui/apoyo-logica";
 import { MODO } from "../modo";
+import { soloCierra } from "../toque-afuera";
 import { alternarAbierto, CLAVE_ABIERTOS_MISION, flotaAlPasar, leerAbiertos } from "./mision-logica";
 
 /** Lo que tarda en salir con el mouse quieto encima y lo que da para cruzar hasta la tarjeta. */
@@ -81,6 +82,7 @@ export function useTarjetas(enLugar: boolean, inicial: readonly string[]): Tarje
     const tocar = (e: PointerEvent) => {
       const de = e.target as Element;
       if (tarjeta()?.contains(de) || bloque()?.contains(de) || de.closest?.(".apoyo-tip, #tip, .visor, dialog")) return;
+      soloCierra(e);
       cerrar();
     };
     addEventListener("keydown", tecla, true);

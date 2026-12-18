@@ -14,6 +14,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Brush, Check, ChevronDown, CircleCheck, CircleHelp, CircleX, CircleOff, Clock, Eye, GitBranch, GitCommitHorizontal, GitMerge, ListChecks, Loader, Minus, ShieldAlert, Skull, Sparkles, Trash2, RotateCcw, MoreHorizontal, Archive, Hourglass, X, type LucideIcon } from "lucide-react";
 import { RESORTE } from "../barra/Fila";
 import { copiarConAviso } from "../copiar";
+import { soloCierra } from "../toque-afuera";
 import { Reloj, tareaDe, tipoDe } from "../barra/piezas";
 import { errorCorto } from "../barra/arbol";
 import { tituloTarea } from "../../electron/titulo-tarea";
@@ -993,9 +994,13 @@ function MenuMas({ children }: { children: ReactNode[] }) {
   }, [abierto, colocar]);
   useEffect(() => {
     if (!abierto || !caja) return;
-    const fuera = (e: PointerEvent) => !caja.contains(e.target as Node) && !lista.current?.contains(e.target as Node) && setAbierto(false);
-    document.addEventListener("pointerdown", fuera);
-    return () => document.removeEventListener("pointerdown", fuera);
+    const fuera = (e: PointerEvent) => {
+      if (caja.contains(e.target as Node) || lista.current?.contains(e.target as Node)) return;
+      soloCierra(e);
+      setAbierto(false);
+    };
+    document.addEventListener("pointerdown", fuera, true);
+    return () => document.removeEventListener("pointerdown", fuera, true);
   }, [abierto, caja]);
   const items = () => [...(lista.current?.querySelectorAll<HTMLElement>("button") ?? [])];
   return (
