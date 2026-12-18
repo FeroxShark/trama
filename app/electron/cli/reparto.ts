@@ -3067,7 +3067,7 @@ function rindeDeModelos(now: Date): Map<string, [number, number]> {
       const v = (n: string) => (n in cols! && cols![n]! < c.length ? c[cols![n]!]! : "");
       if (c.length < 5 || !/^[0-9]{4}-/.test(c[0]!) || c[0]!.slice(0, 10) < desde) continue;
       // una lectura (`leer=1`) cuenta por `bien` o, sin él, por `is_error`; una escritura sin integración que falló cuenta como no ok; el python congelado la ignora (divergencia a propósito)
-      const d = datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error") });
+      const d = datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error"), corte: v("corte") });
       if (!d.dato) continue;
       // un solo nombre por modelo (sin el effort: la regla de historial es por modelo); el python congelado agrupa crudo
       const cn = canonico(v("modelo"), v("effort"));

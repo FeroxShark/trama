@@ -242,8 +242,8 @@ function sinDuracion(tsv: string): string {
 function sinPisado(tsv: string): string {
   const [cab = "", ...filas] = tsv.split("\n");
   const cols = cab.split("\t");
-  // `pisado` e `indivisible` (el motivo de --indivisible) son columnas sólo del TS.
-  const quitarIdx = ["pisado", "indivisible"].map((n) => cols.indexOf(n)).filter((i) => i >= 0);
+  // `pisado`, `indivisible` (el motivo de --indivisible) y `corte` (límite de uso) son columnas sólo del TS.
+  const quitarIdx = ["pisado", "indivisible", "corte"].map((n) => cols.indexOf(n)).filter((i) => i >= 0);
   if (!quitarIdx.length) return tsv;
   const quitar = (f: string) => {
     if (!f) return f;

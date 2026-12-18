@@ -267,8 +267,7 @@ test("medicion.tsv: --indivisible deja el motivo en la última columna (sólo TS
   }
   const [cab, ...filas] = readFileSync(path.join(pa.state, "medicion.tsv"), "utf8").replace(/\n$/, "").split("\n");
   const cols = cab!.split("\t");
-  assert.equal(cols.at(-1), "indivisible");
-  assert.equal(cols.at(-2), "pisado");
+  assert.deepEqual(cols.slice(-3), ["pisado", "indivisible", "corte"]);
   assert.equal(filas.length, 2);
   assert.equal(filas[0]!.split("\t").length, cols.length);
   assert.equal(filas[0]!.split("\t").at(-1), "un solo cambio de esquema y más");

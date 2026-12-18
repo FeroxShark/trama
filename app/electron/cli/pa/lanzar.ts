@@ -220,6 +220,10 @@ export interface Lanzamiento {
   eventoInicio: boolean;
   /** Cortó por cupo del plan (Codex): `medir` no lo cuenta como fallo del modelo (la fila queda sin `is_error`). */
   cupoCorte?: boolean;
+  /** Terminó por un límite de uso aunque nadie la haya podido seguir (salidas 76 y 97): columna `corte` de medicion.tsv. */
+  finPorCupo?: boolean;
+  /** Los modelos que se cortaron por cupo antes del último (la corrida siguió con otro, o con el mismo al volver). */
+  cortes?: string[];
   /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
   matado?: boolean;
   /** La tarea sin la nota de «ya está empezada» (continuar.ts), para no apilar notas si se corta otra vez. */
@@ -1147,6 +1151,9 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     };
     const rc = o.ejecutar ? await o.ejecutar(l, { alArrancar }) : await correrClaude(l, { claude: o.claude, alArrancar });
     l.hijo = null;
+    // El motor ya salió pero la corrida sigue viva (decide si la retoma otro, espera el cupo o cierra): el `.running` pasa a nombre de pa,
+    // así nadie la da por muerta ni le poda la rama todavía vacía (`ramaEnUsoVivo`, worktrees.ts).
+    escribirRunning(l);
     // Una tarea de fondo que termina después de la respuesta final deja en el `.json` sólo ese último mini-turno: se corrige
     // con el transcript antes de que nadie lo lea (despertar.ts). Nunca rompe a pa.
     try {
@@ -1307,6 +1314,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       await g.enfriar?.(c.modelo, colaDe(l.err) + texto).catch(() => {});
       io.err(`pa: OpenCode cortó por límite de uso con ${c.modelo}: lo enfrío ${esNvidia(c.modelo) ? `${minutosEnfriarNvidia(pa.env)} min (NVIDIA NIM limita por minuto)` : `${pa.env.PA_ENFRIAR_HORAS || "5"} h`} en reparto. Probá con otro modelo (-m a,b,c pasa solo al siguiente).\n`);
       io.err(`${texto}\n`);
+      l.finPorCupo = true;
       return salir(97);
     }
     // 1. límite de sesión de la suscripción: no se arregla reintentando.
@@ -1323,6 +1331,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         io.err(`pa: límite de sesión de la suscripción (no pude parsear la hora de reset). Sesión de '${c.slug}' INTACTA.\n`);
       }
       io.err(`${texto}\n`);
+      l.finPorCupo = true;
       return salir(76);
     }
     // 2. 529: server-side y temporal. Un reintento, con el MISMO sid.

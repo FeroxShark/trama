@@ -35,7 +35,7 @@ function sandbox(): { env: Env; estado: string } {
   return { env, estado };
 }
 
-function repartoFalso(o: { elegir?: object; tabla?: object; sustituir?: object }): Reparto {
+function repartoFalso(o: { elegir?: object; tabla?: object; sustituir?: object; entra?: Awaited<ReturnType<NonNullable<Reparto["entra"]>>> }): Reparto {
   return {
     ruta: "/falso/reparto",
     ejecutable: () => true,
@@ -44,6 +44,7 @@ function repartoFalso(o: { elegir?: object; tabla?: object; sustituir?: object }
     tabla: async () => (o.tabla ? JSON.stringify(o.tabla) : ""),
     cuentaPara: async () => "",
     plan: () => 0,
+    ...(o.entra !== undefined ? { entra: async () => o.entra ?? null } : {}),
     ...(o.sustituir !== undefined
       ? { sustituir: async () => ({ rc: (o.sustituir as { sustituir?: boolean }).sustituir ? 0 : 1, salida: JSON.stringify(o.sustituir) }) }
       : {}),
@@ -221,4 +222,40 @@ test("el hijo de --async hace cola sin puesto hasta el reinicio (más el margen)
   assert.equal(await esperarReinicio(pa, tarde, adm, dir, ts, reloj), false);
   const sin = { ...l, esperaHasta: "" } as Llamada;
   assert.equal(await esperarReinicio(pa, sin, adm, dir, ts, reloj), false);
+});
+
+const HAY = { modelos: [{ id: "codex:gpt-6.2-sol-high", cupo_libre: 0.08, vuelve: null, ventanas: [{ id: "5h", libre: 0.08, vuelve: en(4) }, { id: "7d", libre: 0.7, vuelve: en(80) }] }] };
+const noEntra = (h: number) => ({ entra: false, ventana: "5h", vuelve: en(h), texto: "no entra: a Codex le queda 8 % de la ventana de 5 h y codigo-multi gasta ~15 %" });
+
+test("-m y la tarea no entra en lo que queda: en primer plano avisa y lanza; con --async espera el reinicio", async () => {
+  const d = sandbox();
+  const argv = ["-m", "codex:gpt-6.2-sol-high", "--tipo", "codigo-multi", TAREA];
+  const extra: Partial<Deps> = { motores: { chequearCodex: async () => "", chequearDsh: async () => "", chequearGemini: async () => "" } as never };
+  const r = await pa(["demo", ...argv], d.env, repartoFalso({ tabla: HAY, entra: noEntra(4) }), extra);
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "codex:gpt-6.2-sol-high");
+  assert.match(r.e, /aviso: codex:gpt-6\.2-sol-high: no entra: a Codex le queda 8 %.*Lo lanzo igual porque lo pediste con -m.*Con --async queda en cola/);
+  assert.equal(d.env.PA_ESPERA_HASTA, undefined);
+
+  const f = noEntra(4);
+  const a = await pa(["demo", "--async", ...argv], d.env, repartoFalso({ tabla: HAY, entra: f }), extra);
+  assert.equal(a.rc, 0, a.e);
+  assert.equal(a.l?.modelo, "codex:gpt-6.2-sol-high");
+  assert.equal(d.env.PA_ESPERA_HASTA, f.vuelve);
+  assert.match(a.e, /no entra: a Codex le queda 8 %.*queda en cola: sale sola al reinicio/);
+});
+
+test("-m con --async: si la ventana vuelve en días no espera, avisa; si entra o no se sabe, no dice nada", async () => {
+  const argv = ["demo", "--async", "-m", "claude-sonnet-5-5", "--tipo", "codigo-multi", TAREA];
+  const lejos = sandbox();
+  const r = await pa(argv, lejos.env, repartoFalso({ tabla: { modelos: [] }, entra: noEntra(72) }));
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(lejos.env.PA_ESPERA_HASTA, undefined);
+  assert.match(r.e, /aviso: claude-sonnet-5-5: no entra/);
+  assert.doesNotMatch(r.e, /Con --async queda en cola/);
+  for (const entra of [{ entra: true, ventana: "", vuelve: "", texto: "entra" }, null]) {
+    const x = await pa(argv, sandbox().env, repartoFalso({ tabla: { modelos: [] }, entra }));
+    assert.equal(x.rc, 0, x.e);
+    assert.doesNotMatch(x.e, /entra/);
+  }
 });

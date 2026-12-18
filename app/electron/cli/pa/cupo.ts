@@ -429,6 +429,7 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
   const nota = (await guardarLoHecho(pa, lz)) === "rama" ? await notaDeLoHecho(pa, lz) : null;
   await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
   nota?.aplicar();
+  anotarCorte(lz, mAnt);
   return true;
 }
 
@@ -450,6 +451,9 @@ export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = 
     return seguirTrasCorte(pa, l, lz, corte, motores, reloj);
   };
 }
+
+/** El modelo que se cortó y la corrida que siguió: va a la columna `corte` de medicion.tsv. */
+const anotarCorte = (lz: Lanzamiento, modelo: string) => void (lz.cortes ??= []).push(modelo);
 
 type Corte = { quien: string; hasta: number | null; texto: string };
 
@@ -575,6 +579,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
         else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
         nota?.aplicar();
         lz.cupoCorte = false;
+        anotarCorte(lz, mAnt);
         return true;
       }
       porque = x.no;
@@ -585,6 +590,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       if (!c.motor || c.motor === "claude") await pasarAClaude(pa, lz, mAnt, c.esfuerzo, { cuenta: c.cuenta, env: c.cuentaEnv ?? { poner: {}, quitar: [] } });
       nota?.aplicar();
       lz.cupoCorte = false;
+      anotarCorte(lz, mAnt);
       return true;
     }
     const hasta = vuelve === null ? null : Math.max(vuelve, reloj.ahora()) + num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
@@ -660,6 +666,7 @@ export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["re
         await hiloPoner(lz.dir, c.ts, "cuenta", "");
       }
       nota?.aplicar();
+      anotarCorte(lz, mAnt);
       l.fbResto = items.slice(i + 1).join(",");
       return true;
     }

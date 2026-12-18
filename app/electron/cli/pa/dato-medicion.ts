@@ -9,6 +9,21 @@
 // `is_error` vacío nunca suma dato por sí solo. El bash/python congelados no miran `bien` ni `is_error`:
 // divergencia a propósito, como en 0ac2fe6.
 
+// Una corrida que terminó cortada por un límite de uso (`corte` empieza con `cupo`) no dice nada del modelo: nunca es dato.
+
+/**
+ * La columna `corte`: `cupo` si la corrida terminó cortada por un límite de uso, y después, separados por espacios, los modelos que se
+ * cortaron antes y otro (o el mismo, al volver el cupo) retomó. Vacía si no hubo cortes; un archivo viejo no tiene la columna.
+ */
+export const textoCorte = (final: boolean, antes: string[]): string => [...(final ? ["cupo"] : []), ...antes.map((m) => m.replace(/\s+/g, ""))].join(" ");
+
+/** Lo que dice la columna `corte`: si terminó cortada y qué modelos se cortaron antes. */
+export function leerCorte(corte: string | undefined): { final: boolean; antes: string[] } {
+  const p = (corte ?? "").split(/\s+/).filter(Boolean);
+  const final = p[0] === "cupo";
+  return { final, antes: final ? p.slice(1) : p };
+}
+
 export interface DatoFila {
   /** ¿La fila aporta señal (se cuenta en la columna `dato`)? */
   dato: boolean;
@@ -17,7 +32,8 @@ export interface DatoFila {
 }
 
 /** `dato` y `ok` de una fila; `leer` es `leer=1` de la fila. */
-export function datoDeFila(f: { leer: boolean; integrada: string; retrabajo: string; bien?: string; is_error?: string }): DatoFila {
+export function datoDeFila(f: { leer: boolean; integrada: string; retrabajo: string; bien?: string; is_error?: string; corte?: string }): DatoFila {
+  if (leerCorte(f.corte).final) return { dato: false, ok: false };
   const err = (f.is_error ?? "").trim().toLowerCase();
   if (f.leer) {
     const b = (f.bien ?? "").trim().toLowerCase();

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { type Pa } from "./entorno.ts";
-import { datoDeFila } from "./dato-medicion.ts";
+import { datoDeFila, leerCorte } from "./dato-medicion.ts";
 import { fijo, imprimirAwk, leerArchivo, registros } from "./medicion.ts";
 import { isoSegundos } from "./ramas.ts";
 import { canonico, cuentaCanonica } from "./modelo-canonico.ts";
@@ -101,11 +101,13 @@ function filasDe(texto: string, desde: string): ((nombre: string) => string)[] {
 
 const esNum = (x: string) => /^[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/.test(x);
 /** `dato` y `ok` de la fila que `v` lee (una lectura cuenta por `bien` o, sin él, por `is_error`; una escritura sin integración que falló también: ver dato-medicion.ts). */
-const datoDe = (v: (nombre: string) => string) => datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error") });
+const datoDe = (v: (nombre: string) => string) => datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error"), corte: v("corte") });
 
 export function celdasPor(texto: string, desde: string, por: string): Celda[] {
   const g = new Map<string, { t: string; m: string; e: string; cu: string; n: number; dato: number; ok: number; pis: number; tur: number[]; usd: number; nu: number; nc: number; comp: number }>();
   for (const v of filasDe(texto, desde)) {
+    // terminó cortada por cupo: va aparte (`cortesPor`), no es una corrida del modelo
+    if (leerCorte(v("corte")).final) continue;
     let t = v(por);
     if (t === "") t = "~";
     // un solo nombre por modelo (alias, effort pegado al nombre, settings/-/""): divergencia a propósito con el bash congelado
@@ -158,6 +160,31 @@ export function celdasPor(texto: string, desde: string, por: string): Celda[] {
     });
   }
   return celdas.sort((p, q) => cmpC(p.tipo, q.tipo) || cmpC(p.modelo, q.modelo) || cmpC(p.effort, q.effort) || cmpC(p.cuenta, q.cuenta));
+}
+
+export interface CorteModelo {
+  modelo: string;
+  /** Cuántas veces se cortó por cupo. */
+  n: number;
+  /** De esas, en cuántas la misma corrida siguió (con otro modelo, o con el mismo al volver el cupo). */
+  siguio: number;
+}
+
+/** Los cortes por cupo de la ventana, por modelo (los más cortados primero): no son dato de rendimiento. */
+export function cortesPor(texto: string, desde: string): CorteModelo[] {
+  const g = new Map<string, CorteModelo>();
+  const sumar = (modelo: string, siguio: number) => {
+    const a = g.get(modelo) ?? { modelo, n: 0, siguio: 0 };
+    a.n++;
+    a.siguio += siguio;
+    g.set(modelo, a);
+  };
+  for (const v of filasDe(texto, desde)) {
+    const c = leerCorte(v("corte"));
+    for (const m of c.antes) sumar(canonico(m, "").modelo, 1);
+    if (c.final) sumar(canonico(v("modelo"), v("effort")).modelo, 0);
+  }
+  return [...g.values()].sort((p, q) => q.n - p.n || cmpC(p.modelo, q.modelo));
 }
 
 interface FilaRub {
@@ -300,7 +327,7 @@ export function cmdRinde(pa: Pa, args: string[]): number {
   const desde = haceDias(Number(dias));
   return rub
     ? salidaRubrica(pa, dias, desde, json, filasRubrica(texto, desde))
-    : salidaPor(pa, dias, desde, json, por, celdasPor(texto, desde, por), frenosPor(texto, desde), sustitucionesDe(pa, Number(dias)));
+    : salidaPor(pa, dias, desde, json, por, celdasPor(texto, desde, por), frenosPor(texto, desde), sustitucionesDe(pa, Number(dias)), cortesPor(texto, desde));
 }
 
 interface Sustitucion {
@@ -340,7 +367,7 @@ export function sustitucionesDe(pa: Pa, dias: number): Sustitucion[] {
   return [...cuenta.values()].sort((x, y) => (x.de < y.de ? -1 : x.de > y.de ? 1 : x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
 }
 
-function salidaPor(pa: Pa, dias: string, desde: string, json: boolean, por: string, celdas: Celda[], frenos: FrenoGrupo[], sustituciones: Sustitucion[]): number {
+function salidaPor(pa: Pa, dias: string, desde: string, json: boolean, por: string, celdas: Celda[], frenos: FrenoGrupo[], sustituciones: Sustitucion[], cortes: CorteModelo[]): number {
   // La columna `pisado` (la pisó otra corrida en paralelo) sólo aparece si hay alguna corrida pisada en la ventana.
   const conPisado = celdas.some((c) => c.pis > 0);
   if (json) {
@@ -367,8 +394,19 @@ function salidaPor(pa: Pa, dias: string, desde: string, json: boolean, por: stri
         })),
         frenos: frenos.map((f) => ({ proyecto: f.proyecto, n: f.n, freno: f.freno })),
         ...(sustituciones.length ? { sustituciones: sustituciones.map((x) => ({ de: x.de, a: x.a, n: new Literal(String(x.n)) })) } : {}),
+        ...(cortes.length ? { cortes: cortes.map((x) => ({ modelo: x.modelo, n: x.n, siguio: x.siguio })) } : {}),
       })}\n`,
     );
+    return 0;
+  }
+  const salirCortes = () => {
+    if (!cortes.length) return;
+    pa.io.out(`cortes por cupo · últimos ${dias} días · no cuentan en ok% · siguió = la misma corrida continuó con otro modelo o al volver el cupo\n`);
+    pa.io.out(`${rellenar("modelo", 34)} ${izq("n", 4)} ${izq("siguió", 7)}\n`);
+    for (const x of cortes) pa.io.out(`${rellenar(x.modelo, 34)} ${izq(String(x.n), 4)} ${izq(String(x.siguio), 7)}\n`);
+  };
+  if (!celdas.length && cortes.length) {
+    salirCortes();
     return 0;
   }
   if (!celdas.length) {
@@ -402,6 +440,7 @@ function salidaPor(pa: Pa, dias: string, desde: string, json: boolean, por: stri
     pa.io.out(`${rellenar("de", 30)} ${rellenar("a", 38)} ${izq("n", 4)}\n`);
     for (const x of sustituciones) pa.io.out(`${rellenar(x.de, 30)} ${rellenar(x.a, 38)} ${izq(String(x.n), 4)}\n`);
   }
+  salirCortes();
   return 0;
 }
 

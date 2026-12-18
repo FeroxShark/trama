@@ -3,7 +3,7 @@
 // y arranque (prepararWorktree), y sin cambios para --leer, --aca ni proyectos sin git.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -11,6 +11,10 @@ import { tomar } from "../electron/cli/base/lock.ts";
 import { cmdEsperar } from "../electron/cli/pa/async.ts";
 import { prologo, Salida, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
 import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
+import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
+import { podarRamasVaciasDeProyecto, podarRamaVaciaPorCorrida } from "../electron/cli/pa/worktrees.ts";
+import { testPosix } from "./plataforma.ts";
 import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
 import { cerrarRunningMuerto, matarRun } from "../electron/cli/pa/matar.ts";
 import { cmdIntegrar, cmdRamas } from "../electron/cli/pa/ramas.ts";
@@ -552,3 +556,65 @@ test("encadenado de --seguir --id sin commits, --integrar conserva .corrida, nun
   await cmdRamas(fijarProyecto(s.pa, "demo", s.ruta));
   assert.equal(s.existeRama(tRaiz.rama), true, "un --seguir vivo protege la rama de la corrida raíz");
 });
+
+for (const modo of ["otro motor la retoma", "espera el reinicio"] as const) {
+  testPosix(`corte por cupo sin commits, ${modo}: la rama no se poda hasta que la corrida termina`, async () => {
+    const espera = modo === "espera el reinicio";
+    const s = armar(espera ? { PA_ASYNC: "1" } : {});
+    const ts = `20261217-12${espera ? "01" : "00"}00-120`;
+    const t = await prepararWorktree(s.proy(ts), "", "1");
+    const rep = path.join(s.raiz, "reparto");
+    const oferta = espera
+      ? `n=$(grep -c '^--tipo' '${s.raiz}/llamadas'); if [ "$n" = 1 ]; then echo '{"modelo":"codex:gpt-6.2-sol-high","todo_lleno":true,"vuelve_antes":"2026-12-17T15:00:00Z"}'; else echo '{"modelo":"codex:gpt-6.2-sol-high","motivo":"volvió"}'; fi`
+      : `echo '{"modelo":"gemini-4-neon-high","motivo":"con cupo"}'`;
+    writeFileSync(rep, `#!/bin/sh\necho "$*" >> '${s.raiz}/llamadas'\ncase "$1" in\n--agotar) echo "grupo agotado hasta 2026-12-17T15:00:00Z";;\n--tipo) ${oferta};;\nesac\n`);
+    chmodSync(rep, 0o755);
+    s.pa.env.PA_REPARTO = rep;
+    // lo que puede correr al lado en cualquier momento: la poda por corrida (pa --matar, --esperar) y la de todo el proyecto (otro pa)
+    const barrer = async (cuando: string) => {
+      assert.equal(await podarRamaVaciaPorCorrida(s.pa, "demo", ts, s.ruta), false, cuando);
+      assert.deepEqual(await podarRamasVaciasDeProyecto(s.proy("20261217-130000-999")), [], cuando);
+      assert.equal(s.existeRama(t.rama), true, cuando);
+      assert.equal(s.headDe(t.rutaTrabajo), t.rama, cuando);
+    };
+    let ahora = Date.parse("2026-12-17T14:30:00Z");
+    let esperas = 0;
+    const reloj = { ahora: () => ahora, dormir: async (ms: number) => {
+      if (!esperas++) await barrer("esperando el reinicio");
+      ahora += Math.max(ms, 600_000);
+    } };
+    const ok = async () => "";
+    const l = { ...llamadaDe({} as never), repartoTipoRelanzable: "codigo-multi", modelo: "codex:gpt-6.2-sol-high" } as Llamada;
+    const gancho = relanzarPorCupo(s.pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj);
+    const motores: string[] = [];
+    const rc = await lanzarClaude(s.pa, corridaBase(s, ts, t, { motor: "codex", modelo: "codex:gpt-6.2-sol-high", esfuerzo: "", cuenta: "", async: espera }), {
+      senalesProceso: false,
+      ganchos: {
+        relanzarPorCupo: async (lz, i) => {
+          await barrer("entre el corte y el relanzamiento");
+          return gancho(lz, i);
+        },
+      },
+      ejecutar: async (lz, o) => {
+        motores.push(lz.c.modelo);
+        o.alArrancar(999_999_999); // el motor ya murió cuando pa decide: sólo pa sigue vivo
+        if (motores.length === 1) {
+          writeFileSync(lz.err, "You've hit your usage limit. Try again later.");
+          writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: true, result: "You've hit your usage limit." }));
+          return 1;
+        }
+        assert.equal(s.headDe(t.rutaTrabajo), t.rama, "el que la retoma arranca en la misma rama");
+        writeFileSync(path.join(t.rutaTrabajo, "hecho.txt"), "x");
+        s.git(t.rutaTrabajo, "add", "hecho.txt");
+        s.git(t.rutaTrabajo, "commit", "-qm", "hecho por el segundo");
+        writeFileSync(lz.err, "");
+        writeFileSync(lz.out, RES_OK);
+        return 0;
+      },
+    });
+    assert.equal(rc, 0, s.err());
+    assert.equal(esperas > 0, espera);
+    assert.deepEqual(motores, ["codex:gpt-6.2-sol-high", espera ? "codex:gpt-6.2-sol-high" : "gemini-4-neon-high"]);
+    assert.equal(s.git(s.ruta, "log", "-1", "--format=%s", t.rama).stdout.trim(), "hecho por el segundo");
+  });
+}

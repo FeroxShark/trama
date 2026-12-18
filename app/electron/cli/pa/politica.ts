@@ -569,6 +569,22 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
           `pa: aviso: ${l.modelo} no tiene cupo ahora${vuelve ? ` (vuelve ${vuelve})` : ""}.${scAlt ? ` Alternativa que sugiere reparto para ${scTipo}: ${scAlt}.` : ""} 'reparto --resumen' lista las opciones.\n`,
         );
         if (l.politica.sinCupo === "fallar") corta(pa, 96, `pa: modelos.json dice sin_cupo=fallar (${l.politica.sinCupoDe}): no lanzo con ${l.modelo}.`);
+      } else {
+        // tiene cupo, pero quizá no para ESTA tarea (gasto-cupo.ts). El modelo lo eligió la persona: no se cambia ni se frena por una
+        // estimación. Con --async espera el reinicio si cae dentro del mismo tope que la espera tras un corte; si no, sólo se avisa.
+        const tipoE = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
+        const e = (await reparto.entra?.(l.modelo, { tipo: tipoE, cuenta: l.cuenta || undefined }).catch(() => null)) ?? null;
+        if (e && !e.entra) {
+          politica();
+          const falta = Date.parse(e.vuelve) - ahora.getTime();
+          const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
+          const espera = falta > 0 && falta <= (env.PA_GEMINI_ESPERA_MAX_MIN && Number.isFinite(topeMin) ? topeMin : 720) * 60_000;
+          if (l.async && espera && l.politica.sinCupo !== "fallar") dejarEnCola(`${l.modelo}: ${e.texto}`, e.vuelve);
+          else
+            io.err(
+              `pa: aviso: ${l.modelo}: ${e.texto}. Lo lanzo igual porque lo pediste con -m: se puede cortar a la mitad.${espera && !l.async ? " Con --async queda en cola y sale sola al reinicio." : ""}\n`,
+            );
+        }
       }
     }
   }

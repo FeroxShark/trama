@@ -42,6 +42,8 @@ export interface Fila {
   bien: string;
   /** La columna `is_error` ("true", "false" o ""): una corrida que falló cuenta como no ok; en lecturas sin `bien`, terminar sin error cuenta como ok. */
   is_error: string;
+  /** La columna `corte`: si empieza con `cupo`, terminó cortada por un límite de uso y no es dato. */
+  corte?: string;
   /** El costo en US$ (null si la corrida no lo anotó). */
   costo: number | null;
 }
@@ -70,6 +72,7 @@ export function leerMedicion(texto: string): Fila[] {
       retrabajo: v("retrabajo").trim(),
       bien: v("bien").trim(),
       is_error: v("is_error").trim(),
+      corte: v("corte").trim(),
       costo: numero(v("costo_usd")),
     });
   }

@@ -25,6 +25,8 @@ export interface Reparto {
   sustituir?(modelo: string, o?: { tipo?: string; effort?: string }): Promise<{ rc: number; salida: string }>;
   /** `reparto --otro-camino <agy:claude-*> --json`: el mismo modelo por el Claude oficial, si está habilitado. rc 0 = hay. */
   otroCamino?(modelo: string): Promise<{ rc: number; salida: string }>;
+  /** `reparto --entra <m> --tipo T [--cuenta C] --json`: ¿lo que gasta ese tipo entra en lo que queda? (con lo ya leído). null si no contesta. Opcional: los falsos de los tests no lo tienen. */
+  entra?(modelo: string, o: { tipo: string; cuenta?: string }): Promise<{ entra: boolean; ventana: string; vuelve: string; texto: string } | null>;
   /** `reparto --agotar <m> [--hasta ISO] [--cuenta C]`: marca agotado el camino de ese modelo (nunca rompe). */
   agotar?(modelo: string, o?: { hasta?: string; cuenta?: string }): Promise<void>;
   /** `reparto --agy-modelos [--refrescar] [--cuenta C]`: los modelos (con el id de pa) que ofrece el agy de esta cuenta, o null si no se sabe. Opcional: los falsos de los tests no lo tienen. */
@@ -96,6 +98,17 @@ export function repartoProceso(pa: Pa): Reparto {
     async otroCamino(modelo) {
       const r = await llamar(["--otro-camino", modelo, "--json"]);
       return { rc: r.codigo, salida: recortar(r.salida) };
+    },
+    async entra(modelo, o) {
+      const r = await llamar(["--entra", modelo, "--tipo", o.tipo, ...(o.cuenta ? ["--cuenta", o.cuenta] : []), "--json"]);
+      try {
+        const j = JSON.parse(r.salida) as { entra?: unknown; ventana?: unknown; vuelve?: unknown; texto?: unknown };
+        if (typeof j.entra !== "boolean") return null;
+        const t = (x: unknown) => (typeof x === "string" ? x : "");
+        return { entra: j.entra, ventana: t(j.ventana), vuelve: t(j.vuelve), texto: t(j.texto) };
+      } catch {
+        return null;
+      }
     },
     async agotar(modelo, o = {}) {
       await llamar(["--agotar", modelo, ...(o.hasta ? ["--hasta", o.hasta] : []), ...(o.cuenta ? ["--cuenta", o.cuenta] : [])], {}, false).catch(() => {});
