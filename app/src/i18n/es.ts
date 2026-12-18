@@ -1586,6 +1586,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "tablero.altaPh": "Anotar en la bandeja…",
   "tablero.proyectoAlta": "Proyecto del item nuevo",
   "tablero.sinProyecto": "Sin proyecto",
+  "tablero.altaAbrir": "Anotar en la bandeja",
+  "tablero.mas": "Más opciones del tablero",
   "tablero.agregar": "Agregar",
   "tablero.de": "{n} de {total}",
   "tablero.vacia": "Nada acá",

@@ -1598,6 +1598,8 @@ export const en = {
   "tablero.altaPh": "Add to the inbox…",
   "tablero.proyectoAlta": "Project of the new item",
   "tablero.sinProyecto": "No project",
+  "tablero.altaAbrir": "Add to the inbox",
+  "tablero.mas": "More board options",
   "tablero.agregar": "Add",
   "tablero.de": "{n} of {total}",
   "tablero.vacia": "Nothing here",
