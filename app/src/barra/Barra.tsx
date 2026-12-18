@@ -1812,7 +1812,7 @@ export function Barra() {
     } else if (c === "lider-trabajando" || c === "lider-hover") escenaFija(app, "trabajando");
     if (c === "lider-avisos") escenaFija(app, "avisos");
     // `celu`: el chat del Pixel: el líder trabajando, un mensaje en cola y las preguntas del tablero abiertas.
-    if (c === "lider-tablero-dejado" && MODO.variante === "celu") {
+    if (c === "lider-tablero-dejado" && (MODO.variante === "celu" || MODO.variante === "celu-pregunta")) {
       enviado(app, "Lo del cronograma lo consultamos con alguien del equipo de diseño", 6);
       escenaFija(app, "cola");
     }

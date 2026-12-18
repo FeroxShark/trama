@@ -1636,7 +1636,7 @@ function escenaCola(sid: string, ev: (e: EventoLider) => void) {
     return;
   }
   const lista =
-    v === "celu"
+    v === "celu" || v === "celu-pregunta"
       ? [{ id: 7, texto: "Lo del cronograma lo consultamos con alguien del equipo de diseño", ...base }]
       : v === "uno" || v === "largo"
       ? [m2]

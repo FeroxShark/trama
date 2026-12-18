@@ -1257,9 +1257,9 @@ export function charlaDejado(sid: string): Mensaje[] {
     { rol: "assistant", texto: "El worker terminó y dejó una decisión y una prueba en el tablero.", herramientas: [], modelo: l.modelo },
   ];
   // `celu`: sólo lo que hace falta para ver, en 412 px, el aviso con sus filas y la pregunta del líder debajo de su turno y, después, el aviso con sus filas.
-  if (MODO.variante === "celu") {
+  if (MODO.variante === "celu" || MODO.variante === "celu-pregunta") {
     const aviso = { rol: "user" as const, texto: "[Aviso automático de Trama] Terminó el worker que lanzaste:\n- «revisar el contrato» (7): terminó pidiendo una decisión.\nRevisalo con `pa --hilo 7`.", herramientas: [], modelo: null };
-    return [crudos[0], crudos[1], aviso].map((x, i, a) => ({ ...x, i, ts: ts((a.length - i) * MIN) }));
+    return (MODO.variante === "celu" ? [crudos[0], crudos[1], aviso] : [crudos[0], crudos[1]]).map((x, i, a) => ({ ...x, i, ts: ts((a.length - i) * MIN) }));
   }
   return crudos.map((x, i) => ({ ...x, i, ts: ts((crudos.length - i) * MIN) }));
 }
