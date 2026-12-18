@@ -128,10 +128,11 @@ const CALIDAD: Obj = {
   // NVIDIA NIM (build.nvidia.com, gratis con key; por el programa opencode): el mismo modelo que el *-free de OpenCode.
   "opencode:nvidia/deepseek-ai/deepseek-v4.1-flash": 60,
 };
+// debug y final piden 48 del índice 5.1 de AA (Opus 5.5 high): fijo en unidades de AA para que no dependa de los defaults sin AA.
 const MINIMO_POR_TIPO: Obj = {
-  debug: "opus", diseno: "sonnet",
+  debug: 48, diseno: "sonnet",
   "codigo-multi": "sonnet", frontend: "sonnet",
-  final: "opus",
+  final: 48,
   "codigo-acotado": "haiku",
   lectura: "haiku", mecanico: "haiku",
 };
