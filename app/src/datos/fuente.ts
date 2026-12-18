@@ -1636,7 +1636,9 @@ function escenaCola(sid: string, ev: (e: EventoLider) => void) {
     return;
   }
   const lista =
-    v === "uno" || v === "largo"
+    v === "celu"
+      ? [{ id: 7, texto: "Lo de los precios preguntamos a un worker o líder de canto Estudio", ...base }]
+      : v === "uno" || v === "largo"
       ? [m2]
       : v === "aviso"
         ? [{ id: 4, texto: "[Aviso automático de Trama] Worker «Medir el plan de las consultas» terminó bien. Id: w-9f3. Revisalo con `pa --hilo w-9f3`.", aviso: true as const, ...base }, m1]

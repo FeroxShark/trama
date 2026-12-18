@@ -183,26 +183,63 @@
 .dejado-c[data-estado="probado"] .dejado-t b {
   color: var(--apagado);
 }
-@media (pointer: coarse), (max-width: 40rem) {
-  .dejado-ck {
-    width: 2.75rem;
-  }
-}
-/* Angosto o con dedo: el renglón se parte en dos (frase y título arriba, estado debajo) y mide 44 px. */
+/* Angosto o con dedo: la etiqueta (Decidir / Probar) va arriba en chico, el texto usa TODO el ancho y el estado queda debajo; la flecha, a un
+   costado. La casilla de una prueba deja de ser un bloque suelto a la izquierda: va abajo a la derecha, dentro de la misma tarjeta (44 px). */
 @media (pointer: coarse), (max-width: 40rem) {
   .dejado-c {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tipo f"
+      "t f"
+      "e f";
+    align-items: start;
+    column-gap: var(--esp-2);
+    row-gap: 0;
     min-height: 2.75rem;
-    row-gap: var(--esp-0-5);
+    padding: var(--esp-2) var(--esp-2-5);
+  }
+  .dejado-tipo {
+    grid-area: tipo;
+    font-size: var(--letra-3);
   }
   .dejado-t {
-    flex: 1 1 10rem;
-    -webkit-line-clamp: 3;
+    grid-area: t;
+    margin-block: var(--esp-0-5);
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
   }
   .dejado-e {
-    order: 3;
-    flex-basis: 100%;
-    padding-left: 0;
+    grid-area: e;
+    min-height: var(--alto-capsula);
+    align-items: center;
+  }
+  .dejado-f {
+    grid-area: f;
+    align-self: start;
+    margin-top: var(--esp-0-5);
+  }
+  .dejado-r {
+    position: relative;
+    display: block;
+  }
+  .dejado-r .dejado-fila {
+    width: 100%;
+  }
+  .dejado-r .dejado-e {
+    min-height: 2.75rem;
+  }
+  .dejado-ck {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-color: transparent;
+    background: transparent;
+  }
+  .dejado-error {
+    margin-top: var(--esp-1);
   }
 }
 @media (prefers-reduced-motion: reduce) {

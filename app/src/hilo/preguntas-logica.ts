@@ -348,19 +348,15 @@ export function tocadaDe(p: Pend, o: OpcionTarjeta | null, escrito?: string): To
 }
 
 /**
- * Lo escrito en la caja contesta la primera pregunta abierta de una tanda que todavía no tiene nada (como «Otro»); con todas contestadas
- * pisa la última. Devuelve las elecciones nuevas.
+ * Lo escrito en el campo propio de la pregunta `q` de la tanda es SU respuesta (como «Otro»); las demás quedan como estaban. Si la pregunta
+ * admite varias, suma el texto a lo ya marcado; si no, reemplaza la opción elegida. Nunca sale de la caja del chat: eso es un mensaje.
  */
-export function contestarConTexto(qs: readonly Pregunta[], es: readonly (Eleccion | undefined)[], texto: string): Eleccion[] {
+export function escribirEnPregunta(qs: readonly Pregunta[], es: readonly (Eleccion | undefined)[], q: number, texto: string): Eleccion[] {
   const hecho = qs.map((_, i) => es[i] ?? NADA);
-  let k = qs.findIndex((q, i) => respuesta(q, hecho[i]) === "");
-  if (k < 0) k = qs.length - 1;
-  if (k < 0) return hecho;
-  return hecho.map((e, i) => (i === k ? { elegidas: qs[k].multiSelect ? e.elegidas : [], otro: texto.trim() } : e));
+  if (q < 0 || q >= qs.length) return hecho;
+  return hecho.map((e, i) => (i === q ? { elegidas: qs[q].multiSelect ? e.elegidas : [], otro: texto.trim() } : e));
 }
 
 /** Con todas de una sola opción, elegir la última las manda solas; con alguna de varias hace falta «Enviar». */
 export const mandaSola = (qs: readonly Pregunta[]): boolean => qs.length > 0 && qs.every((q) => !q.multiSelect);
 
-/** Lo escrito en la caja contesta algo del chat: lo dice la primera tarjeta abierta (`null`: no hay ninguna). */
-export const quienContestaConTexto = (abiertas: readonly Tarjeta[]): Tarjeta | null => abiertas[0] ?? null;

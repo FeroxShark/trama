@@ -5,8 +5,9 @@
 //  - el pedido que el líder o un worker suyo dejó en el tablero para este chat (`--simple`, `--contexto`, `--opcion`, `--defecto`):
 //    la misma vía del panel Tablero (`tablero responder` + el aviso corto al líder, `armarAviso`);
 //  - el «Te necesita» escrito en el texto de un worker (su DECISION), en su vista (`TarjetaDecision`).
-// Lo escrito en la caja también puede contestar una pregunta (responderConTexto).
-import { createContext, Fragment, useContext, memo, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+// Una pregunta SÓLO se contesta tocando una opción o escribiendo en el campo propio de esa pregunta (la tarjeta): lo que va en la caja del chat es
+// siempre un mensaje, haya o no preguntas abiertas (antes la caja contestaba la primera y se guardaba una respuesta que nadie dio).
+import { createContext, Fragment, useContext, memo, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
 import type { Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
@@ -18,7 +19,7 @@ import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { alternar, armar, completo, contestarConTexto, contextoDePregunta, dichoPor, mandaSola, NADA, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { alternar, armar, completo, contextoDePregunta, dichoPor, escribirEnPregunta, mandaSola, NADA, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, type Pedido } from "./vivo";
@@ -32,23 +33,6 @@ const NO_CONTESTA = "The user declined to answer the questions.";
 
 type Tanda = Pedido & { preguntas: Pregunta[] };
 
-// --- Lo escrito en la caja ------------------------------------------------------------------------------------------------------
-
-/** `consumido`: la tarjeta lo tomó como respuesta (la caja no lo manda como mensaje); `sigue`: la caja lo manda como siempre. */
-export type ResultadoTexto = "consumido" | "sigue";
-const respondedores = new Map<string, (texto: string) => ResultadoTexto>();
-
-/**
- * La caja del chat `sid` llama acá antes de mandar lo escrito: si hay una pregunta abierta, la contesta. Una del modelo lo consume (la
- * respuesta va por el resultado de la herramienta); una del tablero queda guardada y el texto sale igual como mensaje.
- */
-export const citaPregunta = (t: Tarjeta): string => t.pregunta.split("\n").map((linea) => `> ${linea}`).join("\n");
-
-export const preguntaCitada = (abiertas: readonly Tarjeta[], texto: string): Tarjeta | undefined =>
-  abiertas.find((t) => !t.opciones.length && (texto === citaPregunta(t) || texto.startsWith(`${citaPregunta(t)}\n\n`)));
-
-export const responderConTexto = (sid: string, texto: string): ResultadoTexto => respondedores.get(sid)?.(texto) ?? "sigue";
-
 const LugaresPregunta = createContext<ReadonlyMap<string, ReactNode[]>>(new Map());
 export const useLugaresPregunta = () => useContext(LugaresPregunta);
 
@@ -61,13 +45,12 @@ export function PreguntasEnLugar({ lugar }: { lugar: string }) {
 /**
  * Las preguntas pendientes del modelo y del tablero. `alMandar` avisa al líder por la caja del chat.
  */
-export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, alCitar, posiciones, children }: {
+export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, children }: {
   sid: string;
   tandas: readonly Tanda[];
   abiertas: readonly Tarjeta[];
   posiciones: ReadonlyMap<string, string>;
   children: (pie: ReactNode) => ReactNode;
-  alCitar: (pregunta: Tarjeta) => void;
   alMandar: (texto: string) => void;
 }) {
   useIdioma();
@@ -122,6 +105,22 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, alCitar, pos
   };
   const esDe = (tanda: Tanda) => elecciones.get(tanda.id) ?? tanda.preguntas.map(() => NADA);
 
+  /** Guarda la respuesta de un pedido del tablero y avisa al líder, que lo cierra: la misma vía del panel Tablero («Responder y avisar»). */
+  const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>) => {
+    if (!t.item || !tocada || ocupadas.has(t.clave)) return;
+    marcar(t.clave, true);
+    fuenteTablero.responder(t.item.id, tocada.cli).then(
+      () => {
+        marcar(t.clave, false);
+        alMandar(armarAviso(t.item!.item.proyecto, tocada));
+      },
+      (e: unknown) => {
+        marcar(t.clave, false);
+        setError(mensaje(e));
+      },
+    );
+  };
+
   /** Un clic en una opción. */
   const elegir = (t: Tarjeta, o: OpcionTarjeta) => {
     if (t.origen === "modelo") {
@@ -130,49 +129,24 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, alCitar, pos
       const es = esDe(tanda).map((e, n) => (n === t.q ? alternar(tanda.preguntas[n], e, o.id) : e));
       guardar(tanda.id, es);
       if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es);
-    } else if (t.item && !ocupadas.has(t.clave)) {
-      const tocada = tocadaDe(t.item, o);
-      if (!tocada) return;
-      marcar(t.clave, true);
-      // La misma vía del panel Tablero («Responder y avisar»): guarda la respuesta en el item y avisa al líder, que lo cierra.
-      fuenteTablero.responder(t.item.id, tocada.cli).then(
-        () => {
-          marcar(t.clave, false);
-          alMandar(armarAviso(t.item!.item.proyecto, tocada));
-        },
-        (e: unknown) => {
-          marcar(t.clave, false);
-          setError(mensaje(e));
-        },
-      );
+    } else if (t.item) {
+      responderItem(t, tocadaDe(t.item, o));
     }
   };
 
-  // Lo escrito en la caja contesta la primera abierta. Siempre la versión de este render: el registro se actualiza en cada uno.
-  const ultimoTexto = useRef<(texto: string) => ResultadoTexto>(() => "sigue");
-  ultimoTexto.current = (texto) => {
-    const citada = preguntaCitada(abiertas, texto);
-    const t = citada ?? quienContestaConTexto(abiertas);
-    if (citada) texto = texto.slice(citaPregunta(citada).length).trim();
-    if (!t) return "sigue";
+  /** Lo escrito en el campo propio de ESTA pregunta (nunca la caja del chat): es su respuesta, como «Otro». */
+  const escribir = (t: Tarjeta, texto: string) => {
+    if (!texto.trim()) return;
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
-      if (!tanda) return "sigue";
-      const es = citada
-        ? esDe(tanda).map((e, n) => n === t.q ? { elegidas: [], otro: texto } : e)
-        : contestarConTexto(tanda.preguntas, esDe(tanda), texto);
+      if (!tanda || t.q === undefined || ocupadas.has(tanda.id)) return;
+      const es = escribirEnPregunta(tanda.preguntas, esDe(tanda), t.q, texto);
       guardar(tanda.id, es);
-      if (completo(tanda.preguntas, es)) enviarTanda(tanda, es);
-      return "consumido";
+      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es);
+    } else if (t.item) {
+      responderItem(t, tocadaDe(t.item, null, texto));
     }
-    const tocada = t.item ? tocadaDe(t.item, null, texto) : null;
-    if (tocada && t.item) void fuenteTablero.responder(t.item.id, tocada.cli).catch((e: unknown) => setError(mensaje(e)));
-    return "sigue";
   };
-  useEffect(() => {
-    respondedores.set(sid, (texto) => ultimoTexto.current(texto));
-    return () => void respondedores.delete(sid);
-  }, [sid]);
 
   const descartar = (t: Tarjeta, tanda: Tanda | undefined) => {
     if (tanda) return saltar(tanda);
@@ -198,7 +172,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, alCitar, pos
         compacta
         sinTitulo={sinTitulo}
         alPlegar={() => {}}
-        alCitar={t.opciones.length ? undefined : () => alCitar(t)}
+        campo={{ escribir: (x) => escribir(t, x) }}
         elegidas={e?.elegidas ?? []}
         ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
         alElegir={(o) => elegir(t, o)}
@@ -271,23 +245,36 @@ type PropsTarjeta = {
   alEnviar?: { listo: boolean; mandar: () => void };
   /** Sólo en una pregunta del modelo: no contestar (como Esc en la terminal). */
   alSaltar?: () => void;
-  /** Sin caja de chat (la vista de un worker): un campo para escribir la respuesta. */
+  /** El campo propio de esta pregunta: lo que se escribe ahí es SU respuesta (lo de la caja del chat nunca lo es). */
   campo?: { escribir: (texto: string) => void };
   compacta?: boolean;
   sinTitulo?: boolean;
-  alCitar?: () => void;
 };
 
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo, alCitar }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
   const [activo, setActivo] = useState(0);
   const [escrito, setEscrito] = useState("");
   const contexto = compacta ? contextoDePregunta(t.pregunta, t.contexto) : t.contexto;
+  // El contexto largo se pliega a unos renglones con «ver más»: nunca el título ni las opciones.
+  const ctx = useRef<HTMLParagraphElement>(null);
+  const [ctxLargo, setCtxLargo] = useState(false);
+  const [ctxAbierto, setCtxAbierto] = useState(false);
+  useLayoutEffect(() => {
+    const el = ctx.current;
+    if (!compacta || !el || ctxAbierto) return;
+    const medir = () => setCtxLargo(el.scrollHeight > el.clientHeight + 1);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [compacta, contexto, ctxAbierto]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
@@ -315,9 +302,16 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       </div>}
       <div id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} hidden={plegada}>
         {contexto ? (
-          <p className="tp-ctx">
-            <EnLinea texto={contexto} />
-          </p>
+          <div className="tp-ctx-bloque">
+            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(compacta && !ctxAbierto) || undefined}>
+              <EnLinea texto={contexto} />
+            </p>
+            {ctxLargo || ctxAbierto ? (
+              <button type="button" className="tp-mas" aria-expanded={ctxAbierto} aria-controls={`${id}-ctx`} onClick={() => setCtxAbierto((a) => !a)}>
+                {tr(ctxAbierto ? "pregunta.verMenos" : "pregunta.verMas")}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {t.opciones.length ? (
           <div className="tp-opciones">
@@ -352,22 +346,28 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         ) : null}
         <div className="tp-pie">
           {campo ? (
-            <input
-              className="pozo capsula tp-campo"
-              type="text"
-              value={escrito}
-              placeholder={tr("pregunta.escribi")}
-              aria-label={tr("pregunta.escribi")}
-              disabled={ocupada}
-              onChange={(ev) => setEscrito(ev.target.value)}
-              onKeyDown={(ev) => {
-                if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
-                ev.preventDefault();
-                campo.escribir(escrito);
-              }}
-            />
-          ) : alCitar ? (
-            <button type="button" className="capsula tp-enviar" disabled={ocupada} onClick={alCitar}>{tr("pregunta.responder")}</button>
+            <div className="tp-campo-fila">
+              <input
+                className="pozo capsula tp-campo"
+                type="text"
+                enterKeyHint="send"
+                value={escrito}
+                placeholder={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
+                aria-label={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
+                disabled={ocupada}
+                onChange={(ev) => setEscrito(ev.target.value)}
+                onKeyDown={(ev) => {
+                  if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
+                  ev.preventDefault();
+                  campo.escribir(escrito);
+                }}
+              />
+              {compacta ? (
+                <button type="button" className="capsula tp-campo-env" aria-label={tr("pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={() => campo.escribir(escrito)}>
+                  <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
           ) : compacta ? null : (
             <span className="tp-escribi">{tr("pregunta.escribi")}</span>
           )}
@@ -379,7 +379,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
           ) : null}
           {alSaltar ? (
             <button type="button" className="tp-saltar" disabled={ocupada} onClick={alSaltar}>
-              {tr(alCitar ? "pregunta.descartar" : "pregunta.saltar")}
+              {tr(t.origen === "modelo" ? "pregunta.saltar" : "pregunta.descartar")}
             </button>
           ) : null}
         </div>

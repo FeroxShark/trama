@@ -6,7 +6,7 @@ import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { abiertasDelChat, contestarConTexto, dichoPor, elegidasDe, esPreguntaDeHilo, mandaSola, preguntasDeLlamada, quienContestaConTexto, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { abiertasDelChat, dichoPor, elegidasDe, esPreguntaDeHilo, mandaSola, preguntasDeLlamada, escribirEnPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -214,8 +214,6 @@ test("las abiertas de un chat: primero las del modelo por tanda, después las de
   const a = abiertasDelChat([{ id: "t1", preguntas: [q("A"), q("B")] }, { id: "t2", preguntas: [q("C")] }], items);
   assert.deepEqual(a.map((t) => t.clave), ["t1#0", "t1#1", "t2#0", "i7", "i9"]);
   assert.deepEqual(abiertasDelChat([], []), []);
-  assert.equal(quienContestaConTexto(a)?.clave, "t1#0");
-  assert.equal(quienContestaConTexto([]), null);
 });
 
 test("contestar una pregunta del tablero: la opción por su id o lo escrito; sin nada, nada", () => {
@@ -229,19 +227,21 @@ test("contestar una pregunta del tablero: la opción por su id o lo escrito; sin
   assert.equal(dichoPor(null, " hola "), "hola");
 });
 
-test("lo escrito en la caja contesta la primera pregunta sin respuesta de la tanda; con todas contestadas, pisa la última", () => {
+test("lo escrito en el campo propio de una pregunta es SU respuesta; las demás de la tanda no se tocan", () => {
   const unica = { question: "U", header: "", multiSelect: false, options: [{ label: "Sí", description: "" }, { label: "No", description: "" }] };
   const varias = { question: "V", header: "", multiSelect: true, options: [{ label: "x", description: "" }, { label: "y", description: "" }] };
   const qs = [unica, varias];
-  const es1 = contestarConTexto(qs, [NADA, NADA], " lo que quiera ");
+  const es1 = escribirEnPregunta(qs, [NADA, NADA], 0, " lo que quiera ");
   assert.deepEqual(es1[0], { elegidas: [], otro: "lo que quiera" });
+  assert.deepEqual(es1[1], NADA);
   assert.equal(completo(qs, es1), false);
-  const es2 = contestarConTexto(qs, [{ elegidas: ["Sí"], otro: null }, NADA], "otra");
+  const es2 = escribirEnPregunta(qs, [{ elegidas: ["Sí"], otro: null }, NADA], 1, "otra");
   assert.equal(completo(qs, es2), true);
   assert.deepEqual(armar(qs, es2), { U: "Sí", V: "otra" });
-  // Una de varias: el texto se suma a lo ya marcado.
-  assert.deepEqual(contestarConTexto([varias], [{ elegidas: ["x"], otro: null }, ], "z")[0], { elegidas: ["x"], otro: "z" });
-  assert.deepEqual(contestarConTexto([], [], "z"), []);
+  // Una de varias: el texto se suma a lo ya marcado; una pregunta que no existe no cambia nada.
+  assert.deepEqual(escribirEnPregunta([varias], [{ elegidas: ["x"], otro: null }], 0, "z")[0], { elegidas: ["x"], otro: "z" });
+  assert.deepEqual(escribirEnPregunta([], [], 0, "z"), []);
+  assert.deepEqual(escribirEnPregunta(qs, [NADA, NADA], 5, "z"), [NADA, NADA]);
   // Las de una sola opción se mandan solas; con alguna de varias hace falta «Enviar».
   assert.equal(mandaSola([unica]), true);
   assert.equal(mandaSola([unica, varias]), false);
@@ -331,4 +331,16 @@ test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opcion
   assert.ok(desc.preguntas.every((q) => q.descartada && q.respuesta === null && q.opciones.every((o) => !o.elegida)));
   assert.deepEqual([...elegidasDe(FRUTAS.options, "Apple, Plum", true)], ["Apple", "Plum"]);
   assert.deepEqual([...elegidasDe(COLOR.options, "Red, blue", false)], []);
+});
+
+test("un mensaje común de la caja no es respuesta de ninguna pregunta: el módulo de preguntas ya no tiene camino caja→respuesta", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fuenteP = readFileSync(new URL("../src/hilo/Preguntas.tsx", import.meta.url), "utf8");
+  const fuenteL = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
+  // Con el código viejo existía `responderConTexto`, que guardaba lo de la caja como respuesta del item del tablero.
+  assert.doesNotMatch(fuenteP, /responderConTexto|quienContestaConTexto|respondedores/);
+  assert.doesNotMatch(fuenteL, /responderConTexto/);
+  // La respuesta del tablero sale sólo de tocar una opción o del campo propio de la tarjeta.
+  assert.match(fuenteP, /responderItem\(t, tocadaDe\(t\.item, o\)\)/);
+  assert.match(fuenteP, /responderItem\(t, tocadaDe\(t\.item, null, texto\)\)/);
 });

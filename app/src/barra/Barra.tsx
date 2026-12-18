@@ -1811,6 +1811,11 @@ export function Barra() {
       }
     } else if (c === "lider-trabajando" || c === "lider-hover") escenaFija(app, "trabajando");
     if (c === "lider-avisos") escenaFija(app, "avisos");
+    // `celu`: el chat del Pixel: el líder trabajando, un mensaje en cola y las preguntas del tablero abiertas.
+    if (c === "lider-tablero-dejado" && MODO.variante === "celu") {
+      enviado(app, "Lo de los precios preguntamos a un worker o líder de canto Estudio", 6);
+      escenaFija(app, "cola");
+    }
     if (c === "lider-cola" && !MODO.real) {
       enviado(app, idioma() === "en" ? "Run the cauce suite and tell me what fails before you touch anything." : "Corré la suite de cauce y decime qué falla antes de tocar nada.", 6);
       escenaFija(app, "cola");

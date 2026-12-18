@@ -122,8 +122,8 @@ import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
-import { citaPregunta, preguntaCitada, PreguntasDelChat, PreguntasEnLugar, responderConTexto } from "./Preguntas";
-import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, tandasPendientes, type Tarjeta } from "./preguntas-logica";
+import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
+import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -980,15 +980,6 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     ponerBorrador(clave, { texto: v });
   };
 
-  const citarPregunta = (t: Tarjeta) => {
-    const anterior = preguntaCitada(preguntas, texto.trim());
-    const borrador = anterior ? texto.trim().slice(citaPregunta(anterior).length).trimStart() : texto;
-    const nuevo = `${citaPregunta(t)}\n\n${borrador}`;
-    pendiente.current = nuevo.length;
-    escribir(nuevo);
-    caja.current?.focus();
-  };
-
   // Gemini, OpenCode y DeepSeek Harness no tienen modos de permisos: su puente contesta siempre el mismo (bypass o accept edits).
   const motorLider = l?.modelo ?? modelo;
   const modoFijo = esAgy(motorLider) ? "modo.fijoAgy" : esDsh(motorLider) || esOpencode(motorLider) ? "modo.fijoDsh" : null;
@@ -1220,21 +1211,13 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     );
   };
 
-  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache, comoRespuesta = false) => {
+  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache) => {
     const archivos = archivosDe(adjuntos);
     // Los archivos que no son imágenes van como rutas al final del texto: Claude los lee con Read.
     const t = textoConArchivos(crudo.trim(), archivos, (ruta) => tr("adjunto.linea", { ruta }));
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
     if ((!t && !imagenes) || enviando || !puede) return;
-    const citada = preguntaCitada(preguntas, crudo.trim());
-    if (citada && crudo.trim() === citaPregunta(citada) && !imagenes && !archivos.length) return;
-    // Con una pregunta abierta sobre la caja, lo escrito la contesta (la del modelo lo consume; la del tablero queda guardada y el mensaje sale igual).
-    if (l && app && !volver && !comoRespuesta && !imagenes && !archivos.length && responderConTexto(l.id, t) === "consumido") {
-      setTexto(""); setCaret(0);
-      ponerBorrador(clave, { texto: "", error: null });
-      return;
-    }
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
     // Volver acá: lo que se escribe sigue desde ese mensaje.
     if (l && volver) {
@@ -2255,7 +2238,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
   );
   return app && sid ? (
     <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} posiciones={posicionesPreguntas}
-      alCitar={citarPregunta} alMandar={(x) => enviar(x, undefined, undefined, true)}>
+      alMandar={(x) => enviar(x)}>
       {vista}
     </PreguntasDelChat>
   ) : vista(null);

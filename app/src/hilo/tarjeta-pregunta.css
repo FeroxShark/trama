@@ -94,6 +94,43 @@
   min-height: 0;
   margin-inline-start: calc(var(--tp-icono) + var(--esp-2));
 }
+.tp-ctx-bloque {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.tp-ctx-bloque .tp-ctx {
+  max-width: 100%;
+}
+/* Contexto largo en el chat: unos renglones y «ver más» (el título y las opciones nunca se pliegan). */
+.tp-ctx[data-plegado] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.tp-mas {
+  min-height: var(--alto-capsula);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-acento);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 500;
+  cursor: pointer;
+}
+.tp-mas:hover {
+  text-decoration: underline;
+}
+.tp-mas:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
 .tp-ctx {
   flex: none;
   margin: 0;
@@ -207,6 +244,38 @@
   padding: 0 var(--esp-3);
   text-align: left;
 }
+/* El campo propio de la pregunta con su botón de enviar (en el celular el teclado no siempre trae «Enter»). */
+.tp-campo-fila {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--esp-1-5);
+  max-width: 28rem;
+}
+.tp-campo-fila .tp-campo {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.capsula.tp-campo-env {
+  flex: none;
+  width: var(--alto-boton);
+  height: var(--alto-boton);
+  padding: 0;
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+  color: var(--texto-1);
+}
+.capsula.tp-campo-env:disabled {
+  border-color: transparent;
+  background: var(--control-relleno);
+  color: var(--texto-5);
+  opacity: 1;
+}
+.capsula.tp-campo-env:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
 .tp-saltar {
   flex: none;
   min-height: var(--alto-capsula);
@@ -244,7 +313,11 @@
   }
   .tp-ctx {
     font-size: var(--letra-4);
-    line-height: 1.2;
+    line-height: 1.3;
+  }
+  .tp-ctx[data-plegado] {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
   .tp-ops[data-detalladas] {
     grid-template-columns: minmax(0, 1fr);
@@ -453,17 +526,12 @@
   background: var(--control-realce);
 }
 
+/* La tarjeta va entera en el flujo del chat (título, contexto, opciones y campo): sin alto fijo ni scroll propio, que en el celular dejaba el
+   título cortado arriba y la primera opción cortada abajo. Lo largo se resuelve plegando el contexto («ver más»), nunca recortando la tarjeta. */
 .tp-mensaje {
   width: fit-content;
   max-width: 100%;
-  max-height: 20cqh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   border-radius: var(--radio-isla);
-}
-.tp-mensaje[data-pareja] {
-  max-height: 10cqh;
 }
 .tp-mensaje:focus-visible {
   outline: 2px solid var(--acento);
@@ -477,7 +545,7 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.tp-mensaje .tp-cuerpo[data-con-opciones] .tp-ctx {
+.tp-mensaje .tp-cuerpo[data-con-opciones] .tp-ctx-bloque {
   flex-basis: 100%;
 }
 .tp-mensaje .tp-ops {
@@ -518,5 +586,26 @@
 @media (max-width: 430px) {
   .caja-zona:has(.tp-salto) {
     padding: var(--esp-1-5);
+  }
+}
+
+/* Toques de 44 px como mínimo con el dedo (y en columnas angostas, donde se usa con el dedo): opciones, campo, enviar, descartar y «ver más». */
+@media (pointer: coarse), (max-width: 35rem) {
+  .tp[data-compacta] .capsula.tp-op,
+  .tp[data-compacta] .capsula.tp-enviar,
+  .tp[data-compacta] .tp-campo,
+  .tp[data-compacta] .tp-saltar {
+    min-height: 2.75rem;
+  }
+  .tp[data-compacta] .tp-campo,
+  .tp[data-compacta] .tp-campo-env {
+    height: 2.75rem;
+  }
+  .tp[data-compacta] .capsula.tp-campo-env {
+    width: 2.75rem;
+  }
+  .tp[data-compacta] .tp-mas {
+    min-height: 2.75rem;
+    margin-block: -0.5rem;
   }
 }
