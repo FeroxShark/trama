@@ -88,9 +88,9 @@ html[data-fondo][data-vidrio][data-tema] {
   --f-tarjeta: 72%;
 }
 :root[data-fondo][data-vidrio][data-tema][data-fondo-paso="mucha"] {
-  --f-panel: 38%;
-  --f-centro: 46%;
-  --f-tarjeta: 40%;
+  --f-panel: 42%;
+  --f-centro: 50%;
+  --f-tarjeta: 44%;
 }
 
 /* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas. */
@@ -100,13 +100,21 @@ html[data-fondo][data-vidrio][data-tema] {
   --capa-tile: color-mix(in srgb, var(--sup-2) var(--f-tarjeta), transparent);
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
 }
-/* El texto más tenue sube un escalón: atrás ya no hay un color liso. En el claro, además, el ámbar y el rojo van en su tono de texto. */
+/* El texto más tenue sube un escalón (dos con «Mucha»): atrás ya no hay un color liso. En el claro, además, el ámbar y el rojo van en su tono de texto. */
 :root[data-fondo] :is(.barra-cuerpo, .hilo) {
   --inactivo: var(--texto-4);
   --txt-4: var(--texto-4);
   --texto-5: var(--texto-4);
   --texto-6: var(--texto-4);
   --texto-7: var(--texto-4);
+}
+:root[data-fondo][data-fondo-paso="mucha"] :is(.barra-cuerpo, .hilo) {
+  --inactivo: var(--texto-3);
+  --txt-4: var(--texto-3);
+  --texto-4: var(--texto-3);
+  --texto-5: var(--texto-3);
+  --texto-6: var(--texto-3);
+  --texto-7: var(--texto-3);
 }
 :root[data-fondo][data-tema="claro"] :is(.barra-cuerpo, .hilo) {
   --aviso: var(--decision-texto);

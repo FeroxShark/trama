@@ -187,10 +187,17 @@ const textos = () => {
     let opacidad = 1;
     for (let p = el; p; p = p.parentElement) opacidad *= Number(getComputedStyle(p).opacity);
     if (opacidad < 0.05) continue;
+    // Lo que de verdad se ve: adentro de todas las cajas que recortan (un botón corrido debajo de la cabecera no cuenta).
+    let [arr, aba] = [0, innerHeight];
+    for (let p = el; p; p = p.parentElement)
+      if (getComputedStyle(p).overflowY !== "visible") {
+        const b = p.getBoundingClientRect();
+        [arr, aba] = [Math.max(arr, b.top), Math.min(aba, b.bottom)];
+      }
     const rango = document.createRange();
     rango.selectNodeContents(n);
     for (const r of rango.getClientRects()) {
-      if (r.width < 3 || r.height < 5 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) continue;
+      if (r.width < 3 || r.height < 5 || r.top < arr || r.left < 0 || r.bottom > aba || r.right > innerWidth) continue;
       const arriba = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (!arriba || !(el.contains(arriba) || arriba.contains(el))) continue;
       const c = rgba(s.color);
