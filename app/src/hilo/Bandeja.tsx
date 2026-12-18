@@ -378,7 +378,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
                 onPointerCancel={cancelarArrastre}
                 onLostPointerCapture={(e) => {
                   // El agarre pierde su captura implícita al pasarla a la lista: ésa no cuenta.
-                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) cancelarArrastre(e);
+                  if (e.target === e.currentTarget || !e.currentTarget.hasPointerCapture(e.pointerId)) cancelarArrastre(e);
                 }}
               >
                 <AnimatePresence initial={false}>

@@ -319,11 +319,11 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         cancelar();
         return;
       }
+      // Un toque nuevo es otro gesto, aunque se lo quede un control: no se traga su clic.
+      quitarClic?.();
       if (!(e.target instanceof Element) || inicioReservado(e.target, raiz)) return;
       // Ajustes con un detalle abierto tiene su propio «atrás».
       if (raiz.querySelector("[data-detalle]")) return;
-      // Un toque nuevo es otro gesto: lo que quedaba por tragar del anterior ya no cuenta.
-      quitarClic?.();
       // Sólo mientras se mueve. Asentando ya llegó y el cambio está pedido: abrir la lista es un `history.back()`, que avisa
       // después; agarrarla ahí dejaría que ese aviso pise lo que se decida ahora.
       if (fase === "suelta" && revision.current !== revisionInicial) descartar();
