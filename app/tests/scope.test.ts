@@ -140,12 +140,12 @@ test("real: el pa --async que lanza un chat sigue vivo cuando matan el scope de 
   mkdirSync(dir, { recursive: true });
   const el = (f: string) => JSON.stringify(new URL(`../electron/cli/pa/${f}`, import.meta.url).href);
   // Lo que correría el Bash del chat: el lanzarAsync de verdad, con un pa falso que toma puesto y se queda.
-  const falso = `require("fs").writeFileSync(${JSON.stringify(dir)}+"/"+process.env.PA_TS+".puesto","2");setTimeout(()=>{},60000)`;
+  const falso = `require("fs").writeFileSync(${JSON.stringify(dir)}+"/"+process.env.PA_TS+".puesto","2");setTimeout(()=>{},60000)`; // espera-justificada: el proceso de mentira tiene que quedar vivo hasta que lo matan
   const guion = path.join(raiz, "chat.mjs");
   writeFileSync(guion, `import { lanzarAsync } from ${el("async.ts")}; import { prologo } from ${el("entorno.ts")};
 const pa = prologo([], process.env, { out() {}, err() {} });
 await lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir: ${JSON.stringify(dir)}, leer: false, hijoArgs: [], comando: [process.execPath, "-e", ${JSON.stringify(falso)}] });
-setTimeout(() => {}, 60000);`);
+setTimeout(() => {}, 60000);`); // espera-justificada: el proceso de mentira tiene que quedar vivo hasta que lo matan
   const unidad = unidadNueva("prueba", "chat");
   // Sin las PA_* de quien corre la prueba, como scripts/test.mjs.
   const limpio = Object.entries(process.env).filter(([k]) => !k.startsWith("PA_"));
