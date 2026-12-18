@@ -537,7 +537,7 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
               <Plus size={18} strokeWidth={2} aria-hidden="true" data-abierta={altaAbierta ? "" : undefined} />
             </button>
           </div>
-          {altaAbierta ? <Alta proyectos={lista} alAgregar={alAgregar} alFallar={setFalla} enfocar /> : null}
+          <Alta proyectos={lista} alAgregar={alAgregar} alFallar={setFalla} enfocar oculta={!altaAbierta} />
           {mas?.ranura
             ? createPortal(
                 <div className="tb-mas-caja">
@@ -881,9 +881,11 @@ type PropsAlta = {
   alFallar: (e: string | null) => void;
   /** Celular: el campo toma el foco al abrirse con el «+». */
   enfocar?: boolean;
+  /** Plegada conserva el borrador y cualquier envío en curso, sin montar sus controles. */
+  oculta?: boolean;
 };
 
-function Alta({ proyectos, alAgregar, alFallar, enfocar }: PropsAlta) {
+function Alta({ proyectos, alAgregar, alFallar, enfocar, oculta }: PropsAlta) {
   const [texto, setTexto] = useState("");
   const [proyecto, setProyecto] = useState(NINGUNO);
   const [mandando, setMandando] = useState(false);
@@ -911,6 +913,7 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar }: PropsAlta) {
       )
       .finally(() => setMandando(false));
   };
+  if (oculta) return null;
   return (
     <form className="tb-barra tb-alta" onSubmit={mandar}>
       <label className="buscar">

@@ -980,6 +980,37 @@ try {
     }
   }
 
+  // Tablero con dos máquinas: el «+» pliega los controles, conservando el borrador.
+  {
+    const a = await abrir({ HILOS_FIXTURES: "1", HILOS_CAPTURA: "tablero-maquinas", HILOS_CAPTURA_MS: "60000" });
+    try {
+      await a.pantalla(412);
+      await a.en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
+      await a.hasta(() => !!document.querySelector(".tb-mas-alta"), "alta del tablero");
+      await a.tocar(".tb-mas-alta");
+      await a.hasta(() => document.querySelectorAll(".tb-alta .pbtn").length === 2, "selectores de alta");
+      await a.tocar(".tb-alta input");
+      await a.cdp("Input.insertText", { text: "Borrador para el tablero" });
+      for (const campo of ['[aria-label^="Proyecto del item nuevo"]', '[aria-label^="Agregar en"]']) {
+        await a.tocar(`.tb-alta ${campo}`);
+        await a.hasta(() => !!document.querySelector('[role="option"][aria-selected="false"]:not(:disabled)'), "opciones del alta");
+        await a.tocar('[role="option"][aria-selected="false"]:not(:disabled)');
+      }
+      const borrador = () => a.en(() => [document.querySelector(".tb-alta input")?.value, ...[...document.querySelectorAll(".tb-alta .pbtn")].map((e) => e.getAttribute("aria-label"))]);
+      const antes = await borrador();
+      ok(antes[0] === "Borrador para el tablero" && antes[1]?.includes(": ") && antes[2] === "Agregar en: Dell", `Tablero: se carga texto, proyecto y otra máquina (${JSON.stringify(antes)})`);
+      await a.tocar(".tb-mas-alta");
+      await a.hasta(() => !document.querySelector(".tb-alta"), "alta plegada");
+      await a.tocar(".tb-mas-alta");
+      await a.hasta(() => !!document.querySelector(".tb-alta"), "alta reabierta");
+      ok(JSON.stringify(await borrador()) === JSON.stringify(antes), "Tablero: conserva texto, proyecto y máquina al plegar el alta");
+      await a.tocar(".tb-alta button[type=submit]");
+      ok(await a.hasta(() => document.querySelector(".tb-alta input")?.value === "", "borrador agregado"), "Tablero: al agregar se vacía el texto");
+    } finally {
+      a.cerrar();
+    }
+  }
+
   if (process.env.SOLO === "arrastre") {
     console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo ok");
     process.exit(fallas ? 1 : 0);
