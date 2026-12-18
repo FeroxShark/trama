@@ -310,6 +310,16 @@
   --tinte-panel: color-mix(in srgb, var(--vidrio) 81%, transparent);
   --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 83%, transparent);
 }
+/* Teléfono (src/angosto.ts): a 400 px, los radios del escritorio vuelven pastilla todo lo que tocan. Las tarjetas van en 16 y los controles
+   en 12; lo que mide 24 o menos sigue siendo una cápsula. */
+@media (max-width: 35rem) {
+  :root {
+    --r-md: 0.75rem;
+    --r-lg: 1rem;
+    --r-xl: 1.25rem;
+    --r-cap: 0.75rem;
+  }
+}
 /* Celular (hasta 430 px): los paneles van a sangre, sin márgenes ni esquinas que quiten ancho. */
 @media (max-width: 430px) {
   :root {

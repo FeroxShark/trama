@@ -5,6 +5,7 @@
 // semana, por modelo), cada una con su barra, su % usado y cuándo vuelve. Ámbar desde 80 %, rojo sólo sin cupo, y lo agotado lo dice en
 // palabras: nunca sólo el color. La cuenta la elige la persona: Trama no cambia de cuenta sola. Un dato de hace más de 15 min se apaga
 // (`data-viejo`). El botón de releer le pide a `claude` el uso como lo dice claude.ai (`get_usage`); si no puede, lo dice y deja lo viejo apagado.
+import { useAngosto } from "../angosto";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Ban, Cpu, RotateCw } from "lucide-react";
 import { cuentaParaElegir, filasDeCupos, MARCA, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas";
@@ -273,6 +274,7 @@ function Linea({ l, cuentas, alCambiar, titulo }: { l: LineaRiel; cuentas: Lista
 /** `soloEsta`: lo abierto corre en otra máquina y estos cupos son los de ésta: se dice. */
 export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCupo; soloEsta?: boolean } = {}) {
   useIdioma();
+  const angosto = useAngosto();
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
   // Cuál medidor abrió el detalle: sólo ése marca `aria-expanded` (los demás no abrieron nada).
@@ -316,6 +318,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const ahora = Math.floor(Date.now() / 1000);
   const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
   const motores = usoPorMotor(columnas);
+  // En el teléfono entran dos o tres en el pie (celular-lista.css): primero los más comprometidos; sin dato, al final.
+  const enFila = angosto ? [...motores].sort((a, b) => (b.peor?.pct ?? -1) - (a.peor?.pct ?? -1)) : motores;
   const filaMedidores = medidoresDe(columnas);
   const hay = columnas.length > 0;
   const { columnas: porFila } = disposicionMedidores(filaMedidores.length, ancho);
@@ -384,7 +388,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                 </span>
               ) : null}
               {/* El motor que ya sale arriba en la pastilla (el más apretado) no se repite en la lista. */}
-              {motores.filter((m) => m !== alerta).map((m) => (
+              {enFila.filter((m) => m !== alerta).map((m) => (
                 <span key={m.proveedor} className="uso-fila" data-tip={m.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
                   <span className="uso-ico">
                     <IconoProveedor id={m.proveedor} />

@@ -1,0 +1,492 @@
+/* La lista en el teléfono (`useAngosto`: `.riel[data-celular]`). Arriba, marca y contadores, la tira de proyectos y el buscador;
+   en el medio los chats; abajo, una sola fila de navegación de borde a borde.
+   Regla de todo el celular: el dedo tiene 44 px, pero lo DIBUJADO mide 36. El botón mide `--blanco-dedo` y su borde transparente
+   (`--aire-dedo`) con `background-clip: padding-box` deja el fondo más chico; si lleva contorno, es una sombra interior. */
+.riel[data-celular] {
+  --blanco-dedo: 2.75rem;
+  --aire-dedo: 0.25rem;
+  --orilla: var(--esp-3); /* el margen de la pantalla: todo se alinea con él */
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 0;
+  padding: var(--esp-1) 0 0;
+  box-shadow: none;
+}
+.riel[data-celular] > :is(.riel-tira-proyectos, .riel-cont, .riel-nav-celular) {
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+
+/* --- Marca, nombre y los tres contadores: ícono y número, sin pastilla. */
+.riel[data-celular] .riel-cab {
+  width: 7.5rem;
+  height: var(--blanco-dedo);
+}
+.riel[data-celular] .riel-logo {
+  top: 0;
+  left: var(--esp-1);
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  translate: none;
+}
+.riel[data-celular] .riel-nombre {
+  top: 0;
+  left: calc(var(--blanco-dedo) + var(--esp-1));
+  font-size: var(--letra-7);
+  line-height: var(--blanco-dedo);
+  opacity: 1;
+}
+.riel[data-celular] .riel-res {
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 0;
+  padding-right: var(--esp-1);
+}
+.riel[data-celular] .riel-r {
+  display: flex;
+  min-width: 3.25rem;
+  height: var(--blanco-dedo);
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: 0 var(--esp-1-5);
+  border: var(--aire-dedo) solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+  font-size: var(--letra-6);
+}
+.riel[data-celular] .riel-r:not([aria-pressed="true"]) {
+  background-color: transparent;
+}
+.riel[data-celular] .riel-r > :is(svg, b) {
+  position: static;
+  translate: none;
+}
+.riel[data-celular] .riel-r > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.riel[data-celular] .riel-r-t {
+  pointer-events: none;
+}
+.riel[data-celular] .riel-r[data-cero]:not([aria-pressed="true"]) > :is(svg, b) {
+  color: var(--inactivo);
+  opacity: 0.6;
+}
+
+/* --- La tira de proyectos: chips iguales en una fila que se desliza; el borde derecho se desvanece porque sigue. */
+.riel-tira-proyectos {
+  display: flex;
+  align-items: center;
+  padding-left: var(--esp-2);
+}
+.riel[data-celular] .riel-todos {
+  position: relative;
+  width: auto;
+  min-width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  flex: none;
+  margin: 0;
+  padding: 0 var(--esp-2-5);
+  border: var(--aire-dedo) solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+}
+.riel[data-celular] .riel-todos-c {
+  position: static;
+  color: var(--texto-3);
+  font-size: var(--letra-5);
+}
+.riel[data-celular] .riel-todos :is(.riel-todos-l, .riel-todos-n, svg) {
+  display: none;
+}
+.riel[data-celular] .riel-todos:not([aria-pressed="true"]) {
+  background-color: transparent;
+}
+.riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
+  background-color: var(--acento-tinte);
+  box-shadow: inset 0 0 0 1px var(--ajustes-acento-borde);
+}
+.riel[data-celular] .riel-todos[aria-pressed="true"] .riel-todos-c {
+  color: var(--texto);
+}
+.riel[data-celular] .riel-proys {
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  padding-right: var(--esp-5);
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+  mask-image: linear-gradient(to right, black calc(100% - var(--esp-6)), transparent);
+}
+.riel[data-celular] .riel-grupo {
+  flex-direction: row;
+}
+.riel[data-celular] :is(.riel-g, .riel-tx, .riel-d, .riel-punto) {
+  display: none;
+}
+.riel[data-celular] .riel-p,
+.riel[data-celular] .riel-p[data-quieto] {
+  display: grid;
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  place-items: center;
+}
+/* La pestaña del riel del escritorio: acá quedaba como una mancha de color pegada a la ficha. */
+.riel[data-celular] .riel-p:is(*, :hover)::before,
+.riel[data-celular] .riel-p::after {
+  content: none;
+}
+.riel[data-celular][data-modo] .riel-p .riel-ficha,
+.riel[data-celular][data-modo] .riel-p[data-quieto] .riel-ficha {
+  position: relative;
+  inset: auto;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: var(--r-sm);
+  background: var(--control-relleno);
+  font-size: var(--letra-4);
+  transition: none;
+}
+.riel[data-celular] .riel-p:hover .riel-ficha {
+  filter: none;
+}
+.riel[data-celular] .riel-ficha .pr-img {
+  width: 66%;
+  height: 66%;
+}
+.riel[data-celular] .riel-ficha > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* El aviso entra entero en la ficha (la tira recorta lo que sobresale): la marca va sobre su esquina, sin anillo alrededor. */
+.riel[data-celular] .riel-p:is([data-estado="pide"], [data-estado="fallo"], [data-estado="corre"]) .riel-ficha {
+  box-shadow: none;
+}
+.riel[data-celular] .riel-mk {
+  right: -0.25rem;
+  bottom: -0.25rem;
+  min-width: 1rem;
+  height: 1rem;
+}
+.riel[data-celular] .riel-p[aria-pressed="true"] .riel-ficha {
+  box-shadow: inset 0 0 0 1.5px var(--acento);
+}
+
+/* --- El buscador. */
+.riel[data-celular] .barra-col {
+  min-height: 0;
+}
+.riel[data-celular] .fila-top {
+  gap: 0;
+  padding: var(--esp-1) var(--esp-2) 0 var(--orilla);
+}
+.riel[data-celular] .buscar {
+  height: var(--blanco-dedo);
+  margin-right: var(--esp-1);
+  padding: 0 var(--esp-2-5);
+  border: 0.125rem solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+}
+.riel[data-celular] .buscar:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--acento);
+}
+.riel[data-celular] :is(.memoria-abrir, .nueva) {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  border: var(--aire-dedo) solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+}
+.riel[data-celular] .memoria-abrir {
+  background-color: transparent;
+}
+.riel[data-celular] :is(.memoria-abrir, .nueva) svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* --- Los títulos de la lista: el nombre, el historial y el orden sobre la misma línea. */
+.riel[data-celular] .lista {
+  padding: 0 var(--orilla) var(--esp-6);
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+.riel[data-celular] .lista::-webkit-scrollbar {
+  display: none;
+}
+.riel[data-celular] .tit-fila {
+  min-height: var(--blanco-dedo);
+  gap: 0;
+}
+.riel[data-celular] :is(.cal-cab, .lp-cab) {
+  padding: 0;
+  font-size: var(--letra-6);
+  line-height: 1.25rem;
+}
+.riel[data-celular] .tit-controles {
+  margin-right: calc(-1 * var(--esp-1-5));
+}
+.riel[data-celular] .orden {
+  justify-content: center;
+  padding: 0 var(--esp-1-5);
+  font-size: var(--letra-5);
+  line-height: 1.25rem;
+}
+.riel[data-celular] .historial-abrir svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* --- Los chats calientes: tarjetas de radio 16 que van de orilla a orilla. */
+.riel[data-celular] .calientes {
+  gap: 0;
+  margin-bottom: var(--esp-2);
+  padding-right: 0;
+}
+.riel[data-celular] .cal-lista {
+  gap: var(--esp-2);
+}
+.riel[data-celular] .cal-isla > .cal-abrir {
+  padding: var(--esp-2-5) var(--esp-3);
+}
+/* El renglón de workers mide 44 de toque; el aire de más se lo come el relleno de alrededor. */
+.riel[data-celular] .cal-isla > .cal-workers.pozo {
+  padding: 0 0 var(--esp-1);
+}
+.riel[data-celular] .cal-isla > .cal-workers::before {
+  margin: 0 var(--esp-3);
+}
+.riel[data-celular] .cal-isla > .cal-workers .cal-wtog {
+  padding-inline: var(--esp-3);
+  font-size: var(--letra-4);
+}
+.riel[data-celular] .cal-isla > .cal-workers .cal-wlista {
+  gap: 0;
+  margin-top: calc(-1 * var(--esp-1));
+}
+.riel[data-celular] .cal-isla > .cal-workers .cal-wbtn {
+  padding-inline: var(--esp-3);
+  border-radius: 0;
+}
+.riel[data-celular] .cal-isla[data-estado="espera"]:not(.cal-suelta),
+.riel[data-celular] .cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
+  border-inline-start: 1px solid var(--contorno-isla);
+}
+/* Elegida: la lista tapa el chat, así que es sólo «acá estabas»: el contorno y la negrita, sin fondo. */
+.riel[data-celular] .cal-isla:not(.cal-suelta):has(> .isla-elegida),
+.riel[data-celular] .cal-isla.cal-suelta > .cal-abrir.isla-elegida {
+  border-color: var(--ajustes-acento-borde);
+  background-color: var(--isla-relleno);
+}
+.riel[data-celular] .cal-wlista .cal-wbtn[data-activa] {
+  background-color: transparent;
+  box-shadow: inset 0.1875rem 0 0 var(--acento);
+}
+
+/* --- Anteriores: renglones sobre el fondo, sin caja; la línea arranca donde arranca el título. */
+.riel[data-celular] .lista-plana {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.riel[data-celular] .lp-fila {
+  border: 0;
+  border-radius: 0;
+}
+.riel[data-celular] .lp-fila + .lp-fila::before {
+  top: 0;
+  right: 0;
+  left: calc(1.5rem + var(--esp-2-5));
+}
+.riel[data-celular] .lp-fila:has(> .isla-elegida)::before,
+.riel[data-celular] .lp-fila:has(> .isla-elegida) + .lp-fila::before {
+  display: block;
+}
+.riel[data-celular] .lp-fila .lp-abrir {
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  column-gap: var(--esp-2-5);
+  min-height: 3rem;
+  padding: var(--esp-2) 0;
+}
+.riel[data-celular] .lp-fila .lp-abrir .lp-proy {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.riel[data-celular] .lp-nom {
+  font-size: var(--letra-5);
+}
+.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.riel[data-celular] .isla-elegida > .lp-abrir::after,
+.riel[data-celular] .lp-fila.isla-elegida .lp-abrir::after {
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--orilla));
+  width: 0.1875rem;
+  height: 1.5rem;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
+  background: var(--acento);
+  content: "";
+  translate: 0 -50%;
+}
+.riel[data-celular] .lp-fila .cal-workers.pozo {
+  margin: 0 0 var(--esp-1) calc(1.5rem + var(--esp-2-5));
+  padding: 0 0 0 0;
+}
+
+/* --- El pie: una fila de 56 px, de borde a borde, con su línea arriba. La lista se funde con él en vez de cortarse. */
+.riel-nav-celular {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--esp-1-5) var(--esp-1) calc(var(--esp-1-5) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--contorno-isla);
+  background: var(--tinte-panel-opaco);
+}
+.riel-nav-celular::before {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 1px);
+  left: 0;
+  height: var(--esp-6);
+  background: linear-gradient(to top, var(--tinte-panel-opaco), transparent);
+  content: "";
+  pointer-events: none;
+}
+.riel[data-celular] .cupos-riel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: row;
+  align-items: center;
+}
+.riel[data-celular] .uso-cab {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  flex: none;
+}
+.riel[data-celular] .uso-cab .perfil-riel {
+  top: 0;
+  left: 0;
+}
+.riel[data-celular] .uso-cab .perfil-btn {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  min-height: 0;
+  border: var(--aire-dedo) solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+}
+/* El detalle de los cupos y el menú del perfil salen del pie entero, no de su botón: una hoja de orilla a orilla arriba de la fila. */
+.riel[data-celular] :is(.cupos-riel, .uso-cab, .perfil-riel) {
+  position: static;
+}
+.riel[data-celular] .uso-cab {
+  overflow: visible;
+}
+.riel[data-celular] .vuelo {
+  right: var(--esp-2);
+  bottom: calc(100% + var(--esp-2));
+  left: var(--esp-2);
+  width: auto;
+  max-height: min(32rem, 70dvh);
+  overscroll-behavior: contain;
+}
+.riel[data-celular] .uso-riel {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 0;
+  overflow: hidden;
+}
+.riel[data-celular] :is(.uso-mini, .uso-vacio) {
+  width: 100%;
+  height: var(--blanco-dedo);
+  min-height: 0;
+  padding: 0 var(--esp-1);
+}
+/* Un renglón: el motor que no entra baja al segundo, que no se ve (todos están en el detalle, al tocar). El más apretado va primero. */
+.riel[data-celular] .uso-mini {
+  flex-flow: row wrap;
+  align-items: center;
+  align-content: flex-start;
+  justify-content: flex-start;
+  gap: 0 var(--esp-2-5);
+  overflow: hidden;
+}
+.riel[data-celular] :is(.uso-fila, .uso-peor, .uso-esta) {
+  display: flex;
+  height: var(--blanco-dedo);
+  align-items: center;
+  gap: var(--esp-1);
+  margin: 0;
+  padding: 0;
+  background: none;
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+.riel[data-celular] :is(.uso-ico, .uso-ico svg) {
+  width: 1rem;
+  height: 1rem;
+}
+.riel[data-celular] :is(.uso-peor > svg, .uso-marca) {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+/* El aviso siempre después del logo, en los dos dibujos. */
+.riel[data-celular] .uso-peor > .uso-ico {
+  order: -1;
+}
+.riel[data-celular][data-modo] .pie {
+  display: flex;
+  width: auto;
+  height: auto;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+}
+.riel[data-celular][data-modo] .pie button {
+  position: relative;
+  top: auto;
+  left: auto;
+  display: grid;
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+  min-height: 0;
+  flex: none;
+  grid-column: auto;
+  margin: 0;
+  padding: 0;
+  border: var(--aire-dedo) solid transparent;
+  border-radius: var(--r-cap);
+  background-clip: padding-box;
+}
+.riel[data-celular] .pie button > svg,
+.riel[data-celular] .perfil-btn > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.riel[data-celular] .pie .pie-n {
+  top: -0.125rem;
+  left: 50%;
+}
+.riel[data-celular] .pie button[data-actividad] {
+  padding-bottom: var(--esp-3);
+}

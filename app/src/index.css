@@ -109,6 +109,15 @@ html {
   scrollbar-width: thin;
   scrollbar-color: var(--borde-5) transparent;
 }
+/* Con el dedo no hay barra que agarrar: se desliza el contenido. */
+@media (pointer: coarse) {
+  * {
+    scrollbar-width: none !important;
+  }
+  ::-webkit-scrollbar {
+    display: none !important;
+  }
+}
 
 html,
 body,
