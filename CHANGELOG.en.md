@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.73
+
+- **Windows:** when a worker finishes with no changes, the notice no longer tells you to delete by hand a branch Trama already deleted.
+
 ## 0.3.72
 
 - **Workers no longer get lost when quota runs out:** Trama skips a model if the task won't fit in what's left (if you picked the model yourself, it warns you or queues the task), shares quota between workers launched together and, if one is cut off, another model continues on the same branch. Those cut-offs no longer lower a model's measured performance.

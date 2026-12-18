@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.73
+
+- **Windows:** cuando un worker termina sin cambios, el aviso ya no manda a borrar a mano una rama que Trama ya borró.
+
 ## 0.3.72
 
 - **Los workers ya no se pierden por falta de cupo:** Trama no manda una tarea que no entra en lo que queda (si elegiste vos el modelo, te avisa o la deja en cola), reparte el cupo entre los que lanzás juntos y, si uno se corta, otro modelo sigue en la misma rama. Esos cortes ya no bajan el rendimiento medido de un modelo.
