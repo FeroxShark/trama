@@ -1,7 +1,7 @@
 // El celular: Trama por el navegador, unos 400 px de ancho y con el dedo. Dos preguntas
 // distintas: si la ventana es angosta (se ve una cosa a la vez, la lista o lo abierto) y si se
 // maneja con el dedo (no hay hover ni atajos). El CSS de las dos está al final de src/index.css.
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 /** La misma consulta que el bloque angosto de src/index.css (35rem de media query: 560 px, sea cual sea la letra). */
 const ANGOSTO = "(max-width: 35rem)";
@@ -76,8 +76,11 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
     // Los detalles de un panel tienen una entrada propia encima de la del panel.
     if (capa && history.state?.tramaCapa !== capa) history.pushState({ ...history.state, tramaCapa: capa }, "");
     // Si después del atrás seguimos en la entrada propia, el atrás era de algo abierto encima (el visor): no se vuelve.
-    const alVolver = () => {
-      if (cerrarMenuAlVolver()) return;
+    const alVolver = (e: PopStateEvent) => {
+      if (cerrarMenuAlVolver()) {
+        e.stopImmediatePropagation();
+        return;
+      }
       if (capa ? history.state?.tramaCapa !== capa : history.state?.trama !== MARCA) volver();
     };
     addEventListener("popstate", alVolver);
@@ -102,8 +105,11 @@ export function useAtrasVisor(cerrar: () => void) {
   useEffect(() => {
     // Una sola entrada aunque el efecto corra dos veces (StrictMode en desarrollo).
     if (history.state?.trama !== MARCA_VISOR) history.pushState({ trama: MARCA_VISOR }, "");
-    const alVolver = () => {
-      if (cerrarMenuAlVolver()) return;
+    const alVolver = (e: PopStateEvent) => {
+      if (cerrarMenuAlVolver()) {
+        e.stopImmediatePropagation();
+        return;
+      }
       if (history.state?.trama !== MARCA_VISOR) ref.current();
     };
     addEventListener("popstate", alVolver);
@@ -119,7 +125,7 @@ export function useAtrasVisor(cerrar: () => void) {
 export function useAtrasMenu(cerrar: () => void) {
   const ref = useRef(cerrar);
   ref.current = cerrar;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!esAngosto()) return;
     const entrada = history.state;
     if (entrada?.trama !== MARCA && entrada?.trama !== MARCA_VISOR) return;

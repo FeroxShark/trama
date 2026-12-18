@@ -730,6 +730,19 @@ try {
       await a.hasta(() => !!document.querySelector(".cab-menu"), "menú abierto otra vez");
       await a.tocarEn(20, 250);
       await a.hasta(() => !document.querySelector(".cab-menu"), "menú cerrado otra vez");
+      await espera(350);
+      await a.tocar(".hilo .cab-mas");
+      await a.hasta(() => !!document.querySelector(".cab-menu"), "menú abierto antes de cambiar de vista");
+      // Una navegación por código no pasa por el detector de toque afuera.
+      await a.en(() => document.querySelector('.pie button[data-panel="tablero"]').click());
+      ok(await a.hasta(() => !!document.querySelector(".pn-main") && !document.querySelector(".cab-menu"), "panel sin menú de chat"), "arrastre: cambiar de vista cierra el menú que quedó atrás");
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+      await a.hasta(() => document.querySelector(".barra-cuerpo").getBoundingClientRect().left === 0, "lista a la vista");
+      p = await lider();
+      await a.tocarEn(p.x, p.y);
+      await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta"), "chat otra vez");
+      await espera(400);
 
       // Volver a la lista con la flecha para empezar desde la lista.
       ok(await a.tocar(".hilo:not(.pn-main) .migas .lado"), "arrastre: flecha de volver");
