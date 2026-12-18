@@ -270,8 +270,8 @@ test("medicion.tsv: --indivisible deja el motivo en la última columna (sólo TS
   assert.deepEqual(cols.slice(-3), ["pisado", "indivisible", "corte"]);
   assert.equal(filas.length, 2);
   assert.equal(filas[0]!.split("\t").length, cols.length);
-  assert.equal(filas[0]!.split("\t").at(-1), "un solo cambio de esquema y más");
-  assert.equal(filas[1]!.split("\t").at(-1), "");
+  assert.equal(filas[0]!.split("\t").at(-2), "un solo cambio de esquema y más");
+  assert.equal(filas[1]!.split("\t").at(-2), "");
   rmSync(raiz, { recursive: true, force: true });
 });
 

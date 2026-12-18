@@ -6,9 +6,11 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { Pa } from "../electron/cli/pa/entorno.ts";
+import { repartoProceso } from "../electron/cli/pa/programas.ts";
 import { estimar, PISO_CORTO, PISO_LARGO, reservado, sinAnotadas, type MuestraCupo } from "../electron/cli/gasto-cupo.ts";
 
 const REPARTO = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
@@ -35,7 +37,7 @@ function mundo(subs: object[], extra: Record<string, string> = {}) {
   };
   const correr = (...args: string[]) => spawnSync(process.execPath, [REPARTO, ...args], { encoding: "utf8", env });
   const elegir = (tipo: string) => JSON.parse(correr("--tipo", tipo, "--json").stdout) as Sal;
-  return { raiz, correr, elegir };
+  return { raiz, env, correr, elegir };
 }
 type Cand = { modelo: string; grupo: string; descartado_por: string | null; espera?: { texto: string } };
 type Sal = { modelo: string; motivo: string; todo_lleno: boolean; candidatos: Cand[]; espera?: { texto: string } };
@@ -144,4 +146,18 @@ test("no se cuenta dos veces: lo que la lectura ya incluye no se reserva, ni la 
   assert.equal(reservado([viva], "gemini", 900, est, dur).total, 0);
   const asignadas = [{ clave: "codex", tipo: "debug", inicio: 990 }, { clave: "codex", tipo: "debug", inicio: 995 }];
   assert.equal(sinAnotadas([viva], asignadas).length, 2, "una de las dos asignaciones ya es la corrida viva");
+});
+
+test("pa pregunta --entra por su proceso de reparto: dice que no con la hora, que sí, o null si no contesta", async () => {
+  const m = mundo([codex(0.92, 0.3), claude(0.1, 0.3)]);
+  const rep = path.join(m.raiz, "reparto");
+  writeFileSync(rep, `#!/bin/sh\nexec '${process.execPath}' '${REPARTO}' "$@"\n`);
+  chmodSync(rep, 0o755);
+  const con = (r: string) => repartoProceso({ env: { ...m.env, PA_REPARTO: r }, plat: "linux", bin: m.raiz, state: path.join(m.raiz, "pa"), home: m.raiz } as unknown as Pa);
+  const no = await con(rep).entra!("codex:gpt-6.2-sol-high", { tipo: "codigo-multi" });
+  assert.equal(no?.entra, false);
+  assert.equal(Date.parse(no!.vuelve), Date.parse(en(4)));
+  assert.match(no!.texto, /^no entra: a Codex/);
+  assert.equal((await con(rep).entra!("claude-sonnet-5-5", { tipo: "codigo-multi" }))?.entra, true);
+  assert.equal(await con(path.join(m.raiz, "no-hay")).entra!("claude-sonnet-5-5", { tipo: "debug" }), null);
 });
