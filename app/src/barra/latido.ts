@@ -19,11 +19,12 @@
 
 import { correrPendientes, pasoEn } from "../cuadro";
 import { MODO } from "../modo";
+import { sincronizarCompositor } from "./latido-compositor";
 import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 
 /** Pasos por segundo con la ventana enfocada y a la vista sin foco (ver arriba). */
-export const PASOS_FOCO = 24;
-export const PASOS_SIN_FOCO = 10;
+export const PASOS_FOCO = 30;
+export const PASOS_SIN_FOCO = 24;
 /** Si la ventana tiene el foco (los tests sin DOM entero no traen `hasFocus`: cuentan como enfocada). */
 const enfocada = () => typeof document.hasFocus !== "function" || document.hasFocus();
 const pasoMs = () => 1000 / (enfocada() ? PASOS_FOCO : PASOS_SIN_FOCO);
@@ -35,9 +36,6 @@ const ondas = de("onda");
 /** Punto que late (`data-lento`: al ritmo del halo). */
 const laten = de("late");
 const halos = de("halo");
-const giran = de("gira");
-/** El arco de la tarjeta de actividad (src/hilo/Actividad.tsx): una vuelta más ligera que `gira`, para que se lea como señal de vida. */
-const arcos = de("gira-arco");
 const brillos = de("brillo");
 /** El resplandor detrás de la corona de un líder que está respondiendo. */
 const fulgores = de("fulgor");
@@ -45,25 +43,19 @@ const fulgores = de("fulgor");
 const pliegan = de("pliega");
 /** El testimonio que va de un líder al otro mientras pasa la posta (B19). */
 const postas = de("posta");
-/** La lanzadera que recorre el tramo del hilo de un worker que corre (la barra). */
-const lanzaderas = de("lanzadera");
 /** El cursor de la salida de un comando que todavía corre (la vista de worker): prende y apaga. */
 const parpadean = de("parpadea");
-const cantos = de("recorre-canto");
-const todas = [cantos, ondas, laten, halos, giran, arcos, brillos, fulgores, pliegan, postas, parpadean, lanzaderas];
+const todas = [ondas, laten, halos, brillos, fulgores, pliegan, postas, parpadean];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");
 
 const ONDA_MS = 1800;
 const HALO_MS = 2600;
-const GIRO_MS = 5000;
-const ARCO_MS = 1400;
 const BRILLO_MS = 2400;
 const FULGOR_MS = 2200;
 const PLIEGUE_MS = 1600;
 const POSTA_MS = 1400;
 const PARPADEO_MS = 1000;
-const LANZADERA_MS = 2000;
 
 const fase = (t: number, periodo: number, corrida = 0) => (t / periodo + corrida) % 1;
 /** Parecida a cubic-bezier(0,0,.2,1): sale rápido y frena. */
@@ -77,15 +69,11 @@ function limpiar() {
   for (const n of ondas) n.style.cssText = "";
   for (const n of laten) n.style.transform = "";
   for (const n of halos) n.style.cssText = "";
-  for (const n of giran) n.style.transform = "";
-  for (const n of arcos) n.style.transform = "";
   for (const n of brillos) n.style.backgroundPosition = "";
   for (const n of fulgores) n.style.cssText = "";
   for (const n of pliegan) n.style.transform = "";
   for (const n of postas) n.style.cssText = "";
   for (const n of parpadean) n.style.opacity = "";
-  for (const n of lanzaderas) n.style.cssText = "";
-  for (const n of cantos) n.style.removeProperty("--recorrido-canto");
   limpiarEscenas();
 }
 
@@ -122,15 +110,8 @@ function tic() {
     n.style.transform = `scale(${(1 + 1.6 * h).toFixed(2)})`;
     n.style.opacity = (0.55 * (1 - h)).toFixed(2);
   }
-  const giro = `rotate(${Math.round(fase(t, GIRO_MS) * 360)}deg)`;
-  for (const n of giran) n.style.transform = giro;
-  const arco = `rotate(${Math.round(fase(t, ARCO_MS) * 360)}deg)`;
-  for (const n of arcos) n.style.transform = arco;
   const brillo = `${(100 - 100 * fase(t, BRILLO_MS)).toFixed(1)}% 0`;
   for (const n of brillos) n.style.backgroundPosition = brillo;
-  // Va y vuelve por el canto sin saltar de una punta a la otra.
-  const canto = 50 - 78 * Math.cos(2 * Math.PI * fase(t, BRILLO_MS));
-  for (const n of cantos) n.style.setProperty("--recorrido-canto", `${canto.toFixed(1)}%`);
   // El fulgor respira: va y vuelve, sin saltos (sólo opacity y transform).
   const f = 0.5 - 0.5 * Math.cos(2 * Math.PI * fase(t, FULGOR_MS));
   for (const n of fulgores) {
@@ -152,19 +133,16 @@ function tic() {
   }
   const pa = fase(t, PARPADEO_MS) < 0.5 ? "1" : "0";
   for (const n of parpadean) n.style.opacity = pa;
-  // Baja por su tramo (un tramo mide unas tres lanzaderas) en el 70 % del ciclo y descansa el resto: se ve pasar, no vibrar.
-  const la = Math.min(1, fase(t, LANZADERA_MS) / 0.7);
-  for (const n of lanzaderas) {
-    n.style.transform = `translateY(${(-100 + 400 * suave(la)).toFixed(1)}%)`;
-    n.style.opacity = la < 1 ? "1" : "0";
-  }
-
   programar(pasoMs());
 }
 
+/** Si hay algo que mueva el timer (lo que mueve el compositor, src/barra/latido-compositor.ts, no lo necesita). */
+const haySuyas = () => todas.some((c) => c.length > 0) || hayEscenas();
+
 /** Lo llama cada pieza animada al montarse. Si ya está corriendo, no hace nada. */
 export function latir() {
-  if (!timer) programar(pasoMs());
+  sincronizarCompositor();
+  if (!timer && haySuyas()) programar(pasoMs());
 }
 
 document.addEventListener("visibilitychange", () => !document.hidden && latir());
@@ -173,10 +151,14 @@ quieto.addEventListener("change", latir);
 // pausan desde index.css con `[data-sin-foco]`: con la ventana oculta Chromium ya no las pinta.
 const marcarFoco = () => document.documentElement.toggleAttribute?.("data-sin-foco", !enfocada());
 marcarFoco();
-window.addEventListener?.("blur", marcarFoco);
+window.addEventListener?.("blur", () => {
+  marcarFoco();
+  sincronizarCompositor();
+});
 // Al volver el foco no se espera el paso lento que quedó programado: el próximo va ya, al ritmo enfocado.
 window.addEventListener?.("focus", () => {
   marcarFoco();
+  sincronizarCompositor();
   if (!timer) return latir();
   clearTimeout(timer);
   programar(0);

@@ -388,7 +388,7 @@
   height: var(--esp-0-5);
   border-radius: var(--r-cap);
   background: var(--vivo-canto);
-  translate: calc(var(--recorrido-canto, 50%) * 1.6316) 0;
+  translate: calc(50% * 1.6316) 0;
   content: "";
   pointer-events: none;
 }
