@@ -292,10 +292,10 @@ export function Vista({
           <>
             <div className="ruta" data-desliza>
               <b>{sub.u?.descripcion ?? tr("subv.marca")}</b>
-              {sub.lider ? (
+              {sub.lider || (angosto && sub.u) ? (
                 <span className="ruta-sub">
                   {angosto ? <EstadoSub u={sub.u} vive={vive} /> : null}
-                  {nombreCarpeta(sub.lider.proyecto, MODO.usuario, tr("barra.home"), titulos[sub.lider.proyecto])} / {sub.lider.nombre}
+                  {sub.lider ? <>{nombreCarpeta(sub.lider.proyecto, MODO.usuario, tr("barra.home"), titulos[sub.lider.proyecto])} / {sub.lider.nombre}</> : null}
                 </span>
               ) : null}
             </div>
