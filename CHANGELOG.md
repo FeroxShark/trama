@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **La lista de chats marca cuál tenés abierto:** en Calientes, en Anteriores y en la vista de un proyecto el chat abierto lleva un contorno de acento y la pastilla «Abierto». Al abrir el panel en el celular, la lista se desplaza hasta él si estaba fuera de pantalla. En Calientes, además, el color y el aro de calor aparecen sólo con datos reales, los chats sueltos que te necesitan suben arriba y el teclado sigue ese orden.
+
 ## 0.3.76
 
 - **Dos detalles de la barra lateral:** en el filtro de proyectos el aviso «te necesita» ya no tapa la letra del proyecto ni se monta sobre el vecino, y en «Uso» con una sola cuenta las cifras quedan junto a sus barras.

@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **The chat list shows which chat you have open:** in Hot, in Earlier and in a project view, the open chat gets an accent outline and an “Open” pill. When you open the panel on the phone, the list scrolls to it if it was off screen. In Hot, the heat colour and ring now show only with real data, loose chats that need you move to the top and the keyboard follows that order.
+
 ## 0.3.76
 
 - **Two sidebar details:** in the project filter the “needs you” badge no longer covers the project's letter or overlaps its neighbour, and in “Usage” with a single account the numbers sit right next to their bars.
