@@ -26,15 +26,22 @@ def mark(n): marks[n] = time.time()
 s(0.6); typ("Add tests and wrap up", 2, 0.12); mark("sent1")
 s(3.5); P("clic", "--sel", '[aria-label="Refresh"]'); s(1.5)
 s(3.5); mark("compacted"); print("nota", click_text("View note")); s(1.0); mark("noteshown")
-typ("Now the same for webhooks", 2, 0.12); s(0.6)
-P("clic", "--sel", '[aria-label="Refresh"]'); s(0.4); mark("next")
-s(1.3); P("clic", "--sel", '[aria-label="Refresh"]'); s(0.6); mark("end")
+typ("Now the same for webhooks", 2, 0.12); s(0.8)
+P("clic", "--sel", '[aria-label="Refresh"]'); mark("next")
+for _ in range(120):   # hasta que termina la respuesta (con cámara lenta tarda ~20 s)
+    if "Webhooks use the same limiter" in js("document.body.innerText"): break
+    time.sleep(0.5)
+s(0.5); P("clic", "--sel", '[aria-label="Refresh"]'); s(0.8); mark("end")
 stop[0] = True
+texto = js("document.body.innerText")
+bien = "Webhooks use the same limiter" in texto and "compacted" in texto and "Resume" not in texto
+print("guion completo:", bien)
 for th in ths: th.join()
 frames.sort(key=lambda f: f[1])
 with open("/out/gif/lista.txt", "w") as f:
     for (p, a), (_, b) in zip(frames, frames[1:]): f.write(f"file '{os.path.basename(p)}'\nduration {b - a:.3f}\n")
     f.write(f"file '{os.path.basename(frames[-1][0])}'\nduration {1.5 * PACE}\nfile '{os.path.basename(frames[-1][0])}'\n")
+if not bien: sys.exit("el guion no se completó (el líder se cayó o no compactó)")
 t0 = frames[0][1]; total = frames[-1][1] - t0 + 1.5 * PACE
 print("cuadros", len(frames), "seg", round(total, 1), {k: round(v - t0, 1) for k, v in marks.items()})
 # CROP: el chat y el panel de contexto (sin la barra lateral). ACELERAR < 1 acorta el tiempo real hasta el objetivo.

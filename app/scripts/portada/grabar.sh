@@ -47,7 +47,10 @@ if [ -n "${SOLO:-}" ]; then escena "$SOLO"; echo "salida en $TRABAJO/out"; exit 
 
 echo "== hero"; escena hero
 [ -s "$TRABAJO/out/hero.png" ] || { echo "no salió hero.png" >&2; exit 1; }
-echo "== gif"; escena gif
+for intento in 1 2 3; do   # el guion a veces no sale entero (un líder que cae a destiempo): se repite
+  echo "== gif (intento $intento)"; rm -rf "$TRABAJO/out/gif"; escena gif || true
+  [ -s "$TRABAJO/out/gif/medidas.env" ] && break
+done
 [ -s "$TRABAJO/out/gif/lista.txt" ] || { echo "no salieron los cuadros del gif" >&2; exit 1; }
 
 cp "$TRABAJO/out/hero.png" "$SALIDA/hero.png"
