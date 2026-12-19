@@ -148,6 +148,14 @@ for (const rt of ["ts", "py"] as const) {
     });
   }
 
+  test(`[${rt}] editar el tipo de prueba a pregunta permite mandarla`, { skip: rt === "py" && !hayCli }, async () => {
+    const a = await correr(rt, ["agregar", ...PREGUNTA.map(x => x === "pregunta" ? "prueba" : x), "--", "Decidir el tipo de item"]);
+    assert.equal(a.rc, 0, a.err);
+    pedidos.length = 0;
+    assert.equal((await correr(rt, ["editar", a.out, "--tipo", "pregunta"])).rc, 0);
+    assert.equal(posts("/api/decisiones").length, 1);
+  });
+
   test(`[${rt}] título del aviso incluye el proyecto y respeta 120 caracteres`, { skip: rt === "py" && !hayCli }, async () => {
     pedidos.length = 0;
     const titulo = "¿Publicamos " + "🚀".repeat(130) + "?";
@@ -157,6 +165,7 @@ for (const rt of ["ts", "py"] as const) {
     assert.match(enviado, /^shark: ¿Publicamos /);
     assert.equal(Array.from(enviado).length, 120);
     assert.match(enviado, /…$/);
+    assert.equal((await correr(rt, ["cerrar", a.out])).rc, 0);
   });
 
   for (const [comando, columna, args] of [
