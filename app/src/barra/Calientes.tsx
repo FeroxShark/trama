@@ -143,7 +143,7 @@ function Calor({ vence, ttl, forma }: { vence: number | null | undefined; ttl: n
 /** Boceto a (la franja compacta) y c: el estado en pocas letras, con ícono y palabra o minutos (nunca sólo el color). */
 function EstadoCorto({ estado, vence, actividad }: { estado: EstadoCaliente; vence?: number | null; actividad?: number }) {
   const pintor = useMemo<Pintor | null>(() => {
-    if (estado === "reciente") return actividad != null ? pintorDura(actividad) : null;
+    if (estado === "reciente") return actividad != null ? pintorReciente(actividad) : null;
     return estado === "tibia" && vence != null ? pintorMin(vence) : null;
   }, [estado, vence, actividad]);
   return (
@@ -215,7 +215,7 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
         {controles}
       </div>
       <ul className="cal-lista">
-        {v === "a"
+        {v
           ? mezclarPorUrgencia(items, sueltos).map((e) => (e.tipo === "lider" ? islaDe(e.c, e.nivel) : sueltaDe(e.x, e.nivel)))
           : [...items.map((c) => islaDe(c)), ...sueltos.map((x) => sueltaDe(x))]}
       </ul>

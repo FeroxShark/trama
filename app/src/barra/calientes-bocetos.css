@@ -1,0 +1,232 @@
+/* BOCETOS del bloque «Calientes» (Calientes.tsx): tres propuestas para elegir, detrás del interruptor de prueba `data-calientes="a|b|c"`
+   (captura `calientes` con `HILOS_VARIANTE=boceto-a|b|c`). Sin el interruptor nada de esto aplica y el bloque queda como en calientes-islas.css.
+   a «por urgencia»: lo que te espera pesa más, lo que corre queda en el medio y lo tibio es una franja compacta.
+   b «el calor a la vista»: un aro alrededor del logo y la tarjeta teñida se consumen con el caché que queda (una sola familia: el acento).
+   c «compacta»: un renglón por chat, los workers en una ficha que se despliega.
+   Sólo tokens; el estado va siempre con ícono y palabra; nada de `filter`, `backdrop-filter` ni movimiento en bucle nuevo.
+   El prefijo `:root` sube la especificidad por encima de celular-lista.css sin depender del orden de los CSS. */
+
+/* ---- lo que comparten a, b y c: el estado que espera, en una pastilla con la mano y la palabra ---- */
+:root .calientes[data-calientes="a"] .cal-isla[data-estado="espera"] .cal-est,
+:root .calientes[data-calientes="b"] .cal-isla[data-estado="espera"] .cal-est,
+:root .calientes[data-calientes="c"] .cal-isla[data-estado="espera"] .cal-est {
+  padding: var(--esp-1) var(--esp-2-5);
+  border-radius: var(--r-cap);
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+  font-size: var(--letra-4);
+  font-weight: 650;
+}
+
+/* ---- filas compactas: la franja tibia de a y todas las de c ---- */
+:root .calientes[data-calientes="a"] .cal-abrir[data-compacta],
+:root .calientes[data-calientes="b"] .cal-abrir[data-compacta],
+:root .calientes[data-calientes="c"] .cal-abrir[data-compacta] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--esp-2-5);
+  min-height: 2.75rem;
+  padding: var(--esp-1) var(--esp-3);
+}
+:root .calientes[data-calientes="a"] .cal-abrir[data-compacta] .lp-proy,
+:root .calientes[data-calientes="b"] .cal-abrir[data-compacta] .lp-proy,
+:root .calientes[data-calientes="c"] .cal-abrir[data-compacta] .lp-proy {
+  width: 1.75rem;
+}
+:root .calientes[data-calientes="a"] .cal-abrir[data-compacta] .cal-tit-chat,
+:root .calientes[data-calientes="b"] .cal-abrir[data-compacta] .cal-tit-chat,
+:root .calientes[data-calientes="c"] .cal-abrir[data-compacta] .cal-tit-chat {
+  overflow: hidden;
+  font-size: var(--letra-6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .calientes[data-calientes="a"] .cal-abrir[data-compacta] .cal-est,
+:root .calientes[data-calientes="b"] .cal-abrir[data-compacta] .cal-est,
+:root .calientes[data-calientes="c"] .cal-abrir[data-compacta] .cal-est {
+  font-size: var(--letra-4);
+}
+
+/* ---- A: por urgencia ---- */
+/* Lo que te espera: la tarjeta que se nota. Más alta, con el título grande, el canto ámbar y la pastilla. */
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"]:not(.cal-suelta),
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"].cal-suelta > .cal-abrir {
+  border: 1px solid var(--decision-borde);
+  border-inline-start: 0.25rem solid var(--aviso);
+  background-color: color-mix(in srgb, var(--aviso) 9%, var(--isla-relleno));
+  background-image: none;
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"] > .cal-abrir {
+  min-height: 5.25rem;
+  gap: var(--esp-2);
+  padding: var(--esp-3-5) var(--esp-4);
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"] .cal-tit-chat {
+  font-size: var(--letra-8);
+  font-weight: 650;
+  line-height: 1.25;
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"] .cal-r2 {
+  font-size: var(--letra-5);
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="1"] .cal-est {
+  font-size: var(--letra-5);
+}
+/* Lo tibio: una franja por chat, todas en una sola pieza. */
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="3"] {
+  border-radius: 0;
+}
+:root .calientes[data-calientes="a"] .cal-isla:not([data-nivel="3"]) + .cal-isla[data-nivel="3"] {
+  border-start-start-radius: var(--radio-isla);
+  border-start-end-radius: var(--radio-isla);
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="3"]:last-child {
+  border-end-start-radius: var(--radio-isla);
+  border-end-end-radius: var(--radio-isla);
+}
+:root .calientes[data-calientes="a"] .cal-isla[data-nivel="3"] + .cal-isla[data-nivel="3"] {
+  margin-top: calc(-1 * var(--esp-2));
+  border-top-width: 0;
+}
+
+/* ---- B: el calor a la vista ---- */
+:root .calientes[data-calientes="b"] .cal-isla {
+  isolation: isolate;
+}
+:root .calientes[data-calientes="b"] .cal-isla > .cal-abrir:not([data-compacta]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+}
+:root .calientes[data-calientes="b"] .cal-cuerpo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+/* El logo del proyecto adentro de su aro: el aro es lo que queda de caché sobre lo que dura. */
+:root .calientes[data-calientes="b"] .cal-logo-aro {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+}
+:root .calientes[data-calientes="b"] .cal-logo-aro .lp-proy {
+  width: 1.875rem;
+}
+:root .calientes[data-calientes="b"] .cal-aro {
+  position: absolute;
+  inset: 0;
+}
+:root .calientes[data-calientes="b"] .cal-aro svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+:root .calientes[data-calientes="b"] .cal-aro-pista,
+:root .calientes[data-calientes="b"] .cal-aro-vivo {
+  fill: none;
+  stroke-width: 3;
+}
+:root .calientes[data-calientes="b"] .cal-aro-pista {
+  stroke: color-mix(in srgb, var(--texto) 13%, transparent);
+}
+:root .calientes[data-calientes="b"] .cal-aro-vivo {
+  stroke: color-mix(in srgb, var(--acento) calc(45% + var(--calor, 0) * 55%), var(--texto-3));
+  stroke-dasharray: calc(var(--calor, 0) * 100) 100;
+  stroke-linecap: round;
+}
+/* La brasa: la tarjeta entera se tiñe con el acento y se va apagando, con el canto que acompaña. Va detrás del texto. */
+:root .calientes[data-calientes="b"] .cal-brasa {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radio-isla);
+  background: color-mix(in srgb, var(--acento) calc(var(--calor, 0) * 13%), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) calc(var(--calor, 0) * 36%), transparent);
+  pointer-events: none;
+}
+:root .calientes[data-calientes="b"] .cal-isla[data-estado="espera"]:not(.cal-suelta),
+:root .calientes[data-calientes="b"] .cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
+  border-inline-start: 0.25rem solid var(--aviso);
+}
+:root .calientes[data-calientes="b"] .cal-isla[data-estado="tibia"] .cal-est,
+:root .calientes[data-calientes="b"] .cal-isla[data-estado="reciente"] .cal-est {
+  color: var(--texto-2);
+}
+
+/* ---- C: compacta ---- */
+:root .calientes[data-calientes="c"] .cal-lista {
+  gap: 0;
+}
+:root .calientes[data-calientes="c"] .cal-isla {
+  border-radius: 0;
+  box-shadow: none;
+  background-image: none;
+}
+:root .calientes[data-calientes="c"] .cal-isla:not(.cal-suelta),
+:root .calientes[data-calientes="c"] .cal-isla.cal-suelta > .cal-abrir {
+  border-radius: 0;
+}
+:root .calientes[data-calientes="c"] .cal-lista > .cal-isla:first-child,
+:root .calientes[data-calientes="c"] .cal-lista > .cal-isla:first-child > .cal-abrir {
+  border-start-start-radius: var(--radio-isla);
+  border-start-end-radius: var(--radio-isla);
+}
+:root .calientes[data-calientes="c"] .cal-lista > .cal-isla:last-child,
+:root .calientes[data-calientes="c"] .cal-lista > .cal-isla:last-child > .cal-abrir:last-child {
+  border-end-start-radius: var(--radio-isla);
+  border-end-end-radius: var(--radio-isla);
+}
+:root .calientes[data-calientes="c"] .cal-isla + .cal-isla {
+  border-top-width: 0;
+}
+:root .calientes[data-calientes="c"] .cal-isla.cal-suelta + .cal-isla,
+:root .calientes[data-calientes="c"] .cal-isla + .cal-isla.cal-suelta {
+  border-top-width: 0;
+}
+:root .calientes[data-calientes="c"] .cal-isla[data-estado="espera"]:not(.cal-suelta),
+:root .calientes[data-calientes="c"] .cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
+  border-inline-start: 0.1875rem solid var(--aviso);
+}
+:root .calientes[data-calientes="c"] .cal-isla[data-estado="espera"] .cal-tit-chat {
+  font-weight: 650;
+}
+/* La ficha de los workers: una pastilla bajo el título que se despliega. */
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers.pozo {
+  padding: 0 var(--esp-3) var(--esp-1) calc(var(--esp-3) + 1.75rem + var(--esp-2-5));
+}
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers::before {
+  display: none;
+}
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers .cal-wtog {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0 var(--esp-3) 0 var(--esp-2-5);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
+  font-size: var(--letra-4);
+}
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers .cal-wtog:active {
+  scale: 0.96;
+}
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers .cal-wlista {
+  margin-top: var(--esp-1);
+}
+:root .calientes[data-calientes="c"] .cal-isla > .cal-workers .cal-wbtn {
+  padding-inline: var(--esp-2);
+}
+:root .calientes[data-calientes="c"] .cal-isla[data-en-marcha]::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .calientes[data-calientes="c"] .cal-isla > .cal-workers .cal-wtog {
+    transition: none;
+  }
+}
