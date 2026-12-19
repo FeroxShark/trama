@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.76
 
 - **Two sidebar details:** in the project filter the “needs you” badge no longer covers the project's letter or overlaps its neighbour, and in “Usage” with a single account the numbers sit right next to their bars.
 - **The welcome asks for the Artificial Analysis API key:** it is optional and free, in the “Automatic models” step. Saving it tests it right away and, if it does not work, it says so there.

@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.76
 
 - **Dos detalles de la barra lateral:** en el filtro de proyectos el aviso «te necesita» ya no tapa la letra del proyecto ni se monta sobre el vecino, y en «Uso» con una sola cuenta las cifras quedan junto a sus barras.
 - **La bienvenida pide la API key de Artificial Analysis:** es opcional y gratis, en el paso «Modelos automáticos». Al guardarla la prueba sola y, si no sirve, lo dice ahí mismo.
