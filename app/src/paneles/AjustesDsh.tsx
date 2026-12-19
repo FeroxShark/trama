@@ -55,6 +55,8 @@ export function CampoClave({
   alGuardar,
   alBorrar,
   ocupado,
+  alEscribir,
+  sinAvisoVacio = false,
 }: {
   nombre: NombreClave;
   que: string;
@@ -62,8 +64,16 @@ export function CampoClave({
   alGuardar: (valor: string) => Promise<boolean>;
   alBorrar: () => void;
   ocupado: boolean;
+  /** Opcional: avisa lo que hay escrito en el campo (también al vaciarlo), para quien guarda por otro botón. */
+  alEscribir?: (valor: string) => void;
+  /** Opcional: sin key no muestra «Sin clave» (cuando la key es opcional y el aviso en rojo asusta). */
+  sinAvisoVacio?: boolean;
 }) {
-  const [valor, setValor] = useState("");
+  const [valor, setValorCrudo] = useState("");
+  const setValor = (v: string) => {
+    setValorCrudo(v);
+    alEscribir?.(v);
+  };
   const [cambiando, setCambiando] = useState(false);
   const mostrar = !hay || cambiando;
   const enviar = async (ev: FormEvent) => {
@@ -76,7 +86,7 @@ export function CampoClave({
   };
   return (
     <div className="dsh-clave" data-clave={nombre}>
-      {hay ? <Estado ok texto={t("ajustes.dshGuardada")} /> : <Estado ok={false} texto={t("ajustes.dshSinClave")} />}
+      {hay ? <Estado ok texto={t("ajustes.dshGuardada")} /> : sinAvisoVacio ? null : <Estado ok={false} texto={t("ajustes.dshSinClave")} />}
       {mostrar ? (
         <form className="pn-nuevo dsh-form" onSubmit={(ev) => void enviar(ev)}>
           <input

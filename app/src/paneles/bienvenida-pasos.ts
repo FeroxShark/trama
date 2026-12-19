@@ -87,3 +87,22 @@ export function situacionAA(e: { hayClave: boolean; fecha: number | null } | nul
   if (res) return res.ok ? "bien" : res.tipo === "clave" ? "key-mala" : "no-se-pudo";
   return e.fecha ? "al-dia" : "sin-datos";
 }
+
+/** Qué hacer con lo escrito en el campo de la key al tocar «Guardar y seguir»: nada que guardar, seguir, o quedarse en el paso. */
+export type ClavePendiente = "vacio" | "seguir" | "quedarse";
+
+/**
+ * Guarda la key que quedó escrita sin tocar «Guardar clave» y la prueba. Campo vacío: no hace nada. Sólo una key que Artificial Analysis
+ * rechaza (`tipo: "clave"`) o que no se pudo guardar frena el paso; si no se pudo probar (sin red, límite, PC remota) se sigue: la key ya quedó.
+ * `probar` devuelve null cuando no se puede probar desde acá.
+ */
+export async function resolverClavePendiente(
+  escrito: string,
+  f: { guardar: (valor: string) => Promise<boolean>; probar: () => Promise<ResultadoAA | null> },
+): Promise<ClavePendiente> {
+  const valor = escrito.trim();
+  if (!valor) return "vacio";
+  if (!(await f.guardar(valor))) return "quedarse";
+  const r = await f.probar();
+  return r && !r.ok && r.tipo === "clave" ? "quedarse" : "seguir";
+}

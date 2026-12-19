@@ -1,7 +1,7 @@
 // Ajustes > Modelos > «Modelos para workers», arriba: la key de Artificial Analysis (de ahí sale la inteligencia medida), «Probar»,
 // «Actualizar» y cómo está la caché. La key es de escritura (se guarda en claves.env y no vuelve: acá sólo se ve si hay) y sigue el camino
 // de las demás (`claveDsh`). Atribución obligatoria: «Datos: Artificial Analysis» con el enlace, también al lado de los números (Fila).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { fuentePaneles, type EstadoAA, type ResultadoAA } from "../datos/paneles";
 import { locale, t, textoMain } from "../i18n";
@@ -10,7 +10,7 @@ import { mensaje } from "../puente";
 import { Boton } from "../ui/componentes";
 import { Info, Pastilla } from "../ui/apoyo";
 import { CampoClave, Estado } from "./AjustesDsh";
-import { situacionAA } from "./bienvenida-pasos";
+import { resolverClavePendiente, situacionAA, type ClavePendiente } from "./bienvenida-pasos";
 
 export const URL_ARTIFICIAL_ANALYSIS = "https://artificialanalysis.ai";
 /** Dónde se saca una key gratis (la página de la API de Artificial Analysis). */
@@ -44,7 +44,18 @@ export function fraseFalloAA(r: Extract<ResultadoAA, { ok: false }>): string {
  * `bienvenida`: la versión del primer arranque (paso «Modelos automáticos»): sin pastilla ni botones de probar; al guardar la key la
  * prueba sola y lo dice ahí mismo. Una key mala no frena nada: la guarda igual y se puede reemplazar, borrar o seguir.
  */
-export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = false }: { alActualizar: () => void; medida: boolean; bienvenida?: boolean }) {
+export function ClaveArtificialAnalysis({
+  alActualizar,
+  medida,
+  bienvenida = false,
+  guardarPendiente,
+}: {
+  alActualizar: () => void;
+  medida: boolean;
+  bienvenida?: boolean;
+  /** Bienvenida: el paso lo llama al tocar «Guardar y seguir» para guardar y probar lo que haya quedado escrito en el campo. */
+  guardarPendiente?: MutableRefObject<(() => Promise<ClavePendiente>) | null>;
+}) {
   const [e, setE] = useState<EstadoAA | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [bajando, setBajando] = useState<"probar" | "actualizar" | null>(null);
@@ -72,13 +83,17 @@ export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = fal
     void bajar("probar");
   });
 
-  const guardar = async (valor: string | null): Promise<boolean> => {
+  // Lo que hay escrito en el campo sin guardar (sólo la bienvenida lo usa) y el contador que vacía el campo al guardar desde afuera.
+  const escrito = useRef("");
+  const [campoN, setCampoN] = useState(0);
+  const guardar = async (valor: string | null, probarSola = true): Promise<boolean> => {
     setOcupado(true);
     setRes(null);
     try {
       await fuentePaneles.claveDsh("ARTIFICIAL_ANALYSIS_API_KEY", valor);
       await mirar();
-      if (bienvenida && valor !== null && !e?.soloPc) void bajar("probar");
+      if (valor !== null) escrito.current = "";
+      if (bienvenida && probarSola && valor !== null && !e?.soloPc) void bajar("probar");
       return true;
     } catch (x) {
       if (vivo.current) setRes({ ok: false, tipo: "red", detalle: mensaje(x) });
@@ -87,7 +102,7 @@ export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = fal
       if (vivo.current) setOcupado(false);
     }
   };
-  const bajar = async (cual: "probar" | "actualizar") => {
+  const bajar = async (cual: "probar" | "actualizar"): Promise<ResultadoAA | null> => {
     setBajando(cual);
     setRes(null);
     setRechazo(null);
@@ -95,13 +110,27 @@ export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = fal
       setRechazo(mensaje(x));
       return null;
     });
-    if (!vivo.current) return;
+    if (!vivo.current) return null;
     setBajando(null);
-    if (!r) return;
+    if (!r) return null;
     setRes(r.resultado);
     if (r.estado) setE(r.estado);
     if (r.resultado.ok) alActualizar();
+    return r.resultado;
   };
+  // Bienvenida: «Guardar y seguir» guarda también lo escrito en el campo (y lo prueba) antes de dejar pasar.
+  useEffect(() => {
+    if (!guardarPendiente) return;
+    guardarPendiente.current = async () => {
+      const r = await resolverClavePendiente(escrito.current, {
+        guardar: (v) => guardar(v, false),
+        probar: async () => ((await fuentePaneles.estadoAA().catch(() => null))?.soloPc ? null : bajar("probar")),
+      });
+      if (r !== "vacio" && vivo.current) setCampoN((n) => n + 1);
+      return r;
+    };
+    return () => void (guardarPendiente.current = null);
+  });
 
   const fecha = e?.fecha ? new Date(e.fecha).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) : null;
   // Lo que pasó con la key: el rechazo, el resultado de la prueba, o lo que ya hay bajado.
@@ -133,12 +162,15 @@ export function ClaveArtificialAnalysis({ alActualizar, medida, bienvenida = fal
         </p>
         {e ? (
           <CampoClave
+            key={campoN}
             nombre="ARTIFICIAL_ANALYSIS_API_KEY"
             que={t("ajustes.aaClave")}
             hay={e.hayClave}
             ocupado={ocupado}
             alGuardar={(v) => guardar(v)}
             alBorrar={() => void guardar(null)}
+            alEscribir={(v) => void (escrito.current = v)}
+            sinAvisoVacio
           />
         ) : null}
         {e?.hayClave ? (

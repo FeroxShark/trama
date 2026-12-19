@@ -29,6 +29,7 @@ import {
   FAMILIAS,
   familiasMarcadas,
   pasosVisibles,
+  type ClavePendiente,
   type Familia,
   type Paso,
   type SituacionLocales,
@@ -210,11 +211,15 @@ function useCorrer(nav: Nav) {
     vivo.current = true;
     return () => void (vivo.current = false);
   }, []);
-  const correr = async (f: () => Promise<void>) => {
+  /** `f` puede devolver `false` para quedarse en el paso (sin error): ya mostró por su cuenta qué pasó. */
+  const correr = async (f: () => Promise<void | boolean>) => {
     setOcupado(true);
     setError(null);
     try {
-      await f();
+      if ((await f()) === false) {
+        if (vivo.current) setOcupado(false);
+        return;
+      }
     } catch (e) {
       if (vivo.current) {
         setError(textoMain(mensaje(e)));
@@ -415,6 +420,7 @@ function PasoAutomatico({ ctx }: { ctx: Ctx }) {
   const [on, setOn] = useState(automaticoPrendido(m?.config.reparto));
   const { ocupado, error, correr } = useCorrer(ctx.nav);
   const fallo = falloModelos(m);
+  const clavePendiente = useRef<(() => Promise<ClavePendiente>) | null>(null);
   return (
     <Hoja paso="automatico">
       <Tarjeta>
@@ -423,9 +429,15 @@ function PasoAutomatico({ ctx }: { ctx: Ctx }) {
         </FilaAjuste>
       </Tarjeta>
       <Tarjeta>
-        <ClaveArtificialAnalysis bienvenida medida={false} alActualizar={() => undefined} />
+        <ClaveArtificialAnalysis bienvenida medida={false} alActualizar={() => undefined} guardarPendiente={clavePendiente} />
       </Tarjeta>
-      <Pie nav={ctx.nav} guarda alPrimario={() => void correr(() => ctx.guardarModelos({ reparto: on ? "auto" : "fijo" }))} ocupado={ocupado} error={error ?? fallo} deshabilitado={!!fallo} />
+      <Pie nav={ctx.nav} guarda alPrimario={() =>
+          void correr(async () => {
+            // Una key escrita y sin guardar se guarda y prueba ahora; si está mal se queda en el paso con el aviso (y «Guardar y seguir» otra vez sigue igual).
+            if ((await clavePendiente.current?.()) === "quedarse") return false;
+            await ctx.guardarModelos({ reparto: on ? "auto" : "fijo" });
+          })
+        } ocupado={ocupado} error={error ?? fallo} deshabilitado={!!fallo} />
     </Hoja>
   );
 }
