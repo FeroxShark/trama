@@ -2,7 +2,9 @@
 
 ## Sin publicar
 
-- **La lista de chats marca cuál tenés abierto:** en Calientes, en Anteriores y en la vista de un proyecto el chat abierto lleva un contorno de acento y la pastilla «Abierto». Al abrir el panel en el celular, la lista se desplaza hasta él si estaba fuera de pantalla. En Calientes, además, el color y el aro de calor aparecen sólo con datos reales, los chats sueltos que te necesitan suben arriba y el teclado sigue ese orden.
+- **Calientes, nuevo:** un aro alrededor del logo muestra cuánto calor le queda a cada chat y la tarjeta se apaga a medida que se enfría. Lo que te necesita va arriba, también los chats sueltos.
+- **El chat abierto se reconoce en toda la lista:** lleva un contorno y la marca «Abierto», y en el celular la lista se abre ya ubicada en él.
+- Arreglo: la línea de «Corriendo» ya no se sale de la tarjeta en los chats sueltos.
 
 ## 0.3.76
 

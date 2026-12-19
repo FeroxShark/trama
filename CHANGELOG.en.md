@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **The chat list shows which chat you have open:** in Hot, in Earlier and in a project view, the open chat gets an accent outline and an “Open” pill. When you open the panel on the phone, the list scrolls to it if it was off screen. In Hot, the heat colour and ring now show only with real data, loose chats that need you move to the top and the keyboard follows that order.
+- **Hot, new:** a ring around the logo shows how much heat each chat has left, and the card fades as it cools. Whatever needs you goes on top, loose chats included.
+- **The open chat is easy to spot across the whole list:** it gets an outline and an “Open” mark, and on the phone the list opens already scrolled to it.
+- Fix: the “Running” line no longer spills out of the card on loose chats.
 
 ## 0.3.76
 
