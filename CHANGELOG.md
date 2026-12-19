@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.77
 
 - **Calientes, nuevo:** un aro alrededor del logo muestra cuánto calor le queda a cada chat y la tarjeta se apaga a medida que se enfría. Lo que te necesita va arriba, también los chats sueltos.
 - **El chat abierto se reconoce en toda la lista:** lleva un contorno y la marca «Abierto», y en el celular la lista se abre ya ubicada en él.
