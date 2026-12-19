@@ -148,7 +148,8 @@ test("el teclado recorre Calientes (islas y sueltos) y después la isla, en el o
   const entradas = entradasPlanas(abajo.carpetas);
   assert.deepEqual(claves(entradas), ["b", "a"]);
   const orden = [...workersRecorribles(cal, new Set(), sueltos), ...filasVisiblesPlanas(entradas, [], false)].map(({ h }) => h.id);
-  assert.deepEqual(orden, ["k1", "s", "b1", "a1"]);
+  // El suelto que te necesita sube arriba de todo (orden por urgencia).
+  assert.deepEqual(orden, ["s", "k1", "b1", "a1"]);
   // Los workers plegados en su línea resumen no se recorren.
   assert.deepEqual(filasVisiblesPlanas(entradas, [], false, (r) => r.lider?.id === "b").map(({ h }) => h.id), ["a1"]);
   // Los cerrados van al final sólo si están abiertos.
