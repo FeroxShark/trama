@@ -39,7 +39,7 @@ export const ITEMS: readonly Item[] = [
   ...TIPOS.map(tipoDe),
   { cat: "modelos", nombre: "ajustes.mdlAutomatico", que: "ajustes.mdlAutomaticoQue", sin: "auto automatico reparto calidad cupo suscripcion elegir modelo hoy elegiria fijo" },
   { cat: "modelos", nombre: "ajustes.mdlWk", que: "ajustes.mdlWkQue", sin: "modelos workers excluir inteligencia calidad apagar permitir fable opus sonnet haiku no usar prohibir dejar afuera gratis opencode" },
-  { cat: "modelos", nombre: "ajustes.mdlDestrabar", que: "ajustes.mdlDestrabarQue", sin: "gemini repite bucle trabado destrabar loop interrumpir neon hydrogen argon" },
+  { cat: "modelos", nombre: "ajustes.mdlDestrabar", que: "ajustes.mdlDestrabarQue", sin: "gemini repite bucle trabado destrabar loop interrumpir neon helium hydrogen argon" },
   { cat: "modelos", nombre: "ajustes.mdlPermitirMax", que: "ajustes.mdlPermitirMaxQue", sin: "max esfuerzo effort permitir gasta cupo" },
   { cat: "modelos", nombre: "ajustes.mdlOrquestador", que: "ajustes.mdlOrquestadorQue", sin: "orquestador orchestrator segundo plano background lider liviano workers revision previa review contexto context preset ahorro equilibrado profundo manual" },
   { cat: "modelos", nombre: "ajustes.mdlPresets", que: "ajustes.mdlPresetsQue", sin: "presets skills perfiles worker minimo codigo diseno orquestador ahorrar tokens contexto" },

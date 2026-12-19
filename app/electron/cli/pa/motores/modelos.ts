@@ -5,13 +5,28 @@
 
 import { homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../../codex-modelos.ts";
+import { GEMINI } from "../../../modelos-tipos.ts";
 import type { Env } from "../entorno.ts";
 
 /** El programa que corre al worker. `dsh` cubre también a opencode (runner node, stream NDJSON, sin --seguir). */
 export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
 export type Proveedor = "claude" | "google" | "chatgpt" | "opencode" | "";
 
-export const GEMINI_MODELOS = "gemini-4-neon-(low|medium|high|xhigh)|gemini-helium-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
+/** Los Gemini que se lanzan por agy: la lista es `GEMINI` de modelos-tipos.ts (la misma de Ajustes). Un modelo nuevo se agrega sólo allá. */
+export const GEMINI_MODELOS = `${GEMINI.map((m) => m.replaceAll(".", "\\.")).join("|")}|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)`;
+/** Esos mismos para la ayuda y los errores: `gemini-4-neon-{low,medium,high,xhigh}, gemini-helium-{…}`. */
+export const resumenGemini = (): string => {
+  const niveles = new Map<string, string[]>();
+  for (const m of GEMINI) {
+    const i = m.lastIndexOf("-");
+    const base = m.slice(0, i);
+    niveles.set(base, [...(niveles.get(base) ?? []), m.slice(i + 1)]);
+  }
+  return [...niveles].map(([base, n]) => `${base}-{${n.join(",")}}`).join(", ");
+};
+/** El error de un `-m` de agy que no existe, sin el punto final (politica.ts le suma lo que ofrece la cuenta). */
+export const errorModeloAgy = (modelo: string) =>
+  `pa: modelo '${modelo}' no va. Modelos de agy en pa: ${resumenGemini()}, agy:claude-{opus,sonnet}-5-5-{low,medium,high} o agy:gpt-oss-120b-medium`;
 export { CODEX_MODELOS } from "../../codex-modelos.ts";
 /** `[^[:space:]]` del bash: sin blancos ASCII. */
 const NO_BLANCO = "[^ \\t\\n\\v\\f\\r]";
@@ -168,7 +183,7 @@ export function validarOtroMotor(
   const err = (error: string): Validacion => ({ ok: false, error });
   if (esGemini(modelo)) {
     if (!calza(GEMINI_MODELOS, min(modelo)))
-      return err(`pa: modelo '${modelo}' no va. Modelos de agy en pa: gemini-4-neon-{low,medium,high,xhigh}, gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh}, agy:claude-{opus,sonnet}-5-5-{low,medium,high} o agy:gpt-oss-120b-medium.`);
+      return err(`${errorModeloAgy(modelo)}.`);
     const m = min(modelo);
     if (f.esfuerzoFlag) return err(`pa: --effort no va con '${m}': en agy el effort es parte del nombre (…-low, …-medium, …-high).`);
     if (f.seguir) return err(noVa(m, "--seguir (agy no retoma una sesión de pa)"));

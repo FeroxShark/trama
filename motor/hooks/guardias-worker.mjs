@@ -248,7 +248,7 @@ function pedidoModelo(programa, args, env) {
   });
 }
 
-const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
+const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "helium", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
 
 function modeloApagado(config, modelo, esfuerzo) {
   const sufijo = new RegExp(patron("modelo-apagado", "esfuerzo"));

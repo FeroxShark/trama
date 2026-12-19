@@ -7,6 +7,7 @@
 - **El aviso «Sin contestar» sólo llega si te piden algo:** si el líder terminó contando lo que hizo, sin una pregunta ni un pedido, el celular no suena. Si el pedido quedó más arriba en el mensaje, el aviso muestra esa parte.
 - **Fondos con dibujo en el celular:** los seis pasan de ser manchas de color a escenas que se reconocen (montañas, ciudad, bosque, olas, dunas y aurora), y la transparencia se nota entre Poca, Media y Mucha. Tu foto ahora se ve nítida: si ya tenías una puesta, elegila de nuevo.
 - **Preguntas del tablero en el celular:** editar una nota ya no vuelve a mandar una pregunta vieja, al cerrarla o contestarla se retira del panel y el aviso dice de qué proyecto es.
+- Gemini Helium ya se puede usar en workers.
 
 ## 0.3.75
 

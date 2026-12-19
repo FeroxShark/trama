@@ -7,6 +7,7 @@
 - **The “Unanswered” notice only arrives if something is asked of you:** if the leader ended by telling you what it did, with no question or request, your phone stays quiet. If the request is further up in the message, the notice shows that part.
 - **Illustrated backgrounds on the phone:** the six go from blurs of color to scenes you can recognize (mountains, city, forest, waves, dunes and aurora), and the difference between Low, Medium and High transparency shows. Your photo is now sharp: if you already had one set, pick it again.
 - **Board questions on the phone:** editing a note no longer sends an old question again, closing or answering it removes it from the panel, and the notice says which project it belongs to.
+- Gemini Helium can now be used in workers.
 
 ## 0.3.75
 

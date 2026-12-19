@@ -7,6 +7,7 @@ import path from "node:path";
 import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
+import { errorModeloAgy, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
 import { esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
 import {
   DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esLocal, esOpencode,
@@ -153,24 +154,8 @@ const leerRecortado = (f: string) => {
 
 /** `gemini_equivalente`: el modelo y effort del Claude oficial que reemplaza a uno de agy. */
 export function geminiEquivalente(m: string): [string, string] {
-  const fijo: Record<string, [string, string]> = {
-    "gemini-4-neon-xhigh": ["claude-opus-5-5", "high"],
-    "gemini-4-neon-high": ["claude-opus-5-5", "medium"],
-    "gemini-4-neon-medium": ["claude-sonnet-5-5", "high"],
-    "gemini-4-neon-low": ["claude-sonnet-5-5", "medium"],
-    "gemini-4-argon-high": ["claude-opus-5-5", "medium"],
-    "gemini-4-argon-medium": ["claude-sonnet-5-5", "high"],
-    "gemini-4-argon-low": ["claude-sonnet-5-5", "medium"],
-    "gemini-4-hydrogen-xhigh": ["claude-sonnet-5-5", "xhigh"],
-    "gemini-4-hydrogen-high": ["claude-sonnet-5-5", "high"],
-    "gemini-4-hydrogen-medium": ["claude-sonnet-5-5", "medium"],
-    "gemini-4-hydrogen-low": ["claude-haiku-5-5", "xhigh"],
-  };
-  if (fijo[m]) return fijo[m];
-  const e = m.slice(m.lastIndexOf("-") + 1);
-  if (m.startsWith("agy:claude-opus-5-5-")) return ["claude-opus-5-5", e];
-  if (m.startsWith("agy:claude-sonnet-5-5-")) return ["claude-sonnet-5-5", e];
-  if (m.startsWith("agy:gpt-oss-120b-")) return ["claude-sonnet-5-5", "medium"];
+  const igual = equivalenteDeMotores(m);
+  if (igual) return igual.split(" ") as [string, string];
   // modelos que sólo ofrece el agy de esa cuenta (p. ej. Claude 4.6 Thinking): la misma familia del Claude oficial
   if (m.startsWith("agy:claude-opus-")) return ["claude-opus-5-5", "medium"];
   if (m.startsWith("agy:claude-sonnet-")) return ["claude-sonnet-5-5", "medium"];
@@ -675,7 +660,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         corta(
           pa,
           2,
-          `pa: modelo '${l.modelo}' no va. Modelos de agy en pa: gemini-4-neon-{low,medium,high,xhigh}, gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh}, agy:claude-{opus,sonnet}-5-5-{low,medium,high} o agy:gpt-oss-120b-medium${ofrecidos.length ? `, y los que ofrece el agy de esta cuenta: ${ofrecidos.join(" ")}` : ""}.`,
+          `${errorModeloAgy(l.modelo)}${ofrecidos.length ? `, y los que ofrece el agy de esta cuenta: ${ofrecidos.join(" ")}` : ""}.`,
         );
       }
     }

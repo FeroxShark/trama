@@ -12,6 +12,7 @@ import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../ru
 import { baseDeExclusion } from "../../reparto-claude.ts";
 import { familiaCodexDeSlug, leerCodexModelos, resolverCodexPedido } from "../codex-modelos.ts";
 import {
+  FAMILIAS,
   NOTA_PCT_DEFECTO,
   NOTA_PCT_MAX,
   NOTA_PCT_MIN,
@@ -22,29 +23,19 @@ import {
   notaTareaPctValido,
 } from "../../modelos-tipos.ts";
 import type { Env, Io } from "./entorno.ts";
+import { GEMINI_MODELOS, calza } from "./motores/modelos.ts";
 
 export const TIPOS_VALIDOS = "mecanico|lectura|codigo-acotado|codigo-multi|frontend|diseno|debug|final";
-export const GEMINI_MODELOS =
-  "gemini-4-neon-(low|medium|high|xhigh)|gemini-4-argon-(low|medium|high)|gemini-4-hydrogen-(low|medium|high|xhigh)|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)";
-export { CODEX_MODELOS } from "../codex-modelos.ts";
+// Lo que es igual para los motores vive en motores/modelos.ts. DSH_MODELOS y OC_MODELOS no: acá valen los blancos de jq (\S) y allá los del bash.
+export { CODEX_MODELOS, GEMINI_MODELOS, calza, esCodex, esDsh, esGemini, esLocal, esOpencode } from "./motores/modelos.ts";
 export const DSH_MODELOS = "dsh:(ollama|opencode|deepseek)/\\S+";
 export const OC_MODELOS = "opencode:[A-Za-z0-9][A-Za-z0-9._-]*/\\S+";
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 /** Familias que se reconocen dentro de un id (excluir y efforts_permitidos; la misma lista que reparto). */
-const FAMILIAS_BASE = ["fable", "opus", "sonnet", "haiku", "neon", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];
+const FAMILIAS_BASE = [...FAMILIAS, "astra", "sol", "luna", "terra"];
 const familiasCodex = (env?: Env, home?: string, plat?: Plataforma) => [
   ...new Set([...FAMILIAS_BASE, ...leerCodexModelos({ env, home, plat }).map((m) => familiaCodexDeSlug(m.slug))]),
 ];
-
-/** `[[ x =~ ^(re)$ ]]` del bash. */
-export const calza = (re: string, x: string) => new RegExp(`^(${re})$`).test(x);
-
-// Predicados de motor (es_gemini, es_codex, es_dsh, es_opencode, es_local): sin distinguir mayúsculas, como `${1,,}`.
-export const esGemini = (m: string) => /^(gemini|agy:)/.test(m.toLowerCase());
-export const esCodex = (m: string) => m.toLowerCase().startsWith("codex:");
-export const esOpencode = (m: string) => m.toLowerCase().startsWith("opencode:");
-export const esDsh = (m: string) => /^(dsh|opencode):/.test(m.toLowerCase());
-export const esLocal = (m: string) => m.toLowerCase().startsWith("ollama:");
 
 type Json = unknown;
 const tipo = (x: Json): string => (x === null || x === undefined ? "null" : Array.isArray(x) ? "array" : typeof x);

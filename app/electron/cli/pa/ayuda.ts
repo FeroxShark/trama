@@ -1,5 +1,7 @@
 // La ayuda de `pa` (`pa --ayuda`): el encabezado de motor/bin/pa, sin el `# ` de cada línea. Va copiada acá porque en Windows
 // el bash no viaja; tests/cli-pa.test.ts la compara con la del bash para que no se desincronicen.
+import { resumenGemini } from "./motores/modelos.ts";
+
 export const AYUDA: readonly string[] = [
   "pa <proyecto> \"<tarea>\" — delega una tarea a un Claude que corre DENTRO del proyecto.",
   "",
@@ -78,7 +80,7 @@ export const AYUDA: readonly string[] = [
   "                                       que sugiere `reparto` según --tipo y el cupo de cada",
   "                                       suscripción; si reparto no responde, ~/.config/trama/modelos.json o el",
   "                                       default de pa: claude-sonnet-5-5 high, claude-haiku-5-5 xhigh para",
-  "                                       --tipo mecanico). -m acepta claude-…, gemini-4-neon-{low,medium,high,xhigh}, gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh},",
+  `                                       --tipo mecanico). -m acepta claude-…, ${resumenGemini()},`,
   "                                       agy:{claude-{opus,sonnet}-5-5-{low,medium,high},gpt-oss-120b-medium},",
   "                                       codex:<modelo>-{low,medium,high} (ChatGPT, según models_cache.json de Codex) y",
   "                                       ollama:<modelo> (sin effort; servidor caído o sin el modelo → sale 95) y",
