@@ -14,6 +14,13 @@ on:
   workflow_dispatch:
 
 jobs:
+  pruebas:
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    # La referencia local ejecuta CI del mismo commit del tag, en Linux y Windows.
+    uses: ./.github/workflows/ci.yml
+
   exe-nativo:
     runs-on: windows-latest
     permissions:
@@ -33,6 +40,7 @@ jobs:
         working-directory: windows
         run: npm ci
       - name: windows - tests
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         working-directory: windows
         run: npm test
       - name: node.exe fijado (caché)
@@ -111,12 +119,22 @@ jobs:
           if-no-files-found: error
 
   publicar-nativo:
-    needs: [exe-nativo, appimage-linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [pruebas, exe-nativo, appimage-linux]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: exigir pruebas e instaladores correctos
+        env:
+          PRUEBAS: ${{ needs.pruebas.result }}
+          WINDOWS: ${{ needs.exe-nativo.result }}
+          LINUX: ${{ needs.appimage-linux.result }}
+        run: |
+          if [ "$PRUEBAS" != success ] || [ "$WINDOWS" != success ] || [ "$LINUX" != success ]; then
+            echo "::error::No se publica: CI=$PRUEBAS, instalador Windows=$WINDOWS, instalador Linux=$LINUX"
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: trama-nativo-windows

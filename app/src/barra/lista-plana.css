@@ -174,7 +174,7 @@
   color: var(--aviso);
 }
 .lp-est[data-tipo="fallo"] {
-  color: var(--critico);
+  color: var(--fallo-texto);
 }
 /* Quien usa lector de pantalla escucha el nombre del proyecto en vez del monograma. */
 .lp-proy-n {

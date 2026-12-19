@@ -65,6 +65,9 @@
 .dw[data-tipo="fallo"] :is(.dw-ico, .dw-estado) {
   color: var(--critico);
 }
+.dw[data-tipo="fallo"] .dw-estado {
+  color: var(--fallo-texto);
+}
 .dw-tiempo {
   grid-column: 3;
   grid-row: 1 / 3;

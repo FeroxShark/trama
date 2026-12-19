@@ -2,7 +2,11 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
+    # Los tags de versión llaman a este mismo workflow desde windows-exe.yml.
+    tags-ignore: ["v*"]
   pull_request:
+  workflow_call:
 
 jobs:
   linux:

@@ -49,3 +49,17 @@ test("workflow de CI: arma el AppImage, verifica el arranque y publica a la rele
   assert.match(yml, new RegExp("latest-linux\\.yml"));
   assert.match(yml, new RegExp("Trama-\\*\\.AppImage"));
 });
+
+test("la publicación del tag exige el CI de su propio commit en las dos plataformas", () => {
+  const workflows = path.join(repo, ".github", "workflows");
+  const ci = readFileSync(path.join(workflows, "ci.yml"), "utf8");
+  const release = readFileSync(path.join(workflows, "windows-exe.yml"), "utf8");
+  assert.match(ci, /tags-ignore: \["v\*"\]/);
+  assert.match(ci, /^  workflow_call:/m);
+  assert.match(ci, /linux:\s+runs-on: ubuntu-latest/);
+  assert.match(ci, /windows:\s+runs-on: windows-latest/);
+  assert.match(release, /pruebas:[\s\S]*?uses: \.\/\.github\/workflows\/ci\.yml/);
+  assert.match(release, /publicar-nativo:\s+needs: \[pruebas, exe-nativo, appimage-linux\]/);
+  const publicar = release.slice(release.indexOf("  publicar-nativo:"));
+  assert.match(publicar, /PRUEBAS: \$\{\{ needs\.pruebas\.result \}\}[\s\S]*?\[ "\$PRUEBAS" != success \][\s\S]*?exit 1[\s\S]*?gh release create/);
+});
