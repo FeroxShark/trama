@@ -1082,12 +1082,18 @@
 .lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) :is(.chip-mod, .cuando) {
   color: var(--txt-4);
 }
-/* El que se está viendo: se encuentra de un vistazo aunque la lista sea larga. Fondo de mosaico, barra gruesa a la izquierda con el
-   color de su carpeta (no es color de estado) y el nombre en negrita. */
+/* El que se está viendo: se encuentra de un vistazo aunque la lista sea larga. Fondo de mosaico, contorno de 2 px del acento (el mismo que
+   en Calientes y en Anteriores), la pastilla «Abierto» junto al título y el nombre en negrita. */
 .lista .fila[data-activa],
 .lista .w > .fila.wbtn[data-activa] {
   background: var(--capa-tile);
-  box-shadow: inset 0.1875rem 0 0 var(--hilo, var(--texto));
+  box-shadow: inset 0 0 0 0.125rem var(--acento);
+}
+.lista .fila > .marca-abierto,
+.lista .fila .l1 > .marca-abierto,
+.lista .fila .txt > .marca-abierto {
+  flex: none;
+  margin-inline-start: 0;
 }
 :where([data-tema="claro"]) .lista .fila[data-activa],
 :where([data-tema="claro"]) .lista .w > .fila.wbtn[data-activa] {

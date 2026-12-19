@@ -168,6 +168,31 @@
 .isla-elegida .lp-nom {
   font-weight: 700;
 }
+/* El chat abierto: el contorno entero de 2 px del acento (el borde de 1 px de la isla más un anillo de 1 px adentro) y, junto al título, la pastilla «Abierto».
+   El título largo se corta con puntos suspensivos; la pastilla y el ícono del celular no se achican ni empujan la hora afuera. */
+.lp-chat.isla-elegida,
+.lp-fila.isla-elegida {
+  border-color: var(--acento);
+  box-shadow: var(--isla-luz), inset 0 0 0 1px var(--acento);
+}
+.lp-nom[data-abierto] {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lp-nom-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-nom[data-abierto] > :not(.lp-nom-t) {
+  flex: none;
+}
+.lp-nom-m {
+  display: inline-flex;
+  margin-inline-start: var(--esp-1-5);
+}
 .lp-est[data-tipo="decision"],
 .lp-est[data-tipo="nec"],
 .lp-est[data-tipo="falta"] {

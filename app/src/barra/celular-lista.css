@@ -295,10 +295,6 @@
   right: 0;
   left: calc(1.5rem + var(--esp-2-5));
 }
-.riel[data-celular] .lp-fila:has(> .isla-elegida)::before,
-.riel[data-celular] .lp-fila:has(> .isla-elegida) + .lp-fila::before {
-  display: block;
-}
 .riel[data-celular] .lp-fila .lp-abrir {
   grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   column-gap: var(--esp-2-5);
@@ -317,17 +313,14 @@
   background: none;
   box-shadow: none;
 }
-.riel[data-celular] .isla-elegida > .lp-abrir::after,
-.riel[data-celular] .lp-fila.isla-elegida .lp-abrir::after {
+/* El chat abierto: el contorno de 2 px del acento (en vez de la barra de 3 px de antes), un poco más ancho que el renglón, en la orilla de la pantalla. */
+.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida::after {
   position: absolute;
-  top: 50%;
-  left: calc(-1 * var(--orilla));
-  width: 0.1875rem;
-  height: 1.5rem;
-  border-radius: 0 var(--r-xs) var(--r-xs) 0;
-  background: var(--acento);
+  inset: 0 calc(-1 * var(--esp-2));
+  border: 2px solid var(--acento);
+  border-radius: var(--r-md);
   content: "";
-  translate: 0 -50%;
+  pointer-events: none;
 }
 .riel[data-celular] .lp-fila .cal-workers.pozo {
   margin: 0 0 var(--esp-1) calc(1.5rem + var(--esp-2-5));
