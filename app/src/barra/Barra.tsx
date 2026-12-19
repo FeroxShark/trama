@@ -1542,6 +1542,24 @@ export function Barra() {
     }
   }, [abierta]);
 
+  // En el celular, al abrir el panel (la lista pasa a verse) el chat abierto queda a la vista: si cae fuera de pantalla, la lista
+  // se desplaza hasta él y lo deja al medio. Dentro de lo visible no se mueve nada. Las filas de una lista virtualizada que no están
+  // montadas no tienen a quién medir: ahí queda donde estaba.
+  useEffect(() => {
+    if (!angosto || !abierta) return;
+    const id = requestAnimationFrame(() => {
+      const caja = lista.current;
+      const marcado = caja?.querySelector<HTMLElement>(':is(.cal-abrir, .cal-wbtn, .lp-abrir, .fila)[aria-current="true"]');
+      if (!caja || !marcado) return;
+      const c = caja.getBoundingClientRect();
+      const m = (marcado.closest<HTMLElement>(".cal-isla, .lp-fila") ?? marcado).getBoundingClientRect();
+      if (!c.height || (m.top >= c.top && m.bottom <= c.bottom)) return;
+      const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      caja.scrollTo({ top: caja.scrollTop + (m.top - c.top) - (c.height - m.height) / 2, behavior: reducido ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [angosto, abierta]);
+
   useEffect(() => {
     guardar(CLAVE_ANCHO, String(ancho));
     // Angosto, `abierta` es qué se está viendo: no pisa lo que el usuario eligió en el escritorio.
