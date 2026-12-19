@@ -612,6 +612,15 @@
     min-height: 2.75rem;
     margin-block: -0.75rem -0.5rem;
   }
+  /* La tarjeta entera (la de un worker que pregunta): su campo y el botón de plegar, igual. */
+  .tp:not([data-compacta]) .tp-campo {
+    min-height: 2.75rem;
+  }
+  .tp:not([data-compacta]) .capsula.tp-pliegue {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    margin-block: calc(-1 * var(--esp-2-5));
+  }
 }
 
 /* El campo propio ocupa todo el ancho de la tarjeta, separado de la última opción lo mismo que las opciones entre sí, con el botón a la derecha. */

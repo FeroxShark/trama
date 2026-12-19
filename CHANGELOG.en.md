@@ -5,6 +5,7 @@
 - **Hot, new:** a ring around the logo shows how much heat each chat has left, and the card fades as it cools. Whatever needs you goes on top, loose chats included.
 - **The open chat is easy to spot across the whole list:** it gets an outline and an “Open” mark, and on the phone the list opens already scrolled to it.
 - Fix: the “Running” line no longer spills out of the card on loose chats.
+- Fix: on the phone, the box to answer a question and the button to fold it are now finger-sized.
 
 ## 0.3.76
 

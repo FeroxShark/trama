@@ -5,6 +5,7 @@
 - **Calientes, nuevo:** un aro alrededor del logo muestra cuánto calor le queda a cada chat y la tarjeta se apaga a medida que se enfría. Lo que te necesita va arriba, también los chats sueltos.
 - **El chat abierto se reconoce en toda la lista:** lleva un contorno y la marca «Abierto», y en el celular la lista se abre ya ubicada en él.
 - Arreglo: la línea de «Corriendo» ya no se sale de la tarjeta en los chats sueltos.
+- Arreglo: en el celular, el campo para contestar una pregunta y el botón de plegarla ya tienen tamaño para el dedo.
 
 ## 0.3.76
 
