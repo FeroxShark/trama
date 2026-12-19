@@ -84,6 +84,7 @@ test("avisa a los 30 minutos, una sola vez, con el texto plano", async () => {
 test("detecta pedidos en español e inglés, fuera de texto citado o código", () => {
   const casos: [string, boolean][] = [
     ["Ya quedó listo. Las pruebas pasaron.", false],
+    ["El servidor contesta con un código de éxito y el registro confirma el cambio.", false],
     ["Todo listo. ¿Lo publicamos?", true],
     ["¿Cuál preferís?\n\nLas dos variantes están preparadas.", true],
     ["1. ¿De qué color?\n2. ¿Con qué tamaño?", true],
@@ -107,6 +108,7 @@ test("detecta pedidos en español e inglés, fuera de texto citado o código", (
     ["El proceso espera tu confirmación.", true],
     ["Confirmá.", true],
     ["The report is ready. All checks passed.", false],
+    ["Run completed successfully.", false],
     ["Please note that the report is ready.", false],
     ["Should we proceed?", true],
     ["Please confirm the date.", true],

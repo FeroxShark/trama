@@ -77,9 +77,9 @@ function ocultarCodigo(s: string): string {
 
 const PEDIDOS = [
   /(?:^|(?<=[\s`]))![ \t]+\S/g,
-  /(?<![\p{L}\p{N}_])(?:cont[eé]stame|contest[aá]me|dime|dec[ií]me|confirm[aá]me|eleg[ií]|pas[aá]me|pásame|respond[eé]me|respóndeme|avis[aá]me|avísame|mand[aá]me|mándame|envi[aá]me|envíame|indic[aá]me|mostr[aá]me|confirmá|aprobá|corré|ejecutá|elige|responde|contesta|confirma|aprueba|ejecuta|necesito que|me falta que|esper(?:o|a|ando) (?:tu|que me)|quedo a la espera de tu)(?![\p{L}\p{N}_])/giu,
+  /(?<![\p{L}\p{N}_])(?:cont[eé]stame|contest[aá]me|dime|dec[ií]me|confirm[aá]me|eleg[ií]|pas[aá]me|pásame|respond[eé]me|respóndeme|avis[aá]me|avísame|mand[aá]me|mándame|envi[aá]me|envíame|indic[aá]me|mostr[aá]me|confirmá|aprobá|corré|ejecutá|necesito que|me falta que|esper(?:o|a|ando) (?:tu|que me)|quedo a la espera de tu)(?![\p{L}\p{N}_])/giu,
   /\b(?:please(?!\s+(?:note|be aware)\b)|let me know|i need you to|awaiting your|waiting for your|can you|could you|would you|you need to)\b/gi,
-  /(?:^|(?<=[.!?;:\n]))[ \t*#>\d.)-]*(?:confirm|reply|respond|answer|choose|pick|approve|run|execute|send me|tell me|share|paste|provide|decide)\b/gi,
+  /(?:^|(?<=[.!?;,\n:]))[ \t*#>\d.)-]*(?:elige|responde|contesta|confirma|aprueba|ejecuta|confirm|reply|respond|answer|choose|pick|approve|run|execute|send me|tell me|share|paste|provide|decide)\b(?!\s*(?::|(?:was|is|has|completed|finished|passed|sent)\b))/gi,
 ];
 // Una negación se limita a su cláusula: «no hace falta que contestes, pero decime…» sí pide algo.
 const NEGACION = /\b(?:no (?:hace falta|es necesario|necesit(?:o|[aá]s?)|ten[eé]s que|tienes que|te pido|esper[oó])|no (?:me )?(?:contestes|respondas|confirmes|apruebes|corras|ejecutes|mandes|envíes)|(?:you )?(?:don't|do not|don’t) (?:need|have) to|i (?:don't|do not|don’t) need you to|no need (?:for you )?to|no (?:reply|response|confirmation|approval) (?:is )?(?:needed|required|necessary)|(?:please )?(?:don't|do not|don’t) (?:reply|respond|confirm|approve|run|answer|send|execute))\b[^.!?;\n,]*?(?=\s+(?:pero|sino|but|however)\b|[.!?;\n,]|$)/gi;
