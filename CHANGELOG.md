@@ -1,5 +1,10 @@
 # Cambios
 
+## Sin publicar
+
+- **La bienvenida pide la API key de Artificial Analysis:** es opcional y gratis, en el paso «Modelos automáticos». Al guardarla la prueba sola y, si no sirve, lo dice ahí mismo.
+- «Murió» se lee mejor en la lista de chats.
+
 ## 0.3.75
 
 - **Modelos nuevos sin tocar nada:** Trama lee la lista completa de Artificial Analysis (antes, sólo la primera página), la renueva sola cada 6 horas y toma el costo por tarea que publica. Un modelo que sale hoy aparece con su puntaje sin esperar una versión nueva. Entra **Gemini Helium**.

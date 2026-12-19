@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **The welcome asks for the Artificial Analysis API key:** it is optional and free, in the “Automatic models” step. Saving it tests it right away and, if it does not work, it says so there.
+- “Died” is easier to read in the chat list.
+
 ## 0.3.75
 
 - **New models with nothing to do:** Trama reads the full Artificial Analysis list (it used to read only the first page), refreshes it on its own every 6 hours and uses the cost per task it publishes. A model released today shows up with its score without waiting for a new version. **Gemini Helium** is in.
