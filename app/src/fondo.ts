@@ -13,6 +13,7 @@ export type FotoUrl = { oscuro: string; claro: string };
 export const fondoDisponible = !esVentana();
 
 const ID_CAPA = "fondo-app";
+const angosto = typeof matchMedia === "function" ? matchMedia("(max-width: 35rem)") : null;
 /** Lo que deja el script de index.html: la foto que ya está leyendo. */
 const arranque = typeof window === "undefined" ? undefined : (window as unknown as { __fondo?: Promise<FotoUrl | null> }).__fondo;
 
@@ -45,7 +46,7 @@ const esClaro = (raiz: HTMLElement) => raiz.dataset.tema === "claro" || (raiz.da
 function pintar() {
   const raiz = document.documentElement;
   let capa = document.getElementById(ID_CAPA);
-  if (!elegido.id) {
+  if (!elegido.id || !angosto?.matches) {
     if (raiz.dataset.fondo !== undefined) {
       delete raiz.dataset.fondo;
       delete raiz.dataset.fondoPaso;
@@ -101,6 +102,7 @@ export async function traerFoto() {
 
 /** Antes de dibujar la app se espera, apenas, a que la foto esté leída: así no hay un cuadro sin ella. Sin foto no espera nada. */
 export async function fondoListo() {
+  if (!angosto?.matches) return;
   if (elegido.id && elegido.id !== FONDO_FOTO && escenaArranque) {
     await Promise.race([escenaArranque, new Promise<void>((r) => setTimeout(r, 500))]);
   }
@@ -119,6 +121,11 @@ export async function fondoListo() {
 }
 
 if (fondoDisponible && typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
+  // Al girar o agrandar el navegador, se conserva la elección sin teñir la vista de escritorio.
+  angosto?.addEventListener("change", () => {
+    pintar();
+    if (angosto.matches && elegido.id === FONDO_FOTO && !foto) void traerFoto();
+  });
   // El tema puede cambiar por Ajustes o por el sistema: la foto tiene una versión para cada luz.
   new MutationObserver(() => elegido.id && pintar()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema", "style"] });
 }

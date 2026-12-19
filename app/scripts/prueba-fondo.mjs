@@ -149,7 +149,7 @@ async function abrir(estado, extra = {}, navegador = null) {
       const { nodeId } = (await cdp("DOM.querySelector", { nodeId: raizDom, selector: '[data-opc="ajustes.fondo"] input[type="file"]' })).result;
       await cdp("DOM.setFileInputFiles", { nodeId, files: [archivo] });
       await espera(200);
-      const puesta = await hasta(() => document.documentElement.dataset.fondo === "foto" && document.getElementById("fondo-app")?.style.backgroundImage.includes("blob:"));
+      const puesta = await hasta(() => document.documentElement.dataset.fondo === "foto" && document.getElementById("fondo-app")?.style.backgroundImage.includes("blob:") && !document.querySelector('.fondo-nota[role="status"]')?.textContent.includes("Preparando"));
       await espera(400);
       return puesta;
     },
@@ -448,17 +448,21 @@ async function arranque() {
 async function fotos() {
   mkdirSync(DIR, { recursive: true });
   const paisaje = process.env.FOTO ?? foto.contraste;
-  const vistas = process.env.VISTAS?.split(",").map((e) => [e, e]) ?? [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  const vistas = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  const fondos = process.env.FONDOS?.split(",") ?? ["aurora", "crepusculo", "foto"];
+  const pasos = process.env.PASOS?.split(",") ?? [process.env.PASO ?? "media"];
   for (const [estado, vista] of vistas) {
     const a = await abrir(estado);
     try {
       for (const tema of TEMAS) {
-        await a.poner(tema, "aurora");
-        await ponerFotoDirecta(a, paisaje);
-        for (const fondo of process.env.FONDOS?.split(",") ?? ["aurora", "crepusculo", "foto"]) {
-          await a.poner(tema, fondo, process.env.PASO ?? "media");
+        if (fondos.includes("foto")) {
+          await a.poner(tema, "aurora");
+          await ponerFotoDirecta(a, paisaje);
+        }
+        for (const fondo of fondos) for (const paso of pasos) {
+          await a.poner(tema, fondo, paso);
           await a.ir(vista);
-          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}.png`), await a.captura());
+          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}-${paso}.png`), await a.captura());
         }
       }
     } finally {

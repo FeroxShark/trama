@@ -99,6 +99,8 @@ html[data-fondo][data-vidrio][data-tema] {
   --tinte-panel-centro: color-mix(in srgb, var(--vidrio) var(--f-centro), transparent);
   --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 97%, transparent);
   --lienzo: transparent;
+  --vidrio-grano: none;
+  --isla-relleno: color-mix(in srgb, var(--isla-base) var(--f-tarjeta), transparent);
   /* Lo que flota encima de texto queda sólido y sin desenfoque en vivo. */
   --popover-fondo: var(--vidrio-opaco);
   --popover-fondo-tit: var(--vidrio-opaco);
@@ -220,7 +222,7 @@ html[data-fondo][data-vidrio][data-tema] {
   background:
     linear-gradient(var(--texto-3), var(--texto-3)) 20% 34% / 60% 2px no-repeat,
     linear-gradient(var(--texto-3), var(--texto-3)) 20% 64% / 42% 2px no-repeat,
-    color-mix(in srgb, var(--sup-1) var(--f-tarjeta), color-mix(in srgb, var(--vidrio) var(--f-panel), transparent));
+    color-mix(in srgb, var(--isla-base) var(--f-tarjeta), color-mix(in srgb, var(--vidrio) var(--f-panel), transparent));
 }
 /* La tilde: la elegida no se distingue sólo por el color. */
 .fondo-tilde {

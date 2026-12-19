@@ -95,7 +95,7 @@
         }
         // El fondo elegido en el navegador del teléfono (src/fondo.ts): la capa, los tintes y, si es una foto, su lectura arrancan acá,
         // antes del primer pintado. En la ventana de la PC no existe. Los ids y la base tienen que coincidir con src/fondo-puro.ts y src/fondo-foto.ts.
-        if (!/\bElectron\//.test(navigator.userAgent)) {
+        if (!/\bElectron\//.test(navigator.userAgent) && matchMedia("(max-width: 35rem)").matches) {
           var f = null;
           try { f = JSON.parse(localStorage.getItem("trama.fondo")); } catch (e) {}
           if (f && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
