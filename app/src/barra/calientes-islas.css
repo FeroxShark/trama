@@ -147,6 +147,8 @@
   pointer-events: none;
 }
 .cal-cuerpo {
+  /* Es el contenedor del que cuelga la tarjeta abierta: con poco ancho el estado queda sólo con su ícono (más abajo). */
+  container: cal-cuerpo / inline-size;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -171,6 +173,9 @@
 }
 .cal-abrir[aria-current="true"] .cal-tit-chat {
   font-weight: 700;
+}
+.cal-est-t {
+  display: inline;
 }
 .cal-est {
   display: inline-flex;
@@ -199,6 +204,52 @@
   color: var(--texto-2);
 }
 
+/* La tarjeta del chat abierto mide lo mismo que las demás (dos renglones), con un título de cualquier largo: el renglón 1 no se parte, el
+   título se corta con puntos suspensivos y la pastilla «Abierto» y el estado no se achican. */
+.cal-abrir[aria-current="true"] .cal-r1 {
+  flex-wrap: nowrap;
+}
+.cal-abrir[aria-current="true"] .cal-tit-chat {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cal-abrir[aria-current="true"] .cal-tit-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-abrir[aria-current="true"] .cal-tit-chat > .marca-abierto {
+  flex: none;
+}
+/* Sin lugar (el celular y una columna angosta de la PC), el estado («Te necesita», «Corriendo») queda sólo con su ícono, a la derecha del
+   mismo renglón; la palabra sigue para el lector de pantalla. En la PC con lugar se lee entero. */
+.riel[data-celular] .cal-abrir[aria-current="true"] .cal-est-t {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.riel[data-celular] .cal-abrir[aria-current="true"] .cal-est[data-estado="espera"] {
+  padding: var(--esp-1) var(--esp-1-5);
+}
+@container cal-cuerpo (max-width: 18rem) {
+  .cal-abrir[aria-current="true"] .cal-est-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .cal-abrir[aria-current="true"] .cal-est[data-estado="espera"] {
+    padding: var(--esp-1) var(--esp-1-5);
+  }
+}
+
 /* Renglón 2: el logo del proyecto, su nombre, la marca del modelo y, a la derecha, lo que queda de caché (con la barra angosta baja de línea). */
 .cal-r2 {
   display: flex;
@@ -215,6 +266,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* El nombre del modelo recorta lo que se pasa de su caja (`overflow: hidden`): con el renglón de alto 1 se le comían la «y» y la «g».
+   El aire de abajo y de arriba se suma al relleno y se descuenta del margen: se ve entero y la tarjeta no cambia de alto. */
+.cal-r2 .mm-nombre {
+  margin-block: -0.2em;
+  padding-block: 0.2em;
 }
 /* Cede primero el nombre del proyecto; la marca del modelo no se aplasta. */
 .cal-r2 .marca-modelo {

@@ -210,7 +210,7 @@ const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbri
         <span className="cal-cuerpo">
           <span className="cal-r1">
             <span className="cal-tit-chat" data-titulo="">
-              {titulo}
+              <span className="cal-tit-t">{titulo}</span>
               {abierto ? <MarcaAbierto /> : null}
             </span>
             {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
@@ -236,12 +236,12 @@ function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | 
       {estado === "espera" ? (
         <>
           <Hand size={14} strokeWidth={2} aria-hidden="true" />
-          {tr("estado.decision")}
+          <span className="cal-est-t">{tr("estado.decision")}</span>
         </>
       ) : estado === "corre" ? (
         <>
           <Girando size={14} strokeWidth={2} />
-          {tr("calientes.corriendo")}
+          <span className="cal-est-t">{tr("calientes.corriendo")}</span>
         </>
       ) : (
         <>
@@ -291,7 +291,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
         <span className="cal-cuerpo">
           <span className="cal-r1">
             <span className="cal-tit-chat" data-titulo="">
-              {titulo}
+              <span className="cal-tit-t">{titulo}</span>
               {elegida ? <MarcaAbierto /> : null}
             </span>
             <Estado estado={c.estado} pintor={pintor} />
