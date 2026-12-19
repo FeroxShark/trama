@@ -1,10 +1,14 @@
 # Trama
 
-Trama is a desktop app to run several Claude Code (or Gemini) agents at once: a leader that hands out
-tasks and workers that do them, each in its own git worktree, and a board where the questions that need
-your answer are kept.
+Trama is a desktop app to run several AI coding agents at once (Claude Code, ChatGPT with Codex, Gemini,
+OpenCode or local models): a leader that hands out tasks and workers that do them, each in its own git
+worktree, and a board where the questions that need your answer are kept.
 
 🇦🇷 [Versión en español](README.md)
+
+![Trama with three projects open, each with its leader, its workers and the account usage](docs/portada/hero.png)
+
+![A task finishes at 74% context, Trama compacts it with a handoff note and the next task starts at 12%](docs/portada/flujo.gif)
 
 It has two parts:
 

@@ -1,10 +1,15 @@
 # Trama
 
-Trama es una app de escritorio para trabajar con varios agentes de Claude Code (o Gemini) a la vez:
-un líder que reparte tareas y workers que las hacen, cada uno en su propio worktree de git, y un
-tablero donde quedan las preguntas que necesitan tu respuesta.
+Trama es una app de escritorio para trabajar con varios agentes de IA a la vez (Claude Code, ChatGPT
+con Codex, Gemini, OpenCode o modelos locales): un líder que reparte tareas y workers que las hacen,
+cada uno en su propio worktree de git, y un tablero donde quedan las preguntas que necesitan tu
+respuesta.
 
 🇬🇧 [English version](README.en.md)
+
+![Trama con tres proyectos abiertos, cada uno con su líder, sus workers y el uso de la cuenta](docs/portada/hero.png)
+
+![Una tarea termina con el contexto al 74 %, Trama lo compacta con una nota de traspaso y la siguiente arranca al 12 %](docs/portada/flujo.gif)
 
 Tiene dos partes:
 
