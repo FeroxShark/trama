@@ -1,0 +1,7 @@
+js("1"); time.sleep(1)
+bi = leader("billing-api", "Add rate limiting to the invoices API")
+worker("billing-api", "Load test the invoices endpoint", bi)
+time.sleep(8)
+shot("probe")
+print(js("document.body.innerText")[:1500])
+print(js("[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).filter(Boolean).join(' / ')"))
