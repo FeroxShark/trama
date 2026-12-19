@@ -995,26 +995,44 @@ def panel_llamar(metodo, ruta, cuerpo=None, timeout=None):
         return estado, None
 
 
-def decision_debe_ir(it):
-    """Una decisión real: pregunta con opciones en espera-dueno, y que todavía no fue al panel."""
-    return (PANEL_ON and it.get("columna") == "espera-dueno" and tipo_de(it) == "pregunta"
-            and bool(it.get("opciones")) and it.get("panel") != "enviado")
+def decision_pendiente(it):
+    return (it.get("columna") == "espera-dueno" and tipo_de(it) == "pregunta"
+            and bool(it.get("opciones")) and not it.get("respuesta"))
+
+
+def desmarcar_panel(it):
+    """Con el lock tomado: permite volver a mandar la pregunta si se reabre."""
+    if it.get("panel") == "enviado":
+        del it["panel"]
+        return True
+    return False
+
+
+def retirar_del_panel(rid):
+    panel_llamar("POST", f"/api/decisiones/{origen_panel()}/{rid}/retirar")
 
 
 def mandar_al_panel(it):
     """POST de la decisión al panel. Fuera del lock (la llamada puede tardar hasta 3 s). Si el panel
     contesta 200, el item queda con `panel: enviado` para no reenviarla."""
-    if not decision_debe_ir(it):
+    if not PANEL_ON or not decision_pendiente(it) or it.get("panel") == "enviado":
         return
+    titulo = it.get("titulo_simple") or it["titulo"]
+    if it.get("proyecto"):
+        titulo = f"{it['proyecto']}: {titulo}"
     r = panel_llamar("POST", "/api/decisiones", {
-        "origen": origen_panel(), "id": it["id"], "titulo": it.get("titulo_simple") or it["titulo"],
+        "origen": origen_panel(), "id": it["id"], "titulo": recorte(titulo, 120),
         "opciones": [o["texto"] for o in it["opciones"]]})
     if r is not None and r[0] == 200:
         with escritura() as tx:
-            for x in tx.items:
-                if x.get("id") == it["id"]:
-                    x["panel"] = "enviado"
-                    tx.cambio = True
+            x = next((x for x in tx.items if x.get("id") == it["id"]), None)
+            pendiente = x is not None and decision_pendiente(x)
+            if pendiente:
+                x["panel"] = "enviado"
+                tx.cambio = True
+        # El item pudo cerrarse mientras el POST estaba en vuelo.
+        if not pendiente:
+            retirar_del_panel(it["id"])
 
 
 def traer_respuestas(lectura=False):
@@ -1049,10 +1067,11 @@ def traer_respuestas(lectura=False):
                 texto_op = next(o["texto"] for o in it["opciones"] if o.get("id") == oid)
                 it["respuesta"] = {"texto": "", "opcion": oid, "opcion_texto": texto_op, "fecha": ts}
                 it["tocado"] = ts
+                desmarcar_panel(it)
                 tx.cambio = True
                 guardadas.append(rid)
     for rid, _ in recibidas:
-        panel_llamar("POST", f"/api/decisiones/{origen}/{rid}/retirar")
+        retirar_del_panel(rid)
     return guardadas
 
 
@@ -1173,9 +1192,13 @@ def cmd_mover(a):
         if a.hasta is not None:
             it["hasta"] = hasta
         it["tocado"] = ts
+        retirar = it["columna"] != "espera-dueno" and desmarcar_panel(it)
         tx.cambio = True
     print(linea(it))
-    mandar_al_panel(it)
+    if retirar:
+        retirar_del_panel(it["id"])
+    else:
+        mandar_al_panel(it)
 
 
 def cmd_posponer(a):
@@ -1206,6 +1229,8 @@ def cmd_editar(a):
         morir("editar: --sumar está vacío", 2)
     with escritura() as tx:
         it = buscar(tx.items, a.id)
+        campos_pregunta = ("titulo", "titulo_simple", "tipo", "opciones")
+        antes = tuple(it.get(k) for k in campos_pregunta)
         poner_pregunta(it, a)
         for k in ("titulo", "detalle", "prueba"):
             if getattr(a, k) is not None:
@@ -1214,9 +1239,11 @@ def cmd_editar(a):
             # al final de lo que haya (también de un --detalle de esta misma llamada)
             it["detalle"] = (it["detalle"].rstrip("\n") + "\n" if it.get("detalle") else "") + a.sumar
         it["tocado"] = ahora()
+        cambio_pregunta = antes != tuple(it.get(k) for k in campos_pregunta)
         tx.cambio = True
     print(linea(it))
-    mandar_al_panel(it)
+    if cambio_pregunta:
+        mandar_al_panel(it)
 
 
 def cmd_responder(a):
@@ -1263,8 +1290,11 @@ def cmd_responder(a):
             r["fecha"] = ts
             it["respuesta"] = r
         it["tocado"] = ts
+        retirar = not a.borrar and desmarcar_panel(it)
         tx.cambio = True
     print(linea(it) + (f"  respuesta: {texto_respuesta(it['respuesta'])}" if it.get("respuesta") else ""))
+    if retirar:
+        retirar_del_panel(it["id"])
 
 
 def _cerrar(a, columna):
@@ -1272,6 +1302,7 @@ def _cerrar(a, columna):
     nota = getattr(a, "nota", None)
     if not a.ids and not clave:
         morir(f"{a.cmd}: pasá un id" + (" o --clave" if columna == "hecho" else ""), 2)
+    retiradas = []
     with escritura() as tx:
         objetivos = [buscar(tx.items, i) for i in a.ids]
         if clave:
@@ -1279,6 +1310,9 @@ def _cerrar(a, columna):
             objetivos += [it for it in tx.items if it.get("clave") == clave and abierto(it)]
         ts = ahora()
         for it in objetivos:
+            if desmarcar_panel(it):
+                retiradas.append(it["id"])
+                tx.cambio = True
             if it.get("columna") == columna:
                 continue
             it["columna"] = columna
@@ -1288,6 +1322,8 @@ def _cerrar(a, columna):
                 it["detalle"] = (it.get("detalle") + "\n" if it.get("detalle") else "") + f"cierre: {nota}"
             tx.cambio = True
             print(linea(it))
+    for rid in retiradas:
+        retirar_del_panel(rid)
 
 
 def cmd_cerrar(a):

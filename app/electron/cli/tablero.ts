@@ -1016,28 +1016,41 @@ export class Tablero {
     return os.hostname().toLowerCase().includes("laptop") ? "laptop" : "pc";
   }
 
-  /** Una decisión real: pregunta con opciones en espera-dueno, y que todavía no fue al panel. */
-  private decisionDebeIr(it: Item): boolean {
-    return this.panelOn && it.columna === "espera-dueno" && tipoDe(it) === "pregunta" && Array.isArray(it.opciones) && it.opciones.length > 0 && it.panel !== "enviado";
+  private decisionPendiente(it: Item): boolean {
+    return it.columna === "espera-dueno" && tipoDe(it) === "pregunta" && Array.isArray(it.opciones) && it.opciones.length > 0 && !verdad(it.respuesta);
+  }
+
+  /** Con el lock tomado: permite volver a mandar la pregunta si se reabre. */
+  private desmarcarPanel(it: Item): boolean {
+    if (it.panel !== "enviado") return false;
+    delete it.panel;
+    return true;
+  }
+
+  private async retirarDelPanel(id: number) {
+    await this.panelLlamar("POST", `/api/decisiones/${this.origenPanel()}/${id}/retirar`);
   }
 
   /** POST de la decisión. Fuera del lock (puede tardar hasta 3 s). Con 200 queda `panel: enviado`. */
   async mandarAlPanel(it: Item) {
-    if (!this.decisionDebeIr(it)) return;
+    if (!this.panelOn || !this.decisionPendiente(it) || it.panel === "enviado") return;
+    const titulo = verdad(it.titulo_simple) ? it.titulo_simple : it.titulo;
     const r = await this.panelLlamar("POST", "/api/decisiones", {
       origen: this.origenPanel(),
       id: it.id,
-      titulo: verdad(it.titulo_simple) ? it.titulo_simple : it.titulo,
+      titulo: recorte(verdad(it.proyecto) ? `${it.proyecto}: ${titulo}` : titulo, 120),
       opciones: (it.opciones as Item[]).map((o) => o.texto),
     });
     if (r?.status === 200) {
-      await this.escritura((tx) => {
+      const pendiente = await this.escritura((tx) => {
         const x = tx.items.find((y) => y.id === it.id);
-        if (x) {
-          x.panel = "enviado";
-          tx.cambio = true;
-        }
+        if (!x || !this.decisionPendiente(x)) return false;
+        x.panel = "enviado";
+        tx.cambio = true;
+        return true;
       });
+      // El item pudo cerrarse mientras el POST estaba en vuelo.
+      if (!pendiente) await this.retirarDelPanel(it.id);
     }
   }
 
@@ -1067,12 +1080,13 @@ export class Tablero {
           const ts = isoLocal();
           it.respuesta = { texto: "", opcion: oid, opcion_texto: (it.opciones as Item[]).find((o) => o.id === oid)?.texto, fecha: ts };
           it.tocado = ts;
+          this.desmarcarPanel(it);
           tx.cambio = true;
           guardadas.push(rid);
         }
       });
     }
-    for (const [rid] of recibidas) await this.panelLlamar("POST", `/api/decisiones/${origen}/${rid}/retirar`);
+    for (const [rid] of recibidas) await this.retirarDelPanel(rid);
     return guardadas;
   }
 
@@ -1162,7 +1176,7 @@ export class Tablero {
     if (a.columna === null && a.proyecto === null && a.hasta === null) this.morir("mover: pasá --columna, --proyecto o --hasta", 2);
     const proy = a.proyecto !== null ? this.canon(this.registro(), a.proyecto) : null;
     const hasta = a.hasta !== null ? this.fechaArg(a.hasta) : null;
-    const it = await this.escritura((tx) => {
+    const { it, retirar } = await this.escritura((tx) => {
       const it = this.buscar(tx.items, a.id);
       const ts = isoLocal();
       if (a.columna) ponerColumna(it, a.columna, ts);
@@ -1170,10 +1184,12 @@ export class Tablero {
       if (a.hasta !== null) it.hasta = hasta;
       it.tocado = ts;
       tx.cambio = true;
-      return it;
+      const retirar = it.columna !== "espera-dueno" && this.desmarcarPanel(it);
+      return { it, retirar };
     });
     this.print(linea(it));
-    await this.mandarAlPanel(it);
+    if (retirar) await this.retirarDelPanel(it.id);
+    else await this.mandarAlPanel(it);
   }
 
   async cmdPosponer(a: Item) {
@@ -1202,8 +1218,10 @@ export class Tablero {
     }
     if (a.titulo !== null && !strip(a.titulo)) this.morir("editar: el título está vacío", 2);
     if (a.sumar !== null && !strip(a.sumar)) this.morir("editar: --sumar está vacío", 2);
-    const it = await this.escritura((tx) => {
+    const { it, cambioPregunta } = await this.escritura((tx) => {
       const it = this.buscar(tx.items, a.id);
+      const camposPregunta = ["titulo", "titulo_simple", "tipo", "opciones"];
+      const antes = JSON.stringify(camposPregunta.map((k) => it[k]));
       this.poner_pregunta(it, a);
       for (const k of ["titulo", "detalle", "prueba"]) if (a[k] !== null) it[k] = k === "titulo" ? strip(a[k]) : a[k];
       if (a.sumar !== null) {
@@ -1212,10 +1230,11 @@ export class Tablero {
       }
       it.tocado = isoLocal();
       tx.cambio = true;
-      return it;
+      const cambioPregunta = antes !== JSON.stringify(camposPregunta.map((k) => it[k]));
+      return { it, cambioPregunta };
     });
     this.print(linea(it));
-    await this.mandarAlPanel(it);
+    if (cambioPregunta) await this.mandarAlPanel(it);
   }
 
   /** La respuesta del dueño queda en el item; no lo cierra ni lo mueve (eso lo hace el que la lee). */
@@ -1231,12 +1250,12 @@ export class Tablero {
     } else if (prueba && (a.respuesta !== null || a.opcion !== null)) this.morir("responder: --anda/--no-anda van con --nota, no con --respuesta ni --opcion", 2);
     else if (!prueba && a.nota !== null) this.morir("responder: --nota va con --anda o --no-anda", 2);
     else if (!prueba && a.respuesta === null && a.opcion === null) this.morir("responder: pasá --respuesta, --opcion, --anda o --no-anda", 2);
-    const it = await this.escritura((tx) => {
+    const { it, retirar } = await this.escritura((tx) => {
       const it = this.buscar(tx.items, a.id);
       if (!abierto(it)) this.morir(`responder: el item ${strPy(it.id)} está cerrado (${strPy(it.columna)})`);
       const ts = isoLocal();
       if (a.borrar) {
-        if (!("respuesta" in it)) return it;
+        if (!("respuesta" in it)) return { it, retirar: false };
         delete it.respuesta;
       } else if (prueba) {
         if (tipoDe(it) !== "prueba") this.morir(`responder: el item ${strPy(it.id)} es una pregunta, no una prueba (--respuesta / --opcion)`, 2);
@@ -1258,21 +1277,28 @@ export class Tablero {
       }
       it.tocado = ts;
       tx.cambio = true;
-      return it;
+      const retirar = !a.borrar && this.desmarcarPanel(it);
+      return { it, retirar };
     });
     this.print(linea(it) + (verdad(it.respuesta) ? `  respuesta: ${textoRespuesta(it.respuesta)}` : ""));
+    if (retirar) await this.retirarDelPanel(it.id);
   }
 
   private async cerrarComo(a: Item, columna: string) {
     const clave = a.clave ?? null;
     const nota = a.nota ?? null;
     if (!(a.ids as number[]).length && !verdad(clave)) this.morir(`${a.cmd}: pasá un id` + (columna === "hecho" ? " o --clave" : ""), 2);
-    await this.escritura((tx) => {
+    const retiradas = await this.escritura((tx) => {
       const objetivos = (a.ids as number[]).map((i) => this.buscar(tx.items, i));
       // Sin item abierto con esa clave no es un error: el doctor cierra en cada pasada buena.
       if (verdad(clave)) objetivos.push(...tx.items.filter((it) => it.clave === clave && abierto(it)));
+      const retiradas: number[] = [];
       const ts = isoLocal();
       for (const it of objetivos) {
+        if (this.desmarcarPanel(it)) {
+          retiradas.push(it.id);
+          tx.cambio = true;
+        }
         if (it.columna === columna) continue;
         it.columna = columna;
         it.cerrado = ts;
@@ -1281,7 +1307,9 @@ export class Tablero {
         tx.cambio = true;
         this.print(linea(it));
       }
+      return retiradas;
     });
+    for (const id of retiradas) await this.retirarDelPanel(id);
   }
   cmdCerrar = (a: Item) => this.cerrarComo(a, "hecho");
   cmdTirar = (a: Item) => this.cerrarComo(a, "tirado");
