@@ -6,7 +6,7 @@
 // etiqueta vacía (pa/async.ts): sus workers sobreviven a los relanzos del motor, como dice `motor.ts`/`trama-motor.service`.
 // Sólo Linux (lee /proc): en Windows no hay nada que barrer y todo es no-op.
 import { randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import path from "node:path";
 
 export const VARIABLE = "TRAMA_LIDER_ETIQUETA";
@@ -79,18 +79,34 @@ export function barrerEtiqueta(
   return pids;
 }
 
+/** El espacio de pids de un proceso (`pid:[4026531836]`); null si no se puede leer. */
+function espacioDePids(pid: number | "self", procDir: string): string | null {
+  try {
+    return readlinkSync(path.join(procDir, String(pid), "ns", "pid"));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Al arrancar el motor: lo que quedó de un motor anterior (su etiqueta lleva el pid y la hora de arranque de ese motor) y que ese motor
  * ya no es. `vivo(pid, arranque)` dice si ese motor sigue (el motor lo mira con `arranqueDe`). Manda TERM; KILL al rato, como arriba.
+ * Lo que corre en otro espacio de pids (una Trama en un contenedor o en una caja bwrap) no se toca: el pid de su etiqueta es de allá
+ * adentro, acá es otro proceso, y su motor vivo pasaría por muerto.
  */
 export function barrerDeMotoresMuertos(
   vivo: (pid: number, arranque: string) => boolean,
   o: { procDir?: string; kill?: (pid: number, senal: NodeJS.Signals) => void; esperaMs?: number } = {},
 ): number[] {
+  const procDir = o.procDir ?? "/proc";
+  const propio = espacioDePids("self", procDir);
   const etiquetas = new Set<string>();
-  for (const e of entornos(o.procDir ?? "/proc")) {
+  for (const e of entornos(procDir)) {
     const v = e.vars.find((x) => x.startsWith(`${VARIABLE}=`));
-    if (v) etiquetas.add(v.slice(VARIABLE.length + 1));
+    if (!v) continue;
+    const suyo = espacioDePids(e.pid, procDir);
+    if (propio && suyo && suyo !== propio) continue;
+    etiquetas.add(v.slice(VARIABLE.length + 1));
   }
   const muertas = [...etiquetas].filter((et) => {
     const [pid, arranque] = et.split(":");

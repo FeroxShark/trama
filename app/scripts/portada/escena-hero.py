@@ -12,6 +12,9 @@ for proj, task, j in [("landing-site", "Rebuild the footer navigation", lp), ("m
 time.sleep(4); print("abre", click_text("rate limit")); time.sleep(2)
 typ("Add tests and wrap up"); time.sleep(11)
 typ("Now the same for webhooks"); time.sleep(9)
-shot("hero")
+texto = js("document.body.innerText")
+# "Resume" es el botón de un líder caído: esa captura no sirve y grabar.sh la repite.
+if "Webhooks use the same limiter" in texto and "Resume" not in texto: shot("hero")
+else: print("hero: el guion no se completó (un líder se cayó)")
 for i in range(len(workers)):
     if "sin RAM" in open(f"/out/pa-{i}.log").read(): print("pa", i, "sin RAM")

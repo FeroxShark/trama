@@ -9,6 +9,7 @@
 - **Illustrated backgrounds on the phone:** the six go from blurs of color to scenes you can recognize (mountains, city, forest, waves, dunes and aurora), and the difference between Low, Medium and High transparency shows. Your photo is now sharp: if you already had one set, pick it again.
 - **Board questions on the phone:** editing a note no longer sends an old question again, closing or answering it removes it from the panel, and the notice says which project it belongs to.
 - Gemini Helium can now be used in workers.
+- A Trama running in a container no longer loses its leaders when another one starts on the same machine.
 
 ## 0.3.75
 

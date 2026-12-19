@@ -3,6 +3,9 @@
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { barrerDeMotoresMuertos, barrerEtiqueta, conEtiqueta, nuevaEtiqueta, VARIABLE } from "../electron/huerfanos.ts";
 
 /** Un proceso hijo con la etiqueta en el entorno y en su propia sesión (setsid, como el Bash tool de un líder). */
@@ -66,5 +69,25 @@ test("barrerDeMotoresMuertos no toca a los hijos de un motor vivo", async () => 
     await fin;
   } finally {
     h.kill("SIGKILL");
+  }
+});
+
+test("barrerDeMotoresMuertos no toca a los líderes de otra Trama que corre en un contenedor (otro espacio de pids)", () => {
+  const proc = mkdtempSync(path.join(tmpdir(), "huerfanos-"));
+  try {
+    const poner = (pid: string, espacio: string, etiqueta: string) => {
+      mkdirSync(path.join(proc, pid, "ns"), { recursive: true });
+      symlinkSync(`pid:[${espacio}]`, path.join(proc, pid, "ns", "pid"));
+      writeFileSync(path.join(proc, pid, "environ"), `HOME=/home/dev\0${VARIABLE}=${etiqueta}\0`);
+    };
+    poner("self", "100", "");
+    poner("7001", "100", nuevaEtiqueta(4242, "viejo", "propio")); // el resto de un motor de acá que murió
+    poner("7002", "200", nuevaEtiqueta(20, "5555", "ajeno")); // el líder vivo de una Trama en su caja: «20» es un pid de allá adentro
+    const señales: Array<[number, string]> = [];
+    const alcanzados = barrerDeMotoresMuertos(() => false, { procDir: proc, kill: (pid, s) => void señales.push([pid, s]), esperaMs: 60_000 });
+    assert.deepEqual(alcanzados, [7001]);
+    assert.deepEqual(señales, [[7001, "SIGTERM"]]);
+  } finally {
+    rmSync(proc, { recursive: true, force: true });
   }
 });

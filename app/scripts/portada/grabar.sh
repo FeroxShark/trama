@@ -45,7 +45,10 @@ escena() {  # escena <nombre>: corre en el anidado (tamaño, escala y cámara le
 
 if [ -n "${SOLO:-}" ]; then escena "$SOLO"; echo "salida en $TRABAJO/out"; exit 0; fi
 
-echo "== hero"; escena hero
+for intento in 1 2 3; do
+  echo "== hero (intento $intento)"; escena hero || true
+  [ -s "$TRABAJO/out/hero.png" ] && break
+done
 [ -s "$TRABAJO/out/hero.png" ] || { echo "no salió hero.png" >&2; exit 1; }
 for intento in 1 2 3; do   # el guion a veces no sale entero (un líder que cae a destiempo): se repite
   echo "== gif (intento $intento)"; rm -rf "$TRABAJO/out/gif"; escena gif || true
