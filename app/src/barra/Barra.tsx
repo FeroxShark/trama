@@ -180,6 +180,7 @@ import { LoBuscado, Resalte } from "./Resalte";
 import { pintorDura, pintorEdad } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
+import { ubicarAbierto } from "./ver-abierto";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
 import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
 import "../hilo/flujo/flujo.css";
@@ -1542,22 +1543,11 @@ export function Barra() {
     }
   }, [abierta]);
 
-  // En el celular, al abrir el panel (la lista pasa a verse) el chat abierto queda a la vista: si cae fuera de pantalla, la lista
-  // se desplaza hasta él y lo deja al medio. Dentro de lo visible no se mueve nada. Las filas de una lista virtualizada que no están
-  // montadas no tienen a quién medir: ahí queda donde estaba.
-  useEffect(() => {
-    if (!angosto || !abierta) return;
-    const id = requestAnimationFrame(() => {
-      const caja = lista.current;
-      const marcado = caja?.querySelector<HTMLElement>(':is(.cal-abrir, .cal-wbtn, .lp-abrir, .fila)[aria-current="true"]');
-      if (!caja || !marcado) return;
-      const c = caja.getBoundingClientRect();
-      const m = (marcado.closest<HTMLElement>(".cal-isla, .lp-fila") ?? marcado).getBoundingClientRect();
-      if (!c.height || (m.top >= c.top && m.bottom <= c.bottom)) return;
-      const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      caja.scrollTo({ top: caja.scrollTop + (m.top - c.top) - (c.height - m.height) / 2, behavior: reducido ? "auto" : "smooth" });
-    });
-    return () => cancelAnimationFrame(id);
+  // En el celular, al abrir el panel (la lista pasa a verse) el chat abierto queda a la vista: si cae fuera de pantalla, la lista ya
+  // aparece desplazada hasta él, sin animar (`ubicarAbierto`: se asigna `scrollTop` antes de pintar). Si el panel se abre con el dedo
+  // se hace al tomar el gesto (`alTomar`, más abajo), antes de que la lista empiece a entrar.
+  useLayoutEffect(() => {
+    if (angosto && abierta) ubicarAbierto(lista.current);
   }, [angosto, abierta]);
 
   useEffect(() => {
@@ -1596,6 +1586,8 @@ export function Barra() {
     alTomar: () => {
       cancelarToqueLargo();
       setMenu(null);
+      // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
+      if (!abierta) ubicarAbierto(lista.current);
     },
   });
 

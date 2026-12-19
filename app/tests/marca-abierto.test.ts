@@ -29,5 +29,7 @@ test("el celular cambió la barra de 3 px por el contorno de 2 px, y .isla-elegi
 
 test("al abrir el panel en el celular la lista lleva el chat abierto a la vista", () => {
   const src = leer("barra/Barra.tsx");
-  assert.match(src, /if \(!angosto \|\| !abierta\) return;[\s\S]*?aria-current="true"[\s\S]*?scrollTo/);
+  assert.match(src, /useLayoutEffect\(\(\) => \{\s*if \(angosto && abierta\) ubicarAbierto\(lista\.current\);/);
+  assert.match(src, /if \(!abierta\) ubicarAbierto\(lista\.current\);/);
+  assert.doesNotMatch(leer("barra/ver-abierto.ts"), /behavior|requestAnimationFrame/);
 });
