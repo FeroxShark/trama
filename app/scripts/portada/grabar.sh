@@ -16,7 +16,7 @@ AQUI=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$AQUI/../.." && pwd)
 SALIDA=${1:-/tmp/trama-portada/salida}
 HYPR_AISLADO=${HYPR_AISLADO:-$HOME/Proyectos/asistente-voz/shark/pruebas/hypr_aislado.py}
-TRABAJO=${TRABAJO:-$(mktemp -d /tmp/trama-portada-XXXXXX)}
+if [ -z "${TRABAJO:-}" ]; then TRABAJO=$(mktemp -d /tmp/trama-portada-XXXXXX); trap 'rm -rf "$TRABAJO"' EXIT; fi   # la carpeta propia se borra sola; con TRABAJO=... queda para mirar
 FPS=${FPS:-11}; ANCHO=${ANCHO:-1100}
 [ -f "$HYPR_AISLADO" ] || { echo "falta hypr_aislado.py (HYPR_AISLADO=$HYPR_AISLADO)" >&2; exit 2; }
 for c in bwrap Hyprland ffmpeg ffprobe magick python3 node; do command -v $c >/dev/null || { echo "falta $c" >&2; exit 2; }; done
