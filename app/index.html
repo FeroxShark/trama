@@ -108,6 +108,12 @@
             capa.id = "fondo-app";
             capa.setAttribute("aria-hidden", "true");
             root.appendChild(capa);
+            // La ilustración se pide en paralelo a los módulos y el CSS, antes de que React muestre las tarjetas.
+            if (f.id !== "foto") {
+              var escena = new Image();
+              escena.src = "./fondos/" + f.id + "-" + luz + ".svg";
+              window.__escenaFondo = escena.decode().catch(function () {});
+            }
             if (f.id === "foto") {
               window.__fondo = new Promise(function (listo) {
                 var nada = function () { listo(null); };

@@ -1,7 +1,7 @@
-// La foto de la galería como fondo: se achica, se desenfoca y se lleva a la luz del tema UNA vez, acá, en el teléfono, y se guarda
+// La foto de la galería como fondo: se achica y se lleva a la luz del tema UNA vez, acá, en el teléfono, y se guarda
 // ya lista en IndexedDB (dos versiones de pocos KB, para el tema oscuro y el claro). La original no se guarda ni sale del navegador.
 // Se carga sólo al elegir una foto o abrir su miniatura. El script de index.html lee la misma base (nombre, almacén y clave).
-import { acotarLuz, desenfocar, medidaFoto } from "./fondo-puro";
+import { acotarLuz, medidaFoto, PESO_FOTO } from "./fondo-puro";
 import type { Foto } from "./fondo";
 
 const BASE = "trama-fondo";
@@ -32,13 +32,26 @@ export async function leerFoto(): Promise<Foto | null> {
 
 export const guardarFoto = (f: Foto) => conBase("readwrite", (a) => a.put(f, CLAVE)).then(() => {});
 
-/** WebP (sin bloques al estirarla); donde no se puede escribir WebP, JPEG con poca pérdida. */
+/** Cada versión ocupa hasta la mitad del presupuesto. Si no alcanza, se reduce la resolución una vez preparada. */
 async function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
-  for (const [tipo, calidad] of [["image/webp", 0.9], ["image/jpeg", 0.95]] as const) {
-    const b = await new Promise<Blob | null>((r) => lienzo.toBlob(r, tipo, calidad));
-    if (b?.type === tipo) return b;
+  const reducido = document.createElement("canvas");
+  let actual = lienzo;
+  for (;;) {
+    for (const calidad of [0.9, 0.78, 0.64, 0.5]) {
+      for (const tipo of ["image/webp", "image/jpeg"]) {
+        const b = await new Promise<Blob | null>((r) => actual.toBlob(r, tipo, calidad));
+        if (b?.type === tipo && b.size <= PESO_FOTO / 2) return b;
+      }
+    }
+    if (Math.max(actual.width, actual.height) <= 64) throw new Error("toBlob");
+    const { ancho, alto } = medidaFoto(lienzo.width, lienzo.height, Math.floor(Math.max(actual.width, actual.height) * 0.8));
+    reducido.width = ancho;
+    reducido.height = alto;
+    const ctx = reducido.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(lienzo, 0, 0, ancho, alto);
+    actual = reducido;
   }
-  throw new Error("toBlob");
 }
 
 /** Las dos versiones de una foto. Falla si el navegador no sabe abrir el archivo. */
@@ -56,7 +69,6 @@ export async function prepararFoto(archivo: Blob): Promise<Foto> {
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, ancho, alto);
     const base = g.getImageData(0, 0, ancho, alto);
-    desenfocar(base.data, ancho, alto);
     const version = (claro: boolean) => {
       const px = new ImageData(new Uint8ClampedArray(base.data), ancho, alto);
       acotarLuz(px.data, claro);

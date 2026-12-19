@@ -13,7 +13,7 @@ type DatoProps = { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; childre
 function Muestra({ id, nombre, puesto, alElegir, foto, children }: { id: FondoId | null; nombre: string; puesto: boolean; alElegir: () => void; foto?: string; children?: ReactNode }) {
   return (
     <button type="button" role="radio" className="fondo-op" aria-checked={puesto} data-fondo-id={id ?? "sin"} onClick={alElegir}>
-      <span className="fondo-mini" data-fondo-muestra={id ?? "sin"} style={foto ? { backgroundImage: `url("${foto}")` } : undefined} aria-hidden="true">
+      <span className="fondo-mini" data-fondo-muestra={id ?? "sin"} data-tarjeta={id && (id !== FONDO_FOTO || foto) ? "" : undefined} style={foto ? { backgroundImage: `url("${foto}")` } : undefined} aria-hidden="true">
         {children}
         {puesto ? (
           <span className="fondo-tilde">
@@ -53,7 +53,7 @@ export function AjustesFondo({ Dato }: { Dato: (p: DatoProps) => ReactNode }) {
 
   return (
     <Dato nombre="ajustes.fondo" que="ajustes.fondoQue" icono={<IcApariencia {...ICONO} />}>
-      <div className="fondo-ops" role="radiogroup" aria-label={t("ajustes.fondo")}>
+      <div className="fondo-ops" data-luz={claro ? "claro" : "oscuro"} data-fondo-paso={paso} role="radiogroup" aria-label={t("ajustes.fondo")}>
         <Muestra id={null} nombre={t("ajustes.fondo.sin")} puesto={id === null} alElegir={() => elegirFondo({ id: null })} />
         {FONDOS.map((f) => (
           <Muestra key={f} id={f} nombre={t(`ajustes.fondo.${f}`)} puesto={id === f} alElegir={() => elegirFondo({ id: f })} />

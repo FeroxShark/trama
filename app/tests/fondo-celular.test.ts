@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { acotarLuz, desenfocar, FONDOS, FONDO_FOTO, leerEleccion, LUZ_MAX_OSCURO, LUZ_MIN_CLARO, luminancia, medidaFoto, PASOS, SIN_FONDO } from "../src/fondo-puro.ts";
+import { acotarLuz, FONDOS, FONDO_FOTO, leerEleccion, LUZ_MAX_OSCURO, LUZ_MIN_CLARO, luminancia, medidaFoto, PASOS, SIN_FONDO } from "../src/fondo-puro.ts";
 
 const leer = (...r: string[]) => readFileSync(path.join(import.meta.dirname, "..", ...r), "utf8");
 
@@ -13,11 +13,11 @@ test("lo guardado: lo válido vuelve igual y lo roto es «Sin fondo»", () => {
   assert.deepEqual(leerEleccion('{"id":"marea","paso":"toda"}'), { id: "marea", paso: "media" });
 });
 
-test("la medida: 200 px de lado mayor, con su proporción y sin agrandar", () => {
-  assert.deepEqual(medidaFoto(4000, 3000), { ancho: 200, alto: 150 });
-  assert.deepEqual(medidaFoto(3024, 4032), { ancho: 150, alto: 200 });
+test("la medida: 1000 px de lado mayor, con su proporción y sin agrandar", () => {
+  assert.deepEqual(medidaFoto(4000, 3000), { ancho: 1000, alto: 750 });
+  assert.deepEqual(medidaFoto(3024, 4032), { ancho: 750, alto: 1000 });
   assert.deepEqual(medidaFoto(120, 80), { ancho: 120, alto: 80 });
-  assert.deepEqual(medidaFoto(12000, 10), { ancho: 200, alto: 1 });
+  assert.deepEqual(medidaFoto(12000, 10), { ancho: 1000, alto: 1 });
   assert.deepEqual(medidaFoto(0, 0), { ancho: 1, alto: 1 });
 });
 
@@ -48,15 +48,21 @@ test("la luz queda acotada con cualquier foto, en los dos temas, y conserva algo
   }
 });
 
-test("el desenfoque alisa los bordes y no cambia una foto lisa", () => {
-  const lisa = foto(30, 20, () => [90, 120, 150]);
-  desenfocar(lisa, 30, 20);
-  assert.deepEqual([...lisa.slice(0, 4)], [90, 120, 150, 255]);
-  const borde = foto(60, 20, (x) => (x < 30 ? [0, 0, 0] : [255, 255, 255]));
-  desenfocar(borde, 60, 20);
-  const fila = Array.from({ length: 60 }, (_, x) => borde[(10 * 60 + x) * 4]);
-  assert.ok(Math.max(...fila.slice(1).map((v, i) => v - fila[i])) < 40);
-  assert.ok(fila[0] < 5 && fila[59] > 250);
+test("la preparación conserva los bordes de la foto", () => {
+  for (const claro of [false, true]) {
+    const borde = foto(60, 20, (x) => (x < 30 ? [0, 0, 0] : [255, 255, 255]));
+    acotarLuz(borde, claro);
+    assert.ok(borde[30 * 4] - borde[29 * 4] > 30);
+  }
+});
+
+test("cada ilustración tiene las dos paletas y pesa menos de 40 KB", () => {
+  for (const id of FONDOS) for (const luz of ["oscuro", "claro"]) {
+    const svg = leer("public", "fondos", `${id}-${luz}.svg`);
+    assert.ok(Buffer.byteLength(svg) <= 40_000);
+    assert.match(svg, /<(path|rect) /);
+    assert.doesNotMatch(svg, /<filter|<image|<animate|<script/);
+  }
 });
 
 test("index.html conoce los mismos fondos, y en vivo no se desenfoca nada", () => {

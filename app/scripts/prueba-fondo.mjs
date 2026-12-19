@@ -332,7 +332,7 @@ async function cuadros() {
     await a.poner("grafito", "aurora");
     await ponerFotoDirecta(a, foto.contraste);
     const peso = await a.pesoFoto();
-    ok(peso.oscuro + peso.claro < 40_000, `lo guardado pesa ${((peso.oscuro + peso.claro) / 1000).toFixed(1)} KB (${peso.tipo}: ${peso.oscuro} + ${peso.claro} bytes)`);
+    ok(peso.oscuro + peso.claro <= 120_000, `lo guardado pesa ${((peso.oscuro + peso.claro) / 1000).toFixed(1)} KB (${peso.tipo}: ${peso.oscuro} + ${peso.claro} bytes)`);
     console.log(`      dibuja: ${await a.en(() => { const g = document.createElement("canvas").getContext("webgl"); return g ? g.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER) : "sin GPU"; })}`);
     const VUELTAS = Number(process.env.VUELTAS ?? 4);
     const junto = {};

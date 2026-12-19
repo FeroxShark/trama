@@ -1,6 +1,6 @@
 // El fondo del celular: en un navegador no hay escritorio detrás de la ventana, así que la persona elige qué se ve a través de los
 // paneles. Una sola capa fija (`#fondo-app`, fuera de React) y la página pasa a `data-vidrio="si"` con los tintes de src/fondo-celular.css:
-// ni un `backdrop-filter`, ni un `filter`. La elección es de este dispositivo (localStorage) y la foto, ya achicada y desenfocada,
+// ni un `backdrop-filter`, ni un `filter`. La elección es de este dispositivo (localStorage) y la foto, ya achicada y con la luz acotada,
 // también (IndexedDB, src/fondo-foto.ts): nada de esto viaja al motor. El script de index.html la pone antes del primer pintado.
 import { CLAVE_FONDO, FONDO_FOTO, leerEleccion, SIN_FONDO, type Eleccion } from "./fondo-puro";
 import { esVentana } from "./puente";
@@ -15,6 +15,8 @@ export const fondoDisponible = !esVentana();
 const ID_CAPA = "fondo-app";
 /** Lo que deja el script de index.html: la foto que ya está leyendo. */
 const arranque = typeof window === "undefined" ? undefined : (window as unknown as { __fondo?: Promise<FotoUrl | null> }).__fondo;
+
+const escenaArranque = typeof window === "undefined" ? undefined : (window as unknown as { __escenaFondo?: Promise<void> }).__escenaFondo;
 
 let elegido: Eleccion = SIN_FONDO;
 try {
@@ -99,6 +101,9 @@ export async function traerFoto() {
 
 /** Antes de dibujar la app se espera, apenas, a que la foto esté leída: así no hay un cuadro sin ella. Sin foto no espera nada. */
 export async function fondoListo() {
+  if (elegido.id && elegido.id !== FONDO_FOTO && escenaArranque) {
+    await Promise.race([escenaArranque, new Promise<void>((r) => setTimeout(r, 500))]);
+  }
   if (elegido.id !== FONDO_FOTO || !arranque) return;
   const tope = new Promise<null>((r) => setTimeout(() => r(null), 500));
   void arranque.then((url) => {
