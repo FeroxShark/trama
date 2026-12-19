@@ -354,7 +354,7 @@ const Isla = memo(function Isla({ c, v = null, nivel, nombre, elegida, plegada, 
       <span className="cal-tit-chat" data-titulo="">
         {titulo}
       </span>
-      <Estado estado={c.estado} pintor={pintor} />
+      {v === "b" && c.estado === "tibia" ? <EstadoCorto estado="tibia" vence={c.vence} /> : <Estado estado={c.estado} pintor={pintor} />}
     </span>
   );
   const r2 = (
