@@ -7,8 +7,6 @@ import type { Catalogo, VistaApagados } from "../../electron/contexto-panel";
 import type { VistaPrevia } from "../../electron/contexto-previa";
 import type { Auditoria } from "../../electron/auditoria-contexto-texto";
 import type { GastoSubagentes } from "../../electron/subagentes-gasto";
-import { desglosePortada, portada } from "./fixtures-portada";
-import { juntar } from "../../electron/subagentes-gasto";
 import { APAGADOS_FALSOS, auditoriaFalsa, catalogoFalso, desgloseFalso, prefacioCodexFalso, previaFalsa, subagentesFalsos } from "./fixtures-contexto";
 import type { TipoApagado } from "../paneles/contexto-vista";
 
@@ -56,7 +54,6 @@ if (MODO.captura === "contexto-auditoria") auditorias.set(ATLAS, auditoriaFalsa(
 const fija: FuenteContexto = {
   async desglose(q) {
     await espera(40);
-    if (portada && !("subagente" in q)) return desglosePortada("lider" in q ? { tipo: "lider", id: q.lider } : { tipo: "worker", id: q.worker });
     const d = desgloseFalso(q);
     // Captura `contexto-prefacio-codex`: el líder corre con ChatGPT, así que su desglose es el prefacio de Trama (los workers siguen siendo de Claude).
     if (MODO.captura === "contexto-prefacio-codex" && d.quien.tipo === "lider") return prefacioCodexFalso(d.quien.id);
@@ -69,7 +66,7 @@ const fija: FuenteContexto = {
   },
   async subagentes(sid) {
     await espera(40);
-    return portada ? juntar(sid, []) : subagentesFalsos(sid);
+    return subagentesFalsos(sid);
   },
   async catalogo() {
     await espera(40);

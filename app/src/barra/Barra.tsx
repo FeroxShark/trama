@@ -479,7 +479,7 @@ export function Barra() {
   const [filtroProy, setFiltroProy] = useState<FiltroProyecto | null>(null);
   const [filtroVer, setFiltroVer] = useState<Resumen | null>(null);
   // El riel ancho (lista con palabras) o angosto (fichas): se recuerda entre reinicios. Capturas: `HILOS_VARIANTE=riel-angosto`.
-  const [modoRiel, setModoRiel] = useState<ModoRiel>(() => (MODO.datosFijos ? ((MODO.variante?.includes("riel-angosto") || (MODO.variante?.startsWith("portada-") && MODO.variante !== "portada-hero")) ? "angosto" : "ancho") : leerModo()));
+  const [modoRiel, setModoRiel] = useState<ModoRiel>(() => (MODO.datosFijos ? (MODO.variante?.includes("riel-angosto") ? "angosto" : "ancho") : leerModo()));
   // Sin lugar para todo (`useJusto`) el riel se ve angosto solo; agrandarlo ahí vale para esta sesión.
   const rielJusto = useRef(false);
   const [rielAgrandado, setRielAgrandado] = useState(false);
