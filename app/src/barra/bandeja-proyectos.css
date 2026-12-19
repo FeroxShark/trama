@@ -116,17 +116,22 @@ img.bp-logo {
   color: var(--texto-2);
 }
 
-/* La marca de lo que espera al dueño: la mano y el número (ícono y cifra, no sólo color). */
+/* La marca de lo que espera al dueño: la mano y el número (ícono y cifra, no sólo color). Va al lado del logo, montada sólo en su borde:
+   la letra queda a la vista y la ficha ocupa su propio lugar, así que dos avisos seguidos (con una o dos cifras) no se tocan. */
+.bp-ficha:not([data-elegida]) {
+  gap: 0;
+}
 .bp-marca {
-  position: absolute;
-  top: -0.25rem;
-  right: -0.25rem;
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   height: 1rem;
   min-width: 1rem;
   align-items: center;
   justify-content: center;
+  align-self: flex-start;
   gap: 0.125rem;
+  margin: -0.25rem 0 0 -0.25rem;
   padding: 0 var(--esp-1);
   border-radius: var(--r-cap);
   background: var(--aviso);
@@ -139,8 +144,9 @@ img.bp-logo {
 }
 /* Elegida, la marca va adentro de la cápsula, antes de la X. */
 .bp-ficha[data-elegida] .bp-marca {
-  position: static;
   order: 1;
+  align-self: center;
+  margin: 0;
   box-shadow: none;
 }
 .bp-ficha[data-elegida] .bp-quitar {

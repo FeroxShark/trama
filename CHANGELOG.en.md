@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Two sidebar details:** in the project filter the “needs you” badge no longer covers the project's letter or overlaps its neighbour, and in “Usage” with a single account the numbers sit right next to their bars.
 - **The welcome asks for the Artificial Analysis API key:** it is optional and free, in the “Automatic models” step. Saving it tests it right away and, if it does not work, it says so there.
 - “Died” is easier to read in the chat list.
 - **The “Unanswered” notice only arrives if something is asked of you:** if the leader ended by telling you what it did, with no question or request, your phone stays quiet. If the request is further up in the message, the notice shows that part.

@@ -691,6 +691,10 @@
   column-gap: var(--esp-0-5);
   row-gap: var(--esp-1);
 }
+/* Con un solo medidor (sólo Claude) la columna no se estira a todo el ancho: se ciñe a su contenido y queda al centro, con las cifras pegadas a sus barras. */
+.med-fila:has(> .med:only-child) {
+  justify-content: center;
+}
 .med {
   display: flex;
   min-width: 0;
