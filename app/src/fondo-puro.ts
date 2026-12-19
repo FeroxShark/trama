@@ -68,7 +68,7 @@ export function acotarLuz(px: Uint8ClampedArray, claro: boolean) {
   const rango = Math.max(max - min, 60);
   const piso = (min + max - rango) / 2;
   // Acota también los canales individuales, para que la saturación no suba la luminancia.
-  const [desde, hasta] = claro ? [213, 252] : [9, 76];
+  const [desde, hasta] = claro ? [213, 252] : [9, 72];
   for (let i = 0; i < px.length; i += 4) {
     const y = luma(i);
     const nivel = Math.min(1, Math.max(0, (y - piso) / rango));

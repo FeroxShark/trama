@@ -19,7 +19,13 @@ async function conBase<T>(modo: IDBTransactionMode, f: (a: IDBObjectStore) => ID
   abrir.onupgradeneeded = () => abrir.result.createObjectStore(ALMACEN);
   const base = await pedido(abrir);
   try {
-    return await pedido(f(base.transaction(ALMACEN, modo).objectStore(ALMACEN)));
+    const tx = base.transaction(ALMACEN, modo);
+    const terminada = new Promise<void>((si, no) => {
+      tx.oncomplete = () => si();
+      tx.onabort = () => no(tx.error);
+    });
+    const [resultado] = await Promise.all([pedido(f(tx.objectStore(ALMACEN))), terminada]);
+    return resultado;
   } finally {
     base.close();
   }

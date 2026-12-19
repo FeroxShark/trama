@@ -106,7 +106,11 @@ export async function fondoListo() {
   if (elegido.id && elegido.id !== FONDO_FOTO && escenaArranque) {
     await Promise.race([escenaArranque, new Promise<void>((r) => setTimeout(r, 500))]);
   }
-  if (elegido.id !== FONDO_FOTO || !arranque) return;
+  if (elegido.id !== FONDO_FOTO) return;
+  if (!arranque) {
+    await traerFoto();
+    return;
+  }
   const tope = new Promise<null>((r) => setTimeout(() => r(null), 500));
   void arranque.then((url) => {
     if (foto) return;

@@ -247,7 +247,7 @@ async function medir(a) {
 }
 
 async function contraste() {
-  const VISTAS = process.env.VISTAS?.split(",").map((e) => [e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  const VISTAS = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
   for (const [estado, vista] of VISTAS) {
     const a = await abrir(estado);
     try {
@@ -256,12 +256,12 @@ async function contraste() {
         await a.poner(tema, null);
         await a.ir(vista);
         const base = (await medir(a)).mal;
-        for (const fondo of [...FONDOS, "clara", "contraste"]) {
+        for (const fondo of process.env.FONDOS?.split(",") ?? [...FONDOS, "clara", "contraste"]) {
           if (foto[fondo]) {
             await a.poner(tema, "aurora");
             await ponerFotoDirecta(a, foto[fondo]);
           }
-          for (const paso of PASOS) {
+          for (const paso of process.env.PASOS?.split(",") ?? PASOS) {
             await a.poner(tema, foto[fondo] ? "foto" : fondo, paso);
             await a.ir(vista);
             const m = await medir(a);
@@ -424,6 +424,9 @@ async function arranque() {
       const capa = document.getElementById("fondo-app");
       window.__primero = { capa: capa ? getComputedStyle(capa).backgroundImage.slice(0, 9) : null, vidrio: document.documentElement.dataset.vidrio, tardo: Math.round(performance.now()) };
     }).observe(document, { childList: true, subtree: true });` });
+    await a.poner("grafito", "aurora");
+    const primeraEscena = await a.en(() => window.__primero);
+    ok(primeraEscena?.capa?.startsWith("url(") && primeraEscena.vidrio === "si", `la escena nace con el fondo pintado (${JSON.stringify(primeraEscena)})`);
     await a.poner("grafito", "foto");
     const p = await a.en(() => window.__primero);
     ok(p?.capa?.startsWith("url(") && p.vidrio === "si", `con una foto, la app nace con el fondo pintado (${JSON.stringify(p)})`);
@@ -432,6 +435,10 @@ async function arranque() {
     await a.en(() => [...document.querySelectorAll(".fondo-pie .pn-seg button")].at(-1).click());
     const v = await a.en(() => [document.documentElement.dataset.fondo, document.documentElement.dataset.fondoPaso, localStorage.getItem("trama.fondo")]);
     ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha"}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1000, height: ALTO, deviceScaleFactor: 2, mobile: true });
+    ok(await a.hasta(() => !document.getElementById("fondo-app") && !document.documentElement.dataset.fondo), "la vista ancha no lleva fondo");
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: ANCHO, height: ALTO, deviceScaleFactor: 2, mobile: true });
+    ok(await a.hasta(() => document.documentElement.dataset.fondo === "marea"), "al volver a la vista angosta recupera la elección");
     await a.en(() => document.querySelector('[data-fondo-id="sin"]').click());
     const s = await a.en(nada);
     ok(!s.capa && s.datos.length === 0 && s.guardado === null, "«Sin fondo» no deja capa, ni atributos, ni nada guardado");

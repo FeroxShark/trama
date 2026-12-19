@@ -90,9 +90,9 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 :root[data-fondo][data-fondo-paso="mucha"],
 .fondo-ops[data-fondo-paso="mucha"] {
-  --f-panel: 8%;
-  --f-centro: 16%;
-  --f-tarjeta: 22%;
+  --f-panel: 12%;
+  --f-centro: 20%;
+  --f-tarjeta: 24%;
 }
 :root[data-fondo][data-vidrio][data-tema] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
@@ -100,6 +100,9 @@ html[data-fondo][data-vidrio][data-tema] {
   --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 97%, transparent);
   --lienzo: transparent;
   --vidrio-grano: none;
+  --f-aviso: color-mix(in srgb, var(--decision-texto) 65%, var(--texto));
+  --f-fallo: color-mix(in srgb, var(--fallo-texto) 50%, var(--texto));
+  --f-ok: color-mix(in srgb, var(--ok) 40%, var(--texto));
   --isla-relleno: color-mix(in srgb, var(--isla-base) var(--f-tarjeta), transparent);
   /* Lo que flota encima de texto queda sólido y sin desenfoque en vivo. */
   --popover-fondo: var(--vidrio-opaco);
@@ -118,6 +121,7 @@ html[data-fondo][data-vidrio][data-tema] {
 :root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
   --inactivo: var(--texto-2);
   --apagado: var(--texto-2);
+  --txt-2: var(--texto-2);
   --txt-3: var(--texto-2);
   --txt-4: var(--texto-2);
   --texto-3: var(--texto-2);
@@ -125,10 +129,23 @@ html[data-fondo][data-vidrio][data-tema] {
   --texto-5: var(--texto-2);
   --texto-6: var(--texto-2);
   --texto-7: var(--texto-2);
+  --aviso: var(--f-aviso);
+  --decision-texto: var(--f-aviso);
+  --critico: var(--f-fallo);
+  --fallo-texto: var(--f-fallo);
+  --rojo-texto: var(--f-fallo);
+  --ok: var(--f-ok);
+  --tinta-acento: color-mix(in srgb, var(--acento) 30%, var(--texto));
+  --enlace: var(--tinta-acento);
+  --sint-com: var(--texto-3);
+}
+:root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) :is(input, textarea)::placeholder {
+  color: var(--texto-3);
+  opacity: 1;
 }
 :root[data-fondo][data-fondo-luz="claro"] :is(.barra-cuerpo, .hilo, .cs) {
-  --aviso: var(--decision-texto);
-  --critico: var(--fallo-texto);
+  --aviso: var(--f-aviso);
+  --critico: var(--f-fallo);
 }
 /* «Murió» sobre la tarjeta, que ahora deja pasar el fondo: en su tono de texto. */
 :root[data-fondo] .dw[data-tipo="fallo"] .dw-estado {
