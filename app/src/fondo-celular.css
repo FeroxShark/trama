@@ -169,6 +169,16 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
     background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
   }
+  :root[data-fondo] .fondo-pie .pn-seg {
+    background: var(--vidrio);
+  }
+  :root[data-fondo] .fondo-pie .pn-seg button {
+    color: var(--texto);
+    transition: none;
+  }
+  :root[data-fondo] .fondo-pie .pn-seg button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
+  }
 }
 
 /* «Reducir transparencia» del sistema: el fondo asoma apenas. */

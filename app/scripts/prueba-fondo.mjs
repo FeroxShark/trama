@@ -447,6 +447,9 @@ async function arranque() {
       const capa = document.getElementById("fondo-app");
       window.__primero = { capa: capa ? getComputedStyle(capa).backgroundImage.slice(0, 9) : null, vidrio: document.documentElement.dataset.vidrio, tardo: Math.round(performance.now()) };
     }).observe(document, { childList: true, subtree: true });` });
+    await a.poner("grafito", null);
+    const primeroSin = await a.en(() => window.__primero);
+    ok(primeroSin && !primeroSin.capa && !primeroSin.vidrio, `sin fondo la app nace sin capa (${JSON.stringify(primeroSin)})`);
     await a.poner("grafito", "aurora");
     const primeraEscena = await a.en(() => window.__primero);
     ok(primeraEscena?.capa?.startsWith("url(") && primeraEscena.vidrio === "si", `la escena nace con el fondo pintado (${JSON.stringify(primeraEscena)})`);
