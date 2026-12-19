@@ -165,6 +165,10 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .riel-nav-celular::before {
     content: none;
   }
+  /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
+  :root[data-fondo] .riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
+  }
 }
 
 /* «Reducir transparencia» del sistema: el fondo asoma apenas. */
