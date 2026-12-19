@@ -4,6 +4,8 @@
 
 - **The welcome asks for the Artificial Analysis API key:** it is optional and free, in the “Automatic models” step. Saving it tests it right away and, if it does not work, it says so there.
 - “Died” is easier to read in the chat list.
+- **The “Unanswered” notice only arrives if something is asked of you:** if the leader ended by telling you what it did, with no question or request, your phone stays quiet. If the request is further up in the message, the notice shows that part.
+- **Board questions on the phone:** editing a note no longer sends an old question again, closing or answering it removes it from the panel, and the notice says which project it belongs to.
 
 ## 0.3.75
 

@@ -4,6 +4,8 @@
 
 - **La bienvenida pide la API key de Artificial Analysis:** es opcional y gratis, en el paso «Modelos automáticos». Al guardarla la prueba sola y, si no sirve, lo dice ahí mismo.
 - «Murió» se lee mejor en la lista de chats.
+- **El aviso «Sin contestar» sólo llega si te piden algo:** si el líder terminó contando lo que hizo, sin una pregunta ni un pedido, el celular no suena. Si el pedido quedó más arriba en el mensaje, el aviso muestra esa parte.
+- **Preguntas del tablero en el celular:** editar una nota ya no vuelve a mandar una pregunta vieja, al cerrarla o contestarla se retira del panel y el aviso dice de qué proyecto es.
 
 ## 0.3.75
 
