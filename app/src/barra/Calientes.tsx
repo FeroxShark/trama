@@ -18,7 +18,8 @@ import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
-import { mezclarPorUrgencia, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { entradasCalientes, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { MarcaAbierto } from "./MarcaAbierto";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
@@ -26,7 +27,6 @@ import { Reloj, tareaDe, tipoDe } from "./piezas";
 import { armarTips } from "./tooltip";
 import { latir } from "./latido";
 import "./calientes-islas.css";
-import "./calientes-bocetos.css";
 
 type Props = {
   /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
@@ -92,13 +92,12 @@ function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: nu
   );
 }
 
-/** «Tibia · quedan 55 min»: lo escribe el reloj compartido (un tic no re-renderiza el bloque). */
-const pintorTibia =
+/** «55 min»: lo que le queda al caché de un chat tibio. Lo escribe el reloj compartido (un tic no re-renderiza el bloque). */
+const pintorMin =
   (vence: number): Pintor =>
   (a) => {
     const r = vence - a;
-    if (r <= 0) return { texto: tr("calientes.enfriada"), en: Infinity };
-    return { texto: tr("calientes.tibia", { t: textoQueda(r) }), en: r < 60 ? r : r % 60 || 60 };
+    return r <= 0 ? { texto: tr("calientes.enfriada"), en: Infinity } : { texto: textoQueda(r), en: r < 60 ? r : r % 60 || 60 };
   };
 
 const pintorReciente =
@@ -109,14 +108,7 @@ const pintorReciente =
     return { texto: tr("calientes.reciente", { m: m || "<1" }), en: 60 - (segundos % 60) };
   };
 
-/**
- * Interruptor de PRUEBA (bocetos de «Calientes», sólo con `HILOS_VARIANTE=boceto-a|b|c` en la captura): a «por urgencia», b «el calor a la vista»,
- * c «compacta». Sin él nada de esto se dibuja y el bloque queda como siempre.
- */
-type Boceto = "a" | "b" | "c";
-const bocetoDe = (): Boceto | null => (/^boceto-([abc])$/.exec(MODO.variante ?? "")?.[1] as Boceto | undefined) ?? null;
-
-/** Lo que queda de caché sobre lo que dura (de 0 a 1), escrito por el reloj compartido en `--calor` del nodo: no re-dibuja nada. */
+/** Lo que queda de caché sobre lo que dura (de 0 a 1), escrito por el reloj compartido en `--calor` del nodo: no re-dibuja nada. Sube su pulso al de los minutos. */
 const pintorCalor =
   (vence: number, ttl: number): Pintor =>
   (a) => {
@@ -124,28 +116,121 @@ const pintorCalor =
     return { texto: "", en: r <= 0 ? Infinity : r < 60 ? r : r % 60 || 60, attrs: { style: `--calor:${Math.max(0, Math.min(1, r / ttl)).toFixed(3)}` } };
   };
 
-/** Boceto b: el aro que rodea al logo del proyecto (`aro`) o la brasa que tiñe la tarjeta (`brasa`) y se va apagando con el caché. */
+/**
+ * El calor de un chat: el aro que rodea al logo del proyecto (`aro`) o la brasa que tiñe la tarjeta (`brasa`); se apagan con el caché que queda.
+ * Sólo muestra calor de verdad, el que informa el motor (`vence`): sin ese dato (GPT, Gemini, un chat suelto sin vencimiento) el aro es sólo su pista
+ * apagada y no hay brasa, para no mostrar un calor que no existe.
+ */
 function Calor({ vence, ttl, forma }: { vence: number | null | undefined; ttl: number | null | undefined; forma: "aro" | "brasa" }) {
   const pintor = useMemo(() => (vence != null ? pintorCalor(vence, ttl && ttl > 0 ? ttl : 3600) : null), [vence, ttl]);
-  if (!pintor) return null;
+  if (forma === "brasa") return pintor ? <Reloj pintor={pintor} className="cal-brasa" aria-hidden="true" /> : null;
   return (
-    <Reloj pintor={pintor} className={forma === "aro" ? "cal-aro" : "cal-brasa"} aria-hidden="true">
-      {forma === "aro" ? (
-        <svg viewBox="0 0 40 40" aria-hidden="true">
-          <circle className="cal-aro-pista" cx="20" cy="20" r="17" />
-          <circle className="cal-aro-vivo" cx="20" cy="20" r="17" pathLength={100} />
-        </svg>
-      ) : null}
+    <Reloj pintor={pintor ?? SIN_CALOR} className="cal-aro" aria-hidden="true">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle className="cal-aro-pista" cx="20" cy="20" r="17" />
+        {pintor ? <circle className="cal-aro-vivo" cx="20" cy="20" r="17" pathLength={100} /> : null}
+      </svg>
     </Reloj>
   );
 }
+/** El aro sin dato: nada que escribir ni que repintar. */
+const SIN_CALOR: Pintor = () => ({ texto: "", en: Infinity });
 
-/** Boceto a (la franja compacta) y c: el estado en pocas letras, con ícono y palabra o minutos (nunca sólo el color). */
-function EstadoCorto({ estado, vence, actividad }: { estado: EstadoCaliente; vence?: number | null; actividad?: number }) {
-  const pintor = useMemo<Pintor | null>(() => {
-    if (estado === "reciente") return actividad != null ? pintorReciente(actividad) : null;
-    return estado === "tibia" && vence != null ? pintorMin(vence) : null;
-  }, [estado, vence, actividad]);
+/** Cuándo se enfría el caché de un chat, si el motor lo informa: es lo único que mueve el aro y la brasa. */
+const venceDe = (modelo: string | null | undefined, vence: number | null | undefined) => (cacheAplica(modelo) ? vence ?? null : null);
+
+export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker, controles }: Props) {
+  useIdioma();
+  useEffect(() => {
+    // La foto fija no arma los globos. Con pantalla interactiva se pueden abrir como en la lista real.
+    if (MODO.captura === "calientes" && MODO.interactivo) armarTips();
+  }, []);
+  if (!items.length && !sueltos.length) return null;
+  return (
+    <section className="calientes" aria-label={tr("calientes.aria")}>
+      <div className="tit-fila">
+        <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
+          <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="cal-tit">{tr("calientes.titulo")}</span>
+          <span className="cal-n">{items.length + sueltos.length}</span>
+        </h3>
+        {controles}
+      </div>
+      <ul className="cal-lista">
+        {entradasCalientes(items, sueltos).map((e) =>
+          e.tipo === "lider" ? (
+            <Isla
+              key={e.c.lider.id}
+              c={e.c}
+              nombre={nombreDe(e.c.proyecto)}
+              elegida={liderAbierto === e.c.lider.id}
+              plegada={plegados.has(e.c.lider.id)}
+              workerAbierto={workerAbierto}
+              cursor={cursor}
+              alPlegar={alPlegar}
+              alAbrirLider={alAbrirLider}
+              alAbrirWorker={alAbrirWorker}
+            />
+          ) : (
+            <IslaSuelta key={e.x.item.h.id} x={e.x} nombre={nombreDe(e.x.proyecto)} abierto={workerAbierto === e.x.item.h.id} cursor={cursor === e.x.item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
+          ),
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** Un chat sin líder que espera tu decisión o corre: la misma tarjeta que la de un líder, con el botón de un worker (`wbtn`, así el cursor y el menú lo encuentran). */
+const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir, acciones }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+  useIdioma();
+  const h = x.item.h;
+  const titulo = h.titulo || tareaDe(h);
+  const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
+  const enMarcha = x.estado === "corre" && !h.en_cola;
+  useEffect(() => {
+    if (enMarcha) latir();
+  }, [enMarcha]);
+  const vence = venceDe(h.modelo, h.cache_vence);
+  return (
+    <li className={enMarcha ? "cal-isla cal-suelta recorre-canto" : "cal-isla cal-suelta"} data-en-marcha={enMarcha || undefined} data-estado={x.estado} data-fila={h.id}>
+      <Calor vence={vence} ttl={h.cache_ttl_s} forma="brasa" />
+      <button
+        type="button"
+        className="cal-abrir wbtn"
+        data-cursor={cursor ? "" : undefined}
+        data-activa={abierto ? "" : undefined}
+        aria-current={abierto ? "true" : undefined}
+        {...ayudaWorker(h, x.item.estado)}
+        onClick={() => alAbrir(h.id)}
+      >
+        <span className="cal-logo-aro">
+          <Calor vence={vence} ttl={h.cache_ttl_s} forma="aro" />
+          <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />
+        </span>
+        <span className="cal-cuerpo">
+          <span className="cal-r1">
+            <span className="cal-tit-chat" data-titulo="">
+              {titulo}
+              {abierto ? <MarcaAbierto /> : null}
+            </span>
+            {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
+          </span>
+          <span className="cal-r2">
+            <span className="cal-proy">{nombre}</span>
+            {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
+            {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
+            <Queda modelo={h.modelo} vence={h.cache_vence} />
+          </span>
+        </span>
+        {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
+      </button>
+      {acciones?.(x.item)}
+    </li>
+  );
+});
+
+/** El estado de una tarjeta, a la derecha del título: ícono y palabra (o los minutos que le quedan al caché); nunca sólo el color. */
+function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
   return (
     <span className="cal-est" data-estado={estado}>
       {estado === "espera" ? (
@@ -169,162 +254,8 @@ function EstadoCorto({ estado, vence, actividad }: { estado: EstadoCaliente; ven
   );
 }
 
-/** «52 min» a secas, para las filas compactas. */
-const pintorMin =
-  (vence: number): Pintor =>
-  (a) => {
-    const r = vence - a;
-    return r <= 0 ? { texto: tr("calientes.enfriada"), en: Infinity } : { texto: textoQueda(r), en: r < 60 ? r : r % 60 || 60 };
-  };
-
-export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker, controles }: Props) {
-  useIdioma();
-  useEffect(() => {
-    // La foto fija no arma los globos. Con pantalla interactiva se pueden abrir como en la lista real.
-    if (MODO.captura === "calientes" && MODO.interactivo) armarTips();
-  }, []);
-  if (!items.length && !sueltos.length) return null;
-  const v = bocetoDe();
-  const islaDe = (c: Caliente, nivel?: number) => (
-    <Isla
-      key={c.lider.id}
-      c={c}
-      v={v}
-      nivel={nivel}
-      nombre={nombreDe(c.proyecto)}
-      elegida={liderAbierto === c.lider.id}
-      plegada={v === "c" ? !plegados.has(c.lider.id) : plegados.has(c.lider.id)}
-      workerAbierto={workerAbierto}
-      cursor={cursor}
-      alPlegar={alPlegar}
-      alAbrirLider={alAbrirLider}
-      alAbrirWorker={alAbrirWorker}
-    />
-  );
-  const sueltaDe = (x: Suelto, nivel?: number) => (
-    <IslaSuelta key={x.item.h.id} x={x} v={v} nivel={nivel} nombre={nombreDe(x.proyecto)} abierto={workerAbierto === x.item.h.id} cursor={cursor === x.item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
-  );
-  return (
-    <section className="calientes" aria-label={tr("calientes.aria")} data-calientes={v ?? undefined}>
-      <div className="tit-fila">
-        <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
-          <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
-          <span className="cal-tit">{tr("calientes.titulo")}</span>
-          <span className="cal-n">{items.length + sueltos.length}</span>
-        </h3>
-        {controles}
-      </div>
-      <ul className="cal-lista">
-        {v
-          ? mezclarPorUrgencia(items, sueltos).map((e) => (e.tipo === "lider" ? islaDe(e.c, e.nivel) : sueltaDe(e.x, e.nivel)))
-          : [...items.map((c) => islaDe(c)), ...sueltos.map((x) => sueltaDe(x))]}
-      </ul>
-    </section>
-  );
-}
-
-/** Un chat sin líder que espera tu decisión o corre: la forma de la isla de un líder, con el botón de un worker (`wbtn`, así el cursor y el menú lo encuentran). */
-const IslaSuelta = memo(function IslaSuelta({ x, v = null, nivel, nombre, abierto, cursor, alAbrir, acciones }: { x: Suelto; v?: Boceto | null; nivel?: number; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
-  useIdioma();
-  const h = x.item.h;
-  const titulo = h.titulo || tareaDe(h);
-  const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
-  const enMarcha = x.estado === "corre" && !h.en_cola;
-  useEffect(() => {
-    if (enMarcha) latir();
-  }, [enMarcha]);
-  const compacta = v === "c" || (v === "a" && nivel === 3);
-  const vence = cacheAplica(h.modelo) ? h.cache_vence : null;
-  const r1 = (
-    <span className="cal-r1">
-      <span className="cal-tit-chat" data-titulo="">
-        {titulo}
-      </span>
-      {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
-    </span>
-  );
-  const r2 = (
-    <span className="cal-r2">
-      {v === "b" ? null : <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />}
-      <span className="cal-proy">{nombre}</span>
-      {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
-      {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
-      <Queda modelo={h.modelo} vence={h.cache_vence} />
-    </span>
-  );
-  return (
-    <li className={enMarcha ? "cal-isla cal-suelta recorre-canto" : "cal-isla cal-suelta"} data-en-marcha={enMarcha || undefined} data-estado={x.estado} data-nivel={nivel} data-fila={h.id}>
-      {v === "b" ? <Calor vence={vence} ttl={h.cache_ttl_s} forma="brasa" /> : null}
-      <button
-        type="button"
-        className={abierto ? "cal-abrir wbtn isla-elegida" : "cal-abrir wbtn isla"}
-        data-cursor={cursor ? "" : undefined}
-        data-activa={abierto ? "" : undefined}
-        data-compacta={compacta || undefined}
-        aria-current={abierto ? "true" : undefined}
-        {...ayudaWorker(h, x.item.estado)}
-        onClick={() => alAbrir(h.id)}
-      >
-        {compacta ? (
-          <>
-            <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />
-            <span className="cal-tit-chat" data-titulo="">
-              {titulo}
-            </span>
-            {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <EstadoCorto estado={x.estado} />}
-          </>
-        ) : v === "b" ? (
-          <>
-            <span className="cal-logo-aro">
-              <Calor vence={vence} ttl={h.cache_ttl_s} forma="aro" />
-              <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />
-            </span>
-            <span className="cal-cuerpo">
-              {r1}
-              {r2}
-            </span>
-          </>
-        ) : (
-          <>
-            {r1}
-            {r2}
-          </>
-        )}
-        {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
-      </button>
-      {acciones?.(x.item)}
-    </li>
-  );
-});
-
-/** El estado de una isla, a la derecha del título: ícono y palabra (nunca sólo el color). */
-function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
-  return (
-    <span className="cal-est" data-estado={estado}>
-      {estado === "espera" ? (
-        <>
-          <Hand size={14} strokeWidth={2} aria-hidden="true" />
-          {tr("estado.decision")}
-        </>
-      ) : estado === "corre" ? (
-        <>
-          <Girando size={14} strokeWidth={2} />
-          {tr("calientes.corriendo")}
-        </>
-      ) : (
-        <>
-          {estado === "reciente" ? <Clock size={14} aria-hidden="true" /> : <Zap size={14} strokeWidth={2} aria-hidden="true" />}
-          {pintor ? <Reloj pintor={pintor} /> : null}
-        </>
-      )}
-    </span>
-  );
-}
-
 type PropsIsla = {
   c: Caliente;
-  v?: Boceto | null;
-  nivel?: number;
   nombre: string;
   elegida: boolean;
   plegada: boolean;
@@ -335,71 +266,48 @@ type PropsIsla = {
   alAbrirWorker: (id: string) => void;
 };
 
-const Isla = memo(function Isla({ c, v = null, nivel, nombre, elegida, plegada, workerAbierto, cursor, alPlegar, alAbrirLider, alAbrirWorker }: PropsIsla) {
+const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cursor, alPlegar, alAbrirLider, alAbrirWorker }: PropsIsla) {
   useIdioma();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
   const pintor = useMemo(() => {
     if (c.estado === "reciente") return pintorReciente(l.actividad);
-    return c.estado === "tibia" && c.vence !== null ? pintorTibia(c.vence) : null;
+    return c.estado === "tibia" && c.vence !== null ? pintorMin(c.vence) : null;
   }, [c.estado, c.vence, l.actividad]);
   const enMarcha = c.estado === "corre";
   useEffect(() => {
     if (enMarcha) latir();
   }, [enMarcha]);
-  const compacta = v === "c" || (v === "a" && nivel === 3);
-  const vence = c.vence ?? (cacheAplica(l.modelo) ? l.cache_vence : null);
-  const r1 = (
-    <span className="cal-r1">
-      <span className="cal-tit-chat" data-titulo="">
-        {titulo}
-      </span>
-      {v === "b" && c.estado === "tibia" ? <EstadoCorto estado="tibia" vence={c.vence} /> : <Estado estado={c.estado} pintor={pintor} />}
-    </span>
-  );
-  const r2 = (
-    <span className="cal-r2">
-      {v === "b" ? null : <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />}
-      <span className="cal-proy">{nombre}</span>
-      {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
-      {l.remota ? (
-        <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
-          <IcCelular size={14} strokeWidth={1.8} aria-hidden />
-        </span>
-      ) : null}
-      {/* Tibio ya lo dice arriba, junto al estado. */}
-      {c.estado === "tibia" ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
-    </span>
-  );
+  // «Reciente» se cuenta desde la última actividad, no desde el caché: ahí no hay calor que mostrar.
+  const vence = venceDe(l.modelo, l.cache_vence);
   return (
-    <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado} data-nivel={nivel}>
-      {v === "b" ? <Calor vence={vence} ttl={l.cache_ttl_s} forma="brasa" /> : null}
-      <button type="button" className={elegida ? "cal-abrir isla-elegida" : "cal-abrir isla"} data-lider={l.id} data-compacta={compacta || undefined} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
-        {compacta ? (
-          <>
-            <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
+    <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
+      <Calor vence={vence} ttl={l.cache_ttl_s} forma="brasa" />
+      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
+        <span className="cal-logo-aro">
+          <Calor vence={vence} ttl={l.cache_ttl_s} forma="aro" />
+          <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
+        </span>
+        <span className="cal-cuerpo">
+          <span className="cal-r1">
             <span className="cal-tit-chat" data-titulo="">
               {titulo}
+              {elegida ? <MarcaAbierto /> : null}
             </span>
-            <EstadoCorto estado={c.estado} vence={c.vence} actividad={l.actividad} />
-          </>
-        ) : v === "b" ? (
-          <>
-            <span className="cal-logo-aro">
-              <Calor vence={vence} ttl={l.cache_ttl_s} forma="aro" />
-              <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
-            </span>
-            <span className="cal-cuerpo">
-              {r1}
-              {r2}
-            </span>
-          </>
-        ) : (
-          <>
-            {r1}
-            {r2}
-          </>
-        )}
+            <Estado estado={c.estado} pintor={pintor} />
+          </span>
+          <span className="cal-r2">
+            <span className="cal-proy">{nombre}</span>
+            {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
+            {l.remota ? (
+              <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
+                <IcCelular size={14} strokeWidth={1.8} aria-hidden />
+              </span>
+            ) : null}
+            {/* Tibio ya lo dice arriba, junto al estado. */}
+            {c.estado === "tibia" ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
+          </span>
+        </span>
       </button>
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
     </li>
@@ -458,7 +366,7 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: 
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} />
+        <DetalleWorker h={h} estado={it.estado} abierto={abierto} />
       </button>
       {acciones?.(it)}
     </li>

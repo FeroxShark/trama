@@ -110,32 +110,33 @@ export function sinSueltos(a: Arbol, sueltos: readonly Suelto[]): Arbol {
   return { ...a, carpetas: a.carpetas.map((c) => ({ ...c, ramas: sin(c.ramas), espera: sin(c.espera), dormidos: sin(c.dormidos) })) };
 }
 
-/** Los workers que el teclado recorre en el bloque: los de las islas que no están plegadas, en el orden en que se ven. */
+/** Una tarjeta del bloque: de un líder (con sus workers adentro) o de un chat suelto. */
+export type EntradaCaliente = { tipo: "lider"; c: Caliente } | { tipo: "suelto"; x: Suelto };
+
+const NIVEL = (e: EntradaCaliente) => (e.tipo === "suelto" ? (e.x.estado === "espera" ? 0 : 1) : RANGO[e.c.estado]);
+
+/**
+ * Los líderes y los chats sueltos en UNA lista, por urgencia: primero lo que te espera (el que espera hace más, primero; un suelto cuenta desde que
+ * arrancó), después lo que corre (lo último movido, primero) y al final lo tibio y reciente (el que se enfría antes, primero). Así un chat suelto
+ * que te necesita no queda abajo de todo, después de los tibios. Es el orden en que se ve el bloque y en el que lo recorre el teclado.
+ */
+export function entradasCalientes(items: readonly Caliente[], sueltos: readonly Suelto[]): EntradaCaliente[] {
+  const todo: EntradaCaliente[] = [...items.map((c): EntradaCaliente => ({ tipo: "lider", c })), ...sueltos.map((x): EntradaCaliente => ({ tipo: "suelto", x }))];
+  const id = (e: EntradaCaliente) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id);
+  const clave = (e: EntradaCaliente) => {
+    if (e.tipo === "suelto") return e.x.estado === "espera" ? e.x.item.h.inicio * 1000 : -e.x.item.h.inicio;
+    return e.c.estado === "espera" ? (e.c.lider.espera?.desde ?? 0) : e.c.estado === "corre" ? -e.c.lider.actividad : (e.c.vence ?? 0);
+  };
+  return todo.sort((a, b) => NIVEL(a) - NIVEL(b) || clave(a) - clave(b) || (id(a) < id(b) ? -1 : 1));
+}
+
+/** Los workers que el teclado recorre en el bloque: los de las tarjetas que no están plegadas y los chats sueltos, en el orden en que se ven. */
 export function workersRecorribles(calientes: readonly Caliente[], plegados: ReadonlySet<string>, sueltos: readonly Suelto[] = []): Item[] {
-  return [...calientes.flatMap((c) => (plegados.has(c.lider.id) ? [] : [...c.workers])), ...sueltos.map((s) => s.item)];
+  return entradasCalientes(calientes, sueltos).flatMap((e) => (e.tipo === "suelto" ? [e.x.item] : plegados.has(e.c.lider.id) ? [] : [...e.c.workers]));
 }
 
 /** Lo que le queda al caché, en horas y minutos enteros (`r` en segundos). */
 export function quedan(r: number): { h: number; m: number } {
   const m = Math.max(0, Math.floor(r / 60));
   return { h: Math.floor(m / 60), m: m % 60 };
-}
-
-/** Boceto A («por urgencia»): un chat del bloque, sea de un líder o suelto. */
-export type EntradaUrgencia = { tipo: "lider"; c: Caliente; nivel: 1 | 2 | 3 } | { tipo: "suelto"; x: Suelto; nivel: 1 | 2 };
-
-/**
- * Los líderes y los sueltos en UNA lista, por urgencia: primero lo que te espera (el que espera hace más, primero; el suelto cuenta desde que
- * arrancó), después lo que corre (lo último movido, primero) y al final lo tibio y reciente (el que se enfría antes, primero). Sin esto un
- * suelto que te necesita quedaba abajo de todo, después de los tibios.
- */
-export function mezclarPorUrgencia(items: readonly Caliente[], sueltos: readonly Suelto[]): EntradaUrgencia[] {
-  const todo: EntradaUrgencia[] = [
-    ...items.map((c): EntradaUrgencia => ({ tipo: "lider", c, nivel: c.estado === "espera" ? 1 : c.estado === "corre" ? 2 : 3 })),
-    ...sueltos.map((x): EntradaUrgencia => ({ tipo: "suelto", x, nivel: x.estado === "espera" ? 1 : 2 })),
-  ];
-  const id = (e: EntradaUrgencia) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id);
-  const clave = (e: EntradaUrgencia) =>
-    e.nivel === 1 ? (e.tipo === "lider" ? (e.c.lider.espera?.desde ?? 0) : e.x.item.h.inicio * 1000) : e.nivel === 2 ? -(e.tipo === "lider" ? e.c.lider.actividad : e.x.item.h.inicio) : e.tipo === "lider" ? (e.c.vence ?? 0) : 0;
-  return todo.sort((a, b) => a.nivel - b.nivel || clave(a) - clave(b) || (id(a) < id(b) ? -1 : 1));
 }

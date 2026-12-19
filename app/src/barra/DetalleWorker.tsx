@@ -1,4 +1,5 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
+import { MarcaAbierto } from "./MarcaAbierto";
 import { useMemo } from "react";
 import { Layers } from "lucide-react";
 import { tituloTarea } from "../../electron/titulo-tarea";
@@ -55,7 +56,8 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
   return { "data-tip": globoWorker(h, estado), onPointerEnter: actualizar, onFocus: actualizar };
 }
 
-export function DetalleWorker({ h, estado }: { h: Hilo; estado: Estado }) {
+/** `abierto`: es el chat que está abierto (en la lista de chats): lleva la pastilla «Abierto» junto al nombre. */
+export function DetalleWorker({ h, estado, abierto = false }: { h: Hilo; estado: Estado; abierto?: boolean }) {
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
   const cola = tipo === "cola";
@@ -69,7 +71,7 @@ export function DetalleWorker({ h, estado }: { h: Hilo; estado: Estado }) {
         {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
           compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
       </span>
-      <span className="dw-nombre" data-titulo="">{tituloDe(h)}</span>
+      <span className="dw-nombre" data-titulo="">{tituloDe(h)}{abierto ? <MarcaAbierto /> : null}</span>
       <span className="dw-datos">
         <span className={tipo === "trab" && compacta === null ? "sr-only" : "dw-estado"}>
           {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}

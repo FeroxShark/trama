@@ -72,8 +72,7 @@ const dentroDeVista = (y: number, h: number, v: VentanaLista) => y + h > v.arrib
  * Dos renders con las mismas claves y bloques producen la misma firma y no miden nada en el DOM.
  */
 export function entradasFirma(
-  calientes: readonly { lider: { id: string } }[],
-  sueltos: readonly { item: { h: { id: string } } }[],
+  calientes: readonly ({ tipo: "lider"; c: { lider: { id: string } } } | { tipo: "suelto"; x: { item: { h: { id: string } } } })[],
   entradasPlana: readonly EntradaPlana[],
   grupoPlegado?: (proyecto: string) => boolean,
 ): EntradaFirma[] {
@@ -84,8 +83,8 @@ export function entradasFirma(
     vistas.add(clave);
     out.push({ clave, bloque });
   };
-  for (const c of calientes) sumar(`l:${c.lider.id}`, "cal");
-  for (const x of sueltos) sumar(`s:${x.item.h.id}`, "cal");
+  // «Calientes» en el orden en que se ve (líderes y sueltos mezclados por urgencia: `entradasCalientes`).
+  for (const e of calientes) sumar(e.tipo === "lider" ? `l:${e.c.lider.id}` : `s:${e.x.item.h.id}`, "cal");
   const planas = grupoPlegado
     ? gruposPlanos(entradasPlana).flatMap((g) => (grupoPlegado(g.proyecto) ? [] : g.entradas))
     : entradasPlana;

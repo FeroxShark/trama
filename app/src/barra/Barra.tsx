@@ -25,7 +25,7 @@ import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Lo
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
-import { ARRANCANDO, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
+import { ARRANCANDO, CALIENTES_ABIERTO, CALIENTES_ABIERTO_ANTERIORES, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
 import { agregarAdjuntos } from "../hilo/adjuntos";
 import { fuentePaneles, type AccionRama } from "../datos/paneles";
 import { idioma, t as tr } from "../i18n";
@@ -137,7 +137,7 @@ import { armarTips, cancelarToqueLargo } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
-import { calientesDe, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
+import { calientesDe, entradasCalientes, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
 import { DeslizarChats } from "./deslizar-chats";
 import { contextoDeslizar, entradasFirma, firmaTexto } from "./deslizar-chats-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
@@ -948,7 +948,7 @@ export function Barra() {
   const grupoPlegado = porProyecto ? (p: string) => !verVigente && aperturas.get(claveGrupo(p)) === false : undefined;
   const manual = hayOrdenManual(nombres.orden) && !(porProyecto && plano);
   const ordenChats = useMemo(
-    () => entradasFirma(calientes, sueltos, plano ? entradasPlana : [], grupoPlegado),
+    () => entradasFirma(entradasCalientes(calientes, sueltos), plano ? entradasPlana : [], grupoPlegado),
     [calientes, sueltos, plano, entradasPlana, porProyecto, verVigente, aperturas],
   );
   const firmaChats = useMemo(() => firmaTexto(ordenChats), [ordenChats]);
@@ -1851,6 +1851,8 @@ export function Barra() {
     if (c === "lider-celular") setActiva(LIDER + (lideres.find((l) => l.remota)?.id ?? ""));
     if (c === "lider-muerto" || c === "lider-app-muerto") setActiva(LIDER + (lideres.find((l) => l.caido)?.id ?? ""));
     if (c === "maquinas-lider") setActiva(LIDER + (lideres.find((l) => l.maquina)?.id ?? ""));
+    // «Calientes»: el chat abierto (un tibio; con `abierto-anteriores`, uno frío de «Anteriores»), para ver cómo se marca.
+    if (c === "calientes" && !MODO.real) setActiva(LIDER + (MODO.variante === "abierto-anteriores" ? CALIENTES_ABIERTO_ANTERIORES : CALIENTES_ABIERTO));
     if (c === "arrancando") setActiva(ARRANCANDO.id);
     else if (c === "frenado") setActiva(FRENADO.id);
     else if (c === "worker-en-cola") setActiva(EN_COLA.id);

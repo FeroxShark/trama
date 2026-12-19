@@ -2,7 +2,7 @@
 // los workers de cada isla son los de su líder. Datos inventados; sin reloj de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calientesDe, estadoCaliente, mezclarPorUrgencia, quedan, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
+import { calientesDe, estadoCaliente, entradasCalientes, quedan, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, filasVisibles } from "../src/barra/arbol.ts";
 import { aRiel, filtrarArbol } from "../src/barra/riel-logica.ts";
 import { calorLider, proximoVencimiento } from "../src/barra/activas.ts";
@@ -241,7 +241,7 @@ test("quedan: horas y minutos enteros", () => {
   assert.deepEqual(quedan(-5), { h: 0, m: 0 });
 });
 
-test("boceto por urgencia: los sueltos se mezclan con los líderes por nivel (espera, corre, tibio) y no quedan al final", () => {
+test("los sueltos se mezclan con los líderes por urgencia (espera, corre, tibio) y no quedan al final", () => {
   const espera = L("e", { actividad: AHORA - 3 * MIN, pide: true, espera: { motivo: "pide", desde: (AHORA - 5 * MIN) * 1000 }, cache_vence: AHORA + 50 * MIN });
   const corre = L("r", { actividad: AHORA - 30, ocupado: true, cache_vence: AHORA + 40 * MIN });
   const tibio = L("t", { actividad: AHORA - 20 * MIN, cache_vence: AHORA + 20 * MIN });
@@ -250,7 +250,18 @@ test("boceto por urgencia: los sueltos se mezclan con los líderes por nivel (es
   const arbol = arbolDe([espera, corre, tibio, tibio2], hilos);
   const cal = calientesDe(arbol.carpetas, AHORA);
   const sueltos = sueltosCalientes(arbol.carpetas);
-  const orden = mezclarPorUrgencia(cal, sueltos);
+  const orden = entradasCalientes(cal, sueltos);
   // El suelto que espera hace 20 min va antes que el líder que espera hace 5; el que corre sigue al de ahora; lo tibio, por quién se enfría antes.
-  assert.deepEqual(orden.map((e) => [e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id, e.nivel]), [["s1", 1], ["e", 1], ["r", 2], ["s2", 2], ["u", 3], ["t", 3]]);
+  assert.deepEqual(orden.map((e) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id)), ["s1", "e", "r", "s2", "u", "t"]);
+});
+
+test("el teclado recorre los workers en el orden en que se ve el bloque: el suelto que te necesita va antes que los workers de un líder que corre", () => {
+  const r = L("r", { actividad: AHORA - 30, ocupado: true });
+  const hilos = [W("r1", r, "trabajando"), S("s1", "decision", "cauce", AHORA - 20 * MIN), S("s2", "trabajando", "atlas", AHORA - 2 * MIN)];
+  const arbol = arbolDe([r], hilos);
+  const cal = calientesDe(arbol.carpetas, AHORA);
+  const sueltos = sueltosCalientes(arbol.carpetas);
+  assert.deepEqual(workersRecorribles(cal, new Set(), sueltos).map(({ h }) => h.id), ["s1", "r1", "s2"]);
+  // Plegados los workers del líder, sólo quedan los sueltos, igual en su orden.
+  assert.deepEqual(workersRecorribles(cal, new Set(["r"]), sueltos).map(({ h }) => h.id), ["s1", "s2"]);
 });

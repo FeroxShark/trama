@@ -68,10 +68,9 @@ const mapaPos = (items: [string, number, number, "cal" | "ant"][]) =>
 const ordenDe = (items: [string, "cal" | "ant"][]): EntradaFirma[] => items.map(([clave, bloque]) => ({ clave, bloque }));
 
 test("entradasFirma y firmaTexto arman la clave por bloque, incluyendo sueltos y grupos plegados en «Por proyecto»", () => {
-  const cal = [{ lider: { id: "c1" } }];
-  const sueltos = [{ item: { h: { id: "s1" } } }];
+  const cal = [{ tipo: "lider" as const, c: { lider: { id: "c1" } } }, { tipo: "suelto" as const, x: { item: { h: { id: "s1" } } } }];
   const planas = [entradaLider("a1", "atlas"), entradaLider("b1", "brote"), entradaSuelto("s2", "atlas")];
-  const plana = entradasFirma(cal, sueltos, planas);
+  const plana = entradasFirma(cal, planas);
   assert.deepEqual(plana, [
     { clave: "l:c1", bloque: "cal" },
     { clave: "s:s1", bloque: "cal" },
@@ -82,7 +81,7 @@ test("entradasFirma y firmaTexto arman la clave por bloque, incluyendo sueltos y
   assert.equal(firmaTexto(plana), "cal:l:c1\ncal:s:s1\nant:l:a1\nant:l:b1\nant:s:s2");
 
   // En «Por proyecto» se agrupa por proyecto y un grupo plegado queda afuera de la firma.
-  const agrupada = entradasFirma(cal, [], planas, (p) => p === "brote");
+  const agrupada = entradasFirma(cal.slice(0, 1), planas, (p) => p === "brote");
   assert.deepEqual(agrupada, [
     { clave: "l:c1", bloque: "cal" },
     { clave: "l:a1", bloque: "ant" },

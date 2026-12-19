@@ -244,7 +244,7 @@
   height: 1.125rem;
 }
 
-/* --- Los chats calientes: tarjetas de radio 16 que van de orilla a orilla. */
+/* --- Los chats calientes: tarjetas que van de orilla a orilla. El chat abierto (la lista tapa el chat: es «acá estabas») lleva el mismo contorno de 2 px y la pastilla «Abierto» que en la PC. */
 .riel[data-celular] .calientes {
   gap: 0;
   margin-bottom: var(--esp-2);
@@ -274,20 +274,6 @@
 .riel[data-celular] .cal-isla > .cal-workers .cal-wbtn {
   padding-inline: var(--esp-3);
   border-radius: 0;
-}
-.riel[data-celular] .cal-isla[data-estado="espera"]:not(.cal-suelta),
-.riel[data-celular] .cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
-  border-inline-start: 1px solid var(--contorno-isla);
-}
-/* Elegida: la lista tapa el chat, así que es sólo «acá estabas»: el contorno y la negrita, sin fondo. */
-.riel[data-celular] .cal-isla:not(.cal-suelta):has(> .isla-elegida),
-.riel[data-celular] .cal-isla.cal-suelta > .cal-abrir.isla-elegida {
-  border-color: var(--ajustes-acento-borde);
-  background-color: var(--isla-relleno);
-}
-.riel[data-celular] .cal-wlista .cal-wbtn[data-activa] {
-  background-color: transparent;
-  box-shadow: inset 0.1875rem 0 0 var(--acento);
 }
 
 /* --- Anteriores: renglones sobre el fondo, sin caja; la línea arranca donde arranca el título. */

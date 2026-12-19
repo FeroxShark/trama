@@ -548,37 +548,16 @@ export const HILOS_ATENCION: RespuestaHilos = {
 };
 
 /**
- * La captura `calientes` (líderes con el caché caliente en la lista): cuatro líderes con el caché de Claude caliente, el que se enfría
- * primero arriba (ana-c7 con 8 min, cauce-e9 con 21, ana-a3 con 43 y te espera, inicio-k4 con 54), mezclados con uno frío, uno caído
- * con caché que todavía cuenta (no entra) y uno de Codex que entra por actividad reciente.
- */
-export const LIDERES_CALIENTES: Lider[] = [
-  deActivas("c7", "ana-c7", "atlas", { actividad: AHORA - 12 * MIN, cache_vence: AHORA + 8 * MIN + COLCHON }),
-  deActivas("e9", "cauce-e9", "cauce", { actividad: AHORA - 25 * MIN, cache_vence: AHORA + 21 * MIN + COLCHON, modelo: "claude-sonnet-5-5" }),
-  deActivas("a3", "ana-a3", "atlas", { actividad: AHORA - 40 * MIN, cache_vence: AHORA + 43 * MIN + COLCHON, espera: { motivo: "listo", desde: 3 } }),
-  deActivas("k4", "inicio-k4", "general", { actividad: AHORA - 6 * MIN, cache_vence: AHORA + 54 * MIN + COLCHON, modelo: "claude-fable-5-2", effort: "high" }),
-  deActivas("b2", "cauce-b2", "cauce", { actividad: AHORA - 5 * HORA, cache_vence: AHORA - 5 * MIN, modelo: "claude-sonnet-5-5" }),
-  deActivas("f1", "ana-f1", "atlas", { actividad: AHORA - 2 * HORA, cache_vence: AHORA - 5 * MIN }),
-  deActivas("d2", "ana-d2", "brote", { actividad: AHORA - 22 * MIN, cache_vence: AHORA + 30 * MIN + COLCHON, caido: "cerro", vivo: false }),
-  deActivas("x1", "ana-x1", "atlas", { actividad: AHORA - 3 * MIN, cache_vence: null, modelo: "codex:gpt-6.2-sol", effort: "high" }),
-];
-/** Los workers de `LIDERES_CALIENTES`: dos de ana-c7 corriendo (su rayito sigue a la vista) y uno terminado de cauce-e9. */
-export const HILOS_CALIENTES: RespuestaHilos = {
-  version: 1,
-  hilos: [
-    hilo({ id: "20261208-100101-91001", jefe: "ana-c7", jefe_id: "s-act-c7", proyecto: "atlas", tarea: "Medir el plan de cuotas", estado: "trabajando", inicio: AHORA - 1 * MIN, puesto: "1", ...cache(HORA, 8 * MIN) }),
-    hilo({ id: "20261208-100202-91002", jefe: "ana-c7", jefe_id: "s-act-c7", proyecto: "atlas", tarea: "Auditar los índices de la base", estado: "trabajando", inicio: AHORA - 4 * MIN, puesto: "2", ...cache(HORA, 8 * MIN) }),
-    hilo({ id: "20261208-100303-91003", jefe: "cauce-e9", jefe_id: "s-act-e9", proyecto: "cauce", tarea: "Encontrar el motivo del corte", estado: "listo", inicio: AHORA - 2 * HORA, duracion_s: 11 * MIN, rama: "pa/cauce/20261208-100303-91003", commits: 1, resultado: "Corte por timeout del proveedor." }),
-  ],
-};
-
-/**
- * Los bocetos de «Calientes» (`HILOS_VARIANTE=boceto` o `boceto-a|b|c` con la captura `calientes`): el mismo caso en todos. Un líder y un chat
- * suelto que te necesitan, dos que corren (uno con dos workers), tres tibios con 52, 18 y 3 minutos, uno reciente (Codex, sin caché) y
- * cinco fríos debajo para ver cuánto asoma la lista. Nombres inventados.
+ * La captura `calientes` (el bloque «Calientes» y la lista de abajo): un líder y un chat suelto que te necesitan, dos que corren (uno con dos
+ * workers), un worker suelto de Gemini corriendo (sin dato de caché: sin calor), tres tibios con 52, 18 y 3 minutos, uno reciente (Codex, sin
+ * caché) y cinco fríos debajo para ver cuánto asoma la lista. Nombres inventados. `CALIENTES_ABIERTO` es el chat abierto de la captura (un tibio)
+ * y, con `HILOS_VARIANTE=abierto-anteriores`, `CALIENTES_ABIERTO_ANTERIORES` (uno frío, en «Anteriores»). `HILOS_VARIANTE=letras`: sin logos, con
+ * las dos letras en el círculo.
  */
 const deB = (id: string) => ({ jefe: `nombre-${id}`, jefe_id: `s-act-${id}` });
-export const LIDERES_CALIENTES_BOCETO: Lider[] = [
+export const CALIENTES_ABIERTO = "s-act-q4";
+export const CALIENTES_ABIERTO_ANTERIORES = "s-act-f2";
+export const LIDERES_CALIENTES: Lider[] = [
   deActivas("q1", "revisar-cobros", "atlas", { actividad: AHORA - 9 * MIN, cache_vence: AHORA + 47 * MIN + COLCHON, pide: true, espera: { motivo: "pide", desde: (AHORA - 14 * MIN) * 1000 }, effort: "high" }),
   deActivas("q2", "migrar-envios", "atlas", { actividad: AHORA - 30, cache_vence: AHORA + 33 * MIN + COLCHON, ocupado: true, effort: "high" }),
   deActivas("q3", "panel-metricas", "brote", { actividad: AHORA - 20, cache_vence: AHORA + 41 * MIN + COLCHON, ocupado: true, modelo: "claude-sonnet-5-5" }),
@@ -592,13 +571,15 @@ export const LIDERES_CALIENTES_BOCETO: Lider[] = [
   deActivas("f4", "permiso-deploy", "cauce", { actividad: AHORA - 2 * HORA }),
   deActivas("f5", "arranque-frio", "atlas", { actividad: AHORA - 7 * HORA }),
 ];
-export const HILOS_CALIENTES_BOCETO: RespuestaHilos = {
+export const HILOS_CALIENTES: RespuestaHilos = {
   version: 1,
   hilos: [
     hilo({ id: "20261219-100101-92001", ...deB("q2"), jefe: "migrar-envios", proyecto: "atlas", tarea: "Mover los envíos al esquema nuevo", estado: "trabajando", inicio: AHORA - 6 * MIN, puesto: "1", ...cache(HORA, 33 * MIN) }),
     hilo({ id: "20261219-100202-92002", ...deB("q2"), jefe: "migrar-envios", proyecto: "atlas", tarea: "Probar la migración con datos reales", estado: "trabajando", inicio: AHORA - 2 * MIN, puesto: "2", ...cache(HORA, 33 * MIN) }),
     // Sin líder: lo lanzó el usuario desde la app y espera su decisión.
     hilo({ id: "20261219-100303-92003", origen: "app", proyecto: "cauce", tarea: "Texto del botón de pago", estado: "decision", inicio: AHORA - 22 * MIN, duracion_s: 9 * MIN, puesto: "3", rama: "pa/cauce/20261219-100303-92003", commits: 1, decision: "Cómo se llama el botón final:\n1. Pagar ahora\n2. Confirmar compra", resultado: "Falta elegir el texto del botón.", ...cache(HORA, 38 * MIN) }),
+    // Sin líder y de un motor sin dato de caché: corre, y no lleva calor.
+    hilo({ id: "20261219-100404-92004", origen: "app", proyecto: "brote", tarea: "Medir el brillo con udevadm en el panel", estado: "trabajando", modelo: "gemini-4-hydrogen-high", effort: "medium", inicio: AHORA - 40, puesto: "4" }),
   ],
 };
 

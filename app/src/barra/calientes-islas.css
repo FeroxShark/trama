@@ -1,6 +1,7 @@
-/* El bloque «Calientes» (Calientes.tsx), arriba de la lista de chats: una isla por chat, con sus workers adentro. Piel «Islas»: la isla es
-   `.isla` / `.isla-elegida` de index.css; acá sólo lo propio (el relleno, las filas y el estado). Sólo tokens de tokens.css.
-   Nada depende sólo del color: el estado lleva ícono y palabra, y la isla abierta, además, el título en negrita. Nada se mueve en bucle. */
+/* El bloque «Calientes» (Calientes.tsx), arriba de la lista de chats: una tarjeta por chat, con sus workers adentro. Sólo tokens de tokens.css.
+   Cada señal tiene su lengua y no se pisan: el ámbar es «te necesita» (canto y pastilla); el aro del logo y el tinte de la tarjeta son el
+   calor (lo que queda de caché, en el acento, y se apagan); la línea de arriba es «corriendo»; el chat abierto lleva el contorno de 2 px del
+   acento y la pastilla «Abierto». Nada depende sólo del color: el estado lleva ícono y palabra. Nada nuevo se mueve en bucle. */
 .calientes {
   display: flex;
   flex: none;
@@ -50,11 +51,11 @@
   min-width: 0;
 }
 .cal-isla > .cal-abrir {
-  display: flex;
+  display: grid;
   min-height: max(44px, 3.5rem);
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--esp-1);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--esp-3);
   width: 100%;
   min-width: 0;
   padding: var(--esp-2) var(--esp-3);
@@ -66,14 +67,6 @@
   cursor: pointer;
   transition: background-color var(--t-snappy);
 }
-@media (hover: hover) {
-  .cal-abrir.isla:hover {
-    background-color: color-mix(in srgb, var(--isla-relleno) 94%, var(--texto));
-  }
-  .cal-abrir.isla-elegida:hover {
-    background-color: color-mix(in srgb, var(--isla-elegida) 94%, var(--texto));
-  }
-}
 .cal-abrir:focus-visible,
 .cal-wtog:focus-visible,
 .cal-wbtn:focus-visible {
@@ -81,35 +74,91 @@
   outline-offset: -2px;
 }
 
-.cal-isla:not(.cal-suelta) {
+/* La tarjeta es el `li`, sea de un líder o de un chat suelto: ella recorta (la línea de «corriendo» nunca se sale de sus esquinas), pone el
+   fondo y el borde, y el botón de adentro va liso. `isolation` deja la brasa del calor detrás del texto. */
+.cal-isla {
   gap: 0;
+  isolation: isolate;
   overflow: clip;
   border: 1px solid var(--contorno-isla);
   border-radius: var(--radio-isla);
-  background: var(--isla-relleno);
+  background: var(--isla-relleno) var(--vidrio-grano);
   box-shadow: var(--isla-luz);
 }
-.cal-isla:not(.cal-suelta):has(> .isla-elegida) {
-  border-color: var(--isla-borde-activo);
-  background: var(--isla-elegida);
-}
-.cal-isla:not(.cal-suelta) > .cal-abrir {
+.cal-isla > .cal-abrir {
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 @media (hover: hover) {
-  .cal-isla:not(.cal-suelta) > .cal-abrir:is(.isla, .isla-elegida):hover {
+  .cal-isla > .cal-abrir:hover {
     background-color: color-mix(in srgb, var(--texto) 6%, transparent);
   }
+}
+/* El chat abierto: el contorno entero de 2 px del acento (el borde de 1 px más un anillo de 1 px adentro) y, en el título, la pastilla «Abierto».
+   Es lo único de la lista con un contorno sólido: ni el calor ni la espera ni «corriendo» lo usan. */
+.cal-isla:has(> .cal-abrir[aria-current="true"]) {
+  border-color: var(--acento);
+  box-shadow: var(--isla-luz), inset 0 0 0 1px var(--acento);
+}
+
+/* El calor: el aro del logo y la brasa de la tarjeta. Los pinta el reloj compartido (`--calor`, de 0 a 1, cada minuto: no redibuja nada). */
+.cal-logo-aro {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+}
+.cal-logo-aro .lp-proy {
+  width: 1.875rem;
+}
+.cal-aro {
+  position: absolute;
+  inset: 0;
+}
+.cal-aro svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.cal-aro-pista,
+.cal-aro-vivo {
+  fill: none;
+  stroke-width: 3;
+}
+.cal-aro-pista {
+  stroke: color-mix(in srgb, var(--texto) 16%, transparent);
+}
+.cal-aro-vivo {
+  stroke: color-mix(in srgb, var(--acento) calc(45% + var(--calor, 0) * 55%), var(--texto-3));
+  stroke-dasharray: calc(var(--calor, 0) * 100) 100;
+  stroke-linecap: round;
+}
+/* Sin dato de caché (otro motor, un chat suelto sin vencimiento) sólo queda la pista apagada: no hay calor que mostrar. */
+.cal-brasa {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--acento) calc(var(--calor, 0) * 13%), transparent);
+  pointer-events: none;
+}
+.cal-cuerpo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
 }
 
 /* Renglón 1: el título completo y, a la derecha, el estado con ícono y palabra. */
 .cal-r1 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-2);
+  gap: var(--esp-0-5) var(--esp-2);
   min-width: 0;
 }
 .cal-tit-chat {
@@ -120,11 +169,12 @@
   font-weight: 550;
   white-space: normal;
 }
-.isla-elegida .cal-tit-chat {
+.cal-abrir[aria-current="true"] .cal-tit-chat {
   font-weight: 700;
 }
 .cal-est {
   display: inline-flex;
+  margin-left: auto;
   flex: none;
   align-items: center;
   gap: var(--esp-1);
@@ -136,9 +186,14 @@
 .cal-est svg {
   flex: none;
 }
+/* Lo que te espera: la mano, la palabra y una pastilla ámbar. */
 .cal-est[data-estado="espera"] {
-  color: var(--aviso);
-  font-weight: 600;
+  padding: var(--esp-1) var(--esp-2-5);
+  border-radius: var(--r-cap);
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+  font-size: var(--letra-4);
+  font-weight: 650;
 }
 .cal-est[data-estado="corre"] {
   color: var(--texto-2);
@@ -153,9 +208,6 @@
   min-width: 0;
   color: var(--texto-3);
   font-size: var(--letra-4);
-}
-.cal-r2 .lp-proy {
-  width: clamp(20px, 1.375rem, 22px);
 }
 .cal-proy {
   flex: 0 1 auto;
@@ -291,8 +343,8 @@
   font-weight: 650;
 }
 .cal-wlista .cal-wbtn[data-activa] {
-  background-color: var(--isla-elegida);
-  box-shadow: inset 0 0 0 1px var(--isla-borde-activo);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--acento);
 }
 .cal-wlista .cal-wbtn[data-activa] .dw-nombre {
   font-weight: 700;
@@ -369,16 +421,12 @@
   }
 }
 
-.cal-isla:not(.cal-suelta),
-.cal-isla:not(.cal-suelta):has(> .isla-elegida),
-.cal-suelta > .cal-abrir {
-  background-image: var(--vidrio-grano);
-}
-
 /* El reflejo viaja por el canto superior. La tarjeta y su contenido quedan quietos. */
 .cal-isla[data-en-marcha] {
   position: relative;
 }
+/* La tarjeta (`overflow: clip` + su radio) recorta el reflejo: al ir y venir por el canto sale por la orilla de la tarjeta y no asoma por las
+   esquinas redondeadas. El chat suelto antes no recortaba y la línea llegaba al borde de la pantalla. */
 .cal-isla[data-en-marcha]::after {
   position: absolute;
   top: 0;
@@ -393,7 +441,7 @@
   pointer-events: none;
 }
 @media (hover: hover) {
-  .cal-isla > .cal-abrir:is(.isla, .isla-elegida):hover {
+  .cal-isla > .cal-abrir:hover {
     box-shadow: inset 0 0 0 var(--esp-0-5) var(--vivo-respuesta);
   }
 }
@@ -403,8 +451,7 @@
   }
 }
 
-/* La mano y el texto de espera siguen en la tarjeta; el canto los vincula con la mesa del chat. */
-.cal-isla[data-estado="espera"]:not(.cal-suelta),
-.cal-isla[data-estado="espera"].cal-suelta > .cal-abrir {
-  border-inline-start: var(--esp-0-5) solid var(--turno-guia);
+/* Lo que te espera: el canto ámbar de 4 px, además de la mano y la palabra. Es el único canto de color de la lista. */
+.cal-isla[data-estado="espera"] {
+  border-inline-start: 0.25rem solid var(--aviso);
 }
