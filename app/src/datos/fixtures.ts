@@ -573,6 +573,36 @@ export const HILOS_CALIENTES: RespuestaHilos = {
 };
 
 /**
+ * Los bocetos de «Calientes» (`HILOS_VARIANTE=boceto` o `boceto-a|b|c` con la captura `calientes`): el mismo caso en todos. Un líder y un chat
+ * suelto que te necesitan, dos que corren (uno con dos workers), tres tibios con 52, 18 y 3 minutos, uno reciente (Codex, sin caché) y
+ * cinco fríos debajo para ver cuánto asoma la lista. Nombres inventados.
+ */
+const deB = (id: string) => ({ jefe: `nombre-${id}`, jefe_id: `s-act-${id}` });
+export const LIDERES_CALIENTES_BOCETO: Lider[] = [
+  deActivas("q1", "revisar-cobros", "atlas", { actividad: AHORA - 9 * MIN, cache_vence: AHORA + 47 * MIN + COLCHON, pide: true, espera: { motivo: "pide", desde: (AHORA - 14 * MIN) * 1000 }, effort: "high" }),
+  deActivas("q2", "migrar-envios", "atlas", { actividad: AHORA - 30, cache_vence: AHORA + 33 * MIN + COLCHON, ocupado: true, effort: "high" }),
+  deActivas("q3", "panel-metricas", "brote", { actividad: AHORA - 20, cache_vence: AHORA + 41 * MIN + COLCHON, ocupado: true, modelo: "claude-sonnet-5-5" }),
+  deActivas("q4", "docs-api", "cauce", { actividad: AHORA - 8 * MIN, cache_vence: AHORA + 52 * MIN + COLCHON, modelo: "claude-fable-5-2", effort: "high" }),
+  deActivas("q5", "reintentos-pagos", "cauce", { actividad: AHORA - 42 * MIN, cache_vence: AHORA + 18 * MIN + COLCHON, modelo: "claude-sonnet-5-5" }),
+  deActivas("q6", "tests-webhook", "brote", { actividad: AHORA - 57 * MIN, cache_vence: AHORA + 3 * MIN + COLCHON }),
+  deActivas("q7", "limpiar-colas", "atlas", { actividad: AHORA - 4 * MIN, cache_vence: null, modelo: "codex:gpt-6.2-sol", effort: "high" }),
+  deActivas("f1", "calendario-riego", "brote", { actividad: AHORA - 3 * HORA }),
+  deActivas("f2", "indices-stock", "atlas", { actividad: AHORA - 90 * MIN }),
+  deActivas("f3", "refactor-config", "brote", { actividad: AHORA - 5 * HORA }),
+  deActivas("f4", "permiso-deploy", "cauce", { actividad: AHORA - 2 * HORA }),
+  deActivas("f5", "arranque-frio", "atlas", { actividad: AHORA - 7 * HORA }),
+];
+export const HILOS_CALIENTES_BOCETO: RespuestaHilos = {
+  version: 1,
+  hilos: [
+    hilo({ id: "20261219-100101-92001", ...deB("q2"), jefe: "migrar-envios", proyecto: "atlas", tarea: "Mover los envíos al esquema nuevo", estado: "trabajando", inicio: AHORA - 6 * MIN, puesto: "1", ...cache(HORA, 33 * MIN) }),
+    hilo({ id: "20261219-100202-92002", ...deB("q2"), jefe: "migrar-envios", proyecto: "atlas", tarea: "Probar la migración con datos reales", estado: "trabajando", inicio: AHORA - 2 * MIN, puesto: "2", ...cache(HORA, 33 * MIN) }),
+    // Sin líder: lo lanzó el usuario desde la app y espera su decisión.
+    hilo({ id: "20261219-100303-92003", origen: "app", proyecto: "cauce", tarea: "Texto del botón de pago", estado: "decision", inicio: AHORA - 22 * MIN, duracion_s: 9 * MIN, puesto: "3", rama: "pa/cauce/20261219-100303-92003", commits: 1, decision: "Cómo se llama el botón final:\n1. Pagar ahora\n2. Confirmar compra", resultado: "Falta elegir el texto del botón.", ...cache(HORA, 38 * MIN) }),
+  ],
+};
+
+/**
  * La captura `riel-pulido`: la barra con mucho encima. Varios líderes en varios proyectos, trabajo en curso, lo que pide atención y una
  * montaña de terminados (37 "Actualizá tu rama" lanzados sin líder) que tienen que quedar plegados. `HILOS_VARIANTE=calma`: nada corre.
  */
