@@ -4,6 +4,7 @@
 // plugin, codex y su login, dsh, el servidor de Ollama) son de la etapa 10: entran por `Motores`.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { esAgyIgnorado } from "../../agy-modelos.ts";
 import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
@@ -651,10 +652,10 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   if (l.lanza && esGemini(l.modelo)) {
     const modeloMin = l.modelo.toLowerCase();
     if (!calza(GEMINI_MODELOS, modeloMin)) {
-      // el catálogo de agy cambia con la cuenta, la región y la versión: vale lo que el agy de esta cuenta ofrece (reparto --agy-modelos), pero Gemini sólo entra si está en GEMINI_MODELOS
+      // el catálogo de agy cambia con la cuenta, la región y la versión: vale lo que el agy de esta cuenta ofrece (reparto --agy-modelos), también un Gemini nuevo que reparto ya puede elegir. Flash y Orchestrator no
       const cuentaAgy = l.cuentaUsada && !["claude", "google", "chatgpt"].includes(l.cuentaUsada) ? l.cuentaUsada : undefined;
-      let ofrecidos = !modeloMin.startsWith("gemini-") ? ((await deps.reparto.agyModelos?.({ cuenta: cuentaAgy })) ?? []) : [];
-      if (modeloMin.startsWith("gemini-") || !ofrecidos.includes(modeloMin)) {
+      let ofrecidos = ((await deps.reparto.agyModelos?.({ cuenta: cuentaAgy })) ?? []).filter((m) => !esAgyIgnorado(m));
+      if (!ofrecidos.includes(modeloMin)) {
         // sin ninguno fuera de los conocidos (sin agy o sin sesión, reparto devuelve los de siempre) la lista no dice nada nuevo
         if (ofrecidos.every((m) => calza(GEMINI_MODELOS, m))) ofrecidos = [];
         corta(

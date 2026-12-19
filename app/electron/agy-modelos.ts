@@ -3,6 +3,9 @@
 const RE_AGY_ID = /^[a-z0-9][a-z0-9._-]*$/i;
 const RE_AGY_FAMILIA = /^(?:gemini|claude|gpt)/i;
 
+/** Los de agy que Trama no usa nunca aunque la cuenta los ofrezca (Flash y Orchestrator): reparto no los elige y `pa -m` no los lanza. */
+export const esAgyIgnorado = (id: string) => /^gemini-(?:[\d.]+-flash|pro-orchestrator)(?:-|$)/i.test(id);
+
 /** El id probable de un nombre de `agy models` que vino sin id ('Claude Sonnet 4.6 (Thinking)' → claude-sonnet-4-6-thinking; 'Gemini 4 Hydrogen (High)' →
  *  gemini-4-hydrogen-high): minúsculas, lo que no es letra ni número pasa a '-', y el punto de una versión de Claude pasa a '-' (los ids de Claude llevan 5-5). */
 export function agyIdDeNombre(nombre: unknown): string {

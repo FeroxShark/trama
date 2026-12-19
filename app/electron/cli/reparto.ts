@@ -7,7 +7,7 @@
 //   sobre `<archivo>.lock`; el archivo de datos y su reemplazo atómico son los mismos.
 // - bin/cuentas no se importa: `listaCuentas` repite su `cargar()` (cuentas.json) y `entornoCuenta` su `entorno()`.
 // - Un float entero que el dueño escribe en modelos.json con "calidad_unidades": "aa" (p. ej. 50.0) sale como 50 en el JSON.
-import { agyIdDeNombre, agyParsearModelos } from "../agy-modelos.ts";
+import { agyIdDeNombre, agyParsearModelos, esAgyIgnorado } from "../agy-modelos.ts";
 export { agyIdDeNombre, agyParsearModelos };
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -285,7 +285,7 @@ const FAMILIAS_BASE: Familia[] = [
   ["gemini-4-argon", "argon", "Gemini 4 Argon", "google", "gemini-4-argon", "gemini-4-argon", EFFORTS_AGY],
   ["gemini-4-hydrogen", "hydrogen", "Gemini 4 Hydrogen", "google", "gemini", "gemini-4-hydrogen", EFFORTS_HYDROGEN],
 ];
-function familiasTodas(): Familia[] {
+export function familiasTodas(): Familia[] {
   return [...FAMILIAS_BASE, ...filasCodex()];
 }
 function familiasRespaldoAA(): Familia[] {
@@ -3814,7 +3814,6 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   }
   // Familias nuevas que lista `agy models` y FAMILIAS_BASE no conoce (incluidos Gemini nuevos, salvo Flash y Orchestrator): se agrupan por
   // base con sus efforts, entran en su grupo de cupo y toman calidad/costo de AA (o quedan visibles como estimadas, fuera de código).
-  const esAgyIgnorado = (id: string) => /^gemini-(?:[\d.]+-flash|pro-orchestrator)(?:-|$)/i.test(id);
   const familiaAgyNueva = (baseAgy: string, mid: string): string => {
     const f = familiaDe(mid);
     if (f) return f;

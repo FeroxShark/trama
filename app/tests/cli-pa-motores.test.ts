@@ -51,7 +51,7 @@ for (const [m, f, flags] of RECHAZOS) {
     assert.equal(a.pasos[0]!.rc, 2);
     // El bash congelado tampoco lista xhigh en el catálogo de Codex.
     const normCodex = (s: string) => s.replace(/codex:\{[^}]+\}-\{low,medium,high(?:,xhigh)?\}/, "codex:{<lista>}-{low,medium,high}");
-    const stderrBash = normCodex(a.pasos[0]!.stderr.trim().split("\n").pop()!.replace("gemini-{4-argon,3.8-flash}-{low,medium,high}", "gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh}").replace("en pa: gemini-4-argon", "en pa: gemini-4-neon-{low,medium,high,xhigh}, gemini-4-argon")); // Neon sólo en el TS: el bash está congelado
+    const stderrBash = normCodex(a.pasos[0]!.stderr.trim().split("\n").pop()!.replace("gemini-{4-argon,3.8-flash}-{low,medium,high}", "gemini-4-argon-{low,medium,high}, gemini-4-hydrogen-{low,medium,high,xhigh}").replace("en pa: gemini-4-argon", "en pa: gemini-4-neon-{low,medium,high,xhigh}, gemini-helium-{low,medium,high,xhigh}, gemini-4-argon")); // Neon y Helium sólo en el TS: el bash está congelado
     assert.equal(stderrBash, normCodex(v.error));
   });
 }

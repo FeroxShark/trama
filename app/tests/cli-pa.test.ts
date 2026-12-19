@@ -17,9 +17,12 @@ import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { Modelos, problemaModelos } from "../electron/cli/pa/modelos.ts";
 import { chequearAgy } from "../electron/cli/pa/motores/chequeo.ts";
 import { correrLista, escanear, opcionesIniciales, parsearOpciones, partirLista } from "../electron/cli/pa/opciones.ts";
-import type { Llamada } from "../electron/cli/pa/politica.ts";
+import { geminiEquivalente as equivalenteDeMotores, validarOtroMotor } from "../electron/cli/pa/motores/modelos.ts";
+import { geminiEquivalente, type Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { resolverRubrica } from "../electron/cli/pa/rubrica.ts";
+import { familiasTodas } from "../electron/cli/reparto.ts";
+import { GEMINI } from "../electron/modelos-tipos.ts";
 
 const PA_BASH = path.join(import.meta.dirname, "..", "..", "motor", "bin", "pa");
 
@@ -552,6 +555,60 @@ test("política: agy que no va cae a su equivalente Claude; --seguir retoma el m
   assert.equal(s.l?.modelo, "claude-opus-5-5");
   assert.equal(s.l?.esfuerzo, "xhigh");
   assert.equal(s.l?.cuentaSeguir, "claude");
+});
+
+/** Los ids de agy que `reparto` arma con su tabla (base + esfuerzo). */
+const agyDeReparto = () => familiasTodas().filter((f) => f[3] === "google").flatMap(([base, , , , , , efs]) => (efs ?? []).map((e) => `${base}-${e}`));
+
+test("todo modelo de agy que está en Ajustes o que reparto puede elegir se lanza con -m y tiene equivalente Claude", async () => {
+  const ids = [...new Set([...GEMINI, ...agyDeReparto()])];
+  assert.ok(ids.includes("gemini-helium-high"));
+  const d = sandbox({ PA_REPARTO: "0" });
+  for (const m of ids) {
+    const r = await pa(["demo", "-m", m, "x"], d.env, { motores: { chequearGemini: async () => "" } });
+    assert.equal(r.rc, 0, `${m}: ${r.e}`);
+    assert.deepEqual([r.l?.motor, r.l?.modelo], ["agy", m]);
+    const v = validarOtroMotor(m);
+    assert.ok(v?.ok, m);
+    assert.match(equivalenteDeMotores(m), /^claude-\S+ (low|medium|high|xhigh)$/, m);
+    assert.deepEqual(geminiEquivalente(m), equivalenteDeMotores(m).split(" "), m);
+    assert.equal(problemaModelos({ version: 1, workers: { default: { modelo: m } } }), "", m);
+  }
+  // y al revés: un Gemini de Ajustes que reparto no conoce nunca se elegiría solo
+  assert.deepEqual(GEMINI.filter((m) => !agyDeReparto().includes(m)), []);
+});
+
+test("los demás modelos de la tabla de reparto (Claude y ChatGPT) también se lanzan con -m", async () => {
+  const d = sandbox({ PA_REPARTO: "0" });
+  for (const [base, , , prov, , , efs] of familiasTodas().filter((f) => f[3] !== "google")) {
+    for (const m of prov === "openai" ? (efs ?? []).map((e) => `${base}-${e}`) : [base]) {
+      const r = await pa(["demo", "-m", m, "x"], d.env, { motores: { chequearCodex: async () => "" } });
+      assert.equal(r.rc, 0, `${m}: ${r.e}`);
+    }
+  }
+});
+
+test("un Gemini nuevo que ofrece el agy de la cuenta se lanza (reparto ya lo puede elegir); Flash y lo que no se ofrece, no", async () => {
+  const d = sandbox({ PA_REPARTO: "0" });
+  const rep = { ...repartoFalso(), agyModelos: async () => ["gemini-5-krypton-high", "gemini-3.8-flash-high"] };
+  const correr = (m: string) => pa(["demo", "-m", m, "x"], d.env, { reparto: () => rep, motores: { chequearGemini: async () => "" } });
+  const r = await correr("gemini-5-krypton-high");
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "gemini-5-krypton-high");
+  for (const m of ["gemini-3.8-flash-high", "gemini-5-xenon-high"]) {
+    const no = await correr(m);
+    assert.equal(no.rc, 2, m);
+    assert.match(no.e, /gemini-helium-\{low,medium,high,xhigh\}/);
+  }
+});
+
+test("«helium» en excluir y en efforts_permitidos de modelos.json también rige en pa", () => {
+  const d = sandbox();
+  const f = path.join(d.raiz, "modelos.json");
+  writeFileSync(f, JSON.stringify({ version: 1, excluir: ["helium"], efforts_permitidos: { helium: ["high"] } }));
+  const m = new Modelos({ ...d.env, TRAMA_MODELOS: f }, captura());
+  assert.equal(m.excluidoPor("gemini-helium-high"), "helium");
+  assert.equal(m.effortApagado("gemini-helium-low", "low"), "high");
 });
 
 test("política: Fable no tiene veto (sólo effort max pide --ok-dueno) y --seguir lo retoma", async () => {
