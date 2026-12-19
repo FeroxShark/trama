@@ -233,7 +233,14 @@ async function medir(a) {
   });
   await espera(150);
   const png = await a.captura();
-  await a.en(() => document.getElementById("sin-letras").remove());
+  await a.en(() => {
+    const s = document.getElementById("sin-letras");
+    // Al devolver el color, todavía se desactivan las transiciones: de otro modo la siguiente
+    // medición puede tomar las letras a medio camino desde transparent.
+    s.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}";
+    void document.body.offsetWidth;
+    s.remove();
+  });
   const px = execFileSync("magick", ["png:-", "-depth", "8", "rgb:-"], { input: png, maxBuffer: 1 << 28 });
   const W = ANCHO * 2;
   const mal = new Map();
