@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { suscribirAbrirNota, type NotaCompactar } from "./nota-compactar.ts";
 import { Texto } from "./Texto";
+import { MODO } from "../modo";
 
 function textoResumen(secciones: number, palabras: number): string {
   const pal = palabras === 1 ? t("nota.unaPalabra") : t("nota.palabras", { n: palabras });
@@ -17,7 +18,7 @@ function textoResumen(secciones: number, palabras: number): string {
 
 export function TarjetaNota({ nota, turnoKey }: { nota: NotaCompactar; turnoKey: string }) {
   useIdioma();
-  const [abierta, setAbierta] = useState(false);
+  const [abierta, setAbierta] = useState(MODO.captura === "contexto-panel" && MODO.variante === "portada-compactado");
 
   useEffect(() => {
     if (!nota.cerrada) return;

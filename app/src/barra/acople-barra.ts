@@ -24,6 +24,9 @@ export type ParamsInicialAcople = {
 
 export function acopleInicialBarra(p: ParamsInicialAcople): Acople {
   if (p.datosFijos) {
+    // Portada pública: columna única en la foto y sólo Contexto junto al chat en el GIF.
+    if (p.variante === "portada-hero") return cerrar(acopleDeFabrica(), "mision");
+    if (p.variante?.startsWith("portada-")) return cerrar(cerrar(cerrar(acopleClasico(), "chats"), "cupo"), "tablero");
     // De fábrica (columna única de 416 px y «Misión»): su captura, la de Privado y «normal»; las demás siguen con los paneles sueltos para
     // no cambiarles el lugar.
     const conMision = p.variante === "real" || p.captura === "mision" || p.captura === "privado" || p.captura === "normal";

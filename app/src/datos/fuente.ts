@@ -37,6 +37,7 @@ import { cambioDe, vistaDe, type CambioPasos, type VistaPasos } from "./pasos";
 import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type VarianteHilo } from "./pasos-fixture";
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
+import { actividadPortada, charlaPortada, HILOS_PORTADA, LIDERES_PORTADA, portada, PROYECTOS_PORTADA, SID_PORTADA, tokensPortada, USO_PORTADA } from "./fixtures-portada";
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
@@ -755,7 +756,7 @@ const ponerProgramados = (e: EstadoProgramados) => {
 };
 
 const leidosFijos: Leidos = {};
-const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], orden: { carpetas: [], lideres: {} } };
+const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], orden: { carpetas: portada ? PROYECTOS_PORTADA : [], lideres: {} } };
 
 // Los líderes con fixtures: la charla vive en memoria y la respuesta llega por
 // pedacitos, como el stream de `claude`.
@@ -765,7 +766,7 @@ const oyentesLider = new Set<(sid: string, e: EventoLider) => void>();
  * se arma al montar la barra y quien dibuja la conversación (`hilo/vivo.ts`) recién escucha cuando abre el chat: sin esto la tarjeta
  * de actividad nunca llegaba a dibujarse. El stream real del main no pasa por acá.
  */
-const escenaEmitida: Array<[string, EventoLider]> = [];
+const escenaEmitida: Array<[string, EventoLider]> = portada ? actividadPortada().map((e) => [SID_PORTADA, e]) : [];
 // La cola puede llegar antes de que se monte el chat. Al suscribirse pide el estado inicial, como en el motor.
 let colaDeEscena: AvisoCola | undefined;
 // La captura `lider-muerto`: un líder que mataron, con su worker colgando; retomado, pasa a ser de la app.
@@ -900,6 +901,7 @@ const conAvisoCambio = (r: RespuestaLideres): RespuestaLideres => {
   };
 };
 const lideresBase = (): RespuestaLideres =>
+  portada ? LIDERES_PORTADA :
   MODO.real
     ? (MODO.captura === "calientes" ? LIDERES_REAL_CALIENTES : LIDERES_REAL)
     :
@@ -1026,7 +1028,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = portada ? charlaPortada(sid) : MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-listas" ? charlaListas(sid) : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1569,6 +1571,7 @@ export const planDiaValido = (x: unknown): EstadoPlanDia => {
 };
 
 const usoFixture = (): Uso => {
+  if (portada) return USO_PORTADA;
   if (capturaCupoGoogle && "suscripciones" in USO_GOOGLE) {
     const vuelve = new Date();
     vuelve.setHours(18, 44, 0, 0);
@@ -1598,6 +1601,7 @@ const usoFixture = (): Uso => {
 };
 
 function usoFijo(sid: string): Tokens {
+  if (portada) return { input_tokens: tokensPortada };
   const leida = MODO.captura === "contexto-75" || MODO.captura === "contexto-abierto" ? 148_300 : MODO.captura === "contexto-95" ? 188_420 : 58_640;
   return { input_tokens: 12, cache_creation_input_tokens: 1_688, cache_read_input_tokens: leida + (crecido.get(sid) ?? 0), output_tokens: 642 };
 }
@@ -2213,6 +2217,7 @@ const fija: Fuente = {
     return null;
   },
   async hilos() {
+    if (portada) return HILOS_PORTADA;
     return MODO.real
       ? (MODO.captura === "calientes" ? HILOS_REAL_CALIENTES : MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
       : MODO.captura === "activas"
@@ -2276,10 +2281,10 @@ const fija: Fuente = {
     await espera(300);
   },
   async iconos() {
-    return MODO.real ? ICONOS_REAL : ICONOS;
+    return portada ? {} : MODO.real ? ICONOS_REAL : ICONOS;
   },
   async titulos() {
-    return MODO.real ? {} : TITULOS;
+    return portada || MODO.real ? {} : TITULOS;
   },
   async cerrar(h) {
     await espera(350);
@@ -2333,12 +2338,14 @@ const fija: Fuente = {
     return () => {};
   },
   async carpetas() {
+    if (portada) return PROYECTOS_PORTADA;
     if (MODO.real) return PROYECTOS_REAL;
     // Los de los hilos y otros del registry inventado: la lista de "Mover a proyecto…" larga, con su buscador.
     const otros = ["boceto", "campo", "delta", "ensayo", "faro", "grano", "huerta", "isla"];
     return [...new Set([...HILOS.hilos.map((h) => h.proyecto), ...otros])].sort();
   },
   async slugsPorNombre() {
+    if (portada) return Object.fromEntries(PROYECTOS_PORTADA.map((p) => [p, p]));
     if (MODO.real) return Object.fromEntries(PROYECTOS_REAL.map((p) => [p, p]));
     return Object.fromEntries(HILOS.hilos.filter((h) => h.proyecto !== GENERAL).map((h) => [h.proyecto, h.proyecto]));
   },
@@ -2617,10 +2624,10 @@ const fija: Fuente = {
   },
   async liderCerrar() {},
   async claudeCodeListar() {
-    return MODO.real ? [] : claudeCodeFijas();
+    return portada || MODO.real ? [] : claudeCodeFijas();
   },
   async historialChats() {
-    return MODO.real ? [] : historialFijo().filter((c) => !borradosFijos.has(c.sid));
+    return portada || MODO.real ? [] : historialFijo().filter((c) => !borradosFijos.has(c.sid));
   },
   async historialBorrar(sid) {
     if (/en-curso/.test(sid)) return { ok: false, motivo: "enCurso" };
