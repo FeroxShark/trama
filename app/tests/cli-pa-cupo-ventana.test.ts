@@ -101,12 +101,13 @@ test("sin `espera` (la 5 h vuelve en más de 2 h: reparto ya eligió otro) pa si
 
 test("-m claude-* con la semanal llena que vuelve en 1 h espera (75 en primer plano); con 3 días avisa como siempre", async () => {
   const d = sandbox();
+  // Entre las 23 y las 24 «en 1 h» ya es mañana y la hora sale con el día adelante («dom 00:14»): por eso el `(?:\S+ )?`.
   const pronto = en(1);
   const fila = (vuelve: string, ventana = "7d") => ({ modelos: [{ id: "claude-opus-5-5", cupo_libre: 0.01, vuelve, ventanas: [{ id: "5h", libre: ventana === "5h" ? 0.01 : 0.6, vuelve: ventana === "5h" ? vuelve : en(3) }, { id: "7d", libre: ventana === "7d" ? 0.01 : 0.5, vuelve: ventana === "7d" ? vuelve : en(80) }] }] });
   const alt = { modelo: "gemini-4-neon-high", effort: "", motivo: "x" };
   const r = await pa(["demo", "-m", "claude-opus-5-5", TAREA], d.env, repartoFalso({ tabla: fila(pronto), elegir: alt }));
   assert.equal(r.rc, 75, r.e);
-  assert.match(r.e, new RegExp(`pa: claude-opus-5-5: semanal llena: vuelve ${hm(pronto)}\\. No lanzo: con --async queda en cola`));
+  assert.match(r.e, new RegExp(`pa: claude-opus-5-5: semanal llena: vuelve (?:\\S+ )?${hm(pronto)}\\. No lanzo: con --async queda en cola`));
   const lejos = await pa(["demo", "-m", "claude-opus-5-5", TAREA], d.env, repartoFalso({ tabla: fila(en(72)), elegir: alt }));
   assert.equal(lejos.rc, 0, lejos.e);
   assert.match(lejos.e, /claude-opus-5-5 no tiene cupo ahora \(vuelve .*\)\. Alternativa que sugiere reparto para codigo-acotado: -m gemini-4-neon-high/);
@@ -114,7 +115,7 @@ test("-m claude-* con la semanal llena que vuelve en 1 h espera (75 en primer pl
   const filaG = (ventana: string) => ({ modelos: [{ ...fila(pronto, ventana).modelos[0], id: "gemini-4-neon-high" }] });
   const g5 = await pa(["demo", "-m", "gemini-4-neon-high", TAREA], d.env, repartoFalso({ tabla: filaG("5h"), elegir: alt }));
   assert.equal(g5.rc, 75, g5.e);
-  assert.match(g5.e, new RegExp(`gemini-4-neon-high: 5 h llena: vuelve ${hm(pronto)}`));
+  assert.match(g5.e, new RegExp(`gemini-4-neon-high: 5 h llena: vuelve (?:\\S+ )?${hm(pronto)}`));
   const g7 = await pa(["demo", "-m", "gemini-4-neon-high", TAREA], d.env, repartoFalso({ tabla: filaG("7d"), elegir: alt }));
   assert.doesNotMatch(g7.e, /No lanzo: con --async queda en cola/);
 });
