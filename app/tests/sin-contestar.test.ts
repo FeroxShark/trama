@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, origenDe,
-  textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
+  pideRespuesta, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
 } from "../electron/sin-contestar.ts";
 import { tareasDeFondo } from "../src/hilo/fondo-logica.ts";
 
@@ -81,6 +81,67 @@ test("avisa a los 30 minutos, una sola vez, con el texto plano", async () => {
   assert.equal(m.enviados.length, 1);
 });
 
+test("detecta pedidos en español e inglés, fuera de texto citado o código", () => {
+  const casos: [string, boolean][] = [
+    ["Ya quedó listo. Las pruebas pasaron.", false],
+    ["Todo listo. ¿Lo publicamos?", true],
+    ["¿Cuál preferís?\n\nLas dos variantes están preparadas.", true],
+    ["1. ¿De qué color?\n2. ¿Con qué tamaño?", true],
+    ["Corré esto: `! sudo servicio iniciar`", true],
+    ["`! sudo servicio iniciar`", true],
+    ["```sh\n! sudo servicio iniciar\n```", true],
+    ["El enlace es [éste](https://ejemplo.test/?a=2).", false],
+    ["La dirección es https://ejemplo.test/?a=2", false],
+    ["El valor es `a ? b : c`.", false],
+    ["```js\nconfirm('Listo?')\n```", false],
+    ["~~~js\nconst b = a ? b : c;\n~~~", false],
+    ["Ejemplo:\n\n    const b = a ? b : c;", false],
+    ["El texto original decía «¿Seguimos?» y quedó corregido.", false],
+    ['La etiqueta decía "Can you confirm?" y ya la cambié.', false],
+    ["No hace falta que me confirmes nada.", false],
+    ["No necesito que contestes. Ya quedó listo.", false],
+    ["No hace falta que contestes, pero decime el color.", true],
+    ["Elegí la variante.", true],
+    ["Necesito que me pases el archivo.", true],
+    ["Me falta que apruebes el cambio.", true],
+    ["El proceso espera tu confirmación.", true],
+    ["Confirmá.", true],
+    ["The report is ready. All checks passed.", false],
+    ["Please note that the report is ready.", false],
+    ["Should we proceed?", true],
+    ["Please confirm the date.", true],
+    ["Run this command.", true],
+    ["Let me know which option works.", true],
+    ["I need you to send the file.", true],
+    ["I'm waiting for your approval.", true],
+    ["You don't need to confirm anything.", false],
+    ["Please don't reply.", false],
+    ["No need to reply, but please send the file.", true],
+  ];
+  for (const [texto, esperado] of casos) assert.equal(pideRespuesta(texto), esperado, texto);
+});
+
+test("un turno terminado sin pedido se descarta al vencer el plazo", async () => {
+  const m = mundo({ mirado: { ultimo: { rol: "assistant", texto: "El informe quedó listo." } } });
+  m.sc.termino("s1");
+  await m.pasar(29 * MIN);
+  assert.ok(JSON.parse(m.disco.json!).esperas.s1);
+  await m.pasar(MIN);
+  assert.equal(m.intentos.length, 0);
+  assert.deepEqual(JSON.parse(m.disco.json!).esperas, {});
+});
+
+test("el aviso incluye el pedido aunque quede fuera de las últimas 300 letras", async () => {
+  for (const pedido of ["¿Qué variante preferís?", "Confirmá el cambio.", "```sh\n! sudo servicio iniciar\n```"]) {
+    const m = mundo({ mirado: { ultimo: { rol: "assistant", texto: pedido + "\n\n" + "Las pruebas pasaron. ".repeat(40) } } });
+    m.sc.termino("s1");
+    await m.pasar(30 * MIN);
+    const texto = m.enviados[0].texto;
+    assert.ok(texto.includes(pedido.includes("sudo") ? "! sudo servicio iniciar" : pedido), texto);
+    assert.ok([...texto].length <= 300);
+  }
+});
+
 test("un nombre largo o con saltos de línea va como lo acepta el panel (una línea, hasta 80 letras)", async () => {
   const m = mundo({ mirado: { lider: `Dejar\nlisto ${"x".repeat(100)}`, proyecto: "p".repeat(90) } });
   m.sc.termino("s1");
@@ -145,6 +206,13 @@ test("una pregunta sin contestar avisa con la pregunta, aunque el turno siga y h
   m.sc.pregunto("s1", "¿Publico la versión?");
   await m.pasar(30 * MIN);
   assert.equal(m.enviados[0].texto, "¿Publico la versión?");
+});
+
+test("un permiso abierto avisa aunque el texto no contenga ningún pedido", async () => {
+  const m = mundo({ mirado: { ocupado: true, workers: 1, ultimo: { rol: "assistant", texto: "Se requiere autorización." } } });
+  m.sc.pregunto("s1", null);
+  await m.pasar(30 * MIN);
+  assert.equal(m.enviados[0].texto, "Se requiere autorización.");
 });
 
 test("sin dirección o apagado no manda nada", async () => {

@@ -1,4 +1,4 @@
-// El aviso de «sin contestar»: un líder termina su turno (o hace una pregunta), el dueño no contesta en N minutos y el motor manda UN
+// El aviso de «sin contestar»: un líder termina su turno pidiendo algo (o deja una pregunta abierta), el dueño no contesta en N minutos y el motor manda UN
 // aviso al panel del celular. Sin ningún modelo: un reloj y texto que ya existe. Corre en el motor, no en la ventana; el cableado está
 // en nucleo.ts y la regla entera en docs/reglas/lideres.md. Acá va lo puro, con el reloj, el envío y las lecturas inyectados: lo
 // prueba `tests/sin-contestar.test.ts`. Sin imports.
@@ -66,6 +66,64 @@ export function finalDe(texto: string, tope = TOPE_TEXTO): string {
   const cola = letras.slice(-(tope - 1)).join("");
   const espacio = cola.indexOf(" ");
   return "…" + (espacio >= 0 && espacio < 40 ? cola.slice(espacio + 1) : cola);
+}
+
+// Conservamos las posiciones y los saltos de línea para poder recuperar el pedido original, incluso si tiene Markdown.
+const ocultar = (s: string) => s.replace(/[^\n]/g, " ");
+function ocultarCodigo(s: string): string {
+  // Los comandos que tiene que correr el dueño pueden venir tanto en una línea como en un bloque de código.
+  return s.replace(/[^\n]+/g, (linea) => /^[\s`]*![ \t]+\S/.test(linea) ? linea : ocultar(linea));
+}
+
+const PEDIDOS = [
+  /(?:^|(?<=[\s`]))![ \t]+\S/g,
+  /(?<![\p{L}\p{N}_])(?:cont[eé]stame|contest[aá]me|dime|dec[ií]me|confirm[aá]me|eleg[ií]|pas[aá]me|pásame|respond[eé]me|respóndeme|avis[aá]me|avísame|mand[aá]me|mándame|envi[aá]me|envíame|indic[aá]me|mostr[aá]me|confirmá|aprobá|corré|ejecutá|elige|responde|contesta|confirma|aprueba|ejecuta|necesito que|me falta que|esper(?:o|a|ando) (?:tu|que me)|quedo a la espera de tu)(?![\p{L}\p{N}_])/giu,
+  /\b(?:please(?!\s+(?:note|be aware)\b)|let me know|i need you to|awaiting your|waiting for your|can you|could you|would you|you need to)\b/gi,
+  /(?:^|(?<=[.!?;:\n]))[ \t*#>\d.)-]*(?:confirm|reply|respond|answer|choose|pick|approve|run|execute|send me|tell me|share|paste|provide|decide)\b/gi,
+];
+// Una negación se limita a su cláusula: «no hace falta que contestes, pero decime…» sí pide algo.
+const NEGACION = /\b(?:no (?:hace falta|es necesario|necesit(?:o|[aá]s?)|ten[eé]s que|tienes que|te pido|esper[oó])|no (?:me )?(?:contestes|respondas|confirmes|apruebes|corras|ejecutes|mandes|envíes)|(?:you )?(?:don't|do not|don’t) (?:need|have) to|i (?:don't|do not|don’t) need you to|no need (?:for you )?to|no (?:reply|response|confirmation|approval) (?:is )?(?:needed|required|necessary)|(?:please )?(?:don't|do not|don’t) (?:reply|respond|confirm|approve|run|answer|send|execute))\b[^.!?;\n,]*?(?=\s+(?:pero|sino|but|however)\b|[.!?;\n,]|$)/gi;
+
+/** Busca el último indicio de que el dueño tiene algo que responder o hacer. */
+function pedidoEn(md: string): { indice: number; largo: number; visible: string } | null {
+  const visible = md
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gm, ocultarCodigo)
+    .replace(/(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/g, ocultarCodigo)
+    .replace(/(`+)([\s\S]*?)\1/g, ocultarCodigo)
+    .replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, ocultar)
+    .replace(/\]\((?:[^()]|\([^()]*\))*\)/g, ocultar)
+    .replace(/(?:https?:\/\/|www\.)[^\s<>"«»“”]+/gi, ocultar)
+    .replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ocultar)
+    .replace(/<\/?[a-zA-Z][^>]*>/g, ocultar)
+    .replace(/\*\*|__|~~/g, ocultar);
+  const pregunta = visible.lastIndexOf("?");
+  const afirmativo = visible.replace(NEGACION, ocultar);
+  const pedido = PEDIDOS.flatMap((p) => [...afirmativo.matchAll(p)]).sort((a, b) => a.index - b.index).at(-1);
+  if (pedido && pedido.index > pregunta) return { indice: pedido.index, largo: pedido[0].length, visible };
+  return pregunta >= 0 ? { indice: pregunta, largo: 1, visible } : null;
+}
+
+export function pideRespuesta(md: string): boolean {
+  return pedidoEn(md) !== null;
+}
+
+/** El final habitual si incluye el pedido; si quedó atrás, el fragmento donde se lo hizo. */
+function textoDePedido(md: string): string {
+  const pedido = pedidoEn(md);
+  if (!pedido) return "";
+  const { indice, largo, visible } = pedido;
+  const antes = [...visible.slice(0, indice).matchAll(/\n|[.!?]\s+/g)].at(-1);
+  const inicio = antes ? antes.index + antes[0].length : 0;
+  const resto = visible.slice(indice + largo);
+  const corte = resto.search(/\n|[.!?](?=\s|$)/);
+  const fin = visible[indice] === "?" ? indice + 1 : corte < 0 ? md.length : indice + largo + corte + (resto[corte] === "\n" ? 0 : 1);
+  const fragmento = textoPlano(md.slice(inicio, fin));
+  const final = finalDe(textoPlano(md));
+  if (fragmento && final.includes(fragmento)) return final;
+  if ([...fragmento].length <= TOPE_TEXTO) return fragmento;
+  if (visible[indice] === "?") return finalDe(textoPlano(md.slice(inicio, indice + 1)));
+  const letras = [...textoPlano(md.slice(indice, fin))];
+  return letras.length <= TOPE_TEXTO ? letras.join("") : letras.slice(0, TOPE_TEXTO - 1).join("") + "…";
 }
 
 const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").trim()].slice(0, TOPE_NOMBRE).join("").trim();
@@ -251,14 +309,16 @@ export function crearSinContestar(d: DepsSinContestar) {
     if (esperas.get(sid) !== e) return;
     if (!m || m.cola) return quitar(sid);
     // Con una pregunta abierta el turno sigue y lo frena el dueño, haya o no workers: sólo un turno terminado mira lo demás.
+    let texto: string;
     if (!e.pide) {
       if (m.ocupado || m.fondo || (m.workers ?? 0) > 0 || m.ultimo?.rol === "user") return quitar(sid);
+      texto = m.ultimo?.rol === "assistant" ? textoDePedido(m.ultimo.texto) : "";
+      if (!texto) return quitar(sid);
       if (m.workers === null) {
         e.proximo = d.ahora() + LUEGO_MS;
         return programar(sid);
       }
-    }
-    const texto = finalDe(textoPlano(e.pregunta ?? m.ultimo?.texto ?? ""));
+    } else texto = finalDe(textoPlano(e.pregunta ?? m.ultimo?.texto ?? ""));
     if (!texto) return quitar(sid);
     try {
       await d.enviar(cfg.panel, {
