@@ -143,10 +143,6 @@ html[data-fondo][data-vidrio][data-tema] {
   color: var(--texto-3);
   opacity: 1;
 }
-:root[data-fondo][data-fondo-luz="claro"] :is(.barra-cuerpo, .hilo, .cs) {
-  --aviso: var(--f-aviso);
-  --critico: var(--f-fallo);
-}
 /* «Murió» sobre la tarjeta, que ahora deja pasar el fondo: en su tono de texto. */
 :root[data-fondo] .dw[data-tipo="fallo"] .dw-estado {
   color: var(--fallo-texto);

@@ -62,6 +62,11 @@ test("cada ilustración tiene las dos paletas y pesa menos de 40 KB", () => {
     assert.ok(Buffer.byteLength(svg) <= 40_000);
     assert.match(svg, /<(path|rect) /);
     assert.doesNotMatch(svg, /<filter|<image|<animate|<script/);
+    for (const [, hex] of svg.matchAll(/(?:fill|stroke)="#([\da-f]{6})"/g)) {
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const l = luminancia(r, g, b);
+      assert.ok(luz === "oscuro" ? l <= 0.08 : l >= 0.55, `${id} ${luz}: ${hex} (${l})`);
+    }
   }
 });
 

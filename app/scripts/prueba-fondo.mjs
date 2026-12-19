@@ -110,6 +110,7 @@ async function abrir(estado, extra = {}, navegador = null) {
       const url = await en((tema, fondo) => {
         const q = new URLSearchParams(location.search);
         q.set("tema", tema);
+        window.__porRecargar = true;
         localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }));
         if (fondo) localStorage.setItem("trama.fondo", fondo);
         else localStorage.removeItem("trama.fondo");
@@ -117,9 +118,11 @@ async function abrir(estado, extra = {}, navegador = null) {
       }, tema, fondo ? JSON.stringify({ id: fondo, paso }) : null);
       // La app no deja navegar desde la página: se pide de afuera.
       await cdp("Page.navigate", { url });
-      await espera(250);
-      await hasta(() => document.readyState === "complete" && !!document.querySelector(".app .hilo"));
-      await espera(700);
+      if (!(await hasta(() => !window.__porRecargar && document.readyState === "complete" && !!document.querySelector(".app .hilo")))) {
+        throw new Error("la página no terminó de recargar");
+      }
+      await en(() => document.fonts.ready.then(() => true));
+      await espera(400);
     },
     /** De lo abierto a la lista, o a Ajustes > General con la fila del fondo a la vista. */
     async ir(vista) {
@@ -130,13 +133,21 @@ async function abrir(estado, extra = {}, navegador = null) {
         }
       }
       if (vista === "ajustes") {
-        for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="general"]')?.getClientRects().length)); i++) {
-          await en(() => document.querySelector(".pn-main .migas button, .pn-main header button")?.click());
-          await espera(400);
+        const esta = () => en(() => !!document.querySelector('[data-opc="ajustes.fondo"]')?.getClientRects().length);
+        if (!(await esta()) && !(await en(() => !!document.querySelector(".pn-main")?.getClientRects().length))) {
+          await a.ir("lista");
+          await en(() => [...document.querySelectorAll(".riel button")].find((b) => /ajustes/i.test(b.getAttribute("aria-label") ?? b.dataset.tip ?? ""))?.click());
+          if (!(await hasta(() => !!document.querySelector(".pn-main")?.getClientRects().length))) throw new Error("no abrió Ajustes");
         }
-        await en(() => document.querySelector('.aj-it[data-cat="general"]')?.click());
-        await espera(400);
-        await en(() => document.querySelector('[data-opc="ajustes.fondo"]')?.scrollIntoView({ block: "start" }));
+        if (!(await esta())) {
+          for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="general"]')?.getClientRects().length)); i++) {
+            await en(() => document.querySelector(".pn-main .migas button, .pn-main header button")?.click());
+            await espera(400);
+          }
+          await en(() => document.querySelector('.aj-it[data-cat="general"]')?.click());
+          if (!(await hasta(() => !!document.querySelector('[data-opc="ajustes.fondo"]')?.getClientRects().length))) throw new Error("no abrió Apariencia");
+        }
+        await en(() => document.querySelector('[data-opc="ajustes.fondo"]').scrollIntoView({ block: "start" }));
       }
       await espera(500);
     },
@@ -261,9 +272,17 @@ async function contraste() {
             await a.poner(tema, "aurora");
             await ponerFotoDirecta(a, foto[fondo]);
           }
-          for (const paso of process.env.PASOS?.split(",") ?? PASOS) {
-            await a.poner(tema, foto[fondo] ? "foto" : fondo, paso);
-            await a.ir(vista);
+          const pasos = process.env.PASOS?.split(",") ?? PASOS;
+          await a.poner(tema, foto[fondo] ? "foto" : fondo, pasos[0]);
+          await a.ir(vista);
+          for (const paso of pasos) {
+            if (vista === "ajustes") {
+              await a.en((i) => document.querySelectorAll(".fondo-pie .pn-seg button")[i].click(), PASOS.indexOf(paso));
+            } else {
+              // La prueba de arranque recorre el selector real; acá medimos los tres tintes sin recargar toda la conversación.
+              await a.en((paso) => { document.documentElement.dataset.fondoPaso = paso; }, paso);
+            }
+            await a.en(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
             const m = await medir(a);
             const nuevas = [...m.mal].filter(([q, r]) => !base.has(q) || r < base.get(q) - 0.05);
             ok(nuevas.length === 0, `${tema} ${estado}/${vista} ${fondo} ${paso}: ${m.n} textos, el peor ${m.peor.r.toFixed(2)} ${m.peor.que}${nuevas.length ? ` | bajo AA: ${nuevas.slice(0, 8).map(([q, r]) => `${r} ${q}`).join(" · ")}` : ""}`);
@@ -416,7 +435,11 @@ async function arranque() {
   try {
     const nada = () => ({ capa: !!document.getElementById("fondo-app"), datos: Object.keys(document.documentElement.dataset).filter((k) => /fondo|vidrio/.test(k)), guardado: localStorage.getItem("trama.fondo"), modulo: performance.getEntriesByType("resource").some((e) => /fondo-foto/.test(e.name)) });
     await a.poner("grafito", "aurora");
-    await ponerFotoDirecta(a, foto.contraste);
+    const detalle = path.join(taller, "detalle.png");
+    execFileSync("magick", ["-size", "1600x1600", "xc:gray", "-seed", "17", "+noise", "Random", detalle]);
+    await ponerFotoDirecta(a, detalle);
+    const peso = await a.pesoFoto();
+    ok(peso.oscuro + peso.claro <= 120_000, `foto con detalle: ${peso.oscuro + peso.claro} bytes entre las dos versiones`);
     await a.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((_, m) => {
       const app = document.querySelector(".app");
       if (!app) return;
