@@ -13,14 +13,14 @@ import { entornoCmd } from "../../binario.ts";
 import { avisarFalta, type Pa } from "./entorno.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
-import { horaVuelve } from "../cupo-ventana.ts";
+import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
 import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { carpetaProyectos, colaDe, contratoClaude, dshSinCupo, escapar, escribirRunning, hiloPoner, limiteDe, type Corrida, type Ganchos, type Lanzamiento } from "./lanzar.ts";
 import { Modelos, esCodex, esDsh, esGemini, esLocal } from "./modelos.ts";
 import { textoDe } from "./motores/chequeo.ts";
-import { cuentaProveedor, modeloFlojo, proveedorDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
+import { cuentaProveedor, frenoDeModelo, modeloFlojo, proveedorDe, sinCupoHasta, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
 import type { Admision } from "./puestos.ts";
-import { cuentasProceso, prefijoDe, repartoProceso, topeReparto } from "./programas.ts";
+import { cuentasProceso, prefijoDe, repartoProceso, topeReparto, type Reparto } from "./programas.ts";
 import { localesDe, motoresDe } from "./otros-motores.ts";
 import { leerSalida, epochReset, textoResultado } from "./resultado-lanzar.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
@@ -184,26 +184,45 @@ const RELOJ: Reloj = { ahora: () => Date.now(), dormir: dormirMs };
  * La ventana que frenaba vuelve pronto (5 h llena, o la semanal de un -m claude-*; cupo-ventana.ts) y el padre de --async dejó la corrida
  * en cola (`PA_ESPERA_HASTA`): cola SIN puesto ni lugar del tope hasta el reinicio más PA_ESPERA_MARGEN_S (60 s, que el contador se ponga
  * en cero), mirando cada PA_ESPERA_PASO_S (60). Después sigue con el mismo modelo y effort: la ventana de 5 h no cambia el modelo.
+ * Si espera porque la tarea no entra en lo que queda (`esperaTipo`), lo que falta puede ser la reserva de otros workers, que se suelta cuando
+ * terminan: en cada vuelta se vuelve a preguntar como en la admisión (`--entra` y, si entra, que la tabla no lo dé sin cupo). Con lugar
+ * sale ya; si no, la cola muestra el motivo nuevo. Sin respuesta de reparto vale lo último que se supo.
  * Devuelve true si esperó.
  */
-export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "escribirCola" | "reiniciarCola">, dir: string, ts: string, reloj: Reloj = RELOJ): Promise<boolean> {
+export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "escribirCola" | "reiniciarCola">, dir: string, ts: string, reloj: Reloj = RELOJ, rep: Pick<Reparto, "entra" | "tabla"> = repartoProceso(pa)): Promise<boolean> {
   const t = Date.parse(l.esperaHasta);
   if (!l.esperaHasta || !Number.isFinite(t)) return false;
   const hasta = t + num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
   const paso = Math.max(0, num(pa.env.PA_ESPERA_PASO_S, 60)) * 1000;
-  const motivo = l.esperaMotivo || "la ventana de cupo está llena";
+  let motivo = l.esperaMotivo || "la ventana de cupo está llena";
   const cola = path.join(dir, `${ts}.cola`);
   let espero = false;
+  let hayLugar = false;
   while (reloj.ahora() < hasta) {
     espero = true;
     mkdirSync(dir, { recursive: true });
     adm.reiniciarCola();
     adm.escribirCola(`${motivo}, queda en cola`);
     await reloj.dormir(Math.min(hasta - reloj.ahora(), paso || hasta - reloj.ahora()));
+    if (!l.esperaTipo || reloj.ahora() >= hasta) continue;
+    const e = (await rep.entra?.(l.modelo, { tipo: l.esperaTipo, cuenta: l.cuenta || undefined }).catch(() => null)) ?? null;
+    if (!e) continue;
+    if (!e.entra) {
+      motivo = `${l.modelo}: ${e.texto}`;
+      continue;
+    }
+    const tabla = await rep.tabla().catch(() => "");
+    if (!tabla) continue;
+    if (sinCupoHasta(tabla, l.modelo) === null) {
+      hayLugar = true;
+      break;
+    }
+    const f = frenoDeModelo(tabla, l.modelo);
+    motivo = `${l.modelo}: ${f ? textoLlena(f.ventana, f.vuelve, new Date(reloj.ahora())) : "sin cupo"}`;
   }
   if (espero) {
     rmSync(cola, { force: true });
-    pa.io.err(`pa: volvió la ventana (${motivo}): corro con ${l.modelo}${l.esfuerzo ? ` effort ${l.esfuerzo}` : ""}.\n`);
+    pa.io.err(`pa: ${hayLugar ? "ya hay lugar en el cupo" : "volvió la ventana"} (${motivo}): corro con ${l.modelo}${l.esfuerzo ? ` effort ${l.esfuerzo}` : ""}.\n`);
   }
   return espero;
 }

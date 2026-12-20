@@ -38,6 +38,8 @@ export interface Llamada extends Opciones {
   /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
   esperaHasta: string;
   esperaMotivo: string;
+  /** El tipo de tarea si espera porque no entra en lo que queda (-m, `reparto --entra`): la cola lo vuelve a preguntar en cada vuelta. "" = espera la hora. */
+  esperaTipo: string;
   /** El claude-* que pidió el jefe cuando pa lo pasó a agy porque había más cupo (vacío = no se sustituyó nada). */
   sustituidoDe: string;
   /** Lo que contestó reparto (`rep_json`). */
@@ -80,6 +82,7 @@ export function llamadaDe(o: Opciones): Llamada {
     repartoEsperar: false,
     esperaHasta: "",
     esperaMotivo: "",
+    esperaTipo: "",
     sustituidoDe: "",
     repJson: "",
     fbResto: "",
@@ -401,15 +404,18 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   l.esperaMotivo = env.PA_ESPERA_MOTIVO ?? "";
   delete env.PA_ESPERA_HASTA;
   delete env.PA_ESPERA_MOTIVO;
+  l.esperaTipo = env.PA_ESPERA_TIPO ?? "";
+  delete env.PA_ESPERA_TIPO;
   /**
    * La ventana que frena vuelve pronto (cupo-ventana.ts): con --async la corrida queda en cola hasta entonces con el mismo modelo y effort
    * (el hijo espera en `esperarReinicio`, cupo.ts); en primer plano no se lanza (75), como con el tope lleno.
    */
-  const dejarEnCola = (texto: string, vuelve: string) => {
+  const dejarEnCola = (texto: string, vuelve: string, tipoEntra = "") => {
     if (l.async) {
       env.PA_ESPERA_HASTA = vuelve;
       env.PA_ESPERA_MOTIVO = texto;
-      io.err(`pa: ${texto}, queda en cola: sale sola al reinicio con ${l.modelo}${conEffort()}.\n`);
+      if (tipoEntra) env.PA_ESPERA_TIPO = tipoEntra;
+      io.err(`pa: ${texto}, queda en cola: sale sola al reinicio${tipoEntra ? ", o antes si se libera lugar," : ""} con ${l.modelo}${conEffort()}.\n`);
       return;
     }
     corta(pa, 75, `pa: ${texto}. No lanzo: con --async queda en cola y sale sola al reinicio con ${l.modelo}${conEffort()}.`);
@@ -565,7 +571,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
           const falta = Date.parse(e.vuelve) - ahora.getTime();
           const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
           const espera = falta > 0 && falta <= (env.PA_GEMINI_ESPERA_MAX_MIN && Number.isFinite(topeMin) ? topeMin : 720) * 60_000;
-          if (l.async && espera && l.politica.sinCupo !== "fallar") dejarEnCola(`${l.modelo}: ${e.texto}`, e.vuelve);
+          if (l.async && espera && l.politica.sinCupo !== "fallar") dejarEnCola(`${l.modelo}: ${e.texto}`, e.vuelve, tipoE);
           else
             io.err(
               `pa: aviso: ${l.modelo}: ${e.texto}. Lo lanzo igual porque lo pediste con -m: se puede cortar a la mitad.${espera && !l.async ? " Con --async queda en cola y sale sola al reinicio." : ""}\n`,

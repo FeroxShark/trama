@@ -87,6 +87,7 @@ test("(c) con --async la corrida sigue con el mismo modelo y effort, y el hijo r
   assert.equal(r.l?.esfuerzo, "medium");
   assert.equal(d.env.PA_ESPERA_HASTA, vuelve);
   assert.equal(d.env.PA_ESPERA_MOTIVO, "Claude 5 h llena: vuelve 12:23");
+  assert.equal(d.env.PA_ESPERA_TIPO, undefined, "una ventana llena espera la hora");
   assert.match(r.e, /pa: Claude 5 h llena: vuelve 12:23, queda en cola: sale sola al reinicio con claude-haiku-5-5 effort medium\./);
 });
 
@@ -243,6 +244,7 @@ test("-m y la tarea no entra en lo que queda: en primer plano avisa y lanza; con
   assert.equal(a.rc, 0, a.e);
   assert.equal(a.l?.modelo, "codex:gpt-6.2-sol-high");
   assert.equal(d.env.PA_ESPERA_HASTA, f.vuelve);
+  assert.equal(d.env.PA_ESPERA_TIPO, "codigo-multi", "el hijo vuelve a preguntar si entra");
   assert.match(a.e, /no entra: a Codex le queda 8 %.*queda en cola: sale sola al reinicio/);
 });
 
@@ -259,4 +261,28 @@ test("-m con --async: si la ventana vuelve en días no espera, avisa; si entra o
     assert.equal(x.rc, 0, x.e);
     assert.doesNotMatch(x.e, /entra/);
   }
+});
+
+test("en cola porque no entraba: entra pero la ventana quedó llena, o reparto no contesta, sigue esperando; con lugar sale", async () => {
+  const { pa, avisos } = paHijo({ PA_ESPERA_PASO_S: "60" });
+  const t0 = Date.parse("2026-10-26T11:23:00Z");
+  const vuelve = "2026-10-26T15:23:00Z";
+  const l = { ...llamadaDe({} as never), modelo: "claude-opus-5-5", cuenta: "claude-2", esperaHasta: vuelve, esperaMotivo: "claude-opus-5-5: no entra: viejo", esperaTipo: "debug" } as Llamada;
+  const colas: string[] = [];
+  const adm = { escribirCola: (m: string) => void colas.push(m), reiniciarCola: () => {} };
+  let ahora = t0;
+  const reloj = { ahora: () => ahora, dormir: async (ms: number) => void (ahora += ms) };
+  const fila = (libre: number) => JSON.stringify({ modelos: [{ id: "claude-opus-5-5", cupo_libre: libre, vuelve, ventanas: [{ id: "7d", libre, vuelve }] }] });
+  const si = { entra: true, ventana: "", vuelve: "", texto: "" };
+  const entra = [null, { entra: false, ventana: "7d", vuelve, texto: "no entra: nuevo" }, si, si, si];
+  const tablas = [fila(0.02), "", fila(0.2)];
+  const pedidos: unknown[] = [];
+  const rep = { entra: async (m: string, o: object) => (pedidos.push([m, o]), entra.shift() ?? null), tabla: async () => tablas.shift() ?? "" };
+  assert.equal(await esperarReinicio(pa, l, adm, path.join(pa.state, "demo"), "t", reloj, rep), true);
+  assert.deepEqual(pedidos[0], ["claude-opus-5-5", { tipo: "debug", cuenta: "claude-2" }]);
+  assert.equal(ahora - t0, 5 * 60_000, "una consulta por vuelta y sale en la quinta");
+  assert.deepEqual(colas.slice(0, 3), ["claude-opus-5-5: no entra: viejo, queda en cola", "claude-opus-5-5: no entra: viejo, queda en cola", "claude-opus-5-5: no entra: nuevo, queda en cola"]);
+  assert.match(colas[3]!, /claude-opus-5-5: semanal llena: vuelve .*, queda en cola/);
+  assert.equal(colas[4], colas[3], "sin la tabla no se sabe: vale lo último");
+  assert.match(avisos(), /ya hay lugar en el cupo/);
 });

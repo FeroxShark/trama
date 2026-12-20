@@ -6,10 +6,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { cmdEstado } from "../electron/cli/pa/async.ts";
+import { esperarReinicio } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
+import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
+import { Admision, type Proyecto } from "../electron/cli/pa/puestos.ts";
 import { repartoProceso } from "../electron/cli/pa/programas.ts";
 import { estimar, PISO_CORTO, PISO_LARGO, reservado, sinAnotadas, type MuestraCupo } from "../electron/cli/gasto-cupo.ts";
 
@@ -160,4 +164,59 @@ test("pa pregunta --entra por su proceso de reparto: dice que no con la hora, qu
   assert.match(no!.texto, /^no entra: a Codex/);
   assert.equal((await con(rep).entra!("claude-sonnet-5-5", { tipo: "codigo-multi" }))?.entra, true);
   assert.equal(await con(path.join(m.raiz, "no-hay")).entra!("claude-sonnet-5-5", { tipo: "debug" }), null);
+});
+
+/** Un encargo `-m claude-opus-5-5` en cola porque tres corridas en curso reservan lo que queda de la semanal (2026-12-20). */
+function enCola() {
+  const usado7 = 0.93;
+  const m = mundo([{ ...claude(0.1, usado7), ventanas: [{ id: "5h", usado: 0.1, vuelve: en(4) }, { id: "7d", usado: usado7, vuelve: en(8) }] }], { REPARTO_AGY: "0" });
+  const rep = path.join(m.raiz, "reparto");
+  writeFileSync(rep, `#!/bin/sh\nexec '${process.execPath}' '${REPARTO}' "$@"\n`);
+  chmodSync(rep, 0o755);
+  const state = path.join(m.raiz, "pa");
+  const dir = path.join(state, "demo");
+  mkdirSync(dir, { recursive: true });
+  for (const w of ["w1", "w2", "w3"]) {
+    writeFileSync(path.join(dir, `${w}.hilo`), `modelo=claude-opus-5-5\ncuenta=claude\ntipo=codigo-multi\ninicio=${Date.parse(AHORA) / 1000 - 200}\n`);
+    writeFileSync(path.join(dir, `${w}.pid`), String(process.pid));
+  }
+  const ts = "20261212-120000-9";
+  writeFileSync(path.join(dir, `${ts}.pid`), String(process.pid));
+  let avisos = "";
+  const env = { ...m.env, PA_REPARTO: rep };
+  const pa = { env, io: { out: () => {}, err: (t: string) => void (avisos += t) }, plat: "linux", bin: m.raiz, state, lockdir: path.join(state, "lock"), home: m.raiz, tope: 10, ramWorkerMb: 1, ramReservaMb: 1, ramRecienMin: 3 } as unknown as Pa;
+  const l = { ...llamadaDe({} as never), modelo: "claude-opus-5-5", esperaHasta: en(8), esperaMotivo: "claude-opus-5-5: no entra: motivo del lanzamiento", esperaTipo: "codigo-multi" } as Llamada;
+  const adm = new Admision({ pa, proyecto: "demo", slug: "demo", dir, ts, ruta: m.raiz } as unknown as Proyecto);
+  const estado = async () => {
+    let o = "";
+    await cmdEstado({ ...pa, io: { out: (t: string) => void (o += t), err: () => {} } });
+    return o.split("\n").find((x) => x.startsWith("EN COLA") && x.includes(ts)) ?? "";
+  };
+  let ahora = Date.parse(AHORA);
+  const vistos: string[] = [];
+  const pasos: number[] = [];
+  /** Corre la espera con un reloj de mentira; `alDormir(vuelta)` es lo que pasa mientras duerme. */
+  const esperar = (alDormir: (vuelta: number) => void) =>
+    esperarReinicio(pa, l, adm, dir, ts, {
+      ahora: () => ahora,
+      dormir: async (ms) => {
+        vistos.push(await estado());
+        pasos.push(ms);
+        ahora += ms;
+        alDormir(pasos.length);
+      },
+    });
+  return { dir, ts, vistos, pasos, esperar, termina: (w: string) => rmSync(path.join(dir, `${w}.pid`)), avisos: () => avisos };
+}
+
+test("20/12: en cola porque otros reservaban el cupo, entra en la vuelta siguiente a que terminan y --estado muestra el motivo de cada vuelta", async () => {
+  const c = enCola();
+  // vuelta 1: siguen los tres; 2: termina uno (no alcanza todavía); 3: termina otro y ya hay lugar
+  assert.equal(await c.esperar((v) => v === 2 ? c.termina("w1") : v === 3 ? c.termina("w2") : undefined), true);
+  assert.deepEqual(c.pasos, [60_000, 60_000, 60_000], "sale en cuanto hay lugar, sin mirar más seguido que cada 60 s");
+  assert.match(c.vistos[0]!, /motivo del lanzamiento, queda en cola/);
+  assert.match(c.vistos[1]!, /le queda 7 % de la ventana semanal, \d+ % reservado por 3 workers en curso/);
+  assert.match(c.vistos[2]!, /reservado por 2 workers en curso/);
+  assert.match(c.avisos(), /ya hay lugar en el cupo .*corro con claude-opus-5-5/);
+  assert.equal(existsSync(path.join(c.dir, `${c.ts}.cola`)), false);
 });
