@@ -253,6 +253,9 @@
 .riel[data-celular] .cal-lista {
   gap: var(--esp-1);
 }
+.riel[data-celular] .cal-lista + .cal-sueltos {
+  margin-top: var(--esp-2);
+}
 /* El renglón de workers mide 44 de toque; el aire de más se lo come el relleno de alrededor. */
 .riel[data-celular] .cal-isla > .cal-workers.pozo {
   padding: 0 0 var(--esp-1);
