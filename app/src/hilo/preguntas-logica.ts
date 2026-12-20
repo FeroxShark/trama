@@ -2,7 +2,7 @@
 // respuesta que se le manda al líder (pregunta → texto, como la terminal: varias
 // opciones unidas con ", ", "Otro" con lo escrito) y, ya contestada, lo que se
 // eligió leído del tool_result. Puro: lo prueba `tests/preguntas.test.ts`.
-import type { Herramienta, Pregunta } from "../datos/contrato";
+import type { EstadoPregunta, Herramienta, Pregunta } from "../datos/contrato";
 import { corto, desdeItem, type Pend } from "../datos/pendientes.ts";
 import type { Item } from "../datos/tablero.ts";
 import type { Tocada } from "../datos/pendientes.ts";
@@ -115,6 +115,8 @@ export type PreguntaHilo = {
   respuesta: string | null;
   /** `true` si el dueño la descartó o no la contestó. */
   descartada: boolean;
+  /** Se contestó escribiendo en el chat: `respuesta` son sus palabras. */
+  porChat?: true;
 };
 
 /** Una tanda de AskUserQuestion resuelta en el hilo, con la hora de la respuesta del dueño (epoch s, o `null` si no se sabe). */
@@ -197,6 +199,7 @@ export function preguntasDeLlamada(det: Pick<Herramienta, "nombre" | "entrada" |
   if (!det || det.nombre !== HERRAMIENTA_PREGUNTAS || !det.resultado) return null;
   const qs = preguntasDeEntrada(det.entrada);
   if (!qs.length) return null;
+  if (det.resultado.chat) return tandaPorChat(det.id || claveFallback, qs, det.resultado.chat);
   const rs = !det.resultado.error ? respondidas(det.entrada, det.resultado.texto) : null;
   const descartada = !rs;
   const preguntas = qs.map((q): PreguntaHilo => {
@@ -217,6 +220,30 @@ export function preguntasDeLlamada(det: Pick<Herramienta, "nombre" | "entrada" |
   });
   return { id: det.id || claveFallback, preguntas, ts: epochIso(det.resultado.ts) };
 }
+
+/** Una tanda que pasó por el chat: las ya cerradas, cada una con lo que dijo la persona y la opción que eligió. Las abiertas siguen en su tarjeta. */
+function tandaPorChat(id: string, qs: readonly PreguntaEntrada[], chat: EstadoPregunta): TandaHilo | null {
+  const preguntas = qs.flatMap((q): PreguntaHilo[] => {
+    const r = Object.hasOwn(chat.respuestas, q.question) ? chat.respuestas[q.question] : null;
+    if (!r && !chat.descartadas.includes(q.question)) return [];
+    const ops = q.options.map((o) => ({ ...sinMarca(o.label), id: o.label }));
+    const tocada = !!r?.opciones && r.opciones.join(", ") === r.texto;
+    return [
+      {
+        header: q.header,
+        question: q.question,
+        opciones: [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)].map((o) => ({ id: o.id, etiqueta: o.texto, elegida: !!r?.opciones?.includes(o.id) })),
+        respuesta: r ? (tocada ? r.opciones!.map((o) => sinMarca(o).texto).join(", ") : r.texto) : null,
+        descartada: !r,
+        ...(r && !tocada ? { porChat: true as const } : {}),
+      },
+    ];
+  });
+  return preguntas.length ? { id, preguntas, ts: epochIso(chat.ts) } : null;
+}
+
+/** La llamada tiene preguntas que siguen esperando a la persona: sin resultado, o sueltas (se le escribió en el chat sin contestarlas). */
+export const sigueAbierta = (det: Pick<Herramienta, "resultado">): boolean => !det.resultado || !!det.resultado.chat?.abiertas.length;
 
 /**
  * Las tandas de preguntas pendientes, en el orden en que llegaron. Los demás pedidos de permiso no entran.
@@ -328,8 +355,8 @@ export function tarjetaDeDecision(clave: string, texto: string): Tarjeta | null 
  * Las preguntas abiertas de un chat, en el orden en que se muestran: primero las del propio modelo (frenan su turno), por tanda y por
  * posición; después las del tablero, la más vieja primero (`creado`, luego `id`). Sólo cuentan las del tablero de tipo pregunta, sin respuesta.
  */
-export function abiertasDelChat(tandas: readonly { id: string; preguntas: readonly Pregunta[] }[], items: readonly Item[]): Tarjeta[] {
-  const modelo = tandas.flatMap((t) => t.preguntas.map((q, n) => tarjetaDePregunta(t.id, q, n)));
+export function abiertasDelChat(tandas: readonly { id: string; preguntas: readonly Pregunta[]; contestadas?: Record<string, string> }[], items: readonly Item[]): Tarjeta[] {
+  const modelo = tandas.flatMap((t) => t.preguntas.flatMap((q, n) => (Object.hasOwn(t.contestadas ?? {}, q.question) ? [] : [tarjetaDePregunta(t.id, q, n)])));
   const tablero = items
     .filter((i) => i.tipo === "pregunta" && !i.respuesta)
     .sort((a, b) => (Date.parse(a.creado) || 0) - (Date.parse(b.creado) || 0) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))
@@ -356,6 +383,10 @@ export function escribirEnPregunta(qs: readonly Pregunta[], es: readonly (Elecci
   if (q < 0 || q >= qs.length) return hecho;
   return hecho.map((e, i) => (i === q ? { elegidas: qs[q].multiSelect ? e.elegidas : [], otro: texto.trim() } : e));
 }
+
+/** Lo elegido en una tanda, con lo ya contestado por el chat en su lugar (eso no se vuelve a elegir). */
+export const conContestadas = (qs: readonly Pregunta[], es: readonly (Eleccion | undefined)[], contestadas: Record<string, string> | undefined): Eleccion[] =>
+  qs.map((q, i) => (Object.hasOwn(contestadas ?? {}, q.question) ? { elegidas: [], otro: contestadas![q.question] } : (es[i] ?? NADA)));
 
 /** Con todas de una sola opción, elegir la última las manda solas; con alguna de varias hace falta «Enviar». */
 export const mandaSola = (qs: readonly Pregunta[]): boolean => qs.length > 0 && qs.every((q) => !q.multiSelect);

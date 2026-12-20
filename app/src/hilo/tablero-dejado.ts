@@ -32,7 +32,7 @@ export type EstadoDejado =
 /** El renglón de la prueba «Probar <proyecto> (…)» que es de este worker: su número (posición, desde 1) y si ya se tildó. El `titulo` de la carta es su texto. */
 export type RenglonCarta = { n: number; hecho: boolean };
 
-export type Carta = { key: string; id: ItemId; titulo: string; tipo: "pregunta" | "prueba"; proyecto: string; estado: EstadoDejado; renglon?: RenglonCarta };
+export type Carta = { key: string; id: ItemId; titulo: string; tipo: "pregunta" | "prueba"; proyecto: string; estado: EstadoDejado; renglon?: RenglonCarta; /** Lo que contestó la persona (sus palabras y, si eligió, la opción). */ dicho?: string };
 
 /** Una pregunta que sigue esperando a la persona (no una prueba ni un renglón): la contesta la tarjeta del chat. */
 export const esPreguntaAbierta = (c: Pick<Carta, "tipo" | "estado" | "renglon">): boolean => c.tipo === "pregunta" && !c.renglon && c.estado === "abierto";
@@ -189,6 +189,15 @@ export const renglonesDelWorker = (i: Pick<Item, "renglones">, worker: string): 
 
 // --- Qué dice el tablero hoy ----------------------------------------------------------
 
+/** Lo que contestó la persona, para el renglón: sus palabras y la opción que eligió. */
+const dichoDe = (i: Item): { dicho?: string } => {
+  const r = i.respuesta;
+  if (!r || i.tipo !== "pregunta") return {};
+  const opcion = r.opcionTexto?.trim() ?? "";
+  const texto = r.texto.trim();
+  const dicho = texto && opcion && texto !== opcion ? `${texto} (${opcion})` : texto || opcion;
+  return dicho ? { dicho } : {};
+};
 const tituloDe = (i: Item) => i.tituloSimple.trim() || corto(i.titulo, TITULO_MAX);
 const sinEstado = (i: Item) => (i.respuesta ? "respondido" : "abierto");
 
@@ -215,7 +224,7 @@ export function cartas(refs: readonly RefDejado[], t: Tablero | null): Carta[] {
   for (const r of refs) {
     if (r.por === "llamada") {
       const f = lista.find((x) => x.i.id === r.id && !x.i.maquina);
-      if (f) poner({ key: `i${f.i.id}`, id: f.i.id, titulo: tituloDe(f.i) || r.titulo, tipo: f.i.tipo, proyecto: f.i.proyecto, estado: f.cerrado ? "cerrado" : sinEstado(f.i) });
+      if (f) poner({ key: `i${f.i.id}`, id: f.i.id, titulo: tituloDe(f.i) || r.titulo, tipo: f.i.tipo, proyecto: f.i.proyecto, estado: f.cerrado ? "cerrado" : sinEstado(f.i), ...dichoDe(f.i) });
       else poner({ key: `i${r.id}`, id: r.id, titulo: r.titulo, tipo: "pregunta", proyecto: "", estado: t ? "cerrado" : "sin-leer" });
     } else {
       for (const x of lista) {
@@ -227,7 +236,7 @@ export function cartas(refs: readonly RefDejado[], t: Tablero | null): Carta[] {
           poner({ key: `i${x.i.id}r${g.n}`, id: x.i.id, titulo: g.texto, tipo: "prueba", proyecto: x.i.proyecto, estado: g.hecho ? "probado" : x.cerrado ? "cerrado" : "abierto", renglon: { n: g.n, hecho: g.hecho } });
         }
         if (!esDelWorker(x.i.clave, r.worker)) continue;
-        poner({ key: `i${x.i.id}`, id: x.i.id, titulo: tituloDe(x.i), tipo: x.i.tipo, proyecto: x.i.proyecto, estado: x.cerrado ? "cerrado" : sinEstado(x.i) });
+        poner({ key: `i${x.i.id}`, id: x.i.id, titulo: tituloDe(x.i), tipo: x.i.tipo, proyecto: x.i.proyecto, estado: x.cerrado ? "cerrado" : sinEstado(x.i), ...dichoDe(x.i) });
       }
     }
   }

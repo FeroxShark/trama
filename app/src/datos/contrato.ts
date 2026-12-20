@@ -386,6 +386,8 @@ export type ComandoClaude = { nombre: string; descripcion: string | null; args: 
 /** Los output styles (`/output-style`): el que está en uso y los que lista el CLI (espejo de `Estilos` en electron/lider.ts). */
 export type Estilos = { actual: string | null; lista: string[] };
 
+export type EstadoPregunta = import("../../electron/preguntas-chat.ts").EstadoPregunta;
+
 /** Una pregunta de AskUserQuestion (espejo de `Pregunta` en electron/preguntas.ts). */
 export type Pregunta = { question: string; header: string; options: { label: string; description: string }[]; multiSelect: boolean };
 
@@ -396,7 +398,8 @@ export type EventoLider =
   | { tipo: "pensamiento"; texto: string }
   | { tipo: "mensaje"; mid: string | null; texto: string; herramientas: string[]; modelo: string | null; det?: Herramienta[]; pensado?: string }
   /** Lo que devolvió una herramienta (el final, recortado): se pega a su `det` por `id`. */
-  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: { tipo: string; datos: string }[]; ts?: string }
+  /** `chat`: una AskUserQuestion que sigue abierta, o que se contestó escribiendo en el chat (electron/preguntas-chat.ts). */
+  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: { tipo: string; datos: string }[]; ts?: string; chat?: EstadoPregunta }
   | { tipo: "fin"; error: string | null; ttl: number | null }
   | { tipo: "control"; id: string; ok: boolean; error?: string }
   | { tipo: "hace"; hace: HaceLider }
@@ -415,7 +418,7 @@ export type EventoLider =
    * Un pedido de permiso (`can_use_tool`); `plan`: el de ExitPlanMode; `preguntas`: las de
    * AskUserQuestion (`null` si no). Se contesta con `fuente.liderPermiso`.
    */
-  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null }
+  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null; /** Ya no frena al líder (se le escribió en el chat), pero sigue abierta. */ suelta?: true; /** Suelta: las de la tanda ya contestadas, con su respuesta. */ contestadas?: Record<string, string> }
   /** El pedido se contestó o `claude` lo retiró. */
   | { tipo: "permisoFuera"; id: string }
   /** Los slash commands que ofrece la sesión. */
@@ -560,7 +563,7 @@ export type Herramienta = {
   cortado?: boolean;
   /** El `tool_use_id`, para pegarle el resultado cuando llega. */
   id?: string | null;
-  resultado?: { texto: string; error: boolean; imagenes?: { tipo: string; datos: string }[]; ts?: string | null } | null;
+  resultado?: { texto: string; error: boolean; imagenes?: { tipo: string; datos: string }[]; ts?: string | null; chat?: EstadoPregunta } | null;
 };
 
 /** Los tokens del último turno: lo que pesa la conversación si se relee entera. */

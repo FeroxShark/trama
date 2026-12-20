@@ -252,6 +252,13 @@ function cambiarPor(sid: string, ev: EventoLider) {
         let k = e.tanda.length - 1;
         while (k >= 0 && !e.tanda[k].det?.some((d) => d.id === ev.id)) k--;
         const ts = ev.ts ?? new Date().toISOString();
+        // Una pregunta que se contesta por el chat cambia después de contestada su llamada (que puede estar ya en el transcript leído): lo
+        // último que dijo el main se guarda aparte y le gana a lo que haya (`pegarResultados`).
+        if (ev.chat) {
+          const res = { texto: ev.texto, error: ev.error, ts, chat: ev.chat };
+          const tanda = k < 0 ? e.tanda : e.tanda.map((x, j) => (j === k ? { ...x, det: x.det!.map((d) => (d.id === ev.id ? { ...d, resultado: res } : d)) } : x));
+          return { ...e, tanda, resultados: { ...e.resultados, [ev.id]: res } };
+        }
         if (k < 0) {
           // La llamada vive en el transcript ya leído (ventana recargada a mitad de turno): se guarda aparte para pegarla en `mensajesVistos`.
           const res = { texto: ev.texto, error: ev.error, ...(ev.imagenes ? { imagenes: ev.imagenes } : {}), ts };
@@ -315,7 +322,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // Parar termina el turno con un error que no es error.
         let avisos = sinReintento(e.avisos);
         if (ev.error && !e.parando) avisos = sumarAviso(avisos, { clase: "error", texto: ev.error, codigo: null });
-        return conInd({ ...e, parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: [], directos: 0, fin: cierre(e, !!ev.error), salida: null }, { hace: null });
+        return conInd({ ...e, parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, !!ev.error), salida: null }, { hace: null });
       }
       case "estado": {
         const desde = ev.ocupado ? (e.desde ?? ahora()) : null;
@@ -328,7 +335,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
       case "salio": {
         let avisos = sinReintento(e.avisos);
         if (ev.error !== null) avisos = sumarAviso(avisos, { clase: "salio", codigo: ev.codigo, texto: ev.error || null });
-        return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: [], directos: 0, fin: cierre(e, ev.error !== null), salida: null }, { hace: null, desde: null });
+        return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, ev.error !== null), salida: null }, { hace: null, desde: null });
       }
       default:
         return e;
@@ -336,17 +343,20 @@ function cambiarPor(sid: string, ev: EventoLider) {
   });
 }
 
+/** Al terminar un turno (o irse el proceso) se van los pedidos que lo frenaban; una pregunta suelta sigue abierta. */
+const sueltas = (pide: EnCurso["pide"]) => pide.filter((p) => p.suelta);
+
 /** Pega a las llamadas del transcript los resultados que llegaron por el stream tras recargar a mitad de turno. */
 function pegarResultados(ms: Mensaje[], rs: EnCurso["resultados"] | undefined): Mensaje[] {
   if (!rs || !Object.keys(rs).length) return ms;
   let cambio = false;
   const out = ms.map((m) => {
-    if (!m.det?.some((d) => d.id && rs[d.id] && !d.resultado)) return m;
+    if (!m.det?.some((d) => d.id && rs[d.id] && (!d.resultado || rs[d.id].chat))) return m;
     cambio = true;
     return {
       ...m,
       det: m.det.map((d) => {
-        if (!d.id || !rs[d.id] || d.resultado) return d;
+        if (!d.id || !rs[d.id] || (d.resultado && !rs[d.id].chat)) return d;
         const r = rs[d.id];
         return {
           ...d,
@@ -478,7 +488,7 @@ export function enviado(sid: string, texto: string, base: number, imagenes?: Men
     const tanda = (primero ? [yo, ...e.tanda] : [...e.tanda, yo]).map((m, i) => ({ ...m, i }));
     const turno = primero ? 0 : tanda.length - 1;
     const desde = e.desde ?? ahora();
-    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: {}, fin: null };
+    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: Object.fromEntries(Object.entries(e.resultados).filter(([, r]) => r.chat)), fin: null };
     return conInd(x, { hace: { que: "pidiendo", nombre: null, detalle: null }, desde, salida: 0 });
   });
 }
@@ -573,7 +583,8 @@ export const contestado = (sid: string, id: string) => cambiar(sid, (e) => ({ ..
 export function contestarPregunta(sid: string, id: string, toolUseId: string | null, resultado: { texto: string; error: boolean }) {
   cambiar(sid, (e) => {
     const pide = e.pide.filter((x) => x.id !== id);
-    if (!toolUseId) return { ...e, pide };
+    // Suelta: el main ya dijo cómo quedó, con lo que se había contestado por el chat.
+    if (!toolUseId || e.resultados[toolUseId]?.chat) return { ...e, pide };
     const res = { texto: resultado.texto, error: resultado.error, ts: new Date().toISOString() };
     let k = e.tanda.length - 1;
     while (k >= 0 && !e.tanda[k].det?.some((d) => d.id === toolUseId)) k--;

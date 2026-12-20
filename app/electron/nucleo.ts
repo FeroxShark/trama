@@ -86,7 +86,8 @@ import { esperandoWorkers, lideresConWorkers, workersEsperados, workersVivosDe }
 import * as lider from "./lider.js";
 import { nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
-import { crearCola, entroEn } from "./cola.js";
+import { crearCola, dichosDe, entroEn } from "./cola.js";
+import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
 import { crearEspera } from "./espera.js";
@@ -479,14 +480,41 @@ const sinContestar = crearSinContestar({
   guardar: (json) => void escribirAtomico(ARCHIVO_SIN_CONTESTAR, json).catch(silencio("sin-contestar")),
   log: (linea) => log.escribir("aviso", "sin-contestar", linea),
 });
+/**
+ * La persona escribió en un chat con preguntas abiertas: el mensaje sale con una nota para el líder (preguntas-chat.ts), que es quien
+ * decide si contesta alguna. Acá no se contesta nada. `dichos`: lo que escribió ella (vacío si el mensaje lo mandó otro).
+ */
+async function notaDeChat(sid: string, texto: string, dichos: readonly Dicho[]): Promise<{ nota?: string; persona?: boolean }> {
+  if (!dichos.length) return {};
+  const ids = lider.preguntasChat.delTablero(sid);
+  const items = await tablero.preguntasAbiertas(ids);
+  // Las que se contestaron o cerraron por otro lado dejan de ser de este chat (si la vista no se pudo leer, no se sabe: quedan).
+  if (items) for (const id of ids) if (!items.some((i) => i.id === id)) lider.preguntasChat.cerroTablero(sid, id);
+  lider.preguntasChat.dijo(sid, dichos);
+  // Un comando (`/compact`) tiene que llegar tal cual.
+  if (texto.startsWith("/")) return { persona: true };
+  const hasta = Math.max(...dichos.map((x) => x.ts));
+  const nota = notaDePreguntas(sid, [
+    ...lider.preguntasChat.paraNota(sid, hasta),
+    ...(items ?? []).filter((i) => i.creada <= hasta).map((i) => ({ id: `#${i.id}`, pregunta: i.pregunta, opciones: i.opciones.map((o) => o.texto), varias: false })),
+  ]);
+  return { persona: true, ...(nota ? { nota } : {}) };
+}
+/** Lo que manda la caja de un chat: si lo escribió la persona, cuándo; y los pedidos del tablero que tenía a la vista. */
+function escribioEnChat(x: { sid?: unknown; texto?: unknown; preguntas?: unknown } | undefined): Dicho[] {
+  const texto = String(x?.texto ?? "");
+  lider.preguntasChat.muestra(String(x?.sid), x?.preguntas);
+  return loEscribio(texto) ? [{ texto, ts: Date.now() }] : [];
+}
 const cola = crearCola({
   disponible: async (sid) => (saliendo ? "ocupado" : lider.disponible(sid)),
   traer: (sid, x, cortar) => lider.traer({ sid, modelo: x.modelo, effort: x.effort, nombre: x.nombre, modo: x.modo, cortar }),
-  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort })),
+  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
   total: async (sid) => (await lider.conversacionLider({ sid, n: 1 })).total,
   // A mitad de un turno todo lo encolado entra junto en el próximo límite de herramienta (sin interrumpir); sin canal, al terminar el turno.
   puedeEnTurno: (sid) => !saliendo && lider.puedeEnTurno(sid),
-  enTurno: (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort }),
+  enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
+  frenado: (sid) => !saliendo && lider.frenadoPorPregunta(sid),
   textoError: (x) => ("motivo" in x ? (NO_TRAE[x.motivo] ?? NO_TRAE.abierto) : String((x.error as Error)?.message ?? x.error)),
   guardar: (json) => escribirAtomico(ARCHIVO_COLA, json).catch(silencio("cola")),
   // El archivo no se pudo leer (o es de otra versión): se copia a un respaldo antes de seguir con la cola vacía.
@@ -2302,8 +2330,10 @@ export function armarNucleo() {
     movio(sid);
     enviar("lider:evento", { sid, e });
     // El reloj del aviso «sin contestar»: arranca al terminar el turno o al quedar una pregunta, y se corta con otro turno.
-    if (e.tipo === "fin") sinContestar.termino(sid);
-    if (e.tipo === "permiso") sinContestar.pregunto(sid, e.preguntas?.map((q) => q.question).join(" ") ?? null);
+    // Un turno que termina con una pregunta todavía abierta es una pregunta sin contestar.
+    const abiertas = e.tipo === "fin" ? lider.preguntasChat.sueltas(sid).flatMap((p) => (p.preguntas ?? []).filter((q) => !p.contestadas?.[q.question]).map((q) => q.question)) : [];
+    if (e.tipo === "fin") abiertas.length ? sinContestar.pregunto(sid, abiertas.join(" ")) : sinContestar.termino(sid);
+    if (e.tipo === "permiso" && !e.suelta) sinContestar.pregunto(sid, e.preguntas?.map((q) => q.question).join(" ") ?? null);
     if (e.tipo === "permisoFuera" || (e.tipo === "estado" && e.ocupado)) sinContestar.cancelar(sid);
     if (e.tipo === "aviso" && e.aviso.clase === "limite" && !e.aviso.cierre) revisarCierrePronto();
     // Terminó el turno de un chat que cerraba por cupo: la tarjeta pasa de «Cerrando…» a «cerré en este punto».
@@ -2339,22 +2369,30 @@ export function armarNucleo() {
   // El cierre por cupo en cada chat (la tarjeta del chat): lo que hay, y el interruptor «Retomar solo cuando vuelva el cupo».
   manejar("lider:cierres", () => cierreChats.lista());
   manejar("lider:cierreRetomar", (_e, x: { sid: string; on: boolean }) => cierreChats.ponerRetomar(String(x?.sid), x?.on === true));
-  manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown }) => {
+  manejar("lider:mandar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown }) => {
     sinContestar.cancelar(String(x?.sid));
     cierreChats.duenoEscribio(String(x?.sid));
     verEspera(String(x?.sid));
-    return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar });
+    const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
+    return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota });
   });
   // "Mandar ya" (lo que la cola hace por defecto, sin agrupar): a mitad de un turno (`lider.mandarDirecto`); sin turno en curso es un `mandar` normal.
-  manejar("lider:mandarYa", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }) => {
+  manejar("lider:mandarYa", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown }) => {
     cierreChats.duenoEscribio(String(x?.sid));
     verEspera(String(x?.sid));
-    return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort });
+    const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
+    return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
   });
   // Editar y Volver acá: seguir desde un mensaje anterior de la conversación (`lider.rebobinar`); Ramificar: un líder nuevo hasta ese mensaje.
-  manejar("lider:rebobinar", (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }) => {
+  manejar("lider:rebobinar", async (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }) => {
     sinContestar.cancelar(String(x?.sid));
     verEspera(String(x?.sid));
+    // Las preguntas hechas después de ese mensaje dejan de estar en la conversación: no quedan abiertas.
+    if (lider.preguntasChat.haySueltas(String(x?.sid))) {
+      const ms = (await lider.conversacionLider({ sid: String(x?.sid), n: 500 })).mensajes;
+      const k = ms.findIndex((m) => m.uuid === x?.uuid);
+      if (k >= 0) lider.preguntasChat.quitar(String(x?.sid), new Set(ms.slice(k + 1).flatMap((m) => (m.det ?? []).flatMap((q) => q.id ?? []))));
+    }
     return lider.rebobinar({ sid: x?.sid, uuid: x?.uuid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, previa: x?.previa });
   });
   manejar("lider:ramificar", (_e, x: { sid: string; uuid: string; modelo: string; effort: string }) =>
@@ -2459,10 +2497,19 @@ export function armarNucleo() {
   manejar("lider:permiso", (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
     // Contestó el pedido: no queda nada sin contestar (el fin del turno vuelve a armar el reloj).
     sinContestar.cancelar(String(x?.sid));
-    return lider.responderPermiso(String(x?.sid), String(x?.id), {
+    const nuevas = lider.responderPermiso(String(x?.sid), String(x?.id), {
       ok: x?.ok === true,
       mensaje: typeof x?.mensaje === "string" ? x.mensaje : undefined,
       respuestas: x?.respuestas,
+    });
+    // Una pregunta suelta (se le había escrito otra cosa en el chat): ya nadie espera el resultado, la respuesta le llega como un mensaje.
+    if (!nuevas) return;
+    const sid = String(x.sid);
+    return lider.seleccionGuardadaDe(sid).then(async (sel) => {
+      if (!sel) return;
+      const { item } = lider.paraCola({ sid, texto: mensajeDeRespuesta(nuevas), modelo: sel.modelo, effort: sel.effort || "medium" });
+      await leerCola();
+      cola.encolar(sid, item);
     });
   });
   manejar("lider:pendientes", (_e, sid: string) => lider.pendientes(String(sid)));
@@ -2504,13 +2551,14 @@ export function armarNucleo() {
     return lider.traer({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort, nombre: x?.nombre, modo: x?.modo, cortar: x?.cortar === true });
   });
   // La cola: encolar, sacar, editar, ordenar, frenar su salida un rato, lo que hay (una vista que recién abre) y "ahora" (reintentar, o cortar el turno y que siga).
-  manejar("lider:encolar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string }) => {
+  manejar("lider:encolar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string; preguntas?: unknown }) => {
     sinContestar.cancelar(String(x?.sid));
     const { sid, item } = lider.paraCola(x ?? {});
+    const [dicho] = escribioEnChat(x);
     cierreChats.duenoEscribio(sid);
     verEspera(sid);
     await leerCola();
-    cola.encolar(sid, item);
+    cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}) });
   });
   // Lo elegido en la caja (modelo y esfuerzo) de un líder de la app: el mensaje de la cola sale con lo vigente al desencolarse (cola.ts), y
   // el proceso vivo lo toma ya si se puede (`cambiarEnTurno`, también a mitad de un turno; si no, va con el próximo mensaje).
@@ -2601,6 +2649,45 @@ export function armarNucleo() {
     ahora: () => Date.now(),
   });
   manejar("lider:abrirAgente", (_e, x: Parameters<typeof abrirAgente>[0]) => abrirAgente(x ?? {}));
+  // El líder da por contestadas preguntas suyas con lo que la persona escribió en el chat (`contestar_pregunta`, cli/mcp-trama.ts).
+  // De a un pedido por vez: dos juntos no contestan dos veces la misma.
+  let contestando: Promise<unknown> = Promise.resolve();
+  const contestarUna = async (sid: string, r: { id?: unknown; texto?: unknown; opciones?: unknown }): Promise<string> => {
+    const id = String(r?.id ?? "").trim();
+    const x = { texto: String(r?.texto ?? ""), opciones: Array.isArray(r?.opciones) ? r.opciones.map(String).filter((o) => o.trim()) : [] };
+    const numero = /^#?([1-9]\d{0,8})$/.exec(id);
+    if (!numero) {
+      lider.contestarPorChat(sid, id, x);
+      return "contestada";
+    }
+    const n = Number(numero[1]);
+    const i = lider.preguntasChat.delTablero(sid).includes(n) ? (await tablero.preguntasAbiertas([n]))?.[0] : undefined;
+    if (!i) throw new Rechazo("no hay una pregunta abierta con ese id en este chat");
+    const [opcion] = opcionesDe(i.opciones, x.opciones, false);
+    const texto = lider.preguntasChat.citar(sid, x.texto, i.creada);
+    await tablero.responder(n, { tipo: "pregunta", texto, ...(opcion ? { opcion: opcion.id } : {}) });
+    lider.preguntasChat.cerroTablero(sid, n);
+    enviar("tablero:cambio", null);
+    return `contestada en el tablero; cuando la resuelvas, cerrala con \`tablero cerrar ${n}\``;
+  };
+  manejar("lider:contestarAgente", (_e, x: { sid?: unknown; respuestas?: unknown }) => {
+    const sid = String(x?.sid);
+    const hacer = async () => {
+      const r: { id: string; ok: boolean; texto: string }[] = [];
+      for (const una of Array.isArray(x?.respuestas) ? x.respuestas.slice(0, 40) : []) {
+        const id = String(una?.id ?? "");
+        try {
+          r.push({ id, ok: true, texto: await contestarUna(sid, una) });
+        } catch (e) {
+          r.push({ id, ok: false, texto: (e as Error).message });
+        }
+      }
+      return r;
+    };
+    const p = contestando.then(hacer, hacer);
+    contestando = p.catch(() => {});
+    return p;
+  });
   manejar("lider:colaQuitar", (_e, x: { sid: string; id: number }) => cola.quitar(String(x?.sid), Number(x?.id)));
   manejar("lider:colaEditar", (_e, x: { sid: string; id: number; texto: string; sinImagenes?: unknown }) => {
     const sin = Array.isArray(x?.sinImagenes) ? x.sinImagenes.filter((k): k is number => Number.isInteger(k)) : [];

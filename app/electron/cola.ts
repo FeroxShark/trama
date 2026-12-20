@@ -32,6 +32,10 @@ export type Encolado = {
   aviso?: true;
   /** Va solo en su propio turno: no se agrupa con otros mensajes en `loteDe` (ej. `/compact`). */
   solo?: true;
+  /** Lo escribió la persona en el chat, y cuándo (epoch ms): puede contestar una pregunta abierta (electron/preguntas-chat.ts). */
+  persona?: number;
+  /** Lo mismo, de cada mensaje de un lote junto (`juntar`). */
+  dichos?: { texto: string; ts: number }[];
   /** Las claves (`<id>:<tipo>`) de los avisos de workers que lleva (electron/avisos-pendientes.ts): se marcan entregados sólo cuando de verdad salió. */
   avisos?: string[];
 };
@@ -101,6 +105,8 @@ export type Deps = {
   avisar: (a: AvisoCola) => void;
   /** ¿Se le puede mandar algo a mitad de su turno (un `claude` de la app ocupado que acepta mensajes)? Sin esto, todo espera al fin del turno. */
   puedeEnTurno?: (sid: string) => boolean | Promise<boolean>;
+  /** ¿El turno está parado en una pregunta del modelo? Lo que escribe la persona sale ya y lo saca de la espera, en vez de quedar detrás de ella. */
+  frenado?: (sid: string) => boolean;
   /** Lo manda a mitad del turno, sin interrumpir: el CLI lo entrega en el próximo `tool_result`. `"normal"`: el turno ya había terminado y salió como uno propio. */
   enTurno?: (sid: string, x: Encolado) => Promise<void | "normal">;
   /** Cuánto se espera (ms) antes de mandar a mitad de un turno, para que varios mensajes seguidos salgan juntos (y dé tiempo a editarlos). */
@@ -139,6 +145,9 @@ export function loteDe(lista: readonly Encolado[]): Encolado[] {
   return r;
 }
 
+/** Lo que escribió la persona en un mensaje de la cola (uno solo, o el lote ya junto). */
+export const dichosDe = (e: Pick<Encolado, "texto" | "persona" | "dichos">): { texto: string; ts: number }[] => e.dichos ?? (e.persona !== undefined ? [{ texto: e.texto, ts: e.persona }] : []);
+
 /**
  * Un mensaje con todo el lote, en orden y con cada uno bien separado ("Mensaje 2 de 3" y una raya); las imágenes van juntas y el
  * encabezado dice cuáles son de quién. Uno solo sale tal cual. Modelo y esfuerzo: los del último; modo y nombre: los del primero que los tenga.
@@ -165,6 +174,7 @@ export function juntar(lote: readonly Encolado[]): Encolado {
     ...(modo !== undefined ? { modo } : {}),
     ...(nombre !== undefined ? { nombre } : {}),
     ...(lote.every((e) => e.aviso) ? { aviso: true as const } : {}),
+    ...(lote.some((e) => e.persona !== undefined) ? { dichos: lote.flatMap(dichosDe) } : {}),
     ...(lote.some((e) => e.avisos?.length) ? { avisos: lote.flatMap((e) => e.avisos ?? []) } : {}),
   };
 }
@@ -383,9 +393,10 @@ export function crearCola(d: Deps) {
 
   /** A mitad de un turno: todo lo que hay sale junto, sin interrumpir. `true`: salió. */
   async function aMitadDeTurno(sid: string): Promise<boolean> {
-    if (cortando.has(sid) || !d.enTurno || !(await d.puedeEnTurno?.(sid))) return false;
-    // Un ratito para que lo que se escribe enseguida salga en el mismo mensaje.
-    if (!listos.has(sid)) {
+    const ya = d.frenado?.(sid) === true && loteDe(lista(sid)).some((e) => e.persona !== undefined);
+    if (cortando.has(sid) || !d.enTurno || (!ya && !(await d.puedeEnTurno?.(sid)))) return false;
+    // Un ratito para que lo que se escribe enseguida salga en el mismo mensaje (salvo que el líder esté parado esperando a la persona).
+    if (!listos.has(sid) && !ya) {
       esperarPausa(sid);
       return false;
     }
@@ -394,7 +405,7 @@ export function crearCola(d: Deps) {
     const total = await d.total(sid).catch(() => null);
     const item = conSeleccion(juntar(lote), selecciones.get(sid));
     if (retenidas.has(sid) || !lote.every((y, i) => lista(sid)[i]?.id === y.id)) return false;
-    listos.delete(sid);
+    soltarReloj(sid);
     const c: Camino = { lote, item, enTurno: true, total };
     ponerCamino(sid, [...caminoDe(sid), c]);
     // Antes de tocar el stdin ya está en disco como "en camino": si la app se cae acá, no se pierde.
@@ -649,7 +660,7 @@ export function crearCola(d: Deps) {
       const imagenes = (e.imagenes ?? []).filter((_, k) => !sinImagenes.includes(k));
       if (!texto.trim() && !imagenes.length) return false;
       const { imagenes: _, ...sin } = e;
-      poner(sid, c.map((x) => (x === e ? { ...sin, texto, ...(imagenes.length ? { imagenes } : {}) } : x)));
+      poner(sid, c.map((x) => (x === e ? { ...sin, texto, ...(e.persona !== undefined ? { persona: Date.now() } : {}), ...(imagenes.length ? { imagenes } : {}) } : x)));
       if (relojes.has(sid)) tocar(sid);
       return true;
     },

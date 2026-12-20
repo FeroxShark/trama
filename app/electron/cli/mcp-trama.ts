@@ -239,6 +239,32 @@ export const HERRAMIENTAS = [
     },
   },
   {
+    name: "contestar_pregunta",
+    description:
+      "Da por contestadas preguntas tuyas que siguen abiertas en tu chat de Trama, cuando la persona las contestó escribiendo en el chat. Sólo si su mensaje de verdad contesta: si habla de otra cosa o hay duda, no la llames y la pregunta queda abierta. Los ids vienen en la nota interna que acompaña a su mensaje. Necesita Trama abierta.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        respuestas: {
+          type: "array",
+          minItems: 1,
+          description: "Una por pregunta contestada.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "El id de la pregunta, tal como está en la nota." },
+              texto: { type: "string", description: "Las palabras literales de la persona que la contestan, copiadas de su mensaje." },
+              opciones: { type: "array", items: { type: "string" }, description: "Opcional: la opción que eligió (o las que eligió, si la pregunta admite varias)." },
+            },
+            required: ["id", "texto"],
+          },
+        },
+        chat: { type: "string", description: "El chat que dice la nota (sólo hace falta si tu motor no le dice a Trama qué sesión sos)." },
+      },
+      required: ["respuestas"],
+    },
+  },
+  {
     name: "encargar_orquestador",
     description:
       "Delega una tarea acotada al orquestador potente configurado en Trama (revisión previa antes de lanzar workers). Con `id` y `decision`, retoma un orquestador que frenó en estado consulta. Necesita Trama abierta.",
@@ -523,6 +549,16 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const r = (await d.motor("lider:encolarAgente", [{ ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env) }])) as J | null;
     return `encolado para ${typeof r?.nombre === "string" && r.nombre ? r.nombre : lider || sid}: le llega cuando pueda recibirlo`;
   }
+  if (nombre === "contestar_pregunta") {
+    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no contesta las preguntas de un chat: lo hace el líder que preguntó");
+    const sid = idLider(env) || texto(a.chat);
+    if (!SID.test(sid)) falla("falta el chat: pasá en `chat` el que dice la nota");
+    const respuestas = (Array.isArray(a.respuestas) ? a.respuestas : []).filter((r): r is J => !!r && typeof r === "object");
+    if (!respuestas.length) falla("falta al menos una respuesta (id y texto)");
+    const r = (await d.motor("lider:contestarAgente", [{ sid, respuestas: respuestas.map((x) => ({ id: texto(x.id), texto: texto(x.texto), opciones: Array.isArray(x.opciones) ? x.opciones.map((o) => texto(o)).filter(Boolean) : [] })) }])) as { id: string; ok: boolean; texto: string }[];
+    const dicho = r.map((x) => `${x.id}: ${x.ok ? x.texto : `NO se contestó, sigue abierta: ${x.texto}`}`).join("\n");
+    return r.some((x) => x.ok) ? dicho : falla(dicho);
+  }
   if (nombre === "encargar_orquestador") {
     const proyecto = texto(a.proyecto);
     if (!SLUG.test(proyecto)) falla("proyecto inválido");
@@ -561,7 +597,7 @@ export async function atender(m: Pedido, d: Deps, env: Env = process.env): Promi
         protocolVersion: PROTOCOLOS.includes(pedido) ? pedido : PROTOCOLOS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "trama", version: VERSION_MCP },
-        instructions: "Trama: lanzar workers de pa, ver su estado, buscar en el historial de hilos, listar, leer y abrir líderes, dejarle un mensaje a otro líder y encargar tareas al orquestador.",
+        instructions: "Trama: lanzar workers de pa, ver su estado, buscar en el historial de hilos, listar, leer y abrir líderes, dejarle un mensaje a otro líder, dar por contestada una pregunta de tu chat y encargar tareas al orquestador.",
       });
     }
     case "ping":

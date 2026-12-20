@@ -87,7 +87,8 @@ function textoUsuario(o: any): string | null {
             .map((b: any) => String(b.text ?? ""))
             .join("\n")
         : "";
-  const s = t.trim();
+  // Sin la nota que Trama le antepone a un mensaje (`MARCA_AVISO`, lider-arma.ts): no es lo que dijo la persona.
+  const s = t.trim().replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "").trim();
   if (!s || /^<(command-|local-command|system-reminder|bash-)/.test(s) || s.startsWith("Caveat:")) return null;
   return s;
 }

@@ -25,6 +25,10 @@
 // "preguntame" usa AskUserQuestion (dos preguntas, la segunda multiSelect), como el real en cualquier
 // modo: can_use_tool con requires_user_interaction; allow con `answers` → tool_result "The user answered: …"
 // y contesta "respuestas: <answers en JSON>"; deny → "sin respuesta: <message>".
+// Como el real, un mensaje que llega con esa pregunta abierta se absorbe recién cuando se contesta (o se la suelta).
+// "tres preguntas" pregunta igual, pero en una tanda de tres, todas de una sola opción.
+// TRAMA_FALSO_MCP=<mcp-trama.js>: el mensaje que llega con la nota de las preguntas abiertas (electron/preguntas-chat.ts) lo mira este
+//   «líder»: por cada pregunta de la nota de la que el mensaje nombra una opción entera, llama a contestar_pregunta por ese MCP de verdad.
 // Cambios en vivo, como el real: set_model cambia el modelo de lo que sigue y
 // apply_flag_settings el esfuerzo (`effortLevel`), Ultracode (`ultracode`) y Fast (`fastMode`); los dos contestan success.
 // update_settings (/output-style) recuerda el estilo (en $HILOS_STATE/claude-falso-estilo, como el real en
@@ -45,6 +49,7 @@
 //   TRAMA_FALSO_USO_OFICIAL=<5h>,<sem>  lo que contesta `get_usage` (el uso que dice claude.ai, el botón
 //                              Actualizar límites), en % (default: el de TRAMA_FALSO_USO); `no` contesta el error
 //                              de una versión que no lo conoce.
+import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -217,7 +222,28 @@ async function contestar(mid, resp, trozos = [resp.slice(0, 3), resp.slice(3, 8)
   });
 }
 
-async function turno(texto) {
+const NOTA = /^\[trama\] Nota interna[\s\S]*?\n\n/;
+/** Contesta por el MCP de Trama lo que el mensaje nombra de la nota; devuelve lo que dijo la herramienta (`null`: no había nada que contestar). */
+async function contestarNota(crudo) {
+  const nota = NOTA.exec(crudo)?.[0];
+  if (!nota || !process.env.TRAMA_FALSO_MCP) return null;
+  const dicho = crudo.slice(nota.length);
+  const respuestas = [...nota.matchAll(/^- id "([^"]+)": .*\((?:opciones|una o varias de): (.*)\)$/gm)].flatMap(([, id, ops]) => {
+    const o = ops.split(" | ").find((x) => dicho.toLowerCase().includes(x.toLowerCase()));
+    return o ? [{ id, texto: dicho.split("\n")[0], opciones: [o] }] : [];
+  });
+  if (!respuestas.length) return null;
+  const chat = /chat "([^"]+)"/.exec(nota)?.[1];
+  const p = spawn(process.execPath, [process.env.TRAMA_FALSO_MCP], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, PA_WORKER: "", ELECTRON_RUN_AS_NODE: "1" } });
+  p.stdin.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "contestar_pregunta", arguments: { chat, respuestas } } }) + "\n");
+  let t = "";
+  for await (const b of p.stdout) t += b;
+  return JSON.parse(t).result.content[0].text;
+}
+
+async function turno(crudo) {
+  const anotado = await contestarNota(crudo);
+  const texto = crudo.replace(NOTA, "");
   cortado = false;
   if (!iniciado) {
     iniciado = true;
@@ -274,8 +300,10 @@ async function turno(texto) {
   }
   if (/pensá/.test(texto)) return contestar(mid, `eco: ${texto}`, undefined, ms, RAZONA);
   if (/novela/.test(texto)) return contestar(mid, NOVELA, NOVELA.match(/\s*\S+/g), msToken);
-  if (/preguntame/.test(texto)) {
-    const input = {
+  if (anotado !== null) return contestar(mid, `anotado: ${anotado}`);
+  if (/preguntame|tres preguntas/.test(texto)) {
+    const una = (question, header, ...ops) => ({ question, header, multiSelect: false, options: ops.map((label) => ({ label, description: "" })) });
+    const input = /tres preguntas/.test(texto) ? { questions: [una("¿Qué base usamos?", "Base", "Postgres", "SQLite"), una("¿Lo publico hoy?", "Salida", "Publicar ya", "Esperar al lunes"), una("¿Qué idioma va primero?", "Idioma", "Español", "Inglés")] } : {
       questions: [
         { question: "¿Qué color?", header: "Color", multiSelect: false, options: [{ label: "Rojo", description: "El rojo" }, { label: "Azul", description: "El azul" }] },
         { question: "¿Qué frutas?", header: "Frutas", multiSelect: true, options: [{ label: "Manzana", description: "" }, { label: "Pera", description: "" }, { label: "Ciruela", description: "" }] },
@@ -283,10 +311,19 @@ async function turno(texto) {
     };
     const id = `toolu_q${n}`;
     out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}q`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name: "AskUserQuestion", input }] } });
+    herramientaEnVuelo = true;
     const r = await pedir("AskUserQuestion", input, id);
+    herramientaEnVuelo = false;
     const answers = r?.behavior === "allow" ? r.updatedInput?.answers : null;
     if (!answers) {
       out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: r?.message ?? "cortado" }] } });
+      // Lo que llegó mientras esperaba entra con el resultado de la herramienta, en el mismo turno.
+      const llego = absorbidos.splice(0);
+      for (const a of llego) out({ type: "user", isReplay: true, parent_tool_use_id: null, message: { role: "user", content: [{ type: "text", text: a }] } });
+      if (llego.length) {
+        const dijo = (await Promise.all(llego.map(contestarNota))).filter((x) => x !== null);
+        return contestar(mid, dijo.length ? `anotado: ${dijo.join(" + ")}` : `seguí con: ${llego.map((a) => a.replace(NOTA, "")).join(" + ")}`);
+      }
       return contestar(mid, `sin respuesta: ${r?.message ?? "cortado"}`);
     }
     const dicho = Object.entries(answers).map(([q, a]) => `"${q}"="${a}"`).join(", ");

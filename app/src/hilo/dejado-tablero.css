@@ -96,6 +96,14 @@
   color: var(--texto);
   font-weight: 600;
 }
+/* Lo que contestó la persona: en su renglón, con lugar para leerse aunque el título ocupe dos. */
+.dejado-dicho {
+  display: block;
+}
+.dejado-c:has(.dejado-dicho) .dejado-t {
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
 .dejado-e {
   display: inline-flex;
   flex: none;

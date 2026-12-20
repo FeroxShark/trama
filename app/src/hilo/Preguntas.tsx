@@ -5,8 +5,10 @@
 //  - el pedido que el líder o un worker suyo dejó en el tablero para este chat (`--simple`, `--contexto`, `--opcion`, `--defecto`):
 //    la misma vía del panel Tablero (`tablero responder` + el aviso corto al líder, `armarAviso`);
 //  - el «Te necesita» escrito en el texto de un worker (su DECISION), en su vista (`TarjetaDecision`).
-// Una pregunta SÓLO se contesta tocando una opción o escribiendo en el campo propio de esa pregunta (la tarjeta): lo que va en la caja del chat es
-// siempre un mensaje, haya o no preguntas abiertas (antes la caja contestaba la primera y se guardaba una respuesta que nadie dio).
+// Una pregunta se contesta tocando una opción, escribiendo en su campo propio, o por lo que la persona dice en el chat. Acá lo que va en la caja
+// del chat es siempre un mensaje: la interfaz nunca lo toma como respuesta (antes contestaba la primera y se guardaba una que nadie dio). Quien
+// decide es el líder que preguntó: recibe el mensaje con la lista de lo que sigue abierto y, si contesta alguna, la da por contestada citando las
+// palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
 import { createContext, Fragment, useContext, memo, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
 import type { Pregunta } from "../datos/contrato";
@@ -19,7 +21,7 @@ import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { alternar, armar, completo, contextoDePregunta, dichoPor, escribirEnPregunta, mandaSola, NADA, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, mandaSola, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, type Pedido } from "./vivo";
@@ -103,7 +105,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         setError(mensaje(e));
       });
   };
-  const esDe = (tanda: Tanda) => elecciones.get(tanda.id) ?? tanda.preguntas.map(() => NADA);
+  const esDe = (tanda: Tanda) => conContestadas(tanda.preguntas, elecciones.get(tanda.id) ?? [], tanda.contestadas);
 
   /** Guarda la respuesta de un pedido del tablero y avisa al líder, que lo cierra: la misma vía del panel Tablero («Responder y avisar»). */
   const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>) => {
@@ -161,7 +163,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
-    const ultimaDeTanda = !!tanda && t.q === tanda.preguntas.length - 1;
+    const ultimaDeTanda = !!tanda && t.clave === abiertas.findLast((x) => x.pedido === tanda.id)?.clave;
     return (
       <TarjetaPregunta
         key={t.clave}
@@ -489,7 +491,7 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
             </div>
           ) : p.respuesta !== null ? (
             <div className="yo pq-resp" data-pregunta-resp="">
-              <Texto texto={p.respuesta} propio />
+              <Texto texto={p.porChat ? tr("pregunta.contestaste", { texto: p.respuesta }) : p.respuesta} propio />
             </div>
           ) : null}
           {tanda.ts !== null && (p.descartada || p.respuesta !== null) ? (

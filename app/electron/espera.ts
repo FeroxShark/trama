@@ -36,6 +36,8 @@ export function crearEspera(ahora: () => number = Date.now) {
           e.espera = null;
         } else if (pide) {
           if (!e.pide) e.vistoPide = false;
+          // Terminó el turno con una pregunta todavía abierta (se le escribió otra cosa): vuelve a esperar, aunque ya se la haya visto.
+          else if (e.ocupado && !l.ocupado && !conCola.has(l.id)) e.vistoPide = false;
           if (e.vistoPide) e.espera = null;
           else if (e.espera?.motivo !== "pide") e.espera = { motivo: "pide", desde: e.espera?.desde ?? ahora() };
         } else if (l.ocupado) {

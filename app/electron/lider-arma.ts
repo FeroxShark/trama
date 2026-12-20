@@ -2,6 +2,7 @@
 // `claude`, el parser de su stream-json, el de su transcript y el formato de
 // `lideres.json`. Sin imports locales ni efectos al importar: lo prueba
 // `tests/lider.test.ts`.
+import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
 import path from "node:path";
 import { ttlDeUso } from "./cache.ts";
@@ -603,7 +604,7 @@ export type Evento =
   | { tipo: "pensamiento"; texto: string }
   | { tipo: "mensaje"; mid: string | null; texto: string; herramientas: string[]; modelo: string | null; det: Det[]; pensado?: string }
   /** Lo que devolvió una herramienta (el final): va a su `det` por `id` (src/hilo/vivo.ts). */
-  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[]; ts?: string }
+  | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[]; ts?: string; /** Una AskUserQuestion que sigue abierta, o contestada por el chat (preguntas-chat.ts). */ chat?: EstadoPregunta }
   | { tipo: "fin"; error: string | null; ttl: number | null }
   /** El eco de un mensaje del usuario (`--replay-user-messages`): el CLI lo entregó al modelo. Sólo el texto; lo cruza `lider.ts` con lo que mandó. */
   | { tipo: "replay"; texto: string }
@@ -823,7 +824,7 @@ export type Det = {
   entrada: Record<string, unknown>;
   cortado?: boolean;
   id: string | null;
-  resultado?: { texto: string; error: boolean; imagenes?: Imagen[]; ts?: string | null } | null;
+  resultado?: { texto: string; error: boolean; imagenes?: Imagen[]; ts?: string | null; chat?: EstadoPregunta } | null;
 };
 
 /** Un `tool_use` → nombre y entrada con los textos recortados (como `pa --hilo`). */
@@ -1159,9 +1160,13 @@ export const avisoTraido = (workers: number, origen: "terminal" | "murio" = "ter
 
 /** El texto de un mensaje del usuario sin el aviso que le antepuso Trama (`avisoTraido`). */
 export const sinAviso = (texto: string) => {
-  if (!texto.startsWith(MARCA_AVISO)) return texto;
-  const i = texto.indexOf("\n\n");
-  return i < 0 ? texto : texto.slice(i + 2);
+  // Pueden ir dos seguidos: el de traerlo de una terminal y la nota de las preguntas abiertas (preguntas-chat.ts).
+  while (texto.startsWith(MARCA_AVISO)) {
+    const i = texto.indexOf("\n\n");
+    if (i < 0) return texto;
+    texto = texto.slice(i + 2);
+  }
+  return texto;
 };
 
 export const escribirGuardados = (ls: Guardado[]) => JSON.stringify({ version: VERSION_LIDERES, lideres: ls }, null, 1) + "\n";

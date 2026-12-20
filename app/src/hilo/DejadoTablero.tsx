@@ -105,6 +105,7 @@ function Fila({ c }: { c: Carta }) {
         </span>
         <span className="dejado-t">
           <b>{c.titulo}</b>
+          {c.dicho ? <span className="dejado-dicho">{t("pregunta.contestaste", { texto: c.dicho })}</span> : null}
         </span>
         {e ? (
           <span className="dejado-e">

@@ -17,7 +17,7 @@ import { TarjetaNota } from "./TarjetaNota";
 import { agrupar, type Uso } from "./herramientas";
 import { Llamada } from "./Llamada";
 import { PreguntaEnHilo, useLugaresPregunta } from "./Preguntas";
-import { esPreguntaDeHilo, HERRAMIENTA_PREGUNTAS, preguntasDeLlamada, type TandaHilo } from "./preguntas-logica";
+import { esPreguntaDeHilo, HERRAMIENTA_PREGUNTAS, preguntasDeLlamada, sigueAbierta, type TandaHilo } from "./preguntas-logica";
 import { IconosAccion } from "./IconoAccion";
 import { MODO } from "../modo";
 import { pasoActual, type Item, type Paso } from "./turnos";
@@ -162,7 +162,7 @@ function firmaPreguntas(x: PropsTurno["t"]): string {
     for (const u of p.usos) {
       if (u.nombre !== HERRAMIENTA_PREGUNTAS) continue;
       const r = u.det?.resultado;
-      f += `${u.det?.id ?? ""}:${r ? `${r.error ? "e" : "o"}:${r.ts ?? ""}:${r.texto}` : "-"};`;
+      f += `${u.det?.id ?? ""}:${r ? `${r.error ? "e" : "o"}:${r.ts ?? ""}:${r.texto}${r.chat ? JSON.stringify(r.chat) : ""}` : "-"};`;
     }
   }
   return f;
@@ -234,7 +234,7 @@ export function partesDeTurno(turno: TramoTurno, tienePendiente?: (lugar: string
       if (esPreguntaDeHilo(u.det)) {
         const tanda = preguntasDeLlamada(u.det, `${turno.key}-q${q++}`);
         const lugar = u.det?.id ? `llamada:${u.det.id}` : "";
-        const pendiente = !tanda && lugar && tienePendiente?.(lugar);
+        const pendiente = !!u.det && sigueAbierta(u.det) && !!lugar && !!tienePendiente?.(lugar);
         if (tanda || pendiente) {
           if (usos.length) {
             tramo.pasos.push({ texto: textoPaso, usos });
@@ -243,7 +243,9 @@ export function partesDeTurno(turno: TramoTurno, tienePendiente?: (lugar: string
             tramo.textoAlFinal = false;
           }
           if (tramo.textos.length || tramo.pasos.length) partes.push({ tipo: "tramo", tramo });
-          partes.push(tanda ? { tipo: "pregunta", tanda } : { tipo: "pendiente", lugar });
+          // De una misma tanda puede haber contestadas y abiertas: primero las que ya están, debajo la tarjeta de las que faltan.
+          if (tanda) partes.push({ tipo: "pregunta", tanda });
+          if (pendiente) partes.push({ tipo: "pendiente", lugar });
           tramo = { textos: [], pasos: [], textoAlFinal: false };
         }
         continue;

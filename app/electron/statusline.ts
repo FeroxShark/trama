@@ -13,7 +13,7 @@ import { actividadApp } from "./actividad-lider.ts";
 import { cacheDe } from "./cache.ts";
 import { textoT } from "./errores.ts";
 import { ESTADO, escribirAtomico, PA_STATE } from "./pa.js";
-import { lideresApp, procDe, transcriptDe, transcriptDsh, transcriptFamilia, transcriptGemini, transcriptOpencode,
+import { lideresApp, preguntasChat, procDe, transcriptDe, transcriptDsh, transcriptFamilia, transcriptGemini, transcriptOpencode,
   transcriptCodex, transcriptPorDefecto, usoVisto } from "./lider.js";
 import { claseDeModelo, familiaDeModelo } from "./modelos-config.js";
 import { localDe } from "./locales.js";
@@ -354,7 +354,7 @@ export async function leerStatusline(): Promise<Statusline> {
       pid: p?.pid ?? null,
       vivo: !!p,
       ocupado: p?.ocupado ?? false,
-      pide: p?.pide ?? false,
+      pide: p?.pide ?? preguntasChat.haySueltas(g.sid),
       modelo: g.modelo,
       effort: g.effort,
       modo: g.modo,

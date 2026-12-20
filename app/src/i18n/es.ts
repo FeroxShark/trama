@@ -1536,6 +1536,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.archivoRaro": "archivo mal formado",
   "main.archivoGrande": "archivo demasiado grande (máx. {n} MB)",
   // AskUserQuestion: la tarjeta sobre la caja (src/hilo/Preguntas.tsx).
+  "pregunta.contestaste": "Contestaste: {texto}",
   "pregunta.descartar": "Descartar",
   "pregunta.pendiente": "Pregunta pendiente",
   "pregunta.cantidad": "{n} preguntas",

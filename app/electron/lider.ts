@@ -10,6 +10,7 @@
 // se lo trae (`traer`): se cierra ese `claude`, por su pid exacto, y sigue acá.
 import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
+import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,6 +50,7 @@ import {
   nombreNuevo,
   nombreRetomado,
   avisoTraido,
+  sinAviso,
   murioProceso,
   parsearLinea,
   SID,
@@ -183,7 +185,7 @@ function anotarUso(l: Lectura) {
 }
 
 /** Un pedido de permiso como lo ve la vista: sin el input crudo (queda acá). */
-type EventoPedido = Omit<Extract<Evento, { tipo: "permiso" }>, "input">;
+type EventoPedido = Omit<Extract<Evento, { tipo: "permiso" }>, "input"> & Pick<PedidoPregunta, "suelta" | "contestadas">;
 
 /** Lo que la vista recibe por cada líder de la app. */
 export type EventoLider =
@@ -265,6 +267,20 @@ type Proc = {
 };
 
 const procs = new Map<string, Proc>();
+
+/** La herramienta con que un líder da por contestada una pregunta suya (cli/mcp-trama.ts). */
+const CONTESTAR_PREGUNTA = "mcp__trama__contestar_pregunta";
+const ARCHIVO_PREGUNTAS = path.join(ESTADO, "preguntas-chat.json");
+/** Las preguntas abiertas de cada chat (preguntas-chat.ts). */
+export const preguntasChat = crearPreguntasChat({ guardar: (json) => escribirAtomico(ARCHIVO_PREGUNTAS, json).catch(silencio("preguntas-chat")), ahora: Date.now });
+try {
+  preguntasChat.cargar(readFileSync(ARCHIVO_PREGUNTAS, "utf8"));
+} catch {
+  // Todavía no hay archivo.
+}
+
+/** Lo que acompaña a un mensaje que escribió la persona: la nota de las preguntas abiertas (no se ve en el chat) y que es suyo (suelta la que frena al líder). */
+type ConNota = { nota?: string; persona?: boolean };
 let guardados: Guardado[] | null = null;
 let oyente: (sid: string, e: EventoLider) => void = () => {};
 let alCambio: () => void = () => {};
@@ -429,7 +445,7 @@ export async function ponerEstilo(sid: string, nombre: unknown): Promise<"vivo" 
 /** Lo que la app sabe de su proceso: vivo, ocupado y pid. */
 export function procDe(sid: string): { pid: number | null; ocupado: boolean; pedido: number; pide: boolean; directos: number } | null {
   const p = procs.get(sid);
-  return p ? { pid: p.p.pid ?? null, ocupado: p.ocupado, pedido: p.pedido, pide: p.pedidos.size > 0, directos: p.directos.length } : null;
+  return p ? { pid: p.p.pid ?? null, ocupado: p.ocupado, pedido: p.pedido, pide: p.pedidos.size > 0 || preguntasChat.haySueltas(sid), directos: p.directos.length } : null;
 }
 
 export const ocupados = () => [...procs.values()].filter((p) => p.ocupado).length;
@@ -860,15 +876,17 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         }
         if (e.tipo === "replay") {
           // El eco de todo mensaje del usuario: sólo importa el de un "Mandar ya" (el resto no es noticia).
-          const k = x.directos.indexOf(e.texto.trim());
+          const dicho = sinAviso(e.texto);
+          const k = x.directos.indexOf(dicho.trim());
           if (k >= 0) {
             x.directos.splice(k, 1);
-            alEv(g.sid, { tipo: "entregado", texto: e.texto });
+            alEv(g.sid, { tipo: "entregado", texto: dicho });
           }
         } else if (e.tipo === "fin") {
           x.ocupado = false;
           clearTimeout(x.parando);
           x.pedidos.clear();
+          preguntasChat.finTurno(g.sid);
           g.ultimo = Math.floor(Date.now() / 1000);
           // El TTL queda en el último pedido principal: el resultado acumula escrituras de todo el turno.
           // Una rama ya tiene su transcript: de acá en más se retoma como cualquier otro.
@@ -880,12 +898,16 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           alEv(g.sid, { tipo: "estado", ocupado: false, vivo: true });
           alCambio();
           for (const f of x.libre.splice(0)) f();
+        } else if (e.tipo === "permiso" && e.herramienta === CONTESTAR_PREGUNTA) {
+          // Anotar lo que la persona acaba de escribir no necesita su permiso: la cita la valida `preguntas-chat.ts`.
+          p.stdin!.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
         } else if (e.tipo === "permiso" && autoaprueba(g.modo, e.herramienta, g.modoPrevio)) {
           console.warn(`trama: ${e.herramienta} autoaprobado en ${g.modo === "plan" ? "plan (venía de bypass)" : "bypass"} (decision_reason: ${e.razon ?? "-"}, blocked_path: ${e.ruta ?? "-"})`);
           p.stdin!.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
         } else if (e.tipo === "permiso") {
           const { input, ...resto } = e;
           x.pedidos.set(e.id, { input, tool_use_id: e.tool_use_id, herramienta: e.herramienta, preguntas: e.preguntas, ev: resto });
+          preguntasChat.pregunto(g.sid, resto);
           alEv(g.sid, resto);
           // Un permiso o una pregunta sin contestar: el líder espera al usuario (electron/espera.ts).
           alCambio();
@@ -895,7 +917,18 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
             x.controles.delete(e.id);
             f?.(e);
           }
-          if (e.tipo === "permisoFuera" && x.pedidos.delete(e.id)) alCambio();
+          if (e.tipo === "permisoFuera") {
+            preguntasChat.retirar(g.sid, e.id);
+            if (x.pedidos.delete(e.id)) alCambio();
+          }
+          // El resultado de una pregunta suelta es el aviso al modelo, no una respuesta: la vista recibe cómo va de verdad.
+          if (e.tipo === "resultado") {
+            const chat = preguntasChat.estadoDe(g.sid, e.id);
+            if (chat) {
+              alEv(g.sid, resultadoDePregunta(e.id, chat));
+              continue;
+            }
+          }
           // Un turno que arranca solo (un mensaje directo que no pudo entrar a mitad del anterior, una `task_notification`) no
           // pasa por `mandar`: sin esto la app lo creería en reposo hasta su `result`.
           if (e.tipo === "hace" && e.hace.que === "pidiendo" && !x.ocupado) {
@@ -980,6 +1013,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     // "" = salió mal sin decir nada (la vista lo cuenta igual, con el código si hay).
     alEv(g.sid, { tipo: "salio", codigo, error: mal ? error || dijo : null });
     alEv(g.sid, { tipo: "estado", ocupado: false, vivo: false });
+    // Lo que preguntaba al irse sigue abierto: ya no hay quien espere el resultado, la respuesta le va como mensaje.
+    for (const ev of preguntasChat.soltar(g.sid)) alEv(g.sid, ev);
     alCambio();
   };
   // No se pudo ni lanzar (la carpeta ya no está, `claude` no existe): Murió con el motivo, no un líder callado.
@@ -1446,7 +1481,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
  * `apply_flag_settings`) y, si no contesta, se relanza con los nuevos.
  * Ocupado: rechaza (lo que el usuario manda mientras tanto va a la cola, electron/cola.ts).
  */
-export async function mandar(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown }): Promise<string | null> {
+export async function mandar(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown } & ConNota): Promise<string | null> {
   // Dos a la vez (doble Enter con el proceso muerto) relanzaban dos `claude --resume`
   // con la misma sesión: el segundo pisaba al primero en `procs` y el otro quedaba huérfano.
   const sid = String(x.sid);
@@ -1468,7 +1503,7 @@ export async function mandar(x: { sid: string; texto: string; imagenes?: unknown
  * mensaje: se aparta su sesión y se anota un corte vacío). Claude no puede reabrir un `--session-id` ya usado: sigue en un líder nuevo
  * (como una rama con relevo) y devuelve su sid. Sin nada hablado, con un cambio de motor de por medio o en un local, es un mandar normal.
  */
-async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }): Promise<string | null> {
+async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string } & ConNota): Promise<string | null> {
   const sid = String(x.sid);
   const g = (await lideresApp()).find((l) => l.sid === sid);
   if (!g) throw errorT("main.noEsDeLaApp");
@@ -1489,7 +1524,7 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
   }
   const nuevo = await ramificarRelevo(sid, uuid, modelo, effort, g, fam);
   await seguirNombre(sid, nuevo);
-  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort });
+  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.nota ? { nota: x.nota.replaceAll(sid, nuevo) } : {}) });
   return nuevo;
 }
 
@@ -1498,6 +1533,7 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
  * lleva el nombre, a mano o automático. `origen` se queda: con el automático, el «↳ » lo distingue del chat que quedó atrás.
  */
 async function seguirNombre(de: string, a: string): Promise<void> {
+  preguntasChat.mover(de, a);
   await titulosFijos.heredar(de, a);
   const aMano = (await nombresChats.leer()).titulos[de];
   if (aMano) await nombresChats.titulo(a, aMano);
@@ -1555,10 +1591,11 @@ export function puedeEnTurno(sid: string): boolean {
  * Sólo con un proceso de `claude` ocupado de la app; el modelo y el esfuerzo del turno no cambian (lo que el usuario eligió de otro se aplica en el próximo turno); sin turno en curso es un
  * `mandar` normal (ahí sí se cambian). Gemini y dsh: el puente (agy-puente.ts, dsh-puente.ts) corta a agy / dsh en el próximo límite de paso y retoma su conversación con el mensaje; los modelos locales no tienen canal: error claro.
  */
-export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }): Promise<void | "normal"> {
+export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string } & ConNota): Promise<void | "normal"> {
   const sid = String(x.sid);
   const p = procs.get(sid);
-  if (p?.local) throw errorT("main.sinDirecto");
+  const suelta = x.persona === true && frenadoPorPregunta(sid);
+  if (p?.local && !suelta) throw errorT("main.sinDirecto");
   // Ya no hay turno: salió como uno propio (`"normal"`, la cola no espera su eco a mitad de turno).
   if (!p?.ocupado || mandando.has(sid)) {
     await mandar(x);
@@ -1579,7 +1616,24 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   p.directos.push(texto.trim());
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario(texto, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex"));
+  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + texto, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex"));
+  // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
+  if (x.persona) soltarPreguntas(sid, p);
+}
+
+/** ¿El turno está parado en una AskUserQuestion? Un mensaje de la persona no espera detrás de ella. */
+export const frenadoPorPregunta = (sid: string): boolean => [...(procs.get(sid)?.pedidos.values() ?? [])].some((q) => q.preguntas);
+
+/** Saca al líder de la espera sin darle una respuesta: la pregunta sigue abierta en el chat (preguntas-chat.ts). */
+function soltarPreguntas(sid: string, p: Proc) {
+  for (const [id, q] of [...p.pedidos]) {
+    if (!q.preguntas) continue;
+    p.pedidos.delete(id);
+    const evs = preguntasChat.soltar(sid, id);
+    p.p.stdin!.write(lineaPermiso(id, { behavior: "deny", message: SUELTA }, q.tool_use_id));
+    for (const ev of evs) alEv(sid, ev);
+  }
+  alCambio();
 }
 
 /**
@@ -1594,7 +1648,7 @@ export const ponerWorkersVivos = (fn: typeof workersVivos) => void (workersVivos
 /** Los sids con un `mandar` a mitad de camino (esperando `ajeno`, el cambio en vivo o el relanzar). */
 const mandando = new Set<string>();
 
-async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }): Promise<void> {
+async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string } & ConNota): Promise<void> {
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const g = (await lideresApp()).find((l) => l.sid === x.sid);
@@ -1682,7 +1736,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
-  p.p.stdin!.write(lineaUsuario(aviso + texto, imagenes));
+  p.p.stdin!.write(lineaUsuario(aviso + (x.nota ?? "") + texto, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -2391,19 +2445,50 @@ export async function cambiarModo(sid: string, m: unknown): Promise<void> {
 }
 
 /** Los pedidos sin contestar de un líder (una vista recargada no los vio llegar). */
-export const pendientes = (sid: string): EventoPedido[] => [...(procs.get(sid)?.pedidos.values() ?? [])].map((q) => q.ev);
+export const pendientes = (sid: string): EventoPedido[] => [...preguntasChat.sueltas(sid), ...[...(procs.get(sid)?.pedidos.values() ?? [])].map((q) => q.ev)];
+
+const resultadoDePregunta = (id: string, chat: EstadoPregunta): EventoLider => ({ tipo: "resultado", id, texto: textoDeEstado(chat), error: false, ...(chat.ts ? { ts: chat.ts } : {}), chat });
+
+/** Una pregunta suelta cambió: la vista recibe lo contestado y, si ya no falta nada, la tarjeta se va. */
+function avisarPregunta(sid: string, x: { pedido: string; tool_use_id: string | null; estado: EstadoPregunta; evento?: EventoPedido }) {
+  if (x.tool_use_id) alEv(sid, resultadoDePregunta(x.tool_use_id, x.estado));
+  alEv(sid, x.evento && x.estado.abiertas.length ? x.evento : { tipo: "permisoFuera", id: x.pedido });
+  alCambio();
+}
+
+/** El líder da por contestada una pregunta suya con lo que la persona escribió (`contestar_pregunta`). Tira con el motivo si no corresponde. */
+export function contestarPorChat(sid: string, clave: string, x: { texto: string; opciones: readonly string[] }): void {
+  avisarPregunta(sid, preguntasChat.contestar(sid, clave, x));
+}
+
+/** Tocar (o descartar) la tarjeta de una pregunta suelta: devuelve lo que hay que mandarle al líder, si hay algo. */
+function responderSuelta(sid: string, id: string, r: { ok: boolean; respuestas?: unknown }): Record<string, string> | null {
+  const preguntas = preguntasChat.pedido(sid, id);
+  if (!preguntas) return null;
+  if (!r.ok) {
+    const x = preguntasChat.descartar(sid, id);
+    if (x) avisarPregunta(sid, { pedido: id, ...x });
+    return null;
+  }
+  const answers = respuestasValidas(preguntas, r.respuestas);
+  if (!answers) throw errorT("main.respuestasRaras");
+  const x = preguntasChat.tocar(sid, id, answers);
+  if (!x) return null;
+  avisarPregunta(sid, { pedido: id, ...x });
+  return x.nuevas;
+}
 
 /**
  * Contestar un pedido de permiso. `ok`: se permite con el input tal cual; si
  * no, se niega con `mensaje` (lo lee el modelo: "seguí planeando…"). Aprobar un
  * plan (ExitPlanMode) vuelve a bypass: `claude` volvería al modo de antes del plan.
  * AskUserQuestion: `ok` con `respuestas` (pregunta → lo elegido) va como `answers`
- * en el input; sin todas las respuestas no se contesta (error).
+ * en el input; sin todas las respuestas no se contesta (error). Si la pregunta ya estaba suelta, devuelve lo que hay que mandarle.
  */
-export function responderPermiso(sid: string, id: string, r: { ok: boolean; mensaje?: string; respuestas?: unknown }) {
+export function responderPermiso(sid: string, id: string, r: { ok: boolean; mensaje?: string; respuestas?: unknown }): Record<string, string> | null {
   const p = procs.get(sid);
   const q = p?.pedidos.get(id);
-  if (!p || !q) return;
+  if (!p || !q) return responderSuelta(sid, id, r);
   let input = q.input;
   if (r.ok && q.preguntas) {
     const answers = respuestasValidas(q.preguntas, r.respuestas);
@@ -2411,6 +2496,7 @@ export function responderPermiso(sid: string, id: string, r: { ok: boolean; mens
     input = inputRespondido(q.input, answers);
   }
   p.pedidos.delete(id);
+  preguntasChat.retirar(sid, id);
   const resp = r.ok
     ? ({ behavior: "allow", updatedInput: input } as const)
     : ({ behavior: "deny", message: String(r.mensaje ?? "").trim() || "The user denied this." } as const);
@@ -2418,6 +2504,7 @@ export function responderPermiso(sid: string, id: string, r: { ok: boolean; mens
   if (r.ok && q.herramienta === "ExitPlanMode") p.p.stdin!.write(lineaModo(idPedido(), MODO_DEFAULT));
   alEv(sid, { tipo: "permisoFuera", id });
   alCambio();
+  return null;
 }
 
 const ARCHIVO_REVISIONES = path.join(ESTADO, "revisiones-pendientes.json");
@@ -2863,8 +2950,21 @@ export const transcriptCodex = (sid: string) => path.join(ESTADO, "codex", `${si
 /** Dónde va a estar el transcript de un líder de la app (antes de su primer turno no existe). */
 export const transcriptPorDefecto = (sid: string) => path.join(PROYECTOS, dirProyecto(HOME), `${sid}.jsonl`);
 
-/** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. */
+/** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. Las preguntas que pasaron por el chat, como están de verdad. */
 export async function conversacionLider(x: { sid: string; n?: number; antes?: number | null }) {
+  const pag = await paginaLider(x);
+  const mensajes = pag.mensajes.map((m) => {
+    if (!m.det?.some((d) => preguntasChat.estadoDe(x.sid, d.id))) return m;
+    const det = m.det.map((d) => {
+      const chat = preguntasChat.estadoDe(x.sid, d.id);
+      return chat ? { ...d, resultado: { texto: textoDeEstado(chat), error: false, ts: chat.ts, chat } } : d;
+    });
+    return { ...m, det };
+  });
+  return { ...pag, mensajes };
+}
+
+async function paginaLider(x: { sid: string; n?: number; antes?: number | null }) {
   const g = (await lideresApp()).find((l) => l.sid === x.sid);
   // Un chat que no es de la app (una terminal, el celular) sólo se conoce por su sesión viva: de ahí sale su carpeta.
   const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === x.sid)?.cwd || undefined);

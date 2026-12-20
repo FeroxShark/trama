@@ -238,7 +238,7 @@ export function estadoCache(o: { modelo: string | null | undefined; vence: numbe
 // --- «Tu turno»: lo que la persona tiene que contestar en el chat ---------------------------------------------------------------------------------
 
 /** Lo mínimo de un pedido abierto del líder (`Pedido` de src/hilo/vivo.ts) que hace falta para contarlo y nombrarlo. */
-export type PedidoMin = { id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: readonly { question: string; header?: string }[] | null };
+export type PedidoMin = { id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: readonly { question: string; header?: string }[] | null; contestadas?: Record<string, string> };
 export type PendienteChat = { clave: string; tipo: "pregunta" | "permiso" | "plan"; texto: string | null };
 
 /** La primera línea con letras de un texto, sin el marcado de markdown de adelante. */
@@ -253,7 +253,7 @@ function primeraLinea(texto: string | null | undefined): string | null {
 /** Los pedidos abiertos del chat como cosas a contestar: una por pregunta, y un permiso o un plan por pedido. */
 export function pendientesDelChat(pide: readonly PedidoMin[]): PendienteChat[] {
   return pide.flatMap((p): PendienteChat[] => {
-    if (p.preguntas?.length) return p.preguntas.map((q, k) => ({ clave: `${p.id}:${k}`, tipo: "pregunta", texto: primeraLinea(q.question) ?? primeraLinea(q.header) }));
+    if (p.preguntas?.length) return p.preguntas.flatMap((q, k) => Object.hasOwn(p.contestadas ?? {}, q.question) ? [] : [{ clave: `${p.id}:${k}`, tipo: "pregunta", texto: primeraLinea(q.question) ?? primeraLinea(q.header) }]);
     if (p.herramienta === "ExitPlanMode") return [{ clave: p.id, tipo: "plan", texto: primeraLinea(p.plan) }];
     return [{ clave: p.id, tipo: "permiso", texto: [p.herramienta, primeraLinea(p.detalle)].filter(Boolean).join(": ") || null }];
   });

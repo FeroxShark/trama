@@ -83,6 +83,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "lider:listarAgente": "local",
   "lider:leerAgente": "local",
   "lider:abrirAgente": "local",
+  "lider:contestarAgente": "local",
   // Lo programado y lo pospuesto es de esta máquina (sus líderes): no se junta con el de la otra.
   "programados:leer": "local",
   "programados:programar": "local",

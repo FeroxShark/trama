@@ -131,6 +131,30 @@ export function esperanEnVista(vista: unknown): number {
   return preguntasEsperan(col);
 }
 
+/** Una pregunta del tablero que espera a la persona, como la necesita la nota de un chat (preguntas-chat.ts). */
+export type PreguntaTablero = { id: number; pregunta: string; opciones: { id: string; texto: string }[]; creada: number };
+
+/** De `ids`, las preguntas abiertas y sin respuesta que hay en `vista.json`. Puro. */
+export function preguntasEnVista(vista: unknown, ids: readonly number[]): PreguntaTablero[] {
+  const todas = Object.values((vista as { columnas?: Record<string, unknown> } | null)?.columnas ?? {}).flatMap((c) => (Array.isArray(c) ? (c as Record<string, unknown>[]) : []));
+  return ids.flatMap((id) => {
+    const i = todas.find((x) => x?.id === id);
+    if (!i || preguntasEsperan([i]) !== 1) return [];
+    const opciones = (Array.isArray(i.opciones) ? (i.opciones as Record<string, unknown>[]) : []).flatMap((o) => (typeof o?.id === "string" && typeof o.texto === "string" ? [{ id: o.id, texto: o.texto }] : []));
+    return [{ id, pregunta: String(i.titulo_simple || i.titulo || ""), opciones, creada: Date.parse(String(i.creado)) || 0 }];
+  });
+}
+
+/** Lo mismo, leyendo la vista (sin correr el CLI); `null` si no se puede leer. */
+export async function preguntasAbiertas(ids: readonly number[]): Promise<PreguntaTablero[] | null> {
+  if (!ids.length) return [];
+  try {
+    return preguntasEnVista(JSON.parse(await readFile(VISTA, "utf8")), ids);
+  } catch {
+    return null;
+  }
+}
+
 /** El número del botón del pie; `null` si no hay vista (sin tablero no hay número). */
 export async function contarEsperan(): Promise<number | null> {
   try {

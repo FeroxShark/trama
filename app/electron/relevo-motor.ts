@@ -33,9 +33,12 @@ const PREFIJO_TRAMA = "[trama] ";
 
 /** Quita el aviso `[trama] …\n\n` (o un prefijo `[trama] ` suelto) si el texto llegó sin pasar por `sinAviso`. */
 function quitarAvisoTrama(texto: string): string {
-  if (!texto.startsWith(PREFIJO_TRAMA)) return texto;
-  const i = texto.indexOf("\n\n");
-  return i >= 0 ? texto.slice(i + 2) : texto.slice(PREFIJO_TRAMA.length);
+  while (texto.startsWith(PREFIJO_TRAMA)) {
+    const i = texto.indexOf("\n\n");
+    if (i < 0) return texto.slice(PREFIJO_TRAMA.length);
+    texto = texto.slice(i + 2);
+  }
+  return texto;
 }
 
 /**

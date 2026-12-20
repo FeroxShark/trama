@@ -123,7 +123,7 @@ import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
-import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, tandasPendientes } from "./preguntas-logica";
+import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
 import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -845,7 +845,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
       if (item.tipo === "turno") {
         for (const paso of item.orden ?? item.pasos) {
           for (const uso of paso.usos) {
-            if (uso.det?.id && !uso.det.resultado && esPreguntaDeHilo(uso.det)) llamadas.add(uso.det.id);
+            if (uso.det?.id && sigueAbierta(uso.det) && esPreguntaDeHilo(uso.det)) llamadas.add(uso.det.id);
           }
         }
       }
@@ -1232,6 +1232,9 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         agregarAdjuntos(clave, antes);
       }, volver.previa);
     }
+    // Los pedidos del tablero que siguen abiertos en este chat: el líder recibe cuáles son y decide si el mensaje contesta alguno.
+    const abiertasTablero = preguntas.flatMap((p) => (typeof p.item?.id === "number" ? [p.item.id] : []));
+    const conPreguntas = abiertasTablero.length ? { preguntas: abiertasTablero } : {};
     /**
      * A mitad de un turno: a la cola. Todo lo encolado sale junto, en un solo mensaje, en la próxima pausa (el próximo límite de
      * herramienta, sin interrumpir; sin ese canal, al terminar el turno). Al de la terminal, con lo que hace falta para traerlo.
@@ -1240,7 +1243,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
       const antes = adjuntos;
       // Lo elegido de otro modelo o esfuerzo no cambia el turno en curso: queda para el próximo, y se dice.
       if (app && ocupado && puedeDirecto && (pend.modelo || pend.effort)) setNota(tr("directo.pendiente"));
-      cola.encolar(id, { texto: t, modelo, effort, ...(imagenes ? { imagenes } : {}), ...(app ? {} : { modo: modoNuevoYa ?? modo, nombre }) }).catch((err) => {
+      cola.encolar(id, { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(app ? {} : { modo: modoNuevoYa ?? modo, nombre }) }).catch((err) => {
         // No entró (el main lo rechazó, o el celular sin red): vuelve a la caja.
         const msg = mensaje(err);
         ponerBorrador(clave, { texto: crudo, error: msg });
@@ -1257,7 +1260,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     };
     // El de la terminal: también si ya hay algo esperando (no se le adelanta a lo que está en la cola).
     if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre);
-    const e: EnvioLider = { texto: t, modelo, effort, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && soportaFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
+    const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && soportaFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
     setEnviando(true);
     setErrorCaja(null);
     ponerBorrador(clave, { texto: crudo, error: null });
