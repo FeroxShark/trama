@@ -97,7 +97,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "contestar_pregunta", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });
