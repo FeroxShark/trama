@@ -350,13 +350,14 @@ class MockEl {
     return false;
   }
   querySelectorAll(sel: string): MockEl[] {
+    const selectores = sel.split(/,\s*/);
     const out: MockEl[] = [];
     const walk = (n: MockEl) => {
       for (const c of n.children) {
-        if (sel.includes(" ")) {
-          const [pSel, cSel] = sel.split(" ");
-          if (c.matches(cSel) && c.parent?.closest(pSel)) out.push(c);
-        } else if (c.matches(sel)) out.push(c);
+        if (selectores.some((selector) => {
+          const [padre, hijo] = selector.split(" ");
+          return hijo ? c.matches(hijo) && c.parent?.closest(padre) : c.matches(padre);
+        })) out.push(c);
         walk(c);
       }
     };

@@ -4,7 +4,7 @@
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
+import { ChevronDown, Clock, Flame, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { cacheAplica } from "../../electron/cache";
 import { t as tr } from "../i18n";
@@ -17,7 +17,6 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
-import { MarcaAbierto } from "./MarcaAbierto";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
@@ -69,7 +68,7 @@ const textoQueda = (r: number) => {
   return h > 0 ? tr("calientes.quedanHoras", { h, m }) : m > 0 ? tr("calientes.quedanMin", { m }) : tr("calientes.quedanPoco");
 };
 
-/** Lo que le queda al caché de un chat que espera o corre: el estado ya dice otra cosa, así que el tiempo va aparte. */
+/** El tiempo de caché del segundo renglón, también en los chats tibios. */
 const pintorQueda =
   (vence: number): Pintor =>
   (a) => {
@@ -89,14 +88,6 @@ function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: nu
     </span>
   );
 }
-
-/** «55 min»: lo que le queda al caché de un chat tibio. Lo escribe el reloj compartido (un tic no re-renderiza el bloque). */
-const pintorMin =
-  (vence: number): Pintor =>
-  (a) => {
-    const r = vence - a;
-    return r <= 0 ? { texto: tr("calientes.enfriada"), en: Infinity } : { texto: textoQueda(r), en: r < 60 ? r : r % 60 || 60 };
-  };
 
 const pintorReciente =
   (actividad: number): Pintor =>
@@ -186,7 +177,7 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
   );
 }
 
-/** El estado de una tarjeta, a la derecha del título: ícono y palabra (o los minutos que le quedan al caché); nunca sólo el color. */
+/** El estado de una tarjeta, a la derecha del título: ícono y palabra; nunca sólo el color. */
 function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
   return (
     <span className="cal-est" data-estado={estado}>
@@ -200,10 +191,14 @@ function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | 
           <Girando size={14} strokeWidth={2} />
           <span className="cal-est-t">{tr("calientes.corriendo")}</span>
         </>
+      ) : estado === "tibia" ? (
+        <>
+          <Flame size={14} aria-hidden="true" />
+          <span className="cal-est-t">{tr("calientes.tibio")}</span>
+        </>
       ) : (
         <>
-          {estado === "reciente" ? <Clock size={14} aria-hidden="true" /> : <Zap size={14} strokeWidth={2} aria-hidden="true" />}
-          {estado === "tibia" ? <span className="sr-only">{tr("calientes.cache")}</span> : null}
+          <Clock size={14} aria-hidden="true" />
           {pintor ? <Reloj pintor={pintor} /> : null}
         </>
       )}
@@ -227,10 +222,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   useIdioma();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
-  const pintor = useMemo(() => {
-    if (c.estado === "reciente") return pintorReciente(l.actividad);
-    return c.estado === "tibia" && c.vence !== null ? pintorMin(c.vence) : null;
-  }, [c.estado, c.vence, l.actividad]);
+  const pintor = useMemo(() => c.estado === "reciente" ? pintorReciente(l.actividad) : null, [c.estado, l.actividad]);
   const enMarcha = c.estado === "corre";
   useEffect(() => {
     if (enMarcha) latir();
@@ -247,22 +239,18 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
         </span>
         <span className="cal-cuerpo">
           <span className="cal-r1">
-            <span className="cal-tit-chat" data-titulo="">
-              <span className="cal-tit-t">{titulo}</span>
-              {elegida ? <MarcaAbierto /> : null}
-            </span>
+            <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
             <Estado estado={c.estado} pintor={pintor} />
           </span>
           <span className="cal-r2">
-            <span className="cal-proy">{nombre}</span>
+            <span className="cal-proy" title={nombre}>{nombre}</span>
             {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
             {l.remota ? (
               <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
                 <IcCelular size={14} strokeWidth={1.8} aria-hidden />
               </span>
             ) : null}
-            {/* Tibio ya lo dice arriba, junto al estado. */}
-            {c.estado === "tibia" ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
+            <Queda modelo={l.modelo} vence={l.cache_vence} />
           </span>
         </span>
       </button>
@@ -279,12 +267,14 @@ type PropsWorkers = {
   workerAbierto: string | null;
   cursor: string | null;
   alAbrirWorker: (id: string) => void;
+  /** En Anteriores se mantiene la pastilla junto al nombre. */
+  conMarca?: boolean;
   /** Los botones que salen con el hover de un worker (sólo la isla «Anteriores» los pasa). */
   acciones?: (it: Item) => ReactNode;
 };
 
 /** Los workers de un chat, adentro de su isla: la línea «N workers» que se pliega y, abierta, un renglón por worker. Sin workers no hay nada. */
-export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
+export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones, conMarca }: PropsWorkers) {
   useIdioma();
   if (!workers.length) return null;
   const { n, corriendo } = resumenWorkers(workers, Math.floor(Date.now() / 1000));
@@ -298,7 +288,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
       {plegada ? null : (
         <ul className="cal-wlista">
           {workers.map((it) => (
-            <Worker key={it.h.id} it={it} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} acciones={acciones} />
+            <Worker key={it.h.id} it={it} conMarca={conMarca} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} acciones={acciones} />
           ))}
         </ul>
       )}
@@ -307,7 +297,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
 }
 
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+const Worker = memo(function Worker({ it, proyecto, conMarca, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; conMarca?: boolean; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
@@ -323,7 +313,7 @@ const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, ac
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} abierto={abierto} proyecto={proyecto}>
+        <DetalleWorker h={h} estado={it.estado} abierto={conMarca && abierto} proyecto={proyecto}>
           {proyecto != null ? <Queda modelo={h.modelo} vence={h.cache_vence} /> : null}
         </DetalleWorker>
       </button>

@@ -69,6 +69,7 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
       <li key={e.clave} className="lp-fila" data-proyecto={e.proyecto} style={estilo}>
         <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
         <Workers
+          conMarca
           titulo={titulo}
           workers={e.rama.vivas}
           plegada={plegados(e.rama)}

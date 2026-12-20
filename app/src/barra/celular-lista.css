@@ -244,17 +244,14 @@
   height: 1.125rem;
 }
 
-/* --- Los chats calientes: tarjetas que van de orilla a orilla. El chat abierto (la lista tapa el chat: es «acá estabas») lleva el mismo contorno de 2 px y la pastilla «Abierto» que en la PC. */
+/* --- Los chats calientes: tarjetas que van de orilla a orilla. El chat abierto (la lista tapa el chat: es «acá estabas») lleva el mismo fondo y contorno que en la PC. */
 .riel[data-celular] .calientes {
   gap: 0;
   margin-bottom: var(--esp-2);
   padding-right: 0;
 }
 .riel[data-celular] .cal-lista {
-  gap: var(--esp-2);
-}
-.riel[data-celular] .cal-isla > .cal-abrir {
-  padding: var(--esp-2-5) var(--esp-3);
+  gap: var(--esp-1);
 }
 /* El renglón de workers mide 44 de toque; el aire de más se lo come el relleno de alrededor. */
 .riel[data-celular] .cal-isla > .cal-workers.pozo {

@@ -3,6 +3,9 @@
 ## 0.3.79
 
 - **Every effort level of the Codex models in the chat:** the picker shows the levels Codex declares for each model (GPT-6.3 Astra gains `xhigh`, `max`, `ultra` and `persistent`) and the chat uses the one you pick. Before, some levels were missing and, if the chosen one was not on the short list, `medium` was sent. Workers keep the usual ones.
+## Unreleased
+
+- **Hot** shows each lead on two lines and highlights the entire open card. Workers appear under their lead, even when running on another machine. Workers without a lead are grouped at the bottom.
 
 ## 0.3.78
 

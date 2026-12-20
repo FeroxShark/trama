@@ -128,14 +128,14 @@ test("Girando: pista tenue + arco; gira el <svg> entero en el compositor; quieto
 });
 
 test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en cola) conservando la palabra", () => {
-  const pinta = (items: Caliente[], sueltos: Suelto[] = []) =>
+  const pinta = (items: Caliente[], sueltos: Suelto[] = [], liderAbierto: string | null = null, workerAbierto: string | null = null) =>
     renderToStaticMarkup(
       h(Calientes, {
         items,
         sueltos,
         nombreDe: (p) => p,
-        liderAbierto: null,
-        workerAbierto: null,
+        liderAbierto,
+        workerAbierto,
         cursor: null,
         plegados: new Set(),
         alPlegar: noop,
@@ -153,13 +153,24 @@ test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en 
 
   const tibia = pinta([{ lider: lider(), proyecto: "atlas", estado: "tibia", vence: AHORA + 1800, workers: [] }]);
   assert.doesNotMatch(tibia, /gira-arco/);
+  assert.match(tibia, /Tibio.*class="cal-r2".*class="cal-queda"/s);
+
+  const largo = "Revisar todas las operaciones pendientes de cobro";
+  const abierto = pinta([{ lider: lider({ nombre: largo }), proyecto: "atlas", estado: "espera", vence: null, workers: [] }], [], "l1");
+  assert.match(abierto, /data-lider="l1" aria-current="true"/);
+  assert.ok(abierto.includes(`title="${largo}"`));
+  assert.match(abierto, /Te necesita/);
+  assert.doesNotMatch(abierto, /marca-abierto|Abierto/);
 
   const remoto = hilo("trabajando", { id: "pc:w", maquina: "pc", jefe_maquina: "laptop" });
   const suelto = hilo("trabajando", { id: "ssh", jefe_id: "" });
   const grupo = pinta(
     [{ lider: lider(), proyecto: "atlas", estado: "corre", vence: null, workers: [{ h: remoto, estado: "trabajando" }] }],
     [{ item: { h: suelto, estado: "trabajando" }, proyecto: "atlas", estado: "corre" }],
+    null, "pc:w",
   );
+  assert.match(grupo, /data-fila="pc:w".*aria-current="true"/s);
+  assert.doesNotMatch(grupo, /marca-abierto|Abierto/);
   assert.equal(grupo.match(/class="cal-isla/g)?.length, 1);
   assert.match(grupo, /data-lider="l1".*data-fila="pc:w".*Workers sin líder.*data-fila="ssh"/s);
   assert.equal(grupo.match(/class="wbtn cal-wbtn"/g)?.length, 2);

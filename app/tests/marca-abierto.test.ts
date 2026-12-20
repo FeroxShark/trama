@@ -1,4 +1,4 @@
-// La marca del chat abierto (pastilla «Abierto», contorno de 2 px y aria-current) en las tres listas: Calientes, Anteriores y la vista de proyecto.
+// La marca del chat abierto (contorno y aria-current) en las tres listas: Calientes, Anteriores y la vista de proyecto.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -7,8 +7,8 @@ import { en } from "../src/i18n/en.ts";
 
 const leer = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-test("cada lista de chats dibuja la pastilla «Abierto» y marca aria-current en el abierto", () => {
-  for (const f of ["barra/Calientes.tsx", "barra/ListaPlana.tsx", "barra/Fila.tsx"]) {
+test("Anteriores y la vista de proyecto conservan la pastilla «Abierto» y aria-current", () => {
+  for (const f of ["barra/ListaPlana.tsx", "barra/Fila.tsx"]) {
     const src = leer(f);
     assert.match(src, /<MarcaAbierto \/>/, `${f} sin pastilla`);
     assert.match(src, /aria-current=\{\w+ \? "true" : undefined\}/, `${f} sin aria-current`);
