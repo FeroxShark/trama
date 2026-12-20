@@ -76,6 +76,16 @@ const pintorQueda =
     return r <= 0 ? { texto: tr("calientes.enfriada"), en: Infinity } : { texto: textoQueda(r), en: r < 60 ? r : r % 60 || 60 };
   };
 
+/** Proyecto y modelo comparten el espacio que deja libre el reloj. */
+function ProyectoModelo({ nombre, modelo, effort }: { nombre: string; modelo?: string | null; effort?: string | null }) {
+  return (
+    <span className="cal-proy-modelo">
+      <span className="cal-proy" title={nombre}>{nombre}</span>
+      {modelo?.trim() ? <MarcaModelo modelo={modelo} effort={effort} tam="compacto" /> : null}
+    </span>
+  );
+}
+
 /** El rayito con lo que queda de caché. Sin vencimiento (un motor que no lo informa) no hay dato y no se dibuja nada. */
 function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: number | null | undefined }) {
   const pintor = useMemo(() => (vence != null && cacheAplica(modelo) ? pintorQueda(vence) : null), [modelo, vence]);
@@ -243,10 +253,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
             <Estado estado={c.estado} pintor={pintor} />
           </span>
           <span className="cal-r2">
-            <span className="cal-proy-modelo">
-              <span className="cal-proy" title={nombre}>{nombre}</span>
-              {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
-            </span>
+            <ProyectoModelo nombre={nombre} modelo={l.modelo} effort={l.effort} />
             {l.remota ? (
               <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
                 <IcCelular size={14} strokeWidth={1.8} aria-hidden />
@@ -315,9 +322,12 @@ const Worker = memo(function Worker({ it, proyecto, conMarca, abierto, cursor, a
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} abierto={conMarca && abierto} proyecto={proyecto}>
-          {proyecto != null ? <Queda modelo={h.modelo} vence={h.cache_vence} /> : null}
-        </DetalleWorker>
+        <DetalleWorker h={h} estado={it.estado} abierto={conMarca && abierto} datosSuelto={proyecto != null ? (
+          <>
+            <ProyectoModelo nombre={proyecto} modelo={h.modelo} effort={h.effort} />
+            <Queda modelo={h.modelo} vence={h.cache_vence} />
+          </>
+        ) : null} />
       </button>
       {acciones?.(it)}
     </li>

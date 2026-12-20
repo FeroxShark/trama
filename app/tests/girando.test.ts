@@ -175,6 +175,10 @@ test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en 
   assert.match(grupo, /data-lider="l1".*data-fila="pc:w".*Workers sin líder.*data-fila="ssh"/s);
   assert.equal(grupo.match(/class="wbtn cal-wbtn"/g)?.length, 2);
 
+  const sinLider = pinta([], [{ item: { h: hilo("decision", { id: "solo" }), estado: "decision" }, proyecto: "atlas", estado: "espera" }], null, "solo");
+  assert.match(sinLider, /Workers sin líder.*data-activa="".*aria-current="true".*cal-r1.*Te necesita.*dw-datos.*cal-proy.*atlas/s);
+  assert.doesNotMatch(sinLider, /marca-abierto|Abierto/);
+
   const cola = pinta([], [{ item: { h: hilo("trabajando", { en_cola: true }), estado: "trabajando" }, proyecto: "atlas", estado: "corre" }]);
   assert.doesNotMatch(cola, /gira-arco/);
 });

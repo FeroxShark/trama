@@ -209,7 +209,7 @@
 }
 /* El nombre del modelo recorta lo que se pasa de su caja (`overflow: hidden`): con el renglón de alto 1 se le comían la «y» y la «g».
    El aire de abajo y de arriba se suma al relleno y se descuenta del margen: se ve entero y la tarjeta no cambia de alto. */
-.cal-r2 .mm-nombre {
+.cal-proy-modelo .mm-nombre {
   margin-block: -0.2em;
   padding-block: 0.2em;
 }
@@ -220,12 +220,12 @@
   max-width: calc(100% - 2em - var(--esp-1-5));
   gap: var(--esp-1);
 }
-@container cal-cuerpo (min-width: 14rem) {
+@container cal-cuerpo (min-width: 11.5rem) {
   .calientes .cal-r2 .cal-proy-modelo .marca-modelo[data-tam="compacto"] .mm-palabra {
     display: inline;
   }
 }
-@container cal-cuerpo (width < 14rem) {
+@container cal-cuerpo (width < 11.5rem) {
   .cal-proy-modelo .mm-palabra {
     display: none;
   }
@@ -462,12 +462,11 @@
   background: none;
   box-shadow: none;
 }
+.cal-suelta .dw-tiempo {
+  grid-row: 1;
+}
 .cal-suelta .dw-datos {
+  grid-column: 2 / -1;
+  flex-wrap: nowrap;
   gap: var(--esp-1);
-}
-.cal-suelta .cal-proy {
-  max-width: 35%;
-}
-.cal-suelta .dw-estado {
-  margin-left: 0;
 }

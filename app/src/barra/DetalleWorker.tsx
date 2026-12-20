@@ -57,8 +57,9 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
   return { "data-tip": globoWorker(h, estado), onPointerEnter: actualizar, onFocus: actualizar };
 }
 
-/** `abierto`: es el chat que está abierto (en la lista de chats): lleva la pastilla «Abierto» junto al nombre. */
-export function DetalleWorker({ h, estado, abierto = false, proyecto, children }: { h: Hilo; estado: Estado; abierto?: boolean; proyecto?: string; children?: ReactNode }) {
+/** En Anteriores, `abierto` pone la pastilla junto al nombre. En Calientes, un worker sin líder
+ * usa el segundo renglón para sus propios datos de proyecto, modelo y caché. */
+export function DetalleWorker({ h, estado, abierto = false, datosSuelto }: { h: Hilo; estado: Estado; abierto?: boolean; datosSuelto?: ReactNode }) {
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
   const cola = tipo === "cola";
@@ -66,21 +67,22 @@ export function DetalleWorker({ h, estado, abierto = false, proyecto, children }
   const compacta = useCompactando(corre ? h.id : null);
   const inicio = compacta ?? h.inicio;
   const reloj = useMemo(() => corre && inicio > 0 ? pintorDura(inicio) : null, [corre, inicio]);
+  const nombre = <span className="dw-nombre" data-titulo="">{tituloDe(h)}{abierto ? <MarcaAbierto /> : null}</span>;
+  const aviso = (
+    <span className={tipo === "trab" && compacta === null ? "sr-only" : datosSuelto ? "dw-estado cal-est" : "dw-estado"}>
+      {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
+    </span>
+  );
   return (
     <span className="dw" data-tipo={tipo}>
       <span className="dw-ico" aria-hidden="true">
         {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
           compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
       </span>
-      <span className="dw-nombre" data-titulo="">{tituloDe(h)}{abierto ? <MarcaAbierto /> : null}</span>
+      {datosSuelto ? <span className="cal-r1">{nombre}{aviso}</span> : nombre}
       <span className="dw-datos">
-        {proyecto != null ? <span className="cal-proy" title={proyecto}>{proyecto}</span> : null}
         {h.maquina && h.jefe_maquina ? <IconoMaquina maquina={h.maquina} /> : null}
-        <span className={tipo === "trab" && compacta === null ? "sr-only" : proyecto != null ? "dw-estado cal-est" : "dw-estado"}>
-          {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
-        </span>
-        <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
-        {children}
+        {datosSuelto ?? <>{aviso}<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /></>}
       </span>
       {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
       {cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
