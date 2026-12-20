@@ -446,6 +446,9 @@
 .cal-isla[data-estado="espera"] {
   border-inline-start: 0.25rem solid var(--aviso);
 }
+.cal-isla[data-estado="espera"]:has(> .cal-abrir[aria-current="true"]) {
+  border-inline-start-color: var(--aviso);
+}
 
 /* El proyecto distingue a los workers sueltos. Los del líder ya lo tienen arriba. */
 .cal-sueltos .cal-cab {

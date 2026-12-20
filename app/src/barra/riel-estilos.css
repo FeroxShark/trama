@@ -11,6 +11,19 @@
 .lista {
   --barra-abierta: color-mix(in srgb, var(--acento) 36%, var(--cristal));
 }
+/* Sobre ese fondo, el ámbar y el coral de las letras no se leen: lo que pide atención va en una pastilla llena con su tinta. */
+.lista [aria-current="true"] :is(.cal-est[data-estado="espera"], .dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) .dw-estado, .lp-est:is([data-tipo="decision"], [data-tipo="nec"], [data-tipo="falta"])),
+.lista [aria-current="true"] :is(.dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
+  justify-self: start;
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--decision-relleno);
+  color: var(--decision-sobre);
+}
+.lista [aria-current="true"] :is(.dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
+  background: var(--fallo-relleno);
+  color: var(--fallo-sobre);
+}
 
 /* El color de un proyecto: `--h` lo pone `estiloProyecto`; en el tema claro va más oscuro para que se lea. */
 .riel-p,
