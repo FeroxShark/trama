@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Una pregunta contestada en el chat se cierra sola:** si en vez de tocar una opción escribís lo que querés, el líder que preguntó la da por contestada y queda «Contestaste: …» con tus palabras y la opción elegida. Si tu mensaje era de otra cosa, la pregunta sigue abierta y el mensaje le llega enseguida, sin esperar a que la contestes.
+
 ## 0.3.77
 
 - **Calientes, nuevo:** un aro alrededor del logo muestra cuánto calor le queda a cada chat y la tarjeta se apaga a medida que se enfría. Lo que te necesita va arriba, también los chats sueltos.

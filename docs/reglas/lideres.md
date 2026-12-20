@@ -65,6 +65,13 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Un worker no abre líderes:** el MCP mira `PA_WORKER` en su entorno y, en Linux, en los tres procesos de arriba; en Codex lo pasa `env_vars`. Es un freno contra accidentes, no una barrera contra quien habla directo con el socket.
 - Todo lo que un agente le escribe a un líder lleva el rótulo «Mensaje de … (por el MCP de Trama)».
 
+## Una pregunta contestada escribiendo en el chat
+
+- **Decide el líder que preguntó**, nunca la interfaz: con preguntas abiertas, cada mensaje de la persona le llega con una nota adelante (`[trama] Nota interna…` hasta la primera línea en blanco; `notaDePreguntas` en `app/electron/preguntas-chat.ts`) con id, texto y opciones. `sinAviso`, `limpiarTextoUsuario` y `tema.ts` la sacan de todo lo que se ve.
+- **Cierra con `contestar_pregunta`** (MCP de Trama, canal `lider:contestarAgente`): id abierto en ese chat y una cita con palabras enteras de un mensaje posterior a la pregunta; si no, se rechaza. Un worker no puede usarla. Nada se cierra por tiempo, por parecido ni con otro modelo.
+- **`AskUserQuestion` frena al CLI:** un mensaje escrito con la pregunta abierta sólo entra con el próximo resultado de herramienta. Por eso se escribe el mensaje y después un `deny` con el texto `SUELTA`. La pregunta queda «suelta»: abierta para la persona, sin nadie esperándola; tocarla después le manda la respuesta al líder como un mensaje por la cola.
+- **Estado en `preguntas-chat.json`:** sobrevive a reinicios y a la compactación. Lo cubren `tests/preguntas-chat.test.ts`, `tests/preguntas-chat-nucleo.test.ts` y, de punta a punta, `app/scripts/prueba-preguntas.mjs` (requiere build).
+
 ## Aviso al celular de un líder sin contestar
 
 - **`app/electron/sin-contestar.ts`** (cableado en `nucleo.ts`, corre en el motor): un reloj y texto que ya existe, sin ningún modelo. Arranca al terminar un turno (`fin`) o al quedar una pregunta o un permiso abierto (`permiso`). Lo cancela cualquier mensaje a ese líder (mandar, rebobinar, la cola, contestar el pedido), otro turno o cerrarlo / archivarlo; «visto» no. No avisa con workers vivos (también los encargados a otra máquina), tareas de fondo, subagentes o mensajes en cola (con una pregunta abierta sólo cuenta la cola: el turno está frenado por el dueño).

@@ -29,6 +29,7 @@
 // "tres preguntas" pregunta igual, pero en una tanda de tres, todas de una sola opción.
 // TRAMA_FALSO_MCP=<mcp-trama.js>: el mensaje que llega con la nota de las preguntas abiertas (electron/preguntas-chat.ts) lo mira este
 //   «líder»: por cada pregunta de la nota de la que el mensaje nombra una opción entera, llama a contestar_pregunta por ese MCP de verdad.
+// TRAMA_FALSO_TRANSCRIPT=1: escribe la conversación en $CLAUDE_CONFIG_DIR/projects/<carpeta>/<sid>.jsonl, como el real (lo que se ve al recargar).
 // Cambios en vivo, como el real: set_model cambia el modelo de lo que sigue y
 // apply_flag_settings el esfuerzo (`effortLevel`), Ultracode (`ultracode`) y Fast (`fastMode`); los dos contestan success.
 // update_settings (/output-style) recuerda el estilo (en $HILOS_STATE/claude-falso-estilo, como el real en
@@ -50,7 +51,8 @@
 //                              Actualizar límites), en % (default: el de TRAMA_FALSO_USO); `no` contesta el error
 //                              de una versión que no lo conoce.
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -132,7 +134,20 @@ if (args.includes("-p") && val("--output-format") === "json") {
   process.exit(0);
 }
 
-const out = (o) => process.stdout.write(JSON.stringify({ ...o, session_id: sid }) + "\n");
+const transcript = process.env.TRAMA_FALSO_TRANSCRIPT && process.env.CLAUDE_CONFIG_DIR ? path.join(process.env.CLAUDE_CONFIG_DIR, "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"), `${sid}.jsonl`) : null;
+let ultimoUuid = null;
+/** Una línea del transcript, encadenada a la anterior. */
+function anotar(o) {
+  if (!transcript) return;
+  mkdirSync(path.dirname(transcript), { recursive: true });
+  const uuid = randomUUID();
+  appendFileSync(transcript, JSON.stringify({ parentUuid: ultimoUuid, isSidechain: false, ...o, uuid, timestamp: new Date().toISOString(), sessionId: sid }) + "\n");
+  ultimoUuid = uuid;
+}
+const out = (o) => {
+  if (o.type === "assistant" || (o.type === "user" && !o.isReplay)) anotar({ type: o.type, message: o.message });
+  process.stdout.write(JSON.stringify({ ...o, session_id: sid }) + "\n");
+};
 const espera = (t) => new Promise((r) => setTimeout(r, t));
 /** Cada turno dice cuánto va del plan, como el real: las dos ventanas, de 0 a 1 (`TRAMA_FALSO_USO`). */
 function usoDelPlan() {
@@ -319,6 +334,7 @@ async function turno(crudo) {
       out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: r?.message ?? "cortado" }] } });
       // Lo que llegó mientras esperaba entra con el resultado de la herramienta, en el mismo turno.
       const llego = absorbidos.splice(0);
+      for (const a of llego) anotar({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: a } });
       for (const a of llego) out({ type: "user", isReplay: true, parent_tool_use_id: null, message: { role: "user", content: [{ type: "text", text: a }] } });
       if (llego.length) {
         const dijo = (await Promise.all(llego.map(contestarNota))).filter((x) => x !== null);
@@ -480,6 +496,7 @@ rl.on("line", (l) => {
       enTurnos++;
       cola = cola.then(async () => {
         if (replay && aMitad) out({ type: "user", isReplay: true, parent_tool_use_id: null, message: { role: "user", content: [{ type: "text", text: texto }] } });
+        anotar({ type: "user", message: { role: "user", content: texto } });
         await turno(texto);
         enTurnos--;
       });

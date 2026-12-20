@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **A question answered in the chat closes itself:** if you type what you want instead of tapping an option, the lead that asked marks it as answered and “You answered: …” stays with your words and the chosen option. If your message was about something else, the question stays open and the message gets there right away, without waiting for you to answer.
+
 ## 0.3.77
 
 - **Hot, new:** a ring around the logo shows how much heat each chat has left, and the card fades as it cools. Whatever needs you goes on top, loose chats included.
