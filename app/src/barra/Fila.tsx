@@ -18,7 +18,6 @@ import { Resalte } from "./Resalte";
 import { t as tr } from "../i18n";
 import { IcCelular } from "../ui/iconos";
 import { useIdioma } from "../i18n/react";
-import { MarcaAbierto } from "./MarcaAbierto";
 import { useCompactando } from "../hilo/compactando";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
 import { Hojas } from "../hilo/Posta";
@@ -144,7 +143,6 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           <span className="t" data-nuevo={nuevo ? "" : undefined}>
             <Resalte texto={titulo} />
           </span>
-          {activa ? <MarcaAbierto /> : null}
           {enVivo && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
         </span>
         {/* Con qué modelo, dónde corre y lo demás: en el tooltip (`ficha`). */}
@@ -527,7 +525,6 @@ export const FilaLider = memo(function FilaLider({
               </span>
             ) : null}
           </span>
-          {activa ? <MarcaAbierto /> : null}
           {espera || duraCompacta ? null : <FraseFila sid={l.id} />}
         </span>
         {l.caido ? null : <ChipMod modelo={l.modelo} effort={l.effort} />}

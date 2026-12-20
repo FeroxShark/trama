@@ -83,9 +83,9 @@
   }
 }
 .cal-isla:has(> .cal-abrir[aria-current="true"]),
-.calientes .cal-wlista .cal-wbtn[data-activa] {
+.lista .cal-wlista .cal-wbtn[data-activa] {
   border-color: var(--acento);
-  background-color: color-mix(in srgb, var(--acento) 36%, var(--cristal));
+  background-color: var(--barra-abierta);
   box-shadow: inset 0 0 0 1px var(--acento);
 }
 .cal-isla:has(> .cal-abrir[aria-current="true"]) .cal-brasa {
@@ -367,10 +367,6 @@
 .cal-wlista .cal-wbtn[data-tipo="fallo"] .dw-nombre,
 .cal-wlista .cal-wbtn:is([data-tipo="nec"], [data-tipo="trabado"]) .dw-nombre {
   font-weight: 650;
-}
-.cal-wlista .cal-wbtn[data-activa] {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 2px var(--acento);
 }
 .cal-wlista .cal-wbtn[data-activa] .dw-nombre {
   font-weight: 700;

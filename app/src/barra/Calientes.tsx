@@ -276,14 +276,12 @@ type PropsWorkers = {
   workerAbierto: string | null;
   cursor: string | null;
   alAbrirWorker: (id: string) => void;
-  /** En Anteriores se mantiene la pastilla junto al nombre. */
-  conMarca?: boolean;
   /** Los botones que salen con el hover de un worker (sólo la isla «Anteriores» los pasa). */
   acciones?: (it: Item) => ReactNode;
 };
 
 /** Los workers de un chat, adentro de su isla: la línea «N workers» que se pliega y, abierta, un renglón por worker. Sin workers no hay nada. */
-export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones, conMarca }: PropsWorkers) {
+export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
   useIdioma();
   if (!workers.length) return null;
   const { n, corriendo } = resumenWorkers(workers, Math.floor(Date.now() / 1000));
@@ -297,7 +295,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
       {plegada ? null : (
         <ul className="cal-wlista">
           {workers.map((it) => (
-            <Worker key={it.h.id} it={it} conMarca={conMarca} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} acciones={acciones} />
+            <Worker key={it.h.id} it={it} abierto={workerAbierto === it.h.id} cursor={cursor === it.h.id} alAbrir={alAbrirWorker} acciones={acciones} />
           ))}
         </ul>
       )}
@@ -306,7 +304,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
 }
 
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-const Worker = memo(function Worker({ it, proyecto, conMarca, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; conMarca?: boolean; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
@@ -322,7 +320,7 @@ const Worker = memo(function Worker({ it, proyecto, conMarca, abierto, cursor, a
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} abierto={conMarca && abierto} datosSuelto={proyecto != null ? (
+        <DetalleWorker h={h} estado={it.estado} datosSuelto={proyecto != null ? (
           <>
             <ProyectoModelo nombre={proyecto} modelo={h.modelo} effort={h.effort} />
             <Queda modelo={h.modelo} vence={h.cache_vence} />

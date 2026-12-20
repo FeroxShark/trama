@@ -7,6 +7,11 @@
    de la corona del líder pasando por sus workers; lo que corre enciende su tramo y una lanzadera lo recorre (`latido.ts`, nunca una animación
    CSS infinita: con una corriendo Chromium compone en cada vblank). */
 
+/* El fondo del chat o worker abierto, el mismo en Calientes, Anteriores, un proyecto y la búsqueda. */
+.lista {
+  --barra-abierta: color-mix(in srgb, var(--acento) 36%, var(--cristal));
+}
+
 /* El color de un proyecto: `--h` lo pone `estiloProyecto`; en el tema claro va más oscuro para que se lea. */
 .riel-p,
 .proy,
@@ -1082,36 +1087,26 @@
 .lista .w[data-apagada] > .fila.wbtn:not([data-activa], [data-atencion]) :is(.chip-mod, .cuando) {
   color: var(--txt-4);
 }
-/* El que se está viendo: se encuentra de un vistazo aunque la lista sea larga. Fondo de mosaico, contorno de 2 px del acento (el mismo que
-   en Calientes y en Anteriores), la pastilla «Abierto» junto al título y el nombre en negrita. */
-.lista .fila[data-activa],
+/* El que se está viendo: fondo y contorno de acento (los mismos que en Calientes y en Anteriores) y el nombre en negrita.
+   Le gana al fondo del mouse y al de «te necesita» o «falló», que siguen con su ícono y su palabra. */
+.lista .fila:is(.lider, .wbtn)[data-activa],
 .lista .w > .fila.wbtn[data-activa] {
-  background: var(--capa-tile);
+  background: var(--barra-abierta);
   box-shadow: inset 0 0 0 0.125rem var(--acento);
-}
-.lista .fila > .marca-abierto,
-.lista .fila .l1 > .marca-abierto,
-.lista .fila .txt > .marca-abierto {
-  flex: none;
-  margin-inline-start: 0;
-}
-:where([data-tema="claro"]) .lista .fila[data-activa],
-:where([data-tema="claro"]) .lista .w > .fila.wbtn[data-activa] {
-  background: var(--sup-4);
 }
 .lista .fila[data-activa] .t {
   color: var(--texto);
   font-weight: 600;
 }
 /* Lo que pide atención: tinte y borde, sin brillo. La palabra va en la píldora y el ícono en el glifo: nunca sólo el color. */
-.lista .fila[data-atencion="fallo"],
-.lista .w > .fila.wbtn[data-atencion="fallo"] {
+.lista .fila[data-atencion="fallo"]:not([data-activa]),
+.lista .w > .fila.wbtn[data-atencion="fallo"]:not([data-activa]) {
   background: color-mix(in srgb, var(--critico) 18%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--critico) 50%, transparent);
 }
-.lista .fila[data-atencion="decision"],
-.lista .w > .fila.wbtn[data-atencion="decision"],
-.lista .fila.lider[data-espera-tu] {
+.lista .fila[data-atencion="decision"]:not([data-activa]),
+.lista .w > .fila.wbtn[data-atencion="decision"]:not([data-activa]),
+.lista .fila.lider[data-espera-tu]:not([data-activa]) {
   background: color-mix(in srgb, var(--aviso) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aviso) 45%, transparent);
 }
@@ -1122,11 +1117,11 @@
 .lista .w > .fila.wbtn[data-atencion] {
   padding-left: var(--esp-1);
 }
-.lista .fila[data-atencion="fallo"]:is(:hover, [data-cursor]) {
+.lista .fila[data-atencion="fallo"]:not([data-activa]):is(:hover, [data-cursor]) {
   background: color-mix(in srgb, var(--critico) 26%, transparent);
 }
-.lista .fila[data-atencion="decision"]:is(:hover, [data-cursor]),
-.lista .fila.lider[data-espera-tu]:is(:hover, [data-cursor]) {
+.lista .fila[data-atencion="decision"]:not([data-activa]):is(:hover, [data-cursor]),
+.lista .fila.lider[data-espera-tu]:not([data-activa]):is(:hover, [data-cursor]) {
   background: color-mix(in srgb, var(--aviso) 22%, transparent);
 }
 

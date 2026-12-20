@@ -15,7 +15,6 @@ import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { globoWorker } from "./DetalleWorker";
 import { gruposPlanos, totalPlanas, type EntradaPlana } from "./lista-plana-logica";
-import { MarcaAbierto } from "./MarcaAbierto";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
@@ -69,7 +68,6 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
       <li key={e.clave} className="lp-fila" data-proyecto={e.proyecto} style={estilo}>
         <RenglonLider l={l} proyecto={e.proyecto} nombre={nombre} elegido={sel} alAbrir={alAbrirLider} acciones={acciones(e, null)} />
         <Workers
-          conMarca
           titulo={titulo}
           workers={e.rama.vivas}
           plegada={plegados(e.rama)}
@@ -121,20 +119,12 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   );
 });
 
-function Renglon({ titulo, nuevo, elegido, estado, marca, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; /** Es el chat abierto: lleva la pastilla «Abierto» junto al título. */ elegido?: boolean; estado: ReactNode; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+function Renglon({ titulo, nuevo, estado, marca, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
   return (
     <>
       <MarcaProyecto proyecto={proyecto} nombre={nombre} />
       <span className="lp-proy-n">{nombre}</span>
-      {elegido ? (
-        <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined} data-abierto="">
-          <span className="lp-nom-t">{titulo}</span>
-          <MarcaAbierto />
-          {marca ? <span className="lp-nom-m">{marca}</span> : null}
-        </span>
-      ) : (
-        <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
-      )}
+      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
       <Reloj pintor={cuando} className="lp-cuando" />
       {estado}
     </>
@@ -152,7 +142,7 @@ const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, 
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} elegido={elegido} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
       </button>
       {acciones}
     </div>
@@ -181,7 +171,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
         data-tip={tip}
         onClick={() => alAbrir(h.id)}
       >
-        <Renglon titulo={titulo} elegido={elegido} proyecto={h.proyecto} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={h.proyecto} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
         <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
       </button>
       {acciones}

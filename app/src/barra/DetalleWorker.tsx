@@ -1,5 +1,4 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
-import { MarcaAbierto } from "./MarcaAbierto";
 import { useMemo, type ReactNode } from "react";
 import { Layers } from "lucide-react";
 import { tituloTarea } from "../../electron/titulo-tarea";
@@ -57,9 +56,8 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
   return { "data-tip": globoWorker(h, estado), onPointerEnter: actualizar, onFocus: actualizar };
 }
 
-/** En Anteriores, `abierto` pone la pastilla junto al nombre. En Calientes, un worker sin líder
- * usa el segundo renglón para sus propios datos de proyecto, modelo y caché. */
-export function DetalleWorker({ h, estado, abierto = false, datosSuelto }: { h: Hilo; estado: Estado; abierto?: boolean; datosSuelto?: ReactNode }) {
+/** En Calientes, un worker sin líder usa el segundo renglón para sus propios datos de proyecto, modelo y caché. */
+export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode }) {
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
   const cola = tipo === "cola";
@@ -67,7 +65,7 @@ export function DetalleWorker({ h, estado, abierto = false, datosSuelto }: { h: 
   const compacta = useCompactando(corre ? h.id : null);
   const inicio = compacta ?? h.inicio;
   const reloj = useMemo(() => corre && inicio > 0 ? pintorDura(inicio) : null, [corre, inicio]);
-  const nombre = <span className="dw-nombre" data-titulo="">{tituloDe(h)}{abierto ? <MarcaAbierto /> : null}</span>;
+  const nombre = <span className="dw-nombre" data-titulo="">{tituloDe(h)}</span>;
   const aviso = (
     <span className={tipo === "trab" && compacta === null ? "sr-only" : datosSuelto ? "dw-estado cal-est" : "dw-estado"}>
       {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}

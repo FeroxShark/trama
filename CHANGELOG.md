@@ -1,11 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **Calientes** muestra cada líder en dos renglones, así entran el doble de chats. Los workers van debajo de su líder, incluso si corren en otra máquina. Los que no tienen líder se agrupan al final en filas chicas.
+- **El chat abierto se reconoce por el color** de toda la tarjeta o fila, en Calientes, en Anteriores y en los workers. Ya no lleva la etiqueta «Abierto».
+
 ## 0.3.79
 
 - **Todos los esfuerzos de los modelos de Codex en el chat:** el selector muestra los niveles que Codex declara para cada modelo (en GPT-6.3 Astra se suman `xhigh`, `max`, `ultra` y `persistent`) y el chat usa el que elegís. Antes faltaban niveles y, si el elegido no estaba en la lista corta, se mandaba `medium`. Los workers siguen con los de siempre.
-## Sin publicar
-
-- **Calientes** muestra cada líder en dos renglones y marca con color toda la tarjeta abierta. Los workers van debajo de su líder, incluso si corren en otra máquina. Los que no tienen líder se agrupan al final.
 
 ## 0.3.78
 

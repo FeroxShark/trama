@@ -94,7 +94,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "calientes.quedanMin": "{m} min",
   "calientes.quedanHoras": "{h} h {m} min",
   "calientes.quedanPoco": "<1 min",
-  "lista.abierto": "Abierto",
   "calientes.sinLider": "Workers sin líder",
   "calientes.worker1": "1 worker",
   "calientes.workersN": "{n} workers",

@@ -307,15 +307,18 @@
 }
 .riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida {
   border: 0;
+  isolation: isolate;
   background: none;
   box-shadow: none;
 }
-/* El chat abierto: el contorno de 2 px del acento (en vez de la barra de 3 px de antes), un poco más ancho que el renglón, en la orilla de la pantalla. */
+/* El chat abierto: el fondo y el contorno de 2 px del acento, un poco más ancho que el renglón, en la orilla de la pantalla. */
 .riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida::after {
   position: absolute;
   inset: 0 calc(-1 * var(--esp-2));
   border: 2px solid var(--acento);
+  z-index: -1;
   border-radius: var(--r-md);
+  background: var(--barra-abierta);
   content: "";
   pointer-events: none;
 }
