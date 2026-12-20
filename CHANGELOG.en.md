@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Every effort level of the Codex models in the chat:** the picker shows the levels Codex declares for each model (GPT-6.3 Astra gains `xhigh`, `max`, `ultra` and `persistent`) and the chat uses the one you pick. Before, some levels were missing and, if the chosen one was not on the short list, `medium` was sent. Workers keep the usual ones.
+
 ## 0.3.78
 
 - **A question answered in the chat closes itself:** if you type what you want instead of tapping an option, the lead that asked marks it as answered and “You answered: …” stays with your words and the chosen option. If your message was about something else, the question stays open and the message gets there right away, without waiting for you to answer.

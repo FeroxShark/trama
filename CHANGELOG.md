@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Todos los esfuerzos de los modelos de Codex en el chat:** el selector muestra los niveles que Codex declara para cada modelo (en GPT-6.3 Astra se suman `xhigh`, `max`, `ultra` y `persistent`) y el chat usa el que elegís. Antes faltaban niveles y, si el elegido no estaba en la lista corta, se mandaba `medium`. Los workers siguen con los de siempre.
+
 ## 0.3.78
 
 - **Una pregunta contestada en el chat se cierra sola:** si en vez de tocar una opción escribís lo que querés, el líder que preguntó la da por contestada y queda «Contestaste: …» con tus palabras y la opción elegida. Si tu mensaje era de otra cosa, la pregunta sigue abierta y el mensaje le llega enseguida, sin esperar a que la contestes.
