@@ -173,7 +173,7 @@ function medirLista(lista: HTMLElement, orden: readonly EntradaFirma[], activos:
 
   const calEl = lista.querySelector<HTMLElement>(".calientes");
   const calCab = calEl?.querySelector<HTMLElement>(".cal-cab") ?? null;
-  if (calEl) medirTramo([...calEl.querySelectorAll<HTMLElement>(".cal-isla")], "cal");
+  if (calEl) medirTramo([...calEl.querySelectorAll<HTMLElement>(".cal-isla, .cal-suelta")], "cal");
 
   const antEl = lista.querySelector<HTMLElement>(".lista-plana");
   const bloqueAnt = antEl ? toY(antEl.getBoundingClientRect().top) : null;

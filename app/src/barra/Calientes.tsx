@@ -1,8 +1,7 @@
 // El bloque «Calientes», arriba de la lista de chats (debajo de la bandeja de proyectos): una isla por chat que espera tu respuesta, corre o
 // sigue tibio o reciente, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
-// menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Un chat suelto (sin líder) que espera o corre tiene la
-// MISMA isla que un líder (título y estado arriba; proyecto, modelo y esfuerzo abajo), con el botón de un worker (`wbtn`: el cursor lo busca ahí).
+// menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Hand, Zap } from "lucide-react";
@@ -12,18 +11,17 @@ import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import type { Pintor } from "../reloj";
-import { pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
-import { entradasCalientes, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
 import { MarcaAbierto } from "./MarcaAbierto";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
-import { Reloj, tareaDe, tipoDe } from "./piezas";
+import { Reloj, tipoDe } from "./piezas";
 import { armarTips } from "./tooltip";
 import { latir } from "./latido";
 import "./calientes-islas.css";
@@ -156,78 +154,37 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
         </h3>
         {controles}
       </div>
-      <ul className="cal-lista">
-        {entradasCalientes(items, sueltos).map((e) =>
-          e.tipo === "lider" ? (
+      {items.length ? (
+        <ul className="cal-lista">
+          {items.map((c) => (
             <Isla
-              key={e.c.lider.id}
-              c={e.c}
-              nombre={nombreDe(e.c.proyecto)}
-              elegida={liderAbierto === e.c.lider.id}
-              plegada={plegados.has(e.c.lider.id)}
+              key={c.lider.id}
+              c={c}
+              nombre={nombreDe(c.proyecto)}
+              elegida={liderAbierto === c.lider.id}
+              plegada={plegados.has(c.lider.id)}
               workerAbierto={workerAbierto}
               cursor={cursor}
               alPlegar={alPlegar}
               alAbrirLider={alAbrirLider}
               alAbrirWorker={alAbrirWorker}
             />
-          ) : (
-            <IslaSuelta key={e.x.item.h.id} x={e.x} nombre={nombreDe(e.x.proyecto)} abierto={workerAbierto === e.x.item.h.id} cursor={cursor === e.x.item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
-          ),
-        )}
-      </ul>
+          ))}
+        </ul>
+      ) : null}
+      {sueltos.length ? (
+        <div className="cal-sueltos">
+          <h4 className="cal-cab">{tr("calientes.sinLider")}</h4>
+          <ul className="cal-wlista">
+            {sueltos.map(({ item, proyecto }) => (
+              <Worker key={item.h.id} it={item} proyecto={nombreDe(proyecto)} abierto={workerAbierto === item.h.id} cursor={cursor === item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
-
-/** Un chat sin líder que espera tu decisión o corre: la misma tarjeta que la de un líder, con el botón de un worker (`wbtn`, así el cursor y el menú lo encuentran). */
-const IslaSuelta = memo(function IslaSuelta({ x, nombre, abierto, cursor, alAbrir, acciones }: { x: Suelto; nombre: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
-  useIdioma();
-  const h = x.item.h;
-  const titulo = h.titulo || tareaDe(h);
-  const desde = useMemo(() => x.item.estado === "trabajando" && !h.en_cola && h.inicio > 0 ? pintorDura(h.inicio) : null, [x.item.estado, h.en_cola, h.inicio]);
-  const enMarcha = x.estado === "corre" && !h.en_cola;
-  useEffect(() => {
-    if (enMarcha) latir();
-  }, [enMarcha]);
-  const vence = venceDe(h.modelo, h.cache_vence);
-  return (
-    <li className={enMarcha ? "cal-isla cal-suelta recorre-canto" : "cal-isla cal-suelta"} data-en-marcha={enMarcha || undefined} data-estado={x.estado} data-fila={h.id}>
-      <Calor vence={vence} ttl={h.cache_ttl_s} forma="brasa" />
-      <button
-        type="button"
-        className="cal-abrir wbtn"
-        data-cursor={cursor ? "" : undefined}
-        data-activa={abierto ? "" : undefined}
-        aria-current={abierto ? "true" : undefined}
-        {...ayudaWorker(h, x.item.estado)}
-        onClick={() => alAbrir(h.id)}
-      >
-        <span className="cal-logo-aro">
-          <Calor vence={vence} ttl={h.cache_ttl_s} forma="aro" />
-          <MarcaProyecto proyecto={x.proyecto} nombre={nombre} />
-        </span>
-        <span className="cal-cuerpo">
-          <span className="cal-r1">
-            <span className="cal-tit-chat" data-titulo="">
-              <span className="cal-tit-t">{titulo}</span>
-              {abierto ? <MarcaAbierto /> : null}
-            </span>
-            {h.en_cola ? <span className="cal-est">{tr("estado.enCola")}</span> : <Estado estado={x.estado} />}
-          </span>
-          <span className="cal-r2">
-            <span className="cal-proy">{nombre}</span>
-            {h.modelo?.trim() ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
-            {desde ? <Reloj className="dw-tiempo" pintor={desde} /> : null}
-            <Queda modelo={h.modelo} vence={h.cache_vence} />
-          </span>
-        </span>
-        {h.en_cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
-      </button>
-      {acciones?.(x.item)}
-    </li>
-  );
-});
 
 /** El estado de una tarjeta, a la derecha del título: ícono y palabra (o los minutos que le quedan al caché); nunca sólo el color. */
 function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
@@ -350,12 +307,12 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
 }
 
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: { it: Item; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
   return (
-    <li data-fila={h.id} className="cal-w">
+    <li data-fila={h.id} className={proyecto != null ? "cal-w cal-suelta" : "cal-w"}>
       <button
         type="button"
         className="wbtn cal-wbtn"
@@ -366,7 +323,9 @@ const Worker = memo(function Worker({ it, abierto, cursor, alAbrir, acciones }: 
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} abierto={abierto} />
+        <DetalleWorker h={h} estado={it.estado} abierto={abierto} proyecto={proyecto}>
+          {proyecto != null ? <Queda modelo={h.modelo} vence={h.cache_vence} /> : null}
+        </DetalleWorker>
       </button>
       {acciones?.(it)}
     </li>

@@ -1,6 +1,6 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
 import { MarcaAbierto } from "./MarcaAbierto";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Layers } from "lucide-react";
 import { tituloTarea } from "../../electron/titulo-tarea";
 import type { Estado, Hilo } from "../datos/contrato";
@@ -10,6 +10,7 @@ import { duracionFina, pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
+import { IconoMaquina } from "./Maquina";
 import { Glifo, glifoDe } from "./Glifo";
 import { cierre, Punto, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./detalle-worker.css";
@@ -57,7 +58,7 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
 }
 
 /** `abierto`: es el chat que está abierto (en la lista de chats): lleva la pastilla «Abierto» junto al nombre. */
-export function DetalleWorker({ h, estado, abierto = false }: { h: Hilo; estado: Estado; abierto?: boolean }) {
+export function DetalleWorker({ h, estado, abierto = false, proyecto, children }: { h: Hilo; estado: Estado; abierto?: boolean; proyecto?: string; children?: ReactNode }) {
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
   const cola = tipo === "cola";
@@ -73,10 +74,13 @@ export function DetalleWorker({ h, estado, abierto = false }: { h: Hilo; estado:
       </span>
       <span className="dw-nombre" data-titulo="">{tituloDe(h)}{abierto ? <MarcaAbierto /> : null}</span>
       <span className="dw-datos">
-        <span className={tipo === "trab" && compacta === null ? "sr-only" : "dw-estado"}>
+        {proyecto != null ? <span className="cal-proy" title={proyecto}>{proyecto}</span> : null}
+        {h.maquina && h.jefe_maquina ? <IconoMaquina maquina={h.maquina} /> : null}
+        <span className={tipo === "trab" && compacta === null ? "sr-only" : proyecto != null ? "dw-estado cal-est" : "dw-estado"}>
           {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
         </span>
         <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
+        {children}
       </span>
       {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
       {cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}

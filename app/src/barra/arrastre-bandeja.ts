@@ -39,7 +39,7 @@ export function armarArrastreBandeja(bandeja: HTMLElement, o: Opciones): () => v
     let chat: HTMLElement | null = null;
     if (!ficha && lista?.contains(blanco) && !blanco?.closest("[data-mueve]")) {
       const directo = blanco?.closest<HTMLElement>("[data-lider]") ?? null;
-      const isla = blanco?.closest<HTMLElement>(".cal-isla:not(.cal-suelta)") ?? null;
+      const isla = blanco?.closest<HTMLElement>(".cal-isla") ?? null;
       chat = directo ?? (isla && !blanco?.closest(".cal-w") ? isla.querySelector<HTMLElement>("[data-lider]") : null);
     }
     const sid = chat?.dataset.lider;

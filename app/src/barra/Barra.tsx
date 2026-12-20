@@ -1875,7 +1875,7 @@ export function Barra() {
     else if (c === "leyendo") setActiva(primero("decision"));
     if (c === "lider-nuevo" || c === "lider-nuevo-carpeta" || c === "lider-nuevo-proyecto" || c === "local-esfuerzo" || c === "local-ctx" || c.startsWith("maquinas-selector")) setActiva(LIDER_NUEVO);
     else if (c === "compactando" && MODO.variante === "lider") setActiva(LIDER + (terminal ?? ""));
-    else if (c !== "vacio" && !enApp && !guiaLider && !c.startsWith("lider") && c !== "settle-confirmar" && c !== "arrancando" && c !== "frenado" && c !== "worker-en-cola" && !c.startsWith("worker-vista") && c !== "subagente-vista" && c !== "leyendo" && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")) setActiva(primero(c === "trabajando" || c === "compactando" ? "trabajando" : "decision"));
+    else if (c !== "vacio" && c !== "calientes" && !enApp && !guiaLider && !c.startsWith("lider") && c !== "settle-confirmar" && c !== "arrancando" && c !== "frenado" && c !== "worker-en-cola" && !c.startsWith("worker-vista") && c !== "subagente-vista" && c !== "leyendo" && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")) setActiva(primero(c === "trabajando" || c === "compactando" ? "trabajando" : "decision"));
     if (c === "buscar") {
       setBusqueda("yaml");
       campo.current?.focus();

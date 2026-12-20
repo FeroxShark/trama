@@ -83,7 +83,7 @@ export function entradasFirma(
     vistas.add(clave);
     out.push({ clave, bloque });
   };
-  // «Calientes» en el orden en que se ve (líderes y sueltos mezclados por urgencia: `entradasCalientes`).
+  // «Calientes» en el orden en que se ve (líderes y después sueltos: `entradasCalientes`).
   for (const e of calientes) sumar(e.tipo === "lider" ? `l:${e.c.lider.id}` : `s:${e.x.item.h.id}`, "cal");
   const planas = grupoPlegado
     ? gruposPlanos(entradasPlana).flatMap((g) => (grupoPlegado(g.proyecto) ? [] : g.entradas))

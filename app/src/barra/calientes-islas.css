@@ -512,3 +512,21 @@
 .cal-isla[data-estado="espera"] {
   border-inline-start: 0.25rem solid var(--aviso);
 }
+
+/* El proyecto distingue a los workers sueltos. Los del líder ya lo tienen arriba. */
+.cal-sueltos .cal-cab {
+  font-size: var(--letra-4);
+}
+.cal-sueltos .cal-wlista {
+  gap: var(--esp-0-5);
+}
+.cal-sueltos .cal-wbtn:not([data-activa], [data-cursor], :hover) {
+  background: none;
+  box-shadow: none;
+}
+.cal-suelta .dw-datos {
+  gap: var(--esp-1);
+}
+.cal-suelta .dw-estado {
+  margin-left: 0;
+}

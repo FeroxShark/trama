@@ -113,21 +113,9 @@ export function sinSueltos(a: Arbol, sueltos: readonly Suelto[]): Arbol {
 /** Una tarjeta del bloque: de un líder (con sus workers adentro) o de un chat suelto. */
 export type EntradaCaliente = { tipo: "lider"; c: Caliente } | { tipo: "suelto"; x: Suelto };
 
-const NIVEL = (e: EntradaCaliente) => (e.tipo === "suelto" ? (e.x.estado === "espera" ? 0 : 1) : RANGO[e.c.estado]);
-
-/**
- * Los líderes y los chats sueltos en UNA lista, por urgencia: primero lo que te espera (el que espera hace más, primero; un suelto cuenta desde que
- * arrancó), después lo que corre (lo último movido, primero) y al final lo tibio y reciente (el que se enfría antes, primero). Así un chat suelto
- * que te necesita no queda abajo de todo, después de los tibios. Es el orden en que se ve el bloque y en el que lo recorre el teclado.
- */
+/** Cada grupo ya viene ordenado por prioridad. El teclado y el desplazamiento siguen el mismo orden que las dos listas. */
 export function entradasCalientes(items: readonly Caliente[], sueltos: readonly Suelto[]): EntradaCaliente[] {
-  const todo: EntradaCaliente[] = [...items.map((c): EntradaCaliente => ({ tipo: "lider", c })), ...sueltos.map((x): EntradaCaliente => ({ tipo: "suelto", x }))];
-  const id = (e: EntradaCaliente) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id);
-  const clave = (e: EntradaCaliente) => {
-    if (e.tipo === "suelto") return e.x.estado === "espera" ? e.x.item.h.inicio * 1000 : -e.x.item.h.inicio;
-    return e.c.estado === "espera" ? (e.c.lider.espera?.desde ?? 0) : e.c.estado === "corre" ? -e.c.lider.actividad : (e.c.vence ?? 0);
-  };
-  return todo.sort((a, b) => NIVEL(a) - NIVEL(b) || clave(a) - clave(b) || (id(a) < id(b) ? -1 : 1));
+  return [...items.map((c): EntradaCaliente => ({ tipo: "lider", c })), ...sueltos.map((x): EntradaCaliente => ({ tipo: "suelto", x }))];
 }
 
 /** Los workers que el teclado recorre en el bloque: los de las tarjetas que no están plegadas y los chats sueltos, en el orden en que se ven. */

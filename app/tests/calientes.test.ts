@@ -241,7 +241,7 @@ test("quedan: horas y minutos enteros", () => {
   assert.deepEqual(quedan(-5), { h: 0, m: 0 });
 });
 
-test("los sueltos se mezclan con los líderes por urgencia (espera, corre, tibio) y no quedan al final", () => {
+test("los workers sin líder van juntos después del último tibio, primero los que esperan", () => {
   const espera = L("e", { actividad: AHORA - 3 * MIN, pide: true, espera: { motivo: "pide", desde: (AHORA - 5 * MIN) * 1000 }, cache_vence: AHORA + 50 * MIN });
   const corre = L("r", { actividad: AHORA - 30, ocupado: true, cache_vence: AHORA + 40 * MIN });
   const tibio = L("t", { actividad: AHORA - 20 * MIN, cache_vence: AHORA + 20 * MIN });
@@ -251,17 +251,29 @@ test("los sueltos se mezclan con los líderes por urgencia (espera, corre, tibio
   const cal = calientesDe(arbol.carpetas, AHORA);
   const sueltos = sueltosCalientes(arbol.carpetas);
   const orden = entradasCalientes(cal, sueltos);
-  // El suelto que espera hace 20 min va antes que el líder que espera hace 5; el que corre sigue al de ahora; lo tibio, por quién se enfría antes.
-  assert.deepEqual(orden.map((e) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id)), ["s1", "e", "r", "s2", "u", "t"]);
+  assert.deepEqual(orden.map((e) => (e.tipo === "lider" ? e.c.lider.id : e.x.item.h.id)), ["e", "r", "u", "t", "s1", "s2"]);
 });
 
-test("el teclado recorre los workers en el orden en que se ve el bloque: el suelto que te necesita va antes que los workers de un líder que corre", () => {
+test("el teclado recorre los workers en el orden en que se ve el bloque: los sueltos van después de los workers de cada líder", () => {
   const r = L("r", { actividad: AHORA - 30, ocupado: true });
   const hilos = [W("r1", r, "trabajando"), S("s1", "decision", "cauce", AHORA - 20 * MIN), S("s2", "trabajando", "atlas", AHORA - 2 * MIN)];
   const arbol = arbolDe([r], hilos);
   const cal = calientesDe(arbol.carpetas, AHORA);
   const sueltos = sueltosCalientes(arbol.carpetas);
-  assert.deepEqual(workersRecorribles(cal, new Set(), sueltos).map(({ h }) => h.id), ["s1", "r1", "s2"]);
+  assert.deepEqual(workersRecorribles(cal, new Set(), sueltos).map(({ h }) => h.id), ["r1", "s1", "s2"]);
   // Plegados los workers del líder, sólo quedan los sueltos, igual en su orden.
   assert.deepEqual(workersRecorribles(cal, new Set(["r"]), sueltos).map(({ h }) => h.id), ["s1", "s2"]);
+});
+
+test("el worker remoto queda con su líder local y el de SSH sin jefe queda aparte, aunque compartan proyecto", () => {
+  const lider = L("local");
+  const remoto = { ...W("pc:w", lider, "trabajando"), maquina: "pc", jefe_maquina: "laptop" };
+  const ssh = { ...W("ssh", lider, "trabajando"), jefe_id: "", jefe: "" };
+  const arbol = arbolDe([lider], [ssh, remoto]);
+  const cal = calientesDe(arbol.carpetas, AHORA);
+  const sueltos = sueltosCalientes(arbol.carpetas);
+  assert.deepEqual(cal.map(c => [c.lider.id, c.workers.map(it => it.h.id)]), [["local", ["pc:w"]]]);
+  assert.deepEqual(sueltos.map(x => x.item.h.id), ["ssh"]);
+  assert.deepEqual(workersRecorribles(cal, new Set(), sueltos).map(it => it.h.id), ["pc:w", "ssh"]);
+  assert.deepEqual(filasVisibles(sinSueltos(sinCalientes(arbol, cal), sueltos), () => true, false), []);
 });
