@@ -47,6 +47,32 @@ test("la bandeja: con alguien esperando cambia el tooltip y el ícono; sin nadie
   assert.deepEqual(llamadas, ["tip:trama", "tip:2 líderes te esperan", "img:espera", "tip:trama", "img:normal"]);
 });
 
+test("la bandeja: el mismo estado o los mismos textos no vuelven a tocar el ícono (cada toque es un NewIcon por D-Bus)", () => {
+  const llamadas: string[] = [];
+  const b = armarBandeja({
+    crear: () => ({ setToolTip: (t) => llamadas.push(`tip:${t}`), setContextMenu: () => llamadas.push("menu"), on: () => {}, destroy: () => {}, setImage: (i) => llamadas.push(`img:${String(i)}`) }),
+    menu: (x) => x,
+    abrir: () => {},
+    cerrarDelTodo: () => {},
+    imagenes: { normal: "normal", espera: "espera" },
+  });
+  for (let i = 0; i < 3; i++) b.espera({ n: 0, texto: "" });
+  for (let i = 0; i < 2; i++) b.espera({ n: 2, texto: "2 líderes te esperan" });
+  b.espera({ n: 0, texto: "" });
+  assert.deepEqual(llamadas, ["tip:trama", "tip:2 líderes te esperan", "img:espera", "tip:trama", "img:normal"]);
+
+  // Cambia cuántos esperan: sólo el tooltip, el punto ya estaba.
+  llamadas.length = 0;
+  b.espera({ n: 1, texto: "1 líder te espera" });
+  b.espera({ n: 2, texto: "2 líderes te esperan" });
+  assert.deepEqual(llamadas, ["tip:1 líder te espera", "img:espera", "tip:2 líderes te esperan"]);
+
+  llamadas.length = 0;
+  for (let i = 0; i < 2; i++) b.textos({ abrir: "Abrir", cerrar: "Cerrar del todo" });
+  b.textos({ abrir: "Open", cerrar: "Quit" });
+  assert.deepEqual(llamadas, ["menu", "menu"], "el menú se rearma sólo si cambió un texto");
+});
+
 test("la notificación: HILOS_NOTIFICAR la anota en el archivo y no muestra nada; en pruebas sin archivo, tampoco", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "espera-"));
   try {

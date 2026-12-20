@@ -29,14 +29,22 @@ export function armarBandeja(o: {
   const nombre = o.nombre ?? "trama";
   icono.setToolTip(nombre);
   icono.on("click", o.abrir);
+  // Lo último puesto (el ícono nace con la imagen normal): repetirlo emite NewIcon por D-Bus y la barra relee todo para nada.
+  let tooltip = nombre;
+  let imagen = o.imagenes?.normal;
+  let menu: Textos | null = null;
   return {
     textos(t) {
+      if (menu?.abrir === t.abrir && menu.cerrar === t.cerrar) return;
+      menu = { abrir: t.abrir, cerrar: t.cerrar };
       icono.setContextMenu(o.menu([{ label: t.abrir, click: o.abrir }, { type: "separator" }, { label: t.cerrar, click: o.cerrarDelTodo }]));
     },
     // Alguien espera: el tooltip lo dice y el ícono lleva un punto; nadie, como siempre.
     espera(e) {
-      icono.setToolTip(e.n > 0 ? e.texto || nombre : nombre);
-      if (o.imagenes) icono.setImage?.(e.n > 0 ? o.imagenes.espera : o.imagenes.normal);
+      const tip = e.n > 0 ? e.texto || nombre : nombre;
+      if (tip !== tooltip) icono.setToolTip((tooltip = tip));
+      const img = e.n > 0 ? o.imagenes?.espera : o.imagenes?.normal;
+      if (img !== imagen) icono.setImage?.((imagen = img));
     },
     destruir: () => icono.destroy(),
   };
