@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.78
 
 - **Una pregunta contestada en el chat se cierra sola:** si en vez de tocar una opción escribís lo que querés, el líder que preguntó la da por contestada y queda «Contestaste: …» con tus palabras y la opción elegida. Si tu mensaje era de otra cosa, la pregunta sigue abierta y el mensaje le llega enseguida, sin esperar a que la contestes.
 
