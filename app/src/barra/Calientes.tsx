@@ -243,8 +243,10 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
             <Estado estado={c.estado} pintor={pintor} />
           </span>
           <span className="cal-r2">
-            <span className="cal-proy" title={nombre}>{nombre}</span>
-            {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
+            <span className="cal-proy-modelo">
+              <span className="cal-proy" title={nombre}>{nombre}</span>
+              {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
+            </span>
             {l.remota ? (
               <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
                 <IcCelular size={14} strokeWidth={1.8} aria-hidden />

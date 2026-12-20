@@ -83,7 +83,7 @@
   }
 }
 .cal-isla:has(> .cal-abrir[aria-current="true"]),
-.calientes .cal-wbtn[data-activa] {
+.calientes .cal-wlista .cal-wbtn[data-activa] {
   border-color: var(--acento);
   background-color: color-mix(in srgb, var(--acento) 36%, var(--cristal));
   box-shadow: inset 0 0 0 1px var(--acento);
@@ -144,7 +144,8 @@
   line-height: 1.25;
 }
 .cal-r1,
-.cal-r2 {
+.cal-r2,
+.cal-proy-modelo {
   display: flex;
   align-items: center;
   gap: var(--esp-1-5);
@@ -206,20 +207,28 @@
   font-size: var(--letra-3);
   color: var(--texto-2);
 }
-.cal-proy {
-  flex: 0 1 auto;
-  min-width: min(20%, 3rem);
-}
 /* El nombre del modelo recorta lo que se pasa de su caja (`overflow: hidden`): con el renglón de alto 1 se le comían la «y» y la «g».
    El aire de abajo y de arriba se suma al relleno y se descuenta del margen: se ve entero y la tarjeta no cambia de alto. */
 .cal-r2 .mm-nombre {
   margin-block: -0.2em;
   padding-block: 0.2em;
 }
-/* El proyecto y el modelo pueden abreviarse. Siempre quedan a la vista el esfuerzo y el tiempo. */
-.cal-r2 .marca-modelo {
+/* El reloj y el celular reservan su lugar. En el resto cede primero el proyecto.
+   Sólo se acorta el modelo si ni dejando dos letras del proyecto entra entero. */
+.cal-proy-modelo .marca-modelo {
+  flex: none;
+  max-width: calc(100% - 2em - var(--esp-1-5));
   gap: var(--esp-1);
-  flex-shrink: 0.3;
+}
+@container cal-cuerpo (min-width: 14rem) {
+  .calientes .cal-r2 .cal-proy-modelo .marca-modelo[data-tam="compacto"] .mm-palabra {
+    display: inline;
+  }
+}
+@container cal-cuerpo (width < 14rem) {
+  .cal-proy-modelo .mm-palabra {
+    display: none;
+  }
 }
 
 .cal-queda {
@@ -254,19 +263,19 @@
   margin-top: 0;
   gap: 0;
 }
-.calientes .cal-wbtn {
+.calientes .cal-wlista .cal-wbtn {
   padding-block: var(--esp-1);
 }
 .calientes .dw {
   row-gap: var(--esp-0-5);
 }
 @media (pointer: fine) and (min-width: 35.01rem) {
-  .calientes .cal-wbtn {
+  .calientes .cal-wlista .cal-wbtn {
     min-height: 2.25rem;
     padding-block: var(--esp-0-5);
   }
   .cal-isla .cal-wtog {
-    min-height: 1.375rem;
+    min-height: 1.5rem;
   }
 }
 .cal-isla > .cal-workers .cal-wbtn:not([data-activa], [data-cursor]) {

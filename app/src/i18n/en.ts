@@ -98,7 +98,7 @@ export const en = {
   "calientes.quedanHoras": "{h} h {m} min",
   "calientes.quedanPoco": "<1 min",
   "lista.abierto": "Open",
-  "calientes.sinLider": "Workers without a lead",
+  "calientes.sinLider": "Workers without a leader",
   "calientes.worker1": "1 worker",
   "calientes.workersN": "{n} workers",
   "calientes.workersDe": "{n} workers of {c}",
