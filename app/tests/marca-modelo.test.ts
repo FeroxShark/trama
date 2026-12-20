@@ -9,10 +9,12 @@ test("marcaModelo: fabricante, nombre corto y nivel de un Claude", () => {
   assert.deepEqual(marcaModelo("claude-haiku-5-5", "low"), { fabricante: "anthropic", nombre: "Haiku 5.5", esfuerzo: "low", llenas: 1 });
 });
 
-test("marcaModelo: max tiene índice cinco y conserva la palabra", () => {
-  const m = marcaModelo("claude-opus-5-5", "max")!;
-  assert.equal(m.llenas, 5);
-  assert.equal(m.esfuerzo, "max");
+test("marcaModelo: max, ultra y persistent tienen índice cinco y conservan la palabra", () => {
+  for (const effort of ["max", "ultra", "persistent"]) {
+    const m = marcaModelo("claude-opus-5-5", effort)!;
+    assert.equal(m.llenas, 5, effort);
+    assert.equal(m.esfuerzo, effort, effort);
+  }
 });
 
 test("marcaModelo: el esfuerzo manda por mayúsculas y por el id (Codex, Gemini)", () => {
@@ -36,7 +38,7 @@ test("marcaModelo: sin fabricante conocido (local, gratuito) lleva el ícono gen
 });
 
 test("marcaModelo: sin esfuerzo conocido va sin ícono ni palabra", () => {
-  for (const effort of [null, undefined, "", "-", "off", "ultra", "raro"]) {
+  for (const effort of [null, undefined, "", "-", "off", "raro"]) {
     const m = marcaModelo("claude-opus-5-5", effort)!;
     assert.equal(m.llenas, 0, String(effort));
     assert.equal(m.esfuerzo, null, String(effort));

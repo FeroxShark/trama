@@ -214,6 +214,8 @@ export type ConfigModelos = {
   agyModelos?: { id: string; nombre: string }[];
   /** Los modelos de Claude que ofrece esta cuenta (catálogo del `claude`). Sin la lista, los de siempre menos los `soloCuenta`. */
   claudeModelos?: ModeloClaudeCuenta[];
+  /** Los niveles de esfuerzo completos de cada modelo de Codex (catálogo de `~/.codex/models_cache.json`, sin el recorte de `pa`). */
+  codexEfforts?: Record<string, string[]>;
   /** Los niveles de esfuerzo de esos modelos (`opencode/xxx` → `["low","medium","high"]`); el que no figura no razona. */
   opencodeEfforts?: Record<string, string[]>;
   /** El plan de OpenCode Go prendido en Ajustes (`go` o `go-plus`); ausente: apagado, los modelos de OpenCode se ven como siempre. */
@@ -312,7 +314,14 @@ export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: 
   const con = c?.conexion;
   // Con `conexion`, todos los proveedores están siempre: lo que falta se rellena con una fila conocida (Google, OpenAI, DeepSeek Harness, OpenCode) o una de relleno (Local).
   const google = c?.gemini ? (c.agyModelos?.length ? agyDeCuenta(c.agyModelos) : GEMINI.map((m) => ({ ...m }))) : con ? GEMINI.map((m) => ({ ...m })) : [];
-  const openai = con ? OPENAI.map((m) => ({ ...m })) : [];
+  const openai = con
+    ? OPENAI.map((m) => {
+        const efs = c?.codexEfforts?.[m.id.slice("codex:".length)];
+        if (!efs?.length) return { ...m };
+        const effortDefecto = efs.includes(m.effortDefecto) ? m.effortDefecto : efs.includes("medium") ? "medium" : efs[0]!;
+        return { ...m, efforts: [...efs], effortDefecto };
+      })
+    : [];
   const opencodeFilas = opencodeTodos.length || !con ? opencodeTodos : [opencode("opencode/big-pickle")];
   const dshFilas = dshTodos.length || !con ? dshTodos : DSH.map((m) => ({ ...m }));
   const localesFilas: ModeloDef[] = con && !llama.length && !ollama.length ? [{ id: "local:sin-modelos", clave: "local:sin-modelos", empresa: "local", nombre: "", relleno: "modelo.sinLocalesNombre", desc: "modelo.sinLocales", efforts: [], effortDefecto: "medium" }] : [];

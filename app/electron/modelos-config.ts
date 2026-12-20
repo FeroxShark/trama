@@ -518,14 +518,28 @@ export const localOllama = (id: string, cfg: ModelosConfig | null = modelosConfi
  * Lo que sabe el renderer: sin url ni nada que no sea para mostrar (`src/datos/modelos-config.ts`). Gemini está si el archivo
  * lo habilita o es el líder por defecto. `null`: no hay archivo y todo es como siempre (ni `agy`, ni `dsh`, ni modelos locales).
  */
-export function vistaModelos(cfg: ModelosConfig | null = modelosConfig(), agy = false, llama: { id: string; nombre: string; empresa: string }[] = [], dsh = false, opencode: string[] = [], opencodeEfforts: Record<string, string[]> = {}, opencodePlan: string = "gratis", agyModelos: { id: string; nombre: string }[] = [], claudeModelos: ModeloClaudeCuenta[] | null = null, conexion: Record<string, boolean> | null = null) {
+export function vistaModelos(
+  cfg: ModelosConfig | null = modelosConfig(),
+  agy = false,
+  llama: { id: string; nombre: string; empresa: string }[] = [],
+  dsh = false,
+  opencode: string[] = [],
+  opencodeEfforts: Record<string, string[]> = {},
+  opencodePlan: string = "gratis",
+  agyModelos: { id: string; nombre: string }[] = [],
+  claudeModelos: ModeloClaudeCuenta[] | null = null,
+  conexion: Record<string, boolean> | null = null,
+  codexEfforts: Record<string, string[]> | null = null,
+) {
   // El plan de OpenCode Go sólo viaja si está prendido (go / go-plus): el selector rotula así sus modelos. Sin plan Go, nada cambia.
   // Los modelos que `agy models` ofrece en esta cuenta (ids de pa); sin la lista, el selector muestra los de siempre.
   const ag = agy && agyModelos.length ? { agyModelos } : {};
   // Los de Claude que ofrece la cuenta (catálogo del `claude`); sin catálogo, la tabla de siempre.
   const cl = claudeModelos?.length ? { claudeModelos } : {};
+  // Los niveles completos de cada modelo de Codex (catálogo de `~/.codex/models_cache.json`), sin el recorte de `pa`.
+  const cx = codexEfforts && Object.keys(codexEfforts).length ? { codexEfforts } : {};
   // Con `conexion` el selector muestra a todos los proveedores y marca «Sin conectar» a los que no están listos.
-  const ef = { ...ag, ...cl, ...(conexion ? { conexion } : {}), ...(opencode.length && Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && (opencodePlan === "go" || opencodePlan === "go-plus") ? { opencodePlan } : {}) };
+  const ef = { ...ag, ...cl, ...cx, ...(conexion ? { conexion } : {}), ...(opencode.length && Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && (opencodePlan === "go" || opencodePlan === "go-plus") ? { opencodePlan } : {}) };
   if (!cfg) return agy || llama.length || dsh || opencode.length || conexion ? { version: 1, gemini: agy, dsh, ...(opencode.length ? { opencode } : {}), ...ef, locales: [], llama, lider: null } : null;
   return {
     version: 1,

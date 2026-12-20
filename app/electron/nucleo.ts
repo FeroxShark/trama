@@ -1929,7 +1929,8 @@ export function armarNucleo() {
     const opencode = modelosOpencode();
     // Qué proveedores están conectados (sesión de claude, agy y codex; programa de opencode, dsh, locales): el selector los muestra todos y marca «Sin conectar» a los que no.
     const conexion = conexionDe(await cuentasConCache(cuentasDeEstaMaquina), { agy: hayAgy(), dsh: hayDsh(), opencode: opencode.length > 0, local: llama.length > 0 || (cfg?.locales.length ?? 0) > 0 });
-    return vistaModelos(cfg, hayAgy(), llama, hayDsh(), opencode, effortsOpencode(), planOpencode(), hayAgy() ? ((await agyOfrecidos()) ?? []) : [], modelosClaudeCuenta(), conexion);
+    const codexEfforts = Object.fromEntries(leerCodexModelos().filter((m) => m.efforts.length).map((m) => [m.slug, m.efforts]));
+    return vistaModelos(cfg, hayAgy(), llama, hayDsh(), opencode, effortsOpencode(), planOpencode(), hayAgy() ? ((await agyOfrecidos()) ?? []) : [], modelosClaudeCuenta(), conexion, codexEfforts);
   });
   manejar("dueno:nombre", () => nombreDueno());
   manejar("ajustes:leer", () => leerAjustes());

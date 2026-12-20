@@ -259,11 +259,25 @@ export class Traductor {
 /** `codex:gpt-6.1-sol` (+ `high`) o `codex:gpt-6.1-sol-high` → el modelo de `codex -m` y el esfuerzo (`model_reasoning_effort`). */
 export function partirCodex(modelo: string, effort?: string | null): { modelo: string; effort: string } {
   const base0 = modelo.replace(/^codex:/, "");
-  const m = /^(.+?)-(low|medium|high)$/.exec(base0);
-  const raw = m ? m[1]! : base0;
-  const e0 = m ? m[2]! : effort && (EFFORTS_CODEX_PA as readonly string[]).includes(effort) ? effort : "medium";
-  const alias = aliasMasNuevosCodex(leerCodexModelos())[raw.toLowerCase()];
-  return { modelo: alias ? alias.slug : raw, effort: e0 };
+  const modelos = leerCodexModelos();
+  const aliases = aliasMasNuevosCodex(modelos);
+  const porSlug = (raw: string) => {
+    const a = aliases[raw.toLowerCase()];
+    const slug = a ? a.slug : raw;
+    const cat = a ?? modelos.find((x) => x.slug.toLowerCase() === slug.toLowerCase());
+    return { slug, cat };
+  };
+  const m = /^(.+?)-([a-z][a-z0-9]*)$/i.exec(base0);
+  const sinSufijo = m ? porSlug(m[1]!) : null;
+  const sufijo = m ? m[2]!.toLowerCase() : null;
+  // El sufijo sólo se separa si existe en los efforts del catálogo de ese modelo (o los clásicos de `pa` si no está en caché).
+  const conSufijoValido =
+    !!(sinSufijo && sufijo && (sinSufijo.cat ? sinSufijo.cat.efforts.includes(sufijo) : (EFFORTS_CODEX_PA as readonly string[]).includes(sufijo)));
+  const { slug, cat } = conSufijoValido ? sinSufijo! : porSlug(base0);
+  const permitidos: readonly string[] = cat?.efforts.length ? cat.efforts : EFFORTS_CODEX_PA;
+  const elegido = conSufijoValido ? sufijo : effort?.toLowerCase();
+  const e0 = elegido && permitidos.includes(elegido) ? elegido : "medium";
+  return { modelo: slug, effort: e0 };
 }
 
 /** El sandbox de codex para el modo de permisos del líder. */
