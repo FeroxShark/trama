@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.79
 
 - **Todos los esfuerzos de los modelos de Codex en el chat:** el selector muestra los niveles que Codex declara para cada modelo (en GPT-6.3 Astra se suman `xhigh`, `max`, `ultra` y `persistent`) y el chat usa el que elegís. Antes faltaban niveles y, si el elegido no estaba en la lista corta, se mandaba `medium`. Los workers siguen con los de siempre.
 
