@@ -93,7 +93,7 @@ test("reparto --tabla --json: Helium con AA v5.1 (low 25, medium 40, high 50, xh
   assert.equal(haiku.calidad_por_effort.xhigh, 31, "API v5.1 (31) gana sobre suplemento (41.25)");
   assert.equal(haiku.fuente_por_effort?.xhigh, "api");
   const opus = por["claude-opus-5-6"]!;
-  assert.equal(opus.calidad_por_effort.high, 48, "API v5.1 (48) gana sobre suplemento (53.6)");
+  assert.equal(opus.calidad_por_effort.high, 61, "API v5.1 (61, medido) gana sobre lo heredado de Opus 5.5 (48)");
   assert.equal(opus.fuente_por_effort?.high, "api");
   // Un hueco del suplemento (Argon no está en AA v5.1) se marca aproximado (`suplemento~`) y no mezcla su costo de corrida entera.
   const argon = por["gemini-4-argon-high"]!;

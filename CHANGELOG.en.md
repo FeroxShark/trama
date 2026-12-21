@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- **Opus 5.6 and Sonnet 5.6:** they show up in chats and workers, with their price and score. Trama takes the newest model of each family from your Claude account's list, so the next one arrives by itself.
+- **Which model is worth it, new in Settings > Models:** a chart with the intelligence and cost per task of every company's models, computed with your subscription. A line joins the ones worth using and, when you hover any other, it says which one beats it. It updates by itself and can also be viewed as a table.
+- **The final message no longer disappears** when a hook makes the lead keep working.
+- **Context is no longer counted twice** in chats that use an advisor.
+- **Several questions at once:** move through them with the left and right arrows.
+- **Usage:** a model's own weekly limit is shown separately per account.
+- **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files.
+
 ## 0.3.80
 
 - **Hot** shows each lead on two lines, so twice as many chats fit. Workers sit under their lead, even when they run on another machine. Workers without a lead are grouped at the bottom in small rows.
