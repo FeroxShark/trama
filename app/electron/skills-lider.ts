@@ -89,14 +89,19 @@ export function pocoUsadas(uso: UsoSkills | null, minimo = MINIMO_USOS): string[
   );
 }
 
-/** Las que la persona ya decidió en sus settings de Claude Code (usuario, proyecto y local). */
-function decididas(carpetas: readonly string[]): Set<string> {
-  return new Set(carpetas.flatMap((c) => ["settings.json", "settings.local.json"].flatMap((f) => Object.keys(objeto(leerJson(path.join(c, f)).skillOverrides)))));
-}
+/** Los settings de Claude Code que valen para un chat en `cwd`: los de la persona (`config`), los del proyecto y los locales. */
+export const ajustesDeClaude = (config: string, cwd: string): string[] => [
+  path.join(config, "settings.json"),
+  path.join(cwd, ".claude", "settings.json"),
+  path.join(cwd, ".claude", "settings.local.json"),
+];
+
+/** Las que la persona ya decidió en esos settings (`--settings` los pisaría). */
+const decididas = (archivos: readonly string[]) => new Set(archivos.flatMap((f) => Object.keys(objeto(leerJson(f).skillOverrides))));
 
 /**
  * Lo que va en «sólo nombre» para un chat. `fijadas`: la elección de su primer lanzamiento, si ya la tiene; `fijar`: la que hay que guardar
- * (`undefined` si todavía no hay dato). `ajustes`: las carpetas `.claude` cuyos settings mandan.
+ * (`undefined` si todavía no hay dato). `ajustes`: los settings que mandan (`ajustesDeClaude`).
  */
 export function skillsDeLider(o: { fijadas?: readonly string[]; estado: string; dir?: string; ajustes?: readonly string[] }): { fijar?: string[]; soloNombre: string[] } {
   const cfg = leerConfigSkills(o.dir);

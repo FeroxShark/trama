@@ -119,3 +119,12 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **Reparto:** de cada familia conocida compite sólo el actual; los anteriores siguen valiendo con `-m` (`--sustituir` y `--otro-camino` usan el cupo del actual).
 - **Sin dato de Artificial Analysis** hereda calidad y costo del anterior (5.6 ← 5.5): `hereda_de` en el JSON, `estimada`/`~` en `--tabla` y `--resumen`. No cuenta como `estimada` para elegir. Con dato propio manda el suyo. El historial (`pa --rinde`) no se hereda.
 - **Mediciones:** un alias (`opus`, `sonnet`) anotado antes del 2026-12-21 sigue contando como 5.5 (`ALIAS_HASTA`). El bash y el python congelados siguen en 5.5: la paridad lo iguala en `tests/paridad/normalizar.ts`. Lo cubre `tests/claude-actual.test.ts`.
+
+## Qué skills carga un worker (2026-12-21, sólo en el TS)
+
+- **Por tipo (`app/electron/cli/pa/skills-worker.ts`):** sin `--preset`, `frontend` y `diseno` cargan sólo las de diseño: las del preset de fábrica, las que nombra el `~/.claude/CLAUDE.md` de la persona y las que dicen ser de interfaz en su nombre o en el comienzo de su descripción. Los demás tipos, ninguna (`--disable-slash-commands`). MCP, sólo con `--mcp`.
+- **Una skill nombrada en el brief va siempre**, en cualquier tipo: un nombre compuesto (`ui-ux-pro-max`) alcanza solo; uno de una palabra tiene que ir como skill («la skill run», `/run`). Queda en `skills=` del `.hilo` y al retomar se carga igual.
+- **Un preset pedido manda**, y lo apagado en Trama (`apagados.json`) sigue apagado. Las skills del repo no se tocan.
+- **Cómo se apagan:** `skillOverrides: "off"`; a las de un plugin no les llega, así que se apaga el plugin (`enabledPlugins`) sólo si no aporta ninguna y no trae hooks ni LSP. Nunca `syncClaudeAiSkills: false`: manda las skills ya bajadas a la papelera.
+- El CLAUDE.md global llega entero al worker: es texto libre y no se puede partir sin perder reglas.
+- Lo cubre `tests/skills-worker.test.ts`.

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { guardarApagados, settingsLider } from "../electron/apagados.ts";
-import { archivoConfigSkills, archivoUsoSkills, pocoUsadas, refrescarUsoSkills, skillsDeLider, usoDeConsulta } from "../electron/skills-lider.ts";
+import { archivoConfigSkills, ajustesDeClaude, archivoUsoSkills, pocoUsadas, refrescarUsoSkills, skillsDeLider, usoDeConsulta } from "../electron/skills-lider.ts";
 
 const pieza = (nombre: string, sesiones: number, usos: number, clase = "skill") => ({ clase, nombre, sesiones, usos });
 const CONSULTA = {
@@ -37,7 +37,7 @@ test("sale del uso: ni las usadas, ni las recién llegadas, ni las de plugins", 
 
 test("la persona manda: skills-lider.json y los skillOverrides de sus settings", (t) => {
   const { estado, dir, claude, config } = armar(t);
-  const de = (o = {}) => skillsDeLider({ estado, dir, ajustes: [claude], ...o });
+  const de = (o = {}) => skillsDeLider({ estado, dir, ajustes: ajustesDeClaude(claude, path.join(claude, "proyecto")), ...o });
   assert.deepEqual(de(), { fijar: POCO, soloNombre: POCO });
   config({ completas: ["olvidada"], solo_nombre: ["usada"] });
   assert.deepEqual(de().soloNombre, ["anthropic-skills:pdf", "casi-nada", "usada"]);
@@ -48,6 +48,11 @@ test("la persona manda: skills-lider.json y los skillOverrides de sus settings",
   writeFileSync(archivoConfigSkills(dir), "{roto");
   writeFileSync(path.join(claude, "settings.json"), JSON.stringify({ skillOverrides: { olvidada: "off" } }));
   assert.deepEqual(de().soloNombre, ["anthropic-skills:pdf", "casi-nada"], "una que la persona apagó no vuelve");
+  writeFileSync(path.join(claude, "settings.local.json"), JSON.stringify({ skillOverrides: { "casi-nada": "on" } }));
+  assert.ok(de().soloNombre.includes("casi-nada"), "un settings.local.json sólo vale en su carpeta");
+  mkdirSync(path.join(claude, "proyecto", ".claude"), { recursive: true });
+  writeFileSync(path.join(claude, "proyecto", ".claude", "settings.local.json"), JSON.stringify({ skillOverrides: { "casi-nada": "on" } }));
+  assert.deepEqual(de().soloNombre, ["anthropic-skills:pdf"]);
   assert.deepEqual(skillsDeLider({ estado: path.join(estado, "no"), dir }), { soloNombre: [] }, "sin dato no se fija nada todavía");
 });
 

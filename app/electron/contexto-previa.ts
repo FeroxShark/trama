@@ -15,7 +15,7 @@ import { inventario, rutasClaude, type Inventario, type Rutas } from "./conector
 import { errorT } from "./errores.ts";
 import { leerMcpSync } from "./mcp-config.ts";
 import { catalogoSkills } from "./skills-catalogo.ts";
-import { skillsDeLider } from "./skills-lider.ts";
+import { ajustesDeClaude, skillsDeLider } from "./skills-lider.ts";
 import { estadoHilos } from "./rutas.ts";
 
 /** Las skills que carga una sesión en `cwd` (estimado): las prendidas del usuario, de plugins y de claude.ai, y las de ese proyecto. */
@@ -150,7 +150,7 @@ export async function vistaPrevia(x: unknown, d: DepsPrevia = {}): Promise<Vista
 
   // Skills (sólo la descripción está cargada) y MCP prendidos. Su peso se sabe al conectar: acá sólo que se cargarían.
   // Un líder lleva sin descripción las que casi no se usan (skills-lider.ts).
-  const soloNombre = new Set(tipo === "lider" ? (d.soloNombre ?? skillsDeLider({ estado: estadoHilos(), ajustes: [claudeDir, path.join(cwd, ".claude")] }).soloNombre) : []);
+  const soloNombre = new Set(tipo === "lider" ? (d.soloNombre ?? skillsDeLider({ estado: estadoHilos(), ajustes: ajustesDeClaude(claudeDir, cwd) }).soloNombre) : []);
   const skills: FilaSkill[] = (await skillsDeSesion(cwd, apagados, inv)).map((s) => ({ nombre: s.nombre, origen: s.origen, plugin: s.plugin, tokens: soloNombre.has(s.nombre) ? tokensAprox(`- ${s.nombre}`) : s.tokens, estimado: true, usos: 0, hook: 0 }));
   const nombresMcp = tipo === "worker" ? [] : [...new Set([...inv.items.filter((i) => i.tipo === "mcp" && i.activo && (i.origen !== "proyecto" || dentro(cwd, i.de))).map((i) => i.nombre), ...(d.mcpTrama ?? (() => leerMcpSync().map((s) => s.nombre)))()])];
   const mcp: FilaMcp[] = nombresMcp.map((servidor) => ({ servidor, tokens: null, usos: 0, instrucciones: 0, diferidos: null, resultados: null, herramientas: [] }));

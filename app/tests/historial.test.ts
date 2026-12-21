@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSy
 import os from "node:os";
 import path from "node:path";
 import { crearHistorial, desempacar, type Consulta, type PiezaConsulta } from "../electron/historial.ts";
-import { calibrar, nombreArchivo, nombreHook, nombreProyecto, PARSER, type Sesion } from "../electron/historial-parser.ts";
+import { calibrar, nombreArchivo, nombreHook, nombreProyecto, linea, PARSER, sesionNueva, type Sesion } from "../electron/historial-parser.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-historial-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -148,6 +148,13 @@ test("quién es quién: líder, worker de pa (por su .sid) y subagente", () => {
   assert.equal(s["lider-a"].inicio, D1);
   assert.equal(s["lider-a"].fin, D2);
   assert.deepEqual(s["lider-a"].arranque, { entrada: 10, cacheCreado: 2000, cacheLeido: 0 });
+});
+
+test("un listado con skills sin descripción o con alias: cada una cuenta como listada", () => {
+  const s = sesionNueva("x", null);
+  const content = "- entera: con su texto\n- pelada\n- carpeta (alias-largo): otra\n- plug:suya\n";
+  linea(s, adjunto("skill_listing", { content, isInitial: true, names: ["entera", "pelada", "carpeta", "plug:suya"] }).trim(), { casa, plugins: new Map() });
+  assert.deepEqual(s.cargado.map((p) => [p.nombre, p.chars]), [["entera", 23], ["pelada", 9], ["carpeta", 30], ["plug:suya", 12]]);
 });
 
 test("la consulta: tokens por modelo y por rol, exactos", async () => {

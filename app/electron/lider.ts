@@ -77,7 +77,7 @@ import { barrerEtiqueta, nuevaEtiqueta, VARIABLE } from "./huerfanos.js";
 import { arranqueDe } from "./local.js";
 import { armarContexto, prefacioDsh, prefacioGemini } from "./contexto-local.ts";
 import { settingsLider } from "./apagados.ts";
-import { skillsDeLider } from "./skills-lider.ts";
+import { ajustesDeClaude, skillsDeLider } from "./skills-lider.ts";
 import { carpetaHooksCierre, carpetaHooksNota, cierreRegistradoEn, settingsCierreCupo } from "./cierre-cupo-texto.ts";
 import { conClaves } from "./claves.ts";
 import { anotarTramaEnAgy, anotarTramaEnClaude, anotarTramaEnCodex, archivoMcpClaudeSync, servidorTramaApp, tramaParaAcp } from "./mcp.ts";
@@ -773,7 +773,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     if (clase === "claude" && !local && !extra.ollama) {
       // Las skills que casi no se usan, sólo por su nombre. La elección queda en el chat: sus vueltas llevan siempre la misma.
       const config = cuenta?.dir ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude");
-      const skills = skillsDeLider({ fijadas: g.skillsNombre, estado: ESTADO, ajustes: [config, path.join(base.cwd, ".claude")] });
+      const skills = skillsDeLider({ fijadas: g.skillsNombre, estado: ESTADO, ajustes: ajustesDeClaude(config, base.cwd) });
       if (skills.fijar && !g.skillsNombre) {
         g.skillsNombre = skills.fijar;
         void guardar();

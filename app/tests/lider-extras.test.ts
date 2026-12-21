@@ -3,7 +3,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -133,4 +133,23 @@ test("sin proceso (dormido) sólo se guarda: vale desde el próximo arranque", {
   assert.equal(controles().length, antes, "sin proceso no hay a quién decírselo");
   assert.equal((await guardado(sid))?.ultracode, true);
   assert.equal((await guardado(sid))?.fast, true);
+});
+
+test("las skills que casi no se usan van en sólo nombre, y la misma lista cuando se relanza aunque cambie el uso", { timeout: 20_000 }, async () => {
+  const uso = (skills: Record<string, [number, number]>) => writeFileSync(path.join(process.env.HILOS_STATE!, "skills-uso.json"), JSON.stringify({ version: 1, skills }));
+  const settingsDe = (flag: string, sid: string) => {
+    const a = lineas().find((l) => l.args?.includes(flag) && l.args.includes(sid))?.args;
+    const s = a?.[a.indexOf("--settings") + 1];
+    return a?.includes("--settings") && s ? (JSON.parse(s.startsWith("{") ? s : readFileSync(s, "utf8")) as { skillOverrides?: object }) : null;
+  };
+  uso({ olvidada: [40, 0], usada: [40, 9] });
+  const sid = await lider.nuevo({ ...OPUS, texto: "hola" });
+  await esperarHasta(() => lider.procDe(sid)?.ocupado === false && settingsDe("--session-id", sid) !== null, { tope: 8000 });
+  assert.deepEqual(settingsDe("--session-id", sid)?.skillOverrides, { olvidada: "name-only" });
+  assert.deepEqual((await guardado(sid))?.skillsNombre, ["olvidada"]);
+  uso({ olvidada: [40, 30], usada: [40, 0] });
+  await lider.aplicarApagadosLideres();
+  await lider.mandar({ sid, texto: "seguimos", ...OPUS });
+  await esperarHasta(() => settingsDe("--resume", sid) !== null, { tope: 8000 });
+  assert.deepEqual(settingsDe("--resume", sid), settingsDe("--session-id", sid));
 });

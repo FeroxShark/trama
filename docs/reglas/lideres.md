@@ -85,3 +85,12 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Envío:** `POST <panel>/api/trama/sin-contestar` con `X-Panel: 1` y `{origen, sid, turno, lider, proyecto, texto, cache_vence, minutos}`; `texto` en plano, hasta 300 letras (el final o el fragmento del pedido si quedaría cortado); 10 s de tope, 3 reintentos (30 s, 2 min, 5 min) y una línea en el log sin el texto.
 - **Ajustes > General:** `sinContestar` en `preferencias.json` (`activo`, `minutos` de 5 a 240, `panel`); sin dirección no manda nada. La dirección nunca va al repo (es público).
 - **`fondoAbierto`** repite las formas de `tareasDeFondo` (`src/hilo/fondo-logica.ts`): si cambia uno, cambia el otro. Lo cubre `tests/sin-contestar.test.ts`.
+
+## Skills que casi no se usan: sólo por nombre (2026-12-21)
+
+- **Qué hace (`app/electron/skills-lider.ts`):** un líder de Claude lleva en `skillOverrides: "name-only"` (dentro de su único `--settings`, `settingsLider`) las skills que los líderes usaron menos de 3 veces en 30 días y se listaron en 10 sesiones o más. Claude ve el nombre y la puede cargar igual con la herramienta Skill; no viaja la descripción, ni al arrancar ni al retomar después de compactar.
+- **De dónde sale:** del registro histórico (`historial.ultimos(30, "lider")`, sólo nombres y cantidades), resumido una vez por día en `$HILOS_STATE/skills-uso.json`. Sin ese dato no se recorta nada. Nunca una lista escrita a mano: Trama la usan otras personas.
+- **La persona manda:** `~/.config/trama/skills-lider.json` (Windows: `%LOCALAPPDATA%\trama\config\skills-lider.json`), todas las claves opcionales: `{ "activo": true, "minimo_usos": 3, "completas": ["una"], "solo_nombre": ["otra"] }`. `activo: false` vuelve a mandar todas enteras. Lo que ya está en `skillOverrides` de sus settings de Claude Code no se pisa y lo apagado en Trama sigue apagado.
+- **Misma lista en todas las vueltas de un chat:** la elección se guarda en el líder (`Guardado.skillsNombre`) la primera vez que se lanza. Cambiar la lista al retomar no rompe la caché (medido con 2.1.353), pero así tampoco cambia lo que ve.
+- **Lo que no alcanza:** las skills de plugins (Claude Code no les aplica `skillOverrides`) y las ya usadas en el chat, que Claude Code vuelve a adjuntar al compactar (hasta 5000 tokens cada una y 25 000 en total, sin opción para bajarlo).
+- Lo cubren `tests/skills-lider.test.ts` y `tests/lider-extras.test.ts`.

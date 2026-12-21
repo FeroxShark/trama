@@ -390,6 +390,12 @@ function listado(contenido: string, nombres: string[]): Map<string, number> {
           break;
         }
       }
+      // Sin descripción (`- nombre`, en «sólo nombre» o recortada por el tope del listado) o con el alias (`- carpeta (alias): …`).
+      // `PARSER` no se subió por esto: vale para lo que se lea desde ahora y rehacer tiraría lo de los transcripts ya borrados.
+      if (!nombre) {
+        const solo = renglon.slice(2).replace(/ \([^()]*\)(?::.*)?$/, "").trim();
+        if (de.has(solo)) nombre = solo;
+      }
       if (nombre) actual = nombre;
     }
     // Con su salto de línea, salvo el último renglón, que no lo tiene.
