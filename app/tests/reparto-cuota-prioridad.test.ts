@@ -131,7 +131,7 @@ test("cuando 7d SÍ es problema, el semanal manda por encima de la 5h en equilib
 test("un proveedor recién reiniciado (99 % 7d a 168 h, 91 % 5h) no pierde en urgencia contra otro a mitad de semana (58 % 7d a 72 h)", () => {
   const f = cupos({ claude: { u7: 0.42, h7: 72, u5: 0.4 }, codex: { u7: 0.01, h7: 168, u5: 0.09 } });
   const tabla = JSON.parse(correr(["--tabla", "--json"], f, {}, { REPARTO_AGY: "0" }).stdout) as { modelos: { id: string; urgencia: number }[] };
-  const claude = tabla.modelos.find((m) => m.id === "claude-sonnet-5-5")!;
+  const claude = tabla.modelos.find((m) => m.id === "claude-sonnet-5-6")!;
   const codex = tabla.modelos.find((m) => m.id.startsWith("codex:gpt-6.1-sol"))!;
   assert.ok(codex && claude, "ambos figuran en --tabla");
   assert.ok(codex.urgencia > claude.urgencia + 0.2, `Codex recién reiniciado (${codex.urgencia}) debe superar a Claude (${claude.urgencia})`);
@@ -202,7 +202,7 @@ test("costo_usd = 0 en medicion.tsv no deja en costo_real = 0 a modelos pagos de
   const fila = (id: string, modelo: string, effort: string, costo: string) =>
     `2026-10-20T10:00:00+00:00\t${id}\tproy\t${modelo}\t${effort}\t0\t0\tfalse\t10\t5\t1000\t${costo}\t\t\t0\t\t\t\t\t\t\tcodigo-multi\t1\t0\t\n`;
   let tsv = header;
-  for (let i = 0; i < 10; i++) tsv += fila(`op${i}`, "claude-opus-5-5", "high", "4.00");
+  for (let i = 0; i < 10; i++) tsv += fila(`op${i}`, "claude-opus-5-6", "high", "4.00");
   for (let i = 0; i < 10; i++) tsv += fila(`cx${i}`, "codex:gpt-6.1-sol", "high", "0");
   for (let i = 0; i < 10; i++) tsv += fila(`ne${i}`, "gemini-4-neon", "high", "0");
   const filas = leerMedicion(tsv);
@@ -226,13 +226,13 @@ test("un modelo sobrecalificado con mal historial no recibe puntaje extra por ut
   const header = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tis_error\ttipo\tbien\tintegrada\tretrabajo\n";
   let tsv = header;
   // 6 corridas de Opus en codigo-acotado, sólo 2 sin retrabajo (33 % < 50 %) -> malHistorial
-  for (let i = 0; i < 6; i++) tsv += `2026-10-20T10:00:00+00:00\top${i}\tp\tclaude-opus-5-5\tmedium\t0\tfalse\tcodigo-acotado\t\t1\t${i < 2 ? 0 : 1}\n`;
+  for (let i = 0; i < 6; i++) tsv += `2026-10-20T10:00:00+00:00\top${i}\tp\tclaude-opus-5-6\tmedium\t0\tfalse\tcodigo-acotado\t\t1\t${i < 2 ? 0 : 1}\n`;
   const medMalo = arch(tsv, "tsv");
   const f = cupos({ claude: { u7: 0.3, h7: 96, u5: 0.2 } });
   const sin = elegir("codigo-acotado", f, { perfil: "equilibrado" }, { REPARTO_AGY: "0", REPARTO_CODEX: "0" });
   const con = elegir("codigo-acotado", f, { perfil: "equilibrado" }, { REPARTO_AGY: "0", REPARTO_CODEX: "0", REPARTO_MEDICION: medMalo });
-  const pSin = sin.candidatos.find((c) => c.modelo === "claude-opus-5-5")!.puntaje!;
-  const pCon = con.candidatos.find((c) => c.modelo === "claude-opus-5-5")!.puntaje!;
+  const pSin = sin.candidatos.find((c) => c.modelo === "claude-opus-5-6")!.puntaje!;
+  const pCon = con.candidatos.find((c) => c.modelo === "claude-opus-5-6")!.puntaje!;
   // Con 33 % ok, castigo ≈ 6,67 pts; sin el bug de utilDe debe bajar al menos 6 pts (antes subía +2,3 pts!)
   assert.ok(pCon < pSin - 6, `Opus con mal historial (${pCon}) debe bajar frente a sin historial (${pSin})`);
 });

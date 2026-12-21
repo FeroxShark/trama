@@ -26,7 +26,7 @@ test("cada caso recibe un HOME y un cwd temporales propios, que se borran al ter
     llamadas.push(p);
     return "";
   };
-  await correrExamen({ modelos: ["claude-sonnet-5-5"], ajustes: SIN_AJUSTES, casos: CASOS.slice(0, 3), ejecutor, leer: vacioObediencia, guardar: () => {} });
+  await correrExamen({ modelos: ["claude-sonnet-5-6"], ajustes: SIN_AJUSTES, casos: CASOS.slice(0, 3), ejecutor, leer: vacioObediencia, guardar: () => {} });
   assert.equal(llamadas.length, 3);
   assert.equal(new Set(llamadas.map((p) => p.home)).size, 3);
   for (const p of llamadas) {
@@ -55,7 +55,7 @@ ${respuesta ?? 'process.stdout.write(JSON.stringify({ type: "result", subtype: "
   );
   chmodSync(falso, 0o755);
   const env = { PATH: process.env.PATH, HILOS_CLAUDE: falso, HOME: homeReal, XDG_CONFIG_HOME: path.join(homeReal, ".config"), ANTHROPIC_API_KEY: "no-va", WAYLAND_DISPLAY: "wayland-9" };
-  const pedido: PedidoCaso = { caso: "ob-x", modelo: "claude-sonnet-5-5", effort: "high", prompt: "hola", modo: "juguete", cwd, home, topeTurnos: 5, timeoutS: 30 };
+  const pedido: PedidoCaso = { caso: "ob-x", modelo: "claude-sonnet-5-6", effort: "high", prompt: "hola", modo: "juguete", cwd, home, topeTurnos: 5, timeoutS: 30 };
   return { homeReal, home, cwd, pedido, ejecutor: crearEjecutorClaude({ env, homeReal }) };
 }
 
@@ -180,16 +180,16 @@ test("sin --correr sólo imprime el plan y el costo estimado: no lanza ni escrib
   const b = banco(t);
   const texto = await b.correr([]);
   assert.equal(texto.rc, 0, texto.errores);
-  assert.match(texto.salida, /claude-sonnet-5-5/);
+  assert.match(texto.salida, /claude-sonnet-5-6/);
   assert.match(texto.salida, /--correr/);
   const j = JSON.parse((await b.correr(["--json"])).salida) as Plan;
   assert.equal(j.correr, false);
-  const sonnet = j.plan.find((p) => p.modelo === "claude-sonnet-5-5")!;
+  const sonnet = j.plan.find((p) => p.modelo === "claude-sonnet-5-6")!;
   assert.deepEqual([sonnet.effort, sonnet.casos], ["high", 30]);
   assert.ok(j.plan.every((p) => !p.modelo.startsWith("opencode:")));
   assert.equal(j.estimado.casos, j.plan.reduce((n, p) => n + p.casos, 0));
-  // el espejo de agy hereda los casos de un turno de su oficial: sólo cuenta los 9 de juguete
-  assert.equal(j.plan.find((p) => p.modelo === "agy:claude-sonnet-5-5")!.casos, 9);
+  // agy todavía ofrece el 5.5 y el oficial ya es 5.6: no es su espejo, rinde el examen entero
+  assert.equal(j.plan.find((p) => p.modelo === "agy:claude-sonnet-5-5")!.casos, 30);
   assert.ok(j.estimado.entrada > 0 && j.estimado.salida > 0);
   assert.equal(b.llamadas.length, 0);
   assert.ok(!existsSync(b.ruta));
@@ -197,10 +197,10 @@ test("sin --correr sólo imprime el plan y el costo estimado: no lanza ni escrib
 
 test("--modelo acota, y un excluido o desconocido no entra", async (t) => {
   const b = banco(t, { modelos: { excluir: ["opus"] } });
-  const uno = JSON.parse((await b.correr(["--modelo", "claude-sonnet-5-5", "--json"])).salida) as Plan;
-  assert.deepEqual(uno.plan.map((p) => p.modelo), ["claude-sonnet-5-5"]);
+  const uno = JSON.parse((await b.correr(["--modelo", "claude-sonnet-5-6", "--json"])).salida) as Plan;
+  assert.deepEqual(uno.plan.map((p) => p.modelo), ["claude-sonnet-5-6"]);
   assert.equal(uno.estimado.entrada, 29_450);
-  const opus = JSON.parse((await b.correr(["--modelo", "claude-opus-5-5", "--correr", "--json"])).salida) as Plan & { corridos: unknown[] };
+  const opus = JSON.parse((await b.correr(["--modelo", "claude-opus-5-6", "--correr", "--json"])).salida) as Plan & { corridos: unknown[] };
   assert.equal(opus.corridos.length, 0);
   assert.ok(opus.saltados.some((s) => /excluido/.test(s.motivo)));
   const nada = await b.correr(["--modelo", "no-existe", "--correr"]);
@@ -211,21 +211,21 @@ test("--modelo acota, y un excluido o desconocido no entra", async (t) => {
 
 test("--correr guarda en obediencia.json; --solo-faltantes y --solo-casos-nuevos no repiten", async (t) => {
   const b = banco(t);
-  const r = await b.correr(["--modelo", "claude-sonnet-5-5", "--correr", "--json"]);
+  const r = await b.correr(["--modelo", "claude-sonnet-5-6", "--correr", "--json"]);
   assert.equal(r.rc, 0, r.errores);
   assert.equal(b.llamadas.length, 30);
-  assert.equal(leerObediencia(b.ruta).modelos["claude-sonnet-5-5\thigh"]!.total, 30);
+  assert.equal(leerObediencia(b.ruta).modelos["claude-sonnet-5-6\thigh"]!.total, 30);
   assert.equal((JSON.parse(r.salida) as { corridos: unknown[] }).corridos.length, 1);
 
   for (const bandera of ["--solo-faltantes", "--solo-casos-nuevos"]) {
-    const j = JSON.parse((await b.correr(["--modelo", "claude-sonnet-5-5", bandera, "--json"])).salida) as Plan;
+    const j = JSON.parse((await b.correr(["--modelo", "claude-sonnet-5-6", bandera, "--json"])).salida) as Plan;
     assert.equal(j.plan.length, 0, bandera);
-    await b.correr(["--modelo", "claude-sonnet-5-5", bandera, "--correr"]);
+    await b.correr(["--modelo", "claude-sonnet-5-6", bandera, "--correr"]);
     assert.equal(b.llamadas.length, 30, bandera);
   }
   // a un modelo ya medido le falta un caso: --solo-casos-nuevos corre sólo ése
   const o = leerObediencia(b.ruta);
-  o.modelos["claude-sonnet-5-5\thigh"]!.por_caso["ob-30"] = null;
+  o.modelos["claude-sonnet-5-6\thigh"]!.por_caso["ob-30"] = null;
   writeFileSync(b.ruta, JSON.stringify(o));
   await b.correr(["--solo-casos-nuevos", "--correr"]);
   assert.deepEqual(b.llamadas.slice(30).map((p) => p.caso), ["ob-30"]);
@@ -233,14 +233,14 @@ test("--correr guarda en obediencia.json; --solo-faltantes y --solo-casos-nuevos
 
 test("un modelo sin dato se avisa y sólo da error si ningún modelo obtuvo nota", async (t) => {
   const b = banco(t, { motor: async (p) => {
-    if (p.modelo === "claude-opus-5-5") throw new Error("tiempo agotado");
+    if (p.modelo === "claude-opus-5-6") throw new Error("tiempo agotado");
     return "respuesta de prueba";
   } });
   const todos = await b.correr(["--correr"]);
   assert.equal(todos.rc, 0);
-  assert.match(todos.salida, /claude-opus-5-5 high: 0\/0 \(sin nota, 30 sin dato\)/);
+  assert.match(todos.salida, /claude-opus-5-6 high: 0\/0 \(sin nota, 30 sin dato\)/);
   assert.match(todos.salida, /ob-01: sin dato \(tiempo agotado\)/);
-  assert.equal((await b.correr(["--modelo", "claude-opus-5-5", "--correr"])).rc, 1);
+  assert.equal((await b.correr(["--modelo", "claude-opus-5-6", "--correr"])).rc, 1);
 });
 
 test("--incluir-gratis suma los gratis de OpenCode", async (t) => {

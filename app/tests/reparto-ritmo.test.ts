@@ -89,11 +89,11 @@ test("por encima del ritmo semanal: Google gana a Claude en codigo-multi, y el m
   assert.ok(con.modelo.startsWith("agy:"), con.modelo);
   const rt = con.ritmo.find((r) => r.ventana === "7d" && r.nivel === "encima");
   assert.ok(rt && Math.abs(rt.ratio - 1.17) < 0.03, JSON.stringify(con.ritmo));
-  assert.match(con.motivo, /Claude va 1,2× por encima del ritmo semanal: uso .* en lugar de Claude Sonnet 5\.5\./);
-  assert.ok(cand(con, "claude-sonnet-5-5").ritmo_pts! < 0);
+  assert.match(con.motivo, /Claude va 1,2× por encima del ritmo semanal: uso .* en lugar de Claude Sonnet 5\.6\./);
+  assert.ok(cand(con, "claude-sonnet-5-6").ritmo_pts! < 0);
   // Más arriba todavía, más puntos menos.
   const mas = tipo("codigo-multi", cupos({ c7: 0.62, vuelve7: 96, google: true, g5: 0.7, g7: 0.55, gv7: 30 }), modelos(sinNeon));
-  assert.ok(cand(mas, "claude-sonnet-5-5").ritmo_pts! < cand(con, "claude-sonnet-5-5").ritmo_pts!);
+  assert.ok(cand(mas, "claude-sonnet-5-6").ritmo_pts! < cand(con, "claude-sonnet-5-6").ritmo_pts!);
 });
 
 test("por encima del ritmo, sin Google: lectura va a un gratis de OpenCode", () => {

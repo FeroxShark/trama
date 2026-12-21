@@ -276,13 +276,13 @@ test("--hilos: una corrida en cola (sin .hilo ni .running) muestra su tarea, mod
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${id}.pid`), `${process.pid}\n`);
   writeFileSync(path.join(dir, `${id}.cola`), "esperando cupo");
-  writeFileSync(path.join(dir, `${id}.jefe`), "jefe=lider\njefe_id=abc\ntarea=hacer algo largo\nmodelo=claude-opus-5-5\neffort=high\ncuenta=extra\n");
+  writeFileSync(path.join(dir, `${id}.jefe`), "jefe=lider\njefe_id=abc\ntarea=hacer algo largo\nmodelo=claude-opus-5-6\neffort=high\ncuenta=extra\n");
   const r = await pa(["--hilos", "--json"], env, { globales: { hilos: (a, x) => cmdHilos(x, a) } });
   assert.equal(r.rc, 0, r.e);
   const h = (JSON.parse(r.o) as { hilos: Record<string, unknown>[] }).hilos.find((x) => x.id === id)!;
   assert.deepEqual(
     [h.estado, h.en_cola, h.tarea, h.modelo, h.effort, h.cuenta, h.jefe, h.jefe_id],
-    ["trabajando", true, "hacer algo largo", "claude-opus-5-5", "high", "extra", "lider", "abc"],
+    ["trabajando", true, "hacer algo largo", "claude-opus-5-6", "high", "extra", "lider", "abc"],
   );
 });
 
@@ -394,16 +394,16 @@ test("-m a,b,c: saltea apagados y enfriados, sigue con 96 y se queda con el prim
   const f = path.join(d.raiz, "modelos.json");
   writeFileSync(f, JSON.stringify({ version: 1, excluir: ["fable"] }));
   const io = captura();
-  const args = ["-m", "claude-fable-5-1,claude-opus-5-5,claude-haiku-5-5,claude-sonnet-5-5", "tarea"];
+  const args = ["-m", "claude-fable-5-1,claude-opus-5-6,claude-haiku-5-5,claude-sonnet-5-6", "tarea"];
   const intentos: [string, string][] = [];
   const rc = await correrLista(args, escanear(args, {}, "Gonza"), new Modelos({ ...d.env, TRAMA_MODELOS: f }, io), io, {
-    enfriado: (m) => (m === "claude-opus-5-5" ? "las 15:00" : null),
+    enfriado: (m) => (m === "claude-opus-5-6" ? "las 15:00" : null),
     intento: (a, resto) => (intentos.push([a[1]!, resto]), a[1] === "claude-haiku-5-5" ? 96 : 0),
   });
   assert.equal(rc, 0);
-  assert.deepEqual(intentos, [["claude-haiku-5-5", "claude-sonnet-5-5"], ["claude-sonnet-5-5", ""]]);
+  assert.deepEqual(intentos, [["claude-haiku-5-5", "claude-sonnet-5-6"], ["claude-sonnet-5-6", ""]]);
   assert.match(io.e, /claude-fable-5-1 está excluido en modelos.json \(excluir: fable\): lo salteo/);
-  assert.match(io.e, /claude-opus-5-5 sigue enfriado hasta las 15:00/);
+  assert.match(io.e, /claude-opus-5-6 sigue enfriado hasta las 15:00/);
   assert.match(io.e, /claude-haiku-5-5 salió 96 .* sigo con el siguiente de la lista/);
 });
 
@@ -416,11 +416,11 @@ test("rúbrica: filas de la tabla", () => {
     return [r.rc, r.fila, r.modelo, r.effort];
   };
   assert.deepEqual(fila("A=chico B=ejecutar C=completo D=bajo E=si"), [0, "10", "claude-haiku-5-5", "xhigh"]);
-  assert.deepEqual(fila("A=2-3 B=decidir C=completo D=alto E=si"), [0, "4", "claude-opus-5-5", "medium"]);
+  assert.deepEqual(fila("A=2-3 B=decidir C=completo D=alto E=si"), [0, "4", "claude-opus-5-6", "medium"]);
   assert.deepEqual(fila("A=mediano B=ejecutar C=parcial D=bajo E=si"), [3, "7b", "", ""]);
-  assert.deepEqual(fila("A=mediano B=ejecutar C=parcial D=bajo E=si I=si"), [0, "7b", "claude-sonnet-5-5", "high"]);
+  assert.deepEqual(fila("A=mediano B=ejecutar C=parcial D=bajo E=si I=si"), [0, "7b", "claude-sonnet-5-6", "high"]);
   assert.deepEqual(fila("A=grande B=ejecutar C=completo D=bajo E=si I=si K=si"), [3, "1c", "", ""]);
-  assert.deepEqual(fila("a=1 b=ejecutar c=completo d=alto e=no"), [0, "3a", "claude-opus-5-5", "medium"]);
+  assert.deepEqual(fila("a=1 b=ejecutar c=completo d=alto e=no"), [0, "3a", "claude-opus-5-6", "medium"]);
   assert.equal(fila("A=chico B=ejecutar C=completo D=bajo")[0], 2);
 });
 
@@ -433,15 +433,15 @@ test("modelos.json: validación, excluir y efforts_permitidos", () => {
   assert.equal(problemaModelos({ version: 1, sin_cupo: "nunca" }), 'sin_cupo "nunca" (otro, esperar o fallar)');
   const d = sandbox();
   const f = path.join(d.raiz, "m.json");
-  writeFileSync(f, JSON.stringify({ version: 1, excluir: ["agy:*", "claude-opus-5-5", "Haiku"], efforts_permitidos: { sonnet: ["high", "low"], "claude-sonnet-5-5": ["medium"] } }));
+  writeFileSync(f, JSON.stringify({ version: 1, excluir: ["agy:*", "claude-opus-5-6", "Haiku"], efforts_permitidos: { sonnet: ["high", "low"], "claude-sonnet-5-6": ["medium"] } }));
   const m = new Modelos({ TRAMA_MODELOS: f }, captura());
   assert.equal(m.excluidoPor("agy:gpt-oss-120b-medium"), "agy:*");
-  assert.equal(m.excluidoPor("claude-opus-5-5-high"), "claude-opus-5-5");
-  assert.equal(m.excluidoPor("claude-opus-5-50"), null);
+  assert.equal(m.excluidoPor("claude-opus-5-6-high"), "claude-opus-5-6");
+  assert.equal(m.excluidoPor("claude-opus-5-60"), null);
   assert.equal(m.excluidoPor("CLAUDE-HAIKU-5-5"), "Haiku");
-  assert.deepEqual(m.effortsPermitidosDe("claude-sonnet-5-5"), ["medium"]);
+  assert.deepEqual(m.effortsPermitidosDe("claude-sonnet-5-6"), ["medium"]);
   assert.deepEqual(m.effortsPermitidosDe("claude-sonnet-4"), ["low", "high"]);
-  assert.equal(m.effortsPermitidosDe("claude-opus-5-5"), null);
+  assert.equal(m.effortsPermitidosDe("claude-opus-5-6"), null);
   assert.equal(m.effortApagado("claude-sonnet-4", "medium"), "low high");
 });
 
@@ -464,21 +464,21 @@ test("modelos.json roto: avisa en cada consulta hasta la primera lectura del she
 
 test("desde un líder de agy (TRAMA_LIDER_AGY=1) el worker sale --async solo; --leer y un líder común no", async () => {
   const d = sandbox({ PA_PLAN: "pro", PA_REPARTO: "0" });
-  const solo = await pa(["demo", "-m", "claude-opus-5-5", "hacé algo"], { ...d.env, TRAMA_LIDER_AGY: "1" });
+  const solo = await pa(["demo", "-m", "claude-opus-5-6", "hacé algo"], { ...d.env, TRAMA_LIDER_AGY: "1" });
   assert.equal(solo.l?.async, true);
   assert.match(solo.e, /tu líder corre dentro de agy.*--async/);
-  const leer = await pa(["demo", "--leer", "-m", "claude-opus-5-5", "mirá algo"], { ...d.env, TRAMA_LIDER_AGY: "1" });
+  const leer = await pa(["demo", "--leer", "-m", "claude-opus-5-6", "mirá algo"], { ...d.env, TRAMA_LIDER_AGY: "1" });
   assert.equal(leer.l?.async, false);
-  const comun = await pa(["demo", "-m", "claude-opus-5-5", "hacé algo"], d.env);
+  const comun = await pa(["demo", "-m", "claude-opus-5-6", "hacé algo"], d.env);
   assert.equal(comun.l?.async, false);
   assert.doesNotMatch(comun.e, /tu líder corre dentro de agy/);
-  const hijo = await pa(["demo", "-m", "claude-opus-5-5", "hacé algo"], { ...d.env, TRAMA_LIDER_AGY: "1", PA_ASYNC: "1" });
+  const hijo = await pa(["demo", "-m", "claude-opus-5-6", "hacé algo"], { ...d.env, TRAMA_LIDER_AGY: "1", PA_ASYNC: "1" });
   assert.equal(hijo.l?.async, false, "el hijo de --async ya es el background: no se relanza");
 });
 
 test("política: plan pro, opus sin --effort va medium y avisa el brief incompleto", async () => {
   const d = sandbox({ PA_PLAN: "pro", PA_REPARTO: "0" });
-  const r = await pa(["demo", "-m", "claude-opus-5-5", "hacé algo"], d.env);
+  const r = await pa(["demo", "-m", "claude-opus-5-6", "hacé algo"], d.env);
   assert.equal(r.rc, 0, r.e);
   assert.equal(r.l?.esfuerzo, "medium");
   assert.equal(r.l?.motor, "claude");
@@ -512,8 +512,8 @@ test("política: reparto todo lleno con sin_cupo=fallar sale 96; reparto colgado
   const colgado = repartoFalso({ elegir: { rc: 124, salida: "" } });
   const s = await pa(["demo", "--leer", "x"], d.env, { reparto: () => colgado });
   assert.equal(s.rc, 0, s.e);
-  assert.equal(s.l?.modelo, "claude-sonnet-5-5");
-  assert.match(s.e, /pa: reparto falló \(timeout tras 15s\); sigo con claude-sonnet-5-5\./);
+  assert.equal(s.l?.modelo, "claude-sonnet-5-6");
+  assert.match(s.e, /pa: reparto falló \(timeout tras 15s\); sigo con claude-sonnet-5-6\./);
 });
 
 test("política: reparto que no se encuentra (127) se dice con dónde se buscó, y sin -m ya no se le pide al líder que elija -m", async () => {
@@ -521,8 +521,8 @@ test("política: reparto que no se encuentra (127) se dice con dónde se buscó,
   const rep = { ...repartoFalso({ elegir: { rc: 127, salida: "" } }), ruta: "/falso/motor/bin/reparto" };
   const r = await pa(["demo", "--tipo", "debug", "Listo cuando: x. Cómo verificar: y"], d.env, { reparto: () => rep });
   assert.equal(r.rc, 0, r.e);
-  assert.match(r.e, /pa: reparto falló \(no existe \/falso\/motor\/bin\/reparto; motor .* \(vía .*\), busqué en .*\); sigo con claude-sonnet-5-5\./);
-  assert.match(r.e, /pa: aviso: sin -m\. Sigo con claude-sonnet-5-5/);
+  assert.match(r.e, /pa: reparto falló \(no existe \/falso\/motor\/bin\/reparto; motor .* \(vía .*\), busqué en .*\); sigo con claude-sonnet-5-6\./);
+  assert.match(r.e, /pa: aviso: sin -m\. Sigo con claude-sonnet-5-6/);
   assert.doesNotMatch(r.e, /elegí vos|-m <id> --effort/);
 });
 
@@ -530,29 +530,29 @@ test("política: -m sin cupo avisa y sugiere otro; con sin_cupo=fallar no lanza"
   const d = sandbox();
   const f = path.join(d.raiz, "m.json");
   writeFileSync(f, JSON.stringify({ version: 1, sin_cupo: "fallar" }));
-  const tabla = JSON.stringify({ modelos: [{ id: "claude-opus-5-5", agotado: true, vuelve: "mañana" }] });
-  const rep = repartoFalso({ tabla, elegir: { rc: 0, salida: JSON.stringify({ modelo: "claude-sonnet-5-5", effort: "high" }) } });
-  const r = await pa(["demo", "-m", "claude-opus-5-5", "x"], { ...d.env, TRAMA_MODELOS: f }, { reparto: () => rep });
+  const tabla = JSON.stringify({ modelos: [{ id: "claude-opus-5-6", agotado: true, vuelve: "mañana" }] });
+  const rep = repartoFalso({ tabla, elegir: { rc: 0, salida: JSON.stringify({ modelo: "claude-sonnet-5-6", effort: "high" }) } });
+  const r = await pa(["demo", "-m", "claude-opus-5-6", "x"], { ...d.env, TRAMA_MODELOS: f }, { reparto: () => rep });
   assert.equal(r.rc, 96);
-  assert.match(r.e, /claude-opus-5-5 no tiene cupo ahora \(vuelve mañana\)\. Alternativa que sugiere reparto para codigo-acotado: -m claude-sonnet-5-5 --effort high\./);
+  assert.match(r.e, /claude-opus-5-6 no tiene cupo ahora \(vuelve mañana\)\. Alternativa que sugiere reparto para codigo-acotado: -m claude-sonnet-5-6 --effort high\./);
 });
 
 test("política: agy que no va cae a su equivalente Claude; --seguir retoma el modelo de la corrida", async () => {
   const d = sandbox({ PA_REPARTO: "0" });
   const r = await pa(["demo", "-m", "Gemini-4-Argon-High", "x"], d.env, { motores: { chequearGemini: async () => "agy no está instalado" } });
   assert.equal(r.rc, 0, r.e);
-  assert.equal(r.l?.modelo, "claude-opus-5-5");
+  assert.equal(r.l?.modelo, "claude-opus-5-6");
   assert.equal(r.l?.esfuerzo, "medium");
   assert.equal(r.l?.geminiPedido, "gemini-4-argon-high");
-  assert.match(r.e, /pa: gemini-4-argon-high → claude-opus-5-5 effort medium: agy no está instalado\./);
+  assert.match(r.e, /pa: gemini-4-argon-high → claude-opus-5-6 effort medium: agy no está instalado\./);
 
   const e = sandbox();
   mkdirSync(path.join(e.estado, "demo"), { recursive: true });
   writeFileSync(path.join(e.estado, "demo.session.ts"), "20260101-000000-1\n");
-  writeFileSync(path.join(e.estado, "demo", "20260101-000000-1.hilo"), "modelo=claude-opus-5-5\neffort=xhigh\ncuenta=claude\n");
+  writeFileSync(path.join(e.estado, "demo", "20260101-000000-1.hilo"), "modelo=claude-opus-5-6\neffort=xhigh\ncuenta=claude\n");
   const s = await pa(["demo", "--seguir", "seguí"], e.env);
   assert.equal(s.rc, 0, s.e);
-  assert.equal(s.l?.modelo, "claude-opus-5-5");
+  assert.equal(s.l?.modelo, "claude-opus-5-6");
   assert.equal(s.l?.esfuerzo, "xhigh");
   assert.equal(s.l?.cuentaSeguir, "claude");
 });

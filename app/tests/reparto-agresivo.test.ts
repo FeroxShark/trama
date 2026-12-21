@@ -89,7 +89,8 @@ function correr(motor: "ts" | "py", t: string, fijos: string, mod: string, med: 
  * (sin puntaje, sin orden) y el resto de la salida; el elegido sólo si no es Argon.
  */
 const comparable = (crudo: string) => {
-  const j = JSON.parse(crudo) as Sal & Record<string, unknown>;
+  // el python congelado sigue en 5.5: el id y el nombre nuevos se comparan como los suyos
+  const j = JSON.parse(crudo.replace(/(claude-(?:opus|sonnet)-5-|Claude (?:Opus|Sonnet) 5\.)6/g, "$15")) as Sal & Record<string, unknown>;
   const { motivo: _m, candidatos, ...resto } = j;
   if (/argon/.test(String(resto.modelo))) delete resto.modelo;
   const cs = candidatos
@@ -111,7 +112,7 @@ function tipo(t: string, fijos: string, mod: string, med = SIN_HISTORIAL) {
   return { ...ts, py };
 }
 const cand = (s: Sal, m: string) => s.candidatos.find((c) => c.modelo === m)!;
-const corto = (m: string) => m.replace("claude-", "").replace("-5-5", "").replace("opencode:opencode/", "").replace("agy:", "agy ");
+const corto = (m: string) => m.replace("claude-", "").replace(/-5-[56]$/, "").replace("opencode:opencode/", "").replace("agy:", "agy ");
 
 const PERFILES = ["equilibrado", "ahorro", "agresivo", "rendimiento"];
 const TIPOS = ["lectura", "mecanico", "codigo-acotado", "codigo-multi", "frontend", "debug", "diseno", "final"];
@@ -263,7 +264,7 @@ test("diseno pide sonnet de piso (no argon) y Opus no arranca frontend ni codigo
   for (const p of PERFILES) {
     const mod = modelos({ perfil: p });
     const d = tipo("diseno", f, mod).sal;
-    const sonnet = d.candidatos.find((c) => c.modelo === "claude-sonnet-5-5")!;
+    const sonnet = d.candidatos.find((c) => c.modelo === "claude-sonnet-5-6")!;
     assert.equal(sonnet.descartado_por === null || !/calidad/.test(sonnet.descartado_por), true, `${p}: sonnet pasa el piso de diseno: ${sonnet.descartado_por}`);
     for (const t of ["frontend", "codigo-multi"]) {
       const s = tipo(t, f, mod).sal;

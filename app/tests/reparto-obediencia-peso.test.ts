@@ -31,8 +31,8 @@ const obed = (...es: ReturnType<typeof entrada>[]): Obediencia => ({
 const cand = (modelo: string, puntaje: number, effort = "high"): Obj => ({ modelo, effort, puntaje });
 
 test("desempate: +5 gana a -5 entre dos candidatos iguales", () => {
-  const out = [cand("claude-sonnet-5-5", 40), cand("claude-opus-5-5", 40)];
-  const o = obed(entrada("claude-sonnet-5-5", "high", 100), entrada("claude-opus-5-5", "high", 50));
+  const out = [cand("claude-sonnet-5-6", 40), cand("claude-opus-5-6", 40)];
+  const o = obed(entrada("claude-sonnet-5-6", "high", 100), entrada("claude-opus-5-6", "high", 50));
   pesarObediencia(out, o, PESO_OBEDIENCIA);
   assert.equal(out[0]!.puntaje, 45);
   assert.equal(out[1]!.puntaje, 35);
@@ -43,29 +43,29 @@ test("el aporte está acotado a ±PESO_OBEDIENCIA y es menor que el medido y los
   assert.equal(PESO_OBEDIENCIA, 5);
   assert.ok(PESO_OBEDIENCIA < PESO_MEDIDO);
   assert.ok(PESO_OBEDIENCIA < PESO_URGENCIA);
-  const out = [cand("claude-sonnet-5-5", 0), cand("claude-opus-5-5", 0)];
-  pesarObediencia(out, obed(entrada("claude-sonnet-5-5", "high", 0), entrada("claude-opus-5-5", "high", 100)), PESO_OBEDIENCIA);
+  const out = [cand("claude-sonnet-5-6", 0), cand("claude-opus-5-6", 0)];
+  pesarObediencia(out, obed(entrada("claude-sonnet-5-6", "high", 0), entrada("claude-opus-5-6", "high", 100)), PESO_OBEDIENCIA);
   assert.equal(out[0]!.puntaje, -PESO_OBEDIENCIA);
   assert.equal(out[1]!.puntaje, PESO_OBEDIENCIA);
 });
 
 test("sin dato el aporte es 0 y el candidato queda como estaba", () => {
   const out = [cand("claude-haiku-5-5", 33)];
-  pesarObediencia(out, obed(entrada("claude-sonnet-5-5", "high", 100)), PESO_OBEDIENCIA);
+  pesarObediencia(out, obed(entrada("claude-sonnet-5-6", "high", 100)), PESO_OBEDIENCIA);
   assert.equal(out[0]!.puntaje, 33);
   assert.equal(out[0]!.obediencia, undefined);
 });
 
 test("con peso 0 no cambia nada, aunque haya nota", () => {
-  const out = [cand("claude-sonnet-5-5", 40), cand("claude-opus-5-5", 40)];
-  pesarObediencia(out, obed(entrada("claude-sonnet-5-5", "high", 100), entrada("claude-opus-5-5", "high", 0)), 0);
+  const out = [cand("claude-sonnet-5-6", 40), cand("claude-opus-5-6", 40)];
+  pesarObediencia(out, obed(entrada("claude-sonnet-5-6", "high", 100), entrada("claude-opus-5-6", "high", 0)), 0);
   assert.equal(out[0]!.puntaje, 40);
   assert.equal(out[1]!.puntaje, 40);
 });
 
 test("el aporte va como `obediencia` (nota y pts) en el candidato", () => {
-  const out = [cand("claude-sonnet-5-5", 40)];
-  pesarObediencia(out, obed(entrada("claude-sonnet-5-5", "high", 75)), PESO_OBEDIENCIA);
+  const out = [cand("claude-sonnet-5-6", 40)];
+  pesarObediencia(out, obed(entrada("claude-sonnet-5-6", "high", 75)), PESO_OBEDIENCIA);
   assert.deepEqual(out[0]!.obediencia, { ok: 75, total: 100, nota: 75, pts: 0 });
 });
 
@@ -82,7 +82,7 @@ test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", as
     USERPROFILE: d,
     PA_STATE: path.join(d, "pa"),
     REPARTO_STATE: path.join(d, "estado"),
-    REPARTO_OBEDIENCIA: arch("obediencia.json", { version: 1, suite_hash: null, modelos: { "claude-sonnet-5-5\tmedium": entrada("claude-sonnet-5-5", "medium", 100), "claude-sonnet-5-5\thigh": entrada("claude-sonnet-5-5", "high", 100) } }),
+    REPARTO_OBEDIENCIA: arch("obediencia.json", { version: 1, suite_hash: null, modelos: { "claude-sonnet-5-6\tmedium": entrada("claude-sonnet-5-6", "medium", 100), "claude-sonnet-5-6\thigh": entrada("claude-sonnet-5-6", "high", 100) } }),
     REPARTO_MEDICION: path.join(d, "sin-medicion.tsv"),
     REPARTO_AHORA: ahora,
     REPARTO_AA: "0",
@@ -114,7 +114,7 @@ test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", as
   };
   try {
     const con = await salida({});
-    const sonnet = con.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "medium");
+    const sonnet = con.candidatos.find((c) => c.modelo === "claude-sonnet-5-6" && c.effort === "medium");
     assert.ok(sonnet, "sonnet medium sale entre los candidatos");
     assert.equal((sonnet.obediencia as Obj).pts, PESO_OBEDIENCIA);
     const { log: logT } = console;
@@ -125,11 +125,11 @@ test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", as
     } finally {
       console.log = logT;
     }
-    const filasTabla = (JSON.parse(tabla) as { modelos: Obj[] }).modelos.filter((f) => f.id === "claude-sonnet-5-5" && f.obediencia);
+    const filasTabla = (JSON.parse(tabla) as { modelos: Obj[] }).modelos.filter((f) => f.id === "claude-sonnet-5-6" && f.obediencia);
     assert.ok(filasTabla.length >= 1, "--tabla --json trae obediencia en el modelo con examen");
     assert.equal((filasTabla[0]!.obediencia as Obj).nota, 100);
     const sin = await salida({ peso_obediencia: 0 });
-    const sonnet0 = sin.candidatos.find((c) => c.modelo === "claude-sonnet-5-5" && c.effort === "medium");
+    const sonnet0 = sin.candidatos.find((c) => c.modelo === "claude-sonnet-5-6" && c.effort === "medium");
     assert.ok(sonnet0);
     assert.equal((sonnet0.obediencia as Obj | undefined)?.pts ?? 0, 0);
   } finally {

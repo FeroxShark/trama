@@ -161,7 +161,7 @@ test("Windows: pa CLI detecta claude.exe fuera del PATH para el fallback de dsh 
     };
 
     const rc = await main(["demo", "--tipo", "codigo-acotado", "hacer algo"], env, io, deps);
-    assert.ok(errSalida.includes("claude-sonnet-5-5 effort high: sin conexión"), `errSalida: ${errSalida}`);
+    assert.ok(errSalida.includes("claude-sonnet-5-6 effort high: sin conexión"), `errSalida: ${errSalida}`);
     assert.notEqual(rc, 95);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

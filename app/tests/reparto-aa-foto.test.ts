@@ -45,10 +45,10 @@ function tabla(env: Record<string, string>) {
 }
 
 const ENTRADA = (name: string, slug: string, intelligence: number) => ({ name, slug, creator: "Anthropic", intelligence });
-const FOTO_FALSA = { fecha: "2026-11-10", modelos: [ENTRADA("Claude Sonnet 5.5 (Low)", "claude-sonnet-5-5-low", 20), ENTRADA("Claude Sonnet 5.5 (Medium)", "claude-sonnet-5-5-medium", 30), ENTRADA("Claude Sonnet 5.5 (High)", "claude-sonnet-5-5-high", 40)] };
+const FOTO_FALSA = { fecha: "2026-11-10", modelos: [ENTRADA("Claude Sonnet 5.5 (Low)", "claude-sonnet-5-6-low", 20), ENTRADA("Claude Sonnet 5.5 (Medium)", "claude-sonnet-5-6-medium", 30), ENTRADA("Claude Sonnet 5.5 (High)", "claude-sonnet-5-6-high", 40)] };
 
 test("sin caché y con foto: calidad_por_effort tiene un valor distinto por effort, con la fecha de la foto", () => {
-  const s = tabla({ REPARTO_AA_FOTO: arch(FOTO_FALSA) })["claude-sonnet-5-5"]!;
+  const s = tabla({ REPARTO_AA_FOTO: arch(FOTO_FALSA) })["claude-sonnet-5-6"]!;
   assert.deepEqual(s.calidad_por_effort, { low: 20, medium: 30, high: 40 });
   assert.equal(new Set(Object.values(s.calidad_por_effort)).size, 3);
   assert.deepEqual([s.origen, s.aa_fecha, s.aa_foto], ["artificial-analysis", "2026-11-10", true]);
@@ -68,15 +68,15 @@ test("la foto del repo (motor/datos/aa-foto.json) es válida, sin claves, y alca
 });
 
 test("con caché propia manda la caché (sin marca de foto, con su fecha)", () => {
-  const cache = arch({ version: 1, fetched: "2026-11-11T08:00:00.000Z", modelos: [ENTRADA("Claude Sonnet 5.5 (Low)", "claude-sonnet-5-5-low", 25), ENTRADA("Claude Sonnet 5.5 (High)", "claude-sonnet-5-5-high", 45)] });
-  const s = tabla({ REPARTO_AA: cache, REPARTO_AA_FOTO: arch(FOTO_FALSA) })["claude-sonnet-5-5"]!;
+  const cache = arch({ version: 1, fetched: "2026-11-11T08:00:00.000Z", modelos: [ENTRADA("Claude Sonnet 5.5 (Low)", "claude-sonnet-5-6-low", 25), ENTRADA("Claude Sonnet 5.5 (High)", "claude-sonnet-5-6-high", 45)] });
+  const s = tabla({ REPARTO_AA: cache, REPARTO_AA_FOTO: arch(FOTO_FALSA) })["claude-sonnet-5-6"]!;
   assert.deepEqual(s.calidad_por_effort, { low: 25, high: 45 });
   assert.deepEqual([s.aa_fecha, s.aa_foto], ["2026-11-11", undefined]);
 });
 
 test("sin caché ni foto: como antes (defaults, sin fecha ni curva por effort)", () => {
   for (const env of [{ REPARTO_AA_FOTO: "0" }, { REPARTO_AA_FOTO: path.join(tmp, "no-existe.json") }]) {
-    const s = tabla(env)["claude-sonnet-5-5"]!;
+    const s = tabla(env)["claude-sonnet-5-6"]!;
     assert.equal(s.origen, "defecto");
     assert.equal(s.aa_fecha, null);
     assert.equal(s.aa_foto, undefined);

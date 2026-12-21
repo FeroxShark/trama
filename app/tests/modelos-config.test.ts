@@ -32,8 +32,8 @@ const lanza = (re: RegExp) => (e: unknown) => re.test(enEs((e as Error).message)
 
 const CONTRATO = {
   version: 1,
-  lider: { modelo: "claude-opus-5-5", effort: "high" },
-  workers: { default: { modelo: "claude-sonnet-5-5", effort: "high" }, "codigo-acotado": { modelo: "gemini-4-argon-high" }, mecanico: { modelo: "ollama:qwen3-coder:30b" } },
+  lider: { modelo: "claude-opus-5-6", effort: "high" },
+  workers: { default: { modelo: "claude-sonnet-5-6", effort: "high" }, "codigo-acotado": { modelo: "gemini-4-argon-high" }, mecanico: { modelo: "ollama:qwen3-coder:30b" } },
   locales: [{ id: "ollama:qwen3-coder:30b", nombre: "Qwen3 Coder 30B", url: "http://localhost:11434", modelo: "qwen3-coder:30b" }],
   gemini: { cupo_max: 70, sin_claude: "esperar" },
   claude: {},
@@ -59,7 +59,7 @@ test("lee el contrato completo", async () => {
   escribir(ruta, CONTRATO);
   const e = await leerModelos(undefined, ruta);
   assert.equal(e.existe, true);
-  assert.deepEqual(e.config.lider, { modelo: "claude-opus-5-5", effort: "high" });
+  assert.deepEqual(e.config.lider, { modelo: "claude-opus-5-6", effort: "high" });
   assert.deepEqual(e.config.workers["codigo-acotado"], { modelo: "gemini-4-argon-high" });
   assert.equal(e.config.locales[0]!.id, "ollama:qwen3-coder:30b");
   assert.deepEqual(e.config.gemini, { cupo_max: 70 });
@@ -69,11 +69,11 @@ test("lee el contrato completo", async () => {
 
 test("guardar crea la carpeta, escribe con version 1 y no deja temporales", async () => {
   const ruta = nuevaRuta();
-  const e = await guardarModelos({ lider: { modelo: "claude-opus-5-5", effort: "xhigh" }, workers: {}, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} }, undefined, ruta);
+  const e = await guardarModelos({ lider: { modelo: "claude-opus-5-6", effort: "xhigh" }, workers: {}, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} }, undefined, ruta);
   assert.equal(e.existe, true);
   const j = JSON.parse(readFileSync(ruta, "utf8"));
   assert.equal(j.version, 1);
-  assert.deepEqual(j.lider, { modelo: "claude-opus-5-5", effort: "xhigh" });
+  assert.deepEqual(j.lider, { modelo: "claude-opus-5-6", effort: "xhigh" });
   assert.equal("workers" in j, false);
   assert.deepEqual(readdirSync(path.dirname(ruta)), ["modelos.json"]);
 });
@@ -83,19 +83,19 @@ test("guardar conserva las claves que no conoce y saca lo que el borrador ya no 
   escribir(ruta, {
     ...CONTRATO,
     futuro: { x: 1 },
-    lider: { modelo: "claude-opus-5-5", effort: "high", nota: "mia" },
+    lider: { modelo: "claude-opus-5-6", effort: "high", nota: "mia" },
     gemini: { cupo_max: 70, sin_claude: "esperar", otro: true },
     locales: [{ ...CONTRATO.locales[0], etiqueta: "rapido" }],
   });
   const e = await leerModelos(undefined, ruta);
   const c: ConfigModelos = structuredClone(e.config);
-  c.lider = { modelo: "claude-sonnet-5-5", effort: "medium" };
+  c.lider = { modelo: "claude-sonnet-5-6", effort: "medium" };
   delete c.workers.mecanico; // vuelve a "como hoy"
   c.gemini = { cupo_max: 50 }; // un borrador viejo que todavía lo trae: no se escribe más
   await guardarModelos(c, undefined, ruta);
   const j = JSON.parse(readFileSync(ruta, "utf8"));
   assert.deepEqual(j.futuro, { x: 1 });
-  assert.deepEqual(j.lider, { modelo: "claude-sonnet-5-5", effort: "medium", nota: "mia" });
+  assert.deepEqual(j.lider, { modelo: "claude-sonnet-5-6", effort: "medium", nota: "mia" });
   assert.equal("mecanico" in j.workers, false);
   assert.deepEqual(j.workers["codigo-acotado"], { modelo: "gemini-4-argon-high" });
   assert.deepEqual(j.gemini, { otro: true }, "gemini.cupo_max ya no se escribe (el motor no lo usa); lo ajeno se conserva");
@@ -103,7 +103,7 @@ test("guardar conserva las claves que no conoce y saca lo que el borrador ya no 
 });
 
 test("un modelo que no es de Claude no lleva effort al cambiar desde uno que sí", () => {
-  const antes = { version: 1, lider: { modelo: "claude-opus-5-5", effort: "high" } };
+  const antes = { version: 1, lider: { modelo: "claude-opus-5-6", effort: "high" } };
   const c = validarConfig({ lider: { modelo: "gemini-4-argon-low" } });
   assert.deepEqual((unir(antes, c).lider as object), { modelo: "gemini-4-argon-low" });
 });
@@ -127,7 +127,7 @@ test("un JSON roto o de otra versión se muestra y NO se pisa", async () => {
     escribir(ruta, texto);
     const e = await leerModelos(undefined, ruta);
     assert.match(enEs(e.error!), re);
-    await assert.rejects(guardarModelos({ lider: { modelo: "claude-opus-5-5" } }, undefined, ruta), lanza(re));
+    await assert.rejects(guardarModelos({ lider: { modelo: "claude-opus-5-6" } }, undefined, ruta), lanza(re));
     assert.equal(readFileSync(ruta, "utf8"), texto);
   }
 });
@@ -151,8 +151,8 @@ test("validación: lo que no vale se rechaza con su motivo y sin tocar el archiv
     [{ lider: { modelo: "gpt-9" } }, /no conozco el modelo/],
     [{ lider: { modelo: "ollama:no-esta" } }, /no está en la lista de modelos locales/],
     [{ lider: { modelo: "gemini-4-argon-high", effort: "high" } }, /sólo los modelos de Claude/],
-    [{ lider: { modelo: "claude-opus-5-5", effort: "mucho" } }, /no existe/],
-    [{ workers: { magia: { modelo: "claude-opus-5-5" } } }, /no es un tipo de worker/],
+    [{ lider: { modelo: "claude-opus-5-6", effort: "mucho" } }, /no existe/],
+    [{ workers: { magia: { modelo: "claude-opus-5-6" } } }, /no es un tipo de worker/],
     [{ gemini: { cupo_max: 0 } }, /número entero del 1 al 100/],
     [{ gemini: { cupo_max: 101 } }, /número entero del 1 al 100/],
     [{ gemini: { cupo_max: 5.5 } }, /número entero/],
@@ -179,32 +179,32 @@ test("urlOllama normaliza y rechaza lo que no es http(s)", () => {
 });
 
 test("leerConfig es tolerante: ignora lo que no entiende", () => {
-  const c = leerConfig({ lider: 3, workers: { default: { modelo: "claude-sonnet-5-5" }, mecanico: { modelo: 5 } }, locales: [{ id: 1 }], gemini: { cupo_max: "mucho", sin_claude: "x" } });
-  assert.deepEqual(c, { workers: { default: { modelo: "claude-sonnet-5-5" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} });
+  const c = leerConfig({ lider: 3, workers: { default: { modelo: "claude-sonnet-5-6" }, mecanico: { modelo: 5 } }, locales: [{ id: 1 }], gemini: { cupo_max: "mucho", sin_claude: "x" } });
+  assert.deepEqual(c, { workers: { default: { modelo: "claude-sonnet-5-6" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} });
 });
 
 test("qué corre hoy: el tipo, el default del archivo o lo de siempre", () => {
   const vacia: ConfigModelos = { workers: {}, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
   assert.deepEqual(efectivoDe(vacia, "default"), HOY.workers.default);
   assert.deepEqual(efectivoDe(vacia, "mecanico"), { modelo: "claude-haiku-5-5", effort: "xhigh" });
-  const c: ConfigModelos = { workers: { default: { modelo: "gemini-4-argon-low" }, lectura: { modelo: "claude-opus-5-5", effort: "max" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
+  const c: ConfigModelos = { workers: { default: { modelo: "gemini-4-argon-low" }, lectura: { modelo: "claude-opus-5-6", effort: "max" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
   assert.deepEqual(efectivoDe(c, "debug"), { modelo: "gemini-4-argon-low" });
-  assert.deepEqual(efectivoDe(c, "lectura"), { modelo: "claude-opus-5-5", effort: "max" });
+  assert.deepEqual(efectivoDe(c, "lectura"), { modelo: "claude-opus-5-6", effort: "max" });
 });
 
 test("defaults por tipo de tarea: Haiku para leer y lo mecánico, Sonnet para el código, Opus para debug y diseño", () => {
   const vacia: ConfigModelos = { workers: {}, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
   const H = { modelo: "claude-haiku-5-5", effort: "xhigh" };
-  const S = { modelo: "claude-sonnet-5-5", effort: "high" };
-  const O = { modelo: "claude-opus-5-5", effort: "xhigh" };
+  const S = { modelo: "claude-sonnet-5-6", effort: "high" };
+  const O = { modelo: "claude-opus-5-6", effort: "xhigh" };
   assert.deepEqual(
     Object.fromEntries(TIPOS.map((t) => [t, efectivoDe(vacia, t)])),
     { default: S, lectura: H, mecanico: H, "codigo-acotado": S, "codigo-multi": S, frontend: S, debug: O, diseno: O },
   );
   assert.equal(defaultsDe(false), DEFAULTS_CLAUDE);
   // El `default` del archivo sigue valiendo para los tipos que no tienen fila.
-  const c: ConfigModelos = { workers: { default: { modelo: "claude-opus-5-5", effort: "low" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
-  assert.deepEqual(efectivoDe(c, "lectura"), { modelo: "claude-opus-5-5", effort: "low" });
+  const c: ConfigModelos = { workers: { default: { modelo: "claude-opus-5-6", effort: "low" } }, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
+  assert.deepEqual(efectivoDe(c, "lectura"), { modelo: "claude-opus-5-6", effort: "low" });
 });
 
 test("sin Claude (sólo Gemini): Neon para todo lo que pesa y Hydrogen sólo para lo mecánico", () => {
@@ -225,11 +225,11 @@ test("la tabla efectiva viene de `pa --modelos --json` si existe; si falla, se a
   const llamadas: string[][] = [];
   const pa: CorrerPa = async (args) => {
     llamadas.push(args);
-    return { rc: 0, out: JSON.stringify({ lider: { modelo: "claude-opus-5-5", effort: "high" }, workers: { debug: { modelo: "claude-sonnet-5-5", effort: "high" } } }), dijo: "" };
+    return { rc: 0, out: JSON.stringify({ lider: { modelo: "claude-opus-5-6", effort: "high" }, workers: { debug: { modelo: "claude-sonnet-5-6", effort: "high" } } }), dijo: "" };
   };
   const e = await leerModelos(pa, ruta);
   assert.deepEqual(llamadas, [["--modelos", "--json"]]);
-  assert.deepEqual(e.efectivo?.workers.debug, { modelo: "claude-sonnet-5-5", effort: "high" });
+  assert.deepEqual(e.efectivo?.workers.debug, { modelo: "claude-sonnet-5-6", effort: "high" });
   for (const mal of [async () => ({ rc: 2, out: "", dijo: "no existe" }), async () => ({ rc: 0, out: "no es json", dijo: "" }), async () => { throw new Error("x"); }] as CorrerPa[])
     assert.equal((await leerModelos(mal, ruta)).efectivo, null);
 });
@@ -291,18 +291,18 @@ const CLAUDE_MD = `# Ejemplo
 | Rol | Modelo | Effort |
 |---|---|---|
 | Orquestador (jefe) | Opus 5.5 | high |
-| Worker que escribe código | \`claude-opus-5-5\` | medium |
-| Worker exploración (leer repo, auditar; \`--leer\`) | \`claude-sonnet-5-5\` | high |
+| Worker que escribe código | \`claude-opus-5-6\` | medium |
+| Worker exploración (leer repo, auditar; \`--leer\`) | \`claude-sonnet-5-6\` | high |
 | Frontend / diseño visual | \`claude-fable-5-1\` | high |
 <!-- /trama:routing -->
 `;
 
 test("destrabar: se lee, se valida, se escribe disperso y no pisa lo ajeno", async () => {
-  assert.deepEqual(leerConfig({ destrabar: { "gemini-4-hydrogen": false, "gemini-4-argon": true, "claude-opus-5-5": true, x: 3 } }).destrabar, { "gemini-4-hydrogen": false, "gemini-4-argon": true });
+  assert.deepEqual(leerConfig({ destrabar: { "gemini-4-hydrogen": false, "gemini-4-argon": true, "claude-opus-5-6": true, x: 3 } }).destrabar, { "gemini-4-hydrogen": false, "gemini-4-argon": true });
   assert.deepEqual(leerConfig({}).destrabar, {});
   const base = { workers: {}, locales: [], excluir: [], permitir_max: false, gemini: {}, claude: {} };
   assert.throws(() => validarConfig({ ...base, destrabar: { "gemini-4-hydrogen": "si" } }));
-  assert.throws(() => validarConfig({ ...base, destrabar: { "claude-opus-5-5": true } }), "sólo modelos de agy");
+  assert.throws(() => validarConfig({ ...base, destrabar: { "claude-opus-5-6": true } }), "sólo modelos de agy");
   const ruta = nuevaRuta();
   mkdirSync(path.dirname(ruta), { recursive: true });
   writeFileSync(ruta, JSON.stringify({ version: 1, algo_ajeno: { x: 1 } }));
@@ -380,7 +380,7 @@ test("topes de Claude: `reserva` (lo libre) se lee como tope y se escribe como `
   escribir(otra, { ...CONTRATO, reserva: undefined });
   const d: ConfigModelos = structuredClone((await leerModelos(undefined, otra)).config);
   d.claude = {};
-  d.lider = { modelo: "claude-sonnet-5-5", effort: "high" };
+  d.lider = { modelo: "claude-sonnet-5-6", effort: "high" };
   await guardarModelos(d, undefined, otra);
   assert.equal("reserva" in JSON.parse(readFileSync(otra, "utf8")), false);
 });
@@ -403,7 +403,7 @@ test("tope_vivos: se lee, se escribe (el 3 de fábrica sale) y se valida", async
   escribir(ruta, { ...CONTRATO, tope_vivos: { "*": 4, claude: 2 } });
   const c: ConfigModelos = structuredClone((await leerModelos(undefined, ruta)).config);
   assert.deepEqual(c.tope_vivos, { "*": 4, claude: 2 });
-  c.lider = { modelo: "claude-sonnet-5-5", effort: "low" };
+  c.lider = { modelo: "claude-sonnet-5-6", effort: "low" };
   await guardarModelos(c, undefined, ruta);
   assert.deepEqual(JSON.parse(readFileSync(ruta, "utf8")).tope_vivos, { "*": 4, claude: 2 });
   await guardarModelos({ ...c, tope_vivos: 0 }, undefined, ruta);
@@ -419,7 +419,7 @@ test("topes de Claude: un `reserva` que ya dice lo mismo no se reescribe", async
   escribir(ruta, { ...CONTRATO, reserva: 0.155 });
   const c: ConfigModelos = structuredClone((await leerModelos(undefined, ruta)).config);
   assert.deepEqual(c.claude, { tope_5h: 85, tope_7d: 85 }); // round(84.5)
-  c.lider = { modelo: "claude-sonnet-5-5", effort: "low" };
+  c.lider = { modelo: "claude-sonnet-5-6", effort: "low" };
   await guardarModelos(c, undefined, ruta);
   assert.equal(JSON.parse(readFileSync(ruta, "utf8")).reserva, 0.155);
 });
@@ -490,9 +490,9 @@ test("dos guardados a la vez se aplican en orden: ninguno falla con ENOENT, gana
   const base = { workers: {}, locales: [], excluir: [], calidad: {}, permitir_max: false, gemini: {}, claude: {}, destrabar: {} };
   for (let i = 0; i < 5; i++) {
     const r = await Promise.allSettled([
-      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-5", effort: "low" } }, undefined, ruta),
-      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-5", effort: "high" } }, undefined, ruta),
-      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-5", effort: i % 2 ? "medium" : "xhigh" } }, undefined, ruta),
+      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-6", effort: "low" } }, undefined, ruta),
+      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-6", effort: "high" } }, undefined, ruta),
+      guardarModelos({ ...base, lider: { modelo: "claude-opus-5-6", effort: i % 2 ? "medium" : "xhigh" } }, undefined, ruta),
     ]);
     assert.deepEqual(r.map((x) => x.status), ["fulfilled", "fulfilled", "fulfilled"], JSON.stringify(r.map((x) => (x as PromiseRejectedResult).reason?.message)));
     assert.equal(JSON.parse(readFileSync(ruta, "utf8")).lider.effort, i % 2 ? "medium" : "xhigh");

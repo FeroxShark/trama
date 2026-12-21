@@ -62,7 +62,7 @@ const tabla = (mod?: string, fijos = cupos([0.2, "2026-10-26T14:00:00Z"], [0.3, 
 
 test("--tabla --json: Claude con sus dos ventanas y los gratis de OpenCode, con inteligencia y costo", () => {
   const t = tabla();
-  const opus = t["claude-opus-5-5"]!;
+  const opus = t["claude-opus-5-6"]!;
   assert.equal(opus.proveedor, "claude");
   assert.equal(opus.calidad, 58, "unidades de AA: el 100 de la escala vieja");
   assert.equal(opus.estimada, false);
@@ -102,14 +102,14 @@ test("excluir por id exacto saca a ese modelo (permitido false, con la regla) y 
   assert.equal(t["opencode:opencode/glm-5.3-flash-free"]!.permitido, true);
   assert.equal(t["claude-haiku-5-5"]!.permitido, false);
   assert.equal(t["claude-haiku-5-5"]!.excluido_por, "haiku");
-  assert.equal(t["claude-sonnet-5-5"]!.permitido, true);
+  assert.equal(t["claude-sonnet-5-6"]!.permitido, true);
 });
 
 test("--tabla en texto y --help la nombra", () => {
   const f = cupos([0.2, "2026-10-26T14:00:00Z"], [0.3, "2026-10-27T00:00:00Z"]);
   const r = reparto(["--tabla"], f);
   assert.equal(r.rc, 0);
-  assert.match(r.out, /claude-sonnet-5-5\s+claude\s+51.0/);
+  assert.match(r.out, /claude-sonnet-5-6\s+claude\s+51.0/);
   assert.match(r.out, /zeta-ultra-free\s+opencode\s+43.0~/);
   const h = reparto(["--help"], f);
   assert.match(h.out, /--tabla \[--json\]/);
@@ -154,7 +154,7 @@ test("pa --modelos --json trae la inteligencia de cada modelo (estimada incluida
   const j = spawnSync(pa, ["--modelos", "--json"], { encoding: "utf8", env, timeout: 60_000 });
   assert.equal(j.status, 0, j.stderr);
   const i = JSON.parse(j.stdout).inteligencia;
-  assert.deepEqual(i["claude-sonnet-5-5"], { calidad: 51, estimada: false, gratis: false, permitido: true });
+  assert.deepEqual(i["claude-sonnet-5-6"], { calidad: 51, estimada: false, gratis: false, permitido: true });
   assert.equal(i["opencode:opencode/zeta-ultra-free"].estimada, true);
   const t = spawnSync(pa, ["--modelos"], { encoding: "utf8", env, timeout: 60_000 });
   assert.match(t.stdout, /inteligencia \(unidades de Artificial Analysis/);

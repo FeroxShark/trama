@@ -37,8 +37,8 @@ test("ruta: Linux bajo <PA_STATE o ~/.local/state/pa>/reparto, Windows bajo %LOC
 });
 
 test("clave: canonico une alias y effort pegado al nombre (agy), y el effort sin anotar es vacío", () => {
-  assert.equal(claveObediencia("sonnet", "high"), "claude-sonnet-5-5\thigh");
-  assert.equal(claveObediencia("claude-sonnet-5-5", "high"), "claude-sonnet-5-5\thigh");
+  assert.equal(claveObediencia("sonnet", "high"), "claude-sonnet-5-6\thigh");
+  assert.equal(claveObediencia("claude-sonnet-5-6", "high"), "claude-sonnet-5-6\thigh");
   assert.equal(claveObediencia("agy:claude-sonnet-5-5-high", ""), "agy:claude-sonnet-5-5\thigh");
   assert.equal(claveObediencia("haiku", "settings"), "claude-haiku-5-5\t");
 });
@@ -65,7 +65,7 @@ test("entradas malas se descartan y la nota se recalcula desde por_caso", () => 
       version: 1,
       suite_hash: "abc",
       modelos: {
-        "claude-sonnet-5-5\thigh": { modelo: "claude-sonnet-5-5", effort: "high", ok: 99, total: 99, nota: 100, por_caso: { "ob-01": true, "ob-02": false } },
+        "claude-sonnet-5-6\thigh": { modelo: "claude-sonnet-5-6", effort: "high", ok: 99, total: 99, nota: 100, por_caso: { "ob-01": true, "ob-02": false } },
         "mala\t": { modelo: "mala", effort: "", por_caso: "no es objeto" },
         "otra\t": { modelo: "otra", effort: "", por_caso: { "ob-01": "si" } },
       },
@@ -73,8 +73,8 @@ test("entradas malas se descartan y la nota se recalcula desde por_caso", () => 
   );
   const o = leerObediencia(f);
   assert.equal(o.suite_hash, "abc");
-  assert.deepEqual(Object.keys(o.modelos), ["claude-sonnet-5-5\thigh"]);
-  const e = o.modelos["claude-sonnet-5-5\thigh"]!;
+  assert.deepEqual(Object.keys(o.modelos), ["claude-sonnet-5-6\thigh"]);
+  const e = o.modelos["claude-sonnet-5-6\thigh"]!;
   assert.equal(e.ok, 1);
   assert.equal(e.total, 2);
   assert.equal(e.nota, 50);
@@ -92,7 +92,7 @@ test("guardar y leer de nuevo: ida y vuelta, sin .tmp sueltos", () => {
   });
   guardarObediencia(o, f);
   assert.deepEqual(leerObediencia(f), o);
-  assert.equal(JSON.parse(readFileSync(f, "utf8")).modelos["claude-sonnet-5-5\thigh"].nota, 75);
+  assert.equal(JSON.parse(readFileSync(f, "utf8")).modelos["claude-sonnet-5-6\thigh"].nota, 75);
   assert.deepEqual(
     readFileSync(f, "utf8").endsWith("\n"),
     true,

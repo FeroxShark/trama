@@ -75,7 +75,7 @@ test("frontend con Neon con cupo, ritmo de Claude bajo y perfil ahorro: no elige
   }
   const r = elegir("frontend", cupos());
   // el ritmo de Claude puede empujar a gastar Claude, pero hacia el más barato que alcanza (Sonnet), nunca hacia Fable
-  assert.ok(["gemini-4-neon-high", "claude-sonnet-5-5"].includes(r.modelo), ver(r));
+  assert.ok(["gemini-4-neon-high", "claude-sonnet-5-6"].includes(r.modelo), ver(r));
   assert.ok(cand(r, "claude-fable-5-2").puntaje < cand(r, "gemini-4-neon").puntaje, ver(r));
 });
 
@@ -89,7 +89,7 @@ test("Fable no entra en la banda de Neon: es más caro aunque su calidad caiga e
 test("con Neon agotado y Sonnet con cupo: Sonnet, no Fable", () => {
   for (const perfil of ["ahorro", "equilibrado"]) {
     const r = elegir("frontend", cupos({ gemini: 1 }), { perfil });
-    assert.equal(r.modelo, "claude-sonnet-5-5", `${perfil}: ${ver(r)}`);
+    assert.equal(r.modelo, "claude-sonnet-5-6", `${perfil}: ${ver(r)}`);
   }
 });
 

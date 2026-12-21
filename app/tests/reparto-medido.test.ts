@@ -68,24 +68,24 @@ function reparto(tipo: string, med: string, modelos: object = {}, cupos = CUPOS)
 const cand = (s: Sal, modelo: string) => s.candidatos.find((c) => c.modelo === modelo)!;
 
 test("opus high con 15 % en 13 corridas no sale elegido en codigo-multi; en debug queda fuera por lo medido", () => {
-  const med = medicion([["claude-opus-5-5", "high", "codigo-multi", 13, 2], ["claude-opus-5-5", "high", "debug", 13, 2]]);
-  assert.notEqual(reparto("codigo-multi", med).modelo, "claude-opus-5-5");
+  const med = medicion([["claude-opus-5-6", "high", "codigo-multi", 13, 2], ["claude-opus-5-6", "high", "debug", 13, 2]]);
+  assert.notEqual(reparto("codigo-multi", med).modelo, "claude-opus-5-6");
   // debug no tiene la regla a mano de Opus: lo saca la regla general
   const soloOpus = { excluir: ["neon", "helium", "argon", "hydrogen", "sonnet", "fable"] };
-  assert.equal(reparto("debug", SIN, soloOpus).modelo, "claude-opus-5-5");
+  assert.equal(reparto("debug", SIN, soloOpus).modelo, "claude-opus-5-6");
   const d = reparto("debug", med, soloOpus);
-  assert.notEqual(d.modelo, "claude-opus-5-5");
-  assert.match(cand(d, "claude-opus-5-5").descartado_por ?? "", /rinde poco en debug: .*15 % de 13 corridas/);
+  assert.notEqual(d.modelo, "claude-opus-5-6");
+  assert.match(cand(d, "claude-opus-5-6").descartado_por ?? "", /rinde poco en debug: .*15 % de 13 corridas/);
 });
 
 test("hydrogen con 69 % le gana a sonnet con 42 % en frontend", () => {
-  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 13, 9], ["claude-sonnet-5-5", "high", "frontend", 50, 21]]);
+  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 13, 9], ["claude-sonnet-5-6", "high", "frontend", 50, 21]]);
   const sinNeon = { excluir: ["neon", "helium", "fable"] };
-  assert.equal(reparto("frontend", SIN, sinNeon, CUPOS_CLAUDE_SOBRA).modelo, "claude-sonnet-5-5");
+  assert.equal(reparto("frontend", SIN, sinNeon, CUPOS_CLAUDE_SOBRA).modelo, "claude-sonnet-5-6");
   const r = reparto("frontend", med, sinNeon, CUPOS_CLAUDE_SOBRA);
   assert.equal(r.modelo, "gemini-4-hydrogen-high");
   assert.deepEqual(cand(r, "gemini-4-hydrogen-high").medido, { n: 13, ok_pct: 69, pts: 5.7 });
-  assert.match(r.motivo, /no compiten: Claude Sonnet 5\.5 \(42 %\)/);
+  assert.match(r.motivo, /no compiten: Claude Sonnet 5\.6 \(42 %\)/);
   // con Neon (preferido de frontend, sin medir) y perfil ahorro: lo medido que rinde bien entra a su banda y Hydrogen es más barato
   assert.equal(reparto("frontend", SIN, { perfil: "ahorro" }).modelo, "gemini-4-neon-high");
   assert.equal(reparto("frontend", med, { perfil: "ahorro" }).modelo, "gemini-4-hydrogen-high");
@@ -93,7 +93,7 @@ test("hydrogen con 69 % le gana a sonnet con 42 % en frontend", () => {
 
 test("con menos de 10 corridas nada cambia", () => {
   // con ok% de 50 o más: el historial por modelo de siempre (5 corridas, menos de 50 % resta) no entra y se ve sólo la regla nueva
-  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 5, 4], ["claude-sonnet-5-5", "high", "frontend", 9, 5], ["claude-opus-5-5", "high", "debug", 9, 5]]);
+  const med = medicion([["gemini-4-hydrogen", "high", "frontend", 5, 4], ["claude-sonnet-5-6", "high", "frontend", 9, 5], ["claude-opus-5-6", "high", "debug", 9, 5]]);
   for (const [tipo, x, c] of [["frontend", { excluir: ["neon", "helium", "fable"] }, CUPOS_CLAUDE_SOBRA], ["frontend", {}, CUPOS], ["debug", { excluir: ["neon", "helium", "argon", "hydrogen", "sonnet", "fable"] }, CUPOS]] as const) {
     const a = reparto(tipo, SIN, x, c);
     const b = reparto(tipo, med, x, c);
@@ -105,8 +105,8 @@ test("con menos de 10 corridas nada cambia", () => {
 test("con el mismo ok% medido, lo que no gasta cupo de Claude gana el empate", () => {
   const x = { excluir: ["neon", "helium", "hydrogen", "sonnet", "fable"] };
   // con el piso de debug en 48 Argon también alcanza; con la semana de Claude sobrando y que vuelve mañana, por puntaje ganaría Opus
-  assert.equal(reparto("debug", SIN, x, CUPOS_CLAUDE_SOBRA).modelo, "claude-opus-5-5");
-  const r = reparto("debug", medicion([["claude-opus-5-5", "high", "debug", 20, 12], ["gemini-4-argon", "high", "debug", 20, 12]]), x, CUPOS_CLAUDE_SOBRA);
+  assert.equal(reparto("debug", SIN, x, CUPOS_CLAUDE_SOBRA).modelo, "claude-opus-5-6");
+  const r = reparto("debug", medicion([["claude-opus-5-6", "high", "debug", 20, 12], ["gemini-4-argon", "high", "debug", 20, 12]]), x, CUPOS_CLAUDE_SOBRA);
   assert.equal(r.modelo, "gemini-4-argon-high");
   assert.match(r.motivo, /no gasta cupo de Claude/);
 });
@@ -114,7 +114,7 @@ test("con el mismo ok% medido, lo que no gasta cupo de Claude gana el empate", (
 test("un modelo apagado en modelos.json nunca sale, aunque rinda mejor y lo demás quede fuera", () => {
   const med = medicion([
     ["gemini-4-hydrogen", "high", "frontend", 20, 20],
-    ...(["claude-sonnet-5-5", "agy:claude-sonnet-5-5", "gemini-4-neon", "gemini-4-argon", "claude-fable-5-2"].map((m) => [m, "high", "frontend", 20, 0]) as Fila[]),
+    ...(["claude-sonnet-5-6", "agy:claude-sonnet-5-5", "gemini-4-neon", "gemini-4-argon", "claude-fable-5-2"].map((m) => [m, "high", "frontend", 20, 0]) as Fila[]),
   ]);
   const r = reparto("frontend", med, { excluir: ["hydrogen", "helium"] });
   assert.notEqual(r.modelo, "gemini-4-hydrogen-high");

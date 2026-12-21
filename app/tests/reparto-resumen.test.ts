@@ -85,7 +85,7 @@ test("--resumen: una línea por modelo habilitado con id para -m, inteligencia p
   assert.equal(r.rc, 0, r.err);
   const lineas = r.out.trimEnd().split("\n");
   assert.ok(lineas.length <= 30, `${lineas.length} líneas`);
-  const sonnet = lineas.find((l) => l.startsWith("-m claude-sonnet-5-5 "))!;
+  const sonnet = lineas.find((l) => l.startsWith("-m claude-sonnet-5-6 "))!;
   assert.ok(sonnet, r.out);
   assert.match(sonnet, /int\. low [\d.]+ med [\d.]+ high [\d.]+/);
   assert.match(sonnet, /pago x0\.35/);
@@ -100,14 +100,14 @@ test("--resumen: una línea por modelo habilitado con id para -m, inteligencia p
 test("--resumen: no lista lo que modelos.json excluye, marca SIN CUPO y --json trae los mismos modelos", () => {
   const r = reparto(["--resumen"], cupos(0.2), modelos({ excluir: ["opus"] }));
   // tampoco la línea «Camino hoy» nombra lo excluido
-  assert.doesNotMatch(r.out, /claude-opus-5-5/);
-  assert.match(r.out, /Camino hoy.*claude-sonnet-5-5/);
+  assert.doesNotMatch(r.out, /claude-opus-5-6/);
+  assert.match(r.out, /Camino hoy.*claude-sonnet-5-6/);
   assert.match(r.out, /-m claude-haiku-5-5 /);
   const lleno = reparto(["--resumen"], cupos(1));
-  assert.match(lleno.out, /-m claude-sonnet-5-5 .*SIN CUPO/);
+  assert.match(lleno.out, /-m claude-sonnet-5-6 .*SIN CUPO/);
   const j = JSON.parse(reparto(["--resumen", "--json"]).out) as { version: number; modelos: { id: string; intel: Record<string, { valor: number; estimada: boolean }>; gratis: boolean }[] };
   assert.equal(j.version, 1);
-  const s = j.modelos.find((m) => m.id === "claude-sonnet-5-5")!;
+  const s = j.modelos.find((m) => m.id === "claude-sonnet-5-6")!;
   assert.ok(s.intel.high!.valor > 0 && s.intel.high!.estimada === false);
   assert.equal(j.modelos.find((m) => m.id === "opencode:opencode/glm-5.3-flash-free")!.gratis, true);
 });
@@ -127,22 +127,22 @@ test("pa sin -m: sigue con la sugerencia de reparto y avisa, sin pedirle al líd
 });
 
 test("pa con -m y cupo: no avisa nada de cupo ni de -m", () => {
-  const r = pa(["-m", "claude-sonnet-5-5", "--effort", "high"], cupos(0.2));
+  const r = pa(["-m", "claude-sonnet-5-6", "--effort", "high"], cupos(0.2));
   assert.equal(r.rc, 0, r.err);
   assert.doesNotMatch(r.err, /sin -m|no tiene cupo/);
 });
 
 test("pa con -m sin cupo: avisa, sugiere la alternativa de reparto y lanza igual (sin_cupo=otro)", () => {
-  const r = pa(["-m", "claude-opus-5-5", "--effort", "medium"], cupos(1), modelos({ sin_cupo: "otro" }));
+  const r = pa(["-m", "claude-opus-5-6", "--effort", "medium"], cupos(1), modelos({ sin_cupo: "otro" }));
   assert.equal(r.rc, 0, r.err);
-  assert.match(r.err, /pa: aviso: claude-opus-5-5 no tiene cupo ahora \(vuelve 2026-10-/);
+  assert.match(r.err, /pa: aviso: claude-opus-5-6 no tiene cupo ahora \(vuelve 2026-10-/);
   assert.match(r.err, /Alternativa que sugiere reparto para codigo-acotado: -m \S+/);
   assert.doesNotMatch(r.err, /sin -m/);
 });
 
 test("pa con -m sin cupo y sin_cupo=fallar: no lanza (96) y dice por qué", () => {
-  const r = pa(["-m", "claude-opus-5-5", "--effort", "medium"], cupos(1), modelos({ sin_cupo: "fallar" }));
+  const r = pa(["-m", "claude-opus-5-6", "--effort", "medium"], cupos(1), modelos({ sin_cupo: "fallar" }));
   assert.equal(r.rc, 96, r.err);
   assert.match(r.err, /no tiene cupo ahora/);
-  assert.match(r.err, /sin_cupo=fallar.*no lanzo con claude-opus-5-5/);
+  assert.match(r.err, /sin_cupo=fallar.*no lanzo con claude-opus-5-6/);
 });

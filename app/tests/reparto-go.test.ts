@@ -87,12 +87,12 @@ test("con Go activo, un worker de código de varias partes va a DeepSeek V4.1 Fl
 test("Go es costo marginal ~0: a calidad pareja gana al Claude que cuesta; con Claude de sobra, Claude sigue ganando", () => {
   // Go a la calidad justa de Sonnet (51): con más, el margen de calidad lo favorece y el caso deja de ser «pareja».
   const sobra = elegir("codigo-multi", { cupos: CLAUDE_DE_SOBRA, modelos: modelos({ opencode_plan: "go", calidad: { [DS]: 51, [KIMI]: 44 } }) });
-  assert.equal(sobra.modelo, "claude-sonnet-5-5", "la semana de Claude está por reiniciarse con 70 % libre: se gasta");
+  assert.equal(sobra.modelo, "claude-sonnet-5-6", "la semana de Claude está por reiniciarse con 70 % libre: se gasta");
   assert.ok(sobra.candidatos.some((c) => c.modelo === DS && !c.descartado_por), "Go es candidato igual");
   // Mismo modelo y calidad: el costo marginal de Go (0,02) es menor que el de Claude por suscripción.
   const j = elegir("codigo-multi", { cupos: CLAUDE_JUSTO, modelos: modelos({ opencode_plan: "go" }) });
   const ds = j.candidatos.find((c) => c.modelo === DS)!;
-  const sonnet = j.candidatos.find((c) => c.modelo === "claude-sonnet-5-5")!;
+  const sonnet = j.candidatos.find((c) => c.modelo === "claude-sonnet-5-6")!;
   assert.ok(ds.puntaje > sonnet.puntaje);
 });
 

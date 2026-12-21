@@ -175,17 +175,17 @@ function tabla(aa: string | undefined, modelos?: object) {
 
 test("--tabla sin caché de AA: origen defecto o estimada, sin fecha; el resto de los campos igual que siempre", () => {
   const t = tabla(undefined);
-  assert.deepEqual([t["claude-opus-5-5"].origen, t["claude-opus-5-5"].calidad, t["claude-opus-5-5"].aa_fecha], ["defecto", 58, null], "el 100 de la escala vieja = 58 en unidades de AA");
+  assert.deepEqual([t["claude-opus-5-6"].origen, t["claude-opus-5-6"].calidad, t["claude-opus-5-6"].aa_fecha], ["defecto", 58, null], "el 100 de la escala vieja = 58 en unidades de AA");
   assert.deepEqual([t["opencode:opencode/zeta-ultra-free"].origen, t["opencode:opencode/zeta-ultra-free"].estimada], ["estimada", true]);
   assert.equal(t["opencode:opencode/glm-5.3-flash-free"].origen, "defecto");
 });
 
 test("--tabla con AA: lo medido pisa defaults y estimaciones; lo que AA no conoce sigue como estaba; lleva la fecha del dato", () => {
   const t = tabla(arch(AA));
-  assert.deepEqual([t["claude-opus-5-5"].origen, t["claude-opus-5-5"].calidad, t["claude-opus-5-5"].aa_fecha], ["artificial-analysis", 70, "2026-10-25"]);
+  assert.deepEqual([t["claude-opus-5-6"].origen, t["claude-opus-5-6"].calidad, t["claude-opus-5-6"].aa_fecha], ["artificial-analysis", 70, "2026-10-25"]);
   assert.equal(t["claude-haiku-5-5"].calidad, 52);
-  assert.equal(t["claude-sonnet-5-5"].origen, "artificial-analysis");
-  assert.equal(t["claude-sonnet-5-5"].calidad, 62);
+  assert.equal(t["claude-sonnet-5-6"].origen, "artificial-analysis");
+  assert.equal(t["claude-sonnet-5-6"].calidad, 62);
   assert.equal(t["opencode:opencode/glm-5.3-flash-free"].calidad, 45, "defecto 55 viejo (41,6) → medido 45 (inteligencia)");
   assert.equal(t["opencode:opencode/glm-5.3-flash-free"].estimada, false);
   // Nemotron 3 Ultra: sólo trae inteligencia (47): sirve de reserva y estaba en defecto 55
@@ -200,14 +200,14 @@ test("--tabla con AA: lo medido pisa defaults y estimaciones; lo que AA no conoc
 test("--tabla: lo que fija el dueño en modelos.json gana a AA (por familia, por id exacto y por patrón), y lo demás sigue midiéndose", () => {
   // Sin "calidad_unidades": "aa" son números de la escala vieja y se migran al leer (vieja_a_aa): 90 → 52.2, 12 → 29.3, 77 → 47.9.
   const t = tabla(arch(AA), { calidad: { opus: 90, "opencode:opencode/glm-5.3-flash-free": 12, "opencode:opencode/nemotron-*": 77 } });
-  assert.deepEqual([t["claude-opus-5-5"].origen, t["claude-opus-5-5"].calidad, t["claude-opus-5-5"].aa_fecha], ["usuario", 52.2, null]);
+  assert.deepEqual([t["claude-opus-5-6"].origen, t["claude-opus-5-6"].calidad, t["claude-opus-5-6"].aa_fecha], ["usuario", 52.2, null]);
   assert.deepEqual([t["opencode:opencode/glm-5.3-flash-free"].origen, t["opencode:opencode/glm-5.3-flash-free"].calidad], ["usuario", 29.3]);
   assert.deepEqual([t["opencode:opencode/nemotron-3-ultra-free"].origen, t["opencode:opencode/nemotron-3-ultra-free"].calidad], ["usuario", 47.9]);
   assert.equal(t["claude-haiku-5-5"].origen, "artificial-analysis");
   assert.equal(t["claude-haiku-5-5"].calidad, 52, "lo que fija el dueño no mueve a los demás: no hay calibración");
   // Con "calidad_unidades": "aa" valen tal cual.
   const n = tabla(arch(AA), { calidad_unidades: "aa", calidad: { opus: 52, "opencode:opencode/nemotron-*": 44 } });
-  assert.deepEqual([n["claude-opus-5-5"].origen, n["claude-opus-5-5"].calidad, n["opencode:opencode/nemotron-3-ultra-free"].calidad], ["usuario", 52, 44]);
+  assert.deepEqual([n["claude-opus-5-6"].origen, n["claude-opus-5-6"].calidad, n["opencode:opencode/nemotron-3-ultra-free"].calidad], ["usuario", 52, 44]);
 });
 
 test("migración de calidad_effort y minimo_por_tipo numérico: escala vieja → AA al leer; con calidad_unidades aa, tal cual", () => {
@@ -255,12 +255,12 @@ test("aa_esfuerzo: sale de paréntesis y de sufijos del slug; Non-reasoning es n
 
 test("--tabla expone calidad_por_effort cruda; calidad es la del esfuerzo que se usaría (high), nunca la del máximo; low < high", () => {
   const t = tablaEf(arch(AA_EF));
-  const o = t["claude-opus-5-5"];
+  const o = t["claude-opus-5-6"];
   assert.deepEqual(o.calidad_por_effort, { low: 50, high: 60, max: 66 }, "medium desconocido no se inventa en el mapa; none no entra");
   assert.equal(o.calidad, 60, "high, no el 66 del max");
   assert.equal((o as unknown as { effort_usado: string }).effort_usado, "high");
-  assert.equal(t["claude-sonnet-5-5"].calidad, 56);
-  assert.deepEqual(t["claude-sonnet-5-5"].calidad_por_effort, { high: 56 }, "entrada pelada de claude = el effort por defecto (high)");
+  assert.equal(t["claude-sonnet-5-6"].calidad, 56);
+  assert.deepEqual(t["claude-sonnet-5-6"].calidad_por_effort, { high: 56 }, "entrada pelada de claude = el effort por defecto (high)");
 });
 
 test("calidad_en_effort: el medido, interpolado entre vecinos, el extremo más cercano, o la mejor sin mapa", () => {
@@ -436,17 +436,17 @@ test("--aa-diag: por modelo, la entrada de AA y su índice de inteligencia por e
   const d = JSON.parse(r.stdout) as { aa_fecha: string; modelos: { id: string; aa: null | { nombre: string; slug: string; indice: number }; efforts: Record<string, { indice: number | null; usado: number; estado: string; fuente: string | null }>; permitido: boolean }[] };
   const por = Object.fromEntries(d.modelos.map((m) => [m.id, m]));
   assert.equal(d.aa_fecha, "2026-10-26");
-  assert.deepEqual(por["claude-opus-5-5"].efforts.max, { indice: 78, usado: 78, estado: "medido", fuente: "api" });
-  assert.equal(por["claude-opus-5-5"].efforts.xhigh.estado, "estimado", "xhigh no lo midió AA: se rotula estimado");
-  assert.equal(por["claude-opus-5-5"].efforts.xhigh.indice, null);
-  assert.equal(por["claude-opus-5-5"].aa!.nombre, "Claude Opus 5.5 (Adaptive Reasoning, Max Effort)");
+  assert.deepEqual(por["claude-opus-5-6"].efforts.max, { indice: 78, usado: 78, estado: "medido", fuente: "api" });
+  assert.equal(por["claude-opus-5-6"].efforts.xhigh.estado, "estimado", "xhigh no lo midió AA: se rotula estimado");
+  assert.equal(por["claude-opus-5-6"].efforts.xhigh.indice, null);
+  assert.equal(por["claude-opus-5-6"].aa!.nombre, "Claude Opus 5.5 (Adaptive Reasoning, Max Effort)");
   assert.equal(por[ID("mimo-v2.6-flash-free")].aa!.slug, "mimo-v2-6-flash");
   assert.equal(por[ID("mimo-v2.6-flash-free")].aa!.indice, 54);
   assert.equal(por[ID("glm-5.3-lite-free")].aa, null);
   assert.equal(por[ID("glm-5.3-flash-free")].permitido, false);
   const txt = spawnSync(REPARTO, ["--aa-diag"], { encoding: "utf8", env: { ...process.env, REPARTO_CUPOS_FIJOS: cuposF, REPARTO_AHORA: AHORA, REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":false}', REPARTO_AGY: "0", REPARTO_STATE: path.join(tmp, "estado"), REPARTO_AA: arch(REAL) } });
   assert.equal(txt.status, 0, txt.stderr);
-  assert.match(txt.stdout, /claude-opus-5-5\n\s+AA: Claude Opus 5\.5 \(Adaptive Reasoning, Max Effort\) \[claude-opus-5-5-adaptive\]/);
+  assert.match(txt.stdout, /claude-opus-5-6\n\s+AA: Claude Opus 5\.5 \(Adaptive Reasoning, Max Effort\) \[claude-opus-5-5-adaptive\]/);
   assert.match(txt.stdout, /por effort: .*max 78 \(medido\)/);
   assert.match(txt.stdout, /xhigh [\d.]+ \(estimado\)/);
   assert.match(txt.stdout, /índice de inteligencia 78/);
@@ -516,7 +516,7 @@ test("caché real: «(High, Default Fallback)» y «(Max, Default Fallback)» so
 });
 
 test("caché real: Sonnet 5.5 tiene medium 40.8 y high 46.8 MEDIDOS (de la API) y low 35.9 de la tabla suplementaria", () => {
-  const s = diagReal()["claude-sonnet-5-5"];
+  const s = diagReal()["claude-sonnet-5-6"];
   assert.equal(s.aa!.indice, 46.8);
   assert.deepEqual(medidosDe(s.efforts), { low: 35.9, medium: 40.8, high: 46.8 });
   assert.equal(s.efforts.medium.fuente, "api");
@@ -524,7 +524,7 @@ test("caché real: Sonnet 5.5 tiene medium 40.8 y high 46.8 MEDIDOS (de la API) 
   assert.equal(s.efforts.low.fuente, "suplemento", "low no está en la API: sale de la tabla del dueño");
   assert.deepEqual([s.efforts.xhigh.estado, s.efforts.max.estado], ["estimado", "estimado"]);
   // sin la tabla suplementaria sólo quedan los dos de la API
-  const sin = diagReal({ REPARTO_AA: REAL_DUENO, REPARTO_AA_SUPLEMENTO: "0" })["claude-sonnet-5-5"];
+  const sin = diagReal({ REPARTO_AA: REAL_DUENO, REPARTO_AA_SUPLEMENTO: "0" })["claude-sonnet-5-6"];
   assert.deepEqual(medidosDe(sin.efforts), { medium: 40.8, high: 46.8 });
   assert.equal(sin.efforts.low.estado, "estimado");
 });
@@ -538,7 +538,7 @@ test("caché real: Haiku 5.5 low 29.5, high 37.8 y xhigh 41.2 medidos; medium es
 });
 
 test("caché real: Opus 5.5 max 57.6 medido y los demás esfuerzos estimados (rotulados «estimado», no medidos)", () => {
-  const o = diagReal()["claude-opus-5-5"];
+  const o = diagReal()["claude-opus-5-6"];
   assert.equal(o.aa!.nombre, "Claude Opus 5.5 (Max, Default Fallback)");
   assert.deepEqual(medidosDe(o.efforts), { max: 57.6 });
   for (const e of ["low", "medium", "high", "xhigh"]) assert.equal(o.efforts[e].estado, "estimado", e);
@@ -580,7 +580,7 @@ test("caché real: nunca se rankea por max; --tabla da la cifra del esfuerzo que
   const r = spawnSync(REPARTO, ["--tabla", "--json"], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(r.status, 0, r.stderr);
   const t = Object.fromEntries((JSON.parse(r.stdout).modelos as FT[]).map((m) => [m.id, m]));
-  const s = t["claude-sonnet-5-5"], h = t["claude-haiku-5-5"], o = t["claude-opus-5-5"];
+  const s = t["claude-sonnet-5-6"], h = t["claude-haiku-5-5"], o = t["claude-opus-5-6"];
   assert.deepEqual([s.effort_usado, s.calidad], ["high", 46.8]);
   assert.deepEqual([h.effort_usado, h.calidad], ["high", 37.8], "Haiku en high (37.8), no en su xhigh 41.2 ni en el max 43.4");
   assert.equal(o.effort_usado, "high");
@@ -595,8 +595,8 @@ test("caché real: nunca se rankea por max; --tabla da la cifra del esfuerzo que
   assert.equal(s.coding_por_effort, undefined, "coding null en la API: sin extra");
   // en texto: el esfuerzo con la palabra medido / estimado
   const txt = spawnSync(REPARTO, ["--tabla"], { encoding: "utf8", env: { ...process.env, ...env } });
-  assert.match(txt.stdout, /claude-opus-5-5 .* high estimado/);
-  assert.match(txt.stdout, /claude-sonnet-5-5 .* high medido/);
+  assert.match(txt.stdout, /claude-opus-5-6 .* high estimado/);
+  assert.match(txt.stdout, /claude-sonnet-5-6 .* high medido/);
   // y por esfuerzo pedido: low usa low (35.9), no el máximo; un esfuerzo sin medir se interpola (nunca salta al max)
   const q = py(`cfg = R.cargar_config()\nm = R.mapa_efforts(cfg, "sonnet")\nprint(json.dumps([R.calidad_en_effort(m, e, cfg["calidad"]["sonnet"]) for e in ("low", "medium", "high", "xhigh")]))`, { ...SUP, REPARTO_STATE: path.join(tmp, "estado"), TRAMA_MODELOS: arch({ version: 1 }) });
   assert.deepEqual(q.slice(0, 3), [35.9, 40.8, 46.8]);
@@ -620,7 +620,7 @@ test("caché real: coding y agentic son extras (Fable los trae), nunca la base",
 
 test("extrapolación con la pendiente relativa de otros modelos: nunca se estima por max; Opus 5.5 high ronda 46-52, Haiku medium interpola", () => {
   const ef = diagReal();
-  const o = ef["claude-opus-5-5"].efforts;
+  const o = ef["claude-opus-5-6"].efforts;
   assert.ok(o.high.usado >= 46 && o.high.usado <= 52, `Opus high ${o.high.usado}`);
   assert.ok(o.high.usado < 57.6 && o.high.estado === "estimado");
   const orden = ["low", "medium", "high", "xhigh", "max"].map((e) => o[e].usado);
@@ -640,12 +640,12 @@ test("extrapolación con la pendiente relativa de otros modelos: nunca se estima
 
 test("tabla del motor (páginas de AA, 2026-10-27): los 5.5 tienen sus cinco esfuerzos medidos y se rankean en high, no en max", () => {
   const ef = diagReal({ REPARTO_AA: REAL_DUENO, REPARTO_AA_SUPLEMENTO: SUPLEMENTO_MOTOR });
-  const o = ef["claude-opus-5-5"].efforts;
+  const o = ef["claude-opus-5-6"].efforts;
   assert.deepEqual(medidosDe(o), { low: 42.3, medium: 51.2, high: 53.6, xhigh: 56, max: 57.6 });
   assert.equal(o.high.fuente, "suplemento");
   assert.equal(o.max.fuente, "api", "max lo trae la API: manda la API");
-  assert.ok(ef["claude-opus-5-5"].calidad < 57.6, "se rankea en high, no por su max");
-  assert.deepEqual(medidosDe(ef["claude-sonnet-5-5"].efforts), { low: 35.9, medium: 40.8, high: 46.8, xhigh: 51.9, max: 56 });
+  assert.ok(ef["claude-opus-5-6"].calidad < 57.6, "se rankea en high, no por su max");
+  assert.deepEqual(medidosDe(ef["claude-sonnet-5-6"].efforts), { low: 35.9, medium: 40.8, high: 46.8, xhigh: 51.9, max: 56 });
   assert.deepEqual(medidosDe(ef["claude-haiku-5-5"].efforts), { low: 29.5, medium: 34.5, high: 37.8, xhigh: 41.2, max: 43.4 });
   assert.deepEqual(medidosDe(ef[ID("deepseek-v4.1-flash-free")].efforts), { max: 45.1 });
   // el costo es el de correr el índice completo, en la misma unidad para todos

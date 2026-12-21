@@ -81,9 +81,9 @@ const corridas = (modelo: string, tipo: string, n: number, ok: number, costo: st
 
 // --- la lógica pura -------------------------------------------------------------------------------------
 test("leerMedicion: lee por nombre de columna y las filas sin tipo no rompen", () => {
-  const filas = leerMedicion(HEADER + "2026-10-20T10:00:00+00:00\tr1\tproy\tclaude-sonnet-5-5\thigh\t0\t0\tfalse\t3\t5\t100\t0.25\t\t\t0\t\t\t\t\t\t\tfrontend\t1\t0\t\n" + "2026-10-21T10:00:00+00:00\tr2\tproy\tclaude-sonnet-5-5\thigh\t0\t0\tfalse\t3\t5\t100\t0.50\t\t\t0\t\t\t\t\t\t\t\t\n");
+  const filas = leerMedicion(HEADER + "2026-10-20T10:00:00+00:00\tr1\tproy\tclaude-sonnet-5-6\thigh\t0\t0\tfalse\t3\t5\t100\t0.25\t\t\t0\t\t\t\t\t\t\tfrontend\t1\t0\t\n" + "2026-10-21T10:00:00+00:00\tr2\tproy\tclaude-sonnet-5-6\thigh\t0\t0\tfalse\t3\t5\t100\t0.50\t\t\t0\t\t\t\t\t\t\t\t\n");
   assert.equal(filas.length, 2);
-  assert.equal(filas[0]!.modelo, "claude-sonnet-5-5");
+  assert.equal(filas[0]!.modelo, "claude-sonnet-5-6");
   assert.equal(filas[0]!.effort, "high");
   assert.equal(filas[0]!.tipo, "frontend");
   assert.equal(filas[0]!.costo, 0.25);
@@ -100,26 +100,26 @@ test("muestra: filtra por tipo x modelo x effort, por los 60 días y saca las de
   const filas = leerMedicion(
     readFileSync(
       medicion([
-        ...corridas("claude-sonnet-5-5", "frontend", 3, 3, "1.00", { effort: "high" }),
-        ...corridas("claude-sonnet-5-5", "frontend", 2, 2, "9.00", { effort: "low" }),
-        ...corridas("claude-sonnet-5-5", "frontend", 2, 2, "8.00", { effort: "high", leer: true }),
-        ...corridas("claude-sonnet-5-5", "lectura", 2, 2, "7.00", { effort: "high", leer: true }),
-        ...corridas("claude-sonnet-5-5", "frontend", 2, 2, "6.00", { effort: "high", fecha: "2026-07-01T10:00:00+00:00" }),
+        ...corridas("claude-sonnet-5-6", "frontend", 3, 3, "1.00", { effort: "high" }),
+        ...corridas("claude-sonnet-5-6", "frontend", 2, 2, "9.00", { effort: "low" }),
+        ...corridas("claude-sonnet-5-6", "frontend", 2, 2, "8.00", { effort: "high", leer: true }),
+        ...corridas("claude-sonnet-5-6", "lectura", 2, 2, "7.00", { effort: "high", leer: true }),
+        ...corridas("claude-sonnet-5-6", "frontend", 2, 2, "6.00", { effort: "high", fecha: "2026-07-01T10:00:00+00:00" }),
         ...corridas("claude-haiku-5-5", "frontend", 2, 2, "5.00", { effort: "high" }),
       ]),
       "utf8",
     ),
   );
-  const m = muestra(filas, { tipo: "frontend", modelo: "claude-sonnet-5-5", effort: "high" }, desde);
+  const m = muestra(filas, { tipo: "frontend", modelo: "claude-sonnet-5-6", effort: "high" }, desde);
   assert.equal(m.n, 3, "sólo las de frontend, effort high y sin --leer");
   assert.equal(m.usd, 3);
   assert.equal(m.dato, 3);
   assert.equal(m.ok, 3);
   // en lectura entra la de sólo lectura
-  const l = muestra(filas, { tipo: "lectura", modelo: "claude-sonnet-5-5", effort: "high" }, desde);
+  const l = muestra(filas, { tipo: "lectura", modelo: "claude-sonnet-5-6", effort: "high" }, desde);
   assert.equal(l.n, 2);
   // sin effort: cuenta el modelo entero
-  const s = muestra(filas, { tipo: "frontend", modelo: "claude-sonnet-5-5" }, desde);
+  const s = muestra(filas, { tipo: "frontend", modelo: "claude-sonnet-5-6" }, desde);
   assert.equal(s.n, 5);
 });
 
@@ -152,15 +152,15 @@ test("muestraModelo: el ancla (Opus) con su costo medio y su tasa de acierto", (
   const filas = leerMedicion(
     readFileSync(
       medicion([
-        ...corridas("claude-opus-5-5", "frontend", 10, 5, "4.00"),
-        ...corridas("claude-sonnet-5-5", "frontend", 10, 10, "1.00"),
-        ...corridas("claude-sonnet-5-5", "debug", 10, 0, "1.00"),
+        ...corridas("claude-opus-5-6", "frontend", 10, 5, "4.00"),
+        ...corridas("claude-sonnet-5-6", "frontend", 10, 10, "1.00"),
+        ...corridas("claude-sonnet-5-6", "debug", 10, 0, "1.00"),
       ]),
       "utf8",
     ),
   );
   const desde = "2026-08-27";
-  const ancla = muestraModelo(filas, ["claude-opus-5-5", "opus"], desde);
+  const ancla = muestraModelo(filas, ["claude-opus-5-6", "opus"], desde);
   assert.equal(costoMedio(ancla), 4);
   assert.equal(tasaOk(ancla), 0.5);
   assert.equal(usdPorExito(ancla), 8, "4 US$ por corrida ÷ la mitad de acierto");
@@ -195,41 +195,41 @@ const cand = (s: Sal, m: string) => s.candidatos.find((c) => c.modelo === m)!;
 
 /** La medición del caso: Opus de ancla (4 US$ por corrida, 50 % de acierto), Sonnet barato y con acierto, Haiku barato y flojo. */
 const MEDICION = medicion([
-  ...corridas("claude-opus-5-5", "codigo-acotado", 12, 6, "4.00"),
-  ...corridas("claude-sonnet-5-5", "codigo-acotado", 12, 12, "1.00"),
+  ...corridas("claude-opus-5-6", "codigo-acotado", 12, 6, "4.00"),
+  ...corridas("claude-sonnet-5-6", "codigo-acotado", 12, 12, "1.00"),
   ...corridas("claude-haiku-5-5", "codigo-acotado", 12, 1, "0.20"),
 ]);
 
 testPosix("reparto --tipo --json: cada candidato lleva su costo real y su US$ por éxito", () => {
   const s = correr("codigo-acotado", modelos({ perfil: "agresivo" }), MEDICION);
-  const sonnet = cand(s, "claude-sonnet-5-5");
+  const sonnet = cand(s, "claude-sonnet-5-6");
   assert.equal(sonnet.costo_real, 1);
   assert.equal(sonnet.usd_por_exito, 1, "1 US$ por corrida y 100 % de acierto");
   const haiku = cand(s, "claude-haiku-5-5");
   assert.ok(Math.abs((haiku.costo_real ?? 0) - 0.2) < 1e-9);
   assert.ok(Math.abs((haiku.usd_por_exito ?? 0) - 2.4) < 1e-9, "0,20 US$ por corrida ÷ 1 de 12 corridas sin retrabajo");
-  const opus = cand(s, "claude-opus-5-5");
+  const opus = cand(s, "claude-opus-5-6");
   assert.equal(opus.costo_real, 4);
   assert.equal(opus.usd_por_exito, 8, "4 US$ por corrida ÷ la mitad de acierto");
 });
 
 testPosix("perfil agresivo: ordena por el US$ por éxito medido (Sonnet le gana a Haiku, que sale más barato por corrida)", () => {
   const s = correr("codigo-acotado", modelos({ perfil: "agresivo" }), MEDICION);
-  assert.equal(s.modelo, "claude-sonnet-5-5", s.motivo);
+  assert.equal(s.modelo, "claude-sonnet-5-6", s.motivo);
   // con los pesos fijos ganaba Haiku (0,12 contra 0,35): el que gana es el más barato por éxito
-  assert.ok((cand(s, "claude-sonnet-5-5").usd_por_exito ?? Infinity) < (cand(s, "claude-haiku-5-5").usd_por_exito ?? Infinity));
+  assert.ok((cand(s, "claude-sonnet-5-6").usd_por_exito ?? Infinity) < (cand(s, "claude-haiku-5-5").usd_por_exito ?? Infinity));
   // el motivo lo dice
   assert.match(s.motivo, /Perfil agresivo: de los que pasan el piso de codigo-acotado, el más barato \(costo relativo [^)]+, medido, US\$ [^ ]+ por éxito\)/);
 });
 
 testPosix("sin dato suficiente: el costo real es la estimación con los pesos corregidos y no hay US$ por éxito", () => {
   // sólo 4 corridas de Sonnet: no hay costo medio medido (hacen falta 5) → se estima con el peso (0,29) por el Opus medido
-  const med = medicion([...corridas("claude-opus-5-5", "codigo-acotado", 12, 6, "4.00"), ...corridas("claude-sonnet-5-5", "codigo-acotado", 4, 4, "1.00")]);
+  const med = medicion([...corridas("claude-opus-5-6", "codigo-acotado", 12, 6, "4.00"), ...corridas("claude-sonnet-5-6", "codigo-acotado", 4, 4, "1.00")]);
   const s = correr("codigo-acotado", modelos({ perfil: "agresivo" }), med);
-  const sonnet = cand(s, "claude-sonnet-5-5");
+  const sonnet = cand(s, "claude-sonnet-5-6");
   assert.ok(Math.abs((sonnet.costo_real ?? 0) - 0.29 * 4) < 1e-9, "el peso corregido de Sonnet por el costo medido de Opus");
   assert.equal(sonnet.usd_por_exito, undefined, "sin 10 corridas con dato no hay US$ por éxito");
-  assert.equal(cand(s, "claude-opus-5-5").usd_por_exito, 8, "Opus sí tiene dato suficiente");
+  assert.equal(cand(s, "claude-opus-5-6").usd_por_exito, 8, "Opus sí tiene dato suficiente");
   // sin US$ por éxito, el reparto ordena como siempre (el más barato por los pesos)
   assert.equal(s.modelo, "claude-haiku-5-5", s.motivo);
 });

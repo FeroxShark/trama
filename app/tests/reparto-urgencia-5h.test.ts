@@ -49,7 +49,7 @@ function puntaje(u5: number, u7: number, h7: number, conAgy: boolean): number {
     },
   });
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  const c = (JSON.parse(r.stdout).candidatos as { modelo: string; puntaje: number | null }[]).find((x) => x.modelo === "claude-sonnet-5-5");
+  const c = (JSON.parse(r.stdout).candidatos as { modelo: string; puntaje: number | null }[]).find((x) => x.modelo === "claude-sonnet-5-6");
   assert.ok(c && typeof c.puntaje === "number", "Claude Sonnet es candidato");
   return c.puntaje;
 }

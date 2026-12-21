@@ -32,7 +32,7 @@ const QWEN = { id: "ollama:qwen3-coder:30b", nombre: "Qwen3 Coder 30B", url: "ht
 
 test("sin cambios no está sucio; sin archivo tampoco", () => {
   assert.equal(sucio(estado({}, false), borradorDe(estado({}, false))), false);
-  const e = estado({ lider: { modelo: "claude-opus-5-5", effort: "high" }, gemini: { cupo_max: 70 } });
+  const e = estado({ lider: { modelo: "claude-opus-5-6", effort: "high" }, gemini: { cupo_max: 70 } });
   assert.equal(sucio(e, borradorDe(e)), false);
   const c = configDe(borradorDe(estado()))!;
   assert.equal(c.avances_vivo, undefined);
@@ -42,7 +42,7 @@ test("sin cambios no está sucio; sin archivo tampoco", () => {
 });
 
 test("cambiar y volver a lo guardado deja de estar sucio", () => {
-  const e = estado({ lider: { modelo: "claude-opus-5-5", effort: "high" } });
+  const e = estado({ lider: { modelo: "claude-opus-5-6", effort: "high" } });
   const b = elegirEffortLider(borradorDe(e), "max");
   assert.equal(sucio(e, b), true);
   assert.equal(sucio(e, elegirEffortLider(b, "high")), false);
@@ -50,8 +50,8 @@ test("cambiar y volver a lo guardado deja de estar sucio", () => {
 
 test("elegir modelo: Claude lleva esfuerzo (el que tenía si sirve), Gemini y locales no; vacío = como hoy", () => {
   let b = borradorDe(estado({ locales: [QWEN] }));
-  b = elegirLider(b, "claude-sonnet-5-5");
-  assert.deepEqual(b.lider, { modelo: "claude-sonnet-5-5", effort: "high" });
+  b = elegirLider(b, "claude-sonnet-5-6");
+  assert.deepEqual(b.lider, { modelo: "claude-sonnet-5-6", effort: "high" });
   b = elegirEffortLider(b, "low");
   b = elegirLider(b, "claude-haiku-5-5");
   assert.deepEqual(b.lider, { modelo: "claude-haiku-5-5", effort: "low" });
@@ -65,17 +65,17 @@ test("elegir modelo: Claude lleva esfuerzo (el que tenía si sirve), Gemini y lo
 });
 
 test("un solo modelo para todo: el líder y los ocho tipos, de una", () => {
-  const b = todoEn(borradorDe(estado({ locales: [QWEN] })), "claude-sonnet-5-5");
-  assert.equal(b.lider?.modelo, "claude-sonnet-5-5");
+  const b = todoEn(borradorDe(estado({ locales: [QWEN] })), "claude-sonnet-5-6");
+  assert.equal(b.lider?.modelo, "claude-sonnet-5-6");
   assert.equal(Object.keys(b.workers).length, 8);
-  assert.equal(b.workers["mecanico"]?.modelo, "claude-sonnet-5-5");
+  assert.equal(b.workers["mecanico"]?.modelo, "claude-sonnet-5-6");
   const l = todoEn(borradorDe(estado({ locales: [QWEN] })), QWEN.id);
   assert.deepEqual(l.workers["debug"], { modelo: QWEN.id });
   assert.equal(configDe(l)!.workers["default"]!.modelo, QWEN.id);
 });
 
 test("Automático: sin la clave vale automático, apagar escribe fijo y los modelos de la tabla se conservan", () => {
-  const base = borradorDe(estado({ workers: { debug: { modelo: "claude-opus-5-5", effort: "high" } } }));
+  const base = borradorDe(estado({ workers: { debug: { modelo: "claude-opus-5-6", effort: "high" } } }));
   assert.equal(esAutomatico(base), true);
   const fijo = ponerAutomatico(base, false);
   assert.equal(fijo.reparto, "fijo");
@@ -83,12 +83,12 @@ test("Automático: sin la clave vale automático, apagar escribe fijo y los mode
   assert.deepEqual(configDe(fijo)!.reparto, "fijo");
   const otra = ponerAutomatico(fijo, true);
   assert.equal(otra.reparto, "auto");
-  assert.deepEqual(otra.workers["debug"], { modelo: "claude-opus-5-5", effort: "high" });
+  assert.deepEqual(otra.workers["debug"], { modelo: "claude-opus-5-6", effort: "high" });
   // Sin la clave y con "auto" dicen lo mismo: no es un cambio.
-  assert.equal(sucio(estado({ workers: { debug: { modelo: "claude-opus-5-5", effort: "high" } } }), otra), false);
+  assert.equal(sucio(estado({ workers: { debug: { modelo: "claude-opus-5-6", effort: "high" } } }), otra), false);
   assert.equal(sucio(estado({}), fijo), true);
   // Un solo modelo para todo es manual: apaga el automático.
-  assert.equal(todoEn(base, "claude-opus-5-5").reparto, "fijo");
+  assert.equal(todoEn(base, "claude-opus-5-6").reparto, "fijo");
 });
 
 test("modelos que no se usan: normaliza, no repite, tiene tope y quitar los saca", () => {
@@ -145,11 +145,11 @@ test("agregar un local: no repite, normaliza la dirección y aparece en las opci
 });
 
 test("quitar un local deja en 'como hoy' lo que lo usaba", () => {
-  let b = borradorDe(estado({ locales: [QWEN], lider: { modelo: QWEN.id }, workers: { mecanico: { modelo: QWEN.id }, debug: { modelo: "claude-opus-5-5", effort: "high" } } }));
+  let b = borradorDe(estado({ locales: [QWEN], lider: { modelo: QWEN.id }, workers: { mecanico: { modelo: QWEN.id }, debug: { modelo: "claude-opus-5-6", effort: "high" } } }));
   b = quitarLocal(b, QWEN.id);
   assert.equal(b.lider, undefined);
   assert.equal(b.workers["mecanico"], undefined);
-  assert.equal(b.workers["debug"]?.modelo, "claude-opus-5-5");
+  assert.equal(b.workers["debug"]?.modelo, "claude-opus-5-6");
   assert.equal(b.locales.length, 0);
   assert.ok(configDe(b));
 });
@@ -203,8 +203,8 @@ test("gemini.cupo_max de un archivo viejo se lee pero el borrador ya no lo lleva
 
 test("con qué corre cada tipo según el borrador", () => {
   const b = borradorDe(estado());
-  assert.deepEqual(efectivoBorrador(b, "debug"), { modelo: "claude-opus-5-5", effort: "xhigh" });
-  assert.deepEqual(efectivoBorrador(b, "codigo-multi"), { modelo: "claude-sonnet-5-5", effort: "high" });
+  assert.deepEqual(efectivoBorrador(b, "debug"), { modelo: "claude-opus-5-6", effort: "xhigh" });
+  assert.deepEqual(efectivoBorrador(b, "codigo-multi"), { modelo: "claude-sonnet-5-6", effort: "high" });
   assert.deepEqual(efectivoBorrador(b, "mecanico"), { modelo: "claude-haiku-5-5", effort: "xhigh" });
   const c = elegirWorker(b, "default", "gemini-4-hydrogen-low");
   assert.deepEqual(efectivoBorrador(c, "debug"), { modelo: "gemini-4-hydrogen-low" });

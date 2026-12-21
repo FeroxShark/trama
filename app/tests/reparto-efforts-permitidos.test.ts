@@ -25,7 +25,7 @@ const AA = arch({
   version: 1,
   fetched: "2026-10-25T08:00:00Z",
   modelos: [
-    ["Claude Opus 5.5 (Reasoning)", 65], ["Claude Sonnet 5.5", 55], ["Claude Haiku 5.5", 39],
+    ["Claude Opus 5.5 (Reasoning)", 65], ["Claude Sonnet 5.6", 55], ["Claude Haiku 5.5", 39],
   ].map(([name, intelligence]) => ({ name, slug: String(name).toLowerCase().replace(/[^a-z0-9.]+/g, "-"), creator: "x", intelligence, coding: null, agentic: null })),
 });
 
@@ -64,7 +64,7 @@ test("lista vacía: el modelo queda excluido y gana otro", () => {
 });
 
 test("la clave puede ser el id exacto", () => {
-  const r = elegir("codigo-multi", { excluir: ["opus", "haiku"], efforts_permitidos: { "claude-sonnet-5-5": ["max"] } });
+  const r = elegir("codigo-multi", { excluir: ["opus", "haiku"], efforts_permitidos: { "claude-sonnet-5-6": ["max"] } });
   assert.equal(r.effort, "max");
 });
 
@@ -129,18 +129,18 @@ testNativo("reparto elige Astra xhigh y descarta todos los esfuerzos de Terra co
 
 test("--tipo: el puntaje de Sonnet es el de high (50), no el del max (62) ni el 'mejor'; el mínimo 'sonnet' se mide al mismo esfuerzo", () => {
   const r = corrida(["--tipo", "codigo-multi", "--json"], { excluir: ["opus", "haiku"] });
-  const c = cand(r, "claude-sonnet-5-5");
+  const c = cand(r, "claude-sonnet-5-6");
   assert.equal(c.effort, "high");
   assert.equal(c.calidad, 50);
   assert.equal(c.calidad_mejor, 62, "el mejor sólo informa");
   const ca = corrida(["--tipo", "codigo-acotado", "--json"], { excluir: ["opus", "haiku"] });
-  assert.equal(cand(ca, "claude-sonnet-5-5").calidad, 46, "codigo-acotado va en medium");
-  assert.equal(cand(ca, "claude-sonnet-5-5").descartado_por, null, "medium contra el mínimo de Sonnet en medium");
+  assert.equal(cand(ca, "claude-sonnet-5-6").calidad, 46, "codigo-acotado va en medium");
+  assert.equal(cand(ca, "claude-sonnet-5-6").descartado_por, null, "medium contra el mínimo de Sonnet en medium");
 });
 
 test("efforts_permitidos cambia el puntaje al del esfuerzo que se usa: sólo low → 40, y ya no llega al mínimo de Sonnet", () => {
   const r = corrida(["--tipo", "codigo-multi", "--json"], { excluir: ["opus", "haiku"], efforts_permitidos: { sonnet: ["low"] } });
-  const c = cand(r, "claude-sonnet-5-5");
+  const c = cand(r, "claude-sonnet-5-6");
   assert.equal(c.effort, "low");
   assert.equal(c.calidad, 40);
   assert.match(c.descartado_por ?? "", /calidad 40 menor que la 50/);
@@ -149,8 +149,8 @@ test("efforts_permitidos cambia el puntaje al del esfuerzo que se usa: sólo low
 test("--tabla: calidad es la del esfuerzo que se usaría (high), con effort_usado; sólo [low, max] permitidos → el siguiente más alto (max)", () => {
   const filas = (mod: object) => Object.fromEntries((corrida(["--tabla", "--json"], mod).modelos as { id: string; calidad: number; effort_usado: string | null; calidad_por_effort: Record<string, number> }[]).map((m) => [m.id, m]));
   const t = filas({});
-  assert.deepEqual([t["claude-sonnet-5-5"].calidad, t["claude-sonnet-5-5"].effort_usado], [50, "high"]);
-  assert.deepEqual(t["claude-sonnet-5-5"].calidad_por_effort, { low: 40, medium: 46, high: 50, max: 62 });
+  assert.deepEqual([t["claude-sonnet-5-6"].calidad, t["claude-sonnet-5-6"].effort_usado], [50, "high"]);
+  assert.deepEqual(t["claude-sonnet-5-6"].calidad_por_effort, { low: 40, medium: 46, high: 50, max: 62 });
   const u = filas({ efforts_permitidos: { sonnet: ["low", "max"] } });
-  assert.deepEqual([u["claude-sonnet-5-5"].calidad, u["claude-sonnet-5-5"].effort_usado], [62, "max"]);
+  assert.deepEqual([u["claude-sonnet-5-6"].calidad, u["claude-sonnet-5-6"].effort_usado], [62, "max"]);
 });
