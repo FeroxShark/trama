@@ -18,10 +18,10 @@ function cssDe(dir: string): string[] {
 
 /** Las animaciones CSS infinitas que se permiten, por archivo y nombre del keyframe, con su motivo. */
 const PERMITIDAS: Record<string, string> = {
-  "index.css:ultra-color": "el chip de ultracode: se pausa sin foco ([data-sin-foco])",
-  "index.css:ultra-pixeles": "el chip de ultracode: se pausa sin foco ([data-sin-foco])",
+  "index.css:ultra-color": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
+  "index.css:ultra-pixeles": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
   "index.css:avz-va": "barra de avance sin porcentaje, mientras dura algo que se pidió; se pausa sin foco",
-  "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto",
+  "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto: sólo opacidad, la lleva el compositor (sin foco, pausarla no bajó ningún número: #2440)",
   "paneles/ramas-tarjetas.css:pn-gira": "aplicando ramas, mientras dura lo pedido",
   "paneles/contexto-panel.css:cp-au-gira": "revisando la auditoría, mientras dura lo pedido",
   "paneles/paneles.css:pn-brillo": "un panel cargando",
@@ -45,6 +45,18 @@ test("ninguna animación CSS infinita fuera de la lista (lo que corre sin fin lo
   const nuevas = halladas.filter((h) => !(h in PERMITIDAS));
   assert.deepEqual(nuevas, [], `animaciones CSS infinitas nuevas (moverlas con src/barra/latido.ts o sumarlas con su motivo): ${nuevas.join(", ")}`);
   assert.ok(halladas.length > 0, "el escaneo encontró las de la lista");
+});
+
+test("ultracode: sus animaciones infinitas van en escalones (hasta 30 por segundo) y se pausan sin foco", () => {
+  const css = readFileSync(path.join(src, "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const partes = [...css.matchAll(/animation\s*:\s*([^;}]+)[;}]/g)].flatMap((m) => m[1].split(",")).filter((x) => /\bultra-/.test(x));
+  assert.equal(partes.length, 2, "ultra-color y ultra-pixeles");
+  for (const x of partes) {
+    const [, seg, pasos] = /([\d.]+)s\s+steps\((\d+)\)/.exec(x) ?? [];
+    assert.ok(pasos, `sin escalones pide un cuadro por vblank: ${x.trim()}`);
+    assert.ok(Number(pasos) / Number(seg) <= 30, `${x.trim()}: ${Number(pasos) / Number(seg)} pasos/s`);
+  }
+  assert.match(css, /\[data-sin-foco\] :is\(\.esf-chip, \.menu\.esf-pop\)\[data-ultra\]::before\s*\{\s*animation-play-state: paused;/);
 });
 
 test("la pastilla de tareas de fondo gira con latido.ts, no con CSS", () => {
