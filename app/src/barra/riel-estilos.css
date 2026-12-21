@@ -147,8 +147,8 @@
   transition: background-color var(--t-snappy);
 }
 .perfil-op > svg:first-child {
-  margin-top: 0.125rem;
   color: var(--apagado);
+  font-size: var(--letra-4);
 }
 .perfil-op:hover:not(:disabled) {
   background: var(--capa-hover);
@@ -626,6 +626,13 @@
   min-width: 0;
   align-items: center;
   gap: var(--esp-1);
+}
+/* El aire de arriba es de la fila, no del título: adentro del título lo bajaba 2 px contra los controles. */
+.calientes > .tit-fila {
+  padding-top: var(--esp-1);
+}
+.calientes > .tit-fila > .cal-cab {
+  padding-top: 0;
 }
 .tit-fila > :first-child {
   flex: 1;

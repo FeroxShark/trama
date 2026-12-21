@@ -2584,6 +2584,7 @@ html[data-titulo-nativo] #root::after {
   transition:
     background-color 0.12s,
     color 0.12s;
+  align-content: center;
 }
 .op:is(:hover, :focus-visible),
 .op[data-resaltada] {
@@ -2796,6 +2797,17 @@ html[data-titulo-nativo] #root::after {
   margin: 0 0 var(--esp-2-5);
   padding-left: var(--esp-6);
   line-height: 1.65;
+}
+/* El número de una lista vive en su margen, y el hilo recorta lo que se sale: el margen crece con las cifras del número más largo
+   (`--cifras`, la pone `margenNumeros` en hilo/numeros-lista.ts cuando son tres o más), más el punto y el espacio. */
+ol[data-cifras][data-cifras] {
+  padding-left: max(var(--esp-6), calc((var(--cifras) + 1) * 1ch));
+}
+/* Un ícono al lado de un texto que puede ocupar varios renglones: mide lo que el primer renglón y el dibujo queda en su medio. El
+   renglón es el suyo: si el texto de al lado tiene otro tamaño de letra, el ícono lleva ese mismo `font-size` y `line-height`. */
+.ico-renglon {
+  flex: none;
+  height: 1lh;
 }
 :is(.yo, .el, .pregunta) ul {
   list-style: disc;
@@ -3695,6 +3707,7 @@ html[data-titulo-nativo] #root::after {
   border-radius: var(--radio-2);
   background: transparent;
   text-align: left;
+  align-content: center;
 }
 .cmd[aria-selected="true"] {
   background: var(--sup-2);
@@ -4238,6 +4251,7 @@ html[data-titulo-nativo] #root::after {
   grid-template-columns: 1fr auto;
   gap: var(--esp-1) var(--esp-5);
   margin: 0;
+  align-items: baseline;
 }
 .ctx-det dd {
   margin: 0;
@@ -6702,6 +6716,8 @@ summary.sis-div-t:hover,
   color: var(--texto-3);
   font-size: var(--letra-3);
   line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
 }
 /* "De pago" va con borde punteado y "Gratis" liso: se distinguen sin depender del color. */
 .oc-tag[data-tag="pago"] {

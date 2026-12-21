@@ -402,6 +402,8 @@
     min-width: 44px;
     min-height: 44px;
     max-width: 100%;
+    /* Lo que no es flex (un enlace, un `summary`) dejaba el texto pegado arriba de los 44 px. */
+    align-content: center;
   }
   .pn-ajustes button:not(.apoyo-pastilla) {
     white-space: normal;
@@ -592,7 +594,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-2) var(--esp-4);
-  min-height: 3rem;
+  /* Lo que mide con el control más alto (un botón o un campo): todas las filas iguales, tengan lo que tengan. */
+  min-height: calc(var(--alto-boton) + 2 * var(--esp-2) + 1px);
   padding: var(--esp-2) 0;
 }
 .aj-raiz .aj-cat .pn-sec .pn-dato:not(:has(.pn-que)) > .pn-dato-id {

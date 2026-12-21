@@ -1181,6 +1181,10 @@
   padding: var(--esp-3-5) 0;
   border-block: 1px solid var(--borde-1);
 }
+/* La línea de base de una pastilla es la de su ícono: al lado de un título va al medio. */
+.pn-h:has(> .apoyo-pastilla) {
+  align-items: center;
+}
 .pn-cifra .pn-h {
   margin-bottom: var(--esp-1);
 }
@@ -2922,6 +2926,7 @@
 /* Avanzado: su título (un botón que lo pliega, cerrado de entrada) y su explicación. */
 .cu-av-h {
   margin: 0;
+  align-items: center;
 }
 .cu-av-b {
   display: flex;
@@ -3906,6 +3911,7 @@
   justify-content: flex-end;
   align-items: center;
   gap: var(--esp-2);
+  min-height: var(--alto-boton);
 }
 .mdl-compactar-fila .pn-chips {
   margin-top: 0;

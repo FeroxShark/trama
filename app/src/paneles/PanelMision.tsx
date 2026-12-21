@@ -286,9 +286,9 @@ function escribirEspera(e: Espera): string {
 const ICONO_ESTADO = { espera: Hand, termino: CircleCheck, fallo: CircleAlert, reposo: Moon } as const;
 
 function IconoFranja({ tipo }: { tipo: EstadoMision["tipo"] }) {
-  if (tipo === "trabajando") return <Girando className="ms-franja-icono" size={18} strokeWidth={2} />;
+  if (tipo === "trabajando") return <Girando className="ms-franja-icono ico-renglon" size={18} strokeWidth={2} />;
   const Icono = ICONO_ESTADO[tipo];
-  return <Icono className="ms-franja-icono" size={18} strokeWidth={2} aria-hidden />;
+  return <Icono className="ms-franja-icono ico-renglon" size={18} strokeWidth={2} aria-hidden />;
 }
 
 function textoEstado(e: EstadoMision): string {

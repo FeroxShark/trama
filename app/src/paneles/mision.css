@@ -55,7 +55,8 @@
 }
 .ms-franja-icono {
   flex: none;
-  margin-top: 0.0625rem;
+  font-size: var(--letra-6);
+  line-height: 1.3;
 }
 .ms-franja-texto {
   display: flex;
@@ -132,7 +133,7 @@
 }
 .ms-bloque {
   position: relative;
-  padding: var(--esp-2) var(--esp-3) var(--esp-2-5);
+  padding: var(--esp-2) var(--esp-3);
   border: 1px solid var(--contorno-isla);
   border-radius: var(--r-md);
   background: var(--isla-relleno);
@@ -259,10 +260,12 @@
 }
 /* La tarea que se muestra se lee en hasta dos renglones; el ícono se alinea con el primero. */
 .ms-res-tarea {
-  align-items: flex-start;
+  align-items: baseline;
+  line-height: 1.35;
 }
 .ms-res-tarea > svg {
-  margin-top: 0.1875rem;
+  align-self: flex-start;
+  height: 1lh;
 }
 .ms-res-tarea .ms-res-texto {
   display: -webkit-box;
@@ -866,7 +869,7 @@
     padding-block: var(--esp-1-5);
   }
   .ms-bloque {
-    padding-block: var(--esp-1) var(--esp-1-5);
+    padding-block: var(--esp-1-5);
   }
   .ms-resumen .ms-sec {
     gap: var(--esp-1);

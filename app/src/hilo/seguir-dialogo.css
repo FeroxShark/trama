@@ -30,6 +30,7 @@
 
 /* La cabecera: el ícono en un recuadro celeste, el título y lo que va a pasar. */
 .seg-cab {
+  --seg-ico: 2rem;
   display: flex;
   align-items: flex-start;
   gap: var(--esp-3);
@@ -37,8 +38,8 @@
 .seg-ico {
   display: grid;
   flex: none;
-  width: 2rem;
-  height: 2rem;
+  width: var(--seg-ico);
+  height: var(--seg-ico);
   place-items: center;
   border-radius: var(--r-sm);
   background: var(--acento-tinte);
@@ -53,6 +54,10 @@
   font-size: var(--letra-7);
   font-weight: 600;
   line-height: 1.3;
+}
+/* El primer renglón del título va al medio del ícono. */
+.seg-ico + .seg-txt > .seg-t {
+  padding-top: calc((var(--seg-ico) - 1lh) / 2);
 }
 .seg-d {
   margin: var(--esp-1) 0 0;

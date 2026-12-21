@@ -15,6 +15,7 @@ import {
 } from "react";
 import { Check, Copy, FolderOpen, FolderX } from "lucide-react";
 import { copiarConAviso } from "../copiar";
+import { cifrasDe, cifrasDelMensaje, margenNumeros } from "./numeros-lista";
 import { fuente } from "../datos/fuente";
 import {
   resultadoCarpeta,
@@ -318,10 +319,10 @@ const Codigo = memo(function Codigo({
   );
 });
 
-function Items({ l, vivo, plat }: { l: Lista; vivo: boolean; plat: Plataforma }) {
+function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: Plataforma; cifras?: number }) {
   const L = l.tipo;
   return (
-    <L start={l.desde}>
+    <L start={l.desde} {...(L === "ol" ? margenNumeros(Math.max(cifras, cifrasDe(l))) : {})}>
       {l.items.map((x, k) => {
         const ultimo = vivo && k === l.items.length - 1;
         return (
@@ -347,7 +348,8 @@ function Items({ l, vivo, plat }: { l: Lista; vivo: boolean; plat: Plataforma })
   );
 }
 
-type PropsBloque = { b: Bloque; vivo: boolean };
+/** `cifras`: las del número más largo entre las listas del mensaje (`cifrasDelMensaje`); sólo la lleva lo que está suelto en él. */
+type PropsBloque = { b: Bloque; vivo: boolean; cifras?: number };
 
 /**
  * `bloques()` arma objetos nuevos en cada pasada (con el stream, una cada 50 ms): se compara lo
@@ -355,10 +357,11 @@ type PropsBloque = { b: Bloque; vivo: boolean };
  */
 const igual = (a: PropsBloque, b: PropsBloque) =>
   a.vivo === b.vivo &&
+  a.cifras === b.cifras &&
   a.b.tipo === b.b.tipo &&
   JSON.stringify(a.b) === JSON.stringify(b.b);
 
-const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
+const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
   const plat = usePlataformaChat();
   if (b.tipo === "p") return <p>{enLinea(b.texto, { vivo, plat })}</p>;
   if (b.tipo === "pre") return <Codigo texto={b.texto} lang={b.lang} />;
@@ -431,7 +434,7 @@ const Pieza = memo(function Pieza({ b, vivo }: PropsBloque) {
       </div>
     );
   }
-  return <Items l={b} vivo={vivo} plat={plat} />;
+  return <Items l={b} vivo={vivo} plat={plat} cifras={cifras} />;
 }, igual);
 
 type Props = {
@@ -458,11 +461,12 @@ export const Texto = memo(function Texto({
     () => bloques(texto, { vivo, terminal: propio }),
     [texto, vivo, propio],
   );
+  const cifras = useMemo(() => cifrasDelMensaje(bs), [bs]);
   const nombres = useNombresResueltos(texto, vivo || propio);
   return (
     <NombresResueltos.Provider value={nombres}>
       {bs.map((b, i) => (
-        <Pieza key={i} b={b} vivo={vivo && i === bs.length - 1} />
+        <Pieza key={i} b={b} vivo={vivo && i === bs.length - 1} cifras={b.tipo === "ol" ? cifras : undefined} />
       ))}
       {!propio && !vivo ? <TarjetasRuta texto={texto} /> : null}
     </NombresResueltos.Provider>

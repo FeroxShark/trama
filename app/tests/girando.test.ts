@@ -221,7 +221,7 @@ test("PanelMision e IndicadorMision: giran sólo cuando hay trabajo vivo, no si 
     renderToStaticMarkup(h(PanelMision, { lider: l, workers: hilos, hilos, carpeta: "atlas", slugs: {}, alCerrar: noop, alAbrirHilo: noop }));
 
   const htmlVivo = panelCon(lider({ ocupado: true }), [wVivo]);
-  assert.match(htmlVivo, /class="ui-girando ms-franja-icono gira-arco"/, "la franja en trabajando gira");
+  assert.match(htmlVivo, /class="ui-girando ms-franja-icono ico-renglon gira-arco"/, "la franja en trabajando gira");
   assert.match(htmlVivo, /<li class="ms-res-worker" data-s="trabajando">[\s\S]*?ui-girando gira-arco/, "el renglón del worker vivo gira");
 
   const htmlSoloCola = panelCon(lider({ ocupado: false }), [wCola]);

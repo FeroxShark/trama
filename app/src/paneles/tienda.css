@@ -282,6 +282,7 @@
   border-radius: var(--r-sm);
   background: var(--acento-tinte);
   color: var(--acento);
+  align-self: center;
 }
 .ti-cab {
   display: flex;
@@ -491,6 +492,9 @@
 }
 .ti-det .seg-cab {
   align-items: center;
+}
+.ti-det .seg-txt > .seg-t {
+  padding-top: 0;
 }
 .ti-det .seg-txt {
   flex: 1;

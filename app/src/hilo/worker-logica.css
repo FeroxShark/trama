@@ -167,7 +167,7 @@
 .wk-portada {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: baseline;
   gap: var(--esp-4);
 }
 .wk-reloj {

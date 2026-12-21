@@ -420,13 +420,15 @@
   flex: none;
   width: 1.125rem;
   height: 1.125rem;
-  margin-top: 0.0625rem;
+  margin-top: calc((1lh - 1.125rem) / 2);
   align-items: center;
   justify-content: center;
   border: 1.5px solid var(--borde-4);
   border-radius: var(--r-xs);
   background: var(--sup-0);
   color: transparent;
+  font-size: var(--letra-5);
+  line-height: 1.45;
 }
 .pd-paso input:checked + .pd-caja {
   border-color: var(--verde);

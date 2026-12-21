@@ -224,6 +224,7 @@
 .riel[data-celular] .tit-fila {
   min-height: var(--blanco-dedo);
   gap: 0;
+  padding-top: 0;
 }
 .riel[data-celular] :is(.cal-cab, .lp-cab) {
   padding: 0;

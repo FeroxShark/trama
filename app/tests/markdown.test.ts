@@ -4,6 +4,8 @@
 // todavía está llegando (`vivo`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { cifrasDe, cifrasDelMensaje, margenNumeros } from "../src/hilo/numeros-lista.ts";
 import { bloques, carpetaRelativa, esRuta, rutaCarpeta, sueltas, trozos, type Bloque } from "../src/hilo/markdown.ts";
 
 type Tabla = Extract<Bloque, { tipo: "tabla" }>;
@@ -390,4 +392,33 @@ test("lista: mientras llega, un código sin cerrar dentro de un ítem ya es cód
 test("carpetaRelativa: la carpeta que nombra el chat sin ruta entera se vuelve botón (con barra al final o ./); el texto común no", () => {
   for (const si of ["prompts/ficticios/", "fotos/ficticios/cafe-brunch/", "./fotos", "src\\hilo\\", "diseño/"]) assert.equal(carpetaRelativa(si), si, si);
   for (const no of ["and/or", "TCP/IP", "comfi-coffee.txt", "../afuera/", "a b/", "https://x.y/", "/abs/", "~/x/", "12/34/", ""]) assert.equal(carpetaRelativa(no), null, no);
+});
+
+const numerada = (desde: number, hasta: number, sangria = "") => Array.from({ length: hasta - desde + 1 }, (_, k) => `${sangria}${desde + k}. punto`).join("\n");
+
+test("lista numerada: el margen sale de las cifras del número más largo, también si empieza alto o está anidada", () => {
+  const cifras = (texto: string) => cifrasDe(bloques(texto)[0] as ListaB);
+  assert.equal(cifras(numerada(1, 9)), 1);
+  assert.equal(cifras(numerada(1, 99)), 2);
+  assert.equal(cifras(numerada(1, 132)), 3);
+  assert.equal(cifras(numerada(998, 999)), 3);
+  assert.equal(cifras(numerada(998, 1002)), 4);
+  assert.equal(cifras("- uno\n- dos"), 0);
+  const anidada = (bloques(`1. afuera\n${numerada(98, 101, "   ")}`)[0] as ListaB).items[0].sub!;
+  assert.equal(anidada.desde, 98);
+  assert.equal(cifrasDe(anidada), 3);
+});
+
+test("lista numerada: las de un mismo mensaje comparten el margen de la más larga", () => {
+  assert.equal(cifrasDelMensaje(bloques(`${numerada(1, 5)}\n\n**B**\n\n${numerada(95, 105)}\n\n- suelta`)), 3);
+  assert.equal(cifrasDelMensaje(bloques("sin listas")), 0);
+});
+
+test("lista numerada: hasta 99 queda el margen de siempre; desde 100 crece con la cuenta de cifras", () => {
+  assert.deepEqual(margenNumeros(2), {});
+  assert.deepEqual(margenNumeros(3), { "data-cifras": 3, style: { "--cifras": 3 } });
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+  assert.match(css, /ol\[data-cifras\]\[data-cifras\] \{\s*padding-left: max\(var\(--esp-6\), calc\(\(var\(--cifras\) \+ 1\) \* 1ch\)\);/);
+  const texto = readFileSync(new URL("../src/hilo/Texto.tsx", import.meta.url), "utf8");
+  assert.match(texto, /margenNumeros\(Math\.max\(cifras, cifrasDe\(l\)\)\)/);
 });

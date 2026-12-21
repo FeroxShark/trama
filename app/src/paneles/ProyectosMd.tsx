@@ -103,7 +103,7 @@ export function ArchivosMd({ estado }: { estado: EstadoMd }) {
 export function AvisoLargo({ caracteres, tope }: { caracteres: number; tope: number }) {
   return (
     <p className="pry-largo" role="status" data-largo>
-      <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+      <AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" />
       {tv("pry.md.larga", { n: num(caracteres), tope: num(tope) })}
     </p>
   );

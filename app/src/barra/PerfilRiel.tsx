@@ -156,7 +156,7 @@ export function PerfilRiel({ alAbrir }: { alAbrir?: () => void }) {
               const elegido = id === actual;
               return (
                 <button key={id} type="button" role="radio" aria-checked={elegido} className="perfil-op" data-perfil={id} disabled={guardando && !elegido} onClick={() => void elegir(id)}>
-                  <Ic size={16} strokeWidth={1.8} aria-hidden="true" />
+                  <Ic className="ico-renglon" size={16} strokeWidth={1.8} aria-hidden="true" />
                   <span className="perfil-op-t">
                     <b>{t(CLAVES[id].nombre)}</b>
                     <small>{t(CLAVES[id].que)}</small>

@@ -360,7 +360,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   return (
     <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
-        {compacta ? null : <CircleHelp className="tp-icono" size={18} strokeWidth={2} aria-hidden="true" />}
+        {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
         <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
           {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
         </h3>
@@ -568,7 +568,7 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
         <Fragment key={`${tanda.id}#${k}`}>
           <section className="pq-hilo isla" data-pregunta-hilo="" aria-label={tr("pregunta.titulo")}>
             <div className="pq-hilo-cab">
-              <CircleHelp className="tp-icono" size={17} strokeWidth={2} aria-hidden="true" />
+              <CircleHelp className="tp-icono ico-renglon" size={17} strokeWidth={2} aria-hidden="true" />
               <p className="pq-hilo-q">
                 <EnLinea texto={p.question} />
               </p>

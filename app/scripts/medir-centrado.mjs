@@ -27,7 +27,18 @@ import path from "node:path";
 const TOL = 1;
 
 /** Lo que queda corrido a propósito: `sel` es una expresión sobre «contenedor » contenido». */
-const EXPLICADOS = [];
+const EXPLICADOS = [
+  { sel: /cp-mapa > (button|div)\.cp-bq/, porque: "mapa de áreas: el nombre va abajo a la izquierda de su bloque y cada bloque mide lo que pesa" },
+  { sel: /df-f > span\.df-/, porque: "margen de un diff: el número va a la derecha y con el primer renglón de una línea cortada" },
+  { sel: /bandeja-proy/, tipo: "caja-v", porque: "la cuenta de avisos va montada en el borde de arriba del logo" },
+  { sel: /button\.wk-it/, tipo: "caja-v", porque: "deja 4 px abajo para la barra de tiempo del paso" },
+  { sel: /div\.mc-prov/, porque: "título de grupo: más cerca de su lista que de la de arriba" },
+  { sel: /lp-abrir|lp-chat|cal-wbtn/, tipo: "caja-v", porque: "dos renglones de distinto tamaño: el aire es igual, el interlineado de cada uno no (1,2 px)" },
+  { sel: /cp-w-btn/, tipo: "texto", porque: "dos columnas de dos pisos (nombre y estado, cifra y barra), cada una al medio de la fila" },
+  { sel: /footer\.pie/, tipo: "fila", porque: "el botón de Privado lleva un renglón más («te espera»); los íconos quedan a la misma altura" },
+  { sel: /span\.dw/, tipo: "ícono", porque: "con el motivo de la cola (tercer renglón) el ícono sigue flanqueando los dos primeros" },
+  { sel: /ms-resumen » section|cal-wlista » li|div\.conv » div\.sis|ol » li\.wk-li/, tipo: "alto", porque: "filas con más contenido (otro renglón, una barra, el nudo de un pensamiento)" },
+];
 
 const ANCHOS = {
   escritorio: { TAM: "1440 900", ESCALA: "1" },
@@ -132,6 +143,7 @@ function medidor(TOL) {
     }
 
     const esControl = control(e);
+    const deMenu = e.matches("[role=menuitem], [role=option]");
     if ((esControl || conCaja(s)) && r.height <= 64 && s.display !== "inline" && !e.matches("input, textarea, select, code, mark, td, th, tr, pre")) {
       const ps = piezas(e);
       if (ps.length && !seudo(e)) {
@@ -151,7 +163,7 @@ function medidor(TOL) {
         const mide = de === e ? s : /flex|grid/.test(ds.display) ? ds : null;
         const alMedio = (x) => (x.display.includes("flex") ? (x.flexDirection.startsWith("row") ? x.justifyContent : x.alignItems) === "center" : x.display.includes("grid") ? /center/.test(x.justifyItems + x.justifyContent) : x.textAlign === "center");
         const centra = ps.length === 1 && (mide ? alMedio(mide) : alMedio(s) && !s.display.includes("block"));
-        const ajustada = renglon && r.width <= 200 && Math.max(izq, der) <= Math.max(r.height * 0.6, 10);
+        const ajustada = !deMenu && renglon && r.width <= 200 && Math.max(izq, der) <= Math.max(r.height * 0.6, 10);
         if (!desborda && uno && (centra || ajustada) && izq >= 0 && der >= 0) {
           const dx = cx(u) - cx(r);
           if (Math.abs(dx) > TOL) anota("caja-h", e, queEs(ps[0]), dx, 0, e.textContent);
@@ -189,9 +201,10 @@ function medidor(TOL) {
         const bloque = h.texto ? h.r : une((DIBUJO.has(h.e.tagName) ? [] : piezas(h.e)).map((p) => p.r).concat([h.tx]));
         const dyBloque = cy(d.dib.r) - cy(bloque);
         // En una grilla el ícono puede ocupar todos los renglones: va al medio de lo que tiene al lado.
-        const alLado = hijos.filter((x) => x.tx && (x.r.left >= d.r.right - 1) === (h.r.left >= d.r.right - 1));
-        const dyTodo = s.display.includes("grid") ? cy(d.dib.r) - cy(une(alLado.map((x) => x.r))) : Infinity;
-        const dy = [dyRenglon, dyBloque, dyTodo].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+        const alLado = hijos.filter((x) => x.t && x !== d);
+        const dyTodo = s.display.includes("grid") ? cy(d.dib.r) - cy(une(alLado.map((x) => x.r).concat([h.r]))) : Infinity;
+        const dyOtros = hijos.filter((x) => x.t && x !== d).map((x) => cy(d.dib.r) - cy(x.t.r));
+        const dy = [dyRenglon, dyBloque, dyTodo, ...(s.display.includes("grid") ? dyOtros : [])].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
         if (Math.abs(dy) > TOL) anota("ícono", e, `${nombre(d.dib.e)} ~ ${h.texto ? "texto" : nombre(h.e)}`, 0, dy, e.textContent);
       }
       // Dos textos que se leen como el mismo renglón: comparten el centro o la línea de base.
@@ -206,7 +219,9 @@ function medidor(TOL) {
           const a = textos.slice(0, i).reverse().find((x) => (x.hijo ?? x.r) !== (b.hijo ?? b.r) && x.r.right <= b.r.left + 1 && Math.min(x.r.bottom, b.r.bottom) - Math.max(x.r.top, b.r.top) > Math.min(x.r.height, b.r.height) * 0.7);
           if (!a) continue;
           const dBase = base(b) - base(a), dCentro = cy(b.r) - cy(a.r);
-          const dy = Math.abs(dBase) < Math.abs(dCentro) ? dBase : dCentro;
+          // Un texto cortado en renglones va, entero, al medio del otro.
+          const entero = (x) => cy(x.hijo ? une(piezas(x.hijo).map((p) => p.r)) : x.r);
+          const dy = [dBase, dCentro, entero(b) - entero(a)].reduce((m, x) => (Math.abs(x) < Math.abs(m) ? x : m));
           if (Math.abs(dy) > TOL) anota("texto", e, `${a.n} | ${b.n}`, 0, dy, e.textContent);
         }
       }

@@ -16,7 +16,7 @@
 .mq-sw[aria-checked="true"] { border-color: var(--txt-1); }
 .mq-filas, .mq-equipos { display: grid; gap: var(--esp-2); margin: 0; padding: 0; list-style: none; }
 .mq-fila { display: grid; gap: var(--esp-1); padding: var(--esp-2); background: var(--sup-1); border-radius: var(--r-sm); }
-.mq-quitar { min-width: var(--alto-boton); min-height: var(--alto-boton); background: none; border: 0; color: var(--txt-2); cursor: pointer; }
+.mq-quitar { display: inline-grid; place-items: center; min-width: var(--alto-boton); min-height: var(--alto-boton); background: none; border: 0; color: var(--txt-2); cursor: pointer; }
 .mq-equipo { display: grid; grid-template-columns: 1fr auto; gap: var(--esp-1) var(--esp-2); align-items: center; padding: var(--esp-2); background: var(--sup-1); border-radius: var(--r-sm); }
 .mq-equipo[data-en-lista] { background: var(--sup-2); }
 .mq-equipo-txt { display: grid; min-width: 0; }

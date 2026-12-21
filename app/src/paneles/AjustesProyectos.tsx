@@ -443,10 +443,10 @@ function FilaNombre({ p, todos, abierto }: { p: ProyectoNombre; todos: readonly 
           </div>
           {motivoTexto ? (
             <p className="pry-err" role="alert">
-              <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {motivoTexto}
+              <AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" /> {motivoTexto}
             </p>
           ) : null}
-          {error ? <p className="pry-err" role="alert"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}</p> : null}
+          {error ? <p className="pry-err" role="alert"><AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}</p> : null}
           {r.ok && !igual ? <p className="pn-nota">{tv("pry.paAlias", { n: r.valor, p: p.nombre })}</p> : null}
         </form>
       ) : null}
@@ -517,7 +517,7 @@ function FilaLogo({ p }: { p: ProyectoNombre }) {
       ) : null}
       {error ? (
         <p className="pry-err" role="alert">
-          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}
+          <AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}
         </p>
       ) : null}
       {aviso ? (
@@ -587,7 +587,7 @@ function FilaInstrucciones({ p, estado: e, resultado, releer, abrir }: { p: Proy
           </Info>
         ) : null}
       </div>
-      {error ? <p className="pry-err" role="alert"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}</p> : null}
+      {error ? <p className="pry-err" role="alert"><AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(error)}</p> : null}
       {estado ? (
         <details className="pry-md-detalles">
           <summary className="pry-md-sum">{t("pry.md.detallesArchivos")}</summary>
@@ -617,7 +617,7 @@ function FilaInstrucciones({ p, estado: e, resultado, releer, abrir }: { p: Proy
       ) : null}
       {errorTarea ? (
         <p className="pry-err" role="alert">
-          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true"></AlertTriangle> {textoMain(errorTarea)}
+          <AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true"></AlertTriangle> {textoMain(errorTarea)}
         </p>
       ) : null}
       {estado && !estado.porUnificar && !estado.unificado && estado.archivos.every((f) => f.tipo === "falta") ? <p className="pn-nota">{t("pry.md.sinNada")}</p> : null}
@@ -632,7 +632,7 @@ function FilaInstrucciones({ p, estado: e, resultado, releer, abrir }: { p: Proy
           </p>
         ) : (
           <p className="pry-err" role="alert" data-resultado="error">
-            <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(resultado.error)}
+            <AlertTriangle className="ico-renglon" size={13} strokeWidth={2} aria-hidden="true" /> {textoMain(resultado.error)}
           </p>
         )
       ) : null}

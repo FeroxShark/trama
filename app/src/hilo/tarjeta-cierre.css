@@ -45,6 +45,7 @@
   font-size: var(--letra-lista);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  padding-top: calc((var(--alto-chip) - 1lh) / 2);
 }
 
 .cq-s {

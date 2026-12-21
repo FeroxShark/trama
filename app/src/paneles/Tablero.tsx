@@ -7,6 +7,7 @@
 // Se actualiza sola cuando el CLI reescribe `vista.json` (un item cargado por voz aparece solo).
 // Iniciar (el ▶ de una tarjeta, el botón del detalle, o marcar varias e "Iniciar N"): muestra a
 // quién va cada tarea y, al enviar, un líder de su proyecto las recibe y pasan a "en curso".
+import { margenNumeros } from "../hilo/numeros-lista";
 import {
   memo,
   useCallback,
@@ -764,7 +765,7 @@ function Confirmar({ grupos, elegidos, modelos, enviando, alElegir, alModelo, al
                 </div>
                 {cambia ? <span className="tb-ini-av">{t("tablero.ini.cambiaModelo")}</span> : null}
               </div>
-              <ol data-una={g.items.length === 1 ? "" : undefined}>
+              <ol data-una={g.items.length === 1 ? "" : undefined} {...margenNumeros(String(g.items.length).length)}>
                 {g.items.map((i) => (
                   <li key={i.id}>
                     <span className="tb-id">{etiqueta(i)}</span> {i.titulo}

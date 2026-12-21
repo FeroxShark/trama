@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { cifrasDe, margenNumeros } from "../hilo/numeros-lista";
 import { ArrowUp, Clock, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
 import type { Comando } from "../../electron/lider-arma.ts";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
@@ -89,7 +90,7 @@ function pieza(b: Bloque, vivo: boolean): ReactNode {
     case "ul":
     case "ol": {
       const Lista = b.tipo;
-      return <Lista start={b.desde}>{b.items.map((x, i) => <li key={i}>
+      return <Lista start={b.desde} {...margenNumeros(cifrasDe(b))}>{b.items.map((x, i) => <li key={i}>
         {x.hecho !== undefined && <input type="checkbox" checked={x.hecho} disabled aria-label={x.texto} />}
         {linea(x.texto)}{x.bloques && piezas(x.bloques)}{x.sub && pieza(x.sub, vivo)}
       </li>)}</Lista>;
