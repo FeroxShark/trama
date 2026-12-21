@@ -1,0 +1,251 @@
+// Pedidos de sudo de un líder: el líder pide correr un comando con sudo, la persona lo ve (cambia el comando si quiere) y aprueba con
+// su clave o rechaza. Puro (la guardia, el ejecutor, la auditoría, las máquinas y el reloj se inyectan; el vencimiento usa setTimeout):
+// lo prueba tests/sudo-pedidos.test.ts. Forma igual a preguntas-chat.ts.
+//
+// Reglas: la guardia de destructive-guard corre antes de crear la tarjeta y de nuevo sobre el texto editado. Un solo uso: lo que
+// resuelve (ejecutar, rechazar, vencer) cierra el pedido. La clave sólo viaja por stdin (`correrSudo`), nunca en argv ni en env, y
+// no se guarda: ni la auditoría, ni la vista, ni el resultado la llevan. Lo único que va a disco es la auditoría JSONL.
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { configTrama, estadoHilos } from "./rutas.ts";
+
+export type Maquina = { host?: string };
+export type Maquinas = Record<string, Maquina>;
+
+/** Lo que devuelve el ejecutor (un sudo que terminó, o que no se pudo lanzar: `error`). */
+export type Salida = { codigo: number; salida: string; stderr: string; error?: string };
+export type Ejecutor = (maquina: string, comando: string, clave: string) => Promise<Salida>;
+/** La guardia: el motivo si bloquea, `null` si el comando pasa. */
+export type Guardia = (comando: string) => Promise<string | null> | string | null;
+export type Registro = { id: string; lider: string; maquina: string; comandoPedido: string; comandoFinal: string; editado: boolean; estado: string; codigo: number | null; ts: number };
+
+/** Lo que el líder recibe cuando su pedido termina (una sola vez). */
+export type ResultadoSudo =
+  | { estado: "ejecutado"; salida: string; codigo: number; editado: boolean }
+  | { estado: "rechazado" }
+  | { estado: "vencido" }
+  | { estado: "bloqueado"; motivo: string }
+  | { estado: "error"; motivo: string };
+
+/** Lo que devuelve aprobar(): o el resultado final, o un error (el pedido sigue pendiente salvo que diga lo contrario). */
+export type ResultadoAprobar = ResultadoSudo | { error: "clave_incorrecta" | "no pendiente" | "en curso" | "vacío" | string };
+
+export type PedidoSudoVista = { id: string; lider: string; maquina: string; comando: string; motivo: string; creado: number; vence: number; error?: string };
+
+type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean };
+
+/** Frases con las que sudo -S avisa de clave mal (en stderr, con código distinto de 0). */
+const CLAVE_MAL = /incorrect password|Sorry, try again|no password was provided/i;
+
+/** Comillas POSIX seguras para pasar un comando a `sh -c` en el otro lado de ssh. */
+export const citado = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+const HOST_OK = /^[A-Za-z0-9][\w.@:-]*$/;
+
+/** Las máquinas de `~/.config/trama/maquinas-sudo.json`; sin archivo (o roto) valen los defaults. Un host raro se tira. */
+export const MAQUINAS_DEFAULT: Maquinas = { local: {}, laptop: { host: "100.77.225.62" }, servidor: { host: "servidor" } };
+export function leerMaquinas(ruta = path.join(configTrama(), "maquinas-sudo.json")): Maquinas {
+  let j: unknown;
+  try {
+    j = JSON.parse(readFileSync(ruta, "utf8"));
+  } catch {
+    return { ...MAQUINAS_DEFAULT };
+  }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return { ...MAQUINAS_DEFAULT };
+  const r: Maquinas = {};
+  for (const [nombre, v] of Object.entries(j as Record<string, unknown>)) {
+    if (!/^[\w-]+$/.test(nombre) || !v || typeof v !== "object") continue;
+    const host = (v as { host?: unknown }).host;
+    if (host === undefined) r[nombre] = {};
+    else if (typeof host === "string" && HOST_OK.test(host)) r[nombre] = { host };
+  }
+  return Object.keys(r).length ? r : { ...MAQUINAS_DEFAULT };
+}
+
+/**
+ * El ejecutor real. `local`: `sudo -S -k -p "" -- sh -c <comando>`; otra máquina: lo mismo por ssh con BatchMode. La clave va sólo
+ * por stdin (+ salto de línea) y se cierra stdin. En Windows no hay `local` (no se ejecuta sudo ahí).
+ */
+export function correrSudo(maquinas: Maquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform } = {}): Ejecutor {
+  const plat = bins.plataforma ?? process.platform;
+  return (maquina, comando, clave) => {
+    const m = maquinas[maquina];
+    if (!m) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "maquina desconocida" });
+    if (!m.host && plat === "win32") return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "no disponible" });
+    const [bin, args] = m.host
+      ? [bins.ssh ?? "ssh", ["-T", "-o", "BatchMode=yes", m.host, `sudo -S -k -p "" -- sh -c ${citado(comando)}`]]
+      : [bins.sudo ?? "sudo", ["-S", "-k", "-p", "", "--", "sh", "-c", comando]];
+    return new Promise<Salida>((resolver) => {
+      let salida = "";
+      let stderr = "";
+      let hecho = false;
+      const fin = (r: Salida) => {
+        if (!hecho) resolver(r);
+        hecho = true;
+      };
+      const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      p.stdout.setEncoding("utf8").on("data", (d: string) => (salida += d));
+      p.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+      p.on("error", (e) => fin({ codigo: -1, salida, stderr: e.message }));
+      p.on("close", (codigo) => fin({ codigo: codigo ?? -1, salida, stderr }));
+      p.stdin.on("error", () => {});
+      p.stdin.end(clave + "\n");
+      clave = "";
+    });
+  };
+}
+
+/** La guardia de destructive-guard: corre el hook (motor/hooks/destructive-guard.mjs) con el comando por stdin; exit 2 = bloquea. */
+export function guardiaDestructiva(hook = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "motor", "hooks", "destructive-guard.mjs"), env: NodeJS.ProcessEnv = process.env): Guardia {
+  return (comando) =>
+    new Promise((resolver) => {
+      const p = spawn(process.execPath, [hook], { windowsHide: true, env, stdio: ["pipe", "pipe", "pipe"] });
+      let err = "";
+      p.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
+      p.stdout.resume();
+      p.on("error", () => resolver(null));
+      p.on("close", (codigo) => resolver(codigo === 2 ? err.trim() || "bloqueado por destructive-guard" : null));
+      p.stdin.on("error", () => {});
+      p.stdin.end(JSON.stringify({ tool_name: "Bash", tool_input: { command: comando } }));
+    });
+}
+
+/** La auditoría en disco (JSONL, en el directorio de estado de la app). Sin clave, nunca. */
+export function auditorEnDisco(ruta = path.join(estadoHilos(), "sudo-auditoria.jsonl")): (r: Registro) => void {
+  return (r) => {
+    try {
+      mkdirSync(path.dirname(ruta), { recursive: true });
+      appendFileSync(ruta, JSON.stringify(r) + "\n", "utf8");
+    } catch {
+      // la auditoría no puede tirar el pedido: si falla, se sigue
+    }
+  };
+}
+
+export type DepSudo = {
+  ahora: () => number;
+  correr: Ejecutor;
+  auditar: (r: Registro) => void;
+  guardia: Guardia;
+  maquinas: Maquinas;
+  venceMs?: number;
+};
+
+export function crearSudoPedidos(d: DepSudo) {
+  const venceMs = d.venceMs ?? 10 * 60_000;
+  const pendientes_ = new Map<string, Pendiente>();
+  const oyentes = new Set<(v: PedidoSudoVista[]) => void>();
+
+  const vista = (p: Pendiente): PedidoSudoVista => ({ id: p.id, lider: p.lider, maquina: p.maquina, comando: p.comando, motivo: p.motivo, creado: p.creado, vence: p.vence, ...(p.error ? { error: p.error } : {}) });
+  const avisar = () => {
+    const v = pendientes();
+    for (const cb of oyentes) cb(v);
+  };
+  const auditar = (p: Pendiente, estado: string, comandoFinal: string, codigo: number | null) =>
+    d.auditar({ id: p.id, lider: p.lider, maquina: p.maquina, comandoPedido: p.comandoPedido, comandoFinal, editado: comandoFinal !== p.comandoPedido, estado, codigo, ts: d.ahora() });
+  /** Cierra el pedido con su resultado: se saca de pendientes, se audita y se libera la promesa (una sola vez). */
+  const cerrar = (p: Pendiente, r: ResultadoSudo, estado: string, codigo: number | null = null, comandoFinal = p.comandoPedido) => {
+    clearTimeout(p.timer);
+    pendientes_.delete(p.id);
+    auditar(p, estado, comandoFinal, codigo);
+    p.resolver(r);
+    avisar();
+  };
+  const vencer = (p: Pendiente) => {
+    if (p.enCurso || !pendientes_.has(p.id)) return;
+    cerrar(p, { estado: "vencido" }, "vencido");
+  };
+
+  function pendientes(): PedidoSudoVista[] {
+    return [...pendientes_.values()].map(vista);
+  }
+
+  return {
+    /** Un líder pide correr `comando` con sudo en `maquina`. Resuelve cuando el pedido termina (una sola vez). */
+    pedir(p: { lider: string; comando: string; motivo: string; maquina: string }): Promise<ResultadoSudo> {
+      return (async (): Promise<ResultadoSudo> => {
+        const motivoBloqueo = await d.guardia(p.comando);
+        if (motivoBloqueo) return { estado: "bloqueado", motivo: motivoBloqueo };
+        if (!Object.hasOwn(d.maquinas, p.maquina)) return { estado: "error", motivo: `máquina desconocida: ${p.maquina}` };
+        const creado = d.ahora();
+        const id = randomUUID();
+        return new Promise<ResultadoSudo>((resolver) => {
+          const pend: Pendiente = {
+            id,
+            lider: p.lider,
+            maquina: p.maquina,
+            comando: p.comando,
+            comandoPedido: p.comando,
+            motivo: p.motivo,
+            creado,
+            vence: creado + venceMs,
+            resolver,
+            enCurso: false,
+            timer: setTimeout(() => vencer(pend), venceMs),
+          };
+          pendientes_.set(id, pend);
+          avisar();
+        });
+      })();
+    },
+
+    pendientes,
+
+    /** La persona aprueba (con el comando como lo dejó, o editado) y pone su clave. Un error con clave mal deja el pedido pendiente. */
+    async aprobar(id: string, comandoFinal: string, clave: string): Promise<ResultadoAprobar> {
+      const p = pendientes_.get(id);
+      if (!p) return { error: "no pendiente" };
+      if (p.enCurso) return { error: "en curso" };
+      const final = comandoFinal.trim();
+      if (!final) return { error: "vacío" };
+      const motivoBloqueo = await d.guardia(final);
+      if (motivoBloqueo) {
+        p.error = "bloqueado: " + motivoBloqueo;
+        avisar();
+        return { estado: "bloqueado", motivo: motivoBloqueo };
+      }
+      p.enCurso = true;
+      p.error = undefined;
+      const r = await d.correr(p.maquina, final, clave);
+      clave = "";
+      p.enCurso = false;
+      if (r.error) {
+        // No se llegó a correr (Windows sin `local`, o un lanzamiento que falló): el pedido sigue pendiente.
+        p.error = r.error;
+        avisar();
+        return { error: r.error };
+      }
+      if (r.codigo !== 0 && CLAVE_MAL.test(r.stderr)) {
+        p.error = "clave_incorrecta";
+        auditar(p, "clave_incorrecta", final, r.codigo);
+        avisar();
+        // Si el plazo venció mientras corría el intento, se cierra ahora. Sin reintento automático.
+        if (d.ahora() >= p.vence) vencer(p);
+        return { error: "clave_incorrecta" };
+      }
+      const res: ResultadoSudo = { estado: "ejecutado", salida: r.salida, codigo: r.codigo, editado: final !== p.comandoPedido };
+      cerrar(p, res, "ejecutado", r.codigo, final);
+      return res;
+    },
+
+    /** La persona rechaza: el pedido se cierra y el líder recibe `rechazado`. */
+    rechazar(id: string): { ok: true } | { error: "no pendiente" | "en curso" } {
+      const p = pendientes_.get(id);
+      if (!p) return { error: "no pendiente" };
+      if (p.enCurso) return { error: "en curso" };
+      cerrar(p, { estado: "rechazado" }, "rechazado");
+      return { ok: true };
+    },
+
+    /** Cada cambio de la lista de pendientes (para la ventana). Devuelve cómo dejar de escuchar. */
+    alCambiar(cb: (v: PedidoSudoVista[]) => void): () => void {
+      oyentes.add(cb);
+      return () => oyentes.delete(cb);
+    },
+  };
+}
+
+export type SudoPedidos = ReturnType<typeof crearSudoPedidos>;

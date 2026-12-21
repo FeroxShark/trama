@@ -1,0 +1,166 @@
+// electron/sudo-pedidos.ts (puro): el pedido de un líder, la aprobación con el comando editado, la clave mal (un solo intento y sigue
+// pendiente), rechazo y vencimiento, que la clave no quede en ningún lado, y que destructive-guard frene antes de la tarjeta.
+// El sudo real se reemplaza por uno falso (un script en un tmpdir); el reloj del vencimiento es mock.timers, nunca un sleep.
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { citado, correrSudo, crearSudoPedidos, guardiaDestructiva, type Registro } from "../electron/sudo-pedidos.ts";
+
+const CLAVE = "clave-prueba-XYZ";
+const MAQUINAS = { local: {}, laptop: { host: "100.77.225.62" } };
+const VENCE = 10 * 60_000;
+
+const casa = mkdtempSync(path.join(tmpdir(), "trama-sudo-"));
+after(() => rmSync(casa, { recursive: true, force: true }));
+
+/** Un sudo falso: guarda argv y env, cuenta intentos, lee la clave por stdin y sólo ejecuta si es la de prueba. */
+function sudoFalso(nombre: string): string {
+  const dir = path.join(casa, nombre);
+  mkdirSync(dir);
+  const bin = path.join(dir, "sudo");
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+D='${dir}'
+printf '%s\\n' "$@" > "$D/argv"
+env > "$D/env"
+echo x >> "$D/intentos"
+read -r pw
+if [ "$pw" != "${CLAVE}" ]; then echo "Sorry, try again." >&2; echo "sudo: 1 incorrect password attempt" >&2; exit 1; fi
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+`,
+  );
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+const leer = (dir: string, f: string) => (existsSync(path.join(dir, f)) ? readFileSync(path.join(dir, f), "utf8") : "");
+
+async function tick() {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+}
+
+function armar(over: Partial<Parameters<typeof crearSudoPedidos>[0]> = {}, sudo?: string) {
+  const audit: Registro[] = [];
+  const llamadas: { maquina: string; comando: string }[] = [];
+  let ahora = 1_000_000;
+  const correr = sudo ? correrSudo(MAQUINAS, { sudo, plataforma: "linux" }) : async (maquina: string, comando: string) => (llamadas.push({ maquina, comando }), { codigo: 0, salida: "ok\n", stderr: "" });
+  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, maquinas: MAQUINAS, ...over });
+  return { d, audit, llamadas, avanzar: (ms: number) => (ahora += ms) };
+}
+
+test("(a) aprobar con el comando editado corre el texto editado: salida, código y editado:true", async () => {
+  const sudo = sudoFalso("a");
+  const { d, audit } = armar({}, sudo);
+  const pedido = d.pedir({ lider: "L1", comando: "echo original", motivo: "prueba", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  assert.equal(p.comando, "echo original");
+  const r = await d.aprobar(p.id, "echo editado-ok", CLAVE);
+  assert.deepEqual(r, { estado: "ejecutado", salida: "editado-ok\n", codigo: 0, editado: true });
+  assert.deepEqual(await pedido, r);
+  assert.equal(d.pendientes().length, 0);
+  assert.equal(audit.at(-1)?.estado, "ejecutado");
+  assert.equal(audit.at(-1)?.editado, true);
+  assert.equal(audit.at(-1)?.comandoFinal, "echo editado-ok");
+  assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\nsh\n-c\necho editado-ok$/m);
+});
+
+test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", async () => {
+  const sudo = sudoFalso("b");
+  const { d } = armar({}, sudo);
+  const pedido = d.pedir({ lider: "L1", comando: "whoami", motivo: "prueba", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  const r = await d.aprobar(p.id, "whoami", "clave-mal");
+  assert.deepEqual(r, { error: "clave_incorrecta" });
+  assert.equal(leer(path.join(casa, "b"), "intentos").split("\n").filter(Boolean).length, 1, "un solo intento, sin reintento automático");
+  const vista = d.pendientes();
+  assert.equal(vista.length, 1);
+  assert.equal(vista[0].error, "clave_incorrecta");
+  // sigue pendiente: se puede rechazar y el líder recibe rechazado
+  assert.deepEqual(d.rechazar(p.id), { ok: true });
+  assert.deepEqual(await pedido, { estado: "rechazado" });
+});
+
+test("(c) rechazar → rechazado; vencer (reloj inyectado) → vencido; aprobar un id resuelto da error", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { d, avanzar } = armar({});
+  const uno = d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  await tick();
+  const [a] = d.pendientes();
+  assert.deepEqual(d.rechazar(a.id), { ok: true });
+  assert.deepEqual(await uno, { estado: "rechazado" });
+  assert.deepEqual(await d.aprobar(a.id, "ls", CLAVE), { error: "no pendiente" });
+
+  const dos = d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  await tick();
+  const [b] = d.pendientes();
+  assert.equal(b.vence - b.creado, VENCE);
+  avanzar(VENCE - 1);
+  t.mock.timers.tick(VENCE - 1);
+  await tick();
+  assert.equal(d.pendientes().length, 1, "todavía no venció");
+  avanzar(1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await dos, { estado: "vencido" });
+  assert.equal(d.pendientes().length, 0);
+  assert.deepEqual(await d.aprobar(b.id, "ls", CLAVE), { error: "no pendiente" });
+});
+
+test("(d) la clave no aparece en auditoría, pendientes, resultado, argv/env del spawn ni en console.*", async (t) => {
+  const logs: string[] = [];
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) t.mock.method(console, m, (...a: unknown[]) => void logs.push(a.map(String).join(" ")));
+  const sudo = sudoFalso("d");
+  const { d, audit } = armar({}, sudo);
+  const pedido = d.pedir({ lider: "L1", comando: "id -u", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  // primero una clave mal (queda en error), después la buena
+  await d.aprobar(p.id, "id -u", "otra");
+  const r = await d.aprobar(p.id, "id -u", CLAVE);
+  const resultado = await pedido;
+  assert.deepEqual(r, resultado);
+  const todo = [JSON.stringify(audit), JSON.stringify(d.pendientes()), JSON.stringify(r), JSON.stringify(resultado), logs.join("\n"), leer(path.join(casa, "d"), "argv"), leer(path.join(casa, "d"), "env")];
+  for (const x of todo) assert.ok(!x.includes(CLAVE), "la clave apareció en algún lado");
+  assert.ok(audit.length >= 2 && audit.every((x) => !("clave" in x)));
+});
+
+test("(e) destructive-guard bloquea «rm -rf /» antes de la tarjeta, y no se ejecuta nada", async () => {
+  const hook = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "destructive-guard.mjs");
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "config"), TRAMA_GUARD_CONFIG: path.join(casa, "sin-guard.json") };
+  let corridas = 0;
+  const { d, audit } = armar({ guardia: guardiaDestructiva(hook, env), correr: async () => (corridas++, { codigo: 0, salida: "", stderr: "" }) });
+  const r = await d.pedir({ lider: "L1", comando: "rm -rf /", motivo: "m", maquina: "local" });
+  assert.equal(r.estado, "bloqueado");
+  assert.equal(d.pendientes().length, 0, "no hay tarjeta");
+  assert.equal(corridas, 0);
+  assert.equal(audit.length, 0);
+});
+
+test("(f) la guardia corre de nuevo sobre el texto editado: bloquea y el pedido sigue pendiente", async () => {
+  const hook = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "destructive-guard.mjs");
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "config"), TRAMA_GUARD_CONFIG: path.join(casa, "sin-guard.json") };
+  const { d } = armar({ guardia: guardiaDestructiva(hook, env) });
+  const pedido = d.pedir({ lider: "L1", comando: "echo hola", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = await waitPend(d);
+  const r = await d.aprobar(p.id, "rm -rf /", CLAVE);
+  assert.equal(r.estado, "bloqueado");
+  assert.equal(d.pendientes().length, 1);
+  d.rechazar(p.id);
+  await pedido;
+});
+
+async function waitPend(d: { pendientes: () => { id: string }[] }) {
+  for (let i = 0; i < 400 && !d.pendientes().length; i++) await new Promise((r) => setTimeout(r, 10));
+  return d.pendientes() as { id: string }[];
+}
+
+test("citado POSIX: el comando llega intacto al otro lado de ssh", () => {
+  assert.equal(citado("echo 'hola'"), "'echo '\\''hola'\\'''");
+});
