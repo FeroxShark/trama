@@ -5,6 +5,10 @@
 //
 // Las rutas son las de app/electron/rutas.ts en win32 (%LOCALAPPDATA%\trama\…) y windows/src/nativo.js (rutasNativas).
 
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { crearLimpieza } = require("./limpieza");
 const { ENTRADAS } = require("./manifiesto");
 
 // OJO con %APPDATA%\\Trama: es la carpeta de la Trama nativa vieja (su cuentas.json y cuentas\\, que `cuentas importar-perfiles` sólo lee y
@@ -43,7 +47,9 @@ const ENTRADAS_NATIVO = [
     tipo: "carpeta",
     ruta: "%USERPROFILE%\\.claude\\skills\\trama-orquestar",
     que: "La skill «trama-orquestar» de Claude Code (copiada por Trama)",
-    quitar: "seguro",
+    // La limpieza genérica nunca debe borrar esta carpeta por el nombre solo.
+    quitar: "nunca",
+    revisar: revisarSkill,
   }),
   nativa("win-nativo-estado", {
     tipo: "carpeta",
@@ -68,9 +74,127 @@ const ENTRADAS_NATIVO = [
     grupo: "sistema",
     tipo: "compartido",
     ruta: "%USERPROFILE%\\.claude\\settings.json",
-    que: "Los hooks de Trama en ~/.claude/settings.json (destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos y nota antes de compactar; sacalos a mano si ya no usás Trama)",
+    que: "Los hooks de Trama en la configuración de Claude Code",
     quitar: "nunca",
+    revisar: revisarHooks,
   }),
 ];
 
-module.exports = { ENTRADAS_NATIVO };
+async function revisarSkill(win, ruta, quitar) {
+  const tipo = await win.tipo(ruta);
+  if (!tipo) return "ausente";
+  if (tipo !== "carpeta" || (await win.tipo(path.join(ruta, ".de-trama"))) !== "archivo") return "ajeno";
+  if (!quitar) return "presente";
+  await win.borrar(ruta);
+  return "quitado";
+}
+
+// El instalador usa node.exe y la ruta absoluta del script, con / y comillas si hay espacios.
+// Comparar argumentos enteros evita confundir un homónimo o una mención de la ruta con un hook.
+function comandoTrama(hook, raiz) {
+  if (typeof hook?.command !== "string" || (hook.type && hook.type !== "command")) return null;
+  const partes = /^(?:"([^"]+)"|(\S+))\s+(?:"([^"]+)"|(\S+))(?:\s+(.+))?$/.exec(hook.command.trim());
+  if (!partes) return null;
+  const normalizar = (ruta) => path.win32.normalize(ruta).toLowerCase();
+  const node = normalizar(partes[1] || partes[2]);
+  if (node !== "node" && node !== "node.exe" && node !== normalizar(path.win32.join(raiz, "node", "node.exe"))) return null;
+  const script = normalizar(partes[3] || partes[4]);
+  if (path.win32.dirname(script) !== normalizar(path.win32.join(raiz, "app", "hooks"))) return null;
+  return { nombre: path.win32.basename(script), args: partes[5] || "" };
+}
+
+function sacarHooks(ajustes, raiz) {
+  const propio = (h) => {
+    const cmd = comandoTrama(h, raiz);
+    if (!cmd) return false;
+    if (cmd.nombre === "nota-compactar.mjs") return /^(?: --(?:umbral|umbral-tarea|base) \d+)*$/.test(cmd.args ? " " + cmd.args : "");
+    return !cmd.args && ["destructive-guard.mjs", "cierre-cupo.mjs", "hook-compactando.mjs", "resumen-modelos.mjs"].includes(cmd.nombre);
+  };
+  let cambio = false;
+  for (const [evento, grupos] of Object.entries(ajustes?.hooks ?? {})) {
+    if (!Array.isArray(grupos)) continue;
+    const quedan = grupos.filter((grupo) => {
+      if (!Array.isArray(grupo?.hooks) || !grupo.hooks.some(propio)) return true;
+      cambio = true;
+      grupo.hooks = grupo.hooks.filter((h) => !propio(h));
+      return grupo.hooks.length > 0;
+    });
+    if (quedan.length) ajustes.hooks[evento] = quedan;
+    else if (grupos.length) delete ajustes.hooks[evento];
+  }
+  if (cambio && !Object.keys(ajustes.hooks).length) delete ajustes.hooks;
+
+  // El espejo de instalar-nativo puede envolver el comando que ya tenía la persona.
+  const espejo = comandoTrama(ajustes?.statusLine, raiz);
+  if (espejo?.nombre === "statusline-espejo.mjs") {
+    const anterior = /^--comando "(.*)"$/.exec(espejo.args);
+    if (anterior) ajustes.statusLine.command = anterior[1].replaceAll('\\"', '"');
+    else if (!espejo.args) delete ajustes.statusLine;
+    else return cambio;
+    cambio = true;
+  }
+  return cambio;
+}
+
+async function revisarHooks(win, ruta, quitar) {
+  const raiz = win.expandir("%LOCALAPPDATA%\\trama");
+  if (!path.win32.isAbsolute(raiz) || raiz.includes("%") || (await win.tipo(ruta)) !== "archivo") return "ausente";
+  const texto = await fs.readFile(ruta, "utf8");
+  const ajustes = JSON.parse(texto.replace(/^\uFEFF/, ""));
+  if (!sacarHooks(ajustes, raiz)) return "ausente";
+  if (!quitar) return "presente";
+
+  // Nunca truncar el archivo compartido ni pisar una edición mientras se preparaba el reemplazo.
+  const temporal = ruta + "." + randomUUID() + ".tmp";
+  try {
+    await fs.writeFile(temporal, JSON.stringify(ajustes, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    if ((await fs.readFile(ruta, "utf8")) !== texto) return "error";
+    await fs.rename(temporal, ruta);
+    return "quitado";
+  } finally {
+    await fs.rm(temporal, { force: true });
+  }
+}
+
+// Claude comparte sus rutas con la persona. Se comprueban al armar el plan y de nuevo
+// al ejecutar sólo los ids confirmados. Nunca se pasa settings.json a win.borrar.
+function crearLimpiezaNativa(deps) {
+  const entradas = deps.entradas ?? ENTRADAS_NATIVO;
+  const especiales = entradas.filter((e) => e.revisar);
+  const comun = crearLimpieza({ ...deps, entradas: entradas.filter((e) => !e.revisar) });
+
+  async function revisar(e, quitar) {
+    const ruta = deps.win.expandir(e.ruta);
+    if (!path.win32.isAbsolute(ruta) || ruta.includes("%")) return "ajeno";
+    try {
+      return await e.revisar(deps.win, ruta, quitar);
+    } catch {
+      return "error";
+    }
+  }
+
+  async function planificar(opciones) {
+    const plan = await comun.planificar(opciones);
+    if (plan.modo === "desinstalar") {
+      for (const e of especiales) {
+        const estado = await revisar(e, false);
+        if (estado === "ausente") continue;
+        const { id, ambito, tipo, ruta, que, grupo } = e;
+        const accion = estado === "presente" ? "quitar" : estado === "ajeno" ? "ajeno" : "queda";
+        plan.items.push({ id, ambito, tipo, ruta, que, grupo, accion, auto: false });
+      }
+    }
+    return plan;
+  }
+
+  async function ejecutar({ modo, ids = [], datos } = {}) {
+    const pedidos = especiales.filter((e) => modo === "desinstalar" && ids.includes(e.id));
+    const { resultados } = await comun.ejecutar({ modo, ids: ids.filter((id) => !pedidos.some((e) => e.id === id)), datos });
+    for (const e of pedidos) resultados.push({ id: e.id, estado: await revisar(e, true) });
+    return { resultados };
+  }
+
+  return { ...comun, planificar, ejecutar };
+}
+
+module.exports = { ENTRADAS_NATIVO, crearLimpiezaNativa };
