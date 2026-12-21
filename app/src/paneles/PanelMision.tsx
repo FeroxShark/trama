@@ -24,7 +24,8 @@ import { usePedidoSub } from "./contexto-pedido";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, filaImagenes, imagenesDelChat, inicioMision, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, resumenWorkers, tareaEnCurso, toqueDeshacer, totalEspera, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type RenglonTurno, type Tarea, type Tareas, type Tramo } from "./mision-logica";
-import { enCurso, suscribir } from "../hilo/vivo";
+import { suscribir } from "../hilo/vivo";
+import { vivoDeMision } from "./mision-vivo";
 import { fuente } from "../datos/fuente";
 import { Visor } from "../hilo/Imagenes";
 import { urlDe } from "../hilo/adjuntos";
@@ -333,6 +334,9 @@ function irAlChat(): void {
   destino.focus({ preventScroll: true });
 }
 
+/** Siempre la misma: una lista nueva en cada render volvería a armar las miniaturas. */
+const SIN_IMAGENES: ImagenChat[] = [];
+
 /** Cuántas imágenes lleva el chat; se relee cuando el líder hizo algo nuevo. */
 function useImagenes(sid: string, actividad: number, fines: number): ImagenChat[] {
   const [leidas, setLeidas] = useState<{ sid: string; lista: ImagenChat[] } | null>(null);
@@ -350,7 +354,7 @@ function useImagenes(sid: string, actividad: number, fines: number): ImagenChat[
       vivo = false;
     };
   }, [sid, actividad, fines]);
-  return leidas && leidas.sid === sid ? leidas.lista : [];
+  return leidas && leidas.sid === sid ? leidas.lista : SIN_IMAGENES;
 }
 
 function Contenido({
@@ -383,8 +387,8 @@ function Contenido({
 }) {
   const { tareas } = mision;
   const vivo = useSyncExternalStore(
-    (f) => suscribir(lider.id, f),
-    () => enCurso(lider.id),
+    useCallback((f: () => void) => suscribir(lider.id, f), [lider.id]),
+    () => vivoDeMision(lider.id),
   );
   const [verHechas, setVerHechas] = useState(false);
   const [verWorkers, setVerWorkers] = useState(true);
@@ -417,9 +421,9 @@ function Contenido({
   const cache = lider.caido ? null : estadoCache({ modelo: lider.modelo, vence: lider.cache_vence, ahora });
 
   // --- Imágenes ---
-  const todas = [...useImagenes(lider.id, lider.actividad, vivo.fines), ...imagenesDelChat(vivo.tanda)];
-  const total = imagenesDelChat([{ imagenes: todas }]);
-  const minis = miniaturasDe(total);
+  const leidas = useImagenes(lider.id, lider.actividad, vivo.fines);
+  const total = useMemo(() => imagenesDelChat([{ imagenes: leidas }, ...vivo.tanda]), [leidas, vivo.tanda]);
+  const minis = useMemo(() => miniaturasDe(total), [total]);
   const fila = filaImagenes(minis, total.length);
   const verImagen = (k: number) => {
     tarjetas.cerrar();

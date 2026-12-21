@@ -56,6 +56,7 @@ Object.assign(globalThis, {
 
 const { comandoCrudo, confirmar, contestado, contestarPregunta, enCurso, enviado, enviadoDirecto, falloDirecto, lineasDelTurno, mensajesVistos, parando, pensandoAhora, quietoDesde, suscribir } = await import("../src/hilo/vivo.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
+const { vivoDeMision } = await import("../src/paneles/mision-vivo.ts");
 const { tandasPendientes } = await import("../src/hilo/preguntas-logica.ts");
 const { fuente } = await import("../src/datos/fuente.ts");
 const { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } = await import("../src/hilo/cache-eleccion.ts");
@@ -590,4 +591,32 @@ test("contestarPregunta y resultado tras recarga a mitad de turno: la respuesta 
   terminar(sid);
   confirmar(sid, 2);
   assert.deepEqual(enCurso(sid).resultados, {});
+});
+
+test("Misión no se entera del texto que llega: la misma foto con 100 pedazos, una nueva con lo que muestra (#2440)", () => {
+  const sid = "mision-vivo";
+  const soltar = suscribir(sid, () => {});
+  const ev = (e: EventoLider) => emitir({ sid, e });
+  enviado(sid, "hola", 0);
+  ev({ tipo: "estado", ocupado: true } as EventoLider);
+  const foto = vivoDeMision(sid);
+  const entero = enCurso(sid);
+  for (let k = 0; k < 100; k++) {
+    ev({ tipo: "parcial", texto: `pedazo ${k} ` });
+    ev({ tipo: "pensamiento", texto: "mm " } as EventoLider);
+    if (k % 20 === 0) ev({ tipo: "tokens", salida: k, nuevo: false });
+    assert.equal(vivoDeMision(sid), foto, "la misma foto: React no vuelve a dibujar el panel");
+  }
+  assert.notEqual(enCurso(sid), entero, "el estado entero sí cambió");
+  // Lo que el panel muestra sí llega: un permiso, un mensaje (sus imágenes) y el final del turno.
+  ev({ tipo: "permiso", id: "p1", herramienta: "Bash", entrada: {} } as unknown as EventoLider);
+  assert.equal(vivoDeMision(sid).pide.length, 1);
+  ev({ tipo: "mensaje", mid: "m1", texto: "listo", herramientas: [], modelo: null } as unknown as EventoLider);
+  assert.equal(vivoDeMision(sid).tanda, enCurso(sid).tanda);
+  ev({ tipo: "fin", error: "se cayó" } as unknown as EventoLider);
+  const f = vivoDeMision(sid);
+  assert.deepEqual([f.fines, f.fin?.estado, f.avisos.length], [1, "error", 1]);
+  soltar();
+  // El panel no vuelve a suscribirse al estado entero.
+  assert.doesNotMatch(readFileSync(path.join(import.meta.dirname, "../src/paneles/PanelMision.tsx"), "utf8"), /\benCurso\(/);
 });
