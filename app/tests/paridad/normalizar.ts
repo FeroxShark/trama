@@ -20,6 +20,8 @@ export function normalizar(texto: string, raices: Raices): string {
   }
   return (
     t
+      // El Claude actual: el TS pasó a Opus/Sonnet 5.6 y el bash y el python congelados siguen en 5.5 (mismo largo: las tablas no se corren).
+      .replace(/(claude-(?:opus|sonnet)-5-|Claude (?:Opus|Sonnet) 5\.)6/g, "$15")
       // la carpeta con sello de hora de los backups de --unificar-md (la hora de cada corrida es otra)
       .replace(/\bmd-backup\/\d{8}-\d{6}\b/g, "md-backup/<TS>")
       // sha de git (el commit inicial lleva la hora)
