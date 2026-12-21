@@ -250,6 +250,21 @@ describe("el líder (opencode acp) y la cuenta", () => {
     assert.equal(e.PATH, "/usr/bin", "PATH no se pisa");
   });
 
+  const carpetasWindows = { XDG_DATA_HOME: "C:\\dos\\data", XDG_STATE_HOME: "C:\\dos\\state", TRAMA_OPENCODE_CUENTA: "dos" };
+  const salidaDos = (poner = carpetasWindows) => JSON.stringify({ id: "dos", proveedor: "opencode", poner });
+
+  it("acepta las carpetas con letra de unidad en Windows y las rechaza en Linux", () => {
+    assert.deepEqual(entornoDeSalida(salidaDos(), "dos", "win32"), carpetasWindows);
+    assert.throws(() => entornoDeSalida(salidaDos(), "dos", "linux"), /i18n:main\.ocCuentaSinCarpetas/);
+  });
+
+  it("en Windows rechaza una carpeta relativa aunque tenga letra de unidad", () => {
+    for (const clave of ["XDG_DATA_HOME", "XDG_STATE_HOME"]) {
+      const salida = salidaDos({ ...carpetasWindows, [clave]: "C:relativa" });
+      assert.throws(() => entornoDeSalida(salida, "dos", "win32"), /i18n:main\.ocCuentaSinCarpetas/);
+    }
+  });
+
   it("falla cerrado: cuenta que no existe, que no es de OpenCode, sin carpetas propias, relativa o con un id raro", () => {
     const pedir = (salida: string | Error, id = "trabajo") =>
       conCuentaOpencode({ TRAMA_OPENCODE_CUENTA: id }, { leer: () => { if (salida instanceof Error) throw salida; return salida; } });

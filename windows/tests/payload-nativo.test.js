@@ -95,6 +95,12 @@ test("arma el payload por lista permitida: sólo la app compilada, hooks .mjs, s
     assert.deepEqual(p.revisarSinBash(destino).problemas, []);
   }));
 
+test("el paquete reducido conserva la dirección de los reportes anónimos de la app", () => {
+  const pkg = require("../../app/package.json");
+  assert.ok(pkg.tramaReportes);
+  assert.equal(p.paqueteReducido(pkg).tramaReportes, pkg.tramaReportes);
+});
+
 test("la huella cambia con el contenido y no con armar dos veces lo mismo", () =>
   conDir((dir) => {
     const { repo, node } = repoFalso(dir);

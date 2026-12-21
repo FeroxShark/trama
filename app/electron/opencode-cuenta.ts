@@ -6,10 +6,11 @@
 // Fallar cerrado: si se pidió una cuenta y no se puede armar su entorno (no existe, no es de OpenCode, el CLI no contesta), el líder NO arranca; usar en
 // silencio la cuenta de la persona gastaría el cupo equivocado. `opencode acp` corre dentro del proceso (no habla con el servicio de fondo de 2.x), así
 // que con el entorno alcanza: no necesita `--standalone`, que sólo tienen los comandos de un solo tiro (`run`, `auth`, `models`).
-// Node puro (sin `electron`): lo prueba tests/opencode-cuenta.test.ts.
+// Node puro (sin `electron`): lo prueba tests/cuentas-opencode.test.ts.
 import os from "node:os";
 import { entornoPa, lanzarPropioSync } from "./binario.ts";
 import { errorT } from "./errores.ts";
+import { caminoDe, type Plataforma } from "./rutas.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -28,7 +29,7 @@ export const cuentaAgregadaDe = (env: Env): string | null => {
  * Valida lo que dice `cuentas env <id> --json` y devuelve las variables a poner. Tira si no es una cuenta agregada de OpenCode con ese id, si le
  * faltan las carpetas, o si alguna no es una ruta absoluta (nunca se guarda un login en una carpeta relativa al directorio de quien lance).
  */
-export function entornoDeSalida(salida: string, id: string): Record<string, string> {
+export function entornoDeSalida(salida: string, id: string, plat?: Plataforma): Record<string, string> {
   let o: { id?: unknown; proveedor?: unknown; defecto?: unknown; poner?: unknown } | null;
   try {
     o = JSON.parse(salida);
@@ -39,7 +40,8 @@ export function entornoDeSalida(salida: string, id: string): Record<string, stri
   const poner = (o.poner ?? {}) as Record<string, unknown>;
   const out: Record<string, string> = {};
   for (const k of CLAVES_CUENTA_OPENCODE) if (typeof poner[k] === "string" && poner[k]) out[k] = poner[k] as string;
-  if (!out.XDG_DATA_HOME?.startsWith("/") || !out.XDG_STATE_HOME?.startsWith("/") || out.XDG_DATA_HOME === out.XDG_STATE_HOME)
+  const camino = caminoDe(plat);
+  if (!camino.isAbsolute(out.XDG_DATA_HOME ?? "") || !camino.isAbsolute(out.XDG_STATE_HOME ?? "") || out.XDG_DATA_HOME === out.XDG_STATE_HOME)
     throw errorT("main.ocCuentaSinCarpetas", { v: id });
   if (out.TRAMA_OPENCODE_CUENTA !== id) throw errorT("main.ocCuentaNoIdentificada", { v: id });
   if (out.TRAMA_OPENCODE_PLAN && !PLANES.includes(out.TRAMA_OPENCODE_PLAN)) delete out.TRAMA_OPENCODE_PLAN;

@@ -45,7 +45,7 @@ const COPIAS = [
   ["motor/datos", "app/datos", (f) => f.endsWith(".json")],
 ];
 
-const CAMPOS_PAQUETE = ["name", "productName", "version", "type", "license", "repository", "engines"];
+const CAMPOS_PAQUETE = ["name", "productName", "version", "type", "license", "repository", "engines", "tramaReportes"];
 
 /** El .cmd de una herramienta: rutas relativas a bin\ (%~dp0), así anda instalado en cualquier carpeta. CRLF, como cmd espera. */
 const shimCmd = (nombre) =>
