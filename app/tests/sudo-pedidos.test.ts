@@ -11,6 +11,8 @@ import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestru
 const CLAVE = "clave-prueba-XYZ";
 const MAQUINAS = { local: {}, laptop: { host: "100.64.0.5" } };
 const VENCE = 10 * 60_000;
+/** El sudo falso es un script de sh: en Windows no se puede lanzar (y ahí `correrSudo` tampoco corre el local). */
+const CON_SH = { skip: process.platform === "win32" ? "el sudo falso es un script de sh" : false };
 
 const casa = mkdtempSync(path.join(tmpdir(), "trama-sudo-"));
 after(() => rmSync(casa, { recursive: true, force: true }));
@@ -53,7 +55,7 @@ function armar(over: Partial<Parameters<typeof crearSudoPedidos>[0]> = {}, sudo?
   return { d, audit, llamadas, avanzar: (ms: number) => (ahora += ms) };
 }
 
-test("(a) aprobar con el comando editado corre el texto editado: salida, código y editado:true", async () => {
+test("(a) aprobar con el comando editado corre el texto editado: salida, código y editado:true", CON_SH, async () => {
   const sudo = sudoFalso("a");
   const { d, audit } = armar({}, sudo);
   const pedido = d.pedir({ lider: "L1", comando: "echo original", motivo: "prueba", maquina: "local" });
@@ -70,7 +72,7 @@ test("(a) aprobar con el comando editado corre el texto editado: salida, código
   assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\ntimeout\n-k\n5\n900\nsh\n-c\necho editado-ok$/m);
 });
 
-test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", async () => {
+test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", CON_SH, async () => {
   const sudo = sudoFalso("b");
   const { d } = armar({}, sudo);
   const pedido = d.pedir({ lider: "L1", comando: "whoami", motivo: "prueba", maquina: "local" });
@@ -112,7 +114,7 @@ test("(c) rechazar → rechazado; vencer (reloj inyectado) → vencido; aprobar 
   assert.deepEqual(await d.aprobar(b.id, "ls", CLAVE), { error: "no pendiente" });
 });
 
-test("(d) la clave no aparece en auditoría, pendientes, resultado, argv/env del spawn ni en console.*", async (t) => {
+test("(d) la clave no aparece en auditoría, pendientes, resultado, argv/env del spawn ni en console.*", CON_SH, async (t) => {
   const logs: string[] = [];
   for (const m of ["log", "info", "warn", "error", "debug"] as const) t.mock.method(console, m, (...a: unknown[]) => void logs.push(a.map(String).join(" ")));
   const sudo = sudoFalso("d");
@@ -177,7 +179,7 @@ function sshFalso(): string {
   return bin;
 }
 
-test("(g) local: args con timeout -k 5 900 sh -c <comando> y env con LC_ALL=C", async () => {
+test("(g) local: args con timeout -k 5 900 sh -c <comando> y env con LC_ALL=C", CON_SH, async () => {
   const sudo = sudoFalso("g");
   const r = await correrSudo(MAQUINAS, { sudo, plataforma: "linux" })("local", "echo x", CLAVE);
   assert.equal(r.codigo, 0);
@@ -185,7 +187,7 @@ test("(g) local: args con timeout -k 5 900 sh -c <comando> y env con LC_ALL=C", 
   assert.match(leer(path.join(casa, "g"), "env"), /^LC_ALL=C$/m);
 });
 
-test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva timeout dentro del string", async () => {
+test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva timeout dentro del string", CON_SH, async () => {
   const ssh = sshFalso();
   const comando = "echo 'hola'";
   const r = await correrSudo(MAQUINAS, { ssh, plataforma: "linux" })("laptop", comando, CLAVE);
@@ -195,13 +197,13 @@ test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva t
   assert.ok(!remoto.includes(CLAVE));
 });
 
-test("(i) salida con tope: lo que pasa de limiteSalida se descarta y la marca aparece una sola vez", async () => {
+test("(i) salida con tope: lo que pasa de limiteSalida se descarta y la marca aparece una sola vez", CON_SH, async () => {
   const sudo = sudoFalso("i");
   const r = await correrSudo(MAQUINAS, { sudo, plataforma: "linux", limiteSalida: 100 })("local", "head -c 5000 /dev/zero | tr '\\0' x", CLAVE);
   assert.equal(r.salida, "x".repeat(100) + "\n[salida cortada]");
 });
 
-test("(j) un comando que falla con texto en stderr devuelve ese texto dentro de salida", async () => {
+test("(j) un comando que falla con texto en stderr devuelve ese texto dentro de salida", CON_SH, async () => {
   const sudo = sudoFalso("j");
   const { d } = armar({}, sudo);
   const pedido = d.pedir({ lider: "L1", comando: "echo ok; echo boom >&2; exit 3", motivo: "m", maquina: "local" });

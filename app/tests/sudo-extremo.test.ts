@@ -144,7 +144,7 @@ test("D: un cliente MCP que no pidió local:canales no puede aprobar; el pedido 
 });
 
 test("E: sin maquinas-sudo.json el panel está apagado: el pedido no se crea y no hay pendientes", async () => {
-  nucleo.ponerSudoPedidos(null);
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux" });
   await assert.rejects(llamarHerramienta("pedir_sudo", { comando: "id", motivo: "probar", maquina: "local" }, deps, { PA_JEFE_ID: SID }), /apagado/);
   assert.deepEqual(await pedidosVentana(), []);
 });

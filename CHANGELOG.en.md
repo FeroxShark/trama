@@ -1,6 +1,6 @@
 # Changes
 
-## 0.3.81
+## Unreleased
 
 - **Opus 5.6 and Sonnet 5.6:** they show up in chats and workers, with their price and score. Trama takes the newest model of each family from your Claude account's list, so the next one arrives by itself.
 - **Which model is worth it, new in Settings > Models:** a chart with the intelligence and cost per task of every company's models, computed with your subscription. A line joins the ones worth using and, when you hover any other, it says which one beats it. It updates by itself and can also be viewed as a table.
@@ -10,6 +10,7 @@
 - **Several questions at once:** move through them with the left and right arrows.
 - **Usage:** a model's own weekly limit is shown separately per account.
 - **A dropped call no longer launches two things:** if a lead's request to launch a worker, open a chat or send a message is cut off, retrying continues with the same one.
+- **Compacting a chat no longer loses what matters:** the note and the log are trimmed without dropping your requests, the next step or what not to do.
 - **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files. Also, choosing a model for workers now finds the scores without an Artificial Analysis API key, and the OpenCode Go plan finds its limits.
 
 ## 0.3.80

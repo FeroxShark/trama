@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.3.81
+## Sin publicar
 
 - **Opus 5.6 y Sonnet 5.6:** aparecen en los chats y en los workers, con su precio y su puntaje. Trama toma el modelo más nuevo de cada familia de la lista de tu cuenta de Claude, así que el próximo entra solo.
 - **Qué modelo conviene, nuevo en Ajustes > Modelos:** un gráfico con la inteligencia y el costo por tarea de los modelos de todas las empresas, calculado con tu suscripción. Una línea une los que convienen y, al pasar por cualquier otro, dice cuál lo supera. Se actualiza solo y también se puede ver como tabla.
@@ -10,6 +10,7 @@
 - **Varias preguntas juntas:** se recorren con las flechas izquierda y derecha.
 - **Uso:** el límite semanal propio de un modelo se muestra separado por cuenta.
 - **Una llamada cortada ya no lanza dos cosas:** si a un líder se le corta el pedido de lanzar un worker, abrir un chat o mandar un mensaje, al reintentar sigue con el mismo.
+- **Compactar un chat ya no pierde lo importante:** la nota y la bitácora se recortan sin sacar tus pedidos, el próximo paso ni lo que no hay que hacer.
 - **Windows:** el vidrio de la ventana tiene mejores tintes en Windows 11, y al desinstalar se limpia lo que Trama agregó sin tocar lo tuyo. Además, la elección de modelo para los workers ya encuentra los puntajes sin API key de Artificial Analysis, y el plan Go de OpenCode, sus topes.
 
 ## 0.3.80

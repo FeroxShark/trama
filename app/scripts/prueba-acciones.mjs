@@ -654,13 +654,13 @@ try {
   ok(await elegir(zonaLider, 0, "Haiku"), "el selector ofrece Haiku (la app no prohíbe)");
   ok(await elegir(zonaLider, 0, "Opus"), "Opus para lanzar");
   let prefs = null;
-  for (let i = 0; i < 30 && prefs?.effort?.["claude-sonnet-5-5"] !== "medium"; i++) {
+  for (let i = 0; i < 30 && prefs?.effort?.["claude-sonnet-5-6"] !== "medium"; i++) {
     try {
       prefs = JSON.parse(readFileSync(path.join(tmp, "hilos", "preferencias.json"), "utf8"));
     } catch {}
-    if (prefs?.effort?.["claude-sonnet-5-5"] !== "medium") await espera(100);
+    if (prefs?.effort?.["claude-sonnet-5-6"] !== "medium") await espera(100);
   }
-  ok(prefs?.effort?.["claude-sonnet-5-5"] === "medium", `preferencias.json guarda el esfuerzo por modelo: ${JSON.stringify(prefs)}`);
+  ok(prefs?.effort?.["claude-sonnet-5-6"] === "medium", `preferencias.json guarda el esfuerzo por modelo: ${JSON.stringify(prefs)}`);
   ok(prefs?.idioma === "es", `guardar el esfuerzo no pisa el idioma: ${JSON.stringify(prefs)}`);
   ok(await clic(".pie button", "Ramas"), "con el pie se sale del líder nuevo");
   await tecla("Escape");
@@ -828,7 +828,7 @@ try {
   const ar = c?.args ?? [];
   ok(
     ["-p", "--dangerously-skip-permissions", "--verbose", "--include-partial-messages"].every((f) => ar.includes(f)) &&
-      ar[ar.indexOf("--model") + 1] === "claude-opus-5-5" &&
+      ar[ar.indexOf("--model") + 1] === "claude-opus-5-6" &&
       ar[ar.indexOf("--effort") + 1] === "high" &&
       /^trama-[0-9a-f]{4}$/.test(ar[ar.indexOf("--name") + 1]),
     `argv del líder: ${ar.join(" ")}`,
@@ -1109,7 +1109,7 @@ try {
   const ctl = controles();
   ok(
     arr.length === 2 &&
-      ctl.some((c) => c.control === "set_model" && c.model === "claude-sonnet-5-5") &&
+      ctl.some((c) => c.control === "set_model" && c.model === "claude-sonnet-5-6") &&
       ctl.some((c) => c.control === "apply_flag_settings" && c.settings?.effortLevel === "low"),
     `otro modelo y esfuerzo van en vivo (set_model, apply_flag_settings), sin relanzar: ${arr.length} arranques, ${JSON.stringify(ctl)}`,
   );
