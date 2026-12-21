@@ -26,7 +26,8 @@ export type Deps = {
   /** ¿Algún proceso de arriba es un worker de pa? (para un motor que no le pasa el entorno al MCP). */
   ancestroWorker?(): boolean;
   pa(args: string[], ms: number): Promise<{ rc: number; out: string; err: string }>;
-  motor(canal: string, args: unknown[]): Promise<unknown>;
+  /** `ms`: tope de espera de esta llamada (por defecto 15 s); `pedir_sudo` lo sube porque Ferox tarda en contestar. */
+  motor(canal: string, args: unknown[], ms?: number): Promise<unknown>;
 };
 
 /** Corre `pa` (el de `HILOS_PA`, el del PATH o `~/.local/bin`; en Windows con node) y junta su salida. */
@@ -73,7 +74,7 @@ export function ancestroWorker(pid = process.ppid, proc = "/proc"): boolean {
 export function motorReal(env: Env = process.env): Deps["motor"] {
   const sock = socketMotor(carpetaMotor(env), env);
   const cliente = randomBytes(8).toString("hex");
-  return (canal, args) =>
+  return (canal, args, ms = 15_000) =>
     new Promise((resolve, reject) => {
       const cuerpo = JSON.stringify({ canal, args });
       const req = http.request(
@@ -92,7 +93,7 @@ export function motorReal(env: Env = process.env): Deps["motor"] {
           });
         },
       );
-      req.setTimeout(15_000, () => req.destroy(new Error("el motor no contestó")));
+      req.setTimeout(ms, () => req.destroy(new Error("el motor no contestó")));
       req.on("error", (e: NodeJS.ErrnoException) =>
         reject(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió") : e),
       );
@@ -115,6 +116,14 @@ const SUELTO = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
 const CORRIDA = /^\d{8}-\d{6}-\d+$/;
 const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADVISOR = /^(haiku|sonnet|opus|fable)$/;
+/** Las máquinas donde `pedir_sudo` puede correr el comando. */
+const MAQUINAS_SUDO = ["local", "laptop", "servidor"];
+/** Lo que Ferox tarda en contestar un pedido de sudo: hasta 15 min. */
+const SUDO_ESPERA_MS = 15 * 60_000;
+/** Tope de la salida que vuelve al modelo. */
+const TOPE_SALIDA_SUDO = 8000;
+/** Lo que Trama devuelve de `sudo:pedir` (ResultadoSudo). */
+type ResultadoSudo = { estado: string; comando?: string; editado?: boolean; salida?: string; codigo?: number | null };
 
 export const HERRAMIENTAS = [
   {
@@ -262,6 +271,21 @@ export const HERRAMIENTAS = [
         chat: { type: "string", description: "El chat que dice la nota (sólo hace falta si tu motor no le dice a Trama qué sesión sos)." },
       },
       required: ["respuestas"],
+    },
+  },
+  {
+    name: "pedir_sudo",
+    description:
+      "Pide a Ferox correr un comando con sudo en una máquina (local, laptop o servidor). Lo ve en Trama, puede editarlo antes de correrlo, y el resultado vuelve acá. Pedilo sólo si la tarea de verdad necesita sudo. Necesita Trama abierta.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        comando: { type: "string", description: "El comando a correr, sin `sudo` adelante." },
+        motivo: { type: "string", description: "Para qué hace falta, en una sola línea." },
+        maquina: { type: "string", enum: ["local", "laptop", "servidor"], description: "Dónde corre." },
+      },
+      required: ["comando", "motivo", "maquina"],
+      additionalProperties: false,
     },
   },
   {
@@ -558,6 +582,28 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const r = (await d.motor("lider:contestarAgente", [{ sid, respuestas: respuestas.map((x) => ({ id: texto(x.id), texto: texto(x.texto), opciones: Array.isArray(x.opciones) ? x.opciones.map((o) => texto(o)).filter(Boolean) : [] })) }])) as { id: string; ok: boolean; texto: string }[];
     const dicho = r.map((x) => `${x.id}: ${x.ok ? x.texto : `NO se contestó, sigue abierta: ${x.texto}`}`).join("\n");
     return r.some((x) => x.ok) ? dicho : falla(dicho);
+  }
+  if (nombre === "pedir_sudo") {
+    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no puede pedir sudo");
+    const sid = idLider(env);
+    if (!SID.test(sid)) falla("falta el líder: no hay id de sesión de este líder (ni PA_JEFE_ID ni la sesión de Claude de arriba)");
+    const comando = typeof a.comando === "string" ? a.comando.trim() : "";
+    const motivo = texto(a.motivo);
+    const maquina = texto(a.maquina);
+    if (!comando) falla("falta el comando");
+    if (!motivo || /[\r\n]/.test(motivo)) falla("falta el motivo, en una sola línea");
+    if (!MAQUINAS_SUDO.includes(maquina)) falla("maquina inválida: tiene que ser local, laptop o servidor");
+    const r = (await d.motor("sudo:pedir", [JSON.stringify({ lider: sid, comando, motivo, maquina })], SUDO_ESPERA_MS)) as ResultadoSudo | null;
+    if (!r || typeof r.estado !== "string") return falla("Trama no devolvió el resultado del pedido de sudo");
+    const final = typeof r.comando === "string" ? r.comando : comando;
+    const salida = typeof r.salida === "string" ? r.salida : "";
+    const recorte = salida.length > TOPE_SALIDA_SUDO ? `${salida.slice(0, TOPE_SALIDA_SUDO)}\n…(salida recortada)` : salida;
+    return [
+      `estado: ${r.estado}`,
+      `comando: ${final}${r.editado === true ? " (Ferox lo editó)" : ""}`,
+      `código: ${r.codigo ?? "ninguno"}`,
+      ...(recorte ? [`salida:\n${recorte}`] : []),
+    ].join("\n");
   }
   if (nombre === "encargar_orquestador") {
     const proyecto = texto(a.proyecto);

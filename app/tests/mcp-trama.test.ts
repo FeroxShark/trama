@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
-import { ancestroWorker, atender, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
+import { ancestroWorker, atender, HERRAMIENTAS, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
 import { encargosRemotos } from "../electron/cli/pa/traspaso.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
@@ -97,7 +97,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "contestar_pregunta", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "contestar_pregunta", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje", "pedir_sudo"]);
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });
@@ -466,4 +466,72 @@ test("abrir_lider: un worker de pa no puede, por su entorno o por el de un proce
   assert.equal(ancestroWorker(30, proc), true);
   assert.equal(ancestroWorker(40, proc), false);
   assert.match(bloqueCodex(S), /env_vars = \["PA_WORKER"\]/);
+});
+
+test("pedir_sudo: un worker no puede, ni por su entorno ni por un proceso de arriba; no llama al motor", async () => {
+  let llamados = 0;
+  const motor = async () => (llamados++, null);
+  const args = { comando: "ls", motivo: "mirar", maquina: "local" };
+  const porProceso = (await atender({ id: 1, method: "tools/call", params: { name: "pedir_sudo", arguments: args } }, { pa: async () => ({ rc: 0, out: "", err: "" }), motor, ancestroWorker: () => true }, { PA_JEFE_ID: SID })) as any;
+  assert.equal(porProceso.result.isError, true);
+  assert.match(porProceso.result.content[0].text, /un worker de pa no puede pedir sudo/);
+  const porEntorno = (await atender({ id: 2, method: "tools/call", params: { name: "pedir_sudo", arguments: args } }, { pa: async () => ({ rc: 0, out: "", err: "" }), motor }, { PA_JEFE_ID: SID, PA_WORKER: "1" })) as any;
+  assert.equal(porEntorno.result.isError, true);
+  assert.match(porEntorno.result.content[0].text, /un worker de pa no puede pedir sudo/);
+  assert.equal(llamados, 0);
+});
+
+test("pedir_sudo: un líder manda a sudo:pedir el JSON correcto, con 15 min de espera, y devuelve el resultado recortado", async () => {
+  let canal = "";
+  let pedido: any = null;
+  let espera = 0;
+  const d = {
+    pa: async () => ({ rc: 0, out: "", err: "" }),
+    motor: async (c: string, a: unknown[], ms?: number) => {
+      canal = c;
+      pedido = JSON.parse((a as string[])[0]);
+      espera = ms ?? 0;
+      return { estado: "aprobado", comando: "apt-get update -y", editado: true, codigo: 0, salida: "x".repeat(9000) };
+    },
+  };
+  const r = (await atender({ id: 3, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" } } }, d, { PA_JEFE_ID: SID })) as any;
+  assert.equal(canal, "sudo:pedir");
+  assert.deepEqual(pedido, { lider: SID, comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" });
+  assert.equal(espera, 15 * 60_000);
+  const texto = r.result.content[0].text as string;
+  assert.match(texto, /^estado: aprobado\ncomando: apt-get update -y \(Ferox lo editó\)\ncódigo: 0\nsalida:\n/);
+  assert.ok(texto.includes("x".repeat(8000)) && !texto.includes("x".repeat(8001)));
+  assert.match(texto, /salida recortada/);
+});
+
+test("pedir_sudo: rechazado sin código ni salida dice el estado; datos malos no llegan al motor", async () => {
+  const rechazo = { motor: async () => ({ estado: "rechazado", comando: "rm -rf /", editado: false, codigo: null }), pa: async () => ({ rc: 0, out: "", err: "" }) };
+  const bien = (await atender({ id: 4, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "rm -rf /", motivo: "x", maquina: "local" } } }, rechazo, { PA_JEFE_ID: SID })) as any;
+  assert.equal(bien.result.content[0].text, "estado: rechazado\ncomando: rm -rf /\ncódigo: ninguno");
+  let llamados = 0;
+  const cuenta = { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async () => (llamados++, null) };
+  const malos = [
+    [{ comando: "ls", motivo: "x", maquina: "nube" }, { PA_JEFE_ID: SID }, /maquina inválida/],
+    [{ comando: "ls", motivo: "linea1\nlinea2", maquina: "local" }, { PA_JEFE_ID: SID }, /una sola línea/],
+    [{ comando: "  ", motivo: "x", maquina: "local" }, { PA_JEFE_ID: SID }, /falta el comando/],
+    [{ comando: "ls", motivo: "x", maquina: "local" }, {}, /falta el líder/],
+  ] as const;
+  for (const [arguments_, env, patron] of malos) {
+    const r = (await atender({ id: 5, method: "tools/call", params: { name: "pedir_sudo", arguments: arguments_ } }, cuenta, env as Record<string, string>)) as any;
+    assert.equal(r.result.isError, true);
+    assert.match(r.result.content[0].text, patron);
+  }
+  assert.equal(llamados, 0);
+});
+
+test("ninguna herramienta permite aprobar ni meter una clave o contraseña; pedir_sudo no acepta campos extra", () => {
+  // Nombres y campos de cada herramienta (en todo el esquema, anidados incluidos): nada de aprobar ni de clave.
+  const campos = (x: unknown): string[] => (x && typeof x === "object" ? Object.entries(x).flatMap(([k, v]) => (k === "properties" && v && typeof v === "object" ? [...Object.keys(v), ...Object.values(v).flatMap(campos)] : campos(v))) : []);
+  for (const h of HERRAMIENTAS) {
+    assert.doesNotMatch([h.name, ...campos(h.inputSchema)].join(" "), /aprob|clave|contrase|password|passwd|secret|token/i, h.name);
+  }
+  const sudoTodo = JSON.stringify(HERRAMIENTAS.find((h) => h.name === "pedir_sudo"));
+  assert.doesNotMatch(sudoTodo, /aprob|clave|contrase|password/i);
+  const sudo = HERRAMIENTAS.find((h) => h.name === "pedir_sudo")!;
+  assert.equal((sudo.inputSchema as { additionalProperties?: boolean }).additionalProperties, false);
 });
