@@ -3,6 +3,10 @@
 // (disco, registro y PATH de usuario en memoria).
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { createRequire } = require("node:module");
+const { win32 } = require("node:path");
+const vm = require("node:vm");
 const { crearLimpieza } = require("../src/limpieza");
 const { validar } = require("../src/manifiesto");
 const { ENTRADAS_NATIVO } = require("../src/manifiesto-nativo");
@@ -11,10 +15,11 @@ const { agregarAlPath, quitarDelPath } = require("../src/nativo");
 const L = "C:\\Users\\Ana\\AppData\\Local";
 const VIEJA = "C:\\Users\\Ana\\AppData\\Roaming\\Trama"; // la Trama nativa vieja (su cuentas.json y cuentas\): no es nuestra
 const ENV = { LOCALAPPDATA: L, APPDATA: "C:\\Users\\Ana\\AppData\\Roaming", USERPROFILE: "C:\\Users\\Ana" };
+const CARCASA = win32.join(ENV.APPDATA, "Trama-nativo");
 
 function windowsFalso() {
   const w = {
-    carpetas: new Set([`${L}\\trama\\app`, `${L}\\trama\\node`, `${L}\\trama\\bin`, `${L}\\trama\\estado`, `${L}\\trama\\config`, "C:\\Users\\Ana\\AppData\\Roaming\\Trama-nativo", VIEJA]),
+    carpetas: new Set([`${L}\\trama\\app`, `${L}\\trama\\node`, `${L}\\trama\\bin`, `${L}\\trama\\estado`, `${L}\\trama\\config`, CARCASA, VIEJA]),
     registro: new Set(["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|Trama"]),
     path: `C:\\Windows;${L}\\trama\\bin`,
     borrados: [],
@@ -65,6 +70,55 @@ test("ejecutar quita la entrada del PATH (y sólo ésa), la clave Run y las carp
   await l.ejecutar({ modo: "desinstalar", ids: [], datos: ["win-nativo-estado"] });
   assert.ok(!w.carpetas.has(`${L}\\trama\\estado`));
   assert.ok(w.carpetas.has(`${L}\\trama\\config`));
+});
+
+test("desinstalar con «Borrarlos» no recrea Trama-nativo, estado.json ni carcasa.log", async () => {
+  const w = windowsFalso();
+  const estado = win32.join(CARCASA, "estado.json");
+  const log = win32.join(CARCASA, "carcasa.log");
+  const archivos = new Set([estado, log]);
+  const borrar = w.win.borrar;
+  w.win.borrar = async (ruta) => {
+    await borrar(ruta);
+    for (const archivo of archivos) if (win32.dirname(archivo) === ruta) archivos.delete(archivo);
+  };
+  const disco = {
+    mkdtempSync: (prefijo) => prefijo + "prueba",
+    mkdirSync: (ruta) => w.carpetas.add(ruta),
+    readFileSync: () => "{}",
+    writeFileSync: (ruta) => archivos.add(ruta),
+    appendFileSync: (ruta) => archivos.add(ruta),
+  };
+
+  // Corremos el arranque real de --desinstalar, incluido el registro posterior a la limpieza.
+  let alEstarLista;
+  const app = {
+    getPath: () => ENV.APPDATA,
+    getVersion: () => "0.2.0",
+    setAppUserModelId() {}, setPath() {}, on() {}, exit() {},
+    whenReady: () => ({ then(fn) { alEstarLista = fn; } }),
+  };
+  const dialog = {
+    showMessageBox: async ({ buttons }) => ({ response: buttons?.includes("Borrarlos") ? buttons.indexOf("Borrarlos") : 0 }),
+  };
+  const main = require.resolve("../src/main.js");
+  const cargar = createRequire(main);
+  const falsos = {
+    electron: { app, dialog, ipcMain: { handle() {} } },
+    "node:fs": disco,
+    "node:path": win32,
+    "./entorno-windows": { entornoWindows: () => w.win },
+    "./nativo": { ...cargar("./nativo"), pathUsuario: () => w.win.path },
+  };
+  vm.runInNewContext(fs.readFileSync(main, "utf8"), {
+    process: { argv: ["Trama.exe", "--desinstalar"], env: ENV, platform: "win32" },
+    require: (nombre) => falsos[nombre] ?? cargar(nombre),
+  }, { filename: main });
+  await alEstarLista();
+  assert.ok(w.borrados.includes(CARCASA));
+  assert.ok(!w.carpetas.has(CARCASA));
+  assert.ok(!archivos.has(estado));
+  assert.ok(!archivos.has(log));
 });
 
 test("lo que ya no está no aparece en el plan", async () => {

@@ -108,7 +108,8 @@ function crearLimpieza(deps) {
     }
     for (const i of hechos) resultados.push({ id: i.id, estado: await quitarWin(entradas.find((e) => e.id === i.id)) });
     const quitados = resultados.filter((x) => x.estado === "quitado").map((x) => x.id);
-    if (quitados.length) guardar({ limpieza: { version, modo, fecha: ahora(), quitados } });
+    // Al desinstalar, guardar el resumen en estado.json recrearía la carpeta que se pidió borrar.
+    if (modo === "restos" && quitados.length) guardar({ limpieza: { version, modo, fecha: ahora(), quitados } });
     return { resultados };
   }
 

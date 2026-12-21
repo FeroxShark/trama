@@ -38,7 +38,7 @@ let textosBandeja = { abrir: "Abrir Trama", cerrar: "Salir (apaga el motor y los
 
 // El desinstalador de Windows (build/installer.nsh) nos llama con --desinstalar: quita lo que Trama dejó fuera de su
 // carpeta, sin ventana y sin candado de instancia única. Su userData va a una carpeta temporal para no recrear ni
-// trabar %APPDATA%\Trama, que es justo una de las cosas que se pregunta si borrar.
+// trabar %APPDATA%\Trama-nativo, que es justo una de las cosas que se pregunta si borrar.
 const DESINSTALAR = process.argv.includes("--desinstalar");
 // ¿Esta es la Trama de verdad (la que tiene el candado de instancia única)? Una segunda que se cierra sola no cuenta como un arranque.
 let esLaPrimera = false;
@@ -73,6 +73,7 @@ let ultimaEspera = null;
 const carpetaEstado = () => USERDATA;
 const rutaLog = () => path.join(carpetaEstado(), "carcasa.log");
 function log(m) {
+  if (DESINSTALAR) return; // carcasa.log volvería a crear Trama-nativo después de «Borrarlos».
   try {
     fs.mkdirSync(carpetaEstado(), { recursive: true });
     fs.appendFileSync(rutaLog(), `${new Date().toISOString()} ${m}\n`);
