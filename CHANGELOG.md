@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.80
 
 - **Calientes** muestra cada líder en dos renglones, así entran el doble de chats. Los workers van debajo de su líder, incluso si corren en otra máquina. Los que no tienen líder se agrupan al final en filas chicas.
 - **El chat abierto se reconoce por el color** de toda la tarjeta o fila, en Calientes, en Anteriores y en los workers. Ya no lleva la etiqueta «Abierto».

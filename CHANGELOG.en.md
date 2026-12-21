@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.80
 
 - **Hot** shows each lead on two lines, so twice as many chats fit. Workers sit under their lead, even when they run on another machine. Workers without a lead are grouped at the bottom in small rows.
 - **The open chat stands out by the color** of its whole card or row, in Hot, in Earlier and in workers. It no longer carries the “Open” label.
