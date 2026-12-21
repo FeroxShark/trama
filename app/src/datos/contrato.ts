@@ -151,6 +151,8 @@ export type SuscripcionCupo = {
   ts: number;
   ventanas?: VentanaCupo[];
   grupos?: GrupoCupo[];
+  /** Límites semanales propios de cada modelo de Claude (Fable…) para una cuenta agregada de Claude. */
+  por_modelo?: VentanaModelo[];
   /** Lo mismo que en el grupo, para una suscripción con ventanas propias. */
   agotado?: number;
 };

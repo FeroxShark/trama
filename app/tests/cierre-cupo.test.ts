@@ -255,6 +255,11 @@ test("el límite propio de un modelo (Fable) es una lectura 7d con grupo, y se d
   assert.deepEqual(p.nuevas.map((e) => [e.ventana, e.grupo]), [["7d", "fable"]]);
   // Sin por_modelo todo sigue como antes.
   assert.equal(lecturasDeUso({ seven_day: uso.seven_day }).some((l) => l.grupo), false);
+  // También en una cuenta agregada de Claude (`suscripciones[].por_modelo`).
+  const agregada = lecturasDeUso({
+    suscripciones: [{ id: "max-curat", proveedor: "claude", cuenta: "max-curat", por_modelo: [{ modelo: "Fable", pct: 97, resets_at: R5 }] }],
+  });
+  assert.deepEqual(agregada, [{ proveedor: "claude", cuenta: "max-curat", ventana: "7d", grupo: "fable", usado: 97, vuelve: R5 }]);
 });
 
 test("una entrada de Claude con grupo rige sólo a los modelos de esa familia", () => {

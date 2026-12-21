@@ -281,26 +281,45 @@ function ventanaDe(l: LimiteRiel, ahoraS: number): VentanaUso {
   return { ...l.v, nivel: estado.nivel, esperado, semanal: l.semanal, ts: l.ts, nombre: l.nombre };
 }
 
+/** De qué cuenta de Claude sale un límite y, si es un límite propio de modelo (Fable…), de qué modelo. */
+function infoLimiteClaude(l: LimiteRiel): { cuenta: string; modelo: string | null } {
+  if (l.clave.startsWith("claude:modelo:")) return { cuenta: l.cuenta ?? "claude", modelo: l.clave.slice("claude:modelo:".length) };
+  const partes = l.clave.split(":");
+  if (partes[2] === "modelo") return { cuenta: l.cuenta ?? partes[1], modelo: partes.slice(3).join(":") };
+  return { cuenta: l.cuenta ?? partes[1], modelo: null };
+}
+
 /**
  * Una columna por motor con sus dos barras (5 h y semana), a partir de los límites de `limitesRiel`: la cuenta de Claude en contexto
- * (`cuentaClaude`), cada modelo de Claude con tope propio (sólo semana) y cada grupo de las demás suscripciones. Una suscripción
+ * (`cuentaClaude`), cada modelo de Claude con tope propio de esa misma cuenta (sólo semana) y cada grupo de las demás suscripciones. Una suscripción
  * conectada sin ningún límite medido (un motor local, los gratis) también tiene su columna, que dice que no tiene tope.
  */
 export function columnasUso(limites: readonly LimiteRiel[], filas: readonly FilaSusc[], cuentaClaude: string | null, ahoraS: number): ColumnaUso[] {
   const columnas = new Map<string, ColumnaUso>();
-  const cuentas = [...new Set(limites.filter((l) => l.proveedor === "claude" && !l.clave.startsWith("claude:modelo:")).map((l) => l.clave.split(":")[1]))];
+  const cuentas = [
+    ...new Set(
+      limites
+        .filter((l) => l.proveedor === "claude")
+        .map(infoLimiteClaude)
+        .filter((x) => x.modelo === null)
+        .map((x) => x.cuenta),
+    ),
+  ];
   const cuenta = cuentaClaude && cuentas.includes(cuentaClaude) ? cuentaClaude : (cuentas[0] ?? null);
   const marcas: { clave: string; l: LimiteRiel }[] = [];
   for (const l of limites) {
     let clave: string;
     let nombre = l.quien;
     let ventana: "h5" | "sem" = l.semanal ? "sem" : "h5";
-    if (l.clave.startsWith("claude:modelo:")) {
-      clave = l.clave;
-    } else if (l.proveedor === "claude") {
-      if (l.clave.split(":")[1] !== cuenta) continue;
-      clave = "claude";
-      nombre = "Claude";
+    if (l.proveedor === "claude") {
+      const info = infoLimiteClaude(l);
+      if (info.cuenta !== cuenta) continue;
+      if (info.modelo !== null) {
+        clave = `claude:modelo:${info.modelo}`;
+      } else {
+        clave = "claude";
+        nombre = "Claude";
+      }
     } else {
       clave = l.clave.slice(0, l.clave.lastIndexOf(":"));
       if (l.clave.endsWith(":marca")) {

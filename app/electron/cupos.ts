@@ -4,6 +4,7 @@
 // Lo que no se sabe es `null` ("sin dato"), nunca un número inventado.
 import { homedir } from "node:os";
 import { comandoPropio, entornoPa, lanzarCmd } from "./binario.js";
+import type { VentanaModelo } from "./uso.js";
 
 
 /** Una ventana de cupo: `pct` 0..100 (`null`: sin dato) y cuándo vuelve (epoch s, `null`: no se sabe). */
@@ -38,6 +39,8 @@ export interface SuscripcionCupo {
   ts: number;
   ventanas?: VentanaCupo[];
   grupos?: GrupoCupo[];
+  /** Límites semanales propios de cada modelo (Fable…) de una cuenta agregada de Claude (`modelos` de `reparto --cupos`). */
+  por_modelo?: VentanaModelo[];
   agotado?: number;
 }
 
@@ -51,6 +54,7 @@ export interface CuposLeidos {
     sieteD: number | null;
     reseteaCincoH?: number;
     reseteaSieteD?: number;
+    porModelo?: VentanaModelo[];
   };
   /** Cómo se llama la cuenta de siempre de Claude (se puede renombrar); la barra lo usa cuando hay más de una cuenta de Claude. */
   claudeNombre?: string;
@@ -122,6 +126,24 @@ function gruposDe(raw: unknown, ahoraMs: number): GrupoCupo[] {
   return res;
 }
 
+/** Los límites semanales propios de cada modelo que `reparto --cupos` trae en `modelos[]` (Fable…), sólo los vigentes. */
+function modelosDe(raw: unknown, ahoraMs: number): VentanaModelo[] {
+  if (!Array.isArray(raw)) return [];
+  const res: VentanaModelo[] = [];
+  for (const m of raw) {
+    if (!m || typeof m !== "object") continue;
+    const o = m as Record<string, unknown>;
+    const modelo = texto(o.nombre) || texto(o.id);
+    if (!modelo) continue;
+    const vs = ventanasDe(o.ventanas);
+    const w = vs.find((v) => v.id === "7d" && v.pct !== null && !v.deshabilitada) ?? vs.find((v) => v.pct !== null && !v.deshabilitada);
+    if (!w || w.pct === null) continue;
+    if (w.vuelve !== null && w.vuelve * 1000 <= ahoraMs) continue;
+    res.push({ modelo, pct: w.pct, resets_at: w.vuelve });
+  }
+  return res;
+}
+
 /** Parsea la salida de `reparto --cupos --json`. `null`: no es el contrato (otra versión, JSON roto) o no trae nada. */
 export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): CuposLeidos | null {
   let raw: Record<string, unknown>;
@@ -143,22 +165,24 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
     const id = texto(o.id);
     if (!id) continue;
     const ventanas = ventanasDe(o.ventanas);
+    const porModelo = modelosDe(o.modelos, ahoraMs);
     if (id === "claude") {
       claudeNombre = texto(o.nombre);
       const c5 = ventanas.find((v) => v.id === "5h");
       const c7 = ventanas.find((v) => v.id === "7d");
-      if (c5?.pct != null || c7?.pct != null) {
+      if (c5?.pct != null || c7?.pct != null || porModelo.length > 0) {
         claude = {
           cincoH: c5?.pct ?? null,
           sieteD: c7?.pct ?? null,
           ...(c5?.pct != null && c5.vuelve !== null ? { reseteaCincoH: c5.vuelve * 1000 } : {}),
           ...(c7?.pct != null && c7.vuelve !== null ? { reseteaSieteD: c7.vuelve * 1000 } : {}),
+          ...(porModelo.length ? { porModelo } : {}),
         };
       }
       continue;
     }
     const grupos = gruposDe(o.grupos, ahoraMs);
-    if (ventanas.length === 0 && grupos.length === 0) continue;
+    if (ventanas.length === 0 && grupos.length === 0 && porModelo.length === 0) continue;
     const proveedor = texto(o.proveedor);
     const cuenta = texto(o.cuenta);
     const agotado = agotadoDe(o.agotado, ahoraMs);
@@ -170,6 +194,7 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
       ts: tsS,
       ...(ventanas.length ? { ventanas } : {}),
       ...(grupos.length ? { grupos } : {}),
+      ...(porModelo.length ? { por_modelo: porModelo } : {}),
       ...(agotado ? { agotado } : {}),
     });
   }
@@ -179,10 +204,14 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
 
 /** Las ventanas de Claude que sabe el reparto, como una lectura más para `usoDe` (cada ventana por separado; la que no se sabe, `null`). */
 export function lecturaClaudeDeCupos(claude: CuposLeidos["claude"], tsS: number) {
-  if (!claude || (claude.cincoH === null && claude.sieteD === null)) return null;
+  if (!claude || (claude.cincoH === null && claude.sieteD === null && !claude.porModelo?.length)) return null;
   const ventana = (pct: number | null, resetea: number | undefined) =>
     pct === null ? null : { pct, resets_at: resetea ? Math.round(resetea / 1000) : null, ts: tsS };
-  return { five_hour: ventana(claude.cincoH, claude.reseteaCincoH), seven_day: ventana(claude.sieteD, claude.reseteaSieteD) };
+  return {
+    five_hour: ventana(claude.cincoH, claude.reseteaCincoH),
+    seven_day: ventana(claude.sieteD, claude.reseteaSieteD),
+    ...(claude.porModelo?.length ? { por_modelo: claude.porModelo.map((m) => ({ ...m, ts: tsS })) } : {}),
+  };
 }
 
 const TTL_CUPOS_MS = 60_000;

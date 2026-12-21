@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ANCHO_UTIL_FABRICA_PX, MEDIDOR_MIN_PX, NOMBRE_MEDIDOR_MAX, dichoMedidor, disposicionMedidores, medidoresDe, nombreMedidor } from "../src/barra/cupos-riel-logica.ts";
-import type { ColumnaUso, VentanaUso } from "../src/barra/riel-lista-logica.ts";
+import { ANCHO_UTIL_FABRICA_PX, MEDIDOR_MIN_PX, NOMBRE_MEDIDOR_MAX, cuentasClaude, dichoMedidor, disposicionMedidores, limitesRiel, lineasModelos, medidoresDe, nombreMedidor } from "../src/barra/cupos-riel-logica.ts";
+import { columnasUso, type ColumnaUso, type VentanaUso } from "../src/barra/riel-lista-logica.ts";
+import { filasDeCupos, type ListaCuentas } from "../src/datos/cuentas.ts";
+import type { Uso } from "../src/datos/contrato.ts";
 import { t } from "../src/i18n/index.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
@@ -120,4 +122,78 @@ test("los textos nuevos están en español e inglés con las mismas claves", () 
   }
   assert.equal(es["riel.usoLeyenda"], "% usado · 5 h | semana");
   assert.equal(en["riel.usoLeyenda"], "% used · 5 h | week");
+});
+
+test("con 2 cuentas de Claude, el medidor de Fable sigue a la cuenta en uso (no mezcla el límite de la otra)", () => {
+  const cuentas: ListaCuentas = {
+    version: 1,
+    cuentas: [
+      { id: "claude", proveedor: "claude", nombre: "Personal", defecto: true, preferida: false, logueado: true },
+      { id: "max-curat", proveedor: "claude", nombre: "Max Curat", defecto: false, preferida: true, logueado: true },
+    ],
+  };
+  const datos = {
+    version: 1 as const,
+    ts: AHORA,
+    claudeNombre: "Personal",
+    five_hour: { pct: 10, resets_at: AHORA + 3600 },
+    seven_day: { pct: 20, resets_at: AHORA + 5 * 86400 },
+    por_modelo: [{ modelo: "Fable", pct: 9, resets_at: AHORA + 5 * 86400 }],
+    suscripciones: [
+      {
+        id: "max-curat",
+        nombre: "Max Curat",
+        proveedor: "claude",
+        cuenta: "max-curat",
+        ts: AHORA,
+        ventanas: [
+          { id: "5h", pct: 2, vuelve: AHORA + 3600 },
+          { id: "7d", pct: 77, vuelve: AHORA + 5 * 86400 },
+        ],
+        por_modelo: [{ modelo: "Fable", pct: 42, resets_at: AHORA + 5 * 86400 }],
+      },
+    ],
+  } as Extract<Uso, { ts: number }>;
+
+  const cupos = filasDeCupos(datos.suscripciones, datos.claudeNombre, "Principal");
+  const todas = cuentasClaude(datos, cupos.filas, cupos.claudeCorto ?? datos.claudeNombre ?? "Claude", cuentas);
+  const ls = limitesRiel(datos, todas, cupos.filas);
+
+  // En uso (Max Curat): tanto Claude (2 | 77) como Fable (– | 42) salen de Max Curat, nunca el 9 de Personal.
+  const msEnUso = medidoresDe(columnasUso(ls, cupos.filas, null, AHORA));
+  assert.deepEqual(
+    msEnUso.map((m) => [m.nombre, m.h5.cifra, m.sem.cifra]),
+    [
+      ["Claude", "2", "77"],
+      ["Fable", "–", "42"],
+    ],
+  );
+  // El detalle bajo la cuenta en uso también toma el porModelo de Max Curat.
+  assert.deepEqual(
+    lineasModelos(todas[0].porModelo ? { por_modelo: [...todas[0].porModelo] } : null).map((l) => [l.nombre, l.pct]),
+    [["Fable", 42]],
+  );
+
+  // Si el contexto apunta explícitamente a la cuenta de siempre ("claude"), ambos medidores siguen a Personal.
+  const msOtra = medidoresDe(columnasUso(ls, cupos.filas, "claude", AHORA));
+  assert.deepEqual(
+    msOtra.map((m) => [m.nombre, m.h5.cifra, m.sem.cifra]),
+    [
+      ["Claude", "10", "20"],
+      ["Fable", "–", "9"],
+    ],
+  );
+
+  // Si la cuenta en uso no trajo límite de Fable, no se filtra el 9 de la otra cuenta.
+  const sinFableEnUso = {
+    ...datos,
+    suscripciones: [{ ...datos.suscripciones![0], por_modelo: undefined }],
+  } as Extract<Uso, { ts: number }>;
+  const cuposSin = filasDeCupos(sinFableEnUso.suscripciones, sinFableEnUso.claudeNombre, "Principal");
+  const todasSin = cuentasClaude(sinFableEnUso, cuposSin.filas, "Personal", cuentas);
+  const msSin = medidoresDe(columnasUso(limitesRiel(sinFableEnUso, todasSin, cuposSin.filas), cuposSin.filas, null, AHORA));
+  assert.deepEqual(
+    msSin.map((m) => [m.nombre, m.h5.cifra, m.sem.cifra]),
+    [["Claude", "2", "77"]],
+  );
 });

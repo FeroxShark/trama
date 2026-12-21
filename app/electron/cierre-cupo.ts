@@ -102,7 +102,7 @@ export type UsoMin = {
   seven_day?: { pct: number; resets_at: number | null } | null;
   /** Los límites semanales propios de un modelo de Claude (Fable…): una lectura `7d` con `grupo` = su familia. */
   por_modelo?: { modelo: string; pct: number; resets_at: number | null }[];
-  suscripciones?: { id: string; proveedor?: string; cuenta?: string; ventanas?: VentanaMin[]; grupos?: { id: string; ventanas: VentanaMin[] }[] }[];
+  suscripciones?: { id: string; proveedor?: string; cuenta?: string; ventanas?: VentanaMin[]; grupos?: { id: string; ventanas: VentanaMin[] }[]; por_modelo?: { modelo: string; pct: number; resets_at: number | null }[] }[];
 };
 
 const esSuscripcion = (x: unknown): x is Suscripcion => (SUSCRIPCIONES as readonly unknown[]).includes(x);
@@ -124,6 +124,10 @@ export function lecturasDeUso(uso: UsoMin | null | undefined): LecturaCupo[] {
     const cuenta = s.cuenta || p;
     for (const v of s.ventanas ?? []) if (!v.deshabilitada) out.push({ proveedor: p, cuenta, ventana: v.id, usado: v.pct, vuelve: v.vuelve });
     for (const g of s.grupos ?? []) for (const v of g.ventanas) if (!v.deshabilitada) out.push({ proveedor: p, cuenta, ventana: v.id, grupo: g.id, usado: v.pct, vuelve: v.vuelve });
+    for (const m of Array.isArray(s.por_modelo) ? s.por_modelo : []) {
+      const grupo = familiaDeLimite(m?.modelo);
+      if (grupo && typeof m.pct === "number") out.push({ proveedor: p, cuenta, ventana: "7d", grupo, usado: m.pct, vuelve: m.resets_at ?? null });
+    }
   }
   return out;
 }

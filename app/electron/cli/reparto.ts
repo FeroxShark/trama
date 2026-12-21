@@ -1334,11 +1334,13 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
     if (m === null || ts > m[0]) mejor[wid] = [ts, Number(pctv) / 100.0, Number(reset)];
   };
   // Los límites semanales propios de un modelo (`por_modelo` de uso.json): la lectura más nueva de cada uno que siga vigente.
-  const porModelo = new Map<string, [number, number, number]>();
+  const porModelo = new Map<string, [number, number, number | null]>();
   const ofrecerModelo = (nombre: unknown, ts: any, pctv: unknown, reset: unknown) => {
-    if (typeof nombre !== "string" || !nombre.trim() || !esNumPy(pctv) || !esNumPy(reset) || Number(reset) <= tsNow) return;
+    if (typeof nombre !== "string" || !nombre.trim() || !esNumPy(pctv)) return;
+    if (reset !== null && reset !== undefined && (!esNumPy(reset) || Number(reset) <= tsNow)) return;
+    const r = reset === null || reset === undefined ? null : Number(reset);
     const m = porModelo.get(nombre.trim());
-    if (m === undefined || ts > m[0]) porModelo.set(nombre.trim(), [ts, Number(pctv) / 100.0, Number(reset)]);
+    if (m === undefined || ts > m[0]) porModelo.set(nombre.trim(), [ts, Number(pctv) / 100.0, r]);
   };
   const dirSl = path.join(paState, "statusline");
   let archivos: string[] = [];
@@ -1420,7 +1422,7 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
   // Sin ningún límite por modelo el objeto queda como siempre (el JSON de `--cupos` no gana nada).
   const horas = Object.values(mejor).flatMap((m) => (m ? [Number(m[0]) * 1000] : []));
   const conSuHora = (o: Obj): Obj => (oculto(o, "_hora", horas.length ? Math.min(...horas) : null), o);
-  const modelos = [...porModelo.entries()].map(([nombre, m]) => ({ id: familiaDeLimite(nombre) || nombre.toLowerCase(), nombre, ventanas: [ventana("7d", m[1], iso(new Date(m[2] * 1000)))] }));
+  const modelos = [...porModelo.entries()].map(([nombre, m]) => ({ id: familiaDeLimite(nombre) || nombre.toLowerCase(), nombre, ventanas: [ventana("7d", m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null)] }));
   const extra = modelos.length ? { modelos } : {};
   if (!cuenta) return conSuHora({ id: "claude", nombre: "Claude", ventanas: vent, ...extra });
   return conSuHora({ id: cuenta.id, nombre: cuenta.nombre, proveedor: "claude", cuenta: cuenta.id, ventanas: vent, ...extra });

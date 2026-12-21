@@ -163,6 +163,44 @@ describe("parsearCuposReparto", () => {
     assert.deepEqual(res?.suscripciones.map((x) => [x.id, x.proveedor, x.cuenta]), [["trabajo", "claude", "trabajo"]]);
   });
 
+  it("varias cuentas de Claude conservan los límites propios por modelo (Fable…) de cada cuenta, sin los vencidos", () => {
+    const futuro = "2026-10-28T15:00:00Z";
+    const vencido = "2026-10-24T17:00:00Z";
+    const json = JSON.stringify({
+      version: 1,
+      leido: "2026-10-24T17:55:00Z",
+      suscripciones: [
+        {
+          id: "claude",
+          nombre: "Personal",
+          proveedor: "claude",
+          cuenta: "claude",
+          ventanas: [{ id: "5h", usado: 0.1, vuelve: null }, { id: "7d", usado: 0.2, vuelve: futuro }],
+          modelos: [{ id: "fable", nombre: "Fable", ventanas: [{ id: "7d", usado: 0.09, vuelve: futuro }] }],
+        },
+        {
+          id: "max-curat",
+          nombre: "Max Curat",
+          proveedor: "claude",
+          cuenta: "max-curat",
+          ventanas: [{ id: "5h", usado: 0.02, vuelve: null }, { id: "7d", usado: 0.77, vuelve: futuro }],
+          modelos: [
+            { id: "fable", nombre: "Fable", ventanas: [{ id: "7d", usado: 0.42, vuelve: futuro }] },
+            { id: "opus", nombre: "Opus", ventanas: [{ id: "7d", usado: 0.5, vuelve: vencido }] },
+            { id: "otro", nombre: "Otro", ventanas: [{ id: "7d", usado: 0, vuelve: null }] },
+          ],
+        },
+      ],
+    });
+    const res = parsearCuposReparto(json, AHORA);
+    assert.deepEqual(res?.claude?.porModelo, [{ modelo: "Fable", pct: 9, resets_at: s(futuro) }]);
+    assert.deepEqual(lecturaClaudeDeCupos(res?.claude, 5)?.por_modelo, [{ modelo: "Fable", pct: 9, resets_at: s(futuro), ts: 5 }]);
+    assert.deepEqual(res?.suscripciones[0].por_modelo, [
+      { modelo: "Fable", pct: 42, resets_at: s(futuro) },
+      { modelo: "Otro", pct: 0, resets_at: null },
+    ]);
+  });
+
   it("un proveedor nuevo con ventanas propias aparece solo, y uno vacío no", () => {
     const json = JSON.stringify({
       version: 1,

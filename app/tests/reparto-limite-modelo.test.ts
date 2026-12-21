@@ -107,3 +107,38 @@ test("--cupos lee por_modelo de uso.json y muestra «Fable: 7d 7 % libre (vuelve
   assert.doesNotMatch(correr(["--cupos"], e).stdout, /Fable:/);
   assert.equal(JSON.parse(correr(["--cupos", "--json"], e).stdout).suscripciones.find((s: { id: string }) => s.id === "claude")?.modelos, undefined);
 });
+
+test("--cupos con 2 cuentas de Claude lee por_modelo de cada cuenta, incluso con resets_at null (0 %)", () => {
+  const pa = path.join(tmp, "pa-dos");
+  const cdir = path.join(pa, "cuentas", "max-curat");
+  mkdirSync(cdir, { recursive: true });
+  const ts = T(AHORA) - 60;
+  writeFileSync(
+    path.join(pa, "uso.json"),
+    JSON.stringify({
+      version: 1,
+      five_hour: { pct: 10, resets_at: T("2026-11-22T16:00:00Z"), ts },
+      seven_day: { pct: 20, resets_at: T("2026-11-25T00:00:00Z"), ts },
+      por_modelo: [{ modelo: "Fable", pct: 9, resets_at: T("2026-11-25T00:00:00Z"), ts }],
+    }),
+  );
+  writeFileSync(
+    path.join(cdir, "uso.json"),
+    JSON.stringify({
+      version: 1,
+      five_hour: { pct: 2, resets_at: T("2026-11-22T16:00:00Z"), ts },
+      seven_day: { pct: 77, resets_at: T("2026-11-25T00:00:00Z"), ts },
+      por_modelo: [{ modelo: "Fable", pct: 0, resets_at: null, ts }],
+    }),
+  );
+  const cuentas = arch({
+    version: 1,
+    cuentas: [{ id: "max-curat", proveedor: "claude", nombre: "Max Curat" }],
+    preferidas: { claude: "max-curat" },
+  });
+  const res = correr(["--cupos", "--json"], { PA_STATE: pa, TRAMA_CUENTAS: cuentas, REPARTO_CLAUDE: "1", PATH: process.env.PATH ?? "" });
+  assert.equal(res.status, 0, res.stderr);
+  const j = JSON.parse(res.stdout) as { suscripciones: { id: string; modelos?: { id: string; nombre: string; ventanas: { id: string; usado: number; vuelve: string | null }[] }[] }[] };
+  assert.deepEqual(j.suscripciones.find((s) => s.id === "claude")?.modelos?.[0]?.ventanas, [{ id: "7d", usado: 0.09, vuelve: "2026-11-25T00:00:00Z" }]);
+  assert.deepEqual(j.suscripciones.find((s) => s.id === "max-curat")?.modelos?.[0]?.ventanas, [{ id: "7d", usado: 0, vuelve: null }]);
+});

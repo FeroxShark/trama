@@ -1197,7 +1197,7 @@ export function pedirUsoCuentas(forzar = false): Promise<boolean> {
         lectura = juntar(lectura, l);
       });
       const l = lectura as Lectura | null;
-      if (!l || (!l.five_hour && !l.seven_day)) continue;
+      if (!l || (!l.five_hour && !l.seven_day && !l.por_modelo?.length)) continue;
       const f = archivoUsoCuenta(PA_STATE, c.id);
       await mkdir(path.dirname(f), { recursive: true });
       await escribirAtomico(f, JSON.stringify(usoParaReparto(l))).then(() => (nuevo = true), silencio("lider"));

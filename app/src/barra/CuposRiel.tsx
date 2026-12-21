@@ -317,7 +317,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const enUso = todas[0];
   const varias = todas.length > 1;
   const otras = lineasCuentas(todas);
-  const modelos = lineasModelos(datos);
+  const modelos = lineasModelos(enUso?.porModelo ? { por_modelo: enUso.porModelo } : null);
   const ahora = Math.floor(Date.now() / 1000);
   const columnas = columnasUso(limitesRiel(datos, todas, cupos.filas), cupos.filas, elegirContextoCupo(contexto ?? {}).cuenta, ahora);
   const motores = usoPorMotor(columnas);

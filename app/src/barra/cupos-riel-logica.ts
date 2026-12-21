@@ -1,7 +1,7 @@
 // Los cupos del riel (rediseño 0.4), sin React: la cuenta de Claude en uso (sus dos anillos) y las líneas del detalle que se abre
 // al tocarlos: las otras cuentas de Claude y los otros motores. Nada de acá supone qué grupos hay: salen como vienen de `reparto`.
 // Puro: lo prueba `tests/riel.test.ts`.
-import type { Hilo, Lider, Uso, VentanaCupo } from "../datos/contrato";
+import type { Hilo, Lider, Uso, VentanaCupo, VentanaModelo } from "../datos/contrato";
 import { t } from "../i18n/index.ts";
 import { MARCA, type FilaSusc, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas.ts";
 import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, type EstadoGrupo, type ResumenCupo } from "./cuposVista.ts";
@@ -20,6 +20,8 @@ export type CuentaRiel = {
   enUso: boolean;
   h5: VentanaRiel;
   sem: VentanaRiel;
+  /** Límites semanales propios de cada modelo de Claude (Fable…) de ESTA cuenta, si existen. */
+  porModelo?: readonly VentanaModelo[];
   ts: number;
 };
 
@@ -77,7 +79,7 @@ const ventanaCupo = (v: VentanaCupo | null): VentanaRiel => (v ? { pct: v.pct, h
  * Las cuentas de Claude, la que está en uso primero: la de siempre (lo que dice la statusline) y las agregadas (`reparto`). Sin ninguna
  * preferida en la lista de cuentas, la de siempre. Los anillos muestran la primera: lo que se está gastando, no siempre la de fábrica.
  */
-export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour" | "seven_day" | "ts"> | null | undefined, filas: readonly FilaSusc[], nombreSiempre: string, cuentas: ListaCuentas | null): CuentaRiel[] {
+export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour" | "seven_day" | "ts" | "por_modelo"> | null | undefined, filas: readonly FilaSusc[], nombreSiempre: string, cuentas: ListaCuentas | null): CuentaRiel[] {
   const preferida = cuentas?.cuentas.find((c) => c.proveedor === "claude" && c.preferida)?.id ?? "claude";
   const a = filaDe(uso?.five_hour);
   const b = filaDe(uso?.seven_day);
@@ -87,6 +89,7 @@ export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour
     enUso: preferida === "claude",
     h5: { pct: a.pct, hasta: a.hasta ?? 0 },
     sem: { pct: b.pct, hasta: b.hasta ?? 0 },
+    ...(uso?.por_modelo?.length ? { porModelo: uso.por_modelo } : null),
     ts: uso?.ts ?? 0,
   };
   const otras = filas
@@ -94,7 +97,15 @@ export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour
     .map((f): CuentaRiel => {
       const [x, y] = columnas(f.s.ventanas ?? []);
       const id = f.s.cuenta ?? f.s.id;
-      return { id, nombre: f.corto, enUso: id === preferida, h5: ventanaCupo(x), sem: ventanaCupo(y), ts: f.s.ts ?? 0 };
+      return {
+        id,
+        nombre: f.corto,
+        enUso: id === preferida,
+        h5: ventanaCupo(x),
+        sem: ventanaCupo(y),
+        ...(f.s.por_modelo?.length ? { porModelo: f.s.por_modelo } : null),
+        ts: f.s.ts ?? 0,
+      };
     });
   const todas = [siempre, ...otras];
   return [...todas.filter((c) => c.enUso), ...todas.filter((c) => !c.enUso)];
@@ -156,7 +167,7 @@ export function lineasCuentas(cuentas: readonly CuentaRiel[]): LineaRiel[] {
 }
 
 /** Los límites semanales propios de cada modelo de Claude (Fable…) como renglones del detalle: el nombre del modelo y su ventana semanal. */
-export function lineasModelos(uso: Pick<UsoLimites, "por_modelo"> | null | undefined): LineaRiel[] {
+export function lineasModelos(uso: { por_modelo?: readonly VentanaModelo[] } | null | undefined): LineaRiel[] {
   return (uso?.por_modelo ?? []).map((m) => {
     const corto = m.modelo.replace(/^claude\s+/i, "");
     const lleno = m.pct >= 100;
@@ -286,9 +297,11 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
 
 /** Un límite que puede ir en un aro: una ventana de una cuenta, de un modelo de Claude o de un grupo de otra suscripción. `v.pct` null = sin dato. */
 export type LimiteRiel = {
-  /** Estable entre lecturas (lo guarda la preferencia): `claude:<cuenta>:5h`, `claude:modelo:<modelo>`, `<suscripción>:<grupo>:<ventana>`. */
+  /** Estable entre lecturas (lo guarda la preferencia): `claude:<cuenta>:5h`, `claude:modelo:<modelo>` (o `claude:<cuenta>:modelo:<modelo>`), `<suscripción>:<grupo>:<ventana>`. */
   clave: string;
   proveedor: string;
+  /** La cuenta a la que pertenece el límite (p. ej. `claude` o `max-curat` en Claude, incluidos sus límites por modelo). */
+  cuenta?: string;
   /** El nombre entero, para el tooltip y el `aria-label`: «Claude · 5 horas». */
   nombre: string;
   /** El rótulo corto de debajo del aro, en dos partes: «Fable» y «sem». */
@@ -341,7 +354,7 @@ export function marcaDeVentanas(ventanas: readonly VentanaCupo[], agotado: numbe
 
 /**
  * Todos los límites con los que cuenta el riel hoy: las dos ventanas de cada cuenta de Claude, el límite semanal propio de cada modelo de Claude
- * (`por_modelo`, sólo de la cuenta de siempre) y cada ventana de cada grupo de las demás suscripciones. Una ventana que no rige ahora (Google con la
+ * (`porModelo` de cada cuenta; en la de siempre cae a `uso.por_modelo` por compatibilidad) y cada ventana de cada grupo de las demás suscripciones. Una ventana que no rige ahora (Google con la
  * semana agotada) no es un límite; con ventanas medidas, una marca `agotado` (429) pone el 100 % en la ventana llena sin tapar las demás, y sólo sin
  * ninguna medición emite `…:marca`. En el orden de la barra: Claude primero.
  */
@@ -351,13 +364,14 @@ export function limitesRiel(uso: UsoLimites | null | undefined, cuentas: readonl
   for (const c of cuentas) {
     const quien = variasClaude ? c.nombre : t("uso.claude");
     for (const [id, v] of [["5h", c.h5], ["7d", c.sem]] as const) {
-      out.push({ clave: `claude:${c.id}:${id}`, proveedor: "claude", nombre: `${quien} · ${nombreVentanaRiel(id, true)}`, quien, ventana: nombreVentanaRiel(id), v, semanal: id === "7d", ts: c.ts });
+      out.push({ clave: `claude:${c.id}:${id}`, proveedor: "claude", cuenta: c.id, nombre: `${quien} · ${nombreVentanaRiel(id, true)}`, quien, ventana: nombreVentanaRiel(id), v, semanal: id === "7d", ts: c.ts });
     }
-    if (c.id === "claude") {
-      for (const m of uso?.por_modelo ?? []) {
-        const corto = m.modelo.replace(/^claude\s+/i, "");
-        out.push({ clave: `claude:modelo:${m.modelo}`, proveedor: "claude", nombre: `Claude ${corto} · ${nombreVentanaRiel("7d", true)}`, quien: corto, ventana: nombreVentanaRiel("7d"), v: { pct: m.pct, hasta: m.resets_at ?? 0 }, semanal: true, ts: uso?.ts ?? 0 });
-      }
+    const modelos = c.porModelo ?? (c.id === "claude" ? uso?.por_modelo : undefined) ?? [];
+    for (const m of modelos) {
+      const corto = m.modelo.replace(/^claude\s+/i, "");
+      const clave = c.id === "claude" ? `claude:modelo:${m.modelo}` : `claude:${c.id}:modelo:${m.modelo}`;
+      const nombre = variasClaude ? `${quien} · ${corto} · ${nombreVentanaRiel("7d", true)}` : `Claude ${corto} · ${nombreVentanaRiel("7d", true)}`;
+      out.push({ clave, proveedor: "claude", cuenta: c.id, nombre, quien: corto, ventana: nombreVentanaRiel("7d"), v: { pct: m.pct, hasta: m.resets_at ?? 0 }, semanal: true, ts: c.ts || uso?.ts || 0 });
     }
   }
   const cuantas = (p: string) => filas.filter((f) => f.proveedor === p).length;
