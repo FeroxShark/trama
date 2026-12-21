@@ -12,6 +12,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
 import { carpetaMotor, estadoHilos, homeDe, socketMotor } from "../rutas.ts";
+import { sudoHabilitado } from "../sudo-habilitado.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { llamadasEnDisco, type Llamadas } from "./llamada-unica.ts";
 import { ENV_ID_RESERVADO, ID_RECLAMADO, workersRemotosActivos } from "./pa/async.ts";
@@ -724,7 +725,7 @@ export async function atender(m: Pedido, d: Deps, env: Env = process.env, cancel
     case "ping":
       return tieneId ? ok({}) : null;
     case "tools/list":
-      return ok({ tools: HERRAMIENTAS });
+      return ok({ tools: sudoHabilitado(env) ? HERRAMIENTAS : HERRAMIENTAS.filter((h) => h.name !== "pedir_sudo") });
     case "tools/call": {
       const nombre = typeof p.name === "string" ? p.name : "";
       if (!HERRAMIENTAS.some((h) => h.name === nombre)) return error(-32602, `herramienta desconocida: ${nombre}`);

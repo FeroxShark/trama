@@ -9,6 +9,7 @@
 - **Gasta menos CPU con un chat trabajando y la ventana sin foco:** el texto que llega se dibuja menos veces por segundo, y el panel Misión ya no se vuelve a armar con cada pedazo. Con la ventana en foco se ve igual que antes.
 - **Varias preguntas juntas:** se recorren con las flechas izquierda y derecha.
 - **Uso:** el límite semanal propio de un modelo se muestra separado por cuenta.
+- **Una llamada cortada ya no lanza dos cosas:** si a un líder se le corta el pedido de lanzar un worker, abrir un chat o mandar un mensaje, al reintentar sigue con el mismo.
 - **Windows:** el vidrio de la ventana tiene mejores tintes en Windows 11, y al desinstalar se limpia lo que Trama agregó sin tocar lo tuyo. Además, la elección de modelo para los workers ya encuentra los puntajes sin API key de Artificial Analysis, y el plan Go de OpenCode, sus topes.
 
 ## 0.3.80

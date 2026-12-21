@@ -45,8 +45,8 @@ export const citado = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
 const HOST_OK = /^[A-Za-z0-9][\w.@:-]*$/;
 
-/** Las máquinas de `~/.config/trama/maquinas-sudo.json`; sin archivo (o roto) valen los defaults. Un host raro se tira. */
-export const MAQUINAS_DEFAULT: Maquinas = { local: {}, laptop: { host: "100.77.225.62" }, servidor: { host: "servidor" } };
+/** Las máquinas de `~/.config/trama/maquinas-sudo.json`; sin archivo (o roto), sólo esta. Un host raro se tira. */
+export const MAQUINAS_DEFAULT: Maquinas = { local: {} };
 export function leerMaquinas(ruta = path.join(configTrama(), "maquinas-sudo.json")): Maquinas {
   let j: unknown;
   try {

@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, MAX_PENDIENTES, type Registro } from "../electron/sudo-pedidos.ts";
 
 const CLAVE = "clave-prueba-XYZ";
-const MAQUINAS = { local: {}, laptop: { host: "100.77.225.62" } };
+const MAQUINAS = { local: {}, laptop: { host: "100.64.0.5" } };
 const VENCE = 10 * 60_000;
 
 const casa = mkdtempSync(path.join(tmpdir(), "trama-sudo-"));

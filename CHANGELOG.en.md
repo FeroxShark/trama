@@ -9,6 +9,7 @@
 - **Less CPU while a chat is working and the window is out of focus:** incoming text is drawn fewer times per second, and the Mission panel is no longer rebuilt with every chunk. With the window focused it looks the same as before.
 - **Several questions at once:** move through them with the left and right arrows.
 - **Usage:** a model's own weekly limit is shown separately per account.
+- **A dropped call no longer launches two things:** if a lead's request to launch a worker, open a chat or send a message is cut off, retrying continues with the same one.
 - **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files. Also, choosing a model for workers now finds the scores without an Artificial Analysis API key, and the OpenCode Go plan finds its limits.
 
 ## 0.3.80

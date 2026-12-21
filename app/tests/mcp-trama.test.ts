@@ -17,6 +17,7 @@ import { encargosRemotos } from "../electron/cli/pa/traspaso.ts";
 import { crearOrquestador } from "../electron/orquestador.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
+import { archivoMaquinasSudo } from "../electron/sudo-habilitado.ts";
 
 const raiz = mkdtempSync(path.join(os.tmpdir(), "mcp-trama-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
@@ -102,7 +103,10 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     s.avisar("notifications/initialized");
 
     const lista = await s.pedir("tools/list");
-    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "contestar_pregunta", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje", "pedir_sudo"]);
+    assert.deepEqual(lista.result.tools.map((h: { name: string }) => h.name).sort(), ["abrir_lider", "buscar_hilos", "buscar_memoria", "contestar_pregunta", "encargar_orquestador", "estado_workers", "lanzar_worker", "leer_lider", "listar_lideres", "mandar_mensaje"], "pedir_sudo viene apagado");
+    mkdirSync(path.dirname(archivoMaquinasSudo(env)), { recursive: true });
+    writeFileSync(archivoMaquinasSudo(env), JSON.stringify({ local: {} }));
+    assert.ok((await s.pedir("tools/list")).result.tools.some((h: { name: string }) => h.name === "pedir_sudo"), "con maquinas-sudo.json aparece");
     for (const h of lista.result.tools) assert.equal(h.inputSchema.type, "object", h.name);
 
     const estado = await s.pedir("tools/call", { name: "estado_workers", arguments: {} });

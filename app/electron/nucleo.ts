@@ -110,6 +110,7 @@ import { agregarCatalogo, estadoCatalogos, instalarPlugin, quitarPlugin, type De
 import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
+import { sudoHabilitado } from "./sudo-habilitado.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
 import { guardarPlanOpencode, mantenerTopesGo, planOpencode, vistaPlanGo } from "./opencode-go.ts";
@@ -937,9 +938,10 @@ function vincularSudo(s: SudoPedidos) {
   if (typeof quitar === "function") soltarSudo = quitar;
 }
 
-/** Carga e instancia `sudo-pedidos.ts` una sola vez (si todavía no existe en el árbol, devuelve `null`). */
+/** Carga e instancia `sudo-pedidos.ts` una sola vez (`null` si el panel está apagado, ver sudo-habilitado.ts, o si el módulo no está). */
 async function obtenerSudoPedidos(): Promise<SudoPedidos | null> {
   if (sudoInstancia) return sudoInstancia;
+  if (!sudoHabilitado()) return null;
   if (!sudoCarga) {
     sudoCarga = (async () => {
       for (const ruta of [MODULO_SUDO_JS, MODULO_SUDO_TS]) {
@@ -3019,7 +3021,7 @@ export function armarNucleo() {
     const maq = typeof entrada.maquina === "string" && entrada.maquina.trim() ? entrada.maquina.trim() : "local";
     if (esWindows(plataformaSudo()) && maq === "local") throw new Error("sudo local no disponible en Windows");
     const s = sudoInstancia ?? (await obtenerSudoPedidos());
-    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    if (!s) throw new Error("el panel de sudo está apagado");
     const comando = typeof entrada.comando === "string" ? entrada.comando.trim() : "";
     if (!comando || comando.length > 4000) throw new Error("Pedido de sudo inválido: comando");
     const lider = typeof entrada.lider === "string" ? entrada.lider.trim() : "";
@@ -3035,7 +3037,7 @@ export function armarNucleo() {
   manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     const s = sudoInstancia ?? (await obtenerSudoPedidos());
-    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    if (!s) throw new Error("el panel de sudo está apagado");
     const idStr = String(id ?? "");
     const cmdStr = String(comando ?? "");
     const claveStr = typeof clave === "string" ? clave : "";
@@ -3052,7 +3054,7 @@ export function armarNucleo() {
   manejar("sudo:rechazar", async (e, id: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     const s = sudoInstancia ?? (await obtenerSudoPedidos());
-    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    if (!s) throw new Error("el panel de sudo está apagado");
     return s.rechazar(String(id ?? ""));
   });
 
