@@ -8,7 +8,7 @@
 - **El contexto ya no se cuenta doble** en los chats que usan un asesor.
 - **Varias preguntas juntas:** se recorren con las flechas izquierda y derecha.
 - **Uso:** el límite semanal propio de un modelo se muestra separado por cuenta.
-- **Windows:** el vidrio de la ventana tiene mejores tintes en Windows 11, y al desinstalar se limpia lo que Trama agregó sin tocar lo tuyo.
+- **Windows:** el vidrio de la ventana tiene mejores tintes en Windows 11, y al desinstalar se limpia lo que Trama agregó sin tocar lo tuyo. Además, la elección de modelo para los workers ya encuentra los puntajes sin API key de Artificial Analysis, y el plan Go de OpenCode, sus topes.
 
 ## 0.3.80
 

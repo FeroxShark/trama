@@ -8,6 +8,7 @@ import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { resolverPa } from "./binario.ts";
+import { piezaMotor } from "./cli/pa/entorno.ts";
 import { errorT } from "./errores.ts";
 import { estadoHilos } from "./rutas.ts";
 import { PLANES_OPENCODE, PROVEEDOR_GO, planOpencode, rutaModelosOc, type PlanOpencode } from "./opencode.ts";
@@ -80,7 +81,7 @@ export function parsearTablaGo(texto: string): TablaGo | null {
 /** El caché de topes leído de OpenCode (lo escribe motor/opencode/go-topes.mjs; lo lee también `reparto`). */
 export const rutaCacheGo = (env: Env = process.env, home: string = os.homedir()): string => path.join(estadoHilos(env, home), "opencode-go-topes.json");
 
-/** Dónde puede estar go-topes.json (el respaldo): `HILOS_OPENCODE_GO` (pruebas), junto al `pa` instalado (motor/bin/../opencode) o junto a esta app (el repo). */
+/** Dónde puede estar go-topes.json (el respaldo): `HILOS_OPENCODE_GO` (pruebas), junto al `pa` instalado (motor/bin/../opencode) o en el motor de esta instalación (en Windows, `app\opencode`). */
 export function rutasTablaGo(env: Env = process.env, home: string = os.homedir()): string[] {
   const out: string[] = [];
   if (env.HILOS_OPENCODE_GO) out.push(env.HILOS_OPENCODE_GO);
@@ -90,7 +91,7 @@ export function rutasTablaGo(env: Env = process.env, home: string = os.homedir()
   } catch {
     /* sin pa */
   }
-  out.push(path.join(import.meta.dirname, "..", "..", "motor", "opencode", "go-topes.json"));
+  out.push(piezaMotor("opencode/go-topes.json", env));
   return out;
 }
 

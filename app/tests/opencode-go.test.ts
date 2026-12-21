@@ -61,6 +61,16 @@ test("cargarTablaGo: HILOS_OPENCODE_GO manda; sin nada que sirva, null", () => {
   assert.equal(cargarTablaGo({ HILOS_OPENCODE_GO: f }, d)!.modelos.length, 11);
 });
 
+test("cargarTablaGo: en el paquete de Windows la tabla está en app/opencode, no al lado de bin", () => {
+  const raiz = carpeta();
+  for (const d of ["bin", path.join("app", "hooks"), path.join("app", "opencode")]) mkdirSync(path.join(raiz, d), { recursive: true });
+  writeFileSync(path.join(raiz, "bin", "pa.cmd"), "");
+  writeFileSync(path.join(raiz, "app", "hooks", "latido.mjs"), "");
+  writeFileSync(path.join(raiz, "app", "opencode", "go-topes.json"), JSON.stringify({ version: 1, modelos: [{ id: "del-paquete", go: { pedidos_5h: 1, usd_mes: 2 } }] }));
+  const t = cargarTablaGo({ TRAMA_MOTOR_DIR: raiz, HILOS_STATE: carpeta() }, carpeta())!;
+  assert.deepEqual(t.modelos.map((m) => m.slug), ["del-paquete"]);
+});
+
 test("ofertasGo: sin plan Go no se ofrece nada; con plan, los de la tabla (o los que opencode listó, con su id)", () => {
   const t = cargarTablaGo({ HILOS_STATE: carpeta() })!;
   assert.deepEqual(ofertasGo("gratis", t), []);

@@ -8,7 +8,7 @@
 - **Context is no longer counted twice** in chats that use an advisor.
 - **Several questions at once:** move through them with the left and right arrows.
 - **Usage:** a model's own weekly limit is shown separately per account.
-- **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files.
+- **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files. Also, choosing a model for workers now finds the scores without an Artificial Analysis API key, and the OpenCode Go plan finds its limits.
 
 ## 0.3.80
 
