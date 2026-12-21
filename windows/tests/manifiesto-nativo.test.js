@@ -33,6 +33,41 @@ function preparar(t) {
   return { skill, settings, comando, paraQuitar, limpieza };
 }
 
+test("desinstalar ofrece y quita juntos la skill marcada y el hook de Trama", async (t) => {
+  const { expandir } = entornoWindows({ USERPROFILE: "C:\\Ana", LOCALAPPDATA: "C:\\Ana\\AppData\\Local", APPDATA: "C:\\Ana\\AppData\\Roaming" });
+  const skill = expandir("%USERPROFILE%\\.claude\\skills\\trama-orquestar");
+  const settings = expandir("%USERPROFILE%\\.claude\\settings.json");
+  const command = expandir("node %LOCALAPPDATA%\\trama\\app\\hooks\\destructive-guard.mjs");
+  const disco = new Map([
+    [skill, "carpeta"],
+    [path.join(skill, ".de-trama"), ""],
+    [settings, JSON.stringify({ language: "es", hooks: { PreToolUse: [{ hooks: [{ type: "command", command }] }] } })],
+  ]);
+  const tipo = async (ruta) => disco.get(ruta) === "carpeta" ? "carpeta" : disco.has(ruta) ? "archivo" : null;
+  const borrar = async (ruta) => {
+    for (const r of disco.keys()) if (r === ruta || r.startsWith(ruta + path.sep)) disco.delete(r);
+  };
+  // La limpieza lee y reemplaza settings.json directamente con fs/promises.
+  t.mock.method(fs.promises, "readFile", async (ruta) => disco.get(ruta));
+  t.mock.method(fs.promises, "writeFile", async (ruta, texto) => disco.set(ruta, texto));
+  t.mock.method(fs.promises, "rename", async (de, a) => {
+    disco.set(a, disco.get(de));
+    disco.delete(de);
+  });
+  t.mock.method(fs.promises, "rm", borrar);
+  const limpieza = crearLimpiezaNativa({
+    win: { expandir, tipo, borrar, registro: { hay: async () => false } },
+    estado: { cargar: () => ({}), guardar: () => {} },
+    version: "0.2.13",
+  });
+  const plan = await limpieza.planificar({ modo });
+  const ids = plan.items.filter((i) => i.accion === "quitar").map((i) => i.id);
+  assert.deepEqual(new Set(ids), new Set([skillId, hooksId]));
+  await limpieza.ejecutar({ modo, ids });
+  assert.ok(!disco.has(skill));
+  assert.deepEqual(JSON.parse(disco.get(settings)), { language: "es" });
+});
+
 test("Quitar todo eso saca sólo el hook de Trama de un grupo mixto y conserva el resto de settings.json", async (t) => {
   const { settings, comando, paraQuitar, limpieza } = preparar(t);
   const ajeno = { type: "command", command: 'node "D:/mis hooks/destructive-guard.mjs"', timeout: 12 };

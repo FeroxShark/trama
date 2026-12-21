@@ -14,12 +14,11 @@ const { entornoWindows } = require("./entorno-windows");
 const { armarCorrector } = require("./corrector");
 const { crearGuardiaFoco } = require("./foco");
 const { iniciarActualizador } = require("./actualizar");
-const { crearLimpieza } = require("./limpieza");
 const { opcionesTitulo, overlayDesde } = require("./titulo");
 const nativo = require("./nativo");
 const vidrio = require("./vidrio");
 const { crearAsistenteNativo } = require("./pasos-nativo");
-const { ENTRADAS_NATIVO } = require("./manifiesto-nativo");
+const { crearLimpiezaNativa } = require("./manifiesto-nativo");
 const { crearCanalesVentana } = require("./ventana");
 const { crearAlmacen } = require("./arranque-seguro");
 const discoInstalacion = require("./disco-instalacion");
@@ -122,7 +121,7 @@ const supervisor = nativo.crearSupervisor({
 });
 
 // La limpieza sólo ve el lado de Windows (manifiesto-nativo.js), con el PATH de usuario.
-const limpieza = crearLimpieza({ win: { ...entornoWindows(), path: nativo.pathUsuario() }, estado: store, version: app.getVersion(), entradas: ENTRADAS_NATIVO });
+const limpieza = crearLimpiezaNativa({ win: { ...entornoWindows(), path: nativo.pathUsuario() }, estado: store, version: app.getVersion() });
 
 const disco = {
   existe: (r) => fs.existsSync(r),
