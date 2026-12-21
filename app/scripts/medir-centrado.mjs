@@ -12,6 +12,8 @@
 //   caja-h   lo mismo de costado, sólo donde el contenido va centrado (ícono solo, número, texto en una pastilla)
 //   encima   lo que va arriba de un anillo o de otro dibujo (el número de un anillo), en los dos ejes
 //   ícono    el ícono contra el renglón de texto que tiene al lado
+//   texto    dos textos del mismo renglón: comparten el centro o la línea de base
+//   número   el margen de una lista numerada contra lo que ocupa su número más largo
 //   fila     los controles de una misma fila entre sí
 //   alto     filas hermanas de una lista, con la misma forma, que miden distinto
 //
@@ -65,6 +67,14 @@ function medidor(TOL) {
   };
   const cx = (r) => (r.left + r.right) / 2;
   const cy = (r) => (r.top + r.bottom) / 2;
+  const lienzo = document.createElement("canvas").getContext("2d");
+  /** La línea de base de un renglón de texto: su caja arranca en lo más alto de la letra. */
+  const base = (p) => {
+    const s = getComputedStyle(p.e);
+    lienzo.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const m = lienzo.measureText("0");
+    return p.r.top + (p.r.height * m.fontBoundingBoxAscent) / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+  };
   const DIBUJO = new Set(["svg", "IMG", "CANVAS"]);
   /** Lo que se ve adentro de `e` en su flujo: dibujos y textos. Lo que flota (una cuenta en la esquina) no cuenta. */
   const piezas = (e, lista = []) => {
@@ -93,7 +103,7 @@ function medidor(TOL) {
     return s.content !== "none" && s.content !== "normal" && s.position !== "absolute" && s.display !== "none";
   });
   const alfa = (c) => (c === "transparent" ? 0 : Number(/[,/]\s*([\d.]+)\)$/.exec(c.startsWith("rgb(") ? "" : c)?.[1] ?? 1));
-  const conCaja = (s) => alfa(s.backgroundColor) > 0.01 || s.boxShadow.includes("inset") || (parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderBottomWidth) > 0 && alfa(s.borderTopColor) > 0.01);
+  const conCaja = (s) => alfa(s.backgroundColor) > 0.01 || (parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderBottomWidth) > 0 && alfa(s.borderTopColor) > 0.01);
   const control = (e) => e.matches("button, [role=button], [role=tab], [role=switch], [role=option], [role=radio], [role=menuitem], summary, a[class]");
   const anota = (tipo, e, que, dx, dy, texto) => out.push({ tipo, sel: `${donde(e)} » ${que}`, dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100, texto: (texto || "").trim().replace(/\s+/g, " ").slice(0, 40) });
   const queEs = (p) => (p.k === "t" ? "texto" : nombre(p.e));
@@ -131,11 +141,17 @@ function medidor(TOL) {
         const dy = cy(u) - cy(caja);
         const desborda = u.right > r.right + 1 || u.left < r.left - 1 || u.height > r.height + 8;
         if (!desborda && Math.abs(dy) > TOL) anota("caja-v", e, ps.map(queEs).filter((x, i, a) => a.indexOf(x) === i).slice(0, 3).join("+"), 0, dy, e.textContent);
-        // De costado: sólo si no es una fila que ocupa todo el ancho con el contenido a la izquierda.
+        // De costado: sólo donde el contenido va al medio (lo dice su CSS) o la caja le queda ajustada (una pastilla).
         const izq = u.left - r.left, der = r.right - u.right;
         const uno = ps.length === 1 || ps.every((p) => p.k === "t");
-        const centra = /center/.test(s.justifyContent + s.justifyItems + s.textAlign + s.placeItems);
-        const ajustada = Math.max(izq, der) <= Math.max(r.height * 0.75, 12);
+        const renglon = u.height <= Math.min(...ps.map((p) => p.r.height)) * 1.5;
+        // El texto que vive en un hijo que se estira manda él: se mira cómo alinea ese hijo, no la caja.
+        const de = ps[0].k === "t" ? ps[0].e : e;
+        const ds = getComputedStyle(de);
+        const mide = de === e ? s : /flex|grid/.test(ds.display) ? ds : null;
+        const alMedio = (x) => (x.display.includes("flex") ? (x.flexDirection.startsWith("row") ? x.justifyContent : x.alignItems) === "center" : x.display.includes("grid") ? /center/.test(x.justifyItems + x.justifyContent) : x.textAlign === "center");
+        const centra = ps.length === 1 && (mide ? alMedio(mide) : alMedio(s) && !s.display.includes("block"));
+        const ajustada = renglon && r.width <= 200 && Math.max(izq, der) <= Math.max(r.height * 0.6, 10);
         if (!desborda && uno && (centra || ajustada) && izq >= 0 && der >= 0) {
           const dx = cx(u) - cx(r);
           if (Math.abs(dx) > TOL) anota("caja-h", e, queEs(ps[0]), dx, 0, e.textContent);
@@ -172,8 +188,27 @@ function medidor(TOL) {
         // Con dos renglones el ícono puede ir con el primero o al medio de los dos: vale cualquiera de las dos.
         const bloque = h.texto ? h.r : une((DIBUJO.has(h.e.tagName) ? [] : piezas(h.e)).map((p) => p.r).concat([h.tx]));
         const dyBloque = cy(d.dib.r) - cy(bloque);
-        const dy = Math.abs(dyBloque) < Math.abs(dyRenglon) ? dyBloque : dyRenglon;
+        // En una grilla el ícono puede ocupar todos los renglones: va al medio de lo que tiene al lado.
+        const alLado = hijos.filter((x) => x.tx && (x.r.left >= d.r.right - 1) === (h.r.left >= d.r.right - 1));
+        const dyTodo = s.display.includes("grid") ? cy(d.dib.r) - cy(une(alLado.map((x) => x.r))) : Infinity;
+        const dy = [dyRenglon, dyBloque, dyTodo].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
         if (Math.abs(dy) > TOL) anota("ícono", e, `${nombre(d.dib.e)} ~ ${h.texto ? "texto" : nombre(h.e)}`, 0, dy, e.textContent);
+      }
+      // Dos textos que se leen como el mismo renglón: comparten el centro o la línea de base.
+      if (r.height <= 72) {
+        const textos = [...e.childNodes].flatMap((n) => {
+          if (n.nodeType === 3) return n.data.trim() ? renglones(n).map((x) => ({ r: x, e, n: "texto" })) : [];
+          if (n.nodeType !== 1 || !visible(n) || DIBUJO.has(n.tagName) || /absolute|fixed/.test(getComputedStyle(n).position)) return [];
+          return piezas(n).filter((p) => p.k === "t").map((p) => ({ ...p, n: nombre(p.e), hijo: n }));
+        });
+        for (let i = 1; i < textos.length; i++) {
+          const b = textos[i];
+          const a = textos.slice(0, i).reverse().find((x) => (x.hijo ?? x.r) !== (b.hijo ?? b.r) && x.r.right <= b.r.left + 1 && Math.min(x.r.bottom, b.r.bottom) - Math.max(x.r.top, b.r.top) > Math.min(x.r.height, b.r.height) * 0.7);
+          if (!a) continue;
+          const dBase = base(b) - base(a), dCentro = cy(b.r) - cy(a.r);
+          const dy = Math.abs(dBase) < Math.abs(dCentro) ? dBase : dCentro;
+          if (Math.abs(dy) > TOL) anota("texto", e, `${a.n} | ${b.n}`, 0, dy, e.textContent);
+        }
       }
       const cs = hijos.filter((h) => h.control || (h.caja && h.r.height <= 40));
       for (let i = 1; i < cs.length; i++) {
@@ -206,7 +241,6 @@ function medidor(TOL) {
   }
 
   // Los números de las listas (`<ol>`) entran en su margen.
-  const lienzo = document.createElement("canvas").getContext("2d");
   for (const ol of document.querySelectorAll("ol")) {
     const s = getComputedStyle(ol);
     if (!visible(ol) || s.listStyleType !== "decimal") continue;
