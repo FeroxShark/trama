@@ -44,8 +44,12 @@ export interface Opciones {
   aca: boolean;
   integrar: string;
   integrarTests: boolean;
+  /** `--tests-completos`: como `--tests`, con la suite entera. */
+  testsCompletos: boolean;
   descartar: string;
   ramas: boolean;
+  /** `--ramas-podar`: borra las ramas ya integradas y las vacías (`--ramas` sólo lista). */
+  ramasPodar: boolean;
   /** `--instalado`: copias instaladas distintas del repo. */
   instalado: boolean;
   actualizar: string;
@@ -146,8 +150,10 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     aca: false,
     integrar: "",
     integrarTests: false,
+    testsCompletos: false,
     descartar: "",
     ramas: false,
+    ramasPodar: false,
     instalado: false,
     actualizar: "",
     seguirCon: "",
@@ -380,6 +386,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
       case "--aca": o.aca = true; i++; break;
       case "--integrar": o.integrar = valor; dos(); break;
       case "--tests": o.integrarTests = true; i++; break;
+      case "--tests-completos": o.integrarTests = o.testsCompletos = true; i++; break;
       case "--descartar": o.descartar = valor; dos(); break;
       case "--actualizar": o.actualizar = valor; dos(); break;
       case "--seguir-con":
@@ -423,6 +430,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
         break;
       case "--integrar-si-pasa": o.integrarSiPasa = true; i++; break;
       case "--ramas": o.ramas = true; i++; break;
+      case "--ramas-podar": o.ramasPodar = true; i++; break;
       case "--instalado": o.instalado = true; i++; break;
       case "--force": o.force = true; i++; break;
       case "--nota": ctx.anotar(valor); dos(); break; // la nota del jefe va pegada a esta llamada
@@ -508,7 +516,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
   }
   if (o.objetivo || o.verificar) {
     if (!o.objetivo.trim() || !o.verificar.trim()) error('pa: el modo Objetivo quiere los dos: pa <proy> --objetivo "<meta>" --verificar "<comando>" [--intentos N] [--tope-cupo P]');
-    if (o.leer || o.seguir || o.seguirCon || o.auditar || o.retomaDe || o.integrar || o.descartar || o.matar || o.olvidar || o.ramas)
+    if (o.leer || o.seguir || o.seguirCon || o.auditar || o.retomaDe || o.integrar || o.descartar || o.matar || o.olvidar || o.ramas || o.ramasPodar)
       error("pa: --objetivo no va con --leer, --seguir, --seguir-con, --auditar, --integrar, --descartar, --matar, --olvidar ni --ramas: lanza un worker que escribe y lo relanza solo.");
   }
   if (o.integrarSiPasa && !o.objetivo) error("pa: --integrar-si-pasa va con el modo Objetivo: pa <proy> --objetivo \"<meta>\" --verificar \"<comando>\" --integrar-si-pasa");

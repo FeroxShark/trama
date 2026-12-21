@@ -3,7 +3,8 @@
 // (`[instalar] instalar = "…"` en su proyecto.toml, el mismo que lee `proyectos-doctor`) y lo integrado toca algo que se instala,
 // `--integrar` corre esa instalación desde el tree principal, cuenta qué copias cambiaron y qué units hay que reiniciar. Sólo
 // reinicia las que el proyecto declara seguras en `[integrar] reiniciar = ["x.service"]` (tabla aparte: el doctor rechaza claves
-// desconocidas dentro de [instalar]). Sin declaración, sólo avisa de las copias distintas del repo.
+// desconocidas dentro de [instalar]). Sin declaración, sólo avisa de las copias distintas del repo. Siempre avisa sólo de las que
+// toca la rama (su archivo del repo, o el instalador): las que ya estaban distintas por otra cosa las dice `--instalado`.
 // `pa <proyecto> --instalado` es el mismo chequeo suelto (sale 1 si algo difiere), para el doctor.
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -270,7 +271,9 @@ export async function instalarTrasIntegrar(pa: Pa, ruta: string, tocados: string
   if (error) return io.err(`pa: OJO: no instalo nada. ${error}\n`);
   const home = homeDe(env, pa);
   const antes = copias(ruta, receta, home);
-  const distintas = (cs: Copia[]) => cs.filter((c) => !c.igual);
+  const setTocados = new Set(tocados);
+  const tocaInstalador = tocados.some((f) => ES_INSTALADOR.test(f) || f === receta.instalar.split(/\s+/)[0]?.replace(/^\.\//, ""));
+  const distintas = (cs: Copia[]) => cs.filter((c) => !c.igual && (tocaInstalador || c.fuentes.some((f) => setTocados.has(f))));
   const avisarDistintas = (cs: Copia[], porque: string) => {
     if (!cs.length) return;
     io.out(`pa: OJO: instalado distinto del repo${porque}:\n`);

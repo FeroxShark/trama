@@ -1,12 +1,12 @@
 // Despacho provisorio de los subcomandos de la etapa 9 (ver `main` en ramas.ts): parsea sólo lo que hace falta para
-// `--ramas`, `--integrar`, `--descartar`, las lecciones y las validaciones de `--actualizar` / `--auditar`, en el mismo orden que
+// `--ramas`, `--ramas-podar`, `--integrar`, `--descartar`, las lecciones y las validaciones de `--actualizar` / `--auditar`, en el mismo orden que
 // motor/bin/pa. Cuando esté el parseo completo de `pa` (etapa 5) esto se borra y el `pa` de TS llama directo a los cmd*.
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { validarActualizar, prepararAuditar, validarCombinaciones } from "./auditar.ts";
 import type { Pa } from "./entorno.ts";
 import { cmdLeccion, cmdLecciones, cmdLeccionesPodar } from "./lecciones.ts";
 import { fijarProyecto } from "./ramas-base.ts";
-import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdRamas } from "./ramas.ts";
+import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdRamas, cmdRamasPodar } from "./ramas.ts";
 
 /** Los flags que llevan valor (`flags_con_valor` del bash). */
 const CON_VALOR = new Set(
@@ -27,7 +27,7 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
     return 2;
   }
   const proyecto = argv[0]!;
-  const f = { leer: false, seguir: false, aca: false, tests: false, ramas: false, lecciones: false, podar: false };
+  const f = { leer: false, seguir: false, aca: false, tests: false, completos: false, ramas: false, ramasPodar: false, lecciones: false, podar: false };
   let integrar = "";
   let descartar = "";
   let actualizar = "";
@@ -49,7 +49,9 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
       case "--aca": f.aca = true; i++; continue;
       case "--sin-jefe": i++; continue;
       case "--tests": f.tests = true; i++; continue;
+      case "--tests-completos": f.tests = f.completos = true; i++; continue;
       case "--ramas": f.ramas = true; i++; continue;
+      case "--ramas-podar": f.ramasPodar = true; i++; continue;
       case "--lecciones": f.lecciones = true; i++; continue;
       case "--lecciones-podar": f.podar = true; i++; continue;
       case "--integrar": integrar = val; i += 2; continue;
@@ -90,7 +92,7 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
     io.err(comb);
     return 2;
   }
-  const lanza = !(f.ramas || f.lecciones || f.podar || leccion || integrar || descartar);
+  const lanza = !(f.ramas || f.ramasPodar || f.lecciones || f.podar || leccion || integrar || descartar);
   if (lanza && !auditar && !actualizar) {
     io.err("pa (TS): lanzar todavía no está portado; usá el pa de bash.\n");
     return NO_PORTADO;
@@ -103,9 +105,10 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
   }
   const x = fijarProyecto(pa, proyecto, r.ruta);
 
-  if (integrar) return cmdIntegrar(x, integrar, { tests: f.tests });
+  if (integrar) return cmdIntegrar(x, integrar, { tests: f.tests, completos: f.completos });
   if (descartar) return cmdDescartar(x, descartar);
   if (f.ramas) return cmdRamas(x);
+  if (f.ramasPodar) return cmdRamasPodar(x);
   if (leccion) return cmdLeccion(x, leccion);
   if (f.lecciones) return cmdLecciones(x);
   if (f.podar) return cmdLeccionesPodar(x);

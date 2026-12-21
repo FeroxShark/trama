@@ -1,4 +1,4 @@
-// `pa <proyecto> --ramas | --integrar <id> [--tests] | --descartar <id>` y `pa --descartar <id>`: port de cmd_ramas, cmd_integrar,
+// `pa <proyecto> --ramas | --ramas-podar | --integrar <id> [--tests] | --descartar <id>` y `pa --descartar <id>`: port de cmd_ramas, cmd_integrar,
 // cmd_descartar y cmd_descartar_id de motor/bin/pa (mismos mensajes, mismos códigos, mismo integradas.tsv y eventos.jsonl).
 // Integrar = rebase de la rama del worker sobre el HEAD del tree principal adentro de un puesto de pa, y ff-only en el tree
 // principal; nunca fuerza nada (79 lo sucio del tree principal choca, 80 el rebase choca, 83 symlink peligroso, 86 la corrida dejó
@@ -394,20 +394,30 @@ export async function ramasSinIntegrar(x: Proy, dir = x.dir): Promise<RamaPendie
   return r;
 }
 
-/** `podar_integradas`: borra (con `branch -d`) las ramas que ya están enteras en el tree principal. */
-export async function podarIntegradas(x: Proy): Promise<void> {
-  const lg = await tomarGit(x);
-  if (!lg) return;
+/** Las corridas con commits propios cuya rama sigue existiendo pero ya está entera en el tree principal (nadie la borró). Sólo mira. */
+async function ramasEnteras(x: Proy): Promise<{ c: string; id: string; r: string }[]> {
+  const enteras: { c: string; id: string; r: string }[] = [];
+  for (const c of archivosCon(x.dir, ".corrida")) {
+    if (leerCampo(c, "origen")) continue;
+    const r = leerCampo(c, "rama");
+    const b = leerCampo(c, "base");
+    const repo = leerCampo(c, "ruta_trabajo");
+    if (!r || !b || !repo || !existsSync(repo)) continue;
+    if (!(await existeRama(x, repo, r))) continue;
+    if ((await contar(x, repo, `${b}..${r}`)) <= 0) continue;
+    if ((await commitsPendientes(x, repo, r)) !== 0) continue;
+    enteras.push({ c, id: path.basename(c).slice(0, -".corrida".length), r });
+  }
+  return enteras;
+}
+
+/** `podar_integradas`: borra (con `branch -d`) las ramas que ya están enteras en el tree principal. Cuántas borró, o null si git está ocupado. */
+export async function podarIntegradas(x: Proy, esperarMs?: number): Promise<number | null> {
+  const lg = await tomarGit(x, esperarMs);
+  if (!lg) return null;
+  let n = 0;
   try {
-    for (const c of archivosCon(x.dir, ".corrida")) {
-      if (leerCampo(c, "origen")) continue;
-      const r = leerCampo(c, "rama");
-      const b = leerCampo(c, "base");
-      const repo = leerCampo(c, "ruta_trabajo");
-      if (!r || !b || !repo || !existsSync(repo)) continue;
-      if (!(await existeRama(x, repo, r))) continue;
-      if ((await contar(x, repo, `${b}..${r}`)) <= 0) continue;
-      if ((await commitsPendientes(x, repo, r)) !== 0) continue;
+    for (const { c, r } of await ramasEnteras(x)) {
       const wr = await wtDeRama(x, r);
       if (wr) {
         const p = puestoDeRuta(x, wr);
@@ -417,6 +427,7 @@ export async function podarIntegradas(x: Proy): Promise<void> {
       }
       if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) {
         rmSync(c, { force: true });
+        n++;
         x.pa.io.out(`pa: borré ${r}: ya estaba entera en el tree principal.\n`);
       } else {
         x.pa.io.err(`pa: ${r} parece integrada pero \`git branch -d\` se negó a borrarla. No la fuerzo: mirala a mano.\n`);
@@ -425,12 +436,25 @@ export async function podarIntegradas(x: Proy): Promise<void> {
   } finally {
     await lg.liberar();
   }
+  return n;
 }
 
+/** `--ramas-podar`: borra las ramas ya enteras en el tree principal y las vacías de corridas muertas (nunca con `-D`, nunca la de un worker vivo). */
+export async function cmdRamasPodar(x: Proy): Promise<number> {
+  const integradas = await podarIntegradas(x, 5_000);
+  if (integradas === null) {
+    x.pa.io.err(`pa: el candado de git de '${x.slug}' está ocupado (otro --integrar/--descartar o un worker arrancando). No borré nada; reintentá.\n`);
+    return 75;
+  }
+  const vacias = await podarRamasVaciasDeProyecto({ ...x, ts: "" }, { esperarGitMs: 5_000 });
+  for (const r of vacias) x.pa.io.out(`pa: borré ${r}: no tenía commits.\n`);
+  if (!integradas && !vacias.length) x.pa.io.out(`pa: '${x.slug}' no tiene ramas para podar.\n`);
+  return 0;
+}
+
+/** `--ramas`: sólo lista, nunca borra una rama ni una `.corrida` (la poda es `--ramas-podar`). */
 export async function cmdRamas(x: Proy): Promise<number> {
   await adoptarHuerfanas(x);
-  await podarIntegradas(x);
-  await podarRamasVaciasDeProyecto({ ...x, ts: "" }, { esperarGitMs: 5_000 }).catch(() => {});
   const pend = await ramasSinIntegrar(x);
   for (const p of pend) x.pa.io.out(`${p.id}  ${p.n} commit(s) sin integrar  ${p.subject}  (integrar: pa ${comoQ(x.proyecto)} --integrar ${p.id})\n`);
   if (!pend.length) x.pa.io.out(`pa: '${x.slug}' no tiene ramas sin integrar.\n`);
@@ -445,6 +469,8 @@ export async function cmdRamas(x: Proy): Promise<number> {
     if ((await gs(x, repo, ["rev-list", "--count", `${b}..${r}`])) === "0") vacias += ` ${path.basename(c).slice(0, -".corrida".length)}`;
   }
   if (vacias) x.pa.io.out(`pa: además hay rama(s) sin commits (no cambiaron nada); se tiran con pa '${x.proyecto}' --descartar <id>:${vacias}\n`);
+  const enteras = await ramasEnteras(x);
+  if (enteras.length) x.pa.io.out(`pa: además hay rama(s) ya enteras en el tree principal; se borran con pa '${x.proyecto}' --ramas-podar: ${enteras.map((e) => e.id).join(" ")}\n`);
   return 0;
 }
 
@@ -558,7 +584,35 @@ export function aislarEnv(env: Env, base: string): Env {
   };
 }
 
-/** `cmd_integrar`. */
+/** `[cd <dir> &&] npm test`: el único `tests` del registry que se sabe cambiar por un script de npm equivalente. */
+const NPM_TEST = /^\s*(?:cd\s+(["']?)([\w@./-]+)\1\s*&&\s*)?npm\s+(?:run\s+)?(?:test|t)\s*$/;
+
+/**
+ * Qué corre `--integrar --tests` en `wt` (la rama ya rebaseada). Si el `tests` del registry es un `npm test` y ese package.json tiene:
+ *  · `check:rapido`: los chequeos globales baratos, que van antes y frenan ahí;
+ *  · `check:changed`: los tests de lo que tocó la rama, en vez de la suite entera (salvo `completos`, `--tests-completos`).
+ * Con cualquier otro comando, o sin esos scripts, no se puede saber qué corresponde: va el `tests` del registry entero.
+ * Los dos scripts reciben en `PA_INTEGRAR_BASE` el commit del tree principal contra el que comparar.
+ */
+export function planDeTests(wt: string, tests: string, completos = false): { rapido: string; tests: string } {
+  const m = NPM_TEST.exec(tests);
+  if (!m) return { rapido: "", tests };
+  let scripts: Record<string, unknown>;
+  try {
+    scripts = (JSON.parse(readFileSync(path.join(wt, m[2] ?? ".", "package.json"), "utf8")) as { scripts?: Record<string, unknown> }).scripts ?? {};
+  } catch {
+    return { rapido: "", tests };
+  }
+  const npm = (script: string) => `${m[2] ? `cd ${m[2]} && ` : ""}npm run -s ${script}`;
+  return {
+    rapido: scripts["check:rapido"] ? npm("check:rapido") : "",
+    tests: scripts["check:changed"] && !completos ? npm("check:changed") : tests,
+  };
+}
+
+/** ¿Alguna de estas rutas entra en el build de app/dist-electron? */
+export const tocaDistElectron = (tocados: string[]): boolean => tocados.some((f) => /^app\/(electron\/|(tsconfig\.electron|package|package-lock)\.json$)/.test(f));
+
 /**
  * Un repo con app/ (Trama) recompila su dist-electron al integrar: así los pa de la línea de comandos (motor/bin/pa, reparto, tablero,
  * cuentas) corren ya lo que entró. Sin app/tsconfig.electron.json no hace nada. Es silenciosa si anda; si tsc falla, scripts/
@@ -575,7 +629,8 @@ export function recompilarDistElectron(ruta: string): Promise<void> {
   });
 }
 
-export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {}): Promise<number> {
+/** `cmd_integrar`. */
+export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; completos?: boolean } = {}): Promise<number> {
   const { pa } = x;
   const { io } = pa;
   const c = path.join(x.dir, `${t}.corrida`);
@@ -758,6 +813,8 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   }
   // 1. lo sin commitear del tree principal no puede cruzarse con lo que trae la rama
   const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, objetivo]);
+  // para instalar y recompilar: sin comillas de git y con las dos puntas de un renombre
+  const rutasTocadas = (await gs(x, x.ruta, ["diff", "--name-only", "--no-renames", "-z", b, objetivo])).split("\0").filter(Boolean);
   const setTocados = new Set(tocados.split("\n"));
   const choque = (await suciosDe(x, x.ruta)).map(rutaPorcelain).filter((s) => setTocados.has(s));
   if (choque.length) {
@@ -821,7 +878,11 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     const casa = pa.plat === "linux" && v(pa.env, "PA_TESTS_AISLAR", "") !== "0" ? mkdtempSync(path.join(os.tmpdir(), "pa-prueba-")) : "";
     const envT: Env = casa ? aislarEnv(pa.env, casa) : { ...pa.env };
     if (existsSync(path.join(x.ruta, "Cargo.toml"))) envT.CARGO_TARGET_DIR = path.join(x.ruta, "target");
-    const rcT = await correrTests(cmdTests, wt, logT, tope, envT, pa.plat);
+    envT.PA_INTEGRAR_BASE = headPpal;
+    const plan = planDeTests(wt, cmdTests, o.completos);
+    // los chequeos globales baratos van primero: si dan rojo no se corre ningún test
+    const rcR = plan.rapido ? await correrTests(plan.rapido, wt, logT, Math.min(tope, 300), envT, pa.plat) : 0;
+    const rcT = rcR || (await correrTests(plan.tests, wt, logT, tope, envT, pa.plat));
     if (casa) {
       try {
         rmSync(casa, { recursive: true, force: true });
@@ -838,10 +899,11 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
     if (rcT !== 0) {
       await detachSiPrestado();
       await finIntegrar();
-      io.err(`pa: NO integro: los tests de '${x.slug}' dieron rojo (rc ${rcT}${rcT === 124 ? `, se pasaron de ${v(pa.env, "PA_TESTS_MAX", "1800")}s` : ""}) sobre ${r}. ${ramaPpal} no se tocó. Log: ${logT}\n`);
+      if (rcR) io.err(`pa: NO integro: los chequeos rápidos de '${x.slug}' (${plan.rapido}) frenaron ${r} antes de correr los tests (rc ${rcR}). ${ramaPpal} no se tocó. Log: ${logT}\n`);
+      else io.err(`pa: NO integro: los tests de '${x.slug}' dieron rojo (rc ${rcT}${rcT === 124 ? `, se pasaron de ${v(pa.env, "PA_TESTS_MAX", "1800")}s` : ""}) sobre ${r}. ${ramaPpal} no se tocó. Log: ${logT}\n`);
       for (const l of ultimasLineas(logT, 15)) io.err(`    ${l}\n`);
       if (casa) io.err("    Corrieron con HOME y XDG_RUNTIME_DIR de prueba; si de verdad necesitan los reales: PA_TESTS_AISLAR=0.\n");
-      io.err(`    Que lo arregle el worker: pa '${x.proyecto}' --seguir --id ${t} 'los tests dan rojo: <qué>' (y después --integrar ${t} --tests).\n`);
+      io.err(`    Que lo arregle el worker: pa '${x.proyecto}' --seguir --id ${t} '${rcR ? "los chequeos rápidos" : "los tests"} dan rojo: <qué>' (y después --integrar ${t} --tests).\n`);
       return 93;
     }
     l7 = await tomarLock(x, lockDePuesto(x, "aca"));
@@ -851,7 +913,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
       io.err(`pa: tests verdes, pero mientras corrían arrancó un worker --aca en el tree principal de '${x.slug}'. No integré; volvé a correr cuando termine.\n`);
       return 75;
     }
-    io.out(`pa: tests verdes (${cmdTests}).\n`);
+    io.out(`pa: tests verdes (${plan.tests}).\n`);
   }
   // 3. ff-only en el tree principal, y la rama se va
   if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", objetivo]))) {
@@ -878,10 +940,10 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean } = {
   await solapamiento(x, t, [entraron, tocados].join("\n"), "entró a main");
   await podarRamasVaciasDeProyecto({ ...x, ts: "" }, { excluirRama: r }).catch(() => {});
   await empujarMain(x, x.ruta);
-  await recompilarDistElectron(x.ruta);
+  if (tocaDistElectron(rutasTocadas)) await recompilarDistElectron(x.ruta);
   // lo que corre puede ser una copia de lo instalado: se reinstala desde el tree principal y se dice qué cambió (instalar.ts)
   try {
-    await instalarTrasIntegrar(pa, x.ruta, tocados.split("\n"), path.join(x.dir, `${t}.instalar.log`), correrTests);
+    await instalarTrasIntegrar(pa, x.ruta, rutasTocadas, path.join(x.dir, `${t}.instalar.log`), correrTests);
   } catch (e) {
     io.err(`pa: OJO: integré, pero el paso de instalar falló: ${(e as Error).message}\n`);
   }
@@ -1050,7 +1112,7 @@ export async function cmdDescartarId(pa: Pa, t = ""): Promise<number> {
 
 /**
  * Entrada provisoria (hasta que esté el `pa` de TS completo): sólo los subcomandos de la etapa 9 que no lanzan un worker
- * (`--ramas`, `--integrar`, `--descartar`, `--leccion`, `--lecciones`, `--lecciones-podar`, y las validaciones de `--actualizar` y
+ * (`--ramas`, `--ramas-podar`, `--integrar`, `--descartar`, `--leccion`, `--lecciones`, `--lecciones-podar`, y las validaciones de `--actualizar` y
  * `--auditar`). La usa la paridad (tests/paridad/casos-ramas.ts). Lo que falte (lanzar) sale 70 con un aviso.
  */
 export async function main(argv: string[], env: Env = process.env, io: Io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }): Promise<number> {

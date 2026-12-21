@@ -155,14 +155,18 @@ export function elegir(cambiados, archivos, { paridadCompleta = false, arbolCamb
 
 // ── Lo que lee del repo y de git (no cubierto por elegir) ──────────────────────────────────────────────────────
 
-const git = (...args) => {
-  const r = spawnSync("git", args, { cwd: RAIZ, encoding: "utf8" });
+export const git = (...args) => {
+  const r = spawnSync("git", args, { cwd: RAIZ, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
+// `pa --integrar --tests` corre este chequeo con el commit de main en PA_INTEGRAR_BASE.
+const INTEGRANDO = process.env.PA_INTEGRAR_BASE ?? "";
+
 /** La base contra la que se compara: el punto donde la rama se separó de main; si la rama es main, el commit anterior. */
-function baseDeComparacion() {
-  if (process.env.TRAMA_CHECK_BASE) return git("rev-parse", "--verify", "-q", process.env.TRAMA_CHECK_BASE); // para medir o probar contra otro commit
+export function baseDeComparacion() {
+  const pedida = process.env.TRAMA_CHECK_BASE || INTEGRANDO; // TRAMA_CHECK_BASE: para medir o probar contra otro commit
+  if (pedida) return git("rev-parse", "--verify", "-q", pedida);
   const head = git("rev-parse", "HEAD");
   const bifurcacion = git("merge-base", "HEAD", "main");
   if (bifurcacion && head && bifurcacion !== head) return bifurcacion;
@@ -268,7 +272,8 @@ async function main() {
   if (base) process.stdout.write(`check:changed: contra ${base.slice(0, 9)}\n`);
   else process.stdout.write("check:changed: no hay contra qué comparar (sin main ni HEAD~1): corre todo\n");
   const cambiados = base ? cambiadosDesde(base) : null;
-  const arbolCambiado = base ? arbolCambiadoDesde(base) : true;
+  // Al integrar, las pruebas que recorren el árbol van siempre: también miran el contenido de archivos que ningún test importa.
+  const arbolCambiado = base && !INTEGRANDO ? arbolCambiadoDesde(base) : true;
   const archivos = leerArchivos();
   const eleccion = elegir(cambiados, archivos, { paridadCompleta: completa, arbolCambiado });
   const { completo, pruebas, paridad, windows, motivos, sinTabla } = eleccion;

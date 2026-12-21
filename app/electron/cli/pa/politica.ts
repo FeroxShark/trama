@@ -362,7 +362,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   const politica = () => (l.politica = modelos.politica());
 
   l.lanza =
-    !(l.matar || l.ramas || l.olvidar || l.agentsMd || l.unificarMd || l.lecciones || l.leccionesPodar) && !l.leccion && !(l.integrar || l.descartar);
+    !(l.matar || l.ramas || l.ramasPodar || l.olvidar || l.agentsMd || l.unificarMd || l.lecciones || l.leccionesPodar) && !l.leccion && !(l.integrar || l.descartar);
   // El tipo se valida igual que el effort: sólo donde se lanza (un PA_TIPO heredado no traba la gestión).
   l.tipo = l.tipo.toLowerCase();
   if (l.tipo === "diseño") l.tipo = "diseno";

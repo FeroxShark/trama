@@ -78,6 +78,7 @@ export interface DeProyectoTodos {
   /** `<proy> --descartar <id>` (cmd_descartar). */
   descartar: DeProyecto;
   ramas: DeProyecto;
+  ramasPodar: DeProyecto;
   instalado: DeProyecto;
   agentsMd: DeProyecto;
   unificarMd: DeProyecto;
@@ -502,6 +503,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   if (l.integrar) return dp("integrar", "pa <proyecto> --integrar");
   if (l.descartar) return dp("descartar", "pa <proyecto> --descartar");
   if (l.ramas) return dp("ramas", "pa <proyecto> --ramas");
+  if (l.ramasPodar) return dp("ramasPodar", "pa <proyecto> --ramas-podar");
   if (l.instalado) return dp("instalado", "pa <proyecto> --instalado");
   if (l.agentsMd) return dp("agentsMd", "pa <proyecto> --agents-md");
   if (l.unificarMd) return dp("unificarMd", "pa <proyecto> --unificar-md");

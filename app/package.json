@@ -18,6 +18,7 @@
     "humo": "node scripts/humo-motor.mjs",
     "test:paridad": "node scripts/test.mjs --paridad",
     "check:changed": "node scripts/check-changed.mjs",
+    "check:rapido": "node scripts/chequeo-marcas.mjs && node scripts/chequeo-esperas.mjs && node scripts/chequeo-colores.mjs && node scripts/chequeo-i18n.mjs",
     "dist:appimage": "node scripts/construir-appimage.mjs"
   },
   "dependencies": {
