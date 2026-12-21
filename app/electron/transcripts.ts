@@ -8,10 +8,11 @@ import { lstat, open, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { detalleHace, type Hace } from "./lider-arma.ts";
 import { silencio } from "./log.ts";
+import { usoVigente } from "./uso-contexto.ts";
 
 /** Los tokens de un modelo, por clase. Todo exacto: es la suma del `usage` de cada mensaje. */
 export type Suma = { entrada: number; cacheCreado: number; cacheLeido: number; salida: number };
-/** El `usage` del último mensaje: lo que pesa hoy la conversación. */
+/** El `usage` del último mensaje (con advisor, el de su última llamada): lo que pesa hoy la conversación. */
 export type Uso = { input_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number; output_tokens: number };
 
 export type Lectura = {
@@ -183,7 +184,8 @@ export class Lector {
     }
     if (!this.subagente && d.isSidechain !== true) {
       this.lectura.modelo = modelo;
-      this.lectura.uso = uso;
+      // El gasto es la suma de las llamadas del mensaje; lo que pesa la conversación, sólo la última (`usoVigente`).
+      this.lectura.uso = usoDe(usoVigente(m.usage as object));
       this.lectura.compactada = false;
       if (typeof d.effort === "string" && d.effort) this.lectura.effort = d.effort;
       const paso = pasoDe(m.content);

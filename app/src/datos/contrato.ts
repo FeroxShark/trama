@@ -574,6 +574,8 @@ export type Tokens = {
   cache_creation_input_tokens?: number;
   cache_read_input_tokens?: number;
   output_tokens?: number;
+  /** Las llamadas de un mensaje que hizo varias (el advisor): los campos de arriba son su suma (electron/uso-contexto.ts). */
+  iterations?: (Omit<Tokens, "iterations"> & { type?: string })[];
 };
 
 /**

@@ -9,6 +9,7 @@ import { Reloj } from "../barra/piezas";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { Pintor } from "../reloj";
+import { usoVigente } from "../../electron/uso-contexto";
 import { cuenta, umbralDe, umbralDeLider, ventanaDe, ventanaDicha } from "./contexto-logica";
 import { contextoDe, escucharContexto, leerUmbral, suscribirContexto, suscribirUmbral, umbralLeido } from "./contextoVivo";
 import { modeloDe, nombreModelo } from "./opciones";
@@ -82,6 +83,8 @@ export function Contexto({ sid, usage: fijo = null, tope: topeCorrida = null, mo
     } else if (e.key === "Tab") cerrar();
   };
 
+  // Con advisor, lo leído y lo creado son los de la última llamada: tienen que sumar lo usado de arriba.
+  const entrada = usage ? usoVigente(usage) : null;
   const n = (x: number | undefined) => (usage ? (x ?? 0).toLocaleString(locale()) : "—");
   const tip = t("contexto.tip", { pct: c.pct });
   const nombre = modeloDe(modelo);
@@ -129,11 +132,11 @@ export function Contexto({ sid, usage: fijo = null, tope: topeCorrida = null, mo
             <div className="ctx-s">{t("contexto.turno")}</div>
             <dl>
               <dt>{t("contexto.leida")}</dt>
-              <dd>{n(usage?.cache_read_input_tokens)}</dd>
+              <dd>{n(entrada?.cache_read_input_tokens)}</dd>
               <dt>{t("contexto.creada")}</dt>
-              <dd>{n(usage?.cache_creation_input_tokens)}</dd>
+              <dd>{n(entrada?.cache_creation_input_tokens)}</dd>
               <dt>{t("contexto.nuevos")}</dt>
-              <dd>{n(usage?.input_tokens)}</dd>
+              <dd>{n(entrada?.input_tokens)}</dd>
               <dt>{t("contexto.salida")}</dt>
               <dd>{n(usage?.output_tokens)}</dd>
             </dl>

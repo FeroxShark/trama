@@ -12,6 +12,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { resolverImports } from "./instrucciones-md.ts";
+import { tokensDeUso } from "./uso-contexto.ts";
 import { leerSesion, partirMcp, piezasSistema, skillsPorHook, tokensAprox, topar, type FilaSistema, type InfoSesion } from "./contexto-sesion.ts";
 
 export { CHARS_POR_TOKEN, tokensAprox, partirMcp } from "./contexto-sesion.ts";
@@ -390,8 +391,7 @@ function pedidoReal(o: J): (Pedido & { id: string | null }) | null {
   if (o.type !== "assistant" || o.isSidechain === true || o.isApiErrorMessage === true || !obj(o.message) || !obj(o.message.usage)) return null;
   const modelo = str(o.message.model);
   if (modelo === "<synthetic>") return null;
-  const u = o.message.usage;
-  const total = (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0);
+  const total = tokensDeUso(o.message.usage) ?? 0;
   return total > 0 ? { id: str(o.message.id), total, modelo } : null;
 }
 

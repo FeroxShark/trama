@@ -6,9 +6,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { Tokens } from "../src/datos/contrato.ts";
 import { leerUmbral, umbralDeSettings } from "../electron/contexto.ts";
+import { pedidosDe } from "../electron/contexto-desglose.ts";
 import { conversacionDe, parsearLinea } from "../electron/lider-arma.ts";
-import { cuenta, lectura, nivel, umbralDe, usados, ventanaDe, ventanaDicha } from "../src/hilo/contexto-logica.ts";
+import { Lector } from "../electron/transcripts.ts";
+import { cuenta, lectura, nivel, tokensParaAviso, umbralDe, usados, ventanaDe, ventanaDicha } from "../src/hilo/contexto-logica.ts";
 
 test("cuenta: usage → tokens usados, % y lo que falta", () => {
   const u = { input_tokens: 3, cache_creation_input_tokens: 1240, cache_read_input_tokens: 61872, output_tokens: 410 };
@@ -134,4 +137,40 @@ test("CTX-43: lectura da el mismo porcentaje y nivel con el tope de la corrida, 
   // El anillo (`cuenta`) y la lectura son la misma cuenta.
   const c = cuenta({ input_tokens: 120_000 }, 150_000);
   assert.deepEqual({ umbral: c.umbral, pct: c.pct, nivel: c.nivel }, lectura(120_000, 1_000_000, 150_000));
+});
+
+// #2597: con advisor un mensaje son varias llamadas (llamada, asesor, llamada) y su `usage` de arriba es la suma. Dato real: 136k + 139k.
+const CON_ASESOR = {
+  input_tokens: 4, cache_read_input_tokens: 275_569, cache_creation_input_tokens: 3_709, output_tokens: 900,
+  iterations: [
+    { type: "message", input_tokens: 2, cache_read_input_tokens: 136_576, cache_creation_input_tokens: 2_417, output_tokens: 300 },
+    { type: "advisor_message", input_tokens: 125_659, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 500 },
+    { type: "message", input_tokens: 2, cache_read_input_tokens: 138_993, cache_creation_input_tokens: 1_292, output_tokens: 100 },
+  ],
+};
+const OCUPA = 140_287;
+
+test("#2597: con advisor el anillo, la línea de cambiar de modelo y el desglose cuentan la última llamada, no la suma", () => {
+  assert.equal(usados(CON_ASESOR), OCUPA);
+  assert.deepEqual(cuenta(CON_ASESOR, 200_000), { usados: OCUPA, umbral: 200_000, pct: 70, falta: 200_000 - OCUPA, nivel: "ambar" });
+  assert.equal(tokensParaAviso({ pagUsage: CON_ASESOR, vivoUsage: null }), OCUPA);
+  const linea = JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: CON_ASESOR, content: [{ type: "text", text: "Listo." }] } });
+  assert.deepEqual(pedidosDe([linea]), [{ total: OCUPA, modelo: "claude-opus-5-5" }]);
+});
+
+test("#2597: el usage que llega a la ventana conserva `iterations`, del stream y del transcript", () => {
+  const [, ev] = parsearLinea(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { id: "m1", usage: CON_ASESOR } } }));
+  assert.ok(ev?.tipo === "contexto");
+  assert.equal(usados(ev.usage), OCUPA);
+  const r = conversacionDe("00000000-0000-4000-8000-000000000000", "/t.jsonl", JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: CON_ASESOR, content: [{ type: "text", text: "Listo." }] } }));
+  assert.equal(usados(r.usage as Tokens), OCUPA);
+});
+
+test("#2597: el panel de consumo: la fila pesa la última llamada y el gasto sigue siendo la suma", async () => {
+  const ruta = path.join(mkdtempSync(path.join(os.tmpdir(), "asesor-")), "s.jsonl");
+  writeFileSync(ruta, JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: CON_ASESOR, content: [] } }) + "\n");
+  const l = new Lector(ruta, 0);
+  await l.leer();
+  assert.equal(usados(l.lectura.uso), OCUPA);
+  assert.deepEqual(l.lectura.total["claude-opus-5-5"], { entrada: 4, cacheCreado: 3_709, cacheLeido: 275_569, salida: 900 });
 });

@@ -6,12 +6,12 @@ import type { Mensaje, RespuestaHilo, Tokens } from "../datos/contrato";
 import type { Umbrales } from "../datos/fuente";
 import { topeAutocompact } from "../../electron/autocompact-tope.ts";
 import { cacheVencida, decidirCache, type EntradaCache } from "../../electron/cache-pregunta.ts";
+import { tokensDeUso } from "../../electron/uso-contexto.ts";
 import { ventanaDeMotor } from "../../electron/ventana-motor.ts";
 import { sistemaDe } from "./sistema-logica.ts";
 
 /** Lo que pesa la conversación: la entrada del último turno, cacheada o no. */
-export const usados = (u: Tokens | null | undefined): number =>
-  u ? (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) : 0;
+export const usados = (u: Tokens | null | undefined): number => tokensDeUso(u) ?? 0;
 
 /**
  * Indica si hubo una compactación después del último mensaje del asistente: en ese caso `pag.usage`

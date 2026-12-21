@@ -647,6 +647,8 @@ export type Tokens = {
   cache_creation_input_tokens?: number;
   cache_read_input_tokens?: number;
   output_tokens?: number;
+  /** Las llamadas de un mensaje que hizo varias (el advisor): los campos de arriba son su suma (electron/uso-contexto.ts). */
+  iterations?: (Omit<Tokens, "iterations"> & { type?: string })[];
 };
 
 /** Un slash command de Claude Code (o skill) que se le puede mandar como prompt. */
@@ -706,6 +708,7 @@ function usoDe(u: any): Tokens | null {
     uso[k] = n;
     if (k !== "output_tokens") hay = true;
   }
+  if (hay && Array.isArray(u.iterations) && u.iterations.length) uso.iterations = u.iterations;
   return hay ? uso : null;
 }
 

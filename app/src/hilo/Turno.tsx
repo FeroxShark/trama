@@ -3,7 +3,6 @@
 // modelo con el caché vivo.
 import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronRight, Square } from "lucide-react";
-import type { Tokens } from "../datos/contrato";
 import { Reloj } from "../barra/piezas";
 import type { Pintor } from "../reloj";
 import { cuando, cuandoLargo, duracion, duracionFina, pintorDura } from "../tiempo";
@@ -24,10 +23,6 @@ import { pasoActual, type Item, type Paso } from "./turnos";
 import { alScroll, bajar, seguidor, seguir } from "./seguir";
 import { claseEstadoPasos, claseTextoPasos, LineaPasos, Pensados, PensamientosGrupo } from "./Actividad";
 import { resumenPasos } from "./resumen-pasos";
-
-/** Lo que pesa releer la conversación entera: entrada + caché leído + caché escrito del último turno. */
-export const tokens = (u: Tokens | null) =>
-  u ? (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) : 0;
 
 /**
  * El aviso de cambiar de modelo con el caché vivo: una línea, no una
