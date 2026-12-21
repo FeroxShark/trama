@@ -8,18 +8,22 @@
 export type VidrioCarcasa = { real: boolean; soportado: boolean };
 
 /** Lo que la página sabe: la query y, sólo en la ventana de Windows, lo que dice la carcasa. */
-export function estadoVidrio(q: URLSearchParams | null, carcasa?: VidrioCarcasa) {
+export function estadoVidrio(q: URLSearchParams | null, carcasa?: VidrioCarcasa, plataformaCarcasa?: string) {
+  const real = q?.get("vidrio") === "si" || carcasa?.real === true;
+  const enWindows = q?.get("plataforma") === "win32";
   return {
-    real: q?.get("vidrio") === "si" || carcasa?.real === true,
+    real,
     soportado: q?.get("vidrioaj") != null && carcasa?.soportado !== false,
     /** El motor corre en Windows: cerrar la ventana no alcanza para reiniciar (queda en la bandeja). */
-    enWindows: q?.get("plataforma") === "win32",
+    enWindows,
+    /** La ventana usa el acrílico nativo de Windows 11 (tintes propios en tokens.css, sin tocar Linux). */
+    acrilico: real && (plataformaCarcasa === "win32" || enWindows),
   };
 }
 
 const q = typeof location === "undefined" ? null : new URLSearchParams(location.search);
-const carcasa = typeof window === "undefined" ? undefined : (window as unknown as { carcasa?: { vidrio?: VidrioCarcasa } }).carcasa?.vidrio;
-const estado = estadoVidrio(q, carcasa);
+const carcasaGlobal = typeof window === "undefined" ? undefined : (window as unknown as { carcasa?: { vidrio?: VidrioCarcasa; plataforma?: string } }).carcasa;
+const estado = estadoVidrio(q, carcasaGlobal?.vidrio, carcasaGlobal?.plataforma);
 
 /** La ventana se creó translúcida. */
 export const vidrioReal = estado.real;

@@ -127,6 +127,11 @@ body,
   color: var(--texto-1);
   overflow: hidden;
 }
+/* Windows 11 con acrílico: oscurece apenas los huecos y la franja de título en una sola capa sobre `html`,
+   sin apilarse con `#root`, `.app` ni `.acople` (que siguen con `--lienzo: transparent`). */
+html[data-vidrio="si"][data-vidrio-material="acrilico"][data-tema] {
+  background: var(--lienzo-acrilico);
+}
 
 /* La ventana: dos paneles de vidrio (la barra y lo abierto) flotando sobre el fondo, con aire entre ellos y al borde. */
 .app {

@@ -310,6 +310,22 @@
   --tinte-panel: color-mix(in srgb, var(--vidrio) 81%, transparent);
   --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 83%, transparent);
 }
+/* Windows 11 (acrílico nativo, DWMSBT_TRANSIENTWINDOW): el sistema ya suma un velo gris/claro al escritorio borroso.
+   Con los tintes de Linux encima los paneles quedan casi opacos y los huecos más claros que ellos; acá se bajan los
+   tintes de los paneles y se oscurece apenas el lienzo raíz (una sola capa en `html`, dejando `--lienzo: transparent`
+   para no apilarla en `#root`, `.app` y `.acople`). Linux nunca lleva este atributo. */
+:root[data-vidrio="si"][data-vidrio-material="acrilico"] {
+  --lienzo-acrilico: color-mix(in srgb, var(--fondo) 36%, transparent);
+  --tinte-panel: color-mix(in srgb, var(--cristal) 28%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 54%, transparent);
+  --tinte-panel-fijo: color-mix(in srgb, var(--cristal) 86%, transparent);
+}
+:root[data-vidrio="si"][data-vidrio-material="acrilico"][data-tema="claro"] {
+  --lienzo-acrilico: color-mix(in srgb, var(--fondo) 20%, transparent);
+  --tinte-panel: color-mix(in srgb, var(--vidrio) 48%, transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 58%, transparent);
+  --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 88%, transparent);
+}
 /* Teléfono (src/angosto.ts): a 400 px, los radios del escritorio vuelven pastilla todo lo que tocan. Las tarjetas van en 16 y los controles
    en 12; lo que mide 24 o menos sigue siendo una cápsula. */
 @media (max-width: 35rem) {

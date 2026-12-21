@@ -84,6 +84,10 @@
         // Ventana translúcida: lo dice el main (la query) o la carcasa de Windows (su preload). Un navegador o el celular no tienen ninguna.
         if (q.get("vidrio") === "si" || (window.carcasa && window.carcasa.vidrio && window.carcasa.vidrio.real)) {
           root.setAttribute("data-vidrio", "si");
+          // En Windows 11 el desenfoque es el acrílico nativo del sistema (trae su propio velo): marca aparte para ajustar los tintes sin tocar Linux.
+          if ((window.carcasa && window.carcasa.plataforma === "win32") || q.get("plataforma") === "win32") {
+            root.setAttribute("data-vidrio-material", "acrilico");
+          }
           // Sólo en capturas (VIDRIO=ruta): la imagen de un escritorio, desenfocada, detrás de la raíz.
           var img = q.get("vidrioimg");
           if (img) {
