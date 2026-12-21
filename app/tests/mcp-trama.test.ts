@@ -81,7 +81,8 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
   // El motor de mentira: el `/rpc` del socket local, como electron/remoto.ts.
   const carpeta = path.join(raiz, "local");
   mkdirSync(carpeta, { recursive: true });
-  const env: NodeJS.ProcessEnv = { ...process.env, HILOS_PA: pa.ruta, HILOS_LOCAL: carpeta, HILOS_STATE: path.join(raiz, "hilos"), PA_JEFE: "lider-b" };
+  // Config propia: la prueba escribe maquinas-sudo.json y no tiene que prenderle el panel a las demás.
+  const env: NodeJS.ProcessEnv = { ...process.env, XDG_CONFIG_HOME: path.join(raiz, "config"), LOCALAPPDATA: path.join(raiz, "local-appdata"), HILOS_PA: pa.ruta, HILOS_LOCAL: carpeta, HILOS_STATE: path.join(raiz, "hilos"), PA_JEFE: "lider-b" };
   const pedidos: { canal: string; args: unknown[]; cliente: unknown }[] = [];
   const motor = http.createServer((req, res) => {
     let t = "";

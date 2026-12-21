@@ -26,6 +26,7 @@ const casa = path.join(tmp, "casa");
 mkdirSync(casa, { recursive: true });
 process.env.HOME = casa;
 process.env.USERPROFILE = casa;
+process.env.LOCALAPPDATA = path.join(casa, "AppData", "Local"); // en Windows la config sale de acá: sin esto se ve la de otra prueba
 for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]) delete process.env[k];
 process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.HILOS_SESIONES = path.join(tmp, "sesiones");
