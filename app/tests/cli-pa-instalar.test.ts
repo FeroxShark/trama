@@ -142,3 +142,23 @@ testPosix("sin instalación declarada: integrar avisa de las copias distintas y 
   assert.equal(cmdInstalado(s.pa, "demo", s.ruta), 1);
   assert.equal(existsSync(s.marcaSystemctl), false);
 });
+
+testPosix("integrar: avisa «instalado distinto del repo» sólo de las copias que toca la rama", async () => {
+  const s = armar();
+  s.escribir("install.sh", 'cp demo.py otro.py "$HOME/.local/bin/"\n');
+  for (const f of ["demo.py", "otro.py"]) {
+    s.escribir(f, "v1\n");
+    s.escribir(f, "vieja\n", s.bin); // las dos copias ya estaban distintas
+  }
+  s.base();
+  s.rama({ "a.txt": "x\n" });
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.out());
+  assert.doesNotMatch(s.out(), /instalado distinto/, "la rama no toca ninguna copia");
+
+  s.rama({ "demo.py": "v2\n" });
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.out());
+  assert.match(s.out(), /instalado distinto del repo .*:\n +~\/\.local\/bin\/demo\.py/);
+  assert.doesNotMatch(s.out(), /otro\.py/, "otro.py ya estaba distinta por otra cosa");
+  assert.equal(cmdInstalado(s.pa, "demo", s.ruta), 1);
+  assert.match(s.out(), /otro\.py/, "--instalado las sigue diciendo todas");
+});

@@ -1,5 +1,5 @@
 // Ramas vacías de workers: cierre automático (ok, error, cortada/130, matada), protecciones (sucio, commits, otro
-// worktree, worker vivo, nunca -D), retomar con --seguir --id recreando desde base o main, red de seguridad en --ramas
+// worktree, worker vivo, nunca -D), retomar con --seguir --id recreando desde base o main, red de seguridad en --ramas-podar
 // y arranque (prepararWorktree), y sin cambios para --leer, --aca ni proyectos sin git.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ import { podarRamasVaciasDeProyecto, podarRamaVaciaPorCorrida } from "../electro
 import { testPosix } from "./plataforma.ts";
 import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
 import { cerrarRunningMuerto, matarRun } from "../electron/cli/pa/matar.ts";
-import { cmdIntegrar, cmdRamas } from "../electron/cli/pa/ramas.ts";
+import { cmdIntegrar, cmdRamas, cmdRamasPodar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto } from "../electron/cli/pa/ramas-base.ts";
 import { lineaRama as lineaRamaEsperar } from "../electron/cli/pa/resultado.ts";
 import { lineaRama as lineaRamaLanzar } from "../electron/cli/pa/resultado-lanzar.ts";
@@ -327,7 +327,7 @@ test("protecciones: checkouteada en otro worktree o con worker vivo NO se toca",
   const lPuesto2 = await tomar(path.join(s.pa.lockdir, "demo@2"), { plat: s.pa.plat, env: s.pa.env });
   assert.ok(lPuesto2);
   try {
-    await cmdRamas(fijarProyecto(s.pa, "demo", s.ruta));
+    await cmdRamasPodar(fijarProyecto(s.pa, "demo", s.ruta));
     assert.equal(s.existeRama(ramaAjena), true, "checkouteada en worktree ajeno: no se toca");
     assert.equal(s.existeRama(tVivo.rama), true, "worker vivo: no se toca");
   } finally {
@@ -406,26 +406,34 @@ test("--seguir --id de una corrida cuya rama vacía se borró recrea la rama des
   assert.equal(leerCampo(cPath, "base"), headMain);
 });
 
-test("red de seguridad (kill -9 / corte de luz): --ramas y el arranque podan vacías de corridas muertas sin tocar sucias ni con commits", async () => {
+test("red de seguridad (kill -9 / corte de luz): --ramas-podar y el arranque podan vacías de corridas muertas sin tocar sucias ni con commits", async () => {
   const s = armar();
   // simulamos 2 corridas que murieron por kill -9 (sin pasar por alSalir)
-  const tsMuerta1 = "20261217-101200-501";
-  const tM1 = await prepararWorktree(s.proy(tsMuerta1), "", "1");
-  writeFileSync(path.join(s.dir, `${tsMuerta1}.corrida`), `ruta_trabajo=${tM1.rutaTrabajo}\nrama=${tM1.rama}\nbase=${tM1.base}\nproyecto=demo\norigen=\nleer=0\npuesto=1\n`);
-  writeFileSync(path.join(s.dir, `${tsMuerta1}.pid`), "999999999");
-
+  // (la limpia va última: el arranque de la otra ya la podaría)
   const tsSucia = "20261217-101210-502";
   const tSucia = await prepararWorktree(s.proy(tsSucia), "", "2");
   writeFileSync(path.join(s.dir, `${tsSucia}.corrida`), `ruta_trabajo=${tSucia.rutaTrabajo}\nrama=${tSucia.rama}\nbase=${tSucia.base}\nproyecto=demo\norigen=\nleer=0\npuesto=2\n`);
   writeFileSync(path.join(tSucia.rutaTrabajo, "wip.txt"), "en curso\n");
 
-  // --ramas poda la muerta limpia (y la saca de HEAD en puesto 1) pero NO toca la sucia en puesto 2
+  const tsMuerta1 = "20261217-101200-501";
+  const tM1 = await prepararWorktree(s.proy(tsMuerta1), "", "1");
+  writeFileSync(path.join(s.dir, `${tsMuerta1}.corrida`), `ruta_trabajo=${tM1.rutaTrabajo}\nrama=${tM1.rama}\nbase=${tM1.base}\nproyecto=demo\norigen=\nleer=0\npuesto=1\n`);
+  writeFileSync(path.join(s.dir, `${tsMuerta1}.pid`), "999999999");
+
+  // --ramas sólo lista: la vacía sigue y la nombra
   s.limpiarIo();
   assert.equal(await cmdRamas(fijarProyecto(s.pa, "demo", s.ruta)), 0);
-  assert.equal(s.existeRama(tM1.rama), false, "--ramas podó la vacía de corrida muerta");
+  assert.equal(s.existeRama(tM1.rama), true, "--ramas no borra nada");
+  assert.match(s.out(), new RegExp(`rama\\(s\\) sin commits .*${tsMuerta1}`));
+
+  // --ramas-podar poda la muerta limpia (y la saca de HEAD en puesto 1) pero NO toca la sucia en puesto 2
+  s.limpiarIo();
+  assert.equal(await cmdRamasPodar(fijarProyecto(s.pa, "demo", s.ruta)), 0);
+  assert.equal(s.out(), `pa: borré ${tM1.rama}: no tenía commits.\n`);
+  assert.equal(s.existeRama(tM1.rama), false, "--ramas-podar podó la vacía de corrida muerta");
   assert.equal(s.headDe(tM1.rutaTrabajo), "HEAD");
   assert.equal(existsSync(path.join(s.dir, `${tsMuerta1}.corrida`)), true, "se conserva .corrida");
-  assert.equal(s.existeRama(tSucia.rama), true, "--ramas NO tocó la rama con cambios sin commitear");
+  assert.equal(s.existeRama(tSucia.rama), true, "--ramas-podar NO tocó la rama con cambios sin commitear");
 
   // arranque de otra corrida (prepararWorktree) poda una vacía muerta que quedó en otro puesto libre
   const tsMuerta3 = "20261217-101220-503";
@@ -577,7 +585,7 @@ test("encadenado de --seguir --id sin commits, --integrar conserva .corrida, nun
   const tsHijo = "20261217-102410-906";
   writeFileSync(path.join(s.dir, `${tsHijo}.corrida`), `ruta_trabajo=${tRaiz.rutaTrabajo}\nrama=${tRaiz.rama}\nbase=${tRaiz.base}\nproyecto=demo\norigen=${tsRaiz}\nleer=0\npuesto=2\n`);
   writeFileSync(path.join(s.dir, `${tsHijo}.pid`), String(process.pid));
-  await cmdRamas(fijarProyecto(s.pa, "demo", s.ruta));
+  await cmdRamasPodar(fijarProyecto(s.pa, "demo", s.ruta));
   assert.equal(s.existeRama(tRaiz.rama), true, "un --seguir vivo protege la rama de la corrida raíz");
 });
 

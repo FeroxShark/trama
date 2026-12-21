@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import os from "node:os";
 import path from "node:path";
 import { prologo, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
-import { cmdDescartar, cmdIntegrar, correrTests, empujarMain, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
+import { cmdDescartar, cmdIntegrar, cmdRamas, cmdRamasPodar, correrTests, empujarMain, planDeTests, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto, type Proy } from "../electron/cli/pa/ramas-base.ts";
 import { puestoDeRuta, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { probar, tomar, type Lock } from "../electron/cli/base/lock.ts";
@@ -216,6 +216,114 @@ test("integrar: no trae un commit detached que otra corrida dejó al descartarse
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
   assert.match(s.out().slice(antesOut), /ya integrada/);
   assert.doesNotMatch(s.git("log", "--oneline", "main").stdout, new RegExp(`trabajo-${ID2}`));
+});
+
+test("--ramas sólo lista: una rama ya integrada sigue existiendo después; la borra --ramas-podar", async () => {
+  const s = armar();
+  corrida(s);
+  const rama = `pa/demo/${ID}`;
+  const existe = () => s.git("rev-parse", "-q", "--verify", `refs/heads/${rama}`).status === 0;
+  s.git("merge", "-q", "--ff-only", rama); // integrada a mano: nadie borró la rama
+  assert.equal(await cmdRamas(s.x), 0, s.err());
+  assert.equal(existe(), true, "--ramas no borra la rama integrada");
+  assert.equal(existsSync(path.join(s.x.dir, `${ID}.corrida`)), true, "ni su .corrida");
+  assert.match(s.out(), /no tiene ramas sin integrar/);
+  assert.match(s.out(), new RegExp(`ya enteras en el tree principal; se borran con pa 'demo' --ramas-podar: ${ID}\\n`));
+
+  assert.equal(await cmdRamasPodar(s.x), 0, s.err());
+  assert.equal(existe(), false, "--ramas-podar sí");
+  assert.match(s.out(), /borré pa\/demo\/.*: ya estaba entera en el tree principal/);
+  assert.equal(await cmdRamasPodar(s.x), 0);
+  assert.match(s.out(), /no tiene ramas para podar/);
+});
+
+/** Un proyecto con `tests` = `cd app && npm test`; cada script anota su nombre (y la base que recibe) en `corrio`. */
+function conScripts(nombres: string[], tests = "cd app && npm test") {
+  const s = armar();
+  const corrio = path.join(s.raiz, "corrio.txt");
+  mkdirSync(path.join(s.ruta, "app"), { recursive: true });
+  const scripts = Object.fromEntries(nombres.map((n) => [n, `node anotar.mjs ${n}`]));
+  writeFileSync(path.join(s.ruta, "app", "package.json"), JSON.stringify({ name: "demo", scripts }));
+  // check:rapido falla si la rama agrega una línea con PROHIBIDO
+  writeFileSync(
+    path.join(s.ruta, "app", "anotar.mjs"),
+    `import { appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+const n = process.argv[2];
+appendFileSync(${JSON.stringify(corrio)}, n + " " + (process.env.PA_INTEGRAR_BASE ?? "") + "\\n");
+if (n === "check:rapido" && /^[+].*PROHIBIDO/m.test(execFileSync("git", ["diff", process.env.PA_INTEGRAR_BASE], { encoding: "utf8" }))) {
+  console.log("nombre propio en a.txt");
+  process.exit(1);
+}
+`,
+  );
+  s.git("add", "-A");
+  s.git("commit", "-q", "-m", "base");
+  writeFileSync(path.join(s.raiz, "registry.json"), JSON.stringify({ projects: [{ name: "demo", path: s.ruta, tests }] }));
+  return { s, corrio: () => (existsSync(corrio) ? readFileSync(corrio, "utf8").trim().split("\n") : []) };
+}
+
+testPosix("integrar --tests: con check:changed corre sólo lo que tocó la rama, contra main; --tests-completos corre la suite entera", async () => {
+  const a = conScripts(["test", "check:changed", "check:rapido"]);
+  const base = corrida(a.s);
+  assert.equal(await cmdIntegrar(a.s.x, ID, { tests: true }), 0, a.s.err());
+  assert.deepEqual(a.corrio(), [`check:rapido ${base}`, `check:changed ${base}`]);
+  assert.match(a.s.out(), /tests verdes \(cd app && npm run -s check:changed\)/);
+
+  const b = conScripts(["test", "check:changed"]);
+  const baseB = corrida(b.s);
+  assert.equal(await cmdIntegrar(b.s.x, ID, { tests: true, completos: true }), 0, b.s.err());
+  assert.deepEqual(b.corrio(), [`test ${baseB}`]);
+  assert.match(b.s.out(), /tests verdes \(cd app && npm test\)/);
+});
+
+testPosix("integrar --tests: los chequeos rápidos frenan antes de los tests, con su mensaje, y main no se toca", async () => {
+  const { s, corrio } = conScripts(["test", "check:changed", "check:rapido"]);
+  corrida(s);
+  s.git("checkout", "-q", `pa/demo/${ID}`);
+  writeFileSync(path.join(s.ruta, "a.txt"), "PROHIBIDO\n");
+  s.git("commit", "-qam", "nombre propio");
+  s.git("checkout", "-q", "main");
+  assert.equal(await cmdIntegrar(s.x, ID, { tests: true }), 93);
+  assert.equal(corrio().length, 1, "no llegó a correr ningún test");
+  assert.match(s.err(), /NO integro: los chequeos rápidos de 'demo' \(cd app && npm run -s check:rapido\) frenaron pa\/demo\/.* antes de correr los tests/);
+  assert.match(s.err(), /nombre propio en a\.txt/);
+  assert.doesNotMatch(s.err(), /dieron rojo/);
+  assert.doesNotMatch(s.git("log", "--oneline", "main").stdout, /trabajo/);
+});
+
+test("planDeTests: si no se sabe qué corresponde, el `tests` del registry entero", () => {
+  const { s } = conScripts(["test", "check:changed", "check:rapido"]);
+  const { s: sin } = conScripts(["test"]);
+  const entero = (tests: string) => ({ rapido: "", tests });
+  assert.deepEqual(planDeTests(sin.ruta, "cd app && npm test"), entero("cd app && npm test"), "sin check:changed");
+  assert.deepEqual(planDeTests(s.ruta, "npm test"), entero("npm test"), "sin package.json en la raíz");
+  for (const otro of ["cd app && npm test && cd ../windows && npm test", "pytest -q", "cd app && npm test -- --algo"]) assert.deepEqual(planDeTests(s.ruta, otro), entero(otro));
+  assert.deepEqual(planDeTests(s.ruta, "cd app && npm run test"), { rapido: "cd app && npm run -s check:rapido", tests: "cd app && npm run -s check:changed" });
+});
+
+test("integrar: recompila dist-electron sólo si la rama toca lo que entra en ese build", async () => {
+  const con = async (archivo: string) => {
+    const s = armar();
+    const marca = path.join(s.raiz, "recompilo.txt");
+    mkdirSync(path.join(s.ruta, "app", "scripts"), { recursive: true });
+    mkdirSync(path.join(s.ruta, "app", "electron"), { recursive: true });
+    writeFileSync(path.join(s.ruta, "app", "tsconfig.electron.json"), "{}\n");
+    writeFileSync(path.join(s.ruta, "app", "scripts", "asegurar-cli.mjs"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marca)}, "sí");\n`);
+    s.git("add", "-A");
+    s.git("commit", "-q", "-m", "base");
+    corrida(s);
+    s.git("checkout", "-q", `pa/demo/${ID}`);
+    mkdirSync(path.dirname(path.join(s.ruta, archivo)), { recursive: true });
+    writeFileSync(path.join(s.ruta, archivo), "x\n");
+    s.git("add", "-A");
+    s.git("commit", "-q", "-m", "más");
+    s.git("checkout", "-q", "main");
+    assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+    return existsSync(marca);
+  };
+  assert.equal(await con("app/estilos.css"), false, "la rama no toca electron/");
+  assert.equal(await con("app/electron/nuevo.ts"), true);
 });
 
 test("repos-empujar: si el motor no la tiene, se busca en el PATH", () => {

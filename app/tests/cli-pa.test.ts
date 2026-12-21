@@ -145,12 +145,18 @@ testPosix("la ayuda es la del encabezado de motor/bin/pa (salvo el tope de turno
     const j = ls.findIndex((l, k) => k >= i && l.includes("Al llegar:"));
     return [...ls.slice(0, i), ...ls.slice(j + 1)];
   };
-  // tampoco las líneas de `--integrar --tests` sobre bash/cmd (CTX-60): el bash congelado no las trae
+  // ni `--ramas-podar`, que existe sólo en el TS (ahí `--ramas` no borra)
+  const sinPodar = (ls: string[]) => {
+    const i = ls.findIndex((l) => l.includes("--ramas-podar"));
+    return i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(i + 2)];
+  };
+  // tampoco las líneas de `--integrar --tests` sobre bash/cmd (CTX-60) ni sobre lo que elige correr: el bash congelado no las trae
   const sinTestsPorShell = (ls: string[]) => {
     const i = ls.findIndex((l) => l.includes("Se corre con `bash -c` en Linux"));
-    return i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(i + 3)];
+    const j = ls.findIndex((l) => l.includes("--integrar <id> --tests-completos"));
+    return i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(j + 1)];
   };
-  assert.deepEqual(sinTestsPorShell(sinBloque(`${AYUDA.join("\n")}\n`.split("\n"))), sinTestsPorShell(sinBloque(r.stdout.split("\n"))));
+  assert.deepEqual(sinPodar(sinTestsPorShell(sinBloque(`${AYUDA.join("\n")}\n`.split("\n")))), sinPodar(sinTestsPorShell(sinBloque(r.stdout.split("\n")))));
 });
 
 testPosix("el contrato y sus variantes coinciden con el bash salvo los cambios del TS", () => {

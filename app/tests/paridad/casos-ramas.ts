@@ -85,17 +85,17 @@ export const casosRamas: Caso[] = [
     nombre: "ramas: una pendiente y una vacía",
     args: ["demo", "--ramas"],
     rc: 0,
-    divergenciaSalida: "sólo el TS (bash congelado): --ramas poda las ramas vacías de corridas muertas en vez de listarlas",
-    divergenciaEstado: "sólo el TS (bash congelado): marca rama_vacia=1 en .corrida al podar la rama vacía",
     preparar: (c) => {
       una(c);
       corrida(c, ID2, null);
     },
   },
   {
-    nombre: "ramas: poda la que ya está entera en main y adopta la huérfana",
+    nombre: "ramas: la que ya está entera en main y adopta la huérfana",
     args: ["demo", "--ramas"],
     rc: 0,
+    divergenciaSalida: "sólo el TS (bash congelado): --ramas nombra la rama ya integrada en vez de borrarla (la poda es --ramas-podar)",
+    divergenciaEstado: "sólo el TS (bash congelado): --ramas no borra la rama ni su .corrida",
     preparar: (c) => {
       una(c);
       gitFijo(c, "merge", "-q", "--ff-only", `pa/${SLUG}/${ID}`);
