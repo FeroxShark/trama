@@ -4,12 +4,15 @@
 //     `<estado>/notas/<session_id>.pedida` creada con `wx`) que el modelo escriba su nota entre `[[nota-compactar]]` y
 //     `[[/nota-compactar]]`. Si el uso bajó de la mitad del umbral y la marca existe, la borra.
 //   - PostToolUse / UserPromptSubmit / PreCompact («copiar»): guarda el último bloque `[[nota-compactar]]…[[/nota-compactar]]`
-//     del asistente en `<estado>/notas/<session_id>.md` (modo 0600) si difiere de lo guardado.
+//     del asistente en `<estado>/notas/<session_id>.md` (modo 0600) si difiere de lo guardado. En PreCompact comprueba además que la nota
+//     haya quedado en disco; si no, lo avisa en la bitácora (sección Pendiente) y en `<estado>/notas/avisos.log`.
+//   - PostToolUse / UserPromptSubmit salen sin leer el transcript si no cambió desde la última vez (`<session_id>.visto`).
 //   - SessionStart con `source === "compact"` («devolver»): devuelve la bitácora de la sesión del líder (`<estado>/sesiones/<session_id>.md`,
 //     la arma `pa --sesion`; recortada a 8 000 caracteres) y, si hay, la nota (de `.md` o, si falta, de la cola del transcript) recortada a
-//     12 000 caracteres, y borra `.pedida`. Con bitácora, el pedido de nota no repite lo que ya está ahí. Otros `source`: no hace nada.
+//     12 000 caracteres, y borra `.pedida`. Si el candado de la nota no se libera, devuelve la bitácora y dónde quedó la nota, y lo anota en
+//     `avisos.log`. Con bitácora, y en los workers (`PA_WORKER=1`), el pedido de nota es más corto. Otros `source`: no hace nada.
 // Barato (lee sólo los últimos ~256 KB del transcript), ignora subagentes (`isSidechain`), nunca bloquea y siempre sale con 0.
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -354,24 +357,29 @@ export function ultimaNotaDeLineas(lineas, { trasCompact = false } = {}) {
   return revisarAcum(-1);
 }
 
-function guardarNota(dirNotas, archivoNota, nota) {
-  let actual = null;
+/** El texto de un archivo, o `""` si no está o no se puede leer. */
+const leerTexto = (f) => {
   try {
-    actual = readFileSync(archivoNota, "utf8");
+    return readFileSync(f, "utf8");
   } catch {
-    actual = null;
+    return "";
   }
-  if (actual === nota) return false;
-  mkdirSync(dirNotas, { recursive: true });
-  const tmp = path.join(dirNotas, `.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`);
+};
+
+/** Escribe `destino` de una (temporal en su carpeta y `rename`), en 0600. `mtime`: la fecha que tiene que conservar. */
+function escribirAtomico(destino, texto, mtime = null) {
+  const dir = path.dirname(destino);
+  mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, `.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`);
   try {
-    writeFileSync(tmp, nota, { mode: 0o600 });
+    writeFileSync(tmp, texto, { mode: 0o600 });
     try {
       chmodSync(tmp, 0o600);
     } catch {
       /* en Windows el modo POSIX no aplica */
     }
-    renameSync(tmp, archivoNota);
+    if (mtime) utimesSync(tmp, mtime, mtime);
+    renameSync(tmp, destino);
   } catch (e) {
     try {
       rmSync(tmp, { force: true });
@@ -380,7 +388,72 @@ function guardarNota(dirNotas, archivoNota, nota) {
     }
     throw e;
   }
-  return true;
+}
+
+function guardarNota(archivoNota, nota) {
+  if (leerTexto(archivoNota) !== nota) escribirAtomico(archivoNota, nota);
+}
+
+const TOPE_AVISOS_BYTES = 64 * 1024;
+
+/** Deja una línea en `<estado>/notas/avisos.log` (lo que el hook no pudo hacer). Al pasar el tope queda la mitad más nueva. */
+function registrarAviso(dirNotas, sesion, ahoraMs, motivo) {
+  try {
+    const archivo = path.join(dirNotas, "avisos.log");
+    mkdirSync(dirNotas, { recursive: true });
+    const previo = leerTexto(archivo);
+    if (previo.length > TOPE_AVISOS_BYTES) escribirAtomico(archivo, previo.slice(previo.indexOf("\n", previo.length / 2) + 1));
+    appendFileSync(archivo, `${new Date(ahoraMs).toISOString()} ${sesion} ${motivo}\n`, { mode: 0o600 });
+  } catch {
+    /* mejor esfuerzo */
+  }
+}
+
+/**
+ * El nombre del lock con el que `pa --sesion` escribe la bitácora (`nombreLock` de app/electron/cli/base/lock.ts: el que lo tiene escucha en
+ * ese socket o pipe, y se libera solo si muere). El hook no puede importar el TS; tests/nota-compactar-hook.test.ts compara los dos.
+ */
+export async function nombreLockBitacora(ruta, plat = process.platform, e = env) {
+  const { createHash } = await import("node:crypto");
+  const sha1 = (t) => createHash("sha1").update(t).digest("hex");
+  if (plat !== "win32") return `\0trama-${sha1(path.posix.resolve(ruta))}`;
+  const usuario = (e.USERNAME ?? e.USER ?? "usuario").toLowerCase().replace(/[^a-z0-9_-]/g, "-") || "usuario";
+  return `\\\\.\\pipe\\trama-${usuario}-${sha1(path.win32.resolve(ruta).replace(/\//g, "\\").toLowerCase())}`;
+}
+
+/** Cambia la bitácora con el lock de `pa` tomado, sin tocar su fecha (es la de lo último que anotó el líder). `false` si siguió ocupado. */
+async function cambiarBitacora(archivo, cambiar, esperaMs) {
+  const net = await import("node:net");
+  const nombre = await nombreLockBitacora(archivo);
+  let lock = null;
+  for (let quedan = Math.ceil(esperaMs / 50); ; quedan--) {
+    lock = await new Promise((resolve, reject) => {
+      const srv = net.createServer((s) => s.destroy());
+      srv.once("error", (e) => (e.code === "EADDRINUSE" || e.code === "EACCES" ? resolve(null) : reject(e)));
+      srv.listen(nombre, () => resolve(srv));
+    });
+    if (lock) break;
+    if (quedan <= 0) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  try {
+    const antes = readFileSync(archivo, "utf8");
+    const despues = cambiar(antes);
+    if (despues !== antes) escribirAtomico(archivo, despues, statSync(archivo).mtime);
+    return true;
+  } finally {
+    await new Promise((r) => lock.close(r));
+  }
+}
+
+/** Qué transcript se miró y con qué umbrales: si no cambió, el hook ya hizo todo lo que tenía para hacer. `null` si no se puede saber. */
+function huellaDe(transcript, umbrales) {
+  try {
+    const st = statSync(transcript);
+    return [st.ino, st.size, st.mtimeMs, ...umbrales].join(":");
+  } catch {
+    return null;
+  }
 }
 
 const cargarTextos = () => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "nota-compactar-textos.mjs")).href);
@@ -399,6 +472,8 @@ export async function decidir({
   idioma,
   tailBytes = TAIL_BYTES,
   esSubagente = false,
+  esWorker = false,
+  esperaLockMs = 3000,
 }) {
   if (!SESION_OK.test(sesion || "")) return null;
   if (evento === "SessionStart" && source !== "compact") return null;
@@ -413,6 +488,7 @@ export async function decidir({
   const archivoDevuelta = path.join(dirNotas, `${sesion}.devuelta.md`);
   const archivoFirma = path.join(dirNotas, `${sesion}.devuelta.firma`);
   const candadoDevuelta = path.join(dirNotas, `${sesion}.devuelta.lock.d`);
+  const archivoVisto = path.join(dirNotas, `${sesion}.visto`);
   const limpiarMarcas = () => {
     try {
       rmSync(archivoMarca, { force: true });
@@ -428,6 +504,11 @@ export async function decidir({
 
   if (evento === "SessionStart") {
     limpiarMarcas();
+    try {
+      rmSync(archivoVisto, { force: true });
+    } catch {
+      /* nada */
+    }
     const lineas = leerColaTranscript(transcript, tailBytes);
     const hallada = ultimaNotaDeLineas(lineas, { trasCompact: true });
     let hayArchivo = false;
@@ -447,6 +528,7 @@ export async function decidir({
     let nota = "";
     let minutos = null;
     let archivo = "";
+    let sinCandado = "";
     try {
       mkdirSync(dirNotas, { recursive: true });
       const fin = Date.now() + 2000;
@@ -455,12 +537,22 @@ export async function decidir({
           mkdirSync(candadoDevuelta);
           break;
         } catch (e) {
-          if (e?.code !== "EEXIST" || Date.now() >= fin) return null;
+          if (e?.code !== "EEXIST" || Date.now() >= fin) throw e;
           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
         }
       }
-    } catch {
-      return null;
+    } catch (e) {
+      sinCandado = e?.code || "error";
+    }
+    if (sinCandado) {
+      // Sin el candado la nota no se toca (otra ejecución la está devolviendo, o quedó trabado), pero la bitácora es de sólo lectura.
+      registrarAviso(dirNotas, sesion, ahoraMs, `no se tomó el candado de la nota al volver de compactar (${sinCandado}): ${sesionTxt ? "se devolvió sólo la bitácora" : "no había bitácora que devolver"}`);
+      if (!sesionTxt) return null;
+      const { textoDevolucionSesion, textoNotaSinDevolver, TOPE_SESION } = await cargarTextos();
+      const idiomaFinal = idioma ?? idiomaDeLaApp(hilos);
+      const partes = [textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: TOPE_SESION })];
+      if (existsSync(archivoNota)) partes.push(textoNotaSinDevolver({ idioma: idiomaFinal, archivo: archivoNota }));
+      return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: partes.join("\n\n---\n\n") } };
     }
     try {
       try {
@@ -559,17 +651,43 @@ export async function decidir({
   // El `PostToolUse` de un subagente no debe copiar notas ajenas ni gastar `.pedida`/`.sugerida`.
   if (esSubagente || rutaEsSubagente(transcript)) return null;
 
+  // La huella se saca antes de leer: si el transcript crece mientras tanto, la próxima vez se vuelve a mirar.
+  const huella = evento === "PreCompact" ? null : huellaDe(transcript, [umbral, umbralTarea]);
+  if (huella && leerTexto(archivoVisto) === huella) return null;
+
   const lineas = leerColaTranscript(transcript, tailBytes);
   const hallada = ultimaNotaDeLineas(lineas);
+  let guardada = true;
   if (hallada) {
     try {
-      guardarNota(dirNotas, archivoNota, hallada.texto);
+      guardarNota(archivoNota, hallada.texto);
     } catch {
-      /* mejor esfuerzo */
+      guardada = false; // mejor esfuerzo: sin `.visto` se reintenta en el próximo evento
     }
   }
-  if (evento === "PreCompact") return null;
+  if (evento === "PreCompact") {
+    const enDisco = leerTexto(archivoNota).trim();
+    const falta = hallada ? enDisco !== hallada.texto : !enDisco;
+    if (falta) registrarAviso(dirNotas, sesion, ahoraMs, hallada ? "se compacta y la última nota no se pudo guardar en disco" : "se compacta sin nota en disco");
+    const bitacora = leerTexto(archivoSesion);
+    if (!bitacora) return null;
+    const { ponerAvisoSinNota, textoAvisoSinNota } = await cargarTextos();
+    const aviso = falta ? textoAvisoSinNota({ idioma: idioma ?? idiomaDeLaApp(hilos), ahoraMs, transcript }) : null;
+    const cambiar = (texto) => ponerAvisoSinNota(texto, aviso);
+    if (cambiar(bitacora) === bitacora) return null;
+    const puesto = await cambiarBitacora(archivoSesion, cambiar, esperaLockMs).catch(() => false);
+    if (!puesto) registrarAviso(dirNotas, sesion, ahoraMs, "no se pudo actualizar el aviso de la nota en la bitácora");
+    return null;
+  }
   if (evento === "PostToolUse" && ultimaLineaEsSubagente(lineas)) return null;
+  if (huella && guardada) {
+    try {
+      mkdirSync(dirNotas, { recursive: true });
+      writeFileSync(archivoVisto, huella, { mode: 0o600 });
+    } catch {
+      /* sin huella se vuelve a leer */
+    }
+  }
 
   const conFuerte = typeof umbral === "number" && Number.isFinite(umbral) && umbral > 0;
   const conSuave = typeof umbralTarea === "number" && Number.isFinite(umbralTarea) && umbralTarea > 0;
@@ -599,7 +717,7 @@ export async function decidir({
     return {
       hookSpecificOutput: {
         hookEventName,
-        additionalContext: textoPedidoNota({ idioma: idiomaFinal, sesion: existsSync(archivoSesion) }),
+        additionalContext: textoPedidoNota({ idioma: idiomaFinal, sesion: existsSync(archivoSesion), worker: esWorker }),
       },
     };
   }
@@ -617,7 +735,7 @@ export async function decidir({
     return {
       hookSpecificOutput: {
         hookEventName,
-        additionalContext: textoPedidoNotaSuave({ idioma: idiomaFinal, pct, sesion: existsSync(archivoSesion) }),
+        additionalContext: textoPedidoNotaSuave({ idioma: idiomaFinal, pct, sesion: existsSync(archivoSesion), worker: esWorker }),
       },
     };
   }
@@ -644,6 +762,7 @@ function main() {
     umbralTarea,
     base,
     esSubagente,
+    esWorker: env.PA_WORKER === "1",
   }).then((r) => {
     if (r) process.stdout.write(JSON.stringify(r) + "\n");
   });

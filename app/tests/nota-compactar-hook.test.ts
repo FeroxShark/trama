@@ -15,6 +15,8 @@ import { settingsCierreCupo } from "../electron/cierre-cupo-texto.ts";
 import { argvLider } from "../electron/lider-arma.ts";
 import { armarLanzamiento, settingsWorker, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { FRASE_COMPACTA } from "../electron/cli/pa/contrato.ts";
+import { nombreLock, tomar } from "../electron/cli/base/lock.ts";
+import { armarTexto, leerManual, pendientes, recortar } from "../electron/cli/pa/sesion.ts";
 import { Modelos, problemaModelos } from "../electron/cli/pa/modelos.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { guardarModelos, leerModelos, notaCompactarGuardado, notaCompactarPctGuardado, notaCompactarTareaPctGuardado } from "../electron/modelos-config.ts";
@@ -43,6 +45,7 @@ const hookMod = (await import(pathToFileURL(HOOK).href)) as {
   ultimoUsoDeLineas: (lineas: string[]) => { tokens: number | null; compactada: boolean };
   extraerNotaDeTexto: (texto: string) => string | null;
   ultimaNotaDeLineas: (lineas: string[], o?: { trasCompact?: boolean }) => { texto: string; tsMs: number | null } | null;
+  nombreLockBitacora: (ruta: string, plat?: string, e?: Record<string, string | undefined>) => Promise<string>;
   decidir: (o: {
     evento: string;
     source?: string;
@@ -56,6 +59,8 @@ const hookMod = (await import(pathToFileURL(HOOK).href)) as {
     idioma?: string;
     tailBytes?: number;
     esSubagente?: boolean;
+    esWorker?: boolean;
+    esperaLockMs?: number;
   }) => Promise<{ hookSpecificOutput: { hookEventName: string; additionalContext: string } } | null>;
 };
 
@@ -847,7 +852,7 @@ test("SessionStart(compact) devuelve la bitácora de la sesión (sesiones/<id>.m
   assert.match(grande?.hookSpecificOutput.additionalContext ?? "", /\[bitácora recortada a 8000 caracteres; completa en /);
 });
 
-test("textoDevolucionSesion recorta primero Hecho, Integrado y Pedidos y conserva Pendiente y No perder", () => {
+test("textoDevolucionSesion recorta primero Hecho e Integrado y conserva Pendiente y No perder", () => {
   const relleno = (pref: string, n: number) => Array.from({ length: n }, (_, i) => `- ${pref}${i} ${"x".repeat(320)}`).join("\n");
   const larga = [
     "# Sesión de lider · s1",
@@ -983,4 +988,317 @@ test("con bitácora de sesión el pedido de nota no repite lo que ya está ahí"
   const con = await hookMod.decidir({ evento: "PostToolUse", sesion: "p2", transcript: tr, umbral: 170_000, hilos: dir, idioma: "es" });
   assert.match(con?.hookSpecificOutput.additionalContext ?? "", /Este chat ya lleva una bitácora de sesión \(`pa --sesion`\)/);
   assert.match(con?.hookSpecificOutput.additionalContext ?? "", /^\[Trama · contexto\] Te queda poco espacio/);
+});
+
+// ============================================================================ Que al compactar no se pierda nada útil (ideas 12 a 16, 31 y 32)
+
+const renglones = (pref: string, n: number, largo = 300) => Array.from({ length: n }, (_, i) => `- ${pref} ${i} ${"x".repeat(largo)}`);
+/** Las líneas de una sección `## …` de lo que devolvió el hook. */
+const seccionDe = (texto: string, titulo: string) => (texto.split(`\n## ${titulo}`)[1] ?? "").split(/\n(?:## |\[|---)/)[0]!.split("\n").slice(1).filter(Boolean);
+const PEDIDOS_12 = Array.from({ length: 12 }, (_, i) => `- 12-2${i % 2} 10:0${i % 10} · «pedido textual ${i}: que no se pierda ${"palabra ".repeat(12).trim()}»`);
+const BITACORA_LARGA = [
+  "# Sesión de lider · larga",
+  "",
+  "## Objetivo",
+  "- 12-21 09:00 · cerrar la versión",
+  "",
+  "## En curso",
+  "- trama · 20261221-100000-1 · corriendo",
+  "",
+  "## Pendiente (1 abiertos)",
+  "- [x] p1 · 12-20 10:00 · pendiente ya cerrado · hecho 12-20 11:00",
+  "- [ ] p2 · 12-21 10:00 · pendiente abierto (#3001)",
+  "",
+  "## No perder",
+  "- no publicar sin el OK",
+  "",
+  "## Pedidos de Ana",
+  ...PEDIDOS_12,
+  "",
+  "## Integrado",
+  ...renglones("integrado", 8),
+  "",
+  "## Hecho",
+  ...renglones("hecho", 25),
+].join("\n");
+
+test("idea 12: la nota se recorta por secciones y nunca pierde «Qué sigue» ni «Qué NO hacer», titulen como titulen (## X, **X:**, - X:)", () => {
+  const cuerpo = {
+    objetivo: "terminar la tarea",
+    estado: ["primera línea", ...renglones("hecho", 60).map((l) => l.slice(2)), "a medias: falta el test"],
+    sigue: "correr el test y commitear",
+    rutas: `/ruta/exacta ${"r".repeat(900)}`,
+    no: "no tocar main",
+  };
+  const formas: Record<string, (t: string, l: string) => string> = {
+    md: (t, l) => `## ${t}\n${l}\n`,
+    negrita: (t, l) => `**${t}:** ${l}\n`,
+    "viñeta": (t, l) => `- ${t}: ${l}`,
+    "viñeta en negrita": (t, l) => `- **${t}**: ${l}`,
+    numerada: (t, l) => `1. ${t} — ${l}`,
+  };
+  const titulos = {
+    es: ["Objetivo", "Estado (hecho / a medias)", "Rutas, ids y comandos exactos", "Qué sigue (pasos exactos)", "Qué NO hacer"],
+    en: ["Objective", "Status (done / in progress)", "Exact paths, ids and commands", "What is next (exact steps)", "What NOT to do"],
+  };
+  for (const [nombre, f] of Object.entries(formas)) {
+    for (const idioma of ["es", "en"] as const) {
+      const [o, e, r, s, n] = titulos[idioma] as [string, string, string, string, string];
+      const nota = [f(o, cuerpo.objetivo), f(e, cuerpo.estado.join("\n")), f(r, cuerpo.rutas), f(s, cuerpo.sigue), f(n, cuerpo.no)].join("\n");
+      assert.ok(nota.length > TOPE_NOTA);
+      for (const tope of [TOPE_NOTA, 3_500, 900]) {
+        const t = textoDevolucionNota({ idioma, nota, archivo: "/estado/notas/s.md", tope });
+        const donde = `${nombre} ${idioma} ${tope}`;
+        assert.ok(t.length <= tope, `${donde}: largo ${t.length}`);
+        assert.ok(t.includes(s) && t.includes(cuerpo.sigue), `${donde}: perdió lo que sigue\n${t}`);
+        assert.ok(t.includes(n) && t.includes(cuerpo.no), `${donde}: perdió lo que no hay que hacer`);
+        assert.ok(t.includes(cuerpo.objetivo), `${donde}: el objetivo se recorta después del estado`);
+        assert.ok(!t.includes("hecho 0 "), `${donde}: lo más viejo del estado sale primero`);
+        if (tope >= 3_500) assert.ok(t.includes("a medias: falta el test") && t.includes(cuerpo.rutas), `${donde}: del estado queda el final y las rutas siguen enteras`);
+      }
+    }
+  }
+});
+
+test("idea 12: si «Qué sigue» y «Qué NO hacer» solas pasan el tope, quedan las dos acortadas; los títulos dentro de código o de una sección no confunden", () => {
+  const enorme = `## Estado\nhecho\n\n## Qué sigue\nprimer paso exacto\n${"s".repeat(9_000)}\n\n## Qué NO hacer\nno publicar\n${"n".repeat(9_000)}`;
+  const t = textoDevolucionNota({ idioma: "es", nota: enorme, tope: 2_000 });
+  assert.ok(t.length <= 2_000);
+  assert.match(t, /## Qué sigue\nprimer paso exacto/);
+  assert.match(t, /## Qué NO hacer\nno publicar/);
+
+  const conRuido = [
+    "## Qué sigue",
+    "1. correr esto:",
+    "```bash",
+    "# Estado del repo",
+    "git status",
+    "```",
+    "### Después",
+    "- Estado: verlo en verde",
+    "- **Archivos**: ultimo-paso.ts",
+    "",
+    "## Estado",
+    "e".repeat(5_000),
+  ].join("\n");
+  const r = textoDevolucionNota({ idioma: "es", nota: conRuido, tope: 900 });
+  assert.match(r, /# Estado del repo\ngit status\n```\n### Después\n- Estado: verlo en verde\n- \*\*Archivos\*\*: ultimo-paso\.ts/);
+});
+
+test("idea 13: el recorte de la bitácora no saca ningún pedido textual y saca antes lo hecho, lo integrado y los pendientes cerrados", () => {
+  const out = textoDevolucionSesion({ idioma: "es", sesion: BITACORA_LARGA, archivo: "/s.md", tope: 4_000 });
+  assert.ok(out.length <= 4_000);
+  assert.deepEqual(seccionDe(out, "Pedidos de Ana"), PEDIDOS_12);
+  assert.match(out, /p2 · 12-21 10:00 · pendiente abierto \(#3001\)/);
+  assert.match(out, /no publicar sin el OK/);
+  assert.doesNotMatch(out, /- integrado 0 /);
+
+  // Con todo lleno (pedidos, pendientes y no perder al tope de `pa`) ningún pedido desaparece: a lo sumo se acorta, y el pendiente conserva su #N.
+  const pedidos = Array.from({ length: 15 }, (_, i) => `- 12-21 10:00 · pedido${i} ${"p".repeat(380)}`);
+  const llena = [
+    "# Sesión",
+    "## Pendiente (12 abiertos)",
+    ...Array.from({ length: 12 }, (_, i) => `- [ ] p${i + 1} · 12-21 10:00 · ${"q".repeat(380)} (#30${10 + i})`),
+    "## No perder",
+    ...renglones("cuidado", 25, 380),
+    "## Pedidos de Ana",
+    ...pedidos,
+    "## Hecho",
+    ...renglones("hecho", 25),
+  ].join("\n");
+  for (const tope of [8_000, 6_000, 3_000]) {
+    const t = textoDevolucionSesion({ idioma: "es", sesion: llena, archivo: "/s.md", tope });
+    assert.ok(t.length <= tope);
+    const quedan = seccionDe(t, "Pedidos de Ana");
+    assert.equal(quedan.length, 15, `tope ${tope}`);
+    quedan.forEach((l, i) => assert.ok(l.startsWith(`- 12-21 10:00 · pedido${i}`), l));
+    if (tope >= 6_000) assert.match(t, /- \[ \] p12 · 12-21 10:00 · q+… \(#3021\)/);
+  }
+});
+
+test("ideas 12 y 13: SessionStart(compact) con una nota y una bitácora más largas que el tope conserva pedidos, «Qué sigue» y «Qué NO hacer»", async () => {
+  const dir = nuevoDir();
+  mkdirSync(path.join(dir, "notas"), { recursive: true });
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  writeFileSync(path.join(dir, "sesiones", "larga.md"), BITACORA_LARGA);
+  const nota = ["**A medias**", ...renglones("a medias", 40), "", "**Qué sigue:** correr el test final", "", "**Rutas, ids y comandos exactos**", ...renglones("ruta", 20), "", "**Qué NO hacer:** no reescribir la historia"].join("\n");
+  writeFileSync(path.join(dir, "notas", "larga.md"), nota);
+  assert.ok(nota.length > TOPE_NOTA && BITACORA_LARGA.length > TOPE_SESION);
+  const r = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "larga", hilos: dir, idioma: "es" });
+  const t = r?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(t.length < 10_000, `largo ${t.length}`);
+  assert.deepEqual(seccionDe(t, "Pedidos de Ana"), PEDIDOS_12);
+  assert.match(t, /\*\*Qué sigue:\*\* correr el test final/);
+  assert.match(t, /\*\*Qué NO hacer:\*\* no reescribir la historia/);
+  assert.match(t, /pendiente abierto \(#3001\)/);
+});
+
+const vinetasDe = (r: { hookSpecificOutput: { additionalContext: string } } | null) => (r?.hookSpecificOutput.additionalContext ?? "").split("\n").filter((l) => l.startsWith("- "));
+
+test("idea 14: con bitácora, el pedido de nota (fuerte y suave) pide sólo lo que está a medias, el próximo paso, rutas o ids y qué no hacer", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "b.jsonl");
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "hola" }], { input_tokens: 180_000 })]);
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  for (const [idioma, esperadas] of [
+    ["es", [/^- A medias/, /^- Qué sigue/, /^- Rutas, ids/, /^- Qué NO hacer$/]],
+    ["en", [/^- Half-done/, /^- What is next/, /^- Exact paths, ids/, /^- What NOT to do$/]],
+  ] as const) {
+    for (const [fuerza, umbrales] of [["fuerte", { umbral: 170_000 }], ["suave", { umbralTarea: 170_000 }]] as const) {
+      const sesion = `b-${idioma}-${fuerza}`;
+      writeFileSync(path.join(dir, "sesiones", `${sesion}.md`), "# Sesión\n");
+      const r = await hookMod.decidir({ evento: "PostToolUse", sesion, transcript: tr, ...umbrales, hilos: dir, idioma });
+      const v = vinetasDe(r);
+      assert.equal(v.length, 4, `${sesion}: ${v.join(" | ")}`);
+      esperadas.forEach((re, i) => assert.match(v[i]!, re));
+      // Lo que ya no pide se anota en la bitácora, que es la que vuelve: si falta un pedido, tiene que decir cómo.
+      assert.match(r?.hookSpecificOutput.additionalContext ?? "", /pa --sesion anotar`.*--pedido/);
+    }
+  }
+});
+
+test("idea 31: un worker (PA_WORKER=1) recibe un pedido corto, sin bitácora ni las 8 secciones, y cierra con SIGUE", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "w.jsonl");
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "hola" }], { input_tokens: 180_000 })]);
+  const pedir = (sesion: string, worker: string) => {
+    const r = spawnSync(process.execPath, [HOOK, "--umbral", "170000"], {
+      input: JSON.stringify({ hook_event_name: "PostToolUse", session_id: sesion, transcript_path: tr }),
+      env: { ...process.env, HILOS_STATE: dir, LC_ALL: "es_AR.UTF-8", PA_WORKER: worker },
+      encoding: "utf8",
+    });
+    return JSON.parse(r.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+  };
+  const worker = pedir("w1", "1");
+  const lider = pedir("w2", "");
+  assert.equal(vinetasDe(lider).length, 7);
+  const v = vinetasDe(worker);
+  assert.equal(v.length, 4, v.join(" | "));
+  assert.match(v.join("\n"), /^- A medias.*\n- Qué sigue.*\n- Rutas, ids.*\n- Qué NO hacer$/);
+  const t = worker.hookSpecificOutput.additionalContext;
+  assert.ok(t.length < lider.hookSpecificOutput.additionalContext.length * 0.75, `${t.length} de ${lider.hookSpecificOutput.additionalContext.length}`);
+  assert.match(t, /hacé commit y terminá con SIGUE: lo que falta\.$/);
+  assert.doesNotMatch(t, /pa --sesion/);
+  const suave = await hookMod.decidir({ evento: "PostToolUse", sesion: "w3", transcript: tr, umbralTarea: 170_000, hilos: dir, idioma: "en", esWorker: true });
+  assert.equal(vinetasDe(suave).length, 4);
+});
+
+test("idea 15: si el candado de devolución no se libera, vuelve igual la bitácora, dice dónde quedó la nota y deja registro", async (t) => {
+  const dir = nuevoDir();
+  const notas = path.join(dir, "notas");
+  mkdirSync(path.join(notas, "trabada.devuelta.lock.d"), { recursive: true });
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  const nota = path.join(notas, "trabada.md");
+  writeFileSync(nota, "nota guardada");
+  writeFileSync(path.join(dir, "sesiones", "trabada.md"), "# Sesión\n\n## Pendiente (1 abiertos)\n- [ ] p1 · seguir esto\n");
+  let reloj = 0;
+  const ahora = t.mock.method(Date, "now", () => (reloj += 2_001));
+  let r: Awaited<ReturnType<typeof hookMod.decidir>>;
+  try {
+    r = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "trabada", hilos: dir, idioma: "es", ahoraMs: Date.parse("2026-12-21T10:00:00Z") });
+  } finally {
+    ahora.mock.restore();
+  }
+  const texto = r?.hookSpecificOutput.additionalContext ?? "";
+  assert.match(texto, /^Bitácora de la sesión/);
+  assert.match(texto, /p1 · seguir esto/);
+  assert.ok(texto.includes(`Está en ${nota}: leela antes de seguir`), texto);
+  assert.equal(readFileSync(nota, "utf8"), "nota guardada", "la nota no se toca sin el candado");
+  assert.match(readFileSync(path.join(notas, "avisos.log"), "utf8"), /^2026-12-21T10:00:00\.000Z trabada no se tomó el candado .*\(EEXIST\): se devolvió sólo la bitácora\n$/);
+});
+
+test("idea 16: PreCompact comprueba que la nota esté en disco; si no, lo avisa en la bitácora sin romper lo que arma pa, y lo saca cuando vuelve a haber nota", async () => {
+  const dir = nuevoDir();
+  const notas = path.join(dir, "notas");
+  const tr = path.join(dir, "pc.jsonl");
+  const bit = path.join(dir, "sesiones", "pc.md");
+  mkdirSync(path.dirname(bit), { recursive: true });
+  const original = `${armarTexto({ nombre: "lider", id: "pc", dueno: "Ana", m: { objetivo: [], pedidos: [], hecho: [], pendiente: ["- [ ] p1 · 12-21 10:00 · seguir"], noPerder: ["- ojo"] }, auto: { curso: [], espera: [], integrado: [] } }).trimEnd()}\n`;
+  writeFileSync(bit, original);
+  const fecha = new Date("2026-12-20T10:00:00Z");
+  utimesSync(bit, fecha, fecha);
+  const compactar = (o: { sesion?: string; esperaLockMs?: number } = {}) => hookMod.decidir({ evento: "PreCompact", sesion: "pc", transcript: tr, hilos: dir, idioma: "es", ...o });
+  const avisos = () => readFileSync(bit, "utf8").split("\n").filter((l) => l.includes("se compactó sin nota guardada en disco"));
+
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "trabajo sin nota" }], { input_tokens: 100 })]);
+  await compactar();
+  assert.equal(avisos().length, 1);
+  assert.ok(avisos()[0]!.includes(tr), "dice en qué transcript buscar");
+  assert.equal(statSync(bit).mtimeMs, fecha.getTime(), "la fecha sigue siendo la de lo último que se anotó");
+  if (!soloPosix("modos POSIX")) assert.equal(statSync(bit).mode & 0o777, 0o600);
+  assert.match(readFileSync(path.join(notas, "avisos.log"), "utf8"), / pc se compacta sin nota en disco\n$/);
+  // Otra compactación sin nota no suma avisos, y `pa` conserva la línea sin contarla como pendiente.
+  await compactar();
+  assert.equal(avisos().length, 1);
+  const manual = recortar(leerManual(readFileSync(bit, "utf8")));
+  assert.deepEqual(pendientes(manual).map((p) => p.n), [1]);
+  assert.equal(manual.pendiente.filter((l) => l.includes("se compactó sin nota")).length, 1);
+  // Es lo que ve el líder al volver.
+  const vuelta = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "pc", transcript: tr, hilos: dir, idioma: "es" });
+  assert.match(vuelta?.hookSpecificOutput.additionalContext ?? "", /se compactó sin nota guardada en disco/);
+
+  // Con nota, el aviso viejo se va y la bitácora queda como estaba.
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "[[nota-compactar]]ahora sí[[/nota-compactar]]" }], { input_tokens: 100 })]);
+  await compactar();
+  assert.equal(readFileSync(path.join(notas, "pc.md"), "utf8"), "ahora sí");
+  assert.equal(readFileSync(bit, "utf8"), original);
+
+  // La nota está en el transcript pero no se pudo escribir en disco (hay una carpeta en su lugar): también avisa.
+  writeFileSync(path.join(dir, "sesiones", "rota.md"), "# Sesión\n\n## Pendiente (0 abiertos)\n_(nada)_\n");
+  mkdirSync(path.join(notas, "rota.md", "x"), { recursive: true });
+  await compactar({ sesion: "rota" });
+  assert.match(readFileSync(path.join(dir, "sesiones", "rota.md"), "utf8"), /## Pendiente \(0 abiertos\)\n- Aviso de Trama \(nota de compactar\) · .*se compactó sin nota/);
+
+  // Con `pa` escribiendo la bitácora (su lock tomado), no la pisa: queda sólo el registro.
+  rmSync(path.join(notas, "pc.md"));
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "otra vez sin nota" }], { input_tokens: 100 })]);
+  const lock = await tomar(bit);
+  assert.ok(lock);
+  try {
+    await compactar({ esperaLockMs: 0 });
+    assert.equal(readFileSync(bit, "utf8"), original);
+    assert.match(readFileSync(path.join(notas, "avisos.log"), "utf8"), / pc no se pudo actualizar el aviso de la nota en la bitácora\n$/);
+  } finally {
+    await lock.liberar();
+  }
+});
+
+test("idea 16: el hook toma el mismo lock que `pa --sesion` (Linux y Windows)", async () => {
+  const env = { USERNAME: "Trama Falso" };
+  for (const [ruta, plat] of [["/home/trama-falso/.local/state/hilos/sesiones/s1.md", "linux"], ["C:\\Users\\Trama-Falso\\estado/hilos\\sesiones\\S1.md", "win32"]] as const) {
+    assert.equal(await hookMod.nombreLockBitacora(ruta, plat, env), nombreLock(ruta, { plat, env }));
+  }
+});
+
+test("idea 32: sin nada nuevo en el transcript el hook sale sin leerlo; con una línea más, u otros umbrales, lo vuelve a mirar", async () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "v.jsonl");
+  const md = path.join(dir, "notas", "v.md");
+  const fecha = new Date("2026-12-21T10:00:00Z");
+  const con = (nota: string) => linAsistente([{ type: "text", text: `[[nota-compactar]]${nota}[[/nota-compactar]]` }], { input_tokens: 100_000 });
+  const poner = (...lineas: string[]) => {
+    escribirTranscript(tr, lineas);
+    utimesSync(tr, fecha, fecha);
+  };
+  const mirar = (evento: string, umbral = 170_000) => hookMod.decidir({ evento, sesion: "v", transcript: tr, umbral, hilos: dir, idioma: "es" });
+  poner(con("nota A"));
+  assert.equal(await mirar("PostToolUse"), null);
+  assert.equal(readFileSync(md, "utf8"), "nota A");
+
+  // Mismo archivo, largo y fecha con otro contenido: si lo leyera, copiaría «nota B».
+  poner(con("nota B"));
+  await mirar("PostToolUse");
+  await mirar("UserPromptSubmit");
+  assert.equal(readFileSync(md, "utf8"), "nota A", "no volvió a leer el transcript");
+  assert.ok(await mirar("PostToolUse", 90_000), "con otro umbral vuelve a decidir");
+  assert.equal(readFileSync(md, "utf8"), "nota B");
+
+  poner(con("nota B"), con("nota C"));
+  await mirar("PostToolUse", 90_000);
+  assert.equal(readFileSync(md, "utf8"), "nota C", "con algo nuevo lo lee");
+
+  // PreCompact mira siempre: es la última oportunidad de copiar la nota.
+  poner(con("nota B"), con("nota D"));
+  await mirar("PreCompact", 90_000);
+  assert.equal(readFileSync(md, "utf8"), "nota D");
 });
