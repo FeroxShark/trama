@@ -1,0 +1,138 @@
+// Lógica pura de la tarjeta de pedido de sudo (src/hilo/TarjetaSudo.tsx): sin React ni Node,
+// para poder probarla directo con node:test.
+
+export type PedidoSudoVista = {
+  id: string;
+  lider: string;
+  maquina: string;
+  comando: string;
+  motivo: string;
+  creado: number;
+  vence: number;
+  error?: string;
+};
+
+export type PuenteSudo = {
+  pendientes(): Promise<unknown>;
+  aprobar(id: string, comando: string, clave: string): Promise<unknown>;
+  rechazar(id: string): Promise<unknown>;
+  alCambiar(cb: (lista?: unknown) => void): () => void;
+};
+
+export type ErrorSudo = {
+  claveIncorrecta: boolean;
+  detalle: string | null;
+};
+
+const MS_UMBRAL = 1e11;
+
+/** Acepta epoch en milisegundos o en segundos y lo devuelve siempre en milisegundos. */
+export function venceEnMs(vence: number): number {
+  if (!Number.isFinite(vence) || vence <= 0) return 0;
+  return vence > MS_UMBRAL ? vence : vence * 1000;
+}
+
+/** Normaliza la respuesta cruda del puente (lista o `{ pedidos }`) descartando entradas rotas. */
+export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
+  const crudo = Array.isArray(valor)
+    ? valor
+    : valor && typeof valor === "object" && Array.isArray((valor as { pedidos?: unknown }).pedidos)
+      ? (valor as { pedidos: unknown[] }).pedidos
+      : [];
+  const salida: PedidoSudoVista[] = [];
+  for (const item of crudo) {
+    if (!item || typeof item !== "object") continue;
+    const x = item as Record<string, unknown>;
+    if (typeof x.id !== "string" || !x.id) continue;
+    if (typeof x.lider !== "string" || !x.lider) continue;
+    if (typeof x.maquina !== "string") continue;
+    if (typeof x.comando !== "string") continue;
+    if (typeof x.creado !== "number" || !Number.isFinite(x.creado)) continue;
+    if (typeof x.vence !== "number" || !Number.isFinite(x.vence)) continue;
+    const motivo = typeof x.motivo === "string" ? x.motivo : "";
+    const error = typeof x.error === "string" && x.error.trim() ? x.error.trim() : undefined;
+    salida.push({
+      id: x.id,
+      lider: x.lider,
+      maquina: x.maquina,
+      comando: x.comando,
+      motivo,
+      creado: x.creado,
+      vence: x.vence,
+      ...(error ? { error } : {}),
+    });
+  }
+  return salida;
+}
+
+/** Filtra los pedidos que corresponden al líder abierto. */
+export function pedidosDeLider(lista: readonly PedidoSudoVista[], sid: string): PedidoSudoVista[] {
+  if (!sid) return [];
+  return lista.filter((p) => p.lider === sid);
+}
+
+/** ¿El usuario modificó el comando propuesto por el agente? */
+export function esComandoEditado(original: string, actual: string): boolean {
+  return actual !== original;
+}
+
+/** Tiempo que falta hasta `vence` (en ms o s). Devuelve el tramo legible y cada cuántos segundos repintar. */
+export function restanteSudo(vence: number, ahoraMs: number): { vencido: boolean; texto: string; en: number } {
+  const fin = venceEnMs(vence);
+  const restaMs = fin - ahoraMs;
+  if (restaMs <= 0) return { vencido: true, texto: "", en: Infinity };
+  const totalS = Math.ceil(restaMs / 1000);
+  if (totalS < 60) return { vencido: false, texto: `${totalS} s`, en: 1 };
+  if (totalS < 3600) {
+    const m = Math.floor(totalS / 60);
+    const s = totalS % 60;
+    const texto = s > 0 ? `${m} min ${String(s).padStart(2, "0")} s` : `${m} min`;
+    return { vencido: false, texto, en: 1 };
+  }
+  const h = Math.floor(totalS / 3600);
+  const m = Math.floor((totalS % 3600) / 60);
+  const texto = m > 0 ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
+  return { vencido: false, texto, en: 60 };
+}
+
+/** Detecta si una cadena de error corresponde al código `clave_incorrecta`. */
+export function esCodigoClaveIncorrecta(texto: string | null | undefined): boolean {
+  return typeof texto === "string" && /\bclave_incorrecta\b/.test(texto);
+}
+
+/** Interpreta un resultado resuelto o un rechazo de `aprobar`/`rechazar` sin exponer nada sensible. */
+export function errorDeRespuestaSudo(resultado: unknown, errorCapturado?: string | null): ErrorSudo | null {
+  if (errorCapturado) {
+    if (esCodigoClaveIncorrecta(errorCapturado)) return { claveIncorrecta: true, detalle: null };
+    return { claveIncorrecta: false, detalle: errorCapturado };
+  }
+  if (typeof resultado === "string" && resultado.trim()) {
+    if (esCodigoClaveIncorrecta(resultado)) return { claveIncorrecta: true, detalle: null };
+    return { claveIncorrecta: false, detalle: resultado.trim() };
+  }
+  if (resultado && typeof resultado === "object") {
+    const x = resultado as { ok?: unknown; error?: unknown };
+    const err = typeof x.error === "string" ? x.error.trim() : "";
+    if (err && esCodigoClaveIncorrecta(err)) return { claveIncorrecta: true, detalle: null };
+    if (x.ok === false || err) return { claveIncorrecta: false, detalle: err || null };
+  }
+  return null;
+}
+
+/** Datos de muestra para la captura `lider-sudo` (sin tocar el sistema ni pedir clave real). */
+export function fixtureSudo(sid: string, variante: string | null, ahoraMs: number, enIngles = false): PedidoSudoVista[] {
+  if (!sid) return [];
+  const pedido: PedidoSudoVista = {
+    id: "sudo-demo-1",
+    lider: sid,
+    maquina: "servidor-casa",
+    comando: "sudo systemctl restart caddy.service",
+    motivo: enIngles
+      ? "Restart the reverse proxy to apply the renewed TLS certificate"
+      : "Reiniciar el proxy para aplicar el certificado TLS renovado",
+    creado: ahoraMs - 28_000,
+    vence: ahoraMs + 272_000,
+    ...(variante === "error" ? { error: "clave_incorrecta" } : {}),
+  };
+  return [pedido];
+}

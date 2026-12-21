@@ -1,0 +1,385 @@
+// Tarjeta de pedido de sudo en el chat de un líder (arriba de la caja, junto a PedidoPermiso).
+// Sigue la misma piel de isla que la tarjeta de pregunta del chat (tarjeta-pregunta.css).
+// Seguridad: la contraseña vive sólo en el input no controlado (ref) y se limpia en el acto al aprobar o rechazar;
+// nunca pasa a un store global, a localStorage ni a la consola.
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { Check, Clock, Monitor, Pencil, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { esTactil } from "../angosto";
+import { Reloj } from "../barra/piezas";
+import { idioma, t as tr } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
+import { main, mensaje, type Main } from "../puente";
+import type { Pintor } from "../reloj";
+import {
+  errorDeRespuestaSudo,
+  esCodigoClaveIncorrecta,
+  esComandoEditado,
+  fixtureSudo,
+  normalizarPedidosSudo,
+  pedidosDeLider,
+  restanteSudo,
+  venceEnMs,
+  type ErrorSudo,
+  type PedidoSudoVista,
+  type PuenteSudo,
+} from "./sudo-logica";
+import "./tarjeta-sudo.css";
+
+type ConSudo = Main & { sudo?: PuenteSudo };
+
+function puenteSudo(): PuenteSudo | null {
+  const m = (main as ConSudo | null)?.sudo;
+  if (m) return m;
+  if (typeof window === "undefined") return null;
+  return (window as { hilos?: { sudo?: PuenteSudo } }).hilos?.sudo ?? null;
+}
+
+/**
+ * Muestra todos los pedidos de sudo pendientes del líder abierto (`sid`), en una pila sobre la caja.
+ */
+export const TarjetasSudo = memo(function TarjetasSudo({ sid }: { sid: string }) {
+  useIdioma();
+  const esCaptura = MODO.captura === "lider-sudo";
+  const puente = useMemo(() => (esCaptura ? null : puenteSudo()), [esCaptura]);
+  const [lista, setLista] = useState<PedidoSudoVista[]>(() =>
+    esCaptura ? fixtureSudo(sid, MODO.variante, Date.now(), idioma() === "en") : [],
+  );
+
+  // En la captura fija (`lider-sudo`) los datos salen del fixture, sin tocar ningún puente real.
+  useEffect(() => {
+    if (esCaptura) {
+      setLista(fixtureSudo(sid, MODO.variante, Date.now(), idioma() === "en"));
+      return;
+    }
+    if (!puente || !sid) {
+      setLista([]);
+      return;
+    }
+    let vivo = true;
+    const cargar = async () => {
+      try {
+        const crudo = await puente.pendientes();
+        if (vivo) setLista(normalizarPedidosSudo(crudo));
+      } catch {
+        // Si el puente todavía no contestó o falló la lectura inicial, no rompe el chat.
+      }
+    };
+    void cargar();
+    const soltar = puente.alCambiar((dato?: unknown) => {
+      if (!vivo) return;
+      if (Array.isArray(dato)) setLista(normalizarPedidosSudo(dato));
+      else void cargar();
+    });
+    return () => {
+      vivo = false;
+      soltar();
+    };
+  }, [esCaptura, puente, sid]);
+
+  const demoPuente = useMemo<PuenteSudo | null>(() => {
+    if (!esCaptura) return null;
+    return {
+      pendientes: async () => lista,
+      aprobar: async (id, _comando, clave) => {
+        if (clave === "mal") return { ok: false, error: "clave_incorrecta" };
+        setLista((prev) => prev.filter((p) => p.id !== id));
+        return { ok: true };
+      },
+      rechazar: async (id) => {
+        setLista((prev) => prev.filter((p) => p.id !== id));
+        return { ok: true };
+      },
+      alCambiar: () => () => {},
+    };
+  }, [esCaptura, lista]);
+
+  const activos = useMemo(() => pedidosDeLider(lista, sid), [lista, sid]);
+  const canal = puente ?? demoPuente;
+  if (!activos.length || !canal) return null;
+
+  return (
+    <div className="tsudo-pila" data-sudo-pila="">
+      {activos.map((p) => (
+        <TarjetaSudo key={p.id} pedido={p} puente={canal} />
+      ))}
+    </div>
+  );
+});
+
+/** Una tarjeta individual de pedido de sudo. */
+export const TarjetaSudo = memo(function TarjetaSudo({
+  pedido,
+  puente,
+}: {
+  pedido: PedidoSudoVista;
+  puente: PuenteSudo;
+}) {
+  useIdioma();
+  const baseId = useId();
+  const idTit = `${baseId}-tit`;
+  const idCmd = `${baseId}-cmd`;
+  const idClave = `${baseId}-clave`;
+  const idErr = `${baseId}-err`;
+
+  const tarjetaRef = useRef<HTMLElement>(null);
+  const claveRef = useRef<HTMLInputElement>(null);
+
+  const [comando, setComando] = useState(() =>
+    MODO.captura === "lider-sudo" && MODO.variante === "editado"
+      ? "sudo systemctl reload caddy.service"
+      : pedido.comando,
+  );
+  const [tieneClave, setTieneClave] = useState(false);
+  const [ocupado, setOcupado] = useState<null | "aprobar" | "rechazar">(null);
+  const [errorLocal, setErrorLocal] = useState<ErrorSudo | null>(null);
+  const [errorServidorOculto, setErrorServidorOculto] = useState(false);
+
+  const venceMs = venceEnMs(pedido.vence);
+  const [vencido, setVencido] = useState(() => venceMs > 0 && venceMs <= Date.now());
+
+  // Si el servidor actualiza `pedido.error`, vuelve a mostrarse hasta que el usuario reintente.
+  useEffect(() => {
+    setErrorServidorOculto(false);
+  }, [pedido.error]);
+
+  // Al desmontar la tarjeta, vaciar siempre el input de contraseña.
+  useEffect(() => {
+    const el = claveRef.current;
+    return () => {
+      if (el) el.value = "";
+    };
+  }, []);
+
+  // Un solo timer para marcar vencimiento exacto sin re-renderizar cada segundo.
+  useEffect(() => {
+    if (venceMs <= 0) {
+      setVencido(false);
+      return;
+    }
+    const falta = venceMs - Date.now();
+    if (falta <= 0) {
+      setVencido(true);
+      return;
+    }
+    setVencido(false);
+    if (MODO.quieto) return;
+    const t = window.setTimeout(() => setVencido(true), Math.min(2_147_483_647, falta));
+    return () => window.clearTimeout(t);
+  }, [venceMs]);
+
+  // En celular, si el teclado virtual achica el viewport mientras un campo de esta tarjeta tiene foco, lo mantiene a la vista.
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv) return;
+    const alRedimensionar = () => {
+      const raiz = tarjetaRef.current;
+      const activo = document.activeElement;
+      if (raiz && activo instanceof HTMLElement && raiz.contains(activo)) {
+        activo.scrollIntoView({ block: "nearest" });
+      }
+    };
+    vv.addEventListener("resize", alRedimensionar);
+    return () => vv.removeEventListener("resize", alRedimensionar);
+  }, []);
+
+  const limpiarClave = useCallback(() => {
+    if (claveRef.current) claveRef.current.value = "";
+    setTieneClave(false);
+  }, []);
+
+  const enfocarCampo = useCallback((ev: FocusEvent<HTMLElement>) => {
+    const el = ev.currentTarget;
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ block: "nearest", behavior: MODO.quieto ? "auto" : "smooth" });
+    });
+  }, []);
+
+  const pintorTiempo = useMemo<Pintor>(
+    () => (ahoraS) => {
+      const r = restanteSudo(pedido.vence, ahoraS * 1000);
+      if (r.vencido) return { texto: tr("sudo.vencido"), en: Infinity };
+      return { texto: tr("sudo.venceEn", { t: r.texto }), en: r.en };
+    },
+    [pedido.vence],
+  );
+
+  const editado = esComandoEditado(pedido.comando, comando);
+
+  const errorEfectivo: ErrorSudo | null =
+    errorLocal ??
+    (pedido.error && !errorServidorOculto
+      ? esCodigoClaveIncorrecta(pedido.error)
+        ? { claveIncorrecta: true, detalle: null }
+        : { claveIncorrecta: false, detalle: pedido.error }
+      : null);
+
+  const textoError = errorEfectivo
+    ? errorEfectivo.claveIncorrecta
+      ? tr("sudo.claveIncorrecta")
+      : (errorEfectivo.detalle ?? tr("sudo.errorGenerico"))
+    : null;
+
+  const aprobar = async (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const clave = claveRef.current?.value ?? "";
+    // Vacía el campo en el acto, antes de esperar la respuesta del proceso principal.
+    limpiarClave();
+    if (!clave || !comando.trim() || ocupado !== null || vencido) return;
+    setOcupado("aprobar");
+    setErrorLocal(null);
+    setErrorServidorOculto(true);
+    try {
+      const res = await puente.aprobar(pedido.id, comando, clave);
+      const err = errorDeRespuestaSudo(res);
+      setOcupado(null);
+      if (err) {
+        setErrorLocal(err);
+        if (!esTactil()) requestAnimationFrame(() => claveRef.current?.focus());
+      }
+    } catch (e) {
+      setOcupado(null);
+      setErrorLocal(errorDeRespuestaSudo(undefined, mensaje(e)));
+      if (!esTactil()) requestAnimationFrame(() => claveRef.current?.focus());
+    }
+  };
+
+  const rechazar = async () => {
+    if (ocupado !== null) return;
+    limpiarClave();
+    setOcupado("rechazar");
+    setErrorLocal(null);
+    setErrorServidorOculto(true);
+    try {
+      const res = await puente.rechazar(pedido.id);
+      const err = errorDeRespuestaSudo(res);
+      setOcupado(null);
+      if (err) setErrorLocal(err);
+    } catch (e) {
+      setOcupado(null);
+      setErrorLocal(errorDeRespuestaSudo(undefined, mensaje(e)));
+    }
+  };
+
+  const puedeAprobar = ocupado === null && !vencido && tieneClave && Boolean(comando.trim());
+
+  return (
+    <section
+      ref={tarjetaRef}
+      className="pide tsudo isla"
+      aria-labelledby={idTit}
+      aria-busy={ocupado !== null || undefined}
+      data-sudo=""
+    >
+      <form className="tsudo-form" onSubmit={aprobar} autoComplete="off">
+        <div className="tsudo-cab">
+          <h3 id={idTit} className="tsudo-tit">
+            <ShieldAlert className="tsudo-ico" size={17} strokeWidth={2} aria-hidden="true" />
+            <span>{tr("sudo.titulo")}</span>
+          </h3>
+          <div className="tsudo-meta">
+            <span className="tsudo-chip" data-sudo-maquina="">
+              <Monitor size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{tr("sudo.maquina", { maquina: pedido.maquina })}</span>
+            </span>
+            <span className="tsudo-tiempo" data-vencido={vencido || undefined}>
+              <Clock size={13} strokeWidth={2} aria-hidden="true" />
+              <Reloj pintor={pintorTiempo} />
+            </span>
+          </div>
+        </div>
+
+        {pedido.motivo ? (
+          <p className="tsudo-motivo" data-tip={pedido.motivo}>
+            {pedido.motivo}
+          </p>
+        ) : null}
+
+        <div className="tsudo-bloque">
+          <div className="tsudo-et-fila">
+            <label htmlFor={idCmd} className="tsudo-et">
+              {tr("sudo.comando")}
+            </label>
+            {editado ? (
+              <span className="tsudo-editado" data-sudo-editado="">
+                <Pencil size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span>{tr("sudo.editado")}</span>
+              </span>
+            ) : null}
+          </div>
+          <textarea
+            id={idCmd}
+            className="pozo tsudo-cmd"
+            rows={2}
+            value={comando}
+            disabled={ocupado !== null || vencido}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            autoComplete="off"
+            onFocus={enfocarCampo}
+            onChange={(ev) => setComando(ev.target.value)}
+          />
+        </div>
+
+        <div className="tsudo-pie">
+          <div className="tsudo-bloque tsudo-clave-bloque">
+            <label htmlFor={idClave} className="tsudo-et">
+              {tr("sudo.clave")}
+            </label>
+            <input
+              ref={claveRef}
+              id={idClave}
+              className="pozo capsula tsudo-clave"
+              type="password"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              placeholder={tr("sudo.clavePh")}
+              disabled={ocupado !== null || vencido}
+              aria-invalid={errorEfectivo?.claveIncorrecta || undefined}
+              aria-describedby={textoError ? idErr : undefined}
+              onFocus={enfocarCampo}
+              onChange={(ev) => {
+                setTieneClave(ev.currentTarget.value.length > 0);
+                if (errorLocal) setErrorLocal(null);
+                if (pedido.error && !errorServidorOculto) setErrorServidorOculto(true);
+              }}
+            />
+          </div>
+
+          <div className="tsudo-acciones">
+            <button
+              type="submit"
+              className="capsula tsudo-aprobar"
+              data-alto="boton"
+              disabled={!puedeAprobar}
+            >
+              <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span>{tr(ocupado === "aprobar" ? "sudo.aprobando" : "sudo.aprobar")}</span>
+            </button>
+            <button
+              type="button"
+              className="capsula tsudo-rechazar"
+              data-alto="boton"
+              disabled={ocupado !== null}
+              onClick={() => void rechazar()}
+            >
+              <X size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span>{tr(ocupado === "rechazar" ? "sudo.rechazando" : "sudo.rechazar")}</span>
+            </button>
+          </div>
+        </div>
+
+        {textoError ? (
+          <div id={idErr} className="tsudo-error" role="alert">
+            <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+            <span>{textoError}</span>
+          </div>
+        ) : null}
+      </form>
+    </section>
+  );
+});

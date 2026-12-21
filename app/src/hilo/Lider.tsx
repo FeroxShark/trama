@@ -86,6 +86,7 @@ import { modalRevision, useRevision } from "./revision-vivo";
 import { revisionViva } from "./revision-logica";
 import { TarjetaRevision } from "./TarjetaRevision";
 import { TarjetaConclusionDebate, TarjetaDebate } from "./TarjetaDebate";
+import { TarjetasSudo } from "./TarjetaSudo";
 import { debateVivo, resumenDebate } from "./debate-logica";
 import { QueSeAcordo } from "./QueSeAcordo";
 import { limpiarDebate, ponerDebate, useDebate } from "./debate-vivo";
@@ -1787,6 +1788,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
         {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
+        {sid ? <TarjetasSudo sid={sid} /> : null}
         {piePreguntas}
         {remota ? (
           <div className="caja-ajeno" data-celular="">

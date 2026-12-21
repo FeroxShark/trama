@@ -1,0 +1,346 @@
+/* La tarjeta de pedido de sudo (TarjetaSudo.tsx): misma piel de isla que la tarjeta de pregunta del chat (tarjeta-pregunta.css),
+   sólo con tokens de tokens.css y sin estilos nuevos. Conserva `.pide` para la zona arriba de la caja y «Responder en el chat». */
+.tsudo-pila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0 0 var(--esp-2-5);
+}
+
+.pide.tsudo {
+  flex: none;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: var(--esp-3);
+  border: 1px solid var(--contorno-isla);
+  border-inline-start: var(--esp-0-5) solid var(--aviso);
+  border-radius: var(--radio-isla);
+  background: var(--isla-relleno);
+  background-image: var(--vidrio-grano);
+  box-shadow: var(--isla-luz);
+  animation: none;
+}
+
+.tsudo-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+
+.tsudo-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1-5) var(--esp-2);
+  min-width: 0;
+}
+
+.tsudo-tit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-width: 0;
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.tsudo-ico {
+  flex: none;
+  color: var(--aviso);
+}
+
+.tsudo-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin-inline-start: auto;
+  min-width: 0;
+}
+
+.tsudo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--esp-0-5) var(--esp-2);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: var(--control-relleno);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  line-height: 1.35;
+}
+
+.tsudo-chip > svg {
+  flex: none;
+  color: var(--texto-4);
+}
+
+.tsudo-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsudo-tiempo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tsudo-tiempo > svg {
+  flex: none;
+}
+
+.tsudo-tiempo[data-vencido] {
+  color: var(--fallo-texto);
+  font-weight: 600;
+}
+
+.tsudo-motivo {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-3);
+  font-size: var(--letra-5);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsudo-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.tsudo-et-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1-5);
+  min-width: 0;
+}
+
+.tsudo-et {
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+
+.tsudo-editado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-0-5) var(--esp-2);
+  border: 1px solid var(--decision-borde);
+  border-radius: var(--r-cap);
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tsudo-editado > svg {
+  flex: none;
+}
+
+.pozo.tsudo-cmd {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.25rem;
+  max-height: 8.5rem;
+  padding: var(--esp-2) var(--esp-2-5);
+  border-radius: var(--radio-3);
+  color: var(--texto-1);
+  font-family: var(--font-mono);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+  field-sizing: content;
+  resize: vertical;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+
+.pozo.tsudo-cmd:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.pozo.tsudo-cmd:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tsudo-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+
+.tsudo-clave-bloque {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.pozo.capsula.tsudo-clave {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--alto-boton);
+  padding: 0 var(--esp-3);
+  font-size: var(--letra-5);
+  text-align: left;
+  cursor: text;
+  scroll-margin-bottom: 4.5rem;
+}
+
+.pozo.capsula.tsudo-clave::placeholder {
+  color: var(--texto-6);
+}
+
+.pozo.capsula.tsudo-clave[aria-invalid="true"] {
+  border-color: var(--fallo-borde);
+}
+
+.pozo.capsula.tsudo-clave:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.tsudo-acciones {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+
+.capsula.tsudo-aprobar {
+  border-color: var(--isla-borde-activo);
+  background: var(--isla-elegida);
+  color: var(--texto-1);
+  font-weight: 600;
+}
+
+.capsula.tsudo-aprobar:hover:not(:disabled) {
+  background: var(--control-realce);
+}
+
+.capsula.tsudo-rechazar {
+  border-color: var(--contorno-vidrio);
+  background: var(--control-relleno);
+  color: var(--texto-2);
+}
+
+.capsula.tsudo-rechazar:hover:not(:disabled) {
+  background: var(--control-realce);
+  color: var(--texto-1);
+}
+
+.capsula.tsudo-aprobar:focus-visible,
+.capsula.tsudo-rechazar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.capsula.tsudo-aprobar:active:not(:disabled),
+.capsula.tsudo-rechazar:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tsudo-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  margin: 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  border: 1px solid var(--fallo-borde);
+  border-radius: var(--radio-3);
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+
+.tsudo-error > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+}
+
+.tsudo-error > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* En celular y con el dedo: botones y campo ≥ 44 px, ancho entero y la tarjeta scrollea si el teclado achica la pantalla. */
+@media (pointer: coarse), (max-width: 35rem) {
+  .tsudo-pila {
+    max-height: min(65dvh, calc(100dvh - 4rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--esp-4);
+  }
+
+  .pide.tsudo {
+    padding: var(--esp-2-5);
+  }
+
+  .tsudo-meta {
+    margin-inline-start: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pozo.capsula.tsudo-clave {
+    min-height: max(2.75rem, 44px);
+    height: auto;
+  }
+
+  .tsudo-pie {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tsudo-clave-bloque {
+    flex: none;
+    width: 100%;
+  }
+
+  .tsudo-acciones {
+    width: 100%;
+  }
+
+  .capsula.tsudo-aprobar,
+  .capsula.tsudo-rechazar {
+    flex: 1 1 0;
+    min-height: max(2.75rem, 44px);
+    height: auto;
+    padding-block: var(--esp-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsula.tsudo-aprobar:active:not(:disabled),
+  .capsula.tsudo-rechazar:active:not(:disabled) {
+    transform: none;
+  }
+}
