@@ -6,6 +6,7 @@
 - **Which model is worth it, new in Settings > Models:** a chart with the intelligence and cost per task of every company's models, computed with your subscription. A line joins the ones worth using and, when you hover any other, it says which one beats it. It updates by itself and can also be viewed as a table.
 - **The final message no longer disappears** when a hook makes the lead keep working.
 - **Context is no longer counted twice** in chats that use an advisor.
+- **Less CPU while a chat is working and the window is out of focus:** incoming text is drawn fewer times per second, and the Mission panel is no longer rebuilt with every chunk. With the window focused it looks the same as before.
 - **Several questions at once:** move through them with the left and right arrows.
 - **Usage:** a model's own weekly limit is shown separately per account.
 - **Windows:** the window glass has better tints on Windows 11, and uninstalling cleans up what Trama added without touching your own files. Also, choosing a model for workers now finds the scores without an Artificial Analysis API key, and the OpenCode Go plan finds its limits.

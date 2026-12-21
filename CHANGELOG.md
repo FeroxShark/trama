@@ -6,6 +6,7 @@
 - **Qué modelo conviene, nuevo en Ajustes > Modelos:** un gráfico con la inteligencia y el costo por tarea de los modelos de todas las empresas, calculado con tu suscripción. Una línea une los que convienen y, al pasar por cualquier otro, dice cuál lo supera. Se actualiza solo y también se puede ver como tabla.
 - **El mensaje final ya no desaparece** cuando un hook hace que el líder siga trabajando.
 - **El contexto ya no se cuenta doble** en los chats que usan un asesor.
+- **Gasta menos CPU con un chat trabajando y la ventana sin foco:** el texto que llega se dibuja menos veces por segundo, y el panel Misión ya no se vuelve a armar con cada pedazo. Con la ventana en foco se ve igual que antes.
 - **Varias preguntas juntas:** se recorren con las flechas izquierda y derecha.
 - **Uso:** el límite semanal propio de un modelo se muestra separado por cuenta.
 - **Windows:** el vidrio de la ventana tiene mejores tintes en Windows 11, y al desinstalar se limpia lo que Trama agregó sin tocar lo tuyo. Además, la elección de modelo para los workers ya encuentra los puntajes sin API key de Artificial Analysis, y el plan Go de OpenCode, sus topes.
