@@ -78,6 +78,10 @@ const INVOCA_BASH = [
  */
 const EXCEPCIONES = [
   {
+    archivo: "app/dist-electron/sudo-pedidos.js",
+    motivo: "`sudo … sh -c` local: en win32 `correrSudo` corta antes de lanzarlo (sudo local no existe ahí); por ssh el `sh -c` corre en la otra máquina",
+  },
+  {
     archivo: "app/dist-electron/procesos.js",
     motivo: "busca el bash.exe de Git para Windows; la etapa 14 del port (ramas win32 de la app) lo saca",
   },
