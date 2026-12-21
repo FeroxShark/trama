@@ -4,21 +4,36 @@
 // `HILOS_VARIANTE=turno`: un líder con 90 mensajes de historia), manejada por CDP como scripts/prueba-reposo.mjs. La prueba
 // le manda al líder un turno inventado, siempre el mismo, por los oyentes del stream (`__turno`, como `alEvento` del main):
 // texto en pedazos cada 50 ms (lo que suelta electron/lider.ts, PARCIAL_MS), dos llamadas a herramientas con su salida y un
-// mensaje largo con títulos, listas, tablas y bloques de código que sigue creciendo hasta el final. Mide SEG segundos
-// (default 20) con el foco emulado: cuadros, dibujos, capas, script, layout, estilo y la CPU de cada proceso (sólo Linux;
+// mensaje largo con títulos, listas, tablas y bloques de código que sigue creciendo hasta el final. Son dos pasadas del mismo
+// turno, cada una con su app recién abierta: con el foco emulado y sin foco (la ventana a la vista con otra cosa delante, un
+// juego o el editor: #2440). Cada una mide SEG segundos (default 20): cuadros, dibujos, capas, script, layout, estilo y la CPU de cada proceso (sólo Linux;
 // bajo xvfb el gpu-process dibuja por software: el número que vale para la laptop es el del renderer).
 // Al final imprime una huella del HTML de la conversación: el mismo turno da la misma huella, y un arreglo que la cambia
 // cambió lo que se ve.
 // Sale con 1 si pasa un techo (TECHOS). Sin ventanas ni nada de la persona: HOME, estado y perfil temporales.
 //   npm run build && xvfb-run -a node scripts/prueba-chat-activo.mjs
-//   JSON=1: el resultado en una línea; FOTO=<png>: la captura al final; VISTA=<html>: el HTML de la conversación;
+//   FOCO=si | FOCO=no: una sola pasada (sin eso, las dos; los archivos de la pasada sin foco terminan en `.sin-foco`);
+//   JSON=1: el resultado en una línea por pasada; FOTO=<png>: la captura al final; VISTA=<html>: el HTML de la conversación;
 //   HILOS=1: la CPU de cada hilo del renderer; TECHOS=0: sólo mide; EXPERIMENTO=<js>: corre eso antes del turno; PERFIL=<archivo.cpuprofile>: perfila el renderer (CDP Profiler) e imprime las 15 funciones con
 //   más tiempo propio.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+// Sin FOCO, una pasada de cada una, cada una en su proceso: la conversación arranca igual en las dos.
+if (!process.env.FOCO) {
+  let peor = 0;
+  for (const FOCO of ["si", "no"]) {
+    const sufijo = Object.fromEntries(["FOTO", "VISTA", "PERFIL", "TRAZA"].filter((k) => FOCO === "no" && process.env[k]).map((k) => [k, `${process.env[k]}.sin-foco`]));
+    const r = spawnSync(process.execPath, [import.meta.filename], { stdio: "inherit", windowsHide: true, env: { ...process.env, ...sufijo, FOCO } });
+    peor = Math.max(peor, r.status ?? 1);
+  }
+  process.exit(peor);
+}
+const CON_FOCO = process.env.FOCO !== "no";
+const PASADA = CON_FOCO ? "con foco" : "sin foco";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-chat-activo-")));
@@ -321,7 +336,7 @@ try {
   // Que termine de acomodarse (fuentes y la historia). espera-justificada: el turno arranca con la vista quieta, no hay condición que esperar.
   await espera(2500);
   await cdp("Performance.enable", { timeDomain: "timeTicks" });
-  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: CON_FOCO });
   const ok = (cond, que) => {
     console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
     if (!cond) codigo = 1;
@@ -360,12 +375,12 @@ try {
   r.abajo = vista?.abajo ?? null;
   if (process.env.FOTO) writeFileSync(process.env.FOTO, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   if (process.env.VISTA) writeFileSync(process.env.VISTA, vista?.html ?? "");
-  console.log(process.env.JSON ? JSON.stringify(r) : `con foco: ${JSON.stringify(r)}`);
+  console.log(process.env.JSON ? JSON.stringify(r) : `${PASADA}: ${JSON.stringify(r)}`);
   if (perfil) {
     writeFileSync(process.env.PERFIL, JSON.stringify(perfil));
     console.log(masCaras(perfil).join("\n"));
   }
-  ok(r.foco === true, `document.hasFocus() da ${r.foco}`);
+  ok(r.foco === CON_FOCO, `${PASADA}: document.hasFocus() da ${r.foco}`);
   ok(r.abajo !== null && r.abajo <= 4, `la vista sigue el turno al fondo (falta ${r.abajo} px)`);
   ok(r.letras > 5000, `la conversación muestra el turno (${r.letras} letras)`);
   if (process.env.TECHOS !== "0") {
