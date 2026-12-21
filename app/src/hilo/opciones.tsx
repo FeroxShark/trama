@@ -84,7 +84,7 @@ export function aplicarModelos(c: ConfigModelos | null) {
   const lider = ponerConfig(c);
   MODELOS.splice(0, MODELOS.length, ...TABLA.map(filaDe));
   MODELOS_WORKER.splice(0, MODELOS_WORKER.length, ...MODELOS.filter((m) => !defDe(m.id)?.local && !defDe(m.id)?.soloLider && !defDe(m.id)?.relleno));
-  MODELO_DEFAULT = lider?.modelo ?? "claude-opus-5-5";
+  MODELO_DEFAULT = lider?.modelo ?? TABLA.find((m) => m.rec)?.id ?? "claude-opus-5-6";
   const nueva = firmaTabla();
   if (nueva === firma) return;
   const habia = firma !== "";
@@ -139,7 +139,7 @@ export function effortsOpciones(modelo: string | null | undefined): Opcion[] {
 /** Para un desplegable (se abre hacia arriba): el nivel más alto arriba y el más bajo pegado al botón. */
 export const effortsDeMenu = (modelo: string | null | undefined): Opcion[] => effortsOpciones(modelo).reverse();
 
-export let MODELO_DEFAULT = "claude-opus-5-5";
+export let MODELO_DEFAULT = "claude-opus-5-6";
 
 /** El id del selector para el modelo de un hilo ("claude-sonnet-5-5[1m]" → Sonnet). */
 export const modeloDe = (m: string | null | undefined) => {

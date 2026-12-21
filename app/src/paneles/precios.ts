@@ -1,5 +1,5 @@
 // Precios de API por millón de tokens (USD) para el costo equivalente de Estadísticas. Puro, sin React.
-// Son los públicos de Anthropic (platform.claude.com/docs/en/about-claude/pricing, 2026-10-29). Es EQUIVALENTE: la
+// Son los públicos de Anthropic (platform.claude.com/docs/en/about-claude/pricing, 2026-12-21). Es EQUIVALENTE: la
 // suscripción no cobra por token, así que esto no es lo que se paga. Lo que no está en la tabla no tiene costo: no se
 // inventa un precio (un modelo sin precio figura como "sin precio" y no suma al total).
 //
@@ -31,11 +31,13 @@ export const PRECIOS_PUBLICOS: Tabla = {
   "claude-fable-5-1": { entrada: 10, salida: 50, cacheLeido: 0.25, cacheEscrito: 12.5 },
   "claude-mythos-5-1": { entrada: 10, salida: 50, cacheLeido: 0.25, cacheEscrito: 12.5 },
   "claude-fable-5": { entrada: 10, salida: 50, cacheLeido: 1, cacheEscrito: 12.5 },
+  "claude-opus-5-6": { entrada: 4, salida: 20, cacheLeido: 0.2, cacheEscrito: 5 },
   "claude-opus-5-5": { entrada: 4, salida: 20, cacheLeido: 0.2, cacheEscrito: 5 },
   "claude-opus-5": { entrada: 5, salida: 25, cacheLeido: 0.5, cacheEscrito: 6.25 },
   "claude-opus-4-8": { entrada: 5, salida: 25, cacheLeido: 0.5, cacheEscrito: 6.25 },
   "claude-opus-4-7": { entrada: 5, salida: 25, cacheLeido: 0.5, cacheEscrito: 6.25 },
   "claude-opus-4-6": { entrada: 5, salida: 25, cacheLeido: 0.5, cacheEscrito: 6.25 },
+  "claude-sonnet-5-6": { entrada: 2, salida: 10, cacheLeido: 0.1, cacheEscrito: 2.5 },
   "claude-sonnet-5-5": { entrada: 2, salida: 10, cacheLeido: 0.1, cacheEscrito: 2.5 },
   "claude-sonnet-5": { entrada: 2, salida: 10, cacheLeido: 0.2, cacheEscrito: 2.5 },
   "claude-sonnet-4-6": { entrada: 3, salida: 15, cacheLeido: 0.3, cacheEscrito: 3.75 },

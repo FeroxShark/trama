@@ -70,8 +70,11 @@ const CLAUDE: ModeloDef[] = [
   // Fable 5.2: sólo si la cuenta lo tiene (catálogo del `claude`, `claudeModelos`). Fable 5.1 y 5.2 llevan el id entero de clave: si no, un hilo de uno se leería como el otro.
   { id: "claude-fable-5-2", clave: "claude-fable-5-2", empresa: "anthropic", nombre: "Fable 5.2", desc: "modelo.fable", soloCuenta: true, efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
   { id: "claude-fable-5-1", clave: "claude-fable-5-1", empresa: "anthropic", nombre: "Fable 5.1", desc: "modelo.fable", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
-  { id: "claude-opus-5-5", clave: "opus", empresa: "anthropic", nombre: "Opus 5.5", desc: "modelo.opus", rec: true, efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
-  { id: "claude-sonnet-5-5", clave: "sonnet", empresa: "anthropic", nombre: "Sonnet 5.5", desc: "modelo.sonnet", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
+  // El alias de familia (`opus`, `sonnet`) y la marca `rec` son del más nuevo; con catálogo los reparte `claudeDeCuenta`.
+  { id: "claude-opus-5-6", clave: "opus", empresa: "anthropic", nombre: "Opus 5.6", desc: "modelo.opus", rec: true, efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
+  { id: "claude-opus-5-5", clave: "claude-opus-5-5", empresa: "anthropic", nombre: "Opus 5.5", desc: "modelo.opus", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
+  { id: "claude-sonnet-5-6", clave: "sonnet", empresa: "anthropic", nombre: "Sonnet 5.6", desc: "modelo.sonnet", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
+  { id: "claude-sonnet-5-5", clave: "claude-sonnet-5-5", empresa: "anthropic", nombre: "Sonnet 5.5", desc: "modelo.sonnet", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
   { id: "claude-haiku-5-5", clave: "haiku", empresa: "anthropic", nombre: "Haiku 5.5", desc: "modelo.haiku", efforts: EFFORTS_CLAUDE, effortDefecto: "high" },
   ...[
     // Las generaciones anteriores de Anthropic (docs/estado/modelos-todos.md: de dónde sale cada una). Sólo de líder: `reparto` y `pa -m` no las conocen.
@@ -93,21 +96,28 @@ const tabla: ModeloDef[] = CLAUDE.filter((m) => !m.soloCuenta);
 
 const FAMILIAS_ORDEN = ["fable", "opus", "sonnet", "haiku"];
 const familiaClaude = (id: string) => /^claude-([a-z]+)/.exec(id)?.[1] ?? "";
+/** `claude-opus-5-6` → 506 (una fecha al final no cuenta): para poner el más nuevo de cada familia arriba. */
+const versionClaude = (id: string) => {
+  const v = /^claude-[a-z]+-(\d{1,2})(?!\d)(?:-(\d{1,2})(?!\d))?/.exec(id);
+  return v ? Number(v[1]) * 100 + Number(v[2] ?? 0) : 0;
+};
+/** Las familias con alias de `claude --model`: la clave del alias es del más nuevo. */
+const FAMILIAS_ALIAS = ["opus", "sonnet", "haiku"];
 const DESC_FAMILIA: Record<string, ModeloDef["desc"]> = { fable: "modelo.fable", opus: "modelo.opus", sonnet: "modelo.sonnet", haiku: "modelo.haiku" };
 
 /** El catálogo de la cuenta de Claude: lo que el `claude` instalado dice que esta cuenta puede usar (`electron/claude-catalogo.ts`). */
 export type ModeloClaudeCuenta = { id: string; nombre: string; principal: boolean; efforts: string[]; familia: string };
 
 /**
- * Las filas de Claude según el catálogo de la cuenta: los modelos `main` van arriba (en el orden de siempre: Fable, Opus, Sonnet,
- * Haiku), los `overflow` debajo como «Anteriores», uno que el código no conoce entra con lo que dice el catálogo, y un último que el
+ * Las filas de Claude según el catálogo de la cuenta: los modelos `main` van arriba (Fable, Opus, Sonnet, Haiku; dentro de cada
+ * familia, el de versión más alta primero, que se queda con el alias y la marca `rec`), los `overflow` debajo como «Anteriores», uno que el código no conoce entra con lo que dice el catálogo, y un último que el
  * catálogo no lista no se ofrece. Una generación anterior que el catálogo no nombra se queda (se probó con el `claude` instalado).
  */
 export function claudeDeCuenta(base: readonly ModeloDef[], cat: readonly ModeloClaudeCuenta[]): ModeloDef[] {
   const dueña = (r: ModeloDef) => cat.find((c) => c.id === r.id || new RegExp(`^${r.id}-\\d{8}$`).test(c.id));
   const peso = (m: ModeloDef) => {
     const f = FAMILIAS_ORDEN.indexOf(familiaClaude(m.id));
-    return [f < 0 ? FAMILIAS_ORDEN.length : f, base.findIndex((r) => r.id === m.id)] as const;
+    return [f < 0 ? FAMILIAS_ORDEN.length : f, -versionClaude(m.id)] as const;
   };
   const filas: ModeloDef[] = [];
   for (const r of base.filter((m) => m.empresa === "anthropic")) {
@@ -129,7 +139,19 @@ export function claudeDeCuenta(base: readonly ModeloDef[], cat: readonly ModeloC
     });
   }
   const ordenar = (xs: ModeloDef[]) => xs.map((m, k) => ({ m, k, p: peso(m) })).sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1] || a.k - b.k).map((x) => x.m);
-  return [...ordenar(filas.filter((f) => !f.anterior)), ...ordenar(filas.filter((f) => f.anterior))];
+  const ultimos = ordenar(filas.filter((f) => !f.anterior));
+  for (const fam of FAMILIAS_ALIAS) {
+    const [nuevo, ...resto] = ultimos.filter((m) => familiaClaude(m.id) === fam);
+    if (!nuevo) continue;
+    nuevo.clave = fam;
+    for (const m of resto) m.clave = m.id;
+  }
+  const opus = ultimos.find((m) => familiaClaude(m.id) === "opus");
+  if (opus) {
+    for (const m of filas) delete m.rec;
+    opus.rec = true;
+  }
+  return [...ultimos, ...ordenar(filas.filter((f) => f.anterior))];
 }
 
 /**

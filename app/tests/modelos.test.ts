@@ -11,14 +11,14 @@ const LLAMA = [
 const CON = { gemini: false, locales: [], llama: LLAMA, lider: null };
 ponerConfig(CON);
 
-const ULTIMOS = ["claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+const ULTIMOS = ["claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"];
 /** Las generaciones anteriores, en su orden (catálogo del `claude` instalado: docs/estado/modelos-todos.md). */
 const ANTERIORES = [
   "claude-fable-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5",
   "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-4-5",
 ];
 
-test("sin locales declarados la tabla son los cuatro últimos de Claude y, debajo, los anteriores", () => {
+test("sin locales declarados la tabla son los últimos de Claude y, debajo, los anteriores", () => {
   try {
     assert.equal(ponerConfig(null), null);
     assert.deepEqual(TABLA.map((m) => m.id), [...ULTIMOS, ...ANTERIORES]);
@@ -37,11 +37,11 @@ test("los locales de una misma empresa quedan juntos en la tabla", () => {
   }
 });
 
-test("la tabla, en el orden de los selectores: los cuatro últimos, los anteriores y después los locales declarados", () => {
+test("la tabla, en el orden de los selectores: los últimos, los anteriores y después los locales declarados", () => {
   const ids = TABLA.map((m) => m.id);
   assert.deepEqual(ids, [...ULTIMOS, ...ANTERIORES, "modelo-local-ejemplo", "modelo-local-chico"]);
   // El default sigue siendo Opus (routing), aunque no vaya primero.
-  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-5");
+  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-6");
   // Los locales, juntos al final.
   const primerLocal = TABLA.findIndex((m) => m.local);
   assert.ok(primerLocal > 0 && TABLA.slice(primerLocal).every((m) => m.local), "los locales cierran la tabla, sin un Claude en el medio");
@@ -64,7 +64,7 @@ test("el menú agrupa por empresa: cada una en filas contiguas, Anthropic primer
   assert.deepEqual(TABLA.filter((m) => m.local).map((m) => m.empresaNombre), ["Empresa de ejemplo", "Otra empresa"]);
   assert.deepEqual(
     TABLA.filter((m) => m.empresa === "anthropic" && !m.anterior).map((m) => m.clave),
-    ["claude-fable-5-1", "opus", "sonnet", "haiku"],
+    ["claude-fable-5-1", "opus", "claude-opus-5-5", "sonnet", "claude-sonnet-5-5", "haiku"],
   );
   assert.ok(TABLA.filter((m) => m.empresa !== "anthropic").every((m) => m.local), "lo que no es de Anthropic corre en la GPU local");
   assert.ok(TABLA.filter((m) => m.empresa === "anthropic").every((m) => !m.local));
@@ -97,8 +97,8 @@ test("los anteriores de Anthropic: están en la tabla con su esfuerzo (el del ca
   for (const id of ["claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5"]) assert.deepEqual(effortsDe(id), [], id);
   assert.equal(effortPara("claude-opus-4-7", {}), "xhigh");
   assert.equal(effortPara("claude-opus-4-6", { "claude-opus-4-6": "xhigh" }), "high", "xhigh no existe en 4.6");
-  // El default sigue siendo Opus 5.5.
-  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-5");
+  // El default es el Opus más nuevo.
+  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-6");
 });
 
 test("el id de un hilo (con fecha o [1m]) cae en SU fila: Opus 5.5 no es Opus 5", () => {
@@ -183,20 +183,20 @@ test("modelos.json agrega Gemini y Ollama (cada empresa contigua), mueve el defa
     assert.match(defDe("agy:gpt-oss-120b")?.nombre ?? "", /por Google/);
     assert.equal(effortPara("agy:gpt-oss-120b", {}), "medium");
     ponerConfig({ gemini: true, locales: [], llama: LLAMA, lider: null });
-    assert.equal(TABLA.length, 13 + ANTERIORES.length);
-    assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-5");
+    assert.equal(TABLA.length, 15 + ANTERIORES.length);
+    assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-6");
   } finally {
     ponerConfig(CON);
   }
-  assert.equal(TABLA.length, 6 + ANTERIORES.length);
-  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-5");
+  assert.equal(TABLA.length, 8 + ANTERIORES.length);
+  assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-6");
   assert.equal(effortPara("claude-opus-5-5", {}), "high");
 });
 
 test("un líder por defecto que la tabla no tiene no cambia nada", () => {
   try {
     assert.equal(ponerConfig({ gemini: false, locales: [], llama: LLAMA, lider: { modelo: "gemini-4-argon-high", effort: null } }), null);
-    assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-5");
+    assert.equal(TABLA.find((m) => m.rec)?.id, "claude-opus-5-6");
   } finally {
     ponerConfig(CON);
   }

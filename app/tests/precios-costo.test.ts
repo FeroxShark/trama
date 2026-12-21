@@ -103,3 +103,9 @@ test("costoPorRol: líderes, workers y subagentes por separado, y el que usó un
   assert.equal(roles[2].sesiones, 3);
   assert.equal(roles[2].tokens, 2.5e6);
 });
+
+test("Opus 5.6 y Sonnet 5.6 tienen precio propio; uno de Claude que no está en la tabla queda sin precio, no en $0", () => {
+  assert.deepEqual(precioDe("claude-opus-5-6", PRECIOS_PUBLICOS), { entrada: 4, salida: 20, cacheLeido: 0.2, cacheEscrito: 5 });
+  assert.deepEqual(precioDe("claude-sonnet-5-6-20261221", PRECIOS_PUBLICOS), { entrada: 2, salida: 10, cacheLeido: 0.1, cacheEscrito: 2.5 });
+  assert.equal(filasCosto({ "claude-opus-6": { entrada: 1e6, salida: 0, cacheLeido: 0, cacheCreado: 0 } }, PRECIOS_PUBLICOS).filas[0]!.costo, null);
+});

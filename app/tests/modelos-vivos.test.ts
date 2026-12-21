@@ -39,7 +39,8 @@ Object.assign(globalThis, {
   document: { documentElement: { addEventListener: noop, removeEventListener: noop }, addEventListener: noop, removeEventListener: noop, getElementsByClassName: () => [], hidden: false, visibilityState: "visible" },
 });
 
-const { MODELOS, MODELO_DEFAULT, alCambiarModelos, modeloVigente } = await import("../src/hilo/opciones.tsx");
+const opciones = await import("../src/hilo/opciones.tsx");
+const { MODELOS, alCambiarModelos, modeloVigente } = opciones;
 const { t } = await import("../src/i18n/index.ts");
 const { arrancarModelosVivos, refrescarModelos } = await import("../src/datos/modelos-vivos.ts");
 
@@ -128,7 +129,9 @@ test("el modelo vigente: Fable 5.1 pasa a 5.2 cuando 5.1 quedó entre los anteri
   assert.equal(modeloVigente("claude-opus-5-5"), "claude-opus-5-5");
   assert.equal(modeloVigente("gemini-4-argon"), "gemini-4-argon");
   // Uno que ya no existe en ninguna parte cae al default.
-  assert.equal(modeloVigente("modelo-que-no-existe"), MODELO_DEFAULT);
+  // El default sale del catálogo (Opus 5.5 es el más nuevo que trae): se lee al momento, cambia con la tabla.
+  assert.equal(opciones.MODELO_DEFAULT, "claude-opus-5-5");
+  assert.equal(modeloVigente("modelo-que-no-existe"), opciones.MODELO_DEFAULT);
 });
 
 test("la respuesta tardía del arranque se aplica cuando llega (no se pierde por el tope)", async () => {

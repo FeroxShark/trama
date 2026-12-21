@@ -36,7 +36,7 @@ describe("opcionCompactarCache", () => {
     assert.equal(r.elegidoDefecto.id, "claude-haiku-5-5");
     assert.deepEqual(
       r.candidatos.map((c) => c.id),
-      ["claude-haiku-5-5", "claude-sonnet-5-5"],
+      ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5"],
     );
   });
 
@@ -76,7 +76,7 @@ describe("opcionCompactarCache", () => {
       modeloDestino: "claude-opus-5-5",
       modelos: conEstado(["anthropic"]),
       excluir: ["haiku"],
-      effortsPermitidos: { "claude-sonnet-5-5": [] },
+      effortsPermitidos: { "claude-sonnet-5-6": [], "claude-sonnet-5-5": [] },
       tokens: 128_000,
     });
     assert.equal(soloPorEfforts, null);
@@ -90,8 +90,8 @@ describe("opcionCompactarCache", () => {
       tokens: 128_000,
     });
     assert.ok(soloSonnet && soloSonnet.tipo === "claude");
-    assert.equal(soloSonnet.elegidoDefecto.id, "claude-sonnet-5-5");
-    assert.equal(soloSonnet.candidatos.length, 1);
+    assert.equal(soloSonnet.elegidoDefecto.id, "claude-sonnet-5-6");
+    assert.equal(soloSonnet.candidatos.length, 2);
   });
 
   it("chat más grande que la ventana del barato (250k > 200k de Haiku): salta Haiku y elige Sonnet", () => {
@@ -102,10 +102,10 @@ describe("opcionCompactarCache", () => {
       tokens: 250_000,
     });
     assert.ok(r && r.tipo === "claude");
-    assert.equal(r.elegidoDefecto.id, "claude-sonnet-5-5");
+    assert.equal(r.elegidoDefecto.id, "claude-sonnet-5-6");
     assert.deepEqual(
       r.candidatos.map((c) => c.id),
-      ["claude-sonnet-5-5"],
+      ["claude-sonnet-5-6", "claude-sonnet-5-5"],
     );
 
     // Si ya está en Sonnet y Haiku (200k) no entra para 250k, tampoco ofrece compactar

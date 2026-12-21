@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { modelosClaudeCuenta } from "../electron/claude-catalogo.ts";
+import { defDe, ponerConfig, TABLA } from "../src/hilo/modelos.ts";
 
 const caso = (f: (home: string, dir: string) => void) => {
   const home = mkdtempSync(path.join(os.tmpdir(), "trama-cat-"));
@@ -51,5 +52,30 @@ test("CLAUDE_CONFIG_DIR manda sobre ~/.claude", () => {
     mkdirSync(path.join(otro, "cache", "model-catalog"), { recursive: true });
     writeFileSync(path.join(otro, "cache", "model-catalog", "z-cc.json"), catalogo([{ id: "claude-opus-5-5", name: "Opus 5.5", section: "main" }]));
     assert.equal(modelosClaudeCuenta({ CLAUDE_CONFIG_DIR: otro }, home)?.[0]?.id, "claude-opus-5-5");
+  });
+});
+
+test("el catálogo cambia en disco: la vista siguiente trae los 5.6 arriba, con alias y marca, sin reiniciar", () => {
+  caso((home, dir) => {
+    const archivo = path.join(dir, "a-cc.json");
+    const main = (id: string) => ({ id, name: id, section: "main" });
+    const vista = () => {
+      ponerConfig({ claudeModelos: modelosClaudeCuenta({}, home)!, locales: [], lider: null, gemini: false });
+      return TABLA.filter((m) => m.empresa === "anthropic" && !m.anterior);
+    };
+    writeFileSync(archivo, catalogo([main("claude-opus-5-5"), main("claude-sonnet-5-5")]));
+    assert.deepEqual(vista().map((m) => m.id), ["claude-opus-5-5", "claude-sonnet-5-5"]);
+    // El orden del archivo no manda: manda la versión.
+    writeFileSync(archivo, catalogo([main("claude-opus-5-5"), main("claude-opus-5-6"), main("claude-sonnet-5-5"), main("claude-sonnet-5-6")]));
+    assert.deepEqual(
+      vista().map((m) => [m.id, m.clave, m.rec === true]),
+      [["claude-opus-5-6", "opus", true], ["claude-opus-5-5", "claude-opus-5-5", false], ["claude-sonnet-5-6", "sonnet", false], ["claude-sonnet-5-5", "claude-sonnet-5-5", false]],
+    );
+    assert.equal(defDe("claude-opus-5-5[1m]")?.id, "claude-opus-5-5");
+    assert.equal(defDe("claude-opus-5-6-20261221")?.id, "claude-opus-5-6");
+    // La generación siguiente, que la tabla no conoce, entra arriba y se queda con el alias y la marca.
+    writeFileSync(archivo, catalogo([main("claude-opus-5-6"), main("claude-opus-6")]));
+    assert.deepEqual(vista().map((m) => [m.id, m.clave, m.rec === true]), [["claude-opus-6", "opus", true], ["claude-opus-5-6", "claude-opus-5-6", false]]);
+    ponerConfig(null);
   });
 });
