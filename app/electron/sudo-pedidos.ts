@@ -24,7 +24,7 @@ export type Registro = { id: string; lider: string; maquina: string; comandoPedi
 
 /** Lo que el líder recibe cuando su pedido termina (una sola vez). */
 export type ResultadoSudo =
-  | { estado: "ejecutado"; salida: string; codigo: number; editado: boolean }
+  | { estado: "ejecutado"; salida: string; codigo: number; editado: boolean; comando: string }
   | { estado: "rechazado" }
   | { estado: "vencido" }
   | { estado: "bloqueado"; motivo: string }
@@ -280,7 +280,7 @@ export function crearSudoPedidos(d: DepSudo) {
       }
       // La salida que ve el líder: stdout y, si hay, stderr (si no, un comando que falla no explica por qué).
       const salida = r.stderr ? `${r.salida}\n${r.stderr}` : r.salida;
-      const res: ResultadoSudo = { estado: "ejecutado", salida, codigo: r.codigo, editado: final !== p.comandoPedido };
+      const res: ResultadoSudo = { estado: "ejecutado", salida, codigo: r.codigo, editado: final !== p.comandoPedido, comando: final };
       cerrar(p, res, "ejecutado", r.codigo, final);
       return res;
     },

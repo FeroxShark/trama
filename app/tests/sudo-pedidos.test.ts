@@ -61,7 +61,7 @@ test("(a) aprobar con el comando editado corre el texto editado: salida, código
   const [p] = d.pendientes();
   assert.equal(p.comando, "echo original");
   const r = await d.aprobar(p.id, "echo editado-ok", CLAVE);
-  assert.deepEqual(r, { estado: "ejecutado", salida: "editado-ok\n", codigo: 0, editado: true });
+  assert.deepEqual(r, { estado: "ejecutado", salida: "editado-ok\n", codigo: 0, editado: true, comando: "echo editado-ok" });
   assert.deepEqual(await pedido, r);
   assert.equal(d.pendientes().length, 0);
   assert.equal(audit.at(-1)?.estado, "ejecutado");
@@ -208,7 +208,7 @@ test("(j) un comando que falla con texto en stderr devuelve ese texto dentro de 
   await tick();
   const [p] = d.pendientes();
   const r = await d.aprobar(p.id, p.comando, CLAVE);
-  assert.deepEqual(r, { estado: "ejecutado", salida: "ok\n\nboom\n", codigo: 3, editado: false });
+  assert.deepEqual(r, { estado: "ejecutado", salida: "ok\n\nboom\n", codigo: 3, editado: false, comando: "echo ok; echo boom >&2; exit 3" });
   assert.deepEqual(await pedido, r);
 });
 
@@ -226,7 +226,7 @@ test("(l) dos aprobar del mismo id juntos: correr se llama una sola vez y la otr
   const resultados = [a, b];
   assert.equal(resultados.filter((x) => "error" in x && x.error === "en curso").length, 1);
   assert.equal(resultados.filter((x) => "estado" in x && x.estado === "ejecutado").length, 1);
-  assert.deepEqual(await pedido, { estado: "ejecutado", salida: "ok\n", codigo: 0, editado: false });
+  assert.deepEqual(await pedido, { estado: "ejecutado", salida: "ok\n", codigo: 0, editado: false, comando: "ls" });
 });
 
 test("(m) correr tira una excepción: aprobar da «no se pudo lanzar», el pedido sigue pendiente y se puede rechazar", async () => {
@@ -270,4 +270,29 @@ test("(o) la guardia bloquea el texto editado cuando ya pasó el plazo: el pedid
   assert.equal(r.estado, "bloqueado");
   assert.equal(h.d.pendientes().length, 0, "venció durante la guardia: ya no está pendiente");
   assert.deepEqual(await pedido, { estado: "vencido" });
+});
+
+test("(p) el resultado ejecutado dice qué comando corrió: el texto editado o el original si no se editó", async () => {
+  const { d } = armar({});
+  const pedido = d.pedir({ lider: "L1", comando: "id", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  const r = await d.aprobar(p.id, "id -u", CLAVE);
+  assert.equal(r.estado, "ejecutado");
+  assert.equal(r.estado === "ejecutado" && r.comando, "id -u");
+  assert.equal(r.estado === "ejecutado" && r.editado, true);
+  const recibido = await pedido;
+  assert.equal(recibido.estado === "ejecutado" && recibido.comando, "id -u");
+  assert.equal(recibido.estado === "ejecutado" && recibido.editado, true);
+
+  const { d: d2 } = armar({});
+  const pedido2 = d2.pedir({ lider: "L1", comando: "id", motivo: "m", maquina: "local" });
+  await tick();
+  const [p2] = d2.pendientes();
+  const r2 = await d2.aprobar(p2.id, p2.comando, CLAVE);
+  assert.equal(r2.estado === "ejecutado" && r2.comando, "id");
+  assert.equal(r2.estado === "ejecutado" && r2.editado, false);
+  const recibido2 = await pedido2;
+  assert.equal(recibido2.estado === "ejecutado" && recibido2.comando, "id");
+  assert.equal(recibido2.estado === "ejecutado" && recibido2.editado, false);
 });
