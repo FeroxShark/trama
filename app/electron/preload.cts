@@ -448,6 +448,13 @@ const puente = {
     encargar: (x: unknown): Promise<unknown> => invocar("orquestador:encargar", x),
     alCambiar: oir("orquestador:cambio"),
   },
+  /** Pedidos de sudo pendientes de aprobación humana (electron/sudo-pedidos.ts). */
+  sudo: {
+    pendientes: (): Promise<unknown> => invocar("sudo:pendientes"),
+    aprobar: (id: string, comando: string, clave: string): Promise<unknown> => invocar("sudo:aprobar", id, comando, clave),
+    rechazar: (id: string): Promise<unknown> => invocar("sudo:rechazar", id),
+    alCambiar: oir("sudo:cambio"),
+  },
   /** Para la captura offscreen: avisa que los datos ya están pintados. */
   pintado: (): void => ipcRenderer.send("captura:pintado" satisfies CanalEnvio),
   salir: (x: { modo: "seguir" | "parar"; forzar: boolean }): Promise<number> => invocar("app:salir", x),

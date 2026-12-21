@@ -97,7 +97,7 @@ import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
 import { destinos, real, registro, rutasDeBarra, slugsPorNombre, vivosDe as proyectosVivos } from "./registro.js";
-import { estadoHilos, homeDe, indiceMemoria, plataformaActual, registroProyectos } from "./rutas.ts";
+import { estadoHilos, esWindows, homeDe, indiceMemoria, plataformaActual, registroProyectos, type Plataforma } from "./rutas.ts";
 import { capacidades, hayAgy, hayDsh } from "./capacidades.js";
 import { estadoDsh, instalarDsh, probarProveedor } from "./dsh-ajustes.ts";
 import { estadoMcp } from "./mcp.ts";
@@ -185,8 +185,17 @@ const manejadores = new Map<string, Manejador>();
  * tailnet (el celular) no. Los `modelos:*` y `remoto:guardar` tienen su propio chequeo, con su mensaje, en el manejador.
  * Actualizar Trama (`trama:*`) sí se puede por la tailnet: baja el release del tag de GitHub y corre el instalador del checkout,
  * igual que desde la PC (el dueño lo pidió para actualizar la máquina de otro sin estar sentado ahí).
+ * `sudo:pedir` va acá (nunca puede entrar desde la tailnet); en cambio `sudo:pendientes`, `sudo:aprobar` y `sudo:rechazar` NO van
+ * en `SOLO_PC_TAILNET` porque el dueño tiene que poder aprobar o rechazar desde el celular en la tailnet (su chequeo propio exige
+ * ventana o cliente tailnet identificado y rechaza navegador sin identidad y motor/MCP).
  */
-export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
+export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
+
+/** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
+export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar"]);
+
+/** Redacta argumentos de canales sensibles (como `sudo:aprobar`) antes de cualquier registro. */
+export const redactarArgsRpc = (canal: string, args: unknown[]): unknown[] => (CANALES_SENSIBLES.has(canal) ? ["[redactado]"] : args);
 
 /** Anota (o reemplaza) el manejador de un canal. */
 export function manejar(canal: string, fn: Manejador) {
@@ -246,6 +255,30 @@ export const soltarRemoto = (cliente: string) => {
 /** El pedido por el socket local que devuelve los canales del núcleo (no es un canal: por red no existe). */
 export const CANALES = "local:canales";
 
+/** Clientes del socket local que son ventanas de la app (preguntaron `local:canales`), no procesos MCP. */
+const ventanasLocales = new Set<string>();
+
+/**
+ * Quién puede listar, aprobar o rechazar pedidos de sudo:
+ * - la ventana todo-en-uno (`ipc.ts`: sin `remoto` ni `local`),
+ * - la ventana conectada al motor (`ventana-cliente.ts`: `local` anotado al pedir `local:canales`),
+ * - un cliente tailnet identificado (el celular vía `remoto-armar.ts`: `remoto` sin `navegador`, con `tailnet: true` o IP no-loopback).
+ * Nunca el navegador sin identidad (`navegador: true` o loopback sin `tailnet`) ni el motor/MCP (`local` sin ser ventana).
+ */
+function esOrigenSudoHumano(e: Origen): boolean {
+  if ("remoto" in e) {
+    if ("navegador" in e) return false;
+    if ("tailnet" in e) return true;
+    const ip = "ip" in e && typeof e.ip === "string" ? e.ip : null;
+    return ip !== null && !esLoopback(ip);
+  }
+  if ("local" in e) return ventanasLocales.has(String(e.local));
+  return true;
+}
+
+/** Quién puede abrir un pedido de sudo (`sudo:pedir`): sólo el motor/MCP por el socket local (`local.ts`). */
+const esOrigenSudoMotor = (e: Origen): boolean => "local" in e && !("remoto" in e);
+
 /**
  * Un pedido por el socket local (local.ts: sólo esta máquina y este usuario, la ventana en modo cliente):
  * todo canal del núcleo, también los de `SOLO_VENTANA` que viven acá (borradores, consumo). Los que son
@@ -253,7 +286,10 @@ export const CANALES = "local:canales";
  */
 export async function llamarLocal(canal: string, args: unknown[], cliente: string): Promise<unknown> {
   // La ventana cliente (ventana-cliente.ts) pregunta qué canales anotar en su IPC.
-  if (canal === CANALES) return [...manejadores.keys()];
+  if (canal === CANALES) {
+    ventanasLocales.add(cliente);
+    return [...manejadores.keys()];
+  }
   // Tampoco está en la lista de arriba: la ventana cliente no lo anota en su IPC.
   if (canal === CANAL_WORKERS && cableadoWorkers) return cableadoWorkers.local(args[0]);
   const fn = manejadores.get(canal);
@@ -261,6 +297,7 @@ export async function llamarLocal(canal: string, args: unknown[], cliente: strin
   return fn({ local: cliente }, ...args);
 }
 export const soltarLocal = (cliente: string) => {
+  ventanasLocales.delete(cliente);
   void mirarTranscript(quien({ local: cliente }), null);
   pasos.soltar(quien({ local: cliente }));
   maquinas?.soltar(quien({ local: cliente }));
@@ -815,6 +852,120 @@ const orquestador = crearOrquestador({
   correrModelo: (p) => correrModeloOrquestador({ ...p, autocompact: p.autocompact ?? topeDeOrquestador(p.modelo) }),
 });
 let soltarOrquestador: (() => void) | null = null;
+
+// --- Pedidos de sudo (sudo-pedidos.ts) ------------------------------------------
+// Contrato tipado del módulo hermano `sudo-pedidos.ts`: se instancia una sola vez al armar el núcleo.
+// Nunca se loguean los argumentos de `sudo:aprobar` ni se manda la clave en `sudo:cambio`.
+export type PedidoSudoVista = {
+  id: string;
+  lider: string;
+  maquina: string;
+  comando: string;
+  motivo: string;
+  creado: number;
+  vence: number;
+  error?: string;
+};
+
+export type EntradaSudoPedir = {
+  lider?: string;
+  maquina?: string;
+  comando: string;
+  motivo?: string;
+  [k: string]: unknown;
+};
+
+export type DepsSudoPedidos = {
+  ahora?: () => number;
+  correr?: (...args: any[]) => Promise<unknown>;
+  auditar?: (...args: any[]) => void | Promise<void>;
+  guardia?: (...args: any[]) => unknown;
+  maquinas?: unknown;
+};
+
+export type SudoPedidos = {
+  pedir(x: EntradaSudoPedir): Promise<unknown>;
+  pendientes(): PedidoSudoVista[];
+  aprobar(id: string, comandoFinal: string, clave: string): Promise<unknown>;
+  rechazar(id: string): unknown;
+  alCambiar(cb: () => void): (() => void) | void;
+};
+
+type ModuloSudoPedidos = {
+  crearSudoPedidos(deps?: DepsSudoPedidos): SudoPedidos;
+};
+
+/** Sólo los campos de vista pública: jamás copia `clave` ni campos extra a los eventos ni al IPC. */
+function vistaSudo(p: PedidoSudoVista): PedidoSudoVista {
+  return {
+    id: String(p.id),
+    lider: String(p.lider),
+    maquina: String(p.maquina),
+    comando: String(p.comando),
+    motivo: String(p.motivo),
+    creado: Number(p.creado),
+    vence: Number(p.vence),
+    ...(typeof p.error === "string" && p.error ? { error: p.error } : {}),
+  };
+}
+
+/** Quita la clave de cualquier error propagado por `sudo:aprobar` antes de devolverlo por IPC/RPC. */
+function errorSinClave(err: unknown, clave: string): Error {
+  const msg = err instanceof Error ? err.message : String(err);
+  const limpio = clave ? msg.split(clave).join("[redactado]") : msg;
+  return new Error(limpio);
+}
+
+const MODULO_SUDO_JS: string = "./sudo-pedidos.js";
+const MODULO_SUDO_TS: string = "./sudo-pedidos.ts";
+let sudoInstancia: SudoPedidos | null = null;
+let sudoCarga: Promise<SudoPedidos | null> | null = null;
+let soltarSudo: (() => void) | null = null;
+let plataformaSudo: () => Plataforma = plataformaActual;
+
+function vincularSudo(s: SudoPedidos) {
+  soltarSudo?.();
+  soltarSudo = null;
+  sudoInstancia = s;
+  const quitar = s.alCambiar(() => {
+    enviar("sudo:cambio", s.pendientes().map(vistaSudo));
+  });
+  if (typeof quitar === "function") soltarSudo = quitar;
+}
+
+/** Carga e instancia `sudo-pedidos.ts` una sola vez (si todavía no existe en el árbol, devuelve `null`). */
+async function obtenerSudoPedidos(): Promise<SudoPedidos | null> {
+  if (sudoInstancia) return sudoInstancia;
+  if (!sudoCarga) {
+    sudoCarga = (async () => {
+      for (const ruta of [MODULO_SUDO_JS, MODULO_SUDO_TS]) {
+        try {
+          const mod = (await import(ruta)) as Partial<ModuloSudoPedidos>;
+          if (typeof mod.crearSudoPedidos === "function") {
+            const inst = mod.crearSudoPedidos({ ahora: () => Date.now() });
+            if (!sudoInstancia) vincularSudo(inst);
+            return sudoInstancia;
+          }
+        } catch (e) {
+          const code = (e as NodeJS.ErrnoException)?.code;
+          if (code !== "ERR_MODULE_NOT_FOUND" && code !== "MODULE_NOT_FOUND") silencio("sudo")(e);
+        }
+      }
+      return null;
+    })();
+  }
+  return sudoCarga;
+}
+
+/** Inyecta una instancia de `SudoPedidos` (y opcionalmente la plataforma) para pruebas de canales. */
+export function ponerSudoPedidos(s: SudoPedidos | null, opts?: { plataforma?: () => Plataforma }) {
+  soltarSudo?.();
+  soltarSudo = null;
+  sudoInstancia = null;
+  sudoCarga = null;
+  plataformaSudo = opts?.plataforma ?? plataformaActual;
+  if (s) vincularSudo(s);
+}
 const vivosDe = (s: { lideres: { lideres: { id: string; vivo: boolean }[] } }) => s.lideres.lideres.filter((l) => l.vivo).map((l) => l.id);
 
 /**
@@ -1743,6 +1894,11 @@ export function armarNucleo() {
   alSalir(() => {
     soltarOrquestador?.();
     soltarOrquestador = null;
+  });
+  void obtenerSudoPedidos();
+  alSalir(() => {
+    soltarSudo?.();
+    soltarSudo = null;
   });
   // Los que tenían proceso cuando trama se cortó sin cerrarlos (la PC, la app) quedan dormidos, no muertos; después, los dormidos vuelven a tener
   // proceso (reinicio, salida o corte), sin que nadie escriba. En ese orden: lo cortado también vuelve.
@@ -2843,6 +2999,47 @@ export function armarNucleo() {
       advisor,
     };
     return orquestador.encargar(pedido);
+  });
+
+  // Pedidos de sudo: `sudo:pedir` llega desde el motor/MCP por el socket local (igual que `contestar_pregunta`);
+  // `sudo:pendientes`, `sudo:aprobar` y `sudo:rechazar` sólo desde la ventana o un cliente tailnet identificado.
+  manejar("sudo:pedir", async (e, x: unknown) => {
+    if (!esOrigenSudoMotor(e)) throw new Error("sudo:pedir sólo disponible para el motor/MCP");
+    if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("Pedido de sudo inválido");
+    const entrada = x as EntradaSudoPedir;
+    const maq = typeof entrada.maquina === "string" && entrada.maquina.trim() ? entrada.maquina.trim() : "local";
+    if (esWindows(plataformaSudo()) && maq === "local") throw new Error("sudo local no disponible en Windows");
+    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    return s.pedir(entrada);
+  });
+  manejar("sudo:pendientes", async (e) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    return s ? s.pendientes().map(vistaSudo) : [];
+  });
+  manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    const idStr = String(id ?? "");
+    const cmdStr = String(comando ?? "");
+    const claveStr = typeof clave === "string" ? clave : "";
+    if (esWindows(plataformaSudo())) {
+      const pendiente = s.pendientes().find((p) => p.id === idStr);
+      if (pendiente?.maquina === "local") throw new Error("sudo local no disponible en Windows");
+    }
+    try {
+      return await s.aprobar(idStr, cmdStr, claveStr);
+    } catch (err) {
+      throw errorSinClave(err, claveStr);
+    }
+  });
+  manejar("sudo:rechazar", async (e, id: unknown) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    if (!s) throw new Error("módulo sudo-pedidos no disponible");
+    return s.rechazar(String(id ?? ""));
   });
 
   if (maquinas) juntarMaquinas(maquinas);

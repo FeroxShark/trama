@@ -61,6 +61,7 @@ test("armado: los canales del núcleo, sin los de la pantalla de la PC", () => {
     assert.ok(canales.has(c), c);
   for (const c of ["app:salir", "app:recargar", "volver:leer", "volver:guardar", "volver:anotar", "lider:ir", "lider:ubicable", "claude:changelog"]) assert.ok(!canales.has(c), c);
   for (const c of ["codex:version", "codex:descartar", "codex:actualizar"]) assert.ok(canales.has(c), c);
+  for (const c of ["sudo:pedir", "sudo:pendientes", "sudo:aprobar", "sudo:rechazar"]) assert.ok(canales.has(c), c);
 });
 
 for (const informe of [undefined, false] as const) {
@@ -165,6 +166,9 @@ test("la carcasa de Windows atiende cada canal que el motor le niega a la págin
   const tabla = crearCanalesVentana({ electron: {}, nativo: true, changelog: "", bandeja: {}, abrirLogin: () => {}, abrirAviso: () => {}, log: () => {} });
   assert.deepEqual(Object.keys(tabla).sort(), [...nucleo.SOLO_VENTANA_LOCAL].sort());
   for (const c of nucleo.SOLO_VENTANA) if (nucleo.SOLO_VENTANA_LOCAL.has(c)) assert.equal(typeof tabla[c], "function", c);
+  const canalesWin = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", "windows", "src", "canales.json"), "utf8")) as { canales: [string, string][] };
+  for (const [c, tipo] of [["sudo:pendientes", "invoke"], ["sudo:aprobar", "invoke"], ["sudo:rechazar", "invoke"], ["sudo:cambio", "on"]])
+    assert.ok(canalesWin.canales.some(([nombre, t]) => nombre === c && t === tipo), `falta en windows/src/canales.json: ${c} (${tipo})`);
 });
 
 test("manejadores: por red llega con quién pide; lo de la ventana y lo desconocido, no", async () => {

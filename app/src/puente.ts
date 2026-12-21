@@ -634,6 +634,25 @@ export type Main = {
     configLeer(): Promise<ConfigVistaMemoria>;
     configGuardar(x: Partial<ConfigVistaMemoria>): Promise<ConfigVistaMemoria>;
   };
+  /** Pedidos de sudo de líderes esperando aprobación humana (ventana o tailnet identificada; sin clave en eventos). */
+  sudo: {
+    pendientes(): Promise<PedidoSudoVista[]>;
+    aprobar(id: string, comando: string, clave: string): Promise<unknown>;
+    rechazar(id: string): Promise<unknown>;
+    alCambiar(cb: (lista: PedidoSudoVista[]) => void): Soltar;
+  };
+};
+
+/** Un pedido de sudo pendiente tal como lo ve la interfaz (nunca incluye clave). */
+export type PedidoSudoVista = {
+  id: string;
+  lider: string;
+  maquina: string;
+  comando: string;
+  motivo: string;
+  creado: number;
+  vence: number;
+  error?: string;
 };
 
 /** Lo que pide la ventana para buscar (`memoria:buscar`). Todo opcional salvo `consulta`; el main acota `limite` a 1..25. */
