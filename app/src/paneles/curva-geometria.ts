@@ -72,5 +72,7 @@ export function ubicarRotulo(r: Rotulo, puestos: readonly Caja[], puntos: readon
     .filter((c) => c.x >= limites.x && c.y >= limites.y && c.x + c.w <= limites.x + limites.w && c.y + c.h <= limites.y + limites.h)
     .filter((c) => !puestos.some((o) => seSolapan(c, o)) && !puntos.some((p) => p.fuerte && tocaCirculo(c, p)))
     .filter((c) => !linea.some((p, i) => i > 0 && cruza(c, linea[i - 1]!, p)));
-  return libres.find((c) => !puntos.some((p) => !p.fuerte && tocaCirculo(c, p))) ?? libres[0] ?? null;
+  // Entre los libres, el que menos puntos tenues tapa (a igual cantidad, el lado preferido).
+  const tapados = (c: Caja) => puntos.filter((p) => !p.fuerte && tocaCirculo(c, p)).length;
+  return libres.map((c) => [c, tapados(c)] as const).sort((a, b) => a[1] - b[1])[0]?.[0] ?? null;
 }

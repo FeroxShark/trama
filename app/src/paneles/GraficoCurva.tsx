@@ -60,8 +60,8 @@ const ALCANCE = 14;
 export type Medir = (texto: string, fuerte: boolean) => number;
 
 /** El gráfico solo, para un ancho dado (`medir` y `letra` salen del CSS ya aplicado; sin ellos, una estimación). */
-export function GraficoCurva({ puntos, frontera, ancho, medir, letra = 12 }: { puntos: PuntoCurva[]; frontera: PuntoCurva[]; ancho: number; medir?: Medir; letra?: number }) {
-  const [sobre, setSobre] = useState<string | null>(null);
+export function GraficoCurva({ puntos, frontera, ancho, medir, letra = 12, abierto = null }: { puntos: PuntoCurva[]; frontera: PuntoCurva[]; ancho: number; medir?: Medir; letra?: number; /** Un punto con el tooltip ya abierto (capturas: sin mouse ni foco). */ abierto?: string | null }) {
+  const [sobre, setSobre] = useState<string | null>(abierto);
   const [foco, setFoco] = useState<string | null>(null);
   const nodos = useRef(new Map<string, SVGGElement>());
 
@@ -76,7 +76,8 @@ export function GraficoCurva({ puntos, frontera, ancho, medir, letra = 12 }: { p
   const linea = frontera.map(xy);
 
   const circulos: Circulo[] = puntos.map((p) => ({ x: xy(p)[0], y: xy(p)[1], r: fuertes.has(p.id) ? R_FUERTE : R_TENUE, fuerte: fuertes.has(p.id) }));
-  const limites: Caja = { x: 2, y: 0, w: ancho - 4, h: alto - m.abajo };
+  // Ni sobre los números del eje ni fuera del dibujo.
+  const limites: Caja = { x: m.izq, y: 0, w: ancho - m.izq - 2, h: alto - m.abajo - 4 };
   const ancha = medir ?? ((s: string, fuerte: boolean) => s.length * letra * (fuerte ? 0.62 : 0.56));
   const puestos: Caja[] = [];
   const rotulos: { p: PuntoCurva; caja: Caja; nombre: string; effort: string }[] = [];

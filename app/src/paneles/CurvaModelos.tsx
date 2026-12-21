@@ -53,7 +53,7 @@ function Lienzo({ puntos, frontera }: { puntos: PuntoCurva[]; frontera: PuntoCur
   }, []);
   return (
     <div className="curva-lienzo" ref={ref}>
-      {medidas ? <GraficoCurva puntos={puntos} frontera={frontera} ancho={medidas.ancho} letra={medidas.letra} medir={medidas.medir} /> : null}
+      {medidas ? <GraficoCurva puntos={puntos} frontera={frontera} ancho={medidas.ancho} letra={medidas.letra} medir={medidas.medir} abierto={MODO.variante === "mdl-curva-tip" ? "claude-sonnet-5-6-high" : null} /> : null}
     </div>
   );
 }

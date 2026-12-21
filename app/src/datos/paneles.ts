@@ -398,6 +398,8 @@ const fija: FuentePaneles = {
     // La barra del dueño está en perfil de ahorro (el chanchito bajo los cupos).
     if (MODO.real) modelosFijos ??= { ...MODELOS_FIJOS(false), config: { ...MODELOS_FIJOS(false).config, perfil: "ahorro" } };
     modelosFijos ??= MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante === "mdl-auto");
+    // `mdl-curva*`: con ChatGPT Plus elegido, para que el gráfico tenga las tres suscripciones.
+    if (MODO.variante?.startsWith("mdl-curva")) modelosFijos.config.planes = { openai: "ChatGPT Plus" };
     // Como el real: la config enseguida, sin `efectivo` (eso va por `efectivoModelos`).
     return { ...structuredClone(modelosFijos), efectivo: null };
   },

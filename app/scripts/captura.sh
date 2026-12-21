@@ -26,7 +26,7 @@
 #                    HILOS_VARIANTE=fuente|mono deja abierto ese selector
 #                    con `ajustes`/`estadisticas`, HILOS_VARIANTE=error deja el panel
 #                    que no cargó, con su Reintentar
-#                    con `ajustes`, HILOS_VARIANTE=mdl-curva|mdl-curva-tabla|mdl-curva-viejo|mdl-curva-vacio: el gráfico «Qué modelo conviene» de Modelos; HILOS_TEMA=claro el tema claro
+#                    con `ajustes`, HILOS_VARIANTE=mdl-curva|mdl-curva-tabla|mdl-curva-tip|mdl-curva-viejo|mdl-curva-vacio: el gráfico «Qué modelo conviene» de Modelos; HILOS_TEMA=claro el tema claro
 #                    con `ajustes`, HILOS_VARIANTE=cuentas|celular|editando|editando-mal: las cuentas (Windows), el acceso desde el celular, lo editado sin guardar, lo que no vale
 #                    con `lider-trabajando`, HILOS_VARIANTE=pendiente|pendiente-modelo: otro esfuerzo / otro modelo elegido con el turno en curso (la marca "próx.")
 #                    con `lider-nuevo-carpeta`, HILOS_VARIANTE=buscar: el selector de carpeta abierto y filtrado con "trama" (el buscador y la lista; Otra carpeta… sigue abajo); =buscar-nada: sin coincidencias ("zzz"), con Otra carpeta… sola
