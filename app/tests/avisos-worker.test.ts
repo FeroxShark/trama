@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avisoDeTexto, COLGADO_MS, compactarResultado, TOPE_RESUMEN, crearAvisosWorker, esAvisoTrama, esDeCupo, motivoDe, proveedorDe, tareaCorta, textoParaLider, vuelveDe, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
+import { avisoDeRemoto, avisoDeTexto, COLGADO_MS, compactarResultado, TOPE_RESUMEN, crearAvisosWorker, esAvisoTrama, esDeCupo, motivoDe, proveedorDe, tareaCorta, textoParaLider, vuelveDe, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
 
 const fila = (id: string, estado: string, extra: Partial<FilaWorker> = {}): FilaWorker => ({ id, proyecto: "trama", estado, tarea: `Objetivo: tarea de ${id}`, modelo: "claude-a", jefe_id: "jefe-1", jefe: "ana", ...extra });
 
@@ -370,7 +370,7 @@ test("textoParaLider: un worker que terminó trae su resultado compacto y su int
   assert.doesNotMatch(t, /Revisalo con/, "ya viene lo que se iba a ir a buscar");
   assert.deepEqual(avisoDeTexto(t), { tanda: false, falla: false, trabajos: [{ tarea: "tests de atlas", id: "2", falla: false, estado: "termino" }] });
   const cortado = textoParaLider({ ...a, recortado: true });
-  assert.match(cortado, /\(recortado; el resto: `pa --hilo 2`\)/);
+  assert.match(cortado, /\(recortado; entero: `pa --hilo 2 -n 2 --tope 0`\)/);
   assert.equal(textoParaLider({ ...a, integracion: "integrada sola" }).includes("Integración: integrada sola"), true);
 });
 
@@ -427,4 +427,21 @@ test("B150: un worker que falló una vez y el reintento terminó bien (rc 0) no 
   assert.deepEqual(avisos.map((a) => [a.tipo, a.rc]), [["fin", undefined]]);
   assert.match(textoParaLider(avisos[0]), /terminó/);
   assert.doesNotMatch(textoParaLider(avisos[0]), /falló|código/);
+});
+
+test("un resultado largo llega con su encabezado y con cómo leerlo entero: el mismo texto para un worker de acá y uno de otra máquina", async () => {
+  const id = "20261221-100000-7";
+  const raw = `Antes del bloque.\nRESULTADO: ${"quedó hecho esto y aquello. ".repeat(120)}\nVERIFICACION: npm test\nDECISION: nada\nSIGUE: nada`;
+  const avisos: AvisoWorker[] = [];
+  const av = crearAvisosWorker({ leerRastro: async () => "", leerResultado: async () => raw, emitir: (a) => avisos.push(a) });
+  await av.hilos([fila(id, "trabajando")]);
+  await av.hilos([fila(id, "entregado")]);
+  const remoto = avisoDeRemoto("pc", { clave: `${id}:fin`, tipo: "fin", corrida: id, pedido: "p", proyecto: "demo", jefe_id: "l1", rc: 0, resultado: raw, falta: "", motivo: "", ts: 0 }, 0)!;
+  const detalle = (a: AvisoWorker) => textoParaLider(a).split("\n").slice(1);
+  const [local, otra] = [detalle(avisos[0]), detalle(remoto)];
+  assert.match(local[0], /^    RESULTADO: quedó hecho.*…$/);
+  assert.deepEqual(local.slice(0, -1), otra.slice(0, -1), "sólo cambia de dónde se lee entero");
+  assert.equal(local.at(-1), `    (recortado; entero: \`pa --hilo ${id} -n 2 --tope 0\`)`);
+  assert.equal(otra.at(-1), `    (recortado; entero: \`pa --hilo ${id} -n 2 --tope 0\` en pc)`);
+  assert.equal(detalle({ ...remoto, entero: "/x/pc-7.md" }).at(-1), "    (recortado; entero: /x/pc-7.md)");
 });

@@ -442,3 +442,34 @@ test("helpers de pa: construirArgsWorkerPa y extraerIdPa", () => {
   assert.equal(extraerIdPa("pa: para esperarlo: pa --esperar 'trama' --id 20261126-190010-99\n"), "20261126-190010-99");
   assert.equal(extraerIdPa("sin id"), null);
 });
+
+test("clave única: la decisión repetida no retoma dos veces, y un encargo cortado por un reinicio lo dice", () =>
+  conDirTemp(async (dir) => {
+    const salidas = ["VEREDICTO: CONSULTA\nRESUMEN: hay dos caminos.\nOPCIONES:\n- a\n- b\nRECOMENDACION: a"];
+    let colgar: Promise<string> | null = null;
+    let lanzados = 0;
+    const crear = () =>
+      crearOrquestador({
+        estadoDir: dir,
+        carpetaProyecto: async () => dir,
+        correrModelo: async () => colgar ?? salidas.shift() ?? 'VEREDICTO: EJECUTAR\nRESUMEN: va\n```json\n{"workers":[{"tarea":"t","tipo":"debug"}]}\n```',
+        lanzarWorker: async () => `20261221-100000-${++lanzados}`,
+      });
+    const orq = crear();
+    const uno = await orq.encargar({ proyecto: "demo", objetivo: "x", clave: "orq-1-a" });
+    assert.deepEqual([uno.id, uno.estado], ["orq-1-a", "consulta"]);
+    const sigue = { proyecto: "demo", objetivo: "x", id: "orq-1-a", decision: "a", clave: "orq-2-b" };
+    const [a, b] = await Promise.all([orq.encargar(sigue), orq.encargar(sigue)]);
+    assert.deepEqual([a.estado, b.id, b.estado], ["listo", "orq-1-a", "ejecutando"], "el repetido vuelve ya, con el mismo encargo");
+    assert.equal((await crear().encargar(sigue)).estado, "listo", "también tras un reinicio");
+    assert.equal(lanzados, 1);
+    await assert.rejects(orq.encargar({ proyecto: "demo", objetivo: "x", clave: "../x" }), /Clave de encargo inválida/);
+
+    colgar = new Promise(() => {});
+    const anotado = new Promise<void>((r) => orq.alCambiar((l) => l.some((e) => e.id === "orq-3-c") && r()));
+    void orq.encargar({ proyecto: "demo", objetivo: "y", clave: "orq-3-c" });
+    await anotado;
+    const cortado = await crear().encargar({ proyecto: "demo", objetivo: "y", clave: "orq-3-c" });
+    assert.equal(cortado.estado, "error");
+    assert.match(cortado.error ?? "", /se reinició/);
+  }));

@@ -98,7 +98,7 @@ const matarSiVive = (pid: number) => {
   }
 };
 
-test("capacidad apagada por defecto: falla cerrado con jefe remoto o id reservado en lanzarAsync, orquesta y esperas", async () => {
+test("capacidad apagada por defecto: falla cerrado con jefe remoto en lanzarAsync, orquesta y esperas", async () => {
   const { pa, dir, err } = caja({ [ENV_JEFE_MAQUINA]: "laptop", PA_JEFE_ID: "sid-1", PA_JEFE: "Líder laptop" });
   const marca = path.join(dir, "corrio");
   const cuerpo = `require("fs").writeFileSync(${JSON.stringify(marca)},"1");`;
@@ -110,8 +110,8 @@ test("capacidad apagada por defecto: falla cerrado con jefe remoto o id reservad
   assert.match(err(), /apagada por defecto/);
   assert.equal(existsSync(marca), false);
 
-  // Con idReservado (por argumento o entorno) y la capacidad apagada, tampoco reclama ni forkea.
-  const c2 = caja({ [ENV_ID_RESERVADO]: "20261211-053400-r0" });
+  // Con id reservado (por argumento o entorno) y jefe remoto, tampoco reclama ni forkea.
+  const c2 = caja({ [ENV_JEFE_MAQUINA]: "laptop", PA_JEFE_ID: "sid-1", [ENV_ID_RESERVADO]: "20261211-053400-r0" });
   await assert.rejects(
     lanzarAsync(c2.pa, { proyecto: "demo", slug: "demo", dir: c2.dir, leer: false, hijoArgs: [], idReservado: "20261211-053400-r0", comando: hijoFalso(cuerpo) }),
     (e: unknown) => e instanceof Salida && e.codigo === 2,

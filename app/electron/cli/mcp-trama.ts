@@ -5,14 +5,17 @@
 // node (`resolverComando` de binario.ts). Se anota solo en la config MCP de cada motor (electron/mcp-trama-registro.ts).
 // Uso: `node mcp-trama.js` (lo lanza el motor; a mano no sirve de nada). Lo prueba tests/mcp-trama.test.ts con un `pa` de mentira.
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
-import { carpetaMotor, homeDe, socketMotor } from "../rutas.ts";
+import { carpetaMotor, estadoHilos, homeDe, socketMotor } from "../rutas.ts";
 import { esPrincipal } from "./base/principal.ts";
-import { workersRemotosActivos } from "./pa/async.ts";
+import { llamadasEnDisco, type Llamadas } from "./llamada-unica.ts";
+import { ENV_ID_RESERVADO, ID_RECLAMADO, workersRemotosActivos } from "./pa/async.ts";
+import { idCorrida } from "./pa/corridas.ts";
 import { jefeCampo } from "./pa/entorno.ts";
 
 type Env = Record<string, string | undefined>;
@@ -25,21 +28,28 @@ const PROTOCOLOS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 export type Deps = {
   /** ¿Algún proceso de arriba es un worker de pa? (para un motor que no le pasa el entorno al MCP). */
   ancestroWorker?(): boolean;
-  pa(args: string[], ms: number): Promise<{ rc: number; out: string; err: string }>;
+  /** `extra`: lo que se le suma al entorno (`undefined` lo saca). `corto`: no terminó en `ms` o lo mataron, no se sabe qué hizo. */
+  pa(args: string[], ms: number, extra?: Env): Promise<{ rc: number; out: string; err: string; corto?: boolean }>;
   /** `ms`: tope de espera de esta llamada (por defecto 15 s); `pedir_sudo` lo sube porque el dueño tarda en contestar. */
   motor(canal: string, args: unknown[], ms?: number): Promise<unknown>;
+  /** Las llamadas que quedaron sin respuesta (llamada-unica.ts). Sin esto, cada llamada es nueva. */
+  llamadas?: Llamadas;
 };
+
+/** El pedido salió hacia el motor y no volvió la respuesta: puede haberse hecho o no. */
+export class SinRespuesta extends Error {}
 
 /** Corre `pa` (el de `HILOS_PA`, el del PATH o `~/.local/bin`; en Windows con node) y junta su salida. */
 export function paReal(env: Env = process.env): Deps["pa"] {
   const home = homeDe(env);
-  return (args, ms) =>
+  return (args, ms, extra = {}) =>
     new Promise((resolve) => {
       const [cmd, ...pre] = resolverComando("pa", "HILOS_PA", env, home);
       let out = "";
       let err = "";
-      const p = spawn(cmd!, [...pre, ...args], { env: entornoPa(env, home) as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-      const t = setTimeout(() => p.kill(), ms);
+      const p = spawn(cmd!, [...pre, ...args], { env: entornoPa({ ...env, ...extra }, home) as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      let corto = false;
+      const t = setTimeout(() => ((corto = true), p.kill()), ms);
       p.stdout.on("data", (b: Buffer) => (out += b.toString("utf8")));
       p.stderr.on("data", (b: Buffer) => (err += b.toString("utf8")));
       p.on("error", (e) => {
@@ -48,7 +58,7 @@ export function paReal(env: Env = process.env): Deps["pa"] {
       });
       p.on("close", (rc) => {
         clearTimeout(t);
-        resolve({ rc: rc ?? 1, out, err });
+        resolve({ rc: rc ?? 1, out, err, ...(corto || rc === null ? { corto: true } : {}) });
       });
     });
 }
@@ -88,14 +98,15 @@ export function motorReal(env: Env = process.env): Deps["motor"] {
               if (r.ok) resolve(r.valor);
               else reject(new Error(r.error ?? `el motor contestó ${res.statusCode}`));
             } catch {
-              reject(new Error(`el motor contestó ${res.statusCode}`));
+              reject(new SinRespuesta(`el motor contestó ${res.statusCode}`));
             }
           });
+          res.on("error", (e) => reject(new SinRespuesta(e.message)));
         },
       );
-      req.setTimeout(ms, () => req.destroy(new Error("el motor no contestó")));
+      req.setTimeout(ms, () => req.destroy(new SinRespuesta("el motor no contestó")));
       req.on("error", (e: NodeJS.ErrnoException) =>
-        reject(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió") : e),
+        reject(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? new Error("Trama no está abierta (no hay un motor escuchando): el mensaje no salió") : e instanceof SinRespuesta ? e : new SinRespuesta(e.message)),
       );
       req.end(cuerpo);
     });
@@ -129,7 +140,7 @@ export const HERRAMIENTAS = [
   {
     name: "lanzar_worker",
     description:
-      "Lanza un worker de pa en un proyecto (pa <proyecto> --async): vuelve enseguida con el id de la corrida. El resultado llega después como aviso de Trama, o con estado_workers. Con `id`, sigue ese mismo worker (pa --seguir --id): así se le contesta a uno que frenó por falta de información.",
+      "Lanza un worker de pa en un proyecto (pa <proyecto> --async): vuelve enseguida con el id de la corrida. El resultado llega después como aviso de Trama, o con estado_workers. Con `id`, sigue ese mismo worker (pa --seguir --id): así se le contesta a uno que frenó por falta de información. Si corta por tiempo, la misma llamada otra vez no lanza dos.",
     inputSchema: {
       type: "object",
       properties: {
@@ -291,7 +302,7 @@ export const HERRAMIENTAS = [
   {
     name: "encargar_orquestador",
     description:
-      "Delega una tarea acotada al orquestador potente configurado en Trama (revisión previa antes de lanzar workers). Con `id` y `decision`, retoma un orquestador que frenó en estado consulta. Necesita Trama abierta.",
+      "Delega una tarea acotada al orquestador potente configurado en Trama (revisión previa antes de lanzar workers). Con `id` y `decision`, retoma un orquestador que frenó en estado consulta. Suele tardar más que la espera de la herramienta: la misma llamada otra vez no crea otro encargo, devuelve cómo va el mismo. Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
@@ -445,7 +456,7 @@ export function idLider(env: Env, home = homeDe(env)): string {
 }
 
 /** `lanzar_worker` con `maquina`: el encargo va al motor propio, que lo manda a la otra máquina (canal `workers:entreMaquinas`). */
-async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env): Promise<string> {
+async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env, cancelada: () => boolean): Promise<string> {
   if (!REMOTOS_ON(env)) falla(APAGADO);
   if (!MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
   const usados = SOLO_LOCAL.filter((k) => texto(a[k]));
@@ -466,22 +477,56 @@ async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env): Promis
     ...(effort ? { effort } : {}),
     ...(id ? { seguir: id } : {}),
   };
-  const r = (await d.motor("workers:entreMaquinas", [{ op: "enviar", maquina, pedido }])) as { ok?: boolean; valor?: J; motivo?: unknown };
-  if (!r?.ok || !r.valor) falla(`no se pudo en ${maquina}: ${motivoRemoto(r?.motivo)}`);
+  type R = { ok?: boolean; valor?: J; motivo?: unknown } | null;
+  const u = unaVez("lanzar_worker", { maquina, ...pedido }, d, env, () => randomUUID());
+  const r = (await crearEnMotor(d, u, "workers:entreMaquinas", { op: "enviar", maquina, pedido: { id: u.clave, ...pedido } }, {
+    corte: `el encargo puede haber quedado creado en ${maquina} con el id ${u.clave}: miralo con estado_workers (maquina: "${maquina}", id: "${u.clave}")`,
+    // Sin id de corrida la otra máquina todavía no confirmó, y el motor sigue intentando con este mismo encargo.
+    respondida: (x) => !cancelada() && !((x as R)?.ok && !(x as R)?.valor?.corrida),
+  })) as R;
+  if (!r?.ok || !r.valor) return falla(`no se pudo en ${maquina}: ${motivoRemoto(r?.motivo)}`);
   return textoEncargo(r.valor as J);
 }
 
 /** Una línea por encargo remoto: máquina, id de la corrida (o pendiente) y estado guardado. */
 export function textoEncargo(e: J): string {
-  const corrida = typeof e.corrida === "string" && e.corrida ? e.corrida : "pendiente de confirmar";
+  const corrida = typeof e.corrida === "string" && e.corrida ? e.corrida : `pendiente de confirmar${e.pedido ? ` (encargo ${String(e.pedido)}, no lo mandes de nuevo)` : ""}`;
   return `en ${String(e.maquina)} · ${String(e.proyecto ?? "")} · id ${corrida} · ${String(e.estado)}`;
 }
 
 /** El rótulo de origen de todo lo que un agente le escribe a un líder. */
 const conRotulo = (cuerpo: string, env: Env) => `Mensaje de ${texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE) || "otro agente"} (por el MCP de Trama):\n\n${cuerpo}`;
 
-/** Corre una herramienta; devuelve el texto para el modelo (o tira con el motivo). */
-export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env = process.env): Promise<string> {
+type Unica = { clave: string; repetida: boolean; cerrar(): void };
+
+/** La clave de una llamada que crea algo, por líder, herramienta y datos: la misma llamada, si la anterior quedó sin respuesta, lleva la misma. */
+function unaVez(herramienta: string, datos: unknown, d: Deps, env: Env, nueva: () => string): Unica {
+  const l = d.llamadas;
+  if (!l) return { clave: nueva(), repetida: false, cerrar: () => {} };
+  const huella = createHash("sha256").update(JSON.stringify([herramienta, idLider(env) || texto(env.PA_JEFE), datos])).digest("hex");
+  const u = l.clave(huella, nueva);
+  return { ...u, cerrar: () => l.cerrar(huella, u.clave) };
+}
+
+/**
+ * Le pide al motor que cree algo con la clave `u`. Si no contesta, falla diciendo qué pudo haber quedado creado (`corte`) y la clave
+ * queda para el reintento. Un error dicho por el motor (no se creó) la olvida; una respuesta también, si `respondida` dice que es la final.
+ */
+async function crearEnMotor(d: Deps, u: Unica, canal: string, pedido: J, o: { corte: string; respondida: (r: unknown) => boolean }): Promise<unknown> {
+  let r: unknown;
+  try {
+    r = await d.motor(canal, [pedido]);
+  } catch (e) {
+    if (e instanceof SinRespuesta) return falla(`${e.message}: ${o.corte}. Para repetir, usá esta misma llamada con los mismos datos: no crea otro.`);
+    u.cerrar();
+    throw e;
+  }
+  if (o.respondida(r)) u.cerrar();
+  return r;
+}
+
+/** Corre una herramienta; devuelve el texto para el modelo (o tira con el motivo). `cancelada`: el cliente ya no espera la respuesta. */
+export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env = process.env, cancelada: () => boolean = () => false): Promise<string> {
   if (nombre === "lanzar_worker") {
     const proyecto = texto(a.proyecto);
     const tarea = typeof a.tarea === "string" ? a.tarea.trim() : "";
@@ -498,10 +543,19 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const id = texto(a.id);
     if (id && !CORRIDA.test(id)) falla(`id inválido: ${corto(id, 40)}`);
     const maquina = texto(a.maquina);
-    if (maquina) return lanzarEnMaquina(a, maquina, d, env);
+    if (maquina) return lanzarEnMaquina(a, maquina, d, env, cancelada);
     const seguir = id ? ["--seguir", "--id", id] : [];
-    const r = await d.pa([proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...extra, "--", tarea], 120_000);
+    const args = [proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...extra, "--", tarea];
+    // El id se reserva antes de lanzar y `pa` lo reclama una sola vez: el reintento lleva el mismo y no puede lanzar otro.
+    const u = unaVez(nombre, args, d, env, () => idCorrida(randomInt(100_000_000, 1_000_000_000)));
+    const r = await d.pa(args, 120_000, { [ENV_ID_RESERVADO]: u.clave, PA_TS: undefined, PA_ASYNC: undefined });
     const salida = [r.out.trim(), r.err.trim()].filter(Boolean).join("\n");
+    if (r.corto)
+      falla(`pa no terminó a tiempo: el worker puede haber quedado lanzado con el id ${u.clave}. Miralo con estado_workers (todos: true). Para repetir, usá esta misma llamada con los mismos datos: no lanza otro.${salida ? `\n${salida}` : ""}`);
+    const yaLanzado = r.rc === ID_RECLAMADO && u.repetida;
+    if (!cancelada() || (r.rc !== 0 && !yaLanzado)) u.cerrar();
+    if (yaLanzado)
+      return `Ese encargo ya se había lanzado con el id ${u.clave}; no lancé otro. Miralo con estado_workers (todos: true) o \`pa --hilo ${u.clave}\`. Si no figura, no llegó a arrancar: repetí la llamada y sale uno nuevo.`;
     if (r.rc !== 0) falla(`pa salió con ${r.rc}${salida ? `:\n${salida}` : ""}`);
     return salida || "lanzado";
   }
@@ -559,7 +613,12 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!mensaje) falla("falta el mensaje");
     const effort = texto(a.effort);
     const titulo = texto(a.nombre);
-    const r = (await d.motor("lider:abrirAgente", [{ proyecto, modelo, mensaje: conRotulo(mensaje, env), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) }])) as J | null;
+    const pedido = { proyecto, modelo, mensaje: conRotulo(mensaje, env), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) };
+    const u = unaVez(nombre, pedido, d, env, () => randomUUID());
+    const r = (await crearEnMotor(d, u, "lider:abrirAgente", { ...pedido, clave: u.clave }, {
+      corte: `el líder puede haber quedado abierto (pedido ${u.clave}): miralo con listar_lideres`,
+      respondida: () => !cancelada(),
+    })) as J | null;
     if (typeof r?.sid !== "string") falla("Trama no devolvió el sid del líder nuevo");
     return JSON.stringify(r);
   }
@@ -570,7 +629,12 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (sid && lider) falla("va `sid` o `lider`, no los dos");
     if (!lider && !SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder (para usar su nombre, pasalo en `lider`)");
     if (!cuerpo) falla("falta el texto");
-    const r = (await d.motor("lider:encolarAgente", [{ ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env) }])) as J | null;
+    const pedido = { ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env) };
+    const u = unaVez(nombre, pedido, d, env, () => randomUUID());
+    const r = (await crearEnMotor(d, u, "lider:encolarAgente", { ...pedido, clave: u.clave }, {
+      corte: `el mensaje puede haber quedado en la cola de ${lider || sid} (pedido ${u.clave})`,
+      respondida: () => !cancelada(),
+    })) as J | null;
     return `encolado para ${typeof r?.nombre === "string" && r.nombre ? r.nombre : lider || sid}: le llega cuando pueda recibirlo`;
   }
   if (nombre === "contestar_pregunta") {
@@ -619,10 +683,16 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const restricciones = (Array.isArray(a.restricciones) ? a.restricciones.map((x) => texto(x)).filter(Boolean) : [texto(a.restricciones)].filter(Boolean)).slice(0, 20);
     const liderSid = texto(env.PA_JEFE_ID);
     const lider_sid = SID.test(liderSid) ? liderSid : undefined;
-    const r = await d.motor("orquestador:encargar", [
-      { proyecto, objetivo, restricciones, verificacion, ...(id ? { id } : {}), ...(decision ? { decision } : {}), ...(lider_sid ? { lider_sid } : {}) },
-    ]);
-    return typeof r === "string" ? r : JSON.stringify(r ?? { ok: true });
+    const pedido = { proyecto, objetivo, restricciones, verificacion, ...(id ? { id } : {}), ...(decision ? { decision } : {}), ...(lider_sid ? { lider_sid } : {}) };
+    // En un encargo nuevo la clave es también su id: se puede decir aunque el motor no llegue a contestar.
+    const u = unaVez(nombre, pedido, d, env, () => `orq-${Date.now()}-${randomBytes(4).toString("hex")}`);
+    const sigue = (x: unknown) => ["revisando", "ejecutando"].includes(String((x as J | null)?.estado));
+    const r = await crearEnMotor(d, u, "orquestador:encargar", { ...pedido, clave: u.clave }, {
+      corte: `el encargo puede haber quedado creado con el id ${id || u.clave} y seguir trabajando`,
+      respondida: (x) => !cancelada() && !sigue(x),
+    });
+    const dicho = typeof r === "string" ? r : JSON.stringify(r ?? { ok: true });
+    return sigue(r) ? `El encargo ${String((r as J).id)} ya estaba creado y sigue trabajando; no creé otro. Repetí esta misma llamada más tarde para ver cómo quedó.\n${dicho}` : dicho;
   }
   return falla(`herramienta desconocida: ${nombre}`);
 }
@@ -631,8 +701,11 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
 
 type Pedido = { jsonrpc?: string; id?: string | number | null; method?: unknown; params?: unknown };
 
-/** Atiende un mensaje; devuelve la respuesta (o null para una notificación). */
-export async function atender(m: Pedido, d: Deps, env: Env = process.env): Promise<J | null> {
+/**
+ * Atiende un mensaje; devuelve la respuesta (o null para una notificación). `canceladas`: los pedidos que el cliente dejó de esperar
+ * (`notifications/cancelled`, también cuando el que corta por tiempo es él); quien atiende varios mensajes pasa siempre el mismo.
+ */
+export async function atender(m: Pedido, d: Deps, env: Env = process.env, canceladas: Set<unknown> = new Set()): Promise<J | null> {
   const tieneId = m.id !== undefined && m.id !== null;
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id: m.id, result });
   const error = (code: number, message: string) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
@@ -656,12 +729,17 @@ export async function atender(m: Pedido, d: Deps, env: Env = process.env): Promi
       const nombre = typeof p.name === "string" ? p.name : "";
       if (!HERRAMIENTAS.some((h) => h.name === nombre)) return error(-32602, `herramienta desconocida: ${nombre}`);
       try {
-        const t = await llamarHerramienta(nombre, (p.arguments && typeof p.arguments === "object" ? p.arguments : {}) as J, d, env);
+        const t = await llamarHerramienta(nombre, (p.arguments && typeof p.arguments === "object" ? p.arguments : {}) as J, d, env, () => canceladas.has(m.id));
         return ok({ content: [{ type: "text", text: t }] });
       } catch (e) {
         return ok({ content: [{ type: "text", text: (e as Error).message }], isError: true });
+      } finally {
+        canceladas.delete(m.id);
       }
     }
+    case "notifications/cancelled":
+      if (p.requestId !== undefined) canceladas.add(p.requestId);
+      return null;
     default:
       if (m.method.startsWith("notifications/")) return null;
       return tieneId ? error(-32601, `método desconocido: ${m.method}`) : null;
@@ -672,6 +750,7 @@ export async function atender(m: Pedido, d: Deps, env: Env = process.env): Promi
 export function servir(entrada: NodeJS.ReadableStream, salida: (linea: string) => void, d: Deps, env: Env = process.env): Promise<void> {
   const rl = createInterface({ input: entrada, crlfDelay: Infinity });
   const pendientes = new Set<Promise<void>>();
+  const canceladas = new Set<unknown>();
   rl.on("line", (l) => {
     if (!l.trim()) return;
     let m: unknown;
@@ -683,7 +762,7 @@ export function servir(entrada: NodeJS.ReadableStream, salida: (linea: string) =
     }
     const lote = Array.isArray(m) ? m : [m];
     for (const x of lote) {
-      const t = atender((x && typeof x === "object" ? x : {}) as Pedido, d, env).then(
+      const t = atender((x && typeof x === "object" ? x : {}) as Pedido, d, env, canceladas).then(
         (r) => void (r && salida(JSON.stringify(r))),
         (e) => salida(JSON.stringify({ jsonrpc: "2.0", id: (x as Pedido)?.id ?? null, error: { code: -32603, message: String((e as Error)?.message ?? e) } })),
       );
@@ -695,5 +774,10 @@ export function servir(entrada: NodeJS.ReadableStream, salida: (linea: string) =
 }
 
 if (esPrincipal(import.meta.url)) {
-  await servir(process.stdin, (l) => process.stdout.write(l + "\n"), { pa: paReal(), motor: motorReal(), ancestroWorker });
+  await servir(process.stdin, (l) => process.stdout.write(l + "\n"), {
+    pa: paReal(),
+    motor: motorReal(),
+    ancestroWorker,
+    llamadas: llamadasEnDisco(path.join(estadoHilos(), "mcp-llamadas")),
+  });
 }

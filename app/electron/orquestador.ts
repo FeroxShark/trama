@@ -58,6 +58,7 @@ const ES_ASESOR = /^(haiku|sonnet|opus|fable)$/i;
 /** Lo que nunca pasa a codex: claves de API de OpenAI (siempre login de ChatGPT) y `CLAUDE_CONFIG_DIR`. */
 const SIN_CLAVES_CODEX = new Set(["CLAUDE_CONFIG_DIR", "OPENAI_API_KEY", "CODEX_API_KEY"]);
 const ESPERA_PA_MS = 120_000;
+const CLAVE_ENCARGO = /^orq-[A-Za-z0-9-]{1,76}$/;
 
 export type PedidoOrquestador = {
   proyecto: string;
@@ -72,6 +73,8 @@ export type PedidoOrquestador = {
   revision_previa?: boolean;
   preset_contexto?: PresetContextoOrq;
   advisor?: string | null;
+  /** Única por llamada (cli/mcp-trama.ts): repetida devuelve el mismo encargo; en uno nuevo es también su id. */
+  clave?: string;
 };
 
 export type ResultadoEncargo = {
@@ -502,7 +505,22 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
     return resultadoDe(encargo, retomo);
   };
 
+  /** Los que se están trabajando en este proceso. */
+  const enCurso = new Set<string>();
+
   const encargar = async (pedido: PedidoOrquestador): Promise<ResultadoEncargo> => {
+    const clave = pedido.clave?.trim();
+    if (clave && !CLAVE_ENCARGO.test(clave)) throw new Error("Clave de encargo inválida");
+    // De acá a anotar el encargo (o su decisión) no hay `await`: dos pedidos juntos con la misma clave ven el mismo.
+    const ya = clave ? encargos.find((e) => e.id === clave || e.clave_decision === clave) : undefined;
+    if (ya) {
+      if ((ya.estado === "revisando" || ya.estado === "ejecutando") && !enCurso.has(ya.id)) {
+        // Quedó a medias en un motor que ya no está: nadie lo va a terminar.
+        const lanzados = ya.workers.length ? `ya había lanzado: ${ya.workers.join(", ")}` : "mirá con estado_workers si llegó a lanzar algo";
+        return marcarError(ya, `Trama se reinició mientras trabajaba en este encargo; ${lanzados}`);
+      }
+      return resultadoDe(ya);
+    }
     const idPedido = pedido.id?.trim();
 
     // --- Caso 1: retomar una consulta previa con la decisión de la persona ---
@@ -523,9 +541,11 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
       existente.error = undefined;
       existente.cache_vence = undefined;
       existente.actualizado = ahora;
-      await persistirYEmitir();
+      if (clave) existente.clave_decision = clave;
+      enCurso.add(existente.id);
 
       try {
+        await persistirYEmitir();
         const cwd = await d.carpetaProyecto(existente.proyecto);
         const prompt = promptConDecision({
           proyecto: existente.proyecto,
@@ -557,7 +577,9 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
         await persistirYEmitir();
         return resultadoDe(existente, retomo);
       } catch (err) {
-        return marcarError(existente, err, retomo);
+        return await marcarError(existente, err, retomo);
+      } finally {
+        enCurso.delete(existente.id);
       }
     }
 
@@ -574,7 +596,7 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
     const ahora = d.ahora();
 
     const encargo: EncargoOrquestador = {
-      id: d.nuevoId(),
+      id: clave || d.nuevoId(),
       lider_sid: pedido.lider_sid ?? null,
       proyecto,
       modelo: pedido.modelo?.trim() || MODELO_ORQ_DEFECTO,
@@ -589,9 +611,10 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
       actualizado: ahora,
     };
     encargos.unshift(encargo);
-    await persistirYEmitir();
+    enCurso.add(encargo.id);
 
     try {
+      await persistirYEmitir();
       const cwd = await d.carpetaProyecto(encargo.proyecto);
       const prompt = revisionPrevia
         ? promptRevisionPrevia({
@@ -651,7 +674,9 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
       await persistirYEmitir();
       return resultadoDe(encargo);
     } catch (err) {
-      return marcarError(encargo, err);
+      return await marcarError(encargo, err);
+    } finally {
+      enCurso.delete(encargo.id);
     }
   };
 

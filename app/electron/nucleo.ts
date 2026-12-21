@@ -94,7 +94,7 @@ import { crearEspera } from "./espera.js";
 import { crearSinContestar, enviarAlPanel, mirarLider, origenDe, type Fuentes } from "./sin-contestar.ts";
 import { crearAvisosWorker, REVISAR_MS } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
-import { procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
+import { guardarResultadoRemoto, procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
 import { destinos, real, registro, rutasDeBarra, slugsPorNombre, vivosDe as proyectosVivos } from "./registro.js";
 import { estadoHilos, esWindows, homeDe, indiceMemoria, plataformaActual, registroProyectos, type Plataforma } from "./rutas.ts";
@@ -141,6 +141,7 @@ import { identidadDe } from "./identidad.ts";
 import { leerMaquinas, SOLA, type Maquina } from "./maquinas-config.ts";
 import { escribirMaquinas, vistaMaquinas } from "./maquinas-escribir.ts";
 import { listarEquipos } from "./maquinas-equipos.ts";
+import { porClaveUnica } from "./cli/llamada-unica.ts";
 import { CANAL_WORKERS, compatible, HUELLA, PROTOCOLO, RUTAS, type Encargo, type MotivoWorkers, type Saludo } from "./maquinas-contrato.ts";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import { pedidosRemotos, type AvisoRemoto, type OpcionesPedidos, type PedidoRemoto, type Recibo, type Respuesta } from "./workers-remotos.ts";
@@ -597,6 +598,7 @@ const avisosL = crearAvisosPendientes({
   // Los de otra máquina: recién con el disco confirmado se acusan, y la ventana se entera.
   confirmar: (json) => escribirAtomico(ARCHIVO_AVISOS, json),
   emitir: (a) => enviar("workers:aviso", a),
+  guardarResultado: (maquina, corrida, texto) => guardarResultadoRemoto(path.join(ESTADO, "workers-resultados"), maquina, corrida, texto),
   proceso: (sid) => lider.seleccionDe(sid),
   existeLider: (sid) => lider.existeLider(sid),
   alTablero: (a) => tablero.agregarDecisionPa(a).catch(silencio("tablero-fallback")),
@@ -2731,7 +2733,9 @@ export function armarNucleo() {
   });
   // El MCP de Trama (cli/mcp-trama.ts): otro líder o un worker le deja un mensaje a un líder. Entra por la misma cola que lo del usuario,
   // con el modelo y el esfuerzo del líder (los de su proceso, o los guardados si no tiene).
-  manejar("lider:encolarAgente", async (_e, x: { sid?: unknown; lider?: unknown; texto?: unknown }) => {
+  // `clave` (acá y en `lider:abrirAgente`): única por llamada; repetida (un reintento) devuelve lo de la primera.
+  const unaVezAgente = porClaveUnica();
+  manejar("lider:encolarAgente", (_e, x: { sid?: unknown; lider?: unknown; texto?: unknown; clave?: unknown }) => unaVezAgente(x?.clave, async () => {
     // Por nombre (`lider`): si no es uno solo, tira con los candidatos y no sale nada. Por `sid`, lo de la bóveda no existe.
     const sid = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
     if (lideresMcp.enBoveda((await lider.lideresApp()).find((l) => l.sid === sid)?.cwd, depsLideres.boveda)) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
@@ -2745,7 +2749,7 @@ export function armarNucleo() {
     cola.encolar(sid, item);
     sinContestar.cancelar(sid);
     return { sid, nombre: lider.nombreDe(sid) };
-  });
+  }));
   // Lo que el MCP de Trama sabe de los líderes (lideres-mcp.ts): los de la app, con el nombre y la carpeta que muestra la barra.
   const depsLideres: lideresMcp.DepsLideres = {
     lideres: async () => {
@@ -2809,7 +2813,7 @@ export function armarNucleo() {
     boveda: depsLideres.boveda,
     ahora: () => Date.now(),
   });
-  manejar("lider:abrirAgente", (_e, x: Parameters<typeof abrirAgente>[0]) => abrirAgente(x ?? {}));
+  manejar("lider:abrirAgente", (_e, x: Parameters<typeof abrirAgente>[0] & { clave?: unknown }) => unaVezAgente(x?.clave, () => abrirAgente(x ?? {})));
   // El líder da por contestadas preguntas suyas con lo que la persona escribió en el chat (`contestar_pregunta`, cli/mcp-trama.ts).
   // De a un pedido por vez: dos juntos no contestan dos veces la misma.
   let contestando: Promise<unknown> = Promise.resolve();
@@ -2995,6 +2999,7 @@ export function armarNucleo() {
       ...(typeof raw.verificacion === "string" ? { verificacion: raw.verificacion } : {}),
       ...(typeof raw.id === "string" ? { id: raw.id } : {}),
       ...(typeof raw.decision === "string" ? { decision: raw.decision } : {}),
+      ...(typeof raw.clave === "string" ? { clave: raw.clave } : {}),
       ...(raw.lider_sid === null || typeof raw.lider_sid === "string" ? { lider_sid: raw.lider_sid } : {}),
       modelo,
       ...(effort ? { effort } : {}),

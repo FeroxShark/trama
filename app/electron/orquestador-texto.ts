@@ -77,6 +77,8 @@ export type EncargoOrquestador = {
   creado: number;
   actualizado: number;
   cache_vence?: number;
+  /** La clave de la llamada que lo retomó con la decisión: repetida, no lo retoma otra vez. */
+  clave_decision?: string;
 };
 
 export type RespuestaOrquestador = {

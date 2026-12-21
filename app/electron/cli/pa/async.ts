@@ -100,8 +100,8 @@ export type ContextoRemoto =
 
 /**
  * Resuelve y valida el jefe (local o remoto) y el id reservado.
- * Falla cerrado (código 2) si se pide jefe remoto o id reservado con la capacidad apagada, si algún identificador es
- * inválido o si hay conflicto entre fuentes. Con jefe remoto nunca cae al árbol de procesos local.
+ * Falla cerrado (código 2) si se pide jefe remoto con la capacidad apagada, si algún identificador es inválido o si hay
+ * conflicto entre fuentes. Un id reservado con jefe local no la necesita: así `lanzar_worker` (cli/mcp-trama.ts) no lanza dos. Con jefe remoto nunca cae al árbol de procesos local.
  */
 export function resolverContextoRemoto(pa: Pa, idReservadoPedido?: string): ContextoRemoto {
   const maq = pa.env[ENV_JEFE_MAQUINA] ?? "";
@@ -114,7 +114,7 @@ export function resolverContextoRemoto(pa: Pa, idReservadoPedido?: string): Cont
   if (!maq && !idReservado) {
     return { ok: true, jefe: jefeNombre(pa), jefeId: jefeId(pa), jefeMaquina: "", idReservado: "" };
   }
-  if (!workersRemotosActivos(pa.env)) {
+  if (maq && !workersRemotosActivos(pa.env)) {
     return { ok: false, codigo: 2, mensaje: `pa: la capacidad de workers en otra máquina está apagada por defecto (${ENV_WORKERS_REMOTOS}=1, o activada: true en ~/.config/trama/${ARCHIVO_WORKERS_REMOTOS}).\n` };
   }
   if (idReservado) {
@@ -810,7 +810,7 @@ export interface PedidoAsync {
   /** Cuántas veces mirar (cada `pausaMs`) si el hijo ya tomó puesto. El bash: 100 × 100 ms. */
   vueltas?: number;
   pausaMs?: number;
-  /** Id de corrida reservado antes del fork (requiere `TRAMA_WORKERS_REMOTOS=1`; se reclama una sola vez con `wx`). */
+  /** Id de corrida reservado antes del fork (se reclama una sola vez con `wx`). */
   idReservado?: string;
 }
 

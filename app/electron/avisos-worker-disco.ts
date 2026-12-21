@@ -3,7 +3,9 @@
 // Y si el proceso sigue vivo (su `.running` con el pid vivo, o su `.json` vacío recién creado): lo que decide que un
 // worker listado como `murio` todavía no se cortó.
 import { open, readdir, readFile, stat } from "node:fs/promises";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
+import { escribirAtomicoSync } from "./cli/base/archivo.ts";
 import { pidDeRunning } from "./cli/base/proc.ts";
 
 const ID = /^\d{8}-\d{6}-\d+$/;
@@ -57,6 +59,25 @@ export async function resultadoDeWorker(raiz: string, h: { id: string; proyecto:
     return typeof j?.result === "string" ? j.result : "";
   } catch {
     return "";
+  }
+}
+
+/** Un aviso que nadie recogió vence a los 14 días (avisos-pendientes.ts): su resultado, también. */
+const GUARDAR_REMOTOS_MS = 14 * 24 * 3600_000;
+
+/** Deja en `carpeta` el resultado de una corrida de otra máquina, para que el líder lo lea entero. La ruta, o `null` si no se pudo. */
+export function guardarResultadoRemoto(carpeta: string, maquina: string, corrida: string, texto: string, ahoraMs = Date.now()): string | null {
+  try {
+    mkdirSync(carpeta, { recursive: true });
+    for (const n of readdirSync(carpeta)) {
+      const f = path.join(carpeta, n);
+      if (n.endsWith(".md") && ahoraMs - statSync(f).mtimeMs > GUARDAR_REMOTOS_MS) rmSync(f, { force: true });
+    }
+    const archivo = path.join(carpeta, `${maquina}-${corrida}.md`);
+    escribirAtomicoSync(archivo, texto);
+    return archivo;
+  } catch {
+    return null;
   }
 }
 

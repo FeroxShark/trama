@@ -7,9 +7,14 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
-import { ancestroWorker, atender, HERRAMIENTAS, respuestaConTope, TOPE_RESPUESTA } from "../electron/cli/mcp-trama.ts";
+import { ancestroWorker, atender, HERRAMIENTAS, motorReal, paReal, respuestaConTope, servir, SinRespuesta, TOPE_RESPUESTA, type Deps } from "../electron/cli/mcp-trama.ts";
+import { llamadasEnDisco, porClaveUnica, VIGENCIA_LLAMADA_MS } from "../electron/cli/llamada-unica.ts";
+import { lanzarAsync } from "../electron/cli/pa/async.ts";
+import { prologo, Salida } from "../electron/cli/pa/entorno.ts";
 import { encargosRemotos } from "../electron/cli/pa/traspaso.ts";
+import { crearOrquestador } from "../electron/orquestador.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
 
@@ -75,7 +80,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
   // El motor de mentira: el `/rpc` del socket local, como electron/remoto.ts.
   const carpeta = path.join(raiz, "local");
   mkdirSync(carpeta, { recursive: true });
-  const env: NodeJS.ProcessEnv = { ...process.env, HILOS_PA: pa.ruta, HILOS_LOCAL: carpeta, PA_JEFE: "lider-b" };
+  const env: NodeJS.ProcessEnv = { ...process.env, HILOS_PA: pa.ruta, HILOS_LOCAL: carpeta, HILOS_STATE: path.join(raiz, "hilos"), PA_JEFE: "lider-b" };
   const pedidos: { canal: string; args: unknown[]; cliente: unknown }[] = [];
   const motor = http.createServer((req, res) => {
     let t = "";
@@ -266,7 +271,9 @@ test("encargar_orquestador: llama al motor con el encargo completo y valida proy
   assert.equal(r.result.content[0].text, "encargo orq-1 encolado");
   assert.equal(pedidos.length, 1);
   assert.equal(pedidos[0]!.canal, "orquestador:encargar");
-  assert.deepEqual(pedidos[0]!.args[0], {
+  const { clave, ...encargo } = pedidos[0]!.args[0] as Record<string, unknown>;
+  assert.match(String(clave), /^orq-\d+-[0-9a-f]{8}$/);
+  assert.deepEqual(encargo, {
     proyecto: "demo", objetivo: "dejar lista la migración", restricciones: ["no tocar main", "sin push"], verificacion: "npm test",
     id: "20261120-101010-7", decision: "sí, adelante", lider_sid: SID,
   });
@@ -328,7 +335,9 @@ test("lanzar_worker con maquina: el encargo va al motor con el líder; con id si
   assert.match(r.result.content[0].text, new RegExp(`pc.*${CORR}`));
   assert.equal(llamadas.length, 1);
   assert.equal(llamadas[0]![0], "workers:entreMaquinas");
-  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { proyecto: "demo", tarea: "Ya tenés Chrome: seguí", jefe: { sid: SID }, modelo: "m1", seguir: CORR } }]);
+  const idPedido = (llamadas[0]![1][0] as { pedido: { id: string } }).pedido.id;
+  assert.match(idPedido, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { id: idPedido, proyecto: "demo", tarea: "Ya tenés Chrome: seguí", jefe: { sid: SID }, modelo: "m1", seguir: CORR } }]);
 
   const rechazo = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc", preset: "codigo" }), d, PRENDIDO)) as any;
   assert.equal(rechazo.result.isError, true, "con maquina sólo viajan tarea, modelo, effort e id");
@@ -353,7 +362,8 @@ test("lanzar_worker y estado_workers con maquina sin PA_JEFE_ID: toman el id de 
   const d = { pa: sinPa, motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), { ok: true, valor: { ...encargo, corrida: CORR } }) };
   const lanza = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, env)) as any;
   assert.notEqual(lanza.result.isError, true, lanza.result.content?.[0]?.text);
-  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { proyecto: "demo", tarea: "t", jefe: { sid: SID } } }]);
+  const idPedido = (llamadas[0]![1][0] as { pedido: { id: string } }).pedido.id;
+  assert.deepEqual(llamadas[0]![1], [{ op: "enviar", maquina: "pc", pedido: { id: idPedido, proyecto: "demo", tarea: "t", jefe: { sid: SID } } }]);
   await atender(llamada("estado_workers", { maquina: "pc" }), { pa: sinPa, motor: async (c: string, a: unknown[]) => (llamadas.push([c, a]), { ok: true, valor: [] }) }, env);
   assert.deepEqual(llamadas.at(-1)![1], [{ op: "encargos", jefe: SID }]);
 });
@@ -537,4 +547,217 @@ test("ninguna herramienta permite aprobar ni meter una clave o contraseña; pedi
   assert.doesNotMatch(sudoTodo, /aprob|clave|contrase|password/i);
   const sudo = HERRAMIENTAS.find((h) => h.name === "pedir_sudo")!;
   assert.equal((sudo.inputSchema as { additionalProperties?: boolean }).additionalProperties, false);
+});
+
+// ---------------------------------------------------------------- reintentar no crea dos cosas (tablero #3071)
+
+let nCaja = 0;
+const nuevasLlamadas = (ahora?: () => number) => llamadasEnDisco(path.join(raiz, `llamadas-${++nCaja}`), ahora);
+const LIDER = { PA_JEFE_ID: SID };
+/** Llama a una herramienta y devuelve el texto y si falló. */
+async function usar(d: Deps, name: string, arguments_: Record<string, unknown>, env: Record<string, string> = LIDER) {
+  const r = (await atender(llamada(name, arguments_), d, env)) as any;
+  return { texto: r.result.content[0].text as string, fallo: r.result.isError === true };
+}
+
+test("encargar_orquestador: la herramienta corta por tiempo, se reintenta y queda un solo encargo (socket y orquestador de verdad)", async () => {
+  const base = path.join(raiz, "corte-orq");
+  const local = path.join(base, "local");
+  mkdirSync(local, { recursive: true });
+  let soltar = () => {};
+  const modelo = new Promise<void>((r) => (soltar = r));
+  const lanzados: string[] = [];
+  const orq = crearOrquestador({
+    estadoDir: base,
+    carpetaProyecto: async () => base,
+    correrModelo: async (p) => (await modelo, `VEREDICTO: EJECUTAR\nRESUMEN: va\n\`\`\`json\n{"workers":[{"tarea":"${p.prompt.includes("otro objetivo") ? "B" : "A"}","tipo":"debug"}]}\n\`\`\``),
+    lanzarWorker: async (w) => (lanzados.push(w.tarea), `20261221-100000-${lanzados.length}`),
+  });
+  const env: NodeJS.ProcessEnv = { ...process.env, HILOS_LOCAL: local };
+  const motor = http.createServer((req, res) => {
+    let t = "";
+    req.on("data", (b) => (t += b));
+    req.on("end", () => {
+      const { canal, args } = JSON.parse(t);
+      assert.equal(canal, "orquestador:encargar");
+      void orq.encargar(args[0]).then((valor) => res.end(JSON.stringify({ ok: true, valor })), (e) => res.end(JSON.stringify({ ok: false, error: e.message })));
+    });
+  });
+  await new Promise<void>((r) => motor.listen(socketMotor(local, env), r));
+  const real = motorReal(env);
+  const d: Deps = { pa: sinPa, motor: (c, a) => real(c, a, 1500), llamadas: nuevasLlamadas() };
+  const X = { proyecto: "demo", objetivo: "arreglar el aviso" };
+  try {
+    const corte = await usar(d, "encargar_orquestador", X);
+    assert.equal(corte.fallo, true);
+    const id = /puede haber quedado creado con el id (orq-[\w-]+)/.exec(corte.texto)?.[1];
+    assert.ok(id, corte.texto);
+    assert.deepEqual(orq.listar().map((e) => e.id), [id], "el id del mensaje es el del encargo creado");
+
+    const reintento = await usar(d, "encargar_orquestador", X);
+    assert.equal(reintento.fallo, false, reintento.texto);
+    assert.match(reintento.texto, new RegExp(`${id} ya estaba creado y sigue trabajando`));
+    assert.equal(orq.listar().length, 1, "el reintento no crea otro");
+
+    const listo = new Promise<void>((r) => orq.alCambiar((l) => l.every((e) => e.estado === "listo") && r()));
+    soltar();
+    await listo;
+    const final = JSON.parse((await usar(d, "encargar_orquestador", X)).texto);
+    assert.deepEqual([final.id, final.estado, final.workers.length], [id, "listo", 1]);
+    assert.deepEqual(lanzados, ["A"], "un solo worker");
+
+    // Otro encargo es otro; y el mismo, pedido de nuevo después de haber recibido el resultado, también.
+    await usar(d, "encargar_orquestador", { ...X, objetivo: "otro objetivo" });
+    await usar(d, "encargar_orquestador", X);
+    assert.equal(new Set(orq.listar().map((e) => e.id)).size, 3);
+    assert.deepEqual(lanzados, ["A", "B", "A"]);
+  } finally {
+    motor.closeAllConnections();
+    motor.close();
+  }
+});
+
+/** Un `pa --async` que lanza de verdad (`lanzarAsync`) un hijo falso, sin TRAMA_WORKERS_REMOTOS; `corta` lo deja sin respuesta. */
+function paQueLanza() {
+  const base = path.join(raiz, `lanza-${++nCaja}`);
+  const dir = path.join(base, "estado", "demo");
+  mkdirSync(dir, { recursive: true });
+  const ids: string[] = [];
+  const modo = { corta: false, antes: false };
+  const pa: Deps["pa"] = async (args, _ms, extra) => {
+    if (modo.antes) return { rc: 1, out: "", err: "", corto: true };
+    let out = "";
+    const p = prologo([], { HOME: base, USERPROFILE: base, PATH: process.env.PATH, PA_STATE: path.join(base, "estado"), ...LIDER, ...extra }, { out: (s) => (out += s), err: (s) => (out += s) });
+    const hijo = `require("fs").writeFileSync(require("path").join(${JSON.stringify(dir)},process.env.PA_TS+".listo"),"rc=0\\n")`;
+    try {
+      ids.push(await lanzarAsync(p, { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: args, comando: [process.execPath, "-e", hijo, "--"] }));
+      return modo.corta ? { rc: 1, out: "", err: "", corto: true } : { rc: 0, out, err: "" };
+    } catch (e) {
+      if (!(e instanceof Salida)) throw e;
+      return { rc: e.codigo, out: "", err: out };
+    }
+  };
+  return { ids, modo, d: { pa, motor: async () => null, llamadas: nuevasLlamadas() } satisfies Deps };
+}
+
+test("lanzar_worker: siempre reserva el id; si corta por tiempo, el reintento no lanza dos y dice cuál es", async () => {
+  const { ids, modo, d } = paQueLanza();
+  const X = { proyecto: "demo", tarea: "arreglar el menú" };
+  modo.corta = true;
+  const corte = await usar(d, "lanzar_worker", X);
+  assert.equal(corte.fallo, true);
+  assert.equal(ids.length, 1);
+  assert.match(ids[0]!, /^\d{8}-\d{6}-\d{9}$/);
+  assert.match(corte.texto, new RegExp(`puede haber quedado lanzado con el id ${ids[0]}`));
+
+  modo.corta = false;
+  const reintento = await usar(d, "lanzar_worker", X);
+  assert.equal(reintento.fallo, false, reintento.texto);
+  assert.match(reintento.texto, new RegExp(`ya se había lanzado con el id ${ids[0]}; no lancé otro`));
+  assert.equal(ids.length, 1, "un solo worker");
+
+  // Otra tarea es otro worker, y la misma pedida a propósito (ya hubo respuesta), también.
+  const otra = await usar(d, "lanzar_worker", { ...X, tarea: "otra tarea" });
+  assert.match(otra.texto, new RegExp(`id: ${ids[1]}`));
+  await usar(d, "lanzar_worker", X);
+  assert.equal(new Set(ids).size, 3);
+});
+
+test("lanzar_worker: si cortó antes de que pa reclamara el id, el reintento lanza con ese mismo", async () => {
+  const { ids, modo, d } = paQueLanza();
+  modo.antes = true;
+  const corte = await usar(d, "lanzar_worker", { proyecto: "demo", tarea: "t" });
+  modo.antes = false;
+  const bien = await usar(d, "lanzar_worker", { proyecto: "demo", tarea: "t" });
+  assert.equal(bien.fallo, false, bien.texto);
+  assert.equal(ids.length, 1);
+  assert.ok(corte.texto.includes(ids[0]!));
+});
+
+test("lanzar_worker: si el cliente dejó de esperar (notifications/cancelled), repetir la llamada no lanza otro", async () => {
+  const { ids, d } = paQueLanza();
+  const entrada = new PassThrough();
+  const respuestas: any[] = [];
+  let pedida = () => {};
+  const enPa = new Promise<void>((r) => (pedida = r));
+  let seguir = () => {};
+  const cancelada = new Promise<void>((r) => (seguir = r));
+  const fin = servir(entrada, (l) => respuestas.push(JSON.parse(l)), { ...d, pa: async (...x) => (pedida(), await cancelada, d.pa(...x)) }, LIDER);
+  const X = { proyecto: "demo", tarea: "t" };
+  entrada.write(JSON.stringify({ ...llamada("lanzar_worker", X), id: 7 }) + "\n");
+  await enPa;
+  entrada.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 7 } }) + "\n");
+  entrada.end(JSON.stringify({ id: 8, method: "ping" }) + "\n");
+  while (!respuestas.length) await new Promise((r) => setImmediate(r)); // el ping: el aviso de cancelación ya se leyó
+  seguir();
+  await fin;
+  assert.equal(ids.length, 1);
+  assert.match((await usar(d, "lanzar_worker", X)).texto, new RegExp(`ya se había lanzado con el id ${ids[0]}`));
+  assert.equal(ids.length, 1);
+});
+
+test("paReal: le pasa el id reservado a pa y avisa si lo tuvo que cortar", async () => {
+  const ruta = path.join(raiz, "pa-lento.js");
+  // espera-justificada: el proceso de mentira se queda colgado hasta que paReal lo corta
+  writeFileSync(ruta, `#!${process.execPath}\nif (process.argv[2] === "colgado") setInterval(() => {}, 1000); else process.stdout.write(process.env.PA_ID_RESERVADO + " " + process.env.PA_TS);\n`);
+  chmodSync(ruta, 0o755);
+  const pa = paReal({ ...process.env, HILOS_PA: ruta, PA_TS: "de-otra-corrida" });
+  assert.deepEqual(await pa(["x"], 60_000, { PA_ID_RESERVADO: "id-1", PA_TS: undefined }), { rc: 0, out: "id-1 undefined", err: "" });
+  assert.equal((await pa(["colgado"], 300)).corto, true);
+});
+
+test("lanzar_worker con maquina: el reintento manda el mismo id de encargo; otra tarea, otro", async () => {
+  const pedidos: { id: string }[] = [];
+  let r: () => unknown = () => {
+    throw new SinRespuesta("el motor no contestó");
+  };
+  const d: Deps = { pa: sinPa, motor: async (_c, a) => (pedidos.push((a[0] as { pedido: { id: string } }).pedido), r()), llamadas: nuevasLlamadas() };
+  const X = { proyecto: "demo", tarea: "t", maquina: "pc" };
+  const corte = await usar(d, "lanzar_worker", X, PRENDIDO);
+  assert.equal(corte.fallo, true);
+  assert.ok(corte.texto.includes(`puede haber quedado creado en pc con el id ${pedidos[0]!.id}`), corte.texto);
+  // La otra máquina no confirmó todavía: sigue siendo el mismo encargo.
+  r = () => ({ ok: true, valor: { ...encargo, corrida: "" } });
+  assert.match((await usar(d, "lanzar_worker", X, PRENDIDO)).texto, /pendiente de confirmar \(encargo 9f1c2d3e/);
+  r = () => ({ ok: true, valor: encargo });
+  await usar(d, "lanzar_worker", X, PRENDIDO);
+  await usar(d, "lanzar_worker", { ...X, tarea: "otra" }, PRENDIDO);
+  assert.equal(new Set(pedidos.slice(0, 3).map((p) => p.id)).size, 1);
+  assert.notEqual(pedidos[3]!.id, pedidos[0]!.id);
+});
+
+test("mandar_mensaje y abrir_lider: el reintento lleva la misma clave y el motor hace una sola cosa", async () => {
+  const unaVez = porClaveUnica();
+  const hechos: string[] = [];
+  let corta = true;
+  const motor: Deps["motor"] = async (canal, a) => {
+    const r = await unaVez((a[0] as { clave: string }).clave, async () => (hechos.push(canal), { sid: SID, nombre: "lider-a" }));
+    if (corta) throw new SinRespuesta("el motor no contestó");
+    return r;
+  };
+  const d: Deps = { pa: sinPa, motor, llamadas: nuevasLlamadas() };
+  const pedidos = [["mandar_mensaje", { sid: SID, texto: "hola" }], ["abrir_lider", { proyecto: "demo", modelo: "m", mensaje: "hola" }]] as const;
+  for (const [n, x] of pedidos) assert.match((await usar(d, n, x)).texto, /puede haber quedado/);
+  corta = false;
+  for (const [n, x] of pedidos) assert.equal((await usar(d, n, x)).fallo, false);
+  assert.deepEqual(hechos, ["lider:encolarAgente", "lider:abrirAgente"]);
+  await usar(d, "mandar_mensaje", pedidos[0][1]);
+  assert.equal(hechos.length, 3, "con respuesta, repetir el mensaje es a propósito");
+});
+
+test("llamadas sin respuesta: se recuerdan entre procesos una hora; un error del motor no deja nada pendiente", async () => {
+  let ms = Date.now();
+  const carpeta = path.join(raiz, "llamadas-entre-procesos");
+  const una = llamadasEnDisco(carpeta, () => ms);
+  assert.deepEqual(una.clave("aa", () => "k1"), { clave: "k1", repetida: false });
+  assert.deepEqual(llamadasEnDisco(carpeta, () => ms).clave("aa", () => "k2"), { clave: "k1", repetida: true });
+  una.cerrar("aa", "otra");
+  assert.equal(una.clave("aa", () => "k2").clave, "k1", "sólo la cierra su clave");
+  ms += VIGENCIA_LLAMADA_MS;
+  assert.equal(una.clave("aa", () => "k3").clave, "k3");
+
+  const claves: unknown[] = [];
+  const d: Deps = { pa: sinPa, motor: async (_c, a) => (claves.push((a[0] as { clave: string }).clave), cerrado()), llamadas: una };
+  for (let i = 0; i < 2; i++) assert.match((await usar(d, "mandar_mensaje", { sid: SID, texto: "x" })).texto, /Trama no está abierta/);
+  assert.equal(new Set(claves).size, 2);
 });

@@ -7,6 +7,11 @@ import { avisoDeTexto, crearAvisosWorker, textoParaLider, type AvisoWorker } fro
 import { crearAvisosPendientes, type FilaHilo } from "../electron/avisos-pendientes.ts";
 import type { AvisoRemoto } from "../electron/workers-remotos.ts";
 import { crearCola } from "../electron/cola.ts";
+import { guardarResultadoRemoto } from "../electron/avisos-worker-disco.ts";
+import { recortarResultado } from "../electron/workers-remotos.ts";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const JEFE = "5a1f0c1d-0000-4000-8000-00000000c01a";
 const CORRIDA = "20261211-101500-123456789";
@@ -31,7 +36,7 @@ type Disco = { cola: string | null; avisos: string | null; falla?: boolean };
 type Lider = { proc: boolean };
 
 /** Trama arrancando: carga lo que haya en `disco`, como hace el main. */
-function arrancar(disco: Disco, lider: Lider, env: Record<string, string> = PRENDIDO) {
+function arrancar(disco: Disco, lider: Lider, env: Record<string, string> = PRENDIDO, resultados?: string) {
   const mandados: string[] = [];
   const emitidos: AvisoWorker[] = [];
   const timers: (() => void)[] = [];
@@ -43,6 +48,7 @@ function arrancar(disco: Disco, lider: Lider, env: Record<string, string> = PREN
       disco.avisos = j;
     },
     emitir: (a) => void emitidos.push(a),
+    ...(resultados ? { guardarResultado: (m, c, t) => guardarResultadoRemoto(resultados, m, c, t) } : {}),
     env,
     proceso: (sid) => (lider.proc && sid === JEFE ? { modelo: "claude-a", effort: "alto" } : null),
     puedeEnTurno: () => false,
@@ -216,4 +222,34 @@ test("en la máquina que ejecuta, un worker con jefe remoto no le avisa a un lí
     alLider.filter((a) => a.jefe_id),
     [],
   );
+});
+
+test("un resultado largo de otra máquina llega con RESULTADO y la ruta donde quedó entero; uno corto no deja archivo", async () => {
+  const carpeta = mkdtempSync(path.join(os.tmpdir(), "resultados-remotos-"));
+  try {
+    const t = arrancar({ cola: null, avisos: null }, { proc: true }, PRENDIDO, path.join(carpeta, "r"));
+    const largo = `RESULTADO: ${"palabra ".repeat(3000)}\nVERIFICACION: npm test\nDECISION: nada`;
+    const fin = (n: number, resultado: string): AvisoRemoto => ({ ...FALTA, clave: `c${n}:fin`, corrida: `c${n}`, tipo: "fin", resultado, falta: "" });
+    await t.avisos.importarRemotos("pc", [fin(1, largo), fin(2, "RESULTADO: listo.\nDECISION: nada"), fin(3, "terminé sin bloque")]);
+    await t.entregar();
+    const texto = t.mandados.join("\n");
+    assert.match(texto, /\(pc:c1\): terminó\.\n    RESULTADO: palabra/);
+    const ruta = path.join(carpeta, "r", "pc-c1.md");
+    assert.ok(texto.includes(`(recortado; entero: ${ruta})`), texto);
+    assert.equal(readFileSync(ruta, "utf8"), largo);
+    assert.match(texto, /\(pc:c2\): terminó\.\n    RESULTADO: listo\.\n    DECISION: nada\n-/);
+    assert.ok(texto.includes(`(sin bloque RESULTADO; lo que dejó: ${path.join(carpeta, "r", "pc-c3.md")})`), texto);
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+});
+
+test("lo que viaja desde la otra máquina conserva el encabezado RESULTADO y el final, aunque no entre", () => {
+  const bloque = "RESULTADO: listo.\nDECISION: nada";
+  assert.equal(recortarResultado(bloque, "c1", 100), bloque);
+  assert.equal(recortarResultado(`${"charla\n".repeat(50)}${bloque}`, "c1", 100), bloque, "se va lo de antes del bloque");
+  const r = recortarResultado(`RESULTADO: ${"x".repeat(2000)}\nFALTA: la clave.`, "c1", 500);
+  assert.equal(r.length, 500);
+  assert.match(r, /^RESULTADO: x+\n\[…recortado; entero en la máquina que lo corrió: `pa --hilo c1 -n 2 --tope 0`…\]\nx+\nFALTA: la clave\.$/);
+  assert.equal(recortarResultado("y".repeat(900), "c1", 500).length, 500, "sin bloque también entra");
 });

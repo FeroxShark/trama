@@ -104,12 +104,25 @@ const EFFORT = /^(low|medium|high|xhigh|max)$/;
 const CAMPOS = new Set(["id", "proyecto", "tarea", "jefe", "modelo", "effort", "leer", "seguir"]);
 /** Un argumento de la línea de comandos tiene tope (128 KB en Linux). */
 const TOPE_TAREA = 100_000;
-/** Del resultado viaja el final, donde está el bloque del worker. */
+/** Lo más que viaja del resultado (`recortarResultado`). */
 const TOPE_RESULTADO = 32_000;
 /** Recién lanzado puede no tener todavía ni `.pid`: antes de esto no se declara el corte. */
 const GRACIA_MS = 60_000;
 /** Sin latido hace esto (como `pa --hilos`): colgado. */
 const COLGADO_S = 600;
+
+/**
+ * El resultado que viaja en el aviso: si no entra, sale lo de antes del bloque y queda desde su RESULTADO; si el bloque solo tampoco
+ * entra, su principio y su final (ahí van FALTA y DECISION), y en el medio dice dónde está entero.
+ */
+export function recortarResultado(texto: string, corrida: string, tope = TOPE_RESULTADO): string {
+  if (texto.length <= tope) return texto;
+  const bloque = texto.slice(Math.max(0, texto.search(/^[ \t]*\**RESULTADO\**:/m)));
+  if (bloque.length <= tope) return bloque;
+  const nota = `\n[…recortado; entero en la máquina que lo corrió: \`pa --hilo ${corrida} -n 2 --tope 0\`…]\n`;
+  const cabeza = Math.floor((tope - nota.length) / 2);
+  return bloque.slice(0, cabeza) + nota + bloque.slice(-(tope - nota.length - cabeza));
+}
 
 /** Valida y copia el encargo; `null` si algo no es lo esperado. */
 function validar(x: unknown): PedidoRemoto | null {
@@ -245,7 +258,7 @@ export function pedidosRemotos(o: OpcionesPedidos = {}) {
         if (cancelo) x.estado = "cancelado";
         const falta = !cancelo && faltaParaLider(cierre.resultado, x.pedido.jefe.sid) ? faltaDe(cierre.resultado, true) : "";
         const tipo = cancelo ? "cancelado" : falta ? "falta" : cierre.rc ? "falla" : "fin";
-        avisar(x, `${x.corrida}:${tipo}`, { tipo, rc: cierre.rc, motivo: cierre.motivo, falta, resultado: cierre.resultado.slice(-TOPE_RESULTADO) });
+        avisar(x, `${x.corrida}:${tipo}`, { tipo, rc: cierre.rc, motivo: cierre.motivo, falta, resultado: recortarResultado(cierre.resultado, x.corrida) });
       } else if (corre) {
         x.estado = enCola ? "en-cola" : "corriendo";
         x.despachado = true;

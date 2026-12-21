@@ -16,9 +16,8 @@
 // Sin Electron, sin disco propio ni reloj: lo de afuera se inyecta. Lo prueba tests/avisos-pendientes.test.ts.
 
 import { anotar as anotarSalud } from "./salud-eventos.ts";
-import { avisoDeRemoto, compactarResultado, jefeLocal, motivoDe, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
+import { avisoDeRemoto, jefeLocal, motivoDe, resultadoEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
-import { decisionParaLiderDe } from "./cli/pa/decision-bloque.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
@@ -53,6 +52,8 @@ export type Deps = {
   confirmar?: (json: string) => Promise<void>;
   /** La notificación de la ventana por un aviso de otra máquina recién importado. */
   emitir?: (a: AvisoWorker) => void;
+  /** Guarda acá el resultado de un worker de otra máquina que no entra en el aviso y devuelve la ruta; `null` si no pudo. */
+  guardarResultado?: (maquina: string, corrida: string, texto: string) => string | null;
   /** De dónde sale la capacidad de workers en otra máquina (apagada sin `TRAMA_WORKERS_REMOTOS=1`). */
   env?: Env;
   /** El modelo y el esfuerzo del líder de la app con proceso, o `null` si no tiene (no se lo despierta por un aviso). */
@@ -205,6 +206,11 @@ export function crearAvisosPendientes(d: Deps) {
       presentes.add(a.clave);
       if (a.clave in remotos) continue;
       remotos[a.clave] = t;
+      // Acá no hay `pa --hilo` de esa corrida: si no entra entero, el líder lo lee de un archivo.
+      if (a.tipo === "fin" && r.resultado && (a.recortado || !a.resumen)) {
+        const entero = d.guardarResultado?.(maquina, r.corrida, r.resultado);
+        if (entero) a.entero = entero;
+      }
       for (const e of entradas)
         if (e.worker === a.id && e.estado === "pendiente" && OPERATIVO.test(e.clave)) {
           e.estado = "descartado";
@@ -379,9 +385,6 @@ export function crearAvisosPendientes(d: Deps) {
         if (h.estado === "murio" && (await d.procesoVivo?.(h).catch(() => false))) continue;
         const detalle = motivoDe(h.resultado ?? "");
         const raw = h.estado === "murio" ? "" : await d.leerResultado?.(h).catch(() => "") ?? "";
-        const resumen = raw ? compactarResultado(raw) : { texto: "", recortado: false };
-        const dl = raw ? decisionParaLiderDe(raw) : { paraLider: false, texto: "", esNada: false };
-        const conDecision = h.estado === "decision" || dl.paraLider;
         const a: AvisoWorker = {
           tipo: h.estado === "murio" ? "falla" : "fin",
           clave: `${h.id}:${h.estado === "murio" ? "falla" : "fin"}`,
@@ -392,11 +395,10 @@ export function crearAvisosPendientes(d: Deps) {
           jefe_id: jefe,
           jefe: h.jefe ?? null,
           motivo: h.estado === "murio" ? detalle : "",
-          ...(conDecision ? { decision: true } : {}),
-          ...(dl.paraLider ? { decisionLider: true, ...(dl.texto ? { decisionTexto: dl.texto } : {}) } : {}),
+          ...(h.estado === "decision" ? { decision: true } : {}),
           ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
           ...(h.sin_arrancar ? { sinArrancar: true } : {}),
-          ...(resumen.texto ? { resumen: resumen.texto, ...(resumen.recortado ? { recortado: true } : {}) } : {}),
+          ...resultadoEnAviso(raw),
           ts: ahora(),
         };
         registrar(a);

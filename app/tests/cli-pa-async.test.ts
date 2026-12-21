@@ -10,7 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { tomar } from "../electron/cli/base/lock.ts";
 import { opcionesIniciales, parsearOpciones, topeDeTurnos } from "../electron/cli/pa/opciones.ts";
-import { argsHijo, cmdEsperar, cmdEsperarTodos, lanzarAsync, OTRA_ESPERA } from "../electron/cli/pa/async.ts";
+import { argsHijo, cmdEsperar, cmdEsperarTodos, ENV_ID_RESERVADO, ID_RECLAMADO, lanzarAsync, OTRA_ESPERA } from "../electron/cli/pa/async.ts";
 import { comparadorGlob, idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo, Salida, type Pa } from "../electron/cli/pa/entorno.ts";
 import { matarArbolPa, ORDEN_PARAR, pidsDelSid } from "../electron/cli/pa/matar.ts";
@@ -251,4 +251,18 @@ test("esperar --id debajo de --esperar-todos: la que ya cobró otra espera sale 
   assert.equal(rc, 4);
   assert.match(out(), /══ proy \(corrida T3\) ══\n— corrida T3 · rc=4\n\n— 1 corrida\(s\) cobradas \(1 ya las había entregado otra espera\) · rc=4\n$/);
   assert.match(err(), /pa: esperando 2 corrida\(s\)…/);
+});
+
+test("lanzarAsync: un id reservado con jefe local anda sin TRAMA_WORKERS_REMOTOS, y repetido no lanza otro hijo", async () => {
+  const id = "20261221-120000-123456789";
+  const { pa, raiz } = armar({ PA_JEFE: "jefe-1", PA_JEFE_ID: "id-1", [ENV_ID_RESERVADO]: id });
+  const dir = path.join(pa.state, "demo");
+  mkdirSync(dir, { recursive: true });
+  const cuenta = path.join(raiz, "hijos");
+  const cuerpo = `const fs=require("fs");fs.appendFileSync(${JSON.stringify(cuenta)},(process.env.PA_ID_RESERVADO??"-")+"\\n");fs.writeFileSync(require("path").join(${JSON.stringify(dir)},process.env.PA_TS+".listo"),"rc=0\\n");`;
+  const pedido = { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: [], comando: hijoFalso(cuerpo) };
+  assert.equal(await lanzarAsync(pa, pedido), id);
+  assert.equal(readFileSync(path.join(dir, `${id}.jefe`), "utf8"), "jefe=jefe-1\njefe_id=id-1\n", "sigue siendo una corrida local");
+  await assert.rejects(lanzarAsync(pa, pedido), (e: unknown) => e instanceof Salida && e.codigo === ID_RECLAMADO);
+  assert.equal(readFileSync(cuenta, "utf8"), "-\n", "un solo hijo, y no hereda el id reservado");
 });
