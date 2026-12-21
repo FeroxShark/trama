@@ -489,9 +489,9 @@ test("pedir_sudo: un líder manda a sudo:pedir el JSON correcto, con 15 min de e
     pa: async () => ({ rc: 0, out: "", err: "" }),
     motor: async (c: string, a: unknown[], ms?: number) => {
       canal = c;
-      pedido = JSON.parse((a as string[])[0]);
+      pedido = (a as unknown[])[0];
       espera = ms ?? 0;
-      return { estado: "aprobado", comando: "apt-get update -y", editado: true, codigo: 0, salida: "x".repeat(9000) };
+      return { estado: "ejecutado", comando: "apt-get update -y", editado: true, codigo: 0, salida: "x".repeat(9000) };
     },
   };
   const r = (await atender({ id: 3, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" } } }, d, { PA_JEFE_ID: SID })) as any;
@@ -499,15 +499,18 @@ test("pedir_sudo: un líder manda a sudo:pedir el JSON correcto, con 15 min de e
   assert.deepEqual(pedido, { lider: SID, comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" });
   assert.equal(espera, 15 * 60_000);
   const texto = r.result.content[0].text as string;
-  assert.match(texto, /^estado: aprobado\ncomando: apt-get update -y \(Ferox lo editó\)\ncódigo: 0\nsalida:\n/);
+  assert.match(texto, /^estado: ejecutado\ncomando: apt-get update -y \(el dueño lo editó\)\ncódigo: 0\nsalida:\n/);
   assert.ok(texto.includes("x".repeat(8000)) && !texto.includes("x".repeat(8001)));
   assert.match(texto, /salida recortada/);
 });
 
 test("pedir_sudo: rechazado sin código ni salida dice el estado; datos malos no llegan al motor", async () => {
-  const rechazo = { motor: async () => ({ estado: "rechazado", comando: "rm -rf /", editado: false, codigo: null }), pa: async () => ({ rc: 0, out: "", err: "" }) };
+  const rechazo = { motor: async () => ({ estado: "rechazado" }), pa: async () => ({ rc: 0, out: "", err: "" }) };
   const bien = (await atender({ id: 4, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "rm -rf /", motivo: "x", maquina: "local" } } }, rechazo, { PA_JEFE_ID: SID })) as any;
-  assert.equal(bien.result.content[0].text, "estado: rechazado\ncomando: rm -rf /\ncódigo: ninguno");
+  assert.equal(bien.result.content[0].text, "estado: rechazado\ncomando: rm -rf /");
+  const bloqueo = { motor: async () => ({ estado: "bloqueado", motivo: "comando destructivo" }), pa: async () => ({ rc: 0, out: "", err: "" }) };
+  const trabado = (await atender({ id: 6, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "rm -rf /", motivo: "x", maquina: "local" } } }, bloqueo, { PA_JEFE_ID: SID })) as any;
+  assert.equal(trabado.result.content[0].text, "estado: bloqueado\ncomando: rm -rf /\nmotivo: comando destructivo");
   let llamados = 0;
   const cuenta = { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async () => (llamados++, null) };
   const malos = [

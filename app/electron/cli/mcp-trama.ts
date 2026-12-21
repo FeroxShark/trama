@@ -26,7 +26,7 @@ export type Deps = {
   /** ¿Algún proceso de arriba es un worker de pa? (para un motor que no le pasa el entorno al MCP). */
   ancestroWorker?(): boolean;
   pa(args: string[], ms: number): Promise<{ rc: number; out: string; err: string }>;
-  /** `ms`: tope de espera de esta llamada (por defecto 15 s); `pedir_sudo` lo sube porque Ferox tarda en contestar. */
+  /** `ms`: tope de espera de esta llamada (por defecto 15 s); `pedir_sudo` lo sube porque el dueño tarda en contestar. */
   motor(canal: string, args: unknown[], ms?: number): Promise<unknown>;
 };
 
@@ -118,12 +118,12 @@ const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADVISOR = /^(haiku|sonnet|opus|fable)$/;
 /** Las máquinas donde `pedir_sudo` puede correr el comando. */
 const MAQUINAS_SUDO = ["local", "laptop", "servidor"];
-/** Lo que Ferox tarda en contestar un pedido de sudo: hasta 15 min. */
+/** Lo que tarda el dueño en contestar un pedido de sudo: hasta 15 min. */
 const SUDO_ESPERA_MS = 15 * 60_000;
 /** Tope de la salida que vuelve al modelo. */
 const TOPE_SALIDA_SUDO = 8000;
-/** Lo que Trama devuelve de `sudo:pedir` (ResultadoSudo). */
-type ResultadoSudo = { estado: string; comando?: string; editado?: boolean; salida?: string; codigo?: number | null };
+/** Lo que Trama devuelve de `sudo:pedir`: estado ejecutado | rechazado | vencido | bloqueado (con motivo) | error (con motivo). */
+type ResultadoSudo = { estado: string; comando?: string; editado?: boolean; salida?: string; codigo?: number | null; motivo?: string };
 
 export const HERRAMIENTAS = [
   {
@@ -276,7 +276,7 @@ export const HERRAMIENTAS = [
   {
     name: "pedir_sudo",
     description:
-      "Pide a Ferox correr un comando con sudo en una máquina (local, laptop o servidor). Lo ve en Trama, puede editarlo antes de correrlo, y el resultado vuelve acá. Pedilo sólo si la tarea de verdad necesita sudo. Necesita Trama abierta.",
+      "Pide al dueño correr un comando con sudo en una máquina (local, laptop o servidor). Lo ve en Trama, puede editarlo antes de correrlo, y el resultado vuelve acá. Pedilo sólo si la tarea de verdad necesita sudo. Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
@@ -593,15 +593,17 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!comando) falla("falta el comando");
     if (!motivo || /[\r\n]/.test(motivo)) falla("falta el motivo, en una sola línea");
     if (!MAQUINAS_SUDO.includes(maquina)) falla("maquina inválida: tiene que ser local, laptop o servidor");
-    const r = (await d.motor("sudo:pedir", [JSON.stringify({ lider: sid, comando, motivo, maquina })], SUDO_ESPERA_MS)) as ResultadoSudo | null;
+    const r = (await d.motor("sudo:pedir", [{ lider: sid, comando, motivo, maquina }], SUDO_ESPERA_MS)) as ResultadoSudo | null;
     if (!r || typeof r.estado !== "string") return falla("Trama no devolvió el resultado del pedido de sudo");
     const final = typeof r.comando === "string" ? r.comando : comando;
     const salida = typeof r.salida === "string" ? r.salida : "";
     const recorte = salida.length > TOPE_SALIDA_SUDO ? `${salida.slice(0, TOPE_SALIDA_SUDO)}\n…(salida recortada)` : salida;
+    const motivoRes = typeof r.motivo === "string" ? r.motivo.trim() : "";
     return [
       `estado: ${r.estado}`,
-      `comando: ${final}${r.editado === true ? " (Ferox lo editó)" : ""}`,
-      `código: ${r.codigo ?? "ninguno"}`,
+      `comando: ${final}${r.editado === true ? " (el dueño lo editó)" : ""}`,
+      ...(typeof r.codigo === "number" ? [`código: ${r.codigo}`] : []),
+      ...(motivoRes ? [`motivo: ${motivoRes}`] : []),
       ...(recorte ? [`salida:\n${recorte}`] : []),
     ].join("\n");
   }
