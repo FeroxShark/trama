@@ -1251,7 +1251,7 @@
     align-content: center;
     grid-auto-flow: row;
     gap: var(--esp-0-5);
-    padding: var(--esp-1) 0 var(--esp-1-5);
+    padding: calc((var(--esp-1) + var(--esp-1-5)) / 2) 0;
   }
   .riel[data-marco] .pie .pie-etq {
     display: block;

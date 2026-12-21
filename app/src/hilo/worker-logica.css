@@ -167,7 +167,7 @@
 .wk-portada {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--esp-4);
 }
 .wk-reloj {
@@ -202,7 +202,8 @@
 .wk-frase {
   min-width: 0;
   flex: 1;
-  padding-top: var(--esp-0-5);
+  /* El título (lo que mide una pastilla) va al medio de la cifra grande del reloj, que mide 1.05 de su letra. */
+  padding-top: calc((var(--cifra-1) * 1.05 - var(--alto-chip)) / 2);
 }
 .wk-frase-t {
   display: flex;

@@ -35,7 +35,7 @@ const EXPLICADOS = [
   { sel: /div\.mc-prov/, porque: "título de grupo: más cerca de su lista que de la de arriba" },
   { sel: /lp-abrir|lp-chat|cal-wbtn/, tipo: "caja-v", porque: "dos renglones de distinto tamaño: el aire es igual, el interlineado de cada uno no (1,2 px)" },
   { sel: /cp-w-btn/, tipo: "texto", porque: "dos columnas de dos pisos (nombre y estado, cifra y barra), cada una al medio de la fila" },
-  { sel: /div\.wk-portada/, tipo: "texto", porque: "el reloj y el título comparten la línea de base; lo demás es el segundo renglón de cada uno" },
+  { sel: /div\.wk-portada/, tipo: "texto", porque: "son dos columnas: el reloj y el título comparten el medio; el segundo renglón de cada una sigue el suyo" },
   { sel: /div\.cel-estado »/, tipo: "ícono", porque: "el ícono va al medio de la tarjeta; arriba hay una pastilla, más alta que su letra" },
   { sel: /footer\.pie/, tipo: "fila", porque: "el botón de Privado lleva un renglón más («te espera»); los íconos quedan a la misma altura" },
   { sel: /span\.dw/, tipo: "ícono", porque: "con el motivo de la cola (tercer renglón) el ícono sigue flanqueando los dos primeros" },
@@ -301,7 +301,14 @@ if (!elegidos.length) {
 
 const tmp = mkdtempSync(path.join(tmpdir(), "trama-centrado-"));
 const guion = path.join(tmp, "medidor.js");
-writeFileSync(guion, `(${medidor})(${TOL})`);
+// Se mide lo que queda quieto: con las letras cargadas y las entradas terminadas (lo que gira sin fin sigue).
+writeFileSync(
+  guion,
+  `document.fonts.ready.then(() => {
+    for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) try { a.finish(); } catch {}
+    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r((${medidor})(${TOL})))));
+  })`,
+);
 const correr = (caso) =>
   new Promise((listo) => {
     const dir = path.join(tmp, caso.nombre);
