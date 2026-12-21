@@ -17,7 +17,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 const PROY = "proyecto-demo";
 const SLUG = "tarea-demo";
 const HAIKU = "claude-haiku-5-5";
-const SONNET = "claude-sonnet-5-5";
+const SONNET = "claude-sonnet-5-6";
 const MODELOS = path.join(tmp, "modelos.json");
 writeFileSync(MODELOS, "{}\n");
 

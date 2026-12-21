@@ -3,7 +3,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { claudeActual } from "../electron/claude-actual.ts";
@@ -52,6 +52,13 @@ test("el advisor sigue igual con un líder 5.6", () => {
   assert.equal(asesorDe("claude-opus-5-6", { opus: "fable" }), "fable");
 });
 
+/** La foto del repo sin los 5.6: así era antes de que Artificial Analysis los midiera (la de hoy ya los trae). */
+const FOTO_SIN_56 = path.join(tmp, "foto-sin-56.json");
+{
+  const foto = JSON.parse(readFileSync(path.join(RAIZ, "motor", "datos", "aa-foto.json"), "utf8")) as { modelos: { slug: string }[] };
+  writeFileSync(FOTO_SIN_56, JSON.stringify({ ...foto, modelos: foto.modelos.filter((m) => !/^claude-(opus|sonnet)-5-6/.test(m.slug)) }));
+}
+
 function reparto(args: string[], env: Record<string, string> = {}): any {
   const cupos = path.join(tmp, "cupos.json");
   writeFileSync(cupos, JSON.stringify({ leido: "2026-12-21T12:00:00Z", suscripciones: [{ id: "claude", nombre: "Claude", ventanas: [] }] }));
@@ -59,7 +66,7 @@ function reparto(args: string[], env: Record<string, string> = {}): any {
     encoding: "utf8",
     env: {
       ...process.env, HOME: tmp, PA_STATE: path.join(tmp, "estado"), REPARTO_STATE: path.join(tmp, "estado"), TRAMA_MODELOS: path.join(tmp, "no.json"),
-      REPARTO_CUPOS_FIJOS: cupos, REPARTO_AA: path.join(tmp, "no-aa.json"), REPARTO_AA_FOTO: path.join(RAIZ, "motor", "datos", "aa-foto.json"),
+      REPARTO_CUPOS_FIJOS: cupos, REPARTO_AA: path.join(tmp, "no-aa.json"), REPARTO_AA_FOTO: FOTO_SIN_56,
       REPARTO_AGY: "0", REPARTO_CODEX: "0", REPARTO_DSH: "0", REPARTO_OPENCODE: "0", ...env,
     },
   });

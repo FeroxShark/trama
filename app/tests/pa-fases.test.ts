@@ -305,16 +305,16 @@ test("pa <p> --rubrica: lanza con el modelo/effort de la fila y anota rub_* en m
   const r = pa(["demo", "--sin-jefe", "--rubrica", resp, "haceme algo"]);
   assert.equal(r.rc, 0, r.err);
   let fila = medicion().at(-1)!;
-  assert.equal(fila.modelo, "claude-sonnet-5-5");
+  assert.equal(fila.modelo, "claude-sonnet-5-6");
   assert.equal(fila.effort, "high");
   assert.equal(fila.rub_fila, "5");
-  assert.equal(fila.rub_modelo, "claude-sonnet-5-5");
+  assert.equal(fila.rub_modelo, "claude-sonnet-5-6");
   assert.match(fila.rubrica ?? "", /A=chico B=decidir/);
   const gana = pa(["demo", "--sin-jefe", "--rubrica", resp, "-m", "claude-haiku-5-5", "otra"]);
   assert.equal(gana.rc, 0, gana.err);
   fila = medicion().at(-1)!;
   assert.equal(fila.modelo, "claude-haiku-5-5", "el -m del jefe gana");
-  assert.equal(fila.rub_modelo, "claude-sonnet-5-5", "pero la rúbrica anota lo que estimó");
+  assert.equal(fila.rub_modelo, "claude-sonnet-5-6", "pero la rúbrica anota lo que estimó");
   const antes = medicion().length;
   const no = pa(["demo", "--sin-jefe", "--rubrica", "A=9 B=ejecutar C=completo D=bajo E=si", "x"]);
   assert.equal(no.rc, 3, no.err);
@@ -365,9 +365,9 @@ test("pa --rubrica v2 punto 2: C=ninguno va primero: sale fila 2 aunque el tama�
 
 test("pa --rubrica v2 punto 3: 1b (grande indivisible, I=si) da Sonnet high, Opus medium con D=alto; sin I es la fila 1", () => {
   const b = rub("A=grande B=ejecutar C=completo D=bajo E=si I=si");
-  assert.deepEqual([b.rc, b.j.fila, b.j.modelo, b.j.effort, b.j.lanza], [0, "1b", "claude-sonnet-5-5", "high", true]);
+  assert.deepEqual([b.rc, b.j.fila, b.j.modelo, b.j.effort, b.j.lanza], [0, "1b", "claude-sonnet-5-6", "high", true]);
   const ba = rub("A=grande B=ejecutar C=parcial D=alto E=si I=si");
-  assert.deepEqual([ba.j.fila, ba.j.modelo, ba.j.effort], ["1b", "claude-opus-5-5", "medium"]);
+  assert.deepEqual([ba.j.fila, ba.j.modelo, ba.j.effort], ["1b", "claude-opus-5-6", "medium"]);
   const sinI = rub("A=grande B=ejecutar C=completo D=bajo E=si");
   assert.deepEqual([sinI.rc, sinI.j.fila, sinI.j.lanza], [3, 1, false]);
 });
@@ -387,9 +387,9 @@ test("pa --rubrica v2 punto 4: una 1b que compactó (K=si) no vuelve a partir: e
 
 test("pa --rubrica v2 punto 5: E=no da 3b (Sonnet high) con D=bajo y 3a (Opus medium) con D=alto", () => {
   const b = rub("A=chico B=ejecutar C=completo D=bajo E=no");
-  assert.deepEqual([b.j.fila, b.j.modelo, b.j.effort], ["3b", "claude-sonnet-5-5", "high"]);
+  assert.deepEqual([b.j.fila, b.j.modelo, b.j.effort], ["3b", "claude-sonnet-5-6", "high"]);
   const a = rub("A=chico B=ejecutar C=completo D=alto E=no");
-  assert.deepEqual([a.j.fila, a.j.modelo, a.j.effort], ["3a", "claude-opus-5-5", "medium"]);
+  assert.deepEqual([a.j.fila, a.j.modelo, a.j.effort], ["3a", "claude-opus-5-6", "medium"]);
 });
 
 test("pa --rubrica v2 punto 6: nunca devuelve un modelo o effort que modelos.json apagó (exit 98); pa <p> tampoco lanza", () => {
@@ -403,7 +403,7 @@ test("pa --rubrica v2 punto 6: nunca devuelve un modelo o effort que modelos.jso
   assert.equal(ef.rc, 98);
   assert.match(ef.err, /apagado/);
   const ok = rub("A=chico B=ejecutar C=completo D=alto E=no", con); // fila 3a: opus medium, permitido
-  assert.deepEqual([ok.rc, ok.j.fila, ok.j.modelo], [0, "3a", "claude-opus-5-5"]);
+  assert.deepEqual([ok.rc, ok.j.fila, ok.j.modelo], [0, "3a", "claude-opus-5-6"]);
   limpiar();
   const medPath = path.join(estado, "medicion.tsv");
   const antes = existsSync(medPath) ? medicion().length : 0;

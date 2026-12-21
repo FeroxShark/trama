@@ -135,15 +135,18 @@ test("un fallo no pisa la caché de antes; 429 espera lo que pide Retry-After y 
   assert.equal((await refrescarAA(KEY, { ...deps, forzar: true })).ok, true, "el botón salta la espera");
 });
 
-test("servidor falso por HTTP: 5 páginas (93 modelos con índice, Helium y costo por tarea), 401 sin key, 429 con Retry-After", async () => {
+test("servidor falso por HTTP: 5 páginas (los modelos de la foto, con índice, Helium y costo por tarea), 401 sin key, 429 con Retry-After", async () => {
   const foto = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", "motor", "datos", "aa-foto.json"), "utf8")) as {
     indice?: number;
     modelos: { name: string; slug: string; creator?: string; intelligence: number; cost?: number }[];
   };
-  assert.equal(foto.modelos.length, 93);
-  // Repartimos los 93 modelos reales en 5 páginas con la forma exacta de `/api/v2/language/models/free` (más ítems sin índice y un repetido).
+  // La foto cambia con cada versión: la cuenta sale de ella.
+  const total = foto.modelos.length;
+  const porPagina = Math.ceil(total / 5);
+  assert.ok(total >= 93, `la foto quedó corta: ${total}`);
+  // Repartimos los modelos reales en 5 páginas con la forma exacta de `/api/v2/language/models/free` (más ítems sin índice y un repetido).
   const paginas = [0, 1, 2, 3, 4].map((p) => {
-    const slice = foto.modelos.slice(p * 19, (p + 1) * 19).map((m) => ({
+    const slice = foto.modelos.slice(p * porPagina, (p + 1) * porPagina).map((m) => ({
       name: m.name,
       slug: m.slug,
       model_creator: { name: m.creator ?? "x" },
@@ -171,13 +174,13 @@ test("servidor falso por HTTP: 5 páginas (93 modelos con índice, Helium y cost
   try {
     const r = ruta();
     const bien = await refrescarAA(KEY, { baseUrl, ruta: r, espera: { hasta: 0 } });
-    assert.deepEqual(bien.ok && bien.modelos, 93);
+    assert.deepEqual(bien.ok && bien.modelos, total);
     assert.deepEqual(pedidos.map((p) => p.url), [1, 2, 3, 4, 5].map((n) => `${RUTA_AA}?page=${n}`));
     assert.ok(pedidos.every((p) => p.key === KEY));
     const c = await leerCacheAA(r);
     assert.equal(c?.version, VERSION_CACHE_AA);
     assert.equal(c?.indice, 5.1);
-    assert.equal(c?.modelos.length, 93);
+    assert.equal(c?.modelos.length, total);
     const porSlug = Object.fromEntries(c!.modelos.map((m) => [m.slug, m]));
     assert.deepEqual([porSlug["gemini-helium"]?.intelligence, porSlug["gemini-helium"]?.cost], [55, 3.8]);
     assert.deepEqual([porSlug["gemini-helium-high"]?.intelligence, porSlug["gemini-helium-high"]?.cost], [50, 2.28]);
@@ -187,7 +190,7 @@ test("servidor falso por HTTP: 5 páginas (93 modelos con índice, Helium y cost
     modo = "fallo3";
     const fallo = await refrescarAA(KEY, { baseUrl, ruta: r, forzar: true, espera: { hasta: 0 } });
     assert.equal(fallo.ok, false);
-    assert.equal((await leerCacheAA(r))?.modelos.length, 93, "la caché buena sigue entera tras fallar en página 3");
+    assert.equal((await leerCacheAA(r))?.modelos.length, total, "la caché buena sigue entera tras fallar en página 3");
     assert.deepEqual(await refrescarAA("otra", { baseUrl, ruta: ruta(), forzar: true, espera: { hasta: 0 } }), { ok: false, tipo: "clave" });
     modo = "limite";
     assert.deepEqual(await refrescarAA(KEY, { baseUrl, ruta: ruta(), forzar: true, espera: { hasta: 0 } }), { ok: false, tipo: "limite", reintentarS: 90 });
