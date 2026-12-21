@@ -9,8 +9,8 @@
 // del chat es siempre un mensaje: la interfaz nunca lo toma como respuesta (antes contestaba la primera y se guardaba una que nadie dio). Quien
 // decide es el líder que preguntó: recibe el mensaje con la lista de lo que sigue abierto y, si contesta alguna, la da por contestada citando las
 // palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
-import { createContext, Fragment, useContext, memo, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
+import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
 import type { Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
@@ -18,10 +18,11 @@ import { fuenteTablero } from "../datos/fuenteTablero";
 import { desdeItem, sumarAlBorrador } from "../datos/pendientes";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, mandaSola, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, type Pedido } from "./vivo";
@@ -159,52 +160,91 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       .finally(() => marcar(t.clave, false));
   };
 
+  const [seleccion, setSeleccion] = useState<string | null>(null);
+  const [cambio, setCambio] = useState(false);
+  const nodos = useRef(new Map<string, HTMLDivElement>());
+  const total = abiertas.length;
+  // Captura estática `lider-preguntas` con `HILOS_VARIANTE=tres`: muestra la 2.ª de 3 (con ‹ y › habilitadas).
+  const capturaSegunda = MODO.captura === "lider-preguntas" && MODO.variante === "tres" && !MODO.interactivo;
+  const actual = seleccion === null && capturaSegunda && total >= 2 ? 1 : indicePregunta(abiertas, seleccion);
+  const mover = (paso: -1 | 1) => {
+    if (total < 2 || actual < 0) return;
+    const actualClave = abiertas[actual].clave;
+    const nueva = moverPregunta(abiertas, actualClave, paso);
+    if (!nueva || nueva === actualClave) return;
+    setCambio(true);
+    setSeleccion(nueva);
+  };
+  const verActual = () => {
+    if (actual < 0) return;
+    const lugar = posiciones.get(abiertas[actual].clave) ?? "final";
+    requestAnimationFrame(() => {
+      const nodo = nodos.current.get(lugar);
+      nodo?.scrollIntoView({ block: "center" });
+      nodo?.focus({ preventScroll: true });
+    });
+  };
+  useEffect(() => {
+    if (total < 2 || actual < 0) return;
+    const alTecla = (ev: globalThis.KeyboardEvent) => {
+      const paso = pasoPorTeclaPregunta(ev);
+      if (!paso) return;
+      const el = ev.target as HTMLElement | null;
+      if (el?.closest?.('dialog[open], [role="dialog"], .bm-fondo')) return;
+      ev.preventDefault();
+      const actualClave = abiertas[actual].clave;
+      const nueva = moverPregunta(abiertas, actualClave, paso);
+      if (!nueva || nueva === actualClave) return;
+      setCambio(true);
+      setSeleccion(nueva);
+    };
+    document.addEventListener("keydown", alTecla);
+    return () => document.removeEventListener("keydown", alTecla);
+  }, [total, abiertas, actual]);
+
   const tarjeta = (t: Tarjeta, sinTitulo = false) => {
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
-    const ultimaDeTanda = !!tanda && t.clave === abiertas.findLast((x) => x.pedido === tanda.id)?.clave;
     return (
       <TarjetaPregunta
-        key={t.clave}
         t={t}
-        n={1}
-        total={1}
+        n={actual + 1}
+        total={total}
         plegada={false}
         compacta
         sinTitulo={sinTitulo}
         alPlegar={() => {}}
         campo={{ escribir: (x) => escribir(t, x) }}
         elegidas={e?.elegidas ?? []}
+        otro={e?.otro ?? null}
+        animar={cambio && !MODO.quieto}
+        navegacion={
+          total > 1
+            ? {
+                puedeAnterior: actual > 0,
+                puedeSiguiente: actual < total - 1,
+                anterior: () => mover(-1),
+                siguiente: () => mover(1),
+              }
+            : undefined
+        }
         ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
         alElegir={(o) => elegir(t, o)}
-        alEnviar={tanda && ultimaDeTanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: () => enviarTanda(tanda, es!) } : undefined}
-        alSaltar={!t.opciones.length || (tanda && ultimaDeTanda) ? () => descartar(t, tanda) : undefined}
+        alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: () => enviarTanda(tanda, es!) } : undefined}
+        alSaltar={!t.opciones.length || !!tanda ? () => descartar(t, tanda) : undefined}
       />
     );
   };
-  const [seleccion, setSeleccion] = useState<string | null>(null);
-  const nodos = useRef(new Map<string, HTMLDivElement>());
-  const total = abiertas.length;
-  const indice = abiertas.findIndex((t) => t.clave === seleccion);
-  const visibles = total > 2 ? abiertas.slice(Math.max(0, indice), Math.max(0, indice) + 1) : abiertas;
-  const ir = () => {
-    const siguiente = abiertas[(indice + 1) % total];
-    setSeleccion(siguiente.clave);
-    requestAnimationFrame(() => {
-      const nodo = nodos.current.get(siguiente.clave);
-      nodo?.scrollIntoView({ block: "center" });
-      nodo?.focus({ preventScroll: true });
-    });
-  };
+  const visibles = actual >= 0 ? [abiertas[actual]] : [];
   const lugares = new Map<string, ReactNode[]>();
   for (const t of visibles) {
     const lugar = posiciones.get(t.clave) ?? "final";
     const fila = (
-      <div className="tp-pendientes tp-mensaje" data-pareja={total === 2 || undefined} data-guia="preguntas-chat"
-        key={t.clave} tabIndex={-1} ref={(nodo) => {
-          if (nodo) nodos.current.set(t.clave, nodo);
-          else nodos.current.delete(t.clave);
+      <div className="tp-pendientes tp-mensaje" data-guia="preguntas-chat"
+        key={lugar} tabIndex={-1} ref={(nodo) => {
+          if (nodo) nodos.current.set(lugar, nodo);
+          else nodos.current.delete(lugar);
         }}>
         {tarjeta(t)}
       </div>
@@ -218,10 +258,9 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     <LugaresPregunta.Provider value={lugares}>
       {children(total ? (
         <div className="tp-salto">
-          <button type="button" className="capsula tp-chip" title={tr("pregunta.ver")} onClick={ir}>
+          <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
             <ArrowUp size={14} aria-hidden="true" />
             {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
-            {total > 2 ? <span className="tp-contador">{tr("pregunta.tanda", { n: Math.max(0, indice) + 1, total })}</span> : null}
           </button>
           {aviso}
         </div>
@@ -241,6 +280,17 @@ type PropsTarjeta = {
   alPlegar: () => void;
   /** Lo ya marcado (ids de opción), si la pregunta tiene varias o hay otras de su tanda sin contestar. */
   elegidas: readonly string[];
+  /** Respuesta libre ya guardada para esta pregunta (al volver con ‹ / › se ve y se puede cambiar). */
+  otro?: string | null;
+  /** Fundido corto al cambiar de pregunta (no en la primera carga). */
+  animar?: boolean;
+  /** Flechas ‹ › para recorrer una tanda de 2 o más preguntas, deshabilitadas en los extremos. */
+  navegacion?: {
+    puedeAnterior: boolean;
+    puedeSiguiente: boolean;
+    anterior: () => void;
+    siguiente: () => void;
+  };
   ocupada: boolean;
   alElegir: (o: OpcionTarjeta) => void;
   /** Con varias opciones (o varias preguntas con alguna de varias): «Enviar» al final de la tanda. */
@@ -256,17 +306,32 @@ type PropsTarjeta = {
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
+  const refAnt = useRef<HTMLButtonElement>(null);
+  const refSig = useRef<HTMLButtonElement>(null);
+  const [claveVista, setClaveVista] = useState(t.clave);
+  const [otroVisto, setOtroVisto] = useState(otro ?? "");
   const [activo, setActivo] = useState(0);
-  const [escrito, setEscrito] = useState("");
+  const [escrito, setEscrito] = useState(otro ?? "");
   const contexto = compacta ? contextoDePregunta(t.pregunta, t.contexto) : t.contexto;
   // El contexto largo se pliega a unos renglones con «ver más»: nunca el título ni las opciones.
   const ctx = useRef<HTMLParagraphElement>(null);
   const [ctxLargo, setCtxLargo] = useState(false);
   const [ctxAbierto, setCtxAbierto] = useState(false);
+  if (claveVista !== t.clave) {
+    setClaveVista(t.clave);
+    setOtroVisto(otro ?? "");
+    setActivo(0);
+    setEscrito(otro ?? "");
+    setCtxLargo(false);
+    setCtxAbierto(false);
+  } else if (otroVisto !== (otro ?? "")) {
+    setOtroVisto(otro ?? "");
+    setEscrito(otro ?? "");
+  }
   useLayoutEffect(() => {
     const el = ctx.current;
     if (!compacta || !el || ctxAbierto) return;
@@ -276,11 +341,13 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [compacta, contexto, ctxAbierto]);
+  }, [compacta, contexto, ctxAbierto, t.clave]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
+  const guardada = !!otro && escrito.trim() === otro;
   const flechas = (ev: KeyboardEvent<HTMLDivElement>) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const botones = [...(grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op") ?? [])];
     const k = botones.indexOf(document.activeElement as HTMLButtonElement);
     if (k < 0 || !botones.length) return;
@@ -294,15 +361,49 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono" size={18} strokeWidth={2} aria-hidden="true" />}
-        <h3 className="tp-q" data-larga={t.pregunta.length > 120 || undefined}>
+        <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
           {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
         </h3>
-        {total > 1 ? <span className="tp-n">{tr("pregunta.tanda", { n, total })}</span> : null}
+        {navegacion ? (
+          <nav className="tp-nav" aria-label={tr("pregunta.navegar")}>
+            <button
+              ref={refAnt}
+              type="button"
+              className="capsula tp-nav-btn"
+              aria-label={tr("pregunta.anterior")}
+              data-tip={tr("pregunta.anteriorTip")}
+              disabled={!navegacion.puedeAnterior}
+              onClick={(ev) => {
+                navegacion.anterior();
+                if (ev.detail === 0 && n === 2) refSig.current?.focus();
+              }}
+            >
+              <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <span className="tp-n" aria-live="polite">{tr("pregunta.tanda", { n, total })}</span>
+            <button
+              ref={refSig}
+              type="button"
+              className="capsula tp-nav-btn"
+              aria-label={tr("pregunta.siguiente")}
+              data-tip={tr("pregunta.siguienteTip")}
+              disabled={!navegacion.puedeSiguiente}
+              onClick={(ev) => {
+                navegacion.siguiente();
+                if (ev.detail === 0 && n === total - 1) refAnt.current?.focus();
+              }}
+            >
+              <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </nav>
+        ) : total > 1 ? (
+          <span className="tp-n">{tr("pregunta.tanda", { n, total })}</span>
+        ) : null}
         {compacta ? null : <button type="button" className="capsula tp-pliegue" aria-label={etiquetaPliegue} data-tip={etiquetaPliegue} aria-expanded={!plegada} aria-controls={id} onClick={alPlegar}>
           <Flecha size={16} aria-hidden="true" />
         </button>}
       </div>}
-      <div id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} hidden={plegada}>
+      <div key={t.clave} id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} data-cambio={animar || undefined} hidden={plegada}>
         {contexto ? (
           <div className="tp-ctx-bloque">
             <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(compacta && !ctxAbierto) || undefined}>
@@ -348,7 +449,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         ) : null}
         <div className="tp-pie">
           {campo ? (
-            <div className="tp-campo-fila">
+            <div className="tp-campo-fila" data-guardada={guardada || undefined}>
               <input
                 className="pozo capsula tp-campo"
                 type="text"
@@ -365,8 +466,8 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                 }}
               />
               {compacta ? (
-                <button type="button" className="capsula tp-campo-env" aria-label={tr("pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={() => campo.escribir(escrito)}>
-                  <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />
+                <button type="button" className="capsula tp-campo-env" aria-label={tr(guardada ? "pregunta.guardada" : "pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={() => campo.escribir(escrito)}>
+                  {guardada ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />}
                 </button>
               ) : null}
             </div>

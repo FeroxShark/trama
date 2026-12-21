@@ -208,3 +208,69 @@ test("al recargar (o en un chat viejo del transcript): conserva pregunta, opcion
   assert.doesNotMatch(html, /\(Recommended\)|Elegiste:|usó 1 herramienta más/);
   assert.equal((html.match(/class="hora" data-der=""/g) ?? []).length, 2, "las dos tandas traen su hora");
 });
+
+test("tarjeta con navegación: flechas ‹ › alrededor de «n de total», deshabilitadas en los extremos y respuesta libre conservada", () => {
+  cambiarIdioma("es");
+  const t = tarjetaDePregunta("p", QS[0], 0);
+  const base = { t, plegada: false, compacta: true, elegidas: [], ocupada: false, alElegir: () => {}, alPlegar: () => {}, campo: { escribir: () => {} } };
+
+  const primera = renderToStaticMarkup(h(TarjetaPregunta, {
+    ...base,
+    n: 1,
+    total: 3,
+    navegacion: { puedeAnterior: false, puedeSiguiente: true, anterior: () => {}, siguiente: () => {} },
+  }));
+  assert.match(primera, /class="tp-nav"/);
+  assert.match(primera, /aria-label="Pregunta anterior"[^>]+disabled=""/);
+  assert.match(primera, /1 de 3/);
+  assert.doesNotMatch(primera, /aria-label="Pregunta siguiente"[^>]+disabled=""/);
+
+  const segunda = renderToStaticMarkup(h(TarjetaPregunta, {
+    ...base,
+    n: 2,
+    total: 3,
+    otro: "Con WireGuard",
+    animar: true,
+    navegacion: { puedeAnterior: true, puedeSiguiente: true, anterior: () => {}, siguiente: () => {} },
+  }));
+  assert.doesNotMatch(segunda, /aria-label="Pregunta anterior"[^>]+disabled=""/);
+  assert.doesNotMatch(segunda, /aria-label="Pregunta siguiente"[^>]+disabled=""/);
+  assert.match(segunda, /2 de 3/);
+  assert.match(segunda, /value="Con WireGuard"/);
+  assert.match(segunda, /data-guardada="true"/);
+  assert.match(segunda, /data-cambio="true"/);
+
+  const ultima = renderToStaticMarkup(h(TarjetaPregunta, {
+    ...base,
+    n: 3,
+    total: 3,
+    navegacion: { puedeAnterior: true, puedeSiguiente: false, anterior: () => {}, siguiente: () => {} },
+  }));
+  assert.doesNotMatch(ultima, /aria-label="Pregunta anterior"[^>]+disabled=""/);
+  assert.match(ultima, /aria-label="Pregunta siguiente"[^>]+disabled=""/);
+  assert.match(ultima, /3 de 3/);
+
+  // Con 2 preguntas en PreguntasDelChat, muestra una por vez con sus flechas y «1 de 2».
+  const dos = QS.map((q, i) => tarjetaDePregunta("p2", q, i));
+  let lugares: Map<string, unknown[]> | null = null;
+  const Raiz = () => {
+    const el = (PreguntasDelChat as any)({
+      sid: "s-dos",
+      tandas: [{ id: "p2", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: QS, tool_use_id: "t2" }],
+      abiertas: dos,
+      posiciones: new Map(),
+      alMandar: () => {},
+      children: (p: unknown) => p,
+    });
+    lugares = el.props.value;
+    return el.props.children;
+  };
+  const pieDos = renderToStaticMarkup(h(Raiz));
+  assert.match(pieDos, /2 preguntas/);
+  const visibles = [...lugares!.values()].flat();
+  assert.equal(visibles.length, 1, "con 2 preguntas se dibuja una sola por vez");
+  const cardHtml = renderToStaticMarkup(visibles[0] as any);
+  assert.match(cardHtml, /1 de 2/);
+  assert.match(cardHtml, /aria-label="Pregunta anterior"[^>]+disabled=""/);
+  assert.match(cardHtml, /aria-label="Pregunta siguiente"/);
+});

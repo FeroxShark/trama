@@ -1832,6 +1832,12 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       });
       return;
     }
+    if (MODO.variante === "tres") {
+      // Tanda de tres preguntas: con la captura estática abre en la 2.ª (flechas ‹ y › habilitadas); con `pantalla` arranca en la 1.ª.
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
+      ev({ tipo: "permiso", id: "f-preguntas-tres", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_TRES, tool_use_id: "toolu_f3t" });
+      return;
+    }
     // AskUserQuestion: dos preguntas, una de varias opciones.
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
     ev({ tipo: "permiso", id: "f-preguntas", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_FIJAS, tool_use_id: "toolu_f3" });
@@ -1924,6 +1930,21 @@ const PREGUNTAS_FIJAS = [
       { label: "Hora", description: "Cuándo se chequeó por última vez." },
     ],
   },
+];
+
+const PREGUNTAS_TRES = [
+  PREGUNTAS_FIJAS[0],
+  {
+    question: "¿Qué hacemos si falla el chequeo después de integrar?",
+    header: "Falla",
+    multiSelect: false,
+    options: [
+      { label: "Avisar y dejar la rama (Recommended)", description: "Muestra el aviso en el chat para que decidas si revertir." },
+      { label: "Revertir sola", description: "Vuelve atrás el merge automáticamente y abre una tarea." },
+      { label: "Sólo anotar en el tablero", description: "Deja un pendiente sin frenar el resto." },
+    ],
+  },
+  PREGUNTAS_FIJAS[1],
 ];
 
 /** Una tanda de cuatro preguntas largas (la captura `lider-preguntas-dos`): no entra en la pantalla. */

@@ -87,6 +87,46 @@
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
 }
+/* Navegación entre preguntas de una tanda: flechas ‹ › (zona de clic ≥ 32 px) a los lados del contador «n de total». */
+.tp-nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-block: calc(-1 * var(--esp-1));
+}
+.tp-nav .tp-n {
+  min-width: 3.25rem;
+  padding: 0 var(--esp-1);
+  color: var(--texto-3);
+  text-align: center;
+  white-space: nowrap;
+}
+.capsula.tp-nav-btn {
+  width: max(var(--alto-capsula), 32px);
+  height: max(var(--alto-capsula), 32px);
+  padding: 0;
+  border-color: var(--contorno-isla);
+  background: var(--control-relleno);
+  color: var(--texto-2);
+}
+.capsula.tp-nav-btn:hover:not(:disabled) {
+  border-color: var(--contorno-vidrio);
+  background: var(--control-realce);
+  color: var(--texto-1);
+}
+.capsula.tp-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.capsula.tp-nav-btn:disabled:hover {
+  background: var(--control-relleno);
+}
+/* Paso entre preguntas: fundido corto con el keyframe y token que ya usa Trama (no corre al cargar). */
+.tp-q[data-cambio],
+.tp-cuerpo[data-cambio] {
+  animation: mov-fundido-entra var(--mov-fundido) ease-out backwards;
+}
 .tp-cuerpo {
   display: flex;
   flex-direction: column;
@@ -225,6 +265,7 @@
 .capsula.tp-op:focus-visible,
 .capsula.tp-enviar:focus-visible,
 .capsula.tp-pliegue:focus-visible,
+.capsula.tp-nav-btn:focus-visible,
 .tp-saltar:focus-visible,
 .tp-campo:focus-visible {
   outline: 2px solid var(--acento);
@@ -260,6 +301,9 @@
 .tp-campo-fila .tp-campo {
   min-width: 0;
   flex: 1 1 auto;
+}
+.tp-campo-fila[data-guardada] .tp-campo {
+  border-color: var(--isla-borde-activo);
 }
 .capsula.tp-campo-env {
   flex: none;
@@ -490,10 +534,6 @@
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
-.tp-contador {
-  color: var(--texto-3);
-  font-variant-numeric: tabular-nums;
-}
 .pide.tp[data-compacta] {
   max-height: none;
   min-width: 0;
@@ -607,6 +647,13 @@
   }
   .tp[data-compacta] .capsula.tp-campo-env {
     width: 2.75rem;
+  }
+  .tp[data-compacta] .capsula.tp-nav-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .tp[data-compacta] .tp-nav {
+    margin-block: calc(-1 * var(--esp-1-5));
   }
   .tp[data-compacta] .tp-mas {
     min-height: 2.75rem;

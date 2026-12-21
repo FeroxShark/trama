@@ -6,7 +6,7 @@ import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { abiertasDelChat, dichoPor, elegidasDe, esPreguntaDeHilo, mandaSola, preguntasDeLlamada, escribirEnPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { abiertasDelChat, dichoPor, elegidasDe, esCajaTextoLibre, esPreguntaDeHilo, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, preguntasDeLlamada, escribirEnPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -331,4 +331,40 @@ test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opcion
   assert.ok(desc.preguntas.every((q) => q.descartada && q.respuesta === null && q.opciones.every((o) => !o.elegida)));
   assert.deepEqual([...elegidasDe(FRUTAS.options, "Apple, Plum", true)], ["Apple", "Plum"]);
   assert.deepEqual([...elegidasDe(COLOR.options, "Red, blue", false)], []);
+});
+
+test("navegación de tanda: va y vuelve entre 2 o 3 preguntas sin dar la vuelta en círculo; Alt+←/→ salvo en texto libre", () => {
+  const tres = [{ clave: "p#0" }, { clave: "p#1" }, { clave: "p#2" }];
+  assert.equal(indicePregunta([], null), -1);
+  assert.equal(indicePregunta(tres, null), 0);
+  assert.equal(indicePregunta(tres, "p#1"), 1);
+  assert.equal(indicePregunta(tres, "otra"), 0);
+
+  // Sin vuelta en círculo en los extremos.
+  assert.equal(moverPregunta(tres, null, -1), "p#0");
+  assert.equal(moverPregunta(tres, "p#0", -1), "p#0");
+  assert.equal(moverPregunta(tres, "p#0", 1), "p#1");
+  assert.equal(moverPregunta(tres, "p#1", 1), "p#2");
+  assert.equal(moverPregunta(tres, "p#2", 1), "p#2");
+  assert.equal(moverPregunta(tres, "p#2", -1), "p#1");
+  assert.equal(moverPregunta([], null, 1), null);
+
+  // Con 2 preguntas funciona igual (una por vez, sin vuelta).
+  const dos = [{ clave: "p#0" }, { clave: "p#1" }];
+  assert.equal(moverPregunta(dos, "p#0", 1), "p#1");
+  assert.equal(moverPregunta(dos, "p#1", 1), "p#1");
+  assert.equal(moverPregunta(dos, "p#1", -1), "p#0");
+
+  // Teclado: Alt+← / Alt+→ cambia de pregunta; sin Alt o en caja de texto libre no.
+  const ev = (extra: Record<string, unknown>) => ({ key: "ArrowRight", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, defaultPrevented: false, target: null, ...extra });
+  assert.equal(pasoPorTeclaPregunta(ev({ key: "ArrowLeft" })), -1);
+  assert.equal(pasoPorTeclaPregunta(ev({ key: "ArrowRight" })), 1);
+  assert.equal(pasoPorTeclaPregunta(ev({ altKey: false })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ ctrlKey: true })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ defaultPrevented: true })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ target: { tagName: "INPUT" } as unknown as EventTarget })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ target: { tagName: "TEXTAREA" } as unknown as EventTarget })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ target: { tagName: "DIV", isContentEditable: true } as unknown as EventTarget })), 0);
+  assert.equal(pasoPorTeclaPregunta(ev({ target: { tagName: "BUTTON" } as unknown as EventTarget })), 1);
+  assert.equal(esCajaTextoLibre({ tagName: "button" } as unknown as EventTarget), false);
 });

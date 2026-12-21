@@ -1573,6 +1573,12 @@ export const en = {
   "pregunta.elegida": "chosen",
   "pregunta.noContestada": "Not answered",
   "pregunta.opciones": "Options",
+  "pregunta.navegar": "Questions in this batch",
+  "pregunta.anterior": "Previous question",
+  "pregunta.siguiente": "Next question",
+  "pregunta.anteriorTip": "Previous question (Alt+←)",
+  "pregunta.siguienteTip": "Next question (Alt+→)",
+  "pregunta.guardada": "Answer saved",
   "main.respuestasRaras": "Missing answers",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Board",

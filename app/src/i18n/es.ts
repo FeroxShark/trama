@@ -1561,6 +1561,12 @@ export const es: { [K in keyof typeof en]: string } = {
   "pregunta.elegida": "elegida",
   "pregunta.noContestada": "No se contestó",
   "pregunta.opciones": "Opciones",
+  "pregunta.navegar": "Preguntas de la tanda",
+  "pregunta.anterior": "Pregunta anterior",
+  "pregunta.siguiente": "Pregunta siguiente",
+  "pregunta.anteriorTip": "Pregunta anterior (Alt+←)",
+  "pregunta.siguienteTip": "Pregunta siguiente (Alt+→)",
+  "pregunta.guardada": "Respuesta guardada",
   "main.respuestasRaras": "faltan respuestas",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Tablero",

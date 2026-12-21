@@ -391,3 +391,44 @@ export const conContestadas = (qs: readonly Pregunta[], es: readonly (Eleccion |
 /** Con todas de una sola opción, elegir la última las manda solas; con alguna de varias hace falta «Enviar». */
 export const mandaSola = (qs: readonly Pregunta[]): boolean => qs.length > 0 && qs.every((q) => !q.multiSelect);
 
+/** Posición visible en la tanda: la seleccionada si sigue abierta; si no, la primera (o -1 si no hay abiertas). */
+export function indicePregunta(abiertas: readonly Pick<Tarjeta, "clave">[], seleccion: string | null): number {
+  if (!abiertas.length) return -1;
+  if (seleccion === null) return 0;
+  const k = abiertas.findIndex((t) => t.clave === seleccion);
+  return k >= 0 ? k : 0;
+}
+
+/** Avanza o retrocede una pregunta sin dar la vuelta en círculo: en los extremos se queda donde está. */
+export function moverPregunta(abiertas: readonly Pick<Tarjeta, "clave">[], seleccion: string | null, paso: -1 | 1): string | null {
+  const actual = indicePregunta(abiertas, seleccion);
+  if (actual < 0) return null;
+  const siguiente = actual + paso;
+  if (siguiente < 0 || siguiente >= abiertas.length) return abiertas[actual].clave;
+  return abiertas[siguiente].clave;
+}
+
+/** `true` si el foco está en un campo donde se escribe texto libre (ahí Alt+← / Alt+→ mueve el cursor). */
+export function esCajaTextoLibre(el: EventTarget | null): boolean {
+  if (!el || typeof el !== "object") return false;
+  const tag = "tagName" in el && typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
+  if (tag === "INPUT" || tag === "TEXTAREA") return true;
+  return "isContentEditable" in el && el.isContentEditable === true;
+}
+
+/** Alt+← / Alt+→ cambia de pregunta salvo con el foco en texto libre; cualquier otra tecla devuelve 0. */
+export function pasoPorTeclaPregunta(ev: {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  defaultPrevented?: boolean;
+  target?: EventTarget | null;
+}): -1 | 1 | 0 {
+  if (ev.defaultPrevented || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return 0;
+  if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return 0;
+  if (esCajaTextoLibre(ev.target ?? null)) return 0;
+  return ev.key === "ArrowLeft" ? -1 : 1;
+}
+
