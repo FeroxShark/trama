@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, MAX_PENDIENTES, type Registro } from "../electron/sudo-pedidos.ts";
+import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, MAX_PENDIENTES, rutaGuardia, type Registro } from "../electron/sudo-pedidos.ts";
 
 const CLAVE = "clave-prueba-XYZ";
 const MAQUINAS = { local: {}, laptop: { host: "100.64.0.5" } };
@@ -164,6 +164,70 @@ async function waitPend(d: { pendientes: () => { id: string }[] }) {
   for (let i = 0; i < 400 && !d.pendientes().length; i++) await new Promise((r) => setTimeout(r, 10));
   return d.pendientes() as { id: string }[];
 }
+
+/** Un destructive-guard de mentira con ese cuerpo. */
+function hookFalso(nombre: string, cuerpo: string): string {
+  const f = path.join(casa, `hook-${nombre}.mjs`);
+  writeFileSync(f, cuerpo);
+  return f;
+}
+const LEE = 'import { readFileSync } from "node:fs"; readFileSync(0);\n';
+
+test("(q) la guardia falla cerrada: hook ausente, roto, con otro código, muerto o colgado bloquea con motivo", async () => {
+  const casos: [string, string, RegExp, number?][] = [
+    ["ausente", path.join(casa, "no-existe.mjs"), /no encuentro destructive-guard/],
+    ["roto", hookFalso("roto", "esto no es javascript"), /falló, código 1/],
+    ["otro código", hookFalso("tres", `${LEE}process.exit(3);`), /falló, código 3/],
+    ["colgado", hookFalso("colgado", "setInterval(() => {}, 1000);"), /no contestó a tiempo/, 200],
+  ];
+  // Windows no tiene señales: un proceso muerto sale ahí con código 1, que ya cubre «roto».
+  if (process.platform !== "win32") casos.push(["muerto", hookFalso("muerto", 'process.kill(process.pid, "SIGKILL"); setInterval(() => {}, 1000);'), /falló, código ninguno/]);
+  for (const [nombre, hook, motivo, tope] of casos) {
+    const { d } = armar({ guardia: guardiaDestructiva(hook, process.env, tope ?? 60_000) });
+    const r = await d.pedir({ lider: "L1", comando: "id", motivo: "m", maquina: "local" });
+    assert.equal(r.estado, "bloqueado", nombre);
+    assert.match(r.estado === "bloqueado" ? r.motivo : "", /^no se pudo revisar el comando/, nombre);
+    assert.match(r.estado === "bloqueado" ? r.motivo : "", motivo, nombre);
+    assert.equal(d.pendientes().length, 0, `${nombre}: no hay tarjeta`);
+  }
+});
+
+test("(r) una guardia que tira también bloquea el pedido, sin mostrar la excepción", async () => {
+  const { d } = armar({ guardia: () => {
+    throw new Error("detalle interno");
+  } });
+  const r = await d.pedir({ lider: "L1", comando: "id", motivo: "m", maquina: "local" });
+  assert.equal(r.estado, "bloqueado");
+  assert.ok(!JSON.stringify(r).includes("detalle interno"));
+  assert.equal(d.pendientes().length, 0);
+});
+
+test("(s) el hook corre con ELECTRON_RUN_AS_NODE=1 (process.execPath puede ser Electron) y un 0 deja pasar", async () => {
+  const hook = hookFalso("electron", `${LEE}process.exit(process.env.ELECTRON_RUN_AS_NODE === "1" ? 0 : 5);`);
+  assert.equal(await guardiaDestructiva(hook, { PATH: process.env.PATH }, 60_000)("id"), null);
+});
+
+test("(t) rutaGuardia encuentra el hook en el checkout, en ~/.local/share/trama y en la AppImage; si no está, null", () => {
+  const HOOK = "destructive-guard.mjs";
+  const poner = (...partes: string[]) => {
+    const f = path.join(casa, ...partes);
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, "");
+    return f;
+  };
+  const env = { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "local") };
+  assert.equal(rutaGuardia(env), path.join(import.meta.dirname, "..", "..", "motor", "hooks", HOOK));
+
+  poner("instalada", "fuente", "motor", "bin", "pa");
+  poner("instalada", "fuente", "motor", "hooks", "latido.mjs");
+  const instalada = path.join(casa, "instalada", "app", "dist-electron");
+  assert.equal(rutaGuardia(env, instalada), null, "sin el hook no se inventa una ruta");
+  const enFuente = poner("instalada", "fuente", "motor", "hooks", HOOK);
+  assert.equal(rutaGuardia(env, instalada), enFuente);
+
+  const enAppImage = poner("montada", "resources", "comandos", "motor", "hooks", HOOK);
+  assert.equal(rutaGuardia(env, path.join(casa, "montada", "resources", "app.asar", "dist-electron")), enAppImage);
+});
 
 test("citado POSIX: el comando llega intacto al otro lado de ssh", () => {
   assert.equal(citado("echo 'hola'"), "'echo '\\''hola'\\'''");

@@ -1,10 +1,11 @@
 // Punta a punta del pedido de sudo con las piezas reales encadenadas:
 // herramienta MCP `pedir_sudo` (electron/cli/mcp-trama.ts) → canal `sudo:pedir` del núcleo (nucleo.ts)
 // → `crearSudoPedidos` real (sudo-pedidos.ts) → aprobación/rechazo por `sudo:aprobar` / `sudo:rechazar`.
-// Falsos sólo en los bordes: la guardia, el ejecutor (`correr`) y el auditor.
+// Falsos sólo en los bordes: la guardia, el ejecutor (`correr`) y el auditor. F y G no inyectan nada: la instancia es la que arma el
+// núcleo, con la guardia de verdad; nunca se aprueba, así que no se lanza ningún sudo.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { registerHooks } from "node:module";
@@ -37,6 +38,7 @@ process.env.HILOS_PRUEBA = "1";
 
 const nucleo = await import("../electron/nucleo.ts");
 const { crearSudoPedidos } = await import("../electron/sudo-pedidos.ts");
+const { archivoMaquinasSudo } = await import("../electron/sudo-habilitado.ts");
 const { llamarHerramienta } = await import("../electron/cli/mcp-trama.ts");
 const { esperarHasta } = await import("./esperar.ts");
 
@@ -148,4 +150,70 @@ test("E: sin maquinas-sudo.json el panel está apagado: el pedido no se crea y n
   nucleo.ponerSudoPedidos(null, { plataforma: () => "linux" });
   await assert.rejects(llamarHerramienta("pedir_sudo", { comando: "id", motivo: "probar", maquina: "local" }, deps, { PA_JEFE_ID: SID }), /apagado/);
   assert.deepEqual(await pedidosVentana(), []);
+});
+
+/** Prende el panel como lo haría la persona: `maquinas-sudo.json` en la casa de prueba, sin inyectar la instancia. */
+function prender(t: { after: (f: () => void) => void }, maquinas: object) {
+  const archivo = archivoMaquinasSudo();
+  assert.ok(archivo.startsWith(casa + path.sep), "la configuración tiene que ser la de prueba");
+  const escribir = (m: object) => writeFileSync(archivo, JSON.stringify(m));
+  mkdirSync(path.dirname(archivo), { recursive: true });
+  escribir(maquinas);
+  // La plataforma se fija para que `local` se acepte también en Windows: sólo se pide y se rechaza, no se corre.
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux" });
+  t.after(() => {
+    nucleo.ponerSudoPedidos(null);
+    rmSync(archivo, { force: true });
+  });
+  return { escribir, borrar: () => rmSync(archivo) };
+}
+
+/** Pide y espera a que aparezca la tarjeta o a que el pedido termine antes (con error o bloqueado): así un fallo no cuelga la prueba. */
+async function pedirYVer(maquina: string, comando = "id") {
+  const pedido = llamarHerramienta("pedir_sudo", { comando, motivo: "probar", maquina }, deps, { PA_JEFE_ID: SID });
+  let termino = false;
+  pedido.then(() => (termino = true), () => (termino = true));
+  await esperarHasta(async () => termino || (await pedidosVentana()).length === 1);
+  return { pedido, pendientes: await pedidosVentana() };
+}
+
+test("F: con maquinas-sudo.json el núcleo arma la instancia real: el pedido queda pendiente, la guardia frena y rechazar lo cierra", async (t) => {
+  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
+  prender(t, { local: {} });
+
+  const frenado = await pedirYVer("local", "rm -rf /");
+  assert.deepEqual(frenado.pendientes, [], "un comando bloqueado no crea la tarjeta");
+  const texto = await frenado.pedido;
+  assert.match(texto, /^estado: bloqueado$/m);
+  assert.match(texto, /^motivo: GUARD: /m, "el motivo es el de destructive-guard, no el de una guardia que falló");
+
+  const { pedido, pendientes } = await pedirYVer("local");
+  if (!pendientes.length) assert.fail(`el pedido no quedó pendiente: ${await pedido}`);
+  assert.equal(pendientes[0]!.comando, "id");
+  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e");
+  assert.match(await pedido, /^estado: rechazado$/m);
+  assert.deepEqual(await pedidosVentana(), []);
+
+  const auditoria = readFileSync(path.join(tmp, "estado", "sudo-auditoria.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { estado: string; comandoPedido: string });
+  assert.deepEqual(auditoria.map((r) => [r.estado, r.comandoPedido]), [["rechazado", "id"]]);
+});
+
+test("G: un cambio en maquinas-sudo.json vale sin reiniciar, y al borrarlo no se acepta ninguna máquina", async (t) => {
+  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
+  const archivo = prender(t, { local: {} });
+
+  const antes = await pedirYVer("servidor");
+  assert.deepEqual(antes.pendientes, []);
+  assert.match(await antes.pedido, /máquina desconocida: servidor/);
+
+  archivo.escribir({ local: {}, servidor: { host: "servidor.invalid" } });
+  const { pedido, pendientes } = await pedirYVer("servidor");
+  if (!pendientes.length) assert.fail(`el pedido no quedó pendiente: ${await pedido}`);
+  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e");
+  assert.match(await pedido, /^estado: rechazado$/m);
+
+  archivo.borrar();
+  const despues = await pedirYVer("local");
+  assert.deepEqual(despues.pendientes, []);
+  assert.match(await despues.pedido, /máquina desconocida: local/);
 });

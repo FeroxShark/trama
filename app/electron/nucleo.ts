@@ -111,6 +111,7 @@ import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
+import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
 import { guardarPlanOpencode, mantenerTopesGo, planOpencode, vistaPlanGo } from "./opencode-go.ts";
@@ -859,18 +860,9 @@ const orquestador = crearOrquestador({
 let soltarOrquestador: (() => void) | null = null;
 
 // --- Pedidos de sudo (sudo-pedidos.ts) ------------------------------------------
-// Contrato tipado del módulo hermano `sudo-pedidos.ts`: se instancia una sola vez al armar el núcleo.
-// Nunca se loguean los argumentos de `sudo:aprobar` ni se manda la clave en `sudo:cambio`.
-export type PedidoSudoVista = {
-  id: string;
-  lider: string;
-  maquina: string;
-  comando: string;
-  motivo: string;
-  creado: number;
-  vence: number;
-  error?: string;
-};
+// El núcleo arma la instancia real con las piezas de `sudo-pedidos.ts`; las dependencias son las suyas (`DepSudo`, sin opcionales): si
+// falta una, no compila. Nunca se loguean los argumentos de `sudo:aprobar` ni se manda la clave en `sudo:cambio`.
+export type { PedidoSudoVista };
 
 export type EntradaSudoPedir = {
   lider?: string;
@@ -880,24 +872,13 @@ export type EntradaSudoPedir = {
   [k: string]: unknown;
 };
 
-export type DepsSudoPedidos = {
-  ahora?: () => number;
-  correr?: (...args: any[]) => Promise<unknown>;
-  auditar?: (...args: any[]) => void | Promise<void>;
-  guardia?: (...args: any[]) => unknown;
-  maquinas?: unknown;
-};
-
+/** Lo que los canales usan de `crearSudoPedidos` (las pruebas ponen un doble con esta forma). */
 export type SudoPedidos = {
-  pedir(x: EntradaSudoPedir): Promise<unknown>;
+  pedir(x: { lider: string; comando: string; motivo: string; maquina: string }): Promise<unknown>;
   pendientes(): PedidoSudoVista[];
   aprobar(id: string, comandoFinal: string, clave: string): Promise<unknown>;
   rechazar(id: string): unknown;
   alCambiar(cb: () => void): (() => void) | void;
-};
-
-type ModuloSudoPedidos = {
-  crearSudoPedidos(deps?: DepsSudoPedidos): SudoPedidos;
 };
 
 /** Sólo los campos de vista pública: jamás copia `clave` ni campos extra a los eventos ni al IPC. */
@@ -921,10 +902,7 @@ function errorSinClave(err: unknown, clave: string): Error {
   return new Error(limpio);
 }
 
-const MODULO_SUDO_JS: string = "./sudo-pedidos.js";
-const MODULO_SUDO_TS: string = "./sudo-pedidos.ts";
 let sudoInstancia: SudoPedidos | null = null;
-let sudoCarga: Promise<SudoPedidos | null> | null = null;
 let soltarSudo: (() => void) | null = null;
 let plataformaSudo: () => Plataforma = plataformaActual;
 
@@ -938,29 +916,16 @@ function vincularSudo(s: SudoPedidos) {
   if (typeof quitar === "function") soltarSudo = quitar;
 }
 
-/** Carga e instancia `sudo-pedidos.ts` una sola vez (`null` si el panel está apagado, ver sudo-habilitado.ts, o si el módulo no está). */
-async function obtenerSudoPedidos(): Promise<SudoPedidos | null> {
+/**
+ * La instancia real, armada una sola vez (`null` si el panel está apagado, ver sudo-habilitado.ts). Las máquinas se releen en cada uso:
+ * un cambio en `maquinas-sudo.json` vale sin reiniciar, y si el archivo se borra no queda ninguna.
+ */
+function obtenerSudoPedidos(): SudoPedidos | null {
   if (sudoInstancia) return sudoInstancia;
   if (!sudoHabilitado()) return null;
-  if (!sudoCarga) {
-    sudoCarga = (async () => {
-      for (const ruta of [MODULO_SUDO_JS, MODULO_SUDO_TS]) {
-        try {
-          const mod = (await import(ruta)) as Partial<ModuloSudoPedidos>;
-          if (typeof mod.crearSudoPedidos === "function") {
-            const inst = mod.crearSudoPedidos({ ahora: () => Date.now() });
-            if (!sudoInstancia) vincularSudo(inst);
-            return sudoInstancia;
-          }
-        } catch (e) {
-          const code = (e as NodeJS.ErrnoException)?.code;
-          if (code !== "ERR_MODULE_NOT_FOUND" && code !== "MODULE_NOT_FOUND") silencio("sudo")(e);
-        }
-      }
-      return null;
-    })();
-  }
-  return sudoCarga;
+  const maquinas = () => (sudoHabilitado() ? leerMaquinasSudo() : {});
+  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), correr: correrSudo(maquinas), auditar: auditorEnDisco(), maquinas }));
+  return sudoInstancia;
 }
 
 /** Inyecta una instancia de `SudoPedidos` (y opcionalmente la plataforma) para pruebas de canales. */
@@ -968,7 +933,6 @@ export function ponerSudoPedidos(s: SudoPedidos | null, opts?: { plataforma?: ()
   soltarSudo?.();
   soltarSudo = null;
   sudoInstancia = null;
-  sudoCarga = null;
   plataformaSudo = opts?.plataforma ?? plataformaActual;
   if (s) vincularSudo(s);
 }
@@ -1901,7 +1865,7 @@ export function armarNucleo() {
     soltarOrquestador?.();
     soltarOrquestador = null;
   });
-  void obtenerSudoPedidos();
+  obtenerSudoPedidos();
   alSalir(() => {
     soltarSudo?.();
     soltarSudo = null;
@@ -3020,7 +2984,7 @@ export function armarNucleo() {
     const entrada = x as EntradaSudoPedir;
     const maq = typeof entrada.maquina === "string" && entrada.maquina.trim() ? entrada.maquina.trim() : "local";
     if (esWindows(plataformaSudo()) && maq === "local") throw new Error("sudo local no disponible en Windows");
-    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    const s = obtenerSudoPedidos();
     if (!s) throw new Error("el panel de sudo está apagado");
     const comando = typeof entrada.comando === "string" ? entrada.comando.trim() : "";
     if (!comando || comando.length > 4000) throw new Error("Pedido de sudo inválido: comando");
@@ -3031,12 +2995,12 @@ export function armarNucleo() {
   });
   manejar("sudo:pendientes", async (e) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
-    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    const s = obtenerSudoPedidos();
     return s ? s.pendientes().map(vistaSudo) : [];
   });
   manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
-    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    const s = obtenerSudoPedidos();
     if (!s) throw new Error("el panel de sudo está apagado");
     const idStr = String(id ?? "");
     const cmdStr = String(comando ?? "");
@@ -3053,7 +3017,7 @@ export function armarNucleo() {
   });
   manejar("sudo:rechazar", async (e, id: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
-    const s = sudoInstancia ?? (await obtenerSudoPedidos());
+    const s = obtenerSudoPedidos();
     if (!s) throw new Error("el panel de sudo está apagado");
     return s.rechazar(String(id ?? ""));
   });

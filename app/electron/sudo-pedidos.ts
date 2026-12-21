@@ -7,13 +7,21 @@
 // no se guarda: ni la auditoría, ni la vista, ni el resultado la llevan. Lo único que va a disco es la auditoría JSONL.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolverMotor } from "./cli/pa/entorno.ts";
+import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama, estadoHilos } from "./rutas.ts";
 
 export type Maquina = { host?: string };
 export type Maquinas = Record<string, Maquina>;
+/** Las máquinas, fijas o leídas en cada uso (el núcleo relee el archivo: un cambio vale sin reiniciar). */
+export type FuenteMaquinas = Maquinas | (() => Maquinas);
+const maquinaDe = (f: FuenteMaquinas, nombre: string): Maquina | null => {
+  const m = typeof f === "function" ? f() : f;
+  return Object.hasOwn(m, nombre) ? m[nombre]! : null;
+};
 
 /** Lo que devuelve el ejecutor (un sudo que terminó, o que no se pudo lanzar: `error`). */
 export type Salida = { codigo: number; salida: string; stderr: string; error?: string };
@@ -80,13 +88,13 @@ const MARCA_CORTE = "\n[salida cortada]";
  * stdin. `timeout` corta desde adentro de sudo (un proceso sin root no mata a sudo). Cada salida guarda hasta `limiteSalida` caracteres.
  * En Windows no hay `local` (no se ejecuta sudo ahí).
  */
-export function correrSudo(maquinas: Maquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; limiteSalida?: number } = {}): Ejecutor {
+export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; limiteSalida?: number } = {}): Ejecutor {
   const plat = bins.plataforma ?? process.platform;
   const porDefecto = binariosPorDefecto(plat);
   const seg = bins.limiteSeg ?? LIMITE_SEG_DEFAULT;
   const tope = bins.limiteSalida ?? LIMITE_SALIDA_DEFAULT;
   return (maquina, comando, clave) => {
-    const m = maquinas[maquina];
+    const m = maquinaDe(maquinas, maquina);
     if (!m) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "maquina desconocida" });
     if (!m.host && plat === "win32") return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "no disponible" });
     const [bin, args, env] = m.host
@@ -121,18 +129,58 @@ export function correrSudo(maquinas: Maquinas, bins: { sudo?: string; ssh?: stri
   };
 }
 
-/** La guardia de destructive-guard: corre el hook (motor/hooks/destructive-guard.mjs) con el comando por stdin; exit 2 = bloquea. */
-export function guardiaDestructiva(hook = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "motor", "hooks", "destructive-guard.mjs"), env: NodeJS.ProcessEnv = process.env): Guardia {
+/** Cuánto se espera a la guardia antes de darla por colgada. */
+export const TOPE_GUARDIA_MS = 5_000;
+/** El motivo cuando la guardia no pudo opinar: el comando queda bloqueado. */
+const sinRevisar = (porque: string): string => `no se pudo revisar el comando (${porque}): queda bloqueado por seguridad`;
+
+/**
+ * Dónde está destructive-guard en esta instalación; `null` si no está. En la AppImage (`app.asar`) es el que viaja en
+ * `resources/comandos/motor`; en lo demás (checkout, `~/.local/share/trama`, Windows) lo resuelve `resolverMotor`, como los otros hooks.
+ */
+export function rutaGuardia(env: NodeJS.ProcessEnv = process.env, desde = path.dirname(fileURLToPath(import.meta.url))): string | null {
+  const recursos = recursosDe(path.join(desde, "sudo-pedidos.js"));
+  const hooks = recursos ? path.join(recursos, "motor", "hooks") : resolverMotor(env, { desde: path.join(desde, "cli", "pa") }).hooks;
+  const hook = path.join(hooks, "destructive-guard.mjs");
+  return existsSync(hook) ? hook : null;
+}
+
+/**
+ * La guardia de destructive-guard: corre el hook con el comando por stdin. Falla cerrada: sólo un 0 deja pasar; 2 bloquea con el motivo
+ * del hook, y si el hook no está, no arranca, no lee el pedido, sale con otro código o pasa de `topeMs`, bloquea diciendo que no se pudo
+ * revisar. `process.execPath` puede ser Electron: `ELECTRON_RUN_AS_NODE` lo hace correr como node.
+ */
+export function guardiaDestructiva(hook?: string, env: NodeJS.ProcessEnv = process.env, topeMs = TOPE_GUARDIA_MS): Guardia {
   return (comando) =>
     new Promise((resolver) => {
-      const p = spawn(process.execPath, [hook], { windowsHide: true, env, stdio: ["pipe", "pipe", "pipe"] });
-      let err = "";
-      p.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
-      p.stdout.resume();
-      p.on("error", () => resolver(null));
-      p.on("close", (codigo) => resolver(codigo === 2 ? err.trim() || "bloqueado por destructive-guard" : null));
-      p.stdin.on("error", () => {});
-      p.stdin.end(JSON.stringify({ tool_name: "Bash", tool_input: { command: comando } }));
+      try {
+        // Se busca en cada pedido: una actualización puede mover el motor con Trama abierta.
+        const ruta = hook ?? rutaGuardia(env);
+        if (!ruta || !existsSync(ruta)) return resolver(sinRevisar("no encuentro destructive-guard"));
+        const p = spawn(process.execPath, [ruta], { windowsHide: true, env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+        const timer = setTimeout(() => {
+          resolver(sinRevisar("destructive-guard no contestó a tiempo"));
+          p.kill("SIGKILL");
+        }, topeMs);
+        const fin = (motivo: string | null) => {
+          clearTimeout(timer);
+          resolver(motivo);
+        };
+        let err = "";
+        let sinLeer = false;
+        p.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
+        p.stdout.resume();
+        p.on("error", () => fin(sinRevisar("destructive-guard no arrancó")));
+        p.on("close", (codigo) => {
+          if (codigo === 2) fin(err.trim() || "bloqueado por destructive-guard");
+          else if (codigo !== 0) fin(sinRevisar(`destructive-guard falló, código ${codigo ?? "ninguno"}`));
+          else fin(sinLeer ? sinRevisar("destructive-guard no leyó el pedido") : null);
+        });
+        p.stdin.on("error", () => (sinLeer = true));
+        p.stdin.end(JSON.stringify({ tool_name: "Bash", tool_input: { command: comando } }));
+      } catch {
+        resolver(sinRevisar("destructive-guard no arrancó"));
+      }
     });
 }
 
@@ -153,7 +201,7 @@ export type DepSudo = {
   correr: Ejecutor;
   auditar: (r: Registro) => void;
   guardia: Guardia;
-  maquinas: Maquinas;
+  maquinas: FuenteMaquinas;
   venceMs?: number;
 };
 
@@ -193,9 +241,14 @@ export function crearSudoPedidos(d: DepSudo) {
     /** Un líder pide correr `comando` con sudo en `maquina`. Resuelve cuando el pedido termina (una sola vez). */
     pedir(p: { lider: string; comando: string; motivo: string; maquina: string }): Promise<ResultadoSudo> {
       return (async (): Promise<ResultadoSudo> => {
-        const motivoBloqueo = await d.guardia(p.comando);
+        let motivoBloqueo: string | null;
+        try {
+          motivoBloqueo = await d.guardia(p.comando);
+        } catch {
+          motivoBloqueo = sinRevisar("la guardia falló");
+        }
         if (motivoBloqueo) return { estado: "bloqueado", motivo: motivoBloqueo };
-        if (!Object.hasOwn(d.maquinas, p.maquina)) return { estado: "error", motivo: `máquina desconocida: ${p.maquina}` };
+        if (!maquinaDe(d.maquinas, p.maquina)) return { estado: "error", motivo: `máquina desconocida: ${p.maquina}` };
         if (pendientes_.size >= MAX_PENDIENTES) return { estado: "error", motivo: "demasiados pedidos de sudo pendientes" };
         const creado = d.ahora();
         const id = randomUUID();
