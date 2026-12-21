@@ -98,10 +98,11 @@ test("fixtureSudo genera el pedido de captura y su variante de error", () => {
 
 test("TarjetaSudo nunca guarda ni loguea la contraseña", () => {
   const src = readFileSync(path.join(raiz, "src", "hilo", "TarjetaSudo.tsx"), "utf8");
-  assert.doesNotMatch(src, /\blocalStorage\b|\bsessionStorage\b|\bconsole\./);
-  assert.match(src, /type="password"/);
-  assert.match(src, /autoComplete="off"/);
-  assert.match(src, /autoCorrect="off"/);
-  assert.match(src, /autoCapitalize="off"/);
-  assert.match(src, /spellCheck=\{false\}/);
+  const sinComentarios = src.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
+  assert.doesNotMatch(sinComentarios, /\blocalStorage\b|\bsessionStorage\b|\bconsole\./);
+  assert.match(sinComentarios, /type="password"/);
+  assert.match(sinComentarios, /autoComplete="off"/);
+  assert.match(sinComentarios, /autoCorrect="off"/);
+  assert.match(sinComentarios, /autoCapitalize="off"/);
+  assert.match(sinComentarios, /spellCheck=\{false\}/);
 });
