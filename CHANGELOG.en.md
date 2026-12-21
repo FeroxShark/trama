@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.84
 
 - **List numbers are no longer cut off** in the chat, including 100 and above.
 - **Better alignment everywhere:** icons, titles, pills, Settings rows and cards, on desktop and on the phone.

@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.84
 
 - **Los números de las listas se leen enteros** en el chat, también de 100 para arriba.
 - **Todo mejor centrado:** íconos, títulos, pastillas, filas de Ajustes y tarjetas, en la computadora y en el celular.
