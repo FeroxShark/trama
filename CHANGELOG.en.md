@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.82
 
 - **Opus 5.6 and Sonnet 5.6:** they show up in chats and workers, with their price and score. Trama takes the newest model of each family from your Claude account's list, so the next one arrives by itself.
 - **Which model is worth it, new in Settings > Models:** a chart with the intelligence and cost per task of every company's models, computed with your subscription. A line joins the ones worth using and, when you hover any other, it says which one beats it. It updates by itself and can also be viewed as a table.

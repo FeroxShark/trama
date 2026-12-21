@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.82
 
 - **Opus 5.6 y Sonnet 5.6:** aparecen en los chats y en los workers, con su precio y su puntaje. Trama toma el modelo más nuevo de cada familia de la lista de tu cuenta de Claude, así que el próximo entra solo.
 - **Qué modelo conviene, nuevo en Ajustes > Modelos:** un gráfico con la inteligencia y el costo por tarea de los modelos de todas las empresas, calculado con tu suscripción. Una línea une los que convienen y, al pasar por cualquier otro, dice cuál lo supera. Se actualiza solo y también se puede ver como tabla.
