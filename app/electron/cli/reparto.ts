@@ -3712,7 +3712,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       oculto(cand, "_no_entra", { ventana: w.id, vuelve: get(w, "vuelve"), texto });
       if (cand.descartado_por || cand.espera) break;
       if (w.id === "5h" && esperaVentana("5h", get(w, "vuelve"), now)) {
-        cand.espera = { ventana: "5h", vuelve: get(w, "vuelve"), texto: `${nombreSus}: lo que queda de la ventana de 5 h no alcanza para ${tipo} (${pyRound(libre * 100)} % libre${yaRes}, gasta ${cuanto}), vuelve ${horaVuelve(parseIso(get(w, "vuelve"))!, now)}` };
+        cand.espera = { ventana: "5h", por_estimacion: true, vuelve: get(w, "vuelve"), texto: `${nombreSus}: lo que queda de la ventana de 5 h no alcanza para ${tipo} (${pyRound(libre * 100)} % libre${yaRes}, gasta ${cuanto}), vuelve ${horaVuelve(parseIso(get(w, "vuelve"))!, now)}` };
         oculto(cand, "_espera_por", texto);
       } else {
         cand.descartado_por = texto;
@@ -4202,7 +4202,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   // manda a éste («Claude semanal llena: vuelve lun 12:00, va con Gemini 4 Neon»).
   let espera: Obj | null = null;
   if (!todoLleno && esDict(gana.espera)) {
-    espera = { ventana: gana.espera.ventana, vuelve: gana.espera.vuelve, texto: gana.espera.texto };
+    espera = { ...gana.espera };
     motivo += ` ${espera.texto}, queda en cola con ${gana.nombre} (la ventana de 5 h no cambia el modelo ni el effort).`;
   }
   if (!todoLleno) {
@@ -4221,7 +4221,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   if (espera) r.espera = espera;
   const pf = PERFILES[cfg.perfil]!;
   r.perfil_info = { id: cfg.perfil, costo_primero: pf.costo_primero, reserva_lider_pct: pyRound(100 * reservaLiderDe(cfg), 0), relaja: pf.relaja };
-  if (E.REPARTO_RESERVAR === "1" && !contra) Object.defineProperty(r, "_reservar", { value: get(gana, "clave", gana.grupo), enumerable: false });
+  // Si todavía no entra, su propia reserva le quitaría lugar en la próxima consulta de la cola.
+  if (E.REPARTO_RESERVAR === "1" && !contra && !espera?.por_estimacion) Object.defineProperty(r, "_reservar", { value: get(gana, "clave", gana.grupo), enumerable: false });
   return r;
 }
 

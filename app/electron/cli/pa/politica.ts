@@ -38,7 +38,7 @@ export interface Llamada extends Opciones {
   /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
   esperaHasta: string;
   esperaMotivo: string;
-  /** El tipo de tarea si espera porque no entra en lo que queda (-m, `reparto --entra`): la cola lo vuelve a preguntar en cada vuelta. "" = espera la hora. */
+  /** El tipo de tarea si espera porque no entra en lo que queda (`reparto --entra`): la cola lo vuelve a preguntar en cada vuelta. "" = espera la hora. */
   esperaTipo: string;
   /** El claude-* que pidió el jefe cuando pa lo pasó a agy porque había más cupo (vacío = no se sustituyó nada). */
   sustituidoDe: string;
@@ -442,9 +442,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         sacarEffort();
       }
       io.err(`pa: reparto (${tipoRep}) → ${l.modelo}${conEffort()}: ${motRep}\n`);
-      // 5 h llena del elegido con el reinicio cerca: mismo modelo, en cola hasta el reinicio (la ventana de 5 h no cambia el modelo)
-      const esp = j!.espera as { texto?: unknown; vuelve?: unknown } | null | undefined;
-      if (j!.todo_lleno !== true && esp && typeof esp.texto === "string" && typeof esp.vuelve === "string") dejarEnCola(esp.texto, esp.vuelve);
+      // Si lo que frena es el gasto estimado, puede liberarse lugar antes del reinicio.
+      const esp = j!.espera as { texto?: unknown; vuelve?: unknown; por_estimacion?: unknown } | null | undefined;
+      if (j!.todo_lleno !== true && esp && typeof esp.texto === "string" && typeof esp.vuelve === "string") dejarEnCola(esp.texto, esp.vuelve, esp.por_estimacion === true ? tipoRep : "");
       // Todo lleno: reparto dio el más barato que alcanza. sin_cupo dice qué hacer.
       if (j!.todo_lleno === true) {
         politica();

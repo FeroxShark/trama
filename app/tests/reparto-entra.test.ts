@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import os from "node:os";
 import path from "node:path";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
+import { main, type DeProyecto } from "../electron/cli/pa/cli.ts";
 import { esperarReinicio } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
@@ -62,6 +63,48 @@ test("si la ventana de 5 h vuelve pronto, sigue valiendo la cola: mismo modelo, 
   const r = mundo([codex(0.92, 0.3, 1)], { REPARTO_CLAUDE: "0", REPARTO_AGY: "0" }).elegir("codigo-multi");
   assert.match(r.modelo, /^codex:/);
   assert.match(r.espera?.texto ?? "", /no alcanza para codigo-multi.*vuelve 13:00/);
+});
+
+test("sin -m: reparto encola por la reserva de otro worker y sale en la primera vuelta con lugar", async () => {
+  const m = mundo([codex(0.8, 0.3, 1)], { REPARTO_CLAUDE: "0", REPARTO_AGY: "0" });
+  const dir = path.join(m.raiz, "pa", "demo");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "w.hilo"), `modelo=codex:gpt-6.2-sol-high\ncuenta=chatgpt\ntipo=debug\ninicio=${Date.parse(AHORA) / 1000 - 60}\n`);
+  const pid = path.join(dir, "w.pid");
+  writeFileSync(pid, String(process.pid));
+  const rep = path.join(m.raiz, "reparto");
+  writeFileSync(rep, `#!/bin/sh\nexec '${process.execPath}' '${REPARTO}' "$@"\n`, { mode: 0o755 });
+  const reg = path.join(m.raiz, "registry.json");
+  writeFileSync(reg, JSON.stringify({ projects: [{ name: "demo", path: m.raiz }] }));
+  const env = { ...m.env, PA_REPARTO: rep, PROYECTOS_REGISTRY: reg };
+  let avisos = "";
+  const io = { out: () => {}, err: (t: string) => void (avisos += t) };
+  const args = ["--tipo", "codigo-multi", "Listo cuando: x. Cómo verificar: y"];
+  const pasos: number[] = [];
+  let ahora = Date.parse(AHORA);
+  const esperar: DeProyecto = async (hijo, pa, p) => {
+    assert.equal(hijo.esperaHasta, en(1));
+    assert.equal(hijo.esperaTipo, "codigo-multi");
+    await esperarReinicio(pa, hijo, new Admision(p), dir, p.ts, {
+      ahora: () => ahora,
+      dormir: async (ms) => {
+        pasos.push(ms);
+        ahora += ms;
+        if (pasos.length === 2) rmSync(pid);
+        assert.ok(pasos.length <= 2, "no debe contar su propia reserva");
+      },
+    });
+    return 0;
+  };
+  // El padre elige sin -m y le pasa al hijo el modelo y el entorno de la cola, sin lanzar un worker.
+  const lanzar: DeProyecto = (padre) => {
+    assert.ok(padre.vinoDeReparto);
+    return main(["demo", "-m", padre.modelo, ...args], { ...env, PA_ASYNC: "1" }, io, { proyecto: { lanzar: esperar } });
+  };
+  const rc = await main(["demo", "--async", ...args], env, io, { motores: { chequearCodex: async () => "" }, proyecto: { lanzar } });
+  assert.equal(rc, 0, avisos);
+  assert.deepEqual(pasos, [60_000, 60_000]);
+  assert.match(avisos, /ya hay lugar en el cupo/);
 });
 
 test("13/11: con la semanal de agy en 0 % libre no va ninguno de los tres", () => {
