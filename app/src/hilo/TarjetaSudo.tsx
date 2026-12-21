@@ -310,7 +310,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
           <textarea
             id={idCmd}
             className="pozo tsudo-cmd"
-            rows={2}
+            rows={1}
             value={comando}
             disabled={ocupado !== null || vencido}
             spellCheck={false}

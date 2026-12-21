@@ -13,7 +13,7 @@
   margin: 0;
   padding: var(--esp-3);
   border: 1px solid var(--contorno-isla);
-  border-inline-start: var(--esp-0-5) solid var(--aviso);
+  border-inline-start-color: var(--aviso);
   border-radius: var(--radio-isla);
   background: var(--isla-relleno);
   background-image: var(--vidrio-grano);
@@ -163,7 +163,7 @@
 .pozo.tsudo-cmd {
   box-sizing: border-box;
   width: 100%;
-  min-height: 3.25rem;
+  min-height: var(--alto-boton);
   max-height: 8.5rem;
   padding: var(--esp-2) var(--esp-2-5);
   border-radius: var(--radio-3);
@@ -172,7 +172,7 @@
   font-size: var(--letra-4);
   line-height: 1.45;
   field-sizing: content;
-  resize: vertical;
+  resize: none;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
