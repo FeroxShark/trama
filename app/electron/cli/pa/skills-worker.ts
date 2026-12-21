@@ -13,6 +13,7 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { archivoPresets, leerPresets } from "../../presets.ts";
 import { type PresetSkills, presetsFabrica, resolverPreset } from "../../presets-tipos.ts";
 import { configTrama } from "../../rutas.ts";
+import { PREFIJO_CLAUDEAI } from "../../skills-nombres.ts";
 import type { Pa } from "./entorno.ts";
 
 /** Una skill (o un `/comando` propio, que se lista igual). `plugin`: el id de `enabledPlugins` del que viene. */
@@ -23,9 +24,6 @@ export type InventarioSkills = { skills: SkillInstalada[]; plugins: PluginInstal
 
 /** Lo que hace falta de la corrida. `skills`: las que ya venían nombradas en la corrida que se retoma (`skills=` del `.hilo`). */
 export type CorridaSkills = { tipo?: string; preset?: string; leer?: boolean; tareaJefe?: string; tarea?: string; rutaTrabajo?: string; skills?: string[] };
-
-/** El espacio de nombres que Claude Code reserva para las skills de la cuenta de claude.ai. */
-export const PREFIJO_CLAUDEAI = "anthropic-skills:";
 
 /**
  * Las skills que trae Claude Code y un worker no usa (en 30 días de corridas, ninguna). No están en el disco: se listan acá. Una nueva que

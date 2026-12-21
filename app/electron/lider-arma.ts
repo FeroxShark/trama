@@ -13,7 +13,7 @@ import { cwdSeguro } from "./rutas.ts";
 import { BASE64_MAX, contenidoUsuario, imagenesDeContenido, type Imagen } from "./imagenes.ts";
 import { HERRAMIENTA_PREGUNTAS, preguntasDe, type Pregunta } from "./preguntas.ts";
 import { ajustesExtras, argvFast, ultracodeEnVigor } from "./esfuerzo-extras.ts";
-import { nombresSkills } from "./skills-lider.ts";
+import { nombresSkills } from "./skills-nombres.ts";
 
 type Env = Record<string, string | undefined>;
 

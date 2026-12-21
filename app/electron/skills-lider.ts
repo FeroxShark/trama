@@ -12,14 +12,13 @@
 //   puso en `skillOverrides` de sus settings no se pisa. Node puro: los tests pasan las carpetas.
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { PREFIJO_CLAUDEAI } from "./cli/pa/skills-worker.ts";
 import { configTrama } from "./rutas.ts";
+import { nombreBien, nombresSkills, PREFIJO_CLAUDEAI } from "./skills-nombres.ts";
 
 export const DIAS_USO = 30;
 export const MINIMO_USOS = 3;
 /** Con menos sesiones que éstas en las que se listó, no se sabe si se usa. */
 export const SESIONES_MINIMAS = 10;
-const TOPE = 500;
 const DIA_MS = 86_400_000;
 
 /** Por skill, en cuántas sesiones de líder se listó y cuántas veces se usó (herramienta Skill y `/comando`). */
@@ -38,10 +37,6 @@ const leerJson = (f: string): Record<string, unknown> => {
   }
 };
 const orden = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const nombreBien = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 300 && !/[\s\u0000-\u001f\u007f]/.test(x);
-
-/** Una lista de nombres de skill limpia: sin repetir, en orden y con tope. */
-export const nombresSkills = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter(nombreBien))].sort(orden).slice(0, TOPE) : []);
 
 export function leerConfigSkills(dir = configTrama()): ConfigSkillsLider {
   const o = leerJson(archivoConfigSkills(dir));
