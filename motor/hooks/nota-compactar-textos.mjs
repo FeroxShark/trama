@@ -217,15 +217,23 @@ function recortarNota(cuerpo, libre, lang) {
   return textos.filter(Boolean).join("\n");
 }
 
+const RETOMO = {
+  es: "Empezá tu primera respuesta a la persona con una línea «Retomo X, falta Y» (en qué estabas y qué queda). No la pongas si lo que sigue es un aviso automático y no hay nada que contarle.",
+  en: "Start your first reply to the user with one line: \"Resuming X, still to do: Y\" (what you were on and what is left). Skip it if what comes next is an automatic notice and there is nothing to tell them.",
+};
+/** El encabezado de lo que se devuelve, con el pedido de la línea de retomo pegado abajo si va. */
+const conRetomo = (encabezado, lang, retomo) => (retomo ? `${encabezado}\n${RETOMO[lang]}` : encabezado);
+
 /**
  * La nota que se devuelve tras compactar (`SessionStart` con `source: "compact"`), con encabezado de tiempo y recorte a `tope`
  * caracteres (12 000 por defecto), por secciones (`recortarNota`) y con aviso de recorte si se pasa.
+ * `retomo`: suma el pedido de la línea «Retomo X, falta Y».
  */
-export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = "", tope = TOPE_NOTA }) {
+export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = "", retomo = false, tope = TOPE_NOTA }) {
   const lang = idiomaValido(idioma);
   const cuerpo = String(nota ?? "").trim();
   const min = typeof minutos === "number" && Number.isFinite(minutos) ? Math.max(0, Math.floor(minutos)) : null;
-  const encabezado =
+  const titulo =
     lang === "en"
       ? min !== null
         ? `Note you wrote to yourself before compacting; written ${min} min ago`
@@ -233,6 +241,7 @@ export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = ""
       : min !== null
         ? `Nota que te escribiste antes de compactar; escrita hace ${min} min`
         : "Nota que te escribiste antes de compactar";
+  const encabezado = conRetomo(titulo, lang, retomo);
   const completo = `${encabezado}\n\n${cuerpo}`;
   if (completo.length <= tope) return completo;
   const aviso =
@@ -323,20 +332,43 @@ function recortarBitacora(cuerpo, libre, lang) {
   return cortar(armar(), libre);
 }
 
+/** La línea que arma `pa` debajo del título («_Actualizada …_»): dice lo mismo que el encabezado con que se devuelve. */
+const LINEA_DE_PA = /^_Actualizada .*_\n+/m;
+
+/** La bitácora sin las líneas de Integrado cuya corrida ya cuenta Hecho (por su id). */
+function sinIntegradoRepetido(cuerpo) {
+  const secciones = cuerpo.split(/\n(?=## )/);
+  const hecho = secciones.find((s) => /^## Hecho\b/i.test(s)) ?? "";
+  return secciones
+    .flatMap((s) => {
+      if (!/^## Integrado\b/i.test(s)) return [s];
+      const lineas = s.split("\n");
+      const quedan = lineas.filter((l) => {
+        const id = l.startsWith("- ") && /\b\d{8}-\d{6}-\d+\b/.exec(l)?.[0];
+        return !id || !hecho.includes(id);
+      });
+      return quedan.length < lineas.length && !quedan.some((l) => l.startsWith("- ")) ? [] : [quedan.join("\n")];
+    })
+    .join("\n");
+}
+
 /**
  * La bitácora de sesión que se devuelve tras compactar (`SessionStart` con `source: "compact"`): el `sesion.md` del líder (lo arma `pa`),
- * recortado a `tope` caracteres. Es la fuente de verdad de lo pendiente; la nota de compactar queda como complemento.
+ * recortado a `tope` caracteres y sin lo que dice dos veces. Es la fuente de verdad de lo pendiente; la nota de compactar queda como
+ * complemento. `retomo`: suma el pedido de la línea «Retomo X, falta Y».
  */
-export function textoDevolucionSesion({ idioma, sesion, minutos = null, archivo = "", tope = TOPE_SESION }) {
+export function textoDevolucionSesion({ idioma, sesion, minutos = null, archivo = "", retomo = false, tope = TOPE_SESION }) {
   const lang = idiomaValido(idioma);
-  const cuerpo = String(sesion ?? "").trim();
+  const cuerpo = String(sesion ?? "").trim().replace(LINEA_DE_PA, "");
   const min = typeof minutos === "number" && Number.isFinite(minutos) ? Math.max(0, Math.floor(minutos)) : null;
   const donde = archivo ? ` (${archivo})` : "";
-  const encabezado =
+  const titulo =
     lang === "en"
       ? `Session log${donde}${min !== null ? `; updated ${min} min ago` : ""}. It is the source of truth for what is pending: continue from here. In course / awaiting integration / integrated are rebuilt by \`pa --sesion\`; log with \`pa --sesion anotar\` and close with \`pa --sesion cerrar pN\`.`
       : `Bitácora de la sesión${donde}${min !== null ? `; actualizada hace ${min} min` : ""}. Es la fuente de verdad de lo pendiente: seguí desde acá. En curso / Espera integración / Integrado los rearma \`pa --sesion\`; anotá con \`pa --sesion anotar\` y cerrá con \`pa --sesion cerrar pN\`.`;
-  const completo = `${encabezado}\n\n${cuerpo}`;
+  const encabezado = conRetomo(titulo, lang, retomo);
+  // Si ni así entra, se recorta la original: lo que se saque de Hecho puede ser justo lo que se quitó de Integrado.
+  const completo = `${encabezado}\n\n${sinIntegradoRepetido(cuerpo)}`;
   if (completo.length <= tope) return completo;
   const aviso = lang === "en" ? `\n\n[log truncated to ${tope} characters; full in ${archivo || "its file"}]` : `\n\n[bitácora recortada a ${tope} caracteres; completa en ${archivo || "su archivo"}]`;
   const libre = Math.max(0, tope - encabezado.length - 2 - aviso.length);
@@ -380,4 +412,71 @@ export function ponerAvisoSinNota(texto, aviso) {
   }
   lineas.splice(donde + 1, 0, aviso);
   return lineas.join("\n");
+}
+
+/** Tope de las instrucciones para el resumen (Claude Code corta el stdout de PreCompact en 10 000 caracteres). */
+export const TOPE_INSTRUCCIONES = 6_000;
+
+const INSTRUCCIONES = {
+  es: {
+    inicio: [
+      "Este resumen lo lee el mismo asistente para seguir el trabajo. Si la persona pidió algo para esta compactación, manda lo suyo. Además de lo habitual, conservá:",
+      "- Las reglas y decisiones que dijo la persona en esta sesión, con sus palabras, aunque sean del principio.",
+      "- Lo que quedó a medias y el próximo paso exacto, con rutas, ids y comandos literales.",
+      "- Qué NO hacer (lo que la persona prohibió o lo que ya se descartó), en una sección aparte.",
+    ],
+    curso: "Workers corriendo (no relanzarlos; copiá los ids tal cual):",
+    espera: "Workers por cobrar y ramas sin integrar (todavía no están en la rama principal; copiá los ids tal cual):",
+    reglas: "Reglas y datos ya anotados en la bitácora (siguen valiendo):",
+    no: "Qué NO hacer, según la última nota:",
+    mas: (n) => `- (y ${n} más en la bitácora)`,
+    fin: "La bitácora de la sesión y la nota vuelven aparte después de compactar: no copies de ahí la lista de lo hecho ni la de lo integrado.",
+  },
+  en: {
+    inicio: [
+      "This summary is read by the same assistant to carry on the work. If the user asked for something specific in this compaction, theirs wins. Besides the usual, keep:",
+      "- The rules and decisions the user stated in this session, in their own words, even the early ones.",
+      "- What is half-done and the exact next step, with literal paths, ids and commands.",
+      "- What NOT to do (what the user ruled out or what was already discarded), in its own section.",
+    ],
+    curso: "Workers running (do not relaunch them; copy the ids as they are):",
+    espera: "Workers to collect and branches not integrated (not in the main branch yet; copy the ids as they are):",
+    reglas: "Rules and facts already in the session log (still in force):",
+    no: "What NOT to do, from the latest note:",
+    mas: (n) => `- (and ${n} more in the log)`,
+    fin: "The session log and the note are returned separately after compacting: do not copy the done or integrated lists from them.",
+  },
+};
+
+/**
+ * Las instrucciones que PreCompact le da al resumen de Claude Code: qué conservar y, tomado de la bitácora y de la nota, los workers vivos y
+ * por cobrar, las ramas sin integrar, las reglas anotadas y qué no hacer. `""` si no hay nada concreto. Para entrar en el tope se acortan
+ * las líneas (el id va al principio) y después salen las reglas más viejas; los ids no se sacan nunca.
+ */
+export function textoInstruccionesResumen({ idioma, bitacora = "", nota = "", tope = TOPE_INSTRUCCIONES } = {}) {
+  const t = INSTRUCCIONES[idiomaValido(idioma)];
+  const lineasDe = (re) =>
+    String(bitacora)
+      .split(/\n(?=## )/)
+      .filter((s) => re.test(s))
+      .flatMap((s) => s.split("\n").filter((l) => l.startsWith("- ")));
+  const curso = lineasDe(/^## En curso\b/i);
+  const espera = lineasDe(/^## Espera integraci/i);
+  const reglas = lineasDe(/^## No perder\b/i);
+  const no = nota ? partirNota(String(nota).trim()).filter((p) => p.clase === "no").map((p) => p.texto).join("\n") : "";
+  if (!bitacora && !no) return "";
+  const corta = (l, n) => (l.length > n ? `${cortar(l, n - 1)}…` : l);
+  const armar = (n, sacar) => {
+    const bloques = [
+      [t.curso, curso.map((l) => corta(l, n))],
+      [t.espera, espera.map((l) => corta(l, n))],
+      [t.no, no ? [corta(no, n * 5)] : []],
+      [t.reglas, [...(sacar ? [t.mas(sacar)] : []), ...reglas.slice(sacar).map((l) => corta(l, n * 2))]],
+    ];
+    return [t.inicio.join("\n"), ...bloques.filter(([, l]) => l.length).map(([titulo, l]) => [titulo, ...l].join("\n")), ...(bitacora ? [t.fin] : [])].join("\n\n");
+  };
+  let texto = "";
+  for (const n of [240, 160, 100]) if ((texto = armar(n, 0)).length <= tope) return texto;
+  for (let sacar = 1; sacar <= reglas.length && texto.length > tope; sacar++) texto = armar(100, sacar);
+  return texto;
 }

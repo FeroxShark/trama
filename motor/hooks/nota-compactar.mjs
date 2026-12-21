@@ -6,11 +6,15 @@
 //   - PostToolUse / UserPromptSubmit / PreCompact («copiar»): guarda el último bloque `[[nota-compactar]]…[[/nota-compactar]]`
 //     del asistente en `<estado>/notas/<session_id>.md` (modo 0600) si difiere de lo guardado. En PreCompact comprueba además que la nota
 //     haya quedado en disco; si no, lo avisa en la bitácora (sección Pendiente) y en `<estado>/notas/avisos.log`.
+//   - PreCompact («instrucciones»): lo que imprime es lo que Claude Code le pide al resumen (https://code.claude.com/docs/en/hooks, «PreCompact
+//     output»: salida 0 y stdout en texto plano, hasta 10 000 caracteres): ids de los workers vivos y por cobrar, ramas sin integrar, reglas
+//     anotadas y qué no hacer. Sale de la bitácora y de la nota; sin ninguna de las dos no imprime nada. Nunca frena la compactación.
 //   - PostToolUse / UserPromptSubmit salen sin leer el transcript si no cambió desde la última vez (`<session_id>.visto`).
 //   - SessionStart con `source === "compact"` («devolver»): devuelve la bitácora de la sesión del líder (`<estado>/sesiones/<session_id>.md`,
 //     la arma `pa --sesion`; recortada a 8 000 caracteres) y, si hay, la nota (de `.md` o, si falta, de la cola del transcript) recortada a
 //     12 000 caracteres, y borra `.pedida`. Si el candado de la nota no se libera, devuelve la bitácora y dónde quedó la nota, y lo anota en
-//     `avisos.log`. Con bitácora, y en los workers (`PA_WORKER=1`), el pedido de nota es más corto. Otros `source`: no hace nada.
+//     `avisos.log`; uno de más de un minuto quedó huérfano y se descarta. Suma el pedido de la línea «Retomo X, falta Y», salvo en un worker,
+//     sin una persona en la conversación o si el turno que se compactó a la mitad lo abrió un aviso automático. Con bitácora, y en los workers (`PA_WORKER=1`), el pedido de nota es más corto. Otros `source`: no hace nada.
 // Barato (lee sólo los últimos ~256 KB del transcript), ignora subagentes (`isSidechain`), nunca bloquea y siempre sale con 0.
 import { appendFileSync, chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -421,10 +425,10 @@ export async function nombreLockBitacora(ruta, plat = process.platform, e = env)
   return `\\\\.\\pipe\\trama-${usuario}-${sha1(path.win32.resolve(ruta).replace(/\//g, "\\").toLowerCase())}`;
 }
 
-/** Cambia la bitácora con el lock de `pa` tomado, sin tocar su fecha (es la de lo último que anotó el líder). `false` si siguió ocupado. */
-async function cambiarBitacora(archivo, cambiar, esperaMs) {
+/** Corre `hacer` con el lock de `ruta` tomado (el de `tomar`, base/lock.ts: se suelta solo si el proceso muere). `false` si siguió ocupado. */
+async function conLock(ruta, esperaMs, hacer) {
   const net = await import("node:net");
-  const nombre = await nombreLockBitacora(archivo);
+  const nombre = await nombreLockBitacora(ruta);
   let lock = null;
   for (let quedan = Math.ceil(esperaMs / 50); ; quedan--) {
     lock = await new Promise((resolve, reject) => {
@@ -437,13 +441,45 @@ async function cambiarBitacora(archivo, cambiar, esperaMs) {
     await new Promise((r) => setTimeout(r, 50));
   }
   try {
+    return hacer();
+  } finally {
+    await new Promise((r) => lock.close(r));
+  }
+}
+
+/** Cambia la bitácora con el lock de `pa` tomado, sin tocar su fecha (es la de lo último que anotó el líder). `false` si siguió ocupado. */
+const cambiarBitacora = (archivo, cambiar, esperaMs) =>
+  conLock(archivo, esperaMs, () => {
     const antes = readFileSync(archivo, "utf8");
     const despues = cambiar(antes);
     if (despues !== antes) escribirAtomico(archivo, despues, statSync(archivo).mtime);
     return true;
-  } finally {
-    await new Promise((r) => lock.close(r));
+  });
+
+/** El candado de devolución se tiene unos milisegundos: uno de más de un minuto es de un proceso que murió sin soltarlo. */
+const CANDADO_VIEJO_MS = 60_000;
+
+/** Qué carpeta es el candado (si otro lo soltó y lo volvió a tomar, cambia); `null` si no está. */
+function huellaCandado(candado) {
+  try {
+    const st = statSync(candado);
+    return { id: `${st.ino}:${st.mtimeMs}`, viejo: Date.now() - st.mtimeMs > CANDADO_VIEJO_MS };
+  } catch {
+    return null;
   }
+}
+
+/**
+ * Descarta el candado si quedó huérfano. Se vuelve a mirar y se borra con el lock de su ruta tomado: de a un proceso, así ninguno borra el
+ * candado nuevo que otro tomó después de descartar el viejo. `true` si lo descartó.
+ */
+export async function descartarCandadoViejo(candado) {
+  if (!huellaCandado(candado)?.viejo) return false;
+  return conLock(candado, 0, () => {
+    if (!huellaCandado(candado)?.viejo) return false;
+    rmdirSync(candado);
+    return true;
+  }).catch(() => false);
 }
 
 /** Qué transcript se miró y con qué umbrales: si no cambió, el hook ya hizo todo lo que tenía para hacer. `null` si no se puede saber. */
@@ -454,6 +490,62 @@ function huellaDe(transcript, umbrales) {
   } catch {
     return null;
   }
+}
+
+/** Cómo empieza lo que Trama le manda solo al líder (`MARCA_AVISO_TRAMA` de app/electron/avisos-worker.ts; los compara nota-compactar-hook.test.ts). */
+export const MARCA_AVISO = "[Aviso automático de Trama]";
+const ORIGEN_AUTOMATICO = new Set(["task-notification", "peer", "auto-continuation"]);
+
+/** ¿Lo escribió la persona (`false`) o llegó solo (`true`)? `null` si esa línea no es un mensaje que abra o siga un turno. */
+function mensajeAutomatico(o) {
+  const encolado = o.type === "attachment" && o.attachment?.type === "queued_command" ? o.attachment : null;
+  if (!encolado && (o.type !== "user" || o.isMeta === true || o.isCompactSummary === true)) return null;
+  const contenido = encolado ? encolado.prompt : o.message?.content;
+  if (Array.isArray(contenido) && contenido.some((b) => b?.type === "tool_result")) return null;
+  const texto = textoDeContenido(contenido).trimStart();
+  if (!texto || /^(?:<(?:command-|local-command)|\/compact\b|\[Request interrupted)/.test(texto)) return null;
+  const origen = (encolado?.origin ?? o.origin)?.kind;
+  return encolado?.commandMode === "task-notification" || ORIGEN_AUTOMATICO.has(origen) || texto.startsWith(MARCA_AVISO) || /^<(?:task-notification|cross-session-message)\b/.test(texto);
+}
+
+/**
+ * ¿Se pide la línea «Retomo X, falta Y»? Sólo si hay una persona en la conversación. Si Claude Code compactó a mitad de un turno
+ * (`trigger: "auto"`), el turno sigue solo: cuenta quién lo abrió, y a un aviso automático no se le contesta. Con `/compact` todavía no se sabe
+ * qué viene; el mismo pedido dice cuándo no ponerla. `null`: en estas líneas no se ve.
+ */
+export function pideRetomo(lineas) {
+  let trigger = null;
+  for (let i = lineas.length - 1; i >= 0; i--) {
+    let o;
+    try {
+      o = JSON.parse(lineas[i]);
+    } catch {
+      continue;
+    }
+    if (!o || typeof o !== "object" || o.isSidechain === true) continue;
+    if (o.type === "system" && o.subtype === "compact_boundary") trigger ??= o.compactMetadata?.trigger ?? "";
+    const automatico = mensajeAutomatico(o);
+    if (automatico === false) return true;
+    if (automatico && trigger === "auto") return false;
+  }
+  return null;
+}
+
+/** `pideRetomo` sobre la cola del transcript; un turno largo puede tener el mensaje que lo abrió bastante más atrás. */
+function pideRetomoEn(transcript, lineas) {
+  let r = pideRetomo(lineas);
+  for (const bytes of [2 * 1024 * 1024, MAX_COLA_BYTES]) if (r === null) r = pideRetomo(leerColaTranscript(transcript, bytes));
+  return r === true;
+}
+
+/** Lo que el resumen tiene que conservar (texto plano para el stdout de PreCompact), o `""` si no hay bitácora ni nota de donde sacarlo. */
+export async function instruccionesResumen({ sesion, hilos = estadoHilos(), idioma, esSubagente = false }) {
+  if (esSubagente || !SESION_OK.test(sesion || "")) return "";
+  const bitacora = leerTexto(path.join(hilos, "sesiones", `${sesion}.md`)).trim();
+  const nota = leerTexto(path.join(hilos, "notas", `${sesion}.md`)).trim();
+  if (!bitacora && !nota) return "";
+  const { textoInstruccionesResumen } = await cargarTextos();
+  return textoInstruccionesResumen({ idioma: idioma ?? idiomaDeLaApp(hilos), bitacora, nota });
 }
 
 const cargarTextos = () => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "nota-compactar-textos.mjs")).href);
@@ -529,15 +621,20 @@ export async function decidir({
     let minutos = null;
     let archivo = "";
     let sinCandado = "";
+    let mio = null;
+    const retomo = !esWorker && pideRetomoEn(transcript, lineas);
     try {
       mkdirSync(dirNotas, { recursive: true });
       const fin = Date.now() + 2000;
       for (;;) {
         try {
           mkdirSync(candadoDevuelta);
+          mio = huellaCandado(candadoDevuelta);
           break;
         } catch (e) {
-          if (e?.code !== "EEXIST" || Date.now() >= fin) throw e;
+          if (e?.code !== "EEXIST") throw e;
+          if (await descartarCandadoViejo(candadoDevuelta)) continue;
+          if (Date.now() >= fin) throw e;
           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
         }
       }
@@ -550,7 +647,7 @@ export async function decidir({
       if (!sesionTxt) return null;
       const { textoDevolucionSesion, textoNotaSinDevolver, TOPE_SESION } = await cargarTextos();
       const idiomaFinal = idioma ?? idiomaDeLaApp(hilos);
-      const partes = [textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: TOPE_SESION })];
+      const partes = [textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, retomo, tope: TOPE_SESION })];
       if (existsSync(archivoNota)) partes.push(textoNotaSinDevolver({ idioma: idiomaFinal, archivo: archivoNota }));
       return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: partes.join("\n\n---\n\n") } };
     }
@@ -616,7 +713,7 @@ export async function decidir({
       if (!nota && !sesionTxt) return null;
     } finally {
       try {
-        rmdirSync(candadoDevuelta);
+        if (huellaCandado(candadoDevuelta)?.id === mio?.id) rmdirSync(candadoDevuelta);
       } catch {}
     }
     const { textoDevolucionNota, textoDevolucionSesion, TOPE_HOOK, TOPE_SESION } = await cargarTextos();
@@ -629,21 +726,21 @@ export async function decidir({
       const disp = TOPE_HOOK - sep.length;
       const baseSesion = 6_000;
       const baseNota = disp - baseSesion;
-      const sPrueba = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: Math.min(TOPE_SESION, disp) });
+      const sPrueba = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, retomo, tope: Math.min(TOPE_SESION, disp) });
       const nPrueba = textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: disp });
       let sFinal = sPrueba;
       let nFinal = nPrueba;
       if (sPrueba.length + sep.length + nPrueba.length > TOPE_HOOK) {
         const topeS = nPrueba.length <= baseNota ? Math.min(TOPE_SESION, disp - nPrueba.length) : Math.min(baseSesion, sPrueba.length);
-        sFinal = sPrueba.length <= topeS ? sPrueba : textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: topeS });
+        sFinal = sPrueba.length <= topeS ? sPrueba : textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, retomo, tope: topeS });
         const topeN = Math.max(0, disp - sFinal.length);
         nFinal = nPrueba.length <= topeN ? nPrueba : textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: topeN });
       }
       texto = `${sFinal}${sep}${nFinal}`;
     } else if (sesionTxt) {
-      texto = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, tope: Math.min(TOPE_SESION, TOPE_HOOK) });
+      texto = textoDevolucionSesion({ idioma: idiomaFinal, sesion: sesionTxt, minutos: sesionMin, archivo: archivoSesion, retomo, tope: Math.min(TOPE_SESION, TOPE_HOOK) });
     } else if (nota) {
-      texto = textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, tope: TOPE_HOOK });
+      texto = textoDevolucionNota({ idioma: idiomaFinal, nota, minutos, archivo, retomo, tope: TOPE_HOOK });
     }
     return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: texto } };
   }
@@ -753,7 +850,7 @@ function main() {
   }
   if (!doc || typeof doc !== "object") return;
   const esSubagente = Boolean(doc.agent_id || doc.parent_tool_use_id || rutaEsSubagente(doc.transcript_path));
-  return decidir({
+  const listo = decidir({
     evento: doc.hook_event_name,
     source: doc.source,
     sesion: doc.session_id,
@@ -766,6 +863,14 @@ function main() {
   }).then((r) => {
     if (r) process.stdout.write(JSON.stringify(r) + "\n");
   });
+  if (doc.hook_event_name !== "PreCompact") return listo;
+  // Después de `decidir`, que es quien deja la última nota en disco (y si falla, las instrucciones salen igual).
+  return listo
+    .catch(() => {})
+    .then(() => instruccionesResumen({ sesion: doc.session_id, esSubagente }))
+    .then((t) => {
+      if (t) process.stdout.write(t + "\n");
+    });
 }
 
 // Como programa corre; importado (los tests) no hace nada.
