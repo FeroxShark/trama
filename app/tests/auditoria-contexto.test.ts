@@ -163,7 +163,7 @@ test("auditar: un modelo no permitido se rechaza; sin pedir modelo usa el primer
   await assert.rejects(auditar({ cwd: m.proy, modelo: "claude-haiku-5-5" }, correrCon("", visto), deps));
   assert.equal(visto.llamadas, 0);
   const a = await auditar({ cwd: m.proy }, correrCon(respuesta([]), visto), deps);
-  assert.equal(a.modelo, "claude-sonnet-5-5");
+  assert.equal(a.modelo, "claude-sonnet-5-6");
 });
 
 test("auditar: con Gemini y «Memoria compartida» apagada la memoria no se manda; encendida va filtrada y el revisor corre en una carpeta vacía", async () => {

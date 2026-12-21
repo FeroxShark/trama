@@ -2,6 +2,7 @@
 // Node puro (sin Electron): todo lo externo entra por `DepsOrquestador` con implementaciones reales por defecto (suscripción
 // vía claude / codex / agy sin API keys ni consolas en Windows, y `pa --async` vía `resolverComando`). Persiste los últimos
 // 40 encargos de forma atómica en `<estadoDir>/orquestadores.json`. Lo prueba `tests/orquestador.test.ts`.
+import { CLAUDE_FIJO } from "./claude-familias.ts";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -48,7 +49,7 @@ export const MAX_ENCARGOS = 40;
 /** Ventana de caché caliente al retomar una `consulta` (50 minutos). */
 export const CACHE_ORQ_MS = 50 * 60_000;
 /** Modelo y esfuerzo por defecto cuando el pedido no los especifica. */
-export const MODELO_ORQ_DEFECTO = "claude-opus-5-5";
+export const MODELO_ORQ_DEFECTO: string = CLAUDE_FIJO.opus;
 export const EFFORT_ORQ_DEFECTO = "high";
 export const PRESET_ORQ_DEFECTO: PresetContextoOrq = "equilibrado";
 

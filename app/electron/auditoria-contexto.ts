@@ -5,6 +5,7 @@
 //   aplicarHallazgos relee cada archivo: si la huella cambió no lo toca (sus hallazgos quedan `invalido`); si no, copia el original a
 //                    <estado>/md-backup/<marca>/ y escribe todos los reemplazos del archivo de una vez, sobre el texto original.
 // Nunca se sigue un enlace simbólico (se escribiría a través de él) y nunca se mandan claves, mails ni teléfonos a un motor que no es Claude.
+import { claudeActual } from "./claude-actual.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -25,7 +26,7 @@ import { marcaDeTiempo, estadoMd } from "./unificar-md.ts";
 /** Lo más que se manda al revisor, en caracteres de todos los archivos juntos (~60 mil tokens). El que no entra se saltea (y no figura en la auditoría). */
 export const TOPE_CARACTERES = 200_000;
 /** Los modelos de Claude que se prueban para el revisor por defecto, del más barato al más caro. */
-export const MODELOS_DEFECTO = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] as const;
+const modelosDefecto = () => [claudeActual("haiku"), claudeActual("sonnet"), claudeActual("opus")];
 
 export type ArchivoJuntado = { ruta: string; texto: string; huella: string; /** De la memoria del dueño (`MEMORY.md` y su carpeta). */ memoria: boolean };
 
@@ -120,8 +121,9 @@ async function elegirModelo(pedido: string | undefined, d: DepsAuditoria): Promi
     if ((await permitidos([pedido])).includes(pedido)) return pedido;
     throw errorT("main.auditoriaModelo", { v: pedido });
   }
-  const ok = await permitidos([...MODELOS_DEFECTO]);
-  if (!ok[0]) throw errorT("main.auditoriaModelo", { v: MODELOS_DEFECTO[0] });
+  const defecto = modelosDefecto();
+  const ok = await permitidos(defecto);
+  if (!ok[0]) throw errorT("main.auditoriaModelo", { v: defecto[0]! });
   return ok[0];
 }
 

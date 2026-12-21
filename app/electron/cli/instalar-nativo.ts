@@ -8,6 +8,7 @@
 // Las líneas son las del instalador de Linux (`ok`, `hecho`, `AVISO`). Sale con 1 si algo quedó con aviso (como `mal=1` allá).
 // En Windows la skill se COPIA (un symlink pide privilegios); la copia lleva una marca (`.de-trama`) y una carpeta sin la marca
 // no se toca. Lo prueba tests/cli-instalar-nativo.test.ts con las carpetas inyectadas.
+import { CLAUDE_FIJO } from "../claude-familias.ts";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -68,7 +69,7 @@ export function notaDeModelos(modelos: string): OpcionesNotaCompactar | null {
     if (j && typeof j === "object" && !Array.isArray(j)) c = j as Record<string, any>;
   } catch {}
   if (c.nota_compactar === false) return null;
-  const modelo = typeof c.lider?.modelo === "string" && c.lider.modelo ? c.lider.modelo : "claude-opus-5-5";
+  const modelo = typeof c.lider?.modelo === "string" && c.lider.modelo ? c.lider.modelo : CLAUDE_FIJO.opus;
   const ventana = /\[1m\]/i.test(modelo) || /^claude-[a-z]+-5(?:[-.]|$)/.test(modelo) ? 1_000_000 : 200_000;
   const ac = c.autocompact_lider ?? c.autocompact;
   let tope: number | null = null;

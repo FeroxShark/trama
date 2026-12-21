@@ -8,6 +8,7 @@
 // Regla: nunca se le escribe a una sesión que tiene un proceso vivo que no es
 // de la app (abierta en una terminal, u otra trama). A uno abierto en una terminal
 // se lo trae (`traer`): se cierra ese `claude`, por su pid exacto, y sigue acá.
+import { claudeActual } from "./claude-actual.ts";
 import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
@@ -2570,10 +2571,10 @@ let avisoDebate: (e: EventoDebate) => void = () => {};
 export const ponerAvisoDebate = (fn: typeof avisoDebate) => void (avisoDebate = fn);
 
 // Modelos chicos que pueden leer el proyecto con correrRevisor, en orden de desempate.
-const MODELOS_LECTORES = [
-  { modelo: "claude-sonnet-5-5", efforts: ["medium", "high"] },
+const modelosLectores = () => [
+  { modelo: claudeActual("sonnet"), efforts: ["medium", "high"] },
   { modelo: "codex:gpt-6.2-sol", efforts: ["medium", "high"] },
-  { modelo: "claude-haiku-5-5", efforts: ["high", "medium"] },
+  { modelo: claudeActual("haiku"), efforts: ["high", "medium"] },
 ];
 
 /**
@@ -2612,11 +2613,12 @@ export function debatesDe(correr: typeof correrRevisor = correrRevisor) {
           cupo: (m) => cupoLibreDeModelo(m, cuposActuales()),
           informe: async (entrada) => {
             if (!entrada.cwd || entrada.señal.aborted) return null;
-            const ids = MODELOS_LECTORES.map((c) => c.modelo);
+            const candidatos = modelosLectores();
+            const ids = candidatos.map((c) => c.modelo);
             const lectoresPermitidos = new Set(revisoresPermitidos(ids, excluidos, codexParticipa || (await codexListo())));
             const cupos = cuposActuales();
             const lector = elegirLector({
-              candidatos: MODELOS_LECTORES,
+              candidatos,
               permitido: (m) => lectoresPermitidos.has(m),
               effortApagado: (m, e) => effortApagado(m, e, efforts),
               cupo: (m) => cupoLibreDeModelo(m, cupos),

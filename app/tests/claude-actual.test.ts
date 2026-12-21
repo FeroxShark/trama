@@ -60,12 +60,18 @@ function reparto(args: string[], env: Record<string, string> = {}): any {
     env: {
       ...process.env, HOME: tmp, PA_STATE: path.join(tmp, "estado"), REPARTO_STATE: path.join(tmp, "estado"), TRAMA_MODELOS: path.join(tmp, "no.json"),
       REPARTO_CUPOS_FIJOS: cupos, REPARTO_AA: path.join(tmp, "no-aa.json"), REPARTO_AA_FOTO: path.join(RAIZ, "motor", "datos", "aa-foto.json"),
-      REPARTO_CODEX: "0", REPARTO_DSH: "0", REPARTO_OPENCODE: "0", ...env,
+      REPARTO_AGY: "0", REPARTO_CODEX: "0", REPARTO_DSH: "0", REPARTO_OPENCODE: "0", ...env,
     },
   });
   assert.ok(r.stdout, r.stderr);
   return JSON.parse(r.stdout);
 }
+
+const soloOpus = () => {
+  const f = path.join(tmp, "solo-opus.json");
+  writeFileSync(f, JSON.stringify({ version: 1, excluir: ["fable", "sonnet", "haiku"] }));
+  return f;
+};
 
 test("reparto: 5.6 sin dato de AA hereda del 5.5, se muestra estimado y se elige", () => {
   const filas = reparto(["--tabla"]).modelos as any[];
@@ -77,9 +83,24 @@ test("reparto: 5.6 sin dato de AA hereda del 5.5, se muestra estimado y se elige
     assert.ok(Object.keys(f.costo_por_effort ?? {}).length, "sin costo heredado");
     assert.ok(!filas.some((x) => x.id === anterior), `${anterior} no tiene que competir`);
   }
+  const resumen = (reparto(["--resumen"]).modelos as any[]).find((x) => x.id === "claude-sonnet-5-6");
+  assert.ok(Object.values(resumen.intel as Record<string, { estimada: boolean }>).every((x) => x.estimada), "el resumen del líder marca con ~ lo heredado");
+  const debug = reparto(["--tipo", "debug"], { TRAMA_MODELOS: soloOpus() });
+  assert.equal(debug.modelo, "claude-opus-5-6");
+  assert.match(debug.motivo, /todavía no lo mide: calidad y costo estimados, los de Claude Opus 5\.5/);
   const r = reparto(["--tipo", "codigo-acotado"]);
   const sonnet = (r.candidatos as any[]).find((c) => c.modelo === "claude-sonnet-5-6");
   assert.equal(sonnet.descartado_por, null);
+});
+
+test("reparto: lo heredado se estima igual que el anterior, y vale para cualquier familia (Fable 5.2 ← 5.1)", () => {
+  const env = { REPARTO_AA: path.join(import.meta.dirname, "fixtures", "aa-real-2026-10-27.json"), REPARTO_AA_FOTO: "0", REPARTO_AA_SUPLEMENTO: "0" };
+  const filas = reparto(["--aa-diag"], env).modelos as any[];
+  const sonnet = filas.find((x) => x.id === "claude-sonnet-5-6");
+  // las cifras del 5.5 con la pendiente de su generación: las mismas que da el python congelado para el 5.5
+  assert.deepEqual([sonnet.efforts.low.usado, sonnet.efforts.high.usado, sonnet.efforts.xhigh.usado], [35.8, 46.8, 51]);
+  const fable = filas.find((x) => x.id === "claude-fable-5-2");
+  assert.deepEqual([fable.hereda_de, fable.aa.slug], ["claude-fable-5-1", "claude-fable-5-1"]);
 });
 
 test("reparto: con 5.6 en AA usa lo suyo", () => {

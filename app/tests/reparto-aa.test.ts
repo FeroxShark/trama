@@ -596,7 +596,8 @@ test("caché real: nunca se rankea por max; --tabla da la cifra del esfuerzo que
   // en texto: el esfuerzo con la palabra medido / estimado
   const txt = spawnSync(REPARTO, ["--tabla"], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.match(txt.stdout, /claude-opus-5-6 .* high estimado/);
-  assert.match(txt.stdout, /claude-sonnet-5-6 .* high medido/);
+  assert.match(txt.stdout, /claude-sonnet-5-6 .* high estimado .* hereda de claude-sonnet-5-5/);
+  assert.match(txt.stdout, /claude-haiku-5-5 .* high medido/);
   // y por esfuerzo pedido: low usa low (35.9), no el máximo; un esfuerzo sin medir se interpola (nunca salta al max)
   const q = py(`cfg = R.cargar_config()\nm = R.mapa_efforts(cfg, "sonnet")\nprint(json.dumps([R.calidad_en_effort(m, e, cfg["calidad"]["sonnet"]) for e in ("low", "medium", "high", "xhigh")]))`, { ...SUP, REPARTO_STATE: path.join(tmp, "estado"), TRAMA_MODELOS: arch({ version: 1 }) });
   assert.deepEqual(q.slice(0, 3), [35.9, 40.8, 46.8]);

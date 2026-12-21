@@ -1092,7 +1092,8 @@ function aaCalidadEfforts(aa: IndiceAA | null, mid: string): MapaEf {
   for (const e of [...EFFORTS_AA].reverse()) {
     if (e in out) tope = out[e] = tope === null ? out[e]! : Math.min(out[e]!, tope);
   }
-  return mapaEf(out, aaPendiente(aa, mid));
+  // lo heredado se interpola como el anterior: con la pendiente de SU generación
+  return mapaEf(out, aaPendiente(aa, aaHeredado(aa, mid) ?? mid));
 }
 
 function _curvaLlena(v: Obj): Obj {
@@ -4351,6 +4352,7 @@ function motivoDe(gana: Obj, pool: Obj[], tipo: string, minimo: number, _minimoF
     partes.push(`Le gana a ${sig.nombre} (${fmtF(gana.puntaje, 1)} contra ${fmtF(sig.puntaje, 1)} puntos)`);
   }
   if (gana.grupo === "claude-gpt" && (gana.familia === "opus" || gana.familia === "sonnet")) partes.push("El Claude de Google se gasta antes que la ventana de 5 h del Claude oficial");
+  if (gana.hereda_de) partes.push(`Artificial Analysis todavía no lo mide: calidad y costo estimados, los de ${nombreClaudeDeId(gana.hereda_de)}`);
   return partes.join(". ") + ".";
 }
 
@@ -4711,9 +4713,9 @@ function textoTabla(filas: Obj[], now: Date): string {
     if (verdad(f.agotado) && f.grupo === "opencode-free") cupo = "SIN CUPO";
     if (verdad(f.vuelve)) cupo += ` (vuelve en ${humano(horasHasta(f.vuelve, now))})`;
     const ef = get(f, "effort_usado");
-    const efTxt = !verdad(ef) ? "-" : `${ef} ${((get(f, "efforts_estimados") || []) as string[]).includes(ef) ? "estimado" : "medido"}`;
+    const efTxt = !verdad(ef) ? "-" : `${ef} ${((get(f, "efforts_estimados") || []) as string[]).includes(ef) || verdad(get(f, "hereda_de")) ? "estimado" : "medido"}`;
     const id = f.id + (suf(get(f, "cuenta")) ? " · " + f.cuenta : "");
-    L.push(`${id.padEnd(46)} ${pyStr(f.proveedor).padEnd(9)} ${fmtF(f.calidad, 1).padStart(5)}${f.estimada ? "~" : " "}  ${efTxt.padEnd(17)} ${(f.gratis ? "gratis" : get(f, "plan") ? "Go" : "pago").padEnd(6)} ${cupo.padEnd(10)} ${f.permitido ? "sí" : `no (${f.excluido_por})`}${f.motivo_cupo ? ` · ${f.motivo_cupo}` : ""}`);
+    L.push(`${id.padEnd(46)} ${pyStr(f.proveedor).padEnd(9)} ${fmtF(f.calidad, 1).padStart(5)}${f.estimada ? "~" : " "}  ${efTxt.padEnd(17)} ${(f.gratis ? "gratis" : get(f, "plan") ? "Go" : "pago").padEnd(6)} ${cupo.padEnd(10)} ${f.permitido ? "sí" : `no (${f.excluido_por})`}${f.motivo_cupo ? ` · ${f.motivo_cupo}` : ""}${f.hereda_de ? ` · ~ hereda de ${f.hereda_de}` : ""}`);
   }
   return L.join("\n");
 }
@@ -4755,7 +4757,7 @@ function resumen(cfg: Obj, cupos: Obj, now: Date): Obj[] {
   const out: Obj[] = [];
   for (const f of porId.values()) {
     const intel: Record<string, [number, boolean]> = {};
-    for (const [e, v] of Object.entries((get(f, "calidad_por_effort") || {}) as Obj)) intel[e] = [v, false];
+    for (const [e, v] of Object.entries((get(f, "calidad_por_effort") || {}) as Obj)) intel[e] = [v, verdad(get(f, "hereda_de"))];
     for (const [e, v] of Object.entries((get(f, "calidad_estimada_por_effort") || {}) as Obj)) if (!(e in intel)) intel[e] = [v, true];
     let costo: number | null;
     let costoF = true;
@@ -4860,6 +4862,8 @@ function aaDiag(cfg: Obj, filas: Obj[]): Obj {
     const [e] = aa ? aaEntrada(aa, mid) : [null, null];
     const r = aa ? aaBuscar(aa, mid) : null;
     const d: Obj = { id: mid, tokens: aaTokens(mid).join(" "), calidad: f.calidad, origen: f.origen, permitido: f.permitido, aa: null, efforts: {} };
+    const hereda = aaHeredado(aa, mid);
+    if (hereda) d.hereda_de = hereda;
     if (r && e) {
       const met = r[2];
       d.aa = conFloat({ nombre: r[1], slug: e[met]![2], metrica: met, indice: pyRound(r[0], 2) }, "indice");

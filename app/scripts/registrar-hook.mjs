@@ -54,7 +54,7 @@ function umbralesDesdeModelos(env = process.env) {
   const c = leerJson(rutaModelos(env));
   const activo = c && typeof c === "object" ? c.nota_compactar !== false : true;
   if (!activo) return { activo: false, fuerte: null, suave: null };
-  const modelo = typeof c?.lider?.modelo === "string" && c.lider.modelo ? c.lider.modelo : "claude-opus-5-5";
+  const modelo = typeof c?.lider?.modelo === "string" && c.lider.modelo ? c.lider.modelo : "claude-opus-5-6"; // CLAUDE_FIJO.opus (electron/claude-familias.ts)
   const ventana = /\[1m\]/i.test(modelo) || /^claude-[a-z]+-5(?:[-.]|$)/.test(modelo) ? 1_000_000 : 200_000;
   const pctRaw = c?.nota_compactar_pct;
   const pct = typeof pctRaw === "number" && Number.isInteger(pctRaw) && pctRaw >= 50 && pctRaw <= 95 ? pctRaw : 85;

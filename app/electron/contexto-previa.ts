@@ -3,6 +3,7 @@
 // memoria que cargaría esa carpeta (`memoriaDeSesion`), las skills de ese proyecto, los servidores MCP prendidos (sólo un líder: un worker de
 // `pa` va sin MCP) y los hooks. Todo estimado (caracteres / 3,5). Respeta los apagados de Trama (`apagados.json`): lo apagado no se carga (la memoria y las skills apagadas no figuran; las herramientas y MCP apagados figuran,
 // tachados, y la vista no los suma). Devuelve un `Desglose` (fuente "previa") para que el panel dibuje lo mismo que con una sesión de verdad.
+import { claudeActual } from "./claude-actual.ts";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -55,7 +56,6 @@ export type DepsPrevia = DepsBase & {
 };
 
 const MODELO = /^[\w.:/[\]-]{1,80}$/;
-const MODELO_DEFAULT = "claude-opus-5-5";
 
 /** La ventana de un modelo: 1M desde la familia 5 (o con `[1m]`), 200 mil antes. */
 export const ventanaDe = (modelo: string): number => (/\[1m\]/i.test(modelo) || /^claude-[a-z]+-5(?:[-.]|$)/.test(modelo) ? VENTANA_CLAUDE : 200_000);
@@ -69,7 +69,7 @@ function entrada(x: unknown, proyectos: string[]): { tipo: TipoPrevia; proyecto:
   if (!tipo) throw errorT("main.previaRara", { v: String(o.tipo).slice(0, 40) });
   const proyecto = typeof o.proyecto === "string" ? o.proyecto : "";
   if (proyecto && !proyectos.includes(proyecto)) throw errorT("main.previaRara", { v: proyecto.slice(0, 80) });
-  const modelo = typeof o.modelo === "string" && o.modelo ? o.modelo : MODELO_DEFAULT;
+  const modelo = typeof o.modelo === "string" && o.modelo ? o.modelo : claudeActual("opus");
   if (!MODELO.test(modelo)) throw errorT("main.previaRara", { v: modelo.slice(0, 80) });
   return { tipo, proyecto, modelo };
 }

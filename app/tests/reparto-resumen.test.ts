@@ -87,7 +87,8 @@ test("--resumen: una línea por modelo habilitado con id para -m, inteligencia p
   assert.ok(lineas.length <= 30, `${lineas.length} líneas`);
   const sonnet = lineas.find((l) => l.startsWith("-m claude-sonnet-5-6 "))!;
   assert.ok(sonnet, r.out);
-  assert.match(sonnet, /int\. low [\d.]+ med [\d.]+ high [\d.]+/);
+  // la caché del fixture no trae el 5.6: hereda lo del 5.5 y se marca con ~
+  assert.match(sonnet, /int\. low [\d.]+~ med [\d.]+~ high [\d.]+~/);
   assert.match(sonnet, /pago x0\.35/);
   assert.match(sonnet, /cupo 8\d %/, "el libre es la ventana más escasa");
   assert.match(sonnet, /vuelve en/);
@@ -108,7 +109,8 @@ test("--resumen: no lista lo que modelos.json excluye, marca SIN CUPO y --json t
   const j = JSON.parse(reparto(["--resumen", "--json"]).out) as { version: number; modelos: { id: string; intel: Record<string, { valor: number; estimada: boolean }>; gratis: boolean }[] };
   assert.equal(j.version, 1);
   const s = j.modelos.find((m) => m.id === "claude-sonnet-5-6")!;
-  assert.ok(s.intel.high!.valor > 0 && s.intel.high!.estimada === false);
+  assert.ok(s.intel.high!.valor > 0 && s.intel.high!.estimada === true, "heredado del 5.5");
+  assert.equal(j.modelos.find((m) => m.id === "claude-haiku-5-5")!.intel.high!.estimada, false, "medido");
   assert.equal(j.modelos.find((m) => m.id === "opencode:opencode/glm-5.3-flash-free")!.gratis, true);
 });
 

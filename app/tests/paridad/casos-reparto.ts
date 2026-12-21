@@ -101,6 +101,13 @@ const preparar = (o: Opciones) => (c: Contexto) => {
   if (o.modelos !== undefined) escribir(modelosDe(c), o.modelos);
   o.preparar?.(c);
 };
+/** La caché de AA sin las filas de Fable 5.1 (sólo para `--aa-diag`). */
+const rutaAaSinFable = (c: Contexto) => path.join(c.aux, "aa-sin-fable.json");
+const aaSinFable = (c: Contexto) => {
+  const j = JSON.parse(readFileSync(AA, "utf8")) as { modelos: { slug: string }[] };
+  escribir(rutaAaSinFable(c), { ...j, modelos: j.modelos.filter((m) => !m.slug.startsWith("claude-fable-5-1")) });
+};
+const envAaSinFable = (c: Contexto) => ({ REPARTO_AA: rutaAaSinFable(c), REPARTO_AA_SUPLEMENTO: "0" });
 const entornoDe = (o: Opciones) => (c: Contexto) => base(c, typeof o.env === "function" ? o.env(c) : o.env);
 
 const rp = (nombre: string, args: string[], rc: number, o: Opciones = {}): Caso => ({
@@ -448,8 +455,9 @@ const casosReparto0: Caso[] = [
   rp("--tabla --json con cupos raros", ["--tabla", "--json"], 0, { cupos: CUPOS_RAROS }),
   // Sin el suplemento: con él, el TS elige como «entrada de AA» la de la API aunque el suplemento (escala vieja) traiga una cifra más alta
   // (API > suplemento, `tests/reparto-aa-completo.test.ts`) y el python congelado elige la más alta. Lo que no se compara acá: esa precedencia.
-  rp("--aa-diag", ["--aa-diag"], 0, { env: { REPARTO_AA_SUPLEMENTO: "0" } }),
-  rp("--aa-diag --json", ["--aa-diag", "--json"], 0, { env: { REPARTO_AA_SUPLEMENTO: "0" } }),
+  // Y sin Fable 5.1 en la caché: el TS le presta su dato a Fable 5.2 (hereda del anterior, `tests/claude-actual.test.ts`) y el python no.
+  rp("--aa-diag", ["--aa-diag"], 0, { preparar: aaSinFable, env: envAaSinFable }),
+  rp("--aa-diag --json", ["--aa-diag", "--json"], 0, { preparar: aaSinFable, env: envAaSinFable }),
   rp("--aa-diag sin caché de AA", ["--aa-diag"], 0, { env: { REPARTO_AA: "0" } }),
   rp("--resolver claude", ["--resolver", "claude-opus-5-5"], 0),
   rp("--resolver agy --json", ["--resolver", "agy:gpt-oss-120b-medium", "--json"], 0),
