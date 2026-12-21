@@ -7,17 +7,25 @@
 // lo que avisa con `enElCuadro` se corre al empezar ese paso, en la misma tarea, y sale en el mismo cuadro. Si no, como
 // antes: en el próximo `requestAnimationFrame`. Sin DOM (tests) es lo mismo que pedir el cuadro a mano.
 
-/** Más que esto no se espera al latido (ms): sin foco da un paso cada 100 ms y el texto no puede ir a saltos. */
-export const ESPERA_MAX = 50;
+/**
+ * Más que esto no se espera al latido (ms). Entra un paso entero de los más lentos: 67 ms sin foco (15 por segundo) y 100 en batería
+ * sin foco (10 por segundo). Con 50, uno de cada cuatro pedazos de texto pedía su propio cuadro sin foco (#2440). Con foco el paso
+ * es de 42 ms: ahí no cambia nada.
+ */
+export const ESPERA_MAX = 70;
+export const ESPERA_MAX_AHORRO = 105;
 
 /** Cuándo (`performance.now()`) toca el próximo paso del latido; 0: no está latiendo. */
 let proximo = 0;
+/** Cuánto se lo espera: lo dice el latido, que sabe si está en ahorro. */
+let espera = ESPERA_MAX;
 const pendientes = new Set<() => void>();
 let cuadro = 0;
 
-/** El latido programó su próximo paso para `t` (0: se detuvo). */
-export function pasoEn(t: number) {
+/** El latido programó su próximo paso para `t` (0: se detuvo). `ahorro`: va a los pasos lentos de la batería. */
+export function pasoEn(t: number, ahorro = false) {
   proximo = t;
+  espera = ahorro ? ESPERA_MAX_AHORRO : ESPERA_MAX;
   if (t || !pendientes.size || cuadro) return;
   // Se detuvo con algo esperándolo: que no se quede sin correr.
   cuadro = requestAnimationFrame(correr);
@@ -42,6 +50,6 @@ export function enElCuadro(f: () => void) {
   pendientes.add(f);
   if (cuadro) return;
   const falta = proximo ? proximo - performance.now() : Infinity;
-  if (falta <= ESPERA_MAX) return;
+  if (falta <= espera) return;
   cuadro = requestAnimationFrame(correr);
 }

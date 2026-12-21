@@ -92,7 +92,7 @@ function limpiar() {
 /** Programa el próximo paso y le avisa a src/cuadro.ts cuándo cae (lo que cambia seguido, como el texto de un turno, va en él). */
 function programar(ms: number) {
   timer = window.setTimeout(tic, ms);
-  pasoEn(performance.now() + ms);
+  pasoEn(performance.now() + ms, ahorroActivo());
 }
 
 function tic() {
