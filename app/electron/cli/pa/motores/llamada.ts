@@ -67,6 +67,10 @@ export interface DatosLlamada {
    */
   compartir?: boolean;
   env: Env;
+  /** El entorno que recibe el worker, ya sin claves (entorno-worker.ts). Sin él, `env` tal cual. */
+  envWorker?: Env;
+  /** `false`: sin búsqueda web (la red de la terminal sigue). Sin el dato, como siempre. */
+  web?: boolean;
   io: Pick<Io, "err">;
   plat?: Plataforma;
 }
@@ -118,6 +122,7 @@ export function conShims(env: Env, plat: Plataforma): Env {
 export function armarLlamada(d: DatosLlamada): Llamada {
   const plat = d.plat ?? plataformaActual();
   const home = homeDe(d.env, plat);
+  const base: Env = { ...(d.envWorker ?? d.env), ...(d.web === undefined ? {} : { PA_WEB: d.web ? "1" : "0" }) };
   const transcript = path.join(d.dir, `${d.ts}.stream.jsonl`);
   const out = path.join(d.dir, `${d.ts}.json`);
   const stderr = path.join(d.dir, `${d.ts}.err`);
@@ -159,7 +164,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       args,
       stdin,
       cwd: d.rutaTrabajo,
-      env: conCuenta({ ...d.env, ...exporta, ...baseDe(d.ts) }, d.cuenta),
+      env: conCuenta({ ...base, ...exporta, ...baseDe(d.ts) }, d.cuenta),
       exporta,
       stdout: transcript,
       stderr,
@@ -171,7 +176,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
   }
 
   if (d.motor === "codex") {
-    const base = d.modelo.startsWith("codex:") ? d.modelo.slice(6) : d.modelo;
+    const nombre = d.modelo.startsWith("codex:") ? d.modelo.slice(6) : d.modelo;
     const ultimo = path.join(d.dir, `${d.ts}.codex-ultimo`);
     // codex.cmd necesita valores sin comillas internas. Codex los interpreta como texto.
     const q = plat === "win32" ? "" : '"';
@@ -179,7 +184,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       "exec",
       "--json",
       "-m",
-      base.includes("-") ? base.slice(0, base.lastIndexOf("-")) : base,
+      nombre.includes("-") ? nombre.slice(0, nombre.lastIndexOf("-")) : nombre,
       "-c",
       `model_reasoning_effort=${q}${d.modelo.slice(d.modelo.lastIndexOf("-") + 1)}${q}`,
       "-c",
@@ -187,7 +192,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       "--sandbox",
       d.leer ? "read-only" : "danger-full-access",
       // La búsqueda web de Codex funciona aunque la terminal de sólo lectura no tenga red.
-      ...(d.leer ? ["-c", "web_search=live"] : []),
+      ...(d.leer ? ["-c", "web_search=live"] : d.web === false ? ["-c", "web_search=disabled"] : []),
       "-C",
       d.rutaTrabajo,
       "--output-last-message",
@@ -199,7 +204,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       args,
       stdin: promptCon(),
       cwd: d.rutaTrabajo,
-      env: conCuenta(conShims({ ...d.env, ...baseDe(d.ts) }, plat), d.cuenta),
+      env: conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta),
       exporta: {},
       stdout: transcript,
       stderr,
@@ -225,10 +230,10 @@ export function armarLlamada(d: DatosLlamada): Llamada {
   }
   const tarea = path.join(d.dir, `${d.ts}.dsh-tarea`);
   args.push("--tarea-archivo", tarea);
-  let env = conShims({ ...d.env, ...exporta, ...baseDe(d.ts) }, plat);
+  let env = conShims({ ...base, ...exporta, ...baseDe(d.ts) }, plat);
   if (oc) {
     // opencode usa el login de la persona (su HOME/XDG): ninguna key de pa viaja. Una cuenta agregada va sólo en este proceso.
-    env = conCuenta({ ...env, HILOS_OPENCODE: opencodeBin(d.env, plat) }, d.cuenta);
+    env = conCuenta({ ...(d.web === false ? sinWebOpencode(env) : env), HILOS_OPENCODE: opencodeBin(d.env, plat) }, d.cuenta);
     // NVIDIA NIM: la key de claves.env viaja sólo a este proceso (opencode la toma de NVIDIA_API_KEY); nunca se imprime.
     if (esNvidia(d.modelo)) {
       const kn = dshClave("NVIDIA_API_KEY", d.env, plat);
@@ -255,6 +260,19 @@ export function armarLlamada(d: DatosLlamada): Llamada {
     latido: { tool: oc ? "opencode" : "dsh", cadaS: segundos(d.env.PA_DSH_LATIDO_S, 10) },
     json: "runner",
   };
+}
+
+/** opencode sin `webfetch` ni `websearch`: va en OPENCODE_CONFIG_CONTENT, que su runner conserva al sumar sus permisos. Una config ilegible no se toca. */
+export function sinWebOpencode(env: Env): Env {
+  let previo: Record<string, unknown> = {};
+  try {
+    if (env.OPENCODE_CONFIG_CONTENT) previo = JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>;
+  } catch {
+    return env;
+  }
+  const permiso = previo?.permission;
+  if (!previo || typeof previo !== "object" || Array.isArray(previo) || (permiso !== undefined && (!permiso || typeof permiso !== "object" || Array.isArray(permiso)))) return env;
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...previo, permission: { ...(permiso as object | undefined), webfetch: "deny", websearch: "deny" } }) };
 }
 
 function existeArchivo(f: string): boolean {

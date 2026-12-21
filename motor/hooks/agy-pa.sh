@@ -56,6 +56,10 @@ if [[ "$fase" == inv ]]; then
   quedan=$(( PA_MAX_TURNS - n ))
   if (( quedan < 0 )); then
     jq -cn '{terminationBehavior:"terminate"}'
+  elif (( quedan > 5 && 10#$n == (PA_MAX_TURNS * 8 + 9) / 10 )); then
+    # una sola vez, al pasar el 80 % del tope (como latido.sh): invocationNum sube de a uno
+    jq -cn --arg a "AVISO DEL ORQUESTADOR: ya usaste el 80 % de los turnos ($n de $PA_MAX_TURNS). No empieces nada nuevo: cerrá lo que tenés a medias, commiteá y escribí el RESULTADO con lo que haya; lo que falte va en SIGUE." \
+      '{injectSteps:[{ephemeralMessage:$a}]}'
   elif (( quedan <= 5 )); then
     jq -cn --arg a "AVISO DEL ORQUESTADOR: te quedan como mucho $quedan turnos. Commiteá lo que hiciste (archivo por archivo) y respondé YA con RESULTADO/ARCHIVOS/DECISION, aunque falte algo: decilo en DECISION." \
       '{injectSteps:[{ephemeralMessage:$a}]}'
@@ -113,6 +117,9 @@ negar_regla() { negar "BLOQUEADO: ${2:-${reglas_worker[$1.mensaje]}}"; }
 modo_agy=agy-escritura; (( leer )) && modo_agy=agy-lectura
 calza_regla "$modo_agy" herramienta "$herramienta" ||
   negar_regla "$modo_agy" "${reglas_worker[$modo_agy.mensaje]//\{herramienta\}/"$herramienta_cruda"}"
+# PA_WEB=0 (lo pone `pa` si ni el tipo, ni --web, ni el pedido nombran la web): sin buscar ni abrir páginas. La red de la terminal sigue.
+[[ "${PA_WEB:-}" == 0 && ( "$herramienta" == search_web || "$herramienta" == read_url_content ) ]] &&
+  negar "BLOQUEADO: esta corrida va sin búsqueda web porque el pedido no la nombra. La red de la terminal (git, npm, cargo) anda igual. Si te hace falta para terminar, decilo en FALTA: el jefe relanza con --web."
 
 negar_ruta() {
   local id="$1" ruta="$2" mensaje="${reglas_worker[$1.mensaje]}" worktree="${PA_AGY_RAIZ:-}" principal="${PA_AGY_PPAL:-}"

@@ -110,8 +110,19 @@ if (fase === "inv") {
     escribir(1, "{}\n");
     process.exit(0);
   }
-  const quedan = parseInt(env.PA_MAX_TURNS, 10) - parseInt(n, 10);
+  const tope = parseInt(env.PA_MAX_TURNS, 10);
+  const quedan = tope - parseInt(n, 10);
   if (quedan < 0) decir({ terminationBehavior: "terminate" });
+  else if (quedan > 5 && parseInt(n, 10) === Math.floor((tope * 8 + 9) / 10)) {
+    // una sola vez, al pasar el 80 % del tope (como latido.mjs): `invocationNum` sube de a uno
+    decir({
+      injectSteps: [
+        {
+          ephemeralMessage: `AVISO DEL ORQUESTADOR: ya usaste el 80 % de los turnos (${n} de ${tope}). No empieces nada nuevo: cerrá lo que tenés a medias, commiteá y escribí el RESULTADO con lo que haya; lo que falte va en SIGUE.`,
+        },
+      ],
+    });
+  }
   else if (quedan <= 5) {
     decir({
       injectSteps: [
@@ -179,9 +190,13 @@ const leer = env.PA_AGY_MODO === "leer";
 // Allowlist de herramientas: lo que no está acá no corre. Internet (search_web = WebSearch, read_url_content = WebFetch) vale en
 // --leer y en un escritor, igual que en un worker Claude.
 const calza = (id, campo, texto = cmd) => coincide("agy", id, campo, texto);
+// PA_WEB=0 (lo pone `pa` si ni el tipo, ni --web, ni el pedido nombran la web): sin buscar ni abrir páginas. La red de la terminal sigue.
+const SIN_WEB =
+  "BLOQUEADO: esta corrida va sin búsqueda web porque el pedido no la nombra. La red de la terminal (git, npm, cargo) anda igual. Si te hace falta para terminar, decilo en FALTA: el jefe relanza con --web.";
 const negarRegla = (id, variables, campo) => negar(`BLOQUEADO: ${mensaje("agy", id, variables, campo)}`);
 const modoAgy = leer ? "agy-lectura" : "agy-escritura";
 if (!calza(modoAgy, "herramienta", herramienta)) negarRegla(modoAgy, { herramienta: herramientaCruda });
+if (env.PA_WEB === "0" && (herramienta === "search_web" || herramienta === "read_url_content")) negar(SIN_WEB);
 
 // --- Árbol principal: un worker no lo toca (ni escribe en él ni lo usa como Cwd) --------------
 const posix = (p) => p.replaceAll("\\", "/");

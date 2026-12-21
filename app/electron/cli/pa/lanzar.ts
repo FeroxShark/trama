@@ -61,7 +61,8 @@ import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
 import { contratoBase, entornoOllama } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
-import { conBajaPrioridad } from "./prioridad.ts";
+import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
+import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { avisoLimpiados, dejarVivos, limpiarScope, unidadDeCorrida } from "./limpiar-scope.ts";
 import type { Local } from "./motores/chequeo.ts";
 import { esNvidia, esOpencode, minutosEnfriarNvidia, type Motor } from "./motores/modelos.ts";
@@ -121,6 +122,8 @@ export interface Corrida {
   sid: string;
   resume: boolean;
   conMcp: boolean;
+  /** ¿Lleva búsqueda web (WebSearch/WebFetch o la del motor)? `llevaWeb` lo decide; sin el dato, como siempre: la lleva. */
+  web?: boolean;
   /** "" = sin tope. */
   maxTurns: string;
   maxBudget: string;
@@ -235,6 +238,8 @@ export interface Lanzamiento {
   qwen4Caido?: string;
   /** Ya se relanzó con Claude por Qwen 4: no se repite en la misma corrida. */
   qwen4Relanzado?: boolean;
+  /** El entorno ya filtrado para el motor de ahora (`entornoBase`). */
+  entorno?: { motor: string; env: Env };
   /** El último claude salió dentro de su scope `pa-corrida-<id>.scope` (correrClaude): sólo entonces se limpia al terminar. */
   conScope?: boolean;
 }
@@ -540,6 +545,10 @@ export function contratoClaude(pa: Pa, c: Corrida): string {
 export const avisoWorktree = (c: Pick<Corrida, "rama" | "rutaTrabajo">): string =>
   `Estás en la rama ${c.rama} de un worktree propio (${c.rutaTrabajo}), sacada del HEAD del tree principal del proyecto. Commiteá ahí, archivo por archivo. No cambies de rama, no mergees, no toques el tree principal: integra el jefe.`;
 
+/** El tope de pasos dicho de entrada, para los motores a los que no se les puede avisar en el medio. */
+export const avisoTope = (tope: number): string =>
+  `Tenés un tope de ${tope} pasos (cada comando, edición o búsqueda es uno) y al pasarlo la corrida se corta sin resultado. Cerca del paso ${Math.floor((tope * 8 + 9) / 10)} no empieces nada nuevo: cerrá, commiteá y escribí el RESULTADO con lo que haya.`;
+
 /**
  * El bloque que cambia en cada corrida: el jefe (o la falta de él), las lecciones del proyecto, el worktree, el mapa y los
  * otros writers. Va al FINAL del prompt (`-p`), no en el system prompt: así el prefijo que se cachea es siempre el mismo.
@@ -553,6 +562,8 @@ export function bloqueVariable(pa: Pa, c: Corrida): string {
     const l = leccionesBloque(path.join(pa.state, c.slug));
     if (l) p.push(l.trim());
   }
+  // Codex, dsh y opencode no tienen un hook que avise a mitad de la corrida: el tope va dicho de entrada (los demás reciben el aviso al 80 %).
+  if ((c.motor === "codex" || c.motor === "dsh") && Number(c.maxTurns) > 0) p.push(avisoTope(Number(c.maxTurns)));
   // El worktree (o la rama que hay que rebasear).
   if (c.actualizar) p.push(contratoActualizar(c.rama, c.rutaTrabajo, c.actualizar.shaMain).trim());
   else if (c.usaWorktree) p.push(avisoWorktree(c));
@@ -642,6 +653,17 @@ export const HERRAMIENTAS_APAGADAS = [
   "TodoWrite",
 ].join(",");
 
+/** Las herramientas web de Claude: un escritor que no las necesita va sin ellas (`Corrida.web === false`). La red de la terminal no cambia. */
+export const HERRAMIENTAS_WEB = ["WebFetch", "WebSearch"];
+const apagadasDe = (c: Pick<Corrida, "web">): string => (c.web === false ? [HERRAMIENTAS_APAGADAS, ...HERRAMIENTAS_WEB].join(",") : HERRAMIENTAS_APAGADAS);
+
+/** Una dirección web en el pedido (`https://…`, `www.…`); las de esta máquina no cuentan. */
+const DIRECCION_WEB = /\bhttps?:\/\/(?!localhost\b|127\.|0\.0\.0\.0|\[::1\])[^\s/]+|\bwww\.[a-z0-9-]+\.[a-z]{2,}/i;
+
+/** ¿Esta corrida lleva búsqueda web? Con `--web`, si sólo lee (`--leer`, tipo lectura: su contrato le dice que busque) o si el pedido nombra una dirección web. */
+export const llevaWeb = (o: { web?: boolean; leer?: boolean; tipo?: string; tarea: string }): boolean =>
+  Boolean(o.web) || Boolean(o.leer) || o.tipo === "lectura" || DIRECCION_WEB.test(o.tarea);
+
 /** El prompt de la corrida: la tarea, la ficha del proyecto y al final lo que cambia en cada corrida. */
 export function promptDe(pa: Pa, c: Corrida): string {
   let p = c.tarea;
@@ -663,7 +685,7 @@ export function argsClaude(pa: Pa, c: Corrida, o: { contrato: string; settings: 
   if (sinMcp(c)) a.push(...mcpApagado);
   if (c.leer) a.push("--tools", herramientasLeer(pa.plat) + (usaSkills(c, pa) ? ",Skill" : ""));
   // Sin subagentes (el abanico de Haikus ya no aplica) y sin las skills y comandos: sólo el worker de diseño los carga.
-  if (!c.leer) a.push("--disallowedTools", HERRAMIENTAS_APAGADAS);
+  if (!c.leer) a.push("--disallowedTools", apagadasDe(c));
   if (!usaSkills(c, pa)) a.push("--disable-slash-commands");
   // Las secciones de la máquina (cwd, entorno, estado de git) salen del system prompt al primer mensaje: el prefijo que se
   // cachea es el mismo en todas las corridas y el caché se reutiliza.
@@ -685,7 +707,7 @@ export function argsCierre(pa: Pa, c: Corrida, o: { contrato: string; settings: 
   if (advisor) a.push("--advisor", advisor);
   a.push("--settings", o.settings, "--name", o.nombre, "--resume", o.sid, "--max-turns", String(CIERRE_TURNOS));
   if (sinMcp(c)) a.push(...mcpApagado);
-  if (!c.leer) a.push("--disallowedTools", HERRAMIENTAS_APAGADAS);
+  if (!c.leer) a.push("--disallowedTools", apagadasDe(c));
   if (!usaSkills(c, pa)) a.push("--disable-slash-commands");
   a.push("--exclude-dynamic-system-prompt-sections");
   if (c.maxBudget) a.push("--max-budget-usd", c.maxBudget);
@@ -870,6 +892,8 @@ export function escribirHilo(l: Lanzamiento): void {
   if (c.preset) campos.push(["preset", c.preset]);
   const skills = skillsPedidas(configClaudeDe(l.pa, c), c);
   if (skills.length) campos.push(["skills", skills.join(",")]);
+  // sólo el que escribe y la lleva: un --seguir la hereda
+  if (c.web && !c.leer) campos.push(["web", "1"]);
   const maquina = maquinaDelJefe(l);
   if (maquina) campos.push(["jefe_maquina", maquina]);
   try {
@@ -945,10 +969,23 @@ export function rutaGuardia(pa: { bin?: string }): string {
   return f && existsSync(f) ? f : "";
 }
 
+/** El entorno de `pa` sin las claves de la persona (entorno-worker.ts): la base del worker de cualquier motor. Se calcula una vez por lanzamiento. */
+export function entornoBase(l: Lanzamiento): Env {
+  if (l.entorno?.motor === (l.c.motor ?? "claude")) return l.entorno.env;
+  const r = entornoDeCorrida(l.pa, l.c);
+  // de quién es la corrida: `mandar_mensaje` del worker sólo va a ese líder (cli/mcp-trama.ts)
+  if (l.c.jefeId) r.env.PA_JEFE_ID = l.c.jefeId;
+  if (l.c.jefe) r.env.PA_JEFE = l.c.jefe;
+  const aviso = l.entorno ? "" : avisoSacadas(r.sacadas, l.c.slug);
+  if (aviso) l.pa.io.err(aviso);
+  l.entorno = { motor: l.c.motor ?? "claude", env: r.env };
+  return r.env;
+}
+
 /** El env del claude: el de pa, más PA_WORKER y los editores de git apagados, más la cuenta (sólo en este proceso). */
 export function entornoClaude(l: Lanzamiento): Env {
   // La terminal de los agentes (Ajustes > General, Windows): PowerShell por defecto; en Linux no suma nada (terminal-agentes.ts).
-  const e: Env = { ...l.pa.env, ...envTerminalAgentes(l.pa.plat, terminalAgentesGuardada()), ...l.envClaude, PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" };
+  const e: Env = { ...entornoBase(l), ...envTerminalAgentes(l.pa.plat, terminalAgentesGuardada()), ...l.envClaude, PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" };
   const guardia = rutaGuardia(l.pa);
   if (guardia) e.PA_GUARDIA = guardia;
   // la etiqueta de la corrida: lo que el worker deje vivo se encuentra por ella (procesos-corrida.ts)
@@ -1013,7 +1050,10 @@ export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: 
         if (l.c.motor === "ollama") arreglarJsonOllama(l.out, l.c.modelo);
         fin(code ?? 128 + (sig ? (NUM_SENAL[sig] ?? 0) : 0));
       });
-      if (h.pid) o.alArrancar?.(h.pid);
+      if (h.pid) {
+        if (baja.cmd === lanz.file) bajarPrioridad(h.pid, env);
+        o.alArrancar?.(h.pid);
+      }
     } catch (e) {
       try {
         writeFileSync(l.err, `pa: no pude lanzar ${bin}: ${(e as Error).message}\n`, { flag: "a" });

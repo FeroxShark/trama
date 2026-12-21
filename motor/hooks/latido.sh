@@ -265,7 +265,13 @@ if [[ "$fase" == "post" && -n "$hb" && "${PA_MAX_TURNS:-}" =~ ^[0-9]+$ ]]; then
           printf '%s' "$m" >"$hb.turnos" 2>/dev/null
           printf '%s' "$m" ) 9>>"$hb.turnos" 2>/dev/null )"
   [[ "$n" =~ ^[0-9]+$ ]] || n=1
-  quedan=$(( PA_MAX_TURNS - n ))
+  tope=$(( 10#$PA_MAX_TURNS ))
+  quedan=$(( tope - n ))
+  # Una sola vez, al pasar el 80 % del tope: el contador pasa por cada número una vez (va bajo flock). Con un tope chico ya cae en
+  # el aviso de los últimos 5.
+  if (( quedan > 5 && n == (tope * 8 + 9) / 10 )); then
+    aviso="${aviso:+$aviso }AVISO DEL ORQUESTADOR: ya usaste el 80 % de los turnos ($n de $tope). No empieces nada nuevo: cerrá lo que tenés a medias, commiteá y escribí el RESULTADO con lo que haya; lo que falte va en SIGUE."
+  fi
   if (( quedan <= 5 && quedan >= 0 )); then
     aviso="${aviso:+$aviso }AVISO DEL ORQUESTADOR: te quedan como mucho $quedan turnos. Commiteá lo que hiciste (archivo por archivo) y respondé YA con RESULTADO/ARCHIVOS/DECISION, aunque falte algo: decilo en DECISION."
   fi

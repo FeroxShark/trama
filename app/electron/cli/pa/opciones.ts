@@ -31,6 +31,8 @@ export interface Opciones {
   olvidar: boolean;
   matar: boolean;
   conMcp: boolean;
+  /** `--web` (sólo TS): el worker que escribe lleva búsqueda web (sin la opción, sólo si el tipo o el pedido la piden: `llevaWeb`). */
+  web: boolean;
   async: boolean;
   /** "" = sin tope (--max-turns 0). */
   maxTurns: string;
@@ -140,6 +142,7 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     olvidar: false,
     matar: false,
     conMcp: false,
+    web: false,
     async: false,
     maxTurns: "",
     maxTurnsDado: false,
@@ -361,6 +364,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
       case "--olvidar": o.olvidar = true; i++; break;
       case "--matar": o.matar = true; i++; break;
       case "--mcp": o.conMcp = true; i++; break;
+      case "--web": o.web = true; i++; break;
       case "--async": o.async = true; i++; break;
       case "--sin-jefe":
         o.sinJefe = true;

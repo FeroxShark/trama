@@ -501,7 +501,13 @@ function sumarTurno() {
 
 if (fase === "post" && hb && /^[0-9]+$/.test(env.PA_MAX_TURNS ?? "")) {
   const n = sumarTurno();
-  const quedan = parseInt(env.PA_MAX_TURNS, 10) - n;
+  const tope = parseInt(env.PA_MAX_TURNS, 10);
+  const quedan = tope - n;
+  // Una sola vez, al pasar el 80 % del tope: el contador pasa por cada número una vez (va bajo candado). Con un tope chico ya cae
+  // en el aviso de los últimos 5.
+  if (quedan > 5 && n === Math.floor((tope * 8 + 9) / 10)) {
+    aviso = `${aviso ? `${aviso} ` : ""}AVISO DEL ORQUESTADOR: ya usaste el 80 % de los turnos (${n} de ${tope}). No empieces nada nuevo: cerrá lo que tenés a medias, commiteá y escribí el RESULTADO con lo que haya; lo que falte va en SIGUE.`;
+  }
   if (quedan <= 5 && quedan >= 0) {
     aviso = `${aviso ? `${aviso} ` : ""}AVISO DEL ORQUESTADOR: te quedan como mucho ${quedan} turnos. Commiteá lo que hiciste (archivo por archivo) y respondé YA con RESULTADO/ARCHIVOS/DECISION, aunque falte algo: decilo en DECISION.`;
   }

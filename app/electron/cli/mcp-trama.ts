@@ -29,6 +29,8 @@ const PROTOCOLOS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 export type Deps = {
   /** ¿Algún proceso de arriba es un worker de pa? (para un motor que no le pasa el entorno al MCP). */
   ancestroWorker?(): boolean;
+  /** Una variable del entorno del worker que está arriba (Codex no se la pasa a sus MCP); "" si no se puede leer. */
+  varDeWorker?(nombre: string): string;
   /** `extra`: lo que se le suma al entorno (`undefined` lo saca). `corto`: no terminó en `ms` o lo mataron, no se sabe qué hizo. */
   pa(args: string[], ms: number, extra?: Env): Promise<{ rc: number; out: string; err: string; corto?: boolean }>;
   /** `ms`: tope de espera de esta llamada (por defecto 15 s); `pedir_sudo` lo sube porque el dueño tarda en contestar. */
@@ -79,6 +81,21 @@ export function ancestroWorker(pid = process.ppid, proc = "/proc"): boolean {
     }
   }
   return false;
+}
+
+/** `nombre` en el entorno del worker de arriba (los mismos tres procesos que `ancestroWorker`, sólo Linux), o "". */
+export function varDeWorker(nombre: string, pid = process.ppid, proc = "/proc"): string {
+  for (let p = pid, i = 0; p > 1 && i < 3; i++) {
+    try {
+      const vs = readFileSync(`${proc}/${p}/environ`, "utf8").split("\0");
+      if (vs.includes("PA_WORKER=1")) return vs.find((x) => x.startsWith(`${nombre}=`))?.slice(nombre.length + 1).trim() ?? "";
+      const st = readFileSync(`${proc}/${p}/stat`, "utf8");
+      p = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]);
+    } catch {
+      return "";
+    }
+  }
+  return "";
 }
 
 /** Un pedido al motor de Trama por su socket local (el mismo `/rpc` que la ventana: electron/remoto.ts). */
@@ -151,6 +168,7 @@ export const HERRAMIENTAS = [
         effort: { type: "string", description: "Opcional: el esfuerzo (--effort)." },
         tipo: { type: "string", description: "Opcional: el tipo de tarea (--tipo), para que pa elija el modelo." },
         id: { type: "string", description: "Opcional: el id de un worker para seguirlo (--seguir --id) en vez de lanzar uno nuevo; `tarea` es lo que se le dice (la respuesta a su FALTA)." },
+        web: { type: "boolean", description: "Opcional: darle búsqueda web al que escribe (--web). Sin esto la lleva sólo si `leer`, el tipo lectura o la tarea nombra una dirección web." },
         mcp: { type: "boolean", description: "Opcional: darle los MCP de la persona (Chrome, Gmail, Notion…) con --mcp. Por defecto el worker va sin ellos." },
         preset: { type: "string", description: "Opcional: preset de skills del worker (--preset: minimo, codigo, diseno, orquestador, todo)." },
         advisor: { type: "string", description: "Opcional: familia del asesor de Claude (--advisor: sonnet, opus, fable). Sin él, el worker corre sin advisor." },
@@ -496,6 +514,14 @@ export function textoEncargo(e: J): string {
 }
 
 /** El rótulo de origen de todo lo que un agente le escribe a un líder. */
+/** Un worker de pa sólo le escribe al líder que lo lanzó (PA_JEFE_ID / PA_JEFE); a otro chat, nunca: se lo pide a su líder. */
+function soloASuLider(sid: string, lider: string, env: Env, d: Deps): void {
+  const id = texto(env.PA_JEFE_ID) || d.varDeWorker?.("PA_JEFE_ID") || "";
+  const nombre = texto(env.PA_JEFE) || d.varDeWorker?.("PA_JEFE") || "";
+  const suyo = sid ? id !== "" && sid.toLowerCase() === id.toLowerCase() : !lider || [id, nombre].some((x) => x !== "" && x.toLowerCase() === lider.toLowerCase());
+  if (!suyo) falla(`un worker de pa sólo le escribe a su propio líder${nombre || id ? ` (${nombre || id})` : ""}: lo que tenga que saber otro chat, ponelo en tu resultado`);
+}
+
 const conRotulo = (cuerpo: string, env: Env) => `Mensaje de ${texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE) || "otro agente"} (por el MCP de Trama):\n\n${cuerpo}`;
 
 type Unica = { clave: string; repetida: boolean; cerrar(): void };
@@ -546,7 +572,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const maquina = texto(a.maquina);
     if (maquina) return lanzarEnMaquina(a, maquina, d, env, cancelada);
     const seguir = id ? ["--seguir", "--id", id] : [];
-    const args = [proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...extra, "--", tarea];
+    const args = [proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...(a.web === true ? ["--web"] : []), ...extra, "--", tarea];
     // El id se reserva antes de lanzar y `pa` lo reclama una sola vez: el reintento lleva el mismo y no puede lanzar otro.
     const u = unaVez(nombre, args, d, env, () => idCorrida(randomInt(100_000_000, 1_000_000_000)));
     const r = await d.pa(args, 120_000, { [ENV_ID_RESERVADO]: u.clave, PA_TS: undefined, PA_ASYNC: undefined });
@@ -625,6 +651,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   }
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);
+    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) soloASuLider(sid, texto(a.lider), env, d);
     const cuerpo = typeof a.texto === "string" ? a.texto.trim() : "";
     const lider = texto(a.lider);
     if (sid && lider) falla("va `sid` o `lider`, no los dos");
@@ -779,6 +806,7 @@ if (esPrincipal(import.meta.url)) {
     pa: paReal(),
     motor: motorReal(),
     ancestroWorker,
+    varDeWorker,
     llamadas: llamadasEnDisco(path.join(estadoHilos(), "mcp-llamadas")),
   });
 }

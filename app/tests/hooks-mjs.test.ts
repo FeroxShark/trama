@@ -715,6 +715,47 @@ test("agy-pa: --leer y un escritor buscan y leen en internet (search_web, read_u
   });
 });
 
+test("latido: al 80 % del tope de turnos avisa una sola vez que cierre, commitee y escriba el RESULTADO", () => {
+  conTemporal((dir) => {
+    const hb = path.join(dir, "w80.heartbeat");
+    const env = entorno(dir, { PA_MAX_TURNS: "40" });
+    const avisos: number[] = [];
+    // el contador arranca en 29: del turno 30 al 34 (el 35 ya es de los últimos 5)
+    writeFileSync(`${hb}.turnos`, "29");
+    for (let n = 30; n <= 34; n++) {
+      const s = correr("latido", [hb, "post"], bash("ls"), env).stdout;
+      if (!s) continue;
+      assert.match(JSON.parse(s).hookSpecificOutput.additionalContext, /ya usaste el 80 % de los turnos \(32 de 40\).*commiteá y escribí el RESULTADO/);
+      avisos.push(n);
+    }
+    assert.deepEqual(avisos, [32], "una vez por corrida");
+  });
+});
+
+test("agy-pa: al 80 % del tope inyecta el aviso de cierre una sola vez", () => {
+  conTemporal((dir) => {
+    const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_MAX_TURNS: "40" });
+    const inv = (n: number) => JSON.parse(correr("agy-pa", ["inv"], { invocationNum: n }, env).stdout);
+    assert.deepEqual(inv(31), {});
+    assert.match(inv(32).injectSteps[0].ephemeralMessage, /ya usaste el 80 % de los turnos \(32 de 40\)/);
+    assert.deepEqual(inv(33), {});
+  });
+});
+
+test("agy-pa: con PA_WEB=0 no busca ni abre páginas, y la terminal sigue con red", () => {
+  conTemporal((dir) => {
+    const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_AGY_RAIZ: dir, PA_AGY_RAMA: "rama-x", PA_WEB: "0" });
+    const razon = (name: string, args: Record<string, string>, e = env) => {
+      const s = correr("agy-pa", ["pre"], { toolCall: { name, args } }, e).stdout.trim();
+      return s ? String(JSON.parse(s).reason) : "";
+    };
+    assert.match(razon("search_web", { query: "x" }), /sin búsqueda web/);
+    assert.match(razon("read_url_content", { Url: "https://example.com" }), /--web/);
+    assert.equal(razon("run_command", { CommandLine: "curl -s https://example.com", Cwd: dir }), "");
+    assert.equal(razon("search_web", { query: "x" }, { ...env, PA_WEB: "" }), "");
+  });
+});
+
 test("agy-pa: PostInvocation avisa cerca del tope y termina pasado el tope", () => {
   conTemporal((dir) => {
     const env = entorno(dir, { PA_AGY_HB: path.join(dir, "agy.heartbeat"), PA_MAX_TURNS: "30" });

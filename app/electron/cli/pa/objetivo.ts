@@ -134,6 +134,7 @@ function banderas(l: Llamada): string[] {
   if (l.esfuerzoPedido) a.push("--effort", l.esfuerzoPedido);
   a.push("--max-turns", l.maxTurns || "0");
   if (l.conMcp) a.push("--mcp");
+  if (l.web) a.push("--web");
   if (l.maxBudget) a.push("--max-budget-usd", l.maxBudget);
   if (l.actualizar) a.push("--actualizar", l.actualizar);
   if (l.sucioMio) a.push("--sucio-mio");
@@ -192,6 +193,7 @@ function argvSeguir(l: Llamada, previo: string, modelo: string, effort: string, 
   if (effort && effort !== "settings" && effort !== "-") a.push("--effort", effort);
   a.push("--max-turns", l.maxTurns || "0");
   if (l.conMcp) a.push("--mcp");
+  if (l.web) a.push("--web");
   if (l.maxBudget) a.push("--max-budget-usd", l.maxBudget);
   if (l.okDueno) a.push("--ok-dueno");
   if (l.sinJefe) a.push("--sin-jefe");

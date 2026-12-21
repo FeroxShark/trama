@@ -30,7 +30,7 @@ import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
-import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
+import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
 import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
@@ -369,6 +369,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         leer,
         seguir: l.seguir,
         mcp: l.conMcp,
+        web: l.web,
         maxTurns: l.maxTurns || 0,
         maxTurnsDefault: !l.maxTurnsDado,
         maxBudget: l.maxBudget,
@@ -596,6 +597,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     let rubrica = l.rub?.norm ?? "";
     let preset = l.preset;
     let skills: string[] = [];
+    let web = l.web;
     const hRet = path.join(dir, `${tsRetomada}.hilo`);
     if (tsRetomada && esArch(hRet)) {
       if (!tipo) {
@@ -605,6 +607,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       fase ||= leerCampo(hRet, "fase");
       preset ||= leerCampo(hRet, "preset");
       if (resume) skills = leerCampo(hRet, "skills").split(",").filter(Boolean);
+      web ||= leerCampo(hRet, "web") === "1";
       tareaId ||= leerCampo(hRet, "tarea_id");
       subtarea ||= leerCampo(hRet, "subtarea");
       if (!l.rubrica && !rubrica) rubrica = leerCampo(hRet, "rubrica");
@@ -658,6 +661,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       sid,
       resume,
       conMcp: l.conMcp,
+      web: llevaWeb({ web, leer, tipo, tarea: tareaJefe }),
       maxTurns: l.maxTurns,
       maxBudget: l.maxBudget,
       espejo: l.espejo || undefined,

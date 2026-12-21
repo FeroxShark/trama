@@ -18,13 +18,13 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
 import { salir, type Env, type Pa } from "./entorno.ts";
-import { mapaDe, presetDe, promptDe, usaSkills, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
+import { entornoBase, mapaDe, presetDe, promptDe, usaSkills, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
 import { motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
-import { conBajaPrioridad } from "./prioridad.ts";
+import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { escribirAgyJson, escribirCodexJson, latir, pasosDeCodex } from "./motores/salida.ts";
 import { type MotorSkills, sincronizarSkills, sincronizarSkillsParaMotor, skillsClaude } from "./skills-motores.ts";
 import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts";
@@ -79,6 +79,9 @@ export function llamadaDe(l: Lanzamiento): Llamada {
     compartir: new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat).memoriaCompartida(motorMemoria(c.motor ?? "", c.modelo)),
     // bash exporta PA_RECORTE y PA_MAX_TURNS en el entorno de pa antes de armar la llamada: lo heredan todos los motores
     env: { ...pa.env, ...l.envClaude },
+    // lo que recibe el worker: sin las claves de la persona (la key que el motor necesita la suma `armarLlamada`)
+    envWorker: { ...entornoBase(l), ...l.envClaude },
+    web: c.web,
     io: pa.io,
     plat: pa.plat,
   });
@@ -303,6 +306,7 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
       h.stdin?.on("error", () => {});
       h.stdin?.end(ll.stdin);
       if (h.pid) {
+        if (cmd === prog.cmd) bajarPrioridad(h.pid, entorno);
         o.alArrancar(h.pid);
         // codex no tiene --max-turns: pa cuenta los pasos del stream y, al pasar el tope (0 = sin tope), baja el árbol y deja error_max_turns
         const tope = c.motor === "codex" ? Number(c.maxTurns) : 0;

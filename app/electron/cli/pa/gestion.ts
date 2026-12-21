@@ -15,7 +15,7 @@ const CON_VALOR = new Set(
   ),
 );
 /** Los que existen en el bash pero no pasan por acá todavía. */
-const SIN_PORTAR = new Set([...CON_VALOR, "--nuevo", "--agents-md", "--unificar-md", "--aplicar", "--olvidar", "--matar", "--mcp", "--async", "--sucio-mio", "--force", "--ok-dueno"]);
+const SIN_PORTAR = new Set([...CON_VALOR, "--nuevo", "--agents-md", "--unificar-md", "--aplicar", "--olvidar", "--matar", "--mcp", "--web", "--async", "--sucio-mio", "--force", "--ok-dueno"]);
 
 export const NO_PORTADO = 70;
 

@@ -3,9 +3,12 @@
 // `motor/bin/trama-tope-juego` (con su timer de usuario) le pone además un CPUQuota al slice mientras hay
 // un juego o una sesión de Moonlight. Si `systemd-run --user` no anda (sin bus de usuario, contenedor) se lanza
 // como siempre, salvo cuando la política de juego está protegida (fallo cerrado). PA_SIN_SLICE=1 lo apaga en
-// corridas locales, pero las llamadas remotas o protegidas la ignoran. En Windows no hace nada.
+// corridas locales, pero las llamadas remotas o protegidas la ignoran.
+// Donde no hay slice (Windows, un contenedor sin systemd, PA_SIN_SLICE=1) el proceso del worker igual baja de prioridad apenas nace
+// (`bajarPrioridad`): nice 10 en Linux, «por debajo de lo normal» en Windows; lo que lance después la hereda. PA_PRIORIDAD_NORMAL=1 lo apaga.
 // El gemelo de bash: `baja_prio` en motor/bin/pa.
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 
 export const SLICE_WORKERS = "trama-workers.slice";
 export const TOPE_JUEGO_PCT_DEFECTO = 25;
@@ -132,6 +135,22 @@ export function conBajaPrioridad(
   const p = prefijoBajaPrioridad(env, plat, anda, o);
   if (!p.length) return { cmd, args };
   return { cmd: p[0]!, args: [...p.slice(1), cmd, ...args] };
+}
+
+/**
+ * Baja la prioridad de un worker recién lanzado que no salió por el slice. Sus hijos la heredan (Linux: nice, que también baja la de disco;
+ * Windows: la clase «por debajo de lo normal»). Nunca la sube ni tira: si no se puede, el worker corre como antes.
+ */
+export function bajarPrioridad(pid: number, env: Env, o: { leer?: (pid: number) => number; poner?: (pid: number, p: number) => void } = {}): boolean {
+  if (env.PA_PRIORIDAD_NORMAL === "1") return false;
+  const baja = os.constants.priority.PRIORITY_BELOW_NORMAL; // 10
+  try {
+    if ((o.leer ?? os.getPriority)(pid) >= baja) return true;
+    (o.poner ?? os.setPriority)(pid, baja);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function correrSync(cmd: string, args: string[], env: Env): ResultadoComando {

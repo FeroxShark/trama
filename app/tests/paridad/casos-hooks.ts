@@ -152,6 +152,12 @@ const casosLatido: Caso[] = [
   },
   {
     herramienta: "latido",
+    nombre: "latido: turnos: al 80 % del tope, un solo aviso de cierre",
+    preparar: (c) => escribir(hbDe(c) + ".turnos", "30"),
+    pasos: [31, 32, 33].map(() => pasoLatido(bash("ls"), 0, "post", { PA_MAX_TURNS: "40" })),
+  },
+  {
+    herramienta: "latido",
     nombre: "latido: turnos: contador que ya existía (con basura)",
     preparar: (c) => escribir(hbDe(c) + ".turnos", "abc"),
     pasos: [pasoLatido(bash("ls"), 0, "post", { PA_MAX_TURNS: "3" }), pasoLatido(bash("ls"), 0, "post", { PA_MAX_TURNS: "3" })],
@@ -425,6 +431,7 @@ const casosAgy: Caso[] = [
   agy("inv: sin worker", "inv", { invocationNum: 3 }, 0),
   agy("inv: con worker lejos del tope", "inv", { invocationNum: 3 }, 0, worker({ PA_MAX_TURNS: "30" })),
   agy("inv: cerca del tope inyecta el aviso", "inv", { invocationNum: 27 }, 0, worker({ PA_MAX_TURNS: "30" })),
+  agy("inv: al 80 % del tope inyecta el cierre", "inv", { invocationNum: 24 }, 0, worker({ PA_MAX_TURNS: "30" })),
   agy("inv: pasado el tope termina", "inv", { invocationNum: 31 }, 0, worker({ PA_MAX_TURNS: "30" })),
   agy("inv: sin PA_MAX_TURNS", "inv", { invocationNum: 31 }, 0, worker()),
   agy("worker: run_command inocuo escribe el latido y no opina", "pre", ejecutar("git status"), 0, worker()),
@@ -443,6 +450,7 @@ const casosAgy: Caso[] = [
   agy("worker: search_web en modo leer pasa", "pre", llamada("search_web", { query: "x" }), 0, worker({ PA_AGY_MODO: "leer" })),
   agy("worker: read_url_content en modo leer pasa", "pre", llamada("read_url_content", { Url: "https://example.com" }), 0, worker({ PA_AGY_MODO: "leer" })),
   agy("worker: search_web en un escritor se bloquea", "pre", llamada("search_web", { query: "x" }), 0, worker()),
+  agy("worker: search_web con PA_WEB=0 se niega", "pre", llamada("search_web", { query: "x" }), 0, worker({ PA_WEB: "0" })),
   agy("worker: git de lectura en modo leer pasa","pre", ejecutar("git log --oneline"), 0, worker({ PA_AGY_MODO: "leer" })),
   agy("worker: pa --hilo en modo leer pasa", "pre", ejecutar("pa --hilo 20261205-170352-2728055 --json -n 20"), 0, worker({ PA_AGY_MODO: "leer" })),
   agy("worker: pa --hilos en modo leer pasa", "pre", ejecutar("pa --hilos --todo"), 0, worker({ PA_AGY_MODO: "leer" })),

@@ -136,6 +136,7 @@ export const AYUDA: readonly string[] = [
   "  pa --plan gastar-hoy | ahorrar-hoy   pisa el ritmo semanal sólo por hoy (más / menos Claude en los workers)",
   "  pa --plan ver | borrar               lo que hay guardado y el ritmo de cada ventana semanal | lo borra (todo es `reparto --plan`;",
   "                                       vence solo; el perfil y reserva_lider van en modelos.json)",
+  "  pa <proyecto> --web \"<tarea>\"        darle búsqueda web al que escribe: por defecto sólo la llevan --leer, el tipo lectura y un pedido que nombra una dirección web",
   "  pa <proyecto> --mcp \"<tarea>\"        darle los MCP de la persona (Notion, Gmail…): por defecto el worker va sin ellos",
   "  pa <proyecto> --matar                matar el worker que escribe ahí (los --leer no)",
   "  pa <proyecto> --matar --leer|--id ID bajar todos los --leer vivos / una corrida puntual",
