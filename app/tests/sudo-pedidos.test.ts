@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { citado, correrSudo, crearSudoPedidos, guardiaDestructiva, type Registro } from "../electron/sudo-pedidos.ts";
+import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, type Registro } from "../electron/sudo-pedidos.ts";
 
 const CLAVE = "clave-prueba-XYZ";
 const MAQUINAS = { local: {}, laptop: { host: "100.77.225.62" } };
@@ -67,7 +67,7 @@ test("(a) aprobar con el comando editado corre el texto editado: salida, código
   assert.equal(audit.at(-1)?.estado, "ejecutado");
   assert.equal(audit.at(-1)?.editado, true);
   assert.equal(audit.at(-1)?.comandoFinal, "echo editado-ok");
-  assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\nsh\n-c\necho editado-ok$/m);
+  assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\ntimeout\n-k\n5\n900\nsh\n-c\necho editado-ok$/m);
 });
 
 test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", async () => {
@@ -165,4 +165,53 @@ async function waitPend(d: { pendientes: () => { id: string }[] }) {
 
 test("citado POSIX: el comando llega intacto al otro lado de ssh", () => {
   assert.equal(citado("echo 'hola'"), "'echo '\\''hola'\\'''");
+});
+
+/** Un ssh falso: guarda el último argumento (el comando remoto) y no ejecuta nada. */
+function sshFalso(): string {
+  const dir = path.join(casa, "ssh");
+  mkdirSync(dir);
+  const bin = path.join(dir, "ssh");
+  writeFileSync(bin, `#!/bin/sh\nfor a; do ultimo="$a"; done\nprintf '%s' "$ultimo" > '${dir}/remoto'\nread -r pw\nexit 0\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+test("(g) local: args con timeout -k 5 900 sh -c <comando> y env con LC_ALL=C", async () => {
+  const sudo = sudoFalso("g");
+  const r = await correrSudo(MAQUINAS, { sudo, plataforma: "linux" })("local", "echo x", CLAVE);
+  assert.equal(r.codigo, 0);
+  assert.match(leer(path.join(casa, "g"), "argv"), /^--\ntimeout\n-k\n5\n900\nsh\n-c\necho x$/m);
+  assert.match(leer(path.join(casa, "g"), "env"), /^LC_ALL=C$/m);
+});
+
+test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva timeout dentro del string", async () => {
+  const ssh = sshFalso();
+  const comando = "echo 'hola'";
+  const r = await correrSudo(MAQUINAS, { ssh, plataforma: "linux" })("laptop", comando, CLAVE);
+  assert.equal(r.codigo, 0);
+  const remoto = leer(path.join(casa, "ssh"), "remoto");
+  assert.equal(remoto, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 900 sh -c ${citado(comando)}`);
+  assert.ok(!remoto.includes(CLAVE));
+});
+
+test("(i) salida con tope: lo que pasa de limiteSalida se descarta y la marca aparece una sola vez", async () => {
+  const sudo = sudoFalso("i");
+  const r = await correrSudo(MAQUINAS, { sudo, plataforma: "linux", limiteSalida: 100 })("local", "head -c 5000 /dev/zero | tr '\\0' x", CLAVE);
+  assert.equal(r.salida, "x".repeat(100) + "\n[salida cortada]");
+});
+
+test("(j) un comando que falla con texto en stderr devuelve ese texto dentro de salida", async () => {
+  const sudo = sudoFalso("j");
+  const { d } = armar({}, sudo);
+  const pedido = d.pedir({ lider: "L1", comando: "echo ok; echo boom >&2; exit 3", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  const r = await d.aprobar(p.id, p.comando, CLAVE);
+  assert.deepEqual(r, { estado: "ejecutado", salida: "ok\n\nboom\n", codigo: 3, editado: false });
+  assert.deepEqual(await pedido, r);
+});
+
+test("(k) sin bins, en linux los binarios por defecto son /usr/bin/sudo y /usr/bin/ssh", () => {
+  assert.deepEqual(binariosPorDefecto("linux"), { sudo: "/usr/bin/sudo", ssh: "/usr/bin/ssh" });
 });

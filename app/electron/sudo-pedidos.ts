@@ -65,32 +65,55 @@ export function leerMaquinas(ruta = path.join(configTrama(), "maquinas-sudo.json
   return Object.keys(r).length ? r : { ...MAQUINAS_DEFAULT };
 }
 
+/** Binarios por defecto: fuera de Windows, rutas absolutas (un PATH ajeno no cambia qué sudo corre). */
+export function binariosPorDefecto(plat: NodeJS.Platform = process.platform): { sudo: string; ssh: string } {
+  return plat === "win32" ? { sudo: "sudo", ssh: "ssh" } : { sudo: "/usr/bin/sudo", ssh: "/usr/bin/ssh" };
+}
+
+const LIMITE_SEG_DEFAULT = 900;
+const LIMITE_SALIDA_DEFAULT = 1_000_000;
+const MARCA_CORTE = "\n[salida cortada]";
+
 /**
- * El ejecutor real. `local`: `sudo -S -k -p "" -- sh -c <comando>`; otra máquina: lo mismo por ssh con BatchMode. La clave va sólo
- * por stdin (+ salto de línea) y se cierra stdin. En Windows no hay `local` (no se ejecuta sudo ahí).
+ * El ejecutor real. `local`: `sudo -S -k -p "" -- timeout -k 5 <seg> sh -c <comando>` con LC_ALL=C; otra máquina: lo mismo por ssh con
+ * BatchMode y el comando remoto empieza con `LC_ALL=C LANG=C /usr/bin/sudo`. La clave va sólo por stdin (+ salto de línea) y se cierra
+ * stdin. `timeout` corta desde adentro de sudo (un proceso sin root no mata a sudo). Cada salida guarda hasta `limiteSalida` caracteres.
+ * En Windows no hay `local` (no se ejecuta sudo ahí).
  */
-export function correrSudo(maquinas: Maquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform } = {}): Ejecutor {
+export function correrSudo(maquinas: Maquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; limiteSalida?: number } = {}): Ejecutor {
   const plat = bins.plataforma ?? process.platform;
+  const porDefecto = binariosPorDefecto(plat);
+  const seg = bins.limiteSeg ?? LIMITE_SEG_DEFAULT;
+  const tope = bins.limiteSalida ?? LIMITE_SALIDA_DEFAULT;
   return (maquina, comando, clave) => {
     const m = maquinas[maquina];
     if (!m) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "maquina desconocida" });
     if (!m.host && plat === "win32") return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "no disponible" });
-    const [bin, args] = m.host
-      ? [bins.ssh ?? "ssh", ["-T", "-o", "BatchMode=yes", m.host, `sudo -S -k -p "" -- sh -c ${citado(comando)}`]]
-      : [bins.sudo ?? "sudo", ["-S", "-k", "-p", "", "--", "sh", "-c", comando]];
+    const [bin, args, env] = m.host
+      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 ${seg} sh -c ${citado(comando)}`], undefined]
+      : [bins.sudo ?? porDefecto.sudo, ["-S", "-k", "-p", "", "--", "timeout", "-k", "5", String(seg), "sh", "-c", comando], { ...process.env, LC_ALL: "C", LANG: "C" }];
     return new Promise<Salida>((resolver) => {
       let salida = "";
       let stderr = "";
+      let cortada = false;
       let hecho = false;
+      // Agrega d hasta el tope; lo que sobra se descarta y marca la salida como cortada.
+      const añadir = (actual: string, d: string): string => {
+        const falta = tope - actual.length;
+        if (d.length <= falta) return actual + d;
+        cortada = true;
+        return actual + d.slice(0, Math.max(0, falta));
+      };
+      const salidaFinal = () => (cortada ? salida + MARCA_CORTE : salida);
       const fin = (r: Salida) => {
         if (!hecho) resolver(r);
         hecho = true;
       };
-      const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-      p.stdout.setEncoding("utf8").on("data", (d: string) => (salida += d));
-      p.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
-      p.on("error", (e) => fin({ codigo: -1, salida, stderr: e.message }));
-      p.on("close", (codigo) => fin({ codigo: codigo ?? -1, salida, stderr }));
+      const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env });
+      p.stdout.setEncoding("utf8").on("data", (d: string) => (salida = añadir(salida, d)));
+      p.stderr.setEncoding("utf8").on("data", (d: string) => (stderr = añadir(stderr, d)));
+      p.on("error", (e) => fin({ codigo: -1, salida: salidaFinal(), stderr: e.message }));
+      p.on("close", (codigo) => fin({ codigo: codigo ?? -1, salida: salidaFinal(), stderr }));
       p.stdin.on("error", () => {});
       p.stdin.end(clave + "\n");
       clave = "";
@@ -226,7 +249,9 @@ export function crearSudoPedidos(d: DepSudo) {
         if (d.ahora() >= p.vence) vencer(p);
         return { error: "clave_incorrecta" };
       }
-      const res: ResultadoSudo = { estado: "ejecutado", salida: r.salida, codigo: r.codigo, editado: final !== p.comandoPedido };
+      // La salida que ve el líder: stdout y, si hay, stderr (si no, un comando que falla no explica por qué).
+      const salida = r.stderr ? `${r.salida}\n${r.stderr}` : r.salida;
+      const res: ResultadoSudo = { estado: "ejecutado", salida, codigo: r.codigo, editado: final !== p.comandoPedido };
       cerrar(p, res, "ejecutado", r.codigo, final);
       return res;
     },
