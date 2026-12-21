@@ -12,7 +12,7 @@
 //
 // FALLA CERRADO (2026-12-21): un comando de terminal que no se pudo revisar (entrada ilegible, sin comando, módulo de reglas que
 // no carga, error de la guardia) se bloquea, y el motivo dice qué falló y cómo seguir. Las demás herramientas siguen pasando.
-import { readFileSync, statSync, existsSync, writeSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, readSync, statSync, existsSync, writeSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,12 +53,25 @@ const redactarCmd = (s) =>
     .replace(argumentoPrivado, "$1<redactado>")
     .replace(/\b(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AKIA[A-Z0-9]{8,})\b/g, "<redactado>");
 
+/** Lo que llegó por stdin; si no se puede leer, tira el error (no es lo mismo que una entrada vacía). */
 function leerStdin() {
-  try {
-    return readFileSync(0, "utf8");
-  } catch {
-    return "";
+  const trozos = [];
+  const buf = Buffer.alloc(65536);
+  let intentos = 0;
+  for (;;) {
+    let n;
+    try {
+      n = readSync(0, buf, 0, buf.length, null);
+    } catch (e) {
+      if (e.code === "EOF") break; // Windows: el otro lado cerró
+      if (e.code !== "EAGAIN" || ++intentos > 400) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      continue;
+    }
+    if (n === 0) break;
+    trozos.push(Buffer.from(buf.subarray(0, n)));
   }
+  return Buffer.concat(trozos).toString("utf8");
 }
 
 const TERMINAL = new Set(["Bash", "PowerShell"]);
@@ -75,18 +88,33 @@ function sinRevisar(que, como) {
 const COMO_ENTRADA = "volvé a mandar el comando; si se repite, avisale a la persona, que puede correrlo en su propia terminal.";
 const comoModulo = (archivo) => `restaurá ${archivo} desde motor/hooks de Trama (o reinstalá Trama); mientras tanto la persona puede correrlo en su propia terminal.`;
 
+/** guard.json: `rota` dice qué tiene mal (vacío si está bien o si no hay archivo). */
 function configGuard() {
   const config =
     process.platform === "win32"
       ? path.win32.join(env.LOCALAPPDATA || path.win32.join(casa(), "AppData", "Local"), "trama", "config")
       : path.join(env.XDG_CONFIG_HOME || path.join(casa(), ".config"), "trama");
   const ruta = env.TRAMA_GUARD_CONFIG || path.join(config, "guard.json");
+  const rota = (que) => ({ cfg: {}, ruta, rota: que });
+  let texto;
   try {
-    const c = JSON.parse(readFileSync(ruta, "utf8"));
-    return esObjeto(c) ? c : {};
-  } catch {
-    return {};
+    texto = readFileSync(ruta, "utf8");
+  } catch (e) {
+    return noEsta(e) ? { cfg: {}, ruta, rota: "" } : rota("no se puede leer");
   }
+  let c;
+  try {
+    c = JSON.parse(texto);
+  } catch {
+    return rota("no es un JSON válido");
+  }
+  if (!esObjeto(c)) return rota("no es un objeto JSON");
+  const esLista = (v) => v === undefined || v === null || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+  for (const k of ["etiquetas_usb", "montajes"]) if (!esLista(c[k])) return rota(`«${k}» no es una lista de textos`);
+  const g = c.congelado;
+  if (g !== undefined && g !== null && !esObjeto(g)) return rota("«congelado» no es un objeto");
+  if (esObjeto(g) && !esLista(g.patrones)) return rota("«congelado.patrones» no es una lista de textos");
+  return { cfg: c, ruta, rota: "" };
 }
 const listaCfg = (c, clave) => (Array.isArray(c[clave]) ? c[clave].filter((x) => typeof x === "string" && x) : []);
 
@@ -170,10 +198,15 @@ function expandirLlaves(t) {
   return hechas;
 }
 
-/** Los nombres de una carpeta que puede tomar un tramo con comodines (de más ante la duda: `[…]` vale por cualquier cosa). */
-function nombresDelComodin(tramo, nombres) {
+/** Un tramo con comodines como expresión regular (de más ante la duda: `[…]` vale por cualquier cosa). */
+function regexDelComodin(tramo) {
   const corte = tramo.indexOf("[");
-  const re = new RegExp(`^${(corte < 0 ? tramo : `${tramo.slice(0, corte)}*`).replace(/[()[\]{}+\-|^$\\.]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".")}$`, "s");
+  return new RegExp(`^${(corte < 0 ? tramo : `${tramo.slice(0, corte)}*`).replace(/[()[\]{}+\-|^$\\.]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".")}$`, "s");
+}
+
+/** Los nombres de una carpeta que puede tomar un tramo con comodines. */
+function nombresDelComodin(tramo, nombres) {
+  const re = regexDelComodin(tramo);
   const punto = tramo.startsWith(".");
   return [...nombres.filter((n) => punto || !n.startsWith(".")), ...(punto ? [".."] : [])].filter((n) => re.test(n));
 }
@@ -226,8 +259,73 @@ function quedaEnTemporal(base, resto, raices, cam, disco, win) {
   }
 }
 
-/** ¿El destino de un rm es temporal? `ctx` (plataforma, entorno, disco, herramienta) se inyecta en los tests. */
-export function destinoTemporal(t, asignados, ctx = {}) {
+const MKTEMP = /("?)(?:\$\(\s*mktemp\b(?:[^()`;|&\n]|\([^()`\n]*\)|>&\d|\|\|\s*(?:exit|return|true)\b)*\)|`\s*mktemp\b[^`;|&\n]*`)((?:\/[\w.@%+-]+)*)\1/y;
+const LITERAL = /(?:"[^"$`\\]*"|'[^']*'|[^\s;&|"'$`()\\])+/y;
+
+/**
+ * Qué vale cada variable según el propio comando: "mktemp", "entorno" (el comando no la toca), { literal } o null (no se sabe:
+ * se asigna más de una vez, a otra cosa, o la cambia un `unset`, un `read`, un `for`…). `previo` = "además tiene que valer el entorno".
+ */
+export function variablesDelComando(c) {
+  const vistas = new Map();
+  for (const m of c.matchAll(/(?<![\w$./-])([A-Za-z_]\w*)(\+?=)|\$\{(\w+):?=/g)) {
+    const nombre = m[1] ?? m[3];
+    const desde = m.index + m[0].length;
+    let valor = null;
+    let fin = desde;
+    if (m[2] === "=") {
+      MKTEMP.lastIndex = LITERAL.lastIndex = desde;
+      const mk = MKTEMP.exec(c);
+      const li = mk ? null : LITERAL.exec(c);
+      if (mk && !mk[2].includes("..")) valor = "mktemp";
+      else if (li) valor = { literal: li[0].replace(/["']/g, "") };
+      fin = mk ? MKTEMP.lastIndex : li ? LITERAL.lastIndex : desde;
+      if (!/^(?:[\s;&|)]|$)/.test(c.slice(fin, fin + 1))) valor = null;
+    }
+    // `D=x programa …`: la asignación vale sólo para ese programa.
+    const declara = /(?<![\w-])(?:export|declare|local|readonly|typeset)\s[^;&|\n]*$/.test(c.slice(Math.max(0, m.index - 200), m.index));
+    if (valor && !declara && /^[ \t]+(?![A-Za-z_]\w*\+?=|\d*[<>])[^\s;&|#)]/.test(c.slice(fin, fin + 200))) valor = valor === "mktemp" ? null : { ...valor, previo: true };
+    vistas.set(nombre, vistas.has(nombre) ? null : valor);
+  }
+  const ultimoRm = c.search(/(?<![\w-])rm\b(?![\s\S]*(?<![\w-])rm\b)/);
+  const antes = ultimoRm < 0 ? c : c.slice(0, ultimoRm);
+  for (const m of antes.matchAll(/(?<![\w-])(?:(?:unset|read|mapfile|readarray|getopts)\s([^;&|\n]*)|(?:for|select)\s+(\w+)|printf\s+-v\s*(\w+))/g)) {
+    for (const n of (m[1] ?? m[2] ?? m[3]).match(/[A-Za-z_]\w*/g) ?? []) vistas.set(n, null);
+  }
+  return (nombre) => (vistas.has(nombre) ? vistas.get(nombre) : "entorno");
+}
+
+/** La carpeta de $TMPDIR si sirve de temporal: definida, absoluta y que no sea la raíz, la carpeta personal ni un padre de ella. */
+function carpetaTmpdir(valor, tmp, casas, cam, disco, win) {
+  if (!valor || valor.includes("..")) return null;
+  let v = valor;
+  if (win) {
+    if (/^\/tmp(?=\/|$)/.test(v)) v = tmp + v.slice(4);
+    else if (/^\/[a-z](?=\/|$)/i.test(v)) v = `${v[1]}:${v.slice(2) || "/"}`;
+    if (!/^[a-z]:[\\/]/i.test(v)) return null;
+  } else if (!v.startsWith("/")) return null;
+  const real = (p) => {
+    try {
+      return disco.realpath(p);
+    } catch (e) {
+      if (noEsta(e)) return p;
+      throw e;
+    }
+  };
+  try {
+    v = cam.resolve(v);
+    const igualar = (p) => (win ? p.toLowerCase() : p);
+    const r = igualar(real(v));
+    if (r === cam.parse(r).root) return null;
+    if (r === igualar(real(tmp))) return v; // es la misma carpeta que ya vale escrita a mano
+    return casas.filter((h) => h && cam.isAbsolute(h)).some((h) => `${igualar(real(cam.resolve(h)))}${cam.sep}`.startsWith(r + cam.sep)) ? null : v;
+  } catch {
+    return null;
+  }
+}
+
+/** ¿El destino de un rm es temporal? `valorDe` es lo que devuelve variablesDelComando; `ctx` (plataforma, entorno, disco, herramienta) se inyecta en los tests. */
+export function destinoTemporal(t, valorDe, ctx = {}) {
   const { plat = process.platform, entorno = env, disco = DISCO, powershell = false } = ctx;
   const win = plat === "win32";
   const cam = win ? path.win32 : path.posix;
@@ -238,15 +336,25 @@ export function destinoTemporal(t, asignados, ctx = {}) {
   const tmp = !win ? "/tmp" : powershell ? cam.resolve("\\tmp") : entorno.TEMP || entorno.TMP || cam.join(perfil, "AppData", "Local", "Temp");
   let base = tmp;
   let resto;
-  const m = /^\$\{?(\w+)\}?(.*)$/.exec(t);
+  const conDefecto = /^\$\{TMPDIR:-\/tmp\/?\}(.*)$/s.exec(t);
+  const m = conDefecto ? [t, "TMPDIR", conDefecto[1]] : /^\$\{?(\w+)\}?(.*)$/s.exec(t);
   if (m) {
     const variable = m[1];
     resto = m[2];
     if (resto.includes("$") || resto.includes("`") || resto.includes("..")) return false;
-    if (variable !== "TMPDIR") return asignados.has(variable) && (resto === "" || (resto.startsWith("/") && resto.length > 1));
-    if (!(resto.startsWith("/") && resto.length > 1)) return false;
-    const valor = entorno.TMPDIR || "";
-    if (win ? /^[A-Za-z]:[\\/]/.test(valor) : valor.startsWith("/")) base = valor;
+    const valor = valorDe(variable);
+    if (valor === "mktemp") return resto === "" || (resto.startsWith("/") && resto.length > 1);
+    // En PowerShell, $TMPDIR no es la variable de entorno.
+    if (variable !== "TMPDIR" || valor === null || powershell || !(resto.startsWith("/") && resto.length > 1)) return false;
+    const casas = [entorno.HOME, entorno.USERPROFILE, homedir()];
+    const delEntorno = conDefecto && !entorno.TMPDIR ? tmp : carpetaTmpdir(entorno.TMPDIR, tmp, casas, cam, disco, win);
+    if (valor === "entorno") base = delEntorno;
+    else {
+      const { literal, previo } = valor;
+      if (literal.replace(/\/+$/, "") !== "/tmp" && !destinoTemporal(literal, () => null, ctx)) return false;
+      base = previo ? delEntorno : tmp + literal.replace(/\/+$/, "").slice(4);
+    }
+    if (!base) return false;
   } else {
     if (!(t.startsWith("/tmp/") && t.length > 5 && !t.includes("$") && !t.includes("`"))) return false;
     resto = t.slice(4);
@@ -255,17 +363,76 @@ export function destinoTemporal(t, asignados, ctx = {}) {
   return rutas !== null && rutas.every((r) => !r.includes("..") && quedaEnTemporal(base, r, [tmp, base], cam, disco, win));
 }
 
+/** Las palabras de los argumentos de un comando, sin comillas ni redirecciones. */
+const palabrasDe = (args) =>
+  (args.replace(/\d*[<>]+&?\s*\S*/g, " ").match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || []).map((t) => t.replace(/["']/g, "")).filter(Boolean);
+
+/** Una ruta en tramos, con la personal expandida; `raiz` es "/", la variable con la que empieza o "" si es relativa. */
+function enTramos(p) {
+  const t = p.replace(/\\(.)/g, "$1").replace(/\$\{(\w+)\}/g, "$$$1").replace(/^(?:~|\$HOME)(?=\/|$)/, () => casa());
+  const tramos = t.split("/").filter((x) => x && x !== ".");
+  return t.startsWith("/") ? { raiz: "/", tramos } : t.startsWith("$") ? { raiz: tramos[0], tramos: tramos.slice(1) } : { raiz: "", tramos };
+}
+
+/** Los enlaces simbólicos que crea el comando (`ln -s`): dónde aparece y en qué rutas pueden quedar. */
+function enlacesDelComando(c) {
+  const hechos = [];
+  for (const m of c.matchAll(/(?<![\w-])ln\b([^|;&\n]*)/g)) {
+    const toks = palabrasDe(m[1]);
+    if (!toks.some((t) => /^-[A-Za-z]*s[A-Za-z]*$/.test(t) || t === "--symbolic")) continue;
+    let carpeta = null;
+    const nombres = [];
+    for (let i = 0; i < toks.length; i++) {
+      const dir = /^--target-directory=(.*)$/.exec(toks[i]);
+      if (dir) carpeta = dir[1];
+      else if (toks[i] === "--target-directory" || /^-[A-Za-z]*t$/.test(toks[i])) carpeta = toks[++i] ?? "";
+      else if (!toks[i].startsWith("-")) nombres.push(toks[i]);
+    }
+    const enCarpeta = (dir, de) => de.map((x) => `${dir}/${x.split("/").filter(Boolean).pop() ?? ""}`);
+    let rutas;
+    if (carpeta !== null) rutas = enCarpeta(carpeta, nombres);
+    else if (nombres.length < 2) rutas = enCarpeta(".", nombres);
+    else {
+      const ultimo = nombres.pop();
+      let esCarpeta = nombres.length > 1 || ultimo.endsWith("/");
+      try {
+        esCarpeta ||= ultimo.startsWith("/") && process.platform !== "win32" && lstatSync(ultimo).isDirectory();
+      } catch {}
+      rutas = esCarpeta ? enCarpeta(ultimo, nombres) : [ultimo];
+    }
+    hechos.push({ desde: m.index, rutas });
+  }
+  return hechos;
+}
+
+/** ¿El destino de un rm es ese enlace o algo de adentro? Borrar la carpeta que lo contiene no lo sigue. */
+function pasaPorEnlace(destino, enlace) {
+  const l = enTramos(enlace);
+  const coincide = (tramo, nombre) => tramo === nombre || /[$`*?[{]/.test(nombre) || tramo.includes("$") || (/[*?[]/.test(tramo) && regexDelComodin(tramo).test(nombre));
+  return (expandirLlaves(destino) ?? [enlace]).some((x) => {
+    const d = enTramos(x);
+    if (l.tramos.includes("..")) return true;
+    if (l.raiz && l.raiz === d.raiz) {
+      if (d.tramos.length < l.tramos.length) return false;
+      if (d.tramos.length === l.tramos.length && /[*?[]/.test(d.tramos.at(-1) ?? "") && !x.endsWith("/")) return false;
+      return l.tramos.every((n, i) => coincide(d.tramos[i], n));
+    }
+    const nombre = l.tramos.at(-1) ?? l.raiz;
+    return d.tramos.some((t) => coincide(t, nombre));
+  });
+}
+
 function rmSoloTemporal(c, ctx) {
-  const invocaciones = [...c.matchAll(RM_ARGS)].map((m) => m[1]);
+  const invocaciones = [...c.matchAll(RM_ARGS)];
   if (invocaciones.length === 0) return false;
-  const asignados = new Set([...c.matchAll(/(?<!\w)([A-Za-z_]\w*)=['"]?\s*(?:\$\(|`)\s*mktemp\b/g)].map((m) => m[1]));
-  for (let args of invocaciones) {
+  const valorDe = variablesDelComando(c);
+  const enlaces = enlacesDelComando(c);
+  for (const { 1: args, index } of invocaciones) {
     if (/[()`]/.test(args)) return false;
-    args = args.replace(/\d*[<>]+&?\s*\S*/g, " ");
-    const dests = (args.match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || [])
-      .map((t) => t.replace(/["']/g, ""))
-      .filter((t) => t && !t.startsWith("-"));
-    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, asignados, ctx))) return false;
+    const dests = palabrasDe(args).filter((t) => !t.startsWith("-"));
+    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, valorDe, ctx))) return false;
+    // Un enlace creado antes en el mismo comando todavía no está en el disco cuando se revisa.
+    if (enlaces.some((e) => e.desde < index && e.rutas.some((l) => dests.some((t) => pasaPorEnlace(t, l))))) return false;
   }
   return true;
 }
@@ -299,7 +466,12 @@ async function candadoPrivado(d) {
 let terminal = true;
 
 async function main() {
-  const crudo = leerStdin();
+  let crudo;
+  try {
+    crudo = leerStdin();
+  } catch (e) {
+    return sinRevisar(`no se pudo leer la entrada del hook (${e?.message ?? e})`, COMO_ENTRADA);
+  }
   let d;
   try {
     d = JSON.parse(crudo);
@@ -346,7 +518,13 @@ async function main() {
 
   // BACKUPS: cualquier VERBO destructivo cuyo objetivo caiga en un destino de backup. Leer pasa siempre. Lo propio de cada
   // instalación (etiquetas de los USB, montajes, el congelado) sale de ~/.config/trama/guard.json (TRAMA_GUARD_CONFIG).
-  const CFG = configGuard();
+  const { cfg: CFG, ruta: rutaCfg, rota } = configGuard();
+  if (rota) {
+    // Sin sus reglas no se sabe qué discos y carpetas de backup hay que cuidar: hasta que se arregle no pasa lo que borra o formatea.
+    const borra = new RegExp(R`(?<![\w-])(?:rm|dd|mkfs(?:\.\w+)?|wipefs|btrfs${esPowerShell ? "|remove-item|ri|del|erase|rd|rmdir|format-volume|clear-disk" : ""})(?![\w.-])`, esPowerShell ? "i" : "").test(cmdT);
+    escribirErr(`GUARD: la configuración de la guardia está rota: ${rutaCfg} ${rota}. Hasta que se arregle no valen sus reglas de backups, así que bloqueo SOLO rm, dd, mkfs, wipefs y btrfs; el resto pasa. Cómo seguir: corregí ese archivo (o que lo corrija la persona).${borra ? ` | cmd: ${corto()}` : ""}\n`);
+    if (borra) return 2;
+  }
   const ETIQUETAS_USB = listaCfg(CFG, "etiquetas_usb");
   const MONTAJES = listaCfg(CFG, "montajes");
   const CONGELADO = esObjeto(CFG.congelado) ? CFG.congelado : {};

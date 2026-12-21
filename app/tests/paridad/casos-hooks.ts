@@ -217,6 +217,18 @@ const casosGuard: Caso[] = [
   cmdGuard("backup: etiqueta de la config", "rm /dev/disk/by-label/MI-USB/x", 2, conGuard, (c) => guardJson(c, { etiquetas_usb: ["MI-USB"] })),
   cmdGuard("backup: desmontar el USB de la config", "udisksctl unmount -b /dev/disk/by-label/MI-USB", 2, conGuard, (c) => guardJson(c, { etiquetas_usb: ["MI-USB"] })),
   cmdGuard("backup: config que no es objeto", "ls", 0, conGuard, (c) => guardJson(c, [1, 2])),
+  cmdGuard("backup: config que no es objeto, rm", "rm foo.txt", 2, conGuard, (c) => guardJson(c, [1, 2])),
+  cmdGuard("backup: config rota, rm", "rm foo.txt", 2, conGuard, (c) => escribir(path.join(c.aux, "guard.json"), "{roto")),
+  cmdGuard("backup: config rota, ls pasa con aviso", "ls", 0, conGuard, (c) => escribir(path.join(c.aux, "guard.json"), "{roto")),
+  cmdGuard("TMPDIR sin definir o vacía", "rm -rf $TMPDIR/home", 2, { TMPDIR: "" }),
+  cmdGuard("TMPDIR=/", "rm -rf $TMPDIR/home", 2, { TMPDIR: "/" }),
+  cmdGuard("TMPDIR en /tmp", "rm -rf $TMPDIR/x", 0, { TMPDIR: "/tmp" }),
+  cmdGuard("TMPDIR con /tmp por defecto", "rm -rf ${TMPDIR:-/tmp}/x", 0, { TMPDIR: "" }),
+  cmdGuard("TMPDIR borrada en el mismo comando", "unset TMPDIR; rm -rf $TMPDIR/x", 2, { TMPDIR: "/tmp" }),
+  cmdGuard("variable de mktemp reasignada", "X=$(mktemp -d); X=/otra; rm -rf $X", 2),
+  cmdGuard("variable de mktemp", "D=$(mktemp -d); rm -rf $D", 0),
+  cmdGuard("enlace creado en el mismo comando", "ln -s ~ /tmp/trama-l && rm -rf /tmp/trama-l/x", 2),
+  cmdGuard("enlace creado después del borrado", "rm -rf /tmp/trama-l; ln -s ~ /tmp/trama-l", 0),
   cmdGuard("congelado: montar con el marcador puesto", "udisksctl mount -b /dev/disk/by-label/CONGE", 2, conGuard, (c) => {
     escribir(path.join(c.aux, "CONGELADO"), "x");
     guardJson(c, { congelado: { etiqueta: "CONGE", marcador: path.join(c.aux, "CONGELADO"), patrones: ["recuperar-todo"] } });

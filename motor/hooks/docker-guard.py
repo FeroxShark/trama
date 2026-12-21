@@ -26,7 +26,7 @@ comillas, que el shell expande aunque el heredoc vaya a `cat`):
   --security-opt con `unconfined`
   init/systemd como proceso: /sbin/init, /lib/systemd/systemd, … como comando o --entrypoint, o
     porque la IMAGEN los trae de Entrypoint/Cmd (se consulta con `image inspect`, que no corre nada)
-  compose: lo mismo pero leyendo el compose.yaml (PyYAML; sin PyYAML no se mira), respetando
+  compose: lo mismo pero leyendo el compose.yaml (PyYAML; sin PyYAML, docker-guard.mjs con node), respetando
     -f y --project-directory; `command:`/`entrypoint:` string se parten como shell; y el init que
     trae la imagen del servicio (`image inspect`) o el Dockerfile de su `build:` (último
     CMD/ENTRYPOINT, y si no los define, los de su FROM)
@@ -81,6 +81,10 @@ EXPLICACION = (
 
 class Bloqueo(Exception):
     pass
+
+
+class SinYaml(Exception):
+    """Falta PyYAML y hay un compose que revisar: lo revisa docker-guard.mjs, que trae su propio lector."""
 
 
 # --- qué es peligroso ---------------------------------------------------------------------
@@ -601,10 +605,6 @@ def revisar_imagen(base, imagen, comando):
 
 # --- compose.yaml ----------------------------------------------------------------------------
 def revisar_compose_archivos(opts_c, ctx, exe="docker"):
-    try:
-        import yaml
-    except Exception:
-        return
     base = ctx.cwd or os.getcwd()
     archivos = [v for n, v in opts_c if n in ("-f", "--file") and v and "$" not in v]
     # Sin -f, compose busca el archivo en --project-directory, no en el cwd (review #6).
@@ -625,18 +625,46 @@ def revisar_compose_archivos(opts_c, ctx, exe="docker"):
             d = padre
     for a in archivos:
         try:
-            if os.path.getsize(a) > 2_000_000:
-                continue
-            with open(a, encoding="utf-8") as f:
-                doc = yaml.safe_load(f)
-        except Exception:
-            continue
+            peso = os.path.getsize(a)
+        except OSError:
+            continue                            # no existe o no se puede leer: compose falla solo
+        cargar = lector_yaml()
         try:
-            auditar_compose(doc, a, exe)
+            if peso > 2_000_000:
+                raise ValueError("archivo YAML demasiado grande")
+            with open(a, encoding="utf-8", errors="replace") as f:
+                docs = cargar(f.read())
+            for doc in docs:
+                auditar_compose(doc, a, exe)
         except Bloqueo:
             raise
         except Exception:
-            continue
+            raise Bloqueo(f"no se pudo revisar completo el archivo Compose {a}")
+
+
+def lector_yaml():
+    """texto -> documentos. Las etiquetas propias de compose (`!reset`, `!override`) valen por lo que etiquetan."""
+    try:
+        import yaml
+    except Exception:
+        raise SinYaml()
+
+    class Lector(yaml.SafeLoader):
+        pass
+
+    def etiqueta(lector, _, nodo):
+        if isinstance(nodo, yaml.MappingNode):
+            return lector.construct_mapping(nodo, deep=True)
+        if isinstance(nodo, yaml.SequenceNode):
+            return lector.construct_sequence(nodo, deep=True)
+        return lector.construct_scalar(nodo)
+
+    Lector.add_multi_constructor("!", etiqueta)
+    return lambda texto: list(yaml.load_all(texto, Loader=Lector))
+
+
+def _lista(v):
+    return v if isinstance(v, list) else [v] if v else []
 
 
 def _verdad(v):
@@ -658,17 +686,17 @@ def auditar_compose(doc, archivo, exe="docker"):
                 raise Bloqueo(f"{k}: host ({donde})")
         if s.get("device_cgroup_rules"):
             raise Bloqueo(f"device_cgroup_rules ({donde})")
-        for d in s.get("devices") or []:
+        for d in _lista(s.get("devices")):
             if not device_inofensivo(d.get("source", "") if isinstance(d, dict) else d):
                 raise Bloqueo(f"devices: {d} ({donde})")
-        for cap in s.get("cap_add") or []:
+        for cap in _lista(s.get("cap_add")):
             cap = str(cap).strip().upper()
             if (cap[4:] if cap.startswith("CAP_") else cap) in CAPS_PELIGROSAS:
                 raise Bloqueo(f"cap_add: {cap} ({donde})")
-        for so in s.get("security_opt") or []:
+        for so in _lista(s.get("security_opt")):
             if "unconfined" in str(so).lower():
                 raise Bloqueo(f"security_opt: {so} ({donde})")
-        for v in s.get("volumes") or []:
+        for v in _lista(s.get("volumes")):
             if isinstance(v, dict):
                 src = str(v.get("source", "")) if v.get("type", "bind") == "bind" else ""
             else:
@@ -802,6 +830,18 @@ def main():
     return revisar(d)
 
 
+def revisar_con_node(d):
+    """Las mismas reglas en docker-guard.mjs, para cuando falta PyYAML."""
+    guion = os.path.join(os.path.dirname(os.path.realpath(__file__)), "docker-guard.mjs")
+    falta = "falta PyYAML para leer el archivo Compose y tampoco se pudo con node"
+    try:
+        r = subprocess.run([os.environ.get("PA_NODE") or "node", guion], input=json.dumps(d).encode(), capture_output=True, timeout=20)
+    except Exception as e:
+        return sin_revisar(f"{falta} ({e}); instalá python-yaml o node")
+    sys.stderr.write(r.stderr.decode("utf-8", "replace"))
+    return r.returncode if r.returncode in (0, 2) else sin_revisar(f"{falta} (código {r.returncode})")
+
+
 def sin_revisar(que):
     """Bloquea un comando que no se pudo revisar: no afirma que sea peligroso."""
     sys.stderr.write(
@@ -823,6 +863,8 @@ def revisar(d):
     except Bloqueo as b:
         sys.stderr.write(f"GUARD: docker/podman bloqueado: {b}. {EXPLICACION.replace('{D}', nombre_dueno())} | cmd: {cmd[:300]}")
         return 2
+    except SinYaml:
+        return revisar_con_node(d)
     except Exception as e:
         return sin_revisar(f"error interno de docker-guard.py ({e})")
     return 0

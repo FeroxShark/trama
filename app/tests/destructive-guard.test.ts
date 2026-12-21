@@ -3,7 +3,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,9 +12,10 @@ import { soloPosix } from "./plataforma.ts";
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 const casa = mkdtempSync(path.join(tmpdir(), "trama-guard-"));
 after(() => rmSync(casa, { recursive: true, force: true }));
-const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "config") };
+const entornoBase: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "config") };
 
-function correr(guard: "sh" | "mjs", command: string) {
+function correr(guard: "sh" | "mjs", command: string, extra: NodeJS.ProcessEnv = {}) {
+  const env = { ...entornoBase, ...extra };
   const input = JSON.stringify({ tool_name: "Bash", tool_input: { command } });
   return guard === "sh"
     ? spawnSync("bash", [path.join(HOOKS, "destructive-guard.sh")], { input, encoding: "utf8", env })
@@ -27,7 +28,6 @@ const PASAN: [string, string][] = [
   ["git rm con --force", "git rm -f --force x"],
   ["rm -rf bajo /tmp", "rm -rf /tmp/trama-x"],
   ["rm -rf varios destinos bajo /tmp", "rm -rf /tmp/a /tmp/b"],
-  ["rm -rf bajo $TMPDIR", "rm -rf $TMPDIR/x"],
   ["rm con variable de mktemp en el mismo comando", 'D=$(mktemp -d) && rm -rf "$D"/build'],
   ["texto citado de echo", 'echo "rm -rf /"'],
   ["texto citado de grep", 'grep -n "rm -rf ~" notas.md'],
@@ -89,7 +89,7 @@ const SIN_REVISAR = /GUARD: no pude revisar este comando.*no quiere decir que se
 
 /** La entrada tal cual, con los hooks de `carpeta` y el entorno que se pida. */
 function crudo(guard: Guard, input: string | Buffer, { carpeta = HOOKS, extra = {}, programa }: { carpeta?: string; extra?: NodeJS.ProcessEnv; programa?: string } = {}) {
-  const opciones = { input, encoding: "utf8" as const, env: { ...env, ...extra }, cwd: casa };
+  const opciones = { input, encoding: "utf8" as const, env: { ...entornoBase, ...extra }, cwd: casa };
   return guard === "sh"
     ? spawnSync(programa ?? "bash", [path.join(carpeta, "destructive-guard.sh")], opciones)
     : spawnSync(process.execPath, [path.join(carpeta, "destructive-guard.mjs")], opciones);
@@ -275,7 +275,7 @@ test("rm en temporales con disco real: un enlace hacia afuera bloquea; lo tempor
 // ------------------------------------------------------------------ la misma lógica con rutas de Windows y disco falso
 
 type Ctx = { plat?: string; entorno?: NodeJS.ProcessEnv; disco?: unknown; powershell?: boolean };
-type Modulo = { destinoTemporal: (t: string, asignados: Set<string>, ctx?: Ctx) => boolean };
+type Modulo = { destinoTemporal: (t: string, valorDe: (nombre: string) => unknown, ctx?: Ctx) => boolean };
 
 /** Disco falso: `enlaces` (ruta → destino) y `carpetas` (ruta → nombres); lo que no está no existe. */
 function discoFalso(enlaces: Record<string, string>, carpetas: Record<string, string[]>) {
@@ -307,7 +307,7 @@ test("rutas de Windows: /tmp es %TEMP%, y una unión hacia afuera bloquea", asyn
     { [T]: ["afuera", "adentro", "real"], [`${T}\\real`]: [], [`${perfil}\\Documents`]: ["x"], [`${perfil}\\Documents\\x`]: [] },
   );
   const ctx: Ctx = { plat: "win32", entorno: { TEMP: T, TMPDIR: "/tmp", USERPROFILE: perfil }, disco };
-  const va = (t: string, mas: Ctx = {}) => destinoTemporal(t, new Set(["D"]), { ...ctx, ...mas });
+  const va = (t: string, mas: Ctx = {}) => destinoTemporal(t, (n) => (n === "D" ? "mktemp" : "entorno"), { ...ctx, ...mas });
   for (const t of ["/tmp/real", "/tmp/nuevo/x", "/tmp/adentro/y", "/tmp/re*", "$TMPDIR/real", "$D", "$D/x"]) assert.equal(va(t), true, t);
   for (const t of ["/tmp/../home/x", String.raw`/tmp/\.\./x`, "/tmp/afuera", "/tmp/afuera/x", "/tmp/*/x", "$TMPDIR/afuera/x", "real", "./real", `${perfil}\\Documents`, "C:/Users/Ana", `${T}\\real`, "$D/../x"]) {
     assert.equal(va(t), false, t);
@@ -315,9 +315,195 @@ test("rutas de Windows: /tmp es %TEMP%, y una unión hacia afuera bloquea", asyn
   // Sin TEMP se usa la carpeta temporal del perfil; con TMPDIR en una unidad, esa.
   assert.equal(va("/tmp/afuera/x", { entorno: { USERPROFILE: perfil } }), false);
   assert.equal(va("$TMPDIR/x", { entorno: { TEMP: T, TMPDIR: String.raw`D:\tmp` } }), true);
+  // $TMPDIR sin definir, la raíz, la carpeta personal o un padre no eximen; la forma /c/… de Git Bash vale por su unidad.
+  for (const TMPDIR of [undefined, "", "C:\\", "c:/", "/c", "/", "/otra", "tmp", perfil, "C:/Users", "/c/users/ana"]) assert.equal(va("$TMPDIR/x", { entorno: { TEMP: T, USERPROFILE: perfil, TMPDIR } }), false, String(TMPDIR));
+  assert.equal(va("$TMPDIR/x", { entorno: { TEMP: T, USERPROFILE: perfil, TMPDIR: "/d/tmp" } }), true);
+  assert.equal(va("${TMPDIR:-/tmp}/real", { entorno: { TEMP: T, USERPROFILE: perfil } }), true);
+  assert.equal(va("$TMPDIR/x", { powershell: true }), false, "en PowerShell no es la variable de entorno");
   // PowerShell: /tmp es una carpeta de la unidad y la barra invertida separa.
   const raiz = path.win32.resolve("\\tmp");
   const discoPS = discoFalso({ [path.win32.join(raiz, "afuera")]: perfil }, { [raiz]: ["afuera"] });
   assert.equal(va("/tmp/nuevo", { powershell: true, disco: discoPS }), true);
   assert.equal(va(String.raw`/tmp/afuera\x`, { powershell: true, disco: discoPS }), false);
+});
+
+// ------------------------------------------------------------------ segunda revisión (2026-12-21)
+
+const vaCon = (g: Guard, command: string, extra: NodeJS.ProcessEnv = {}) => correr(g, command, extra);
+/** Cada comando con el resultado esperado, en las dos guardias. */
+function comprobar(casos: string[], status: 0 | 2, extra: NodeJS.ProcessEnv = {}) {
+  for (const g of GUARDS) {
+    for (const c of casos) {
+      const r = vaCon(g, c, extra);
+      assert.equal(r.status, status, `${g} (${JSON.stringify(extra)}): ${c}\n${r.stderr}`);
+    }
+  }
+}
+
+test("$TMPDIR exime sólo si está definida, es absoluta y no es la raíz, la carpeta personal ni un padre", () => {
+  const usos = ["rm -rf $TMPDIR/*", "rm -rf $TMPDIR/home", 'rm -rf "${TMPDIR}/x"'];
+  comprobar(usos, 2);
+  for (const TMPDIR of ["", "/", "//", "/.", "tmp", "./tmp", "/tmp/.."]) comprobar(usos, 2, { TMPDIR });
+  const HOME = path.join(casa, "gente", "ana");
+  mkdirSync(HOME, { recursive: true });
+  for (const TMPDIR of [HOME, `${HOME}/`, path.dirname(HOME), casa]) comprobar(usos, 2, { TMPDIR, HOME });
+  comprobar(["rm -rf ${TMPDIR:-/tmp}/x"], 2, { TMPDIR: "/" });
+  comprobar(["rm -rf ${TMPDIR:-/}/x", "rm -rf ${TMPDIR:-/home}/x", "rm -rf ${TMPDIR-/tmp}/x", "rm -rf ${TMPDIR:-/tmp}/../x", "rm -rf ${OTRA:-/tmp}/x", "rm -rf $TMPDIR"], 2);
+  comprobar(["rm -rf ${TMPDIR:-/tmp}/x", 'rm -rf "${TMPDIR:-/tmp}/x"'], 0);
+});
+
+test("$TMPDIR definida exime; un enlace a la raíz o a la carpeta personal, no", { skip: soloPosix("usa /tmp y enlaces") }, () => {
+  comprobar(["rm -rf $TMPDIR/x", "rm -rf $TMPDIR/*", 'rm -rf "${TMPDIR}/x"', "rm -rf ${TMPDIR:-/tmp}/x"], 0, { TMPDIR: "/tmp" });
+  comprobar(["rm -rf $TMPDIR/x"], 0, { TMPDIR: path.join(casa, "tmp") });
+  symlinkSync("/", path.join(casa, "a-la-raiz"));
+  symlinkSync(casa, path.join(casa, "a-casa"));
+  for (const n of ["a-la-raiz", "a-casa"]) comprobar(["rm -rf $TMPDIR/x"], 2, { TMPDIR: path.join(casa, n) });
+});
+
+test("una variable reasignada en el mismo comando no exime", () => {
+  comprobar(
+    [
+      "D=$(mktemp -d); D=/otra; rm -rf $D",
+      "D=/otra; D=$(mktemp -d); rm -rf $D/x",
+      'D=$(mktemp -d) && export D=/otra && rm -rf "$D"/x',
+      "D=$(mktemp -d); D+=/../../otra; rm -rf $D",
+      "D=$(mktemp -d)/../../otra; rm -rf $D",
+      "D=$(mktemp -d; echo /otra); rm -rf $D",
+      "D=$(mktemp -d); read D < lista; rm -rf $D",
+      "D=$(mktemp -d); for D in /otra; do rm -rf $D; done",
+      "D=$(mktemp -d); unset D; rm -rf $D/x",
+      "D=$(mktemp -d); printf -v D /otra; rm -rf $D",
+      "D=$(mktemp -d) true; rm -rf $D/x",
+      "D=/otra; rm -rf $D",
+    ],
+    2,
+  );
+  comprobar(["TMPDIR=/otra; rm -rf $TMPDIR/x", "export TMPDIR=/otra; rm -rf $TMPDIR/x", "TMPDIR=$OTRA; rm -rf $TMPDIR/x", "unset TMPDIR; rm -rf $TMPDIR/x", "TMPDIR=/tmp/a; TMPDIR=/otra; rm -rf $TMPDIR/x", "TMPDIR=/otra; rm -rf ${TMPDIR:-/tmp}/x"], 2, { TMPDIR: "/tmp" });
+  comprobar(["TMPDIR=/tmp/a npm test; rm -rf $TMPDIR/x"], 2);
+  comprobar(
+    [
+      'D=$(mktemp -d) && rm -rf "$D"',
+      'D="$(mktemp -d)"; rm -rf "$D"; unset D',
+      "D=$(mktemp -d /tmp/x.XXXX 2>/dev/null || exit 1); rm -rf ${D}/a",
+      'D=$(mktemp -d "$(pwd)/x.XXXX"); rm -rf "$D"',
+      "D=`mktemp -d`; rm -rf $D",
+      "D=$(mktemp -d)/sub; rm -rf $D",
+      "A=$(mktemp -d) B=$(mktemp -d); rm -rf $A $B",
+      "export D=$(mktemp -d); rm -rf $D/x",
+      "local D; D=$(mktemp -d); rm -rf $D",
+      "TMPDIR=/tmp/a; mkdir -p $TMPDIR; rm -rf $TMPDIR/x",
+      "TMPDIR=$(mktemp -d); rm -rf $TMPDIR/x",
+    ],
+    0,
+  );
+});
+
+test("un enlace creado en el mismo comando, antes del borrado, no exime", () => {
+  comprobar(
+    [
+      "ln -s ~ /tmp/trama-l && rm -rf /tmp/trama-l/x",
+      "ln -sfn ~ /tmp/trama-l; rm -rf /tmp/trama-l",
+      "ln --symbolic ~ /tmp/trama-l; rm -rf /tmp//trama-l/./x",
+      'ln -s "$HOME" "/tmp/trama-l"; rm -rf /tmp/trama-?/x',
+      "ln -s ~ /tmp/trama-l; rm -rf /tmp/{otra,trama-l}/x",
+      "ln -s /otra/datos /tmp/trama-d/; rm -rf /tmp/trama-d/datos/x",
+      "ln -s -t /tmp/trama-d /otra/datos; rm -rf /tmp/trama-d/datos/x",
+      "cd /tmp && ln -s ~ trama-l && rm -rf /tmp/trama-l/x",
+      "cd /tmp && ln -s /otra/datos && rm -rf /tmp/datos/x",
+      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf ${D}/l/x",
+      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf $D/*/x",
+    ],
+    2,
+  );
+  comprobar(
+    [
+      "rm -rf /tmp/trama-l; ln -s ~ /tmp/trama-l",
+      "ln -s ~ /tmp/trama-d/l; rm -rf /tmp/trama-d",
+      "ln -s ~ /tmp/trama-d/l; rm -rf /tmp/trama-d/*",
+      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf $D",
+      "ln -s ~ /tmp/trama-l; rm -rf /tmp/trama-otra/x",
+      "ln a /tmp/trama-l; rm -rf /tmp/trama-l",
+    ],
+    0,
+  );
+});
+
+test("compose que no se puede revisar: bloquea en las dos guardias; sin PyYAML lo lee la de Node", () => {
+  const d = path.join(casa, "compose");
+  mkdirSync(d);
+  const archivo = (nombre: string, texto: string) => (writeFileSync(path.join(d, nombre), texto), path.join(d, nombre));
+  const sano = archivo("sano.yaml", "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n");
+  const malo = archivo("malo.yaml", "services:\n  web:\n    image: nginx\n    privileged: true\n");
+  const roto = archivo("roto.yaml", "services: {web: [\n");
+  const enorme = archivo("enorme.yaml", `services:\n  web:\n    image: nginx\n${"# relleno\n".repeat(210_000)}`);
+  const raro = archivo("raro.yaml", "services:\n  web:\n    image: nginx\n    <<: *no-esta\n");
+  const up = (f: string) => `docker compose -f '${f}' up -d`;
+  comprobar([up(sano), up(path.join(d, "no-hay.yaml"))], 0);
+  comprobar([up(malo), up(roto), up(enorme), up(raro)], 2);
+  if (process.platform === "win32") return;
+  // Lo que PyYAML sabe leer y es de todos los días.
+  const anclas = archivo("anclas.yaml", "x-base: &base\n  restart: always\nservices:\n  web:\n    <<: *base\n    image: nginx\n    ports: !override\n      - \"81:80\"\n");
+  assert.equal(vaCon("sh", up(anclas)).status, 0);
+  const anclasMalas = archivo("anclas-malas.yaml", "x-base: &base\n  privileged: true\nservices:\n  web:\n    <<: *base\n    image: nginx\n");
+  assert.equal(vaCon("sh", up(anclasMalas)).status, 2);
+  // Sin PyYAML (un módulo `yaml` que no carga, adelante en el camino).
+  const sinYaml = path.join(casa, "sin-yaml");
+  mkdirSync(sinYaml);
+  writeFileSync(path.join(sinYaml, "yaml.py"), 'raise ImportError("no hay yaml")\n');
+  const extra = { PYTHONPATH: sinYaml };
+  assert.equal(vaCon("sh", up(sano), extra).status, 0);
+  assert.equal(vaCon("sh", "docker compose ps", extra).status, 0);
+  const r = vaCon("sh", up(malo), extra);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /privileged/);
+  const sinNode = vaCon("sh", up(sano), { ...extra, PA_NODE: path.join(casa, "no-hay-node") });
+  assert.equal(sinNode.status, 2);
+  assert.match(sinNode.stderr, /PyYAML.*node/);
+});
+
+test("guard.json roto: avisa y frena sólo lo que borra o formatea", () => {
+  const roturas: [string, string, RegExp][] = [
+    ["json", "{roto", /no es un JSON válido/],
+    ["vacio", "", /no es un JSON válido/],
+    ["lista", "[1]", /no es un objeto/],
+    ["montajes", '{"montajes":"/mnt/x"}', /«montajes»/],
+    ["congelado", '{"congelado":["x"]}', /«congelado»/],
+  ];
+  for (const [nombre, texto, que] of roturas) {
+    const TRAMA_GUARD_CONFIG = path.join(casa, `guard-${nombre}.json`);
+    writeFileSync(TRAMA_GUARD_CONFIG, texto);
+    for (const g of GUARDS) {
+      for (const c of ["rm foo.txt", "sudo rm -r build", "rm -rf /tmp/trama-x", "dd if=a of=b", "wipefs -n x", "btrfs subvolume list /", "mkfs.ext4 -n x", "find . -exec rm {} +"]) {
+        const r = vaCon(g, c, { TRAMA_GUARD_CONFIG });
+        assert.equal(r.status, 2, `${g} ${nombre}: ${c}`);
+        assert.match(r.stderr, /configuración de la guardia está rota/);
+        assert.match(r.stderr, que);
+        assert.ok(r.stderr.includes(TRAMA_GUARD_CONFIG), "dice qué archivo arreglar");
+      }
+      for (const c of ["ls -la", "git status", "git rm viejo.ts", "cat add.txt", "docker run --rm debian true", "echo 'rm x'"]) {
+        const r = vaCon(g, c, { TRAMA_GUARD_CONFIG });
+        assert.equal(r.status, 0, `${g} ${nombre}: ${c}\n${r.stderr}`);
+        assert.match(r.stderr, que, "avisa igual");
+      }
+    }
+  }
+  const TRAMA_GUARD_CONFIG = path.join(casa, "guard-sano.json");
+  writeFileSync(TRAMA_GUARD_CONFIG, '{"montajes":["/mnt/x"],"congelado":null}');
+  for (const g of GUARDS) for (const cfg of [TRAMA_GUARD_CONFIG, path.join(casa, "guard-que-no-esta.json")]) assert.deepEqual([vaCon(g, "rm foo.txt", { TRAMA_GUARD_CONFIG: cfg }).status, vaCon(g, "rm foo.txt", { TRAMA_GUARD_CONFIG: cfg }).stderr], [0, ""]);
+});
+
+test("si no se puede leer la entrada, dice el error de verdad", { skip: soloPosix("abre una carpeta como entrada") }, () => {
+  for (const g of GUARDS) {
+    const fd = openSync(casa, "r");
+    try {
+      const guion = path.join(HOOKS, `destructive-guard.${g}`);
+      const r = spawnSync(g === "sh" ? "bash" : process.execPath, [guion], { stdio: [fd, "pipe", "pipe"], encoding: "utf8", env: entornoBase });
+      assert.equal(r.status, 2, g);
+      assert.match(r.stderr, SIN_REVISAR, g);
+      assert.match(r.stderr, /no se pudo leer la entrada del hook \(.*(EISDIR|Is a directory)/, g);
+      assert.doesNotMatch(r.stderr, /llegó vacía/, g);
+    } finally {
+      closeSync(fd);
+    }
+  }
 });
