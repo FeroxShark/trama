@@ -95,6 +95,7 @@ import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
 import { MaquinaDelChat } from "./maquina-chat";
 import { Hora, pintorAviso, trabajoEntreSkills, Turno } from "./Turno";
+import { sinNotaCompactar } from "./nota-compactar";
 import { PuntoTurno } from "./Punto";
 import { puntoDeTurno } from "./punto-logica";
 import { Marca } from "./Marca";
@@ -2319,7 +2320,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             {/* El líder de la app tiene su línea en HaceChat. El de terminal usa la del turno. */}
             <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} trabajoPrevio={trabajoPrevio.get(x.key)} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
             {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
-            {x.texto && i !== enCurso ? <AccionesMensaje texto={x.texto} punto={x.punto} propio={false} acciones={acciones} /> : null}
+            {x.texto && i !== enCurso ? <AccionesMensaje texto={sinNotaCompactar(x.texto)} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}
             {x.dejados ? <DejadoTablero refs={x.dejados} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />

@@ -145,6 +145,19 @@ export function partirNotaCompactar(texto: string, opciones?: { vivo?: boolean }
   return { antes, nota, despues, cerrada: true, secciones, palabras };
 }
 
+/** El mensaje sin sus notas cerradas: lo que se ve sin abrir la tarjeta (es lo que se copia). Si no trae más que la nota, queda como está. */
+export function sinNotaCompactar(texto: string): string {
+  const partes: string[] = [];
+  let resto = texto;
+  for (let p = partirNotaCompactar(resto); p; p = partirNotaCompactar(resto)) {
+    if (p.antes) partes.push(p.antes);
+    resto = p.despues;
+  }
+  if (resto === texto) return texto;
+  if (resto) partes.push(resto);
+  return partes.join("\n\n") || texto;
+}
+
 /** Dice si un turno del asistente tiene al menos una nota cerrada (`Lineal` o `Intercalado`). */
 export function turnoTieneNota(turno: { texto?: string | null; orden?: { texto: string }[] }): boolean {
   if (turno.texto && partirNotaCompactar(turno.texto)?.cerrada) return true;

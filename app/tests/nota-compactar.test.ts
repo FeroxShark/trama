@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { contarNota, partirNotaCompactar, turnoTieneNota } from "../src/hilo/nota-compactar.ts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { contarNota, partirNotaCompactar, sinNotaCompactar, turnoTieneNota } from "../src/hilo/nota-compactar.ts";
 import { turnos } from "../src/hilo/turnos.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
 
@@ -136,5 +138,21 @@ describe("turnoTieneNota y turnos() con compacto", () => {
       true,
     );
     assert.equal(turnoTieneNota({ texto: "[[nota-compactar]]abierta sin cerrar" }), false);
+  });
+});
+
+describe("idea 23: la nota no queda pegada a la respuesta", () => {
+  const nota = "[[nota-compactar]]\n## Qué sigue\nEl paso dos\n[[/nota-compactar]]";
+
+  it("sinNotaCompactar deja sólo la respuesta; si el mensaje es sólo la nota, o no trae una cerrada, queda igual", () => {
+    assert.equal(sinNotaCompactar(`Listo.\n\n${nota}`), "Listo.");
+    assert.equal(sinNotaCompactar(`Listo.\n\n${nota}\n\nAlgo más.\n${nota}\nFin.`), "Listo.\n\nAlgo más.\n\nFin.");
+    for (const igual of [nota, "Sin nota.  \n", "La etiqueta `[[nota-compactar]]` abre la nota.", "[[nota-compactar]]a medio escribir"]) assert.equal(sinNotaCompactar(igual), igual);
+  });
+
+  it("copiar una respuesta del líder no se lleva la nota, y en el recorrido de un worker va plegada", () => {
+    const fuente = (f: string) => readFileSync(path.join(import.meta.dirname, "..", "src", "hilo", f), "utf8");
+    assert.match(fuente("Lider.tsx"), /<AccionesMensaje texto=\{sinNotaCompactar\(x\.texto\)\}/);
+    assert.match(fuente("Worker.tsx"), /case "texto":\s+return \(\s+<div className="wk-ag">\s+<CuerpoTexto /);
   });
 });

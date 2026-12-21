@@ -31,6 +31,7 @@ import { defDe } from "./modelos";
 import { MODELOS_WORKER, modeloDe } from "./opciones";
 import { SeguirCon } from "./SeguirCon";
 import { Compactando } from "./Posta";
+import { CuerpoTexto } from "./Turno";
 import { Texto } from "./Texto";
 import { iconoAccion, TIPO_DE_CLAVE } from "./accion-tipo";
 import { useCompactando } from "./compactando";
@@ -418,7 +419,7 @@ function cuerpoDe(p: Paso, cwd: string | null, vive: boolean, colgado: boolean, 
     case "texto":
       return (
         <div className="wk-ag">
-          <Texto texto={d.texto.t} />
+          <CuerpoTexto texto={d.texto.t} vivo={p.estado === "corriendo"} turnoKey={p.id} />
         </div>
       );
     case "pensar":

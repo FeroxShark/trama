@@ -2,7 +2,7 @@
 // registro en líderes de la app (cierre-cupo-texto.ts + lider.ts) y workers de `pa` (cli/pa/lanzar.ts).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
@@ -15,6 +15,7 @@ import { settingsCierreCupo } from "../electron/cierre-cupo-texto.ts";
 import { argvLider } from "../electron/lider-arma.ts";
 import { armarLanzamiento, settingsWorker, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { FRASE_COMPACTA } from "../electron/cli/pa/contrato.ts";
+import { MARCA_AVISO_TRAMA } from "../electron/avisos-worker.ts";
 import { nombreLock, tomar } from "../electron/cli/base/lock.ts";
 import { armarTexto, leerManual, pendientes, recortar } from "../electron/cli/pa/sesion.ts";
 import { Modelos, problemaModelos } from "../electron/cli/pa/modelos.ts";
@@ -45,6 +46,9 @@ const hookMod = (await import(pathToFileURL(HOOK).href)) as {
   ultimoUsoDeLineas: (lineas: string[]) => { tokens: number | null; compactada: boolean };
   extraerNotaDeTexto: (texto: string) => string | null;
   ultimaNotaDeLineas: (lineas: string[], o?: { trasCompact?: boolean }) => { texto: string; tsMs: number | null } | null;
+  MARCA_AVISO: string;
+  descartarCandadoViejo: (candado: string) => Promise<boolean>;
+  instruccionesResumen: (o: { sesion: string; hilos?: string; idioma?: string; esSubagente?: boolean }) => Promise<string>;
   nombreLockBitacora: (ruta: string, plat?: string, e?: Record<string, string | undefined>) => Promise<string>;
   decidir: (o: {
     evento: string;
@@ -64,10 +68,12 @@ const hookMod = (await import(pathToFileURL(HOOK).href)) as {
   }) => Promise<{ hookSpecificOutput: { hookEventName: string; additionalContext: string } } | null>;
 };
 
-const { textoDevolucionNota, textoDevolucionSesion, TOPE_NOTA, TOPE_SESION, textoPedidoNota } = (await import(pathToFileURL(path.join(HOOKS, "nota-compactar-textos.mjs")).href)) as {
+const { textoDevolucionNota, textoDevolucionSesion, textoInstruccionesResumen, TOPE_INSTRUCCIONES, TOPE_NOTA, TOPE_SESION, textoPedidoNota } = (await import(pathToFileURL(path.join(HOOKS, "nota-compactar-textos.mjs")).href)) as {
   textoPedidoNota: (o: { idioma?: string }) => string;
   TOPE_NOTA: number;
   TOPE_SESION: number;
+  TOPE_INSTRUCCIONES: number;
+  textoInstruccionesResumen: (o: { idioma?: string; bitacora?: string; nota?: string }) => string;
   textoDevolucionNota: (o: { idioma?: string; nota: string; minutos?: number | null; archivo?: string; tope?: number }) => string;
   textoDevolucionSesion: (o: { idioma?: string; sesion: string; minutos?: number | null; archivo?: string; tope?: number }) => string;
 };
@@ -1301,4 +1307,178 @@ test("idea 32: sin nada nuevo en el transcript el hook sale sin leerlo; con una 
   poner(con("nota B"), con("nota D"));
   await mirar("PreCompact", 90_000);
   assert.equal(readFileSync(md, "utf8"), "nota D");
+});
+
+// ============================================================================ Compactar sin cortar trabajo (ideas 17, 19 y 22) y candados huérfanos
+
+const ID_VIVO = "20261221-100000-111";
+const ID_COBRAR = "20261221-100000-222";
+const ID_RAMA = "20261221-100000-333";
+const ID_HECHO = "20261221-100000-444";
+const ID_INTEGRADO = "20261221-100000-555";
+/** Una bitácora como la que arma `pa --sesion`. */
+const bitacoraDe = (id: string, m: Partial<Parameters<typeof armarTexto>[0]["m"]> = {}, integrado: string[] = []) =>
+  armarTexto({
+    nombre: "lider",
+    id,
+    dueno: "Ana",
+    m: { objetivo: [], pedidos: [], hecho: [], pendiente: ["- [ ] p1 · 12-21 10:00 · seguir"], noPerder: ["- no publicar sin el visto bueno de Ana"], ...m },
+    auto: {
+      curso: [`- demo · ${ID_VIVO} · ordenar estantes · hace 3 min`],
+      espera: [`- demo · ${ID_COBRAR} · medir la puerta · terminó: cobrala con \`pa --esperar demo --id ${ID_COBRAR}\``, `- demo · ${ID_RAMA} · pintar la puerta · 2 commit(s) sin integrar: \`pa demo --integrar ${ID_RAMA}\``],
+      integrado,
+    },
+  });
+const correrHook = (dir: string, entrada: Record<string, unknown>, extra: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [HOOK], { input: JSON.stringify(entrada), env: { ...process.env, HILOS_STATE: dir, LC_ALL: "es_AR.UTF-8", PA_WORKER: "", ...extra }, encoding: "utf8" });
+
+test("idea 17: PreCompact imprime en texto plano qué tiene que conservar el resumen: workers vivos y por cobrar, ramas sin integrar, reglas y qué no hacer", () => {
+  const dir = nuevoDir();
+  const tr = path.join(dir, "i.jsonl");
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  writeFileSync(path.join(dir, "sesiones", "i.md"), bitacoraDe("i"));
+  // La nota está sólo en el transcript: el hook la copia primero y saca de ahí el «Qué NO hacer».
+  escribirTranscript(tr, [linAsistente([{ type: "text", text: "[[nota-compactar]]## Qué sigue\nel paso dos\n\n## Qué NO hacer\nno tocar el techo[[/nota-compactar]]" }], { input_tokens: 100 })]);
+  for (const trigger of ["auto", "manual"]) {
+    const r = correrHook(dir, { hook_event_name: "PreCompact", trigger, custom_instructions: null, session_id: "i", transcript_path: tr });
+    assert.equal(r.status, 0, "nunca frena la compactación");
+    assert.throws(() => JSON.parse(r.stdout), "no es JSON: Claude Code toma el stdout tal cual");
+    for (const id of [ID_VIVO, ID_COBRAR, ID_RAMA]) assert.ok(r.stdout.includes(id), id);
+    assert.match(r.stdout, /Workers corriendo.*\n- demo · 20261221-100000-111/);
+    assert.match(r.stdout, /sin integrar \(todavía no están en la rama principal.*\n- demo · 20261221-100000-222.*\n- demo · 20261221-100000-333/);
+    assert.match(r.stdout, /no publicar sin el visto bueno de Ana/);
+    assert.match(r.stdout, /Qué NO hacer, según la última nota:\n## Qué NO hacer\nno tocar el techo/);
+    assert.match(r.stdout, /reglas y decisiones que dijo la persona/);
+  }
+  // Un subagente que compacta no recibe lo del líder, y sin bitácora ni nota no hay nada que decir.
+  assert.equal(correrHook(dir, { hook_event_name: "PreCompact", session_id: "i", transcript_path: tr, agent_id: "a1" }).stdout, "");
+  assert.equal(correrHook(dir, { hook_event_name: "PreCompact", session_id: "nadie", transcript_path: path.join(dir, "no-existe.jsonl") }).stdout, "");
+});
+
+test("idea 17: las instrucciones entran en su tope sin perder ningún id; en inglés también", () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `20261221-1100${String(i).padStart(2, "0")}-9`);
+  const bitacora = ["# Sesión", "", "## En curso", ...ids.map((id) => `- demo · ${id} · ${"tarea ".repeat(50)}`), "", "## No perder", ...renglones("regla", 25, 380)].join("\n");
+  for (const idioma of ["es", "en"]) {
+    const t = textoInstruccionesResumen({ idioma, bitacora, nota: `## Qué NO hacer\n${"no ".repeat(900)}` });
+    assert.ok(t.length <= TOPE_INSTRUCCIONES, `${idioma}: ${t.length}`);
+    for (const id of ids) assert.ok(t.includes(id), `${idioma}: ${id}`);
+    assert.match(t, /regla 24 /, "de las reglas quedan las más nuevas");
+  }
+  assert.match(textoInstruccionesResumen({ idioma: "en", bitacora }), /Workers running \(do not relaunch them/);
+});
+
+const persona = (texto: string) => JSON.stringify({ type: "user", origin: { kind: "human" }, message: { role: "user", content: texto } });
+const limite = (trigger: string) => JSON.stringify({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger } });
+const RETOMO = /«Retomo X, falta Y»/;
+
+test("idea 19: lo que vuelve tras compactar pide la línea «Retomo X, falta Y», salvo si el turno sigue solo por un aviso automático, en un worker o sin una persona", async () => {
+  assert.equal(hookMod.MARCA_AVISO, MARCA_AVISO_TRAMA);
+  const dir = nuevoDir();
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  mkdirSync(path.join(dir, "notas"), { recursive: true });
+  let n = 0;
+  const volver = async (lineas: string[], o: { esWorker?: boolean; idioma?: string } = {}) => {
+    const sesion = `r${++n}`;
+    const tr = path.join(dir, `${sesion}.jsonl`);
+    escribirTranscript(tr, lineas);
+    writeFileSync(path.join(dir, "sesiones", `${sesion}.md`), bitacoraDe(sesion));
+    const r = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion, transcript: tr, hilos: dir, idioma: "es", ...o });
+    return r?.hookSpecificOutput.additionalContext ?? "";
+  };
+  const trabajo = linAsistente([{ type: "text", text: "trabajando" }], { input_tokens: 100 });
+  const resultado = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
+  const avisos = [
+    JSON.stringify({ type: "user", message: { role: "user", content: `${MARCA_AVISO_TRAMA} Terminaron los 2 workers que lanzaste:` } }),
+    JSON.stringify({ type: "user", origin: { kind: "task-notification" }, message: { role: "user", content: "<task-notification>x</task-notification>" } }),
+    JSON.stringify({ type: "user", origin: { kind: "peer" }, message: { role: "user", content: "hola" } }),
+    JSON.stringify({ type: "attachment", attachment: { type: "queued_command", commandMode: "task-notification", prompt: "x" } }),
+  ];
+  const conPersona = await volver([persona("ordená los estantes"), trabajo, resultado, limite("auto")]);
+  assert.match(conPersona, RETOMO);
+  assert.match(conPersona, /^Bitácora de la sesión .*\nEmpezá tu primera respuesta/, "va arriba de todo, pegada al encabezado");
+  assert.equal(conPersona.match(new RegExp(RETOMO, "g"))?.length, 1);
+  assert.match(await volver([persona("order the shelves"), trabajo, limite("auto")], { idioma: "en" }), /"Resuming X, still to do: Y"/);
+  for (const aviso of avisos) {
+    assert.doesNotMatch(await volver([persona("ordená"), trabajo, aviso, trabajo, resultado, limite("auto")]), RETOMO, aviso);
+    // Con /compact no se sabe qué viene después: se pide, y el pedido dice cuándo no ponerla.
+    assert.match(await volver([persona("ordená"), trabajo, aviso, trabajo, limite("manual")]), /No la pongas si lo que sigue es un aviso automático/);
+  }
+  assert.doesNotMatch(await volver([persona("ordená"), trabajo, limite("auto")], { esWorker: true }), RETOMO);
+  assert.doesNotMatch(await volver([trabajo, limite("manual")]), RETOMO);
+  // El mensaje que abrió el turno puede estar más atrás que la cola que se lee siempre.
+  assert.match(await volver([persona("ordená"), ...Array.from({ length: 5 }, () => linAsistente([{ type: "text", text: "x".repeat(100_000) }])), limite("auto")]), RETOMO);
+  // Sólo con nota (sin bitácora) también.
+  writeFileSync(path.join(dir, "notas", "sola.md"), "## Qué sigue\nel paso dos");
+  const tr = path.join(dir, "sola.jsonl");
+  escribirTranscript(tr, [persona("ordená"), trabajo, limite("auto")]);
+  const sola = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "sola", transcript: tr, hilos: dir, idioma: "es" });
+  assert.match(sola?.hookSpecificOutput.additionalContext ?? "", /^Nota que te escribiste.*\nEmpezá tu primera respuesta.*\n\n## Qué sigue/);
+});
+
+test("idea 22: la bitácora devuelta no dice dos veces lo mismo, y lo que saca está en otra sección", () => {
+  const hecho = [`- 12-21 11:00 · barnicé la mesa (${ID_HECHO}) y quedó pareja`];
+  const integrado = [`- demo · ${ID_HECHO} · barnizar la mesa · integrada 12-21 11:00`, `- demo · ${ID_INTEGRADO} · lijar la silla · integrada 12-21 11:05`];
+  const t = textoDevolucionSesion({ idioma: "es", sesion: bitacoraDe("x", { hecho }, integrado), archivo: "/e/x.md" });
+  assert.doesNotMatch(t, /_Actualizada /, "el encabezado ya dice qué arma `pa` y cómo se anota");
+  assert.equal(t.split(ID_HECHO).length - 1, 1);
+  assert.match(t, /barnicé la mesa/);
+  assert.match(t, /## Integrado\n- demo · 20261221-100000-555 · lijar la silla/);
+  for (const id of [ID_VIVO, ID_COBRAR, ID_RAMA]) assert.ok(t.includes(id), id);
+  // Un id integrado que figura en Pendiente no es repetición: el líder tiene que ver que ya entró.
+  const p = textoDevolucionSesion({ idioma: "es", sesion: bitacoraDe("x", { pendiente: [`- [ ] p1 · revisar ${ID_HECHO}`] }, integrado) });
+  assert.match(p, new RegExp(`${ID_HECHO} · barnizar la mesa · integrada`));
+  // Si no entra ni así, se recorta la bitácora original: lo que sale de Hecho no puede faltar también en Integrado.
+  const larga = textoDevolucionSesion({ idioma: "es", sesion: bitacoraDe("x", { hecho: [...hecho, ...renglones("hecho", 25)] }, integrado) });
+  assert.ok(larga.length <= TOPE_SESION);
+  assert.ok(larga.includes(ID_HECHO));
+});
+
+test("un candado huérfano de más de un minuto se descarta solo y la nota vuelve; uno reciente se respeta", async () => {
+  const dir = nuevoDir();
+  const notas = path.join(dir, "notas");
+  const candado = path.join(notas, "h.devuelta.lock.d");
+  mkdirSync(candado, { recursive: true });
+  writeFileSync(path.join(notas, "h.md"), "nota de antes");
+  assert.equal(await hookMod.descartarCandadoViejo(candado), false);
+  assert.equal(existsSync(candado), true);
+  const viejo = new Date(Date.now() - 61_000);
+  utimesSync(candado, viejo, viejo);
+
+  // Mientras otro proceso lo está descartando no se toca: el que hay al terminar puede ser el nuevo de otro.
+  const otro = await tomar(candado);
+  assert.ok(otro);
+  try {
+    assert.equal(await hookMod.descartarCandadoViejo(candado), false);
+    assert.equal(existsSync(candado), true);
+  } finally {
+    await otro.liberar();
+  }
+
+  const r = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "h", hilos: dir, idioma: "es" });
+  assert.match(r?.hookSpecificOutput.additionalContext ?? "", /nota de antes$/);
+  assert.equal(existsSync(candado), false);
+  assert.equal(existsSync(path.join(notas, "avisos.log")), false);
+});
+
+test("varios procesos a la vez sobre un candado huérfano: la nota vuelve una sola vez y el candado queda suelto", async () => {
+  const dir = nuevoDir();
+  const notas = path.join(dir, "notas");
+  const candado = path.join(notas, "m.devuelta.lock.d");
+  mkdirSync(candado, { recursive: true });
+  writeFileSync(path.join(notas, "m.md"), "nota única");
+  const viejo = new Date(Date.now() - 61_000);
+  utimesSync(candado, viejo, viejo);
+  const entrada = JSON.stringify({ hook_event_name: "SessionStart", source: "compact", session_id: "m", transcript_path: path.join(dir, "no.jsonl") });
+  const salidas = await Promise.all(
+    Array.from({ length: 5 }, () => new Promise<string>((listo, falla) => {
+      const p = spawn(process.execPath, [HOOK], { env: { ...process.env, HILOS_STATE: dir, LC_ALL: "es_AR.UTF-8" }, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+      let t = "";
+      p.stdout.on("data", (d) => (t += d));
+      p.on("error", falla);
+      p.on("close", () => listo(t));
+      p.stdin.end(entrada);
+    })),
+  );
+  assert.equal(salidas.filter((s) => s.includes("nota única")).length, 1);
+  assert.equal(existsSync(candado), false);
 });

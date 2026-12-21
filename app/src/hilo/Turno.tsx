@@ -559,7 +559,8 @@ function textoFin(fin: FinVisto, resumen: string, dura: number | null) {
   return fin.estado === "parado" ? `${t("hz.f.parado")} · ${r}` : r;
 }
 
-function CuerpoTexto({
+/** Un texto del modelo; si trae la nota para compactar, va plegada en su tarjeta y no pegada a la respuesta. */
+export function CuerpoTexto({
   texto,
   vivo,
   turnoKey,
