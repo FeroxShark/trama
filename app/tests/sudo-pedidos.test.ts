@@ -128,6 +128,8 @@ test("(d) la clave no aparece en auditoría, pendientes, resultado, argv/env del
   const todo = [JSON.stringify(audit), JSON.stringify(d.pendientes()), JSON.stringify(r), JSON.stringify(resultado), logs.join("\n"), leer(path.join(casa, "d"), "argv"), leer(path.join(casa, "d"), "env")];
   for (const x of todo) assert.ok(!x.includes(CLAVE), "la clave apareció en algún lado");
   assert.ok(audit.length >= 2 && audit.every((x) => !("clave" in x)));
+  assert.ok(leer(path.join(casa, "d"), "env").includes("PATH="), "el espía de env tiene que haber corrido");
+  assert.ok(leer(path.join(casa, "d"), "argv").length > 0, "el espía de argv tiene que haber corrido");
 });
 
 test("(e) destructive-guard bloquea «rm -rf /» antes de la tarjeta, y no se ejecuta nada", async () => {
