@@ -37,7 +37,8 @@ docker adentro (`bash run.sh`), los RUN de un Dockerfile/`docker build`, un `bui
 (URL o con variables), montar
 `docker.sock` (el contenedor puede lanzar otros), `docker exec`/`docker start` de algo ya creado,
 y el `cd` que no sea literal, pasan. Es una barrera contra el error del modelo, no contra un
-adversario. Si el hook mismo se rompe, deja pasar (exit 0): nunca frena nada por un bug propio.
+adversario. Si el hook mismo se rompe, bloquea y dice qué falló (2026-12-21): sólo afecta a los
+comandos que nombran docker o podman.
 """
 import json
 import os
@@ -47,7 +48,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import traceback
 
 def nombre_dueno():
     """TRAMA_DUENO -> `dueno` de perfil.json -> $USER con mayúscula inicial -> "el usuario"."""
@@ -796,10 +796,19 @@ def revisar_init_de_servicio(s, archivo, donde, exe):
 
 def main():
     try:
-        d = json.load(sys.stdin)
+        d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception:
-        return 0
+        return sin_revisar("la entrada del hook no es un JSON válido")
     return revisar(d)
+
+
+def sin_revisar(que):
+    """Bloquea un comando que no se pudo revisar: no afirma que sea peligroso."""
+    sys.stderr.write(
+        "GUARD: no pude revisar este comando de docker/podman, así que no lo dejo pasar (no quiere decir que sea "
+        f"peligroso). Qué falló: {que}. Cómo seguir: escribilo más simple, o que lo corra la persona en su propia "
+        "terminal; si se repite, restaurá docker-guard.py desde motor/hooks de Trama.\n")
+    return 2
 
 
 def revisar(d):
@@ -814,9 +823,8 @@ def revisar(d):
     except Bloqueo as b:
         sys.stderr.write(f"GUARD: docker/podman bloqueado: {b}. {EXPLICACION.replace('{D}', nombre_dueno())} | cmd: {cmd[:300]}")
         return 2
-    except Exception:
-        sys.stderr.write("docker-guard: error interno (deja pasar):\n" + traceback.format_exc())
-        return 0
+    except Exception as e:
+        return sin_revisar(f"error interno de docker-guard.py ({e})")
     return 0
 
 

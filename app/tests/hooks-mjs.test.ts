@@ -440,8 +440,8 @@ test("destructive-guard: bloquea con exit 2 y deja el patrón en stderr; lo dem�
       assert.deepEqual([r.rc, r.stderr], [0, ""], bien);
     }
     assert.equal(correr("destructive-guard", [], { tool_name: "Read", tool_input: { file_path: "/etc/passwd" } }, env).rc, 0);
-    assert.equal(correr("destructive-guard", [], "{roto", env).rc, 0);
-    assert.equal(correr("destructive-guard", [], "", env).rc, 0);
+    assert.equal(correr("destructive-guard", [], "{roto", env).rc, 2, "no se sabe de qué herramienta es: falla cerrado");
+    assert.equal(correr("destructive-guard", [], "", env).rc, 2);
   });
 });
 
@@ -504,6 +504,7 @@ test("destructive-guard y docker-guard: los mensajes de bloqueo redactan credenc
     // 4. Bloqueo por falta de módulo externo (copia aislada de destructive-guard.mjs sin docker-guard.mjs)
     const copiaGuard = path.join(dir, "destructive-guard.mjs");
     writeFileSync(copiaGuard, readFileSync(hook("destructive-guard"), "utf8"));
+    writeFileSync(path.join(dir, "privado-guard.mjs"), readFileSync(hook("privado-guard"), "utf8"));
     const r4 = spawnSync(process.execPath, [copiaGuard], {
       input: JSON.stringify(bash(`SECRET=${marcador} docker ps`)),
       encoding: "utf8",

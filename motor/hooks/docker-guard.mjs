@@ -7,7 +7,8 @@
 // `create` de docker/podman/docker-compose/podman-compose y `compose run|up|create|watch|scale`, también detrás de
 // sudo/env/timeout/xargs, `sh -c '…'`, `$(…)`, backticks y heredocs; --privileged, --device, -v/--mount de /dev /sys /proc
 // /run/systemd…, pid/ipc/cgroupns=host, --cap-add peligrosos, --security-opt unconfined, e init/systemd como proceso
-// principal (también el que trae la imagen: `image inspect`). Si el hook mismo se rompe, deja pasar (nunca frena por un bug).
+// principal (también el que trae la imagen: `image inspect`). Si el hook mismo se rompe, bloquea y dice
+// qué falló (2026-12-21): sólo afecta a los comandos que nombran docker o podman.
 //
 // Compose usa el paquete `yaml` si está disponible. El lector incluido revisa los archivos simples y bloquea
 // cuando encuentra construcciones que no sabe interpretar.
@@ -1047,6 +1048,12 @@ const redactarCmd = (s) =>
     .replace(argumentoPrivado, "$1<redactado>")
     .replace(/\b(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AKIA[A-Z0-9]{8,})\b/g, "<redactado>");
 
+/** Bloquea un comando que no se pudo revisar: no afirma que sea peligroso. */
+function sinRevisar(que) {
+  escribirErr(`GUARD: no pude revisar este comando de docker/podman, así que no lo dejo pasar (no quiere decir que sea peligroso). Qué falló: ${que}. Cómo seguir: escribilo más simple, o que lo corra la persona en su propia terminal; si se repite, restaurá docker-guard.mjs desde motor/hooks de Trama.\n`);
+  return 2;
+}
+
 /** d = JSON del hook. 2 = bloquear (motivo por stderr), 0 = pasa. Lo llama destructive-guard.mjs. */
 export function revisar(d) {
   if (!esObjeto(d) || d.tool_name !== "Bash") return 0;
@@ -1061,8 +1068,7 @@ export function revisar(d) {
       escribirErr(`GUARD: docker/podman bloqueado: ${e.message}. ${EXPLICACION.replaceAll("{D}", nombreDueno())} | cmd: ${corto}`);
       return 2;
     }
-    escribirErr(`docker-guard: error interno (deja pasar):\n${e?.stack ?? e}\n`);
-    return 0;
+    return sinRevisar(`error interno de docker-guard.mjs (${e?.message ?? e})`);
   }
   return 0;
 }
@@ -1072,7 +1078,7 @@ function main() {
   try {
     d = JSON.parse(readFileSync(0, "utf8"));
   } catch {
-    return 0;
+    return sinRevisar("la entrada del hook no es un JSON válido");
   }
   return revisar(d);
 }

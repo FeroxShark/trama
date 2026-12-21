@@ -9,7 +9,10 @@
 //
 // Diferencias conocidas con el .sh: \w, \b y \s son los de JavaScript (ASCII para \w y \b; un acento pegado a «rm» no cuenta
 // como letra); y si falta docker-guard.mjs el aviso nombra a este archivo en lugar de al .sh.
-import { readFileSync, statSync, existsSync, writeSync } from "node:fs";
+//
+// FALLA CERRADO (2026-12-21): un comando de terminal que no se pudo revisar (entrada ilegible, sin comando, módulo de reglas que
+// no carga, error de la guardia) se bloquea, y el motivo dice qué falló y cómo seguir. Las demás herramientas siguen pasando.
+import { readFileSync, statSync, existsSync, writeSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -57,6 +60,20 @@ function leerStdin() {
     return "";
   }
 }
+
+const TERMINAL = new Set(["Bash", "PowerShell"]);
+/** Entrada que no se entiende: ¿dice claramente que es de otra herramienta? (dentro de un comando, las comillas van escapadas). */
+const esDeOtraHerramienta = (crudo) => {
+  const nombres = [...crudo.matchAll(/(?<!\\)"tool_name"\s*:\s*"([^"\\]*)"/g)].map((m) => m[1]);
+  return nombres.length > 0 && nombres.every((n) => !TERMINAL.has(n));
+};
+/** Bloquea un comando que no se pudo revisar: no afirma que sea peligroso. */
+function sinRevisar(que, como) {
+  escribirErr(`GUARD: no pude revisar este comando, así que no lo dejo pasar (no quiere decir que sea peligroso). Qué falló: ${que}. Cómo seguir: ${como}\n`);
+  return 2;
+}
+const COMO_ENTRADA = "volvé a mandar el comando; si se repite, avisale a la persona, que puede correrlo en su propia terminal.";
+const comoModulo = (archivo) => `restaurá ${archivo} desde motor/hooks de Trama (o reinstalá Trama); mientras tanto la persona puede correrlo en su propia terminal.`;
 
 function configGuard() {
   const config =
@@ -130,19 +147,115 @@ function quitarCitasDeTexto(c) {
   return out.join("");
 }
 
-function destinoTemporal(t, asignados) {
-  if (t.includes("..")) return false;
-  const m = /^\$\{?(\w+)\}?(.*)$/.exec(t);
-  if (m) {
-    const [, variable, resto] = m;
-    if (resto.includes("$") || resto.includes("`")) return false;
-    if (variable === "TMPDIR") return resto.startsWith("/") && resto.length > 1;
-    return asignados.has(variable) && (resto === "" || (resto.startsWith("/") && resto.length > 1));
+// Los enlaces se resuelven antes de comparar con el prefijo temporal: `/tmp/enlace/x` puede estar en cualquier lado. Los destinos
+// con `..` y los relativos nunca están exentos (la carpeta en la que corre el rm no se sabe). El mismo recorrido está en el .sh.
+const TOPE_RUTAS = 5000;
+const DISCO = { lstat: (p) => lstatSync(p), realpath: (p) => realpathSync(p), readdir: (p) => readdirSync(p) };
+/** Por ahí no se llega a ningún lado: no existe, no es carpeta o es un enlace en círculo. */
+const noEsta = (e) => ["ENOENT", "ENOTDIR", "ELOOP"].includes(e?.code);
+/** Con comodines, además, el shell no expande lo que no puede leer. */
+const noExpande = (e) => noEsta(e) || e?.code === "EACCES" || e?.code === "EPERM";
+
+/** `{a,b}` como lo expande el shell (también la ruta tal cual, por si iba entre comillas); null si son demasiadas. */
+function expandirLlaves(t) {
+  const hechas = [t];
+  const cola = [t];
+  while (cola.length) {
+    const x = cola.pop();
+    const m = /\{([^{}]*,[^{}]*)\}/.exec(x);
+    if (!m) hechas.push(x);
+    else for (const o of m[1].split(",")) cola.push(x.slice(0, m.index) + o + x.slice(m.index + m[0].length));
+    if (hechas.length + cola.length > 500) return null;
   }
-  return t.startsWith("/tmp/") && t.length > 5 && !t.includes("$") && !t.includes("`");
+  return hechas;
 }
 
-function rmSoloTemporal(c) {
+/** Los nombres de una carpeta que puede tomar un tramo con comodines (de más ante la duda: `[…]` vale por cualquier cosa). */
+function nombresDelComodin(tramo, nombres) {
+  const corte = tramo.indexOf("[");
+  const re = new RegExp(`^${(corte < 0 ? tramo : `${tramo.slice(0, corte)}*`).replace(/[()[\]{}+\-|^$\\.]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".")}$`, "s");
+  const punto = tramo.startsWith(".");
+  return [...nombres.filter((n) => punto || !n.startsWith(".")), ...(punto ? [".."] : [])].filter((n) => re.test(n));
+}
+
+/** ¿`resto` (con barras `/`), colgado de la carpeta temporal `base`, termina de verdad adentro de una temporal? */
+function quedaEnTemporal(base, resto, raices, cam, disco, win) {
+  const real = (p) => {
+    try {
+      return disco.realpath(p);
+    } catch (e) {
+      if (noEsta(e)) return p;
+      throw e;
+    }
+  };
+  const igualar = (p) => (win ? p.toLowerCase() : p);
+  const reales = raices.map((r) => igualar(real(r)));
+  const adentro = (p) => reales.some((r) => igualar(p).startsWith(r.endsWith(cam.sep) ? r : r + cam.sep));
+  let vistas = 0;
+  const recorrer = (aqui, tramos, porComodin) => {
+    if (++vistas > TOPE_RUTAS) return false;
+    if (tramos.length === 0) return adentro(aqui);
+    const [tramo, ...siguen] = tramos;
+    if (tramo === "..") return false;
+    if (/[*?[]/.test(tramo)) {
+      // El último tramo sin barra final no sigue enlaces: rm borra el enlace, no lo de adentro.
+      if (siguen.length === 0 && !resto.endsWith("/")) return adentro(cam.join(aqui, "x"));
+      let nombres;
+      try {
+        nombres = disco.readdir(aqui);
+      } catch (e) {
+        if (noExpande(e)) return porComodin || adentro(cam.join(aqui, "x"));
+        throw e;
+      }
+      return nombresDelComodin(tramo, nombres).every((n) => recorrer(aqui, [n, ...siguen], true));
+    }
+    let p = cam.join(aqui, tramo);
+    try {
+      if (disco.lstat(p).isSymbolicLink()) p = real(p);
+    } catch (e) {
+      if (porComodin && noExpande(e)) return true;
+      if (noEsta(e)) return adentro(p); // no hay enlaces que seguir
+      throw e;
+    }
+    return recorrer(p, siguen, porComodin);
+  };
+  try {
+    return recorrer(real(base), resto.split("/").filter((x) => x && x !== "."), false);
+  } catch {
+    return false; // sin permiso para mirar: no se puede asegurar que sea temporal
+  }
+}
+
+/** ¿El destino de un rm es temporal? `ctx` (plataforma, entorno, disco, herramienta) se inyecta en los tests. */
+export function destinoTemporal(t, asignados, ctx = {}) {
+  const { plat = process.platform, entorno = env, disco = DISCO, powershell = false } = ctx;
+  const win = plat === "win32";
+  const cam = win ? path.win32 : path.posix;
+  if (t.includes("..")) return false;
+  t = win && powershell ? t.replaceAll("\\", "/") : t.replace(/\\(.)/g, "$1"); // `\.\.` también es `..`
+  // En Windows, el /tmp de Git Bash es %TEMP%; en PowerShell es una carpeta de la unidad.
+  const perfil = entorno.USERPROFILE || entorno.HOME || homedir();
+  const tmp = !win ? "/tmp" : powershell ? cam.resolve("\\tmp") : entorno.TEMP || entorno.TMP || cam.join(perfil, "AppData", "Local", "Temp");
+  let base = tmp;
+  let resto;
+  const m = /^\$\{?(\w+)\}?(.*)$/.exec(t);
+  if (m) {
+    const variable = m[1];
+    resto = m[2];
+    if (resto.includes("$") || resto.includes("`") || resto.includes("..")) return false;
+    if (variable !== "TMPDIR") return asignados.has(variable) && (resto === "" || (resto.startsWith("/") && resto.length > 1));
+    if (!(resto.startsWith("/") && resto.length > 1)) return false;
+    const valor = entorno.TMPDIR || "";
+    if (win ? /^[A-Za-z]:[\\/]/.test(valor) : valor.startsWith("/")) base = valor;
+  } else {
+    if (!(t.startsWith("/tmp/") && t.length > 5 && !t.includes("$") && !t.includes("`"))) return false;
+    resto = t.slice(4);
+  }
+  const rutas = expandirLlaves(resto);
+  return rutas !== null && rutas.every((r) => !r.includes("..") && quedaEnTemporal(base, r, [tmp, base], cam, disco, win));
+}
+
+function rmSoloTemporal(c, ctx) {
   const invocaciones = [...c.matchAll(RM_ARGS)].map((m) => m[1]);
   if (invocaciones.length === 0) return false;
   const asignados = new Set([...c.matchAll(/(?<!\w)([A-Za-z_]\w*)=['"]?\s*(?:\$\(|`)\s*mktemp\b/g)].map((m) => m[1]));
@@ -152,7 +265,7 @@ function rmSoloTemporal(c) {
     const dests = (args.match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || [])
       .map((t) => t.replace(/["']/g, ""))
       .filter((t) => t && !t.startsWith("-"));
-    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, asignados))) return false;
+    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, asignados, ctx))) return false;
   }
   return true;
 }
@@ -165,7 +278,8 @@ function normalizarTexto(cmd) {
   return quitarCitasDeTexto(sinCuerpos).replace(/(?<![\w-])git\s+rm\b/g, "git_rm");
 }
 
-// El candado de Privado (privado-guard.mjs, al lado). Si falta o se rompe, se niega SÓLO lo que nombra sus rutas.
+// El candado de Privado (privado-guard.mjs, al lado). Si falta o se rompe, no pasa ningún comando de terminal; en las demás
+// herramientas (y en Windows, donde no hay Privado) se niega SÓLO lo que nombra sus rutas.
 async function candadoPrivado(d) {
   let motivo = null;
   try {
@@ -174,28 +288,35 @@ async function candadoPrivado(d) {
   } catch (e) {
     escribirErr(`privado-guard.mjs: ${e?.message ?? e}\n`);
     if (/\/proc\/\S*\/(root|cwd)|nsenter|trama\/boveda/.test(JSON.stringify(d.tool_input ?? ""))) motivo = "Privado: fuera del alcance de los agentes";
+    else if (TERMINAL.has(d.tool_name) && process.platform !== "win32") return sinRevisar("no cargó privado-guard.mjs, el módulo de reglas de Privado", comoModulo(path.join(AQUI, "privado-guard.mjs")));
   }
   if (!motivo) return 0;
   escribirErr(`BLOQUEADO: ${motivo}\n`);
   return 2;
 }
 
+/** La herramienta es de terminal (o todavía no se sabe): si la guardia revienta, no pasa. */
+let terminal = true;
+
 async function main() {
+  const crudo = leerStdin();
   let d;
   try {
-    d = JSON.parse(leerStdin());
+    d = JSON.parse(crudo);
   } catch {
-    return 0;
+    if (esDeOtraHerramienta(crudo)) return 0;
+    return sinRevisar(crudo.trim() ? "la entrada del hook no es un JSON válido" : "la entrada del hook llegó vacía", COMO_ENTRADA);
   }
+  if (!esObjeto(d) || typeof d.tool_name !== "string") return sinRevisar("la entrada del hook no dice qué herramienta es", COMO_ENTRADA);
+  terminal = TERMINAL.has(d.tool_name);
   // `PowerShell` es la herramienta de shell de Claude Code en Windows (terminal por defecto de Trama); el .sh sólo mira Bash.
-  const esPowerShell = esObjeto(d) && d.tool_name === "PowerShell";
-  if (!esObjeto(d)) return 0;
+  const esPowerShell = d.tool_name === "PowerShell";
   // Privado mira además Read, Grep y Glob, y el comando crudo (también el texto que no se ejecuta).
   if ((await candadoPrivado(d)) === 2) return 2;
-  if (d.tool_name !== "Bash" && !esPowerShell) return 0;
+  if (!terminal) return 0;
   // Se aplica en todos lados (ver el .sh): los patrones son sólo de cosas catastróficas, así que no cuesta falsos positivos.
-  const cmdBruto = (esObjeto(d.tool_input) ? d.tool_input.command : "") || "";
-  const cmd = typeof cmdBruto === "string" ? cmdBruto : "";
+  const cmd = esObjeto(d.tool_input) ? d.tool_input.command : undefined;
+  if (typeof cmd !== "string") return sinRevisar("la entrada del hook no trae el comando", COMO_ENTRADA);
   const corto = () => [...redactarCmd(cmd)].slice(0, 300).join("");
 
   const patrones = [
@@ -221,7 +342,7 @@ async function main() {
   // Los tres primeros son el rm genérico: se saltean si todos los destinos del rm son temporales (ver normalizarTexto).
   const RM_GENERICOS = new Set(patrones.slice(0, 3));
   const cmdT = normalizarTexto(cmd);
-  const rmExento = rmSoloTemporal(cmdT);
+  const rmExento = rmSoloTemporal(cmdT, { powershell: esPowerShell });
 
   // BACKUPS: cualquier VERBO destructivo cuyo objetivo caiga en un destino de backup. Leer pasa siempre. Lo propio de cada
   // instalación (etiquetas de los USB, montajes, el congelado) sale de ~/.config/trama/guard.json (TRAMA_GUARD_CONFIG).
@@ -280,7 +401,7 @@ async function main() {
   }
 
   // Guardas que necesitan PARSEAR el comando (no alcanza un regex): módulos al lado de este archivo con revisar(d) -> 0|2.
-  // Si falta un módulo se bloquean SOLO los comandos de su disparo; un error interno del módulo deja pasar.
+  // Si un módulo falta, no carga o se rompe, se bloquean SOLO los comandos de su disparo.
   const guardiaExterna = async (archivo, disparo) => {
     if (!new RegExp(disparo).test(cmd)) return 0;
     const ruta = path.join(AQUI, archivo);
@@ -299,10 +420,10 @@ async function main() {
       const mod = await import(pathToFileURL(ruta).href);
       rc = mod.revisar(d);
     } catch (e) {
-      escribirErr(`${archivo}: error al cargarlo (deja pasar):\n${e?.stack ?? e}\n`);
-      return 0;
+      return sinRevisar(`no cargó ${archivo}, el módulo de reglas de los comandos que nombran ${disparo} (${e?.message ?? e})`, comoModulo(ruta));
     }
-    return rc === 2 ? 2 : 0;
+    if (rc !== 0 && rc !== 2) return sinRevisar(`${archivo} no dio una respuesta válida`, comoModulo(ruta));
+    return rc;
   };
   if ((await guardiaExterna("docker-guard.mjs", "docker|podman")) === 2) return 2;
 
@@ -367,4 +488,20 @@ async function main() {
   return 0;
 }
 
-process.exitCode = await main();
+// Importado (los tests) no corre. Ante la duda corre: una guardia que no arranca deja pasar todo.
+const importado = (() => {
+  try {
+    const programa = realpathSync(process.argv[1]);
+    return programa !== realpathSync(fileURLToPath(import.meta.url)) && path.basename(programa) !== "destructive-guard.mjs";
+  } catch {
+    return false;
+  }
+})();
+if (!importado) {
+  try {
+    process.exitCode = await main();
+  } catch (e) {
+    if (terminal) process.exitCode = sinRevisar(`error interno de destructive-guard.mjs (${e?.message ?? e})`, comoModulo("destructive-guard.mjs"));
+    else throw e;
+  }
+}

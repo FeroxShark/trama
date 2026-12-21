@@ -9,8 +9,19 @@ input=$(cat)
 # de abajo con guardia_externa(), solo si el COMANDO (no el JSON entero: cwd y transcript_path
 # tambien pueden decir docker) nombra su palabra.
 aqui="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-# Privado (Bash, Read, Grep y Glob): la regla vive una sola vez, en privado-guard.mjs. Sin node o sin el archivo, se niega
-# sólo lo que nombra sus rutas.
+# FALLA CERRADO (2026-12-21): un comando de terminal que no se pudo revisar (entrada ilegible, sin comando, modulo de reglas
+# que no carga, error de la guardia) se bloquea, y el motivo dice que fallo y como seguir. Las demas herramientas pasan.
+# Si no hay python3 (o se rompe), revisa destructive-guard.mjs con node: son las mismas reglas.
+sin_revisar() {
+  printf 'GUARD: no pude revisar este comando, así que no lo dejo pasar (no quiere decir que sea peligroso). Qué falló: %s. Cómo seguir: %s\n' "$1" "$2" >&2
+  exit 2
+}
+# Sale 0 si la entrada es de terminal o no se sabe de qué herramienta es.
+es_terminal() {
+  [[ $input =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"(Bash|PowerShell)\" ]] || ! [[ $input =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"[^\"]*\" ]]
+}
+# Privado (Bash, Read, Grep y Glob): la regla vive una sola vez, en privado-guard.mjs. Sin node se niega sólo lo que nombra
+# sus rutas; si el que falta o se rompe es el módulo, además no pasa ningún comando de terminal.
 printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/privado-guard.mjs"
 rc=$?
 [[ $rc -eq 2 ]] && exit 2
@@ -18,14 +29,31 @@ if [[ $rc -ne 0 ]] && grep -qE '/proc/[^[:space:]"]*/(root|cwd)|nsenter|trama/bo
   echo "BLOQUEADO: Privado: fuera del alcance de los agentes" >&2
   exit 2
 fi
-printf '%s' "$input" | TRAMA_GUARD_DIR="$aqui" python3 -c '
+if [[ $rc -ne 0 && $rc -ne 126 && $rc -ne 127 ]] && es_terminal; then
+  sin_revisar "no cargó privado-guard.mjs, el módulo de reglas de Privado" "restaurá $aqui/privado-guard.mjs desde motor/hooks de Trama (o reinstalá Trama); mientras tanto la persona puede correrlo en su propia terminal."
+fi
+rc=127
+command -v python3 >/dev/null 2>&1 && { printf '%s' "$input" | TRAMA_GUARD_DIR="$aqui" python3 -c '
 import json, sys, re
-import os
+import errno, os, stat
+def sin_revisar(que, como="volvé a mandar el comando; si se repite, avisale a la persona, que puede correrlo en su propia terminal."):
+    sys.stderr.write("GUARD: no pude revisar este comando, así que no lo dejo pasar (no quiere decir que sea peligroso). "
+                     "Qué falló: " + que + ". Cómo seguir: " + como + "\n")
+    sys.exit(2)
+
+crudo = sys.stdin.buffer.read().decode("utf-8", "replace")
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(crudo)
 except Exception:
-    sys.exit(0)
-if d.get("tool_name") != "Bash":
+    # Entrada que no se entiende: pasa sólo si dice claramente que es de otra herramienta (dentro de un comando, las
+    # comillas van escapadas).
+    nombres = re.findall(r"(?<!\\)\"tool_name\"\s*:\s*\"([^\"\\]*)\"", crudo)
+    if nombres and not any(n in ("Bash", "PowerShell") for n in nombres):
+        sys.exit(0)
+    sin_revisar("la entrada del hook no es un JSON válido" if crudo.strip() else "la entrada del hook llegó vacía")
+if not isinstance(d, dict) or not isinstance(d.get("tool_name"), str):
+    sin_revisar("la entrada del hook no dice qué herramienta es")
+if d["tool_name"] != "Bash":
     sys.exit(0)
 # Enforce everywhere (2026-07-27). It used to enforce only when cwd was
 # ~/.assistant-session, but assistant-launch.sh runs `cd $HOME` since it was changed
@@ -34,7 +62,9 @@ if d.get("tool_name") != "Bash":
 # On top of that settings.json sets permissions.defaultMode = "dontAsk", so no session
 # gets prompts anyway. Patterns below are catastrophic-only, so blanket enforcement
 # costs nothing in false positives.
-cmd = (d.get("tool_input", {}) or {}).get("command", "") or ""
+cmd = d["tool_input"].get("command") if isinstance(d.get("tool_input"), dict) else None
+if not isinstance(cmd, str):
+    sin_revisar("la entrada del hook no trae el comando")
 
 patterns = [
     r"(?<![\w-])rm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\b.*\s[\"\x27]?(/|~|\$\{?HOME\}?|\.config|\.claude)",
@@ -206,7 +236,7 @@ if USB_CONGELADO and not ES_CHEQUEO_SINTAXIS:
 GUARD_DIR = os.environ.get("TRAMA_GUARD_DIR") or ""
 # Si falta un modulo (o uno del que depende), se bloquean SOLO los comandos de su disparo, con el
 # motivo: antes python3 salia 2 por "can\x27t open file" y eso bloqueaba todo (review 2026-09-30 #5).
-# Un error interno del modulo, en cambio, deja pasar (un guard roto se termina desactivando).
+# Lo mismo si el modulo no carga o tiene un error interno (2026-12-21; antes dejaba pasar).
 def guardia_externa(archivo, disparo, requiere=()):
     if not re.search(disparo, cmd):
         return
@@ -227,12 +257,13 @@ def guardia_externa(archivo, disparo, requiere=()):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         rc = mod.revisar(d)
-    except Exception:
-        import traceback
-        sys.stderr.write(archivo + ": error al cargarlo (deja pasar):\n" + traceback.format_exc())
-        return
+    except (Exception, SystemExit) as e:
+        sin_revisar("no cargó " + archivo + ", el módulo de reglas de los comandos que nombran " + disparo + " (" + str(e) + ")",
+                    "restaurá " + ruta + " desde motor/hooks de Trama (o reinstalá Trama); mientras tanto la persona puede correrlo en su propia terminal.")
     if rc == 2:
         sys.exit(2)
+    if rc != 0:
+        sin_revisar(archivo + " no dio una respuesta válida", "restaurá " + ruta + " desde motor/hooks de Trama (o reinstalá Trama); mientras tanto la persona puede correrlo en su propia terminal.")
 
 guardia_externa("docker-guard.py", r"docker|podman")
 
@@ -316,18 +347,101 @@ def quitar_citas_de_texto(c):
 
 RM_ARGS = re.compile(r"(?<![\w-])rm\b([^|;&\n]*)")
 
+# Los enlaces se resuelven antes de comparar con el prefijo temporal: /tmp/enlace/x puede estar en cualquier lado. Los
+# destinos con .. y los relativos nunca estan exentos (la carpeta en la que corre el rm no se sabe). Es el mismo recorrido
+# que quedaEnTemporal en destructive-guard.mjs: si se toca uno, se toca el otro.
+TOPE_RUTAS = 5000
+# Por ahi no se llega a ningun lado: no existe, no es carpeta o es un enlace en circulo. Con comodines, ademas, el shell no
+# expande lo que no puede leer.
+NO_ESTA = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+NO_EXPANDE = NO_ESTA + (errno.EACCES, errno.EPERM)
+
+def expandir_llaves(t):
+    # {a,b} como lo expande el shell (tambien la ruta tal cual, por si iba entre comillas); None si son demasiadas
+    hechas, cola = [t], [t]
+    while cola:
+        x = cola.pop()
+        m = re.search(r"\{([^{}]*,[^{}]*)\}", x)
+        if not m:
+            hechas.append(x)
+        else:
+            cola += [x[:m.start()] + o + x[m.end():] for o in m.group(1).split(",")]
+        if len(hechas) + len(cola) > 500:
+            return None
+    return hechas
+
+def nombres_del_comodin(tramo, nombres):
+    # de mas ante la duda: [...] vale por cualquier cosa
+    corte = tramo.find("[")
+    t = tramo if corte < 0 else tramo[:corte] + "*"
+    patron = "".join(".*" if ch == "*" else "." if ch == "?" else re.escape(ch) for ch in re.sub(r"\*+", "*", t))
+    punto = tramo.startswith(".")
+    candidatos = [n for n in nombres if punto or not n.startswith(".")] + ([".."] if punto else [])
+    return [n for n in candidatos if re.fullmatch(patron, n, re.S)]
+
+def queda_en_temporal(base, resto, raices):
+    raices = [os.path.realpath(r).rstrip("/") + "/" for r in raices]
+    vistas = [0]
+    def adentro(p):
+        return any(p.startswith(r) for r in raices)
+    def recorrer(aqui, tramos, por_comodin):
+        vistas[0] += 1
+        if vistas[0] > TOPE_RUTAS:
+            return False
+        if not tramos:
+            return adentro(aqui)
+        tramo, siguen = tramos[0], tramos[1:]
+        if tramo == "..":
+            return False
+        if re.search(r"[*?[]", tramo):
+            # El ultimo tramo sin barra final no sigue enlaces: rm borra el enlace, no lo de adentro.
+            if not siguen and not resto.endswith("/"):
+                return adentro(os.path.join(aqui, "x"))
+            try:
+                nombres = os.listdir(aqui)
+            except OSError as e:
+                if e.errno in NO_EXPANDE:
+                    return por_comodin or adentro(os.path.join(aqui, "x"))
+                raise
+            return all(recorrer(aqui, [n] + siguen, True) for n in nombres_del_comodin(tramo, nombres))
+        p = os.path.join(aqui, tramo)
+        try:
+            if stat.S_ISLNK(os.lstat(p).st_mode):
+                p = os.path.realpath(p)
+        except OSError as e:
+            if por_comodin and e.errno in NO_EXPANDE:
+                return True
+            if e.errno in NO_ESTA:
+                return adentro(p)  # no hay enlaces que seguir
+            raise
+        return recorrer(p, siguen, por_comodin)
+    try:
+        return recorrer(os.path.realpath(base), [x for x in resto.split("/") if x not in ("", ".")], False)
+    except (OSError, ValueError, RecursionError):
+        return False  # sin permiso para mirar: no se puede asegurar que sea temporal
+
 def destino_temporal(t, asignados):
     if ".." in t:
         return False
+    t = re.sub(r"\\(.)", r"\1", t)  # \.\. tambien es ..
+    base = "/tmp"
     m = re.match(r"^\$\{?(\w+)\}?(.*)$", t)
     if m:
         var, resto = m.group(1), m.group(2)
-        if "$" in resto or "`" in resto:
+        if "$" in resto or "`" in resto or ".." in resto:
             return False
-        if var == "TMPDIR":
-            return resto.startswith("/") and len(resto) > 1
-        return var in asignados and (resto == "" or (resto.startswith("/") and len(resto) > 1))
-    return t.startswith("/tmp/") and len(t) > 5 and "$" not in t and "`" not in t
+        if var != "TMPDIR":
+            return var in asignados and (resto == "" or (resto.startswith("/") and len(resto) > 1))
+        if not (resto.startswith("/") and len(resto) > 1):
+            return False
+        if (os.environ.get("TMPDIR") or "").startswith("/"):
+            base = os.environ["TMPDIR"]
+    else:
+        if not (t.startswith("/tmp/") and len(t) > 5 and "$" not in t and "`" not in t):
+            return False
+        resto = t[4:]
+    rutas = expandir_llaves(resto)
+    return rutas is not None and all(".." not in r and queda_en_temporal(base, r, ["/tmp", base]) for r in rutas)
 
 def rm_solo_temporal(c):
     invocaciones = RM_ARGS.findall(c)
@@ -387,3 +501,11 @@ for p in patterns:
         sys.exit(2)
 sys.exit(0)
 '
+rc=$?; }
+[[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
+# Sin python3, o se rompió: las mismas reglas en Node.
+printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/destructive-guard.mjs"
+rc=$?
+[[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
+es_terminal || exit 0
+sin_revisar "la guardia necesita python3 o node y ninguno de los dos pudo revisar el comando" "instalá python3 o node (o arreglá el PATH con el que arranca Claude); mientras tanto la persona puede correrlo en su propia terminal."
