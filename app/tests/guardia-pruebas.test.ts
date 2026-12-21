@@ -38,6 +38,24 @@ test("la guardia: corta con 97 con cada cosa real y deja correr con el entorno a
   assert.equal(r.status, 0, r.stderr);
 });
 
+test("la guardia permite abrir el socket de Hyprland y borra el directorio privado al salir", linux, () => {
+  const r = spawnSync("python3", [GUARDIA, "--", "python3", "-c", `
+import os, socket
+from pathlib import Path
+run = Path(os.environ["XDG_RUNTIME_DIR"])
+print(run)
+assert run.stat().st_mode & 0o777 == 0o700
+instancia = run / "hypr" / ("a" * 40 + "_1797800000_1234567890")
+instancia.mkdir()
+with socket.socket(socket.AF_UNIX) as s:
+    s.bind(str(instancia / ".socket2.sock"))
+`], { encoding: "utf8", env: { ...process.env, TMPDIR: os.homedir() } });
+  assert.equal(r.status, 0, r.stderr);
+  const run = r.stdout.trim();
+  assert.match(run, /^\/tmp\//);
+  assert.equal(existsSync(run), false);
+});
+
 test("--integrar --tests: el entorno de los tests no tiene camino a la sesión real", () => {
   const base = mkdtempSync(path.join(os.tmpdir(), "aislar-env-"));
   const e = aislarEnv({ HOME: "/home/x", XDG_RUNTIME_DIR: real, HYPRLAND_INSTANCE_SIGNATURE: "x", WAYLAND_DISPLAY: "wayland-1", PIPEWIRE_REMOTE: "p", PATH: "/bin" }, base);

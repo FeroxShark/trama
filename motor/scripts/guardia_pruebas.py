@@ -76,6 +76,7 @@ def entorno_aislado(base, env=None):
     home, run = os.path.join(base, "home"), os.path.join(base, "run")
     os.makedirs(home, exist_ok=True)
     os.makedirs(run, mode=0o700, exist_ok=True)
+    os.makedirs(os.path.join(run, "hypr"), mode=0o700, exist_ok=True)
     # las herramientas de compilar siguen encontrando lo suyo
     for var, rel in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup"), ("GIT_CONFIG_GLOBAL", ".gitconfig")):
         if real_home and not e.get(var) and os.path.exists(os.path.join(real_home, rel)):
@@ -95,7 +96,8 @@ def main(argv):
         return 0
     if os.name != "posix":
         return subprocess.call(argv[1:])
-    with tempfile.TemporaryDirectory(prefix="pa-prueba-", ignore_cleanup_errors=True) as base:
+    # La ruta completa del socket de Hyprland, incluida la firma, tiene que entrar en 107 bytes.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="pa-", ignore_cleanup_errors=True) as base:
         return subprocess.call(argv[1:], env=entorno_aislado(base))
 
 
