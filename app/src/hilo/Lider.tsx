@@ -746,7 +746,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
               compactada: r.compactada,
             };
           });
-          confirmar(sid, r.total, forzar);
+          confirmar(sid, r.total, forzar, r.mensajes);
           transcriptLeido(sid, r);
         },
         (e) => {

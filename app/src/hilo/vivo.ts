@@ -532,17 +532,33 @@ export function fallo(sid: string) {
 export const parando = (sid: string) => cambiar(sid, (e) => ({ ...e, parando: true }));
 
 /**
- * El transcript ya tiene `total` mensajes: si cubre toda la tanda (o `forzar`)
+ * Dónde sigue el transcript después de los primeros `k` mensajes de la tanda (turnos que ya terminaron). No alcanza con `base + k`: el
+ * transcript trae renglones que el stream no dice (lo que contestó un hook Stop al hacer seguir el turno, el cuerpo de una skill, la raya de
+ * compactar), y cortar ahí dejaba afuera los últimos mensajes de ese turno hasta que terminara el siguiente. Se busca el último de esos `k`:
+ * nunca está antes de su lugar en la tanda, sólo después. `null`: todavía no está en `ms`.
+ */
+function sigueEn(ms: readonly Mensaje[], base: number, tanda: readonly Mensaje[], k: number): number | null {
+  const ult = tanda[k - 1];
+  // Lo que mandó la persona puede estar escrito distinto en el transcript (un `/comando`): ahí vale la cuenta.
+  if (ult.rol !== "assistant") return base + k;
+  const m = ms.find((x) => x.i >= base + k - 1 && x.rol === "assistant" && x.texto.trim() === ult.texto.trim() && x.herramientas.length === ult.herramientas.length);
+  return m ? m.i + 1 : null;
+}
+
+/**
+ * El transcript ya tiene `total` mensajes (`ms`, los que se leyeron): si cubre toda la tanda (o `forzar`)
  * y no está respondiendo, se suelta. Respondiendo, se suelta lo de los turnos
  * que ya terminaron (si el transcript lo cubre, o `forzar`); el turno en curso queda.
  */
-export function confirmar(sid: string, total: number, forzar = false) {
+export function confirmar(sid: string, total: number, forzar = false, ms: readonly Mensaje[] = []) {
   const e = estados.get(sid);
   if (!e || (!e.tanda.length && !Object.keys(e.resultados).length)) return;
   if (e.ocupado) {
     const k = e.turno;
     if (!k || (!forzar && total < e.base + k)) return;
-    cambiar(sid, (x) => ({ ...x, tanda: x.tanda.slice(k).map((m, i) => ({ ...m, i })), turno: 0, base: x.base + k }));
+    const base = sigueEn(ms, e.base, e.tanda, k) ?? (forzar ? e.base + k : null);
+    if (base === null) return;
+    cambiar(sid, (x) => ({ ...x, tanda: x.tanda.slice(k).map((m, i) => ({ ...m, i })), turno: 0, base }));
     return;
   }
   if (!forzar && total < e.base + e.tanda.length) return;

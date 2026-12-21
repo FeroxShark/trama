@@ -47,7 +47,8 @@ createRequire(import.meta.url)("react").useSyncExternalStore = (_s: unknown, lee
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
-const { enCurso, enviado, mensajesVistos, suscribir } = await import("../src/hilo/vivo.ts");
+const { confirmar, enCurso, enviado, mensajesVistos, suscribir } = await import("../src/hilo/vivo.ts");
+const { conversacionDe } = await import("../electron/lider-arma.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
 const { Turno } = await import("../src/hilo/Turno.tsx");
 
@@ -116,4 +117,75 @@ test("turno TERMINADO (cargado del transcript): los tres textos, en orden, y un 
   ];
   // Con razonamiento (Claude con `thinking`, Gemini) y sin él: igual.
   for (const razon of [true, false]) intercalados(pintar(ms, false, razon), true, true);
+});
+
+// #2490: un hook Stop deja en el transcript su propio renglón («Stop hook feedback») y el stream no lo trae. Si detrás salía algo de la cola,
+// la vista cortaba el transcript contando sólo los mensajes del stream: quedaba uno corta por renglón y el mensaje final del turno no se veía
+// en todo el turno siguiente.
+const RESUMEN = "Resumen: el bug quedó arreglado y commiteado.";
+const FINAL = "Verificado: el árbol está limpio.";
+const OTRO = "ahora seguí con lo otro";
+const linea = (tipo: "user" | "assistant", content: unknown, extra: object = {}) =>
+  JSON.stringify({ type: tipo, timestamp: "2026-11-21T21:00:00.000Z", message: { role: tipo, content, ...(tipo === "assistant" ? { model: "claude-opus-5-5" } : {}) }, ...extra });
+const dice = (texto: string) => linea("assistant", [{ type: "text", text: texto }]);
+const comando = (id: string, command: string) => [
+  linea("assistant", [{ type: "tool_use", id, name: "Bash", input: { command } }]),
+  linea("user", [{ type: "tool_result", tool_use_id: id, content: "ok" }]),
+];
+const feedback = linea("user", "Stop hook feedback:\n[revisar]: falta verificar", { isMeta: true });
+const conHook = [...comando("t1", "npm test"), dice(RESUMEN), feedback, ...comando("t2", "git status"), dice(FINAL)];
+
+/** Un turno (con o sin hook Stop en el medio), algo de la cola que sale antes de releer el transcript, y esa lectura: lo que se ve. */
+function turnoYCola(sid: string, hook: boolean, transcript: string[]) {
+  const antes = [linea("user", "hola"), dice("Hola.")];
+  suscribir(sid, () => {});
+  enviado(sid, "arreglá el bug", antes.length);
+  emitir({ sid, e: { tipo: "estado", ocupado: true, vivo: true } });
+  decir(sid, "", ["Bash: npm test"]);
+  if (hook) {
+    decir(sid, RESUMEN, []);
+    decir(sid, "", ["Bash: git status"]);
+  }
+  decir(sid, FINAL, []);
+  emitir({ sid, e: { tipo: "fin", error: null, ttl: null } });
+  enviado(sid, OTRO, antes.length);
+  const r = conversacionDe(sid, null, [...antes, linea("user", "arreglá el bug"), ...transcript].join("\n"));
+  const pag = { mensajes: r.mensajes as Mensaje[], total: r.total };
+  confirmar(sid, pag.total, false, pag.mensajes);
+  return { pag, vistos: mensajesVistos(pag, enCurso(sid)) };
+}
+const veces = (html: string, x: string) => html.split(x).length - 1;
+const pintarTodo = (ms: Mensaje[]) =>
+  renderToStaticMarkup(h("div", null, turnos(ms).map((x) => (x.tipo === "turno" ? h(Turno, { key: x.key, t: x, vivo: false, enCurso: false, razon: true }) : null))));
+
+test("#2490: un hook Stop hizo seguir el turno y salió algo de la cola: el resumen y el mensaje final quedan como mensajes", () => {
+  cambiarIdioma("es");
+  const { vistos } = turnoYCola("hook-cola", true, conHook);
+  const html = pintarTodo(vistos);
+  assert.equal(veces(html, RESUMEN), 1, "el resumen de antes del hook");
+  assert.equal(veces(html, FINAL), 1, "el mensaje final");
+  assert.ok(html.indexOf(FINAL) > html.indexOf(RESUMEN));
+  assert.equal(vistos.filter((m) => m.texto === OTRO).length, 1);
+  assert.equal(enCurso("hook-cola").tanda.length, 1, "el turno que terminó se soltó");
+});
+
+test("#2490: el renglón del hook no tapa que al transcript todavía le falta el mensaje final", () => {
+  cambiarIdioma("es");
+  const html = pintarTodo(turnoYCola("hook-corto", true, conHook.slice(0, -1)).vistos);
+  assert.equal(veces(html, RESUMEN), 1);
+  assert.equal(veces(html, FINAL), 1);
+});
+
+test("#2490: con el pedido nuevo ya en el transcript, no se ve dos veces", () => {
+  cambiarIdioma("es");
+  const { vistos } = turnoYCola("hook-nuevo", true, [...conHook, linea("user", OTRO)]);
+  assert.equal(vistos.filter((m) => m.texto === OTRO).length, 1);
+  assert.equal(veces(pintarTodo(vistos), FINAL), 1);
+});
+
+test("sin hook, lo de la cola suelta el turno anterior como siempre", () => {
+  cambiarIdioma("es");
+  const { pag, vistos } = turnoYCola("sin-hook", false, [...comando("t1", "npm test"), dice(FINAL)]);
+  assert.equal(enCurso("sin-hook").base, pag.total);
+  assert.deepEqual(vistos.map((m) => m.texto), ["hola", "Hola.", "arreglá el bug", "", FINAL, OTRO]);
 });
