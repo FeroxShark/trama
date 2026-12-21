@@ -70,7 +70,7 @@ const env = { ...process.env };
 for (const k of Object.keys(env)) {
   // NODE_TEST_CONTEXT: lo pone `node --test` en sus hijos; con él el `node --test` de cada archivo no corre nada.
   // TRAMA_LIDER_AGY: lo pone agy-puente.ts en líderes Gemini y fuerza `--async` en `pa`; si se filtra, rompe los tests de `pa`.
-  if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
+  if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === "TRAMA_WORKERS_REMOTOS" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
 }
 env.PA_SIN_SLICE = "1"; // los workers falsos de las pruebas no van a trama-workers.slice de la sesión real (prioridad.ts)
 env.HILOS_NOMBRES_MODELO = "0"; // ninguna prueba le pide a un modelo el nombre de un chat (nombre-modelo.ts)

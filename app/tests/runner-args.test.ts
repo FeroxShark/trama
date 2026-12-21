@@ -61,7 +61,7 @@ test("un archivo cortado por su tope hace salir al runner con 124", () => {
   assert.match(r.salida, /cuelga\.test\.ts: sin terminar tras 2 s/);
 });
 
-test("limpia HILOS_CLAUDE y HILOS_AISLAR_PERMITE del entorno, y sólo pasa HILOS_CLAUDE a las pruebas de cadena real de Privado", (t) => {
+test("limpia TRAMA_WORKERS_REMOTOS, HILOS_CLAUDE y HILOS_AISLAR_PERMITE, y sólo pasa HILOS_CLAUDE a las pruebas de cadena real de Privado", (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "trama-env-claude-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const claudeFalso = path.join(dir, "claude-falso");
@@ -72,6 +72,7 @@ test("limpia HILOS_CLAUDE y HILOS_AISLAR_PERMITE del entorno, y sólo pasa HILOS
     `import assert from "node:assert/strict";
 import { test } from "node:test";
 test("normal sin HILOS_CLAUDE ni permiso ajeno", () => {
+  assert.equal(process.env.TRAMA_WORKERS_REMOTOS, undefined);
   assert.equal(process.env.HILOS_CLAUDE, undefined);
   assert.ok(!(process.env.HILOS_AISLAR_PERMITE ?? "").includes(${JSON.stringify(ajena)}));
   assert.ok(!(process.env.HILOS_AISLAR_PERMITE ?? "").includes(${JSON.stringify(claudeFalso)}));
@@ -89,7 +90,7 @@ test("privado-sesion recibe HILOS_CLAUDE y su permiso, sin permiso ajeno", () =>
 });
 `,
   );
-  const r = runner([], { TRAMA_TEST_DIR: dir, HILOS_CLAUDE: claudeFalso, HILOS_AISLAR_PERMITE: ajena });
+  const r = runner([], { TRAMA_TEST_DIR: dir, TRAMA_WORKERS_REMOTOS: "1", HILOS_CLAUDE: claudeFalso, HILOS_AISLAR_PERMITE: ajena });
   assert.equal(r.codigo, 0, r.salida);
   assert.match(r.salida, /2\/2 archivos sin fallas/);
 });
