@@ -71,6 +71,7 @@ const aqui = import.meta.dirname;
 //   HILOS_CAPTURA=<estado>   la app con fixtures y un estado forzado (los de `Captura` en
 //                            src/modo.ts); se cierra sola (scripts/captura.sh).
 //   HILOS_CAPTURA_PNG=<png>  igual, pero sin ventana: render offscreen a un PNG y cierra.
+//   HILOS_MEDIR=<archivo.js> con HILOS_CAPTURA_PNG: corre ese script en la página y deja lo que devuelve en `<png>.json`.
 //   HILOS_PANTALLA=<carpeta> igual que HILOS_CAPTURA_PNG pero sin cerrar: la ventana offscreen queda viva y obedece a `pantalla`
 //                            (electron/pantalla.ts, cli/pantalla.ts): captura, clic y escribir por HTTP en 127.0.0.1. Con HILOS_CAPTURA=<estado>.
 //   HILOS_ESCALA=1.5         zoom del render offscreen.
@@ -338,6 +339,8 @@ function crearVentana() {
       const foto = () =>
         setTimeout(async () => {
           writeFileSync(png, (await ventana.webContents.capturePage()).toPNG());
+          // Además de la foto, lo que devuelve un script corrido en la página (scripts/medir-centrado.mjs): queda en `<png>.json`.
+          if (process.env.HILOS_MEDIR) writeFileSync(`${png}.json`, JSON.stringify((await ventana.webContents.executeJavaScript(readFileSync(process.env.HILOS_MEDIR, "utf8"))) ?? null));
           app.exit(codigoSalida(0));
         }, ESPERA_FOTO_MS);
       if (fixtures) return void foto();

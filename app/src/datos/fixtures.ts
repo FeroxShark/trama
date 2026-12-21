@@ -1065,12 +1065,21 @@ export function charlaFormato(sid: string, pegado = false): Mensaje[] {
 
 /**
  * El chat de un líder con tablas y bloques de código adentro de listas (captura `lider-listas`): una lista numerada con una
- * tabla y con código en sus ítems, y una de viñetas anidada con código en el ítem de adentro.
+ * tabla y con código en sus ítems, y una de viñetas anidada con código en el ítem de adentro. `numeros`
+ * (`HILOS_VARIANTE=numeros`): una de 1 a 132, otra que empieza en 998 y una anidada de 98 a 101.
  */
-export function charlaListas(sid: string): Mensaje[] {
+export function charlaListas(sid: string, numeros = false): Mensaje[] {
   const l = LIDERES.lideres.find((x) => x.id === sid);
   if (!l) return [];
   const ts = (s: number) => new Date((l.actividad - s) * 1000).toISOString();
+  if (numeros) {
+    const lista = (desde: number, hasta: number, sangria = "") => Array.from({ length: hasta - desde + 1 }, (_, k) => `${sangria}${desde + k}. Revisar el punto ${desde + k} de la lista`);
+    const largas = ["Todo lo que encontré, en orden:", "", ...lista(1, 132), "", "**Y lo que sigue**", "", ...lista(998, 1002), "   - Con una nota adentro", ...lista(98, 101, "     "), "", "¿Por cuál empiezo?"].join("\n");
+    return [
+      { i: 0, rol: "user", texto: "¿Qué queda por revisar?", herramientas: [], ts: ts(5 * MIN), modelo: null },
+      { i: 1, rol: "assistant", texto: largas, herramientas: [], ts: ts(4 * MIN), modelo: l.modelo },
+    ];
+  }
   const texto = [
     "Para migrar el índice hacen falta tres pasos:",
     "",
