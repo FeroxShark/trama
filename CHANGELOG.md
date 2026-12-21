@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Los números de las listas se leen enteros** en el chat, también de 100 para arriba.
+- **Todo mejor centrado:** íconos, títulos, pastillas, filas de Ajustes y tarjetas, en la computadora y en el celular.
+- **`pa --integrar --tests` corre las pruebas de lo que tocó la rama** y antes los chequeos rápidos; `--tests-completos` corre todas. `pa --ramas` ahora sólo lista: para borrar las ya integradas está `pa <proyecto> --ramas-podar`.
+
 ## 0.3.83
 
 - **Opus 5.6 y Sonnet 5.6:** aparecen en los chats y en los workers, con su precio y su puntaje. Trama toma el modelo más nuevo de cada familia de la lista de tu cuenta de Claude, así que el próximo entra solo.

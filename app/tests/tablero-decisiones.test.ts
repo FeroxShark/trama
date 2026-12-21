@@ -234,13 +234,15 @@ for (const rt of ["ts", "py"] as const) {
     assert.ok(pedidos.some((p) => p.metodo === "POST" && p.url === `/api/decisiones/${ORIGEN}/99999/retirar`));
   });
 
-  test(`[${rt}] con el panel caído (no contesta): agregar sale con 0 y en menos de 4 s`, { skip: rt === "py" && !hayCli }, async () => {
+  // El tope sólo separa «corta solo» de «se queda esperando»: en Windows, arrancar node en una máquina de CI cargada ya se come 2 o 3 s.
+  const TOPE_CAIDO_MS = process.platform === "win32" ? 10_000 : 4_000;
+  test(`[${rt}] con el panel caído (no contesta): agregar sale con 0 y sin quedarse esperando`, { skip: rt === "py" && !hayCli }, async () => {
     colgado = true;
     try {
       const r = await correr(rt, ["agregar", ...PREGUNTA, "--", "Decidir con el panel caído"]);
       assert.equal(r.rc, 0, r.err);
       assert.ok(Number.isInteger(Number(r.out)));
-      assert.ok(r.ms < 4000, `tardó ${r.ms} ms`);
+      assert.ok(r.ms < TOPE_CAIDO_MS, `tardó ${r.ms} ms`);
     } finally {
       colgado = false;
     }

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **List numbers are no longer cut off** in the chat, including 100 and above.
+- **Better alignment everywhere:** icons, titles, pills, Settings rows and cards, on desktop and on the phone.
+- **`pa --integrar --tests` runs the tests for what the branch touched**, after the quick checks; `--tests-completos` runs them all. `pa --ramas` now only lists: use `pa <project> --ramas-podar` to delete the ones already merged.
+
 ## 0.3.83
 
 - **Opus 5.6 and Sonnet 5.6:** they show up in chats and workers, with their price and score. Trama takes the newest model of each family from your Claude account's list, so the next one arrives by itself.
