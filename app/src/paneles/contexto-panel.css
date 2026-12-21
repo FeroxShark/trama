@@ -1722,9 +1722,9 @@
   gap: var(--esp-3);
 }
 .cp-ventana-acc {
-  align-self: flex-start;
+  align-self: center;
   flex: none;
-  margin: calc(var(--esp-1) * -1) calc(var(--esp-1) * -1) 0 0;
+  margin: 0 calc(var(--esp-1) * -1) 0 0;
 }
 .cp-aro-tabla {
   display: grid;

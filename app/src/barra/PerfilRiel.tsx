@@ -161,7 +161,7 @@ export function PerfilRiel({ alAbrir }: { alAbrir?: () => void }) {
                     <b>{t(CLAVES[id].nombre)}</b>
                     <small>{t(CLAVES[id].que)}</small>
                   </span>
-                  {elegido ? <IcOk size={14} strokeWidth={2.2} aria-hidden="true" /> : null}
+                  {elegido ? <IcOk className="ico-renglon" size={14} strokeWidth={2.2} aria-hidden="true" /> : null}
                 </button>
               );
             })}

@@ -64,6 +64,7 @@
   color: var(--apagado);
   font-size: var(--letra-3);
   line-height: 1.3;
+  min-height: 1rem;
 }
 .bcupo-estado {
   display: inline-flex;

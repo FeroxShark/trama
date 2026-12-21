@@ -146,9 +146,11 @@
   cursor: pointer;
   transition: background-color var(--t-snappy);
 }
+.perfil-op > svg {
+  font-size: var(--letra-4);
+}
 .perfil-op > svg:first-child {
   color: var(--apagado);
-  font-size: var(--letra-4);
 }
 .perfil-op:hover:not(:disabled) {
   background: var(--capa-hover);

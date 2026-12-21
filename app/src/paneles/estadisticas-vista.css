@@ -17,6 +17,10 @@
 .est-h-fin {
   margin-left: auto;
 }
+/* Un anillo adentro de la cifra se apoyaba en la línea de base y quedaba más arriba que la pastilla de al lado. */
+.est-cifra-fila > b:has(> .apoyo-anillo) {
+  display: flex;
+}
 .est-cifra-fila {
   display: flex;
   min-height: 2.25rem;

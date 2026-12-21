@@ -405,6 +405,10 @@
     /* Lo que no es flex (un enlace, un `summary`) dejaba el texto pegado arriba de los 44 px. */
     align-content: center;
   }
+  /* El nombre de una tarjeta conserva los 44 px para el dedo sin separarse de quién la hizo. */
+  .pn-ajustes .ti-nombre {
+    margin-block: calc((1lh - 44px) / 2);
+  }
   .pn-ajustes button:not(.apoyo-pastilla) {
     white-space: normal;
   }
@@ -671,6 +675,7 @@
   margin-left: auto;
   color: var(--apagado);
   font-size: var(--letra-4);
+  display: flex;
 }
 .aj-raiz .wk-cab-cupo ~ .wk-cab-c {
   min-width: 6.5rem;

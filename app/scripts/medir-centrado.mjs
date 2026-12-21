@@ -28,13 +28,15 @@ const TOL = 1;
 
 /** Lo que queda corrido a propósito: `sel` es una expresión sobre «contenedor » contenido». */
 const EXPLICADOS = [
-  { sel: /cp-mapa > (button|div)\.cp-bq/, porque: "mapa de áreas: el nombre va abajo a la izquierda de su bloque y cada bloque mide lo que pesa" },
+  { sel: /cp-mapa (>|») (button|div)\.cp-bq/, porque: "mapa de áreas: el nombre va abajo a la izquierda de su bloque y cada bloque mide lo que pesa" },
   { sel: /df-f > span\.df-/, porque: "margen de un diff: el número va a la derecha y con el primer renglón de una línea cortada" },
   { sel: /bandeja-proy/, tipo: "caja-v", porque: "la cuenta de avisos va montada en el borde de arriba del logo" },
   { sel: /button\.wk-it/, tipo: "caja-v", porque: "deja 4 px abajo para la barra de tiempo del paso" },
   { sel: /div\.mc-prov/, porque: "título de grupo: más cerca de su lista que de la de arriba" },
   { sel: /lp-abrir|lp-chat|cal-wbtn/, tipo: "caja-v", porque: "dos renglones de distinto tamaño: el aire es igual, el interlineado de cada uno no (1,2 px)" },
   { sel: /cp-w-btn/, tipo: "texto", porque: "dos columnas de dos pisos (nombre y estado, cifra y barra), cada una al medio de la fila" },
+  { sel: /div\.wk-portada/, tipo: "texto", porque: "el reloj y el título comparten la línea de base; lo demás es el segundo renglón de cada uno" },
+  { sel: /div\.cel-estado »/, tipo: "ícono", porque: "el ícono va al medio de la tarjeta; arriba hay una pastilla, más alta que su letra" },
   { sel: /footer\.pie/, tipo: "fila", porque: "el botón de Privado lleva un renglón más («te espera»); los íconos quedan a la misma altura" },
   { sel: /span\.dw/, tipo: "ícono", porque: "con el motivo de la cola (tercer renglón) el ícono sigue flanqueando los dos primeros" },
   { sel: /ms-resumen » section|cal-wlista » li|div\.conv » div\.sis|ol » li\.wk-li/, tipo: "alto", porque: "filas con más contenido (otro renglón, una barra, el nudo de un pensamiento)" },

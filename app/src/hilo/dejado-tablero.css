@@ -224,8 +224,10 @@
   }
   .dejado-f {
     grid-area: f;
+    /* En el medio del primer renglón (el tipo, con su letra). */
     align-self: start;
-    margin-top: var(--esp-0-5);
+    height: 1lh;
+    font-size: var(--letra-3);
   }
   .dejado-r {
     position: relative;
