@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **Compacting a chat:** the summary keeps the running workers, the branches not merged yet and what not to do, and the lead comes back with “Resuming X, Y is left”.
+- **Copying a reply** no longer includes the compaction note.
+
 ## 0.3.84
 
 - **List numbers are no longer cut off** in the chat, including 100 and above.
