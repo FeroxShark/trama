@@ -4,6 +4,8 @@
 
 - **Calientes** muestra cada líder en dos renglones, así entran el doble de chats. Los workers van debajo de su líder, incluso si corren en otra máquina. Los que no tienen líder se agrupan al final en filas chicas.
 - **El chat abierto se reconoce por el color** de toda la tarjeta o fila, en Calientes, en Anteriores y en los workers. Ya no lleva la etiqueta «Abierto».
+- **El ícono de la bandeja ya no se redibuja sin motivo:** Trama sólo lo toca cuando cambia la imagen, el texto o el menú. Antes los repetía y el panel del escritorio volvía a leer el ícono cada vez.
+- **`pa`: un worker en cola por falta de cupo sale apenas hay lugar.** Vuelve a consultar el cupo cada minuto; antes esperaba hasta que se renovara la ventana, aunque otros workers ya hubieran soltado su parte.
 
 ## 0.3.79
 

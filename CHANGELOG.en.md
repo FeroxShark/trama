@@ -4,6 +4,8 @@
 
 - **Hot** shows each lead on two lines, so twice as many chats fit. Workers sit under their lead, even when they run on another machine. Workers without a lead are grouped at the bottom in small rows.
 - **The open chat stands out by the color** of its whole card or row, in Hot, in Earlier and in workers. It no longer carries the “Open” label.
+- **The tray icon is no longer redrawn for nothing:** Trama only touches it when the image, the tooltip or the menu changes. Before, it repeated them and the desktop panel reread the icon every time.
+- **`pa`: a worker queued for lack of quota starts as soon as there is room.** It checks the quota again every minute; before, it waited until the window renewed, even if other workers had already released their share.
 
 ## 0.3.79
 
