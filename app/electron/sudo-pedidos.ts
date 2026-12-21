@@ -157,6 +157,9 @@ export type DepSudo = {
   venceMs?: number;
 };
 
+/** Tope de pedidos de sudo pendientes a la vez: lo que pase se rechaza en pedir(). */
+export const MAX_PENDIENTES = 5;
+
 export function crearSudoPedidos(d: DepSudo) {
   const venceMs = d.venceMs ?? 10 * 60_000;
   const pendientes_ = new Map<string, Pendiente>();
@@ -193,6 +196,7 @@ export function crearSudoPedidos(d: DepSudo) {
         const motivoBloqueo = await d.guardia(p.comando);
         if (motivoBloqueo) return { estado: "bloqueado", motivo: motivoBloqueo };
         if (!Object.hasOwn(d.maquinas, p.maquina)) return { estado: "error", motivo: `máquina desconocida: ${p.maquina}` };
+        if (pendientes_.size >= MAX_PENDIENTES) return { estado: "error", motivo: "demasiados pedidos de sudo pendientes" };
         const creado = d.ahora();
         const id = randomUUID();
         return new Promise<ResultadoSudo>((resolver) => {
@@ -224,29 +228,54 @@ export function crearSudoPedidos(d: DepSudo) {
       if (p.enCurso) return { error: "en curso" };
       const final = comandoFinal.trim();
       if (!final) return { error: "vacío" };
-      const motivoBloqueo = await d.guardia(final);
+      // Se marca antes del primer await: una segunda aprobación que llegue ahora ve "en curso".
+      p.enCurso = true;
+      /** Deja el pedido pendiente de nuevo. Si el plazo venció mientras tanto, se cierra (vencer no actúa con enCurso). */
+      const soltar = () => {
+        p.enCurso = false;
+        if (d.ahora() >= p.vence) vencer(p);
+      };
+      /** La guardia o el lanzador tiraron: el texto fijo, nunca el mensaje de la excepción. El pedido sigue pendiente. */
+      const noLanzo = (): ResultadoAprobar => {
+        p.error = "no se pudo lanzar";
+        soltar();
+        avisar();
+        return { error: "no se pudo lanzar" };
+      };
+      let motivoBloqueo: string | null;
+      try {
+        motivoBloqueo = await d.guardia(final);
+      } catch {
+        return noLanzo();
+      }
       if (motivoBloqueo) {
         p.error = "bloqueado: " + motivoBloqueo;
+        soltar();
         avisar();
         return { estado: "bloqueado", motivo: motivoBloqueo };
       }
-      p.enCurso = true;
       p.error = undefined;
-      const r = await d.correr(p.maquina, final, clave);
+      let r: Salida;
+      try {
+        r = await d.correr(p.maquina, final, clave);
+      } catch {
+        clave = "";
+        return noLanzo();
+      }
       clave = "";
-      p.enCurso = false;
       if (r.error) {
         // No se llegó a correr (Windows sin `local`, o un lanzamiento que falló): el pedido sigue pendiente.
         p.error = r.error;
+        soltar();
         avisar();
         return { error: r.error };
       }
       if (r.codigo !== 0 && CLAVE_MAL.test(r.stderr)) {
         p.error = "clave_incorrecta";
         auditar(p, "clave_incorrecta", final, r.codigo);
+        // Sin reintento automático. Si el plazo venció mientras corría el intento, se cierra ahora.
+        soltar();
         avisar();
-        // Si el plazo venció mientras corría el intento, se cierra ahora. Sin reintento automático.
-        if (d.ahora() >= p.vence) vencer(p);
         return { error: "clave_incorrecta" };
       }
       // La salida que ve el líder: stdout y, si hay, stderr (si no, un comando que falla no explica por qué).

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, type Registro } from "../electron/sudo-pedidos.ts";
+import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, MAX_PENDIENTES, type Registro } from "../electron/sudo-pedidos.ts";
 
 const CLAVE = "clave-prueba-XYZ";
 const MAQUINAS = { local: {}, laptop: { host: "100.77.225.62" } };
@@ -214,4 +214,60 @@ test("(j) un comando que falla con texto en stderr devuelve ese texto dentro de 
 
 test("(k) sin bins, en linux los binarios por defecto son /usr/bin/sudo y /usr/bin/ssh", () => {
   assert.deepEqual(binariosPorDefecto("linux"), { sudo: "/usr/bin/sudo", ssh: "/usr/bin/ssh" });
+});
+
+test("(l) dos aprobar del mismo id juntos: correr se llama una sola vez y la otra da en curso", async () => {
+  const { d, llamadas } = armar({ guardia: async () => (await new Promise((r) => setImmediate(r)), null) });
+  const pedido = d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  const [a, b] = await Promise.all([d.aprobar(p.id, "ls", CLAVE), d.aprobar(p.id, "ls", CLAVE)]);
+  assert.equal(llamadas.length, 1, "correr tiene que llamarse una sola vez");
+  const resultados = [a, b];
+  assert.equal(resultados.filter((x) => "error" in x && x.error === "en curso").length, 1);
+  assert.equal(resultados.filter((x) => "estado" in x && x.estado === "ejecutado").length, 1);
+  assert.deepEqual(await pedido, { estado: "ejecutado", salida: "ok\n", codigo: 0, editado: false });
+});
+
+test("(m) correr tira una excepción: aprobar da «no se pudo lanzar», el pedido sigue pendiente y se puede rechazar", async () => {
+  const { d } = armar({ correr: async () => {
+    throw new Error("detalle interno que no debe verse");
+  } });
+  const pedido = d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = d.pendientes();
+  const r = await d.aprobar(p.id, "ls", CLAVE);
+  assert.deepEqual(r, { error: "no se pudo lanzar" });
+  assert.equal(JSON.stringify(r).includes("detalle interno"), false);
+  assert.equal(d.pendientes().length, 1);
+  assert.equal(d.pendientes()[0].error, "no se pudo lanzar");
+  assert.deepEqual(d.rechazar(p.id), { ok: true });
+  assert.deepEqual(await pedido, { estado: "rechazado" });
+});
+
+test("(n) con MAX_PENDIENTES pendientes, el siguiente pedir se rechaza y la lista no crece", async () => {
+  const { d } = armar({});
+  const pedidos = Array.from({ length: MAX_PENDIENTES }, () => d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" }));
+  await tick();
+  assert.equal(d.pendientes().length, MAX_PENDIENTES);
+  const sexto = await d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  assert.deepEqual(sexto, { estado: "error", motivo: "demasiados pedidos de sudo pendientes" });
+  assert.equal(d.pendientes().length, MAX_PENDIENTES);
+  for (const p of d.pendientes()) d.rechazar(p.id);
+  await Promise.all(pedidos);
+});
+
+test("(o) la guardia bloquea el texto editado cuando ya pasó el plazo: el pedido sale de pendientes", async () => {
+  const h: ReturnType<typeof armar> = armar({ guardia: async (c) => {
+    if (c !== "editado-peligroso") return null;
+    h.avanzar(VENCE);
+    return "bloqueado por prueba";
+  } });
+  const pedido = h.d.pedir({ lider: "L1", comando: "ls", motivo: "m", maquina: "local" });
+  await tick();
+  const [p] = h.d.pendientes();
+  const r = await h.d.aprobar(p.id, "editado-peligroso", CLAVE);
+  assert.equal(r.estado, "bloqueado");
+  assert.equal(h.d.pendientes().length, 0, "venció durante la guardia: ya no está pendiente");
+  assert.deepEqual(await pedido, { estado: "vencido" });
 });
