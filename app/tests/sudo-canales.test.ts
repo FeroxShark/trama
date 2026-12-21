@@ -57,10 +57,12 @@ function crearSudoFalso(opts: { fallarConClave?: boolean } = {}) {
   };
   const aprobados: { id: string; comandoFinal: string; clave: string }[] = [];
   const rechazados: string[] = [];
+  const recibidos: unknown[] = [];
   let seq = 0;
 
   const instancia: nucleo.SudoPedidos = {
     pedir(x) {
+      recibidos.push(x);
       const id = `sudo-${++seq}`;
       const ahora = Date.now();
       return new Promise((resolve) => {
@@ -109,7 +111,7 @@ function crearSudoFalso(opts: { fallarConClave?: boolean } = {}) {
       return () => oyentes.delete(cb);
     },
   };
-  return { instancia, aprobados, rechazados };
+  return { instancia, aprobados, rechazados, recibidos };
 }
 
 test("RPC sudo:aprobar con 'clave-prueba-XYZ' no deja esa cadena en logs, errores ni en sudo:cambio", async (t) => {
@@ -308,4 +310,42 @@ test("Windows: 'local' devuelve no disponible en sudo:pedir y sudo:aprobar; otra
   const mapa = new Map(nucleo.manejadoresAnotados());
   await mapa.get("sudo:aprobar")!({ sender: {} }, idRem, "systemctl status foo", "clave-remota");
   assert.deepEqual(await pRemota, { ok: true, id: idRem, comando: "systemctl status foo" });
+});
+
+test("sudo:pedir normaliza la entrada: maquina por defecto local y validaciones de comando/lider/motivo", async (t) => {
+  const falso = crearSudoFalso();
+  nucleo.ponerSudoPedidos(falso.instancia, { plataforma: () => "linux" });
+  t.after(() => nucleo.ponerSudoPedidos(null));
+
+  // 1) Sin `maquina` el sudo recibe "local".
+  const p1 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando: "id", motivo: "m" }], "mcp-x");
+  void p1.catch(() => {});
+  assert.deepEqual(falso.recibidos.at(-1), { lider: "sid-x", comando: "id", motivo: "m", maquina: "local" });
+  falso.instancia.rechazar(falso.instancia.pendientes().at(-1)!.id);
+
+  // 2) Comando vacío, sólo espacios o no string: rechaza.
+  for (const comando of ["", "   ", 42]) {
+    await assert.rejects(
+      nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando, motivo: "m" }], "mcp-x"),
+      /Pedido de sudo inválido/,
+    );
+  }
+
+  // 3) Comando de 4001 caracteres: rechaza.
+  await assert.rejects(
+    nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando: "a".repeat(4001), motivo: "m" }], "mcp-x"),
+    /Pedido de sudo inválido/,
+  );
+
+  // 4) Sin `lider`: rechaza.
+  await assert.rejects(
+    nucleo.llamarLocal("sudo:pedir", [{ comando: "id", motivo: "m" }], "mcp-x"),
+    /Pedido de sudo inválido: lider/,
+  );
+
+  // 5) Motivo de 600 caracteres llega recortado a 500.
+  const p5 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando: "id", motivo: "m".repeat(600) }], "mcp-x");
+  void p5.catch(() => {});
+  assert.equal((falso.recibidos.at(-1) as { motivo: string }).motivo.length, 500);
+  falso.instancia.rechazar(falso.instancia.pendientes().at(-1)!.id);
 });

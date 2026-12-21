@@ -264,6 +264,7 @@ const ventanasLocales = new Set<string>();
  * - la ventana conectada al motor (`ventana-cliente.ts`: `local` anotado al pedir `local:canales`),
  * - un cliente tailnet identificado (el celular vía `remoto-armar.ts`: `remoto` sin `navegador`, con `tailnet: true` o IP no-loopback).
  * Nunca el navegador sin identidad (`navegador: true` o loopback sin `tailnet`) ni el motor/MCP (`local` sin ser ventana).
+ * Límite conocido: cualquier proceso del mismo usuario puede pedir `local:canales` y pasar por ventana. No gana nada sin la contraseña de sudo, que es la barrera real (igual que con `sudo` en una terminal).
  */
 function esOrigenSudoHumano(e: Origen): boolean {
   if ("remoto" in e) {
@@ -3011,7 +3012,12 @@ export function armarNucleo() {
     if (esWindows(plataformaSudo()) && maq === "local") throw new Error("sudo local no disponible en Windows");
     const s = sudoInstancia ?? (await obtenerSudoPedidos());
     if (!s) throw new Error("módulo sudo-pedidos no disponible");
-    return s.pedir(entrada);
+    const comando = typeof entrada.comando === "string" ? entrada.comando.trim() : "";
+    if (!comando || comando.length > 4000) throw new Error("Pedido de sudo inválido: comando");
+    const lider = typeof entrada.lider === "string" ? entrada.lider.trim() : "";
+    if (!lider || lider.length > 200) throw new Error("Pedido de sudo inválido: lider");
+    const motivo = typeof entrada.motivo === "string" ? entrada.motivo.slice(0, 500) : "";
+    return s.pedir({ lider, comando, motivo, maquina: maq });
   });
   manejar("sudo:pendientes", async (e) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
