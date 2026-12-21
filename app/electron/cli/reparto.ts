@@ -39,7 +39,7 @@ import {
 } from "./reparto-costo.ts";
 import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma } from "../rutas.ts";
 import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
-import { carpetaMotor } from "./pa/entorno.ts";
+import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { modelosClaudeCuenta } from "../claude-catalogo.ts";
@@ -970,18 +970,14 @@ function aaBuscarExtras(aa: IndiceAA | null, mid: string): Record<string, Obj> {
   return out;
 }
 
-/** Un archivo de `datos/` que viaja con el motor (en Windows, `app\\datos`): `env` lo cambia, "0" lo apaga. Se arma con `path.join`, igual en las dos. */
-function aaDatosRuta(env: string | undefined, archivo: string): string | null {
+/** Un archivo de `datos/` que viaja con el motor: `env` lo cambia, "0" lo apaga. */
+function aaDatosRuta(env: string | undefined, pieza: PiezaMotor): string | null {
   if (env === "0") return null;
   if (env) return env;
-  const aqui = path.join(carpetaMotor(), "bin");
-  for (const base of [path.join(aqui, ".."), aqui]) {
-    const r = path.normalize(path.join(base, "datos", archivo));
-    if (esArchivo(r)) return r;
-  }
-  return null;
+  const r = piezaMotor(pieza);
+  return esArchivo(r) ? r : null;
 }
-const aaSuplementoRuta = () => aaDatosRuta(E.REPARTO_AA_SUPLEMENTO, "aa-suplemento.json");
+const aaSuplementoRuta = () => aaDatosRuta(E.REPARTO_AA_SUPLEMENTO, "datos/aa-suplemento.json");
 
 /**
  * La foto de la caché de Artificial Analysis (`datos/aa-foto.json`, la saca `app/scripts/aa-foto.mjs`): vale cuando no hay caché propia
@@ -990,7 +986,7 @@ const aaSuplementoRuta = () => aaDatosRuta(E.REPARTO_AA_SUPLEMENTO, "aa-suplemen
  */
 function aaFoto(): { fecha: string | null; indice: number | null; modelos: Obj[] } | null {
   if (E.REPARTO_AA && !E.REPARTO_AA_FOTO) return null;
-  const ruta = aaDatosRuta(E.REPARTO_AA_FOTO, "aa-foto.json");
+  const ruta = aaDatosRuta(E.REPARTO_AA_FOTO, "datos/aa-foto.json");
   if (!ruta) return null;
   try {
     const j = leerJson(readFileSync(ruta, "utf8"));
@@ -2044,7 +2040,7 @@ function goPedirActualizacion() {
     }
   }
   const node = enPath("node");
-  const mjs = path.join(carpetaMotor(), "opencode", "go-topes.mjs");
+  const mjs = piezaMotor("opencode/go-topes.mjs");
   if (!node || !existsSync(mjs)) return;
   try {
     lanzarSuelto(node, [mjs, "--refrescar", "--si-viejo", "--cache", cache]);
@@ -2061,7 +2057,7 @@ function goTabla(): Obj | null {
   }
   let t = goLeerTabla(goCacheRuta());
   if (t) return { ...t, origen: "cache" };
-  t = goLeerTabla(path.join(carpetaMotor(), "opencode", "go-topes.json"));
+  t = goLeerTabla(piezaMotor("opencode/go-topes.json"));
   return t ? { ...t, origen: "respaldo" } : null;
 }
 

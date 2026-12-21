@@ -34,6 +34,8 @@ export interface Motor {
   bin: string;
   /** Donde están `latido` y `destructive-guard` (`.sh` o `.mjs`). */
   hooks: string;
+  /** Donde están `datos/`, `opencode/`, `dsh/` y `codex/` (Windows nativo: `app\`, no la raíz). Se piden con `piezaMotor`. */
+  recursos: string;
   /** De dónde salió: `TRAMA_MOTOR_DIR`, `checkout`, `payload`, `fuente`, `checkout anotado`, `enlace de pa` o `instalación`. */
   via: string;
   /** `bin` existe y trae `pa` o `reparto`. */
@@ -63,10 +65,10 @@ const HOOKS_MARCAS = ["latido.mjs", "latido.sh"];
  * Dónde está el motor, en todas las formas de instalar. `electron/cli/pa/` y `dist-electron/cli/pa/` están a la misma profundidad
  * dentro de `app/`, pero lo de al lado de `app/` cambia: en un checkout (y en un worktree) es `motor/`; en la instalación de
  * escritorio de Linux la app compilada vive en `~/.local/share/trama/app` y el motor en `~/.local/share/trama/fuente/motor`; en el
- * payload nativo de Windows no hay `motor/` (`<raíz>\{app,bin,node}`: los `.cmd` en `bin\`, los hooks en `app\hooks`). Gana la
+ * payload nativo de Windows no hay `motor/` (`<raíz>\{app,bin,node}`: los `.cmd` en `bin\`, los hooks y los recursos en `app\`). Gana la
  * primera forma que tiene lo que `pa` necesita (`bin` con `pa`/`reparto` y `hooks` con `latido`); si ninguna lo tiene vuelve la
  * primera con `bin` y, si tampoco, la del checkout, con `binOk`/`hooksOk` en false para que quien llama lo avise.
- * `TRAMA_MOTOR_DIR` manda sin buscar más.
+ * `TRAMA_MOTOR_DIR` manda sin buscar más (puede ser un `motor/` o la raíz de un payload).
  */
 export function resolverMotor(env: Env = process.env, o: OpcionesMotor = {}): Motor {
   const plat = o.plat ?? plataformaActual();
@@ -94,14 +96,18 @@ export function resolverMotor(env: Env = process.env, o: OpcionesMotor = {}): Mo
   const desde = o.desde ?? path.dirname(fileURLToPath(import.meta.url));
   const app = c.join(desde, "..", "..", "..");
   const raiz = c.dirname(app);
-  const cand: { via: string; dir: string; bin: string; hooks: string }[] = [];
-  const delMotor = (via: string, m: string) => cand.push({ via, dir: m, bin: c.join(m, "bin"), hooks: c.join(m, "hooks") });
-  if (env.TRAMA_MOTOR_DIR) delMotor("TRAMA_MOTOR_DIR", env.TRAMA_MOTOR_DIR);
-  else {
+  const cand: Pick<Motor, "via" | "dir" | "bin" | "hooks" | "recursos">[] = [];
+  const delMotor = (via: string, m: string) => cand.push({ via, dir: m, bin: c.join(m, "bin"), hooks: c.join(m, "hooks"), recursos: m });
+  // la forma del payload nativo: todo lo del motor, menos los `.cmd`, adentro de `app\` (COPIAS de windows/src/payload-nativo.js)
+  const delPayload = (via: string, dir: string, bin: string, enApp: string) => cand.push({ via, dir, bin, hooks: c.join(enApp, "hooks"), recursos: enApp });
+  if (env.TRAMA_MOTOR_DIR) {
+    delMotor("TRAMA_MOTOR_DIR", env.TRAMA_MOTOR_DIR);
+    delPayload("TRAMA_MOTOR_DIR", env.TRAMA_MOTOR_DIR, c.join(env.TRAMA_MOTOR_DIR, "bin"), c.join(env.TRAMA_MOTOR_DIR, "app"));
+  } else {
     delMotor("checkout", c.join(raiz, "motor"));
-    cand.push({ via: "payload", dir: raiz, bin: c.join(raiz, "bin"), hooks: c.join(app, "hooks") });
+    delPayload("payload", raiz, c.join(raiz, "bin"), app);
     delMotor("fuente", c.join(raiz, "fuente", "motor"));
-    if (plat === "win32") cand.push({ via: "instalación", dir: c.dirname(carpetaApp(env, home, plat)), bin: carpetaBin(env, home, plat), hooks: c.join(carpetaApp(env, home, plat), "hooks") });
+    if (plat === "win32") delPayload("instalación", c.dirname(carpetaApp(env, home, plat)), carpetaBin(env, home, plat), carpetaApp(env, home, plat));
     else {
       // lo que dejó instalar-producto.sh: el checkout anotado y el enlace de ~/.local/bin/pa
       const conf = env.XDG_CONFIG_HOME || c.join(home, ".config");
@@ -127,13 +133,29 @@ export function resolverMotor(env: Env = process.env, o: OpcionesMotor = {}): Mo
     }
   }
   const elegida = completa ?? conBin ?? primera!;
-  const buscado = cand.map((x) => x.bin);
-  return { dir: elegida.dir, bin: elegida.bin, hooks: elegida.hooks, via: elegida.via, binOk: elegida.binOk, hooksOk: elegida.hooksOk, buscado };
+  const buscado = [...new Set(cand.map((x) => x.bin))];
+  return { dir: elegida.dir, bin: elegida.bin, hooks: elegida.hooks, recursos: elegida.recursos, via: elegida.via, binOk: elegida.binOk, hooksOk: elegida.hooksOk, buscado };
 }
 
-/** La raíz del motor (ver `resolverMotor`): de acá salen `opencode/`, `dsh/`, `codex/` y `datos/`. */
-export function carpetaMotor(env: Env = process.env): string {
-  return resolverMotor(env).dir;
+/**
+ * Los archivos del motor (relativos a `motor/`) que el CLI abre o lanza, además de `bin/` y `hooks/`. Uno nuevo se agrega acá:
+ * `tests/motor-resolver.test.ts` controla que `windows/src/payload-nativo.js` los copie donde `piezaMotor` los busca.
+ */
+export const PIEZAS_MOTOR = [
+  "datos/aa-foto.json",
+  "datos/aa-suplemento.json",
+  "opencode/go-topes.json",
+  "opencode/go-topes.mjs",
+  "opencode/correr.mjs",
+  "dsh/correr.mjs",
+  "codex/bin/git.mjs",
+  "codex/bin/cargo.mjs",
+] as const;
+export type PiezaMotor = (typeof PIEZAS_MOTOR)[number];
+
+/** La ruta de una pieza del motor en esta instalación (ver `resolverMotor`), exista o no: quien la pide lo mira. */
+export function piezaMotor(pieza: PiezaMotor, env: Env = process.env, o: OpcionesMotor = {}): string {
+  return caminoDe(o.plat ?? plataformaActual()).join(resolverMotor(env, o).recursos, ...pieza.split("/"));
 }
 
 /** Texto para decir dónde se buscó y no se encontró (`pa: no encuentro …`). */

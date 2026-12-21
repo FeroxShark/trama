@@ -9,33 +9,16 @@ import { caminoDe, carpetaApp, configTrama, homeDe, plataformaActual, type Plata
 import { enPath, esEjecutable } from "../../base/buscar.ts";
 import { instalarPluginAgy } from "../../plugin-agy.ts";
 import { rutaReal, resolverProyecto } from "../../proyecto-ruta.ts";
-import type { Env } from "../entorno.ts";
-import { carpetaMotor } from "../entorno.ts";
+import { piezaMotor, type Env, type OpcionesMotor } from "../entorno.ts";
 import { calza, dshGratis, dshModeloDe, dshProveedor, esNvidia, esOpencode, OC_MODELOS } from "./modelos.ts";
 import { privacidad } from "./privacidad.ts";
 
-/**
- * Una pieza de `motor/` (runners de dsh y opencode, shims de codex): en el checkout y la instalación de Linux está en `<motor>/…`; en el
- * payload nativo de Windows (`<raíz>\\{app,bin,node}`, sin `motor/`) la copia `windows/src/payload-nativo.js` a `<raíz>\\app\\…`.
- * Gana la primera donde existe `prueba` (o, si se pasa, `prueba2`); si no hay ninguna, la de `motor/` (para el «falta …»).
- */
-function piezaMotor(env: Env, existe: (f: string) => boolean, partes: string[], prueba: string, prueba2?: string): string {
-  const dir = carpetaMotor(env);
-  const cand = [path.join(dir, ...partes), path.join(dir, "app", ...partes)];
-  return cand.find((c) => existe(path.join(c, prueba)) || (prueba2 !== undefined && existe(path.join(c, prueba2)))) ?? cand[0]!;
-}
-/** Las rutas de los runners (PA_DSH_CORRER, PA_OPENCODE_CORRER o los de motor/, también en el payload de Windows). */
-export const dshCorrer = (env: Env, existe: (f: string) => boolean = existsSync) =>
-  env.PA_DSH_CORRER || path.join(piezaMotor(env, existe, ["dsh"], "correr.mjs"), "correr.mjs");
-export const opencodeCorrer = (env: Env, existe: (f: string) => boolean = existsSync) =>
-  env.PA_OPENCODE_CORRER || path.join(piezaMotor(env, existe, ["opencode"], "correr.mjs"), "correr.mjs");
-/**
- * La carpeta de los shims de git y cargo: `motor/codex/bin` (checkout, instalación de Linux) o, en el payload nativo de Windows,
- * `app\\codex\\bin`. Gana la primera que tiene `git.mjs` (o `git`).
- */
-export function codexShims(env: Env, existe: (f: string) => boolean = existsSync): string {
-  return env.PA_CODEX_SHIMS || piezaMotor(env, existe, ["codex", "bin"], "git.mjs", "git");
-}
+/** Las rutas de los runners (PA_DSH_CORRER, PA_OPENCODE_CORRER o los del motor). */
+export const dshCorrer = (env: Env, o?: OpcionesMotor) => env.PA_DSH_CORRER || piezaMotor("dsh/correr.mjs", env, o);
+export const opencodeCorrer = (env: Env, o?: OpcionesMotor) => env.PA_OPENCODE_CORRER || piezaMotor("opencode/correr.mjs", env, o);
+/** La carpeta de los shims de git y cargo del motor (PA_CODEX_SHIMS la cambia). */
+export const codexShims = (env: Env, o?: OpcionesMotor): string => env.PA_CODEX_SHIMS || path.dirname(piezaMotor("codex/bin/git.mjs", env, o));
+
 /** `$TRAMA_CLAVES` o `$XDG_CONFIG_HOME/trama/claves.env` (el contrato con la app). */
 export const clavesEnv = (env: Env, plat: Plataforma = plataformaActual()) => env.TRAMA_CLAVES || path.join(configTrama(env, homeDe(env, plat), plat), "claves.env");
 

@@ -176,25 +176,29 @@ test("conShims en Linux: la carpeta de los scripts primero en el PATH, sin PA_NO
   assert.equal(r.PA_NODE, undefined);
 });
 
+// Las dos formas de TRAMA_MOTOR_DIR: un `motor/` y la raíz de un payload de Windows (sin motor/, todo en app/).
+const RAIZ_M = path.join(os.tmpdir(), "m");
+const enDisco = (...archivos: string[]) => ({ existe: (f: string) => archivos.some((a) => f === path.join(RAIZ_M, a)) });
+const DISCO_MOTOR = enDisco("bin/reparto", "hooks/latido.sh");
+const DISCO_PAYLOAD = enDisco("bin/reparto.cmd", "app/hooks/latido.mjs");
+
 test("codexShims: motor/codex/bin; en el payload de Windows (sin motor/) app/codex/bin", () => {
-  const env = { TRAMA_MOTOR_DIR: path.join(os.tmpdir(), "m") };
-  const motor = path.join(env.TRAMA_MOTOR_DIR, "codex", "bin");
-  const payload = path.join(env.TRAMA_MOTOR_DIR, "app", "codex", "bin");
-  assert.equal(codexShims(env, (f) => f === path.join(motor, "git")), motor);
-  assert.equal(codexShims(env, (f) => f === path.join(payload, "git.mjs")), payload);
-  assert.equal(codexShims(env, () => false), motor);
-  assert.equal(codexShims({ ...env, PA_CODEX_SHIMS: "/otra" }, () => false), "/otra");
+  const env = { TRAMA_MOTOR_DIR: RAIZ_M };
+  const motor = path.join(RAIZ_M, "codex", "bin");
+  assert.equal(codexShims(env, DISCO_MOTOR), motor);
+  assert.equal(codexShims(env, DISCO_PAYLOAD), path.join(RAIZ_M, "app", "codex", "bin"));
+  assert.equal(codexShims(env, enDisco()), motor);
+  assert.equal(codexShims({ ...env, PA_CODEX_SHIMS: "/otra" }, enDisco()), "/otra");
 });
 
 test("dshCorrer y opencodeCorrer: motor/<x>/correr.mjs; en el payload de Windows app/<x>/correr.mjs", () => {
-  const env = { TRAMA_MOTOR_DIR: path.join(os.tmpdir(), "m") };
+  const env = { TRAMA_MOTOR_DIR: RAIZ_M };
   for (const [fn, x, var_] of [[dshCorrer, "dsh", "PA_DSH_CORRER"], [opencodeCorrer, "opencode", "PA_OPENCODE_CORRER"]] as const) {
-    const motor = path.join(env.TRAMA_MOTOR_DIR, x, "correr.mjs");
-    const payload = path.join(env.TRAMA_MOTOR_DIR, "app", x, "correr.mjs");
-    assert.equal(fn(env, (f) => f === motor), motor);
-    assert.equal(fn(env, (f) => f === payload), payload);
-    assert.equal(fn(env, () => false), motor, "sin ninguno, la de motor/ (para el «falta …»)");
-    assert.equal(fn({ ...env, [var_]: "/otro.mjs" }, () => false), "/otro.mjs");
+    const motor = path.join(RAIZ_M, x, "correr.mjs");
+    assert.equal(fn(env, DISCO_MOTOR), motor);
+    assert.equal(fn(env, DISCO_PAYLOAD), path.join(RAIZ_M, "app", x, "correr.mjs"));
+    assert.equal(fn(env, enDisco()), motor, "sin ninguno, la de motor/ (para el «falta …»)");
+    assert.equal(fn({ ...env, [var_]: "/otro.mjs" }, enDisco()), "/otro.mjs");
   }
 });
 

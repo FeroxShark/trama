@@ -2,11 +2,12 @@
 // `<app>/../motor`, que sólo existe en un checkout; en la instalación de escritorio (`~/.local/share/trama/{app,fuente/motor}`)
 // `reparto` "no existía", todo caía a Sonnet, el tablero y los hooks (latido) quedaban mudos.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { avisarFalta, resolverMotor, type OpcionesMotor, type Pa } from "../electron/cli/pa/entorno.ts";
+import { avisarFalta, PIEZAS_MOTOR, piezaMotor, resolverMotor, type OpcionesMotor, type Pa } from "../electron/cli/pa/entorno.ts";
 import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
 
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), "motor-resolver-"));
@@ -189,4 +190,65 @@ test("avisoReparto: el resultado dice que reparto no eligió (lee <id>.reparto-f
   } finally {
     rmSync(raiz, { recursive: true, force: true });
   }
+});
+
+// ---------- los recursos del motor (datos/, opencode/, dsh/, codex/) ----------
+// El bug: en el payload de Windows van adentro de `app\` y se buscaban en la raíz, así que `reparto` no veía aa-foto.json ni go-topes.json.
+
+const REPO = path.join(import.meta.dirname, "..", "..");
+const { COPIAS, HERRAMIENTAS } = createRequire(import.meta.url)(path.join(REPO, "windows", "src", "payload-nativo.js")) as {
+  COPIAS: [string, string, (f: string) => boolean][];
+  HERRAMIENTAS: string[];
+};
+
+/** Lo que `payload-nativo.js` deja del motor en `raiz`, sacado de su lista de copias y de los archivos que hay en `motor/`, con rutas de Windows. */
+function discoPayload(raiz: string): Set<string> {
+  const hay = new Set(HERRAMIENTAS.map((h) => path.win32.join(raiz, "bin", `${h}.cmd`)));
+  for (const [de, a, filtro] of COPIAS.filter(([de]) => de.startsWith("motor/"))) {
+    for (const e of readdirSync(path.join(REPO, de), { withFileTypes: true, recursive: true })) {
+      const rel = path.relative(path.join(REPO, de), path.join(e.parentPath, e.name)).split(path.sep).join("/");
+      if (e.isFile() && filtro(rel)) hay.add(path.win32.join(raiz, a, rel));
+    }
+  }
+  return hay;
+}
+
+test("Windows nativo: todo lo que el CLI le pide al motor está donde payload-nativo.js lo copia", () => {
+  const raiz = "C:\\Users\\f\\AppData\\Local\\trama";
+  const hay = discoPayload(raiz);
+  const existe = (f: string) => hay.has(f);
+  const env = { LOCALAPPDATA: "C:\\Users\\f\\AppData\\Local" };
+  const base = { home: "C:\\Users\\f", plat: "win32" as const, existe };
+  const formas: [string, Record<string, string>, string][] = [
+    ["payload", env, `${raiz}\\app\\dist-electron\\cli\\pa`],
+    ["instalación", env, "C:\\suelta\\app\\dist-electron\\cli\\pa"],
+    ["TRAMA_MOTOR_DIR", { ...env, TRAMA_MOTOR_DIR: raiz }, "C:\\suelta\\app\\dist-electron\\cli\\pa"],
+  ];
+  for (const [via, e, desde] of formas) {
+    const m = resolverMotor(e, { ...base, desde });
+    assert.equal(m.via, via);
+    assert.equal(m.dir, raiz);
+    assert.ok(m.binOk && m.hooksOk, via);
+    for (const p of PIEZAS_MOTOR) {
+      const r = piezaMotor(p, e, { ...base, desde });
+      assert.equal(r, `${raiz}\\app\\${p.replaceAll("/", "\\")}`);
+      assert.ok(existe(r), `${via}: ${p} no está en el payload (COPIAS de windows/src/payload-nativo.js)`);
+    }
+  }
+  for (const p of ["datos/aa-foto.json", "datos/aa-suplemento.json", "opencode/go-topes.json"]) assert.ok((PIEZAS_MOTOR as readonly string[]).includes(p), p);
+});
+
+test("checkout, instalación de Linux y AppImage: los recursos salen de motor/, como siempre", () => {
+  const o = { home: "/home/ana", plat: "linux" as const };
+  const share = "/home/ana/.local/share/trama";
+  const casos: [string, string][] = [
+    ["/src/trama/app", "/src/trama/motor"],
+    [`${share}/app`, `${share}/fuente/motor`],
+    [`${share}/comandos/1.2.3/app`, `${share}/comandos/1.2.3/motor`],
+  ];
+  for (const [app, motor] of casos) {
+    for (const p of PIEZAS_MOTOR) assert.equal(piezaMotor(p, {}, { ...o, desde: cliPa(app), ...disco(motorEn(motor)) }), `${motor}/${p}`);
+  }
+  // forzado, aunque no exista nada: la de motor/, para el «falta …»
+  assert.equal(piezaMotor("dsh/correr.mjs", { TRAMA_MOTOR_DIR: "/no/motor" }, { ...o, ...disco([]) }), "/no/motor/dsh/correr.mjs");
 });
