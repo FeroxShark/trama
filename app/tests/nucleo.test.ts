@@ -95,7 +95,7 @@ for (const informe of [undefined, false] as const) {
       } else {
         assert.deepEqual(llamados.map((l) => l.lectura), [true, true, true, false]);
         for (const lector of llamados.slice(0, 3)) {
-          assert.deepEqual([lector.modelo, lector.effort, lector.cwd], ["claude-sonnet-5-5", "medium", carpeta]);
+          assert.deepEqual([lector.modelo, lector.effort, lector.cwd], ["claude-sonnet-5-6", "medium", carpeta]);
         }
         assert.match(llamados[3].prompt, /## Informe de contexto/);
         assert.match(llamados[3].prompt, /guardar\.ts:42/);
