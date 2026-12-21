@@ -15,7 +15,7 @@ import {
 } from "react";
 import { Check, Copy, FolderOpen, FolderX } from "lucide-react";
 import { copiarConAviso } from "../copiar";
-import { cifrasDe, cifrasDelMensaje, margenNumeros } from "./numeros-lista";
+import { cifrasDe, cifrasDelMensaje, margenNumeros } from "./markdown";
 import { fuente } from "../datos/fuente";
 import {
   resultadoCarpeta,

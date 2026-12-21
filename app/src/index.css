@@ -2799,7 +2799,7 @@ html[data-titulo-nativo] #root::after {
   line-height: 1.65;
 }
 /* El número de una lista vive en su margen, y el hilo recorta lo que se sale: el margen crece con las cifras del número más largo
-   (`--cifras`, la pone `margenNumeros` en hilo/numeros-lista.ts cuando son tres o más), más el punto y el espacio. */
+   (`--cifras`, la pone `margenNumeros` en hilo/markdown.ts cuando son tres o más), más el punto y el espacio. */
 ol[data-cifras][data-cifras] {
   padding-left: max(var(--esp-6), calc((var(--cifras) + 1) * 1ch));
 }

@@ -7,7 +7,7 @@
 // Se actualiza sola cuando el CLI reescribe `vista.json` (un item cargado por voz aparece solo).
 // Iniciar (el ▶ de una tarjeta, el botón del detalle, o marcar varias e "Iniciar N"): muestra a
 // quién va cada tarea y, al enviar, un líder de su proyecto las recibe y pasan a "en curso".
-import { margenNumeros } from "../hilo/numeros-lista";
+import { margenNumeros } from "../hilo/markdown";
 import {
   memo,
   useCallback,

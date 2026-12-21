@@ -5,8 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cifrasDe, cifrasDelMensaje, margenNumeros } from "../src/hilo/numeros-lista.ts";
-import { bloques, carpetaRelativa, esRuta, rutaCarpeta, sueltas, trozos, type Bloque } from "../src/hilo/markdown.ts";
+import { cifrasDe, cifrasDelMensaje, margenNumeros, bloques, carpetaRelativa, esRuta, rutaCarpeta, sueltas, trozos, type Bloque } from "../src/hilo/markdown.ts";
 
 type Tabla = Extract<Bloque, { tipo: "tabla" }>;
 const tabla = (texto: string): Tabla => {

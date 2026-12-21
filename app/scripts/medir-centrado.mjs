@@ -37,6 +37,7 @@ const EXPLICADOS = [
   { sel: /cp-w-btn/, tipo: "texto", porque: "dos columnas de dos pisos (nombre y estado, cifra y barra), cada una al medio de la fila" },
   { sel: /div\.wk-portada/, tipo: "texto", porque: "son dos columnas: el reloj y el título comparten el medio; el segundo renglón de cada una sigue el suyo" },
   { sel: /div\.cel-estado »/, tipo: "ícono", porque: "el ícono va al medio de la tarjeta; arriba hay una pastilla, más alta que su letra" },
+  { sel: /cu-tarjetas » div|tarjetas-img » div/, tipo: "alto", porque: "sólo a veces, con la foto sacada a mitad de una carga (un cupo o una miniatura que todavía no llegó)" },
   { sel: /footer\.pie/, tipo: "fila", porque: "el botón de Privado lleva un renglón más («te espera»); los íconos quedan a la misma altura" },
   { sel: /span\.dw/, tipo: "ícono", porque: "con el motivo de la cola (tercer renglón) el ícono sigue flanqueando los dos primeros" },
   { sel: /ms-resumen » section|cal-wlista » li|div\.conv » div\.sis|ol » li\.wk-li/, tipo: "alto", porque: "filas con más contenido (otro renglón, una barra, el nudo de un pensamiento)" },

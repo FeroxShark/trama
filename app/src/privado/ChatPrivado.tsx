@@ -1,9 +1,8 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
-import { cifrasDe, margenNumeros } from "../hilo/numeros-lista";
 import { ArrowUp, Clock, FastForward, Mic, Paperclip, Pause, Square, TriangleAlert } from "lucide-react";
 import type { Comando } from "../../electron/lider-arma.ts";
 import { aWav, empezar, ErrorDictado, MINIMO_S, soporte, TOPE_S, type Grabacion } from "../hilo/dictado.ts";
-import { bloques, trozos, type Bloque } from "../hilo/markdown.ts";
+import { bloques, trozos, type Bloque, cifrasDe, margenNumeros } from "../hilo/markdown.ts";
 import { t } from "../i18n/index.ts";
 import { ActividadEnVivo, CargandoModelo, PensamientoPrivado } from "./ActividadPrivada.tsx";
 import { AdjuntosCaja, AdjuntosMensaje } from "./AdjuntosPrivado.tsx";
