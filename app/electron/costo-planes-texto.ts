@@ -7,7 +7,7 @@ export const URL_PRIORS = "https://mypriors.com";
 export const RUTA_PRIORS = "/api/plan-prices";
 
 /** Un plan de un modelo: la parte del precio de API que paga el suscriptor y qué tan firme es el dato (`preliminary`, `assumed`, `low`…). */
-export type RatioPlan = { ratio: number; confianza: string | null };
+export type RatioPlan = { ratio: number; confianza: string | null; /** Priors lo marca como estimado: todavía no se midió en ese plan. */ preliminar?: true };
 export type ModeloPriors = { id: string; lab: string; aa: string[]; planes: Record<string, RatioPlan> };
 export type LabPriors = { id: string; nombre: string; planes: string[] };
 /** Lo que se guarda en la caché y viaja a la ventana: sólo lo que se usa (sin notas, créditos ni enlaces de la fuente). */
@@ -59,14 +59,16 @@ export function validarPriors(raw: unknown): DatosPriors | null {
         const d = obj(v);
         const nombre = texto(plan);
         if (!d || !nombre || !ratioValido(d.ratio)) continue;
-        planes[nombre] = { ratio: d.ratio, confianza: obj(d.preliminary) ? "preliminary" : confianzaDe(d.confidence) };
+        const confianza = obj(d.preliminary) ? "preliminary" : confianzaDe(d.confidence);
+        // Una caché de antes no trae el campo: ahí la marca es la confianza `preliminary`.
+        planes[nombre] = { ratio: d.ratio, confianza, ...(confianza === "preliminary" ? { preliminar: true as const } : {}) };
       }
     // El plan de referencia del modelo (`plan`, `ratio`, `confidence`): a veces trae una aclaración entre paréntesis («… (assumed same as Flash)»).
     const ref = texto(x.plan);
     if (ref && ratioValido(x.ratio)) {
       const base = ref.replace(/\s*\(.*\)\s*$/, "").trim();
       const supuesto = base !== ref && /assumed/i.test(ref);
-      if (!planes[base]) planes[base] = { ratio: x.ratio, confianza: supuesto ? "assumed" : confianzaDe(x.confidence) };
+      if (!planes[base]) planes[base] = { ratio: x.ratio, confianza: supuesto ? "assumed" : confianzaDe(x.confidence), ...(obj(x.preliminary) ? { preliminar: true as const } : {}) };
     }
     if (Object.keys(planes).length) modelos.push({ id, lab, aa, planes });
   }

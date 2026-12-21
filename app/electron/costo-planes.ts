@@ -41,7 +41,7 @@ function validarPriorsCache(d: unknown): DatosPriors | null {
   return validarPriors({
     generatedAt: x.fecha,
     labs: x.labs.map((l) => ({ id: l?.id, name: l?.nombre, plans: Array.isArray(l?.planes) ? l.planes.map((p) => ({ plan: p })) : [] })),
-    models: x.modelos.map((m) => ({ id: m?.id, lab: m?.lab, aa: m?.aa, plans: Object.fromEntries(Object.entries(m?.planes ?? {}).map(([k, v]) => [k, { ratio: v?.ratio, confidence: v?.confianza ?? undefined }])) })),
+    models: x.modelos.map((m) => ({ id: m?.id, lab: m?.lab, aa: m?.aa, plans: Object.fromEntries(Object.entries(m?.planes ?? {}).map(([k, v]) => [k, { ratio: v?.ratio, confidence: v?.confianza ?? undefined, ...(v?.preliminar ? { preliminary: {} } : {}) }])) })),
   });
 }
 

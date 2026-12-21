@@ -209,6 +209,7 @@ export const CANALES = [
   ["descubrir:instalar", "invoke"],
   ["reparto:tabla", "invoke"],
   ["planes:leer", "invoke"],
+  ["curva:leer", "invoke"],
   ["aa:estado", "invoke"],
   ["aa:refrescar", "invoke"],
   ["opencode:estado", "invoke"],

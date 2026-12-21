@@ -1,0 +1,220 @@
+/* Ajustes > Modelos > «Qué modelo conviene» (CurvaModelos.tsx). Sin cajas propias: vive dentro de la tarjeta de la sección. */
+.aj-raiz .curva {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-5);
+  scroll-margin-top: var(--esp-4);
+}
+.aj-raiz .curva-cab > .pn-sub-h {
+  margin: 0 0 var(--esp-1);
+}
+.curva-sub,
+.curva-aviso,
+.curva-pie {
+  margin: 0;
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+}
+.curva-sub {
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+.curva-aviso {
+  color: var(--decision-texto);
+}
+.curva-controles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+.curva-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+}
+.curva-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5) var(--esp-4);
+  padding: 0;
+  list-style: none;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+.curva-leyenda li,
+.curva-emp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.curva-muestra {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  overflow: visible;
+}
+.curva-muestra-linea {
+  width: 1em;
+  height: 2px;
+  background: var(--texto);
+}
+.curva-muestra-hueca {
+  fill: none;
+  stroke: var(--texto-4);
+  stroke-width: 1.75;
+}
+
+.curva-forma[data-grupo="anthropic"] {
+  --curva-color: var(--curva-anthropic);
+}
+.curva-forma[data-grupo="google"] {
+  --curva-color: var(--curva-google);
+}
+.curva-forma[data-grupo="openai"] {
+  --curva-color: var(--curva-openai);
+}
+.curva-forma[data-grupo="otras"] {
+  --curva-color: var(--curva-otras);
+}
+.curva-forma {
+  fill: var(--curva-color);
+}
+.curva-forma[data-hueco] > :not(.curva-foco) {
+  fill: var(--capa-card);
+  stroke: var(--curva-color);
+  stroke-width: 1.5;
+}
+
+.curva-lienzo {
+  min-width: 0;
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.curva-plano {
+  position: relative;
+}
+.curva-svg {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.curva-ejes line {
+  stroke: var(--borde-2);
+  stroke-width: 1;
+}
+.curva-ejes text {
+  fill: var(--texto-4);
+}
+.curva-linea {
+  fill: none;
+  stroke: var(--texto);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.curva-punto {
+  outline: none;
+}
+.curva-punto:not([data-fuerte]) {
+  opacity: 0.6;
+}
+.curva-punto[data-fuerte] > :not(.curva-foco) {
+  paint-order: stroke;
+  stroke: var(--capa-card);
+  stroke-width: 3;
+}
+.curva-punto[data-fuerte][data-hueco] > :not(.curva-foco) {
+  paint-order: normal;
+  stroke: var(--curva-color);
+  stroke-width: 2;
+}
+.curva-punto > .curva-foco {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+}
+.curva-punto:focus-visible {
+  opacity: 1;
+}
+.curva-punto:focus-visible > .curva-foco {
+  stroke: var(--acento);
+}
+.curva-rotulos text {
+  fill: var(--texto);
+  paint-order: stroke;
+  stroke: var(--capa-card);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.curva-rot-m {
+  font-weight: 600;
+}
+.curva-rot-e {
+  fill: var(--texto-4);
+}
+.curva-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--r-sm);
+  background: var(--sup-2);
+  box-shadow: var(--popover-sombra);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  line-height: 1.35;
+  pointer-events: none;
+}
+.curva-tip strong {
+  color: var(--texto);
+  font-weight: 600;
+}
+.curva-tip-e {
+  color: var(--texto-4);
+}
+
+.curva-tabla {
+  max-height: 26rem;
+  overflow: auto;
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.curva-tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.curva-tabla th,
+.curva-tabla td {
+  padding: var(--esp-1-5) var(--esp-2);
+  border-bottom: 1px solid var(--borde-1);
+  text-align: left;
+  white-space: nowrap;
+}
+.curva-tabla thead th {
+  position: sticky;
+  top: 0;
+  background: var(--capa-card);
+  color: var(--texto-4);
+  font-weight: 500;
+}
+.curva-tabla tbody th {
+  font-weight: 400;
+}
+.curva-tabla tr[data-conviene] th {
+  font-weight: 600;
+}
+.curva-tabla [data-num] {
+  text-align: right;
+}
+.curva-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-3);
+}

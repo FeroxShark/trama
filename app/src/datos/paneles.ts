@@ -32,6 +32,8 @@ import type { NombreClave } from "../../electron/claves";
 import type { EstadoOpencodeUi } from "../../electron/opencode-ajustes";
 import type { VistaPlanGo } from "../../electron/opencode-go";
 import type { VistaPlanes } from "../../electron/costo-planes-texto";
+import type { VistaCurva } from "../../electron/curva-modelos";
+import { VISTA_CURVA } from "./fixtures-curva";
 import type { EstadoNim, PruebaNim } from "../../electron/nvidia-nim";
 import type { TablaReparto } from "../../electron/reparto-tabla";
 import type { EstadoAA, ResultadoAA } from "../../electron/artificial-analysis";
@@ -227,6 +229,8 @@ export interface FuentePaneles {
   repartoTabla(): Promise<TablaReparto | null>;
   /** Datos de planes de Priors, el plan de Claude detectado y si hay `agy`; nunca rechaza por la red (sin datos: `datos: null`). */
   planes(): Promise<VistaPlanes>;
+  /** Lo de «Qué modelo conviene»: Artificial Analysis (caché o foto) y la vista de planes; rechaza si no se pudo leer. */
+  curva(): Promise<VistaCurva>;
   /** La caché de Artificial Analysis se actualizó de fondo: conviene volver a pedir la tabla. */
   alTablaNueva(fn: () => void): () => void;
   /** Artificial Analysis: si hay key y de cuándo es la caché (la key se guarda con `claveDsh`). */
@@ -557,6 +561,12 @@ const fija: FuentePaneles = {
     await espera(60);
     // `mdl-wk-sin-planes`: Priors no contestó y no hay caché (todo con la estimación de siempre).
     return { datos: MODO.variante === "mdl-wk-sin-planes" ? null : PLANES_PRIORS, claude: "Claude Max 5x", agy: true };
+  },
+  async curva() {
+    await espera(60);
+    // `mdl-curva-vacio`: sin caché de AA ni foto; `mdl-curva-viejo`: hace 4 días que no se actualiza.
+    if (MODO.variante === "mdl-curva-vacio") return { aa: null, planes: { datos: null, claude: null, agy: false } };
+    return VISTA_CURVA(Date.now() - (MODO.variante === "mdl-curva-viejo" ? 4 * 24 : 2) * 3_600_000);
   },
   async repartoTabla() {
     // `mdl-wk-cargando`: la tabla no llega nunca (se ve su esqueleto con el resto del panel ya a la vista).
@@ -1007,6 +1017,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async repartoTabla() {
     return (await m.paneles.repartoTabla().catch(fallar)) as TablaReparto | null;
+  },
+  async curva() {
+    return (await m.paneles.curva().catch(fallar)) as VistaCurva;
   },
   async planes() {
     return (await m.paneles.planes().catch(() => ({ datos: null, claude: null, agy: false }))) as VistaPlanes;

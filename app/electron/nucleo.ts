@@ -113,6 +113,7 @@ import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
 import { guardarPlanOpencode, mantenerTopesGo, planOpencode, vistaPlanGo } from "./opencode-go.ts";
+import { vistaCurva } from "./curva-datos.ts";
 import { refrescarPlanes, vistaPlanes } from "./costo-planes.ts";
 import { fijarPlanDia, leerPlanDia } from "./plan-dia.ts";
 import { guardarClave, leerClaves } from "./claves.ts";
@@ -2371,6 +2372,8 @@ export function armarNucleo() {
   // `subscriptionType` y `rateLimitTier`). Aislado (pruebas, capturas) no sale a la red salvo con PRIORS_URL; si falla, caché o nada.
   const sinRedPlanes = () => (process.env.HILOS_PRUEBA === "1" || process.env.HILOS_CAPTURA === "1" || process.env.HILOS_BENCH === "1") && !process.env.PRIORS_URL;
   manejar("planes:leer", () => vistaPlanes({ sinRed: sinRedPlanes() }));
+  // «Qué modelo conviene»: sólo lee cachés (o la foto de AA); se repinta con el mismo `reparto:tablaNueva`.
+  manejar("curva:leer", () => vistaCurva());
   // Igual que AA: al arrancar y cada hora se refresca de fondo (la caché vale 6 h); si se bajó algo nuevo, Ajustes abierto se repinta.
   const alDiaPlanes = async () => {
     if (sinRedPlanes()) return;

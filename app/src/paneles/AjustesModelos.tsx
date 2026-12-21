@@ -31,6 +31,7 @@ import { AjustesOpencode } from "./AjustesOpencode";
 import { AjustesConectores } from "./AjustesConectores";
 import { AjustesPrecios } from "./AjustesPrecios";
 import { ModelosParaWorkers } from "./AjustesWorkers";
+import { CurvaModelos } from "./CurvaModelos";
 import { PlanesSuscripcion } from "./AjustesPlanes";
 import type { VistaPlanes } from "../../electron/costo-planes-texto";
 import { AutocompactFilas } from "./AjustesAutocompact";
@@ -317,8 +318,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   useEffect(() => {
     if (!visible || !ES_CAPTURA) return;
     // Captura: `mdl-agregar` deja a la vista los locales y su panel; el resto, la cabecera de la sección.
-    const mira = sec.current?.querySelector(VARIANTE === "mdl-agregar" ? ".mdl-panel" : VARIANTE === "mdl-bajando" || VARIANTE === "mdl-sinollama" || VARIANTE === "mdl-apagado" ? ".mdl-ollama" : VARIANTE.startsWith("mdl-wk") ? ".mdl-wk" : VARIANTE === "mdl-sugeridos" ? ".ol-sug" : VARIANTE === "mdl-servidores" || VARIANTE === "mdl-prender" || VARIANTE === "mdl-win" || VARIANTE === "mdl-guias" ? ".lc" : VARIANTE === "mdl-tope" ? ".mdl-cruce" : VARIANTE === "mdl-compactar" ? ".mdl-compactar" : "x:not(x)");
-    if (mira) mira.scrollIntoView({ block: "center" });
+    const mira = sec.current?.querySelector(VARIANTE === "mdl-agregar" ? ".mdl-panel" : VARIANTE === "mdl-bajando" || VARIANTE === "mdl-sinollama" || VARIANTE === "mdl-apagado" ? ".mdl-ollama" : VARIANTE.startsWith("mdl-wk") ? ".mdl-wk" : VARIANTE.startsWith("mdl-curva") ? ".curva" : VARIANTE === "mdl-sugeridos" ? ".ol-sug" : VARIANTE === "mdl-servidores" || VARIANTE === "mdl-prender" || VARIANTE === "mdl-win" || VARIANTE === "mdl-guias" ? ".lc" : VARIANTE === "mdl-tope" ? ".mdl-cruce" : VARIANTE === "mdl-compactar" ? ".mdl-compactar" : "x:not(x)");
+    if (mira) mira.scrollIntoView({ block: VARIANTE.startsWith("mdl-curva") ? "start" : "center" });
     else sec.current?.scrollIntoView({ block: "start" });
     // La tabla de workers carga después y empuja lo de abajo: «Contexto antes de compactar» se vuelve a centrar cuando ya está.
     if (VARIANTE !== "mdl-compactar") return;
@@ -554,6 +555,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             </>
           )}
 
+          <CurvaModelos b={b} />
           <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
 
           <Dato nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">

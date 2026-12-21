@@ -231,6 +231,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "descubrir:instalar": "local",
   "reparto:tabla": "local",
   "planes:leer": "local",
+  "curva:leer": "local",
   "aa:estado": "local",
   "aa:refrescar": "local",
   "opencode:estado": "local",

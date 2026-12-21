@@ -284,6 +284,7 @@ const puente = {
     instalarDescubrir: (id: string, huella?: string): Promise<unknown> => invocar("descubrir:instalar", id, huella),
     repartoTabla: (): Promise<unknown> => invocar("reparto:tabla"),
     planes: (): Promise<unknown> => invocar("planes:leer"),
+    curva: (): Promise<unknown> => invocar("curva:leer"),
     estadoAA: (): Promise<unknown> => invocar("aa:estado"),
     refrescarAA: (): Promise<unknown> => invocar("aa:refrescar"),
     estadoOpencode: (): Promise<unknown> => invocar("opencode:estado"),

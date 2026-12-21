@@ -365,3 +365,18 @@
   --turno-guia: color-mix(in srgb, var(--acento) 62%, var(--contorno-isla));
   --turno-mesa: color-mix(in srgb, var(--vidrio) 93%, var(--acento));
 }
+
+/* --- «Qué modelo conviene» (src/paneles/curva.css): un color por empresa, siempre junto a su forma (círculo, cuadrado, rombo, triángulo).
+   El tema claro los oscurece para que se lean sobre blanco. --- */
+:root {
+  --curva-anthropic: #e76624;
+  --curva-google: #338ced;
+  --curva-openai: #00a888;
+  --curva-otras: #8b8b96;
+}
+:root[data-tema="claro"] {
+  --curva-anthropic: #bf4d0c;
+  --curva-google: #1668c9;
+  --curva-openai: #007a62;
+  --curva-otras: #62626e;
+}
