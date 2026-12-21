@@ -46,6 +46,7 @@ import { crearPasos } from "./pasos-worker.ts";
 import { crearArranque } from "./arranque.ts";
 import { fijarAlmacenAgy, resolverBinario, resolverClaude } from "./binario.ts";
 import { crearHistorial } from "./historial.ts";
+import { refrescarUsoSkills } from "./skills-lider.ts";
 import { crearIndiceClaudeCode, sidsDePa, vistaConvs } from "./claude-code.ts";
 import { armarHistorial, borrarDelHistorial, crearRegistroCierres, papeleraArchivoReal, rutaDeHistorial } from "./historial-chats.ts";
 import { cuentasClaude } from "./uso-cuentas.ts";
@@ -416,6 +417,16 @@ const pasos = crearPasos({
  * como mucho una vez por hora. Con fixtures, bench o captura no corre (`HILOS_HISTORIAL=0` lo apaga).
  */
 const historial = crearHistorial({ proyectos: TRANSCRIPTS, paState: PA_STATE, carpeta: path.join(ESTADO, "historial") });
+/** Qué skills usan los líderes (skills-lider.ts): se rehace una vez por día, un rato después de que hubo movimiento (que la app termine de arrancar). */
+let relojUsoSkills: NodeJS.Timeout | null = null;
+const pedirUsoSkills = () => {
+  if (relojUsoSkills) return;
+  relojUsoSkills = setTimeout(() => {
+    relojUsoSkills = null;
+    void refrescarUsoSkills(historial, ESTADO).catch(silencio("skills-uso"));
+  }, 60_000);
+  relojUsoSkills.unref();
+};
 /** Las carpetas `projects` de Claude (la de Trama, la de siempre y las de otras cuentas): donde viven los transcripts. */
 const raicesTranscripts = () => [TRANSCRIPTS, path.join(os.homedir(), ".claude", "projects"), ...cuentasClaude().map((c) => path.join(c.dir, "projects"))];
 /** Las conversaciones de Claude Code que no son de Trama (claude-code.ts): índice cacheado por mtime en `$HILOS_STATE/claude-code.json`. */
@@ -1999,7 +2010,10 @@ export function armarNucleo() {
         .catch(silencio("avisos"));
     }
     consumo.repasar();
-    if (!sinHistorial) historial.pedir();
+    if (!sinHistorial) {
+      historial.pedir();
+      pedirUsoSkills();
+    }
     // Terminó un worker (o la lectura): main.ts mira si ya puede relanzarse.
     cambioLider();
     if (respaldo) clearTimeout(respaldo);

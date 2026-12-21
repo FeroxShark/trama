@@ -77,6 +77,7 @@ import { barrerEtiqueta, nuevaEtiqueta, VARIABLE } from "./huerfanos.js";
 import { arranqueDe } from "./local.js";
 import { armarContexto, prefacioDsh, prefacioGemini } from "./contexto-local.ts";
 import { settingsLider } from "./apagados.ts";
+import { skillsDeLider } from "./skills-lider.ts";
 import { carpetaHooksCierre, carpetaHooksNota, cierreRegistradoEn, settingsCierreCupo } from "./cierre-cupo-texto.ts";
 import { conClaves } from "./claves.ts";
 import { anotarTramaEnAgy, anotarTramaEnClaude, anotarTramaEnCodex, archivoMcpClaudeSync, servidorTramaApp, tramaParaAcp } from "./mcp.ts";
@@ -769,7 +770,16 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   // El apagado global de Trama (skills, MCP, herramientas y memoria que no se cargan) va adentro del mismo `--settings`: con dos,
   // Claude Code se queda sólo con el último y lo apagado se volvía a cargar en cada líder.
   try {
-    if (clase === "claude" && !local && !extra.ollama) cierreCupo = settingsLider(cierreCupo);
+    if (clase === "claude" && !local && !extra.ollama) {
+      // Las skills que casi no se usan, sólo por su nombre. La elección queda en el chat: sus vueltas llevan siempre la misma.
+      const config = cuenta?.dir ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude");
+      const skills = skillsDeLider({ fijadas: g.skillsNombre, estado: ESTADO, ajustes: [config, path.join(base.cwd, ".claude")] });
+      if (skills.fijar && !g.skillsNombre) {
+        g.skillsNombre = skills.fijar;
+        void guardar();
+      }
+      cierreCupo = settingsLider(cierreCupo, undefined, skills.soloNombre);
+    }
   } catch (e) {
     silencio("apagados-lanzar")(e);
   }

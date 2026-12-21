@@ -1,0 +1,162 @@
+// Qué skills carga cada worker según su tipo (electron/cli/pa/skills-worker.ts): el inventario, lo que se nombra en el pedido y el
+// `--settings` y el argv que salen para cada uno.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { prologo } from "../electron/cli/pa/entorno.ts";
+import { argsCierre, armarLanzamiento, escribirHilo, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { descripcionDe, INCLUIDAS_DISENO, INCLUIDAS_SIN_USO, inventarioSkills, skillsNombradas } from "../electron/cli/pa/skills-worker.ts";
+import { presetsFabrica } from "../electron/presets-tipos.ts";
+import { configTrama } from "../electron/rutas.ts";
+
+const escribir = (f: string, t: string) => {
+  mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(f, t);
+};
+const skill = (dir: string, d: string) => escribir(path.join(dir, "SKILL.md"), `---\nname: x\ndescription: ${d}\n---\n\n# X\n`);
+
+/** Una máquina de mentira: skills propias, un comando, sincronizadas de claude.ai, cuatro plugins y un repo con la suya. */
+function armar(t: TestContext) {
+  const raiz = mkdtempSync(path.join(os.tmpdir(), "skills-worker-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const claude = path.join(raiz, "claude");
+  const repo = path.join(raiz, "repo");
+  const env: Record<string, string> = { HOME: raiz, USERPROFILE: raiz, LOCALAPPDATA: path.join(raiz, "local"), PA_STATE: path.join(raiz, "estado"), CLAUDE_CONFIG_DIR: claude };
+  const s = path.join(claude, "skills");
+  skill(path.join(s, "ui-ux-pro-max"), '"UI/UX design intelligence"');
+  skill(path.join(s, "salto"), ">-\n  Find every layout\n  shift in an app");
+  skill(path.join(s, "pulido-raro"), "Una que sólo exige la persona en sus reglas");
+  skill(path.join(s, "facturas"), "Armar facturas del mes");
+  escribir(path.join(claude, "commands", "equipo", "nota.md"), "---\ndescription: Anotar algo\n---\n");
+  skill(path.join(s, "synced", "cuenta", "pdf"), "Todo con PDF");
+  skill(path.join(s, "synced", "cuenta", "salto"), "layout, repetida");
+  escribir(path.join(claude, "CLAUDE.md"), "- Todo lo visual: usar la skill `pulido-raro`.\n");
+  const plugin = (dir: string, nombre: string, sk: string, d: string) => {
+    escribir(path.join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: nombre }));
+    skill(path.join(dir, "skills", sk), d);
+  };
+  const cache = path.join(claude, "plugins", "cache");
+  plugin(path.join(cache, "notas"), "Notas", "crear", "Crear una nota");
+  plugin(path.join(cache, "guardia"), "guardia", "mirar", "Mirar el tablero");
+  escribir(path.join(cache, "guardia", "hooks", "hooks.json"), "{}");
+  plugin(path.join(cache, "viejo"), "viejo", "nada", "Apagado por la persona");
+  plugin(path.join(claude, "plugins", "synced", "cuenta", "design"), "design", "critica", "Structured design feedback");
+  escribir(
+    path.join(claude, "plugins", "installed_plugins.json"),
+    JSON.stringify({ plugins: Object.fromEntries(["notas", "guardia", "viejo"].map((n) => [`${n}@m`, [{ scope: "user", installPath: path.join(cache, n) }]])) }),
+  );
+  escribir(path.join(claude, "settings.json"), JSON.stringify({ enabledPlugins: { "notas@m": true, "guardia@m": true, "viejo@m": false } }));
+  skill(path.join(repo, ".claude", "skills", "del-repo"), "La del proyecto");
+  const pa = prologo([], env, { out: () => {}, err: () => {} });
+  const cfg = configTrama(pa.env, pa.home, pa.plat);
+  mkdirSync(cfg, { recursive: true });
+  const corrida = (o: Partial<Corrida> = {}): Corrida => ({
+    proyecto: "demo", slug: "demo", ts: "1", ruta: repo, rutaTrabajo: repo, rama: "", base: "", origen: "", puesto: "",
+    leer: false, usaWorktree: false, tengoLock: false, modelo: "claude-sonnet-5-5", esfuerzo: "", cuenta: "claude", tarea: "x", tareaJefe: "x",
+    lanzo: "jefe", sid: "sesion", resume: false, conMcp: false, maxTurns: "", maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: false, ...o,
+  });
+  const lanzar = (o: Partial<Corrida>) => {
+    const l = armarLanzamiento(pa, corrida(o));
+    const s = JSON.parse(l.settings) as { skillOverrides?: Record<string, string>; enabledPlugins: Record<string, boolean> };
+    return { l, texto: l.settings, over: s.skillOverrides ?? {}, plugins: s.enabledPlugins, sinSkills: l.args.includes("--disable-slash-commands") };
+  };
+  return { raiz, claude, repo, pa, cfg, corrida, lanzar };
+}
+
+test("inventario: propias, comandos, sincronizadas, plugins habilitados y las del repo", (t) => {
+  const { claude, repo } = armar(t);
+  const inv = inventarioSkills(claude, repo);
+  assert.deepEqual(inv.skills.map((s) => s.clave), [
+    "facturas", "pulido-raro", "salto", "ui-ux-pro-max", "equipo:nota", "anthropic-skills:pdf", "anthropic-skills:salto", "guardia:mirar", "Notas:crear", "design:critica", "del-repo",
+  ]);
+  assert.deepEqual(inv.plugins, [{ id: "guardia@m", solo: false }, { id: "notas@m", solo: true }, { id: "design@synced", solo: true }]);
+  assert.equal(descripcionDe("---\r\ndescription: >-\r\n  una\r\n  dos\r\nname: x\r\n---\r\n"), "una dos");
+  assert.deepEqual(inventarioSkills(path.join(claude, "no-existe")), { skills: [], plugins: [] });
+});
+
+test("frontend y diseno: las de diseño (fábrica, reglas de la persona, por descripción) y nada más", (t) => {
+  const { lanzar } = armar(t);
+  for (const tipo of ["frontend", "diseno"]) {
+    const { over, plugins, sinSkills } = lanzar({ tipo });
+    assert.equal(sinSkills, false, tipo);
+    for (const n of ["ui-ux-pro-max", "salto", "pulido-raro", "del-repo", ...INCLUIDAS_DISENO]) assert.equal(over[n], undefined, `${tipo}: ${n} queda`);
+    for (const n of ["facturas", "equipo:nota", "anthropic-skills:pdf", "anthropic-skills:salto", ...INCLUIDAS_SIN_USO]) assert.equal(over[n], "off", `${tipo}: ${n} no va`);
+    assert.equal(plugins["notas@m"], false, "un plugin que sólo trae skills que no usa");
+    assert.equal(plugins["guardia@m"], undefined, "uno con hooks no se apaga");
+    assert.equal(plugins["design@synced"], undefined, "el de diseño queda");
+  }
+});
+
+test("los demás tipos no cargan ninguna y su settings queda como estaba", (t) => {
+  const { lanzar } = armar(t);
+  for (const tipo of ["mecanico", "lectura", "codigo-acotado", "codigo-multi", "debug", "final", undefined]) {
+    for (const leer of [false, true]) {
+      const { over, plugins, sinSkills, l } = lanzar({ tipo, leer });
+      assert.equal(sinSkills, true, String(tipo));
+      assert.deepEqual(over, {});
+      assert.deepEqual(plugins, { "caveman@caveman": false });
+      assert.ok(l.args.includes("--strict-mcp-config"), "sin MCP");
+      if (leer) assert.ok(!l.args[l.args.indexOf("--tools") + 1]!.split(",").includes("Skill"));
+    }
+  }
+});
+
+test("una skill nombrada en el pedido va siempre, sola, y con la herramienta Skill también al leer", (t) => {
+  const { lanzar } = armar(t);
+  const a = lanzar({ tipo: "codigo-acotado", tareaJefe: "Armá el resumen con la skill facturas." });
+  assert.equal(a.sinSkills, false);
+  assert.equal(a.over.facturas, undefined);
+  for (const n of ["ui-ux-pro-max", "salto", "dataviz", "run"]) assert.equal(a.over[n], "off", n);
+  assert.equal(a.plugins["design@synced"], false);
+  const b = lanzar({ tipo: "lectura", leer: true, tareaJefe: "usá `Notas:crear`" });
+  assert.equal(b.plugins["notas@m"], undefined, "su plugin queda prendido");
+  assert.ok(b.l.args[b.l.args.indexOf("--tools") + 1]!.split(",").includes("Skill"));
+  assert.equal(lanzar({ tipo: "frontend", tareaJefe: "y la skill `facturas`" }).over.facturas, undefined);
+});
+
+test("skillsNombradas: un nombre compuesto alcanza; una palabra común tiene que ir como skill", () => {
+  const claves = ["ui-ux-pro-max", "run", "docs", "diseno", "plug:cosa-rara", "stageshow", "otro:stageshow"];
+  assert.deepEqual(skillsNombradas("corré npm run test, mirá docs/ y `diseno`; en /home/x/run/ no", claves), []);
+  assert.deepEqual(skillsNombradas("no-ui-ux-pro-max-2", claves), []);
+  assert.deepEqual(skillsNombradas("ver ui-ux-pro-max y cosa-rara", claves), ["plug:cosa-rara", "ui-ux-pro-max"]);
+  for (const x of ["usá /run ahora", "la skill run", "skills: `docs` y «run»", "~/.claude/skills/run/SKILL.md", "con la `run` skill"]) assert.ok(skillsNombradas(x, claves).includes("run"), x);
+  assert.deepEqual(skillsNombradas("la skill stageshow", claves), ["stageshow"], "la propia tapa a la del plugin");
+});
+
+test("al retomar: el .hilo guarda las nombradas y la vuelta manda exactamente lo mismo", (t) => {
+  const { raiz, lanzar, corrida, pa } = armar(t);
+  const uno = lanzar({ tipo: "debug", tareaJefe: "con la skill facturas" });
+  mkdirSync(uno.l.dir, { recursive: true });
+  escribirHilo(uno.l);
+  assert.match(readFileSync(path.join(uno.l.dir, "1.hilo"), "utf8"), /^skills=facturas$/m);
+  const dos = lanzar({ tipo: "debug", tareaJefe: "seguí", resume: true, skills: ["facturas"] });
+  assert.equal(dos.texto, uno.texto);
+  assert.equal(dos.sinSkills, false);
+  assert.ok(!argsCierre(pa, corrida({ tipo: "debug", skills: ["facturas"] }), { contrato: "c", settings: "{}", nombre: "n", sid: "s" }).includes("--disable-slash-commands"), "el auto-cierre también");
+  assert.equal(lanzar({ tipo: "frontend" }).texto, lanzar({ tipo: "frontend" }).texto);
+  const sin = lanzar({ ts: "2", tipo: "debug" });
+  escribirHilo(sin.l);
+  assert.doesNotMatch(readFileSync(path.join(sin.l.dir, "2.hilo"), "utf8"), /^skills=/m);
+  assert.ok(raiz);
+});
+
+test("lo apagado en Trama sigue apagado y un preset pedido manda", (t) => {
+  const { lanzar, cfg } = armar(t);
+  escribir(path.join(cfg, "apagados.json"), JSON.stringify({ skills: ["salto"] }));
+  escribir(path.join(cfg, "apagados-claude.json"), JSON.stringify({ skillOverrides: { salto: "off" } }));
+  assert.equal(lanzar({ tipo: "frontend", tareaJefe: "la skill salto" }).over.salto, "off");
+  assert.deepEqual(lanzar({ tipo: "frontend", preset: "todo" }).over, { salto: "off" });
+  const p = presetsFabrica();
+  p.presets.mio = { modo: "solo", skills: ["facturas"] };
+  escribir(path.join(cfg, "presets.json"), JSON.stringify(p));
+  const mio = lanzar({ tipo: "frontend", preset: "mio" });
+  assert.equal(mio.over.facturas, undefined);
+  assert.equal(mio.over["ui-ux-pro-max"], "off");
+  assert.equal(mio.over["anthropic-skills:pdf"], "off");
+  assert.equal(lanzar({ tipo: "frontend" }).over["pulido-raro"], undefined, "el preset de fábrica no saca las que exigen las reglas");
+  p.por_tipo.frontend = "mio";
+  escribir(path.join(cfg, "presets.json"), JSON.stringify(p));
+  assert.equal(lanzar({ tipo: "frontend" }).over["pulido-raro"], "off", "uno que eligió la persona, sí");
+});

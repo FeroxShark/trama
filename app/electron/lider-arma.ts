@@ -13,6 +13,7 @@ import { cwdSeguro } from "./rutas.ts";
 import { BASE64_MAX, contenidoUsuario, imagenesDeContenido, type Imagen } from "./imagenes.ts";
 import { HERRAMIENTA_PREGUNTAS, preguntasDe, type Pregunta } from "./preguntas.ts";
 import { ajustesExtras, argvFast, ultracodeEnVigor } from "./esfuerzo-extras.ts";
+import { nombresSkills } from "./skills-lider.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -1026,6 +1027,8 @@ export type Guardado = {
   fast?: boolean;
   /** Lo abrió el MCP de Trama: en `default` se relanza en `auto`. Se borra cuando alguien le cambia el modo. */
   permisoAuto?: true;
+  /** Las skills que casi no se usaban cuando se lanzó por primera vez (skills-lider.ts): van en «sólo nombre» en todas sus vueltas. */
+  skillsNombre?: string[];
   /** Al retomar con `--resume` salió «No conversation found» y la conversación está con otra cuenta: su id (`claude`, la de siempre). Lo borra el cambio de cuenta o un arranque bueno. */
   otraCuenta?: string;
   /** La cuenta de Claude que tenía antes del último cambio que hizo la persona (id; `claude`, la de siempre): el aviso de razonamiento de otra cuenta ofrece volver a ella. */
@@ -1113,6 +1116,7 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(l.ultracode === true ? { ultracode: true } : {}),
         ...(l.fast === true ? { fast: true } : {}),
         ...(l.permisoAuto === true ? { permisoAuto: true as const } : {}),
+        ...(Array.isArray(l.skillsNombre) ? { skillsNombre: nombresSkills(l.skillsNombre) } : {}),
         ...(Number(l.retomado) > 0 ? { retomado: Number(l.retomado) } : {}),
         ...(Number(l.murio) > 0 ? { murio: Number(l.murio) } : {}),
         ...(typeof l.motivo === "string" && l.motivo ? { motivo: l.motivo.slice(0, 300) } : {}),

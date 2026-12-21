@@ -5,7 +5,7 @@
 // al `--settings` de cada worker y `settingsLider` al de cada líder (junto con sus hooks: Claude Code usa sólo el último `--settings`). Sin nada apagado no hay archivo y todo
 // queda como siempre. Nunca toca `~/.claude.json` ni credenciales: sólo estos dos archivos propios. Node puro: los tests pasan la carpeta.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { errorT } from "./errores.ts";
 import { configTrama } from "./rutas.ts";
@@ -150,11 +150,12 @@ export function sumarFragmento(s: Record<string, unknown>, f: unknown): Record<s
  * Claude Code se queda sólo con el último `--settings` (probado en vivo: con dos, corren los hooks del segundo y el primero se
  * pierde), así que no pueden ir separados. Con algo apagado va a un archivo y no al argv (en Windows `claude.cmd` corta en 8191
  * caracteres y el registro admite cientos de nombres); el nombre sale del contenido, así dos líderes con hooks distintos no se pisan.
- * Sin nada apagado devuelve `hooks` tal cual (o nada).
+ * `soloNombre`: las skills que van sin descripción (skills-lider.ts); una apagada sigue apagada.
+ * Sin nada apagado ni recortado devuelve `hooks` tal cual (o nada).
  */
-export function settingsLider(hooks: string | undefined, dir = configTrama()): string | undefined {
+export function settingsLider(hooks: string | undefined, dir = configTrama(), soloNombre: readonly string[] = []): string | undefined {
   const f = fragmentoClaude(leerApagadosTrama(dir));
-  if (!f) return hooks;
+  if (!f && !soloNombre.length) return hooks;
   let s: Record<string, unknown> = {};
   try {
     const h = hooks ? JSON.parse(hooks) : null;
@@ -162,7 +163,9 @@ export function settingsLider(hooks: string | undefined, dir = configTrama()): s
   } catch {
     /* hooks ilegibles: queda al menos el apagado */
   }
-  const texto = JSON.stringify(sumarFragmento(s, f)) + "\n";
+  if (f) sumarFragmento(s, f);
+  if (soloNombre.length) s.skillOverrides = { ...Object.fromEntries(soloNombre.map((n) => [n, "name-only"])), ...(s.skillOverrides as object | undefined) };
+  const texto = JSON.stringify(s) + "\n";
   const ruta = path.join(dir, `settings-lider-${createHash("sha1").update(texto).digest("hex").slice(0, 12)}.json`);
   try {
     if (readFileSync(ruta, "utf8") === texto) return ruta;
@@ -170,5 +173,19 @@ export function settingsLider(hooks: string | undefined, dir = configTrama()): s
     /* no estaba */
   }
   escribirAtomico(ruta, texto);
+  podarSettingsLider(dir, ruta);
   return ruta;
+}
+
+/** Cada contenido distinto es un archivo: los que nadie volvió a escribir en 60 días se borran (un chat viejo lo rehace al lanzarse). */
+function podarSettingsLider(dir: string, menos: string) {
+  try {
+    for (const n of readdirSync(dir)) {
+      if (!/^settings-lider-[0-9a-f]{12}\.json$/.test(n)) continue;
+      const f = path.join(dir, n);
+      if (f !== menos && Date.now() - statSync(f).mtimeMs > 60 * 86_400_000) rmSync(f, { force: true });
+    }
+  } catch {
+    /* sin permiso o ya no está: queda */
+  }
 }

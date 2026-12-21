@@ -595,6 +595,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     let subtarea = l.subtarea;
     let rubrica = l.rub?.norm ?? "";
     let preset = l.preset;
+    let skills: string[] = [];
     const hRet = path.join(dir, `${tsRetomada}.hilo`);
     if (tsRetomada && esArch(hRet)) {
       if (!tipo) {
@@ -603,6 +604,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       }
       fase ||= leerCampo(hRet, "fase");
       preset ||= leerCampo(hRet, "preset");
+      if (resume) skills = leerCampo(hRet, "skills").split(",").filter(Boolean);
       tareaId ||= leerCampo(hRet, "tarea_id");
       subtarea ||= leerCampo(hRet, "subtarea");
       if (!l.rubrica && !rubrica) rubrica = leerCampo(hRet, "rubrica");
@@ -645,6 +647,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       lanzo,
       tipo,
       preset: preset || undefined,
+      skills,
       advisor: l.advisor || undefined,
       fase,
       tareaId,

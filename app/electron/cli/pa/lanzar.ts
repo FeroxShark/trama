@@ -28,6 +28,7 @@ import { archivoPresets, leerPresets } from "../../presets.ts";
 import { apagadasPorPreset, type PresetSkills, presetsFabrica, resolverPreset } from "../../presets-tipos.ts";
 import { envDeSettings, familiaAdvisor, motivoAdvisor, parValido } from "../../advisor.ts";
 import { skillsClaude } from "./skills-motores.ts";
+import { ajustarSkills, skillsPedidas, tipoDeDiseno } from "./skills-worker.ts";
 import { leerUmbralYa } from "../../contexto.ts";
 import { ventanaDe } from "../../contexto-previa.ts";
 import { terminalAgentesGuardada } from "../../preferencias.ts";
@@ -104,6 +105,8 @@ export interface Corrida {
   tipo?: string;
   /** `--preset` (o el heredado del `.hilo`): qué skills carga; sin él, el del tipo si hay `presets.json`. */
   preset?: string;
+  /** Las skills que nombró el pedido de la corrida que se retoma (`skills=` del `.hilo`): se cargan igual en cada vuelta. */
+  skills?: string[];
   /** `--advisor` pedido (sólo workers de Claude; nunca se hereda de modelos.json). */
   advisor?: string;
   fase?: string;
@@ -592,10 +595,12 @@ export const herramientasLeer = (plat: Plataforma): string => (plat === "win32" 
 
 /**
  * ¿Este worker usa las skills? Entonces no se le apagan los comandos. Con preset pedido: sí, salvo uno que no carga ninguna
- * (`solo` vacío, como `minimo`). Sin preset pedido: frontend y diseño, que las cargan con la herramienta Skill.
+ * (`solo` vacío, como `minimo`). Sin preset pedido: frontend y diseño, que las cargan con la herramienta Skill. Y siempre que el pedido
+ * nombre una (`skillsPedidas`). Cuáles carga lo decide `skills-worker.ts`.
  */
-export function usaSkills(c: Pick<Corrida, "tipo" | "preset">, pa?: Pa): boolean {
-  if (!c.preset) return c.tipo === "frontend" || c.tipo === "diseno";
+export function usaSkills(c: Pick<Corrida, "tipo" | "preset"> & Partial<Pick<Corrida, "skills" | "tarea" | "tareaJefe" | "rutaTrabajo" | "cuentaEnv">>, pa?: Pa): boolean {
+  if (pa && skillsPedidas(configClaudeDe(pa, c), c).length) return true;
+  if (!c.preset) return tipoDeDiseno(c.tipo);
   const p = (pa ? leerPresets(configTrama(pa.env, pa.home, pa.plat)) : presetsFabrica()).presets[c.preset];
   return !(p?.modo === "solo" && !p.skills.length);
 }
@@ -656,7 +661,7 @@ export function argsClaude(pa: Pa, c: Corrida, o: { contrato: string; settings: 
   if (advisor) a.push("--advisor", advisor);
   a.push("--settings", o.settings, "--name", o.nombre);
   if (sinMcp(c)) a.push(...mcpApagado);
-  if (c.leer) a.push("--tools", herramientasLeer(pa.plat));
+  if (c.leer) a.push("--tools", herramientasLeer(pa.plat) + (usaSkills(c, pa) ? ",Skill" : ""));
   // Sin subagentes (el abanico de Haikus ya no aplica) y sin las skills y comandos: sólo el worker de diseño los carga.
   if (!c.leer) a.push("--disallowedTools", HERRAMIENTAS_APAGADAS);
   if (!usaSkills(c, pa)) a.push("--disable-slash-commands");
@@ -706,7 +711,7 @@ export function envDeLaLlamada(pa: Pa, c: Corrida): Env {
 export function armarLanzamiento(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): Lanzamiento {
   const dir = path.join(pa.state, c.slug);
   const { run, hb } = rastroDe(pa, c);
-  const settings = settingsWorker(pa, {
+  const settings = ajustarSkills(pa, configClaudeDe(pa, c), c, usaSkills(c, pa), settingsWorker(pa, {
     hb,
     leer: c.leer,
     espejo: c.espejo,
@@ -718,7 +723,7 @@ export function armarLanzamiento(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): La
     local: Boolean(c.local) || c.motor === "ollama",
     preset: c.preset,
     tipo: c.tipo,
-  });
+  }));
   const contrato = contratoClaude(pa, c);
   const nombre = nombreWorker(c);
   return {
@@ -863,6 +868,8 @@ export function escribirHilo(l: Lanzamiento): void {
     ["autocompact", c.autocompact],
   ];
   if (c.preset) campos.push(["preset", c.preset]);
+  const skills = skillsPedidas(configClaudeDe(l.pa, c), c);
+  if (skills.length) campos.push(["skills", skills.join(",")]);
   const maquina = maquinaDelJefe(l);
   if (maquina) campos.push(["jefe_maquina", maquina]);
   try {
@@ -1277,7 +1284,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     const sigue = await g.relanzarPorCupo(l, i);
     if (matado) return salir(130);
     if (!sigue) break;
-    l.settings = settingsWorker(pa, {
+    l.settings = ajustarSkills(pa, configClaudeDe(pa, l.c), l.c, usaSkills(l.c, pa), settingsWorker(pa, {
       hb: l.hb,
       leer: l.c.leer,
       espejo: l.c.espejo,
@@ -1287,7 +1294,9 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       modelo: l.c.modelo,
       autocompact: l.c.autocompact,
       local: Boolean(l.c.local) || l.c.motor === "ollama",
-    });
+      preset: l.c.preset,
+      tipo: l.c.tipo,
+    }));
     l.args = argsClaude(pa, l.c, { contrato: l.contrato, settings: l.settings, nombre: l.nombreWorker });
     escribirRunning(l);
     rc = await correr();
