@@ -93,7 +93,9 @@
   flex: none;
   align-items: center;
   gap: var(--esp-1);
-  margin-block: calc(-1 * var(--esp-1));
+}
+.tp-cab:has(.tp-nav) {
+  align-items: center;
 }
 .tp-nav .tp-n {
   min-width: 3.25rem;
@@ -651,9 +653,6 @@
   .tp[data-compacta] .capsula.tp-nav-btn {
     width: 2.75rem;
     height: 2.75rem;
-  }
-  .tp[data-compacta] .tp-nav {
-    margin-block: calc(-1 * var(--esp-1-5));
   }
   .tp[data-compacta] .tp-mas {
     min-height: 2.75rem;
