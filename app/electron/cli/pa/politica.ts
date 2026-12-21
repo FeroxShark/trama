@@ -5,6 +5,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { esAgyIgnorado } from "../../agy-modelos.ts";
+import { claudeActual } from "../../claude-actual.ts";
 import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
@@ -161,10 +162,10 @@ export function geminiEquivalente(m: string): [string, string] {
   const igual = equivalenteDeMotores(m);
   if (igual) return igual.split(" ") as [string, string];
   // modelos que sólo ofrece el agy de esa cuenta (p. ej. Claude 4.6 Thinking): la misma familia del Claude oficial
-  if (m.startsWith("agy:claude-opus-")) return ["claude-opus-5-5", "medium"];
-  if (m.startsWith("agy:claude-sonnet-")) return ["claude-sonnet-5-5", "medium"];
-  if (m.startsWith("agy:gpt-")) return ["claude-sonnet-5-5", "medium"];
-  if (m.startsWith("gemini-")) return ["claude-sonnet-5-5", "high"];
+  if (m.startsWith("agy:claude-opus-")) return [claudeActual("opus"), "medium"];
+  if (m.startsWith("agy:claude-sonnet-")) return [claudeActual("sonnet"), "medium"];
+  if (m.startsWith("agy:gpt-")) return [claudeActual("sonnet"), "medium"];
+  if (m.startsWith("gemini-")) return [claudeActual("sonnet"), "high"];
   return ["", ""];
 }
 
@@ -172,9 +173,9 @@ export function geminiEquivalente(m: string): [string, string] {
 export function codexEquivalente(m: string): [string, string] {
   const e = m.slice(m.lastIndexOf("-") + 1);
   const fam = familiaCodexDeId(m);
-  if (fam === "astra") return ["claude-opus-5-5", e];
-  if (fam === "luna") return ["claude-haiku-5-5", e === "low" ? "medium" : e === "medium" ? "high" : "xhigh"];
-  if (m.startsWith("codex:")) return ["claude-sonnet-5-5", e];
+  if (fam === "astra") return [claudeActual("opus"), e];
+  if (fam === "luna") return [claudeActual("haiku"), e === "low" ? "medium" : e === "medium" ? "high" : "xhigh"];
+  if (m.startsWith("codex:")) return [claudeActual("sonnet"), e];
   return ["", ""];
 }
 
@@ -513,7 +514,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   }
   if (!l.modelo) {
     // Default Sonnet; --tipo mecanico (sin --leer ni --seguir) → Haiku.
-    l.modelo = l.tipo === "mecanico" && !l.leer && !l.seguir ? "claude-haiku-5-5" : "claude-sonnet-5-5";
+    l.modelo = claudeActual(l.tipo === "mecanico" && !l.leer && !l.seguir ? "haiku" : "sonnet", pa.env, pa.home);
   }
   if (l.repartoFallo) io.err(`pa: reparto falló (${l.repartoFallo}); sigo con ${l.modelo}.\n`);
   // --- Un -m claude-* (opus o sonnet) con el mismo modelo por agy y más cupo libre allá: corre por agy (el cupo de Claude es de la semana de la
@@ -754,9 +755,10 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       if (esCandado(res)) caeAClaudePorCandado(l.modelo, motivo);
       if (!motivo) l.motor = "dsh";
       else if (l.vinoDeReparto && deps.claudeEnPath()) {
-        io.err(`pa: ${l.modelo} → claude-sonnet-5-5 effort high: ${motivo}.\n`);
+        const sonnet = claudeActual("sonnet", pa.env, pa.home);
+        io.err(`pa: ${l.modelo} → ${sonnet} effort high: ${motivo}.\n`);
         l.geminiPedido = l.modelo;
-        l.modelo = "claude-sonnet-5-5";
+        l.modelo = sonnet;
         ponerEffort("high");
       } else corta(pa, 95, `pa: no lanzo '${l.modelo}': ${motivo}.`);
     } else l.motor = "dsh";
@@ -800,7 +802,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     if (ef === "max" && !m.includes("haiku") && !l.politica.permitirMax) {
       if (m.includes("opus"))
         corta(pa, 2, `pa: effort 'max' con opus no va sin --ok-dueno: rinde 1,5 puntos más por 65 % más de costo. ${conOk}; si no, usá low, medium, high o xhigh${ojoEnv}.`);
-      corta(pa, 2, `pa: effort 'max' con '${l.modelo}' no va sin --ok-dueno (sin flag, max sólo con claude-haiku-5-5). ${conOk}; si no, usá low, medium, high o xhigh${ojoEnv}.`);
+      corta(pa, 2, `pa: effort 'max' con '${l.modelo}' no va sin --ok-dueno (sin flag, max sólo con ${claudeActual("haiku", pa.env, pa.home)}). ${conOk}; si no, usá low, medium, high o xhigh${ojoEnv}.`);
     }
   }
   // Defaults sin --effort: haiku xhigh, sonnet high; opus: plan pro medium, --leer high, plan max el de settings si es medium|high|xhigh.

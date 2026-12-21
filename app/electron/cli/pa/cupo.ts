@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { claudeActual } from "../../claude-actual.ts";
 import { correr } from "../base/proc.ts";
 import { git } from "../base/git.ts";
 import { esEjecutable } from "../base/buscar.ts";
@@ -109,7 +110,7 @@ async function claudeSinQwen4(pa: Pa, l: Llamada): Promise<Candidato | string> {
   const noDisponible = [pa.env.REPARTO_NO_DISPONIBLE, SOLO_CLAUDE].filter(Boolean).join(",");
   const r = await reparto(pa, ["--tipo", tipo, "--json", ...(l.cuenta ? ["--cuenta", l.cuenta] : [])], true, { REPARTO_NO_DISPONIBLE: noDisponible });
   let c = candidatoDe(r.rc === 0 ? r.salida : "");
-  if (!c.modelo.startsWith("claude-")) c = { modelo: "claude-sonnet-5-5", effort: "high", motivo: "reparto no ofreció otro", cuenta: "", todoLleno: false };
+  if (!c.modelo.startsWith("claude-")) c = { modelo: claudeActual("sonnet", pa.env, pa.home), effort: "high", motivo: "reparto no ofreció otro", cuenta: "", todoLleno: false };
   if (c.todoLleno && l.politica.sinCupo !== "otro") return `no hay cupo en Claude y modelos.json dice sin_cupo=${l.politica.sinCupo}`;
   const cierre = cierreDeModelo(cierresVigentes(pa.state), c.modelo, c.cuenta || null);
   return cierre ? textoSinCupo(cierre) : c;

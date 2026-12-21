@@ -38,9 +38,9 @@ test("cada familia de FAMILIAS tiene fila en AA o en el suplemento", () => {
   assert.deepEqual(sin, [], `sin fila de Artificial Analysis (ni en la foto ni en aa-suplemento.json): ${sin.join(", ")}`);
 });
 
-test("el control falla con una familia sin fila: la caché vieja (14 modelos) y sin suplemento no trae Fable 5.2", () => {
+test("el control falla con una familia sin fila: la caché vieja (14 modelos) y sin suplemento no trae Gemini Neon", () => {
   const sin = conEntorno({ ...SIN_CACHE, REPARTO_AA: path.join(FIX, "aa-real-2026-10-27.json"), REPARTO_AA_FOTO: "0", REPARTO_AA_SUPLEMENTO: "0" }, familiasSinFilaAA);
-  assert.ok(sin.includes("claude-fable-5-2"), `debería nombrar a claude-fable-5-2; dijo: ${sin.join(", ")}`);
+  assert.ok(sin.includes("gemini-4-neon"), `debería nombrar a gemini-4-neon; dijo: ${sin.join(", ")}`);
 });
 
 test("cada modelo principal del catálogo de la cuenta tiene fila de AA (foto + suplemento)", () => {

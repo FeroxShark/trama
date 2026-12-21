@@ -4,13 +4,8 @@
 // `settings`, `-` y "" eran tres efforts distintos, así que el reparto tardaba más en juntar las corridas que pide por fila.
 // El bash (`motor/bin/pa`) y el python (`motor/bin/reparto`) están congelados y siguen agrupando crudo: divergencia a propósito.
 
-/** Los alias cortos de Claude → el id completo de la familia vigente (los de `FAMILIAS` en cli/reparto.ts). */
-export const ALIAS_CLAUDE: Record<string, string> = {
-  opus: "claude-opus-5-5",
-  sonnet: "claude-sonnet-5-5",
-  haiku: "claude-haiku-5-5",
-  fable: "claude-fable-5-2",
-};
+import { claudeActual } from "../../claude-actual.ts";
+import { ALIAS_HASTA, esFamiliaClaude } from "../../claude-familias.ts";
 
 const SUFIJO_EFFORT = /^(.+)-(low|medium|high|xhigh|max)$/;
 
@@ -26,11 +21,13 @@ export function effortCanonico(e: string | null | undefined): string {
 /**
  * El nombre único de una corrida: el alias corto pasa al id completo, el effort pegado al nombre (agy/codex/dsh) pasa a la
  * columna effort (el prefijo del motor se conserva: otro arnés es otro rendimiento) y el effort sin anotar queda "".
+ * Con `fecha` (la de la fila), un alias anotado antes del cambio de generación sigue siendo el modelo de entonces.
  */
-export function canonico(modelo: string | null | undefined, effort?: string | null): { modelo: string; effort: string } {
+export function canonico(modelo: string | null | undefined, effort?: string | null, fecha?: string): { modelo: string; effort: string } {
   let m = (modelo ?? "").trim().toLowerCase();
   let e = effortCanonico(effort);
-  m = ALIAS_CLAUDE[m] ?? m;
+  // alias corto de Claude → el id vigente; un id con versión (claude-opus-5-5) queda como está
+  if (esFamiliaClaude(m)) m = (fecha && fecha < ALIAS_HASTA.fecha && (m === "opus" || m === "sonnet") ? ALIAS_HASTA[m] : claudeActual(m));
   if (effortEnElNombre(m)) {
     const x = SUFIJO_EFFORT.exec(m);
     if (x) {

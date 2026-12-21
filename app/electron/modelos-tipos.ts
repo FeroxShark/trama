@@ -4,6 +4,7 @@
 // puede haber agregado claves, y un Guardar no las borra. Lo prueba tests/modelos-config.test.ts.
 import { EFFORTS_CALIDAD, type EffortCalidad } from "./efforts-calidad.ts";
 import { esUnidadesAA, migrarValor, UNIDADES_AA, viejaAAa } from "./calidad-migracion.ts";
+import { CLAUDE_FIJO } from "./claude-familias.ts";
 import { errorT } from "./errores.ts";
 import { esFamiliaAdvisor, parValido, type AdvisorConfig, type FamiliaAdvisor } from "./advisor.ts";
 import { esPresetContextoOrq, type PresetContextoOrq } from "./autocompact-tope.ts";
@@ -856,9 +857,7 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
 
 // --- Qué corre hoy, sin archivo ------------------------------------------------------
 
-const OPUS = "claude-opus-5-5";
-const SONNET = "claude-sonnet-5-5";
-const HAIKU = "claude-haiku-5-5";
+const { opus: OPUS, sonnet: SONNET, haiku: HAIKU } = CLAUDE_FIJO;
 
 /**
  * Los modelos por defecto de cada tipo de tarea: lo barato y mecánico en Haiku, el código en

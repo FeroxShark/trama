@@ -8,9 +8,9 @@ import { celdasPor } from "../electron/cli/pa/rinde.ts";
 import { leerMedicion, muestra, muestraModelo } from "../electron/cli/reparto-costo.ts";
 
 test("canonico: alias corto → id completo de la familia", () => {
-  assert.deepEqual(canonico("sonnet", "high"), { modelo: "claude-sonnet-5-5", effort: "high" });
+  assert.deepEqual(canonico("sonnet", "high"), { modelo: "claude-sonnet-5-6", effort: "high" });
   assert.deepEqual(canonico("haiku", "xhigh"), { modelo: "claude-haiku-5-5", effort: "xhigh" });
-  assert.deepEqual(canonico("opus", "medium"), { modelo: "claude-opus-5-5", effort: "medium" });
+  assert.deepEqual(canonico("opus", "medium"), { modelo: "claude-opus-5-6", effort: "medium" });
   assert.deepEqual(canonico("fable", ""), { modelo: "claude-fable-5-2", effort: "" });
   assert.deepEqual(canonico(" Claude-Sonnet-5-5 ", "high"), { modelo: "claude-sonnet-5-5", effort: "high" });
 });
@@ -77,7 +77,8 @@ test("pa --rinde: una fila por modelo con filas reales de ejemplo", () => {
 test("reparto-costo: la muestra junta alias y busca al candidato agy por su effort", () => {
   const filas = leerMedicion(TSV);
   assert.equal(muestra(filas, { tipo: "codigo-acotado", modelo: "claude-sonnet-5-5", effort: "high" }, "2026-10-01").dato, 4);
-  assert.equal(muestra(filas, { tipo: "codigo-acotado", modelo: "sonnet", effort: "high" }, "2026-10-01").dato, 4);
+  // pedido hoy, `sonnet` es el 5.6: las filas viejas (también las del alias) son del 5.5
+  assert.equal(muestra(filas, { tipo: "codigo-acotado", modelo: "sonnet", effort: "high" }, "2026-10-01").dato, 0);
   assert.equal(muestra(filas, { tipo: "codigo-acotado", modelo: "agy:claude-sonnet-5-5-high", effort: null }, "2026-10-01").dato, 2);
   assert.equal(muestra(filas, { tipo: "codigo-acotado", modelo: "claude-opus-5-5", effort: "settings" }, "2026-10-01").dato, 3);
   assert.equal(muestraModelo(filas, ["claude-opus-5-5", "opus"], "2026-10-01").dato, 3);

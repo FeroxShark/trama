@@ -3,6 +3,7 @@
 // gemini_equivalente, es_codex, CODEX_MODELOS, codex_equivalente, es_dsh, es_opencode, DSH_MODELOS, OC_MODELOS, dsh_proveedor,
 // dsh_modelo_de, dsh_gratis, opencode_gratis, es_local, proveedor_de_modelo, proveedor_cuenta_de y los rechazos del armado).
 
+import { claudeActual } from "../../../claude-actual.ts";
 import { homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../../codex-modelos.ts";
 import { GEMINI } from "../../../modelos-tipos.ts";
@@ -116,37 +117,39 @@ export const proveedorCuentaDe = (m: string): Proveedor => (esOpencode(m) ? "ope
 
 /** `"modelo effort"` del Claude oficial al que cae un modelo de agy (vacío si no hay). */
 export function geminiEquivalente(m: string): string {
+  const [opus, sonnet, haiku] = [claudeActual("opus"), claudeActual("sonnet"), claudeActual("haiku")];
   const fijos: Record<string, string> = {
-    "gemini-4-neon-xhigh": "claude-opus-5-5 high",
-    "gemini-4-neon-high": "claude-opus-5-5 medium",
-    "gemini-4-neon-medium": "claude-sonnet-5-5 high",
-    "gemini-4-neon-low": "claude-sonnet-5-5 medium",
-    "gemini-helium-xhigh": "claude-opus-5-5 medium",
-    "gemini-helium-high": "claude-sonnet-5-5 high",
-    "gemini-helium-medium": "claude-sonnet-5-5 medium",
-    "gemini-helium-low": "claude-haiku-5-5 xhigh",
-    "gemini-4-argon-high": "claude-opus-5-5 medium",
-    "gemini-4-argon-medium": "claude-sonnet-5-5 high",
-    "gemini-4-argon-low": "claude-sonnet-5-5 medium",
-    "gemini-4-hydrogen-xhigh": "claude-sonnet-5-5 xhigh",
-    "gemini-4-hydrogen-high": "claude-sonnet-5-5 high",
-    "gemini-4-hydrogen-medium": "claude-sonnet-5-5 medium",
-    "gemini-4-hydrogen-low": "claude-haiku-5-5 xhigh",
+    "gemini-4-neon-xhigh": `${opus} high`,
+    "gemini-4-neon-high": `${opus} medium`,
+    "gemini-4-neon-medium": `${sonnet} high`,
+    "gemini-4-neon-low": `${sonnet} medium`,
+    "gemini-helium-xhigh": `${opus} medium`,
+    "gemini-helium-high": `${sonnet} high`,
+    "gemini-helium-medium": `${sonnet} medium`,
+    "gemini-helium-low": `${haiku} xhigh`,
+    "gemini-4-argon-high": `${opus} medium`,
+    "gemini-4-argon-medium": `${sonnet} high`,
+    "gemini-4-argon-low": `${sonnet} medium`,
+    "gemini-4-hydrogen-xhigh": `${sonnet} xhigh`,
+    "gemini-4-hydrogen-high": `${sonnet} high`,
+    "gemini-4-hydrogen-medium": `${sonnet} medium`,
+    "gemini-4-hydrogen-low": `${haiku} xhigh`,
   };
   if (fijos[m]) return fijos[m];
   const e = m.slice(m.lastIndexOf("-") + 1);
-  if (m.startsWith("agy:claude-opus-5-5-")) return `claude-opus-5-5 ${e}`;
-  if (m.startsWith("agy:claude-sonnet-5-5-")) return `claude-sonnet-5-5 ${e}`;
-  if (m.startsWith("agy:gpt-oss-120b-")) return "claude-sonnet-5-5 medium";
+  // un Claude por Google con versión cae al MISMO modelo por el oficial
+  const mismo = /^agy:(claude-(?:opus|sonnet)-\d+-\d+)-(?:low|medium|high)$/.exec(m);
+  if (mismo) return `${mismo[1]} ${e}`;
+  if (m.startsWith("agy:gpt-oss-120b-")) return `${sonnet} medium`;
   return "";
 }
 /** `"modelo effort"` del Claude oficial al que cae un modelo de codex. */
 export function codexEquivalente(m: string): string {
   const e = m.slice(m.lastIndexOf("-") + 1);
   const fam = familiaCodexDeId(m);
-  if (fam === "astra") return `claude-opus-5-5 ${e}`;
-  if (fam === "luna") return `claude-haiku-5-5 ${e === "low" ? "medium" : e === "medium" ? "high" : "xhigh"}`;
-  if (m.startsWith("codex:")) return `claude-sonnet-5-5 ${e}`;
+  if (fam === "astra") return `${claudeActual("opus")} ${e}`;
+  if (fam === "luna") return `${claudeActual("haiku")} ${e === "low" ? "medium" : e === "medium" ? "high" : "xhigh"}`;
+  if (m.startsWith("codex:")) return `${claudeActual("sonnet")} ${e}`;
   return "";
 }
 

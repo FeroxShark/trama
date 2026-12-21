@@ -1,6 +1,7 @@
 // `pa --modelos [--json]`, `pa --cupo-gemini` y `pa --gemini-proyectos` (cmd_modelos, cmd_cupo_gemini y cmd_gemini_proyectos de
 // motor/bin/pa): la tabla efectiva tipo → modelo (de dónde salió y qué elige reparto hoy), el líder, la política de cupo, los locales
 // que responden y los catálogos de dsh y opencode. La lee Trama (`--json`); el texto es para el jefe.
+import { claudeActual } from "../../claude-actual.ts";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { entornoCmd } from "../../binario.ts";
@@ -113,7 +114,8 @@ function errorDeModelos(archivo: string): string {
 }
 
 /** `modelo_de_pa`: modelo y effort de pa sin archivo. */
-const modeloDePa = (t: string): [string, string] => (t === "mecanico" ? ["claude-haiku-5-5", "xhigh"] : ["claude-sonnet-5-5", "high"]);
+const modeloDePa = (t: string, pa: Pa): [string, string] =>
+  t === "mecanico" ? [claudeActual("haiku", pa.env, pa.home), "xhigh"] : [claudeActual("sonnet", pa.env, pa.home), "high"];
 
 interface FilaTipo {
   t: string;
@@ -193,7 +195,7 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
       }
       if (esGemini(m) || esCodex(m) || esLocal(m) || esDsh(m)) e = "-";
     } else {
-      [m, e] = modeloDePa(t);
+      [m, e] = modeloDePa(t, pa);
       de = "default de pa";
     }
     let repM = "";

@@ -79,7 +79,7 @@ export const AYUDA: readonly string[] = [
   "                                       tiene cupo y sugiere otro (sin_cupo=fallar: sale 96). Sin -m pa avisa y sigue con lo",
   "                                       que sugiere `reparto` según --tipo y el cupo de cada",
   "                                       suscripción; si reparto no responde, ~/.config/trama/modelos.json o el",
-  "                                       default de pa: claude-sonnet-5-5 high, claude-haiku-5-5 xhigh para",
+  "                                       default de pa: claude-sonnet-5-6 high, claude-haiku-5-5 xhigh para",
   `                                       --tipo mecanico). -m acepta claude-…, ${resumenGemini()},`,
   "                                       agy:{claude-{opus,sonnet}-5-5-{low,medium,high},gpt-oss-120b-medium},",
   "                                       codex:<modelo>-{low,medium,high} (ChatGPT, según models_cache.json de Codex) y",

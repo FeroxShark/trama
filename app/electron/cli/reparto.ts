@@ -43,6 +43,8 @@ import { carpetaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { modelosClaudeCuenta } from "../claude-catalogo.ts";
+import { claudeActual } from "../claude-actual.ts";
+import { anterioresClaude, CLAUDE_FIJO, esFamiliaClaude, nombreClaudeDeId } from "../claude-familias.ts";
 import { familiaClaude, reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
 import type { Ejecutor } from "./obediencia-correr.ts";
@@ -273,10 +275,8 @@ const COSTO_DSH_PAGO = 1.5;
 
 type Familia = [string, string, string, string, string | null, string | null, string[] | null];
 const FAMILIAS_BASE: Familia[] = [
-  ["claude-fable-5-2", "fable", "Claude Fable 5.2", "claude", null, null, null],
-  ["claude-opus-5-5", "opus", "Claude Opus 5.5", "claude", null, null, null],
-  ["claude-sonnet-5-5", "sonnet", "Claude Sonnet 5.5", "claude", null, null, null],
-  ["claude-haiku-5-5", "haiku", "Claude Haiku 5.5", "claude", null, null, null],
+  // Claude oficial: una fila por familia; el id se pisa con el actual de la cuenta (`filaClaude`).
+  ...(Object.entries(CLAUDE_FIJO).map(([fam, id]): Familia => [id, fam, nombreClaudeDeId(id), "claude", null, null, null])),
   ["agy:claude-opus-5-5", "opus", "Claude Opus 5.5 (por Google)", "google", "claude-gpt", "claude-opus-5-5", EFFORTS_AGY],
   ["agy:claude-sonnet-5-5", "sonnet", "Claude Sonnet 5.5 (por Google)", "google", "claude-gpt", "claude-sonnet-5-5", EFFORTS_AGY],
   ["agy:gpt-oss-120b", "gpt-oss", "GPT-OSS 120B", "google", "claude-gpt", "gpt-oss-120b", ["medium"]],
@@ -285,8 +285,18 @@ const FAMILIAS_BASE: Familia[] = [
   ["gemini-4-argon", "argon", "Gemini 4 Argon", "google", "gemini-4-argon", "gemini-4-argon", EFFORTS_AGY],
   ["gemini-4-hydrogen", "hydrogen", "Gemini 4 Hydrogen", "google", "gemini", "gemini-4-hydrogen", EFFORTS_HYDROGEN],
 ];
+/** El catálogo de la cuenta de Claude no se mira con cupos fijos (tests) salvo que traigan su carpeta. */
+const miraCatalogo = () => !E.REPARTO_CUPOS_FIJOS || Boolean(E.CLAUDE_CONFIG_DIR);
+/** La fila de una familia de Claude oficial con su modelo actual (el de esa cuenta, si tiene carpeta propia); las demás, igual. */
+function filaClaude(c: Familia, cuentaS?: Obj): Familia {
+  const [base, fam, , sus] = c;
+  if (sus !== "claude" || !esFamiliaClaude(fam) || !miraCatalogo()) return c;
+  const dir = get(cuentaS, "dir");
+  const id = claudeActual(fam, dir ? { ...E, CLAUDE_CONFIG_DIR: pyStr(dir) } : E, home());
+  return id === base ? c : [id, fam, nombreClaudeDeId(id), "claude", null, null, null];
+}
 export function familiasTodas(): Familia[] {
-  return [...FAMILIAS_BASE, ...filasCodex()];
+  return [...FAMILIAS_BASE.map((c) => filaClaude(c)), ...filasCodex()];
 }
 function familiasRespaldoAA(): Familia[] {
   return [
@@ -918,7 +928,17 @@ function aaIndice(modelos: Obj[]): [Map<string, EntradaAA>, Map<string, EntradaA
   return [exacto, conjunto, exEf, coEf];
 }
 
+/** El Claude anterior de la familia del que `mid` hereda calidad y costo cuando AA todavía no lo mide; `null` si tiene dato propio. */
+function aaHeredado(aa: IndiceAA | null, mid: string): string | null {
+  if (!aa || aaEntradaPropia(aa, mid)[0]?.int) return null;
+  return anterioresClaude(mid).find((x) => aaEntradaPropia(aa, x)[0]?.int) ?? null;
+}
+
 function aaEntrada(aa: IndiceAA | null, mid: string): [EntradaAA | null, ["ex" | "co", string] | null] {
+  return aaEntradaPropia(aa, aaHeredado(aa, mid) ?? mid);
+}
+
+function aaEntradaPropia(aa: IndiceAA | null, mid: string): [EntradaAA | null, ["ex" | "co", string] | null] {
   const tk = aaTokens(mid);
   if (!aa || !tk.length) return [null, null];
   const k1 = tk.join(" ");
@@ -2991,7 +3011,7 @@ function corridasClaude(desde: number): [number, number][] {
       }
       const v = (n: string) => (n in cols! && cols![n]! < c.length ? c[cols![n]!]! : "");
       const cuenta = v("cuenta");
-      if (!canonico(v("modelo"), v("effort")).modelo.startsWith("claude-") || (cuenta !== "" && cuenta !== "claude")) continue;
+      if (!canonico(v("modelo"), v("effort"), v("fecha")).modelo.startsWith("claude-") || (cuenta !== "" && cuenta !== "claude")) continue;
       const fin = Date.parse(v("fecha")) / 1000;
       const dur = Number(v("duration_s"));
       if (!Number.isFinite(fin) || fin < desde) continue;
@@ -3119,7 +3139,7 @@ function rindeDeModelos(now: Date): Map<string, [number, number]> {
       const d = datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error"), corte: v("corte") });
       if (!d.dato) continue;
       // un solo nombre por modelo (sin el effort: la regla de historial es por modelo); el python congelado agrupa crudo
-      const cn = canonico(v("modelo"), v("effort"));
+      const cn = canonico(v("modelo"), v("effort"), v("fecha"));
       // dos claves: `tipo\tmodelo` (la regla de historial, sin effort) y `tipo\tmodelo\teffort` (lo medido, MEDIDO_MIN_N)
       for (const k of [`${v("tipo")}\t${cn.modelo}`, `${v("tipo")}\t${cn.modelo}\t${cn.effort}`]) {
         const [n, ok] = out.get(k) ?? [0, 0];
@@ -3144,7 +3164,10 @@ function costoRelativo(c: Obj, cfg: Obj): number {
 
 // --- el costo real medido (medicion.tsv) --------------------------------------------------------------
 /** Los modelos de Opus: el ancla (los pesos de la tabla son relativos a Opus). */
-const MODELOS_OPUS = ["claude-opus-5-5", "opus"];
+const modelosOpus = () => {
+  const actual = claudeActual("opus");
+  return [actual, ...anterioresClaude(actual), "opus"];
+};
 
 /** Las filas de medicion.tsv (REPARTO_MEDICION lo redirige en los tests). */
 function filasDeMedicion(): Fila[] {
@@ -3165,8 +3188,9 @@ function contextoCosto(tipo: string, now: Date): ContextoCosto | null {
   if (!filas.length) return null;
   const desde = iso(new Date(now.getTime() - DIAS_COSTO * 86400_000))!.slice(0, 10);
   // el ancla es el Opus del tipo; si ese tipo no tiene corrida de Opus, el Opus de todos los tipos
-  let ancla = muestraTipo(filas, tipo, MODELOS_OPUS, desde);
-  if (costoMedio(ancla) === null) ancla = muestraModelo(filas, MODELOS_OPUS, desde);
+  const opus = modelosOpus();
+  let ancla = muestraTipo(filas, tipo, opus, desde);
+  if (costoMedio(ancla) === null) ancla = muestraModelo(filas, opus, desde);
   const anclaUsd = costoMedio(ancla);
   if (anclaUsd === null) return null; // sin Opus no hay con qué comparar los pesos
   const tasaAncla = tasaOk(ancla);
@@ -3195,7 +3219,10 @@ function costoRelativoCorregido(c: Obj, cfg: Obj): number {
 
 function costoDeCandidato(ctx: ContextoCosto | null, tipo: string, cand: Obj, cfg: Obj): CostoCandidato | null {
   if (!ctx) return null;
-  const m = muestra(ctx.filas, { tipo, modelo: cand.modelo, effort: cand.effort }, ctx.desde);
+  const de = (modelo: string) => muestra(ctx.filas, { tipo, modelo, effort: cand.effort }, ctx.desde);
+  let m = de(cand.modelo);
+  // un Claude recién salido sin corridas suficientes cuesta lo que costaba el anterior de su familia
+  if (costoMedio(m) === null) m = anterioresClaude(cand.modelo).map(de).find((x) => costoMedio(x) !== null) ?? m;
   const medido = costoMedio(m);
   // sin medida: el peso corregido de la familia (Opus = 1) por el costo medio medido de Opus
   const usd = medido !== null ? medido : costoRelativoCorregido(cand, cfg) * ctx.anclaUsd;
@@ -3489,6 +3516,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       ? (cfg.calidad_modelo && base in cfg.calidad_modelo ? cfg.calidad_modelo[base] : aaCalidad(cfg.aa, base)?.[0] ?? null)
       : null;
     const aaModelo = aaDirecto !== null;
+    const heredaDe = aaModelo ? aaHeredado(cfg.aa, base) : null;
     const tieneDato = usrModelo || usrFam || aaModelo || fam in cfg.calidad;
     const calidadMejor = usrModelo
       ? cfg.calidad[base]
@@ -3557,6 +3585,8 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cupo_libre: null, vuelve: null, puntaje: null, descartado_por: null,
       aviso: null, grupo: gid || "claude-oficial", cuenta, proveedor: sus,
       estimada: esEstimada, origen: esEstimada ? "estimada" : origenCand, nota_effort: notaEffort,
+      // no es `estimada` (esa no se elige para código): compite con lo del anterior y se muestra como estimado
+      ...(heredaDe ? { hereda_de: heredaDe } : {}),
     };
     if (ePerm === null && notaEffort && (!fijoAgy || sinEfforts)) {
       cand.descartado_por = `excluido en modelos.json (${notaEffort})`;
@@ -3769,7 +3799,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     let costoFamilia = get(cfg.costo, fam, null);
     if (costoFamilia === null) {
       const cM = aaModelo ? _num(aaBuscarExtras(cfg.aa, base)[eCal]?.cost) : null;
-      const cO = aaModelo ? _num(aaBuscarExtras(cfg.aa, "claude-opus-5-5").high?.cost) : null;
+      const cO = aaModelo ? _num(aaBuscarExtras(cfg.aa, claudeActual("opus")).high?.cost) : null;
       costoFamilia = cM !== null && cO !== null && cM > 0 && cO > 0 ? pyRound(Math.max(0.05, Math.min(3.0, cM / cO)), 3) : 0.3;
     }
     const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : costoFamilia;
@@ -3798,16 +3828,17 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   };
   // Fable es un candidato más (calidad 93, costo 2,5× Opus): entra por calidad y cupo y sólo sale si Ajustes lo excluye (`excluir: ["fable"]`).
   for (const c of familiasTodas()) {
-    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : googles) hacer(c, cs);
+    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : googles) hacer(filaClaude(c, cs), cs);
   }
   // Familias nuevas de Claude que ofrece el catálogo de esta cuenta y FAMILIAS_BASE no conoce: entran solas con sus efforts y AA (o estimadas).
-  if (!E.REPARTO_CUPOS_FIJOS || E.CLAUDE_CONFIG_DIR) {
+  if (miraCatalogo()) {
     for (const cs of claudes) {
       const envCat = get(cs, "dir") ? { ...E, CLAUDE_CONFIG_DIR: pyStr(cs.dir) } : E;
       for (const m of modelosClaudeCuenta(envCat, home()) ?? []) {
         if (!m.principal) continue;
-        if (FAMILIAS_BASE.some((f) => f[3] === "claude" && f[0].toLowerCase() === m.id.toLowerCase())) continue;
         const fam = (m.familia || familiaClaude(m.id) || m.id).toLowerCase();
+        // de las familias conocidas entra sólo el actual (`filaClaude`); las anteriores siguen valiendo con -m
+        if (esFamiliaClaude(fam)) continue;
         const nom = /^claude/i.test(m.nombre) ? m.nombre : `Claude ${m.nombre}`;
         const efs = m.efforts.length ? m.efforts.filter((e) => EFFORTS_AA.includes(e)) : null;
         hacer([m.id, fam, nom, "claude", null, null, efs && efs.length ? efs : null], cs);
@@ -3963,7 +3994,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
 /** El candidato limpio para el JSON (con sus marcas de float). */
 function limpio(c: Obj): Obj {
   const o: Obj = {};
-  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido", "obediencia", "espera"]) if (k in c) o[k] = c[k];
+  for (const k of ["modelo", "effort", "nombre", "calidad", "cupo_libre", "vuelve", "puntaje", "descartado_por", "aviso", "grupo", "carga", "cuenta", "estimada", "hereda_de", "ritmo", "ritmo_pts", "calidad_mejor", "calidad_por_effort", "effort_calidad", "costo", "costo_real", "usd_por_exito", "historial", "medido", "obediencia", "espera"]) if (k in c) o[k] = c[k];
   return copiarMarcas(c, o);
 }
 
@@ -3974,20 +4005,21 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   const avisos: string[] = [];
   if (!(tipo in cfg.minimo_por_tipo)) avisos.push(`tipo "${tipo}" desconocido: pido calidad de Sonnet`);
   if (cfg.reparto === "fijo") {
-    const w = get(cfg.workers, tipo) || get(cfg.workers, "default") || { modelo: "claude-sonnet-5-5", effort: "high" };
+    const sonnet = claudeActual("sonnet");
+    const w = get(cfg.workers, tipo) || get(cfg.workers, "default") || { modelo: sonnet, effort: "high" };
     let ef = get(w, "effort");
     if (ef === "max" && !pyStr(get(w, "modelo", "")).toLowerCase().includes("haiku")) ef = "xhigh";
     // la persona apagó ese modelo en Ajustes (`excluir`): la asignación fija no lo salva, se elige entre los que quedan
-    const apagado = excluidoPor(get(w, "modelo", "claude-sonnet-5-5"), cfg.excluir);
+    const apagado = excluidoPor(get(w, "modelo", sonnet), cfg.excluir);
     if (!apagado) {
       return {
-        version: VERSION, modelo: get(w, "modelo", "claude-sonnet-5-5"), effort: ef, cuenta: null,
+        version: VERSION, modelo: get(w, "modelo", sonnet), effort: ef, cuenta: null,
         motivo: `El reparto está en "fijo" en modelos.json: uso el modelo que ese archivo asigna al tipo ${tipo}.`,
         candidatos: [], avisos: [...avisos, ...avisosDeUso(cupos, now)], tipo,
         todo_lleno: false, sin_cupo: cfg.sin_cupo, vuelve_antes: null,
       };
     }
-    avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", "claude-sonnet-5-5")}) está excluido en modelos.json (excluir: ${apagado}): elijo otro`);
+    avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) está excluido en modelos.json (excluir: ${apagado}): elijo otro`);
   }
   let [cands, minimo, minimoFam] = armarCandidatos(tipo, cfg, cupos, now);
   // Cierre por cupo (Ajustes > cierre, `$PA_STATE/cierre-cupo.json`): una suscripción bajo el umbral no se elige; si no queda ninguna con cupo
@@ -4497,7 +4529,7 @@ function sustituir(mid0: string, tipo0: string | null, effort: string | null, cf
     r.motivo = `agy: ${agy.descartado_por}`;
     return marcas();
   }
-  const cl = cands.find((c) => c.modelo.toLowerCase() === mid && get(c, "proveedor") === "claude");
+  const cl = claudeOficial(cands, mid);
   r.cupo_claude = cl ? cl.cupo_libre : null;
   if (agy.cupo_libre === null) {
     r.motivo = "agy sin dato de cupo";
@@ -4517,6 +4549,12 @@ function sustituir(mid0: string, tipo0: string | null, effort: string | null, cf
   return marcas();
 }
 
+/** El candidato del Claude oficial de ese id; uno anterior (ya no es candidato) comparte el cupo del actual de su familia. */
+function claudeOficial(cands: Obj[], mid: string): Obj | undefined {
+  const oficiales = cands.filter((c) => get(c, "proveedor") === "claude");
+  return oficiales.find((c) => c.modelo.toLowerCase() === mid) ?? oficiales.find((c) => anterioresClaude(c.modelo).includes(mid));
+}
+
 /** `otro_camino` de reparto: el MISMO modelo de agy por el Claude oficial, si está habilitado. Ver la versión de python. */
 function otroCamino(mid0: string, cfg: Obj, cupos: Obj, now: Date): Obj {
   const mid = (mid0 || "").trim().toLowerCase();
@@ -4528,7 +4566,7 @@ function otroCamino(mid0: string, cfg: Obj, cupos: Obj, now: Date): Obj {
   }
   const [base, e] = [m[1]!, m[2]!];
   const [cands] = armarCandidatos("codigo-acotado", cfg, cupos, now, e);
-  const cl = soloLaPreferida(cands, cupos).find((c) => c.modelo.toLowerCase() === base && get(c, "proveedor") === "claude");
+  const cl = claudeOficial(soloLaPreferida(cands, cupos), base);
   if (!cl) {
     r.motivo = `el Claude oficial no ofrece ${base}`;
     return r;
@@ -4539,7 +4577,7 @@ function otroCamino(mid0: string, cfg: Obj, cupos: Obj, now: Date): Obj {
     return r;
   }
   r.camino = true;
-  r.modelo = cl.modelo;
+  r.modelo = base;
   r.effort = verdad(get(cl, "effort")) ? cl.effort : e;
   r.cuenta = get(cl, "cuenta");
   r.motivo = `el mismo modelo por el Claude oficial (${cl.cupo_libre !== null ? pct(cl.cupo_libre) : "sin dato"} libre)`;
@@ -4643,7 +4681,8 @@ function tabla(cfg: Obj, cupos: Obj, now: Date): Obj[] {
     const gratis = c.proveedor === "local" || verdad(get(c, "gratis"));
     const fila: Obj = {
       id: c.modelo, nombre: c.nombre, proveedor: proveedorDe(c), cuenta: get(c, "cuenta"),
-      grupo: c.grupo, familia: c.familia, familia_excluir: fam, calidad: c.calidad, effort_usado: get(c, "effort_calidad"), calidad_por_effort: get(c, "calidad_por_effort") || {}, estimada: verdad(get(c, "estimada")),
+      grupo: c.grupo, familia: c.familia, familia_excluir: fam, calidad: c.calidad, effort_usado: get(c, "effort_calidad"), calidad_por_effort: get(c, "calidad_por_effort") || {}, estimada: verdad(get(c, "estimada")) || verdad(get(c, "hereda_de")),
+      ...(c.hereda_de ? { hereda_de: c.hereda_de } : {}),
       ...effortsEstimadosTabla(c),
       ...extrasTabla(cfg, c),
       origen: get(c, "origen") || (verdad(get(c, "estimada")) ? "estimada" : "defecto"),

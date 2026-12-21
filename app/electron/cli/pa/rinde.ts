@@ -111,7 +111,7 @@ export function celdasPor(texto: string, desde: string, por: string): Celda[] {
     let t = v(por);
     if (t === "") t = "~";
     // un solo nombre por modelo (alias, effort pegado al nombre, settings/-/""): divergencia a propósito con el bash congelado
-    const can = canonico(v("modelo"), v("effort"));
+    const can = canonico(v("modelo"), v("effort"), v("fecha"));
     const e = can.effort === "" ? "settings" : can.effort;
     const cu = cuentaCanonica(v("cuenta"));
     const k = [t, can.modelo, e, cu].join("\t");
@@ -181,8 +181,8 @@ export function cortesPor(texto: string, desde: string): CorteModelo[] {
   };
   for (const v of filasDe(texto, desde)) {
     const c = leerCorte(v("corte"));
-    for (const m of c.antes) sumar(canonico(m, "").modelo, 1);
-    if (c.final) sumar(canonico(v("modelo"), v("effort")).modelo, 0);
+    for (const m of c.antes) sumar(canonico(m, "", v("fecha")).modelo, 1);
+    if (c.final) sumar(canonico(v("modelo"), v("effort"), v("fecha")).modelo, 0);
   }
   return [...g.values()].sort((p, q) => q.n - p.n || cmpC(p.modelo, q.modelo));
 }

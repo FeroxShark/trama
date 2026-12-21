@@ -61,7 +61,7 @@ export function leerMedicion(texto: string): Fila[] {
     const fecha = v("fecha").trim();
     if (!/^\d{4}-\d{2}-\d{2}/.test(fecha)) continue;
     // un solo nombre por modelo: el alias corto, el effort pegado al nombre y settings/-/"" se unifican al leer
-    const can = canonico(v("modelo"), v("effort"));
+    const can = canonico(v("modelo"), v("effort"), v("fecha"));
     salida.push({
       fecha: fecha.slice(0, 10),
       modelo: can.modelo,

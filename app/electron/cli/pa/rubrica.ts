@@ -1,6 +1,7 @@
 // La rúbrica (protocolo v2, motor/docs/protocolo-orquestacion-v2.md, sección 6): las respuestas de una subtarea dan modelo y
 // effort antes de lanzar. Port de rubrica_resolver y cmd_rubrica de motor/bin/pa; gana la primera fila que aplique, en el mismo
 // orden que el bash.
+import { claudeActual } from "../../claude-actual.ts";
 import type { Io } from "./entorno.ts";
 import type { Modelos } from "./modelos.ts";
 
@@ -61,9 +62,7 @@ export function resolverRubrica(texto: string, modelos: Modelos, io: Io): Rubric
   if (!A || !B || !C || !D || !E) return mal("faltan respuestas. Van las cinco: 'A=chico B=ejecutar C=completo D=bajo E=si'.");
   r.norm = `A=${A} B=${B} C=${C} D=${D} E=${E}${I === "si" ? " I=si" : ""}${K === "si" ? " K=si" : ""}${M === "si" ? " M=si" : ""}`;
   const fila = (f: string, modelo = "", effort = "", nota = "", rc = 0) => Object.assign(r, { fila: f, modelo, effort, nota, rc });
-  const SONNET = "claude-sonnet-5-5";
-  const OPUS = "claude-opus-5-5";
-  const HAIKU = "claude-haiku-5-5";
+  const [SONNET, OPUS, HAIKU] = [claudeActual("sonnet"), claudeActual("opus"), claudeActual("haiku")];
   // Sin chequeo no se lanza, sea cual sea el tamaño: va primero.
   if (C === "ninguno") fila("2", "", "", "Escribir el chequeo (F4). Si es imposible (puro visual), tratar como C=parcial.", 3);
   else if (A === "grande" && I !== "si") fila("1", "", "", "Volver a F3 y partir (o extraer T0).", 3);
@@ -91,7 +90,7 @@ export function resolverRubrica(texto: string, modelos: Modelos, io: Io): Rubric
       "9",
       "opencode:opencode/glm-5.3-flash-free",
       "",
-      "--tipo mecanico; plan B claude-haiku-5-5 medium (-m opencode:opencode/glm-5.3-flash-free,claude-haiku-5-5).",
+      `--tipo mecanico; plan B ${HAIKU} medium (-m opencode:opencode/glm-5.3-flash-free,${HAIKU}).`,
     );
     r.tipo = "mecanico";
   } else fila("10", HAIKU, "xhigh");
