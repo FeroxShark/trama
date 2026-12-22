@@ -339,3 +339,15 @@ test("tope_vivos: Ajustes muestra un número (3 de fábrica, 0 apagado) y sobre 
   assert.deepEqual(configDe(ponerTopeVivos(o, 6))!.tope_vivos, { "*": 6, claude: 2 });
   assert.equal(topeVivosDe(borradorDe(estado({ tope_vivos: { claude: 2 } }))), 3);
 });
+
+test("compactar quieto y ofrecer el chat limpio: prendidos por defecto; apagarlos se guarda", () => {
+  const b = borradorDe(estado());
+  assert.deepEqual([b.compactarQuieto, b.chatLimpio], [true, true]);
+  const apagados = { ...b, compactarQuieto: false, chatLimpio: false };
+  assert.equal(sucio(estado(), apagados), true);
+  const c = configDe(apagados)!;
+  assert.deepEqual([c.compactar_quieto, c.chat_limpio], [false, false]);
+  const e = estado(c);
+  assert.equal(sucio(e, borradorDe(e)), false);
+  assert.deepEqual([borradorDe(e).compactarQuieto, borradorDe(e).chatLimpio], [false, false]);
+});
