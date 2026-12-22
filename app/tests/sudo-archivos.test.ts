@@ -150,8 +150,9 @@ testPosix("un guion corre sólo si es el que se leyó: sin leerlo o si cambió, 
     guion("cambia/x.sh", "echo uno");
     const { correr, audit } = panel(sudo);
     const mirar = crearMirador(MAQUINAS, { ssh, plataforma: "linux" });
-    const huella = async () => ({ archivos: { [x]: ((await mirar(maquina, x)) as { archivos: { huella: string }[] }).archivos[0]!.huella } });
-    assert.deepEqual(await correr(maquina, x), { error: "guion_cambio" }, "sin leerlo");
+    const host = maquina === "otra" ? "otra.invalid" : "";
+    const huella = async () => ({ host, archivos: { [x]: ((await mirar(maquina, x)) as { archivos: { huella: string }[] }).archivos[0]!.huella } });
+    assert.deepEqual(await correr(maquina, x, { host }), { error: "guion_cambio" }, "sin leerlo");
     const leido = await huella();
     assert.equal(((await correr(maquina, x, leido)) as { salida: string }).salida, "uno\n");
     guion("cambia/x.sh", "echo dos");
@@ -167,5 +168,14 @@ testPosix("un guion corre sólo si es el que se leyó: sin leerlo o si cambió, 
 testPosix("si en el panel cambió a qué host va la máquina, no corre", async () => {
   const { correr } = panel(sudo);
   assert.deepEqual(await correr("otra", "id", { host: "la-de-antes" }), { error: "cambio" });
+  for (const leido of [undefined, {}, { archivos: {} }, { host: "" }, { host: 5 }]) assert.deepEqual(await correr("otra", "id", leido), { error: "cambio" }, `sin decir el host, a otra no: ${JSON.stringify(leido)}`);
+  assert.equal(((await correr("local", "id")) as { estado: string }).estado, "ejecutado", "en ésta no hace falta");
+  const { s } = panel(sudo);
+  const pedido = s.pedir({ lider: "L", comando: "id", motivo: "m", maquina: "otra" });
+  for (let i = 0; i < 5; i++) await new Promise((ok) => setImmediate(ok));
+  const { id } = s.pendientes()[0]!;
+  assert.deepEqual(await s.aprobar(id, "id", CLAVE), { error: "cambio" });
+  s.rechazar(id);
+  await pedido;
   assert.equal(((await correr("otra", "id", { host: "otra.invalid" })) as { estado: string }).estado, "ejecutado");
 });

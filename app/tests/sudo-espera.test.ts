@@ -376,10 +376,10 @@ testPosix("en otra máquina la contraseña se comprueba allá, sin sudo si es ma
   t.after(apagar);
   const { fin } = await pedirSuelto("lider-a", "id", "servidor");
   const id = (await espera()).pedidos[0]!.id;
-  assert.deepEqual(await celular("sudo:aprobar", id, "id", "mala"), { error: "clave_incorrecta", quedan: 1, minutos: 15 });
+  assert.deepEqual(await celular("sudo:aprobar", id, "id", "mala", { host: "casa-servidor" }), { error: "clave_incorrecta", quedan: 1, minutos: 15 });
   assert.ok(!lineas().includes("MALA-EN-SUDO"));
   assert.ok(lineas().every((l) => l.startsWith("ssh ")), "nada corre en esta");
-  await celular("sudo:aprobar", id, "id", BUENA);
+  await celular("sudo:aprobar", id, "id", BUENA, { host: "casa-servidor" });
   assert.equal(((await fin) as { salida: string }).salida, "allá\n");
 });
 

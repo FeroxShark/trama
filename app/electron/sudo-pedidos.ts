@@ -366,7 +366,8 @@ export function crearSudoPedidos(d: DepSudo) {
 
   /** Que lo que va a correr sea lo que se leyó: el mismo host y los mismos guiones. Da sus huellas, o por qué no corre. */
   async function revisar(maquina: string, comando: string, leido: Leido): Promise<{ huellas: Record<string, string> } | { error: string }> {
-    if (leido.host !== undefined && leido.host !== (hostDe(maquina) ?? "")) return { error: "cambio" };
+    // Una página vieja no dice el host: en ésta da igual; en otra no se sabe a dónde creyó la persona que iba.
+    if ((leido.host ?? "") !== (hostDe(maquina) ?? "")) return { error: "cambio" };
     const v = await d.archivos(maquina, comando);
     if ("error" in v) return v;
     return cambioAlguno(v.archivos, leido) ? { error: "guion_cambio" } : { huellas: Object.fromEntries(v.archivos.map((a) => [a.ruta, a.huella])) };
