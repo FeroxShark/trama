@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fijarAlmacenAgy } from "../binario.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { cmdArchivar } from "./pa/archivar.ts";
+import { cerrarRaices } from "./base/permisos.ts";
 import { prepararAuditar } from "./pa/auditar.ts";
 import { main, type Deps } from "./pa/cli.ts";
 import { cmdEsperar, cmdEsperarTodos, cmdEstado } from "./pa/async.ts";
@@ -96,6 +97,7 @@ export const deps: Deps = {
 };
 
 if (esPrincipal(import.meta.url)) {
+  cerrarRaices(); // la configuración y las sesiones, sólo para su dueño (base/permisos.ts)
   fijarAlmacenAgy(); // agy lee la sesión siempre del archivo (ver binario.ts)
   const io = { out: (s: string) => void process.stdout.write(s), err: (s: string) => void process.stderr.write(s) };
   main(process.argv.slice(2), process.env, io, deps).then(

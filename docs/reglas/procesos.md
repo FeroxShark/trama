@@ -187,6 +187,11 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **Cubre los caminos comunes, no todos:** Edit, Write, redirecciones, `cp`, `mv`, `rm`, `sed -i`, `open(…, "w")` en Python o Node, `claude mcp add` y parecidos. Un script aparte que escriba ahí no se ve, y por eso `pa` y los instaladores siguen andando. Codex edita con `apply_patch`, que su hook no mira: ahí sólo cubre la terminal.
 - **Registro del líder:** `registrarAjustesGuardEnAjustes` (`cli/hooks.ts`) y `registrar_ajustes` (`instalar-producto.sh`), con el mismo resultado (lo compara `tests/ajustes-guard.test.ts`); en Windows lo saca `manifiesto-nativo.js`. Si le faltan sus módulos pregunta, no niega: la persona tiene que poder arreglarlo desde el chat.
 
+## La configuración y las sesiones, sólo para su dueño (2026-12-22)
+
+- **700 las carpetas y 600 los archivos** de `~/.config/trama`, `~/.local/state/hilos` y `~/.local/state/pa` (`app/electron/cli/base/permisos.ts`): el motor cierra lo viejo al arrancar (`cerrarPermisos`), `pa` cierra las tres carpetas de arriba (`cerrarRaices`) y `escribirAtomico`, `escribirAtomicoSync` y `agregarLinea` crean cerrado. Quien escriba ahí con `writeFile` a secas queda cubierto por la carpeta y se corrige en el arranque siguiente.
+- **Nunca:** `pa/worktrees` (son proyectos, con ejecutables), enlaces, archivos con dos nombres, lo de otro usuario, ni una raíz que contenga la casa. Un guion conserva su ejecución para el dueño. En Windows no aplica.
+
 ## Un lector sólo corre lo que la guardia lee igual que la terminal (2026-12-22)
 
 - **La regla (`motor/hooks/lectura.mjs`):** si bash, zsh, PowerShell o cmd podrían leer otra cosa, el comando no pasa y el mensaje dice cómo escribirlo. Va por lista de lo permitido, no por caso:

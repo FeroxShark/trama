@@ -4,6 +4,7 @@ import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:f
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tomar } from "./lock.ts";
+import { modosPara } from "./permisos.ts";
 
 const REINTENTABLES = new Set(["EBUSY", "EPERM", "EACCES"]);
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -61,7 +62,8 @@ const tmpDe = (ruta: string) => `${ruta}.tmp.${process.pid}.${Math.random().toSt
 
 /** Escribe `contenido` en `ruta` de forma atómica: `<ruta>.tmp.*` + rename, con reintento si el antivirus tiene el archivo. Crea la carpeta. */
 export async function escribirAtomico(ruta: string, contenido: string | Uint8Array, o: OpcionesReintento & { modo?: number } = {}): Promise<void> {
-  await mkdir(path.dirname(ruta), { recursive: true });
+  const propio = modosPara(ruta);
+  await mkdir(path.dirname(ruta), { recursive: true, mode: propio.carpeta });
   if (conOtrosNombres(await stat(ruta).catch(() => null))) {
     await conReintento(() => writeFile(ruta, conLF(contenido)), o.maxMs);
     return;
@@ -69,7 +71,7 @@ export async function escribirAtomico(ruta: string, contenido: string | Uint8Arr
   const tmp = tmpDe(ruta);
   const renombrar = o.renombrar ?? rename;
   try {
-    await writeFile(tmp, conLF(contenido), { mode: o.modo });
+    await writeFile(tmp, conLF(contenido), { mode: o.modo ?? propio.archivo });
     await conReintento(() => renombrar(tmp, ruta), o.maxMs);
   } catch (e) {
     await rm(tmp, { force: true }).catch(() => {});
@@ -78,7 +80,8 @@ export async function escribirAtomico(ruta: string, contenido: string | Uint8Arr
 }
 
 export function escribirAtomicoSync(ruta: string, contenido: string | Uint8Array, o: { maxMs?: number; modo?: number; renombrar?: (de: string, a: string) => void } = {}): void {
-  mkdirSync(path.dirname(ruta), { recursive: true });
+  const propio = modosPara(ruta);
+  mkdirSync(path.dirname(ruta), { recursive: true, mode: propio.carpeta });
   let st = null;
   try {
     st = statSync(ruta);
@@ -92,7 +95,7 @@ export function escribirAtomicoSync(ruta: string, contenido: string | Uint8Array
   const tmp = tmpDe(ruta);
   const renombrar = o.renombrar ?? renameSync;
   try {
-    writeFileSync(tmp, conLF(contenido), { mode: o.modo });
+    writeFileSync(tmp, conLF(contenido), { mode: o.modo ?? propio.archivo });
     conReintentoSync(() => renombrar(tmp, ruta), o.maxMs);
   } catch (e) {
     rmSync(tmp, { force: true });
@@ -111,11 +114,12 @@ export const escribirJson = (ruta: string, valor: unknown, o: OpcionesReintento 
  */
 export async function agregarLinea(ruta: string, linea: string, o: { esperarMs?: number; clave?: string } = {}): Promise<void> {
   const limpia = String(conLF(linea)).replace(/\n+$/, "");
-  await mkdir(path.dirname(ruta), { recursive: true });
+  const propio = modosPara(ruta);
+  await mkdir(path.dirname(ruta), { recursive: true, mode: propio.carpeta });
   const lock = await tomar(o.clave ?? `${ruta}.append`, { esperarMs: o.esperarMs ?? 10_000 });
   if (!lock) throw new Error(`no pude tomar el lock para agregar a ${ruta}`);
   try {
-    await conReintento(() => appendFile(ruta, limpia + "\n"));
+    await conReintento(() => appendFile(ruta, limpia + "\n", { mode: propio.archivo }));
   } finally {
     await lock.liberar();
   }
