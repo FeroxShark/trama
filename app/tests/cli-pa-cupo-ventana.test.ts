@@ -31,7 +31,7 @@ function sandbox(): { env: Env; estado: string } {
   writeFileSync(reg, JSON.stringify({ projects: [{ name: "demo", path: proyecto }] }));
   const env: Env = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|REPARTO_|CLAUDE|HILOS_)/.test(k)) env[k] = v;
-  Object.assign(env, { HOME: home, USER: "gonza", XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, PROYECTOS_REGISTRY: reg, TRAMA_MODELOS: path.join(home, "no-hay.json"), PA_JEFE: "", PA_JEFE_ID: "" });
+  Object.assign(env, { HOME: home, USER: "gonza", XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, PROYECTOS_REGISTRY: reg, TRAMA_MODELOS: path.join(home, "no-hay.json"), PA_TIPO: "codigo-acotado", PA_JEFE: "", PA_JEFE_ID: "" });
   return { env, estado };
 }
 

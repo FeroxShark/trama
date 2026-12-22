@@ -51,7 +51,7 @@ function sandbox(extra: Env = {}): { env: Env; raiz: string; proyecto: string; e
     PA_STATE: estado,
     PROYECTOS_REGISTRY: reg,
     TRAMA_MODELOS: path.join(home, "no-hay.json"),
-    PA_JEFE: "",
+    PA_TIPO: "codigo-acotado", PA_JEFE: "",
     PA_JEFE_ID: "",
     ...extra,
   });
@@ -556,7 +556,7 @@ test("política: agy que no va cae a su equivalente Claude; --seguir retoma el m
   mkdirSync(path.join(e.estado, "demo"), { recursive: true });
   writeFileSync(path.join(e.estado, "demo.session.ts"), "20260101-000000-1\n");
   writeFileSync(path.join(e.estado, "demo", "20260101-000000-1.hilo"), "modelo=claude-opus-5-6\neffort=xhigh\ncuenta=claude\n");
-  const s = await pa(["demo", "--seguir", "seguí"], e.env);
+  const s = await pa(["demo", "--seguir", "seguí"], { ...e.env, PA_TIPO: "" });
   assert.equal(s.rc, 0, s.e);
   assert.equal(s.l?.modelo, "claude-opus-5-6");
   assert.equal(s.l?.esfuerzo, "xhigh");
@@ -631,7 +631,7 @@ test("política: Fable no tiene veto (sólo effort max pide --ok-dueno) y --segu
   mkdirSync(path.join(e.estado, "demo"), { recursive: true });
   writeFileSync(path.join(e.estado, "demo.session.ts"), "20260101-000000-1\n");
   writeFileSync(path.join(e.estado, "demo", "20260101-000000-1.hilo"), "modelo=claude-fable-5-2\neffort=high\ncuenta=claude\n");
-  const s = await pa(["demo", "--seguir", "seguí"], e.env);
+  const s = await pa(["demo", "--seguir", "seguí"], { ...e.env, PA_TIPO: "" });
   assert.equal(s.rc, 0, s.e);
   assert.equal(s.l?.modelo, "claude-fable-5-2");
 });

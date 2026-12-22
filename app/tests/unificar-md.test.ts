@@ -359,7 +359,7 @@ writeFileSync(regDemo, JSON.stringify({ projects: [{ name: "demo", path: proy }]
 function inyeccion(env: Record<string, string> = {}): { prompt: string; err: string } {
   rmSync(stdinFile, { force: true });
   const r = pa(["demo", "--sin-jefe", "-m", "opencode:opencode/big-pickle", "una tarea"], {
-    PROYECTOS_REGISTRY: regDemo, TRAMA_MODELOS: path.join(home, "no-hay.json"), TRAMA_CLAVES: path.join(home, "no-hay.env"), REPARTO_STATE: path.join(tmp, "rep"), REPARTO_CLAUDE: "0", PA_REPARTO: "0", HILOS_OPENCODE: ocFalso, ...env,
+    PROYECTOS_REGISTRY: regDemo, TRAMA_MODELOS: path.join(home, "no-hay.json"), TRAMA_CLAVES: path.join(home, "no-hay.env"), REPARTO_STATE: path.join(tmp, "rep"), REPARTO_CLAUDE: "0", PA_REPARTO: "0", PA_TIPO: "codigo-acotado", HILOS_OPENCODE: ocFalso, ...env,
   });
   assert.equal(r.rc, 0, r.err);
   return { prompt: readFileSync(stdinFile, "utf8"), err: r.err };

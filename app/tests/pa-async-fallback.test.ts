@@ -76,7 +76,7 @@ const entorno = (env: Record<string, string> = {}) => {
     ...env,
   };
   for (const k of Object.keys(e)) if (k.startsWith("PA_") && !(k in env) && k !== "PA_STATE") delete e[k];
-  return e;
+  return { PA_TIPO: "codigo-acotado", ...e };
 };
 function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, { encoding: "utf8", timeout: 90_000, env: entorno(env) });

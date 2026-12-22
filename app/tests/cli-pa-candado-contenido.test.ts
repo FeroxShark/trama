@@ -33,7 +33,7 @@ function sandbox(extra: Env = {}): Env {
     PA_STATE: path.join(raiz, "estado"),
     PROYECTOS_REGISTRY: reg,
     TRAMA_MODELOS: path.join(home, "no-hay.json"),
-    PA_JEFE: "",
+    PA_TIPO: "codigo-acotado", PA_JEFE: "",
     PA_JEFE_ID: "",
     ...extra,
   });

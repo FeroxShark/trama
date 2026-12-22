@@ -56,7 +56,7 @@ function armar(o: { juego?: "siempre" | "una-vez"; extra?: Env } = {}) {
   const env: Env = {
     HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), HILOS_STATE: path.join(base, "hilos"),
     CLAUDE_CONFIG_DIR: path.join(base, "claude-config"), PA_STATE: state, PROYECTOS_REGISTRY: registry, TRAMA_MODELOS: modelos,
-    PA_MEMINFO: path.join(base, "no-hay-meminfo"), PA_JEFE: "", PA_JEFE_ID: "", PA_REPARTO: repartoSh, HILOS_DSH: dsh,
+    PA_MEMINFO: path.join(base, "no-hay-meminfo"), PA_TIPO: "codigo-acotado", PA_JEFE: "", PA_JEFE_ID: "", PA_REPARTO: repartoSh, HILOS_DSH: dsh,
     PA_DSH_CORRER: runner, PATH: `${bin}:/usr/bin:/bin`, ...o.extra,
   };
   return { base, state, env, claude, systemctl, pedidos };

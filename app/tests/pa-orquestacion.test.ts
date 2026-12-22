@@ -72,6 +72,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
       REPARTO_STATE: path.join(tmp, "rep"),
       REPARTO_CLAUDE: "0",
       PA_REPARTO: "0",
+      ...(args.includes("--auditar") ? {} : { PA_TIPO: "codigo-acotado" }),
       HILOS_OPENCODE: ocFalso,
       FALSO_RESULT: BIEN,
       PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,

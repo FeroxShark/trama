@@ -182,6 +182,7 @@ describe("pa y el runner: un worker con `--cuenta`", () => {
         TRAMA_CUENTAS: path.join(cfg, "cuentas.json"),
         TRAMA_CUENTAS_HOME: home,
         PA_REPARTO: "0",
+        PA_TIPO: "codigo-acotado",
         HILOS_OPENCODE: falso,
         FALSO_LOG: log,
         PATH: `${MOTOR}/bin:${shim}:${bin}:${process.env.PATH}`,

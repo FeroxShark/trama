@@ -1,5 +1,5 @@
 // Lo que `pa` saca del texto de una tarea, sin modelos ni red: el `--tipo` cuando nadie lo pasó y las partes en que se podría repartir un pedido
-// que trae varias cosas juntas. El tipo acierta más o menos en la mitad
+// que trae varias cosas juntas. El tipo coincide con el que se había puesto a mano en más o menos un tercio (458 de 1294)
 // de las tareas reales, por eso siempre se dice cuál se tomó. Todo es una sospecha: lo que dice la persona (`--tipo`, `--indivisible`) manda siempre.
 
 /** Hasta cuántos archivos escritos es un pedazo (la skill trama-orquestar). */
@@ -55,7 +55,7 @@ const REGLAS: [string, RegExp][] = [
   ["debug", palabra("debug\\p{L}*|bugs?|crash\\p{L}*|crashea|se cuelga|no (?:anda|funciona|arranca|abre)|(?:doesn'?t|does not) work|averigu[aá] por qu[eé]|por qu[eé] falla|falla|fallan|regresi[oó]n|se rompe|rompe|stack ?trace")],
   ["frontend", palabra("pantallas?|botones|bot[oó]n|interfaz|css|estilos?|panel(?:es)?|men[uú]s?|modal(?:es)?|layout|frontend|buttons?|screens?|tooltip")],
   ["mecanico", palabra("renombr\\p{L}+|rename|typos?|formate\\p{L}+|reemplaz\\p{L}+ (?:todos?|todas?|cada)|replace (?:all|every)|bump|sub[ií] la versi[oó]n|actualiz[aá] (?:la|las) (?:versi[oó]n|dependencias?)|orden[aá] (?:los )?imports")],
-  ["lectura", palabra("audit[aá]|auditor[ií]a|revis[aá]|investig[aá]|analiz[aá]|explic[aá](?:me)?|resum[ií](?:me)?|list[aá](?:me)?|cont[aá](?:me)?|busc[aá]|le[eé]|review|investigate|analy[sz]e|explain|summari[sz]e")],
+  ["lectura", palabra("audit[aá]|auditor[ií]a|revis[aá]|investig[aá]|analiz[aá]|explic[aá](?:me)?|resum[ií](?:me)?|list(?:á|ame)|cont(?:á|ame)|busc[aá]|le[eé]|review|investigate|analy[sz]e|explain|summari[sz]e")],
   ["codigo-acotado", palabra("arregl[aá]r?|correg[ií]r?|fix|agreg[aá]r?|sum[aá]r?|a[ñn]ad[ií]r?|cre[aá]r?|escrib[ií]r?|hac[eé]r?|implement\\p{L}*|cambi[aá]r?|sac[aá]r?|borr[aá]r?|pon[eé]r?|mov[eé]r?|que \\p{L}+|test(?:s|ea|e[aá])?|funci[oó]n|script|add|create|write|make|change|remove|update|build|actualiz[aá]r?|migr[aá]r?|refactor\\p{L}*")],
 ];
 const EXT_FRENTE = /\.(tsx|jsx|css|scss|qml|vue|svelte|html)$/i;
@@ -75,7 +75,10 @@ export function deducirTipo(tarea: string, leer = false): { tipo: string; porque
   if (archivos.length >= MUCHOS_ARCHIVOS) return { tipo: "codigo-multi", porque: `nombra ${archivos.length} archivos` };
   if (regla && regla[0] !== "lectura") return { tipo: regla[0], porque: dice };
   if (archivos.length) return { tipo: "codigo-acotado", porque: `nombra ${archivos[0]}` };
-  return regla ? { tipo: regla[0], porque: dice } : null;
+  if (regla) return { tipo: regla[0], porque: dice };
+  // «apagá n8n»: un pedido que empieza con una orden, aunque el verbo no esté en la lista
+  const orden = /^(?:objetivo:\s*)?(\p{L}+(?:[áéí]|[áéí]te|[áéí]lo))(?![\p{L}\p{N}])/iu.exec(objetivo);
+  return orden ? { tipo: "codigo-acotado", porque: `dice «${orden[1]}»` } : null;
 }
 
 const corto = (t: string) => {

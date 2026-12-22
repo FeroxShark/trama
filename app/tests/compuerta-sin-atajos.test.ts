@@ -54,7 +54,7 @@ function armar(extra: Env = {}) {
     PROYECTOS_REGISTRY: registry,
     TRAMA_MODELOS: path.join(home, "no-hay.json"),
     PA_MEMINFO: path.join(base, "no-hay-meminfo"),
-    PA_JEFE: "",
+    PA_TIPO: "codigo-acotado", PA_JEFE: "",
     PA_JEFE_ID: "",
     PATH: process.env.PATH,
     ...extra,

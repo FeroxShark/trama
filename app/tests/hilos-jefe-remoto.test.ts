@@ -39,7 +39,7 @@ function repoDemo(): { dir: string; state: string; env: Env; claude: string } {
     PA_STATE: state,
     PROYECTOS_REGISTRY: registry,
     TRAMA_MODELOS: path.join(home, "no-hay.json"),
-    PA_JEFE: "",
+    PA_TIPO: "codigo-acotado", PA_JEFE: "",
     PA_JEFE_ID: "",
     PATH: process.env.PATH,
   };
