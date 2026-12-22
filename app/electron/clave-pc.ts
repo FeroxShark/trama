@@ -29,12 +29,12 @@ import path from "node:path";
 export const MAX_FALLOS = 2;
 export const VENTANA_MS = 15 * 60_000;
 
-/** `mal`: con `quedan` intentos. `tope`: hay que esperar `minutos`. `sin-clave`: sudo no pide contraseña. `sin-sudo`: no hay con qué comprobarla (Windows, sin sudo o sin permiso de usarlo). */
+/** `mal`: con `quedan` intentos. `tope`: hay que esperar `minutos`. `sin-clave`: sudo no pide contraseña. `sin-sudo`: no hay con qué comprobarla (Windows, sin sudo o sin permiso de usarlo). `vacia`: no se escribió ninguna. */
 export type ResultadoClave =
   | { ok: true }
   | { ok: false; motivo: "mal"; quedan: number; minutos: number }
   | { ok: false; motivo: "tope"; minutos: number }
-  | { ok: false; motivo: "en-curso" | "sin-clave" | "sin-sudo" | "fallo" };
+  | { ok: false; motivo: "en-curso" | "sin-clave" | "sin-sudo" | "fallo" | "vacia" };
 
 /** Un momento, sin la hora: qué encendido de la máquina es y cuánto llevaba prendida (cuenta también lo suspendida). */
 export type Instante = { arranque: string; ms: number };
@@ -160,10 +160,12 @@ export function crearClavePc(d: DepClave) {
   }
 
   async function intentar(clave: string, destino?: DestinoClave): Promise<ResultadoClave> {
+    // Una vacía no es un intento: no se corre nada ni se anota.
+    if (!clave) return { ok: false, motivo: "vacia" };
     const no = await impedimento(destino);
     if (no) return no;
     // Una contraseña no lleva saltos ni NUL: con uno, lo que lee cada programa no es lo mismo que se escribió.
-    const mala = !clave || clave.length > 400 || /[\n\r\0]/.test(clave);
+    const mala = clave.length > 400 || /[\n\r\0]/.test(clave);
     const antes = await fallos();
     // Se anota antes de probar: si el motor se cae en el medio, ese intento cuenta.
     await anotar([...antes, reloj().ms]);

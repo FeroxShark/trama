@@ -1,9 +1,12 @@
 // La tanda de «Esperan sudo» (ColaSudo.tsx): lo que la persona va aprobando corre de a uno, en el orden en que lo aprobó, con la contraseña
 // escrita una sola vez. Puro, sin React: lo prueba tests/sudo-espera.test.ts.
 //
-// La contraseña no vive acá: `clave()` la lee del campo en el momento de mandar cada uno y `olvidar()` lo vacía. Se olvida cuando no queda
-// nada por correr ni por decidir (`cerrar`, lo decide la ventana), y en el acto si no sirvió: ahí la cola se corta y lo que faltaba vuelve
-// a esperar la decisión, porque otra contraseña mala frena todo.
+// La contraseña no vive acá: `clave()` la lee del campo en el momento de mandar cada uno y `olvidar()` lo vacía. Se olvida:
+//  - al mandar el último: nada más en la cola ni por decidir (`quedan`). No espera a que ese comando termine;
+//  - a los `OLVIDO_MS` de escrita, corra o no un comando. Lo que faltaba correr vuelve a esperar la decisión;
+//  - en el acto si no sirvió: la cola se corta igual, porque otra contraseña mala frena todo;
+//  - al cerrar.
+// Vacía no se manda nunca.
 import { errorDeRespuestaSudo, esErrorDeClave, type ErrorSudo } from "./sudo-logica.ts";
 
 export type PasoTanda =
@@ -14,10 +17,16 @@ export type PasoTanda =
   /** No corrió, y se puede volver a decidir. */
   | { paso: "fallo"; error: ErrorSudo };
 
+/** Lo que dura escrita la contraseña, pase lo que pase. */
+export const OLVIDO_MS = 3 * 60_000;
+
 export type DepTanda = {
   clave: () => string;
   olvidar: () => void;
-  alCambiar: (pasos: ReadonlyMap<string, PasoTanda>, claveMala: { error: ErrorSudo; maquina: string } | null) => void;
+  /** ¿Queda algo por decidir que se pueda correr? `libre`: si ese id se puede decidir todavía. */
+  quedan: (libre: (id: string) => boolean) => boolean;
+  /** `vencida`: la contraseña se olvidó por tiempo y todavía no se escribió otra. */
+  alCambiar: (pasos: ReadonlyMap<string, PasoTanda>, claveMala: { error: ErrorSudo; maquina: string } | null, vencida: boolean) => void;
 };
 
 export function crearTanda(d: DepTanda) {
@@ -25,7 +34,16 @@ export function crearTanda(d: DepTanda) {
   const cola: { id: string; maquina: string; correr: (clave: string) => Promise<unknown> }[] = [];
   let claveMala: { error: ErrorSudo; maquina: string } | null = null;
   let corriendo = false;
-  const avisar = () => d.alCambiar(new Map(pasos), claveMala);
+  let vencida = false;
+  /** Cuándo se tocó el campo por última vez; `null` sin contraseña escrita. */
+  let escrita: number | null = null;
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const avisar = () => d.alCambiar(new Map(pasos), claveMala, vencida);
+  const olvidar = () => {
+    clearTimeout(reloj);
+    escrita = null;
+    d.olvidar();
+  };
   const vaciar = () => {
     for (const x of cola.splice(0)) pasos.delete(x.id);
   };
@@ -34,16 +52,35 @@ export function crearTanda(d: DepTanda) {
     return !p || p === "fallo";
   };
 
+  /** Con el teléfono bloqueado los relojes se frenan: la ventana llama también al volver, y se mira la hora. */
+  function mirar() {
+    if (escrita === null || Date.now() - escrita < OLVIDO_MS) return;
+    vencida = true;
+    vaciar();
+    olvidar();
+    avisar();
+  }
+
   async function vuelta() {
     if (corriendo) return;
     corriendo = true;
     for (let x = cola.shift(); x; x = cola.shift()) {
+      let clave = d.clave();
+      if (!clave) {
+        pasos.delete(x.id);
+        vaciar();
+        avisar();
+        break;
+      }
       pasos.set(x.id, { paso: "corriendo" });
       avisar();
       let r: unknown;
       let tiro: string | null = null;
       try {
-        r = await x.correr(d.clave());
+        const va = x.correr(clave);
+        clave = "";
+        if (!cola.length && !d.quedan(libre)) olvidar();
+        r = await va;
       } catch (e) {
         tiro = e instanceof Error ? e.message : String(e);
       }
@@ -53,7 +90,7 @@ export function crearTanda(d: DepTanda) {
         pasos.delete(x.id);
         claveMala = { error, maquina: x.maquina };
         vaciar();
-        d.olvidar();
+        olvidar();
       } else if (!error && e?.estado === "ejecutado") pasos.set(x.id, { paso: "corrio", codigo: typeof e.codigo === "number" ? e.codigo : -1, salida: typeof e.salida === "string" ? e.salida : "" });
       else pasos.set(x.id, { paso: "fallo", error: error ?? { claveIncorrecta: false, detalle: typeof e?.motivo === "string" ? e.motivo : null } });
       avisar();
@@ -80,18 +117,23 @@ export function crearTanda(d: DepTanda) {
       pasos.set(id, error ? { paso: "fallo", error } : { paso: "rechazado" });
       avisar();
     },
-    /** La persona tocó el campo: lo que se dijo de la contraseña de antes ya no corre. */
+    /** La persona tocó el campo: lo que se dijo de la contraseña de antes ya no corre, y ésta empieza a contar. */
     escribio() {
-      if (!claveMala) return;
+      clearTimeout(reloj);
+      escrita = d.clave() ? Date.now() : null;
+      if (escrita !== null) reloj = setTimeout(mirar, OLVIDO_MS + 50);
+      if (!claveMala && !vencida) return;
       claveMala = null;
+      vencida = false;
       avisar();
     },
+    mirar,
     /** ¿Hay algo corriendo o en la cola? */
     ocupada: () => corriendo || cola.length > 0,
     /** Fin de la tanda: la contraseña se olvida y lo que no empezó no corre. */
     cerrar() {
       vaciar();
-      d.olvidar();
+      olvidar();
       avisar();
     },
   };

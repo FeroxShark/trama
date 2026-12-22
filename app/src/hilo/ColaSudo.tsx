@@ -1,11 +1,13 @@
 // «Esperan sudo»: los pedidos de todos los líderes y los comandos con sudo del tablero, juntos, para resolverlos de corrido en la PC o en el
 // celular. Se decide de a uno, con el comando entero a la vista (no hay «aprobar todo»), y lo aprobado corre en orden con la contraseña
-// escrita una vez (sudo-tanda.ts). Lo del tablero lo escribió cualquiera: hay que decir «Ya lo leí» para poder aprobarlo.
-// Seguridad: la contraseña vive sólo en el campo (no controlado) y se vacía al terminar la tanda, al cerrar, si no sirvió o tras
-// `OLVIDO_MS` sin tocar nada. Nunca pasa a un estado, al disco ni a la consola.
+// escrita una vez (sudo-tanda.ts). Para aprobar cualquiera hay que decir «Ya lo leí», que vale para ese comando en esa máquina; y cuando algo
+// movió las filas, «Aprobar» espera un instante, que un clic que ya iba en camino no apruebe otro.
+// Seguridad: la contraseña vive sólo en el campo (no controlado), que no se edita con la cola andando, y se vacía al mandar el último, a los
+// `OLVIDO_MS`, al cerrar o si no sirvió. Nunca pasa a un estado, al disco ni a la consola.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ClipboardList, Clock, Copy, Eye, EyeOff, Hourglass, Monitor, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { Check, ClipboardList, Clock, Copy, Eye, EyeOff, Folder, Hourglass, Monitor, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { CARPETA_SUDO, escaparDireccion, escaparInvisibles, tieneInvisibles } from "../../electron/sudo-comando";
 import { esTactil } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { copiarConAviso } from "../copiar";
@@ -16,17 +18,29 @@ import { MODO } from "../modo";
 import { Girando } from "../ui/Girando";
 import { alAbrirColaSudo, useEsperaSudo, type Espera } from "./sudo-espera-vivo";
 import { decirErrorSudo, puenteSudo, QuienPide } from "./TarjetaSudo";
-import { restanteSudo, type EsperaTablero, type ErrorSudo, type PedidoSudoVista } from "./sudo-logica";
+import { enPausa, llaveLeido, nombreMaquina, PAUSA_MS, pausaDe, restanteSudo, type EsperaTablero, type ErrorSudo, type Pausa, type PedidoSudoVista } from "./sudo-logica";
 import { crearTanda, type PasoTanda } from "./sudo-tanda";
 import "./seguir-dialogo.css";
 import "./tarjeta-sudo.css";
 import "./cola-sudo.css";
 
-/** Sin tocar nada este tiempo, la contraseña se olvida. */
-const OLVIDO_MS = 3 * 60_000;
-
 type Fila = { id: string; pedido: PedidoSudoVista } | { id: string; tablero: EsperaTablero };
 const filasDe = (e: Espera): Fila[] => [...e.pedidos.map((pedido) => ({ id: pedido.id, pedido })), ...e.tablero.map((x) => ({ id: `t:${x.id}`, tablero: x }))];
+
+/** ¿Se puede correr desde acá? Lo demás se copia o se rechaza, y no necesita la contraseña. */
+const seCorre = (f: Fila): boolean => ("pedido" in f ? !tieneInvisibles(f.pedido.comando) : f.tablero.maquinas.length > 0);
+
+/** `false` un instante después de cada cambio de `firma` (lo que mueve las filas). Se mira también en el clic, no sólo al pintar. */
+function useQuieta(firma: string): () => boolean {
+  const pausa = useRef<Pausa | null>(null);
+  const [, pintar] = useState(0);
+  pausa.current = pausaDe(pausa.current, firma, performance.now());
+  useEffect(() => {
+    const reloj = window.setTimeout(() => pintar((n) => n + 1), PAUSA_MS + 20);
+    return () => clearTimeout(reloj);
+  }, [firma]);
+  return () => !enPausa(pausa.current!, performance.now());
+}
 
 /** Vive en la barra: escucha el aviso del riel y la tarjeta del chat. */
 export function ColaSudoHost() {
@@ -50,9 +64,10 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
   const { espera, releer } = useEsperaSudo();
   const [pasos, setPasos] = useState<ReadonlyMap<string, PasoTanda>>(() => new Map(PASOS_MUESTRA[MODO.captura ? (MODO.variante ?? "") : ""] ?? []));
   const [mala, setMala] = useState<{ error: ErrorSudo; maquina: string } | null>(null);
+  const [vencida, setVencida] = useState(false);
   const [falta, setFalta] = useState(false);
   const [verClave, setVerClave] = useState(false);
-  const [toques, setToques] = useState(0);
+  const aLaVista = useRef<Fila[]>([]);
 
   const [tanda] = useState(() =>
     crearTanda({
@@ -61,9 +76,11 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
         if (campo.current) campo.current.value = "";
         setVerClave(false);
       },
-      alCambiar: (p, m) => {
+      quedan: (libre) => aLaVista.current.some((f) => seCorre(f) && libre(f.id)),
+      alCambiar: (p, m, v) => {
         setPasos(p);
         setMala(m);
+        setVencida(v);
       },
     }),
   );
@@ -89,23 +106,17 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
   const porDecidir = filas.filter((f) => !pasos.has(f.id) || pasos.get(f.id)!.paso === "fallo").length;
   const corriendo = [...pasos.values()].some((p) => p.paso === "cola" || p.paso === "corriendo");
   const terminada = filas.length > 0 && porDecidir === 0 && !corriendo;
+  /** Queda algo que necesite la contraseña. */
+  const conClave = corriendo || filas.some((f) => seCorre(f) && (!pasos.has(f.id) || pasos.get(f.id)!.paso === "fallo"));
+  useEffect(() => void (aLaVista.current = filas), [filas]);
   useEffect(() => {
-    if (terminada && campo.current?.value) tanda.cerrar();
-  }, [terminada, tanda]);
-  // Sin tocar nada, se olvida. Con el teléfono bloqueado los relojes se frenan: al volver se mira la hora.
+    if (!conClave && campo.current?.value) tanda.cerrar();
+  }, [conClave, tanda]);
+  // La contraseña se olvida por tiempo (sudo-tanda.ts). Con el teléfono bloqueado los relojes se frenan: al volver se mira la hora.
   useEffect(() => {
-    if (corriendo) return;
-    const desde = Date.now();
-    const mirar = () => {
-      if (Date.now() - desde >= OLVIDO_MS && campo.current?.value) tanda.cerrar();
-    };
-    const reloj = window.setTimeout(mirar, OLVIDO_MS + 50);
-    document.addEventListener("visibilitychange", mirar);
-    return () => {
-      clearTimeout(reloj);
-      document.removeEventListener("visibilitychange", mirar);
-    };
-  }, [corriendo, toques, pasos, tanda]);
+    document.addEventListener("visibilitychange", tanda.mirar);
+    return () => document.removeEventListener("visibilitychange", tanda.mirar);
+  }, [tanda]);
 
   // Lo dice la lista; recién frenado, hasta que se relee, lo que contestó el intento.
   const frenado = espera?.frenado ?? (mala?.error.clave === "tope" || mala?.error.quedan === 0 ? (mala.error.minutos ?? null) : null);
@@ -145,7 +156,19 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
   const rechazar = (f: Fila) => void tanda.rechazar(f.id, () => ("pedido" in f ? puente!.rechazar(f.pedido.id) : puente!.rechazarTablero!(f.tablero.id, f.tablero.comando)));
 
   const copia = espera?.modo === "copiar";
-  const errorClave = frenado !== null ? t("sudo.claveTope", { min: frenado }) : mala ? decirErrorSudo(mala.error, mala.maquina) : falta ? t("sudo.colaClaveFalta") : null;
+  const hosts = espera?.hosts ?? {};
+  const errorClave =
+    frenado !== null
+      ? t("sudo.claveTope", { min: frenado })
+      : mala
+        ? decirErrorSudo(mala.error, mala.maquina)
+        : vencida
+          ? t("sudo.colaClaveVencio")
+          : falta
+            ? t(corriendo ? "sudo.colaClaveEspera" : "sudo.colaClaveFalta")
+            : null;
+  // Lo que cambia el lugar de los botones: qué filas hay, en qué anda cada una y los avisos de arriba.
+  const firma = JSON.stringify([filas.map((f) => [f.id, pasos.get(f.id)?.paso ?? ""]), errorClave, conClave]);
   const grupos: [string, Fila[]][] = [
     [t("sudo.colaLideres"), filas.filter((f) => "pedido" in f)],
     [t("sudo.colaTablero"), filas.filter((f) => "tablero" in f)],
@@ -171,9 +194,9 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
           </button>
         </div>
 
-        {copia || !filas.length ? null : (
+        {copia || !filas.some(seCorre) ? null : (
           // Un formulario aparte: Enter en el campo no aprueba nada, que cada comando se aprueba con su botón.
-          <form className="csudo-clave" autoComplete="off" onSubmit={(e) => e.preventDefault()} hidden={terminada}>
+          <form className="csudo-clave" autoComplete="off" onSubmit={(e) => e.preventDefault()} hidden={!conClave}>
             <label htmlFor={`${base}-c`} className="tsudo-et">
               {t("sudo.clave")}
             </label>
@@ -190,13 +213,13 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
                 enterKeyHint="done"
                 placeholder={t("sudo.clavePh")}
                 disabled={frenado !== null}
+                readOnly={corriendo}
                 aria-invalid={mala?.error.claveIncorrecta || undefined}
                 aria-describedby={`${base}-q`}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && esTactil()) e.currentTarget.blur();
                 }}
                 onChange={() => {
-                  setToques((n) => n + 1);
                   setFalta(false);
                   tanda.escribio();
                 }}
@@ -220,7 +243,7 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
                   {copia ? null : <h4 className="csudo-grupo">{titulo}</h4>}
                   <ul>
                     {suyas.map((f) => (
-                      <FilaCola key={f.id} f={f} paso={pasos.get(f.id)} frenada={frenado !== null} alAprobar={(m) => aprobar(f, m)} alRechazar={() => rechazar(f)} />
+                      <FilaCola key={f.id} f={f} paso={pasos.get(f.id)} hosts={hosts} firma={firma} frenada={frenado !== null} alAprobar={(m) => aprobar(f, m)} alRechazar={() => rechazar(f)} />
                     ))}
                   </ul>
                 </section>
@@ -248,7 +271,8 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
   );
 }
 
-function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: PasoTanda | undefined; frenada: boolean; alAprobar: (maquina: string) => void; alRechazar: () => void }) {
+type PropsFila = { f: Fila; paso: PasoTanda | undefined; hosts: Record<string, string>; firma: string; frenada: boolean; alAprobar: (maquina: string) => void; alRechazar: () => void };
+export function FilaCola({ f, paso, hosts, firma, frenada, alAprobar, alRechazar }: PropsFila) {
   const id = useId();
   const x = "tablero" in f ? f.tablero : null;
   const p = "pedido" in f ? f.pedido : null;
@@ -257,8 +281,17 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
   const [elegida, setElegida] = useState("");
   const maquina = p ? p.maquina : x!.maquinas.length === 1 ? x!.maquinas[0]! : elegida;
   const abierta = !paso || paso.paso === "fallo";
-  // Si el item cambia después de leerlo, hay que leerlo otra vez.
-  const listo = p !== null || leido === comando;
+  // Si después de leerlo cambia el comando o la máquina, hay que leerlo otra vez.
+  const llave = llaveLeido(comando, maquina, hosts);
+  const listo = leido === llave;
+  const corre = seCorre(f);
+  // El propio «Ya lo leí» también cuenta: «Aprobar» sale en su lugar, y un doble clic no puede ser las dos cosas.
+  const quieta = useQuieta(`${firma} ${listo}`);
+  const alClic = (hacer: () => void) => () => {
+    if (quieta()) hacer();
+  };
+  const enEspera = !quieta() || undefined;
+  const porque = p ? (corre ? undefined : "invisibles") : x!.porque;
   const vence = p?.vence ?? 0;
   const pintor = useCallback(
     (ahoraS: number) => {
@@ -271,25 +304,27 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
   return (
     <li className="csudo-fila" data-paso={paso?.paso} data-sudo-fila={f.id}>
       {p ? <QuienPide origen={p.origen} /> : null}
-      {p?.motivo ? <p className="csudo-para">{p.motivo}</p> : null}
+      {p?.motivo ? <p className="csudo-para">{escaparDireccion(p.motivo)}</p> : null}
       {x ? (
         <>
-          <p className="csudo-para">{x.titulo}</p>
+          <p className="csudo-para">{escaparDireccion(x.titulo)}</p>
           <p className="csudo-de">
             <ClipboardList size={13} strokeWidth={2} aria-hidden="true" />
-            <span>{[t("sudo.colaItem", { n: x.item }), x.proyecto].filter(Boolean).join(" · ")}</span>
+            <span>{[t("sudo.colaItem", { n: x.item }), escaparDireccion(x.proyecto)].filter(Boolean).join(" · ")}</span>
           </p>
-          {x.prueba && x.prueba !== comando && x.prueba !== `sudo ${comando}` ? (
+          {x.prueba && ![comando, `sudo ${comando}`].includes(x.prueba.replace(/^`(.*)`$/, "$1")) ? (
             <p className="csudo-prueba">
-              <b>{t("sudo.colaPrueba")}:</b> {x.prueba}
+              <b>{t("sudo.colaPrueba")}:</b> {escaparDireccion(x.prueba)}
+              {x.cortado ? "…" : null}
             </p>
           ) : null}
+          {x.cortado ? <p className="csudo-porque">{t("sudo.colaCortado")}</p> : null}
         </>
       ) : null}
 
       {/* Entero siempre, sin recortar ni scroll propio: hay que pasar por él para llegar a los botones. */}
       <pre className="csudo-cmd" aria-label={t("sudo.comando")}>
-        <code>{comando}</code>
+        <code>{escaparInvisibles(comando)}</code>
       </pre>
 
       <div className="csudo-pie">
@@ -297,7 +332,7 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
           {maquina && (p || x!.maquinas.length === 1) ? (
             <span className="tsudo-chip">
               <Monitor size={13} strokeWidth={2} aria-hidden="true" />
-              <span>{t("sudo.maquina", { maquina })}</span>
+              <span>{t("sudo.maquina", { maquina: nombreMaquina(maquina, hosts) })}</span>
             </span>
           ) : null}
           {x && x.maquinas.length > 1 ? (
@@ -305,10 +340,16 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
               <option value="">{t("sudo.colaElegi")}</option>
               {x.maquinas.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {nombreMaquina(m, hosts)}
                 </option>
               ))}
             </select>
+          ) : null}
+          {corre ? (
+            <span className="tsudo-chip">
+              <Folder size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{t("sudo.carpeta", { carpeta: CARPETA_SUDO })}</span>
+            </span>
           ) : null}
           {p && abierta ? (
             <span className="tsudo-tiempo">
@@ -316,29 +357,29 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
               <Reloj pintor={pintor} />
             </span>
           ) : null}
-          {x?.porque && x.porque !== "windows" && abierta ? <span className="csudo-porque">{t(x.porque === "mezcla" ? "sudo.colaPorque.mezcla" : "sudo.colaPorque.maquina")}</span> : null}
+          {porque && porque !== "windows" && abierta ? <span className="csudo-porque">{t(`sudo.colaPorque.${porque}`)}</span> : null}
         </div>
         {!abierta ? (
           <Estado paso={paso!} />
         ) : (
           <div className="tsudo-acciones">
-            {x && !x.maquinas.length ? (
+            {porque === "invisibles" ? null : !corre ? (
               <button type="button" className="capsula tsudo-aprobar" data-alto="boton" onClick={() => void copiarConAviso(comando)}>
                 <Copy size={15} strokeWidth={2} aria-hidden="true" />
                 <span>{t("tablero.copiar")}</span>
               </button>
             ) : listo ? (
-              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" disabled={frenada || !maquina} onClick={() => alAprobar(maquina)}>
+              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" disabled={frenada || !maquina} aria-disabled={enEspera} onKeyDown={(e) => e.repeat && e.preventDefault()} onClick={alClic(() => alAprobar(maquina))}>
                 <Check size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>{t("sudo.aprobar")}</span>
               </button>
             ) : (
-              <button type="button" className="capsula tsudo-rechazar" data-alto="boton" onClick={() => setLeido(comando)}>
+              <button type="button" className="capsula tsudo-rechazar" data-alto="boton" disabled={!maquina} aria-disabled={enEspera} onClick={alClic(() => setLeido(llave))}>
                 <Eye size={15} strokeWidth={2} aria-hidden="true" />
                 <span>{t("sudo.colaLei")}</span>
               </button>
             )}
-            {x?.porque === "windows" ? null : (
+            {porque === "windows" ? null : (
               <button type="button" className="capsula tsudo-rechazar" data-alto="boton" onClick={alRechazar}>
                 <X size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>{t(p ? "sudo.rechazar" : "sudo.colaNoCorrer")}</span>

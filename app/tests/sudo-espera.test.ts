@@ -9,11 +9,11 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { comandosDePrueba, correSolo, crearSudoEspera, deSsh, esperaDelTablero, type EsperaTablero, type ListaEspera } from "../electron/sudo-espera.ts";
+import { comandosDePrueba, crearSudoEspera, deSsh, esperaDelTablero, type EsperaTablero, type ListaEspera } from "../electron/sudo-espera.ts";
 import { crearClavePc } from "../electron/clave-pc.ts";
 import type { PedidoSudoVista } from "../electron/sudo-pedidos.ts";
-import { crearTanda, type PasoTanda } from "../src/hilo/sudo-tanda.ts";
-import { errorDeRespuestaSudo, normalizarEspera, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
+import { crearTanda, OLVIDO_MS, type PasoTanda } from "../src/hilo/sudo-tanda.ts";
+import { enPausa, errorDeRespuestaSudo, llaveLeido, nombreMaquina, normalizarEspera, PAUSA_MS, pausaDe, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -134,13 +134,12 @@ testPosix("tres pedidos de dos líderes salen de corrido, en orden, con la contr
   const eventos: unknown[] = [];
   const soltar = nucleo.escuchar((_c, x) => void eventos.push(x));
   t.after(soltar);
-  const tanda = crearTanda({ clave: () => campo, olvidar: () => ((campo = ""), olvidos++), alCambiar: (p) => (pasos = p) });
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => ((campo = ""), olvidos++), quedan: (libre) => pedidos.some((p) => libre(p.id)), alCambiar: (p) => (pasos = p) });
   for (const p of pedidos) assert.equal(tanda.aprobar(p.id, p.maquina, (c) => celular("sudo:aprobar", p.id, p.comando, c)), true);
   await esperarHasta(() => !tanda.ocupada());
   assert.deepEqual([...pasos.values()].map((p) => (p.paso === "corrio" ? [p.codigo, p.salida] : p)), [[0, "corrió: uno\n"], [0, "corrió: dos\n"], [0, "corrió: tres\n"]]);
   assert.deepEqual((await Promise.all(fines.map((f) => f.fin))).map((r) => (r as { estado: string }).estado), ["ejecutado", "ejecutado", "ejecutado"]);
-  assert.equal(olvidos, 0);
-  tanda.cerrar();
+  assert.equal(olvidos, 1, "al mandar el último");
   assert.equal(campo, "");
   assert.equal(tanda.aprobar("otro", "local", async () => assert.fail("sin contraseña no corre")), false);
   assert.doesNotMatch(lineas().join("\n") + JSON.stringify(eventos), /XYZ/, "ni en argumentos, ni en el entorno, ni en los eventos");
@@ -151,7 +150,7 @@ test("una contraseña mala corta la tanda: lo que seguía vuelve a esperar y el 
   let mala: unknown = null;
   let pasos: ReadonlyMap<string, PasoTanda> = new Map();
   const corridos: string[] = [];
-  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), alCambiar: (p, m) => ((pasos = p), (mala = m)) });
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: () => true, alCambiar: (p, m) => ((pasos = p), (mala = m)) });
   for (const id of ["a", "b", "c"]) tanda.aprobar(id, "servidor", async () => (corridos.push(id), { error: "clave_incorrecta", quedan: 1, minutos: 15 }));
   await esperarHasta(() => !tanda.ocupada());
   assert.deepEqual(corridos, ["a"], "una sola contraseña mala, no tres");
@@ -160,10 +159,110 @@ test("una contraseña mala corta la tanda: lo que seguía vuelve a esperar y el 
   assert.deepEqual(mala, { error: { claveIncorrecta: true, detalle: null, quedan: 1, minutos: 15 }, maquina: "servidor" });
 });
 
+test("la contraseña se vacía al mandar el último, sin esperar a que termine; con algo por decidir, queda", async () => {
+  let campo = BUENA;
+  const terminar: (() => void)[] = [];
+  const mandadas: string[] = [];
+  const correr = (clave: string) => (mandadas.push(clave), new Promise((r) => terminar.push(() => r({ estado: "ejecutado", codigo: 0, salida: "" }))));
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: (libre) => ["a", "b", "c"].some(libre), alCambiar: () => {} });
+  tanda.aprobar("a", "local", correr);
+  assert.equal(campo, BUENA, "quedan dos por decidir");
+  tanda.aprobar("b", "local", correr);
+  tanda.aprobar("c", "local", correr);
+  assert.equal(campo, BUENA, "quedan dos en la cola");
+  terminar[0]!();
+  await esperarHasta(() => mandadas.length === 2);
+  assert.equal(campo, BUENA);
+  terminar[1]!();
+  await esperarHasta(() => mandadas.length === 3);
+  assert.equal(campo, "", "el último sigue corriendo y ya no está escrita");
+  terminar[2]!();
+  await esperarHasta(() => !tanda.ocupada());
+  assert.deepEqual(mandadas, [BUENA, BUENA, BUENA]);
+});
+
+test("a los 3 minutos la contraseña se vacía aunque haya un comando corriendo, y lo que seguía no se manda vacío", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let campo = "";
+  let pasos: ReadonlyMap<string, PasoTanda> = new Map();
+  let vencida = false;
+  let terminar = () => {};
+  const mandadas: string[] = [];
+  const correr = (clave: string) => (mandadas.push(clave), new Promise((r) => (terminar = () => r({ estado: "ejecutado", codigo: 0, salida: "" }))));
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: () => true, alCambiar: (p, _m, v) => ((pasos = p), (vencida = v)) });
+  campo = BUENA;
+  tanda.escribio();
+  t.mock.timers.tick(OLVIDO_MS - 1000);
+  tanda.aprobar("a", "local", correr);
+  tanda.aprobar("b", "local", correr);
+  assert.equal(campo, BUENA);
+  t.mock.timers.tick(1100);
+  assert.equal(campo, "", "corre «a» y se vació igual");
+  assert.ok(vencida);
+  assert.deepEqual([...pasos], [["a", { paso: "corriendo" }]], "«b» vuelve a esperar");
+  terminar();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.deepEqual([mandadas, tanda.ocupada()], [[BUENA], false]);
+
+  // El teléfono bloqueado frena los relojes: al volver se mira la hora.
+  campo = BUENA;
+  tanda.escribio();
+  assert.equal(vencida, false);
+  t.mock.timers.setTime(Date.now() + OLVIDO_MS);
+  tanda.mirar();
+  assert.equal(campo, "");
+});
+
+test("una contraseña que se vació con la cola andando no se manda: lo que falta vuelve a esperar", async () => {
+  let campo = BUENA;
+  let pasos: ReadonlyMap<string, PasoTanda> = new Map();
+  const mandadas: string[] = [];
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: () => true, alCambiar: (p) => (pasos = p) });
+  const correr = async (clave: string) => (mandadas.push(clave), (campo = ""), { estado: "ejecutado", codigo: 0, salida: "" });
+  for (const id of ["a", "b", "c"]) tanda.aprobar(id, "local", correr);
+  await esperarHasta(() => !tanda.ocupada());
+  assert.deepEqual(mandadas, [BUENA]);
+  assert.deepEqual([...pasos.keys()], ["a"]);
+});
+
+testPosix("una contraseña vacía no gasta un intento ni corre ningún programa", async (t) => {
+  prender();
+  t.after(apagar);
+  await pedirSuelto("lider-a", "true");
+  const id = (await espera()).pedidos[0]!.id;
+  for (let i = 0; i < 3; i++) assert.deepEqual(await celular("sudo:aprobar", id, "true", ""), { error: "clave_vacia" });
+  const clave = crearClavePc({ archivo: path.join(tmp, "clave-vacia.json"), sudo, chkpwd, usuario: "ana", topeMs: 10_000 });
+  for (let i = 0; i < 3; i++) assert.deepEqual(await clave.comprobar(""), { ok: false, motivo: "vacia" });
+  assert.deepEqual(lineas(), []);
+  assert.deepEqual([await clave.frenado(), (await espera()).frenado, existsSync(path.join(tmp, "clave-vacia.json"))], [null, null, false]);
+  assert.equal(textoDeErrorSudo(errorDeRespuestaSudo({ error: "clave_vacia" })!, "local")!.k, "sudo.colaClaveFalta");
+  await celular("sudo:rechazar", id);
+});
+
+test("«Ya lo leí» vale para ese comando en esa máquina, y «Aprobar» espera un instante cuando la lista se corre", () => {
+  const hosts = { servidor: "casa-servidor" };
+  const leida = llaveLeido("sudo id", "servidor", hosts);
+  assert.equal(llaveLeido("sudo id", "servidor", { ...hosts }), leida);
+  assert.notEqual(llaveLeido("sudo id", "local", hosts), leida, "otra máquina");
+  assert.notEqual(llaveLeido("sudo id ", "servidor", hosts), leida, "otro comando");
+  assert.notEqual(llaveLeido("sudo id", "servidor", { servidor: "otra" }), leida, "la misma con otro host");
+  assert.deepEqual([nombreMaquina("servidor", hosts), nombreMaquina("local", hosts), nombreMaquina("dell", { dell: "dell" })], ["servidor (casa-servidor)", "local", "dell"]);
+
+  let p = pausaDe(null, "a b", 0);
+  assert.ok(!enPausa(p, PAUSA_MS));
+  p = pausaDe(p, "a b", 5000);
+  assert.ok(!enPausa(p, 5000), "sin cambios no frena");
+  p = pausaDe(p, "b", 5000);
+  assert.ok(enPausa(p, 5000 + PAUSA_MS - 1), "salió una fila");
+  p = pausaDe(p, "a b", 5100);
+  assert.ok(enPausa(p, 5100 + PAUSA_MS - 1), "volver a como estaba también mueve");
+  assert.ok(!enPausa(p, 5100 + PAUSA_MS));
+});
+
 testPosix("un comando del tablero corre sólo si es el que se leyó, una vez, y la respuesta queda en el item", async (t) => {
   prender();
   t.after(apagar);
-  ponerVista(item(7, "En la PC: sudo smartctl -a /dev/sda   (tiene que decir PASSED)"), item(8, "Mirar el panel nuevo"), item(9, "sudo id", { respuesta: { anda: true } }));
+  ponerVista(item(7, "En la PC: `sudo smartctl -a /dev/sda` (tiene que decir PASSED)"), item(8, "Mirar el panel nuevo"), item(9, "sudo id", { respuesta: { anda: true } }));
   const [e] = (await espera()).tablero;
   assert.equal((await espera()).tablero.length, 1);
   assert.equal(e!.comando, "sudo smartctl -a /dev/sda");
@@ -176,6 +275,8 @@ testPosix("un comando del tablero corre sólo si es el que se leyó, una vez, y 
   await esperarHasta(() => lineas().some((l) => /^tablero responder 7 --anda --nota=Corrió con sudo en local, código 0: sudo smartctl/.test(l)));
   assert.equal(deSudo().filter((l) => l.includes("smartctl")).length, 1);
   assert.doesNotMatch(readFileSync(visto, "utf8"), /XYZ/);
+  const { registros } = await celular<{ registros: { comando: string; origen: object }[] }>("sudo:historial");
+  assert.deepEqual(registros.find((x) => x.comando === e!.comando)!.origen, { comprobado: false, nombre: "tablero #7", proyecto: "atlas" }, "lo del tablero no está comprobado");
 
   // Ni el líder, ni `pa`, ni el navegador sin identidad.
   await assert.rejects(nucleo.llamarLocal("sudo:espera", [], "mcp", "pa"), /sólo de la ventana/);
@@ -195,51 +296,92 @@ testPosix("en otra máquina la contraseña se comprueba allá, sin sudo si es ma
   assert.equal(((await fin) as { salida: string }).salida, "allá\n");
 });
 
-test("apagado no hay lista ni se corre nada; en Windows los comandos se ven para copiar", async (t) => {
+test("apagado no hay lista ni se corre nada, tampoco en Windows; prendido ahí, sin otra máquina, se copian", async (t) => {
   t.after(apagar);
-  ponerVista(item(1, "sudo id"), item(2, "En una ventana de administrador: `netsh winsock reset`"));
-  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux", bins: { sudo, ssh } });
-  assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null });
-  assert.equal(normalizarEspera(await espera()), null);
+  ponerVista(item(1, "`sudo id`"), item(2, "En una ventana de administrador: `netsh winsock reset`"));
+  for (const plataforma of ["linux", "win32"] as const) {
+    nucleo.ponerSudoPedidos(null, { plataforma: () => plataforma, bins: { sudo, ssh } });
+    assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null, hosts: {} }, plataforma);
+    assert.equal(normalizarEspera(await espera()), null, "sin lista no hay aviso");
+    assert.deepEqual(await celular("sudo:aprobarTablero", "1:0", "sudo id", "local", BUENA), { error: "no pendiente" });
+  }
+  prender();
   nucleo.ponerSudoPedidos(null, { plataforma: () => "win32", bins: { sudo, ssh } });
   const w = normalizarEspera(await espera())!;
   assert.equal(w.modo, "copiar");
   assert.deepEqual(w.tablero.map((x) => [x.comando, x.maquinas, x.porque]), [["id", [], "windows"], ["netsh winsock reset", [], "windows"]]);
   assert.deepEqual(await celular("sudo:aprobarTablero", "1:0", "id", "local", BUENA), { error: "no se corre desde acá" });
+  assert.deepEqual(lineas(), []);
 });
 
-test("de un campo de prueba salen sólo los comandos, no un «sudo» suelto en una oración", () => {
-  assert.deepEqual(comandosDePrueba("Falta pegar el bloque sudo del Dell (tailscale serve)."), []);
-  assert.deepEqual(comandosDePrueba("Correr `sudo a` y después `sudo b`; mirar `ls`"), ["sudo a", "sudo b"]);
-  assert.deepEqual(comandosDePrueba("sudo a\nsudo a\nDespués: sudo b"), ["sudo a", "sudo b"]);
-  assert.deepEqual(comandosDePrueba("ssh servidor stat -c %y /x   (tiene que decir 27/12)"), []);
-  assert.deepEqual(comandosDePrueba("sudo x || (cd a && b)"), ["sudo x || (cd a && b)"], "un subshell no es una nota");
+test("de un campo de prueba salen sólo los comandos, no un «sudo» suelto en una oración, y se sabe cuáles están enteros", () => {
+  const salen = (x: string) => comandosDePrueba(x).map((c) => [c.comando, c.entero]);
+  assert.deepEqual(salen("Falta pegar el bloque sudo del Dell (tailscale serve)."), []);
+  assert.deepEqual(salen("Correr `sudo a` y después `sudo b`; mirar `ls`"), [["sudo a", true], ["sudo b", true]]);
+  assert.deepEqual(salen("sudo a\nsudo a\nDespués: sudo b\n`sudo b`"), [["sudo a", false], ["sudo b", true]]);
+  assert.deepEqual(salen("ssh servidor stat -c %y /x   (tiene que decir 27/12)"), []);
+  assert.deepEqual(salen("sudo x || (cd a && b)"), [["sudo x || (cd a && b)", false]], "un subshell no es una nota");
 });
 
-test("se corre desde acá sólo lo que como root hace lo mismo que en una terminal", () => {
-  for (const c of ["sudo paccache -rk1 && sudo paccache -ruk0", "sudo dmesg | sudo tail", "sudo systemctl restart caddy"]) assert.ok(correSolo(c), c);
-  for (const c of ["cd x && sudo ./y", "sudo ./y", "sudo cat ~/x", "sudo cat $HOME/x", "sudo a > b", "sudo a | tee b", "sudo -u ana x", "sudo a & sudo b", "sudo su", "sudo sh -c 'a; b'", "sudo a $(b)"]) assert.ok(!correSolo(c), c);
+const ver = (items: object[], o: object = {}) => esperaDelTablero({ columnas: { bandeja: items } }, { win: false, encendido: true, maquinas: { local: {}, servidor: { host: "casa" } }, ...o });
+/** Cómo queda cada comando de la lista: a qué máquina va o por qué se copia. */
+const quedan = (items: object[], o: object = {}) => ver(items, o).map((x) => [x.item, x.comando, x.maquinas, x.porque]);
+
+test("del texto de un item corre sólo lo que está entre comillas invertidas", () => {
+  assert.deepEqual(quedan([item(1, "`sudo systemctl stop caddy` y mirar que nginx siga"), item(2, "sudo systemctl stop caddy y mirar que nginx siga"), item(3, "sudo id")]), [
+    [1, "sudo systemctl stop caddy", ["local", "servidor"], undefined],
+    [2, "sudo systemctl stop caddy y mirar que nginx siga", [], "suelto"],
+    [3, "sudo id", [], "suelto"],
+  ]);
+  assert.deepEqual(quedan([item(4, "`sudo make install`")]), [[4, "sudo make install", [], "mezcla"]]);
+  assert.deepEqual(esperaDelTablero({ columnas: { ideas: [item(4, "`sudo id`")] } }, { win: false, encendido: true, maquinas: { local: {} } }), []);
+});
+
+test("ssh va a la máquina con ese host, nunca a la que se llama así en el panel; si pueden ser dos, a ninguna", () => {
   assert.deepEqual(deSsh("ssh -t servidor 'sudo smartctl -a /dev/sda'"), { host: "servidor", comando: "sudo smartctl -a /dev/sda" });
   assert.equal(deSsh("ssh servidor sudo a && sudo b"), null, "el segundo corre acá");
-  const vista = { columnas: { bandeja: [item(1, "ssh -t servidor 'sudo id'"), item(2, "ssh otra 'sudo id'"), item(3, "sudo id")], ideas: [item(4, "sudo id")] } };
-  const ver = (o: object) => esperaDelTablero(vista, { win: false, encendido: true, maquinas: { local: {}, servidor: { host: "casa" } }, ...o }).map((x) => [x.item, x.comando, x.maquinas, x.porque]);
-  assert.deepEqual(ver({}), [[1, "sudo id", ["servidor"], undefined], [2, "ssh otra 'sudo id'", [], "maquina"], [3, "sudo id", ["local", "servidor"], undefined]]);
-  assert.deepEqual(ver({ win: true })[0], [1, "sudo id", ["servidor"], undefined], "Windows con otra máquina prendida corre allá");
+  const aServidor = [item(1, "`ssh -t servidor 'sudo id'`")];
+  const entero = "ssh -t servidor 'sudo id'";
+  assert.deepEqual(quedan(aServidor), [[1, entero, [], "maquina"]], "«servidor» es el nombre de otra, que está en «casa»");
+  assert.deepEqual(quedan(aServidor, { maquinas: { servidor: { host: "casa" }, dell: { host: "servidor" } } }), [[1, "sudo id", ["dell"], undefined]]);
+  assert.deepEqual(quedan(aServidor, { maquinas: { a: { host: "servidor" }, b: { host: "ana@servidor" } } }), [[1, entero, [], "dudosa"]]);
+  assert.deepEqual(quedan(aServidor, { maquinas: { b: { host: "ana@servidor" } } }), [[1, entero, [], "maquina"]], "con otro usuario no es lo mismo");
+  assert.deepEqual(quedan(aServidor, { win: true, maquinas: { dell: { host: "servidor" } } }), [[1, "sudo id", ["dell"], undefined]], "Windows con otra máquina prendida corre allá");
+});
+
+test("un comando con caracteres que no se ven, o de un texto que no entra entero, no se corre", () => {
+  assert.deepEqual(quedan([item(1, "`sudo systemctl restart caddy\u202Ex`"), item(2, "`sudo systemctl restart\u200Bcaddy`")]).map((x) => [x[2], x[3]]), [[[], "invisibles"], [[], "invisibles"]]);
+  const [largo, justo] = ver([item(3, `\`sudo id\` ${"a".repeat(2000)}`), item(4, `\`sudo id\` ${"a".repeat(1990)}`)]);
+  assert.deepEqual([largo!.cortado, largo!.prueba.length, largo!.maquinas, largo!.porque], [true, 2000, [], "cortado"]);
+  assert.deepEqual([justo!.cortado, justo!.maquinas], [undefined, ["local", "servidor"]]);
+  const vista = normalizarEspera({ modo: "correr", tablero: [largo] })!.tablero[0]!;
+  assert.deepEqual([vista.cortado, vista.porque], [true, "cortado"], "llega a la ventana");
 });
 
 test("con varios comandos en un item, la respuesta sale al resolver el último y un rechazo lo deja como que no anda", async () => {
   const dichos: unknown[] = [];
   const s = crearSudoEspera<never>({
-    win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "sudo a\nsudo b")] } }), pedidos: () => [], frenado: async () => null,
+    win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "`sudo id`\n`sudo whoami`")] } }), pedidos: () => [], frenado: async () => null,
     correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
     contestar: async (id, r) => { dichos.push([id, r.anda, r.nota]); throw new Error("no pude"); }, avisar: () => {},
   });
   const ids = async () => (await s.lista()).tablero.map((x: EsperaTablero) => x.id);
-  await s.aprobar("5:0", "sudo a", "local", "x");
+  await s.aprobar("5:0", "sudo id", "local", "x");
   assert.deepEqual(dichos, []);
   assert.deepEqual(await ids(), ["5:1"]);
-  assert.deepEqual(await s.rechazar("5:1", "sudo b"), { ok: true });
-  assert.deepEqual(dichos, [[5, false, "Corrió con sudo en local, código 0: sudo a · No se corre, lo rechazó la persona: sudo b"]]);
+  assert.deepEqual(await s.rechazar("5:1", "sudo whoami"), { ok: true });
+  assert.deepEqual(dichos, [[5, false, "Corrió con sudo en local, código 0: sudo id · No se corre, lo rechazó la persona: sudo whoami"]]);
   assert.deepEqual(await ids(), [], "aunque el tablero no se haya podido escribir, no se ofrece correrlo otra vez");
-  assert.deepEqual(await s.aprobar("5:0", "sudo a", "local", "x"), { error: "no pendiente" });
+  assert.deepEqual(await s.aprobar("5:0", "sudo id", "local", "x"), { error: "no pendiente" });
+});
+
+test("el mismo comando para dos máquinas son dos: correr uno no da por hecho el otro", async () => {
+  const s = crearSudoEspera<never>({
+    win: false, encendido: () => true, maquinas: () => ({ local: {}, servidor: { host: "casa" } }), vista: async () => ({ columnas: { bandeja: [item(6, "`sudo id` y `ssh casa 'sudo id'`")] } }), pedidos: () => [], frenado: async () => null,
+    correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
+    contestar: async () => assert.fail("falta uno"), avisar: () => {},
+  });
+  assert.deepEqual((await s.lista()).hosts, { servidor: "casa" });
+  await s.aprobar("6:0", "sudo id", "local", "x");
+  assert.deepEqual((await s.lista()).tablero.map((x) => [x.id, x.maquinas]), [["6:1", ["servidor"]]]);
 });

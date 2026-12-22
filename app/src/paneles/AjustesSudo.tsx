@@ -3,6 +3,7 @@
 // (electron/sudo-historial.ts); acá no se borra ni se prende nada. Con el panel de sudo apagado y sin nada anotado, la fila no existe.
 import { useEffect, useState } from "react";
 import { Check, Clock, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { escaparInvisibles } from "../../electron/sudo-comando";
 import type { EstadoSudo, HistorialSudo, RegistroSudoVista } from "../../electron/sudo-historial";
 import { Reloj } from "../barra/piezas";
 import { fuente } from "../datos/fuente";
@@ -21,7 +22,9 @@ function Fila({ r }: { r: RegistroSudoVista }) {
   const Icono = r.estado === "ejecutado" && r.codigo ? TriangleAlert : ICONOS[r.estado];
   // El «comando» de actualizar desde el celular (`COMANDO_CELULAR`) no es uno: se dice en palabras.
   const celular = r.comando === "trama:actualizar";
-  const quien = !r.origen || celular ? null : r.origen.comprobado ? r.origen.nombre || null : t("sudo.histDesconocido");
+  // Lo del tablero (`tablero-<item>:<n>`, sudo-espera.ts) lo pudo escribir cualquiera, pero se sabe de qué item salió.
+  const item = /^tablero-(\d+):/.exec(r.id)?.[1];
+  const quien = item ? t("sudo.histTablero", { n: item }) : !r.origen || celular ? null : r.origen.comprobado ? r.origen.nombre || null : t("sudo.histDesconocido");
   return (
     <li className="sh-fila" data-estado={r.estado}>
       <div className="sh-cab">
@@ -36,7 +39,7 @@ function Fila({ r }: { r: RegistroSudoVista }) {
           <Reloj pintor={pintorHace(r.ts / 1000)} />
         </span>
       </div>
-      {celular ? <span className="sh-celular">{t("sudo.desdeCelular")}</span> : <code className="sh-cmd">{r.comando}</code>}
+      {celular ? <span className="sh-celular">{t("sudo.desdeCelular")}</span> : <code className="sh-cmd">{escaparInvisibles(r.comando)}</code>}
     </li>
   );
 }

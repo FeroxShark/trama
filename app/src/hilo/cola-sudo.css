@@ -273,3 +273,9 @@ section + section > .csudo-grupo {
     padding-block: var(--esp-2);
   }
 }
+
+/* Un instante después de que algo movió las filas (`useQuieta`): se ve apagado y no pierde el foco, como con `disabled`. */
+.csudo .capsula[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}

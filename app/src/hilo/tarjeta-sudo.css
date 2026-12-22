@@ -298,7 +298,7 @@
   font-weight: 600;
 }
 
-.capsula.tsudo-aprobar:hover:not(:disabled) {
+.capsula.tsudo-aprobar:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-realce);
 }
 
@@ -308,7 +308,7 @@
   color: var(--texto-2);
 }
 
-.capsula.tsudo-rechazar:hover:not(:disabled) {
+.capsula.tsudo-rechazar:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-realce);
   color: var(--texto-1);
 }
@@ -319,8 +319,8 @@
   outline-offset: 2px;
 }
 
-.capsula.tsudo-aprobar:active:not(:disabled),
-.capsula.tsudo-rechazar:active:not(:disabled) {
+.capsula.tsudo-aprobar:active:not(:disabled, [aria-disabled="true"]),
+.capsula.tsudo-rechazar:active:not(:disabled, [aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -396,8 +396,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .capsula.tsudo-aprobar:active:not(:disabled),
-  .capsula.tsudo-rechazar:active:not(:disabled) {
+  .capsula.tsudo-aprobar:active:not(:disabled, [aria-disabled="true"]),
+  .capsula.tsudo-rechazar:active:not(:disabled, [aria-disabled="true"]) {
     transform: none;
   }
 }

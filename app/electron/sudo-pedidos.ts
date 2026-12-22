@@ -7,15 +7,20 @@
 // no se guarda: ni la auditoría, ni la vista, ni el resultado la llevan. Lo único que va a disco es la auditoría JSONL.
 // La contraseña se comprueba ANTES de llamar a sudo (`comprobar`, clave-pc.ts): una mala por `sudo -S` suma dos fallos en pam_faillock y a
 // los tres la cuenta queda bloqueada. El tope es el mismo de actualizar desde el celular.
+//
+// Todo corre adentro de un solo sudo (sudo-comando.ts): el programa ve el `SUDO_USER` de la persona, y el comando que no se puede dejar así,
+// o que no se lee como es (caracteres invisibles), no se corre.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolverMotor } from "./cli/pa/entorno.ts";
 import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama } from "./rutas.ts";
 import type { ResultadoClave } from "./clave-pc.ts";
+import { porQueNoCorre, sinSudo } from "./sudo-comando.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -51,7 +56,7 @@ export type ResultadoSudo =
 /** Lo que devuelve aprobar(): o el resultado final, o un error (el pedido sigue pendiente salvo que diga lo contrario). */
 export type ResultadoAprobar = ResultadoSudo | ErrorClave | { error: "no pendiente" | "en curso" | "vacío" | string };
 /** No se corrió nada por la contraseña. `clave_incorrecta`: con `quedan` intentos. `clave_tope`: frenado, faltan `minutos`. */
-export type ErrorClave = { error: "clave_incorrecta"; quedan?: number; minutos?: number } | { error: "clave_tope"; minutos: number } | { error: "clave_en-curso" | "clave_sin-clave" | "clave_sin-sudo" | "clave_fallo" };
+export type ErrorClave = { error: "clave_incorrecta"; quedan?: number; minutos?: number } | { error: "clave_tope"; minutos: number } | { error: "clave_en-curso" | "clave_sin-clave" | "clave_sin-sudo" | "clave_fallo" | "clave_vacia" };
 
 /** Lo que contesta `clave-pc.ts` como lo recibe la ventana (que lo pone en palabras); `null` si la contraseña es buena. */
 export function errorDeClave(r: ResultadoClave): ErrorClave | null {
@@ -106,6 +111,7 @@ const MARCA_CORTE = "\n[salida cortada]";
  * El ejecutor real. `local`: `sudo -S -k -p "" -- timeout -k 5 <seg> sh -c <comando>` con LC_ALL=C; otra máquina: lo mismo por ssh con
  * BatchMode y el comando remoto empieza con `LC_ALL=C LANG=C /usr/bin/sudo`. La clave va sólo por stdin (+ salto de línea) y se cierra
  * stdin. `timeout` corta desde adentro de sudo (un proceso sin root no mata a sudo). Cada salida guarda hasta `limiteSalida` caracteres.
+ * Del comando se saca el `sudo` de cada tramo (`sinSudo`) y corre en la carpeta personal (`CARPETA_SUDO`), acá y donde deja ssh.
  * En Windows no hay `local` (no se ejecuta sudo ahí).
  */
 export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; limiteSalida?: number } = {}): Ejecutor {
@@ -117,9 +123,13 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
     const m = maquinaDe(maquinas, maquina);
     if (!m) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "maquina desconocida" });
     if (!m.host && plat === "win32") return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "no disponible" });
+    // Los que llaman ya lo miraron para decirlo antes de pedir la contraseña; acá no pasa ninguno igual.
+    const raiz = sinSudo(comando);
+    const no = porQueNoCorre(comando);
+    if (raiz === null || no) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: no ?? "sudo adentro" });
     const [bin, args, env] = m.host
-      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 ${seg} sh -c ${citado(comando)}`], undefined]
-      : [bins.sudo ?? porDefecto.sudo, ["-S", "-k", "-p", "", "--", "timeout", "-k", "5", String(seg), "sh", "-c", comando], { ...process.env, LC_ALL: "C", LANG: "C" }];
+      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 ${seg} sh -c ${citado(raiz)}`], undefined]
+      : [bins.sudo ?? porDefecto.sudo, ["-S", "-k", "-p", "", "--", "timeout", "-k", "5", String(seg), "sh", "-c", raiz], { ...process.env, LC_ALL: "C", LANG: "C" }];
     return new Promise<Salida>((resolver) => {
       let salida = "";
       let stderr = "";
@@ -137,7 +147,7 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
         if (!hecho) resolver(r);
         hecho = true;
       };
-      const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env });
+      const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env, cwd: homedir() });
       p.stdout.setEncoding("utf8").on("data", (d: string) => (salida = añadir(salida, d)));
       p.stderr.setEncoding("utf8").on("data", (d: string) => (stderr = añadir(stderr, d)));
       p.on("error", (e) => fin({ codigo: -1, salida: salidaFinal(), stderr: e.message }));
@@ -232,6 +242,9 @@ export type DepSudo = {
 /** Tope de pedidos de sudo pendientes a la vez: lo que pase se rechaza en pedir(). */
 export const MAX_PENDIENTES = 5;
 
+/** Lo que se le contesta al líder: lo puede escribir de nuevo. */
+const SUDO_ADENTRO = "el comando ya corre entero como root: mandalo sin `sudo` adentro (ni con opciones, ni entre comillas)";
+
 export function crearSudoPedidos(d: DepSudo) {
   const venceMs = d.venceMs ?? 10 * 60_000;
   const pendientes_ = new Map<string, Pendiente>();
@@ -265,6 +278,8 @@ export function crearSudoPedidos(d: DepSudo) {
     /** Un líder pide correr `comando` con sudo en `maquina`. Resuelve cuando el pedido termina (una sola vez). */
     pedir(p: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<ResultadoSudo> {
       return (async (): Promise<ResultadoSudo> => {
+        // Uno con caracteres invisibles entra igual: la persona lo ve con ellos escapados y sólo lo puede rechazar.
+        if (porQueNoCorre(p.comando) === "sudo adentro") return { estado: "error", motivo: SUDO_ADENTRO };
         let motivoBloqueo: string | null;
         try {
           motivoBloqueo = await d.guardia(p.comando);
@@ -306,6 +321,10 @@ export function crearSudoPedidos(d: DepSudo) {
       if (p.enCurso) return { error: "en curso" };
       const final = comandoFinal.trim();
       if (!final) return { error: "vacío" };
+      const no = porQueNoCorre(final);
+      if (no) return { error: no };
+      // Sin contraseña no hay nada que probar: no gasta un intento.
+      if (!clave) return { error: "clave_vacia" };
       // Se marca antes del primer await: una segunda aprobación que llegue ahora ve "en curso".
       p.enCurso = true;
       /** Deja el pedido pendiente de nuevo. Si el plazo venció mientras tanto, se cierra (vencer no actúa con enCurso). */
@@ -384,6 +403,9 @@ export function crearSudoPedidos(d: DepSudo) {
       const anotar = (estado: string, codigo: number | null) =>
         d.auditar({ id: x.id, lider: "", origen: x.origen, maquina: x.maquina, comandoPedido: x.comando, comandoFinal: x.comando, editado: false, estado, codigo, ts: d.ahora() });
       if (!maquinaDe(d.maquinas, x.maquina)) return { error: "maquina desconocida" };
+      const no = porQueNoCorre(x.comando);
+      if (no) return { error: no };
+      if (!clave) return { error: "clave_vacia" };
       try {
         const motivo = await d.guardia(x.comando);
         if (motivo) return { estado: "bloqueado", motivo };

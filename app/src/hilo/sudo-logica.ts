@@ -41,24 +41,27 @@ export type ErrorSudo = {
   claveIncorrecta: boolean;
   detalle: string | null;
   /** Lo que dijo la comprobación de la contraseña (electron/clave-pc.ts): con cuántos intentos quedan y cuánto falta si está frenado. */
-  clave?: "mal" | "tope" | "en-curso" | "sin-clave" | "sin-sudo" | "fallo";
+  clave?: "mal" | "tope" | "en-curso" | "sin-clave" | "sin-sudo" | "fallo" | "vacia";
   quedan?: number;
   minutos?: number;
 };
 /** ¿No corrió por la contraseña? */
 export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.clave !== undefined;
 
-const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo" } as const;
+const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia" } as const;
 
 /** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
-export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
   const min = e.minutos ?? 15;
   if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
   if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
   if (e.clave === "en-curso") return { k: "sudo.claveEnCurso" };
   if (e.clave === "sin-clave") return { k: "sudo.claveNoPide" };
   if (e.clave === "sin-sudo") return { k: "sudo.claveSinSudo", v: { maquina } };
+  if (e.clave === "vacia") return { k: "sudo.colaClaveFalta" };
   if (e.clave === "fallo") return { k: "sudo.claveFallo", v: { maquina } };
+  if (e.detalle === "invisibles") return { k: "sudo.invisibles" };
+  if (e.detalle === "sudo adentro") return { k: "sudo.sudoAdentro" };
   if (e.detalle === "cambio") return { k: "sudo.cambio" };
   if (e.detalle === "no pendiente") return { k: "sudo.yaNo" };
   if (e.detalle === "en curso") return { k: "sudo.enCurso" };
@@ -115,7 +118,7 @@ export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
   return salida;
 }
 
-const PORQUES: readonly string[] = ["windows", "mezcla", "maquina"] satisfies PorqueCopiar[];
+const PORQUES: readonly string[] = ["windows", "mezcla", "maquina", "suelto", "cortado", "invisibles", "dudosa"] satisfies PorqueCopiar[];
 /** Lo que contesta `sudo:espera`, mirado campo por campo; `null` si no hay lista que mostrar (apagado, o un puente de antes). */
 export function normalizarEspera(x: unknown): (Omit<ListaEspera<PedidoSudoVista>, "modo"> & { modo: "copiar" | "correr" }) | null {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
@@ -123,10 +126,27 @@ export function normalizarEspera(x: unknown): (Omit<ListaEspera<PedidoSudoVista>
   const tablero = (Array.isArray(o.tablero) ? (o.tablero as Record<string, unknown>[]) : []).flatMap((i): EsperaTablero[] => {
     if (!i || typeof i.id !== "string" || typeof i.item !== "number" || typeof i.comando !== "string" || !i.comando) return [];
     const maquinas = Array.isArray(i.maquinas) ? i.maquinas.filter((m): m is string => typeof m === "string") : [];
-    return [{ id: i.id, item: i.item, titulo: palabra(i.titulo), proyecto: palabra(i.proyecto), origen: palabra(i.origen), prueba: palabra(i.prueba), comando: i.comando, maquinas, ...(PORQUES.includes(i.porque as string) ? { porque: i.porque as PorqueCopiar } : {}) }];
+    return [{ id: i.id, item: i.item, titulo: palabra(i.titulo), proyecto: palabra(i.proyecto), origen: palabra(i.origen), prueba: palabra(i.prueba), comando: i.comando, maquinas, ...(i.cortado === true ? { cortado: true as const } : {}), ...(PORQUES.includes(i.porque as string) ? { porque: i.porque as PorqueCopiar } : {}) }];
   });
-  return { modo: o.modo, pedidos: normalizarPedidosSudo(o.pedidos), tablero, frenado: typeof o.frenado === "number" ? o.frenado : null };
+  const hosts = Object.fromEntries(Object.entries(o.hosts && typeof o.hosts === "object" ? o.hosts : {}).filter((x): x is [string, string] => typeof x[1] === "string"));
+  return { modo: o.modo, pedidos: normalizarPedidosSudo(o.pedidos), tablero, frenado: typeof o.frenado === "number" ? o.frenado : null, hosts };
 }
+
+/** La máquina con el host a donde va de verdad, cuando no se llama igual: el nombre lo eligió quien armó el panel. */
+export function nombreMaquina(maquina: string, hosts: Record<string, string>): string {
+  const host = Object.hasOwn(hosts, maquina) ? hosts[maquina]! : maquina;
+  return host === maquina ? maquina : `${maquina} (${host})`;
+}
+
+/** Lo que la persona dijo haber leído: ese comando en esa máquina (con su host). Si cambia cualquiera, hay que leerlo de nuevo. */
+export const llaveLeido = (comando: string, maquina: string, hosts: Record<string, string>): string => JSON.stringify([comando, maquina, Object.hasOwn(hosts, maquina) ? hosts[maquina]! : ""]);
+
+/** Lo que tarda «Aprobar» en volver a andar cuando algo se movió: un clic que ya iba en camino no aprueba lo que quedó en su lugar. */
+export const PAUSA_MS = 700;
+export type Pausa = { firma: string; desde: number };
+/** `firma`: todo lo que mueve las filas. Con una distinta la pausa empieza de nuevo, aunque sea una que ya estuvo. */
+export const pausaDe = (antes: Pausa | null, firma: string, ahora: number): Pausa => (antes?.firma === firma ? antes : { firma, desde: ahora });
+export const enPausa = (p: Pausa, ahora: number): boolean => ahora - p.desde < PAUSA_MS;
 
 /** Los pedidos del líder abierto, y los de origen desconocido: ésos van en cualquier chat (no son de ninguno que se pueda abrir). */
 export function pedidosDeLider(lista: readonly PedidoSudoVista[], sid: string): PedidoSudoVista[] {
@@ -227,22 +247,38 @@ export function historialSudoDeMuestra(ahoraMs: number, variante: string | null)
 export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngles = false): NonNullable<ReturnType<typeof normalizarEspera>> {
   const [base] = fixtureSudo("ana", null, ahoraMs, enIngles);
   const tablero: EsperaTablero[] = [
-    { id: "214:0", item: 214, titulo: enIngles ? "Check the server disk" : "Revisar el disco del servidor", proyecto: "servidor", origen: "pa", prueba: enIngles ? "ssh -t servidor 'sudo smartctl -a /dev/sda' (it must say PASSED)" : "ssh -t servidor 'sudo smartctl -a /dev/sda' (tiene que decir PASSED)", comando: "sudo smartctl -a /dev/sda", maquinas: ["servidor"] },
-    { id: "231:0", item: 231, titulo: enIngles ? "Clean the package cache" : "Limpiar la caché de paquetes", proyecto: "sistema", origen: "trama", prueba: "sudo paccache -rk1 && sudo paccache -ruk0", comando: "sudo paccache -rk1 && sudo paccache -ruk0", maquinas: ["local", "servidor"] },
-    { id: "240:0", item: 240, titulo: enIngles ? "Install the backup check" : "Instalar el simulacro del respaldo", proyecto: "bootstrap", origen: "pa", prueba: "cd ~/bootstrap && sudo ./scripts/instalar.sh", comando: "cd ~/bootstrap && sudo ./scripts/instalar.sh", maquinas: [], porque: "mezcla" },
+    { id: "214:0", item: 214, titulo: enIngles ? "Check the server disk" : "Revisar el disco del servidor", proyecto: "servidor", origen: "pa", prueba: enIngles ? "`ssh -t casa-servidor 'sudo smartctl -a /dev/sda'` (it must say PASSED)" : "`ssh -t casa-servidor 'sudo smartctl -a /dev/sda'` (tiene que decir PASSED)", comando: "sudo smartctl -a /dev/sda", maquinas: ["servidor"] },
+    { id: "231:0", item: 231, titulo: enIngles ? "Clean the package cache" : "Limpiar la caché de paquetes", proyecto: "sistema", origen: "trama", prueba: "`sudo paccache -rk1 && sudo paccache -ruk0`", comando: "sudo paccache -rk1 && sudo paccache -ruk0", maquinas: ["local", "servidor"] },
+    { id: "240:0", item: 240, titulo: enIngles ? "Install the backup check" : "Instalar el simulacro del respaldo", proyecto: "bootstrap", origen: "pa", prueba: "`cd ~/bootstrap && sudo ./scripts/instalar.sh`", comando: "cd ~/bootstrap && sudo ./scripts/instalar.sh", maquinas: [], porque: "mezcla" },
   ];
   if (variante === "windows")
     return {
       modo: "copiar",
       pedidos: [],
       frenado: null,
+      hosts: {},
       tablero: [
         { id: "88:0", item: 88, titulo: enIngles ? "Reset the network" : "Reiniciar la red", proyecto: "sistema", origen: "trama", prueba: enIngles ? "As administrator: `netsh winsock reset`" : "Como administrador: `netsh winsock reset`", comando: "netsh winsock reset", maquinas: [], porque: "windows" },
         { id: "91:0", item: 91, titulo: enIngles ? "Repair system files" : "Reparar los archivos del sistema", proyecto: "sistema", origen: "pa", prueba: enIngles ? "As administrator: `DISM /Online /Cleanup-Image /RestoreHealth`" : "Como administrador: `DISM /Online /Cleanup-Image /RestoreHealth`", comando: "DISM /Online /Cleanup-Image /RestoreHealth", maquinas: [], porque: "windows" },
       ],
     };
+  // Lo que no se puede aprobar: un comando que se da vuelta al leerlo (de un líder y del tablero) y el de un texto cortado.
+  if (variante === "raros") {
+    const raro = "systemctl restart caddy.service \u202Egnp.oediv\u202C";
+    return {
+      modo: "correr",
+      frenado: null,
+      hosts: {},
+      pedidos: [{ ...base!, comando: raro }],
+      tablero: [
+        { ...tablero[0]!, id: "251:0", item: 251, comando: `sudo ${raro}`, prueba: "", maquinas: [], porque: "invisibles" },
+        { ...tablero[1]!, id: "252:0", item: 252, prueba: `${"`sudo paccache -rk1`. "}${(enIngles ? "Then look at the size. " : "Después mirar cuánto ocupa. ").repeat(6)}`, cortado: true, comando: "sudo paccache -rk1", maquinas: [], porque: "cortado" },
+      ],
+    };
+  }
   return {
     modo: "correr",
+    hosts: { "servidor-casa": "servidor-casa", servidor: "casa-servidor" },
     frenado: variante === "frenado" ? 12 : null,
     pedidos: [
       base!,
