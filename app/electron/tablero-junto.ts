@@ -32,12 +32,12 @@ export function propias<T>(l: unknown, clave = "id"): T[] {
   return (Array.isArray(l) ? l : []).filter((f) => esPropia(f, clave)) as T[];
 }
 
-/** El tablero de otra máquina sin lo que ya es de una máquina junta (la vista, lo hecho y lo pospuesto). */
+/** El tablero de otra máquina sin lo que ya es de una máquina junta (la vista, lo hecho, lo tirado y lo pospuesto). */
 function propioTablero(tb: TableroCrudo | null): TableroCrudo | null {
   if (!tb) return tb;
   const v = esObjeto(tb.vista) ? tb.vista : null;
   const columnas = v && esObjeto(v.columnas) ? Object.fromEntries(Object.entries(v.columnas).map(([k, c]) => [k, propias(c)])) : null;
-  return { ...tb, vista: v && columnas ? { ...v, columnas } : tb.vista, hecho: propias(tb.hecho), pospuestosLista: propias(tb.pospuestosLista) };
+  return { ...tb, vista: v && columnas ? { ...v, columnas } : tb.vista, hecho: propias(tb.hecho), tirado: propias(tb.tirado), pospuestosLista: propias(tb.pospuestosLista) };
 }
 
 /** Las columnas de la vista de acá con los items de allá al final de cada una; los contadores numéricos se suman. */
@@ -91,13 +91,14 @@ const cuando = (x: unknown) => Date.parse(String((x as { cerrado?: unknown })?.c
 export function juntarTableros(local: TableroCrudo, otras: TableroOtra[], caidas: string[]): TableroCrudo & { caidas: string[] } {
   const con = otras.filter((m) => m.tb).map((m) => ({ ...m, tb: propioTablero(m.tb) }));
   if (!con.length) return { ...local, caidas };
-  const hecho = [...lista(local.hecho), ...con.flatMap((m) => estamparTodos(m, m.tb!.hecho))].sort((a, b) => cuando(b) - cuando(a));
+  const cerrados = (k: "hecho" | "tirado") => [...lista(local[k]), ...con.flatMap((m) => estamparTodos(m, m.tb![k]))].sort((a, b) => cuando(b) - cuando(a));
   // Un aviso de acá manda; si no, el primero de allá, con el nombre de su máquina.
   const aviso = local.aviso ?? con.flatMap((m) => (m.tb!.aviso ? [`${m.nombre}: ${m.tb!.aviso}`] : []))[0] ?? null;
   return {
     ...local,
     vista: juntarVista(local.vista, con),
-    hecho,
+    hecho: cerrados("hecho"),
+    tirado: cerrados("tirado"),
     proyectos: juntarProyectos(local.proyectos, con),
     pospuestosLista: [...local.pospuestosLista, ...con.flatMap((m) => estamparTodos(m, m.tb!.pospuestosLista))],
     aviso,

@@ -64,6 +64,8 @@ export type Tablero = {
   columnas: Record<Abierta, Item[]>;
   /** Lo cerrado en los últimos días, lo más nuevo primero. */
   hecho: Item[];
+  /** Lo tirado del último mes, lo más nuevo primero: el kanban no lo muestra, el repaso de ideas lo ofrece para recuperar. */
+  tirado: Item[];
   proyectos: Proyecto[];
   pospuestos: number;
   /** Los items pospuestos (`hasta` en el futuro), con su `hasta`: salen de las columnas hasta ese día o hasta que se los trae de vuelta. */
@@ -149,7 +151,7 @@ function proyecto(x: unknown): Proyecto | null {
 
 /** Lo que mandó el main, mirado: una `version` que no se conoce o una vista que no es un objeto con columnas es un error. `vista: null` es sin tablero todavía. */
 export function validar(crudo: unknown): Tablero {
-  const c = crudo as { version?: unknown; vista?: unknown; hecho?: unknown; proyectos?: unknown; pospuestosLista?: unknown; aviso?: unknown; caidas?: unknown } | null;
+  const c = crudo as { version?: unknown; vista?: unknown; hecho?: unknown; tirado?: unknown; proyectos?: unknown; pospuestosLista?: unknown; aviso?: unknown; caidas?: unknown } | null;
   if (!c || c.version !== 1) throw new ErrorTablero("version");
   const v = c.vista as { columnas?: Record<string, unknown>; contadores?: Record<string, unknown> } | null;
   if (v !== null && (typeof v !== "object" || !v.columnas || typeof v.columnas !== "object")) throw new ErrorTablero("vista");
@@ -158,6 +160,7 @@ export function validar(crudo: unknown): Tablero {
   return {
     columnas,
     hecho: items(c.hecho),
+    tirado: items(c.tirado),
     proyectos: Array.isArray(c.proyectos) ? c.proyectos.flatMap((p) => proyecto(p) ?? []) : [],
     pospuestos: Number.isFinite(pospuestos) ? pospuestos : 0,
     pospuestosLista: items(c.pospuestosLista),

@@ -31,6 +31,9 @@ const DEBOUNCE_MS = 150;
 const TOPE_MS = 15_000;
 /** Lo hecho que se manda: lo cerrado en estos días. */
 export const DIAS_HECHO = 7;
+/** Lo tirado que se manda (el repaso de ideas lo ofrece para recuperar): lo de estos días, y a lo sumo tantos. */
+export const DIAS_TIRADO = 30;
+const TIRADO_MAX = 100;
 
 /** Las columnas a las que se puede mover una tarjeta (`hecho` y `tirado` van por `cerrar` y `tirar`). */
 export const COLUMNAS = ["bandeja", "sigue", "en-curso", "espera-dueno", "espera-externo", "ideas"] as const;
@@ -207,10 +210,10 @@ export function recientes(items: unknown, ahora: number, dias = DIAS_HECHO): unk
 }
 
 /** Lo que cruza al frontend, sin validar (lo mira src/datos/tablero.ts). */
-export type TableroCrudo = { version: 1; vista: unknown; hecho: unknown[]; proyectos: unknown; pospuestosLista: unknown[]; aviso: string | null };
+export type TableroCrudo = { version: 1; vista: unknown; hecho: unknown[]; /** Falta en el motor viejo de otra máquina. */ tirado?: unknown[]; proyectos: unknown; pospuestosLista: unknown[]; aviso: string | null };
 
 /**
- * `vista.json` más lo hecho de estos días, los proyectos (con los retirados al final) y los items pospuestos, a la vez. Sin vista
+ * `vista.json` más lo hecho y lo tirado de estos días (una sola corrida del CLI), los proyectos (con los retirados al final) y los items pospuestos, a la vez. Sin vista
  * (`vista: null`) no hay tablero todavía: el CLI la crea con el primer pendiente, así que no se corre nada más. Otra falla al leerla
  * rechaza; si falla una de las otras, el tablero sale igual y `aviso` dice qué pasó.
  */
@@ -231,12 +234,14 @@ export async function leerTablero(): Promise<TableroCrudo> {
         aviso ??= String(e?.message ?? e);
         return [];
       });
-  const [hecho, proyectos, pospuestosLista] = await Promise.all([
-    o(["listar", "--columna", "hecho", "--json"]),
+  const [cerrados, proyectos, pospuestosLista] = await Promise.all([
+    o(["listar", "--columna", "hecho,tirado", "--json"]),
     o(["proyectos", "--retirados", "--json"]),
     o(["listar", "--pospuestos", "--json"]),
   ]);
-  return { version: 1, vista, hecho: recientes(hecho, Date.now()), proyectos, pospuestosLista: Array.isArray(pospuestosLista) ? pospuestosLista : [], aviso };
+  const deColumna = (c: string) => (Array.isArray(cerrados) ? cerrados.filter((x) => (x as { columna?: unknown } | null)?.columna === c) : []);
+  const ahora = Date.now();
+  return { version: 1, vista, hecho: recientes(deColumna("hecho"), ahora), tirado: recientes(deColumna("tirado"), ahora, DIAS_TIRADO).slice(0, TIRADO_MAX), proyectos, pospuestosLista: Array.isArray(pospuestosLista) ? pospuestosLista : [], aviso };
 }
 
 /** Cuánto vale una lectura del tablero sin que nadie la invalide (lo que el watcher no ve: los proyectos del registro). */
