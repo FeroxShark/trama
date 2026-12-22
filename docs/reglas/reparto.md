@@ -127,4 +127,5 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **Un preset pedido manda**, y lo apagado en Trama (`apagados.json`) sigue apagado. Las skills del repo no se tocan.
 - **Cómo se apagan:** `skillOverrides: "off"`; a las de un plugin no les llega, así que se apaga el plugin (`enabledPlugins`) sólo si no aporta ninguna y no trae hooks ni LSP. Nunca `syncClaudeAiSkills: false`: manda las skills ya bajadas a la papelera.
 - El CLAUDE.md global llega entero al worker: es texto libre y no se puede partir sin perder reglas.
+- Una skill se reconoce por el nombre de su carpeta o por el `name:` de su SKILL.md (`design-taste-frontend` es `taste-skill`); lo que se prende, se apaga y se guarda en `skills=` es siempre el de la carpeta.
 - Lo cubre `tests/skills-worker.test.ts`.
