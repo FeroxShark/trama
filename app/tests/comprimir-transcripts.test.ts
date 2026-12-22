@@ -157,7 +157,7 @@ async function foto(x: Escenario, w: { id: string; f: string }) {
     panel: (await leerTranscript(w.f))?.lineas,
     conv: (await convDe(sid, w.f)).todos,
     historial: await historial.consultar(dia, dia),
-    barra: (await crearIndiceClaudeCode({ raices: () => [x.proyectos] }).listar()).convs.map(({ ms, ...resto }) => ({ ...resto, ms: Math.round(ms) })),
+    barra: (await crearIndiceClaudeCode({ raices: () => [x.proyectos] }).listar()).convs.map(({ ms: _ms, ...resto }) => resto).sort((a, b) => a.sid.localeCompare(b.sid)),
     ver,
   };
 }

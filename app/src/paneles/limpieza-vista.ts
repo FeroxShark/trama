@@ -1,7 +1,7 @@
 // Ajustes > Proyectos > Limpieza: lo puro de la vista (cuántas cosas dice el plan, el tamaño legible y los días que se ofrecen). Sin React.
 import type { PlanLimpieza, UltimaTarea } from "../datos/limpieza";
-import { t } from "../i18n";
-import { cuando } from "../tiempo";
+import { t } from "../i18n/index.ts";
+import { cuando } from "../tiempo.ts";
 
 /** Los días de antigüedad que se ofrecen (todos válidos para `pa --limpiar --dias`, 1 a 365). El default es el 7. */
 export const DIAS_OFRECIDOS = [3, 7, 14, 30] as const;
