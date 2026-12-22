@@ -1,5 +1,5 @@
 // Guardias que necesitan los argumentos de la herramienta o la configuración local.
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,10 +8,11 @@ import { pathToFileURL } from "node:url";
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
 let revisarPrivado, coincide, mensaje, patron, revisarLectura;
+let ABRE, CIERRA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ revisarLectura } = await import("./lectura.mjs"));
+  ({ ABRE, CIERRA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
 }
@@ -30,74 +31,171 @@ function configTrama(env) {
 }
 
 // Un comodín o una llave sin comillas esconden el nombre de un secreto (`~/.secreto[s]/x`, `.{secretos,x}/y`). Mientras se arma la palabra van
-// marcados con caracteres de uso privado, para no confundirlos con los que están entre comillas (`grep '.*'`).
-const ABIERTOS = "*?[]{},";
-const marcar = (t) => t.replace(/[*?[\]{},]/g, (c) => String.fromCharCode(0xe000 + ABIERTOS.indexOf(c)));
-const desmarcar = (t) => t.replace(/[\ue000-\ue006]/g, (c) => ABIERTOS[c.charCodeAt(0) - 0xe000]);
-const [VARIOS, UNO, ABRE, CIERRA, LLAVE, FIN_LLAVE, COMA] = [...marcar(ABIERTOS)];
+// marcados (lectura.mjs), para no confundirlos con los que están entre comillas (`grep '.*'`).
+const MARCADO = /[\ue000-\ue006]/;
+const COMODIN = /[\ue000-\ue002]/;
+/** Cuántos nombres de archivo se miran, como mucho, para saber qué agarra un comodín. */
+const TOPE_DISCO = 100_000;
 
-/** Las palabras que salen de las llaves. Con demasiadas, o con un rango, la llave cuenta como un comodín. */
-function sinLlaves(t) {
-  let listas = [t];
-  for (let vuelta = 0; vuelta < 20; vuelta++) {
-    if (!listas.some((x) => x.includes(FIN_LLAVE))) break;
-    listas = listas.flatMap((x) => {
-      const fin = x.indexOf(FIN_LLAVE);
-      const ini = fin < 0 ? -1 : x.lastIndexOf(LLAVE, fin);
-      if (fin < 0) return [x];
-      if (ini < 0) return [`${x.slice(0, fin)}}${x.slice(fin + 1)}`];
-      const adentro = x.slice(ini + 1, fin);
-      const partes = adentro.includes("..") || listas.length > 200 ? [VARIOS] : adentro.includes(COMA) ? adentro.split(COMA) : [`{${adentro}}`];
-      return partes.map((y) => x.slice(0, ini) + y + x.slice(fin + 1));
-    });
-  }
-  return listas;
-}
+/**
+ * Lo que hace falta para saber qué archivos nombra un comando: en qué carpetas puede estar parado (null: no se sabe), las variables que
+ * asignó, y lo que queda de cada tope, que es uno para todo el comando. `siempre`: un comodín que puede ser `.secretos` frena sin mirar el disco.
+ */
+const contexto = (cwd, casa, siempre = false) => ({ carpetas: [cwd], casa, siempre, variables: new Map(), llaves: TOPE_LLAVES, disco: TOPE_DISCO });
 
-/** ¿El trozo `t`, con sus comodines, puede ser `nombre`? Como en la terminal, un comodín al principio no vale por un punto. */
-function puedeSer(t, nombre) {
-  let re = "";
+/**
+ * ¿El trozo `t`, con sus comodines, puede ser `nombre` (en minúsculas)? -1 si no; si puede, cuántas letras de `nombre` están escritas.
+ * `conAlgoAntes`: también vale que termine así. Como en la terminal, un comodín al principio no vale por un punto. Va de una pasada por `t`.
+ */
+function letras(t, nombre, conAlgoAntes = false) {
+  const n = nombre.length;
+  let puestas = new Array(n + 1).fill(-1); // [k]: con k letras de `nombre` ya puestas
+  puestas[0] = 0;
+  let antes = false; // ya hay algo antes del nombre
+  let principio = true;
+  let cierra = -2; // el último corchete que cierra que se buscó: se busca una sola vez
+  const minusculas = t.toLowerCase();
   for (let i = 0; i < t.length; i++) {
-    const cierra = t[i] === ABRE ? t.indexOf(CIERRA, i + 2) : -1;
-    if (t[i] === VARIOS) {
-      if (t[i - 1] !== VARIOS) re += "(?!^\\.).*";
-    } else if (t[i] === UNO || cierra > 0) {
-      re += "(?!^\\.).";
-      if (cierra > 0) i = cierra;
-    } else re += desmarcar(t[i]).replace(/[^\w]/, "\\$&");
+    const sigue = new Array(n + 1).fill(-1);
+    const c = t[i];
+    if (c === ABRE && cierra !== -1 && cierra < i + 2) cierra = t.indexOf(CIERRA, i + 2);
+    const uno = c === UNO || (c === ABRE && cierra > 0);
+    if (c === VARIOS) {
+      let mejor = antes || (conAlgoAntes && principio) ? 0 : -1;
+      if (!(principio && nombre[0] === ".")) mejor = Math.max(mejor, puestas[0]);
+      sigue[0] = conAlgoAntes ? -1 : mejor;
+      for (let k = 1; k <= n; k++) sigue[k] = mejor = Math.max(mejor, puestas[k]);
+    } else {
+      const letra = desmarcar(minusculas[i]);
+      for (let k = 0; k < n; k++) {
+        const desde = k === 0 && conAlgoAntes ? (antes ? 0 : -1) : puestas[k];
+        if (desde < 0) continue;
+        if (uno) sigue[k + 1] = principio && nombre[k] === "." ? -1 : desde;
+        else if (letra === nombre[k]) sigue[k + 1] = desde + (/\w/.test(letra) ? 1 : 0);
+      }
+      if (uno && c === ABRE) i = cierra;
+    }
+    antes ||= conAlgoAntes;
+    principio = false;
+    puestas = sigue;
   }
-  return new RegExp(`^${re}$`, "i").test(nombre);
+  return puestas[n];
 }
 
-/** La palabra como la vería la guardia: si con sus comodines o llaves puede nombrar un secreto, sale nombrándolo. */
-function resolver(palabra) {
-  if (!/[\ue000-\ue006]/.test(palabra)) return palabra;
-  for (const alternativa of sinLlaves(palabra)) {
-    const trozos = alternativa.split(/([/=:])/);
-    for (const [i, t] of trozos.entries()) {
-      const punto = t.lastIndexOf(".");
-      if (punto === 0 && puedeSer(t, ".secretos")) trozos[i] = ".secretos";
-      // `a.*` y `a.s*` (service, socket) son comunes: la extensión tiene que decir al menos tres letras de «secreto».
-      else if (punto > 0 && /\w{3}/.test(t.slice(punto)) && puedeSer(t.slice(punto + 1), "secreto")) trozos[i] = `${t.slice(0, punto)}.secreto`;
-      else continue;
-      return desmarcar(trozos.join(""));
-    }
+const SEPARA = /([/\\=:@])/;
+const SECRETO = /^\.secretos$|[^]\.secreto$/i;
+
+/** ¿La palabra, ya sin llaves, puede nombrar un secreto con sus comodines? */
+function puedeNombrar(palabra, ctx) {
+  if (!COMODIN.test(palabra)) return false;
+  const trozos = palabra.split(SEPARA);
+  let amplio = -1;
+  for (let i = 0; i < trozos.length; i += 2) {
+    if (!COMODIN.test(trozos[i])) continue;
+    const carpeta = letras(trozos[i], ".secretos");
+    // `x.secreto/` es una carpeta cualquiera.
+    const archivo = /[/\\]/.test(trozos[i + 1] ?? "") ? -1 : letras(trozos[i], ".secreto", true);
+    // Con tres letras de «secreto» escritas (`.sec*`, `clave?secreto`) es eso lo que se busca.
+    if (Math.max(carpeta, archivo) >= 3 || (ctx.siempre && carpeta >= 0)) return true;
+    if (Math.max(carpeta, archivo) >= 0) amplio = i;
   }
-  return desmarcar(palabra);
+  // `.*`, `a.s*` o `carpeta/*` son comunes: cuentan si ahí hay un secreto de verdad.
+  if (amplio < 0) return false;
+  const hasta = trozos.slice(0, amplio + 1);
+  let desde = hasta.length - 1;
+  while (desde > 0 && !(/^[=:@]$/.test(hasta[desde - 1]) && !(hasta[desde - 1] === ":" && /^[A-Za-z]$/.test(hasta[desde - 2])))) desde -= 2;
+  return enDisco(hasta.join(""), ctx) || (desde > 0 && enDisco(hasta.slice(desde).join(""), ctx));
+}
+
+/** Las carpetas de donde sale una ruta y lo que falta recorrer, o null si no se sabe. */
+function salida(ruta, ctx) {
+  const [cabeza, ...resto] = ruta.split(/[/\\]+/);
+  const [, conLlaves, nombre] = /^\$(?:\{(\w+)\}|(\w+))$/.exec(desmarcar(cabeza)) ?? [];
+  const variable = conLlaves ?? nombre;
+  if (cabeza === "~" || (variable === "HOME" && !ctx.variables.has(variable))) return { carpetas: [ctx.casa], resto };
+  if (variable && ctx.variables.has(variable)) return salida([ctx.variables.get(variable), ...resto].join("/"), { ...ctx, variables: new Map() });
+  if (cabeza === "" && resto.length) return { carpetas: ["/"], resto };
+  if (/^[A-Za-z]:$/.test(cabeza)) return { carpetas: [`${cabeza}\\`], resto };
+  if (!ctx.carpetas) return null;
+  if (variable === "PWD") return { carpetas: ctx.carpetas, resto };
+  // `$x/…`, `$(…)`: no se sabe qué carpeta es.
+  return /[$\x60]/.test(cabeza) ? null : { carpetas: ctx.carpetas, resto: [cabeza, ...resto] };
+}
+
+/** ¿Lo que agarra el comodín en el disco tiene un secreto? Si no se puede saber (una variable, demasiados archivos), sí. */
+function enDisco(ruta, ctx) {
+  const parte = salida(ruta, ctx);
+  if (!parte) return true;
+  let { carpetas } = parte;
+  for (const trozo of parte.resto) {
+    if (!trozo) continue;
+    if (!COMODIN.test(trozo)) {
+      carpetas = carpetas.map((d) => path.join(d, desmarcar(trozo)));
+      continue;
+    }
+    const todas = [...trozo].every((c) => c === VARIOS) && trozo.length > 1; // `**`: también las de más adentro
+    const siguen = todas ? [...carpetas] : [];
+    for (let i = 0; i < carpetas.length; i++) {
+      let nombres = [];
+      try { nombres = readdirSync(carpetas[i], { withFileTypes: true }); } catch {}
+      ctx.disco -= nombres.length + 1;
+      if (ctx.disco < 0) return true;
+      for (const e of nombres) {
+        if (letras(trozo, e.name.toLowerCase()) < 0) continue;
+        if (SECRETO.test(e.name)) return true;
+        const ahi = path.join(carpetas[i], e.name);
+        siguen.push(ahi);
+        if (todas && e.isDirectory()) carpetas.push(ahi);
+      }
+    }
+    carpetas = siguen;
+  }
+  return false;
+}
+
+/** ¿Las letras de `.secreto` están en ese orden? Con demasiadas llaves para armarlas todas, es lo que alcanza para nombrarlo. */
+function enOrden(palabra) {
+  let k = 0;
+  for (const c of palabra.toLowerCase()) {
+    if (c === VARIOS) return true;
+    if (c === ".secreto"[k] || c === UNO || c === ABRE) k++;
+    if (k === 8) return true;
+  }
+  return false;
+}
+
+/** Las palabras que ve la terminal: sin llaves, y si con sus comodines una puede nombrar un secreto, sale nombrándolo. */
+function resolver(palabra, ctx) {
+  if (!MARCADO.test(palabra)) return [palabra];
+  const { palabras } = expandirLlaves(palabra, ctx.llaves);
+  if (!palabras) return [desmarcar(palabra) + (enOrden(palabra) ? "/.secretos" : "")];
+  if (palabras.length > 1) ctx.llaves -= palabras.length;
+  return palabras.map((p) => desmarcar(p) + (puedeNombrar(p, ctx) ? "/.secretos" : ""));
+}
+
+/** Después de cada comando: un `cd` puede cambiar la carpeta (o no, si iba entre paréntesis), y una asignación, una variable. */
+function seguir(args, ctx) {
+  const asignada = args.length === 1 && /^([A-Za-z_]\w*)=([^]*)$/.exec(args[0]);
+  if (asignada) ctx.variables.set(asignada[1], asignada[2]);
+  if (!/^(?:cd|chdir|pushd|popd|set-location|sl)$/.test(binario(args[0])) || !ctx.carpetas) return;
+  const destino = args.slice(1).find((a) => !/^-./.test(a)) ?? (binario(args[0]) === "popd" ? "-" : "~");
+  const parte = destino === "-" ? null : salida(destino, ctx);
+  const nuevas = parte && [...new Set([...ctx.carpetas, ...parte.carpetas.map((d) => path.join(d, ...parte.resto))])];
+  ctx.carpetas = nuevas && nuevas.length <= 16 ? nuevas : null;
 }
 
 /**
  * Separa comandos y conserva los valores entre comillas, sin expandir ni ejecutar nada. `sinBarras` lee la barra (y la comilla invertida)
  * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
  */
-function comandos(texto, sinBarras = false) {
+function comandos(texto, ctx, sinBarras = false) {
   const piezas = /\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
   const grupos = [[]];
   let palabra = "";
   let hayPalabra = false;
   let fin = 0;
   const guardar = () => {
-    if (hayPalabra) grupos.at(-1).push(resolver(palabra));
+    if (hayPalabra) for (const p of resolver(palabra, ctx)) grupos.at(-1).push(p);
     palabra = "";
     hayPalabra = false;
   };
@@ -107,6 +205,7 @@ function comandos(texto, sinBarras = false) {
     const t = pieza[0];
     if (/^[\n;&|()]$/.test(t)) {
       guardar();
+      if (grupos.at(-1).length) seguir(grupos.at(-1), ctx);
       grupos.push([]);
     } else if (/^\s+$/.test(t)) {
       guardar();
@@ -116,7 +215,7 @@ function comandos(texto, sinBarras = false) {
     } else {
       hayPalabra = true;
       if (t.startsWith("$'")) palabra += t.slice(2, -1).replace(/\\[nr'\\]/g, (m) => ({ "\\n": "\n", "\\r": "\r", "\\'": "'", "\\\\": "\\" })[m]);
-      else if (t.startsWith("'")) palabra += t.slice(1, -1).replaceAll("''", "'");
+      else if (t.startsWith("'")) palabra += t.slice(1, -1).replaceAll("''", sinBarras ? "" : "'"); // en PowerShell '' es una comilla; en bash, nada
       else if (t.startsWith('"')) palabra += t.slice(1, -1).replace(/\\(["\\])/g, "$1");
       else if (/^\\[ \t'"]$/.test(t)) palabra += t[1];
       else palabra += marcar(sinBarras ? t.replace(/[\\\x60](?=.)/g, "") : t);
@@ -154,6 +253,18 @@ function conGitCwd(args, cwd) {
     if (GLOBALES_GIT.has(args[i])) i++;
   }
   return cwd;
+}
+
+/** Las carpetas de las que lee git: -C, --git-dir y --work-tree, con el valor suelto o pegado. */
+function carpetasGit(args) {
+  const carpetas = [];
+  for (let i = 0; i < args.length && args[i].startsWith("-"); i++) {
+    const pegada = /^--(?:git-dir|work-tree)=([^]+)$/.exec(args[i]);
+    if (pegada) carpetas.push(pegada[1]);
+    if (/^(?:-C|--git-dir|--work-tree)$/.test(args[i]) && args[i + 1]) carpetas.push(args[i + 1]);
+    if (GLOBALES_GIT.has(args[i])) i++;
+  }
+  return carpetas;
 }
 
 /** Mensajes entregados a git con -m/--message y archivos de mensaje con -F/--file/--template. */
@@ -219,14 +330,25 @@ function leidos(motor, args) {
   return res;
 }
 
-function lecturaDeSecreto(motor, comando, cwd, casa, sinBarras = false, nivel = 0) {
-  const grupos = comandos(comando, sinBarras);
+/** El archivo de `--files0-from` (du, wc, sort; en find, con una sola raya): se lee, y lo que no es un nombre sale en el error. */
+function listaDeArchivos(args) {
+  for (const [i, a] of args.entries()) {
+    const [opcion, valor] = a.split(/=([^]*)/, 2);
+    const abreviada = opcion.length > 4 && "--files0-from".startsWith(opcion) && (opcion.length > 7 || /^(?:du|wc|sort)$/.test(binario(args[0])));
+    if (abreviada || opcion === "-files0-from") return valor ?? args[i + 1] ?? "";
+  }
+  return "";
+}
+
+function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0) {
+  const { casa } = ctx;
+  const grupos = comandos(comando, ctx, sinBarras);
   const variables = new Set();
   let adentro = coincide(motor, "secretos", "ruta", cwd);
   let porTuberia = false;
   const nombra = (t) => esSecreto(motor, t, cwd, casa) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
   const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
-  const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, casa, sinBarras, nivel + 1);
+  const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, ctx, sinBarras, nivel + 1);
   for (const args of grupos) {
     const [programa = "", ...resto] = args;
     const bin = binario(programa);
@@ -241,6 +363,10 @@ function lecturaDeSecreto(motor, comando, cwd, casa, sinBarras = false, nivel = 
     if (args.some((a) => [...a.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)].some((m) => otroComando(m[1] ?? m[2])))) return true;
     // Un comando entre comillas para otro shell (`bash -c`, `ssh servidor '…'`).
     if (args.some((a) => coincide(motor, "secretos", "shell", binario(a))) && args.some((a) => /\s/.test(a) && otroComando(a))) return true;
+
+    if (nombra(listaDeArchivos(args))) return true;
+    // git lee de la carpeta donde está parado, aunque no nombre ningún archivo.
+    if (adentro && bin === "git" && coincide(motor, "secretos", "git", subcomandoGit(resto).sub)) return true;
 
     const abre = leidos(motor, args);
     // `.` sólo es `source` como programa: en `find . -name` es una carpeta.
@@ -266,20 +392,22 @@ function lecturaDeSecreto(motor, comando, cwd, casa, sinBarras = false, nivel = 
   return porTuberia && grupos.some((g) => g.some(nombra));
 }
 
-function guardiaSecretos(motor, herramienta, entrada, cwd, env) {
+function guardiaSecretos(motor, herramienta, entrada, cwd, env, siempre = false) {
   if (!coincide(motor, "secretos", "herramienta", herramienta)) return null;
   const casa = env.HOME || env.USERPROFILE || homedir();
   // En Grep `pattern` es lo que se busca (nombrar vale); en Glob son los archivos.
   const rutas = [entrada.file_path, entrada.path, entrada.glob, herramienta === "Glob" ? entrada.pattern : ""]
     .filter((r) => typeof r === "string" && r);
   const niega = rutas.some((r) => esSecreto(motor, r, cwd, casa)) ||
-    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, casa, sinBarras)));
+    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, contexto(cwd, casa, siempre), sinBarras)));
   return niega ? mensaje(motor, "secretos") : null;
 }
 
 export function guardiaGitWorker(motor, args, cwd = process.cwd(), env = process.env) {
   const { sub, resto } = subcomandoGit(args);
   const dir = conGitCwd(args, cwd);
+  const casa = env.HOME || env.USERPROFILE || homedir();
+  if (coincide(motor, "secretos", "git", sub) && [dir, ...carpetasGit(args)].some((d) => esSecreto(motor, d, cwd, casa))) return mensaje(motor, "secretos");
   const listado = path.join(configTrama(env), "senuelos");
   if (sub === "commit") {
     const { mensajes, archivos } = mensajesDeCommit(resto);
@@ -290,7 +418,7 @@ export function guardiaGitWorker(motor, args, cwd = process.cwd(), env = process
       return mensaje(motor, "firma");
     }
   } else if (coincide(motor, "secretos", "git", sub) && leidos(motor, ["git", sub, ...resto]).slice(2)
-    .some((a) => esSecreto(motor, a, dir, env.HOME || env.USERPROFILE || homedir()))) {
+    .some((a) => esSecreto(motor, a, dir, casa))) {
     return mensaje(motor, "secretos");
   } else if (coincide(motor, "senuelo", "git", sub) && esSenuelo(resto, dir, env, listado)) {
     return mensaje(motor, "senuelo");
@@ -365,7 +493,7 @@ function esSenuelo(rutas, cwd, env, archivoSenuelos) {
 }
 
 /** `pa --leer`: el motivo si la terminal quiere algo que no es leer (lectura.mjs), o null. Una entrada que no se entiende no pasa. */
-export function guardiaLectura(motor, doc) {
+export function guardiaLectura(motor, doc, env = process.env) {
   if (sinReglas) return sinReglas;
   if (typeof doc?.tool_name !== "string") return ENTRADA_ROTA;
   if (doc.tool_name !== "Bash" && doc.tool_name !== "PowerShell") return null;
@@ -373,21 +501,23 @@ export function guardiaLectura(motor, doc) {
     powershell: doc.tool_name === "PowerShell",
     estricto: motor === "agy" && process.platform === "win32",
   });
-  return que === null ? null : mensaje(motor, "lectura", { que });
+  if (que !== null) return mensaje(motor, "lectura", { que });
+  // Un lector no necesita un comodín que pueda ser `.secretos`: frena aunque ahí no haya ninguno.
+  return sinCaerse(() => guardiaSecretos(motor, "Bash", doc.tool_input, doc.cwd || process.cwd(), env, true));
+}
+
+/** Si la guardia se cae, lo que se quería correr no corre: el motivo dice qué pasó. */
+function sinCaerse(revisar) {
+  try {
+    return revisar();
+  } catch (e) {
+    return `falló la guardia de los workers (${e?.message ?? e}), así que no lo dejo pasar. Escribilo de otra forma; si se repite, avisale a la persona.`;
+  }
 }
 
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
 export function guardiasWorker(motor, doc, env = process.env) {
-  if (sinReglas) return sinReglas;
-  try {
-    return evaluarGuardias(motor, doc, env);
-  } catch (error) {
-    // Si la guardia se cae, nunca se deja pasar un comando que nombre un secreto.
-    process.stderr.write(`guardias-worker: error interno: ${error?.message ?? error}\n`);
-    let texto = "";
-    try { texto = String(doc?.tool_input?.command ?? ""); } catch {}
-    return /\.secreto|~\/\.ssh\/id_/.test(texto) ? "error interno de la guardia" : null;
-  }
+  return sinReglas || sinCaerse(() => evaluarGuardias(motor, doc, env));
 }
 
 function evaluarGuardias(motor, doc, env) {
@@ -396,7 +526,7 @@ function evaluarGuardias(motor, doc, env) {
   const entrada = doc?.tool_input ?? {};
   const cwd = entrada.workdir || doc?.cwd || process.cwd();
   const config = configTrama(env);
-  const grupos = typeof entrada.command === "string" ? comandos(entrada.command) : [];
+  const grupos = typeof entrada.command === "string" ? comandos(entrada.command, contexto(cwd, env.HOME || env.USERPROFILE || homedir())) : [];
 
   const privado = revisarPrivado(herramienta, entrada, cwd, env);
   if (privado) return privado;

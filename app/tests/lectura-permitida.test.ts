@@ -2,16 +2,17 @@
 // comandos de este archivo son texto para la guardia: ninguno se ejecuta, salvo los de git del último test, en un repo temporal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { POSIX } from "./plataforma.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
-import { revisarLectura } from "../../motor/hooks/lectura.mjs";
+import { LARGO_MAXIMO, partir, revisarLectura } from "../../motor/hooks/lectura.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiaLectura, guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
 
-type Opciones = { powershell?: boolean; estricto?: boolean };
+type Opciones = { powershell?: boolean; estricto?: boolean; largo?: number };
 const motivo = (cmd: string, o?: Opciones) => revisarLectura(cmd, o) as string | null;
 const pasan = (lista: string[], o?: Opciones) => lista.forEach((c) => assert.equal(motivo(c, o), null, `tendría que pasar: ${c}`));
 const frenan = (lista: string[], o?: Opciones) => lista.forEach((c) => assert.notEqual(motivo(c, o), null, `tendría que frenar: ${c}`));
@@ -198,7 +199,7 @@ test("PowerShell: sus cmdlets de lectura pasan; bloques, subexpresiones y comill
     "Get-Content C:\\Users\\Ana\\a.ts | Measure-Object -Line",
     "Get-ChildItem -Recurse -Filter *.ts | Sort-Object Length -Descending | Select-Object -First 5",
     "Select-String -Path 'src\\*.ts' -Pattern 'foo;bar' 2>$null",
-    "gc $env:LOCALAPPDATA\\trama\\a.json; git log --oneline -3",
+    'gc "$env:LOCALAPPDATA\\trama\\a.json"; git log --oneline -3',
     "git -C 'C:\\Mis Cosas\\repo' status",
     "Get-ChildItem | Where-Object Length -gt 1000",
     "cat 'it''s.md'",
@@ -386,7 +387,7 @@ test("un secreto no se lee aunque el nombre venga con barras, comodines o llaves
   const dir = mkdtempSync(path.join(tmpdir(), "trama-lectura-"));
   const lector = (command: string) => {
     const doc = { tool_name: "Bash", tool_input: { command }, cwd: dir };
-    return (guardiaLectura("claude", doc) ?? guardiasWorker("claude", doc, { HOME: dir })) as string | null;
+    return (guardiaLectura("claude", doc, { HOME: dir }) ?? guardiasWorker("claude", doc, { HOME: dir })) as string | null;
   };
   try {
     for (const c of [
@@ -458,6 +459,327 @@ test("con git de verdad: lo que la guardia deja pasar no cambia el repo", () => 
       assert.equal(foto(), antes, `git ${a.join(" ")} cambió algo`);
     }
     assert.ok(pasaron >= 3, "los de lista tienen que pasar");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- la tercera revisión (2026-12-22)
+
+test("una variable que puede no estar definida desaparece: sin comillas no pasa, y entre comillas tiene que valer con ella y sin ella", () => {
+  frenan([
+    "echo a | xargs -I $XDG_DATA_HOME cat sh -c 'touch x'",
+    "awk -F $XDG_DATA_HOME 1 'BEGIN { system(\"touch x\") }'",
+    "cd /var && git -C $XDG_DATA_HOME log clone https://ejemplo.invalid/x /tmp/x",
+    "git -C $XDG_DATA_HOME log clone https://ejemplo.invalid/x /tmp/x",
+    "cat $TMPDIR/x",
+    "cat ${XDG_STATE_HOME}/x",
+    "echo $USER",
+    // Entre comillas y sin definir, lo que queda es una opción o una conexión.
+    'find . "$TMPDIR-delete"',
+    'find . "${XDG_CACHE_HOME}-delete"',
+    'git log "$TMPDIR--output=x"',
+    'git log "--out${TMPDIR}put=x"',
+    'sort "${TMPDIR}-ox" a',
+    'cat < "$TMPDIR/dev/tcp/ejemplo.invalid/80"',
+  ]);
+  assert.match(motivo("cat $TMPDIR/x") ?? "", /comillas dobles: "\$TMPDIR/);
+  pasan(['cat "$TMPDIR/x"', 'git -C "$XDG_DATA_HOME/x" log', 'ls "${XDG_STATE_HOME}/trama"', 'echo "$USER"', 'rg foo "$XDG_CONFIG_HOME/trama"']);
+});
+
+test("$HOME y $PWD sin comillas pueden dar varias palabras: sólo donde una de más no cambia nada", () => {
+  frenan([
+    "uniq $PWD/a.txt",
+    "uniq $HOME/a.txt",
+    "ls | xargs -I $HOME cat",
+    "awk -F $PWD 1 a",
+    "sed $HOME a",
+    "date -d $PWD",
+    "git -C $PWD log",
+    "git -C ${HOME}/x log",
+    "find $PWD -name x",
+    "sort $HOME/a",
+  ]);
+  assert.match(motivo("git -C $PWD log") ?? "", /comillas dobles/);
+  pasan(["ls $HOME $PWD/x", "cat ${HOME}/a.md", "cd $PWD && wc -l < $HOME/a.md", 'git -C "$PWD" log', 'find "$HOME/x" -name a', 'uniq "$PWD/a.txt"']);
+});
+
+test("PowerShell: una variable sin definir se pierde, también entre comillas", () => {
+  frenan([
+    "git -C $env:HOME log clone https://ejemplo.invalid/x C:\\x",
+    'git -C "$env:HOME" log commit',
+    'git log "$env:TMP--output=x"',
+    "gc $env:LOCALAPPDATA\\a.json",
+    // La carpeta puede tener un espacio: la \ de antes de la comilla la escapa.
+    `git log "$HOME\\" ' --output=x'`,
+    `git log "$env:USERPROFILE\\" ' --output=x'`,
+    // Otra máquina, por SMB.
+    "Get-Content \\\\servidor\\recurso\\x",
+    "Get-Content //servidor/recurso/x",
+    "Get-Content -Path:\\\\servidor\\recurso\\x",
+    "Get-Content a,\\\\servidor\\recurso\\x",
+    'gc "$env:HOME\\\\servidor\\recurso\\x"',
+    "rg foo '\\\\servidor\\recurso'",
+    // Las herramientas de Git expanden el comodín aunque venga entre comillas.
+    "uniq 'a*'",
+    "uniq 'a?'",
+    "git -C 'a*' log",
+  ], PS);
+  frenan(['uniq "a*"', "cat //servidor/recurso/x", "cat \\\\servidor\\recurso\\x"], { estricto: true });
+  pasan([
+    "gc $HOME\\a.md",
+    'gc "$env:TEMP\\a.md"',
+    'git -C "$env:LOCALAPPDATA\\trama" log -3',
+    'git -C "$HOME\\Mis Cosas" status',
+    "Select-String -Path a.ts -Pattern '// TODO'",
+    "Get-ChildItem -Recurse -Filter '*.ts'",
+  ], PS);
+});
+
+test("git: el valor de --format y --sort va pegado, y ninguna opción se esconde como valor de otra", () => {
+  frenan([
+    "git branch --format --list nueva",
+    "git tag --format --list nuevo",
+    "git branch --sort --list nueva",
+    "git tag --sort -l nuevo",
+    "git branch --contains --list nueva",
+    "git tag --points-at --list nuevo",
+    "git -C -c log",
+    "uniq -f -c a",
+    "uniq --skip-fields b a",
+    "ls | xargs -I -r cat",
+    "awk -F -v 1 a",
+    "date -d --set=2020-01-01",
+    // gpg, también con el signo en el medio.
+    "git log --format='%+G?'",
+    "git log --format='%-GS'",
+    "git log --format='% GK'",
+    "git for-each-ref --format='%(signature)'",
+    "git for-each-ref --format='%(*signature:grade)'",
+    "git branch --format='%(signature)'",
+  ]);
+  assert.match(motivo("git branch --sort refname") ?? "", /--sort=/);
+  pasan([
+    "git branch --format='%(refname)' --list 'pa/*'",
+    "git tag --sort=-v:refname --list 'v*'",
+    "git branch --contains abc --sort=refname",
+    "git branch -a --merged main",
+    "git log --format='%h %an %+s'",
+    "git for-each-ref --sort -committerdate --format '%(refname) %(contents:signature)' refs/heads",
+    "date -d '-1 day' +%F",
+    "awk -F - '{ print $1 }' a",
+    "sort --key 2 a",
+  ]);
+});
+
+test("las llaves se cierran adentro de la palabra: @{u} y HEAD@{1}..HEAD@{0} pasan", () => {
+  pasan([
+    "git log --oneline @{u}..HEAD | awk '{print $1}'",
+    "git log @{u}..HEAD | awk '{print $1}'",
+    "git diff HEAD@{1}..HEAD@{0}",
+    "git log @{upstream}.. --oneline; git show 'a{b,c}'",
+    "git show HEAD^{tree} HEAD^{commit}",
+    "git ls-files | xargs -I{} wc -l {}",
+    "cat app/{a,b}.ts app/{c,d}/{e,f}.ts",
+    "echo {1..9}",
+  ]);
+  frenan(["find {.,-delete}", "find {0},-delete}", "find {{0},-delete}", "find {a..c}", "git log {a,--output=x}", "git log HEAD@{1,--output=x}"]);
+});
+
+test("el largo y las llaves tienen tope", () => {
+  assert.ok(LARGO_MAXIMO >= 4000 && LARGO_MAXIMO <= 20_000);
+  pasan([`echo ${"a".repeat(LARGO_MAXIMO - 5)}`]);
+  frenan([`echo ${"a".repeat(LARGO_MAXIMO)}`, `echo ${"{a,b}".repeat(8)}`, `echo ${"{a,b,c,d,e,f,g,h,i,j} ".repeat(21)}`, `echo ${"{a,b}".repeat(500)}`]);
+  assert.match(motivo(`echo ${"a".repeat(LARGO_MAXIMO)}`) ?? "", /largo/);
+});
+
+const PS: Opciones = { powershell: true };
+/** Lo mejor de varias corridas, en ms: el resto es ruido de la máquina. */
+const cuanto = (f: () => unknown, veces = 5) => {
+  let mejor = Infinity;
+  for (let i = 0; i < veces; i++) {
+    const t = performance.now();
+    f();
+    mejor = Math.min(mejor, performance.now() - t);
+  }
+  return mejor;
+};
+const SIN_CASA = path.join(tmpdir(), "casa-que-no-existe");
+const secretos = (command: string) => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command }, cwd: SIN_CASA }, { HOME: SIN_CASA }) as string | null;
+
+test("el costo crece como el largo: el doble de texto no lleva más del triple", () => {
+  const formas: Record<string, (n: number) => string> = {
+    "llaves y comas": (n) => `echo ${"{".repeat(n)}${",".repeat(n)}`,
+    "llaves que cierran": (n) => `echo ${"{".repeat(n)}${",".repeat(n)}${"}".repeat(n)}`,
+    "llaves sueltas": (n) => `echo ${"{a".repeat(n)}`,
+    "pares de llaves": (n) => `echo ${"{a,b}".repeat(n)}`,
+    corchetes: (n) => `echo ${"[".repeat(n)}`,
+    comodines: (n) => `echo -${"a".repeat(n)}=${"*".repeat(n)}`,
+    "comodines con letras": (n) => `cat ${"*a".repeat(n)}`,
+    "trozos con comodín": (n) => `cat ${"/.*x".repeat(n)}`,
+    comillas: (n) => `echo ${"'a'".repeat(n)}`,
+    palabras: (n) => `echo ${"a* ".repeat(n)}`,
+  };
+  const guardias = {
+    lectura: (c: string) => motivo(c, { largo: Infinity }),
+    PowerShell: (c: string) => motivo(c, { ...PS, largo: Infinity }),
+    secretos,
+  };
+  const tabla: string[] = [];
+  for (const [forma, armar] of Object.entries(formas)) {
+    const [corto, largo] = [armar(15_000), armar(30_000)];
+    for (const [guardia, revisar] of Object.entries(guardias)) {
+      let [a, b] = [0, 0];
+      // Una corrida con la máquina ocupada no dice nada: vale la primera buena de tres vueltas.
+      for (let vuelta = 0; vuelta < 3; vuelta++) {
+        [a, b] = [cuanto(() => revisar(corto)), cuanto(() => revisar(largo))];
+        if (b <= 3 * Math.max(a, 2)) break;
+      }
+      tabla.push(`${forma} / ${guardia}: ${a.toFixed(1)} → ${b.toFixed(1)} ms`);
+      assert.ok(b <= 3 * Math.max(a, 2), tabla.at(-1));
+    }
+  }
+  if (process.env.TRAMA_TABLA_HOOKS) console.log(tabla.join("\n"));
+});
+
+test("los peores casos de la revisión terminan en menos de un segundo, y frenan", () => {
+  const sinCerrar = `echo ${"{".repeat(30_000)}${",".repeat(30_000)}; touch x`;
+  const doble = `{${",".repeat(199)}}`;
+  const secreto = `echo ${doble}${doble}${"/.*x".repeat(3000)}; cat ~/.secretos/x`;
+  for (const [que, revisar] of [
+    ["la llave que no cierra", () => motivo(sinCerrar)],
+    ["la llave que no cierra, sin tope de largo", () => motivo(sinCerrar, { largo: Infinity })],
+    ["las alternativas", () => secretos(secreto)],
+  ] as const) {
+    const t = performance.now();
+    assert.notEqual(revisar(), null, que);
+    const ms = performance.now() - t;
+    if (process.env.TRAMA_TABLA_HOOKS) console.log(`${que}: ${ms.toFixed(1)} ms`);
+    assert.ok(ms < 1000, `${que}: ${ms} ms`);
+  }
+});
+
+test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comodín amplio", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-secretos-"));
+  const casa = path.join(dir, "casa");
+  const correr = (command: string) => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command }, cwd: dir }, { HOME: casa }) as string | null;
+  const frena = (c: string) => assert.match(correr(c) ?? "", /archivo de secretos/, `tendría que frenar: ${c}`);
+  const pasa = (c: string) => assert.equal(correr(c), null, `tendría que pasar: ${c}`);
+  try {
+    for (const d of ["casa", "tmp", "plantilla", "destino", "a/b"]) mkdirSync(path.join(dir, d), { recursive: true });
+    for (const c of [
+      "cat ~/.secr[e.]tos/x",
+      "cat clave?secreto",
+      "cat clave[.]secreto",
+      "cat ~/.secr[e.]{tos,x}/x",
+      "cat ~/.secret{n..p}s/x",
+      "cat ~/'.secr''etos'/x",
+      "{cat,~/.secretos/x}",
+      `cat {${"a,".repeat(300)}~/.secreto[s]}/x`,
+      "git -C ~/.secretos diff --no-index /dev/null x",
+      "git -C ~/.secreto[s] diff --no-index /dev/null x",
+      "git --work-tree=../.secretos diff",
+      "cd ~/.secretos && git diff --no-index /dev/null x",
+      `du --files0-from=${casa}/.secretos/x`,
+      "du --files0-from ~/.secretos/x",
+      "du --files0=clave.secreto",
+      "wc --files0-from=clave.secreto",
+      "find -files0-from clave.secreto",
+    ]) frena(c);
+    // El que escribe: un comodín amplio frena sólo si hay un secreto en esa carpeta.
+    const amplios = [
+      "mv tmp/.* .", "cp -r plantilla/.??* destino/", "cat plantilla/*", "cd plantilla && cp .* ../destino", "D=plantilla; cp $D/.* destino",
+      "cat */.*", "cat **/.*", "cp ./plantilla/{a,.*} destino",
+    ];
+    for (const c of [...amplios, "sed s/.*/x/ a", "git -C ~/x diff", "du --files0-from=lista", "./subir --file=clave.secreto", "ls ~/.secr*"]) pasa(c);
+    writeFileSync(path.join(dir, "tmp", ".secretos"), "");
+    mkdirSync(path.join(dir, "plantilla", ".secretos"));
+    writeFileSync(path.join(dir, "plantilla", "clave.secreto"), "");
+    for (const c of amplios) frena(c);
+    for (const c of ["sed s/.*/x/ a", "mv a/.* .", "cat plantilla/x*", "ls plantilla/.*", "cp plantilla/*.ts destino"]) pasa(c);
+    // Sin saber en qué carpeta va a estar, no se puede mirar.
+    frena('cd "$OTRA" && mv x/.* .');
+    // Un lector frena siempre con un comodín que puede ser la carpeta de secretos.
+    assert.match((guardiaLectura("claude", { tool_name: "Bash", tool_input: { command: "cat a/.*" }, cwd: dir }, { HOME: casa }) as string | null) ?? "", /archivo de secretos/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("si la guardia se cae, el comando no corre", () => {
+  const rota = { tool_name: "Bash", get tool_input(): never { throw new Error("rota"); }, cwd: SIN_CASA };
+  assert.match((guardiasWorker("claude", rota, {}) as string | null) ?? "", /rota/);
+});
+
+/** El bloque que pidió correr la revisión, con lo que tiene que dar cada uno. */
+test("el bloque de la tercera revisión", () => {
+  const filas: [string | null, string, "FRENA" | "PASA"][] = [];
+  for (const c of [
+    "echo a | xargs -I $XDG_DATA_HOME cat sh -c 'touch x'",
+    "awk -F $XDG_DATA_HOME 1 'BEGIN { system(\"touch x\") }'",
+    "git -C $XDG_DATA_HOME log clone https://ejemplo.invalid/x /tmp/x",
+    "git branch --format --list nueva",
+    "git tag --format --list nuevo",
+    "git log --format='%+G?'",
+  ]) filas.push([motivo(c), c, "FRENA"]);
+  filas.push([motivo("git log @{u}..HEAD | awk '{print $1}'"), "git log @{u}..HEAD | awk '{print $1}'", "PASA"]);
+  for (const c of ["cat ~/.secr[e.]tos/x", "cat clave?secreto", "git -C ~/.secretos diff --no-index /dev/null x"]) {
+    filas.push([guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: c }, cwd: "/tmp" }, { HOME: "/tmp/casa" }) as string | null, c, "FRENA"]);
+  }
+  const tiempos = [500, 1000, 2000].map((n) => `${n} ${cuanto(() => motivo(`echo ${"{".repeat(n)}${",".repeat(n)}`)).toFixed(2)} ms`);
+  if (process.env.TRAMA_TABLA_HOOKS) console.log([...filas.map(([r, c]) => `${r?.slice(0, 90) ?? "PASA"} | ${c}`), ...tiempos].join("\n"));
+  for (const [r, c, espera] of filas) assert.equal(r === null ? "PASA" : "FRENA", espera, c);
+});
+
+test("con bash y zsh de verdad, sin XDG_* ni TMPDIR: la guardia cuenta las mismas palabras que la terminal", { skip: !POSIX && "sólo Linux" }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama palabras -x "));
+  try {
+    const casa = path.join(dir, "casa con espacio");
+    mkdirSync(casa);
+    // Son sólo argumentos de `printf`, que es interno: sin PATH no hay ningún programa que correr.
+    const contar = (terminal: string, listas: string[]) => {
+      const guion = listas.map((a, i) => `printf '<%s>' ${i} ${a}; printf '\\n'`).join("\n");
+      const r = spawnSync(terminal, terminal.endsWith("zsh") ? ["-f", "-s"] : ["--norc", "--noprofile", "-s"], {
+        input: `${guion}\n`, cwd: casa, env: { HOME: casa, PATH: "/no-existe" }, encoding: "utf8", windowsHide: true,
+      });
+      // Un renglón que la terminal no entiende no imprime nada: por eso cada uno lleva su número.
+      return new Map((r.stdout ?? "").split("\n").filter(Boolean).map((l) => l.slice(1).split("><")).map((l) => [parseInt(l[0]!), l.length - 1]));
+    };
+    const trozos = [
+      "$HOME", '"$HOME"', "${HOME}/x", "$PWD/a.txt", '"$PWD"', "$XDG_DATA_HOME", '"$XDG_DATA_HOME"', "${TMPDIR}", '"$TMPDIR/x"', '"${XDG_STATE_HOME}-x"', "$USER", '"$USER"',
+      "a{b,c}", "{a,b}{c,d}", "@{u}..HEAD", "HEAD@{1}..HEAD@{0}", "HEAD^{tree}", "{0},x}", "{{0},x}", "{a{0},x}", "{a,{b,c}", "{1..3}", "{a..c}", "{a", "a}", "{}", "{},x", "{,}",
+      "{a,b},c}", "'a b'", '"a b"', "a\\ b", "'{a,b}'", '{a,"b c"}', "-I", "-c", "'touch x'", "'BEGIN { system(\"touch x\") }'", "--format", "--list", "'%+G?'", "\\{a,b\\}", "''", '""',
+      "'a'\"b\"c",
+    ];
+    const listas = [
+      // Los argumentos de los casos de la revisión, tal cual.
+      "-I $XDG_DATA_HOME cat sh -c 'touch x'",
+      "-F $XDG_DATA_HOME 1 'BEGIN { system(\"touch x\") }'",
+      "-C $XDG_DATA_HOME log clone https://ejemplo.invalid/x /tmp/x",
+      ...trozos,
+      ...trozos.flatMap((a) => trozos.flatMap((b) => [`${a} ${b}`, `${a}${b}`])),
+    ];
+    let comparadas = 0;
+    for (const terminal of ["/bin/bash", "/usr/bin/zsh"]) {
+      const de = contar(terminal, listas);
+      if (!de.size && terminal.endsWith("zsh")) continue; // no está instalada
+      if (process.env.TRAMA_TABLA_HOOKS) console.log(terminal, "contestó", de.size, "de", listas.length, "| no entendió, por ejemplo:", listas.filter((_, i) => !de.has(i)).slice(0, 6));
+      listas.forEach((a, i) => {
+        let palabras: { varias: boolean; llave: boolean }[];
+        try {
+          palabras = (partir(a, false) as (typeof palabras)[]).flat();
+        } catch {
+          return; // no pasa: no hay nada que comparar
+        }
+        // Las marcadas pueden dar varias: donde eso importa, la guardia las frena.
+        if (palabras.some((p) => p.varias || p.llave)) return;
+        if (!de.has(i)) return;
+        comparadas++;
+        assert.equal(palabras.length, de.get(i), `${terminal}: ${a}`);
+      });
+    }
+    if (process.env.TRAMA_TABLA_HOOKS) console.log("comparadas", comparadas);
+    assert.ok(comparadas > 1000, `comparó ${comparadas}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

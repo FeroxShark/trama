@@ -7,10 +7,92 @@
 // PowerShell y cmd no parten igual: por eso después de una variable o de un `$` va una lista de lo que puede seguir, los espacios raros no
 // pasan, y un comodín sólo vale donde van archivos que se leen (se vuelve varias palabras, o una opción si está al principio).
 //
+// Una variable sin definir desaparece: sin comillas sólo valen $HOME y $PWD, y las otras van entre comillas dobles y se revisan dos veces,
+// con ella y sin ella. El costo es lineal en el largo: cada letra se mira una vez (las llaves, en `expandirLlaves`), y hay un tope de largo.
+//
 // Un programa que tiene alguna opción que escribe o ejecuta (find -exec, sort -o, sed w, awk system) va con la lista de las opciones que
 // valen; los de LIBRES no tienen ninguna. Lo que la persona configuró en SU git (un diff externo, textconv) corre como en su terminal: lo que
 // no pasa es pedirlo desde el comando. Lo usan latido.mjs y, por guardias-worker.mjs, latido.sh. Pruebas: tests/lectura-permitida.test.ts.
 
+/**
+ * Lo más largo que se acepta. De las 3.800 corridas de lectores guardadas, la lectura más larga que pasa tiene 1.463 letras (2026-12-22): lo que
+ * es mucho más largo es un programa pegado, no una lectura.
+ */
+export const LARGO_MAXIMO = 6000;
+/** Cuántas palabras pueden salir de las llaves de todo un comando. */
+export const TOPE_LLAVES = 200;
+
+// Un comodín o una llave sin comillas van marcados con caracteres de uso privado, para no confundirlos con los que están entre comillas.
+const ABIERTOS = "*?[]{},";
+export const marcar = (t) => t.replace(/[*?[\]{},]/g, (c) => String.fromCharCode(0xe000 + ABIERTOS.indexOf(c)));
+export const desmarcar = (t) => t.replace(/[\ue000-\ue006]/g, (c) => ABIERTOS[c.charCodeAt(0) - 0xe000]);
+export const [VARIOS, UNO, ABRE, CIERRA, LLAVE, FIN_LLAVE, COMA] = [...marcar(ABIERTOS)];
+
+/** `{1..3}` y `{a..c}`: las puntas de los números, o «cualquier letra» (zsh acepta también signos, y entonces puede ser un punto o una barra). */
+function rango(t) {
+  const [, a, b] = /^(-?\d+|[^])\.\.(-?\d+|[^])(?:\.\.-?\d+)?$/u.exec(t) ?? [];
+  if (a === undefined) return [`{${t}}`];
+  if (/\d$/.test(a) && /\d$/.test(b)) return [a, b];
+  return /^[a-z\d]{2}$/i.test(a + b) ? [UNO] : [UNO, ".", "/"];
+}
+
+/**
+ * Las palabras que salen de las llaves marcadas de una palabra, como las arma bash. `llave`: hay alguna que se expande. `palabras` es null si
+ * salen más de `tope`. Va de una pasada, con una pila: la llave que cierra es la primera `}` de su nivel después de una `,` o de `..` (por eso
+ * `{0},x}` se expande y `HEAD@{1}..HEAD@{0}` no).
+ */
+export function expandirLlaves(t, tope = TOPE_LLAVES) {
+  if (!t.includes(FIN_LLAVE)) return { palabras: [t], llave: false };
+  const limite = Math.max(1, tope);
+  const nivel = () => ({ partes: [], ultima: [""], puntos: false });
+  const pila = [nivel()];
+  let llave = false;
+  /** Pega cada una de `mas` a cada una de `lista`; null si son demasiadas. */
+  const cruzar = (lista, mas) => (lista.length * mas.length > limite ? null : mas.length === 1 ? lista.map((x) => x + mas[0]) : lista.flatMap((x) => mas.map((y) => x + y)));
+  const poner = (mas) => {
+    const n = pila.at(-1);
+    n.ultima = n.ultima && mas && cruzar(n.ultima, mas);
+    return n.ultima !== null;
+  };
+  const demasiadas = { palabras: null, llave: true };
+  for (const [pieza] of t.matchAll(/[\ue004-\ue006]|[^\ue004-\ue006]+/g)) {
+    const n = pila.at(-1);
+    if (pieza === LLAVE) pila.push(nivel());
+    else if (pieza === COMA && pila.length > 1) {
+      n.partes.push(n.ultima);
+      n.ultima = [""];
+    } else if (pieza === FIN_LLAVE && pila.length > 1) {
+      if (n.partes.length || n.puntos) {
+        const salen = n.partes.length ? [...n.partes, n.ultima].flat() : n.ultima.flatMap(rango);
+        if (salen.length > limite) return demasiadas;
+        llave = true;
+        pila.pop();
+        if (!poner(salen)) return demasiadas;
+      } else if (pila.length > 2) {
+        pila.pop();
+        if (!poner(n.ultima.map((x) => `{${x}}`))) return demasiadas;
+      } else if (!poner(["}"])) return demasiadas;
+    } else {
+      if (pieza.includes("..")) n.puntos = true;
+      if (!poner([desmarcarLlaves(pieza)])) return demasiadas;
+    }
+  }
+  // Las que no cerraron son texto.
+  while (pila.length > 1) {
+    const n = pila.pop();
+    let junta = ["{"];
+    for (const [i, parte] of [...n.partes, n.ultima].entries()) {
+      junta = cruzar(junta, i ? parte.map((x) => `,${x}`) : parte);
+      if (!junta) return demasiadas;
+    }
+    if (!poner(junta)) return demasiadas;
+  }
+  return { palabras: pila[0].ultima, llave };
+}
+const desmarcarLlaves = (t) => (t === COMA ? "," : t === FIN_LLAVE ? "}" : t);
+
+/** Las que siempre están definidas: sin comillas valen, pero con un espacio en la carpeta dan varias palabras. */
+const FIJAS = /^(?:HOME|PWD)$/;
 const VARIABLES = new Set(["HOME", "PWD", "USER", "TMPDIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"]);
 const VARIABLES_PS = new Set(["userprofile", "localappdata", "appdata", "temp", "tmp", "username", "programfiles", "home"]);
 /** Los espacios que no son espacio, tab ni salto de línea: PowerShell los toma como separador y otras terminales como texto. */
@@ -26,11 +108,12 @@ const no = (que) => {
 };
 
 /**
- * Parte el comando en pedazos: listas de palabras `{ t, citada, glob, comodin, llave, pegada }`. `glob`: tiene un comodín sin comillas;
- * `comodin`: ese comodín puede volverse una opción; `llave`: se vuelve varias palabras; `pegada`: en PowerShell son dos (`'a'b`). Tira
- * `NoVale` con lo que no se acepta en ningún lado.
+ * Parte el comando en pedazos: listas de palabras `{ t, fijo, citada, glob, comodin, llave, varias, variable, pegada }`. `fijo`: el texto si las
+ * variables que pueden no estar definidas no están; `glob`: tiene un comodín sin comillas; `comodin`: ese comodín puede volverse una opción;
+ * `llave`: se vuelve varias palabras; `varias`: tiene $HOME o $PWD sin comillas (con un espacio en la carpeta son varias); `pegada`: en
+ * PowerShell son dos (`'a'b`). Tira `NoVale` con lo que no se acepta en ningún lado.
  */
-function partir(texto, ps) {
+export function partir(texto, ps) {
   const s = texto.replace(/\r\n/g, "\n");
   if (/[\0-\x08\x0b-\x1f\x7f]/.test(s)) no("un carácter de control");
   // PowerShell toma las comillas y las rayas tipográficas como las comunes.
@@ -41,13 +124,23 @@ function partir(texto, ps) {
   let p = null; // la palabra abierta
   let espera = ""; // "salida" | "entrada": la próxima palabra es el archivo de una redirección
   let cerroEn = -1; // PowerShell: dónde cerró una comilla que abrió la palabra
-  const palabra = () => (p ??= { t: "", citada: false, glob: false, comodin: false, llave: false, pegada: false });
+  let quedan = TOPE_LLAVES;
+  const palabra = () => (p ??= { t: "", fijo: "", marcado: "", citada: false, glob: false, comodin: false, llave: false, varias: false, variable: false, pegada: false });
+  const poner = (texto, marcado = texto) => {
+    palabra().t += texto;
+    p.fijo += texto;
+    p.marcado += marcado;
+  };
   const cerrar = () => {
     if (!p) return;
+    const { palabras, llave } = expandirLlaves(p.marcado, quedan);
+    if (!palabras) no(`llaves que dan más de ${TOPE_LLAVES} palabras (escribí menos por comando)`);
+    if (palabras.length > 1) quedan -= palabras.length;
+    p.llave = llave;
     // En PowerShell '$null' entre comillas es un archivo que se llama así.
     if (espera === "salida" && (p.t !== (ps ? "$null" : "/dev/null") || (ps && p.citada))) no("una redirección a un archivo");
     if (ps && p.t.startsWith("--%")) no("--% (PowerShell deja de leer las comillas: escribí el comando sin eso)");
-    if (espera === "entrada" && (p.glob || p.llave || /^\/+dev\/+(?!null$|stdin$)/.test(p.t))) no("esa redirección de entrada");
+    if (espera === "entrada" && (p.glob || p.llave || [p.t, p.fijo].some((t) => /^\/+dev\/+(?!null$|stdin$)/.test(t)))) no("esa redirección de entrada");
     if (!espera) pedazos.at(-1).push(p);
     espera = "";
     p = null;
@@ -63,7 +156,7 @@ function partir(texto, ps) {
     const m = ps ? /^(?:env:)?(\w+)/i.exec(resto) : /^(?:\{(\w+)\}|(\w+))/.exec(resto); // m[1]: entre llaves (o PowerShell)
     if (!m) {
       if (!/^(?:$|[\s|)\]/\\;,.])/.test(resto) && !(enComillas && /^["']/.test(resto))) no("una sustitución ($…; si es texto, va entre comillas simples)");
-      palabra().t += "$";
+      poner("$");
       return i + 1;
     }
     const nombre = m[1] ?? m[2];
@@ -71,13 +164,21 @@ function partir(texto, ps) {
       ? VARIABLES.has(nombre)
       : /^env:/i.test(m[0]) ? VARIABLES_PS.has(nombre.toLowerCase()) : /^(?:home|pwd)$/i.test(nombre) || (/^null$/i.test(nombre) && espera === "salida");
     if (!vale) no(`la variable $${nombre}`);
+    // Sin definir y sin comillas desaparece, y la palabra que sigue ocupa su lugar.
+    const fija = FIJAS.test(ps ? nombre.toUpperCase() : nombre) && !/^env:/i.test(m[0]);
+    if (!enComillas && !fija && espera !== "salida") no(`la variable $${nombre} sin comillas (puede no estar definida: escribila entre comillas dobles: "$${m[0]}")`);
     // Lo pegado puede cambiar el valor: zsh aplica `$HOME:s,a,b,` y `$HOME[1]` (también entre comillas), y PowerShell `$HOME.Length`.
     const sigue = resto.slice(m[0].length);
     if (!m[1] || ps) {
       if (!/^(?:$|[\s/\\;|])/.test(sigue) && !((!ps || enComillas) && /^[."',&<>)-]/.test(sigue)))
         no(`$${nombre} con «${sigue[0]}» pegado (${ps ? "escribí la ruta entera" : `usá \${${nombre}} o la ruta entera`})`);
     }
-    palabra().t += `$${ps && /^null$/i.test(nombre) ? "null" : nombre}`;
+    const valor = `$${ps && /^null$/i.test(nombre) ? "null" : nombre}`;
+    palabra().t += valor;
+    p.marcado += valor;
+    p.variable = true;
+    if (fija) p.fijo += valor;
+    if (!ps && !enComillas) p.varias = true;
     return i + 1 + m[0].length;
   };
   for (let i = 0; i < s.length; ) {
@@ -100,7 +201,7 @@ function partir(texto, ps) {
         j += 2; // PowerShell: '' es una comilla
       }
       if (!p) cerroEn = j + 1;
-      palabra().t += ps ? s.slice(i + 1, j).replaceAll("''", "'") : s.slice(i + 1, j);
+      poner(ps ? s.slice(i + 1, j).replaceAll("''", "'") : s.slice(i + 1, j));
       p.citada = true;
       i = j + 1;
     } else if (c === '"') {
@@ -113,16 +214,16 @@ function partir(texto, ps) {
         if (d === '"') {
           i++;
           if (!ps || s[i] !== '"') break;
-          p.t += '"';
+          poner('"');
           i++;
         } else if (d === "`") no("comillas invertidas");
         else if (d === "$") i = variable(i, true);
         else if (d === "\\" && !ps && /["\\$\x60\n]/.test(s[i + 1] ?? "")) {
           if (s[i + 1] === "\n") no(CORTADA);
-          p.t += s[i + 1];
+          poner(s[i + 1]);
           i += 2;
         } else {
-          p.t += d;
+          poner(d);
           i++;
         }
       }
@@ -131,7 +232,7 @@ function partir(texto, ps) {
       if (sig === undefined) no("una barra suelta al final");
       if (sig === "\n" && p) no(CORTADA);
       if (sig !== "\n") {
-        palabra().t += sig;
+        poner(sig);
         p.citada = true;
       }
       i += 2;
@@ -182,13 +283,12 @@ function partir(texto, ps) {
       if (ESPACIO_RARO.test(c)) no("un espacio raro (usá el común, o comillas)");
       const w = palabra();
       if (/[*?[]/.test(c)) {
+        // Un archivo puede llamarse «-delete»: `*` y `-*` pueden ser una opción; en `--glob=*.ts` la opción ya está escrita. Con mirar el
+        // primero alcanza.
+        if (!w.glob && (w.fijo === "" || /^-[^=]*$/.test(w.fijo))) w.comodin = true;
         w.glob = true;
-        // Un archivo puede llamarse «-delete»: `*` y `-*` pueden ser una opción; en `--glob=*.ts` la opción ya está escrita.
-        if (w.t === "" || /^-[^=]*$/.test(w.t)) w.comodin = true;
       }
-      // `{a,b}` y `{1..3}` se vuelven varias palabras, también con llaves adentro (`{0},-x}`); `stash@{0}` y `{}` no.
-      if (c === "{" && /(?:,|\.\.)[^]*\}/.test(s.slice(i))) w.llave = true;
-      w.t += c;
+      poner(c, marcar(c));
       i++;
     }
   }
@@ -244,7 +344,17 @@ const opciones = (args, vale) => {
 /** Donde el lugar de cada palabra importa (un programa, un destino), un comodín no pasa: puede volverse varias. */
 const sinComodin = (args, donde) => {
   const mala = args.find((a) => a.glob);
+  if (mala?.windows) no(`${donde} con un comodín (${mala.t.slice(0, 40)}: en Windows el programa lo expande aunque vaya entre comillas; escribí el nombre entero)`);
   if (mala) no(`${donde} con un comodín sin comillas (${mala.t.slice(0, 40)}: escribí el nombre entero, o entre comillas si es texto)`);
+};
+
+/**
+ * El valor de una opción, en la palabra que sigue, no puede parecer otra opción: `git branch --format --list x` y `awk -F -v 1` se leen distinto
+ * según quién los lea. `opcion` dice cuáles toman el valor así.
+ */
+const sinOpcionPorValor = (args, opcion, donde) => {
+  const i = args.findIndex((a, j) => j > 0 && /^-\D/.test(a.t) && opcion.test(args[j - 1].t));
+  if (i > 0) no(`${donde} ${args[i - 1].t.slice(0, 40)} seguido de ${args[i].t.slice(0, 40)} (pegá el valor a la opción)`);
 };
 
 /** `s` y `p`/`q`/`d`/`=` con sus direcciones, sueltos o entre llaves. Un `[` tiene que cerrar antes del separador: si no, otro sed lo parte distinto. */
@@ -279,6 +389,7 @@ const PROGRAMAS = {
     opciones(args, (t) => /^-[cdDuiz]*(?:[fsw]\d*)?$/.test(t) || /^--(?:count|repeated|all-repeated|unique|ignore-case|zero-terminated|group|skip-fields|skip-chars|check-chars)(?:=.*)?$/.test(t));
     // El segundo archivo de uniq es la salida; el 1 de `-f 1` no es un archivo.
     const conValor = /^-[cdDuiz]*[fsw]$|^--(?:skip-fields|skip-chars|check-chars)$/;
+    if (args.some((a, i) => conValor.test(args[i - 1]?.t ?? "") && !/^\d+$/.test(a.t))) no("uniq con un valor que no es un número");
     if (args.filter((a, i) => (!a.t.startsWith("-") || a.t === "-") && !conValor.test(args[i - 1]?.t ?? "")).length > 1) no("uniq con dos archivos (el segundo se escribe)");
   },
   sed: (args) => {
@@ -291,6 +402,7 @@ const PROGRAMAS = {
   },
   awk: (args) => {
     let i = 0;
+    sinOpcionPorValor(args, /^-[Fv]$/, "awk");
     for (; i < args.length && args[i].t.startsWith("-"); i++) {
       if (args[i].t === "-F" || args[i].t === "-v") i++;
       else if (!/^-[Fv]./.test(args[i].t)) no(`awk ${args[i].t.slice(0, 40)}`);
@@ -311,12 +423,14 @@ const PROGRAMAS = {
   rg: (args) => opciones(args, (t) => (t.startsWith("--") ? RG.has(nombreLargo(t)) : !/^-[^eEfgjmrtTABCMd]*z/.test(t))),
   date: (args) => {
     sinComodin(args, "date");
+    sinOpcionPorValor(args, /^-[dr]$/, "date");
     args.forEach((a, i) => {
       if (!/^(?:\+|-u$|-R$|-I\w*$|-d|-r|--date=|--iso-8601|--utc$|--rfc-)/.test(a.t) && !/^-[dr]$/.test(args[i - 1]?.t ?? "")) no("date con otra cosa que un formato o -d");
     });
   },
   xargs: (args, terminal) => {
     let i = 0;
+    sinOpcionPorValor(args, /^-[nLPsId]$/, "xargs");
     for (; i < args.length && args[i].t.startsWith("-"); i++) {
       const t = args[i].t;
       if (/^-[nLPsId]$/.test(t)) i++;
@@ -357,18 +471,21 @@ const GIT_NEGADAS = ["--output", "--ext-diff", "--textconv", "--open-files-in-pa
 const GIT_EXACTAS = new Set(["--text", "--filter"]);
 const negadaDeGit = (t) => {
   const n = nombreLargo(t);
-  return /^-O/.test(t) || (n.length > 2 && n.startsWith("--") && !GIT_EXACTAS.has(n) && GIT_NEGADAS.some((x) => x.startsWith(n))) || /%G[?GSKFPT]/.test(t);
+  return /^-O/.test(t) || (n.length > 2 && n.startsWith("--") && !GIT_EXACTAS.has(n) && GIT_NEGADAS.some((x) => x.startsWith(n))) || /%[-+ ]?(?:G|\(\*?signature)/.test(t);
 };
 const RAMA_LISTA = /^--(?:list|all|remotes|verbose|show-current|merged|no-merged|contains|no-contains|points-at)(?:=.*)?$/;
 /** Con éstas un nombre suelto es un filtro; con `-v` o `--all`, git crea la rama. */
 const RAMA_CON_NOMBRE = /^--(?:list|merged|no-merged|contains|no-contains|points-at)(?:=.*)?$/;
-const RAMA_FORMA = /^--(?:sort|format|column|no-column|color|no-color|abbrev|no-abbrev|ignore-case)(?:=.*)?$/;
+/** `--sort` y `--format` toman la palabra que sigue, aunque sea `--list`: van con el valor pegado. */
+const RAMA_FORMA = /^--(?:(?:sort|format)=[^]*|(?:column|color|abbrev)(?:=.*)?|no-column|no-color|no-abbrev|ignore-case)$/;
+const RAMA_VALOR = /^--(?:merged|no-merged|contains|no-contains|points-at)$/;
 
 function revisarGit(args) {
   let i = 0;
   for (; i < args.length && args[i].t.startsWith("-"); i++) {
     const t = args[i].t;
     if (t === "-C" || t === "-c") {
+      sinOpcionPorValor(args.slice(i, i + 2), /^-[Cc]$/, "git");
       i++;
       if (!args[i] || (t === "-c" && !GIT_CONFIG.test(args[i].t))) no(`git ${t} ${args[i]?.t.slice(0, 40) ?? ""}`);
     } else if (!/^(?:--no-pager|-P|--no-optional-locks|--literal-pathspecs|--glob-pathspecs|--icase-pathspecs|--version)$/.test(t)) no(`git ${t.slice(0, 40)}`);
@@ -383,6 +500,11 @@ function revisarGit(args) {
   if (mala !== undefined) no(`git ${sub} ${mala.slice(0, 40)}`);
   if (GIT_LEE.has(sub)) return;
   // Los que siguen también escriben: cuenta todo, y lo que va después de `--` es un nombre (`git branch -- nueva` crea la rama).
+  if (sub === "branch" || sub === "tag") {
+    const suelta = textos.find((t) => t === "--sort" || t === "--format");
+    if (suelta) no(`git ${sub} ${suelta} sin el valor pegado (escribí ${suelta}=…)`);
+    sinOpcionPorValor(resto, RAMA_VALOR, `git ${sub}`);
+  }
   const primero = textos[0] ?? "";
   const fin = textos.indexOf("--");
   const sueltos = textos.some((t) => !t.startsWith("-")) || (fin >= 0 && fin < textos.length - 1);
@@ -403,16 +525,29 @@ function revisarGit(args) {
 /** Las opciones de git cuyo valor es la palabra que sigue: ahí un `--` no separa los archivos. */
 const CON_VALOR = /^-(?:[SGefCABUmLOlXx]|-(?!stat$|name-only$|name-status$|oneline$|cached$|staged$|all$|patch$|numstat$|shortstat$|summary$|follow$|reverse$|no-)[a-z-]+)$/;
 
+/** `\\\\servidor\\x` y `//servidor/x` son otra máquina en Windows: leerlos sale a la red. `// TODO` no. */
+const OTRA_MAQUINA = /(?:^|[=,]|::|^-\w+:)[\\/]{2}(?!\s|$)/;
+
 /** `terminal`: "posix" (bash o zsh), "ps" (PowerShell) o "cmd". */
 function revisarPedazo(palabras, terminal) {
+  // Una variable que puede no estar definida: tiene que valer con ella y sin ella.
+  if (palabras.some((w) => w.fijo !== w.t)) revisarLeido(palabras.map((w) => ({ ...w, t: w.fijo })), terminal);
+  revisarLeido(palabras, terminal);
+}
+
+function revisarLeido(palabras, terminal) {
   const ps = terminal === "ps";
+  if (terminal !== "posix" || process.platform === "win32") {
+    const afuera = palabras.find((w) => OTRA_MAQUINA.test(w.t));
+    if (afuera) no(`${afuera.t.slice(0, 40)} (en Windows, lo que empieza con dos barras es otra máquina)`);
+  }
   let i = 0;
   while (terminal === "posix" && /^(?:(?:LC_[A-Z]+|LANG)=[\w.@-]*|TZ=[\w/+:-]*)$/.test(palabras[i]?.t ?? "")) i++;
   if (!palabras[i]) return;
   let programa = palabras[i].t;
   if (ps) programa = programa.toLowerCase();
   if (CON_EXE.test(programa)) programa = programa.slice(0, -4);
-  const args = palabras.slice(i + 1);
+  let args = palabras.slice(i + 1);
   if (ps && LIBRES_PS.has(programa)) {
     const guarda = args.find((a) => GUARDA_VARIABLE.test(a.t));
     if (guarda) no(`${guarda.t.slice(0, 40)} (guarda una variable)`);
@@ -424,21 +559,27 @@ function revisarPedazo(palabras, terminal) {
   }
   if (OTRO_EN_WINDOWS[terminal].includes(programa)) no(`${programa} (en Windows es otro programa)`);
   // PowerShell 5.1 arma una sola línea para el programa sin escapar esto, y el programa la parte en otros argumentos.
-  if (ps && args.some((a) => a.pegada || a.t === "" || a.t.includes('"') || /\s[^]*\\$/.test(a.t)))
+  if (ps && args.some((a) => a.pegada || a.t === "" || a.t.includes('"') || (a.t.endsWith("\\") && (a.variable || /\s/.test(a.t)))))
     no(`${programa} con comillas dobles adentro de un texto, un texto vacío, una \\ antes de cerrar la comilla o algo pegado después (PowerShell lo pasa distinto: un solo par de comillas por argumento)`);
-  // Un comodín al principio puede volverse una opción (un archivo que se llame «-delete»); una llave, varias palabras.
+  // Las herramientas de Git para Windows expanden los comodines ellas mismas, también los que venían entre comillas.
+  if (terminal !== "posix") args = args.map((a) => (!a.glob && /[*?[]/.test(a.t) ? { ...a, glob: true, windows: true } : a));
+  // Un comodín al principio puede volverse una opción (un archivo que se llame «-delete»); una llave o una carpeta con espacios, varias palabras.
   const fin = programa === "git" ? args.findIndex((a, j) => a.t === "--" && !CON_VALOR.test(args[j - 1]?.t ?? "")) : -1;
-  if ((fin < 0 ? args : args.slice(0, fin)).some((a) => a.comodin || a.llave)) no(`${programa} con un comodín al principio o llaves sin comillas (usá ./* o comillas)`);
+  const antes = fin < 0 ? args : args.slice(0, fin);
+  if (antes.some((a) => a.comodin || a.llave)) no(`${programa} con un comodín al principio o llaves sin comillas (usá ./* o comillas)`);
+  if (antes.some((a) => a.varias)) no(`${programa} con $HOME o $PWD sin comillas (con un espacio en la carpeta son varias palabras: ponela entre comillas dobles)`);
   PROGRAMAS[programa](args, terminal);
 }
 
 /**
  * null si el comando sólo lee; si no, qué parte no se acepta. `estricto`: no se sabe qué terminal lo corre (agy en Windows puede usar cmd,
- * que no entiende las comillas simples), así que nada especial pasa ni entre comillas y tiene que valer leído de las tres maneras.
+ * que no entiende las comillas simples), así que nada especial pasa ni entre comillas y tiene que valer leído de las tres maneras. `largo`:
+ * el tope de letras (lo cambian sólo las pruebas, para medir el costo).
  */
-export function revisarLectura(comando, { powershell = false, estricto = false } = {}) {
+export function revisarLectura(comando, { powershell = false, estricto = false, largo = LARGO_MAXIMO } = {}) {
   try {
     if (typeof comando !== "string") no("un comando que no es texto");
+    if (comando.length > largo) no(`un comando de más de ${largo} letras de largo (partilo en varios)`);
     if (estricto) {
       if (/[;&<>\x60^%\n\r]/.test(comando)) no("un carácter especial");
       if (comando.includes("'")) no("una comilla simple (cmd no la entiende: usá comillas dobles)");
