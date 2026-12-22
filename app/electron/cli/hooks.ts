@@ -80,9 +80,10 @@ export const comandoResumenModelos = (carpeta: string, o: OpcionesComando = {}):
 
 /**
  * Los ajustes que limitan al agente (`ajustes-guard.mjs`): en un líder, cambiar settings, hooks, MCP o permisos pide el sí de la persona.
+ * También ve Read y Grep, por el archivo señuelo.
  * Los workers ya lo tienen en `latido`, donde es un no. Va con `node` en todas las plataformas.
  */
-export const MATCHER_AJUSTES = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit";
+export const MATCHER_AJUSTES = "Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit";
 export const comandoAjustesGuard = (carpeta: string, o: OpcionesComando = {}): string => comandoHook("ajustes-guard", "mjs", carpeta, o);
 
 export type OpcionesComando = {

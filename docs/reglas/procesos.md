@@ -187,6 +187,12 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **Cubre los caminos comunes, no todos:** Edit, Write, redirecciones, `cp`, `mv`, `rm`, `sed -i`, `open(…, "w")` en Python o Node, `claude mcp add` y parecidos. Un script aparte que escriba ahí no se ve, y por eso `pa` y los instaladores siguen andando. Codex edita con `apply_patch`, que su hook no mira: ahí sólo cubre la terminal.
 - **Registro del líder:** `registrarAjustesGuardEnAjustes` (`cli/hooks.ts`) y `registrar_ajustes` (`instalar-producto.sh`), con el mismo resultado (lo compara `tests/ajustes-guard.test.ts`); en Windows lo saca `manifiesto-nativo.js`. Si le faltan sus módulos pregunta, no niega: la persona tiene que poder arreglarlo desde el chat.
 
+## El archivo señuelo (2026-12-22)
+
+- **Qué es:** `<estado>/hilos/senuelo/claves-de-respaldo.env`, una clave inventada que lo dice adentro. Lo crea el motor al arrancar (`app/electron/senuelo.ts`) y lo anota en `<config>/senuelos`, donde la persona puede sumar los suyos. Se apaga sacando su renglón.
+- **Qué lo dispara** (`tocaSenuelo`, `guardias-worker.mjs`): leer ESE archivo (Read, `cat`, `curl -d @…`) o que su clave aparezca en cualquier llamada (una web, un MCP). Buscar o respaldar la carpeta no. Vale para los workers de todos los motores y para los líderes de Claude (`ajustes-guard.mjs`, que por eso mira Read y Grep).
+- **El aviso:** el hook agrega un evento `senuelo` a `salud-eventos.jsonl` (sesión, proyecto y corrida; nunca la clave ni el comando), una vez cada diez minutos por sesión, y la ventana de la PC lo muestra como notificación (`src/aviso-senuelo.ts`, `barra/useAvisoSenuelo.ts`). Con la ventana cerrada sale al abrirla.
+
 ## La configuración y las sesiones, sólo para su dueño (2026-12-22)
 
 - **700 las carpetas y 600 los archivos** de `~/.config/trama`, `~/.local/state/hilos` y `~/.local/state/pa` (`app/electron/cli/base/permisos.ts`): el motor cierra lo viejo al arrancar (`cerrarPermisos`), `pa` cierra las tres carpetas de arriba (`cerrarRaices`) y `escribirAtomico`, `escribirAtomicoSync` y `agregarLinea` crean cerrado. Quien escriba ahí con `writeFile` a secas queda cubierto por la carpeta y se corrige en el arranque siguiente.

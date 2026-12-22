@@ -226,12 +226,13 @@ export const aLaVista = (que, env) => {
   return path.isAbsolute(que) && dentro(que, casa) ? `~${que.slice(casa.length)}` : que;
 };
 
-/** Como hook de un líder: pide el sí de la persona. Un worker ya lo tiene en `latido`, y ahí es un no. */
+/** Como hook de un líder: pide el sí de la persona, y le avisa si toca un archivo señuelo. Un worker ya lo tiene en `latido`, y ahí es un no. */
 async function lider() {
   const env = process.env;
   if (env.PA_WORKER === "1") return;
-  const pedir = (permissionDecisionReason) =>
-    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason } })}\n`);
+  const decir = (permissionDecision, permissionDecisionReason) =>
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason } })}\n`);
+  const pedir = (motivo) => decir("ask", motivo);
   let doc;
   try {
     doc = JSON.parse(readFileSync(0, "utf8"));
@@ -241,9 +242,15 @@ async function lider() {
   if (typeof doc?.tool_name !== "string") return;
   try {
     // Recién acá: guardias-worker.mjs carga este módulo.
-    const { separar } = await import("./guardias-worker.mjs");
+    const { anotarSenuelo, separar, tocaSenuelo } = await import("./guardias-worker.mjs");
     const { mensaje } = await import("./reglas-worker.mjs");
     const cwd = typeof doc.cwd === "string" && doc.cwd ? doc.cwd : process.cwd();
+    const entrada = doc.tool_input ?? {};
+    const grupos = typeof entrada.command === "string" ? separar(entrada.command, cwd, env).map((g) => g.args) : [];
+    if (tocaSenuelo("claude", doc.tool_name, entrada, cwd, env, grupos)) {
+      anotarSenuelo(doc, env);
+      return decir("deny", mensaje("claude", "senuelo"));
+    }
     const que = ajusteQueCambia(doc.tool_name, doc.tool_input, cwd, env, (t) => separar(t, cwd, env));
     if (que) pedir(mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider"));
   } catch (e) {

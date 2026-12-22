@@ -27,6 +27,7 @@ import { marcar } from "./reinicio-marcas.js";
 import { armarRemoto } from "./remoto-armar.js";
 import { salirDeLaInstalacion } from "./rutas.js";
 import { cerrarPermisos, cerrarRaices } from "./cli/base/permisos.js";
+import { crearSenuelo } from "./senuelo.js";
 
 // Con la carpeta de instalación como cwd, todo lo que cuelga del motor (líderes, claude, servidores MCP de terceros) la heredaría y
 // la tendría abierta: Windows no dejaría actualizarla. El cwd del motor es el home.
@@ -54,6 +55,11 @@ async function arrancar() {
   vigilarProceso(log);
   // La configuración y las sesiones, sólo para su dueño: las carpetas ya, y lo viejo de adentro sin demorar el arranque.
   cerrarRaices(process.env, undefined, true);
+  try {
+    crearSenuelo();
+  } catch (e) {
+    log.escribir("aviso", "motor", `no pude crear el archivo señuelo: ${String(e)}`);
+  }
   void cerrarPermisos().then((n) => n && log.escribir("info", "motor", `${n} archivos y carpetas de Trama pasaron a ser sólo de su dueño`));
   process.title = "trama-motor";
   // En una AppImage: `pa`, `tablero` y `trama-estado` en ~/.local/bin (antes del socket: quien ve al motor vivo ya los tiene).

@@ -357,7 +357,7 @@ registrar_ajustes() {
   [[ -e "$guardia" ]] && command -v node >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && [[ -s "$CFG" ]] && jq -e 'type == "object"' "$CFG" >/dev/null 2>&1 || return 0
   nuevo="$(jq --arg guardia "$guardia" '
       if ([.hooks.PreToolUse[]?.hooks[]?.command // empty] | any(test("ajustes-guard\\.mjs"))) then .
-      else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit", hooks: [{type: "command", command: ("node " + ($guardia | @sh)), timeout: 10}]}]) end' "$CFG")" || return 0
+      else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit", hooks: [{type: "command", command: ("node " + ($guardia | @sh)), timeout: 10}]}]) end' "$CFG")" || return 0
   [[ "$nuevo" == "$(jq . "$CFG")" ]] && return 0
   destino="$(readlink -f "$CFG" 2>/dev/null || echo "$CFG")"
   printf '%s\n' "$nuevo" >"$destino.tmp.$$" && mv -f "$destino.tmp.$$" "$destino" && hecho "$CFG: ajustes-guard registrado (PreToolUse: cambiar los ajustes del agente pide tu sí)"

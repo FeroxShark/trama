@@ -11,12 +11,14 @@ export const ARCHIVO_SALUD = path.join(ESTADO, "salud-eventos.jsonl");
 export const MAX_EVENTOS = 200;
 
 /** Lo que se anota. `vuelta-version`: Trama volvió a una versión anterior; `reinicio`: un reinicio completo (`ms`); `lideres-cortados`:
- *  líderes que no cerraron a tiempo y recibieron SIGTERM (`n`); `aviso-descartado`: un aviso de worker que no se entregó (`motivo`). */
+ *  líderes que no cerraron a tiempo y recibieron SIGTERM (`n`); `aviso-descartado`: un aviso de worker que no se entregó (`motivo`);
+ *  `senuelo`: un agente tocó el archivo señuelo (lo escribe el hook, motor/hooks/guardias-worker.mjs, y lo muestra src/aviso-senuelo.ts). */
 export type EventoSalud =
   | { tipo: "vuelta-version"; version?: string; motivo?: string }
   | { tipo: "reinicio"; ms: number }
   | { tipo: "lideres-cortados"; n: number }
-  | { tipo: "aviso-descartado"; motivo?: string };
+  | { tipo: "aviso-descartado"; motivo?: string }
+  | { tipo: "senuelo"; sid: string; abrir: string; worker: boolean; proyecto: string; corrida: string };
 export type EventoGuardado = EventoSalud & { t: number };
 
 const MS_DIA = 86_400_000;

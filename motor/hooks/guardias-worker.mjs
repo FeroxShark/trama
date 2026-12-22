@@ -1,5 +1,5 @@
 // Guardias que necesitan los argumentos de la herramienta o la configuración local.
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -564,7 +564,45 @@ function rutasLeidas(motor, args) {
   for (let i = 1; i < args.length - 1; i++) {
     if (args[i] === "<" && args[i + 1] !== "<") rutas.push(args[i + 1]);
   }
-  return rutas;
+  return rutas.map((r) => r.replace(/^(?:--?[\w-]+=)?@/, "")); // `curl -d @archivo`
+}
+
+/** Las claves inventadas de los señuelos (lo que va después del `=`): si una aparece en un pedido, alguien la está mandando. */
+function clavesDeSenuelo(archivoSenuelos, casa) {
+  return leer(archivoSenuelos).split(/\r?\n/).map((r) => r.trim()).filter((r) => r.endsWith(".env"))
+    .flatMap((r) => [...leer(rutaLocal(r, casa, casa)).slice(0, 4000).matchAll(/^\w+=(senuelo-[\w-]{12,})\s*$/gm)].map((m) => m[1]));
+}
+
+/** ¿Esta llamada lee un archivo señuelo o manda su clave? Recorrer la carpeta que lo tiene (un respaldo, una búsqueda) no cuenta. */
+export function tocaSenuelo(motor, herramienta, entrada, cwd, env, grupos) {
+  const lista = path.join(configTrama(env), "senuelos");
+  const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap((args) => rutasLeidas(motor, args))].filter((r) => typeof r === "string" && r);
+  if (coincide(motor, "senuelo", "herramienta", herramienta) && esSenuelo(rutas, cwd, env, lista)) return true;
+  const claves = clavesDeSenuelo(lista, env.HOME || env.USERPROFILE || homedir());
+  if (!claves.length) return false;
+  const pedido = JSON.stringify(entrada);
+  return claves.some((c) => pedido.includes(c));
+}
+
+/**
+ * Le deja a la persona qué sesión lo tocó, en los eventos de salud de Trama (electron/salud-eventos.ts): la ventana los mira y lo muestra
+ * (src/aviso-senuelo.ts). Una vez cada diez minutos por sesión. Nunca lleva la clave ni el comando.
+ */
+export function anotarSenuelo(doc, env, t = Date.now()) {
+  const casa = env.HOME || env.USERPROFILE || homedir();
+  const estado = env.HILOS_STATE || (process.platform === "win32"
+    ? path.join(env.LOCALAPPDATA || path.join(casa, "AppData", "Local"), "trama", "estado", "hilos")
+    : path.join(casa, ".local", "state", "hilos"));
+  const archivo = path.join(estado, "salud-eventos.jsonl");
+  const corto = (x) => (typeof x === "string" ? x.slice(0, 120) : "");
+  const sid = corto(doc?.session_id) || corto(env.PA_CORRIDA);
+  const repetido = leer(archivo).split("\n").some((l) => {
+    if (!l.includes('"senuelo"')) return false;
+    try { const e = JSON.parse(l); return e.tipo === "senuelo" && e.sid === sid && t - e.t < 600_000; } catch { return false; }
+  });
+  if (repetido) return;
+  const e = { t, tipo: "senuelo", sid, abrir: corto(env.PA_JEFE_ID) || sid, worker: env.PA_WORKER === "1", proyecto: corto(env.PA_PROYECTO) || path.basename(corto(doc?.cwd)), corrida: corto(env.PA_CORRIDA) };
+  try { appendFileSync(archivo, `${JSON.stringify(e)}\n`, { mode: 0o600 }); } catch {}
 }
 
 function esSenuelo(rutas, cwd, env, archivoSenuelos) {
@@ -606,7 +644,9 @@ function sinCaerse(revisar) {
 
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
 export function guardiasWorker(motor, doc, env = process.env) {
-  return sinReglas || sinCaerse(() => evaluarGuardias(motor, doc, env));
+  const motivo = sinReglas || sinCaerse(() => evaluarGuardias(motor, doc, env));
+  if (motivo && !sinReglas && motivo === mensaje(motor, "senuelo")) anotarSenuelo(doc, env);
+  return motivo;
 }
 
 function evaluarGuardias(motor, doc, env) {
@@ -633,10 +673,7 @@ function evaluarGuardias(motor, doc, env) {
   const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t) => separar(t, cwd, env));
   if (ajuste) return mensaje(motor, "ajustes", { que: aLaVista(ajuste, env) });
 
-  if (coincide(motor, "senuelo", "herramienta", herramienta)) {
-    const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap((args) => rutasLeidas(motor, args))].filter((r) => typeof r === "string" && r);
-    if (esSenuelo(rutas, cwd, env, path.join(config, "senuelos"))) return mensaje(motor, "senuelo");
-  }
+  if (tocaSenuelo(motor, herramienta, entrada, cwd, env, grupos)) return mensaje(motor, "senuelo");
 
   const modelos = grupos.flatMap(([programa, ...args]) => {
     const bin = binario(programa);
