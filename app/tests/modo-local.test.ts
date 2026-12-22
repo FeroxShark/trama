@@ -3,6 +3,7 @@
 import { after } from "node:test";
 import { POSIX, testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -11,6 +12,7 @@ import path from "node:path";
 import { resolverTailscale } from "../electron/binario.ts";
 import { capacidades, hayClaude } from "../electron/capacidades.ts";
 import { crearRemotoLocal, esLoopback, modoLocal, puertoLocal } from "../electron/modo-local.ts";
+import { codigoEntrada, crearEntradas, ENTRADA_MS } from "../electron/token.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-local-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -185,6 +187,82 @@ test("token: /?t=malo da 401 y sin cookie; /?t=bueno da 303 + cookie HttpOnly Sa
   assert.match(cookie, /SameSite=Strict/);
   assert.match(cookie, /Path=\//);
   assert.equal((await pedirEn(pt, hostT, `/index.html?t=${token}`)).codigo, 303);
+});
+
+test("entrada: /?e=<código> da la cookie y la dirección limpia una sola vez, sin el token en la dirección", async () => {
+  const codigo = codigoEntrada(token);
+  assert.ok(!codigo.includes(token), "el código no lleva el token");
+  const r = await pedirEn(pt, hostT, `/?e=${codigo}`);
+  assert.equal(r.codigo, 303);
+  assert.equal(r.cabeceras.location, "/");
+  const cookie = String(r.cabeceras["set-cookie"]);
+  assert.match(cookie, /; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/);
+  assert.equal((await pedirEn(pt, hostT, "/", { cookie: cookie.split(";")[0] })).codigo, 200);
+  // El mismo, de nuevo (el que quedó en el historial): no entra y lo dice.
+  const otra = await pedirEn(pt, hostT, `/?e=${codigo}`);
+  assert.equal(otra.codigo, 401);
+  assert.equal(otra.cabeceras["set-cookie"], undefined);
+  assert.match(otra.cuerpo, /ya se usó o venció/);
+  assert.match(otra.cuerpo, /trama-motor abrir/);
+  // Sólo la página: por /rpc o /eventos un código no abre nada.
+  assert.equal((await pedirEn(pt, hostT, `/eventos?e=${codigoEntrada(token)}`)).codigo, 401);
+});
+
+test("entrada: vencida, del futuro, de antes de arrancar, retocada o hecha con otro token no entra", () => {
+  let t = 1_800_000_000_000;
+  const entra = crearEntradas(token, { vivoMs: () => 60_000, ahora: () => t });
+  const mal = (c: string) => assert.equal(entra(c), false, c.slice(0, 20));
+  mal(codigoEntrada(token, t - 60_001)); // pudo gastarse con el motor anterior
+  mal(codigoEntrada(token, t + 5001));
+  mal(codigoEntrada("0".repeat(64), t));
+  const bueno = codigoEntrada(token, t);
+  mal(bueno.replace(/^\d{13}/, String(t + 1)));
+  mal(`${bueno}00`);
+  mal("");
+  const viejo = crearEntradas(token, { vivoMs: () => 3_600_000, ahora: () => t });
+  assert.equal(viejo(codigoEntrada(token, t - ENTRADA_MS - 1)), false, "vencida");
+  assert.equal(viejo(codigoEntrada(token, t - ENTRADA_MS)), true);
+  assert.equal(entra(bueno), true);
+  t += 1000;
+  mal(bueno);
+});
+
+test("entrada: un acceso guardado con ?t= y la cookie ya puesta va a la dirección limpia; la cookie se renueva al abrir", async () => {
+  const cookie = `trama=${token}`;
+  for (const ruta of [`/?t=${token}`, "/?t=de-otra-instalacion", `/?e=${codigoEntrada(token)}`, "/?e=gastado"]) {
+    const r = await pedirEn(pt, hostT, ruta, { cookie });
+    assert.equal(r.codigo, 303, ruta.slice(0, 6));
+    assert.equal(r.cabeceras.location, "/");
+  }
+  assert.match(String((await pedirEn(pt, hostT, "/", { cookie })).cabeceras["set-cookie"]), /^trama=[0-9a-f]{64};.*Max-Age=\d+$/);
+});
+
+test("trama-motor url: código de un solo uso con un motor nuevo, el enlace viejo con uno viejo (y lo avisa), la dirección pelada sin token", async () => {
+  const guion = path.resolve("../motor/bin/trama-motor");
+  const url = (puerto: number) =>
+    new Promise<{ salida: string; error: string }>((ok, mal) =>
+      execFile("bash", [guion, "url"], { env: { PATH: process.env.PATH, HOME: tmp, XDG_CONFIG_HOME: config, TRAMA_PUERTO: String(puerto) }, windowsHide: true }, (e, salida, error) => (e ? mal(e) : ok({ salida: salida.trim(), error }))),
+    );
+  const nuevo = await url(pt);
+  assert.match(nuevo.salida, new RegExp(`^http://localhost:${pt}/\\?e=\\d{13}\\.[0-9a-f]{32}\\.[0-9a-f]{64}$`));
+  assert.ok(!nuevo.salida.includes(token));
+  assert.equal(nuevo.error, "");
+  const ruta = nuevo.salida.slice(`http://localhost:${pt}`.length);
+  assert.equal((await pedirEn(pt, hostT, ruta)).codigo, 303, "la cuenta de bash es la misma que la del motor");
+  assert.equal((await pedirEn(pt, hostT, ruta)).codigo, 401);
+
+  assert.equal((await url(port)).salida, `http://localhost:${port}/`, "TRAMA_TOKEN=0");
+
+  const deAntes = http.createServer((_req, res) => void res.writeHead(401, { "content-type": "text/html" }).end("Trama"));
+  await new Promise<void>((ok) => deAntes.listen(0, "127.0.0.1", ok));
+  try {
+    const v = await url((deAntes.address() as net.AddressInfo).port);
+    assert.match(v.salida, new RegExp(`/\\?t=${token}$`));
+    assert.match(v.error, /versión anterior/);
+  } finally {
+    deAntes.closeAllConnections();
+    deAntes.close();
+  }
 });
 
 test("token: con la cookie la página y /rpc andan; el Host sigue controlado", async () => {

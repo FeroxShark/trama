@@ -5,7 +5,7 @@
 #   trama-motor start|stop|restart    la unit de usuario; sin systemd de usuario lo lanza suelto (start) / lo baja (stop)
 #   trama-motor status                trama-estado en palabras
 #   trama-motor logs                  journalctl --user -u trama-motor -f
-#   trama-motor abrir|url             abre (abrir, con xdg-open) o sólo imprime (url) http://localhost:<puerto>/?t=<token>
+#   trama-motor abrir|url             abre (abrir, con xdg-open) o sólo imprime (url) http://localhost:<puerto>/?e=<código de un solo uso>
 #
 # Dónde está la app: $TRAMA_APP, si no la ruta que dejó instalar-producto.sh en ~/.config/trama/app.
 # Node puro (como el motor del servidor): sin Electron ni pantalla. TRAMA_LOCAL=1 = el motor escucha en 127.0.0.1:8791.
@@ -28,14 +28,41 @@ correr() {
 
 con_systemd() { systemctl --user show-environment >/dev/null 2>&1 && [[ -f "$HOME/.config/systemd/user/trama-motor.service" ]]; }
 
-# La URL con el token de la instalación (lo crea el motor al arrancar): el navegador lo cambia por una cookie y lo saca de la barra.
+# Qué contesta el motor en `/` sin cookie: "nuevo" (pide entrar y entiende /?e=), "viejo" (sólo /?t=), "libre" (TRAMA_TOKEN=0) o
+# "nada" (no hay quien conteste). Con /dev/tcp: no hace falta curl y no viaja ningún secreto.
+que_motor() {
+  local p="$1" linea codigo="" nuevo=""
+  { exec 3<>"/dev/tcp/127.0.0.1/$p"; } 2>/dev/null || { echo nada; return; }
+  printf 'GET / HTTP/1.1\r\nHost: localhost:%s\r\nConnection: close\r\n\r\n' "$p" >&3 2>/dev/null || true
+  while IFS= read -r -t 5 linea <&3; do
+    linea="${linea%$'\r'}"
+    [[ -n "$linea" ]] || break
+    [[ -n "$codigo" ]] || { codigo="${linea#* }"; codigo="${codigo%% *}"; }
+    [[ "${linea,,}" == x-trama-entrada:* ]] && nuevo=1
+  done
+  exec 3<&- 3>&-
+  case "$codigo:$nuevo" in 401:1) echo nuevo ;; 401:) echo viejo ;; 200:*) echo libre ;; *) echo nada ;; esac
+}
+
+# La URL para entrar. Lleva un código de un solo uso que vale dos minutos, hecho con el token de la instalación (lo crea el motor al arrancar) y
+# la misma cuenta que codigoEntrada() de app/electron/token.ts: el token no queda en la dirección ni en el historial del navegador.
 url_con_token() {
   local f="$CONF/token" t=""
   [[ -r "$f" ]] && t="$(<"$f")"
   [[ -n "$t" ]] || { echo "trama-motor: no hay token en $f; arrancá el motor ('trama-motor start') y probá de nuevo" >&2; return 1; }
-  local p="${TRAMA_PUERTO:-8791}"
+  local p="${TRAMA_PUERTO:-8791}" ms azar firma
   [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 1024 && p <= 65535 )) || p=8791
-  echo "http://localhost:$p/?t=$t"
+  case "$(que_motor "$p")" in
+    libre) echo "http://localhost:$p/"; return ;;
+    viejo)
+      echo "trama-motor: el motor que está corriendo es de una versión anterior y sólo entiende el enlace viejo, con la clave a la vista; actualizá Trama o corré 'trama-motor restart'" >&2
+      echo "http://localhost:$p/?t=$t"; return ;;
+  esac
+  ms="$(date +%s%3N)"
+  azar="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  # `printf` es de bash y el token entra por el pipe: no aparece en los argumentos de ningún proceso.
+  firma="$(printf 'trama-entrada:%s:%s:%s' "$ms" "$azar" "$t" | sha256sum)"
+  echo "http://localhost:$p/?e=$ms.$azar.${firma%% *}"
 }
 
 pid_suelto="$estado_dir/trama-motor.pid"

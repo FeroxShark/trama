@@ -19,7 +19,7 @@ import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.
 import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
 import { ipLimpia } from "./tailnet.ts";
-import { cookieValida, mismoToken } from "./token.ts";
+import { cookieDe, cookieValida, mismoToken } from "./token.ts";
 
 export type ConfigRemoto = { puerto: number; dispositivos: string[] };
 
@@ -97,8 +97,10 @@ export type OpcionesRemoto = {
   /** Un cliente se fue hace rato: se suelta lo que tenía tomado. */
   seFue(cliente: string): void;
   changelog: string;
-  /** El secreto del modo local: si devuelve uno, todo pedido necesita la cookie `trama=<token>` (se la da `/?t=<token>`). Sin esto (la tailnet) no se pide nada más. */
+  /** El secreto del modo local: si devuelve uno, todo pedido necesita la cookie `trama=<token>` (se la da `/?e=<código>`, o el enlace viejo `/?t=<token>`). Sin esto (la tailnet) no se pide nada más. */
   token?(): string | null;
+  /** Gasta un código de entrada de un solo uso (`crearEntradas`, token.ts). */
+  entrada?(codigo: string): boolean;
   /** Para probar. */
   latidoMs?: number;
   graciaMs?: number;
@@ -336,17 +338,18 @@ export function negar(res: ServerResponse, codigo: number) {
 }
 
 /** Lo que ve quien llega sin la cookie: sin recursos de afuera (nada más se le entrega). */
-const PAGINA_SIN_TOKEN = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trama</title>
+const paginaSinToken = (gastado: boolean) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trama</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;color:#222;background:#fafafa}code{background:#0001;padding:.1em .4em;border-radius:4px}@media(prefers-color-scheme:dark){body{color:#ddd;background:#181818}}</style></head><body>
 <h1>Trama</h1>
-<p>Abrí Trama desde su lanzador, o corré <code>trama-motor abrir</code> en una terminal.</p>
+${gastado ? '<p>Este enlace ya se usó o venció: cada uno sirve una sola vez, por dos minutos.</p>\n<p lang="en">This link was already used or has expired: each one works only once, for two minutes.</p>\n' : ""}<p>Abrí Trama desde su lanzador, o corré <code>trama-motor abrir</code> en una terminal.</p>
 <p lang="en">Open Trama from its launcher, or run <code>trama-motor abrir</code> in a terminal.</p>
 </body></html>`;
 
-function sinToken(res: ServerResponse, pagina: boolean) {
+/** `gastado`: vino con un código que ya no vale. La cabecera le dice al lanzador que este motor entiende `/?e=` (a uno viejo le da el enlace viejo). */
+function sinToken(res: ServerResponse, pagina: boolean, gastado = false) {
   if (!pagina) return negar(res, 401);
-  res.writeHead(401, { "content-type": TIPOS[".html"], "cache-control": "no-store" });
-  res.end(PAGINA_SIN_TOKEN);
+  res.writeHead(401, { "content-type": TIPOS[".html"], "cache-control": "no-store", "referrer-policy": "no-referrer", "x-trama-entrada": "1" });
+  res.end(paginaSinToken(gastado));
 }
 
 export function crearRemoto(o: OpcionesRemoto) {
@@ -445,12 +448,17 @@ export function crearRemoto(o: OpcionesRemoto) {
 
     // Modo local: sin la cookie del token no se entrega nada, salvo la página que explica cómo abrir Trama.
     const token = o.token?.() ?? null;
-    if (token && !cookieValida(req.headers.cookie, token)) {
-      const dado = pagina ? url.searchParams.get("t") : null;
-      if (dado === null || !mismoToken(dado, token)) return sinToken(res, pagina);
-      // Token bueno por la URL: pasa a una cookie y se redirige a `/` para que no quede en la barra ni en el historial.
-      res.writeHead(303, { location: "/", "set-cookie": `trama=${token}; HttpOnly; SameSite=Strict; Path=/`, "cache-control": "no-store" });
-      return void res.end();
+    if (token) {
+      const conCookie = cookieValida(req.headers.cookie, token);
+      const codigo = pagina ? url.searchParams.get("e") : null;
+      const viejo = pagina ? url.searchParams.get("t") : null;
+      // Con un código o un token bueno en la dirección: pasa a una cookie y se redirige a `/`, para que no quede en la barra ni en el
+      // historial. El que ya tenía la cookie también va a la limpia (un acceso guardado con `?t=` dejaba el token a la vista).
+      if ((codigo !== null && (o.entrada?.(codigo) ?? false)) || (viejo !== null && mismoToken(viejo, token)) || (conCookie && (codigo ?? viejo) !== null)) {
+        res.writeHead(303, { location: "/", "set-cookie": cookieDe(token), "cache-control": "no-store", "referrer-policy": "no-referrer" });
+        return void res.end();
+      }
+      if (!conCookie) return sinToken(res, pagina, codigo !== null);
     }
 
     // Al núcleo va la IP real del socket (`de`), nunca `X-Forwarded-For`: un pedido por la tailnet no puede hacerse pasar por loopback.
@@ -464,7 +472,7 @@ export function crearRemoto(o: OpcionesRemoto) {
       } catch {
         return negar(res, 404);
       }
-      res.writeHead(200, { "content-type": TIPOS[".html"], "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": TIPOS[".html"], "cache-control": "no-store", ...(token ? { "set-cookie": cookieDe(token) } : {}) });
       return void res.end(html);
     }
     if (url.pathname === "/remoto.js") {

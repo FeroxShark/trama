@@ -9,6 +9,7 @@
 //   ollama    opcional; en Windows el localhost es el mismo
 //   motor     el supervisor (nativo.js) lo lanza y espera a que conteste por /rpc
 
+const { createHash, randomBytes } = require("node:crypto");
 const { ErrorPaso, parsearEstado, ultimasLineas, OLLAMA_URL } = require("./pasos-comun");
 const { MOTOR_URL_NATIVO, comandoArranque } = require("./nativo");
 
@@ -223,10 +224,17 @@ function crearAsistenteNativo(deps) {
 
   const comprobaciones = { instalar: pasoInstalar, sistema: pasoSistema, login: pasoLogin, ollama: pasoOllama, motor: pasoMotor };
 
-  /** La URL del motor con el token de la instalación: el motor lo cambia por una cookie y lo saca de la barra. */
+  /**
+   * La URL para entrar al motor, con un código de un solo uso que vale dos minutos: la misma cuenta que codigoEntrada() de
+   * app/electron/token.ts. El token de la instalación no va en la dirección; el motor cambia el código por una cookie.
+   */
   function urlMotor() {
     const t = (disco.leer(rutas.token) || "").trim();
-    return /^[0-9a-f]{16,}$/i.test(t) ? `${MOTOR_URL_NATIVO}/?t=${t}` : MOTOR_URL_NATIVO;
+    if (!/^[0-9a-f]{16,}$/i.test(t)) return MOTOR_URL_NATIVO;
+    const ms = Date.now();
+    const azar = randomBytes(16).toString("hex");
+    const firma = createHash("sha256").update(`trama-entrada:${ms}:${azar}:${t}`).digest("hex");
+    return `${MOTOR_URL_NATIVO}/?e=${ms}.${azar}.${firma}`;
   }
 
   async function avanzar(emit = () => {}) {

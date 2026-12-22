@@ -172,7 +172,8 @@ function cargarMotor(url) {
     setTimeout(() => limpieza.despuesDeActualizar().then((r) => r.hecho && log(`limpieza tras actualizar: ${JSON.stringify(r)}`), (e) => log(`limpieza tras actualizar: ${e.message}`)), 20000).unref?.();
   }
   return ventana.loadURL(url).catch((e) => {
-    log(`no pude cargar ${url}: ${e.message}`);
+    // Sin la query: trae el código para entrar (el mensaje de Electron repite la dirección entera).
+    log(`no pude cargar ${url.split("?")[0]}: ${e.code || "sin código"}`);
     return mostrarAsistente();
   });
 }

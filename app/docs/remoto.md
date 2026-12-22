@@ -54,6 +54,12 @@ motor sirve **siempre** en `127.0.0.1` con el token de la instalación, sin mira
 Windows con WSL2, `localhost` se reenvía solo). Entra cualquier conexión desde loopback; el `Host` tiene que ser `localhost` o
 `127.0.0.1` (DNS rebinding), el `Origin` y la cabecera de `/rpc` valen igual y `X-Forwarded-For` se ignora. Ese es el default, y es seguro: nada fuera de la máquina.
 
+**Cómo entra el navegador** (`electron/token.ts`): `trama-motor abrir` y la carcasa de Windows arman `/?e=<código>` con el token de la instalación, y el motor lo cambia
+por una cookie `HttpOnly; SameSite=Strict` y redirige a `/`. El código vale dos minutos y una sola vez, así que lo que quede en el historial no abre nada; el token no va
+en la dirección. La cuenta está en tres lados y tiene que ser la misma: `codigoEntrada` (`token.ts`), `url_con_token` (`motor/bin/trama-motor`) y `urlMotor`
+(`windows/src/pasos-nativo.js`). La cookie dura 30 días y se renueva en cada carga: lo que se guarda en favoritos es la dirección limpia. Un favorito viejo con
+`/?t=<token>` sigue entrando y también termina en la limpia. Con un motor de antes (no manda `x-trama-entrada` en su 401) el lanzador da el enlace viejo y lo avisa.
+
 **El celular también se prende en modo local, desde Ajustes, sin tocar servicios:**
 
 - Ajustes → Acceso desde el celular se ve en modo local cuando hay Tailscale (`tailscale` en el PATH, `~/.local/bin`, `HILOS_TAILSCALE`, o en Windows

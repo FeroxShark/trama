@@ -109,14 +109,19 @@ test("de cero: copia el payload, corre instalar-nativo, PATH y Run, y se para en
   assert.equal(r.info.nativo, true);
 });
 
-test("con Claude conectado y Ollama de Windows andando, arranca el motor y da la URL con el token", async () => {
+test("con Claude conectado y Ollama de Windows andando, arranca el motor y da la URL con un código de un solo uso", async () => {
   const b = banco();
   b.estadoTrama = estadoJson({ claude: { logueado: true } });
   b.guardado.loginHecho = true;
   b.ollama = ["qwen3:8b"];
   b.archivos.set(b.rutas.token, `${"a1".repeat(32)}\n`);
   const r = await b.asistente.avanzar();
-  assert.deepEqual(r, { listo: true, url: `http://localhost:8791/?t=${"a1".repeat(32)}` });
+  assert.equal(r.listo, true);
+  // Un código de un solo uso con la misma cuenta que codigoEntrada() de app/electron/token.ts: el token no va en la dirección.
+  const [, ms, azar, firma] = /^http:\/\/localhost:8791\/\?e=(\d{13})\.([0-9a-f]{32})\.([0-9a-f]{64})$/.exec(r.url) ?? assert.fail(r.url);
+  assert.ok(!r.url.includes("a1".repeat(32)));
+  assert.equal(firma, require("node:crypto").createHash("sha256").update(`trama-entrada:${ms}:${azar}:${"a1".repeat(32)}`).digest("hex"));
+  assert.notEqual(b.asistente.urlMotor(), r.url, "cada vez uno nuevo");
   assert.deepEqual(b.sup, ["parar", "iniciar"]);
   assert.equal(b.guardado.ollamaResuelto, true);
 });
