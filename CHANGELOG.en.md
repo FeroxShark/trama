@@ -1,5 +1,21 @@
 # Changes
 
+## Unreleased
+
+- **Continue in a clean chat:** once a chat has been compacted many times, a line under the message box offers to open a new one. It takes the summary, the workers, queued messages, scheduled items, open questions and whatever you had typed; the old one is kept, marked as the previous one.
+- **A large chat left idle compacts by itself** before coming back to it gets more expensive. Turn it off in Settings > Models, same as the one above.
+- **Spending mode, in Settings > Plan and quotas and on the phone too:** save, normal or spend, for today, until a date or until the quota resets. It changes which models workers use and how many run at once, then goes back to normal by itself.
+- **“Review”, new on the Board:** old ideas one at a time, with Yes, No or Later, and you can undo.
+- **Very long replies:** shown up to the end of a paragraph, with “Show all”.
+- **When each chat really compacts**, measured, in Settings > Models, with a warning if another setting changes it.
+- **A branch whose test is failing is not merged by itself**, and workers' tests can no longer open windows or use your session's programs.
+- **Read-only workers are more locked down:** they can't write, or read files with keys, even if the command is disguised.
+- **OpenCode workers:** they work again with OpenCode 2.6, which left them unable to read files or use the terminal.
+- **Weekly cleanup, only if you say yes:** it compresses the conversations of workers that finished more than 7 days ago and removes unused worktrees. It asks the first time and touches nothing until you answer. Compressed conversations open and resume just the same, are never deleted, and go back to how they were with `pa --descomprimir`. Change it in Settings.
+- **You're the one who changes the settings that limit an agent:** a worker can't touch permissions, hooks or the MCP list, and a leader needs your yes. In “Bypass” mode, some of them are blocked and it says why.
+- **The permission card says why it's asking** and shows the whole command, on the computer and on the phone.
+- **What a worker brings from the web, an MCP or someone else's repo comes in marked as data**, not as an instruction.
+
 ## 0.3.86
 
 - **Questions are shown in full**, with all their answers, on the computer and on the phone. If you answered on another device, the lead withdrew it or the chat was closed, it stops showing as open everywhere.

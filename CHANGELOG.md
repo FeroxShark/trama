@@ -1,5 +1,21 @@
 # Cambios
 
+## Sin publicar
+
+- **Seguir en un chat limpio:** cuando un chat ya se compactó muchas veces, una línea debajo de la caja ofrece abrir uno nuevo. Se lleva el resumen, los workers, los mensajes en cola, lo programado, las preguntas abiertas y lo que tenías escrito; el viejo queda guardado con «(anterior)» en el nombre.
+- **Un chat grande que queda quieto se compacta solo** antes de que retomarlo salga más caro. Se apaga en Ajustes > Modelos, igual que lo de arriba.
+- **Modo de gasto, en Ajustes > Plan y cupos y también desde el celular:** ahorrar, normal o gastar, por hoy, hasta una fecha o hasta que se reinicie el cupo. Cambia qué modelos usan los workers y cuántos corren a la vez, y después vuelve solo a normal.
+- **«Repasar», nuevo en el Tablero:** las ideas viejas de a una, con Sí, No o Después, y se puede deshacer.
+- **Respuestas muy largas:** se ven hasta el final de un párrafo, con «Ver todo».
+- **Cuándo compacta de verdad cada chat**, medido, en Ajustes > Modelos, con un aviso si otra configuración lo cambia.
+- **Una rama con su prueba en rojo no se integra sola**, y las pruebas de los workers ya no pueden abrir ventanas ni usar los programas de tu sesión.
+- **Workers de sólo lectura más cerrados:** no pueden escribir, ni leer archivos con claves, aunque el comando venga disfrazado.
+- **Workers de OpenCode:** vuelven a andar con la versión 2.6 de OpenCode, que los dejaba sin poder leer ni usar la terminal.
+- **Limpieza semanal, sólo si le decís que sí:** comprime las conversaciones de workers terminados hace más de 7 días y quita worktrees sin uso. Pregunta la primera vez y no toca nada hasta que contestes. Lo comprimido se lee y se retoma igual, no se borra nunca y vuelve a como estaba con `pa --descomprimir`. Se cambia en Ajustes.
+- **Los ajustes que limitan a un agente los cambiás vos:** un worker no puede tocar permisos, hooks ni la lista de MCP, y a un líder se le pide tu sí. En «Sin preguntar», algunos quedan frenados con el motivo.
+- **La tarjeta de permiso dice por qué pregunta** y muestra el comando entero, en la computadora y en el celular.
+- **Lo que un worker trae de la web, de un MCP o de un repo ajeno entra marcado como dato**, no como una orden.
+
 ## 0.3.86
 
 - **Las preguntas se leen enteras**, con todas sus respuestas, en la computadora y en el celular. Si la contestaste en otro aparato, si el líder la retiró o si se cerró el chat, deja de figurar como abierta en todos lados.
