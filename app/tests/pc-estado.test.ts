@@ -38,26 +38,31 @@ process.env.HILOS_CLAUDE_SETTINGS = path.join(tmp, "claude-settings.json");
 
 const { crearPc } = await import("../electron/pc-estado.ts");
 const { parsearMaquinas } = await import("../electron/maquinas-config.ts");
+const { esperarHasta } = await import("./esperar.ts");
 
-const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const llamadas = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").split("\n").filter(Boolean) : []);
-const hasta = async (cond: () => boolean, ms = 4000) => {
-  const fin = Date.now() + ms;
-  while (!cond() && Date.now() < fin) await espera(15);
-  assert.ok(cond(), "no pasó a tiempo");
-};
+/** El tope es para una prueba colgada, no lo que se espera: el núcleo mira la PC cada 3 s, y con la máquina cargada puede errar la primera. */
+const hasta = (cond: () => boolean) => esperarHasta(cond, { tope: 60_000 });
 
-/** Un puerto libre de loopback. */
-const libre = () =>
-  new Promise<number>((resolver) => {
-    const s = net.createServer().listen(0, "127.0.0.1", () => {
-      const p = (s.address() as net.AddressInfo).port;
-      s.close(() => resolver(p));
-    });
-  });
+/**
+ * Un puerto libre de loopback que nadie va a tomar mientras la PC está «apagada»: debajo de los que el sistema reparte (32768 en adelante),
+ * de donde salen los `listen(0)` y las conexiones de las otras pruebas que corren a la vez.
+ */
+const libre = async (): Promise<number> => {
+  for (;;) {
+    const p = 20_000 + Math.floor(Math.random() * 12_000);
+    const s = net.createServer();
+    const anda = await new Promise<boolean>((resolver) => s.once("error", () => resolver(false)).listen(p, "127.0.0.1", () => resolver(true)));
+    if (!anda) continue;
+    await new Promise((resolver) => s.close(resolver));
+    return p;
+  }
+};
 
 /** La PC falsa: abre su puerto un rato después de que el paquete salió (el archivo aparece) y lo cierra con `apagar`. */
 function pcFalsa(puerto: number) {
+  // Un paquete que dejó otra prueba la prendería sola, antes de que nadie apriete nada.
+  rmSync(PAQUETE, { force: true });
   let servidor: net.Server | null = null;
   const reloj = setInterval(() => {
     if (!servidor && existsSync(PAQUETE)) {
@@ -67,12 +72,12 @@ function pcFalsa(puerto: number) {
   }, 20);
   return {
     abierta: () => servidor?.listening === true,
-    apagar() {
+    async apagar() {
       clearInterval(reloj);
-      servidor?.close();
-      servidor?.closeAllConnections?.();
-      servidor = null;
       rmSync(PAQUETE, { force: true });
+      const s = servidor;
+      servidor = null;
+      if (s) await new Promise((resolver) => s.close(resolver));
     },
   };
 }
@@ -109,8 +114,7 @@ test("apagada → Prender (el paquete sale una vez) → Prendiendo… → la PC 
   assert.equal(llamadas().length, 1, "ya prendida no se manda otro paquete");
 
   // Se apaga sin que nadie avise: la próxima mirada lo ve.
-  falsa.apagar();
-  await espera(50);
+  await falsa.apagar();
   assert.equal((await pc.leer()).estado, "apagada");
   assert.equal(cambios.at(-1), "apagada");
   pc.cerrar();
@@ -124,7 +128,7 @@ test("Prender dos veces seguidas manda un solo paquete", async () => {
   await Promise.all([pc.prender(), pc.prender()]);
   assert.equal(llamadas().length, 1);
   await hasta(() => pc.ultimo().estado === "prendida");
-  falsa.apagar();
+  await falsa.apagar();
   pc.cerrar();
 });
 
@@ -216,5 +220,5 @@ test("el núcleo del Dell: pc:leer / pc:prender / pc:cambio, y la PC no se junta
   assert.equal(nucleo.RUTAS["pc:leer"], "local");
   assert.equal(nucleo.RUTAS["pc:prender"], "local");
   assert.equal(nucleo.EVENTOS["pc:cambio"], "local");
-  falsa.apagar();
+  await falsa.apagar();
 });

@@ -185,9 +185,10 @@ testPosix("tres pedidos de dos líderes salen de corrido, en orden, con la contr
   t.after(soltar);
   const tanda = crearTanda({ clave: () => campo, olvidar: () => ((campo = ""), olvidos++), quedan: (libre) => pedidos.some((p) => libre(p.id)), alCambiar: (p) => (pasos = p) });
   for (const p of pedidos) assert.equal(tanda.aprobar(p.id, p.maquina, (c) => celular("sudo:aprobar", p.id, p.comando, c)), true);
+  // Primero lo que recibe cada líder: son varios procesos por pedido, y con la máquina cargada tardan lo que tarden.
+  assert.deepEqual((await Promise.all(fines.map((f) => f.fin))).map((r) => (r as { estado: string }).estado), ["ejecutado", "ejecutado", "ejecutado"]);
   await esperarHasta(() => !tanda.ocupada());
   assert.deepEqual([...pasos.values()].map((p) => (p.paso === "corrio" ? [p.codigo, p.salida] : p)), [[0, "corrió: uno\n"], [0, "corrió: dos\n"], [0, "corrió: tres\n"]]);
-  assert.deepEqual((await Promise.all(fines.map((f) => f.fin))).map((r) => (r as { estado: string }).estado), ["ejecutado", "ejecutado", "ejecutado"]);
   assert.equal(olvidos, 1, "al mandar el último");
   assert.equal(campo, "");
   assert.equal(tanda.aprobar("otro", "local", async () => assert.fail("sin contraseña no corre")), false);
@@ -356,9 +357,10 @@ testPosix("un comando del tablero corre sólo si es el que se leyó, una vez, y 
   assert.deepEqual(await celular("sudo:aprobarTablero", e!.id, "sudo otra cosa", "local", BUENA), { error: "cambio" });
   assert.deepEqual(await celular("sudo:aprobarTablero", e!.id, e!.comando, "servidor", BUENA), { error: "no se corre desde acá" });
   assert.deepEqual(deSudo(), []);
-  const [r, otra] = await Promise.all([celular<{ estado: string; codigo: number }>("sudo:aprobarTablero", e!.id, e!.comando, "local", BUENA), celular("sudo:aprobarTablero", e!.id, e!.comando, "local", BUENA)]);
-  assert.deepEqual([r.estado, r.codigo], ["ejecutado", 0]);
-  assert.deepEqual(otra, { error: "en curso" });
+  // Cada una lee el tablero del disco antes de anotarse: corre la que termina de leer primero, que puede ser cualquiera de las dos.
+  const aprobar = () => celular<{ estado?: string; codigo?: number; error?: string }>("sudo:aprobarTablero", e!.id, e!.comando, "local", BUENA);
+  const dos = await Promise.all([aprobar(), aprobar()]);
+  assert.deepEqual(dos.map((r) => (r.estado ? [r.estado, r.codigo] : r)).sort((a) => (Array.isArray(a) ? -1 : 1)), [["ejecutado", 0], { error: "en curso" }]);
   await esperarHasta(() => lineas().some((l) => /^tablero responder 7 --anda --nota=Corrió con sudo en local, código 0: sudo smartctl/.test(l)));
   assert.equal(deSudo().filter((l) => l.includes("smartctl")).length, 1);
   assert.doesNotMatch(readFileSync(visto, "utf8"), /XYZ/);

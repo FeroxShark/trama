@@ -16,7 +16,8 @@ after(() => rmSync(casa, { recursive: true, force: true }));
 
 const env: NodeJS.ProcessEnv = {};
 for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|CLAUDE|HILOS|XDG_|CODEX)/.test(k)) env[k] = v;
-Object.assign(env, { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "local"), XDG_CONFIG_HOME: path.join(casa, ".config"), XDG_RUNTIME_DIR: casa, PA_NODE: process.execPath });
+Object.assign(env, { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "local"), XDG_CONFIG_HOME: path.join(casa, ".config"), XDG_RUNTIME_DIR: casa, PA_NODE: process.execPath,
+  PA_TOPE_GUARDIA: "60" }); // con la máquina cargada, una guardia lenta no es una que frena: el corte por tiempo tiene su prueba
 
 type Entrada = Record<string, unknown> | string;
 type Resultado = "frena" | "pasa";
@@ -158,7 +159,7 @@ for (const [nombre, modulo] of Object.entries(AVISOS)) {
       assert.equal(dio(nombre, r), "pasa", `entrada ${que}: ${r.error}`);
     }
     // Un hook que empiece a cargar otro archivo de la carpeta tiene que decir cómo se prueba sin él.
-    const nombrados = [...readFileSync(path.join(HOOKS, nombre), "utf8").matchAll(/["'/]([\w-]+\.(?:mjs|sh|py|json))["']/g)].map((m) => m[1]!);
+    const nombrados = [...new Set([...readFileSync(path.join(HOOKS, nombre), "utf8").matchAll(/["'/]([\w-]+\.(?:mjs|sh|py|json))["']/g)].map((m) => m[1]!))];
     assert.deepEqual(nombrados.filter((f) => f !== nombre && existsSync(path.join(HOOKS, f))), modulo ? [modulo.carga] : [], "módulos que carga");
     if (modulo) {
       const conEstado = (como: string, carpeta: string) => {
