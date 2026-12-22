@@ -323,8 +323,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     else sec.current?.scrollIntoView({ block: "start" });
     // La tabla de workers carga después y empuja lo de abajo: «Contexto antes de compactar» se vuelve a centrar cuando ya está.
     if (!VARIANTE.startsWith("mdl-compactar")) return;
-    const id = window.setTimeout(() => sec.current?.querySelector(".mdl-compactar")?.scrollIntoView({ block: "center" }), 900);
-    return () => window.clearTimeout(id);
+    const ids = [900, 1500, 2200].map((ms) => window.setTimeout(() => sec.current?.querySelector(".mdl-compactar")?.scrollIntoView({ block: "center" }), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
   }, [visible]);
 
   // Lo que le falta a Locales y a Cupos se dice en la barra lateral (ajustes-nav.ts).

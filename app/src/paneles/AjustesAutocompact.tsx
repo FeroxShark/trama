@@ -219,8 +219,8 @@ export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
         <span>{t("ajustes.mdlCompactarIgual")}</span>
         <Interruptor activo={igual} alCambiar={(v) => cambiar(separarLideres(b, !v))} aria-label={t("ajustes.mdlCompactarIgual")} />
       </div>
-      {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" real={<CompactaA fam={f} medidas={medidas} />} />)}
       <CompactaAvisos medidas={medidas} />
+      {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" real={<CompactaA fam={f} medidas={medidas} />} />)}
       </section>
       <NotaCompactarFilas b={b} cambiar={cambiar} />
     </div>

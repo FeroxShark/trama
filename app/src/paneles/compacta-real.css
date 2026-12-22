@@ -10,6 +10,8 @@
 /* En la fila que se edita, debajo de los topes: así no los corre de lugar cuando llega el número. */
 .mdl-compactar-fila > .cmp-real {
   flex-basis: 100%;
+  /* Más cerca de su fila que de la que sigue. */
+  margin: calc(-1 * var(--esp-1)) 0 var(--esp-2);
   text-align: right;
 }
 .cmp-resumen {
@@ -50,9 +52,4 @@
   flex: none;
   margin-top: 0.125rem;
   color: var(--aviso);
-}
-@media (max-width: 35rem) {
-  .mdl-compactar-fila > .cmp-real {
-    text-align: left;
-  }
 }

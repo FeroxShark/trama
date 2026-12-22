@@ -1,5 +1,5 @@
 // Lo que la fila de «Contexto antes de compactar» dice de lo medido con Claude Code (electron/compacta-real.ts). Puro, sin React: lo prueba
-// tests/compacta-vista.test.ts. Sin medición no hay número: la fila queda con el tope elegido y nada más.
+// tests/compacta-real.test.ts. Sin medición no hay número: la fila queda con el tope elegido y nada más.
 import type { Compacta, PedidoCompacta } from "../../electron/compacta-real";
 import { topeEfectivo, type Familia } from "./ajustes-autocompact";
 import type { Borrador } from "./modelos-borrador";
