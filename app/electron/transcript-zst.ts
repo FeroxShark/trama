@@ -9,7 +9,7 @@
 // está, nace un `.jsonl` corto; por eso una conversación puede estar en pedazos (`.zst`, `.apartado`, `.jsonl`, en ese orden) y se lee siempre
 // entera (`juntar`). Restaurarla o volver a comprimirla la deja en uno solo. Un `.apartado` existe sólo si ya está el `.zst`.
 import { closeSync, constants as FS, existsSync, lstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
-import { access, appendFile, link, lstat, open, readdir, readFile, rename, stat, unlink, utimes } from "node:fs/promises";
+import { access, appendFile, link, lstat, open, readdir, readFile, realpath, rename, stat, unlink, utimes } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { constants as Z, zstdCompress, zstdDecompress, zstdDecompressSync } from "node:zlib";
@@ -294,8 +294,11 @@ async function sincronizarCarpeta(dir: string): Promise<boolean> {
   }
 }
 
+/** El mismo archivo por dos caminos (`<cuenta>/projects` es un enlace a `~/.claude/projects`) es un solo candado: la clave sale de la carpeta real. */
+const claveLock = async (ruta: string): Promise<string> => `${path.join(await realpath(path.dirname(ruta)).catch(() => path.dirname(ruta)), path.basename(ruta))}#zst`;
+
 const conLock = async <T>(ruta: string, f: () => Promise<T>): Promise<T> => {
-  const l = await tomar(`${ruta}#zst`, { esperarMs: ESPERA_LOCK_MS });
+  const l = await tomar(await claveLock(ruta), { esperarMs: ESPERA_LOCK_MS });
   if (!l) throw new Error(`transcript ocupado: ${path.basename(ruta)}`);
   try {
     return await f();
@@ -344,16 +347,20 @@ async function guardarZst(ruta: string, datos: Buffer, c: Buffer, st: Fechas & {
 }
 
 /**
- * Borra el `.apartado` de `ruta` sólo si todo lo que tiene ya está en `guardado` (lo que se releyó del disco) y `sirve` sigue diciendo que sí.
+ * Borra el `.apartado` de `ruta` sólo si todo lo que tiene ya está en `copia` (el `.zst` o el `.jsonl`, que se relee acá del disco: lo que se
+ * tenga en memoria no prueba que siga estando), `copia` sigue siendo ese archivo y `sirve` sigue diciendo que sí.
  * Un proceso que lo tenía abierto puede escribirle en el último instante: eso se rescata del archivo ya sin nombre y vuelve a la carpeta.
  */
-async function borrarApartado(ruta: string, guardado: Buffer, paso: (p: Paso) => void, sirve: () => Promise<boolean>): Promise<boolean> {
+async function borrarApartado(ruta: string, copia: string, paso: (p: Paso) => void, sirve: () => Promise<boolean>): Promise<boolean> {
   const f = await open(apartadoDe(ruta), "r");
   try {
     const datos = await f.readFile();
-    if (!juntar(guardado, datos).equals(guardado)) return false;
+    const guardado = await trozo(copia);
+    if (!guardado || !juntar(guardado.datos, datos).equals(guardado.datos)) return false;
     paso("comparado");
     if (!(await sirve()) || (await f.stat()).size !== datos.length) return false;
+    const queda = await siEsta(() => stat(copia));
+    if (!queda || queda.ino !== guardado.st.ino || queda.size < guardado.st.size) return false;
     paso("borrando");
     await conReintento(() => unlink(apartadoDe(ruta)));
     const de = datos.length;
@@ -383,7 +390,7 @@ async function plegarApartado(ruta: string, o: Pasos): Promise<void> {
     const todo = z ? juntar(z.datos, a.datos) : a.datos;
     if (!z || !todo.equals(z.datos)) await guardarZst(ruta, todo, await zstDe(todo), st, () => {}, async () => true);
     if (!(await sincronizar(path.dirname(ruta)))) throw new Error(SIN_DISCO);
-    if (await borrarApartado(ruta, todo, () => {}, async () => true)) return;
+    if (await borrarApartado(ruta, comprimidoDe(ruta), () => {}, async () => true)) return;
   }
   throw new Error(`transcript ocupado: ${path.basename(ruta)}`);
 }
@@ -443,10 +450,11 @@ export function comprimirTranscript(ruta: string, o: Pasos & { sigueSirviendo?: 
       return a?.ino === st.ino && a.size === st.size && a.mtimeMs === st.mtimeMs;
     };
     if (!(await guardarZst(ruta, todo, c, st, paso, igual))) return { ok: false, motivo: "cambio" };
-    /** El original se queda: si tiene todo, el comprimido recién hecho sobra. */
+    /** El original se queda: si tiene todo lo del comprimido que hay en el disco, el comprimido sobra. */
     const dejarOriginal = async () => {
       const a = viejo ? null : await readFile(ruta).catch(() => null);
-      if (a && juntar(todo, a).equals(a)) await unlink(zst).catch(() => {});
+      const z = a && (await trozo(zst).catch(() => null));
+      if (a && z && juntar(z.datos, a).equals(a)) await unlink(zst).catch(() => {});
     };
     if (!(await sincronizar(dir))) {
       await dejarOriginal();
@@ -461,7 +469,7 @@ export function comprimirTranscript(ruta: string, o: Pasos & { sigueSirviendo?: 
     paso("apartado");
     let listo = false;
     try {
-      listo = await borrarApartado(ruta, todo, paso, async () => !(await esta(ruta)) && (await libre()));
+      listo = await borrarApartado(ruta, zst, paso, async () => !(await esta(ruta)) && (await libre()));
     } finally {
       // Si en ese instante nació otro `.jsonl`, quedan los tres pedazos: se lee entero y la próxima pasada (o retomarla) los junta.
       if (!listo && (await esta(apartadoDe(ruta))) && (await ponerSinPisar(apartadoDe(ruta), ruta))) await dejarOriginal();
@@ -531,7 +539,7 @@ export function restaurarTranscript(ruta: string, o: Pasos & { ahora?: number } 
       }
       paso("nombrado");
       if (await enElDisco()) {
-        if (st && !(await borrarApartado(ruta, todo, () => {}, async () => true))) continue;
+        if (st && !(await borrarApartado(ruta, ruta, () => {}, async () => true))) continue;
         await conReintento(() => unlink(zst));
       }
       paso("borrado");

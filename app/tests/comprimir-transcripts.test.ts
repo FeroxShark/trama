@@ -3,7 +3,7 @@
 // pierda nada. Conversaciones inventadas, en un tmp; las fechas se corren con el reloj inyectado (`ahora`), nada espera.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -488,6 +488,56 @@ test("si alguien la abre justo antes de apartar el original, o de borrarlo, vuel
   await assert.rejects(comprimirTranscript(g, { enUso: () => (++k === 3 ? Promise.reject(new Error("lideres.json roto")) : false) }), /lideres.json roto/);
   assert.ok(readFileSync(g, "utf8").includes("plantas de g ñandú"));
   assert.ok(existsSync(g) && !existsSync(apartadoDe(g)));
+});
+
+test("quien entra por una carpeta enlazada (una cuenta agregada) espera a que termine la compresión: es el mismo candado", async () => {
+  const dir = path.join(raiz, "de-verdad");
+  const enlace = path.join(raiz, "por-la-cuenta");
+  mkdirSync(dir);
+  symlinkSync(dir, enlace, "junction");
+  const f = path.join(dir, "a.jsonl");
+  const original = conversacion("a", "/jardin");
+  writeFileSync(f, original);
+  let restaura: Promise<boolean> | null = null;
+  let entro = false;
+  let espero = false;
+  const r = await comprimirTranscript(f, {
+    enPaso: (p) => {
+      if (p === "nombrado") restaura = restaurarTranscript(path.join(enlace, "a.jsonl")).finally(() => (entro = true));
+    },
+    enUso: async () => {
+      if (restaura && !espero) {
+        espero = true;
+        // espera-justificada: se prueba que NO entra; con dos candados termina en unos milisegundos
+        await Promise.race([restaura, new Promise((ok) => setTimeout(ok, 400))]);
+        assert.equal(entro, false, "restauró con la compresión a medias");
+      }
+      return false;
+    },
+  });
+  assert.equal(r.ok, true);
+  assert.ok(espero);
+  assert.equal(await restaura!, true);
+  assert.equal(readFileSync(f, "utf8"), original);
+  assert.deepEqual(readdirSync(dir), ["a.jsonl"]);
+});
+
+test("si el comprimido ya no está en el disco (o es otro) al ir a borrar el original, el original vuelve a su lugar", async () => {
+  const dir = path.join(raiz, "sin-zst");
+  mkdirSync(dir);
+  const original = conversacion("a", "/jardin");
+  for (const paso of ["apartado", "comparado"] as Paso[])
+    for (const como of ["falta", "otro"]) {
+      const f = path.join(dir, `${paso}-${como}.jsonl`);
+      writeFileSync(f, original);
+      const otro = path.join(dir, "otro.jsonl");
+      writeFileSync(otro, conversacion("otro", "/jardin"));
+      assert.equal((await comprimirTranscript(otro)).ok, true);
+      const r = await comprimirTranscript(f, { enPaso: (p) => p === paso && (como === "falta" ? unlinkSync(comprimidoDe(f)) : renameSync(comprimidoDe(otro), comprimidoDe(f))) });
+      assert.deepEqual(r, { ok: false, motivo: "cambio" }, `${paso}, ${como}`);
+      assert.equal(readFileSync(f, "utf8"), original, `${paso}, ${como}`);
+      assert.equal(existsSync(comprimidoDe(f)), como === "otro", "un comprimido con otra cosa no se tira");
+    }
 });
 
 test("juntar: sigue, contiene, se pisa a medias o no tiene nada que ver, sin perder ni repetir mensajes", () => {
