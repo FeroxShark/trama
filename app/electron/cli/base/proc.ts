@@ -243,6 +243,8 @@ export type OpcionesPidDeCorrida = OpcionesVivo & {
   /** mtime del archivo, inyectable. */
   mtimeMs?: (ruta: string) => number;
   leerArchivo?: (ruta: string) => string;
+  /** ¿Corre adentro del sandbox de Claude Code? (default: lo que dice el entorno). */
+  encerrado?: boolean;
 };
 
 // Tambien se recuerda el «no se sabe» (pid ya muerto): cada consulta es un PowerShell de ~300 ms.
@@ -306,6 +308,9 @@ export function pidDeCorrida(archivoPid: string, o: OpcionesPidDeCorrida = {}): 
 
 /** ¿`pid` es un proceso real (vivo, no zombie, no un hilo) que arrancó a más tardar `MARGEN_PID_MS` después de `escritoMs`? Si sí, el pid; si no, null. */
 function pidValido(pid: number, escritoMs: number, o: OpcionesPidDeCorrida): number | null {
+  // Adentro del encierro de un lector (pa/encierro.ts) los procesos de afuera no se ven: que falte no dice que murió. Vale lo que dice el
+  // archivo, que `pa` borra al terminar; si quedó huérfano, el latido viejo lo muestra colgado.
+  if (o.encerrado ?? process.env.SANDBOX_RUNTIME === "1") return pid > 0 ? pid : null;
   if (!vivo(pid, undefined, o) || !esProceso(pid, o)) return null;
   const ini = (o.inicioMs ?? ((p) => inicioMsDe(p, o)))(pid);
   if (ini !== undefined && ini > escritoMs + MARGEN_PID_MS) return null;

@@ -163,17 +163,22 @@ export const dondeSeBusco = (m: Motor): string => m.buscado.join(", ");
 
 const avisados = new WeakMap<object, Set<string>>();
 
+/** Un aviso por stderr, una vez por corrida y por `clave`. */
+export function avisarUnaVez(pa: Pick<Pa, "io">, clave: string, texto: string): void {
+  let ya = avisados.get(pa);
+  if (!ya) avisados.set(pa, (ya = new Set()));
+  if (ya.has(clave)) return;
+  ya.add(clave);
+  pa.io.err(texto);
+}
+
 /**
  * Una pieza del motor que `pa` necesita y no está (`reparto`, `tablero`, `cuentas`, los hooks del worker): lo dice por stderr, una vez por
  * corrida y por pieza, con dónde se buscó. Nunca se cae callado a lo de siempre.
  */
 export function avisarFalta(pa: Pick<Pa, "io" | "motor" | "bin">, que: string, ruta: string): void {
-  let ya = avisados.get(pa);
-  if (!ya) avisados.set(pa, (ya = new Set()));
-  if (ya.has(que)) return;
-  ya.add(que);
   const m = pa.motor;
-  pa.io.err(`pa: no encuentro ${que} (${ruta}).${m ? ` Motor: ${m.dir} (vía ${m.via}); busqué en ${dondeSeBusco(m)}. TRAMA_MOTOR_DIR lo fuerza.` : ""}\n`);
+  avisarUnaVez(pa, que, `pa: no encuentro ${que} (${ruta}).${m ? ` Motor: ${m.dir} (vía ${m.via}); busqué en ${dondeSeBusco(m)}. TRAMA_MOTOR_DIR lo fuerza.` : ""}\n`);
 }
 
 /** `app/package.json` (la versión de Trama). */
