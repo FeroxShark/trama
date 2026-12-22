@@ -5,6 +5,9 @@
 - **Compactar un chat:** el resumen conserva los workers en curso, las ramas sin integrar y lo que no hay que hacer, y al volver el líder arranca con «Retomo X, falta Y».
 - **Copiar una respuesta** ya no se lleva la nota de compactar.
 - **Menos gasto con Trama a la vista y sin foco:** los aros que giran y la luz de las tarjetas ya no hacen redibujar la ventana 60 veces por segundo (o 200, según el monitor). Siguen moviéndose y, al volver a la ventana, retoman sin saltos.
+- **Los chats y los workers arrancan más livianos:** un líder gasta cerca de un 20 % menos de contexto en su primer pedido, y cada worker carga sólo las skills de su tipo de tarea. Las que casi no usás siguen a mano por su nombre.
+- **La guardia que frena los borrados peligrosos** ya no deja pasar lo que no pudo revisar, ni un enlace dentro de `/tmp` que lleva a tus archivos.
+- **Workers más cuidados:** corren sin las claves de tu entorno, buscan en internet y mandan mensajes sólo si la tarea lo pide, y avisan al llegar al 80 % de sus turnos. Además, le dejan el procesador primero a lo que estés usando vos.
 
 ## 0.3.84
 

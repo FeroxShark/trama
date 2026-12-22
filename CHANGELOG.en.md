@@ -5,6 +5,9 @@
 - **Compacting a chat:** the summary keeps the running workers, the branches not merged yet and what not to do, and the lead comes back with “Resuming X, Y is left”.
 - **Copying a reply** no longer includes the compaction note.
 - **Less work when Trama is visible but not focused:** spinning rings and the light on cards no longer make the window redraw 60 times per second (or 200, depending on the monitor). They keep moving and, when you return to the window, pick up without a jump.
+- **Chats and workers start lighter:** a lead uses about 20% less context on its first request, and each worker loads only the skills for its kind of task. The ones you rarely use are still available by name.
+- **The guard that stops dangerous deletions** no longer lets through what it could not check, or a link inside `/tmp` that leads to your files.
+- **More careful workers:** they run without the keys in your environment, search the web and send messages only when the task calls for it, and warn when they reach 80% of their turns. They also let whatever you are using have the processor first.
 
 ## 0.3.84
 
