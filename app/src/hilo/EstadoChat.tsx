@@ -4,7 +4,7 @@
 // Lo único que se mueve es el anillo de la tira (latido.ts: se corta con «reducir movimiento» y baja sin foco); los «hace 12 m», el reloj compartido.
 import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
-import { useAngosto } from "../angosto";
+import { esAngosto, useAngosto } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { copiarConAviso } from "../copiar";
 import type { Hilo, Lider } from "../datos/contrato";
@@ -23,22 +23,23 @@ import { abrirDormir, abrirEstado, alternarEstado, cerrarEstado, useEstadoAbiert
 import { armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
 import type { RefDejado } from "./tablero-dejado.ts";
 import type { PedidoMin } from "../paneles/mision-logica";
+import { EstadoCelular } from "./EstadoCelular";
 import "./estado-chat.css";
 
 /** Cuántos workers entran en la tira; los demás se cuentan. */
 const EN_TIRA = 3;
 
-const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, termino: CircleCheck };
+export const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, termino: CircleCheck };
 const ICONO_TUYO: Record<Tuyo["tipo"], LucideIcon> = { pregunta: IcDecidir, prueba: IcProbar, permiso: ShieldQuestion, plan: ListChecks, abierto: Hand };
 
 /** El estado de un worker en palabras: «Corriendo hace 12 m», «En cola, espera memoria libre». */
-function EstadoTexto({ f }: { f: FilaWorker }) {
+export function EstadoTexto({ f }: { f: FilaWorker }) {
   const pintor = useMemo(() => (f.desde === null ? null : pintorHace(f.desde, () => `${t(`estadoChat.w.${f.estado}`)} `)), [f.desde, f.estado]);
   if (f.estado === "cola") return <span className="ech-e">{t(`estadoChat.cola.${f.motivo ?? "turno"}`)}</span>;
   return pintor ? <Reloj className="ech-e" pintor={pintor} /> : <span className="ech-e">{t(`estadoChat.w.${f.estado}`)}</span>;
 }
 
-const nombreDe = (f: FilaWorker) => f.nombre || t("estadoChat.sinNombre");
+export const nombreDe = (f: FilaWorker) => f.nombre || t("estadoChat.sinNombre");
 const cuantos = (n: number) => t(n === 1 ? "estadoChat.espera1" : "estadoChat.esperaN", { n });
 
 type Props = {
@@ -57,6 +58,7 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
   useIdioma();
   const { l, corridas } = p;
   const abierta = useEstadoAbierto(l.id);
+  const angosto = useAngosto();
   /** Volvió: se leen los datos y, si hay algo que contar, se abre. */
   const [vuelta, setVuelta] = useState<number | null>(() => (MODO.captura === "lider-estado" && MODO.variante?.startsWith("vuelta") ? Math.floor(Date.now() / 1000) - 7200 : null));
   useVuelta(l.id, setVuelta);
@@ -99,6 +101,16 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
     setVuelta(null);
   }, [vuelta, volvioDeDormir, leido, contar, abierta, l.id]);
 
+  // En el celular, lo mismo adentro de la hoja (EstadoCelular.tsx).
+  if (angosto) {
+    const otra = abierta?.dormir ? <FormDormir l={l} alAvisar={p.alAvisar} /> : abierta?.noche && estado && abierta.ausente !== null ? <Noche {...p} estado={estado} cargando={!leido} desde={abierta.ausente} /> : null;
+    return (
+      <>
+        <TiraAusente l={l} />
+        <EstadoCelular l={l} corridas={corridas} abierta={abierta} estado={estado} cargando={!leido} falla={falla} ocupado={p.ocupado} alAbrirHilo={p.alAbrirHilo} otra={otra} />
+      </>
+    );
+  }
   if (abierta?.dormir) return <FormDormir l={l} alAvisar={p.alAvisar} />;
   if (abierta?.noche && estado && abierta.ausente !== null) return <Noche {...p} estado={estado} cargando={!leido} desde={abierta.ausente} />;
   if (abierta && estado) return <Tarjeta {...p} estado={estado} cargando={!leido} ausente={abierta.ausente} falla={falla} />;
@@ -152,6 +164,9 @@ function Tira({ l, corridas, ocupado }: Props) {
 
 /** Lleva a donde se contesta en el chat (el permiso, el plan o la pregunta) o, sin tarjeta a la vista, a la caja. */
 function irAContestar() {
+  // En el celular se contesta en la hoja: la píldora la sube.
+  const pildora = esAngosto() ? document.querySelector<HTMLElement>(".hoja-lugar.pide .hoja-pil") : null;
+  if (pildora) return pildora.click();
   const pide = document.querySelector<HTMLElement>(".caja-zona .pide");
   const destino = pide?.querySelector<HTMLElement>("button:not(:disabled)") ?? document.querySelector<HTMLElement>(".caja-zona textarea");
   destino?.scrollIntoView({ block: "nearest" });
@@ -219,7 +234,7 @@ function Tarjeta({ l, estado, cargando, ausente, falla, alAbrirHilo }: Props & {
   );
 }
 
-function Parte<T>({ titulo, nota, vacio, lista, tope, tuyo = false, children }: { titulo: string; nota: string | null; vacio: string; lista: readonly T[]; tope: number; tuyo?: boolean; children: (x: T) => ReactNode }) {
+export function Parte<T>({ titulo, nota, vacio, lista, tope, tuyo = false, children }: { titulo: string; nota: string | null; vacio: string; lista: readonly T[]; tope: number; tuyo?: boolean; children: (x: T) => ReactNode }) {
   const [todo, setTodo] = useState(false);
   const id = useId();
   const { visibles, resto } = recortar(lista, tope, todo);
@@ -248,7 +263,7 @@ function Parte<T>({ titulo, nota, vacio, lista, tope, tuyo = false, children }: 
 }
 
 /** El número de una corrida o de un item: se ve sólo si se pide, y un toque lo copia. */
-function Numero({ n }: { n: string }) {
+export function Numero({ n }: { n: string }) {
   return (
     <button type="button" className="ech-num" aria-label={t("estadoChat.copiar", { n })} onClick={() => void copiarConAviso(n)}>
       <Copy size={11} strokeWidth={2} aria-hidden="true" />
@@ -257,7 +272,7 @@ function Numero({ n }: { n: string }) {
   );
 }
 
-function FilaHecho({ x, numeros }: { x: FilaHecha; numeros: boolean }) {
+export function FilaHecho({ x, numeros }: { x: FilaHecha; numeros: boolean }) {
   const pintor = useMemo(() => (x.cuando === null ? null : pintorHace(x.cuando)), [x.cuando]);
   return (
     <li>
@@ -286,7 +301,7 @@ function FilaDeWorker({ f, numeros, alAbrir }: { f: FilaWorker; numeros: boolean
   );
 }
 
-function FilaTuya({ x, numeros }: { x: Tuyo; numeros: boolean }) {
+export function FilaTuya({ x, numeros }: { x: Tuyo; numeros: boolean }) {
   const Icono = ICONO_TUYO[x.tipo];
   const ir = useCallback(() => (x.item === null ? irAContestar() : pedirItem({ id: x.item })), [x.item]);
   return (

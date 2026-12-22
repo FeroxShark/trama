@@ -1,0 +1,516 @@
+/* La hoja del celular (HojaCelular.tsx, EstadoCelular.tsx) y su píldora: la tarjeta flota cerca del pulgar, con la conversación atenuada atrás.
+   Todo vive en el corte angosto: en el escritorio nada de esto existe. El movimiento lo lleva el resorte de HojaCelular.tsx, no el CSS. */
+@media (max-width: 35rem) {
+  .hoja-cel {
+    --hoja-radio: 1.75rem;
+    --hoja-margen: var(--esp-3);
+    position: absolute;
+    z-index: 60;
+    inset: 0;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .hoja-cel[data-abierta] {
+    pointer-events: auto;
+  }
+  .hoja-velo {
+    position: absolute;
+    inset: 0;
+    background: var(--fondo-modal);
+  }
+  .hoja-c {
+    position: absolute;
+    right: var(--hoja-margen);
+    bottom: calc(max(var(--hoja-piso, 0px), env(safe-area-inset-bottom, 0px)) + var(--hoja-margen));
+    left: var(--hoja-margen);
+    display: flex;
+    max-height: calc(100% - max(var(--hoja-piso, 0px), env(safe-area-inset-bottom, 0px)) - 2 * var(--hoja-margen));
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--hoja-radio);
+    outline: none;
+    background: var(--sup-1);
+    box-shadow: inset 0 0 0 1px var(--contorno-isla);
+    color: var(--texto-2);
+    font-size: var(--letra-7);
+    line-height: 1.45;
+    pointer-events: auto;
+  }
+  .hoja-cel[data-con-caja] .hoja-c {
+    bottom: calc(var(--hoja-piso, 0px) + var(--esp-2));
+  }
+  /* Con movimiento reducido no se desliza: se funde. */
+  .hoja-cel[data-fundida] :is(.hoja-c, .hoja-velo) {
+    opacity: 0 !important;
+    transition: opacity 0.15s ease-out;
+  }
+  /* «Cómo va» deja la caja en uso: sube por encima del velo y lo demás de esa zona se apaga. */
+  .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona {
+    z-index: 61;
+    pointer-events: none;
+  }
+  .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona .caja {
+    pointer-events: auto;
+  }
+  .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona > :not(.caja, :has(.caja)) {
+    visibility: hidden;
+  }
+
+  /* ---- El renglón de arriba: de ahí se agarra ---- */
+  .hoja-cab {
+    display: flex;
+    min-height: 3.5rem;
+    flex: none;
+    align-items: center;
+    gap: var(--esp-1);
+    padding: var(--esp-1) var(--esp-1) 0 var(--esp-4);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .hoja-cab-t {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    color: var(--texto-1);
+    font-size: var(--cifra-4);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .hoja-cab-t[data-pide] {
+    color: var(--decision-texto);
+    font-size: var(--letra-7);
+    font-weight: 500;
+  }
+  .hoja-cab-n {
+    margin-left: var(--esp-2);
+    color: var(--texto-5);
+    font-size: var(--letra-6);
+    font-weight: 400;
+  }
+  .hoja-nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    color: var(--texto-3);
+    font-size: var(--letra-6);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hoja-ib {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    flex: none;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 1.5rem;
+    background: none;
+    color: var(--texto-3);
+    touch-action: none;
+  }
+  .hoja-ib:disabled {
+    opacity: 0.35;
+  }
+  :is(.hoja-ib, .hoja-lnk, .hoja-wk-t):not(:disabled):active {
+    background: var(--control-relleno);
+  }
+  :is(.hoja-ib, .hoja-b, .hoja-lnk, .hoja-pil, .hoja-wk-t):focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: -2px;
+  }
+  .hoja-b {
+    display: inline-flex;
+    min-height: 2.75rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--esp-1-5);
+    padding: var(--esp-1-5) var(--esp-3);
+    border: 0;
+    border-radius: 1.375rem;
+    background: var(--control-realce);
+    color: var(--texto-1);
+    font: inherit;
+    font-size: var(--letra-6);
+    font-weight: 600;
+  }
+  .hoja-lnk {
+    min-height: 2.75rem;
+    flex: none;
+    padding: var(--esp-1-5) var(--esp-3);
+    border: 0;
+    border-radius: 1.375rem;
+    background: none;
+    color: var(--tinta-acento);
+    font: inherit;
+    font-size: var(--letra-6);
+    font-weight: 600;
+  }
+
+  /* ---- Una pregunta o un permiso: lo de arriba se desplaza, lo que se toca queda quieto abajo ---- */
+  .hoja-pedido,
+  .hoja-estado {
+    min-height: 0;
+    flex: 1 1 auto;
+    padding: 0 var(--esp-4) var(--esp-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .hoja-pedido {
+    padding-bottom: 0;
+  }
+  .hoja-pedido .pide.pide {
+    display: block;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    animation: none;
+    background: none;
+    box-shadow: none;
+  }
+  .hoja-pedido :is(.tp-q, .pide-t) {
+    display: block;
+    color: var(--texto-1);
+    font-size: var(--cifra-3);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .hoja-pedido .tp-q[data-larga] {
+    font-size: var(--letra-8);
+    text-wrap: pretty;
+  }
+  .hoja-pedido .tp-cuerpo.tp-cuerpo {
+    display: block;
+    overflow: visible;
+  }
+  .hoja-pedido :is(.tp-ctx, .pide-para, .pide-motivo) {
+    margin: var(--esp-2) 0 0;
+    color: var(--texto-2);
+    font-size: var(--letra-7);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .hoja-pedido .tp-opciones.tp-opciones {
+    margin: var(--esp-4) 0 0;
+    overflow: visible;
+  }
+  .hoja-pedido .tp-ops.tp-ops {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--esp-2);
+    padding: 0;
+  }
+  .hoja-pedido .capsula.tp-op {
+    display: flex;
+    width: 100%;
+    min-height: 3rem;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--esp-0-5);
+    padding: var(--esp-3) var(--esp-4);
+    border: 0;
+    border-radius: 1rem;
+    background: var(--control-relleno);
+    color: var(--texto-1);
+    font-size: var(--letra-7);
+    line-height: 1.35;
+    transition: scale 0.16s cubic-bezier(0.23, 1, 0.32, 1), background-color 0.12s;
+  }
+  .hoja-pedido .tp-op .tp-op-nombre {
+    font-weight: 600;
+  }
+  .hoja-pedido .tp-op .tp-sug {
+    flex-basis: 100%;
+    color: var(--tinta-acento);
+    font-size: var(--letra-6);
+  }
+  .hoja-pedido .tp-op .tp-op-detalle {
+    color: var(--texto-3);
+    font-size: var(--letra-7);
+    line-height: 1.4;
+  }
+  .hoja-pedido .tp-op[aria-pressed="true"],
+  .hoja-pedido .tp-op[aria-pressed="true"] :is(.tp-sug, .tp-op-detalle) {
+    color: var(--acento-texto);
+  }
+  .hoja-pedido .tp-op[aria-pressed="true"] {
+    background: var(--acento);
+  }
+  .hoja-pedido :is(.tp-pie, .pide-b) {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--esp-2);
+    margin: 0;
+    padding: var(--esp-3) 0 var(--esp-4);
+    background: var(--sup-1);
+  }
+  .hoja-pedido .tp-campo-fila {
+    max-width: none;
+    grid-column: 1 / -1;
+  }
+  .hoja-pedido .tp-campo.tp-campo {
+    height: 3rem;
+    max-width: none;
+    border-radius: 1.5rem;
+    font-size: var(--letra-7);
+  }
+  .hoja-pedido .capsula.tp-campo-env {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 1.5rem;
+  }
+  .hoja-pedido :is(.tp-enviar, .tp-saltar, .pide-b > .prim, .pide-b > .btn2) {
+    width: 100%;
+    height: auto;
+    min-height: 3rem;
+    border-radius: 1.5rem;
+    font-size: var(--letra-7);
+    font-weight: 600;
+  }
+  .hoja-pedido .tp-saltar:only-of-type {
+    grid-column: 1 / -1;
+  }
+  /* Negar a la izquierda y Permitir a la derecha, del mismo alto. */
+  .hoja-pedido .pide-b > .prim {
+    order: 1;
+  }
+  .hoja-pedido .pide-b > .btn2 ~ .btn2,
+  .hoja-pedido .pide-b > .pide-ver {
+    order: 2;
+    grid-column: 1 / -1;
+  }
+  .hoja-pedido .pide-plan {
+    max-height: none;
+    margin-top: var(--esp-2);
+    overflow: visible;
+  }
+  .pide-corre {
+    margin-top: var(--esp-3);
+  }
+  .pide-corre > p {
+    margin: var(--esp-2) 0 0;
+    color: var(--texto-3);
+    font-size: var(--letra-6);
+  }
+  .hoja-pedido .pide-detalle {
+    max-height: none;
+    padding: var(--esp-3);
+    border-radius: 1rem;
+    background: var(--control-relleno);
+    color: var(--texto-2);
+    font-size: var(--letra-5);
+    line-height: 1.5;
+  }
+
+  /* ---- «Cómo va» ---- */
+  .hoja-estado .ech-parte + .ech-parte,
+  .hoja-estado > * + * {
+    margin-top: var(--esp-4);
+  }
+  .hoja-estado .ech-parte > h3 {
+    justify-content: space-between;
+    color: var(--texto-5);
+    font-size: var(--letra-6);
+    font-weight: 500;
+  }
+  .hoja-estado .ech-parte[data-tuyo] > h3 {
+    color: var(--decision-texto);
+  }
+  .hoja-estado :is(.ech-f, .ech-vacio, .ech-n) {
+    font-size: var(--letra-7);
+  }
+  .hoja-estado :is(.ech-e, .ech-parte small) {
+    font-size: var(--letra-6);
+  }
+  .hoja-corre {
+    position: relative;
+  }
+  .hoja-corre > .hoja-parar {
+    position: absolute;
+    top: -0.75rem;
+    right: calc(-1 * var(--esp-3));
+  }
+  .hoja-wk {
+    display: grid;
+    min-height: 3.75rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--esp-2);
+  }
+  .hoja-wk-t {
+    display: grid;
+    min-width: 0;
+    min-height: 2.75rem;
+    align-content: center;
+    padding: var(--esp-1);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .hoja-wk .ech-n {
+    color: var(--texto-1);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .hoja-wk .hoja-parar {
+    min-width: 6.5rem;
+  }
+  .hoja-parar[data-fase="seguro"] {
+    color: var(--fallo-texto);
+  }
+  .hoja-parar-error {
+    grid-column: 1 / -1;
+  }
+  .hoja-estado-pie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--esp-2);
+    color: var(--texto-5);
+    font-size: var(--letra-6);
+  }
+  /* «Me voy a dormir» y la vuelta: la hoja ya trae el marco y el título. */
+  .hoja-c > .ech {
+    max-height: none;
+    min-height: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    padding-bottom: var(--esp-2);
+    overflow-y: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    transition: none;
+  }
+  .hoja-c > .ech > .ech-cab {
+    display: none;
+  }
+
+  /* ---- La píldora ---- */
+  .hoja-lugar.hoja-lugar {
+    display: block;
+    margin: 0 0 var(--esp-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    animation: none;
+  }
+  /* Lo que te espera va primero: «Cómo va» sigue en el «⋯». Escribiendo, el lugar es del texto. */
+  .caja-zona:has(.hoja-lugar.pide) .hoja-lugar:not(.pide),
+  .caja-zona:has(.caja > textarea:focus) .hoja-lugar:not(.pide) {
+    display: none;
+  }
+  .hoja-pil {
+    display: grid;
+    width: 100%;
+    min-height: 3.5rem;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--esp-3);
+    padding: var(--esp-2) var(--esp-4);
+    border: 1px solid var(--contorno-isla);
+    border-radius: 1.75rem;
+    background: var(--sup-1);
+    color: var(--texto-1);
+    font: inherit;
+    text-align: left;
+    transition: scale 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  :is(.hoja-pil, .hoja-b, .hoja-pedido .tp-op, .hoja-pedido .pide-b > button):not(:disabled):active {
+    scale: 0.97;
+  }
+  .pide > .hoja-pil {
+    border-color: var(--decision-borde);
+    background: linear-gradient(var(--decision-fondo), var(--decision-fondo)), var(--sup-1);
+  }
+  .hoja-pil-t {
+    min-width: 0;
+  }
+  .hoja-pil b {
+    display: block;
+    font-size: var(--letra-7);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .pide > .hoja-pil b {
+    color: var(--decision-texto);
+  }
+  .hoja-pil small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    color: var(--texto-3);
+    font-size: var(--letra-6);
+    line-height: 1.35;
+  }
+  .hoja-pil-i {
+    color: var(--acento);
+  }
+  .hoja-pil-ir {
+    color: var(--texto-5);
+  }
+  .hoja-marca {
+    display: grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--decision-relleno);
+    color: var(--decision-sobre);
+  }
+
+  /* ---- La cabecera: flecha con su número, título y proyecto ---- */
+  .migas > .lado {
+    position: relative;
+  }
+  .lado-n {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding-inline: var(--esp-1);
+    border-radius: 0.625rem;
+    background: var(--decision-relleno);
+    color: var(--decision-sobre);
+    font-size: var(--letra-4);
+    font-weight: 700;
+    line-height: 1.25rem;
+    text-align: center;
+  }
+  .app .hilo > .migas:has(.cab-lider) .cab-mas {
+    margin-left: 0;
+  }
+  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas .cab-lider) ~ .ctx-boton {
+    display: none;
+  }
+}
+@media (max-width: 35rem) and (max-height: 40rem) {
+  /* Con el teclado abierto queda la pregunta y lo que se escribe; al cerrarlo vuelven las opciones. */
+  .hoja-pedido:has(.tp-campo:focus) :is(.tp-ctx-bloque, .tp-opciones, .fp-unica) {
+    display: none;
+  }
+}
+@media (max-width: 35rem) and (prefers-reduced-motion: reduce) {
+  :is(.hoja-pil, .hoja-b, .hoja-pedido .tp-op, .hoja-pedido .pide-b > button):not(:disabled):active {
+    scale: none;
+  }
+}

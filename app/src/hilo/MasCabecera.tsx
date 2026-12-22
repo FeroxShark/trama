@@ -1,6 +1,6 @@
 // El «⋯» de la cabecera en el celular: lo que en el escritorio va suelto al lado del título (caché, dónde corre, cuánto lleva,
 // los detalles de la corrida, Flujo y archivar o cerrar), con ícono y palabra. Arriba los datos, abajo las acciones.
-import { Archive, Cpu, Ellipsis, ListChecks, Moon, X, Zap } from "lucide-react";
+import { Archive, Cpu, Ellipsis, Gauge, ListChecks, Moon, PanelRight, X, Zap } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { useRemoto } from "../barra/Fila";
 import { Icono } from "../barra/Maquina";
@@ -16,8 +16,10 @@ import { MODO } from "../modo";
 import { esperaTexto } from "../tiempo";
 import { IcCelular } from "../ui/iconos";
 import { abrirDormir, abrirEstado } from "./estado-chat-abierto";
-import { useCacheLider } from "./flujo/ResumenLiderCab";
+import { useCacheLider, useResumenContextoLider } from "./flujo/ResumenLiderCab";
 import type { FlujoVista } from "./Vista";
+import { CabeceraModelo } from "./CabeceraModelo";
+import { effortsDe } from "./modelos";
 import { durWorker, filasPlaza, filasWorker, Tiempo } from "./Worker";
 
 /** Un dato del menú: su ícono, qué es, cuánto vale y si el valor va en mono. */
@@ -92,6 +94,8 @@ function useDatoMaquina(maquina: string | undefined, estado?: string): DatoCabec
 
 type PropsLider = {
   l: Lider;
+  /** El chip de cómo está, si dice algo. */
+  estado: ReactNode;
   flujo?: FlujoVista;
   /** Como en la cabecera ancha: cuántas ramas quedan sin integrar, o `null` si no se puede archivar (respondiendo, o de otro lado). */
   ramas: number | null;
@@ -99,18 +103,24 @@ type PropsLider = {
   alCerrar: (id: string, motivo: string) => void;
 };
 
-export function MasDeLider({ l, flujo, ramas, alSettle, alCerrar }: PropsLider) {
+export function MasDeLider({ l, estado, flujo, ramas, alSettle, alCerrar }: PropsLider) {
   useIdioma();
   const { cache, sinTtl } = useCacheLider(l);
   const maquina = useDatoMaquina(l.maquina);
   const info = sinTtl ? cacheSinTtlDe(l.modelo) : null;
+  const ctx = useResumenContextoLider(l);
   const datos: DatoCabecera[] = [
+    ...(estado ? [{ clave: "estado", texto: t("cab.estado"), valor: estado }] : []),
+    { clave: "modelo", icono: <Cpu {...ICO} />, texto: t("comun.modelo"), valor: <CabeceraModelo modelo={l.modelo} titulo={l.titulo} effort={l.effort ?? null} niveles={effortsDe(l.modelo)} /> },
+    ...(ctx.textoCorto ? [{ clave: "contexto", icono: <Gauge {...ICO} />, texto: t("cab.contexto"), valor: `${Math.round(ctx.pct)} % (${ctx.textoCorto})` }] : []),
     ...(cache ? [{ clave: "cache", icono: <Zap {...ICO} />, texto: t("wk.infoCache"), valor: <Reloj pintor={cache} /> }] : info ? [{ clave: "cache", icono: <Zap {...ICO} />, texto: t(info.tip) }] : []),
     ...maquina,
     ...(l.remota ? [{ clave: "celular", icono: <IcCelular {...ICO} />, texto: t("lider.celular") }] : []),
   ];
   const items: ItemMenu[] = [{ clave: "estado", icono: <ListChecks {...ICO} />, texto: t("estadoChat.titulo"), alElegir: () => abrirEstado(l.id) }];
   if (l.origen === "app" && !l.caido) items.push({ clave: "dormir", icono: <Moon {...ICO} />, texto: t("dormir.titulo"), alElegir: () => abrirDormir(l.id) });
+  // El botón del panel es de la ventana (Barra.tsx) y en el celular está escondido: se lo toca desde acá.
+  items.push({ clave: "panel", icono: <PanelRight {...ICO} />, texto: t("ctxp.mostrar"), alElegir: () => document.querySelector<HTMLElement>(".app > .ctx-boton")?.click() });
   if (flujo?.disponible) items.push({ clave: "flujo", icono: <Cpu {...ICO} />, texto: t(flujo.abierto ? "flujo.ocultar" : "flujo.mostrar"), alElegir: flujo.alAlternar });
   if (ramas !== null && !l.remota)
     items.push({
