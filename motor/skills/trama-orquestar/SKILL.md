@@ -124,6 +124,14 @@ No tocar:       lo que no cambia
   nuevo con un brief corto. Si un worker devuelve que el proyecto lo hizo perder pasos (CLAUDE.md enorme, muchas
   búsquedas, archivos gigantes), ordenarlo es una tarea propia: `ordenar-proyecto.md`, en esta misma carpeta.
 
+## Varios workers en lo mismo
+
+- **Contrato antes de repartir:** los formatos que comparten dos workers (campos, canales, archivos) van en un archivo que
+  los dos leen. Sin eso, dos piezas con tests verdes pueden no encajar.
+- **Prueba de punta a punta** al juntar las piezas, además de los tests de cada una.
+- **Un solo dueño de la integración:** el líder que lanzó las ramas las integra todas.
+- **Lecturas grandes, siempre delegadas** (`--leer`): el líder relee todo su contexto en cada turno.
+
 ## Memoria y tablero
 
 - **`AGENTS.md`** en la raíz: `pa` la inyecta a los que no son Claude; `--agents-md` imprime la plantilla.
