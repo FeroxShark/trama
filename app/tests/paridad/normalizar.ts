@@ -64,6 +64,9 @@ export function normalizar(texto: string, raices: Raices): string {
       .replace(/(SendMessage: tu respuesta final con el bloque RESULTADO\/ARCHIVOS\/DECISION\/SIGUE ya le llega sola\.)(?: Si\nte trabás[^\n]*|\nAntes de editar:[^\n]*)(?:\n[^\n]*)*?\bde "terminé"\./g, "$1<CONSULTA>")
       // La ayuda: --indivisible existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.
       .replace(/^ *pa <proyecto> --indivisible[^\n]*\n/gm, "")
+      // La ayuda: deducir el --tipo y bajar una en cola con --matar --id existen sólo en el pa de TypeScript: se borra de los dos.
+      .replace(/^ *Sin --tipo, pa lo deduce del pedido[^\n]*\n/gm, "")
+      .replace(/(una corrida puntual) \(también en cola\)/g, "$1")
       // La ayuda: --integrar-si-pasa (en --objetivo) existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.
       .replace(/ \[--integrar-si-pasa\]/g, "")
       .replace(/ Con --integrar-si-pasa, [\s\S]*?Sin el flag no integra\. /g, " ")
