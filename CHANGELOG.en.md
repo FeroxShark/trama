@@ -1,6 +1,6 @@
 # Changes
 
-## 0.3.87
+## Unreleased
 
 - **Continue in a clean chat:** once a chat has been compacted many times, a line under the message box offers to open a new one. It takes the summary, the workers, queued messages, scheduled items, open questions and whatever you had typed; the old one is kept, marked as the previous one.
 - **A large chat left idle compacts by itself** before coming back to it gets more expensive. Turn it off in Settings > Models, same as the one above.
@@ -15,6 +15,9 @@
 - **You're the one who changes the settings that limit an agent:** a worker can't touch permissions, hooks or the MCP list, and a leader needs your yes. In “Bypass” mode, some of them are blocked and it says why.
 - **The permission card says why it's asking** and shows the whole command, on the computer and on the phone.
 - **What a worker brings from the web, an MCP or someone else's repo comes in marked as data**, not as an instruction.
+- **Trama checks what each worker hands in:** if part of the result is missing, if it did not include the output of its tests, or if the files it names do not match the ones it changed, the notice says so. And when a test could not be repeated, it says “could not be checked” instead of marking it as failed.
+- **Windows:** the command check no longer stops an ordinary delete of single files, and takes much less time with long commands.
+- **A compressed conversation that was cut short** now gives a clear error instead of opening empty.
 
 ## 0.3.86
 
