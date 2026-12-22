@@ -3,9 +3,10 @@
 // `.corrida`/`.json`) más su estado de ahora. El bash junta los hechos y UN jq arma la salida; acá es todo TypeScript (en Windows no
 // hay jq), con las mismas reglas: `//` sólo cae con null (un "" cuenta), `.[a:b]` cuenta caracteres y el JSON sale con sangría de 2.
 import { jefeDePa } from "../../jefe-vigente.ts";
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import { pedidoDeMensaje } from "../../cache.ts";
+import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { claveRuta } from "../../proyectos-auto.ts";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
 import { git } from "../base/git.ts";
@@ -119,8 +120,22 @@ const contenido = (f: string): string | null => {
   return t ? t : null;
 };
 
+/** Las líneas de un transcript que está sólo comprimido (se lee entero); null si está el original. */
+function lineasComprimidas(f: string): string[] | null {
+  if (existsSync(f) || !existsSync(comprimidoDe(f))) return null;
+  try {
+    const ls = leerTranscriptSync(f).toString("utf8").split("\n");
+    if (ls[ls.length - 1] === "") ls.pop();
+    return ls;
+  } catch {
+    return null;
+  }
+}
+
 /** Las primeras `n` líneas de un archivo (sin leerlo entero). */
 export function primerasLineas(f: string, n: number): string[] {
+  const c = lineasComprimidas(f);
+  if (c) return c.slice(0, n);
   let fd: number;
   try {
     fd = openSync(f, "r");
@@ -151,6 +166,8 @@ export function primerasLineas(f: string, n: number): string[] {
 
 /** `tail -n N`: las últimas `n` líneas de un archivo (sin leerlo entero). */
 export function ultimasLineas(f: string, n: number): string[] {
+  const c = lineasComprimidas(f);
+  if (c) return c.slice(-n);
   let fd: number;
   try {
     fd = openSync(f, "r");
@@ -183,13 +200,13 @@ export function ultimasLineas(f: string, n: number): string[] {
 
 const ultimasLineasAsistente = (f: string) => ultimasLineas(f, 200).filter((l) => l.includes('"type":"assistant"'));
 
-/** El transcript `$PROJ/*\/<sid>.jsonl` de una sesión (el primero), o "". */
+/** El transcript `$PROJ/*\/<sid>.jsonl` de una sesión (el primero), o "". Si está sólo comprimido (transcript-zst.ts), la ruta del original. */
 export function transcriptDe(pa: Pa, sid: string): string {
   if (!/^[A-Za-z0-9._-]+$/.test(sid)) return "";
   const proj = carpetaProyectosClaude(pa);
   for (const d of listar(proj)) {
     const t = path.join(proj, d, `${sid}.jsonl`);
-    if (esArchivo(t)) return t;
+    if (esArchivo(t) || hayTranscriptSync(t)) return t;
   }
   return "";
 }
@@ -386,7 +403,7 @@ class Hilos {
       }
     }
     if (!vivo && !this.accDe.get(id)) {
-      for (const t of [path.join(d, `${id}.log`), path.join(d, `${id}.json`), path.join(d, `${id}.err`), trans]) if (t && existsSync(t)) mtimes.push(t);
+      for (const t of [path.join(d, `${id}.log`), path.join(d, `${id}.json`), path.join(d, `${id}.err`), trans]) if (t && hayTranscriptSync(t)) mtimes.push(t);
     }
     return {
       id,
@@ -620,7 +637,7 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   }
   for (const r of rutas) {
     try {
-      mtimes.set(r, Math.floor(statSync(r).mtimeMs / 1000));
+      mtimes.set(r, Math.floor(estadoTranscriptSync(r).mtimeMs / 1000));
     } catch {
       /* se borró en el medio */
     }

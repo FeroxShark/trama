@@ -1,21 +1,21 @@
-// Ajustes > Proyectos > Limpieza de worktrees y ramas viejos de `pa` (electron/limpieza-pa.ts): la pasada automática (apagada de entrada), los
+// Ajustes > Proyectos > Limpieza de worktrees y ramas viejos de `pa` (electron/limpieza-pa.ts): la pasada semanal y cómo le fue, si también
+// comprime las conversaciones viejas de los workers, los
 // días de antigüedad, "Ver qué se borraría" (la lista exacta, sin tocar nada) y, a la vista de esa lista, "Borrar lo de la lista".
 // Lo seguro lo decide `pa --limpiar`; acá no se arma ninguna ruta ni se borra nada por cuenta propia.
 import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
-import { fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza } from "../datos/limpieza";
+import { CONFIG_LIMPIEZA_DEFAULT, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
-import { cuantas, DIAS_OFRECIDOS, tamano } from "./limpieza-vista";
+import { cuantas, DIAS_OFRECIDOS, tamano, textoUltima } from "./limpieza-vista";
 import "./proyectos.css";
-
-const DEFECTO: ConfigLimpieza = { auto: false, dias: 7 };
 
 export function LimpiezaPa() {
   const idioma = useIdioma();
   const coma = idioma === "en" ? "." : ",";
-  const [cfg, setCfg] = useState<ConfigLimpieza>(DEFECTO);
+  const [cfg, setCfg] = useState<ConfigLimpieza>(CONFIG_LIMPIEZA_DEFAULT);
+  const [ultima, setUltima] = useState<UltimaLimpieza | null>(null);
   const [plan, setPlan] = useState<PlanLimpieza | null>(null);
   const [fase, setFase] = useState<"quieto" | "viendo" | "borrando">("quieto");
   const [hecho, setHecho] = useState<PlanLimpieza | null>(null);
@@ -23,7 +23,11 @@ export function LimpiezaPa() {
 
   useEffect(() => {
     let vivo = true;
-    fuenteLimpieza.config().then((c) => vivo && setCfg(c), () => {});
+    fuenteLimpieza.config().then(({ ultima: u, ...c }) => {
+      if (!vivo) return;
+      setCfg(c);
+      setUltima(u ?? {});
+    }, () => {});
     return () => {
       vivo = false;
     };
@@ -81,6 +85,7 @@ export function LimpiezaPa() {
         </div>
       </div>
       <p className="pn-nota">{t("lmp.autoQue")}</p>
+      {ultima && cfg.auto ? <p className="pn-nota" data-ultima-limpieza="worktrees">{textoUltima(ultima.worktrees, "lmp.nCosas", coma)}</p> : null}
       <div data-opc="lmp.dias" className="lmp-fila">
         <span className="lmp-etq" id="lmp-dias">{t("lmp.dias")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-dias">
@@ -91,6 +96,19 @@ export function LimpiezaPa() {
           ))}
         </div>
       </div>
+      <div data-opc="lmp.comprimir" className="lmp-fila">
+        <span className="lmp-etq" id="lmp-comprimir">{t("lmp.comprimir")}</span>
+        <div className="pn-chips" role="group" aria-labelledby="lmp-comprimir">
+          <button type="button" className="pn-chip-f" aria-pressed={!cfg.comprimir} onClick={() => guardar({ comprimir: false })}>
+            {t("lmp.autoNo")}
+          </button>
+          <button type="button" className="pn-chip-f" aria-pressed={cfg.comprimir} onClick={() => guardar({ comprimir: true })}>
+            {t("lmp.autoSi")}
+          </button>
+        </div>
+      </div>
+      <p className="pn-nota">{t("lmp.comprimirQue")}</p>
+      {ultima && cfg.comprimir ? <p className="pn-nota" data-ultima-limpieza="comprimir">{textoUltima(ultima.comprimir, "lmp.nConvs", coma)}</p> : null}
       <div className="pry-acc">
         <button type="button" className="mini" data-ver-limpieza disabled={fase !== "quieto"} onClick={() => void ver()}>
           <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />

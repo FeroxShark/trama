@@ -5,6 +5,7 @@
 // byte a byte con el del bash (tests/paridad).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { escribirAtomico } from "../base/archivo.ts";
 import { git } from "../base/git.ts";
 import { autopsia, camposAutopsia } from "./autopsia.ts";
@@ -140,16 +141,16 @@ export function transcriptDe(j: Record<string, unknown> | null, proj: string): s
   }
   for (const d of dirs) {
     const f = path.join(proj, d, `${sid}.jsonl`);
-    if (existsSync(f)) return f;
+    if (hayTranscriptSync(f)) return f;
   }
   return "";
 }
 
 /** `contar_compactaciones`: cuántos `compact_boundary` tiene el transcript ("" si no hay archivo). */
 export function contarCompactaciones(f: string): string {
-  if (!f || !existsSync(f)) return "";
+  if (!f || !hayTranscriptSync(f)) return "";
   try {
-    return String(readFileSync(f, "utf8").split("\n").filter((l) => l.includes('"subtype":"compact_boundary"')).length);
+    return String(leerTranscriptSync(f).toString("utf8").split("\n").filter((l) => l.includes('"subtype":"compact_boundary"')).length);
   } catch {
     return "0";
   }
@@ -264,7 +265,7 @@ export async function guardarAutopsia(out: string, o: {
   const ruta = `${base}.autopsia.md`;
   const leer = (archivo: string) => {
     try {
-      return readFileSync(archivo, "utf8");
+      return leerTranscriptSync(archivo).toString("utf8");
     } catch {
       return "";
     }

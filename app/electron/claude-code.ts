@@ -5,11 +5,12 @@
 // Barato aunque haya cientos de GB: de cada transcript se lee la cabeza (cwd, primer mensaje) y la cola (título, modelo) y nada más;
 // el resultado queda en memoria y en `$HILOS_STATE/claude-code.json` por (mtime, tamaño), así que un transcript que no cambió cuesta
 // un `stat`. Nunca traba: todo es asíncrono y de a pocos archivos a la vez. Sin Electron: `tests/claude-code.test.ts`.
-import { open, readdir, readFile, realpath, rename, stat, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, realpath, rename, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { silencio } from "./log.ts";
 import { claveRuta } from "./proyectos-auto.ts";
 import { caminoDe, plataformaActual, type Plataforma } from "./rutas.ts";
+import { abrirTranscript, estadoTranscript, nombresTranscript } from "./transcript-zst.ts";
 import { esWorktreePa } from "./worktrees-pa.ts";
 
 // 2: cada conversación sabe si la lanzó Trama (`deTrama`); lo anotado con la 1 se relee.
@@ -124,7 +125,7 @@ export function leerConv(sid: string, ms: number, cabeza: string, cola: string |
 }
 
 async function leerTrozos(archivo: string, tam: number): Promise<{ cabeza: string; cola: string | null }> {
-  const f = await open(archivo, "r");
+  const f = await abrirTranscript(archivo);
   try {
     const n = Math.min(tam, CABEZA);
     const a = Buffer.alloc(n);
@@ -196,7 +197,7 @@ export function crearIndiceClaudeCode(o: OpcionesIndice) {
       for (const c of await readdir(raiz, { withFileTypes: true }).catch(() => [])) {
         if (!c.isDirectory()) continue;
         const dir = path.join(raiz, c.name);
-        for (const n of await readdir(dir).catch(() => [] as string[])) {
+        for (const n of nombresTranscript(await readdir(dir).catch(() => [] as string[]))) {
           const sid = n.endsWith(".jsonl") ? n.slice(0, -6) : "";
           if (SID.test(sid)) archivos.push({ ruta: path.join(dir, n), sid });
         }
@@ -214,7 +215,7 @@ export function crearIndiceClaudeCode(o: OpcionesIndice) {
     const obrero = async () => {
       for (let a = archivos[i++]; a; a = archivos[i++]) {
         try {
-          const st = await stat(a.ruta);
+          const st = await estadoTranscript(a.ruta);
           const antes = anotados.get(a.ruta);
           if (antes && antes[0] === st.mtimeMs && antes[1] === st.size) continue;
           const { cabeza, cola } = await leerTrozos(a.ruta, st.size);

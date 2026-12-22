@@ -1,5 +1,7 @@
 // Ajustes > Proyectos > Limpieza: lo puro de la vista (cuántas cosas dice el plan, el tamaño legible y los días que se ofrecen). Sin React.
-import type { PlanLimpieza } from "../datos/limpieza";
+import type { PlanLimpieza, UltimaTarea } from "../datos/limpieza";
+import { t } from "../i18n";
+import { cuando } from "../tiempo";
 
 /** Los días de antigüedad que se ofrecen (todos válidos para `pa --limpiar --dias`, 1 a 365). El default es el 7. */
 export const DIAS_OFRECIDOS = [3, 7, 14, 30] as const;
@@ -19,3 +21,12 @@ export function tamano(bytes: number, coma = ","): string {
 
 /** Cuántas cosas quita el plan (puestos, ramas y carpetas de build). */
 export const cuantas = (p: PlanLimpieza) => p.worktrees.length + p.ramas.length + p.builds.length;
+
+/** Cómo le fue a la última pasada semanal de una tarea, en una línea. `que`: cómo se cuentan sus cosas. */
+export function textoUltima(u: UltimaTarea | undefined, que: "lmp.nCosas" | "lmp.nConvs", coma = ","): string {
+  if (!u) return t("lmp.ultimaNunca");
+  const c = cuando(u.t / 1000);
+  if (u.error) return t("lmp.ultimaFallo", { cuando: c, e: u.error });
+  const hizo = u.n ? t("lmp.ultimaHizo", { cuando: c, n: t(que, { n: u.n }), tam: tamano(u.bytes, coma) }) : t("lmp.ultimaNada", { cuando: c });
+  return u.aMedias ? `${hizo} ${t("lmp.ultimaAMedias")}` : hizo;
+}

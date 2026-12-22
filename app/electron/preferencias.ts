@@ -92,7 +92,7 @@ export type Preferencias = {
   novedades?: string;
   /** `guias`: qué guías de pantalla ya se vieron (versión por id) y si están apagadas (src/guia); sin el campo, todas por ver. */
   guias?: EstadoGuias;
-  /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): pasada automática (por defecto APAGADA) y días de antigüedad (7). */
+  /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): la pasada semanal (prendida), los días de antigüedad (7) y si comprime las conversaciones de workers (prendido). */
   limpieza?: ConfigLimpieza;
   /** `sinContestar`: el aviso al panel del celular de un líder sin contestar (sin-contestar.ts); sin el campo, prendido a los 30 min y sin dirección (no manda nada). */
   sinContestar?: ConfigSinContestar;
@@ -349,17 +349,17 @@ export async function guardarAvisoLider(v: unknown) {
   await guardar(p);
 }
 
-/** La limpieza de `pa` (Ajustes > Proyectos): sin nada guardado, apagada y a los 7 días. */
+/** La limpieza de `pa` (Ajustes > Proyectos): sin nada guardado, prendida y a los 7 días. */
 export async function leerLimpieza(): Promise<ConfigLimpieza> {
   return { ...CONFIG_LIMPIEZA_DEFAULT, ...(await leerPreferencias()).limpieza };
 }
 
-/** Guarda lo que cambió (`auto`, `dias`); lo que no vale se ignora. Devuelve lo que quedó. */
+/** Guarda lo que cambió (`auto`, `dias`, `comprimir`); lo que no vale se ignora. Devuelve lo que quedó. */
 export async function guardarLimpieza(cambio: unknown): Promise<ConfigLimpieza> {
   const p = await leerPreferencias();
   const actual = { ...CONFIG_LIMPIEZA_DEFAULT, ...p.limpieza };
   const nueva = configLimpieza(actual, cambio);
-  if (nueva.auto !== actual.auto || nueva.dias !== actual.dias) {
+  if (nueva.auto !== actual.auto || nueva.dias !== actual.dias || nueva.comprimir !== actual.comprimir) {
     p.limpieza = nueva;
     await guardar(p);
   }

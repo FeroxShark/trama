@@ -31,6 +31,7 @@ import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
+import { estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
@@ -79,23 +80,30 @@ const mtimeS = (f: string): number | null => {
     return null;
   }
 };
+const mtimeTranscript = (f: string): number | null => {
+  try {
+    return Math.floor(estadoTranscriptSync(f).mtimeMs / 1000);
+  } catch {
+    return null;
+  }
+};
 const hay = (f: string) => existsSync(f);
 /** `[[ -f f ]]`. */
 const esArch = (f: string) => esArchivo(f);
 
-/** Los transcripts `<sid>.jsonl` de la sesión bajo cualquier carpeta de proyecto, en el orden del glob. */
+/** Los transcripts `<sid>.jsonl` de la sesión bajo cualquier carpeta de proyecto, en el orden del glob (también los que están sólo comprimidos). */
 function transcriptsDe(pa: Pa, sid: string): string[] {
   const proj = carpetaProyectos(pa);
   return listar(proj)
     .map((d) => path.join(proj, d, `${sid}.jsonl`))
-    .filter((f) => esArch(f));
+    .filter((f) => esArch(f) || hayTranscriptSync(f));
 }
 
 /** `sesion_edad_min`: minutos desde el último uso de la sesión (mtime del transcript, o del archivo que guarda su id). "" si no hay. */
 export function sesionEdadMin(pa: Pa, sid: string, archivo: string): number | null {
   let mejor: number | null = null;
   for (const f of transcriptsDe(pa, sid)) {
-    const m = mtimeS(f);
+    const m = mtimeTranscript(f);
     if (m !== null && (mejor === null || m > mejor)) mejor = m;
   }
   if (mejor === null) mejor = mtimeS(archivo);
@@ -564,6 +572,16 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
 
     // --- el transcript de una sesión retomada tiene que verse desde el cwd de la corrida
     const transcript = path.join(carpetaProyectos(pa), escapar(t.rutaTrabajo), `${sid}.jsonl`);
+    // `claude --resume` lee el archivo de verdad: si estaba comprimido se descomprime ahora (y queda marcado como en uso, transcript-zst.ts).
+    if (resume) {
+      for (const f of transcriptsDe(pa, sid)) {
+        try {
+          await restaurarTranscript(f);
+        } catch (e) {
+          io.err(`pa: no pude descomprimir el transcript de la sesión (${e instanceof Error ? e.message : e}).\n`);
+        }
+      }
+    }
     if (resume && !hay(transcript)) {
       for (const f of transcriptsDe(pa, sid)) {
         if (lstatSync(f).isSymbolicLink()) continue;

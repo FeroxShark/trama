@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { git } from "../base/git.ts";
+import { hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { esCarpeta, leerCampo, listar } from "./corridas.ts";
 import { avisoReparto } from "./resultado-lanzar.ts";
 import { type Pa } from "./entorno.ts";
@@ -61,7 +62,7 @@ export function transcriptDe(pa: Pa, j: Record<string, unknown>): string {
   const proj = pa.env.PA_PROJ || path.join(pa.home, ".claude", "projects");
   for (const d of listar(proj)) {
     const f = path.join(proj, d, `${sid}.jsonl`);
-    if (existsSync(f)) return f;
+    if (hayTranscriptSync(f)) return f;
   }
   return "";
 }
@@ -70,7 +71,7 @@ export function transcriptDe(pa: Pa, j: Record<string, unknown>): string {
 export function contarCompactaciones(transcript: string): number {
   if (!transcript) return 0;
   try {
-    return readFileSync(transcript, "utf8").split("\n").filter((l) => l.includes('"subtype":"compact_boundary"')).length;
+    return leerTranscriptSync(transcript).toString("utf8").split("\n").filter((l) => l.includes('"subtype":"compact_boundary"')).length;
   } catch {
     return 0;
   }

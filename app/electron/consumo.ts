@@ -6,13 +6,14 @@
 // Sólo trabaja mientras alguien mira (`mirar` … `soltar`): con el panel oculto no hay ni un watch.
 // Sin reloj: se entera por inotify de los transcripts pedidos y se pone al día con cada pedido.
 // Sin Electron: lo prueba `tests/consumo.test.ts`.
-import { access, readdir, readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { medianoche, Sesion, sumar, transcriptsDesde, type Suma, type Uso } from "./transcripts.ts";
 import type { Hace } from "./lider-arma.ts";
 import { silencio } from "./log.ts";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
+import { hayTranscript } from "./transcript-zst.ts";
 
 /** Donde Claude Code guarda los transcripts. */
 export const TRANSCRIPTS = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"), "projects");
@@ -83,12 +84,12 @@ export async function topeDeWorker(paState: string, id: string): Promise<number 
   return null;
 }
 
-/** El transcript de una sesión, buscado en `projects/*` (donde lo guarda Claude Code por carpeta de trabajo). */
+/** El transcript de una sesión, buscado en `projects/*` (donde lo guarda Claude Code por carpeta de trabajo). Puede estar sólo comprimido (transcript-zst.ts). */
 export async function transcriptDe(proyectos: string, sid: string): Promise<string | null> {
   if (!SID.test(sid)) return null;
   for (const d of await readdir(proyectos).catch(() => [] as string[])) {
     const f = path.join(proyectos, d, `${sid}.jsonl`);
-    if (await access(f).then(() => true, () => false)) return f;
+    if (await hayTranscript(f)) return f;
   }
   return null;
 }

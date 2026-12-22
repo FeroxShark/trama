@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resumenDeTranscript, resumenTraspaso } from "../../resumen-traspaso.ts";
+import { hayTranscriptSync } from "../../transcript-zst.ts";
 import { esArchivo, pidCorridaVivo, leerCampo, leerTexto, listar } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
 import { carpetaProyectos, escapar } from "./lanzar.ts";
@@ -28,10 +29,10 @@ export function secretoDelResumen(motor: string, modelo: string, tarea: string):
 function transcriptDe(pa: Pa, sid: string, rutaTrabajo: string): string | null {
   const proj = carpetaProyectos(pa);
   const directo = rutaTrabajo ? path.join(proj, escapar(rutaTrabajo), `${sid}.jsonl`) : "";
-  if (directo && esArchivo(directo)) return directo;
+  if (directo && hayTranscriptSync(directo)) return directo;
   for (const d of listar(proj)) {
     const f = path.join(proj, d, `${sid}.jsonl`);
-    if (esArchivo(f)) return f;
+    if (hayTranscriptSync(f)) return f;
   }
   return null;
 }

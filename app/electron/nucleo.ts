@@ -64,7 +64,7 @@ import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvi
 import { medirCompacta, pedidosCompacta } from "./compacta-real.ts";
 import { envTerminalAgentes } from "./terminal-agentes.ts";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
-import { aplicarLimpieza, pasadaAutomatica, programarPasadas, verLimpieza } from "./limpieza-pa.js";
+import { aplicarLimpieza, pasadaSemanal, programarPasadas, TOPE_FONDO_MS, ultimaDe, verLimpieza } from "./limpieza-pa.js";
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
 import { guardarRouting, type Cambio } from "./routing.js";
 import { argvAuditar, datosAgentsMd, guardarLecciones, leccionesPendientes, leerLecciones, textoPoda } from "./orquestacion.ts";
@@ -2350,12 +2350,14 @@ export function armarNucleo() {
     lanzarRama({ accion: x?.accion, id: x?.id, proyecto: x?.proyecto, modelo: x?.modelo, effort: x?.effort, texto: x?.texto, verificar: x?.verificar }),
   );
   // La orquestación de `pa` (orquestacion.ts): lecciones que piden poda, auditar una rama y la plantilla de AGENTS.md.
-  // La limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): lo que se quitaría, quitarlo y la config (la pasada automática nace apagada).
-  manejar("limpieza:leer", () => leerLimpieza());
+  // La limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): lo que se quitaría, quitarlo, la config y cómo le fue a la pasada semanal.
+  const ULTIMA_LIMPIEZA = path.join(ESTADO, "limpieza.json");
+  const leerUltima = () => readFile(ULTIMA_LIMPIEZA, "utf8").catch(() => null);
+  manejar("limpieza:leer", async () => ({ ...(await leerLimpieza()), ultima: ultimaDe(await leerUltima()) }));
   manejar("limpieza:guardar", (_e, cambio: unknown) => guardarLimpieza(cambio));
   manejar("limpieza:ver", (_e, dias: unknown) => verLimpieza(ejecutar, dias));
   manejar("limpieza:aplicar", (_e, dias: unknown) => aplicarLimpieza(ejecutar, dias));
-  if (!process.env.HILOS_BENCH && !process.env.HILOS_CAPTURA && !process.env.HILOS_CAPTURA_PNG) programarPasadas(() => pasadaAutomatica(leerLimpieza, ejecutar));
+  if (!process.env.HILOS_BENCH && !process.env.HILOS_CAPTURA && !process.env.HILOS_CAPTURA_PNG) programarPasadas(() => pasadaSemanal({ config: leerLimpieza, correr: (a) => ejecutar(a, undefined, TOPE_FONDO_MS), leer: leerUltima, guardar: (t) => escribirAtomico(ULTIMA_LIMPIEZA, t) }));
   manejar("orq:lecciones", () => leccionesPendientes(PA_STATE));
   manejar("orq:podaTexto", async (_e, slug: unknown) => textoPoda(await nombrePa(slug), ejecutar));
   manejar("orq:leccionesLeer", (_e, slug: unknown) => leerLecciones(PA_STATE, slug));

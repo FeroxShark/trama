@@ -70,3 +70,25 @@ export function cargaAlcanza(pa: Pick<Pa, "env" | "plat" | "lockdir">, vivos: nu
   }
   return { ...m, motivo: partes.length ? `carga: la PC está muy ocupada (${partes.join("; ")}); entra sola cuando afloje o cuando no quede otro worker corriendo` : "" };
 }
+
+/** Carga por núcleo, % del último minuto con tareas esperando CPU y % de CPU ocupada desde donde una tarea de fondo (`--fondo`) espera a otro momento. */
+export const FONDO_CARGA = 0.7;
+export const FONDO_PRESION = 20;
+export const FONDO_CPU = 50;
+
+/** El % de CPU ocupada mientras pasa `ms` (sirve en cualquier sistema). */
+export async function cpuOcupada(ms = 1000, tomar: () => { times: { idle: number; user: number; nice: number; sys: number; irq: number } }[] = os.cpus): Promise<number> {
+  const suma = () => tomar().reduce((a, c) => ({ idle: a.idle + c.times.idle, todo: a.todo + c.times.idle + c.times.user + c.times.nice + c.times.sys + c.times.irq }), { idle: 0, todo: 0 });
+  const a = suma();
+  await new Promise((r) => setTimeout(r, ms));
+  const b = suma();
+  const todo = b.todo - a.todo;
+  return todo > 0 ? 100 * (1 - (b.idle - a.idle) / todo) : 0;
+}
+
+/** ¿La PC está ocupada en otra cosa? Para las limpiezas que corren solas. En Linux, por la carga y la presión; donde no están (Windows), por la CPU de ahora. */
+export async function pcCargada(pa: Pick<Pa, "env" | "plat">, o: { nucleos?: number; cpu?: () => Promise<number> } = {}): Promise<boolean> {
+  const m = medirCarga(pa, o.nucleos);
+  if (m.porNucleo === null && m.presion === null) return (await (o.cpu ?? cpuOcupada)()) > FONDO_CPU;
+  return (m.porNucleo ?? 0) > FONDO_CARGA || (m.presion ?? 0) > FONDO_PRESION;
+}

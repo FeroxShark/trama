@@ -153,6 +153,16 @@ export function bajarPrioridad(pid: number, env: Env, o: { leer?: (pid: number) 
   }
 }
 
+/** Este proceso (y lo que lance) pasa a la prioridad más baja de CPU y, en Linux, de disco: una limpieza que corre sola no se nota. Nunca tira. */
+export function irAlFondo(env: Env, plat: NodeJS.Platform | string): void {
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_LOW);
+  } catch {
+    /* sin permiso: corre como está */
+  }
+  if (plat === "linux") correrSync("ionice", ["-c", "3", "-p", String(process.pid)], env);
+}
+
 function correrSync(cmd: string, args: string[], env: Env): ResultadoComando {
   try {
     const r = spawnSync(cmd, args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 10_000, windowsHide: true });

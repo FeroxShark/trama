@@ -4,10 +4,11 @@
 // mensajes no se guarda ni sale de este módulo, salvo el último paso de la conversación principal (`ultimo`: una
 // herramienta con lo que hizo, o que pensaba o escribía; nunca el texto). Sin Electron: lo prueba
 // `tests/transcripts.test.ts`, y es lo que después indexa el registro histórico.
-import { lstat, open, readdir, stat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 import { detalleHace, type Hace } from "./lider-arma.ts";
 import { silencio } from "./log.ts";
+import { abrirTranscript, estadoTranscript } from "./transcript-zst.ts";
 import { usoVigente } from "./uso-contexto.ts";
 
 /** Los tokens de un modelo, por clase. Todo exacto: es la suma del `usage` de cada mensaje. */
@@ -104,7 +105,7 @@ export class Lector {
   async leer(): Promise<boolean> {
     let tam: number;
     try {
-      tam = (await stat(this.ruta)).size;
+      tam = (await estadoTranscript(this.ruta)).size;
     } catch {
       return false;
     }
@@ -114,7 +115,7 @@ export class Lector {
     let cambio = false;
     let fd;
     try {
-      fd = await open(this.ruta, "r");
+      fd = await abrirTranscript(this.ruta);
     } catch {
       return false;
     }

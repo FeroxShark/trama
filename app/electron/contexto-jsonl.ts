@@ -2,7 +2,7 @@
 // resto que quedó a medias) y en cada pedido lee sólo lo que el archivo sumó desde entonces. Si se achicó o cambió de inodo (lo
 // reescribieron), empieza de cero. Los pedidos de un mismo archivo van en fila: dos lecturas a la vez no duplican líneas. Lo prueba
 // `tests/contexto-jsonl.test.ts`.
-import { open, stat } from "node:fs/promises";
+import { abrirTranscript, estadoTranscript } from "./transcript-zst.ts";
 
 type Lectura = { pos: number; ino: number; completas: string[]; resto: Buffer; tam: number; mtime: number };
 
@@ -24,7 +24,7 @@ async function leerNuevo(ruta: string, st: { size: number; ino: number; mtimeMs:
   let l = leidos.get(ruta);
   if (!l || st.size < l.pos || (l.ino && st.ino && l.ino !== st.ino)) l = { pos: 0, ino: st.ino, completas: [], resto: Buffer.alloc(0), tam: 0, mtime: 0 };
   if (st.size > l.pos) {
-    const fh = await open(ruta, "r");
+    const fh = await abrirTranscript(ruta);
     try {
       const buf = Buffer.alloc(st.size - l.pos);
       const { bytesRead } = await fh.read(buf, 0, buf.length, l.pos);
@@ -48,7 +48,7 @@ async function leerNuevo(ruta: string, st: { size: number; ino: number; mtimeMs:
 }
 
 async function leerUno(ruta: string): Promise<Transcript | null> {
-  const st = await stat(ruta).catch(() => null);
+  const st = await estadoTranscript(ruta).catch(() => null);
   if (!st) {
     leidos.delete(ruta);
     return null;

@@ -4,13 +4,14 @@
 // A propósito distinto del bash congelado: el JSON va sin sangría y con un tope total de caracteres (`TOPE_HILO`, o `--tope N`,
 // o `PA_HILO_TOPE`; 0 = sin tope). Si no entra, se quedan los mensajes más nuevos y el JSON trae `recortado` con cómo pedir el resto.
 // La ventana (electron/pa.ts, paneles.ts) pasa `--tope 0`: pagina ella y no puede perder mensajes.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { leerCampo, proyectoDeId } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
 import { leerLineaSid } from "./hilo-sid.ts";
 import { comoString, cortar, ruta, transcriptDe, type J } from "./hilos.ts";
 import { contextoDeThread } from "../../codex-rollout.ts";
+import { leerTranscriptSync } from "../../transcript-zst.ts";
 import { mensajesDeStream } from "./hilo-stream.ts";
 
 // El uso no nombra --tope: es del TS y el texto tiene que seguir igual al del bash congelado (paridad).
@@ -170,7 +171,7 @@ export function cmdHilo(pa: Pa, args: string[]): number {
   let texto = "";
   if (fuente) {
     try {
-      texto = readFileSync(fuente, "utf8");
+      texto = leerTranscriptSync(fuente).toString("utf8");
     } catch {
       texto = "";
     }

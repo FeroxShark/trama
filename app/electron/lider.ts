@@ -109,6 +109,7 @@ import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { log, silencio } from "./log.js";
+import { restaurarPorSid } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
 import { temaDe, tituloDeRama, tituloLider } from "./tema.js";
 import { nombresLimpio } from "./chat-limpio.ts";
@@ -3070,8 +3071,11 @@ export async function transcriptDe(sid: string, cwd?: string): Promise<string | 
     const f = path.join(PROYECTOS, d, `${sid}.jsonl`);
     if (await hay(f)) return f;
   }
-  return null;
+  return deWorkerComprimido(sid);
 }
+
+/** Un worker viejo que se abre como líder: su transcript puede estar sólo comprimido, y `claude --resume` necesita el de verdad (transcript-zst.ts). */
+const deWorkerComprimido = (sid: string) => restaurarPorSid(PROYECTOS, sid).catch((e) => (log.escribir("error", "lider", `no pude descomprimir ${sid}: ${e instanceof Error ? e.message : e}`), null));
 
 /** El transcript de un motor en un líder (`null`: ese motor todavía no habló en él). El de Claude vive en `projects/` de su carpeta, o en la que aparezca. */
 export async function transcriptFamilia(sid: string, familia: Familia, cwd?: string): Promise<string | null> {
@@ -3085,7 +3089,7 @@ export async function transcriptFamilia(sid: string, familia: Familia, cwd?: str
     const f = path.join(PROYECTOS, d, `${sid}.jsonl`);
     if (await hay(f)) return f;
   }
-  return null;
+  return deWorkerComprimido(sid);
 }
 
 /** La conversación de un líder que cambió de motor: los transcripts de todos los motores por los que pasó, juntos y con una raya en cada cambio. */

@@ -9,9 +9,9 @@
 // Del razonamiento casi nunca hay texto (el transcript lo trae vacío: "contenido oculto"): sólo que pensó y cuánto; si lo trae, se guarda.
 // Todo lo largo se corta con su marca (`Cortado`: lo que queda, el tamaño original y si se recortó).
 // Sin Electron: lo prueba `tests/pasos.test.ts` con transcripts falsos.
-import { open } from "node:fs/promises";
 import path from "node:path";
 import { silencio } from "./log.ts";
+import { abrirTranscript, type Abierto } from "./transcript-zst.ts";
 import { sumaVacia, totalDe, type Suma } from "./transcripts.ts";
 
 // --- Tipos ---------------------------------------------------------------------
@@ -269,7 +269,7 @@ export class ColaDeLineas {
   async avanzar(ruta: string, linea: (l: string) => void, reiniciar: () => void): Promise<boolean> {
     let f;
     try {
-      f = await open(ruta, "r");
+      f = await abrirTranscript(ruta);
     } catch {
       return false;
     }
@@ -341,7 +341,7 @@ export class ColaDeLineas {
     }
   }
 
-  private async igual(f: Awaited<ReturnType<typeof open>>): Promise<boolean> {
+  private async igual(f: Abierto): Promise<boolean> {
     if (!this.huella.length) return true;
     const b = Buffer.alloc(this.huella.length);
     const { bytesRead } = await f.read(b, 0, b.length, this.bytes - this.huella.length);

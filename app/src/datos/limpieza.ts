@@ -2,12 +2,14 @@
 // lo que se quitaría y quitarlo. Del main o, en bench y capturas, de fixtures.
 import { MODO } from "../modo";
 import { main, mensaje } from "../puente";
-import { CONFIG_LIMPIEZA_DEFAULT, type ConfigLimpieza, type PlanLimpieza } from "../../electron/limpieza-pa";
+import { CONFIG_LIMPIEZA_DEFAULT, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza, type UltimaTarea } from "../../electron/limpieza-pa";
 
-export type { ConfigLimpieza, PlanLimpieza };
+export { CONFIG_LIMPIEZA_DEFAULT };
+export type { ConfigLimpieza, PlanLimpieza, UltimaLimpieza, UltimaTarea };
 
 export interface FuenteLimpieza {
-  config(): Promise<ConfigLimpieza>;
+  /** La config y cómo le fue a la última pasada semanal. */
+  config(): Promise<ConfigLimpieza & { ultima?: UltimaLimpieza }>;
   guardar(cambio: Partial<ConfigLimpieza>): Promise<ConfigLimpieza>;
   /** Lo que se quitaría con esa antigüedad. No toca nada. */
   ver(dias: number): Promise<PlanLimpieza>;
@@ -37,7 +39,8 @@ const planFalso = (dias: number, aplicado: boolean): PlanLimpieza => ({
 let guardadoFalso: ConfigLimpieza = { ...CONFIG_LIMPIEZA_DEFAULT };
 const fija: FuenteLimpieza = {
   async config() {
-    return { ...guardadoFalso };
+    const t = Date.now() - 26 * 3600_000;
+    return { ...guardadoFalso, ultima: { worktrees: { t, n: 5, bytes: 5.4 * GB }, comprimir: { t: t + 90_000, n: 212, bytes: 1.4 * GB } } };
   },
   async guardar(cambio) {
     await espera(100);
@@ -61,7 +64,7 @@ const rechazo = (e: unknown): never => {
 
 const conMain = (m: NonNullable<typeof main>): FuenteLimpieza => ({
   async config() {
-    return (await m.paneles.limpieza().catch(rechazo)) as ConfigLimpieza;
+    return (await m.paneles.limpieza().catch(rechazo)) as ConfigLimpieza & { ultima?: UltimaLimpieza };
   },
   async guardar(cambio) {
     return (await m.paneles.guardarLimpieza(cambio).catch(rechazo)) as ConfigLimpieza;

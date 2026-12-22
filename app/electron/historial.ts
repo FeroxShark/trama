@@ -27,6 +27,7 @@ import {
 } from "./historial-parser.ts";
 import { sumar, type Suma } from "./transcripts.ts";
 import { silencio } from "./log.ts";
+import { abrirTranscript, estadoTranscript, nombresTranscript } from "./transcript-zst.ts";
 
 const VERSION = 1;
 /** Lo que se lee de una vez antes de devolver el turno. */
@@ -188,11 +189,14 @@ async function recorrer(proyectos: string): Promise<Archivo[]> {
   for (const c of carpetas) {
     if (!c.isDirectory()) continue;
     const dir = path.join(proyectos, c.name);
-    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-      if (e.isFile() && e.name.endsWith(".jsonl")) {
-        const sid = e.name.slice(0, -6);
-        if (SID.test(sid)) r.push({ clave: sid, ruta: path.join(dir, e.name), tam: -1, mtimeMs: 0, sid, agente: null });
-      } else if (e.isDirectory() && SID.test(e.name)) {
+    const entradas = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    // Los de workers viejos pueden estar comprimidos: cuentan igual, con el nombre del original.
+    for (const n of nombresTranscript(entradas.filter((e) => e.isFile()).map((e) => e.name))) {
+      const sid = n.slice(0, -6);
+      if (SID.test(sid)) r.push({ clave: sid, ruta: path.join(dir, n), tam: -1, mtimeMs: 0, sid, agente: null });
+    }
+    for (const e of entradas) {
+      if (e.isDirectory() && SID.test(e.name)) {
         const sub = path.join(dir, e.name, "subagents");
         for (const n of await readdir(sub).catch(() => [] as string[])) {
           const agente = n.endsWith(".jsonl") ? n.slice(0, -6) : "";
@@ -205,14 +209,14 @@ async function recorrer(proyectos: string): Promise<Archivo[]> {
   const vivos: Archivo[] = [];
   for (const a of r) {
     try {
-      const fd = await open(a.ruta, "r");
+      const fd = await open(a.ruta, "r").catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? null : Promise.reject(e)));
       try {
-        const st = await fd.stat();
+        const st = fd ? await fd.stat() : await estadoTranscript(a.ruta);
         a.tam = st.size;
         a.mtimeMs = st.mtimeMs;
         vivos.push(a);
       } finally {
-        await fd.close();
+        await fd?.close();
       }
     } catch {
       // Lo borraron entre el listado y ahora.
@@ -227,7 +231,7 @@ async function recorrer(proyectos: string): Promise<Archivo[]> {
 async function leer(ruta: string, s: Sesion, ctx: Contexto, m: Pasada): Promise<void> {
   let fd;
   try {
-    fd = await open(ruta, "r");
+    fd = await abrirTranscript(ruta);
   } catch {
     return;
   }

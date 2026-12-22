@@ -96,6 +96,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "proyectos", nombre: "lmp.titulo", que: "lmp.intro", sin: "limpiar limpieza clean cleanup worktrees puestos ramas branches borrar delete viejas old integradas integrated disco disk espacio space build target node_modules pa" },
   { cat: "proyectos", nombre: "lmp.auto", que: "lmp.autoQue", sin: "limpiar limpieza automatico automatic solo auto clean cleanup worktrees ramas branches apagado prendido off on" },
   { cat: "proyectos", nombre: "lmp.dias", que: null, sin: "dias days antiguedad age viejo old limpiar limpieza clean cleanup worktrees ramas branches" },
+  { cat: "proyectos", nombre: "lmp.comprimir", que: "lmp.comprimirQue", sin: "comprimir compress conversaciones conversations transcripts workers disco disk espacio space" },
 
   { cat: "privado", nombre: "aj.privado.estado", que: "aj.privado.estadoQue", sin: "privado private boveda vault cifrado encrypted carpeta folder estado status abierta open bloqueado locked crear create" },
   { cat: "privado", nombre: "aj.privado.bloqueo", que: "aj.privado.bloqueoQue", sin: "privado private bloqueo lock bloquear inactividad inactivity minutos minutes auto tiempo timeout" },

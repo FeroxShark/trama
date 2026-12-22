@@ -15,6 +15,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { estadoPa, homeDe } from "../rutas.ts";
+import { estadoTranscriptSync, hayTranscriptSync, leerTranscriptSync, nombresTranscript } from "../transcript-zst.ts";
 import { enPath } from "./base/buscar.ts";
 import { git } from "./base/git.ts";
 import { esPrincipal } from "./base/principal.ts";
@@ -138,6 +139,27 @@ function porFechaDesc(archivos: string[]): string[] {
     .filter((x): x is { a: string; t: bigint } => x !== null)
     .sort((x, y) => (x.t === y.t ? (x.a < y.a ? -1 : 1) : x.t > y.t ? -1 : 1))
     .map((x) => x.a);
+}
+
+/** El transcript más nuevo de una carpeta de `projects/`, contando los comprimidos (transcript-zst.ts); "" si no hay. */
+function ultimoTranscript(dir: string): string {
+  let nombres: string[];
+  try {
+    nombres = nombresTranscript(readdirSync(dir).filter((n) => !n.startsWith("."))).sort();
+  } catch {
+    return "";
+  }
+  let mejor = "";
+  let cuando = -Infinity;
+  for (const n of nombres) {
+    try {
+      const t = estadoTranscriptSync(path.join(dir, n)).mtimeMs;
+      if (t > cuando) [mejor, cuando] = [path.join(dir, n), t];
+    } catch {
+      /* se borró en el medio */
+    }
+  }
+  return mejor;
 }
 
 // ------------------------------------------------------------------------------------------------ listar
@@ -386,6 +408,7 @@ export function elegirRunning(pedido: string, x: Contexto): Elegido {
 
 function primeraLineaDe(archivo: string): string {
   try {
+    if (!existsSync(archivo)) return leerTranscriptSync(archivo).subarray(0, 4096).toString("utf8").split("\n")[0]!;
     const fd = openSync(archivo, "r");
     try {
       const b = Buffer.alloc(4096);
@@ -508,14 +531,14 @@ export async function ultimo(args: string[], x: Contexto): Promise<number> {
   const sfile = path.join(x.estado, `${slug}.session`);
   try {
     const sid = readFileSync(sfile, "utf8").replace(/\n+$/, "");
-    if (existsSync(path.join(dir, `${sid}.jsonl`))) tr = path.join(dir, `${sid}.jsonl`);
+    if (hayTranscriptSync(path.join(dir, `${sid}.jsonl`))) tr = path.join(dir, `${sid}.jsonl`);
   } catch {
     /* sin .session */
   }
-  if (!tr) tr = porFechaDesc(archivosCon(dir, ".jsonl"))[0] ?? "";
+  if (!tr) tr = ultimoTranscript(dir);
   // Si el último worker fue de agy, codex, dsh u opencode, su transcript es el stream de pa (no hay jsonl de Claude para él).
   const st = porFechaDesc(archivosCon(path.join(x.estado, slug), ".stream.jsonl"))[0] ?? "";
-  if (st && (!tr || statSync(st, { bigint: true }).mtimeNs > statSync(tr, { bigint: true }).mtimeNs)) tr = st;
+  if (st && (!tr || statSync(st).mtimeMs > estadoTranscriptSync(tr).mtimeMs)) tr = st;
   if (!tr) {
     x.io.err(`no hay transcripts en ${dir}\n`);
     return 1;
@@ -534,7 +557,7 @@ export async function ultimo(args: string[], x: Contexto): Promise<number> {
   }
   x.io.out("\n");
   const fmt = crearFormateador(formatoDe("", primeraLineaDe(tr)) as Formato, x.c, { pensar: x.env.WORKERS_PENSAR === "1" });
-  const texto = readFileSync(tr, "utf8");
+  const texto = leerTranscriptSync(tr).toString("utf8");
   const lineas = texto.split("\n");
   if (lineas[lineas.length - 1] === "") lineas.pop();
   for (const l of lineas) {

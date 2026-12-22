@@ -1,6 +1,7 @@
 // La limpieza de worktrees y ramas viejos de `pa` (`pa --limpiar`, motor/bin/pa y electron/cli/pa/limpiar.ts) vista desde la app:
-// Ajustes > Proyectos muestra qué se quitaría (`--ver --json`), pide confirmación y lo aplica (`--si`); y, si el usuario lo prendió,
-// una pasada automática cada tanto. Node puro: `pa` entra por `correr`, así se prueba con un `pa` falso.
+// Ajustes > Proyectos muestra qué se quitaría (`--ver --json`), pide confirmación y lo aplica (`--si`). Además corre sola una vez por semana, de
+// fondo y sin la PC cargada (`--fondo`): lo mismo que el botón y, aparte, comprimir las conversaciones viejas de los workers (`pa --comprimir`,
+// cli/pa/comprimir.ts). Cada cosa tiene su interruptor y queda anotado cómo le fue. Node puro: `pa` entra por `correr`, así se prueba con uno falso.
 // Lo seguro lo decide `pa` (puestos libres, sin trabajo sin integrar, ramas ya enteras en main); acá sólo se piden los días.
 import { errorT } from "./errores.ts";
 
@@ -8,9 +9,12 @@ export const LIMPIEZA_DIAS_DEFAULT = 7;
 export const LIMPIEZA_DIAS_MIN = 1;
 export const LIMPIEZA_DIAS_MAX = 365;
 
-/** Lo que el usuario deja dicho: si la pasada automática está prendida (por defecto NO) y desde cuántos días de antigüedad. */
-export type ConfigLimpieza = { auto: boolean; dias: number };
-export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: false, dias: LIMPIEZA_DIAS_DEFAULT };
+/**
+ * Lo que el usuario deja dicho: si la pasada semanal limpia worktrees y ramas (`auto`, desde cuántos `dias` de antigüedad) y si comprime las
+ * conversaciones de los workers (`comprimir`). Las dos vienen prendidas (Ferox, 2026-12-21): sólo tocan lo que `pa` ya considera seguro.
+ */
+export type ConfigLimpieza = { auto: boolean; dias: number; comprimir: boolean };
+export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: true, dias: LIMPIEZA_DIAS_DEFAULT, comprimir: true };
 
 export type BuildViejo = { puesto: string; dir: string; bytes: number };
 export type WorktreeViejo = { puesto: string; dias: number; bytes: number };
@@ -35,10 +39,11 @@ export function diasLimpieza(x: unknown): number | null {
 
 /** La config que se guarda a partir de lo que mande la página: lo que no vale se ignora (queda lo que había). */
 export function configLimpieza(actual: ConfigLimpieza, cambio: unknown): ConfigLimpieza {
-  const c = (cambio && typeof cambio === "object" ? cambio : {}) as { auto?: unknown; dias?: unknown };
+  const c = (cambio && typeof cambio === "object" ? cambio : {}) as { auto?: unknown; dias?: unknown; comprimir?: unknown };
   return {
     auto: typeof c.auto === "boolean" ? c.auto : actual.auto,
     dias: diasLimpieza(c.dias) ?? actual.dias,
+    comprimir: typeof c.comprimir === "boolean" ? c.comprimir : actual.comprimir,
   };
 }
 
@@ -89,19 +94,96 @@ export const aplicarLimpieza = (correr: Corrida, dias: unknown) => pedir(correr,
 
 export const hayAlgo = (p: PlanLimpieza) => p.builds.length + p.worktrees.length + p.ramas.length > 0;
 
-/**
- * La pasada automática: sólo si el usuario la prendió. Devuelve lo que se quitó, o `null` si estaba apagada o falló (una pasada
- * que falla no tira la app ni se reintenta enseguida: la próxima es la del turno siguiente).
- */
-export async function pasadaAutomatica(leer: () => Promise<ConfigLimpieza>, correr: Corrida): Promise<PlanLimpieza | null> {
-  const cfg = await leer();
-  if (!cfg.auto) return null;
-  return aplicarLimpieza(correr, cfg.dias).catch(() => null);
+// ---------------------------------------------------------------- la pasada semanal
+
+/** Cómo le fue a una de las dos tareas. `t`: cuándo terminó; `n` y `bytes`: cuántas cosas y cuánto liberó. */
+export type UltimaTarea = {
+  t: number;
+  n: number;
+  bytes: number;
+  /** La PC se cargó en el medio: sigue en la próxima vuelta, sin esperar una semana. */
+  aMedias?: true;
+  /** Falló, con lo que dijo `pa`. Se reintenta al día siguiente. */
+  error?: string;
+};
+export type UltimaLimpieza = { worktrees?: UltimaTarea; comprimir?: UltimaTarea };
+
+export const SEMANA_MS = 7 * 86_400_000;
+const REINTENTO_MS = 86_400_000;
+
+/** ¿Le toca? Nunca corrió, quedó a medias, falló hace un día o terminó hace una semana. Un reloj atrasado (una fecha del futuro) no la frena. */
+export const leToca = (u: UltimaTarea | undefined, ahora: number): boolean => !u || !!u.aMedias || u.t > ahora || ahora - u.t >= (u.error ? REINTENTO_MS : SEMANA_MS);
+
+/** Lo guardado de la última pasada, con los tipos comprobados. */
+export function ultimaDe(texto: string | null): UltimaLimpieza {
+  let j: Record<string, unknown> | null = null;
+  try {
+    j = JSON.parse(texto ?? "") as Record<string, unknown> | null;
+  } catch {
+    /* todavía no hay, o está roto: como si nunca hubiera corrido */
+  }
+  const r: UltimaLimpieza = {};
+  for (const k of ["worktrees", "comprimir"] as const) {
+    const x = j?.[k] as Record<string, unknown> | undefined;
+    if (!x || typeof x !== "object" || num(x.t) === null) continue;
+    r[k] = { t: x.t as number, n: num(x.n) ?? 0, bytes: num(x.bytes) ?? 0, ...(x.aMedias === true ? { aMedias: true as const } : null), ...(txt(x.error) ? { error: x.error as string } : null) };
+  }
+  return r;
 }
 
-/** Cada cuánto se mira si toca limpiar (la primera, a los 3 minutos de abrir la app: no compite con el arranque). */
+/** Lo que dice `pa --comprimir --json`: cuántos comprimió y cuánto liberó. */
+function comprimidoDe(salida: string): { n: number; bytes: number; cortado: boolean } {
+  const j = JSON.parse(salida.trim().split("\n").pop() ?? "") as Record<string, unknown>;
+  if (num(j?.archivos) === null) throw errorT("main.limpiezaSalida");
+  return { n: j.archivos as number, bytes: Math.max(0, (num(j.antes) ?? 0) - (num(j.despues) ?? 0)), cortado: j.cortado === "carga" };
+}
+function limpiadoDe(salida: string): { n: number; bytes: number; cortado: boolean } {
+  const p = planDe(salida);
+  const cortado = (JSON.parse(salida.trim().split("\n").pop() ?? "") as { cortado?: unknown }).cortado === "carga";
+  return { n: p.builds.length + p.worktrees.length + p.ramas.length, bytes: p.bytes, cortado };
+}
+
+/**
+ * Una vuelta del reloj: corre cada tarea prendida a la que le toque, de a una, y anota cómo le fue. Con la PC cargada `pa` no hace nada y se
+ * vuelve a probar en la próxima vuelta. Nunca rechaza por una tarea que falla.
+ */
+export async function pasadaSemanal(d: {
+  config: () => Promise<ConfigLimpieza>;
+  correr: Corrida;
+  leer: () => Promise<string | null>;
+  guardar: (texto: string) => Promise<void>;
+  ahora?: () => number;
+}): Promise<UltimaLimpieza> {
+  const ahora = d.ahora ?? Date.now;
+  const cfg = await d.config();
+  let u = ultimaDe(await d.leer());
+  const tarea = async (k: keyof UltimaLimpieza, prendida: boolean, args: string[], leer: typeof limpiadoDe) => {
+    const antes = u[k];
+    if (!prendida || !leToca(antes, ahora())) return;
+    let queda: UltimaTarea;
+    try {
+      const r = await d.correr(args);
+      if (r.rc !== 0) throw new Error(r.dijo || `pa ${args[0]}: salió ${r.rc}`);
+      const x = leer(r.out);
+      if (x.cortado && !x.n) return; // no llegó a hacer nada
+      const suma = antes?.aMedias ? antes : { n: 0, bytes: 0 };
+      queda = { t: ahora(), n: suma.n + x.n, bytes: suma.bytes + x.bytes, ...(x.cortado ? { aMedias: true as const } : null) };
+    } catch (e) {
+      queda = { t: ahora(), n: 0, bytes: 0, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+    }
+    u = { ...u, [k]: queda };
+    await d.guardar(JSON.stringify(u));
+  };
+  await tarea("worktrees", cfg.auto, [...argvLimpieza("aplicar", cfg.dias), "--fondo"], limpiadoDe);
+  await tarea("comprimir", cfg.comprimir, ["--comprimir", "--si", "--json", "--fondo"], comprimidoDe);
+  return u;
+}
+
+/** Cada cuánto se mira si toca (la primera, a los 3 minutos de abrir la app: no compite con el arranque). */
 export const PRIMERA_PASADA_MS = 3 * 60_000;
-export const CADA_PASADA_MS = 6 * 3600_000;
+export const CADA_PASADA_MS = 3600_000;
+/** Lo más que puede tardar una tarea de fondo: va con la prioridad más baja y puede haber mucho acumulado. */
+export const TOPE_FONDO_MS = 2 * 3600_000;
 
 /** Arma el reloj de la pasada automática. Devuelve cómo pararlo. `pasada` es lo que se corre cada vez (ya mira si está prendida). */
 export function programarPasadas(pasada: () => Promise<unknown>, o: { primera?: number; cada?: number } = {}): () => void {

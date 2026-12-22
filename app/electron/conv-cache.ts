@@ -2,10 +2,8 @@
 // recuerda el estado armado y hasta qué byte se leyó, y cada vez se lee sólo la cola que creció (como
 // `temaDe`, electron/tema.ts). Si el archivo se achicó, cambió de inodo o ya no empieza igual (compactación,
 // rotación, reescritura), se relee entero una vez.
-import { open } from "node:fs/promises";
 import { avanzarConv, convNueva, type EstadoConv } from "./lider-arma.ts";
-
-type Archivo = Awaited<ReturnType<typeof open>>;
+import { abrirTranscript, type Abierto as Archivo } from "./transcript-zst.ts";
 
 /** Más de esto por lectura: un transcript enorme se lee de a pedazos, sin cargarlo entero. */
 const PEDAZO = 1 << 22;
@@ -44,7 +42,7 @@ export function olvidarConv(sid?: string) {
 async function avanzar(sid: string, archivo: string): Promise<EstadoConv> {
   let f: Archivo;
   try {
-    f = await open(archivo, "r");
+    f = await abrirTranscript(archivo);
   } catch {
     entradas.delete(sid);
     return convNueva();

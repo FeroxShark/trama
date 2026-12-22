@@ -8,6 +8,7 @@
 //    nunca -D) y no están checkouteadas en ningún worktree. Una rama con commits sin integrar no se toca jamás.
 // Y dos clases de restos de corridas, de más de 1 día (fijo, no depende de --dias): un `.running` sin proceso vivo y una corrida `--async` que murió
 // en cola o antes de arrancar (lo que `pa --estado` lista como HUÉRFANO y MURIÓ EN COLA). Se cierran como `pa --parar` / `pa --archivar`; no se borra ningún `.log`.
+// `--fondo` (la pasada sola de la app): prioridad mínima, y con la PC cargada no hace nada (`cortado: "carga"` en el JSON).
 // Sin --si es sólo ver (--ver es lo mismo, explícito). --json deja el plan (o lo hecho) en una línea para la app.
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -15,9 +16,11 @@ import { borrarSinSeguir, esLink } from "../base/enlaces.ts";
 import { git } from "../base/git.ts";
 import { tomar } from "../base/lock.ts";
 import { corridasSinPuesto } from "./async.ts";
+import { pcCargada } from "./carga.ts";
 import { anotarFin, esArchivo, esCarpeta, hiloPoner, leerCampo, listar, masViejoQue, runningVivo } from "./corridas.ts";
 import { v, type Pa } from "./entorno.ts";
 import { cerrarRunningMuerto } from "./matar.ts";
+import { irAlFondo } from "./prioridad.ts";
 import { isoSegundos } from "./ramas.ts";
 import { dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
 
@@ -175,8 +178,9 @@ function nacimientoDeRama(rama: string): number | null {
 }
 
 /** Los argumentos de `--limpiar`: `{ aplicar, dias, json }` o el mensaje de error. */
-function leerArgs(pa: Pa, args: string[]): { aplicar: boolean; dias: number; diasTxt: string; json: boolean } | string {
+function leerArgs(pa: Pa, args: string[]): { aplicar: boolean; dias: number; diasTxt: string; json: boolean; fondo: boolean } | string {
   let aplicar = false;
+  let fondo = false;
   let ver = false;
   let json = false;
   let diasTxt = v(pa.env, "PA_LIMPIAR_DIAS", "7");
@@ -186,16 +190,17 @@ function leerArgs(pa: Pa, args: string[]): { aplicar: boolean; dias: number; dia
     if (a === "--si") aplicar = true;
     else if (a === "--ver") ver = true;
     else if (a === "--json") json = true;
+    else if (a === "--fondo") fondo = true;
     else if (a === "--dias") {
       diasTxt = args[++i] ?? "";
       if (!/^[1-9][0-9]*$/.test(diasTxt)) return "pa --limpiar: --dias necesita un número entero mayor que 0.";
     } else return `pa --limpiar: no entiendo '${a}'. Uso: pa --limpiar [--ver|--si] [--dias N] [--json]`;
   }
   if (aplicar && ver) return "pa --limpiar: --ver y --si no van juntos.";
-  return { aplicar, dias: Number(diasTxt), diasTxt, json };
+  return { aplicar, dias: Number(diasTxt), diasTxt, json, fondo };
 }
 
-export async function cmdLimpiar(pa: Pa, args: string[]): Promise<number> {
+export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => Promise<boolean> } = {}): Promise<number> {
   const { io } = pa;
   const o = leerArgs(pa, args);
   if (typeof o === "string") {
@@ -203,6 +208,14 @@ export async function cmdLimpiar(pa: Pa, args: string[]): Promise<number> {
     return 2;
   }
   const { aplicar, dias, diasTxt, json } = o;
+  if (o.fondo) {
+    irAlFondo(pa.env, pa.plat);
+    if (await (dep.cargada ?? (() => pcCargada(pa)))()) {
+      const vacio = { dias, aplicado: false, enUso: [], builds: [], worktrees: [], ramas: [], bytes: 0, huerfanos: [], muertas: [], cortado: "carga" };
+      io.out(json ? `${JSON.stringify(vacio)}\n` : "pa --limpiar: la PC está cargada: no arranqué. Sigue la próxima.\n");
+      return 0;
+    }
+  }
   const ahoraS = Date.now() / 1000;
   const dec = (s: string) => {
     if (!json) io.out(s);
