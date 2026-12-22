@@ -21,6 +21,7 @@ import {
   type ConfigLimpieza,
   type Corrida,
 } from "../electron/limpieza-pa.ts";
+import { cambiarIdioma } from "../src/i18n/index.ts";
 import { cuantas, DIAS_OFRECIDOS, tamano, textoUltima } from "../src/paneles/limpieza-vista.ts";
 
 const JSON_PA = JSON.stringify({
@@ -163,6 +164,7 @@ test("limpieza: lo anotado roto o de otra forma es como si nunca hubiera corrido
 });
 
 test("limpieza: la última pasada se dice con palabras", () => {
+  cambiarIdioma("es");
   const u = { t: Date.now(), n: 5, bytes: 3 * 1024 ** 3 };
   assert.match(textoUltima(undefined, "lmp.nCosas"), /Todavía no corrió/);
   assert.match(textoUltima(u, "lmp.nCosas"), /cosas quitadas: 5, 3 GB liberados/);

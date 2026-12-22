@@ -11,7 +11,7 @@ export const LIMPIEZA_DIAS_MAX = 365;
 
 /**
  * Lo que el usuario deja dicho: si la pasada semanal limpia worktrees y ramas (`auto`, desde cuántos `dias` de antigüedad) y si comprime las
- * conversaciones de los workers (`comprimir`). Las dos vienen prendidas (Ferox, 2026-12-21): sólo tocan lo que `pa` ya considera seguro.
+ * conversaciones de los workers (`comprimir`). Las dos vienen prendidas: sólo tocan lo que `pa` ya considera seguro.
  */
 export type ConfigLimpieza = { auto: boolean; dias: number; comprimir: boolean };
 export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: true, dias: LIMPIEZA_DIAS_DEFAULT, comprimir: true };
