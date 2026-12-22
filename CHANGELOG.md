@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.85
 
 - **Compactar un chat:** el resumen conserva los workers en curso, las ramas sin integrar y lo que no hay que hacer, y al volver el líder arranca con «Retomo X, falta Y».
 - **Copiar una respuesta** ya no se lleva la nota de compactar.
