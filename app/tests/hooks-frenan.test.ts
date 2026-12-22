@@ -7,12 +7,15 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { conReintentoSync } from "../electron/cli/base/archivo.ts";
 import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
 import { POSIX } from "./plataforma.ts";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 const casa = mkdtempSync(path.join(tmpdir(), "trama-frenan-"));
-after(() => rmSync(casa, { recursive: true, force: true }));
+// En Windows la carpeta queda tomada (EBUSY) mientras duerme la guardia de `colgada`, que corre parada ahí: el corte mata al cmd.exe y no a su node.
+// El `maxRetries` de rmSync no alcanza: en Node 22 no reintenta si lo tomado es la carpeta misma.
+after(() => conReintentoSync(() => rmSync(casa, { recursive: true, force: true }), 15_000));
 
 const env: NodeJS.ProcessEnv = {};
 for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|CLAUDE|HILOS|XDG_|CODEX)/.test(k)) env[k] = v;

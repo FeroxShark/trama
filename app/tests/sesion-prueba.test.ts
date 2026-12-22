@@ -11,7 +11,7 @@ import { argsSinPantalla, esRunReal, PORTALES_TAPADOS, sinSesionReal, taparPorta
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const GUARDIA = path.join(raiz, "..", "motor", "scripts", "guardia_pruebas.py");
-const linux = { skip: process.platform !== "linux" };
+const linux = { skip: process.platform !== "linux" && "sólo Linux: en el resto no hay /run/user, D-Bus de sesión ni portales que tapar" };
 /** Un entorno como el de la sesión, inventado. */
 const SESION = {
   WAYLAND_DISPLAY: "wayland-1", WAYLAND_SOCKET: "3", DISPLAY: ":1", SWAYSOCK: "/x", HYPRLAND_INSTANCE_SIGNATURE: "abc", PIPEWIRE_REMOTE: "p", PULSE_SERVER: "s",
@@ -51,7 +51,7 @@ test("la regla ve una ventana abierta por afuera", () => {
   assert.equal(mal('import { lanzarElectron } from "./electron-aislado.mjs";\nlanzarElectron([raiz], { env });'), "");
 });
 
-test("sinSesionReal: sin pantalla, compositor, D-Bus ni audio; un XDG_RUNTIME_DIR propio se respeta", () => {
+test("sinSesionReal: sin pantalla, compositor, D-Bus ni audio; un XDG_RUNTIME_DIR propio se respeta", linux, () => {
   const e = sinSesionReal({ ...SESION, PATH: "/bin" }, "/tmp/propio", 4321);
   assert.deepEqual(e, { PATH: "/bin", XDG_RUNTIME_DIR: "/tmp/propio", DBUS_SESSION_BUS_ADDRESS: "unix:path=/tmp/propio/sin-bus" });
   assert.equal(sinSesionReal({}, "/tmp/propio", 4321).XDG_RUNTIME_DIR, "/tmp/propio", "sin la variable todos caen en la real");

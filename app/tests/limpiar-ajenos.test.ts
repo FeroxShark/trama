@@ -6,12 +6,18 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { entornoGit } from "../electron/cli/base/git.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
 
 const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-limpiar-ajenos-")));
 after(() => rmSync(raiz, { recursive: true, force: true }));
-const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8", windowsHide: true }).trim();
+// El git de la persona convierte los finales de línea (lo que trae puesto Git para Windows). `pa` lo apaga en todos los suyos, y con esos arma los
+// puestos: la prueba los arma igual (`entornoGit`). Con el git de la persona quedarían en CRLF, y para `pa` serían archivos modificados.
+const GIT_DE_LA_PERSONA = path.join(raiz, "gitconfig");
+writeFileSync(GIT_DE_LA_PERSONA, "[core]\n\tautocrlf = true\n");
+const git = (cwd: string, ...a: string[]) =>
+  execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8", env: entornoGit({ ...process.env, GIT_CONFIG_GLOBAL: GIT_DE_LA_PERSONA }), windowsHide: true }).trim();
 
 let n = 0;
 /** Un repo con un worktree viejo de `pa` por cada `caso` (puestos 2, 3…), que arma lo que tiene adentro. */
@@ -26,7 +32,7 @@ function escenario(casos: ((wt: string, repo: string) => void)[]) {
   git(repo, "commit", "-qm", "semilla");
   writeFileSync(path.join(repo, ".env"), "PUERTO=1\n");
   mkdirSync(path.join(repo, "node_modules"));
-  const env = { HOME: base, USERPROFILE: base, PATH: process.env.PATH, PA_STATE: path.join(base, "pa"), PA_JEFE: "", PA_JEFE_ID: "" };
+  const env = { HOME: base, USERPROFILE: base, PATH: process.env.PATH, GIT_CONFIG_GLOBAL: GIT_DE_LA_PERSONA, PA_STATE: path.join(base, "pa"), PA_JEFE: "", PA_JEFE_ID: "" };
   let o = "";
   const pa = prologo([], env, { out: (s) => (o += s), err: (s) => (o += s) });
   const wts = casos.map((armar, i) => {
