@@ -2,11 +2,13 @@
 // la notificación de escritorio (una por líder y por turno, sólo con la ventana sin el foco) y apagar el estado cuando el usuario
 // ya tiene esa conversación a la vista. Sin timers: se mueve sólo cuando llega la lista de líderes o cambia el foco.
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { SID_REPASO } from "../aviso-repaso";
 import { suscribirAvisos, terminadosSinVer } from "../avisos-worker";
 import type { Lider } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { esperan, porAvisar, avisarEspera } from "../espera";
 import { t } from "../i18n";
+import { pedirItem } from "../paneles/tablero-abrir";
 
 const TITULO = typeof document === "undefined" ? "trama" : document.title || "trama";
 
@@ -57,5 +59,6 @@ export function useEspera(lideres: readonly Lider[], sid: string | null) {
 
 /** Lo que pasa al tocar la notificación: lo conecta la barra con su `abrirLider`. */
 export function useAlAbrirEspera(abrir: (sid: string) => void) {
-  useEffect(() => fuente.alAbrirEspera(abrir), [abrir]);
+  // El aviso de ideas para repasar usa la misma notificación, pero abre el tablero.
+  useEffect(() => fuente.alAbrirEspera((sid) => (sid === SID_REPASO ? pedirItem({ pestana: "repasar" }) : abrir(sid))), [abrir]);
 }

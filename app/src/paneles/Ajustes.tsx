@@ -45,6 +45,7 @@ import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioS
 import { alCambiarAvisarEspera, avisarEspera, cambiarAvisarEspera } from "../espera";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "../hilo/cache-eleccion";
 import { esPrefCache } from "../../electron/cache-pregunta";
+import { alCambiarAvisarRepaso, avisarRepaso, cambiarAvisarRepaso } from "../aviso-repaso";
 import { alCambiarAvisarWorkers, alCambiarAvisoLider, avisarWorkers, avisoLider, cambiarAvisarWorkers, cambiarAvisoLider, type ModoAvisoLider } from "../avisos-worker";
 import { alCambiarTerminalAgentes, cambiarTerminalAgentes, esWindowsTerminal, terminalAgentes } from "../terminal-agentes";
 import { mensaje } from "../puente";
@@ -227,6 +228,7 @@ export function Ajustes() {
   const tiernos = useTiernos();
   const avisar = useSyncExternalStore(alCambiarAvisarEspera, avisarEspera);
   const avisarW = useSyncExternalStore(alCambiarAvisarWorkers, avisarWorkers);
+  const avisarR = useSyncExternalStore(alCambiarAvisarRepaso, avisarRepaso);
   const modoLider = useSyncExternalStore(alCambiarAvisoLider, avisoLider);
   const cacheVencida = useSyncExternalStore(alCambiarCacheEleccion, cacheEleccion);
   const termAgentes = useSyncExternalStore(alCambiarTerminalAgentes, terminalAgentes);
@@ -312,6 +314,20 @@ export function Ajustes() {
             valor={modoLider}
             alElegir={elegirAvisoLider}
             reserva={[...enOtros("ajustes.avisoLiderTanda"), ...enOtros("ajustes.avisoLiderWorker")]}
+          />
+        </div>
+      </Dato>
+      <Dato nombre="ajustes.avisarRepaso" que="ajustes.avisarRepasoQue" icono={<IcAviso {...ICONO} />}>
+        <div className="pn-sel">
+          <Selector
+            etiqueta={t("ajustes.avisarRepaso")}
+            opciones={[
+              { id: "si", nombre: t("ajustes.tiernosSi"), desc: "" },
+              { id: "no", nombre: t("ajustes.tiernosNo"), desc: "" },
+            ]}
+            valor={avisarR ? "si" : "no"}
+            alElegir={(id) => cambiarAvisarRepaso(id === "si")}
+            reserva={[...enOtros("ajustes.tiernosSi"), ...enOtros("ajustes.tiernosNo")]}
           />
         </div>
       </Dato>

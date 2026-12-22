@@ -135,6 +135,7 @@ import { accionesCarpeta, accionesLider, accionesWorker, type LugarMenu, type Op
 import { Menu, Renombre, type ItemMenu } from "./Menu";
 import { armarTips, cancelarToqueLargo } from "./tooltip";
 import { useAvisosWorkers } from "./useAvisosWorkers";
+import { useAvisoRepaso } from "./useAvisoRepaso";
 import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
 import { calientesDe, entradasCalientes, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
@@ -2115,6 +2116,7 @@ export function Barra() {
   useEspera(lideresVistos, sidActivo);
   useAlAbrirEspera(abrirLider);
   useAvisosWorkers();
+  useAvisoRepaso();
 
   const carpetaActiva = liderActivo
     ? liderActivo.proyecto

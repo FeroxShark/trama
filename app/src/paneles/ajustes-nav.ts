@@ -122,6 +122,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "general", nombre: "ajustes.sinContestarPanel", que: "ajustes.sinContestarPanelQue", sin: "direccion address url panel celular phone servidor server sin contestar unanswered" },
   { cat: "general", nombre: "ajustes.avisarWorkers", que: "ajustes.avisarWorkersQue", sin: "notificacion notification aviso worker falla fallo cupo cuota quota terminaron tanda celular phone escritorio desktop alerta" },
   { cat: "general", nombre: "ajustes.avisoLider", que: "ajustes.avisoLiderQue", sin: "notificacion aviso lider worker tanda terminar falla cada uno todos lanzo leader" },
+  { cat: "general", nombre: "ajustes.avisarRepaso", que: "ajustes.avisarRepasoQue", sin: "notificacion notification aviso tablero board ideas viejas old repasar review semana week recordatorio reminder" },
   { cat: "general", nombre: "ajustes.cacheVencida", que: "ajustes.cacheVencidaQue", sin: "cache vencida expired resumen summary relevo sesion session contexto context tokens cuota quota preguntar ask recordar remember" },
   { cat: "general", nombre: "ajustes.compactar", que: "ajustes.compactarQue", sin: "compactacion compaction contexto context autocompact ventana window tokens" },
   { cat: "general", nombre: "ajustes.atajos", que: "ajustes.atajosQue", sin: "teclado keyboard shortcuts hotkeys teclas atajos" },
