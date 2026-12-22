@@ -80,6 +80,80 @@
   background: var(--sup-3);
 }
 
+/* «Ya estaba anotado», debajo del alta. */
+.tb-ya {
+  display: flex;
+  min-height: 2.25rem;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1) 0 var(--esp-3);
+  border-radius: var(--r-sm);
+  background: var(--sup-2);
+  color: var(--txt-1);
+  font-size: var(--letra-4);
+}
+.tb-ya > svg {
+  flex: none;
+  color: var(--tinta-acento);
+}
+.tb-ya-t {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-ya-t b {
+  font-weight: 600;
+}
+.tb-ya-t span {
+  color: var(--txt-3);
+}
+.tb-ya button {
+  height: 1.875rem;
+  flex: none;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.tb-ya .tb-ya-abrir {
+  padding: 0 var(--esp-3);
+  color: var(--tinta-acento);
+  font-weight: 600;
+}
+.tb-ya .tb-ya-x {
+  display: grid;
+  width: 1.875rem;
+  place-items: center;
+}
+.tb-ya button:hover {
+  background: var(--capa-track);
+}
+.tb-ya button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+@media (max-width: 35rem), (pointer: coarse) {
+  .tb-ya button {
+    height: 2.75rem;
+  }
+  .tb-ya .tb-ya-x {
+    width: 2.75rem;
+  }
+  /* En el celular el título va abajo y entero: en un renglón no entra casi nada. */
+  .tb-ya-t {
+    padding-block: var(--esp-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tb-ya-t :is(b, span) {
+    display: block;
+  }
+}
+
 .tb-cuerpo {
   display: flex;
   min-height: 0;

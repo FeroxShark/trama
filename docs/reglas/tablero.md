@@ -11,6 +11,21 @@ anterior de Trama; lo demás entra sólo si el usuario lo marca o elige un plazo
 Deshacer reabre la última tanda con `mover --columna=<la de antes>` (se guarda en `localStorage`, caduca al día). Mientras corre, la lista del diálogo queda fija: cada cierre
 relee el tablero. Lo cubre `scripts/prueba-tablero.mjs` (tablero temporal) y `tests/tablero-limpiar.test.ts`.
 
+## «Repasar»: las ideas viejas, de a toques
+
+- **Qué entra y qué hace cada botón (`app/src/datos/tablero-repaso.ts`, puro):** las de la columna `ideas` con más de 30 días sin tocar (`tocado`, no `creado`) y no pospuestas, la más vieja primero. Las parecidas
+del mismo proyecto (`sonParecidas` de `electron/tablero-parecido.ts`, siempre contra la primera del grupo, nunca en cadena) se contestan de una vez, o por separado si la persona lo pide. «Sí» = `mover` a `sigue`,
+«No» = `tirar`, «Después» = `posponer +30d`: los canales de siempre, sin canal nuevo ni cambio en `windows/`. Nada se borra.
+- **Deshacer:** la fila sale en el toque y el CLI escribe atrás, de a una y en orden (`crearRepaso`); lo que falla vuelve a la lista con el motivo. El CLI marca `tocado` en cada escritura, así que una idea devuelta
+parecería recién tocada: `vueltas` (en `localStorage`, `trama:tablero:repaso`) recuerda desde cuándo estaba quieta y vale mientras nadie la vuelva a tocar. Lo tirado del último mes llega en `tirado`
+(`leerTablero` pide `hecho,tirado` en una sola corrida; a lo sumo 100) y se recupera desde «Tiradas»; no se listan pruebas, preguntas con botones ni claves `pa:`.
+- **La vista (`app/src/paneles/Repasar.tsx`, pestaña de `TableroNuevo`):** sin animaciones; un segundo toque a menos de 250 ms no contesta la fila que subió. Con el foco en el panel, ↑ ↓ (o J K) mueven la fila marcada y
+S N D Z contestan y deshacen; se escuchan en captura porque la barra usa las mismas flechas en `window`. Botones de 2.75 rem en el celular. Captura `tablero-nuevo-repasar` (`HILOS_VARIANTE=tiradas|vacio|deshacer`).
+- **El aviso (`app/src/aviso-repaso.ts`, `barra/useAvisoRepaso.ts`):** una notificación de escritorio por semana como mucho y sólo con más de 10; la manda la ventana (no el celular) por `espera:notificar` con el id
+`tablero:repasar`, que al tocarla abre la pestaña. Se apaga en Ajustes > General; el interruptor y la fecha del último viven en `localStorage`.
+- **El alta rápida:** `tablero:agregar` devuelve `{ id, ya }` (`leerAlta`, `electron/tablero.ts`, lee el aviso que da el CLI por stderr: si cambia ese texto, cambia también ahí). Con `ya`, el tablero dice que ya estaba y lo abre de un toque.
+- Lo cubren `tests/tablero-repaso.test.ts`, `tests/aviso-repaso.test.ts`, `tests/tablero-repetidas.test.ts` y, en pantalla, `scripts/prueba-repasar.mjs` (con `ITEMS=<copia de items.jsonl>` corre sobre una copia de un tablero de verdad).
+
 ## «Te dejé esto en el tablero»
 
 - **«Te dejé esto en el tablero» (`app/src/hilo/tablero-dejado.ts`, `DejadoTablero.tsx`):** el chat de un líder muestra una tarjeta discreta (sin toast ni sonido, sin mover el scroll) cuando

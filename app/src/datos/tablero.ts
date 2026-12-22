@@ -270,6 +270,16 @@ export function nombres(t: Tablero): string[] {
   return [...s].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
+/** Lo que ya estaba cuando se quiso anotar de nuevo: su id (con el prefijo de su máquina) y si ya estaba hecho. */
+export type YaEstaba = { id: ItemId; hecho: boolean };
+
+/** Lo que contestó el alta (`Alta`, electron/tablero.ts): `null` si anotó algo nuevo, o si el motor de la otra máquina es viejo y no lo dice. */
+export function yaEstaba(r: unknown, maquina?: string): YaEstaba | null {
+  const o = r as { id?: unknown; ya?: unknown } | null;
+  if (!o || typeof o !== "object" || !Number.isInteger(o.id) || (o.ya !== "abierto" && o.ya !== "hecho")) return null;
+  return { id: maquina ? `${maquina}:${o.id}` : (o.id as number), hecho: o.ya === "hecho" };
+}
+
 // --- Proyectos ---------------------------------------------------------------------
 
 export type FilaProyecto = Proyecto & {

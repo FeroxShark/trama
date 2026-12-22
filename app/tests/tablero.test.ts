@@ -365,8 +365,8 @@ test("agregar, mover, cerrar, reabrir, posponer y tirar: lo hace el CLI y la app
   assert.ok(cli.VISTA.startsWith(TMP), "la vista es la del tablero temporal");
 
   // Alta rápida: cae en bandeja, con el origen de la app; un título que empieza con "-" no pasa por flag.
-  const uno = await cli.agregar("Probar el tablero desde Trama", null);
-  const dos = await cli.agregar("--columna=hecho no es una opción", "atlas");
+  const { id: uno } = await cli.agregar("Probar el tablero desde Trama", null);
+  const { id: dos } = await cli.agregar("--columna=hecho no es una opción", "atlas");
   assert.equal(uno, 1);
   assert.equal(dos, 2);
   let disco = enDisco();
@@ -417,7 +417,7 @@ test("agregar, mover, cerrar, reabrir, posponer y tirar: lo hace el CLI y la app
 });
 
 test("despostergar: un pospuesto sale en la lista con su día y `ya` lo trae de vuelta a su columna", { skip: !hayCli }, async () => {
-  const id = (await cli.agregar("Una cosa para más adelante", "atlas")) as number;
+  const id = (await cli.agregar("Una cosa para más adelante", "atlas")).id as number;
   const antes = (await fuenteTablero.leer()).pospuestos;
   await fuenteTablero.mover(id, "sigue");
   await fuenteTablero.posponer(id, "+3d");

@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { main, mensaje } from "../puente";
 import { conDejados, conIdeasViejas, tableroFijo } from "./fixtures-tablero";
 import { tableroReal } from "./fixtures-real";
-import { ErrorTablero, validar, type Abierta, type ItemId, type Tablero } from "./tablero";
+import { ErrorTablero, validar, yaEstaba, type Abierta, type ItemId, type Tablero, type YaEstaba } from "./tablero";
 import type { RespuestaCli } from "../../electron/tablero";
 import { preguntasEsperan } from "../../electron/tablero-cuenta.ts";
 
@@ -27,8 +27,8 @@ export interface FuenteTablero {
   tildar(id: ItemId, numeros: number[], hecho: boolean): Promise<void>;
   /** `tablero mover <id> --hasta <fecha>` (`mañana`, `+3d`, `+1s`, `AAAA-MM-DD`). */
   posponer(id: ItemId, hasta: string): Promise<void>;
-  /** `tablero agregar "<texto>" [--proyecto P]`: a bandeja. */
-  agregar(texto: string, proyecto: string | null, maquina?: string): Promise<void>;
+  /** `tablero agregar "<texto>" [--proyecto P]`: a bandeja. Si eso mismo ya estaba no lo repite, y devuelve cuál es. */
+  agregar(texto: string, proyecto: string | null, maquina?: string): Promise<YaEstaba | null>;
   /** `tablero responder <id> …`: guarda la respuesta en el item (no lo cierra ni lo mueve); `null` la borra. */
   responder(id: ItemId, r: RespuestaCli): Promise<void>;
   /** Cuántos items esperan al usuario sin respuesta (para el número del pie): barato, sin traer el tablero entero. */
@@ -62,7 +62,7 @@ const conMain = (m: NonNullable<typeof main>): FuenteTablero => ({
   tirar: (id) => limpio(m.tablero.tirar(id)),
   tildar: (id, numeros, hecho) => limpio(m.tablero.tildar(id, numeros, hecho)),
   posponer: (id, hasta) => limpio(m.tablero.posponer(id, hasta)),
-  agregar: (texto, proyecto, maquina) => limpio(m.tablero.agregar(texto, proyecto, maquina)).then(() => {}),
+  agregar: (texto, proyecto, maquina) => limpio(m.tablero.agregar(texto, proyecto, maquina)).then((r) => yaEstaba(r, maquina)),
   responder: (id, r) => limpio(m.tablero.responder(id, r)).then(() => {}),
   esperan: () => limpio(m.tablero.esperan()).then((n) => (typeof n === "number" ? n : null)),
 });
@@ -88,7 +88,8 @@ const fija: FuenteTablero = (() => {
     tirar: accion,
     tildar: accion,
     posponer: accion,
-    agregar: accion,
+    // Lo que se anote en una captura «ya estaba»: es la que está arriba de Bandeja.
+    agregar: () => accion().then(() => ({ id: 1, hecho: false })),
     responder: accion,
     // `HILOS_VARIANTE=pie-130`: un número de tres cifras en el pie.
     esperan: async () => (MODO.real ? esperanDe(validar(tableroReal(ahora))) : MODO.variante?.includes("pie-130") ? 130 : conPendientes ? esperanDe(validar(tableroFijo(ahora, true))) : 0),

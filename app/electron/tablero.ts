@@ -44,10 +44,13 @@ const LARGO_TITULO = 500;
 const LARGO_RESPUESTA = 20_000;
 
 /** Corre `tablero` y devuelve su stdout; si falla, rechaza con lo último que dijo por stderr. */
-function correr(args: string[]): Promise<string> {
+const correr = (args: string[]): Promise<string> => correrConAvisos(args).then((r) => r.stdout);
+
+/** Igual, con lo que avisó por stderr. */
+function correrConAvisos(args: string[]): Promise<{ stdout: string; avisos: string }> {
   return new Promise((ok, mal) => {
     lanzarCmd(TABLERO_CMD, args, { env: ENV, maxBuffer: 32 * 1024 * 1024, timeout: TOPE_MS }, (err, stdout, stderr) => {
-      if (!err) return ok(stdout);
+      if (!err) return ok({ stdout, avisos: String(stderr) });
       const dijo = String(stderr).trim().split("\n").filter(Boolean).slice(-2).join(" · ");
       mal(new Error(dijo || `tablero ${args[0]}: ${err.message}`));
     });
@@ -358,10 +361,20 @@ export async function responder(id: unknown, r: unknown): Promise<void> {
   await correr(argvResponder(id, r));
 }
 
-/** `tablero agregar "<texto>" [--proyecto P]`: cae en bandeja; devuelve el id que imprime. */
-export async function agregar(texto: unknown, proyecto: unknown): Promise<number | null> {
-  const n = Number((await correr(argvAgregar(texto, proyecto))).trim().split(/\s+/)[0]);
-  return Number.isInteger(n) ? n : null;
+/** Lo que dejó un alta: el id y, si no creó nada porque eso mismo ya estaba, dónde estaba (abierto o ya hecho). */
+export type Alta = { id: number | null; ya: "abierto" | "hecho" | null };
+
+/** Lo que contestó `tablero agregar`: el id por stdout y, si juntó, el aviso por stderr (`cmdAgregar`, cli/tablero.ts). Puro. */
+export function leerAlta(stdout: string, avisos: string): Alta {
+  const n = Number(stdout.trim().split(/\s+/)[0]);
+  const id = Number.isInteger(n) && n > 0 ? n : null;
+  return { id, ya: id === null ? null : /\bya existe un item\b/.test(avisos) ? "abierto" : /\bya está hecho \(#/.test(avisos) ? "hecho" : null };
+}
+
+/** `tablero agregar "<texto>" [--proyecto P]`: cae en bandeja, o en el que ya decía lo mismo. */
+export async function agregar(texto: unknown, proyecto: unknown): Promise<Alta> {
+  const r = await correrConAvisos(argvAgregar(texto, proyecto));
+  return leerAlta(r.stdout, r.avisos);
 }
 
 /** Argumentos para anotar en `espera-dueno` una DECISION de un worker cuyo líder ya no existe (respaldo). */

@@ -6,6 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { main } from "../electron/cli/tablero.ts";
+import { leerAlta } from "../electron/tablero.ts";
+import { yaEstaba } from "../src/datos/tablero.ts";
 import { palabras, sonParecidas, titulosIguales } from "../electron/tablero-parecido.ts";
 
 type Fila = { id: number; columna: string; titulo: string; detalle: string; cerrado: string | null };
@@ -109,4 +111,26 @@ test("la comparación: versiones distintas no son lo mismo, y dos palabras en co
   const p = (a: string, b: string) => sonParecidas(palabras(a), palabras(b));
   assert.equal(p("Viaje: Fatal Lyrics con screen DP-1", "Atajo de Fatal Lyrics que choca con otro"), false);
   assert.equal(p("Agregar la entrada de Windows en Limine", "Agregar la entrada de Windows en Limine (hoy se entra por el menú)"), true);
+});
+
+test("el alta rápida se entera de que ya estaba, abierto o hecho, y de cuál es", async () => {
+  await conTablero(async ({ correr }) => {
+    const alta = async (titulo: string) => {
+      const r = await correr("agregar", "--origen=trama", "--proyecto=casa", "--", titulo);
+      return leerAlta(r.out, r.err);
+    };
+    const a = await alta("Medir el arranque en frío");
+    assert.equal(a.ya, null);
+    assert.deepEqual(await alta("medir el arranque en frio"), { id: a.id, ya: "abierto" });
+    // Lo parecido se anota aparte: es nuevo.
+    const otro = await alta("Medir el arranque en frío del celular");
+    assert.notEqual(otro.id, a.id);
+    assert.equal(otro.ya, null);
+    await correr("cerrar", String(a.id));
+    assert.deepEqual(await alta("Medir el arranque en frío"), { id: a.id, ya: "hecho" });
+  });
+  assert.deepEqual(yaEstaba({ id: 7, ya: "abierto" }), { id: 7, hecho: false });
+  assert.deepEqual(yaEstaba({ id: 7, ya: "hecho" }, "dell"), { id: "dell:7", hecho: true });
+  // Nuevo, o el motor viejo de otra máquina, que contesta sólo el id.
+  assert.deepEqual([yaEstaba({ id: 7, ya: null }), yaEstaba(7), yaEstaba(null)], [null, null, null]);
 });

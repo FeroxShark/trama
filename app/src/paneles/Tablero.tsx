@@ -24,7 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronsLeft, ChevronsRight, CircleDashed, Clock, Copy, Hand, Play, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronsLeft, ChevronsRight, CircleDashed, Clock, Copy, Hand, Info, Play, Plus, Search, X } from "lucide-react";
 import { Pastilla, Tooltip } from "../ui/apoyo";
 import { nombreCarpeta } from "../barra/arbol";
 import { copiarConAviso } from "../copiar";
@@ -52,6 +52,7 @@ import {
   type Item,
   type ItemId,
   type Tablero as Datos,
+  type YaEstaba,
 } from "../datos/tablero";
 import { useAngosto } from "../angosto";
 import { useFoco } from "../foco";
@@ -149,6 +150,8 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
   const [abierto, setAbierto] = useState<ItemId | null>(null);
   const [hechoAbierto, setHechoAbierto] = useState(false);
   const [parados, setParados] = useState(true);
+  // Lo último que se quiso anotar y ya estaba: se dice abajo del alta, con un toque para abrirlo.
+  const [ya, setYa] = useState<YaEstaba | null>(null);
   const [llevando, setLlevando] = useState<Item | null>(null);
   // Iniciar: lo marcado, lo que se está por mandar (la confirmación) y a quién eligió el usuario que vaya cada proyecto.
   const [marcadas, setMarcadas] = useState(SIN_MARCAS);
@@ -470,7 +473,12 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
   if (!visto || !columnas)
     return <p className={errorLeer ? "pn-aviso pn-error" : "pn-aviso"}>{errorLeer ?? t("tablero.cargando")}</p>;
 
-  const alAgregar = (texto: string, p: string | null, m?: string) => fuenteTablero.agregar(texto, p, m).then(leer);
+  const alAgregar = async (texto: string, p: string | null, m?: string) => {
+    setYa(null);
+    const r = await fuenteTablero.agregar(texto, p, m);
+    await leer();
+    setYa(r);
+  };
   // Sin tablero todavía: el alta de arriba crea el primero (`tablero agregar` arma el tablero) y abajo se explica qué es.
   if (visto.sinVista)
     return (
@@ -571,6 +579,19 @@ export function Tablero({ carpetas, lideres, alIniciar, alAbrirLider }: Omit<Pro
             </button>
           ) : null}
         </p>
+      ) : null}
+      {ya ? (
+        <YaAnotado
+          ya={ya}
+          item={buscar(visto, ya.id) ?? visto.pospuestosLista.find((i) => i.id === ya.id) ?? null}
+          alAbrir={() => {
+            // Un pospuesto no está en ninguna columna: se muestra la lista de pospuestos, que lo trae de vuelta.
+            if (buscar(visto, ya.id)) setAbierto(ya.id);
+            else setVerPospuestos(true);
+            setYa(null);
+          }}
+          alCerrar={() => setYa(null)}
+        />
       ) : null}
       {verPospuestos ? <Pospuestos items={pospuestosVistos} alTraer={traer} alCerrar={() => setVerPospuestos(false)} /> : null}
       {porIniciar ? (
@@ -934,6 +955,27 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar, oculta }: PropsAlta) {
         {t("tablero.agregar")}
       </button>
     </form>
+  );
+}
+
+/** «Ya estaba anotado»: el alta no lo repitió. Con el item a mano, un toque lo abre; uno hecho hace más de una semana ya no está en la ventana. */
+function YaAnotado({ ya, item, alAbrir, alCerrar }: { ya: YaEstaba; item: Item | null; alAbrir: () => void; alCerrar: () => void }) {
+  const titulo = item ? item.tituloSimple || item.titulo : `#${numero(ya.id)}`;
+  return (
+    <div className="tb-ya" role="status">
+      <Info size={15} strokeWidth={2} aria-hidden="true" />
+      <span className="tb-ya-t">
+        <b>{t(ya.hecho ? "tablero.yaHecho" : "tablero.yaEstaba")}</b> <span>{titulo}</span>
+      </span>
+      {item ? (
+        <button type="button" className="tb-ya-abrir" onClick={alAbrir}>
+          {t("tablero.yaAbrir")}
+        </button>
+      ) : null}
+      <button type="button" className="tb-ya-x" aria-label={t("tbl.ocultar")} data-tip={t("tbl.ocultar")} onClick={alCerrar}>
+        <X size={14} strokeWidth={2} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

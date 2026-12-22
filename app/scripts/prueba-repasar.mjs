@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prueba de punta a punta de la pestaña «Repasar» del Tablero: abre la app offscreen, en el tamaño de un celular y con el dedo, contesta 20
-// ideas a puro toque, deshace la última, recupera una tirada y repite con el teclado en la PC. Verifica contra `items.jsonl` que no se pierde
+// ideas a puro toque, deshace la última, recupera una tirada, repite con el teclado en la PC y anota dos veces lo mismo. Verifica contra `items.jsonl` que no se pierde
 // ninguna. El tablero es TEMPORAL: ideas inventadas o, con `ITEMS=/ruta/items.jsonl`, una copia de ese archivo (el original no se toca).
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-repasar.mjs      FOTOS=/carpeta deja capturas
 import { spawn } from "node:child_process";
@@ -212,6 +212,28 @@ try {
     await espera(300);
     ok((await en(() => document.activeElement?.dataset?.repasoId)) === segunda, "y vuelve a quedar marcada");
   }
+
+  // El alta rápida: lo que ya estaba no se repite, se dice y se abre de un toque.
+  await en(() => document.querySelectorAll(".pd .tb-vistas button")[2].click());
+  await hasta(() => !!document.querySelector(".tb-alta input"), "el alta");
+  const nueva = "Regar las plantas del balcón";
+  const n0 = items().length;
+  const anotar = async (txt) => {
+    await en(() => document.querySelector(".tb-alta input").focus());
+    await cdp("Input.insertText", { text: txt });
+    await en(() => document.querySelector(".tb-alta").requestSubmit());
+    await hasta(() => document.querySelector(".tb-alta input").value === "", "que se anote");
+  };
+  await anotar(nueva);
+  ok(items().length === n0 + 1 && !(await en(() => !!document.querySelector(".tb-ya"))), "lo nuevo se anota y no dice nada");
+  await anotar(nueva.toUpperCase());
+  await hasta(() => !!document.querySelector(".tb-ya"), "el cartel de que ya estaba");
+  ok(items().length === n0 + 1, "lo repetido no se anota dos veces");
+  await foto("alta");
+  await en(() => document.querySelector(".tb-ya-abrir").click());
+  await espera(300);
+  ok(await en((txt) => [...document.querySelectorAll(".tb-det, [class*=tb-d]")].some((e) => e.textContent.includes(txt)) && !document.querySelector(".tb-ya"), nueva), "y un toque lo abre");
+  writeFileSync(archivo, items().filter((i) => i.titulo !== nueva).map((i) => JSON.stringify(i)).join("\n") + "\n");
 
   const despues = items();
   const orden = (l) => JSON.stringify(l.map((i) => [i.id, i.titulo]).sort((a, b) => a[0] - b[0]));
