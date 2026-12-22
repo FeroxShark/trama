@@ -112,7 +112,7 @@ import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
-import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
+import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
 import { guardarPlanOpencode, mantenerTopesGo, planOpencode, vistaPlanGo } from "./opencode-go.ts";
@@ -881,7 +881,7 @@ export type EntradaSudoPedir = {
 
 /** Lo que los canales usan de `crearSudoPedidos` (las pruebas ponen un doble con esta forma). */
 export type SudoPedidos = {
-  pedir(x: { lider: string; comando: string; motivo: string; maquina: string }): Promise<unknown>;
+  pedir(x: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<unknown>;
   pendientes(): PedidoSudoVista[];
   aprobar(id: string, comandoFinal: string, clave: string): Promise<unknown>;
   rechazar(id: string): unknown;
@@ -898,6 +898,8 @@ function vistaSudo(p: PedidoSudoVista): PedidoSudoVista {
     motivo: String(p.motivo),
     creado: Number(p.creado),
     vence: Number(p.vence),
+    // Sin dato (un doble de las pruebas) no está comprobado.
+    origen: { comprobado: p.origen?.comprobado === true, nombre: String(p.origen?.nombre ?? ""), proyecto: String(p.origen?.proyecto ?? "") },
     ...(typeof p.error === "string" && p.error ? { error: p.error } : {}),
   };
 }
@@ -908,6 +910,10 @@ function errorSinClave(err: unknown, clave: string): Error {
   const limpio = clave ? msg.split(clave).join("[redactado]") : msg;
   return new Error(limpio);
 }
+
+/** El sid del líder que corre con esa etiqueta en el entorno (las pruebas ponen otro). */
+let liderDeEtiqueta: (etiqueta: string) => string | null = lider.liderDeEtiqueta;
+export const ponerLiderDeEtiqueta = (f: ((etiqueta: string) => string | null) | null) => void (liderDeEtiqueta = f ?? lider.liderDeEtiqueta);
 
 let sudoInstancia: SudoPedidos | null = null;
 let soltarSudo: (() => void) | null = null;
@@ -3042,10 +3048,16 @@ export function armarNucleo() {
     if (!s) throw new Error("el panel de sudo está apagado");
     const comando = typeof entrada.comando === "string" ? entrada.comando.trim() : "";
     if (!comando || comando.length > 4000) throw new Error("Pedido de sudo inválido: comando");
-    const lider = typeof entrada.lider === "string" ? entrada.lider.trim() : "";
-    if (!lider || lider.length > 200) throw new Error("Pedido de sudo inválido: lider");
+    const dice = typeof entrada.lider === "string" ? entrada.lider.trim() : "";
+    if (!dice || dice.length > 200) throw new Error("Pedido de sudo inválido: lider");
+    // Quién es de verdad sale de la etiqueta que heredó de su líder, no del sid que dice: el sid lo sabe cualquiera (estado_workers, los
+    // archivos). Sin etiqueta, o con una que no es de nadie, el pedido se muestra igual, pero como de origen desconocido.
+    const real = liderDeEtiqueta(typeof entrada.etiqueta === "string" ? entrada.etiqueta : "");
+    const sid = real ?? dice;
+    const visto = (await depsLideres.lideres().catch(() => [])).find((l) => l.sid === sid);
+    const origen: OrigenSudo = { comprobado: real !== null, nombre: (visto?.nombre || (lider.nombreDe(sid) ?? "")).slice(0, 80), proyecto: (visto?.proyecto ?? "").slice(0, 80) };
     const motivo = typeof entrada.motivo === "string" ? entrada.motivo.slice(0, 500) : "";
-    return s.pedir({ lider, comando, motivo, maquina: maq });
+    return s.pedir({ lider: sid, comando, motivo, maquina: maq, origen });
   });
   manejar("sudo:pendientes", async (e) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");

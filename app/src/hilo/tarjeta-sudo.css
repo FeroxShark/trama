@@ -109,6 +109,48 @@
   font-weight: 600;
 }
 
+.tsudo-quien {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-1-5);
+  margin: 0;
+  min-width: 0;
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.tsudo-quien > svg {
+  flex: none;
+  color: var(--texto-4);
+}
+
+.tsudo-comprobado {
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+
+/* Nadie sabe quién lo pide: franja propia, con ícono y palabras, y el borde de la tarjeta entero en vez de la línea del costado. */
+.tsudo-quien.tsudo-desconocido {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: var(--esp-2) var(--esp-2-5);
+  border: 1px solid var(--aviso);
+  border-radius: var(--radio-3);
+  color: var(--texto-1);
+}
+
+.tsudo-desconocido > svg {
+  margin-top: var(--esp-0-5);
+  color: var(--aviso);
+}
+
+.pide.tsudo[data-sin-comprobar] {
+  border-color: var(--aviso);
+}
+
 .tsudo-motivo {
   margin: 0;
   min-width: 0;

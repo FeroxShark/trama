@@ -39,7 +39,7 @@ const CAPTURAS = [
   "lider-avisos",
   "lider-plan",
   "lider-permiso",
-  // Tarjeta de pedido de sudo sobre la caja del líder (`HILOS_VARIANTE=error` muestra clave incorrecta; `=editado` marca el comando editado).
+  // Tarjeta de pedido de sudo sobre la caja del líder (`HILOS_VARIANTE=error` muestra clave incorrecta; `=editado` marca el comando editado; `=desconocido`, un pedido que no salió de ningún líder).
   "lider-sudo",
   "lider-preguntas",
   // Dos tandas de cuatro preguntas largas a la vez: una sola a la vista, "1 de 2", el cuerpo scrollea y Enviar queda fijo.

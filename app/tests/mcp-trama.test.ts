@@ -503,7 +503,7 @@ test("abrir_lider: un worker de pa no puede, por su entorno o por el de un proce
   assert.equal(ancestroWorker(30, proc), true);
   assert.equal(ancestroWorker(40, proc), false);
   // En Windows no hay `/proc`: de quién es el worker le llega al MCP sólo por acá.
-  for (const v of ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO"]) assert.match(bloqueCodex(S), new RegExp(`env_vars = \\[[^\\]]*"${v}"`));
+  for (const v of ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO", "TRAMA_LIDER_ETIQUETA"]) assert.match(bloqueCodex(S), new RegExp(`env_vars = \\[[^\\]]*"${v}"`));
 });
 
 test("pedir_sudo: un worker no puede, ni por su entorno ni por un proceso de arriba; no llama al motor", async () => {
@@ -532,9 +532,10 @@ test("pedir_sudo: un líder manda a sudo:pedir el JSON correcto, con 15 min de e
       return { estado: "ejecutado", comando: "apt-get update -y", editado: true, codigo: 0, salida: "x".repeat(9000) };
     },
   };
-  const r = (await atender({ id: 3, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" } } }, d, { PA_JEFE_ID: SID })) as any;
+  const r = (await atender({ id: 3, method: "tools/call", params: { name: "pedir_sudo", arguments: { comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" } } }, d, { PA_JEFE_ID: SID, TRAMA_LIDER_ETIQUETA: "1:2:abc" })) as any;
   assert.equal(canal, "sudo:pedir");
-  assert.deepEqual(pedido, { lider: SID, comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor" });
+  assert.deepEqual(pedido, { lider: SID, comando: "apt-get update", motivo: "actualizar la lista", maquina: "servidor", etiqueta: "1:2:abc" });
+  assert.doesNotMatch(JSON.stringify(r), /1:2:abc/, "la etiqueta no vuelve al modelo");
   assert.equal(espera, 15 * 60_000);
   const texto = r.result.content[0].text as string;
   assert.match(texto, /^estado: ejecutado\ncomando: apt-get update -y \(el dueño lo editó\)\ncódigo: 0\nsalida:\n/);

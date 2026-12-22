@@ -654,6 +654,8 @@ export type PedidoSudoVista = {
   motivo: string;
   creado: number;
   vence: number;
+  /** Quién pide: `comprobado` sólo si el núcleo reconoció al líder por su proceso (electron/sudo-pedidos.ts `OrigenSudo`). */
+  origen: { comprobado: boolean; nombre: string; proyecto: string };
   error?: string;
 };
 

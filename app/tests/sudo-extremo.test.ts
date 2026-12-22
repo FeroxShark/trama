@@ -142,6 +142,35 @@ test("D: un cliente MCP que no pidió local:canales no puede aprobar; el pedido 
   assert.match(await tool, /^estado: rechazado$/m);
 });
 
+test("H: quién pide sale de la etiqueta de su líder, no del sid que dice; sin ella el pedido se ve como de origen desconocido", async (t) => {
+  const piezas = armarPiezas();
+  nucleo.ponerSudoPedidos(piezas.instancia, { plataforma: () => "linux" });
+  const OTRO = "99999999-1d2f-4a6b-9c7d-112233445566";
+  nucleo.ponerLiderDeEtiqueta((e) => (e === "7:8:buena" ? SID : null));
+  t.after(() => {
+    nucleo.ponerSudoPedidos(null);
+    nucleo.ponerLiderDeEtiqueta(null);
+  });
+  const pedir = (env: Record<string, string>) => llamarHerramienta("pedir_sudo", { comando: "id", motivo: "probar", maquina: "local" }, deps, env);
+  type Visto = { id: string; lider: string; origen: { comprobado: boolean } };
+  const casos: [string, Record<string, string>, string, boolean][] = [
+    ["su líder", { PA_JEFE_ID: SID, TRAMA_LIDER_ETIQUETA: "7:8:buena" }, SID, true],
+    ["dice ser otro: manda la etiqueta", { PA_JEFE_ID: OTRO, TRAMA_LIDER_ETIQUETA: "7:8:buena" }, SID, true],
+    ["sólo sabe el sid", { PA_JEFE_ID: SID }, SID, false],
+    ["una etiqueta inventada", { PA_JEFE_ID: SID, TRAMA_LIDER_ETIQUETA: "7:8:mala" }, SID, false],
+  ];
+  for (const [caso, env, lider, comprobado] of casos) {
+    const tool = pedir(env);
+    await esperarHasta(async () => (await pedidosVentana()).length === 1);
+    const [p] = (await pedidosVentana()) as unknown as Visto[];
+    assert.deepEqual([p!.lider, p!.origen.comprobado], [lider, comprobado], caso);
+    assert.doesNotMatch(JSON.stringify(p), /7:8:/, "la etiqueta no sale hacia la ventana");
+    await nucleo.llamarLocal("sudo:rechazar", [p!.id], "ventana-e2e", "ventana");
+    await tool;
+  }
+  assert.deepEqual((piezas.registros as { origen: { comprobado: boolean } }[]).map((r) => r.origen.comprobado), [true, true, false, false], "y queda en la auditoría");
+});
+
 test("E: sin maquinas-sudo.json el panel está apagado: el pedido no se crea y no hay pendientes", async () => {
   nucleo.ponerSudoPedidos(null, { plataforma: () => "linux" });
   await assert.rejects(llamarHerramienta("pedir_sudo", { comando: "id", motivo: "probar", maquina: "local" }, deps, { PA_JEFE_ID: SID }), /apagado/);

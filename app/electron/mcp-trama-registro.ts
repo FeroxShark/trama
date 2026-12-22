@@ -99,10 +99,11 @@ export function registrarEnOpencode(carpeta: string, s: ServidorTrama): Registro
 const toml = (s: string) => JSON.stringify(s);
 
 /**
- * Lo que codex le deja ver al MCP de Trama (a un MCP no le pasa su entorno): si es un worker, quién es su líder y de qué corrida se trata.
+ * Lo que codex le deja ver al MCP de Trama (a un MCP no le pasa su entorno): si es un worker, quién es su líder y de qué corrida se trata;
+ * y si es un líder, la etiqueta con que Trama lo reconoce cuando pide sudo (huerfanos.ts).
  * En Windows es la única vía: ahí no se puede leer el entorno del proceso de arriba.
  */
-const VARS_CODEX = ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO"];
+const VARS_CODEX = ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO", "TRAMA_LIDER_ETIQUETA"];
 
 /** El bloque `[mcp_servers.trama]` de codex. */
 export function bloqueCodex(s: ServidorTrama, previo = ""): string {

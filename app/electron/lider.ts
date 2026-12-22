@@ -208,6 +208,8 @@ export type EventoLider =
 
 type Proc = {
   p: ChildProcess;
+  /** La de su entorno (huerfanos.ts): nueva en cada lanzamiento. */
+  etiqueta: string;
   modelo: string;
   effort: string;
   /** Qué proceso es: el `claude` de siempre (también el de Ollama, que es el mismo contra otro endpoint), el puente de agy o el de dsh. */
@@ -463,6 +465,12 @@ export const respondiendo = () => respondiendoSids().length;
 /** Quiénes son: el cartel de la actualización dice a quién espera. */
 export const respondiendoSids = () => [...new Set([...mandando, ...[...procs].filter(([, p]) => p.ocupado).map(([sid]) => sid)])];
 /** El nombre con que se recuerda a un líder de la app (`null`: no se sabe). */
+/** El líder que está corriendo con esa etiqueta en el entorno, o `null`: no la tiene quien sólo sabe un sid. */
+export function liderDeEtiqueta(etiqueta: string): string | null {
+  if (!etiqueta) return null;
+  for (const [sid, x] of procs) if (x.etiqueta === etiqueta) return sid;
+  return null;
+}
 export const nombreDe = (sid: string) => guardados?.find((g) => g.sid === sid)?.nombre ?? null;
 /** ¿El líder sigue existiendo (tiene proceso, está en `lideres.json`, o todavía no se cargó `lideres.json`)? */
 export const existeLider = (sid: string): boolean => guardados === null || procs.has(sid) || guardados.some((g) => g.sid === sid);
@@ -835,7 +843,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)

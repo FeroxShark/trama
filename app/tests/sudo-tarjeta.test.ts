@@ -8,6 +8,7 @@ import {
   esCodigoClaveIncorrecta,
   esComandoEditado,
   fixtureSudo,
+  normalizarOrigen,
   normalizarPedidosSudo,
   pedidosDeLider,
   restanteSudo,
@@ -28,19 +29,24 @@ test("normalizarPedidosSudo acepta listas y descarta entradas rotas", () => {
   assert.equal(lista.length, 2);
   assert.equal(lista[0].id, "p1");
   assert.equal(lista[1].error, "clave_incorrecta");
+  assert.deepEqual(lista[0].origen, { comprobado: false, nombre: "", proyecto: "" }, "sin el dato no está comprobado");
+  assert.equal(normalizarOrigen({ comprobado: "sí", nombre: "x" }).comprobado, false);
   assert.deepEqual(normalizarPedidosSudo({ pedidos: crudo }).map((x) => x.id), ["p1", "p2"]);
   assert.deepEqual(normalizarPedidosSudo(null), []);
 });
 
-test("pedidosDeLider muestra sólo los pedidos del líder abierto", () => {
+test("pedidosDeLider muestra los del líder abierto y, en cualquier chat, los de origen desconocido", () => {
+  const origen = { comprobado: true, nombre: "ana", proyecto: "atlas" };
   const lista = normalizarPedidosSudo([
-    { id: "p1", lider: "sid-1", maquina: "pc", comando: "sudo a", motivo: "A", creado: 1, vence: 2 },
-    { id: "p2", lider: "sid-2", maquina: "pc", comando: "sudo b", motivo: "B", creado: 1, vence: 2 },
-    { id: "p3", lider: "sid-1", maquina: "srv", comando: "sudo c", motivo: "C", creado: 1, vence: 2 },
+    { id: "p1", lider: "sid-1", maquina: "pc", comando: "sudo a", motivo: "A", creado: 1, vence: 2, origen },
+    { id: "p2", lider: "sid-2", maquina: "pc", comando: "sudo b", motivo: "B", creado: 1, vence: 2, origen },
+    { id: "p3", lider: "sid-1", maquina: "srv", comando: "sudo c", motivo: "C", creado: 1, vence: 2, origen },
   ]);
   assert.deepEqual(pedidosDeLider(lista, "sid-1").map((x) => x.id), ["p1", "p3"]);
   assert.deepEqual(pedidosDeLider(lista, "sid-3"), []);
   assert.deepEqual(pedidosDeLider(lista, ""), []);
+  const raro = normalizarPedidosSudo([{ id: "p4", lider: "no-existe", maquina: "pc", comando: "sudo d", motivo: "", creado: 1, vence: 2, origen: { comprobado: false, nombre: "ana", proyecto: "" } }]);
+  assert.deepEqual(pedidosDeLider([...lista, ...raro], "sid-3").map((x) => x.id), ["p4"], "antes no se veía en ningún lado");
 });
 
 test("esComandoEditado detecta cualquier cambio respecto al comando original", () => {
@@ -94,6 +100,8 @@ test("fixtureSudo genera el pedido de captura y su variante de error", () => {
 
   const err = fixtureSudo("sid-demo", "error", 1_760_000_000_000);
   assert.equal(err[0].error, "clave_incorrecta");
+  assert.equal(normal[0].origen.comprobado, true);
+  assert.equal(fixtureSudo("sid-demo", "desconocido", 1)[0].origen.comprobado, false);
 });
 
 test("TarjetaSudo nunca guarda ni loguea la contraseña", () => {

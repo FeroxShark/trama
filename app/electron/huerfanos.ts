@@ -5,6 +5,7 @@
 // hereda aunque el hijo haga setsid, así que se puede encontrar y matar el árbol entero por su etiqueta. Un `pa --async` se lanza con la
 // etiqueta vacía (pa/async.ts): sus workers sobreviven a los relanzos del motor, como dice `motor.ts`/`trama-motor.service`.
 // Sólo Linux (lee /proc): en Windows no hay nada que barrer y todo es no-op.
+// La misma etiqueta dice de qué líder viene un pedido de sudo (`liderDeEtiqueta` en lider.ts): va también en Windows.
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import path from "node:path";

@@ -41,6 +41,12 @@ process.env.HILOS_PRUEBA = "1";
 const nucleo = await import("../electron/nucleo.ts");
 const { crearRemoto } = await import("../electron/remoto.ts");
 const { log } = await import("../electron/log.ts");
+const { esperarHasta } = await import("./esperar.ts");
+/** El id del único pedido pendiente, cuando ya está (el núcleo primero averigua quién es el líder que pide). */
+const pendiente = async (s: nucleo.SudoPedidos): Promise<string> => {
+  await esperarHasta(() => s.pendientes().length === 1);
+  return s.pendientes()[0]!.id;
+};
 
 nucleo.armarNucleo();
 
@@ -194,7 +200,7 @@ test("RPC sudo:aprobar con 'clave-prueba-XYZ' no deja esa cadena en logs, errore
     [{ lider: "sid-lider", maquina: "local", comando: "systemctl restart foo", motivo: "aplicar cambio" }],
     "mcp-cliente-1",
   );
-  assert.equal(eventosCambio.length, 1);
+  await esperarHasta(() => eventosCambio.length === 1);
 
   // 2) El cliente tailnet lee pendientes y aprueba por POST /rpc con la clave secreta.
   const pend = await rpc("sudo:pendientes", []);
@@ -222,7 +228,7 @@ test("RPC sudo:aprobar con 'clave-prueba-XYZ' no deja esa cadena en logs, errore
   nucleo.ponerSudoPedidos(falsoError.instancia, { plataforma: () => "linux" });
   const p2 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-2", maquina: "local", comando: "id", motivo: "test" }], "mcp-cliente-2");
   void p2.catch(() => {});
-  const id2 = (falsoError.instancia.pendientes()[0]!).id;
+  const id2 = await pendiente(falsoError.instancia);
   const rErr = await rpc("sudo:aprobar", [id2, "id", CLAVE]);
   assert.equal(rErr.ok, false);
   assert.equal(String(rErr.error).includes(CLAVE), false, "el error de sudo:aprobar no puede devolver la clave");
@@ -252,7 +258,7 @@ test("orígenes: ventana y tailnet identificada aprueban/rechazan; MCP y navegad
 
   // Creamos un pedido legítimo desde MCP (`llamarLocal`).
   const p1 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-1", maquina: "local", comando: "pacman -Syu", motivo: "actualizar" }], "mcp-1");
-  const id1 = falso.instancia.pendientes()[0]!.id;
+  const id1 = await pendiente(falso.instancia);
 
   // Origen MCP (la llave de `pa`, o ninguna) NO puede listar, aprobar ni rechazar; y pedir `local:canales` ya no lo vuelve ventana.
   await assert.rejects(nucleo.llamarLocal(nucleo.CANALES, [], "mcp-1", "pa"), /sólo de la ventana/);
@@ -280,7 +286,7 @@ test("orígenes: ventana y tailnet identificada aprueban/rechazan; MCP y navegad
   // La ventana cliente conectada al motor (`ventana-cliente.ts`, con la llave de ventana) SÍ puede aprobar. El rol es del pedido, no del
   // cliente: otro que repite su mismo id con la llave de `pa` no puede. Y una ventana no abre pedidos.
   const p2 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-2", maquina: "local", comando: "id", motivo: "ver" }], "mcp-2");
-  const id2 = falso.instancia.pendientes()[0]!.id;
+  const id2 = await pendiente(falso.instancia);
   await nucleo.llamarLocal(nucleo.CANALES, [], "ventana-cliente-1", "ventana");
   await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [id2, "id", "clave-ok"], "ventana-cliente-1", "pa"), /sólo de la ventana/);
   await assert.rejects(nucleo.llamarLocal("sudo:pedir", [{ lider: "x", comando: "id" }], "ventana-cliente-1", "ventana"), /sólo disponible para el motor\/MCP/);
@@ -290,7 +296,7 @@ test("orígenes: ventana y tailnet identificada aprueban/rechazan; MCP y navegad
 
   // Cliente tailnet identificado (celular) SÍ puede rechazar.
   const p3 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-3", maquina: "local", comando: "id", motivo: "celu" }], "mcp-3");
-  const id3 = falso.instancia.pendientes()[0]!.id;
+  const id3 = await pendiente(falso.instancia);
   assert.equal(await nucleo.llamarRemoto("sudo:rechazar", [id3], "cel", "100.64.0.9", { tailnet: true }), true);
   assert.deepEqual(await p3, { ok: false, rechazado: true });
 });
@@ -311,7 +317,7 @@ test("Windows: 'local' devuelve no disponible en sudo:pedir y sudo:aprobar; otra
 
   // Un pedido dirigido a otra máquina (p. ej. Linux remota) sí se acepta y aprueba.
   const pRemota = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-w", maquina: "pc", comando: "systemctl status foo", motivo: "remota" }], "mcp-w");
-  const idRem = falso.instancia.pendientes()[0]!.id;
+  const idRem = await pendiente(falso.instancia);
   const mapa = new Map(nucleo.manejadoresAnotados());
   await mapa.get("sudo:aprobar")!({ sender: {} }, idRem, "systemctl status foo", "clave-remota");
   assert.deepEqual(await pRemota, { ok: true, id: idRem, comando: "systemctl status foo" });
@@ -325,7 +331,8 @@ test("sudo:pedir normaliza la entrada: maquina por defecto local y validaciones 
   // 1) Sin `maquina` el sudo recibe "local".
   const p1 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando: "id", motivo: "m" }], "mcp-x");
   void p1.catch(() => {});
-  assert.deepEqual(falso.recibidos.at(-1), { lider: "sid-x", comando: "id", motivo: "m", maquina: "local" });
+  await pendiente(falso.instancia);
+  assert.deepEqual(falso.recibidos.at(-1), { lider: "sid-x", comando: "id", motivo: "m", maquina: "local", origen: { comprobado: false, nombre: "", proyecto: "" } });
   falso.instancia.rechazar(falso.instancia.pendientes().at(-1)!.id);
 
   // 2) Comando vacío, sólo espacios o no string: rechaza.
@@ -351,6 +358,7 @@ test("sudo:pedir normaliza la entrada: maquina por defecto local y validaciones 
   // 5) Motivo de 600 caracteres llega recortado a 500.
   const p5 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-x", comando: "id", motivo: "m".repeat(600) }], "mcp-x");
   void p5.catch(() => {});
+  await pendiente(falso.instancia);
   assert.equal((falso.recibidos.at(-1) as { motivo: string }).motivo.length, 500);
   falso.instancia.rechazar(falso.instancia.pendientes().at(-1)!.id);
 });

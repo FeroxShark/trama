@@ -28,7 +28,13 @@ export type Salida = { codigo: number; salida: string; stderr: string; error?: s
 export type Ejecutor = (maquina: string, comando: string, clave: string) => Promise<Salida>;
 /** La guardia: el motivo si bloquea, `null` si el comando pasa. */
 export type Guardia = (comando: string) => Promise<string | null> | string | null;
-export type Registro = { id: string; lider: string; maquina: string; comandoPedido: string; comandoFinal: string; editado: boolean; estado: string; codigo: number | null; ts: number };
+/**
+ * Quién pide, según el núcleo. `comprobado`: el pedido trajo la etiqueta de un líder que está corriendo, y `nombre`/`proyecto` son los de
+ * ese líder. Si no, son los del sid que el pedido dice ser (vacíos si no hay ninguno así): cualquiera puede decirlo.
+ */
+export type OrigenSudo = { comprobado: boolean; nombre: string; proyecto: string };
+const SIN_ORIGEN: OrigenSudo = { comprobado: false, nombre: "", proyecto: "" };
+export type Registro = { id: string; lider: string; origen: OrigenSudo; maquina: string; comandoPedido: string; comandoFinal: string; editado: boolean; estado: string; codigo: number | null; ts: number };
 
 /** Lo que el líder recibe cuando su pedido termina (una sola vez). */
 export type ResultadoSudo =
@@ -41,7 +47,7 @@ export type ResultadoSudo =
 /** Lo que devuelve aprobar(): o el resultado final, o un error (el pedido sigue pendiente salvo que diga lo contrario). */
 export type ResultadoAprobar = ResultadoSudo | { error: "clave_incorrecta" | "no pendiente" | "en curso" | "vacío" | string };
 
-export type PedidoSudoVista = { id: string; lider: string; maquina: string; comando: string; motivo: string; creado: number; vence: number; error?: string };
+export type PedidoSudoVista = { id: string; lider: string; maquina: string; comando: string; motivo: string; creado: number; vence: number; origen: OrigenSudo; error?: string };
 
 type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean };
 
@@ -213,13 +219,13 @@ export function crearSudoPedidos(d: DepSudo) {
   const pendientes_ = new Map<string, Pendiente>();
   const oyentes = new Set<(v: PedidoSudoVista[]) => void>();
 
-  const vista = (p: Pendiente): PedidoSudoVista => ({ id: p.id, lider: p.lider, maquina: p.maquina, comando: p.comando, motivo: p.motivo, creado: p.creado, vence: p.vence, ...(p.error ? { error: p.error } : {}) });
+  const vista = (p: Pendiente): PedidoSudoVista => ({ id: p.id, lider: p.lider, maquina: p.maquina, comando: p.comando, motivo: p.motivo, creado: p.creado, vence: p.vence, origen: p.origen, ...(p.error ? { error: p.error } : {}) });
   const avisar = () => {
     const v = pendientes();
     for (const cb of oyentes) cb(v);
   };
   const auditar = (p: Pendiente, estado: string, comandoFinal: string, codigo: number | null) =>
-    d.auditar({ id: p.id, lider: p.lider, maquina: p.maquina, comandoPedido: p.comandoPedido, comandoFinal, editado: comandoFinal !== p.comandoPedido, estado, codigo, ts: d.ahora() });
+    d.auditar({ id: p.id, lider: p.lider, origen: p.origen, maquina: p.maquina, comandoPedido: p.comandoPedido, comandoFinal, editado: comandoFinal !== p.comandoPedido, estado, codigo, ts: d.ahora() });
   /** Cierra el pedido con su resultado: se saca de pendientes, se audita y se libera la promesa (una sola vez). */
   const cerrar = (p: Pendiente, r: ResultadoSudo, estado: string, codigo: number | null = null, comandoFinal = p.comandoPedido) => {
     clearTimeout(p.timer);
@@ -239,7 +245,7 @@ export function crearSudoPedidos(d: DepSudo) {
 
   return {
     /** Un líder pide correr `comando` con sudo en `maquina`. Resuelve cuando el pedido termina (una sola vez). */
-    pedir(p: { lider: string; comando: string; motivo: string; maquina: string }): Promise<ResultadoSudo> {
+    pedir(p: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<ResultadoSudo> {
       return (async (): Promise<ResultadoSudo> => {
         let motivoBloqueo: string | null;
         try {
@@ -262,6 +268,7 @@ export function crearSudoPedidos(d: DepSudo) {
             motivo: p.motivo,
             creado,
             vence: creado + venceMs,
+            origen: p.origen ?? SIN_ORIGEN,
             resolver,
             enCurso: false,
             timer: setTimeout(() => vencer(pend), venceMs),

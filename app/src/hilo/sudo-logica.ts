@@ -9,8 +9,11 @@ export type PedidoSudoVista = {
   motivo: string;
   creado: number;
   vence: number;
+  /** Quién pide, según el núcleo. Sin comprobar, `nombre` es sólo lo que el pedido dice ser. */
+  origen: OrigenSudo;
   error?: string;
 };
+export type OrigenSudo = { comprobado: boolean; nombre: string; proyecto: string };
 
 export type PuenteSudo = {
   pendientes(): Promise<unknown>;
@@ -30,6 +33,13 @@ const MS_UMBRAL = 1e11;
 export function venceEnMs(vence: number): number {
   if (!Number.isFinite(vence) || vence <= 0) return 0;
   return vence > MS_UMBRAL ? vence : vence * 1000;
+}
+
+const palabra = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+/** Lo que no diga claramente que está comprobado, no lo está. */
+export function normalizarOrigen(x: unknown): OrigenSudo {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  return { comprobado: o.comprobado === true, nombre: palabra(o.nombre), proyecto: palabra(o.proyecto) };
 }
 
 /** Normaliza la respuesta cruda del puente (lista o `{ pedidos }`) descartando entradas rotas. */
@@ -59,16 +69,17 @@ export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
       motivo,
       creado: x.creado,
       vence: x.vence,
+      origen: normalizarOrigen(x.origen),
       ...(error ? { error } : {}),
     });
   }
   return salida;
 }
 
-/** Filtra los pedidos que corresponden al líder abierto. */
+/** Los pedidos del líder abierto, y los de origen desconocido: ésos van en cualquier chat (no son de ninguno que se pueda abrir). */
 export function pedidosDeLider(lista: readonly PedidoSudoVista[], sid: string): PedidoSudoVista[] {
   if (!sid) return [];
-  return lista.filter((p) => p.lider === sid);
+  return lista.filter((p) => p.lider === sid || !p.origen.comprobado);
 }
 
 /** ¿El usuario modificó el comando propuesto por el agente? */
@@ -132,6 +143,7 @@ export function fixtureSudo(sid: string, variante: string | null, ahoraMs: numbe
       : "Reiniciar el proxy para aplicar el certificado TLS renovado",
     creado: ahoraMs - 28_000,
     vence: ahoraMs + 272_000,
+    origen: { comprobado: variante !== "desconocido", nombre: enIngles ? "Renew the certificates" : "Renovar los certificados", proyecto: "atlas" },
     ...(variante === "error" ? { error: "clave_incorrecta" } : {}),
   };
   return [pedido];

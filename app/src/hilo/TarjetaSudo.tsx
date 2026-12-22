@@ -3,7 +3,7 @@
 // Seguridad: la contraseña vive sólo en el input no controlado (ref) y se limpia en el acto al aprobar o rechazar;
 // nunca pasa a un store global, a localStorage ni a la consola.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
-import { Check, Clock, Monitor, Pencil, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { BadgeCheck, Check, Clock, Monitor, Pencil, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
 import { esTactil } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { idioma, t as tr } from "../i18n";
@@ -106,6 +106,27 @@ export const TarjetasSudo = memo(function TarjetasSudo({ sid }: { sid: string })
     </div>
   );
 });
+
+/** Quién pide: el líder reconocido por su proceso, o el aviso de que no se sabe (con ícono y palabras, no sólo color). */
+function QuienPide({ origen }: { origen: PedidoSudoVista["origen"] }) {
+  const quien = origen.nombre ? (origen.proyecto ? `${origen.nombre} · ${origen.proyecto}` : origen.nombre) : "";
+  if (origen.comprobado)
+    return (
+      <p className="tsudo-quien" data-sudo-origen="comprobado">
+        <BadgeCheck size={15} strokeWidth={2} aria-hidden="true" />
+        <span>{quien ? tr("sudo.pide", { quien }) : tr("sudo.pideSinNombre")}</span>
+        <span className="tsudo-comprobado">{tr("sudo.comprobado")}</span>
+      </p>
+    );
+  return (
+    <div className="tsudo-quien tsudo-desconocido" data-sudo-origen="desconocido" role="note">
+      <ShieldQuestion size={16} strokeWidth={2} aria-hidden="true" />
+      <span>
+        <b>{tr("sudo.desconocido")}</b> {quien ? tr("sudo.desconocidoDice", { quien }) : tr("sudo.desconocidoQue")}
+      </span>
+    </div>
+  );
+}
 
 /** Una tarjeta individual de pedido de sudo. */
 export const TarjetaSudo = memo(function TarjetaSudo({
@@ -267,6 +288,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
     <section
       ref={tarjetaRef}
       className="pide tsudo isla"
+      data-sin-comprobar={!pedido.origen.comprobado || undefined}
       aria-labelledby={idTit}
       aria-busy={ocupado !== null || undefined}
       data-sudo=""
@@ -288,6 +310,8 @@ export const TarjetaSudo = memo(function TarjetaSudo({
             </span>
           </div>
         </div>
+
+        <QuienPide origen={pedido.origen} />
 
         {pedido.motivo ? (
           <p className="tsudo-motivo" data-tip={pedido.motivo}>

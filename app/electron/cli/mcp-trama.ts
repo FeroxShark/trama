@@ -11,6 +11,7 @@ import http from "node:http";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
+import { VARIABLE as ETIQUETA } from "../huerfanos.ts";
 import { CABECERA_LLAVE, leerLlave } from "../llave.ts";
 import { carpetaMotor, estadoHilos, homeDe, socketMotor } from "../rutas.ts";
 import { sudoHabilitado } from "../sudo-habilitado.ts";
@@ -708,7 +709,9 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!comando) falla("falta el comando");
     if (!motivo || /[\r\n]/.test(motivo)) falla("falta el motivo, en una sola línea");
     if (!MAQUINAS_SUDO.includes(maquina)) falla("maquina inválida: tiene que ser local, laptop o servidor");
-    const r = (await d.motor("sudo:pedir", [{ lider: sid, comando, motivo, maquina }], SUDO_ESPERA_MS)) as ResultadoSudo | null;
+    // Con esto Trama comprueba qué líder pide (huerfanos.ts): el sid solo lo puede decir cualquiera. Va al motor, nunca a la respuesta.
+    const etiqueta = texto(env[ETIQUETA]);
+    const r = (await d.motor("sudo:pedir", [{ lider: sid, comando, motivo, maquina, etiqueta }], SUDO_ESPERA_MS)) as ResultadoSudo | null;
     if (!r || typeof r.estado !== "string") return falla("Trama no devolvió el resultado del pedido de sudo");
     const final = typeof r.comando === "string" ? r.comando : comando;
     const salida = typeof r.salida === "string" ? r.salida : "";
