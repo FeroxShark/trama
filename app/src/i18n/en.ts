@@ -1090,6 +1090,7 @@ export const en = {
   "sudo.guionCambio": "The file it runs changed since you read it, so nothing ran. Read it again.",
   "sudo.sinRuta": "There is no telling which file it runs. Write its full path, without variables, wildcards or “~”.",
   "sudo.noCorrio": "It didn't get to run on {maquina}: sudo refused or the connection dropped.",
+  "sudo.faltaTimeout": "Nothing ran on {maquina}: that machine is missing the program /usr/bin/timeout, which stops whatever hangs.",
   "sudo.editado": "Edited",
   "sudo.clave": "Password",
   "sudo.clavePh": "Your sudo password",

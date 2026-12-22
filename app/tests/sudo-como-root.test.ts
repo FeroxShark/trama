@@ -3,10 +3,11 @@
 // ssh son de mentira.
 import { after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
+import { errorDeRespuestaSudo, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
 
 const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
 mkdirSync(raiz, { recursive: true });
@@ -36,7 +37,7 @@ function panel(bin: string) {
     ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, trabar: async () => void trabas.push(1), comprobar: async () => ({ ok: true }),
     archivos: async () => ({ archivos: [] }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux" }),
   });
-  const correr = (maquina: string, comando: string) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE });
+  const correr = (maquina: string, comando: string) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE, leido: { host: maquina === "local" ? "" : "otra.invalid" } });
   return { s, audit, trabas, correr };
 }
 
@@ -71,7 +72,7 @@ testPosix("lo que escribe un comando que falló no lo hace pasar por una contras
     assert.deepEqual([r.estado, r.codigo, r.salida], ["ejecutado", 1, "\nSorry, try again. 1 incorrect password attempt\n"]);
     const pedido = s.pedir({ lider: "L", comando, motivo: "m", maquina });
     for (let i = 0; i < 5; i++) await new Promise((ok) => setImmediate(ok));
-    await s.aprobar(s.pendientes()[0]!.id, comando, CLAVE);
+    await s.aprobar(s.pendientes()[0]!.id, comando, CLAVE, { host: s.pendientes()[0]!.host });
     assert.equal((await pedido).estado, "ejecutado");
     assert.deepEqual(audit.map((x) => x.estado), ["ejecutado", "ejecutado"]);
 
@@ -85,5 +86,25 @@ testPosix("lo que escribe un comando que falló no lo hace pasar por una contras
     }
     const sinPermiso = panel(guion("bin/sudo-sin", "read -r _\necho 'Sorry, user ana is not allowed to execute that' >&2; exit 1"));
     assert.deepEqual([await sinPermiso.correr(maquina, "id"), sinPermiso.trabas, sinPermiso.audit], [{ error: "no llegó a correr" }, [], []]);
+  }
+});
+
+testPosix("sin /usr/bin/timeout no corre y lo dice, en vez de figurar como ejecutado con código 127; un programa que no existe sí es un 127", async () => {
+  // La máquina sin `timeout`: lo que corre como root busca uno que no está.
+  const sin = guion("bin/sudo-sin-timeout", `read -r _\n${SALTAR}\nc=$(printf '%s' "$3" | /usr/bin/sed 's#/usr/bin/timeout#/no/esta/timeout#g'); shift 3\nexec /bin/sh -c "$c" "$@"`);
+  const hecho = path.join(tmp, "hecho");
+  for (const maquina of ["local", "otra"]) {
+    const { correr, audit, s, trabas } = panel(sin);
+    assert.deepEqual(await correr(maquina, `touch ${hecho}`), { error: "falta timeout" });
+    const pedido = s.pedir({ lider: "L", comando: "id", motivo: "m", maquina });
+    for (let i = 0; i < 5; i++) await new Promise((ok) => setImmediate(ok));
+    const { id, host } = s.pendientes()[0]!;
+    assert.deepEqual(await s.aprobar(id, "id", CLAVE, { host }), { error: "falta timeout" });
+    assert.deepEqual([existsSync(hecho), audit, trabas, s.pendientes().length], [false, [], [], 1], "sigue pendiente");
+    s.rechazar(id);
+    assert.equal((await pedido).estado, "rechazado");
+    assert.equal(textoDeErrorSudo(errorDeRespuestaSudo({ error: "falta timeout" })!, maquina)!.k, "sudo.faltaTimeout");
+    const r = (await panel(sudo).correr(maquina, "este-no-existe")) as { estado: string; codigo: number };
+    assert.deepEqual([r.estado, r.codigo], ["ejecutado", 127]);
   }
 });

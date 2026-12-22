@@ -1079,6 +1079,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "sudo.guionCambio": "El archivo que corre cambió desde que lo leíste, así que no corrió. Leelo de nuevo.",
   "sudo.sinRuta": "No se puede saber qué archivo corre. Escribí su ruta entera, sin variables, comodines ni «~».",
   "sudo.noCorrio": "No llegó a correr en {maquina}: sudo no lo dejó o se cortó la conexión.",
+  "sudo.faltaTimeout": "No corrió nada en {maquina}: a esa máquina le falta el programa /usr/bin/timeout, que corta lo que se cuelga.",
   "sudo.editado": "Editado",
   "sudo.clave": "Contraseña",
   "sudo.clavePh": "Tu contraseña de sudo",

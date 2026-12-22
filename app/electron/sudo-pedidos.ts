@@ -115,9 +115,9 @@ export const PATH_ROOT = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 /**
  * Lo primero que corre como root: `sh -c ADENTRO sh <segundos> <marca> [<guion> <huella>]… <comando>`. Tira lo que sudo no leyó de la entrada
  * (la contraseña, si no la pidió), mira que cada guion sea el que se leyó, avisa por stderr si el comando corre (`<marca>:corre`) o no
- * (`<marca>:cambio`) y lo corre con la entrada en `/dev/null`. `timeout` corta desde adentro de sudo: un proceso sin root no lo mata.
+ * (`<marca>:cambio`; `<marca>:falta`, sin `/usr/bin/timeout`) y lo corre con la entrada en `/dev/null`. `timeout` corta desde adentro de sudo: un proceso sin root no lo mata.
  */
-const ADENTRO = `PATH=${PATH_ROOT}; export PATH; /usr/bin/cat >/dev/null; exec </dev/null; s=$1; m=$2; shift 2; while [ $# -gt 1 ]; do [ "$(/usr/bin/sha256sum <"$1" | /usr/bin/cut -c1-64)" = "$2" ] || { echo "$m:cambio" >&2; exit 97; }; shift 2; done; echo "$m:corre" >&2; exec /usr/bin/timeout -k 5 "$s" /bin/sh -c "$1"`;
+const ADENTRO = `PATH=${PATH_ROOT}; export PATH; /usr/bin/cat >/dev/null; exec </dev/null; s=$1; m=$2; shift 2; [ -x /usr/bin/timeout ] || { echo "$m:falta" >&2; exit 96; }; while [ $# -gt 1 ]; do [ "$(/usr/bin/sha256sum <"$1" | /usr/bin/cut -c1-64)" = "$2" ] || { echo "$m:cambio" >&2; exit 97; }; shift 2; done; echo "$m:corre" >&2; exec /usr/bin/timeout -k 5 "$s" /bin/sh -c "$1"`;
 
 /**
  * El ejecutor real. `local`: `sudo -S -k -p "" -- /bin/sh -c ADENTRO …` con un entorno mínimo; otra máquina: lo mismo por ssh con BatchMode, y
@@ -177,9 +177,10 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
       p.on("close", (c) => {
         const codigo = c ?? -1;
         // La primera marca es la de `ADENTRO`: lo que escriba el comando viene después.
-        const dice = new RegExp(`${marca}:(corre|cambio)\\n`).exec(stderr)?.[1];
+        const dice = new RegExp(`${marca}:(corre|cambio|falta)\\n`).exec(stderr)?.[1];
         const deEllos = stderr.replace(`${marca}:${dice}\n`, "");
         if (dice === "cambio") fin({ codigo, salida: "", stderr: "", error: "guion_cambio" });
+        else if (dice === "falta") fin({ codigo, salida: "", stderr: "", error: "falta timeout" });
         else if (dice === "corre" || codigo === 0) fin({ codigo, salida: salidaFinal(), stderr: deEllos });
         // Sudo salió sin correrlo. Si no dice que este usuario no puede, no aceptó la contraseña: el texto cambia entre sudo y sudo-rs. Con 255
         // el que salió es ssh.

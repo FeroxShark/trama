@@ -58,7 +58,7 @@ export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.
 const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia", clave_trabada: "trabada" } as const;
 
 /** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
-export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.barraSuelta" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveTrabada" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.barraSuelta" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveTrabada" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio" | "sudo.faltaTimeout"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
   const min = e.minutos ?? 15;
   if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
   if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
@@ -77,6 +77,7 @@ export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.clav
   if (e.detalle === "sin ruta") return { k: "sudo.sinRuta" };
   if (e.detalle === "sin mirar") return { k: "sudo.sinMirar", v: { maquina } };
   if (e.detalle === "no llegó a correr") return { k: "sudo.noCorrio", v: { maquina } };
+  if (e.detalle === "falta timeout") return { k: "sudo.faltaTimeout", v: { maquina } };
   if (e.detalle === "no pendiente") return { k: "sudo.yaNo" };
   if (e.detalle === "en curso") return { k: "sudo.enCurso" };
   if (e.detalle === "el panel de sudo está apagado") return { k: "sudo.apagado" };
