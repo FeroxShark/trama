@@ -154,7 +154,7 @@ env.HILOS_AISLAR_PERMITE = [path.dirname(raiz), ...usuario].filter(Boolean).join
 
 // Pruebas de cadena real con el `claude` del equipo: sólo a ellas se les pasa HILOS_CLAUDE y su permiso en el aislamiento,
 // para que no se filtre a las pruebas de `pa` (que ponen un `claude` falso en su PATH).
-const PRUEBAS_CLAUDE_REAL = new Set(["privado-sesion.test.ts", "privado-delegar.test.ts"]);
+const PRUEBAS_CLAUDE_REAL = new Set(["privado-sesion.test.ts", "privado-delegar.test.ts", "encierro-lector.test.ts"]);
 const rutaClaude = (process.env.HILOS_CLAUDE && existsSync(process.env.HILOS_CLAUDE) ? process.env.HILOS_CLAUDE : null) || hallar("claude");
 const permisosClaude = rutaClaude ? conReal(rutaClaude) : [];
 
