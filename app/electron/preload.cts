@@ -458,6 +458,10 @@ const puente = {
     historial: (): Promise<unknown> => invocar("sudo:historial"),
     aprobar: (id: string, comando: string, clave: string): Promise<unknown> => invocar("sudo:aprobar", id, comando, clave),
     rechazar: (id: string): Promise<unknown> => invocar("sudo:rechazar", id),
+    /** Lo que espera sudo, junto: los pedidos de los líderes y los comandos del tablero (electron/sudo-espera.ts). */
+    espera: (): Promise<unknown> => invocar("sudo:espera"),
+    aprobarTablero: (id: string, leido: string, maquina: string, clave: string): Promise<unknown> => invocar("sudo:aprobarTablero", id, leido, maquina, clave),
+    rechazarTablero: (id: string, leido: string): Promise<unknown> => invocar("sudo:rechazarTablero", id, leido),
     alCambiar: oir("sudo:cambio"),
   },
   /** Para la captura offscreen: avisa que los datos ya están pintados. */

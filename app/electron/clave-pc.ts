@@ -1,4 +1,6 @@
-// La contraseña del usuario de la PC, para confirmar desde el celular algo delicado (hoy, actualizar Trama: nucleo.ts `trama:actualizar`).
+// La contraseña del usuario de la PC, para confirmar algo delicado: actualizar Trama desde el celular (nucleo.ts `trama:actualizar`) y
+// aprobar un comando con sudo (`sudo:aprobar`, `sudo:aprobarTablero`). Las dos puertas usan la misma instancia y el mismo archivo: el tope
+// de fallos es uno solo entre las dos.
 // El celular entra por la identidad de Tailscale; quien lo agarra desbloqueado también. Por eso se pide la contraseña y se comprueba acá,
 // en el mismo pedido que hace la cosa: el celular nunca dice «ya confirmé».
 //
@@ -16,7 +18,8 @@
 // El tiempo se cuenta desde que prendió la máquina (`relojReal`) y no con la hora: adelantarla o atrasarla no regala intentos ni deja el
 // tope trabado. Un fallo de antes de reiniciar la máquina cuenta como hecho al prenderla: no se sabe cuánto pasó, y así nunca vence antes.
 // La contraseña va sólo por stdin: nunca en argumentos, entorno, registros ni errores (los de acá son motivos fijos). No se guarda.
-// En Windows no hay con qué: `sin-sudo`. Lo prueba tests/clave-pc.test.ts, con un sudo y un unix_chkpwd de mentira.
+// En Windows no hay con qué: `sin-sudo`. En otra máquina (`destino`, la del panel de sudo) corre lo mismo por ssh: allá una contraseña mala
+// tampoco llega a sudo, y cuenta en este mismo tope. Lo prueba tests/clave-pc.test.ts, con un sudo y un unix_chkpwd de mentira.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -58,6 +61,16 @@ export type DepClave = {
   topeMs: number;
 };
 
+/** Otra máquina, por ssh (las de `maquinas-sudo.json`). Sin destino, esta. */
+export type DestinoClave = { ssh: string; host: string };
+
+/** Lo que se corre allá. Sin comillas simples adentro: va entero entre ellas, así lo entiende cualquier shell de entrada. */
+const REMOTO = {
+  noPide: "LC_ALL=C LANG=C /usr/bin/sudo -k -n -v",
+  chkpwd: `sh -c 'for p in ${["/usr/bin/unix_chkpwd", "/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd"].join(" ")}; do [ -x "$p" ] && exec "$p" "$(id -un)" nonull; done; exit 97'`,
+  sudo: "LC_ALL=C LANG=C /usr/bin/sudo -k -S -v -p ''",
+} as const;
+
 const primero = (rutas: string[]) => rutas.find((r) => existsSync(r)) ?? null;
 
 /** Los de esta máquina; `null` los dos en Windows. */
@@ -70,7 +83,7 @@ export function programasDeClave(plat: NodeJS.Platform = process.platform): Pick
 const SIN_PERMISO = /may not run|not allowed|not in the sudoers|no new privileges|setuid root|owned by uid 0/i;
 
 /** Corre `bin` con `entrada` por stdin: su código (`null` si no arrancó o no terminó a tiempo). Su salida no sale de acá. */
-function correr(bin: string, args: string[], entrada: string, topeMs: number): Promise<{ codigo: number | null; sinPermiso: boolean }> {
+function correr(bin: string, args: string[], entrada: string, topeMs: number, env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C" }): Promise<{ codigo: number | null; sinPermiso: boolean }> {
   return new Promise((listo) => {
     let err = "";
     let hecho = false;
@@ -80,7 +93,7 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number): P
       clearTimeout(reloj);
       listo({ codigo, sinPermiso: SIN_PERMISO.test(err) });
     };
-    const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "ignore", "pipe"], env: { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C" } });
+    const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "ignore", "pipe"], env });
     const reloj = setTimeout(() => (p.kill("SIGKILL"), fin(null)), topeMs);
     p.stderr.setEncoding("utf8").on("data", (d: string) => (err = (err + d).slice(-4000)));
     p.on("error", () => fin(null));
@@ -93,6 +106,13 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number): P
 export function crearClavePc(d: DepClave) {
   let ocupado = false;
   const reloj = d.reloj ?? relojReal;
+
+  /** Uno de los tres pasos, acá o en `destino`. ssh necesita el entorno de la persona (su agente y su carpeta). */
+  function paso(cual: keyof typeof REMOTO, entrada: string, destino?: DestinoClave) {
+    if (destino) return correr(destino.ssh, ["-T", "-o", "BatchMode=yes", destino.host, REMOTO[cual]], entrada, d.topeMs, { ...process.env, LC_ALL: "C", LANG: "C" });
+    if (cual === "chkpwd") return correr(d.chkpwd!, [d.usuario, "nonull"], entrada, d.topeMs);
+    return correr(d.sudo!, cual === "noPide" ? ["-k", "-n", "-v"] : ["-k", "-S", "-v"], entrada, d.topeMs);
+  }
 
   /** Los fallos que todavía cuentan, en ms de este encendido. Un archivo ilegible cuenta como el tope: no se sabe cuántos hubo. */
   async function fallos(): Promise<number[]> {
@@ -130,30 +150,30 @@ export function crearClavePc(d: DepClave) {
   const faltan = (lista: number[]) => Math.max(1, Math.ceil((Math.min(...lista) + VENTANA_MS - reloj().ms) / 60_000));
 
   /** ¿Se puede comprobar una contraseña acá? `null` si sí. No gasta intentos ni manda ninguna. */
-  async function impedimento(): Promise<Exclude<ResultadoClave, { ok: true }> | null> {
-    if (!d.sudo || !d.chkpwd) return { ok: false, motivo: "sin-sudo" };
+  async function impedimento(destino?: DestinoClave): Promise<Exclude<ResultadoClave, { ok: true }> | null> {
+    if (!destino && (!d.sudo || !d.chkpwd)) return { ok: false, motivo: "sin-sudo" };
     const lista = await fallos();
     if (lista.length >= MAX_FALLOS) return { ok: false, motivo: "tope", minutos: faltan(lista) };
-    const r = await correr(d.sudo, ["-k", "-n", "-v"], "", d.topeMs);
+    const r = await paso("noPide", "", destino);
     if (r.codigo === 0) return { ok: false, motivo: "sin-clave" };
     return r.codigo !== null && !r.sinPermiso ? null : { ok: false, motivo: "sin-sudo" };
   }
 
-  async function intentar(clave: string): Promise<ResultadoClave> {
-    const no = await impedimento();
+  async function intentar(clave: string, destino?: DestinoClave): Promise<ResultadoClave> {
+    const no = await impedimento(destino);
     if (no) return no;
     // Una contraseña no lleva saltos ni NUL: con uno, lo que lee cada programa no es lo mismo que se escribió.
     const mala = !clave || clave.length > 400 || /[\n\r\0]/.test(clave);
     const antes = await fallos();
     // Se anota antes de probar: si el motor se cae en el medio, ese intento cuenta.
     await anotar([...antes, reloj().ms]);
-    const chk = mala ? { codigo: 7 } : await correr(d.chkpwd!, [d.usuario, "nonull"], `${clave}\0`, d.topeMs);
+    const chk = mala ? { codigo: 7 } : await paso("chkpwd", `${clave}\0`, destino);
     if (chk.codigo === 7) {
       const ahora = [...antes, reloj().ms];
       await anotar(ahora);
       return { ok: false, motivo: "mal", quedan: Math.max(0, MAX_FALLOS - ahora.length), minutos: faltan(ahora) };
     }
-    const sudo = chk.codigo === 0 ? await correr(d.sudo!, ["-k", "-S", "-v"], `${clave}\n`, d.topeMs) : null;
+    const sudo = chk.codigo === 0 ? await paso("sudo", `${clave}\n`, destino) : null;
     // La contraseña era buena, o el programa no pudo decir nada: no fue un fallo de la persona.
     await anotar(antes);
     if (sudo?.codigo === 0) return { ok: true };
@@ -162,12 +182,17 @@ export function crearClavePc(d: DepClave) {
 
   return {
     impedimento,
-    /** Comprueba la contraseña. Nunca rechaza ni nombra la contraseña. */
-    async comprobar(clave: string): Promise<ResultadoClave> {
+    /** Los minutos que faltan si está frenado; `null` si se puede probar una contraseña. No corre ningún programa. */
+    async frenado(): Promise<number | null> {
+      const lista = await fallos();
+      return lista.length >= MAX_FALLOS ? faltan(lista) : null;
+    },
+    /** Comprueba la contraseña, acá o en `destino`. Nunca rechaza ni nombra la contraseña. */
+    async comprobar(clave: string, destino?: DestinoClave): Promise<ResultadoClave> {
       if (ocupado) return { ok: false, motivo: "en-curso" };
       ocupado = true;
       try {
-        return await intentar(clave);
+        return await intentar(clave, destino);
       } catch {
         // No se pudo anotar el intento (disco lleno, permisos): sin cuenta no hay tope, así que no se comprueba.
         return { ok: false, motivo: "fallo" };

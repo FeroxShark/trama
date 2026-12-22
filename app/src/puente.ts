@@ -3,6 +3,7 @@
 // se trata como `unknown` hasta que src/datos/fuente.ts le mira la versión.
 import type { Dif } from "./datos/hilos-dif";
 import type { Imagen } from "../electron/imagenes";
+import type { ListaEspera } from "../electron/sudo-espera";
 import type { HistorialSudo } from "../electron/sudo-historial";
 import type { FuenteMemoria } from "../electron/memoria-almacen";
 import type { ModeloMemoria } from "../electron/memoria-config";
@@ -647,6 +648,11 @@ export type Main = {
     historial(): Promise<HistorialSudo>;
     aprobar(id: string, comando: string, clave: string): Promise<unknown>;
     rechazar(id: string): Promise<unknown>;
+    /** Lo que espera sudo, junto: los pedidos de todos los líderes y los comandos del tablero (electron/sudo-espera.ts). */
+    espera(): Promise<ListaEspera<PedidoSudoVista>>;
+    /** `leido`: el comando que se tuvo a la vista; si el item cambió, no corre. */
+    aprobarTablero(id: string, leido: string, maquina: string, clave: string): Promise<unknown>;
+    rechazarTablero(id: string, leido: string): Promise<unknown>;
     alCambiar(cb: (lista: PedidoSudoVista[]) => void): Soltar;
   };
 };

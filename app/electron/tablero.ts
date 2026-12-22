@@ -195,6 +195,9 @@ export function programarRespuestasDelPanel(o: { leer?: () => Promise<unknown>; 
   return () => clearInterval(reloj);
 }
 
+/** `vista.json` tal cual, sin correr el CLI. Rechaza si no está. */
+export const leerVista = async (): Promise<unknown> => JSON.parse(await readFile(VISTA, "utf8")) as unknown;
+
 /** El número del botón del pie; `null` si no hay vista (sin tablero no hay número). */
 export async function contarEsperan(): Promise<number | null> {
   try {

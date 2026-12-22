@@ -114,8 +114,9 @@ import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
+import { crearSudoEspera } from "./sudo-espera.ts";
 import { cerrarAuditoria, COMANDO_CELULAR, leerHistorialSudo } from "./sudo-historial.ts";
-import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
+import { auditorEnDisco, binariosPorDefecto, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista, type ResultadoAprobar } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
 import { guardarPlanOpencode, mantenerTopesGo, planOpencode, vistaPlanGo } from "./opencode-go.ts";
@@ -203,9 +204,9 @@ const manejadores = new Map<string, Manejador>();
 export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
 
 /** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
-export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "trama:actualizar"]);
+export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "sudo:aprobarTablero", "trama:actualizar"]);
 
-/** Redacta argumentos de canales sensibles (`sudo:aprobar`, `trama:actualizar`: llevan una contraseña) antes de cualquier registro. */
+/** Redacta argumentos de canales sensibles (`sudo:aprobar`, `sudo:aprobarTablero`, `trama:actualizar`: llevan una contraseña) antes de cualquier registro. */
 export const redactarArgsRpc = (canal: string, args: unknown[]): unknown[] => (CANALES_SENSIBLES.has(canal) ? ["[redactado]"] : args);
 
 /** Anota (o reemplaza) el manejador de un canal. */
@@ -888,6 +889,8 @@ export type SudoPedidos = {
   pendientes(): PedidoSudoVista[];
   aprobar(id: string, comandoFinal: string, clave: string): Promise<unknown>;
   rechazar(id: string): unknown;
+  /** Un comando del tablero (sudo-espera.ts); un doble de las pruebas puede no traerlo. */
+  correrSuelto?(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string }): Promise<ResultadoAprobar>;
   alCambiar(cb: () => void): (() => void) | void;
 };
 
@@ -921,6 +924,9 @@ export const ponerLiderDeEtiqueta = (f: ((etiqueta: string) => string | null) | 
 let sudoInstancia: SudoPedidos | null = null;
 let soltarSudo: (() => void) | null = null;
 let plataformaSudo: () => Plataforma = plataformaActual;
+/** Los programas de sudo; las pruebas ponen los suyos, de mentira. */
+let binsSudo: { sudo?: string; ssh?: string } = {};
+const maquinasSudo = () => (sudoHabilitado() ? leerMaquinasSudo() : {});
 
 function vincularSudo(s: SudoPedidos) {
   soltarSudo?.();
@@ -939,13 +945,21 @@ function vincularSudo(s: SudoPedidos) {
 function obtenerSudoPedidos(): SudoPedidos | null {
   if (sudoInstancia) return sudoInstancia;
   if (!sudoHabilitado()) return null;
-  const maquinas = () => (sudoHabilitado() ? leerMaquinasSudo() : {});
-  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), correr: correrSudo(maquinas), auditar: auditorEnDisco(), maquinas }));
+  const maquinas = maquinasSudo;
+  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), comprobar: comprobarClaveSudo, correr: correrSudo(maquinas, binsSudo), auditar: auditorEnDisco(), maquinas }));
   return sudoInstancia;
 }
 
-// --- Actualizar Trama desde el celular (clave-pc.ts) ---
+// --- La contraseña de la PC (clave-pc.ts): actualizar Trama desde el celular y aprobar sudo ---
 let clavePc: ClavePc | null = null;
+/** Una sola para las dos puertas: comparten el tope de fallos y nunca se comprueban dos a la vez. */
+const laClavePc = (): ClavePc => (clavePc ??= clavePcReal(ESTADO));
+/** Antes de cada sudo del panel: la contraseña se comprueba en la máquina donde va a correr. */
+function comprobarClaveSudo(maquina: string, clave: string): Promise<ResultadoClave> {
+  const m = maquinasSudo();
+  const host = Object.hasOwn(m, maquina) ? m[maquina]!.host : undefined;
+  return laClavePc().comprobar(clave, host ? { ssh: binsSudo.ssh ?? binariosPorDefecto().ssh, host } : undefined);
+}
 /** Otra comprobación de la contraseña, para las pruebas (`null`: la de verdad). */
 export const ponerClavePc = (c: ClavePc | null) => void (clavePc = c);
 /** Lo que contesta `trama:actualizar` por la tailnet. `falta: "clave"`: el celular tiene que pedirla y volver a llamar con ella. */
@@ -964,7 +978,7 @@ function motivoClave(r: Exclude<ResultadoClave, { ok: true }>): string {
 async function actualizarDesdeCelular(modo: unknown, clave: unknown): Promise<ActualizadoCelular> {
   // La página de antes no manda el segundo dato y no sabe pedirla: en palabras, que no tiene la traducción.
   if (typeof clave !== "string") return { ok: false, error: "Esta página es de una versión anterior de Trama: recargala. Para actualizar desde el celular ahora se pide la contraseña de la PC." };
-  const c = (clavePc ??= clavePcReal(ESTADO));
+  const c = laClavePc();
   if (!clave) {
     const no = await c.impedimento();
     return no ? { ok: false, error: motivoClave(no) } : { ok: false, error: textoT("main.claveFalta"), falta: "clave" };
@@ -980,12 +994,13 @@ async function actualizarDesdeCelular(modo: unknown, clave: unknown): Promise<Ac
   return pedirTrama(modo);
 }
 
-/** Inyecta una instancia de `SudoPedidos` (y opcionalmente la plataforma) para pruebas de canales. */
-export function ponerSudoPedidos(s: SudoPedidos | null, opts?: { plataforma?: () => Plataforma }) {
+/** Inyecta una instancia de `SudoPedidos` (y opcionalmente la plataforma) para pruebas de canales. Con `null` y `bins`, la del núcleo con esos programas. */
+export function ponerSudoPedidos(s: SudoPedidos | null, opts?: { plataforma?: () => Plataforma; bins?: { sudo?: string; ssh?: string } }) {
   soltarSudo?.();
   soltarSudo = null;
   sudoInstancia = null;
   plataformaSudo = opts?.plataforma ?? plataformaActual;
+  binsSudo = opts?.bins ?? {};
   if (s) vincularSudo(s);
 }
 const vivosDe = (s: { lideres: { lideres: { id: string; vivo: boolean }[] } }) => s.lideres.lideres.filter((l) => l.vivo).map((l) => l.id);
@@ -3103,6 +3118,39 @@ export function armarNucleo() {
     } catch (err) {
       throw errorSinClave(err, claveStr);
     }
+  });
+  // Todo lo que espera sudo, junto: los pedidos de todos los líderes y los comandos del tablero (sudo-espera.ts).
+  const espera = crearSudoEspera<PedidoSudoVista>({
+    get win() {
+      return esWindows(plataformaSudo());
+    },
+    encendido: () => sudoHabilitado(),
+    maquinas: maquinasSudo,
+    vista: tablero.leerVista,
+    pedidos: () => obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? [],
+    frenado: () => laClavePc().frenado(),
+    correr: async (x) => (await obtenerSudoPedidos()?.correrSuelto?.(x)) ?? { error: "el panel de sudo está apagado" },
+    // Un item puede ser pregunta aunque traiga qué probar: ahí la respuesta va en palabras.
+    contestar: (id, r) => escribe(tablero.responder(id, { tipo: "prueba", ...r }).catch(() => tablero.responder(id, { tipo: "pregunta", texto: r.nota }))),
+    avisar: () => enviar("sudo:cambio", obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? []),
+  });
+  manejar("sudo:espera", async (e) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    mirarVista();
+    return espera.lista();
+  });
+  manejar("sudo:aprobarTablero", async (e, id: unknown, leido: unknown, maquina: unknown, clave: unknown) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const claveStr = typeof clave === "string" ? clave : "";
+    try {
+      return await espera.aprobar(String(id ?? ""), String(leido ?? ""), String(maquina ?? ""), claveStr);
+    } catch (err) {
+      throw errorSinClave(err, claveStr);
+    }
+  });
+  manejar("sudo:rechazarTablero", async (e, id: unknown, leido: unknown) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    return espera.rechazar(String(id ?? ""), String(leido ?? ""));
   });
   manejar("sudo:rechazar", async (e, id: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");

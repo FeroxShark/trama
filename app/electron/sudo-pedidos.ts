@@ -5,6 +5,8 @@
 // Reglas: la guardia de destructive-guard corre antes de crear la tarjeta y de nuevo sobre el texto editado. Un solo uso: lo que
 // resuelve (ejecutar, rechazar, vencer) cierra el pedido. La clave sólo viaja por stdin (`correrSudo`), nunca en argv ni en env, y
 // no se guarda: ni la auditoría, ni la vista, ni el resultado la llevan. Lo único que va a disco es la auditoría JSONL.
+// La contraseña se comprueba ANTES de llamar a sudo (`comprobar`, clave-pc.ts): una mala por `sudo -S` suma dos fallos en pam_faillock y a
+// los tres la cuenta queda bloqueada. El tope es el mismo de actualizar desde el celular.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -13,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { resolverMotor } from "./cli/pa/entorno.ts";
 import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama } from "./rutas.ts";
+import type { ResultadoClave } from "./clave-pc.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -46,7 +49,17 @@ export type ResultadoSudo =
   | { estado: "error"; motivo: string };
 
 /** Lo que devuelve aprobar(): o el resultado final, o un error (el pedido sigue pendiente salvo que diga lo contrario). */
-export type ResultadoAprobar = ResultadoSudo | { error: "clave_incorrecta" | "no pendiente" | "en curso" | "vacío" | string };
+export type ResultadoAprobar = ResultadoSudo | ErrorClave | { error: "no pendiente" | "en curso" | "vacío" | string };
+/** No se corrió nada por la contraseña. `clave_incorrecta`: con `quedan` intentos. `clave_tope`: frenado, faltan `minutos`. */
+export type ErrorClave = { error: "clave_incorrecta"; quedan?: number; minutos?: number } | { error: "clave_tope"; minutos: number } | { error: "clave_en-curso" | "clave_sin-clave" | "clave_sin-sudo" | "clave_fallo" };
+
+/** Lo que contesta `clave-pc.ts` como lo recibe la ventana (que lo pone en palabras); `null` si la contraseña es buena. */
+export function errorDeClave(r: ResultadoClave): ErrorClave | null {
+  if (r.ok) return null;
+  if (r.motivo === "mal") return { error: "clave_incorrecta", quedan: r.quedan, minutos: r.minutos };
+  if (r.motivo === "tope") return { error: "clave_tope", minutos: r.minutos };
+  return { error: `clave_${r.motivo}` };
+}
 
 export type PedidoSudoVista = { id: string; lider: string; maquina: string; comando: string; motivo: string; creado: number; vence: number; origen: OrigenSudo; error?: string };
 
@@ -210,6 +223,8 @@ export type DepSudo = {
   correr: Ejecutor;
   auditar: (r: Registro) => void;
   guardia: Guardia;
+  /** Comprueba la contraseña en esa máquina antes de llamar a sudo. */
+  comprobar: (maquina: string, clave: string) => Promise<ResultadoClave>;
   maquinas: FuenteMaquinas;
   venceMs?: number;
 };
@@ -320,6 +335,18 @@ export function crearSudoPedidos(d: DepSudo) {
       p.error = undefined;
       let r: Salida;
       try {
+        const mal = errorDeClave(await d.comprobar(p.maquina, clave));
+        if (mal) {
+          clave = "";
+          // A las otras ventanas les llega sólo la mala: el resto (frenado, sin conexión) es de quien lo intentó y pasa solo.
+          if (mal.error === "clave_incorrecta") {
+            p.error = mal.error;
+            auditar(p, "clave_incorrecta", final, null);
+          }
+          soltar();
+          avisar();
+          return mal;
+        }
         r = await d.correr(p.maquina, final, clave);
       } catch {
         clave = "";
@@ -346,6 +373,39 @@ export function crearSudoPedidos(d: DepSudo) {
       const res: ResultadoSudo = { estado: "ejecutado", salida, codigo: r.codigo, editado: final !== p.comandoPedido, comando: final };
       cerrar(p, res, "ejecutado", r.codigo, final);
       return res;
+    },
+
+    /**
+     * Un comando que no pidió un líder (uno del tablero, sudo-espera.ts): la misma guardia, la misma contraseña y la misma auditoría, sin
+     * pedido pendiente. La persona ya lo leyó y lo aprobó.
+     */
+    async correrSuelto(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string }): Promise<ResultadoAprobar> {
+      let { clave } = x;
+      const anotar = (estado: string, codigo: number | null) =>
+        d.auditar({ id: x.id, lider: "", origen: x.origen, maquina: x.maquina, comandoPedido: x.comando, comandoFinal: x.comando, editado: false, estado, codigo, ts: d.ahora() });
+      if (!maquinaDe(d.maquinas, x.maquina)) return { error: "maquina desconocida" };
+      try {
+        const motivo = await d.guardia(x.comando);
+        if (motivo) return { estado: "bloqueado", motivo };
+        const mal = errorDeClave(await d.comprobar(x.maquina, clave));
+        if (mal) {
+          if (mal.error === "clave_incorrecta") anotar("clave_incorrecta", null);
+          return mal;
+        }
+        const r = await d.correr(x.maquina, x.comando, clave);
+        if (r.error) return { error: r.error };
+        if (r.codigo !== 0 && CLAVE_MAL.test(r.stderr)) {
+          anotar("clave_incorrecta", r.codigo);
+          return { error: "clave_incorrecta" };
+        }
+        anotar("ejecutado", r.codigo);
+        return { estado: "ejecutado", salida: r.stderr ? `${r.salida}\n${r.stderr}` : r.salida, codigo: r.codigo, editado: false, comando: x.comando };
+      } catch {
+        // El texto fijo, nunca el de la excepción.
+        return { error: "no se pudo lanzar" };
+      } finally {
+        clave = "";
+      }
     },
 
     /** La persona rechaza: el pedido se cierra y el líder recibe `rechazado`. */

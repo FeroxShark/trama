@@ -30,6 +30,10 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "sudo:historial": "local",
   "sudo:aprobar": "local",
   "sudo:rechazar": "local",
+  // Lo que espera sudo, con los comandos del tablero de esta máquina.
+  "sudo:espera": "local",
+  "sudo:aprobarTablero": "local",
+  "sudo:rechazarTablero": "local",
   "lider:colas": "juntar",
   "tablero:leer": "juntar",
   "tablero:esperan": "juntar",

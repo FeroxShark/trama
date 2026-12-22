@@ -51,7 +51,7 @@ function armar(over: Partial<Parameters<typeof crearSudoPedidos>[0]> = {}, sudo?
   const llamadas: { maquina: string; comando: string }[] = [];
   let ahora = 1_000_000;
   const correr = sudo ? correrSudo(MAQUINAS, { sudo, plataforma: "linux" }) : async (maquina: string, comando: string) => (llamadas.push({ maquina, comando }), { codigo: 0, salida: "ok\n", stderr: "" });
-  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, maquinas: MAQUINAS, ...over });
+  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, comprobar: async () => ({ ok: true }), maquinas: MAQUINAS, ...over });
   return { d, audit, llamadas, avanzar: (ms: number) => (ahora += ms) };
 }
 
