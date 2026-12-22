@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.86
 
 - **Questions are shown in full**, with all their answers, on the computer and on the phone. If you answered on another device, the lead withdrew it or the chat was closed, it stops showing as open everywhere.
 - **“Status”, new in a lead's chat:** what is done, what is running and what is waiting for you, without rereading the chat.

@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.86
 
 - **Las preguntas se leen enteras**, con todas sus respuestas, en la computadora y en el celular. Si la contestaste en otro aparato, si el líder la retiró o si se cerró el chat, deja de figurar como abierta en todos lados.
 - **«Cómo va», nuevo en el chat de un líder:** lo que ya se hizo, lo que está corriendo y lo que te toca a vos, sin releer el chat.
