@@ -2677,6 +2677,7 @@ export function armarNucleo() {
     await lider.cambiarCuenta(sid, x?.cuenta);
     cierreChats.revisarIdentidad(sid, identidadParaCierre(sid, await lider.lideresApp()));
   });
+  manejar("lider:ausencia", (_e, x: { sid: string; ausencia?: unknown }) => lider.cambiarAusencia(String(x?.sid), x?.ausencia ?? null));
   manejar("lider:extras", (_e, x: { sid: string; ultracode?: unknown; fast?: unknown }) => lider.cambiarExtras(String(x?.sid), { ultracode: x?.ultracode, fast: x?.fast }));
   manejar("lider:permiso", async (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
     const sid = String(x?.sid);

@@ -9,6 +9,10 @@ export type Abierta = {
   sola: boolean;
   /** Desde cuándo no estaba (epoch s), si la abrió la vuelta. */
   ausente: number | null;
+  /** El resumen corto de la vuelta de «Me voy a dormir» en vez de la tarjeta entera. */
+  noche?: boolean;
+  /** En su lugar, «Me voy a dormir» (Dormir.tsx). */
+  dormir?: boolean;
 };
 
 const abiertas = new Map<string, Abierta>();
@@ -20,13 +24,14 @@ export function abrirEstado(sid: string, a: Abierta = { sola: false, ausente: nu
   abiertas.set(sid, a);
   avisar();
 }
+export const abrirDormir = (sid: string): void => abrirEstado(sid, { sola: false, ausente: null, dormir: true });
 export function cerrarEstado(sid: string, soloSiSola = false): void {
   const a = abiertas.get(sid);
   if (!a || (soloSiSola && !a.sola)) return;
   abiertas.delete(sid);
   avisar();
 }
-export const alternarEstado = (sid: string): void => (abiertas.has(sid) ? cerrarEstado(sid) : abrirEstado(sid));
+export const alternarEstado = (sid: string): void => (abiertas.has(sid) && !abiertas.get(sid)!.dormir ? cerrarEstado(sid) : abrirEstado(sid));
 export const useEstadoAbierto = (sid: string | null): Abierta | null => useSyncExternalStore(suscribir, () => (sid ? (abiertas.get(sid) ?? null) : null));
 
 // --- Cuándo se fue --------------------------------------------------------------------------------------------------------------

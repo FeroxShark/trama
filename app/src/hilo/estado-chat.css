@@ -290,6 +290,126 @@ button.ech-f:disabled {
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
+/* «Me voy a dormir» (Dormir.tsx) y el resumen de la vuelta. */
+.dor {
+  overflow-y: auto;
+}
+.dor-cuerpo {
+  display: grid;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+}
+.dor-hora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.dor-campo,
+.dor-atajo {
+  height: var(--alto-capsula);
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--radio-2);
+  background: var(--capa-input);
+  color: var(--texto-1);
+  color-scheme: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.dor-atajos {
+  display: inline-flex;
+  gap: var(--esp-1);
+}
+.dor-atajo {
+  cursor: pointer;
+}
+.dor-atajo[aria-pressed="true"] {
+  border-color: var(--acento);
+}
+.dor-campo:focus-visible,
+.dor-atajo:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+.dor-puede {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dor-puede legend {
+  padding: 0 0 var(--esp-1);
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.dor-puede label {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: var(--esp-2);
+  cursor: pointer;
+}
+.dor-puede input {
+  accent-color: var(--acento);
+}
+.dor-error {
+  margin: 0;
+  padding: 0 var(--esp-3);
+  color: var(--rojo);
+}
+.dor-pie,
+.dor-tira {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-1-5) var(--esp-2) var(--esp-2) var(--esp-3);
+}
+.dor-tira {
+  padding-block: var(--esp-1-5);
+}
+.dor-pie > span,
+.dor-tira > span {
+  min-width: 0;
+  flex: 1;
+}
+.dor-pie .btn2,
+.dor-tira .btn2 {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.dor-tira > svg {
+  flex: none;
+}
+.ech-noche ul {
+  margin: 0;
+  padding: var(--esp-1) var(--esp-3) 0;
+  list-style: none;
+}
+.ech-noche .ech-vacio {
+  padding: var(--esp-1) var(--esp-3) 0;
+}
+/* Las mismas columnas en la PC y en el celular: ícono, qué pasó, el texto y cuántos más. */
+.ech-noche .ech-f {
+  display: grid;
+  grid-template-columns: auto 4rem minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 var(--esp-2);
+  padding-inline: 0;
+}
+.ech-noche .ech-f > .ech-e {
+  grid-column: 4;
+  grid-row: 1;
+}
+.ech-que {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .ech-tira:hover,
   :is(.ech-x, .ech-lnk, .ech-num, button.ech-f:not(:disabled)):hover {
@@ -332,12 +452,26 @@ button.ech-f:disabled {
   .ech-vacio {
     padding-inline: 0;
   }
+  .ech-noche .ech-f > .ech-e {
+    grid-column: 3;
+    grid-row: 2;
+  }
   .ech-mas,
   .ech-num {
     margin-left: 0.9375rem;
   }
 }
 @media (pointer: coarse) {
+  .ech-noche .ech-f {
+    min-height: 2.75rem;
+  }
+  .dor-campo,
+  .dor-atajo,
+  .dor-puede label,
+  .dor .btn2,
+  .dor-tira .btn2 {
+    min-height: 2.75rem;
+  }
   .ech-x,
   button.ech-f,
   .ech-lnk,

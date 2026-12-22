@@ -30,6 +30,7 @@ import { useIdioma } from "../i18n/react";
 import { pintorDura } from "../tiempo";
 import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
+import { BotonDormir } from "./Dormir";
 import { BotonEstado } from "./EstadoChat";
 import { CabeceraModelo } from "./CabeceraModelo";
 import { MaquinaDelChat } from "./maquina-chat";
@@ -323,6 +324,7 @@ export function Vista({
             {angosto ? null : <MaquinaMigas maquina={lider?.maquina} />}
             {angosto ? null : estadoLider}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
+            {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
             {flujo?.disponible && !(angosto && lider) ? (
               <button
                 type="button"

@@ -170,6 +170,7 @@ const puente = {
     parar: (sid: string): Promise<void> => invocar("lider:parar", sid),
     modo: (x: unknown): Promise<void> => invocar("lider:modo", x),
     cuenta: (x: unknown): Promise<void> => invocar("lider:cuenta", x),
+    ausencia: (x: unknown): Promise<unknown> => invocar("lider:ausencia", x),
     extras: (x: unknown): Promise<unknown> => invocar("lider:extras", x),
     permiso: (x: unknown): Promise<void> => invocar("lider:permiso", x),
     pendientes: (sid: string): Promise<unknown> => invocar("lider:pendientes", sid),

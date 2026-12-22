@@ -17,8 +17,10 @@ import { pedirItem } from "../paneles/tablero-abrir";
 import { pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { IcDecidir, IcProbar } from "../ui/iconos";
-import { abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat-abierto";
-import { armarEstado, hayAlgo, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type Tuyo } from "./estado-chat-logica";
+import { FormDormir, TiraAusente } from "./Dormir";
+import { fuente } from "../datos/fuente";
+import { abrirDormir, abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat-abierto";
+import { armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
 import type { RefDejado } from "./tablero-dejado.ts";
 import type { PedidoMin } from "../paneles/mision-logica";
 import "./estado-chat.css";
@@ -47,6 +49,8 @@ type Props = {
   pide: readonly PedidoMin[];
   ocupado: boolean;
   alAbrirHilo?: (id: string) => void;
+  /** Le manda al líder el mensaje de «Me voy a dormir». */
+  alAvisar?: (texto: string) => Promise<unknown>;
 };
 
 export const EstadoChat = memo(function EstadoChat(p: Props) {
@@ -58,10 +62,25 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
   useVuelta(l.id, setVuelta);
   useEffect(() => {
     if (MODO.captura === "lider-estado" && MODO.variante?.startsWith("abierta")) abrirEstado(l.id);
+    if (MODO.captura === "lider-estado" && MODO.variante === "dormir") abrirDormir(l.id);
+    if (MODO.captura === "lider-estado" && MODO.variante?.startsWith("noche")) abrirEstado(l.id, { sola: true, ausente: Math.floor(Date.now() / 1000) - 5 * 3600, noche: true });
     return () => cerrarEstado(l.id);
   }, [l.id]);
 
-  const leer = !!abierta || vuelta !== null;
+  // Volvió de «Me voy a dormir»: el resumen corto, haya pasado algo o no. En otro aparato no hay «última vez»: vale que ya pasó la hora.
+  const ausencia = l.ausencia;
+  useEffect(() => {
+    if (ausencia && document.hasFocus() && Date.now() / 1000 >= ausencia.hasta) setVuelta(ausencia.desde);
+  }, [ausencia?.desde]);
+  const volvioDeDormir = vuelta !== null && !!ausencia && Date.now() / 1000 - ausencia.desde >= AUSENCIA_MS / 1000;
+  useEffect(() => {
+    if (!volvioDeDormir || !ausencia) return;
+    setVuelta(null);
+    abrirEstado(l.id, { sola: true, ausente: ausencia.desde, noche: true });
+    void fuente.liderAusencia(l.id, null).catch(() => {});
+  }, [volvioDeDormir, ausencia, l.id]);
+
+  const leer = (!!abierta && !abierta.dormir) || vuelta !== null;
   const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
   const { s: sesion, lista, falla } = useSesion(l.id, firma, leer);
   const tablero = useTableroVivo(leer);
@@ -73,15 +92,22 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
   const contar = estado !== null && hayAlgo(estado);
   const leido = (lista || falla) && (tablero.datos !== null || tablero.error !== null);
   useEffect(() => {
-    if (vuelta === null) return;
+    if (vuelta === null || volvioDeDormir) return;
     // Se espera a tener las dos lecturas: abrirla a medias la haría crecer delante de quien la lee.
     if (!leido) return;
     if (contar && !abierta) abrirEstado(l.id, { sola: true, ausente: vuelta });
     setVuelta(null);
-  }, [vuelta, leido, contar, abierta, l.id]);
+  }, [vuelta, volvioDeDormir, leido, contar, abierta, l.id]);
 
+  if (abierta?.dormir) return <FormDormir l={l} alAvisar={p.alAvisar} />;
+  if (abierta?.noche && estado && abierta.ausente !== null) return <Noche {...p} estado={estado} cargando={!leido} desde={abierta.ausente} />;
   if (abierta && estado) return <Tarjeta {...p} estado={estado} cargando={!leido} ausente={abierta.ausente} falla={falla} />;
-  return <Tira {...p} />;
+  return (
+    <>
+      <TiraAusente l={l} />
+      <Tira {...p} />
+    </>
+  );
 });
 
 // --- La tira --------------------------------------------------------------------------------------------------------------------
@@ -276,6 +302,61 @@ function FilaTuya({ x, numeros }: { x: Tuyo; numeros: boolean }) {
   );
 }
 
+// --- La vuelta de «Me voy a dormir» ------------------------------------------------------------------------------------------------
+
+const ICONO_NOCHE: Record<LineaNoche["tipo"], LucideIcon> = { hecho: Check, fallo: CircleX, tuyo: Hand };
+
+function Noche({ l, corridas, estado, cargando, desde, alAbrirHilo }: Props & { estado: ReturnType<typeof armarEstado>; cargando: boolean; desde: number }) {
+  const fue = useMemo(() => pintorHace(desde, () => `${t("estadoChat.teFuiste")} `), [desde]);
+  const lineas = resumirNoche({ hecho: estado.hecho.filter((x) => x.cuando !== null && x.cuando >= desde), fallaron: fallaronDesde(corridas, desde), tuyo: estado.tuyo });
+  const ir = (x: LineaNoche) => (x.tipo === "fallo" ? alAbrirHilo?.(x.hilo!) : x.item == null ? irAContestar() : pedirItem({ id: x.item }));
+  return (
+    <section
+      className="ech ech-noche"
+      aria-label={t("dormir.mientras")}
+      aria-busy={cargando || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        cerrarEstado(l.id);
+      }}
+    >
+      <header className="ech-cab">
+        <b>{t("dormir.mientras")}</b>
+        <Reloj className="ech-fue" pintor={fue} />
+        <button type="button" className="ech-x" aria-label={t("dormir.cerrar")} data-tip={t("dormir.cerrar")} onClick={() => cerrarEstado(l.id)}>
+          <X size={15} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </header>
+      {cargando || !lineas.length ? (
+        <p className="ech-vacio">{t(cargando ? "estadoChat.leyendo" : "dormir.nada")}</p>
+      ) : (
+        <ul>
+          {lineas.map((x) => {
+            const Icono = ICONO_NOCHE[x.tipo];
+            const dentro = (
+              <>
+                <Icono className="ech-i" size={15} strokeWidth={2} aria-hidden="true" />
+                <span className="ech-que">{t(`dormir.q.${x.tipo}`)}</span>
+                <span className="ech-n">{x.texto}</span>
+                {x.mas ? <span className="ech-e">{t("dormir.mas", { n: x.mas })}</span> : null}
+              </>
+            );
+            const s = { hecho: "termino", fallo: "fallo", tuyo: "pregunta" }[x.tipo];
+            return <li key={x.clave}>{x.tipo === "hecho" ? <div className="ech-f" data-s={s}>{dentro}</div> : <button type="button" className="ech-f" data-s={s} onClick={() => ir(x)}>{dentro}</button>}</li>;
+          })}
+        </ul>
+      )}
+      <footer className="ech-pie">
+        <button type="button" className="ech-lnk" onClick={() => abrirEstado(l.id, { sola: false, ausente: desde })}>
+          {t("dormir.verTodo")}
+        </button>
+      </footer>
+    </section>
+  );
+}
+
 // --- El botón de la cabecera ----------------------------------------------------------------------------------------------------
 
 /** «Cómo va» en la cabecera ancha; en el celular es un renglón del «⋯» (MasCabecera.tsx). */
@@ -283,7 +364,7 @@ export function BotonEstado({ sid }: { sid: string }) {
   useIdioma();
   const abierta = useEstadoAbierto(sid);
   return (
-    <button type="button" className="flujo-toggle" data-estado-chat aria-pressed={!!abierta} aria-label={t("estadoChat.titulo")} data-tip={t("estadoChat.tip")} onClick={() => alternarEstado(sid)}>
+    <button type="button" className="flujo-toggle" data-estado-chat aria-pressed={!!abierta && !abierta.dormir} aria-label={t("estadoChat.titulo")} data-tip={t("estadoChat.tip")} onClick={() => alternarEstado(sid)}>
       <ListChecks size={13} strokeWidth={1.9} aria-hidden />
       <span className="flujo-toggle-t">{t("estadoChat.titulo")}</span>
     </button>

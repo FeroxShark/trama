@@ -98,6 +98,22 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Lo que no alcanza:** las skills de plugins (Claude Code no les aplica `skillOverrides`) y las ya usadas en el chat, que Claude Code vuelve a adjuntar al compactar (hasta 5000 tokens cada una y 25 000 en total, sin opción para bajarlo).
 - Lo cubren `tests/skills-lider.test.ts` y `tests/lider-extras.test.ts`.
 
+## Cambiar de modelo a mitad del chat y releer todo (2026-12-22)
+
+- **Lo que se midió** (transcripts reales, Claude Code 2.1.301 a 2.1.353): cambiar el esfuerzo conservó la caché 36 de 36 veces (Opus 5.5 y 5.6, Fable 5.2, Sonnet 5.5, Haiku 5.5); cambiar de modelo la perdió 37 de 39; pasado el plazo, 185 de 185.
+- **El aviso** sale antes de mandar y sólo en un chat largo (`CHAT_LARGO`), al cambiar de modelo o de esfuerzo en un modelo de `ESFUERZO_PIERDE_CACHE` (`electron/cache-perdida.ts`, el único lugar, con la medición al lado). Un modelo desconocido o de otra empresa no avisa por el esfuerzo: mejor callar que decir algo falso. Mandar con el aviso a la vista es aceptarlo, y en ese chat no vuelve a salir (`src/hilo/aviso-cambio.ts`).
+- Se compara con el modelo del último pedido contestado (`cacheDe`), no con `l.modelo`: con el proceso vivo ése cambia en el acto y el aviso se iría solo.
+- **El motivo que muestra el chat** (`Mensaje.cachePerdida`) sale de los tokens leídos contra los escritos en ese turno, no del último cambio. Si no se sabe, dice que no se sabe; si ya había vencido, el motivo es el tiempo aunque también cambiara el modelo.
+- Lo cubren `tests/cache-perdida.test.ts` y `tests/aviso-cambio.test.ts`.
+
+## «Me voy a dormir» (2026-12-22)
+
+- **Qué es (`src/hilo/Dormir.tsx`):** la luna de la cabecera (en el celular, en el «⋯») abre, en el lugar de «Cómo va», la hora de vuelta y qué puede decidir solo el líder. Seguir con lo pendiente e integrar vienen marcados; publicar, borrar y gastar plata, nunca (`PERMISOS_DE_SIEMPRE`). Son instrucciones al líder en un mensaje común del chat, no un candado.
+- **El mensaje sale por la cola**, no por `enviar`: no toca el borrador ni los adjuntos de la caja. Si no entra, la ausencia no queda guardada.
+- **Dónde vive:** `Guardado.ausencia` (`electron/ausencia.ts`, canal `lider:ausencia`): se ve igual en la PC y en el celular. Sólo los días enteros van al plan de `pa --plan ausente`; al volver antes se sacan los que agregó y no pasaron.
+- **La vuelta:** el primer toque después de 30 minutos, «Ya volví» o abrir el chat pasada la hora muestran «Mientras no estabas»: 5 líneas a lo sumo (`resumirNoche`), con al menos una de lo hecho, lo que falló y lo que te toca, y «Ver todo» abre «Cómo va». Mandar un mensaje también es haber vuelto.
+- Lo cubren `tests/ausencia.test.ts` y `tests/estado-chat.test.ts`; se mira con `scripts/captura.sh lider-estado HILOS_VARIANTE=<dormir|dormido|noche|noche-doce>`.
+
 ## «Cómo va»: lo hecho, lo que corre y lo que te toca (2026-12-21)
 
 - **Qué es (`src/hilo/EstadoChat.tsx`):** arriba de la caja de un líder, la tira «Esperando 3 workers» (hasta 3 con nombre y estado; con el líder respondiendo, sólo el renglón de arriba) y la tarjeta con Hecho, Corre ahora y Te toca a vos. Se abre tocando la tira, con «Cómo va» de la cabecera (en el celular, en el «⋯») o sola al volver después de 30 minutos. La que se abrió sola se cierra al mandar un mensaje.

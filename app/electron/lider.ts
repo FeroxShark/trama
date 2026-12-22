@@ -8,6 +8,8 @@
 // Regla: nunca se le escribe a una sesión que tiene un proceso vivo que no es
 // de la app (abierta en una terminal, u otra trama). A uno abierto en una terminal
 // se lo trae (`traer`): se cierra ese `claude`, por su pid exacto, y sigue acá.
+import { ausenciaSana, diasEnteros, type Ausencia } from "./ausencia.ts";
+import { quitarAusentes, sumarAusentes } from "./plan-dia.ts";
 import { claudeActual } from "./claude-actual.ts";
 import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
@@ -1316,6 +1318,23 @@ export async function cambiarExtras(sid: string, x: unknown): Promise<{ ok: bool
   await guardar();
   alCambio();
   return { ok: true };
+}
+
+/** «Me voy a dormir» (`x`: hasta cuándo y qué puede decidir solo) o «ya volví» (`null`). Los días enteros van al plan de ausencia de `pa`. */
+export async function cambiarAusencia(sid: string, x: unknown): Promise<{ ausencia: Ausencia | null }> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
+  if (!g) throw errorT("main.noEsDeLaApp");
+  const desde = Math.floor(Date.now() / 1000);
+  const nueva = x == null ? null : ausenciaSana({ ...(x as object), desde, dias: undefined });
+  if (x != null && !nueva) throw errorT("main.ausenciaDato");
+  if (g.ausencia?.dias) quitarAusentes(g.ausencia.dias);
+  if (nueva) {
+    const dias = sumarAusentes(diasEnteros(nueva.desde, nueva.hasta));
+    g.ausencia = { ...nueva, ...(dias.length ? { dias } : {}) };
+  } else delete g.ausencia;
+  await guardar();
+  alCambio();
+  return { ausencia: g.ausencia ?? null };
 }
 
 /** ¿El tope, el asesor o el Fast del proceso (van en su argv) no son los que corresponden? Pasa tras cambiar de familia a mitad de un turno, o al apagar Fast. */

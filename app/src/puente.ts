@@ -181,6 +181,7 @@ export type Main = {
     modo(x: { sid: string; modo: string }): Promise<void>;
     cuenta(x: { sid: string; cuenta: string }): Promise<void>;
     /** Ultracode y Fast de un líder de la app (electron/lider.ts, `cambiarExtras`): `{ ok, motivo? }`, sin validar. */
+    ausencia(x: { sid: string; ausencia: { hasta: number; puede: string[] } | null }): Promise<unknown>;
     extras(x: { sid: string; ultracode?: boolean; fast?: boolean }): Promise<unknown>;
     /** Contestar un pedido de permiso (`can_use_tool`): permitir, o negar con un mensaje para el modelo. */
     permiso(x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: Record<string, string> }): Promise<void>;

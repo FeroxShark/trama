@@ -2,6 +2,7 @@
 // `claude`, el parser de su stream-json, el de su transcript y el formato de
 // `lideres.json`. Sin imports locales ni efectos al importar: lo prueba
 // `tests/lider.test.ts`.
+import { ausenciaSana, type Ausencia } from "./ausencia.ts";
 import { perdidasDe } from "./cache-perdida.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
@@ -1032,6 +1033,8 @@ export type Guardado = {
   ultracode?: boolean;
   /** Fast prendido (modo rápido de Claude Code, `--fast-mode on`): sólo Opus y Fable. Sin él, apagado. */
   fast?: boolean;
+  /** «Me voy a dormir»: hasta cuándo no está la persona y qué dejó decidir solo (ausencia.ts). Se borra cuando vuelve. */
+  ausencia?: Ausencia;
   /** Lo abrió el MCP de Trama: en `default` se relanza en `auto`. Se borra cuando alguien le cambia el modo. */
   permisoAuto?: true;
   /** Las skills que casi no se usaban cuando se lanzó por primera vez (skills-lider.ts): van en «sólo nombre» en todas sus vueltas. */
@@ -1122,6 +1125,7 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(typeof l.cwd === "string" && path.isAbsolute(l.cwd) ? { cwd: l.cwd } : {}),
         ...(l.ultracode === true ? { ultracode: true } : {}),
         ...(l.fast === true ? { fast: true } : {}),
+        ...(ausenciaSana(l.ausencia) ? { ausencia: ausenciaSana(l.ausencia)! } : {}),
         ...(l.permisoAuto === true ? { permisoAuto: true as const } : {}),
         ...(Array.isArray(l.skillsNombre) ? { skillsNombre: nombresSkills(l.skillsNombre) } : {}),
         ...(Number(l.retomado) > 0 ? { retomado: Number(l.retomado) } : {}),

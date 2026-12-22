@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { Item, Tablero } from "../src/datos/tablero.ts";
-import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, hayAlgo, loHecho, loTuyo, motivoCola, recortar, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
+import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 
@@ -119,4 +119,17 @@ test("recortar no esconde un solo renglón", () => {
   assert.equal(recortar([1, 2, 3, 4], 3, false).resto, 0);
   assert.deepEqual(recortar([1, 2, 3, 4, 5], 3, false), { visibles: [1, 2, 3], resto: 2 });
   assert.equal(recortar([1, 2, 3, 4, 5], 3, true).visibles.length, 5);
+});
+
+test("la vuelta de «Me voy a dormir»: 5 líneas a lo sumo, con lo hecho, lo que falló y lo que le toca", () => {
+  const hecho = Array.from({ length: 6 }, (_, k) => ({ clave: `h${k}`, texto: `Hecho ${k}`, cuando: AHORA - k }));
+  const fallaron = fallaronDesde([h("a", { estado: "murio", duracion_s: MIN }), h("b", { estado: "murio", duracion_s: MIN }), h("c", { sigue_de: "b" }), h("d", { estado: "murio", inicio: AHORA - 9 * 3600, duracion_s: MIN })], AHORA - 3600);
+  assert.deepEqual(fallaron.map((f) => f.id), ["a"], "ni el retomado ni el que falló antes de irse");
+  const tuyo = loTuyo({ tablero: tablero(item(1), item(2), item(3)), refs: [], corridas: [], pide: [], sesion: { ...VACIA, pendientes: [1, 2, 3].map((n) => ({ n, hecho: false, texto: `P${n}`, tablero: n, cerrado: null })) } });
+  const l = resumirNoche({ hecho: hecho as never, fallaron, tuyo });
+  assert.equal(l.length, 5);
+  assert.deepEqual(l.map((x) => x.tipo), ["hecho", "hecho", "fallo", "tuyo", "tuyo"]);
+  assert.deepEqual(l.map((x) => x.mas), [0, 4, 0, 0, 1], "lo que no entró se cuenta en la última línea de su grupo");
+  assert.deepEqual(resumirNoche({ hecho: [], fallaron: [], tuyo: [] }), []);
+  assert.equal(resumirNoche({ hecho: hecho as never, fallaron: [], tuyo: [] }).length, 5, "si hay un solo grupo, usa todas");
 });

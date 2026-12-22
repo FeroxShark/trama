@@ -4,6 +4,7 @@
 export const VERSION = 1;
 
 export type { AvisoWorker } from "../../electron/avisos-worker.ts";
+import type { Ausencia } from "../../electron/ausencia.ts";
 import type { PerdidaCache } from "../../electron/cache-perdida.ts";
 import type { RevisionEstado } from "../../electron/revision-plan-texto.ts";
 export type { RevisionEstado };
@@ -254,6 +255,8 @@ export type Lider = {
   /** Ultracode (flujos de varios agentes de Claude Code) y Fast (modo rápido) prendidos en un líder de la app con un modelo oficial de Anthropic; sin venir, apagados. */
   ultracode?: boolean;
   fast?: boolean;
+  /** «Me voy a dormir» en un líder de la app: hasta cuándo no está la persona y qué dejó decidir solo. */
+  ausencia?: Ausencia;
   /** El proyecto (slug) que nombra su primer mensaje: su carpeta mientras no tenga workers (B20). */
   inferido?: string | null;
   /** Es la sesión de Shark (su cwd es `$SHARK_HOME`): va a la carpeta `SHARK`. Sin venir, no. */

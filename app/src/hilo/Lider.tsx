@@ -1231,6 +1231,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     if ((!t && !imagenes) || enviando || !puede) return;
     // «Cómo va» que se abrió sola al volver: ya cumplió.
     if (sid) cerrarEstado(sid, true);
+    // Escribir es haber vuelto de «Me voy a dormir» (el aviso mismo no pasa por acá: va por la cola).
+    if (l?.ausencia) void fuente.liderAusencia(l.id, null).catch(() => {});
     // Mandar con el aviso a la vista es seguir igual: en este chat no vuelve a salir.
     if (l && cambioQue) aceptarCambio(l.id);
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
@@ -1830,7 +1832,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         ) : null}
         {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
         {l && !puede && !remota ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
-        {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} ocupado={ocupado} alAbrirHilo={alAbrirHilo} /> : null}
+        {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} ocupado={ocupado} alAbrirHilo={alAbrirHilo} alAvisar={(x) => cola.encolar(l.id, { texto: x, modelo, effort })} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
         <CupoDelChat

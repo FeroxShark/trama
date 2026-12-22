@@ -13,6 +13,7 @@ import { estimar, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, ResultadoProbar } from "../../electron/locales";
 import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../electron/locales-deteccion";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
+import type { Ausencia } from "../../electron/ausencia";
 import type { EstadoPlanDia, ModoPlanDia } from "../../electron/plan-dia";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
 import type { PrefCache } from "../../electron/cache-pregunta";
@@ -206,6 +207,8 @@ export interface Fuente {
   liderModo(sid: string, modo: string): Promise<void>;
   /** La cuenta de Claude de un líder de la app (`""`: la de siempre). La elige la persona; se aplica en el próximo mensaje y nada la cambia sola. */
   liderCuenta(sid: string, cuenta: string): Promise<void>;
+  /** «Me voy a dormir» (hasta cuándo, epoch s, y qué puede decidir solo) o, con `null`, «ya volví». */
+  liderAusencia(sid: string, x: Pick<Ausencia, "hasta" | "puede"> | null): Promise<void>;
   /**
    * Prender o apagar Ultracode (flujos de varios agentes de Claude Code) y Fast (modo rápido) de un líder de la app con un modelo oficial de Anthropic.
    * Con proceso vivo se aplican ya; si Claude Code no los acepta, `ok: false` con su motivo (puede venir vacío) y no cambia nada; dormido, valen desde el próximo arranque.
@@ -852,8 +855,12 @@ const retomados = new Map<string, string>();
 // La captura `lider-terminal`: al escribirle, el de la terminal pasa a ser de la app.
 const traidos = new Set<string>();
 // La captura `te-espera`: uno de terminal que terminó y uno de la app (el abierto) que pide un permiso.
+// La captura `lider-estado` con `dormido`: se fue hace un rato y vuelve en unas horas.
+const AUSENCIA_FIJA: Ausencia = { desde: Math.floor(Date.now() / 1000) - 600, hasta: Math.floor(Date.now() / 1000) + 9 * 3600, puede: ["pendiente", "integrar"] };
 const conEspera = (r: RespuestaLideres): RespuestaLideres =>
-  MODO.captura !== "te-espera"
+  MODO.captura === "lider-estado" && MODO.variante === "dormido"
+    ? { ...r, lideres: r.lideres.map((l) => (l.id === "s-fix-c7" ? { ...l, ausencia: AUSENCIA_FIJA } : l)) }
+    : MODO.captura !== "te-espera"
     ? r
     : {
         ...r,
@@ -2651,6 +2658,7 @@ const fija: Fuente = {
     emitir(sid, { tipo: "modo", modo });
   },
   async liderCuenta() {},
+  async liderAusencia() {},
   async liderExtras() {
     return { ok: true };
   },
@@ -3587,6 +3595,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async liderCuenta(sid, cuenta) {
     await m.lider.cuenta({ sid, cuenta }).catch((e) => {
+      throw new Error(mensaje(e));
+    });
+  },
+  async liderAusencia(sid, x) {
+    await m.lider.ausencia({ sid, ausencia: x }).catch((e) => {
       throw new Error(mensaje(e));
     });
   },

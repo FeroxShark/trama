@@ -8,7 +8,8 @@ import { tituloTarea } from "../../electron/titulo-tarea.ts";
 import { corto, TITULO_MAX } from "../datos/pendientes.ts";
 import { estaEnMarcha, inicioMision, pendientesDelChat, yaHecho, type PedidoMin } from "../paneles/mision-logica.ts";
 import { esDelWorker, renglonesDelWorker, type RefDejado } from "./tablero-dejado.ts";
-import { t } from "../i18n/index.ts";
+import { PERMISOS_AUSENCIA, type PermisoAusencia } from "../../electron/ausencia.ts";
+import { idioma, t } from "../i18n/index.ts";
 
 /** Volver después de esto abre la tarjeta sola. */
 export const AUSENCIA_MS = 30 * 60_000;
@@ -191,6 +192,58 @@ export function loHecho(sesion: SesionLider, corridas: readonly Hilo[], ahora: n
     res.push({ clave: x.clave, texto, cuando: x.cuando, numero: x.tipo === "integrado" ? x.clave.slice(x.clave.indexOf(":") + 1) : null });
   }
   return res;
+}
+
+// --- «Me voy a dormir» ----------------------------------------------------------------------------------------------------------
+
+const hora = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/** «hoy a las 23:00», «mañana a las 08:00», «el jueves 24 a las 08:00». */
+export function cuandoVuelve(hasta: number, ahora: number): string {
+  const d = new Date(hasta * 1000);
+  const dias = Math.round((new Date(d).setHours(12, 0, 0, 0) - new Date(ahora * 1000).setHours(12, 0, 0, 0)) / 86_400_000);
+  if (dias <= 0) return t("dormir.hoy", { hora: hora(d) });
+  if (dias === 1) return t("dormir.manana", { hora: hora(d) });
+  return t("dormir.otroDia", { dia: d.toLocaleDateString(idioma(), { weekday: "long", day: "numeric" }), hora: hora(d) });
+}
+
+/** Lo que se le manda al líder: hasta cuándo, qué puede y qué no, y que lo que necesite a la persona no frene el resto. */
+export function mensajeDormir(hasta: number, puede: readonly PermisoAusencia[], ahora: number): string {
+  const lista = (ps: readonly PermisoAusencia[]) => ps.map((p) => `- ${t(`dormir.p.${p}`)}`).join("\n");
+  const si = PERMISOS_AUSENCIA.filter((p) => puede.includes(p));
+  const no = PERMISOS_AUSENCIA.filter((p) => !puede.includes(p));
+  return [t("dormir.msj", { cuando: cuandoVuelve(hasta, ahora) }), si.length ? `${t("dormir.msjSi")}\n${lista(si)}` : "", no.length ? `${t("dormir.msjNo")}\n${lista(no)}` : "", t("dormir.msjFin")].filter(Boolean).join("\n\n");
+}
+
+/** Los workers que fallaron o quedaron sin poder seguir desde que se fue, y nadie retomó. */
+export function fallaronDesde(corridas: readonly Hilo[], desde: number): FilaWorker[] {
+  const retomados = new Set(corridas.flatMap((h) => (h.sigue_de ? [h.sigue_de] : [])));
+  return corridas
+    .filter((h) => !estaEnMarcha(h) && !retomados.has(h.id) && h.estado !== "archivado" && h.estado !== "descartado" && h.estado !== "revertido")
+    .map(filaDe)
+    .filter((f) => (f.estado === "fallo" || f.estado === "falta") && f.desde !== null && f.desde >= desde);
+}
+
+export type LineaNoche = { clave: string; tipo: "hecho" | "fallo" | "tuyo"; texto: string; /** Cuántos más hay de ese tipo que no entraron (va en su última línea). */ mas: number; hilo?: string; item?: ItemId | null };
+
+/**
+ * El resumen de la vuelta: a lo sumo `tope` líneas, primero lo hecho, después lo que falló y lo que le toca. Cada cosa que haya tiene al menos una
+ * línea; las que sobran van primero a lo que espera a la persona, después a lo que falló.
+ */
+export function resumirNoche(o: { hecho: readonly FilaHecha[]; fallaron: readonly FilaWorker[]; tuyo: readonly Tuyo[] }, tope = 5): LineaNoche[] {
+  const grupos: Record<LineaNoche["tipo"], Omit<LineaNoche, "mas">[]> = {
+    hecho: o.hecho.map((x) => ({ clave: `h${x.clave}`, tipo: "hecho", texto: x.texto })),
+    fallo: o.fallaron.map((x) => ({ clave: `f${x.id}`, tipo: "fallo", texto: x.nombre || t("estadoChat.sinNombre"), hilo: x.id })),
+    tuyo: o.tuyo.map((x) => ({ clave: `t${x.clave}`, tipo: "tuyo", texto: x.texto || t(`estadoChat.pide.${x.tipo}`), item: x.item })),
+  };
+  const cupo = { hecho: 0, fallo: 0, tuyo: 0 };
+  let libre = tope;
+  const orden = ["tuyo", "fallo", "hecho"] as const;
+  for (let algo = true; libre > 0 && algo; ) {
+    algo = false;
+    for (const g of orden) if (libre > 0 && cupo[g] < grupos[g].length) (cupo[g]++, libre--, (algo = true));
+  }
+  return (["hecho", "fallo", "tuyo"] as const).flatMap((g) => grupos[g].slice(0, cupo[g]).map((x, i) => ({ ...x, mas: i === cupo[g] - 1 ? grupos[g].length - cupo[g] : 0 })));
 }
 
 // --- Todo junto -----------------------------------------------------------------------------------------------------------------

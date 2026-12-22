@@ -26,6 +26,30 @@ export function leerPlanDia(opts?: { now?: Date; ruta?: string }): EstadoPlanDia
   return { modo, ausente: plan.ausente.filter((d) => d >= hoy) };
 }
 
+/** Suma días enteros de ausencia al plan (lo mismo que `pa --plan ausente`). Devuelve sólo los que no estaban. */
+export function sumarAusentes(dias: readonly string[], opts?: { now?: Date; ruta?: string }): string[] {
+  const now = opts?.now ?? new Date();
+  const ruta = opts?.ruta ?? rutaPlan();
+  const plan = planLeer(now, ruta);
+  const nuevos = dias.filter((d) => !plan.ausente.includes(d));
+  if (!nuevos.length) return [];
+  plan.ausente = [...plan.ausente, ...nuevos].sort();
+  planGrabar(plan, now, ruta);
+  return nuevos;
+}
+
+/** Saca del plan los que todavía no pasaron (lo mismo que `pa --plan presente`): los pasados sí se faltó. */
+export function quitarAusentes(dias: readonly string[], opts?: { now?: Date; ruta?: string }): void {
+  const now = opts?.now ?? new Date();
+  const ruta = opts?.ruta ?? rutaPlan();
+  const plan = planLeer(now, ruta);
+  const hoy = fechaLocal(now);
+  const quedan = plan.ausente.filter((d) => d < hoy || !dias.includes(d));
+  if (quedan.length === plan.ausente.length) return;
+  plan.ausente = quedan;
+  planGrabar(plan, now, ruta);
+}
+
 /**
  * Fija el plan del día (`ahorrar` / `normal` / `gastar`). «normal» borra el plan del día (y borra `plan.json` si no hay
  * días de ausencia vigentes; si los hay, los conserva intactos). Rechaza si el modo no es válido.
