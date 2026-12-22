@@ -8,7 +8,8 @@
 //    nunca -D) y no están checkouteadas en ningún worktree. Una rama con commits sin integrar no se toca jamás.
 // Y dos clases de restos de corridas, de más de 1 día (fijo, no depende de --dias): un `.running` sin proceso vivo y una corrida `--async` que murió
 // en cola o antes de arrancar (lo que `pa --estado` lista como HUÉRFANO y MURIÓ EN COLA). Se cierran como `pa --parar` / `pa --archivar`; no se borra ningún `.log`.
-// `--fondo` (la pasada sola de la app): prioridad mínima, y con la PC cargada no hace nada (`cortado: "carga"` en el JSON).
+// `--fondo` (la pasada sola de la app): prioridad mínima, y con la PC cargada no hace nada (`cortado: "carga"` en el JSON). Como nadie mira la
+// lista antes, saltea además todo puesto con archivos nuevos o ignorados por git que no haya puesto pa (`archivosAjenos`; `conArchivos` en el JSON).
 // Sin --si es sólo ver (--ver es lo mismo, explícito). --json deja el plan (o lo hecho) en una línea para la app.
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -22,7 +23,7 @@ import { v, type Pa } from "./entorno.ts";
 import { cerrarRunningMuerto } from "./matar.ts";
 import { irAlFondo } from "./prioridad.ts";
 import { isoSegundos } from "./ramas.ts";
-import { dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
+import { archivosAjenos, dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
 
 const esDirReal = (p: string) => {
   try {
@@ -228,6 +229,7 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
   const ramas: RamaVieja[] = [];
   const huerfanos: RunningHuerfano[] = [];
   const muertas: CorridaMuerta[] = [];
+  const conArchivos: { puesto: string; archivos: string[] }[] = [];
   for (const w of puestos(pa)) {
     // el candado no lo ve el flock del bash: un `.running` vivo de ese puesto también lo marca en uso
     const lg = runningVivo(path.join(pa.state, `${w.nombre}.running`)) ? null : await tomar(path.join(pa.lockdir, w.nombre), { plat: pa.plat, env: pa.env });
@@ -239,6 +241,14 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
     try {
       const slug = w.nombre.split("@")[0]!;
       const x = proy(pa, slug);
+      if (o.fondo) {
+        const ajenos = await archivosAjenos(x, w.ruta, await arbolPrincipal(pa, w.ruta));
+        if (!ajenos || ajenos.length) {
+          conArchivos.push({ puesto: w.nombre, archivos: ajenos ?? [] });
+          dec(`  ${w.nombre}: ${ajenos ? `tiene archivos que no puso pa (${ajenos.join(", ")})` : "no pude mirar qué tiene"}, no lo toco\n`);
+          continue;
+        }
+      }
       const edad = await puestoViejo(pa, w, dias, ahoraS);
       if (edad !== null) {
         const arbol = await arbolPrincipal(pa, w.ruta);
@@ -353,7 +363,7 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
   }
   const gb = (total / 1073741824).toFixed(2);
   if (json) {
-    io.out(`${JSON.stringify({ dias, aplicado: aplicar, enUso, builds, worktrees, ramas, bytes: total, huerfanos, muertas })}\n`);
+    io.out(`${JSON.stringify({ dias, aplicado: aplicar, enUso, builds, worktrees, ramas, bytes: total, huerfanos, muertas, ...(o.fondo ? { conArchivos } : null) })}\n`);
     return 0;
   }
   const cuenta = `${worktrees.length} worktree(s) y ${ramas.length} rama(s)`;

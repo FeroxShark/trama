@@ -441,6 +441,48 @@ export async function dirsDeBuild(x: Proyecto, wt: string, borrar = false): Prom
   return out;
 }
 
+/** Salidas de herramientas que se vuelven a armar solas, además de `NOMBRES_BUILD`. Las ambiguas (`build`, `out`) no están: pueden ser de alguien. */
+const SALIDAS_CONOCIDAS = new Set(["dist-electron", ".next", ".nuxt", ".turbo", ".vite", ".parcel-cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage"]);
+const SUELTOS_CONOCIDOS = /\.(tsbuildinfo|pyc)$/;
+
+/**
+ * Los archivos nuevos o ignorados por git de un worktree que no puso `pa` ni son salidas de compilación: un `.env` escrito a mano, una base
+ * local, notas. `git status` a secas no muestra los ignorados, ni los nuevos si git tiene `status.showUntrackedFiles=no`. Corta en el
+ * tercero; null si no se pudo mirar.
+ */
+export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Promise<string[] | null> {
+  const r = await g(x, wt, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"]);
+  if (r.codigo !== 0) return null;
+  const builds = await dirsDeBuild(x, wt);
+  const dePa = (rel: string) => {
+    if (rel.split("/").some((s) => NOMBRES_BUILD.has(s) || SALIDAS_CONOCIDAS.has(s)) || SUELTOS_CONOCIDOS.test(rel)) return true;
+    if (builds.some((b) => rel === b || rel.startsWith(`${b}/`))) return true;
+    return COMPARTIDOS_CLAUDE.includes(rel) && (esLink(path.join(wt, rel)) || esCopiaDe(path.join(ppal, rel), path.join(wt, rel)));
+  };
+  const ajenos: string[] = [];
+  const mirar = (rel: string): void => {
+    if (ajenos.length >= 3 || dePa(rel)) return;
+    const abs = path.join(wt, rel);
+    let dir: boolean;
+    try {
+      dir = lstatSync(abs).isDirectory(); // un enlace no se sigue: cuenta como archivo
+    } catch {
+      return;
+    }
+    if (!dir) return void ajenos.push(rel);
+    // una carpeta ignorada entera sale en un solo renglón: adentro puede haber sólo lo de pa (`.claude/settings.local.json`)
+    let ns: string[];
+    try {
+      ns = readdirSync(abs);
+    } catch {
+      return void ajenos.push(rel);
+    }
+    for (const n of ns) mirar(`${rel}/${n}`);
+  };
+  for (const l of r.salida.split("\0")) if (/^(\?\?|!!) /.test(l)) mirar(l.slice(3).replace(/\/$/, ""));
+  return ajenos;
+}
+
 /** `limpiar_build`: borra los dirs de build de un worktree de pa sin atravesar enlaces. El que llama tiene el puesto. */
 export async function limpiarBuild(x: Proyecto, wt: string): Promise<void> {
   for (const rel of await dirsDeBuild(x, wt, true)) {
