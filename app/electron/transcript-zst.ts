@@ -314,8 +314,9 @@ const conLock = async <T>(ruta: string, f: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** `pledgedSrcSize`: sin él, Node 22 y el de Electron (24) no escriben el tamaño en la cabecera, y `guardarZst` descarta el comprimido. */
 const zstDe = (datos: Buffer): Promise<Buffer> =>
-  comprimir(datos, { params: { [Z.ZSTD_c_compressionLevel]: 10, [Z.ZSTD_c_enableLongDistanceMatching]: 1, [Z.ZSTD_c_windowLog]: 27, [Z.ZSTD_c_checksumFlag]: 1 } });
+  comprimir(datos, { pledgedSrcSize: datos.length, params: { [Z.ZSTD_c_compressionLevel]: 10, [Z.ZSTD_c_enableLongDistanceMatching]: 1, [Z.ZSTD_c_windowLog]: 27, [Z.ZSTD_c_checksumFlag]: 1 } });
 
 /** Le pone a `de` el nombre `a` sólo si nadie lo tiene. */
 async function ponerSinPisar(de: string, a: string): Promise<boolean> {
