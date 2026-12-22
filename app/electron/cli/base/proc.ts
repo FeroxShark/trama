@@ -243,7 +243,40 @@ export type OpcionesPidDeCorrida = OpcionesVivo & {
   /** mtime del archivo, inyectable. */
   mtimeMs?: (ruta: string) => number;
   leerArchivo?: (ruta: string) => string;
+  /** ¿Corre adentro del sandbox de Claude Code? (default: lo que dice el entorno). */
+  encerrado?: boolean;
+  /** La hora de ahora en ms, inyectable. */
+  ahoraMs?: number;
 };
+
+/**
+ * Adentro del encierro de un lector (pa/encierro.ts) los procesos de afuera no se ven: que falte el pid no dice que la corrida murió, y hay que
+ * decidir por los archivos.
+ */
+const estaEncerrado = (o: OpcionesPidDeCorrida): boolean => o.encerrado ?? process.env.SANDBOX_RUNTIME === "1";
+
+/**
+ * Cuánto vale, adentro del encierro, la última señal de una corrida en cola. La espera más lenta (la de cupo, `esperarCupo`) reescribe el
+ * `.cola` cada 5 minutos: 10 dejan perder una vuelta. Es también lo que tarda un latido viejo en darse por colgado (hilos.ts).
+ */
+export const MARGEN_COLA_MS = 10 * 60_000;
+
+/** Lo que escribe una corrida mientras espera o recién toma lugar: su hora es la última señal de vida. */
+const SENALES_DE_COLA = [".cola", ".puesto", ".leer"];
+
+/** ¿La corrida de este `.pid` sigue en cola, sin poder mirar el proceso? Con `.corrida` ya arrancó: si vive lo dice su `.running`. */
+function enColaPorArchivos(archivoPid: string, escritoMs: number, o: OpcionesPidDeCorrida): boolean {
+  const base = archivoPid.replace(/\.pid$/, "");
+  const hora = (ext: string) => {
+    try {
+      return (o.mtimeMs ?? ((r) => statSync(r).mtimeMs))(base + ext);
+    } catch {
+      return 0;
+    }
+  };
+  if (hora(".corrida")) return false;
+  return (o.ahoraMs ?? Date.now()) - Math.max(escritoMs, ...SENALES_DE_COLA.map(hora)) <= MARGEN_COLA_MS;
+}
 
 // Tambien se recuerda el «no se sabe» (pid ya muerto): cada consulta es un PowerShell de ~300 ms.
 const cacheInicioWin = new Map<number, { ms: number | undefined; en: number }>();
@@ -290,6 +323,7 @@ export function esProceso(pid: number, o: OpcionesPidDeCorrida = {}): boolean {
  * reciclado de otro programa o el TID de un hilo ajeno: sólo es de la corrida si (1) es un proceso vivo y no zombie, (2) es un
  * proceso y no un hilo y (3) arrancó a más tardar `MARGEN_PID_MS` después de escribirse el archivo (el padre lo escribe DESPUÉS de
  * lanzar al hijo; un pid reciclado arranca después). Sin datos de arranque no se descarta. Nunca señala: sólo lee.
+ * Adentro del encierro de un lector, donde el proceso no se ve: sólo si por los archivos sigue en cola (`enColaPorArchivos`).
  */
 export function pidDeCorrida(archivoPid: string, o: OpcionesPidDeCorrida = {}): number | null {
   let texto: string;
@@ -301,11 +335,15 @@ export function pidDeCorrida(archivoPid: string, o: OpcionesPidDeCorrida = {}): 
     return null;
   }
   if (!/^\d+$/.test(texto)) return null;
+  // El `.pid` no se borra al terminar: solo, no dice nada.
+  if (estaEncerrado(o)) return Number(texto) > 0 && enColaPorArchivos(archivoPid, mtime, o) ? Number(texto) : null;
   return pidValido(Number(texto), mtime, o);
 }
 
 /** ¿`pid` es un proceso real (vivo, no zombie, no un hilo) que arrancó a más tardar `MARGEN_PID_MS` después de `escritoMs`? Si sí, el pid; si no, null. */
 function pidValido(pid: number, escritoMs: number, o: OpcionesPidDeCorrida): number | null {
+  // Encerrado sólo llega acá un `.running`, que `pa` borra al terminar: se le cree. Si quedó huérfano, el latido viejo lo muestra colgado.
+  if (estaEncerrado(o)) return pid > 0 ? pid : null;
   if (!vivo(pid, undefined, o) || !esProceso(pid, o)) return null;
   const ini = (o.inicioMs ?? ((p) => inicioMsDe(p, o)))(pid);
   if (ini !== undefined && ini > escritoMs + MARGEN_PID_MS) return null;

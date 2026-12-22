@@ -38,6 +38,7 @@ import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
+import { crearTemporal, encierroLector } from "./encierro.ts";
 import { avisarFalta, conDueno, type Env, type Pa } from "./entorno.ts";
 import {
   campoJson,
@@ -245,6 +246,8 @@ export interface Lanzamiento {
   qwen4Relanzado?: boolean;
   /** El entorno ya filtrado para el motor de ahora (`entornoBase`). */
   entorno?: { motor: string; env: Env };
+  /** La carpeta temporal propia de un lector encerrado (encierro.ts): se borra al terminar. */
+  temporal?: string;
   /** El último claude salió dentro de su scope `pa-corrida-<id>.scope` (correrClaude): sólo entonces se limpia al terminar. */
   conScope?: boolean;
 }
@@ -306,6 +309,9 @@ export function presetDe(pa: Pa, o: { preset?: string; tipo?: string; leer?: boo
   return resolverPreset(leerPresets(dir), { preset: o.preset, tipo: o.tipo?.toLowerCase().replace("diseño", "diseno"), leer: o.leer });
 }
 
+/** ¿Lo corre Claude Code (también contra un modelo local)? Los otros motores no usan este `--settings`. */
+const conClaude = (c: Pick<Corrida, "motor">) => !c.motor || c.motor === "claude" || c.motor === "ollama";
+
 /** El JSON de `--settings` del worker: latido, guardia, cierre por cupo, nota-compactar, el plugin caveman apagado y el deny del espejo. */
 export function settingsWorker(
   pa: Pa,
@@ -323,6 +329,8 @@ export function settingsWorker(
     umbralTareaNota?: number | null;
     preset?: string;
     tipo?: string;
+    /** Donde corre el worker de Claude: un lector va encerrado ahí (encierro.ts). Sin el dato, no. */
+    cwd?: string;
   },
 ): string {
   const variante = o.variante ?? (pa.plat === "win32" ? "mjs" : "sh");
@@ -412,6 +420,9 @@ export function settingsWorker(
   // Los comandos embebidos de una skill (!`…`) los corre Claude Code al cargarla, sin pasar por ningún hook: el candado de sólo lectura no
   // los ve. En un lector no corren.
   if (o.leer) s.disableSkillShellExecution = true;
+  // Y lo que corre su terminal no puede escribir ni leer claves, aunque un comando disfrazado pase la lista (encierro.ts).
+  const encierro = o.leer && o.cwd ? encierroLector(pa, { cwd: o.cwd, configClaude: o.configClaude ?? configClaudeDe(pa) }) : null;
+  if (encierro) s.sandbox = encierro;
   // El apagado global de Trama (apagados.ts): skills, MCP, herramientas y memoria que ningún worker carga. Ilegible o sin archivo: nada.
   try {
     const f = path.join(configTrama(pa.env, pa.home, pa.plat), "apagados-claude.json");
@@ -760,6 +771,7 @@ export function armarLanzamiento(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): La
     local: Boolean(c.local) || c.motor === "ollama",
     preset: c.preset,
     tipo: c.tipo,
+    cwd: conClaude(c) ? c.rutaTrabajo : undefined,
   }));
   const contrato = contratoClaude(pa, c);
   const nombre = nombreWorker(c);
@@ -1036,6 +1048,10 @@ const NUM_SENAL: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SI
 /** Corre el claude con `l.args` en el worktree, stdout a `<ts>.json` y stderr a `<ts>.err`. Devuelve el código (127 si no se pudo lanzar). */
 export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: (pid: number) => void } = {}): Promise<number> {
   const env = entornoClaude(l);
+  if (l.c.leer && (JSON.parse(l.settings) as { sandbox?: unknown }).sandbox) {
+    l.temporal ||= crearTemporal(l.pa);
+    if (l.temporal) env.CLAUDE_CODE_TMPDIR = l.temporal;
+  }
   const bin = o.claude ?? resolverClaude(env, l.pa.home, l.pa.esEjecutable ?? ((f) => esEjecutable(f, l.pa.plat)), l.pa.plat);
   const fo = openSync(l.out, "w");
   const fe = openSync(l.err, "w");
@@ -1161,6 +1177,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
     await nunca(() => escribirAtomico(listo, linea));
   }
   for (const f of [l.run, l.hb, `${l.hb}.turnos`]) await nunca(() => rmSync(f, { force: true }));
+  if (l.temporal) await nunca(() => rmSync(l.temporal!, { recursive: true, force: true }));
   if (g.soltar) await nunca(() => g.soltar!());
   if (hayOut && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);
@@ -1360,6 +1377,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       local: Boolean(l.c.local) || l.c.motor === "ollama",
       preset: l.c.preset,
       tipo: l.c.tipo,
+      cwd: conClaude(l.c) ? l.c.rutaTrabajo : undefined,
     }));
     l.args = argsClaude(pa, l.c, { contrato: l.contrato, settings: l.settings, nombre: l.nombreWorker });
     escribirRunning(l);
