@@ -39,6 +39,8 @@ import {
   transcurrido,
   workersSueltos,
 } from "./corridas.ts";
+import { cargaAlcanza } from "./carga.ts";
+import { leerMuerte, muerteDe } from "./muerte.ts";
 import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
 import { cmdParar, matarProyecto } from "./matar.ts";
 import { cerrarSobrantes, listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
@@ -251,11 +253,11 @@ export interface SinPuesto {
  * `.running` ya sale como CORRIENDO) o murió antes de arrancar. Las archivadas (`archivado=` en su `.hilo`, como las deja `pa --limpiar`)
  * ya no están. Lo usan `pa --estado` (las muestra) y `pa --limpiar` (cierra las muertas): una sola definición de «muerta en cola».
  */
-export function corridasSinPuesto(state: string): SinPuesto[] {
+export function corridasSinPuesto(state: string, filtro: (id: string) => boolean = () => true): SinPuesto[] {
   const r: SinPuesto[] = [];
   for (const slug of carpetasDeProyecto(state)) {
     const d = path.join(state, slug);
-    for (const n of listar(d, (x) => x.endsWith(".pid"))) {
+    for (const n of listar(d, (x) => x.endsWith(".pid") && filtro(x.slice(0, -4)))) {
       const ts = n.slice(0, -4);
       const x = (e: string) => path.join(d, `${ts}.${e}`);
       if (existsSync(x("puesto")) || existsSync(x("corrida"))) continue;
@@ -268,6 +270,36 @@ export function corridasSinPuesto(state: string): SinPuesto[] {
     }
   }
   return r;
+}
+
+/** Más de estas corridas muertas en cola en un día (sin contar las que alguien bajó) y se le avisa al líder. */
+export const MUERTAS_POR_DIA = 5;
+
+/** El aviso de «hoy murieron muchas en cola», o "" si no hace falta o ya salió hoy: es uno por día para toda la máquina (`$STATE/aviso-muertas`). */
+export function avisoMuertasEnCola(pa: Pa, ahora = new Date()): string {
+  const hoy = fechaHora(ahora).slice(0, 10);
+  const marca = path.join(pa.state, "aviso-muertas");
+  if (leerTexto(marca) === hoy) return "";
+  // el id empieza con su día: sólo se miran las de hoy y ayer (una de ayer puede haber muerto hoy)
+  const dias = [ahora, new Date(ahora.getTime() - 86_400_000)].map((d) => idCorrida(0, d).slice(0, 8));
+  const causas = new Map<string, number>();
+  let n = 0;
+  for (const c of corridasSinPuesto(pa.state, (id) => dias.includes(id.slice(0, 8)))) {
+    if (c.estado !== "murio") continue;
+    const m = muerteDe(c.dir, c.id);
+    if (m.clase === "parada" || fechaHora(new Date(m.ts * 1000)).slice(0, 10) !== hoy) continue;
+    n++;
+    const causa = m.motivo.split(";")[0]!;
+    causas.set(causa, (causas.get(causa) ?? 0) + 1);
+  }
+  if (n <= MUERTAS_POR_DIA) return "";
+  try {
+    writeFileSync(marca, hoy);
+  } catch {
+    /* sin marca, a lo sumo sale de nuevo */
+  }
+  const [causa, k] = [...causas].sort((a, b) => b[1] - a[1])[0]!;
+  return `pa: aviso: hoy murieron ${n} corridas en cola, sin arrancar. Lo que más se repite (${k}): ${causa}. Miralas con pa --estado y relanzá las que hagan falta. (Este aviso sale una vez por día.)\n`;
 }
 
 /** `pa --estado`. */
@@ -312,9 +344,12 @@ export async function cmdEstado(pa: Pa): Promise<void> {
       continue;
     }
     hubo = true;
-    if (c.leer) io.out(`MURIÓ      ${pad(c.slug, 20)} (--leer id: ${c.id}, murió antes de arrancar; mirá ${x("log")})\n`);
-    else io.out(`MURIÓ EN COLA ${pad(c.slug, 17)} (id: ${c.id}, nunca tomó puesto; mirá ${x("log")})\n`);
+    const m = muerteDe(c.dir, c.id);
+    const quien = `${c.leer ? "--leer " : ""}id: ${c.id}, ${m.motivo}`;
+    if (m.clase === "parada") io.out(`BAJADA     ${pad(c.slug, 20)} (${quien})\n`);
+    else io.out(`${c.leer ? `MURIÓ      ${pad(c.slug, 20)}` : `MURIÓ EN COLA ${pad(c.slug, 17)}`} (${quien}; mirá ${x("log")})\n`);
   }
+  io.out(avisoMuertasEnCola(pa));
   if (!hubo) io.out("no hay workers corriendo.\n");
   if (viejas > 0) io.out(`MURIÓ EN COLA hace más de 7 días: ${viejas} (no se listan).\n`);
   // Lo que dejó una corrida terminada y es de su worktree o de /tmp/pa-prueba-* (de más de 10 min) se cierra; lo que no sale se avisa abajo.
@@ -333,11 +368,13 @@ export async function cmdEstado(pa: Pa): Promise<void> {
   // RAM: lo que decide si entra otro worker; sin lugares tomados entra siempre
   const vivos = (await lugaresTomados(pa)) + workersSueltos(state);
   const ram = ramAlcanza(pa, vivos);
+  const carga = cargaAlcanza(pa, vivos, { mirar: true }).motivo;
   io.out(
     `\nRAM        disponible ${ram.disp >= 0 ? ram.disp : "?"} MB · reservada ${ram.reservada} MB (workers recién admitidos, ${pa.ramRecienMin} min) · hacen falta ${ram.haceFalta} MB (${pa.ramWorkerMb} + ${pa.ramReservaMb}) · ${vivos} vivos de ${pa.tope} (tope)\n`,
   );
   if (ram.motivo) io.out(`           un worker nuevo haría cola: ${ram.motivo.replace(/^RAM: /, "")}\n`);
   else if (vivos >= pa.tope) io.out(`           un worker nuevo haría cola: tope global (${pa.tope} vivos)\n`);
+  else if (carga) io.out(`           un worker nuevo haría cola: ${carga.replace(/^carga: /, "")}\n`);
   else io.out("           un worker nuevo entra ahora.\n");
 
   io.out("\n");
@@ -610,6 +647,8 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
             io.err(`pa: la corrida ${id} de '${slug}' murió corriendo (ya había tomado puesto) sin dejar resultado. Mirá ${log}.\n`);
           }
           else io.err(`pa: la corrida ${id} de '${slug}' murió en cola (el proceso ya no vive) sin dejar resultado. Mirá ${log}.\n`);
+          const m = leerMuerte(d, id);
+          if (m) io.err(`pa: motivo: ${m.motivo}.\n`);
           salir(82);
         }
         // sin .pid: corrió en primer plano (su resultado salió por stdout, no deja .listo)
@@ -908,7 +947,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
         return "";
       }
     })();
-    for (const e of ["log", "jefe", "pid", "leer"]) rmSync(x(e), { force: true });
+    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err"]) rmSync(x(e), { force: true });
     const que = p.leer ? "murió antes de arrancar" : "murió antes de tomar el lock de un puesto";
     io.err(`pa: '${p.slug}' (id: ${ts}) ${que}.${dijo ? `\n${dijo}` : ""}\n`);
     salir(1);

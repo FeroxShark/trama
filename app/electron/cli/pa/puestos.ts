@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { tomar, probar, type AlMensaje, type Lock } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeRunning } from "../base/proc.ts";
+import { cargaAlcanza } from "./carga.ts";
 import { salir } from "./entorno.ts";
 import { PAUSA_JUEGO_MS, encargoRemoto, motivoPoliticaJuego, motivoSinGarantias, type OpcionesJuego } from "./juego-worker.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
@@ -429,7 +430,7 @@ export class Admision {
   /**
    * `tomar_lugar`: bajo el candado `@tope`, sondea todos los lugares (el máximo k entre PA_TOPE y los `@tope@k` que existen), se
    * queda el primero libre y cuenta los ocupados más los workers sueltos. true = tomó lugar y el candado del tope QUEDA tomado
-   * (hay que llamar a soltarTope); false = tope lleno o sin RAM (`motivoTope` dice cuál), nada tomado.
+   * (hay que llamar a soltarTope); false = tope lleno, sin RAM o la PC muy cargada (`motivoTope` dice cuál), nada tomado.
    */
   async tomarLugar(): Promise<boolean> {
     const pa = this.x.pa;
@@ -477,8 +478,8 @@ export class Admision {
       enGrupo = (porGrupo.get(grupo) ?? 0) + (sueltosPorGrupo(pa.state, this.o.cupo!.grupoDe).get(grupo) ?? 0);
     }
     if (mio && vivos < pa.tope && !(topeGrupo !== null && enGrupo >= topeGrupo)) {
-      const ram = ramAlcanza(this.x, vivos);
-      if (!ram.motivo) {
+      const freno = ramAlcanza(this.x, vivos).motivo || cargaAlcanza(pa, vivos).motivo;
+      if (!freno) {
         this.lugarLock = mio;
         this.lugar = mioK;
         this.grupoTomado = grupo;
@@ -487,7 +488,7 @@ export class Admision {
         ramReservar(this.x);
         return true;
       }
-      this.motivoTope = ram.motivo;
+      this.motivoTope = freno;
     } else if (mio && vivos < pa.tope) this.motivoTope = `cupo: ${enGrupo} workers vivos en ${grupo} (tope ${topeGrupo})`;
     else this.motivoTope = `tope global: ${pa.tope} workers vivos`;
     this.ocupadosTope = vivos;
@@ -505,6 +506,8 @@ export class Admision {
     }
     if (this.motivoTope.startsWith("cupo:"))
       io.err(`pa: ${this.motivoTope}. Entre todos los proyectos ya están los que ese cupo aguanta a la vez (tope_vivos de modelos.json; 0 lo apaga):\n`);
+    else if (this.motivoTope.startsWith("carga:"))
+      io.err(`pa: ${this.motivoTope.replace(/^carga: /, "")} (${this.ocupadosTope} vivos entre todos los proyectos; PA_CARGA_MAX y PA_PRESION_MAX lo cambian, 0 lo apaga).\n`);
     else if (this.motivoTope.startsWith("RAM:"))
       io.err(`pa: sin RAM para otro worker (${this.ocupadosTope} vivos entre todos los proyectos): ${this.motivoTope}.\n`);
     else

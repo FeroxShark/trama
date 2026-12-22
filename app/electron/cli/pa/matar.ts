@@ -15,7 +15,8 @@ import { plataformaActual, type Plataforma } from "../../rutas.ts";
 import { consultar } from "../base/lock.ts";
 import { arbol, listarPares, pidDeCampoRunning } from "../base/proc.ts";
 import { anotarFin, dormir, esArchivo, evento, fijarProyecto, leerCampo, listar, pidCorridaVivo, runningVivo, usarId, vive } from "./corridas.ts";
-import { jefeId, salir, type Pa } from "./entorno.ts";
+import { jefeId, jefeNombre, salir, type Pa } from "./entorno.ts";
+import { anotarParada, olvidarMuerte, tieneCierre } from "./muerte.ts";
 import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
 
 /** El mensaje que el pa de una corrida atiende en el canal de control de su lock de puesto para salir por las suyas. */
@@ -228,6 +229,24 @@ export async function cerrarRunningMuerto(dir: string, running: string, id: stri
   if (pa && !leer && id) await podarRamaVaciaPorCorrida(pa, slug, id, ruta).catch(() => {});
 }
 
+/** Baja una corrida que todavía espera en cola (el pa hijo de --async) y deja escrito quién fue. null si no está en cola. */
+async function bajarDeCola(pa: Pa, slug: string, dir: string, id: string, comando: string, o: OpcionesMatar): Promise<number | null> {
+  // Sólo si el pid es de verdad esa corrida: uno reciclado o el TID de un hilo ajeno no se señala nunca.
+  const enCola = pidCorridaVivo(path.join(dir, `${id}.pid`), pa.plat);
+  if (enCola === null) return null;
+  if (!tieneCierre(dir, id)) anotarParada(dir, id, jefeNombre(pa), comando); // antes de la señal: la corrida no pisa lo que ya está
+  const quedan = await matarArbolPa("", undefined, [enCola], { plat: pa.plat, ...o });
+  if (!quedan.length) {
+    await anotarFin(dir, id);
+    await evento(pa, "parar", id, slug);
+    pa.io.out(`pa: corrida ${id} de '${slug}' bajada (estaba en cola).\n`);
+    return 0;
+  }
+  olvidarMuerte(dir, id);
+  pa.io.err(`pa: NO pude bajar la corrida ${id} de '${slug}': siguen vivos ${quedan.join(" ")}.\n`);
+  return 85;
+}
+
 /** `pa --parar <id>`: baja esa corrida, esté corriendo o en cola (el pa hijo de --async que espera puesto). */
 export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar = {}): Promise<number> {
   if (!id) {
@@ -241,19 +260,8 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
     if (rc === 0) await evento(pa, "parar", id, p.slug);
     return rc;
   }
-  // Sólo si el pid es de verdad esa corrida: uno reciclado o el TID de un hilo ajeno no se señala nunca.
-  const enCola = pidCorridaVivo(path.join(p.dir, `${id}.pid`), pa.plat);
-  if (enCola !== null) {
-    const quedan = await matarArbolPa("", undefined, [enCola], { plat: pa.plat, ...o });
-    if (!quedan.length) {
-      await anotarFin(p.dir, id);
-      await evento(pa, "parar", id, p.slug);
-      pa.io.out(`pa: corrida ${id} de '${p.slug}' bajada (estaba en cola).\n`);
-      return 0;
-    }
-    pa.io.err(`pa: NO pude bajar la corrida ${id} de '${p.slug}': siguen vivos ${quedan.join(" ")}.\n`);
-    return 85;
-  }
+  const enCola = await bajarDeCola(pa, p.slug, p.dir, id, "pa --parar", o);
+  if (enCola !== null) return enCola;
   // Un `.running` de esta corrida cuyo proceso ya no existe (o es de otro programa) es rastro de una muerte que nadie vio:
   // se cierra con la hora de ahora para que la fila diga `murió` y no `trabajando` para siempre. No se señala a nadie.
   const viejo = runningObsoletoDeId(pa, p.slug, id);
@@ -269,7 +277,7 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
 
 /**
  * `cmd_matar`: `--matar` a secas baja al worker que ESCRIBE (si hay varios vivos, el único de tu jefe; si no se puede decidir sale 2
- * con los ids) y no toca a los --leer; `--leer` baja todos los --leer; `--id` baja esa corrida.
+ * con los ids) y no toca a los --leer; `--leer` baja todos los --leer; `--id` baja esa corrida, también si espera en cola.
  */
 export async function cmdMatar(pa: Pa, slug: string, a: { runId?: string; leer?: boolean }, o: OpcionesMatar = {}): Promise<number> {
   const st = (n: string) => path.join(pa.state, n);
@@ -283,6 +291,8 @@ export async function cmdMatar(pa: Pa, slug: string, a: { runId?: string; leer?:
     if (todosLeer.includes(l)) objetivos.push(l);
     for (const f of writers) if (leerCampo(f, "id") === a.runId) objetivos.push(f);
     if (!objetivos.length) {
+      const rc = /^[A-Za-z0-9._-]+$/.test(a.runId) ? await bajarDeCola(pa, slug, path.join(pa.state, slug), a.runId, "pa --matar --id", o) : null;
+      if (rc !== null) return rc;
       pa.io.err(`pa: no hay ninguna corrida viva '${a.runId}' en '${slug}'.\n`);
       salir(1);
     }

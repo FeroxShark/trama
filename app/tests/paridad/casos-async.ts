@@ -67,6 +67,8 @@ const casosEstado: Caso[] = [
     },
   }),
   pa("estado: en cola, murió en cola y --leer en cola o muerto", {
+    divergenciaSalida: "sólo el TS (bash congelado): la muerta en cola sale con el motivo en vez de «nunca tomó puesto» (cli/pa/muerte.ts, tests/pa-muerte-en-cola.test.ts)",
+    divergenciaEstado: "sólo el TS: el motivo queda en <id>.muerte, .log y .err",
     args: ["--estado"],
     rc: 0,
     preparar: (c) => {

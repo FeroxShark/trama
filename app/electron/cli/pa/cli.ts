@@ -15,6 +15,8 @@ import { haySesionClaude } from "../../credenciales-claude.ts";
 import { git } from "../base/git.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
+import { avisoMuertasEnCola } from "./async.ts";
+import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
 import { Salida, conDueno, jefeId, nombreDueno, paqueteApp, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
 import { Modelos } from "./modelos.ts";
@@ -327,16 +329,38 @@ export async function main(argv: string[], env: Env, io: Io, deps: Deps = {}): P
     return 2;
   }
   const asyncId = env.PA_ASYNC && env.PA_TS ? env.PA_TS : "";
+  const plat = deps.plat ?? plataformaActual();
+  let dijo = "";
+  const conCopia: Io = asyncId ? { ...io, err: (s) => ((dijo = s.trim() || dijo), io.err(s)) } : io;
+  // El hijo de `--async` que se va sin haber arrancado ni dejar su `.listo` deja escrito por qué (muerte.ts).
+  const anotarSiNoArranco = (que: string) => {
+    const dir = asyncId && argv[0] && !argv[0].startsWith("-") ? dirDeProyecto(argv[0], env, plat) : "";
+    if (dir && existsSync(path.join(dir, `${asyncId}.pid`)) && !tieneCierre(dir, asyncId)) anotarMuerte(dir, asyncId, "error", que);
+  };
   let rc: number;
   try {
-    rc = await correrPa(argv, env, io, deps);
+    rc = await correrPa(argv, env, conCopia, deps);
   } catch (e) {
-    if (!(e instanceof Salida)) throw e;
+    if (!(e instanceof Salida)) {
+      anotarSiNoArranco(`falló por dentro: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    }
     rc = e.codigo;
   }
+  if (rc !== 0 && rc !== 2) anotarSiNoArranco(`salió con código ${rc}${dijo ? `: ${dijo.split("\n").at(-1)!.replace(/^pa: /, "").replace(/[.]$/, "")}` : ""}`);
   // El hijo de `--async` que se va con un error de uso (2) antes de tomar puesto no deja una corrida «muerta en cola» en `pa --estado`.
-  if (rc === 2 && asyncId && argv[0] && !argv[0].startsWith("-")) cerrarRastroRechazado(argv[0], asyncId, env, deps.plat ?? plataformaActual());
+  if (rc === 2 && asyncId && argv[0] && !argv[0].startsWith("-")) cerrarRastroRechazado(argv[0], asyncId, env, plat);
   return rc;
+}
+
+/** `$STATE/<slug>` de un proyecto por su nombre, o "" si no se resuelve. */
+function dirDeProyecto(proyecto: string, env: Env, plat: Plataforma): string {
+  try {
+    const r = resolverProyecto(proyecto, env);
+    return r.ok ? path.join(estadoPa(env, homeDe(env, plat), plat), slugDe(r.ruta)) : "";
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -348,9 +372,8 @@ export async function main(argv: string[], env: Env, io: Io, deps: Deps = {}): P
 export function cerrarRastroRechazado(proyecto: string, id: string, env: Env, plat: Plataforma = plataformaActual()): void {
   try {
     if (!/^[A-Za-z0-9._-]+$/.test(id)) return;
-    const r = resolverProyecto(proyecto, env);
-    if (!r.ok) return;
-    const dir = path.join(estadoPa(env, homeDe(env, plat), plat), slugDe(r.ruta));
+    const dir = dirDeProyecto(proyecto, env, plat);
+    if (!dir) return;
     const x = (e: string) => path.join(dir, `${id}.${e}`);
     if (["puesto", "corrida", "listo", "entregado", "hilo"].some((e) => existsSync(x(e)))) return;
     for (const e of ["pid", "jefe", "leer", "cola"]) rmSync(x(e), { force: true });
@@ -560,6 +583,8 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   // Avisos al jefe (stderr, nunca bloquean): brief incompleto y modelo de poca inteligencia. No los repite el hijo de --async.
   const calidad = l.lanza && !l.leer ? await modeloFlojo(pa, depsPol, l.modelo) : null;
   l.flojo = calidad !== null;
+  const muertas = l.lanza && !env.PA_ASYNC ? avisoMuertasEnCola(pa) : "";
+  if (muertas) io.err(muertas);
   if (l.lanza && !l.leer && !l.actualizar && !env.PA_ASYNC) {
     if (!l.seguir && !l.retomaDe) {
       avisarBrief(io, l.tarea);

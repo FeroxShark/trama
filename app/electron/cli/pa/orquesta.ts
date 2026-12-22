@@ -44,6 +44,7 @@ import { edadSucios, suciosDe } from "./sucios.ts";
 import { guardarDuenoDelEstado, prepararWorktree, type Proyecto as ProyectoWt } from "./worktrees.ts";
 import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
+import { vigilarCola } from "./muerte.ts";
 import { Modelos } from "./modelos.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
@@ -467,53 +468,59 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (m.orden === ORDEN_PARAR.orden) parar.abort();
     },
   });
-  // 5 h llena (o la semanal de un -m claude-*) que vuelve pronto (el hijo de --async): cola sin puesto hasta el reinicio, mismo modelo
-  await esperarReinicio(pa, l, adm, dir, ts);
-  // sin_cupo=esperar con todo lleno (el hijo de --async): cola sin puesto hasta que reparto ofrezca un candidato con cupo
-  const sinCupo = await esperarCupo(pa, l, adm, dir, ts);
-  if (sinCupo !== null) {
-    // vencida la espera sin puesto ni .running: el `.listo` deja el 96 y su causa, si no `--esperar` ve un pid muerto sin resultado (82)
-    if (env.PA_ASYNC)
-      await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=${sinCupo}\nsid=${sid}\nmotivo=sin cupo: venció la espera de cupo (sin_cupo=esperar), no corrió nada\n`).catch(() => {});
-    return sinCupo;
-  }
-  // Qwen 4 con un juego abierto no toma puesto para después rechazarse: si lo eligió reparto va a Claude; si no, hace cola (o sale 75).
-  let enCola = false;
-  while (l.modelo === QWEN4_DSH) {
-    const juego = await juegoEnCurso(pa);
-    if (!juego) break;
-    if (!(await qwen4AClaude(pa, l))) {
-      io.err(`pa: ${juego}: va con ${l.modelo}.\n`);
-      break;
-    }
-    if (!env.PA_ASYNC) {
-      io.err(`pa: ${juego}. No lanzo; con --async queda en cola hasta que se pueda.\n`);
-      return 75;
-    }
-    mkdirSync(dir, { recursive: true });
-    if (!enCola) io.err(`pa: ${juego}: queda en cola hasta que se cierre.\n`);
-    enCola = true;
-    adm.escribirCola(`juego: ${juego}`);
-    await new Promise((r) => setTimeout(r, o.juego?.pausaMs ?? PAUSA_JUEGO_MS));
-  }
-  if (enCola) rmSync(path.join(dir, `${ts}.cola`), { force: true });
-  // la espera pudo cambiar el modelo y con él el motor y la cuenta: lo que sigue (ficha, autocompact, la llamada) lo usa
-  motor = l.motor;
-  conClaude = motor === "claude" || motor === "ollama";
-  xw.motor = motor;
+  // mientras espera, una señal que la cierre deja escrito el motivo (muerte.ts); desde que toma puesto las señales son de lanzar.ts
+  const dejarDeVigilar = env.PA_ASYNC ? vigilarCola(dir, ts) : () => {};
   let tengoLock = false;
-  if (leer) {
-    await adm.esperarLugar();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, `${ts}.leer`), "");
-    // sin lock nadie limpia el .running de un --leer que murió a lo bruto: cada --leer barre los muertos de su proyecto
-    for (const n of listar(state, (x) => x.startsWith(`${slug}.leer-`) && x.endsWith(".running"))) {
-      const f = path.join(state, n);
-      if (esArch(f) && !runningVivo(f)) for (const g of [f, f.replace(/\.running$/, ".heartbeat"), `${f.replace(/\.running$/, ".heartbeat")}.turnos`]) rmSync(g, { force: true });
+  try {
+    // 5 h llena (o la semanal de un -m claude-*) que vuelve pronto (el hijo de --async): cola sin puesto hasta el reinicio, mismo modelo
+    await esperarReinicio(pa, l, adm, dir, ts);
+    // sin_cupo=esperar con todo lleno (el hijo de --async): cola sin puesto hasta que reparto ofrezca un candidato con cupo
+    const sinCupo = await esperarCupo(pa, l, adm, dir, ts);
+    if (sinCupo !== null) {
+      // vencida la espera sin puesto ni .running: el `.listo` deja el 96 y su causa, si no `--esperar` ve un pid muerto sin resultado (82)
+      if (env.PA_ASYNC)
+        await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=${sinCupo}\nsid=${sid}\nmotivo=sin cupo: venció la espera de cupo (sin_cupo=esperar), no corrió nada\n`).catch(() => {});
+      return sinCupo;
     }
-  } else {
-    await adm.tomarPuesto();
-    tengoLock = adm.tengoLock;
+    // Qwen 4 con un juego abierto no toma puesto para después rechazarse: si lo eligió reparto va a Claude; si no, hace cola (o sale 75).
+    let enCola = false;
+    while (l.modelo === QWEN4_DSH) {
+      const juego = await juegoEnCurso(pa);
+      if (!juego) break;
+      if (!(await qwen4AClaude(pa, l))) {
+        io.err(`pa: ${juego}: va con ${l.modelo}.\n`);
+        break;
+      }
+      if (!env.PA_ASYNC) {
+        io.err(`pa: ${juego}. No lanzo; con --async queda en cola hasta que se pueda.\n`);
+        return 75;
+      }
+      mkdirSync(dir, { recursive: true });
+      if (!enCola) io.err(`pa: ${juego}: queda en cola hasta que se cierre.\n`);
+      enCola = true;
+      adm.escribirCola(`juego: ${juego}`);
+      await new Promise((r) => setTimeout(r, o.juego?.pausaMs ?? PAUSA_JUEGO_MS));
+    }
+    if (enCola) rmSync(path.join(dir, `${ts}.cola`), { force: true });
+    // la espera pudo cambiar el modelo y con él el motor y la cuenta: lo que sigue (ficha, autocompact, la llamada) lo usa
+    motor = l.motor;
+    conClaude = motor === "claude" || motor === "ollama";
+    xw.motor = motor;
+    if (leer) {
+      await adm.esperarLugar();
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `${ts}.leer`), "");
+      // sin lock nadie limpia el .running de un --leer que murió a lo bruto: cada --leer barre los muertos de su proyecto
+      for (const n of listar(state, (x) => x.startsWith(`${slug}.leer-`) && x.endsWith(".running"))) {
+        const f = path.join(state, n);
+        if (esArch(f) && !runningVivo(f)) for (const g of [f, f.replace(/\.running$/, ".heartbeat"), `${f.replace(/\.running$/, ".heartbeat")}.turnos`]) rmSync(g, { force: true });
+      }
+    } else {
+      await adm.tomarPuesto();
+      tengoLock = adm.tengoLock;
+    }
+  } finally {
+    dejarDeVigilar();
   }
   const puesto = leer ? "" : adm.puesto;
   const run = leer ? path.join(state, `${slug}.leer-${ts}.running`) : adm.run;
