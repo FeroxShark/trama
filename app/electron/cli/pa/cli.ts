@@ -509,7 +509,8 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   const l = llamadaDe(o);
   l.fbResto = fbResto;
   // Modo Objetivo: un bucle de intentos (cada uno es un `pa` entero) con su verificador; no pasa por la política de este proceso.
-  if (l.objetivo) exigirTipo(l, pa, `${l.objetivo}\n${l.tarea}`);
+  // Con --rubrica el tipo lo pone cada intento, que es quien resuelve la fila.
+  if (l.objetivo && !l.rubrica) exigirTipo(l, pa, `${l.objetivo}\n${l.tarea}`);
   if (l.objetivo) return correrObjetivo(l, pa, fijarProyecto(pa, rutaOSalir()), { relanzar: deps.relanzar, reparto, ...deps.objetivo });
   const motores = (typeof deps.motores === "function" ? deps.motores(pa) : deps.motores) ?? {};
   const sinMotor = (que: string) => async () => {

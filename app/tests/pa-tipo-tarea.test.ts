@@ -46,6 +46,8 @@ test("sin --tipo: lo dice y ajusta el tope de turnos; si no se deduce, error de 
   const b = pedir("lo de ayer");
   assert.equal(b.rc, 2);
   for (const t of TIPOS_VALIDOS.split("|")) assert.match(b.err, new RegExp(`--tipo ${t} `));
+  assert.match(b.err, /^pa: no lancé nada: .*Repetí la misma llamada con uno de éstos:\n/);
+  assert.match(b.err, /Ej\.: pa demo --tipo codigo-acotado "<la misma tarea>"/);
 });
 
 test("lo pedido a mano no se toca: con --tipo, retomando otra corrida, el hijo de --async o un encargo de otra máquina", () => {

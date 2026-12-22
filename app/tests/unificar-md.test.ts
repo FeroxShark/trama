@@ -15,6 +15,7 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { entornoPa } from "./entorno-pa.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -110,7 +111,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, {
     encoding: "utf8",
     timeout: 60_000,
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, STATE: estado, PROYECTOS_REGISTRY: regPa, PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`, ...env },
+    env: entornoPa({ HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, STATE: estado, PROYECTOS_REGISTRY: regPa, PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`, ...env }),
   });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }

@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-autocompact-"));
@@ -41,9 +42,8 @@ if (spawnSync("sh", ["-c", "command -v uuidgen"]).status !== 0) {
   chmodSync(path.join(shim, "uuidgen"), 0o755);
 }
 
-const entorno = (env: Record<string, string> = {}) => {
-  const e: Record<string, string> = {
-    ...(process.env as Record<string, string>),
+const entorno = (env: Record<string, string> = {}) =>
+  entornoPa({
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, ".config"),
     PA_STATE: estado,
@@ -57,11 +57,9 @@ const entorno = (env: Record<string, string> = {}) => {
     PA_REPARTO: "0",
     FALSO_RESULT: BIEN,
     PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,
+    PA_TIPO: "codigo-acotado", // las tareas de acá no dicen de qué tipo son
     ...env,
-  };
-  for (const k of ["PA_WORKER", "PA_FASE", "PA_TAREA", "PA_AUTOCOMPACT", "PA_EFFORT", "PA_ASYNC", "PA_JEFE", "PA_JEFE_ID", "PA_TS", "PA_MAX_TURNS", "PA_PUESTOS", "PA_RECORTE"]) if (!(k in env)) delete e[k];
-  return e;
-};
+  });
 function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, { encoding: "utf8", timeout: 90_000, env: entorno(env) });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };

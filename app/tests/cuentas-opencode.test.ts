@@ -19,6 +19,7 @@ import { conCuentaOpencode, cuentaAgregadaDe, entornoDeSalida } from "../electro
 import { anotarPedidos, leerPedidos, marcasDeCuenta, suscripcionOpencode } from "../electron/opencode-pedidos.ts";
 import { marcarModeloGoAgotado, marcarOpencodeAgotado, marcasOpencode, modelosGoAgotados, opencodeAgotadoHasta } from "../electron/opencode-agotado.ts";
 import { conModeloChico } from "../electron/opencode.ts";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const CUENTAS = path.join(MOTOR, "bin", "cuentas");
@@ -169,8 +170,7 @@ describe("pa y el runner: un worker con `--cuenta`", () => {
     const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, {
       encoding: "utf8",
       timeout: 90_000,
-      env: {
-        ...process.env,
+      env: entornoPa({
         HOME: home,
         XDG_CONFIG_HOME: path.join(home, ".config"),
         PA_STATE: estado,
@@ -187,7 +187,7 @@ describe("pa y el runner: un worker con `--cuenta`", () => {
         FALSO_LOG: log,
         PATH: `${MOTOR}/bin:${shim}:${bin}:${process.env.PATH}`,
         ...env,
-      },
+      }),
     });
     return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
   };

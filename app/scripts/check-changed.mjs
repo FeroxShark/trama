@@ -1,6 +1,6 @@
 // `npm run check:changed`: el chequeo rápido para workers. Mira lo que cambió contra main (o contra HEAD~1 si la rama es main)
 // y corre sólo lo que toca: tsc de la interfaz y de electron; los tests de app/tests que importan un archivo cambiado (directo
-// o por cadena de imports), lo nombran o tienen su nombre; la paridad de las herramientas del motor (o de su port en
+// o por cadena de imports), lo nombran, tienen su nombre o corren su comando de motor/bin; la paridad de las herramientas del motor (o de su port en
 // electron/cli) que cambiaron, o de las que importan lo cambiado; y los tests de windows/ si tocaron algo ahí. Si cambia la casa
 // de las pruebas (INFRA) o no se sabe contra qué comparar, corren todos los tests de app/tests. La paridad completa (~9 min, no
 // entra en los 10 min del tool de un worker) sólo corre con `--paridad-completa` o si cambia tests/paridad/, y aun así con un tope
@@ -117,6 +117,16 @@ export function elegir(cambiados, archivos, { paridadCompleta = false, arbolCamb
       seleccion.add(f.ruta);
       motivos.push(`${f.ruta}: nombra ${k}`);
     }
+  }
+
+  // Por comando: una prueba que corre `motor/bin/pa` (o `reparto`…) como programa no importa nada de cli/pa/, y sin esto un cambio ahí
+  // daba verde acá y rojo en `npm test`. Entra si cambió el comando o si lo cambiado llega por imports a su port (electron/cli/<comando>.ts).
+  for (const f of pruebasTop) {
+    if (seleccion.has(f.ruta)) continue;
+    const m = [...f.texto.matchAll(/"bin", "([a-z-]+)"\)/g)].find(([, c]) => alcanzados.has(`electron/cli/${c}.ts`) || cambios.includes(`motor/bin/${c}`));
+    if (!m) continue;
+    seleccion.add(f.ruta);
+    motivos.push(`${f.ruta}: corre motor/bin/${m[1]}`);
   }
 
   // Altas, bajas o renombres: las pruebas que recorren el árbol entero del repo siempre entran.

@@ -12,6 +12,7 @@ import type { Env } from "../electron/cli/pa/entorno.ts";
 import { opcionesIniciales, parsearOpciones } from "../electron/cli/pa/opciones.ts";
 import { llamadaDe } from "../electron/cli/pa/politica.ts";
 import type { ParAutorizado } from "../electron/tailnet.ts";
+import { tipoAlSalir } from "./entorno-pa.ts";
 import { pedidosRemotos, type PedidoRemoto, type Respuesta } from "../electron/workers-remotos.ts";
 
 const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "workers-remotos-")));
@@ -93,6 +94,14 @@ const ok = <T>(r: Respuesta<T>): T => {
   return (r as { ok: true; valor: T }).valor;
 };
 const motivo = <T>(r: Respuesta<T>): string => (r.ok ? "" : r.motivo);
+
+test("un encargo que no dice de qué tipo es sale igual: acá no hay a quién preguntarle", async () => {
+  const c = caja();
+  ok(await c.motor().lanzar(LAPTOP, { ...PEDIDO, tarea: "lo de ayer" }));
+  const { argv, env } = c.llamadas[0]!;
+  const r = tipoAlSalir(argv, env);
+  assert.deepEqual([r.rc, r.tipo], [0, "codigo-acotado"], r.err);
+});
 
 test("recibo idempotente: pedidos simultáneos y repetidos tras reiniciar son una sola corrida; otro contenido se rechaza", async () => {
   const c = caja();

@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-async-fb-"));
@@ -57,9 +58,8 @@ chmodSync(path.join(shim, "claude"), 0o755);
 
 const BEAM = "opencode:opencode/beam-free";
 const PICKLE = "opencode:opencode/big-pickle";
-const entorno = (env: Record<string, string> = {}) => {
-  const e: Record<string, string> = {
-    ...(process.env as Record<string, string>),
+const entorno = (env: Record<string, string> = {}) =>
+  entornoPa({
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, ".config"),
     PA_STATE: estado,
@@ -73,11 +73,9 @@ const entorno = (env: Record<string, string> = {}) => {
     PA_REPARTO: "0",
     HILOS_OPENCODE: ocFalso,
     PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,
+    PA_TIPO: "codigo-acotado",
     ...env,
-  };
-  for (const k of Object.keys(e)) if (k.startsWith("PA_") && !(k in env) && k !== "PA_STATE") delete e[k];
-  return { PA_TIPO: "codigo-acotado", ...e };
-};
+  });
 function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, { encoding: "utf8", timeout: 90_000, env: entorno(env) });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };

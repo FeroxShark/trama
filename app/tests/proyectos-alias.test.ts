@@ -14,6 +14,7 @@ import { es } from "../src/i18n/es.ts";
 import { NOMBRE_MAX, mapaNombres, nombreVisible, validarNombre, type NombreUsado } from "../electron/proyectos-nombre.ts";
 import { listarProyectos, renombrarProyecto } from "../electron/proyectos-alias.ts";
 import { textoT } from "../electron/errores.ts";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "alias-"));
@@ -150,7 +151,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, {
     encoding: "utf8",
     timeout: 60_000,
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, STATE: estado, PROYECTOS_REGISTRY: reg, PATH: `${MOTOR}/bin:${process.env.PATH}`, ...env },
+    env: entornoPa({ HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PA_STATE: estado, STATE: estado, PROYECTOS_REGISTRY: reg, PATH: `${MOTOR}/bin:${process.env.PATH}`, ...env }),
   });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }

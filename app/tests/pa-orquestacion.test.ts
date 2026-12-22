@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-orq-"));
@@ -59,8 +60,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, {
     encoding: "utf8",
     timeout: 90_000,
-    env: {
-      ...process.env,
+    env: entornoPa({
       HOME: home,
       XDG_CONFIG_HOME: path.join(home, ".config"),
       PA_STATE: estado,
@@ -77,7 +77,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
       FALSO_RESULT: BIEN,
       PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,
       ...env,
-    },
+    }),
   });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }

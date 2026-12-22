@@ -81,6 +81,15 @@ export function deducirTipo(tarea: string, leer = false): { tipo: string; porque
   return orden ? { tipo: "codigo-acotado", porque: `dice «${orden[1]}»` } : null;
 }
 
+/** El tipo de un pedido que nadie puede aclarar: el de siempre antes de deducirlo. */
+export const TIPO_DE_RESPALDO = "codigo-acotado";
+
+/**
+ * Para lo que lanza Trama (el MCP, el orquestador): `--tipo` sólo si `pa` no lo va a deducir. Sin él la corrida saldría con error de uso (2) y del otro
+ * lado no hay una persona que la repita. Si se deduce no va, así `pa` dice cuál tomó y por qué.
+ */
+export const tipoSiFalta = (tarea: string, leer = false): string[] => (deducirTipo(tarea, leer) ? [] : ["--tipo", TIPO_DE_RESPALDO]);
+
 const corto = (t: string) => {
   const u = t.replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
   return u.length > 90 ? `${u.slice(0, 89).trimEnd()}…` : u;

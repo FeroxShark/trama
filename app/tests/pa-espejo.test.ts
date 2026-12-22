@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-espejo-"));
@@ -40,9 +41,7 @@ if (spawnSync("sh", ["-c", "command -v uuidgen"]).status !== 0) {
   chmodSync(path.join(shim, "uuidgen"), 0o755);
 }
 
-// Sin las PA_* del proceso que corre el test (como scripts/test.mjs): si no, un pa de un worker se niega a lanzar.
-const entorno = (): Record<string, string> => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PA_") && k !== "TRAMA_LOCAL") as [string, string][]),
+const entorno = () => entornoPa({
   HOME: home,
   XDG_CONFIG_HOME: path.join(home, ".config"),
   PA_STATE: estado,
@@ -54,6 +53,7 @@ const entorno = (): Record<string, string> => ({
   REPARTO_STATE: rep,
   REPARTO_CLAUDE: "0",
   PA_REPARTO: "0",
+  PA_TIPO: "codigo-acotado", // las tareas de acá no dicen de qué tipo son
   FALSO_RESULT: BIEN,
   PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,
 });

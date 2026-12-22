@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { tipoAlSalir } from "./entorno-pa.ts";
 import { testPosix } from "./plataforma.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
@@ -176,6 +177,24 @@ test("los flags del jefe pasan al primer intento (modelo, esfuerzo, tipo) y el -
   assert.deepEqual(a.argv.slice(0, 7), ["demo", "-m", "claude-haiku-5-5", "--effort", "xhigh", "--max-turns", a.argv[6]!]);
   assert.ok(a.argv.join(" ").includes("--tipo mecanico"));
   assert.ok(!b.argv.includes("--tipo"));
+});
+
+test("una meta que no dice de qué tipo es no corta: va como codigo-acotado, y con --rubrica lo pone cada intento", async () => {
+  const s = sandbox();
+  s.env.PA_TIPO = "";
+  const correr = async (...extra: string[]) => {
+    const m = motorFalso(s);
+    const r = await pa(["demo", ...extra, "--objetivo", "la suite en verde", "--verificar", verificador(s.raiz, 1).cmd], s, { relanzar: m.relanzar });
+    assert.equal(r.rc, 0, r.e);
+    const argv = m.llamados[0]!.argv;
+    return { e: r.e, argv: argv.join(" "), intento: tipoAlSalir(argv) };
+  };
+  const sola = await correr();
+  assert.match(sola.argv, /--tipo codigo-acotado/);
+  assert.match(sola.e, /lo tomo como codigo-acotado \(no se pudo deducir y lo cierra el verificador\)/);
+  const rubrica = await correr("--rubrica", "A=chico B=ejecutar C=completo D=bajo E=si");
+  assert.doesNotMatch(rubrica.argv, /--tipo/);
+  assert.equal(rubrica.intento.rc, 0, rubrica.intento.err);
 });
 
 test("--objetivo pide --verificar y no va con --leer ni --seguir", async () => {

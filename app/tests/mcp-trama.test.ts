@@ -128,7 +128,7 @@ test("el servidor arranca por stdio, lista las herramientas y llama estado, busc
     assert.equal(malo.result.isError, true);
 
     const llamadas = readFileSync(pa.log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    assert.deepEqual(llamadas.at(-1), ["demo", "--async", "-m", "claude-x", "--effort", "high", "--", "-x una tarea con guion"], "la tarea va después de --");
+    assert.deepEqual(llamadas.at(-1), ["demo", "--async", "-m", "claude-x", "--effort", "high", "--tipo", "codigo-acotado", "--", "-x una tarea con guion"], "la tarea va después de --");
     assert.ok(llamadas.some((a) => a.join(" ") === "--hilos --json --todo"), "buscar mira también lo viejo");
 
     // Contestarle a un worker que frenó por falta de información: sigue el mismo id, con los MCP de la persona si le faltó Chrome.
@@ -244,7 +244,7 @@ test("lanzar_worker: preset y advisor llegan a pa; un advisor fuera de la lista 
   const d = { pa: async (a: string[]) => (llamadas.push(a), { rc: 0, out: "ok", err: "" }), motor: async () => null };
   const bien = (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "demo", tarea: "t", preset: "codigo", advisor: "opus" } } }, d, {})) as any;
   assert.equal(bien.result.isError, undefined, bien.result.content[0].text);
-  assert.deepEqual(llamadas.at(-1), ["demo", "--async", "--preset", "codigo", "--advisor", "opus", "--", "t"]);
+  assert.deepEqual(llamadas.at(-1), ["demo", "--async", "--preset", "codigo", "--advisor", "opus", "--tipo", "codigo-acotado", "--", "t"]);
   const malo = (await atender({ id: 2, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "demo", tarea: "t", advisor: "invalido" } } }, d, {})) as any;
   assert.equal(malo.result.isError, true);
   assert.match(malo.result.content[0].text, /advisor inválido/);
@@ -253,10 +253,10 @@ test("lanzar_worker: preset y advisor llegan a pa; un advisor fuera de la lista 
 test("lanzar_worker: web y mcp llegan a pa sólo con true", async () => {
   const llamadas: string[][] = [];
   const d = { pa: async (a: string[]) => (llamadas.push(a), { rc: 0, out: "ok", err: "" }), motor: async () => null };
-  const con = async (x: object) => (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "demo", tarea: "t", ...x } } }, d, {}), llamadas.at(-1));
-  assert.deepEqual(await con({ web: true }), ["demo", "--async", "--web", "--", "t"]);
-  assert.deepEqual(await con({ web: true, mcp: true }), ["demo", "--async", "--mcp", "--web", "--", "t"]);
-  assert.deepEqual(await con({ web: "true" }), ["demo", "--async", "--", "t"]);
+  const con = async (x: object) => (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "demo", tarea: "t", tipo: "debug", ...x } } }, d, {}), llamadas.at(-1));
+  assert.deepEqual(await con({ web: true }), ["demo", "--async", "--web", "--tipo", "debug", "--", "t"]);
+  assert.deepEqual(await con({ web: true, mcp: true }), ["demo", "--async", "--mcp", "--web", "--tipo", "debug", "--", "t"]);
+  assert.deepEqual(await con({ web: "true" }), ["demo", "--async", "--tipo", "debug", "--", "t"]);
 });
 
 test("lanzar_worker: el proyecto puede ser el nombre del registry con espacios; rutas y comandos siguen fuera", async () => {

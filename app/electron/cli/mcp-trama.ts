@@ -21,6 +21,7 @@ import { ENV_ID_RESERVADO, ID_RECLAMADO, workersRemotosActivos } from "./pa/asyn
 import { idCorrida } from "./pa/corridas.ts";
 import { jefeCampo } from "./pa/entorno.ts";
 import { VAR_CORRIDA } from "./pa/procesos-corrida.ts";
+import { TIPO_DE_RESPALDO, tipoSiFalta } from "./pa/tipo-tarea.ts";
 
 type Env = Record<string, string | undefined>;
 type J = Record<string, unknown>;
@@ -596,6 +597,8 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     const maquina = texto(a.maquina);
     if (maquina) return lanzarEnMaquina(a, maquina, d, env, cancelada);
     const seguir = id ? ["--seguir", "--id", id] : [];
+    const respaldo = id || texto(a.tipo) ? [] : tipoSiFalta(tarea); // el que sigue otra corrida hereda el suyo
+    extra.push(...respaldo);
     const args = [proyecto, "--async", ...seguir, ...(a.mcp === true ? ["--mcp"] : []), ...(a.web === true ? ["--web"] : []), ...extra, "--", tarea];
     // El id se reserva antes de lanzar y `pa` lo reclama una sola vez: el reintento lleva el mismo y no puede lanzar otro.
     const u = unaVez(nombre, args, d, env, () => idCorrida(randomInt(100_000_000, 1_000_000_000)));
@@ -608,7 +611,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (yaLanzado)
       return `Ese encargo ya se había lanzado con el id ${u.clave}; no lancé otro. Miralo con estado_workers (todos: true) o \`pa --hilo ${u.clave}\`. Si no figura, no llegó a arrancar: repetí la llamada y sale uno nuevo.`;
     if (r.rc !== 0) falla(`pa salió con ${r.rc}${salida ? `:\n${salida}` : ""}`);
-    return salida || "lanzado";
+    return `${salida || "lanzado"}${respaldo.length ? `\nSin \`tipo\` y sin poder deducirlo de la tarea: salió como ${TIPO_DE_RESPALDO}.` : ""}`;
   }
   if (nombre === "estado_workers" && texto(a.maquina)) {
     const maquina = texto(a.maquina);

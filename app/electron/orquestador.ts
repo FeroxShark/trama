@@ -21,6 +21,7 @@ import {
   resolverComando,
 } from "./binario.ts";
 import { argsCodex, partirCodex } from "./codex-stream.ts";
+import { tipoSiFalta } from "./cli/pa/tipo-tarea.ts";
 import { ESTADO } from "./estado.ts";
 import { entornoLider } from "./lider-arma.ts";
 import { claseDeModelo, idAgy, modeloAgy, partirGemini } from "./modelos-config.ts";
@@ -294,7 +295,7 @@ export function construirArgsWorkerPa(p: PedidoWorkerOrq): string[] {
 
   const args = [proyecto, "--async"];
   const tipo = valorSuelto(p.tipo);
-  if (tipo) args.push("--tipo", tipo);
+  args.push(...(tipo ? ["--tipo", tipo] : tipoSiFalta(tarea, p.leer === true)));
   const preset = valorSuelto(p.preset);
   if (preset) args.push("--preset", preset);
   if (typeof p.autocompact === "number" && Number.isFinite(p.autocompact) && p.autocompact > 0) {

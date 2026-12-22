@@ -17,7 +17,7 @@ import {
 } from "./modelos.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../codex-modelos.ts";
 import { topeDeTurnos, type Opciones } from "./opciones.ts";
-import { deducirTipo, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
+import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
@@ -345,17 +345,22 @@ function noVan(l: Llamada, pa: Pa, nombre: string, motor: string, conLeer = fals
 
 /**
  * Un worker nuevo lleva `--tipo`: de él salen el modelo, el tope de turnos y lo que se mide. Si falta, se deduce de la tarea y se dice; si no se
- * puede, es un error de uso (2) con la lista. Lo que retoma otra corrida hereda el suyo, y un encargo de otra máquina no tiene a quién
- * preguntarle: va como antes (codigo-acotado).
+ * puede, es un error de uso (2) con la lista y cómo seguir. Lo que retoma otra corrida hereda el suyo. No se corta, y va como TIPO_DE_RESPALDO: un
+ * encargo de otra máquina (no hay a quién preguntarle), el modo Objetivo (lo cierra su verificador) y `--rubrica` (el modelo ya salió de la tabla).
  */
 export function exigirTipo(l: Llamada, pa: Pa, tarea = l.tarea): void {
   if (l.tipo || !tarea.trim() || pa.env.PA_ASYNC || l.seguir || l.seguirCon || l.retomaDe || l.actualizar) return;
-  const d = deducirTipo(tarea, l.leer) ?? (pa.env[ENV_JEFE_MAQUINA] ? { tipo: "codigo-acotado", porque: "no se pudo deducir y el pedido viene de otra máquina" } : null);
+  const sinCortar = pa.env[ENV_JEFE_MAQUINA] ? "el pedido viene de otra máquina" : l.objetivo ? "lo cierra el verificador" : l.rubrica ? "el modelo sale de la rúbrica" : "";
+  const d = deducirTipo(tarea, l.leer) ?? (sinCortar ? { tipo: l.rub?.tipo || TIPO_DE_RESPALDO, porque: `no se pudo deducir y ${sinCortar}` } : null);
   if (!d)
     corta(
       pa,
       2,
-      `pa: falta --tipo y de la tarea no se deduce. Agregá uno:\n${TIPOS_EXPLICADOS.map(([t, q]) => `    --tipo ${t.padEnd(15)} ${q}`).join("\n")}`,
+      [
+        "pa: no lancé nada: falta --tipo y de la tarea no se deduce. Repetí la misma llamada con uno de éstos:",
+        ...TIPOS_EXPLICADOS.map(([t, q]) => `    --tipo ${t.padEnd(15)} ${q}`),
+        `  Ej.: pa ${l.proyecto} --tipo ${TIPO_DE_RESPALDO} "<la misma tarea>" (si dudás, ése).`,
+      ].join("\n"),
     );
   l.tipo = d!.tipo;
   if (!l.maxTurnsDado) l.maxTurns = String(topeDeTurnos(l.tipo, l.plan, l.leer, Boolean(l.indivisible)));

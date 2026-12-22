@@ -45,6 +45,13 @@ test("por mención: un test que escribe la ruta del archivo cambiado entra", () 
   assert.deepEqual(r.pruebas, ["fixture.test.ts"]);
 });
 
+test("por comando: un test que corre motor/bin/pa entra cuando cambia algo que el port de pa importa", () => {
+  const con = [...grafo, f("tests/corre.test.ts", [], 'spawnSync(path.join(MOTOR, "bin", "pa"), args)')];
+  assert.deepEqual(elegir(["app/electron/cli/pa/rinde.ts"], con).pruebas, ["corre.test.ts"]);
+  assert.deepEqual(elegir(["motor/bin/pa"], con).pruebas, ["corre.test.ts"]);
+  assert.deepEqual(elegir(["app/electron/cola.ts"], con).pruebas.sort(), ["cola.test.ts", "nucleo.test.ts"]);
+});
+
 test("un cambio que no toca nada del grafo no elige pruebas", () => {
   const r = elegir(["app/electron/sin-tests.ts"], grafo);
   assert.deepEqual(r.pruebas, []);

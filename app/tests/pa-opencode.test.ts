@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { entornoPa } from "./entorno-pa.ts";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-opencode-"));
@@ -44,8 +45,7 @@ function pa(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync(path.join(MOTOR, "bin", "pa"), args, {
     encoding: "utf8",
     timeout: 90_000,
-    env: {
-      ...process.env,
+    env: entornoPa({
       HOME: home,
       XDG_CONFIG_HOME: path.join(home, ".config"),
       PA_STATE: estado,
@@ -56,8 +56,9 @@ function pa(args: string[], env: Record<string, string> = {}) {
       PA_REPARTO: "0",
       HILOS_OPENCODE: falso,
       PATH: `${MOTOR}/bin:${shim}:${process.env.PATH}`,
+      PA_TIPO: "codigo-acotado", // las tareas de acá no dicen de qué tipo son
       ...env,
-    },
+    }),
   });
   return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }
@@ -110,7 +111,7 @@ test("reparto ofrece los gratis de opencode: sin Claude, el mejor gana; REPARTO_
   const rep = (env: Record<string, string>) =>
     spawnSync(path.join(MOTOR, "bin", "reparto"), ["--tipo", "mecanico", "--json"], {
       encoding: "utf8",
-      env: { ...process.env, HOME: home, REPARTO_STATE: path.join(tmp, "rep"), PA_STATE: estado, TRAMA_MODELOS: path.join(home, "no-hay.json"), REPARTO_CLAUDE: "0", REPARTO_AGY: "0", HILOS_OPENCODE: falso, ...env },
+      env: entornoPa({ HOME: home, REPARTO_STATE: path.join(tmp, "rep"), PA_STATE: estado, TRAMA_MODELOS: path.join(home, "no-hay.json"), REPARTO_CLAUDE: "0", REPARTO_AGY: "0", HILOS_OPENCODE: falso, ...env }),
     });
   const r = rep({});
   assert.equal(r.status, 0, r.stderr);
