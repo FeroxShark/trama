@@ -127,6 +127,7 @@ test("lo que corre y sale de otro comando se avisa en la tarjeta y en la lista",
 test("trabado, la tarjeta dice qué pasó y cómo seguir, con el botón para destrabar", () => {
   const html = tarjetaDe({ error: "clave_trabada" });
   assert.match(html, /role="alert">(?:(?!<\/div>).)*Sudo no aceptó tu contraseña(?:(?!<\/div>).)*<button(?:(?!<\/button>).)*>Destrabar</);
+  assert.match(html, /type="password"[^>]*disabled=""/);
   assert.doesNotMatch(tarjetaDe({ error: "clave_incorrecta" }), /Destrabar/);
 });
 

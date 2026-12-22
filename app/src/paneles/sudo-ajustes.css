@@ -45,7 +45,8 @@
   flex: none;
 }
 
-.sh-fila[data-estado="clave_incorrecta"] .sh-estado {
+.sh-fila[data-estado="clave_incorrecta"] .sh-estado,
+.sh-fila[data-estado="clave_rechazada"] .sh-estado {
   color: var(--fallo-texto);
 }
 

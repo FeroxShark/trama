@@ -398,6 +398,7 @@
 }
 .tsudo-destrabar {
   display: inline-flex;
+  align-self: start;
   flex: none;
   align-items: center;
   gap: var(--esp-1-5);

@@ -363,7 +363,9 @@ export const TarjetaSudo = memo(function TarjetaSudo({
     }
   };
 
-  const puedeAprobar = listo && ocupado === null && !vencido && tieneClave && Boolean(comando.trim());
+  // Hasta destrabarlo no se prueba ninguna.
+  const trabada = errorEfectivo?.clave === "trabada";
+  const puedeAprobar = listo && !trabada && ocupado === null && !vencido && tieneClave && Boolean(comando.trim());
 
   return (
     <section
@@ -465,7 +467,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
               spellCheck={false}
               enterKeyHint="done"
               placeholder={tr(listo ? "sudo.clavePh" : "sudo.clavePrimero")}
-              disabled={!listo || ocupado !== null || vencido}
+              disabled={!listo || trabada || ocupado !== null || vencido}
               aria-invalid={errorEfectivo?.claveIncorrecta || undefined}
               aria-describedby={textoError ? idErr : undefined}
               onFocus={enfocarCampo}
@@ -526,7 +528,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
           <div id={idErr} className="tsudo-error" role="alert">
             <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
             <span>{textoError}</span>
-            {errorEfectivo?.clave === "trabada" ? (
+            {trabada ? (
               <DestrabarSudo
                 alListo={(queda) => {
                   setErrorServidorOculto(true);

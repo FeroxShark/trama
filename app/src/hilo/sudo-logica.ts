@@ -251,6 +251,8 @@ const COMANDOS_MUESTRA: Record<string, string> = {
   largo: "systemctl stop caddy.service\ncp -a /etc/caddy /etc/caddy.antes\n\nrsync -a --delete /srv/atlas/certificados/ /etc/caddy/certificados/\nchown -R caddy:caddy /etc/caddy/certificados\nchmod 640 /etc/caddy/certificados/atlas.pem\n\ncaddy validate --config /etc/caddy/Caddyfile\nsystemctl start caddy.service\nsystemctl status caddy.service --no-pager",
   guion: `sudo ${GUION_MUESTRA} --ahora`,
   temporal: "sudo /tmp/renovar.sh --ahora",
+  generado: `cat ${GUION_MUESTRA} | bash -s -- --ahora`,
+  espacios: "echo Renovado: \\ \n  systemctl stop caddy.service",
   parecidas: "systemctl restart c\u0430ddy.service",
 };
 /** Lo que hay en el guion de las capturas. */
@@ -275,7 +277,7 @@ export function fixtureSudo(sid: string, variante: string | null, ahoraMs: numbe
     creado: ahoraMs - 28_000,
     vence: ahoraMs + 272_000,
     origen: { comprobado: variante !== "desconocido", nombre: enIngles ? "Renew the certificates" : "Renovar los certificados", proyecto: "atlas" },
-    ...(variante === "error" ? { error: "clave_incorrecta" } : variante === "trabado" ? { error: "clave_trabada" } : {}),
+    ...(variante === "error" ? { error: "clave_incorrecta" } : variante === "trabado" ? { error: "clave_trabada" } : variante === "sin-respuesta" ? { error: "sin respuesta" } : {}),
   };
   return [pedido];
 }
@@ -298,6 +300,7 @@ export function historialSudoDeMuestra(ahoraMs: number, variante: string | null)
     trabado: variante === "trabado",
     fallidas: 2,
     registros: [
+      ...(variante === "trabado" ? [{ ...base, id: "h6", origen: ana, comando: "systemctl reload caddy.service", estado: "clave_rechazada" as const, ts: ahoraMs - 2 * min }, { ...base, id: "h7", origen: ana, comando: "pacman -Syu --noconfirm", estado: "sin_respuesta" as const, ts: ahoraMs - 3 * min }] : []),
       { ...base, id: "h1", origen: ana, comando: "systemctl restart caddy.service", estado: "ejecutado", codigo: 0, ts: ahoraMs - 4 * min },
       { ...base, id: "h1", origen: ana, comando: "systemctl restart caddy.service", estado: "clave_incorrecta", ts: ahoraMs - 5 * min },
       { ...base, id: "h2", origen: { comprobado: false, nombre: "ana-c7", proyecto: "atlas" }, maquina: "local", comando: "cat /etc/shadow", estado: "rechazado", ts: ahoraMs - 50 * min },
