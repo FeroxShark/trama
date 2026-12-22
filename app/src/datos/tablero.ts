@@ -2,6 +2,7 @@
 // (electron/tablero.ts) y la lógica pura del panel (validar, filtrar, lo optimista, las filas de
 // Proyectos, qué tarjetas pintar de una columna larga). Sin imports de React ni del DOM: lo prueba
 // `node --test` (tests/tablero.test.ts). De dónde salen los datos: ./fuenteTablero.ts.
+import { rutaImagen } from "../../electron/imagen-ruta.ts";
 
 /** Las columnas que se ven, en orden. `hecho` va plegada; `tirado` no se muestra. */
 export const ABIERTAS = ["bandeja", "sigue", "en-curso", "espera-dueno", "espera-externo", "ideas"] as const;
@@ -16,6 +17,9 @@ export type ItemId = number | string;
 
 /** El número que se ve (`#12`) de un id, con o sin el prefijo de su máquina. */
 export const numero = (id: ItemId): string => String(id).replace(/^.*:/, "");
+
+/** Una foto de una pregunta (`tablero agregar --imagen` / `--opcion-imagen`): la ruta entera de la copia, su medida y la máquina donde está (sin ella, ésta). */
+export type Foto = { ruta: string; ancho: number; alto: number; maquina?: string };
 
 export type Item = {
   id: ItemId;
@@ -43,7 +47,9 @@ export type Item = {
   tituloSimple: string;
   contexto: string;
   /** Los botones de una pregunta, y el id del que viene sugerido. */
-  opciones: { id: string; texto: string }[];
+  opciones: { id: string; texto: string; foto?: Foto }[];
+  /** La foto de la pregunta entera; sin ella, la clave no está (como en un item viejo). */
+  foto?: Foto;
   porDefecto: string | null;
   /** Lo que el usuario contestó (`tablero responder`); `null` si no. El item no se cierra ni se mueve. */
   respuesta: Respuesta | null;
@@ -97,9 +103,17 @@ function renglones(x: unknown): ItemRenglon[] {
   });
 }
 
-function opciones(x: unknown): Item["opciones"] {
+/** `{ foto }` si `x` es una foto que se puede pedir (ruta absoluta de una imagen); si no, nada. */
+function conFoto(x: unknown, maquina?: string): { foto?: Foto } {
+  const o = x as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || !rutaImagen(o.ruta)) return {};
+  const lado = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
+  return { foto: { ruta: o.ruta as string, ancho: lado(o.ancho), alto: lado(o.alto), ...(maquina ? { maquina } : {}) } };
+}
+
+function opciones(x: unknown, maquina?: string): Item["opciones"] {
   if (!Array.isArray(x)) return [];
-  return x.flatMap((o) => (o && typeof o === "object" && typeof o.id === "string" && o.id && typeof o.texto === "string" ? [{ id: o.id, texto: o.texto }] : []));
+  return x.flatMap((o) => (o && typeof o === "object" && typeof o.id === "string" && o.id && typeof o.texto === "string" ? [{ id: o.id, texto: o.texto, ...conFoto(o.imagen, maquina) }] : []));
 }
 
 const ID_OTRA = /^([a-z][a-z0-9-]{0,15}):[1-9]\d{0,8}$/;
@@ -128,7 +142,8 @@ function item(x: unknown): Item | null {
     tipo: o.tipo === "prueba" || (o.tipo !== "pregunta" && texto(o.prueba).trim() !== "") ? "prueba" : "pregunta",
     tituloSimple: texto(o.titulo_simple),
     contexto: texto(o.contexto),
-    opciones: opciones(o.opciones),
+    opciones: opciones(o.opciones, deOtra?.[1]),
+    ...conFoto(o.imagen, deOtra?.[1]),
     porDefecto: textoONada(o.por_defecto),
     respuesta: respuesta(o.respuesta),
     renglones: renglones(o.renglones),
