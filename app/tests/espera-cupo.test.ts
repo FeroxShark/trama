@@ -29,6 +29,11 @@ test("cuándo vuelve: hora suelta, fecha del semanal, cambio de año y zona del 
 
 test("una hora que acaba de pasar no es la de mañana: se reintenta a los minutos", () => {
   assert.equal(vuelve("You've hit your 5-hour limit · resets 8am (UTC)", "2026-12-22T08:01:00Z"), s("2026-12-22T08:01:00Z") + REINTENTO_S);
+  // El semanal y el de un modelo, sin fecha porque faltaba menos de un día: tampoco esperan 24 h de más.
+  for (const x of ["weekly", "Fable", "usage"]) {
+    assert.equal(vuelve(`You've hit your ${x} limit · resets 8am (UTC)`, "2026-12-22T08:01:00Z"), s("2026-12-22T08:01:00Z") + REINTENTO_S, x);
+    assert.equal(vuelve(`You've hit your ${x} limit · resets 8am (UTC)`, "2026-12-22T09:00:00Z"), s("2026-12-23T08:00:00Z"), `${x}: a 23 h es la de mañana`);
+  }
 });
 
 test("el registro va y vuelve; roto o de otra forma no cuenta; un corte se toma una sola vez", () => {

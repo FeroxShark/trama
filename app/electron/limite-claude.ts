@@ -61,5 +61,7 @@ export function vuelveDeClaude(texto: string, horaSuelta: number | null, ahoraMs
   if (conFecha !== null) return conFecha > ahora ? conFecha : ahora + REINTENTO_S;
   if (horaSuelta === null) return null;
   const horas = /\b(\d+)-hour limit/i.exec(texto)?.[1] ?? (/session limit/i.test(texto) ? "5" : null);
-  return horas !== null && horaSuelta - ahora > Number(horas) * 3600 + REDONDEO_S ? ahora + REINTENTO_S : horaSuelta;
+  // El semanal y el de un modelo no dicen cuánto dura la ventana, pero a más de un día traen fecha: una hora suelta a casi 24 h es la de recién.
+  const tope = horas !== null ? Number(horas) * 3600 + REDONDEO_S : 86_400 - REDONDEO_S;
+  return horaSuelta - ahora > tope ? ahora + REINTENTO_S : horaSuelta;
 }
