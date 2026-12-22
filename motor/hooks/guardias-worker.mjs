@@ -3,8 +3,19 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { revisarPrivado } from "./privado-guard.mjs";
-import { coincide, mensaje, patron } from "./reglas-worker.mjs";
+
+// Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
+// eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
+let sinReglas = "";
+let revisarPrivado, coincide, mensaje, patron, revisarLectura;
+try {
+  ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
+  ({ revisarPrivado } = await import("./privado-guard.mjs"));
+  ({ revisarLectura } = await import("./lectura.mjs"));
+} catch (e) {
+  sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
+}
+const ENTRADA_ROTA = "no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo; si se repite, avisale a la persona.";
 
 const leer = (archivo) => {
   try { return readFileSync(archivo, "utf8"); } catch { return ""; }
@@ -293,8 +304,21 @@ function esSenuelo(rutas, cwd, env, archivoSenuelos) {
   return rutas.some((r) => senuelos.has(canonizar(rutaLocal(r, cwd, casa))));
 }
 
+/** `pa --leer`: el motivo si la terminal quiere algo que no es leer (lectura.mjs), o null. Una entrada que no se entiende no pasa. */
+export function guardiaLectura(motor, doc) {
+  if (sinReglas) return sinReglas;
+  if (typeof doc?.tool_name !== "string") return ENTRADA_ROTA;
+  if (doc.tool_name !== "Bash" && doc.tool_name !== "PowerShell") return null;
+  const que = revisarLectura(doc.tool_input?.command, {
+    powershell: doc.tool_name === "PowerShell",
+    estricto: motor === "agy" && process.platform === "win32",
+  });
+  return que === null ? null : mensaje(motor, "lectura", { que });
+}
+
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
 export function guardiasWorker(motor, doc, env = process.env) {
+  if (sinReglas) return sinReglas;
   try {
     return evaluarGuardias(motor, doc, env);
   } catch (error) {
@@ -348,15 +372,20 @@ function evaluarGuardias(motor, doc, env) {
   return null;
 }
 
-// Entrada de los hooks de shell y de PreToolUse de Codex: JSON por stdin, código 2 y motivo por stderr.
+// Entrada de los hooks de shell y de PreToolUse de Codex: JSON por stdin, código 2 y motivo por stderr. El segundo argumento «leer» suma la
+// lista de sólo lectura. Una entrada rota frena en Codex y en un lector; en un escritor de Claude o agy la terminal ya la frena
+// destructive-guard, que corre antes.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const motor = process.argv[2];
   let doc;
   try { doc = JSON.parse(leer(0)); } catch {}
   // Un Codex que no es worker (líder o terminal) sólo lleva el candado de Privado.
-  const motivo = motor === "codex" && process.env.PA_WORKER !== "1"
-    ? revisarPrivado(doc?.tool_name, doc?.tool_input, doc?.cwd)
-    : guardiasWorker(motor, doc);
+  const lector = process.argv[3] === "leer";
+  const motivo = sinReglas || ((motor === "codex" || lector) && typeof doc?.tool_name !== "string"
+    ? ENTRADA_ROTA
+    : motor === "codex" && process.env.PA_WORKER !== "1"
+      ? revisarPrivado(doc?.tool_name, doc?.tool_input, doc?.cwd)
+      : (lector ? guardiaLectura(motor, doc) : null) ?? guardiasWorker(motor, doc));
   if (motivo && motor === "codex") {
     const hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `BLOQUEADO: ${motivo}` };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);

@@ -174,6 +174,8 @@ if (fase === "post") {
 }
 
 // --- PreToolUse ------------------------------------------------------------------------------
+// Sin saber qué herramienta es no hay guardia que valga: no pasa, tampoco en un agy que no es worker.
+if (!herramienta) negar("BLOQUEADO: no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo; si se repite, avisale a la persona.");
 // Las de leer y buscar también: destructive-guard les aplica el candado de Privado.
 if ((herramienta === "run_command" && cmd) || ["Read", "Grep", "Glob"].includes(nombre)) {
   const g = correrHook(GUARD, [], claudeJson);

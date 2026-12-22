@@ -39,96 +39,8 @@ nombre_dueno() {
   printf '%s' "${n:-el usuario}"
 }
 
-# 3. GUARDIA DE --leer. `pa --leer` le da Bash al worker para consultar hilos y para git de lectura: sin Bash no hay
-#    `git log/diff/show`, los objetos de git están comprimidos, y Read/Grep no los tocan (el
-#    2026-09-14 tres auditorías de rama volvieron diciendo que no pudieron hacer nada). Es una
-#    ALLOWLIST: lo que no está acá se bloquea, incluido todo lo que no se reconoce. Una denylist
-#    reabría la puerta trasera de escritura que --leer existe para cerrar.
-pa_de_lectura() {   # "$@" = tokens del segmento (ya sabemos que $1 == pa)
-  local sub="${2:-}" id a v
-  if [[ "$sub" == --hilos ]]; then
-    shift 2
-    for a in "$@"; do
-      [[ "$a" == --json || "$a" == --todo ]] || return 1
-    done
-    return 0
-  fi
-  if [[ "$sub" == --hilo ]]; then
-    id="${3:-}"
-    if [[ "$id" =~ ^\'([^\']+)\'$ ]]; then id="${BASH_REMATCH[1]}"
-    elif [[ "$id" =~ ^\"([^\"]+)\"$ ]]; then id="${BASH_REMATCH[1]}"
-    fi
-    [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
-    shift 3
-    while (( $# )); do
-      case "$1" in
-        --json) shift ;;
-        -n|--antes|--tope)
-          v="${2:-}"
-          [[ "$v" =~ ^[0-9]+$ ]] || return 1
-          shift 2 ;;
-        *) return 1 ;;
-      esac
-    done
-    return 0
-  fi
-  return 1
-}
-git_de_lectura() {   # $1 = comando; 0 sólo si es consulta de pa o git de lectura, con pipes opcionales a filtros
-  local c="$1" seg sub a primero=1 i
-  local -a segs t resto
-  [[ -n "$c" && "$c" != *$'\n'* && "$c" != *'||'* && "$c" != *'$('* ]] || return 1
-  # nada de encadenar, redirigir ni sustituir. Sobre-bloquea un `;` entre comillas: aceptable.
-  [[ "$c" =~ [\;\&\<\>\`] ]] && return 1
-  IFS='|' read -ra segs <<<"$c"
-  (( ${#segs[@]} )) || return 1
-  for seg in "${segs[@]}"; do
-    read -ra t <<<"$seg"
-    (( ${#t[@]} )) || return 1
-    if (( ! primero )); then
-      # sort -o y uniq <in> <out> escriben; sed tiene `w`. Quedan los que no pueden escribir.
-      calza_regla lectura filtros "${t[0]}" && continue
-      return 1
-    fi
-    primero=0
-    if [[ "${t[0]}" == pa ]]; then
-      pa_de_lectura "${t[@]}" || return 1
-      continue
-    fi
-    [[ "${t[0]}" == git ]] || return 1
-    i=1
-    while [[ "${t[$i]:-}" == -C || "${t[$i]:-}" == --no-pager ]]; do
-      [[ "${t[$i]}" == -C ]] && i=$((i+2)) || i=$((i+1))
-    done
-    sub="${t[$i]:-}"
-    resto=( "${t[@]:$((i+1))}" )
-    for a in "${resto[@]}"; do
-      # --output escribe un archivo; -O abre un pager (ejecuta); --ext-diff corre un programa.
-      calza_regla lectura flags "$a" && return 1
-    done
-    calza_regla lectura git "$sub" && continue
-    case "$sub" in
-      worktree) [[ "${resto[0]:-}" == list ]] || return 1 ;;
-      stash)    calza_regla lectura stash "${resto[0]:-}" || return 1 ;;
-      branch)
-        # Sin argumentos lista. Con argumentos, sólo en modo lista (git crea una rama con un nombre
-        # suelto) y sin ningún flag que borre, mueva, copie o toque el upstream.
-        local lista=0
-        (( ${#resto[@]} )) || lista=1
-        for a in "${resto[@]}"; do
-          if calza_regla lectura branchNegar "$a"; then return 1; fi
-          if calza_regla lectura branchLista "$a"; then lista=1
-          elif [[ "$a" == -* && "$a" != --* ]]; then
-            calza_regla lectura branchCortoNegar "$a" && return 1
-            calza_regla lectura branchCortoLista "$a" && lista=1
-          fi
-        done
-        (( lista )) || return 1 ;;
-      *) return 1 ;;
-    esac
-  done
-  return 0
-}
+# 3. GUARDIA DE --leer. `pa --leer` le da Bash al worker para medir y mirar (git, wc, jq, grep, hilos de pa): una lista de lo PERMITIDO,
+#    pedazo por pedazo. Está en lectura.mjs (Node, la misma que usa latido.mjs) y la llama guardias-worker.mjs con «leer».
 
 campo() { printf '%s' "$entrada" | jq -r "$1 // empty" 2>/dev/null; }
 
@@ -184,10 +96,7 @@ if [[ "$fase" == pre ]]; then
   cargar_reglas_worker "$aqui" "$motor" || exit 2
   negar_regla() { printf 'BLOQUEADO: %s\n' "${2:-${reglas_worker[$1.mensaje]}}" >&2; exit 2; }
 
-  if [[ "$modo" == leer && "$herramienta" == Bash ]] && ! git_de_lectura "$cmd"; then
-    negar_regla lectura
-  fi
-  printf '%s' "$entrada" | "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" || exit 2
+  printf '%s' "$entrada" | "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" "$modo" || exit 2
 fi
 
 if [[ "$fase" == pre && "$herramienta" == Bash && -n "$cmd" ]]; then

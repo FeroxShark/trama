@@ -16,6 +16,7 @@ const NOMBRE_PLUGIN = "pa-worker";
 /** Las guardias que `agy-pa.mjs` llama desde su propia carpeta (y lo que ellas cargan). */
 const GUARDIAS = [
   "destructive-guard.mjs", "latido.mjs", "reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs", "privado-guard.mjs",
+  "lectura.mjs",
 ];
 
 /** `~/.gemini/config/plugins/pa-worker`. */

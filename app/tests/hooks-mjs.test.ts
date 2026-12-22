@@ -297,7 +297,7 @@ test("CTX-48 recortar-salida: deja las últimas N líneas con el aviso y devuelv
   assert.equal(run("0", "echo x").status, 2);
 });
 
-test("latido: --leer sólo deja pasar consultas de pa y git de lectura", () => {
+test("latido: --leer deja pasar consultas de pa, git de lectura y medir; nada que escriba", () => {
   conTemporal((dir) => {
     const hb = path.join(dir, "w1.heartbeat");
     const env = entorno(dir);
@@ -323,10 +323,13 @@ test("latido: --leer sólo deja pasar consultas de pa y git de lectura", () => {
       "git worktree list",
       "git stash list",
       "git stash show",
+      "ls",
+      "git log; git status",
+      "wc -l a.ts | sort -n",
     ]) {
       assert.equal(rc(ok), 0, ok);
     }
-    for (const mal of ["ls", "git log; ls", "git log > x", "git log $(x)", "git diff --output=x", "git grep -Oless x", "git branch nueva", "git branch -d x", "git worktree add x", "git stash pop", "git commit -m x", "git log | sort -o x", "git log || ls", 'git -C "sin cerrar status']) {
+    for (const mal of ["touch x", "git log; touch x", "git log > x", "git log $(x)", "git diff --output=x", "git grep -Oless x", "git branch nueva", "git branch -d x", "git worktree add x", "git stash pop", "git commit -m x", "git log | sort -o x", "git log || touch x", 'git -C "sin cerrar status']) {
       assert.equal(rc(mal), 2, mal);
     }
     for (const mal of [
@@ -690,7 +693,7 @@ test("agy-pa: en un worker aplica privacidad, allowlist, git y las guardias de l
     assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilo 20261205-170352-2728055 --json -n 20" }), { PA_AGY_MODO: "leer" }), null);
     assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilos --todo" }), { PA_AGY_MODO: "leer" }), null);
     assert.match(razon(llamada("run_command", { CommandLine: "pa demo --integrar 20261205-170352-2728055" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
-    assert.match(razon(llamada("run_command", { CommandLine: "ls" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
+    assert.match(razon(llamada("run_command", { CommandLine: "touch x" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
     assert.match(razon(llamada("write_to_file", { TargetFile: `${raiz}/a` }), { PA_AGY_MODO: "leer" })!, /LECTURA/);
   });
 });

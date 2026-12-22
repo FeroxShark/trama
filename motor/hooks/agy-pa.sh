@@ -30,7 +30,8 @@ LATIDO="${PA_AGY_LATIDO:-$aqui/latido.sh}"
 entrada="$(cat)"
 
 nada()  { exit 0; }   # PreToolUse sin opinión: salida vacía (ver arriba)
-negar() { jq -cn --arg r "$1" '{decision:"deny", reason:$r}'; exit 0; }
+# Sin jq no hay cómo decir que no: sale con error, y agy no corre la herramienta.
+negar() { jq -cn --arg r "$1" '{decision:"deny", reason:$r}' || exit 1; exit 0; }
 campo() { printf '%s' "$entrada" | jq -r "$1 // empty" 2>/dev/null; }
 
 worker=0; [[ -n "${PA_AGY_HB:-}" ]] && worker=1
@@ -100,10 +101,14 @@ if [[ "$fase" == post ]]; then
 fi
 
 # --- PreToolUse ------------------------------------------------------------------------------
+# Sin saber qué herramienta es no hay guardia que valga: no pasa, tampoco en un agy que no es worker.
+[[ -n "$herramienta" ]] || negar "BLOQUEADO: no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo; si se repite, avisale a la persona."
 # Las de leer y buscar también: destructive-guard les aplica el candado de Privado.
 if [[ "$herramienta" == run_command && -n "$cmd" || "$nombre" =~ ^(Read|Grep|Glob)$ ]]; then
   motivo="$(printf '%s' "$claude_json" | bash "$GUARD" 2>&1 >/dev/null)"
-  [[ $? -eq 2 ]] && negar "${motivo:-BLOQUEADO por destructive-guard.}"
+  rc=$?
+  (( rc == 2 )) && negar "${motivo:-BLOQUEADO por destructive-guard.}"
+  (( rc == 0 )) || negar "BLOQUEADO: falló destructive-guard ($(basename "$GUARD")): ${motivo:-código $rc}"
 fi
 (( worker )) || nada
 
@@ -196,6 +201,7 @@ err_lat="$(mktemp "${TMPDIR:-/tmp}/agy-pa.XXXXXX" 2>/dev/null || true)"
 salida="$(printf '%s' "$claude_json" | jq --arg cwd "$cwd" '. + {cwd:$cwd}' | bash "$LATIDO" "$PA_AGY_HB" pre "$modo" agy 2>"${err_lat:-/dev/null}")"; rc=$?
 motivo=""; [[ -n "$err_lat" ]] && { motivo="$(cat "$err_lat" 2>/dev/null)"; rm -f "$err_lat"; }
 (( rc == 2 )) && negar "${motivo:-BLOQUEADO por latido.sh.}"
+(( rc == 0 )) || negar "BLOQUEADO: falló latido ($(basename "$LATIDO")): ${motivo:-código $rc}"
 nuevo="$(printf '%s' "$salida" | jq -r '.hookSpecificOutput.updatedInput.command // empty' 2>/dev/null)"
 if [[ -n "$nuevo" && "$herramienta" == run_command ]]; then
   jq -cn --arg c "$nuevo" '{decision:"allow", overwrite:{CommandLine:$c}}'

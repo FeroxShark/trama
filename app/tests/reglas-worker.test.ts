@@ -25,7 +25,7 @@ const shell = (cmd: string, extra: Pedido = {}): Pedido => ({ cmd, timeout: 600_
 const git = (cmd: string, ...args: string[]) => shell(`git ${cmd}`, { shim: "git", args });
 const cargo = (cmd: string, ...args: string[]) => shell(`cargo ${cmd}`, { shim: "cargo", args });
 const casos = (senuelo: string, principal: string, mensaje: string): Record<string, [Pedido, Pedido]> => ({
-  lectura: [shell("printf hola", { modo: "leer" }), shell("git status | head", { modo: "leer" })],
+  lectura: [shell("touch hola", { modo: "leer" }), shell("git status | head", { modo: "leer" })],
   background: [shell("ls", { fondo: true }), shell("ls", { fondo: false })],
   release: [cargo("build --release", "build", "--release"), cargo("build", "build")],
   "cargo-install": [cargo("install cosa", "install", "cosa"), cargo("check", "check")],

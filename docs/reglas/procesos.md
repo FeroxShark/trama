@@ -152,3 +152,9 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **Sin `--tipo` (`exigirTipo`, `politica.ts`; `deducirTipo`, `tipo-tarea.ts`):** se deduce del pedido y se dice cuál se tomó; si no hay de dónde, sale 2 con la lista y cómo repetir la llamada. Heredan el suyo las que retoman otra corrida. No cortan, y van como `codigo-acotado`: un encargo de otra máquina, `--objetivo` y `--rubrica`; y lo que lanza Trama (`lanzar_worker`, los workers del orquestador) lo pone con `tipoSiFalta`. Un lanzamiento interno nuevo pasa `--tipo` o usa `tipoSiFalta`, y va a `tests/pa-tipo-lanzamientos.test.ts`. Ojo: con `--seguir`, un tipo dado hace elegir modelo de nuevo.
 - **Varias partes (`variasPartes`):** más de un «Objetivo», 4 o más cosas en una lista u 8 archivos de 4 carpetas: `avisarTamano` avisa en cualquier tipo con los pedazos sugeridos. Nunca frena, y con `--indivisible` no dice nada.
 - Tests: `pa-muerte-en-cola`, `pa-carga`, `pa-tipo-tarea`, `pa-tipo-lanzamientos`.
+
+## Qué hace cada hook si algo está roto (2026-12-21)
+
+- **`tests/hooks-frenan.test.ts`** tiene una fila por archivo de `motor/hooks/`: un caso que frena, uno vecino que pasa, qué hace con una entrada rota y qué hace si le falta un módulo. Un archivo nuevo sin fila hace fallar la prueba. `TRAMA_TABLA_HOOKS=1` imprime la tabla.
+- **Sin sus reglas, una guardia frena.** Para Claude Code y Codex un hook que sale con código 1 es «seguí»: por eso `latido.mjs` y `guardias-worker.mjs` cargan los módulos con `await import` y no con un `import` común. Un módulo nuevo va igual, y en `GUARDIAS` de `cli/plugin-agy.ts` (en Windows el plugin de agy es una copia).
+- **Entrada que no se entiende:** frenan `destructive-guard` (la terminal), `agy-pa`, `guardias-worker` de Codex y `latido` en `--leer`. `latido` de un escritor la deja pasar: la terminal ya la frenó `destructive-guard`. Los que sólo avisan (cupo, nota, línea de estado, filtro) nunca frenan.

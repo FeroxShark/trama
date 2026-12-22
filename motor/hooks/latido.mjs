@@ -18,8 +18,17 @@ import { homedir, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { coincide, mensaje } from "./reglas-worker.mjs";
-import { guardiasWorker } from "./guardias-worker.mjs";
+
+// Con un `import` común, un módulo de reglas que falta tira el hook con código 1, que para Claude Code es «seguí». Se carga acá y, si no
+// está, antes de una herramienta no pasa nada (como en el .sh).
+let coincide, mensaje, guardiasWorker, guardiaLectura;
+let sinReglas = "";
+try {
+  ({ coincide, mensaje } = await import("./reglas-worker.mjs"));
+  ({ guardiasWorker, guardiaLectura } = await import("./guardias-worker.mjs"));
+} catch (e) {
+  sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
+}
 
 const env = process.env;
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -122,139 +131,6 @@ function nombreDueno() {
   return n || "el usuario";
 }
 const alt = (a, b) => (a === null || a === undefined || a === false ? b : a);
-
-// 3. GUARDIA DE --leer. Es una ALLOWLIST: lo que no está acá se bloquea, incluido todo lo que no se reconoce.
-function palabras(s) {
-  const res = [];
-  let cur = "";
-  let hay = false;
-  let i = 0;
-  while (i < s.length) {
-    const c = s[i];
-    if (/[ \t\n]/.test(c)) {
-      if (hay) res.push(cur);
-      cur = "";
-      hay = false;
-      i++;
-    } else if (c === "'") {
-      const j = s.indexOf("'", i + 1);
-      if (j < 0) return [];
-      cur += s.slice(i + 1, j);
-      hay = true;
-      i = j + 1;
-    } else if (c === '"') {
-      i++;
-      for (;;) {
-        if (i >= s.length) return [];
-        if (s[i] === '"') {
-          i++;
-          break;
-        }
-        if (s[i] === "\\" && i + 1 < s.length && '"\\'.includes(s[i + 1])) {
-          cur += s[i + 1];
-          i += 2;
-        } else {
-          cur += s[i++];
-        }
-      }
-      hay = true;
-    } else if (c === "\\" && i + 1 < s.length && /[ \t'"\\]/.test(s[i + 1])) {
-      cur += s[i + 1];
-      hay = true;
-      i += 2;
-    } else {
-      cur += c;
-      hay = true;
-      i++;
-    }
-  }
-  if (hay) res.push(cur);
-  return res;
-}
-function paDeLectura(t) {
-  if (t[1] === "--hilos") {
-    for (let i = 2; i < t.length; i++) {
-      if (t[i] !== "--json" && t[i] !== "--todo") return false;
-    }
-    return true;
-  }
-  if (t[1] === "--hilo") {
-    if (!t[2] || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(t[2])) return false;
-    for (let i = 3; i < t.length; i++) {
-      if (t[i] === "--json") continue;
-      if (t[i] === "-n" || t[i] === "--antes" || t[i] === "--tope") {
-        if (!t[i + 1] || !/^[0-9]+$/.test(t[i + 1])) return false;
-        i++;
-        continue;
-      }
-      return false;
-    }
-    return true;
-  }
-  return false;
-}
-function gitDeLectura(c) {
-  if (!c || c.includes("\n") || c.includes("||") || c.includes("$(")) return false;
-  // nada de encadenar, redirigir ni sustituir. Sobre-bloquea un `;` entre comillas: aceptable.
-  if (/[;&<>`]/.test(c)) return false;
-  const segs = c.split("|");
-  if (segs.length > 1 && segs[segs.length - 1] === "") segs.pop(); // `read` con IFS='|' no deja un campo vacío al final
-  if (segs.length === 0) return false;
-  let primero = true;
-  for (const seg of segs) {
-    const t = palabras(seg);
-    if (t.length === 0) return false;
-    if (!primero) {
-      // sort -o y uniq <in> <out> escriben; sed tiene `w`. Quedan los que no pueden escribir.
-      if (calza("lectura", "filtros", t[0])) continue;
-      return false;
-    }
-    primero = false;
-    if (t[0] === "pa") {
-      if (!paDeLectura(t)) return false;
-      continue;
-    }
-    if (t[0] !== "git") return false;
-    let i = 1;
-    while (t[i] === "-C" || t[i] === "--no-pager") {
-      if (t[i] === "-C" && i + 1 >= t.length) return false;
-      i += t[i] === "-C" ? 2 : 1;
-    }
-    const sub = t[i] ?? "";
-    const resto = t.slice(i + 1);
-    for (const a of resto) {
-      // --output escribe un archivo; -O abre un pager (ejecuta); --ext-diff corre un programa.
-      if (calza("lectura", "flags", a)) return false;
-    }
-    if (calza("lectura", "git", sub)) continue;
-    switch (sub) {
-      case "worktree":
-        if (resto[0] !== "list") return false;
-        break;
-      case "stash":
-        if (!calza("lectura", "stash", resto[0] ?? "")) return false;
-        break;
-      case "branch": {
-        // Sin argumentos lista. Con argumentos, sólo en modo lista y sin ningún flag que borre, mueva, copie o toque el upstream.
-        let lista = resto.length === 0;
-        for (const a of resto) {
-          if (calza("lectura", "branchNegar", a)) return false;
-          if (calza("lectura", "branchLista", a)) lista = true;
-          else if (a.startsWith("--")) continue;
-          else if (a.startsWith("-")) {
-            if (calza("lectura", "branchCortoNegar", a)) return false;
-            if (calza("lectura", "branchCortoLista", a)) lista = true;
-          }
-        }
-        if (!lista) return false;
-        break;
-      }
-      default:
-        return false;
-    }
-  }
-  return true;
-}
 
 const MARGEN_PID_MS = 2000;
 function camposStat(stat) {
@@ -399,8 +275,9 @@ const negar = (id, variables) => bloquear(`BLOQUEADO: ${mensaje(motor, id, varia
 
 // El latido se escribe aunque la herramienta quede bloqueada.
 if (fase === "pre") {
-  if (modo === "leer" && esShell && !gitDeLectura(cmd)) negar("lectura");
-  const motivo = guardiasWorker(motor, doc);
+  if (sinReglas) bloquear(`BLOQUEADO: ${sinReglas}`);
+  // En `--leer` la terminal acepta sólo lo que lee (lectura.mjs): una lista de lo permitido, y una entrada rota no pasa.
+  const motivo = (modo === "leer" ? guardiaLectura(motor, doc) : null) ?? guardiasWorker(motor, doc);
   if (motivo) bloquear(`BLOQUEADO: ${motivo}`);
 }
 

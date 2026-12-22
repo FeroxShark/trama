@@ -5,17 +5,8 @@
       "claude",
       "agy"
     ],
-    "patron": {
-      "filtros": "^(head|tail|grep|wc|cut)$",
-      "git": "^(log|diff|show|status|rev-list|rev-parse|merge-base|ls-files|ls-tree|blame|shortlog|describe|cat-file|grep)$",
-      "stash": "^(list|show)$",
-      "flags": "^(--output|-O|--open-files-in-pager)|^--ext-diff$",
-      "branchNegar": "^(--delete|--move|--copy|--force|--set-upstream-to.*|--unset-upstream|--edit-description|--track.*|--no-track|--create-reflog)$",
-      "branchLista": "^(--list|--all|--remotes|--verbose|--show-current|--merged.*|--no-merged.*|--contains.*|--no-contains.*|--points-at.*)$",
-      "branchCortoNegar": "[dDmMcCfut]",
-      "branchCortoLista": "[lavr]"
-    },
-    "mensaje": "estás en modo LECTURA (pa --leer). La terminal acepta 'pa --hilo <id>', 'pa --hilos' y git de lectura: log, diff, show, status, rev-list, rev-parse, merge-base, ls-files, ls-tree, blame, shortlog, describe, cat-file, grep, branch --list, worktree list, stash list/show. Usá 'git -C <ruta>' en vez de cd, y como mucho un pipe a head/tail/grep/wc/cut. Nada de ;, &&, redirecciones, $(...) ni otros comandos. Para leer archivos usá Read/Grep/Glob."
+    "patron": {},
+    "mensaje": "estás en modo LECTURA (pa --leer): la terminal corre sólo comandos que leen. Valen git de lectura (log, diff, show, status, grep, ls-files, blame, branch --list…), wc, cat, head, tail, cut, tr, sort, uniq, grep, rg, jq, ls, du, stat, find, diff, awk y sed -n, 'pa --hilo <id>', 'pa --hilos' y 'tablero listar', unidos con |, &&, || o ;. No valen redirecciones a archivos, $(...), variables, find -exec, sed -i, ni programas o scripts. Lo que frenó: {que}."
   },
   {
     "id": "background",
@@ -269,7 +260,7 @@
     "patron": {
       "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$",
       "ruta": "(^|[\\\\/'\"=@:<(\\s])\\.secretos($|[\\\\/'\"\\s);,*])|[^\\s'\"\\\\/=@]\\.secreto($|['\"\\s);,])",
-      "lector": "^(cat|bat|batcat|tac|nl|head|tail|less|more|most|sed|awk|gawk|mawk|rg|grep|egrep|fgrep|ag|ack|cut|paste|sort|uniq|diff|cmp|comm|strings|base64|base32|xxd|od|hexdump|tee|dd|jq|yq|openssl|gpg|age|cp|mv|ln|scp|sftp|rsync|tar|zip|7z|gzip|zstd|xz|curl|wget|nc|ncat|socat|source|mapfile|readarray|read|vi|vim|nvim|nano|code|type|get-content|gc|select-string|sls|copy|copy-item|cpi|move-item|compress-archive|invoke-webrequest|invoke-restmethod|iwr|irm)$",
+      "lector": "^(cat|bat|batcat|tac|rev|fold|column|join|expand|unexpand|nl|head|tail|less|more|most|sed|awk|gawk|mawk|rg|grep|egrep|fgrep|ag|ack|cut|paste|sort|uniq|diff|cmp|comm|strings|base64|base32|xxd|od|hexdump|tee|dd|jq|yq|openssl|gpg|age|cp|mv|ln|scp|sftp|rsync|tar|zip|7z|gzip|zstd|xz|curl|wget|nc|ncat|socat|source|mapfile|readarray|read|vi|vim|nvim|nano|code|type|get-content|gc|select-string|sls|copy|copy-item|cpi|move-item|compress-archive|invoke-webrequest|invoke-restmethod|iwr|irm)$",
       "buscador": "^(grep|egrep|fgrep|rg|ag|ack|select-string|sls)$",
       "conValor": "^-([ABCgmdDtTjM]|-(after-context|before-context|context|max-count|type|type-not|glob|include))$",
       "interprete": "^(python[0-9.]*|py|node|bun|deno|ruby|perl|php|lua)$",
