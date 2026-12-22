@@ -5,9 +5,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
+import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { gestion } from "../electron/cli/pa/gestion.ts";
-import { parsear } from "../electron/cli/pa/opciones.ts";
 import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
 import { probar, tomar } from "../electron/cli/base/lock.ts";
 
@@ -47,7 +46,12 @@ function armar(o: { enPuesto?: boolean; tests?: string } = {}) {
     const rc = await gestion(pa, ["demo", ...a]);
     return { rc, dijo: out };
   };
-  return { x, pa, corrida, correr, freno: path.join(x.dir, `${ID}.no-integrar`), entro: () => git(ruta, "log", "--format=%s", "main").includes("trabajo") };
+  /** El `pa` de verdad (cli/pa.ts), en otro proceso: el parseo y la política también. */
+  const pelado = (...a: string[]) => {
+    const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts"), ...a], { encoding: "utf8", env: { ...env, PA_SIN_SLICE: "1" } as NodeJS.ProcessEnv, windowsHide: true });
+    return { rc: r.status, dijo: r.stdout + r.stderr };
+  };
+  return { x, pa, pelado, corrida, correr, freno: path.join(x.dir, `${ID}.no-integrar`), entro: () => git(ruta, "log", "--format=%s", "main").includes("trabajo") };
 }
 
 test("--no-integrar frena --integrar (74, con el motivo) y --sacar lo deshace", async () => {
@@ -119,4 +123,19 @@ test("con otra integración corriendo, la de una rama que está en su worktree t
   await l.liberar();
   assert.equal((await s.correr("--integrar", ID)).rc, 0);
   assert.equal(await probar(lockDePuesto(s.x, PUESTO_INTEGRAR), { plat: s.pa.plat, env: s.pa.env }), false, "suelta el candado al terminar");
+});
+
+test("desde la línea de comandos: frena, --integrar se niega, --sacar lo deshace; no se mezcla con otra acción", () => {
+  const s = armar();
+  const f = s.pelado("demo", "--no-integrar", ID, "la rechazó la auditoría, no va");
+  assert.equal(f.rc, 0, f.dijo);
+  assert.match(f.dijo, /^pa: frenada pa\/demo\/20261222-010000-1 de 'demo'/);
+  const i = s.pelado("demo", "--integrar", ID);
+  assert.equal(i.rc, 74, i.dijo);
+  assert.match(i.dijo, /la rechazó la auditoría, no va/);
+  assert.equal(s.pelado("demo", "--no-integrar", ID, "--integrar", ID).rc, 2);
+  assert.equal(s.pelado("demo", "--sacar", "x").rc, 2);
+  const q = s.pelado("demo", "--no-integrar", ID, "--sacar");
+  assert.equal(q.rc, 0, q.dijo);
+  assert.equal(s.entro(), false);
 });

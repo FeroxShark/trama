@@ -162,7 +162,7 @@ testPosix("la ayuda es la del encabezado de motor/bin/pa (salvo el tope de turno
     const j = ls.findIndex((l) => l.includes("--integrar <id> --tests-completos"));
     return i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(j + 1)];
   };
-  assert.deepEqual(sinFreno(sinPodar(sinTestsPorShell(sinBloque(`${AYUDA.join("\n")}\n`.split("\n"))))), sinPodar(sinTestsPorShell(sinBloque(r.stdout.split("\n")))));
+  assert.deepEqual(sinFreno(sinPodar(sinTestsPorShell(sinBloque(`${AYUDA.join("\n")}\n`.split("\n"))))), sinFreno(sinPodar(sinTestsPorShell(sinBloque(r.stdout.split("\n"))))));
 });
 
 testPosix("el contrato y sus variantes coinciden con el bash salvo los cambios del TS", () => {
