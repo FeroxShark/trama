@@ -1,9 +1,17 @@
 // "Integrar solo lo seguro" (B22): el predicado de electron/seguro.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { esSeguro, idLanzado, motivoAlTerminar, motivoNoSeguro, seguras, ultimasPorRama, type HiloSeguro } from "../electron/seguro.ts";
+import {
+  esSeguro, estadoLider, idLanzado, lideresPorRama, motivoAlTerminar, motivoNoSeguro, seguras, ultimasPorRama,
+  type Contexto, type EstadoLider, type HiloSeguro,
+} from "../electron/seguro.ts";
 
-const ctx = { tests: (p: string) => p === "atlas", liderVivo: (sid: string) => sid === "vivo" };
+/** El `jefe_id` de estas filas es directamente el estado de su líder; "muerto" es uno sin actividad hace días. */
+const ctx: Contexto = {
+  tests: (p) => p === "atlas",
+  lider: (sid) => (sid === "muerto" ? "inactivo" : (sid as EstadoLider)),
+  freno: (x) => (x.rama === "r/frenada" ? "la auditoría la rechazó" : null),
+};
 
 const h = (x: Partial<HiloSeguro> = {}): HiloSeguro => ({
   id: "20261003-100000-1",
@@ -99,4 +107,39 @@ test("motivoAlTerminar: con la fila de una barrida en la que el worker seguía, 
   // Con la fila ya terminada manda la regla de siempre.
   assert.equal(motivoAlTerminar(h({ decision_nada: false }), undefined, ctx), "pide una decisión");
   assert.equal(motivoAlTerminar(h(), undefined, ctx), null);
+});
+
+test("estadoLider: sin proceso, activo hace menos de 48 h sigue teniendo la rama; sin saber cuándo, tampoco se da por ido", () => {
+  const ahora = 1_000_000;
+  const e = (actividad: number | null, x = {}) => estadoLider({ vivo: false, archivado: false, actividad, ...x }, ahora);
+  assert.equal(e(ahora - 60), "reciente");
+  assert.equal(e(ahora - 48 * 3600), "reciente");
+  assert.equal(e(ahora - 48 * 3600 - 1), "inactivo");
+  assert.equal(e(ahora + 60), "reciente", "un reloj corrido no lo da por inactivo");
+  for (const nada of [null, 0, NaN]) assert.equal(e(nada), "desconocido");
+  assert.equal(e(ahora - 60, { archivado: true }), "archivado");
+  assert.equal(e(null, { vivo: true, archivado: true }), "vivo");
+});
+
+test("la rama de un líder reciente o desconocido no es segura; la de uno archivado o inactivo sí", () => {
+  assert.equal(motivoNoSeguro(h({ jefe_id: "reciente" }), undefined, ctx), "la integra el líder que la lanzó (estuvo activo hace menos de 48 horas)");
+  assert.equal(motivoNoSeguro(h({ jefe_id: "desconocido" }), undefined, ctx), "no se sabe si el líder que la lanzó todavía la tiene entre manos");
+  assert.equal(motivoNoSeguro(h({ jefe_id: "archivado" }), undefined, ctx), null);
+  assert.equal(motivoNoSeguro(h({ jefe_id: "inactivo" }), undefined, ctx), null);
+});
+
+test("una rama frenada a mano nunca es segura, y el motivo gana aunque el worker siga o haya fallado", () => {
+  const motivo = "está frenada a mano: la auditoría la rechazó";
+  for (const x of [{}, { jefe_id: "archivado" }, { estado: "murio" }, { decision_nada: false }]) assert.equal(motivoNoSeguro(h({ rama: "r/frenada", ...x }), undefined, ctx), motivo);
+  assert.equal(motivoAlTerminar(h({ rama: "r/frenada", estado: "trabajando" }), undefined, ctx), motivo);
+  assert.deepEqual(seguras([h({ rama: "r/frenada" }), h({ id: "20261003-110000-2", rama: "r/frenada", inicio: 200 })], ctx), []);
+});
+
+test("el líder de la rama es el de cualquiera de sus corridas: un --actualizar sin líder no la suelta", () => {
+  const vieja = h({ jefe_id: "reciente" });
+  const nueva = h({ id: "20261003-110000-2", inicio: 200, sigue_de: vieja.id });
+  assert.deepEqual(seguras([vieja, nueva], ctx), []);
+  assert.deepEqual(lideresPorRama([vieja, nueva]).get(vieja.rama!), ["reciente"]);
+  // la corrida que continúa ya no está en la lista: no se sabe de quién era
+  assert.deepEqual(seguras([nueva], ctx), []);
 });

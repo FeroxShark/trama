@@ -8,7 +8,7 @@ import type { Modelos } from "./modelos.ts";
 
 /** Los flags que llevan valor (`flags_con_valor` del bash). */
 export const FLAGS_CON_VALOR = [
-  "--max-turns", "--id", "--integrar", "--descartar", "--actualizar", "--nota", "--max-budget-usd", "-m", "--model", "--effort", "--tipo", "--titulo", "--indivisible",
+  "--max-turns", "--id", "--integrar", "--no-integrar", "--descartar", "--actualizar", "--nota", "--max-budget-usd", "-m", "--model", "--effort", "--tipo", "--titulo", "--indivisible",
   "--fase", "--tarea", "--subtarea", "--rubrica", "--cuenta", "--brief-archivo", "--leccion", "--auditar", "--decisiones", "--espejo",
   "--test-inline", "--seguir-con", "--retoma-de", "--objetivo", "--verificar", "--intentos", "--tope-cupo", "--avisar-a",
   "--preset", "--advisor", "--autocompact",
@@ -49,6 +49,9 @@ export interface Opciones {
   /** `--tests-completos`: como `--tests`, con la suite entera. */
   testsCompletos: boolean;
   descartar: string;
+  /** `--no-integrar <id>` (sólo TS): frena la rama de esa corrida; el motivo va en `tarea`. Con `--sacar`, lo deshace. */
+  noIntegrar: string;
+  sacar: boolean;
   ramas: boolean;
   /** `--ramas-podar`: borra las ramas ya integradas y las vacías (`--ramas` sólo lista). */
   ramasPodar: boolean;
@@ -157,6 +160,8 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     descartar: "",
     ramas: false,
     ramasPodar: false,
+    noIntegrar: "",
+    sacar: false,
     instalado: false,
     actualizar: "",
     seguirCon: "",
@@ -392,6 +397,8 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
       case "--tests": o.integrarTests = true; i++; break;
       case "--tests-completos": o.integrarTests = o.testsCompletos = true; i++; break;
       case "--descartar": o.descartar = valor; dos(); break;
+      case "--no-integrar": o.noIntegrar = valor; dos(); break;
+      case "--sacar": o.sacar = true; i++; break;
       case "--actualizar": o.actualizar = valor; dos(); break;
       case "--seguir-con":
         if (valor.includes(",")) error("pa: --seguir-con quiere UN modelo (sin lista a,b,c): es la elección de la persona.");
@@ -523,6 +530,9 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
     if (o.leer || o.seguir || o.seguirCon || o.auditar || o.retomaDe || o.integrar || o.descartar || o.matar || o.olvidar || o.ramas || o.ramasPodar)
       error("pa: --objetivo no va con --leer, --seguir, --seguir-con, --auditar, --integrar, --descartar, --matar, --olvidar ni --ramas: lanza un worker que escribe y lo relanza solo.");
   }
+  if (o.noIntegrar && (o.integrar || o.descartar || o.seguir || o.seguirCon || o.actualizar || o.auditar || o.objetivo || o.matar))
+    error("pa: --no-integrar va solo: pa <proy> --no-integrar <id> \"<motivo>\"  (o --no-integrar <id> --sacar).");
+  if (o.sacar && !o.noIntegrar) error("pa: --sacar va con --no-integrar <id>: saca el freno de esa rama.");
   if (o.integrarSiPasa && !o.objetivo) error("pa: --integrar-si-pasa va con el modo Objetivo: pa <proy> --objetivo \"<meta>\" --verificar \"<comando>\" --integrar-si-pasa");
   if (o.decisiones && !o.auditar) error("pa: --decisiones sólo va con --auditar (lo lee el auditor).");
   // Sin --max-turns, el tope sale del tipo: una corrida corta no necesita 150 turnos.

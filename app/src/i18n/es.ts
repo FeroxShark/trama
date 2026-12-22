@@ -223,7 +223,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ramas.leyendo": "Leyendo hilos…",
   "ramas.ninguna": "No hay ramas sin integrar",
   "ramas.maquinaSinConexion": "{maquina} sin conexión",
-  "ramas.autoExplica": "Integra sola, con los tests del proyecto, la rama que terminó sin decisión pendiente y con commits. Lo demás lo decidís vos.",
+  "ramas.autoExplica": "Integra sola, con los tests del proyecto, la rama que terminó sin decisión pendiente y con commits. La que lanzó un líder la integra ese líder: sola entra sólo si está archivado o lleva más de 48 horas sin actividad. Una frenada a mano no entra nunca. Lo demás lo decidís vos.",
   "ramas.autoOn": "prendido",
   "ramas.autoOff": "apagado",
   "ramas.filtrar": "Filtrar por veredicto del analista",

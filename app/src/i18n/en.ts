@@ -233,7 +233,7 @@ export const en = {
   "ramas.leyendo": "Reading threads…",
   "ramas.ninguna": "No unmerged branches",
   "ramas.maquinaSinConexion": "{maquina} offline",
-  "ramas.autoExplica": "Merges on its own, with the project's tests, any branch that finished with commits and no pending decision. The rest is up to you.",
+  "ramas.autoExplica": "Merges on its own, with the project's tests, any branch that finished with commits and no pending decision. A branch launched by a leader is merged by that leader: it goes in on its own only if the leader is archived or has been inactive for over 48 hours. One held by hand never goes in. The rest is up to you.",
   "ramas.autoOn": "on",
   "ramas.autoOff": "off",
   "ramas.filtrar": "Filter by the analyst's verdict",

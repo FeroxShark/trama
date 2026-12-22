@@ -13,6 +13,8 @@ export type HiloSeguro = {
   decision_nada: boolean | null;
   en_cola?: boolean;
   jefe_id?: string | null;
+  /** La corrida que continúa (`--seguir`, `--actualizar`). */
+  sigue_de?: string | null;
   /** Si algún día `pa` lo manda: el código de salida del worker. */
   rc?: number | null;
 };
@@ -39,19 +41,68 @@ export function ultimasPorRama<H extends HiloSeguro>(hilos: H[]): Map<string, H>
   return m;
 }
 
+/**
+ * Qué se sabe del líder que lanzó una rama. `reciente`: sin proceso, pero activo hace poco (la PC se reinició y Trama todavía no lo
+ * levantó, o la persona lo cerró hace un rato); `desconocido`: no hay de dónde sacar su última actividad.
+ */
+export type EstadoLider = "vivo" | "reciente" | "inactivo" | "archivado" | "desconocido";
+
+/** Sin actividad por más de esto, el líder ya no tiene la rama entre manos. */
+export const LIDER_RECIENTE_S = 48 * 3600;
+
+/** `actividad` y `ahora` en epoch s; `actividad` null: no se sabe. */
+export function estadoLider(l: { vivo: boolean; archivado: boolean; actividad: number | null }, ahora: number): EstadoLider {
+  if (l.vivo) return "vivo";
+  if (l.archivado) return "archivado";
+  if (l.actividad === null || !(l.actividad > 0)) return "desconocido";
+  return ahora - l.actividad > LIDER_RECIENTE_S ? "inactivo" : "reciente";
+}
+
+/**
+ * Los líderes de cada rama: los de todas sus corridas, no sólo la última. Un `--actualizar` que lanza Trama no tiene líder propio, y la
+ * rama sigue siendo de quien la empezó. "" (nadie lo conoce): continúa una corrida que ya no está en la lista.
+ */
+export function lideresPorRama(hilos: readonly HiloSeguro[]): Map<string, string[]> {
+  const ids = new Set(hilos.map((h) => h.id));
+  const m = new Map<string, Set<string>>();
+  for (const h of hilos) {
+    if (!h.rama) continue;
+    let s = m.get(h.rama);
+    if (!s) m.set(h.rama, (s = new Set()));
+    if (h.jefe_id) s.add(h.jefe_id);
+    else if (h.sigue_de && !ids.has(h.sigue_de)) s.add("");
+  }
+  return new Map([...m].map(([r, s]) => [r, [...s]]));
+}
+
 export type Contexto = {
   /** El proyecto (la carpeta de `pa --hilos`) tiene `tests` en el registry. */
   tests: (proyecto: string) => boolean;
-  /** El líder que la lanzó sigue vivo (su rama es suya: la integra él). */
-  liderVivo: (sid: string) => boolean;
+  /** Qué es del líder que la lanzó: mientras la tenga entre manos, la integra ese líder. */
+  lider: (sid: string) => EstadoLider;
+  /** El motivo con que alguien frenó la rama a mano (`pa --no-integrar`), o null. */
+  freno: (h: HiloSeguro) => string | null;
 };
+
+/** Por qué la rama no es de Trama aunque el trabajo haya salido bien: la frenaron, o un líder la tiene (o puede tenerla) entre manos. */
+export function motivoAjena(h: HiloSeguro, ctx: Contexto, lideres: readonly string[] = h.jefe_id ? [h.jefe_id] : []): string | null {
+  const freno = ctx.freno(h);
+  if (freno !== null) return `está frenada a mano: ${freno}`;
+  const estados = lideres.map((sid) => (sid ? ctx.lider(sid) : "desconocido"));
+  if (estados.includes("vivo")) return "la integra el líder que la lanzó";
+  if (estados.includes("reciente")) return "la integra el líder que la lanzó (estuvo activo hace menos de 48 horas)";
+  if (estados.includes("desconocido")) return "no se sabe si el líder que la lanzó todavía la tiene entre manos";
+  return null;
+}
 
 /**
  * Por qué una rama NO se integra sola, en pocas palabras (`null`: es segura). Es la fuente de `esSeguro`: un solo lugar para la
- * regla y para decírsela al líder (electron/autointegrar.ts, `integracionDe`).
+ * regla y para decírsela al líder (electron/autointegrar.ts, `integracionDe`). `lideres`: los de la rama (`lideresPorRama`).
  */
-export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto): string | null {
+export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): string | null {
   if (!h.rama) return "no tiene rama";
+  const freno = motivoAjena(h, ctx, []);
+  if (freno) return freno;
   if (ultima && ultima.id !== h.id) return "su rama tiene una corrida más nueva";
   if (h.rc != null && h.rc !== 0) return `salió con código ${h.rc}`;
   // `--esperar` cobra el resultado (`.listo` pasa a `.entregado`) y la fila queda «entregado»: con rc 0 durable el éxito no se pierde por haberlo leído
@@ -61,32 +112,34 @@ export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ct
   if (!((h.commits ?? 0) > 0)) return "no tiene commits";
   if (vivo(h)) return "sigue corriendo";
   if (!ctx.tests(h.proyecto)) return "el proyecto no tiene tests registrados";
-  if (h.jefe_id && ctx.liderVivo(h.jefe_id)) return "la integra el líder que la lanzó";
-  return null;
+  return motivoAjena(h, ctx, lideres);
 }
 
 /**
  * El motivo para el aviso de fin de un worker (autointegrar.ts, `integracionDe`). La fila es de la última barrida: si ahí el worker
  * seguía, su motivo de entonces («no terminó bien», «sigue corriendo») ya no vale, porque el aviso llega justo porque terminó.
  */
-export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto): string | null {
-  if (vivo(h)) return h.jefe_id && ctx.liderVivo(h.jefe_id) ? "la integra el líder que la lanzó" : "la barrida todavía no la tomó";
-  return motivoNoSeguro(h, ultima, ctx);
+export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): string | null {
+  if (vivo(h)) return motivoAjena(h, ctx, lideres) ?? "la barrida todavía no la tomó";
+  return motivoNoSeguro(h, ultima, ctx, lideres);
 }
 
 /**
  * Seguro = terminó bien y no pide nada (listo o decision con "DECISION: nada"),
  * rc 0 si se sabe, con commits, el worker ya no corre, el proyecto tiene `tests`
- * (`--integrar --tests` es la red) y no lo lanzó un líder que siga vivo. Se
- * mira la última corrida de su rama (`ultima`): si es otra, tiene que ser ella.
+ * (`--integrar --tests` es la red), nadie la frenó a mano y no la tiene entre
+ * manos un líder (`EstadoLider`: vivo, activo hace menos de 48 h, o no se sabe).
+ * Se mira la última corrida de su rama (`ultima`): si es otra, tiene que ser ella.
  */
-export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto): boolean => motivoNoSeguro(h, ultima, ctx) === null;
+export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): boolean =>
+  motivoNoSeguro(h, ultima, ctx, lideres) === null;
 
 /** Las ramas que se pueden integrar solas, en orden de llegada (lo más viejo primero). */
 export function seguras<H extends HiloSeguro>(hilos: H[], ctx: Contexto): H[] {
   const ultimas = ultimasPorRama(hilos);
+  const lideres = lideresPorRama(hilos);
   return [...ultimas.values()]
-    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx))
+    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx, lideres.get(h.rama!)))
     .sort((a, b) => a.inicio - b.inicio);
 }
 
@@ -97,3 +150,5 @@ export function idLanzado(salida: string): string | null {
 
 /** Con este código `pa --integrar` avisa de conflictos con main (propone `--actualizar`). */
 export const RC_CONFLICTO = 80;
+/** Con éste, que algo lo tiene ocupado (otra integración, un worker): no es una falla, se intenta más tarde. */
+export const RC_OCUPADO = 75;

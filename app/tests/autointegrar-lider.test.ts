@@ -1,0 +1,157 @@
+// electron/autointegrar.ts de punta a punta, con un `pa` falso que anota lo que le piden y un estado de prueba: «Integrar solo lo
+// seguro» no toca la rama de un líder reciente (tampoco recién arrancado Trama, con las sesiones sin retomar) ni una frenada a mano.
+// 22/12/2026: la PC se reinició, ningún líder estaba vivo todavía y se integró una rama que su líder estaba por integrar.
+import { registerHooks } from "node:module";
+import { beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { esperarHasta } from "./esperar.ts";
+import { testPosix as test } from "./plataforma.ts";
+import type { HiloSeguro } from "../electron/seguro.ts";
+
+// Los módulos del main se importan entre sí con «.js» (lo que deja tsc): acá se corre el .ts.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/")) {
+      try {
+        return next(spec.replace(/\.js$/, ".ts"), ctx);
+      } catch {}
+    }
+    return next(spec, ctx);
+  },
+});
+
+const raiz = mkdtempSync(path.join(os.tmpdir(), "autointegrar-"));
+const hilosDir = path.join(raiz, "hilos");
+const paDir = path.join(raiz, "pa");
+const sesiones = path.join(raiz, "claude", "sessions");
+const repo = path.join(raiz, "demo");
+const LLAMADAS = path.join(raiz, "llamadas");
+const RCS = path.join(raiz, "rcs");
+for (const d of [hilosDir, path.join(paDir, "demo"), path.join(paDir, "statusline"), sesiones, repo, RCS]) mkdirSync(d, { recursive: true });
+
+const S = Math.floor(Date.now() / 1000);
+const HORA = 3600;
+const sid = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
+const RECIENTE = sid(1);
+const VIEJO = sid(2);
+const DORMIDO = sid(3);
+const ARCHIVADO = sid(4);
+const DESCONOCIDO = sid(5);
+const lider = (s: string, ultimo: number, mas = {}) => ({ sid: s, nombre: s, modelo: "claude-opus-5-6", effort: "high", creado: ultimo - 60, ultimo, cache_ttl_s: null, modo: "default", ...mas });
+writeFileSync(
+  path.join(hilosDir, "lideres.json"),
+  JSON.stringify({
+    version: 1,
+    lideres: [
+      lider(RECIENTE, S - 2 * HORA),
+      lider(VIEJO, S - 60 * HORA),
+      // el último turno fue hace días, pero estaba abierto cuando se cortó la PC: espera que Trama lo levante
+      lider(DORMIDO, S - 90 * HORA, { dormido: S - 60 }),
+    ],
+  }),
+);
+writeFileSync(path.join(hilosDir, "historial-chats.json"), JSON.stringify({ version: 1, chats: { [ARCHIVADO]: { como: "archivado", ts: Date.now() - 60_000 } } }));
+writeFileSync(path.join(raiz, "registry.json"), JSON.stringify({ projects: [{ name: "demo", path: repo, tests: "true" }] }));
+const pa = path.join(raiz, "pa-falso.sh");
+writeFileSync(
+  pa,
+  `#!/bin/sh
+echo "$*" >> '${LLAMADAS}'
+[ "$2" = --actualizar ] && { echo "pa: 'demo' lanzado en background (id: 20261222-020000-9, log: /tmp/x)."; exit 0; }
+f='${RCS}'/"$3"
+[ -f "$f" ] && { rc=$(head -n1 "$f"); sed -i 1d "$f"; [ -s "$f" ] || rm "$f"; exit "$rc"; }
+exit 0
+`,
+);
+chmodSync(pa, 0o755);
+Object.assign(process.env, {
+  HOME: raiz,
+  HILOS_PA: pa,
+  HILOS_STATE: hilosDir,
+  PA_STATE: paDir,
+  HILOS_SESIONES: sesiones,
+  CLAUDE_CONFIG_DIR: path.join(raiz, "claude"),
+  XDG_CONFIG_HOME: path.join(raiz, ".config"),
+  XDG_STATE_HOME: path.join(raiz, ".local", "state"),
+  PROYECTOS_REGISTRY: path.join(raiz, "registry.json"),
+});
+for (const k of ["HILOS_BENCH", "HILOS_CAPTURA", "HILOS_CAPTURA_PNG"]) delete process.env[k];
+const auto = await import("../electron/autointegrar.ts");
+
+let n = 0;
+const h = (x: Partial<HiloSeguro> & { sigue_de?: string } = {}): HiloSeguro => {
+  const id = `20261222-010000-${++n}`;
+  return { id, proyecto: "demo", estado: "listo", inicio: S - 1000 + n, rama: `pa/demo/${id}`, commits: 1, decision_nada: true, en_cola: false, jefe_id: null, rc: 0, ...x };
+};
+const llamadas = () => (existsSync(LLAMADAS) ? readFileSync(LLAMADAS, "utf8").trim().split("\n") : []);
+const integradas = () => llamadas().filter((l) => l.includes("--integrar")).map((l) => l.split(" ")[2]);
+const testigos = new Set<string>();
+/** Barre la lista más una rama sin líder al final: las de un proyecto van de a una y en orden, así que cuando entra ésa ya se sabe qué se pidió antes. */
+async function barrer(...hilos: HiloSeguro[]): Promise<string[]> {
+  const testigo = h({ inicio: S });
+  testigos.add(testigo.id);
+  await auto.barrer([...hilos, testigo]);
+  await esperarHasta(() => integradas().includes(testigo.id));
+  return integradas().filter((id) => !testigos.has(id!)) as string[];
+}
+beforeEach(() => rmSync(LLAMADAS, { force: true }));
+
+test("(a) la rama de un líder que no está vivo pero tuvo actividad hace poco no se integra sola", async () => {
+  const r = h({ jefe_id: RECIENTE });
+  assert.deepEqual(await barrer(r), []);
+  assert.match(auto.integracionDe(r.id), /la integra el líder que la lanzó/);
+});
+
+test("(b) recién arrancado Trama, con sesiones sin retomar: nada de un líder que estaba abierto al cortarse", async () => {
+  assert.deepEqual(await barrer(h({ jefe_id: DORMIDO }), h({ jefe_id: RECIENTE })), []);
+});
+
+test("(b) si no se puede saber cuándo estuvo activo el líder, no se integra", async () => {
+  const r = h({ jefe_id: DESCONOCIDO });
+  assert.deepEqual(await barrer(r), []);
+  assert.match(auto.integracionDe(r.id), /no se sabe/);
+});
+
+test("(c) una rama frenada a mano no se integra sola, ni con un --actualizar más nuevo encima", async () => {
+  const r = h();
+  writeFileSync(path.join(paDir, "demo", `${r.id}.no-integrar`), `rama=${r.rama}\nmotivo=la auditoría la rechazó\n`);
+  assert.deepEqual(await barrer(r), []);
+  assert.match(auto.integracionDe(r.id), /frenada a mano: la auditoría la rechazó/);
+  const actualizada = h({ rama: r.rama, sigue_de: r.id });
+  assert.deepEqual(await barrer(r, actualizada), []);
+});
+
+test("un --actualizar que lanzó Trama no tiene líder propio: manda el de la rama", async () => {
+  const r = h({ jefe_id: RECIENTE });
+  assert.deepEqual(await barrer(r, h({ rama: r.rama, sigue_de: r.id })), []);
+  // y si la corrida que continúa ya no está en la lista, no se sabe de quién es
+  assert.deepEqual(await barrer(h({ sigue_de: "20261101-000000-1" })), []);
+});
+
+test("(c) si la frenan mientras corre el --actualizar automático, el reintento no la integra", async () => {
+  const r = h();
+  writeFileSync(path.join(RCS, r.id), "80\n");
+  assert.deepEqual(await barrer(r), [r.id]);
+  await esperarHasta(() => llamadas().includes(`demo --actualizar ${r.id} --async`));
+  await esperarHasta(async () => (await auto.estadoAuto()).enCurso.some((e) => e.rama === r.rama && e.fase === "actualizando"));
+  writeFileSync(path.join(paDir, "demo", `${r.id}.no-integrar`), `rama=${r.rama}\nmotivo=no va\n`);
+  rmSync(LLAMADAS, { force: true });
+  assert.deepEqual(await barrer(r, h({ id: "20261222-020000-9", rama: r.rama, inicio: S - 1, sigue_de: r.id })), []);
+});
+
+test("(d) sin líder, de un líder sin actividad desde hace más de 48 h, o archivado: se integra sola, como hoy", async () => {
+  const rs = [h(), h({ jefe_id: VIEJO }), h({ jefe_id: ARCHIVADO })];
+  assert.deepEqual(await barrer(...rs), rs.map((r) => r.id));
+});
+
+test("con otra integración corriendo (75) no queda como falla: se intenta de nuevo con la lista siguiente", async () => {
+  const r = h();
+  writeFileSync(path.join(RCS, r.id), "75\n");
+  assert.deepEqual(await barrer(r), [r.id]);
+  await esperarHasta(async () => !(await auto.estadoAuto()).enCurso.length);
+  assert.deepEqual((await auto.estadoAuto()).fallas, []);
+  assert.deepEqual(await barrer(r), [r.id, r.id]);
+});

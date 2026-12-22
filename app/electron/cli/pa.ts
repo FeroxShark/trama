@@ -20,7 +20,7 @@ import { cmdAgentsMd, cmdUnificarMd } from "./pa/md-proyecto.ts";
 import { lanzarProyecto } from "./pa/orquesta.ts";
 import { motoresDe } from "./pa/otros-motores.ts";
 import { cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
-import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdRamas, cmdRamasPodar } from "./pa/ramas.ts";
+import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "./pa/ramas.ts";
 import { fijarProyecto } from "./pa/ramas-base.ts";
 import { cmdInstalado } from "./pa/instalar.ts";
 import { cmdRevertir } from "./pa/revertir.ts";
@@ -68,6 +68,7 @@ export const deps: Deps = {
   proyecto: {
     matar: (l, pa, p) => matarProyecto(pa, l.proyecto, p.ruta, { runId: l.runId, leer: l.leer }),
     integrar: (l, pa, p) => cmdIntegrar(fijarProyecto(pa, l.proyecto, p.ruta), l.integrar, { tests: l.integrarTests, completos: l.testsCompletos }),
+    noIntegrar: (l, pa, p) => cmdNoIntegrar(fijarProyecto(pa, l.proyecto, p.ruta), l.noIntegrar, { motivo: l.tarea, sacar: l.sacar }),
     descartar: (l, pa, p) => cmdDescartar(fijarProyecto(pa, l.proyecto, p.ruta), l.descartar),
     ramas: (l, pa, p) => cmdRamas(fijarProyecto(pa, l.proyecto, p.ruta)),
     ramasPodar: (l, pa, p) => cmdRamasPodar(fijarProyecto(pa, l.proyecto, p.ruta)),

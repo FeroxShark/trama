@@ -81,6 +81,8 @@ export interface DeProyectoTodos {
   integrar: DeProyecto;
   /** `<proy> --descartar <id>` (cmd_descartar). */
   descartar: DeProyecto;
+  /** `--no-integrar <id> "<motivo>"` y `--no-integrar <id> --sacar`. */
+  noIntegrar: DeProyecto;
   ramas: DeProyecto;
   ramasPodar: DeProyecto;
   instalado: DeProyecto;
@@ -553,6 +555,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   };
   if (l.matar) return dp("matar", "pa <proyecto> --matar");
   if (l.integrar) return dp("integrar", "pa <proyecto> --integrar");
+  if (l.noIntegrar) return dp("noIntegrar", "pa <proyecto> --no-integrar");
   if (l.descartar) return dp("descartar", "pa <proyecto> --descartar");
   if (l.ramas) return dp("ramas", "pa <proyecto> --ramas");
   if (l.ramasPodar) return dp("ramasPodar", "pa <proyecto> --ramas-podar");

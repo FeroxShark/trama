@@ -1,16 +1,16 @@
 // Despacho provisorio de los subcomandos de la etapa 9 (ver `main` en ramas.ts): parsea sólo lo que hace falta para
-// `--ramas`, `--ramas-podar`, `--integrar`, `--descartar`, las lecciones y las validaciones de `--actualizar` / `--auditar`, en el mismo orden que
+// `--ramas`, `--ramas-podar`, `--integrar`, `--no-integrar`, `--descartar`, las lecciones y las validaciones de `--actualizar` / `--auditar`, en el mismo orden que
 // motor/bin/pa. Cuando esté el parseo completo de `pa` (etapa 5) esto se borra y el `pa` de TS llama directo a los cmd*.
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { validarActualizar, prepararAuditar, validarCombinaciones } from "./auditar.ts";
 import type { Pa } from "./entorno.ts";
 import { cmdLeccion, cmdLecciones, cmdLeccionesPodar } from "./lecciones.ts";
 import { fijarProyecto } from "./ramas-base.ts";
-import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdRamas, cmdRamasPodar } from "./ramas.ts";
+import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "./ramas.ts";
 
 /** Los flags que llevan valor (`flags_con_valor` del bash). */
 const CON_VALOR = new Set(
-  "--max-turns --id --integrar --descartar --actualizar --nota --max-budget-usd -m --model --effort --tipo --titulo --indivisible --fase --tarea --subtarea --rubrica --cuenta --brief-archivo --leccion --auditar --decisiones --espejo --test-inline".split(
+  "--max-turns --id --integrar --no-integrar --descartar --actualizar --nota --max-budget-usd -m --model --effort --tipo --titulo --indivisible --fase --tarea --subtarea --rubrica --cuenta --brief-archivo --leccion --auditar --decisiones --espejo --test-inline".split(
     " ",
   ),
 );
@@ -27,8 +27,9 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
     return 2;
   }
   const proyecto = argv[0]!;
-  const f = { leer: false, seguir: false, aca: false, tests: false, completos: false, ramas: false, ramasPodar: false, lecciones: false, podar: false };
+  const f = { leer: false, seguir: false, aca: false, tests: false, completos: false, ramas: false, ramasPodar: false, lecciones: false, podar: false, sacar: false };
   let integrar = "";
+  let noIntegrar = "";
   let descartar = "";
   let actualizar = "";
   let auditar = "";
@@ -55,6 +56,8 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
       case "--lecciones": f.lecciones = true; i++; continue;
       case "--lecciones-podar": f.podar = true; i++; continue;
       case "--integrar": integrar = val; i += 2; continue;
+      case "--no-integrar": noIntegrar = val; i += 2; continue;
+      case "--sacar": f.sacar = true; i++; continue;
       case "--descartar": descartar = val; i += 2; continue;
       case "--actualizar": actualizar = val; i += 2; continue;
       case "--auditar": auditar = val; f.leer = true; i += 2; continue;
@@ -92,7 +95,7 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
     io.err(comb);
     return 2;
   }
-  const lanza = !(f.ramas || f.ramasPodar || f.lecciones || f.podar || leccion || integrar || descartar);
+  const lanza = !(f.ramas || f.ramasPodar || f.lecciones || f.podar || leccion || integrar || noIntegrar || descartar);
   if (lanza && !auditar && !actualizar) {
     io.err("pa (TS): lanzar todavía no está portado; usá el pa de bash.\n");
     return NO_PORTADO;
@@ -106,6 +109,7 @@ export async function gestion(pa: Pa, argv: string[]): Promise<number> {
   const x = fijarProyecto(pa, proyecto, r.ruta);
 
   if (integrar) return cmdIntegrar(x, integrar, { tests: f.tests, completos: f.completos });
+  if (noIntegrar) return cmdNoIntegrar(x, noIntegrar, { motivo: tarea, sacar: f.sacar });
   if (descartar) return cmdDescartar(x, descartar);
   if (f.ramas) return cmdRamas(x);
   if (f.ramasPodar) return cmdRamasPodar(x);

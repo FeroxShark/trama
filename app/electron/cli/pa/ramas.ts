@@ -2,7 +2,7 @@
 // cmd_descartar y cmd_descartar_id de motor/bin/pa (mismos mensajes, mismos códigos, mismo integradas.tsv y eventos.jsonl).
 // Integrar = rebase de la rama del worker sobre el HEAD del tree principal adentro de un puesto de pa, y ff-only en el tree
 // principal; nunca fuerza nada (79 lo sucio del tree principal choca, 80 el rebase choca, 83 symlink peligroso, 86 la corrida dejó
-// trabajo sin commitear, 93 los tests dieron rojo, 75 algo ocupado).
+// trabajo sin commitear, 93 los tests dieron rojo, 75 algo ocupado, 74 la rama está frenada con `--no-integrar`: freno.ts).
 //
 // Los candados son los de base/lock.ts con las mismas rutas de `lock/` que el bash como clave: interoperan entre `pa` de TS, no con
 // el flock del bash (la etapa 11 cambia todo junto).
@@ -22,8 +22,9 @@ import { registroProyectos } from "../../rutas.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pidCorridaVivo } from "./corridas.ts";
 import { decisionEsNada } from "./decision-nada.ts";
+import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from "./freno.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
-import { avisarFalta, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
+import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
 import { mismaRuta, podarRamasVaciasDeProyecto } from "./worktrees.ts";
 import {
   adoptarHuerfanas,
@@ -456,7 +457,12 @@ export async function cmdRamasPodar(x: Proy): Promise<number> {
 export async function cmdRamas(x: Proy): Promise<number> {
   await adoptarHuerfanas(x);
   const pend = await ramasSinIntegrar(x);
-  for (const p of pend) x.pa.io.out(`${p.id}  ${p.n} commit(s) sin integrar  ${p.subject}  (integrar: pa ${comoQ(x.proyecto)} --integrar ${p.id})\n`);
+  const fs = frenos(x.dir);
+  for (const p of pend) {
+    const f = fs.find((y) => y.rama === p.rama || y.id === p.id);
+    const que = f ? `FRENADA, no integrar: ${f.motivo}. Sacar el freno: pa ${comoQ(x.proyecto)} --no-integrar ${p.id} --sacar` : `integrar: pa ${comoQ(x.proyecto)} --integrar ${p.id}`;
+    x.pa.io.out(`${p.id}  ${p.n} commit(s) sin integrar  ${p.subject}  (${que})\n`);
+  }
   if (!pend.length) x.pa.io.out(`pa: '${x.slug}' no tiene ramas sin integrar.\n`);
   let vacias = "";
   for (const c of archivosCon(x.dir, ".corrida")) {
@@ -629,6 +635,40 @@ export function recompilarDistElectron(ruta: string): Promise<void> {
   });
 }
 
+/** La rama de una corrida, por lo que dejó anotado (`.corrida`, `.hilo`); "" si no tiene o no se sabe. */
+const ramaDeCorrida = (x: Proy, t: string): string => leerCampo(path.join(x.dir, `${t}.corrida`), "rama") || leerCampo(path.join(x.dir, `${t}.hilo`), "rama");
+
+/** `--no-integrar <id> "<motivo>"`: nadie integra esa rama (ni a mano ni sola) hasta `--no-integrar <id> --sacar`. */
+export async function cmdNoIntegrar(x: Proy, t: string, o: { motivo?: string; sacar?: boolean } = {}): Promise<number> {
+  const { io } = x.pa;
+  const motivo = (o.motivo ?? "").replace(/\s+/g, " ").trim();
+  const uso = `pa ${comoQ(x.proyecto)} --no-integrar <id> "<motivo>"   (y para deshacerlo: --no-integrar <id> --sacar)`;
+  if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(t) || (o.sacar ? motivo !== "" : motivo === "")) {
+    io.err(o.sacar && motivo ? `pa: --sacar no lleva motivo. Uso: ${uso}\n` : `pa: --no-integrar quiere el id de la corrida y el motivo. Uso: ${uso}\n`);
+    return 2;
+  }
+  const rama = ramaDeCorrida(x, t);
+  if (o.sacar) {
+    if (!sacarFreno(x.dir, { rama, id: t })) {
+      io.err(`pa: la rama de la corrida '${t}' de '${x.slug}' no está frenada.\n`);
+      return 1;
+    }
+    await evento(x.pa, "sacar-freno", t, x.slug);
+    io.out(`pa: saqué el freno de ${rama || t} de '${x.slug}': ya se puede integrar.\n`);
+    return 0;
+  }
+  if (!rama || !(await existeRama(x, x.ruta, rama))) {
+    io.err(`pa: la corrida '${t}' de '${x.slug}' no tiene una rama que frenar (¿ya integrada, descartada o en cola?).\n`);
+    return 1;
+  }
+  // Uno por rama: el motivo de ahora reemplaza al de antes.
+  sacarFreno(x.dir, { rama, id: t });
+  ponerFreno(x.dir, { id: t, rama, motivo, fecha: isoSegundos(), quien: jefeNombre(x.pa) });
+  await evento(x.pa, "frenar", t, x.slug);
+  io.out(`pa: frenada ${rama} de '${x.slug}': no se integra ni sola ni a mano. Para sacar el freno: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar\n`);
+  return 0;
+}
+
 /** `cmd_integrar`. */
 export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; completos?: boolean } = {}): Promise<number> {
   const { pa } = x;
@@ -677,6 +717,13 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       detached = await buscarWtDetached(x, t, r, fila);
     }
   }
+  const seNiega = (f: Freno): number => {
+    io.err(`pa: NO integro: la rama ${r} está frenada a mano${f.quien ? ` por ${f.quien}` : ""}${f.fecha ? ` (${f.fecha})` : ""}: ${f.motivo}\n`);
+    io.err(`    Para sacar el freno: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar\n`);
+    return RC_FRENADA;
+  };
+  const freno = frenoDe(x.dir, { rama: r, id: t });
+  if (freno) return seNiega(freno);
   let cmdTests = "";
   if (o.tests) {
     cmdTests = testsRegistry(pa, x.slug);
@@ -689,18 +736,17 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   // Si la rama está checkouteada en un worktree (o el worktree quedó detached con commits nuevos), se rebasea ahí (es el de la corrida).
   // Si no está en ninguno, se rebasea en el PUESTO RESERVADO de integrar (`<slug>@integrar`): uno aparte de los de los workers, para
   // que integrar no compita con ellos (aunque los N puestos estén ocupados, entra) y con su propio candado, para que dos --integrar no se pisen.
+  // Ese candado lo toma TODA integración, rebasee donde rebasee, y lo tiene hasta el final: con --tests el de git se suelta mientras corren,
+  // y otra integración del mismo proyecto movía main en el medio («¿HEAD se movió mientras tanto?»). La automática de Trama, si da 75, espera.
   const wr = detached ? detached.wt : await wtDeRama(x, r);
   let p = "";
   let l9: Lock | null = null;
   let prestado = false;
-  let lReservado: Lock | null = null;
-  if (!wr) {
-    // el candado del puesto reservado se toma ANTES del de git: así dos --integrar se esperan en vez de cruzarse
-    lReservado = await tomarLock(x, lockDePuesto(x, PUESTO_INTEGRAR), esperaIntegrar(pa));
-    if (!lReservado) {
-      io.err(`pa: otro --integrar de '${x.slug}' está usando el puesto de integrar (${wtDePuesto(x, PUESTO_INTEGRAR)}). Esperá a que termine y volvé a correr.\n`);
-      return 75;
-    }
+  // se toma ANTES del de git: así dos --integrar se esperan en vez de cruzarse
+  const lReservado = await tomarLock(x, lockDePuesto(x, PUESTO_INTEGRAR), esperaIntegrar(pa));
+  if (!lReservado) {
+    io.err(`pa: otro --integrar de '${x.slug}' está usando el puesto de integrar (${wtDePuesto(x, PUESTO_INTEGRAR)}). Esperá a que termine y volvé a correr.\n`);
+    return 75;
   }
   let lg = await tomarGit(x, 60_000);
   if (!lg) {
@@ -718,35 +764,30 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   if (wr) {
     p = puestoDeRuta(x, wr);
     if (p === "aca") {
-      await soltar(l7, lg);
+      await soltar(lReservado, l7, lg);
       io.err(`pa: la rama ${r} está checkouteada en ${wr}, fuera de los puestos de pa. No la toco: sacala de ahí (git -C '${wr}' checkout --detach) y volvé a correr --integrar.\n`);
       return 1;
     }
-    l9 = await tomarLock(x, lockDePuesto(x, p));
+    l9 = p === PUESTO_INTEGRAR ? lReservado : await tomarLock(x, lockDePuesto(x, p));
     if (!l9) {
-      await soltar(l7, lg);
-      io.err(
-        p === PUESTO_INTEGRAR
-          ? `pa: otro --integrar de '${x.slug}' está usando el puesto de integrar. Esperá a que termine y volvé a correr --integrar.\n`
-          : `pa: la rama ${r} la está usando un worker en el puesto ${p} (¿un --seguir o --actualizar?). Esperalo y volvé a correr --integrar.\n`,
-      );
+      await soltar(lReservado, l7, lg);
+      io.err(`pa: la rama ${r} la está usando un worker en el puesto ${p} (¿un --seguir o --actualizar?). Esperalo y volvé a correr --integrar.\n`);
       return 75;
     }
   } else {
     p = PUESTO_INTEGRAR;
     l9 = lReservado;
-    lReservado = null;
     prestado = true;
   }
   const wt = wtDePuesto(x, p);
   if (!(await asegurarWorktree(x, wt))) {
-    await soltar(l9, l7, lg);
+    await soltar(l9, l7, lg, lReservado);
     return 1;
   }
   // suelta el puesto y el candado de git; deja los symlinks de cache puestos
   const finIntegrar = async () => {
     enlazarCaches(x, x.ruta, wt);
-    await soltar(l9, l7, lg);
+    await soltar(l9, l7, lg, lReservado);
     l9 = l7 = lg = null;
   };
   const detachSiPrestado = async () => {
@@ -892,7 +933,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     }
     lg = await tomarGit(x, 60_000);
     if (!lg) {
-      await soltar(l9);
+      await soltar(l9, lReservado);
       io.err(`pa: los tests terminaron (rc ${rcT}) pero el candado de git de '${x.slug}' sigue ocupado después de 60s. No integré nada; reintentá.\n`);
       return 75;
     }
@@ -914,6 +955,13 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       return 75;
     }
     io.out(`pa: tests verdes (${plan.tests}).\n`);
+  }
+  // Esperar el candado y correr los tests lleva minutos: si la frenaron mientras tanto, no entra.
+  const frenoTarde = frenoDe(x.dir, { rama: r, id: t });
+  if (frenoTarde) {
+    await detachSiPrestado();
+    await finIntegrar();
+    return seNiega(frenoTarde);
   }
   // 3. ff-only en el tree principal, y la rama se va
   if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", objetivo]))) {
@@ -1015,6 +1063,7 @@ export async function cmdDescartar(x: Proy, t: string): Promise<number> {
     await g(x, x.ruta, ["branch", "-q", "-D", r]);
     await lg.liberar(); // antes de anotar, como el soltar_git del bash (liberar es idempotente)
     rmSync(c, { force: true });
+    sacarFreno(x.dir, { rama: r, id: t }); // sin rama no hay nada que frenar
     if (punta)
       await anotarIntegrada(pa, {
         id: t,
