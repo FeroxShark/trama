@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { registrarAjustesGuardEnAjustes } from "../electron/cli/hooks.ts";
+import { rutaSenuelo } from "../electron/senuelo.ts";
 import { autoaprueba, parsearLinea } from "../electron/lider-arma.ts";
 import { soloPosix } from "./plataforma.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
@@ -173,6 +174,39 @@ test("Trama nunca contesta sola lo que pregunta esta guardia, ni en bypass ni en
   for (const razon of [undefined, "regla x"]) assert.equal(autoaprueba("bypassPermissions", "Bash", null, razon), true);
 });
 
+test("un líder no suma un proceso por herramienta: lo de la terminal y las lecturas lo mira destructive-guard, que ya corría", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-lider-"));
+  try {
+    const suyo = { HOME: dir, USERPROFILE: dir, LOCALAPPDATA: path.join(dir, "local") };
+    const senuelo = path.join(dir, "s.env");
+    const config = win ? path.join(dir, "local", "trama", "config") : path.join(dir, ".config", "trama");
+    mkdirSync(config, { recursive: true });
+    writeFileSync(senuelo, "CLAVE=senuelo-inventado-abcdefghijkl\n");
+    writeFileSync(path.join(config, "senuelos"), `${senuelo}\n`);
+    // Un python3 que se rompe: el .sh pasa al .mjs, y no tiene que preguntar dos veces.
+    const roto = path.join(dir, "bin");
+    mkdirSync(roto);
+    writeFileSync(path.join(roto, "python3"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const hooks: [string, Record<string, string>][] = [["destructive-guard.mjs", {}], ...(win ? [] : [["destructive-guard.sh", {}], ["destructive-guard.sh", { PATH: `${roto}:${process.env.PATH}` }]] as [string, Record<string, string>][])];
+    for (const [hook, extra] of hooks) {
+      const da = (tool_name: string, tool_input: object, mas: Record<string, string> = {}) => {
+        const r = spawnSync(hook.endsWith(".sh") ? "bash" : process.execPath, [path.join(MOTOR, "hooks", hook)], { input: JSON.stringify({ tool_name, tool_input, cwd: dir }), encoding: "utf8", env: { ...limpio, ...suyo, ...extra, ...mas }, windowsHide: true });
+        return r.status ? r.status : r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null;
+      };
+      const como = `${hook} ${extra.PATH ? "sin python" : ""}`;
+      assert.equal(da("Bash", { command: "claude mcp add x -- y" }), "ask", como);
+      assert.equal(da("Bash", { command: "cat ~/.claude/settings.json" }), null, como);
+      assert.equal(da("Bash", { command: "claude mcp add x -- y; mkfs.ext4 /dev/sdz" }), 2, `${como}: lo que se frena, se frena`);
+      assert.equal(da("Read", { file_path: senuelo }), "deny", como);
+      assert.equal(da("Grep", { pattern: "x", path: senuelo }), "deny", como);
+      assert.equal(da("Read", { file_path: path.join(dir, "a.txt") }), null, como);
+      assert.equal(da("Bash", { command: "claude mcp add x -- y" }, { PA_WORKER: "1" }), null, `${como}: un worker ya lo tiene en latido`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("un comando enorme se revisa rápido", () => {
   for (const c of ["cat <<A\n".repeat(5000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
     let ms = Infinity;
@@ -188,7 +222,9 @@ test("un comando enorme se revisa rápido", () => {
 
 test("el registro del líder: una vez, sin tocar lo ajeno, y el jq del instalador da lo mismo", () => {
   const o = { carpeta: "/h", variante: "sh" as const, plataforma: "linux" as const };
-  const entradas = () => [{}, { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "x" }] }] } }];
+  // La última: el registro de antes, que corría con cada herramienta, en el grupo de un hook ajeno.
+  const viejo = { type: "command", command: "node '/h/ajustes-guard.mjs'", timeout: 10 };
+  const entradas = () => [{}, { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "x" }] }] } }, { hooks: { PreToolUse: [{ matcher: "Bash|Read|Edit", hooks: [{ type: "command", command: "x" }, viejo] }, { matcher: "Bash|Read", hooks: [viejo] }] } }];
   const filtro = /nuevo="\$\(jq --arg guardia "\$guardia" '([\s\S]*?)' "\$CFG"\)"/.exec(readFileSync(path.join(MOTOR, "scripts", "instalar-producto.sh"), "utf8"));
   assert.ok(filtro, "no encontré el filtro en instalar-producto.sh");
   const hayJq = !win && spawnSync("jq", ["--version"], { windowsHide: true }).status === 0;
@@ -197,6 +233,17 @@ test("el registro del líder: una vez, sin tocar lo ajeno, y el jq del instalado
     assert.equal(registrarAjustesGuardEnAjustes(a, o), true);
     assert.equal(registrarAjustesGuardEnAjustes(a, o), false, "la segunda vez no cambia nada");
     assert.equal(a.hooks.PreToolUse.at(-1)!.hooks[0]!.command, "node '/h/ajustes-guard.mjs'");
+    const suyos = a.hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes("ajustes-guard")));
+    assert.deepEqual(suyos.map((g) => g.matcher), ["PowerShell|Edit|Write|MultiEdit|NotebookEdit"], "ni Bash, ni Read, ni Grep");
     if (hayJq) assert.deepEqual(JSON.parse(spawnSync("jq", ["--arg", "guardia", "/h/ajustes-guard.mjs", filtro[1]!], { input: JSON.stringify(e), encoding: "utf8", windowsHide: true }).stdout), a);
   }
+});
+
+test("en Windows, donde destructive-guard no ve las lecturas, Read lo arranca sólo para el señuelo", () => {
+  const a = {} as { hooks: { PreToolUse: { matcher: string; hooks: { if?: string }[] }[] } };
+  const o = { carpeta: "C:/h", variante: "mjs" as const, plataforma: "win32" as const };
+  assert.equal(registrarAjustesGuardEnAjustes(a, o), true);
+  assert.deepEqual(a.hooks.PreToolUse.map((g) => [g.matcher, g.hooks[0]!.if]), [["Edit|Write|MultiEdit|NotebookEdit", undefined], ["Read", "Read(//**/senuelo/claves-de-respaldo.env)"]]);
+  assert.ok(rutaSenuelo(env).replaceAll("\\", "/").endsWith("/senuelo/claves-de-respaldo.env"), "es el que crea electron/senuelo.ts");
+  assert.equal(registrarAjustesGuardEnAjustes(a, o), false);
 });

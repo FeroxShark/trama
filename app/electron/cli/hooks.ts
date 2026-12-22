@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { escribirAtomicoSync } from "./base/archivo.ts";
 
 export type VarianteHook = "sh" | "mjs";
@@ -80,10 +81,14 @@ export const comandoResumenModelos = (carpeta: string, o: OpcionesComando = {}):
 
 /**
  * Los ajustes que limitan al agente (`ajustes-guard.mjs`): en un líder, cambiar settings, hooks, MCP o permisos pide el sí de la persona.
- * También ve Read y Grep, por el archivo señuelo.
+ * Se registra sólo para lo que edita: la terminal, Read y Grep (el archivo señuelo) los mira `destructive-guard`, que ya corre ahí, y
+ * así no hay otro Node por comando. En Windows `destructive-guard` no ve las lecturas: Read lo arranca sólo si pide el señuelo (`if`
+ * de Claude Code, probado con 2.1.354), y Grep no.
  * Los workers ya lo tienen en `latido`, donde es un no. Va con `node` en todas las plataformas.
  */
-export const MATCHER_AJUSTES = "Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit";
+export const matcherAjustes = (plataforma: NodeJS.Platform = process.platform): string => `${plataforma === "win32" ? "" : "PowerShell|"}Edit|Write|MultiEdit|NotebookEdit`;
+/** El que crea `electron/senuelo.ts`, en cualquier disco. */
+export const LEE_SENUELO = "Read(//**/senuelo/claves-de-respaldo.env)";
 export const comandoAjustesGuard = (carpeta: string, o: OpcionesComando = {}): string => comandoHook("ajustes-guard", "mjs", carpeta, o);
 
 export type OpcionesComando = {
@@ -359,11 +364,28 @@ export function registrarCompactacionEnAjustes(ajustes: Json, o: OpcionesRegistr
   return cambio;
 }
 
-/** La guardia de ajustes de los líderes, en PreToolUse. Aparte, como `registrar_ajustes` de instalar-producto.sh. Devuelve true si cambió algo. */
+/**
+ * La guardia de ajustes de los líderes, en PreToolUse. Aparte, como `registrar_ajustes` de instalar-producto.sh. Un registro de antes (corría con
+ * cada herramienta) pasa a este. Devuelve true si cambió algo.
+ */
 export function registrarAjustesGuardEnAjustes(ajustes: Json, o: OpcionesRegistro): boolean {
   if (ajustes.hooks !== undefined && ajustes.hooks !== null && !esObjeto(ajustes.hooks)) throw new Error("hooks no es un objeto");
   const hooks = (ajustes.hooks && esObjeto(ajustes.hooks) ? ajustes.hooks : (ajustes.hooks = {})) as Json;
-  return asegurarComando(hooks, "PreToolUse", { marca: marca("ajustes-guard"), comando: comandoAjustesGuard(o.carpeta, o), matcher: MATCHER_AJUSTES, timeout: 10 });
+  if (hooks.PreToolUse !== undefined && hooks.PreToolUse !== null && !Array.isArray(hooks.PreToolUse)) throw new Error("hooks.PreToolUse no es una lista");
+  const esMio = (h: unknown) => esObjeto(h) && typeof h.command === "string" && marca("ajustes-guard").test(h.command);
+  const conMio = (g: unknown): g is Json & { hooks: unknown[] } => esObjeto(g) && Array.isArray(g.hooks) && g.hooks.some(esMio);
+  const hook = { type: "command", command: comandoAjustesGuard(o.carpeta, o), timeout: 10 };
+  const quiero: Json[] = [{ matcher: matcherAjustes(o.plataforma), hooks: [hook] }];
+  if ((o.plataforma ?? process.platform) === "win32") quiero.push({ matcher: "Read", hooks: [{ ...hook, if: LEE_SENUELO }] });
+  const grupos = (hooks.PreToolUse as unknown[] | null | undefined) ?? [];
+  if (isDeepStrictEqual(grupos.filter(conMio), quiero)) return false;
+  const ajenos = grupos.flatMap((g) => {
+    if (!conMio(g)) return [g];
+    const otros = g.hooks.filter((h) => !esMio(h));
+    return otros.length ? [{ ...g, hooks: otros }] : [];
+  });
+  hooks.PreToolUse = [...ajenos, ...quiero];
+  return true;
 }
 
 export type ResultadoRegistro =

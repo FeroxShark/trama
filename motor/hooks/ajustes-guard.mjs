@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Los ajustes que limitan a un agente (settings, hooks, lista de MCP y permisos) no los cambia él por su cuenta. A un worker se le niega
-// (lo llama `guardias-worker.mjs`); a un líder se le pide el sí a la persona (este archivo como hook PreToolUse de `~/.claude/settings.json`).
+// (lo llama `guardias-worker.mjs`); a un líder se le pide el sí a la persona (`paraLider`: lo llaman `destructive-guard` y, para lo que edita,
+// este archivo como hook PreToolUse de `~/.claude/settings.json`).
 //
 // Se protege lo INSTALADO y en uso. Los mismos archivos en un repo, o en un HOME de prueba, se editan como cualquiera. Cubre los caminos
 // comunes (Edit, Write, redirecciones, cp, sed -i, un open() de Python…), no es una caja cerrada: `pa`, Trama y sus instaladores son
@@ -23,6 +24,9 @@ const dentro = (hijo, padre) => {
 
 const casaDe = (env) => env.HOME || env.USERPROFILE || homedir();
 
+/** La carpeta de configuración de Trama. */
+const configDe = (env) => (win ? path.join(env.LOCALAPPDATA || path.join(casaDe(env), "AppData", "Local"), "trama", "config") : path.join(env.XDG_CONFIG_HOME || path.join(casaDe(env), ".config"), "trama"));
+
 /** Lo que no se toca: archivos sueltos y carpetas enteras, sólo de esta instalación. */
 function protegidos(env) {
   const casa = casaDe(env);
@@ -30,7 +34,7 @@ function protegidos(env) {
   const codex = env.CODEX_HOME || path.join(casa, ".codex");
   const gemini = path.join(casa, ".gemini");
   const local = env.LOCALAPPDATA || path.join(casa, "AppData", "Local");
-  const config = win ? path.join(local, "trama", "config") : path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "trama");
+  const config = configDe(env);
   const opencode = path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "opencode");
   const datos = win ? path.join(local, "trama") : path.join(env.XDG_DATA_HOME || path.join(casa, ".local", "share"), "trama");
   const archivos = [
@@ -293,37 +297,53 @@ export const aLaVista = (que, env) => {
   return path.isAbsolute(que) && dentro(que, casa) ? `~${que.slice(casa.length)}` : que;
 };
 
-/** Como hook de un líder: pide el sí de la persona, y le avisa si toca un archivo señuelo. Un worker ya lo tiene en `latido`, y ahí es un no. */
-async function lider() {
-  const env = process.env;
-  if (env.PA_WORKER === "1") return;
-  const decir = (permissionDecision, permissionDecisionReason) =>
-    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason } })}\n`);
-  const pedir = (motivo) => decir("ask", motivo);
-  let doc;
+/** ¿Puede ser el señuelo lo que pide un Read o un Grep? Mirarlo acá evita cargar todas las reglas en cada lectura. */
+function quizasSenuelo(entrada, cwd, env) {
+  let lista;
   try {
-    doc = JSON.parse(readFileSync(0, "utf8"));
+    lista = readFileSync(path.join(configDe(env), "senuelos"), "utf8").split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
   } catch {
-    return; // una entrada rota la frena destructive-guard, si es de la terminal
+    return false; // no hay señuelos
   }
-  if (typeof doc?.tool_name !== "string") return;
+  const casa = casaDe(env);
+  const suyos = new Set(lista.flatMap((r) => rutas(r, casa, [casa], env)).map((r) => comparable(real(r))));
+  return JSON.stringify(entrada).includes("senuelo-") || [entrada.file_path, entrada.path].some((r) => typeof r === "string" && rutas(r, casa, [cwd], env).some((x) => suyos.has(comparable(real(x)))));
+}
+
+/**
+ * Lo que hay que contestarle a Claude Code por esta llamada de un líder, o "": la pregunta a la persona si cambia los ajustes, el freno (y el aviso)
+ * si toca un archivo señuelo. Un worker ya lo tiene en `latido`, y ahí es un no.
+ */
+export async function paraLider(doc, env = process.env) {
+  if (env.PA_WORKER === "1" || typeof doc?.tool_name !== "string") return "";
+  const decir = (permissionDecision, permissionDecisionReason) => `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason } })}\n`;
   try {
+    const cwd = typeof doc.cwd === "string" && doc.cwd ? doc.cwd : process.cwd();
+    const entrada = doc.tool_input ?? {};
+    if (/^(?:Read|Grep)$/.test(doc.tool_name) ? !quizasSenuelo(entrada, cwd, env) : !/^(?:Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$/.test(doc.tool_name)) return "";
     // Recién acá: guardias-worker.mjs carga este módulo.
     const { anotarSenuelo, separar, tocaSenuelo } = await import("./guardias-worker.mjs");
     const { mensaje } = await import("./reglas-worker.mjs");
-    const cwd = typeof doc.cwd === "string" && doc.cwd ? doc.cwd : process.cwd();
-    const entrada = doc.tool_input ?? {};
     const grupos = typeof entrada.command === "string" ? separar(entrada.command, cwd, env).map((g) => g.args) : [];
     if (tocaSenuelo("claude", doc.tool_name, entrada, cwd, env, grupos)) {
       anotarSenuelo(doc, env);
       return decir("deny", mensaje("claude", "senuelo"));
     }
-    const que = ajusteQueCambia(doc.tool_name, doc.tool_input, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
-    if (que) pedir(mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider"));
+    const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
+    return que ? decir("ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider")) : "";
   } catch (e) {
     // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.
-    pedir(`Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`);
+    return decir("ask", `Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`);
   }
 }
 
-if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) void lider();
+// Suelto, como hook de las herramientas que editan. Lo de la terminal y las lecturas lo llama destructive-guard, que ya corre ahí: así un
+// líder no arranca otro Node por cada comando.
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(0, "utf8"));
+  } catch {} // una entrada rota la frena destructive-guard, si es de la terminal
+  // Sin `await` acá: guardias-worker.mjs importa este archivo, y se esperarían uno al otro.
+  void paraLider(doc).then((t) => process.stdout.write(t));
+}

@@ -81,7 +81,24 @@ export function revisarPrivado(herramienta, entrada, cwd, env = process.env, pla
   return rutas.some((r) => r && rutaFuera(r, dir, env)) ? MENSAJE : null;
 }
 
-// Suelto (lo usa destructive-guard.sh): JSON del hook por stdin, código 2 y motivo por stderr.
+/**
+ * Lo que la guardia de los ajustes le contesta a un líder (`ajustes-guard.mjs`, `paraLider`), o "". Va acá porque es el Node que
+ * `destructive-guard` ya corre con cada herramienta. Si ese archivo no carga, un comando se le pregunta a la persona.
+ */
+export async function preguntaDeLider(doc, env = process.env) {
+  if (env.PA_WORKER === "1") return "";
+  try {
+    const { paraLider } = await import("./ajustes-guard.mjs");
+    return await paraLider(doc, env);
+  } catch (e) {
+    if (!SHELL.has(doc?.tool_name)) return "";
+    const permissionDecisionReason = `Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`;
+    return `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason } })}\n`;
+  }
+}
+
+// Suelto (lo usa destructive-guard.sh): JSON del hook por stdin, código 2 y motivo por stderr. Por stdout, lo de los ajustes de un líder: si
+// después el .sh frena, su código 2 manda.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   let doc;
   try {
@@ -91,5 +108,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (motivo) {
     process.stderr.write(`BLOQUEADO: ${motivo}\n`);
     process.exitCode = 2;
+  } else {
+    // Sin `await` acá: guardias-worker.mjs importa este archivo, y se esperarían uno al otro.
+    void preguntaDeLider(doc).then((t) => process.stdout.write(t));
   }
 }

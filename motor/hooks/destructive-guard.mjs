@@ -716,6 +716,17 @@ async function candadoPrivado(d) {
   return 2;
 }
 
+/** Lo que contesta la guardia de los ajustes si nada frenó. `sin-ajustes`: destructive-guard.sh ya la corrió. */
+async function ajustesDeLider(d) {
+  if (process.argv.includes("sin-ajustes")) return "";
+  try {
+    return await (await import(pathToFileURL(path.join(AQUI, "privado-guard.mjs")).href)).preguntaDeLider(d);
+  } catch {
+    return ""; // ya lo dijo candadoPrivado
+  }
+}
+let pedido = null;
+
 /** La herramienta es de terminal (o todavía no se sabe): si la guardia revienta, no pasa. */
 let terminal = true;
 
@@ -735,6 +746,7 @@ async function main() {
   }
   if (!esObjeto(d) || typeof d.tool_name !== "string") return sinRevisar("la entrada del hook no dice qué herramienta es", COMO_ENTRADA);
   terminal = TERMINAL.has(d.tool_name);
+  pedido = d;
   // `PowerShell` es la herramienta de shell de Claude Code en Windows (terminal por defecto de Trama); el .sh sólo mira Bash.
   const esPowerShell = d.tool_name === "PowerShell";
   // Privado mira además Read, Grep y Glob, y el comando crudo (también el texto que no se ejecuta).
@@ -947,6 +959,7 @@ const importado = (() => {
 if (!importado) {
   try {
     process.exitCode = await main();
+    if (process.exitCode === 0) process.stdout.write(await ajustesDeLider(pedido));
   } catch (e) {
     if (terminal) process.exitCode = sinRevisar(`error interno de destructive-guard.mjs (${e?.message ?? e})`, comoModulo("destructive-guard.mjs"));
     else throw e;

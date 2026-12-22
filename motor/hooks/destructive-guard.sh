@@ -25,7 +25,8 @@ if [[ $rc_lectura -ne 0 ]] && es_terminal; then
   sin_revisar "no se pudo leer la entrada del hook ($(LC_ALL=C cat 2>&1 >/dev/null | head -c 200))" "volvé a mandar el comando; si se repite, avisale a la persona, que puede correrlo en su propia terminal."
 fi
 # Privado (Bash, Read, Grep y Glob): la regla vive una sola vez, en privado-guard.mjs. Sin node se niega sólo lo que nombra
-# sus rutas; si el que falta o se rompe es el módulo, además no pasa ningún comando de terminal.
+# sus rutas; si el que falta o se rompe es el módulo, además no pasa ningún comando de terminal. Ese mismo node contesta por
+# stdout si un líder cambia los ajustes que lo limitan (ajustes-guard.mjs): vale sólo si de acá se sale con 0.
 printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/privado-guard.mjs"
 rc=$?
 [[ $rc -eq 2 ]] && exit 2
@@ -950,7 +951,7 @@ sys.exit(0)
 rc=$?; }
 [[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
 # Sin python3, o se rompió: las mismas reglas en Node.
-printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/destructive-guard.mjs"
+printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/destructive-guard.mjs" sin-ajustes
 rc=$?
 [[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
 es_terminal || exit 0
