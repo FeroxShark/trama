@@ -90,7 +90,13 @@ const nuevoDir = () => {
 const linAsistente = (content: unknown, usage?: Record<string, number>, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ type: "assistant", timestamp: "2026-11-21T10:00:00Z", message: { id: "m1", model: "claude-opus-5-5", content, ...(usage ? { usage } : {}) }, ...extra });
 
-const escribirTranscript = (ruta: string, lineas: string[]) => writeFileSync(ruta, lineas.join("\n") + "\n");
+let escrituras = 0;
+/** Cada escritura con su propia hora: el reloj de Windows avanza de a ~15 ms, y dos del mismo largo en ese rato son «el mismo archivo» para el hook (`huellaDe`). */
+const escribirTranscript = (ruta: string, lineas: string[]) => {
+  writeFileSync(ruta, lineas.join("\n") + "\n");
+  const hora = new Date(Date.now() + ++escrituras);
+  utimesSync(ruta, hora, hora);
+};
 
 // ============================================================================ Hook puro y estado en disco
 
