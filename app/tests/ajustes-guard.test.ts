@@ -2,7 +2,7 @@
 // y todo lo demás (leerlos, respaldarlos, trabajar en un repo que los tiene o en otra casa) pasa. Los comandos son texto: ninguno corre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -240,6 +240,47 @@ test("en bypass, lo que Claude Code no le preguntaría a la persona se frena; el
   }
   for (const command of ["touch ~/.codex/config.toml", "claude mcp add x -- y"]) assert.equal(da("Bash", { command }, "bypassPermissions")?.permissionDecision, "ask", command);
   assert.equal(da("Bash", { command: "cat ~/.claude/settings.json" }, "bypassPermissions"), null);
+});
+
+test("en bypass, una cuenta agregada y un usuario que se llama trama se frenan igual; lo de Codex, Gemini y Trama se pregunta", () => {
+  const trama = path.join(tmpdir(), "trama-ajustes-casas", "trama");
+  const suyo = { HOME: trama, USERPROFILE: trama, LOCALAPPDATA: path.join(trama, "AppData", "Local") };
+  const cuenta = path.join(casa, ".config", "trama", "cuentas", "dos");
+  const da = (tool_name: string, tool_input: object, extra: Record<string, string>) => corre({ tool_name, tool_input, cwd: repo, permission_mode: "bypassPermissions" }, extra)?.permissionDecision;
+  for (const f of ["settings.json", ".claude.json", "settings.local.json", path.join("hooks", "x.sh")]) assert.equal(da("Edit", { file_path: path.join(cuenta, f) }, { CLAUDE_CONFIG_DIR: cuenta }), "deny", f);
+  assert.equal(da("Bash", { command: `touch '${path.join(cuenta, "settings.json")}'` }, { CLAUDE_CONFIG_DIR: cuenta }), "deny");
+  for (const f of [path.join(".claude", "settings.json"), path.join(".claude", "hooks", "x.sh"), ".claude.json"]) assert.equal(da("Edit", { file_path: path.join(trama, f) }, suyo), "deny", f);
+  for (const f of [path.join(".codex", "config.toml"), path.join(".gemini", "settings.json")]) assert.equal(da("Edit", { file_path: path.join(trama, f) }, suyo), "ask", f);
+});
+
+test("un settings enlazado a los dotfiles se frena en bypass aunque la carpeta se llame trama", { skip: soloPosix("enlaces") }, () => {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "trama-ajustes-")));
+  try {
+    for (const d of [".claude", "trama"]) mkdirSync(path.join(dir, d));
+    writeFileSync(path.join(dir, "trama", "settings.json"), "{}");
+    symlinkSync(path.join(dir, "trama", "settings.json"), path.join(dir, ".claude", "settings.json"));
+    assert.equal(corre({ tool_name: "Edit", tool_input: { file_path: path.join(dir, "trama", "settings.json") }, cwd: dir, permission_mode: "bypassPermissions" }, { HOME: dir }).permissionDecision, "deny");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lo de todos los días pasa sin preguntar nada, en cualquier modo", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-diario-"));
+  try {
+    mkdirSync(path.join(dir, ".claude"));
+    for (const permission_mode of ["bypassPermissions", "auto", "default"]) {
+      const da = (tool_name: string, tool_input: object) => corre({ tool_name, tool_input, cwd: path.join(dir, "repo"), permission_mode }, { HOME: dir, USERPROFILE: dir });
+      for (const f of [".claude/skills/x/SKILL.md", ".claude/CLAUDE.md", ".bashrc", "repo/.claude/settings.json", "repo/dotfiles/.claude/settings.json"]) assert.equal(da("Edit", { file_path: path.join(dir, f) }), null, f);
+      for (const command of [
+        "git add a.ts && git commit -m \"don't: ~/.claude/settings.json\"", "git config user.name x", "echo 'alias a=b' >> ~/.bashrc", "cp dotfiles/.bashrc ~/", "cat ~/.claude/settings.json | jq .hooks",
+        "cp ~/.claude/settings.json ~/.claude/settings.json.bak # por si acaso", "motor/scripts/instalar-producto.sh --actualizar", "touch .git/x",
+        "# don't stop\nnpm test 2>&1 | tail -5", "v=\"$(jq -r .version package.json)\"; echo \"v$v\"",
+      ]) assert.equal(da("Bash", { command }), null, command);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("un líder no suma un proceso por herramienta: lo de la terminal y las lecturas lo mira destructive-guard, que ya corría", () => {

@@ -27,7 +27,7 @@ const casaDe = (env) => env.HOME || env.USERPROFILE || homedir();
 /** La carpeta de configuración de Trama. */
 const configDe = (env) => (win ? path.join(env.LOCALAPPDATA || path.join(casaDe(env), "AppData", "Local"), "trama", "config") : path.join(env.XDG_CONFIG_HOME || path.join(casaDe(env), ".config"), "trama"));
 
-/** Lo que no se toca: archivos sueltos y carpetas enteras, sólo de esta instalación. */
+/** Lo que no se toca: archivos sueltos y carpetas enteras, sólo de esta instalación. `deClaude`: los que son de Claude Code. */
 function protegidos(env) {
   const casa = casaDe(env);
   const claude = [...new Set([path.join(casa, ".claude"), env.CLAUDE_CONFIG_DIR].filter(Boolean))];
@@ -37,22 +37,23 @@ function protegidos(env) {
   const config = configDe(env);
   const opencode = path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "opencode");
   const datos = win ? path.join(local, "trama") : path.join(env.XDG_DATA_HOME || path.join(casa, ".local", "share"), "trama");
+  const deClaude = [path.join(casa, ".claude.json"), ...claude.flatMap((d) => ["settings.json", "settings.local.json", ".claude.json"].map((f) => path.join(d, f)))];
   const archivos = [
-    path.join(casa, ".claude.json"),
-    ...claude.flatMap((d) => ["settings.json", "settings.local.json", ".claude.json"].map((f) => path.join(d, f))),
+    ...deClaude,
     ...["hooks.json", "config.toml"].map((f) => path.join(codex, f)),
     ...["settings.json", path.join("config", "mcp_config.json"), path.join("antigravity-cli", "settings.json")].map((f) => path.join(gemini, f)),
     ...["opencode.json", "opencode.jsonc"].map((f) => path.join(opencode, f)),
     ...["guard.json", "modelos.json", "apagados-claude.json", "senuelos"].map((f) => path.join(config, f)),
   ];
+  const hooks = claude.map((d) => path.join(d, "hooks"));
   const carpetas = [
-    ...claude.map((d) => path.join(d, "hooks")),
+    ...hooks,
     path.join(gemini, "config", "plugins", "pa-worker"),
     ...(win ? ["app", "bin", "node"] : ["app", "fuente"]).map((d) => path.join(datos, d)),
   ];
   // Un settings enlazado desde un repo de dotfiles está en uso: vale también su archivo de verdad. Las carpetas no se siguen: `hooks/` puede
   // tener enlaces al repo de Trama, y ahí se trabaja.
-  return { archivos: [...new Set([...archivos, ...archivos.map(real)])], carpetas };
+  return { archivos: [...new Set([...archivos, ...archivos.map(real)])], carpetas, deClaude: new Set([...deClaude, ...deClaude.map(real), ...hooks]) };
 }
 
 /**
@@ -510,8 +511,10 @@ export const aLaVista = (que, env) => {
  * corre (probado con 2.1.354). Ante la duda, cualquier nombre con punto que no sea de otro programa cuenta como una.
  */
 const DE_OTRO = /[\\/](?:\.codex|\.gemini|opencode|trama)[\\/]/;
+/** El nombre solo no alcanza: una cuenta agregada vive en `~/.config/trama/cuentas/<id>`, y el usuario del sistema puede llamarse «trama». */
+const esDeOtro = (que, env) => !protegidos(env).deClaude.has(que) && DE_OTRO.test(que);
 const PROTEGE_CLAUDE = /(?<![\w.*)\]}])\.(?!codex\b|gemini\b|config[\\/](?:trama|opencode)\b|local[\\/])[a-z]|bunfig|lefthook|wrapper\.properties|pyrightconfig|remote-settings|CLAUDE_CONFIG_DIR/i;
-const noPreguntaria = (que, entrada) => (path.isAbsolute(que) && !DE_OTRO.test(que)) || PROTEGE_CLAUDE.test(entrada.command ?? "");
+const noPreguntaria = (que, entrada, env) => (path.isAbsolute(que) && !esDeOtro(que, env)) || PROTEGE_CLAUDE.test(entrada.command ?? "");
 
 /** ¿Puede ser el señuelo lo que pide un Read o un Grep? Mirarlo acá evita cargar todas las reglas en cada lectura. */
 function quizasSenuelo(entrada, cwd, env) {
@@ -547,7 +550,7 @@ export async function paraLider(doc, env = process.env) {
     }
     const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps));
     if (!que) return "";
-    const frena = doc.permission_mode === "bypassPermissions" && noPreguntaria(que, entrada);
+    const frena = doc.permission_mode === "bypassPermissions" && noPreguntaria(que, entrada, env);
     return decir(frena ? "deny" : "ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, frena ? "mensajeSinPreguntar" : "mensajeLider"));
   } catch (e) {
     // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.
