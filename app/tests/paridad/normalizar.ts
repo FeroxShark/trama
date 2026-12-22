@@ -67,6 +67,11 @@ export function normalizar(texto: string, raices: Raices): string {
       // La ayuda: deducir el --tipo y bajar una en cola con --matar --id existen sólo en el pa de TypeScript: se borra de los dos.
       .replace(/^ *Sin --tipo, pa lo deduce del pedido[^\n]*\n/gm, "")
       .replace(/(una corrida puntual) \(también en cola\)/g, "$1")
+      // La ayuda y el uso: el modo de gasto (--plan ahorrar|gastar con vencimiento, y normal) existe sólo en el TS: se borra de los dos.
+      .replace(/^ *(?:pa|reparto) --plan ahorrar\|gastar \[[^\n]*\n(?: {30,}[^\n]*\n)*/gm, "")
+      .replace(/^ *reparto --plan normal [^\n]*\n/gm, "")
+      .replace(/^( *(?:pa|reparto) --plan gastar-hoy \| ahorrar-hoy +)[^\n]*$/gm, "$1<MODO>")
+      .replace(/^(uso: (?:pa|reparto) --plan [^\n]*?\| )(?:ahorrar\|gastar \[[^\]\n]*\] \| normal|ahorrar \[[^\]\n]*\] \| gastar \[[^\]\n]*\] \| normal \| gastar-hoy \| ahorrar-hoy|gastar-hoy \| ahorrar-hoy) \| /gm, "$1<MODO> | ")
       // La ayuda: --integrar-si-pasa (en --objetivo) existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.
       .replace(/ \[--integrar-si-pasa\]/g, "")
       .replace(/ Con --integrar-si-pasa, [\s\S]*?Sin el flag no integra\. /g, " ")
