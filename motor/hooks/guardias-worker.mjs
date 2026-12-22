@@ -127,18 +127,22 @@ function enDisco(ruta, ctx) {
   const parte = salida(ruta, ctx);
   if (!parte) return true;
   let { carpetas } = parte;
-  for (const trozo of parte.resto) {
-    if (!trozo) continue;
-    if (!COMODIN.test(trozo)) {
-      carpetas = carpetas.map((d) => path.join(d, desmarcar(trozo)));
+  let fijas = []; // las que no tienen comodín se juntan de una vez
+  for (const entero of parte.resto) {
+    if (!COMODIN.test(entero)) {
+      if (entero) fijas.push(desmarcar(entero));
       continue;
     }
-    const todas = [...trozo].every((c) => c === VARIOS) && trozo.length > 1; // `**`: también las de más adentro
+    if (fijas.length) carpetas = carpetas.map((d) => path.join(d, fijas.join("/")));
+    fijas = [];
+    const todas = /^\ue000{2,}$/.test(entero); // `**`: también las de más adentro
+    const trozo = entero.replace(/\ue000{2,}/g, VARIOS);
+    const costo = Math.ceil(trozo.length / 16); // un comodín larguísimo contra muchos archivos también se paga
     const siguen = todas ? [...carpetas] : [];
     for (let i = 0; i < carpetas.length; i++) {
       let nombres = [];
       try { nombres = readdirSync(carpetas[i], { withFileTypes: true }); } catch {}
-      ctx.disco -= nombres.length + 1;
+      ctx.disco -= (nombres.length + 1) * costo;
       if (ctx.disco < 0) return true;
       for (const e of nombres) {
         if (letras(trozo, e.name.toLowerCase()) < 0) continue;
@@ -148,6 +152,7 @@ function enDisco(ruta, ctx) {
         if (todas && e.isDirectory()) carpetas.push(ahi);
       }
     }
+    if (!siguen.length) return false;
     carpetas = siguen;
   }
   return false;
@@ -173,8 +178,14 @@ function resolver(palabra, ctx) {
   return palabras.map((p) => desmarcar(p) + (puedeNombrar(p, ctx) ? "/.secretos" : ""));
 }
 
+/** Lo que puede ir antes de un comando sin ser parte de él. */
+const PREVIAS = /^(?:[{!]|if|then|else|elif|do|while|until|time|command|builtin)$/;
+
 /** Después de cada comando: un `cd` puede cambiar la carpeta (o no, si iba entre paréntesis), y una asignación, una variable. */
-function seguir(args, ctx) {
+function seguir(todos, ctx) {
+  const args = todos.slice(todos.findIndex((a) => !PREVIAS.test(a)));
+  // `for x in`, `read x`, `export x=…`: lo que se sabía de `x` ya no vale.
+  if (ctx.variables.size) for (const a of args) ctx.variables.delete(/^\w*/.exec(a)[0]);
   const asignada = args.length === 1 && /^([A-Za-z_]\w*)=([^]*)$/.exec(args[0]);
   if (asignada) ctx.variables.set(asignada[1], asignada[2]);
   if (!/^(?:cd|chdir|pushd|popd|set-location|sl)$/.test(binario(args[0])) || !ctx.carpetas) return;
@@ -507,12 +518,13 @@ export function guardiaLectura(motor, doc, env = process.env) {
   return sinCaerse(() => guardiaSecretos(motor, "Bash", doc.tool_input, doc.cwd || process.cwd(), env, true));
 }
 
-/** Si la guardia se cae, lo que se quería correr no corre: el motivo dice qué pasó. */
+/** Si la guardia se cae, lo que se quería correr no corre: qué pasó va por stderr, que el modelo también lee. */
 function sinCaerse(revisar) {
   try {
     return revisar();
   } catch (e) {
-    return `falló la guardia de los workers (${e?.message ?? e}), así que no lo dejo pasar. Escribilo de otra forma; si se repite, avisale a la persona.`;
+    process.stderr.write(`guardias-worker: error interno: ${e?.message ?? e}\n`);
+    return "error interno de la guardia";
   }
 }
 
@@ -525,7 +537,7 @@ function evaluarGuardias(motor, doc, env) {
   const nombre = doc?.tool_name ?? "";
   const herramienta = motor === "codex" && ["shell_command", "exec_command"].includes(nombre) ? "Bash" : nombre;
   const entrada = doc?.tool_input ?? {};
-  const cwd = entrada.workdir || doc?.cwd || process.cwd();
+  const cwd = [entrada.workdir, doc?.cwd].find((c) => typeof c === "string" && c) ?? process.cwd();
   const config = configTrama(env);
   const grupos = typeof entrada.command === "string" ? comandos(entrada.command, contexto(cwd, env.HOME || env.USERPROFILE || homedir())) : [];
 

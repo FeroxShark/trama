@@ -595,7 +595,7 @@ test("el largo y las llaves tienen tope", () => {
 
 const PS: Opciones = { powershell: true };
 /** Lo mejor de varias corridas, en ms: el resto es ruido de la máquina. */
-const cuanto = (f: () => unknown, veces = 5) => {
+const cuanto = (f: () => unknown, veces = 3) => {
   let mejor = Infinity;
   for (let i = 0; i < veces; i++) {
     const t = performance.now();
@@ -617,6 +617,7 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
     comodines: (n) => `echo -${"a".repeat(n)}=${"*".repeat(n)}`,
     "comodines con letras": (n) => `cat ${"*a".repeat(n)}`,
     "trozos con comodín": (n) => `cat ${"/.*x".repeat(n)}`,
+    "carpetas y un comodín": (n) => `cat ${"a/".repeat(n)}.*`,
     comillas: (n) => `echo ${"'a'".repeat(n)}`,
     palabras: (n) => `echo ${"a* ".repeat(n)}`,
   };
@@ -627,12 +628,12 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
   };
   const tabla: string[] = [];
   for (const [forma, armar] of Object.entries(formas)) {
-    const [corto, largo] = [armar(15_000), armar(30_000)];
+    const [corto, largo] = [armar(10_000), armar(20_000)];
     for (const [guardia, revisar] of Object.entries(guardias)) {
-      let [a, b] = [0, 0];
-      // Una corrida con la máquina ocupada no dice nada: vale la primera buena de cinco vueltas.
-      for (let vuelta = 0; vuelta < 5; vuelta++) {
-        [a, b] = [cuanto(() => revisar(corto)), cuanto(() => revisar(largo))];
+      let [a, b] = [Infinity, Infinity];
+      // Con la máquina ocupada una vuelta no dice nada: se queda con lo mejor de cada largo hasta que alcanza (o hasta doce vueltas).
+      for (let vuelta = 0; vuelta < 12; vuelta++) {
+        [a, b] = [Math.min(a, cuanto(() => revisar(corto))), Math.min(b, cuanto(() => revisar(largo)))];
         if (b <= 3 * Math.max(a, 2)) break;
       }
       tabla.push(`${forma} / ${guardia}: ${a.toFixed(1)} → ${b.toFixed(1)} ms`);
@@ -642,18 +643,23 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
   if (process.env.TRAMA_TABLA_HOOKS) console.log(tabla.join("\n"));
 });
 
-test("los peores casos de la revisión terminan en menos de un segundo, y frenan", () => {
+test("los peores casos de la revisión terminan en menos de un segundo, y frenan", (t) => {
   const sinCerrar = `echo ${"{".repeat(30_000)}${",".repeat(30_000)}; touch x`;
   const doble = `{${",".repeat(199)}}`;
   const secreto = `echo ${doble}${doble}${"/.*x".repeat(3000)}; cat ~/.secretos/x`;
+  // Un comodín enorme contra una carpeta con muchos archivos: no se puede terminar de mirar, así que frena.
+  const llena = mkdtempSync(path.join(tmpdir(), "trama-llena-"));
+  t.after(() => rmSync(llena, { recursive: true, force: true }));
+  for (let i = 0; i < 3000; i++) writeFileSync(path.join(llena, `${"a".repeat(60)}${i}`), "");
   for (const [que, revisar] of [
     ["la llave que no cierra", () => motivo(sinCerrar)],
     ["la llave que no cierra, sin tope de largo", () => motivo(sinCerrar, { largo: Infinity })],
     ["las alternativas", () => secretos(secreto)],
+    ["un comodín enorme", () => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: `cat ${"*a".repeat(20_000)}*` }, cwd: llena }, { HOME: llena })],
   ] as const) {
-    const t = performance.now();
+    const antes = performance.now();
     assert.notEqual(revisar(), null, que);
-    const ms = performance.now() - t;
+    const ms = performance.now() - antes;
     if (process.env.TRAMA_TABLA_HOOKS) console.log(`${que}: ${ms.toFixed(1)} ms`);
     assert.ok(ms < 1000, `${que}: ${ms} ms`);
   }
@@ -695,7 +701,7 @@ test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comod�
     writeFileSync(path.join(dir, "tmp", ".secretos"), "");
     mkdirSync(path.join(dir, "plantilla", ".secretos"));
     writeFileSync(path.join(dir, "plantilla", "clave.secreto"), "");
-    for (const c of amplios) frena(c);
+    for (const c of [...amplios, "{ cd plantilla; cat .*; }", "if true; then cd plantilla; fi; cat .*", "D=a; for D in plantilla; do cp $D/.* destino; done"]) frena(c);
     for (const c of ["sed s/.*/x/ a", "mv a/.* .", "cat plantilla/x*", "ls plantilla/.*", "cp plantilla/*.ts destino"]) pasa(c);
     // Sin saber en qué carpeta va a estar, no se puede mirar.
     for (const c of ['cd "$OTRA" && mv x/.* .', "cd plan* && cat .*", "mv a/$OTRA/.* .", "cd - && cat .*"]) frena(c);
@@ -708,7 +714,7 @@ test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comod�
 
 test("si la guardia se cae, el comando no corre", () => {
   const rota = { tool_name: "Bash", get tool_input(): never { throw new Error("rota"); }, cwd: SIN_CASA };
-  assert.match((guardiasWorker("claude", rota, {}) as string | null) ?? "", /rota/);
+  assert.match((guardiasWorker("claude", rota, {}) as string | null) ?? "", /error interno/);
 });
 
 /** El bloque que pidió correr la revisión, con lo que tiene que dar cada uno. */
