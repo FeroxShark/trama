@@ -79,9 +79,15 @@ test("el turno rechazado dice qué quedó sin contestar, y sale de nuevo una sol
   assert.deepEqual(fines[1]!.turno, [aviso]);
   assert.deepEqual(lider.turnoDe(sid), [], "terminado el turno no queda nada");
   assert.equal(cierre.de(sid)?.vuelve, visto!.hasta);
-  assert.equal(reloj!.en, visto!.hasta! + MARGEN_RETOMAR_S);
-  assert.deepEqual(encolados, []);
+  // El reloj va de a tramos (una suspensión no lo atrasa): hasta la hora no sale nada.
+  const hora = visto!.hasta! + MARGEN_RETOMAR_S;
+  while (reloj!.en < hora) {
+    ahora = reloj!.en;
+    reloj!.fn();
+    assert.deepEqual(encolados, []);
+  }
   ahora = reloj!.en;
+  assert.equal(ahora, hora);
   reloj!.fn();
   assert.equal(encolados.length, 1);
   assert.ok(encolados[0]!.includes(aviso));
