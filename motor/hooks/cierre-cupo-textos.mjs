@@ -99,3 +99,26 @@ export function textoCierre({ rol, idioma, entrada, archivo = "", ahora }) {
   };
   return rol === "worker" ? t.worker(d) : t.lider(d);
 }
+
+/**
+ * La línea del modo de gasto para el líder (cierre-cupo.mjs). `modo`: `{ modo: "ahorrar" | "gastar", hasta: epoch s | null (sólo hoy), reinicio }`,
+ * o null: volvió a normal. Un `hasta` a medianoche es «hasta el día anterior inclusive».
+ */
+export function textoModoGasto({ modo, idioma }) {
+  const en = idiomaValido(idioma) === "en";
+  if (!modo) return en ? "[Trama] Spending mode: back to normal." : "[Trama] Modo de gasto: volvió a normal.";
+  const d = modo.hasta === null ? null : new Date(modo.hasta * 1000);
+  const entero = d && d.getHours() === 0 && d.getMinutes() === 0;
+  const u = entero ? new Date(d.getTime() - 60_000) : d;
+  const dia = u ? `${dos(u.getDate())}/${dos(u.getMonth() + 1)}${entero ? "" : ` ${dos(u.getHours())}:${dos(u.getMinutes())}`}` : "";
+  const cuando = en
+    ? !u ? "today only" : modo.reinicio ? `until the quota resets (${dia})` : `until ${dia}`
+    : !u ? "sólo por hoy" : modo.reinicio ? `hasta que se reinicie el cupo (${dia})` : `hasta el ${dia}`;
+  if (modo.modo === "ahorrar")
+    return en
+      ? `[Trama] Spending mode: SAVE, ${cuando}. \`pa\` already applies it (cheapest model and effort that will do, fewer workers at once): launch without -m or --effort, delegate only what is needed and keep it short.`
+      : `[Trama] Modo de gasto: AHORRO, ${cuando}. \`pa\` ya lo aplica solo (modelo y effort mínimos que alcanzan, menos workers a la vez): lanzá sin -m ni --effort, delegá sólo lo que haga falta y sé breve.`;
+  return en
+    ? `[Trama] Spending mode: SPEND, ${cuando}. \`pa\` already applies it (best models, more workers at once): launch without -m or --effort and split the useful work into more workers in parallel.`
+    : `[Trama] Modo de gasto: GASTAR, ${cuando}. \`pa\` ya lo aplica solo (los mejores modelos, más workers a la vez): lanzá sin -m ni --effort y repartí el trabajo útil en más workers en paralelo.`;
+}

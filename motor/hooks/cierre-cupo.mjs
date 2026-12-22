@@ -7,6 +7,8 @@
 //     `archivoRelevo` de los líderes de la app; en uno de terminal es el mismo lugar), mandá a cerrar a tus workers y avisá al dueño en UNA línea.
 // Después de la primera vez no vuelve a inyectar en esa ventana (marca en `$PA_STATE/cierre-cupo/visto/<session_id>/<ventana>-<desde>`): el dueño sigue
 // chateando normal. Barato: sin archivo de señal hace un `stat` y sale, sin leer stdin. Nunca bloquea (siempre sale con 0).
+// También le dice al líder el modo de gasto (`<estado de reparto>/plan.json`, app/electron/cli/modo-gasto.ts) en una línea: al arrancar, después de
+// compactar (hook-compactando.mjs borra la marca) y cuando cambia o vence. En modo normal, que es lo común, no dice ni escribe nada.
 // Textos (es/en) en cierre-cupo-textos.mjs, el mismo que usa el main de la app para los líderes que no corren hooks.
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -97,6 +99,48 @@ export async function decidir({ senal, sesion, evento, e = env, ahora = Math.flo
   };
 }
 
+/** El modo de gasto de `plan.json`: `{ modo, hasta (epoch s o null: hoy), reinicio }`, o null en normal o vencido. La misma regla que `planLeer`. */
+export function modoVigente(plan, ahora) {
+  const h = plan?.hoy;
+  if (!h || (h.modo !== "ahorrar" && h.modo !== "gastar")) return null;
+  if (h.hasta === undefined) {
+    const d = new Date(ahora * 1000);
+    const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return h.fecha === hoy ? { modo: h.modo, hasta: null, reinicio: false } : null;
+  }
+  const t = typeof h.hasta === "string" ? Date.parse(h.hasta) / 1000 : NaN;
+  return t > ahora ? { modo: h.modo, hasta: t, reinicio: !!h.reinicio } : null;
+}
+
+const marcasModo = (estado) => path.join(estado, "cierre-cupo", "modo");
+
+/** La línea del modo para este líder si todavía no la vio (o "" si no hay nada nuevo). La marca guarda lo último que se le dijo. */
+export async function lineaDeModo({ plan, sesion, e = env, ahora = Math.floor(Date.now() / 1000), estado = estadoPa(), idioma }) {
+  if (e.PA_WORKER === "1" || !SESION_OK.test(sesion || "")) return "";
+  const m = modoVigente(plan, ahora);
+  const dir = marcasModo(estado);
+  const marca = path.join(dir, sesion);
+  const clave = m ? `${m.modo} ${m.hasta ?? "hoy"}` : "";
+  let vista = "";
+  try {
+    vista = readFileSync(marca, "utf8").trim();
+  } catch {
+    /* a esta sesión no se le dijo nada */
+  }
+  if (clave === vista) return "";
+  try {
+    if (m) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(marca, `${clave}\n`);
+    } else rmSync(marca, { force: true });
+  } catch {
+    return ""; // sin dónde marcarlo saldría en cada herramienta
+  }
+  limpiarVistos(dir, ahora);
+  const { textoModoGasto } = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "cierre-cupo-textos.mjs")).href);
+  return textoModoGasto({ modo: m, idioma: idioma ?? idiomaDeLaApp() });
+}
+
 /** Las marcas de sesiones de hace más de dos semanas se borran (sólo cuando se escribe una nueva). */
 function limpiarVistos(dir, ahora) {
   try {
@@ -109,23 +153,35 @@ function limpiarVistos(dir, ahora) {
   }
 }
 
-function main() {
-  const archivo = path.join(estadoPa(), "cierre-cupo.json");
+const hay = (f) => {
   try {
-    statSync(archivo);
+    statSync(f);
+    return true;
   } catch {
-    return; // sin archivo no se cierra nada: lo más común, y cuesta un stat
+    return false;
   }
+};
+
+async function main() {
+  const estado = estadoPa();
+  const archivo = path.join(estado, "cierre-cupo.json");
+  const archivoPlan = path.join(env.REPARTO_STATE || path.join(estado, "reparto"), "plan.json");
+  const cierre = hay(archivo);
+  // Sin señal, sin plan y sin nadie a quien decirle que el modo terminó no hay nada que hacer: lo más común, y cuesta unos `stat`.
+  const modo = env.PA_WORKER !== "1" && (hay(archivoPlan) || hay(marcasModo(estado)));
+  if (!cierre && !modo) return;
   let doc = {};
   try {
     doc = JSON.parse(readFileSync(0, "utf8"));
   } catch {
     return;
   }
-  const senal = leerJson(archivo);
-  return decidir({ senal, sesion: doc.session_id, evento: doc.hook_event_name }).then((r) => {
-    if (r) process.stdout.write(JSON.stringify(r) + "\n");
-  });
+  const linea = modo ? await lineaDeModo({ plan: leerJson(archivoPlan), sesion: doc.session_id, estado }) : "";
+  const r = cierre ? await decidir({ senal: leerJson(archivo), sesion: doc.session_id, evento: doc.hook_event_name, estado }) : null;
+  const textos = [r?.hookSpecificOutput.additionalContext, linea].filter(Boolean);
+  if (!textos.length) return;
+  const hookEventName = doc.hook_event_name === "UserPromptSubmit" ? "UserPromptSubmit" : "PostToolUse";
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: textos.join("\n\n") } }) + "\n");
 }
 
 // Como programa corre; importado (los tests) no hace nada.

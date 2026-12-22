@@ -3558,7 +3558,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
         const [m, ef] = id(e);
         const cn = canonico(m, ef);
         const [n, ok] = rinde.get(`${tipo}\t${cn.modelo}\t${cn.effort}`) ?? [0, 0];
-        return !excluidoPor(m, cfg.excluir, fam) && !(n >= RINDE_MIN_N && (100 * ok) / n < RINDE_MIN_OK);
+        return !(n >= RINDE_MIN_N && (100 * ok) / n < RINDE_MIN_OK);
       };
       eModo = effortDeModo(cfg._modo, eTipo, disp.filter((e) => perm === null || perm.includes(e)), mapaEfx, calidadMejor, minimo, sirve);
     };
@@ -3613,6 +3613,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     // pesos corregidos. `costo_real` y `usd_por_exito` van en US$; los relativos a Opus ordenan.
     aplicarCostoCandidato(cand, costoDeCandidato(ctxCosto, tipo, cand, cfg));
     cand.clave = cand.grupo + suf(cuenta);
+    if (eModo !== eTipo && eCal === eModo) oculto(cand, "_effort_modo", eModo);
     let vents: Obj[];
     let topeH: number | null = null;
     if (sus === "claude") {
@@ -4192,6 +4193,15 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
         if (rindenBien.length) [pool, banda] = [[...pool, ...rindenBien], null];
       }
     }
+    if (cfg._modo === "gastar" && !cfg.tipos_poco_importantes.includes(tipo)) {
+      // gastar: los de mejor calidad que siguen en pie (hasta MARGEN del mejor) y lo medido que rinde tanto como ellos; entre ésos, el puntaje
+      // reparte entre suscripciones. Una calidad estimada o con mal historial no cuenta como la mejor.
+      const deFiar = vivos.filter((c) => !c.estimada && !c._mal_historial);
+      const tope = Math.max(...deFiar.map((c) => Number(c.calidad)));
+      const mejores = deFiar.filter((c) => Number(c.calidad) >= tope - MARGEN);
+      const okMejores = Math.max(RINDE_MIN_OK, ...mejores.map((c) => okMedido(c) ?? -1));
+      if (mejores.length) [pool, banda] = [[...mejores, ...vivos.filter((c) => !mejores.includes(c) && (okMedido(c) ?? -1) >= okMejores)], null];
+    }
   } else {
     pool = cands.filter((c) => !c.duro && c._fuera_medido !== true);
     todoLleno = true;
@@ -4244,6 +4254,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     gana = maxPor(pool.filter((c) => c.modelo === g0.modelo), (c) => [c.cupo_libre !== null ? c.cupo_libre : -1.0, !suf(get(c, "cuenta")), c.puntaje]);
   }
   let motivo = motivoDe(gana, pool, tipo, minimo, minimoFam, todoLleno, now, cands);
+  if (gana._effort_modo) motivo += cfg._modo === "ahorrar" ? ` Modo ahorro: con effort ${gana._effort_modo} ya alcanza para ${tipo}.` : ` Modo gastar: effort ${gana._effort_modo}, el que mejor mide.`;
   if (gana.nota_effort) motivo += ` Effort ${gana.effort || gana.modelo.split("-").pop()}: ${gana.nota_effort} (calidad ${fn(gana.calidad)}).`;
   if (relajado && gana.relajado && gana.duro_historial) motivo += ` No queda ningún otro modelo que sirva: entra ${gana.nombre} aunque ${gana._mal_historial ? "tiene mal" : "no tiene"} historial en ${tipo} (perfil ${cfg.perfil}).`;
   else if (relajado && gana.relajado) motivo += ` Ningún modelo llega a la calidad ${fn(minimo)} que pide ${tipo}: uso el mejor que hay (calidad ${fn(gana.calidad)}, ajustable con "calidad" en modelos.json).`;
@@ -4352,6 +4363,8 @@ function cambioPorRitmo(tipo: string, cfg: Obj, cupos: Obj, now: Date, gana: Obj
   const r0 = elegir(tipo, base, cupos, now, mismoProveedor, soloCuenta, true);
   if (!r0.modelo || (r0.modelo === gana.modelo && get(r0, "cuenta") === get(gana, "cuenta"))) return "";
   const antes = (r0.candidatos as Obj[]).find((c) => c.modelo === r0.modelo && get(c, "cuenta") === get(r0, "cuenta")) ?? {};
+  // el mismo modelo con otro effort (lo cambia el modo): eso ya lo dijo el motivo
+  if (gana._effort_modo && get(antes, "nombre") === gana.nombre && get(antes, "cuenta") === get(gana, "cuenta")) return "";
   const causas: string[] = [];
   const rtc = cands.find((c) => get(c, "proveedor") === "claude" && c.ritmo && !c.descartado_por)?.ritmo || cands.find((c) => get(c, "proveedor") === "claude" && c.ritmo)?.ritmo || null;
   if (plan.hoy) causas.push(plan.hasta ? `modo ${textoModo(plan, now)}` : `el plan dice ${plan.hoy === "gastar" ? "gastar" : "ahorrar"} hoy`);

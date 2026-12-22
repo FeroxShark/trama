@@ -25,6 +25,14 @@ function estadoHilos(e = env, plat = process.platform) {
     : path.posix.join(casa, ".local", "state", "hilos");
 }
 
+/** Estado de `pa` (la misma regla que `cierre-cupo.mjs`). */
+function estadoPa(e = env, plat = process.platform) {
+  if (e.PA_STATE) return e.PA_STATE;
+  const win = plat === "win32";
+  const casa = win ? e.USERPROFILE || e.HOME || homedir() : e.HOME || homedir();
+  return win ? path.win32.join(e.LOCALAPPDATA || path.win32.join(casa, "AppData", "Local"), "trama", "estado", "pa") : path.posix.join(casa, ".local", "state", "pa");
+}
+
 function leerStdin() {
   try {
     return readFileSync(0, "utf8");
@@ -54,6 +62,8 @@ function main() {
     closeSync(openSync(path.join(dir, id), "w"));
   } else if (accion === "termina") {
     rmSync(path.join(dir, id), { force: true });
+    // El resumen puede haber perdido la línea del modo de gasto: sin su marca, cierre-cupo.mjs se la vuelve a decir al líder.
+    if (env.PA_WORKER !== "1") rmSync(path.join(estadoPa(), "cierre-cupo", "modo", id), { force: true });
   }
 }
 
