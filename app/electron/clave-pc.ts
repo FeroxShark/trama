@@ -3,7 +3,9 @@
 // en el mismo pedido que hace la cosa: el celular nunca dice «ya confirmé».
 //
 // Cómo se comprueba, en este orden:
-//   1. `sudo -k -n -v`: si sale 0, esta máquina no pide contraseña y no hay nada que comprobar: desde el celular no se puede.
+//   1. `sudo -k -n -v`: si sale 0, esta máquina no pide contraseña y no hay nada que comprobar: desde el celular no se puede. Decide el
+//      código: el texto cambia entre sudo («a password is required») y sudo-rs («interactive authentication is required»), y sólo se lee
+//      para avisar antes de pedirla que este usuario no puede usar sudo. Un texto desconocido sigue: lo termina de decir el paso 3.
 //   2. `unix_chkpwd <usuario>`: el programa con que pam_unix mira la contraseña propia. Una mala termina acá.
 //   3. `sudo -k -S -v`: sólo con una que ya pasó el 2. Con `-k` no queda sudo abierto después.
 // El 2 está por pam_faillock (3 fallos = 10 min sin sudo y sin desbloquear la pantalla): `sudo -S` con una contraseña mala y el stdin
@@ -11,10 +13,12 @@
 // contenedor), así que dos errores desde el celular bloqueaban la cuenta. `unix_chkpwd` no anota ninguno. Sin él no se comprueba nada.
 //
 // Tope: `MAX_FALLOS` cada `VENTANA_MS`, en disco (reiniciar el motor no lo pone en cero) y anotado ANTES de comprobar; de a un intento.
+// El tiempo se cuenta desde que prendió la máquina (`relojReal`) y no con la hora: adelantarla o atrasarla no regala intentos ni deja el
+// tope trabado. Un fallo de antes de reiniciar la máquina cuenta como hecho al prenderla: no se sabe cuánto pasó, y así nunca vence antes.
 // La contraseña va sólo por stdin: nunca en argumentos, entorno, registros ni errores (los de acá son motivos fijos). No se guarda.
 // En Windows no hay con qué: `sin-sudo`. Lo prueba tests/clave-pc.test.ts, con un sudo y un unix_chkpwd de mentira.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +33,18 @@ export type ResultadoClave =
   | { ok: false; motivo: "tope"; minutos: number }
   | { ok: false; motivo: "en-curso" | "sin-clave" | "sin-sudo" | "fallo" };
 
+/** Un momento, sin la hora: qué encendido de la máquina es y cuánto llevaba prendida (cuenta también lo suspendida). */
+export type Instante = { arranque: string; ms: number };
+
+/** El de esta máquina. Cambiar la hora no lo mueve. */
+export function relojReal(): Instante {
+  let arranque = "?";
+  try {
+    arranque = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || "?";
+  } catch {}
+  return { arranque, ms: Math.floor(os.uptime() * 1000) };
+}
+
 export type DepClave = {
   /** Dónde se anotan los fallos. */
   archivo: string;
@@ -36,7 +52,8 @@ export type DepClave = {
   sudo: string | null;
   chkpwd: string | null;
   usuario: string;
-  ahora: () => number;
+  /** Sin esto, `relojReal`. */
+  reloj?: () => Instante;
   /** Lo que se espera a cada programa. */
   topeMs: number;
 };
@@ -49,8 +66,11 @@ export function programasDeClave(plat: NodeJS.Platform = process.platform): Pick
   return { sudo: primero(["/usr/bin/sudo", "/bin/sudo"]), chkpwd: primero(["/usr/bin/unix_chkpwd", "/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd"]) };
 }
 
+/** Lo que dice sudo cuando no es cuestión de contraseña: este usuario no puede, o sudo no puede correr acá. */
+const SIN_PERMISO = /may not run|not allowed|not in the sudoers|no new privileges|setuid root|owned by uid 0/i;
+
 /** Corre `bin` con `entrada` por stdin: su código (`null` si no arrancó o no terminó a tiempo). Su salida no sale de acá. */
-function correr(bin: string, args: string[], entrada: string, topeMs: number): Promise<{ codigo: number | null; pideClave: boolean }> {
+function correr(bin: string, args: string[], entrada: string, topeMs: number): Promise<{ codigo: number | null; sinPermiso: boolean }> {
   return new Promise((listo) => {
     let err = "";
     let hecho = false;
@@ -58,7 +78,7 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number): P
       if (hecho) return;
       hecho = true;
       clearTimeout(reloj);
-      listo({ codigo, pideClave: /password is required/i.test(err) });
+      listo({ codigo, sinPermiso: SIN_PERMISO.test(err) });
     };
     const p = spawn(bin, args, { windowsHide: true, stdio: ["pipe", "ignore", "pipe"], env: { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C" } });
     const reloj = setTimeout(() => (p.kill("SIGKILL"), fin(null)), topeMs);
@@ -72,34 +92,42 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number): P
 
 export function crearClavePc(d: DepClave) {
   let ocupado = false;
+  const reloj = d.reloj ?? relojReal;
 
-  /** Los fallos que todavía cuentan. Un archivo ilegible cuenta como el tope: no se sabe cuántos hubo. */
+  /** Los fallos que todavía cuentan, en ms de este encendido. Un archivo ilegible cuenta como el tope: no se sabe cuántos hubo. */
   async function fallos(): Promise<number[]> {
-    const ahora = d.ahora();
+    const { arranque, ms } = reloj();
     let t: string;
     try {
       t = await readFile(d.archivo, "utf8");
     } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : Array(MAX_FALLOS).fill(ahora);
+      return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : Array(MAX_FALLOS).fill(ms);
     }
+    let guardados: number[];
+    let bien = false;
     try {
-      const j = JSON.parse(t) as { version?: unknown; fallos?: unknown };
-      if (j?.version !== 1 || !Array.isArray(j.fallos) || !j.fallos.every((x) => typeof x === "number" && Number.isFinite(x))) throw new Error("forma");
-      // Una hora del futuro (cambió el reloj) vale como recién: ni se olvida ni bloquea de más.
-      return (j.fallos as number[]).map((x) => Math.min(x, ahora)).filter((x) => ahora - x < VENTANA_MS);
+      const j = JSON.parse(t) as { version?: unknown; arranque?: unknown; fallos?: unknown };
+      if (!Array.isArray(j?.fallos) || !j.fallos.every((x) => typeof x === "number" && Number.isFinite(x))) throw new Error("forma");
+      const lista = j.fallos as number[];
+      if (j.version === 2 && typeof j.arranque === "string") {
+        bien = j.arranque === arranque && lista.every((x) => x <= ms);
+        guardados = j.arranque === arranque ? lista.map((x) => Math.min(x, ms)) : lista.map(() => 0);
+      } else if (j.version === 1) guardados = lista.map(() => ms); // con la hora del sistema: no se sabe cuánto pasó
+      else throw new Error("version");
     } catch {
-      const llenos = Array(MAX_FALLOS).fill(ahora);
-      await anotar(llenos).catch(() => {});
-      return llenos;
+      guardados = Array(MAX_FALLOS).fill(ms);
     }
+    // Lo que hubo que corregir se guarda ya: corregido sólo al leer, un momento futuro sería «recién» en cada lectura y no vencería nunca.
+    if (!bien) await anotar(guardados).catch(() => {});
+    return guardados.filter((x) => ms - x < VENTANA_MS);
   }
   async function anotar(lista: number[]): Promise<void> {
     await mkdir(path.dirname(d.archivo), { recursive: true });
     const tmp = `${d.archivo}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ version: 1, fallos: lista }) + "\n", { mode: 0o600 });
+    await writeFile(tmp, JSON.stringify({ version: 2, arranque: reloj().arranque, fallos: lista }) + "\n", { mode: 0o600 });
     await rename(tmp, d.archivo);
   }
-  const faltan = (lista: number[]) => Math.max(1, Math.ceil((Math.min(...lista) + VENTANA_MS - d.ahora()) / 60_000));
+  const faltan = (lista: number[]) => Math.max(1, Math.ceil((Math.min(...lista) + VENTANA_MS - reloj().ms) / 60_000));
 
   /** ¿Se puede comprobar una contraseña acá? `null` si sí. No gasta intentos ni manda ninguna. */
   async function impedimento(): Promise<Exclude<ResultadoClave, { ok: true }> | null> {
@@ -108,7 +136,7 @@ export function crearClavePc(d: DepClave) {
     if (lista.length >= MAX_FALLOS) return { ok: false, motivo: "tope", minutos: faltan(lista) };
     const r = await correr(d.sudo, ["-k", "-n", "-v"], "", d.topeMs);
     if (r.codigo === 0) return { ok: false, motivo: "sin-clave" };
-    return r.codigo !== null && r.pideClave ? null : { ok: false, motivo: "sin-sudo" };
+    return r.codigo !== null && !r.sinPermiso ? null : { ok: false, motivo: "sin-sudo" };
   }
 
   async function intentar(clave: string): Promise<ResultadoClave> {
@@ -118,14 +146,14 @@ export function crearClavePc(d: DepClave) {
     const mala = !clave || clave.length > 400 || /[\n\r\0]/.test(clave);
     const antes = await fallos();
     // Se anota antes de probar: si el motor se cae en el medio, ese intento cuenta.
-    await anotar([...antes, d.ahora()]);
+    await anotar([...antes, reloj().ms]);
     const chk = mala ? { codigo: 7 } : await correr(d.chkpwd!, [d.usuario, "nonull"], `${clave}\0`, d.topeMs);
     if (chk.codigo === 7) {
-      const ahora = [...antes, d.ahora()];
+      const ahora = [...antes, reloj().ms];
       await anotar(ahora);
       return { ok: false, motivo: "mal", quedan: Math.max(0, MAX_FALLOS - ahora.length), minutos: faltan(ahora) };
     }
-    const sudo = chk.codigo === 0 ? await correr(d.sudo!, ["-k", "-S", "-p", "", "-v"], `${clave}\n`, d.topeMs) : null;
+    const sudo = chk.codigo === 0 ? await correr(d.sudo!, ["-k", "-S", "-v"], `${clave}\n`, d.topeMs) : null;
     // La contraseña era buena, o el programa no pudo decir nada: no fue un fallo de la persona.
     await anotar(antes);
     if (sudo?.codigo === 0) return { ok: true };
@@ -153,4 +181,4 @@ export type ClavePc = ReturnType<typeof crearClavePc>;
 
 /** La de esta máquina. */
 export const clavePcReal = (estado: string): ClavePc =>
-  crearClavePc({ archivo: path.join(estado, "clave-celular.json"), ...programasDeClave(), usuario: os.userInfo().username, ahora: Date.now, topeMs: 20_000 });
+  crearClavePc({ archivo: path.join(estado, "clave-celular.json"), ...programasDeClave(), usuario: os.userInfo().username, topeMs: 20_000 });
