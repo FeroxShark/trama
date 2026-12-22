@@ -282,7 +282,7 @@ test("encargar_orquestador: llama al motor con el encargo completo y valida proy
     proyecto: "demo", objetivo: "dejar lista la migración", restricciones: ["no tocar main", "  ", "  sin push  "], verificacion: "npm test", id: "20261120-101010-7", decision: "sí, adelante",
   } } }, d, { PA_JEFE_ID: SID })) as any;
   assert.equal(r.result.isError, undefined, r.result.content[0].text);
-  assert.equal(r.result.content[0].text, "encargo orq-1 encolado");
+  assert.equal(r.result.content[0].text, "Encargo 20261120-101010-7: encargo orq-1 encolado");
   assert.equal(pedidos.length, 1);
   assert.equal(pedidos[0]!.canal, "orquestador:encargar");
   const { clave, ...encargo } = pedidos[0]!.args[0] as Record<string, unknown>;
@@ -301,6 +301,17 @@ test("encargar_orquestador: llama al motor con el encargo completo y valida proy
     assert.match(e.result.content[0].text, re);
   }
   assert.equal(pedidos.length, 1, "los errores no llegan al motor");
+});
+
+test("encargar_orquestador: devuelve siempre el id de lo que creó, conteste lo que conteste el motor", async () => {
+  for (const contesta of [undefined, null, { ok: true }, { estado: "listo", workers: ["w1"] }, { id: "orq-del-motor", estado: "listo" }]) {
+    let clave = "";
+    const d = { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async (_c: string, args: unknown[]) => ((clave = (args[0] as { clave: string }).clave), contesta) };
+    const r = (await atender({ id: 1, method: "tools/call", params: { name: "encargar_orquestador", arguments: { proyecto: "demo", objetivo: "x" } } }, d, {})) as any;
+    const dicho = JSON.parse(r.result.content[0].text);
+    assert.equal(dicho.id, (contesta as { id?: string } | null | undefined)?.id ?? clave, JSON.stringify(contesta));
+    if (contesta && "workers" in contesta) assert.deepEqual(dicho.workers, ["w1"], "lo demás sigue igual");
+  }
 });
 
 test("estado_workers y buscar_hilos: JSON sin sangría y tope total; al cortar dice cuántas filas quedaron afuera (CTX-7)", () => {

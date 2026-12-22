@@ -56,7 +56,8 @@ const REGLAS: [string, RegExp][] = [
   ["frontend", palabra("pantallas?|botones|bot[oó]n|interfaz|css|estilos?|panel(?:es)?|men[uú]s?|modal(?:es)?|layout|frontend|buttons?|screens?|tooltip")],
   ["mecanico", palabra("renombr\\p{L}+|rename|typos?|formate\\p{L}+|reemplaz\\p{L}+ (?:todos?|todas?|cada)|replace (?:all|every)|bump|sub[ií] la versi[oó]n|actualiz[aá] (?:la|las) (?:versi[oó]n|dependencias?)|orden[aá] (?:los )?imports")],
   ["lectura", palabra("audit[aá]|auditor[ií]a|revis[aá]|investig[aá]|analiz[aá]|explic[aá](?:me)?|resum[ií](?:me)?|list(?:á|ame)|cont(?:á|ame)|busc[aá]|le[eé]|review|investigate|analy[sz]e|explain|summari[sz]e")],
-  ["codigo-acotado", palabra("arregl[aá]r?|correg[ií]r?|fix|agreg[aá]r?|sum[aá]r?|a[ñn]ad[ií]r?|cre[aá]r?|escrib[ií]r?|hac[eé]r?|implement\\p{L}*|cambi[aá]r?|sac[aá]r?|borr[aá]r?|pon[eé]r?|mov[eé]r?|que \\p{L}+|test(?:s|ea|e[aá])?|funci[oó]n|script|add|create|write|make|change|remove|update|build|actualiz[aá]r?|migr[aá]r?|refactor\\p{L}*")],
+  // «haceme», «arreglalo», «ponele», «borrámelo»: el verbo con el pronombre pegado, con tilde o sin ella
+  ["codigo-acotado", palabra("(?:arregl[aá]r?|correg[ií]r?|agreg[aá]r?|sum[aá]r?|a[ñn]ad[ií]r?|cre[aá]r?|escrib[ií]r?|hac[eé]r?|cambi[aá]r?|sac[aá]r?|borr[aá]r?|pon[eé]r?|mov[eé]r?|actualiz[aá]r?|migr[aá]r?)(?:me|te|se|nos)?(?:l[aeo]s?)?|fix|implement\\p{L}*|que \\p{L}+|test(?:s|ea|e[aá])?|funci[oó]n|script|add|create|write|make|change|remove|update|build|refactor\\p{L}*")],
 ];
 const EXT_FRENTE = /\.(tsx|jsx|css|scss|qml|vue|svelte|html)$/i;
 

@@ -12,7 +12,10 @@ const HEADER =
 const COLS = HEADER.split("\t");
 const HEADER_VIEJO = COLS.slice(0, 13).join("\t");
 
-const hace = (horas: number) => new Date(Date.now() - horas * 3600_000);
+// Una sola hora para todos los datos y los dos lados (y un minuto atrás, así ningún borde de 48 h o 7 días cae en el segundo en que corre):
+// con `Date.now()` en cada dato, un cruce de segundo dejaba «arrancó después de integrarse» en un lado y no en el otro (tablero #3101).
+const AHORA = Date.now() - 60_000;
+const hace = (horas: number) => new Date(AHORA - horas * 3600_000);
 const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "+00:00");
 const epoch = (d: Date) => Math.floor(d.getTime() / 1000);
 /** Una fila de medicion.tsv por nombre de columna (lo que falta queda vacío). */

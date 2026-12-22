@@ -38,6 +38,7 @@ import {
   slugDe,
   transcurrido,
   workersSueltos,
+  filaIntegrada,
 } from "./corridas.ts";
 import { cargaAlcanza } from "./carga.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
@@ -400,10 +401,15 @@ export async function cmdEstado(pa: Pa): Promise<void> {
         continue;
       }
       const lineas = t.split("\n");
-      if (!lineas.includes("verificado=0")) continue;
+      const id = n.slice(0, -".hilo".length);
+      const rojo = lineas.includes("verificacion=rojo") && !filaIntegrada(state, id);
+      if (!rojo && !lineas.includes("verificado=0")) continue;
       if (lineas.some((l) => /^archivado=./.test(l))) continue;
       if (sv++ >= 15) continue;
-      const id = n.slice(0, -".hilo".length);
+      if (rojo) {
+        io.out(`EN ROJO       ${pad(slug, 17)} (id: ${id}, pa repitió su verificación y falla; pa ${slug} --seguir --id ${id} "arreglá lo que falla")\n`);
+        continue;
+      }
       io.out(`SIN VERIFICAR ${pad(slug, 17)} (id: ${id}, el RESULTADO no trae VERIFICACION; pa ${slug} --seguir --id ${id} "corré la verificación y pegá la salida")\n`);
     }
   }

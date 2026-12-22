@@ -274,9 +274,10 @@ const sinPedido = (t: string) => t.split("\n").filter((l) => !/^(tarea|modelo|ef
 
 /**
  * `.hilo`: `espera=` son los segundos de cola de la corrida (un cruce de segundo, 0 o 1, según la carga): se marca fijo. `autocompact=` es un
- * campo que sólo escribe el TS (el bash está congelado): el anillo y el panel de contexto lo leen (CTX-43); no se compara.
+ * campo que sólo escribe el TS (el bash está congelado): el anillo y el panel de contexto lo leen (CTX-43); no se compara. Tampoco
+ * `verificacion=` (cómo salió el chequeo repetido).
  */
-const sinEspera = (hilo: string) => hilo.replace(/^espera=\d+$/m, "espera=<N>").replace(/^autocompact=.*\n/m, "");
+const sinEspera = (hilo: string) => hilo.replace(/^espera=\d+$/m, "espera=<N>").replace(/^(?:autocompact|verificacion)=.*\n/gm, "");
 
 /** Lo que quedó en la casa del `pa` (estado + proyectos), normalizado. Lo usan también lanzar.test.ts (lado B) para que A y B pasen por lo mismo. */
 export function recolectarEstado(dir: string, ignorar: RegExp[], r: Raices): Record<string, string> {

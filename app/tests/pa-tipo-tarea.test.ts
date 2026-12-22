@@ -32,6 +32,11 @@ test("deduce el tipo en español e inglés, y no inventa", () => {
     ["add a retry to the client", "codigo-acotado"],
     ["Objetivo: sumar el aviso.\nArchivos: src/A.tsx src/a.css", "frontend"],
     ["explicame cómo arranca el servicio", "lectura"],
+    ["haceme lo de ayer", "codigo-acotado"],
+    ["Haceme un botón para cerrar", "frontend"],
+    ["arreglalo", "codigo-acotado"],
+    ["eso quedó mal, arreglámelo", "codigo-acotado"],
+    ["lo de ayer: ponele el nombre viejo", "codigo-acotado"],
   ] as const)
     assert.equal(deducirTipo(t)?.tipo, tipo, t);
   assert.equal(deducirTipo("lo de ayer"), null);

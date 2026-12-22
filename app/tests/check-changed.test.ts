@@ -60,6 +60,8 @@ test("un cambio que no toca nada del grafo no elige pruebas", () => {
 test("la paridad sale de la herramienta del motor que cambió", () => {
   assert.deepEqual(elegir(["motor/bin/pa"], grafo).paridad, ["motores", "pa", "pa-async", "pa-cli"]);
   assert.deepEqual(elegir(["motor/bin/tablero"], grafo).paridad, ["tablero"]);
+  const lanzador = elegir(["motor/bin/trama-motor"], grafo);
+  assert.deepEqual([lanzador.paridad, lanzador.sinTabla], [null, []], "trama-motor está en la tabla y no corre paridad");
   assert.deepEqual(elegir(["motor/hooks/latido.mjs"], grafo).paridad, ["latido"]);
   assert.deepEqual(elegir(["app/electron/cli/workers-formato.ts"], grafo).paridad, ["workers"]);
 });

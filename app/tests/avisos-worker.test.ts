@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avisoDeRemoto, avisoDeTexto, COLGADO_MS, compactarResultado, TOPE_RESUMEN, crearAvisosWorker, esAvisoTrama, esDeCupo, motivoDe, proveedorDe, tareaCorta, textoParaLider, vuelveDe, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
+import { avisoDeRemoto, avisoDeTexto, COLGADO_MS, compactarResultado, TOPE_RESUMEN, crearAvisosWorker, esAvisoTrama, esDeCupo, motivoDe, proveedorDe, resultadoEnAviso, tareaCorta, textoParaLider, vuelveDe, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
 
 const fila = (id: string, estado: string, extra: Partial<FilaWorker> = {}): FilaWorker => ({ id, proyecto: "trama", estado, tarea: `Objetivo: tarea de ${id}`, modelo: "claude-a", jefe_id: "jefe-1", jefe: "ana", ...extra });
 
@@ -328,6 +328,24 @@ test("compactarResultado: nunca pasa de 1500 caracteres, corta con «…» y lo 
   assert.ok(r.texto.length <= TOPE_RESUMEN, `${r.texto.length}`);
   assert.equal(r.texto.split("\n").length, 4);
   assert.ok(r.texto.split("\n").every((l) => l.endsWith("…")));
+});
+
+test("compactarResultado: con el chequeo en rojo lo dice primero, antes que la integración y que la FALTA, sin pasarse del tope", () => {
+  const rojo = "verificado por pa: FALLA rc 1 (x) · se lo devolví una vez y sigue en rojo · no coincide con VERIFICACION\n    │ ✖ suma\n    │ 1 fail";
+  const r = compactarResultado(`RESULTADO: todo listo.\n${rojo}\nVERIFICACION: npm test\nok 3\nDECISION: nada\nSIGUE: nada`);
+  const l = r.texto.split("\n");
+  assert.equal(l[0], `EN ROJO, ${rojo.replace(/\n {4}/g, " ")}`);
+  assert.equal(l[1], "RESULTADO: todo listo.");
+  assert.doesNotMatch(l.slice(1).join("\n"), /verificado por pa/);
+  const aviso = textoParaLider({ clave: "a:fin", tipo: "fin", id: "20261222-000000-1", proyecto: "demo", tarea: "t", modelo: "", jefe_id: null, jefe: null, motivo: "", ts: 0, integracion: "integrada sola", ...resultadoEnAviso(`RESULTADO: listo.\n${rojo}\nDECISION: nada`) } as AvisoWorker);
+  assert.match(aviso.split("\n")[1]!, /^ +EN ROJO, verificado por pa: FALLA rc 1/);
+  assert.match(aviso.split("\n")[2]!, /Integración: integrada sola/);
+  const largo = "palabra ".repeat(400);
+  for (const extra of ["", `\nHALLAZGO: ${largo}\nFALTA: ${largo}`]) {
+    const t = compactarResultado(`RESULTADO: ${largo}\nverificado por pa: FALLA rc 1 · ${largo}\nVERIFICACION: ${largo}\nDECISION: ${largo}\nSIGUE: ${largo}${extra}`);
+    assert.ok(t.texto.startsWith("EN ROJO, ") && t.recortado && t.texto.length <= TOPE_RESUMEN, `pesa ${t.texto.length}`);
+  }
+  assert.ok(!compactarResultado("RESULTADO: ok\nverificado por pa: no lo pude repetir (falta un programa)\nDECISION: nada").texto.includes("EN ROJO"));
 });
 
 test("compactarResultado: con FALTA arranca con «Frenó: le faltó información», FALTA primero y HALLAZGO después", () => {

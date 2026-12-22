@@ -50,6 +50,7 @@ const PARIDAD = [
   [/^motor\/bin\/workers$/, ["workers"]],
   [/^motor\/bin\/proyecto-ruta$/, ["proyecto-ruta"]],
   [/^motor\/bin\/pantalla$/, []], // sin original en bash que comparar: es sólo el lanzador de cli/pantalla.ts
+  [/^motor\/bin\/trama-motor$/, []], // el lanzador del motor: tampoco tiene un original que comparar
   [/^motor\/hooks\/latido\.(sh|mjs)$/, ["latido"]],
   [/^motor\/hooks\/destructive-guard\.(sh|mjs)$/, ["destructive-guard"]],
   [/^motor\/hooks\/statusline-espejo\.(sh|mjs)$/, ["statusline-espejo"]],

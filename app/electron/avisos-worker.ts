@@ -493,18 +493,29 @@ const PARTES_RESUMEN: readonly (readonly [string, number])[] = [["RESULTADO", 60
 const PARTES_CON_AVISOS: readonly (readonly [string, number])[] = [["FALTA", 290], ["HALLAZGO", 230], ["RESULTADO", 450], ["VERIFICACION", 200], ["DECISION", 180], ["SIGUE", 110]];
 /** La primera línea del resumen cuando el worker frenó por falta de información. */
 export const FRENO_FALTA = "Frenó: le faltó información.";
+/** Cómo empieza el resumen de un worker que dio por terminado algo con el chequeo en rojo (lo repitió `pa`: electron/cli/pa/verificar.ts). */
+export const EN_ROJO = "EN ROJO, ";
+/** El renglón que `pa` agrega al RESULTADO cuando el chequeo falla de verdad, con la cola de su salida. */
+const RENGLON_ROJO = /^(verificado por pa: FALLA [^\n]*)((?:\n {4}│ [^\n]*)*)\n?/m;
+/** Lo que ocupa ese renglón en el resumen, y de qué partes sale (la suma sigue dentro de `TOPE_RESUMEN`). */
+const TOPE_ROJO = 240;
+const LUGAR_ROJO: Readonly<Record<string, number>> = { RESULTADO: 141, VERIFICACION: 100 };
 /** Cualquier encabezado del bloque del worker (`RESULTADO:`, `ARCHIVOS:`, `FRENÓ:`…): corta la parte anterior. */
 const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA|MOTIVO|CONTEXTO|OPCI[OÓ]N|DEFECTO)\**:\**[ \t]*/;
 
 /**
  * El bloque que dejó un worker (`result` de su `.json`) en poco: RESULTADO, VERIFICACION, DECISION y SIGUE, cada uno con su tope
  * (juntos, `TOPE_RESUMEN`); lo que se pasa se corta con «…» y `recortado` lo dice. Sin bloque RESULTADO: vacío. Si trae FALTA o
- * HALLAZGO (no «nada»), van primero (FALTA antes), y con FALTA el resumen arranca con `FRENO_FALTA`.
+ * HALLAZGO (no «nada»), van primero (FALTA antes), y con FALTA el resumen arranca con `FRENO_FALTA`. Si `pa` repitió el chequeo y dio
+ * rojo, eso va antes que todo (`EN_ROJO`).
  */
 export function compactarResultado(result: string): { texto: string; recortado: boolean } {
   const partes = new Map<string, string[]>();
   let actual: string[] | null = null;
-  for (let linea of result.replace(/\x1b\[[0-9;]*m/g, "").split("\n")) {
+  let limpio = result.replace(/\x1b\[[0-9;]*m/g, "");
+  const rojo = RENGLON_ROJO.exec(limpio);
+  if (rojo) limpio = limpio.slice(0, rojo.index) + limpio.slice(rojo.index + rojo[0].length);
+  for (let linea of limpio.split("\n")) {
     const m = linea.match(ENCABEZADO);
     if (m) {
       const nombre = m[1].replace("Ó", "O");
@@ -524,11 +535,17 @@ export function compactarResultado(result: string): { texto: string; recortado: 
   const conAvisos = falta || vale("HALLAZGO");
   let recortado = false;
   const lineas: string[] = falta ? [FRENO_FALTA] : [];
+  if (rojo) {
+    const cola = rojo[2]!.split("\n").map((l) => l.replace(/^ {4}│ /, "").trim()).filter(Boolean);
+    const dicho = EN_ROJO + [rojo[1]!, ...cola].join(" │ ");
+    if (dicho.length > TOPE_ROJO) recortado = true;
+    lineas.unshift(dicho.length > TOPE_ROJO ? dicho.slice(0, TOPE_ROJO - 1).trimEnd() + "…" : dicho);
+  }
   for (const [nombre, tope] of conAvisos ? PARTES_CON_AVISOS : PARTES_RESUMEN) {
     const cuerpo = cuerpoDe(nombre);
     if (!cuerpo || ((nombre === "SIGUE" || nombre === "FALTA" || nombre === "HALLAZGO") && !vale(nombre))) continue;
     const encabezado = `${nombre}: `;
-    const lugar = tope - encabezado.length;
+    const lugar = tope - encabezado.length - (rojo ? (LUGAR_ROJO[nombre] ?? 0) : 0);
     if (cuerpo.length > lugar) recortado = true;
     lineas.push(encabezado + (cuerpo.length > lugar ? cuerpo.slice(0, lugar - 1).trimEnd() + "…" : cuerpo));
   }
@@ -588,8 +605,10 @@ const seguirEnRemoto = (a: Pick<AvisoWorker, "id" | "proyecto" | "maquina">) =>
 /** Las líneas de más de un aviso `fin` con resultado: su integración y su resultado compacto, con sangría (así no se confunden con la línea del worker). */
 function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): string[] {
   const extra: string[] = [];
+  const resumen = a.resumen ? a.resumen.split("\n") : [];
+  if (resumen[0]?.startsWith(EN_ROJO)) extra.push(resumen.shift()!); // lo primero que lee el líder, antes que «integrada sola»
   if (a.integracion) extra.push(`Integración: ${a.integracion}`);
-  if (a.resumen) extra.push(...a.resumen.split("\n"));
+  extra.push(...resumen);
   // De otra máquina no hay nada acá para revisar: sin resumen, se dice igual de dónde leerlo.
   if (a.tipo === "fin" && a.maquina && !a.resumen) extra.push(`(sin bloque RESULTADO; lo que dejó: ${resultadoEntero(a)})`);
   if (a.resumen && a.recortado) extra.push(`(recortado; entero: ${resultadoEntero(a)})`);

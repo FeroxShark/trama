@@ -49,6 +49,7 @@ import { Modelos } from "./modelos.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
+import { conDevolucion } from "./devolver.ts";
 import { cuentaEnvDe, ejecutarOtro, esMotorOtro, juegoEnCurso, localesDe } from "./otros-motores.ts";
 
 
@@ -733,7 +734,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       return Promise.resolve(75);
     };
     // pa --parar / --matar: en Windows por el canal de control del lock; en Linux, SIGTERM
-    const rc = await lanzarClaude(paRun, c, { ...o, ganchos: g, senal: o.senal ?? parar.signal, ejecutar: conCompuerta });
+    const rc = await lanzarClaude(paRun, c, { ...o, ganchos: g, senal: o.senal ?? parar.signal, ejecutar: conDevolucion(conCompuerta) });
     return rc;
   } finally {
     await adm.soltarTodo();

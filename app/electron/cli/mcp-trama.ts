@@ -331,7 +331,7 @@ export const HERRAMIENTAS = [
   {
     name: "encargar_orquestador",
     description:
-      "Delega una tarea acotada al orquestador potente configurado en Trama (revisión previa antes de lanzar workers). Con `id` y `decision`, retoma un orquestador que frenó en estado consulta. Suele tardar más que la espera de la herramienta: la misma llamada otra vez no crea otro encargo, devuelve cómo va el mismo. Necesita Trama abierta.",
+      "Delega una tarea acotada al orquestador potente configurado en Trama (revisión previa antes de lanzar workers). Con `id` y `decision`, retoma un orquestador que frenó en estado consulta. Suele tardar más que la espera de la herramienta: la misma llamada otra vez no crea otro encargo, devuelve cómo va el mismo. Devuelve el `id` del encargo. Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
@@ -748,8 +748,10 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
       corte: `el encargo puede haber quedado creado con el id ${id || u.clave} y seguir trabajando`,
       respondida: (x) => !cancelada() && !sigue(x),
     });
-    const dicho = typeof r === "string" ? r : JSON.stringify(r ?? { ok: true });
-    return sigue(r) ? `El encargo ${String((r as J).id)} ya estaba creado y sigue trabajando; no creé otro. Repetí esta misma llamada más tarde para ver cómo quedó.\n${dicho}` : dicho;
+    // El id va siempre, y adelante: sin él el líder no puede retomarlo ni saber cuál es.
+    const creado = texto((r as J | null)?.id) || id || u.clave;
+    const dicho = typeof r === "string" ? `Encargo ${creado}: ${r}` : JSON.stringify({ id: creado, ...((r as J | null) ?? { ok: true }) });
+    return sigue(r) ? `El encargo ${creado} ya estaba creado y sigue trabajando; no creé otro. Repetí esta misma llamada más tarde para ver cómo quedó.\n${dicho}` : dicho;
   }
   return falla(`herramienta desconocida: ${nombre}`);
 }
