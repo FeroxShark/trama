@@ -4,14 +4,12 @@
 // al recargar, que la búsqueda de Chromium la encuentre y la abra, que se maneje con el teclado y que Copiar copie todo.
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-respuesta-larga.mjs     (unos 15 s)
 //   FOTOS=<carpeta>   además deja capturas
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
-// Sin DISPLAY ni WAYLAND_DISPLAY (una máquina sin xvfb) la app va sin pantalla, como scripts/prueba-reposo.mjs.
-const SIN_PANTALLA = process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"];
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 if (fotos) mkdirSync(fotos, { recursive: true });
 
@@ -49,7 +47,7 @@ async function abrir() {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-larga-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
   const inspector = puerto + 1000;
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [`--inspect=127.0.0.1:${inspector}`, raiz, `--remote-debugging-port=${puerto}`, ...SIN_PANTALLA], {
+  const app = lanzarElectron([`--inspect=127.0.0.1:${inspector}`, raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "90",
