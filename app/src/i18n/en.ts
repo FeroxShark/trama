@@ -740,6 +740,7 @@ export const en = {
   "main.mcpLiderDesconocido": "No leader with that session: {v}",
   "main.mcpLiderCelular": "the leader {v} is followed from your phone: a message can't be sent to it from Trama",
   "main.sesionRara": "Invalid session: {v}",
+  "main.limpioFondo": "This chat has a background task or subagent running, and it can only report back here. Try again when it finishes",
   "main.traspasoVacio": "Nothing has been said yet to summarize: this conversation's transcript is missing or empty",
   "main.revisionSinPlan": "There is no pending plan to review: the leader is no longer waiting for it",
   "main.revisionPlanLargo": "The plan is too long to review",

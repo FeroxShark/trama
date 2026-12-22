@@ -40,6 +40,10 @@ import { actualizarAgy, alCambiarAvisoAgy, descartarAgy, leerAvisoAgy } from "./
 import { actualizarCodex, alCambiarAvisoCodex, descartarCodex, leerAvisoCodex } from "./actualizacion-codex.js";
 import { alCambiarActualizacionTrama, alCambiarAvisoTrama, armarActualizacionTrama, buscarTrama, cancelarEsperaTrama, descartarTrama, estadoActualizacionTrama, leerAvisoTrama, limpiarTrama, ocupacionTrama, pedirTrama, retomarTrama, type Ocupacion } from "./actualizacion-trama.js";
 import { crearCompactando } from "./compactando.js";
+import { crearCompactaQuieto } from "./compacta-quieto.ts";
+import { anotarSigue, jefeVigente, leerSigue, quitarSigue } from "./jefe-vigente.ts";
+import { textoLimpio, type WorkerLimpio } from "./chat-limpio.ts";
+import { tokensDeUso } from "./uso-contexto.ts";
 import { crearSubagentes } from "./subagentes.js";
 import { crearConsumo, TRANSCRIPTS } from "./consumo.ts";
 import { crearPasos } from "./pasos-worker.ts";
@@ -75,7 +79,7 @@ import { crearCierreCupo } from "./cierre-cupo-disco.ts";
 import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
 import { crearCierreChats, type Deps as DepsCierreChats } from "./cierre-chats.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
-import { asesorDeOrquestador, autocompactLiderGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
+import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -87,15 +91,15 @@ import { conLider } from "./cola-pa.js";
 import { alLeerHilos, anotarFrenados, nombrePa, cerrar, conversacion, ESTADO, escribirAtomico, hilosGuardados, leerHilos, leyendoHilos, mirarEventos, PA_STATE, parar, releerHilos, type Cerrable } from "./pa.js";
 import { esperandoWorkers, lideresConWorkers, workersEsperados, workersVivosDe } from "./relanzar.js";
 import * as lider from "./lider.js";
-import { nombreDueno } from "./dueno.ts";
+import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
 import { crearCola, dichosDe, entroEn } from "./cola.js";
 import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
 import { crearEspera } from "./espera.js";
-import { crearSinContestar, enviarAlPanel, mirarLider, origenDe, type Fuentes } from "./sin-contestar.ts";
-import { crearAvisosWorker, REVISAR_MS } from "./avisos-worker.js";
+import { crearSinContestar, enviarAlPanel, fondoAbierto, mirarLider, pideRespuesta, origenDe, type Fuentes } from "./sin-contestar.ts";
+import { crearAvisosWorker, REVISAR_MS, tareaCorta, vivo } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
 import { guardarResultadoRemoto, procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
@@ -534,6 +538,77 @@ const sinContestar = crearSinContestar({
   guardar: (json) => void escribirAtomico(ARCHIVO_SIN_CONTESTAR, json).catch(silencio("sin-contestar")),
   log: (linea) => log.escribir("aviso", "sin-contestar", linea),
 });
+/** Los que se están compactando quietos: su turno no los pone en «te espera». `hecho`: ya terminó; el próximo turno es otra cosa. */
+const compactandoQuieto = new Map<string, "corre" | "hecho">();
+/** En qué chats dijo una vista (la ventana de otra máquina, el celular) que hay algo escrito sin mandar: sus borradores no están en este disco. */
+const escribiendo = new Set<string>();
+/** Compactar un chat quieto antes de que venza su caché (compacta-quieto.ts): una vez, y sólo si se espera ahorrar más de lo que cuesta. */
+const quieto = crearCompactaQuieto({
+  ahora: () => Date.now(),
+  poner: (ms, fn) => setTimeout(fn, ms).unref(),
+  soltar: (h) => clearTimeout(h as NodeJS.Timeout),
+  activo: () => compactarQuietoGuardado(),
+  mirar: async (sid) => {
+    await leerCola();
+    const [base, m, hay] = [await lider.quietoDe(sid), await mirarLider(FUENTES_SIN_CONTESTAR, sid), await borradores.hay(`lider:${sid}`)];
+    if (!base || !m) return null;
+    const c = await lider.conversacionLider({ sid, n: 1 });
+    return {
+      ...base,
+      ocupado: base.ocupado || m.ocupado,
+      tokens: c.compactada ? null : tokensDeUso(c.usage),
+      dejo: c.dejo ?? null,
+      borrador: hay || escribiendo.has(sid),
+      pregunta: lider.preguntasChat.haySueltas(sid) || lider.preguntasChat.delTablero(sid).length > 0 || (m.ultimo?.rol === "assistant" && pideRespuesta(m.ultimo.texto)),
+      workers: m.workers,
+      fondo: m.fondo,
+      cola: m.cola,
+    };
+  },
+  compactar: async (sid) => {
+    const sel = lider.seleccionDe(sid);
+    if (!sel) return;
+    const { item } = lider.paraCola({ sid, texto: "/compact", modelo: sel.modelo, effort: sel.effort });
+    compactandoQuieto.set(sid, "corre");
+    cola.encolarPrimero(sid, { ...item, aviso: true, solo: true });
+  },
+  log: (linea) => log.escribir("info", "compacta-quieto", linea),
+});
+/** Pone (o corre) el reloj de un chat: al terminar un turno, al irse a dormir y al arrancar. */
+const mirarQuieto = (sid: string) => void lider.quietoDe(sid).then((q) => (q && !q.ocupado ? quieto.programar(sid, q) : quieto.soltar(sid)), silencio("compacta-quieto"));
+/** La persona escribió en ese chat. */
+function escribioPersona(sid: string) {
+  cierreChats.duenoEscribio(sid);
+  lider.personaEscribio(sid);
+  escribiendo.delete(sid);
+  quieto.soltar(sid);
+}
+/** «Seguir en un chat limpio» (chat-limpio.ts): todo lo que esperaba al chat viejo pasa al nuevo antes de contestar. */
+async function seguirLimpio(sid: string): Promise<string> {
+  await leerAvisos();
+  const mensajes = await FUENTES_SIN_CONTESTAR.mensajes(sid);
+  if (lider.seleccionDe(sid) && (fondoAbierto(mensajes) || (await subagentes.corriendo(sid)))) throw errorT("main.limpioFondo");
+  const ruta = (id: string) => path.join(ESTADO, "sesiones", `${id}.md`);
+  const nuevo = await lider.seguirLimpio(sid, {
+    preparar: async (d) => {
+      const bitacora = await readFile(ruta(sid), "utf8").catch(() => null);
+      if (bitacora) await escribirAtomico(ruta(d.nuevo), bitacora.replace(/^(# .*· )\S+$/m, `$1${d.nuevo}`));
+      anotarSigue(ESTADO, { de: sid, a: d.nuevo, ts: Math.floor(Date.now() / 1000) });
+      const suyos = (ultimosHilos as readonly FilaHilo[]).filter((h) => h.jefe_id === sid && !h.archivado && (vivo(h) || ["listo", "decision", "falta-info", "entregado"].includes(h.estado)));
+      const workers: WorkerLimpio[] = suyos.map((h) => ({ id: h.id, proyecto: h.proyecto, titulo: h.titulo || tareaCorta(h.tarea), estado: h.en_cola ? "en cola" : h.estado }));
+      return textoLimpio({ sid, titulo: d.titulo, dueno: dueno(), datos: d.datos, bitacora, nota: d.nota, workers, preguntas: d.preguntas });
+    },
+    deshacer: (n) => quitarSigue(ESTADO, n),
+  });
+  avisosL.mover(sid, nuevo);
+  cola.mover(sid, nuevo);
+  await Promise.all([programados.mover(sid, nuevo), orquestador.mover(sid, nuevo)]).catch(silencio("chat-limpio"));
+  ultimosHilos = ultimosHilos.map((h) => (h.jefe_id === sid ? { ...h, jefe_id: nuevo } : h));
+  sinContestar.cancelar(sid);
+  quieto.soltar(sid);
+  releerHilos();
+  return nuevo;
+}
 /**
  * La persona escribió en un chat con preguntas abiertas: el mensaje sale con una nota para el líder (preguntas-chat.ts), que es quien
  * decide si contesta alguna. Acá no se contesta nada. `dichos`: lo que escribió ella (vacío si el mensaje lo mandó otro).
@@ -614,6 +689,7 @@ const avisosL = crearAvisosPendientes({
   emitir: (a) => enviar("workers:aviso", a),
   guardarResultado: (maquina, corrida, texto) => guardarResultadoRemoto(path.join(ESTADO, "workers-resultados"), maquina, corrida, texto),
   proceso: (sid) => lider.seleccionDe(sid),
+  vigente: (jefe, worker) => jefeVigente(leerSigue(ESTADO), jefe, worker),
   existeLider: (sid) => lider.existeLider(sid),
   alTablero: (a) => tablero.agregarDecisionPa(a).catch(silencio("tablero-fallback")),
   puedeEnTurno: (sid) => lider.puedeEnTurno(sid),
@@ -661,7 +737,7 @@ const avisosW = crearAvisosWorker({
       avisosL.liberar(a);
       // Con Trama reiniciada a mitad de una tanda, lo que quedó retenido de ella sale junto con esto.
       avisosL.soltarHuerfanos();
-      avisosL.entregar(a.jefe_id ?? "");
+      avisosL.entregar();
     }),
   avisoLider: () => avisoLiderGuardado(),
 });
@@ -828,7 +904,7 @@ function tsDelUso(s: Statusline): number {
 const espera = crearEspera();
 /** Anota `espera` en cada líder de la lectura; lo que tiene algo en cola no espera (sale solo al terminar). */
 function marcarEspera(s: Statusline) {
-  espera.aplicar(s.lideres.lideres, new Set(cola.todas().filter((a) => a.lista.length > 0).map((a) => a.sid)));
+  espera.aplicar(s.lideres.lideres, new Set(cola.todas().filter((a) => a.lista.length > 0).map((a) => a.sid)), new Set(compactandoQuieto.keys()));
 }
 /** El usuario abrió esa conversación o le escribió: deja de esperar (y las vistas se enteran). */
 function verEspera(sid: string) {
@@ -1981,6 +2057,9 @@ export function armarNucleo() {
   // Lo programado que venció con trama cerrada sale ya; lo que falta se vuelve a programar.
   alSalir(() => programados.parar());
   void programados.arrancar().catch(silencio("programados"));
+  // Los que siguen quietos de antes de reiniciar: cuando ya se los levantó.
+  setTimeout(() => void lider.lideresApp().then((ls) => ls.forEach((l) => mirarQuieto(l.sid)), silencio("compacta-quieto")), 60_000).unref();
+  alSalir(() => quieto.parar());
   conAvisos(() => avisosL.entregar());
   cableadoWorkers?.cerrar();
   ponerCableadoWorkers(
@@ -2115,7 +2194,7 @@ export function armarNucleo() {
         avisosW.eventos(eventos);
         enviar("eventos:ids", ids);
         // En cadena: los eventos salen en el orden en que `pa` los escribió aunque uno espere su lectura.
-        if (eventos.length) enviarEventos = enviarEventos.then(() => conLider(eventos, PA_STATE)).then((es) => enviar("eventos:pa", es), silencio("ipc"));
+        if (eventos.length) enviarEventos = enviarEventos.then(() => conLider(eventos, PA_STATE)).then((es) => es.map((e) => (e.jefe_id ? { ...e, jefe_id: jefeVigente(leerSigue(ESTADO), e.jefe_id, e.id) } : e))).then((es) => enviar("eventos:pa", es), silencio("ipc"));
       });
     }
     return leerHilos().then(juntas);
@@ -2162,7 +2241,7 @@ export function armarNucleo() {
   });
   // Los umbrales del anillo de contexto (B16): el relevo del líder y el autocompact.
   // `tope`: «Contexto antes de compactar» (modelos.json + PA_AUTOCOMPACT): el anillo de un líder lo resuelve por su modelo (autocompact-tope.ts).
-  manejar("contexto:umbral", async () => ({ ...(await leerUmbrales()), tope: { conf: autocompactLiderGuardado(), env: topeEntorno() } }));
+  manejar("contexto:umbral", async () => ({ ...(await leerUmbrales()), tope: { conf: autocompactLiderGuardado(), env: topeEntorno() }, limpio: chatLimpioGuardado() }));
   manejar("medicion:leer", () => leerMedicion());
   manejar("claudeCode:listar", async () => {
     const { convs } = await claudeCode.listar();
@@ -2552,6 +2631,14 @@ export function armarNucleo() {
     if (e.tipo === "fin") abiertas.length ? sinContestar.pregunto(sid, abiertas.join(" ")) : sinContestar.termino(sid);
     if (e.tipo === "permiso" && !e.suelta) sinContestar.pregunto(sid, e.preguntas?.map((q) => q.question).join(" ") ?? null);
     if (e.tipo === "permisoFuera" || (e.tipo === "estado" && e.ocupado)) sinContestar.cancelar(sid);
+    if (e.tipo === "fin") {
+      if (compactandoQuieto.has(sid)) compactandoQuieto.set(sid, "hecho");
+      mirarQuieto(sid);
+    }
+    if (e.tipo === "estado" && e.ocupado) {
+      if (compactandoQuieto.get(sid) === "hecho") compactandoQuieto.delete(sid);
+      quieto.soltar(sid);
+    }
     if (e.tipo === "aviso" && e.aviso.clase === "limite" && !e.aviso.cierre) revisarCierrePronto();
     // Terminó el turno de un chat que cerraba por cupo: la tarjeta pasa de «Cerrando…» a «cerré en este punto».
     if (e.tipo === "estado" || e.tipo === "salio") cierreChats.revisar();
@@ -2588,14 +2675,14 @@ export function armarNucleo() {
   manejar("lider:cierreRetomar", (_e, x: { sid: string; on: boolean }) => cierreChats.ponerRetomar(String(x?.sid), x?.on === true));
   manejar("lider:mandar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown }) => {
     sinContestar.cancelar(String(x?.sid));
-    cierreChats.duenoEscribio(String(x?.sid));
+    escribioPersona(String(x?.sid));
     verEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota });
   });
   // "Mandar ya" (lo que la cola hace por defecto, sin agrupar): a mitad de un turno (`lider.mandarDirecto`); sin turno en curso es un `mandar` normal.
   manejar("lider:mandarYa", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown }) => {
-    cierreChats.duenoEscribio(String(x?.sid));
+    escribioPersona(String(x?.sid));
     verEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
@@ -2651,6 +2738,8 @@ export function armarNucleo() {
     // ChatGPT sólo si codex está instalado y con sesión (un proceso corto, y sólo si la lista trae un modelo de ChatGPT).
     return revisoresPermitidos(lista, excluirGuardado(), lista.some((i) => claseDeModelo(i) === "codex") && (await codexListo()));
   });
+  manejar("lider:limpio", (_e, sid: unknown) => seguirLimpio(String(sid)));
+  manejar("lider:escribiendo", (_e, x: { sid?: unknown; hay?: unknown }) => void (x?.hay === true ? escribiendo.add(String(x?.sid)) : escribiendo.delete(String(x?.sid))));
   manejar("lider:seguirCon", (_e, x: { sid: string; modelo: string; effort: string }) => lider.seguirCon({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort }));
   // Puntos de control por turno (#1787): los de una conversación, el diff de uno y volver a antes de él (puntos.ts).
   manejar("lider:puntos", (_e, sid: string) => lider.puntosDe(String(sid)));
@@ -2710,7 +2799,7 @@ export function armarNucleo() {
     await lider.cambiarCuenta(sid, x?.cuenta);
     cierreChats.revisarIdentidad(sid, identidadParaCierre(sid, await lider.lideresApp()));
   });
-  manejar("lider:ausencia", (_e, x: { sid: string; ausencia?: unknown }) => lider.cambiarAusencia(String(x?.sid), x?.ausencia ?? null));
+  manejar("lider:ausencia", (_e, x: { sid: string; ausencia?: unknown }) => lider.cambiarAusencia(String(x?.sid), x?.ausencia ?? null).then((r) => (mirarQuieto(String(x?.sid)), r)));
   manejar("lider:extras", (_e, x: { sid: string; ultracode?: unknown; fast?: unknown }) => lider.cambiarExtras(String(x?.sid), { ultracode: x?.ultracode, fast: x?.fast }));
   manejar("lider:permiso", async (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
     const sid = String(x?.sid);
@@ -2773,7 +2862,7 @@ export function armarNucleo() {
     sinContestar.cancelar(String(x?.sid));
     const { sid, item } = lider.paraCola(x ?? {});
     const [dicho] = escribioEnChat(x);
-    cierreChats.duenoEscribio(sid);
+    escribioPersona(sid);
     verEspera(sid);
     await leerCola();
     cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}) });

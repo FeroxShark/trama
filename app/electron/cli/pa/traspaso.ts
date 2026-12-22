@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { notasDeJefe } from "./cli.ts";
 import { esArchivo, fechaHora, pidCorridaVivo, leerCampo, listar, masViejoQue, nombreRegistry, runningVivo, transcurrido, esCarpeta } from "./corridas.ts";
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { jefeId, jefeNombre, nombreDueno, type Pa } from "./entorno.ts";
 import { workersRemotosActivos } from "./async.ts";
 import { commitsPendientes } from "./ramas-base.ts";
@@ -69,7 +70,7 @@ export async function cmdTraspaso(pa: Pa): Promise<number> {
     let j = "";
     if (esArchivo(path.join(d, `${t}.corrida`))) j = leerCampo(path.join(d, `${t}.corrida`), "jefe_id");
     if (!j && esArchivo(path.join(d, `${t}.jefe`))) j = leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
-    return !j || j === yo;
+    return !j || jefeDePa(pa, j, t) === yo;
   };
   const nombreDe = (slug: string) => nombreRegistry(pa, slug);
   // `"$STATE"/*/<ext>`: por carpeta, en el orden del glob
@@ -106,7 +107,7 @@ export async function cmdTraspaso(pa: Pa): Promise<number> {
   for (const n of listar(state, (x) => x.endsWith(".running") && x.length > ".running".length)) {
     const r = path.join(state, n);
     if (!runningVivo(r)) continue;
-    const j = leerCampo(r, "jefe_id");
+    const j = jefeDePa(pa, leerCampo(r, "jefe_id"), leerCampo(r, "id"));
     if (!(!yo || !j || j === yo)) continue;
     hubo = true;
     p(`- ${nombreDe(leerCampo(r, "proyecto"))} · id ${leerCampo(r, "id")} · hace ${transcurrido(leerCampo(r, "inicio"))} · ${corte(leerCampo(r, "tarea"), 160)}`);

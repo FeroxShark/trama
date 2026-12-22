@@ -5,6 +5,7 @@
 //
 // Todos los motores: claude y ollama (el mismo claude CLI) por lanzarClaude; agy, codex y dsh/opencode por `ejecutarOtro`
 // (otros-motores.ts). Esperar cupo (sin_cupo=esperar) y relanzar por falta de cupo con reparto: ver cupo.ts.
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -231,7 +232,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     const tsCas = leerTexto(`${sfile}.ts`);
     const cc = path.join(dir, `${tsCas}.corrida`);
     if (tsCas && esArch(cc)) {
-      const jCas = leerCampo(cc, "jefe_id");
+      const jCas = jefeDePa(pa, leerCampo(cc, "jefe_id"), tsCas);
       const mCas = leerCampo(cc, "jefe_maquina") || leerCampo(path.join(dir, `${tsCas}.jefe`), "jefe_maquina");
       const yo = remoto.jefeId;
       const yoMaq = remoto.jefeMaquina;

@@ -2,6 +2,7 @@
 // `claude`, el parser de su stream-json, el de su transcript y el formato de
 // `lideres.json`. Sin imports locales ni efectos al importar: lo prueba
 // `tests/lider.test.ts`.
+import { tokensDeUso } from "./uso-contexto.ts";
 import { ausenciaSana, type Ausencia } from "./ausencia.ts";
 import { perdidasDe } from "./cache-perdida.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
@@ -1055,8 +1056,14 @@ export type Guardado = {
   corriendo?: number;
   /** Una rama de otro líder que todavía no tuvo su primer turno: se lanza (y se vuelve a lanzar) con `--fork-session`. */
   rama?: Rama;
-  /** De qué líder salió (Ramificar / Editar antes de una compactación); no se borra. */
+  /** De qué líder salió (Ramificar / Editar antes de una compactación / «Seguir en un chat limpio»); no se borra. */
   origen?: Origen;
+  /** «Seguir en un chat limpio»: en qué líder siguió éste (el último) y cuándo (epoch s). */
+  sigueEn?: { sid: string; ts: number };
+  /** Lo que pesó el primer pedido después de su última compactación, en tokens. */
+  dejo?: number;
+  /** Epoch: cuándo compactó por última vez. Se borra cuando la persona escribe: sin eso no se lo vuelve a compactar quieto (compacta-quieto.ts). */
+  compactado?: number;
   /**
    * Las veces que la conversación siguió con un modelo de OTRO motor (Claude, Gemini, dsh, opencode), de la más vieja a la más
    * nueva. El líder es el mismo (mismo `sid`, misma fila y título); cada motor guarda su transcript aparte y la vista los junta.
@@ -1127,6 +1134,9 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(l.fast === true ? { fast: true } : {}),
         ...(ausenciaSana(l.ausencia) ? { ausencia: ausenciaSana(l.ausencia)! } : {}),
         ...(l.permisoAuto === true ? { permisoAuto: true as const } : {}),
+        ...(SID.test(String(l.sigueEn?.sid)) && Number(l.sigueEn.ts) > 0 ? { sigueEn: { sid: String(l.sigueEn.sid), ts: Number(l.sigueEn.ts) } } : {}),
+        ...(Number(l.dejo) > 0 ? { dejo: Number(l.dejo) } : {}),
+        ...(Number(l.compactado) > 0 ? { compactado: Number(l.compactado) } : {}),
         ...(Array.isArray(l.skillsNombre) ? { skillsNombre: nombresSkills(l.skillsNombre) } : {}),
         ...(Number(l.retomado) > 0 ? { retomado: Number(l.retomado) } : {}),
         ...(Number(l.murio) > 0 ? { murio: Number(l.murio) } : {}),
@@ -1512,5 +1522,15 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
     /** Cuántas veces compactó la sesión (`system/compact_boundary`); `pa --hilo` no lo trae. */
     compactaciones,
     compactada,
+    /** Lo que pesó el primer pedido después de la última compactación, en tokens. */
+    ...dejoDe(todos),
   };
+}
+
+/** `{ dejo }` si compactó y ya contestó algo después; si no, nada. */
+function dejoDe(todos: readonly Crudo[]): { dejo?: number } {
+  const k = todos.findLastIndex((m) => m.marcas.compacto);
+  const u = k < 0 ? null : todos.slice(k + 1).find((m) => m.rol === "assistant" && m.usage && !sintetico(m))?.usage;
+  const dejo = u ? tokensDeUso(u) : null;
+  return dejo ? { dejo } : {};
 }

@@ -25,11 +25,17 @@ export function crearEspera(ahora: () => number = Date.now) {
      * que ya no están. `conCola`: los que tienen algo en cola, que sale solo al terminar el turno: no esperan.
      * Un líder visto por primera vez no espera (uno ocioso hace rato no es urgente): hace falta ver su cambio.
      */
-    aplicar<L extends { id: string } & Visto & { espera?: EsperaLider }>(lideres: L[], conCola: ReadonlySet<string> = new Set()): void {
+    aplicar<L extends { id: string } & Visto & { espera?: EsperaLider }>(lideres: L[], conCola: ReadonlySet<string> = new Set(), quietas: ReadonlySet<string> = new Set()): void {
       const vistos = new Set<string>();
       for (const l of lideres) {
         vistos.add(l.id);
         const antes = estados.get(l.id);
+        // Se está compactando quieto (compacta-quieto.ts): no es un turno que la persona tenga que mirar. Queda como estaba.
+        if (antes && quietas.has(l.id) && l.vivo) {
+          if (antes.espera) l.espera = antes.espera;
+          else delete l.espera;
+          continue;
+        }
         const pide = l.vivo && l.pide === true;
         const e: Estado = antes ?? { ocupado: l.ocupado, pide: false, vistoPide: false, espera: null };
         if (!l.vivo) {

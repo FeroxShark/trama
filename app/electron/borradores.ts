@@ -237,6 +237,8 @@ export function almacenBorradores(
         return { version: 1, borradores };
       });
     },
+    /** ¿Hay algo escrito sin mandar en esa caja? */
+    hay: async (clave: string): Promise<boolean> => clave in (await cargar()),
     /** Guarda la foto entera que manda la ventana (la ventana no manda hasta tener lo de la vez anterior, src/volver.ts). */
     guardar(entrada: unknown): Promise<void> {
       return enFila(async () => {

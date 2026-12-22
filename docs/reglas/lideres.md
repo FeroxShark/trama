@@ -114,6 +114,14 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **La vuelta:** el primer toque después de 30 minutos, «Ya volví» o abrir el chat pasada la hora muestran «Mientras no estabas»: 5 líneas a lo sumo (`resumirNoche`), con al menos una de lo hecho, lo que falló y lo que te toca, y «Ver todo» abre «Cómo va». Mandar un mensaje también es haber vuelto.
 - Lo cubren `tests/ausencia.test.ts` y `tests/estado-chat.test.ts`; se mira con `scripts/captura.sh lider-estado HILOS_VARIANTE=<dormir|dormido|noche|noche-doce>`.
 
+## Que retomar un chat largo no gaste de más (2026-12-22)
+
+- **Compactar quieto (`electron/compacta-quieto.ts`, cableado en `nucleo.ts`):** 5 minutos antes de que venza la caché de una hora, un líder de Claude quieto se compacta una vez. Sólo si el ahorro esperado pasa el costo (`cuentaCompactar`, con los números medidos y sus fuentes al lado: desde unos 109.000 tokens, 90.000 con «Me voy a dormir», donde alcanza con 5 minutos quieto). No lo hace con workers, tareas de fondo, algo en la cola, texto sin mandar, una pregunta abierta (también en el texto del último mensaje) ni con la caché ya vencida.
+- **Nunca dos veces sin que la persona escriba:** `Guardado.compactado` se pone con cualquier compactación y lo borra `personaEscribio`. Su turno no pone al chat en «te espera» (`quietas` de `espera.ts`).
+- **Si la anterior dejó el contexto alto (#2598):** `limiteAuto` (`nota-compactar-main.ts`) pasa del umbral de fin de tarea al fuerte y, si tampoco alcanza, deja que compacte Claude Code en su tope. Lo que dejó es `Guardado.dejo`.
+- **«Seguir en un chat limpio» (`electron/chat-limpio.ts`, canal `lider:limpio`):** nunca automático. Los workers del chat viejo pasan al nuevo por `<estado>/sigue-en.json` (`jefe-vigente.ts`): todo el que lea un `jefe_id` lo pasa por ahí (`jefeDePa` en `pa`). Lo que el viejo lance después es suyo. También se mudan los avisos sin entregar, la cola, lo programado, los encargos y la bitácora.
+- Se apagan con `compactar_quieto` y `chat_limpio` en `false` (`modelos.json`). Lo cubren `tests/compacta-quieto.test.ts` y `tests/chat-limpio.test.ts`.
+
 ## «Cómo va»: lo hecho, lo que corre y lo que te toca (2026-12-21)
 
 - **Qué es (`src/hilo/EstadoChat.tsx`):** arriba de la caja de un líder, la tira «Esperando 3 workers» (hasta 3 con nombre y estado; con el líder respondiendo, sólo el renglón de arriba) y la tarjeta con Hecho, Corre ahora y Te toca a vos. Se abre tocando la tira, con «Cómo va» de la cabecera (en el celular, en el «⋯») o sola al volver después de 30 minutos. La que se abrió sola se cierra al mandar un mensaje.

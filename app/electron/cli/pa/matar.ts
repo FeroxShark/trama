@@ -15,6 +15,7 @@ import { plataformaActual, type Plataforma } from "../../rutas.ts";
 import { consultar } from "../base/lock.ts";
 import { arbol, listarPares, pidDeCampoRunning } from "../base/proc.ts";
 import { anotarFin, dormir, esArchivo, evento, fijarProyecto, leerCampo, listar, pidCorridaVivo, runningVivo, usarId, vive } from "./corridas.ts";
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { jefeId, jefeNombre, salir, type Pa } from "./entorno.ts";
 import { anotarParada, olvidarMuerte, tieneCierre } from "./muerte.ts";
 import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
@@ -318,7 +319,7 @@ export async function cmdMatar(pa: Pa, slug: string, a: { runId?: string; leer?:
       objetivos = writersVivos.length === 1 ? writersVivos : writers;
     } else {
       const yo = jefeId(pa);
-      const mios = yo ? writersVivos.filter((f) => leerCampo(f, "jefe_id") === yo) : [];
+      const mios = yo ? writersVivos.filter((f) => jefeDePa(pa, leerCampo(f, "jefe_id"), leerCampo(f, "id")) === yo) : [];
       if (mios.length === 1) objetivos = mios;
       else {
         pa.io.err(`pa: hay ${writersVivos.length} workers escribiendo en '${slug}'${mios.length ? ` (${mios.length} tuyos)` : ""}; decime cuál con --id:\n`);

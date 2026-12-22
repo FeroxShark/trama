@@ -53,6 +53,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "lider:modo": "maquina",
   "lider:cuenta": "maquina",
   "lider:ausencia": "maquina",
+  "lider:limpio": "maquina",
+  "lider:escribiendo": "maquina",
   "lider:extras": "maquina",
   "lider:permiso": "maquina",
   "lider:pendientes": "maquina",

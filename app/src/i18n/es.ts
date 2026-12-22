@@ -729,6 +729,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.mcpLiderDesconocido": "no hay un líder con esa sesión: {v}",
   "main.mcpLiderCelular": "el líder {v} se sigue desde el celular: no se le puede mandar un mensaje desde Trama",
   "main.sesionRara": "sesión rara: {v}",
+  "main.limpioFondo": "Este chat tiene una tarea de fondo o un subagente corriendo: avisan sólo acá. Probá de nuevo cuando terminen",
   "main.traspasoVacio": "No hay nada hablado todavía para resumir: falta el transcript de esta conversación o está vacío",
   "main.revisionSinPlan": "No hay un plan pendiente para revisar: el líder ya no lo está esperando",
   "main.revisionPlanLargo": "El plan es demasiado largo para revisarlo",

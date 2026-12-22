@@ -42,6 +42,7 @@ import {
 } from "./corridas.ts";
 import { cargaAlcanza } from "./carga.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
 import { cmdParar, matarProyecto } from "./matar.ts";
 import { cerrarSobrantes, listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
@@ -511,7 +512,7 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
   const d = path.join(state, slug);
   let f = "";
   let vencidos = 0;
-  const jefeDe = (t: string) => leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
+  const jefeDe = (t: string) => jefeDePa(pa, leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id"), t);
   const jefeMaquinaDe = (t: string) => leerCampo(path.join(d, `${t}.corrida`), "jefe_maquina") || leerCampo(path.join(d, `${t}.jefe`), "jefe_maquina");
   const esMia = (t: string) => mismoJefeEspera(yo, yoMaquina, jefeDe(t), jefeMaquinaDe(t));
   const pendiente = (): boolean => {
@@ -621,7 +622,7 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     for (const r of runnings(false)) {
       if (!esArchivo(r) || !runningVivo(r)) continue;
       const tid = leerCampo(r, "id");
-      const j = leerCampo(r, "jefe_id") || (tid ? jefeDe(tid) : "");
+      const j = jefeDePa(pa, leerCampo(r, "jefe_id"), tid) || (tid ? jefeDe(tid) : "");
       const m = leerCampo(r, "jefe_maquina") || (tid ? jefeMaquinaDe(tid) : "");
       if (!mismoJefeEspera(yo, yoMaquina, j, m)) continue;
       return true;
@@ -719,7 +720,7 @@ export async function cmdEsperarTodos(pa: Pa, args: string[], oe: OpcionesEspera
       if (existsSync(listo)) {
         if (masViejoQue(listo, 1440)) continue; // vencido
       } else if (pidCorridaVivo(p) === null) continue; // ni resultado ni vivo
-      const j = leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id");
+      const j = jefeDePa(pa, leerCampo(path.join(d, `${t}.corrida`), "jefe_id") || leerCampo(path.join(d, `${t}.jefe`), "jefe_id"), t);
       const m = leerCampo(path.join(d, `${t}.corrida`), "jefe_maquina") || leerCampo(path.join(d, `${t}.jefe`), "jefe_maquina");
       if (!mismoJefeEspera(yo, yoMaquina, j, m)) continue;
       cola.push([slug, t]);

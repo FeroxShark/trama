@@ -2,6 +2,7 @@
 // ni toca nada (pasa con modelo local). Un «hilo» es una corrida: su `.hilo` (o, en las de antes del `.hilo`, lo que quede de
 // `.corrida`/`.json`) más su estado de ahora. El bash junta los hechos y UN jq arma la salida; acá es todo TypeScript (en Windows no
 // hay jq), con las mismas reglas: `//` sólo cae con null (un "" cuenta), `.[a:b]` cuenta caracteres y el JSON sale con sangría de 2.
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { pedidoDeMensaje } from "../../cache.ts";
@@ -628,7 +629,11 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   const ultSid = new Map<string, string>();
   for (const h of hechos) if (h.sid && (ultSid.get(h.sid) ?? "") < h.id) ultSid.set(h.sid, h.id);
   const offs = -new Date().getTimezoneOffset() * 60;
-  const hilos = hechos.map((h) => armar(h, mtimes, H.now, offs, ultSid, pa.plat));
+  // Un chat que siguió en uno limpio le dejó sus workers (jefe-vigente.ts). Los de un jefe de otra máquina los resuelve la suya.
+  const hilos = hechos.map((h) => {
+    const f = armar(h, mtimes, H.now, offs, ultSid, pa.plat);
+    return typeof f.jefe_id === "string" && !f.jefe_maquina ? { ...f, jefe_id: jefeDePa(pa, f.jefe_id, h.id) } : f;
+  });
   hilos.sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : (a.id as string) > (b.id as string) ? 1 : 0));
   hilos.reverse();
   if (json) pa.io.out(`${JSON.stringify({ version: 1, hilos }, null, 2)}\n`);

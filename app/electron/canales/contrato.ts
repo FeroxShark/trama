@@ -101,6 +101,8 @@ export const CANALES = [
   ["lider:modo", "invoke"],
   ["lider:cuenta", "invoke"],
   ["lider:ausencia", "invoke"],
+  ["lider:limpio", "invoke"],
+  ["lider:escribiendo", "invoke"],
   ["lider:extras", "invoke"],
   ["lider:permiso", "invoke"],
   ["lider:pendientes", "invoke"],

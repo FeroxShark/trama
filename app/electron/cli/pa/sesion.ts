@@ -9,6 +9,7 @@
 //   - El tablero sigue siendo lo que sobrevive a la sesión: un pendiente con `--tablero N` lo enlaza.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { jefeDePa } from "../../jefe-vigente.ts";
 import { estadoHilos } from "../../rutas.ts";
 import { escribirAtomico } from "../base/archivo.ts";
 import { tomar } from "../base/lock.ts";
@@ -170,7 +171,7 @@ export async function armarAuto(pa: Pa, yo: string, deps: DepsSesion = {}): Prom
     for (const id of [...ids].sort()) {
       const dia = fechaDeId(id);
       if (dia === null || (dia < corte && !corriendo.has(id))) continue;
-      if (jefeDeCorrida(dir, id) !== yo) continue;
+      if (jefeDePa(pa, jefeDeCorrida(dir, id), id) !== yo) continue;
       const f = (e: string) => path.join(dir, `${id}.${e}`);
       const base = `${nombre} · ${id} · ${titulo(dir, id)}`;
       const rama = leerCampo(f("corrida"), "rama");
@@ -262,7 +263,7 @@ export async function actualizarSesion<T = void>(
  */
 export async function refrescarDeCorrida(pa: Pa, dir: string, idCorrida: string, jefe?: string): Promise<void> {
   try {
-    const yo = jefe || jefeDeCorrida(dir, idCorrida);
+    const yo = jefeDePa(pa, jefe || jefeDeCorrida(dir, idCorrida), idCorrida);
     if (!yo || /^\s*$/.test(yo)) return;
     await actualizarSesion(pa, yo);
   } catch {

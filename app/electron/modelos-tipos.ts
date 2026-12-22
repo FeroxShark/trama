@@ -212,6 +212,10 @@ export type ConfigModelos = {
    * devuelve tras compactar. Booleana; sin la clave vale `true` (prendida). Apagada (`false`), no se registra en líderes ni en workers.
    */
   nota_compactar?: boolean;
+  /** Compactar una vez un chat quieto justo antes de que venza su caché. Sin la clave vale `true`. */
+  compactar_quieto?: boolean;
+  /** Ofrecer «Seguir en un chat limpio» en un chat que ya compactó muchas veces. Sin la clave vale `true`. */
+  chat_limpio?: boolean;
   /** Porcentaje del tope (50..95, entero, default 85) desde el cual se pide sí o sí la nota antes de compactar. */
   nota_compactar_pct?: number;
   /** Workers vivos a la vez por grupo de cupo (`tope_vivos`); sin la clave vale `TOPE_VIVOS_DEFECTO`, 0 = sin tope. Lo lee `pa`. */
@@ -393,6 +397,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
   if (esObj(j.autocompact_lider)) c.autocompact_lider = leerTope(j.autocompact_lider);
   if (esObj(j.autocompact_orquestador)) c.autocompact_orquestador = leerTope(j.autocompact_orquestador);
   if (typeof j.nota_compactar === "boolean") c.nota_compactar = j.nota_compactar;
+  for (const k of ["compactar_quieto", "chat_limpio"] as const) if (typeof j[k] === "boolean") c[k] = j[k];
   if (notaPctValido(j.nota_compactar_pct)) c.nota_compactar_pct = j.nota_compactar_pct;
   if (topeVivosValido(j.tope_vivos)) c.tope_vivos = typeof j.tope_vivos === "number" ? j.tope_vivos : { ...j.tope_vivos };
   if (notaTareaPctValido(j.nota_compactar_tarea_pct)) c.nota_compactar_tarea_pct = j.nota_compactar_tarea_pct;
@@ -466,7 +471,7 @@ function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion 
 /** Lo que llega a guardar, revisado: tira con el motivo si algo no vale (y entonces no se escribe nada). */
 export function validarConfig(x: unknown): ConfigModelos {
   if (!esObj(x)) throw errorT("main.modelosForma");
-  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes"].includes(k));
+  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes"].includes(k));
   if (raro !== undefined) throw errorT("main.modelosCampo", { campo: raro.slice(0, 40) });
   const c = vacia();
 
@@ -542,6 +547,12 @@ export function validarConfig(x: unknown): ConfigModelos {
   if (x.nota_compactar !== undefined && x.nota_compactar !== null) {
     if (typeof x.nota_compactar !== "boolean") throw errorT("main.modelosForma");
     c.nota_compactar = x.nota_compactar;
+  }
+  for (const k of ["compactar_quieto", "chat_limpio"] as const) {
+    const v = x[k];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== "boolean") throw errorT("main.modelosForma");
+    c[k] = v;
   }
   if (x.nota_compactar_pct !== undefined && x.nota_compactar_pct !== null) {
     if (!notaPctValido(x.nota_compactar_pct)) throw errorT("main.modelosNotaPct", { min: NOTA_PCT_MIN, max: NOTA_PCT_MAX });
@@ -770,6 +781,10 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   // `nota_compactar` es booleana (default true): `false` se escribe; `true` vuelve al default y sale; `undefined` deja lo que hubiera.
   if (c.nota_compactar === false) base.nota_compactar = false;
   else if (c.nota_compactar === true) delete base.nota_compactar;
+  for (const k of ["compactar_quieto", "chat_limpio"] as const) {
+    if (c[k] === false) base[k] = false;
+    else if (c[k] === true) delete base[k];
+  }
   if (c.nota_compactar_pct === NOTA_PCT_DEFECTO) delete base.nota_compactar_pct;
   else if (c.nota_compactar_pct !== undefined) base.nota_compactar_pct = c.nota_compactar_pct;
   if (c.nota_compactar_tarea_pct === NOTA_TAREA_PCT_DEFECTO) delete base.nota_compactar_tarea_pct;

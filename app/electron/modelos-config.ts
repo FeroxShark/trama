@@ -390,6 +390,11 @@ export function memoriaCompartidaGuardada(motor: MotorMemoria): boolean {
   }
 }
 
+/** Compactar un chat quieto antes de que venza su caché (compacta-quieto.ts) y ofrecer seguir en uno limpio (chat-limpio.ts): prendidos salvo `false`. */
+const prendidoSalvoNo = (k: "compactar_quieto" | "chat_limpio"): boolean => configGuardada()?.[k] !== false;
+export const compactarQuietoGuardado = (): boolean => prendidoSalvoNo("compactar_quieto");
+export const chatLimpioGuardado = (): boolean => prendidoSalvoNo("chat_limpio");
+
 /** Umbral fuerte de «nota-compactar» en `modelos.json` (entero 50..95, default 85). */
 export function notaCompactarPctGuardado(): number {
   try {

@@ -24,18 +24,36 @@ export type EntradaAutoCompactar = {
   compactadoMs: number;
   /** Si ya se encoló `/compact` en este ciclo (después de `compactadoMs`). */
   yaEncolado: boolean;
+  /** Lo que pesó el primer pedido después de la última compactación (`null`: no se sabe, o nunca compactó). */
+  dejo?: number | null;
+  /** El motor compacta solo al llegar a su tope (Claude Code). En los demás, si no lo hace Trama no lo hace nadie. */
+  compactaSolo?: boolean;
 };
+
+/** Si la compactación anterior dejó más que esta parte del límite, repetirla en seguida paga el resumen y casi no baja el contexto. */
+export const DEJO_ALTO = 0.5;
+
+/**
+ * Desde cuántos tokens encolar `/compact` (#2598): el umbral de fin de tarea; si la compactación anterior dejó más de la mitad de ése, el fuerte;
+ * y si también dejó más de la mitad del fuerte, `null`: Trama no la pide y queda la de Claude Code, que sale recién en el tope. En 149 ciclos
+ * reales pasó 23 veces, casi todas en dos chats que quedaban en unos 112.000 y volvían a compactar a los 13 a 27 minutos.
+ */
+export function limiteAuto(u: UmbralesNota, dejo: number | null | undefined, compactaSolo = true): number | null {
+  const alto = (limite: number) => typeof dejo === "number" && dejo > limite * DEJO_ALTO;
+  if (u.suave !== null && !alto(u.suave)) return u.suave;
+  return alto(u.fuerte) && compactaSolo ? null : u.fuerte;
+}
 
 /**
  * Decisión pura: si corresponde encolar `/compact` automático al terminar el turno.
- * Se encola UNA vez por ciclo cuando el contexto pasó el umbral efectivo (`suave ?? fuerte`)
+ * Se encola UNA vez por ciclo cuando el contexto pasó el umbral efectivo (`limiteAuto`)
  * y existe una nota escrita después de la última compactación.
  */
 export function debeAutoCompactar(o: EntradaAutoCompactar): boolean {
   if (o.yaEncolado) return false;
   if (o.uso === null || !Number.isFinite(o.uso)) return false;
-  const limite = o.umbrales.suave ?? o.umbrales.fuerte;
-  if (!Number.isFinite(limite) || limite <= 0 || o.uso < limite) return false;
+  const limite = limiteAuto(o.umbrales, o.dejo, o.compactaSolo);
+  if (limite === null || !Number.isFinite(limite) || limite <= 0 || o.uso < limite) return false;
   if (o.notaMs === null || !Number.isFinite(o.notaMs)) return false;
   return o.notaMs > o.compactadoMs;
 }

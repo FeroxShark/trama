@@ -110,7 +110,9 @@ import { log, silencio } from "./log.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
 import { temaDe, tituloLider } from "./tema.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
-import { resumenDeMensajes, resumenDeTranscript } from "./resumen-traspaso.ts";
+import { extraerDatosDeMensajes, resumenDeMensajes, resumenDeTranscript, type Datos } from "./resumen-traspaso.ts";
+import type { Quieto } from "./compacta-quieto.ts";
+import type { Origen } from "./lider-arma.ts";
 import { terminalAgentesGuardada } from "./preferencias.js";
 import { envTerminalAgentes, lineaChat, lineaSistemaLider } from "./terminal-agentes.ts";
 import { anotarCarpeta, anotarCarpetas } from "./proyectos-auto.ts";
@@ -266,6 +268,8 @@ type Proc = {
   usoContexto?: number | null;
   /** Timestamp (ms) de la última compactación vista en el stream (`0` si nunca compactó en este proceso). */
   compactadoMs?: number;
+  /** Compactó y todavía no contestó nada: el próximo pedido dice cuánto dejó (`Guardado.dejo`). */
+  recienCompactado?: boolean;
   /** Si ya se encoló `/compact` automático en este ciclo. */
   autoCompactEncolado?: boolean;
   /** En Gemini (sin hooks de Claude): si ya se mandó el pedido de nota en este ciclo. */
@@ -672,7 +676,8 @@ export function planAutoNotaCompactar(sid: string): { texto: string; modelo: str
   const compactadoMs = x.compactadoMs ?? 0;
   const notaMs = mtimeNota(ESTADO, sid);
   const yaEncolado = Boolean(x.autoCompactEncolado);
-  if (debeAutoCompactar({ uso, umbrales, notaMs, compactadoMs, yaEncolado })) {
+  const dejo = guardados?.find((g) => g.sid === sid)?.dejo ?? null;
+  if (debeAutoCompactar({ uso, umbrales, notaMs, compactadoMs, yaEncolado, dejo, compactaSolo: x.clase === "claude" })) {
     x.autoCompactEncolado = true;
     return { texto: "/compact", modelo: x.modelo, effort: x.effort };
   }
@@ -863,7 +868,14 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     x.resto = c.resto;
     for (const l of c.lineas) {
       const usoLinea = usoDeLineaStream(l, clase !== "claude");
-      if (usoLinea !== null) x.usoContexto = usoLinea;
+      if (usoLinea !== null) {
+        x.usoContexto = usoLinea;
+        if (x.recienCompactado) {
+          x.recienCompactado = false;
+          g.dejo = usoLinea;
+          void guardar();
+        }
+      }
       // Cada pedido contestado renueva el caché: a mitad de un turno la barra no espera al `fin`.
       const pd = pedidoDe(l);
       if (pd) {
@@ -881,6 +893,9 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
       for (const e of parsearLinea(l)) {
         if (e.tipo === "aviso" && e.aviso.clase === "compacto") {
           x.compactadoMs = Date.now();
+          g.compactado = Math.floor(x.compactadoMs / 1000);
+          x.recienCompactado = true;
+          void guardar();
           x.usoContexto = null;
           x.autoCompactEncolado = false;
           x.geminiNotaPedidaCiclo = false;
@@ -1471,7 +1486,7 @@ export async function carpetaDe(v: unknown, home = HOME): Promise<string | undef
  * Un líder nuevo con su primer mensaje. Carpeta: la que viene en `carpeta` (elegida a mano, manda siempre); si no viene y `auto` es
  * `true`, el proyecto que nombra el mensaje (`carpeta-auto.ts`, con el registry de esta máquina); si tampoco, `~`. Devuelve su session_id.
  */
-export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean }): Promise<string> {
+export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean }, de?: { sid: string; origen: Origen; ausencia?: Ausencia }): Promise<string> {
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const modo = modoDe(x.modo);
@@ -1486,7 +1501,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   if (local) local = await conContexto(local, cwd);
   const ls = await lideresApp();
   const g: Guardado = {
-    sid: randomUUID(),
+    sid: de?.sid ?? randomUUID(),
     nombre: nombreNuevo(),
     modelo,
     effort,
@@ -1494,6 +1509,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     ultimo: 0,
     cache_ttl_s: null,
     modo,
+    ...(de ? { origen: de.origen, ...(de.ausencia ? { ausencia: de.ausencia } : {}) } : {}),
     ...(cwd ? { cwd } : {}),
     ...(cuenta ? { cuenta } : {}),
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
@@ -2189,6 +2205,79 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   const sigue = await nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
   await seguirNombre(sid, sigue);
   return sigue;
+}
+
+/** Lo que hay que saber de un chat para armar el mensaje del limpio (chat-limpio.ts). `nuevo`: la sesión que va a tener. */
+export type ParaLimpio = { nuevo: string; titulo: string; datos: Datos; nota: string | null; preguntas: string[] };
+
+/**
+ * «Seguir en un chat limpio»: un líder nuevo con el mismo modelo, esfuerzo, modo, carpeta y cuenta, que arranca con lo que arma `preparar` (y deja
+ * listo lo suyo antes de que exista: a quién van los avisos, la bitácora). El de antes queda como está, sin proceso y enlazado (`sigueEn`). Si el
+ * nuevo no se puede abrir, `deshacer`.
+ */
+export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) => Promise<string>; deshacer: (nuevo: string) => void }): Promise<string> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
+  if (!g) throw errorT("main.noEsDeLaApp");
+  if (mandando.has(sid) || procs.get(sid)?.ocupado) throw errorT("main.respondiendo");
+  if (await ajeno(sid)) throw errorT("main.otroProceso");
+  // Mientras se arma no le entra ningún mensaje: quedaría en el chat que se deja.
+  mandando.add(sid);
+  try {
+    const t = await transcriptDe(sid, g.cwd);
+    const todo = conVista(g) ? await convUnida(g) : await convDe(`${sid}#${familiaDeModelo(g.modelo)}`, t);
+    if (!todo.todos.some((m) => !m.marcas.meta && (m.texto || m.det.length))) throw errorT("main.traspasoVacio");
+    await titulosFijos.cargar();
+    const titulo = titulosFijos.visto(sid) ?? tituloLider(await temaDe(sid, t), g.nombre);
+    const nuevoSid = randomUUID();
+    const preguntas = preguntasChat.sueltas(sid).flatMap((p) => (p.preguntas ?? []).filter((q) => !p.contestadas?.[q.question]).map((q) => q.question));
+    const texto = await x.preparar({ nuevo: nuevoSid, titulo, datos: extraerDatosDeMensajes(todo.todos), nota: leerNotaGuardada(ESTADO, sid), preguntas });
+    try {
+      await nuevo(
+        { modelo: g.modelo, effort: g.effort, texto, modo: g.modo, carpeta: g.cwd, cuenta: g.cuenta ?? "claude", ultracode: g.ultracode, fast: g.fast, permisoAuto: g.permisoAuto === true },
+        { sid: nuevoSid, origen: { sid, titulo }, ausencia: g.ausencia },
+      );
+    } catch (e) {
+      x.deshacer(nuevoSid);
+      throw e;
+    }
+    g.sigueEn = { sid: nuevoSid, ts: Math.floor(Date.now() / 1000) };
+    delete g.ausencia;
+    await guardar();
+    await seguirNombre(sid, nuevoSid);
+    log.escribir("info", "lider", `chat limpio: ${sid} → ${nuevoSid}`);
+    return nuevoSid;
+  } finally {
+    mandando.delete(sid);
+  }
+}
+
+/** La persona escribió: se puede volver a compactar quieto (compacta-quieto.ts). */
+export function personaEscribio(sid: string): void {
+  const g = guardados?.find((l) => l.sid === sid);
+  if (!g?.compactado) return;
+  delete g.compactado;
+  void guardar();
+}
+
+/** Lo que sabe el líder para compactar quieto (compacta-quieto.ts); `null`: no es de la app. */
+export async function quietoDe(sid: string): Promise<Pick<Quieto, "sirve" | "ocupado" | "ttl" | "visto" | "yaCompacto" | "ausenteHasta"> | null> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
+  if (!g) return null;
+  const p = procs.get(sid);
+  return {
+    sirve: !!p && p.clase === "claude" && !p.local && esClaudeOficial(g.modelo) && g.rol !== "analista",
+    ocupado: !!p?.ocupado || mandando.has(sid),
+    ttl: g.cache_ttl_s,
+    visto: Math.max(p?.pedido ?? 0, g.ultimo),
+    yaCompacto: !!g.compactado,
+    ausenteHasta: g.ausencia?.hasta ?? null,
+  };
+}
+
+/** En qué chat siguió éste, si después nadie lo volvió a usar: lo que otro le manda va para allá. */
+export function sigueEnDe(sid: string): string | null {
+  const g = guardados?.find((l) => l.sid === sid);
+  return g?.sigueEn && g.ultimo <= g.sigueEn.ts && guardados!.some((l) => l.sid === g.sigueEn!.sid) ? g.sigueEn.sid : null;
 }
 
 /** Busca también un `.git` de worktree (archivo) en las carpetas padre, hasta home o la raíz. */

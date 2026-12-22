@@ -245,6 +245,13 @@ export function crearProgramados(deps: Deps) {
       foto = { ...foto, pospuestos: [...resto, { sid, hasta, desde: previo?.desde ?? ahora, ...(cadena(nombre, 300) ? { nombre } : {}) }] };
       await cambio();
     },
+    /** El chat `de` siguió en `a` (chat-limpio.ts): lo programado para él sale en el nuevo. */
+    async mover(de: string, a: string): Promise<void> {
+      await cargar();
+      if (!foto.mensajes.some((m) => m.sid === de)) return;
+      foto = { ...foto, mensajes: foto.mensajes.map((m) => (m.sid === de ? { ...m, sid: a } : m)) };
+      await cambio();
+    },
     /** Vuelve ya (sin aviso de "reapareció": la persona lo pidió). */
     async despertar(sid: unknown): Promise<void> {
       await cargar();

@@ -695,6 +695,14 @@ export function crearCola(d: Deps) {
     finTurno(sid: string) {
       for (const c of caminoDe(sid)) if (!c.enTurno) adentro(sid, c);
     },
+    /** El chat siguió en otro (chat-limpio.ts): lo que esperaba sale en ese, en orden, con sus avisos. Lo que ya estaba en camino se queda. */
+    mover(de: string, a: string) {
+      const c = lista(de);
+      if (!c.length) return;
+      poner(de, VACIA);
+      poner(a, [...c, ...lista(a)]);
+      tocar(a);
+    },
     /** El líder se cerró adrede: lo suyo no sale más. */
     vaciar(sid: string) {
       soltarReloj(sid);

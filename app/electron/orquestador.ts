@@ -126,6 +126,7 @@ export type DepsOrquestador = {
 export type Orquestador = {
   listar(liderSid?: string): EncargoOrquestador[];
   obtener(id: string): EncargoOrquestador | null;
+  mover(de: string, a: string): Promise<void>;
   alCambiar(fn: (lista: EncargoOrquestador[]) => void): () => void;
   encargar(pedido: PedidoOrquestador): Promise<ResultadoEncargo>;
 };
@@ -681,5 +682,13 @@ export function crearOrquestador(deps?: Partial<DepsOrquestador>): Orquestador {
     }
   };
 
-  return { listar, obtener, alCambiar, encargar };
+  /** El chat `de` siguió en `a` (chat-limpio.ts): los encargos sin terminar lanzan sus workers a nombre del nuevo. */
+  const mover = async (de: string, a: string): Promise<void> => {
+    const suyos = encargos.filter((e) => e.lider_sid === de && e.estado !== "listo" && e.estado !== "error");
+    if (!suyos.length) return;
+    for (const e of suyos) e.lider_sid = a;
+    await persistirYEmitir();
+  };
+
+  return { listar, obtener, alCambiar, encargar, mover };
 }

@@ -58,6 +58,8 @@ export type Deps = {
   env?: Env;
   /** El modelo y el esfuerzo del líder de la app con proceso, o `null` si no tiene (no se lo despierta por un aviso). */
   proceso: (sid: string) => { modelo: string; effort: string } | null;
+  /** Quién es hoy el líder de ese worker (jefe-vigente.ts: su chat pudo seguir en uno limpio). Sin esto, el que lo lanzó. */
+  vigente?: (jefe: string, worker: string) => string;
   /** ¿La sesión del líder todavía existe (en `lideres.json` o viva)? Sin esto se asume que sí. Si ya no existe, una `decisionLider` cae al tablero. */
   existeLider?: (sid: string) => boolean;
   /** Respaldo: anota en el tablero una `decisionLider` cuyo líder desapareció antes de recibir el aviso. */
@@ -136,6 +138,7 @@ export function crearAvisosPendientes(d: Deps) {
     }
   };
 
+  const vigente = (a: AvisoWorker) => (a.jefe_id ? (d.vigente?.(a.jefe_id, a.id) ?? a.jefe_id) : "");
   const de = (clave: string, ...estados: EstadoEntrada[]) => entradas.find((e) => e.clave === clave && (!estados.length || estados.includes(e.estado)));
   const cambiar = (claves: readonly string[], desde: EstadoEntrada, hasta: EstadoEntrada, marca?: { ausente: true }) => {
     let cambio = false;
@@ -174,7 +177,7 @@ export function crearAvisosPendientes(d: Deps) {
 
   /** Un aviso de un worker recién detectado: se anota (retenido hasta que se le pueda decir al líder). */
   function registrar(a: AvisoWorker) {
-    const jefe = a.jefe_id ?? "";
+    const jefe = vigente(a);
     if (!jefe || a.tipo === "tanda") return;
     const previa = de(a.clave);
     if (previa && previa.ts >= a.ts) return;
@@ -216,7 +219,7 @@ export function crearAvisosPendientes(d: Deps) {
           e.estado = "descartado";
           anotarSalud({ tipo: "aviso-descartado", motivo: "revisado" });
         }
-      entradas.push({ clave: a.clave, jefe_id: a.jefe_id as string, worker: a.id, aviso: a, estado: "pendiente", ts: t });
+      entradas.push({ clave: a.clave, jefe_id: vigente(a), worker: a.id, aviso: a, estado: "pendiente", ts: t });
       sinConfirmar.set(a.clave, a);
     }
     // Se olvida lo que la otra máquina ya no ofrece (el acuse le llegó) y es viejo.
@@ -275,6 +278,18 @@ export function crearAvisosPendientes(d: Deps) {
           e.ausente = true;
           cambio = true;
         }
+      if (cambio) guardar();
+    },
+
+    /** El chat `antes` siguió en `ahoraEs`: lo que todavía no se le dijo a él se le dice al nuevo. */
+    mover(antes: string, ahoraEs: string) {
+      let cambio = false;
+      for (const e of entradas)
+        if (e.jefe_id === antes && e.estado !== "entregado" && e.estado !== "descartado") {
+          e.jefe_id = ahoraEs;
+          cambio = true;
+        }
+      soltarReloj(antes);
       if (cambio) guardar();
     },
 
