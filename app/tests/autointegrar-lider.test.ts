@@ -157,7 +157,9 @@ test("con otra integración corriendo (75) no queda como falla: se intenta de nu
   assert.deepEqual(await barrer(r), [r.id, r.id]);
 });
 
+/** `r` choca con main y queda esperando su `--actualizar`; las llamadas anotadas hasta ahí se olvidan. */
 const actualizando = async (r: HiloSeguro) => {
+  rmSync(LLAMADAS, { force: true });
   writeFileSync(path.join(RCS, r.id), "80\n");
   assert.deepEqual(await barrer(r), [r.id]);
   await esperarHasta(async () => (await auto.estadoAuto()).enCurso.some((e) => e.rama === r.rama && e.fase === "actualizando"));
