@@ -31,7 +31,9 @@ export const escaparDireccion = (s: string): string => s.replace(/[\u061C\u200E\
 // --- Un solo sudo ---
 /** Letras de alfabetos con dibujos iguales a los latinos, o que Unicode da por la misma letra (`ｒ`, `𝚛`, `ⅼ`): se leen como otra cosa. */
 const OTRO_ALFABETO = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Coptic}\p{Script=Cherokee}\p{Script=Lisu}\p{Script=Georgian}\u0131\u0237\u0251\u0261\u0269\u026A\u0274\u0280\u028F\u1D00-\u1D22]/u;
-const esParecida = (c: string): boolean => OTRO_ALFABETO.test(c) || (c > "\u007F" && !/[\s\u00AA\u00BA\u00B2\u00B3\u00B9]/.test(c) && /^[!-~]$/.test(c.normalize("NFKC")));
+/** Signos que se ven como los del shell sin serlo (guiones, barras, comillas, `|`, `:`, `;`, `~`, `*`…) y que Unicode no da por el mismo. */
+const OTRO_SIGNO = /[\u01C0-\u01C3\u02B9-\u02BF\u02C2-\u02CF\u02D0\u02D7\u02DC\u02EE\u02F4-\u02F7\u05BE\u05C0\u05C3\u05F3\u05F4\u060C\u061B\u066A\u066D\u06D4\u2010-\u201F\u2022\u2024\u2027\u2032-\u2037\u2039\u203A\u2041\u2043\u2044\u204E\u204F\u2052\u2053\u2212\u2215-\u2219\u2223\u2225\u2236\u223C\u226A\u226B\u22C5\u2500\u2502\u2571\u2572\u2758\u275B-\u275E\u276E\u276F\u2768-\u2775\u27CB\u27CD\u27E8\u27E9\u29F5\u29F8\u29F9\u2E17\u2E1A\u2E3A\u2E3B\u3001\u3002\u3008\u3009\u3014\u3015\u30FB\u30FC\uA78A\uA789]/u;
+const esParecida = (c: string): boolean => OTRO_ALFABETO.test(c) || OTRO_SIGNO.test(c) || (c > "\u007F" && !/[\s\u00AA\u00BA\u00B2\u00B3\u00B9]/.test(c) && /^[!-~]$/.test(c.normalize("NFKC")));
 export const tieneParecidas = (s: string): boolean => [...s].some(esParecida);
 /** ¿Alguna línea termina en espacios o tabulaciones? Sin marcarlos no se ven. */
 export const tieneFinales = (s: string): boolean => /[ \t](?:\n|$)/.test(s);

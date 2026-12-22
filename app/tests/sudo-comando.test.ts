@@ -123,10 +123,11 @@ test("los caracteres que no se ven o dan vuelta el texto se ven escapados", () =
   assert.equal(escaparDireccion("Cuidado ⚠️ \u202Eodot"), "Cuidado ⚠️ \\u202Eodot", "un emoji queda como es");
 });
 
-test("una letra de otro alfabeto que se ve como una latina queda señalada con su código", () => {
+test("una letra o un signo que se ve como uno común sin serlo queda señalado con su código", () => {
   const cirilica = "systemctl r\u0435start caddy";
   assert.deepEqual(partesDeComando(cirilica), [{ texto: "systemctl r" }, { texto: "\\u0435", parecida: true }, { texto: "start caddy" }]);
-  for (const c of ["\u0430", "\u03BF", "\u0578", "\uFF52", "\u{1D69B}", "\u217C", "\u0261", "\u037E"]) assert.ok(tieneParecidas(`rm${c}`), c);
+  for (const c of ["\u0430", "\u03BF", "\u0578", "\uFF52", "\u{1D69B}", "\u217C", "\u0261", "\u037E", ..."‐‑‒–—―−⁄∕⧸∖∣ǀ“”‘’′‚∶ː∼˜∗⁎․؛‹›"]) assert.ok(tieneParecidas(`rm${c}`), c);
+  assert.deepEqual(partesDeComando("id \u2212u \u2215srv"), [{ texto: "id " }, { texto: "\\u2212", parecida: true }, { texto: "u " }, { texto: "\\u2215", parecida: true }, { texto: "srv" }]);
   for (const c of ["echo 'año ñandú → listo ⚠️' 1º", "echo 漢字", "a\n\tb"]) assert.ok(!tieneParecidas(c), c);
   assert.equal(partesDeComando(INVERTIDO).map((p) => p.texto).join(""), escaparInvisibles(INVERTIDO), "lo que no se ve sigue escapado");
 });

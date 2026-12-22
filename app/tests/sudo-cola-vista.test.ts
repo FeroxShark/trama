@@ -104,7 +104,7 @@ test("lo de una carpeta temporal se copia y no se aprueba, y una letra que parec
   }
   for (const html of [tarjetaDe({ comando: "systemctl restart c\u0430ddy" }), fila({ id: "a", pedido: { ...pedido!, comando: "systemctl restart c\u0430ddy" } })]) {
     assert.match(html, /<mark class="csudo-parecida">\\u0430<\/mark>/);
-    assert.match(html, /letras de otro alfabeto/);
+    assert.match(html, /letras o signos que se ven como los comunes/);
   }
 });
 

@@ -1061,7 +1061,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "sudo.vencido": "Vencido",
   "sudo.comando": "Comando",
   "sudo.lineas": "Son {n} líneas y corren todas.",
-  "sudo.parecidas": "Tiene letras de otro alfabeto que se ven como las latinas: acá van con su código. Si no las esperabas, no lo apruebes.",
+  "sudo.parecidas": "Tiene letras o signos que se ven como los comunes y son otros: acá van con su código. Si no las esperabas, no lo apruebes.",
   "sudo.generado": "También corre lo que escriba otro comando, y eso no está en el texto de arriba. Si no sabés qué va a salir, no lo apruebes.",
   "sudo.finales": "Hay espacios al final de una línea: acá se ven como puntos.",
   "sudo.barraSuelta": "Una línea termina en «\\» y espacios: parece que sigue abajo, pero lo de abajo corre aparte. Sacá esos espacios para poder aprobarlo.",
