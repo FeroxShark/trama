@@ -181,10 +181,15 @@ export async function matarRun(pa: Pa, run: string, o: OpcionesMatar = {}): Prom
   const que = leer ? `worker --leer ${id}` : "worker";
   const puesto = leerCampo(run, "puesto");
   const canal = !leer && puesto !== "aca" ? lockDePuesto(pa.lockdir, slug, puesto) : undefined;
+  const dir = path.join(pa.state, slug);
+  // Parada a propósito: no sigue sola al volver el cupo. Antes de la señal, para que Trama no la relance mientras muere; y después, por si el `pa` la
+  // volvió a anotar en el medio (o cayó a la fuerza y no limpió nada).
+  if (id) quitarEspera(dir, id);
   // el pa primero (padres primero): matar sólo al claude hacía que el pa viejo lo relanzara
   const quedan = await matarArbolPa(sid, paPidReal ?? undefined, [paPidReal, pidReal].filter((x): x is number => x !== null), { plat: pa.plat, canal, ...o });
   if (!quedan.length) {
-    await anotarFin(path.join(pa.state, slug), id);
+    if (id) quitarEspera(dir, id);
+    await anotarFin(dir, id);
     const base = run.replace(/\.running$/, "");
     for (const f of [run, `${base}.heartbeat`, `${base}.heartbeat.turnos`]) rmSync(f, { force: true });
     if (!leer && id) await podarRamaVaciaPorCorrida(pa, slug, id, ruta).catch(() => {});
@@ -249,6 +254,16 @@ async function bajarDeCola(pa: Pa, slug: string, dir: string, id: string, comand
   return 85;
 }
 
+/** Una corrida sin proceso que iba a seguir sola al renovarse el cupo: pararla es que no siga. false si no esperaba. */
+async function pararEspera(pa: Pa, slug: string, dir: string, id: string, comando: string): Promise<boolean> {
+  if (!leerEspera(dir, id)?.esperando) return false;
+  anotarParada(dir, id, jefeNombre(pa), comando);
+  quitarEspera(dir, id);
+  await evento(pa, "parar", id, slug);
+  pa.io.out(`pa: la corrida ${id} de '${slug}' esperaba cupo; ya no sigue sola.\n`);
+  return true;
+}
+
 /** `pa --parar <id>`: baja esa corrida, esté corriendo o en cola (el pa hijo de --async que espera puesto). */
 export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar = {}): Promise<number> {
   if (!id) {
@@ -274,14 +289,7 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
     pa.io.out(`pa: la corrida ${id} de '${p.slug}' ya no tenía ningún proceso (murió sin avisar); cerré su rastro.\n`);
     return 0;
   }
-  // Sin proceso, pero iba a seguir sola al renovarse el cupo: pararla es que no siga.
-  if (leerEspera(p.dir, id)?.esperando) {
-    anotarParada(p.dir, id, jefeNombre(pa), "pa --parar");
-    quitarEspera(p.dir, id);
-    await evento(pa, "parar", id, p.slug);
-    pa.io.out(`pa: la corrida ${id} de '${p.slug}' esperaba cupo; ya no sigue sola.\n`);
-    return 0;
-  }
+  if (await pararEspera(pa, p.slug, p.dir, id, "pa --parar")) return 0;
   pa.io.err(`pa: la corrida ${id} de '${p.slug}' no está corriendo ni en cola.\n`);
   return 1;
 }
@@ -302,8 +310,12 @@ export async function cmdMatar(pa: Pa, slug: string, a: { runId?: string; leer?:
     if (todosLeer.includes(l)) objetivos.push(l);
     for (const f of writers) if (leerCampo(f, "id") === a.runId) objetivos.push(f);
     if (!objetivos.length) {
-      const rc = /^[A-Za-z0-9._-]+$/.test(a.runId) ? await bajarDeCola(pa, slug, path.join(pa.state, slug), a.runId, "pa --matar --id", o) : null;
-      if (rc !== null) return rc;
+      if (/^[A-Za-z0-9._-]+$/.test(a.runId)) {
+        const dir = path.join(pa.state, slug);
+        const rc = await bajarDeCola(pa, slug, dir, a.runId, "pa --matar --id", o);
+        if (rc !== null) return rc;
+        if (await pararEspera(pa, slug, dir, a.runId, "pa --matar --id")) return 0;
+      }
       pa.io.err(`pa: no hay ninguna corrida viva '${a.runId}' en '${slug}'.\n`);
       salir(1);
     }
