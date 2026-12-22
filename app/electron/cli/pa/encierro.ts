@@ -6,13 +6,16 @@
 // sockets siguen abiertos (por D-Bus se puede pedir que algo corra afuera) y habría que escribir el filtro, reescribir cada comando y rehacer el
 // `cd` que Claude Code recuerda. A cambio cuesta más por comando. La comparación entera: docs/reglas/internet-workers.md.
 //
-// Al armarlo, Claude Code deja carpetas y archivos vacíos en `.git` y `.claude` del proyecto (los usa para montar): git los ignora.
+// Al armarlo, Claude Code crea carpetas y archivos vacíos en `.git` y `.claude` del proyecto (son los puntos donde monta lo que protege) y no los
+// saca. Los de `.git` los borra `pa` al terminar (`limpiarRestos`); los de `.claude` quedan: git no los muestra.
 //
 // No cubre Read, Grep ni Glob (no pasan por la terminal: siguen con su guardia), ni Windows, ni macOS, ni los otros motores.
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { configTrama, registroProyectos } from "../../rutas.ts";
+import { tomar } from "../base/lock.ts";
 import { kill0 } from "./corridas.ts";
 import { avisarUnaVez, type Env, type Pa } from "./entorno.ts";
 
@@ -23,16 +26,17 @@ export interface Encierro {
   allowUnsandboxedCommands: false;
   enableWeakerNestedSandbox: false;
   network: { strictAllowlist: true; deniedDomains: string[]; allowAllUnixSockets: false };
-  filesystem: { disabled: false; denyWrite: string[]; denyRead: string[] };
+  filesystem: { disabled: false; denyWrite: string[]; denyRead: string[]; allowRead: string[] };
   credentials: { preset: "standard" };
 }
 
 /**
- * Los archivos y carpetas de claves de la carpeta personal. Los de SSH, GnuPG, AWS, Google Cloud, Azure y la sesión de Claude los tapa Claude
- * Code (`credentials.preset`). Tapar uno que no existe no molesta, y así queda tapado si aparece a mitad de la corrida.
+ * Los archivos y carpetas de claves de la carpeta personal. Los de Google Cloud, Azure y la sesión de Claude los tapa Claude Code
+ * (`credentials.preset`, desde la 2.1.341); los de SSH, AWS y GnuPG también, pero van nombrados para no depender de su versión. Tapar uno que
+ * no existe no molesta, y así queda tapado si aparece a mitad de la corrida.
  */
 const CLAVES_DE_CASA = `
-  .secretos .netrc .git-credentials .config/git/credentials .npmrc .yarnrc.yml .pypirc .cargo/credentials .cargo/credentials.toml
+  .ssh .aws .gnupg .secretos .netrc .git-credentials .config/git/credentials .npmrc .yarnrc.yml .pypirc .cargo/credentials .cargo/credentials.toml
   .config/gh/hosts.yml .docker/config.json .kube .pgpass .my.cnf .password-store .local/share/keyrings .claude.json .codex/auth.json
   .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token .local/share/opencode/auth.json`
   .trim()
@@ -41,8 +45,17 @@ const CLAVES_DE_CASA = `
 /** Las claves que guarda Trama en su carpeta de configuración. */
 const CLAVES_DE_TRAMA = ["claves.env", "token", "cuentas", "maquinas-sudo*"];
 
-/** El formato de secretos de la casa (`esArchivoSecreto`, motores/privacidad.ts). */
-const FORMATOS = [".secretos", "*.secreto"];
+/** El formato de secretos de la casa: no se abre nunca. */
+const DE_LA_CASA = [".secretos", "*.secreto"];
+
+/**
+ * Los otros nombres de `esArchivoSecreto` (motores/privacidad.ts) que se pueden decir con un comodín: acá Claude Code sólo entiende `*` y `**`.
+ * No están los que van por cómo empieza el nombre (`credentials*`, `secrets*`, `id_*`): taparían código, como `secrets.py`.
+ */
+const POR_NOMBRE = [".env", ".env.*", ".netrc", "claves.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx", "*.keystore", "*.llave", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
+
+/** Las plantillas, que no traen claves: `.env.example`, `.env.local.example`… */
+const PLANTILLAS = ["example", "sample", "template", "dist", "pub"].flatMap((x) => [`.env.${x}`, `.env.*.${x}`]);
 
 /** Las carpetas de los proyectos del registry. */
 function proyectosDelRegistry(pa: Pa): string[] {
@@ -85,6 +98,13 @@ function clavesDeCuentas(pa: Pa): string[] {
   }
 }
 
+/** Dónde se tapan los secretos por nombre: el proyecto, en cualquier carpeta de adentro; y las de arriba y los otros proyectos, sin recorrerlos. */
+function dondeTapar(pa: Pa, cwd: string): string[] {
+  const r = new Set([path.join(cwd, "**"), pa.home, ...proyectosDelRegistry(pa)]);
+  for (let d = cwd; d !== path.dirname(d); d = path.dirname(d)) r.add(d);
+  return [...r];
+}
+
 /** Lo que la terminal del lector no puede leer. `cwd`: donde corre. */
 export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): string[] {
   const trama = configTrama(pa.env, pa.home, pa.plat);
@@ -96,11 +116,39 @@ export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): strin
     ...clavesDeCuentas(pa),
   ]);
   if (pa.env.TRAMA_CLAVES) r.add(path.resolve(pa.env.TRAMA_CLAVES));
-  // Los del proyecto, en cualquier carpeta de adentro; y los de las carpetas de arriba y de los otros proyectos, sin recorrerlos.
-  const carpetas = [path.join(o.cwd, "**"), pa.home, ...proyectosDelRegistry(pa)];
-  for (let d = o.cwd; d !== path.dirname(d); d = path.dirname(d)) carpetas.push(d);
-  for (const d of carpetas) for (const f of FORMATOS) r.add(path.join(d, f));
+  for (const d of dondeTapar(pa, o.cwd)) for (const f of [...DE_LA_CASA, ...POR_NOMBRE]) r.add(path.join(d, f));
   return [...r];
+}
+
+const git = (cwd: string, args: string[], input = ""): string => {
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", input, timeout: 10_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return r.status === 0 ? r.stdout : "";
+};
+
+/**
+ * Los archivos commiteados con nombre de secreto que están igual que en git (una clave de prueba, por ejemplo): taparlos no esconde nada, porque
+ * `git show` los muestra, y haría fallar todo `git diff` («unsupported file type»). Uno cambiado, o un enlace, sigue tapado.
+ */
+function igualesQueEnGit(cwd: string): string[] {
+  const enGit = git(cwd, ["ls-files", "-s", "-z", "--", ...POR_NOMBRE.map((f) => `:(glob)**/${f}`)]).split("\0").flatMap((l) => {
+    const m = /^100\d{3} ([0-9a-f]+) 0\t(.+)$/.exec(l);
+    // Un nombre con comodín se leería como patrón y podría abrir otro archivo.
+    if (!m || /[*?[\]{}\\]/.test(m[2]!)) return [];
+    const ruta = path.join(cwd, m[2]!);
+    try {
+      return lstatSync(ruta).isFile() ? [{ sha: m[1]!, ruta }] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (!enGit.length) return [];
+  const hay = git(cwd, ["hash-object", "--no-filters", "--stdin-paths"], enGit.map((x) => `${x.ruta}\n`).join("")).trim().split("\n");
+  return enGit.filter((x, i) => x.sha === hay[i]).map((x) => x.ruta);
+}
+
+/** Lo que se puede leer aunque `tapados` lo nombre. */
+export function abiertos(pa: Pa, cwd: string): string[] {
+  return [...new Set([...dondeTapar(pa, cwd).flatMap((d) => PLANTILLAS.map((f) => path.join(d, f))), ...igualesQueEnGit(cwd)])];
 }
 
 /** `/tmp` no se nombra: ahí está la carpeta temporal de la corrida. Lo demás de `/tmp` igual no se puede escribir. */
@@ -164,12 +212,25 @@ function avisarExcluidos(pa: Pa, o: { cwd: string; configClaude: string }): void
   if (proyecto.length) avisarUnaVez(pa, "encierro-excluidos-proyecto", `pa: el .claude/settings*.json del proyecto (sandbox.excludedCommands) pide sacar del encierro a ${lista(proyecto)}. En un lector Claude Code no le hace caso (probado con la 2.1.354); con otra versión podrían correr afuera.\n`);
 }
 
+/** Cómo empieza el aviso de que no hay encierro. Con `--async` queda en el `.log` de la corrida: de ahí lo saca `avisoSinEncierro`. */
+const SIN_ENCIERRO = "pa: este lector corre sin el encierro de la terminal";
+
+/** El aviso de que ese lector corre sin encierro, como quedó en su `.log`, o "". */
+export function avisoSinEncierro(log: string): string {
+  try {
+    const l = readFileSync(log, "utf8").split("\n").find((x) => x.startsWith(SIN_ENCIERRO));
+    return l ? `${l}\n` : "";
+  } catch {
+    return "";
+  }
+}
+
 /** El encierro de un lector que corre en `cwd`, o null si acá no se puede: entonces corre como siempre, con la lista sola, y se avisa una vez. */
 export function encierroLector(pa: Pa, o: { cwd: string; configClaude: string }, falta: (env: Env) => string = faltaParaEncierro): Encierro | null {
   if (pa.plat !== "linux") return null;
   const motivo = falta(pa.env);
   if (motivo) {
-    avisarUnaVez(pa, "encierro", `pa: este lector corre sin el encierro de la terminal: ${motivo}. Sigue la lista de comandos de sólo lectura, como siempre.\n`);
+    avisarUnaVez(pa, "encierro", `${SIN_ENCIERRO}: ${motivo}. Sigue la lista de comandos de sólo lectura, como siempre.\n`);
     return null;
   }
   avisarExcluidos(pa, o);
@@ -181,7 +242,7 @@ export function encierroLector(pa: Pa, o: { cwd: string; configClaude: string },
     enableWeakerNestedSandbox: false,
     // Un lector busca en internet con WebSearch y WebFetch, que no pasan por la terminal.
     network: { strictAllowlist: true, deniedDomains: ["*"], allowAllUnixSockets: false },
-    filesystem: { disabled: false, denyWrite: noEscribibles(o.cwd), denyRead: tapados(pa, o) },
+    filesystem: { disabled: false, denyWrite: noEscribibles(o.cwd), denyRead: tapados(pa, o), allowRead: abiertos(pa, o.cwd) },
     credentials: { preset: "standard" },
   };
 }
@@ -229,4 +290,116 @@ export function crearTemporal(pa: Pick<Pa, "env" | "io">, raiz = "/tmp"): string
     avisarUnaVez(pa, "encierro-temporal", `pa: no pude crear la carpeta temporal de este lector en ${raiz} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}): usa la que comparten todas las sesiones de Claude Code, así que ahí ve y puede pisar lo de otras.\n`);
     return "";
   }
+}
+
+// ---------------------------------------------------------------- lo que deja en `.git`
+
+/** El nombre de la carpeta vacía que Claude Code (2.1.354) pone adentro de cada una que protege. */
+const MARCA = ".claude-sandbox-noreplace";
+
+/**
+ * Los puntos de montaje que crea en la carpeta de git, y a veces en un `.git` adentro de ella; de adentro hacia afuera, que es como se borran.
+ * No se busca «todo lo vacío»: git tiene archivos vacíos propios mientras trabaja (`index.lock`).
+ */
+const RESTOS_ARCHIVOS = ["config.worktree", "objects/info/alternates"];
+const RESTOS_CARPETAS = [
+  ...["objects/info/commit-graphs", "objects/info", "lfs/tmp", "lfs", "info"].flatMap((d) => [`${d}/${MARCA}`, d]),
+  ...["objects", "NOTES_MERGE_WORKTREE", "branches", "glab-cli", "remotes", "worktrees", ".claude/.cc-writes", ".claude"],
+];
+const RESTOS = [...RESTOS_ARCHIVOS, ...RESTOS_CARPETAS];
+const restosDe = (carpeta: string): string[] => [...RESTOS.map((r) => path.join(carpeta, ".git", r)), path.join(carpeta, ".git"), ...RESTOS.map((r) => path.join(carpeta, r))];
+
+/** Un lector vivo: las carpetas de git que usa y, de los restos posibles, los que ya estaban antes de él. */
+interface Anotado {
+  id: string;
+  pid: number;
+  carpetas: string[];
+  antes: string[];
+}
+
+/** Lo que hace falta para limpiar al terminar. `registro`: los lectores vivos de ese repo; su ruta es también el nombre del lock. */
+export interface Restos {
+  id: string;
+  registro: string;
+}
+
+function anotados(registro: string): Anotado[] {
+  try {
+    const l = JSON.parse(readFileSync(registro, "utf8")) as Anotado[];
+    return l.filter((x) => typeof x?.id === "string" && Array.isArray(x.carpetas) && Array.isArray(x.antes));
+  } catch {
+    return [];
+  }
+}
+
+async function conRegistro<T>(registro: string, f: () => T): Promise<T | null> {
+  const lock = await tomar(registro, { esperarMs: 10_000 });
+  if (!lock) return null;
+  try {
+    return f();
+  } finally {
+    await lock.liberar().catch(() => {});
+  }
+}
+
+/** ¿Está? Si no se puede mirar vale como que sí: no se borra. */
+function esta(f: string): boolean {
+  try {
+    lstatSync(f);
+    return true;
+  } catch (e) {
+    return !["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "");
+  }
+}
+
+/**
+ * Antes de arrancar un lector encerrado en `cwd`: anota qué restos posibles ya estaban en su `.git`. Si hay otro lector vivo en el mismo repo, lo
+ * que apareció con él no cuenta como que estaba: lo saca el último en irse. null si no es un repo o no se pudo anotar: no se borra nada.
+ */
+export async function anotarRestos(pa: Pick<Pa, "env" | "state">, cwd: string): Promise<Restos | null> {
+  // Adentro de un encierro no se ven los procesos de los otros lectores.
+  if (pa.env.SANDBOX_RUNTIME === "1") return null;
+  try {
+    const [propia, comun] = git(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]).split("\n").filter(Boolean).map((d) => realpathSync(d));
+    if (!propia || !comun) return null;
+    const carpetas = [...new Set([propia, comun])];
+    const registro = path.join(pa.state, "encierros", `${createHash("sha1").update(comun).digest("hex").slice(0, 16)}.json`);
+    mkdirSync(path.dirname(registro), { recursive: true });
+    return await conRegistro(registro, () => {
+      const vivos = anotados(registro).filter((x) => kill0(x.pid));
+      const deOtro = new Set(vivos.flatMap((v) => v.carpetas.flatMap(restosDe).filter((f) => !v.antes.includes(f))));
+      const yo: Anotado = { id: randomUUID(), pid: process.pid, carpetas, antes: carpetas.flatMap(restosDe).filter((f) => esta(f) && !deOtro.has(f)) };
+      writeFileSync(registro, JSON.stringify([...vivos, yo]));
+      return { id: yo.id, registro };
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Al terminar: borra de `.git` lo que creó Claude Code para el encierro, y sólo si no estaba antes y sigue vacío. Las carpetas que usa otro
+ * lector vivo no se tocan (las limpia él). Un `pa` muerto a la fuerza no limpia: lo que dejó ya cuenta como que estaba.
+ */
+export async function limpiarRestos(r: Restos): Promise<void> {
+  await conRegistro(r.registro, () => {
+    const todos = anotados(r.registro);
+    const yo = todos.find((x) => x.id === r.id);
+    const vivos = todos.filter((x) => x.id !== r.id && kill0(x.pid));
+    if (vivos.length) writeFileSync(r.registro, JSON.stringify(vivos));
+    else rmSync(r.registro, { force: true });
+    if (!yo) return;
+    const libres = yo.carpetas.filter((d) => !vivos.some((v) => v.carpetas.includes(d)));
+    for (const f of libres.flatMap(restosDe)) {
+      if (yo.antes.includes(f)) continue;
+      try {
+        const st = lstatSync(f);
+        // `rmdir` sólo saca una carpeta vacía.
+        if (st.isDirectory()) rmdirSync(f);
+        else if (st.isFile() && st.size === 0 && RESTOS_ARCHIVOS.some((x) => f.endsWith(`/${x}`))) unlinkSync(f);
+      } catch {
+        /* no está, o tiene algo */
+      }
+    }
+  });
 }

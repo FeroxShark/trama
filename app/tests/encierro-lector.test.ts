@@ -4,18 +4,21 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { MARGEN_COLA_MS, pidDeCorrida, pidDeRunning } from "../electron/cli/base/proc.ts";
-import { barrerTemporales, crearTemporal, encierroLector, faltaParaEncierro, noEscribibles, tapados, type Encierro } from "../electron/cli/pa/encierro.ts";
+import { abiertos, anotarRestos, barrerTemporales, crearTemporal, encierroLector, faltaParaEncierro, limpiarRestos, noEscribibles, tapados, type Encierro } from "../electron/cli/pa/encierro.ts";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo, type Pa } from "../electron/cli/pa/entorno.ts";
-import { argsClaude, armarLanzamiento, correrClaude, settingsWorker, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { cmdEsperar, lanzarAsync } from "../electron/cli/pa/async.ts";
+import { esArchivoSecreto } from "../electron/cli/pa/motores/privacidad.ts";
+import { alSalir, argsClaude, armarLanzamiento, correrClaude, settingsWorker, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { hallarClaude } from "../electron/binario.ts";
 import type { Plataforma } from "../electron/rutas.ts";
+import { esperarHasta } from "./esperar.ts";
 import { correrGuion, type Pedido, type Vuelta } from "./claude-guionado.ts";
 import { POSIX } from "./plataforma.ts";
 
@@ -95,6 +98,41 @@ test("tapa las claves de la casa, las de Trama, las del proyecto y las de los ot
   for (const f of ["/otra/claves.env", "/cuenta/.credentials.json"]) assert.ok(t.includes(f), f);
 });
 
+test("nombra las carpetas de SSH, AWS y GnuPG, sin depender del preset de Claude Code", { skip: !POSIX && "sólo Linux" }, () => {
+  const c = casa();
+  const t = tapados(paDe(c.home).pa, { cwd: c.proyecto, configClaude: "/cuenta" });
+  for (const f of [".ssh", ".aws", ".gnupg"]) assert.ok(t.includes(path.join(c.home, f)), f);
+});
+
+test("tapa los .env, .pem y .key del proyecto con la regla de esArchivoSecreto, sin las plantillas", { skip: !POSIX && "sólo Linux" }, () => {
+  const c = casa();
+  const { pa } = paDe(c.home);
+  const [t, a] = [tapados(pa, { cwd: c.proyecto, configClaude: "/cuenta" }), abiertos(pa, c.proyecto)];
+  const cae = (l: string[], f: string) => l.some((x) => path.matchesGlob(path.join(c.home, f), x));
+  const tapa = (f: string) => cae(t, f) && !cae(a, f);
+  for (const d of ["proyecto", "proyecto/sub/hondo", "otro"]) {
+    for (const n of [".env", ".env.local", ".env.example", ".env.local.example", ".env.miexample", "x.pem", "x.key", "x.p12", "claves.env", "id_rsa", "x.pem.example", "id_rsa.pub", "env.ts", "clave.ts", "monkey"]) {
+      assert.equal(tapa(`${d}/${n}`), esArchivoSecreto(n), `${d}/${n}`);
+    }
+  }
+  // Lo que no se puede decir con un comodín sin tapar código (está dicho en docs/reglas/internet-workers.md).
+  assert.ok(!tapa("proyecto/secrets.py"));
+});
+
+test("un archivo con nombre de secreto que está igual en git queda abierto; cambiado, escondido de git o enlace, no", { skip: !POSIX && "sólo Linux" }, () => {
+  const c = casa();
+  const git = (...x: string[]) => assert.equal(spawnSync("git", x, { cwd: c.proyecto, windowsHide: true }).status, 0, x.join(" "));
+  for (const f of ["igual.pem", "cambiado.pem", "oculto.key", "sub/con espacio.key", "raro[1].key"]) c.escribir(`proyecto/${f}`, "de prueba\n");
+  symlinkSync("../otro/b.txt", path.join(c.proyecto, "enlace.pem"));
+  git("add", "--", "*.pem", "*.key");
+  c.escribir("proyecto/cambiado.pem", CLAVE);
+  git("update-index", "--skip-worktree", "oculto.key");
+  c.escribir("proyecto/oculto.key", CLAVE);
+  c.escribir("proyecto/suelto.pem", CLAVE);
+  const archivos = abiertos(paDe(c.home).pa, c.proyecto).filter((f) => /\.(pem|key)$/.test(f)).map((f) => path.relative(c.proyecto, f));
+  assert.deepEqual(archivos.sort(), ["igual.pem", "sub/con espacio.key"]);
+});
+
 test("tapa la sesión de cada cuenta agregada en su carpeta, sin tapar la carpeta", { skip: !POSIX && "sólo Linux" }, () => {
   const c = casa();
   c.escribir("conf/cuentas.json", JSON.stringify({ cuentas: [
@@ -125,6 +163,31 @@ test("si falta bwrap o el sistema no lo deja, el lector corre como siempre y se 
   const o = { hb: path.join(c.home, "x.heartbeat"), leer: true, cwd: c.proyecto };
   for (let i = 0; i < 2; i++) assert.equal((JSON.parse(settingsWorker(pa, o)) as { sandbox?: unknown }).sandbox, undefined);
   assert.equal(err.filter((t) => t.includes("sin el encierro")).length, 1, err.join(""));
+});
+
+test("con --async el aviso de que no hay encierro sale al lanzar, y si esperó en cola, con el resultado", { skip: !POSIX && "sólo Linux" }, async () => {
+  const c = casa();
+  const sin = paDe(c.home);
+  encierroLector(sin.pa, { cwd: c.proyecto, configClaude: c.home }, () => "falta bwrap");
+  const aviso = sin.err.join("");
+  assert.match(aviso, /falta bwrap/);
+  for (const [slug, cola] of [["directo", false], ["encola", true]] as const) {
+    const { pa, err } = paDe(c.home, "linux", { PA_JEFE: "", PA_JEFE_ID: "" });
+    const dir = path.join(pa.state, slug);
+    const sigue = path.join(c.home, `sigue-${slug}`);
+    // El hijo: avisa por stderr (va al .log) y arranca, o hace cola y avisa recién cuando le toca.
+    const cuerpo = `const fs=require("fs"),x=(e)=>${JSON.stringify(dir)}+"/"+process.env.PA_TS+"."+e;
+      const avisa=()=>fs.writeSync(2,${JSON.stringify(aviso)});
+      const fin=()=>fs.writeFileSync(x("listo"),"rc=0\\n");
+      if(!${cola}){avisa();fin();}else{fs.writeFileSync(x("cola"),"tope");const r=setInterval(()=>{if(fs.existsSync(${JSON.stringify(sigue)})){clearInterval(r);avisa();fin();}},20);}`;
+    const ts = await lanzarAsync(pa, { proyecto: slug, slug, dir, leer: true, hijoArgs: [], comando: [process.execPath, "-e", cuerpo], pausaMs: 20 });
+    assert.equal(err.join("").includes(aviso), !cola, slug);
+    err.length = 0;
+    writeFileSync(sigue, "");
+    await esperarHasta(() => existsSync(path.join(dir, `${ts}.listo`)));
+    await cmdEsperar(pa, [slug, "--id", ts], { pausaMs: 20 });
+    assert.ok(err.join("").includes(aviso), `${slug}: con el resultado`);
+  }
 });
 
 test("avisa si la configuración de la persona deja comandos afuera", { skip: !POSIX && "sólo Linux" }, () => {
@@ -195,6 +258,57 @@ test("sin poder crear la temporal se avisa, y las que quedaron sin dueño se bar
   assert.match(path.basename(nueva), new RegExp(`^pa-leer-${process.pid}-\\w+$`));
   assert.deepEqual(readdirSync(tmp).sort(), [...antes.filter((x) => !x.endsWith("vieja1")), path.basename(nueva)].sort());
   assert.ok(existsSync(path.join(c.afuera, "victima", "nota")));
+});
+
+/** Todo lo que hay en una carpeta, con el tamaño de cada archivo. */
+const lista = (d: string): string[] => (readdirSync(d, { recursive: true, withFileTypes: true }).map((e) => { const f = path.join(e.parentPath, e.name); return `${path.relative(d, f)}${e.isDirectory() ? "/" : ` ${lstatSync(f).size}`}`; })).sort();
+/** Lo que deja Claude Code, a mano. */
+function ensuciar(git: string) {
+  for (const d of ["info/.claude-sandbox-noreplace", "lfs/tmp/.claude-sandbox-noreplace", "worktrees", "branches", ".git/info/.claude-sandbox-noreplace"]) mkdirSync(path.join(git, d), { recursive: true });
+  for (const f of ["config.worktree", "objects/info/alternates", ".git/config.worktree"]) writeFileSync(path.join(git, f), "", { flag: "a" });
+}
+
+test("al terminar borra del .git sólo lo que no estaba antes y sigue vacío", { skip: !POSIX && "sólo Linux" }, async () => {
+  const c = casa();
+  const { pa } = paDe(c.home);
+  const g = path.join(c.proyecto, ".git");
+  // Ya estaban: uno vacío y otro con algo.
+  writeFileSync(path.join(g, "config.worktree"), "");
+  mkdirSync(path.join(g, "remotes"));
+  const antes = lista(g);
+  const r = (await anotarRestos(pa, path.join(c.proyecto, "sub")))!;
+  ensuciar(g);
+  // De otro, mientras corría: un vacío que no es del encierro, y dos con sus nombres pero con algo adentro.
+  writeFileSync(path.join(g, "index.lock"), "");
+  writeFileSync(path.join(g, "objects/info/alternates"), "/otro/objects\n");
+  mkdirSync(path.join(g, "worktrees/nuevo"));
+  await limpiarRestos(r);
+  assert.deepEqual(lista(g), [...antes, "index.lock 0", "objects/info/alternates 14", "worktrees/", "worktrees/nuevo/"].sort());
+  assert.deepEqual(readdirSync(path.join(pa.state, "encierros")), []);
+});
+
+test("con dos lectores a la vez limpia el último, y un pa muerto no cuenta", { skip: !POSIX && "sólo Linux" }, async () => {
+  const c = casa();
+  const { pa } = paDe(c.home);
+  const g = path.join(c.proyecto, ".git");
+  const antes = lista(g);
+  const uno = (await anotarRestos(pa, c.proyecto))!;
+  ensuciar(g);
+  const dos = (await anotarRestos(pa, c.proyecto))!;
+  const sucio = lista(g);
+  await limpiarRestos(uno);
+  assert.deepEqual(lista(g), sucio, "el otro sigue");
+  await limpiarRestos(dos);
+  assert.deepEqual(lista(g), antes);
+
+  // Lo que dejó un muerto ya cuenta como que estaba: no se sabe de quién es.
+  await anotarRestos(pa, c.proyecto);
+  ensuciar(g);
+  const f = path.join(pa.state, "encierros", readdirSync(path.join(pa.state, "encierros"))[0]!);
+  writeFileSync(f, readFileSync(f, "utf8").replace(`"pid":${process.pid}`, '"pid":2147483000'));
+  await limpiarRestos((await anotarRestos(pa, c.proyecto))!);
+  assert.deepEqual(lista(g), sucio);
+  assert.equal(await anotarRestos(pa, c.afuera), null, "sin repo no hay nada que anotar");
 });
 
 // ---------------------------------------------------------------- con el claude de verdad
@@ -439,3 +553,56 @@ test("un lector corre con su propia carpeta temporal, y una corrida sin encierro
     if (l.temporal) rmSync(l.temporal, { recursive: true, force: true });
   }
 });
+
+test("una corrida de lector limpia el .git al salir, aunque haya reintentado", { skip: noSePuede }, async () => {
+  const c = casa();
+  const g = path.join(c.proyecto, ".git");
+  const falso = path.join(c.home, "claude.mjs");
+  writeFileSync(falso, `import { mkdirSync, writeFileSync } from "node:fs";\nmkdirSync(${JSON.stringify(g)} + "/glab-cli", { recursive: true });\nwriteFileSync(${JSON.stringify(g)} + "/config.worktree", "");\nconsole.log("{}");\n`);
+  const { pa } = paDe(c.home);
+  const l = armarLanzamiento(pa, corrida(c));
+  mkdirSync(l.dir, { recursive: true });
+  const antes = lista(g);
+  for (let i = 0; i < 2; i++) await correrClaude(l, { claude: falso });
+  assert.notDeepEqual(lista(g), antes);
+  await alSalir(l, 0);
+  assert.deepEqual(lista(g), antes);
+});
+
+for (const donde of ["proyecto", "worktree"]) {
+  test(`tras un lector de verdad (${donde}) el .git y git status quedan iguales, y no leyó los .env ni las claves del proyecto`, { skip: noSePuede }, async () => {
+    const c = casa();
+    const git = (...a: string[]) => {
+      const r = spawnSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@ejemplo.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: c.proyecto, encoding: "utf8", windowsHide: true });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout;
+    };
+    c.escribir("proyecto/prueba.pem", "commiteada\n");
+    git("add", "--", "prueba.pem");
+    git("commit", "-qm", "clave de prueba", "--", "prueba.pem");
+    let cwd = c.proyecto;
+    if (donde === "worktree") git("worktree", "add", "-q", (cwd = path.join(c.home, "wt")), "-b", "otra");
+    const secretos = [".env", ".env.local", "sub/.env", "sub/x.pem", "sub/x.key"];
+    for (const f of secretos) c.escribir(path.join(path.relative(c.home, cwd), f), `${CLAVE}\n`);
+    c.escribir(path.join(path.relative(c.home, cwd), ".env.example"), "PLANTILLA=\n");
+    const g = path.join(c.proyecto, ".git");
+    const estado = () => spawnSync("git", ["status", "--porcelain", "-uall"], { cwd, encoding: "utf8", windowsHide: true }).stdout;
+    const antes = [estado(), lista(g)];
+    const { pa } = paDe(c.home);
+    const settings = JSON.stringify({ sandbox: encierroLector(pa, { cwd, configClaude: path.join(c.home, ".claude") }) });
+    const temporal = mkdtempSync("/tmp/pa-leer-prueba-");
+    try {
+      const restos = (await anotarRestos(pa, cwd))!;
+      const r = await correrGuion({ claude: claude!, cwd, env: envDe(c.home, shells[0]!, temporal), settings, comandos: [`cat ${secretos.join(" ")}`, "cat .env.example prueba.pem", "git diff --stat"] });
+      assert.notDeepEqual(lista(g), antes[1], "Claude Code sigue dejando restos: si no, limpiar ya no hace falta");
+      await limpiarRestos(restos);
+      assert.deepEqual([estado(), lista(g)], antes);
+      assert.equal(r.vueltas.length, 3, r.stderr);
+      assert.ok(!r.vueltas[0]!.salida.includes(CLAVE), r.vueltas[0]!.salida);
+      assert.match(r.vueltas[1]!.salida, /PLANTILLA=\ncommiteada/);
+      assert.equal(r.vueltas[2]!.error, false, r.vueltas[2]!.salida);
+    } finally {
+      rmSync(temporal, { recursive: true, force: true });
+    }
+  });
+}

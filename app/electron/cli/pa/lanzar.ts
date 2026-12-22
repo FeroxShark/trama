@@ -35,7 +35,7 @@ import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
-import { crearTemporal, encierroLector } from "./encierro.ts";
+import { anotarRestos, crearTemporal, encierroLector, limpiarRestos, type Restos } from "./encierro.ts";
 import { avisarFalta, conDueno, type Env, type Pa } from "./entorno.ts";
 import {
   campoJson,
@@ -243,6 +243,8 @@ export interface Lanzamiento {
   entorno?: { motor: string; env: Env };
   /** La carpeta temporal propia de un lector encerrado (encierro.ts): se borra al terminar. */
   temporal?: string;
+  /** Lo que ya estaba en el `.git` antes de encerrar al lector: lo demás que deje el encierro se borra al terminar. */
+  restos?: Restos | null;
   /** El último claude salió dentro de su scope `pa-corrida-<id>.scope` (correrClaude): sólo entonces se limpia al terminar. */
   conScope?: boolean;
 }
@@ -1042,9 +1044,11 @@ export function colaDe(archivo: string): string {
 const NUM_SENAL: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGTERM: 15 };
 
 /** Corre el claude con `l.args` en el worktree, stdout a `<ts>.json` y stderr a `<ts>.err`. Devuelve el código (127 si no se pudo lanzar). */
-export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: (pid: number) => void } = {}): Promise<number> {
+export async function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: (pid: number) => void } = {}): Promise<number> {
   const env = entornoClaude(l);
   if (l.c.leer && (JSON.parse(l.settings) as { sandbox?: unknown }).sandbox) {
+    // Una vez por corrida: en un reintento ya está lo que dejó el primero.
+    if (l.restos === undefined) l.restos = await anotarRestos(l.pa, l.c.rutaTrabajo);
     l.temporal ||= crearTemporal(l.pa);
     if (l.temporal) env.CLAUDE_CODE_TMPDIR = l.temporal;
   }
@@ -1173,6 +1177,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   }
   for (const f of [l.run, l.hb, `${l.hb}.turnos`]) await nunca(() => rmSync(f, { force: true }));
   if (l.temporal) await nunca(() => rmSync(l.temporal!, { recursive: true, force: true }));
+  if (l.restos) await nunca(() => limpiarRestos(l.restos!));
   if (g.soltar) await nunca(() => g.soltar!());
   if (hayOut && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);

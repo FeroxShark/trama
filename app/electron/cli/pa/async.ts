@@ -40,6 +40,7 @@ import {
   workersSueltos,
   filaIntegrada,
 } from "./corridas.ts";
+import { avisoSinEncierro } from "./encierro.ts";
 import { topeAhora } from "./aviso-modo.ts";
 import { cargaAlcanza } from "./carga.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
@@ -568,6 +569,8 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     if (out && esArchivo(out)) await mostrarResultado(pa, out);
     else if (leerCampo(e, "motivo")) io.err(`pa: ${leerCampo(e, "motivo")}.\n`);
     if (rc === "81" || rc === "84") claudeFalla(pa, rc);
+    // Uno que esperó en cola todavía no lo sabía al lanzarse.
+    io.err(avisoSinEncierro(f.replace(/\.listo$/, ".log")));
     // el id va visible: si este resultado ya había llegado por mensaje, acá se nota
     io.out(`— corrida ${path.basename(f).replace(/\.listo$/, "")} · rc=${rc || "0"}\n`);
     const autopsia = f.replace(/\.listo$/, ".autopsia.md");
@@ -968,6 +971,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
     io.out(`pa: '${p.slug}' lanzado en background en ${pst === "aca" ? "el tree principal" : `el puesto ${pst}`} (id: ${ts}, log: ${log}).\n`);
   } else if (existsSync(x("cola"))) io.out(enCola());
   else io.out(`pa: '${p.slug}' lanzado en background (id: ${ts}, log: ${log}).\n`);
+  if (p.leer) io.err(avisoSinEncierro(log));
   io.out(`pa: para esperarlo: pa --esperar '${p.proyecto}' --id ${ts}\n`);
   return ts;
 }
