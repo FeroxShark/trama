@@ -1341,7 +1341,12 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   for (let i = 1; i <= 3 && g.relanzarPorCupo && fallo(rc); i++) {
     await bajarRestos();
     const sigue = await g.relanzarPorCupo(l, i);
-    if (matado) return salir(130);
+    if (matado) {
+      // El apagado (o cualquier TERM que no sea de `--parar` ni `--matar`: ésos borran la espera antes de la señal) no cancela nada: queda
+      // anotada y la relanza Trama. En Windows el pedido de parar llega por el canal (`o.senal`).
+      l.esperaCupo = !o.senal?.aborted && leerEspera(l.dir, c.ts)?.esperando === true;
+      return salir(130);
+    }
     if (!sigue) break;
     l.settings = ajustarSkills(pa, configClaudeDe(pa, l.c), l.c, usaSkills(l.c, pa), settingsWorker(pa, {
       hb: l.hb,

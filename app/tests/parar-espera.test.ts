@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { leerEspera, ponerEspera, tomarEspera } from "../electron/cli/pa/espera-cupo.ts";
+import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { cmdMatar, cmdParar, matarRun } from "../electron/cli/pa/matar.ts";
 
 const raices: string[] = [];
@@ -67,4 +68,38 @@ test("el `pa` que cae a la fuerza mientras se lo mata y alcanza a anotar la espe
   a.esperar(id);
   assert.equal(await matarRun(a.pa, a.running(id), { ...NADIE, delSid: () => (a.esperar(id), []) }), 0);
   assert.equal(leerEspera(a.dir, id), null);
+});
+
+/** Una corrida que se cortó y espera adentro de `pa`; `cerrar` la baja en ese momento. */
+async function esperando(cerrar: (a: ReturnType<typeof armar>, id: string, abortar: AbortController) => void) {
+  const a = armar();
+  const id = idCorrida(4);
+  const ruta = path.join(a.raiz, "demo");
+  const c: Corrida = {
+    proyecto: "demo", slug: "demo", ts: id, ruta, rutaTrabajo: ruta, rama: "", base: "", origen: "", puesto: "aca", leer: false, usaWorktree: false, tengoLock: true,
+    modelo: "claude-opus-5-6", esfuerzo: "high", cuenta: "claude", tarea: "x", tareaJefe: "x", lanzo: "jefe", sid: "00000000-0000-4000-8000-000000000001",
+    resume: false, conMcp: false, maxTurns: "", maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: true,
+  };
+  const abortar = new AbortController();
+  const rc = await lanzarClaude(a.pa, c, {
+    senal: abortar.signal,
+    senalesProceso: true,
+    graciaProcesosMs: 0,
+    ejecutar: async (l) => (writeFileSync(l.out, JSON.stringify({ is_error: true, result: "You've hit your 5-hour limit · resets 8am" })), 1),
+    ganchos: { relanzarPorCupo: async () => (a.esperar(id), cerrar(a, id, abortar), false) },
+  });
+  assert.equal(rc, 130);
+  return { a, id };
+}
+
+test("apagar o reiniciar la PC (SIGTERM ordenado) no pierde la espera: queda anotada para que la relance Trama", async () => {
+  const { a, id } = await esperando(() => void process.emit("SIGTERM", "SIGTERM"));
+  assert.equal(leerEspera(a.dir, id)?.esperando, true);
+});
+
+test("la misma señal, de --parar o --matar (borran la espera antes) o por el canal de Windows: no queda nada anotado", async () => {
+  const señal = await esperando((a, id) => (rmSync(path.join(a.dir, `${id}.cupo`)), void process.emit("SIGTERM", "SIGTERM")));
+  assert.equal(leerEspera(señal.a.dir, señal.id), null);
+  const canal = await esperando((_a, _id, abortar) => abortar.abort());
+  assert.equal(leerEspera(canal.a.dir, canal.id), null);
 });
