@@ -1,0 +1,70 @@
+/* La contraseña de la PC para actualizar desde el celular (ClaveTrama.tsx), adentro del globito del aviso. Sólo tokens de tokens.css. */
+.avc-clave {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  min-width: 0;
+}
+
+.avc-clave-que {
+  margin: 0;
+}
+
+.avc-clave-et {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+
+.pozo.avc-clave-campo {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--alto-boton);
+  padding: 0 var(--esp-3);
+  border-radius: var(--radio-3);
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+}
+
+.pozo.avc-clave-campo[aria-invalid="true"] {
+  border-color: var(--fallo-borde);
+}
+
+.pozo.avc-clave-campo:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.avc-clave-e {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+
+.avc-clave-e > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+}
+
+/* Con el dedo: campo y botones de 44 px, y la letra a 16 px para que iOS no acerque la página al tocar. */
+@media (pointer: coarse) {
+  .pozo.avc-clave-campo {
+    min-height: 44px;
+    font-size: max(16px, var(--letra-5));
+  }
+
+  .avc-clave-a button {
+    min-height: 44px;
+  }
+}
+
+/* Mientras se pide la contraseña, los botones de siempre del globito no están. */
+.avc-a[hidden] {
+  display: none;
+}

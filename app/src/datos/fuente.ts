@@ -409,7 +409,7 @@ export interface Fuente {
    * Actualizar (`git fetch --tags`, el tag nuevo y el instalador, en el main). "ya" arranca ahora; "esperar" espera a que no haya
    * líder trabajando ni worker vivo. Contesta al arrancar (el instalador reinicia el motor): el avance es `estadoActTrama`.
    */
-  actualizarTrama(modo: "ya" | "esperar"): Promise<Actualizado>;
+  actualizarTrama(modo: "ya" | "esperar", clave?: string): Promise<Actualizado>;
   cancelarEsperaTrama(): void;
   /** Reconocer el "instalada" o el error. */
   limpiarTrama(): void;
@@ -481,7 +481,7 @@ export type EstadoActTrama =
 export type PasoInstalacion = "bajando" | "compilando" | "motor" | "ventana";
 export const PASOS_INSTALACION: readonly PasoInstalacion[] = ["bajando", "compilando", "motor", "ventana"];
 
-export type Actualizado = { ok: true; version: string; abiertos: number } | { ok: false; error: string; abiertos: number };
+export type Actualizado = { ok: true; version: string; abiertos: number } | { ok: false; error: string; abiertos: number; /** Desde el celular: hay que pedir la contraseña de la PC y volver a llamar con ella. */ falta?: "clave" };
 
 /** Los umbrales del anillo de contexto (electron/contexto.ts); `null`, no se pudo leer. */
 export type Umbrales = { autoCompact: number | null; /** «Contexto antes de compactar» (modelos.json y PA_AUTOCOMPACT), para resolver el tope de un líder por su modelo. */ tope?: { conf: TopeConf | null; env: TopeEntorno } };
@@ -674,7 +674,7 @@ const sinAvisoCli = async () => null;
 const CON_AVISOS = MODO.variante?.startsWith("avisos") === true;
 // El de Trama sólo sale en sus capturas, forzando una versión vieja (la instalada 0.1.0 contra la última 0.2.0).
 let avisoTramaFijo: AvisoClaude | null =
-  CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura?.startsWith("instalando-")
+  CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura === "trama-clave" || MODO.captura?.startsWith("instalando-")
     ? { instalada: "0.1.0", ultima: "0.2.0", notas: "https://github.com/trama/trama/releases/tag/v0.2.0", ...(MODO.captura === "trama-sucio" ? { sucio: true } : {}) }
     : null;
 const oyentesAvisoTrama = new Set<(a: AvisoClaude | null) => void>();
@@ -2188,8 +2188,10 @@ const fija: Fuente = {
     oyentesAvisoTrama.forEach((f) => f(null));
   },
   abrirNotasTrama() {},
-  async actualizarTrama(modo) {
+  async actualizarTrama(modo, clave = "") {
     const version = avisoTramaFijo?.ultima ?? "0.2.0";
+    // Con fixtures, la captura `trama-clave` hace de celular: la pide, y «mal» es incorrecta.
+    if (MODO.captura === "trama-clave" && (!clave || clave === "mal")) return { ok: false, error: t(clave ? "main.claveMal" : "main.claveFalta"), abiertos: 0, falta: "clave" };
     ponerActTrama(modo === "esperar" && ocupacionTramaFija.lideres + ocupacionTramaFija.workers > 0 ? { fase: "esperando", version } : { fase: "instalando", version });
     if (modo === "ya" || actTramaFija.fase === "instalando") setTimeout(() => ponerActTrama({ fase: "hecho", version }), 900);
     return { ok: true, version, abiertos: 0 };
@@ -3017,11 +3019,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   abrirNotasTrama(url) {
     void m.trama.notas(url).catch(() => {});
   },
-  async actualizarTrama(modo) {
-    const r = (await m.trama.actualizar(modo).catch((e) => ({ ok: false, error: mensaje(e) }))) as Record<string, unknown> | null;
+  async actualizarTrama(modo, clave = "") {
+    const r = (await m.trama.actualizar(modo, clave).catch((e) => ({ ok: false, error: mensaje(e) }))) as Record<string, unknown> | null;
     if (r?.ok === true && typeof r.version === "string") return { ok: true, version: r.version, abiertos: 0 };
     // El error puede venir como clave de `main.*` (electron/errores.ts): se traduce acá, antes de que el globito lo corte.
-    return { ok: false, error: typeof r?.error === "string" && r.error ? textoMain(r.error) : "?", abiertos: 0 };
+    return { ok: false, error: typeof r?.error === "string" && r.error ? textoMain(r.error) : "?", abiertos: 0, ...(r?.falta === "clave" ? { falta: "clave" as const } : {}) };
   },
   cancelarEsperaTrama() {
     void m.trama.cancelarEspera().catch(() => {});

@@ -377,7 +377,8 @@ const puente = {
     version: (): Promise<unknown> => invocar("trama:version"),
     buscar: (): Promise<unknown> => invocar("trama:buscar"),
     descartar: (): Promise<void> => invocar("trama:descartar"),
-    actualizar: (modo: "ya" | "esperar"): Promise<unknown> => invocar("trama:actualizar", modo),
+    /** `clave`: sólo la mira el pedido que llega del celular (la contraseña de la PC; "" si todavía no se la pidió). */
+    actualizar: (modo: "ya" | "esperar", clave: string): Promise<unknown> => invocar("trama:actualizar", modo, clave),
     cancelarEspera: (): Promise<void> => invocar("trama:cancelarEspera"),
     limpiar: (): Promise<void> => invocar("trama:limpiar"),
     actualizacion: (): Promise<unknown> => invocar("trama:actualizacion"),

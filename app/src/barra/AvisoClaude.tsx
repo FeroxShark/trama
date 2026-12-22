@@ -10,7 +10,8 @@
 // vez de Ocultar, y Actualizar (git + instalador, en el main) deshabilitado y explicado si el checkout tiene cambios sin commitear.
 // Actualizar reinicia el motor: con líderes trabajando o workers vivos ofrece "Actualizar cuando terminen" (espera y actualiza solo)
 // o "Actualizar ya" (con confirmación que dice qué se corta). El avance (esperando, instalando, instalada) lo lleva el main y
-// sobrevive al reinicio del motor; instalada, ofrece reiniciar la ventana con un toque.
+// sobrevive al reinicio del motor; instalada, ofrece reiniciar la ventana con un toque. Desde el celular pide además la contraseña de
+// la PC (ClaveTrama.tsx): el motor contesta `falta: "clave"` y no instala nada hasta que llegue bien.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronUp } from "lucide-react";
 import { Avance } from "../ui/Avance";
@@ -18,6 +19,7 @@ import { copiarConAviso } from "../copiar";
 import { fuente, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
 import { claveAviso, faseEfectiva, faseVigente, yaEstrenada, type FaseAct as Fase } from "./version-pagina";
 import { useFoco } from "../foco";
+import { ClaveTrama } from "./ClaveTrama";
 import { t } from "../i18n";
 import { enOtros, Fijo, Reserva } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";
@@ -68,12 +70,16 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   const trama = cual === "trama";
   const acciones = ACCIONES[cual];
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const [abierto, setAbierto] = useState(MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" || (trama && (MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura?.startsWith("instalando-") === true)));
+  const [abierto, setAbierto] = useState(MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" || (trama && (MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-clave" || MODO.captura?.startsWith("instalando-") === true)));
   const [faseLocal, setFase] = useState<Fase>(faseInicial);
   // Sólo Trama: en qué anda Actualizar (lo lleva el main), qué cortaría hoy, y si se está confirmando "Actualizar ya".
   const [act, setAct] = useState<EstadoActTrama>({ fase: "nada" });
   const [ocup, setOcup] = useState<OcupacionTrama>(SIN_OCUPAR);
   const [confirmando, setConfirmando] = useState(false);
+  // Desde el celular: el motor pide la contraseña de la PC para este pedido (`error`: la que se mandó no servía).
+  const [clave, setClave] = useState<{ modo: "ya" | "esperar"; error: string | null } | null>(
+    MODO.captura === "trama-clave" ? { modo: "ya", error: MODO.variante === "mal" ? t("main.claveMal") : null } : null,
+  );
   // Un error de Actualizar de un CLI no sobrevive a su aviso: si se instaló por otro camino, el renglón se limpia solo.
   const fase = trama ? faseLocal : faseVigente(faseLocal, aviso);
   useEffect(() => {
@@ -199,15 +205,24 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
   // Trama es una pastilla junto a su nombre: con el riel ancho dice sólo en qué está; el texto entero va en el tooltip.
   const corto2 = t(faseEf.tipo === "esperando" ? "riel.av.espera" : faseEf.tipo === "actualizando" ? "riel.av.instalando" : "riel.av.actualizar");
 
-  const pedirTrama = (modo: "ya" | "esperar") => {
+  const pedirTrama = (modo: "ya" | "esperar", contra?: string) => {
     setConfirmando(false);
     setFase({ tipo: "actualizando" });
-    void fuente.actualizarTrama(modo).then(
+    void fuente.actualizarTrama(modo, contra).then(
       (r) => {
+        if (!r.ok && r.falta === "clave") {
+          setClave({ modo, error: contra ? r.error : null });
+          setFase({ tipo: "nada" });
+          return setAbierto(true);
+        }
+        setClave(null);
         setFase(r.ok ? { tipo: "nada" } : { tipo: "error", texto: r.error });
         if (r.ok) void fuente.estadoActTrama().then(setAct, () => {});
       },
-      (e) => setFase({ tipo: "error", texto: e instanceof Error ? e.message : String(e) }),
+      (e) => {
+        setClave(null);
+        setFase({ tipo: "error", texto: e instanceof Error ? e.message : String(e) });
+      },
     );
   };
   const reiniciarVentana = () => {
@@ -238,6 +253,9 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
       (e) => setFase({ tipo: "error", texto: e instanceof Error ? e.message : String(e) }),
     );
   };
+
+  // Con la contraseña pedida el globito es sólo eso, salvo que la actualización ya haya arrancado (o terminado) por otro lado.
+  const pideClave = trama && act.fase !== "instalando" && act.fase !== "hecho" && act.fase !== "esperando" ? clave : null;
 
   // El botón del renglón: con algo que instalar y sin comando a mano. Trama es una pastilla y todo va en su globito.
   const directo = !trama && !comando && !!aviso && (faseEf.tipo === "nada" || faseEf.tipo === "actualizando" || faseEf.tipo === "error");
@@ -287,7 +305,14 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
             <span aria-hidden="true">→</span>
             <b>{a.ultima}</b>
           </div>
-          {faseEf.tipo === "instalada" ? (
+          {pideClave ? (
+            <ClaveTrama
+              error={pideClave.error}
+              comprobando={faseEf.tipo === "actualizando"}
+              alConfirmar={(c) => pedirTrama(pideClave.modo, c)}
+              alCancelar={() => setClave(null)}
+            />
+          ) : faseEf.tipo === "instalada" ? (
             <div className="avc-n avc-ok" role="status">
               {t("trama.hecho", { v: faseEf.version })}
             </div>
@@ -328,7 +353,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
             </div>
           ) : null}
           {comando ? <code className="avc-c">{comando}</code> : null}
-          <div className="avc-a">
+          <div className="avc-a" hidden={pideClave !== null}>
             {faseEf.tipo === "instalada" ? (
               <button type="button" className="avc-u" onClick={reiniciarVentana}>
                 {t("trama.reiniciarVentana")}

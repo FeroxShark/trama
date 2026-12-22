@@ -86,6 +86,8 @@ const CAPTURAS = [
   "trama",
   "trama-abierto",
   "trama-sucio",
+  // El globito desde el celular, pidiendo la contraseña de la PC (`HILOS_VARIANTE=mal`: la que se mandó era incorrecta).
+  "trama-clave",
   // Lo mismo con trabajo en curso (Actualizar cuando terminen / ya) y con la Trama nueva ya instalada.
   "trama-ocupado",
   "trama-instalada",

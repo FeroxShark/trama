@@ -513,7 +513,8 @@ export type Main = {
     /** Las notas de la Trama nueva en el navegador del sistema: sólo si la URL es de github.com (electron/ventana-canales.ts). */
     notas(url: string): Promise<void>;
     /** Actualizar (git + instalador, en el main) en el modo "ya" o "esperar" a que no haya nada ocupado: `{ ok, version | error }` al arrancar, sin validar. El avance es `actualizacion`. */
-    actualizar(modo: "ya" | "esperar"): Promise<unknown>;
+    /** `clave`: la contraseña de la PC, si se pide desde el celular ("" si todavía no se preguntó). */
+    actualizar(modo: "ya" | "esperar", clave: string): Promise<unknown>;
     cancelarEspera(): Promise<void>;
     /** Reconocer el "instalada" o el error. */
     limpiar(): Promise<void>;

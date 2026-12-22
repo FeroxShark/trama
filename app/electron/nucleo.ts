@@ -155,6 +155,7 @@ import type { Env } from "./cli/pa/entorno.ts";
 import { ENV_PROTEGER_JUEGO } from "./cli/pa/juego-worker.ts";
 import { SOLO_VENTANA as SOLO_VENTANA_CONTRATO, SOLO_VENTANA_LOCAL as SOLO_VENTANA_LOCAL_CONTRATO } from "./canales/contrato.ts";
 import { CANALES_PA, type RolLocal } from "./llave.ts";
+import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
@@ -190,7 +191,8 @@ const manejadores = new Map<string, Manejador>();
  * Lo que cambia la máquina (reescribe `~/CLAUDE.md`, los ajustes, borra una cuenta, libera la GPU, actualiza `claude`): desde la
  * tailnet (el celular) no. Los `modelos:*` y `remoto:guardar` tienen su propio chequeo, con su mensaje, en el manejador.
  * Actualizar Trama (`trama:*`) sí se puede por la tailnet: baja el release del tag de GitHub y corre el instalador del checkout,
- * igual que desde la PC (el dueño lo pidió para actualizar la máquina de otro sin estar sentado ahí).
+ * igual que desde la PC (el dueño lo pidió para actualizar la máquina de otro sin estar sentado ahí), pero con la contraseña del usuario
+ * de la PC, que se comprueba en ese mismo pedido (`actualizarDesdeCelular`, clave-pc.ts).
  * `sudo:pedir` va acá (nunca puede entrar desde la tailnet); en cambio `sudo:pendientes`, `sudo:aprobar` y `sudo:rechazar` NO van
  * en `SOLO_PC_TAILNET` porque el dueño tiene que poder aprobar o rechazar desde el celular en la tailnet (su chequeo propio exige
  * ventana o cliente tailnet identificado y rechaza navegador sin identidad y motor/MCP).
@@ -198,9 +200,9 @@ const manejadores = new Map<string, Manejador>();
 export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
 
 /** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
-export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar"]);
+export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "trama:actualizar"]);
 
-/** Redacta argumentos de canales sensibles (como `sudo:aprobar`) antes de cualquier registro. */
+/** Redacta argumentos de canales sensibles (`sudo:aprobar`, `trama:actualizar`: llevan una contraseña) antes de cualquier registro. */
 export const redactarArgsRpc = (canal: string, args: unknown[]): unknown[] => (CANALES_SENSIBLES.has(canal) ? ["[redactado]"] : args);
 
 /** Anota (o reemplaza) el manejador de un canal. */
@@ -931,6 +933,40 @@ function obtenerSudoPedidos(): SudoPedidos | null {
   const maquinas = () => (sudoHabilitado() ? leerMaquinasSudo() : {});
   vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), correr: correrSudo(maquinas), auditar: auditorEnDisco(), maquinas }));
   return sudoInstancia;
+}
+
+// --- Actualizar Trama desde el celular (clave-pc.ts) ---
+let clavePc: ClavePc | null = null;
+/** Otra comprobación de la contraseña, para las pruebas (`null`: la de verdad). */
+export const ponerClavePc = (c: ClavePc | null) => void (clavePc = c);
+/** Lo que contesta `trama:actualizar` por la tailnet. `falta: "clave"`: el celular tiene que pedirla y volver a llamar con ella. */
+export type ActualizadoCelular = Awaited<ReturnType<typeof pedirTrama>> | { ok: false; error: string; falta?: "clave" };
+
+function motivoClave(r: Exclude<ResultadoClave, { ok: true }>): string {
+  if (r.motivo === "mal") return r.quedan > 0 ? textoT("main.claveMal") : textoT("main.claveMalTope", { min: r.minutos });
+  if (r.motivo === "tope") return textoT("main.claveTope", { min: r.minutos });
+  return textoT(r.motivo === "en-curso" ? "main.claveEnCurso" : r.motivo === "sin-clave" ? "main.claveNoPide" : r.motivo === "sin-sudo" ? "main.claveSinSudo" : "main.claveFallo");
+}
+
+/**
+ * Actualizar desde el celular: la contraseña llega en el mismo pedido que arranca la instalación y se comprueba acá. Con cualquier otra
+ * cosa (mal, tope, no se puede) no se instala nada. `""` es «todavía no la pedí»: se contesta si se puede y que falta.
+ */
+async function actualizarDesdeCelular(modo: unknown, clave: unknown): Promise<ActualizadoCelular> {
+  // La página de antes no manda el segundo dato y no sabe pedirla: en palabras, que no tiene la traducción.
+  if (typeof clave !== "string") return { ok: false, error: "Esta página es de una versión anterior de Trama: recargala. Para actualizar desde el celular ahora se pide la contraseña de la PC." };
+  const c = (clavePc ??= clavePcReal(ESTADO));
+  if (!clave) {
+    const no = await c.impedimento();
+    return no ? { ok: false, error: motivoClave(no) } : { ok: false, error: textoT("main.claveFalta"), falta: "clave" };
+  }
+  const r = await c.comprobar(clave);
+  if (!r.ok) {
+    log.escribir("aviso", "actualizacion-trama", `actualizar desde el celular: no se instaló nada (${r.motivo})`);
+    return { ok: false, error: motivoClave(r), ...(r.motivo === "mal" && r.quedan > 0 ? { falta: "clave" as const } : {}) };
+  }
+  log.escribir("info", "actualizacion-trama", "actualizar desde el celular: contraseña comprobada");
+  return pedirTrama(modo);
 }
 
 /** Inyecta una instancia de `SudoPedidos` (y opcionalmente la plataforma) para pruebas de canales. */
@@ -2873,9 +2909,9 @@ export function armarNucleo() {
   manejar("codex:descartar", () => descartarCodex());
   manejar("codex:actualizar", () => actualizarCodex());
   // "Hay una Trama nueva" (release de GitHub): sin checkout anotado por el instalador el aviso es siempre null. Actualizar corre
-  // git y el instalador: sólo la PC (`SOLO_PC_TAILNET`). Al celular ni se le avisa: no puede actualizar.
+  // git y el instalador. Desde el celular también, con la contraseña de la PC (`actualizarDesdeCelular`).
   alCambiarAvisoTrama((a) => enviar("trama:version", a));
-  manejar("trama:version", (e) => (tailnet(e) ? null : leerAvisoTrama()));
+  manejar("trama:version", () => leerAvisoTrama());
   // "Check for updates" (Ajustes > General): consulta ya; el aviso de la barra llega por `trama:version` como siempre.
   manejar("trama:buscar", (e) => (tailnet(e) ? { ultima: null, nueva: false } : buscarTrama()));
   manejar("trama:descartar", () => descartarTrama());
@@ -2884,11 +2920,11 @@ export function armarNucleo() {
   armarActualizacionTrama(ocupacionDeTrama);
   alCambiarActualizacionTrama((e) => enviar("trama:actualizacion", e));
   void retomarTrama().catch(silencio("actualizacion-trama"));
-  manejar("trama:actualizar", (_e, modo: unknown) => pedirTrama(modo));
+  manejar("trama:actualizar", (e, modo: unknown, clave: unknown) => (tailnet(e) ? actualizarDesdeCelular(modo, clave) : pedirTrama(modo)));
   manejar("trama:cancelarEspera", () => cancelarEsperaTrama());
   manejar("trama:limpiar", () => limpiarTrama());
-  manejar("trama:actualizacion", (e) => (tailnet(e) ? { fase: "nada" } : estadoActualizacionTrama()));
-  manejar("trama:ocupacion", (e) => (tailnet(e) ? { lideres: 0, workers: 0, otras: 0, leyendo: false } : ocupacionTrama()));
+  manejar("trama:actualizacion", () => estadoActualizacionTrama());
+  manejar("trama:ocupacion", () => ocupacionTrama());
   // "Falta algo del setup" (Handy, agy, Ollama, el login): se mira al pedirlo, no hay reloj. Descartar anota una falta aparte.
   manejar("setup:estado", () => setupDeEstaMaquina());
   manejar("setup:descartar", (_e, id: unknown) => descartarSetup(id));
