@@ -6,6 +6,7 @@ const DE_LA_SESION = new Set(["TRAMA_LOCAL", "TRAMA_LIDER_AGY", "TRAMA_WORKERS_R
 
 export function entornoPa(propias: Record<string, string> = {}): Record<string, string> {
   const limpio = Object.entries(process.env).filter(([k, v]) => v !== undefined && !k.startsWith("PA_") && !DE_LA_SESION.has(k)) as [string, string][];
-  // sin el slice de systemd: un worker de mentira no va al de la sesión real
-  return { ...Object.fromEntries(limpio), PA_SIN_SLICE: "1", ...propias };
+  // sin el slice de systemd (un worker de mentira no va al de la sesión real) ni el tope por carga: con la suite entera corriendo, el segundo
+  // worker de una prueba salía 75 («la PC está muy ocupada»)
+  return { ...Object.fromEntries(limpio), PA_SIN_SLICE: "1", PA_CARGA_MAX: "0", PA_PRESION_MAX: "0", ...propias };
 }
