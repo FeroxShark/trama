@@ -10,6 +10,9 @@ const M = "claude-sonnet-5-5";
 const BRIEF = "Objetivo: x\nArchivos: a.ts\nListo cuando: pasa el test\nCómo verificar: npm test\nNo tocar: b.ts";
 const GUION = path.join(import.meta.dirname, "claude-guion.mjs");
 
+/** «7pm», dos horas más tarde: con una hora fija, según cuándo corriera caía más allá de las 5 h de la ventana y lanzar.ts la toma por recién pasada. */
+const EN_DOS_HORAS = ((h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`)((new Date().getUTCHours() + 2) % 24);
+
 /** Una respuesta del claude con guion (ver claude-guion.mjs). */
 export interface Respuesta {
   json?: Record<string, unknown>;
@@ -76,7 +79,7 @@ export const casosLanzar: CasoLanzar[] = [
   caso("FRENÓ: nada no se guarda", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 0, [ok(BLOQUE + "\nFRENÓ: nada")]),
   caso("--leer con resultado", ["demo", "--sin-jefe", "--leer", "-m", M, "¿qué hace esto?"], 0, [ok("RESULTADO: lee cosas.\nARCHIVOS: ninguno\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: nada")]),
   caso("límite de sesión", ["demo", "--sin-jefe", "--aca", "-m", M, BRIEF], 76, [
-    { json: { type: "result", subtype: "success", is_error: true, result: "Claude AI usage limit reached. You've hit your session limit · resets 7pm (UTC)", session_id: "@SID@" }, rc: 1 },
+    { json: { type: "result", subtype: "success", is_error: true, result: `Claude AI usage limit reached. You've hit your session limit · resets ${EN_DOS_HORAS} (UTC)`, session_id: "@SID@" }, rc: 1 },
   ]),
   {
     ...caso("sin turnos y el auto-cierre reporta", ["demo", "--sin-jefe", "-m", M, BRIEF], 0, [
