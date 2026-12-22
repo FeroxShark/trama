@@ -20,7 +20,7 @@
 # listo con "DECISION: nada" y commits). PA_FALSO_INTEGRAR="13131:80,14141:93" hace que
 # `--integrar` de esos ids salga con ese código (el 80 sólo la primera vez: después de un
 # `--actualizar` entra). `--actualizar <id> --async` anota una corrida ya terminada
-# sobre la misma rama (con su evento), como si hubiera rebaseado.
+# sobre la misma rama (con su evento y «DECISION: nada»), como si hubiera rebaseado.
 # Como el `pa` real, rechaza (exit 2) `-m *haiku*` y `--effort max` al lanzar, salvo con `--tipo mecanico`
 # (Haiku es el modelo de lo mecánico: el paso previo de Ramas lo lanza con `-m claude-haiku-5-5 --effort xhigh`).
 # `--actualizar` anota en `lanzados.tsv` el modelo y el effort con que lo lanzaron (`-m`, `--effort`).
@@ -75,7 +75,7 @@ if [[ "${1:-}" == --hilos ]]; then
     | {jefe: "ana-prueba", jefe_id: $lider} as $lider
     | { version: 1, hilos: (
       [$lanzados[] | hilo(.id; .proyecto; .tarea; .estado; ($t - .inicio); (.rama // "pa/\(.proyecto)/\(.id)"); false)
-        + {modelo, effort, sigue_de, origen: "app"}]
+        + {modelo, effort, sigue_de, origen: "app"} + (if .estado == "listo" then { decision_nada: true } else {} end)]
       + (if $seguras == 1 then [
       hilo("20261003-100800-12121"; "atlas"; "Segura: se integra sola"; "listo"; 1500; "pa/atlas/20261003-100800-12121"; false)
         + { decision_nada: true } + $app,
