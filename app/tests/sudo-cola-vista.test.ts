@@ -124,6 +124,12 @@ test("lo que corre y sale de otro comando se avisa en la tarjeta y en la lista",
   assert.doesNotMatch(tarjetaDe({}), /escriba otro comando/);
 });
 
+test("trabado, la tarjeta dice qué pasó y cómo seguir, con el botón para destrabar", () => {
+  const html = tarjetaDe({ error: "clave_trabada" });
+  assert.match(html, /role="alert">(?:(?!<\/div>).)*Sudo no aceptó tu contraseña(?:(?!<\/div>).)*<button(?:(?!<\/button>).)*>Destrabar</);
+  assert.doesNotMatch(tarjetaDe({ error: "clave_incorrecta" }), /Destrabar/);
+});
+
 test("un guion avisa que corre lo que haya en el archivo y lo muestra; «Ya lo leí» deja de valer si cambia, y sin haberlo mirado no se puede decir", () => {
   const [a] = archivosDeMuestra("sudo /home/ana/atlas/scripts/renovar.sh");
   const ver = (vista: object) => renderToStaticMarkup(h(ArchivosSudo, { vista: vista as never, maquina: "servidor" }));

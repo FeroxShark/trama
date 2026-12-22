@@ -57,7 +57,7 @@ function armarPiezas() {
   const instancia = crearSudoPedidos({
     ahora: () => Date.now(),
     archivos: async () => ({ archivos: [] }),
-    comprobar: async () => ({ ok: true }),
+    trabar: async () => {}, comprobar: async () => ({ ok: true }),
     guardia: (c: string) => (c.includes("prohibido") ? "comando prohibido por la guardia" : null),
     correr: async (maquina: string, comando: string, clave: string) => {
       corridas.push([maquina, comando, clave]);

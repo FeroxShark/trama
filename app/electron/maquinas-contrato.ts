@@ -35,6 +35,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "sudo:espera": "local",
   "sudo:aprobarTablero": "local",
   "sudo:rechazarTablero": "local",
+  "sudo:destrabar": "local",
   "lider:colas": "juntar",
   "tablero:leer": "juntar",
   "tablero:esperan": "juntar",

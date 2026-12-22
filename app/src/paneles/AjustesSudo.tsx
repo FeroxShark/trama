@@ -7,7 +7,7 @@ import { escaparInvisibles } from "../../electron/sudo-comando";
 import type { EstadoSudo, HistorialSudo, RegistroSudoVista } from "../../electron/sudo-historial";
 import { Reloj } from "../barra/piezas";
 import { fuente } from "../datos/fuente";
-import { FallidasSudo } from "../hilo/TarjetaSudo";
+import { DestrabarSudo, FallidasSudo } from "../hilo/TarjetaSudo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -16,7 +16,7 @@ import type { FilaDato } from "./AjustesEditar";
 import "./novedades-ajustes.css";
 import "./sudo-ajustes.css";
 
-const ICONOS: Record<EstadoSudo, LucideIcon> = { ejecutado: Check, rechazado: X, vencido: Clock, clave_incorrecta: TriangleAlert };
+const ICONOS: Record<EstadoSudo, LucideIcon> = { ejecutado: Check, rechazado: X, vencido: Clock, clave_incorrecta: TriangleAlert, clave_rechazada: TriangleAlert };
 
 function Fila({ r }: { r: RegistroSudoVista }) {
   const Icono = r.estado === "ejecutado" && r.codigo ? TriangleAlert : ICONOS[r.estado];
@@ -52,19 +52,39 @@ export function AjustesSudo({ Dato }: { Dato: FilaDato }) {
     void fuente.historialSudo().then((x) => vivo && setH(x));
     return () => void (vivo = false);
   }, []);
+  /** Lo que queda después de destrabar. */
+  const [queda, setQueda] = useState<string | null>(null);
   const captura = MODO.captura === "ajustes-sudo";
   const cargado = h !== null;
   useEffect(() => {
     if (cargado && captura) document.querySelector('[data-opc="sudo.hist"]')?.scrollIntoView({ block: "start" });
   }, [cargado, captura]);
-  if (!h || (!h.encendido && h.registros.length === 0)) return null;
+  if (!h || (!h.encendido && !h.trabado && h.registros.length === 0)) return null;
   return (
     <>
       <Dato nombre="sudo.hist" que="sudo.histQue">
         {h.registros.length === 0 ? <span className="pn-nota">{t("sudo.histVacio")}</span> : null}
       </Dato>
-      {h.fallidas > 0 || !h.encendido || h.registros.length > 0 ? (
+      {h.trabado || queda || h.fallidas > 0 || !h.encendido || h.registros.length > 0 ? (
         <div className="sh-pie">
+          {h.trabado ? (
+            <div className="tsudo-error" role="alert" data-sudo-trabado="">
+              <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span>{t("sudo.claveTrabadaAca")}</span>
+              <DestrabarSudo
+                alListo={(e) => {
+                  if (e?.clave === "trabada") return;
+                  setH({ ...h, trabado: false });
+                  setQueda(e?.minutos ? t("sudo.destrabado", { min: e.minutos }) : null);
+                }}
+              />
+            </div>
+          ) : null}
+          {queda ? (
+            <p className="pn-nota" role="status">
+              {queda}
+            </p>
+          ) : null}
           <FallidasSudo n={h.fallidas} />
           {h.encendido ? null : <div className="pn-nota">{t("sudo.histApagado")}</div>}
           {h.registros.length > 0 ? (

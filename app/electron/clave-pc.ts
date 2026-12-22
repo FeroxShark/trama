@@ -14,7 +14,10 @@
 // cerrado anota DOS fallos (el de la contraseña y el del segundo intento que se queda sin leer nada; medido con sudo 1.9.16 en un
 // contenedor), así que dos errores desde el celular bloqueaban la cuenta. `unix_chkpwd` no anota ninguno. Sin él no se comprueba nada.
 //
-// Una que el 2 dio por buena y sudo no aceptó también cuenta: sudo ya le anotó el fallo a la cuenta.
+// Una que el 2 dio por buena y sudo no aceptó (`rootpw` en sudoers, otro PAM) ya le anotó hasta dos fallos a la cuenta: con otra igual serían
+// cuatro. Al primer rechazo queda trabado, en disco y desde antes de llamar a sudo, y no se comprueba ninguna más hasta que la persona lo
+// destrabe (`destrabar`, canal `sudo:destrabar`). Destrabar no borra los fallos: el tope de `VENTANA_MS` corre igual, así que pam_faillock ya
+// se olvidó de los de antes. `trabar` es para el que corre el comando (sudo-pedidos.ts), que llama a sudo otra vez.
 //
 // Tope: `MAX_FALLOS` cada `VENTANA_MS`, en disco (reiniciar el motor no lo pone en cero) y anotado ANTES de comprobar; de a un intento.
 // El tiempo se cuenta desde que prendió la máquina (`relojReal`) y no con la hora: adelantarla o atrasarla no regala intentos ni deja el
@@ -31,11 +34,12 @@ import path from "node:path";
 export const MAX_FALLOS = 2;
 export const VENTANA_MS = 15 * 60_000;
 
-/** `mal`: con `quedan` intentos. `tope`: hay que esperar `minutos`. `sin-clave`: sudo no pide contraseña. `sin-sudo`: no hay con qué comprobarla (Windows, sin sudo o sin permiso de usarlo). `vacia`: no se escribió ninguna. */
+/** `mal`: con `quedan` intentos. `tope`: hay que esperar `minutos`. `trabado`: sudo no aceptó una que era la del usuario; con `recien`, ésta. `sin-clave`: sudo no pide contraseña. `sin-sudo`: no hay con qué comprobarla (Windows, sin sudo o sin permiso de usarlo). `vacia`: no se escribió ninguna. */
 export type ResultadoClave =
   | { ok: true }
   | { ok: false; motivo: "mal"; quedan: number; minutos: number }
   | { ok: false; motivo: "tope"; minutos: number }
+  | { ok: false; motivo: "trabado"; recien?: true }
   | { ok: false; motivo: "en-curso" | "sin-clave" | "sin-sudo" | "fallo" | "vacia" };
 
 /** Un momento, sin la hora: qué encendido de la máquina es y cuánto llevaba prendida (cuenta también lo suspendida). */
@@ -82,7 +86,7 @@ export function programasDeClave(plat: NodeJS.Platform = process.platform): Pick
 }
 
 /** Lo que dice sudo cuando no es cuestión de contraseña: este usuario no puede, o sudo no puede correr acá. */
-const SIN_PERMISO = /may not run|not allowed|not in the sudoers|no new privileges|setuid root|owned by uid 0/i;
+export const SIN_PERMISO = /may not run|not allowed|not in the sudoers|no new privileges|setuid root|owned by uid 0/i;
 
 /** Corre `bin` con `entrada` por stdin: su código (`null` si no arrancó o no terminó a tiempo). Su salida no sale de acá. */
 function correr(bin: string, args: string[], entrada: string, topeMs: number, env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C" }): Promise<{ codigo: number | null; sinPermiso: boolean }> {
@@ -105,8 +109,12 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number, en
   });
 }
 
+type Anotado = { fallos: number[]; trabado: boolean };
+
 export function crearClavePc(d: DepClave) {
   let ocupado = false;
+  /** Sudo rechazó una y todavía no está en disco (se estaba comprobando otra): lo que ésta anote no lo borra. */
+  let rechazada = false;
   /** Los fallos sin contar el intento que se está comprobando, que ya está en disco y todavía no se sabe si es malo. `vuelta` cambia con él. */
   let sinElDeAhora: number[] | null = null;
   let vuelta = 0;
@@ -123,19 +131,21 @@ export function crearClavePc(d: DepClave) {
     return correr(d.sudo!, cual === "noPide" ? ["-k", "-n", "-v"] : ["-k", "-S", "-v"], entrada, d.topeMs);
   }
 
-  /** Los fallos que todavía cuentan, en ms de este encendido. Un archivo ilegible cuenta como el tope: no se sabe cuántos hubo. */
-  async function fallos(): Promise<number[]> {
+  /** Los fallos que todavía cuentan, en ms de este encendido, y si quedó trabado. Un archivo ilegible cuenta como el tope: no se sabe cuántos hubo. */
+  async function leer(): Promise<Anotado> {
     const { arranque, ms } = reloj();
     let t: string;
     try {
       t = await readFile(d.archivo, "utf8");
     } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : Array(MAX_FALLOS).fill(ms);
+      return (e as NodeJS.ErrnoException).code === "ENOENT" ? { fallos: [], trabado: rechazada } : { fallos: Array(MAX_FALLOS).fill(ms), trabado: rechazada };
     }
     let guardados: number[];
+    let trabado = rechazada;
     let bien = false;
     try {
-      const j = JSON.parse(t) as { version?: unknown; arranque?: unknown; fallos?: unknown };
+      const j = JSON.parse(t) as { version?: unknown; arranque?: unknown; fallos?: unknown; trabado?: unknown };
+      if (j?.trabado === true) trabado = true;
       if (!Array.isArray(j?.fallos) || !j.fallos.every((x) => typeof x === "number" && Number.isFinite(x))) throw new Error("forma");
       const lista = j.fallos as number[];
       if (j.version === 2 && typeof j.arranque === "string") {
@@ -147,31 +157,35 @@ export function crearClavePc(d: DepClave) {
       guardados = Array(MAX_FALLOS).fill(ms);
     }
     // Lo que hubo que corregir se guarda ya: corregido sólo al leer, un momento futuro sería «recién» en cada lectura y no vencería nunca.
-    if (!bien) await anotar(guardados).catch(() => {});
-    return guardados.filter((x) => ms - x < VENTANA_MS);
+    if (!bien) await anotar(guardados, trabado).catch(() => {});
+    return { fallos: guardados.filter((x) => ms - x < VENTANA_MS), trabado };
   }
   /** Los que cuentan, vistos desde afuera: con una comprobación andando, los de antes de ella. */
-  async function vigentes(): Promise<number[]> {
+  async function vigentes(): Promise<Anotado> {
     for (;;) {
       const antes = vuelta;
       const { ms } = reloj();
-      const lista = sinElDeAhora?.filter((x) => ms - x < VENTANA_MS) ?? (await fallos());
-      if (antes === vuelta) return lista;
+      const r = sinElDeAhora ? { fallos: sinElDeAhora.filter((x) => ms - x < VENTANA_MS), trabado: rechazada } : await leer();
+      if (antes === vuelta) return r;
     }
   }
-  async function anotar(lista: number[]): Promise<void> {
+  const topeDesdeAhora = (): number[] => Array(MAX_FALLOS).fill(reloj().ms);
+  async function anotar(fallos: number[], trabado = false): Promise<void> {
+    if (rechazada) [fallos, trabado] = [topeDesdeAhora(), true];
     await mkdir(path.dirname(d.archivo), { recursive: true });
     const tmp = `${d.archivo}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ version: 2, arranque: reloj().arranque, fallos: lista }) + "\n", { mode: 0o600 });
+    await writeFile(tmp, JSON.stringify({ version: 2, arranque: reloj().arranque, fallos, ...(trabado ? { trabado } : {}) }) + "\n", { mode: 0o600 });
     await rename(tmp, d.archivo);
   }
+  const anotarRechazo = () => anotar([], true).then(() => void (rechazada = false), () => {});
   const faltan = (lista: number[]) => Math.max(1, Math.ceil((Math.min(...lista) + VENTANA_MS - reloj().ms) / 60_000));
 
   /** ¿Se puede comprobar una contraseña acá? `null` si sí. No gasta intentos ni manda ninguna. */
   async function impedimento(destino?: DestinoClave): Promise<Exclude<ResultadoClave, { ok: true }> | null> {
     if (!destino && (!d.sudo || !d.chkpwd)) return { ok: false, motivo: "sin-sudo" };
-    const lista = await vigentes();
-    if (lista.length >= MAX_FALLOS) return { ok: false, motivo: "tope", minutos: faltan(lista) };
+    const { fallos, trabado } = await vigentes();
+    if (trabado) return { ok: false, motivo: "trabado" };
+    if (fallos.length >= MAX_FALLOS) return { ok: false, motivo: "tope", minutos: faltan(fallos) };
     const r = await paso("noPide", "", destino);
     if (r.codigo === 0) return { ok: false, motivo: "sin-clave" };
     return r.codigo !== null && !r.sinPermiso ? null : { ok: false, motivo: "sin-sudo" };
@@ -184,7 +198,7 @@ export function crearClavePc(d: DepClave) {
     if (no) return no;
     // Una contraseña no lleva saltos ni NUL: con uno, lo que lee cada programa no es lo mismo que se escribió.
     const mala = clave.length > 400 || /[\n\r\0]/.test(clave);
-    const antes = await fallos();
+    const antes = (await leer()).fallos;
     enPrueba(antes);
     // Se anota antes de probar: si el motor se cae en el medio, ese intento cuenta.
     await anotar([...antes, reloj().ms]);
@@ -194,19 +208,52 @@ export function crearClavePc(d: DepClave) {
       await anotar(ahora);
       return { ok: false, motivo: "mal", quedan: Math.max(0, MAX_FALLOS - ahora.length), minutos: faltan(ahora) };
     }
-    const sudo = chk.codigo === 0 ? await paso("sudo", `${clave}\n`, destino) : null;
-    // Era buena, o `unix_chkpwd` no pudo decir nada: no fue un fallo. Si llegó a sudo y no la aceptó, queda anotado.
-    if (!sudo || sudo.codigo === 0) await anotar(antes);
-    if (sudo?.codigo === 0) return { ok: true };
-    return { ok: false, motivo: sudo && sudo.codigo !== null ? "sin-sudo" : "fallo" };
+    if (chk.codigo !== 0) {
+      // `unix_chkpwd` no pudo decir nada: no fue un fallo.
+      await anotar(antes);
+      return { ok: false, motivo: "fallo" };
+    }
+    // Trabado antes de llamar a sudo: si el motor se cae en el medio, o sudo no contesta, no se prueba otra.
+    await anotar(topeDesdeAhora(), true);
+    if (rechazada) return { ok: false, motivo: "trabado" };
+    if ((await paso("sudo", `${clave}\n`, destino)).codigo === 0) {
+      await anotar(antes);
+      return { ok: true };
+    }
+    await anotar(topeDesdeAhora(), true);
+    return { ok: false, motivo: "trabado", recien: true };
   }
 
   return {
     impedimento,
     /** Los minutos que faltan si está frenado; `null` si se puede probar una contraseña. No corre ningún programa. */
     async frenado(): Promise<number | null> {
-      const lista = await vigentes();
-      return lista.length >= MAX_FALLOS ? faltan(lista) : null;
+      const { fallos } = await vigentes();
+      return fallos.length >= MAX_FALLOS ? faltan(fallos) : null;
+    },
+    /** ¿Hay que destrabarlo a mano? No corre ningún programa. */
+    trabado: async (): Promise<boolean> => (await vigentes()).trabado,
+    /** Sudo no aceptó la contraseña al correr un comando, después de que acá dio bien. */
+    async trabar(): Promise<void> {
+      rechazada = true;
+      if (!ocupado) await anotarRechazo();
+    },
+    /** Lo pide la persona. Los minutos que faltan para poder probar otra (`null`: ya); `ok: false` si se está comprobando una o no se pudo anotar. */
+    async destrabar(): Promise<{ ok: true; minutos: number | null } | { ok: false }> {
+      if (ocupado) return { ok: false };
+      ocupado = true;
+      const antes = rechazada;
+      try {
+        const { fallos } = await leer();
+        rechazada = false;
+        await anotar(fallos);
+        return { ok: true, minutos: fallos.length >= MAX_FALLOS ? faltan(fallos) : null };
+      } catch {
+        rechazada = antes;
+        return { ok: false };
+      } finally {
+        ocupado = false;
+      }
     },
     /** Comprueba la contraseña, acá o en `destino`. Nunca rechaza ni nombra la contraseña. */
     async comprobar(clave: string, destino?: DestinoClave): Promise<ResultadoClave> {
@@ -218,6 +265,8 @@ export function crearClavePc(d: DepClave) {
         // No se pudo anotar el intento (disco lleno, permisos): sin cuenta no hay tope, así que no se comprueba.
         return { ok: false, motivo: "fallo" };
       } finally {
+        // Lo rechazado mientras tanto queda en disco aunque ésta haya salido bien.
+        if (rechazada) await anotarRechazo();
         enPrueba(null);
         ocupado = false;
       }

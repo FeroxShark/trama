@@ -70,7 +70,7 @@ test("sudo:historial: lo que corrió, lo rechazado y la contraseña mala quedan 
     ahora: () => Date.now(),
     guardia: () => null,
     archivos: async () => ({ archivos: [] }),
-    comprobar: async (_m, clave) => (clave === "buena-XYZ" ? { ok: true } : { ok: false, motivo: "mal", quedan: 1, minutos: 15 }),
+    trabar: async () => {}, comprobar: async (_m, clave) => (clave === "buena-XYZ" ? { ok: true } : { ok: false, motivo: "mal", quedan: 1, minutos: 15 }),
     correr: async () => ({ codigo: 0, salida: "ok", stderr: "" }),
     auditar: auditorEnDisco(),
     maquinas: { local: {} },

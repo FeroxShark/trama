@@ -1033,7 +1033,7 @@ function obtenerSudoPedidos(): SudoPedidos | null {
   if (sudoInstancia) return sudoInstancia;
   if (!sudoHabilitado()) return null;
   const maquinas = maquinasSudo;
-  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), archivos: mirarArchivosSudo, comprobar: comprobarClaveSudo, correr: correrSudo(maquinas, binsSudo), auditar: auditorEnDisco(), maquinas }));
+  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), archivos: mirarArchivosSudo, comprobar: comprobarClaveSudo, trabar: () => laClavePc().trabar(), correr: correrSudo(maquinas, binsSudo), auditar: auditorEnDisco(), maquinas }));
   return sudoInstancia;
 }
 
@@ -1055,7 +1055,7 @@ export type ActualizadoCelular = Awaited<ReturnType<typeof pedirTrama>> | { ok: 
 function motivoClave(r: Exclude<ResultadoClave, { ok: true }>): string {
   if (r.motivo === "mal") return r.quedan > 0 ? textoT("main.claveMal") : textoT("main.claveMalTope", { min: r.minutos });
   if (r.motivo === "tope") return textoT("main.claveTope", { min: r.minutos });
-  return textoT(r.motivo === "en-curso" ? "main.claveEnCurso" : r.motivo === "sin-clave" ? "main.claveNoPide" : r.motivo === "sin-sudo" ? "main.claveSinSudo" : "main.claveFallo");
+  return textoT(r.motivo === "en-curso" ? "main.claveEnCurso" : r.motivo === "sin-clave" ? "main.claveNoPide" : r.motivo === "sin-sudo" ? "main.claveSinSudo" : r.motivo === "trabado" ? "main.claveTrabada" : "main.claveFallo");
 }
 
 /**
@@ -1074,7 +1074,7 @@ async function actualizarDesdeCelular(modo: unknown, clave: unknown): Promise<Ac
   if (!r.ok) {
     log.escribir("aviso", "actualizacion-trama", `actualizar desde el celular: no se instaló nada (${r.motivo})`);
     // Queda en el historial que avisa de las contraseñas que fallaron. Sin la contraseña, nunca.
-    if (r.motivo === "mal") auditorEnDisco()({ id: randomUUID(), lider: "", maquina: "local", comandoPedido: COMANDO_CELULAR, comandoFinal: COMANDO_CELULAR, editado: false, estado: "clave_incorrecta", codigo: null, ts: Date.now() });
+    if (r.motivo === "mal" || (r.motivo === "trabado" && r.recien)) auditorEnDisco()({ id: randomUUID(), lider: "", maquina: "local", comandoPedido: COMANDO_CELULAR, comandoFinal: COMANDO_CELULAR, editado: false, estado: r.motivo === "mal" ? "clave_incorrecta" : "clave_rechazada", codigo: null, ts: Date.now() });
     return { ok: false, error: motivoClave(r), ...(r.motivo === "mal" && r.quedan > 0 ? { falta: "clave" as const } : {}) };
   }
   log.escribir("info", "actualizacion-trama", "actualizar desde el celular: contraseña comprobada");
@@ -3236,7 +3236,14 @@ export function armarNucleo() {
   // Lo que ya pasó, también con el panel apagado (y las contraseñas que fallaron al actualizar desde el celular).
   manejar("sudo:historial", async (e) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
-    return leerHistorialSudo(sudoHabilitado());
+    return { ...leerHistorialSudo(sudoHabilitado()), trabado: await laClavePc().trabado().catch(() => false) };
+  });
+  // También con el panel apagado: se traba igual al actualizar desde el celular.
+  manejar("sudo:destrabar", async (e) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const r = await laClavePc().destrabar();
+    enviar("sudo:cambio", obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? []);
+    return r;
   });
   // Lo que hay en los guiones que corre un pedido o un comando del tablero: sólo de lo que está esperando, nunca de una ruta suelta.
   manejar("sudo:archivos", async (e, id: unknown, comando: unknown, maquina: unknown) => {
@@ -3274,6 +3281,7 @@ export function armarNucleo() {
     vista: tablero.leerVista,
     pedidos: () => obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? [],
     frenado: () => laClavePc().frenado(),
+    trabado: () => laClavePc().trabado(),
     correr: async (x) => (await obtenerSudoPedidos()?.correrSuelto?.(x)) ?? { error: "el panel de sudo está apagado" },
     archivos: mirarArchivosSudo,
     // Un item puede ser pregunta aunque traiga qué probar: ahí la respuesta va en palabras.

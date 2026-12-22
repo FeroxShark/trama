@@ -661,6 +661,8 @@ export type Main = {
     /** `leido`: el comando que se tuvo a la vista; si el item cambió, no corre. */
     aprobarTablero(id: string, leido: string, maquina: string, clave: string, visto: Leido): Promise<unknown>;
     rechazarTablero(id: string, leido: string): Promise<unknown>;
+    /** Sudo no aceptó la contraseña y quedó trabado: la persona ya miró por qué. `minutos`: lo que falta para poder probar otra. */
+    destrabar(): Promise<{ ok: true; minutos: number | null } | { ok: false }>;
     alCambiar(cb: (lista: PedidoSudoVista[]) => void): Soltar;
   };
 };

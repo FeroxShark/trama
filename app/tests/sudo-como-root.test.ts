@@ -30,13 +30,14 @@ const MAQUINAS = { local: {}, otra: { host: "otra.invalid" } };
 
 function panel(bin: string) {
   const audit: Registro[] = [];
+  const trabas: number[] = [];
   process.env.SUDO_FALSO = bin;
   const s = crearSudoPedidos({
-    ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, comprobar: async () => ({ ok: true }),
+    ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, trabar: async () => void trabas.push(1), comprobar: async () => ({ ok: true }),
     archivos: async () => ({ archivos: [] }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux" }),
   });
   const correr = (maquina: string, comando: string) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE });
-  return { s, audit, correr };
+  return { s, audit, trabas, correr };
 }
 
 testPosix("la contraseña no le llega al comando aunque sudo no la lea, acá ni por ssh, y no queda nada en la entrada", async () => {
@@ -75,9 +76,14 @@ testPosix("lo que escribe un comando que falló no lo hace pasar por una contras
     assert.deepEqual(audit.map((x) => x.estado), ["ejecutado", "ejecutado"]);
 
     const no = panel(noDeja);
-    assert.deepEqual(await no.correr(maquina, "id"), { error: "clave_incorrecta" }, "eso lo dijo sudo: el comando no llegó a correr");
-    const mudo = panel(guion("bin/sudo-mudo", "exit 1"));
-    assert.deepEqual(await mudo.correr(maquina, "id"), { error: "no llegó a correr" });
-    assert.deepEqual(mudo.audit, []);
+    assert.deepEqual(await no.correr(maquina, "id"), { error: "clave_trabada" }, "eso lo dijo sudo: el comando no llegó a correr");
+    assert.deepEqual(no.trabas, [1], "y no se prueba otra");
+    // El de otro sudo (sudo-rs), o uno que no dice nada, es lo mismo; el de un usuario que no puede usarlo, no.
+    for (const dice of ["sudo: Authentication failed, try again.", ""]) {
+      const otro = panel(guion("bin/sudo-otro", `read -r _\necho '${dice}' >&2; exit 1`));
+      assert.deepEqual([await otro.correr(maquina, "id"), otro.trabas], [{ error: "clave_trabada" }, [1]], dice);
+    }
+    const sinPermiso = panel(guion("bin/sudo-sin", "read -r _\necho 'Sorry, user ana is not allowed to execute that' >&2; exit 1"));
+    assert.deepEqual([await sinPermiso.correr(maquina, "id"), sinPermiso.trabas, sinPermiso.audit], [{ error: "no llegó a correr" }, [], []]);
   }
 });

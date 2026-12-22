@@ -51,7 +51,7 @@ function armar(over: Partial<Parameters<typeof crearSudoPedidos>[0]> = {}, sudo?
   const llamadas: { maquina: string; comando: string }[] = [];
   let ahora = 1_000_000;
   const correr = sudo ? correrSudo(MAQUINAS, { sudo, plataforma: "linux" }) : async (maquina: string, comando: string) => (llamadas.push({ maquina, comando }), { codigo: 0, salida: "ok\n", stderr: "" });
-  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, archivos: async () => ({ archivos: [] }), comprobar: async () => ({ ok: true }), maquinas: MAQUINAS, ...over });
+  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, archivos: async () => ({ archivos: [] }), trabar: async () => {}, comprobar: async () => ({ ok: true }), maquinas: MAQUINAS, ...over });
   return { d, audit, llamadas, avanzar: (ms: number) => (ahora += ms) };
 }
 
@@ -72,18 +72,19 @@ test("(a) aprobar con el comando editado corre el texto editado: salida, código
   assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\n\/bin\/sh\n-c\n[\s\S]*\nsh\n900\ntrama-[\w-]+\necho editado-ok\n$/);
 });
 
-test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", CON_SH, async () => {
+test("(b) sudo no la acepta: un solo intento, queda trabado y el pedido sigue pendiente", CON_SH, async () => {
   const sudo = sudoFalso("b");
-  const { d } = armar({}, sudo);
+  let trabas = 0;
+  const { d, audit } = armar({ trabar: async () => void trabas++ }, sudo);
   const pedido = d.pedir({ lider: "L1", comando: "whoami", motivo: "prueba", maquina: "local" });
   await tick();
   const [p] = d.pendientes();
   const r = await d.aprobar(p.id, "whoami", "clave-mal");
-  assert.deepEqual(r, { error: "clave_incorrecta" });
+  assert.deepEqual(r, { error: "clave_trabada" });
+  assert.deepEqual([trabas, audit.map((x) => x.estado)], [1, ["clave_rechazada"]]);
   assert.equal(leer(path.join(casa, "b"), "intentos").split("\n").filter(Boolean).length, 1, "un solo intento, sin reintento automático");
   const vista = d.pendientes();
   assert.equal(vista.length, 1);
-  assert.equal(vista[0].error, "clave_incorrecta");
   // sigue pendiente: se puede rechazar y el líder recibe rechazado
   assert.deepEqual(d.rechazar(p.id), { ok: true });
   assert.deepEqual(await pedido, { estado: "rechazado" });

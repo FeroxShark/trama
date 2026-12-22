@@ -36,9 +36,9 @@ export type EsperaTablero = {
 };
 /**
  * `apagado`: el panel no está prendido y no hay nada que mostrar, en ninguna plataforma. `copiar`: Windows, sin otra máquina donde correr.
- * `hosts`: a dónde va cada máquina del panel que no es ésta.
+ * `frenado`: los minutos que faltan. `trabado`: sudo no aceptó la contraseña, y hasta destrabarlo no se prueba otra. `hosts`: a dónde va cada máquina del panel que no es ésta.
  */
-export type ListaEspera<P = unknown> = { modo: "apagado" | "copiar" | "correr"; pedidos: P[]; tablero: EsperaTablero[]; frenado: number | null; hosts: Record<string, string> };
+export type ListaEspera<P = unknown> = { modo: "apagado" | "copiar" | "correr"; pedidos: P[]; tablero: EsperaTablero[]; frenado: number | null; trabado: boolean; hosts: Record<string, string> };
 
 /** Las columnas que se miran: lo que está en `ideas` todavía no se decidió hacer. */
 const COLUMNAS = ["espera-dueno", "bandeja", "sigue", "en-curso", "espera-externo"];
@@ -128,6 +128,7 @@ export type DepEspera<P> = {
   vista: () => Promise<unknown>;
   pedidos: () => P[];
   frenado: () => Promise<number | null>;
+  trabado: () => Promise<boolean>;
   correr: (x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }) => Promise<ResultadoAprobar>;
   /** Los guiones que corre un comando en esa máquina. */
   archivos: (maquina: string, comando: string) => Promise<VistaArchivos>;
@@ -171,10 +172,10 @@ export function crearSudoEspera<P>(d: DepEspera<P>) {
 
   return {
     async lista(): Promise<ListaEspera<P>> {
-      if (!d.encendido()) return { modo: "apagado", pedidos: [], tablero: [], frenado: null, hosts: {} };
+      if (!d.encendido()) return { modo: "apagado", pedidos: [], tablero: [], frenado: null, trabado: false, hosts: {} };
       const hosts = hostsDe(d.maquinas());
       const modo = d.win && !Object.keys(hosts).length ? "copiar" : "correr";
-      return { modo, pedidos: d.pedidos(), tablero: (await todos()).filter((e) => !resuelto(e)), frenado: await d.frenado().catch(() => null), hosts };
+      return { modo, pedidos: d.pedidos(), tablero: (await todos()).filter((e) => !resuelto(e)), frenado: await d.frenado().catch(() => null), trabado: await d.trabado().catch(() => false), hosts };
     },
     /** Los guiones que corre un comando del tablero; `null` si ya no está o no se corre ahí. */
     async archivos(id: string, leido: string, maquina: string): Promise<VistaArchivos | null> {

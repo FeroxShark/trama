@@ -33,6 +33,8 @@ export type PuenteSudo = {
   espera?(): Promise<unknown>;
   aprobarTablero?(id: string, leido: string, maquina: string, clave: string, visto: Leido): Promise<unknown>;
   rechazarTablero?(id: string, leido: string): Promise<unknown>;
+  /** `sudo:destrabar`; tampoco está en un puente de antes. */
+  destrabar?(): Promise<unknown>;
   alCambiar(cb: (lista?: unknown) => void): () => void;
 };
 
@@ -46,20 +48,21 @@ export type ErrorSudo = {
   claveIncorrecta: boolean;
   detalle: string | null;
   /** Lo que dijo la comprobación de la contraseña (electron/clave-pc.ts): con cuántos intentos quedan y cuánto falta si está frenado. */
-  clave?: "mal" | "tope" | "en-curso" | "sin-clave" | "sin-sudo" | "fallo" | "vacia";
+  clave?: "mal" | "tope" | "en-curso" | "sin-clave" | "sin-sudo" | "fallo" | "vacia" | "trabada";
   quedan?: number;
   minutos?: number;
 };
 /** ¿No corrió por la contraseña? */
 export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.clave !== undefined;
 
-const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia" } as const;
+const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia", clave_trabada: "trabada" } as const;
 
 /** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
-export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.barraSuelta" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.barraSuelta" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveTrabada" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
   const min = e.minutos ?? 15;
   if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
   if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
+  if (e.clave === "trabada") return { k: "sudo.claveTrabada", v: { maquina } };
   if (e.clave === "en-curso") return { k: "sudo.claveEnCurso" };
   if (e.clave === "sin-clave") return { k: "sudo.claveNoPide" };
   if (e.clave === "sin-sudo") return { k: "sudo.claveSinSudo", v: { maquina } };
@@ -144,7 +147,7 @@ export function normalizarEspera(x: unknown): (Omit<ListaEspera<PedidoSudoVista>
     return [{ id: i.id, item: i.item, titulo: palabra(i.titulo), proyecto: palabra(i.proyecto), origen: palabra(i.origen), prueba: palabra(i.prueba), comando: i.comando, maquinas, ...(i.cortado === true ? { cortado: true as const } : {}), ...(PORQUES.includes(i.porque as string) ? { porque: i.porque as PorqueCopiar } : {}) }];
   });
   const hosts = Object.fromEntries(Object.entries(o.hosts && typeof o.hosts === "object" ? o.hosts : {}).filter((x): x is [string, string] => typeof x[1] === "string"));
-  return { modo: o.modo, pedidos: normalizarPedidosSudo(o.pedidos), tablero, frenado: typeof o.frenado === "number" ? o.frenado : null, hosts };
+  return { modo: o.modo, pedidos: normalizarPedidosSudo(o.pedidos), tablero, frenado: typeof o.frenado === "number" ? o.frenado : null, trabado: o.trabado === true, hosts };
 }
 
 /** La máquina con el host a donde va de verdad, cuando no se llama igual: el nombre lo eligió quien armó el panel. */
@@ -268,9 +271,16 @@ export function fixtureSudo(sid: string, variante: string | null, ahoraMs: numbe
     creado: ahoraMs - 28_000,
     vence: ahoraMs + 272_000,
     origen: { comprobado: variante !== "desconocido", nombre: enIngles ? "Renew the certificates" : "Renovar los certificados", proyecto: "atlas" },
-    ...(variante === "error" ? { error: "clave_incorrecta" } : {}),
+    ...(variante === "error" ? { error: "clave_incorrecta" } : variante === "trabado" ? { error: "clave_trabada" } : {}),
   };
   return [pedido];
+}
+
+/** Lo que contesta `sudo:destrabar`: el freno que sigue (con sus minutos), `null` si ya se puede probar otra, o el error. */
+export function trasDestrabar(r: unknown): ErrorSudo | null {
+  const x = (r && typeof r === "object" ? r : {}) as { ok?: unknown; minutos?: unknown };
+  if (x.ok !== true) return { claveIncorrecta: false, detalle: null, clave: "trabada" };
+  return typeof x.minutos === "number" ? { claveIncorrecta: false, detalle: null, clave: "tope", minutos: x.minutos } : null;
 }
 
 /** Datos de muestra para la captura `ajustes-sudo` (con `vacio`, el panel prendido y sin pedidos). */
@@ -281,6 +291,7 @@ export function historialSudoDeMuestra(ahoraMs: number, variante: string | null)
   const min = 60_000;
   return {
     encendido: true,
+    trabado: variante === "trabado",
     fallidas: 2,
     registros: [
       { ...base, id: "h1", origen: ana, comando: "systemctl restart caddy.service", estado: "ejecutado", codigo: 0, ts: ahoraMs - 4 * min },
@@ -306,6 +317,7 @@ export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngl
       modo: "copiar",
       pedidos: [],
       frenado: null,
+      trabado: false,
       hosts: {},
       tablero: [
         { id: "88:0", item: 88, titulo: enIngles ? "Reset the network" : "Reiniciar la red", proyecto: "sistema", origen: "trama", prueba: enIngles ? "As administrator: `netsh winsock reset`" : "Como administrador: `netsh winsock reset`", comando: "netsh winsock reset", maquinas: [], porque: "windows" },
@@ -318,6 +330,7 @@ export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngl
     return {
       modo: "correr",
       frenado: null,
+      trabado: false,
       hosts: {},
       pedidos: [{ ...base!, comando: raro }],
       tablero: [
@@ -330,6 +343,7 @@ export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngl
     return {
       modo: "correr",
       frenado: null,
+      trabado: false,
       hosts: { "servidor-casa": "ana@casa-servidor", servidor: "casa-servidor" },
       pedidos: [{ ...base!, comando: COMANDOS_MUESTRA.largo! }],
       tablero: [
@@ -341,6 +355,7 @@ export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngl
     modo: "correr",
     hosts: { "servidor-casa": "ana@casa-servidor", servidor: "casa-servidor" },
     frenado: variante === "frenado" ? 12 : null,
+    trabado: variante === "trabado",
     pedidos: [
       base!,
       { ...base!, id: "sudo-demo-2", comando: "journalctl -u caddy.service --since \"1 hour ago\" --no-pager | grep -iE 'error|tls|certificate' | tail -n 40", motivo: enIngles ? "See why the renewal failed last night" : "Ver por qué falló la renovación de anoche", vence: ahoraMs + 401_000 },

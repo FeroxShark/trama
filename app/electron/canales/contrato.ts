@@ -334,6 +334,7 @@ export const CANALES = [
   ["sudo:espera", "invoke"],
   ["sudo:aprobarTablero", "invoke"],
   ["sudo:rechazarTablero", "invoke"],
+  ["sudo:destrabar", "invoke"],
   ["sudo:cambio", "on"],
   ["captura:pintado", "send"],
   ["app:salir", "invoke", "ventana"],

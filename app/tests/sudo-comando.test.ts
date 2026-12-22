@@ -137,7 +137,7 @@ test("los espacios del final de una línea quedan a la vista, y una barra invert
   assert.deepEqual([tieneFinales(engaña), tieneFinales("a \\\n  b")], [true, false]);
   for (const c of [engaña, "echo a \\\t\nid", "echo a \\  \t \nid", "echo a\nid \\ "]) assert.equal(porQueNoCorre(c), "barra suelta", JSON.stringify(c));
   for (const c of ["echo a \\\n  b", "echo a  \nid", "echo mi\\ archivo"]) assert.equal(porQueNoCorre(c), null, JSON.stringify(c));
-  const s = crearSudoPedidos({ ahora: () => 1, guardia: () => null, auditar: () => {}, maquinas: { local: {} }, archivos: async () => ({ archivos: [] }), comprobar: async () => assert.fail("no llega"), correr: async () => assert.fail("no corre") });
+  const s = crearSudoPedidos({ ahora: () => 1, guardia: () => null, auditar: () => {}, maquinas: { local: {} }, archivos: async () => ({ archivos: [] }), trabar: async () => {}, comprobar: async () => assert.fail("no llega"), correr: async () => assert.fail("no corre") });
   const r = await s.pedir({ lider: "L", comando: engaña, motivo: "m", maquina: "local" });
   assert.match((r as { motivo: string }).motivo, /lo de abajo corre aparte/);
   assert.deepEqual(await s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina: "local", comando: engaña, clave: "x" }), { error: "barra suelta" });
@@ -156,7 +156,7 @@ test("un pedido de un líder con caracteres invisibles se ve y se puede rechazar
     auditar: (r) => audit.push(r),
     maquinas: { local: {} },
     archivos: async () => ({ archivos: [] }),
-    comprobar: async (_m, c) => (claves.push(c), { ok: true }),
+    trabar: async () => {}, comprobar: async (_m, c) => (claves.push(c), { ok: true }),
     correr: async (_m, c) => (corridos.push(c), { codigo: 0, salida: "", stderr: "" }),
   });
   const pedido = s.pedir({ lider: "L", comando: INVERTIDO, motivo: "m", maquina: "local" });

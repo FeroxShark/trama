@@ -5,7 +5,7 @@
 // Seguridad: la contraseña vive sólo en el input no controlado (ref) y se limpia en el acto al aprobar o rechazar;
 // nunca pasa a un store global, a localStorage ni a la consola.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
-import { BadgeCheck, Check, Clock, Copy, Eye, Folder, ListChecks, Monitor, Pencil, RotateCw, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
+import { BadgeCheck, Check, Clock, Copy, Eye, Folder, ListChecks, LockOpen, Monitor, Pencil, RotateCw, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
 import { CARPETA_SUDO, escaparDireccion, escaparInvisibles, porQueNoCorre } from "../../electron/sudo-comando";
 import { esTactil } from "../angosto";
 import { copiarConAviso } from "../copiar";
@@ -18,7 +18,6 @@ import type { Pintor } from "../reloj";
 import { ArchivosSudo, ComandoSudo, useArchivosSudo } from "./ComandoSudo";
 import {
   errorDeRespuestaSudo,
-  esCodigoClaveIncorrecta,
   esComandoEditado,
   fallidasDe,
   fixtureSudo,
@@ -30,6 +29,7 @@ import {
   pedidosDeLider,
   restanteSudo,
   textoDeErrorSudo,
+  trasDestrabar,
   venceEnMs,
   type ErrorSudo,
   type PedidoSudoVista,
@@ -150,6 +150,27 @@ export function FallidasSudo({ n }: { n: number }) {
       <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
       <span>{n === 1 ? tr("sudo.fallidas1") : tr("sudo.fallidas", { n })}</span>
     </div>
+  );
+}
+
+/** El botón que saca la traba, después de mirar por qué sudo no aceptó la contraseña. `alListo`: lo que se dice ahora (`null`: ya se puede). */
+export function DestrabarSudo({ alListo }: { alListo: (queda: ErrorSudo | null) => void }) {
+  const [va, setVa] = useState(false);
+  const destrabar = () => {
+    setVa(true);
+    const p = MODO.captura ? null : puenteSudo();
+    void (p?.destrabar?.() ?? Promise.resolve(null))
+      .then(trasDestrabar, () => trasDestrabar(null))
+      .then((queda) => {
+        setVa(false);
+        alListo(queda);
+      });
+  };
+  return (
+    <button type="button" className="capsula tsudo-destrabar" data-alto="boton" disabled={va} onClick={destrabar}>
+      <LockOpen size={15} strokeWidth={2} aria-hidden="true" />
+      <span>{tr("sudo.destrabar")}</span>
+    </button>
   );
 }
 
@@ -282,7 +303,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
   const hosts = pedido.host ? { [pedido.maquina]: pedido.host } : {};
   const llave = llaveLeido(comando, pedido.maquina, hosts, archivos);
   // En la captura de una contraseña mala, ya se leyó.
-  const yaLeido = leido === llave || (MODO.captura === "lider-sudo" && (MODO.variante === "error" || MODO.variante === "leido"));
+  const yaLeido = leido === llave || (MODO.captura === "lider-sudo" && (MODO.variante === "error" || MODO.variante === "trabado" || MODO.variante === "leido"));
   const listo = yaLeido && !editando && noCorre === null && guiones.estado === "listo";
   // Cambió lo que se había leído: la contraseña escrita no queda esperando.
   useEffect(() => {
@@ -292,9 +313,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
   const errorEfectivo: ErrorSudo | null =
     errorLocal ??
     (pedido.error && !errorServidorOculto
-      ? esCodigoClaveIncorrecta(pedido.error)
-        ? { claveIncorrecta: true, detalle: null }
-        : { claveIncorrecta: false, detalle: pedido.error }
+      ? errorDeRespuestaSudo({ error: pedido.error })
       : null);
 
   const textoError = temporal || (noCorre && !editando) ? decirErrorSudo({ claveIncorrecta: false, detalle: temporal ? "temporal" : noCorre }, pedido.maquina) : errorEfectivo ? decirErrorSudo(errorEfectivo, pedido.maquina) : null;
@@ -507,6 +526,14 @@ export const TarjetaSudo = memo(function TarjetaSudo({
           <div id={idErr} className="tsudo-error" role="alert">
             <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
             <span>{textoError}</span>
+            {errorEfectivo?.clave === "trabada" ? (
+              <DestrabarSudo
+                alListo={(queda) => {
+                  setErrorServidorOculto(true);
+                  setErrorLocal(queda);
+                }}
+              />
+            ) : null}
           </div>
         ) : null}
       </form>

@@ -465,6 +465,7 @@ const puente = {
     espera: (): Promise<unknown> => invocar("sudo:espera"),
     aprobarTablero: (id: string, leido: string, maquina: string, clave: string, visto: unknown): Promise<unknown> => invocar("sudo:aprobarTablero", id, leido, maquina, clave, visto),
     rechazarTablero: (id: string, leido: string): Promise<unknown> => invocar("sudo:rechazarTablero", id, leido),
+    destrabar: (): Promise<unknown> => invocar("sudo:destrabar"),
     alCambiar: oir("sudo:cambio"),
   },
   /** Para la captura offscreen: avisa que los datos ya están pintados. */

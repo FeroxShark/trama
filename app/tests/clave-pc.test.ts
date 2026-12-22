@@ -33,9 +33,10 @@ for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STAT
 const BUENA = "la-buena-ñ 1";
 let n = 0;
 /** Una máquina de mentira: `visto` junta cada llamada con sus argumentos, su entorno y si trajo la contraseña por stdin. */
-function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Un archivo sin el que `unix_chkpwd` no contesta. */ espera?: string; /** Lo que dice `sudo -n` y con qué código sale. */ dice?: string; codigo?: number; /** El reloj de verdad y no el de mentira. */ relojDeVerdad?: boolean } = {}) {
+function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Un archivo sin el que `unix_chkpwd` no contesta. */ espera?: string; /** Lo que dice `sudo -n` y con qué código sale. */ dice?: string; codigo?: number; /** Lo que hace sudo al recibir la contraseña, con `$ARCHIVO`. */ enSudo?: string; /** El reloj de verdad y no el de mentira. */ relojDeVerdad?: boolean } = {}) {
   const d = path.join(tmp, `m${++n}`);
   mkdirSync(d);
+  const archivo = path.join(d, "estado", "clave.json");
   const visto = path.join(d, "visto");
   writeFileSync(visto, "");
   const guion = (nombre: string, cuerpo: string) => {
@@ -45,10 +46,9 @@ function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Un archivo s
     return f;
   };
   const sudo = guion("sudo", `case "$*" in *-n*) ${o.sinClave ? "exit 0" : `echo '${o.dice ?? "sudo: a password is required"}' >&2; exit ${o.codigo ?? 1}`};; esac
-read -r c; [ "$c" = '${BUENA}' ] || { echo MALA-EN-SUDO >> '${visto}'; exit 1; }\nexit ${o.sinPermiso ? 1 : 0}`);
+read -r c; [ "$c" = '${BUENA}' ] || { echo MALA-EN-SUDO >> '${visto}'; exit 1; }\nARCHIVO='${archivo}'; ${o.enSudo ?? ":"}\nexit ${o.sinPermiso ? 1 : 0}`);
   const chkpwd = guion("chkpwd", `${o.espera ? `while [ ! -e '${o.espera}' ]; do sleep 0.02; done; ` : ""}c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7`);
   let ahora: Instante = { arranque: "uno", ms: 3_600_000 };
-  const archivo = path.join(d, "estado", "clave.json");
   const nueva = () => crearClavePc({ archivo, sudo, chkpwd, usuario: "ana", ...(o.relojDeVerdad ? {} : { reloj: () => ahora }), topeMs: 10_000 });
   return { nueva, archivo, pasar: (ms: number) => void (ahora = { ...ahora, ms: ahora.ms + ms }), poner: (i: Instante) => void (ahora = i), guardado: () => JSON.parse(readFileSync(archivo, "utf8")) as { version: number; arranque: string; fallos: number[] }, visto: () => readFileSync(visto, "utf8").trim().split("\n").filter(Boolean) };
 }
@@ -135,7 +135,7 @@ test("sudo de siempre, sudo-rs o uno que diga otra cosa: decide el código de sa
   for (const dice of ["Sorry, user ana may not run sudo on pc.", "ana is not in the sudoers file.", 'sudo: The "no new privileges" flag is set'])
     assert.equal(await motivo(maquina({ dice }).nueva().impedimento()), "sin-sudo", dice);
   // Uno que no puede y lo dice de una forma que no se conoce: se entera al final, y no se instala nada.
-  assert.equal(await motivo(maquina({ dice: "otra forma", sinPermiso: true }).nueva().comprobar(BUENA)), "sin-sudo");
+  assert.equal(await motivo(maquina({ dice: "otra forma", sinPermiso: true }).nueva().comprobar(BUENA)), "trabado");
 });
 
 test("de a un intento; sin contraseña en sudo, sin permiso, en Windows o sin los programas no se puede", async () => {
@@ -146,20 +146,67 @@ test("de a un intento; sin contraseña en sudo, sin permiso, en Windows o sin lo
   const libre = maquina({ sinClave: true });
   assert.deepEqual(await libre.nueva().impedimento(), { ok: false, motivo: "sin-clave" });
   assert.deepEqual(await libre.nueva().comprobar("cualquiera"), { ok: false, motivo: "sin-clave" });
-  assert.deepEqual(await maquina({ sinPermiso: true }).nueva().comprobar(BUENA), { ok: false, motivo: "sin-sudo" });
+  assert.deepEqual(await maquina({ sinPermiso: true }).nueva().comprobar(BUENA), { ok: false, motivo: "trabado", recien: true });
   assert.deepEqual(programasDeClave("win32"), { sudo: null, chkpwd: null });
   const sin = crearClavePc({ archivo: path.join(tmp, "x.json"), sudo: null, chkpwd: null, usuario: "ana", topeMs: 1000 });
   assert.deepEqual(await sin.comprobar(BUENA), { ok: false, motivo: "sin-sudo" });
 });
 
-test("si unix_chkpwd la acepta y sudo no, el intento se cuenta: a los dos se frena, aunque sea la buena", async () => {
+/** Lo que llegó a `sudo -S`: cada una mala son hasta dos fallos en pam_faillock, y a los tres se bloquea la cuenta. */
+const aSudo = (m: ReturnType<typeof maquina>) => m.visto().filter((l) => /^sudo .*-S/.test(l)).length;
+
+test("si unix_chkpwd la acepta y sudo no, se traba al primer rechazo: ni el tiempo ni reiniciar lo sueltan, sólo la persona", async () => {
   const m = maquina({ dice: "otra forma", sinPermiso: true });
-  assert.equal(await motivo(m.nueva().comprobar(BUENA)), "sin-sudo");
-  assert.equal(m.guardado().fallos.length, 1);
-  assert.equal(await motivo(m.nueva().comprobar(BUENA)), "sin-sudo");
+  assert.deepEqual(await m.nueva().comprobar(BUENA), { ok: false, motivo: "trabado", recien: true });
   const antes = m.visto().length;
-  assert.deepEqual(await m.nueva().comprobar(BUENA), { ok: false, motivo: "tope", minutos: 15 });
-  assert.equal(m.visto().length, antes, "sudo no vuelve a verla");
+  for (const pasar of [() => {}, () => m.pasar(VENTANA_MS * 10), () => m.poner({ arranque: "dos", ms: VENTANA_MS * 3 })]) {
+    pasar();
+    assert.equal(await m.nueva().trabado(), true);
+    for (const clave of [BUENA, "mala"]) assert.deepEqual(await m.nueva().comprobar(clave), { ok: false, motivo: "trabado" });
+    assert.equal(await motivo(m.nueva().impedimento()), "trabado");
+  }
+  assert.equal(m.visto().length, antes, "no se corre ningún programa");
+  assert.equal(aSudo(m), 1);
+  assert.deepEqual(await m.nueva().destrabar(), { ok: true, minutos: null });
+  assert.deepEqual([await m.nueva().trabado(), await motivo(m.nueva().comprobar(BUENA)), aSudo(m)], [false, "trabado", 2]);
+});
+
+test("destrabar enseguida no deja probar otra hasta que pasan los 15 min: nunca se llega a tres fallos en la cuenta", async () => {
+  const m = maquina({ dice: "otra forma", sinPermiso: true });
+  for (let vuelta = 1; vuelta <= 3; vuelta++) {
+    assert.equal(await motivo(m.nueva().comprobar(BUENA)), "trabado");
+    assert.equal(aSudo(m), vuelta, "una sola por ventana");
+    assert.deepEqual(await m.nueva().destrabar(), { ok: true, minutos: 15 });
+    assert.deepEqual(await m.nueva().comprobar(BUENA), { ok: false, motivo: "tope", minutos: 15 });
+    m.pasar(VENTANA_MS - 1);
+    assert.equal(await motivo(m.nueva().comprobar(BUENA)), "tope");
+    assert.equal(aSudo(m), vuelta);
+    m.pasar(1);
+  }
+});
+
+test("queda trabado desde antes de llamar a sudo, y lo que rechaza sudo al correr también traba, aunque se esté comprobando otra", async () => {
+  const espera = path.join(tmp, "seguir-traba");
+  const m = maquina({ espera });
+  const c = m.nueva();
+  await c.trabar();
+  assert.deepEqual([m.guardado().fallos.length, await m.nueva().trabado(), await motivo(c.comprobar(BUENA))], [2, true, "trabado"]);
+  m.pasar(VENTANA_MS);
+  assert.deepEqual(await c.destrabar(), { ok: true, minutos: null });
+
+  const fin = c.comprobar(BUENA);
+  await esperarHasta(() => m.visto().some((l) => l.startsWith("chkpwd")));
+  await c.trabar();
+  assert.deepEqual(await c.destrabar(), { ok: false }, "con una en curso, no");
+  writeFileSync(espera, "");
+  assert.deepEqual(await fin, { ok: false, motivo: "trabado" });
+  assert.deepEqual([aSudo(m), await m.nueva().trabado()], [0, true]);
+
+  // El motor que se cae mientras sudo contesta: el archivo ya lo dice.
+  const lento = maquina({ enSudo: `cp "$ARCHIVO" "$ARCHIVO.durante"` });
+  assert.deepEqual(await lento.nueva().comprobar(BUENA), { ok: true });
+  assert.equal((JSON.parse(readFileSync(`${lento.archivo}.durante`, "utf8")) as { trabado: boolean }).trabado, true);
+  assert.equal(await lento.nueva().trabado(), false);
 });
 
 test("con una mala anotada, mirar si está frenado durante una comprobación no dice que sí; el intento está en disco igual", async () => {

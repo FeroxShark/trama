@@ -13,7 +13,7 @@ import { comandosDePrueba, crearSudoEspera, deSsh, esperaDelTablero, type Espera
 import { crearClavePc } from "../electron/clave-pc.ts";
 import type { PedidoSudoVista } from "../electron/sudo-pedidos.ts";
 import { crearTanda, OLVIDO_MS, type PasoTanda } from "../src/hilo/sudo-tanda.ts";
-import { enPausa, errorDeRespuestaSudo, llaveLeido, nombreMaquina, normalizarEspera, PAUSA_MS, pausaDe, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
+import { enPausa, errorDeRespuestaSudo, llaveLeido, nombreMaquina, normalizarEspera, PAUSA_MS, pausaDe, textoDeErrorSudo, trasDestrabar } from "../src/hilo/sudo-logica.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -119,6 +119,55 @@ testPosix("dos contraseñas malas en total entre las dos puertas: la tercera se 
   assert.equal(lista.frenado, 15);
   assert.equal(lista.pedidos.length, 1, "el pedido sigue esperando");
   await celular("sudo:rechazar", id);
+});
+
+testPosix("sudo no acepta la contraseña del usuario: se frena todo al primer rechazo, en las dos puertas, y se destraba a mano", async (t) => {
+  prender();
+  t.after(apagar);
+  const rechaza = guion("sudo-rechaza", `case "$*" in *-n*) echo 'sudo: a password is required' >&2; exit 1;; esac\nread -r _; exit 1`);
+  const archivo = path.join(tmp, "clave-trabada.json");
+  nucleo.ponerClavePc(crearClavePc({ archivo, sudo: rechaza, chkpwd, usuario: "ana", topeMs: 10_000 }));
+  await pedirSuelto("lider-a", "true");
+  const id = (await espera()).pedidos[0]!.id;
+  const primera = await celular("sudo:aprobar", id, "true", BUENA);
+  assert.deepEqual(primera, { error: "clave_trabada" });
+  assert.equal(textoDeErrorSudo(errorDeRespuestaSudo(primera)!, "local")!.k, "sudo.claveTrabada");
+  const aSudo = () => lineas().filter((l) => /^sudo-rechaza .*-S/.test(l)).length;
+  for (let i = 0; i < 3; i++) assert.deepEqual(await celular("sudo:aprobar", id, "true", BUENA), { error: "clave_trabada" });
+  assert.match(((await celular("trama:actualizar", "ahora", BUENA)) as { error: string }).error, /claveTrabada/);
+  assert.deepEqual([aSudo(), (await espera()).trabado, normalizarEspera(await espera())!.trabado], [1, true, true]);
+  const h = await celular<{ trabado: boolean; registros: { estado: string }[] }>("sudo:historial");
+  assert.deepEqual([h.trabado, h.registros[0]!.estado], [true, "clave_rechazada"]);
+
+  await assert.rejects(nucleo.llamarLocal("sudo:destrabar", [], "mcp", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarRemoto("sudo:destrabar", [], "web", "127.0.0.1", { local: true }), /origen no autorizado/);
+  assert.equal((await espera()).trabado, true);
+  const r = await celular("sudo:destrabar");
+  assert.deepEqual(r, { ok: true, minutos: 15 });
+  assert.deepEqual(trasDestrabar(r), { claveIncorrecta: false, detalle: null, clave: "tope", minutos: 15 });
+  assert.deepEqual(await celular("sudo:aprobar", id, "true", BUENA), { error: "clave_tope", minutos: 15 });
+  assert.deepEqual([aSudo(), (await espera()).trabado], [1, false]);
+  await celular("sudo:rechazar", id);
+});
+
+testPosix("sudo acepta la contraseña al comprobarla y la rechaza al correr: también se traba, y no se prueban dos a la vez", async (t) => {
+  prender();
+  t.after(apagar);
+  const alCorrer = guion("sudo-al-correr", `case "$*" in *-n*) exit 1;; *" -v"*) read -r _; exit 0;; esac\nread -r _; while [ ! -e '${path.join(tmp, "contesta")}' ]; do sleep 0.02; done; exit 1`);
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux", bins: { sudo: alCorrer, ssh } });
+  nucleo.ponerClavePc(crearClavePc({ archivo: path.join(tmp, "clave-al-correr.json"), sudo: alCorrer, chkpwd, usuario: "ana", topeMs: 10_000 }));
+  await pedirSuelto("lider-a", "uno");
+  await pedirSuelto("lider-b", "dos");
+  const [a, b] = (await espera()).pedidos;
+  const corridas = () => lineas().filter((l) => /^sudo-al-correr .*-S.* -- /.test(l)).length;
+  const fin = celular("sudo:aprobar", a!.id, "uno", BUENA);
+  await esperarHasta(() => corridas() === 1);
+  assert.deepEqual(await celular("sudo:aprobar", b!.id, "dos", BUENA), { error: "clave_en-curso" }, "hasta que sudo acepte la primera");
+  writeFileSync(path.join(tmp, "contesta"), "");
+  assert.deepEqual(await fin, { error: "clave_trabada" });
+  assert.deepEqual(await celular("sudo:aprobar", b!.id, "dos", BUENA), { error: "clave_trabada" });
+  assert.equal(corridas(), 1);
+  for (const p of [a!, b!]) await celular("sudo:rechazar", p.id);
 });
 
 testPosix("tres pedidos de dos líderes salen de corrido, en orden, con la contraseña escrita una vez; después se olvida", async (t) => {
@@ -339,7 +388,7 @@ test("apagado no hay lista ni se corre nada, tampoco en Windows; prendido ahí, 
   ponerVista(item(1, "`sudo id`"), item(2, "En una ventana de administrador: `netsh winsock reset`"));
   for (const plataforma of ["linux", "win32"] as const) {
     nucleo.ponerSudoPedidos(null, { plataforma: () => plataforma, bins: { sudo, ssh } });
-    assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null, hosts: {} }, plataforma);
+    assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null, trabado: false, hosts: {} }, plataforma);
     assert.equal(normalizarEspera(await espera()), null, "sin lista no hay aviso");
     assert.deepEqual(await celular("sudo:aprobarTablero", "1:0", "sudo id", "local", BUENA), { error: "no pendiente" });
     await assert.rejects(celular("sudo:archivos", "1:0", "sudo id", "local"), /apagado/, "ni se mira ningún archivo");
@@ -400,7 +449,7 @@ test("un comando con caracteres que no se ven, o de un texto que no entra entero
 test("con varios comandos en un item, la respuesta sale al resolver el último y un rechazo lo deja como que no anda", async () => {
   const dichos: unknown[] = [];
   const s = crearSudoEspera<never>({
-    win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "`sudo id`\n`sudo whoami`")] } }), pedidos: () => [], frenado: async () => null,
+    win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "`sudo id`\n`sudo whoami`")] } }), pedidos: () => [], frenado: async () => null, trabado: async () => false,
     archivos: async () => ({ archivos: [] }), correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
     contestar: async (id, r) => { dichos.push([id, r.anda, r.nota]); throw new Error("no pude"); }, avisar: () => {},
   });
@@ -416,7 +465,7 @@ test("con varios comandos en un item, la respuesta sale al resolver el último y
 
 test("el mismo comando para dos máquinas son dos: correr uno no da por hecho el otro", async () => {
   const s = crearSudoEspera<never>({
-    win: false, encendido: () => true, maquinas: () => ({ local: {}, servidor: { host: "casa" } }), vista: async () => ({ columnas: { bandeja: [item(6, "`sudo id` y `ssh casa 'sudo id'`")] } }), pedidos: () => [], frenado: async () => null,
+    win: false, encendido: () => true, maquinas: () => ({ local: {}, servidor: { host: "casa" } }), vista: async () => ({ columnas: { bandeja: [item(6, "`sudo id` y `ssh casa 'sudo id'`")] } }), pedidos: () => [], frenado: async () => null, trabado: async () => false,
     archivos: async () => ({ archivos: [] }), correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
     contestar: async () => assert.fail("falta uno"), avisar: () => {},
   });

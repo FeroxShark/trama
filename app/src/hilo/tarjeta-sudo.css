@@ -390,6 +390,20 @@
   overflow-wrap: anywhere;
 }
 
+.tsudo-error:has(> .tsudo-destrabar) {
+  flex-wrap: wrap;
+}
+.tsudo-error:has(> .tsudo-destrabar) > span {
+  flex: 1 1 14rem;
+}
+.tsudo-destrabar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--texto-1);
+}
+
 /* En celular y con el dedo: botones y campo ≥ 44 px, ancho entero y la tarjeta scrollea si el teclado achica la pantalla. */
 @media (pointer: coarse), (max-width: 35rem) {
   .tsudo-pila {

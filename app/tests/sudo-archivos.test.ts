@@ -137,7 +137,7 @@ function panel(bin: string, over: object = {}) {
   const audit: Registro[] = [];
   process.env.SUDO_FALSO = bin;
   const s = crearSudoPedidos({
-    ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, comprobar: async () => ({ ok: true }),
+    ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, trabar: async () => {}, comprobar: async () => ({ ok: true }),
     archivos: crearMirador(MAQUINAS, { ssh, plataforma: "linux" }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux" }), ...over,
   });
   const correr = (maquina: string, comando: string, leido?: object) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE, leido });

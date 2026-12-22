@@ -18,7 +18,7 @@ import { MODO } from "../modo";
 import { Girando } from "../ui/Girando";
 import { ArchivosSudo, ComandoSudo, useArchivosSudo } from "./ComandoSudo";
 import { alAbrirColaSudo, useEsperaSudo, type Espera } from "./sudo-espera-vivo";
-import { decirErrorSudo, puenteSudo, QuienPide } from "./TarjetaSudo";
+import { decirErrorSudo, DestrabarSudo, puenteSudo, QuienPide } from "./TarjetaSudo";
 import { enPausa, hayQueReleer, leidoDe, llaveLeido, nombreMaquina, PAUSA_MS, pausaDe, restanteSudo, type EsperaTablero, type ErrorSudo, type Leido, type Pausa, type PedidoSudoVista } from "./sudo-logica";
 import { crearTanda, type PasoTanda } from "./sudo-tanda";
 import "./seguir-dialogo.css";
@@ -121,6 +121,8 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
 
   // Lo dice la lista; recién frenado, hasta que se relee, lo que contestó el intento.
   const frenado = espera?.frenado ?? (mala?.error.clave === "tope" || mala?.error.quedan === 0 ? (mala.error.minutos ?? null) : null);
+  const trabado = espera?.trabado === true || mala?.error.clave === "trabada";
+  const noSePrueba = trabado || frenado !== null;
   // Los minutos que faltan se vuelven a pedir; al llegar a cero, el aviso se va.
   useEffect(() => {
     if (frenado === null) return;
@@ -158,8 +160,11 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
 
   const copia = espera?.modo === "copiar";
   const hosts = espera?.hosts ?? {};
-  const errorClave =
-    frenado !== null
+  const errorClave = trabado
+    ? mala?.error.clave === "trabada"
+      ? decirErrorSudo(mala.error, mala.maquina)
+      : t("sudo.claveTrabadaAca")
+    : frenado !== null
       ? t("sudo.claveTope", { min: frenado })
       : mala
         ? decirErrorSudo(mala.error, mala.maquina)
@@ -213,7 +218,7 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
                 spellCheck={false}
                 enterKeyHint="done"
                 placeholder={t("sudo.clavePh")}
-                disabled={frenado !== null}
+                disabled={noSePrueba}
                 readOnly={corriendo}
                 aria-invalid={mala?.error.claveIncorrecta || undefined}
                 aria-describedby={`${base}-q`}
@@ -225,7 +230,7 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
                   tanda.escribio();
                 }}
               />
-              <button type="button" className="csudo-ojo" aria-pressed={verClave} aria-label={t(verClave ? "sudo.claveOcultar" : "sudo.claveVer")} disabled={frenado !== null} onClick={() => setVerClave((v) => !v)}>
+              <button type="button" className="csudo-ojo" aria-pressed={verClave} aria-label={t(verClave ? "sudo.claveOcultar" : "sudo.claveVer")} disabled={noSePrueba} onClick={() => setVerClave((v) => !v)}>
                 {verClave ? <EyeOff size={16} strokeWidth={2} aria-hidden="true" /> : <Eye size={16} strokeWidth={2} aria-hidden="true" />}
               </button>
             </div>
@@ -233,6 +238,14 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
               {errorClave ? <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" /> : null}
               <span>{errorClave ?? t("sudo.colaClaveQue")}</span>
             </p>
+            {trabado ? (
+              <DestrabarSudo
+                alListo={(queda) => {
+                  if (queda?.clave !== "trabada") tanda.sinFreno();
+                  releer();
+                }}
+              />
+            ) : null}
           </form>
         )}
 
@@ -244,7 +257,7 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
                   {copia ? null : <h4 className="csudo-grupo">{titulo}</h4>}
                   <ul>
                     {suyas.map((f) => (
-                      <FilaCola key={f.id} f={f} paso={pasos.get(f.id)} hosts={hosts} firma={firma} frenada={frenado !== null} alAprobar={(m, leido) => aprobar(f, m, leido)} alRechazar={() => rechazar(f)} />
+                      <FilaCola key={f.id} f={f} paso={pasos.get(f.id)} hosts={hosts} firma={firma} frenada={noSePrueba} alAprobar={(m, leido) => aprobar(f, m, leido)} alRechazar={() => rechazar(f)} />
                     ))}
                   </ul>
                 </section>
