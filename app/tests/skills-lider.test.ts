@@ -81,6 +81,38 @@ test("settingsLider: name-only junto con los hooks, y lo apagado sigue apagado",
   assert.equal(readdirSync(dir).filter((n) => n.startsWith("settings-lider-")).length, 2);
 });
 
+test("un settings-lider que se reusa cuenta como recién usado: la poda no se lo saca a un chat vivo", (t) => {
+  const { dir } = armar(t);
+  const vivo = settingsLider("{}", dir, POCO)!;
+  const dejado = settingsLider("{}", dir, ["dejada"])!;
+  for (const f of [vivo, dejado]) utimesSync(f, new Date(0), new Date(0));
+  assert.equal(settingsLider("{}", dir, POCO), vivo, "mismo contenido, mismo archivo");
+  settingsLider("{}", dir, ["otra"]);
+  assert.ok(existsSync(vivo), "se acaba de usar");
+  assert.ok(!existsSync(dejado), "el que nadie usó se va");
+});
+
+test("si la consulta falla o no hay sesiones, no se repite hasta dentro de una hora", async (t) => {
+  const { estado } = armar(t);
+  const HORA = 3_600_000;
+  const manana = Date.now() + 2 * 86_400_000;
+  let pedidos = 0;
+  let responde: () => unknown = () => ({ ...CONSULTA, sesiones: 0 });
+  const historial = { ultimos: async () => (pedidos++, responde()) };
+  const pedir = (ms: number) => refrescarUsoSkills(historial, estado, manana + ms);
+  assert.deepEqual([await pedir(0), await pedir(60_000), await pedir(HORA - 1)], [false, false, false]);
+  assert.equal(pedidos, 1);
+  responde = () => {
+    throw new Error("historial roto");
+  };
+  await assert.rejects(pedir(HORA), /historial roto/);
+  assert.equal(await pedir(HORA + 60_000), false, "tampoco si tiró");
+  assert.equal(pedidos, 2);
+  responde = () => CONSULTA;
+  assert.equal(await pedir(2 * HORA), true);
+  assert.equal(pedidos, 3);
+});
+
 test("el resumen del uso se rehace una vez por día y un historial con error no lo pisa", async (t) => {
   const { estado } = armar(t);
   const f = archivoUsoSkills(estado);
@@ -91,7 +123,7 @@ test("el resumen del uso se rehace una vez por día y un historial con error no 
   const antes = readFileSync(f, "utf8");
   assert.equal(await refrescarUsoSkills(historial({ error: "x" }), estado, manana), false);
   assert.equal(readFileSync(f, "utf8"), antes);
-  assert.equal(await refrescarUsoSkills(historial({ ...CONSULTA, piezas: [pieza("sola", 20, 1)] }), estado, manana), true);
+  assert.equal(await refrescarUsoSkills(historial({ ...CONSULTA, piezas: [pieza("sola", 20, 1)] }), estado, manana + 3_600_000), true);
   assert.deepEqual(JSON.parse(readFileSync(f, "utf8")), { version: 1, skills: { sola: [20, 1] } });
   assert.deepEqual(pedidos, [[30, "lider"], [30, "lider"]]);
 });

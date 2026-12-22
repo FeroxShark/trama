@@ -13,11 +13,14 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { archivoPresets, leerPresets } from "../../presets.ts";
 import { type PresetSkills, presetsFabrica, resolverPreset } from "../../presets-tipos.ts";
 import { configTrama } from "../../rutas.ts";
-import { PREFIJO_CLAUDEAI } from "../../skills-nombres.ts";
+import { nombreBien, PREFIJO_CLAUDEAI } from "../../skills-nombres.ts";
 import type { Pa } from "./entorno.ts";
 
-/** Una skill (o un `/comando` propio, que se lista igual). `plugin`: el id de `enabledPlugins` del que viene. */
-export type SkillInstalada = { clave: string; descripcion: string; plugin?: string; proyecto?: true };
+/**
+ * Una skill (o un `/comando` propio, que se lista igual). `clave`: el nombre de su carpeta, con el que se prende y se apaga. `alias`: el
+ * `name:` de su SKILL.md si es otro (`taste-skill` se llama `design-taste-frontend`). `plugin`: el id de `enabledPlugins` del que viene.
+ */
+export type SkillInstalada = { clave: string; descripcion: string; alias?: string; plugin?: string; proyecto?: true };
 /** Un plugin habilitado. `solo`: no trae nada más que skills y comandos (apagarlo no le saca un hook ni un LSP a nadie). */
 export type PluginInstalado = { id: string; solo: boolean };
 export type InventarioSkills = { skills: SkillInstalada[]; plugins: PluginInstalado[] };
@@ -61,10 +64,17 @@ const nombresEn = (dir: string): string[] => {
   }
 };
 
+const frontmatter = (texto: string) => /^---\r?\n([\s\S]*?)(?:\r?\n---|$)/.exec(texto)?.[1] ?? "";
+
+/** El `name:` del frontmatter; "" si no tiene o no puede ser el de una skill. */
+export function nombreDe(texto: string): string {
+  const n = /^name:[ \t]*(["']?)([^\r\n]*?)\1[ \t]*(?:#.*)?\r?$/m.exec(frontmatter(texto))?.[2] ?? "";
+  return nombreBien(n) ? n : "";
+}
+
 /** La `description` del frontmatter (en una línea o plegada con `>-`); "" si no tiene. */
 export function descripcionDe(texto: string): string {
-  const fm = /^---\r?\n([\s\S]*?)(?:\r?\n---|$)/.exec(texto)?.[1] ?? "";
-  const m = /^description:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/m.exec(fm);
+  const m = /^description:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/m.exec(frontmatter(texto));
   return m ? m[1]!.replace(/^[>|][+-]?\s*/, "").replace(/\s+/g, " ").replace(/^["']/, "").trim() : "";
 }
 
@@ -82,12 +92,19 @@ function comienzo(f: string): string {
   }
 }
 
+/** La skill de una carpeta: `n` es su nombre y `prefijo` el del plugin o la cuenta de los que viene. */
+function deArchivo(f: string, prefijo: string, n: string, extra: Partial<SkillInstalada> = {}): SkillInstalada {
+  const texto = comienzo(f);
+  const alias = nombreDe(texto);
+  return { clave: prefijo + n, descripcion: descripcionDe(texto), ...(alias && alias !== n ? { alias: prefijo + alias } : {}), ...extra };
+}
+
 /** Las skills de `<dir>/skills` y los comandos de `<dir>/commands` (una subcarpeta va con `:`, como los lista Claude Code). */
 function deCarpeta(dir: string, prefijo: string, extra: Partial<SkillInstalada> = {}): SkillInstalada[] {
   const r: SkillInstalada[] = [];
   for (const n of nombresEn(path.join(dir, "skills"))) {
     const f = path.join(dir, "skills", n, "SKILL.md");
-    if (existsSync(f)) r.push({ clave: prefijo + n, descripcion: descripcionDe(comienzo(f)), ...extra });
+    if (existsSync(f)) r.push(deArchivo(f, prefijo, n, extra));
   }
   const comandos = (sub: string, pre: string, hondo: number) => {
     for (const n of nombresEn(sub)) {
@@ -124,7 +141,7 @@ export function inventarioSkills(claude: string, repo?: string): InventarioSkill
   for (const cuenta of nombresEn(sincronizadas)) {
     for (const n of nombresEn(path.join(sincronizadas, cuenta))) {
       const f = path.join(sincronizadas, cuenta, n, "SKILL.md");
-      if (existsSync(f)) skills.push({ clave: PREFIJO_CLAUDEAI + n, descripcion: descripcionDe(comienzo(f)) });
+      if (existsSync(f)) skills.push(deArchivo(f, PREFIJO_CLAUDEAI, n));
     }
   }
   const habilitados = objeto(leerJson(path.join(claude, "settings.json")).enabledPlugins);
@@ -171,12 +188,21 @@ export function skillsNombradas(texto: string, claves: readonly string[]): strin
   return [...todas].filter((c) => nombra(texto, c) || (c !== corto(c) && !todas.has(corto(c)) && nombra(texto, corto(c)))).sort(orden);
 }
 
+/** Lo mismo sobre lo instalado: también por el `name:` del SKILL.md, y siempre devuelve la clave (la carpeta). */
+export function instaladasNombradas(texto: string, skills: readonly SkillInstalada[], otras: readonly string[] = []): string[] {
+  const claves = [...skills.map((s) => s.clave), ...otras];
+  // Si un `name:` es también la carpeta de otra, ese nombre es el de la otra.
+  const conAlias = skills.filter((s) => s.alias && !skills.some((o) => o.clave === s.alias));
+  const nombradas = new Set(skillsNombradas(texto, [...claves, ...conAlias.map((s) => s.alias!)]));
+  return [...new Set([...claves.filter((c) => nombradas.has(c)), ...conAlias.filter((s) => nombradas.has(s.alias!)).map((s) => s.clave)])].sort(orden);
+}
+
 /** Las que pide la corrida: las que ya traía el hilo más las que nombra el pedido del jefe. */
 export function skillsPedidas(claude: string, c: CorridaSkills, inv?: InventarioSkills): string[] {
   const texto = c.tareaJefe || c.tarea || "";
   // Sin una pista en el texto no hace falta leer el disco.
-  const claves = () => [...(inv ?? inventarioSkills(claude, c.rutaTrabajo)).skills.map((s) => s.clave), ...INCLUIDAS_SIN_USO, ...INCLUIDAS_DISENO];
-  const nuevas = /[-:/]|skill/i.test(texto) ? skillsNombradas(texto, claves()) : [];
+  const instaladas = () => (inv ?? inventarioSkills(claude, c.rutaTrabajo)).skills;
+  const nuevas = /[-:/]|skill/i.test(texto) ? instaladasNombradas(texto, instaladas(), [...INCLUIDAS_SIN_USO, ...INCLUIDAS_DISENO]) : [];
   return [...new Set([...(c.skills ?? []), ...nuevas])].sort(orden);
 }
 
@@ -187,7 +213,7 @@ export const tipoDeDiseno = (tipo?: string): boolean => ["frontend", "diseno"].i
 export function skillsDeDiseno(inv: InventarioSkills, reglas: string): string[] {
   const propias = new Set(inv.skills.filter((s) => !s.clave.includes(":")).map((s) => s.clave));
   const fabrica = new Set(presetsFabrica().presets.diseno!.skills);
-  const enReglas = new Set(skillsNombradas(reglas, inv.skills.map((s) => s.clave)));
+  const enReglas = new Set(instaladasNombradas(reglas, inv.skills));
   return inv.skills
     .filter((s) => !(s.clave.includes(":") && propias.has(corto(s.clave))))
     .filter((s) => fabrica.has(s.clave) || enReglas.has(s.clave) || DE_DISENO.test(`${s.clave.replace(/[-_:]/g, " ")} ${s.descripcion.slice(0, DESCRIPCION_MIRADA)}`))

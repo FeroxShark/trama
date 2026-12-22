@@ -1,13 +1,17 @@
 // Qué skills carga cada worker según su tipo (electron/cli/pa/skills-worker.ts): el inventario, lo que se nombra en el pedido y el
 // `--settings` y el argv que salen para cada uno.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { argsCierre, armarLanzamiento, escribirHilo, type Corrida } from "../electron/cli/pa/lanzar.ts";
-import { descripcionDe, INCLUIDAS_DISENO, INCLUIDAS_SIN_USO, inventarioSkills, skillsNombradas } from "../electron/cli/pa/skills-worker.ts";
+import { main, type Deps } from "../electron/cli/pa/cli.ts";
+import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
+import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { descripcionDe, INCLUIDAS_DISENO, INCLUIDAS_SIN_USO, instaladasNombradas, inventarioSkills, nombreDe, skillsNombradas } from "../electron/cli/pa/skills-worker.ts";
 import { presetsFabrica } from "../electron/presets-tipos.ts";
 import { configTrama } from "../electron/rutas.ts";
 
@@ -15,7 +19,7 @@ const escribir = (f: string, t: string) => {
   mkdirSync(path.dirname(f), { recursive: true });
   writeFileSync(f, t);
 };
-const skill = (dir: string, d: string) => escribir(path.join(dir, "SKILL.md"), `---\nname: x\ndescription: ${d}\n---\n\n# X\n`);
+const skill = (dir: string, d: string, nombre = path.basename(dir)) => escribir(path.join(dir, "SKILL.md"), `---\nname: ${nombre}\ndescription: ${d}\n---\n\n# X\n`);
 
 /** Una máquina de mentira: skills propias, un comando, sincronizadas de claude.ai, cuatro plugins y un repo con la suya. */
 function armar(t: TestContext) {
@@ -123,6 +127,87 @@ test("skillsNombradas: un nombre compuesto alcanza; una palabra común tiene que
   assert.deepEqual(skillsNombradas("ver ui-ux-pro-max y cosa-rara", claves), ["plug:cosa-rara", "ui-ux-pro-max"]);
   for (const x of ["usá /run ahora", "la skill run", "skills: `docs` y «run»", "~/.claude/skills/run/SKILL.md", "con la `run` skill"]) assert.ok(skillsNombradas(x, claves).includes("run"), x);
   assert.deepEqual(skillsNombradas("la skill stageshow", claves), ["stageshow"], "la propia tapa a la del plugin");
+});
+
+test("una skill también se nombra por el `name:` de su SKILL.md, y vale la clave de su carpeta", (t) => {
+  const { claude, repo, lanzar } = armar(t);
+  skill(path.join(claude, "skills", "taste-skill"), "Anti-slop", "design-taste-frontend");
+  skill(path.join(claude, "skills", "otra"), "Se llama como la carpeta de otra", "facturas");
+  skill(path.join(claude, "plugins", "cache", "notas", "skills", "leer"), "Leer notas", '"leer-notas"');
+  const { skills } = inventarioSkills(claude, repo);
+  assert.deepEqual(skills.filter((s) => s.alias).map((s) => [s.clave, s.alias]), [["otra", "facturas"], ["taste-skill", "design-taste-frontend"], ["Notas:leer", "Notas:leer-notas"]]);
+  const de = (texto: string) => instaladasNombradas(texto, skills);
+  assert.deepEqual(de("pulilo con design-taste-frontend"), ["taste-skill"]);
+  assert.deepEqual(de("con taste-skill (design-taste-frontend) y leer-notas"), ["Notas:leer", "taste-skill"]);
+  assert.deepEqual(de("la skill facturas"), ["facturas"], "la carpeta le gana al `name:` de otra");
+  assert.deepEqual(de("algo como mi-design-taste-frontend-2"), []);
+  for (const [texto, nombre] of [["---\r\nname: 'a-b'  # x\r\n---\r\n", "a-b"], ["---\nname: dos palabras\n---", ""], ["---\ndescription: x\n---\nname: y", ""], ["name: z", ""]] as const) assert.equal(nombreDe(texto), nombre, texto);
+  const a = lanzar({ tipo: "codigo-acotado", tareaJefe: "Usá design-taste-frontend." });
+  assert.equal(a.sinSkills, false);
+  assert.equal(a.over["taste-skill"], undefined);
+  assert.equal(a.over.facturas, "off");
+  escribir(path.join(claude, "CLAUDE.md"), "- Siempre: la skill `design-taste-frontend`.\n");
+  assert.equal(lanzar({ tipo: "frontend" }).over["taste-skill"], undefined, "las reglas de la persona también");
+});
+
+test("de punta a punta: el relanzado por cupo conserva tipo, preset y skills, y --seguir las lee del .hilo", async (t) => {
+  const { raiz, repo, claude, cfg } = armar(t);
+  const git = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8", windowsHide: true });
+  git("init", "-q", "-b", "main");
+  git("add", ".claude");
+  git("commit", "-qm", "init");
+  const registry = path.join(raiz, "registry.json");
+  escribir(registry, JSON.stringify({ projects: [{ name: "demo", path: repo }] }));
+  const p = presetsFabrica();
+  p.presets.mio = { modo: "solo", skills: ["salto"] };
+  escribir(path.join(cfg, "presets.json"), JSON.stringify(p));
+  mkdirSync(path.join(raiz, "bin"));
+  const programa = path.join(raiz, "bin", process.platform === "win32" ? "claude.cmd" : "claude");
+  writeFileSync(programa, process.platform === "win32" ? "@echo 9.9.9\r\n" : "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 });
+  const env = {
+    HOME: raiz, USERPROFILE: raiz, LOCALAPPDATA: path.join(raiz, "local"), PA_STATE: path.join(raiz, "estado"), HILOS_STATE: path.join(raiz, "hilos"),
+    CLAUDE_CONFIG_DIR: claude, PROYECTOS_REGISTRY: registry, TRAMA_MODELOS: path.join(raiz, "no-hay.json"), PA_MEMINFO: path.join(raiz, "no-hay"), PA_JEFE: "", PA_JEFE_ID: "", PA_PROTEGER_JUEGO: "0", PA_CACHE_FRIO_MIN: "0", PATH: process.env.PATH,
+  };
+  const reparto: Reparto = { ruta: "/falso/reparto", ejecutable: () => true, enfriado: async () => null, elegir: async () => ({ rc: 1, salida: "" }), tabla: async () => "", cuentaPara: async () => "", plan: () => 0 };
+  const correr = async (cortes: number, ...argv: string[]) => {
+    const vueltas: { modelo: string; tipo?: string; preset?: string; skills?: string[]; settings: string; args: string[] }[] = [];
+    let err = "";
+    const deps: Deps = {
+      reparto: () => reparto,
+      claudeConSesion: () => true,
+      esEjecutable: () => true,
+      proyecto: {
+        lanzar: lanzarProyecto({
+          claude: programa,
+          espera529Ms: 1,
+          senalesProceso: false,
+          ganchos: { relanzarPorCupo: async (lz) => (vueltas.length > cortes ? false : ((lz.c.modelo = "claude-haiku-5-5"), true)) },
+          ejecutar: async (lz) => {
+            vueltas.push({ modelo: lz.c.modelo, tipo: lz.c.tipo, preset: lz.c.preset, skills: lz.c.skills, settings: lz.settings, args: lz.args });
+            const corta = vueltas.length <= cortes;
+            escribir(path.join(claude, "projects", repo.replace(/[^A-Za-z0-9]/g, "-"), `${lz.c.sid}.jsonl`), "{}\n");
+            writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: corta, session_id: lz.c.sid, result: corta ? "usage limit" : "RESULTADO: listo" }));
+            return corta ? 1 : 0;
+          },
+        }),
+      },
+    };
+    const rc = await main(["demo", "--sin-jefe", ...argv], env, { out: () => {}, err: (x) => (err += x) }, deps);
+    assert.equal(rc, 0, err);
+    return vueltas;
+  };
+  const over = (v: { settings: string }) => (JSON.parse(v.settings) as { skillOverrides: Record<string, string> }).skillOverrides;
+  const una = await correr(1, "-m", "claude-sonnet-5-5", "--tipo", "codigo-acotado", "--preset", "mio", "Armá el resumen con la skill facturas.");
+  assert.deepEqual(una.map((v) => [v.modelo, v.tipo, v.preset]), [["claude-sonnet-5-5", "codigo-acotado", "mio"], ["claude-haiku-5-5", "codigo-acotado", "mio"]]);
+  for (const v of una) {
+    assert.deepEqual([over(v).salto, over(v).facturas, over(v)["ui-ux-pro-max"]], [undefined, undefined, "off"], v.modelo);
+    assert.ok(!v.args.includes("--disable-slash-commands"), v.modelo);
+    assert.equal(v.args[v.args.indexOf("--settings") + 1], v.settings, "el argv lleva los settings de esa vuelta");
+  }
+  assert.deepEqual(over(una[1]!), over(una[0]!));
+  const [dos] = await correr(0, "-m", "claude-sonnet-5-5", "--seguir", "Ahora cerralo.");
+  assert.deepEqual([dos!.tipo, dos!.preset, dos!.skills], ["codigo-acotado", "mio", ["facturas"]], "salen del .hilo: el pedido nuevo no las nombra");
+  assert.deepEqual(over(dos!), over(una[0]!));
 });
 
 test("al retomar: el .hilo guarda las nombradas y la vuelta manda exactamente lo mismo", (t) => {

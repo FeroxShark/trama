@@ -5,7 +5,7 @@
 // al `--settings` de cada worker y `settingsLider` al de cada líder (junto con sus hooks: Claude Code usa sólo el último `--settings`). Sin nada apagado no hay archivo y todo
 // queda como siempre. Nunca toca `~/.claude.json` ni credenciales: sólo estos dos archivos propios. Node puro: los tests pasan la carpeta.
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { errorT } from "./errores.ts";
 import { configTrama } from "./rutas.ts";
@@ -168,7 +168,10 @@ export function settingsLider(hooks: string | undefined, dir = configTrama(), so
   const texto = JSON.stringify(s) + "\n";
   const ruta = path.join(dir, `settings-lider-${createHash("sha1").update(texto).digest("hex").slice(0, 12)}.json`);
   try {
-    if (readFileSync(ruta, "utf8") === texto) return ruta;
+    if (readFileSync(ruta, "utf8") === texto) {
+      tocar(ruta);
+      return ruta;
+    }
   } catch {
     /* no estaba */
   }
@@ -177,7 +180,17 @@ export function settingsLider(hooks: string | undefined, dir = configTrama(), so
   return ruta;
 }
 
-/** Cada contenido distinto es un archivo: los que nadie volvió a escribir en 60 días se borran (un chat viejo lo rehace al lanzarse). */
+/** La poda va por fecha: uno que se reusa cuenta como recién usado. */
+function tocar(ruta: string) {
+  try {
+    const ya = new Date();
+    utimesSync(ruta, ya, ya);
+  } catch {
+    /* sin permiso: queda con la fecha que tenía */
+  }
+}
+
+/** Cada contenido distinto es un archivo: los que nadie usó en 60 días se borran (un chat viejo lo rehace al lanzarse). */
 function podarSettingsLider(dir: string, menos: string) {
   try {
     for (const n of readdirSync(dir)) {

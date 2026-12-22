@@ -20,6 +20,8 @@ export const MINIMO_USOS = 3;
 /** Con menos sesiones que éstas en las que se listó, no se sabe si se usa. */
 export const SESIONES_MINIMAS = 10;
 const DIA_MS = 86_400_000;
+/** Cuánto se espera para volver a preguntar si la consulta falló o no dijo nada (reindexa el historial: no se repite a cada rato). */
+const REINTENTO_MS = 3_600_000;
 
 /** Por skill, en cuántas sesiones de líder se listó y cuántas veces se usó (herramienta Skill y `/comando`). */
 export type UsoSkills = { version: 1; skills: Record<string, [sesiones: number, usos: number]> };
@@ -108,8 +110,13 @@ export function skillsDeLider(o: { fijadas?: readonly string[]; estado: string; 
 }
 
 let refrescando: Promise<boolean> | null = null;
+/** Por carpeta de estado, cuándo se preguntó por última vez sin poder escribir el resumen. */
+const enVano = new Map<string, number>();
 
-/** Rehace el resumen del uso si tiene más de un día. Una sola pasada a la vez; si el historial no contesta bien, queda el de antes. */
+/**
+ * Rehace el resumen del uso si tiene más de un día. Una sola pasada a la vez; si el historial no contesta bien (o no hubo sesiones), queda
+ * el de antes y no se vuelve a preguntar por una hora.
+ */
 export function refrescarUsoSkills(historial: { ultimos(dias: unknown, rol: unknown): Promise<unknown> }, estado: string, ahora = Date.now()): Promise<boolean> {
   const f = archivoUsoSkills(estado);
   try {
@@ -117,13 +124,17 @@ export function refrescarUsoSkills(historial: { ultimos(dias: unknown, rol: unkn
   } catch {
     /* no estaba */
   }
+  const intento = enVano.get(estado);
+  if (intento !== undefined && Math.abs(ahora - intento) < REINTENTO_MS) return Promise.resolve(false);
   refrescando ??= (async () => {
+    enVano.set(estado, ahora);
     const uso = usoDeConsulta(await historial.ultimos(DIAS_USO, "lider"));
     if (!uso) return false;
     mkdirSync(estado, { recursive: true });
     const tmp = `${f}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(uso) + "\n");
     renameSync(tmp, f);
+    enVano.delete(estado);
     return true;
   })().finally(() => {
     refrescando = null;
