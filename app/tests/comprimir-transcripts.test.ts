@@ -1,0 +1,431 @@
+// Los transcripts comprimidos de los workers viejos (electron/transcript-zst.ts) y `pa --comprimir` (cli/pa/comprimir.ts): que ocupen menos, que
+// todo lo que los lee diga exactamente lo mismo antes y después, que no entre ninguno que no deba, y que un corte de luz en cualquier paso no
+// pierda nada. Conversaciones inventadas, en un tmp; las fechas se corren con el reloj inyectado (`ahora`), nada espera.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { cpuOcupada, pcCargada } from "../electron/cli/pa/carga.ts";
+import { cmdComprimir, type Resultado } from "../electron/cli/pa/comprimir.ts";
+import { idCorrida } from "../electron/cli/pa/corridas.ts";
+import { prologo } from "../electron/cli/pa/entorno.ts";
+import { cmdHilo } from "../electron/cli/pa/hilo.ts";
+import { cacheDeSesion, cmdHilos } from "../electron/cli/pa/hilos.ts";
+import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
+import { seguirCompactada, sesionEdadMin } from "../electron/cli/pa/orquesta.ts";
+import { armarSeguirCon } from "../electron/cli/pa/seguir-con.ts";
+import { main as workers } from "../electron/cli/workers.ts";
+import { crearIndiceClaudeCode } from "../electron/claude-code.ts";
+import { crearConsumo } from "../electron/consumo.ts";
+import { leerTranscript } from "../electron/contexto-jsonl.ts";
+import { convDe, olvidarConv } from "../electron/conv-cache.ts";
+import { crearHistorial } from "../electron/historial.ts";
+import { crearPasos } from "../electron/pasos-worker.ts";
+import { abrirTranscript, comprimidoDe, comprimirTranscript, estadoTranscript, hayTranscript, leerTranscriptSync, nombresTranscript, restaurarPorSid, restaurarTranscript, tamanoOriginal, type Paso } from "../electron/transcript-zst.ts";
+
+const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-zst-")));
+after(() => rmSync(raiz, { recursive: true, force: true }));
+const DIA = 86_400_000;
+/** Las corridas de prueba son de ahora; la pasada corre «dentro de un mes». */
+const EN_UN_MES = () => Date.now() + 30 * DIA;
+const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8", windowsHide: true }).trim();
+
+/** Una conversación inventada: pedido, herramientas con su resultado (repetido, como pasa de verdad), usos de tokens y una compactación. */
+function conversacion(sid: string, cwd: string, vueltas = 40): string {
+  const base = { sessionId: sid, cwd, isSidechain: false, timestamp: new Date().toISOString() };
+  const out: object[] = [{ ...base, type: "user", uuid: "u0", parentUuid: null, message: { role: "user", content: `Regar las plantas de ${sid} ñandú` } }];
+  for (let i = 1; i <= vueltas; i++) {
+    out.push({
+      ...base,
+      type: "assistant",
+      uuid: `a${i}`,
+      parentUuid: i === 1 ? "u0" : `r${i - 1}`,
+      message: {
+        id: `m-${sid}-${i}`,
+        role: "assistant",
+        model: "claude-sonnet-5-6",
+        content: [{ type: "text", text: `Paso ${i}: leo el jardín` }, { type: "tool_use", id: `t${i}`, name: "Read", input: { file_path: `/jardin/planta-${i % 5}.md` } }],
+        usage: { input_tokens: i, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000 * i, output_tokens: 20, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } },
+      },
+    });
+    out.push({ ...base, type: "user", uuid: `r${i}`, parentUuid: `a${i}`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `t${i}`, content: `La planta ${i % 5} necesita agua. `.repeat(60) }] } });
+    if (i === 20) out.push({ ...base, type: "system", subtype: "compact_boundary", uuid: "c1", parentUuid: null, content: "Conversation compacted" });
+  }
+  return `${out.map((o) => JSON.stringify(o)).join("\n")}\n`;
+}
+
+let n = 0;
+/** Un `pa` de prueba con su repo, su registry y sus `projects`. */
+function escenario() {
+  const base = path.join(raiz, `e${++n}`);
+  const repo = path.join(base, "jardin");
+  mkdirSync(repo, { recursive: true });
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "semilla");
+  const registry = path.join(base, "registry.json");
+  writeFileSync(registry, JSON.stringify({ projects: [{ name: "jardin", path: repo }] }));
+  const env = {
+    HOME: base, USERPROFILE: base, PATH: process.env.PATH, PA_STATE: path.join(base, "pa"), HILOS_STATE: path.join(base, "hilos"),
+    PROYECTOS_REGISTRY: registry, CLAUDE_CONFIG_DIR: path.join(base, ".claude"), PA_JEFE: "", PA_JEFE_ID: "",
+  };
+  let o = "";
+  let e = "";
+  const pa = prologo([], env, { out: (s) => (o += s), err: (s) => (e += s) });
+  const dir = path.join(env.PA_STATE, "jardin");
+  const proyectos = path.join(env.CLAUDE_CONFIG_DIR, "projects");
+  const carpeta = path.join(proyectos, repo.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(carpeta, { recursive: true });
+  mkdirSync(env.HILOS_STATE, { recursive: true });
+  const salida = () => {
+    const r = o;
+    o = "";
+    return r;
+  };
+  let k = 0;
+  /** Una corrida terminada, con su transcript. */
+  const worker = (sid: string, campos: { corrida?: string; hilo?: string } = {}) => {
+    const id = idCorrida(++k);
+    const f = path.join(carpeta, `${sid}.jsonl`);
+    if (!existsSync(f)) writeFileSync(f, conversacion(sid, repo));
+    writeFileSync(path.join(dir, `${id}.sid`), `${sid}\n`);
+    writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ session_id: sid, result: "RESULTADO: regadas.\nDECISION: nada", duration_ms: 1000 }));
+    writeFileSync(path.join(dir, `${id}.hilo`), `tarea=regar\nmodelo=claude-sonnet-5-6\nfin=${Math.floor(Date.now() / 1000)}\n${campos.hilo ?? ""}`);
+    if (campos.corrida !== undefined) writeFileSync(path.join(dir, `${id}.corrida`), campos.corrida);
+    return { id, f };
+  };
+  /** Un transcript que no es de `pa`. */
+  const suelto = (sid: string) => {
+    const f = path.join(carpeta, `${sid}.jsonl`);
+    writeFileSync(f, conversacion(sid, repo));
+    return f;
+  };
+  const comprimir = async (args = ["--si", "--json"], ahora = EN_UN_MES, dep = {}): Promise<Resultado> => {
+    salida();
+    const rc = await cmdComprimir(pa, args, { ahora, ...dep });
+    assert.equal(rc, 0, e);
+    return JSON.parse(salida()) as Resultado;
+  };
+  return { base, repo, env, pa, dir, proyectos, carpeta, salida, errores: () => e, worker, suelto, comprimir };
+}
+type Escenario = ReturnType<typeof escenario>;
+
+/** Todo lo que `pa` y la app dicen de esas corridas, leído de cero. */
+async function foto(x: Escenario, w: { id: string; f: string }) {
+  const sid = path.basename(w.f, ".jsonl");
+  const { pa } = x;
+  const paState = x.env.PA_STATE;
+  const dicho = async (f: () => number | Promise<number>) => {
+    x.salida();
+    assert.equal(await f(), 0);
+    return x.salida();
+  };
+  const consumo = crearConsumo({ proyectos: x.proyectos, paState, alCambiar: () => {} });
+  const c = await consumo.mirar({ lideres: [], workers: [w.id] });
+  consumo.soltar();
+  const pasos = crearPasos({ proyectos: x.proyectos, paState, alCambiar: () => {} });
+  const p = await pasos.mirar("v", w.id);
+  pasos.mirar("v", null);
+  olvidarConv();
+  const historial = crearHistorial({ proyectos: x.proyectos, paState, carpeta: mkdtempSync(path.join(x.base, "historial-")), claude: x.env.CLAUDE_CONFIG_DIR, casa: x.base });
+  const hoy = new Date();
+  const dia = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+  writeFileSync(path.join(paState, "jardin.session"), sid);
+  let ver = "";
+  assert.equal(await workers(["ultimo", "jardin"], x.env, { out: (s) => (ver += s), err: (s) => (ver += s) }), 0, ver);
+  const abierto = await abrirTranscript(w.f);
+  const trozo = Buffer.alloc(500);
+  const { bytesRead } = await abierto.read(trozo, 0, 500, 1000);
+  await abierto.close();
+  const { size } = await estadoTranscript(w.f);
+  return {
+    bytes: leerTranscriptSync(w.f).toString("base64"),
+    trozo: trozo.toString("utf8", 0, bytesRead),
+    size,
+    hilo: await dicho(() => cmdHilo(pa, [w.id, "--json", "--tope", "0"])),
+    pagina: await dicho(() => cmdHilo(pa, [w.id, "--json", "-n", "5", "--antes", "30"])),
+    hilos: await dicho(() => cmdHilos(pa, ["--json", "--todo"])),
+    cache: cacheDeSesion(pa, sid),
+    edad: sesionEdadMin(pa, sid, "") !== null,
+    compacto: seguirCompactada(pa, x.dir, "", w.id),
+    seguirCon: existsSync(path.join(x.dir, `${w.id}.corrida`)) ? await armarSeguirCon(pa, { slug: "jardin", dir: x.dir }, w.id, "otro", "seguí regando") : null,
+    fila: c.filas[w.id],
+    pasos: p,
+    panel: (await leerTranscript(w.f))?.lineas,
+    conv: (await convDe(sid, w.f)).todos,
+    historial: await historial.consultar(dia, dia),
+    barra: (await crearIndiceClaudeCode({ raices: () => [x.proyectos] }).listar()).convs.map(({ ms, ...resto }) => ({ ...resto, ms: Math.round(ms) })),
+    ver,
+  };
+}
+
+test("comprimir: ocupa mucho menos y todo lo que lee transcripts dice lo mismo antes y después, y al restaurar vuelve igual", async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a", { corrida: `rama=\nruta_trabajo=${x.repo}\n` });
+  x.worker("sesion-b");
+  const original = readFileSync(w.f);
+  const st = statSync(w.f);
+  const antes = await foto(x, w);
+  assert.ok(antes.conv.length > 20 && antes.panel!.length > 80 && antes.fila && antes.compacto?.comp === 1 && antes.cache, "la foto tiene que traer datos de verdad");
+  assert.equal(antes.seguirCon?.ok, true);
+  assert.equal(antes.historial.sesiones, 2);
+
+  const ver = await x.comprimir(["--ver", "--json"]);
+  assert.deepEqual([ver.archivos, ver.aplicado, existsSync(w.f)], [2, false, true]);
+  const r = await x.comprimir();
+  assert.deepEqual([r.archivos, r.fallos, r.cortado], [2, 0, ""]);
+  assert.ok(r.despues < r.antes * 0.3, `de ${r.antes} a ${r.despues}`);
+  assert.deepEqual(readdirSync(x.carpeta).sort(), ["sesion-a.jsonl.zst", "sesion-b.jsonl.zst"]);
+  assert.equal(statSync(comprimidoDe(w.f)).size < original.length * 0.3, true);
+  assert.ok(Math.abs(statSync(comprimidoDe(w.f)).mtimeMs - st.mtimeMs) < 1, "guarda la fecha del original");
+
+  assert.deepEqual(await foto(x, w), antes);
+  assert.equal(existsSync(w.f), false, "leer no lo descomprime en el disco");
+
+  // retomar la conversación pide el archivo de verdad
+  assert.equal(await restaurarTranscript(w.f), true);
+  assert.deepEqual(readFileSync(w.f), original);
+  assert.equal(existsSync(comprimidoDe(w.f)), false);
+  assert.ok(Math.abs(statSync(w.f).mtimeMs - st.mtimeMs) < 1);
+  assert.deepEqual(await foto(x, w), antes);
+  assert.equal((await x.comprimir()).archivos, 1);
+  assert.deepEqual(await foto(x, w), antes);
+});
+
+test("comprimir: un líder, algo abierto, en curso, reciente, sin integrar o que alguien siguió a mano no se toca", async () => {
+  const x = escenario();
+  const rama = (nombre: string, commits: number) => {
+    git(x.repo, "branch", nombre);
+    if (commits) {
+      git(x.repo, "checkout", "-q", nombre);
+      git(x.repo, "commit", "-q", "--allow-empty", "-m", "brote");
+      git(x.repo, "checkout", "-q", "main");
+    }
+    return `rama=${nombre}\nruta_trabajo=${x.repo}\n`;
+  };
+  const quedan = new Map<string, Buffer>();
+  const queda = (f: string) => quedan.set(f, readFileSync(f));
+  queda(x.suelto("chat-de-la-persona"));
+  // un worker que la persona abrió después como líder
+  queda(x.worker("ahora-lider").f);
+  writeFileSync(path.join(x.env.HILOS_STATE, "lideres.json"), JSON.stringify({ version: 1, lideres: [{ sid: "ahora-lider" }] }));
+  queda(x.worker("abierta").f);
+  mkdirSync(path.join(x.env.CLAUDE_CONFIG_DIR, "sessions"));
+  writeFileSync(path.join(x.env.CLAUDE_CONFIG_DIR, "sessions", `${process.pid}.json`), JSON.stringify({ sessionId: "abierta" }));
+  queda(x.worker("sin-integrar", { corrida: rama("pa/jardin/1", 1) }).f);
+  // la misma sesión en dos corridas: alcanza con que una no esté integrada
+  x.worker("seguida-dos");
+  queda(x.worker("seguida-dos", { corrida: rama("pa/jardin/2", 1) }).f);
+  const viva = x.worker("en-curso");
+  queda(viva.f);
+  writeFileSync(path.join(x.env.PA_STATE, "jardin.running"), `proyecto=jardin\nid=${viva.id}\npid=${process.pid}\npa_pid=${process.pid}\n`);
+  const seguida = x.worker("seguida-a-mano");
+  appendFileSync(seguida.f, `${JSON.stringify({ type: "user", message: { role: "user", content: "hola" } })}\n`);
+  const luego = Date.now() / 1000 + 3600;
+  utimesSync(seguida.f, luego, luego);
+  queda(seguida.f);
+  // de un proyecto que ya no se puede consultar: ante la duda, no
+  const huerfano = path.join(x.env.PA_STATE, "vivero");
+  mkdirSync(huerfano);
+  queda(x.suelto("sin-repo"));
+  const idV = idCorrida(99);
+  writeFileSync(path.join(huerfano, `${idV}.sid`), "sin-repo");
+  writeFileSync(path.join(huerfano, `${idV}.json`), "{}");
+  writeFileSync(path.join(huerfano, `${idV}.corrida`), "rama=pa/vivero/1\n");
+  const conDuro = x.worker("con-otro-nombre").f;
+  linkSync(conDuro, path.join(x.base, "otro-nombre"));
+  queda(conDuro);
+  // estos sí: rama ya entera en main, y una anotada como integrada
+  const entera = x.worker("rama-entera", { corrida: rama("pa/jardin/3", 0) }).f;
+  const anotada = x.worker("anotada", { corrida: rama("pa/jardin/4", 1) });
+  writeFileSync(path.join(x.env.PA_STATE, "integradas.tsv"), `f\tid\n2026\t${anotada.id}\tjardin\t\t\t\t\t\t\tintegrada\n`);
+
+  assert.equal((await x.comprimir(["--si", "--json"], Date.now)).archivos, 0, "hoy son todas recientes");
+  const r = await x.comprimir();
+  assert.equal(r.archivos, 2);
+  assert.deepEqual(r.saltados, { reciente: 0, enCurso: 2, sinIntegrar: 3, lider: 1, seguida: 1, chico: 0, enlace: 1 });
+  for (const [f, b] of quedan) assert.ok(existsSync(f) && readFileSync(f).equals(b) && !existsSync(comprimidoDe(f)), path.basename(f));
+  for (const f of [entera, anotada.f]) assert.ok(!existsSync(f) && existsSync(comprimidoDe(f)));
+});
+
+test("comprimir: sin poder leer quiénes son los líderes no toca nada", async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  writeFileSync(path.join(x.env.HILOS_STATE, "lideres.json"), "{roto");
+  assert.equal(await cmdComprimir(x.pa, ["--si"], { ahora: EN_UN_MES }), 1);
+  assert.ok(existsSync(w.f) && !existsSync(comprimidoDe(w.f)));
+});
+
+test("comprimir: lo que se acaba de retomar no se vuelve a comprimir enseguida", async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  await x.comprimir();
+  assert.equal(await restaurarPorSid(x.proyectos, "sesion-a"), w.f);
+  assert.equal(await restaurarPorSid(x.proyectos, "no-existe"), null);
+  // la fecha del transcript sigue siendo la vieja, pero se lo tocó recién
+  const r = await cmdComprimir(x.pa, ["--si", "--json", "--dias", "1"], { ahora: () => Date.now() + 0.5 * DIA });
+  assert.equal(r, 0);
+  assert.ok(existsSync(w.f));
+  // uno de hace mucho que se retoma queda con fecha de hoy: Claude Code borra al arrancar lo que no se tocó en 30 días
+  await x.comprimir();
+  const viejo = Date.now() / 1000 - 60 * 86_400;
+  utimesSync(comprimidoDe(w.f), viejo, viejo);
+  await restaurarTranscript(w.f);
+  assert.ok(Date.now() - statSync(w.f).mtimeMs < 60_000);
+});
+
+test("comprimir: un enlace en otra carpeta al transcript comprimido no confunde, y vuelve a andar al restaurar", { skip: process.platform === "win32" }, async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  const otra = path.join(x.proyectos, "-aaa");
+  mkdirSync(otra);
+  symlinkSync(w.f, path.join(otra, "sesion-a.jsonl"));
+  const original = readFileSync(w.f, "utf8");
+  await x.comprimir();
+  assert.equal(await cmdHilo(x.pa, [w.id, "--json"]), 0);
+  assert.ok((JSON.parse(x.salida()) as { total: number }).total > 20);
+  assert.equal(await restaurarPorSid(x.proyectos, "sesion-a"), w.f);
+  assert.equal(readFileSync(path.join(otra, "sesion-a.jsonl"), "utf8"), original);
+});
+
+// ---------------------------------------------------------------- cortes
+
+/** Corre la función en otro proceso y lo mata de golpe (kill -9) al llegar a `paso`. */
+function cortarEn(que: "comprimirTranscript" | "restaurarTranscript", f: string, paso: Paso) {
+  const modulo = pathToFileURL(path.resolve(import.meta.dirname, "..", "electron", "transcript-zst.ts")).href;
+  const r = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `const m = await import(${JSON.stringify(modulo)}); await m.${que}(${JSON.stringify(f)}, { enPaso: (p) => { if (p === ${JSON.stringify(paso)}) { process.kill(process.pid, "SIGKILL"); for (;;); } } }); console.log("llegó al final");`],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.doesNotMatch(r.stdout, /llegó al final/, r.stderr);
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.stderr, /Error/, r.stderr);
+}
+
+const PASOS: Paso[] = ["leido", "temporal", "comprobado", "nombrado", "borrado"];
+for (const que of ["comprimirTranscript", "restaurarTranscript"] as const) {
+  test(`un corte de luz en cualquier paso de ${que} no pierde nada y la próxima pasada lo termina`, async () => {
+    const x = escenario();
+    for (const paso of PASOS) {
+      const w = x.worker(`corte-${paso}`);
+      const original = readFileSync(w.f);
+      if (que === "restaurarTranscript") assert.equal((await comprimirTranscript(w.f)).ok, true);
+      cortarEn(que, w.f, paso);
+      assert.ok(leerTranscriptSync(w.f).equals(original), `${paso}: se lee igual después del corte`);
+      assert.ok(nombresTranscript(readdirSync(x.carpeta)).includes(`corte-${paso}.jsonl`), `${paso}: figura en la carpeta`);
+    }
+    // retomar o volver a pasar deja todo en su lugar, sin temporales
+    const r = await x.comprimir(["--si", "--json"], EN_UN_MES);
+    assert.equal(r.fallos, 0);
+    assert.deepEqual(readdirSync(x.carpeta).sort(), PASOS.map((p) => `corte-${p}.jsonl.zst`).sort());
+    for (const p of PASOS) assert.ok(leerTranscriptSync(path.join(x.carpeta, `corte-${p}.jsonl`)).toString().includes(`corte-${p} ñandú`));
+  });
+}
+
+test("si el original cambió, el comprimido salió mal o hay otro distinto, no se borra nada", async () => {
+  const dir = path.join(raiz, "raros");
+  mkdirSync(dir);
+  const nuevo = (nombre: string) => {
+    const f = path.join(dir, `${nombre}.jsonl`);
+    writeFileSync(f, conversacion(nombre, "/jardin"));
+    return f;
+  };
+  // alguien le escribe mientras se comprime
+  const a = nuevo("cambia");
+  assert.deepEqual(await comprimirTranscript(a, { enPaso: (p) => p === "comprobado" && appendFileSync(a, "{}\n") }), { ok: false, motivo: "cambio" });
+  assert.ok(readFileSync(a, "utf8").endsWith("{}\n") && !existsSync(comprimidoDe(a)));
+  // lo escrito en el disco no es lo que se quiso escribir
+  const b = nuevo("se-rompe");
+  const enElMedio = (p: Paso) => {
+    if (p !== "temporal") return;
+    const tmp = path.join(dir, readdirSync(dir).find((n) => n.includes(".tmp-"))!);
+    const c = readFileSync(tmp);
+    c[c.length - 10]! ^= 0xff;
+    writeFileSync(tmp, c);
+  };
+  await assert.rejects(comprimirTranscript(b, { enPaso: enElMedio }));
+  assert.ok(existsSync(b) && !existsSync(comprimidoDe(b)));
+  // un comprimido de otra conversación con el mismo nombre
+  const c = nuevo("distinta");
+  assert.equal((await comprimirTranscript(c)).ok, true);
+  writeFileSync(c, conversacion("otra", "/jardin"));
+  assert.deepEqual(await comprimirTranscript(c), { ok: false, motivo: "distinto" });
+  assert.ok(existsSync(c) && existsSync(comprimidoDe(c)));
+  // y uno que creció después de un corte: gana el original, entero
+  const d = nuevo("crecio");
+  assert.equal((await comprimirTranscript(d)).ok, true);
+  const mas = `${conversacion("crecio", "/jardin")}{"type":"user"}\n`;
+  const zst = leerTranscriptSync(d).toString();
+  writeFileSync(d, zst + mas);
+  assert.equal(leerTranscriptSync(d).toString(), zst + mas);
+  assert.equal((await comprimirTranscript(d)).ok, true);
+  assert.equal(leerTranscriptSync(d).toString(), zst + mas);
+  // no se dejó ningún temporal
+  assert.deepEqual(readdirSync(dir).filter((n) => n.includes(".tmp-")), []);
+  // un comprimido roto se avisa: ni se lee como vacío ni se borra
+  const z = comprimidoDe(d);
+  writeFileSync(z, readFileSync(z).subarray(0, 200));
+  assert.throws(() => leerTranscriptSync(d));
+  await assert.rejects(restaurarTranscript(d));
+  assert.ok(existsSync(z) && !existsSync(d));
+});
+
+test("transcript-zst: el tamaño sale de la cabecera, los permisos se conservan y lo que no está no está", async () => {
+  const dir = path.join(raiz, "cabeceras");
+  mkdirSync(dir);
+  const { zstdCompressSync } = await import("node:zlib");
+  for (const t of [1, 200, 255, 256, 300, 65_791, 65_792, 1_000_000]) assert.equal(tamanoOriginal(zstdCompressSync(Buffer.alloc(t, "a"))), t, String(t));
+  assert.equal(tamanoOriginal(Buffer.from("no es zstd, es texto")), null);
+  const f = path.join(dir, "a.jsonl");
+  writeFileSync(f, conversacion("a", "/jardin"));
+  chmodSync(f, 0o600);
+  await comprimirTranscript(f);
+  if (process.platform !== "win32") assert.equal(statSync(comprimidoDe(f)).mode & 0o777, 0o600);
+  assert.equal(await hayTranscript(f), true);
+  const no = path.join(dir, "no.jsonl");
+  assert.equal(await hayTranscript(no), false);
+  await assert.rejects(estadoTranscript(no), { code: "ENOENT" });
+  await assert.rejects(abrirTranscript(no), { code: "ENOENT" });
+  assert.throws(() => leerTranscriptSync(no), { code: "ENOENT" });
+  assert.equal(await restaurarTranscript(no), false);
+  assert.deepEqual(nombresTranscript(["a.jsonl", "a.jsonl.zst", "b.jsonl.zst", "c.json", "d.jsonl.zst.tmp-1"]), ["a.jsonl", "b.jsonl"]);
+});
+
+// ---------------------------------------------------------------- de fondo
+
+test("de fondo con la PC cargada no arranca (ni a comprimir ni a limpiar), y si se carga en el medio queda para la próxima", async () => {
+  const x = escenario();
+  x.worker("sesion-a");
+  const si = async () => true;
+  const r = await x.comprimir(["--si", "--json", "--fondo"], EN_UN_MES, { cargada: si });
+  assert.deepEqual([r.archivos, r.cortado], [0, "carga"]);
+  x.salida();
+  assert.equal(await cmdLimpiar(x.pa, ["--si", "--json", "--fondo"], { cargada: si }), 0);
+  assert.deepEqual(JSON.parse(x.salida()).cortado, "carga");
+  assert.equal((await x.comprimir(["--si", "--json", "--fondo"], EN_UN_MES, { cargada: async () => false })).archivos, 1);
+  assert.equal(await cmdComprimir(x.pa, ["--si", "--ver"]), 2);
+  assert.equal(await cmdComprimir(x.pa, ["--dias", "0"]), 2);
+  assert.equal(await cmdComprimir(x.pa, ["--lo-que-sea"]), 2);
+});
+
+test("pcCargada: por carga o presión en Linux; donde no se saben, por la CPU ocupada", async () => {
+  const proc = path.join(raiz, "proc");
+  mkdirSync(path.join(proc, "pressure"), { recursive: true });
+  const con = async (load: string, presion: string) => {
+    writeFileSync(path.join(proc, "loadavg"), `${load} 1 1 1/1 1\n`);
+    writeFileSync(path.join(proc, "pressure", "cpu"), `some avg10=0.00 avg60=${presion} avg300=0.00 total=1\n`);
+    return pcCargada({ env: { PA_MEMINFO: path.join(proc, "meminfo") }, plat: "linux" }, { nucleos: 4 });
+  };
+  assert.equal(await con("1.0", "3.0"), false);
+  assert.equal(await con("3.5", "3.0"), true);
+  assert.equal(await con("1.0", "45.0"), true);
+  assert.equal(await pcCargada({ env: {}, plat: "win32" }, { cpu: async () => 80 }), true);
+  assert.equal(await pcCargada({ env: {}, plat: "win32" }, { cpu: async () => 10 }), false);
+  let vuelta = 0;
+  const cpu = () => [{ times: { idle: vuelta * 25, user: vuelta++ * 75, nice: 0, sys: 0, irq: 0 } }];
+  assert.equal(await cpuOcupada(0, cpu), 75);
+});

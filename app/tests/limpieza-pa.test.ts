@@ -1,5 +1,5 @@
 // La limpieza de worktrees y ramas viejos de `pa` en la app (electron/limpieza-pa.ts): lo que se le pide a `pa`, cómo se lee lo que
-// contesta, la config (apagada de entrada) y la pasada automática. `pa` va falso: nunca se borra nada de verdad.
+// contesta, la config y la pasada semanal. `pa` va falso: nunca se borra nada de verdad.
 import test from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
@@ -11,13 +11,17 @@ import {
   configLimpieza,
   diasLimpieza,
   hayAlgo,
-  pasadaAutomatica,
+  leToca,
+  pasadaSemanal,
   planDe,
   programarPasadas,
+  SEMANA_MS,
+  ultimaDe,
   verLimpieza,
+  type ConfigLimpieza,
   type Corrida,
 } from "../electron/limpieza-pa.ts";
-import { cuantas, DIAS_OFRECIDOS, tamano } from "../src/paneles/limpieza-vista.ts";
+import { cuantas, DIAS_OFRECIDOS, tamano, textoUltima } from "../src/paneles/limpieza-vista.ts";
 
 const JSON_PA = JSON.stringify({
   dias: 7,
@@ -29,8 +33,8 @@ const JSON_PA = JSON.stringify({
   bytes: 3055,
 });
 
-test("limpieza: por defecto la pasada automática está APAGADA y a los 7 días", () => {
-  assert.deepEqual(CONFIG_LIMPIEZA_DEFAULT, { auto: false, dias: 7 });
+test("limpieza: por defecto la pasada semanal está prendida, a los 7 días, y comprime", () => {
+  assert.deepEqual(CONFIG_LIMPIEZA_DEFAULT, { auto: true, dias: 7, comprimir: true });
 });
 
 test("limpieza: los días valen de 1 a 365, enteros", () => {
@@ -39,9 +43,10 @@ test("limpieza: los días valen de 1 a 365, enteros", () => {
 });
 
 test("limpieza: la config ignora lo que no vale y deja lo que había", () => {
-  const a = { auto: true, dias: 14 };
-  assert.deepEqual(configLimpieza(a, { auto: false }), { auto: false, dias: 14 });
-  assert.deepEqual(configLimpieza(a, { dias: 30 }), { auto: true, dias: 30 });
+  const a = { auto: true, dias: 14, comprimir: true };
+  assert.deepEqual(configLimpieza(a, { auto: false }), { auto: false, dias: 14, comprimir: true });
+  assert.deepEqual(configLimpieza(a, { dias: 30 }), { auto: true, dias: 30, comprimir: true });
+  assert.deepEqual(configLimpieza(a, { comprimir: false }), { auto: true, dias: 14, comprimir: false });
   assert.deepEqual(configLimpieza(a, { dias: 0, auto: "si" }), a);
   assert.deepEqual(configLimpieza(a, null), a);
   assert.deepEqual(configLimpieza(a, "x"), a);
@@ -81,16 +86,89 @@ test("limpieza: ver y aplicar le piden a pa lo justo y rechazan con lo que dijo"
   assert.equal(pedidos.length, 0);
 });
 
-test("limpieza: la pasada automática sólo corre si el usuario la prendió", async () => {
+/** Un `pa` falso que contesta a `--limpiar` y a `--comprimir`, y un lugar en memoria donde queda lo anotado. */
+function semanal(cfg: Partial<ConfigLimpieza> = {}) {
   const pedidos: string[][] = [];
-  const pa: Corrida = async (a) => (pedidos.push(a), { rc: 0, out: JSON_PA, dijo: "" });
-  assert.equal(await pasadaAutomatica(async () => ({ auto: false, dias: 7 }), pa), null);
-  assert.equal(pedidos.length, 0);
-  const r = await pasadaAutomatica(async () => ({ auto: true, dias: 14 }), pa);
-  assert.equal(r?.dias, 7);
-  assert.deepEqual(pedidos, [argvLimpieza("aplicar", 14)]);
-  // si pa falla no tira
-  assert.equal(await pasadaAutomatica(async () => ({ auto: true, dias: 7 }), async () => ({ rc: 1, out: "", dijo: "x" })), null);
+  const x = {
+    pedidos,
+    ahora: 100 * SEMANA_MS,
+    guardado: null as string | null,
+    limpiar: { rc: 0, out: JSON_PA, dijo: "" },
+    comprimir: { rc: 0, out: JSON.stringify({ archivos: 3, antes: 1000, despues: 200, cortado: "" }), dijo: "" },
+    pasar: () =>
+      pasadaSemanal({
+        config: async () => ({ ...CONFIG_LIMPIEZA_DEFAULT, ...cfg }),
+        correr: async (a) => (pedidos.push(a), a[0] === "--limpiar" ? x.limpiar : x.comprimir),
+        leer: async () => x.guardado,
+        guardar: async (t) => void (x.guardado = t),
+        ahora: () => x.ahora,
+      }),
+    cuales: () => pedidos.splice(0).map((a) => a[0]),
+  };
+  return x;
+}
+
+test("limpieza: corre sola una vez por semana, de fondo, y anota cómo le fue", async () => {
+  const x = semanal({ dias: 14 });
+  const u = await x.pasar();
+  assert.deepEqual(x.pedidos, [[...argvLimpieza("aplicar", 14), "--fondo"], ["--comprimir", "--si", "--json", "--fondo"]]);
+  assert.deepEqual(u, { worktrees: { t: x.ahora, n: 3, bytes: 3055 }, comprimir: { t: x.ahora, n: 3, bytes: 800 } });
+  assert.deepEqual(ultimaDe(x.guardado), u);
+  x.cuales();
+  x.ahora += SEMANA_MS - 1;
+  await x.pasar();
+  assert.deepEqual(x.cuales(), [], "antes de la semana no");
+  x.ahora += 1;
+  await x.pasar();
+  assert.deepEqual(x.cuales(), ["--limpiar", "--comprimir"]);
+});
+
+test("limpieza: cada tarea tiene su interruptor", async () => {
+  const a = semanal({ auto: false });
+  await a.pasar();
+  assert.deepEqual(a.cuales(), ["--comprimir"]);
+  const b = semanal({ comprimir: false });
+  await b.pasar();
+  assert.deepEqual(b.cuales(), ["--limpiar"]);
+  const c = semanal({ auto: false, comprimir: false });
+  await c.pasar();
+  assert.deepEqual([c.cuales(), c.guardado], [[], null]);
+});
+
+test("limpieza: con la PC cargada prueba en la próxima vuelta; a medias suma; si falla, espera un día y lo dice", async () => {
+  const x = semanal({ auto: false });
+  const bien = x.comprimir;
+  x.comprimir = { ...bien, out: JSON.stringify({ archivos: 0, antes: 0, despues: 0, cortado: "carga" }) };
+  assert.deepEqual(await x.pasar(), {});
+  assert.equal(x.guardado, null);
+  x.comprimir = { ...bien, out: JSON.stringify({ archivos: 2, antes: 500, despues: 100, cortado: "carga" }) };
+  assert.deepEqual((await x.pasar()).comprimir, { t: x.ahora, n: 2, bytes: 400, aMedias: true });
+  x.comprimir = bien;
+  assert.deepEqual((await x.pasar()).comprimir, { t: x.ahora, n: 5, bytes: 1200 });
+  x.ahora += SEMANA_MS;
+  x.comprimir = { rc: 1, out: "", dijo: "pa: algo falló" };
+  assert.deepEqual((await x.pasar()).comprimir, { t: x.ahora, n: 0, bytes: 0, error: "pa: algo falló" });
+  x.cuales();
+  x.ahora += 3600_000;
+  await x.pasar();
+  assert.deepEqual(x.cuales(), []);
+  x.ahora += 86_400_000;
+  await x.pasar();
+  assert.deepEqual(x.cuales(), ["--comprimir"]);
+});
+
+test("limpieza: lo anotado roto o de otra forma es como si nunca hubiera corrido", () => {
+  for (const t of [null, "", "{", "3", "null", JSON.stringify({ worktrees: { t: "ayer" }, comprimir: 4 })]) assert.deepEqual(ultimaDe(t), {});
+  assert.equal(leToca({ t: 5000, n: 0, bytes: 0 }, 1000), true, "un reloj que se atrasó no la frena para siempre");
+});
+
+test("limpieza: la última pasada se dice con palabras", () => {
+  const u = { t: Date.now(), n: 5, bytes: 3 * 1024 ** 3 };
+  assert.match(textoUltima(undefined, "lmp.nCosas"), /Todavía no corrió/);
+  assert.match(textoUltima(u, "lmp.nCosas"), /cosas quitadas: 5, 3 GB liberados/);
+  assert.match(textoUltima({ ...u, aMedias: true }, "lmp.nConvs"), /conversaciones comprimidas: 5.*sigue sola más tarde/);
+  assert.match(textoUltima({ ...u, n: 0 }, "lmp.nConvs"), /no había nada para hacer/);
+  assert.match(textoUltima({ ...u, error: "se rompió" }, "lmp.nCosas"), /no se pudo \(se rompió\)/);
 });
 
 test("limpieza: el reloj repite las pasadas y se puede parar", async () => {
@@ -134,5 +212,5 @@ test("limpieza: los cuatro canales están en el contrato, son locales y los que 
 
 test("limpieza: la pasada automática del main sólo se arma fuera de bench y capturas", () => {
   const nucleo = readFileSync(new URL("../electron/nucleo.ts", import.meta.url), "utf8");
-  assert.match(nucleo, /HILOS_BENCH[^\n]*programarPasadas\(\(\) => pasadaAutomatica\(leerLimpieza, ejecutar\)\)/);
+  assert.match(nucleo, /HILOS_BENCH[^\n]*programarPasadas\(\(\) => pasadaSemanal\(\{ config: leerLimpieza/);
 });
