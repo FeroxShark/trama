@@ -1177,8 +1177,8 @@ export class Tablero {
         }
         if (!a.igual_va && !CERRADAS.includes(colDest)) {
           const cerca = this.parecidosDe(tx.items, titulo, proy || "");
-          // Con clave el item es de una fuente que después lo busca por ella, y una pregunta tiene que llegarle a la persona: ésos se avisan y entran igual.
-          if (cerca.igual && !verdad(a.clave) && colDest !== "espera-dueno") {
+          // Con clave el item es de una fuente que después lo busca por ella, y una pregunta (o algo con opciones) tiene que llegarle entera a la persona: ésos se avisan y entran igual.
+          if (cerca.igual && !verdad(a.clave) && !verdad(a.opcion) && colDest !== "espera-dueno") {
             sumarDetalle(cerca.igual, strip(a.detalle ?? ""));
             sumarDetalle(cerca.igual, strip(a.prueba ?? "") && a.prueba !== cerca.igual.prueba ? `probar: ${strip(a.prueba)}` : "");
             cerca.igual.tocado = ts;

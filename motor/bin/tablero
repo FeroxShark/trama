@@ -1193,8 +1193,8 @@ def cmd_agregar(a):
                 sumar_detalle(parecido, (a.detalle or "").strip() or (titulo if titulo != parecido.get("titulo") else ""))
             elif not a.igual_va and col_dest not in CERRADAS:
                 igual, otros = parecidos_de(tx.items, titulo, proy or "")
-                # Con clave el item es de una fuente que después lo busca por ella, y una pregunta tiene que llegarle a la persona: entran igual.
-                if igual is not None and not a.clave and col_dest != "espera-dueno":
+                # Con clave el item es de una fuente que después lo busca por ella, y una pregunta (o algo con opciones) tiene que llegarle entera: entran igual.
+                if igual is not None and not a.clave and not a.opcion and col_dest != "espera-dueno":
                     parecido = igual
                     sumar_detalle(igual, (a.detalle or "").strip())
                     prueba = (a.prueba or "").strip()

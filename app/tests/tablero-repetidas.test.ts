@@ -78,7 +78,9 @@ test("una pregunta para la persona nunca se pierde adentro de una idea igual, ni
     await correr("agregar", "--proyecto", "casa", "--clave", "vigia:x", "--", "Cambiar el proveedor de internet");
     assert.equal(p.rc, 0);
     assert.match(p.err, /se parece a/);
-    assert.deepEqual(items().map((x) => x.columna), ["ideas", "espera-dueno", "bandeja"]);
+    // Con opciones tampoco: se perderían los botones.
+    await correr("agregar", ...IDEA, "--opcion", "Fibra", "--opcion", "Cable", "--", "Cambiar el proveedor de internet");
+    assert.deepEqual(items().map((x) => x.columna), ["ideas", "espera-dueno", "bandeja", "ideas"]);
   });
 });
 
