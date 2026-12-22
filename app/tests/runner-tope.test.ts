@@ -51,7 +51,8 @@ test("el tope mira si siguen terminando casos: uno que avanza pasa aunque tarde 
   assert.match(bien.salida, /# pass 6/);
   const mal = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3", TRAMA_TEST_CUELGA: "1" }, ["--paridad"]).fin;
   assert.equal(mal.codigo, 124, mal.salida);
-  assert.match(mal.salida, /sin terminar un caso en 3 s; se cortó \(lo último que informó: caso [56] /);
+  // «caso 5 (806ms)» en Node 26, «caso 5» en Node 22 (sale en TAP).
+  assert.match(mal.salida, /sin terminar un caso en 3 s; se cortó \(lo último que informó: caso [56]\b/);
 });
 
 test("un archivo que avanza sin fin se corta en el techo", { timeout: 60_000 }, async () => {

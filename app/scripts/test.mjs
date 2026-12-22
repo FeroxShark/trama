@@ -253,14 +253,14 @@ let seq = 0;
 function correr(archivo) {
   return new Promise((resolve) => {
     const clave = `${process.pid}:${++seq}`;
-    // Windows sin --test-timeout: node mata el proceso del archivo y deja huérfanos a sus nietos (taskkill /T ya no los alcanza);
-    // el vigía de abajo corta el árbol entero, con el archivo vivo.
+    // Sin --test-timeout: el corte es sólo el de abajo (`sinCasos` y `techo`), con el archivo vivo y el árbol entero. En Node 22 esa opción
+    // cuenta para el archivo completo aunque avance, y lo que corta node sale 1 en vez de 124 y deja huérfanos a sus nietos.
     const envArchivo = { ...env, TABLERO_PANEL: "0", TABLERO_PANEL_URL: "http://127.0.0.1:9", [MARCA]: clave }; // los tests nunca hablan con el panel real del Dell (sólo el de tablero-decisiones, con su servidor falso)
     if (rutaClaude && PRUEBAS_CLAUDE_REAL.has(path.basename(archivo))) {
       envArchivo.HILOS_CLAUDE = rutaClaude;
       envArchivo.HILOS_AISLAR_PERMITE = [envArchivo.HILOS_AISLAR_PERMITE, ...permisosClaude].filter(Boolean).join(path.delimiter);
     }
-    const hijo = spawn(process.execPath, ["--import", precarga, "--test", ...(POSIX ? [`--test-timeout=${Math.floor(TOPE_MS * 0.8)}`] : []), "--test-force-exit", ...extra, archivo], {
+    const hijo = spawn(process.execPath, ["--import", precarga, "--test", "--test-force-exit", ...extra, archivo], {
       cwd: raiz,
       env: envArchivo,
       stdio: ["ignore", "pipe", "pipe"],
