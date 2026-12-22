@@ -951,6 +951,8 @@ export function parsearLinea(linea: string): Evento[] {
   if (o.type === "rate_limit_event") {
     const r = o.rate_limit_info ?? {};
     if (r.status !== "allowed_warning" && r.status !== "rejected") return [];
+    // Con crédito extra el turno sigue aunque la ventana esté llena: no hay nada cortado que avisar ni que retomar.
+    if (r.isUsingOverage === true) return [];
     const ventana = str(r.rateLimitType);
     const uso = num(r.utilization) ?? (ventana ? num(r.unifiedWindows?.[ventana]?.utilization) : null);
     return [{ tipo: "aviso", aviso: { clase: "limite", rechazado: r.status === "rejected", ventana, hasta: num(r.resetsAt), uso } }];

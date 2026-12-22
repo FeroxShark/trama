@@ -554,3 +554,16 @@ test("la máquina se suspende y despierta pasada la hora: el reloj no se queda d
   r.fn();
   assert.equal(e.encolados.length, 1);
 });
+
+test("un Parar o un error 500 en un turno con el cupo rechazado no es un corte; un 429 sí", () => {
+  const base = { limite: false, visto: { ventana: "five_hour", hasta: VUELVE }, turno: [AVISO], horaSuelta: null, ahoraMs: T0 * 1000 };
+  for (const error of ["error_during_execution", "Request was aborted.", "API Error: 500 Internal server error", "API Error: 529 Overloaded", "Invalid API key · Please run /login"])
+    assert.equal(rechazoDeTurno({ ...base, error }), null, error);
+  assert.equal(rechazoDeTurno({ ...base, error: "API Error: 429 rate_limit_error" })?.vuelve, VUELVE);
+});
+
+test("con crédito extra (isUsingOverage) la ventana llena no corta nada: el evento no cuenta", () => {
+  const ev = (x: object) => parsearLinea(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: VUELVE, ...x } }));
+  assert.deepEqual(ev({ isUsingOverage: true }), []);
+  assert.equal(ev({ isUsingOverage: false }).length, 1);
+});

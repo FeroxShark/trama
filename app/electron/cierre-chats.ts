@@ -117,11 +117,12 @@ export const textoPendiente = (pendientes: readonly string[], relevo: string | n
 export type RechazoVisto = { ventana: string | null; hasta: number | null };
 
 /**
- * El rechazo que deja un turno que terminó con error, o null si no fue por el límite de Claude. La hora sale del evento; sin él, del texto
+ * El rechazo que deja un turno que terminó con error, o null si no fue por el límite de Claude: haber visto el `rate_limit_event` no alcanza, porque
+ * un Parar o un error del servidor en ese mismo turno no son un corte. La hora sale del evento; sin él, del texto
  * (`horaSuelta`: la de «resets 8am», `epochReset`). Un turno que era sólo `/compact` no deja nada para retomar.
  */
 export function rechazoDeTurno(x: { error: string; limite: boolean; visto: RechazoVisto | null; turno: readonly string[]; horaSuelta: number | null; ahoraMs: number }): Rechazo | null {
-  if (!x.limite && !x.visto) return null;
+  if (!x.limite && !(x.visto && /rate.?limit|(^|\D)429(\D|$)/i.test(x.error))) return null;
   if (x.turno.length && x.turno.every((m) => /^\/compact\b/.test(m.trim()))) return null;
   const v = x.visto?.ventana ?? (/week/i.test(x.error) ? "seven_day" : "five_hour");
   const propia = /^seven_day_(\w+)$/.exec(v)?.[1];
