@@ -281,7 +281,7 @@ export const HERRAMIENTAS = [
   {
     name: "contestar_pregunta",
     description:
-      "Da por contestadas preguntas tuyas que siguen abiertas en tu chat de Trama, cuando la persona las contestó escribiendo en el chat. Sólo si su mensaje de verdad contesta: si habla de otra cosa o hay duda, no la llames y la pregunta queda abierta. Los ids vienen en la nota interna que acompaña a su mensaje. Necesita Trama abierta.",
+      "Da por contestadas preguntas tuyas que siguen abiertas en tu chat de Trama, cuando la persona las contestó escribiendo en el chat. Sólo si su mensaje de verdad contesta: si habla de otra cosa o hay duda, no la llames y la pregunta queda abierta. Con `retirar` se va, sin respuesta, una que ya no hace falta. Los ids vienen en la nota interna que acompaña a su mensaje. Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
@@ -295,8 +295,9 @@ export const HERRAMIENTAS = [
               id: { type: "string", description: "El id de la pregunta, tal como está en la nota." },
               texto: { type: "string", description: "Las palabras literales de la persona que la contestan, copiadas de su mensaje." },
               opciones: { type: "array", items: { type: "string" }, description: "Opcional: la opción que eligió (o las que eligió, si la pregunta admite varias)." },
+              retirar: { type: "boolean", description: "La pregunta ya no hace falta (cambió el plan, lo resolviste): se va sin respuesta y queda como no contestada. Sin `texto`." },
             },
-            required: ["id", "texto"],
+            required: ["id"],
           },
         },
         chat: { type: "string", description: "El chat que dice la nota (sólo hace falta si tu motor no le dice a Trama qué sesión sos)." },
@@ -687,7 +688,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!SID.test(sid)) falla("falta el chat: pasá en `chat` el que dice la nota");
     const respuestas = (Array.isArray(a.respuestas) ? a.respuestas : []).filter((r): r is J => !!r && typeof r === "object");
     if (!respuestas.length) falla("falta al menos una respuesta (id y texto)");
-    const r = (await d.motor("lider:contestarAgente", [{ sid, respuestas: respuestas.map((x) => ({ id: texto(x.id), texto: texto(x.texto), opciones: Array.isArray(x.opciones) ? x.opciones.map((o) => texto(o)).filter(Boolean) : [] })) }])) as { id: string; ok: boolean; texto: string }[];
+    const r = (await d.motor("lider:contestarAgente", [{ sid, respuestas: respuestas.map((x) => ({ id: texto(x.id), texto: texto(x.texto), opciones: Array.isArray(x.opciones) ? x.opciones.map((o) => texto(o)).filter(Boolean) : [], ...(x.retirar === true ? { retirar: true } : {}) })) }])) as { id: string; ok: boolean; texto: string }[];
     const dicho = r.map((x) => `${x.id}: ${x.ok ? x.texto : `NO se contestó, sigue abierta: ${x.texto}`}`).join("\n");
     return r.some((x) => x.ok) ? dicho : falla(dicho);
   }

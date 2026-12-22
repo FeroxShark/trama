@@ -76,7 +76,7 @@ test("con una pregunta abierta, un mensaje común de la caja no escribe ninguna 
     // Tocar una opción sí contesta, y avisa al líder.
     tarjeta.alElegir(tarjeta.t.opciones[1]);
     await new Promise((r) => setTimeout(r, 0));
-    assert.deepEqual(guardadas, [[41, { tipo: "pregunta", opcion: "b" }]]);
+    assert.deepEqual(guardadas, [[41, { tipo: "pregunta", opcion: "b", siAbierta: true }]]);
     assert.equal(avisos.length, 1);
   } finally {
     fuenteTablero.responder = original;
@@ -93,7 +93,7 @@ test("escribir en el campo propio de la tarjeta contesta esa pregunta; un texto 
     tarjeta.campo.escribir("   ");
     tarjeta.campo.escribir("Los dos, de a poco");
     await new Promise((r) => setTimeout(r, 0));
-    assert.deepEqual(guardadas, [[41, { tipo: "pregunta", texto: "Los dos, de a poco" }]]);
+    assert.deepEqual(guardadas, [[41, { tipo: "pregunta", texto: "Los dos, de a poco", siAbierta: true }]]);
   } finally {
     fuenteTablero.responder = original;
   }

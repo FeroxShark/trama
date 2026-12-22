@@ -112,7 +112,7 @@ import { anclarFondo, anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
-import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
+import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
@@ -2460,6 +2460,8 @@ function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; r
       .catch((e) => {
         setMandando(false);
         setError(mensaje(e));
+        // Lo pudo haber contestado otro aparato: la tarjeta se va si ya no está abierto.
+        void ponerPedidosAlDia(sid).catch(() => {});
       });
   };
   const seguir = () => contestar(false, nota.trim() || undefined);

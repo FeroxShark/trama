@@ -1593,6 +1593,7 @@ export const en = {
   "pregunta.anteriorTip": "Previous question (Alt+←)",
   "pregunta.siguienteTip": "Next question (Alt+→)",
   "pregunta.guardada": "Answer saved",
+  "main.pedidoYaCerrado": "That is no longer open: it was answered elsewhere or the lead withdrew it. Your answer was not saved.",
   "main.respuestasRaras": "Missing answers",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Board",

@@ -11,6 +11,7 @@
 // mitad de un turno espera en el main y sale al quedar libre; acá llega lo que salió.
 import type { ComandoClaude, Estilos, EventoLider, HaceLider, Herramienta, Mensaje } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
+import { main } from "../puente";
 import { enElCuadro } from "../cuadro";
 import { sinReintento, sumarAviso, type AvisoVisto } from "./avisos";
 import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, type Salida } from "./actividad-logica";
@@ -171,9 +172,39 @@ function conInd(e: EnCurso, c: Partial<Pick<Indicador, "hace" | "desde" | "salid
 
 const msj = (e: EnCurso, m: Omit<Mensaje, "i">): Mensaje => ({ ...m, i: e.tanda.length });
 
+/** Cuántas veces cambiaron los pedidos de un líder por el stream: una lista pedida antes de un cambio ya es vieja. */
+const vueltasPedidos = new Map<string, number>();
+const MUEVE_PEDIDOS = new Set<EventoLider["tipo"]>(["permiso", "permisoFuera", "fin", "salio"]);
+
 function alEvento(sid: string, ev: EventoLider) {
+  if (MUEVE_PEDIDOS.has(ev.tipo)) vueltasPedidos.set(sid, (vueltasPedidos.get(sid) ?? 0) + 1);
   cambiarPor(sid, ev);
 }
+
+/**
+ * Los pedidos sin contestar, tal como los tiene el motor (el único que sabe): la lista REEMPLAZA a la de la vista, así una contestada desde
+ * otro aparato mientras acá no había conexión se va. Si el stream trajo un cambio mientras la lista viajaba, se la vuelve a pedir: con la
+ * vieja, una recién contestada quedaba abierta para siempre. Rechaza si no se pudo leer (queda lo que había).
+ */
+export async function ponerPedidosAlDia(sid: string): Promise<void> {
+  for (let intento = 0; intento < 5; intento++) {
+    const vuelta = vueltasPedidos.get(sid) ?? 0;
+    const ps = await fuente.liderPendientes(sid);
+    if ((vueltasPedidos.get(sid) ?? 0) !== vuelta) continue;
+    cambiar(sid, (e) => {
+      const nuevos = ps.map(({ tipo: _, ...p }): Pedido => p);
+      const quedan = e.pide.flatMap((x) => nuevos.find((p) => p.id === x.id) ?? []);
+      const pide = [...quedan, ...nuevos.filter((p) => !quedan.includes(p))];
+      return pide.length || e.pide.length ? { ...e, pide } : e;
+    });
+    return;
+  }
+}
+
+/** Volvió la conexión con el motor: lo que cambió mientras tanto puede no haber llegado. */
+const alVolver = () => {
+  for (const sid of rehidratados) void ponerPedidosAlDia(sid).catch(() => {});
+};
 
 /** Cambió la cola de un líder: lo que salió o entró va a la tanda (como lo que se manda a mano); lo que no llegó, vuelve. */
 function alCola(a: AvisoCola) {
@@ -458,14 +489,14 @@ export function suscribir(sid: string, fn: () => void) {
     suscripto = true;
     fuente.alEventoLider(alEvento);
     fuente.alColaLider(alCola);
+    main?.conexion?.alCambiar((ok) => ok && alVolver());
+    // Otra máquina que vuelve (su motor se reinició o estuvo sin red) no repite lo que avisó mientras no estaba.
+    main?.maquinas?.alCambiar?.(alVolver);
     void fuente.liderColas().then((cs) => cs.forEach((a) => espejo.poner(a)));
   }
   if (sid && !rehidratados.has(sid)) {
     rehidratados.add(sid);
-    void fuente.liderPendientes(sid).then(
-      (ps) => ps.forEach((p) => cambiarPor(sid, p)),
-      () => rehidratados.delete(sid),
-    );
+    void ponerPedidosAlDia(sid).catch(() => rehidratados.delete(sid));
   }
   let s = oyentes.get(sid);
   if (!s) oyentes.set(sid, (s = new Set()));

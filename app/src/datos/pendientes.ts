@@ -63,8 +63,9 @@ export function desdeItem(i: Item): Pend {
   return {
     id: i.id,
     tipo: i.tipo,
-    titulo: i.tituloSimple.trim() || corto(i.titulo, TITULO_MAX),
-    contexto: i.contexto.trim() || corto(i.detalle, CONTEXTO_MAX),
+    // Una pregunta va siempre entera: cortada con «…» no se puede contestar. Lo largo lo pliega la tarjeta («ver más»).
+    titulo: i.tituloSimple.trim() || (i.tipo === "pregunta" ? i.titulo.trim() : corto(i.titulo, TITULO_MAX)),
+    contexto: i.contexto.trim() || (i.tipo === "pregunta" ? i.detalle.trim() : corto(i.detalle, CONTEXTO_MAX)),
     opciones: i.tipo === "pregunta" ? i.opciones.map((o) => ({ id: o.id, texto: o.texto })) : [],
     porDefecto: i.tipo === "pregunta" && i.opciones.some((o) => o.id === i.porDefecto) ? i.porDefecto : null,
     que: i.tipo === "prueba" ? i.prueba.trim() : "",

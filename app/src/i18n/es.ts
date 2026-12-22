@@ -1581,6 +1581,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "pregunta.anteriorTip": "Pregunta anterior (Alt+←)",
   "pregunta.siguienteTip": "Pregunta siguiente (Alt+→)",
   "pregunta.guardada": "Respuesta guardada",
+  "main.pedidoYaCerrado": "Eso ya no está abierto: se contestó desde otro lado o el líder lo retiró. Tu respuesta no se guardó.",
   "main.respuestasRaras": "faltan respuestas",
   // El tablero de pendientes (src/paneles/Tablero.tsx).
   "panel.tablero": "Tablero",

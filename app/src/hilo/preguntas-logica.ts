@@ -3,7 +3,7 @@
 // opciones unidas con ", ", "Otro" con lo escrito) y, ya contestada, lo que se
 // eligió leído del tool_result. Puro: lo prueba `tests/preguntas.test.ts`.
 import type { EstadoPregunta, Herramienta, Pregunta } from "../datos/contrato";
-import { corto, desdeItem, type Pend } from "../datos/pendientes.ts";
+import { desdeItem, type Pend } from "../datos/pendientes.ts";
 import type { Item } from "../datos/tablero.ts";
 import type { Tocada } from "../datos/pendientes.ts";
 
@@ -318,7 +318,7 @@ export function tarjetaDeItem(p: Pend): Tarjeta {
 
 const sinMd = (s: string) => s.replace(/\*\*|__/g, "").replace(/`/g, "").trim();
 const OPCION_LISTA = /^\s*(?:\d{1,2}[.)]|[a-dA-D][.)]|[-*•])\s+(\S.*)$/;
-const SEPARA = /^(.{3,56}?)(?::\s+|\s[—–-]\s+)(\S.*)$/;
+const SEPARA = /^(.{2,56}?)(?::\s+|\s[—–-]\s+)(\S.*)$/;
 
 /**
  * El «Te necesita» escrito en el texto (la DECISION de un worker) como tarjeta: lo anterior a la lista es la pregunta (si es larga, su primera
@@ -340,7 +340,7 @@ export function tarjetaDeDecision(clave: string, texto: string): Tarjeta | null 
   // La pregunta es la primera frase si hay más; el resto es contexto.
   const f = /^(.{12,}?[.?!])\s+(\S.*)$/.exec(cabeza);
   const pregunta = f ? f[1] : cabeza || sinMd(crudas[0] ?? "");
-  const contexto = f ? corto(f[2], 220) : "";
+  const contexto = f ? f[2] : "";
   const opciones = sugeridaPrimero(
     crudas.map((c, k): OpcionTarjeta => {
       const m = sinMarca(sinMd(c));
@@ -355,8 +355,8 @@ export function tarjetaDeDecision(clave: string, texto: string): Tarjeta | null 
  * Las preguntas abiertas de un chat, en el orden en que se muestran: primero las del propio modelo (frenan su turno), por tanda y por
  * posición; después las del tablero, la más vieja primero (`creado`, luego `id`). Sólo cuentan las del tablero de tipo pregunta, sin respuesta.
  */
-export function abiertasDelChat(tandas: readonly { id: string; preguntas: readonly Pregunta[]; contestadas?: Record<string, string> }[], items: readonly Item[]): Tarjeta[] {
-  const modelo = tandas.flatMap((t) => t.preguntas.flatMap((q, n) => (Object.hasOwn(t.contestadas ?? {}, q.question) ? [] : [tarjetaDePregunta(t.id, q, n)])));
+export function abiertasDelChat(tandas: readonly { id: string; preguntas: readonly Pregunta[]; contestadas?: Record<string, string>; retiradas?: readonly string[] }[], items: readonly Item[]): Tarjeta[] {
+  const modelo = tandas.flatMap((t) => t.preguntas.flatMap((q, n) => (Object.hasOwn(t.contestadas ?? {}, q.question) || t.retiradas?.includes(q.question) ? [] : [tarjetaDePregunta(t.id, q, n)])));
   const tablero = items
     .filter((i) => i.tipo === "pregunta" && !i.respuesta)
     .sort((a, b) => (Date.parse(a.creado) || 0) - (Date.parse(b.creado) || 0) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))
@@ -384,9 +384,12 @@ export function escribirEnPregunta(qs: readonly Pregunta[], es: readonly (Elecci
   return hecho.map((e, i) => (i === q ? { elegidas: qs[q].multiSelect ? e.elegidas : [], otro: texto.trim() } : e));
 }
 
-/** Lo elegido en una tanda, con lo ya contestado por el chat en su lugar (eso no se vuelve a elegir). */
-export const conContestadas = (qs: readonly Pregunta[], es: readonly (Eleccion | undefined)[], contestadas: Record<string, string> | undefined): Eleccion[] =>
-  qs.map((q, i) => (Object.hasOwn(contestadas ?? {}, q.question) ? { elegidas: [], otro: contestadas![q.question] } : (es[i] ?? NADA)));
+/** Lo que ocupa el lugar de una pregunta que el líder retiró: no frena el envío de las demás, y el motor no lo toma como respuesta. */
+const RETIRADA = "-";
+
+/** Lo elegido en una tanda, con lo ya contestado por el chat (y lo retirado) en su lugar: eso no se vuelve a elegir. */
+export const conContestadas = (qs: readonly Pregunta[], es: readonly (Eleccion | undefined)[], contestadas: Record<string, string> | undefined, retiradas?: readonly string[]): Eleccion[] =>
+  qs.map((q, i) => (retiradas?.includes(q.question) ? { elegidas: [], otro: RETIRADA } : Object.hasOwn(contestadas ?? {}, q.question) ? { elegidas: [], otro: contestadas![q.question] } : (es[i] ?? NADA)));
 
 /** Con todas de una sola opción, elegir la última las manda solas; con alguna de varias hace falta «Enviar». */
 export const mandaSola = (qs: readonly Pregunta[]): boolean => qs.length > 0 && qs.every((q) => !q.multiSelect);

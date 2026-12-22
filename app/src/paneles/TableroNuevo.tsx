@@ -38,6 +38,7 @@ import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import type { PropsTablero } from "./Tablero";
 import { AvisoLimpieza, LimpiarTablero, type Resultado } from "./LimpiarTablero";
 import { alPedirItem, hayPedido, tomarPedido } from "./tablero-abrir";
+import { ContextoPlegable } from "../hilo/ContextoPlegable";
 import { ContextoMas, type MasTablero } from "./tablero-mas";
 import "./pendientes.css";
 import "./tablero-vista.css";
@@ -499,7 +500,7 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
           <span className="pd-sin">{t("pd.sinContestar")}</span>
         )}
       </div>
-      {q.contexto ? <p className="pd-ctx">{q.contexto}</p> : null}
+      {q.contexto ? <ContextoPlegable clase="pd-ctx" texto={q.contexto} /> : null}
       {q.opciones.length ? (
         <div className="pd-ops" role="radiogroup" aria-label={q.titulo}>
           {q.opciones.map((o) => (

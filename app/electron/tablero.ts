@@ -37,6 +37,8 @@ export const COLUMNAS = ["bandeja", "sigue", "en-curso", "espera-dueno", "espera
 /** Lo que entiende `--hasta`: una fecha, `hoy`, `mañana`, `+3d`, `+2s` o `ya` (lo trae de vuelta). */
 const HASTA = /^(\d{4}-\d{2}-\d{2}|hoy|mañana|ya|\+\d{1,3}[ds])$/;
 const LARGO_TITULO = 500;
+/** Lo que contesta la persona se guarda entero (el tope sólo cuida el argv). */
+const LARGO_RESPUESTA = 20_000;
 
 /** Corre `tablero` y devuelve su stdout; si falla, rechaza con lo último que dijo por stderr. */
 function correr(args: string[]): Promise<string> {
@@ -95,13 +97,13 @@ export function argvAgregar(texto: unknown, proyecto: unknown): string[] {
 }
 
 /** Lo que el usuario contestó, ya mirado: una pregunta (un botón, o texto libre), una prueba, o `null` (sacar la respuesta). */
-export type RespuestaCli = { tipo: "pregunta"; opcion?: string; texto?: string } | { tipo: "prueba"; anda: boolean; nota?: string } | null;
+export type RespuestaCli = { tipo: "pregunta"; opcion?: string; texto?: string; /** Sólo si sigue sin contestar: no pisa lo que se contestó desde otro lado (nucleo.ts). */ siAbierta?: true } | { tipo: "prueba"; anda: boolean; nota?: string } | null;
 
-const unaLinea = (x: unknown) =>
+const unaLinea = (x: unknown, tope = LARGO_TITULO) =>
   String(x ?? "")
     .replace(/[\r\n\0]+/g, " ")
     .trim()
-    .slice(0, LARGO_TITULO);
+    .slice(0, tope);
 
 /** `tablero responder <id> …`: la respuesta queda en el item, que no se cierra ni se mueve. Valores pegados a su flag. */
 export function argvResponder(id: unknown, r: unknown): string[] {
@@ -110,13 +112,13 @@ export function argvResponder(id: unknown, r: unknown): string[] {
   const x = r as Partial<{ tipo: unknown; opcion: unknown; texto: unknown; anda: unknown; nota: unknown }> | undefined;
   if (x?.tipo === "prueba") {
     if (typeof x.anda !== "boolean") throw errorT("main.tableroRespuestaRara");
-    const nota = unaLinea(x.nota);
+    const nota = unaLinea(x.nota, LARGO_RESPUESTA);
     return [...base, x.anda ? "--anda" : "--no-anda", ...(nota ? [`--nota=${nota}`] : [])];
   }
   if (x?.tipo === "pregunta") {
     const opcion = x.opcion == null ? "" : String(x.opcion);
     if (opcion && !/^[a-z0-9]{1,3}$/i.test(opcion)) throw errorT("main.tableroRespuestaRara");
-    const texto = unaLinea(x.texto);
+    const texto = unaLinea(x.texto, LARGO_RESPUESTA);
     if (!opcion && !texto) throw errorT("main.tableroRespuestaRara");
     return [...base, ...(texto ? [`--respuesta=${texto}`] : []), ...(opcion ? [`--opcion=${opcion}`] : [])];
   }
@@ -153,6 +155,38 @@ export async function preguntasAbiertas(ids: readonly number[]): Promise<Pregunt
   } catch {
     return null;
   }
+}
+
+/** ¿Hay alguna pregunta mandada al panel de casa que todavía no tiene respuesta acá? Puro. */
+export const esperaAlPanel = (vista: unknown): boolean => {
+  const col = (vista as { columnas?: Record<string, unknown> } | null)?.columnas?.["espera-dueno"];
+  return Array.isArray(col) && (col as Record<string, unknown>[]).some((i) => i?.panel === "enviado" && preguntasEsperan([i]) === 1);
+};
+
+/**
+ * Lo contestado en el panel de casa entra al tablero sin esperar a que alguien corra el CLI: si no, la pregunta seguía abierta en Trama
+ * después de contestarla en el celular. Sólo corre `tablero respuestas` si hay alguna esperando allá; la vista que cambia avisa sola.
+ */
+export function programarRespuestasDelPanel(o: { leer?: () => Promise<unknown>; traer?: () => Promise<unknown>; cadaMs?: number; alFallo?: (e: unknown) => void } = {}): () => void {
+  const leer = o.leer ?? (async () => JSON.parse(await readFile(VISTA, "utf8")) as unknown);
+  const traer = o.traer ?? (() => correr(["respuestas"]));
+  let corriendo = false;
+  const vuelta = async () => {
+    if (corriendo) return;
+    corriendo = true;
+    try {
+      const vista = await leer().catch(() => null);
+      if (esperaAlPanel(vista)) await traer();
+    } catch (e) {
+      o.alFallo?.(e);
+    } finally {
+      corriendo = false;
+    }
+  };
+  void vuelta();
+  const reloj = setInterval(() => void vuelta(), o.cadaMs ?? 30_000);
+  reloj.unref();
+  return () => clearInterval(reloj);
 }
 
 /** El número del botón del pie; `null` si no hay vista (sin tablero no hay número). */

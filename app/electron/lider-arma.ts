@@ -845,11 +845,16 @@ export function detDe(b: any): Det {
     return v;
   };
   const inp = b?.input && typeof b.input === "object" && !Array.isArray(b.input) ? b.input : {};
-  for (const [k, v] of Object.entries(inp)) entrada[k] = recorta(v);
+  // Una pregunta va entera: es conversación, y su texto es la clave con la que se encuentra su respuesta.
+  for (const [k, v] of Object.entries(inp)) entrada[k] = b?.name === HERRAMIENTA_PREGUNTAS ? v : recorta(v);
   return { nombre: String(b?.name ?? "?"), entrada, ...(cortado ? { cortado } : {}), id: str(b?.id) };
 }
 
-/** El final del texto de un `tool_result`. */
+/** Lo contestado en una AskUserQuestion no se recorta: con el final solo, las primeras preguntas de la tanda quedaban como «No se contestó». */
+const RESPUESTAS_PREGUNTAS = /^(?:The user answered|Your questions have been answered): "/;
+const RESPUESTAS_MAX = 200_000;
+
+/** El final del texto de un `tool_result` (entero si es lo que contestó la persona). */
 export function colaDe(content: unknown): string {
   const t =
     typeof content === "string"
@@ -860,6 +865,7 @@ export function colaDe(content: unknown): string {
             .map((b: any) => b.text)
             .join("\n")
         : "";
+  if (t.length <= RESPUESTAS_MAX && RESPUESTAS_PREGUNTAS.test(t)) return t.trimEnd();
   const ls = t.trimEnd().split("\n");
   let cola = ls.slice(-COLA_LINEAS).join("\n");
   if (cola.length > COLA_CHARS) cola = cola.slice(-COLA_CHARS);

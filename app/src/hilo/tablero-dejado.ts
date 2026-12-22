@@ -198,7 +198,7 @@ const dichoDe = (i: Item): { dicho?: string } => {
   const dicho = texto && opcion && texto !== opcion ? `${texto} (${opcion})` : texto || opcion;
   return dicho ? { dicho } : {};
 };
-const tituloDe = (i: Item) => i.tituloSimple.trim() || corto(i.titulo, TITULO_MAX);
+const tituloDe = (i: Item) => i.tituloSimple.trim() || (i.tipo === "pregunta" ? i.titulo.trim() : corto(i.titulo, TITULO_MAX));
 const sinEstado = (i: Item) => (i.respuesta ? "respondido" : "abierto");
 
 /** Todos los items que se conocen, con si siguen abiertos (en una columna) o ya se cerraron. */

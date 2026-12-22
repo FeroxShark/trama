@@ -1544,7 +1544,8 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
  * lleva el nombre, a mano o automático. `origen` se queda: con el automático, el «↳ » lo distingue del chat que quedó atrás.
  */
 async function seguirNombre(de: string, a: string): Promise<void> {
-  preguntasChat.mover(de, a);
+  // En el chat de antes ya no se contesta: la tarjeta se va de todas las vistas y sigue en el nuevo.
+  for (const x of preguntasChat.mover(de, a)) avisarPregunta(de, x);
   await titulosFijos.heredar(de, a);
   const aMano = (await nombresChats.leer()).titulos[de];
   if (aMano) await nombresChats.titulo(a, aMano);
@@ -2472,10 +2473,21 @@ export function contestarPorChat(sid: string, clave: string, x: { texto: string;
   avisarPregunta(sid, preguntasChat.contestar(sid, clave, x));
 }
 
-/** Tocar (o descartar) la tarjeta de una pregunta suelta: devuelve lo que hay que mandarle al líder, si hay algo. */
+/** El líder retira una pregunta suya que ya no hace falta (`contestar_pregunta` con `retirar`). */
+export function retirarPorChat(sid: string, clave: string): void {
+  avisarPregunta(sid, preguntasChat.retirarSuelta(sid, clave));
+}
+
+/** ¿Ese pedido es de una pregunta suelta? Contestarla manda un mensaje: hace falta que el chat siga siendo de la app. */
+export const esPreguntaSuelta = (sid: string, id: string): boolean => !procs.get(sid)?.pedidos.has(id) && !!preguntasChat.pedido(sid, id);
+
+/**
+ * Tocar (o descartar) la tarjeta de una pregunta suelta: devuelve lo que hay que mandarle al líder, si hay algo. Tira si ese pedido ya no
+ * está abierto (se contestó desde otro aparato, el líder lo retiró): la vista no puede decir «contestaste» de algo que no llegó.
+ */
 function responderSuelta(sid: string, id: string, r: { ok: boolean; respuestas?: unknown }): Record<string, string> | null {
   const preguntas = preguntasChat.pedido(sid, id);
-  if (!preguntas) return null;
+  if (!preguntas) throw errorT("main.pedidoYaCerrado");
   if (!r.ok) {
     const x = preguntasChat.descartar(sid, id);
     if (x) avisarPregunta(sid, { pedido: id, ...x });
@@ -2722,6 +2734,7 @@ export async function cerrar(sid: string, motivo?: unknown): Promise<void> {
   }
   guardados = (await lideresApp()).filter((g) => g.sid !== sid);
   await guardar();
+  for (const x of preguntasChat.cerrarChat(sid)) avisarPregunta(sid, x);
   alCambio();
 }
 

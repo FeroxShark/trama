@@ -420,7 +420,7 @@ export type EventoLider =
    * Un pedido de permiso (`can_use_tool`); `plan`: el de ExitPlanMode; `preguntas`: las de
    * AskUserQuestion (`null` si no). Se contesta con `fuente.liderPermiso`.
    */
-  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null; /** Ya no frena al líder (se le escribió en el chat), pero sigue abierta. */ suelta?: true; /** Suelta: las de la tanda ya contestadas, con su respuesta. */ contestadas?: Record<string, string> }
+  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null; /** Ya no frena al líder (se le escribió en el chat), pero sigue abierta. */ suelta?: true; /** Suelta: las de la tanda ya contestadas, con su respuesta. */ contestadas?: Record<string, string>; /** Suelta: las que el líder retiró. */ retiradas?: string[] }
   /** El pedido se contestó o `claude` lo retiró. */
   | { tipo: "permisoFuera"; id: string }
   /** Los slash commands que ofrece la sesión. */

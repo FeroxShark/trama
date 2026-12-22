@@ -187,3 +187,15 @@ test("«Te necesita»: un turno que termina con la pregunta abierta vuelve a esp
   assert.equal(ver(true, true), undefined);
   assert.equal(ver(false, true)?.motivo, "pide");
 });
+
+test("el chat sigue en otro líder: la pregunta se va del de antes (sin respuesta) y queda abierta sólo en el nuevo", () => {
+  const { c, otra } = armado();
+  c.pregunto(SID, pedido());
+  c.soltar(SID);
+  const cierres = c.mover(SID, "nuevo");
+  assert.deepEqual(cierres.map((x) => [x.pedido, x.estado.abiertas.length, x.estado.descartadas.length]), [["req-1", 0, 3]]);
+  for (const x of [c, otra()]) {
+    assert.deepEqual([x.sueltas(SID).length, x.sueltas("nuevo").length], [0, 1]);
+    assert.equal(x.estadoDe("nuevo", "toolu_1")!.abiertas.length, 3);
+  }
+});

@@ -25,7 +25,7 @@ import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
-import { contestarPregunta, type Pedido } from "./vivo";
+import { contestarPregunta, ponerPedidosAlDia, type Pedido } from "./vivo";
 import "./tarjeta-pregunta.css";
 
 /** Lo elegido en cada pedido sin mandar: cambiar de líder y volver no lo pierde. */
@@ -73,6 +73,13 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     repintar();
   };
 
+  /** No se guardó: se dice por qué y se mira qué sigue abierto de verdad (la pudo haber contestado otro aparato, o retirado el líder). */
+  const noSalio = (clave: string, e: unknown) => {
+    marcar(clave, false);
+    setError(mensaje(e));
+    void ponerPedidosAlDia(sid).catch(() => {});
+  };
+
   /** Manda las respuestas de una tanda al modelo. */
   const enviarTanda = (tanda: Tanda, es: Eleccion[]) => {
     if (ocupadas.has(tanda.id)) return;
@@ -86,10 +93,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         marcar(tanda.id, false);
         repintar();
       })
-      .catch((e) => {
-        marcar(tanda.id, false);
-        setError(mensaje(e));
-      });
+      .catch((e) => noSalio(tanda.id, e));
   };
   const saltar = (tanda: Tanda) => {
     if (ocupadas.has(tanda.id)) return;
@@ -101,18 +105,16 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: NO_CONTESTA, error: true });
         marcar(tanda.id, false);
       })
-      .catch((e) => {
-        marcar(tanda.id, false);
-        setError(mensaje(e));
-      });
+      .catch((e) => noSalio(tanda.id, e));
   };
-  const esDe = (tanda: Tanda) => conContestadas(tanda.preguntas, elecciones.get(tanda.id) ?? [], tanda.contestadas);
+  const esDe = (tanda: Tanda) => conContestadas(tanda.preguntas, elecciones.get(tanda.id) ?? [], tanda.contestadas, tanda.retiradas);
 
   /** Guarda la respuesta de un pedido del tablero y avisa al líder, que lo cierra: la misma vía del panel Tablero («Responder y avisar»). */
   const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>) => {
     if (!t.item || !tocada || ocupadas.has(t.clave)) return;
     marcar(t.clave, true);
-    fuenteTablero.responder(t.item.id, tocada.cli).then(
+    const cli = tocada.cli.tipo === "pregunta" ? { ...tocada.cli, siAbierta: true as const } : tocada.cli;
+    fuenteTablero.responder(t.item.id, cli).then(
       () => {
         marcar(t.clave, false);
         alMandar(armarAviso(t.item!.item.proyecto, tocada));
@@ -161,6 +163,13 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   };
 
   const [seleccion, setSeleccion] = useState<string | null>(null);
+  // Sin ninguna pregunta a la vista, el motivo se lee un rato y se va.
+  const huerfano = !!error && !abiertas.length;
+  useEffect(() => {
+    if (!huerfano) return;
+    const reloj = setTimeout(() => setError(null), 15_000);
+    return () => clearTimeout(reloj);
+  }, [huerfano]);
   const [cambio, setCambio] = useState(false);
   const nodos = useRef(new Map<string, HTMLDivElement>());
   const total = abiertas.length;
@@ -264,7 +273,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
           </button>
           {aviso}
         </div>
-      ) : null)}
+      ) : aviso)}
     </LugaresPregunta.Provider>
   );
 }
@@ -334,14 +343,14 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   }
   useLayoutEffect(() => {
     const el = ctx.current;
-    if (!compacta || !el || ctxAbierto) return;
+    if (!el || ctxAbierto) return;
     const medir = () => setCtxLargo(el.scrollHeight > el.clientHeight + 1);
     medir();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [compacta, contexto, ctxAbierto, t.clave]);
+  }, [contexto, ctxAbierto, t.clave]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
@@ -406,7 +415,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       <div key={t.clave} id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} data-cambio={animar || undefined} hidden={plegada}>
         {contexto ? (
           <div className="tp-ctx-bloque">
-            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(compacta && !ctxAbierto) || undefined}>
+            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={!ctxAbierto || undefined}>
               <EnLinea texto={contexto} />
             </p>
             {ctxLargo || ctxAbierto ? (

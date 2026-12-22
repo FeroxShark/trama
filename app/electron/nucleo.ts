@@ -2369,6 +2369,7 @@ export function armarNucleo() {
   // Los topes se leen de opencode.ai/go al arrancar y cada día (caché en el estado de trama; sin red queda el respaldo go-topes.json).
   if (!aislado()) {
     mantenerTopesGo();
+    alSalir(tablero.programarRespuestasDelPanel({ alFallo: silencio("tablero-panel") }));
     alSalir(tablero.programarVencerDiario({ marca: path.join(ESTADO, "tablero-vencer-ultimo"), alFallo: silencio("tablero-vencer") }));
   }
   manejar("opencode:plan", () => vistaPlanGo());
@@ -2637,7 +2638,11 @@ export function armarNucleo() {
     cierreChats.revisarIdentidad(sid, identidadParaCierre(sid, await lider.lideresApp()));
   });
   manejar("lider:extras", (_e, x: { sid: string; ultracode?: unknown; fast?: unknown }) => lider.cambiarExtras(String(x?.sid), { ultracode: x?.ultracode, fast: x?.fast }));
-  manejar("lider:permiso", (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
+  manejar("lider:permiso", async (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
+    const sid = String(x?.sid);
+    // La respuesta a una suelta viaja como mensaje: sin a quién mandárselo no se la da por contestada.
+    const sel = x?.ok === true && lider.esPreguntaSuelta(sid, String(x?.id)) ? await lider.seleccionGuardadaDe(sid) : null;
+    if (!sel && x?.ok === true && lider.esPreguntaSuelta(sid, String(x?.id))) throw errorT("main.noEsDeLaApp");
     // Contestó el pedido: no queda nada sin contestar (el fin del turno vuelve a armar el reloj).
     sinContestar.cancelar(String(x?.sid));
     const nuevas = lider.responderPermiso(String(x?.sid), String(x?.id), {
@@ -2646,14 +2651,10 @@ export function armarNucleo() {
       respuestas: x?.respuestas,
     });
     // Una pregunta suelta (se le había escrito otra cosa en el chat): ya nadie espera el resultado, la respuesta le llega como un mensaje.
-    if (!nuevas) return;
-    const sid = String(x.sid);
-    return lider.seleccionGuardadaDe(sid).then(async (sel) => {
-      if (!sel) return;
-      const { item } = lider.paraCola({ sid, texto: mensajeDeRespuesta(nuevas), modelo: sel.modelo, effort: sel.effort || "medium" });
-      await leerCola();
-      cola.encolar(sid, item);
-    });
+    if (!nuevas || !sel) return;
+    const { item } = lider.paraCola({ sid, texto: mensajeDeRespuesta(nuevas), modelo: sel.modelo, effort: sel.effort || "medium" });
+    await leerCola();
+    cola.encolar(sid, item);
   });
   manejar("lider:pendientes", (_e, sid: string) => lider.pendientes(String(sid)));
   manejar("lider:comandos", () => lider.comandosConocidos());
@@ -2797,8 +2798,13 @@ export function armarNucleo() {
   // El líder da por contestadas preguntas suyas con lo que la persona escribió en el chat (`contestar_pregunta`, cli/mcp-trama.ts).
   // De a un pedido por vez: dos juntos no contestan dos veces la misma.
   let contestando: Promise<unknown> = Promise.resolve();
-  const contestarUna = async (sid: string, r: { id?: unknown; texto?: unknown; opciones?: unknown }): Promise<string> => {
+  const contestarUna = async (sid: string, r: { id?: unknown; texto?: unknown; opciones?: unknown; retirar?: unknown }): Promise<string> => {
     const id = String(r?.id ?? "").trim();
+    if (r?.retirar === true) {
+      if (/^#?\d+$/.test(id)) throw new Rechazo(`una del tablero se retira con \`tablero tirar ${id.replace("#", "")}\``);
+      lider.retirarPorChat(sid, id);
+      return "retirada, sin respuesta";
+    }
     const x = { texto: String(r?.texto ?? ""), opciones: Array.isArray(r?.opciones) ? r.opciones.map(String).filter((o) => o.trim()) : [] };
     const numero = /^#?([1-9]\d{0,8})$/.exec(id);
     if (!numero) {
@@ -2931,7 +2937,11 @@ export function armarNucleo() {
   });
   /** Una escritura del CLI: al terminar (bien o mal), lo leído antes ya no vale. */
   const escribe = <T>(p: Promise<T>): Promise<T> => p.finally(() => lectorTb.invalidar());
-  manejar("tablero:responder", (_e, id: unknown, r: unknown) => escribe(tablero.responder(id, r)));
+  manejar("tablero:responder", async (_e, id: unknown, r: unknown) => {
+    // Desde la tarjeta de un chat (`siAbierta`): lo que ya se contestó o cerró desde otro lado no se pisa.
+    if ((r as { siAbierta?: unknown } | null)?.siAbierta === true && (await tablero.preguntasAbiertas([Number(id)]))?.length === 0) throw errorT("main.pedidoYaCerrado");
+    return escribe(tablero.responder(id, r));
+  });
   // Lo que el usuario tocó en el tablero nuevo y no mandó (pendientes.json): sobrevive a un reinicio.
   const pendientes = almacenPendientes(path.join(ESTADO, "pendientes.json"), escribirAtomico);
   manejar("pendientes:leer", () => pendientes.leer());

@@ -17,9 +17,12 @@ export type RespuestaChat = { texto: string; opciones?: string[] };
 export type EstadoPregunta = { respuestas: Record<string, RespuestaChat>; abiertas: string[]; descartadas: string[]; ts: string | null };
 
 /** El pedido como lo ve la vista (el evento `permiso`). `suelta`: ya no frena al líder; `contestadas`: las que ya se cerraron, con su respuesta. */
-export type PedidoPregunta = { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null; suelta?: true; contestadas?: Record<string, string> };
+export type PedidoPregunta = { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; tool_use_id: string | null; suelta?: true; contestadas?: Record<string, string>; /** Las que el líder retiró: no se muestran ni se contestan. */ retiradas?: string[] };
 
-type Abierta = { ev: PedidoPregunta; preguntas: Pregunta[]; creada: number; suelta: boolean; respuestas: Record<string, RespuestaChat>; ts: string | null };
+/** Una pregunta que dejó de estar abierta (o cambió), para avisarle a las vistas. */
+export type Cierre = { pedido: string; tool_use_id: string | null; estado: EstadoPregunta; evento?: PedidoPregunta };
+
+type Abierta = { /** Las que el líder retiró: ya no esperan y nadie las contestó. */ retiradas?: string[]; ev: PedidoPregunta; preguntas: Pregunta[]; creada: number; suelta: boolean; respuestas: Record<string, RespuestaChat>; ts: string | null };
 type Chat = { abiertas: Abierta[]; tablero: number[]; dichos: Dicho[]; resueltas: Record<string, EstadoPregunta> };
 
 const TOPE_DICHOS = 60;
@@ -79,7 +82,7 @@ export function notaDePreguntas(sid: string, ps: readonly ParaNota[]): string {
   return [
     "[trama] Nota interna (la persona no la ve). En este chat siguen abiertas estas preguntas tuyas:",
     ...ps.map((p) => `- id "${p.id}": ${enLinea(p.pregunta)}${p.opciones.length ? ` (${p.varias ? "una o varias de" : "opciones"}: ${p.opciones.map(enLinea).join(" | ")})` : ""}`),
-    `Si el mensaje de abajo contesta alguna, dala por contestada con la herramienta contestar_pregunta del MCP de Trama (mcp__trama__contestar_pregunta; chat "${sid}"): su id, en \`texto\` las palabras literales de la persona y en \`opciones\` la que eligió, si eligió. Pueden ser varias en una sola llamada. Las que no contesta, o si dudás, dejalas abiertas y no las des por respondidas.`,
+    `Si el mensaje de abajo contesta alguna, dala por contestada con la herramienta contestar_pregunta del MCP de Trama (mcp__trama__contestar_pregunta; chat "${sid}"): su id, en \`texto\` las palabras literales de la persona y en \`opciones\` la que eligió, si eligió. Pueden ser varias en una sola llamada. Las que no contesta, o si dudás, dejalas abiertas y no las des por respondidas. Una que ya no hace falta preguntar se retira con \`retirar\`: true.`,
     ...(ps.some((p) => /^#\d+$/.test(p.id)) ? ["Si no tenés esa herramienta: las de número (#N) se guardan con `tablero responder N --respuesta \"<sus palabras>\"`; las demás quedan abiertas."] : []),
   ].join("\n") + "\n\n";
 }
@@ -113,14 +116,14 @@ export function crearPreguntasChat(d: { guardar: (json: string) => unknown; ahor
     if (!c.abiertas.length && !c.tablero.length && !Object.keys(c.resueltas).length) chats.delete(sid);
     guardar();
   };
-  const faltan = (a: Abierta) => a.preguntas.filter((q) => !Object.hasOwn(a.respuestas, q.question));
+  const faltan = (a: Abierta) => a.preguntas.filter((q) => !Object.hasOwn(a.respuestas, q.question) && !a.retiradas?.includes(q.question));
   const estado = (a: Abierta, descartadas: string[] = []): EstadoPregunta => ({
     respuestas: a.respuestas,
     abiertas: descartadas.length ? [] : faltan(a).map((q) => q.question),
-    descartadas,
+    descartadas: [...(a.retiradas ?? []), ...descartadas],
     ts: a.ts,
   });
-  const evento = (a: Abierta): PedidoPregunta => ({ ...a.ev, suelta: true, contestadas: Object.fromEntries(Object.entries(a.respuestas).map(([q, r]) => [q, dicha(r)])) });
+  const evento = (a: Abierta): PedidoPregunta => ({ ...a.ev, suelta: true, contestadas: Object.fromEntries(Object.entries(a.respuestas).map(([q, r]) => [q, dicha(r)])), ...(a.retiradas?.length ? { retiradas: a.retiradas } : {}) });
   const buscar = (sid: string, id: string) => chats.get(sid)?.abiertas.find((a) => a.ev.id === id);
   const sacar = (sid: string, a: Abierta, final?: EstadoPregunta) => {
     const c = de(sid);
@@ -130,6 +133,12 @@ export function crearPreguntasChat(d: { guardar: (json: string) => unknown; ahor
       c.resueltas = { ...Object.fromEntries(previas), [a.ev.tool_use_id]: final };
     }
     limpiar(sid);
+  };
+  const cerrarAbierta = (sid: string, a: Abierta): Cierre => {
+    a.ts ??= new Date(d.ahora()).toISOString();
+    const e = estado(a, faltan(a).map((q) => q.question));
+    sacar(sid, a, e);
+    return { pedido: a.ev.id, tool_use_id: a.ev.tool_use_id, estado: e };
   };
 
   return {
@@ -220,6 +229,7 @@ export function crearPreguntasChat(d: { guardar: (json: string) => unknown; ahor
       const q = a?.preguntas[Number(m![2])];
       if (!a || !q || !a.suelta) throw new Rechazo("no hay una pregunta abierta con ese id en este chat");
       if (Object.hasOwn(a.respuestas, q.question)) throw new Rechazo("esa pregunta ya está contestada");
+      if (!faltan(a).includes(q)) throw new Rechazo("esa pregunta ya la retiraste");
       const opciones = opcionesDe(q.options.map((o) => ({ id: o.label, texto: o.label })), x.opciones, q.multiSelect).map((o) => o.texto);
       const texto = this.citar(sid, x.texto, a.creada);
       a.respuestas = { ...a.respuestas, [q.question]: { texto, ...(opciones.length ? { opciones } : {}) } };
@@ -255,7 +265,11 @@ export function crearPreguntasChat(d: { guardar: (json: string) => unknown; ahor
       sacar(sid, a, e);
       return { tool_use_id: a.ev.tool_use_id, estado: e };
     },
-    pedido: (sid: string, id: string) => buscar(sid, id)?.preguntas ?? null,
+    /** Las que todavía hay que contestar de un pedido; `null` si no está abierto. */
+    pedido: (sid: string, id: string) => {
+      const a = buscar(sid, id);
+      return a ? a.preguntas.filter((q) => !a.retiradas?.includes(q.question)) : null;
+    },
     /** Cómo va la AskUserQuestion de esa llamada, si pasó por acá (suelta o ya cerrada). */
     estadoDe(sid: string, toolUseId: string | null | undefined): EstadoPregunta | null {
       const c = toolUseId ? chats.get(sid) : undefined;
@@ -267,15 +281,39 @@ export function crearPreguntasChat(d: { guardar: (json: string) => unknown; ahor
     quitar(sid: string, toolUseIds: ReadonlySet<string>) {
       for (const a of chats.get(sid)?.abiertas.filter((x) => x.ev.tool_use_id && toolUseIds.has(x.ev.tool_use_id)) ?? []) sacar(sid, a);
     },
-    /** El chat sigue en otro líder: lo abierto se va con él. */
-    mover(de_: string, a: string) {
+    /** El líder retira una pregunta suya que ya no hace falta: se va de todas las vistas y queda como no contestada (nunca con una respuesta inventada). */
+    retirarSuelta(sid: string, clave: string): Cierre {
+      const m = /^(.+)#(\d+)$/.exec(clave);
+      const a = m ? buscar(sid, m[1]!) : undefined;
+      const q = a?.preguntas[Number(m![2])];
+      if (!a || !q || !a.suelta || !faltan(a).includes(q)) throw new Rechazo("no hay una pregunta abierta con ese id en este chat");
+      a.retiradas = [...(a.retiradas ?? []), q.question];
+      a.ts ??= new Date(d.ahora()).toISOString();
+      const e = estado(a);
+      if (!e.abiertas.length) sacar(sid, a, e);
+      else guardar();
+      return { pedido: a.ev.id, tool_use_id: a.ev.tool_use_id, estado: e, evento: evento(a) };
+    },
+    /** El chat se cerró: ya no hay a quién contestarle. Lo que seguía abierto queda como no contestado. */
+    cerrarChat(sid: string): Cierre[] {
+      const r = (chats.get(sid)?.abiertas ?? []).map((a) => cerrarAbierta(sid, a));
+      const c = chats.get(sid);
+      if (c?.tablero.length) {
+        c.tablero = [];
+        limpiar(sid);
+      }
+      return r;
+    },
+    /** El chat sigue en otro líder: lo abierto se va con él. Devuelve lo que dejó de estar abierto en el de antes. */
+    mover(de_: string, a: string): Cierre[] {
       const c = chats.get(de_);
-      if (!c || de_ === a) return;
+      if (!c || de_ === a) return [];
       const n = de(a);
       chats.set(a, { abiertas: [...c.abiertas.map((x) => ({ ...x, suelta: true })), ...n.abiertas], tablero: [...new Set([...c.tablero, ...n.tablero])], dichos: [...c.dichos, ...n.dichos], resueltas: { ...c.resueltas, ...n.resueltas } });
-      c.abiertas = [];
       c.tablero = [];
+      const cierres = c.abiertas.map((x) => cerrarAbierta(de_, x));
       limpiar(de_);
+      return cierres;
     },
   };
 }

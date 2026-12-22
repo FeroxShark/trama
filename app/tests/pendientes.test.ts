@@ -44,10 +44,11 @@ test("lo que ya tiene respuesta no cuenta en 'te esperan' y va a mandadas", () =
   assert.equal(de("brote").preguntas.length + de("brote").pruebas.length, 0);
 });
 
-test("un item viejo (sin palabras simples ni opciones) sale con título y detalle cortos y sólo el campo libre", () => {
+test("un item viejo (sin palabras simples ni opciones) sale con la pregunta y el detalle enteros (nunca cortados con «…») y sólo el campo libre", () => {
   const v = de("cauce").preguntas.find((q) => q.id === 9032)!;
-  assert.ok(v.titulo.length <= 111 && v.titulo.endsWith("…"));
-  assert.ok(v.contexto.length <= 221 && v.contexto.length > 0);
+  assert.equal(v.titulo, v.item.titulo.trim());
+  assert.ok(v.titulo.length > 111 && !v.titulo.endsWith("…"));
+  assert.equal(v.contexto, v.item.detalle.trim());
   assert.deepEqual(v.opciones, []);
   assert.equal(v.porDefecto, null);
 });

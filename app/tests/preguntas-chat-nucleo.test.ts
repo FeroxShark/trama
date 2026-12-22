@@ -119,3 +119,45 @@ test("tablero: el líder guarda la respuesta en el item con el texto literal, si
   assert.equal(lider.procDe(sid)!.ocupado, false);
   assert.equal(dichos(sid).length, n, "al líder no le llega un segundo aviso");
 });
+
+test("contestada desde otro aparato: la segunda respuesta se rechaza (viva o suelta) y no le llega al líder", { timeout: 60_000 }, async () => {
+  const { sid, id } = await pregunta("tres preguntas");
+  const con = (base: string) => ({ sid, id, ok: true, respuestas: { "¿Qué base usamos?": base, "¿Lo publico hoy?": "No", "¿Qué idioma va primero?": "Inglés" } });
+  await pedir("lider:permiso", con("Postgres"));
+  await assert.rejects(pedir("lider:permiso", con("SQLite")), /pedidoYaCerrado/);
+  await libre(sid);
+
+  const otra = await pregunta("tres preguntas");
+  await pedir("lider:encolar", { sid: otra.sid, texto: "después lo veo", ...MODELO });
+  await libre(otra.sid);
+  const r = await Promise.allSettled([pedir("lider:permiso", { ...con("Postgres"), ...otra }), pedir("lider:permiso", { ...con("SQLite"), ...otra })]);
+  assert.deepEqual(r.map((x) => x.status), ["fulfilled", "rejected"]);
+  await esperarHasta(() => dichos(otra.sid).some((x) => x.includes("»: Postgres")), tope);
+  assert.ok(!dichos(otra.sid).some((x) => x.includes("»: SQLite")));
+  await libre(otra.sid);
+});
+
+test("tablero: desde la tarjeta de un chat no se pisa lo que ya se contestó en otro lado", { timeout: 60_000 }, async () => {
+  const cli = (...a: string[]) => execFileSync(tableroSh, a, { encoding: "utf8" });
+  const n = Number(cli("agregar", "--columna", "espera-dueno", "--tipo", "pregunta", "--opcion", "Rojo", "--opcion", "Azul", "--defecto", "a", "¿De qué color va el botón?").trim());
+  await pedir("tablero:responder", n, { tipo: "pregunta", opcion: "a", siAbierta: true });
+  await assert.rejects(pedir("tablero:responder", n, { tipo: "pregunta", opcion: "b", siAbierta: true }), /pedidoYaCerrado/);
+  assert.equal(JSON.parse(cli("listar", "--columna", "espera-dueno", "--json")).find((i: { id: number }) => i.id === n).respuesta.opcion, "a");
+  await pedir("tablero:responder", n, { tipo: "pregunta", opcion: "b" });
+});
+
+// Va último: `alEvento` tiene un solo oyente y acá se lo saca al núcleo.
+test("el líder retira una que ya no hace falta y las demás siguen; al cerrar el chat no queda ninguna abierta", { timeout: 60_000 }, async () => {
+  const { sid, id } = await pregunta("tres preguntas");
+  await pedir("lider:encolar", { sid, texto: "seguí con otra cosa", ...MODELO });
+  await libre(sid);
+  await contestar(sid, [{ id: `${id}#0`, retirar: true }]);
+  assert.deepEqual(lider.pendientes(sid)[0]!.retiradas, ["¿Qué base usamos?"]);
+  await assert.rejects(contestar(sid, [{ id: `${id}#0`, texto: "seguí con otra cosa" }]), /ya la retiraste/);
+  const vistos: { tipo: string }[] = [];
+  lider.alEvento((s, e) => void (s === sid && vistos.push(e)));
+  await lider.cerrar(sid);
+  assert.deepEqual(lider.pendientes(sid), []);
+  assert.ok(vistos.some((e) => e.tipo === "permisoFuera"), "la tarjeta se va de las vistas abiertas");
+  await assert.rejects(pedir("lider:permiso", { sid, id, ok: true, respuestas: {} }), /pedidoYaCerrado/);
+});

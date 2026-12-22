@@ -259,6 +259,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.pd-ctx[data-abierto] {
+  display: block;
+  white-space: pre-line;
+}
 .pd-ops {
   display: flex;
   flex-wrap: wrap;
