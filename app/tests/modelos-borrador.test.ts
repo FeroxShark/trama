@@ -189,7 +189,7 @@ test("un porcentaje: vacío, número entero de 1 a 100 o inválido (un tope mal 
   assert.equal(configDe(b), null);
   assert.equal(sucio(e, b), true);
   const ok = configDe({ ...b, tope5: "70", sin_cupo: "fallar" })!;
-  assert.deepEqual(ok.claude, { tope_5h: 70, tope_7d: 85 });
+  assert.deepEqual(ok.claude, { tope_5h: 70 });
   assert.equal(ok.sin_cupo, "fallar");
 });
 
@@ -230,7 +230,8 @@ test("agy (Claude y GPT por Google) y el \"auto\" viejo de un tipo", async () =>
   assert.equal(viejo.workers["default"], undefined);
 });
 
-const { cruces, nombreModeloValido, porcentaje, TOPE_CLAUDE_DEFECTO, topeEfectivo } = await import("../src/paneles/modelos-borrador.ts");
+const { poner, restaurar } = await import("../src/paneles/cupos-topes.ts");
+const { cruces, nombreModeloValido, porcentaje, TOPE_FABRICA, topeEfectivo } = await import("../src/paneles/modelos-borrador.ts");
 
 test("topes de Claude: el borrador los lee, los escribe y deja de estar sucio al volver", () => {
   const e = estado({ claude: { tope_5h: 80, tope_7d: 60 } });
@@ -242,8 +243,8 @@ test("topes de Claude: el borrador los lee, los escribe y deja de estar sucio al
   assert.equal(sucio(e, { ...b, tope7: "61" }), true);
   assert.equal(sucio(e, { ...b, tope7: "60" }), false);
   assert.equal(b.guardar, true);
-  // Con el interruptor prendido, un tope vacío vale el recomendado.
-  assert.deepEqual(configDe({ ...b, tope5: "" })!.claude, { tope_5h: 85, tope_7d: 60 });
+  // Un tope vacío no se escribe: `reparto` le deja el de fábrica a esa ventana.
+  assert.deepEqual(configDe({ ...b, tope5: "" })!.claude, { tope_7d: 60 });
   for (const mal of ["0", "101", "7,5", "mucho", "-3"]) assert.equal(configDe({ ...b, tope5: mal }), null, mal);
   // Apagado: no hay reserva, y lo escrito en los campos no se valida.
   assert.deepEqual(configDe({ ...b, guardar: false, tope5: "mucho" })!.claude, {});
@@ -251,10 +252,24 @@ test("topes de Claude: el borrador los lee, los escribe y deja de estar sucio al
   assert.equal(borradorDe(estado({})).guardar, false);
 });
 
-test("topes de Claude: vacío vale el recomendado, y cruzar es llegar al tope", () => {
+test("topes de Claude: con uno solo guardado, abrir Ajustes no marca cambios ni inventa el otro", () => {
+  for (const claude of [{ tope_7d: 60 }, { tope_5h: 80 }]) {
+    const e = estado({ claude });
+    const b = borradorDe(e);
+    assert.equal(sucio(e, b), false, JSON.stringify(claude));
+    assert.deepEqual(configDe(b)!.claude, claude, "guardar otra cosa no agrega el tope que falta");
+    assert.equal(topeEfectivo(b, claude.tope_7d ? "5h" : "7d"), TOPE_FABRICA, "se muestra el que rige de verdad");
+    // Mover el que falta y volverlo a su lugar tampoco deja nada pendiente.
+    const falta = claude.tope_7d ? "claude:5h" : "claude:7d";
+    assert.equal(sucio(e, poner(b, falta, 50)), true);
+    assert.equal(sucio(e, restaurar(poner(b, falta, 50), falta)), false);
+  }
+});
+
+test("topes de Claude: vacío vale el de fábrica, y cruzar es llegar al tope", () => {
   const b = { ...borradorDe(estado({})), guardar: true };
-  assert.equal(topeEfectivo(b, "5h"), TOPE_CLAUDE_DEFECTO);
-  assert.equal(TOPE_CLAUDE_DEFECTO, 85);
+  assert.equal(topeEfectivo(b, "5h"), TOPE_FABRICA);
+  assert.equal(TOPE_FABRICA, 97);
   const uso = { five_hour: { pct: 34 }, seven_day: { pct: 61 } };
   assert.deepEqual(cruces(b, uso), []);
   assert.deepEqual(cruces({ ...b, tope7: "60" }, uso), [{ ventana: "7d", pct: 61, tope: 60 }]);

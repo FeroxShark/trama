@@ -35,7 +35,6 @@ import {
   topeVivosGeneral,
   SIN_CUPO,
   TIPOS,
-  TOPE_CLAUDE_DEFECTO,
   TOPE_FABRICA,
   URL_OLLAMA,
   urlOllama,
@@ -57,7 +56,7 @@ import type { EffortCalidad } from "../../electron/efforts-calidad";
 import { defDe, effortDeModelo, TABLA } from "../hilo/modelos";
 
 export { DESTRABAR_MODELOS };
-export { AGY, CUPO_MAX, CUPO_MIN, EXCLUIR_MAX, FAMILIAS, GEMINI, GOOGLE_CODIGO_FABRICA, PERFILES, SIN_CUPO, TIPOS, TOPE_CLAUDE_DEFECTO, TOPE_FABRICA, URL_OLLAMA };
+export { AGY, CUPO_MAX, CUPO_MIN, EXCLUIR_MAX, FAMILIAS, GEMINI, GOOGLE_CODIGO_FABRICA, PERFILES, SIN_CUPO, TIPOS, TOPE_FABRICA, URL_OLLAMA };
 export { TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX };
 export type { Eleccion, Local, Perfil, SinCupo, Tipo };
 
@@ -187,9 +186,9 @@ function notaPctTexto(texto: string | undefined, defecto: number, min: number, m
 
 /** La config que se guardaría, o `null` si un tope escrito no vale. */
 export function configDe(b: Borrador): ConfigModelos | null {
-  // Con el interruptor apagado lo escrito en los topes no cuenta (ni se valida); prendido y vacío vale el recomendado.
-  const t5 = b.guardar ? (cupoDe(b.tope5) ?? TOPE_CLAUDE_DEFECTO) : null;
-  const t7 = b.guardar ? (cupoDe(b.tope7) ?? TOPE_CLAUDE_DEFECTO) : null;
+  // Sin reserva lo escrito en los topes no cuenta (ni se valida). Uno vacío no se escribe: `reparto` lee cada ventana por separado y le deja la fábrica.
+  const t5 = b.guardar ? cupoDe(b.tope5) : null;
+  const t7 = b.guardar ? cupoDe(b.tope7) : null;
   if (t5 === "mal" || t7 === "mal") return null;
   const notaActiva = b.notaCompactar ?? true;
   const notaPct = notaActiva ? notaPctTexto(b.notaCompactarPct, NOTA_PCT_DEFECTO, NOTA_PCT_MIN, NOTA_PCT_MAX) : NOTA_PCT_DEFECTO;
@@ -275,8 +274,8 @@ const huella = (c: ConfigModelos) =>
     c.tope_vivos ?? TOPE_VIVOS_DEFECTO,
     c.sin_cupo ?? null,
     c.perfil ?? "equilibrado",
-    c.claude.tope_5h ?? null,
-    c.claude.tope_7d ?? null,
+    c.claude.tope_5h ?? TOPE_FABRICA,
+    c.claude.tope_7d ?? TOPE_FABRICA,
     Object.entries(c.topes_uso ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     c.google_codigo_5h ?? null,
     Object.entries(c.destrabar).sort(([a], [z]) => (a < z ? -1 : 1)),
@@ -458,10 +457,10 @@ export type Ventana5o7 = "5h" | "7d";
 /** Una ventana del plan de Claude que ya pasó el tope: cuánto va y cuál era el tope. */
 export type Cruce = { ventana: Ventana5o7; pct: number; tope: number };
 
-/** El tope que vale para una ventana: el escrito o el de `reparto` si se deja vacío. */
+/** El tope que vale para una ventana: el escrito o, si no está, el de fábrica de `reparto`. */
 export function topeEfectivo(b: Borrador, v: Ventana5o7): number {
   const n = cupoDe(v === "5h" ? b.tope5 : b.tope7);
-  return typeof n === "number" ? n : TOPE_CLAUDE_DEFECTO;
+  return typeof n === "number" ? n : TOPE_FABRICA;
 }
 
 /**
