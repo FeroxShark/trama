@@ -66,7 +66,16 @@ después del mtime del `.pid` (el padre lo escribe después de lanzar al hijo). 
 `cli/pa/corridas.ts`; respaldo bash: `vivo` en `motor/bin/pa`). Nunca `kill0`/`vivo` sobre el `pid=` o `pa_pid=` a secas: un `.running` huérfano (pa o Trama
 muertos a lo bruto, en Windows `taskkill /F` no corre el trap) lleva un número que otro programa recicló. Sin proceso real la fila dice `murio`, `pa --parar` cierra el
 rastro (anota `fin=`, borra el `.running`) y `--matar` nunca señala un pid no validado. El límite de sesión (76) NO deja zombis: `pa` sale limpio (el trap borra el
-`.running`, deja `.listo` y `fin`), escribe `limite-<cuenta>` y nada reanuda solo cuando vuelve la cuota; sólo `-m a,b,c` pasa al siguiente modelo en esa misma corrida.
+`.running`, deja `.listo` y `fin`) y escribe `limite-<cuenta>`; `-m a,b,c` pasa al siguiente modelo en esa misma corrida.
+
+## Seguir solo cuando se renueva el cupo de Claude (2026-12-22)
+
+- **Reconocer el corte:** sólo por `electron/limite-claude.ts` (`esLimiteDeClaude`: primero `api_error: "usage_limit_reached"` del resultado, después la frase; `vuelveDeClaude`: la hora o la fecha). Claude Code cambia la frase («session limit», «5-hour limit», «Fable limit»): nunca otra regex suelta.
+- **Worker (`pa --async`):** la corrida cortada anota `<id>.cupo` (`cli/pa/espera-cupo.ts`: `vuelve`, `retomas`, modelo y effort) y el mismo `pa` espera adentro, con su id, rama y puesto. Si no entra en `PA_GEMINI_ESPERA_MAX_MIN` (el semanal) o el proceso murió (la PC se apagó), queda el archivo y la relanza Trama (`electron/retomar-workers.ts`, `pa --async --seguir --id`): corrida nueva, hereda la cuenta y archiva la vieja antes de hacer cola. `<id>.cupo-toma<n>` (creado con `wx`) evita relanzar dos veces el mismo corte. En primer plano, o sin hora en el corte, termina como un fallo.
+- **Mientras espera** `pa --hilos` la da `trabajando`, `en_cola: true` y `espera_cupo` (epoch s); en texto, `espera-cupo`. No avisa «falló», no retiene a su tanda, no frena el reinicio de Trama (`frenaReinicio`) y el líder recibe el «terminó» cuando de verdad termina. `pa --parar <id>` cancela la espera.
+- **Chat (`electron/cierre-chats.ts`, `alRechazo`):** un turno rechazado por el límite entra al registro aunque el chat estuviera ocioso cuando saltó la señal, con lo que no llegó a contestar (`turnoDe`, `lider.ts`). A `vuelve` + 60 s recibe un solo mensaje con todo eso (`textoPendiente`, que la vista muestra como «Volvió el cupo»), salvo que la persona haya escrito después y ese mensaje no haya rebotado también.
+- **Tope:** tres veces seguidas (`MAX_RETOMAS`), por corrida con sus continuaciones y por chat hasta que termina bien un turno; después deja de insistir y lo avisa. **Ajuste:** `cierre.retomar_solo` de `modelos.json`, prendido de fábrica; apagado a mano, nada sigue solo. No depende de `cierre.activo`.
+- **Lo cubren** `tests/espera-cupo.test.ts`, `tests/cli-pa-cupo-corte.test.ts`, `tests/retomar-workers.test.ts`, `tests/cierre-chats.test.ts` y `tests/lider-rechazo.test.ts`.
 
 ## Dónde está el motor para `pa`
 

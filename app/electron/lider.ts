@@ -1538,6 +1538,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   const modo1 = await modoDelante(g.sid, claseDeModelo(modelo), texto);
   const p = lanzar(g, false, local, extra);
   p.ocupado = true;
+  p.turno = [texto];
   p.p.stdin!.write(lineaUsuario(modo1 + texto, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
@@ -2092,6 +2093,7 @@ async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string;
   if (plan.fam === "claude") {
     const q = lanzar(g, true, undefined, { desde: propio!.uuid });
     q.ocupado = true;
+    q.turno = [texto];
     q.p.stdin!.write(lineaUsuario(texto, imagenes));
     alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
     alCambio();
@@ -2132,6 +2134,7 @@ async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagen
   await guardar();
   const q = lanzar(g, true, undefined, { desde: uuid });
   q.ocupado = true;
+  q.turno = [texto];
   q.p.stdin!.write(lineaUsuario(texto, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
