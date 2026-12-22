@@ -42,7 +42,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ech-cuenta[data-fallo] {
+.ech-cuenta > [data-fallo] {
   color: var(--fallo-texto);
 }
 .ech-abrir {
@@ -148,6 +148,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* «Te toca a vos» no se va con el desplazamiento; si es larga, se desplaza sola. */
+.ech-fija {
+  max-height: 50%;
+  flex: none;
+  padding: var(--esp-1-5) var(--esp-3) var(--esp-2);
+  border-top: 1px solid var(--contorno-isla);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 /* El título de cada parte va en su columna, al costado: las tres se leen de una pasada. */
 .ech-parte {
   display: grid;
@@ -220,6 +229,10 @@
 .ech-ir {
   flex: none;
   color: var(--inactivo);
+}
+/* Lo hecho no se abre: su hora queda en la misma columna que los estados de las filas con flecha. */
+div.ech-f {
+  padding-right: calc(0.875rem + var(--esp-2) * 2);
 }
 button.ech-f {
   cursor: pointer;
@@ -312,6 +325,9 @@ button.ech-f:disabled {
   .ech-f > .ech-ir {
     grid-column: 3;
     grid-row: 1;
+  }
+  div.ech-f {
+    padding-right: 0;
   }
   .ech-vacio {
     padding-inline: 0;

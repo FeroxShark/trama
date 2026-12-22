@@ -37,7 +37,9 @@ const COMMIT = /(?<![\w-])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\w-
 export function textoLlano(crudo: string): string {
   // Marcas de un carácter que nadie escribe: así se juntan las que quedan seguidas y se tiran las que estaban solas entre paréntesis.
   let x = crudo.replace(/[`*]+/g, "").replace(/\s+/g, " ");
-  x = x.replace(CORRIDA, "").replace(RAMA, "\u0002").replace(ARCHIVO, (m) => (NO_ES_ARCHIVO.test(m) ? m : "\u0001")).replace(CARPETA, "\u0003").replace(NUMERO, "").replace(COMMIT, "");
+  x = x.replace(RAMA, "\u0002").replace(CORRIDA, "").replace(ARCHIVO, (m) => (NO_ES_ARCHIVO.test(m) ? m : "\u0001")).replace(CARPETA, "\u0003").replace(NUMERO, "").replace(COMMIT, "");
+  // «en la rama X», «el archivo Y»: el sustantivo ya estaba dicho.
+  x = x.replace(/\b(?:el|la|los|las|the)\s+(?:archivos?|ramas?|carpetas?|files?|branch(?:es)?|folders?)\s+(?=[\u0001-\u0003])/gi, "");
   x = x.replace(/\(([^()]*)\)/g, (m, d: string) => (/[\p{L}\p{N}]/u.test(d.replace(/\b(?:y|e|and|commits?|ramas?|branch|items?)\b/gi, "")) ? m : ""));
   for (const [c, uno, varios] of [["\u0001", "estadoChat.unArchivo", "estadoChat.variosArchivos"], ["\u0002", "estadoChat.unaRama", "estadoChat.variasRamas"], ["\u0003", "estadoChat.unaCarpeta", "estadoChat.variasCarpetas"]] as const) {
     x = x.replace(new RegExp(`${c}(?:(?:\\s*,\\s*|\\s+(?:y|e|and)\\s+|\\s+)${c})+`, "g"), t(varios)).replaceAll(c, t(uno));
@@ -182,7 +184,7 @@ export function loHecho(sesion: SesionLider, corridas: readonly Hilo[], ahora: n
   const res: FilaHecha[] = [];
   for (const x of yaHecho(sesion, corridas)) {
     if (x.cuando === null || x.cuando < desde) continue;
-    const texto = textoLlano(x.tipo === "integrado" ? (x.h ? x.h.titulo || tituloTarea(x.h.tarea) || x.titulo : tituloTarea(x.titulo, 90)) : x.titulo);
+    const texto = textoLlano(x.tipo === "integrado" ? (x.h ? x.h.titulo || tituloTarea(x.h.tarea) || x.titulo : x.titulo.length <= TITULO_MAX ? x.titulo : tituloTarea(x.titulo)) : x.titulo);
     const k = norm(texto);
     if (!k || vistos.has(k)) continue;
     vistos.add(k);

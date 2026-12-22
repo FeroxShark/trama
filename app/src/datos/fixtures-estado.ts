@@ -3,10 +3,13 @@
 import type { Hilo } from "./contrato";
 import type { SesionLider } from "../../electron/sesion-lider-texto";
 
-const JEFE = { jefe: "ana-b5", jefe_id: "s-fix-b5" };
+const JEFE = { jefe: "ana-c7", jefe_id: "s-fix-c7" };
 const MIN = 60;
 const AHORA = Math.floor(Date.now() / 1000);
 const con = (v: string | null, x: string) => !!v?.includes(x);
+
+/** Los hilos de siempre sin los del líder que se mira: los suyos son sólo los de la variante. */
+export const conEstado = (hilos: readonly Hilo[], v: string | null): Hilo[] => [...hilos.filter((h) => h.jefe_id !== JEFE.jefe_id), ...hilosEstado(v)];
 
 const w = (n: number, titulo: string, p: Partial<Hilo>): Hilo => ({
   id: `20261221-2259${String(n).padStart(2, "0")}-36424${n}`,

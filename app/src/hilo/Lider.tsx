@@ -21,7 +21,7 @@ import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { VERSION, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
+import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
 import { fuente, type EnvioLider, type ResultadoExtras } from "../datos/fuente";
 import { fuentePaneles } from "../datos/paneles";
 import { ChipSubagentes } from "../barra/Fila";

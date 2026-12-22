@@ -91,13 +91,20 @@ function Tira({ l, corridas, ocupado }: Props) {
   if (!tanda.esperando) return null;
   // Respondiendo, el chat ya muestra qué hace: de los workers queda sólo el renglón de arriba.
   const { visibles, resto } = ocupado ? { visibles: [], resto: 0 } : recortar(tanda.filas, EN_TIRA, false);
-  const cuenta = [tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "", tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : ""].filter(Boolean).join(", ");
+  const fallaron = tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "";
+  const terminaron = tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : "";
   return (
-    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={false} aria-label={`${cuantos(tanda.esperando)}. ${t("estadoChat.ver")}`} onClick={() => abrirEstado(l.id)}>
+    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={false} aria-label={[cuantos(tanda.esperando), fallaron, terminaron, t("estadoChat.ver")].filter(Boolean).join(". ")} onClick={() => abrirEstado(l.id)}>
       <span className="ech-tira-cab">
         <Girando className="ech-i" size={14} strokeWidth={2.2} activo={tanda.filas.some((f) => f.estado === "corre")} />
         <b>{cuantos(tanda.esperando)}</b>
-        {cuenta ? <span className="ech-cuenta" data-fallo={tanda.fallaron ? "" : undefined}>{cuenta}</span> : null}
+        {fallaron || terminaron ? (
+          <span className="ech-cuenta">
+            {fallaron ? <span data-fallo="">{fallaron}</span> : null}
+            {fallaron && terminaron ? ", " : null}
+            {terminaron}
+          </span>
+        ) : null}
         <ChevronDown className="ech-abrir" size={14} strokeWidth={2} aria-hidden="true" />
       </span>
       {visibles.map((f) => {
@@ -165,6 +172,9 @@ function Tarjeta({ l, estado, cargando, ausente, falla, alAbrirHilo }: Props & {
         <Parte titulo={t("estadoChat.corre")} nota={tanda.esperando ? cuantos(tanda.esperando) : null} vacio={t(l.ocupado ? "estadoChat.soloLider" : "estadoChat.sinCorrer")} lista={tanda.filas} tope={angosto ? 3 : 4}>
           {(f) => <FilaDeWorker key={f.id} f={f} numeros={numeros} alAbrir={alAbrirHilo} />}
         </Parte>
+      </div>
+      {/* Fuera de lo que se desplaza: lo que espera a la persona se ve siempre, aunque lo de arriba no entre. */}
+      <div className="ech-fija">
         <Parte tuyo titulo={t("estadoChat.tuyo")} nota={null} vacio={t(cargando ? "estadoChat.leyendo" : "estadoChat.sinTuyo")} lista={tuyo} tope={angosto ? 3 : 4}>
           {(x) => <FilaTuya key={x.clave} x={x} numeros={numeros} />}
         </Parte>

@@ -97,3 +97,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Misma lista en todas las vueltas de un chat:** la elección se guarda en el líder (`Guardado.skillsNombre`) la primera vez que se lanza. Cambiar la lista al retomar no rompe la caché (medido con 2.1.353), pero así tampoco cambia lo que ve.
 - **Lo que no alcanza:** las skills de plugins (Claude Code no les aplica `skillOverrides`) y las ya usadas en el chat, que Claude Code vuelve a adjuntar al compactar (hasta 5000 tokens cada una y 25 000 en total, sin opción para bajarlo).
 - Lo cubren `tests/skills-lider.test.ts` y `tests/lider-extras.test.ts`.
+
+## «Cómo va»: lo hecho, lo que corre y lo que te toca (2026-12-21)
+
+- **Qué es (`src/hilo/EstadoChat.tsx`):** arriba de la caja de un líder, la tira «Esperando 3 workers» (hasta 3 con nombre y estado; con el líder respondiendo, sólo el renglón de arriba) y la tarjeta con Hecho, Corre ahora y Te toca a vos. Se abre tocando la tira, con «Cómo va» de la cabecera (en el celular, en el «⋯») o sola al volver después de 30 minutos. La que se abrió sola se cierra al mandar un mensaje.
+- **De dónde sale:** de `sesion:leer`, los hilos y el tablero, armado en `estado-chat-logica.ts` (puro). Ningún modelo ni canal nuevo. «Te toca a vos» cuenta sólo lo de ese chat y queda fuera de lo que se desplaza: se ve siempre.
+- **Textos llanos:** `textoLlano` saca números de corrida, commits, ramas y archivos. El número se ve con «Ver números» y se copia con un toque.
+- **Sin relojes propios:** la vuelta se mira en el primer toque o foco (`useVuelta`); los «hace 12 m» usan `Reloj` y lo único que gira es `Girando` (`latido.ts`). Nada de animaciones infinitas de CSS.
+- Lo cubre `tests/estado-chat.test.ts`; se mira con `scripts/captura.sh lider-estado HILOS_VARIANTE=<uno|doce|largo|abierta|abierta-doce|abierta-vacio|vuelta>`.
