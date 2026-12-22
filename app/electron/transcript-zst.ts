@@ -53,15 +53,22 @@ export type EstadoTranscript = { size: number; mtimeMs: number; ino: number };
 const NL = 10;
 const UUID = '"uuid"';
 const VACIO = Buffer.alloc(0);
+/** ¿Las últimas líneas de `a` son, enteras, `b`? */
+const terminaCon = (a: Buffer, b: Buffer): boolean => {
+  const i = a.length - b.length;
+  return i >= 0 && (!i || a[i - 1] === NL) && a.subarray(i).equals(b);
+};
 
 /**
  * Dos pedazos de la misma conversación, `a` el más viejo, sin perder nada y sin repetir lo que está en los dos: si uno sigue al otro (o lo
  * contiene) sale el más largo; si no, `a` y después lo de `b` que `a` no tiene. «Está en los dos» se decide por mensajes (líneas con `uuid`):
- * las demás (`{"type":"last-prompt"}`) se repiten de verdad y se dejan.
+ * las demás (`{"type":"last-prompt"}`) se repiten de verdad y se dejan, salvo que `a` ya termine con todo lo que se le iba a agregar: unir otra
+ * vez el mismo pedazo no cambia nada (si no, `borrarApartado` nunca lo daría por guardado y cada intento sumaría una copia).
  */
 export function juntar(a: Buffer, b: Buffer): Buffer {
   if (!a.length || b.subarray(0, a.length).equals(a)) return b;
-  if (!b.length) return a;
+  if (!b.length || terminaCon(a, b)) return a;
+  const entero = b;
   const corte = b.indexOf(NL);
   const primera = corte < 0 ? b : b.subarray(0, corte + 1);
   for (let i = a.indexOf(primera); i >= 0; i = a.indexOf(primera, i + 1)) {
@@ -81,7 +88,7 @@ export function juntar(a: Buffer, b: Buffer): Buffer {
   };
   const estan = new Set(lineas(a).filter((l) => l.includes(UUID)).map((l) => l.toString("latin1")));
   const nuevas = lineas(b).filter((l) => !estan.has(l.toString("latin1")));
-  if (!nuevas.length) return a;
+  if (!nuevas.length || (b === entero && terminaCon(a, Buffer.concat(nuevas)))) return a;
   return Buffer.concat([a, a[a.length - 1] === NL ? VACIO : Buffer.from("\n"), ...nuevas]);
 }
 

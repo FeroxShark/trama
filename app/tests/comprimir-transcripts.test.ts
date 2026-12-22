@@ -556,6 +556,48 @@ test("juntar: sigue, contiene, se pisa a medias o no tiene nada que ver, sin per
   assert.equal(j(m(1), ""), m(1));
 });
 
+test("juntar: unir otra vez lo mismo no agrega nada, tampoco las líneas sin uuid", () => {
+  const u = (n: number) => `{"uuid":"u${n}"}\n`;
+  const lp = '{"type":"last-prompt"}\n';
+  const j = (a: string, b: string) => juntar(Buffer.from(a), Buffer.from(b)).toString();
+  for (const b of [lp, lp + lp, u(1) + lp, lp + u(1) + lp, u(9) + lp, lp.trimEnd()]) {
+    const una = j(u(1) + u(2), b);
+    assert.ok(una.startsWith(u(1) + u(2)) && una.includes(lp.trimEnd()), b);
+    assert.equal(j(una, b), una, b);
+  }
+  assert.equal(j(`${u(1)}{"a":${lp}`, lp), `${u(1)}{"a":${lp}${lp}`, "el final de otra línea no es la misma línea");
+  assert.equal(j(u(1) + lp, u(1) + lp + lp), u(1) + lp + lp, "lo que sigue a lo que ya estaba se agrega, aunque sea igual");
+});
+
+test("un .jsonl corto sin ningún uuid al lado del comprimido: se sigue, se descomprime y repetirlo no agranda el .zst", async () => {
+  const lp = '{"type":"last-prompt"}\n';
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  const original = readFileSync(w.f, "utf8");
+  assert.equal((await comprimirTranscript(w.f)).ok, true);
+  // la pasada
+  let pesa = 0;
+  for (let i = 0; i < 3; i++) {
+    writeFileSync(w.f, lp);
+    assert.equal((await comprimirTranscript(w.f)).ok, true);
+    assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl.zst"]);
+    assert.equal(leerTranscriptSync(w.f).toString(), original + lp);
+    pesa ||= statSync(comprimidoDe(w.f)).size;
+    assert.equal(statSync(comprimidoDe(w.f)).size, pesa);
+  }
+  // `pa --seguir`
+  writeFileSync(w.f, lp);
+  assert.equal(await restaurarPorSid(x.proyectos, "sesion-a"), w.f);
+  assert.equal(readFileSync(w.f, "utf8"), original + lp);
+  assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl"]);
+  // `pa --descomprimir`
+  assert.equal((await comprimirTranscript(w.f)).ok, true);
+  writeFileSync(w.f, lp);
+  assert.equal(await cmdDescomprimir(x.pa, ["sesion-a"]), 0, x.salida());
+  assert.equal(readFileSync(w.f, "utf8"), original + lp);
+  assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl"]);
+});
+
 test("un corte con la conversación en tres pedazos: se lee entera y la próxima pasada, o retomarla, los junta", async () => {
   const x = escenario();
   for (const como of ["pasada", "retomar"]) {
