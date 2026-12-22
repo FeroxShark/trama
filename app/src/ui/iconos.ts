@@ -16,6 +16,7 @@ export {
   FileText as IcArchivo,
   Folder as IcCarpeta,
   GitBranch as IcRama,
+  FoldVertical as IcRecortar,
   Heart as IcTiernos,
   Image as IcImagen,
   Keyboard as IcAtajos,

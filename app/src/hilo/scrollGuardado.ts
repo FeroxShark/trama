@@ -2,6 +2,7 @@
 // anota la distancia al final, no el scrollTop: no cambia al anteponer una página de mensajes viejos. Pegado
 // al final (lo normal) no se anota nada: la conversación abre al fondo, como siempre.
 import { huboCambio } from "./cambios";
+import { recordarAbierta } from "./respuesta-larga";
 import { anotar, bajar, lejos, UMBRAL, type Seguidor, type Zona } from "./seguir";
 
 /** Cuántas conversaciones se recuerdan: la que se toca hace más tiempo se olvida. */
@@ -118,7 +119,11 @@ export function guardarAncla(clave: string, z: HTMLElement, pegado = false) {
   anclas.delete(clave);
   if (d < UMBRAL) return;
   const a = anclaDe(z);
-  if (a) anclas.set(clave, a);
+  if (!a) return;
+  anclas.set(clave, a);
+  // Se fue leyendo por la mitad una respuesta larga recién llegada (sigue entera: Turno.tsx): vuelve entera, no recortada donde leía.
+  const larga = a.y < 0 ? (ubicar(z, a) as HTMLElement | null)?.dataset?.larga : undefined;
+  if (larga) recordarAbierta(larga, true);
 }
 
 /**

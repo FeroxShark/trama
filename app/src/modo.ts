@@ -164,6 +164,8 @@ const CAPTURAS = [
   "lider-tabla",
   // Cada forma del texto de un mensaje, y lo que no tiene espacios (`HILOS_VARIANTE=pegado`).
   "lider-formato",
+  // Respuestas finales muy largas: enteras las que terminan en una pregunta o traen un comando para copiar, recortada con «Ver todo» la última.
+  "lider-larga",
   // Tablas y bloques de código adentro de listas numeradas y con viñetas, anidadas; `HILOS_VARIANTE=numeros`: números de tres y cuatro cifras.
   "lider-listas",
   // El botón del hover en las filas de los líderes: Archivar (quieto) y Cerrar líder (respondiendo).

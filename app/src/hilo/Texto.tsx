@@ -51,6 +51,8 @@ import {
 } from "./markdown";
 import { rutaEnCwd } from "./worker-datos";
 import { resaltar } from "./resaltar";
+import { huella, partir, type Corte } from "./respuesta-larga";
+import { VerTodo } from "./VerTodo";
 
 // Un enlace sale de la app: en la ventana lo abre el navegador del sistema (el main, que sólo
 // deja pasar http(s) y mailto: `electron/enlace.ts`); en el celular, una pestaña nueva. Mientras
@@ -443,6 +445,8 @@ type Props = {
   vivo?: boolean;
   /** Lo escribió el usuario: lo que pegó de una terminal se ve como terminal. */
   propio?: boolean;
+  /** Una respuesta larga: hasta dónde se ve sin tocar «Ver todo» (`corteDe`). */
+  corte?: Corte | null;
 };
 
 /** Memo: mientras un líder escribe, sólo se repinta el último texto (un render por frame) y, de él, el último bloque. */
@@ -456,6 +460,7 @@ export const Texto = memo(function Texto({
   texto,
   vivo = false,
   propio = false,
+  corte = null,
 }: Props) {
   const bs = useMemo(
     () => bloques(texto, { vivo, terminal: propio }),
@@ -463,11 +468,13 @@ export const Texto = memo(function Texto({
   );
   const cifras = useMemo(() => cifrasDelMensaje(bs), [bs]);
   const nombres = useNombresResueltos(texto, vivo || propio);
+  const pintar = (l: Bloque[]) =>
+    l.map((b, i) => <Pieza key={i} b={b} vivo={vivo && i === l.length - 1} cifras={b.tipo === "ol" ? cifras : undefined} />);
+  const partes = corte ? partir(bs, corte) : null;
   return (
     <NombresResueltos.Provider value={nombres}>
-      {bs.map((b, i) => (
-        <Pieza key={i} b={b} vivo={vivo && i === bs.length - 1} cifras={b.tipo === "ol" ? cifras : undefined} />
-      ))}
+      {pintar(partes ? partes.visibles : bs)}
+      {partes ? <VerTodo clave={huella(texto)}>{pintar(partes.resto)}</VerTodo> : null}
       {!propio && !vivo ? <TarjetasRuta texto={texto} /> : null}
     </NombresResueltos.Provider>
   );

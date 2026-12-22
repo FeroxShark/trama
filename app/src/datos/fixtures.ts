@@ -1063,6 +1063,58 @@ export function charlaFormato(sid: string, pegado = false): Mensaje[] {
   ];
 }
 
+/** Una respuesta de unas 3000 letras que se recorta: párrafos, un título y una lista. La palabra «mareógrafo» está sólo en lo escondido. */
+export const RESPUESTA_LARGA = [
+  "El mapa de mareas de atlas ya dibuja las tres costas con los datos nuevos, y la leyenda usa la misma escala en todas.",
+  "",
+  "La diferencia grande está en cómo se leen los archivos. Antes cada costa abría el suyo entero para sacar un solo día; ahora hay un índice por fecha y se lee nada más que el tramo que se ve. En la costa norte, que es la más pesada, abrir el mapa pasó de cuatro segundos a menos de medio.",
+  "",
+  "La escala de colores también cambió. Las alturas se agrupan en siete pasos parejos, con el cero en el medio, así una bajante y una creciente del mismo tamaño se ven igual de fuertes. Cada paso lleva además su número al costado, para que el mapa se entienda sin distinguir los colores.",
+  "",
+  "En el celular la leyenda pasa abajo del mapa y se desliza de costado. Los nombres largos de los puertos se acomodan en dos renglones en vez de salirse del cuadro.",
+  "",
+  "## Cómo quedó armado",
+  "",
+  "El índice se arma la primera vez que se abre una costa y queda guardado al lado de los datos. Pesa muy poco: unas doscientas líneas por año. Si aparece un archivo nuevo, se agrega sólo lo que falta y el resto queda como estaba.",
+  "",
+  "- La costa norte tiene cuarenta y dos puertos y datos desde 1987.",
+  "- La costa central tiene treinta y uno, casi todos con una medida por hora.",
+  "- La costa sur tiene diecinueve, y en los más viejos hay una medida cada seis horas.",
+  "- Los huecos de menos de un día se completan con la curva de los puertos vecinos y se dibujan con línea de puntos.",
+  "",
+  "El dibujo de la curva se rehízo entero. Antes unía las medidas con rectas y las crecientes parecían escalones; ahora pasa por cada medida con una curva suave, que respeta la altura real y no inventa picos. Al acercar el mapa aparecen las horas, y al alejarlo quedan sólo las pleamares, para que los nombres de los puertos se lean bien.",
+  "",
+  "La fecha se elige arriba, con un calendario chico y dos flechas para ir de a un día. El mapa recuerda la última costa y el último día que se miraron, y el enlace de la página los lleva escritos: se puede guardar o mandar a otra persona y se abre en el mismo lugar.",
+  "",
+  "Los puertos sin datos del día elegido se ven en gris, con la fecha de su última medida. Al tocar uno se abre su ficha, que trae la altura de ahora, la próxima pleamar y la próxima bajamar.",
+  "",
+  "La ficha también cuenta de dónde sale cada número. En la costa central casi todo viene de un mareógrafo automático; en el sur, varias medidas se cargan a mano una vez por semana, y por eso la curva se ve más quebrada.",
+  "",
+  "Los tests cubren el índice, la escala y los huecos, con una costa inventada de tres puertos que tiene un caso de cada tipo. Son cuarenta y ocho en total y tardan dos segundos.",
+  "",
+  "El resto del proyecto sigue igual: la portada, el buscador de puertos y las alertas usan los mismos datos de siempre, leídos ahora por el índice nuevo. La página de cada puerto carga más rápido por el mismo motivo.",
+  "",
+  "Queda anotado para más adelante sumar el viento a la misma vista, con flechas chicas sobre la costa, y guardar el último mapa abierto para verlo sin conexión.",
+].join("\n");
+
+/** El chat de un líder con respuestas largas (captura `lider-larga`): una que termina en pregunta, una con un comando para copiar y, última, una que se recorta. */
+export function charlaRespuestaLarga(sid: string): Mensaje[] {
+  const l = LIDERES.lideres.find((x) => x.id === sid);
+  if (!l) return [];
+  const ts = (s: number) => new Date((l.actividad - s) * 1000).toISOString();
+  const m = l.modelo ?? "claude-opus-5-5";
+  const yo = (i: number, texto: string, hace: number): Mensaje => ({ i, rol: "user", texto, herramientas: [], ts: ts(hace), modelo: null });
+  const el = (i: number, texto: string, hace: number): Mensaje => ({ i, rol: "assistant", texto, herramientas: [], ts: ts(hace), modelo: m });
+  return [
+    yo(0, "¿Qué opciones hay para las costas?", 30 * MIN),
+    el(1, `${RESPUESTA_LARGA}\n\n¿Arranco por el viento o por el mapa sin conexión?`, 28 * MIN),
+    yo(2, "Primero lo que ya está. ¿Cómo lo veo en mi máquina?", 20 * MIN),
+    el(3, `${RESPUESTA_LARGA}\n\nPara verlo:\n\n\`\`\`bash\nnpm run atlas -- --costa norte\n\`\`\``, 18 * MIN),
+    yo(4, "Dale. Contame cómo quedó el mapa de mareas.", 6 * MIN),
+    el(5, RESPUESTA_LARGA, 4 * MIN),
+  ];
+}
+
 /**
  * El chat de un líder con tablas y bloques de código adentro de listas (captura `lider-listas`): una lista numerada con una
  * tabla y con código en sus ítems, y una de viñetas anidada con código en el ítem de adentro. `numeros`

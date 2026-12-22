@@ -1,0 +1,42 @@
+/* «Ver todo» de una respuesta larga (VerTodo.tsx). Sólo tokens de src/tokens.css; sin degradado: el corte cae en un final de párrafo. */
+.vt-b {
+  display: flex;
+  width: fit-content;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: var(--esp-1) 0 0 calc(-1 * var(--esp-2));
+  padding: 0 var(--esp-3) 0 var(--esp-2);
+  border-radius: var(--r-cap);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  font-weight: 500;
+  user-select: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.vt-b:hover {
+  background: var(--sup-4);
+  color: var(--texto-1);
+}
+.vt-b:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.vt-b > svg {
+  flex: none;
+  transition: transform 0.15s ease-out;
+}
+.vt-b[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+@media (pointer: coarse) {
+  /* Para el dedo: 2.75rem (44 px). */
+  .vt-b {
+    min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-b > svg {
+    transition: none;
+  }
+}

@@ -1,7 +1,7 @@
 // Piezas de la conversación que comparten la vista de hilo y el chat de un
 // líder: el turno (trabajo colapsado + respuesta) y el aviso de cambiar de
 // modelo con el caché vivo.
-import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronRight, Square } from "lucide-react";
 import { Reloj } from "../barra/piezas";
 import type { Pintor } from "../reloj";
@@ -13,6 +13,7 @@ import { Texto } from "./Texto";
 import { t } from "../i18n";
 import { partirNotaCompactar } from "./nota-compactar";
 import { TarjetaNota } from "./TarjetaNota";
+import { acabaDeLlegar, alCambiarRecortar, anotarLlegada, corteDeTexto, huella, recortar } from "./respuesta-larga";
 import { agrupar, type Uso } from "./herramientas";
 import { Llamada } from "./Llamada";
 import { PreguntaEnHilo, useLugaresPregunta } from "./Preguntas";
@@ -428,7 +429,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
           <Fragment key={`t${idx}`}>
             {textos.slice(0, ultTxt).map((texto, i) => <CuerpoTexto key={i} texto={texto} vivo={false} turnoKey={turno.key} intermedio="" />)}
             {enCurso ? null : trabajo}
-            {textoFinal ? <CuerpoTexto key={ultTxt} texto={textoFinal} vivo={textoVivo} turnoKey={turno.key} /> : null}
+            {textoFinal ? <CuerpoTexto key={ultTxt} texto={textoFinal} vivo={textoVivo} turnoKey={turno.key} final /> : null}
             {enCurso ? trabajo : null}
           </Fragment>
         );
@@ -559,21 +560,45 @@ function textoFin(fin: FinVisto, resumen: string, dura: number | null) {
   return fin.estado === "parado" ? `${t("hz.f.parado")} · ${r}` : r;
 }
 
+/**
+ * La respuesta final de un líder. Si es larga se ve recortada con «Ver todo»; la que llegó a la vista de la persona sigue entera hasta que
+ * el chat se vuelva a abrir: recortarla al terminar le correría lo que está leyendo.
+ */
+function RespuestaFinal({ texto, vivo }: { texto: string; vivo: boolean }) {
+  const prendido = useSyncExternalStore(alCambiarRecortar, recortar);
+  const llego = useRef(false);
+  llego.current ||= vivo || acabaDeLlegar(texto);
+  useLayoutEffect(() => {
+    if (vivo) anotarLlegada(texto);
+  }, [vivo, texto]);
+  const corte = useMemo(() => (vivo || !prendido ? null : corteDeTexto(texto)), [texto, vivo, prendido]);
+  return (
+    <div className="el" data-larga={corte && llego.current ? huella(texto) : undefined}>
+      <Texto texto={texto} vivo={vivo} corte={llego.current ? null : corte} />
+    </div>
+  );
+}
+
 /** Un texto del modelo; si trae la nota para compactar, va plegada en su tarjeta y no pegada a la respuesta. */
 export function CuerpoTexto({
   texto,
   vivo,
   turnoKey,
   intermedio,
+  final = false,
 }: {
   texto: string;
   vivo: boolean;
   turnoKey: string;
   intermedio?: "";
+  /** Es la respuesta final de un líder: si es muy larga, se recorta. */
+  final?: boolean;
 }) {
   const partida = partirNotaCompactar(texto, { vivo });
   if (!partida) {
-    return (
+    return final ? (
+      <RespuestaFinal texto={texto} vivo={vivo} />
+    ) : (
       <div className="el" data-intermedio={intermedio}>
         <Texto texto={texto} vivo={vivo} />
       </div>
@@ -581,13 +606,15 @@ export function CuerpoTexto({
   }
   return (
     <>
-      {partida.antes ? (
+      {partida.antes && final ? (
+        <RespuestaFinal texto={partida.antes} vivo={false} />
+      ) : partida.antes ? (
         <div className="el" data-intermedio={intermedio}>
           <Texto texto={partida.antes} vivo={false} />
         </div>
       ) : null}
       <TarjetaNota nota={partida} turnoKey={turnoKey} />
-      {partida.despues ? <CuerpoTexto texto={partida.despues} vivo={vivo} turnoKey={turnoKey} intermedio={intermedio} /> : null}
+      {partida.despues ? <CuerpoTexto texto={partida.despues} vivo={vivo} turnoKey={turnoKey} intermedio={intermedio} final={final} /> : null}
     </>
   );
 }

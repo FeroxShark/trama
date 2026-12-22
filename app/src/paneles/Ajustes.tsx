@@ -29,7 +29,7 @@ import { Proyectos } from "./AjustesProyectos";
 import { alCambiarCorrector, cambiarCorrector, corrector as correctorPref } from "./ajustes-corrector";
 import { alCambiarAplicarAuto, aplicarAuto, cambiarAplicarAuto } from "./aplicar-auto";
 import { Interruptor } from "../ui/componentes";
-import { IcApariencia, IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcLetra, IcTiernos, IcTipografia } from "../ui/iconos";
+import { IcApariencia, IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcLetra, IcRecortar, IcTiernos, IcTipografia } from "../ui/iconos";
 import { carcasaActualiza } from "../carcasa";
 import { Carcasa } from "./AjustesCarcasa";
 import { Novedades } from "./AjustesNovedades";
@@ -41,6 +41,7 @@ import { useIdioma } from "../i18n/react";
 import { enOtros, Fijo } from "../i18n/Fijo";
 import { cambiarTiernos } from "../hilo/tierno-logica";
 import { useTiernos } from "../hilo/Tierno";
+import { alCambiarRecortar, cambiarRecortar, recortar } from "../hilo/respuesta-larga";
 import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioSoportado } from "../vidrio";
 import { alCambiarAvisarEspera, avisarEspera, cambiarAvisarEspera } from "../espera";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "../hilo/cache-eleccion";
@@ -226,6 +227,7 @@ export function Ajustes() {
   const [a, setA] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tiernos = useTiernos();
+  const recorta = useSyncExternalStore(alCambiarRecortar, recortar);
   const avisar = useSyncExternalStore(alCambiarAvisarEspera, avisarEspera);
   const avisarW = useSyncExternalStore(alCambiarAvisarWorkers, avisarWorkers);
   const avisarR = useSyncExternalStore(alCambiarAvisarRepaso, avisarRepaso);
@@ -271,6 +273,20 @@ export function Ajustes() {
             valor={tiernos ? "si" : "no"}
             alElegir={elegirTiernos}
             reserva={[...enOtros("ajustes.tiernosSi"), ...enOtros("ajustes.tiernosNo")]}
+          />
+        </div>
+      </Dato>
+      <Dato nombre="ajustes.recortar" que="ajustes.recortarQue" icono={<IcRecortar {...ICONO} />}>
+        <div className="pn-sel">
+          <Selector
+            etiqueta={t("ajustes.recortar")}
+            opciones={[
+              { id: "si", nombre: t("ajustes.recortarSi"), desc: "" },
+              { id: "no", nombre: t("ajustes.recortarNo"), desc: "" },
+            ]}
+            valor={recorta ? "si" : "no"}
+            alElegir={(id) => cambiarRecortar(id === "si")}
+            reserva={[...enOtros("ajustes.recortarSi"), ...enOtros("ajustes.recortarNo")]}
           />
         </div>
       </Dato>

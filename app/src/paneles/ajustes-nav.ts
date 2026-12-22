@@ -116,6 +116,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "general", nombre: "ajustes.fuente", que: "ajustes.fuenteQue", sin: "tipografia typeface font letra inter sistema system" },
   { cat: "general", nombre: "ajustes.mono", que: "ajustes.monoQue", sin: "monoespaciada monospace codigo code fira tipografia font fuente" },
   { cat: "general", nombre: "ajustes.tiernos", que: "ajustes.tiernosQue", sin: "mensajes carinosos tiernos friendly messages gatito carita" },
+  { cat: "general", nombre: "ajustes.recortar", que: "ajustes.recortarQue", sin: "respuesta larga largas long reply answer recortar plegar fold collapse ver todo show all entera entire chat lider leader" },
   { cat: "general", nombre: "ajustes.avisarEspera", que: "ajustes.avisarEsperaQue", sin: "notificacion notification aviso te necesita te espera lider escritorio desktop alerta" },
   { cat: "general", nombre: "ajustes.sinContestar", que: "ajustes.sinContestarQue", sin: "notificacion notification aviso sin contestar unanswered responder celular phone panel push recordatorio reminder lider" },
   { cat: "general", nombre: "ajustes.sinContestarMin", que: "ajustes.sinContestarMinQue", sin: "minutos minutes espera plazo delay sin contestar unanswered celular phone" },

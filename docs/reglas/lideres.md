@@ -121,3 +121,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Textos llanos:** `textoLlano` saca números de corrida, commits, ramas y archivos. El número se ve con «Ver números» y se copia con un toque.
 - **Sin relojes propios:** la vuelta se mira en el primer toque o foco (`useVuelta`); los «hace 12 m» usan `Reloj` y lo único que gira es `Girando` (`latido.ts`). Nada de animaciones infinitas de CSS.
 - Lo cubre `tests/estado-chat.test.ts`; se mira con `scripts/captura.sh lider-estado HILOS_VARIANTE=<uno|doce|largo|abierta|abierta-doce|abierta-vacio|vuelta>`.
+
+## Respuestas largas con «Ver todo»
+
+- **Qué es (`src/hilo/respuesta-larga.ts` y `VerTodo.tsx`):** la respuesta final de un líder que pasa de `TOPE` + `SOBRA` se ve hasta un final de párrafo (o de ítem de lista), con «Ver todo». Si lo que quedaría escondido trae una pregunta, un pedido, un comando para copiar, una advertencia o un error (`esDeAviso`), o una tabla cae en el tope, se ve entera. Ante la duda, entera.
+- **La que está llegando** no se recorta ni al terminar: recién al volver a abrir el chat (`acabaDeLlegar`, por el texto, porque al terminar el chat la arma con otra clave).
+- **Escondido no es borrado:** lo plegado sigue en la página con `hidden="until-found"`: la búsqueda del navegador lo encuentra y lo abre (`beforematch`). No usar `display: none` ni dejar de pintarlo.
+- **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se apaga en Ajustes > General, por dispositivo.
+- Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.

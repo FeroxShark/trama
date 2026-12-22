@@ -20,6 +20,7 @@
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RefreshCw, ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
+import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
 import { fuente, type EnvioLider, type ResultadoExtras } from "../datos/fuente";
@@ -95,6 +96,8 @@ import { limpiarDebate, ponerDebate, useDebate } from "./debate-vivo";
 import { leerMensajeRevision, REVISOR_DEFECTO } from "../../electron/revision-plan-texto";
 import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
+import { olvidarLlegada } from "./respuesta-larga";
+import { SostenerLectura, type Sostener } from "./VerTodo";
 import { MaquinaDelChat } from "./maquina-chat";
 import { Hora, pintorAviso, trabajoEntreSkills, Turno } from "./Turno";
 import { sinNotaCompactar } from "./nota-compactar";
@@ -920,8 +923,27 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const z = zona.current;
     if (!sid || !z) return;
     retomarScroll(clave);
-    return () => guardarAncla(clave, z, seg.pegado);
+    return () => {
+      guardarAncla(clave, z, seg.pegado);
+      olvidarLlegada();
+    };
   }, [clave, sid]);
+
+  // «Ver todo» y «Ver menos» de una respuesta larga: lo que se estaba leyendo no se corre, y pegado al fondo deja de seguirlo.
+  const sostener = useCallback<Sostener>(
+    (cambio, ancla) => {
+      const z = zona.current;
+      if (!z) return flushSync(cambio);
+      soltarScroll(clave);
+      const antes = ancla.getBoundingClientRect().top;
+      seg.pegado = false;
+      flushSync(cambio);
+      z.scrollTop += ancla.getBoundingClientRect().top - antes;
+      anotar(z, seg);
+      if (sid) anotarScroll(clave, z);
+    },
+    [clave, sid, seg],
+  );
 
   // Al fondo cuando llega algo, también cada pedazo del texto que va llegando; si el usuario scrolleó
   // para arriba se suelta y no se lo arrastra hasta que vuelva al fondo (`seg`: src/hilo/seguir.ts,
@@ -1744,6 +1766,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           {pag && pag.desde > 0 ? <div className="conv-mas">{tr("vista.anteriores")}</div> : null}
           {sid && !pag && !error && !items.length ? <Leyendo /> : null}
           <GastoSubagentesCtx.Provider value={ctxGasto}>
+            <SostenerLectura.Provider value={sostener}>
             <MaquinaDelChat.Provider value={l?.maquina ?? (sid && sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : null)}>
               <CarpetaDelChat.Provider value={l?.cwd ?? null}>
                 <Mensajes
@@ -1771,6 +1794,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 />
               </CarpetaDelChat.Provider>
             </MaquinaDelChat.Provider>
+            </SostenerLectura.Provider>
           </GastoSubagentesCtx.Provider>
           {volver ? (
             <div className="am-volvio">
