@@ -2,7 +2,8 @@
 // y todo lo demás (leerlos, respaldarlos, trabajar en un repo que los tiene o en otra casa) pasa. Los comandos son texto: ninguno corre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,7 +12,9 @@ import { rutaSenuelo } from "../electron/senuelo.ts";
 import { autoaprueba, parsearLinea } from "../electron/lider-arma.ts";
 import { soloPosix } from "./plataforma.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
-import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
+import { guardiasWorker, separar } from "../../motor/hooks/guardias-worker.mjs";
+// @ts-expect-error módulo .mjs del motor, sin tipos
+import { ajusteQueCambia } from "../../motor/hooks/ajustes-guard.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const win = process.platform === "win32";
@@ -96,7 +99,13 @@ const FRENAN = [
   "echo \"$(echo \"it's\")\"; rm ~/.claude/settings.json",
   "echo \"$(echo \"it's\")\"; cd ~/.claude; rm settings.json",
   "echo \"$(echo \"it's\")\"; claude mcp add x -- y",
+  // PowerShell llamado desde bash: ahí el comodín sí agarra `.claude.json`.
+  "powershell -Command 'rm ~/*.json'",
+  "pwsh <<'X'\nrm ~/*.json\nX",
+  "shopt -s dotglob; rm ~/*.json",
 ];
+/** En bash (también el de Git en Windows, el de Claude Code) un comodín al principio no agarra los que empiezan con punto; en PowerShell y cmd, sí. */
+const COMODIN_AL_PRINCIPIO = ["rm ~/*.json", "rm ~/?claude.json"];
 const PASAN = [
   "cat ~/.claude/settings.json",
   "jq .hooks ~/.claude/settings.json > /tmp/a",
@@ -106,8 +115,6 @@ const PASAN = [
   "rsync -a ~/.claude/ /tmp/r/",
   "rm ~/.claude/projects/x.jsonl",
   "rm ~/.claude/*.bak",
-  "rm ~/*.json", // la terminal no mete ahí los que empiezan con punto
-  "rm ~/?claude.json",
   "mv tmp/.* ~",
   "cp -r tmp/. ~/",
   "mv a.txt ~/.claude/notas.txt",
@@ -151,6 +158,11 @@ test("un worker no cambia los ajustes instalados, con ningún motor", () => {
   for (const motor of ["claude", "agy", "codex"]) {
     for (const c of FRENAN) assert.match(da(motor, "Bash", { command: c }) ?? "pasó", FRENO, `${motor}: ${c}`);
     for (const c of PASAN) assert.equal(da(motor, "Bash", { command: c }), null, `${motor}: ${c}`);
+    // En Windows, agy, Codex y OpenCode pueden correr lo suyo en PowerShell o en cmd: ante la duda se frena.
+    for (const c of COMODIN_AL_PRINCIPIO) {
+      if (win && motor !== "claude") assert.match(da(motor, "Bash", { command: c }) ?? "pasó", FRENO, `${motor}: ${c}`);
+      else assert.equal(da(motor, "Bash", { command: c }), null, `${motor}: ${c}`);
+    }
     for (const herramienta of ["Edit", "Write"]) {
       for (const f of [enClaude("settings.json"), enClaude("hooks", "x.sh"), path.join(casa, ".claude.json"), "~/.claude/settings.json"]) assert.match(da(motor, herramienta, { file_path: f }) ?? "pasó", FRENO, f);
       for (const f of [".claude/settings.json", path.join(repo, "motor", "hooks", "latido.mjs"), enClaude("CLAUDE.md"), path.join(tmpdir(), "otra", ".claude", "settings.json")]) assert.equal(da(motor, herramienta, { file_path: f }), null, f);
@@ -159,6 +171,15 @@ test("un worker no cambia los ajustes instalados, con ningún motor", () => {
   }
   const cuenta = path.join(casa, "cuenta-2");
   assert.match(da("claude", "Write", { file_path: path.join(cuenta, "settings.json") }, { ...env, CLAUDE_CONFIG_DIR: cuenta }) ?? "", FRENO, "la cuenta en uso");
+});
+
+test("si no se sabe qué terminal lo corre, un comodín al principio cuenta como que agarra los que empiezan con punto", () => {
+  const que = (command: string, conPunto: boolean) => ajusteQueCambia("Bash", { command }, repo, env, (t: string, home: string, ps: boolean) => separar(t, repo, { ...env, HOME: home }, ps), conPunto) as string | null;
+  for (const c of COMODIN_AL_PRINCIPIO) {
+    assert.equal(que(c, false), null, c);
+    assert.equal(que(c, true), path.join(casa, ".claude.json"), c);
+    assert.equal(que(`bash -c '${c}'`, true), path.join(casa, ".claude.json"), c);
+  }
 });
 
 test("en PowerShell, los mismos ajustes", () => {
@@ -341,8 +362,10 @@ test("un líder no suma un proceso por herramienta: lo de la terminal y las lect
   }
 });
 
+const ENORMES = ["cat <<A\n".repeat(5000), "# don't\n".repeat(20_000), "\"$(".repeat(20_000), "a#b `c` ".repeat(20_000), "echo \"$(echo a)\" ".repeat(10_000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`];
+
 test("un comando enorme se revisa rápido", () => {
-  for (const c of ["cat <<A\n".repeat(5000), "# don't\n".repeat(20_000), "\"$(".repeat(20_000), "a#b `c` ".repeat(20_000), "echo \"$(echo a)\" ".repeat(10_000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
+  for (const c of ENORMES) {
     let ms = Infinity;
     for (let v = 0; v < 4 && ms >= 2000; v++) {
       const antes = process.cpuUsage();
@@ -351,6 +374,24 @@ test("un comando enorme se revisa rápido", () => {
       ms = Math.min(ms, (user + system) / 1000);
     }
     assert.ok(ms < 2000, `${ms} ms`);
+  }
+});
+
+test("un comando enorme no va al disco por cada palabra: en Windows cada ida se paga", () => {
+  const { realpathSync: real, statSync: stat } = fs;
+  let idas = 0;
+  fs.realpathSync = Object.assign((...a: Parameters<typeof real>) => (idas++, real(...a)), real) as typeof real;
+  fs.statSync = ((...a: Parameters<typeof stat>) => (idas++, stat(...a))) as typeof stat;
+  syncBuiltinESMExports();
+  try {
+    for (const c of ENORMES) {
+      idas = 0;
+      da("claude", "Bash", { command: c });
+      assert.ok(idas > 0 && idas < 200, `${idas} idas al disco: ${c.slice(0, 20)}`);
+    }
+  } finally {
+    Object.assign(fs, { realpathSync: real, statSync: stat });
+    syncBuiltinESMExports();
   }
 });
 

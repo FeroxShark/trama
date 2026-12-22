@@ -372,9 +372,14 @@ test("si el original cambió, el comprimido salió mal o hay otro distinto, no s
   assert.deepEqual(readdirSync(dir).filter((n) => n.includes(".tmp-")), []);
   // un comprimido roto se avisa: ni se lee como vacío ni se borra
   const z = comprimidoDe(d);
-  writeFileSync(z, readFileSync(z).subarray(0, 200));
-  assert.throws(() => leerTranscriptSync(d));
-  await assert.rejects(restaurarTranscript(d));
+  const sano = readFileSync(z);
+  // cortado en cualquier lado: también sin la cabecera, o vacío
+  for (const n of [200, sano.length - 10, 12, 4, 0]) {
+    writeFileSync(z, sano.subarray(0, n));
+    assert.throws(() => leerTranscriptSync(d), `${n} bytes`);
+    await assert.rejects(abrirTranscript(d), `${n} bytes`);
+    await assert.rejects(restaurarTranscript(d), `${n} bytes`);
+  }
   assert.ok(existsSync(z) && !existsSync(d));
 });
 

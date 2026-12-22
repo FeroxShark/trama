@@ -40,9 +40,9 @@ const TOPE_DISCO = 20_000;
 /**
  * Lo que hace falta para saber qué archivos nombra un comando: en qué carpetas puede estar parado (null: no se sabe), las variables que
  * asignó, y lo que queda de cada tope, que es uno para todo el comando. `siempre`: un comodín que puede ser `.secretos` frena sin mirar el disco.
- * `powershell`: la barra separa carpetas y no escapa nada.
+ * `powershell`: la barra separa carpetas y no escapa nada. `secretos`: lo que ya se miró de cada palabra (`esSecreto` va al disco).
  */
-const contexto = (cwd, casa, siempre = false, powershell = false) => ({ carpetas: [cwd], casa, siempre, powershell, variables: new Map(), llaves: TOPE_LLAVES, disco: TOPE_DISCO });
+const contexto = (cwd, casa, siempre = false, powershell = false) => ({ carpetas: [cwd], casa, siempre, powershell, variables: new Map(), llaves: TOPE_LLAVES, disco: TOPE_DISCO, secretos: new Map() });
 
 /**
  * ¿El trozo `t`, con sus comodines, puede ser `nombre` (en minúsculas)? -1 si no; si puede, cuántas letras de `nombre` están escritas.
@@ -396,8 +396,10 @@ function leerMensaje(archivo) {
 
 // --- Archivos de secretos (`.secretos/` y `*.secreto`): se pueden nombrar y listar, nunca leer, buscar, copiar ni mandar. ---
 
+// Casi ninguna palabra de un comando es un archivo: preguntar si está es una sola ida al disco, y `realpathSync` va por cada carpeta de la ruta
+// (en Windows, un comando de 5000 renglones tardaba 5 s).
 const canonica = (ruta) => {
-  try { return realpathSync(ruta); } catch { return ruta; }
+  try { return statSync(ruta, { throwIfNoEntry: false }) ? realpathSync(ruta) : ruta; } catch { return ruta; }
 };
 
 /** ¿El texto nombra un secreto, o es un enlace que apunta a uno? */
@@ -444,7 +446,11 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
   const variables = new Set();
   let adentro = coincide(motor, "secretos", "ruta", cwd);
   let porTuberia = false;
-  const nombra = (t) => esSecreto(motor, t, cwd, casa) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
+  const secreto = (t) => {
+    if (!ctx.secretos.has(t)) ctx.secretos.set(t, esSecreto(motor, t, cwd, casa));
+    return ctx.secretos.get(t);
+  };
+  const nombra = (t) => secreto(t) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
   const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
   const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, ctx, sinBarras, nivel + 1);
   // Las comillas del cuerpo de un heredoc no son del comando: se mira también sin él, y aparte lo que corre una terminal.
@@ -681,7 +687,9 @@ function evaluarGuardias(motor, doc, env) {
   const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
   if (secreto) return secreto;
 
-  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps));
+  // En Windows sólo de Claude Code se sabe que su Bash es bash (el de Git); los otros pueden correrlo en PowerShell o en cmd.
+  const conPunto = process.platform === "win32" && motor !== "claude";
+  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps), conPunto);
   if (ajuste) return mensaje(motor, "ajustes", { que: aLaVista(ajuste, env) });
 
   if (tocaSenuelo(motor, herramienta, entrada, cwd, env, grupos)) return mensaje(motor, "senuelo");
