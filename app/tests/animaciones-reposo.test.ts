@@ -66,7 +66,7 @@ test("la pastilla de tareas de fondo gira con latido.ts, no con CSS", () => {
   assert.doesNotMatch(readFileSync(path.join(src, "hilo/fondo-pastilla.css"), "utf8"), /@keyframes/);
 });
 
-test("el latido por timer va lejos de 60 pasos y el compositor va en escalones (60/30, 24/10 en batería, 0 oculta)", () => {
+test("el latido por timer va lejos de 60 pasos y el compositor va en escalones (60, 24 en batería, 0 oculta)", () => {
   const ts = readFileSync(path.join(src, "barra/latido.ts"), "utf8");
   const foco = Number(/export const PASOS_FOCO = (\d+);/.exec(ts)?.[1]);
   const sinFoco = Number(/export const PASOS_SIN_FOCO = (\d+);/.exec(ts)?.[1]);
@@ -76,11 +76,9 @@ test("el latido por timer va lejos de 60 pasos y el compositor va en escalones (
 
   const comp = readFileSync(path.join(src, "barra/latido-compositor.ts"), "utf8");
   const compFoco = Number(/export const PASOS_COMPOSITOR_FOCO = (\d+);/.exec(comp)?.[1]);
-  const compSinFoco = Number(/export const PASOS_COMPOSITOR_SIN_FOCO = (\d+);/.exec(comp)?.[1]);
   const ahorroFoco = Number(/export const PASOS_AHORRO_FOCO = (\d+);/.exec(comp)?.[1]);
   const ahorroSinFoco = Number(/export const PASOS_AHORRO_SIN_FOCO = (\d+);/.exec(comp)?.[1]);
   assert.ok(compFoco >= 55 && compFoco <= 60, `compositor con foco: ${compFoco} pasos/s`);
-  assert.ok(compSinFoco >= 24 && compSinFoco <= 30, `compositor sin foco: ${compSinFoco} pasos/s`);
   assert.equal(ahorroFoco, 24, "en batería con foco cae a 24 pasos/s");
   assert.equal(ahorroSinFoco, 10, "en batería sin foco cae a 10 pasos/s");
   assert.match(comp, /steps\(/, "el compositor va en escalones para no componer a 200 Hz");
@@ -192,10 +190,8 @@ test("latido-compositor: escala por foco, salta nodos ocultos, frena al ocultar 
     });
 
     const mod = await import(`../src/barra/latido-compositor.ts?prueba=${Date.now()}`);
-    assert.equal(mod.pasosCompositor(true, false), 60);
-    assert.equal(mod.pasosCompositor(false, false), 30);
-    assert.equal(mod.pasosCompositor(true, true), 24);
-    assert.equal(mod.pasosCompositor(false, true), 10);
+    assert.equal(mod.pasosCompositor(false), 60);
+    assert.equal(mod.pasosCompositor(true), 24);
 
     // En reposo (0 piezas): nada corriendo ni barrido pendiente.
     assert.equal(mod.sincronizarCompositor(), false);
@@ -217,17 +213,18 @@ test("latido-compositor: escala por foco, salta nodos ocultos, frena al ocultar 
     assert.equal(canto.anims.at(-1)?.opts.pseudoElement, "::after");
     assert.equal((canto.anims.at(-1)?.keyframes as unknown[]).length, 145, "144 escalones (60×2,4 s) + cierre");
 
-    // Sin foco: baja a 30 pasos/s.
+    // Sin foco: la misma animación queda en pausa (la adelanta latido.ts: tests/compositor-sin-foco.test.ts).
     hasFocus = false;
     mod.sincronizarCompositor();
-    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(42, jump-end)");
-    assert.equal(gira.anims[0]?.cancelled, true);
+    assert.equal(gira.anims.length, 1);
+    assert.equal(gira.anims[0]?.cancelled, false);
+    assert.equal(gira.anims[0]?.paused, true);
 
-    // En batería: cae a 10 sin foco y 24 con foco al dispararse `chargingchange`.
+    // En batería: cae a 24 con foco al dispararse `chargingchange` (sin foco, los 10 los da el timer).
     await Promise.resolve();
     charging = false;
     for (const f of batListeners) f();
-    assert.equal(gira.anims.at(-1)?.opts.easing, "steps(14, jump-end)", "10 pasos/s × 1,4 s = 14");
+    assert.equal(gira.anims.at(-1)?.paused, true);
     hasFocus = true;
     mod.sincronizarCompositor();
     assert.equal(gira.anims.at(-1)?.opts.easing, "steps(34, jump-end)", "24 pasos/s × 1,4 s ≈ 34");

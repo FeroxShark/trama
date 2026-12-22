@@ -8,7 +8,8 @@
 //
 // Cada paso del timer es un cuadro entero del hilo principal (estilo, commit, composición): por eso lo que viaja o gira a la
 // vista (`recorre-canto`, `gira-arco`, `gira`, `lanzadera`) vive en src/barra/latido-compositor.ts (WAAPI en escalones sobre el
-// compositor: 60 pasos/s con foco, 30 sin foco, 24/10 en batería, 0 oculta). Acá queda lo que apenas late o parpadea:
+// compositor: 60 pasos/s con foco, 24 en batería, 0 oculta). Sin foco el adelanto lo da este timer (`moverSinFoco`): una
+// animación corriendo hace dibujar en cada vblank aunque no cambie (#2440). Acá queda lo que apenas late o parpadea:
 //   - con la ventana enfocada, PASOS_FOCO (24: fluido para puntos y halos chicos);
 //   - a la vista pero sin foco (varios monitores, de reojo), PASOS_SIN_FOCO (15; en batería cae a 10);
 //   - oculta o minimizada (`document.hidden`), nada.
@@ -19,12 +20,12 @@
 
 import { correrPendientes, pasoEn } from "../cuadro";
 import { MODO } from "../modo";
-import { ahorroActivo, PASOS_AHORRO_FOCO, PASOS_AHORRO_SIN_FOCO, sincronizarCompositor, suscribirAhorro } from "./latido-compositor";
+import { ahorroActivo, alMoverSinFoco, hayQueMover, moverSinFoco, PASOS_AHORRO_FOCO, PASOS_AHORRO_SIN_FOCO, sincronizarCompositor, suscribirAhorro } from "./latido-compositor";
 import { hayEscenas, limpiarEscenas, pintarEscenas } from "./latido-escenas";
 
 /**
- * Pasos por segundo de lo que apenas late o parpadea (timer): menos que lo que viaja o gira (latido-compositor.ts, 60/30).
- * Con foco 24 (suave para puntos/halos chicos); sin foco a la vista 15 (vivo de reojo sin desperdiciar cuadros).
+ * Pasos por segundo de lo que apenas late o parpadea (timer): menos que lo que viaja o gira (latido-compositor.ts, 60 con foco).
+ * Con foco 24 (suave para puntos/halos chicos); sin foco a la vista 15 para todo (vivo de reojo sin desperdiciar cuadros).
  * En batería caen a 24 / 10 (PASOS_AHORRO_*).
  */
 export const PASOS_FOCO = 24;
@@ -99,13 +100,14 @@ function tic() {
   timer = 0;
   // Lo que esperaba este paso (src/cuadro.ts) va primero: sale en el mismo cuadro que lo que se mueve acá.
   correrPendientes();
-  if (document.hidden || quieto.matches || (todas.every((c) => c.length === 0) && !hayEscenas())) {
+  if (document.hidden || quieto.matches || !haySuyas()) {
     pasoEn(0);
     return limpiar();
   }
   // Con el reloj quieto de las capturas comparadas (src/reloj-fijo.ts) la fase es siempre la misma.
   const t = MODO.quieto ? 0 : performance.now();
   pintarEscenas(t);
+  moverSinFoco(t);
 
   for (const n of ondas) {
     const e = frena(fase(t, ONDA_MS, n.dataset.b === undefined ? 0 : 0.5));
@@ -148,8 +150,8 @@ function tic() {
   programar(pasoMs());
 }
 
-/** Si hay algo que mueva el timer (lo que mueve el compositor, src/barra/latido-compositor.ts, no lo necesita). */
-const haySuyas = () => todas.some((c) => c.length > 0) || hayEscenas();
+/** Si hay algo que mueva el timer (lo que mueve el compositor, src/barra/latido-compositor.ts, sólo lo necesita sin foco). */
+const haySuyas = () => todas.some((c) => c.length > 0) || hayEscenas() || hayQueMover();
 
 /** Lo llama cada pieza animada al montarse. Si ya está corriendo, no hace nada. */
 export function latir() {
@@ -157,6 +159,9 @@ export function latir() {
   if (!timer && haySuyas()) programar(pasoMs());
 }
 
+alMoverSinFoco(() => {
+  if (!timer) programar(pasoMs());
+});
 document.addEventListener("visibilitychange", () => {
   sincronizarCompositor();
   if (!document.hidden) latir();

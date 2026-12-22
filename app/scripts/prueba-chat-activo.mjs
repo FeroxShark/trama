@@ -44,6 +44,11 @@ const SEG = Number(process.env.SEG ?? 20);
  * render por evento (más de 40 cuadros/s) ni el script del render entero del mensaje por cada pedazo de texto.
  */
 const TECHOS = { cuadros: 40, script: 250 };
+/**
+ * Dibujos por segundo sin foco: 15 pasos del latido más lo que cambia aparte (unos 23 medidos). Una sola animación corriendo, aunque
+ * no cambie de valor, los lleva a los de la pantalla (60, o 200 a 200 Hz): src/barra/latido-compositor.ts, #2440.
+ */
+const TECHO_DIBUJOS_SIN_FOCO = 34;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const casa = path.join(tmp, "casa");
 mkdirSync(casa);
@@ -386,6 +391,7 @@ try {
   if (process.env.TECHOS !== "0") {
     ok(r.cuadros_s <= TECHOS.cuadros, `${r.cuadros_s} cuadros/s (techo ${TECHOS.cuadros})`);
     ok(r.script_ms_s <= TECHOS.script, `${r.script_ms_s} ms de script por segundo (techo ${TECHOS.script})`);
+    if (!CON_FOCO) ok(r.dibujos_s <= TECHO_DIBUJOS_SIN_FOCO, `sin foco: ${r.dibujos_s} dibujos/s (techo ${TECHO_DIBUJOS_SIN_FOCO}; con una animación corriendo, 60)`);
   }
 } catch (e) {
   console.error(`FALLA: ${e.message}`);

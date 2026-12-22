@@ -4,10 +4,13 @@
 // entero del hilo principal (estilo, commit, capas, composición) y, con `--recorrido-canto` heredada, recalculaba el estilo
 // de toda la tarjeta. Acá el hilo principal no hace nada entre paso y paso y la pieza va en su propia capa.
 //
-// Para que Chromium no componga en cada vblank (a 200 Hz eran 13 % de CPU en reposo, B1) la animación no es continua: son
-// escalones (`PASOS_COMPOSITOR_FOCO` por segundo con la ventana enfocada, `PASOS_COMPOSITOR_SIN_FOCO` a la vista sin foco) y
-// entre escalón y escalón no cambia nada que dibujar. Mismo reloj que el timer (`startTime = 0` sobre el reloj del documento):
-// todas las piezas, y las que mueve el timer, van en fase aunque hayan aparecido en momentos distintos.
+// Con foco la animación corre sola y no es continua: son escalones (`PASOS_COMPOSITOR_FOCO` por segundo) y entre escalón y
+// escalón no cambia nada que presentar. Pero Chromium igual prepara un dibujo en cada vblank mientras haya UNA animación
+// corriendo, cambie o no el valor (medido, #2440: 60 por segundo a 60 Hz y 200 a 200 Hz, igual con 84 escalones que con 1).
+// Por eso a la vista SIN foco la animación queda en pausa (en pausa no pide nada) y la adelanta el timer de src/barra/latido.ts
+// (`moverSinFoco`), en el mismo cuadro que lo que late y que el texto de un turno: se dibuja sólo cuando algo se movió.
+// Mismo reloj siempre (el del documento, `startTime = 0`): todas las piezas van en fase aunque hayan aparecido en momentos
+// distintos, y al volver el foco la animación sigue desde donde está, sin saltar.
 // Oculta (`document.hidden`) Chromium no compone; con movimiento reducido no se anima nada (la pieza queda en la pose del CSS).
 //
 // Cada pieza se anota con su clase y avisa con `latir()` al montarse; un barrido cada medio segundo suma las nuevas y suelta las que
@@ -15,9 +18,8 @@
 
 import { MODO } from "../modo.ts";
 
-/** Escalones por segundo de lo que mueve el compositor: con foco (lo que viaja o gira se ve a 60) y a la vista sin foco (de reojo). */
+/** Escalones por segundo con foco (lo que viaja o gira se ve a 60). Sin foco los pasos son los del timer (`PASOS_SIN_FOCO`, latido.ts). */
 export const PASOS_COMPOSITOR_FOCO = 60;
-export const PASOS_COMPOSITOR_SIN_FOCO = 30;
 /** En batería (si el navegador lo informa), vuelven los valores bajos de antes para cuidar autonomía. */
 export const PASOS_AHORRO_FOCO = 24;
 export const PASOS_AHORRO_SIN_FOCO = 10;
@@ -99,17 +101,8 @@ export function suscribirAhorro(f: () => void) {
   );
 }
 
-/** Escalones por segundo según foco y modo ahorro (batería). Pura para poder probarla aparte. */
-export const pasosCompositor = (tieneFoco: boolean, ahorro: boolean) =>
-  ahorro
-    ? tieneFoco
-      ? PASOS_AHORRO_FOCO
-      : PASOS_AHORRO_SIN_FOCO
-    : tieneFoco
-      ? PASOS_COMPOSITOR_FOCO
-      : PASOS_COMPOSITOR_SIN_FOCO;
-
-const pasosAhora = () => pasosCompositor(enfocada(), enBateria);
+/** Escalones por segundo de la animación según el modo ahorro (batería). Pura para poder probarla aparte. */
+export const pasosCompositor = (ahorro: boolean) => (ahorro ? PASOS_AHORRO_FOCO : PASOS_COMPOSITOR_FOCO);
 
 /**
  * Si la pieza se dibuja de verdad. Un elemento con `display: none` (ej. un ícono oculto por `@container`) no tiene caja
@@ -133,17 +126,39 @@ function cuadros(p: Pieza, pasos: number): { keyframes: Keyframe[]; easing: stri
   return { keyframes, easing: "linear" };
 }
 
-type Viva = { animacion: Animation; pasos: number };
-const registro = new Map<HTMLElement, Viva & { pieza: Pieza }>();
+type Viva = { animacion: Animation; pasos: number; enPausa: boolean };
+const registro = new Map<HTMLElement, Viva>();
 let barrido = 0;
+/** Arranca el timer de latido.ts si no está andando: sin foco, las piezas las mueve él. */
+let despertar = () => {};
+export const alMoverSinFoco = (f: () => void) => {
+  despertar = f;
+};
 
 function soltar(n: HTMLElement) {
   registro.get(n)?.animacion.cancel();
   registro.delete(n);
 }
 
+/** Con foco la animación corre sola; sin foco queda en pausa en la fase del reloj y la adelanta `moverSinFoco`. */
+function ritmo(v: Viva, aMano: boolean, ahora: number) {
+  if (aMano) {
+    v.animacion.pause();
+    v.animacion.currentTime = ahora;
+  } else v.animacion.startTime = 0; // en pausa, poner `startTime` también la larga
+  v.enPausa = aMano;
+}
+
+/** Si hay piezas que hoy tiene que mover el timer: a la vista y sin foco. */
+export const hayQueMover = () => registro.size > 0 && !MODO.quieto && !document.hidden && !enfocada();
+
+/** Un paso del timer sin foco: todas las piezas a la fase del reloj `t` (`performance.now()`). */
+export function moverSinFoco(t: number) {
+  if (hayQueMover()) for (const v of registro.values()) if (v.enPausa) v.animacion.currentTime = t;
+}
+
 /**
- * Suma las piezas nuevas, ajusta los escalones si cambió el foco o la batería y suelta las que ya no están o quedaron ocultas.
+ * Suma las piezas nuevas, las pausa o las larga si cambió el foco, ajusta los escalones si cambió la batería y suelta las que ya no están o quedaron ocultas.
  * Devuelve si queda alguna andando. Barato de más (cuatro colecciones vivas), así que lo llama cada `latir()` y el barrido.
  */
 export function sincronizarCompositor(): boolean {
@@ -157,12 +172,17 @@ export function sincronizarCompositor(): boolean {
     for (const pieza of PIEZAS) for (const n of pieza.vivas) if (visible(n)) vivas.add(n);
   }
   for (const n of [...registro.keys()]) if (!vivas.has(n)) soltar(n);
-  const pasos = pasosAhora();
+  const pasos = pasosCompositor(enBateria);
+  const aMano = !enfocada();
+  const ahora = performance.now();
   for (const pieza of PIEZAS) {
     for (const n of pieza.vivas) {
       if (!vivas.has(n) || typeof n.animate !== "function") continue;
       const hay = registro.get(n);
-      if (hay && hay.pasos === pasos) continue;
+      if (hay && hay.pasos === pasos) {
+        if (!MODO.quieto && hay.enPausa !== aMano) ritmo(hay, aMano, ahora);
+        continue;
+      }
       hay?.animacion.cancel();
       const { keyframes, easing } = cuadros(pieza, pasos);
       const animacion = n.animate(keyframes, {
@@ -176,10 +196,13 @@ export function sincronizarCompositor(): boolean {
       if (MODO.quieto) {
         animacion.pause();
         animacion.currentTime = 0;
-      } else animacion.startTime = 0;
-      registro.set(n, { animacion, pasos, pieza });
+      }
+      const viva: Viva = { animacion, pasos, enPausa: false };
+      if (!MODO.quieto) ritmo(viva, aMano, ahora);
+      registro.set(n, viva);
     }
   }
+  if (hayQueMover()) despertar();
   if (!document.hidden && !quieto.matches && !MODO.quieto && PIEZAS.some((p) => p.vivas.length > 0)) {
     barrido = window.setTimeout(sincronizarCompositor, BARRIDO_MS);
   }

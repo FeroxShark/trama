@@ -22,13 +22,14 @@ const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-reposo-")));
 const puerto = 9300 + Math.floor(Math.random() * 600);
 const SEG = Number(process.env.SEG ?? 6);
 /**
- * Techos del reposo con cosas en marcha: `recorre-canto` y los spinners corren en el compositor (WAAPI en escalones,
- * src/barra/latido-compositor.ts: 60 pasos/s con foco, 30 sin foco), así que el hilo principal casi no comitea (sólo el
- * reloj de 1 Hz) ni dispara layout ni recalcs de estilo en cada cuadro. Un regreso al timer de 24-60 pasos, a `--recorrido-canto`,
+ * Techos del reposo con cosas en marcha. Con foco, `recorre-canto` y los spinners corren en el compositor (WAAPI en escalones,
+ * src/barra/latido-compositor.ts, 60 pasos/s), así que el hilo principal casi no comitea (sólo el reloj de 1 Hz) ni dispara
+ * layout ni recalcs de estilo en cada cuadro. Sin foco esas animaciones están en pausa y las adelanta el latido (15 pasos/s, un
+ * cuadro cada uno): corriendo, la ventana dibuja en cada vblank aunque no cambie nada (`dibujos`, #2440). Un regreso al timer de 24-60 pasos, a `--recorrido-canto`,
  * a girar un `<path>` SVG o a animar un ícono `display: none` rompe estos techos al instante.
  */
 const TECHOS = {
-  "sin foco": { cuadros: 8, script: 15, layout: 6, estilo: 20, fpsMin: 20, fpsMax: 36 },
+  "sin foco": { cuadros: 22, dibujos: 24, script: 15, layout: 6, estilo: 40, fpsMin: 11, fpsMax: 18 },
   "con foco": { cuadros: 8, script: 15, layout: 6, estilo: 20, fpsMin: 55, fpsMax: 65 },
 };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -190,7 +191,8 @@ try {
       .getAnimations()
       .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity && a.id !== "latido-compositor")
       .map((a) => a.animationName ?? a.id ?? "?"),
-    compositor: document.getAnimations().filter((a) => a.playState === "running" && a.id === "latido-compositor").length,
+    // Sin foco están en pausa: las adelanta el latido.
+    compositor: document.getAnimations().filter((a) => a.id === "latido-compositor").length,
   }));
   if (process.env.FOTO) writeFileSync(process.env.FOTO, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   await cdp("Performance.enable", { timeDomain: "timeTicks" });
@@ -203,7 +205,7 @@ try {
   ok(escena.fondo, "la pastilla de tareas de fondo con su ícono que gira");
   ok(escena.corren > 0, `${escena.corren} filas de la barra con algo corriendo`);
   ok(escena.infinitas.length === 0, `ninguna animación CSS infinita colada: ${JSON.stringify(escena.infinitas)}`);
-  ok(escena.compositor > 0, `${escena.compositor} piezas en marcha en el compositor (latido-compositor)`);
+  ok(escena.compositor > 0, `${escena.compositor} piezas en marcha (latido-compositor)`);
   /** Mide los cuadros reales por segundo a los que cambian `recorre-canto` y el spinner `Girando`. */
   const medirFps = () =>
     en(async () => {
@@ -247,12 +249,21 @@ try {
     r.canto_fps = fps.canto_fps;
     r.gira_fps = fps.gira_fps;
     r.rafs_s = fps.rafs_s;
+    // Todas en la misma fase y en la del reloj del documento, también al cambiar el foco: ninguna quedó congelada ni salta.
+    const fase = await en(() => {
+      const l = document.getAnimations().filter((a) => a.id === "latido-compositor");
+      const ts = l.map((a) => Number(a.currentTime));
+      return { corren: l.filter((a) => a.playState === "running").length, piezas: l.length, entre: Math.max(...ts) - Math.min(...ts), atraso: Math.abs(document.timeline.currentTime - ts[0]) };
+    });
     console.log(process.env.JSON ? JSON.stringify(r) : `${modo}: ${JSON.stringify(r)}`);
     if (process.env.TECHOS === "0") continue;
     const t = TECHOS[modo];
     // En un runner lento del CI `rAF` puede bajar de 60 Hz: el piso se ajusta si rAF cae por debajo de 58 Hz.
     const pisoFps = modo === "con foco" && fps.rafs_s < 58 ? Math.floor(fps.rafs_s * 0.88) : t.fpsMin;
     ok(r.foco === (modo === "con foco"), `${modo}: document.hasFocus() da ${r.foco}`);
+    ok(fase.corren === (modo === "con foco" ? fase.piezas : 0), `${modo}: ${fase.corren} de ${fase.piezas} animaciones corriendo solas`);
+    ok(fase.entre < 1 && fase.atraso < 250, `${modo}: las piezas van en fase (${fase.entre.toFixed(1)} ms entre sí, a ${fase.atraso.toFixed(0)} ms del reloj)`);
+    if (t.dibujos) ok(r.dibujos_s <= t.dibujos, `${modo}: ${r.dibujos_s} dibujos/s (techo ${t.dibujos}; con una animación corriendo, 60)`);
     ok(r.cuadros_s <= t.cuadros, `${modo}: ${r.cuadros_s} cuadros/s del hilo principal (techo ${t.cuadros}; antes 25-60)`);
     ok(r.script_ms_s <= t.script, `${modo}: ${r.script_ms_s} ms de script por segundo (techo ${t.script})`);
     ok(r.layout_s <= t.layout, `${modo}: ${r.layout_s} layouts/s (techo ${t.layout}; SVG <path> daba 60)`);
@@ -269,7 +280,7 @@ try {
         for (const n of [...document.getElementsByClassName(c)]) n.classList.remove(c);
       }
     });
-    const solto = await hasta(() => document.getAnimations().filter((a) => a.playState === "running" && a.id === "latido-compositor").length === 0, 3);
+    const solto = await hasta(() => document.getAnimations().filter((a) => a.id === "latido-compositor").length === 0, 3);
     ok(solto, "sin piezas animadas, el compositor suelta todas las animaciones (0 activas)");
   }
 } catch (e) {
