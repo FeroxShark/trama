@@ -43,7 +43,7 @@ import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type Varian
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
-import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
+import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
 export type ReporteArmado = { ok: true; carpeta: string; url: string } | { ok: false; error: string };
@@ -2745,7 +2745,7 @@ const fija: Fuente = {
   },
   // Muestras: toda ruta existe menos las que dicen "falta" (para ver el "Imagen no disponible").
   async imagenLocal(ruta) {
-    return /falta/i.test(ruta) ? null : { tipo: "image/png", datos: IMAGEN_MUESTRA };
+    return /falta/i.test(ruta) ? null : (fotoFija(ruta) ?? { tipo: "image/png", datos: IMAGEN_MUESTRA });
   },
   // Muestras: la salida de la primera tarea de fondo ya trae renglones; la segunda todavía no escribió nada (variante `fondo`).
   async tareaSalida(ruta) {
@@ -2757,6 +2757,8 @@ const fija: Fuente = {
     const { tipo, mime } = tipoDeArchivo(ruta);
     if (tipo === "imagen") {
       if (typeof document !== "undefined") {
+        const f = fotoFija(ruta);
+        if (f) return { tipo, mime: f.tipo, datos: f.datos };
         const recorte = /recorte/i.test(ruta);
         const alta = MODO.captura === "visor-imagen-alta" && !recorte;
         const img = alta ? imagenFija(800, 3000, 210) : imagenFija(recorte ? 640 : 900, recorte ? 480 : 600, recorte ? 35 : 210);

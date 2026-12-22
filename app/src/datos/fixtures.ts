@@ -1744,6 +1744,12 @@ export const USO_SIN_CUPO: Uso = {
  * Una "captura de pantalla" inventada para la captura `lider-imagenes` (B26): se
  * dibuja en un canvas (sólo en el renderer; nada de archivos ni datos reales).
  */
+/** La imagen inventada de una pregunta con fotos: su medida y su tono van en el nombre (`/muestra/fotos/960x600-210.png`). */
+export function fotoFija(ruta: string): { tipo: string; datos: string } | null {
+  const m = /\/fotos\/(\d+)x(\d+)-(\d+)\.png$/.exec(ruta);
+  return m ? imagenFija(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+}
+
 export function imagenFija(ancho: number, alto: number, tono: number): { tipo: string; datos: string } {
   const c = document.createElement("canvas");
   c.width = ancho;

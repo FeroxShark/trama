@@ -246,9 +246,30 @@ export function conDejados(crudo: unknown, ahora: number, variante: string | und
     ? { ...base, id: 9003, clave: "probar:atlas:linux", tipo: "prueba", titulo: "Probar atlas (Linux)", titulo_simple: "Probar atlas (Linux)", prueba: `1. [ ] ${textoCelu}`, renglones: [{ texto: textoCelu, hecho: false, clave: "pa:7:p1", creado: iso(6) }] }
     : { ...base, id: 9003, clave: "pa:7:p1", tipo: "prueba", titulo: "Probar: abrir la barra a 360 px", titulo_simple: "Probar: abrir la barra a 360 px", prueba: "Abrir la barra a 360 px" };
   const muchas = variante === "muchas" ? [3, 4, 5].map((n) => ({ ...base, id: 9003 + n, clave: `pa:7:${n}`, tipo: "pregunta", titulo: `Pregunta ${n} del worker`, titulo_simple: `¿Ajusto el paso ${n} como quedó en la captura?` })) : [];
+  if (variante?.startsWith("foto")) return { ...t, vista: { ...t.vista, columnas: { ...t.vista.columnas, "espera-dueno": [preguntaConFotos({ ...base, clave: "" }, variante)] } } };
   const cerrada = variante === "cerrada";
   const respondida = variante === "respondida" ? { texto: "Esperar a probarla", opcion: "b", opcion_texto: "Esperar a probarla", fecha: iso(1) } : null;
   const abiertos = cerrada ? [] : [{ ...propio, respuesta: respondida }, decision, prueba, ...muchas];
   const hechos = cerrada ? [{ ...propio, columna: "hecho", cerrado: iso(2) }, { ...decision, columna: "hecho", cerrado: iso(3) }, { ...prueba, columna: "hecho", cerrado: iso(3) }] : [];
   return { ...t, vista: { ...t.vista, columnas: { ...t.vista.columnas, "espera-dueno": [...abiertos, ...t.vista.columnas["espera-dueno"]] } }, hecho: [...hechos, ...t.hecho] };
+}
+
+/** Una pregunta con fotos inventadas: `fotos` (tres acostadas), `fotos-paradas`, `foto-unica`, `foto-falta` (la segunda no está) y `foto-sin` (la misma, sin fotos). */
+export function preguntaConFotos(base: object, variante: string): Record<string, unknown> {
+  const [ancho, alto] = variante === "fotos-paradas" ? [412, 915] : [960, 600];
+  const foto = (tono: number, falta = false) => ({ imagen: { ruta: `/muestra/fotos/${falta ? "falta-" : ""}${ancho}x${alto}-${tono}.png`, ancho, alto } });
+  const una = variante === "foto-unica";
+  const cada = (tono: number, k: number) => (una || variante === "foto-sin" ? {} : foto(tono, variante === "foto-falta" && k === 1));
+  return {
+    ...base,
+    id: 9001,
+    origen: "jefe",
+    tipo: "pregunta",
+    titulo: "¿Qué portada va para el atlas?",
+    titulo_simple: "¿Qué portada va para el atlas?",
+    contexto: "Cambia lo primero que se ve al abrirlo. Las tres usan los mismos datos.",
+    opciones: ["La azul, con el índice a la izquierda", "La naranja", "La verde"].map((texto, k) => ({ id: "abc"[k], texto, ...cada([210, 25, 140][k]!, k) })),
+    por_defecto: "a",
+    ...(una ? foto(210) : {}),
+  };
 }

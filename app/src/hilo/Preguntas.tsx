@@ -23,6 +23,7 @@ import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, ponerPedidosAlDia, type Pedido } from "./vivo";
@@ -352,6 +353,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     return () => ro.disconnect();
   }, [contexto, ctxAbierto, t.clave]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
+  const conFotos = t.opciones.some((o) => o.foto);
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
   const guardada = !!otro && escrito.trim() === otro;
@@ -425,31 +427,33 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
             ) : null}
           </div>
         ) : null}
+        <FotoDePregunta foto={t.foto} />
         {t.opciones.length ? (
-          <div className="tp-opciones">
-            <div className="tp-ops" data-detalladas={hayDetalle || undefined} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
+          <div className={conFotos ? "tp-opciones fp-grupo" : "tp-opciones"}>
+            <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...grupoConFotos(t.opciones)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
               {t.opciones.map((o, k) => {
                 const si = elegidas.includes(o.id);
                 return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    className="capsula tp-op"
-                    data-alto="boton"
-                    data-sugerida={o.sugerida ? "" : undefined}
-                    aria-pressed={si}
-                    tabIndex={k === activo ? 0 : -1}
-                    disabled={ocupada}
-                    onFocus={() => setActivo(k)}
-                    onClick={() => alElegir(o)}
-                  >
-                    <span className="tp-op-nombre">
-                      {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
-                      <span>{o.etiqueta}</span>
-                      {o.sugerida ? <span className="tp-sug">{tr("pregunta.sugerida")}</span> : null}
-                    </span>
-                    {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
-                  </button>
+                  <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.etiqueta}>
+                    <button
+                      type="button"
+                      className="capsula tp-op"
+                      data-alto="boton"
+                      data-sugerida={o.sugerida ? "" : undefined}
+                      aria-pressed={si}
+                      tabIndex={k === activo ? 0 : -1}
+                      disabled={ocupada}
+                      onFocus={() => setActivo(k)}
+                      onClick={() => alElegir(o)}
+                    >
+                      <span className="tp-op-nombre">
+                        {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
+                        <span>{o.etiqueta}</span>
+                        {o.sugerida ? <span className="tp-sug">{tr("pregunta.sugerida")}</span> : null}
+                      </span>
+                      {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
+                    </button>
+                  </OpcionConFoto>
                 );
               })}
             </div>

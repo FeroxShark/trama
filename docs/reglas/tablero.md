@@ -74,6 +74,18 @@ Igual (mismo texto salvo mayúsculas, tildes y signos; las versiones cuentan) = 
 `--igual-va` lo anota sin mirar. Un item con `--clave` nueva, uno con `--opcion` y una pregunta a `espera-dueno` nunca se funden con una idea igual: entran y avisan. Lo cubre `tests/tablero-repetidas.test.ts`.
 - **Lo que corre solo no crea ideas (`esIdeaAutomatica`):** los orígenes `nightloop-ausente`, `modelo-local`, `hook`, `doctor`, `reparto` y `repos-empujar`, y las claves `nlausente:`, `hook:`, `doctor:` y `pa:`, no pueden crear en `ideas`; las `nlausente:idea-…` tampoco en la bandeja. Sale con código 0, sin id y con el motivo por stderr, para que el que llama no lo tome como falla. Un líder o un worker con `tablero agregar` sigue igual.
 
+## Fotos en una pregunta
+
+- **Quién las pone:** `tablero agregar|editar --imagen <ruta>` (una para toda la pregunta) y `--opcion-imagen <letra>=<ruta>` (una por opción, repetible); un worker, con `IMAGEN: <ruta>` debajo de su `PREGUNTA` o de
+una `OPCION` (`cli/pa/decision-bloque.ts`, `argsFotos` de `cli/pa/ganchos.ts`, y el par de bash en `motor/bin/pa`). En el bloque de un worker una foto que no sirve se saltea y queda en el log: la pregunta sale igual.
+- **Qué se guarda:** una copia en `$TABLERO_DIR/imagenes/` (fuera del git del tablero) y en el item `imagen: {ruta: <sólo el nombre>, ancho, alto}`; `--json` y `vista.json` dan la ruta entera. Se rechaza con el motivo lo que
+no existe, tiene `..`, es un enlace, no es una imagen o pesa más de 20 MB. Un PNG se achica a 1600 px de lado; JPG, WebP, GIF y BMP se copian tal cual y no pueden pasar de 3 MB. Cerrar no la borra: la borran `tablero archivar`
+y `editar` cuando la reemplaza. La lógica está dos veces, con el mismo resultado: `app/electron/cli/tablero-fotos.ts` y `motor/bin/tablero`.
+- **Cómo se ve (`app/src/hilo/FotosPregunta.tsx`, `fotos-forma.ts`, `fotos-pregunta.css`):** lo usan la tarjeta del chat (`Preguntas.tsx`) y el panel (`TableroNuevo.tsx`). La foto y la respuesta son dos botones: tocar la foto
+abre `VerArchivo` y no elige. El marco reserva el lugar con la medida del item (el mismo para todo el grupo), así nada salta al cargar. Lado a lado sólo si entran todas (container query); si no, apiladas. Los bytes van por
+`imagen:leer`, sin canal nuevo. Sin fotos no se agrega ningún elemento: la tarjeta queda igual.
+- **Capturas:** `lider-tablero-dejado` y `tablero-nuevo-proyecto` con `HILOS_VARIANTE=fotos|fotos-paradas|foto-unica|foto-falta|foto-sin`. Lo cubre `tests/tablero-fotos.test.ts`.
+
 ## Preguntas en el celular
 
 - **Panel del Dell** (`motor/bin/tablero` y `app/electron/cli/tablero.ts`): sólo se mandan preguntas en `espera-dueno` con opciones y sin respuesta ni marca `panel: enviado`.

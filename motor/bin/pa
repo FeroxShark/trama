@@ -415,8 +415,8 @@ PREGUNTA: la pregunta en una línea, con palabras simples (sin ids, rutas ni jer
 CONTEXTO: una o dos líneas que alcancen para decidir
 OPCION: una opción corta (de 2 a 4 líneas OPCION:)
 DEFECTO: el número de la opción que elegirías vos (1 a 4)
-IMAGEN: (opcional) la ruta de una foto, debajo de la PREGUNTA (vale para toda) o de cada OPCION. Si hay
-que elegir algo que se ve, cada opción lleva su foto: quien contesta la ve en la tarjeta.
+IMAGEN: (opcional) la ruta de una foto, debajo de la PREGUNTA o de una OPCION. Si se elige algo que
+se ve, cada opción lleva la suya.
 Si el bloque no respeta el formato se ignora entero y queda sólo la DECISION: por eso la DECISION en
 prosa tiene que seguir diciendo todo. PROBAR sólo si probarlo exige algo que vos no tenés: el hardware
 o la cuenta de @DUENO@, otra persona, o su juicio sobre un cambio visual GRANDE. Como máximo UNA línea
