@@ -12,8 +12,8 @@ import { vivo } from "../electron/cli/base/proc.ts";
 const raiz = path.resolve(import.meta.dirname, "..");
 
 /** Corre el runner sobre scripts/fixtures/<carpeta>. `fin` da el código y la salida al terminar. */
-function runner(carpeta: string, env: Record<string, string>) {
-  const hijo = spawn(process.execPath, [path.join(raiz, "scripts", "test.mjs")], {
+function runner(carpeta: string, env: Record<string, string>, args: string[] = []) {
+  const hijo = spawn(process.execPath, [path.join(raiz, "scripts", "test.mjs"), ...args], {
     cwd: raiz,
     env: (() => { const e = { ...process.env, TRAMA_TEST_DIR: path.join(raiz, "scripts", "fixtures", carpeta), ...env }; delete e.TRAMA_TEST_SOLO; return e; })(),
     stdio: ["ignore", "pipe", "pipe"],
@@ -46,16 +46,16 @@ test("un archivo que se cuelga se corta a su tope y no deja vivo ni uno de sus p
 
 test("el tope mira si siguen terminando casos: uno que avanza pasa aunque tarde más, y un caso colgado después de otros se corta igual", { timeout: 60_000 }, async () => {
   // 6 casos de 0,8 s: 4,8 s en total contra un tope de 3 s.
-  const bien = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3" }).fin;
+  const bien = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3" }, ["--paridad"]).fin;
   assert.equal(bien.codigo, 0, bien.salida);
   assert.match(bien.salida, /# pass 6/);
-  const mal = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3", TRAMA_TEST_CUELGA: "1" }).fin;
+  const mal = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3", TRAMA_TEST_CUELGA: "1" }, ["--paridad"]).fin;
   assert.equal(mal.codigo, 124, mal.salida);
   assert.match(mal.salida, /sin terminar un caso en 3 s; se cortó \(lo último que informó: caso [56] /);
 });
 
 test("un archivo que avanza sin fin se corta en el techo", { timeout: 60_000 }, async () => {
-  const r = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_TECHO_S: "3" }).fin;
+  const r = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_TECHO_S: "3" }, ["--paridad"]).fin;
   assert.equal(r.codigo, 124, r.salida);
   assert.match(r.salida, /sigue tras 3 s, el techo por archivo; se cortó/);
 });

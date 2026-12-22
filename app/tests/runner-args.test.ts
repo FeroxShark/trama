@@ -58,7 +58,7 @@ test("un archivo de otra carpeta no se toma por homónimo", () => {
 test("un archivo cortado por su tope hace salir al runner con 124", () => {
   const r = runner([], { TRAMA_TEST_DIR: path.join(raiz, "scripts", "fixtures", "cuelga"), TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_PIDS: path.join(mkdtempSync(path.join(os.tmpdir(), "trama-args-")), "pids.json") });
   assert.equal(r.codigo, 124);
-  assert.match(r.salida, /cuelga\.test\.ts: sin terminar tras 2 s/);
+  assert.match(r.salida, /cuelga\.test\.ts: sin terminar un caso en 2 s/);
 });
 
 test("limpia TRAMA_WORKERS_REMOTOS, HILOS_CLAUDE y HILOS_AISLAR_PERMITE, y sólo pasa HILOS_CLAUDE a las pruebas de cadena real de Privado", (t) => {

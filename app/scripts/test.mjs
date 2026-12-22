@@ -78,6 +78,7 @@ for (const k of Object.keys(env)) {
   // TRAMA_LIDER_AGY: lo pone agy-puente.ts en líderes Gemini y fuerza `--async` en `pa`; si se filtra, rompe los tests de `pa`.
   if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === "TRAMA_WORKERS_REMOTOS" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
 }
+env.TRAMA_TEST_CEDER = paridad ? "1" : "0"; // los casos sincrónicos de la paridad informan a medida que terminan (aislar-pruebas.mjs)
 env.PA_SIN_SLICE = "1"; // los workers falsos de las pruebas no van a trama-workers.slice de la sesión real (prioridad.ts)
 env.HILOS_NOMBRES_MODELO = "0"; // ninguna prueba le pide a un modelo el nombre de un chat (nombre-modelo.ts)
 env.TRAMA_GO_SIN_RED = "1"; // las pruebas no leen opencode.ai/go (los topes de Go salen del caché de cada prueba o del respaldo)
