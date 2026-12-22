@@ -16,7 +16,9 @@ import {
   type Modelos, type Politica,
 } from "./modelos.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../codex-modelos.ts";
-import type { Opciones } from "./opciones.ts";
+import { topeDeTurnos, type Opciones } from "./opciones.ts";
+import { deducirTipo, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
+import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
@@ -342,6 +344,25 @@ function noVan(l: Llamada, pa: Pa, nombre: string, motor: string, conLeer = fals
 }
 
 /**
+ * Un worker nuevo lleva `--tipo`: de él salen el modelo, el tope de turnos y lo que se mide. Si falta, se deduce de la tarea y se dice; si no se
+ * puede, es un error de uso (2) con la lista. Lo que retoma otra corrida hereda el suyo, y un encargo de otra máquina no tiene a quién
+ * preguntarle: va como antes (codigo-acotado).
+ */
+export function exigirTipo(l: Llamada, pa: Pa, tarea = l.tarea): void {
+  if (l.tipo || !tarea.trim() || pa.env.PA_ASYNC || l.seguir || l.seguirCon || l.retomaDe || l.actualizar) return;
+  const d = deducirTipo(tarea, l.leer) ?? (pa.env[ENV_JEFE_MAQUINA] ? { tipo: "codigo-acotado", porque: "no se pudo deducir y el pedido viene de otra máquina" } : null);
+  if (!d)
+    corta(
+      pa,
+      2,
+      `pa: falta --tipo y de la tarea no se deduce. Agregá uno:\n${TIPOS_EXPLICADOS.map(([t, q]) => `    --tipo ${t.padEnd(15)} ${q}`).join("\n")}`,
+    );
+  l.tipo = d!.tipo;
+  if (!l.maxTurnsDado) l.maxTurns = String(topeDeTurnos(l.tipo, l.plan, l.leer, Boolean(l.indivisible)));
+  pa.io.err(`pa: sin --tipo: lo tomo como ${l.tipo} (${d!.porque}). Si no es eso: --tipo ${TIPOS_EXPLICADOS.map(([t]) => t).filter((t) => t !== l.tipo).join("|")}.\n`);
+}
+
+/**
  * La política entera, en el orden del bash. Deja todo en la llamada (modelo, effort, motor, cuenta…) o corta con `Salida` (2, 3,
  * 75, 95, 96 o 98) después de explicar por stderr.
  */
@@ -392,6 +413,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       io.err(`pa: rúbrica (${r.norm}) → fila ${r.fila}: ${l.modelo}${conEffort()}.\n`);
     } else io.err(`pa: rúbrica (${r.norm}) → fila ${r.fila} daba ${r.modelo}${r.effort ? ` ${r.effort}` : ""}; vale tu -m ${l.modelo}.\n`);
   }
+
+  if (l.lanza) exigirTipo(l, pa);
 
   // Sin -m, si reparto está en auto, reparto elige modelo y effort según calidad y cupo libre. Con --seguir se conserva el modelo
   // de la corrida que se retoma. Si reparto falla o vence el tope, cae a modelos.json o al default.

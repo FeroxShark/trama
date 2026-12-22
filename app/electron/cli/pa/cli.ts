@@ -23,7 +23,8 @@ import { Modelos } from "./modelos.ts";
 import { correrLista, escanear, legible, opcionesIniciales, parsearOpciones } from "./opciones.ts";
 import { correrObjetivo, type DepsObjetivo } from "./objetivo.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
-import { aplicarPolitica, leerCampo, llamadaDe, modeloFlojo, slugDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
+import { archivosDe, MAX_ARCHIVOS_PEDAZO, variasPartes } from "./tipo-tarea.ts";
+import { aplicarPolitica, exigirTipo, leerCampo, llamadaDe, modeloFlojo, slugDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
 import { entornoPrivado, esRutaPrivada, MENSAJE_PRIVADO } from "./privado.ts";
 import { cuentasProceso, repartoProceso, type Cuentas, type Reparto } from "./programas.ts";
 import { cmdRubrica } from "./rubrica.ts";
@@ -159,8 +160,6 @@ export function avisarBrief(io: Io, tarea: string): void {
 
 /** Los tipos que el tope de turnos corta en 50 (ver `topeDeTurnos`): ahí un pedido grande se parte. */
 export const TIPOS_GRANDES = ["frontend", "codigo-multi", "diseno"];
-/** Más de esto en `Archivos:` ya no es un pedazo (la skill trama-orquestar: hasta 3 archivos escritos). */
-export const MAX_ARCHIVOS_PEDAZO = 3;
 
 /**
  * ¿Pinta grande el pedido de un tipo grande? Devuelve el motivo, o "" si no (o si va con `--indivisible`).
@@ -182,17 +181,28 @@ export function pintaGrande(tarea: string, tipo: string, indivisible = ""): stri
     const nt = secciones.find((m) => /^no\s+tocar$/i.test(m[1]!));
     if (nt) texto = tarea.slice(0, nt.index!);
   }
-  const rutas = new Set(texto.match(/[\w@.~-]+(?:\/[\w@.~-]+)*\.[A-Za-z][A-Za-z0-9]{0,4}\b/gu) ?? []);
-  return rutas.size > MAX_ARCHIVOS_PEDAZO ? `nombra ${rutas.size} archivos` : "";
+  const rutas = archivosDe(texto);
+  return rutas.length > MAX_ARCHIVOS_PEDAZO ? `nombra ${rutas.length} archivos` : "";
 }
 
-/** `pintaGrande` por stderr, sin bloquear. */
+/**
+ * El pedido que son varias partes, por stderr y sin bloquear: con cualquier tipo (cambiar el tipo no lo hace más chico), con los pedazos que se ven.
+ * Con `--indivisible` no dice nada: ya lo decidió quien lanza.
+ */
 export function avisarTamano(io: Io, tarea: string, tipo: string, indivisible = ""): void {
-  const m = pintaGrande(tarea, tipo, indivisible);
-  if (!m) return;
-  io.err(
-    `pa: aviso: el pedido ${m} y el tipo ${tipo} corta a los 50 turnos: partilo en pedazos (un objetivo, hasta ${MAX_ARCHIVOS_PEDAZO} archivos escritos, archivos disjuntos entre workers vivos) o, si no se puede, lanzá con --indivisible "<motivo>". No bloqueo.\n`,
-  );
+  if (indivisible.trim()) return;
+  const m = pintaGrande(tarea, tipo);
+  const v = variasPartes(tarea);
+  if (!m && !v) return;
+  const lista = v ? `\n    Pedazos posibles:\n${v.pedazos.slice(0, 8).map((x, i) => `    ${i + 1}. ${x}\n`).join("")}${v.pedazos.length > 8 ? `    … y ${v.pedazos.length - 8} más\n` : ""}` : "\n";
+  if (m)
+    io.err(
+      `pa: aviso: el pedido ${m} y el tipo ${tipo} corta a los 50 turnos: partilo en pedazos (un objetivo, hasta ${MAX_ARCHIVOS_PEDAZO} archivos escritos, archivos disjuntos entre workers vivos) o, si no se puede, lanzá con --indivisible "<motivo>". No bloqueo.${lista}`,
+    );
+  else
+    io.err(
+      `pa: aviso: el pedido ${v!.porque}: parecen varias tareas juntas, y así salen bien menos seguido que de a una. Lanzá un worker por pedazo o, si es una sola cosa, decilo con --indivisible "<motivo>". No bloqueo.${lista}`,
+    );
 }
 
 /** El perfil de reparto de modelos.json (`perfil`), o "" sin archivo válido. Sin avisos: los da quien carga el archivo de verdad. */
@@ -482,6 +492,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   const l = llamadaDe(o);
   l.fbResto = fbResto;
   // Modo Objetivo: un bucle de intentos (cada uno es un `pa` entero) con su verificador; no pasa por la política de este proceso.
+  if (l.objetivo) exigirTipo(l, pa, `${l.objetivo}\n${l.tarea}`);
   if (l.objetivo) return correrObjetivo(l, pa, fijarProyecto(pa, rutaOSalir()), { relanzar: deps.relanzar, reparto, ...deps.objetivo });
   const motores = (typeof deps.motores === "function" ? deps.motores(pa) : deps.motores) ?? {};
   const sinMotor = (que: string) => async () => {

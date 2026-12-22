@@ -296,6 +296,7 @@ const casosParar: Caso[] = [
   pa("parar: sin id", { args: ["--parar"], rc: 2 }),
   pa("parar: id que no existe", { args: ["--parar", T1], rc: 1 }),
   pa("parar: en cola", {
+    divergenciaEstado: "sólo el TS: quién la bajó queda en <id>.muerte, .log y .err (cli/pa/muerte.ts)",
     preparar: (c) => {
       escribir(en(c, `${T1}.pid`), String(vivo()));
       escribir(en(c, `${T1}.log`), "");
