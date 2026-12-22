@@ -301,6 +301,14 @@ export const aLaVista = (que, env) => {
   return path.isAbsolute(que) && dentro(que, casa) ? `~${que.slice(casa.length)}` : que;
 };
 
+/**
+ * En `bypassPermissions`, Claude Code no pregunta nada sobre sus rutas protegidas (`.claude`, `.git`, `.bashrc`…): se come el `ask` de un hook y
+ * corre (probado con 2.1.354). Ante la duda, cualquier nombre con punto que no sea de otro programa cuenta como una.
+ */
+const DE_OTRO = /[\\/](?:\.codex|\.gemini|opencode|trama)[\\/]/;
+const PROTEGE_CLAUDE = /(?<![\w.*)\]}])\.(?!codex\b|gemini\b|config[\\/](?:trama|opencode)\b|local[\\/])[a-z]|bunfig|lefthook|wrapper\.properties|pyrightconfig|remote-settings|CLAUDE_CONFIG_DIR/i;
+const noPreguntaria = (que, entrada) => (path.isAbsolute(que) && !DE_OTRO.test(que)) || PROTEGE_CLAUDE.test(entrada.command ?? "");
+
 /** ¿Puede ser el señuelo lo que pide un Read o un Grep? Mirarlo acá evita cargar todas las reglas en cada lectura. */
 function quizasSenuelo(entrada, cwd, env) {
   let lista;
@@ -334,7 +342,9 @@ export async function paraLider(doc, env = process.env) {
       return decir("deny", mensaje("claude", "senuelo"));
     }
     const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
-    return que ? decir("ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider")) : "";
+    if (!que) return "";
+    const frena = doc.permission_mode === "bypassPermissions" && noPreguntaria(que, entrada);
+    return decir(frena ? "deny" : "ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, frena ? "mensajeSinPreguntar" : "mensajeLider"));
   } catch (e) {
     // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.
     return decir("ask", `Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`);

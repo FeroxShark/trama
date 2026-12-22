@@ -174,8 +174,28 @@ test("Trama nunca contesta sola lo que pregunta esta guardia, ni en bypass ni en
   } finally {
     rmSync(solo, { recursive: true, force: true });
   }
+  // En una ruta que Claude Code protege, el motivo es el suyo y el del hook viene aparte (2.1.354, en default, acceptEdits y plan).
+  const [e] = parsearLinea(JSON.stringify({ type: "control_request", request_id: "a", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "touch x" }, decision_reason: "Claude requested permissions to write to x", decision_reason_type: "safetyCheck", hook_asked: true, hook_ask_reason: "Esto cambia x: es parte de los ajustes que limitan al agente." } })) as [{ razon?: string; motivo?: string }];
+  assert.match(e.motivo ?? "", /^Esto cambia x/);
+  assert.equal(autoaprueba("plan", "Bash", "bypassPermissions", e.motivo ?? e.razon), false);
   // Otro motivo, o ninguno (Privado no lo pasa): como siempre.
   for (const razon of [undefined, "regla x"]) assert.equal(autoaprueba("bypassPermissions", "Bash", null, razon), true);
+});
+
+test("en bypass, lo que Claude Code no le preguntaría a la persona se frena; el resto se pregunta", () => {
+  const da = (tool_name: string, tool_input: object, permission_mode: string) => corre({ tool_name, tool_input, cwd: repo, permission_mode });
+  for (const [h, x] of [
+    ["Edit", { file_path: enClaude("settings.json") }], ["Bash", { command: "echo x > ~/.claude/settings.json" }], ["Bash", { command: "rm $HOME/.claude.json" }],
+    // Con otra ruta protegida en el mismo comando, tampoco pregunta.
+    ["Bash", { command: "touch ~/.codex/config.toml ~/.claude/settings.json" }], ["Bash", { command: "claude mcp add x -- y; touch .git/x" }],
+  ] as const) {
+    const r = da(h, x, "bypassPermissions");
+    assert.equal(r?.permissionDecision, "deny", JSON.stringify(x));
+    assert.match(r.permissionDecisionReason, /Pedile/);
+    for (const modo of ["default", "acceptEdits", "plan"]) assert.equal(da(h, x, modo)?.permissionDecision, "ask", `${modo}: ${JSON.stringify(x)}`);
+  }
+  for (const command of ["touch ~/.codex/config.toml", "claude mcp add x -- y"]) assert.equal(da("Bash", { command }, "bypassPermissions")?.permissionDecision, "ask", command);
+  assert.equal(da("Bash", { command: "cat ~/.claude/settings.json" }, "bypassPermissions"), null);
 });
 
 test("un líder no suma un proceso por herramienta: lo de la terminal y las lecturas lo mira destructive-guard, que ya corría", () => {

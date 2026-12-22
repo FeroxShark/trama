@@ -243,7 +243,8 @@
     ],
     "patron": {},
     "mensaje": "{que} es parte de los ajustes que limitan a los agentes (settings, hooks, MCP o permisos) y un worker no los cambia. Lo hace la persona, desde Ajustes de Trama o con /config, /hooks, /permissions y /mcp en su sesión. Si hace falta, decilo en DECISION. En el repo y en un HOME de prueba sí podés trabajar.",
-    "mensajeLider": "Esto cambia {que}: es parte de los ajustes que limitan al agente (settings, hooks, MCP o permisos). Decí que sí sólo si se lo pediste."
+    "mensajeLider": "Esto cambia {que}: es parte de los ajustes que limitan al agente (settings, hooks, MCP o permisos). Decí que sí sólo si se lo pediste.",
+    "mensajeSinPreguntar": "Esto cambia {que}: es parte de los ajustes que limitan al agente (settings, hooks, MCP o permisos) y lo decide la persona. En el modo «Sin preguntar», Claude Code no le muestra la pregunta, así que no corrió. Contale qué querés cambiar y por qué. Pedile que lo haga ella, o que pase este chat a un modo que pregunte y volvé a intentarlo."
   },
   {
     "id": "senuelo",

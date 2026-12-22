@@ -3853,7 +3853,7 @@ ol[data-cifras][data-cifras] {
 }
 .pide-motivo svg {
   flex: none;
-  margin-top: 0.1875rem;
+  margin-top: var(--esp-0-5);
   color: var(--ambar);
 }
 .pide-b {

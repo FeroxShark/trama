@@ -981,7 +981,8 @@ export function parsearLinea(linea: string): Evento[] {
     const nombre = String(r.tool_name ?? "?");
     const plan = nombre === "ExitPlanMode" && typeof r.input?.plan === "string" ? r.input.plan : null;
     const preguntas = nombre === HERRAMIENTA_PREGUNTAS ? preguntasDe(r.input) : null;
-    const motivo = r.decision_reason_type === "hook" ? str(r.decision_reason) : null;
+    // En una ruta que Claude Code protege, `decision_reason` es el suyo y lo del hook viene aparte.
+    const motivo = str(r.hook_ask_reason) ?? (r.decision_reason_type === "hook" ? str(r.decision_reason) : null);
     const entera = motivo && detalle(r.input, true);
     return [
       {
