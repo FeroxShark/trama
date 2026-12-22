@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { ArrowRightLeft } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
 import { Reloj } from "../barra/piezas";
-import { hora, pintorDura } from "../tiempo";
+import { aLaHora, hora, pintorDura } from "../tiempo";
 export { hora };
 import { Boton } from "../ui/componentes";
 import { EVENTO_CAMBIAR_MODELO, esAvisoSinCupoOpencode } from "./agotados";
@@ -63,7 +63,7 @@ export function textoAviso(a: AvisoVisto): { texto: string; tono: "grave" | "ojo
       const v = ventana(a.ventana);
       const h = a.hasta ? hora(a.hasta) : null;
       // El cierre ordenado por cupo (electron/cierre-chats.ts): lo avisa Trama, no el `claude`.
-      if (a.cierre) return { texto: t(h ? "aviso.cupoBajo" : "aviso.cupoBajoSinHora", { s: nombreSuscripcion(a.cierre.suscripcion), h: h ?? "" }), tono: "ojo" };
+      if (a.cierre) return { texto: t(h ? "aviso.cupoBajo" : "aviso.cupoBajoSinHora", { s: nombreSuscripcion(a.cierre.suscripcion), h: a.hasta ? aLaHora(a.hasta) : "" }), tono: "ojo" };
       if (a.rechazado)
         return { texto: h ? t("aviso.limite", { v, h }) : t("aviso.limiteSinHora", { v }), tono: "grave" };
       if (a.uso === null) return { texto: v, tono: "ojo" };

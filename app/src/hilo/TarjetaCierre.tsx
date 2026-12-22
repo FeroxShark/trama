@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
 import { hora } from "./Hace";
+import { aLaHora } from "../tiempo";
 import { SeguirCon } from "./SeguirCon";
 import { ponerRetomar, useCierre } from "./cierre-vivo";
 import { estadoCupoModelo, ubicacionDe, type EstadoCupo } from "./cupo-modelos";
@@ -61,13 +62,14 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
       ? t("cierre.bajo", { s, pct })
       : t(c?.fase === "retomado" ? "cierre.titulo.retomado" : "cierre.titulo.volvio");
   const retomarHora = c?.vuelve == null ? null : hora(c.vuelve);
+  const retomarFrase = c?.vuelve == null ? "" : aLaHora(c.vuelve);
   // Un turno que rechazó el límite: se dice qué pasa con lo que quedó sin contestar.
   const rechazado = c && (c.sinContestar || c.sinResumen);
   const sub = c?.agotado && !borrador
     ? t("cierre.sub.agotado")
     : cupo
       ? rechazado && !borrador
-        ? t(c.retomar && !c.duenoEscribio && c.vuelve !== null ? "cierre.sinContestar" : "cierre.sinContestarManual", { h: retomarHora ?? "" })
+        ? t(c.retomar && !c.duenoEscribio && c.vuelve !== null ? "cierre.sinContestar" : "cierre.sinContestarManual", { h: retomarFrase })
         : t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
       : t(rechazado ? (c.fase === "retomado" ? "cierre.sub.retomadoPendiente" : "cierre.sub.volvioPendiente") : c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
   const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;

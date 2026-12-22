@@ -272,7 +272,7 @@ for (const [nombre, corte] of Object.entries({
       assert.equal(t.ahora(), AHORA, "no se queda esperando");
       assert.equal(espera(t), null, "ni queda para que la relance Trama");
       assert.notEqual(t.lz.esperaCupo, true);
-      assert.match(t.avisos(), /no se sabe cuándo vuelve.*Claude no dijo cuándo vuelve/);
+      assert.match(t.avisos(), /no se sabe cuándo vuelve\. No sigo solo/);
     });
 }
 

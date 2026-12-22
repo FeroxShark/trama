@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cambiarIdioma } from "../src/i18n/index.ts";
-import { cuando, cuandoLargo, pintorCuando, pintorHace, pintorReinicio, pintorResta } from "../src/tiempo.ts";
+import { cuando, cuandoLargo, pintorCuando, pintorEsperaCupo, pintorHace, pintorReinicio, pintorResta } from "../src/tiempo.ts";
 
 const MIN = 60;
 const HORA = 3600;
@@ -94,6 +94,22 @@ test("hace cuánto: menos de 24 h nunca dice «ayer» (hace 6 h, hace 23 h); «a
     assert.equal(hace(6 * DIA), "hace 6 d");
     assert.match(hace(8 * DIA), /\d/, "pasada la semana es una fecha corta");
     assert.doesNotMatch(hace(8 * DIA), /hace/);
+  } finally {
+    cambiarIdioma("en");
+  }
+});
+
+test("lo que espera cupo: a qué hora sigue, con el día si es el semanal; pasada la hora no la repite", () => {
+  const a = new Date(2026, 11, 22, 6, 0).getTime() / 1000;
+  const hoy = pintorEsperaCupo(new Date(2026, 11, 22, 8, 0).getTime() / 1000);
+  const viernes = pintorEsperaCupo(new Date(2026, 11, 25, 8, 0).getTime() / 1000);
+  assert.equal(viernes(a).texto, "Waiting for quota, resumes on Fri 25 at 08:00 AM");
+  cambiarIdioma("es");
+  try {
+    assert.equal(hoy(a).texto, "Espera cupo, sigue a las 08:00");
+    assert.equal(hoy(a).en, 2 * HORA, "se repinta a la hora");
+    assert.equal(hoy(a + 2 * HORA).texto, "Volvió el cupo, sigue cuando haya lugar");
+    assert.equal(viernes(a).texto, "Espera cupo, sigue el vie 25 a las 08:00");
   } finally {
     cambiarIdioma("en");
   }

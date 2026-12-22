@@ -681,7 +681,6 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       io.err(`pa: ${quien}: espera cupo y sigue sola ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))} con ${mAnt}, en la misma rama. No la relances.\n`);
       return false;
     }
-    if (sinHora) porque = "Claude no dijo cuándo vuelve";
     if (corte.limite && !solo) porque = "«Retomar solo» está apagado en Ajustes";
     if (solo && previas >= MAX_RETOMAS) porque = `ya siguió sola ${MAX_RETOMAS} veces y se volvió a cortar`;
     const cuando = vuelve !== null && !sinHora ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";

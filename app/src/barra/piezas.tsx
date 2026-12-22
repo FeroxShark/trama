@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, type HTMLAttributes } from "react";
 import { Info } from "lucide-react";
 import type { Estado, Hilo } from "../datos/contrato";
-import { hora } from "../tiempo";
+import { pintorEsperaCupo } from "../tiempo";
 import { t, type ClaveSola } from "../i18n";
 import { suscribir, type Pintor } from "../reloj";
 import { cacheSinTtlDe } from "../../electron/cache";
@@ -69,11 +69,11 @@ const NO_TERMINO = tipo("fallo", "estado.noTermino");
 
 type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
 
-/** Lo cortó el límite de Claude y sigue solo a esa hora: en espera, con la hora; nunca «falló». */
+/** Lo cortó el límite de Claude y sigue solo a esa hora: en espera, con la hora (pasada, espera lugar); nunca «falló». */
 const esperaCupo = (vuelve: number) => ({
   tipo: "cola" as const,
   get texto() {
-    return t("estado.esperaCupo", { h: hora(vuelve) });
+    return pintorEsperaCupo(vuelve)(Date.now() / 1000).texto;
   },
 });
 
