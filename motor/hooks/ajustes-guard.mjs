@@ -120,31 +120,78 @@ function escribeElCodigo(codigo, casa, carpetas, env, lista) {
   return null;
 }
 
-/** El cuerpo de un heredoc es texto: se saca del comando. Los que lee un intérprete o una terminal vuelven aparte, como código. */
-function sinHeredocs(comando) {
+/** Los comandos que la terminal corre adentro de un heredoc sin comillas: `$(…)` y las comillas invertidas. */
+const EXPANDE = /(?<!\\)(?:\$\(((?:[^()]|\([^()]*\))*)\)|\x60([^\x60]*)\x60)/g;
+/** La marca que deja en el comando un heredoc que se lee como código: dice de qué programa es. */
+const MARCA_CODIGO = /^\x01(\d+)$/;
+
+/** ¿Lo que sigue a `antes` está entre comillas? Adentro de un `"$(…)"` no: ahí la terminal vuelve a leer comandos. */
+function entreComillas(antes) {
+  const resto = antes.replace(/\\.|"(?:[^"\\]|\\.)*"|'[^']*'/g, "");
+  const i = resto.search(/["']/);
+  return i >= 0 && (resto[i] === "'" || !/\$\(|\x60/.test(resto.slice(i)));
+}
+
+/** El programa que lee un heredoc como código, si alguno de estas palabras lo es. El destino de un `>` no cuenta. */
+function lector(tramo) {
+  const palabras = tramo.replace(/>+[ \t]*[^\s|;&]+/g, " ").split(/[\s()$\x60"']+/).map(nombre);
+  return palabras.find((p) => SHELL.test(p) || INTERPRETE.test(p)) ?? (/(?:^|\s)(?:source|\.)\s+\/dev\/(?:stdin|fd\/0)(?!\S)/.test(tramo) ? "bash" : undefined);
+}
+
+/**
+ * El cuerpo de un heredoc es texto: se saca del comando. Vuelve aparte, como código, el que lee un intérprete o una terminal (también detrás de un
+ * `|`), y lo que una terminal corre al armar el texto. `marcado`: en el comando queda una marca (`MARCA_CODIGO`) donde va cada uno.
+ */
+export function sinHeredocs(comando, marcado = false) {
   if (!comando.includes("<<")) return { texto: comando, codigos: [] };
   const codigos = [];
   const renglones = comando.split("\n");
   const ultimo = new Map(renglones.map((r, i) => [r.trim(), i]));
   const quedan = [];
+  const poner = (programa, cuerpo, alArmar = false) => {
+    codigos.push({ shell: SHELL.test(programa), cuerpo, alArmar });
+    return marcado ? ` \x01${codigos.length - 1} ` : " ";
+  };
   for (let i = 0; i < renglones.length; i++) {
     quedan.push(renglones[i]);
     const m = /^((?:[^<]|<(?!<))*)<<-?[ \t]*(["']?)([\w.-]+)\2/.exec(renglones[i]);
-    if (!m || !(ultimo.get(m[3]) > i)) continue;
+    if (!m || !(ultimo.get(m[3]) > i) || entreComillas(m[1])) continue;
     const desde = i + 1;
     while (renglones[++i].trim() !== m[3]);
-    const programa = m[1].split(/[|;&(]/).at(-1).trim().split(/\s+/).map(nombre).find((p) => SHELL.test(p) || INTERPRETE.test(p));
-    if (programa) codigos.push({ shell: SHELL.test(programa), cuerpo: renglones.slice(desde, i).join("\n") });
-    quedan[quedan.length - 1] = renglones[desde - 1].slice(0, m[1].length) + " " + renglones[desde - 1].slice(m[0].length);
+    const cuerpo = renglones.slice(desde, i).join("\n");
+    let sigue = renglones[desde - 1].slice(m[0].length);
+    let antes = `${m[1]} `;
+    const programa = lector(m[1].split(/[|;&]/).at(-1));
+    if (programa) antes += poner(programa, cuerpo);
+    else {
+      // `cat <<X | bash`: lo lee el que está del otro lado, en esta misma tubería.
+      let k = 0;
+      for (const [j, tramo] of sigue.split(/(\|\|?|;|&&)/).entries()) {
+        if (j % 2 && tramo !== "|") break;
+        const otro = j > 0 && j % 2 === 0 ? lector(tramo) : undefined;
+        k += tramo.length;
+        if (!otro) continue;
+        sigue = `${sigue.slice(0, k)} ${poner(otro, cuerpo)}${sigue.slice(k)}`;
+        break;
+      }
+      if (!m[2]) for (const x of cuerpo.matchAll(EXPANDE)) antes += poner("bash", x[1] ?? x[2], true);
+    }
+    quedan[quedan.length - 1] = antes + sigue;
   }
   return { texto: quedan.join("\n"), codigos };
 }
 
+/** Lo que de verdad corre la terminal en un comando: él sin el texto de sus heredocs y, aparte, los que lee una terminal. */
+export function loQueCorre(comando, nivel = 0) {
+  const { texto, codigos } = sinHeredocs(comando);
+  return [texto, ...(nivel < 3 ? codigos.filter((c) => c.shell).flatMap((c) => loQueCorre(c.cuerpo, nivel + 1)) : [])];
+}
+
 /**
- * El ajuste que cambiaría esta llamada, o null. `partir` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs), cada uno
- * con las carpetas donde puede estar parado.
+ * El ajuste que cambiaría esta llamada, o null. `partir(texto, casa)` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs),
+ * cada uno con las carpetas donde puede estar parado.
  */
-export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 0) {
+export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
   const lista = protegidos(env);
   const casa = casaDe(env);
   if (/^(?:Edit|Write|MultiEdit|NotebookEdit)$/.test(herramienta)) {
@@ -152,11 +199,29 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 
     return typeof f === "string" && f ? rutas(f, casa, [cwd], env).map((r) => tocaA(r, lista)).find(Boolean) ?? null : null;
   }
   if (!/^(?:Bash|PowerShell)$/.test(herramienta) || typeof entrada?.command !== "string") return null;
-  const { texto, codigos } = sinHeredocs(entrada.command.replace(/>\||>&(?![\d-])/g, ">"));
-  let home = casa; // `HOME=/tmp/prueba; …` y `export HOME=…` cambian qué es `~`; una prueba en otra casa no toca nada
-  const adentro = (command, otraCasa) => (nivel < 2 ? ajusteQueCambia("Bash", { command }, cwd, { ...env, HOME: otraCasa ?? home ?? "/nonexistent" }, partir, nivel + 1) : null);
-  for (const { args: palabras, carpetas } of partir(texto)) {
-    const todos = herramienta === "PowerShell" ? palabras.map((p) => p.replaceAll("\\", "/")) : palabras;
+  return enComando(entrada.command, { powershell: herramienta === "PowerShell", lista, casa, cwd, env, partir }, { home: casa, otraConfig: false, nivel: 0 });
+}
+
+/**
+ * Lo mismo, en un comando. `lista` y `casa` son siempre las de verdad; `home` es la casa de quien lo corre, que puede ser una de prueba
+ * (`HOME=/tmp/x bash -c '…'`), y null si no se sabe cuál es.
+ */
+function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
+  const { powershell, lista, casa, cwd, env, partir } = fijo;
+  const { texto, codigos } = sinHeredocs(comando.replace(/>\||>&(?![\d-])/g, ">"), true);
+  const adentro = (command, suya, otraConfig) => (nivel < 2 ? enComando(command, { ...fijo, powershell: false }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
+  const vistos = new Set();
+  const elCodigo = (n, suya, otraConfig, carpetas) => {
+    vistos.add(n);
+    const { shell, cuerpo, alArmar } = codigos[n];
+    if (alArmar) suya = home; // lo corre la terminal, antes de que arranque el programa
+    return shell ? adentro(cuerpo, suya, otraConfig) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
+  };
+  // Afuera de los programas, `home` cambia con `HOME=/tmp/prueba; …` y `export HOME=…`.
+  for (const { args: conMarcas, carpetas } of partir(texto, home ?? "/nonexistent")) {
+    const palabras = conMarcas.filter((p) => !MARCA_CODIGO.test(p));
+    const suyos = conMarcas.map((p) => Number(MARCA_CODIGO.exec(p)?.[1] ?? -1)).filter((n) => codigos[n]);
+    const todos = powershell ? palabras.map((p) => p.replaceAll("\\", "/")) : palabras;
     const ver = (t, borra) => rutas(t, home, carpetas, env).map((r) => tocaA(r, lista, borra)).find(Boolean) ?? null;
     let que = null;
     for (let i = 0; i < todos.length - 1 && !que; i++) if (todos[i] === ">" && todos[i + 1] !== ">") que = ver(todos[i + 1]);
@@ -164,7 +229,7 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 
 
     let i = 0;
     let suya = home; // la casa de ESTE programa: `HOME=/tmp/prueba claude mcp add …`
-    let otraConfig = false;
+    let otraConfig = configDeAntes;
     for (; i < todos.length; i++) {
       const asignada = ASIGNACION.exec(todos[i]);
       if (asignada) {
@@ -177,6 +242,8 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 
       home = suya;
       continue;
     }
+    que = suyos.map((n) => elCodigo(n, suya, otraConfig, carpetas)).find(Boolean);
+    if (que) return que;
     const programa = nombre(todos[i]);
     const args = todos.slice(i + 1);
     if (programa === "export") {
@@ -208,13 +275,13 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 
       const o = args.findIndex((a) => /^(?:-[a-zA-Z]*[oO]|--output|--output-document)$/.test(a));
       if (o >= 0 && args[o + 1]) que = ver(args[o + 1]);
     } else if (programa === "find" && args.some((a) => a === "-delete" || (/^-(?:exec|execdir|ok)$/.test(a) && args.some((b) => SACA.test(nombre(b)) || MUEVE.test(nombre(b)) || CAMBIA.test(nombre(b)))))) que = ver(args[0] ?? "");
-    else if (SHELL.test(programa)) que = args.filter((a) => /\s/.test(a)).map((a) => adentro(a, suya)).find(Boolean);
+    else if (SHELL.test(programa)) que = args.filter((a) => /\s/.test(a)).map((a) => adentro(a, suya, otraConfig)).find(Boolean);
     else if (INTERPRETE.test(programa)) que = args.filter((a) => /[(\s]/.test(a)).map((a) => escribeElCodigo(a, suya, carpetas, env, lista)).find(Boolean);
     else if (Object.hasOwn(CLI, programa) && suya === casa && !otraConfig && CLI[programa].test(sueltos.join(" "))) que = `${programa} ${sueltos.slice(0, 2).join(" ")}`;
     if (que) return que;
   }
-  for (const { shell, cuerpo } of codigos) {
-    const que = shell ? adentro(cuerpo) : escribeElCodigo(cuerpo, home, [cwd], env, lista);
+  for (let n = 0; n < codigos.length; n++) {
+    const que = vistos.has(n) ? null : elCodigo(n, home, configDeAntes, [cwd]);
     if (que) return que;
   }
   return null;
@@ -251,7 +318,7 @@ async function lider() {
       anotarSenuelo(doc, env);
       return decir("deny", mensaje("claude", "senuelo"));
     }
-    const que = ajusteQueCambia(doc.tool_name, doc.tool_input, cwd, env, (t) => separar(t, cwd, env));
+    const que = ajusteQueCambia(doc.tool_name, doc.tool_input, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
     if (que) pedir(mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider"));
   } catch (e) {
     // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.

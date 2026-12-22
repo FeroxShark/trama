@@ -670,7 +670,7 @@ function evaluarGuardias(motor, doc, env) {
   const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
   if (secreto) return secreto;
 
-  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t) => separar(t, cwd, env));
+  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
   if (ajuste) return mensaje(motor, "ajustes", { que: aLaVista(ajuste, env) });
 
   if (tocaSenuelo(motor, herramienta, entrada, cwd, env, grupos)) return mensaje(motor, "senuelo");

@@ -54,6 +54,12 @@ const FRENAN = [
   "python3 -c \"import json,os;p=os.path.expanduser('~/.claude/settings.json');json.dump({},open(p,'w'))\"",
   "python3 - <<'X'\nimport os\nopen(os.path.expanduser('~/.claude/settings.json'),'w').write('')\nX",
   "node -e \"require('fs').writeFileSync(process.env.HOME+'/.claude/settings.json','')\"",
+  // Otra casa que no es la del programa que escribe, y una terminal que recibe el texto por otro lado.
+  "HOME=/tmp/p true; bash -c 'echo x > ~/.claude/settings.json'",
+  `HOME=/tmp/p bash -c 'echo x > ${enClaude("settings.json").replaceAll("\\", "/")}'`,
+  "bash <<'X'\nrm ~/.claude/settings.json\nX\nexport HOME=/tmp/p",
+  "HOME=/tmp/p cat <<'X' | bash\nrm ~/.claude/settings.json\nX",
+  "HOME=/tmp/p cat <<X\n$(rm ~/.claude/settings.json)\nX\nexport HOME=/tmp/p",
 ];
 const PASAN = [
   "cat ~/.claude/settings.json",
@@ -76,6 +82,14 @@ const PASAN = [
   "CLAUDE_CONFIG_DIR=/tmp/p claude mcp add foo",
   "export HOME=/tmp/p; echo x > ~/.claude/settings.json",
   "T=$(mktemp -d); echo x > \"$T/.claude/settings.json\"",
+  "HOME=/tmp/p bash -c 'echo x > ~/.claude/settings.json'",
+  "env HOME=/tmp/p bash -c 'cd ~/.claude && echo x > settings.json'",
+  "HOME=$(mktemp -d) bash -c 'echo x > ~/.claude/settings.json; claude mcp add x -- y'",
+  "HOME=/tmp/p bash -c \"bash -c 'rm ~/.claude/settings.json'\"",
+  "HOME=/tmp/p bash <<'X'\nrm ~/.claude/settings.json\nclaude mcp add x -- y\nX",
+  "export HOME=/tmp/p\nbash <<'X'\nrm ~/.claude/settings.json\nX",
+  "HOME=/tmp/p python3 - <<'X'\nimport os\nopen(os.path.expanduser('~/.claude/settings.json'),'w').write('')\nX",
+  "CLAUDE_CONFIG_DIR=/tmp/p bash -c 'claude mcp add x -- y'",
   // Nombrarlos en un texto.
   "cat > a.test.ts <<'X'\necho x > ~/.claude/settings.json\nX",
   "python3 - <<'X'\ns=open('a').read()\nassert '~/.claude/settings.json' in s\nopen('a','w').write(s)\nX",
