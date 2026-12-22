@@ -11,7 +11,7 @@ const VUELVE = 1_000_000;
 
 /** `disco`: lo que sobrevive a cerrar Trama (la espera de cada corrida y qué cortes ya se tomaron). */
 function armar(o: { ahora?: number; solo?: boolean; rc?: number; disco?: { filas: Map<string, FilaEspera>; tomados: Set<string> }; cerrado?: number } = {}) {
-  const e = { ahora: o.ahora ?? VUELVE - 3600, solo: o.solo ?? true, rc: o.rc ?? 0, cerrado: o.cerrado ?? null };
+  const e = { ahora: o.ahora ?? VUELVE - 3600, solo: o.solo ?? true, rc: o.rc ?? 0, cerrado: o.cerrado ?? null, volvio: false };
   const disco = o.disco ?? { filas: new Map(), tomados: new Set<string>() };
   const relanzados: string[] = [];
   const relojes = new Map<number, { en: number; fn: () => void }>();
@@ -19,6 +19,7 @@ function armar(o: { ahora?: number; solo?: boolean; rc?: number; disco?: { filas
   const r = crearRetomarWorkers<FilaEspera>({
     ahora: () => e.ahora,
     retomarSolo: () => e.solo,
+    volvio: () => e.volvio,
     cerradoHasta: () => e.cerrado,
     tomar: (h) => !disco.tomados.has(`${h.id}:${h.espera_vez}`) && !!disco.tomados.add(`${h.id}:${h.espera_vez}`),
     relanzar: async (h) => {
@@ -206,4 +207,20 @@ test("la que la seguía murió haciendo cola: se relanza otra vez, contando una 
   assert.deepEqual(t.relanzados, ["a"], "no enseguida");
   await t.pasar(t.e.ahora + REPROBAR_S + MARGEN_S);
   assert.deepEqual(t.relanzados, ["a", "a"]);
+});
+
+test("el cupo volvió antes de la hora: lo nota al minuto y sigue, salvo que otra ventana siga cerrada", async () => {
+  const t = armar();
+  t.disco.filas.set("a", fila("a"));
+  t.mirar();
+  await t.pasar(t.e.ahora + 120);
+  assert.deepEqual(t.relanzados, []);
+  const reset = t.e.ahora;
+  t.e.volvio = true;
+  t.e.cerrado = reset + 600;
+  await t.pasar(reset + 300);
+  assert.deepEqual(t.relanzados, [], "la semanal sigue cerrada");
+  t.e.cerrado = null;
+  await t.pasar(reset + 420);
+  assert.deepEqual(t.relanzados, ["a"]);
 });

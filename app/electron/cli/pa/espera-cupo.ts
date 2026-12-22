@@ -5,6 +5,7 @@ import { closeSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import path from "node:path";
 import { escribirAtomicoSync } from "../base/archivo.ts";
 import { ajustesCierreDe } from "../../cierre-cupo.ts";
+import { leerUsoClaude, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 
 /** Cuántas veces sigue sola una corrida (con sus continuaciones) después de un corte: a la siguiente queda como fallo. */
 export const MAX_RETOMAS = 3;
@@ -19,6 +20,9 @@ export type EsperaCupo = {
   retomas: number;
   modelo: string;
   effort: string;
+  /** Epoch s del corte y la ventana que lo causó: con eso se nota si el cupo vuelve antes (cupo-volvio.ts). Sin `desde` vale sólo la hora. */
+  desde?: number;
+  ventana?: VentanaCorte | null;
   /** La corrida nueva que la va a seguir y todavía hace cola: si muere ahí, ésta se vuelve a relanzar. */
   relevo?: string;
 };
@@ -44,6 +48,11 @@ export function ponerEspera(dir: string, id: string, e: Omit<EsperaCupo, "versio
 
 export function quitarEspera(dir: string, id: string): void {
   for (const f of [archivo(dir, id), ...Array.from({ length: MAX_RETOMAS }, (_, i) => toma(dir, id, i + 1))]) rmSync(f, { force: true });
+}
+
+/** ¿Volvió antes de la hora el cupo de esa corrida? Según la última lectura que dejó Trama, posterior al corte. */
+export function volvioEspera(e: EsperaCupo | null, paState: string, cuenta: string, env: NodeJS.ProcessEnv, home?: string, ahora = Math.floor(Date.now() / 1000)): boolean {
+  return !!e?.esperando && typeof e.desde === "number" && e.vuelve > ahora && volvioAntes(leerUsoClaude(paState, cuenta, env, home), { desde: e.desde, modelo: e.modelo, ventanas: e.ventana ? [e.ventana] : [] }, ahora);
 }
 
 /** La que espera cupo y va a seguir `id`, si hay una. */

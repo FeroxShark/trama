@@ -79,7 +79,7 @@ esac
   } };
   const ok = async () => "";
   const hook = () => relanzarPorCupo(pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj, o.puerta)(lz, 1);
-  return { reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
+  return { estado: pa.state, reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
 }
 
 const CODEX = { motor: "codex", modelo: "codex:gpt-6.2-sol-high", corte: "You've hit your usage limit. Try again later." };
@@ -183,7 +183,7 @@ test("límite de 5 h de Claude con --async: espera la hora y sigue la misma corr
   const dormir = t.reloj.dormir;
   t.reloj.dormir = async (ms) => ((vista ??= espera(t)), dormir(ms));
   assert.equal(await t.hook(), true);
-  assert.deepEqual(vista, { version: 1, esperando: true, vuelve: Date.parse(VUELVE) / 1000, retomas: 1, modelo: CLAUDE.modelo, effort: "high" });
+  assert.deepEqual(vista, { version: 1, esperando: true, vuelve: Date.parse(VUELVE) / 1000, retomas: 1, modelo: CLAUDE.modelo, effort: "high", desde: AHORA / 1000, ventana: { ventana: "5h" } });
   assert.ok(t.ahora() >= Date.parse(VUELVE));
   assert.deepEqual([t.c.modelo, t.c.esfuerzo, t.c.rama], [CLAUDE.modelo, "high", RAMA]);
   assert.equal(espera(t)?.esperando, false, "ya siguió: no se vuelve a relanzar");
@@ -296,4 +296,64 @@ test("«Retomar solo» apagado mientras esperaba: al volver el cupo no sigue", a
   t.reloj.dormir = async (ms) => (writeFileSync(t.modelos, JSON.stringify({ version: 1, cierre: { retomar_solo: false } })), dormir(ms));
   assert.equal(await t.hook(), false);
   assert.match(t.avisos(), /«Retomar solo» se apagó en Ajustes/);
+});
+
+// --- El reset adelantado: la persona usa un «reset de límite» y el cupo vuelve antes de la hora. Se nota por lo que Trama deja en uso.json.
+/** Deja una lectura del uso `min` minutos después del corte. */
+const leida = (t: ReturnType<typeof armar>, min: number, h5: number, h7 = 40, donde = "uso.json") => {
+  const ts = AHORA / 1000 + min * 60;
+  mkdirSync(path.dirname(path.join(t.estado, donde)), { recursive: true });
+  writeFileSync(path.join(t.estado, donde), JSON.stringify({ version: 1, five_hour: { pct: h5, resets_at: null, ts, oficial: true }, seven_day: { pct: h7, resets_at: AHORA / 1000 + 3 * 86_400, ts, oficial: true } }));
+};
+/** Corre el hook y deja la lectura a los 20 minutos de espera. */
+const conLectura = async (t: ReturnType<typeof armar>, dejar: () => void) => {
+  const dormir = t.reloj.dormir;
+  t.reloj.dormir = async (ms) => {
+    if (t.ahora() >= AHORA + 20 * 60_000 && !existsSync(path.join(t.estado, "ya"))) (writeFileSync(path.join(t.estado, "ya"), ""), dejar());
+    return dormir(ms);
+  };
+  return t.hook();
+};
+
+test("el cupo vuelve antes (un reset): lo nota en la lectura guardada, sigue al minuto y suelta el límite anotado", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  assert.equal(await conLectura(t, () => (assert.ok(existsSync(path.join(t.estado, "limite.hasta"))), leida(t, 20, 0))), true);
+  assert.ok(t.ahora() > AHORA + 20 * 60_000 && t.ahora() <= AHORA + 23 * 60_000, new Date(t.ahora()).toISOString());
+  assert.equal(existsSync(path.join(t.estado, "limite.hasta")), false);
+  assert.equal(espera(t)?.esperando, false);
+});
+
+test("al volver antes también pide lugar: no arranca por encima del tope", async () => {
+  const noes = ["RAM: poca"];
+  let entro = 0;
+  const t = armar({ ...CLAUDE, tipo: "", async: true, puerta: { soltar: async () => {}, entrar: async () => (entro++, noes.shift() ?? "") } });
+  assert.equal(await conLectura(t, () => leida(t, 20, 0)), true);
+  assert.equal(entro, 2);
+  assert.ok(t.ahora() < Date.parse(VUELVE));
+});
+
+for (const [nombre, dejar] of Object.entries({
+  "es de antes del corte": (t) => leida(t, -5, 0),
+  "muestra menos del 20 % libre": (t) => leida(t, 20, 85),
+  "es de otra cuenta": (t) => leida(t, 20, 0, 0, "cuentas/otra/uso.json"),
+  "tiene la semana llena": (t) => leida(t, 20, 0, 100),
+} satisfies Record<string, (t: ReturnType<typeof armar>) => void>))
+  test(`una lectura que ${nombre} no adelanta nada: vale la hora original`, async () => {
+    const t = armar({ ...CLAUDE, tipo: "", async: true });
+    assert.equal(await conLectura(t, () => dejar(t)), true);
+    assert.ok(t.ahora() >= Date.parse(VUELVE));
+  });
+
+test("volvió la de 5 h pero la semanal sigue cerrada por cupo bajo: espera a ésa sin dar vueltas en el lugar", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  const semana = AHORA / 1000 + 6 * 3600;
+  let vueltas = 0;
+  const dormir = t.reloj.dormir;
+  t.reloj.dormir = async (ms) => (vueltas++, dormir(ms));
+  assert.equal(await conLectura(t, () => {
+    leida(t, 20, 0, 96);
+    writeFileSync(path.join(t.estado, "cierre-cupo.json"), JSON.stringify({ version: 1, ts: 1, retomar_solo: true, entradas: [{ proveedor: "claude", cuenta: "claude", ventana: "7d", restante: 4, umbral: 5, vuelve: semana, desde: AHORA / 1000 }] }));
+  }), true);
+  assert.ok(t.ahora() >= semana * 1000);
+  assert.ok(vueltas < 10_000);
 });

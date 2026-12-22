@@ -20,6 +20,7 @@ import { topeDeTurnos, type Opciones } from "./opciones.ts";
 import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
+import { soltarLimite } from "../../cupo-volvio.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 
@@ -633,7 +634,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       } else if (!esLocal(m)) {
         await cuentaResolver(proveedorDe(l.modelo, true), l, pa, deps);
         const hasta = leerTexto(limiteDe(pa, l.cuentaUsada));
-        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS()) {
+        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite de sesión de la suscripción`;
           patrones = ["claude-*"];
         }

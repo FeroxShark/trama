@@ -50,6 +50,7 @@ import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
 import { vigilarCola } from "./muerte.ts";
 import { Modelos } from "./modelos.ts";
+import { soltarLimite } from "../../cupo-volvio.ts";
 import { modoDePa } from "./aviso-modo.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
@@ -318,7 +319,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const limite = limiteDe(pa, l.cuentaUsada);
   if (motor === "claude" && esArch(limite)) {
     const hasta = leerTexto(limite);
-    if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS()) {
+    if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
       io.err(`pa: límite de sesión de la suscripción hasta las ${horaMinuto(Number(hasta), env.TZ)}. No lanzo.\n`);
       io.err(`pa: si creés que ya se liberó: rm ${limite}\n`);
       return 76;

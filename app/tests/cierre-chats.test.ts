@@ -24,6 +24,7 @@ function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Re
     n: 0,
     agotados: [] as string[],
     retomarSolo: opc.retomarSolo ?? false,
+    volvio: false,
   };
   const modelos = opc.modelos ?? { a: "claude-opus-5-5", b: "gemini-4-hydrogen-xhigh", c: "opencode:opencode/x" };
   const cuentas = opc.cuentas ?? {};
@@ -36,6 +37,7 @@ function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Re
     cuentaDe: (sid) => cuentas[sid],
     relevo: (sid) => `/relevos/${sid}.md`,
     retomarSolo: () => e.retomarSolo,
+    volvio: () => e.volvio,
     encolar: (sid, texto) => void e.encolados.push({ sid, texto }),
     avisar: (l) => void e.vistas.push(l),
     avisoChat: (sid, ent) => void e.avisos.push({ sid, e: ent }),
@@ -613,4 +615,34 @@ test("sin bucle: un corte semanal espera su día, y uno por crédito o por la cu
   credito.pasar(6 * 3600);
   assert.deepEqual([credito.c.de("a"), credito.e.encolados.length], [null, 0]);
   for (const x of ["OAuth token has expired", "Credit balance is too low", "Invalid API key · Please run /login"]) assert.equal(de(x, { limite: false }), null, x);
+});
+
+test("el cupo volvió antes (un reset) y Trama no lo había marcado bajo: el chat cortado lo nota en su reloj y sigue una vez", () => {
+  const { e, c, pasar } = armar({ retomarSolo: true, trabajando: [] });
+  c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  pasar(60);
+  assert.equal(c.de("a")?.fase, "cerrado");
+  e.volvio = true;
+  pasar(60);
+  assert.equal(c.de("a")?.fase, "volvio");
+  pasar(MARGEN_RETOMAR_S);
+  assert.equal(e.encolados.length, 1);
+  for (let i = 0; i < 100; i++) pasar(60);
+  assert.equal(e.encolados.length, 1);
+});
+
+test("volvió antes con «Seguir solo» apagado: la tarjeta lo dice y no manda nada; si la persona ya siguió, se va", () => {
+  const { e, c, pasar } = armar({ trabajando: ["a"] });
+  c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  e.volvio = true;
+  c.mirarVuelta();
+  assert.equal(c.de("a")?.fase, "volvio");
+  pasar(7200);
+  assert.equal(e.encolados.length, 0);
+  const otro = armar({ retomarSolo: true, trabajando: [] });
+  otro.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  otro.c.duenoEscribio("a");
+  otro.e.volvio = true;
+  otro.c.mirarVuelta();
+  assert.equal(otro.c.de("a"), null);
 });

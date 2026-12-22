@@ -15,6 +15,7 @@ import { avisarFalta, type Pa } from "./entorno.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
+import { archivoLimite, conLugar, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
 import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
 import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
@@ -201,13 +202,23 @@ export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "e
   const cola = path.join(dir, `${ts}.cola`);
   let espero = false;
   let hayLugar = false;
+  const desde = Math.floor(reloj.ahora() / 1000);
+  const deClaude = l.modelo.toLowerCase().startsWith("claude-");
   while (reloj.ahora() < hasta) {
     espero = true;
     mkdirSync(dir, { recursive: true });
     adm.reiniciarCola();
     adm.escribirCola(`${motivo}, queda en cola`);
     await reloj.dormir(Math.min(hasta - reloj.ahora(), paso || hasta - reloj.ahora()));
-    if (!l.esperaTipo || reloj.ahora() >= hasta) continue;
+    if (reloj.ahora() >= hasta) continue;
+    if (!l.esperaTipo) {
+      // La ventana de Claude puede volver antes (un reset de límite): recién con una lectura nueva que lo diga se le vuelve a preguntar a reparto.
+      if (!deClaude || !volvioAntes(leerUsoClaude(pa.state, l.cuentaUsada, pa.env, pa.home), { desde, modelo: l.modelo }, Math.floor(reloj.ahora() / 1000))) continue;
+      const tabla = await rep.tabla().catch(() => "");
+      hayLugar = !!tabla && sinCupoHasta(tabla, l.modelo) === null;
+      if (hayLugar) break;
+      continue;
+    }
     const e = (await rep.entra?.(l.modelo, { tipo: l.esperaTipo, cuenta: l.cuenta || undefined }).catch(() => null)) ?? null;
     if (!e) continue;
     if (!e.entra) {
@@ -539,15 +550,18 @@ async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, 
   return { cand, cuenta, otroMotor };
 }
 
+/** Cada cuánto mira el que espera la lectura de cupo que Trama deja en disco. */
+const MIRAR_USO_MS = 60_000;
+
 /** El lugar del tope global (`Admision`): `entrar` lo vuelve a pedir y dice "" si entró o por qué no (tope lleno, RAM, carga, un juego abierto). */
 export type Puerta = { soltar: () => Promise<void>; entrar: (modelo: string, cuenta: string) => Promise<string> };
 const SIN_PUERTA: Puerta = { soltar: async () => {}, entrar: async () => "" };
 
 /**
  * Espera en cola a que vuelva el cupo, con el puesto tomado (adentro está la rama con lo hecho) y sin lugar en el tope: no trabaja. El `.running` queda a nombre de `pa`, que
- * sigue vivo. false si bajaron la corrida mientras esperaba.
+ * sigue vivo. `volvio`: ¿una lectura dice que el cupo volvió antes? (se mira cada `MIRAR_USO_MS`). "" si bajaron la corrida mientras esperaba.
  */
-async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Reloj, puerta: Puerta): Promise<boolean> {
+async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Reloj, puerta: Puerta, volvio: () => boolean = () => false): Promise<"" | "hora" | "antes"> {
   const cola = path.join(lz.dir, `${lz.c.ts}.cola`);
   const paso = Math.max(1, Math.min(5, num(pa.env.PA_ESPERA_PASO_S, 5))) * 1000;
   escribirRunning(lz);
@@ -569,8 +583,19 @@ async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Relo
   };
   await puerta.soltar();
   // Todas las que esperaban tienen la misma hora: se despiertan repartidas, y entran de a una (la puerta mira y reserva bajo un candado).
-  const despierta = hasta + Math.random() * num(pa.env.PA_ESPERA_DESFASE_S, 30) * 1000;
-  while (reloj.ahora() < despierta && !lz.matado) await esperar(Math.min(paso, despierta - reloj.ahora()));
+  const desfase = Math.random() * num(pa.env.PA_ESPERA_DESFASE_S, 30) * 1000;
+  let despierta = hasta + desfase;
+  let antes = false;
+  let miro = reloj.ahora();
+  while (reloj.ahora() < despierta && !lz.matado) {
+    await esperar(Math.min(paso, despierta - reloj.ahora()));
+    if (antes || reloj.ahora() >= hasta || reloj.ahora() - miro < MIRAR_USO_MS) continue;
+    miro = reloj.ahora();
+    if (!volvio()) continue;
+    antes = true;
+    despierta = Math.min(despierta, reloj.ahora() + desfase);
+    anotar("volvió el cupo antes de la hora; sigue enseguida");
+  }
   while (!lz.matado) {
     const motivo = await puerta.entrar(lz.c.modelo, lz.c.cuenta);
     if (!motivo) break;
@@ -578,7 +603,7 @@ async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Relo
     await esperar(paso + Math.random() * paso);
   }
   rmSync(cola, { force: true });
-  return !lz.matado;
+  return lz.matado ? "" : antes ? "antes" : "hora";
 }
 
 /**
@@ -617,8 +642,21 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   const sinHora = corte.quien === "Claude" && corte.hasta === null;
   const solo = corte.limite === true && retomaSolo(ajustes);
   const retoma = solo && !sinHora && Boolean(pa.env.PA_ASYNC) && l.politica.sinCupo !== "fallar" && previas < MAX_RETOMAS;
+  // La ventana que se espera y desde cuándo está cerrada: una lectura posterior con lugar en ella es que el cupo volvió antes.
+  let cerrada: { desde: number; ventana: VentanaCorte | null } = { desde: Math.floor(reloj.ahora() / 1000), ventana: ventanaDeTexto(corte.texto) };
+  const uso = () => leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home);
+  const segundos = () => Math.floor(reloj.ahora() / 1000);
+  const volvio = () => retoma && volvioAntes(uso(), { desde: cerrada.desde, modelo: mAnt, ventanas: cerrada.ventana ? [cerrada.ventana] : [] }, segundos());
   const anotarEspera = (esperando: boolean, vuelveMs: number) =>
-    ponerEspera(lz.dir, c.ts, { esperando, vuelve: Math.ceil(vuelveMs / 1000), retomas: previas + 1, modelo: mAnt, effort: c.esfuerzo });
+    ponerEspera(lz.dir, c.ts, { esperando, vuelve: Math.ceil(vuelveMs / 1000), retomas: previas + 1, modelo: mAnt, effort: c.esfuerzo, ...(esperando ? cerrada : {}) });
+  const esperar = async (hastaMs: number) => {
+    const como = await esperarVuelta(pa, lz, hastaMs, reloj, puerta, volvio);
+    if (como === "antes") {
+      rmSync(archivoLimite(pa.state, c.cuenta), { force: true });
+      io.err(`pa: el cupo de ${mAnt} volvió antes de la hora.\n`);
+    }
+    return como !== "";
+  };
   const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
@@ -643,10 +681,12 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
         io.err(`pa: volvió el cupo de ${mAnt}, pero «Retomar solo» se apagó en Ajustes: no sigo sola.\n`);
         return false;
       }
-      const cierre = retoma ? cierreDeModelo(cierresVigentes(pa.state, Math.floor(reloj.ahora() / 1000)), mAnt, c.cuenta || null) : null;
+      // Un cierre que la última lectura ya desmiente (Trama todavía no lo borró) no cuenta.
+      const cierre = retoma ? cierreDeModelo(cierresVigentes(pa.state, segundos()).filter((e) => e.proveedor !== "claude" || !conLugar(uso(), e, e.desde, segundos())), mAnt, c.cuenta || null) : null;
+      if (cierre) cerrada = { desde: cierre.desde, ventana: { ventana: cierre.ventana, ...(cierre.grupo ? { grupo: cierre.grupo } : {}) } };
       if (cierre?.vuelve && cierre.vuelve * 1000 <= limite) {
         anotarEspera(true, cierre.vuelve * 1000);
-        if (!(await esperarVuelta(pa, lz, cierre.vuelve * 1000 + margen, reloj, puerta))) return false;
+        if (!(await esperar(cierre.vuelve * 1000 + margen))) return false;
         continue;
       }
       if (cierre?.vuelve) {
@@ -668,7 +708,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     if (pa.env.PA_ASYNC && esperable && l.politica.sinCupo !== "fallar" && hasta !== null && hasta <= limite) {
       io.err(`pa: ${quien}, lo marqué como agotado (${porque || "modelos.json dice sin_cupo=esperar"}): queda en cola hasta las ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))} y sigue sola.\n`);
       if (retoma) anotarEspera(true, vuelve!);
-      if (!(await esperarVuelta(pa, lz, hasta, reloj, puerta))) return false;
+      if (!(await esperar(hasta))) return false;
       vuelve = null;
       // si al volver reparto todavía no ofrece nada ni dice cuándo, se vuelve a preguntar cada PA_GEMINI_ESPERA_S
       if (tipo) vuelve = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;

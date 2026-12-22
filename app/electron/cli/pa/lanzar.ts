@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { archivoLimite } from "../../cupo-volvio.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, quitarEspera } from "./espera-cupo.ts";
 import { agregarLinea, escribirAtomico, escribirAtomicoSync } from "../base/archivo.ts";
@@ -261,8 +262,7 @@ export const carpetaProyectos = (pa: Pa) => pa.env.PA_PROJ || path.join(configCl
 
 /** `limite_de`: el archivo del límite de sesión de una cuenta. */
 export function limiteDe(pa: Pa, cuenta: string): string {
-  const c = cuenta.replace(/[^A-Za-z0-9._-]/g, "-");
-  return !c || c === "claude" ? path.join(pa.state, "limite.hasta") : path.join(pa.state, `limite.${c}.hasta`);
+  return archivoLimite(pa.state, cuenta);
 }
 
 /** El `.running` y el `.heartbeat` de la corrida (el de un --leer es por corrida; el de un writer, por puesto). */

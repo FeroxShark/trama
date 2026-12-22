@@ -286,3 +286,22 @@ test("en cola porque no entraba: entra pero la ventana quedó llena, o reparto n
   assert.equal(colas[4], colas[3], "sin la tabla no se sabe: vale lo último");
   assert.match(avisos(), /ya hay lugar en el cupo/);
 });
+
+test("la ventana de Claude volvió antes (un reset): con una lectura nueva le pregunta a reparto y sale; sin ella no lo molesta", async () => {
+  const estado = path.join(raiz, "antes");
+  const dir = path.join(estado, "demo");
+  mkdirSync(dir, { recursive: true });
+  const t0 = Date.parse("2026-10-26T11:23:00Z");
+  let ahora = t0;
+  let tablas = 0;
+  const pa = { env: {}, io: { out: () => {}, err: () => {} }, state: estado, home: estado } as unknown as Pa;
+  const l = { ...llamadaDe({} as never), modelo: "claude-opus-5-6", esperaHasta: new Date(t0 + 4 * 3600_000).toISOString(), esperaMotivo: "Claude 5 h llena" } as Llamada;
+  const reloj = { ahora: () => ahora, dormir: async (ms: number) => {
+    ahora += ms;
+    const ts = ahora / 1000;
+    if (ahora === t0 + 10 * 60_000) writeFileSync(path.join(estado, "uso.json"), JSON.stringify({ version: 1, five_hour: { pct: 0, resets_at: null, ts }, seven_day: { pct: 30, resets_at: ts + 86_400, ts } }));
+  } };
+  const rep = { tabla: async () => (tablas++, JSON.stringify({ modelos: [{ id: "claude-opus-5-6", cupo_libre: 0.7, vuelve: null, ventanas: [{ id: "5h", libre: 1, vuelve: null }] }] })) };
+  assert.equal(await esperarReinicio(pa, l, { escribirCola: () => {}, reiniciarCola: () => {} }, dir, "t", reloj, rep), true);
+  assert.deepEqual([(ahora - t0) / 60_000, tablas], [10, 1]);
+});

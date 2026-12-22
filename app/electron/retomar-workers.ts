@@ -31,6 +31,8 @@ export type Deps<F extends FilaEspera> = {
   ahora: () => number;
   /** `cierre.retomar_solo` de Ajustes, con lo que valga hoy. */
   retomarSolo: () => boolean;
+  /** ¿Una lectura posterior al corte dice que el cupo ya volvió, antes de la hora? (cupo-volvio.ts) */
+  volvio: (h: F) => boolean;
   /** Hasta cuándo sigue cerrada la suscripción de ese worker por otra ventana (epoch s), o null. */
   cerradoHasta: (h: F) => number | null;
   /** Se lleva ese corte: true una sola vez por corte, también entre reinicios. */
@@ -56,7 +58,11 @@ export function crearRetomarWorkers<F extends FilaEspera>(d: Deps<F>) {
   const ajenos = new Map<string, number>();
 
   const corte = (h: F) => `${h.id}:${h.espera_vez ?? 1}`;
-  const cuando = (h: F) => Math.max(Math.max(h.espera_cupo!, d.cerradoHasta(h) ?? 0) + MARGEN_S, ajenos.get(corte(h)) ?? 0);
+  const cuando = (h: F) => {
+    const cerrado = d.cerradoHasta(h) ?? 0;
+    const vuelve = h.espera_cupo! > d.ahora() && d.volvio(h) ? 0 : h.espera_cupo!;
+    return Math.max(Math.max(vuelve, cerrado) + MARGEN_S, ajenos.get(corte(h)) ?? 0);
+  };
   const otraVez = (h: F) => d.posponer(h, (h.espera_vez ?? 1) < MAX_RETOMAS ? d.ahora() + REPROBAR_S : null);
 
   function armar() {

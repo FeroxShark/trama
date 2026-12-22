@@ -83,6 +83,8 @@ export type Deps = {
   relevo: (sid: string) => string;
   /** `cierre.retomar_solo` de Ajustes (con lo que valga hoy). */
   retomarSolo: () => boolean;
+  /** ¿Una lectura posterior dice que esas ventanas de Claude ya tienen lugar, antes de la hora? (cupo-volvio.ts) */
+  volvio?: (r: Pick<CierreChat, "cuenta">, modelo: string | null, ventanas: readonly VentanaCerrada[]) => boolean;
   /** Pone el mensaje en la cola del chat (sale cuando el chat pueda recibirlo, o lo retoma si no tiene proceso). */
   encolar: (sid: string, texto: string, sigueVigente: (identidad: IdentidadChat) => boolean) => void;
   /** Cambió algo que ve la tarjeta. */
@@ -277,10 +279,32 @@ export function crearCierreChats(d: Deps) {
     const reloj = d.poner(Math.min(falta, MAX_ESPERA_MS), () => {
       if (relojes.get(sid) !== reloj) return;
       relojes.delete(sid);
-      // Todavía no es la hora: se vuelve a armar con lo que falte.
-      armar(sid);
+      // Todavía no es la hora: se vuelve a armar con lo que falte, salvo que el cupo haya vuelto antes.
+      if (!mirarVuelta([sid])) armar(sid);
     });
     relojes.set(sid, reloj);
+  }
+
+  /**
+   * El cupo pudo volver antes de la hora (un reset de límite) sin que ninguna entrada lo avise: un chat cortado de golpe no tiene ninguna. Con lugar en
+   * todo lo que lo cerró pasa a «Volvió el cupo» y sigue como a su hora. Se mira en cada tramo del reloj y con cada lectura del uso.
+   */
+  function mirarVuelta(sids: Iterable<string> = [...registros.keys()]): boolean {
+    const ahora = d.ahora();
+    const tocados: string[] = [];
+    for (const sid of sids) {
+      const r = registros.get(sid);
+      if (!r || r.retomado || r.proveedor !== "claude" || r.vuelve === null || r.vuelve <= ahora) continue;
+      const ventanas = ventanasDe(r).filter((v) => v.vuelve === null || v.vuelve > ahora);
+      if (!d.volvio?.(r, d.modeloDe(sid), ventanas)) continue;
+      if (r.duenoEscribio) actualizar(r, null);
+      else registros.set(sid, { ...r, vuelve: ahora, ventanas: ventanasDe(r).map((v) => ({ ...v, vuelve: Math.min(v.vuelve ?? ahora, ahora) })) });
+      tocados.push(sid);
+    }
+    if (!tocados.length) return false;
+    guardar();
+    for (const sid of tocados) armar(sid);
+    return true;
   }
 
   /** Se disparó una entrada: los chats de esa suscripción que están trabajando cierran. Devuelve cuáles. */
@@ -516,7 +540,7 @@ export function crearCierreChats(d: Deps) {
     retomadasPendientes.clear();
   }
 
-  return { lista, alCierre, alRechazo, turnoBien, alVolvio, revisar, revisarIdentidad, duenoEscribio, vale, olvidar, ponerRetomar, arrancar, parar, de: (sid: string) => lista().find((r) => r.sid === sid) ?? null };
+  return { lista, mirarVuelta, alCierre, alRechazo, turnoBien, alVolvio, revisar, revisarIdentidad, duenoEscribio, vale, olvidar, ponerRetomar, arrancar, parar, de: (sid: string) => lista().find((r) => r.sid === sid) ?? null };
 }
 
 export type CierreChats = ReturnType<typeof crearCierreChats>;

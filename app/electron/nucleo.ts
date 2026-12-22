@@ -27,7 +27,7 @@ import { comandosGpu, estadoJuego, evaluarGuardiaGpu } from "./memoria-gpu.ts";
 import { buscarHibrido } from "./memoria-hibrida.ts";
 import { crearServicioMemoria, type ServicioMemoria } from "./memoria-servicio.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, unwatchFile, watchFile } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, unwatchFile, watchFile } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat as statArchivo } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -76,7 +76,8 @@ import { crearBajadas } from "./ollama-bajar.ts";
 import { agyOfrecidos } from "./agy-ofrecidos.ts";
 import { codexListo, revisoresPermitidos } from "./revision-plan.ts";
 import { crearRetomarWorkers, type FilaEspera } from "./retomar-workers.ts";
-import { ponerEspera, quitarEspera, tomarEspera } from "./cli/pa/espera-cupo.ts";
+import { leerEspera, ponerEspera, quitarEspera, tomarEspera, volvioEspera } from "./cli/pa/espera-cupo.ts";
+import { archivoLimite, leerUsoClaude, volvioAntes } from "./cupo-volvio.ts";
 import { cierreDeModelo, cierresVigentes } from "./cli/cierre-cupo-lectura.ts";
 import { crearCierreCupo } from "./cierre-cupo-disco.ts";
 import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
@@ -758,8 +759,11 @@ const retomarW = crearRetomarWorkers<FilaEspera & SeguibleTrasCupo>({
   ahora: () => Math.floor(Date.now() / 1000),
   retomarSolo: () => cierreGuardado().retomar_solo,
   cerradoHasta: (h) => cierreDeModelo(cierresVigentes(PA_STATE), h.modelo ?? "", h.cuenta || null)?.vuelve ?? null,
+  volvio: (h) => volvioEspera(leerEspera(path.join(PA_STATE, h.proyecto), h.id), PA_STATE, h.cuenta ?? "", process.env),
   tomar: (h) => tomarEspera(path.join(PA_STATE, h.proyecto), h.id, h.espera_vez ?? 1),
   relanzar: async (h) => {
+    // Volvió antes de la hora: `pa` no lanza mientras siga anotado el límite viejo de esa cuenta.
+    if (volvioEspera(leerEspera(path.join(PA_STATE, h.proyecto), h.id), PA_STATE, h.cuenta ?? "", process.env)) rmSync(archivoLimite(PA_STATE, h.cuenta ?? ""), { force: true });
     const jefe = h.jefe_id ? (cableadoWorkers?.jefeDeCorrida(h.id) ?? jefeVigente(leerSigue(ESTADO), h.jefe_id, h.id)) : null;
     const { rc, dijo } = await seguirTrasCupo({ ...h, jefe_id: jefe });
     log.escribir(rc === 0 ? "info" : "aviso", "retomar-workers", rc === 0 ? `${h.id}: sigue solo, volvió el cupo` : `${h.id}: pa salió ${rc}: ${String(dijo).slice(-300)}`);
@@ -1149,6 +1153,7 @@ let confirmarVuelta: NodeJS.Timeout | null = null;
 function revisarCierre(s: Statusline) {
   try {
     cierreCupo.revisar(s.uso && "ts" in s.uso ? s.uso : null);
+    cierreChats.mirarVuelta();
     // El cupo parece haber vuelto: se relee enseguida para confirmarlo, sin esperar la vuelta del minuto.
     if (cierreCupo.confirmando() && !confirmarVuelta) {
       confirmarVuelta = setTimeout(() => {
@@ -1200,6 +1205,11 @@ export const cierreChats = crearCierreChats({
   identidadAlRetomar: async (sid) => identidadParaCierre(sid, await lider.lideresApp()),
   relevo: lider.archivoRelevo,
   retomarSolo: () => cierreGuardado().retomar_solo,
+  volvio: (r, modelo, ventanas) => {
+    const ahora = Math.floor(Date.now() / 1000);
+    const uso = leerUsoClaude(PA_STATE, r.cuenta);
+    return ventanas.length > 0 && ventanas.every((v) => volvioAntes(uso, { desde: v.desde, modelo, ventanas: [v] }, ahora));
+  },
   encolar: (sid, texto, sigueVigente) => void retomarPorCupo(sid, texto, sigueVigente).catch(silencio("cierre-chats")),
   avisar: (l) => enviar("lider:cierre", l),
   avisoChat: (sid, e) =>
