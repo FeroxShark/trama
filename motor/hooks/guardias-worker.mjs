@@ -77,8 +77,8 @@ function resolver(palabra) {
     for (const [i, t] of trozos.entries()) {
       const punto = t.lastIndexOf(".");
       if (punto === 0 && puedeSer(t, ".secretos")) trozos[i] = ".secretos";
-      // `a.*` y `*.*` son comunes: la extensión tiene que decir algo de «secreto».
-      else if (punto > 0 && /\w/.test(t.slice(punto)) && puedeSer(t.slice(punto + 1), "secreto")) trozos[i] = `${t.slice(0, punto)}.secreto`;
+      // `a.*` y `a.s*` (service, socket) son comunes: la extensión tiene que decir al menos tres letras de «secreto».
+      else if (punto > 0 && /\w{3}/.test(t.slice(punto)) && puedeSer(t.slice(punto + 1), "secreto")) trozos[i] = `${t.slice(0, punto)}.secreto`;
       else continue;
       return desmarcar(trozos.join(""));
     }

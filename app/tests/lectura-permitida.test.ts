@@ -277,7 +277,7 @@ test("lo que la terminal lee distinto de la guardia no pasa: modificadores de zs
     "ls $HOME/.config ${HOME}/x \"$HOME/x y\" $PWD",
     'echo "${HOME}: x"',
     "grep -c 'a\u00a0b' notas.md",
-    'grep -E "^a$|b$" notas.md',
+    'grep -E "^a$|b$|[0-9$]" notas.md',
     "wc -l a 2>/dev/null",
     "rg --glob=*.ts foo app",
     "wc -l a \\\n  b",
@@ -406,6 +406,7 @@ test("un secreto no se lee aunque el nombre venga con barras, comodines o llaves
       "cat clave.secret[o]",
       "cat clave.secr\\eto",
       "cat {clave,x}.secreto",
+      "cat clave.sec*",
       "wc -c < ~/.secr\\etos/x",
     ]) assert.match(lector(c) ?? "", /archivo de secretos|redirección de entrada/, `tendría que frenar: ${c}`);
     for (const c of [
@@ -415,6 +416,7 @@ test("un secreto no se lee aunque el nombre venga con barras, comodines o llaves
       "cat ~/.[a-z]*rc",
       "cat src/*.{ts,md}",
       "cat app/*",
+      "cat unidad.s*",
       "jq '.scripts[].s*' package.json",
       "sed -n '/.*/p' a.md",
       "grep -e '.*' a.md",

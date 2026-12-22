@@ -155,6 +155,16 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 
 ## Qué hace cada hook si algo está roto (2026-12-21)
 
-- **`tests/hooks-frenan.test.ts`** tiene una fila por archivo de `motor/hooks/`: un caso que frena, uno vecino que pasa, qué hace con una entrada rota y qué hace si le falta un módulo. Un archivo nuevo sin fila hace fallar la prueba. `TRAMA_TABLA_HOOKS=1` imprime la tabla.
+- **`tests/hooks-frenan.test.ts`** tiene una fila por archivo de `motor/hooks/`: un caso que frena, uno vecino que pasa, qué hace con una entrada rota y qué hace si le falta un módulo («—»: no carga ninguno, o su fila es la de otro). Un archivo nuevo sin fila hace fallar la prueba, y uno de aviso que empiece a cargar otro archivo de la carpeta, también. `TRAMA_TABLA_HOOKS=1` imprime la tabla.
 - **Sin sus reglas, una guardia frena.** Para Claude Code y Codex un hook que sale con código 1 es «seguí»: por eso `latido.mjs` y `guardias-worker.mjs` cargan los módulos con `await import` y no con un `import` común. Un módulo nuevo va igual, y en `GUARDIAS` de `cli/plugin-agy.ts` (en Windows el plugin de agy es una copia).
 - **Entrada que no se entiende:** frenan `destructive-guard` (la terminal), `agy-pa`, `guardias-worker` de Codex y `latido` en `--leer`. `latido` de un escritor la deja pasar: la terminal ya la frenó `destructive-guard`. Los que sólo avisan (cupo, nota, línea de estado, filtro) nunca frenan.
+
+## Un lector sólo corre lo que la guardia lee igual que la terminal (2026-12-22)
+
+- **La regla (`motor/hooks/lectura.mjs`):** si bash, zsh, PowerShell o cmd podrían leer otra cosa, el comando no pasa y el mensaje dice cómo escribirlo. Va por lista de lo permitido, no por caso:
+  - después de `$VARIABLE` o de un `$` suelto sólo puede seguir lo que ninguna terminal interpreta (zsh aplica `$HOME:s,a,b,` y `$HOME[1]`; `${HOME}` no tiene ese problema);
+  - un comodín sin comillas sólo vale donde van archivos que se leen, y no al principio: nunca en `uniq`, `date`, el programa de `sed` o `awk`, ni antes del subcomando de git;
+  - no pasan los espacios raros, `12>`, `<1-5>` ni una palabra cortada con `\` al final del renglón.
+- **PowerShell y cmd:** a un programa con opciones peligrosas no le llegan `--%`, comillas dobles adentro de un texto, un texto vacío, `'a'b` ni `-OutVariable`. `expand` y el `date` de cmd son otro programa en Windows. En modo estricto (agy en Windows) sólo valen las comillas dobles alrededor de un argumento, nada empieza con `/`, y el comando se revisa leído por bash, PowerShell y cmd.
+- **Secretos:** `guardias-worker.mjs` resuelve barras, comodines y llaves sin comillas antes de comparar (`~/.secr\etos/x`, `~/.secreto[s]/x`), en el lector y en el que escribe. Un comodín amplio en el nombre del archivo (`clave.*`, `carpeta/*`) pasa.
+- **Al tocarla, medí las dos puntas:** los frenos de verdad son los `tool_result` con «BLOQUEADO: estás en modo LECTURA» de `~/.claude/projects/*/*.jsonl`; el comando está en el `tool_use` del mismo id. De los 197 de 30 días (los de menos de 300 caracteres) pasan 184: los otros 13 son `git merge-tree`, `journalctl`, `ssh` y un `for`. Y compará `partir` con lo que imprimen zsh y bash de verdad, con una función que sólo muestra sus argumentos, sin PATH: así salieron `12>` y la palabra cortada.

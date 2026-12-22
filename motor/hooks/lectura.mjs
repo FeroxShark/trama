@@ -62,7 +62,7 @@ function partir(texto, ps) {
     const resto = s.slice(i + 1);
     const m = ps ? /^(?:env:)?(\w+)/i.exec(resto) : /^(?:\{(\w+)\}|(\w+))/.exec(resto); // m[1]: entre llaves (o PowerShell)
     if (!m) {
-      if (!/^(?:$|[\s|)/\\;,.])/.test(resto) && !(enComillas && /^["']/.test(resto))) no("una sustitución ($…; si es texto, va entre comillas simples)");
+      if (!/^(?:$|[\s|)\]/\\;,.])/.test(resto) && !(enComillas && /^["']/.test(resto))) no("una sustitución ($…; si es texto, va entre comillas simples)");
       palabra().t += "$";
       return i + 1;
     }
