@@ -35,7 +35,7 @@ function configTrama(env) {
 const MARCADO = /[\ue000-\ue006]/;
 const COMODIN = /[\ue000-\ue002]/;
 /** Cuántos nombres de archivo se miran, como mucho, para saber qué agarra un comodín. */
-const TOPE_DISCO = 100_000;
+const TOPE_DISCO = 20_000;
 
 /**
  * Lo que hace falta para saber qué archivos nombra un comando: en qué carpetas puede estar parado (null: no se sabe), las variables que
@@ -89,6 +89,7 @@ function puedeNombrar(palabra, ctx) {
   if (!COMODIN.test(palabra)) return false;
   const trozos = palabra.split(SEPARA);
   let amplio = -1;
+  let puedeSerCarpeta = false;
   for (let i = 0; i < trozos.length; i += 2) {
     if (!COMODIN.test(trozos[i])) continue;
     const carpeta = letras(trozos[i], ".secretos");
@@ -97,13 +98,16 @@ function puedeNombrar(palabra, ctx) {
     // Con tres letras de «secreto» escritas (`.sec*`, `clave?secreto`) es eso lo que se busca.
     if (Math.max(carpeta, archivo) >= 3 || (ctx.siempre && carpeta >= 0)) return true;
     if (Math.max(carpeta, archivo) >= 0) amplio = i;
+    puedeSerCarpeta ||= carpeta >= 0;
   }
   // `.*`, `a.s*` o `carpeta/*` son comunes: cuentan si ahí hay un secreto de verdad.
   if (amplio < 0) return false;
   const hasta = trozos.slice(0, amplio + 1);
   let desde = hasta.length - 1;
   while (desde > 0 && !(/^[=:@]$/.test(hasta[desde - 1]) && !(hasta[desde - 1] === ":" && /^[A-Za-z]$/.test(hasta[desde - 2])))) desde -= 2;
-  return enDisco(hasta.join(""), ctx) || (desde > 0 && enDisco(hasta.slice(desde).join(""), ctx));
+  // Si no se puede saber qué carpeta es, `.*` frena y `$x/*`, que es de todos los días, no.
+  const hay = (ruta) => enDisco(ruta, ctx) ?? puedeSerCarpeta;
+  return hay(hasta.join("")) || (desde > 0 && hay(hasta.slice(desde).join("")));
 }
 
 /** Las carpetas de donde sale una ruta y lo que falta recorrer, o null si no se sabe. */
@@ -122,20 +126,21 @@ function salida(ruta, ctx) {
   return /[$\x60]/.test(cabeza) ? null : { carpetas: ctx.carpetas, resto: [cabeza, ...resto] };
 }
 
-/** ¿Lo que agarra el comodín en el disco tiene un secreto? Si no se puede saber (una variable, demasiados archivos), sí. */
+/** ¿Lo que agarra el comodín en el disco tiene un secreto? null si no se puede saber (una variable, demasiados archivos). */
 function enDisco(ruta, ctx) {
   const parte = salida(ruta, ctx);
-  if (!parte) return true;
+  if (!parte) return null;
   let { carpetas } = parte;
   let fijas = []; // las que no tienen comodín se juntan de una vez
-  for (const entero of parte.resto) {
+  for (const [k, entero] of parte.resto.entries()) {
     if (!COMODIN.test(entero)) {
       if (entero) fijas.push(desmarcar(entero));
       continue;
     }
     if (fijas.length) carpetas = carpetas.map((d) => path.join(d, fijas.join("/")));
     fijas = [];
-    const todas = /^\ue000{2,}$/.test(entero); // `**`: también las de más adentro
+    // `**/x`: también las de más adentro. Al final es como `*` (y es la negrita de cualquier texto en Markdown).
+    const todas = k < parte.resto.length - 1 && /^\ue000{2,}$/.test(entero);
     const trozo = entero.replace(/\ue000{2,}/g, VARIOS);
     const costo = Math.ceil(trozo.length / 16); // un comodín larguísimo contra muchos archivos también se paga
     const siguen = todas ? [...carpetas] : [];
@@ -143,7 +148,7 @@ function enDisco(ruta, ctx) {
       let nombres = [];
       try { nombres = readdirSync(carpetas[i], { withFileTypes: true }); } catch {}
       ctx.disco -= (nombres.length + 1) * costo;
-      if (ctx.disco < 0) return true;
+      if (ctx.disco < 0) return null;
       for (const e of nombres) {
         if (letras(trozo, e.name.toLowerCase()) < 0) continue;
         if (SECRETO.test(e.name)) return true;
@@ -201,7 +206,8 @@ function seguir(todos, ctx) {
  * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
  */
 function comandos(texto, ctx, sinBarras = false) {
-  const piezas = /\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
+  // `${x##*:}` y `${x%/*}` recortan un valor: su `*` no busca archivos.
+  const piezas = /\$\{\w+(?:[#%^,]|\/|:\d)[^{}'"\n]*\}|\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
   const grupos = [[]];
   let palabra = "";
   let hayPalabra = false;
@@ -226,7 +232,8 @@ function comandos(texto, ctx, sinBarras = false) {
       grupos.at(-1).push(t);
     } else {
       hayPalabra = true;
-      if (t.startsWith("$'")) palabra += t.slice(2, -1).replace(/\\[nr'\\]/g, (m) => ({ "\\n": "\n", "\\r": "\r", "\\'": "'", "\\\\": "\\" })[m]);
+      if (/^\$\{\w+[^\w}][^]*\}$/.test(t)) palabra += t;
+      else if (t.startsWith("$'")) palabra += t.slice(2, -1).replace(/\\[nr'\\]/g, (m) => ({ "\\n": "\n", "\\r": "\r", "\\'": "'", "\\\\": "\\" })[m]);
       else if (t.startsWith("'")) palabra += t.slice(1, -1).replaceAll("''", sinBarras ? "" : "'"); // en PowerShell '' es una comilla; en bash, nada
       else if (t.startsWith('"')) palabra += t.slice(1, -1).replace(/\\(["\\])/g, "$1");
       else if (/^\\[ \t'"]$/.test(t)) palabra += t[1];

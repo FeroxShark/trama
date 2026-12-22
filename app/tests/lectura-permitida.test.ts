@@ -594,13 +594,14 @@ test("el largo y las llaves tienen tope", () => {
 });
 
 const PS: Opciones = { powershell: true };
-/** Lo mejor de varias corridas, en ms: el resto es ruido de la máquina. */
+/** Lo mejor de varias corridas, en ms de procesador de este proceso: con la máquina ocupada, el reloj mide a los demás. */
 const cuanto = (f: () => unknown, veces = 3) => {
   let mejor = Infinity;
   for (let i = 0; i < veces; i++) {
-    const t = performance.now();
+    const antes = process.cpuUsage();
     f();
-    mejor = Math.min(mejor, performance.now() - t);
+    const { user, system } = process.cpuUsage(antes);
+    mejor = Math.min(mejor, (user + system) / 1000);
   }
   return mejor;
 };
@@ -643,22 +644,23 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
   if (process.env.TRAMA_TABLA_HOOKS) console.log(tabla.join("\n"));
 });
 
-test("los peores casos de la revisión terminan en menos de un segundo, y frenan", (t) => {
+test("los peores casos terminan en menos de un segundo, y los de la revisión frenan", (t) => {
   const sinCerrar = `echo ${"{".repeat(30_000)}${",".repeat(30_000)}; touch x`;
   const doble = `{${",".repeat(199)}}`;
   const secreto = `echo ${doble}${doble}${"/.*x".repeat(3000)}; cat ~/.secretos/x`;
-  // Un comodín enorme contra una carpeta con muchos archivos: no se puede terminar de mirar, así que frena.
+  // Un comodín enorme contra una carpeta con muchos archivos: tiene tope.
   const llena = mkdtempSync(path.join(tmpdir(), "trama-llena-"));
   t.after(() => rmSync(llena, { recursive: true, force: true }));
   for (let i = 0; i < 3000; i++) writeFileSync(path.join(llena, `${"a".repeat(60)}${i}`), "");
-  for (const [que, revisar] of [
+  for (const [que, revisar, frena = true] of [
     ["la llave que no cierra", () => motivo(sinCerrar)],
     ["la llave que no cierra, sin tope de largo", () => motivo(sinCerrar, { largo: Infinity })],
     ["las alternativas", () => secretos(secreto)],
-    ["un comodín enorme", () => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: `cat ${"*a".repeat(20_000)}*` }, cwd: llena }, { HOME: llena })],
-  ] as const) {
+    ["un comodín enorme", () => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: `cat ${"*a".repeat(20_000)}*` }, cwd: llena }, { HOME: llena }), false],
+  ] as [string, () => unknown, boolean?][]) {
     const antes = performance.now();
-    assert.notEqual(revisar(), null, que);
+    const motivoDe = revisar();
+    if (frena) assert.notEqual(motivoDe, null, que);
     const ms = performance.now() - antes;
     if (process.env.TRAMA_TABLA_HOOKS) console.log(`${que}: ${ms.toFixed(1)} ms`);
     assert.ok(ms < 1000, `${que}: ${ms} ms`);
@@ -705,6 +707,7 @@ test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comod�
     for (const c of ["sed s/.*/x/ a", "mv a/.* .", "cat plantilla/x*", "ls plantilla/.*", "cp plantilla/*.ts destino"]) pasa(c);
     // Sin saber en qué carpeta va a estar, no se puede mirar.
     for (const c of ['cd "$OTRA" && mv x/.* .', "cd plan* && cat .*", "mv a/$OTRA/.* .", "cd - && cat .*"]) frena(c);
+    for (const c of ['for d in a b; do cat "$d"/*; done', "tail -5 $OTRA/x.*", "id=${i%%:*}; p=${i##*:}; tail -5 $p/$id.log", "F=${V##* }; cat ${F%/*}/x"]) pasa(c);
     // Un lector frena siempre con un comodín que puede ser la carpeta de secretos.
     assert.match((guardiaLectura("claude", { tool_name: "Bash", tool_input: { command: "cat a/.*" }, cwd: dir }, { HOME: casa }) as string | null) ?? "", /archivo de secretos/);
   } finally {
