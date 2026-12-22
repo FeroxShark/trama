@@ -94,9 +94,6 @@ writeFileSync(
   }),
 );
 
-// Sin pantalla (la guardia de pa borra DISPLAY y WAYLAND_DISPLAY) Chromium no arranca y cae con SIGTRAP, aun con render
-// offscreen: `headless` no pide ninguna (su pantalla de fábrica es tan chica que la app queda en 360 px: se la agranda).
-// Con una sesión Wayland a la vista, main.ts lo pisa con `wayland`.
 const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
