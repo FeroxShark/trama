@@ -227,8 +227,8 @@ test("una señal rota se ignora", () => {
 });
 
 test("cierre en modelos.json: defaults, lectura, validación y escritura", () => {
-  assert.deepEqual(ajustesCierreDe(undefined), { activo: true, umbral: 5, retomar_solo: false });
-  assert.deepEqual(ajustesCierreDe({ umbral: 50, activo: false }), { activo: false, umbral: 5, retomar_solo: false });
+  assert.deepEqual(ajustesCierreDe(undefined), { activo: true, umbral: 5, retomar_solo: true });
+  assert.deepEqual(ajustesCierreDe({ umbral: 50, activo: false }), { activo: false, umbral: 5, retomar_solo: true });
   assert.equal(validarCierre({ activo: true, umbral: 2, retomar_solo: false }), null);
   assert.equal(validarCierre({ umbral: 20 }), null);
   assert.equal(validarCierre({ umbral: 1 }), "ajustes.errCierreUmbral");

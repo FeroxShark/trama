@@ -1396,6 +1396,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       const hasta = deClaude ? vuelveDeClaude(texto, suelta, Date.now(), pa.env.TZ || undefined) : suelta;
       const retomas = leerEspera(l.dir, c.ts)?.retomas ?? 0;
       if (!l.esperaCupo && retomas >= MAX_RETOMAS) io.err(`pa: límite de Claude: la corrida ya siguió sola ${retomas} veces y se volvió a cortar; no insisto.\n`);
+      if (!l.esperaCupo && retomas >= MAX_RETOMAS) await hiloPoner(l.dir, c.ts, "cupo_retomas", String(retomas)).catch(() => {});
       if (hasta !== null) {
         try {
           writeFileSync(limiteDe(pa, c.cuenta), String(hasta));

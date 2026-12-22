@@ -527,12 +527,12 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   const espera = leerEspera(h.dir, h.id);
   const esperaCupo = espera?.esperando === true;
   let estado: string;
-  if (h.vivo !== "") estado = esperaCupo ? "espera-cupo" : h.vivo;
+  if (h.vivo !== "") estado = esperaCupo ? "trabajando" : h.vivo;
   else if (noVacio(H.archivado) !== null) estado = "archivado";
   else if (h.acc === "integrada") estado = "integrado";
   else if (h.acc === "revertida") estado = "revertido";
   else if (h.acc === "descartada") estado = "descartado";
-  else if (esperaCupo) estado = "espera-cupo";
+  else if (esperaCupo) estado = "trabajando";
   else if (Jo === null) estado = "murio";
   else if (fallo) estado = "entregado";
   else if (hayFalta(comoString(result ?? "")) && (reciente || (noVacio(H.lanzo) ?? "jefe") !== "jefe")) estado = "falta-info";
@@ -576,9 +576,12 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     // sólo en las de jefe remoto: la clave no aparece en las locales (mismo contrato que antes)
     ...(remoto.jefe_maquina ? { jefe_maquina: remoto.jefe_maquina } : {}),
     estado,
-    en_cola: h.enCola,
-    // sólo en las que esperan cupo: cuándo vuelve (epoch s) y si queda un `pa` esperando (si no, la relanza Trama)
-    ...(estado === "espera-cupo" ? { espera_cupo: espera!.vuelve, espera_viva: h.vivo !== "", espera_vez: espera!.retomas } : {}),
+    // la que espera cupo está en cola, para todo el que lea la lista: ni corre, ni terminó, ni falló
+    en_cola: h.enCola || (esperaCupo && estado === "trabajando"),
+    // y sólo en ellas: cuándo vuelve (epoch s), si queda un `pa` esperando (si no, la relanza Trama) y qué vez es
+    ...(esperaCupo && estado === "trabajando" ? { espera_cupo: espera!.vuelve, espera_viva: h.vivo !== "", espera_vez: espera!.retomas } : {}),
+    // ya siguió sola todas las veces y se volvió a cortar: el aviso al líder lo dice
+    ...(noVacio(H.cupo_retomas) === null || h.vivo !== "" ? {} : { cupo_retomas: num(H.cupo_retomas) }),
     murio_en: murioEn,
     murio_en_exacta: estado === "murio" ? fin !== null : null,
     inicio: ini,
@@ -664,7 +667,7 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   else
     for (const h of hilos) {
       const t = (h.tarea as string | null) ?? (h.resultado as string | null) ?? "";
-      pa.io.out(`${[h.id, h.estado, h.proyecto, cortar(t, 0, 70)].map((x) => tsv(String(x))).join("\t")}\n`);
+      pa.io.out(`${[h.id, h.espera_cupo ? "espera-cupo" : h.estado, h.proyecto, cortar(t, 0, 70)].map((x) => tsv(String(x))).join("\t")}\n`);
     }
   return 0;
 }

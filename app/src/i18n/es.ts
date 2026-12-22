@@ -2476,6 +2476,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.remotoSinDispositivos": "Agregá al menos un dispositivo antes de prender el acceso desde el celular",
   "main.remotoSoloPc": "El acceso desde el celular sólo se cambia desde la computadora, no por la tailnet",
   "estado.enCola": "En cola",
+  "estado.esperaCupo": "Espera cupo, sigue a las {h}",
   "estado.noArranco": "No arrancó",
   "comun.sinArrancar": "En cola, no llegó a arrancar",
   "turno.pensando": "Pensando…",

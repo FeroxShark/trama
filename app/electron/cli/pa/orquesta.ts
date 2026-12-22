@@ -482,6 +482,16 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (m.orden === ORDEN_PARAR.orden) parar.abort();
     },
   });
+  // --- la que sigue a una que esperaba cupo hereda la cuenta de cuántas veces siguió sola, y la ocupa: la vieja sale de la vista
+  const ocuparEspera = async () => {
+    const esperaba = tsRetomada && tsRetomada !== "-" ? leerEspera(dir, tsRetomada) : null;
+    if (!esperaba?.esperando) return;
+    ponerEspera(dir, ts, { ...esperaba, esperando: false });
+    await hiloPoner(dir, tsRetomada, "archivado", isoSegundos()).catch(() => {});
+    quitarEspera(dir, tsRetomada);
+  };
+  // con --async va antes de hacer cola: mientras ésta espera su puesto, nadie tiene que volver a relanzar a la otra
+  if (env.PA_ASYNC) await ocuparEspera();
   // mientras espera, una señal que la cierre deja escrito el motivo (muerte.ts); desde que toma puesto las señales son de lanzar.ts
   const dejarDeVigilar = env.PA_ASYNC ? vigilarCola(dir, ts) : () => {};
   let tengoLock = false;
@@ -558,14 +568,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     const t = await prepararWorktree(xw, tsRetomada, puesto, { leer });
     if (t.codigo !== 0) return await salidaTemprana(t.codigo);
     if (!leer) avisarParalelo(xw, ts);
-
-    // --- la que sigue a una que esperaba cupo hereda la cuenta de cuántas veces siguió sola, y la ocupa: la vieja sale de la vista
-    const esperaba = tsRetomada && tsRetomada !== "-" ? leerEspera(dir, tsRetomada) : null;
-    if (esperaba?.esperando) {
-      ponerEspera(dir, ts, { ...esperaba, esperando: false });
-      await hiloPoner(dir, tsRetomada, "archivado", isoSegundos()).catch(() => {});
-      quitarEspera(dir, tsRetomada);
-    }
+    await ocuparEspera();
 
     // --- archivos sucios que ya había
     let sucios: string[] = [];

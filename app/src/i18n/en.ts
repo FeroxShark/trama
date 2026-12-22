@@ -2488,6 +2488,7 @@ export const en = {
   "main.remotoSinDispositivos": "Add at least one device before turning phone access on",
   "main.remotoSoloPc": "Phone access can only be changed from the computer, not through the tailnet",
   "estado.enCola": "Queued",
+  "estado.esperaCupo": "Waiting for quota, resumes at {h}",
   "estado.noArranco": "Did not start",
   "comun.sinArrancar": "Queued, never started",
   "turno.pensando": "Thinking…",

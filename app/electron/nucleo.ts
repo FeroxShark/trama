@@ -65,7 +65,7 @@ import { medirCompacta, pedidosCompacta } from "./compacta-real.ts";
 import { envTerminalAgentes } from "./terminal-agentes.ts";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
 import { aplicarLimpieza, pasadaSemanal, programarPasadas, TOPE_FONDO_MS, ultimaDe, verLimpieza } from "./limpieza-pa.js";
-import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
+import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, seguirTrasCupo, type SeguibleTrasCupo, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
 import { guardarRouting, type Cambio } from "./routing.js";
 import { argvAuditar, datosAgentsMd, guardarLecciones, leccionesPendientes, leerLecciones, textoPoda } from "./orquestacion.ts";
 import { aplicarUnificar, estadoMd, guardarAgents, leerAgents, planUnificar } from "./unificar-md.ts";
@@ -75,6 +75,9 @@ import { guardarAjustes } from "./ajustes-editar.js";
 import { crearBajadas } from "./ollama-bajar.ts";
 import { agyOfrecidos } from "./agy-ofrecidos.ts";
 import { codexListo, revisoresPermitidos } from "./revision-plan.ts";
+import { crearRetomarWorkers, type FilaEspera } from "./retomar-workers.ts";
+import { ponerEspera, quitarEspera, tomarEspera } from "./cli/pa/espera-cupo.ts";
+import { cierreDeModelo, cierresVigentes } from "./cli/cierre-cupo-lectura.ts";
 import { crearCierreCupo } from "./cierre-cupo-disco.ts";
 import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
 import { crearCierreChats, type Deps as DepsCierreChats } from "./cierre-chats.ts";
@@ -89,7 +92,7 @@ import { crearVigia, vivoEnPa } from "./vigia.js";
 import { crearEmisor } from "./hilos-dif.js";
 import { conLider } from "./cola-pa.js";
 import { alLeerHilos, anotarFrenados, nombrePa, cerrar, conversacion, ESTADO, escribirAtomico, hilosGuardados, leerHilos, leyendoHilos, mirarEventos, PA_STATE, parar, releerHilos, type Cerrable } from "./pa.js";
-import { esperandoWorkers, lideresConWorkers, workersEsperados, workersVivosDe } from "./relanzar.js";
+import { esperandoWorkers, frenaReinicio, lideresConWorkers, workersEsperados, workersVivosDe } from "./relanzar.js";
 import * as lider from "./lider.js";
 import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
@@ -746,6 +749,27 @@ const avisosW = crearAvisosWorker({
     }),
   avisoLider: () => avisoLiderGuardado(),
 });
+/** Los workers que cortó el límite de Claude y quedaron sin proceso: siguen solos cuando se renueva el cupo (retomar-workers.ts). */
+const retomarW = crearRetomarWorkers<FilaEspera & SeguibleTrasCupo>({
+  ahora: () => Math.floor(Date.now() / 1000),
+  retomarSolo: () => cierreGuardado().retomar_solo,
+  cerradoHasta: (h) => cierreDeModelo(cierresVigentes(PA_STATE), h.modelo ?? "", h.cuenta || null)?.vuelve ?? null,
+  tomar: (h) => tomarEspera(path.join(PA_STATE, h.proyecto), h.id, h.espera_vez ?? 1),
+  relanzar: async (h) => {
+    const jefe = h.jefe_id ? (cableadoWorkers?.jefeDeCorrida(h.id) ?? jefeVigente(leerSigue(ESTADO), h.jefe_id, h.id)) : null;
+    const { rc, dijo } = await seguirTrasCupo({ ...h, jefe_id: jefe });
+    log.escribir(rc === 0 ? "info" : "aviso", "retomar-workers", rc === 0 ? `${h.id}: sigue solo, volvió el cupo` : `${h.id}: pa salió ${rc}: ${String(dijo).slice(-300)}`);
+    return rc ?? 1;
+  },
+  posponer: (h, vuelve) => {
+    const dir = path.join(PA_STATE, h.proyecto);
+    if (vuelve === null) quitarEspera(dir, h.id);
+    else ponerEspera(dir, h.id, { esperando: true, vuelve, retomas: (h.espera_vez ?? 1) + 1, modelo: h.modelo ?? "", effort: h.effort ?? "" });
+  },
+  releer: () => releerHilos(),
+  poner: (ms, fn) => setTimeout(fn, ms).unref(),
+  cancelar: (r) => clearTimeout(r as NodeJS.Timeout),
+});
 /** Después de cada lista de `pa`: se rescata lo que terminó sin que nadie lo viera, se suelta lo retenido sin tanda y se entrega lo que se pueda. */
 async function revisarAvisosLideres(lista: readonly FilaHilo[]) {
   await leerAvisos();
@@ -794,7 +818,7 @@ export const tareasCorriendo = () => {
  */
 export const ocupacionDeTrama = (): Ocupacion => ({
   lideres: new Set([...lider.respondiendoSids(), ...cola.enCaminoSids()]).size,
-  workers: ultimosHilos.filter((h) => h.estado === "trabajando" || h.estado === "colgado" || h.en_cola === true).length,
+  workers: ultimosHilos.filter(frenaReinicio).length,
   otras: integrando(),
   leyendo: leyendoHilos(),
 });
@@ -2088,6 +2112,7 @@ export function armarNucleo() {
   void leerCola().then(cola.revisar);
   // El cierre por cupo de cada chat: los relojes de «Retomar solo» se arman de nuevo y, si la hora ya pasó (la PC estaba apagada), retoma ya.
   alSalir(() => cierreChats.parar());
+  alSalir(() => retomarW.parar());
   void lider.lideresApp().then((guardados) => {
     if (!saliendo) cierreChats.arrancar((sid) => identidadParaCierre(sid, guardados));
   }).catch(silencio("cierre-chats"));
@@ -2179,6 +2204,7 @@ export function armarNucleo() {
       memoriaAlCerrar(d.hilos);
       hayVivos = d.hilos.some(vivoEnPa);
       ultimosHilos = d.hilos;
+      if (!sinHistorial) retomarW.mirar(d.hilos as (FilaEspera & SeguibleTrasCupo)[]);
     }
     if (d?.version === 1 && Array.isArray(d.hilos)) {
       const lista = d.hilos as Parameters<typeof avisosW.hilos>[0] & readonly FilaHilo[];

@@ -272,3 +272,12 @@ export function fechaCorta(iso: string): string {
   if (!m) return iso;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(locale(), { day: "numeric", month: "short" }).replace(/\./g, "").replace(/ de /g, " ");
 }
+
+/** La hora en que se reinicia un límite: "19:00", o con el día si falta más de un día. */
+export function hora(hasta: number) {
+  const f = new Date(hasta * 1000);
+  // es-AR da "04:50 p. m.": en español, 24 h ("16:50").
+  const l = locale();
+  const h = f.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit", ...(l === "en-US" ? {} : { hourCycle: "h23" as const }) });
+  return hasta - Date.now() / 1000 > 86_400 ? `${diaSemana(f)} ${h}` : h;
+}

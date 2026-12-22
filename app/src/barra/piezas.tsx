@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, type HTMLAttributes } from "react";
 import { Info } from "lucide-react";
 import type { Estado, Hilo } from "../datos/contrato";
+import { hora } from "../tiempo";
 import { t, type ClaveSola } from "../i18n";
 import { suscribir, type Pintor } from "../reloj";
 import { cacheSinTtlDe } from "../../electron/cache";
@@ -66,18 +67,28 @@ const NO_ARRANCO = tipo("fallo", "estado.noArranco");
 /** Entregó, pero con código de salida ≠ 0 o `is_error` (B149): palabra «No terminó» y glifo de fallo, no «Terminó». */
 const NO_TERMINO = tipo("fallo", "estado.noTermino");
 
-type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar">>;
+type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
+
+/** Lo cortó el límite de Claude y sigue solo a esa hora: en espera, con la hora; nunca «falló». */
+const esperaCupo = (vuelve: number) => ({
+  tipo: "cola" as const,
+  get texto() {
+    return t("estado.esperaCupo", { h: hora(vuelve) });
+  },
+});
 
 /** El tipo de una fila: el de su estado, salvo `murio` frenado a propósito o sin arrancar, y `trabajando` en cola. */
 export const tipoDe = (h: ParaTipo, estado: Estado) =>
-  estado === "entregado" && h.fallo
+  estado === "trabajando" && typeof h.espera_cupo === "number"
+    ? esperaCupo(h.espera_cupo)
+    : estado === "entregado" && h.fallo
     ? NO_TERMINO
     : estado === "murio" ? (h.frenado_en != null ? FRENADO : h.sin_arrancar ? NO_ARRANCO : TIPO[estado]) : estado === "trabajando" && h.en_cola ? COLA : TIPO[estado];
 
 /** La palabra del estado; en cola, con su motivo ("En cola · tope global: 5 workers vivos"). */
 export const textoEstado = (h: ParaTipo & Pick<Hilo, "cola_motivo">, estado: Estado): string | undefined => {
   const x = tipoDe(h, estado);
-  return x && x.tipo === "cola" && h.cola_motivo ? `${x.texto} · ${h.cola_motivo}` : x?.texto;
+  return x && x.tipo === "cola" && h.cola_motivo && typeof h.espera_cupo !== "number" ? `${x.texto} · ${h.cola_motivo}` : x?.texto;
 };
 
 const CIERRES = {
