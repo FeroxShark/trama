@@ -88,6 +88,9 @@ type Otra = {
 
 export type EstadoOtra = { id: string; nombre: string; fase: EstadoMaquina["fase"]; acceso: EstadoMaquina["acceso"] };
 
+/** Los canales que devuelven el id de un líder nuevo de esa máquina: vuelve con su prefijo. */
+const ABREN: ReadonlySet<string> = new Set(["lider:nuevo", "lider:seguirCon", "lider:limpio"]);
+
 export function crearMaquinas(o: OpcionesMaquinas) {
   if (!o.config.maquinas.length) return null;
   const armar = o.cliente ?? armarClienteMaquina;
@@ -626,7 +629,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : canal === "contexto:desglose" || canal === "contexto:subagentes" ? porContexto(args) : porId(canal, args);
       if (!d) return null;
       if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
-      return pasar(d.x, canal, d.args).then((r) => (canal === "lider:nuevo" && typeof r === "string" ? pre(d.x.m.id, r) : r));
+      return pasar(d.x, canal, d.args).then((r) => (ABREN.has(canal) && typeof r === "string" ? pre(d.x.m.id, r) : r));
     },
     /** Una vista que se fue: deja de mirar lo de allá. */
     soltar: (vista: string) => void (mirando.has(vista) && mirar(vista, null, null)),

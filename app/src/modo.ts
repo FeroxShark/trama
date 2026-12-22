@@ -120,6 +120,8 @@ const CAPTURAS = [
   // «Cómo va» (src/hilo/EstadoChat.tsx): la tira de los workers que el líder espera (`HILOS_VARIANTE=uno|doce|largo`) y la tarjeta, abierta a mano o al
   // volver (`abierta` o `vuelta`, solas o con `-uno`, `-doce`, `-largo`, `-vacio` y `-numeros`).
   "lider-estado",
+  // «Seguir en un chat limpio» (src/hilo/ChatLimpio.tsx): la oferta debajo de la caja; `HILOS_VARIANTE=nuevo` el chat que se abrió, `viejo` el de antes con su enlace.
+  "lider-limpio",
   // Seguir la conversación con un modelo de otro motor: la raya en el historial; variante `menu` el selector con todas las columnas, `confirmar` la nota para confirmar.
   "lider-cambio-motor",
   "cuenta-lider",

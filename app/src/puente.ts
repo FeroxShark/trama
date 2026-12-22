@@ -183,8 +183,8 @@ export type Main = {
     modo(x: { sid: string; modo: string }): Promise<void>;
     cuenta(x: { sid: string; cuenta: string }): Promise<void>;
     /** Ultracode y Fast de un líder de la app (electron/lider.ts, `cambiarExtras`): `{ ok, motivo? }`, sin validar. */
-    /** «Seguir en un chat limpio»: el id del nuevo. */
-    limpio(sid: string): Promise<string>;
+    /** «Seguir en un chat limpio»: el id del nuevo. Con `no` (cuántas compactaciones lleva) sólo descarta la oferta. */
+    limpio(sid: string, no?: number): Promise<unknown>;
     /** Hay algo escrito sin mandar en ese chat, en esta vista (electron/compacta-quieto.ts no lo compacta). */
     escribiendo(x: { sid: string; vista: string; hay: boolean }): Promise<unknown>;
     ausencia(x: { sid: string; ausencia: { hasta: number; puede: string[] } | null }): Promise<unknown>;

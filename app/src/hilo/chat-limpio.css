@@ -1,0 +1,40 @@
+/* «Seguir en un chat limpio» (ChatLimpio.tsx): lo que le falta a `.caja-aviso` y a `.rv`. Sólo tokens. */
+.limpio-oferta .caja-aviso-t {
+  flex: 0 1 auto;
+  text-wrap: pretty;
+}
+.limpio-no.caja-aviso-b.btn2 {
+  justify-content: center;
+  width: var(--alto-chip);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--inactivo);
+}
+.limpio-no.caja-aviso-b.btn2:hover {
+  background: var(--capa-tile);
+  color: var(--texto);
+}
+.limpio-t .rv-cab {
+  flex-wrap: wrap;
+}
+.limpio-t .rv-txt {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.limpio-t .rv-t {
+  overflow-wrap: anywhere;
+}
+.limpio-t .btn2 {
+  flex: none;
+}
+@media (pointer: coarse) {
+  .limpio-no.caja-aviso-b.btn2 {
+    width: 2.75rem;
+  }
+  .limpio-t .rv-plan > summary {
+    min-height: 2.75rem;
+    align-content: center;
+  }
+}

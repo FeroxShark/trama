@@ -1060,6 +1060,8 @@ export type Guardado = {
   origen?: Origen;
   /** «Seguir en un chat limpio»: en qué líder siguió éste (el último) y cuándo (epoch s). */
   sigueEn?: { sid: string; ts: number };
+  /** Cuántas compactaciones llevaba cuando la persona descartó la oferta de seguir en uno limpio. */
+  limpioNo?: number;
   /** Lo que pesó el primer pedido después de su última compactación, en tokens. */
   dejo?: number;
   /** Epoch: cuándo compactó por última vez. Se borra cuando la persona escribe: sin eso no se lo vuelve a compactar quieto (compacta-quieto.ts). */
@@ -1135,6 +1137,7 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(ausenciaSana(l.ausencia) ? { ausencia: ausenciaSana(l.ausencia)! } : {}),
         ...(l.permisoAuto === true ? { permisoAuto: true as const } : {}),
         ...(SID.test(String(l.sigueEn?.sid)) && Number(l.sigueEn.ts) > 0 ? { sigueEn: { sid: String(l.sigueEn.sid), ts: Number(l.sigueEn.ts) } } : {}),
+        ...(Number.isInteger(l.limpioNo) && l.limpioNo >= 0 ? { limpioNo: l.limpioNo } : {}),
         ...(Number(l.dejo) > 0 ? { dejo: Number(l.dejo) } : {}),
         ...(Number(l.compactado) > 0 ? { compactado: Number(l.compactado) } : {}),
         ...(Array.isArray(l.skillsNombre) ? { skillsNombre: nombresSkills(l.skillsNombre) } : {}),

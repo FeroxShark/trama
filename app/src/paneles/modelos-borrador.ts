@@ -81,6 +81,9 @@ export type Borrador = {
   autocompactLider: AutocompactConfig | null;
   /** El del orquestador (`autocompact_orquestador`); `null` = usa el preset de contexto. */
   autocompactOrquestador: AutocompactConfig | null;
+  /** Compactar un chat quieto antes de que venza su caché (`compactar_quieto`) y ofrecer seguir en uno limpio (`chat_limpio`); prendidos por defecto. */
+  compactarQuieto?: boolean;
+  chatLimpio?: boolean;
   /** Compactar con nota del modelo (`nota_compactar`); prendida por defecto. */
   notaCompactar?: boolean;
   /** Porcentaje (50..95) desde el cual se pide sí o sí la nota (`nota_compactar_pct`), como texto mientras se edita. */
@@ -134,6 +137,8 @@ export const borradorDe = (e: EstadoModelos): Borrador => ({
   autocompact: { defecto: e.config.autocompact?.defecto ?? null, por_modelo: { ...(e.config.autocompact?.por_modelo ?? {}) } },
   autocompactLider: e.config.autocompact_lider ? { defecto: e.config.autocompact_lider.defecto, por_modelo: { ...e.config.autocompact_lider.por_modelo } } : null,
   autocompactOrquestador: e.config.autocompact_orquestador ? { defecto: e.config.autocompact_orquestador.defecto, por_modelo: { ...e.config.autocompact_orquestador.por_modelo } } : null,
+  compactarQuieto: e.config.compactar_quieto ?? true,
+  chatLimpio: e.config.chat_limpio ?? true,
   notaCompactar: e.config.nota_compactar ?? true,
   notaCompactarPct: String(e.config.nota_compactar_pct ?? NOTA_PCT_DEFECTO),
   notaCompactarTarea: e.config.nota_compactar_tarea_pct !== 0,
@@ -209,6 +214,8 @@ export function configDe(b: Borrador): ConfigModelos | null {
     ...(b.autocompact.defecto !== null || Object.keys(b.autocompact.por_modelo).length ? { autocompact: { defecto: b.autocompact.defecto, por_modelo: { ...b.autocompact.por_modelo } } } : {}),
     ...(b.autocompactLider ? { autocompact_lider: { defecto: b.autocompactLider.defecto, por_modelo: { ...b.autocompactLider.por_modelo } } } : {}),
     ...(b.autocompactOrquestador ? { autocompact_orquestador: { defecto: b.autocompactOrquestador.defecto, por_modelo: { ...b.autocompactOrquestador.por_modelo } } } : {}),
+    compactar_quieto: b.compactarQuieto ?? true,
+    chat_limpio: b.chatLimpio ?? true,
     nota_compactar: notaActiva,
     ...(notaActiva && notaPctValido(notaPct) ? { nota_compactar_pct: notaPct } : {}),
     ...(notaActiva && notaTareaPctValido(notaTareaPct) ? { nota_compactar_tarea_pct: notaTareaPct } : {}),
@@ -254,6 +261,8 @@ const huella = (c: ConfigModelos) =>
     Object.entries(c.autocompact?.por_modelo ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     c.autocompact_lider ? [c.autocompact_lider.defecto, Object.entries(c.autocompact_lider.por_modelo).sort(([a], [z]) => (a < z ? -1 : 1))] : null,
     c.autocompact_orquestador ? [c.autocompact_orquestador.defecto, Object.entries(c.autocompact_orquestador.por_modelo).sort(([a], [z]) => (a < z ? -1 : 1))] : null,
+    c.compactar_quieto ?? true,
+    c.chat_limpio ?? true,
     c.nota_compactar ?? true,
     c.nota_compactar_pct ?? NOTA_PCT_DEFECTO,
     c.nota_compactar_tarea_pct ?? NOTA_TAREA_PCT_DEFECTO,

@@ -2208,7 +2208,7 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   return sigue;
 }
 
-/** Lo que hay que saber de un chat para armar el mensaje del limpio (chat-limpio.ts). `nuevo`: la sesión que va a tener. */
+/** Lo que hay que saber de un chat para armar el mensaje del limpio (chat-limpio.ts). `nuevo`: la sesión que va a tener; `titulo`: cómo queda el de antes. */
 export type ParaLimpio = { nuevo: string; titulo: string; datos: Datos; nota: string | null; preguntas: string[] };
 
 /**
@@ -2232,10 +2232,9 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
     const puestos = (await nombresChats.leer()).titulos;
     const visto = puestos[sid] || tituloDeRama(titulosFijos.visto(sid) ?? tituloLider(await temaDe(sid, t), g.nombre), g.origen?.limpio ? undefined : g.origen);
     const nombres = nombresLimpio(visto, Object.entries(puestos).flatMap(([id, n]) => (id === sid ? [] : [n])), idiomaGuardado() ?? "es");
-    const titulo = nombres.nuevo;
     const nuevoSid = randomUUID();
     const preguntas = preguntasChat.sueltas(sid).flatMap((p) => (p.preguntas ?? []).filter((q) => !p.contestadas?.[q.question]).map((q) => q.question));
-    const texto = await x.preparar({ nuevo: nuevoSid, titulo, datos: extraerDatosDeMensajes(todo.todos), nota: leerNotaGuardada(ESTADO, sid), preguntas });
+    const texto = await x.preparar({ nuevo: nuevoSid, titulo: nombres.viejo, datos: extraerDatosDeMensajes(todo.todos), nota: leerNotaGuardada(ESTADO, sid), preguntas });
     try {
       await nuevo(
         { modelo: g.modelo, effort: g.effort, texto, modo: g.modo, carpeta: g.cwd, cuenta: g.cuenta ?? "claude", ultracode: g.ultracode, fast: g.fast, permisoAuto: g.permisoAuto === true },
@@ -2258,6 +2257,16 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
   } finally {
     mandando.delete(sid);
   }
+}
+
+/** La persona descartó la oferta de seguir en un chat limpio: no vuelve hasta que compacte otra vez (`n`: cuántas llevaba). */
+export async function descartarLimpio(sid: string, n: number): Promise<void> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
+  if (!g) throw errorT("main.noEsDeLaApp");
+  if (!Number.isInteger(n) || n < 0 || g.limpioNo === n) return;
+  g.limpioNo = n;
+  await guardar();
+  alCambio();
 }
 
 /** La persona escribió: se puede volver a compactar quieto (compacta-quieto.ts). */

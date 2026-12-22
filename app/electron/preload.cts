@@ -171,7 +171,7 @@ const puente = {
     modo: (x: unknown): Promise<void> => invocar("lider:modo", x),
     cuenta: (x: unknown): Promise<void> => invocar("lider:cuenta", x),
     ausencia: (x: unknown): Promise<unknown> => invocar("lider:ausencia", x),
-    limpio: (sid: string): Promise<unknown> => invocar("lider:limpio", sid),
+    limpio: (sid: string, no?: number): Promise<unknown> => invocar("lider:limpio", sid, ...(no === undefined ? [] : [no])),
     escribiendo: (x: unknown): Promise<unknown> => invocar("lider:escribiendo", x),
     extras: (x: unknown): Promise<unknown> => invocar("lider:extras", x),
     permiso: (x: unknown): Promise<void> => invocar("lider:permiso", x),

@@ -113,11 +113,14 @@ export function textoLimpio(e: EntradaLimpio): string {
   return cabeza + fijas.map(pintar).join("") + cuerpo;
 }
 
-export type LimpioVista = { de: string; titulo: string; cuerpo: string };
+export type LimpioVista = { de: string; titulo: string; cuerpo: string; workers: number; pendientes: number; preguntas: number };
 /** El primer mensaje de un chat limpio, para la tarjeta; `null` si no lo es. */
 export function leerLimpio(texto: string): LimpioVista | null {
   const m = MARCA.exec(texto);
   if (!m) return null;
   const k = texto.indexOf("\n\n## ");
-  return { de: m[1]!, titulo: m[2]!, cuerpo: k < 0 ? "" : texto.slice(k + 2) };
+  const cuerpo = k < 0 ? "" : texto.slice(k + 2);
+  // Lo fijo va primero y es nuestro: los títulos de `textoLimpio`.
+  const cuantos = (titulo: string) => (cuerpo.split(/^## /m).find((s) => s.startsWith(titulo))?.match(/^- /gm) ?? []).length;
+  return { de: m[1]!, titulo: m[2]!, cuerpo, workers: cuantos("Workers y ramas"), pendientes: cuantos("Pendiente"), preguntas: cuantos("Preguntas que") };
 }

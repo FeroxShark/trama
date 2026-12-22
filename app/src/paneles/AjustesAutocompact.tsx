@@ -188,6 +188,24 @@ function NotaCompactarFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador
   );
 }
 
+/** Lo que hace Trama para que retomar un chat largo no gaste de más (electron/compacta-quieto.ts y chat-limpio.ts). */
+function ChatsLargosFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) => void }) {
+  return (
+    <>
+      <div className="mdl-compactar-tit mdl-compactar-igual">
+        <span>{t("ajustes.mdlQuieto")}</span>
+        <Interruptor activo={b.compactarQuieto ?? true} alCambiar={(v) => cambiar({ ...b, compactarQuieto: v })} aria-label={t("ajustes.mdlQuieto")} />
+      </div>
+      <p className="pn-alt">{t("ajustes.mdlQuietoQue")}</p>
+      <div className="mdl-compactar-tit mdl-compactar-igual">
+        <span>{t("ajustes.mdlLimpio")}</span>
+        <Interruptor activo={b.chatLimpio ?? true} alCambiar={(v) => cambiar({ ...b, chatLimpio: v })} aria-label={t("ajustes.mdlLimpio")} />
+      </div>
+      <p className="pn-alt">{t("ajustes.mdlLimpioQue")}</p>
+    </>
+  );
+}
+
 export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) => void }) {
   const igual = b.autocompactLider === null;
   const medidas = useCompacta(b);
@@ -223,6 +241,7 @@ export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
       {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" real={<CompactaA fam={f} medidas={medidas} />} />)}
       </section>
       <NotaCompactarFilas b={b} cambiar={cambiar} />
+      <ChatsLargosFilas b={b} cambiar={cambiar} />
     </div>
   );
 }

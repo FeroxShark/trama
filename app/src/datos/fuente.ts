@@ -14,6 +14,7 @@ import type { EstadoLocales, ResultadoProbar } from "../../electron/locales";
 import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../electron/locales-deteccion";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
 import type { Ausencia } from "../../electron/ausencia";
+import { charlaLimpio, conLimpio } from "./fixtures-limpio";
 import type { EstadoPlanDia, ModoPlanDia } from "../../electron/plan-dia";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
 import type { PrefCache } from "../../electron/cache-pregunta";
@@ -210,6 +211,8 @@ export interface Fuente {
   /** «Me voy a dormir» (hasta cuándo, epoch s, y qué puede decidir solo) o, con `null`, «ya volví». */
   /** «Seguir en un chat limpio» (electron/chat-limpio.ts): abre el nuevo con lo pendiente y devuelve su id. El de antes queda enlazado. */
   liderLimpio(sid: string): Promise<string>;
+  /** «Ahora no»: la oferta no vuelve hasta que el chat compacte otra vez (`n`: cuántas lleva). */
+  liderLimpioNo(sid: string, n: number): Promise<void>;
   liderAusencia(sid: string, x: Pick<Ausencia, "hasta" | "puede"> | null): Promise<void>;
   /**
    * Prender o apagar Ultracode (flujos de varios agentes de Claude Code) y Fast (modo rápido) de un líder de la app con un modelo oficial de Anthropic.
@@ -494,7 +497,7 @@ export const PASOS_INSTALACION: readonly PasoInstalacion[] = ["bajando", "compil
 export type Actualizado = { ok: true; version: string; abiertos: number } | { ok: false; error: string; abiertos: number; /** Desde el celular: hay que pedir la contraseña de la PC y volver a llamar con ella. */ falta?: "clave" };
 
 /** Los umbrales del anillo de contexto (electron/contexto.ts); `null`, no se pudo leer. */
-export type Umbrales = { autoCompact: number | null; /** «Contexto antes de compactar» (modelos.json y PA_AUTOCOMPACT), para resolver el tope de un líder por su modelo. */ tope?: { conf: TopeConf | null; env: TopeEntorno } };
+export type Umbrales = { autoCompact: number | null; /** «Contexto antes de compactar» (modelos.json y PA_AUTOCOMPACT), para resolver el tope de un líder por su modelo. */ tope?: { conf: TopeConf | null; env: TopeEntorno }; /** Ofrecer «Seguir en un chat limpio» (`chat_limpio`). */ limpio?: boolean };
 
 /** `sucio` (sólo el de Trama): el checkout de donde se instaló tiene cambios sin commitear y Actualizar no tocaría nada. */
 export type AvisoClaude = { instalada: string; ultima: string; sucio?: boolean; notas?: string; comando?: string };
@@ -879,6 +882,8 @@ const lideresFijos = (): RespuestaLideres =>
         ? conCodex(lideresBase())
         : MODO.captura === "lider-aviso-cambio"
           ? conAvisoCambio(lideresBase())
+        : MODO.captura === "lider-limpio"
+          ? conLimpio(lideresBase(), MODO.variante)
           : lideresBase(),
   );
 /** Captura `lider-gemini`: el líder de la app que se abre corre con Gemini (su razonamiento y sus comandos se ven, no la frase tierna). */
@@ -1051,7 +1056,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -2662,8 +2667,10 @@ const fija: Fuente = {
   },
   async liderCuenta() {},
   async liderLimpio(sid) {
+    if (MODO.variante === "error") throw new Error(t("main.limpioFondo"));
     return sid;
   },
+  async liderLimpioNo() {},
   async liderAusencia() {},
   async liderExtras() {
     return { ok: true };
@@ -2691,7 +2698,7 @@ const fija: Fuente = {
     return "vivo" as const;
   },
   async umbralContexto() {
-    return { autoCompact: 200_000 };
+    return { autoCompact: 200_000, limpio: MODO.captura === "lider-limpio" };
   },
   async liderCerrar() {},
   async claudeCodeListar() {
@@ -2781,7 +2788,7 @@ const fija: Fuente = {
       mensajes: conPerdida(c.slice(desde, hasta)).map((x) => (x.compacto ? x : { ...x, uuid: uuidFijo(sid, x.i), ...(x.i > 0 ? { previo: uuidFijo(sid, x.i - 1) } : {}) })),
       usage: usoFijo(sid),
       modelo: null,
-      compactaciones: MODO.captura === "contexto-abierto" ? 2 : 0,
+      compactaciones: MODO.captura === "contexto-abierto" ? 2 : MODO.captura === "lider-limpio" && MODO.variante !== "nuevo" ? 9 : 0,
     };
   },
   liderMirar() {},
@@ -3605,7 +3612,14 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     });
   },
   async liderLimpio(sid) {
-    return m.lider.limpio(sid).catch((e) => {
+    return String(
+      await m.lider.limpio(sid).catch((e) => {
+        throw new Error(mensaje(e));
+      }),
+    );
+  },
+  async liderLimpioNo(sid, n) {
+    await m.lider.limpio(sid, n).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
@@ -3649,9 +3663,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return r === "pendiente" ? "pendiente" : "vivo";
   },
   async umbralContexto() {
-    const u = (await m.paneles.umbralContexto().catch(() => null)) as { autoCompact?: unknown; tope?: unknown } | null;
+    const u = (await m.paneles.umbralContexto().catch(() => null)) as { autoCompact?: unknown; tope?: unknown; limpio?: unknown } | null;
     const n = (x: unknown) => (typeof x === "number" && x > 0 ? x : null);
-    return { autoCompact: n(u?.autoCompact), tope: topeSano(u?.tope) };
+    return { autoCompact: n(u?.autoCompact), tope: topeSano(u?.tope), limpio: u?.limpio === true };
   },
   async liderCerrar(sid, motivo) {
     await m.lider.cerrar(sid, motivo).catch((e) => {

@@ -120,7 +120,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Nunca dos veces sin que la persona escriba:** `Guardado.compactado` se pone con cualquier compactación y lo borra `personaEscribio`. Su turno no pone al chat en «te espera» (`quietas` de `espera.ts`).
 - **Si la anterior dejó el contexto alto (#2598):** `limiteAuto` (`nota-compactar-main.ts`) pasa del umbral de fin de tarea al fuerte y, si tampoco alcanza, deja que compacte Claude Code en su tope. Lo que dejó es `Guardado.dejo`.
 - **«Seguir en un chat limpio» (`electron/chat-limpio.ts`, canal `lider:limpio`):** nunca automático. Los workers del chat viejo pasan al nuevo por `<estado>/sigue-en.json` (`jefe-vigente.ts`): todo el que lea un `jefe_id` lo pasa por ahí (`jefeDePa` en `pa`). Lo que el viejo lance después es suyo. También se mudan los avisos sin entregar, la cola, lo programado, los encargos y la bitácora.
-- Se apagan con `compactar_quieto` y `chat_limpio` en `false` (`modelos.json`). Lo cubren `tests/compacta-quieto.test.ts` y `tests/chat-limpio.test.ts`.
+- **Lo que se escribe en otro lado:** cada vista dice por `lider:escribiendo` en qué chats hay algo sin mandar (`src/hilo/escribiendo.ts`, nunca el texto); el motor lo cuenta por vista (`crearEscribiendo`) y no compacta.
+- **Workers en otra máquina:** el encargo guarda `jefe_ahora` (`nucleo.ts`) y a la otra máquina se le sigue diciendo el líder que lo encargó, que es lo que ella comprueba.
+- **Nombres (`nombresLimpio`):** el nuevo se queda con el nombre y el de antes pasa a «… (anterior)». `mandar_mensaje` por nombre o por el sid viejo llega al nuevo (`resolverLider`, `ultimoDe`); el de un worker, al líder que hoy lo tiene.
+- **Lo que se ve (`src/hilo/ChatLimpio.tsx`):** una línea debajo de la caja; «Ahora no» guarda `limpioNo` (cuántas compactaciones llevaba) y no vuelve hasta la próxima. El borrador pasa a la caja del nuevo. Capturas: `lider-limpio` con `HILOS_VARIANTE=nuevo|viejo`.
+- Se apagan en Ajustes > Modelos (o con `compactar_quieto` y `chat_limpio` en `false` en `modelos.json`). Lo cubren `tests/compacta-quieto.test.ts` y `tests/chat-limpio.test.ts`.
 
 ## «Cómo va»: lo hecho, lo que corre y lo que te toca (2026-12-21)
 

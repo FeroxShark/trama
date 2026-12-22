@@ -261,6 +261,8 @@ export type Lider = {
   ausencia?: Ausencia;
   /** El chat limpio en que siguió éste («Seguir en un chat limpio», electron/chat-limpio.ts) y cuándo (epoch s). */
   sigueEn?: { sid: string; ts: number };
+  /** Cuántas compactaciones llevaba cuando se descartó la oferta de seguir en uno limpio: no vuelve hasta que lleve más. */
+  limpioNo?: number;
   /** El proyecto (slug) que nombra su primer mensaje: su carpeta mientras no tenga workers (B20). */
   inferido?: string | null;
   /** Es la sesión de Shark (su cwd es `$SHARK_HOME`): va a la carpeta `SHARK`. Sin venir, no. */
@@ -605,6 +607,8 @@ export type RespuestaHilo = {
   modelo: string | null;
   /** Cuántas veces compactó la sesión. Sólo en el transcript de un líder: `pa --hilo` no lo trae. */
   compactaciones?: number | null;
+  /** Lo que pesó el primer pedido después de su última compactación, en tokens (sólo un líder). */
+  dejo?: number;
   /** Compactó después del último mensaje del asistente: `usage` es de antes de compactar. */
   compactada?: boolean;
   /** Con qué modelo y esfuerzo quedó escrita la caché del chat (sólo un líder de Claude): contra esto se avisa un cambio. */

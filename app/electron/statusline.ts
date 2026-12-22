@@ -62,6 +62,7 @@ type Lider = {
   cwd?: string;
   /** El chat limpio en que siguió éste (chat-limpio.ts) y cuándo. */
   sigueEn?: { sid: string; ts: number };
+  limpioNo?: number;
   pid: number | null;
   vivo: boolean;
   ocupado: boolean;
@@ -176,8 +177,8 @@ async function caidosDe(muertas: Sesion[], vivas: Set<string>, ahora: number): P
 
 const nombrar = generadorDeNombres(titulosFijos);
 
-/** El chat limpio en que siguió, para el enlace. */
-const enlacesDe = (g: { sigueEn?: { sid: string; ts: number } } | undefined) => (g?.sigueEn ? { sigueEn: g.sigueEn } : {});
+/** El chat limpio en que siguió, para el enlace, y si se descartó la oferta. */
+const enlacesDe = (g: { sigueEn?: { sid: string; ts: number }; limpioNo?: number } | undefined) => ({ ...(g?.sigueEn ? { sigueEn: g.sigueEn } : {}), ...(g?.limpioNo !== undefined ? { limpioNo: g.limpioNo } : {}) });
 
 /**
  * El título y el proyecto que nombra un líder, de su transcript (electron/tema.ts):

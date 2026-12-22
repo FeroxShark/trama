@@ -2774,7 +2774,8 @@ export function armarNucleo() {
     // ChatGPT sólo si codex está instalado y con sesión (un proceso corto, y sólo si la lista trae un modelo de ChatGPT).
     return revisoresPermitidos(lista, excluirGuardado(), lista.some((i) => claseDeModelo(i) === "codex") && (await codexListo()));
   });
-  manejar("lider:limpio", (_e, sid: unknown) => seguirLimpio(String(sid)));
+  // Con `no` (cuántas compactaciones lleva) no abre nada: es «Ahora no».
+  manejar("lider:limpio", (_e, sid: unknown, no?: unknown) => (typeof no === "number" ? lider.descartarLimpio(String(sid), no) : seguirLimpio(String(sid))));
   manejar("lider:escribiendo", (_e, x: { sid?: unknown; vista?: unknown; hay?: unknown }) => escribiendo.anotar(String(x?.sid), String(x?.vista ?? "").slice(0, 64), x?.hay === true));
   manejar("lider:seguirCon", (_e, x: { sid: string; modelo: string; effort: string }) => lider.seguirCon({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort }));
   // Puntos de control por turno (#1787): los de una conversación, el diff de uno y volver a antes de él (puntos.ts).

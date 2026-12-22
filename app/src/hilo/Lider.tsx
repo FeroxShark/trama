@@ -88,6 +88,8 @@ import { RevisionVista } from "./RevisionVista";
 import { modalRevision, useRevision } from "./revision-vivo";
 import { revisionViva } from "./revision-logica";
 import { TarjetaRevision } from "./TarjetaRevision";
+import { leerLimpio } from "../../electron/chat-limpio";
+import { OfertaLimpio, TarjetaLimpio } from "./ChatLimpio";
 import { TarjetaConclusionDebate, TarjetaDebate } from "./TarjetaDebate";
 import { TarjetasSudo } from "./TarjetaSudo";
 import { debateVivo, resumenDebate } from "./debate-logica";
@@ -149,7 +151,7 @@ const MARGEN_PAGINA = 400;
 // Los eventos de un líder nuevo llegan antes que su sid: se escucha desde el arranque.
 escuchar();
 
-type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe };
+type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe; dejo?: number };
 
 /** Lo de la derecha de la fila de la caja (contexto, Parar, programar, micrófono, enviar). En angosto va suelto, en la misma fila que el resto: una sola fila con el enviar al final. */
 function Derecha({ plano, children }: { plano: boolean; children: ReactNode }) {
@@ -756,6 +758,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               usage: r.usage,
               transcript: r.transcript,
               compactada: r.compactada,
+              dejo: r.dejo,
               cacheDe: r.cacheDe,
             };
           });
@@ -1735,6 +1738,20 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
   const enCabecera = conCabecera && !!l;
 
+  /** «Seguir en un chat limpio»: lo escrito sin mandar pasa solo a la caja del nuevo. */
+  const seguirLimpio = async () => {
+    if (!l) return;
+    const nuevo = await fuente.liderLimpio(l.id);
+    const destino = `lider:${nuevo}`;
+    const { texto: escrito } = leerBorrador(clave);
+    if (escrito) ponerBorrador(destino, { texto: escrito });
+    agregarAdjuntos(destino, leerAdjuntos(clave));
+    escribir("");
+    vaciarAdjuntos(clave);
+    alCreado(nuevo, { texto: "", modelo, effort, de: l.id });
+    alAbrirLider?.(nuevo);
+  };
+
   const vista = (piePreguntas: ReactNode) => (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
@@ -1809,6 +1826,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               {tr("lider.vacio")}
             </div>
           ) : null}
+          {l?.sigueEn ? <Sigue nombre={lideres?.get(l.sigueEn.sid)?.nombre ?? null} alAbrir={alAbrirLider && lideres?.has(l.sigueEn.sid) ? () => alAbrirLider(l.sigueEn!.sid) : null} /> : null}
           <PreguntasEnLugar lugar="final" />
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
           {errorEnTarjeta ? actividad : null}
@@ -2286,6 +2304,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               ) : null}
             </span>
           </div>
+        ) : l && app && puede && conCabecera && !vivo.pide.length ? (
+          <OfertaLimpio l={l} compactaciones={vivoCtx.compactaciones} dejo={pag?.dejo ?? null} ocupado={ocupado} alAceptar={seguirLimpio} />
         ) : null}
         {/* Un líder local corre en la GPU de esta máquina, sin pa ni subagentes: que se sepa antes de pedirle una tarea grande. */}
         {puede && sinWorkers(modelo) ? (
@@ -2362,7 +2382,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
     <>
       {items.map((x, i) =>
         x.tipo === "yo" ? (
-          <YoEditable key={x.key} x={x} acciones={acciones} editar={editar} guardar={guardar} />
+          <YoEditable key={x.key} x={x} acciones={acciones} editar={editar} guardar={guardar} alAbrirLider={alAbrirLider} />
         ) : x.tipo === "sistema" ? (
           <Fragment key={x.key}>
             <Marca k={x.key} />
@@ -2411,7 +2431,7 @@ function PuntoDelTurno({ sid, puntos, desde, ocupado, alVolver }: { sid: string;
 /** La captura `lider-editar`: el pedido ya abierto para editar (ver `charlaEditar` en datos/fuente.ts). */
 const EDITANDO_CAPTURA = MODO.captura === "lider-editar";
 /** Un pedido del usuario; Editar lo cambia por un campo en su mismo lugar. */
-const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar }: { x: Extract<Item, { tipo: "yo" }>; acciones: Acciones | null; editar: PropsMensajes["editar"]; guardar: PropsMensajes["guardar"] }) {
+const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar, alAbrirLider }: { x: Extract<Item, { tipo: "yo" }>; acciones: Acciones | null; editar: PropsMensajes["editar"]; guardar: PropsMensajes["guardar"]; alAbrirLider: PropsMensajes["alAbrirLider"] }) {
   useIdioma();
   const [editando, setEditando] = useState(EDITANDO_CAPTURA);
   const { texto: sinArchivos, archivos } = separarAdjuntos(x.texto);
@@ -2422,6 +2442,15 @@ const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar }: { 
       <Fragment>
         <Marca k={x.key} />
         <TarjetaRevision r={revision} />
+      </Fragment>
+    );
+  // Con lo que arranca un chat limpio: de dónde sigue y qué trajo.
+  const limpio = leerLimpio(x.texto);
+  if (limpio)
+    return (
+      <Fragment>
+        <Marca k={x.key} />
+        <TarjetaLimpio r={limpio} alAbrir={alAbrirLider} />
       </Fragment>
     );
   // La conclusión de un debate entre modelos: también tarjeta, no globo de la persona.
