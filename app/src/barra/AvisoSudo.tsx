@@ -2,7 +2,7 @@
 // celular. En Windows dice cuántos hay para copiar en una ventana de administrador. Sin nada esperando, o con el panel apagado, no se ve.
 import { ShieldAlert } from "lucide-react";
 import { memo } from "react";
-import { abrirColaSudo, useEsperaSudo } from "../hilo/cola-sudo";
+import { abrirColaSudo, useEsperaSudo } from "../hilo/sudo-espera-vivo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 

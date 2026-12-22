@@ -114,3 +114,13 @@ test("TarjetaSudo nunca guarda ni loguea la contraseña", () => {
   assert.match(sinComentarios, /autoCapitalize="off"/);
   assert.match(sinComentarios, /spellCheck=\{false\}/);
 });
+
+test("«Esperan sudo» tampoco: la contraseña vive sólo en el campo, sin pasar por un estado", () => {
+  for (const f of ["ColaSudo.tsx", "sudo-tanda.ts", "sudo-espera-vivo.ts"]) {
+    const src = readFileSync(path.join(raiz, "src", "hilo", f), "utf8").replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
+    assert.doesNotMatch(src, /\blocalStorage\b|\bsessionStorage\b|\bconsole\./, f);
+    assert.doesNotMatch(src, /set[A-Z]\w*\([^)]*(campo\.current|currentTarget|clave\b)/, `${f}: la contraseña no va a un estado`);
+  }
+  const cola = readFileSync(path.join(raiz, "src", "hilo", "ColaSudo.tsx"), "utf8");
+  assert.match(cola, /ref=\{ponerCampo\}[\s\S]{0,200}type=\{verClave \? "text" : "password"\}/);
+});

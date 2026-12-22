@@ -26,7 +26,7 @@ import {
   type PedidoSudoVista,
   type PuenteSudo,
 } from "./sudo-logica";
-import { abrirColaSudo } from "./cola-sudo";
+import { abrirColaSudo } from "./sudo-espera-vivo";
 import "./tarjeta-sudo.css";
 
 type ConSudo = Main & { sudo?: PuenteSudo };

@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { Girando } from "../ui/Girando";
-import { alAbrirColaSudo, useEsperaSudo, type Espera } from "./cola-sudo";
+import { alAbrirColaSudo, useEsperaSudo, type Espera } from "./sudo-espera-vivo";
 import { decirErrorSudo, puenteSudo, QuienPide } from "./TarjetaSudo";
 import { restanteSudo, type EsperaTablero, type ErrorSudo, type PedidoSudoVista } from "./sudo-logica";
 import { crearTanda, type PasoTanda } from "./sudo-tanda";
