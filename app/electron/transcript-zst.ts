@@ -17,7 +17,15 @@ import { conReintento } from "./cli/base/archivo.ts";
 import { tomar } from "./cli/base/lock.ts";
 
 const comprimir = promisify(zstdCompress);
-const descomprimir = promisify(zstdDecompress);
+/** Un comprimido cortado es un error: Node 22 devuelve lo que alcanzó a leer (o nada) sin quejarse, y pasaría por una conversación vacía. */
+const entero = (zst: Buffer, datos: Buffer): Buffer => {
+  const n = tamanoOriginal(zst);
+  if (n === null ? !datos.length : n !== datos.length) throw new Error("el comprimido está cortado");
+  return datos;
+};
+const descomprimirZst = promisify(zstdDecompress);
+const descomprimir = async (zst: Buffer): Promise<Buffer> => entero(zst, await descomprimirZst(zst));
+const descomprimirSync = (zst: Buffer): Buffer => entero(zst, zstdDecompressSync(zst));
 
 export const SUFIJO_ZST = ".zst";
 /** El comprimido de un transcript, al lado del original. */
@@ -123,7 +131,7 @@ function trozoSync(f: string): Trozo | null {
   try {
     const st = statSync(f);
     const datos = readFileSync(f);
-    return { datos: f.endsWith(SUFIJO_ZST) ? zstdDecompressSync(datos) : datos, st };
+    return { datos: f.endsWith(SUFIJO_ZST) ? descomprimirSync(datos) : datos, st };
   } catch (e) {
     if (noEsta(e)) return null;
     throw e;
