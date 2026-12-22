@@ -82,7 +82,7 @@ const puente = {
   },
   planDia: {
     leer: (): Promise<unknown> => invocar("planDia:leer"),
-    fijar: (modo: string): Promise<unknown> => invocar("planDia:fijar", modo),
+    fijar: (modo: string, hasta?: string): Promise<unknown> => invocar("planDia:fijar", modo, hasta),
   },
   /** El panel de consumo (a la derecha): lo que consumió cada modelo y cómo va cada sesión. */
   consumo: {

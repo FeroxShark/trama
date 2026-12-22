@@ -15,7 +15,7 @@ import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../e
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
 import type { Ausencia } from "../../electron/ausencia";
 import { charlaLimpio, conLimpio } from "./fixtures-limpio";
-import type { EstadoPlanDia, ModoPlanDia } from "../../electron/plan-dia";
+import type { EstadoPlanDia, ModoPlanDia, VencePlanDia } from "../../electron/plan-dia";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
 import type { PrefCache } from "../../electron/cache-pregunta";
 import { aplicarOpGuias, GUIAS_VACIO, normalizarGuias, type EstadoGuias, type OpGuias } from "../../electron/guias-estado";
@@ -53,7 +53,7 @@ export const reporteValido = (x: unknown): ReporteArmado => {
   return { ok: false, error: typeof o?.error === "string" && o.error ? o.error : "main.reporteFallo" };
 };
 
-export type { EncargoOrquestador, EstadoPlanDia, ModoPlanDia };
+export type { EncargoOrquestador, EstadoPlanDia, ModoPlanDia, VencePlanDia };
 
 export interface Fuente {
   /** La última lista buena de una corrida anterior, para pintar algo mientras `pa` contesta. */
@@ -84,10 +84,10 @@ export interface Fuente {
   alCambiarUso(fn: (u: Uso | null) => void): () => void;
   /** El botón de las barras: le pide a `claude` el uso como lo dice claude.ai y vuelve a leer todo. */
   releerUso(): Promise<Uso | null>;
-  /** El plan del día de `pa` (`plan.json`): ahorrar / normal / gastar, más los días ausentes vigentes. */
+  /** El modo de gasto de `pa` (`plan.json`): ahorrar / normal / gastar y hasta cuándo, más los días ausentes vigentes. */
   planDia(): Promise<EstadoPlanDia>;
-  /** Fija el plan del día (`normal` borra el del día sin tocar los días ausentes). Rechaza con el motivo si falla. */
-  fijarPlanDia(modo: ModoPlanDia): Promise<EstadoPlanDia>;
+  /** Fija el modo y hasta cuándo (sin decirlo, sólo hoy; `normal` lo saca sin tocar los días ausentes). Rechaza con el motivo si falla. */
+  fijarPlanDia(modo: ModoPlanDia, hasta?: VencePlanDia): Promise<EstadoPlanDia>;
   /** Qué abrió el usuario y cuándo (`~/.local/state/hilos/leidos.json`). */
   leidos(): Promise<Leidos>;
   marcarLeido(id: string, ts: number): void;
@@ -1585,8 +1585,22 @@ const crecido = new Map<string, number>();
  * Los tres casos del uso: todo (`USO`), el 5 h sin hora de reinicio (`uso-sin-hora`) y ningún límite
  * sabido (`uso-sin-dato`, o `HILOS_VARIANTE=sin-uso` para lo mismo en otra captura).
  */
+const medianoche = (dias: number) => new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + dias).getTime() / 1000;
+const REINICIO_FIJO = { nombre: "Claude", en: medianoche(3) + 14.5 * 3600 };
+const enDias = (dias: number) => {
+  const d = new Date(medianoche(dias) * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const venceFijo = (modo: ModoPlanDia, hasta: VencePlanDia = "hoy"): EstadoPlanDia["vence"] =>
+  modo === "normal" ? null
+  : hasta === "hoy" ? { tipo: "hoy", en: medianoche(1) }
+  : hasta === "reinicio" ? { tipo: "reinicio", en: REINICIO_FIJO.en }
+  : { tipo: "fecha", en: new Date(`${hasta}T00:00:00`).getTime() / 1000 + 86400 };
 let planDiaFijo: EstadoPlanDia = {
-  modo: MODO.variante === "plan-ahorrar" ? "ahorrar" : MODO.variante === "plan-gastar" ? "gastar" : "normal",
+  modo: MODO.variante?.startsWith("plan-ahorrar") ? "ahorrar" : MODO.variante === "plan-gastar" ? "gastar" : "normal",
+  vence: MODO.variante === "plan-ahorrar" ? venceFijo("ahorrar", "reinicio") : MODO.variante === "plan-ahorrar-fecha" ? venceFijo("ahorrar", enDias(5)) : MODO.variante === "plan-gastar" ? venceFijo("gastar") : null,
+  reinicio: REINICIO_FIJO,
+  tope: enDias(21),
   ausente: MODO.variante === "plan-ausente" ? ["2026-11-15", "2026-11-16"] : [],
 };
 
@@ -1596,7 +1610,16 @@ export const planDiaValido = (x: unknown): EstadoPlanDia => {
   const modo: ModoPlanDia = esModoPlanDia(o.modo) ? o.modo : "normal";
   const reFecha = /^\d{4}-\d{2}-\d{2}$/;
   const ausente = Array.isArray(o.ausente) ? o.ausente.filter((d): d is string => typeof d === "string" && reFecha.test(d)) : [];
-  return { modo, ausente };
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const v = (o.vence && typeof o.vence === "object" ? o.vence : {}) as Record<string, unknown>;
+  const r = (o.reinicio && typeof o.reinicio === "object" ? o.reinicio : {}) as Record<string, unknown>;
+  return {
+    modo,
+    vence: modo !== "normal" && num(v.en) && (v.tipo === "hoy" || v.tipo === "fecha" || v.tipo === "reinicio") ? { tipo: v.tipo, en: v.en } : null,
+    reinicio: num(r.en) && typeof r.nombre === "string" ? { nombre: r.nombre, en: r.en } : null,
+    tope: typeof o.tope === "string" && reFecha.test(o.tope) ? o.tope : "",
+    ausente,
+  };
 };
 
 const usoFixture = (): Uso => {
@@ -2374,11 +2397,11 @@ const fija: Fuente = {
     return usoFixture();
   },
   async planDia() {
-    return { modo: planDiaFijo.modo, ausente: [...planDiaFijo.ausente] };
+    return planDiaFijo;
   },
-  async fijarPlanDia(modo) {
-    planDiaFijo = { ...planDiaFijo, modo };
-    return { modo: planDiaFijo.modo, ausente: [...planDiaFijo.ausente] };
+  async fijarPlanDia(modo, hasta) {
+    planDiaFijo = { ...planDiaFijo, modo, vence: venceFijo(modo, hasta) };
+    return planDiaFijo;
   },
   async leidos() {
     return leidosFijos;
@@ -3263,9 +3286,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       }),
     );
   },
-  async fijarPlanDia(modo) {
+  async fijarPlanDia(modo, hasta) {
     return planDiaValido(
-      await m.planDia.fijar(modo).catch((e) => {
+      await m.planDia.fijar(modo, hasta).catch((e) => {
         throw new Error(mensaje(e));
       }),
     );

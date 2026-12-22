@@ -101,10 +101,11 @@ export type Main = {
     leer(idioma?: string): Promise<unknown>;
     cerrar(version: string): Promise<void>;
   };
-  /** El plan del día de `pa` (`plan.json`): ahorrar / normal / gastar, más los días ausentes vigentes. */
+  /** El modo de gasto de `pa` (`plan.json`): ahorrar / normal / gastar y hasta cuándo, más los días ausentes vigentes. */
   planDia: {
     leer(): Promise<unknown>;
-    fijar(modo: "ahorrar" | "normal" | "gastar"): Promise<unknown>;
+    /** `hasta`: `hoy`, un día (AAAA-MM-DD, inclusive) o `reinicio`; sin él, sólo hoy. */
+    fijar(modo: "ahorrar" | "normal" | "gastar", hasta?: string): Promise<unknown>;
   };
   /** El panel de consumo (electron/consumo.ts): lo que contesta va sin validar (`consumoDe`). */
   consumo: {

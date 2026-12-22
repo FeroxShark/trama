@@ -67,9 +67,16 @@ test("AvisoVuelta vuelve a pedir el aviso al remontar tras un rechazo del puente
 test("planDiaValido: conserva fechas ISO YYYY-MM-DD en ausente y descarta formatos inválidos", () => {
   assert.deepEqual(planDiaValido({ modo: "ahorrar", ausente: ["2026-11-22", "2026-11-23", "mal", "2026-1-2", 123] }), {
     modo: "ahorrar",
+    vence: null,
+    reinicio: null,
+    tope: "",
     ausente: ["2026-11-22", "2026-11-23"],
   });
-  assert.deepEqual(planDiaValido(null), { modo: "normal", ausente: [] });
+  assert.deepEqual(planDiaValido(null), { modo: "normal", vence: null, reinicio: null, tope: "", ausente: [] });
+  const bien = { modo: "gastar", vence: { tipo: "fecha", en: 1_800_000_000 }, reinicio: { nombre: "Claude", en: 1_800_000_500 }, tope: "2026-12-04", ausente: [] };
+  assert.deepEqual(planDiaValido(bien), bien);
+  assert.equal(planDiaValido({ ...bien, modo: "normal" }).vence, null, "normal no vence");
+  assert.equal(planDiaValido({ ...bien, vence: { tipo: "luna", en: 1 } }).vence, null);
 });
 
 test("aplicarUso: preserva el uso válido previo cuando llega null o error por suscripción o releer", () => {

@@ -206,7 +206,7 @@ const manejadores = new Map<string, Manejador>();
  * en `SOLO_PC_TAILNET` porque el dueño tiene que poder aprobar o rechazar desde el celular en la tailnet (su chequeo propio exige
  * ventana o cliente tailnet identificado y rechaza navegador sin identidad y motor/MCP).
  */
-export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "planDia:fijar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
+export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
 
 /** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
 export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "sudo:aprobarTablero", "trama:actualizar"]);
@@ -2258,8 +2258,9 @@ export function armarNucleo() {
     await guardarAjustes(cambio, ejecutar);
     return leerAjustes();
   });
-  manejar("planDia:leer", () => leerPlanDia());
-  manejar("planDia:fijar", (_e, modo: unknown) => fijarPlanDia(modo));
+  manejar("planDia:leer", () => leerPlanDia({ cupos: cuposActuales() }));
+  // También desde el celular: es un ajuste sin riesgo, que se deshace con un toque y vence solo.
+  manejar("planDia:fijar", (_e, modo: unknown, hasta?: unknown) => fijarPlanDia(modo, hasta, { cupos: cuposActuales() }));
   // Quién entra por la tailnet no lo cambia nadie que haya entrado por ella: por red se contesta que no es editable.
   manejar("remoto:leer", async (e) => {
     // Por red (el celular, o un navegador sin ser el local) no hay acceso por la tailnet que editar. En la PC sin Tailscale se explica cómo instalarlo.
