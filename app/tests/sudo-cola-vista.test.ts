@@ -35,7 +35,8 @@ const { createElement: h } = await import("react");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { FilaCola } = await import("../src/hilo/ColaSudo.tsx");
 const { TarjetaSudo } = await import("../src/hilo/TarjetaSudo.tsx");
-const { fixtureSudo, esperaDeMuestra } = await import("../src/hilo/sudo-logica.ts");
+const { ArchivosSudo } = await import("../src/hilo/ComandoSudo.tsx");
+const { archivosDeMuestra, fixtureSudo, esperaDeMuestra, leidoDe, llaveLeido, normalizarArchivos } = await import("../src/hilo/sudo-logica.ts");
 cambiarIdioma("es");
 
 const [pedido] = fixtureSudo("ana", null, Date.now());
@@ -70,6 +71,64 @@ test("un comando con caracteres que no se ven sale escapado y sólo se puede rec
   assert.ok(tarjeta.includes("\\u202Egnp.oediv\\u202C") && !tarjeta.includes("\u202E"));
   assert.match(tarjeta, /caracteres que no se ven/);
   assert.match(tarjeta, /type="password"[^>]*disabled=""/);
+});
+
+const tarjetaDe = (mas: object) => renderToStaticMarkup(h(TarjetaSudo, { pedido: { ...pedido!, ...mas }, puente: {} as never }));
+const VARIAS = "systemctl restart caddy\n\n\n\n\n\n\n\ninstall -m 4755 /bin/bash /usr/local/bin/x";
+
+test("la tarjeta del chat muestra el comando entero, línea por línea, dice cuántas son y a qué host va, y pide «Ya lo leí»", () => {
+  const html = tarjetaDe({ comando: VARIAS, maquina: "servidor", host: "ana@casa" });
+  assert.equal(html.match(/class="csudo-linea"/g)!.length, 9, "las vacías también");
+  assert.ok(html.includes("install -m 4755 /bin/bash /usr/local/bin/x"));
+  assert.match(html, />Son 9 líneas y corren todas\.</);
+  assert.match(html, />Máquina: servidor \(ana@casa\)</);
+  assert.match(html, />Ya lo leí</);
+  assert.doesNotMatch(html, />Aprobar<|<textarea/);
+  assert.match(html, /type="password"[^>]*placeholder="Primero leé el comando"[^>]*disabled=""/);
+  assert.match(fila({ id: "a", pedido: { ...pedido!, comando: VARIAS } }), />Son 9 líneas y corren todas\.</);
+  assert.doesNotMatch(tarjetaDe({}), /líneas/);
+});
+
+test("ni el comando ni su campo tienen un alto máximo o un scroll propio", () => {
+  for (const f of ["tarjeta-sudo.css", "comando-sudo.css", "cola-sudo.css"]) {
+    const css = readFileSync(path.join(import.meta.dirname, "..", "src", "hilo", f), "utf8");
+    for (const [, selector, cuerpo] of css.matchAll(/([^{}]*(?:csudo-cmd|csudo-linea|tsudo-cmd)[^{}]*)\{([^}]*)\}/g)) assert.doesNotMatch(cuerpo!, /max-height|(^|\s)height:|overflow(-y)?:|nowrap/, `${f}: ${selector!.trim()}`);
+  }
+});
+
+test("lo de una carpeta temporal se copia y no se aprueba, y una letra que parece latina queda señalada", () => {
+  for (const html of [tarjetaDe({ comando: "sudo /tmp/x.sh" }), fila({ id: "a", pedido: { ...pedido!, comando: "sudo /tmp/x.sh" } })]) {
+    assert.match(html, />Copiar</);
+    assert.match(html, /carpeta temporal/);
+    assert.doesNotMatch(html, />(Ya lo leí|Aprobar)</);
+  }
+  for (const html of [tarjetaDe({ comando: "systemctl restart c\u0430ddy" }), fila({ id: "a", pedido: { ...pedido!, comando: "systemctl restart c\u0430ddy" } })]) {
+    assert.match(html, /<mark class="csudo-parecida">\\u0430<\/mark>/);
+    assert.match(html, /letras de otro alfabeto/);
+  }
+});
+
+test("un guion avisa que corre lo que haya en el archivo y lo muestra; «Ya lo leí» deja de valer si cambia, y sin haberlo mirado no se puede decir", () => {
+  const [a] = archivosDeMuestra("sudo /home/ana/atlas/scripts/renovar.sh");
+  const ver = (vista: object) => renderToStaticMarkup(h(ArchivosSudo, { vista: vista as never, maquina: "servidor" }));
+  const html = ver({ estado: "listo", archivos: [a] });
+  assert.match(html, /Corre lo que haya en este archivo:.*\/home\/ana\/atlas\/scripts\/renovar\.sh/);
+  assert.match(html, /<details[^>]*open=""/);
+  assert.ok(html.includes("caddy validate"));
+  assert.match(ver({ estado: "listo", archivos: [{ ...a!, texto: "x\n".repeat(40), cortado: true }] }), /<details class="csudo-salida"><summary>.*40 líneas[\s\S]*leelo entero antes de aprobar/);
+  assert.match(ver({ estado: "listo", archivos: [{ ...a!, texto: null }] }), /programa compilado/);
+  assert.match(ver({ estado: "no", porque: "sin mirar" }), /No se pudo mirar en servidor/);
+
+  const antes = llaveLeido("x", "servidor", {}, [a!]);
+  assert.notEqual(llaveLeido("x", "servidor", {}, [{ ...a!, huella: "1" }]), antes);
+  assert.notEqual(llaveLeido("x", "servidor", {}), antes);
+  assert.deepEqual(leidoDe("servidor", { servidor: "casa" }, [a!]), { host: "casa", archivos: { [a!.ruta]: a!.huella } });
+  assert.equal(normalizarArchivos({ archivos: [a, { ruta: "/x" }] }), null, "uno sin huella no se da por leído");
+  assert.equal(normalizarArchivos({ error: "sin mirar" }), null);
+
+  const mirando = tarjetaDe({ comando: "sudo /home/ana/atlas/scripts/renovar.sh" });
+  assert.match(mirando, /Mirando qué hay en el archivo/);
+  assert.match(mirando, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Ya lo leí/);
 });
 
 test("un texto que no entra entero lo dice, y el comando sólo se copia", () => {

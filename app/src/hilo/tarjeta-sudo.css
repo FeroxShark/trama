@@ -5,6 +5,15 @@
   flex-direction: column;
   gap: var(--esp-2);
   margin: 0 0 var(--esp-2-5);
+  /* Un comando largo se lee entero: se corre la tarjeta, nunca el comando solo, y los botones están después de él. */
+  max-height: min(70dvh, calc(100dvh - 12rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+.tsudo-pila > * {
+  flex: none;
 }
 
 .pide.tsudo {
@@ -169,12 +178,10 @@
 .tsudo-motivo {
   margin: 0;
   min-width: 0;
-  overflow: hidden;
   color: var(--texto-3);
   font-size: var(--letra-5);
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .tsudo-bloque {
@@ -188,9 +195,49 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--esp-1-5);
   min-width: 0;
+}
+
+.tsudo-editar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-inline-start: auto;
+  padding: var(--esp-1) var(--esp-2);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--texto-3);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-4);
+  transition:
+    background-color var(--t-snappy),
+    color var(--t-snappy);
+}
+
+/* El área del clic, más alta que el dibujo. */
+.tsudo-editar::after {
+  position: absolute;
+  inset: calc(var(--esp-2) * -1) 0;
+  content: "";
+}
+
+.tsudo-editar:hover:not(:disabled) {
+  background: var(--control-relleno);
+  color: var(--texto-1);
+}
+
+.tsudo-editar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.tsudo-editar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .tsudo-et {
@@ -221,7 +268,6 @@
   box-sizing: border-box;
   width: 100%;
   min-height: var(--alto-boton);
-  max-height: 8.5rem;
   padding: var(--esp-2) var(--esp-2-5);
   border-radius: var(--radio-3);
   color: var(--texto-1);
@@ -230,10 +276,6 @@
   line-height: 1.45;
   field-sizing: content;
   resize: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--borde-3) transparent;
 }
 
 .pozo.tsudo-cmd:focus-visible {
@@ -352,8 +394,6 @@
 @media (pointer: coarse), (max-width: 35rem) {
   .tsudo-pila {
     max-height: min(65dvh, calc(100dvh - 4rem));
-    overflow-y: auto;
-    overscroll-behavior: contain;
     scroll-padding-block: var(--esp-4);
   }
 

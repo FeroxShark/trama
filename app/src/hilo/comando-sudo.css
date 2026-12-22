@@ -1,0 +1,116 @@
+/* El comando de un pedido de sudo y los guiones que corre (ComandoSudo.tsx), en la tarjeta del chat y en «Esperan sudo». El comando no tiene
+   alto máximo ni scroll propio. Sólo tokens de tokens.css. */
+.csudo-cmd,
+.csudo-salida > pre {
+  margin: 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  border-radius: var(--r-sm);
+  background: var(--capa-input);
+  color: var(--texto-1);
+  font-family: var(--font-mono);
+  font-size: var(--letra-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.csudo-cmd > code {
+  font: inherit;
+}
+/* Varias líneas: numeradas, para que una que no entra a lo ancho no se confunda con otra, y una vacía también se vea. */
+.csudo-cmd[data-varias] > code {
+  display: block;
+  counter-reset: linea;
+}
+.csudo-linea {
+  position: relative;
+  display: block;
+  padding-inline-start: 2.25em;
+  counter-increment: linea;
+}
+.csudo-linea::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1.5em;
+  color: var(--texto-5);
+  content: counter(linea);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.csudo-parecida {
+  border-radius: var(--r-sm);
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+  outline: 1px solid var(--decision-borde);
+}
+
+.csudo-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.csudo-aviso > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+  color: var(--aviso);
+}
+.csudo-aviso[data-mal] {
+  color: var(--fallo-texto);
+}
+.csudo-aviso[data-mal] > svg {
+  color: inherit;
+}
+.csudo-aviso code {
+  color: var(--texto-1);
+  font-family: var(--font-mono);
+}
+.csudo-archivo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.csudo-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.csudo-nota[data-error] {
+  color: var(--fallo-texto);
+}
+.csudo-nota > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+}
+.csudo-salida > summary {
+  width: fit-content;
+  color: var(--texto-4);
+  cursor: pointer;
+  font-size: var(--letra-4);
+}
+.csudo-salida > pre {
+  max-height: 20rem;
+  margin-top: var(--esp-2);
+  font-size: var(--letra-4);
+  overflow-y: auto;
+}
+.csudo-salida > :is(summary, pre):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+@media (pointer: coarse), (max-width: 35rem) {
+  .csudo-salida > summary {
+    padding-block: var(--esp-3);
+  }
+}

@@ -1,13 +1,16 @@
 // Lógica pura de la tarjeta de pedido de sudo (src/hilo/TarjetaSudo.tsx): sin React ni Node,
 // para poder probarla directo con node:test.
 import type { EsperaTablero, ListaEspera, PorqueCopiar } from "../../electron/sudo-espera";
+import type { ArchivoSudo, Leido } from "../../electron/sudo-archivos";
 import type { HistorialSudo } from "../../electron/sudo-historial";
-export type { EsperaTablero, ListaEspera, PorqueCopiar };
+export type { ArchivoSudo, EsperaTablero, Leido, ListaEspera, PorqueCopiar };
 
 export type PedidoSudoVista = {
   id: string;
   lider: string;
   maquina: string;
+  /** A dónde va la máquina, si no es ésta. */
+  host?: string;
   comando: string;
   motivo: string;
   creado: number;
@@ -20,13 +23,15 @@ export type OrigenSudo = { comprobado: boolean; nombre: string; proyecto: string
 
 export type PuenteSudo = {
   pendientes(): Promise<unknown>;
-  aprobar(id: string, comando: string, clave: string): Promise<unknown>;
+  aprobar(id: string, comando: string, clave: string, leido: Leido): Promise<unknown>;
   rechazar(id: string): Promise<unknown>;
+  /** `sudo:archivos`; no está en un puente de antes. */
+  archivos?(id: string, comando: string, maquina: string): Promise<unknown>;
   /** `sudo:historial`; no está en un puente de antes. */
   historial?(): Promise<unknown>;
   /** `sudo:espera` y lo del tablero; tampoco están en un puente de antes. */
   espera?(): Promise<unknown>;
-  aprobarTablero?(id: string, leido: string, maquina: string, clave: string): Promise<unknown>;
+  aprobarTablero?(id: string, leido: string, maquina: string, clave: string, visto: Leido): Promise<unknown>;
   rechazarTablero?(id: string, leido: string): Promise<unknown>;
   alCambiar(cb: (lista?: unknown) => void): () => void;
 };
@@ -51,7 +56,7 @@ export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.
 const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia" } as const;
 
 /** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
-export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
   const min = e.minutos ?? 15;
   if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
   if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
@@ -63,11 +68,19 @@ export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.clav
   if (e.detalle === "invisibles") return { k: "sudo.invisibles" };
   if (e.detalle === "sudo adentro") return { k: "sudo.sudoAdentro" };
   if (e.detalle === "cambio") return { k: "sudo.cambio" };
+  if (e.detalle === "guion_cambio") return { k: "sudo.guionCambio" };
+  if (e.detalle === "temporal") return { k: "sudo.colaPorque.temporal" };
+  if (e.detalle === "sin ruta") return { k: "sudo.sinRuta" };
+  if (e.detalle === "sin mirar") return { k: "sudo.sinMirar", v: { maquina } };
+  if (e.detalle === "no llegó a correr") return { k: "sudo.noCorrio", v: { maquina } };
   if (e.detalle === "no pendiente") return { k: "sudo.yaNo" };
   if (e.detalle === "en curso") return { k: "sudo.enCurso" };
   if (e.detalle === "el panel de sudo está apagado") return { k: "sudo.apagado" };
   return null;
 }
+
+/** ¿No corrió porque ya no es lo que se leyó? Hay que leerlo de nuevo. */
+export const hayQueReleer = (e: ErrorSudo | null | undefined): boolean => e?.detalle === "cambio" || e?.detalle === "guion_cambio";
 
 const MS_UMBRAL = 1e11;
 
@@ -107,6 +120,7 @@ export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
       id: x.id,
       lider: x.lider,
       maquina: x.maquina,
+      ...(typeof x.host === "string" && x.host ? { host: x.host } : {}),
       comando: x.comando,
       motivo,
       creado: x.creado,
@@ -118,7 +132,7 @@ export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
   return salida;
 }
 
-const PORQUES: readonly string[] = ["windows", "mezcla", "maquina", "suelto", "cortado", "invisibles", "dudosa"] satisfies PorqueCopiar[];
+const PORQUES: readonly string[] = ["windows", "mezcla", "maquina", "suelto", "cortado", "invisibles", "dudosa", "temporal"] satisfies PorqueCopiar[];
 /** Lo que contesta `sudo:espera`, mirado campo por campo; `null` si no hay lista que mostrar (apagado, o un puente de antes). */
 export function normalizarEspera(x: unknown): (Omit<ListaEspera<PedidoSudoVista>, "modo"> & { modo: "copiar" | "correr" }) | null {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
@@ -138,8 +152,27 @@ export function nombreMaquina(maquina: string, hosts: Record<string, string>): s
   return host === maquina ? maquina : `${maquina} (${host})`;
 }
 
-/** Lo que la persona dijo haber leído: ese comando en esa máquina (con su host). Si cambia cualquiera, hay que leerlo de nuevo. */
-export const llaveLeido = (comando: string, maquina: string, hosts: Record<string, string>): string => JSON.stringify([comando, maquina, Object.hasOwn(hosts, maquina) ? hosts[maquina]! : ""]);
+/** Lo que la persona tiene a la vista además del comando: a qué host va y la huella de cada guion. Va con la aprobación. */
+export const leidoDe = (maquina: string, hosts: Record<string, string>, archivos: readonly ArchivoSudo[] = []): Leido => ({
+  host: Object.hasOwn(hosts, maquina) ? hosts[maquina]! : "",
+  archivos: Object.fromEntries(archivos.map((a) => [a.ruta, a.huella])),
+});
+/** Lo que la persona dijo haber leído: ese comando en esa máquina (con su host) y esos guiones. Si cambia cualquiera, hay que leerlo de nuevo. */
+export const llaveLeido = (comando: string, maquina: string, hosts: Record<string, string>, archivos: readonly ArchivoSudo[] = []): string => JSON.stringify([comando, maquina, leidoDe(maquina, hosts, archivos)]);
+
+export const lineasDe = (texto: string): number => texto.replace(/\n$/, "").split("\n").length;
+
+/** Los guiones que contesta `sudo:archivos`; `null` si no se pudieron mirar. Uno roto invalida a todos: sin verlo no se aprueba. */
+export function normalizarArchivos(x: unknown): ArchivoSudo[] | null {
+  const lista = (x && typeof x === "object" ? x : {}) as { archivos?: unknown };
+  if (!Array.isArray(lista.archivos)) return null;
+  const bien = (lista.archivos as Record<string, unknown>[]).flatMap((a) =>
+    a && typeof a.ruta === "string" && typeof a.huella === "string" && a.huella
+      ? [{ ruta: a.ruta, real: typeof a.real === "string" ? a.real : a.ruta, huella: a.huella, bytes: typeof a.bytes === "number" ? a.bytes : 0, texto: typeof a.texto === "string" ? a.texto : null, cortado: a.cortado === true }]
+      : [],
+  );
+  return bien.length === lista.archivos.length ? bien : null;
+}
 
 /** Lo que tarda «Aprobar» en volver a andar cuando algo se movió: un clic que ya iba en camino no aprueba lo que quedó en su lugar. */
 export const PAUSA_MS = 700;
@@ -204,6 +237,21 @@ export function errorDeRespuestaSudo(resultado: unknown, errorCapturado?: string
   return null;
 }
 
+const GUION_MUESTRA = "/home/ana/atlas/scripts/renovar.sh";
+/** El comando de cada variante de `lider-sudo`. */
+const COMANDOS_MUESTRA: Record<string, string> = {
+  largo: "systemctl stop caddy.service\ncp -a /etc/caddy /etc/caddy.antes\n\nrsync -a --delete /srv/atlas/certificados/ /etc/caddy/certificados/\nchown -R caddy:caddy /etc/caddy/certificados\nchmod 640 /etc/caddy/certificados/atlas.pem\n\ncaddy validate --config /etc/caddy/Caddyfile\nsystemctl start caddy.service\nsystemctl status caddy.service --no-pager",
+  guion: `sudo ${GUION_MUESTRA} --ahora`,
+  temporal: "sudo /tmp/renovar.sh --ahora",
+  parecidas: "systemctl restart c\u0430ddy.service",
+};
+/** Lo que hay en el guion de las capturas. */
+export function archivosDeMuestra(comando: string, enIngles = false): ArchivoSudo[] {
+  if (!comando.includes(GUION_MUESTRA)) return [];
+  const texto = `#!/bin/sh\n# ${enIngles ? "Copies the renewed certificate and reloads the proxy" : "Copia el certificado renovado y recarga el proxy"}\nset -eu\nde=/srv/atlas/certificados\nen=/etc/caddy/certificados\n\ninstall -m 640 -o caddy "$de/atlas.pem" "$en/atlas.pem"\ncaddy validate --config /etc/caddy/Caddyfile\nsystemctl reload caddy.service\n`;
+  return [{ ruta: GUION_MUESTRA, real: GUION_MUESTRA, huella: "0".repeat(64), bytes: texto.length, texto, cortado: false }];
+}
+
 /** Datos de muestra para la captura `lider-sudo` (sin tocar el sistema ni pedir clave real). */
 export function fixtureSudo(sid: string, variante: string | null, ahoraMs: number, enIngles = false): PedidoSudoVista[] {
   if (!sid) return [];
@@ -211,7 +259,8 @@ export function fixtureSudo(sid: string, variante: string | null, ahoraMs: numbe
     id: "sudo-demo-1",
     lider: sid,
     maquina: "servidor-casa",
-    comando: "sudo systemctl restart caddy.service",
+    host: "ana@casa-servidor",
+    comando: COMANDOS_MUESTRA[variante ?? ""] ?? "sudo systemctl restart caddy.service",
     motivo: enIngles
       ? "Restart the reverse proxy to apply the renewed TLS certificate"
       : "Reiniciar el proxy para aplicar el certificado TLS renovado",
@@ -276,9 +325,20 @@ export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngl
       ],
     };
   }
+  if (variante === "guion")
+    return {
+      modo: "correr",
+      frenado: null,
+      hosts: { "servidor-casa": "ana@casa-servidor", servidor: "casa-servidor" },
+      pedidos: [{ ...base!, comando: COMANDOS_MUESTRA.largo! }],
+      tablero: [
+        { ...tablero[0]!, id: "260:0", item: 260, titulo: enIngles ? "Renew the certificate" : "Renovar el certificado", prueba: "", comando: COMANDOS_MUESTRA.guion! },
+        { ...tablero[0]!, id: "261:0", item: 261, titulo: enIngles ? "Try the new version" : "Probar la versión nueva", prueba: "", comando: COMANDOS_MUESTRA.temporal!, maquinas: [], porque: "temporal" },
+      ],
+    };
   return {
     modo: "correr",
-    hosts: { "servidor-casa": "servidor-casa", servidor: "casa-servidor" },
+    hosts: { "servidor-casa": "ana@casa-servidor", servidor: "casa-servidor" },
     frenado: variante === "frenado" ? 12 : null,
     pedidos: [
       base!,

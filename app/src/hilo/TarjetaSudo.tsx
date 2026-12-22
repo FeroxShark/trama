@@ -1,23 +1,31 @@
 // Tarjeta de pedido de sudo en el chat de un líder (arriba de la caja, junto a PedidoPermiso).
 // Sigue la misma piel de isla que la tarjeta de pregunta del chat (tarjeta-pregunta.css).
+// El comando se lee entero (ComandoSudo.tsx) y para escribir la contraseña hay que decir «Ya lo leí», que vale para ese comando, en esa máquina
+// y con esos guiones; editarlo es otro paso, y después se lee de nuevo.
 // Seguridad: la contraseña vive sólo en el input no controlado (ref) y se limpia en el acto al aprobar o rechazar;
 // nunca pasa a un store global, a localStorage ni a la consola.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
-import { BadgeCheck, Check, Clock, Folder, ListChecks, Monitor, Pencil, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
-import { CARPETA_SUDO, escaparDireccion, escaparInvisibles, tieneInvisibles } from "../../electron/sudo-comando";
+import { BadgeCheck, Check, Clock, Copy, Eye, Folder, ListChecks, Monitor, Pencil, RotateCw, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
+import { CARPETA_SUDO, escaparDireccion, escaparInvisibles, porQueNoCorre } from "../../electron/sudo-comando";
 import { esTactil } from "../angosto";
+import { copiarConAviso } from "../copiar";
 import { Reloj } from "../barra/piezas";
 import { idioma, t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { main, mensaje, type Main } from "../puente";
 import type { Pintor } from "../reloj";
+import { ArchivosSudo, ComandoSudo, useArchivosSudo } from "./ComandoSudo";
 import {
   errorDeRespuestaSudo,
   esCodigoClaveIncorrecta,
   esComandoEditado,
   fallidasDe,
   fixtureSudo,
+  hayQueReleer,
+  leidoDe,
+  llaveLeido,
+  nombreMaquina,
   normalizarPedidosSudo,
   pedidosDeLider,
   restanteSudo,
@@ -189,6 +197,8 @@ export const TarjetaSudo = memo(function TarjetaSudo({
       ? "sudo systemctl reload caddy.service"
       : pedido.comando,
   );
+  const [editando, setEditando] = useState(false);
+  const [leido, setLeido] = useState<string | null>(null);
   const [tieneClave, setTieneClave] = useState(false);
   const [ocupado, setOcupado] = useState<null | "aprobar" | "rechazar">(null);
   const [errorLocal, setErrorLocal] = useState<ErrorSudo | null>(null);
@@ -264,8 +274,20 @@ export const TarjetaSudo = memo(function TarjetaSudo({
   );
 
   const editado = esComandoEditado(pedido.comando, comando);
-  // Uno que no se lee como es: se ve con esos caracteres escapados y sólo se puede rechazar.
-  const raro = tieneInvisibles(pedido.comando);
+  const noCorre = porQueNoCorre(comando);
+  const [guiones, releer] = useArchivosSudo(puente, pedido.id, comando, pedido.maquina, !editando && !vencido && noCorre === null);
+  const archivos = guiones.estado === "listo" ? guiones.archivos : [];
+  // Lo de una carpeta temporal se copia; lo que no se lee como es, sólo se rechaza.
+  const temporal = noCorre === "temporal" || (guiones.estado === "no" && guiones.porque === "temporal");
+  const hosts = pedido.host ? { [pedido.maquina]: pedido.host } : {};
+  const llave = llaveLeido(comando, pedido.maquina, hosts, archivos);
+  // En la captura de una contraseña mala, ya se leyó.
+  const yaLeido = leido === llave || (MODO.captura === "lider-sudo" && (MODO.variante === "error" || MODO.variante === "leido"));
+  const listo = yaLeido && !editando && noCorre === null && guiones.estado === "listo";
+  // Cambió lo que se había leído: la contraseña escrita no queda esperando.
+  useEffect(() => {
+    if (!listo) limpiarClave();
+  }, [listo, limpiarClave]);
 
   const errorEfectivo: ErrorSudo | null =
     errorLocal ??
@@ -275,24 +297,28 @@ export const TarjetaSudo = memo(function TarjetaSudo({
         : { claveIncorrecta: false, detalle: pedido.error }
       : null);
 
-  const textoError = raro ? tr("sudo.invisibles") : errorEfectivo ? decirErrorSudo(errorEfectivo, pedido.maquina) : null;
+  const textoError = temporal || (noCorre && !editando) ? decirErrorSudo({ claveIncorrecta: false, detalle: temporal ? "temporal" : noCorre }, pedido.maquina) : errorEfectivo ? decirErrorSudo(errorEfectivo, pedido.maquina) : null;
 
   const aprobar = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (!listo) return;
     const clave = claveRef.current?.value ?? "";
     // Vacía el campo en el acto, antes de esperar la respuesta del proceso principal.
     limpiarClave();
-    if (raro || !clave || !comando.trim() || ocupado !== null || vencido) return;
+    if (!clave || !comando.trim() || ocupado !== null || vencido) return;
     setOcupado("aprobar");
     setErrorLocal(null);
     setErrorServidorOculto(true);
     try {
-      const res = await puente.aprobar(pedido.id, comando, clave);
+      const res = await puente.aprobar(pedido.id, comando, clave, leidoDe(pedido.maquina, hosts, archivos));
       const err = errorDeRespuestaSudo(res);
       setOcupado(null);
       if (err) {
         setErrorLocal(err);
-        if (!esTactil()) requestAnimationFrame(() => claveRef.current?.focus());
+        if (hayQueReleer(err)) {
+          setLeido(null);
+          releer();
+        } else if (!esTactil()) requestAnimationFrame(() => claveRef.current?.focus());
       }
     } catch (e) {
       setOcupado(null);
@@ -318,7 +344,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
     }
   };
 
-  const puedeAprobar = !raro && ocupado === null && !vencido && tieneClave && Boolean(comando.trim());
+  const puedeAprobar = listo && ocupado === null && !vencido && tieneClave && Boolean(comando.trim());
 
   return (
     <section
@@ -338,7 +364,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
           <div className="tsudo-meta">
             <span className="tsudo-chip" data-sudo-maquina="">
               <Monitor size={13} strokeWidth={2} aria-hidden="true" />
-              <span>{tr("sudo.maquina", { maquina: pedido.maquina })}</span>
+              <span>{tr("sudo.maquina", { maquina: nombreMaquina(pedido.maquina, hosts) })}</span>
             </span>
             <span className="tsudo-chip">
               <Folder size={13} strokeWidth={2} aria-hidden="true" />
@@ -354,38 +380,54 @@ export const TarjetaSudo = memo(function TarjetaSudo({
         <QuienPide origen={pedido.origen} />
 
         {pedido.motivo ? (
-          <p className="tsudo-motivo" data-tip={escaparDireccion(pedido.motivo)}>
-            {escaparDireccion(pedido.motivo)}
-          </p>
+          <p className="tsudo-motivo">{escaparDireccion(pedido.motivo)}</p>
         ) : null}
 
         <div className="tsudo-bloque">
           <div className="tsudo-et-fila">
-            <label htmlFor={idCmd} className="tsudo-et">
-              {tr("sudo.comando")}
-            </label>
+            {editando ? (
+              <label htmlFor={idCmd} className="tsudo-et">
+                {tr("sudo.comando")}
+              </label>
+            ) : (
+              <span className="tsudo-et">{tr("sudo.comando")}</span>
+            )}
             {editado ? (
               <span className="tsudo-editado" data-sudo-editado="">
                 <Pencil size={12} strokeWidth={2.2} aria-hidden="true" />
                 <span>{tr("sudo.editado")}</span>
               </span>
             ) : null}
+            {noCorre === "invisibles" || vencido ? null : (
+              <button type="button" className="tsudo-editar" aria-pressed={editando} disabled={ocupado !== null} onClick={() => setEditando((e) => !e)}>
+                {editando ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : <Pencil size={14} strokeWidth={2} aria-hidden="true" />}
+                <span>{tr(editando ? "sudo.editarListo" : "sudo.editar")}</span>
+              </button>
+            )}
           </div>
-          <textarea
-            id={idCmd}
-            className="pozo tsudo-cmd"
-            rows={1}
-            value={raro ? escaparInvisibles(pedido.comando) : comando}
-            disabled={ocupado !== null || vencido}
-            readOnly={raro}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            autoComplete="off"
-            onFocus={enfocarCampo}
-            // Lo que se pega trae a veces caracteres que no se ven: quedan a la vista, y corre lo que se lee.
-            onChange={(ev) => setComando(escaparInvisibles(ev.target.value))}
-          />
+          {editando ? (
+            <textarea
+              id={idCmd}
+              className="pozo tsudo-cmd"
+              // Sin `field-sizing` (un navegador de antes) el alto sale de acá.
+              rows={comando.split("\n").length}
+              value={comando}
+              disabled={ocupado !== null || vencido}
+              autoFocus
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
+              autoComplete="off"
+              onFocus={enfocarCampo}
+              // Lo que se pega trae a veces caracteres que no se ven: quedan a la vista, y corre lo que se lee.
+              onChange={(ev) => setComando(escaparInvisibles(ev.target.value))}
+            />
+          ) : (
+            <>
+              <ComandoSudo comando={comando} />
+              {temporal || noCorre ? null : <ArchivosSudo vista={guiones} maquina={pedido.maquina} />}
+            </>
+          )}
         </div>
 
         <div className="tsudo-pie">
@@ -403,8 +445,8 @@ export const TarjetaSudo = memo(function TarjetaSudo({
               autoCapitalize="off"
               spellCheck={false}
               enterKeyHint="done"
-              placeholder={tr("sudo.clavePh")}
-              disabled={raro || ocupado !== null || vencido}
+              placeholder={tr(listo ? "sudo.clavePh" : "sudo.clavePrimero")}
+              disabled={!listo || ocupado !== null || vencido}
               aria-invalid={errorEfectivo?.claveIncorrecta || undefined}
               aria-describedby={textoError ? idErr : undefined}
               onFocus={enfocarCampo}
@@ -417,15 +459,37 @@ export const TarjetaSudo = memo(function TarjetaSudo({
           </div>
 
           <div className="tsudo-acciones">
-            <button
-              type="submit"
-              className="capsula tsudo-aprobar"
-              data-alto="boton"
-              disabled={!puedeAprobar}
-            >
-              <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-              <span>{tr(ocupado === "aprobar" ? "sudo.aprobando" : "sudo.aprobar")}</span>
-            </button>
+            {temporal ? (
+              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" onClick={() => void copiarConAviso(comando)}>
+                <Copy size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{tr("tablero.copiar")}</span>
+              </button>
+            ) : noCorre ? null : guiones.estado === "no" ? (
+              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" onClick={releer}>
+                <RotateCw size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{tr("sudo.archivoReintentar")}</span>
+              </button>
+            ) : listo ? (
+              <button type="submit" className="capsula tsudo-aprobar" data-alto="boton" disabled={!puedeAprobar}>
+                <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{tr(ocupado === "aprobar" ? "sudo.aprobando" : "sudo.aprobar")}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="capsula tsudo-aprobar"
+                data-alto="boton"
+                disabled={editando || vencido || ocupado !== null || guiones.estado === "mirando" || !comando.trim()}
+                onClick={() => {
+                  setLeido(llave);
+                  setErrorLocal(null);
+                  if (!esTactil()) requestAnimationFrame(() => claveRef.current?.focus());
+                }}
+              >
+                <Eye size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{tr("sudo.colaLei")}</span>
+              </button>
+            )}
             <button
               type="button"
               className="capsula tsudo-rechazar"
