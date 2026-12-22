@@ -631,16 +631,24 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
   };
   const tabla: string[] = [];
   for (const [forma, armar] of Object.entries(formas)) {
-    const [corto, largo] = [armar(10_000), armar(20_000)];
     for (const [guardia, revisar] of Object.entries(guardias)) {
-      let [a, b] = [Infinity, Infinity];
-      // Con la máquina ocupada una vuelta no dice nada: se queda con lo mejor de cada largo hasta que alcanza (o hasta doce vueltas).
-      for (let vuelta = 0; vuelta < 12; vuelta++) {
-        [a, b] = [Math.min(a, cuanto(() => revisar(corto))), Math.min(b, cuanto(() => revisar(largo)))];
-        if (b <= 3 * Math.max(a, 2)) break;
+      const medidas: string[] = [];
+      let lineal = false;
+      // Con pocos milisegundos pesa más el ruido que el costo: si no da, se repite con textos cuatro veces más largos, donde un
+      // costo cuadrático se nota más, no menos.
+      for (const n of [10_000, 40_000]) {
+        const [corto, largo] = [armar(n), armar(2 * n)];
+        let [a, b] = [Infinity, Infinity];
+        // Con la máquina ocupada una vuelta no dice nada: se queda con lo mejor de cada largo hasta que alcanza (o hasta doce vueltas).
+        for (let vuelta = 0; vuelta < 12 && !lineal; vuelta++) {
+          [a, b] = [Math.min(a, cuanto(() => revisar(corto))), Math.min(b, cuanto(() => revisar(largo)))];
+          lineal = b <= 3 * Math.max(a, 2);
+        }
+        medidas.push(`${a.toFixed(1)} → ${b.toFixed(1)} ms`);
+        if (lineal) break;
       }
-      tabla.push(`${forma} / ${guardia}: ${a.toFixed(1)} → ${b.toFixed(1)} ms`);
-      assert.ok(b <= 3 * Math.max(a, 2), tabla.at(-1));
+      tabla.push(`${forma} / ${guardia}: ${medidas.join("; con más texto, ")}`);
+      assert.ok(lineal, tabla.at(-1));
     }
   }
   if (process.env.TRAMA_TABLA_HOOKS) console.log(tabla.join("\n"));
