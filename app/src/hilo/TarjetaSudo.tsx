@@ -3,7 +3,7 @@
 // Seguridad: la contraseña vive sólo en el input no controlado (ref) y se limpia en el acto al aprobar o rechazar;
 // nunca pasa a un store global, a localStorage ni a la consola.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
-import { BadgeCheck, Check, Clock, Monitor, Pencil, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
+import { BadgeCheck, Check, Clock, ListChecks, Monitor, Pencil, ShieldAlert, ShieldQuestion, TriangleAlert, X } from "lucide-react";
 import { esTactil } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { idioma, t as tr } from "../i18n";
@@ -20,16 +20,18 @@ import {
   normalizarPedidosSudo,
   pedidosDeLider,
   restanteSudo,
+  textoDeErrorSudo,
   venceEnMs,
   type ErrorSudo,
   type PedidoSudoVista,
   type PuenteSudo,
 } from "./sudo-logica";
+import { abrirColaSudo } from "./cola-sudo";
 import "./tarjeta-sudo.css";
 
 type ConSudo = Main & { sudo?: PuenteSudo };
 
-function puenteSudo(): PuenteSudo | null {
+export function puenteSudo(): PuenteSudo | null {
   const m = (main as ConSudo | null)?.sudo;
   if (m) return m;
   if (typeof window === "undefined") return null;
@@ -113,9 +115,23 @@ export const TarjetasSudo = memo(function TarjetasSudo({ sid }: { sid: string })
       {activos.map((p) => (
         <TarjetaSudo key={p.id} pedido={p} puente={canal} />
       ))}
+      {/* Con más de uno esperando (de éste o de otro líder), se resuelven de corrido con la contraseña escrita una vez. */}
+      {lista.length > 1 ? (
+        <button type="button" className="capsula tsudo-juntos" data-alto="boton" onClick={abrirColaSudo}>
+          <ListChecks size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{tr("sudo.verJuntos", { n: lista.length })}</span>
+        </button>
+      ) : null}
     </div>
   );
 });
+
+/** El error en palabras. */
+export function decirErrorSudo(e: ErrorSudo, maquina: string): string {
+  const x = textoDeErrorSudo(e, maquina);
+  if (!x) return e.detalle ?? tr("sudo.errorGenerico");
+  return "v" in x ? tr(x.k as "sudo.claveTope", x.v as { min: number }) : tr(x.k);
+}
 
 /** El aviso de contraseñas que fallaron (también en Ajustes: AjustesSudo.tsx). */
 export function FallidasSudo({ n }: { n: number }) {
@@ -129,7 +145,7 @@ export function FallidasSudo({ n }: { n: number }) {
 }
 
 /** Quién pide: el líder reconocido por su proceso, o el aviso de que no se sabe (con ícono y palabras, no sólo color). */
-function QuienPide({ origen }: { origen: PedidoSudoVista["origen"] }) {
+export function QuienPide({ origen }: { origen: PedidoSudoVista["origen"] }) {
   const quien = origen.nombre;
   if (origen.comprobado)
     return (
@@ -256,11 +272,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
         : { claveIncorrecta: false, detalle: pedido.error }
       : null);
 
-  const textoError = errorEfectivo
-    ? errorEfectivo.claveIncorrecta
-      ? tr("sudo.claveIncorrecta")
-      : (errorEfectivo.detalle ?? tr("sudo.errorGenerico"))
-    : null;
+  const textoError = errorEfectivo ? decirErrorSudo(errorEfectivo, pedido.maquina) : null;
 
   const aprobar = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();

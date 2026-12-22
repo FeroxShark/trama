@@ -1,6 +1,8 @@
 // Lógica pura de la tarjeta de pedido de sudo (src/hilo/TarjetaSudo.tsx): sin React ni Node,
 // para poder probarla directo con node:test.
+import type { EsperaTablero, ListaEspera, PorqueCopiar } from "../../electron/sudo-espera";
 import type { HistorialSudo } from "../../electron/sudo-historial";
+export type { EsperaTablero, ListaEspera, PorqueCopiar };
 
 export type PedidoSudoVista = {
   id: string;
@@ -22,6 +24,10 @@ export type PuenteSudo = {
   rechazar(id: string): Promise<unknown>;
   /** `sudo:historial`; no está en un puente de antes. */
   historial?(): Promise<unknown>;
+  /** `sudo:espera` y lo del tablero; tampoco están en un puente de antes. */
+  espera?(): Promise<unknown>;
+  aprobarTablero?(id: string, leido: string, maquina: string, clave: string): Promise<unknown>;
+  rechazarTablero?(id: string, leido: string): Promise<unknown>;
   alCambiar(cb: (lista?: unknown) => void): () => void;
 };
 
@@ -34,7 +40,31 @@ export function fallidasDe(h: unknown): number {
 export type ErrorSudo = {
   claveIncorrecta: boolean;
   detalle: string | null;
+  /** Lo que dijo la comprobación de la contraseña (electron/clave-pc.ts): con cuántos intentos quedan y cuánto falta si está frenado. */
+  clave?: "mal" | "tope" | "en-curso" | "sin-clave" | "sin-sudo" | "fallo";
+  quedan?: number;
+  minutos?: number;
 };
+/** ¿No corrió por la contraseña? */
+export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.clave !== undefined;
+
+const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo" } as const;
+
+/** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+  const min = e.minutos ?? 15;
+  if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
+  if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
+  if (e.clave === "en-curso") return { k: "sudo.claveEnCurso" };
+  if (e.clave === "sin-clave") return { k: "sudo.claveNoPide" };
+  if (e.clave === "sin-sudo") return { k: "sudo.claveSinSudo", v: { maquina } };
+  if (e.clave === "fallo") return { k: "sudo.claveFallo", v: { maquina } };
+  if (e.detalle === "cambio") return { k: "sudo.cambio" };
+  if (e.detalle === "no pendiente") return { k: "sudo.yaNo" };
+  if (e.detalle === "en curso") return { k: "sudo.enCurso" };
+  if (e.detalle === "el panel de sudo está apagado") return { k: "sudo.apagado" };
+  return null;
+}
 
 const MS_UMBRAL = 1e11;
 
@@ -85,6 +115,19 @@ export function normalizarPedidosSudo(valor: unknown): PedidoSudoVista[] {
   return salida;
 }
 
+const PORQUES: readonly string[] = ["windows", "mezcla", "maquina"] satisfies PorqueCopiar[];
+/** Lo que contesta `sudo:espera`, mirado campo por campo; `null` si no hay lista que mostrar (apagado, o un puente de antes). */
+export function normalizarEspera(x: unknown): (Omit<ListaEspera<PedidoSudoVista>, "modo"> & { modo: "copiar" | "correr" }) | null {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  if (o.modo !== "copiar" && o.modo !== "correr") return null;
+  const tablero = (Array.isArray(o.tablero) ? (o.tablero as Record<string, unknown>[]) : []).flatMap((i): EsperaTablero[] => {
+    if (!i || typeof i.id !== "string" || typeof i.item !== "number" || typeof i.comando !== "string" || !i.comando) return [];
+    const maquinas = Array.isArray(i.maquinas) ? i.maquinas.filter((m): m is string => typeof m === "string") : [];
+    return [{ id: i.id, item: i.item, titulo: palabra(i.titulo), proyecto: palabra(i.proyecto), origen: palabra(i.origen), prueba: palabra(i.prueba), comando: i.comando, maquinas, ...(PORQUES.includes(i.porque as string) ? { porque: i.porque as PorqueCopiar } : {}) }];
+  });
+  return { modo: o.modo, pedidos: normalizarPedidosSudo(o.pedidos), tablero, frenado: typeof o.frenado === "number" ? o.frenado : null };
+}
+
 /** Los pedidos del líder abierto, y los de origen desconocido: ésos van en cualquier chat (no son de ninguno que se pueda abrir). */
 export function pedidosDeLider(lista: readonly PedidoSudoVista[], sid: string): PedidoSudoVista[] {
   if (!sid) return [];
@@ -131,9 +174,11 @@ export function errorDeRespuestaSudo(resultado: unknown, errorCapturado?: string
     return { claveIncorrecta: false, detalle: resultado.trim() };
   }
   if (resultado && typeof resultado === "object") {
-    const x = resultado as { ok?: unknown; error?: unknown };
+    const x = resultado as { ok?: unknown; error?: unknown; quedan?: unknown; minutos?: unknown };
     const err = typeof x.error === "string" ? x.error.trim() : "";
-    if (err && esCodigoClaveIncorrecta(err)) return { claveIncorrecta: true, detalle: null };
+    const datos = { ...(typeof x.quedan === "number" ? { quedan: x.quedan } : {}), ...(typeof x.minutos === "number" ? { minutos: x.minutos } : {}) };
+    if (err && esCodigoClaveIncorrecta(err)) return { claveIncorrecta: true, detalle: null, ...datos };
+    if (Object.hasOwn(CLAVES, err)) return { claveIncorrecta: false, detalle: null, clave: CLAVES[err as keyof typeof CLAVES], ...datos };
     if (x.ok === false || err) return { claveIncorrecta: false, detalle: err || null };
   }
   return null;
@@ -175,5 +220,35 @@ export function historialSudoDeMuestra(ahoraMs: number, variante: string | null)
       { ...base, id: "h4", origen: { comprobado: true, nombre: "cauce-e9", proyecto: "cauce" }, comando: "apt-get install -y ripgrep", editado: true, estado: "ejecutado", codigo: 100, ts: ahoraMs - 2 * 1440 * min },
       { ...base, id: "h5", origen: { comprobado: true, nombre: "cauce-e9", proyecto: "cauce" }, comando: "journalctl -u caddy --since today", estado: "vencido", ts: ahoraMs - 3 * 1440 * min },
     ],
+  };
+}
+
+/** Datos de muestra para la captura `sudo-cola`. */
+export function esperaDeMuestra(ahoraMs: number, variante: string | null, enIngles = false): NonNullable<ReturnType<typeof normalizarEspera>> {
+  const [base] = fixtureSudo("ana", null, ahoraMs, enIngles);
+  const tablero: EsperaTablero[] = [
+    { id: "214:0", item: 214, titulo: enIngles ? "Check the server disk" : "Revisar el disco del servidor", proyecto: "servidor", origen: "pa", prueba: enIngles ? "ssh -t servidor 'sudo smartctl -a /dev/sda' (it must say PASSED)" : "ssh -t servidor 'sudo smartctl -a /dev/sda' (tiene que decir PASSED)", comando: "sudo smartctl -a /dev/sda", maquinas: ["servidor"] },
+    { id: "231:0", item: 231, titulo: enIngles ? "Clean the package cache" : "Limpiar la caché de paquetes", proyecto: "sistema", origen: "trama", prueba: "sudo paccache -rk1 && sudo paccache -ruk0", comando: "sudo paccache -rk1 && sudo paccache -ruk0", maquinas: ["local", "servidor"] },
+    { id: "240:0", item: 240, titulo: enIngles ? "Install the backup check" : "Instalar el simulacro del respaldo", proyecto: "bootstrap", origen: "pa", prueba: "cd ~/bootstrap && sudo ./scripts/instalar.sh", comando: "cd ~/bootstrap && sudo ./scripts/instalar.sh", maquinas: [], porque: "mezcla" },
+  ];
+  if (variante === "windows")
+    return {
+      modo: "copiar",
+      pedidos: [],
+      frenado: null,
+      tablero: [
+        { id: "88:0", item: 88, titulo: enIngles ? "Reset the network" : "Reiniciar la red", proyecto: "sistema", origen: "trama", prueba: enIngles ? "As administrator: `netsh winsock reset`" : "Como administrador: `netsh winsock reset`", comando: "netsh winsock reset", maquinas: [], porque: "windows" },
+        { id: "91:0", item: 91, titulo: enIngles ? "Repair system files" : "Reparar los archivos del sistema", proyecto: "sistema", origen: "pa", prueba: enIngles ? "As administrator: `DISM /Online /Cleanup-Image /RestoreHealth`" : "Como administrador: `DISM /Online /Cleanup-Image /RestoreHealth`", comando: "DISM /Online /Cleanup-Image /RestoreHealth", maquinas: [], porque: "windows" },
+      ],
+    };
+  return {
+    modo: "correr",
+    frenado: variante === "frenado" ? 12 : null,
+    pedidos: [
+      base!,
+      { ...base!, id: "sudo-demo-2", comando: "journalctl -u caddy.service --since \"1 hour ago\" --no-pager | grep -iE 'error|tls|certificate' | tail -n 40", motivo: enIngles ? "See why the renewal failed last night" : "Ver por qué falló la renovación de anoche", vence: ahoraMs + 401_000 },
+      { ...base!, id: "sudo-demo-3", lider: "beto", maquina: "local", comando: "pacman -S --needed --noconfirm ripgrep", motivo: enIngles ? "The search needs it" : "Lo necesita el buscador", vence: ahoraMs + 512_000, origen: { comprobado: true, nombre: enIngles ? "Faster search" : "Buscador más rápido", proyecto: "cauce" } },
+    ],
+    tablero,
   };
 }

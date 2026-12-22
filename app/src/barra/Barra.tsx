@@ -149,6 +149,7 @@ import { useAlAbrirEspera, useEspera } from "./useEspera";
 import { useProgramados } from "../programados";
 import { sinPospuestas } from "../programados-logica";
 import { AvisosRiel } from "./AvisosRiel";
+import { ColaSudoHost } from "../hilo/ColaSudo";
 import { es } from "../atajos";
 import { abrirSalir } from "../paneles/Salir";
 import { abrirAtajos } from "../paneles/Atajos";
@@ -3238,6 +3239,7 @@ export function Barra() {
             setPanel("ajustes");
           }}
         />
+        <ColaSudoHost />
         {reporte ? (
           <Reporte
             captura={reporte.captura}

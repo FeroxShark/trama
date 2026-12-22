@@ -1,0 +1,275 @@
+/* «Esperan sudo» (ColaSudo.tsx). El diálogo de «Seguir con otro modelo» (.seg-*) con las piezas de la tarjeta de sudo (.tsudo-*). Lo propio:
+   la contraseña fija arriba (abajo la taparía el teclado del teléfono), las filas separadas por una línea y no por cajas, y el comando
+   entero en un pozo. Estados con ícono y palabra. Sólo tokens de tokens.css. */
+.seg.csudo {
+  width: min(40rem, 100%);
+  max-height: min(46rem, 100%);
+}
+.csudo .seg-txt {
+  flex: 1;
+}
+.csudo-x,
+.csudo-ojo {
+  display: grid;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--texto-4);
+  cursor: pointer;
+  transition:
+    background-color var(--t-snappy),
+    color var(--t-snappy);
+}
+.csudo-x:hover,
+.csudo-ojo:hover:not(:disabled) {
+  background: var(--control-relleno);
+  color: var(--texto-1);
+}
+.csudo :is(.csudo-x, .csudo-ojo, .csudo-donde, summary):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.csudo-ojo:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.csudo-clave {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.csudo-clave[hidden] {
+  display: none;
+}
+.csudo-campo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.csudo-campo > .tsudo-clave {
+  flex: 1;
+  min-width: 0;
+}
+.csudo-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.csudo-nota[data-error] {
+  color: var(--fallo-texto);
+}
+.csudo-nota > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+}
+
+.csudo-lista {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.csudo-lista ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.csudo-grupo {
+  margin: 0;
+  padding: var(--esp-2) 0 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+section + section > .csudo-grupo {
+  padding-top: var(--esp-4);
+}
+.csudo-fila {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) 0;
+}
+.csudo-fila + .csudo-fila {
+  border-top: 1px solid var(--contorno-isla);
+}
+.csudo-para {
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.csudo-de {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.csudo-de > svg {
+  flex: none;
+}
+.csudo-prueba {
+  margin: 0;
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.csudo-prueba > b {
+  font-weight: 500;
+}
+.csudo-cmd,
+.csudo-salida > pre {
+  margin: 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  border-radius: var(--r-sm);
+  background: var(--capa-input);
+  color: var(--texto-1);
+  font-family: var(--font-mono);
+  font-size: var(--letra-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.csudo-cmd > code {
+  font: inherit;
+}
+
+.csudo-pie {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+.csudo-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.csudo-donde {
+  height: 2rem;
+  max-width: 100%;
+  font-size: var(--letra-4);
+}
+.csudo-porque {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.csudo-estado {
+  display: inline-flex;
+  min-height: var(--alto-boton);
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+.csudo-estado[data-mal] {
+  color: var(--fallo-texto);
+}
+.csudo-error {
+  margin: 0;
+}
+/* Lo resuelto baja un escalón: lo que falta decidir queda adelante. */
+.csudo-fila:is([data-paso="corrio"], [data-paso="rechazado"]) > :is(.csudo-para, .tsudo-quien, .csudo-cmd) {
+  color: var(--texto-5);
+}
+
+.csudo-salida > summary {
+  width: fit-content;
+  color: var(--texto-4);
+  cursor: pointer;
+  font-size: var(--letra-4);
+}
+.csudo-salida > pre {
+  max-height: 14rem;
+  margin-top: var(--esp-2);
+  font-size: var(--letra-4);
+  overflow-y: auto;
+}
+
+.csudo-fin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+}
+.csudo-fin > svg {
+  flex: none;
+}
+.csudo-fin > span {
+  flex: 1;
+}
+.csudo-vacio {
+  margin: 0;
+  padding: var(--esp-6) 0;
+  color: var(--texto-5);
+  font-size: var(--letra-5);
+  text-align: center;
+}
+
+/* En el celular ocupa la pantalla; `dvh` la achica con el teclado abierto y la contraseña sigue arriba. */
+@media (pointer: coarse), (max-width: 35rem) {
+  .seg-fondo.csudo-fondo {
+    height: 100dvh;
+    align-items: stretch;
+    padding: 0;
+  }
+  .seg.csudo {
+    width: 100%;
+    max-height: none;
+    padding: max(var(--esp-4), env(safe-area-inset-top)) var(--esp-4) max(var(--esp-3), env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .csudo-x,
+  .csudo-ojo {
+    width: max(2.75rem, 44px);
+    height: max(2.75rem, 44px);
+  }
+  .csudo-x {
+    margin: calc(var(--esp-2) * -1) calc(var(--esp-2) * -1) 0 0;
+  }
+  .csudo-pie {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .csudo-meta {
+    flex: none;
+    justify-content: space-between;
+  }
+  .csudo-donde {
+    height: max(2.75rem, 44px);
+    flex: 1;
+  }
+  .csudo-salida > summary {
+    padding-block: var(--esp-2);
+  }
+}

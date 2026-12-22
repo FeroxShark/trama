@@ -401,3 +401,22 @@
     transform: none;
   }
 }
+
+.capsula.tsudo-juntos {
+  align-self: flex-start;
+  gap: var(--esp-1-5);
+  color: var(--texto-2);
+}
+
+.capsula.tsudo-juntos:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 35rem) {
+  .capsula.tsudo-juntos {
+    align-self: stretch;
+    justify-content: center;
+    min-height: max(2.75rem, 44px);
+  }
+}

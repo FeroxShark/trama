@@ -10,6 +10,7 @@ import { AvisoNovedades } from "./AvisoNovedades";
 import { AvisoPath } from "./AvisoPath";
 import { AvisoProgramados } from "./AvisoProgramados";
 import { AvisoSetup } from "./AvisoSetup";
+import { AvisoSudo } from "./AvisoSudo";
 import { AvisoVuelta } from "./AvisoVuelta";
 import { AvisoWorkers } from "./AvisoWorkers";
 import { AvisoMaquinas } from "./Maquina";
@@ -27,6 +28,7 @@ export const AvisosRiel = memo(function AvisosRiel({ trama }: { trama: boolean }
         <AvisoNovedades />
       </div>
       <div className="ra-lin">
+        <AvisoSudo />
         <AvisoMaquinas />
         <Pc />
         <AvisoClaude />

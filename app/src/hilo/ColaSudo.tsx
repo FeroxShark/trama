@@ -1,0 +1,390 @@
+// «Esperan sudo»: los pedidos de todos los líderes y los comandos con sudo del tablero, juntos, para resolverlos de corrido en la PC o en el
+// celular. Se decide de a uno, con el comando entero a la vista (no hay «aprobar todo»), y lo aprobado corre en orden con la contraseña
+// escrita una vez (sudo-tanda.ts). Lo del tablero lo escribió cualquiera: hay que decir «Ya lo leí» para poder aprobarlo.
+// Seguridad: la contraseña vive sólo en el campo (no controlado) y se vacía al terminar la tanda, al cerrar, si no sirvió o tras
+// `OLVIDO_MS` sin tocar nada. Nunca pasa a un estado, al disco ni a la consola.
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Check, ClipboardList, Clock, Copy, Eye, EyeOff, Hourglass, Monitor, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { esTactil } from "../angosto";
+import { Reloj } from "../barra/piezas";
+import { copiarConAviso } from "../copiar";
+import { useFoco } from "../foco";
+import { t } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
+import { Girando } from "../ui/Girando";
+import { alAbrirColaSudo, useEsperaSudo, type Espera } from "./cola-sudo";
+import { decirErrorSudo, puenteSudo, QuienPide } from "./TarjetaSudo";
+import { restanteSudo, type EsperaTablero, type ErrorSudo, type PedidoSudoVista } from "./sudo-logica";
+import { crearTanda, type PasoTanda } from "./sudo-tanda";
+import "./seguir-dialogo.css";
+import "./tarjeta-sudo.css";
+import "./cola-sudo.css";
+
+/** Sin tocar nada este tiempo, la contraseña se olvida. */
+const OLVIDO_MS = 3 * 60_000;
+
+type Fila = { id: string; pedido: PedidoSudoVista } | { id: string; tablero: EsperaTablero };
+const filasDe = (e: Espera): Fila[] => [...e.pedidos.map((pedido) => ({ id: pedido.id, pedido })), ...e.tablero.map((x) => ({ id: `t:${x.id}`, tablero: x }))];
+
+/** Vive en la barra: escucha el aviso del riel y la tarjeta del chat. */
+export function ColaSudoHost() {
+  const [abierta, setAbierta] = useState(MODO.captura === "sudo-cola");
+  useEffect(() => alAbrirColaSudo(() => setAbierta(true)), []);
+  const cerrar = useCallback(() => setAbierta(false), []);
+  return abierta ? <ColaSudo alCerrar={cerrar} /> : null;
+}
+
+/** Los pasos de la captura: sin contraseña ni nada que correr. */
+const PASOS_MUESTRA: Record<string, [string, PasoTanda][]> = {
+  tanda: [["sudo-demo-1", { paso: "corrio", codigo: 0, salida: "" }], ["sudo-demo-2", { paso: "corriendo" }], ["sudo-demo-3", { paso: "cola" }]],
+  listo: [["sudo-demo-1", { paso: "corrio", codigo: 0, salida: "" }], ["sudo-demo-2", { paso: "corrio", codigo: 1, salida: "" }], ["sudo-demo-3", { paso: "rechazado" }], ["t:214:0", { paso: "corrio", codigo: 0, salida: "SMART overall-health self-assessment test result: PASSED\n" }], ["t:231:0", { paso: "rechazado" }], ["t:240:0", { paso: "rechazado" }]],
+};
+
+function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
+  useIdioma();
+  const base = useId();
+  const raiz = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const { espera, releer } = useEsperaSudo();
+  const [pasos, setPasos] = useState<ReadonlyMap<string, PasoTanda>>(() => new Map(PASOS_MUESTRA[MODO.captura ? (MODO.variante ?? "") : ""] ?? []));
+  const [mala, setMala] = useState<{ error: ErrorSudo; maquina: string } | null>(null);
+  const [falta, setFalta] = useState(false);
+  const [verClave, setVerClave] = useState(false);
+  const [toques, setToques] = useState(0);
+
+  const [tanda] = useState(() =>
+    crearTanda({
+      clave: () => campo.current?.value ?? "",
+      olvidar: () => {
+        if (campo.current) campo.current.value = "";
+        setVerClave(false);
+      },
+      alCambiar: (p, m) => {
+        setPasos(p);
+        setMala(m);
+      },
+    }),
+  );
+  // El campo sale del documento antes de que corra la limpieza de un efecto: se vacía en el momento en que se va.
+  const ponerCampo = useCallback((el: HTMLInputElement | null) => {
+    if (!el && campo.current) campo.current.value = "";
+    campo.current = el;
+  }, []);
+  useEffect(() => () => tanda.cerrar(), [tanda]);
+
+  // Lo que se resolvió acá sigue a la vista con su resultado, en su lugar, aunque ya no esté en la lista.
+  const [filas, setFilas] = useState<Fila[]>(() => (espera ? filasDe(espera) : []));
+  useEffect(() => {
+    const nuevas = espera ? filasDe(espera) : [];
+    setFilas((antes) => {
+      const ahora = new Map(nuevas.map((f) => [f.id, f]));
+      const quedan = antes.flatMap((f) => (ahora.has(f.id) ? [ahora.get(f.id)!] : pasos.has(f.id) ? [f] : []));
+      const estaban = new Set(quedan.map((f) => f.id));
+      return [...quedan, ...nuevas.filter((f) => !estaban.has(f.id))];
+    });
+  }, [espera, pasos]);
+
+  const porDecidir = filas.filter((f) => !pasos.has(f.id) || pasos.get(f.id)!.paso === "fallo").length;
+  const corriendo = [...pasos.values()].some((p) => p.paso === "cola" || p.paso === "corriendo");
+  const terminada = filas.length > 0 && porDecidir === 0 && !corriendo;
+  useEffect(() => {
+    if (terminada && campo.current?.value) tanda.cerrar();
+  }, [terminada, tanda]);
+  // Sin tocar nada, se olvida. Con el teléfono bloqueado los relojes se frenan: al volver se mira la hora.
+  useEffect(() => {
+    if (corriendo) return;
+    const desde = Date.now();
+    const mirar = () => {
+      if (Date.now() - desde >= OLVIDO_MS && campo.current?.value) tanda.cerrar();
+    };
+    const reloj = window.setTimeout(mirar, OLVIDO_MS + 50);
+    document.addEventListener("visibilitychange", mirar);
+    return () => {
+      clearTimeout(reloj);
+      document.removeEventListener("visibilitychange", mirar);
+    };
+  }, [corriendo, toques, pasos, tanda]);
+
+  // Lo dice la lista; recién frenado, hasta que se relee, lo que contestó el intento.
+  const frenado = espera?.frenado ?? (mala?.error.clave === "tope" || mala?.error.quedan === 0 ? (mala.error.minutos ?? null) : null);
+  // Los minutos que faltan se vuelven a pedir; al llegar a cero, el aviso se va.
+  useEffect(() => {
+    if (frenado === null) return;
+    const reloj = window.setInterval(releer, 30_000);
+    return () => clearInterval(reloj);
+  }, [frenado, releer]);
+  const [habiaFreno, setHabiaFreno] = useState(false);
+  useEffect(() => {
+    if (espera?.frenado != null) setHabiaFreno(true);
+    else if (habiaFreno) {
+      setHabiaFreno(false);
+      tanda.escribio();
+    }
+  }, [espera, habiaFreno, tanda]);
+  // Una contraseña mala no cambia la lista de otro modo: se relee para saber si quedó frenado.
+  useEffect(() => {
+    if (mala) releer();
+  }, [mala, releer]);
+
+  useFoco(raiz, { alCerrar, enfocar: "raiz" });
+
+  const puente = useMemo(() => (MODO.captura ? null : puenteSudo()), []);
+  const aprobar = (f: Fila, maquina: string) => {
+    if (!campo.current?.value) {
+      setFalta(true);
+      campo.current?.focus();
+      return;
+    }
+    setFalta(false);
+    tanda.aprobar(f.id, maquina, (clave) =>
+      "pedido" in f ? puente!.aprobar(f.pedido.id, f.pedido.comando, clave) : puente!.aprobarTablero!(f.tablero.id, f.tablero.comando, maquina, clave),
+    );
+  };
+  const rechazar = (f: Fila) => void tanda.rechazar(f.id, () => ("pedido" in f ? puente!.rechazar(f.pedido.id) : puente!.rechazarTablero!(f.tablero.id, f.tablero.comando)));
+
+  const copia = espera?.modo === "copiar";
+  const errorClave = frenado !== null ? t("sudo.claveTope", { min: frenado }) : mala ? decirErrorSudo(mala.error, mala.maquina) : falta ? t("sudo.colaClaveFalta") : null;
+  const grupos: [string, Fila[]][] = [
+    [t("sudo.colaLideres"), filas.filter((f) => "pedido" in f)],
+    [t("sudo.colaTablero"), filas.filter((f) => "tablero" in f)],
+  ];
+
+  return createPortal(
+    <div className="seg-fondo csudo-fondo" data-sudo-cola onMouseDown={(e) => e.target === e.currentTarget && alCerrar()}>
+      <div ref={raiz} className="seg csudo" role="dialog" aria-modal="true" aria-labelledby={`${base}-t`} aria-describedby={`${base}-d`} tabIndex={-1}>
+        <div className="seg-cab">
+          <span className="seg-ico" aria-hidden="true">
+            <ShieldAlert size={16} strokeWidth={2.2} />
+          </span>
+          <div className="seg-txt">
+            <h3 id={`${base}-t`} className="seg-t">
+              {t(copia ? "sudo.colaCopiar" : "sudo.cola")}
+            </h3>
+            <p id={`${base}-d`} className="seg-d">
+              {t(copia ? "sudo.colaCopiarQue" : "sudo.colaQue")}
+            </p>
+          </div>
+          <button type="button" className="csudo-x" aria-label={t("sudo.colaCerrar")} onClick={alCerrar}>
+            <X size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+
+        {copia || !filas.length ? null : (
+          // Un formulario aparte: Enter en el campo no aprueba nada, que cada comando se aprueba con su botón.
+          <form className="csudo-clave" autoComplete="off" onSubmit={(e) => e.preventDefault()} hidden={terminada}>
+            <label htmlFor={`${base}-c`} className="tsudo-et">
+              {t("sudo.clave")}
+            </label>
+            <div className="csudo-campo">
+              <input
+                ref={ponerCampo}
+                id={`${base}-c`}
+                className="pozo capsula tsudo-clave"
+                type={verClave ? "text" : "password"}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                placeholder={t("sudo.clavePh")}
+                disabled={frenado !== null}
+                aria-invalid={mala?.error.claveIncorrecta || undefined}
+                aria-describedby={`${base}-q`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && esTactil()) e.currentTarget.blur();
+                }}
+                onChange={() => {
+                  setToques((n) => n + 1);
+                  setFalta(false);
+                  tanda.escribio();
+                }}
+              />
+              <button type="button" className="csudo-ojo" aria-pressed={verClave} aria-label={t(verClave ? "sudo.claveOcultar" : "sudo.claveVer")} disabled={frenado !== null} onClick={() => setVerClave((v) => !v)}>
+                {verClave ? <EyeOff size={16} strokeWidth={2} aria-hidden="true" /> : <Eye size={16} strokeWidth={2} aria-hidden="true" />}
+              </button>
+            </div>
+            <p id={`${base}-q`} className="csudo-nota" data-error={errorClave ? "" : undefined} role={errorClave ? "alert" : undefined}>
+              {errorClave ? <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" /> : null}
+              <span>{errorClave ?? t("sudo.colaClaveQue")}</span>
+            </p>
+          </form>
+        )}
+
+        <div className="csudo-lista">
+          {filas.length ? (
+            grupos.map(([titulo, suyas]) =>
+              suyas.length ? (
+                <section key={titulo} aria-label={titulo}>
+                  {copia ? null : <h4 className="csudo-grupo">{titulo}</h4>}
+                  <ul>
+                    {suyas.map((f) => (
+                      <FilaCola key={f.id} f={f} paso={pasos.get(f.id)} frenada={frenado !== null} alAprobar={(m) => aprobar(f, m)} alRechazar={() => rechazar(f)} />
+                    ))}
+                  </ul>
+                </section>
+              ) : null,
+            )
+          ) : (
+            <p className="csudo-vacio" role="status">
+              {t("sudo.colaVacio")}
+            </p>
+          )}
+        </div>
+
+        {terminada ? (
+          <div className="csudo-fin" role="status">
+            <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+            <span>{t("sudo.colaListo")}</span>
+            <button type="button" className="capsula" data-alto="boton" onClick={alCerrar}>
+              {t("sudo.colaCerrar")}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: PasoTanda | undefined; frenada: boolean; alAprobar: (maquina: string) => void; alRechazar: () => void }) {
+  const id = useId();
+  const x = "tablero" in f ? f.tablero : null;
+  const p = "pedido" in f ? f.pedido : null;
+  const comando = (p ?? x)!.comando;
+  const [leido, setLeido] = useState<string | null>(null);
+  const [elegida, setElegida] = useState("");
+  const maquina = p ? p.maquina : x!.maquinas.length === 1 ? x!.maquinas[0]! : elegida;
+  const abierta = !paso || paso.paso === "fallo";
+  // Si el item cambia después de leerlo, hay que leerlo otra vez.
+  const listo = p !== null || leido === comando;
+  const vence = p?.vence ?? 0;
+  const pintor = useCallback(
+    (ahoraS: number) => {
+      const r = restanteSudo(vence, ahoraS * 1000);
+      return r.vencido ? { texto: t("sudo.vencido"), en: Infinity } : { texto: t("sudo.venceEn", { t: r.texto }), en: r.en };
+    },
+    [vence],
+  );
+
+  return (
+    <li className="csudo-fila" data-paso={paso?.paso} data-sudo-fila={f.id}>
+      {p ? <QuienPide origen={p.origen} /> : null}
+      {p?.motivo ? <p className="csudo-para">{p.motivo}</p> : null}
+      {x ? (
+        <>
+          <p className="csudo-para">{x.titulo}</p>
+          <p className="csudo-de">
+            <ClipboardList size={13} strokeWidth={2} aria-hidden="true" />
+            <span>{[t("sudo.colaItem", { n: x.item }), x.proyecto].filter(Boolean).join(" · ")}</span>
+          </p>
+          {x.prueba && x.prueba !== comando && x.prueba !== `sudo ${comando}` ? (
+            <p className="csudo-prueba">
+              <b>{t("sudo.colaPrueba")}:</b> {x.prueba}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Entero siempre, sin recortar ni scroll propio: hay que pasar por él para llegar a los botones. */}
+      <pre className="csudo-cmd" aria-label={t("sudo.comando")}>
+        <code>{comando}</code>
+      </pre>
+
+      <div className="csudo-pie">
+        <div className="csudo-meta">
+          {maquina && (p || x!.maquinas.length === 1) ? (
+            <span className="tsudo-chip">
+              <Monitor size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{t("sudo.maquina", { maquina })}</span>
+            </span>
+          ) : null}
+          {x && x.maquinas.length > 1 ? (
+            <select id={id} className="pn-campo csudo-donde" aria-label={t("sudo.colaDonde")} value={elegida} disabled={!abierta} onChange={(e) => setElegida(e.target.value)}>
+              <option value="">{t("sudo.colaElegi")}</option>
+              {x.maquinas.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {p && abierta ? (
+            <span className="tsudo-tiempo">
+              <Clock size={13} strokeWidth={2} aria-hidden="true" />
+              <Reloj pintor={pintor} />
+            </span>
+          ) : null}
+          {x?.porque && abierta ? <span className="csudo-porque">{t(`sudo.colaPorque.${x.porque}`)}</span> : null}
+        </div>
+        {!abierta ? (
+          <Estado paso={paso!} />
+        ) : (
+          <div className="tsudo-acciones">
+            {x && !x.maquinas.length ? (
+              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" onClick={() => void copiarConAviso(comando)}>
+                <Copy size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{t("tablero.copiar")}</span>
+              </button>
+            ) : listo ? (
+              <button type="button" className="capsula tsudo-aprobar" data-alto="boton" disabled={frenada || !maquina} onClick={() => alAprobar(maquina)}>
+                <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{t("sudo.aprobar")}</span>
+              </button>
+            ) : (
+              <button type="button" className="capsula tsudo-rechazar" data-alto="boton" onClick={() => setLeido(comando)}>
+                <Eye size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{t("sudo.colaLei")}</span>
+              </button>
+            )}
+            {x?.porque === "windows" ? null : (
+              <button type="button" className="capsula tsudo-rechazar" data-alto="boton" onClick={alRechazar}>
+                <X size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{t(p ? "sudo.rechazar" : "sudo.colaNoCorrer")}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {paso?.paso === "fallo" ? (
+        <p className="tsudo-error csudo-error" role="alert">
+          <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+          <span>{decirErrorSudo(paso.error, maquina)}</span>
+        </p>
+      ) : null}
+      {paso?.paso === "corrio" ? <Salida texto={paso.salida} /> : null}
+    </li>
+  );
+}
+
+/** Cómo va o cómo terminó: siempre con ícono y palabra. */
+function Estado({ paso }: { paso: PasoTanda }) {
+  const mal = paso.paso === "corrio" && paso.codigo !== 0;
+  const [icono, texto]: [ReactNode, string] =
+    paso.paso === "cola"
+      ? [<Hourglass size={14} strokeWidth={2} aria-hidden="true" />, t("sudo.colaPaso.cola")]
+      : paso.paso === "corriendo"
+        ? [<Girando size={14} strokeWidth={2.2} />, t("sudo.colaPaso.corriendo")]
+        : paso.paso === "rechazado"
+          ? [<X size={14} strokeWidth={2.2} aria-hidden="true" />, t("sudo.est.rechazado")]
+          : mal
+            ? [<TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />, t("sudo.est.fallo", { codigo: (paso as { codigo: number }).codigo })]
+            : [<Check size={14} strokeWidth={2.2} aria-hidden="true" />, t("sudo.est.ejecutado")];
+  return (
+    <span className="csudo-estado" data-mal={mal || undefined} role="status">
+      {icono}
+      {texto}
+    </span>
+  );
+}
+
+function Salida({ texto }: { texto: string }) {
+  if (!texto.trim()) return <p className="csudo-nota">{t("sudo.colaSinSalida")}</p>;
+  return (
+    <details className="csudo-salida">
+      <summary>{t("sudo.colaSalida")}</summary>
+      <pre>{texto}</pre>
+    </details>
+  );
+}

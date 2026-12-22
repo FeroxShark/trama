@@ -1,0 +1,245 @@
+// Lo que espera sudo, junto (electron/sudo-espera.ts) y su tanda (src/hilo/sudo-tanda.ts). Punta a punta con el núcleo de verdad y el panel
+// prendido en una carpeta temporal: el tope de contraseñas malas es uno solo entre el panel y actualizar desde el celular, y tres pedidos
+// de dos líderes salen de corrido con la contraseña escrita una vez. sudo, unix_chkpwd, ssh y el CLI del tablero son de mentira.
+import { after, test } from "node:test";
+import { testPosix } from "./plataforma.ts";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { comandosDePrueba, correSolo, crearSudoEspera, deSsh, esperaDelTablero, type EsperaTablero, type ListaEspera } from "../electron/sudo-espera.ts";
+import { crearClavePc } from "../electron/clave-pc.ts";
+import type { PedidoSudoVista } from "../electron/sudo-pedidos.ts";
+import { crearTanda, type PasoTanda } from "../src/hilo/sudo-tanda.ts";
+import { errorDeRespuestaSudo, normalizarEspera, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
+
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/")) {
+      const ts = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec.slice(0, -3) + ".ts");
+      if (existsSync(ts)) return next(spec.slice(0, -3) + ".ts", ctx);
+    }
+    return next(spec, ctx);
+  },
+});
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-sudo-espera-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+const casa = path.join(tmp, "casa");
+mkdirSync(casa, { recursive: true });
+const VISTA = path.join(tmp, "vista.json");
+const BUENA = "clave-buena-XYZ";
+const visto = path.join(tmp, "visto");
+writeFileSync(visto, "");
+const guion = (nombre: string, cuerpo: string) => {
+  const f = path.join(tmp, nombre);
+  writeFileSync(f, `#!/bin/sh\necho "${nombre} $* | $(env | tr '\\n' ' ')" >> '${visto}'\n${cuerpo}\n`);
+  chmodSync(f, 0o755);
+  return f;
+};
+Object.assign(process.env, {
+  HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "AppData", "Local"), HILOS_STATE: path.join(tmp, "estado"), HILOS_SESIONES: path.join(tmp, "s"),
+  CLAUDE_CONFIG_DIR: path.join(tmp, "c"), PA_STATE: path.join(tmp, "pa"), HILOS_HISTORIAL: "0", HILOS_PRUEBA: "1", TABLERO_VISTA: VISTA, TABLERO_DIR: path.join(tmp, "tablero"),
+  HILOS_TABLERO: guion("tablero", "exit 0"),
+});
+for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]) delete process.env[k];
+
+// Un sudo que comprueba la contraseña y después corre lo que sigue a `--`; con una mala deja la marca que en la PC real serían dos fallos.
+const sudo = guion("sudo", `case "$*" in *-n*) echo 'sudo: a password is required' >&2; exit 1;; esac
+read -r c; [ "$c" = '${BUENA}' ] || { echo MALA-EN-SUDO >> '${visto}'; echo 'Sorry, try again.' >&2; exit 1; }
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] || exit 0
+shift; for ultimo; do :; done; echo "corrió: $ultimo"`);
+const chkpwd = guion("chkpwd", `c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7`);
+/** Otra máquina: cada orden llega entera como último argumento. */
+const ssh = guion("ssh", `for o; do :; done
+case "$o" in *unix_chkpwd*) c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7;; *" -n "*) exit 1;; esac
+read -r c; [ "$c" = '${BUENA}' ] || { echo MALA-EN-SUDO >> '${visto}'; exit 1; }; echo allá`);
+
+const nucleo = await import("../electron/nucleo.ts");
+const { archivoMaquinasSudo } = await import("../electron/sudo-habilitado.ts");
+const { esperarHasta } = await import("./esperar.ts");
+nucleo.armarNucleo();
+
+const lineas = () => readFileSync(visto, "utf8").trim().split("\n").filter(Boolean);
+const deSudo = () => lineas().filter((l) => /^sudo .*-S/.test(l));
+let n = 0;
+/** El panel prendido en la carpeta temporal, con los programas de mentira y el contador en cero. */
+function prender(maquinas: object = { local: {} }) {
+  mkdirSync(path.dirname(archivoMaquinasSudo()), { recursive: true });
+  writeFileSync(archivoMaquinasSudo(), JSON.stringify(maquinas));
+  writeFileSync(visto, "");
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux", bins: { sudo, ssh } });
+  nucleo.ponerClavePc(crearClavePc({ archivo: path.join(tmp, `clave-${++n}.json`), sudo, chkpwd, usuario: "ana", topeMs: 10_000 }));
+}
+function apagar() {
+  nucleo.ponerSudoPedidos(null);
+  nucleo.ponerClavePc(null);
+  cuantos = 0;
+  if (existsSync(archivoMaquinasSudo())) rmSync(archivoMaquinasSudo());
+  if (existsSync(VISTA)) rmSync(VISTA);
+}
+const celular = <T,>(canal: string, ...args: unknown[]) => nucleo.llamarRemoto(canal, args, "cel", "100.64.0.9", { tailnet: true }) as Promise<T>;
+const espera = () => celular<ListaEspera<PedidoSudoVista>>("sudo:espera");
+/** Un líder pide: la promesa va envuelta, que esperar a que el pedido entre no espere también a que lo resuelvan. */
+async function pedirSuelto(lider: string, comando: string, maquina = "local") {
+  const antes = cuantos;
+  const fin = nucleo.llamarLocal("sudo:pedir", [{ lider, comando, motivo: `para ${comando}`, maquina }], "mcp", "pa");
+  await esperarHasta(() => cuantos === antes + 1);
+  return { fin };
+}
+/** Cuántos pedidos hay, según el último `sudo:cambio`. */
+let cuantos = 0;
+nucleo.escuchar((canal, x) => void (canal === "sudo:cambio" && (cuantos = (x as unknown[]).length)));
+const item = (id: number, prueba: string, mas: object = {}) => ({ id, columna: "espera-dueno", titulo: `Item ${id}`, proyecto: "atlas", origen: "pa", prueba, tipo: "prueba", ...mas });
+const ponerVista = (...items: object[]) => writeFileSync(VISTA, JSON.stringify({ version: 1, columnas: { "espera-dueno": items } }));
+
+testPosix("dos contraseñas malas en total entre las dos puertas: la tercera se frena antes de llamar a sudo y dice cuánto falta", async (t) => {
+  prender();
+  t.after(apagar);
+  await pedirSuelto("lider-a", "true");
+  const id = (await espera()).pedidos[0]!.id;
+
+  // Una por la puerta de actualizar desde el celular y otra por la del panel.
+  const uno = await celular<{ ok: boolean; falta?: string }>("trama:actualizar", "ahora", "mala-uno-XYZ");
+  assert.equal(uno.ok, false);
+  assert.deepEqual(await celular("sudo:aprobar", id, "true", "mala-dos-XYZ"), { error: "clave_incorrecta", quedan: 0, minutos: 15 });
+
+  const antes = lineas().length;
+  const tercera = await celular("sudo:aprobar", id, "true", BUENA);
+  assert.deepEqual(tercera, { error: "clave_tope", minutos: 15 });
+  assert.deepEqual(textoDeErrorSudo(errorDeRespuestaSudo(tercera)!, "local"), { k: "sudo.claveTope", v: { min: 15 } });
+  assert.match(((await celular("trama:actualizar", "ahora", BUENA)) as { error: string }).error, /claveTope.*"min":15/, "la otra puerta también");
+  assert.equal(lineas().length, antes, "frenado no se corre ningún programa");
+  assert.deepEqual(deSudo(), [], "ninguna mala llegó a sudo -S");
+  assert.ok(!lineas().includes("MALA-EN-SUDO"));
+  const lista = await espera();
+  assert.equal(lista.frenado, 15);
+  assert.equal(lista.pedidos.length, 1, "el pedido sigue esperando");
+  await celular("sudo:rechazar", id);
+});
+
+testPosix("tres pedidos de dos líderes salen de corrido, en orden, con la contraseña escrita una vez; después se olvida", async (t) => {
+  prender();
+  t.after(apagar);
+  const fines = [await pedirSuelto("lider-a", "uno"), await pedirSuelto("lider-b", "dos"), await pedirSuelto("lider-a", "tres")];
+  const { pedidos } = await espera();
+  assert.deepEqual(pedidos.map((p) => [p.lider, p.comando]), [["lider-a", "uno"], ["lider-b", "dos"], ["lider-a", "tres"]]);
+
+  let campo = BUENA; // la persona la escribió una vez
+  let olvidos = 0;
+  let pasos: ReadonlyMap<string, PasoTanda> = new Map();
+  const eventos: unknown[] = [];
+  const soltar = nucleo.escuchar((_c, x) => void eventos.push(x));
+  t.after(soltar);
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => ((campo = ""), olvidos++), alCambiar: (p) => (pasos = p) });
+  for (const p of pedidos) assert.equal(tanda.aprobar(p.id, p.maquina, (c) => celular("sudo:aprobar", p.id, p.comando, c)), true);
+  await esperarHasta(() => !tanda.ocupada());
+  assert.deepEqual([...pasos.values()].map((p) => (p.paso === "corrio" ? [p.codigo, p.salida] : p)), [[0, "corrió: uno\n"], [0, "corrió: dos\n"], [0, "corrió: tres\n"]]);
+  assert.deepEqual((await Promise.all(fines.map((f) => f.fin))).map((r) => (r as { estado: string }).estado), ["ejecutado", "ejecutado", "ejecutado"]);
+  assert.equal(olvidos, 0);
+  tanda.cerrar();
+  assert.equal(campo, "");
+  assert.equal(tanda.aprobar("otro", "local", async () => assert.fail("sin contraseña no corre")), false);
+  assert.doesNotMatch(lineas().join("\n") + JSON.stringify(eventos), /XYZ/, "ni en argumentos, ni en el entorno, ni en los eventos");
+});
+
+test("una contraseña mala corta la tanda: lo que seguía vuelve a esperar y el campo queda vacío", async () => {
+  let campo = "mala";
+  let mala: unknown = null;
+  let pasos: ReadonlyMap<string, PasoTanda> = new Map();
+  const corridos: string[] = [];
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), alCambiar: (p, m) => ((pasos = p), (mala = m)) });
+  for (const id of ["a", "b", "c"]) tanda.aprobar(id, "servidor", async () => (corridos.push(id), { error: "clave_incorrecta", quedan: 1, minutos: 15 }));
+  await esperarHasta(() => !tanda.ocupada());
+  assert.deepEqual(corridos, ["a"], "una sola contraseña mala, no tres");
+  assert.equal(pasos.size, 0);
+  assert.equal(campo, "");
+  assert.deepEqual(mala, { error: { claveIncorrecta: true, detalle: null, quedan: 1, minutos: 15 }, maquina: "servidor" });
+});
+
+testPosix("un comando del tablero corre sólo si es el que se leyó, una vez, y la respuesta queda en el item", async (t) => {
+  prender();
+  t.after(apagar);
+  ponerVista(item(7, "En la PC: sudo smartctl -a /dev/sda   (tiene que decir PASSED)"), item(8, "Mirar el panel nuevo"), item(9, "sudo id", { respuesta: { anda: true } }));
+  const [e] = (await espera()).tablero;
+  assert.equal((await espera()).tablero.length, 1);
+  assert.equal(e!.comando, "sudo smartctl -a /dev/sda");
+  assert.deepEqual(await celular("sudo:aprobarTablero", e!.id, "sudo otra cosa", "local", BUENA), { error: "cambio" });
+  assert.deepEqual(await celular("sudo:aprobarTablero", e!.id, e!.comando, "servidor", BUENA), { error: "no se corre desde acá" });
+  assert.deepEqual(deSudo(), []);
+  const [r, otra] = await Promise.all([celular<{ estado: string; codigo: number }>("sudo:aprobarTablero", e!.id, e!.comando, "local", BUENA), celular("sudo:aprobarTablero", e!.id, e!.comando, "local", BUENA)]);
+  assert.deepEqual([r.estado, r.codigo], ["ejecutado", 0]);
+  assert.deepEqual(otra, { error: "en curso" });
+  await esperarHasta(() => lineas().some((l) => /^tablero responder 7 --anda --nota=Corrió con sudo en local, código 0: sudo smartctl/.test(l)));
+  assert.equal(deSudo().filter((l) => l.includes("smartctl")).length, 1);
+  assert.doesNotMatch(readFileSync(visto, "utf8"), /XYZ/);
+
+  // Ni el líder, ni `pa`, ni el navegador sin identidad.
+  await assert.rejects(nucleo.llamarLocal("sudo:espera", [], "mcp", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarRemoto("sudo:aprobarTablero", [e!.id, e!.comando, "local", BUENA], "web", "127.0.0.1", { local: true }), /origen no autorizado/);
+  assert.deepEqual(nucleo.redactarArgsRpc("sudo:aprobarTablero", ["1", "x", "local", BUENA]), ["[redactado]"]);
+});
+
+testPosix("en otra máquina la contraseña se comprueba allá, sin sudo si es mala, y con el mismo contador", async (t) => {
+  prender({ local: {}, servidor: { host: "casa-servidor" } });
+  t.after(apagar);
+  const { fin } = await pedirSuelto("lider-a", "id", "servidor");
+  const id = (await espera()).pedidos[0]!.id;
+  assert.deepEqual(await celular("sudo:aprobar", id, "id", "mala"), { error: "clave_incorrecta", quedan: 1, minutos: 15 });
+  assert.ok(!lineas().includes("MALA-EN-SUDO"));
+  assert.ok(lineas().every((l) => l.startsWith("ssh ")), "nada corre en esta");
+  await celular("sudo:aprobar", id, "id", BUENA);
+  assert.equal(((await fin) as { salida: string }).salida, "allá\n");
+});
+
+test("apagado no hay lista ni se corre nada; en Windows los comandos se ven para copiar", async (t) => {
+  t.after(apagar);
+  ponerVista(item(1, "sudo id"), item(2, "En una ventana de administrador: `netsh winsock reset`"));
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "linux", bins: { sudo, ssh } });
+  assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null });
+  assert.equal(normalizarEspera(await espera()), null);
+  nucleo.ponerSudoPedidos(null, { plataforma: () => "win32", bins: { sudo, ssh } });
+  const w = normalizarEspera(await espera())!;
+  assert.equal(w.modo, "copiar");
+  assert.deepEqual(w.tablero.map((x) => [x.comando, x.maquinas, x.porque]), [["id", [], "windows"], ["netsh winsock reset", [], "windows"]]);
+  assert.deepEqual(await celular("sudo:aprobarTablero", "1:0", "id", "local", BUENA), { error: "no se corre desde acá" });
+});
+
+test("de un campo de prueba salen sólo los comandos, no un «sudo» suelto en una oración", () => {
+  assert.deepEqual(comandosDePrueba("Falta pegar el bloque sudo del Dell (tailscale serve)."), []);
+  assert.deepEqual(comandosDePrueba("Correr `sudo a` y después `sudo b`; mirar `ls`"), ["sudo a", "sudo b"]);
+  assert.deepEqual(comandosDePrueba("sudo a\nsudo a\nDespués: sudo b"), ["sudo a", "sudo b"]);
+  assert.deepEqual(comandosDePrueba("ssh servidor stat -c %y /x   (tiene que decir 27/12)"), []);
+  assert.deepEqual(comandosDePrueba("sudo x || (cd a && b)"), ["sudo x || (cd a && b)"], "un subshell no es una nota");
+});
+
+test("se corre desde acá sólo lo que como root hace lo mismo que en una terminal", () => {
+  for (const c of ["sudo paccache -rk1 && sudo paccache -ruk0", "sudo dmesg | sudo tail", "sudo systemctl restart caddy"]) assert.ok(correSolo(c), c);
+  for (const c of ["cd x && sudo ./y", "sudo ./y", "sudo cat ~/x", "sudo cat $HOME/x", "sudo a > b", "sudo a | tee b", "sudo -u ana x", "sudo a & sudo b", "sudo su", "sudo sh -c 'a; b'", "sudo a $(b)"]) assert.ok(!correSolo(c), c);
+  assert.deepEqual(deSsh("ssh -t servidor 'sudo smartctl -a /dev/sda'"), { host: "servidor", comando: "sudo smartctl -a /dev/sda" });
+  assert.equal(deSsh("ssh servidor sudo a && sudo b"), null, "el segundo corre acá");
+  const vista = { columnas: { bandeja: [item(1, "ssh -t servidor 'sudo id'"), item(2, "ssh otra 'sudo id'"), item(3, "sudo id")], ideas: [item(4, "sudo id")] } };
+  const ver = (o: object) => esperaDelTablero(vista, { win: false, encendido: true, maquinas: { local: {}, servidor: { host: "casa" } }, ...o }).map((x) => [x.item, x.comando, x.maquinas, x.porque]);
+  assert.deepEqual(ver({}), [[1, "sudo id", ["servidor"], undefined], [2, "ssh otra 'sudo id'", [], "maquina"], [3, "sudo id", ["local", "servidor"], undefined]]);
+  assert.deepEqual(ver({ win: true })[0], [1, "sudo id", ["servidor"], undefined], "Windows con otra máquina prendida corre allá");
+});
+
+test("con varios comandos en un item, la respuesta sale al resolver el último y un rechazo lo deja como que no anda", async () => {
+  const dichos: unknown[] = [];
+  const s = crearSudoEspera<never>({
+    win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "sudo a\nsudo b")] } }), pedidos: () => [], frenado: async () => null,
+    correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
+    contestar: async (id, r) => { dichos.push([id, r.anda, r.nota]); throw new Error("no pude"); }, avisar: () => {},
+  });
+  const ids = async () => (await s.lista()).tablero.map((x: EsperaTablero) => x.id);
+  await s.aprobar("5:0", "sudo a", "local", "x");
+  assert.deepEqual(dichos, []);
+  assert.deepEqual(await ids(), ["5:1"]);
+  assert.deepEqual(await s.rechazar("5:1", "sudo b"), { ok: true });
+  assert.deepEqual(dichos, [[5, false, "Corrió con sudo en local, código 0: sudo a · No se corre, lo rechazó la persona: sudo b"]]);
+  assert.deepEqual(await ids(), [], "aunque el tablero no se haya podido escribir, no se ofrece correrlo otra vez");
+  assert.deepEqual(await s.aprobar("5:0", "sudo a", "local", "x"), { error: "no pendiente" });
+});
