@@ -15,7 +15,7 @@ import { hayVarias, nombreMaquina, useMaquinas } from "../maquinas";
 import { MODO } from "../modo";
 import { esperaTexto } from "../tiempo";
 import { IcCelular } from "../ui/iconos";
-import { abrirEstado } from "./estado-chat";
+import { abrirEstado } from "./estado-chat-abierto";
 import { useCacheLider } from "./flujo/ResumenLiderCab";
 import type { FlujoVista } from "./Vista";
 import { durWorker, filasPlaza, filasWorker, Tiempo } from "./Worker";

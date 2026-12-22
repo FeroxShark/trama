@@ -17,7 +17,7 @@ import { pedirItem } from "../paneles/tablero-abrir";
 import { pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { IcDecidir, IcProbar } from "../ui/iconos";
-import { abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat";
+import { abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat-abierto";
 import { armarEstado, hayAlgo, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type Tuyo } from "./estado-chat-logica";
 import type { RefDejado } from "./tablero-dejado.ts";
 import type { PedidoMin } from "../paneles/mision-logica";

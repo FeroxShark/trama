@@ -120,7 +120,7 @@ import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunt
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
 import { EstadoChat } from "./EstadoChat";
-import { cerrarEstado } from "./estado-chat";
+import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
