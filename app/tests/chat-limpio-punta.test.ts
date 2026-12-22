@@ -87,7 +87,7 @@ test("chat largo: se ofrece, se acepta, y el nuevo recibe todo sin que el viejo 
   await esperarHasta(() => lider.pendientes(viejo).length === 1, tope);
   await pedir("lider:encolar", { sid: viejo, texto: "después te digo", ...MODELO });
   await libre(viejo);
-  const pregunta = lider.pendientes(viejo)[0]!.id;
+  const pregunta = lider.pendientes(viejo)[0]!;
   await pedir("lider:colaRetener", { sid: viejo, si: true });
   await pedir("lider:encolar", { sid: viejo, texto: "probá el pago con tarjeta", ...MODELO });
   await pedir("programados:programar", { sid: viejo, texto: "publicá la tienda", cuando: Date.now() + 3_600_000, ...MODELO });
@@ -111,7 +111,8 @@ test("chat largo: se ofrece, se acepta, y el nuevo recibe todo sin que el viejo 
   await pedir("lider:colaRetener", { sid: nuevo, si: false });
   await esperarHasta(() => dichos(nuevo).some((t) => t.includes("probá el pago con tarjeta")), tope);
   assert.deepEqual((await pedir("programados:leer")).mensajes.map((m: any) => [m.sid, m.texto]), [[nuevo, "publicá la tienda"]]);
-  assert.deepEqual(lider.pendientes(nuevo).map((p) => p.id), [pregunta]);
+  // La misma de antes, no otra igual: lo que el primer mensaje cita no es un pedido nuevo.
+  assert.deepEqual(lider.pendientes(nuevo).map((p) => [p.id, p.tool_use_id]), [[pregunta.id, pregunta.tool_use_id]]);
   assert.equal(lider.pendientes(viejo).length, 0);
   // El borrador, con su adjunto.
   assert.equal(leerBorrador(`lider:${nuevo}`).texto, "y otra cosa ñ");

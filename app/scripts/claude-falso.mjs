@@ -279,6 +279,8 @@ async function turno(crudo) {
   const mid = `msg_falso_${++n}`;
   out({ type: "system", subtype: "status", status: "requesting" });
   usoDelPlan();
+  // El primer mensaje de un chat limpio cita pedidos viejos (electron/chat-limpio.ts): como el real, no los toma como gatillo.
+  if (texto.startsWith("[[chat-limpio ")) return contestar(mid, "Retomo lo de antes; falta lo próximo.");
   if (/despacio/.test(texto)) await espera(1500);
   if (/^\/compact(?:\s|$)|compactá/.test(texto)) {
     compactado = true;
