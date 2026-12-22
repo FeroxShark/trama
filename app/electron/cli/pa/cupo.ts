@@ -606,7 +606,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     return false;
   }
   // Sin commits todavía, una de Claude igual lleva el resumen de su conversación: arranca una sesión nueva y sin eso perdería lo que ya averiguó.
-  const nota = hecho === "rama" || (corte.limite && !c.resume) ? await notaDeLoHecho(pa, lz) : null;
+  const nota = hecho === "rama" || (corte.limite && !c.resume && existsSync(lz.transcript)) ? await notaDeLoHecho(pa, lz) : null;
   const tipo = l.politica.sinCupo === "fallar" ? "" : l.repartoTipoRelanzable;
   // El límite de Claude, en una corrida que nadie está mirando: sigue sola con el mismo modelo, si no lo apagaron a mano y no se cortó ya `MAX_RETOMAS` veces.
   const previas = leerEspera(lz.dir, c.ts)?.retomas ?? 0;
@@ -624,7 +624,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       if ("cand" in x) {
         const { cand, cuenta, otroMotor } = x;
         const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
-        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${nota ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
+        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
         if (otroMotor) await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null);
         else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
         nota?.aplicar();
@@ -652,7 +652,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
         return false;
       }
       if (retoma) anotarEspera(false, reloj.ahora());
-      io.err(`pa: volvió el cupo: sigo con ${mAnt}${nota ? ` en la misma rama (${c.rama}) con lo ya hecho` : ""}.\n`);
+      io.err(`pa: volvió el cupo: sigo con ${mAnt}${hecho === "rama" ? ` en la misma rama (${c.rama}) con lo ya hecho` : ""}.\n`);
       if (!c.motor || c.motor === "claude") await pasarAClaude(pa, lz, mAnt, c.esfuerzo, { cuenta: c.cuenta, env: c.cuentaEnv ?? { poner: {}, quitar: [] } });
       nota?.aplicar();
       lz.cupoCorte = false;

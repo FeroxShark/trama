@@ -48,7 +48,8 @@ type PropsTarjeta = {
 export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, nuevo, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
   const [noAbrio, setNoAbrio] = useState(false);
   const idioma = useIdioma();
-  const cupo = lectura !== undefined ? lectura : cupoDelCierre(c ?? null, Date.now() / 1000);
+  // Un turno rechazado es un hecho: aunque la última lectura del uso sea vieja y diga que hay lugar, el cupo no volvió hasta su hora.
+  const cupo = lectura !== undefined && !(lectura === null && c?.sinContestar) ? lectura : cupoDelCierre(c ?? null, Date.now() / 1000);
   if (!c && !cupo) return null;
   const s = SUSCRIPCION[proveedor ?? c?.proveedor ?? ""] ?? "";
   const vuelve = cupo ? cupo.vuelve : (c?.vuelve ?? null);
