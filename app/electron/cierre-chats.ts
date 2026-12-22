@@ -25,8 +25,8 @@ export const MAX_RETOMAS = 3;
 /** Lo que se repite de cada mensaje sin contestar, y cuántos: lo demás el modelo lo tiene más arriba en la conversación. */
 export const TOPE_PENDIENTE = 4000;
 const MAX_PENDIENTES = 10;
-/** Lo más que dura un `setTimeout` (2^31 - 1 ms). */
-const MAX_ESPERA_MS = 2_147_000_000;
+/** El reloj va de a tramos y en cada uno mira la hora real: el de Node no cuenta el tiempo con la máquina suspendida. */
+const MAX_ESPERA_MS = 60_000;
 
 type VentanaCerrada = Pick<EntradaCierre, "ventana" | "grupo" | "restante" | "vuelve" | "desde">;
 type IdentidadChat = { modelo: string | null; cuenta?: string };
@@ -276,7 +276,7 @@ export function crearCierreChats(d: Deps) {
     const reloj = d.poner(Math.min(falta, MAX_ESPERA_MS), () => {
       if (relojes.get(sid) !== reloj) return;
       relojes.delete(sid);
-      // Si el tope cortó una espera larga, se vuelve a armar con lo que falte.
+      // Todavía no es la hora: se vuelve a armar con lo que falte.
       armar(sid);
     });
     relojes.set(sid, reloj);

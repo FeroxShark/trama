@@ -178,3 +178,16 @@ test("el aviso al líder dice cuántos siguen solos, para que no los relance", (
 test("esperar cupo no frena el reinicio de Trama", () => {
   assert.deepEqual([frenaReinicio(H("a")), frenaReinicio(H("a", { en_cola: true })), frenaReinicio(H("a", ESPERA))], [true, true, false]);
 });
+
+test("la máquina se suspende y despierta pasada la hora: el reloj va de a tramos cortos y sigue enseguida", async () => {
+  const t = armar();
+  t.disco.filas.set("a", fila("a"));
+  t.mirar();
+  const [[id, r]] = [...t.relojes];
+  assert.ok(r.en - t.e.ahora <= 300);
+  t.e.ahora = VUELVE + 8 * 3600;
+  t.relojes.delete(id);
+  r.fn();
+  await t.r.enCurso();
+  assert.deepEqual(t.relanzados, ["a"]);
+});

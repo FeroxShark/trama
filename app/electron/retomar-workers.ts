@@ -8,7 +8,8 @@ import { MAX_RETOMAS } from "./cli/pa/espera-cupo.ts";
 export const MARGEN_S = 60;
 /** Si `pa` no lo pudo relanzar, cuánto se espera para probar otra vez (cuenta como una de las veces). */
 export const REPROBAR_S = 600;
-const MAX_ESPERA_MS = 2_147_000_000;
+/** De a tramos, mirando la hora real: el reloj de Node no cuenta el tiempo con la máquina suspendida. */
+const MAX_ESPERA_MS = 60_000;
 
 export type FilaEspera = {
   id: string;

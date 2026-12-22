@@ -543,3 +543,14 @@ test("rechazoDeTurno: el evento manda sobre el texto; un error cualquiera y un /
   const fin = parsearLinea(JSON.stringify({ type: "result", is_error: true, api_error: "usage_limit_reached", api_error_status: 429, result: "Frase nueva" })).at(-1);
   assert.deepEqual(fin, { tipo: "fin", error: "Frase nueva", ttl: null, limite: true });
 });
+
+test("la máquina se suspende y despierta pasada la hora: el reloj no se queda durmiendo lo que faltaba al suspender", () => {
+  const { e, c } = armar({ retomarSolo: true });
+  c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  const [[id, r]] = [...e.relojes];
+  assert.ok(r.en - e.ahora <= 300, `el tramo es corto: ${r.en - e.ahora} s`);
+  e.ahora = VUELVE + 8 * 3600; // ocho horas suspendida: al despertar corre lo que faltaba del tramo
+  e.relojes.delete(id);
+  r.fn();
+  assert.equal(e.encolados.length, 1);
+});
