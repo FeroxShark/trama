@@ -242,6 +242,28 @@ test("en bypass, lo que Claude Code no le preguntaría a la persona se frena; el
   assert.equal(da("Bash", { command: "cat ~/.claude/settings.json" }, "bypassPermissions"), null);
 });
 
+test("sin sus reglas al lado: en bypass frena lo que Claude Code no preguntaría, y lo demás lo pregunta", () => {
+  const solo = mkdtempSync(path.join(tmpdir(), "trama-ajustes-solo-"));
+  try {
+    const hook = path.join(solo, "ajustes-guard.mjs");
+    copyFileSync(path.join(MOTOR, "hooks", "ajustes-guard.mjs"), hook);
+    const cuenta = path.join(casa, ".config", "trama", "cuentas", "dos");
+    for (const [tool_name, tool_input, en] of [
+      ["Edit", { file_path: enClaude("settings.json") }, "deny"], ["Edit", { file_path: "~/.claude/hooks/x.sh" }, "deny"], ["Write", { file_path: path.join(cuenta, "settings.json") }, "deny"],
+      ["Bash", { command: "echo x > ~/.claude/settings.json" }, "deny"], ["Bash", { command: "echo x > $CLAUDE_CONFIG_DIR/settings.json" }, "deny"],
+      ["Edit", { file_path: path.join(repo, "a.ts") }, "ask"], ["Edit", { file_path: path.join(casa, ".codex", "config.toml") }, "ask"], ["Bash", { command: "npm test" }, "ask"],
+    ] as const) {
+      const da = (permission_mode: string) => corre({ tool_name, tool_input, cwd: repo, permission_mode }, { CLAUDE_CONFIG_DIR: cuenta }, hook);
+      const r = da("bypassPermissions");
+      assert.equal(r.permissionDecision, en, JSON.stringify(tool_input));
+      assert.match(r.permissionDecisionReason, /no pudo revisar.*Reinstalá Trama/);
+      assert.equal(da("default").permissionDecision, "ask", JSON.stringify(tool_input));
+    }
+  } finally {
+    rmSync(solo, { recursive: true, force: true });
+  }
+});
+
 test("en bypass, una cuenta agregada y un usuario que se llama trama se frenan igual; lo de Codex, Gemini y Trama se pregunta", () => {
   const trama = path.join(tmpdir(), "trama-ajustes-casas", "trama");
   const suyo = { HOME: trama, USERPROFILE: trama, LOCALAPPDATA: path.join(trama, "AppData", "Local") };

@@ -516,6 +516,14 @@ const esDeOtro = (que, env) => !protegidos(env).deClaude.has(que) && DE_OTRO.tes
 const PROTEGE_CLAUDE = /(?<![\w.*)\]}])\.(?!codex\b|gemini\b|config[\\/](?:trama|opencode)\b|local[\\/])[a-z]|bunfig|lefthook|wrapper\.properties|pyrightconfig|remote-settings|CLAUDE_CONFIG_DIR/i;
 const noPreguntaria = (que, entrada, env) => (path.isAbsolute(que) && !esDeOtro(que, env)) || PROTEGE_CLAUDE.test(entrada.command ?? "");
 
+/** Lo mismo sin las reglas a mano: ¿el archivo es de Claude Code, o el comando nombra una ruta de las que protege? */
+function quizasDeClaude(entrada, cwd, env) {
+  const f = entrada.file_path ?? entrada.notebook_path;
+  if (typeof f !== "string") return PROTEGE_CLAUDE.test(entrada.command ?? "");
+  const { deClaude } = protegidos(env);
+  return rutas(f, casaDe(env), [typeof cwd === "string" && cwd ? cwd : process.cwd()], env).some((r) => !!tocaA(r, { archivos: [...deClaude], carpetas: [...deClaude] }));
+}
+
 /** ¿Puede ser el señuelo lo que pide un Read o un Grep? Mirarlo acá evita cargar todas las reglas en cada lectura. */
 function quizasSenuelo(entrada, cwd, env) {
   let lista;
@@ -535,6 +543,7 @@ function quizasSenuelo(entrada, cwd, env) {
  */
 export async function paraLider(doc, env = process.env) {
   if (env.PA_WORKER === "1" || typeof doc?.tool_name !== "string") return "";
+  const sePierde = doc.permission_mode === "bypassPermissions"; // la pregunta, si es sobre una ruta que Claude Code protege
   const decir = (permissionDecision, permissionDecisionReason) => `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason } })}\n`;
   try {
     const cwd = typeof doc.cwd === "string" && doc.cwd ? doc.cwd : process.cwd();
@@ -550,11 +559,13 @@ export async function paraLider(doc, env = process.env) {
     }
     const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps));
     if (!que) return "";
-    const frena = doc.permission_mode === "bypassPermissions" && noPreguntaria(que, entrada, env);
+    const frena = sePierde && noPreguntaria(que, entrada, env);
     return decir(frena ? "deny" : "ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, frena ? "mensajeSinPreguntar" : "mensajeLider"));
   } catch (e) {
-    // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.
-    return decir("ask", `Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`);
+    // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado. Se niega sólo donde
+    // la pregunta no le llegaría.
+    const frena = sePierde && quizasDeClaude(doc.tool_input ?? {}, doc.cwd, env);
+    return decir(frena ? "deny" : "ask", `Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, ${frena ? "que lo haga la persona, o que pase este chat a un modo que pregunte" : "decidí vos"}.`);
   }
 }
 
