@@ -41,7 +41,7 @@ const CAPTURAS = [
   "lider-permiso",
   // Tarjeta de pedido de sudo sobre la caja del líder (`HILOS_VARIANTE=error` muestra clave incorrecta; `=editado` marca el comando editado; `=desconocido`, un pedido que no salió de ningún líder).
   "lider-sudo",
-  // «Esperan sudo»: la lista con los pedidos de todos los líderes y los comandos del tablero (`HILOS_VARIANTE=tanda` a mitad de la tanda; `=frenado` tras dos contraseñas malas; `=windows` sólo para copiar; `=listo` todo resuelto).
+  // «Esperan sudo»: la lista con los pedidos de todos los líderes y los comandos del tablero (`HILOS_VARIANTE=tanda` a mitad de la tanda; `=frenado` tras dos contraseñas malas; `=windows` sólo para copiar; `=raros` lo que no se puede aprobar; `=listo` todo resuelto).
   "sudo-cola",
   "lider-preguntas",
   // Dos tandas de cuatro preguntas largas a la vez: una sola a la vista, "1 de 2", el cuerpo scrollea y Enviar queda fijo.

@@ -218,8 +218,9 @@ test("una contraseña que se vació con la cola andando no se manda: lo que falt
   let pasos: ReadonlyMap<string, PasoTanda> = new Map();
   const mandadas: string[] = [];
   const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: () => true, alCambiar: (p) => (pasos = p) });
-  const correr = async (clave: string) => (mandadas.push(clave), (campo = ""), { estado: "ejecutado", codigo: 0, salida: "" });
-  for (const id of ["a", "b", "c"]) tanda.aprobar(id, "local", correr);
+  const correr = async (clave: string) => (mandadas.push(clave), { estado: "ejecutado", codigo: 0, salida: "" });
+  for (const id of ["a", "b", "c"]) assert.ok(tanda.aprobar(id, "local", correr));
+  campo = ""; // con «a» mandada y dos en la cola
   await esperarHasta(() => !tanda.ocupada());
   assert.deepEqual(mandadas, [BUENA]);
   assert.deepEqual([...pasos.keys()], ["a"]);

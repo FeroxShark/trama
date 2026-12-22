@@ -1,5 +1,5 @@
 // «N comandos esperan sudo», arriba en el riel (AvisosRiel.tsx): abre la lista para resolverlos de corrido (hilo/ColaSudo.tsx), también en el
-// celular. En Windows dice cuántos hay para copiar en una ventana de administrador. Sin nada esperando, o con el panel apagado, no se ve.
+// celular. En Windows, sin otra máquina donde correr, dice cuántos hay para copiar. Sin nada esperando, o con el panel apagado, no se ve.
 import { ShieldAlert } from "lucide-react";
 import { memo } from "react";
 import { abrirColaSudo, useEsperaSudo } from "../hilo/sudo-espera-vivo";
