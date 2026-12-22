@@ -10,6 +10,8 @@
 // se lo trae (`traer`): se cierra ese `claude`, por su pid exacto, y sigue acá.
 import { ausenciaSana, diasEnteros, type Ausencia } from "./ausencia.ts";
 import { quitarAusentes, sumarAusentes } from "./plan-dia.ts";
+import { lineaModoLider, olvidarModoLider } from "./modo-lider.ts";
+import { rutaPlan } from "./cli/reparto.ts";
 import { claudeActual } from "./claude-actual.ts";
 import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
@@ -292,6 +294,8 @@ try {
 
 /** Lo que acompaña a un mensaje que escribió la persona: la nota de las preguntas abiertas (no se ve en el chat) y que es suyo (suelta la que frena al líder). */
 type ConNota = { nota?: string; persona?: boolean };
+/** La línea del modo de gasto que va delante de este mensaje en un líder que no corre hooks (modo-lider.ts); "" casi siempre. */
+const modoDelante = (sid: string, clase: string, texto: string) => lineaModoLider({ sid, clase, texto, paState: PA_STATE, plan: rutaPlan(), idioma: idiomaDeEstado(ESTADO) });
 let guardados: Guardado[] | null = null;
 let oyente: (sid: string, e: EventoLider) => void = () => {};
 let alCambio: () => void = () => {};
@@ -900,6 +904,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           x.usoContexto = null;
           x.autoCompactEncolado = false;
           x.geminiNotaPedidaCiclo = false;
+          // Los de Claude lo hacen con su hook (hook-compactando.mjs).
+          if (clase !== "claude") void olvidarModoLider(g.sid, PA_STATE);
         }
         if (e.tipo === "mensaje" && e.texto && (clase === "claude" || clase === "gemini" || clase === "codex") && !local && !extra.ollama && notaCompactarGuardado()) {
           const nota = extraerNotaDeTexto(e.texto);
@@ -1522,9 +1528,10 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   ls.push(g);
   await guardar();
   anotarCarpeta(cwd, silencio("proyectos"));
+  const modo1 = await modoDelante(g.sid, claseDeModelo(modelo), texto);
   const p = lanzar(g, false, local, extra);
   p.ocupado = true;
-  p.p.stdin!.write(lineaUsuario(texto, imagenes));
+  p.p.stdin!.write(lineaUsuario(modo1 + texto, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
   return g.sid;
@@ -1764,6 +1771,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   }
   if (cruza) {
     p = undefined;
+    await olvidarModoLider(g.sid, PA_STATE);
     // Volviendo a Claude tras un corte: retoma su archivo en el último mensaje que la vista conserva (`--resume-session-at`).
     const desde = await cambiarDeMotor(g, modelo);
     if (desde) extraCruce = { ...extraCruce, desde };
@@ -1775,6 +1783,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   }
   // Punto de control (#1787): cómo está la carpeta antes de que el turno la toque. Nunca frena el mensaje (sin git, `null`).
   await puntos.antes(ESTADO, g.sid, g.cwd);
+  const lineaDelModo = await modoDelante(g.sid, claseDeModelo(modelo), texto);
   if (!p) {
     const claseDestino = claseDeModelo(modelo);
     let extraLanzar = extraCruce;
@@ -1792,7 +1801,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
-  p.p.stdin!.write(lineaUsuario(aviso + (x.nota ?? "") + texto, imagenes));
+  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + texto, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }

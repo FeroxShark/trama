@@ -147,5 +147,5 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **Ahorrar:** perfil `ahorro` (si ya era `agresivo`, sigue) y el effort más bajo que cumple el piso del tipo; la mitad de workers a la vez por grupo (sin tope, 2) y en toda la PC.
 - **Gastar:** perfil `rendimiento`, entre los que quedan a `MARGEN` de la mejor calidad, con el mejor effort medido hasta xhigh; el doble de workers por grupo. RAM, CPU y el tope de la PC frenan igual, y de la ventana de 5 h de Claude queda libre un 10 % para el chat (o `reserva_lider_5h`).
 - **A mano le gana:** con `-m` o `--effort`, `pa` dice en una línea que se sale del modo (`cli/pa/aviso-modo.ts`).
-- **El líder lo ve** en una línea al arrancar, después de compactar y cuando cambia (`motor/hooks/cierre-cupo.mjs`); en normal, nada. Sólo los líderes de Claude: los demás lo leen en lo que imprime `pa` al lanzar.
-- Lo cubren `tests/modo-gasto.test.ts`, `tests/plan-dia.test.ts` y `tests/cierre-cupo-hook.test.ts`.
+- **El líder lo ve** en una línea al arrancar, después de compactar y cuando cambia (`motor/hooks/cierre-cupo.mjs`); en normal, nada. Los que no corren hooks (Gemini, ChatGPT, OpenCode, dsh) reciben la misma línea, con la misma marca, delante del mensaje que sale (`app/electron/modo-lider.ts`): lleva `[trama] `, así que en el chat no se ve.
+- Lo cubren `tests/modo-gasto.test.ts`, `tests/modo-gasto-lider.test.ts`, `tests/plan-dia.test.ts` y `tests/cierre-cupo-hook.test.ts`.
