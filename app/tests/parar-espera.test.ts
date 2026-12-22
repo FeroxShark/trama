@@ -1,6 +1,7 @@
 // Parar una corrida que espera cupo es que no siga (cli/pa/matar.ts), y apagar la PC no es pararla (cli/pa/lanzar.ts, `alSalir`): sólo
 // `--parar` y `--matar` borran `<id>.cupo`. Todo en un estado temporal, sin lanzar ningún motor.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,8 +9,11 @@ import { after, test } from "node:test";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { leerEspera, ponerEspera, tomarEspera } from "../electron/cli/pa/espera-cupo.ts";
+import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { cmdMatar, cmdParar, matarRun } from "../electron/cli/pa/matar.ts";
+
+import { esperarHasta } from "./esperar.ts";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -102,4 +106,40 @@ test("la misma señal, de --parar o --matar (borran la espera antes) o por el ca
   assert.equal(leerEspera(señal.a.dir, señal.id), null);
   const canal = await esperando((_a, _id, abortar) => abortar.abort());
   assert.equal(leerEspera(canal.a.dir, canal.id), null);
+});
+
+/** `vieja` esperaba cupo y `nueva` hace cola para seguirla. */
+function relevo() {
+  const a = armar();
+  const [vieja, nueva] = [idCorrida(5), idCorrida(6)];
+  const h = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+  after(() => void h.kill("SIGKILL"));
+  for (const id of [vieja, nueva]) writeFileSync(path.join(a.dir, `${id}.hilo`), "tarea=x\n");
+  writeFileSync(path.join(a.dir, `${vieja}.json`), JSON.stringify({ is_error: true, result: "límite" }));
+  writeFileSync(path.join(a.dir, `${nueva}.pid`), String(h.pid));
+  a.esperar(vieja, { relevo: nueva });
+  const fila = async () => {
+    a.s.out = "";
+    await cmdHilos(a.pa, ["--json"]);
+    return (JSON.parse(a.s.out) as { hilos: { id: string; estado: string; espera_cupo?: number; espera_cayo?: boolean }[] }).hilos.find((x) => x.id === vieja);
+  };
+  return { ...a, vieja, nueva, h, fila };
+}
+
+test("mientras la que la sigue hace cola, la vieja no figura en espera; si ésa muere en cola, vuelve a figurar", async () => {
+  const a = relevo();
+  assert.equal((await a.fila())?.espera_cupo, undefined);
+  a.h.kill("SIGKILL");
+  await esperarHasta(() => a.h.signalCode !== null);
+  const f = await a.fila();
+  assert.deepEqual([f?.estado, f?.espera_cayo], ["trabajando", true]);
+});
+
+test("parar cualquiera de las dos es que no siga ninguna", async () => {
+  for (const cual of ["vieja", "nueva"] as const) {
+    const a = relevo();
+    assert.equal(await cmdParar(a.pa, a[cual]), 0);
+    await esperarHasta(() => a.h.exitCode !== null || a.h.signalCode !== null);
+    assert.equal(leerEspera(a.dir, a.vieja), null, cual);
+  }
 });

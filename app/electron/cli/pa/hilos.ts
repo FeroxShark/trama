@@ -11,7 +11,7 @@ import { claveRuta } from "../../proyectos-auto.ts";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
 import { git } from "../base/git.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
-import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombreRegistry, runningVivo } from "./corridas.ts";
+import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombreRegistry, pidCorridaVivo, runningVivo } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
 import { leerEspera } from "./espera-cupo.ts";
 import { decisionEsNada } from "./decision-nada.ts";
@@ -525,10 +525,12 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   const fallo = (h.rc !== null && h.rc !== 0) || (Jo !== null && Jo.is_error === true);
   // Cortada por el límite de Claude y sigue sola a su hora (con su `pa` esperando adentro, o sin proceso: la relanza Trama).
   const espera = leerEspera(h.dir, h.id);
-  const esperaCupo = espera?.esperando === true;
+  // La que la sigue todavía hace cola: mientras viva, ésta no se muestra ni se relanza; si murió, hay que volver a relanzar ésta.
+  const relevada = espera?.esperando === true && !!espera.relevo && pidCorridaVivo(`${h.dir}/${espera.relevo}.pid`, plat) !== null;
+  const esperaCupo = espera?.esperando === true && !relevada;
   let estado: string;
   if (h.vivo !== "") estado = esperaCupo ? "trabajando" : h.vivo;
-  else if (noVacio(H.archivado) !== null) estado = "archivado";
+  else if (relevada || noVacio(H.archivado) !== null) estado = "archivado";
   else if (h.acc === "integrada") estado = "integrado";
   else if (h.acc === "revertida") estado = "revertido";
   else if (h.acc === "descartada") estado = "descartado";
@@ -579,7 +581,7 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     // la que espera cupo está en cola, para todo el que lea la lista: ni corre, ni terminó, ni falló
     en_cola: h.enCola || (esperaCupo && estado === "trabajando"),
     // y sólo en ellas: cuándo vuelve (epoch s), si queda un `pa` esperando (si no, la relanza Trama) y qué vez es
-    ...(esperaCupo && estado === "trabajando" ? { espera_cupo: espera!.vuelve, espera_viva: h.vivo !== "", espera_vez: espera!.retomas } : {}),
+    ...(esperaCupo && estado === "trabajando" ? { espera_cupo: espera!.vuelve, espera_viva: h.vivo !== "", espera_vez: espera!.retomas, ...(espera!.relevo ? { espera_cayo: true } : {}) } : {}),
     // ya siguió sola todas las veces y se volvió a cortar: el aviso al líder lo dice
     ...(noVacio(H.cupo_retomas) === null || h.vivo !== "" ? {} : { cupo_retomas: num(H.cupo_retomas) }),
     murio_en: murioEn,

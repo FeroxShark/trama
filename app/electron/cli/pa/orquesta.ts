@@ -31,7 +31,7 @@ import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
 import { isoSegundos } from "./ramas.ts";
-import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
+import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar, pidCorridaVivo } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
@@ -482,16 +482,32 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (m.orden === ORDEN_PARAR.orden) parar.abort();
     },
   });
-  // --- la que sigue a una que esperaba cupo hereda la cuenta de cuántas veces siguió sola, y la ocupa: la vieja sale de la vista
-  const ocuparEspera = async () => {
-    const esperaba = tsRetomada && tsRetomada !== "-" ? leerEspera(dir, tsRetomada) : null;
-    if (!esperaba?.esperando) return;
-    ponerEspera(dir, ts, { ...esperaba, esperando: false });
-    await hiloPoner(dir, tsRetomada, "archivado", isoSegundos()).catch(() => {});
-    quitarEspera(dir, tsRetomada);
+  // --- la que sigue a una que esperaba cupo. Con --async se anuncia antes de hacer cola (`relevo`): mientras ésta viva, nadie relanza a la otra; si muere
+  // en cola, la otra sigue en espera y se relanza de nuevo (retomar-workers.ts). Recién con el puesto tomado y la rama lista la reemplaza.
+  const vieja = tsRetomada && tsRetomada !== "-" ? tsRetomada : "";
+  const esperaba = vieja ? leerEspera(dir, vieja) : null;
+  let anunciada = false;
+  if (esperaba?.esperando) {
+    if (esperaba.relevo && esperaba.relevo !== ts && pidCorridaVivo(path.join(dir, `${esperaba.relevo}.pid`), pa.plat) !== null) {
+      io.err(`pa: a la corrida ${vieja} ya la sigue ${esperaba.relevo}, que está en cola. No lanzo otra.\n`);
+      if (env.PA_ASYNC) await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=1\nsid=${sid}\nmotivo=ya la sigue ${esperaba.relevo}, no corrió nada\n`).catch(() => {});
+      return 1;
+    }
+    if (env.PA_ASYNC) {
+      ponerEspera(dir, vieja, { ...esperaba, relevo: ts });
+      anunciada = true;
+    }
+  }
+  /** Hereda la cuenta de cuántas veces siguió sola y saca a la vieja de la vista. false: mientras hacía cola la pararon, o la siguió otra. */
+  const ocuparEspera = async (): Promise<boolean> => {
+    if (!esperaba?.esperando) return true;
+    const ahora = leerEspera(dir, vieja);
+    if (!ahora?.esperando || (anunciada && ahora.relevo !== ts)) return false;
+    ponerEspera(dir, ts, { esperando: false, vuelve: ahora.vuelve, retomas: ahora.retomas, modelo: ahora.modelo, effort: ahora.effort });
+    await hiloPoner(dir, vieja, "archivado", isoSegundos()).catch(() => {});
+    quitarEspera(dir, vieja);
+    return true;
   };
-  // con --async va antes de hacer cola: mientras ésta espera su puesto, nadie tiene que volver a relanzar a la otra
-  if (env.PA_ASYNC) await ocuparEspera();
   // mientras espera, una señal que la cierre deja escrito el motivo (muerte.ts); desde que toma puesto las señales son de lanzar.ts
   const dejarDeVigilar = env.PA_ASYNC ? vigilarCola(dir, ts) : () => {};
   let tengoLock = false;
@@ -568,7 +584,10 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     const t = await prepararWorktree(xw, tsRetomada, puesto, { leer });
     if (t.codigo !== 0) return await salidaTemprana(t.codigo);
     if (!leer) avisarParalelo(xw, ts);
-    await ocuparEspera();
+    if (!(await ocuparEspera())) {
+      io.err(`pa: la corrida ${vieja} ya no espera cupo (la pararon o la siguió otra): no la sigo.\n`);
+      return await salidaTemprana(130);
+    }
 
     // --- archivos sucios que ya había
     let sucios: string[] = [];

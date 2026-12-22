@@ -1,7 +1,7 @@
 // `<id>.cupo`: la corrida que cortó el límite de Claude y sigue sola cuando se renueva. La escribe `pa` al cortarse y es lo que sobrevive a
 // cerrar Trama y a apagar la máquina: `pa --hilos` la muestra «espera cupo» y Trama (electron/retomar-workers.ts) la relanza si no quedó ningún
 // `pa` esperando adentro. Lo prueba tests/espera-cupo.test.ts.
-import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { escribirAtomicoSync } from "../base/archivo.ts";
 import { ajustesCierreDe } from "../../cierre-cupo.ts";
@@ -19,6 +19,8 @@ export type EsperaCupo = {
   retomas: number;
   modelo: string;
   effort: string;
+  /** La corrida nueva que la va a seguir y todavía hace cola: si muere ahí, ésta se vuelve a relanzar. */
+  relevo?: string;
 };
 
 const archivo = (dir: string, id: string) => path.join(dir, `${id}.cupo`);
@@ -44,8 +46,23 @@ export function quitarEspera(dir: string, id: string): void {
   for (const f of [archivo(dir, id), ...Array.from({ length: MAX_RETOMAS }, (_, i) => toma(dir, id, i + 1))]) rmSync(f, { force: true });
 }
 
-/** Se lleva ese corte para relanzarlo: true a uno solo, aunque lo pidan dos a la vez o Trama se reinicie en el medio. */
+/** La que espera cupo y va a seguir `id`, si hay una. */
+export function relevadaPor(dir: string, id: string): string | null {
+  try {
+    for (const f of readdirSync(dir)) if (f.endsWith(".cupo") && leerEspera(dir, f.slice(0, -5))?.relevo === id) return f.slice(0, -5);
+  } catch {
+    /* sin carpeta no hay ninguna */
+  }
+  return null;
+}
+
+/**
+ * Se lleva ese corte para relanzarlo: true a uno solo, aunque lo pidan dos a la vez o Trama se reinicie en el medio. Si ya no espera (la pararon después
+ * de leer la lista), a nadie.
+ */
 export function tomarEspera(dir: string, id: string, retomas: number): boolean {
+  const e = leerEspera(dir, id);
+  if (!e?.esperando || e.retomas !== retomas) return false;
   try {
     closeSync(openSync(toma(dir, id, retomas), "wx"));
     return true;

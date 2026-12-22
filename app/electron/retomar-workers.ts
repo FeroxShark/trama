@@ -18,6 +18,8 @@ export type FilaEspera = {
   espera_cupo?: number | null;
   /** Le queda un `pa` esperando: sigue solo. */
   espera_viva?: boolean;
+  /** La corrida que la iba a seguir murió haciendo cola: hay que relanzarla otra vez. */
+  espera_cayo?: boolean;
   /** Las veces que siguió solo, contando la que viene. */
   espera_vez?: number;
   /** Lo lanzó un líder de otra máquina: acá no se relanza a su nombre. */
@@ -48,8 +50,8 @@ export function crearRetomarWorkers<F extends FilaEspera>(d: Deps<F>) {
   let reloj: unknown;
   let corriendo: Promise<void> | null = null;
   let parado = false;
-  /** Los cortes que ya siguieron en esta sesión: una lista leída justo antes los puede traer todavía en espera. */
-  const hechos = new Set<string>();
+  /** Los cortes que ya siguieron en esta sesión, y cuándo: una lista leída justo antes los puede traer todavía en espera. */
+  const hechos = new Map<string, number>();
   /** Los que se llevó otro (otra Trama, o ésta antes de cerrarse) y siguen en espera: hasta cuándo se le da tiempo. */
   const ajenos = new Map<string, number>();
 
@@ -77,7 +79,7 @@ export function crearRetomarWorkers<F extends FilaEspera>(d: Deps<F>) {
       return void ajenos.set(corte(h), d.ahora() + REPROBAR_S);
     }
     const rc = await d.relanzar(h).catch(() => 1);
-    if (rc === 0) hechos.add(corte(h));
+    if (rc === 0) hechos.set(corte(h), d.ahora());
     else otraVez(h);
   }
 
@@ -106,8 +108,14 @@ export function crearRetomarWorkers<F extends FilaEspera>(d: Deps<F>) {
       const nuevas = new Map<string, F>();
       let sueltas = false;
       for (const h of lista) {
-        if (h.espera_cupo == null || h.espera_viva || hechos.has(corte(h))) continue;
-        if (h.jefe_maquina || !d.retomarSolo()) {
+        if (h.espera_cupo == null || h.espera_viva) continue;
+        const hecho = hechos.get(corte(h));
+        if (hecho !== undefined && !h.espera_cayo && d.ahora() < hecho + REPROBAR_S) continue;
+        if ((hecho !== undefined || h.espera_cayo) && !h.jefe_maquina && d.retomarSolo()) {
+          // La que la seguía murió en cola (o antes de llegar a anunciarse): cuenta como una de las veces.
+          otraVez(h);
+          sueltas = true;
+        } else if (h.jefe_maquina || !d.retomarSolo()) {
           d.posponer(h, null);
           sueltas = true;
         } else nuevas.set(h.id, h);

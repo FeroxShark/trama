@@ -8,7 +8,7 @@
 // Windows no tiene SIGTERM (cualquier señal es TerminateProcess): al pa se le pide que pare por el canal de control de su lock de
 // puesto (`{ orden: "parar" }`, ver base/lock.ts), se le dan los mismos 3 s para que salga solo, y lo que quede se corta con
 // `taskkill /T /F`.
-import { leerEspera, quitarEspera } from "./espera-cupo.ts";
+import { leerEspera, quitarEspera, relevadaPor } from "./espera-cupo.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -244,6 +244,9 @@ async function bajarDeCola(pa: Pa, slug: string, dir: string, id: string, comand
   if (!tieneCierre(dir, id)) anotarParada(dir, id, jefeNombre(pa), comando); // antes de la señal: la corrida no pisa lo que ya está
   const quedan = await matarArbolPa("", undefined, [enCola], { plat: pa.plat, ...o });
   if (!quedan.length) {
+    // Iba a seguir a una que esperaba cupo: parar ésta es que tampoco siga la otra.
+    const seguia = relevadaPor(dir, id);
+    if (seguia) quitarEspera(dir, seguia);
     await anotarFin(dir, id);
     await evento(pa, "parar", id, slug);
     pa.io.out(`pa: corrida ${id} de '${slug}' bajada (estaba en cola).\n`);
@@ -255,8 +258,10 @@ async function bajarDeCola(pa: Pa, slug: string, dir: string, id: string, comand
 }
 
 /** Una corrida sin proceso que iba a seguir sola al renovarse el cupo: pararla es que no siga. false si no esperaba. */
-async function pararEspera(pa: Pa, slug: string, dir: string, id: string, comando: string): Promise<boolean> {
-  if (!leerEspera(dir, id)?.esperando) return false;
+async function pararEspera(pa: Pa, slug: string, dir: string, id: string, comando: string, o: OpcionesMatar): Promise<boolean> {
+  const e = leerEspera(dir, id);
+  if (!e?.esperando) return false;
+  if (e.relevo) await bajarDeCola(pa, slug, dir, e.relevo, comando, o); // la que la iba a seguir ya está en cola
   anotarParada(dir, id, jefeNombre(pa), comando);
   quitarEspera(dir, id);
   await evento(pa, "parar", id, slug);
@@ -289,7 +294,7 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
     pa.io.out(`pa: la corrida ${id} de '${p.slug}' ya no tenía ningún proceso (murió sin avisar); cerré su rastro.\n`);
     return 0;
   }
-  if (await pararEspera(pa, p.slug, p.dir, id, "pa --parar")) return 0;
+  if (await pararEspera(pa, p.slug, p.dir, id, "pa --parar", o)) return 0;
   pa.io.err(`pa: la corrida ${id} de '${p.slug}' no está corriendo ni en cola.\n`);
   return 1;
 }
@@ -314,7 +319,7 @@ export async function cmdMatar(pa: Pa, slug: string, a: { runId?: string; leer?:
         const dir = path.join(pa.state, slug);
         const rc = await bajarDeCola(pa, slug, dir, a.runId, "pa --matar --id", o);
         if (rc !== null) return rc;
-        if (await pararEspera(pa, slug, dir, a.runId, "pa --matar --id")) return 0;
+        if (await pararEspera(pa, slug, dir, a.runId, "pa --matar --id", o)) return 0;
       }
       pa.io.err(`pa: no hay ninguna corrida viva '${a.runId}' en '${slug}'.\n`);
       salir(1);

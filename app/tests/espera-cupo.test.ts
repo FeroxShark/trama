@@ -35,10 +35,10 @@ test("el registro va y vuelve; roto o de otra forma no cuenta; un corte se toma 
   assert.equal(leerEspera(dir, "a"), null);
   ponerEspera(dir, "a", { esperando: true, vuelve: 10, retomas: 1, modelo: "claude-opus-5-6", effort: "high" });
   assert.deepEqual(leerEspera(dir, "a"), { version: 1, esperando: true, vuelve: 10, retomas: 1, modelo: "claude-opus-5-6", effort: "high" });
-  assert.deepEqual([tomarEspera(dir, "a", 1), tomarEspera(dir, "a", 1), tomarEspera(dir, "a", 2)], [true, false, true]);
+  assert.deepEqual([tomarEspera(dir, "a", 1), tomarEspera(dir, "a", 1), tomarEspera(dir, "a", 2)], [true, false, false], "la vez 2 todavía no existe");
   quitarEspera(dir, "a");
   assert.equal(leerEspera(dir, "a"), null);
-  assert.equal(tomarEspera(dir, "a", 1), true);
+  assert.equal(tomarEspera(dir, "a", 1), false, "la pararon después de leer la lista: no se relanza");
   writeFileSync(path.join(dir, "b.cupo"), "{roto");
   assert.equal(leerEspera(dir, "b"), null);
   assert.equal(MAX_RETOMAS, 3);

@@ -26,7 +26,7 @@ function armar(o: { ahora?: number; solo?: boolean; rc?: number; disco?: { filas
       if (e.rc === 0) disco.filas.delete(h.id); // `pa` archiva la que esperaba
       return e.rc;
     },
-    posponer: (h, vuelve) => void (vuelve === null ? disco.filas.delete(h.id) : disco.filas.set(h.id, { ...h, espera_cupo: vuelve, espera_vez: (h.espera_vez ?? 1) + 1 })),
+    posponer: (h, vuelve) => void (vuelve === null ? disco.filas.delete(h.id) : disco.filas.set(h.id, { ...h, espera_cupo: vuelve, espera_vez: (h.espera_vez ?? 1) + 1, espera_cayo: false })),
     releer: () => r.mirar([...disco.filas.values()]),
     poner: (ms, fn) => (relojes.set(++n, { en: e.ahora + ms / 1000, fn }), n),
     cancelar: (k) => void relojes.delete(k as number),
@@ -190,4 +190,20 @@ test("la máquina se suspende y despierta pasada la hora: el reloj va de a tramo
   r.fn();
   await t.r.enCurso();
   assert.deepEqual(t.relanzados, ["a"]);
+});
+
+test("la que la seguía murió haciendo cola: se relanza otra vez, contando una más, y no dos a la vez", async () => {
+  const t = armar();
+  t.disco.filas.set("a", fila("a"));
+  t.mirar();
+  await t.pasar(VUELVE + MARGEN_S);
+  assert.deepEqual(t.relanzados, ["a"]);
+  t.disco.filas.set("a", fila("a", { espera_cayo: true })); // vuelve a la lista cuando muere el relevo
+  t.mirar();
+  assert.equal(t.disco.filas.get("a")?.espera_vez, 2);
+  t.disco.filas.set("a", { ...t.disco.filas.get("a")!, espera_cayo: false });
+  t.mirar();
+  assert.deepEqual(t.relanzados, ["a"], "no enseguida");
+  await t.pasar(t.e.ahora + REPROBAR_S + MARGEN_S);
+  assert.deepEqual(t.relanzados, ["a", "a"]);
 });
