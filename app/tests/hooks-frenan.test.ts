@@ -3,7 +3,7 @@
 // texto que lee la guardia: ninguno se ejecuta. `TRAMA_TABLA_HOOKS=1` imprime la tabla con lo que dio cada corrida.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -54,8 +54,33 @@ const GUARDIAS: Record<string, Guardia> = {
   "agy-pa.sh": { args: ["pre"], env: conAgy, frena: ["empujar la rama", agy("git push")], pasa: ["mirar el estado", agy("git status")], rota: "frena", carga: ["destructive-guard.sh", "latido.sh", "reglas-worker.sh", ...REGLAS], soloPosix: true },
 };
 
-/** Avisan, miden o guardan estado: nunca frenan, ni con una entrada rota. */
-const AVISOS = ["cierre-cupo.mjs", "filtro-inyecciones.mjs", "hook-compactando.mjs", "nota-compactar.mjs", "resumen-modelos.mjs", "resumen-modelos.sh", "statusline-espejo.mjs", "statusline-espejo.sh"];
+/** Un hook que carga otro archivo de la carpeta: cómo hacer que llegue a cargarlo (deja su estado en `estado` y devuelve la entrada). */
+type ConModulo = { carga: string; preparar: (estado: string) => Entrada };
+/** Avisan, miden o guardan estado: nunca frenan, ni con una entrada rota ni sin el módulo que cargan. */
+const AVISOS: Record<string, ConModulo | null> = {
+  "cierre-cupo.mjs": {
+    carga: "cierre-cupo-textos.mjs",
+    preparar: (estado) => {
+      const entradas = [{ proveedor: "claude", cuenta: "claude", ventana: "5h", restante: 4, umbral: 5, vuelve: null, desde: 1 }];
+      writeFileSync(path.join(estado, "cierre-cupo.json"), JSON.stringify({ version: 1, ts: 1, retomar_solo: false, entradas }));
+      return { session_id: "s1", hook_event_name: "PostToolUse" };
+    },
+  },
+  "filtro-inyecciones.mjs": null,
+  "hook-compactando.mjs": null,
+  "nota-compactar.mjs": {
+    carga: "nota-compactar-textos.mjs",
+    preparar: (estado) => {
+      mkdirSync(path.join(estado, "sesiones"));
+      writeFileSync(path.join(estado, "sesiones", "s1.md"), "bitácora de prueba\n");
+      return { session_id: "s1", hook_event_name: "SessionStart", source: "compact" };
+    },
+  },
+  "resumen-modelos.mjs": null,
+  "resumen-modelos.sh": null,
+  "statusline-espejo.mjs": null,
+  "statusline-espejo.sh": null,
+};
 /** No los llama Claude Code ni agy: los cargan o los corren los de arriba. */
 const APOYO = [
   "cierre-cupo-textos.mjs", "nota-compactar-textos.mjs", // textos de los avisos
@@ -78,13 +103,23 @@ function dio(archivo: string, r: { rc: number | null; salida: string }): Resulta
   return archivo.startsWith("agy-pa") && r.rc !== 0 ? "frena" : "pasa";
 }
 
+const COMO = ["falta", "roto"] as const;
+/** Una copia de la carpeta de hooks con ese módulo borrado o ilegible. */
+function sinModulo(nombre: string, falta: string, como: (typeof COMO)[number]): string {
+  const copia = path.join(casa, `${nombre}-${falta}-${como}`);
+  cpSync(HOOKS, copia, { recursive: true });
+  if (como === "falta") rmSync(path.join(copia, falta));
+  else writeFileSync(path.join(copia, falta), "esto no es código (");
+  return copia;
+}
+
 const filas: string[][] = [["hook", "frena", "deja pasar", "entrada rota", "si le falta un módulo"]];
 after(() => {
   if (process.env.TRAMA_TABLA_HOOKS) console.log(filas.map((f) => `| ${f.join(" | ")} |`).join("\n"));
 });
 
 test("cada archivo de motor/hooks está en la tabla", () => {
-  const conocidos = new Set([...Object.keys(GUARDIAS), ...AVISOS, ...APOYO]);
+  const conocidos = new Set([...Object.keys(GUARDIAS), ...Object.keys(AVISOS), ...APOYO]);
   assert.deepEqual(readdirSync(HOOKS).filter((f) => /\.(mjs|sh|py|json)$/.test(f) && !conocidos.has(f)), [], "sumalo a GUARDIAS, AVISOS o APOYO con sus casos");
   assert.deepEqual([...conocidos].filter((f) => !existsSync(path.join(HOOKS, f))), [], "sobra en la tabla");
 });
@@ -105,11 +140,8 @@ for (const [nombre, g] of Object.entries(GUARDIAS)) {
     for (const [que, entrada] of ROTAS) assert.equal(dio(archivo, correr(HOOKS, archivo, g, entrada)), g.rota, `entrada ${que}`);
     fila.push(g.rota);
     for (const falta of g.carga ?? []) {
-      for (const como of ["falta", "roto"]) {
-        const copia = path.join(casa, `${nombre}-${falta}-${como}`);
-        cpSync(HOOKS, copia, { recursive: true });
-        if (como === "falta") rmSync(path.join(copia, falta));
-        else writeFileSync(path.join(copia, falta), "esto no es código (");
+      for (const como of COMO) {
+        const copia = sinModulo(nombre, falta, como);
         assert.equal(dio(archivo, correr(copia, archivo, g, g.pasa[1])), "frena", `${falta} ${como}`);
       }
     }
@@ -117,13 +149,30 @@ for (const [nombre, g] of Object.entries(GUARDIAS)) {
   });
 }
 
-for (const nombre of AVISOS) {
+for (const [nombre, modulo] of Object.entries(AVISOS)) {
   test(`${nombre}: avisa o guarda, nunca frena`, { skip: nombre.endsWith(".sh") && !POSIX && "sólo Linux" }, () => {
     for (const [que, entrada] of [...ROTAS, ["normal", bash("ls")], ["lectura", lee("/x")]] as [string, Entrada][]) {
       const r = correr(HOOKS, nombre, {}, entrada);
       assert.equal(dio(nombre, r), "pasa", `entrada ${que}: ${r.error}`);
     }
-    filas.push([nombre, "nunca (avisa)", "todo", "pasa", "pasa"]);
+    // Un hook que empiece a cargar otro archivo de la carpeta tiene que decir cómo se prueba sin él.
+    const nombrados = [...readFileSync(path.join(HOOKS, nombre), "utf8").matchAll(/["'/]([\w-]+\.(?:mjs|sh|py|json))["']/g)].map((m) => m[1]!);
+    assert.deepEqual(nombrados.filter((f) => f !== nombre && existsSync(path.join(HOOKS, f))), modulo ? [modulo.carga] : [], "módulos que carga");
+    if (modulo) {
+      const conEstado = (como: string, carpeta: string) => {
+        const estado = path.join(casa, `${nombre}-estado-${como}`);
+        mkdirSync(estado);
+        const entrada = modulo.preparar(estado);
+        return correr(carpeta, nombre, { env: { PA_STATE: estado, HILOS_STATE: estado } }, entrada);
+      };
+      assert.match(conEstado("entero", HOOKS).salida, /additionalContext/, "con el módulo tiene que avisar: si no, la prueba de abajo no lo carga");
+      for (const como of COMO) {
+        const r = conEstado(como, sinModulo(nombre, modulo.carga, como));
+        assert.equal(dio(nombre, r), "pasa", `${modulo.carga} ${como}: ${r.error}`);
+        assert.doesNotMatch(r.salida, /additionalContext/, `${modulo.carga} ${como}: no lo cargó`);
+      }
+    }
+    filas.push([nombre, "nunca (avisa)", "todo", "pasa", modulo ? "pasa" : "—"]);
   });
 }
 

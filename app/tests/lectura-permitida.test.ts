@@ -265,6 +265,11 @@ test("lo que la terminal lee distinto de la guardia no pasa: modificadores de zs
     "uniq a 12>/dev/null",
     "find {.,-delete,\"\n\"}",
     "find\u00a0. -name x",
+    "ls >&2\u00a0", // para bash es el archivo «2 »
+    // La barra al final del renglón une antes de leer: `$(…)` y otra variable.
+    'echo "$\\\n(touch x)"',
+    "echo $HOME\\\n_SECRETO",
+    "echo $\\\nSECRETO",
     "ls a\u2003b",
     "ls a\fb",
   ]);
@@ -275,6 +280,7 @@ test("lo que la terminal lee distinto de la guardia no pasa: modificadores de zs
     'grep -E "^a$|b$" notas.md',
     "wc -l a 2>/dev/null",
     "rg --glob=*.ts foo app",
+    "wc -l a \\\n  b",
     "sort a*",
   ]);
 });

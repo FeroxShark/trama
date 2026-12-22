@@ -16,6 +16,9 @@ const VARIABLES_PS = new Set(["userprofile", "localappdata", "appdata", "temp", 
 /** Los espacios que no son espacio, tab ni salto de línea: PowerShell los toma como separador y otras terminales como texto. */
 const ESPACIO_RARO = /[\u0080-\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
 
+/** `$\⏎(x)` y `$HOME\⏎_X` se unen antes de leerse: la barra al final del renglón va sola, después de un espacio. */
+const CORTADA = "una palabra cortada con \\ al final del renglón (dejá un espacio antes de la \\)";
+
 /** Un pedazo que no se puede leer con seguridad: el texto dice qué fue. */
 class NoVale extends Error {}
 const no = (que) => {
@@ -115,7 +118,8 @@ function partir(texto, ps) {
         } else if (d === "`") no("comillas invertidas");
         else if (d === "$") i = variable(i, true);
         else if (d === "\\" && !ps && /["\\$\x60\n]/.test(s[i + 1] ?? "")) {
-          if (s[i + 1] !== "\n") p.t += s[i + 1];
+          if (s[i + 1] === "\n") no(CORTADA);
+          p.t += s[i + 1];
           i += 2;
         } else {
           p.t += d;
@@ -125,6 +129,7 @@ function partir(texto, ps) {
       if (abre) cerroEn = i;
     } else if (c === "\\" && !ps) {
       if (sig === undefined) no("una barra suelta al final");
+      if (sig === "\n" && p) no(CORTADA);
       if (sig !== "\n") {
         palabra().t += sig;
         p.citada = true;
@@ -164,7 +169,7 @@ function partir(texto, ps) {
         i++;
         continue;
       }
-      const dup = /^>&\d(?=[\s;&|]|$)/.exec(s.slice(i));
+      const dup = /^>&\d(?=[ \t\n;&|]|$)/.exec(s.slice(i));
       if (dup) {
         i += dup[0].length;
         continue;
