@@ -7,12 +7,12 @@ import { pathToFileURL } from "node:url";
 // Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
-let revisarPrivado, ajusteQueCambia, aLaVista, coincide, mensaje, patron, revisarLectura;
+let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, coincide, mensaje, patron, revisarLectura;
 let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ ajusteQueCambia, aLaVista } = await import("./ajustes-guard.mjs"));
+  ({ ajusteQueCambia, aLaVista, loQueCorre } = await import("./ajustes-guard.mjs"));
   ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
@@ -690,16 +690,26 @@ function evaluarGuardias(motor, doc, env) {
     if (ajustes && modelos.some(([modelo, esfuerzo]) => modeloApagado(ajustes, modelo, esfuerzo))) return mensaje(motor, "modelo-apagado");
   }
 
+  // El cuerpo de un heredoc que escribe un archivo es texto: un renglón `git add .` ahí no corre.
+  let cortado = "";
+  for (const trozo of esShell ? (herramienta === "Bash" ? loQueCorre(comando) : [comando]) : []) {
+    const suCtx = trozo === comando ? ctx : contexto(cwd, ctx.casa);
+    for (const grupo of trozo === comando ? grupos : comandos(trozo, suCtx)) {
+      const args = argumentosDeGit(grupo);
+      // En PowerShell no hay heredocs: si igual vino uno en un mensaje, lo que sigue es texto y no opciones.
+      const heredoc = args?.findIndex((a) => /\$\(\s*cat\s*<</.test(a)) ?? -1;
+      const motivo = args && guardiaTrabajoAjeno(motor, heredoc < 0 ? args : args.slice(0, heredoc));
+      if (motivo) return motivo;
+    }
+    if (suCtx.cortado) cortado += `${trozo}\n`;
+  }
   for (const grupo of grupos) {
     const args = argumentosDeGit(grupo);
-    if (!args) continue;
-    // Un mensaje armado con `$(cat <<EOF …)` puede traer comillas adentro: lo que sigue es texto del mensaje, no opciones.
-    const heredoc = args.findIndex((a) => /\$\(\s*cat\s*<</.test(a));
-    const motivo = (esShell ? guardiaTrabajoAjeno(motor, heredoc < 0 ? args : args.slice(0, heredoc)) : null) ?? guardiaGitWorker(motor, args, cwd, env);
+    const motivo = args && guardiaGitWorker(motor, args, cwd, env);
     if (motivo) return esShell && motivo === mensaje(motor, "firma") ? mensajeFirma(motor, entrada.command, cwd, env) : motivo;
   }
   // Si una comilla sin cerrar cortó la lectura, un `git stash list` del principio no tapa el `git stash` de después (en Codex lo ve su `git`).
-  if (esShell && ctx.cortado && motor !== "codex" && coincide(motor, "stash", "comando", comando.replace(new RegExp(patron("stash", "excepcion"), "g"), " "))) return mensaje(motor, "stash");
+  if (cortado && motor !== "codex" && coincide(motor, "stash", "comando", cortado.replace(new RegExp(patron("stash", "excepcion"), "g"), " "))) return mensaje(motor, "stash");
   return null;
 }
 

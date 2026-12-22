@@ -268,6 +268,21 @@ test("git que se lleva lo ajeno: ni un comando antes ni las opciones de git lo e
     assert.match(guardiasWorker(motor, { tool_name: "Bash", tool_input: { command: "git -c a=b \\\n  stash" }, cwd: tmpdir() }, {}) ?? "", /git stash/);
     assert.match(guardiasWorker(motor, { tool_name: "PowerShell", tool_input: { command: "git -c a=b `\n  stash" }, cwd: tmpdir() }, {}) ?? "", /git stash/);
   }
+  // Un heredoc es texto, salvo que lo lea una terminal o que sin comillas traiga un comando adentro.
+  const texto = "# Pasos\ngit add .\ngit stash\ngit commit -am x\nno don't";
+  for (const motor of ["claude", "agy", "codex"]) {
+    const tool_name = motor === "codex" ? "exec_command" : "Bash";
+    const da = (command: string) => guardiasWorker(motor, { tool_name, tool_input: { command }, cwd: tmpdir() }, { HOME: tmpdir() }) as string | null;
+    for (const cmd of [
+      `cat > guia.md <<'E'\n${texto}\nE`, `cat <<E >> guia.md\n${texto}\nE\ngit add guia.md`, `tee pasos.sh <<-"FIN"\n${texto}\n\tFIN`, `cat > bash <<'E'\n${texto}\nE`,
+      "cat > a.sh <<'E'\n$(git stash)\nE", "cat > a.md <<E\n\\$(git stash)\nE", "python3 - <<'E'\nx = '''\ngit add .\n'''\nE",
+    ]) assert.equal(da(cmd), null, `${motor}: ${cmd}`);
+    for (const cmd of [
+      "bash <<E\ngit stash\nE", "bash -s <<'E'\ncd x\ngit add .\nE", "cat <<'E' | bash\ngit stash\nE", "cat <<'E' | sudo -u ana sh -s\ngit add -A\nE",
+      "cat > a <<E\n$(git stash)\nE", "cat > a <<E\n`git add .`\nE", "source /dev/stdin <<'E'\ngit stash\nE", "bash <<'E'\nsh <<'F'\ngit stash\nF\nE",
+      "bash -c \"$(cat <<'E'\ngit stash\nE\n)\"", "cat > a <<'E'\nx\nE\ngit stash", "echo \"<<E\"\ngit stash\nE", "echo '<<E'\ngit stash\nE", "cat > a <<'E'\nno don't\nE\ngit add .",
+    ]) assert.match(da(cmd) ?? "pasó", /git (?:stash|add)/, `${motor}: ${cmd}`);
+  }
   // Por el hook entero, que además tiene la regla por texto.
   conTemporal((dir) => {
     const rc = (cmd: string) => correr("latido", [path.join(dir, "w1.heartbeat"), "pre"], bash(cmd), entorno(dir)).rc;
