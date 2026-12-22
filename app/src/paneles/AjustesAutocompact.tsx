@@ -2,7 +2,7 @@
 // a los workers de Claude. Nativo = no se pasa nada. Se guarda en `autocompact.por_modelo` de modelos.json (ajustes-autocompact.ts) y
 // trabaja sobre el borrador de AjustesModelos: nada se escribe hasta Guardar. Los líderes usan el mismo tope salvo que se apague
 // «Igual que los workers»: entonces tienen el suyo (`autocompact_lider`). Abajo va «Compactar con nota del modelo».
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import { Interruptor } from "../ui/componentes";
 import type { Borrador } from "./modelos-borrador";
@@ -36,9 +36,12 @@ import {
   ponerNotaCompactarTareaPct,
 } from "./ajustes-nota-compactar";
 
+import { CompactaA, CompactaAvisos, CompactaResumen, useCompacta } from "./AjustesCompactaReal";
+
 const NOMBRE: Record<Familia, string> = { haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", gemini: "Gemini", codex: "ChatGPT" };
 
-function Fila({ fam, b, cambiar, rol }: { fam: Familia; b: Borrador; cambiar: (b: Borrador) => void; rol: Rol }) {
+/** `real`: cuándo compacta de verdad con ese tope (sólo en los líderes, AjustesCompactaReal.tsx). */
+function Fila({ fam, b, cambiar, rol, real }: { fam: Familia; b: Borrador; cambiar: (b: Borrador) => void; rol: Rol; real?: ReactNode }) {
   const valor = topeEfectivo(b, fam, rol);
   const preset = valor !== null && (COMPACTAR_PRESETS as readonly number[]).includes(valor);
   const [abierto, setAbierto] = useState(false);
@@ -98,6 +101,7 @@ function Fila({ fam, b, cambiar, rol }: { fam: Familia; b: Borrador; cambiar: (b
           {t("ajustes.errCompactarRango", { min: COMPACTAR_MIN_K, max: COMPACTAR_MAX_K })}
         </div>
       ) : null}
+      {real}
     </div>
   );
 }
@@ -186,6 +190,7 @@ function NotaCompactarFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador
 
 export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) => void }) {
   const igual = b.autocompactLider === null;
+  const medidas = useCompacta(b);
   const igualOrquestador = b.autocompactOrquestador === null;
   const manual = b.orquestacion.presetContexto === "manual";
   const presets: { id: BorradorTipo["orquestacion"]["presetContexto"]; nota: string }[] = [
@@ -214,7 +219,8 @@ export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
         <span>{t("ajustes.mdlCompactarIgual")}</span>
         <Interruptor activo={igual} alCambiar={(v) => cambiar(separarLideres(b, !v))} aria-label={t("ajustes.mdlCompactarIgual")} />
       </div>
-      {igual ? null : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" />)}
+      {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" real={<CompactaA fam={f} medidas={medidas} />} />)}
+      <CompactaAvisos medidas={medidas} />
       </section>
       <NotaCompactarFilas b={b} cambiar={cambiar} />
     </div>

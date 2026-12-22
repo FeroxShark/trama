@@ -1,0 +1,58 @@
+/* Ajustes > Modelos > «Contexto antes de compactar»: con cuántos tokens compacta de verdad cada familia y el aviso si algo de afuera lo cambia. */
+.cmp-real {
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cmp-real[data-tipo="midiendo"] {
+  color: var(--texto-7);
+}
+/* En la fila que se edita, debajo de los topes: así no los corre de lugar cuando llega el número. */
+.mdl-compactar-fila > .cmp-real {
+  flex-basis: 100%;
+  text-align: right;
+}
+.cmp-resumen {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  column-gap: var(--esp-4);
+  row-gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmp-resumen > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.cmp-tope {
+  color: var(--texto-6);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cmp-avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  max-width: 32.5rem;
+}
+.cmp-avisos > p {
+  display: flex;
+  gap: var(--esp-2);
+  margin: 0;
+  color: var(--texto-2);
+  text-align: left;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.cmp-avisos svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--aviso);
+}
+@media (max-width: 35rem) {
+  .mdl-compactar-fila > .cmp-real {
+    text-align: left;
+  }
+}

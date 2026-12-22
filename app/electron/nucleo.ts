@@ -56,7 +56,9 @@ import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
-import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias, guardarSinContestar, sinContestarGuardado } from "./preferencias.js";
+import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias, guardarSinContestar, sinContestarGuardado, terminalAgentesGuardada } from "./preferencias.js";
+import { medirCompacta, pedidosCompacta } from "./compacta-real.ts";
+import { envTerminalAgentes } from "./terminal-agentes.ts";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
 import { aplicarLimpieza, pasadaAutomatica, programarPasadas, verLimpieza } from "./limpieza-pa.js";
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
@@ -2286,6 +2288,16 @@ export function armarNucleo() {
   // por cada tipo y tarda; el panel lo pide aparte (`modelos:efectivo`) para no hacer esperar a todo lo demás.
   manejar("modelos:leer", () => leerModelos());
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
+  // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
+  manejar("modelos:compacta", (_e, pedidos: unknown) =>
+    medirCompacta(pedidosCompacta(pedidos), {
+      estado: ESTADO,
+      env: process.env,
+      home: os.homedir(),
+      topeEnv: topeEntorno(),
+      envExtra: envTerminalAgentes(plataformaActual(), terminalAgentesGuardada()),
+    }),
+  );
   // Quién entra por la tailnet no cambia a dónde mandan los prompts ni sondea direcciones desde la PC: guardar y sondear, sólo en la PC.
   manejar("modelos:guardar", async (e, config: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");

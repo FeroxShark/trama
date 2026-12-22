@@ -187,6 +187,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   // La config de modelos (`~/.config/trama/modelos.json`) es de esta máquina, como el resto de Ajustes.
   "modelos:leer": "local",
   "modelos:efectivo": "local",
+  "modelos:compacta": "local",
   "modelos:guardar": "local",
   "modelos:sondear": "local",
   "modelos:bajar": "local",

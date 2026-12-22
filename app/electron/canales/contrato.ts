@@ -169,6 +169,7 @@ export const CANALES = [
   ["routing:guardar", "invoke"],
   ["modelos:leer", "invoke"],
   ["modelos:efectivo", "invoke"],
+  ["modelos:compacta", "invoke"],
   ["modelos:guardar", "invoke"],
   ["modelos:sondear", "invoke"],
   ["modelos:bajar", "invoke"],

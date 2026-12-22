@@ -245,6 +245,7 @@ const puente = {
     routing: (cambios: unknown): Promise<unknown> => invocar("routing:guardar", cambios),
     modelos: (): Promise<unknown> => invocar("modelos:leer"),
     efectivoModelos: (): Promise<unknown> => invocar("modelos:efectivo"),
+    compactaModelos: (pedidos: { modelo: string; tope: number | null }[]): Promise<unknown> => invocar("modelos:compacta", pedidos),
     guardarModelos: (config: unknown): Promise<unknown> => invocar("modelos:guardar", config),
     sondearOllama: (url: string): Promise<unknown> => invocar("modelos:sondear", url),
     bajarModelo: (url: string, modelo: string): Promise<unknown> => invocar("modelos:bajar", url, modelo),

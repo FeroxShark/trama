@@ -4,6 +4,7 @@ import { MODO } from "../modo";
 import { textoT } from "../../electron/errores";
 import { resumir } from "../paneles/resumen";
 import type { EstadoModelos } from "../../electron/modelos-config";
+import type { CausaCompacta, Compacta, PedidoCompacta } from "../../electron/compacta-real";
 import type { EntornoOllama } from "../../electron/ollama-entorno";
 import type { EstadoDsh } from "../../electron/dsh-ajustes";
 import type { EstadoNim } from "../../electron/nvidia-nim";
@@ -93,6 +94,18 @@ export const MODELOS_FIJOS = (con: boolean, auto = false): EstadoModelos => ({
   // Con archivo (alguien que usa Gemini) ya hubo destrabos; sin él, ninguno.
   destrabo: con ? { veces: 3, bien: 2, mal: 1, cortado: 0, pendiente: 0 } : { veces: 0, bien: 0, mal: 0, cortado: 0, pendiente: 0 },
 });
+
+/**
+ * Cuándo compacta un chat en las capturas (inventado, con la forma de lo medido): `mdl-compactar` tal cual, `-pisado` con una variable que
+ * manda, `-apagado` con la compactación automática apagada, `-sin` sin poder medir.
+ */
+export const COMPACTA_FALSA = (x: PedidoCompacta, variante: string | null): Compacta => {
+  const medida = (ventana: number, causa: CausaCompacta | null = null): Compacta => ({ ok: true, version: "2.1.354", umbral: ventana - 33_000, ventana, causa });
+  if (variante === "mdl-compactar-sin") return { ok: false, motivo: "sin-claude" };
+  if (variante === "mdl-compactar-pisado") return medida(250_000, { que: "CLAUDE_CODE_AUTO_COMPACT_WINDOW", archivo: "~/.claude/settings.json" });
+  if (variante === "mdl-compactar-apagado") return { ok: true, version: "2.1.354", umbral: null, ventana: 1_000_000, causa: { que: "DISABLE_AUTO_COMPACT", archivo: null } };
+  return medida(x.tope ?? 1_000_000);
+};
 
 /** Los modelos que "tiene instalados" el Ollama de mentira de los fixtures (una dirección con `caido` no contesta). */
 export const OLLAMA_FALSO: { nombre: string; bytes: number | null }[] = [

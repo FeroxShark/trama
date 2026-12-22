@@ -12,11 +12,12 @@ import { promptArreglar } from "./arreglar";
 import { salud as saludDe, type EstadoSalud } from "./salud";
 import type { Hilo } from "./contrato";
 import { claveCalidad } from "../paneles/modelos-workers";
-import { ACCESOS_FALSOS, AJUSTES, AUTO, ENTORNO_OLLAMA, ESTADO_DSH, ESTADO_NIM, CATALOGOS_FIJOS, CONECTORES_FIJOS, DESCUBRIR_FIJO, ESTADO_MCP, ESTADO_MCP_APAGADOS, ESTADO_MCP_FIJOS, ESTADO_OPENCODE, MODELOS_FIJOS, PLAN_GO, PLANES_PRIORS, TABLA_REPARTO, OLLAMA_FALSO, arranqueMedidoFalso, historialFalso, MEDICION, REMOTO, SALUD, URL_REMOTO_FALSA } from "./fixtures-paneles";
+import { ACCESOS_FALSOS, AJUSTES, AUTO, COMPACTA_FALSA, ENTORNO_OLLAMA, ESTADO_DSH, ESTADO_NIM, CATALOGOS_FIJOS, CONECTORES_FIJOS, DESCUBRIR_FIJO, ESTADO_MCP, ESTADO_MCP_APAGADOS, ESTADO_MCP_FIJOS, ESTADO_OPENCODE, MODELOS_FIJOS, PLAN_GO, PLANES_PRIORS, TABLA_REPARTO, OLLAMA_FALSO, arranqueMedidoFalso, historialFalso, MEDICION, REMOTO, SALUD, URL_REMOTO_FALSA } from "./fixtures-paneles";
 import type { EstadoAuto } from "../../electron/autointegrar";
 import type { Consulta, PiezaConsulta } from "../../electron/historial";
 import type { Arranque, Medido } from "../../electron/arranque";
 import type { EstadoModelos, Sondeo } from "../../electron/modelos-config";
+import type { Compacta, PedidoCompacta } from "../../electron/compacta-real";
 import type { ConfigModelos } from "../../electron/modelos-tipos";
 import { presetsFabrica, type ConfigPresets } from "../../electron/presets-tipos";
 import type { EstadoPresets } from "../../electron/presets";
@@ -172,6 +173,8 @@ export interface FuentePaneles {
   modelos(): Promise<EstadoModelos>;
   /** Lo que `pa --modelos --json` dice que corre hoy y lo que elegiría `reparto`: tarda (corre `reparto` por tipo), así que `modelos()` viene sin esto y se pide aparte. */
   efectivoModelos(): Promise<EstadoModelos["efectivo"]>;
+  /** Con cuántos tokens compacta de verdad un chat con ese modelo y ese tope, medido con Claude Code; en el orden pedido. Sin medir (o si falla), `ok: false`. */
+  compactaModelos(pedidos: PedidoCompacta[]): Promise<Compacta[]>;
   /** Guarda esa config (y las filas de `~/CLAUDE.md` que salen de ella); rechaza con el motivo sin haber escrito nada. */
   guardarModelos(config: ConfigModelos): Promise<EstadoModelos>;
   /** Presets de skills por tipo de worker (`~/.config/trama/presets.json`). */
@@ -398,6 +401,7 @@ const fija: FuentePaneles = {
     // La barra del dueño está en perfil de ahorro (el chanchito bajo los cupos).
     if (MODO.real) modelosFijos ??= { ...MODELOS_FIJOS(false), config: { ...MODELOS_FIJOS(false).config, perfil: "ahorro" } };
     modelosFijos ??= MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante === "mdl-auto");
+    if (MODO.variante === "mdl-compactar-igual") delete modelosFijos.config.autocompact_lider;
     // `mdl-curva*`: con ChatGPT Plus elegido, para que el gráfico tenga las tres suscripciones.
     if (MODO.variante?.startsWith("mdl-curva")) modelosFijos.config.planes = { openai: "ChatGPT Plus" };
     // Como el real: la config enseguida, sin `efectivo` (eso va por `efectivoModelos`).
@@ -408,6 +412,11 @@ const fija: FuentePaneles = {
     if (MODO.variante === "mdl-efectivo-tarda") return new Promise(() => {});
     await espera(400);
     return structuredClone((modelosFijos ?? MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante === "mdl-auto")).efectivo);
+  },
+  async compactaModelos(pedidos) {
+    if (MODO.variante === "mdl-compactar-midiendo") return new Promise(() => {});
+    await espera(200);
+    return pedidos.map((x) => COMPACTA_FALSA(x, MODO.variante));
   },
   async guardarModelos(config) {
     await espera(150);
@@ -935,6 +944,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async efectivoModelos() {
     return (await m.paneles.efectivoModelos().catch(() => null)) as EstadoModelos["efectivo"];
+  },
+  async compactaModelos(pedidos) {
+    return ((await m.paneles.compactaModelos(pedidos).catch(() => null)) as Compacta[] | null) ?? pedidos.map(() => ({ ok: false, motivo: "sin-respuesta" }));
   },
   async guardarModelos(config) {
     return (await m.paneles.guardarModelos(config).catch(fallar)) as EstadoModelos;

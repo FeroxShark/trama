@@ -314,6 +314,8 @@ export type Main = {
     modelos(): Promise<unknown>;
     /** Lo que `pa --modelos --json` dice que corre hoy (y lo que elegiría `reparto`): tarda, por eso va aparte de `modelos`. `null` sin `pa` o con uno viejo. */
     efectivoModelos(): Promise<unknown>;
+    /** Con cuántos tokens compacta de verdad un líder con ese modelo y ese tope, medido con Claude Code (electron/compacta-real.ts); en el orden pedido. */
+    compactaModelos(pedidos: { modelo: string; tope: number | null }[]): Promise<unknown>;
     /** Guarda esa config (atómico; rechaza con el motivo sin escribir) (sólo `modelos.json`; las filas de `~/CLAUDE.md` no se tocan: eso es `routing`); devuelve cómo quedó. */
     guardarModelos(config: unknown): Promise<unknown>;
     /** Pregunta a un Ollama (`GET <url>/api/tags`) qué modelos tiene; nunca rechaza por no contestar. */
