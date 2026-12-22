@@ -1073,6 +1073,7 @@ export const en = {
   "sudo.comando": "Command",
   "sudo.lineas": "{n} lines, and all of them run.",
   "sudo.parecidas": "It has letters from another alphabet that look like Latin ones: here they show their code. If you were not expecting them, don't approve it.",
+  "sudo.generado": "It also runs whatever another command prints, and that is not in the text above. If you don't know what will come out, don't approve it.",
   "sudo.finales": "There are spaces at the end of a line: here they show as dots.",
   "sudo.barraSuelta": "A line ends in “\\” and spaces: it looks like it continues below, but what is below runs on its own. Remove those spaces to be able to approve it.",
   "sudo.editar": "Edit",

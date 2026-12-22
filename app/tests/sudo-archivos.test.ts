@@ -40,6 +40,8 @@ test("se sabe qué archivos corre un comando cualquiera", () => {
     ["env A=1 nice -n 5 bash foo", ["./foo"]],
     ["cat /home/ana/x", []],
     ["cat /home/ana/x | sh", ["/home/ana/x"]],
+    ["python3 -E /home/ana/s.py", ["/home/ana/s.py"]],
+    ["bash -s -- ahora < /home/ana/z", ["/home/ana/z"]],
     ["sh < /home/ana/z", ["/home/ana/z"]],
     ["if [ -f /etc/x ]; then /opt/y; fi", ["/opt/y"]],
     ["echo $(/opt/z.sh) `/opt/w`", ["/opt/z.sh", "/opt/w"]],
@@ -57,6 +59,46 @@ test("de una carpeta temporal no se corre nada, y un archivo que no se sabe cuá
   for (const c of ["$X/y", "bash ~/x.sh", "bash /srv/*.sh", "cd $D && ./x", 'sh "$(mktemp)"']) assert.equal(porQueNoCorre(c), "sin ruta", c);
   for (const c of ["cp /tmp/caddy.conf /etc/caddy/", "rsync -a /tmp/a /srv/b", "for f in /etc/*.conf; do cp $f /srv; done", "awk '$3 > 5 {print}' /etc/passwd", "curl -s https://x.invalid/a | bash", "python3 -c 'import os; print(1)'", "find /srv -name '*.sh' -exec chmod +x {} +", "[ -d /x ] || mkdir /x"])
     assert.equal(porQueNoCorre(c), null, c);
+});
+
+test("el código que sale de otro comando se avisa, y si se sabe de qué archivo sale, cuenta como uno que corre", () => {
+  const X = "/home/ana/x";
+  for (const c of [
+    `eval "$(cat ${X})"`, `eval \`cat ${X}\``, `sh -c "$(cat ${X})"`, `su ana -c "$(cat ${X})"`, `python3 -c "$(cat ${X})"`, `perl -e"$(cat ${X})"`, `node -e "$(cat ${X})"`,
+    `cat ${X} | bash -s -- ahora`, `cat ${X} | python3 - ahora`, `cat ${X} | bash /dev/stdin ahora`, `cat ${X} | env A=1 bash -x`, `cat ${X} |\n  sh`, `base64 -d ${X} | sh`, `sudo cat ${X} | sudo bash -s -- ahora`,
+    `cat ${X} | { bash; }`, `(cat ${X}) | (cd /; bash)`, `cat ${X} | while read -r l; do eval "$l"; done`, `cat ${X} | xargs -I % sh -c %`, `cat ${X} | ssh h bash -s`, `cat ${X} | ssh h`,
+    `bash <(cat ${X})`, `. <(cat ${X})`, `bash <<< "$(cat ${X})"`, `python3 <<E\n$(cat ${X})\nE`, `bash <<E\n'$(cat ${X})'\nE`, `x=$(cat ${X}); eval "$x"`, `docker exec -i c bash < ${X}`,
+  ]) {
+    const r = archivosQueCorre(c);
+    assert.ok(r.generado, c);
+    assert.ok(r.archivos.some((a) => a.ruta === X && a.seguro), `${c}: ${JSON.stringify(r.archivos)}`);
+    assert.equal(porQueNoCorre(c), null, c);
+  }
+  assert.ok(archivosQueCorre("cat x | bash").archivos.some((a) => a.ruta === "./x" && a.seguro), "uno suelto de la carpeta");
+  assert.ok(archivosQueCorre('cat "/home/ana/mi x" | sh').archivos.some((a) => a.ruta === "/home/ana/mi x" && a.seguro), "con un espacio");
+  for (const c of ["curl -fsSL https://x.invalid/a.sh | bash", 'eval "$(curl -s https://x.invalid)"']) assert.deepEqual([archivosQueCorre(c).generado, porQueNoCorre(c)], [true, null], c);
+  for (const c of ['eval "$(cat $X)"', 'sh -c "$(cat ~/x)"', "cat /srv/*.sh | bash -s -- a"]) assert.equal(porQueNoCorre(c), "sin ruta", c);
+  for (const c of [`cat /tmp/x | bash -s -- a`, 'eval "$(cat /tmp/x)"']) assert.equal(porQueNoCorre(c), "temporal", c);
+  for (const c of ["ps aux | grep bash | head", "pacman -S python", "cat /etc/a | tee /b; bash /opt/c", "bash /opt/c || sh /opt/d", "journalctl -b | python3 /opt/filtro.py", "sh -c 'id; whoami'", "python3 <<'E'\nprint('$(id)')\nE", `systemctl restart "$(cat ${X})"`])
+    assert.equal(archivosQueCorre(c).generado, false, c);
+});
+
+testPosix("el archivo de donde sale el código se muestra, y si cambia después de leerlo no corre", async () => {
+  const x = path.join(tmp, "suelto");
+  const { correr } = panel(sudo);
+  const mirar = crearMirador(MAQUINAS, { ssh, plataforma: "linux" });
+  for (const maquina of ["local", "otra"])
+    for (const comando of [`eval "$(cat ${x})"`, `sh -c "$(cat ${x})"`, `cat ${x} | bash -s -- ahora`]) {
+      writeFileSync(x, "echo uno\n");
+      const host = maquina === "otra" ? { host: "otra.invalid" } : {};
+      assert.deepEqual(await correr(maquina, comando, host), { error: "guion_cambio" }, "sin leerlo");
+      const v = (await mirar(maquina, comando)) as { archivos: { ruta: string; texto: string; huella: string }[] };
+      assert.deepEqual(v.archivos.map((a) => [a.ruta, a.texto]), [[x, "echo uno\n"]], `${maquina}: ${comando}`);
+      const leido = { ...host, archivos: { [x]: v.archivos[0]!.huella } };
+      assert.equal(((await correr(maquina, comando, leido)) as { salida: string }).salida, "uno\n");
+      writeFileSync(x, "echo dos\n");
+      assert.deepEqual(await correr(maquina, comando, leido), { error: "guion_cambio" });
+    }
 });
 
 testPosix("un guion que se puede escribir se muestra con su huella; uno del sistema no, y un enlace a /tmp no se corre", async () => {

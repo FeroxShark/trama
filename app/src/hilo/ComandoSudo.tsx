@@ -30,6 +30,7 @@ const Partes = memo(function Partes({ texto }: { texto: string }) {
 export function ComandoSudo({ comando }: { comando: string }) {
   const lineas = comando.split("\n");
   const varias = lineas.length > 1;
+  const generado = useMemo(() => archivosQueCorre(sinSudo(comando) ?? comando).generado, [comando]);
   return (
     <>
       {varias ? (
@@ -50,6 +51,12 @@ export function ComandoSudo({ comando }: { comando: string }) {
             : <Partes texto={comando} />}
         </code>
       </pre>
+      {generado ? (
+        <p className="csudo-aviso" data-sudo-generado="">
+          <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+          <span>{t("sudo.generado")}</span>
+        </p>
+      ) : null}
       {tieneFinales(comando) ? (
         <p className="csudo-aviso" data-sudo-finales="">
           <Space size={15} strokeWidth={2} aria-hidden="true" />
