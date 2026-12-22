@@ -38,14 +38,17 @@ export function diasLimpieza(x: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= LIMPIEZA_DIAS_MIN && n <= LIMPIEZA_DIAS_MAX ? n : null;
 }
 
-/** La config que se guarda a partir de lo que mande la página: lo que no vale se ignora (queda lo que había). Elegir una de las dos es contestar. */
+/** La config que se guarda a partir de lo que mande la página: lo que no vale se ignora (queda lo que había). Elegir una de las dos es contestar, y al
+ *  contestar por primera vez la que no se eligió queda apagada: nada arranca solo sin que se lo haya elegido. */
 export function configLimpieza(actual: ConfigLimpieza, cambio: unknown): ConfigLimpieza {
   const c = (cambio && typeof cambio === "object" ? cambio : {}) as { auto?: unknown; dias?: unknown; comprimir?: unknown };
+  const elige = typeof c.auto === "boolean" || typeof c.comprimir === "boolean";
+  const habia = elige && !actual.contestado ? { auto: false, comprimir: false } : actual;
   return {
-    auto: typeof c.auto === "boolean" ? c.auto : actual.auto,
+    auto: typeof c.auto === "boolean" ? c.auto : habia.auto,
     dias: diasLimpieza(c.dias) ?? actual.dias,
-    comprimir: typeof c.comprimir === "boolean" ? c.comprimir : actual.comprimir,
-    contestado: actual.contestado || typeof c.auto === "boolean" || typeof c.comprimir === "boolean",
+    comprimir: typeof c.comprimir === "boolean" ? c.comprimir : habia.comprimir,
+    contestado: actual.contestado || elige,
   };
 }
 

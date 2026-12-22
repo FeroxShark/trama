@@ -4,11 +4,11 @@
 // Lo seguro lo decide `pa --limpiar`; acá no se arma ninguna ruta ni se borra nada por cuenta propia.
 import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
-import { alCambiarLimpieza, CONFIG_LIMPIEZA_DEFAULT, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
+import { alCambiarLimpieza, CONFIG_LIMPIEZA_DEFAULT, configLimpieza, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
-import { cuantas, DIAS_OFRECIDOS, tamano, textoUltima } from "./limpieza-vista";
+import { cuantas, DIAS_OFRECIDOS, prendidas, tamano, textoUltima } from "./limpieza-vista";
 import "./proyectos.css";
 
 export function LimpiezaPa() {
@@ -36,7 +36,7 @@ export function LimpiezaPa() {
   }, []);
 
   const guardar = (cambio: Partial<ConfigLimpieza>) => {
-    setCfg((c) => ({ ...c, ...cambio }));
+    setCfg((c) => configLimpieza(c, cambio));
     // la lista que se estaba viendo es de otros días: ya no vale
     if (cambio.dias !== undefined) {
       setPlan(null);
@@ -70,15 +70,13 @@ export function LimpiezaPa() {
     }
   };
 
-  // Sin contestar el aviso no corre nada, diga lo que diga lo guardado de antes.
-  const auto = cfg.contestado && cfg.auto;
-  const comprimir = cfg.contestado && cfg.comprimir;
+  const { auto, comprimir, espera } = prendidas(cfg);
   const hay = plan ? cuantas(plan) : 0;
   return (
     <>
       <h2 className="pn-h">{t("lmp.titulo")}</h2>
       <p className="pn-nota">{t("lmp.intro")}</p>
-      {ultima && !cfg.contestado ? <p className="pn-nota" data-limpieza-espera>{t("lmp.espera")}</p> : null}
+      {ultima && espera ? <p className="pn-nota" data-limpieza-espera>{t("lmp.espera")}</p> : null}
       <div data-opc="lmp.auto" className="lmp-fila">
         <span className="lmp-etq" id="lmp-auto">{t("lmp.auto")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-auto">
@@ -91,7 +89,7 @@ export function LimpiezaPa() {
         </div>
       </div>
       <p className="pn-nota">{t("lmp.autoQue")}</p>
-      {ultima && auto ? <p className="pn-nota" data-ultima-limpieza="worktrees">{textoUltima(ultima.worktrees, "lmp.nCosas", coma)}</p> : null}
+      {ultima && auto && !espera ? <p className="pn-nota" data-ultima-limpieza="worktrees">{textoUltima(ultima.worktrees, "lmp.nCosas", coma)}</p> : null}
       <div data-opc="lmp.dias" className="lmp-fila">
         <span className="lmp-etq" id="lmp-dias">{t("lmp.dias")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-dias">
@@ -114,7 +112,7 @@ export function LimpiezaPa() {
         </div>
       </div>
       <p className="pn-nota">{t("lmp.comprimirQue")}</p>
-      {ultima && comprimir ? <p className="pn-nota" data-ultima-limpieza="comprimir">{textoUltima(ultima.comprimir, "lmp.nConvs", coma)}</p> : null}
+      {ultima && comprimir && !espera ? <p className="pn-nota" data-ultima-limpieza="comprimir">{textoUltima(ultima.comprimir, "lmp.nConvs", coma)}</p> : null}
       <div className="pry-acc">
         <button type="button" className="mini" data-ver-limpieza disabled={fase !== "quieto"} onClick={() => void ver()}>
           <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />

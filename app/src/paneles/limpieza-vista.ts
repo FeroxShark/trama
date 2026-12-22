@@ -1,5 +1,5 @@
 // Ajustes > Proyectos > Limpieza: lo puro de la vista (cuántas cosas dice el plan, el tamaño legible y los días que se ofrecen). Sin React.
-import type { PlanLimpieza, UltimaTarea } from "../datos/limpieza";
+import type { ConfigLimpieza, PlanLimpieza, UltimaTarea } from "../datos/limpieza";
 import { t } from "../i18n/index.ts";
 import { cuando } from "../tiempo.ts";
 
@@ -21,6 +21,10 @@ export function tamano(bytes: number, coma = ","): string {
 
 /** Cuántas cosas quita el plan (puestos, ramas y carpetas de build). */
 export const cuantas = (p: PlanLimpieza) => p.worktrees.length + p.ramas.length + p.builds.length;
+
+/** Qué interruptores se ven prendidos: lo guardado, tal cual (quien ya limpiaba worktrees la ve prendida). `espera`: falta contestar el aviso, y
+ *  hasta entonces no corre ninguna; eso se dice aparte. */
+export const prendidas = (c: ConfigLimpieza) => ({ auto: c.auto, comprimir: c.comprimir, espera: !c.contestado });
 
 /** Cómo le fue a la última pasada semanal de una tarea, en una línea. `que`: cómo se cuentan sus cosas. */
 export function textoUltima(u: UltimaTarea | undefined, que: "lmp.nCosas" | "lmp.nConvs", coma = ","): string {

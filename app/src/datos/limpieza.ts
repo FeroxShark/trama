@@ -4,7 +4,7 @@ import { MODO } from "../modo";
 import { main, mensaje } from "../puente";
 import { CONFIG_LIMPIEZA_DEFAULT, configLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza, type UltimaTarea } from "../../electron/limpieza-pa";
 
-export { CONFIG_LIMPIEZA_DEFAULT };
+export { CONFIG_LIMPIEZA_DEFAULT, configLimpieza };
 export type { ConfigLimpieza, PlanLimpieza, UltimaLimpieza, UltimaTarea };
 
 export interface FuenteLimpieza {

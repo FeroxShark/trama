@@ -23,7 +23,7 @@ import {
   type Corrida,
 } from "../electron/limpieza-pa.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
-import { cuantas, DIAS_OFRECIDOS, tamano, textoUltima } from "../src/paneles/limpieza-vista.ts";
+import { cuantas, DIAS_OFRECIDOS, prendidas, tamano, textoUltima } from "../src/paneles/limpieza-vista.ts";
 
 const JSON_PA = JSON.stringify({
   dias: 7,
@@ -52,6 +52,21 @@ test("limpieza: lo guardado por una versión que no preguntaba: apagada sigue ap
   assert.deepEqual(limpiezaGuardada({ auto: false, dias: 14 }), { auto: false, dias: 14, comprimir: false, contestado: true });
   assert.deepEqual(limpiezaGuardada({ auto: true, dias: 14 }), { auto: true, dias: 14, comprimir: false, contestado: false });
   for (const c of [{ auto: true, dias: 3, comprimir: false, contestado: true }, { ...CONFIG_LIMPIEZA_DEFAULT, dias: 30 }]) assert.deepEqual(limpiezaGuardada(JSON.parse(JSON.stringify(c))), c);
+});
+
+test("limpieza: a quien ya la tenía prendida se le muestra prendida; al contestar por primera vez, lo que no eligió queda apagado", () => {
+  const vieja = limpiezaGuardada({ auto: true, dias: 14 });
+  assert.deepEqual(prendidas(vieja), { auto: true, comprimir: false, espera: true });
+  const no = configLimpieza(vieja, { comprimir: false });
+  assert.deepEqual(no, { auto: false, dias: 14, comprimir: false, contestado: true }, "tocar sólo «Comprimir» no deja corriendo la de worktrees");
+  assert.deepEqual(prendidas(no), { auto: false, comprimir: false, espera: false });
+  assert.deepEqual(configLimpieza(vieja, { comprimir: true }), { ...no, comprimir: true });
+  assert.deepEqual(configLimpieza(vieja, { auto: true }), { ...no, auto: true });
+  assert.deepEqual(configLimpieza(vieja, { dias: 30 }), { ...vieja, dias: 30 }, "cambiar los días no contesta ni apaga nada");
+  // Ajustes muestra eso, y mientras se guarda adelanta lo mismo que va a quedar
+  const aj = readFileSync(new URL("../src/paneles/AjustesLimpieza.tsx", import.meta.url), "utf8");
+  assert.match(aj, /const \{ auto, comprimir, espera \} = prendidas\(cfg\)/);
+  assert.match(aj, /setCfg\(\(c\) => configLimpieza\(c, cambio\)\)/);
 });
 
 test("limpieza: los días valen de 1 a 365, enteros", () => {
