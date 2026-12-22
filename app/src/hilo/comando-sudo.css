@@ -37,7 +37,8 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
-.csudo-parecida {
+.csudo-parecida,
+.csudo-final {
   border-radius: var(--r-sm);
   background: var(--decision-fondo);
   color: var(--decision-texto);

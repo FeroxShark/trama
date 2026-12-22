@@ -272,6 +272,7 @@ export const MAX_PENDIENTES = 5;
 /** Lo que se le contesta al líder: lo puede escribir de nuevo. */
 const SE_DEVUELVE: Partial<Record<NoCorre, string>> = {
   "sudo adentro": "el comando ya corre entero como root: mandalo sin `sudo` adentro (ni con opciones, ni entre comillas)",
+  "barra suelta": "hay una barra invertida con espacios después, al final de una línea: no une las líneas y lo de abajo corre aparte. Sacá esos espacios",
   "sin ruta": "no se puede saber qué archivo corre: escribí su ruta entera, sin variables, comodines ni `~` (como root es otra carpeta)",
 };
 

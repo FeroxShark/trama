@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
-import { correSolo, escaparDireccion, escaparInvisibles, partesDeComando, sinSudo, tieneInvisibles, tieneParecidas } from "../electron/sudo-comando.ts";
+import { correSolo, escaparDireccion, escaparInvisibles, partesDeComando, porQueNoCorre, sinSudo, tieneFinales, tieneInvisibles, tieneParecidas } from "../electron/sudo-comando.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
 
 // Fuera de `/tmp`: de ahí no se corre nada.
@@ -129,6 +129,18 @@ test("una letra de otro alfabeto que se ve como una latina queda señalada con s
   for (const c of ["\u0430", "\u03BF", "\u0578", "\uFF52", "\u{1D69B}", "\u217C", "\u0261", "\u037E"]) assert.ok(tieneParecidas(`rm${c}`), c);
   for (const c of ["echo 'año ñandú → listo ⚠️' 1º", "echo 漢字", "a\n\tb"]) assert.ok(!tieneParecidas(c), c);
   assert.equal(partesDeComando(INVERTIDO).map((p) => p.texto).join(""), escaparInvisibles(INVERTIDO), "lo que no se ve sigue escapado");
+});
+
+test("los espacios del final de una línea quedan a la vista, y una barra invertida con espacios después no se aprueba", async () => {
+  const engaña = "echo listo: \\ \n  touch /srv/x";
+  assert.deepEqual(partesDeComando("a b  \nc\t\nd"), [{ texto: "a b" }, { texto: "··", final: true }, { texto: "\nc" }, { texto: "→", final: true }, { texto: "\nd" }]);
+  assert.deepEqual([tieneFinales(engaña), tieneFinales("a \\\n  b")], [true, false]);
+  for (const c of [engaña, "echo a \\\t\nid", "echo a \\  \t \nid", "echo a\nid \\ "]) assert.equal(porQueNoCorre(c), "barra suelta", JSON.stringify(c));
+  for (const c of ["echo a \\\n  b", "echo a  \nid", "echo mi\\ archivo"]) assert.equal(porQueNoCorre(c), null, JSON.stringify(c));
+  const s = crearSudoPedidos({ ahora: () => 1, guardia: () => null, auditar: () => {}, maquinas: { local: {} }, archivos: async () => ({ archivos: [] }), comprobar: async () => assert.fail("no llega"), correr: async () => assert.fail("no corre") });
+  const r = await s.pedir({ lider: "L", comando: engaña, motivo: "m", maquina: "local" });
+  assert.match((r as { motivo: string }).motivo, /lo de abajo corre aparte/);
+  assert.deepEqual(await s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina: "local", comando: engaña, clave: "x" }), { error: "barra suelta" });
 });
 
 const tick = async () => {

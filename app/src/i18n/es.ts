@@ -1062,6 +1062,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "sudo.comando": "Comando",
   "sudo.lineas": "Son {n} líneas y corren todas.",
   "sudo.parecidas": "Tiene letras de otro alfabeto que se ven como las latinas: acá van con su código. Si no las esperabas, no lo apruebes.",
+  "sudo.finales": "Hay espacios al final de una línea: acá se ven como puntos.",
+  "sudo.barraSuelta": "Una línea termina en «\\» y espacios: parece que sigue abajo, pero lo de abajo corre aparte. Sacá esos espacios para poder aprobarlo.",
   "sudo.editar": "Editar",
   "sudo.editarListo": "Terminar de editar",
   "sudo.clavePrimero": "Primero leé el comando",

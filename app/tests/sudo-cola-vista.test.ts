@@ -108,6 +108,16 @@ test("lo de una carpeta temporal se copia y no se aprueba, y una letra que parec
   }
 });
 
+test("los espacios del final de una línea se ven, y una barra invertida seguida de espacios no se puede aprobar", () => {
+  const html = tarjetaDe({ comando: "echo listo: \\ \n  touch /srv/x" });
+  assert.match(html, /echo listo: \\<mark class="csudo-final">·<\/mark>/);
+  assert.match(html, /espacios al final de una línea/);
+  assert.match(html, /role="alert">.*lo de abajo corre aparte/);
+  assert.doesNotMatch(html, />(Ya lo leí|Aprobar|Copiar)</);
+  assert.match(html, />Editar</, "se puede arreglar");
+  assert.match(fila({ id: "a", pedido: { ...pedido!, comando: "echo a  \nid" } }), /a<mark class="csudo-final">··<\/mark>/);
+});
+
 test("un guion avisa que corre lo que haya en el archivo y lo muestra; «Ya lo leí» deja de valer si cambia, y sin haberlo mirado no se puede decir", () => {
   const [a] = archivosDeMuestra("sudo /home/ana/atlas/scripts/renovar.sh");
   const ver = (vista: object) => renderToStaticMarkup(h(ArchivosSudo, { vista: vista as never, maquina: "servidor" }));

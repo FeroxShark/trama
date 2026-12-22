@@ -1,9 +1,9 @@
 // El comando de un pedido de sudo como se lee antes de aprobarlo, igual en la tarjeta del chat (TarjetaSudo.tsx) y en «Esperan sudo»
 // (ColaSudo.tsx): entero, sin recorte ni scroll propio, con las líneas numeradas si son varias, lo que no se ve escapado y las letras que
-// parecen latinas señaladas. Y los guiones que corre (electron/sudo-archivos.ts), con lo que hay en cada uno.
+// parecen latinas señaladas y los espacios del final de una línea a la vista. Y los guiones que corre (electron/sudo-archivos.ts), con lo que hay en cada uno.
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { FileCode2, Languages, ListOrdered, TriangleAlert } from "lucide-react";
-import { partesDeComando, porQueNoCorre, sinSudo, tieneParecidas } from "../../electron/sudo-comando";
+import { FileCode2, Languages, ListOrdered, Space, TriangleAlert } from "lucide-react";
+import { partesDeComando, porQueNoCorre, sinSudo, tieneFinales, tieneParecidas } from "../../electron/sudo-comando";
 import { archivosQueCorre } from "../../electron/sudo-corre";
 import { idioma, t } from "../i18n";
 import { MODO } from "../modo";
@@ -15,6 +15,10 @@ const Partes = memo(function Partes({ texto }: { texto: string }) {
   return partesDeComando(texto).map((p, i) =>
     p.parecida ? (
       <mark key={i} className="csudo-parecida">
+        {p.texto}
+      </mark>
+    ) : p.final ? (
+      <mark key={i} className="csudo-final">
         {p.texto}
       </mark>
     ) : (
@@ -46,6 +50,12 @@ export function ComandoSudo({ comando }: { comando: string }) {
             : <Partes texto={comando} />}
         </code>
       </pre>
+      {tieneFinales(comando) ? (
+        <p className="csudo-aviso" data-sudo-finales="">
+          <Space size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{t("sudo.finales")}</span>
+        </p>
+      ) : null}
       {tieneParecidas(comando) ? (
         <p className="csudo-aviso" data-sudo-parecidas="">
           <Languages size={15} strokeWidth={2} aria-hidden="true" />

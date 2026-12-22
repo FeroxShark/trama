@@ -33,13 +33,24 @@ export const escaparDireccion = (s: string): string => s.replace(/[\u061C\u200E\
 const OTRO_ALFABETO = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Coptic}\p{Script=Cherokee}\p{Script=Lisu}\p{Script=Georgian}\u0131\u0237\u0251\u0261\u0269\u026A\u0274\u0280\u028F\u1D00-\u1D22]/u;
 const esParecida = (c: string): boolean => OTRO_ALFABETO.test(c) || (c > "\u007F" && !/[\s\u00AA\u00BA\u00B2\u00B3\u00B9]/.test(c) && /^[!-~]$/.test(c.normalize("NFKC")));
 export const tieneParecidas = (s: string): boolean => [...s].some(esParecida);
-/** El texto para mostrarlo: lo que no se ve, escapado; cada letra que parece latina sin serlo, aparte y también escapada (`\u0430`). */
-export function partesDeComando(s: string): { texto: string; parecida?: true }[] {
-  const partes: { texto: string; parecida?: true }[] = [];
-  for (const c of escaparInvisibles(s)) {
-    if (esParecida(c)) partes.push({ texto: codigo(c), parecida: true });
-    else if (partes.length && !partes.at(-1)!.parecida) partes.at(-1)!.texto += c;
-    else partes.push({ texto: c });
+/** ¿Alguna línea termina en espacios o tabulaciones? Sin marcarlos no se ven. */
+export const tieneFinales = (s: string): boolean => /[ \t](?:\n|$)/.test(s);
+export type ParteComando = { texto: string; parecida?: true; final?: true };
+/**
+ * El texto para mostrarlo: lo que no se ve, escapado; cada letra que parece latina sin serlo, aparte y también escapada (`\u0430`); y los
+ * espacios del final de una línea, aparte, con un punto por espacio y una flecha por tabulación.
+ */
+export function partesDeComando(s: string): ParteComando[] {
+  const partes: ParteComando[] = [];
+  for (const [i, trozo] of escaparInvisibles(s).split(/([ \t]+)(?=\n|$)/).entries()) {
+    if (i % 2) partes.push({ texto: trozo.replace(/ /g, "·").replace(/\t/g, "→"), final: true });
+    else
+      for (const c of trozo) {
+        const ultima = partes.at(-1);
+        if (esParecida(c)) partes.push({ texto: codigo(c), parecida: true });
+        else if (ultima && !ultima.parecida && !ultima.final) ultima.texto += c;
+        else partes.push({ texto: c });
+      }
   }
   return partes;
 }
@@ -86,10 +97,17 @@ export function sinSudo(comando: string): string | null {
   return tramos.join("");
 }
 
-/** Por qué un comando no se corre, venga de donde venga; `null` si se puede. `temporal`: corre un archivo de una carpeta temporal. `sin ruta`: no se sabe qué archivo corre. */
-export type NoCorre = "invisibles" | "sudo adentro" | "temporal" | "sin ruta";
+/** `\` y espacios al final de una línea: parece que sigue abajo, y lo de abajo corre aparte. */
+const BARRA_SUELTA = /\\[ \t]+(?:\n|$)/;
+
+/**
+ * Por qué un comando no se corre, venga de donde venga; `null` si se puede. `barra suelta`: una línea que parece seguir en la otra y no sigue.
+ * `temporal`: corre un archivo de una carpeta temporal. `sin ruta`: no se sabe qué archivo corre.
+ */
+export type NoCorre = "invisibles" | "barra suelta" | "sudo adentro" | "temporal" | "sin ruta";
 export function porQueNoCorre(comando: string): NoCorre | null {
   if (tieneInvisibles(comando)) return "invisibles";
+  if (BARRA_SUELTA.test(comando)) return "barra suelta";
   const raiz = sinSudo(comando);
   if (raiz === null) return "sudo adentro";
   const { archivos, dudoso } = archivosQueCorre(raiz);

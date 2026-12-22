@@ -56,7 +56,7 @@ export const esErrorDeClave = (e: ErrorSudo): boolean => e.claveIncorrecta || e.
 const CLAVES = { clave_tope: "tope", "clave_en-curso": "en-curso", "clave_sin-clave": "sin-clave", "clave_sin-sudo": "sin-sudo", clave_fallo: "fallo", clave_vacia: "vacia" } as const;
 
 /** Qué se le dice a la persona: la clave de i18n y sus datos. `null`: el detalle tal cual, o el genérico. */
-export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
+export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.claveIncorrecta" | "sudo.claveNoPide" | "sudo.claveEnCurso" | "sudo.cambio" | "sudo.yaNo" | "sudo.enCurso" | "sudo.apagado" | "sudo.colaClaveFalta" | "sudo.invisibles" | "sudo.sudoAdentro" | "sudo.barraSuelta" | "sudo.guionCambio" | "sudo.colaPorque.temporal" | "sudo.sinRuta" } | { k: "sudo.claveQueda" | "sudo.claveSinSudo" | "sudo.claveFallo" | "sudo.sinMirar" | "sudo.noCorrio"; v: { maquina: string } } | { k: "sudo.claveMalTope" | "sudo.claveTope"; v: { min: number } } | null {
   const min = e.minutos ?? 15;
   if (e.claveIncorrecta) return e.quedan === undefined ? { k: "sudo.claveIncorrecta" } : e.quedan > 0 ? { k: "sudo.claveQueda", v: { maquina } } : { k: "sudo.claveMalTope", v: { min } };
   if (e.clave === "tope") return { k: "sudo.claveTope", v: { min } };
@@ -67,6 +67,7 @@ export function textoDeErrorSudo(e: ErrorSudo, maquina: string): { k: "sudo.clav
   if (e.clave === "fallo") return { k: "sudo.claveFallo", v: { maquina } };
   if (e.detalle === "invisibles") return { k: "sudo.invisibles" };
   if (e.detalle === "sudo adentro") return { k: "sudo.sudoAdentro" };
+  if (e.detalle === "barra suelta") return { k: "sudo.barraSuelta" };
   if (e.detalle === "cambio") return { k: "sudo.cambio" };
   if (e.detalle === "guion_cambio") return { k: "sudo.guionCambio" };
   if (e.detalle === "temporal") return { k: "sudo.colaPorque.temporal" };
