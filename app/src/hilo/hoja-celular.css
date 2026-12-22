@@ -57,6 +57,7 @@
     pointer-events: none;
   }
   .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona .caja {
+    background: var(--sup-1);
     pointer-events: auto;
   }
   .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona > :not(.caja, :has(.caja)) {
@@ -106,8 +107,9 @@
   }
   .hoja-ib {
     display: grid;
-    width: 3rem;
-    height: 3rem;
+    /* En px y no en rem: con la letra agrandada, tres botones se comían el título. */
+    width: 46px;
+    height: 46px;
     flex: none;
     place-items: center;
     padding: 0;
@@ -342,6 +344,10 @@
   .hoja-estado :is(.ech-e, .ech-parte small) {
     font-size: var(--letra-6);
   }
+  .hoja-estado .ech-mas {
+    min-height: 2.75rem;
+    font-size: var(--letra-6);
+  }
   .hoja-corre {
     position: relative;
   }
@@ -369,7 +375,7 @@
     color: inherit;
     font: inherit;
     text-align: left;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .hoja-wk .ech-n {
     color: var(--texto-1);
@@ -377,7 +383,7 @@
     line-height: 1.3;
   }
   .hoja-wk .hoja-parar {
-    min-width: 6.5rem;
+    min-width: 5.5rem;
   }
   .hoja-parar[data-fase="seguro"] {
     color: var(--fallo-texto);
@@ -488,6 +494,8 @@
   /* ---- La cabecera: flecha con su número, título y proyecto ---- */
   .migas > .lado {
     position: relative;
+    width: 2.75rem;
+    height: 2.75rem;
   }
   .lado-n {
     position: absolute;

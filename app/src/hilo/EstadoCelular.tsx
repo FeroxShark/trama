@@ -1,7 +1,7 @@
 // «Cómo va» en el celular: la píldora de arriba de la caja y la hoja con lo que te toca, lo que corre (con Parar) y lo hecho. Los datos son los
 // de siempre: los arma EstadoChat.tsx y acá sólo cambia el orden y la forma (HojaCelular.tsx).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check, CirclePause } from "lucide-react";
+import { Check } from "lucide-react";
 import { useRemoto } from "../barra/Fila";
 import { Reloj } from "../barra/piezas";
 import type { Hilo, Lider } from "../datos/contrato";
@@ -149,7 +149,6 @@ function Parar({ hilos, nombre, texto, suelto = false }: { hilos: readonly Hilo[
   return (
     <>
       <button type="button" className={suelto ? "hoja-lnk hoja-parar" : "hoja-b hoja-parar"} data-fase={fase} aria-label={fase === "nada" ? nombre : `${nombre}. ${dice}`} disabled={fase === "parando"} onClick={tocar}>
-        {suelto ? null : <CirclePause size={16} strokeWidth={2} aria-hidden="true" />}
         {dice}
       </button>
       {error ? (

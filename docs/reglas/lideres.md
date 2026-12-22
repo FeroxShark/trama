@@ -141,3 +141,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Escondido no es borrado:** lo plegado sigue en la página con `hidden="until-found"`: la búsqueda del navegador lo encuentra y lo abre (`beforematch`). No usar `display: none` ni dejar de pintarlo.
 - **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se apaga en Ajustes > General, por dispositivo.
 - Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.
+
+## La hoja del celular (2026-12-22)
+- **Qué es (`src/hilo/HojaCelular.tsx`, lo puro en `hoja-celular-logica.ts`, estilos en `hoja-celular.css`):** sólo con `useAngosto`, la pregunta, el permiso y «Cómo va» suben desde abajo sobre la conversación atenuada; bajada, queda una píldora arriba de la caja. En el escritorio siguen las tarjetas de siempre: nada de la hoja sale de `@media (max-width: 35rem)`.
+- **Atrás:** la hoja pone `tramaCapa: "hoja"` encima de la entrada del chat; el Atrás del teléfono la cierra a ella y recién el siguiente cierra el chat.
+- **Toque accidental:** lo recién aparecido ignora toques `ESPERA_TOQUE_MS`, y si llega otro pedido el que se mira no cambia (`pedidoVigente`). Uno nuevo no sube solo si la persona está escribiendo o mirando «Cómo va».
+- **Permiso:** la descripción la escribe el modelo: se muestra como «para qué», y el comando entero está siempre a un toque («Ver qué corre»). Con un motivo de un hook, o sin descripción, el comando va a la vista. No se dice si se puede deshacer: la app no lo sabe.
+- **Cabecera:** flecha (con cuántos otros chats esperan una pregunta o un permiso, `otrosEsperan`), título, proyecto y «⋯». Estado, modelo, contexto y el panel de contexto viven en el «⋯».
+- Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
