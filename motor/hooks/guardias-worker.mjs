@@ -29,15 +29,75 @@ function configTrama(env) {
   return path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "trama");
 }
 
-/** Separa comandos y conserva los valores entre comillas, sin expandir ni ejecutar nada. */
-function comandos(texto) {
+// Un comodín o una llave sin comillas esconden el nombre de un secreto (`~/.secreto[s]/x`, `.{secretos,x}/y`). Mientras se arma la palabra van
+// marcados con caracteres de uso privado, para no confundirlos con los que están entre comillas (`grep '.*'`).
+const ABIERTOS = "*?[]{},";
+const marcar = (t) => t.replace(/[*?[\]{},]/g, (c) => String.fromCharCode(0xe000 + ABIERTOS.indexOf(c)));
+const desmarcar = (t) => t.replace(/[\ue000-\ue006]/g, (c) => ABIERTOS[c.charCodeAt(0) - 0xe000]);
+const [VARIOS, UNO, ABRE, CIERRA, LLAVE, FIN_LLAVE, COMA] = [...marcar(ABIERTOS)];
+
+/** Las palabras que salen de las llaves. Con demasiadas, o con un rango, la llave cuenta como un comodín. */
+function sinLlaves(t) {
+  let listas = [t];
+  for (let vuelta = 0; vuelta < 20; vuelta++) {
+    if (!listas.some((x) => x.includes(FIN_LLAVE))) break;
+    listas = listas.flatMap((x) => {
+      const fin = x.indexOf(FIN_LLAVE);
+      const ini = fin < 0 ? -1 : x.lastIndexOf(LLAVE, fin);
+      if (fin < 0) return [x];
+      if (ini < 0) return [`${x.slice(0, fin)}}${x.slice(fin + 1)}`];
+      const adentro = x.slice(ini + 1, fin);
+      const partes = adentro.includes("..") || listas.length > 200 ? [VARIOS] : adentro.includes(COMA) ? adentro.split(COMA) : [`{${adentro}}`];
+      return partes.map((y) => x.slice(0, ini) + y + x.slice(fin + 1));
+    });
+  }
+  return listas;
+}
+
+/** ¿El trozo `t`, con sus comodines, puede ser `nombre`? Como en la terminal, un comodín al principio no vale por un punto. */
+function puedeSer(t, nombre) {
+  let re = "";
+  for (let i = 0; i < t.length; i++) {
+    const cierra = t[i] === ABRE ? t.indexOf(CIERRA, i + 2) : -1;
+    if (t[i] === VARIOS) {
+      if (t[i - 1] !== VARIOS) re += "(?!^\\.).*";
+    } else if (t[i] === UNO || cierra > 0) {
+      re += "(?!^\\.).";
+      if (cierra > 0) i = cierra;
+    } else re += desmarcar(t[i]).replace(/[^\w]/, "\\$&");
+  }
+  return new RegExp(`^${re}$`, "i").test(nombre);
+}
+
+/** La palabra como la vería la guardia: si con sus comodines o llaves puede nombrar un secreto, sale nombrándolo. */
+function resolver(palabra) {
+  if (!/[\ue000-\ue006]/.test(palabra)) return palabra;
+  for (const alternativa of sinLlaves(palabra)) {
+    const trozos = alternativa.split(/([/=:])/);
+    for (const [i, t] of trozos.entries()) {
+      const punto = t.lastIndexOf(".");
+      if (punto === 0 && puedeSer(t, ".secretos")) trozos[i] = ".secretos";
+      // `a.*` y `*.*` son comunes: la extensión tiene que decir algo de «secreto».
+      else if (punto > 0 && /\w/.test(t.slice(punto)) && puedeSer(t.slice(punto + 1), "secreto")) trozos[i] = `${t.slice(0, punto)}.secreto`;
+      else continue;
+      return desmarcar(trozos.join(""));
+    }
+  }
+  return desmarcar(palabra);
+}
+
+/**
+ * Separa comandos y conserva los valores entre comillas, sin expandir ni ejecutar nada. `sinBarras` lee la barra (y la comilla invertida)
+ * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
+ */
+function comandos(texto, sinBarras = false) {
   const piezas = /\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
   const grupos = [[]];
   let palabra = "";
   let hayPalabra = false;
   let fin = 0;
   const guardar = () => {
-    if (hayPalabra) grupos.at(-1).push(palabra);
+    if (hayPalabra) grupos.at(-1).push(resolver(palabra));
     palabra = "";
     hayPalabra = false;
   };
@@ -59,7 +119,7 @@ function comandos(texto) {
       else if (t.startsWith("'")) palabra += t.slice(1, -1).replaceAll("''", "'");
       else if (t.startsWith('"')) palabra += t.slice(1, -1).replace(/\\(["\\])/g, "$1");
       else if (/^\\[ \t'"]$/.test(t)) palabra += t[1];
-      else palabra += t;
+      else palabra += marcar(sinBarras ? t.replace(/[\\\x60](?=.)/g, "") : t);
     }
   }
   guardar();
@@ -159,14 +219,14 @@ function leidos(motor, args) {
   return res;
 }
 
-function lecturaDeSecreto(motor, comando, cwd, casa, nivel = 0) {
-  const grupos = comandos(comando);
+function lecturaDeSecreto(motor, comando, cwd, casa, sinBarras = false, nivel = 0) {
+  const grupos = comandos(comando, sinBarras);
   const variables = new Set();
   let adentro = coincide(motor, "secretos", "ruta", cwd);
   let porTuberia = false;
   const nombra = (t) => esSecreto(motor, t, cwd, casa) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
   const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
-  const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, casa, nivel + 1);
+  const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, casa, sinBarras, nivel + 1);
   for (const args of grupos) {
     const [programa = "", ...resto] = args;
     const bin = binario(programa);
@@ -213,7 +273,7 @@ function guardiaSecretos(motor, herramienta, entrada, cwd, env) {
   const rutas = [entrada.file_path, entrada.path, entrada.glob, herramienta === "Glob" ? entrada.pattern : ""]
     .filter((r) => typeof r === "string" && r);
   const niega = rutas.some((r) => esSecreto(motor, r, cwd, casa)) ||
-    (typeof entrada.command === "string" && lecturaDeSecreto(motor, entrada.command, cwd, casa));
+    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, casa, sinBarras)));
   return niega ? mensaje(motor, "secretos") : null;
 }
 
