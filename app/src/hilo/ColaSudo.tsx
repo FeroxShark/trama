@@ -316,7 +316,7 @@ function FilaCola({ f, paso, frenada, alAprobar, alRechazar }: { f: Fila; paso: 
               <Reloj pintor={pintor} />
             </span>
           ) : null}
-          {x?.porque && abierta ? <span className="csudo-porque">{t(`sudo.colaPorque.${x.porque}`)}</span> : null}
+          {x?.porque && x.porque !== "windows" && abierta ? <span className="csudo-porque">{t(x.porque === "mezcla" ? "sudo.colaPorque.mezcla" : "sudo.colaPorque.maquina")}</span> : null}
         </div>
         {!abierta ? (
           <Estado paso={paso!} />

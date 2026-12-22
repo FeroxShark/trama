@@ -1107,7 +1107,6 @@ export const en = {
   "sudo.colaElegi": "Choose the machine",
   "sudo.colaLei": "I read it",
   "sudo.colaNoCorrer": "Don't run",
-  "sudo.colaPorque.windows": "Paste it into an administrator window.",
   "sudo.colaPorque.mezcla": "It mixes parts with and without sudo, so running it from here would not do the same. Run it in a terminal.",
   "sudo.colaPorque.maquina": "It is for a machine that is not in the sudo panel. Run it in a terminal.",
   "sudo.colaPaso.cola": "Queued",

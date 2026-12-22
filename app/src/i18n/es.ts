@@ -1096,7 +1096,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "sudo.colaElegi": "Elegí la máquina",
   "sudo.colaLei": "Ya lo leí",
   "sudo.colaNoCorrer": "No correr",
-  "sudo.colaPorque.windows": "Pegalo en una ventana de administrador.",
   "sudo.colaPorque.mezcla": "Mezcla partes con sudo y sin sudo, así que desde acá no daría lo mismo. Corrélo en una terminal.",
   "sudo.colaPorque.maquina": "Es para una máquina que no está en el panel de sudo. Corrélo en una terminal.",
   "sudo.colaPaso.cola": "En la cola",
