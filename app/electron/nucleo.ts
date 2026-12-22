@@ -653,6 +653,8 @@ const cola = crearCola({
   puedeEnTurno: (sid) => !saliendo && lider.puedeEnTurno(sid),
   enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
   frenado: (sid) => !saliendo && lider.frenadoPorPregunta(sid),
+  // El «Volvió el cupo» se vuelve a mirar al salir: mientras esperaba, la persona pudo escribir, apagar «Seguir solo» o cerrar el chat.
+  vale: (sid, x) => !x.cupo || cierreChats.vale(sid),
   textoError: (x) => ("motivo" in x ? (NO_TRAE[x.motivo] ?? NO_TRAE.abierto) : String((x.error as Error)?.message ?? x.error)),
   guardar: (json) => escribirAtomico(ARCHIVO_COLA, json).catch(silencio("cola")),
   // El archivo no se pudo leer (o es de otra versión): se copia a un respaldo antes de seguir con la cola vacía.
@@ -1180,7 +1182,7 @@ async function retomarPorCupo(sid: string, texto: string, sigueVigente: Paramete
   if (saliendo || !sel.modelo || !sigueVigente(sel)) return;
   const { item } = lider.paraCola({ sid, texto, modelo: sel.modelo, effort: sel.effort });
   // Lo manda Trama, no la persona: va al chat como fila de sistema.
-  cola.encolar(sid, { ...item, aviso: true, avisos: [] });
+  cola.encolar(sid, { ...item, aviso: true, cupo: true, avisos: [] });
 }
 export const cierreChats = crearCierreChats({
   leer: () => {
@@ -2932,7 +2934,7 @@ export function armarNucleo() {
   manejar("borradores:imagen", (_e, tipo: unknown, datos: unknown) => borradores.guardarImagen(tipo, datos));
   manejar("lider:cerrar", async (_e, sid: string, motivo?: unknown) => {
     sinContestar.cancelar(String(sid));
-    await cerrarLiderConCola(String(sid), motivo, { cerrar: lider.cerrar, vaciar: cola.vaciar });
+    await cerrarLiderConCola(String(sid), motivo, { cerrar: lider.cerrar, vaciar: (s) => (cola.vaciar(s), cierreChats.olvidar(s)) });
     conAvisos(() => avisosL.entregar(String(sid)));
     // Queda anotado cómo salió (archivado o cerrado) para el historial de chats; un fallo del registro no frena el cierre.
     await cierres.anotar(String(sid), motivo).catch(silencio("historial-chats"));

@@ -567,3 +567,35 @@ test("con crédito extra (isUsingOverage) la ventana llena no corta nada: el eve
   assert.deepEqual(ev({ isUsingOverage: true }), []);
   assert.equal(ev({ isUsingOverage: false }).length, 1);
 });
+
+test("el «Volvió el cupo» encolado deja de valer si la persona escribe, apaga «Seguir solo», cierra el chat o el límite corta otra vez", () => {
+  const casos: Record<string, (t: ReturnType<typeof armar>) => void> = {
+    escribe: (t) => t.c.duenoEscribio("a"),
+    apaga: (t) => t.c.ponerRetomar("a", false),
+    cierra: (t) => t.c.olvidar("a"),
+    "otro corte": (t) => t.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE + 20_000, pendientes: [] }),
+    "cambia de modelo": (t) => void (t.modelos.a = "gemini-4-hydrogen-xhigh"),
+  };
+  for (const [nombre, hacer] of Object.entries(casos)) {
+    const t = armar({ retomarSolo: true });
+    t.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+    assert.equal(t.c.vale("a"), false, "antes de la hora no hay nada que mandar");
+    t.pasar(3600 + MARGEN_RETOMAR_S);
+    assert.equal(t.e.encolados.length, 1);
+    assert.equal(t.c.vale("a"), true);
+    t.c.turnoBien("a"); // el turno que lo tenía ocupado terminó bien: lo pendiente sigue sin contestar
+    assert.equal(t.c.vale("a"), true);
+    const otra = crearCierreChats(t.d); // reabrir Trama con el mensaje todavía en la cola
+    assert.equal(otra.vale("a"), true);
+    hacer(t);
+    assert.equal(t.c.vale("a"), false, nombre);
+  }
+});
+
+test("un chat que la persona cerró no se retoma a la hora", () => {
+  const t = armar({ retomarSolo: true });
+  t.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  t.c.olvidar("a");
+  t.pasar(8 * 3600);
+  assert.deepEqual([t.e.encolados.length, t.e.relojes.size, t.c.lista().length], [0, 0, 0]);
+});

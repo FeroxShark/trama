@@ -5,6 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { crearCola, juntar, loteDe, type AvisoCola, type Disponible, type Encolado } from "../electron/cola.ts";
 
+import { esperarHasta } from "./esperar.ts";
+
 const SID = "5a1f0c1d-0000-4000-8000-00000000c01a";
 // La cola espera a que `mandar` conteste: acá no se la espera (queda en curso hasta `contestar`), se le da un tic.
 const tic = () => new Promise((r) => setImmediate(r));
@@ -418,4 +420,53 @@ test("un aviso de Trama lo lleva su mensaje; juntado con algo del usuario deja d
   dc.cola.encolar(SID, av);
   await tic();
   assert.equal(JSON.parse(dc.guardado()!).colas[SID][0].aviso, true);
+});
+
+test("lo que dejó de corresponder mientras esperaba se saca al salir, sin mandarlo; lo demás sale igual", async () => {
+  for (const enTurno of [false, true]) {
+    const mandados: string[] = [];
+    let disp: Disponible = "ocupado";
+    let vale = true;
+    let listo = false;
+    const cola = crearCola({
+      disponible: async () => disp,
+      traer: async () => ({ ok: true }),
+      mandar: async (_s, x) => void mandados.push(x.texto),
+      total: async () => 1,
+      textoError: () => "error",
+      guardar: async () => {},
+      avisar: () => {},
+      puedeEnTurno: () => enTurno && listo,
+      enTurno: async (_s, x) => void mandados.push(x.texto),
+      agrupar: 0,
+      vale: (_s, x) => !x.cupo || vale,
+    });
+    const item = { modelo: "claude-opus-5-6", effort: "high" };
+    cola.encolar(SID, { ...item, texto: "[Volvió el cupo]", aviso: true, cupo: true });
+    await tic();
+    vale = false; // la persona escribió mientras el chat seguía ocupado
+    listo = true;
+    if (!enTurno) disp = "app";
+    cola.encolar(SID, { ...item, texto: "sigo yo" });
+    await esperarHasta(() => mandados.length > 0);
+    assert.deepEqual(mandados, ["sigo yo"], `enTurno=${enTurno}`);
+    assert.equal(cola.lista(SID).length, 0);
+  }
+});
+
+test("si lo único que esperaba ya no corresponde, no se trae ni se despierta a nadie", async () => {
+  const hechos: string[] = [];
+  const cola = crearCola({
+    disponible: async () => "nadie",
+    traer: async () => (hechos.push("traer"), { ok: true }),
+    mandar: async () => void hechos.push("mandar"),
+    total: async () => 1,
+    textoError: () => "error",
+    guardar: async () => {},
+    avisar: () => {},
+    vale: (_s, x) => !x.cupo,
+  });
+  cola.encolar(SID, { modelo: "m", effort: "", texto: "[Volvió el cupo]", aviso: true, cupo: true });
+  await esperarHasta(() => cola.lista(SID).length === 0);
+  assert.deepEqual(hechos, []);
 });

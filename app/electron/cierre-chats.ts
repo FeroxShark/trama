@@ -461,6 +461,23 @@ export function crearCierreChats(d: Deps) {
     guardar();
   }
 
+  /**
+   * ¿El «Volvió el cupo» que está en la cola de este chat todavía corresponde? Se pregunta al salir: mientras el chat estaba ocupado la persona pudo escribir,
+   * apagar «Seguir solo», cambiar de suscripción o cerrar el chat, o el límite pudo cortarlo otra vez. Vale también para uno encolado antes de reabrir Trama.
+   */
+  function vale(sid: string): boolean {
+    const r = registros.get(sid);
+    return !!r && r.retomado && r.retomar && !r.duenoEscribio && vigente(r, identidadActual(sid)) === r;
+  }
+
+  /** La persona cerró o borró el chat: no hay nada que retomar. */
+  function olvidar(sid: string): void {
+    if (!registros.has(sid)) return;
+    soltarReloj(sid);
+    registros.delete(sid);
+    guardar();
+  }
+
   /** El interruptor de la tarjeta. */
   function ponerRetomar(sid: string, on: boolean): void {
     const r = registros.get(sid);
@@ -499,7 +516,7 @@ export function crearCierreChats(d: Deps) {
     retomadasPendientes.clear();
   }
 
-  return { lista, alCierre, alRechazo, turnoBien, alVolvio, revisar, revisarIdentidad, duenoEscribio, ponerRetomar, arrancar, parar, de: (sid: string) => lista().find((r) => r.sid === sid) ?? null };
+  return { lista, alCierre, alRechazo, turnoBien, alVolvio, revisar, revisarIdentidad, duenoEscribio, vale, olvidar, ponerRetomar, arrancar, parar, de: (sid: string) => lista().find((r) => r.sid === sid) ?? null };
 }
 
 export type CierreChats = ReturnType<typeof crearCierreChats>;
