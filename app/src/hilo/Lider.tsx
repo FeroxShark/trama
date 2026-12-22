@@ -119,6 +119,8 @@ import { esVentana, main, mensaje } from "../puente";
 import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunto, escucharAdjuntos, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
+import { EstadoChat } from "./EstadoChat";
+import { cerrarEstado } from "./estado-chat";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
 import { Dictar } from "./Dictar";
@@ -149,8 +151,12 @@ function Derecha({ plano, children }: { plano: boolean; children: ReactNode }) {
   return plano ? <>{children}</> : <div className="barra-der">{children}</div>;
 }
 
+const SIN_CORRIDAS: readonly Hilo[] = [];
+
 type Props = {
   l: Lider | null;
+  /** Las corridas de este líder, también las terminadas: la tira de lo que espera y la tarjeta «Cómo va» (EstadoChat.tsx). */
+  corridas?: readonly Hilo[];
   /** Nació un líder nuevo (la barra lo abre). */
   alCreado: (sid: string, e: EnvioLider) => void;
   /** /clear: abrir un líder nuevo, limpio. */
@@ -229,7 +235,7 @@ function estadoInicialCambio(): EstadoCambioCompactado {
   return REPOSO;
 }
 
-export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
+export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
   const corrige = useCorrector();
   const sid = l?.id ?? "";
   const clave = l ? `lider:${l.id}` : BORRADOR_LIDER;
@@ -1220,6 +1226,8 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
     if ((!t && !imagenes) || enviando || !puede) return;
+    // «Cómo va» que se abrió sola al volver: ya cumplió.
+    if (sid) cerrarEstado(sid, true);
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
     // Volver acá: lo que se escribe sigue desde ese mensaje.
     if (l && volver) {
@@ -1813,6 +1821,7 @@ export function ChatLider({ l, alCreado, alNuevo, lideres, alAbrirLider, alAbrir
         ) : null}
         {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
         {l && !puede && !remota ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
+        {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} ocupado={ocupado} alAbrirHilo={alAbrirHilo} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
         <CupoDelChat

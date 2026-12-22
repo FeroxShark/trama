@@ -1,6 +1,7 @@
 // De dónde sale el tablero: del main (`vista.json` y el CLI `tablero`, electron/tablero.ts) o, en
 // bench y capturas, del tablero inventado. Guarda la última lectura buena: al volver a abrir la
 // pestaña se pinta al toque y se refresca atrás.
+import { tableroEstado } from "./fixtures-estado";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { main, mensaje } from "../puente";
@@ -79,7 +80,7 @@ const fija: FuenteTablero = (() => {
   // Sin tablero todavía (`tablero-vacio`): la vista no existe, como en una instalación nueva.
   const sinVista = MODO.captura === "tablero-vacio";
   return {
-    leer: async () => mirado(MODO.real ? tableroReal(ahora) : sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-tablero-dejado" ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
+    leer: async () => mirado(MODO.real ? tableroReal(ahora) : sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-estado" ? tableroEstado(tableroFijo(ahora, false, false), ahora, MODO.variante) : MODO.captura === "lider-tablero-dejado" ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
     guardado: () => ultimo,
     alCambiar: () => () => {},
     mover: accion,

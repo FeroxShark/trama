@@ -1,0 +1,281 @@
+// Cómo va un chat, de un vistazo y sin preguntarlo. Mientras el líder espera workers, una tira arriba de la caja: «Esperando 3 workers», con
+// el nombre corto y el estado de cada uno. Tocándola (o con «Cómo va» de la cabecera, o al volver después de 30 minutos) se abre la tarjeta:
+// Hecho, Corre ahora y Te toca a vos. Los datos los arma estado-chat-logica.ts con lo que ya hay; ningún modelo escribe nada acá.
+// Lo único que se mueve es el anillo de la tira (latido.ts: se corta con «reducir movimiento» y baja sin foco); los «hace 12 m», el reloj compartido.
+import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { useAngosto } from "../angosto";
+import { Reloj } from "../barra/piezas";
+import { copiarConAviso } from "../copiar";
+import type { Hilo, Lider } from "../datos/contrato";
+import { useSesion } from "../datos/sesion-viva";
+import { useTableroVivo } from "../datos/tablero-vivo";
+import { t } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
+import { pedirItem } from "../paneles/tablero-abrir";
+import { pintorHace } from "../tiempo";
+import { Girando } from "../ui/Girando";
+import { IcDecidir, IcProbar } from "../ui/iconos";
+import { abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat";
+import { armarEstado, hayAlgo, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type Tuyo } from "./estado-chat-logica";
+import type { RefDejado } from "./tablero-dejado.ts";
+import type { PedidoMin } from "../paneles/mision-logica";
+import "./estado-chat.css";
+
+/** Cuántos workers entran en la tira; los demás se cuentan. */
+const EN_TIRA = 3;
+
+const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, termino: CircleCheck };
+const ICONO_TUYO: Record<Tuyo["tipo"], LucideIcon> = { pregunta: IcDecidir, prueba: IcProbar, permiso: ShieldQuestion, plan: ListChecks, abierto: Hand };
+
+/** El estado de un worker en palabras: «Corriendo hace 12 m», «En cola, espera memoria libre». */
+function EstadoTexto({ f }: { f: FilaWorker }) {
+  const pintor = useMemo(() => (f.desde === null ? null : pintorHace(f.desde, () => `${t(`estadoChat.w.${f.estado}`)} `)), [f.desde, f.estado]);
+  if (f.estado === "cola") return <span className="ech-e">{t(`estadoChat.cola.${f.motivo ?? "turno"}`)}</span>;
+  return pintor ? <Reloj className="ech-e" pintor={pintor} /> : <span className="ech-e">{t(`estadoChat.w.${f.estado}`)}</span>;
+}
+
+const nombreDe = (f: FilaWorker) => f.nombre || t("estadoChat.sinNombre");
+const cuantos = (n: number) => t(n === 1 ? "estadoChat.espera1" : "estadoChat.esperaN", { n });
+
+type Props = {
+  l: Lider;
+  corridas: readonly Hilo[];
+  /** Lo que el chat dejó en el tablero (tablero-dejado.ts). */
+  refs: readonly RefDejado[];
+  pide: readonly PedidoMin[];
+  ocupado: boolean;
+  alAbrirHilo?: (id: string) => void;
+};
+
+export const EstadoChat = memo(function EstadoChat(p: Props) {
+  useIdioma();
+  const { l, corridas } = p;
+  const abierta = useEstadoAbierto(l.id);
+  /** Volvió: se leen los datos y, si hay algo que contar, se abre. */
+  const [vuelta, setVuelta] = useState<number | null>(() => (MODO.captura === "lider-estado" && MODO.variante?.startsWith("vuelta") ? Math.floor(Date.now() / 1000) - 7200 : null));
+  useVuelta(l.id, setVuelta);
+  useEffect(() => {
+    if (MODO.captura === "lider-estado" && MODO.variante?.startsWith("abierta")) abrirEstado(l.id);
+    return () => cerrarEstado(l.id);
+  }, [l.id]);
+
+  const leer = !!abierta || vuelta !== null;
+  const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
+  const { s: sesion, lista, falla } = useSesion(l.id, firma, leer);
+  const tablero = useTableroVivo(leer);
+  const ausente = abierta ? abierta.ausente : vuelta;
+  const estado = useMemo(
+    () => (leer ? armarEstado({ sesion, corridas, tablero: tablero.datos, refs: p.refs, pide: p.pide, sinDetalle: l.pide, maquina: l.maquina, ahora: Math.floor(Date.now() / 1000), ausente }) : null),
+    [leer, sesion, corridas, tablero.datos, p.refs, p.pide, l.pide, l.maquina, ausente],
+  );
+  const contar = estado !== null && hayAlgo(estado);
+  const leido = (lista || falla) && (tablero.datos !== null || tablero.error !== null);
+  useEffect(() => {
+    if (vuelta === null) return;
+    // Se espera a tener las dos lecturas: abrirla a medias la haría crecer delante de quien la lee.
+    if (!leido) return;
+    if (contar && !abierta) abrirEstado(l.id, { sola: true, ausente: vuelta });
+    setVuelta(null);
+  }, [vuelta, leido, contar, abierta, l.id]);
+
+  if (abierta && estado) return <Tarjeta {...p} estado={estado} cargando={!leido} ausente={abierta.ausente} falla={falla} />;
+  return <Tira {...p} />;
+});
+
+// --- La tira --------------------------------------------------------------------------------------------------------------------
+
+function Tira({ l, corridas, ocupado }: Props) {
+  const tanda = useMemo(() => tandaDeWorkers(corridas, Math.floor(Date.now() / 1000)), [corridas]);
+  if (!tanda.esperando) return null;
+  // Respondiendo, el chat ya muestra qué hace: de los workers queda sólo el renglón de arriba.
+  const { visibles, resto } = ocupado ? { visibles: [], resto: 0 } : recortar(tanda.filas, EN_TIRA, false);
+  const cuenta = [tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "", tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : ""].filter(Boolean).join(", ");
+  return (
+    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={false} aria-label={`${cuantos(tanda.esperando)}. ${t("estadoChat.ver")}`} onClick={() => abrirEstado(l.id)}>
+      <span className="ech-tira-cab">
+        <Girando className="ech-i" size={14} strokeWidth={2.2} activo={tanda.filas.some((f) => f.estado === "corre")} />
+        <b>{cuantos(tanda.esperando)}</b>
+        {cuenta ? <span className="ech-cuenta" data-fallo={tanda.fallaron ? "" : undefined}>{cuenta}</span> : null}
+        <ChevronDown className="ech-abrir" size={14} strokeWidth={2} aria-hidden="true" />
+      </span>
+      {visibles.map((f) => {
+        const Icono = ICONO[f.estado];
+        return (
+          <span key={f.id} className="ech-mini" data-s={f.estado}>
+            <Icono className="ech-i" size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="ech-n">{nombreDe(f)}</span>
+            <EstadoTexto f={f} />
+          </span>
+        );
+      })}
+      {resto ? <span className="ech-mini ech-resto">{t("estadoChat.masWorkers", { n: resto })}</span> : null}
+    </button>
+  );
+}
+
+// --- La tarjeta -----------------------------------------------------------------------------------------------------------------
+
+/** Lleva a donde se contesta en el chat (el permiso, el plan o la pregunta) o, sin tarjeta a la vista, a la caja. */
+function irAContestar() {
+  const pide = document.querySelector<HTMLElement>(".caja-zona .pide");
+  const destino = pide?.querySelector<HTMLElement>("button:not(:disabled)") ?? document.querySelector<HTMLElement>(".caja-zona textarea");
+  destino?.scrollIntoView({ block: "nearest" });
+  destino?.focus({ preventScroll: true });
+}
+
+function Tarjeta({ l, estado, cargando, ausente, falla, alAbrirHilo }: Props & { estado: ReturnType<typeof armarEstado>; cargando: boolean; ausente: number | null; falla: boolean }) {
+  const angosto = useAngosto();
+  const [numeros, setNumeros] = useState(MODO.captura === "lider-estado" && !!MODO.variante?.endsWith("numeros"));
+  const fue = useMemo(() => (ausente === null ? null : pintorHace(ausente, () => `${t("estadoChat.teFuiste")} `)), [ausente]);
+  const { hecho, tanda, tuyo, nuevas, quedan } = estado;
+  const hayNumeros = hecho.some((x) => x.numero) || tanda.filas.length > 0 || tuyo.some((x) => x.item !== null);
+  return (
+    <section
+      className="ech"
+      data-guia="estado-chat"
+      aria-label={t("estadoChat.titulo")}
+      aria-busy={cargando || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        cerrarEstado(l.id);
+        document.querySelector<HTMLElement>(".caja-zona textarea")?.focus({ preventScroll: true });
+      }}
+    >
+      <header className="ech-cab">
+        <b>{t("estadoChat.titulo")}</b>
+        {fue ? <Reloj className="ech-fue" pintor={fue} /> : null}
+        <button type="button" className="ech-x" aria-label={t("estadoChat.cerrar")} data-tip={t("estadoChat.cerrar")} onClick={() => cerrarEstado(l.id)}>
+          <X size={15} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="ech-cuerpo">
+        <Parte
+          titulo={t("estadoChat.hecho")}
+          nota={nuevas ? t(nuevas === 1 ? "estadoChat.nueva1" : "estadoChat.nuevaN", { n: nuevas }) : null}
+          vacio={cargando ? t("estadoChat.leyendo") : falla ? t("estadoChat.sinLeer") : t("estadoChat.sinHecho")}
+          lista={hecho}
+          tope={angosto ? 2 : 3}
+        >
+          {(x) => <FilaHecho key={x.clave} x={x} numeros={numeros} />}
+        </Parte>
+        <Parte titulo={t("estadoChat.corre")} nota={tanda.esperando ? cuantos(tanda.esperando) : null} vacio={t(l.ocupado ? "estadoChat.soloLider" : "estadoChat.sinCorrer")} lista={tanda.filas} tope={angosto ? 3 : 4}>
+          {(f) => <FilaDeWorker key={f.id} f={f} numeros={numeros} alAbrir={alAbrirHilo} />}
+        </Parte>
+        <Parte tuyo titulo={t("estadoChat.tuyo")} nota={null} vacio={t(cargando ? "estadoChat.leyendo" : "estadoChat.sinTuyo")} lista={tuyo} tope={angosto ? 3 : 4}>
+          {(x) => <FilaTuya key={x.clave} x={x} numeros={numeros} />}
+        </Parte>
+      </div>
+      {quedan || hayNumeros ? (
+        <footer className="ech-pie">
+          {quedan ? <span>{t(quedan === 1 ? "estadoChat.queda1" : "estadoChat.quedaN", { n: quedan })}</span> : null}
+          {hayNumeros ? (
+            <button type="button" className="ech-lnk" aria-pressed={numeros} onClick={() => setNumeros((v) => !v)}>
+              {t(numeros ? "estadoChat.ocultarNumeros" : "estadoChat.verNumeros")}
+            </button>
+          ) : null}
+        </footer>
+      ) : null}
+    </section>
+  );
+}
+
+function Parte<T>({ titulo, nota, vacio, lista, tope, tuyo = false, children }: { titulo: string; nota: string | null; vacio: string; lista: readonly T[]; tope: number; tuyo?: boolean; children: (x: T) => ReactNode }) {
+  const [todo, setTodo] = useState(false);
+  const id = useId();
+  const { visibles, resto } = recortar(lista, tope, todo);
+  return (
+    <section className="ech-parte" data-tuyo={tuyo && lista.length ? "" : undefined} aria-labelledby={id}>
+      <h3 id={id}>
+        {titulo}
+        {nota ? <small>{nota}</small> : null}
+      </h3>
+      {lista.length ? (
+        <ul>
+          {visibles.map(children)}
+          {resto || (todo && lista.length > tope + 1) ? (
+            <li>
+              <button type="button" className="ech-lnk ech-mas" aria-expanded={todo} onClick={() => setTodo((v) => !v)}>
+                {todo ? t("estadoChat.menos") : t("estadoChat.mas", { n: resto })}
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : (
+        <p className="ech-vacio">{vacio}</p>
+      )}
+    </section>
+  );
+}
+
+/** El número de una corrida o de un item: se ve sólo si se pide, y un toque lo copia. */
+function Numero({ n }: { n: string }) {
+  return (
+    <button type="button" className="ech-num" aria-label={t("estadoChat.copiar", { n })} onClick={() => void copiarConAviso(n)}>
+      <Copy size={11} strokeWidth={2} aria-hidden="true" />
+      {n}
+    </button>
+  );
+}
+
+function FilaHecho({ x, numeros }: { x: FilaHecha; numeros: boolean }) {
+  const pintor = useMemo(() => (x.cuando === null ? null : pintorHace(x.cuando)), [x.cuando]);
+  return (
+    <li>
+      <div className="ech-f" data-s="termino">
+        <Check className="ech-i" size={15} strokeWidth={2.2} aria-hidden="true" />
+        <span className="ech-n">{x.texto}</span>
+        {pintor ? <Reloj className="ech-e" pintor={pintor} /> : null}
+      </div>
+      {numeros && x.numero ? <Numero n={x.numero} /> : null}
+    </li>
+  );
+}
+
+function FilaDeWorker({ f, numeros, alAbrir }: { f: FilaWorker; numeros: boolean; alAbrir?: (id: string) => void }) {
+  const Icono = ICONO[f.estado];
+  return (
+    <li>
+      <button type="button" className="ech-f" data-s={f.estado} disabled={!alAbrir} onClick={() => alAbrir?.(f.id)}>
+        <Icono className="ech-i" size={15} strokeWidth={2} aria-hidden="true" />
+        <span className="ech-n">{nombreDe(f)}</span>
+        <EstadoTexto f={f} />
+        <ChevronRight className="ech-ir" size={14} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {numeros ? <Numero n={f.numero} /> : null}
+    </li>
+  );
+}
+
+function FilaTuya({ x, numeros }: { x: Tuyo; numeros: boolean }) {
+  const Icono = ICONO_TUYO[x.tipo];
+  const ir = useCallback(() => (x.item === null ? irAContestar() : pedirItem({ id: x.item })), [x.item]);
+  return (
+    <li>
+      <button type="button" className="ech-f" data-s={x.tipo === "prueba" ? "prueba" : "pregunta"} onClick={ir}>
+        <Icono className="ech-i" size={15} strokeWidth={2} aria-hidden="true" />
+        <span className="ech-n">{x.texto || t(`estadoChat.pide.${x.tipo}`)}</span>
+        <span className="ech-e">{t(x.tipo === "prueba" ? "estadoChat.probar" : "estadoChat.contestar")}</span>
+        <ChevronRight className="ech-ir" size={14} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {numeros && x.item !== null ? <Numero n={`#${String(x.item).replace(/^.*:/, "")}`} /> : null}
+    </li>
+  );
+}
+
+// --- El botón de la cabecera ----------------------------------------------------------------------------------------------------
+
+/** «Cómo va» en la cabecera ancha; en el celular es un renglón del «⋯» (MasCabecera.tsx). */
+export function BotonEstado({ sid }: { sid: string }) {
+  useIdioma();
+  const abierta = useEstadoAbierto(sid);
+  return (
+    <button type="button" className="flujo-toggle" data-estado-chat aria-pressed={!!abierta} aria-label={t("estadoChat.titulo")} data-tip={t("estadoChat.tip")} onClick={() => alternarEstado(sid)}>
+      <ListChecks size={13} strokeWidth={1.9} aria-hidden />
+      <span className="flujo-toggle-t">{t("estadoChat.titulo")}</span>
+    </button>
+  );
+}

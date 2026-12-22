@@ -30,6 +30,7 @@ import { useIdioma } from "../i18n/react";
 import { pintorDura } from "../tiempo";
 import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
+import { BotonEstado } from "./EstadoChat";
 import { CabeceraModelo } from "./CabeceraModelo";
 import { MaquinaDelChat } from "./maquina-chat";
 import { Marca } from "./Marca";
@@ -101,6 +102,8 @@ type Props = {
   settle: Salida | null;
   /** Abierto un líder en vez de un hilo. */
   lider: Lider | null;
+  /** Las corridas de ese líder, también las terminadas (la tarjeta «Cómo va»). */
+  corridas?: readonly Hilo[];
   /** Abierto un subagente de un líder (sólo se mira). */
   sub?: SubAbiertoVista | null;
   /** El Settle del líder abierto: las ramas sin integrar, o `null` si no puede (responde o tiene workers vivos). */
@@ -134,6 +137,7 @@ export function Vista({
   estado,
   settle,
   lider,
+  corridas,
   sub = null,
   settleLider,
   liderNuevo,
@@ -318,6 +322,7 @@ export function Vista({
             {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
             {angosto ? null : <MaquinaMigas maquina={lider?.maquina} />}
             {angosto ? null : estadoLider}
+            {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {flujo?.disponible && !(angosto && lider) ? (
               <button
                 type="button"
@@ -392,6 +397,7 @@ export function Vista({
                 <ChatLider
                   key={lider?.id ?? "nuevo"}
                   l={lider}
+                  corridas={corridas}
                   conCabecera
                   alCreado={alLiderCreado}
                   alNuevo={alLiderNuevo}
@@ -441,6 +447,7 @@ export function Vista({
           <ChatLider
             key={lider?.id ?? "nuevo"}
             l={lider}
+            corridas={corridas}
             conCabecera
             alCreado={alLiderCreado}
             alNuevo={alLiderNuevo}

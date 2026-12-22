@@ -1,6 +1,6 @@
 // El «⋯» de la cabecera en el celular: lo que en el escritorio va suelto al lado del título (caché, dónde corre, cuánto lleva,
 // los detalles de la corrida, Flujo y archivar o cerrar), con ícono y palabra. Arriba los datos, abajo las acciones.
-import { Archive, Cpu, Ellipsis, X, Zap } from "lucide-react";
+import { Archive, Cpu, Ellipsis, ListChecks, X, Zap } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { useRemoto } from "../barra/Fila";
 import { Icono } from "../barra/Maquina";
@@ -15,6 +15,7 @@ import { hayVarias, nombreMaquina, useMaquinas } from "../maquinas";
 import { MODO } from "../modo";
 import { esperaTexto } from "../tiempo";
 import { IcCelular } from "../ui/iconos";
+import { abrirEstado } from "./estado-chat";
 import { useCacheLider } from "./flujo/ResumenLiderCab";
 import type { FlujoVista } from "./Vista";
 import { durWorker, filasPlaza, filasWorker, Tiempo } from "./Worker";
@@ -108,7 +109,7 @@ export function MasDeLider({ l, flujo, ramas, alSettle, alCerrar }: PropsLider) 
     ...maquina,
     ...(l.remota ? [{ clave: "celular", icono: <IcCelular {...ICO} />, texto: t("lider.celular") }] : []),
   ];
-  const items: ItemMenu[] = [];
+  const items: ItemMenu[] = [{ clave: "estado", icono: <ListChecks {...ICO} />, texto: t("estadoChat.titulo"), alElegir: () => abrirEstado(l.id) }];
   if (flujo?.disponible) items.push({ clave: "flujo", icono: <Cpu {...ICO} />, texto: t(flujo.abierto ? "flujo.ocultar" : "flujo.mostrar"), alElegir: flujo.alAlternar });
   if (ramas !== null && !l.remota)
     items.push({

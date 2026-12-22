@@ -115,6 +115,9 @@ const CAPTURAS = [
   "lider-sistema",
   // Las tarjetas «Te dejé esto en el tablero» del chat: una que dejó el líder y las de un worker suyo; `HILOS_VARIANTE=respondida` | `cerrada` cambia su estado, `muchas` suma más de las que caben.
   "lider-tablero-dejado",
+  // «Cómo va» (src/hilo/EstadoChat.tsx): la tira de los workers que el líder espera (`HILOS_VARIANTE=uno|doce|largo`) y la tarjeta, abierta a mano o al
+  // volver (`abierta` o `vuelta`, solas o con `-uno`, `-doce`, `-largo`, `-vacio` y `-numeros`).
+  "lider-estado",
   // Seguir la conversación con un modelo de otro motor: la raya en el historial; variante `menu` el selector con todas las columnas, `confirmar` la nota para confirmar.
   "lider-cambio-motor",
   "cuenta-lider",

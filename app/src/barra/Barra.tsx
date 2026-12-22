@@ -1797,7 +1797,7 @@ export function Barra() {
     const proyectos = grupos.map((g) => g.proyecto);
     // La caja (modelo, esfuerzo, aviso de cambiar de modelo), el indicador y los avisos: en el líder de la app.
     const app = lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? lideres[0]?.id ?? "";
-    const enApp = ["lider", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
+    const enApp = ["lider", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-estado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
     // Las guías del chat y de su caja piden el líder de la app abierto.
     const guiaLider = c === "guia-lider" || c === "guia-caja" || c === "guia-modelo";
     if (enApp || guiaLider) setActiva(LIDER + app);
@@ -2032,6 +2032,7 @@ export function Barra() {
   );
   // El panel de contexto mira al líder abierto, o al de lo abierto (un worker o un subagente), y a sus workers sin cerrar: los vivos primero.
   const liderContexto = liderActivo ?? subActivo?.lider ?? (hiloActivo?.jefe_id ? (arbol.lideres.get(hiloActivo.jefe_id) ?? fantasmas.get(hiloActivo.jefe_id) ?? null) : null);
+  const corridasActivo = useMemo(() => (liderActivo ? todos.filter((h) => h.jefe_id === liderActivo.id) : []), [todos, liderActivo?.id]);
   const workersContexto = useMemo(() => {
     if (!liderContexto) return [];
     const vivo = (h: Hilo) => h.estado === "trabajando" || h.estado === "colgado";
@@ -3012,6 +3013,7 @@ export function Barra() {
             estado={hiloActivo ? estadoVisto(hiloActivo, optimista.get(hiloActivo.id)) : null}
             settle={hiloActivo ? salidaWorker(hiloActivo, estadoVisto(hiloActivo, optimista.get(hiloActivo.id)), arbol.aCargo) : null}
             lider={liderActivo}
+            corridas={corridasActivo}
             sub={subActivo}
             settleLider={sidActivo ? settleDe(ramaDe(arbol, sidActivo)) : null}
             liderNuevo={activa === LIDER_NUEVO}

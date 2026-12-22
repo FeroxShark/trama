@@ -7,7 +7,7 @@ import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, CircleCheck, Circle
 import type { Hilo, Lider } from "../datos/contrato";
 import { fuentePaneles } from "../datos/paneles";
 import { useTableroVivo } from "../datos/tablero-vivo";
-import { leerSesion, SESION_VACIA, type SesionLider } from "../datos/sesion";
+import { useSesion } from "../datos/sesion-viva";
 import type { Item as ItemTablero } from "../datos/tablero";
 import { useUso } from "../barra/useUso";
 import { nombreMaquina, useMaquinas } from "../maquinas";
@@ -39,8 +39,6 @@ import type { Desglose } from "../../electron/contexto-desglose";
 import type { VistaApagados } from "../../electron/contexto-panel";
 import "./mision.css";
 
-/** Cada cuánto se relee la bitácora y se repinta lo que dice «hace N min». */
-const RELEER_MS = 8000;
 /** Cuánto queda pedido el segundo toque de «Deshacer». */
 const ARMADO_MS = 5000;
 
@@ -59,35 +57,6 @@ export type PropsMision = {
   alAbrirHilo: (id: string) => void;
   acoplado?: boolean;
 };
-
-/** La bitácora del líder que se mira: al cambiar de líder, cada tanto y cuando cambian sus corridas. `falla`: nunca se pudo leer. */
-function useSesion(id: string | null, firma: string): { s: SesionLider; falla: boolean } {
-  const [leida, setLeida] = useState<{ id: string; s: SesionLider } | null>(null);
-  const [fallo, setFallo] = useState<string | null>(null);
-  useEffect(() => {
-    if (!id) return;
-    let vivo = true;
-    const leer = () => {
-      if (document.visibilityState === "hidden") return;
-      leerSesion(id).then(
-        (s) => {
-          if (!vivo) return;
-          setFallo(null);
-          setLeida((v) => (v?.id === id && JSON.stringify(v.s) === JSON.stringify(s) ? v : { id, s }));
-        },
-        () => vivo && setFallo(id), // Se queda con la última lectura buena.
-      );
-    };
-    leer();
-    const reloj = setInterval(leer, RELEER_MS);
-    return () => {
-      vivo = false;
-      clearInterval(reloj);
-    };
-  }, [id, firma]);
-  const hay = leida !== null && leida.id === id;
-  return { s: hay ? leida.s : SESION_VACIA, falla: !hay && fallo !== null && fallo === id };
-}
 
 function useAhora(): number {
   const [ahora, setAhora] = useState(() => Math.floor(Date.now() / 1000));

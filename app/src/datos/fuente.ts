@@ -1,5 +1,6 @@
 // De dónde saca los datos la app: de `pa` por el main (`window.hilos`) o, en
 // bench y capturas (o con HILOS_FIXTURES=1), de los fixtures. La UI no se entera.
+import { hilosEstado } from "./fixtures-estado";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "../../electron/sin-contestar";
 import type { Compactando } from "../../electron/compactando";
@@ -2280,6 +2281,8 @@ const fija: Fuente = {
       ? MODO.variante === "resuelto" ? HILOS_ATENCION_RESUELTO : HILOS_ATENCION
       : MODO.captura === "terminados"
       ? HILOS_TERMINADOS
+      : MODO.captura === "lider-estado"
+      ? { ...HILOS, hilos: [...HILOS.hilos, ...hilosEstado(MODO.variante)] }
       : MODO.captura === "worker-en-cola"
         ? HILOS_EN_COLA
         : filasDelDell()

@@ -1,4 +1,5 @@
 // De dónde saca el panel «Misión» la bitácora de un líder: el main (`sesion:leer`) o, en bench y capturas, una de muestra.
+import { sesionEstado } from "./fixtures-estado";
 import { MODO } from "../modo";
 import { sesionReal } from "./fixtures-real";
 import { main, mensaje } from "../puente";
@@ -31,6 +32,7 @@ export function sesionFalsa(ahora: number): SesionLider {
 export async function leerSesion(id: string): Promise<SesionLider> {
   // Captura `mision` con `HILOS_VARIANTE=vacio`: un chat sin bitácora, para ver que el panel no deja huecos.
   if (MODO.captura === "mision" && MODO.variante === "vacio") return SESION_VACIA;
+  if (MODO.captura === "lider-estado") return sesionEstado(Math.floor(Date.now() / 1000), MODO.variante);
   if (MODO.real) return sesionReal(Math.floor(Date.now() / 1000));
   if (MODO.fixtures || !main) return sesionFalsa(Math.floor(Date.now() / 1000));
   return (await main.paneles.sesionLider(id).catch((e) => {
