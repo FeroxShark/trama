@@ -16,6 +16,7 @@ import { git } from "../base/git.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
 import { avisoMuertasEnCola } from "./async.ts";
+import { avisoModo, modoDePa } from "./aviso-modo.ts";
 import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
 import { Salida, conDueno, jefeId, nombreDueno, paqueteApp, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
@@ -435,7 +436,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
         return 0;
       }
       const sub = argv[1].toLowerCase();
-      if (["ausente", "presente", "gastar-hoy", "ahorrar-hoy", "ver", "borrar"].includes(sub)) {
+      if (["ausente", "presente", "ahorrar", "ahorro", "gastar", "normal", "gastar-hoy", "ahorrar-hoy", "ver", "borrar"].includes(sub)) {
         if (!reparto.ejecutable()) {
           io.err(`pa: no encuentro ${reparto.ruta}.\n`);
           return 1;
@@ -450,7 +451,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
         if (env.PA_PLAN && env.PA_PLAN.toLowerCase() !== sub) io.err(`pa: ojo, PA_PLAN=${env.PA_PLAN} en este entorno le gana al archivo.\n`);
         return 0;
       }
-      io.err("uso: pa --plan [pro|max] | ausente <fecha>[,..] | gastar-hoy | ahorrar-hoy | ver | borrar\n");
+      io.err("uso: pa --plan [pro|max] | ausente <fecha>[,..] | ahorrar|gastar [hoy|<fecha>|reinicio] | normal | ver | borrar\n");
       return 2;
     }
     case "--rubrica":
@@ -540,6 +541,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     claudeEnPath: () => resolverClaude(env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, plat)), plat) !== "claude",
     claudeConSesion: deps.claudeConSesion ?? (() => Boolean(env.ANTHROPIC_API_KEY || env.CLAUDE_CODE_OAUTH_TOKEN) || haySesionClaude(env.CLAUDE_CONFIG_DIR || path.join(pa.home, ".claude"))),
   };
+  const effortDado = l.esfuerzoPedido; // la política lo borra cuando el esfuerzo pasa al nombre del modelo
   await aplicarPolitica(l, pa, depsPol);
   // Un líder de agy (Gemini) corta lo que sigue vivo al terminar la llamada de su herramienta de comandos o el turno: un worker en primer plano
   // moría con `error: interrupted` a los 3 min. Desde ahí todo worker sale `--async` (el aviso de Trama le dice al líder cuándo terminó).
@@ -617,12 +619,15 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   l.flojo = calidad !== null;
   const muertas = l.lanza && !env.PA_ASYNC ? avisoMuertasEnCola(pa) : "";
   if (muertas) io.err(muertas);
+  // Un `--seguir` conserva el modelo de su corrida: ahí el modo no elige nada.
+  if (l.lanza && !l.seguir && !l.seguirCon && !l.retomaDe && !l.actualizar && !env.PA_ASYNC)
+    io.err(await avisoModo(pa, reparto, { tipo: l.tipo || (l.leer ? "lectura" : "codigo-acotado"), modeloDado: l.modeloPedido, effortDado, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta }));
   if (l.lanza && !l.leer && !l.actualizar && !env.PA_ASYNC) {
     if (!l.seguir && !l.retomaDe) {
       avisarBrief(io, l.tarea);
       avisarTamano(io, l.tarea, l.tipo ?? "", l.indivisible);
     }
-    const perfil = perfilDeReparto(pa);
+    const perfil = modoDePa(pa) === "ahorrar" ? "ahorro" : perfilDeReparto(pa);
     if (!l.seguir && !l.retomaDe && (perfil === "ahorro" || perfil === "agresivo")) io.err(avisoPerfilAhorro(perfil));
     const opus = avisoOpusAMano(l.modeloPedido, l.tipo ?? "", { seguir: l.seguir, seguirCon: l.seguirCon, actualizar: l.actualizar });
     if (opus && !l.retomaDe) io.err(opus);

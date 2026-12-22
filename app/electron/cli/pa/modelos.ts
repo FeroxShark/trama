@@ -22,6 +22,7 @@ import {
   notaPctValido,
   notaTareaPctValido,
 } from "../../modelos-tipos.ts";
+import { topeConModo, type ModoGasto } from "../modo-gasto.ts";
 import type { Env, Io } from "./entorno.ts";
 import { GEMINI_MODELOS, calza } from "./motores/modelos.ts";
 
@@ -62,6 +63,14 @@ export interface TopeVivos {
   defecto: number;
   porGrupo: Record<string, number>;
 }
+
+/** Los topes por grupo con el modo de gasto puesto (modo-gasto.ts): la mitad en ahorro, el doble en gastar. */
+export const topesConModo = (t: TopeVivos, modo: ModoGasto): TopeVivos =>
+  modo === "normal"
+    ? t
+    : { defecto: topeConModo(t.defecto, modo, TOPE_VIVOS_MAX), porGrupo: Object.fromEntries(Object.entries(t.porGrupo).map(([g, n]) => [g, topeConModo(n, modo, TOPE_VIVOS_MAX)])) };
+/** El tope global de la PC (`PA_TOPE`): en ahorro la mitad; en gastar el de siempre, que es lo que la máquina aguanta. */
+export const topeGlobalConModo = (tope: number, modo: ModoGasto): number => (modo === "ahorrar" ? topeConModo(tope, modo) : tope);
 
 /**
  * El tope que rige a un grupo de cupo (`claude-oficial`, `gemini-4-argon`, `codex`… con `@<cuenta>` si la cuenta no es la de siempre), o

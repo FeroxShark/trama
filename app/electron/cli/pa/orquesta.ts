@@ -47,6 +47,7 @@ import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
 import { vigilarCola } from "./muerte.ts";
 import { Modelos } from "./modelos.ts";
+import { modoDePa } from "./aviso-modo.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
@@ -463,6 +464,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     // tope de workers vivos por grupo de cupo (`tope_vivos`): el modelo y la cuenta se leen cada vez, porque la espera de cupo los cambia
     cupo: {
       topes: modelos.topeVivos(),
+      modo: () => modoDePa(pa),
       grupoDe: (m, c) => grupoDeTope(m, c, grupoDeModelo),
       actual: () => ({ modelo: l.modelo, cuenta: l.cuentaUsada }),
     },

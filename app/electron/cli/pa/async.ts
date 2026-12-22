@@ -40,6 +40,7 @@ import {
   workersSueltos,
   filaIntegrada,
 } from "./corridas.ts";
+import { topeAhora } from "./aviso-modo.ts";
 import { cargaAlcanza } from "./carga.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
 import { jefeDePa } from "../../jefe-vigente.ts";
@@ -369,13 +370,14 @@ export async function cmdEstado(pa: Pa): Promise<void> {
 
   // RAM: lo que decide si entra otro worker; sin lugares tomados entra siempre
   const vivos = (await lugaresTomados(pa)) + workersSueltos(state);
+  const tope = topeAhora(pa, pa.tope);
   const ram = ramAlcanza(pa, vivos);
   const carga = cargaAlcanza(pa, vivos, { mirar: true }).motivo;
   io.out(
-    `\nRAM        disponible ${ram.disp >= 0 ? ram.disp : "?"} MB · reservada ${ram.reservada} MB (workers recién admitidos, ${pa.ramRecienMin} min) · hacen falta ${ram.haceFalta} MB (${pa.ramWorkerMb} + ${pa.ramReservaMb}) · ${vivos} vivos de ${pa.tope} (tope)\n`,
+    `\nRAM        disponible ${ram.disp >= 0 ? ram.disp : "?"} MB · reservada ${ram.reservada} MB (workers recién admitidos, ${pa.ramRecienMin} min) · hacen falta ${ram.haceFalta} MB (${pa.ramWorkerMb} + ${pa.ramReservaMb}) · ${vivos} vivos de ${tope} (tope${tope < pa.tope ? ", modo ahorro" : ""})\n`,
   );
   if (ram.motivo) io.out(`           un worker nuevo haría cola: ${ram.motivo.replace(/^RAM: /, "")}\n`);
-  else if (vivos >= pa.tope) io.out(`           un worker nuevo haría cola: tope global (${pa.tope} vivos)\n`);
+  else if (vivos >= tope) io.out(`           un worker nuevo haría cola: tope global (${tope} vivos)\n`);
   else if (carga) io.out(`           un worker nuevo haría cola: ${carga.replace(/^carga: /, "")}\n`);
   else io.out("           un worker nuevo entra ahora.\n");
 

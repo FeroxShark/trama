@@ -20,7 +20,8 @@ import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { leerMaquinas } from "../../maquinas-config.ts";
 import { lectorRevocados, REVOCADOS_ARCHIVO } from "../../remoto.ts";
 import { estadoHilos } from "../../rutas.ts";
-import { topeDeGrupo, type TopeVivos } from "./modelos.ts";
+import type { ModoGasto } from "../modo-gasto.ts";
+import { topeDeGrupo, topeGlobalConModo, topesConModo, type TopeVivos } from "./modelos.ts";
 import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, type Proyecto } from "./worktrees.ts";
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -268,6 +269,8 @@ export interface OpcionesPuesto {
    */
   cupo?: {
     topes: TopeVivos;
+    /** El modo de gasto de ahora (modo-gasto.ts): se mira en cada intento, porque puede cambiar o vencer mientras se hace cola. */
+    modo?: () => ModoGasto;
     grupoDe: (modelo: string, cuenta: string) => string | null;
     actual: () => { modelo: string; cuenta: string };
   };
@@ -322,6 +325,8 @@ export class Admision {
   puesto = "";
   motivoTope = "";
   ocupadosTope = 0;
+  /** El tope global que rigió en el último intento (en ahorro, la mitad de `PA_TOPE`). */
+  private topeGlobal = 0;
   /** El grupo con que se tomó el lugar (el de `<lugar>.grupo`), o "". */
   private grupoTomado = "";
   /** Segundos desde el primer intento fallido de lugar/puesto hasta que lo tomó (0 si no esperó): lo anotan el `.hilo` y `medicion.tsv`. */
@@ -472,12 +477,14 @@ export class Admision {
     const vivos = ocupados + workersSueltos(pa.state);
     // el tope del grupo de cupo: los lugares ocupados de ese grupo más los workers sueltos que corren en él
     const grupo = this.grupoActual();
-    const topeGrupo = grupo && this.o.cupo ? topeDeGrupo(this.o.cupo.topes, grupo) : null;
+    const modo = this.o.cupo?.modo?.() ?? "normal";
+    this.topeGlobal = topeGlobalConModo(pa.tope, modo);
+    const topeGrupo = grupo && this.o.cupo ? topeDeGrupo(topesConModo(this.o.cupo.topes, modo), grupo) : null;
     let enGrupo = 0;
     if (grupo && topeGrupo !== null) {
       enGrupo = (porGrupo.get(grupo) ?? 0) + (sueltosPorGrupo(pa.state, this.o.cupo!.grupoDe).get(grupo) ?? 0);
     }
-    if (mio && vivos < pa.tope && !(topeGrupo !== null && enGrupo >= topeGrupo)) {
+    if (mio && vivos < this.topeGlobal && !(topeGrupo !== null && enGrupo >= topeGrupo)) {
       const freno = ramAlcanza(this.x, vivos).motivo || cargaAlcanza(pa, vivos).motivo;
       if (!freno) {
         this.lugarLock = mio;
@@ -489,8 +496,8 @@ export class Admision {
         return true;
       }
       this.motivoTope = freno;
-    } else if (mio && vivos < pa.tope) this.motivoTope = `cupo: ${enGrupo} workers vivos en ${grupo} (tope ${topeGrupo})`;
-    else this.motivoTope = `tope global: ${pa.tope} workers vivos`;
+    } else if (mio && vivos < this.topeGlobal) this.motivoTope = `cupo: ${enGrupo} workers vivos en ${grupo} (tope ${topeGrupo}${modo === "ahorrar" ? " por el modo ahorro" : ""})`;
+    else this.motivoTope = `tope global: ${this.topeGlobal} workers vivos${this.topeGlobal < pa.tope ? " por el modo ahorro" : ""}`;
     this.ocupadosTope = vivos;
     await mio?.liberar();
     await this.soltarTope();
@@ -511,7 +518,7 @@ export class Admision {
     else if (this.motivoTope.startsWith("RAM:"))
       io.err(`pa: sin RAM para otro worker (${this.ocupadosTope} vivos entre todos los proyectos): ${this.motivoTope}.\n`);
     else
-      io.err(`pa: tope global: ya hay ${this.ocupadosTope} worker(s) vivos entre todos los proyectos y el tope es ${this.x.pa.tope} (PA_TOPE):\n`);
+      io.err(`pa: tope global: ya hay ${this.ocupadosTope} worker(s) vivos entre todos los proyectos y el tope es ${this.topeGlobal} (${this.topeGlobal < this.x.pa.tope ? `modo ahorro; PA_TOPE dice ${this.x.pa.tope}` : "PA_TOPE"}):\n`);
     io.err(describirVivos(this.x.pa.state));
     io.err("pa: esperá uno con: pa --esperar <proyecto> --id <id>   o lanzalo con --async (hace cola y arranca solo).\n");
     return salir(75);
