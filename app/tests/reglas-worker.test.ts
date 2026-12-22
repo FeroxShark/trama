@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiaCargo, guardiaGit } from "../../motor/codex/bin/guardias.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
@@ -275,4 +276,18 @@ test("el registro de Codex agrega un hook de worker y conserva los que ya existe
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("la guardia de opencode carga adentro de su ejecutable, donde `argv[1]` no está en el disco", () => {
+  const guardia = pathToFileURL(path.resolve(import.meta.dirname, "../../motor/opencode/guardia/index.mjs")).href;
+  const guion = `process.argv[1] = "/$bunfs/root/opencode";
+    const { revisar } = await import(${JSON.stringify(guardia)});
+    const da = (command) => { try { revisar("shell", { command }); return "pasa"; } catch (e) { return e.message; } };
+    console.log(JSON.stringify([da("ls"), da("cat ~/.secretos/x"), process.argv[1]]));`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", guion], { encoding: "utf8", windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  const [ls, secreto, programa] = JSON.parse(r.stdout) as string[];
+  assert.equal(ls, "pasa");
+  assert.match(secreto!, /^BLOQUEADO: (?!no cargaron)/, "y sigue cuidando los secretos");
+  assert.equal(programa, "/$bunfs/root/opencode", "queda como estaba");
 });
